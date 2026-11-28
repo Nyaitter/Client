@@ -1492,6 +1492,7 @@
   "helpers.unit_seconds": "秒",
   "helpers.zero_seconds": "0 秒",
   "helpers.time_ago": "{duration}前",
+  "helpers.time_later": "{duration}后",
   "helpers.unknown_datetime": "未知的日期和时间",
   "helpers.joined_group": "已加入的群组",
   "appshell.frozen_title": "你的账号已被冻结",

@@ -1492,6 +1492,7 @@
   "helpers.unit_seconds": "s",
   "helpers.zero_seconds": "0 s",
   "helpers.time_ago": "{duration} fa",
+  "helpers.time_later": "tra {duration}",
   "helpers.unknown_datetime": "Data e ora sconosciute",
   "helpers.joined_group": "Gruppo a cui sei unito",
   "appshell.frozen_title": "Il tuo account è congelato",

@@ -1443,6 +1443,7 @@
   "helpers.unit_seconds": "s",
   "helpers.zero_seconds": "0s",
   "helpers.time_ago": "{duration} ago",
+  "helpers.time_later": "in {duration}",
   "helpers.unknown_datetime": "Unknown date and time",
   "helpers.joined_group": "Joined group",
   "appshell.frozen_title": "Your account is frozen",

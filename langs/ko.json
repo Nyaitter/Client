@@ -1492,6 +1492,7 @@
   "helpers.unit_seconds": "초",
   "helpers.zero_seconds": "0초",
   "helpers.time_ago": "{duration} 전",
+  "helpers.time_later": "{duration} 후",
   "helpers.unknown_datetime": "알 수 없는 날짜와 시간",
   "helpers.joined_group": "참여 중인 그룹",
   "appshell.frozen_title": "계정이 동결되었습니다",

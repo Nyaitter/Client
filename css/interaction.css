@@ -974,6 +974,11 @@ body:has(#dm-screen:not(.hidden)) #content-area {
     z-index: 600;
 }
 
+.post-menu.post-menu-popover {
+    position: fixed;
+    z-index: 600;
+}
+
 .dm-message-container.received {
     align-self: flex-start; /* 左寄せ */
     align-items: flex-end; /* アイコンとメッセージバブルの下端を揃える */

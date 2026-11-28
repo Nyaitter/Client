@@ -1492,6 +1492,7 @@
   "helpers.unit_seconds": "сек.",
   "helpers.zero_seconds": "0 сек.",
   "helpers.time_ago": "{duration} назад",
+  "helpers.time_later": "через {duration}",
   "helpers.unknown_datetime": "Неизвестные дата и время",
   "helpers.joined_group": "Группа, в которой вы состоите",
   "appshell.frozen_title": "Ваш аккаунт заморожен",
