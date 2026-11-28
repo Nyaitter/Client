@@ -1972,7 +1972,8 @@ body[data-active-screen="settings-screen"] #content-area { flex: 1; min-height: 
 }
 
 #setting-username.profile-edit-name,
-#setting-me.profile-edit-bio {
+#setting-me.profile-edit-bio,
+#setting-handle-id.profile-edit-handle__input {
     border: none !important;
     box-shadow: none !important;
     background: transparent !important;

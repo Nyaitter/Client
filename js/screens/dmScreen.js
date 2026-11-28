@@ -113,7 +113,7 @@ import {
 } from '../modules/scroll.js';
 import {
     escapeHTML,
-    getNyaitterId,
+    getUserDisplayId,
     getUserIconUrl,
     showLoading,
     showAppAlert,
@@ -165,7 +165,7 @@ function renderDmListItem(dm, unreadCount, currentUserId) {
     if (otherUsers.length === 1) {
         const otherUser = otherUsers[0];
         if (!title) title = otherUser.name || t('dm.user_number', { id: otherUser.id });
-        subtitle = getNyaitterId(otherUser);
+        subtitle = getUserDisplayId(otherUser);
         avatarHtml = `<img ${rankAvatarAttributes(otherUser)} src="${getUserIconUrl(otherUser)}" class="dm-list-item-avatar nui-avatar" alt="">`;
     } else if (otherUsers.length > 1) {
         if (!title) {
@@ -506,7 +506,7 @@ export async function showDmConversation(dmId, { unreadBefore = null, refreshAtt
         let headerSubtitle = '';
         if (otherUsers.length === 1) {
             if (!headerTitle) headerTitle = otherUsers[0].name || t('dm.user_number', { id: otherUsers[0].id });
-            headerSubtitle = getNyaitterId(otherUsers[0]);
+            headerSubtitle = getUserDisplayId(otherUsers[0]);
         } else if (otherUsers.length > 1) {
             if (!headerTitle) headerTitle = otherUsers.map((u) => u.name || `#${u.id}`).join(', ');
             headerSubtitle = t('dm.members', { count: memberList.length });
@@ -557,7 +557,7 @@ export async function showDmConversation(dmId, { unreadBefore = null, refreshAtt
         if (newIdsToFetch.length > 0) {
             const { data: users } = await api
                 .from('user')
-                .select('id, name, scid, icon_data')
+                .select('id, name, handle_id, icon_data')
                 .in('id', newIdsToFetch);
             if (users) cacheUsers(users);
         }
@@ -1051,7 +1051,7 @@ export function openCreateDmModal() {
                     : `name.ilike.%${query}%`;
             const { data: users } = await api
                 .from('user')
-                .select('id, name, scid, icon_data')
+                .select('id, name, handle_id, icon_data')
                 .or(orFilter)
                 .neq('id', getCurrentUser().id)
                 .limit(8);
@@ -1065,7 +1065,7 @@ export function openCreateDmModal() {
                             <img ${rankAvatarAttributes(u)} src="${getUserIconUrl(u)}" class="user-icon dm-search-user-icon nui-avatar" alt="">
                             <div class="dm-search-user-info nui-list-copy">
                                 <span class="dm-search-user-name nui-list-title">${getEmoji(escapeHTML(u.name))}</span>
-                                <span class="dm-search-user-handle nui-list-meta">${getNyaitterId(u)}</span>
+                                <span class="dm-search-user-handle nui-list-meta">${getUserDisplayId(u)}</span>
                             </div>
                         </div>`,
                         )

@@ -9,7 +9,7 @@ import { initTabGroup } from '../modules/tabSwipe.js';
 let groupPostsTabGroupController = null;
 let groupManageTabGroupController = null;
 import { createUserInvitePicker } from '../modules/userInvite.js';
-import { escapeHTML, getNyaitterId, getSafeConfiguredFileUrl, getUserIconUrl, showAppAlert, showAppConfirm, showLoading } from '../utils/helpers.js';
+import { escapeHTML, getUserDisplayId, getSafeConfiguredFileUrl, getUserIconUrl, showAppAlert, showAppConfirm, showLoading } from '../utils/helpers.js';
 import { rankAvatarAttributes } from '../modules/rankAvatarIntegration.js';
 import { showScreenCompat } from '../screenManager.js';
 import { copyEntityUrl } from '../modules/share.js';
@@ -800,7 +800,7 @@ function renderGroupMemberRow(entry, group) {
     const user = entry.user || {};
     const owner = Number(member.user_id) === Number(group.owner_id);
     const memberName = escapeHTML(user.name || t('dm.user_number', { id: member.user_id }));
-    const handle = escapeHTML(getNyaitterId(user) || `#${member.user_id}`);
+    const handle = escapeHTML(getUserDisplayId(user) || `#${member.user_id}`);
     const avatarUrl = getUserIconUrl(user);
     return `<article class="nui-list-item nui-row group-member-item" data-nui="list-item" data-member-id="${Number(member.user_id)}" data-member-search-text="${escapeHTML((user.name || '').toLowerCase())} ${String(member.user_id)}">
         <div class="group-member-info">
@@ -898,7 +898,7 @@ async function renderGroupManage(content, group, initialTab = 'profile') {
                                     <img ${rankAvatarAttributes(reqUser)} src="${escapeHTML(reqAvatar)}" class="nui-avatar group-member-avatar" alt="">
                                     <div class="group-member-details">
                                         <span class="group-member-name">${reqName}</span>
-                                        <span class="group-member-handle">${escapeHTML(getNyaitterId(reqUser) || `#${reqUserId}`)}</span>
+                                        <span class="group-member-handle">${escapeHTML(getUserDisplayId(reqUser) || `#${reqUserId}`)}</span>
                                     </div>
                                 </div>
                                 <div class="nui-actions group-request-actions">

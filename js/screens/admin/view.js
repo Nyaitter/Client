@@ -1,7 +1,7 @@
 import { t } from '../../modules/i18n.js';
 import { DOM } from '../../dom.js';
 import { ICONS } from '../../icons.js';
-import { escapeHTML, getUserIconUrl } from '../../utils/helpers.js';
+import { escapeHTML, getUserDisplayId, getUserIconUrl } from '../../utils/helpers.js';
 
 const OVERDUE_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_CONTAINER_CLASS = 'admin-requests-container';
@@ -63,12 +63,12 @@ function truncate(value, maxLength) {
 
 function subjectName(user) {
     if (!user) return '';
-    return user.name || (user.scid ? `@${user.scid}` : `#${user.id}`);
+    return user.name || getUserDisplayId(user);
 }
 
 function subjectHandle(user) {
     if (!user) return '';
-    return `@${user.scid || user.handle || user.id}`;
+    return getUserDisplayId(user);
 }
 
 function renderSubjectRow(user, subtitle = '') {
@@ -249,7 +249,6 @@ export function renderReportList(content, reports, options = {}) {
                     <span class="admin-requests-overview__number">${reports.length}</span>
                     <span class="admin-requests-overview__label">${t(statusTab === 'completed' ? 'admin.tab_completed' : 'admin.filter_pending')}</span>
                 </span>
-                <p class="admin-requests-overview__hint nui-help-text">${t('admin.overview_hint')}</p>
             </div>
             ${filterDefs.length > 1 ? `
             <div class="admin-requests-filters nui-tabs" role="tablist" aria-label="${t('admin.filters_label')}" data-nui="tabs">
@@ -267,7 +266,12 @@ export function renderReportList(content, reports, options = {}) {
             </div>` : ''}
             <div class="admin-requests-list nui-list" data-nui="list">
                 ${visible.length === 0
-                    ? `<p class="moderation-help-text admin-requests-list__empty nui-empty-text">${escapeHTML(emptyMessage || t('admin.no_matching_requests'))}</p>`
+                    ? (statusTab !== 'completed' && reports.length === 0
+                        ? `<div class="admin-requests-empty">
+                    <span class="admin-requests-empty__icon" aria-hidden="true">${ICONS.user_check}</span>
+                    <p class="moderation-help-text nui-empty-text">${escapeHTML(emptyMessage || t('admin.no_matching_requests'))}</p>
+                </div>`
+                        : `<p class="moderation-help-text admin-requests-list__empty nui-empty-text">${escapeHTML(emptyMessage || t('admin.no_matching_requests'))}</p>`)
                     : visible.map((report) => renderRequestCard(report, { formatDate, now, groupNames })).join('')}
             </div>
         </div>`;

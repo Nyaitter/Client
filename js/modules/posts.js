@@ -48,7 +48,7 @@ import {
     escapeHTML,
     getUserIconUrl,
     getSafeHttpUrl,
-    getNyaitterId,
+    getUserDisplayId,
     formatPostTimestamp,
     configureAttachmentImage,
     appendUrlCard,
@@ -516,7 +516,7 @@ export async function renderPost(post, author, options = {}) {
 
     const postTime = document.createElement('span');
     postTime.className = 'post-time nui-list-meta';
-    postTime.textContent = `${getNyaitterId(displayAuthor)} · ${formatPostTimestamp(post, forceDetailedDate ? 'absolute_24' : undefined)}`;
+    postTime.textContent = `${getUserDisplayId(displayAuthor)} · ${formatPostTimestamp(post, forceDetailedDate ? 'absolute_24' : undefined)}`;
     postHeader.appendChild(postTime);
 
     if (!hideGroupIndicator && (post.groupId || post.group_id)) {
@@ -1247,7 +1247,7 @@ async function openPostAccountMenu(container) {
                 <img ${rankAvatarAttributes(account)} src="${escapeHTML(getUserIconUrl(account))}" alt="" class="post-account-menu-icon">
                 <span class="post-account-menu-user">
                     <strong>${getEmoji(escapeHTML(account.name || t('composer.account_unknown')))}</strong>
-                    <small>${escapeHTML(getNyaitterId(account))}</small>
+                    <small>${escapeHTML(getUserDisplayId(account))}</small>
                 </span>
                 ${account.is_imposter ? `<span class="settings-session-current">${t('post.imposter_badge')}</span>` : ''}
                 ${accountId === selectedId ? `<span class="post-menu-check" aria-hidden="true">${ICONS.check}</span>` : ''}

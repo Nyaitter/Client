@@ -108,7 +108,7 @@ export async function loadSearchTabContent(query, tab) {
         const filters = [
             `name.ilike.%${filterQuery}%`,
             `nyaitter_id.ilike.%${filterQuery}%`,
-            `scid.ilike.%${filterQuery}%`,
+            `handle_id.ilike.%${filterQuery.replace(/^@/, '')}%`,
             `me.ilike.%${filterQuery}%`,
         ];
         const normalizedIdQuery = normalizedQuery.replace(/^#/, '');
@@ -121,7 +121,7 @@ export async function loadSearchTabContent(query, tab) {
         const needle = normalizedQuery.toLocaleLowerCase('ja-JP');
         const scoreUser = (user) => {
             const id = String(user.id || '');
-            const values = [user.name, user.scid, user.me]
+            const values = [user.name, user.handle_id, user.me]
                 .filter((value) => typeof value === 'string')
                 .map((value) => value.normalize('NFKC').toLocaleLowerCase('ja-JP'));
             if (id === normalizedIdQuery) return 0;

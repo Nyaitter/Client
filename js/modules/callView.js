@@ -1,7 +1,7 @@
 import { t } from './i18n.js';
 import { ICONS } from '../icons.js';
 import { rankAvatarAttributes } from './rankAvatarIntegration.js';
-import { escapeHTML, formatNyaitterId, getUserIconUrl } from '../utils/helpers.js';
+import { escapeHTML, getUserDisplayId, getUserIconUrl } from '../utils/helpers.js';
 
 export const roleName = role => ({ host: t('dm.host_badge'), speaker: t('callview.role_speaker'), audience: t('callview.role_audience'), member: t('call.participant_fallback') })[role] || t('call.participant_fallback');
 const initial = name => escapeHTML(Array.from(name || '?')[0]);
@@ -132,7 +132,7 @@ export function renderParticipants(panel, roster, kind, userId, screenShares = n
         const ownerId = person.owner_user_id ?? person.user_id;
         const panelId = String(person.user_id);
         const displayHandle = person.guest ? person.name : `@${person.name || t('call.participant_fallback')}${person.isScreen ? t('callview.screen_suffix') : ''}`;
-        const displayId = formatNyaitterId({ nyaitter_id: person.nyaitter_id || ownerId });
+        const displayId = getUserDisplayId({ id: ownerId, nyaitter_id: person.nyaitter_id, handle_id: person.handle_id });
         const showId = !person.guest;
         const title = `${displayHandle}${showId ? displayId : ''}`;
         const remoteVideo = person.role !== 'audience' ? `<div class="call-person-video" data-person-video="${escapeHTML(panelId)}"></div>` : '';
@@ -161,7 +161,7 @@ export function renderParticipants(panel, roster, kind, userId, screenShares = n
         audience.hidden = !listeners.length;
         audience.innerHTML = `<h3>${t('callview.role_audience')} <span class="nui-badge">${listeners.length}</span></h3><ul class="nui-list">${listeners.map(person => {
             const handle = person.guest ? person.name : `@${person.name || t('call.participant_fallback')}`;
-            const id = formatNyaitterId({ nyaitter_id: person.nyaitter_id || person.user_id });
+            const id = getUserDisplayId({ id: person.user_id, nyaitter_id: person.nyaitter_id, handle_id: person.handle_id });
             const pref = preferences[String(person.user_id)] || {};
             return `<li class="nui-list-item" data-nui="list-item" data-user-id="${escapeHTML(String(person.user_id))}" data-hidden-by-me="${Boolean(pref.hidden)}" data-pinned="${Boolean(pref.pinned)}">${avatar(person)}<span class="call-listener-caption"><span class="call-listener-name" title="${escapeHTML(`${handle}${person.guest ? '' : id}`)}">${escapeHTML(handle)}${person.guest ? '' : `<span class="call-listener-id">${escapeHTML(id)}</span>`}</span></span></li>`;
         }).join('')}</ul>`;

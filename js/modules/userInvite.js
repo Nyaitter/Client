@@ -1,17 +1,17 @@
 import { t } from './i18n.js';
 import { api } from '../api.js';
 import { getCurrentUser } from '../state.js';
-import { escapeHTML, getNyaitterId, getUserIconUrl } from '../utils/helpers.js';
+import { escapeHTML, getUserDisplayId, getUserIconUrl } from '../utils/helpers.js';
 import { rankAvatarAttributes } from './rankAvatarIntegration.js';
 
 const SEARCH_DEBOUNCE_MS = 250;
 
 function renderChip(user) {
-    return `<span class="user-invite-chip"><span class="user-invite-chip-name">${escapeHTML(user.name || `#${user.id}`)}</span> <small>${escapeHTML(getNyaitterId(user))}</small><button type="button" data-invite-remove="${Number(user.id)}" aria-label="${t('userinvite.deselect_label', { name: escapeHTML(user.name || `#${user.id}`) })}">×</button></span>`;
+    return `<span class="user-invite-chip"><span class="user-invite-chip-name">${escapeHTML(user.name || `#${user.id}`)}</span> <small>${escapeHTML(getUserDisplayId(user))}</small><button type="button" data-invite-remove="${Number(user.id)}" aria-label="${t('userinvite.deselect_label', { name: escapeHTML(user.name || `#${user.id}`) })}">×</button></span>`;
 }
 
 function renderOption(user) {
-    return `<button type="button" class="user-invite-option" role="option" data-invite-user="${Number(user.id)}"><img ${rankAvatarAttributes(user)} src="${escapeHTML(getUserIconUrl(user))}" alt=""><span><strong>${escapeHTML(user.name || `#${user.id}`)}</strong><small>${escapeHTML(getNyaitterId(user))}${user.handle_id ? ` · @${escapeHTML(user.handle_id)}` : ''}</small></span></button>`;
+    return `<button type="button" class="user-invite-option" role="option" data-invite-user="${Number(user.id)}"><img ${rankAvatarAttributes(user)} src="${escapeHTML(getUserIconUrl(user))}" alt=""><span><strong>${escapeHTML(user.name || `#${user.id}`)}</strong><small>${escapeHTML(getUserDisplayId(user))}</small></span></button>`;
 }
 
 export function createUserInvitePicker({ input, suggestions, selected, signal, excludeIds = [], initialUsers = [], emptyText = t('userinvite.empty_text_default'), onChange } = {}) {
@@ -65,9 +65,9 @@ export function createUserInvitePicker({ input, suggestions, selected, signal, e
                 try {
                     const numericId = query.replace(/^#/, '');
                     const filter = /^\d+$/.test(numericId)
-                        ? `name.ilike.%${query}%,handle_id.ilike.%${query.replace(/^@/, '')}%,scid.ilike.%${query}%,me.ilike.%${query}%,id.eq.${Number(numericId)}`
-                        : `name.ilike.%${query}%,handle_id.ilike.%${query.replace(/^@/, '')}%,scid.ilike.%${query}%,me.ilike.%${query}%`;
-                    const { data: users, error } = await api.from('user').select('id, name, scid, handle_id, me, nyaitter_id, icon_data').or(filter).neq('id', currentUserId).limit(8);
+                        ? `name.ilike.%${query}%,handle_id.ilike.%${query.replace(/^@/, '')}%,me.ilike.%${query}%,id.eq.${Number(numericId)}`
+                        : `name.ilike.%${query}%,handle_id.ilike.%${query.replace(/^@/, '')}%,me.ilike.%${query}%`;
+                    const { data: users, error } = await api.from('user').select('id, name, handle_id, me, nyaitter_id, icon_data').or(filter).neq('id', currentUserId).limit(8);
                     if (signal?.aborted || version !== searchVersion) return;
                     if (error) throw error;
                     drawSuggestions(users);

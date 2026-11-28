@@ -618,7 +618,7 @@ export async function showProfileScreen(userId, subpage = 'posts', showScreenFn 
                     <div class="user-id" title="Nyaitter ID">${getUserDisplayId(user)}</div>
                     </div>
                     ${getGroupBadgesHtml(user, { maxCount: Infinity, all: true })}
-                    <p class="user-me">${userMeHtml}</p>
+                    <div class="user-me">${userMeHtml}</div>
                     <div class="profile-joined" aria-label="${t('profile.joined_label')}">
                         <svg class="calendar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" focusable="false">
                             <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
@@ -1177,7 +1177,7 @@ export function openProfileMenu(targetUser, triggerElement) {
             openReportModal({
                 targetKind: 'user',
                 targetId: targetUser.id,
-                targetLabel: t('profile.report_target_user', { id: targetUser.scid || targetUser.id }),
+                targetLabel: t('profile.report_target_user', { id: getUserDisplayId(targetUser) }),
             });
             menu.remove();
         };

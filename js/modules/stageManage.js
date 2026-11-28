@@ -120,7 +120,7 @@ function bindStageManage(root, stage, stageId, { signal, onUpdated } = {}) {
             if (!signal?.aborted && submit) submit.disabled = false;
         };
         if (ids.length) {
-            void api.from('user').select('id, name, scid, me, nyaitter_id, icon_data').in('id', ids).signal(signal)
+            void api.from('user').select('id, name, handle_id, me, nyaitter_id, icon_data').in('id', ids).signal(signal)
                 .then(({ data: users, error }) => {
                     if (signal?.aborted) return;
                     if (error) throw error;

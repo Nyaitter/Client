@@ -21,8 +21,7 @@ import {
     escapeHTML,
     getSafeHttpUrl,
     getUserIconUrl,
-    getNyaitterId,
-    formatNyaitterId,
+    getUserDisplayId,
     matchesMedia,
     scheduleNextFrame,
 } from '../utils/helpers.js';
@@ -397,7 +396,7 @@ export async function loadRightSidebar() {
                     <img ${rankAvatarAttributes(user)} src="${getUserIconUrl(user)}" class="user-icon" style="width:40px;height:40px;" alt="${escapeHTML(user.name)}'s icon">
                     <div>
                         <span>${getEmoji(escapeHTML(user.name))}</span>
-                        <small style="color:var(--secondary-text-color); display:block;">${getNyaitterId(user)}</small>
+                        <small style="color:var(--secondary-text-color); display:block;">${getUserDisplayId(user)}</small>
                     </div>
                 </a>
                 ${currentUser ? `<button class="follow-button-not-following" data-user-id="${user.id}">${t('nav.follow')}</button>` : ''}
@@ -735,7 +734,7 @@ export async function updateNavAndSidebars() {
             <img ${rankAvatarAttributes(getCurrentUser())} src="${getUserIconUrl(getCurrentUser())}" class="user-icon" alt="${escapeHTML(getCurrentUser().name)}'s icon">
             <div class="account-info">
                 <span class="name">${getEmoji(escapeHTML(getCurrentUser().name))}</span>
-                <span class="id">${formatNyaitterId(getCurrentUser())}</span>
+                <span class="id">${getUserDisplayId(getCurrentUser())}</span>
             </div>
         </button>`
         : '';
