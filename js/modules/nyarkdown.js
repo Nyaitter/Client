@@ -1,5 +1,5 @@
 import { getCurrentUser } from '../state.js';
-import { getCachedUser } from './cache.js';
+import { getCachedUser, getCachedUserByHandleId } from './cache.js';
 import {
     escapeHTML,
     decodeHtmlEntities,
@@ -144,7 +144,7 @@ const DECORATION_DIRECTIVE_PATTERN =
 const URL_REGEX =
     /(https?:\/\/(?:www\.)?[-a-zA-Z0-9@:%._\+~#=]{1,256}\.[a-zA-Z0-9()]{1,6}\b(?:[-a-zA-Z0-9()@:%_\+.~#?&//=;]*))/g;
 const HASHTAG_REGEX = /(?<!&)#([^<>\/@#&\s]+)/g;
-const MENTION_REGEX = /@(\d+)/g;
+const MENTION_REGEX = /@(\d+|[A-Za-z0-9._~!$()*,-]{1,32})/g;
 /**
  * NyarkDown本文を安全なHTMLへ変換します。
  *
@@ -249,12 +249,20 @@ export function renderNyarkDown(
             }
             return `<a href="#search/${encodeURIComponent(tagName)}">#${getEmoji(tagName)}</a>`;
         });
-        processed = processed.replace(MENTION_REGEX, (match, userId) => {
-            const numericId = parseInt(userId, 10);
-            const user = getCachedUser(numericId, userCache);
-            if (user) {
-                const userName = user.name || `user${numericId}`;
-                return `<a href="#profile/${numericId}">@${getEmoji(escapeHTML(userName))}</a>`;
+        processed = processed.replace(MENTION_REGEX, (match, token) => {
+            if (/^\d+$/.test(token)) {
+                const numericId = parseInt(token, 10);
+                const user = getCachedUser(numericId, userCache);
+                if (user) {
+                    const userName = user.name || `user${numericId}`;
+                    return `<a href="#profile/${numericId}">@${getEmoji(escapeHTML(userName))}</a>`;
+                }
+                return match;
+            }
+            const handleUser = getCachedUserByHandleId(token, userCache);
+            if (handleUser) {
+                const userName = handleUser.name || `user${handleUser.id}`;
+                return `<a href="#profile/${Number(handleUser.id)}">@${getEmoji(escapeHTML(userName))}</a>`;
             }
             return match;
         });

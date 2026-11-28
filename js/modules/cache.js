@@ -272,6 +272,18 @@ export function cacheUsers(users) {
     for (const user of users || []) cacheUser(user);
 }
 
+export function getCachedUserByHandleId(handleId, userCache = null) {
+    const normalized = String(handleId || '').trim().toLowerCase();
+    if (!normalized) return null;
+    for (const cache of [userCache, getAllUsersCache()]) {
+        if (!cache) continue;
+        for (const user of cache.values()) {
+            if (user?.handle_id && String(user.handle_id).toLowerCase() === normalized) return user;
+        }
+    }
+    return null;
+}
+
 export function getCachedUser(userId, userCache = null) {
     const normalizedUserId = Number(userId);
     if (!Number.isInteger(normalizedUserId) || normalizedUserId < 0)

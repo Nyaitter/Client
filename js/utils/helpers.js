@@ -398,6 +398,11 @@ export function getNyaitterId(user) {
     return formatNyaitterId(user);
 }
 
+export function getUserDisplayId(user) {
+    if (!user) return '';
+    return user.handle_id ? `@${user.handle_id}${getNyaitterId(user)}` : getNyaitterId(user);
+}
+
 const POST_TIMESTAMP_FORMATS = new Set([
     'relative',
     'relative_detailed',

@@ -18,6 +18,7 @@ export function readSettingsForm(form, currentSettings = {}) {
     return {
         name: form.querySelector('#setting-username')?.value.trim(),
         me: form.querySelector('#setting-me')?.value.trim(),
+        handle_id: form.querySelector('#setting-handle-id')?.value.trim(),
         settings: {
             ...currentSettings,
             show_ranks: form.querySelector('#setting-show-ranks')?.checked ?? (currentSettings.show_ranks === true),
@@ -28,7 +29,6 @@ export function readSettingsForm(form, currentSettings = {}) {
             show_follow: form.querySelector('#setting-show-follow')?.checked || false,
             show_follower: form.querySelector('#setting-show-follower')?.checked ?? true,
             show_star: form.querySelector('#setting-show-star')?.checked || false,
-            show_scid: form.querySelector('#setting-show-scid')?.checked || false,
             reject_unknown_login: form.querySelector('#setting-reject-unknown-login')?.checked ?? false,
             dm_invitation: normalizeDmInvitation(form.querySelector('#setting-dm-invitation')?.value),
             large_post_display: normalizeLargePostDisplay(form.querySelector('#setting-large-post-display')?.value),

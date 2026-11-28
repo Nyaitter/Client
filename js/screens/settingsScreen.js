@@ -68,6 +68,7 @@ import {
     getUserIconUrl,
     getUserHeaderImageUrl,
     getNyaitterId,
+    getUserDisplayId,
     getSafeHttpUrl,
     copyTextToClipboard,
     formatSecurityTimestamp,
@@ -519,7 +520,8 @@ export async function showSettingsScreen(
                                         ${getCurrentUser().admin ? `<img src="icons/admin.png" class="admin-badge" title="NyaitterTeam">` : getCurrentUser().verify ? `<img src="icons/verify.png" class="verify-badge" title="${t('settings.verification.verified')}">` : ''}
                                         ${getCurrentUser().is_imposter ? `<span class="imposter-badge" title="${t('profile.imposter_title')}">${t('post.imposter_badge')}</span>` : ''}
                                     </div>
-                                    <div class="user-id" title="Nyaitter ID">${getNyaitterId(getCurrentUser())} ${getCurrentUser().visibility?.scid === 'public' && getCurrentUser().scid ? `(<a href="https://scratch.mit.edu/users/${getCurrentUser().scid}" class="scidlink" target="_blank" rel="noopener noreferrer">@${getCurrentUser().scid}</a>)` : ''}</div>
+                                    <div class="user-id" title="Nyaitter ID">${getUserDisplayId(getCurrentUser())}</div>
+                                    <div class="profile-edit-handle"><span class="profile-edit-handle__prefix">@</span><input type="text" id="setting-handle-id" class="profile-edit-handle__input" value="${escapeHTML(getCurrentUser().handle_id || '')}" maxlength="32" autocomplete="off" placeholder="HandleID" aria-label="HandleID"></div>
                                 </div>
                                 <div id="settings-profile-badges" class="profile-edit-badges"></div>
                                 <textarea id="setting-me" class="profile-edit-bio" rows="3" data-server-input-limit="profile_bio_length" aria-label="${t('settings.profile.bio')}" placeholder="${t('settings.profile.bio')}">${escapeHTML(getCurrentUser().me || '')}</textarea>
@@ -540,8 +542,7 @@ export async function showSettingsScreen(
                         <label><input type="checkbox" id="setting-show-follow" ${getCurrentUser().settings?.show_follow ? 'checked' : ''}> ${t('settings.profile.show_follow')}</label>
                         <label><input type="checkbox" id="setting-show-follower" ${(getCurrentUser().settings?.show_follower ?? true) ? 'checked' : ''}> ${t('settings.profile.show_follower')}</label>
                         <label><input type="checkbox" id="setting-show-star" ${getCurrentUser().settings?.show_star ? 'checked' : ''}> ${t('settings.profile.show_star')}</label>
-                        <label><input type="checkbox" id="setting-show-scid" ${getCurrentUser().settings?.show_scid ? 'checked' : ''}> ${t('settings.profile.show_scid')}</label>
-                        <label><input type="checkbox" id="setting-lock" ${getCurrentUser().settings?.lock ? 'checked' : ''}> ${t('settings.profile.lock')}</label>
+                                                <label><input type="checkbox" id="setting-lock" ${getCurrentUser().settings?.lock ? 'checked' : ''}> ${t('settings.profile.lock')}</label>
                         <div id="settings-display-ranks" hidden></div>
                     </fieldset>
                     <fieldset class="nui-card settings-ng-words"><legend>${t('settings.privacy.mute_filter')}</legend>
@@ -1117,16 +1118,7 @@ export async function showSettingsScreen(
         }
 
         const serverProviders = Array.isArray(serverResult.data?.providers) ? serverResult.data.providers : [];
-        const rawLinkedProviders = Array.isArray(linkedResult.data?.linked_providers) ? linkedResult.data.linked_providers : [];
-        const currentUser = typeof getCurrentUser === 'function' ? getCurrentUser() : null;
-        const linkedProviders = [...rawLinkedProviders];
-        if (currentUser?.scid && !linkedProviders.some((p) => String(p.provider).toLowerCase() === 'scratch')) {
-            linkedProviders.unshift({
-                provider: 'scratch',
-                providerUserId: currentUser.scid,
-                isPrimary: true,
-            });
-        }
+        const linkedProviders = Array.isArray(linkedResult.data?.linked_providers) ? linkedResult.data.linked_providers : [];
 
         if (serverProviders.length === 0) {
             const empty = document.createElement('p');
@@ -1185,7 +1177,7 @@ export async function showSettingsScreen(
                 const unlinkBtn = document.createElement('button');
                 unlinkBtn.type = 'button';
                 unlinkBtn.className = 'settings-session-revoke-button nui-button-danger';
-                unlinkBtn.textContent = t('settings.apps.unlink');
+                unlinkBtn.textContent = t('settings.providers.unlink');
                 unlinkBtn.addEventListener('click', async () => {
                     if (linkedProviders.length <= 1) {
                         return showAppAlert(t('settings.providers.last_method'));

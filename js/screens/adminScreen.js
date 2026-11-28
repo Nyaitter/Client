@@ -58,6 +58,10 @@ export function moderationActionSummary(actions = {}) {
     if (actions.makePrivate) lines.push(t('admin.action_make_private'));
     if (actions.searchExclude) lines.push(t('admin.action_search_exclude'));
     if (actions.freeze) lines.push(t('admin.action_freeze', { reason: actions.freezeReason }));
+    if (actions.removeHandleId) lines.push(t('admin.action_remove_handle_id'));
+    if (actions.resetDisplayName) lines.push(t('admin.action_reset_display_name'));
+    if (actions.resetBio) lines.push(t('admin.action_reset_bio'));
+    if (actions.resetIcon) lines.push(t('admin.action_reset_icon'));
     if (actions.notice) lines.push(t('admin.action_notice'));
     return lines;
 }
@@ -72,6 +76,118 @@ function renderActionCard({ id, tone, icon, title, description, checked = false 
                 <span class="moderation-action-card__desc nui-list-meta">${escapeHTML(description)}</span>
             </span>
         </label>`;
+}
+
+function moderationFormFieldsHTML({
+    prefix = '',
+    targetUsers = [],
+    postAvailable = false,
+    alreadyPrivate = false,
+    maskReason = '',
+    groupRestricted = false,
+    isPost = true,
+}) {
+    const postCards = [
+        postAvailable ? {
+            id: `${prefix}moderation-delete-post`,
+            tone: 'delete',
+            icon: ICONS.trash,
+            title: t('admin.action_delete_post'),
+            description: t('admin.action_delete_post_desc'),
+        } : null,
+        postAvailable ? {
+            id: `${prefix}moderation-mask-post`,
+            tone: 'mask',
+            icon: ICONS.preview,
+            title: t('admin.action_mask_post'),
+            description: t('admin.action_mask_post_desc'),
+        } : null,
+        postAvailable && !alreadyPrivate && !groupRestricted ? {
+            id: `${prefix}moderation-make-private`,
+            tone: 'lock',
+            icon: ICONS.lock,
+            title: t('admin.action_make_private'),
+            description: t('admin.action_make_private_desc'),
+        } : null,
+    ].filter(Boolean);
+    const userCards = groupRestricted ? [] : [
+        {
+            id: `${prefix}moderation-search-exclude`,
+            tone: 'shadow',
+            icon: ICONS.search_off,
+            title: t('admin.action_search_exclude'),
+            description: t('admin.action_search_exclude_desc'),
+        },
+        {
+            id: `${prefix}moderation-freeze`,
+            tone: 'freeze',
+            icon: ICONS.freeze,
+            title: t('admin.action_freeze_title'),
+            description: t('admin.action_freeze_desc'),
+        },
+        {
+            id: `${prefix}moderation-remove-handle-id`,
+            tone: 'profile',
+            icon: ICONS.mention,
+            title: t('admin.action_remove_handle_id'),
+            description: t('admin.action_remove_handle_id_desc'),
+        },
+        {
+            id: `${prefix}moderation-reset-display-name`,
+            tone: 'profile',
+            icon: ICONS.edit,
+            title: t('admin.action_reset_display_name'),
+            description: t('admin.action_reset_display_name_desc'),
+        },
+        {
+            id: `${prefix}moderation-reset-bio`,
+            tone: 'profile',
+            icon: ICONS.post,
+            title: t('admin.action_reset_bio'),
+            description: t('admin.action_reset_bio_desc'),
+        },
+        {
+            id: `${prefix}moderation-reset-icon`,
+            tone: 'profile',
+            icon: ICONS.profile,
+            title: t('admin.action_reset_icon'),
+            description: t('admin.action_reset_icon_desc'),
+        },
+    ];
+    const targetOptions = targetUsers
+        .map(
+            (u) =>
+                `<option value="${Number(u.id)}"${targetUsers.length === 1 ? ' selected' : ''}>${escapeHTML(u.name || `@${u.id}`)} (@${escapeHTML(u.handle_id || u.scid || u.handle || u.id)})</option>`,
+        )
+        .join('');
+    return `
+        ${targetUsers.length > 0 ? `<div class="moderation-action-field nui-field"><label for="${prefix}moderation-target-user">${t('admin.target_user_label')}</label><select id="${prefix}moderation-target-user" class="moderation-target-select nui-input"><option value="">${t('admin.select_placeholder')}</option>${targetOptions}</select><p class="moderation-help-text nui-help-text">${t('admin.target_user_hint')}</p></div>` : ''}
+        ${isPost && postCards.length > 0 ? `<fieldset class="moderation-action-group"><legend>${t('admin.group_post_actions')}</legend><div class="moderation-action-grid">${postCards.map((card) => renderActionCard(card)).join('')}</div>${postAvailable ? `<div class="moderation-action-field nui-field"><label for="${prefix}moderation-mask-reason">${t('admin.mask_reason_label')}</label><input id="${prefix}moderation-mask-reason" class="moderation-target-select nui-input" type="text" maxlength="100" value="${escapeHTML(maskReason || '')}"></div>` : ''}</fieldset>` : ''}
+        ${userCards.length > 0 ? `<fieldset class="moderation-action-group"><legend>${t('admin.group_user_actions')}</legend><div class="moderation-action-grid">${userCards.map((card) => renderActionCard(card)).join('')}</div><div class="moderation-action-field nui-field"><label for="${prefix}moderation-freeze-reason">${t('admin.freeze_reason_label')}</label><input id="${prefix}moderation-freeze-reason" class="moderation-target-select nui-input" type="text" maxlength="2000" placeholder="${t('admin.freeze_reason_placeholder')}"></div></fieldset>` : ''}
+        <fieldset class="moderation-action-group"><legend>${t('admin.notice_label')}</legend><div class="moderation-action-field nui-field"><textarea id="${prefix}moderation-notice" class="moderation-textarea nui-input" maxlength="2000" rows="4" placeholder="${t('admin.notice_placeholder')}"></textarea></div></fieldset>`;
+}
+
+function readModerationActions(form, prefix = '', { alreadyMasked = false, currentMaskReason = '' } = {}) {
+    const field = (id) => form?.querySelector(`#${CSS.escape(prefix + id)}`);
+    const targetUserId = field('moderation-target-user')?.value || null;
+    const maskReasonValue = field('moderation-mask-reason')?.value || '';
+    const maskPost = Boolean(field('moderation-mask-post')?.checked)
+        || (alreadyMasked && maskReasonValue.trim() !== String(currentMaskReason || '').trim());
+    return {
+        deletePost: Boolean(field('moderation-delete-post')?.checked),
+        maskPost,
+        maskReason: maskReasonValue,
+        makePrivate: Boolean(field('moderation-make-private')?.checked),
+        searchExclude: Boolean(field('moderation-search-exclude')?.checked),
+        freeze: Boolean(field('moderation-freeze')?.checked),
+        freezeReason: field('moderation-freeze-reason')?.value || '',
+        removeHandleId: Boolean(field('moderation-remove-handle-id')?.checked),
+        resetDisplayName: Boolean(field('moderation-reset-display-name')?.checked),
+        resetBio: Boolean(field('moderation-reset-bio')?.checked),
+        resetIcon: Boolean(field('moderation-reset-icon')?.checked),
+        notice: field('moderation-notice')?.value || '',
+        targetUserId: targetUserId ? Number(targetUserId) : null,
+    };
 }
 
 function renderCurrentPostState(targetState, snapshot) {
@@ -334,12 +450,6 @@ export async function showAdminReportDetailScreen(reportId, showScreenFn = null)
 
         const targetUsers = snapshot.subjectUser ? [snapshot.subjectUser] : snapshot.dm?.members || [];
         const selectableUsers = targetUsers.filter((u) => Number.isInteger(Number(u?.id)));
-        const targetOptions = selectableUsers
-            .map(
-                (u) =>
-                    `<option value="${Number(u.id)}">${escapeHTML(u.name || `@${u.id}`)} (@${escapeHTML(u.scid || u.handle || u.id)})</option>`,
-            )
-            .join('');
 
         const dmEvidence =
             (snapshot.dm?.recentMessages || [])
@@ -385,14 +495,21 @@ export async function showAdminReportDetailScreen(reportId, showScreenFn = null)
         if (applied.makePrivate) resultLines.push(t('admin.action_make_private'));
         if (applied.searchExclude) resultLines.push(t('admin.action_search_exclude'));
         if (applied.freeze) resultLines.push(t('admin.action_freeze_title'));
+        if (applied.removeHandleId) resultLines.push(t('admin.action_remove_handle_id'));
+        if (applied.resetDisplayName) resultLines.push(t('admin.action_reset_display_name'));
+        if (applied.resetBio) resultLines.push(t('admin.action_reset_bio'));
+        if (applied.resetIcon) resultLines.push(t('admin.action_reset_icon'));
         if (applied.notice) resultLines.push(t('admin.action_notice'));
         if (report.resolution?.falseReport) resultLines.push(t('admin.resolution_false_report'));
         if (resultLines.length === 0) resultLines.push(t('admin.resolution_no_action'));
+        const undoneInfo = report.resolution?.undone || null;
+        const hasReversibleAction = Boolean(applied.maskPost || applied.makePrivate || applied.searchExclude || applied.freeze || applied.removeHandleId || applied.resetDisplayName || applied.resetBio || applied.resetIcon);
         const resultSection = `
                 <section class="moderation-review-section nui-section" data-nui="section">
                     <h3 class="nui-section-title">${t('admin.resolution_result')}</h3>
                     <div class="moderation-content-evidence">${resultLines.map((line) => escapeHTML(line)).join('<br>')}</div>
                     ${resolvedDateLine}
+                    ${undoneInfo ? `<p class="moderation-help-text nui-help-text">${t('admin.undone_label')}${undoneInfo.at ? ` · ${escapeHTML(formatModerationDate(undoneInfo.at))}` : ''}</p>` : hasReversibleAction ? `<div class="moderation-form-actions nui-actions"><button type="button" id="moderation-undo-button" class="nui-button-secondary">${t('admin.undo_resolution')}</button></div><p id="moderation-undo-error" class="login-modal-message login-modal-error nui-help-text hidden" role="alert"></p>` : ''}
                 </section>`;
 
         const evidence =
@@ -404,49 +521,13 @@ export async function showAdminReportDetailScreen(reportId, showScreenFn = null)
                     ? `<div class="moderation-review-section nui-section" data-nui="section"><h3 class="nui-section-title">${t('admin.reported_dm')}</h3><div class="moderation-content-evidence">${dmEvidence}</div></div>`
                     : `<div class="moderation-review-section nui-section" data-nui="section"><h3 class="nui-section-title">${t('admin.reported_user')}</h3>${renderModerationSubject(snapshot.subjectUser)}</div>`;
 
-        const actionCards = [
-            postAvailable ? {
-                id: 'moderation-delete-post',
-                tone: 'delete',
-                icon: ICONS.trash,
-                title: t('admin.action_delete_post'),
-                description: t('admin.action_delete_post_desc'),
-            } : null,
-            postAvailable ? {
-                id: 'moderation-mask-post',
-                tone: 'mask',
-                icon: ICONS.preview,
-                title: t('admin.action_mask_post'),
-                description: t('admin.action_mask_post_desc'),
-            } : null,
-            postAvailable && !alreadyPrivate && !groupRestricted ? {
-                id: 'moderation-make-private',
-                tone: 'lock',
-                icon: ICONS.lock,
-                title: t('admin.action_make_private'),
-                description: t('admin.action_make_private_desc'),
-            } : null,
-            groupRestricted ? null : {
-                id: 'moderation-search-exclude',
-                tone: 'shadow',
-                icon: ICONS.search_off,
-                title: t('admin.action_search_exclude'),
-                description: t('admin.action_search_exclude_desc'),
-            },
-            groupRestricted ? null : {
-                id: 'moderation-freeze',
-                tone: 'freeze',
-                icon: ICONS.freeze,
-                title: t('admin.action_freeze_title'),
-                description: t('admin.action_freeze_desc'),
-            },
-        ].filter(Boolean);
+
 
         contentDiv.innerHTML = `
             <div class="moderation-review-layout nui-page" data-nui="page">
                 <header class="moderation-detail-head nui-page-heading" data-nui="page-heading">
                     <span class="admin-request-badge admin-request-badge--report nui-badge">
-                        <span class="admin-request-badge__icon" aria-hidden="true">${ICONS.report}</span>${snapshot.automod ? t('admin.automod_badge') : t('admin.report_badge')}
+                        <span class="admin-request-badge__icon" aria-hidden="true">${ICONS.report}</span>${snapshot.direct ? t('admin.direct_badge') : snapshot.automod ? t('admin.automod_badge') : t('admin.report_badge')}
                     </span>
                     <span class="admin-request-target">${escapeHTML(moderationTargetLabel(report.target_kind))}</span>
                     ${groupName ? `<span class="admin-request-target">${escapeHTML(groupName)}</span>` : ''}
@@ -460,13 +541,14 @@ export async function showAdminReportDetailScreen(reportId, showScreenFn = null)
                     <h3 class="nui-section-title">${t('admin.response')}</h3>
                     <p class="moderation-help-text nui-help-text">${t('admin.response_hint')}</p>
                     <form id="moderation-resolution-form" class="nui-form" data-report-id="${Number(report.id)}" data-nui="form">
-                        ${selectableUsers.length > 0 ? `<div class="moderation-action-field nui-field"><label for="moderation-target-user">${t('admin.target_user_label')}</label><select id="moderation-target-user" class="moderation-target-select nui-input"><option value="">${t('admin.select_placeholder')}</option>${targetOptions}</select><p class="moderation-help-text nui-help-text">${t('admin.target_user_hint')}</p></div>` : ''}
-                        <div class="moderation-action-grid">
-                            ${actionCards.map((card) => renderActionCard(card)).join('')}
-                        </div>
-                        ${postAvailable ? `<div class="moderation-action-field nui-field"><label for="moderation-mask-reason">${t('admin.mask_reason_label')}</label><input id="moderation-mask-reason" class="moderation-target-select nui-input" type="text" maxlength="100" value="${escapeHTML(targetState?.mask_reason || '')}"></div>` : ''}
-                        ${groupRestricted ? '' : `<div class="moderation-action-field nui-field"><label for="moderation-freeze-reason">${t('admin.freeze_reason_label')}</label><input id="moderation-freeze-reason" class="moderation-target-select nui-input" type="text" maxlength="2000" placeholder="${t('admin.freeze_reason_placeholder')}"></div>`}
-                        <div class="moderation-action-field nui-field"><label for="moderation-notice">${t('admin.notice_label')}</label><textarea id="moderation-notice" class="moderation-textarea nui-input" maxlength="2000" rows="4" placeholder="${t('admin.notice_placeholder')}"></textarea></div>
+                        ${moderationFormFieldsHTML({
+                            targetUsers: selectableUsers,
+                            postAvailable,
+                            alreadyPrivate,
+                            maskReason: targetState?.mask_reason || '',
+                            groupRestricted,
+                            isPost,
+                        })}
                         <div class="moderation-form-actions nui-actions"><button type="submit" class="moderation-submit-button nui-button">${t('admin.complete_response')}</button></div>
                         <p id="moderation-resolution-error" class="login-modal-message login-modal-error nui-help-text hidden" role="alert"></p>
                     </form>
@@ -477,21 +559,10 @@ export async function showAdminReportDetailScreen(reportId, showScreenFn = null)
         form?.addEventListener('submit', async (event) => {
             event.preventDefault();
             const errorElement = document.getElementById('moderation-resolution-error');
-            const targetUserId = document.getElementById('moderation-target-user')?.value || null;
-            const maskReasonValue = document.getElementById('moderation-mask-reason')?.value || '';
-            const maskPost = Boolean(document.getElementById('moderation-mask-post')?.checked)
-                || (alreadyMasked && maskReasonValue.trim() !== String(targetState?.mask_reason || '').trim());
-            const actions = {
-                deletePost: Boolean(document.getElementById('moderation-delete-post')?.checked),
-                maskPost,
-                maskReason: maskReasonValue,
-                makePrivate: Boolean(document.getElementById('moderation-make-private')?.checked),
-                searchExclude: Boolean(document.getElementById('moderation-search-exclude')?.checked),
-                freeze: Boolean(document.getElementById('moderation-freeze')?.checked),
-                freezeReason: document.getElementById('moderation-freeze-reason')?.value || '',
-                notice: document.getElementById('moderation-notice')?.value || '',
-                targetUserId: targetUserId ? Number(targetUserId) : null,
-            };
+            const actions = readModerationActions(form, '', {
+                alreadyMasked,
+                currentMaskReason: targetState?.mask_reason || '',
+            });
 
             if (errorElement) errorElement.classList.add('hidden');
             const summary = moderationActionSummary(actions);
@@ -516,6 +587,24 @@ export async function showAdminReportDetailScreen(reportId, showScreenFn = null)
             }
             await showAppAlert(t('admin.resolve_done'));
             window.location.hash = '#admin/reports';
+        });
+
+        document.getElementById('moderation-undo-button')?.addEventListener('click', async () => {
+            if (!(await showAppConfirm(t('admin.undo_confirm')))) return;
+            const errorElement = document.getElementById('moderation-undo-error');
+            const { error: undoError } = await apiRequest(
+                `/server/api/reports/${Number(report.id)}/undo`,
+                { method: 'POST', body: {} },
+            );
+            if (undoError) {
+                if (errorElement) {
+                    errorElement.textContent = undoError.message || t('admin.undo_failed');
+                    errorElement.classList.remove('hidden');
+                }
+                return;
+            }
+            await showAppAlert(t('admin.undo_done'));
+            await showAdminReportDetailScreen(Number(report.id));
         });
     } catch (error) {
         console.error('報告詳細の取得に失敗:', error);
@@ -764,5 +853,79 @@ export function openReportModal({ targetKind, targetId, targetLabel }) {
 
 export function closeReportModal() {
     const modal = document.getElementById('report-modal');
+    modal?.classList.add('hidden');
+}
+
+export function openModerationModal({ post, onDone } = {}) {
+    const currentUser = getCurrentUser();
+    if (!currentUser?.admin || !post) return;
+    const modal = document.getElementById('moderation-modal');
+    const form = document.getElementById('moderation-direct-form');
+    const fields = document.getElementById('moderation-direct-fields');
+    const target = document.getElementById('moderation-modal-target');
+    const errorElement = document.getElementById('moderation-direct-error');
+    if (!modal || !form || !fields) return;
+
+    const author = post.author || post.user || {};
+    const authorId = Number(author.id ?? post.userId ?? post.userid);
+    const targetUsers = Number.isInteger(authorId) && authorId > 0
+        ? [{ id: authorId, name: author.name || '', handle_id: author.handle_id || null, handle: author.handle || null }]
+        : [];
+    fields.innerHTML = moderationFormFieldsHTML({
+        prefix: 'direct-',
+        targetUsers,
+        postAvailable: true,
+        alreadyPrivate: Boolean(post.lock),
+        maskReason: post.mask_reason || '',
+        groupRestricted: Boolean(post.groupId ?? post.group_id),
+        isPost: true,
+    });
+    if (target) target.textContent = author.name || '';
+    errorElement?.classList.add('hidden');
+    modal.classList.remove('hidden');
+
+    modal.querySelector('.modal-close-btn').onclick = closeModerationModal;
+    modal.querySelector('[data-action="close-moderation-modal"]').onclick = closeModerationModal;
+    modal.onclick = (event) => {
+        if (event.target === modal) closeModerationModal();
+    };
+
+    form.onsubmit = async (event) => {
+        event.preventDefault();
+        const actions = readModerationActions(form, 'direct-', {
+            alreadyMasked: Boolean(post.mask),
+            currentMaskReason: post.mask_reason || '',
+        });
+        if (actions.targetUserId == null && targetUsers.length === 1) {
+            actions.targetUserId = targetUsers[0].id;
+        }
+        const summary = moderationActionSummary(actions);
+        const confirmation = summary.length > 0
+            ? t('admin.resolve_confirm', { items: summary.join('\n・') })
+            : t('admin.resolve_confirm_none');
+        if (!(await showAppConfirm(confirmation))) return;
+        const submit = form.querySelector('button[type="submit"]');
+        if (submit) submit.disabled = true;
+        errorElement?.classList.add('hidden');
+        const { data, error } = await apiRequest('/server/api/reports/direct', {
+            method: 'POST',
+            body: { postId: Number(post.id), actions },
+        });
+        if (submit) submit.disabled = false;
+        if (error) {
+            if (errorElement) {
+                errorElement.textContent = error.message || t('admin.resolve_failed');
+                errorElement.classList.remove('hidden');
+            }
+            return;
+        }
+        closeModerationModal();
+        await showAppAlert(t('admin.resolve_done'));
+        if (typeof onDone === 'function') await onDone(data?.report?.resolution?.applied || {});
+    };
+}
+
+export function closeModerationModal() {
+    const modal = document.getElementById('moderation-modal');
     modal?.classList.add('hidden');
 }

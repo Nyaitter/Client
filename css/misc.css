@@ -923,6 +923,20 @@
 .moderation-state-badge--lock { background: color-mix(in srgb, #4f6bed 16%, transparent); color: #4f6bed; }
 .moderation-state-badge--deleted { background: color-mix(in srgb, #d92d20 14%, transparent); color: #d92d20; }
 
+.moderation-action-group {
+    border: none;
+    margin: 0 0 1rem;
+    padding: 0;
+    min-width: 0;
+}
+
+.moderation-action-group > legend {
+    font-weight: 700;
+    font-size: 0.95rem;
+    padding: 0;
+    margin-bottom: 0.25rem;
+}
+
 .moderation-action-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));

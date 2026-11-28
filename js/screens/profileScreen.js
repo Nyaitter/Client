@@ -64,6 +64,7 @@ import {
     getUserIconUrl,
     getUserHeaderImageUrl,
     getNyaitterId,
+    getUserDisplayId,
     getSafeHttpUrl,
     configureAttachmentImage,
     showLoading,
@@ -537,7 +538,7 @@ export async function showProfileScreen(userId, subpage = 'posts', showScreenFn 
             document.getElementById('page-title-main').innerHTML = getEmoji(
                 escapeHTML(user.name),
             );
-            document.getElementById('page-title-sub').textContent = `${getNyaitterId(user)}`;
+            document.getElementById('page-title-sub').textContent = `${getUserDisplayId(user)}`;
             profileHeader.classList.add('profile-hero');
             profileHeader.setAttribute('data-nui', 'card');
             profileHeader.innerHTML = `
@@ -545,7 +546,7 @@ export async function showProfileScreen(userId, subpage = 'posts', showScreenFn 
                     <img ${rankAvatarAttributes(user)} src="${getUserIconUrl(user)}" class="user-icon-large nui-avatar profile-hero-avatar" alt="${escapeHTML(user.name)}'s icon">
                     <div class="profile-info profile-hero-copy">
                         <div class="profile-identity"><h2>${getEmoji(escapeHTML(user.name))}</h2>
-                        <div class="user-id" title="Nyaitter ID">${getNyaitterId(user)}</div></div>
+                        <div class="user-id" title="Nyaitter ID">${getUserDisplayId(user)}</div></div>
                     </div>
                     <div id="profile-actions" class="profile-actions profile-hero-actions"></div>
                 </div>`;
@@ -595,7 +596,7 @@ export async function showProfileScreen(userId, subpage = 'posts', showScreenFn 
         }
 
         const headerImageUrl = getUserHeaderImageUrl(user);
-        const userMeHtml = renderNyarkDown(user.me || '', getAllUsersCache());
+        const userMeHtml = renderNyarkDown(user.me || '', getAllUsersCache(), { allowMarkdown: true, allowContentDecorations: true });
         profileHeader.classList.toggle('has-profile-banner', Boolean(headerImageUrl));
         document.body.classList.toggle('profile-has-banner', Boolean(headerImageUrl));
         const profileBannerHtml = headerImageUrl
@@ -614,7 +615,7 @@ export async function showProfileScreen(userId, subpage = 'posts', showScreenFn 
                         ${user.admin ? `<img src="icons/admin.png" class="admin-badge" title="NyaitterTeam">` : user.verify ? `<img src="icons/verify.png" class="verify-badge" title="${t('settings.verification.verified')}">` : ''}
                         ${user.is_imposter ? `<span class="imposter-badge" title="${t('profile.imposter_title')}">${t('post.imposter_badge')}</span>` : ''}
                     </h2>
-                    <div class="user-id" title="Nyaitter ID">${getNyaitterId(user)} ${user.visibility?.scid === 'public' && user.scid ? `(<a href="https://scratch.mit.edu/users/${user.scid}" class="scidlink" target="_blank" rel="noopener noreferrer">@${user.scid}</a>)` : ''}</div>
+                    <div class="user-id" title="Nyaitter ID">${getUserDisplayId(user)}</div>
                     </div>
                     ${getGroupBadgesHtml(user, { maxCount: Infinity, all: true })}
                     <p class="user-me">${userMeHtml}</p>
@@ -793,7 +794,7 @@ export async function loadProfileTabContent(user, subpage, options = {}) {
     const pageTitleSub = document.getElementById('page-title-sub');
     pageTitleMain.innerHTML = getEmoji(escapeHTML(user.name));
     if (isFollowListActive) {
-        pageTitleSub.textContent = `${getNyaitterId(user)}`;
+        pageTitleSub.textContent = `${getUserDisplayId(user)}`;
     } else if (subpage === 'media') {
         pageTitleSub.textContent = t('profile.media_subtitle', { count: user.mediaCount || 0 });
     } else {

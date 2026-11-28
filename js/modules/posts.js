@@ -18,6 +18,7 @@ import {
 import {
     cacheUser,
     getCachedUser,
+    getCachedUserByHandleId,
     cacheUsers,
     isPinnedPost,
     invalidateTimelinePageCache,
@@ -41,6 +42,7 @@ import { router } from '../router.js';
 // The report modal lives in the admin screen bundle, which is loaded on
 // navigation; import it on first use so the timeline does not pay for it.
 const openReportModal = async (...args) => (await import('../screens/adminScreen.js')).openReportModal(...args);
+const openModerationModal = async (...args) => (await import('../screens/adminScreen.js')).openModerationModal(...args);
 import { getAccountList, refreshAccountList } from './auth.js';
 import {
     escapeHTML,
@@ -175,8 +177,10 @@ export function filterBlockedPosts(posts) {
 
 export async function ensureMentionedUsersCached(contents = []) {
     const mentionRegex = /@(\d+)/g;
+    const handleMentionRegex = /@([A-Za-z0-9._~!$()*,-]{1,32})/g;
     const numericHashtagRegex = /#(\d+)(?=$|[<>\/@#\s])/g;
     const missingUserIds = new Set();
+    const missingHandles = new Set();
 
     contents.forEach((content) => {
         if (!content || typeof content !== 'string') return;
@@ -190,15 +194,29 @@ export async function ensureMentionedUsersCached(contents = []) {
                 }
             }
         }
+        handleMentionRegex.lastIndex = 0;
+        let handleMatch;
+        while ((handleMatch = handleMentionRegex.exec(content)) !== null) {
+            const token = handleMatch[1];
+            if (/^\d+$/.test(token)) continue;
+            if (!getCachedUserByHandleId(token)) missingHandles.add(token);
+        }
     });
 
-    if (missingUserIds.size === 0) return;
+    if (missingUserIds.size === 0 && missingHandles.size === 0) return;
 
     try {
-        const { data: users } = await api
-            .from('user')
-            .in('id', Array.from(missingUserIds));
-        if (users) cacheUsers(users);
+        if (missingUserIds.size > 0) {
+            const { data: users } = await api
+                .from('user')
+                .in('id', Array.from(missingUserIds));
+            if (users) cacheUsers(users);
+        }
+        for (const handle of missingHandles) {
+            const { data } = await apiRequest(`/server/api/users/${encodeURIComponent(`@${handle}`)}`);
+            const user = data?.user || data;
+            if (user && Number.isInteger(Number(user.id))) cacheUsers([user]);
+        }
     } catch (_) {}
 }
 
@@ -669,11 +687,43 @@ export async function renderPost(post, author, options = {}) {
             }
         }
 
-        if (isPostOwner || currentUser.admin) {
+        if (isPostOwner) {
             const deleteBtn = document.createElement('button');
             deleteBtn.className = 'delete-btn';
             deleteBtn.textContent = t('post.delete');
             menu.appendChild(deleteBtn);
+        } else if (currentUser.admin) {
+            const moderateBtn = document.createElement('button');
+            moderateBtn.className = 'moderate-btn';
+            moderateBtn.textContent = t('admin.start_moderation');
+            moderateBtn.onclick = (event) => {
+                event.stopPropagation();
+                menu.classList.remove('is-visible');
+                openModerationModal({
+                    post,
+                    onDone: async (applied) => {
+                        invalidateTimelinePageCache();
+                        if (applied?.deletePost) {
+                            deleteCachedPost(post.id);
+                            removePostFromTimeline(post.id);
+                            return;
+                        }
+                        updateCachedPost(post.id, (cached) => {
+                            if (applied?.maskPost) cached.mask = true;
+                            if (applied?.makePrivate) cached.lock = true;
+                        });
+                        const { data } = await apiRequest(`/server/api/posts/${encodeURIComponent(String(post.id))}`);
+                        const freshPost = data?.post || data;
+                        if (freshPost && Number(freshPost.id) === Number(post.id)) {
+                            for (const element of document.querySelectorAll(`.post[data-post-id="${Number(post.id)}"]`)) {
+                                const replacement = await renderPost(freshPost, author);
+                                if (replacement) element.replaceWith(replacement);
+                            }
+                        }
+                    },
+                });
+            };
+            menu.appendChild(moderateBtn);
         }
 
         postHeader.appendChild(menuBtn);
