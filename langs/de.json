@@ -1071,6 +1071,7 @@
   "docsportal.load_failed": "Die Dokumentinformationen konnten nicht geladen werden.",
   "docsdetail.last_updated": "Zuletzt aktualisiert: {date}",
   "docsdetail.load_failed": "Das Dokument konnte nicht geladen werden.",
+  "toast.save_failed_title": "Speichern fehlgeschlagen",
   "usage.today_month": "Gesendete und empfangene Daten für heute und diesen Monat. Auf diesem Gerät und Browser wird nur Datenverkehr aufgezeichnet, der nach Beginn der Messung stattfand.",
   "usage.method_note": "Dies summiert die empfangenen Übertragungsgrößen und gesendeten Körper, die der Browser messen kann. Es umfasst keine Sende-Header, kein Framing beim Dateiversand und keine Realtime-Header. Manche externen Ressourcen können nicht gemessen werden, daher stimmen die Summen nicht mit der von deinem Anbieter abgerechneten Nutzung überein.",
   "usage.no_matching_settings": "Keine übereinstimmenden Einstellungen. Versuche andere Wörter.",

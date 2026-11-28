@@ -35,6 +35,7 @@ function notifyCallConnectionRestored() {
 }
 // 切断を挟んだ再接続かどうか。明示的な停止では復帰扱いにしない。
 let realtimeInterrupted = false;
+const toastedNotificationIds = new Set();
 import { t } from './i18n.js';
 import { apiRequest } from '../api.js';
 import { trackRealtimeUsage } from './networkUsage.js';
@@ -57,7 +58,8 @@ import {
     getDmUnreadCounts,
     getActiveDmId,
 } from '../state.js';
-import { normalizeStructuredNotification } from './notifications.js';
+import { normalizeStructuredNotification, getNotificationDisplayText, getNotificationTargetHash } from './notifications.js';
+import { showToast } from '../utils/helpers.js';
 import { isDataSaverEnabled } from './theme.js';
 import {
     invalidateDmCaches,
@@ -160,14 +162,35 @@ export function handleRealtimeEvent(event) {
     if (event.type === 'notification_new') {
         const normalized = normalizeStructuredNotification(event.notification);
         let changed = false;
-        if (normalized && Array.isArray(user.notice)) {
-            const exists = user.notice.some(
-                (entry) => Number(entry.id) === Number(normalized.id),
-            );
-            if (!exists) {
+        let wasKnown = false;
+        if (normalized) {
+            const notificationId = Number(normalized.id);
+            wasKnown = Array.isArray(user.notice)
+                ? user.notice.some((entry) => Number(entry.id) === notificationId)
+                : toastedNotificationIds.has(notificationId);
+            if (Array.isArray(user.notice) && !wasKnown) {
                 user.notice.unshift(normalized);
                 changed = true;
             }
+        }
+        if (normalized && !wasKnown && !window.location.hash.startsWith('#notifications')) {
+            const notificationId = Number(normalized.id);
+            if (Number.isInteger(notificationId)) {
+                toastedNotificationIds.add(notificationId);
+                if (toastedNotificationIds.size > 200) {
+                    toastedNotificationIds.delete(toastedNotificationIds.values().next().value);
+                }
+            }
+            const preview = typeof normalized.targetPost?.content === 'string'
+                ? normalized.targetPost.content.replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim()
+                : '';
+            showToast(null, {
+                title: getNotificationDisplayText(normalized),
+                body: preview || undefined,
+                onClick: () => {
+                    window.location.hash = getNotificationTargetHash(normalized);
+                },
+            });
         }
         const nextUnreadCount = Number(
             event.unread_count || user.notification_unread_count || 0,

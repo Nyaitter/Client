@@ -1071,6 +1071,7 @@
   "docsportal.load_failed": "Impossibile caricare le informazioni sui documenti.",
   "docsdetail.last_updated": "Ultimo aggiornamento: {date}",
   "docsdetail.load_failed": "Impossibile caricare il documento.",
+  "toast.save_failed_title": "Impossibile salvare",
   "usage.today_month": "Dati inviati e ricevuti per oggi e per questo mese. Su questo dispositivo e browser viene registrato solo il traffico successivo all'inizio della misurazione.",
   "usage.method_note": "Somma le dimensioni di trasferimento ricevute e i corpi inviati che il browser può misurare. Non include intestazioni di invio, framing dell'invio di file né intestazioni Realtime. Alcune risorse esterne non possono essere misurate, quindi i totali non corrisponderanno all'utilizzo fatturato dal tuo operatore.",
   "usage.no_matching_settings": "Nessuna impostazione corrispondente. Prova altre parole.",

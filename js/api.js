@@ -28,15 +28,15 @@ export async function apiRequest(path, { method = 'GET', body, signal } = {}) {
             },
         );
         const payload = await response.json().catch(() => ({}));
-        if (!response.ok)
-            return {
-                data: null,
-                error: new Error(
-                    payload?.error ||
-                        payload?.message ||
-                        `HTTP ${response.status}`,
-                ),
-            };
+        if (!response.ok) {
+            const error = new Error(
+                payload?.error ||
+                    payload?.message ||
+                    `HTTP ${response.status}`,
+            );
+            error.payload = payload;
+            return { data: null, error };
+        }
         return { data: payload, error: null };
     } catch (error) {
         return { data: null, error };

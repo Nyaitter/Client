@@ -1579,6 +1579,7 @@
   "tabbed.empty_users": "ユーザーはいません",
   "docsdetail.last_updated": "最終更新日: {date}",
   "docsdetail.load_failed": "ドキュメントの読み込みに失敗しました。",
+  "toast.save_failed_title": "保存できませんでした",
   "usage.today_month": "今日と今月の送受信量です。計測開始後の通信だけを、この端末・ブラウザーに記録します。",
   "usage.method_note": "ブラウザーが取得できる受信転送サイズと送信本文を集計しています。送信ヘッダー、ファイル送信の区切り、Realtimeの通信ヘッダーは含みません。サイズを取得できない外部リソースなどもあり、通信会社の請求量とは一致しません。",
   "usage.no_matching_settings": "一致する設定がありません。別の言葉で検索してください。",

@@ -1808,33 +1808,155 @@ body.pull-to-refresh-enabled {
    ========================================================================== */
 .nyaitter-toast-container {
     position: fixed;
-    left: 50%;
-    bottom: 28px;
-    transform: translateX(-50%);
+    top: 16px;
+    right: 16px;
+    width: min(360px, calc(100vw - 32px));
     display: flex;
     flex-direction: column;
-    align-items: center;
-    gap: 8px;
+    gap: 10px;
     z-index: 2200;
     pointer-events: none;
 }
 
 .nyaitter-toast {
-    max-width: min(90vw, 420px);
-    background: var(--text-color);
-    color: var(--main-bg-color);
-    padding: 10px 18px;
-    border-radius: 999px;
-    font-size: 0.85rem;
-    line-height: 1.4;
+    position: relative;
+    overflow: hidden;
+    background: var(--nui-bg, var(--main-bg-color));
+    color: var(--nui-text, var(--text-color));
+    border: 1.5px solid var(--nui-accent, var(--primary-color));
+    border-radius: var(--nui-radius-lg, 16px);
+    box-shadow: var(--nui-shadow-md, 0 8px 24px rgb(0 0 0 / 18%));
+    padding: 13px 14px 11px 8px;
     opacity: 0;
-    transform: translateY(8px);
-    transition: opacity 0.2s ease, transform 0.2s ease;
+    transform: translateX(110%);
+    transition: transform 0.26s ease, opacity 0.26s ease, translate 0.26s ease;
+    pointer-events: auto;
 }
 
 .nyaitter-toast.is-visible {
     opacity: 1;
-    transform: translateY(0);
+    transform: translateX(0);
+}
+
+.nyaitter-toast.is-leaving {
+    opacity: 0;
+    transform: translateX(110%);
+}
+
+.nyaitter-toast.is-clickable {
+    cursor: pointer;
+}
+
+.nyaitter-toast-bar {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 3px;
+    background: color-mix(in srgb, var(--nui-accent, var(--primary-color)) 18%, transparent);
+}
+
+.nyaitter-toast-bar-fill {
+    display: block;
+    height: 100%;
+    width: 100%;
+    background: var(--nui-accent, var(--primary-color));
+}
+
+.nyaitter-toast-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+}
+
+.nyaitter-toast-close {
+    flex: none;
+    width: 28px;
+    height: 28px;
+    padding: 5px;
+    border: none;
+    background: transparent;
+    color: var(--nui-muted, var(--secondary-text-color));
+    cursor: pointer;
+}
+
+.nyaitter-toast-close svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+.nyaitter-toast-content {
+    flex: 1;
+    min-width: 0;
+    padding-top: 3px;
+}
+
+.nyaitter-toast-title {
+    font-size: 0.92rem;
+    font-weight: 600;
+    line-height: 1.35;
+    overflow-wrap: break-word;
+}
+
+.nyaitter-toast-body {
+    margin-top: 2px;
+    font-size: 0.85rem;
+    line-height: 1.45;
+    color: var(--nui-muted, var(--secondary-text-color));
+    overflow-wrap: break-word;
+}
+
+.nyaitter-toast-items {
+    margin: 4px 0 0;
+    padding: 0;
+    list-style: none;
+    font-size: 0.85rem;
+    line-height: 1.5;
+    color: var(--nui-muted, var(--secondary-text-color));
+    overflow-wrap: break-word;
+}
+
+@media (max-width: 544px) {
+    .nyaitter-toast-container.is-deck {
+        top: 10px;
+        left: 10px;
+        right: 10px;
+        width: auto;
+        display: block;
+    }
+
+    .nyaitter-toast-container.is-deck .nyaitter-toast {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        transform: translateY(0) scale(1);
+    }
+
+    .nyaitter-toast-container.is-deck .nyaitter-toast[data-stack="behind-1"] {
+        transform: translateY(10px) scale(0.96);
+        pointer-events: none;
+    }
+
+    .nyaitter-toast-container.is-deck .nyaitter-toast[data-stack="behind-2"] {
+        transform: translateY(20px) scale(0.92);
+        pointer-events: none;
+    }
+
+    .nyaitter-toast-container.is-deck .nyaitter-toast[data-stack="behind-deep"] {
+        transform: translateY(20px) scale(0.92);
+        opacity: 0;
+        pointer-events: none;
+    }
+
+    .nyaitter-toast-container.is-deck .nyaitter-toast.is-leaving {
+        transform: translateY(-120%);
+    }
+
+    .nyaitter-toast-container.is-deck .nyaitter-toast.is-dragging {
+        transition: none;
+    }
 }
 
 .nui-list-title {

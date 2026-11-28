@@ -77,6 +77,7 @@ import {
     showLoading,
     showAppAlert,
     showAppConfirm,
+    showToast,
 } from '../utils/helpers.js';
 import { getUiMode, setUiMode, applyUserUiMode } from '../modules/uiMode.js';
 import { loadClientSettings } from '../modules/clientVersion.js';
@@ -370,6 +371,10 @@ export async function saveSettings(form, context = getActiveScreenContext()) {
     } catch (error) {
         if (context?.signal?.aborted) return;
         console.error('設定の自動保存に失敗:', error);
+        const errorItems = Array.isArray(error?.payload?.errors) && error.payload.errors.length > 0
+            ? error.payload.errors.map((entry) => String(entry))
+            : [error?.message || t('toast.save_failed_title')];
+        showToast(null, { title: t('toast.save_failed_title'), items: errorItems, duration: 6000 });
         if (submittedSettings) reconcileRankDisplaySettings(form, getCurrentUser()?.settings || {}, submittedSettings, true);
         showSettingsSaveStatus(form, 'error');
     } finally {
