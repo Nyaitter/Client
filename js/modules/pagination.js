@@ -28,7 +28,7 @@ import { getPostsPerPage, isDataSaverEnabled } from './theme.js';
 import { getEmoji } from './format.js';
 import {
     escapeHTML,
-    getNyaitterId,
+    getUserDisplayId,
     getUserIconUrl,
     getGroupBadgesHtml,
 } from '../utils/helpers.js';
@@ -601,7 +601,7 @@ export async function loadPostsWithPagination(container, type, options = {}) {
 async function fetchUserPageData(type, options, pageNumber, pageSize) {
     const from = pageNumber * pageSize;
     const to = from + pageSize - 1 + (type === 'search' ? 1 : 0);
-    const selectColumns = 'id, name, me, scid, icon_data, admin, verify';
+    const selectColumns = 'id, name, me, handle_id, icon_data, admin, verify';
 
     let users = [];
     let error = null;
@@ -694,7 +694,7 @@ export function renderUserCard(u) {
         <img src="${getUserIconUrl(u)}" style="width:48px; height:48px; border-radius:50%; object-fit:cover;" alt="${escapeHTML(u.name || '')}'s icon">
         <div>
             <span class="name" style="font-weight:700;">${getEmoji(escapeHTML(u.name || t('pagination.unknown')))}${badgeHTML}</span>
-            <span class="id" style="color:var(--secondary-text-color);">${getNyaitterId(u)}</span>
+            <span class="id" style="color:var(--secondary-text-color);">${getUserDisplayId(u)}</span>
             ${bioText ? `<p class="me" style="margin:0.2rem 0 0;">${getEmoji(escapeHTML(bioText))}</p>` : ''}
         </div>`;
 

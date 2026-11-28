@@ -46,7 +46,7 @@ import {
 } from './cache.js';
 import {
     escapeHTML,
-    getNyaitterId,
+    getUserDisplayId,
     getUserIconUrl,
     getSafeHttpUrl,
     getAttachmentImagePreviewUrl,
@@ -893,7 +893,7 @@ export async function openDmManageModal(dmId, onComplete = null) {
                 <div class="dm-manage-member-info">
                     <img ${rankAvatarAttributes(user)} src="${getUserIconUrl(user)}" class="user-icon dm-manage-member-icon nui-avatar" alt="">
                     <span class="dm-manage-member-name nui-list-title">${getEmoji(escapeHTML(user.name))}</span>
-                    <span class="dm-manage-member-handle nui-list-meta">${getNyaitterId(user)}</span>
+                    <span class="dm-manage-member-handle nui-list-meta">${getUserDisplayId(user)}</span>
                     ${isUserHost ? `<span class="dm-manage-host-badge nui-badge nui-badge-accent">${t('dm.host_badge')}</span>` : ''}
                 </div>
                 <div class="dm-manage-member-actions">

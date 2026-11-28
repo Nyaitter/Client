@@ -1,6 +1,7 @@
 import { t } from './i18n.js';
 import { getCurrentUser } from '../state.js';
 import { customEmojiPromise, renderNyarkDown } from './nyarkdown.js';
+import { getCachedUser, getCachedUserByHandleId } from './cache.js';
 import { applyServerInputLimits, scheduleNextFrame } from '../utils/helpers.js';
 import { ICONS } from '../icons.js';
 
@@ -341,6 +342,38 @@ function getDirectEditorDeleteCaret(editor, inputType, selection) {
     return Math.max(0, selection.start - 1);
 }
 
+const EDITOR_MENTION_TOKEN_REGEX = /@(\d+|[A-Za-z0-9._~!$()*,-]{1,32})/g;
+
+function scheduleEditorMentionResolution(editor, value) {
+    if (editor._mentionResolveInFlight) return;
+    const attempted = editor._mentionResolveAttempted || (editor._mentionResolveAttempted = new Set());
+    let hasUnresolved = false;
+    for (const match of value.matchAll(EDITOR_MENTION_TOKEN_REGEX)) {
+        const token = match[1];
+        const resolved = /^\d+$/.test(token) ? getCachedUser(Number(token)) : getCachedUserByHandleId(token);
+        if (!resolved && !attempted.has(token)) {
+            attempted.add(token);
+            hasUnresolved = true;
+        }
+    }
+    if (!hasUnresolved) return;
+    editor._mentionResolveInFlight = true;
+    import('./posts.js')
+        .then(({ ensureMentionedUsersCached }) => ensureMentionedUsersCached([value]))
+        .then(() => {
+            editor._mentionResolveInFlight = false;
+            if (!editor.isConnected || editor._nyaitterImeComposition?.active) return;
+            if (getMarkdownEditorValue(editor) === value) {
+                renderDirectContentEditor(editor);
+            } else {
+                scheduleEditorMentionResolution(editor, getMarkdownEditorValue(editor));
+            }
+        })
+        .catch(() => {
+            editor._mentionResolveInFlight = false;
+        });
+}
+
 function renderDirectContentEditor(editor, selection = null) {
     if (!(editor instanceof HTMLElement) || editor._markdownPreviewEnabled) return;
     const value = getMarkdownEditorValue(editor);
@@ -360,6 +393,7 @@ function renderDirectContentEditor(editor, selection = null) {
         rubyAnnotation.contentEditable = 'false';
         rubyAnnotation.setAttribute('aria-hidden', 'true');
     });
+    if (value) scheduleEditorMentionResolution(editor, value);
     setContentEditableSelection(editor, snapshot.start, snapshot.end);
     decorateNyaitterImeComposition(editor);
     if (editor._nyaitterImeComposition?.active) {

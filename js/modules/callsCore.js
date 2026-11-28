@@ -3,7 +3,7 @@ import { callMarkup, renderParticipants, releaseCallView } from './callView.js';
 import { AppWindow } from './appWindow.js';
 import { apiRequest } from '../api.js';
 import { getCurrentUser, getRealtimeChannel } from '../state.js';
-import { escapeHTML, formatNyaitterId, getUserIconUrl, showAppAlert } from '../utils/helpers.js';
+import { escapeHTML, getUserDisplayId, getUserIconUrl, showAppAlert } from '../utils/helpers.js';
 import { registerRankAvatar } from './rankAvatarIntegration.js';
 import { connectGuestRealtime, stopGuestRealtime, waitForRealtimeOpen } from './realtime.js';
 import { endStage, openStageManageModal } from './stageManage.js';
@@ -1260,10 +1260,10 @@ function appendMessage(record, event) {
     if (!event.guest && !String(event.user_id || '').startsWith('guest:')) {
         const nyaitterId = document.createElement('span');
         nyaitterId.className = 'call-message-id';
-        nyaitterId.textContent = formatNyaitterId({ nyaitter_id: event.nyaitter_id || event.user_id });
+        nyaitterId.textContent = getUserDisplayId({ id: event.user_id, nyaitter_id: event.nyaitter_id, handle_id: event.handle_id });
         author.append(nyaitterId);
     }
-    if (!event.guest && handle) author.setAttribute('aria-label', `${displayName.textContent}${formatNyaitterId({ nyaitter_id: event.nyaitter_id || event.user_id })}`);
+    if (!event.guest && handle) author.setAttribute('aria-label', `${displayName.textContent}${getUserDisplayId({ id: event.user_id, nyaitter_id: event.nyaitter_id, handle_id: event.handle_id })}`);
     const text = document.createElement('p');
     text.textContent = event.text;
     content.append(author, text);

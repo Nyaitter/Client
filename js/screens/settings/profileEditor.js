@@ -1,6 +1,6 @@
 import { t } from '../../modules/i18n.js';
 import { getCurrentUser } from '../../state.js';
-import { getGroupBadgesHtml, getGroupIconUrl, getNyaitterId, getUserIconUrl } from '../../utils/helpers.js';
+import { getGroupBadgesHtml, getGroupIconUrl, getUserDisplayId, getUserIconUrl } from '../../utils/helpers.js';
 
 export function selectedPostBadges(user) {
     const badges = Array.isArray(user?.group_badges)
@@ -159,7 +159,7 @@ export function bindSettingsProfileEditor(root, requestSave) {
     const previewBadges = document.createElement('span');
     const previewTime = document.createElement('span');
     previewTime.className = 'post-time nui-list-meta';
-    previewTime.textContent = user ? getNyaitterId(user) : '';
+    previewTime.textContent = user ? getUserDisplayId(user) : '';
     previewHeader.append(previewAuthor, previewBadges, previewTime);
     const previewBody = document.createElement('div');
     previewBody.className = 'post-body';

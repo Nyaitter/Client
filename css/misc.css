@@ -547,12 +547,6 @@
     color: var(--text-color);
 }
 
-.admin-requests-overview__hint {
-    margin: 0;
-    color: var(--secondary-text-color);
-    font-size: 0.78rem;
-}
-
 .admin-requests-filters {
     display: flex;
     flex-wrap: wrap;

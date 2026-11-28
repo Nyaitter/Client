@@ -18,6 +18,7 @@ import {
     showAppAlert,
     showAppConfirm,
     showAppPrompt,
+    getUserDisplayId,
 } from '../utils/helpers.js';
 import {
     renderError,
@@ -32,6 +33,8 @@ export function formatModerationDate(value) {
     const date = new Date(value);
     return Number.isNaN(date.getTime()) ? t('settings.common.unknown_date') : date.toLocaleString('ja-JP');
 }
+
+let adminReportsStatusTab = 'active';
 
 export function moderationTargetLabel(kind) {
     return { user: t('post.user_fallback'), post: t('composer.submit'), dm: 'DM' }[kind] || t('admin.target_content');
@@ -48,7 +51,7 @@ export function moderationEvidenceText(value) {
 
 export function renderModerationSubject(user) {
     if (!user) return `<p class="moderation-help-text nui-empty-text">${t('admin.no_user_evidence')}</p>`;
-    return `<div class="moderation-content-evidence"><strong>${escapeHTML(user.name || t('settings.general.name_unset'))}</strong><br><span class="moderation-help-text nui-help-text">@${escapeHTML(user.scid || user.handle || String(user.id))}</span></div>`;
+    return `<div class="moderation-content-evidence"><strong>${escapeHTML(user.name || t('settings.general.name_unset'))}</strong><br><span class="moderation-help-text nui-help-text">${escapeHTML(getUserDisplayId(user))}</span></div>`;
 }
 
 export function moderationActionSummary(actions = {}) {
@@ -157,7 +160,7 @@ function moderationFormFieldsHTML({
     const targetOptions = targetUsers
         .map(
             (u) =>
-                `<option value="${Number(u.id)}"${targetUsers.length === 1 ? ' selected' : ''}>${escapeHTML(u.name || `@${u.id}`)} (@${escapeHTML(u.handle_id || u.scid || u.handle || u.id)})</option>`,
+                `<option value="${Number(u.id)}"${targetUsers.length === 1 ? ' selected' : ''}>${escapeHTML(u.name || `@${u.id}`)} (${escapeHTML(getUserDisplayId(u))})</option>`,
         )
         .join('');
     return `
@@ -219,7 +222,7 @@ export async function showAdminReportsScreen(showScreenFn = null) {
     const contentDiv = document.getElementById('admin-reports-content');
     if (!contentDiv) return;
 
-    let statusTab = 'active';
+    let statusTab = adminReportsStatusTab;
     let filter = 'all';
     let groupFilter = 'all';
 
@@ -263,6 +266,7 @@ export async function showAdminReportsScreen(showScreenFn = null) {
                     onStatusTabChange: (nextTab) => {
                         if (nextTab === statusTab) return;
                         statusTab = nextTab;
+                        adminReportsStatusTab = nextTab;
                         filter = 'all';
                         groupFilter = 'all';
                         void load();
