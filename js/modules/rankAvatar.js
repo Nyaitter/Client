@@ -474,6 +474,7 @@ export const TRUST_COLORS = Object.freeze({
     Reliable: '#80b3ff',
     Credible: '#c2ffb3',
     Neutral: '#cccccc',
+    Nuisance: '#d97706',
     Banned: '#660000',
     Unknown: '#808080',
 });

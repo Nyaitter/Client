@@ -504,6 +504,7 @@ function renderGroupOverview(content, group, pendingJoinRequest = null) {
     const membership = group.membership;
     const isActive = membership?.status === 'active';
     const myRole = isActive ? getRole(group) : null;
+    const myRoleLabel = isActive && isGroupOwner(group) ? t('group.role_owner') : (myRole ? roleDisplayName(myRole) : '');
     const hasPendingJoinRequest = Boolean(pendingJoinRequest);
     const isApprovalRequired = group.visibility === 'open_invite' || group.visibility === 'invite';
     const canJoin = !membership || (membership.status === 'pending' && !isApprovalRequired);
@@ -515,7 +516,7 @@ function renderGroupOverview(content, group, pendingJoinRequest = null) {
             ${groupHeader(group)}
             <div class="profile-hero-main">
                 ${groupAvatar(group, 'nui-avatar profile-hero-avatar')}
-                <div class="profile-hero-copy"><h3>${escapeHTML(group.name || '')}</h3><p class="nui-help-text settings-group-description">${groupMeta(group)}</p><p>${escapeHTML(group.description || t('group.no_description'))}</p>${myRole ? `<p class="group-my-role"><span class="nui-badge nui-badge-accent">${escapeHTML(roleDisplayName(myRole))}</span></p>` : ''}</div>
+                <div class="profile-hero-copy"><h3>${escapeHTML(group.name || '')}</h3><p class="nui-help-text settings-group-description">${groupMeta(group)}</p><p>${escapeHTML(group.description || t('group.no_description'))}</p>${myRoleLabel ? `<p class="group-my-role"><span class="nui-badge nui-badge-accent">${escapeHTML(myRoleLabel)}</span></p>` : ''}</div>
                 <div class="profile-hero-actions">
                     ${canJoin && !hasPendingJoinRequest ? `<button type="button" class="nui-button settings-primary-button" data-nui="button" id="join-group-btn">${joinBtnText}</button>` : ''}
                     ${hasPendingJoinRequest ? `<button type="button" class="nui-button settings-primary-button" data-nui="button" disabled aria-disabled="true">${t('group.pending_approval')}</button>` : ''}
@@ -646,8 +647,8 @@ function renderGroupProfileForm(group) {
     </form>`;
 }
 
-const DEFAULT_ROLE_SORT_ORDERS = { owner: 0, admin: 1, member: 2 };
-const DEFAULT_ROLE_LABELS = { owner: t('group.role_owner'), admin: t('group.role_admin'), member: t('group.role_member') };
+const DEFAULT_ROLE_SORT_ORDERS = { admin: 1, member: 2 };
+const DEFAULT_ROLE_LABELS = { admin: t('group.role_admin'), member: t('group.role_member') };
 
 function getDefaultRoleType(role) {
     if (!Boolean(role?.is_system ?? role?.isSystem)) return null;
@@ -672,10 +673,7 @@ function renderRolePermissionCards(role = null) {
     }).join('');
 }
 
-function renderRoleChips(role, isOwner) {
-    if (isOwner) {
-        return `<span class="nui-badge nui-badge-accent">${t('group.role_all_permissions')}</span>`;
-    }
+function renderRoleChips(role) {
     const permissions = Array.isArray(role?.permissions) ? role.permissions : [];
     if (permissions.includes('admin')) {
         return `<span class="nui-badge nui-badge-accent">${t('group.role_all_permissions')}</span>`;
@@ -693,11 +691,10 @@ function renderRoleChips(role, isOwner) {
 function renderRoleCard(role) {
     const roleId = escapeHTML(String(role.id));
     const roleType = getDefaultRoleType(role);
-    const ownerRole = roleType === 'owner';
     const defaultRole = Boolean(roleType);
     const roleName = escapeHTML(role.name || t('group.role_untitled'));
 
-    return `<article class="group-role-row ${ownerRole ? 'is-owner-role' : ''}" id="role-card-${roleId}" data-role-id="${roleId}">
+    return `<article class="group-role-row" id="role-card-${roleId}" data-role-id="${roleId}">
         <div class="group-role-summary">
             <div class="group-role-summary-main">
                 <div class="group-role-title-row">
@@ -705,19 +702,16 @@ function renderRoleCard(role) {
                     ${defaultRole ? '' : `<span class="nui-badge">${t('group.role_custom')}</span>`}
                 </div>
                 <div class="group-role-perm-preview" data-role-preview="${roleId}">
-                    ${renderRoleChips(role, ownerRole)}
+                    ${renderRoleChips(role)}
                 </div>
             </div>
             <div class="nui-actions group-role-summary-actions">
-                ${ownerRole ? `<span class="nui-help-text">${t('group.role_locked')}</span>` : `
                     <button type="button" class="nui-button-secondary group-ui-secondary-button" data-nui="button-secondary" data-toggle-role="${roleId}" aria-expanded="false" aria-controls="role-editor-${roleId}">
                         ${t('post.edit')}
                     </button>
                     ${defaultRole ? '' : `<button type="button" class="nui-button-danger" data-nui="button-danger" data-delete-role="${roleId}" aria-label="${t('group.role_delete_aria', { name: roleName })}">${t('post.delete')}</button>`}
-                `}
             </div>
         </div>
-        ${ownerRole ? '' : `
         <div class="group-role-editor-pane hidden" id="role-editor-${roleId}">
             <form class="group-role-edit-form nui-form" data-nui="form" data-edit-group-role="${roleId}">
                 <div class="nui-field">
@@ -740,7 +734,6 @@ function renderRoleCard(role) {
                 </div>
             </form>
         </div>
-        `}
     </article>`;
 }
 
@@ -1384,7 +1377,7 @@ function bindGroupManageEvents(group) {
                 const titleEl = document.querySelector(`[data-role-title="${roleId}"]`);
                 if (titleEl) titleEl.textContent = newName;
                 const previewEl = document.querySelector(`[data-role-preview="${roleId}"]`);
-                if (previewEl) previewEl.innerHTML = renderRoleChips(existingRole || { permissions: newPermissions }, false);
+                if (previewEl) previewEl.innerHTML = renderRoleChips(existingRole || { permissions: newPermissions });
 
                 // メンバー一覧のロール選択肢更新
                 document.querySelectorAll(`select.group-ui-role-select option[value="${roleId}"]`).forEach((opt) => {

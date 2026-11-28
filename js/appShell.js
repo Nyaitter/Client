@@ -280,6 +280,24 @@ export function renderAppShellHTML() {
             </div>
         </div>
 
+        <div id="moderation-modal" class="modal-overlay nui-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="moderation-modal-title">
+            <div class="modal-content report-modal-content nui-modal" style="width: min(560px, calc(100vw - 2rem)); padding: 1.6rem; max-height: calc(100dvh - 2rem); overflow-y: auto;">
+                <button type="button" class="modal-close-btn" aria-label="${t('common.close')}">×</button>
+                <div class="report-modal-heading">
+                    <h3 id="moderation-modal-title" class="nui-modal-title">${t('admin.start_moderation')}</h3>
+                    <p id="moderation-modal-target" class="settings-help-text nui-help-text"></p>
+                </div>
+                <form id="moderation-direct-form">
+                    <div id="moderation-direct-fields"></div>
+                    <div class="report-modal-actions">
+                        <button type="button" class="login-secondary-button nui-button-secondary" data-action="close-moderation-modal">${t('common.cancel')}</button>
+                        <button type="submit" class="settings-primary-button nui-button">${t('admin.start_moderation')}</button>
+                    </div>
+                    <p id="moderation-direct-error" class="login-modal-message login-modal-error hidden" role="alert"></p>
+                </form>
+            </div>
+        </div>
+
         <div id="account-switcher-modal" class="modal-overlay nui-modal-backdrop hidden">
             <div class="modal-content nui-modal" style="max-width: 400px; width: min(400px, calc(100vw - 2rem));">
                 <button class="modal-close-btn">×</button>
