@@ -4,7 +4,7 @@ import { ICONS } from '../icons.js';
 import { getCurrentUser } from '../state.js';
 import { refreshAccountList, checkSession } from '../modules/auth.js';
 import { apiRequest } from '../api.js';
-import { escapeHTML, showLoading, getSafeHttpUrl, getUserIconUrl, formatNyaitterId } from '../utils/helpers.js';
+import { escapeHTML, showLoading, getSafeHttpUrl, getUserIconUrl, getUserDisplayId } from '../utils/helpers.js';
 import { showScreenCompat } from '../screenManager.js';
 
 // 認証サーバーから返る遷移先をそのまま location に入れない。
@@ -169,7 +169,7 @@ export async function showNyaitterAuthScreen(showScreenFn) {
                                             <strong>${escapeHTML(acc.name || t('composer.account_unknown'))}</strong>
                                             ${acc.is_imposter ? `<span class="settings-session-current nui-badge" style="font-size:0.7rem; padding: 0.1rem 0.3rem;">${t('post.imposter_badge')}</span>` : ''}
                                         </div>
-                                        <span class="nyauth-account-id">${formatNyaitterId(acc)}</span>
+                                        <span class="nyauth-account-id">${escapeHTML(getUserDisplayId(acc))}</span>
                                     </div>
                                     <div class="nyauth-account-radio">
                                         <input type="radio" name="nyauth_selected_account" value="${escapeHTML(String(acc.id))}" ${isSelected ? 'checked' : ''}>
@@ -193,7 +193,7 @@ export async function showNyaitterAuthScreen(showScreenFn) {
                             <div class="nyauth-account-name">
                                 <strong>${escapeHTML(currentUser.name || t('composer.account_unknown'))}</strong>
                             </div>
-                            <span class="nyauth-account-id">${formatNyaitterId(currentUser)}</span>
+                            <span class="nyauth-account-id">${escapeHTML(getUserDisplayId(currentUser))}</span>
                         </div>
                     </div>
                 </div>
