@@ -644,6 +644,27 @@ export function formatPostTimestamp(post, format = getPostTimestampFormat()) {
     return t('helpers.time_ago', { duration: parts.length > 0 ? parts.join('') : t('helpers.zero_seconds') });
 }
 
+export function formatDurationUntil(value) {
+    const date = value instanceof Date ? value : new Date(value);
+    if (Number.isNaN(date.getTime())) return '';
+    let remaining = Math.max(0, Math.floor((date.getTime() - Date.now()) / 1000));
+    const units = [
+        [t('helpers.unit_days'), 24 * 60 * 60],
+        [t('helpers.unit_hours'), 60 * 60],
+        [t('helpers.unit_minutes'), 60],
+        [t('helpers.unit_seconds'), 1],
+    ];
+    const parts = [];
+    for (const [label, seconds] of units) {
+        const amount = Math.floor(remaining / seconds);
+        remaining %= seconds;
+        if (amount > 0 || parts.length > 0) {
+            parts.push(`${amount}${label}`);
+        }
+    }
+    return t('helpers.time_later', { duration: parts.length > 0 ? parts.join('') : t('helpers.zero_seconds') });
+}
+
 export function formatSecurityTimestamp(value) {
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) return t('helpers.unknown_datetime');

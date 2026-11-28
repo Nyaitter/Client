@@ -50,6 +50,7 @@ import {
     getSafeHttpUrl,
     getUserDisplayId,
     formatPostTimestamp,
+    formatDurationUntil,
     configureAttachmentImage,
     appendUrlCard,
     compressImage,
@@ -555,7 +556,7 @@ export async function renderPost(post, author, options = {}) {
         const scheduledDate = new Date(scheduledAt);
         const scheduledLabel = Number.isNaN(scheduledDate.getTime())
             ? ''
-            : scheduledDate.toLocaleString();
+            : formatDurationUntil(scheduledDate);
         indicator.title = scheduledLabel ? t('post.scheduled_for', { label: scheduledLabel }) : t('composer.schedule');
         indicator.setAttribute('aria-label', scheduledLabel
             ? t('post.scheduled_private_for', { label: scheduledLabel })
@@ -1335,7 +1336,7 @@ function updatePostScheduleButton(container) {
     button.classList.toggle('active', active);
     button.setAttribute('aria-pressed', String(active));
     button.title = active
-        ? t('post.scheduled_colon', { date: new Date(container._scheduledAt).toLocaleString() })
+        ? t('post.scheduled_colon', { date: formatDurationUntil(container._scheduledAt) })
         : t('composer.schedule');
     const submitButton = container?.querySelector('#post-submit-button');
     if (submitButton && !submitButton.disabled) {
@@ -1351,7 +1352,7 @@ function renderPostScheduleMenu(container) {
     const localAbsolute = new Date(defaultAbsolute.getTime() - defaultAbsolute.getTimezoneOffset() * 60000)
         .toISOString().slice(0, 16);
     const currentSchedule = container?._scheduledAt
-        ? new Date(container._scheduledAt).toLocaleString()
+        ? formatDurationUntil(container._scheduledAt)
         : null;
     menu.innerHTML = `
         <div class="post-schedule-header">

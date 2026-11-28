@@ -1443,6 +1443,7 @@
   "helpers.unit_seconds": "秒",
   "helpers.zero_seconds": "0秒",
   "helpers.time_ago": "{duration}前",
+  "helpers.time_later": "{duration}後",
   "helpers.unknown_datetime": "不明な日時",
   "helpers.joined_group": "参加グループ",
   "appshell.frozen_title": "アカウントは凍結されています",

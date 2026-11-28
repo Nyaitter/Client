@@ -1492,6 +1492,7 @@
   "helpers.unit_seconds": "Sek.",
   "helpers.zero_seconds": "0 Sek.",
   "helpers.time_ago": "vor {duration}",
+  "helpers.time_later": "in {duration}",
   "helpers.unknown_datetime": "Unbekanntes Datum und unbekannte Uhrzeit",
   "helpers.joined_group": "Beigetretene Gruppe",
   "appshell.frozen_title": "Dein Konto ist eingefroren",

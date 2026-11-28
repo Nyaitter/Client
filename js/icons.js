@@ -74,6 +74,7 @@ const MENU_ICON_KEYS = {
     'share-btn': 'share', 'activity-btn': 'activity', 'dislike-btn': 'dislike',
     'community-note-menu-btn': 'book',
     'follow-menu-btn': 'follow', 'block-menu-btn': 'block', 'report-btn': 'report',
+    'moderate-btn': 'shield',
     'edit-btn': 'edit', 'shadow-btn': 'search_off', 'freeze-btn': 'freeze',
     'delete-btn': 'trash', 'pin-btn': 'pin',
     'reply-control-menu-btn': 'reply_control', 'edit-dm-msg-btn': 'edit',

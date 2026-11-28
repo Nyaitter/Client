@@ -66,30 +66,37 @@ let lastPointerDownTarget = null;
 let lastPointerDownTime = 0;
 let lastPointerDownPos = { x: 0, y: 0 };
 
-function adjustPostMenuPosition(menu) {
+function adjustPostMenuPosition(menu, menuButton) {
     if (!menu) return;
     menu.style.top = '';
     menu.style.bottom = '';
     menu.style.left = '';
     menu.style.right = '';
-    menu.classList.add('is-visible');
+    menu.classList.add('post-menu-popover', 'is-visible');
+    if (!menuButton) return;
 
-    const rect = menu.getBoundingClientRect();
-    const vh = window.innerHeight || document.documentElement.clientHeight || 640;
-    const margin = 8;
+    const edgeMargin = 8;
+    const gap = 4;
+    const scaleValue = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--app-scale'));
+    const scale = Number.isFinite(scaleValue) && scaleValue > 0 ? scaleValue : 1;
+    const buttonRect = menuButton.getBoundingClientRect();
+    const menuRect = menu.getBoundingClientRect();
+    const menuWidth = menuRect.width;
+    const menuHeight = menuRect.height;
 
-    // 画面下端にはみ出る場合は上側に反転表示
-    if (rect.bottom > vh - margin) {
-        menu.style.top = 'auto';
-        menu.style.bottom = '25px';
+    let left = buttonRect.right - menuWidth;
+    left = Math.max(edgeMargin, Math.min(left, window.innerWidth - menuWidth - edgeMargin));
+
+    let top = buttonRect.bottom + gap;
+    if (top + menuHeight > window.innerHeight - edgeMargin) {
+        top = buttonRect.top - menuHeight - gap;
     }
+    top = Math.max(edgeMargin, Math.min(top, window.innerHeight - menuHeight - edgeMargin));
 
-    // 画面左端にはみ出る場合は左揃えに調整
-    const updatedRect = menu.getBoundingClientRect();
-    if (updatedRect.left < margin) {
-        menu.style.right = 'auto';
-        menu.style.left = '0';
-    }
+    menu.style.left = `${left / scale}px`;
+    menu.style.top = `${top / scale}px`;
+    menu.style.right = 'auto';
+    menu.style.bottom = 'auto';
 }
 
 export function setupGlobalEventListeners() {
@@ -507,7 +514,7 @@ function handleGlobalClick(e) {
             decorateMenuButtons(menuToToggle);
             const isCurrentlyVisible = menuToToggle.classList.contains('is-visible');
             document.querySelectorAll('.post-menu.is-visible').forEach((m) => {
-                m.classList.remove('is-visible');
+                m.classList.remove('is-visible', 'post-menu-popover');
                 m.style.top = '';
                 m.style.bottom = '';
                 m.style.left = '';
@@ -517,7 +524,7 @@ function handleGlobalClick(e) {
                 if (menuButton.classList.contains('dm-message-menu-btn')) {
                     positionDmMessageMenu(menuToToggle, menuButton);
                 } else {
-                    adjustPostMenuPosition(menuToToggle);
+                    adjustPostMenuPosition(menuToToggle, menuButton);
                 }
             }
         }
@@ -528,7 +535,7 @@ function handleGlobalClick(e) {
         const openMenus = [...document.querySelectorAll('.post-menu.is-visible')];
         if (openMenus.length > 0) {
             openMenus.forEach((m) => {
-                m.classList.remove('is-visible');
+                m.classList.remove('is-visible', 'post-menu-popover');
                 m.style.top = '';
                 m.style.bottom = '';
                 m.style.left = '';

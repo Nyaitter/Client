@@ -1492,6 +1492,7 @@
   "helpers.unit_seconds": "ثانية",
   "helpers.zero_seconds": "0 ثانية",
   "helpers.time_ago": "قبل {duration}",
+  "helpers.time_later": "بعد {duration}",
   "helpers.unknown_datetime": "تاريخ ووقت غير معروفين",
   "helpers.joined_group": "مجموعة منضم إليها",
   "appshell.frozen_title": "حسابك مجمّد",
