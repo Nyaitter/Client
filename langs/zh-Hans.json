@@ -1057,6 +1057,7 @@
   "displayranks.heading": "显示等级",
   "displayranks.help": "只改变外观。",
   "displayranks.actual_rank": "实际等级（{label}）",
+  "toast.save_failed_title": "无法保存",
   "usage.today_month": "今天和本月的发送与接收量。仅记录开始测量后的流量，保存在此设备和浏览器中。",
   "usage.method_note": "统计浏览器能获取的接收传输大小和发送正文。不包括发送标头、文件发送的分隔和 Realtime 通信标头。有些外部资源无法测量大小，因此与运营商的计费量不一致。",
   "usage.no_matching_settings": "没有符合的设置。换个词搜索试试。",

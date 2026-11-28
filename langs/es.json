@@ -1422,6 +1422,7 @@
   "share.copied": "Copiado",
   "theme.refresh_release": "Suelta para actualizar",
   "theme.refreshing": "Actualizando",
+  "toast.save_failed_title": "No se pudo guardar",
   "userinvite.deselect_label": "Deseleccionar a {name}",
   "userinvite.empty_text_default": "Busca a un usuario para invitar.",
   "userinvite.no_match": "No hay usuarios coincidentes.",

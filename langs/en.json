@@ -1579,6 +1579,7 @@
   "tabbed.empty_users": "No users",
   "docsdetail.last_updated": "Last updated: {date}",
   "docsdetail.load_failed": "Failed to load the document.",
+  "toast.save_failed_title": "Couldn't save changes",
   "usage.today_month": "Sent and received data for today and this month. Only traffic after measurement started is recorded on this device and browser.",
   "usage.method_note": "This totals the received transfer sizes and sent bodies the browser can measure. It does not include send headers, file-send framing, or Realtime headers. Some external resources cannot be measured, so the totals will not match your carrier's billed usage.",
   "usage.no_matching_settings": "No matching settings. Try different words.",

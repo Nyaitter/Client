@@ -1071,6 +1071,7 @@
   "docsportal.load_failed": "Échec du chargement des informations des documents.",
   "docsdetail.last_updated": "Dernière mise à jour : {date}",
   "docsdetail.load_failed": "Échec du chargement du document.",
+  "toast.save_failed_title": "Enregistrement impossible",
   "usage.today_month": "Données envoyées et reçues pour aujourd'hui et ce mois-ci. Seul le trafic postérieur au début de la mesure est enregistré sur cet appareil et ce navigateur.",
   "usage.method_note": "Cela totalise les tailles de transfert reçues et les corps envoyés que le navigateur peut mesurer. Cela n'inclut pas les en-têtes d'envoi, le cadrage de l'envoi de fichiers ni les en-têtes Realtime. Certaines ressources externes ne peuvent pas être mesurées, donc les totaux ne correspondront pas à l'utilisation facturée par votre opérateur.",
   "usage.no_matching_settings": "Aucun paramètre correspondant. Essayez d'autres mots.",

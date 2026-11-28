@@ -1579,6 +1579,7 @@
   "tabbed.empty_users": "沒有使用者",
   "docsdetail.last_updated": "最後更新：{date}",
   "docsdetail.load_failed": "載入文件失敗。",
+  "toast.save_failed_title": "無法儲存",
   "usage.today_month": "今天和本月的傳送與接收量。僅記錄開始測量後的流量，儲存在此裝置和瀏覽器中。",
   "usage.method_note": "統計瀏覽器能獲取的接收傳輸大小和傳送正文。不包括髮送標頭、檔案傳送的分隔和 Realtime 通訊標頭。有些外部資源無法測量大小，因此與運營商的計費量不一致。",
   "usage.no_matching_settings": "沒有符合的設定。換個詞搜尋試試。",

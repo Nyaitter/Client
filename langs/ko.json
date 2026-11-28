@@ -1057,6 +1057,7 @@
   "displayranks.heading": "표시 랭크",
   "displayranks.help": "겉모습만 변경합니다.",
   "displayranks.actual_rank": "본래 랭크 ({label})",
+  "toast.save_failed_title": "저장할 수 없습니다",
   "usage.today_month": "오늘과 이번 달의 송수신량입니다. 측정을 시작한 후의 통신만 이 단말과 브라우저에 기록됩니다.",
   "usage.method_note": "브라우저가 가져올 수 있는 수신 전송 크기와 송신 본문을 합산합니다. 송신 헤더, 파일 전송의 구분, Realtime 통신 헤더는 포함되지 않습니다. 크기를 가져올 수 없는 외부 리소스도 있어 통신사의 청구량과 일치하지 않습니다.",
   "usage.no_matching_settings": "일치하는 설정이 없습니다. 다른 단어로 검색해 보세요.",

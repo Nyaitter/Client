@@ -1071,6 +1071,7 @@
   "docsportal.load_failed": "Falha ao carregar as informações dos documentos.",
   "docsdetail.last_updated": "Última atualização: {date}",
   "docsdetail.load_failed": "Falha ao carregar o documento.",
+  "toast.save_failed_title": "Não foi possível salvar",
   "usage.today_month": "Dados enviados e recebidos de hoje e deste mês. Apenas o tráfego posterior ao início da medição é registrado neste dispositivo e navegador.",
   "usage.method_note": "Isso soma os tamanhos de transferência recebidos e os corpos enviados que o navegador pode medir. Não inclui cabeçalhos de envio, enquadramento de envio de arquivos nem cabeçalhos do Realtime. Alguns recursos externos não podem ser medidos, portanto os totais não corresponderão ao uso faturado pela sua operadora.",
   "usage.no_matching_settings": "Nenhuma configuração correspondente. Tente outras palavras.",

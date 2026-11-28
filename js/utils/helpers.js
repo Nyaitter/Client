@@ -360,28 +360,205 @@ export function showAppConfirm(message) {
 }
 
 let toastContainer = null;
+const activeToasts = new Set();
+let toastLoopId = null;
+let toastLastTick = 0;
 
-/**
- * 画面下に短時間だけ表示する軽量なトースト通知。
- * モーダルを開かずに操作結果を伝えたい場面で使う。
- */
-export function showToast(message, { duration = 2600 } = {}) {
-    if (typeof document === 'undefined') return;
+function isToastDeckMode() {
+    return matchesMedia('(max-width: 544px)');
+}
+
+function ensureToastContainer() {
     if (!toastContainer || !toastContainer.isConnected) {
         toastContainer = document.createElement('div');
         toastContainer.className = 'nyaitter-toast-container';
         document.body.appendChild(toastContainer);
     }
-    const toast = document.createElement('div');
-    toast.className = 'nyaitter-toast';
-    toast.setAttribute('role', 'status');
-    toast.textContent = message;
-    toastContainer.appendChild(toast);
-    requestAnimationFrame(() => toast.classList.add('is-visible'));
+    return toastContainer;
+}
+
+function layoutToasts() {
+    if (!toastContainer) return;
+    const toasts = [...toastContainer.children].filter((el) => !el.classList.contains('is-leaving'));
+    const deck = isToastDeckMode();
+    toastContainer.classList.toggle('is-deck', deck);
+    if (deck) {
+        toasts.forEach((el, index) => {
+            el.style.zIndex = String(toasts.length - index);
+            el.dataset.stack = index === 0 ? 'front' : index === 1 ? 'behind-1' : index === 2 ? 'behind-2' : 'behind-deep';
+            el.classList.toggle('is-front', index === 0);
+        });
+        const front = toasts[0];
+        toastContainer.style.height = front ? `${front.offsetHeight + 22}px` : '';
+    } else {
+        toasts.forEach((el) => {
+            el.style.zIndex = '';
+            delete el.dataset.stack;
+            el.classList.remove('is-front');
+        });
+        toastContainer.style.height = '';
+    }
+}
+
+function dismissToast(entry) {
+    if (entry.leaving) return;
+    entry.leaving = true;
+    activeToasts.delete(entry);
+    entry.el.classList.add('is-leaving');
     setTimeout(() => {
-        toast.classList.remove('is-visible');
-        setTimeout(() => toast.remove(), 220);
-    }, duration);
+        entry.el.remove();
+        layoutToasts();
+    }, 260);
+    layoutToasts();
+}
+
+function tickToasts(now) {
+    const dt = Math.min(100, now - toastLastTick);
+    toastLastTick = now;
+    const deck = isToastDeckMode();
+    const front = toastContainer?.firstElementChild;
+    for (const entry of [...activeToasts]) {
+        if (entry.leaving || entry.dragging) continue;
+        if (deck && entry.el !== front) continue;
+        entry.remaining -= entry.hovered ? dt / 3 : dt;
+        if (entry.barFill) {
+            entry.barFill.style.width = `${Math.max(0, (entry.remaining / entry.duration) * 100)}%`;
+        }
+        if (entry.remaining <= 0) dismissToast(entry);
+    }
+    if (activeToasts.size > 0) {
+        toastLoopId = requestAnimationFrame(tickToasts);
+    } else {
+        toastLoopId = null;
+    }
+}
+
+function startToastLoop() {
+    if (toastLoopId !== null) return;
+    toastLastTick = performance.now();
+    toastLoopId = requestAnimationFrame(tickToasts);
+}
+
+function bindToastSwipe(entry) {
+    const el = entry.el;
+    let startX = 0;
+    let startY = 0;
+    el.addEventListener('pointerdown', (event) => {
+        if (!isToastDeckMode() || !el.classList.contains('is-front')) return;
+        if (event.target.closest('.nyaitter-toast-close')) return;
+        entry.dragging = true;
+        entry.dragMoved = false;
+        startX = event.clientX;
+        startY = event.clientY;
+        el.setPointerCapture?.(event.pointerId);
+        el.classList.add('is-dragging');
+    });
+    el.addEventListener('pointermove', (event) => {
+        if (!entry.dragging) return;
+        const dx = event.clientX - startX;
+        const dy = event.clientY - startY;
+        if (Math.abs(dx) > 6 || Math.abs(dy) > 6) entry.dragMoved = true;
+        el.style.translate = `${dx}px ${dy}px`;
+    });
+    const finish = (event) => {
+        if (!entry.dragging) return;
+        entry.dragging = false;
+        el.classList.remove('is-dragging');
+        const dx = event.clientX - startX;
+        const dy = event.clientY - startY;
+        el.style.translate = '';
+        if (dy < -56 || Math.abs(dx) > 72) dismissToast(entry);
+    };
+    el.addEventListener('pointerup', finish);
+    el.addEventListener('pointercancel', finish);
+}
+
+/**
+ * 画面右上（モバイルでは上部）に表示するトースト通知。
+ * タイトルと本文のほか、項目のリストも渡せる。
+ */
+export function showToast(message, { title, body, items, duration = 3000, onClick } = {}) {
+    if (typeof document === 'undefined') return;
+    const container = ensureToastContainer();
+    const el = document.createElement('div');
+    el.className = 'nyaitter-toast';
+    el.setAttribute('role', 'status');
+
+    const bar = document.createElement('div');
+    bar.className = 'nyaitter-toast-bar';
+    const barFill = document.createElement('span');
+    barFill.className = 'nyaitter-toast-bar-fill';
+    bar.appendChild(barFill);
+    el.appendChild(bar);
+
+    const row = document.createElement('div');
+    row.className = 'nyaitter-toast-row';
+    const closeButton = document.createElement('button');
+    closeButton.type = 'button';
+    closeButton.className = 'nyaitter-toast-close';
+    closeButton.setAttribute('aria-label', t('common.close'));
+    closeButton.innerHTML = ICONS.close;
+    row.appendChild(closeButton);
+
+    const content = document.createElement('div');
+    content.className = 'nyaitter-toast-content';
+    const titleEl = document.createElement('div');
+    titleEl.className = 'nyaitter-toast-title';
+    titleEl.textContent = title ?? message ?? '';
+    content.appendChild(titleEl);
+    const bodyText = body ?? (title !== undefined && message !== title ? message : undefined);
+    if (bodyText) {
+        const bodyEl = document.createElement('div');
+        bodyEl.className = 'nyaitter-toast-body';
+        bodyEl.textContent = bodyText;
+        content.appendChild(bodyEl);
+    }
+    if (Array.isArray(items) && items.length > 0) {
+        const list = document.createElement('ul');
+        list.className = 'nyaitter-toast-items';
+        for (const item of items) {
+            const li = document.createElement('li');
+            li.textContent = String(item);
+            list.appendChild(li);
+        }
+        content.appendChild(list);
+    }
+    row.appendChild(content);
+    el.appendChild(row);
+    container.appendChild(el);
+
+    const entry = {
+        el,
+        barFill,
+        duration: Math.max(1, duration),
+        remaining: Math.max(1, duration),
+        hovered: false,
+        dragging: false,
+        dragMoved: false,
+        leaving: false,
+    };
+    activeToasts.add(entry);
+    closeButton.addEventListener('click', (event) => {
+        event.stopPropagation();
+        dismissToast(entry);
+    });
+    el.addEventListener('pointerenter', () => { entry.hovered = true; });
+    el.addEventListener('pointerleave', () => { entry.hovered = false; });
+    if (typeof onClick === 'function') {
+        el.classList.add('is-clickable');
+        el.addEventListener('click', () => {
+            if (entry.dragMoved) return;
+            dismissToast(entry);
+            onClick();
+        });
+    }
+    bindToastSwipe(entry);
+    layoutToasts();
+    requestAnimationFrame(() => {
+        el.classList.add('is-visible');
+        layoutToasts();
+    });
+    startToastLoop();
 }
 
 export function formatNyaitterId(user) {
