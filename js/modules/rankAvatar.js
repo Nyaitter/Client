@@ -250,6 +250,9 @@ export function attachRankAvatar(image, options = {}) {
             set("height", image.offsetHeight + "px");
             set("boxSizing", "border-box");
             if (imageStyle.zIndex !== "auto") set("zIndex", imageStyle.zIndex);
+            // 変形も配置の一部としてラッパーへ移す。記録には残さず、以降の変形は
+            // 画像の所有側がラッパーへ書き続ける形にする。
+            if (imageStyle.transform !== "none") wrap.style.transform = imageStyle.transform;
             image.style.position = "static";
             image.style.width = "100%";
             image.style.height = "100%";

@@ -114,11 +114,14 @@ function measureProfileMorph() {
     const identityRect = identityAnchorPart[1].getBoundingClientRect();
     const scroll = window.scrollY || 0;
     const targetX = backRect.right - headerRect.left + 12 * scale;
+    // ヘッダーは固定表示で文書と一緒に動かないため、文書上の位置はレイアウト位置から取る。
+    let headerLayoutTop = 0;
+    for (let el = header; el; el = el.offsetParent) headerLayoutTop += el.offsetTop || 0;
     profileMorph.metrics = {
         scale,
         distance: Math.max(180 * scale, identityRect.top + scroll - headerRect.top),
         headerLeft: headerRect.left,
-        headerDocTop: headerRect.top + scroll,
+        headerDocTop: headerLayoutTop * scale,
         targetX,
         targetIdentityY: (headerRect.height - identityRect.height * 0.75) / 2,
         availableWidth: headerRect.width - targetX - 16 * scale,
