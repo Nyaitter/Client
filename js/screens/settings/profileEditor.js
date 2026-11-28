@@ -25,6 +25,93 @@ function getDragAfterElement(container, y, selector) {
     }, { offset: Number.NEGATIVE_INFINITY }).element;
 }
 
+export function bindSettingsHandleEditor(root, requestSave) {
+    const display = root.querySelector('.profile-edit-id__display');
+    const hidden = root.querySelector('#setting-handle-id');
+    if (!display || !hidden) return;
+    const user = getCurrentUser();
+    if (!user) return;
+    const suffix = getUserDisplayId({ ...user, handle_id: null });
+    let editing = false;
+
+    const startEdit = () => {
+        if (editing) return;
+        editing = true;
+        display.textContent = '';
+        const wrap = document.createElement('span');
+        wrap.className = 'profile-edit-handle';
+        const prefix = document.createElement('span');
+        prefix.className = 'profile-edit-handle__prefix';
+        prefix.textContent = '@';
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.className = 'profile-edit-handle__input';
+        input.maxLength = 32;
+        input.autocomplete = 'off';
+        input.placeholder = 'HandleID';
+        input.setAttribute('aria-label', 'HandleID');
+        input.value = hidden.value;
+        wrap.append(prefix, input);
+        display.append(wrap, document.createTextNode(suffix));
+        const fit = () => {
+            input.style.width = `${Math.max(4, input.value.length + 1)}ch`;
+        };
+        fit();
+        input.addEventListener('input', fit);
+        input.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                input.blur();
+            } else if (event.key === 'Escape') {
+                input.value = hidden.value;
+                input.blur();
+            }
+        });
+        input.addEventListener('blur', () => {
+            const next = input.value.trim();
+            const changed = next !== hidden.value.trim();
+            hidden.value = next;
+            editing = false;
+            render();
+            if (changed) requestSave?.();
+        });
+        input.focus();
+        input.select();
+    };
+
+    const render = () => {
+        editing = false;
+        const value = hidden.value.trim();
+        display.textContent = '';
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.setAttribute('aria-label', 'HandleID');
+        if (value) {
+            button.className = 'profile-edit-id__handle';
+            button.textContent = `@${value}`;
+        } else {
+            button.className = 'profile-edit-id__add';
+            const at = document.createElement('span');
+            at.textContent = '@';
+            const plus = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+            plus.setAttribute('viewBox', '0 0 24 24');
+            plus.setAttribute('aria-hidden', 'true');
+            const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            path.setAttribute('d', 'M12 5v14M5 12h14');
+            path.setAttribute('stroke', 'currentColor');
+            path.setAttribute('stroke-width', '2.4');
+            path.setAttribute('stroke-linecap', 'round');
+            path.setAttribute('fill', 'none');
+            plus.appendChild(path);
+            button.append(at, plus);
+        }
+        button.addEventListener('click', startEdit);
+        display.append(button, document.createTextNode(suffix));
+    };
+
+    render();
+}
+
 export function bindSettingsProfileEditor(root, requestSave) {
     const heroRow = root.querySelector('#settings-profile-badges');
     const picker = root.querySelector('#settings-post-badges');

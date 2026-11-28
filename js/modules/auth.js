@@ -16,7 +16,7 @@ import {
     showAppConfirm,
     escapeHTML,
     getUserIconUrl,
-    formatNyaitterId,
+    getUserDisplayId,
     holdLoadingScreen,
     showLoading,
 } from '../utils/helpers.js';
@@ -138,6 +138,7 @@ export function addAccountToList(user) {
         name: String(user.name || ''),
         icon_data: user.icon_data || null,
         nyaitter_id: user.nyaitter_id ?? Number(user.id),
+        handle_id: user.handle_id || null,
         is_imposter: isImposter,
         auth_provider: user.auth_provider || null,
     });
@@ -176,6 +177,7 @@ export function updateAccountData(user, previousId = null) {
             handle: user.handle || list[index].handle,
             icon_data: user.icon_data !== undefined ? user.icon_data : list[index].icon_data,
             nyaitter_id: user.nyaitter_id ?? list[index].nyaitter_id ?? Number(user.id),
+            handle_id: user.handle_id !== undefined ? user.handle_id : (list[index].handle_id || null),
             is_imposter: isImposter,
             auth_provider: user.auth_provider || list[index].auth_provider,
         };
@@ -337,7 +339,7 @@ export async function openAccountSwitcherModal() {
                         <span class="switcher-user-info">
                             <img class="switcher-user-icon" src="${escapeHTML(getUserIconUrl(acc))}" alt="${escapeHTML(acc.name || '')}">
                             <span>${getEmoji(escapeHTML(acc.name || t('composer.account_unknown')))}</span>
-                            <span style="color:var(--secondary-text-color); font-size:0.95em;">${formatNyaitterId(acc)}</span>
+                            <span style="color:var(--secondary-text-color); font-size:0.95em;">${escapeHTML(getUserDisplayId(acc))}</span>
                             ${isAccImposter ? `<span class="settings-session-current">${t('post.imposter_badge')}</span>` : ''}
                         </span>
                         ${acc.automatic_imposter || isAccImposter ? '' : `<button type="button" class="switcher-delete-btn" title="${t('auth.account_remove_title')}">×</button>`}

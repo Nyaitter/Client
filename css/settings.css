@@ -1973,7 +1973,7 @@ body[data-active-screen="settings-screen"] #content-area { flex: 1; min-height: 
 
 #setting-username.profile-edit-name,
 #setting-me.profile-edit-bio,
-#setting-handle-id.profile-edit-handle__input {
+.profile-edit-id .profile-edit-handle__input {
     border: none !important;
     box-shadow: none !important;
     background: transparent !important;
@@ -2004,6 +2004,47 @@ body[data-active-screen="settings-screen"] #content-area { flex: 1; min-height: 
     gap: 0.1rem;
     color: var(--text-secondary);
     font-size: 0.95rem;
+}
+
+.profile-edit-id .profile-edit-handle {
+    display: inline-flex;
+    color: inherit;
+    font-size: inherit;
+}
+
+.profile-edit-id__display {
+    display: inline-flex;
+    align-items: center;
+}
+
+.profile-edit-id__handle,
+.profile-edit-id__add {
+    background: none;
+    border: none;
+    padding: 0;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+.profile-edit-id__handle:hover {
+    text-decoration: underline;
+}
+
+.profile-edit-id__add {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.05rem;
+    margin-right: 0.15rem;
+    border: 1px dashed var(--border-color);
+    border-radius: 999px;
+    padding: 0.05rem 0.4rem;
+    line-height: 1.2;
+}
+
+.profile-edit-id__add svg {
+    width: 0.8em;
+    height: 0.8em;
 }
 
 .profile-edit-handle__input {

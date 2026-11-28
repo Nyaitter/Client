@@ -58,7 +58,7 @@ import { t, getLanguage, getAvailableLanguages, languageName, setLanguage } from
 import { rebuildSettings, bindSettingsDiscovery, showSettingsSaveStatus, bindSettingsNetworkUsage } from './settings/redesign.js';
 import { bindSettingsStatus } from './settings/status.js';
 import { bindSettingsDisplayRanks } from './settings/displayRanks.js';
-import { bindSettingsProfileEditor } from './settings/profileEditor.js';
+import { bindSettingsHandleEditor, bindSettingsProfileEditor } from './settings/profileEditor.js';
 import { ALL_HOME_TABS, DEFAULT_HOME_TABS, getSavedHomeTabs } from './settings/homeTabs.js';
 import { ALL_SIDEBAR_ITEMS, SIDEBAR_ITEM_KEYS, DEFAULT_SIDEBAR, getSavedSideMenu, writeSideMenuMirror } from '../modules/sidebar.js';
 import { getActiveScreenContext, showScreenCompat } from '../screenManager.js';
@@ -68,7 +68,6 @@ import {
     getUserIconUrl,
     getUserHeaderImageUrl,
     getNyaitterId,
-    getUserDisplayId,
     getSafeHttpUrl,
     copyTextToClipboard,
     formatSecurityTimestamp,
@@ -520,8 +519,7 @@ export async function showSettingsScreen(
                                         ${getCurrentUser().admin ? `<img src="icons/admin.png" class="admin-badge" title="NyaitterTeam">` : getCurrentUser().verify ? `<img src="icons/verify.png" class="verify-badge" title="${t('settings.verification.verified')}">` : ''}
                                         ${getCurrentUser().is_imposter ? `<span class="imposter-badge" title="${t('profile.imposter_title')}">${t('post.imposter_badge')}</span>` : ''}
                                     </div>
-                                    <div class="user-id" title="Nyaitter ID">${getUserDisplayId(getCurrentUser())}</div>
-                                    <div class="profile-edit-handle"><span class="profile-edit-handle__prefix">@</span><input type="text" id="setting-handle-id" class="profile-edit-handle__input" value="${escapeHTML(getCurrentUser().handle_id || '')}" maxlength="32" autocomplete="off" placeholder="HandleID" aria-label="HandleID"></div>
+                                    <div class="user-id profile-edit-id" title="Nyaitter ID"><span class="profile-edit-id__display"></span><input type="hidden" id="setting-handle-id" value="${escapeHTML(getCurrentUser().handle_id || '')}"></div>
                                 </div>
                                 <div id="settings-profile-badges" class="profile-edit-badges"></div>
                                 <textarea id="setting-me" class="profile-edit-bio" rows="3" data-server-input-limit="profile_bio_length" aria-label="${t('settings.profile.bio')}" placeholder="${t('settings.profile.bio')}">${escapeHTML(getCurrentUser().me || '')}</textarea>
@@ -2331,6 +2329,7 @@ export async function showSettingsScreen(
     const loadSettingsStatus = bindSettingsStatus(settingsRoot, settingsScreenContext);
     const loadSettingsDisplayRanks = bindSettingsDisplayRanks(settingsRoot, settingsScreenContext, () => requestSettingsSave(document.getElementById('settings-form')));
     bindSettingsProfileEditor(settingsRoot, () => requestSettingsSave(document.getElementById('settings-form')));
+    bindSettingsHandleEditor(settingsRoot, () => requestSettingsSave(document.getElementById('settings-form')));
     const stopUsageUpdates = bindSettingsNetworkUsage(settingsRoot);
     settingsScreenContext?.addCleanup(stopUsageUpdates);
     bindSettingsDiscovery(settingsRoot, selectSettingsGroup, () => requestSettingsSave(document.getElementById('settings-form')));
