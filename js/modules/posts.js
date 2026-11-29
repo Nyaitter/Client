@@ -2740,25 +2740,21 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
             });
         }
 
-        const { data: newPost, error: rpcError } = await api
-            .rpc('create_post_new', {
-                p_content: content,
-                p_reply_id: getReplyingTo()?.id || null,
-                p_repost_to: getQuotingPost()?.id || null,
-                p_attachments: attachmentsData.length > 0 ? attachmentsData : null,
-                p_mask: maskActive,
-                p_mask_reason: maskActive ? getMaskReason(container).trim() : '',
-                p_lock: lockActive,
-                p_announcement: Boolean(!postingGroup && announcementActive),
-                p_group_id: postingGroup?.id || null,
-                p_scheduled_at: container._scheduledAt || null,
-                p_group_announcement: groupAnnouncementActive,
-                p_reply_control: getPostingReplyControl(container),
-                p_as_user_id: postingAccountId,
-            })
-            .single();
-
-        if (rpcError) throw rpcError;
+        const newPost = await globalThis.NyaitterClientInstance.posts.create({
+            content,
+            replyToId: getReplyingTo()?.id || null,
+            quoteId: getQuotingPost()?.id || null,
+            attachments: attachmentsData,
+            mask: maskActive,
+            maskReason: maskActive ? getMaskReason(container).trim() : '',
+            lock: lockActive,
+            announcement: Boolean(!postingGroup && announcementActive),
+            groupId: postingGroup?.id || null,
+            scheduledAt: container._scheduledAt || null,
+            groupAnnouncement: groupAnnouncementActive,
+            replyControl: getPostingReplyControl(container),
+            postAsUserId: postingAccountId,
+        });
 
         const replyTargetId = getReplyingTo()?.id || null;
         if (replyTargetId && !container._scheduledAt) {
@@ -3055,12 +3051,13 @@ export function applyOptimisticPostToggle(button, postId, { activeClass, account
 export async function openEditPostModal(postId, onSaved = null) {
     showLoading(true);
     try {
-        const { data: post, error } = await api
-            .from('post')
-            .select('content, mask, mask_reason, attachments, reply_id, replyTo, reply_to, reply_to_post, reply_control, replyControl, lock')
-            .eq('id', postId)
-            .single();
-        if (error || !post) throw new Error(t('post.fetch_failed'));
+        let post = null;
+        try {
+            ({ post } = await globalThis.NyaitterClientInstance.posts.get(postId));
+        } catch (_) {
+            post = null;
+        }
+        if (!post) throw new Error(t('post.fetch_failed'));
 
         const isReply = Boolean(post.reply_id || post.replyTo || post.reply_to || post.reply_to_post);
         let currentAttachments = post.attachments || [];
@@ -3307,19 +3304,14 @@ export async function handleUpdatePost(postId, originalAttachments, filesToAdd, 
         );
         finalAttachments.push(...newUploadedAttachments);
 
-        const { error: postUpdateError } = await api
-            .from('post')
-            .update({
-                content: newContent,
-                attachments: finalAttachments,
-                mask: maskActive,
-                mask_reason: maskActive ? getMaskReason(DOM.editPostModalContent).trim() || null : null,
-                lock: lockActive,
-                reply_control: replyControlValue,
-            })
-            .eq('id', postId);
-
-        if (postUpdateError) throw postUpdateError;
+        await globalThis.NyaitterClientInstance.posts.update(postId, {
+            content: newContent,
+            attachments: finalAttachments,
+            mask: maskActive,
+            maskReason: maskActive ? getMaskReason(DOM.editPostModalContent).trim() || null : null,
+            lock: lockActive,
+            replyControl: replyControlValue,
+        });
 
         DOM.editPostModal.classList.add('hidden');
         invalidateTimelinePageCache();
@@ -3721,17 +3713,13 @@ export function openReplyControlModal(post, onUpdated = null) {
             }
             item.disabled = true;
             try {
-                const { error } = await api
-                    .from('post')
-                    .update({
-                        content: post.content,
-                        attachments: post.attachments,
-                        mask: post.mask,
-                        lock: post.lock,
-                        reply_control: nextControl,
-                    })
-                    .eq('id', post.id);
-                if (error) throw error;
+                await globalThis.NyaitterClientInstance.posts.update(post.id, {
+                    content: post.content,
+                    attachments: post.attachments,
+                    mask: post.mask,
+                    lock: post.lock,
+                    replyControl: nextControl,
+                });
                 post.reply_control = nextControl;
                 post.replyControl = nextControl;
                 invalidateTimelinePageCache();

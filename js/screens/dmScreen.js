@@ -554,10 +554,12 @@ export async function showDmConversation(dmId, { unreadBefore = null, refreshAtt
             (id) => id && !getAllUsersCache().has(id),
         );
         if (newIdsToFetch.length > 0) {
-            const { data: users } = await api
-                .from('user')
-                .select('id, name, handle_id, icon_data')
-                .in('id', newIdsToFetch);
+            let users = null;
+            try {
+                ({ users } = await globalThis.NyaitterClientInstance.users.getBatch(newIdsToFetch));
+            } catch (_) {
+                users = null;
+            }
             if (users) cacheUsers(users);
         }
         if (!isCurrentDmEditLoad(editLoad)) return;
@@ -1042,16 +1044,15 @@ export function openCreateDmModal() {
                 return;
             }
             const numericId = /^\d+$/.test(query) ? parseInt(query, 10) : null;
-            const orFilter =
-                numericId !== null
-                    ? `name.ilike.%${query}%,id.eq.${numericId}`
-                    : `name.ilike.%${query}%`;
-            const { data: users } = await api
-                .from('user')
-                .select('id, name, handle_id, icon_data')
-                .or(orFilter)
-                .neq('id', getCurrentUser().id)
-                .limit(8);
+            let users = null;
+            try {
+                ({ users } = await globalThis.NyaitterClientInstance.users.search({
+                    query: numericId !== null ? `#${numericId}` : query,
+                    limit: 8,
+                }));
+            } catch (_) {
+                users = null;
+            }
 
             if (resultsContainer) {
                 if (users && users.length > 0) {
