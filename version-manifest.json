@@ -179,7 +179,7 @@
     "js/safeMarkdown.js": "aeca419a2958fb10fe98c226c80a41a8d78a30763737783b9cbc239cda8a8f18",
     "js/screenManager.js": "20c0fa0ff51ef6bd88943f03b81fcba571c20936a2e3d3520fac8ad14dd1b35f",
     "js/screenRegistry.js": "7f7f714ba5625466d6e9eaab1ee5b942e9780537377aae7c8547dd44b870d3a8",
-    "js/screens/admin/view.js": "37b57436129c3a26304282775c95020c246ce992f2f2bb27e89ac62ede1ec9d3",
+    "js/screens/admin/view.js": "7b7f8a1c286555dc78a10273bc331a453fb382482dc607f9265542a319c1e607",
     "js/screens/adminScreen.js": "b63342f55fa829b8fb471a1b092f7439823e5e0033c1dec888642b961aefc328",
     "js/screens/callScreen.js": "a8b8a553db0d37da91553b88c14c5d302897db376f4f98a6f5ecbe59458efb13",
     "js/screens/dmScreen.js": "2f1ce2380082f52ddc7e9c37b7e4d2fcd9899e2a33cf4308ab6b6c8347ecd205",

@@ -245,7 +245,7 @@ export function renderReportList(content, reports, options = {}) {
                     </button>`).join('')}
             </div>` : ''}
             <div class="admin-requests-overview nui-card" data-nui="card">
-                <span class="admin-requests-overview__stat nui-stat">
+                <span class="admin-requests-overview__stat">
                     <span class="admin-requests-overview__number">${reports.length}</span>
                     <span class="admin-requests-overview__label">${t(statusTab === 'completed' ? 'admin.tab_completed' : 'admin.filter_pending')}</span>
                 </span>
