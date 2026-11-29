@@ -1584,7 +1584,7 @@
   "editor.ime_off": "Nyaitter IME: Aus",
   "editor.show_preview": "Vorschau anzeigen",
   "editor.back_to_edit": "Zurück zum Bearbeiten",
-  "editor.syntax_list_title": "Alle Syntax",
+  "editor.decorations": "Dekorationen",
   "editor.syntax_desc_bold": "Text fett formatieren",
   "editor.syntax_desc_italic": "Text kursiv formatieren",
   "editor.syntax_desc_boldItalic": "Text fett und kursiv formatieren",

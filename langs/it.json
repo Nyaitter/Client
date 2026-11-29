@@ -1584,7 +1584,7 @@
   "editor.ime_off": "Nyaitter IME: Disattivo",
   "editor.show_preview": "Mostra anteprima",
   "editor.back_to_edit": "Torna alla modifica",
-  "editor.syntax_list_title": "Tutte le sintassi",
+  "editor.decorations": "Decorazioni",
   "editor.syntax_desc_bold": "Rendere il testo in grassetto",
   "editor.syntax_desc_italic": "Rendere il testo in corsivo",
   "editor.syntax_desc_boldItalic": "Rendere il testo in grassetto e corsivo",

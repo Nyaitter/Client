@@ -1485,7 +1485,7 @@
   "editor.ime_off": "Nyaitter IME: オフ",
   "editor.show_preview": "プレビューを表示",
   "editor.back_to_edit": "編集に戻る",
-  "editor.syntax_list_title": "すべての構文",
+  "editor.decorations": "装飾",
   "editor.syntax_desc_bold": "太字にする",
   "editor.syntax_desc_italic": "斜体にする",
   "editor.syntax_desc_boldItalic": "太字と斜体にする",

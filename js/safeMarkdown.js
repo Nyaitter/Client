@@ -132,6 +132,7 @@ export function renderLimitedMarkdown(
         allowHeadings = true,
         allowBlockquotes = true,
         codeBlockChrome = true,
+        editorSyntax = false,
     } = {},
 ) {
     const original = typeof input === 'string' ? input : '';
@@ -205,7 +206,7 @@ export function renderLimitedMarkdown(
         }
 
         // 3. テーブル
-        if (line.includes('|') && index + 1 < lines.length && isTableDelimiter(lines[index + 1])) {
+        if (!editorSyntax && line.includes('|') && index + 1 < lines.length && isTableDelimiter(lines[index + 1])) {
             flushParagraph();
             const headerCells = splitTableCells(line);
             const alignments = parseTableAlignments(lines[index + 1]);

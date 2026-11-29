@@ -393,5 +393,6 @@ export function renderNyarkDown(
         sanitizeUrl: getSafeHttpUrl,
         renderSyntax,
         codeBlockChrome,
+        editorSyntax,
     });
 }

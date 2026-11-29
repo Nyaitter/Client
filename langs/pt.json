@@ -1584,7 +1584,7 @@
   "editor.ime_off": "Nyaitter IME: Desligado",
   "editor.show_preview": "Mostrar pré-visualização",
   "editor.back_to_edit": "Voltar à edição",
-  "editor.syntax_list_title": "Todas as sintaxes",
+  "editor.decorations": "Decorações",
   "editor.syntax_desc_bold": "Deixar o texto em negrito",
   "editor.syntax_desc_italic": "Deixar o texto em itálico",
   "editor.syntax_desc_boldItalic": "Deixar o texto em negrito e itálico",

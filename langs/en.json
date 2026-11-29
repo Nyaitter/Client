@@ -1485,7 +1485,7 @@
   "editor.ime_off": "Nyaitter IME: Off",
   "editor.show_preview": "Show preview",
   "editor.back_to_edit": "Back to editing",
-  "editor.syntax_list_title": "All syntax",
+  "editor.decorations": "Decorations",
   "editor.syntax_desc_bold": "Make text bold",
   "editor.syntax_desc_italic": "Make text italic",
   "editor.syntax_desc_boldItalic": "Make text bold and italic",

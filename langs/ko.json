@@ -1584,7 +1584,7 @@
   "editor.ime_off": "Nyaitter IME: 꺼짐",
   "editor.show_preview": "미리보기 표시",
   "editor.back_to_edit": "편집으로 돌아가기",
-  "editor.syntax_list_title": "모든 구문",
+  "editor.decorations": "장식",
   "editor.syntax_desc_bold": "텍스트를 굵게 표시",
   "editor.syntax_desc_italic": "텍스트를 기울임꼴로 표시",
   "editor.syntax_desc_boldItalic": "텍스트를 굵은 기울임꼴로 표시",
