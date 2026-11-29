@@ -724,20 +724,6 @@ export async function sendDmMessage(dmId, messageText, attachments = [], onCompl
     }
 }
 
-export async function handleUpdateDmTitle(dmId, newTitle, onComplete = null) {
-    const title = (newTitle || '').trim();
-    if (!title) return;
-    try {
-        await globalThis.NyaitterClientInstance.dm.updateRoom(dmId, { title });
-        invalidateDmCaches(dmId);
-        const titleEl = document.querySelector('.dm-header-title');
-        if (titleEl) titleEl.innerHTML = getEmoji(escapeHTML(title));
-        if (typeof onComplete === 'function') await onComplete();
-    } catch (e) {
-        showAppAlert(e.message || t('dm.title_update_failed'));
-    }
-}
-
 export async function handleRemoveDmMember(dmId, memberId, onComplete = null) {
     try {
         const dm = await fetchDmRoom(dmId);
@@ -855,20 +841,11 @@ export async function openDmManageModal(dmId, onComplete = null) {
                 <div class="modal-heading">
                     <h3 id="dm-manage-modal-title" class="nui-modal-title">${t('dm.manage_title')}</h3>
                 </div>
-                ${isHost ? `
-                <form class="dm-manage-title-form nui-form" data-nui="form">
-                    <div class="nui-field">
-                        <label for="dm-manage-title-input">${t('dm.group_name_label')}</label>
-                        <input id="dm-manage-title-input" class="nui-input" type="text" value="${escapeHTML(dm.title || '')}" placeholder="${t('dm.title_unset_placeholder')}">
-                    </div>
-                    <div class="nui-actions">
-                        <button type="submit" class="nui-button" data-nui="button">${t('dm.change_button')}</button>
-                    </div>
-                </form>` : (dm.title ? `
+                ${dm.title ? `
                 <div class="nui-field">
                     <label>${t('dm.group_name_label')}</label>
                     <p class="dm-manage-title-text">${getEmoji(escapeHTML(dm.title))}</p>
-                </div>` : '')}
+                </div>` : ''}
                 <div class="dm-manage-section">
                     <h4 class="nui-section-title">${t('dm.members_heading', { count: memberIds.length })}</h4>
                     <div class="dm-manage-member-list nui-list" data-nui="list"></div>
@@ -910,12 +887,6 @@ export async function openDmManageModal(dmId, onComplete = null) {
                 </div>` : ''}
             `;
             listEl.appendChild(item);
-        });
-
-        content.querySelector('.dm-manage-title-form')?.addEventListener('submit', (event) => {
-            event.preventDefault();
-            const title = content.querySelector('#dm-manage-title-input')?.value;
-            void handleUpdateDmTitle(dmId, title, onComplete);
         });
 
         const addInput = content.querySelector('#dm-manage-add-input');
