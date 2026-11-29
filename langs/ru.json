@@ -1621,5 +1621,7 @@
   "settings.menu.more_empty": "Других сгруппированных элементов нет",
   "stage.role_guest": "Гость",
   "settings.client.show_more": "Показать ещё",
-  "settings.client.latest_version": "Последняя версия"
+  "settings.client.latest_version": "Последняя версия",
+  "settings.client.deprecated": "Устарела",
+  "settings.client.deprecated_confirm": "Эта версия устарела. Всё равно использовать?"
 }

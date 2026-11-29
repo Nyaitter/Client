@@ -1621,5 +1621,7 @@
   "settings.menu.more_empty": "Aucun autre élément groupé",
   "stage.role_guest": "Invité",
   "settings.client.show_more": "Afficher plus",
-  "settings.client.latest_version": "Dernière version"
+  "settings.client.latest_version": "Dernière version",
+  "settings.client.deprecated": "Obsolète",
+  "settings.client.deprecated_confirm": "Cette version est obsolète. L’utiliser quand même ?"
 }

@@ -1621,5 +1621,7 @@
   "settings.menu.more_empty": "他にまとめた項目はありません",
   "stage.role_guest": "ゲスト",
   "settings.client.show_more": "さらに表示",
-  "settings.client.latest_version": "最新版"
+  "settings.client.latest_version": "最新版",
+  "settings.client.deprecated": "非推奨",
+  "settings.client.deprecated_confirm": "この版は非推奨です。使用しますか？"
 }

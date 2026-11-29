@@ -1621,5 +1621,7 @@
   "settings.menu.more_empty": "沒有其他分組項目",
   "stage.role_guest": "訪客",
   "settings.client.show_more": "顯示更多",
-  "settings.client.latest_version": "最新版本"
+  "settings.client.latest_version": "最新版本",
+  "settings.client.deprecated": "已棄用",
+  "settings.client.deprecated_confirm": "此版本已棄用。仍要使用嗎？"
 }
