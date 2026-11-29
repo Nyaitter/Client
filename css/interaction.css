@@ -418,8 +418,7 @@ body:has(#dm-screen:not(.hidden)) #content-area {
 }
 
 .dm-list-item-title.nui-list-title,
-.dm-search-user-name.nui-list-title,
-.dm-manage-member-name.nui-list-title {
+.dm-search-user-name.nui-list-title {
     display: block;
 }
 
@@ -604,7 +603,6 @@ body:has(#dm-screen:not(.hidden)) #content-area {
     width: 100%;
 }
 
-.dm-modal-input,
 .dm-modal-search-input,
 .dm-search-input,
 .dm-create-search-input,
@@ -621,7 +619,6 @@ body:has(#dm-screen:not(.hidden)) #content-area {
     transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
-.dm-modal-input:focus,
 .dm-modal-search-input:focus,
 .dm-search-input:focus,
 .dm-create-search-input:focus,
@@ -629,11 +626,6 @@ body:has(#dm-screen:not(.hidden)) #content-area {
     outline: none;
     border-color: var(--primary-color);
     box-shadow: 0 0 0 3px var(--light-primary-color);
-}
-
-.dm-modal-input:disabled {
-    opacity: 0.6;
-    cursor: not-allowed;
 }
 
 .dm-search-results {
@@ -701,88 +693,19 @@ body:has(#dm-screen:not(.hidden)) #content-area {
     gap: 0.45rem;
 }
 
-.dm-manage-label,
-.dm-manage-section-title {
-    font-size: 0.88rem;
-    font-weight: 700;
-    color: var(--text-color);
+.dm-manage-title-text {
     margin: 0;
-}
-
-.dm-manage-inline-row {
-    display: flex;
-    gap: 0.5rem;
-    align-items: center;
-}
-
-.dm-manage-btn-sm {
-    flex-shrink: 0;
-    white-space: nowrap;
-    padding: 0.55rem 1rem;
-    font-size: 0.85rem;
-    border-radius: 8px;
+    font-size: 0.95rem;
+    color: var(--text-color);
 }
 
 .dm-manage-member-list {
-    display: flex;
-    flex-direction: column;
-    max-height: 200px;
+    max-height: 240px;
     overflow-y: auto;
-    border: 1px solid var(--border-color);
-    border-radius: 8px;
-    background: var(--bg-color);
 }
 
 .dm-manage-member-item {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
     gap: 0.5rem;
-    padding: 0.5rem 0.65rem;
-    border-bottom: 1px solid var(--border-color);
-}
-
-.dm-manage-member-item:last-child {
-    border-bottom: none;
-}
-
-.dm-manage-member-info {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    min-width: 0;
-}
-
-.dm-manage-member-icon {
-    width: 28px;
-    height: 28px;
-    border-radius: 50%;
-    object-fit: cover;
-    flex-shrink: 0;
-}
-
-.dm-manage-member-name {
-    font-size: 0.88rem;
-    font-weight: 700;
-    color: var(--text-color);
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.dm-manage-member-handle {
-    font-size: 0.78rem;
-    color: var(--secondary-text-color);
-}
-
-.dm-manage-host-badge {
-    font-size: 0.7rem;
-    padding: 0.1rem 0.35rem;
-    border-radius: 4px;
-    background: var(--light-primary-color);
-    color: var(--primary-color);
-    font-weight: 700;
 }
 
 .dm-manage-member-actions {
@@ -794,14 +717,20 @@ body:has(#dm-screen:not(.hidden)) #content-area {
 .dm-manage-member-actions button {
     padding: 0.25rem 0.55rem;
     font-size: 0.78rem;
-    border-radius: 6px;
 }
 
 .dm-manage-actions-footer {
-    display: flex;
-    gap: 0.65rem;
+    flex-wrap: wrap;
     justify-content: flex-end;
-    margin-top: 0.5rem;
+}
+
+.dm-manage-add-results {
+    max-height: 240px;
+    overflow-y: auto;
+}
+
+.dm-manage-add-results:empty {
+    display: none;
 }
 
 .dm-edit-content {
@@ -1005,6 +934,11 @@ body:has(#dm-screen:not(.hidden)) #content-area {
     min-width: 0;
     display: flex;
     flex-direction: column;
+}
+
+.dm-message-bubble-row {
+    min-width: 0;
+    max-width: 100%;
 }
 
 .dm-message-meta {
