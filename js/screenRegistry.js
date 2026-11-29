@@ -30,6 +30,7 @@ const showRuleScreen = lazyScreen(() => import('./screens/ruleScreen.js'), 'show
 const showNyaitterAuthScreen = lazyScreen(() => import('./screens/nyaitterAuthScreen.js'), 'showNyaitterAuthScreen');
 const showDocsPortalScreen = lazyScreen(() => import('./screens/docsPortalScreen.js'), 'showDocsPortalScreen');
 const showDocsApiScreen = lazyScreen(() => import('./screens/docsApiScreen.js'), 'showDocsApiScreen');
+const showClientVersionsScreen = lazyScreen(() => import('./screens/clientVersionsScreen.js'), 'showClientVersionsScreen');
 const showDocDetailScreen = lazyScreen(() => import('./screens/docDetailScreen.js'), 'showDocDetailScreen');
 
 const screenHandlers = {
@@ -65,6 +66,7 @@ const screenHandlers = {
         return showGroupDetailScreen(params.groupId, params.section, showScreenFn);
     },
     dm: (params, showScreenFn) => showDmScreen(params.dmId, showScreenFn),
+    'debug-versions': (_, showScreenFn) => showClientVersionsScreen(showScreenFn),
     settings: async (params, showScreenFn) => {
         const [{ mountSettingsScreen }, { getSettingsGroupFromHash }] = await Promise.all([
             import('./screens/settingsScreen.js'),
