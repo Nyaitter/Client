@@ -1,6 +1,6 @@
 import { DOM } from '../dom.js';
 import { t } from '../modules/i18n.js';
-import { api, apiRequest } from '../api.js';
+
 import {
     getCurrentUser,
     getPostLoadObserver,
@@ -29,7 +29,6 @@ export async function showNotificationsScreen(showScreenFn = null) {
 
     const screenContext = getActiveScreenContext();
     const signal = screenContext?.signal;
-    const requestOptions = (options = {}) => ({ ...options, signal });
 
     if (getPostLoadObserver()) {
         getPostLoadObserver().disconnect();
@@ -52,11 +51,7 @@ export async function showNotificationsScreen(showScreenFn = null) {
 
             showLoading(true);
             try {
-                const { data, error } = await api.rpc(
-                    'mark_all_notifications_as_clicked',
-                    { p_user_id: getCurrentUser().id },
-                );
-                if (error) throw error;
+                const data = await globalThis.NyaitterClientInstance.notifications.markAllAsClicked();
 
                 if (getCurrentUser().notice) {
                     getCurrentUser().notice.forEach((n) => {
@@ -102,10 +97,13 @@ export async function showNotificationsScreen(showScreenFn = null) {
         let preloadNotificationsPromise = null;
         const triggerPreloadNextNotifications = (nextOffset) => {
             if (!hasMoreNotifications || !getCurrentUser()) return;
-            preloadNotificationsPromise = apiRequest(
-                `/server/api/notifications?limit=${NOTIFICATIONS_PER_PAGE}&offset=${nextOffset}`,
-                requestOptions(),
-            ).catch(() => null);
+            preloadNotificationsPromise = globalThis.NyaitterClientInstance.notifications
+                .list({ limit: NOTIFICATIONS_PER_PAGE, offset: nextOffset }, { signal })
+                .then(
+                    (data) => ({ data, error: null }),
+                    (error) => ({ data: null, error }),
+                )
+                .catch(() => null);
         };
 
         const loadMoreNotifications = async () => {
@@ -124,10 +122,12 @@ export async function showNotificationsScreen(showScreenFn = null) {
                     notificationPayload = res?.data;
                     error = res?.error;
                 } else {
-                    const res = await apiRequest(
-                        `/server/api/notifications?limit=${NOTIFICATIONS_PER_PAGE}&offset=${notificationOffset}`,
-                        requestOptions(),
-                    );
+                    const res = await globalThis.NyaitterClientInstance.notifications
+                        .list({ limit: NOTIFICATIONS_PER_PAGE, offset: notificationOffset }, { signal })
+                        .then(
+                            (data) => ({ data, error: null }),
+                            (error) => ({ data: null, error }),
+                        );
                     notificationPayload = res?.data;
                     error = res?.error;
                 }
@@ -204,10 +204,13 @@ export async function showNotificationsScreen(showScreenFn = null) {
         await loadMoreNotifications();
 
         try {
-            const { data: readAllOnOpenData, error: readAllOnOpenError } =
-                await apiRequest('/server/api/notifications/read-all', requestOptions({
-                    method: 'PUT',
-                }));
+            let readAllOnOpenData = null;
+            let readAllOnOpenError = null;
+            try {
+                readAllOnOpenData = await globalThis.NyaitterClientInstance.notifications.markAllAsRead({ signal });
+            } catch (error) {
+                readAllOnOpenError = error;
+            }
             if (readAllOnOpenError) {
                 console.error('通知一覧表示後の既読化に失敗しました:', readAllOnOpenError);
             } else {

@@ -3,7 +3,7 @@ import { DOM } from '../dom.js';
 import { ICONS } from '../icons.js';
 import { getCurrentUser } from '../state.js';
 import { refreshAccountList, checkSession } from '../modules/auth.js';
-import { apiRequest } from '../api.js';
+
 import { escapeHTML, showLoading, getSafeHttpUrl, getUserIconUrl, getUserDisplayId } from '../utils/helpers.js';
 import { showScreenCompat } from '../screenManager.js';
 
@@ -112,10 +112,12 @@ export async function showNyaitterAuthScreen(showScreenFn) {
         }
 
         if (accounts.length === 1 && authReq.can_pass_through) {
-            const autoPassRes = await apiRequest('/server/auth/nyaitter-auth/auto-pass', {
-                method: 'POST',
-                body: { request_id: requestId },
-            });
+            const autoPassRes = await globalThis.NyaitterClientInstance.nyaitterAuth
+                .autoPass(requestId)
+                .then(
+                    (data) => ({ data, error: null }),
+                    (error) => ({ data: null, error }),
+                );
             const safeRedirect = getSafeRedirectUrl(autoPassRes.data?.redirect_uri);
             if (!autoPassRes.error && autoPassRes.data?.success && safeRedirect) {
                 window.location.href = safeRedirect;
@@ -247,16 +249,10 @@ export async function showNyaitterAuthScreen(showScreenFn) {
             opt.addEventListener('click', async () => {
                 showLoading(true);
                 try {
-                    const { error: switchError } = await apiRequest(
-                        isImposter
-                            ? `/server/auth/imposters/${encodeURIComponent(accId)}/switch`
-                            : '/server/auth/accounts/switch',
-                        isImposter
-                            ? { method: 'POST', body: {} }
-                            : { method: 'POST', body: { user_id: accId } }
-                    );
-                    if (switchError) {
-                        throw new Error(switchError.message || t('nyauth.switch_failed'));
+                    if (isImposter) {
+                        await globalThis.NyaitterClientInstance.auth.switchImposter(accId);
+                    } else {
+                        await globalThis.NyaitterClientInstance.auth.switchAccount({ userId: accId });
                     }
                     await checkSession({ route: false, refreshAccounts: false });
                     // Reload auth screen for the newly switched user

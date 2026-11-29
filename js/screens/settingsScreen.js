@@ -1,6 +1,5 @@
 import { DOM } from '../dom.js';
 import { ICONS } from '../icons.js';
-import { api, apiRequest } from '../api.js';
 import {
     getCurrentUser,
     setCurrentUser,
@@ -323,13 +322,15 @@ export async function saveSettings(form, context = getActiveScreenContext()) {
 
         let data;
         try {
-            const response = await api
-                .from('user')
-                .update(updatedData)
-                .select()
-                .single();
-            data = response.data;
-            if (response.error) throw response.error;
+            const payload = await globalThis.NyaitterClientInstance.users.updateProfile({
+                name: updatedData.name,
+                me: updatedData.me,
+                handleId: updatedData.handle_id,
+                settings: updatedData.settings,
+                iconData: updatedData.icon_data,
+                headerImage: updatedData.header_image,
+            });
+            data = payload?.user || payload;
         } catch (error) {
             if (uploadedFileIds.length > 0) await deleteFilesViaEdgeFunction(uploadedFileIds);
             throw error;
@@ -369,8 +370,8 @@ export async function saveSettings(form, context = getActiveScreenContext()) {
     } catch (error) {
         if (context?.signal?.aborted) return;
         console.error('設定の自動保存に失敗:', error);
-        const errorItems = Array.isArray(error?.payload?.errors) && error.payload.errors.length > 0
-            ? error.payload.errors.map((entry) => String(entry))
+        const errorItems = Array.isArray(error?.data?.errors) && error.data.errors.length > 0
+            ? error.data.errors.map((entry) => String(entry))
             : [error?.message || t('toast.save_failed_title')];
         showToast(null, { title: t('toast.save_failed_title'), items: errorItems, duration: 6000 });
         if (submittedSettings) reconcileRankDisplaySettings(form, getCurrentUser()?.settings || {}, submittedSettings, true);
@@ -905,8 +906,8 @@ export async function showSettingsScreen(
 
     const refreshVerificationApplicationStatus = async () => {
         if (getCurrentUser().verify) return updateVerificationApplicationStatus(null);
-        const { data, error } = await apiRequest('/server/api/verification-applications/me');
-        if (!error) updateVerificationApplicationStatus(data?.application || null);
+        const data = await globalThis.NyaitterClientInstance.verification.getStatus().catch(() => null);
+        if (data) updateVerificationApplicationStatus(data?.application || null);
     };
 
     verificationApplicationButton?.addEventListener('click', () => {
@@ -924,10 +925,10 @@ export async function showSettingsScreen(
     verificationApplicationSubmit?.addEventListener('click', async () => {
         verificationApplicationSubmit.disabled = true;
         verificationApplicationError?.classList.add('hidden');
-        const { data, error } = await apiRequest('/server/api/verification-applications', {
-            method: 'POST',
-            body: {},
-        });
+        const { data, error } = await globalThis.NyaitterClientInstance.verification.apply().then(
+            (data) => ({ data, error: null }),
+            (error) => ({ data: null, error }),
+        );
         verificationApplicationSubmit.disabled = false;
         if (error) {
             if (verificationApplicationError) {
@@ -944,7 +945,10 @@ export async function showSettingsScreen(
     const sessionsList = document.getElementById('settings-sessions-list');
     const loadLoginSecuritySessions = async () => {
         if (!sessionsList) return;
-        const { data, error } = await apiRequest('/server/auth/sessions');
+        const { data, error } = await globalThis.NyaitterClientInstance.auth.getSessions().then(
+            (data) => ({ data, error: null }),
+            (error) => ({ data: null, error }),
+        );
         sessionsList.replaceChildren();
         if (error) return;
         const sessions = Array.isArray(data?.sessions) ? data.sessions : [];
@@ -985,7 +989,10 @@ export async function showSettingsScreen(
             invalidateButton.textContent = t('settings.general.disable');
             invalidateButton.addEventListener('click', async () => {
                 if (!(await showAppConfirm(session.current ? t('settings.sessions.invalidate_current_confirm') : t('settings.sessions.invalidate_confirm')))) return;
-                const { data: result, error: invalidateError } = await apiRequest(`/server/auth/sessions/${encodeURIComponent(session.id)}`, { method: 'DELETE' });
+                const { data: result, error: invalidateError } = await globalThis.NyaitterClientInstance.auth.revokeSession(session.id).then(
+                    (data) => ({ data, error: null }),
+                    (error) => ({ data: null, error }),
+                );
                 if (invalidateError) return showAppAlert(t('settings.sessions.invalidate_failed', { message: invalidateError.message }));
                 if (result?.active_removed) {
                     setCurrentUser(null);
@@ -1005,7 +1012,10 @@ export async function showSettingsScreen(
                 revokeButton.textContent = t('settings.sessions.revoke_trust');
                 revokeButton.addEventListener('click', async () => {
                     if (!(await showAppConfirm(t('settings.sessions.revoke_trust_confirm')))) return;
-                    const { data: result, error: revokeError } = await apiRequest(`/server/auth/sessions/${encodeURIComponent(session.id)}/revoke-ip`, { method: 'POST' });
+                    const { data: result, error: revokeError } = await globalThis.NyaitterClientInstance.auth.revokeSessionIp(session.id).then(
+                        (data) => ({ data, error: null }),
+                        (error) => ({ data: null, error }),
+                    );
                     if (revokeError) return showAppAlert(t('settings.sessions.revoke_trust_failed', { message: revokeError.message }));
                     if (result?.active_removed) {
                         setCurrentUser(null);
@@ -1027,7 +1037,10 @@ export async function showSettingsScreen(
     const blockedIpsList = document.getElementById('settings-blocked-ips-list');
     const loadBlockedLoginIps = async () => {
         if (!blockedIpsList) return;
-        const { data, error } = await apiRequest('/server/auth/blocked-ips');
+        const { data, error } = await globalThis.NyaitterClientInstance.auth.getBlockedIps().then(
+            (data) => ({ data, error: null }),
+            (error) => ({ data: null, error }),
+        );
         blockedIpsList.replaceChildren();
         if (error) return;
         const blockedIps = Array.isArray(data?.blocked_ips) ? data.blocked_ips : [];
@@ -1070,10 +1083,12 @@ export async function showSettingsScreen(
                         ? t('settings.sessions.unblock_current_ip_confirm')
                         : t('settings.sessions.unblock_ip_confirm');
                     if (!(await showAppConfirm(message))) return;
-                    const { error: unblockError } = await apiRequest(`/server/auth/blocked-ips/${encodeURIComponent(blocked.ip_hash)}`, { method: 'DELETE' });
+                    const { error: unblockError } = await globalThis.NyaitterClientInstance.auth.deleteBlockedIp(blocked.ip_hash).then(
+                        () => ({ error: null }),
+                        (error) => ({ error }),
+                    );
                     if (unblockError) {
-                        // apiRequestはHTTPステータスを返さないので、404はサーバー文言で判別する。
-                        if (String(unblockError.message || '').includes('見つかりません')) {
+                        if (unblockError.status === 404) {
                             await showAppAlert(t('settings.sessions.unblock_stale'));
                             await loadBlockedLoginIps();
                         } else {
@@ -1097,8 +1112,14 @@ export async function showSettingsScreen(
         authProvidersList.replaceChildren();
 
         const [serverResult, linkedResult] = await Promise.all([
-            apiRequest('/server/auth/providers'),
-            apiRequest('/server/auth/linked-providers'),
+            globalThis.NyaitterClientInstance.auth.getProviders({ cache: 'no-store' }).then(
+                (data) => ({ data, error: null }),
+                (error) => ({ data: null, error }),
+            ),
+            globalThis.NyaitterClientInstance.auth.getLinkedProviders({ cache: 'no-store' }).then(
+                (data) => ({ data, error: null }),
+                (error) => ({ data: null, error }),
+            ),
         ]);
 
         if (serverResult.error && linkedResult.error) {
@@ -1177,10 +1198,10 @@ export async function showSettingsScreen(
                     if (!(await showAppConfirm(t('settings.providers.unlink_confirm', { name: provider.displayName || provider.name })))) return;
 
                     showLoading(true);
-                    const { error: unlinkError } = await apiRequest(`/server/auth/link/${encodeURIComponent(provider.name)}`, {
-                        method: 'DELETE',
-                        body: { provider_user_id: linkedInfo?.providerUserId },
-                    });
+                    const { error: unlinkError } = await globalThis.NyaitterClientInstance.auth.unlinkProvider(provider.name, linkedInfo?.providerUserId).then(
+                        () => ({ error: null }),
+                        (error) => ({ error }),
+                    );
                     showLoading(false);
 
                     if (unlinkError) {
@@ -1232,7 +1253,10 @@ export async function showSettingsScreen(
 
     const loadUserBotTokens = async () => {
         if (!botTokensList) return;
-        const { data, error } = await apiRequest('/server/auth/bot-tokens');
+        const { data, error } = await globalThis.NyaitterClientInstance.auth.getBotTokens().then(
+            (data) => ({ data, error: null }),
+            (error) => ({ data: null, error }),
+        );
         botTokensList.replaceChildren();
         if (error) {
             const errP = document.createElement('p');
@@ -1277,7 +1301,10 @@ export async function showSettingsScreen(
             revokeBtn.addEventListener('click', async () => {
                 if (!(await showAppConfirm(t('settings.api.disable_confirm', { name: token.name || token.tokenId })))) return;
                 revokeBtn.disabled = true;
-                const { error: revokeError } = await apiRequest(`/server/auth/bot-tokens/${encodeURIComponent(token.tokenId)}`, { method: 'DELETE' });
+                const { error: revokeError } = await globalThis.NyaitterClientInstance.auth.deleteBotToken(token.tokenId).then(
+                    () => ({ error: null }),
+                    (error) => ({ error }),
+                );
                 if (revokeError) {
                     showAppAlert(t('settings.api.disable_failed', { message: revokeError.message }));
                     revokeBtn.disabled = false;
@@ -1297,10 +1324,10 @@ export async function showSettingsScreen(
             createBotTokenBtn.disabled = true;
             createBotTokenBtn.textContent = t('settings.api.creating');
             try {
-                const { data, error } = await apiRequest('/server/auth/bot-tokens', {
-                    method: 'POST',
-                    body: { name: name || undefined },
-                });
+                const { data, error } = await globalThis.NyaitterClientInstance.auth.createBotToken(name || undefined).then(
+                    (data) => ({ data, error: null }),
+                    (error) => ({ data: null, error }),
+                );
                 if (error) {
                     showAppAlert(t('settings.api.create_failed', { message: error.message }));
                     return;
@@ -1402,10 +1429,10 @@ export async function showSettingsScreen(
             });
 
             try {
-                const { error } = await apiRequest(`/server/auth/nyaitter-auth/authorized-apps/${encodeURIComponent(app.id)}`, {
-                    method: 'PATCH',
-                    body: { scopes: selectedScopes },
-                });
+                const { error } = await globalThis.NyaitterClientInstance.nyaitterAuth.updateAuthorizedApp(app.id, selectedScopes).then(
+                    () => ({ error: null }),
+                    (error) => ({ error }),
+                );
                 if (error) {
                     showAppAlert(t('settings.apps.permissions_update_failed', { message: error.message }));
                     return;
@@ -1426,7 +1453,10 @@ export async function showSettingsScreen(
 
     const loadAuthorizedApps = async () => {
         if (!authorizedAppsList) return;
-        const { data, error } = await apiRequest('/server/auth/nyaitter-auth/authorized-apps');
+        const { data, error } = await globalThis.NyaitterClientInstance.nyaitterAuth.getAuthorizedApps().then(
+            (data) => ({ data, error: null }),
+            (error) => ({ data: null, error }),
+        );
         authorizedAppsList.replaceChildren();
         if (error) {
             const errP = document.createElement('p');
@@ -1531,7 +1561,10 @@ export async function showSettingsScreen(
             revokeBtn.addEventListener('click', async () => {
                 if (!(await showAppConfirm(t('settings.apps.unlink_confirm', { name: app.app_name })))) return;
                 revokeBtn.disabled = true;
-                const { error: revokeError } = await apiRequest(`/server/auth/nyaitter-auth/authorized-apps/${encodeURIComponent(app.id)}`, { method: 'DELETE' });
+                const { error: revokeError } = await globalThis.NyaitterClientInstance.nyaitterAuth.revokeAuthorizedApp(app.id).then(
+                    () => ({ error: null }),
+                    (error) => ({ error }),
+                );
                 if (revokeError) {
                     showAppAlert(t('settings.apps.unlink_failed', { message: revokeError.message }));
                     revokeBtn.disabled = false;
@@ -1562,7 +1595,10 @@ export async function showSettingsScreen(
         if (!imposterList || !imposterLimit) return;
         imposterList.replaceChildren();
         imposterLimit.textContent = t('settings.imposter.loading');
-        const { data, error } = await apiRequest('/server/api/imposters');
+        const { data, error } = await globalThis.NyaitterClientInstance.imposters.list().then(
+            (data) => ({ data, error: null }),
+            (error) => ({ data: null, error }),
+        );
         if (error) {
             imposterLimit.textContent = t('settings.imposter.load_failed');
             const message = document.createElement('p');
@@ -1637,10 +1673,10 @@ export async function showSettingsScreen(
                     });
                     roleSelect.addEventListener('change', async () => {
                         roleSelect.disabled = true;
-                        const { error: updateError } = await apiRequest(`/server/api/imposters/${encodeURIComponent(imposter.id)}/members/${encodeURIComponent(member.user_id)}`, {
-                            method: 'PATCH',
-                            body: { role: roleSelect.value },
-                        });
+                        const { error: updateError } = await globalThis.NyaitterClientInstance.imposters.updateMemberRole(imposter.id, member.user_id, { role: roleSelect.value }).then(
+                            () => ({ error: null }),
+                            (error) => ({ error }),
+                        );
                         if (updateError) showAppAlert(t('settings.imposter.permissions_failed', { message: updateError.message }));
                         await loadImposters();
                     });
@@ -1651,7 +1687,10 @@ export async function showSettingsScreen(
                     removeButton.addEventListener('click', async () => {
                         if (!(await showAppConfirm(t('settings.imposter.remove_cooperator_confirm', { id: formatImposterId(member.user_id) })))) return;
                         removeButton.disabled = true;
-                        const { error: removeError } = await apiRequest(`/server/api/imposters/${encodeURIComponent(imposter.id)}/members/${encodeURIComponent(member.user_id)}`, { method: 'DELETE' });
+                        const { error: removeError } = await globalThis.NyaitterClientInstance.imposters.removeMember(imposter.id, member.user_id).then(
+                            () => ({ error: null }),
+                            (error) => ({ error }),
+                        );
                         if (removeError) showAppAlert(t('settings.imposter.remove_cooperator_failed', { message: removeError.message }));
                         await loadImposters();
                     });
@@ -1692,10 +1731,10 @@ export async function showSettingsScreen(
                         return;
                     }
                     inviteButton.disabled = true;
-                    const { error: inviteError } = await apiRequest(`/server/api/imposters/${encodeURIComponent(imposter.id)}/members`, {
-                        method: 'POST',
-                        body: { user_id: userId, role: memberRoleSelect.value },
-                    });
+                    const { error: inviteError } = await globalThis.NyaitterClientInstance.imposters.addMember(imposter.id, { userId, role: memberRoleSelect.value }).then(
+                        () => ({ error: null }),
+                        (error) => ({ error }),
+                    );
                     if (inviteError) showAppAlert(t('settings.imposter.invite_failed', { message: inviteError.message }));
                     await loadImposters();
                 });
@@ -1714,7 +1753,10 @@ export async function showSettingsScreen(
                 deleteButton.addEventListener('click', async () => {
                     if (!(await showAppConfirm(t('settings.imposter.delete_confirm', { name: imposter.name || formatImposterId(imposter.id) })))) return;
                     deleteButton.disabled = true;
-                    const { error: deleteError } = await apiRequest(`/server/api/imposters/${encodeURIComponent(imposter.id)}`, { method: 'DELETE' });
+                    const { error: deleteError } = await globalThis.NyaitterClientInstance.imposters.delete(imposter.id).then(
+                        () => ({ error: null }),
+                        (error) => ({ error }),
+                    );
                     if (deleteError) showAppAlert(t('settings.imposter.delete_failed', { message: deleteError.message }));
                     else await refreshAccountList();
                     await loadImposters();
@@ -1733,10 +1775,10 @@ export async function showSettingsScreen(
             return;
         }
         imposterCreateButton.disabled = true;
-        const { error } = await apiRequest('/server/api/imposters', {
-            method: 'POST',
-            body: { name },
-        });
+        const { error } = await globalThis.NyaitterClientInstance.imposters.create({ name }).then(
+            () => ({ error: null }),
+            (error) => ({ error }),
+        );
         if (error) showAppAlert(t('settings.imposter.create_failed', { message: error.message }));
         else {
             if (imposterNameInput) imposterNameInput.value = '';
@@ -1762,7 +1804,10 @@ export async function showSettingsScreen(
 
         summary.textContent = t('settings.storage.loading');
         fileList.replaceChildren();
-        const { data, error } = await apiRequest('/server/api/uploads/storage');
+        const { data, error } = await globalThis.NyaitterClientInstance.uploads.getStorage().then(
+            (data) => ({ data, error: null }),
+            (error) => ({ data: null, error }),
+        );
         if (error) {
             summary.textContent = t('settings.storage.load_failed');
             progress.style.width = '0%';
@@ -1808,10 +1853,10 @@ export async function showSettingsScreen(
             deleteButton.addEventListener('click', async () => {
                 if (!file.id || !(await showAppConfirm(t('settings.storage.delete_file_confirm', { name: file.name || file.id })))) return;
                 deleteButton.disabled = true;
-                const { error: deleteError } = await apiRequest('/server/api/uploads', {
-                    method: 'DELETE',
-                    body: { fileIds: [file.id] },
-                });
+                const { error: deleteError } = await globalThis.NyaitterClientInstance.uploads.delete({ fileIds: [file.id] }).then(
+                    () => ({ error: null }),
+                    (error) => ({ error }),
+                );
                 if (deleteError) {
                     showAppAlert(t('settings.storage.delete_file_failed', { message: deleteError.message }));
                     deleteButton.disabled = false;
@@ -2444,7 +2489,10 @@ export async function showSettingsScreen(
                 }));
             }
             if (control.id === 'setting-ip-trust-enabled' && control.checked) {
-                const { error } = await apiRequest('/server/auth/trust-current-ip', { method: 'POST' });
+                const { error } = await globalThis.NyaitterClientInstance.auth.trustCurrentIp().then(
+                    () => ({ error: null }),
+                    (error) => ({ error }),
+                );
                 if (error) {
                     control.checked = false;
                     showAppAlert(t('settings.security.trust_failed'));
@@ -2479,10 +2527,10 @@ export async function showSettingsScreen(
         if (!(await showAppConfirm(t('settings.account.delete_confirm')))) return;
         button.disabled = true;
 
-        const { data: prepared, error: prepareError } = await apiRequest('/server/api/users/me/account/delete/prepare', {
-            method: 'POST',
-            body: {},
-        });
+        const { data: prepared, error: prepareError } = await globalThis.NyaitterClientInstance.users.prepareAccountDeletion().then(
+            (data) => ({ data, error: null }),
+            (error) => ({ data: null, error }),
+        );
         if (prepareError || !prepared?.confirmation_token) {
             button.disabled = false;
             showAppAlert(prepareError?.message || t('settings.account.delete_start_failed'));
@@ -2492,16 +2540,16 @@ export async function showSettingsScreen(
             button.disabled = false;
             return;
         }
-        const { error } = await apiRequest('/server/api/users/me/account', {
-            method: 'DELETE',
-            body: { confirmation_token: prepared.confirmation_token },
-        });
+        const { error } = await globalThis.NyaitterClientInstance.users.deleteAccount(prepared.confirmation_token).then(
+            () => ({ error: null }),
+            (error) => ({ error }),
+        );
         if (error) {
             button.disabled = false;
             showAppAlert(error.message || t('settings.account.delete_failed'));
             return;
         }
-        await api.auth.signOut().catch(() => {});
+        await globalThis.NyaitterClientInstance.auth.logout().catch(() => {});
         setCurrentUser(null);
         unsubscribeFromChanges();
         window.location.hash = '#';

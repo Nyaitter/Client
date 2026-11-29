@@ -1,4 +1,4 @@
-import { api, apiRequest } from '../api.js';
+
 import {
     getCurrentUser,
     getDmE2EPublicKeyCache,
@@ -96,14 +96,9 @@ export async function dmE2EEnsureKeyPairRegistered(userId) {
 
     try {
         const pubKeyBase64url = await dmE2EExportPublicKey(keyPair.publicKey);
-        const { error } = await apiRequest('/server/api/dm/e2e/public-key', {
-            method: 'PUT',
-            body: { public_key: pubKeyBase64url },
-        });
-        if (!error) {
-            registeredUsers.add(userId);
-            getDmE2EPublicKeyCache().set(userId, keyPair.publicKey);
-        }
+        await globalThis.NyaitterClientInstance.dm.setKey(pubKeyBase64url);
+        registeredUsers.add(userId);
+        getDmE2EPublicKeyCache().set(userId, keyPair.publicKey);
     } catch (_) {}
     return keyPair;
 }
@@ -114,9 +109,7 @@ export async function dmE2EGetPublicKeys(memberUserIds) {
 
     if (missingIds.length > 0) {
         try {
-            const { data } = await apiRequest(
-                `/server/api/dm/e2e/public-keys?user_ids=${missingIds.join(',')}`,
-            );
+            const data = await globalThis.NyaitterClientInstance.dm.getKeys(missingIds);
             if (data?.keys && typeof data.keys === 'object') {
                 for (const [userIdStr, pubKeyBase64url] of Object.entries(data.keys)) {
                     const uid = Number(userIdStr);

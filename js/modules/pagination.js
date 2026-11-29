@@ -1,6 +1,6 @@
 import { t } from './i18n.js';
 import { DOM } from '../dom.js';
-import { api, apiRequest } from '../api.js';
+
 import {
     getCurrentUser,
     getAllUsersCache,
@@ -49,59 +49,60 @@ export async function fetchOptimizedPostPage(
     beforeCursor = null,
 ) {
     const pageSize = getPostsPerPage();
-    const params = new URLSearchParams({
-        limit: String(pageSize),
-        offset: String(page * pageSize),
-    });
+    const pageQuery = {
+        limit: pageSize,
+        offset: page * pageSize,
+    };
     const usesOffsetOrder = (type === 'profile_posts' || type === 'group_posts')
         && options.order && options.order !== 'latest';
     if (beforeCursor != null && !usesOffsetOrder) {
         const cursorValue = String(beforeCursor).trim();
         if (cursorValue) {
-            params.set('cursor', cursorValue);
+            pageQuery.cursor = cursorValue;
             if (/^\d+$/.test(cursorValue)) {
-                params.set('before_id', cursorValue);
+                pageQuery.beforeId = cursorValue;
             }
-            params.delete('offset');
+            pageQuery.offset = null;
         }
     }
     let showPinPost = false;
 
     if (type === 'timeline') {
         if (options.tab === 'foryou') {
-            params.set('mode', 'recommended');
+            pageQuery.mode = 'recommended';
         } else {
-            params.set('mode', 'timeline');
-            params.set('tab', options.tab || 'following');
+            pageQuery.mode = 'timeline';
+            pageQuery.tab = options.tab || 'following';
         }
     } else if (type === 'search') {
-        params.set('mode', 'search');
-        params.set('q', options.query || '');
+        pageQuery.mode = 'search';
+        pageQuery.query = options.query || '';
     } else if (type === 'profile_posts') {
-        params.set('mode', 'profile');
-        params.set('user_id', String(options.userId || ''));
-        params.set('sub_type', options.subType || 'all');
-        params.set('order', options.order || 'latest');
+        pageQuery.mode = 'profile';
+        pageQuery.userId = String(options.userId || '');
+        pageQuery.subType = options.subType || 'all';
+        pageQuery.order = options.order || 'latest';
         if (
             options.pinId &&
             page === 0 &&
             options.subType === 'posts_only'
         ) {
-            params.set('pin_id', String(options.pinId));
+            pageQuery.pinId = String(options.pinId);
             showPinPost = true;
         }
     } else if (type === 'group_posts') {
         const groupId = String(options.groupId || '');
         if (!groupId) throw new Error(t('pagination.group_id_required'));
-        if (options.mode) params.set('mode', options.mode);
-        if (options.subType) params.set('sub_type', options.subType);
-        if (options.order) params.set('order', options.order);
-        if (options.authorId != null) params.set('author_id', String(options.authorId));
-        const { data, error } = await apiRequest(
-            `/server/api/groups/${encodeURIComponent(groupId)}/posts?${params.toString()}`,
-            { signal: options.signal },
-        );
-        if (error) throw error;
+        const data = await globalThis.NyaitterClientInstance.groups.getPosts(groupId, {
+            limit: pageQuery.limit,
+            offset: pageQuery.offset,
+            cursor: pageQuery.cursor,
+            beforeId: pageQuery.beforeId,
+            mode: options.mode,
+            subType: options.subType,
+            order: options.order,
+            authorId: options.authorId,
+        }, { signal: options.signal });
         const posts = data.posts || [];
         const hasMore = !!(data.has_next ?? data.has_more);
         const nextCursor = options.order && options.order !== 'latest'
@@ -119,11 +120,9 @@ export async function fetchOptimizedPostPage(
     } else if (type === 'likes' || type === 'stars') {
         const from = page * pageSize;
         if (options.userId) {
-            const { data, error } = await apiRequest(
-                `/server/api/users/${encodeURIComponent(options.userId)}/${type}?limit=${pageSize}&offset=${from}`,
-                { signal: options.signal },
-            );
-            if (error) throw error;
+            const data = type === 'likes'
+                ? await globalThis.NyaitterClientInstance.users.getLikes(options.userId, { limit: pageSize, offset: from }, { signal: options.signal })
+                : await globalThis.NyaitterClientInstance.users.getStars(options.userId, { limit: pageSize, offset: from }, { signal: options.signal });
             const posts = data.posts || [];
             const hasMore = !!(data.has_more ?? data.has_next);
             const nextCursor = data.next_cursor ?? (
@@ -139,14 +138,12 @@ export async function fetchOptimizedPostPage(
         }
         const ids = Array.isArray(options.ids) ? options.ids : [];
         const pageIds = ids.slice(from, from + pageSize);
-        params.set('mode', 'ids');
-        params.set('ids', pageIds.join(','));
-        params.set('offset', '0');
-        const { data, error } = await apiRequest(
-            `/server/api/posts/page?${params.toString()}`,
-            { signal: options.signal },
-        );
-        if (error) throw error;
+        const data = await globalThis.NyaitterClientInstance.posts.getPage({
+            mode: 'ids',
+            ids: pageIds,
+            limit: pageSize,
+            offset: 0,
+        }, { signal: options.signal });
         return {
             posts: data.posts || [],
             hasMore: ids.length > from + pageSize,
@@ -158,11 +155,7 @@ export async function fetchOptimizedPostPage(
         return null;
     }
 
-    const { data, error } = await apiRequest(
-        `/server/api/posts/page?${params.toString()}`,
-        { signal: options.signal },
-    );
-    if (error) throw error;
+    const data = await globalThis.NyaitterClientInstance.posts.getPage(pageQuery, { signal: options.signal });
     const posts = data.posts || [];
     const hasMore = !!(data.has_more ?? data.has_next);
     const nextCursor = usesOffsetOrder ? null : (data.next_cursor ?? (
@@ -603,7 +596,6 @@ export async function loadPostsWithPagination(container, type, options = {}) {
 async function fetchUserPageData(type, options, pageNumber, pageSize) {
     const from = pageNumber * pageSize;
     const to = from + pageSize - 1 + (type === 'search' ? 1 : 0);
-    const selectColumns = 'id, name, me, handle_id, icon_data, admin, verify';
 
     let users = [];
     let error = null;
@@ -611,55 +603,82 @@ async function fetchUserPageData(type, options, pageNumber, pageSize) {
 
     if (type === 'follows') {
         if (options.userId) {
-            const params = new URLSearchParams({ limit: String(pageSize) });
-            if (options.nextCursor) params.set('cursor', options.nextCursor);
-            else params.set('offset', String(from));
-            const result = await apiRequest(
-                `/server/api/users/${encodeURIComponent(options.userId)}/following?${params.toString()}`,
-                { signal: options.signal },
-            );
-            users = Array.isArray(result.data?.following)
-                ? result.data.following
+            let result = null;
+            try {
+                result = await globalThis.NyaitterClientInstance.users.getFollowing(
+                    options.userId,
+                    {
+                        limit: pageSize,
+                        offset: options.nextCursor ? 0 : from,
+                        cursor: options.nextCursor || null,
+                    },
+                    { signal: options.signal },
+                );
+            } catch (e) {
+                error = e;
+            }
+            users = Array.isArray(result?.following)
+                ? result.following
                 : [];
-            options.nextCursor = result.data?.next_cursor || null;
-            hasMoreForPage = result.data?.has_more ?? users.length >= pageSize;
-            error = result.error;
+            options.nextCursor = result?.next_cursor || null;
+            hasMoreForPage = result?.has_more ?? users.length >= pageSize;
         } else {
             const idsToFetch = (options.ids || []).slice(from, to + 1);
             if (idsToFetch.length > 0) {
-                const result = await api
-                    .from('user')
-                    .select(selectColumns)
-                    .in('id', idsToFetch)
-                    .signal(options.signal);
-                users = result.data;
-                error = result.error;
+                try {
+                    const data = await globalThis.NyaitterClientInstance.users.getBatch(idsToFetch, { signal: options.signal });
+                    const fetched = Array.isArray(data?.users) ? data.users : [];
+                    for (const u of fetched) {
+                        if (u && Number.isInteger(Number(u.id))) cacheUser(u);
+                    }
+                    users = fetched;
+                } catch (e) {
+                    error = e;
+                    users = null;
+                }
             }
         }
     } else if (type === 'followers') {
-        const params = new URLSearchParams({ limit: String(pageSize) });
-        if (options.nextCursor) params.set('cursor', options.nextCursor);
-        else params.set('offset', String(from));
-        const result = await apiRequest(
-            `/server/api/users/${encodeURIComponent(options.userId)}/followers?${params.toString()}`,
-            { signal: options.signal },
-        );
-        users = Array.isArray(result.data?.followers)
-            ? result.data.followers
+        let result = null;
+        try {
+            result = await globalThis.NyaitterClientInstance.users.getFollowers(
+                options.userId,
+                {
+                    limit: pageSize,
+                    offset: options.nextCursor ? 0 : from,
+                    cursor: options.nextCursor || null,
+                },
+                { signal: options.signal },
+            );
+        } catch (e) {
+            error = e;
+        }
+        users = Array.isArray(result?.followers)
+            ? result.followers
             : [];
-        options.nextCursor = result.data?.next_cursor || null;
-        hasMoreForPage = result.data?.has_more ?? users.length >= pageSize;
-        error = result.error;
+        options.nextCursor = result?.next_cursor || null;
+        hasMoreForPage = result?.has_more ?? users.length >= pageSize;
     } else if (type === 'search') {
-        const result = await api
-            .from('user')
-            .select(selectColumns)
-            .or(options.filters || '')
-            .order('id', { ascending: true })
-            .range(from, to)
-            .signal(options.signal);
-        users = Array.isArray(result.data) ? result.data : [];
-        error = result.error;
+        const filterText = String(options.filters || '');
+        const entries = filterText.split(',').map((entry) => entry.trim());
+        const nameFilter = entries.find((entry) => entry.startsWith('name.ilike.'));
+        const idFilter = entries.find((entry) => entry.startsWith('id.eq.'));
+        const searchQuery = nameFilter
+            ? nameFilter.replace(/.*ilike\.%|%.*/g, '')
+            : idFilter
+              ? `#${idFilter.replace('id.eq.', '')}`
+              : '';
+        let result = null;
+        try {
+            result = await globalThis.NyaitterClientInstance.users.search({
+                query: searchQuery,
+                limit: to - from + 1,
+                offset: from,
+            });
+        } catch (e) {
+            error = e;
+        }
+        users = Array.isArray(result?.users) ? result.users : [];
         hasMoreForPage = users.length > pageSize;
         users = users.slice(0, pageSize);
         if (typeof options.sortResults === 'function') {

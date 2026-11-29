@@ -1,5 +1,5 @@
 import { t } from '../modules/i18n.js';
-import { apiRequest } from '../api.js';
+
 import { ICONS } from '../icons.js';
 import { getCurrentUser } from '../state.js';
 import { loadPostsWithPagination } from '../modules/pagination.js';
@@ -62,16 +62,6 @@ const PERMISSION_CONFIG = [
 
 function groupsContent() {
     return document.getElementById('groups-content');
-}
-
-function groupPath(groupId, suffix = '') {
-    return `/server/api/groups/${encodeURIComponent(groupId)}${suffix}`;
-}
-
-async function request(path, options = {}) {
-    const { data, error } = await apiRequest(path, options);
-    if (error) throw error;
-    return data || {};
 }
 
 function getRole(group) {
@@ -345,10 +335,10 @@ function openGroupModal(group = null) {
             if (resetIcon && isStoredImageId(group?.icon_data)) previousFileIds.add(group.icon_data);
             if (resetHeader && isStoredImageId(group?.header_image)) previousFileIds.add(group.header_image);
 
-            const data = await request(editing ? groupPath(group.id) : '/server/api/groups', {
-                method: editing ? 'PATCH' : 'POST',
-                body,
-            });
+            const groupFields = { name: body.name, description: body.description, visibility: body.visibility, iconData: body.icon_data, headerImage: body.header_image };
+            const data = editing
+                ? await globalThis.NyaitterClientInstance.groups.update(group.id, groupFields)
+                : await globalThis.NyaitterClientInstance.groups.create(groupFields);
             const savedGroup = data.group;
             closeModal();
             if (previousFileIds.size > 0) {
@@ -389,7 +379,7 @@ function setupPublicGroupScroll(content, joinedIds, initialCount) {
         if (loading || done || !list.isConnected) return;
         loading = true;
         try {
-            const data = await request(`/server/api/groups?limit=${PUBLIC_GROUP_PAGE_SIZE}&offset=${offset}`);
+            const data = await globalThis.NyaitterClientInstance.groups.list({ limit: PUBLIC_GROUP_PAGE_SIZE, offset });
             const more = Array.isArray(data.groups) ? data.groups : [];
             offset += more.length;
             if (more.length) {
@@ -422,9 +412,9 @@ export async function showGroupsScreen(showScreenFn = null) {
     content.innerHTML = '<div class="group-screen-loading"><div class="spinner"></div></div>';
     try {
         const [mineData, publicData, inviteData] = await Promise.all([
-            request('/server/api/groups/mine?limit=200'),
-            request(`/server/api/groups?limit=${PUBLIC_GROUP_PAGE_SIZE}&offset=0`),
-            request('/server/api/groups/invites/mine'),
+            globalThis.NyaitterClientInstance.groups.listMine({ limit: 200 }),
+            globalThis.NyaitterClientInstance.groups.list({ limit: PUBLIC_GROUP_PAGE_SIZE, offset: 0 }),
+            globalThis.NyaitterClientInstance.groups.getInvitesMine(),
         ]);
         const joinedGroups = Array.isArray(mineData.groups) ? mineData.groups : [];
         const publicGroups = Array.isArray(publicData.groups) ? publicData.groups : [];
@@ -453,7 +443,7 @@ function bindGroupsIndexEvents() {
     document.querySelectorAll('[data-group-invite]').forEach((button) => button.addEventListener('click', async () => {
         try {
             showLoading(true);
-            await request(`/server/api/groups/invites/${encodeURIComponent(button.dataset.groupInvite)}/respond`, { method: 'POST', body: { decision: button.dataset.decision } });
+            await globalThis.NyaitterClientInstance.groups.respondInvite(button.dataset.groupInvite, button.dataset.decision);
             await showGroupsScreen();
         } catch (error) {
             showAppAlert(error.message || t('group.invite_process_failed'));
@@ -474,7 +464,7 @@ export async function showGroupDetailScreen(groupId, section = 'overview', showS
     if (!content) return;
     content.innerHTML = '<div class="group-screen-loading"><div class="spinner"></div></div>';
     try {
-        const data = await request(groupPath(groupId));
+        const data = await globalThis.NyaitterClientInstance.groups.get(groupId);
         const group = data.group;
         if (!group) throw new Error(t('group.not_found'));
         document.getElementById('page-header').innerHTML = `<div class="header-with-back-button"><button class="header-back-btn" type="button" id="group-back-btn">${ICONS.back}</button><h2 id="page-title">${escapeHTML(group.name || t('nav.groups'))}</h2></div>`;
@@ -560,7 +550,7 @@ function renderGroupOverview(content, group, pendingJoinRequest = null) {
 async function joinGroup(group) {
     try {
         showLoading(true);
-        const data = await request(groupPath(group.id, '/join'), { method: 'POST', body: {} });
+        const data = await globalThis.NyaitterClientInstance.groups.join(group.id);
         if (data.pending) await showAppAlert(t('group.join_request_sent'));
         await showGroupDetailScreen(group.id);
     } catch (error) {
@@ -574,7 +564,7 @@ async function leaveGroup(group) {
     if (!await showAppConfirm(t('group.leave_confirm'))) return;
     try {
         showLoading(true);
-        await request(groupPath(group.id, '/leave'), { method: 'POST', body: {} });
+        await globalThis.NyaitterClientInstance.groups.leave(group.id);
         await showGroupDetailScreen(group.id);
     } catch (error) {
         showAppAlert(error.message || t('group.leave_failed'));
@@ -842,8 +832,8 @@ async function renderGroupManage(content, group, initialTab = 'profile') {
     const canMembers = canAdmin || canBan;
     const canTransfer = isGroupOwner(group);
     const [memberData, requestData] = await Promise.all([
-        canMembers ? request(groupPath(group.id, `/members?status=active&limit=${MEMBER_PAGE_SIZE}&offset=0`)) : Promise.resolve({ members: [] }),
-        canInvite ? request(groupPath(group.id, '/join-requests?status=pending')) : Promise.resolve({ join_requests: [] }),
+        canMembers ? globalThis.NyaitterClientInstance.groups.getMembers(group.id, { status: 'active', limit: MEMBER_PAGE_SIZE, offset: 0 }) : Promise.resolve({ members: [] }),
+        canInvite ? globalThis.NyaitterClientInstance.groups.getJoinRequests(group.id, { status: 'pending' }) : Promise.resolve({ join_requests: [] }),
     ]);
     const members = Array.isArray(memberData.members) ? memberData.members : [];
     const roles = Array.isArray(group.roles) ? group.roles : [];
@@ -1035,7 +1025,7 @@ function bindGroupProfileForm(group) {
             if (resetIcon && isStoredImageId(group?.icon_data)) previousFileIds.add(group.icon_data);
             if (resetHeader && isStoredImageId(group?.header_image)) previousFileIds.add(group.header_image);
 
-            const data = await request(groupPath(group.id), { method: 'PATCH', body });
+            const data = await globalThis.NyaitterClientInstance.groups.update(group.id, { name: body.name, description: body.description, visibility: body.visibility, iconData: body.icon_data, headerImage: body.header_image });
             if (shouldReplaceIcon) {
                 group.icon_data = body.icon_data;
                 newIconDataUrl = null;
@@ -1198,7 +1188,7 @@ function bindGroupManageEvents(group) {
             inviteSubmit.disabled = true;
             try {
                 showLoading(true);
-                const results = await Promise.allSettled(invitePicker.ids.map((userId) => request(groupPath(group.id, '/invites'), { method: 'POST', body: { user_id: userId } })));
+                const results = await Promise.allSettled(invitePicker.ids.map((userId) => globalThis.NyaitterClientInstance.groups.invite(group.id, userId)));
                 const failed = results.filter((result) => result.status === 'rejected');
                 if (failed.length > 0) {
                     showAppAlert(failed.map((result) => result.reason?.message || t('group.invite_send_failed')).join('\n'));
@@ -1217,7 +1207,7 @@ function bindGroupManageEvents(group) {
     document.querySelectorAll('[data-join-request]').forEach((button) => button.addEventListener('click', async () => {
         try {
             showLoading(true);
-            await request(groupPath(group.id, `/join-requests/${encodeURIComponent(button.dataset.joinRequest)}/respond`), { method: 'POST', body: { decision: button.dataset.decision } });
+            await globalThis.NyaitterClientInstance.groups.respondJoinRequest(group.id, button.dataset.joinRequest, button.dataset.decision);
             await refreshGroupManage(group);
         } catch (error) {
             showAppAlert(error.message || t('group.join_request_process_failed'));
@@ -1231,7 +1221,7 @@ function bindGroupManageEvents(group) {
         if (!select) return;
         try {
             showLoading(true);
-            await request(groupPath(group.id, `/members/${encodeURIComponent(select.dataset.memberRole)}`), { method: 'PATCH', body: { role_id: select.value } });
+            await globalThis.NyaitterClientInstance.groups.updateMember(group.id, select.dataset.memberRole, select.value);
             await refreshGroupManage(group, 'members');
         } catch (error) {
             showAppAlert(error.message || t('group.role_update_failed'));
@@ -1245,7 +1235,7 @@ function bindGroupManageEvents(group) {
         if (!await showAppConfirm(t('group.ban_confirm'))) return;
         try {
             showLoading(true);
-            await request(groupPath(group.id, `/members/${encodeURIComponent(button.dataset.banMember)}/ban`), { method: 'POST', body: {} });
+            await globalThis.NyaitterClientInstance.groups.banMember(group.id, button.dataset.banMember);
             await refreshGroupManage(group, 'members');
         } catch (error) {
             showAppAlert(error.message || t('group.ban_failed'));
@@ -1265,7 +1255,7 @@ function bindGroupManageEvents(group) {
             if (loading || done || !membersListEl.isConnected) return;
             loading = true;
             try {
-                const data = await request(groupPath(group.id, `/members?status=active&limit=${MEMBER_PAGE_SIZE}&offset=${offset}`));
+                const data = await globalThis.NyaitterClientInstance.groups.getMembers(group.id, { status: 'active', limit: MEMBER_PAGE_SIZE, offset });
                 const more = Array.isArray(data.members) ? data.members : [];
                 offset += more.length;
                 if (more.length) {
@@ -1361,10 +1351,7 @@ function bindGroupManageEvents(group) {
             }
 
             try {
-                await request(groupPath(group.id, `/roles/${encodeURIComponent(roleId)}`), {
-                    method: 'PATCH',
-                    body: { name: newName, permissions: newPermissions },
-                });
+                await globalThis.NyaitterClientInstance.groups.updateRole(group.id, roleId, { name: newName, permissions: newPermissions });
 
                 // グループデータのインメモリ更新
                 const existingRole = group.roles?.find((r) => String(r.id) === String(roleId));
@@ -1408,7 +1395,7 @@ function bindGroupManageEvents(group) {
         const form = new FormData(event.currentTarget);
         try {
             showLoading(true);
-            await request(groupPath(group.id, '/roles'), { method: 'POST', body: { name: form.get('name'), permissions: form.getAll('permissions') } });
+            await globalThis.NyaitterClientInstance.groups.createRole(group.id, { name: form.get('name'), permissions: form.getAll('permissions') });
             await refreshGroupManage(group, 'roles');
         } catch (error) {
             showAppAlert(error.message || t('group.role_add_failed'));
@@ -1422,7 +1409,7 @@ function bindGroupManageEvents(group) {
         if (!await showAppConfirm(t('group.role_delete_confirm'))) return;
         try {
             showLoading(true);
-            await request(groupPath(group.id, `/roles/${encodeURIComponent(button.dataset.deleteRole)}`), { method: 'DELETE' });
+            await globalThis.NyaitterClientInstance.groups.deleteRole(group.id, button.dataset.deleteRole);
             await refreshGroupManage(group, 'roles');
         } catch (error) {
             showAppAlert(error.message || t('group.role_delete_failed'));
@@ -1436,7 +1423,7 @@ function bindGroupManageEvents(group) {
         if (!await showAppConfirm(t('group.transfer_confirm'))) return;
         try {
             showLoading(true);
-            await request(groupPath(group.id, '/transfer-owner'), { method: 'POST', body: { user_id: userId } });
+            await globalThis.NyaitterClientInstance.groups.transferOwner(group.id, userId);
             window.location.hash = `#group/${group.id}`;
         } catch (error) {
             showAppAlert(error.message || t('group.transfer_failed'));
@@ -1449,7 +1436,7 @@ function bindGroupManageEvents(group) {
         if (!await showAppConfirm(t('group.delete_confirm_final'))) return;
         try {
             showLoading(true);
-            await request(groupPath(group.id), { method: 'DELETE' });
+            await globalThis.NyaitterClientInstance.groups.delete(group.id);
             window.location.hash = '#groups';
         } catch (error) {
             showAppAlert(error.message || t('group.delete_failed'));

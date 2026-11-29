@@ -2,7 +2,6 @@ import { t } from '../modules/i18n.js';
 import { DOM } from '../dom.js';
 import { ICONS } from '../icons.js';
 import { getCurrentUser, getServerClientLimits, setServerClientLimits } from '../state.js';
-import { apiRequest } from '../api.js';
 
 // ルート直下絶対パス (/emoji/neko.svg) ではなく、このモジュール (js/utils/) からの
 // 相対で解決する。プロキシ配下のパス接頭辞を保つ。
@@ -179,7 +178,12 @@ export function initServerInputLimitsObserver() {
 export async function loadServerClientLimits() {
     try {
         if (!globalThis.__nyaitterStatusPromise) {
-            globalThis.__nyaitterStatusPromise = apiRequest('/server/api/status');
+            globalThis.__nyaitterStatusPromise = globalThis.NyaitterClientInstance.system
+                .getStatus()
+                .then(
+                    (data) => ({ data, error: null }),
+                    (error) => ({ data: null, error }),
+                );
         }
         const { data, error } = await globalThis.__nyaitterStatusPromise;
         if (error || !data?.client_limits) {
@@ -804,11 +808,10 @@ export function getUrlCardTarget(content) {
 export function getUrlCard(url) {
     if (urlCardCache.has(url)) return urlCardCache.get(url);
 
-    const requestPromise = apiRequest(
-        `/server/api/url-cards?url=${encodeURIComponent(url)}`,
-    )
-        .then(({ data, error }) => {
-            if (error || !data?.card || typeof data.card !== 'object') return null;
+    const requestPromise = globalThis.NyaitterClientInstance.urlCards
+        .get(url)
+        .then((data) => {
+            if (!data?.card || typeof data.card !== 'object') return null;
             const safeUrl = getSafeHttpUrl(data.card.url) || url;
 
             if (data.card.type === 'nyaitter_post' && data.card.post) {

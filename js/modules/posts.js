@@ -3,7 +3,6 @@ import { t, getLanguage } from './i18n.js';
 import { autoTranslateEnabled, languageDisplayName, sameLanguage, translateText, whenVisible } from './translate.js';
 import { registerRankAvatar, rankAvatarAttributes } from './rankAvatarIntegration.js';
 import { ICONS, decorateMenuButtons } from '../icons.js';
-import { api, apiRequest, getCommunityNoteReasonLabel } from '../api.js';
 import {
     getCurrentUser,
     getCurrentTimelineTab,
@@ -115,19 +114,17 @@ function handlePostModalKeydown(event) {
 
 export async function uploadFileViaEdgeFunction(file, { asUserId = null, replaceId = null } = {}) {
     const normalizedAsUserId = Number(asUserId);
-    const { data: prepareData, error: prepareError } = await apiRequest('/server/api/uploads/prepare', {
-        method: 'POST',
-        body: {
+    let prepareData = null;
+    try {
+        prepareData = await globalThis.NyaitterClientInstance.uploads.prepare({
             fileName: file.name,
             contentType: file.type,
             ...(replaceId ? { replaceId } : {}),
             ...(Number.isInteger(normalizedAsUserId) && normalizedAsUserId > 0
-                ? { as_user_id: normalizedAsUserId }
+                ? { asUserId: normalizedAsUserId }
                 : {}),
-        },
-    });
-
-    if (prepareError) {
+        });
+    } catch (prepareError) {
         throw new Error(t('post.upload_prepare_failed', { message: prepareError.message }));
     }
 
@@ -150,16 +147,14 @@ export async function uploadFileViaEdgeFunction(file, { asUserId = null, replace
 export async function deleteFilesViaEdgeFunction(fileIds, { asUserId = null } = {}) {
     if (!fileIds || fileIds.length === 0) return;
     const normalizedAsUserId = Number(asUserId);
-    const { error } = await apiRequest('/server/api/uploads', {
-        method: 'DELETE',
-        body: {
+    try {
+        await globalThis.NyaitterClientInstance.uploads.delete({
             fileIds,
             ...(Number.isInteger(normalizedAsUserId) && normalizedAsUserId > 0
-                ? { as_user_id: normalizedAsUserId }
+                ? { asUserId: normalizedAsUserId }
                 : {}),
-        },
-    });
-    if (error) {
+        });
+    } catch (error) {
         console.error('ファイルの削除に失敗しました:', error.message);
     }
 }
@@ -208,13 +203,15 @@ export async function ensureMentionedUsersCached(contents = []) {
 
     try {
         if (missingUserIds.size > 0) {
-            const { data: users } = await api
-                .from('user')
-                .in('id', Array.from(missingUserIds));
-            if (users) cacheUsers(users);
+            const data = await globalThis.NyaitterClientInstance.users.getBatch(Array.from(missingUserIds)).catch(() => null);
+            const users = Array.isArray(data?.users) ? data.users : [];
+            for (const u of users) {
+                if (u && Number.isInteger(Number(u.id))) cacheUser(u);
+            }
+            if (users.length > 0) cacheUsers(users);
         }
         for (const handle of missingHandles) {
-            const { data } = await apiRequest(`/server/api/users/${encodeURIComponent(`@${handle}`)}`);
+            const data = await globalThis.NyaitterClientInstance.users.get(`@${handle}`).catch(() => null);
             const user = data?.user || data;
             if (user && Number.isInteger(Number(user.id))) cacheUsers([user]);
         }
@@ -727,7 +724,7 @@ export async function renderPost(post, author, options = {}) {
                             if (applied?.maskPost) cached.mask = true;
                             if (applied?.makePrivate) cached.lock = true;
                         });
-                        const { data } = await apiRequest(`/server/api/posts/${encodeURIComponent(String(post.id))}`);
+                        const data = await globalThis.NyaitterClientInstance.posts.get(String(post.id)).catch(() => null);
                         const freshPost = data?.post || data;
                         if (freshPost && Number(freshPost.id) === Number(post.id)) {
                             for (const element of document.querySelectorAll(`.post[data-post-id="${Number(post.id)}"]`)) {
@@ -811,16 +808,12 @@ export async function renderPost(post, author, options = {}) {
         } else {
             const allImageAttachments = post.attachments.filter((a) => a.type === 'image');
             const allImageUrls = allImageAttachments.map((a) => {
-                const { data } = api.storage.from('nyaitter').getPublicUrl(a.id);
-                return getSafeHttpUrl(data?.publicUrl);
+                return getSafeHttpUrl(globalThis.NyaitterClientConfig.userFileUrl(a.id));
             }).filter(Boolean);
 
             let currentImageIndex = 0;
             for (const attachment of post.attachments) {
-                const { data: publicUrlData } = api.storage
-                    .from('nyaitter')
-                    .getPublicUrl(attachment.id);
-                const publicURL = getSafeHttpUrl(publicUrlData?.publicUrl);
+                const publicURL = getSafeHttpUrl(globalThis.NyaitterClientConfig.userFileUrl(attachment.id));
                 if (!publicURL) continue;
                 const attachmentName = String(attachment.name || t('post.attachment_fallback')).slice(0, 255);
 
@@ -1823,26 +1816,21 @@ function bindPostGroupMenuOutsideHandler(container) {
     document.addEventListener('pointerdown', handler, true);
 }
 
-function getPostingGroupListPath(container) {
-    const parameters = new URLSearchParams({ limit: '200' });
-    const postingAccountId = getPostingAccountId(container);
-    if (postingAccountId != null) parameters.set('post_as_user_id', String(postingAccountId));
-    return `/server/api/groups/mine?${parameters.toString()}`;
-}
-
 async function getPostingAccountGroups(container) {
-    const { data, error } = await apiRequest(getPostingGroupListPath(container));
-    if (error) throw error;
+    const data = await globalThis.NyaitterClientInstance.groups.listMine({ limit: 200 });
     return Array.isArray(data?.groups) ? data.groups : [];
 }
 
 async function applyPostGroupSelection(container, groupId, { timelineSyncVersion = null, postingAccountVersion = null } = {}) {
     const requestedAccountVersion = postingAccountVersion ?? Number(container?._postingAccountVersion || 0);
-    const parameters = new URLSearchParams();
     const postingAccountId = getPostingAccountId(container);
-    if (postingAccountId != null) parameters.set('post_as_user_id', String(postingAccountId));
-    const query = parameters.size ? `?${parameters.toString()}` : '';
-    const { data, error } = await apiRequest(`/server/api/groups/${encodeURIComponent(groupId)}${query}`);
+    let data = null;
+    let error = null;
+    try {
+        data = await globalThis.NyaitterClientInstance.groups.get(groupId, { postAsUserId: postingAccountId ?? undefined });
+    } catch (e) {
+        error = e;
+    }
     if (error || !data?.group?.membership || data.group.membership.status !== 'active') {
         throw error || new Error(t('post.groups_check_failed'));
     }
@@ -2179,15 +2167,10 @@ export function renderPostPoll(parentContainer, poll, post = null) {
             voteBtn.textContent = t('post.sending');
 
             try {
-                const { data, error } = await apiRequest(`/server/api/polls/${poll.id}/vote`, {
-                    method: 'POST',
-                    body: {
-                        option_ids: selectedOptionIds,
-                        other_text: otherText,
-                    },
+                const data = await globalThis.NyaitterClientInstance.polls.vote(poll.id, {
+                    optionIds: selectedOptionIds,
+                    otherText,
                 });
-
-                if (error) throw error;
                 const updatedPoll = data?.poll;
                 if (updatedPoll) {
                     if (post) post.poll = updatedPoll;
@@ -2999,15 +2982,13 @@ export async function handleSimpleRepost(postId, onComplete = null) {
     if (!getCurrentUser()) return showAppAlert(t('common.login_required'));
     showLoading(true);
     try {
-        const { error: rpcError } = await api.rpc('create_post_new', {
-            p_content: null,
-            p_reply_id: null,
-            p_repost_to: postId,
-            p_attachments: null,
-            p_mask: false,
+        await globalThis.NyaitterClientInstance.posts.create({
+            content: null,
+            replyToId: null,
+            quoteId: postId,
+            attachments: [],
+            mask: false,
         });
-
-        if (rpcError) throw rpcError;
 
         updateCachedPost(postId, (p) => {
             p.repost_count = (Number(p.repost_count ?? p.reposts) || 0) + 1;
@@ -3092,7 +3073,7 @@ export async function openEditPostModal(postId, onSaved = null) {
             currentAttachments.forEach((attachment) => {
                 if (filesToDelete.has(attachment.id)) return;
                 const maskable = attachment.type === 'image' || attachment.type === 'video';
-                const { data: publicUrlData } = api.storage.from('nyaitter').getPublicUrl(attachment.id);
+                const publicUrlData = { publicUrl: globalThis.NyaitterClientConfig.userFileUrl(attachment.id) };
                 const publicURL = getSafeHttpUrl(publicUrlData?.publicUrl);
                 let mediaHTML;
                 if (attachment.type === 'image' && publicURL) {
@@ -3390,8 +3371,13 @@ export async function pinPost(postId) {
     if (!(await showAppConfirm(cmessage))) return;
     showLoading(true);
     try {
-        const { data: pinId, error: fetchError } = await api.rpc('handle_pin', { p_post_id: postId });
-        if (fetchError) throw new Error(t('post.pin_failed', { message: fetchError.message }));
+        let pinId = null;
+        try {
+            const pinData = await globalThis.NyaitterClientInstance.posts.pin(postId);
+            pinId = pinData?.pin_id;
+        } catch (fetchError) {
+            throw new Error(t('post.pin_failed', { message: fetchError.message }));
+        }
         const normalizedPinId = normalizePostId(pinId);
         getCurrentUser().pin = normalizedPinId;
         const currentUserId = Number(getCurrentUser().id);
@@ -3425,17 +3411,9 @@ export async function deletePost(postId) {
     try {
         const currentUser = getCurrentUser();
         if (currentUser?.admin) {
-            const { error: adminDeleteError } = await apiRequest(
-                `/server/api/posts/admin/${encodeURIComponent(String(postId))}`,
-                { method: 'DELETE' },
-            );
-            if (adminDeleteError) throw adminDeleteError;
+            await globalThis.NyaitterClientInstance.posts.adminDelete(String(postId));
         } else {
-            const { error: deleteError } = await api
-                .from('post')
-                .delete()
-                .eq('id', postId);
-            if (deleteError) throw deleteError;
+            await globalThis.NyaitterClientInstance.posts.delete(postId);
         }
 
         invalidateTimelinePageCache();
@@ -3473,8 +3451,7 @@ export async function handleLike(button, postId) {
     });
 
     try {
-        const { data, error } = await api.rpc('handle_like', { p_post_id: postId });
-        if (error) throw error;
+        const data = await globalThis.NyaitterClientInstance.posts.like(postId);
 
         optimistic.applyServerState(data.liked, data.updated_likes, data.count);
         // サーバー確定値でキャッシュを更新
@@ -3522,8 +3499,7 @@ export async function handleStar(button, postId) {
     });
 
     try {
-        const { data, error } = await api.rpc('handle_star', { p_post_id: postId });
-        if (error) throw error;
+        const data = await globalThis.NyaitterClientInstance.posts.star(postId);
 
         optimistic.applyServerState(data.starred, data.updated_stars, data.count);
         // サーバー確定値でキャッシュを更新
@@ -3591,8 +3567,7 @@ export async function handleFollowToggle(targetUserId, button, isLock = false) {
     }
 
     try {
-        const { data, error } = await api.rpc('handle_follow', { p_target_user_id: targetUserId });
-        if (error) throw error;
+        const data = await globalThis.NyaitterClientInstance.users.follow(targetUserId);
 
         const serverFollowing = Boolean(data?.following);
         updateFollowButtonState(button, serverFollowing, isLock);
@@ -3618,10 +3593,7 @@ export async function handleDislikePost(postId, menu = null) {
     if (!getCurrentUser()) return showAppAlert(t('common.login_required'));
     menu?.classList.remove('is-visible');
     try {
-        const { error } = await apiRequest(`/server/api/posts/${encodeURIComponent(String(postId))}/dislike`, {
-            method: 'POST',
-        });
-        if (error) throw error;
+        await globalThis.NyaitterClientInstance.posts.dislike(String(postId));
         // おすすめタブではサーバーが候補から完全除外するのでその場で消す。
         // 時系列タブ（フォロー・すべて・グループ等）は再読込で戻るのでカードを残し、文面も切り分ける。
         if (getCurrentTimelineTab() === 'foryou') {
@@ -3650,8 +3622,7 @@ export async function handleFollowMenuToggle(author, menu = null) {
     currentUser.follow = [...nextFollows];
 
     try {
-        const { data, error } = await api.rpc('handle_follow', { p_target_user_id: targetUserId });
-        if (error) throw error;
+        const data = await globalThis.NyaitterClientInstance.users.follow(targetUserId);
         if (Array.isArray(data?.updated_follows)) {
             currentUser.follow = data.updated_follows;
         }
@@ -3787,6 +3758,44 @@ const COMMUNITY_NOTE_CACHE_TTL_MS = 60_000;
 const communityNoteLazyPending = new Map();
 let communityNoteLazyObserver = null;
 
+// コミュニティノートの理由タグは全画面で共通のマスタデータなので、
+// モジュール内で一度だけ取得して使い回す。
+let communityNoteReasonTagsCache = null;
+let communityNoteReasonTagsRequest = null;
+
+async function fetchCommunityNoteReasonTags() {
+    if (communityNoteReasonTagsCache) {
+        return { data: { tags: communityNoteReasonTagsCache }, error: null };
+    }
+    if (!communityNoteReasonTagsRequest) {
+        communityNoteReasonTagsRequest = globalThis.NyaitterClientInstance.notes
+            .getReasonTags()
+            .then(
+                (data) => ({ data, error: null }),
+                (error) => ({ data: null, error }),
+            );
+    }
+    const result = await communityNoteReasonTagsRequest;
+    if (result.error) {
+        // 失敗時は次回呼び出しで再取得できるようにする。
+        communityNoteReasonTagsRequest = null;
+        return { data: null, error: result.error };
+    }
+    const tags = Array.isArray(result.data?.tags) ? result.data.tags : [];
+    communityNoteReasonTagsCache = tags;
+    return { data: { tags }, error: null };
+}
+
+// 理由コードから表示ラベルを引く。マスタ未取得でもコードをそのまま表示できる。
+async function getCommunityNoteReasonLabel(code) {
+    const key = String(code || '').trim();
+    if (!key) return '';
+    const { data } = await fetchCommunityNoteReasonTags();
+    const tags = Array.isArray(data?.tags) ? data.tags : [];
+    const hit = tags.find((tag) => String(tag?.code) === key);
+    return String(hit?.label || key);
+}
+
 function fetchCommunityNotes(postId, { force = false } = {}) {
     if (!force) {
         const hit = communityNoteCache.get(postId);
@@ -3796,7 +3805,10 @@ function fetchCommunityNotes(postId, { force = false } = {}) {
         const pending = communityNoteRequests.get(postId);
         if (pending) return pending;
     }
-    const request = Promise.resolve(api.notes.get(postId)).then((result) => {
+    const request = globalThis.NyaitterClientInstance.notes.list(postId).then(
+        (data) => ({ data, error: null }),
+        (error) => ({ data: null, error }),
+    ).then((result) => {
         if (!result?.error && result?.data) {
             if (communityNoteCache.size >= 500 && !communityNoteCache.has(postId)) {
                 communityNoteCache.delete(communityNoteCache.keys().next().value);
@@ -4069,9 +4081,18 @@ export async function renderCommunityNoteCard(post, postBody, { immediate = fals
 
         const handleRate = async (helpful, reasons = []) => {
             try {
-                const { data: rateData, error: rateError } =
-                    await api.notes.rate(note.id, { helpful, reasons });
-                if (rateError || !rateData) return false;
+                let rateData = null;
+                try {
+                    rateData = await globalThis.NyaitterClientInstance.notes.rate(note.id, {
+                        helpful: Boolean(helpful),
+                        ...(Array.isArray(reasons) && reasons.length > 0
+                            ? { reasons: reasons.slice(0, 3).map(String) }
+                            : {}),
+                    });
+                } catch {
+                    return false;
+                }
+                if (!rateData) return false;
                 if (typeof rateData.helpfulCount !== 'undefined') {
                     note.helpfulCount = rateData.helpfulCount;
                 }
@@ -4111,7 +4132,7 @@ export async function renderCommunityNoteCard(post, postBody, { immediate = fals
             loading.textContent = t('post.note_reasons_loading');
             reasonPanel.appendChild(loading);
 
-            const { data, error } = await api.notes.reasonTags();
+            const { data, error } = await fetchCommunityNoteReasonTags();
             if (reasonPanelSide !== side) return;
 
             reasonPanel.innerHTML = '';
@@ -4383,7 +4404,7 @@ export function openCommunityNoteModal(postId, post, postBody) {
     syncContentCount();
 
     const renderCreateReasons = async () => {
-        const { data, error } = await api.notes.reasonTags();
+        const { data, error } = await fetchCommunityNoteReasonTags();
         if (!modal.isConnected) return;
         const tags =
             !error && Array.isArray(data?.tags)
@@ -4454,11 +4475,15 @@ export function openCommunityNoteModal(postId, post, postBody) {
         submitBtn.disabled = true;
         showLoading(true);
         try {
-            const { error } = await api.notes.create(numericPostId, {
-                content,
-                reasons: selectedReasons,
-            });
-            if (error) {
+            try {
+                await globalThis.NyaitterClientInstance.notes.create(numericPostId, {
+                    content,
+                    reasons: selectedReasons
+                        .slice(0, 3)
+                        .map((item) => String((item && (item.code || item.label)) || item || '').trim())
+                        .filter(Boolean),
+                });
+            } catch (error) {
                 showAppAlert(error.message || t('post.note_create_failed'));
                 return;
             }

@@ -1,6 +1,6 @@
 import { DOM } from '../dom.js';
 import { ICONS } from '../icons.js';
-import { apiRequest } from '../api.js';
+
 import { trackSearchComposition } from '../utils/searchIme.js';
 import { rankAvatarAttributes } from './rankAvatarIntegration.js';
 import {
@@ -345,7 +345,12 @@ export async function loadRightSidebar() {
     let error = null;
     if (getRecommendedUsersCache() === null) {
         if (!recommendedUsersRequest) {
-            recommendedUsersRequest = apiRequest('/server/users/recommended')
+            recommendedUsersRequest = globalThis.NyaitterClientInstance.users
+                .getRecommended()
+                .then(
+                    (data) => ({ data, error: null }),
+                    (error) => ({ data: null, error }),
+                )
                 .then((result) => {
                     if (!result.error) {
                         setRecommendedUsersCache(

@@ -1,7 +1,7 @@
 import { t } from '../modules/i18n.js';
 import { DOM } from '../dom.js';
 import { ICONS, decorateMenuButtons } from '../icons.js';
-import { api, apiRequest } from '../api.js';
+
 import { rankAvatarAttributes, refreshRankAvatars } from '../modules/rankAvatarIntegration.js';
 import {
     getCurrentUser,
@@ -418,8 +418,9 @@ export async function getPublicProfile(userId, { forceRefresh = false } = {}) {
             };
         }
     }
-    const result = await apiRequest(
-        `/server/api/users/${encodeURIComponent(normalizedId)}`,
+    const result = await globalThis.NyaitterClientInstance.users.get(normalizedId).then(
+        (data) => ({ data, error: null }),
+        (error) => ({ data: null, error }),
     );
     if (!result.error && result.data?.user) {
         const publicProfileCache = getPublicProfileCache();
@@ -926,11 +927,7 @@ export async function loadProfileTabContent(user, subpage, options = {}) {
                         `<p class="nui-empty-text" style="padding: 2rem; text-align:center;">${t('profile.no_scheduled_posts')}</p>`;
                     break;
                 }
-                const { data, error } = await apiRequest(
-                    `/server/api/users/${encodeURIComponent(user.id)}/scheduled?limit=50&offset=0`,
-                    { signal },
-                );
-                if (error) throw error;
+                const data = await globalThis.NyaitterClientInstance.users.getScheduled(user.id, { limit: 50, offset: 0 }, { signal });
                 const scheduledPosts = data?.posts || [];
                 if (scheduledPosts.length === 0) {
                     contentDiv.innerHTML =
@@ -989,18 +986,21 @@ export async function loadMediaGrid(container, options = {}) {
     let isLoading = false;
     let preloadMediaPromise = null;
 
-    const buildMediaUrl = (from) => {
-        let url = `/server/api/users/${encodeURIComponent(options.userId)}/media?limit=${MEDIA_PER_PAGE}&offset=${from}`;
-        if (options.type) {
-            url += `&type=${encodeURIComponent(options.type)}`;
-        }
-        return url;
-    };
+    const fetchMedia = (from) => globalThis.NyaitterClientInstance.users
+        .getMedia(options.userId, {
+            limit: MEDIA_PER_PAGE,
+            offset: from,
+            type: options.type || undefined,
+        })
+        .then(
+            (data) => ({ data, error: null }),
+            (error) => ({ data: null, error }),
+        );
 
     const triggerPreloadNextMedia = (nextPage) => {
         if (!hasMore || !isActivePaginationLoader(container, trigger, options)) return;
         const nextFrom = nextPage * MEDIA_PER_PAGE;
-        preloadMediaPromise = apiRequest(buildMediaUrl(nextFrom)).catch(() => null);
+        preloadMediaPromise = fetchMedia(nextFrom).catch(() => null);
     };
 
     const loadMore = async () => {
@@ -1020,7 +1020,7 @@ export async function loadMediaGrid(container, options = {}) {
                 mediaResponse = res?.data;
                 error = res?.error;
             } else {
-                const res = await apiRequest(buildMediaUrl(from));
+                const res = await fetchMedia(from);
                 mediaResponse = res?.data;
                 error = res?.error;
             }
@@ -1036,15 +1036,11 @@ export async function loadMediaGrid(container, options = {}) {
             } else {
                 if (mediaItems && mediaItems.length > 0) {
                     for (const item of mediaItems) {
-                        const { data: publicUrlData } = api.storage
-                            .from('nyaitter')
-                            .getPublicUrl(item.file_id);
-
                         const itemLink = document.createElement('a');
                         itemLink.href = `#post/${item.post_id}`;
                         itemLink.className = 'media-grid-item';
 
-                        const publicUrl = getSafeHttpUrl(publicUrlData?.publicUrl);
+                        const publicUrl = getSafeHttpUrl(globalThis.NyaitterClientConfig.userFileUrl(item.file_id));
                         if (!publicUrl) continue;
                         if (item.file_type === 'image') {
                             const image = document.createElement('img');
@@ -1361,10 +1357,13 @@ async function setUserNotificationMode(targetUser, mode, trigger) {
         user_notifications: currentNotifications,
     };
 
-    const { data: updatePayload, error } = await apiRequest('/server/api/users/me', {
-        method: 'PUT',
-        body: { settings: updatedSettings },
-    });
+    let updatePayload = null;
+    let error = null;
+    try {
+        updatePayload = await globalThis.NyaitterClientInstance.users.updateProfile({ settings: updatedSettings });
+    } catch (e) {
+        error = e;
+    }
 
     if (!error) {
         setCurrentUser(

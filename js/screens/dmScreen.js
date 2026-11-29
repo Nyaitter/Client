@@ -1,7 +1,7 @@
 import { DOM } from '../dom.js';
 import { t } from '../modules/i18n.js';
 import { ICONS } from '../icons.js';
-import { api, apiRequest } from '../api.js';
+
 import { rankAvatarAttributes } from '../modules/rankAvatarIntegration.js';
 import {
     getCurrentUser,
@@ -231,8 +231,7 @@ export async function showDmScreen(dmId = null, showScreenFn = null) {
             const dmListCacheKey = getDmCacheKey('list');
             let dmPayload = getScreenDataCache(dmListCacheKey);
             if (!dmPayload) {
-                const { data, error } = await apiRequest('/server/api/dm');
-                if (error) throw error;
+                const data = await globalThis.NyaitterClientInstance.dm.list();
                 dmPayload = data || {};
                 setScreenDataCache(dmListCacheKey, dmPayload);
             }
@@ -434,7 +433,10 @@ export async function showDmConversation(dmId, { unreadBefore = null, refreshAtt
         let readSucceeded = !usedCachedPayload;
 
         if (!dmPayload) {
-            const result = await apiRequest(`/server/api/dm/${encodeURIComponent(dmId)}?mark_read=1`);
+            const result = await globalThis.NyaitterClientInstance.dm.get(dmId, { markRead: true }).then(
+                (data) => ({ data, error: null }),
+                (e) => ({ data: null, error: e }),
+            );
             dmPayload = result.data || {};
             error = result.error;
             // 再取得待ちの初回レスポンスを、古い内容のままキャッシュへ戻さない。
@@ -457,10 +459,7 @@ export async function showDmConversation(dmId, { unreadBefore = null, refreshAtt
             }
             if (cachedUnreadBefore > 0) {
                 // /read の完了を待たずにバックグラウンドで非同期送信
-                void apiRequest(
-                    `/server/api/dm/${encodeURIComponent(dmId)}/read`,
-                    { method: 'POST' },
-                ).catch((readErr) => {
+                void globalThis.NyaitterClientInstance.dm.markAsRead(dmId).catch((readErr) => {
                     console.warn('DM既読化バックグラウンド送信失敗:', readErr);
                 });
             }
@@ -969,12 +968,10 @@ async function sendDirectMessage(dmId, conversationTitle, files = [], replyTo = 
         }
 
         sendStarted = true;
-        const { data, error } = await apiRequest(`/server/api/dm/${encodeURIComponent(String(dmId))}/messages`, {
-            method: 'POST',
-            body: { message: messageObject, request_id: createDmRequestId() },
+        const data = await globalThis.NyaitterClientInstance.dm.sendMessage(String(dmId), {
+            message: messageObject,
+            requestId: createDmRequestId(),
         });
-
-        if (error) throw error;
 
         if (data?.message?.id != null) {
             if (optimisticEl?.isConnected) optimisticEl.dataset.messageId = String(data.message.id);

@@ -1,5 +1,4 @@
 import { t } from '../../modules/i18n.js';
-import { api } from '../../api.js';
 
 const STATUS_TABS = [
     ['trust', 'Status'],
@@ -199,9 +198,8 @@ export function bindSettingsStatus(root, context) {
         message.hidden = false;
         message.textContent = t('status.loading');
         try {
-            const { data, error } = await api.users.status({ signal: controller.signal });
+            const data = await globalThis.NyaitterClientInstance.users.getStatus({ signal: controller.signal, cache: 'no-store' });
             if (controller.signal.aborted || !group.isConnected) return;
-            if (error) throw error;
             const normalized = {};
             for (const [key] of STATUS_TABS) {
                 if (key !== 'trust') continue;

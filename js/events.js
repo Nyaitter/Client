@@ -8,7 +8,7 @@ const openCall = async (...args) => (await import('./modules/calls.js')).openCal
  */
 
 import { t } from './modules/i18n.js';
-import { api, apiRequest } from './api.js';
+
 import { DOM, openImageModal, closeImageModal } from './dom.js';
 import { decorateMenuButtons } from './icons.js';
 import { getCurrentUser, getCurrentTimelineTab, getActiveDmId } from './state.js';
@@ -740,42 +740,33 @@ function handleGlobalClick(e) {
         if (target.closest('.notification-delete-btn')) {
             e.stopPropagation();
             const wasUnread = Boolean(notification && !notification.read);
-            api.rpc('delete_notification', {
-                target_user_id: getCurrentUser().id,
-                notification_id_to_delete: notificationId,
-            }).then(({ error }) => {
-                if (error) {
-                    console.error('通知の削除に失敗:', error);
-                    showAppAlert(t('events.notification_delete_failed'));
-                } else {
-                    getCurrentUser().notice = getCurrentUser().notice.filter(
-                        (n) => Number(n.id) !== Number(notificationId),
+            globalThis.NyaitterClientInstance.notifications.delete(notificationId).then(() => {
+                getCurrentUser().notice = getCurrentUser().notice.filter(
+                    (n) => Number(n.id) !== Number(notificationId),
+                );
+                if (wasUnread) {
+                    getCurrentUser().notification_unread_count = Math.max(
+                        0,
+                        Number(getCurrentUser().notification_unread_count || 0) - 1,
                     );
-                    if (wasUnread) {
-                        getCurrentUser().notification_unread_count = Math.max(
-                            0,
-                            Number(getCurrentUser().notification_unread_count || 0) - 1,
-                        );
-                    }
-                    notificationItem.remove();
-                    void updateNavAndSidebars();
                 }
+                notificationItem.remove();
+                void updateNavAndSidebars();
+            }).catch((error) => {
+                console.error('通知の削除に失敗:', error);
+                showAppAlert(t('events.notification_delete_failed'));
             });
             return;
         }
 
         // クリック済み状態
         if (notification && !notification.clicked) {
-            api.rpc('mark_notification_as_clicked', {
-                notification_id_to_update: notificationId,
-            }).then(({ error }) => {
-                if (!error) {
-                    notification.clicked = true;
-                    notificationItem.classList.remove('notification-new');
-                    notificationItem.classList.add('notification-clicked');
-                    notificationItem.dataset.notificationClicked = 'true';
-                }
-            });
+            globalThis.NyaitterClientInstance.notifications.markAsClicked(notificationId).then(() => {
+                notification.clicked = true;
+                notificationItem.classList.remove('notification-new');
+                notificationItem.classList.add('notification-clicked');
+                notificationItem.dataset.notificationClicked = 'true';
+            }).catch(() => {});
         }
         if (notification) {
             if (notification.type === 'dm_call' || notification.type === 'group_call') {

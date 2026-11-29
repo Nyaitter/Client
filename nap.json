@@ -6,7 +6,7 @@
   "composition": [
     {
       "name": "nyaitter/nyaitter.js",
-      "version": "cb8edbbce94bc3dd8b9f278579b85220f3dafaa6c0662e5538292ce4ceebe2f2"
+      "version": "9103ffba01ea313da0d0eadb3be5c39d9fb5022a8da919c938c6eda9efe0b01f"
     },
     {
       "name": "nyaitter/nyaitterui",
@@ -19,7 +19,7 @@
     },
     {
       "name": "nyaitter/nap",
-      "version": "f2201a8de3cfc8a36228ae72ae9ffa7b4ec1f57ee872494ab1912a348aadaa96"
+      "version": "82d0cf47689bc4f94dcd3d829bee4abda328566eb30cc3d783b219c0b771d4dc"
     }
   ]
 }

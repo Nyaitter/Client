@@ -1,5 +1,5 @@
 import { t } from './i18n.js';
-import { api } from '../api.js';
+import { cacheUser } from './cache.js';
 import { getCurrentUser } from '../state.js';
 import { escapeHTML, getUserDisplayId, getUserIconUrl } from '../utils/helpers.js';
 import { rankAvatarAttributes } from './rankAvatarIntegration.js';
@@ -63,13 +63,11 @@ export function createUserInvitePicker({ input, suggestions, selected, signal, e
             if (!query) { if (suggestions) suggestions.innerHTML = ''; return; }
             searchTimer = setTimeout(async () => {
                 try {
-                    const numericId = query.replace(/^#/, '');
-                    const filter = /^\d+$/.test(numericId)
-                        ? `name.ilike.%${query}%,handle_id.ilike.%${query.replace(/^@/, '')}%,me.ilike.%${query}%,id.eq.${Number(numericId)}`
-                        : `name.ilike.%${query}%,handle_id.ilike.%${query.replace(/^@/, '')}%,me.ilike.%${query}%`;
-                    const { data: users, error } = await api.from('user').select('id, name, handle_id, me, nyaitter_id, icon_data').or(filter).neq('id', currentUserId).limit(8);
+                    const { users } = await globalThis.NyaitterClientInstance.users.search({ query, limit: 8 });
                     if (signal?.aborted || version !== searchVersion) return;
-                    if (error) throw error;
+                    for (const u of users || []) {
+                        if (u && Number.isInteger(Number(u.id))) cacheUser(u);
+                    }
                     drawSuggestions(users);
                 } catch (error) {
                     if (!signal?.aborted && version === searchVersion && suggestions) suggestions.innerHTML = `<p class="user-invite-empty" role="alert">${escapeHTML(error.message)}</p>`;
