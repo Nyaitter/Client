@@ -1,9 +1,8 @@
 // NAP のクライアント向け取得ライブラリ。
-// 索引 nap/index から版を探し、タグ先のマニフェストを取得して、
+// 索引から版を探し、タグ先のマニフェストを取得して、
 // 全ファイルのハッシュ照合と版IDの再計算が通ったときだけ完全なファイル集合を返す。
 // 取得先はソースで指定し、ソースは「<所有者>/<リポジトリ>」の形。
-// 既定の URL は raw.githubusercontent.com の形式でソースから導出する。
-// rawBase を渡したときは、その配信サーバーの専用 API を使う。
+// 既定では配信サーバーから取得する。rawBase に null を渡すと GitHub から直接取る。
 
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder();
@@ -161,10 +160,14 @@ function compareTextBytes(a, b) {
 }
 
 // 版IDの再計算。ファイル行と構成員行をバイト順に並べたものの SHA-256。
-async function computeVersionId(files, libraries) {
+async function computeVersionId(files, libraries, externals = {}) {
     const lines = Object.entries(files).map(([rel, hash]) => `F ${rel} ${hash}`);
     for (const [ref, lib] of Object.entries(libraries)) {
         lines.push(`P ${ref} ${lib.version}`);
+    }
+    for (const [ref, ext] of Object.entries(externals || {})) {
+        const version = typeof ext === 'string' ? ext : ext.version;
+        lines.push(`X ${ref} ${version}`);
     }
     lines.sort(compareTextBytes);
     return sha256Hex(textEncoder.encode(`${lines.join('\n')}\n`));
@@ -186,13 +189,19 @@ function validateManifest(manifest) {
             throw new Error(`マニフェストの構成員が不正です: ${ref}`);
         }
     }
+    const externals = manifest.externals || {};
+    for (const [ref, version] of Object.entries(externals)) {
+        if (!ID_PATTERN.test(version || '')) {
+            throw new Error(`マニフェストの外部構成員が不正です: ${ref}`);
+        }
+    }
     const sizes = manifest.sizes || {};
     for (const [rel, size] of Object.entries(sizes)) {
         if (!Number.isInteger(size) || size < 0) {
             throw new Error(`マニフェストのファイルサイズが不正です: ${rel}`);
         }
     }
-    return { files, libraries, sizes };
+    return { files, libraries, sizes, externals };
 }
 
 // ハッシュ単位のキャッシュの単純な実装。差し替えの見本として置く。
@@ -202,46 +211,251 @@ export function createMemoryCache() {
         async get(hash) {
             return map.has(hash) ? map.get(hash) : null;
         },
+        async has(hash) {
+            return map.has(hash);
+        },
         async put(hash, bytes) {
             map.set(hash, bytes);
         },
     };
 }
 
-export function createClient({ cache, fetch: fetchImpl, rawBase } = {}) {
+// ハッシュ単位のキャッシュを Cache Storage に置く実装。ブラウザで使う。
+// キーはハッシュそのものなので、版をまたいで同じファイルを共有できる。
+export function createCacheStorageCache(name = 'nap-file-cache') {
+    const keyFor = (hash) => `https://nap-cache.invalid/${hash}`;
+    let cachePromise = null;
+    const open = () => {
+        if (typeof caches === 'undefined') {
+            return Promise.reject(new Error('Cache Storage が使えない環境です。'));
+        }
+        if (!cachePromise) {
+            cachePromise = caches.open(name).catch((error) => {
+                cachePromise = null;
+                throw error;
+            });
+        }
+        return cachePromise;
+    };
+    return {
+        async get(hash) {
+            try {
+                const cache = await open();
+                const response = await cache.match(keyFor(hash));
+                if (!response) return null;
+                return new Uint8Array(await response.arrayBuffer());
+            } catch (_) {
+                return null;
+            }
+        },
+        async has(hash) {
+            try {
+                const cache = await open();
+                return Boolean(await cache.match(keyFor(hash)));
+            } catch (_) {
+                return false;
+            }
+        },
+        async put(hash, bytes) {
+            try {
+                const cache = await open();
+                await cache.put(
+                    keyFor(hash),
+                    new Response(bytes, { headers: { 'Content-Type': 'application/octet-stream' } }),
+                );
+            } catch (_) {
+                // 保存できない環境でも取得自体は続けられる。
+            }
+        },
+    };
+}
+
+const DEFAULT_RAW_BASE = 'https://cdn.nyaitter.jp';
+
+// 取得先を決める。指定が無ければ配信サーバーを使う。null や空文字では
+// GitHub から直接取る。NAP_RAW_BASE と NAP_DIRECT は CLI からの指定に使う。
+function resolveRawBase(rawBase) {
+    if (rawBase !== undefined) return rawBase || null;
+    const env = typeof process !== 'undefined' && process.env ? process.env : {};
+    if (env.NAP_DIRECT) return null;
+    if (env.NAP_RAW_BASE) return env.NAP_RAW_BASE;
+    return DEFAULT_RAW_BASE;
+}
+
+export function createClient({ cache, fetch: fetchImpl, rawBase: rawBaseOption, concurrency } = {}) {
     const doFetch = fetchImpl || ((...args) => globalThis.fetch(...args));
     const store = cache || createMemoryCache();
+    const rawBase = resolveRawBase(rawBaseOption);
     const viaApi = Boolean(rawBase);
+    const workers = Math.max(
+        1,
+        Math.min(
+            64,
+            Number(concurrency) ||
+                (typeof process !== 'undefined' && process.env && Number(process.env.NAP_CONCURRENCY)) ||
+                8,
+        ),
+    );
 
     function apiUrlFor(repo, suffix) {
         return `${String(rawBase).replace(/\/+$/, '')}/api/repos/${repo}${suffix}`;
     }
 
+    const RETRY_DELAYS_MS = [1000, 2000, 4000];
+    const STALL_MS = 30000;
+
+    function sleep(ms) {
+        return new Promise((resolve) => setTimeout(resolve, ms));
+    }
+
+    function isRetryableStatus(status) {
+        return status === 408 || status === 429 || (typeof status === 'number' && status >= 500 && status <= 599);
+    }
+
+    // 応答本文を読み切る。バイトが届く限り時間制限はなく、進展が止まったときだけ中断する。
+    async function readResponseBytes(res, onChunk) {
+        if (!res.body || typeof res.body.getReader !== 'function') {
+            return new Uint8Array(await res.arrayBuffer());
+        }
+        const reader = res.body.getReader();
+        const chunks = [];
+        let received = 0;
+        for (;;) {
+            let timer = null;
+            const stalled = new Promise((_, reject) => {
+                timer = setTimeout(() => reject(new Error('受信が止まりました')), STALL_MS);
+            });
+            let step;
+            try {
+                step = await Promise.race([reader.read(), stalled]);
+            } catch (error) {
+                try {
+                    await reader.cancel();
+                } catch (_) {}
+                throw error;
+            } finally {
+                clearTimeout(timer);
+            }
+            if (step.done) break;
+            chunks.push(step.value);
+            received += step.value.length;
+            if (onChunk) onChunk(received);
+        }
+        const bytes = new Uint8Array(received);
+        let at = 0;
+        for (const chunk of chunks) {
+            bytes.set(chunk, at);
+            at += chunk.length;
+        }
+        return bytes;
+    }
+
+    // 接続と応答開始までを再試行する。本文の読み取りは呼び出し側が行う。
+    async function requestWithRetry(url, options) {
+        let lastError = null;
+        for (let attempt = 0; attempt <= RETRY_DELAYS_MS.length; attempt++) {
+            if (attempt > 0) await sleep(RETRY_DELAYS_MS[attempt - 1]);
+            let res;
+            try {
+                res = await doFetch(url, options);
+            } catch (error) {
+                lastError = error;
+                continue;
+            }
+            if (res && isRetryableStatus(res.status) && attempt < RETRY_DELAYS_MS.length) {
+                lastError = new Error(`HTTP ${res.status}`);
+                continue;
+            }
+            return res;
+        }
+        throw lastError || new Error('接続できませんでした');
+    }
+
     // ソースから導出した URL で取得し、応答のバイト列を返す。
+    // 一時的な失敗（接続エラー、読み取りの中断、サーバー側の応答エラー）は再試行する。
     async function fetchBytes(repo, ref, filePath) {
         const url = `${rawBaseFor(repo, rawBase)}/${ref}/${filePath}`;
         let lastError = null;
-        try {
-            const res = await doFetch(url);
-            if (res && res.ok) return new Uint8Array(await res.arrayBuffer());
-            lastError = new Error(`HTTP ${res ? res.status : '?'}`);
-        } catch (error) {
-            lastError = error;
+        for (let attempt = 0; attempt <= RETRY_DELAYS_MS.length; attempt++) {
+            if (attempt > 0) await sleep(RETRY_DELAYS_MS[attempt - 1]);
+            let res;
+            try {
+                res = await doFetch(url);
+            } catch (error) {
+                lastError = error;
+                continue;
+            }
+            if (!res || !res.ok) {
+                const status = res ? res.status : null;
+                if (isRetryableStatus(status) && attempt < RETRY_DELAYS_MS.length) {
+                    lastError = new Error(`HTTP ${status}`);
+                    continue;
+                }
+                const error = new Error(
+                    `${repo} を取得できませんでした。${filePath} が見つかりません。URL を確認してください`,
+                );
+                error.napFetchFailed = true;
+                throw error;
+            }
+            try {
+                return await readResponseBytes(res);
+            } catch (error) {
+                lastError = error;
+            }
         }
-        const error = new Error(
-            `取得できませんでした: ${repo} ${ref} ${filePath}: ${lastError ? lastError.message : '不明'}`,
+        const wrapped = new Error(
+            `${repo} に接続できませんでした。ネットワークを確認してください`,
         );
-        error.napFetchFailed = true;
-        throw error;
+        wrapped.napFetchFailed = true;
+        wrapped.cause = lastError;
+        throw wrapped;
     }
 
     async function fetchText(repo, ref, filePath) {
         return textDecoder.decode(await fetchBytes(repo, ref, filePath));
     }
 
+    // 前後の時間を計る必要はなく、順序も問わない一括処理を並列で回す。
+    // 失敗が1つでもあれば、その時点で全体として失敗にする。
+    async function mapWithConcurrency(items, worker) {
+        const results = new Array(items.length);
+        let cursor = 0;
+        let failure = null;
+        const run = async () => {
+            for (;;) {
+                if (failure) return;
+                const at = cursor;
+                cursor += 1;
+                if (at >= items.length) return;
+                try {
+                    results[at] = await worker(items[at]);
+                } catch (error) {
+                    if (!failure) failure = error;
+                    return;
+                }
+            }
+        };
+        const lanes = Math.max(1, Math.min(workers, items.length));
+        await Promise.all(Array.from({ length: lanes }, run));
+        if (failure) throw failure;
+        return results;
+    }
+
+    // 索引の先頭ファイルを読む。置き場所はタグ nap-index を先に試し、
+    // 無ければ移行前のブランチ nap/index を使う。
+    async function readIndexHead(repo) {
+        try {
+            const text = await fetchText(repo, 'nap-index', 'index.json');
+            return { ref: 'nap-index', head: JSON.parse(text) };
+        } catch {
+            const text = await fetchText(repo, 'nap/index', 'index.json');
+            return { ref: 'nap/index', head: JSON.parse(text) };
+        }
+    }
+
     // 索引から版の一覧を返す。latestOnly では先頭ファイルと最後のチャンクだけを読む。
     // 各項目の tag は、正式版では null、TestVersion ではそのラベル。
-    async function listVersions(repo, { latestOnly = false } = {}) {
+    async function listVersions(repo, { latestOnly = false, fresh = false } = {}) {
         if (viaApi) {
             try {
                 const entries = [];
@@ -250,7 +464,7 @@ export function createClient({ cache, fetch: fetchImpl, rawBase } = {}) {
                     const suffix = cursor
                         ? `/versions?limit=100&cursor=${encodeURIComponent(cursor)}`
                         : '/versions?limit=100';
-                    const res = await doFetch(apiUrlFor(repo, suffix));
+                    const res = await requestWithRetry(apiUrlFor(repo, suffix), fresh ? { cache: 'no-store' } : undefined);
                     if (!res || !res.ok) throw new Error(`HTTP ${res ? res.status : '?'}`);
                     const data = await res.json();
                     const list = Array.isArray(data) ? data : data.versions || [];
@@ -273,11 +487,13 @@ export function createClient({ cache, fetch: fetchImpl, rawBase } = {}) {
                 return { total: entries.length, entries };
             } catch (_) {}
         }
-        const head = JSON.parse(await fetchText(repo, 'nap/index', 'index.json'));
+        const { ref: indexRef, head } = await readIndexHead(repo);
         const defs = latestOnly ? head.chunks.slice(-1) : head.chunks;
+        const lists = await mapWithConcurrency(defs, async (def) =>
+            JSON.parse(textDecoder.decode(await fetchBytes(repo, indexRef, def.file))),
+        );
         const entries = [];
-        for (const def of defs) {
-            const list = JSON.parse(await fetchText(repo, 'nap/index', def.file));
+        for (const list of lists) {
             for (const entry of list) {
                 entries.push({
                     id: entry.id,
@@ -285,6 +501,7 @@ export function createClient({ cache, fetch: fetchImpl, rawBase } = {}) {
                     at: entry.at,
                     tag: entry.tag || null,
                     code: entry.code || null,
+                    source: entry.source || null,
                 });
             }
         }
@@ -303,9 +520,9 @@ export function createClient({ cache, fetch: fetchImpl, rawBase } = {}) {
             }
             return null;
         }
-        const head = JSON.parse(await fetchText(repo, 'nap/index', 'index.json'));
+        const { ref: indexRef, head } = await readIndexHead(repo);
         for (let i = head.chunks.length - 1; i >= 0; i--) {
-            const list = JSON.parse(await fetchText(repo, 'nap/index', head.chunks[i].file));
+            const list = JSON.parse(await fetchText(repo, indexRef, head.chunks[i].file));
             for (let j = list.length - 1; j >= 0; j--) {
                 if (!list[j].tag) {
                     return { id: list[j].id, commit: list[j].commit, at: list[j].at, tag: null };
@@ -318,23 +535,22 @@ export function createClient({ cache, fetch: fetchImpl, rawBase } = {}) {
     // 配信サーバー経由では、版の詳細からマニフェストを受け取る。ファイルのサイズも一緒に返る。
     async function fetchManifestRawViaApi(repo, versionId, tag) {
         const ref = pathRefFor(versionId, tag, true);
-        let lastError = null;
+        let status = null;
         try {
-            const res = await doFetch(apiUrlFor(repo, `/versions/${ref}`));
+            const res = await requestWithRetry(apiUrlFor(repo, `/versions/${ref}`));
+            status = res ? res.status : null;
             if (res && res.ok) {
                 const data = await res.json();
                 if (data && data.manifest) return data.manifest;
-                lastError = new Error('マニフェストが含まれていません');
-            } else {
-                lastError = new Error(`HTTP ${res ? res.status : '?'}`);
             }
-        } catch (error) {
-            lastError = error;
+        } catch {
+            status = null;
         }
         const error = new Error(
-            `取得できませんでした: ${repo} ${ref} version-manifest.json: ${lastError ? lastError.message : '不明'}`,
+            `${repo} の版 ${ref} のマニフェストを取得できませんでした。`,
         );
         error.napFetchFailed = true;
+        error.status = status;
         throw error;
     }
 
@@ -352,7 +568,7 @@ export function createClient({ cache, fetch: fetchImpl, rawBase } = {}) {
         }
         if (stats) stats.fetched += 1;
         const manifest = validateManifest(raw);
-        const recomputed = await computeVersionId(manifest.files, manifest.libraries);
+        const recomputed = await computeVersionId(manifest.files, manifest.libraries, manifest.externals);
         if (recomputed !== versionId) {
             throw new Error(`版IDが一致しません: タグ ${versionId} / 再計算 ${recomputed}`);
         }
@@ -393,50 +609,51 @@ export function createClient({ cache, fetch: fetchImpl, rawBase } = {}) {
         } catch (_) {}
     }
 
-    // 版のファイルを ZIP で一括取得する。配信サーバー経由のときだけ使う。
+    // 版のファイルを ZIP で一括取得する。配信サーバー経由ではそのアーカイブを、
+    // GitHub から直接取るときは版のタグの ZIP を使う。
     // 進捗は download が受信バイト数、unpack が展開したファイル数で進む。
     async function fetchPackageFilesViaZip(repo, versionId, tag, manifest, stats) {
-        const ref = pathRefFor(versionId, tag, true);
-        const res = await doFetch(apiUrlFor(repo, `/versions/${ref}/archive.zip`));
-        if (!res || !res.ok) throw new Error(`HTTP ${res ? res.status : '?'}`);
-        let bytes;
-        if (res.body && typeof res.body.getReader === 'function') {
-            const reader = res.body.getReader();
-            const chunks = [];
-            let received = 0;
-            const baseFetched = stats ? stats.byteFetched || 0 : 0;
-            const baseTotal = stats ? stats.byteTotal || 0 : 0;
-            const lengthHeader =
-                res.headers && typeof res.headers.get === 'function'
-                    ? Number(res.headers.get('content-length')) || 0
-                    : 0;
-            for (;;) {
-                const { done, value } = await reader.read();
-                if (done) break;
-                chunks.push(value);
-                received += value.length;
-                if (stats) {
-                    stats.phase = 'download';
-                    stats.byteFetched = baseFetched + received;
-                    stats.byteTotal = baseTotal + lengthHeader;
-                    notifyProgress(stats);
-                }
-            }
-            bytes = new Uint8Array(received);
-            let at = 0;
-            for (const chunk of chunks) {
-                bytes.set(chunk, at);
-                at += chunk.length;
-            }
+        let url;
+        if (viaApi) {
+            const ref = pathRefFor(versionId, tag, true);
+            url = apiUrlFor(repo, `/versions/${ref}/archive.zip`);
         } else {
-            bytes = new Uint8Array(await res.arrayBuffer());
+            if (!rawBaseFor(repo, rawBase).startsWith('https://raw.githubusercontent.com/')) {
+                throw new Error('ZIP の取得先がありません');
+            }
+            const tagRef = pathRefFor(versionId, tag, false);
+            url = `https://codeload.github.com/${repo}/zip/refs/tags/${tagRef}`;
         }
+        const res = await requestWithRetry(url);
+        if (!res || !res.ok) throw new Error(`HTTP ${res ? res.status : '?'}`);
+        const baseFetched = stats ? stats.byteFetched || 0 : 0;
+        const baseTotal = stats ? stats.byteTotal || 0 : 0;
+        const lengthHeader =
+            res.headers && typeof res.headers.get === 'function'
+                ? Number(res.headers.get('content-length')) || 0
+                : 0;
+        const bytes = await readResponseBytes(res, (received) => {
+            if (stats) {
+                stats.phase = 'download';
+                stats.byteFetched = baseFetched + received;
+                stats.byteTotal = baseTotal + lengthHeader;
+                notifyProgress(stats);
+            }
+        });
         const byName = new Map(readZipDirectory(bytes).map((entry) => [entry.name, entry]));
+        let prefix = '';
+        if (!byName.has('version-manifest.json')) {
+            for (const name of byName.keys()) {
+                if (!name.endsWith('/version-manifest.json')) continue;
+                const candidate = name.slice(0, -'version-manifest.json'.length);
+                if (!prefix || candidate.length < prefix.length) prefix = candidate;
+            }
+        }
         const names = Object.keys(manifest.files);
         const files = {};
         let done = 0;
         for (const rel of names) {
-            const entry = byName.get(rel);
+            const entry = byName.get(prefix + rel);
             if (!entry) throw new Error(`ZIP にファイルがありません: ${rel}`);
             const data = await inflateEntry(bytes, entry);
             const actual = await sha256Hex(data);
@@ -457,6 +674,80 @@ export function createClient({ cache, fetch: fetchImpl, rawBase } = {}) {
         return files;
     }
 
+    // 版のファイルを1点ずつ取得する。キャッシュにあるファイルは取得しない。
+    async function fetchPackageFiles(repo, versionId, tag, manifest, stats) {
+        if (stats) {
+            stats.phase = 'download';
+            stats.total = (stats.total || 0) + Object.keys(manifest.files).length;
+            let byteTotal = 0;
+            for (const rel of Object.keys(manifest.files)) {
+                const size = manifest.sizes ? manifest.sizes[rel] : undefined;
+                if (Number.isInteger(size) && size >= 0) byteTotal += size;
+            }
+            stats.byteTotal = (stats.byteTotal || 0) + byteTotal;
+            notifyProgress(stats);
+        }
+        const files = {};
+        const refText = pathRefFor(versionId, tag, viaApi);
+        const names = Object.keys(manifest.files).sort(compareTextBytes);
+        await mapWithConcurrency(names, async (rel) => {
+            const expected = manifest.files[rel];
+            const size = manifest.sizes ? manifest.sizes[rel] : undefined;
+            const hit = await store.get(expected);
+            if (hit) {
+                files[rel] = hit;
+                stats.cached += 1;
+                if (Number.isInteger(size)) {
+                    stats.byteFetched = (stats.byteFetched || 0) + size;
+                }
+                notifyProgress(stats);
+                return;
+            }
+            let bytes = await fetchBytes(repo, refText, rel);
+            let actual = await sha256Hex(bytes);
+            if (actual !== expected) {
+                bytes = await fetchBytes(repo, refText, rel);
+                actual = await sha256Hex(bytes);
+            }
+            if (actual !== expected) {
+                throw new Error(
+                    `照合に失敗しました: ${rel}。期待 ${expected} / 実際 ${actual}`,
+                );
+            }
+            await store.put(expected, bytes);
+            files[rel] = bytes;
+            stats.fetched += 1;
+            if (Number.isInteger(bytes.length)) {
+                stats.byteFetched = (stats.byteFetched || 0) + bytes.length;
+            }
+            notifyProgress(stats);
+        });
+        return files;
+    }
+
+    // キャッシュの充足具合から、ファイル単位で取る方が軽いかを判定する。
+    // サイズが分かる場合はバイト数、分からなければファイル数で比べる。
+    async function preferIndividualFiles(manifest) {
+        if (typeof store.has !== 'function') return false;
+        const names = Object.keys(manifest.files);
+        if (names.length === 0) return true;
+        let missing = 0;
+        let missingBytes = 0;
+        let totalBytes = 0;
+        let sizesKnown = true;
+        for (const rel of names) {
+            const size = manifest.sizes ? manifest.sizes[rel] : undefined;
+            if (Number.isInteger(size) && size >= 0) totalBytes += size;
+            else sizesKnown = false;
+            if (!(await store.has(manifest.files[rel]))) {
+                missing += 1;
+                if (Number.isInteger(size) && size >= 0) missingBytes += size;
+            }
+        }
+        if (sizesKnown && totalBytes > 0) return missingBytes * 2 <= totalBytes;
+        return missing * 2 <= names.length;
+    }
+
     async function fetchPackage(repo, versionId, tag, stats, fallbackToTest) {
         let manifest;
         try {
@@ -469,7 +760,14 @@ export function createClient({ cache, fetch: fetchImpl, rawBase } = {}) {
             return fetchPackage(repo, versionId, hit.tag, stats, false);
         }
         let files = null;
-        if (viaApi) {
+        if (await preferIndividualFiles(manifest)) {
+            try {
+                files = await fetchPackageFiles(repo, versionId, tag, manifest, stats);
+            } catch (_) {
+                files = null;
+            }
+        }
+        if (!files) {
             const byteFetchedBefore = stats ? stats.byteFetched || 0 : 0;
             const byteTotalBefore = stats ? stats.byteTotal || 0 : 0;
             try {
@@ -483,50 +781,16 @@ export function createClient({ cache, fetch: fetchImpl, rawBase } = {}) {
             }
         }
         if (!files) {
-            if (stats) {
-                stats.phase = 'download';
-                stats.total = (stats.total || 0) + Object.keys(manifest.files).length;
-                let byteTotal = 0;
-                for (const rel of Object.keys(manifest.files)) {
-                    const size = manifest.sizes ? manifest.sizes[rel] : undefined;
-                    if (Number.isInteger(size) && size >= 0) byteTotal += size;
-                }
-                stats.byteTotal = (stats.byteTotal || 0) + byteTotal;
-                notifyProgress(stats);
-            }
-            files = {};
-            for (const rel of Object.keys(manifest.files).sort(compareTextBytes)) {
-            const expected = manifest.files[rel];
-            const size = manifest.sizes ? manifest.sizes[rel] : undefined;
-            const hit = await store.get(expected);
-            if (hit) {
-                files[rel] = hit;
-                stats.cached += 1;
-                if (stats && Number.isInteger(size)) {
-                    stats.byteFetched = (stats.byteFetched || 0) + size;
-                }
-                notifyProgress(stats);
-                continue;
-            }
-            const bytes = await fetchBytes(repo, pathRefFor(versionId, tag, viaApi), rel);
-            const actual = await sha256Hex(bytes);
-            if (actual !== expected) {
-                throw new Error(
-                    `照合に失敗しました: ${rel}。期待 ${expected} / 実際 ${actual}`,
-                );
-            }
-            await store.put(expected, bytes);
-            files[rel] = bytes;
-            stats.fetched += 1;
-            if (stats) stats.byteFetched = (stats.byteFetched || 0) + bytes.length;
-            notifyProgress(stats);
-            }
+            files = await fetchPackageFiles(repo, versionId, tag, manifest, stats);
         }
         const libraries = {};
-        for (const ref of Object.keys(manifest.libraries).sort(compareTextBytes)) {
-            const lib = manifest.libraries[ref];
-            libraries[ref] = await fetchPackage(lib.repo, lib.version, null, stats, true);
-        }
+        await mapWithConcurrency(
+            Object.keys(manifest.libraries).sort(compareTextBytes),
+            async (ref) => {
+                const lib = manifest.libraries[ref];
+                libraries[ref] = await fetchPackage(lib.repo, lib.version, null, stats, true);
+            },
+        );
         return { versionId, tag, manifest, files, libraries };
     }
 
@@ -607,7 +871,7 @@ export function createClient({ cache, fetch: fetchImpl, rawBase } = {}) {
 }
 
 if (typeof globalThis !== 'undefined') {
-    globalThis.NapClient = { createClient, createMemoryCache, parseSpec };
+    globalThis.NapClient = { createClient, createMemoryCache, createCacheStorageCache, parseSpec };
 }
 
-export default { createClient, createMemoryCache, parseSpec };
+export default { createClient, createMemoryCache, createCacheStorageCache, parseSpec };
