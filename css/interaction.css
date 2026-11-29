@@ -990,12 +990,24 @@ body:has(#dm-screen:not(.hidden)) #content-area {
 }
 
 .dm-message-container.received .reply-dm-msg-btn {
+    display: inline-grid;
+    width: 22px;
+    height: 22px;
+    min-width: 22px;
+    flex: 0 0 22px;
+    place-items: center;
+    margin-left: 0.1rem;
+    padding: 0;
     border: 0;
-    padding: 0 0.25rem;
+    border-radius: 50%;
     background: none;
     color: var(--secondary-text-color);
-    font: inherit;
     cursor: pointer;
+}
+
+.dm-message-container.received .reply-dm-msg-btn svg {
+    width: 16px;
+    height: 16px;
 }
 
 .dm-message {
@@ -1223,6 +1235,10 @@ button.dm-reply-reference:focus-visible {
     max-height: 110px;
     overflow-y: auto;
     padding: 0.5rem;
+}
+
+.dm-file-preview:empty {
+    display: none;
 }
 
 .dm-message-form button {

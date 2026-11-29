@@ -163,7 +163,7 @@ export async function renderDmMessage(msg, dmId = null, visibleMessages = []) {
                     <a href="#profile/${user.id}" class="dm-user-link dm-user-name">${getEmoji(escapeHTML(user.name || t('dm.unknown_name')))}</a>
                     <span class="dm-message-time">${t('dm.time_text', { time })}</span>
                     <button type="button" class="dm-message-menu-btn" title="${t('dm.message_menu')}" aria-label="${t('dm.message_menu')}">${ICONS.more}</button>
-                    ${msg.type === 'user' && !msg.deleted && !msg.deleted_at ? `<button type="button" class="reply-dm-msg-btn">${t('dm.reply_button')}</button>` : ''}
+                    ${msg.type === 'user' && !msg.deleted && !msg.deleted_at ? `<button type="button" class="reply-dm-msg-btn" title="${t('dm.reply_button')}" aria-label="${t('dm.reply_button')}">${ICONS.reply}</button>` : ''}
                     <div class="post-menu">
                         <button class="report-dm-message-btn" data-dm-id="${escapeHTML(String(dmId || ''))}" data-message-id="${escapeHTML(String(msg.id || ''))}">${t('dm.report_button')}</button>
                     </div>

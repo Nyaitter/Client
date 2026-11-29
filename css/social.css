@@ -104,6 +104,10 @@
     border-bottom: 1px solid var(--border-color);
 }
 
+#profile-content.profile-follow-list {
+    padding-top: var(--page-header-height, 62px);
+}
+
 #profile-sub-tabs-container {
     position: sticky;
     top: var(--page-header-height, 62px);

@@ -790,6 +790,7 @@ export async function loadProfileTabContent(user, subpage, options = {}) {
 
     profileHeader.classList.toggle('hidden', isFollowListActive);
     profileTabs.classList.toggle('hidden', isFollowListActive);
+    contentDiv.classList.toggle('profile-follow-list', isFollowListActive);
 
     const pageTitleMain = document.getElementById('page-title-main');
     const pageTitleSub = document.getElementById('page-title-sub');
@@ -820,8 +821,6 @@ export async function loadProfileTabContent(user, subpage, options = {}) {
             subTabsContainer,
             DOM.pageHeader.nextSibling,
         );
-        const headerHeight = DOM.pageHeader.offsetHeight;
-        subTabsContainer.style.top = `${headerHeight}px`;
 
         subTabsContainer.querySelectorAll('.tab-button').forEach((button) => {
             button.onclick = (e) => {
