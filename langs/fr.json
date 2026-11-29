@@ -204,6 +204,7 @@
   "settings.custom_colors.help": "Choisissez chaque couleur avec le sélecteur de couleur ou saisissez un code couleur hexadécimal.",
   "settings.danger.summary": "Réattribuer l'ID / Supprimer le compte",
   "settings.data_saver": "Activer l'économiseur de données",
+  "settings.toast_duration": "Durée d'affichage des toasts",
   "settings.translation": "Traduction",
   "settings.auto_translate": "Activer la traduction automatique",
   "settings.data_saver.help": "Les images s'affichent en aperçu basse qualité et ne se chargent en pleine qualité qu'à l'ouverture. Les mises à jour en temps réel sont suspendues et les listes récupèrent moins d'éléments à la fois.",

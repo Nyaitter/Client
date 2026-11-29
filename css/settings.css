@@ -487,6 +487,16 @@ body[data-active-screen="settings-screen"] #content-area { flex: 1; min-height: 
     font: inherit;
 }
 
+.settings-toast-duration-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.settings-toast-duration-row .nui-input {
+    width: 120px;
+}
+
 .settings-resource-links {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));

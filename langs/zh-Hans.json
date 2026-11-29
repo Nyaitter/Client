@@ -204,6 +204,7 @@
   "settings.custom_colors.help": "使用取色器选择每个颜色，或输入十六进制颜色代码。",
   "settings.danger.summary": "重新分配 ID / 删除账号",
   "settings.data_saver": "启用省流量模式",
+  "settings.toast_duration": "提示显示时间",
   "settings.translation": "翻译",
   "settings.auto_translate": "启用自动翻译",
   "settings.data_saver.help": "图片以低画质预览显示，仅在打开时加载原图。实时更新会暂停，列表每次获取的条目也会减少。",

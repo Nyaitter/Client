@@ -204,6 +204,7 @@
   "settings.custom_colors.help": "各色はカラーピッカーまたは16進数カラーコードで指定できます。",
   "settings.danger.summary": "IDの再割り当て・アカウント削除",
   "settings.data_saver": "データセーバーを有効にする",
+  "settings.toast_duration": "トーストの表示時間",
   "settings.translation": "翻訳",
   "settings.auto_translate": "自動翻訳を有効にする",
   "settings.data_saver.help": "画像は低画質プレビューで表示し、開いた時だけ元の画質を取得します。リアルタイム接続を停止し、一覧の一度の取得件数も減らします。",

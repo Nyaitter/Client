@@ -204,6 +204,7 @@
   "settings.custom_colors.help": "Elige cada color con el selector de color o introduce un código de color hexadecimal.",
   "settings.danger.summary": "Reasignar ID / Eliminar cuenta",
   "settings.data_saver": "Activar el ahorro de datos",
+  "settings.toast_duration": "Tiempo de visualización de avisos",
   "settings.translation": "Traducción",
   "settings.auto_translate": "Activar traducción automática",
   "settings.data_saver.help": "Las imágenes se muestran como vistas previas de baja calidad y se cargan en calidad completa solo al abrirlas. Las actualizaciones en tiempo real se pausan y las listas obtienen menos elementos a la vez.",

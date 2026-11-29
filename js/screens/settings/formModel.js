@@ -1,5 +1,5 @@
 import { getCustomColorsFromInputs, normalizeColorTheme } from '../../modules/theme.js';
-import { normalizePostTimestampFormat } from '../../utils/helpers.js';
+import { normalizePostTimestampFormat, normalizeToastDurationSeconds } from '../../utils/helpers.js';
 import { normalizeDmInvitation, normalizeLargePostDisplay } from './config.js';
 
 export function readSettingsForm(form, currentSettings = {}) {
@@ -32,6 +32,7 @@ export function readSettingsForm(form, currentSettings = {}) {
             reject_unknown_login: form.querySelector('#setting-reject-unknown-login')?.checked ?? false,
             dm_invitation: normalizeDmInvitation(form.querySelector('#setting-dm-invitation')?.value),
             large_post_display: normalizeLargePostDisplay(form.querySelector('#setting-large-post-display')?.value),
+            toast_duration: normalizeToastDurationSeconds(form.querySelector('#setting-toast-duration')?.value, currentSettings.toast_duration),
             post_timestamp_format: normalizePostTimestampFormat(form.querySelector('#setting-post-timestamp-format')?.value),
             emoji: form.querySelector('#setting-emoji-kind')?.value || 'twemoji',
             content_editor: form.querySelector('#setting-content-editor')?.value === 'nyaitter' ? 'nyaitter' : 'textarea',

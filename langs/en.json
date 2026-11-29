@@ -204,6 +204,7 @@
   "settings.custom_colors.help": "Pick each color with the color picker or enter a hex color code.",
   "settings.danger.summary": "Reassign ID / Delete account",
   "settings.data_saver": "Enable Data Saver",
+  "settings.toast_duration": "Toast display time",
   "settings.translation": "Translation",
   "settings.auto_translate": "Enable auto-translate",
   "settings.data_saver.help": "Images are shown as low-quality previews and loaded in full only when opened. Real-time updates are paused, and lists fetch fewer items at a time.",

@@ -476,8 +476,9 @@ function bindToastSwipe(entry) {
  * 画面右上（モバイルでは上部）に表示するトースト通知。
  * タイトルと本文のほか、項目のリストも渡せる。
  */
-export function showToast(message, { title, body, items, duration = 5000, onClick } = {}) {
+export function showToast(message, { title, body, items, duration, onClick } = {}) {
     if (typeof document === 'undefined') return;
+    const effectiveDuration = duration ?? getToastDurationMs();
     const container = ensureToastContainer();
     const el = document.createElement('div');
     el.className = 'nyaitter-toast';
@@ -529,8 +530,8 @@ export function showToast(message, { title, body, items, duration = 5000, onClic
     const entry = {
         el,
         barFill,
-        duration: Math.max(1, duration),
-        remaining: Math.max(1, duration),
+        duration: Math.max(1, effectiveDuration),
+        remaining: Math.max(1, effectiveDuration),
         hovered: false,
         dragging: false,
         dragMoved: false,
@@ -585,6 +586,17 @@ const POST_TIMESTAMP_FORMATS = new Set([
     'absolute_24',
     'absolute_12',
 ]);
+
+export function normalizeToastDurationSeconds(value, fallback) {
+    const seconds = Number(value);
+    if (Number.isFinite(seconds) && seconds > 0) return seconds;
+    const fallbackSeconds = Number(fallback);
+    return Number.isFinite(fallbackSeconds) && fallbackSeconds > 0 ? fallbackSeconds : 5;
+}
+
+export function getToastDurationMs() {
+    return Math.round(normalizeToastDurationSeconds(getCurrentUser()?.settings?.toast_duration) * 1000);
+}
 
 export function normalizePostTimestampFormat(value) {
     return POST_TIMESTAMP_FORMATS.has(value) ? value : 'relative';

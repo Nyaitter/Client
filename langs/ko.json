@@ -204,6 +204,7 @@
   "settings.custom_colors.help": "색상 선택기로 각 색상을 고르거나 16진수 색상 코드를 입력하세요.",
   "settings.danger.summary": "ID 재할당 / 계정 삭제",
   "settings.data_saver": "데이터 절약 모드 사용",
+  "settings.toast_duration": "토스트 표시 시간",
   "settings.translation": "번역",
   "settings.auto_translate": "자동 번역 사용",
   "settings.data_saver.help": "이미지는 저화질 미리보기로 표시되고 열 때만 원본 화질을 가져옵니다. 실시간 업데이트가 일시 중지되고 목록은 한 번에 더 적은 항목을 가져옵니다.",
