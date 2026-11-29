@@ -66,6 +66,7 @@ export const ROUTES = [
         requiresAuth: true,
         parse: (hash) => ({ dmId: hash.substring(4) }),
     }),
+    route('debug-versions', '#debug/versions'),
     route('settings', (hash) => hash === '#settings' || hash.startsWith('#settings/'), {
         requiresAuth: true,
         parse: (hash) => ({ hash }),

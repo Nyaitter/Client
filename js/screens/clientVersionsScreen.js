@@ -1,0 +1,29 @@
+import { activateScreen } from '../screenManager.js';
+import { t } from '../modules/i18n.js';
+import { DOM } from '../dom.js';
+import { loadClientSettings } from '../modules/clientVersion.js';
+
+export async function showClientVersionsScreen(showScreenFn) {
+    if (typeof showScreenFn !== 'function') {
+        showScreenFn = activateScreen;
+    }
+    if (DOM.pageHeader) {
+        DOM.pageHeader.innerHTML = `<h2 id="page-title">${t('settings.group.client.title')}</h2>`;
+    }
+    const screen = document.getElementById('settings-screen');
+    if (!screen) return;
+    screen.innerHTML = `
+        <section class="nui-section settings-client" aria-label="${t('settings.group.client.title')}">
+            <p class="settings-help-text nui-help-text">${t('settings.client.description')}</p>
+            <div class="settings-client-option">
+                <label><input type="checkbox" id="settings-client-always-latest"> ${t('settings.client.always_latest')}</label>
+            </div>
+            <ul id="settings-client-versions" class="settings-client-version-list nui-list nui-list--flush"></ul>
+            <p id="settings-client-status" class="settings-help-text nui-help-text" role="status" aria-live="polite"></p>
+            <div class="settings-client-actions">
+                <button type="button" id="settings-client-check" class="settings-secondary-button nui-button-secondary">${t('settings.client.check_update')}</button>
+            </div>
+        </section>`;
+    showScreenFn('settings-screen');
+    await loadClientSettings();
+}
