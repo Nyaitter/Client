@@ -1257,6 +1257,7 @@ button.dm-reply-reference:focus-visible {
 
 .dm-message-form .markdown-preview-button,
 .dm-message-form .nyaitter-ime-button,
+.dm-message-form .markdown-decoration-button,
 #dm-attachment-btn {
     background: none;
     color: var(--text-color);
@@ -1264,6 +1265,7 @@ button.dm-reply-reference:focus-visible {
 
 .dm-message-form .markdown-preview-button:hover,
 .dm-message-form .nyaitter-ime-button:hover,
+.dm-message-form .markdown-decoration-button:hover,
 #dm-attachment-btn:hover {
     background-color: var(--bg-color);
 }
@@ -1273,7 +1275,8 @@ button.dm-reply-reference:focus-visible {
 }
 
 .dm-message-form .markdown-preview-button,
-.dm-message-form .nyaitter-ime-button {
+.dm-message-form .nyaitter-ime-button,
+.dm-message-form .markdown-decoration-button {
     border: 1px solid transparent;
 }
 

@@ -1762,9 +1762,6 @@ export function wrapMarkdownEditorSelection(editor, before, after, { between = '
     const value = getMarkdownEditorValue(editor);
     const { start, end } = getMarkdownEditorSelectionSnapshot(editor);
     const selection = value.slice(start, end);
-    let replacement;
-    let caretStart;
-    let caretEnd;
     if (
         start !== end
         && !between
@@ -1772,20 +1769,41 @@ export function wrapMarkdownEditorSelection(editor, before, after, { between = '
         && selection.endsWith(after)
         && selection.length >= before.length + after.length
     ) {
-        replacement = selection.slice(before.length, selection.length - after.length);
-        caretStart = start;
-        caretEnd = start + replacement.length;
+        const replacement = selection.slice(before.length, selection.length - after.length);
+        applyMarkdownEditorReplacement(editor, start, end, replacement, start, start + replacement.length);
+        return;
+    }
+    if (
+        start !== end
+        && !between
+        && start >= before.length
+        && value.slice(start - before.length, start) === before
+        && value.slice(end, end + after.length) === after
+        && !extendsMarkerRun(value, start - before.length, before, -1)
+        && !extendsMarkerRun(value, end + after.length, after, 1)
+    ) {
+        const innerStart = start - before.length;
+        applyMarkdownEditorReplacement(editor, innerStart, end + after.length, selection, innerStart, innerStart + selection.length);
+        return;
+    }
+    const replacement = `${before}${between}${selection}${after}`;
+    let caretStart;
+    let caretEnd;
+    if (caretAfterBefore) {
+        caretStart = start + before.length;
+        caretEnd = caretStart;
     } else {
-        replacement = `${before}${between}${selection}${after}`;
-        if (caretAfterBefore) {
-            caretStart = start + before.length;
-            caretEnd = caretStart;
-        } else {
-            caretStart = start;
-            caretEnd = start + replacement.length;
-        }
+        caretStart = start + before.length + between.length;
+        caretEnd = caretStart + selection.length;
     }
     applyMarkdownEditorReplacement(editor, start, end, replacement, caretStart, caretEnd);
+}
+
+function extendsMarkerRun(value, index, marker, direction) {
+    const ch = direction < 0 ? marker[marker.length - 1] : marker[0];
+    if (![...marker].every((c) => c === ch)) return false;
+    const neighbor = direction < 0 ? value[index - 1] : value[index];
+    return neighbor === ch;
 }
 
 export function prefixMarkdownEditorLines(editor, prefix) {
@@ -1812,11 +1830,30 @@ export function insertMarkdownEditorTemplate(editor, template) {
     const { start, end } = getMarkdownEditorSelectionSnapshot(editor);
     const selection = value.slice(start, end);
     const caretIndex = template.indexOf('{caret}');
+    const selIndex = template.indexOf('{sel}');
     const text = template.replace('{caret}', '').replace('{sel}', selection);
     // 選択テキストを含まないテンプレートは、選択を消さず末尾へ挿入する。
-    const insertStart = !template.includes('{sel}') && end > start ? end : start;
-    const caret = caretIndex === -1 ? insertStart + text.length : insertStart + caretIndex;
-    applyMarkdownEditorReplacement(editor, insertStart, end, text, caret, caret);
+    const insertStart = selIndex === -1 && end > start ? end : start;
+    const selOffset = selIndex === -1 ? -1
+        : selIndex - (caretIndex !== -1 && caretIndex < selIndex ? '{caret}'.length : 0);
+    const caretOffset = caretIndex === -1 ? -1
+        : caretIndex - (selIndex !== -1 && selIndex < caretIndex ? '{sel}'.length - selection.length : 0);
+    let caretStart;
+    let caretEnd;
+    if (selOffset !== -1 && selection.length > 0 && (caretOffset === -1 || caretIndex + '{caret}'.length === selIndex)) {
+        caretStart = insertStart + selOffset;
+        caretEnd = caretStart + selection.length;
+    } else if (caretOffset !== -1) {
+        caretStart = insertStart + caretOffset;
+        caretEnd = caretStart;
+    } else if (selOffset !== -1) {
+        caretStart = insertStart + selOffset;
+        caretEnd = caretStart + selection.length;
+    } else {
+        caretStart = insertStart + text.length;
+        caretEnd = caretStart;
+    }
+    applyMarkdownEditorReplacement(editor, insertStart, end, text, caretStart, caretEnd);
 }
 
 function splitTableRowCells(line) {
