@@ -31,7 +31,6 @@ import {
     setDmEditLoadPosts,
     flushDmEdits,
     handleDmButtonClick,
-    handleUpdateDmTitle,
     handleRemoveDmMember,
     handleSetHostDmMember,
     handleAddDmMember,
