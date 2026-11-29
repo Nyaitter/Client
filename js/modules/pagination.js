@@ -338,6 +338,7 @@ export async function loadPostsWithPagination(container, type, options = {}) {
 
     const trigger = document.createElement('div');
     trigger.className = 'load-more-trigger';
+    container.querySelectorAll('.load-more-trigger').forEach((staleTrigger) => staleTrigger.remove());
     container.appendChild(trigger);
 
     const triggerPreloadNext = (nextPage, cursor) => {
@@ -419,6 +420,13 @@ export async function loadPostsWithPagination(container, type, options = {}) {
 
             if (!isActivePaginationLoader(container, currentTrigger, options)) {
                 return false;
+            }
+
+            if (pageNumber === 0) {
+                // 描画の直前に古い投稿と入れ替える。読み込み中は古い投稿を表示したままにする。
+                for (const child of [...container.childNodes]) {
+                    if (child !== currentTrigger) child.remove();
+                }
             }
 
             if (posts && posts.length > 0) {

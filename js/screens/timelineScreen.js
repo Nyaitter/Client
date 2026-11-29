@@ -139,8 +139,11 @@ export async function switchTimelineTab(
     clearRealtimeTimelineUpdate(tab);
 
     if (getPostLoadObserver()) getPostLoadObserver().disconnect();
-    DOM.timeline.innerHTML = '';
     const pageCache = getTimelinePageCache(tab, { forceRefresh });
+    // 同じタブへ戻る場合、キャッシュがあれば古い投稿を残したまま読み直す。
+    // 先に空にすると描画完了までタイムラインが空に見える。
+    const keepPreviousPosts = !forceRefresh && previousTab === tab && pageCache.pages.has(0);
+    if (!keepPreviousPosts) DOM.timeline.innerHTML = '';
     if (groupId) {
         await loadPostsWithPagination(DOM.timeline, 'group_posts', {
             groupId,
@@ -179,17 +182,7 @@ export async function showMainScreen(showScreenFn) {
         let homeTabLimit = 0;
         const savedTabs = getSavedHomeTabs();
 
-        if (getCurrentUser()) {
-            try {
-                const data = await globalThis.NyaitterClientInstance.groups.listMine(
-                    { limit: 200 },
-                    { signal: screenSignal },
-                );
-                joinedGroups = Array.isArray(data?.groups) ? data.groups : [];
-                homeTabLimit = Math.max(0, Number(data?.home_tab_limit) || 0);
-            } catch (_) {}
-            renderTabs(tabsContainer, savedTabs, { joinedGroups, homeTabLimit });
-
+        const attachGroupTabMenus = () => {
             tabsContainer.querySelectorAll('.group-timeline-tab').forEach((button) => {
                 const groupId = button.dataset.groupId;
                 let longPressTimer = null;
@@ -206,6 +199,41 @@ export async function showMainScreen(showScreenFn) {
                     longPressTimer = null;
                 }, { passive: true }));
             });
+        };
+
+        if (getCurrentUser()) {
+            // グループタブに戻る場合だけ一覧を待つ。それ以外はタイムラインを先に
+            // 描画し、一覧は後から取得してタブを描き直す。
+            if (getLastTimelineTab().startsWith('group:')) {
+                try {
+                    const data = await globalThis.NyaitterClientInstance.groups.listMine(
+                        { limit: 200 },
+                        { signal: screenSignal },
+                    );
+                    joinedGroups = Array.isArray(data?.groups) ? data.groups : [];
+                    homeTabLimit = Math.max(0, Number(data?.home_tab_limit) || 0);
+                } catch (_) {}
+                renderTabs(tabsContainer, savedTabs, { joinedGroups, homeTabLimit });
+            } else {
+                renderTabs(tabsContainer, savedTabs, { joinedGroups, homeTabLimit });
+                void (async () => {
+                    try {
+                        const data = await globalThis.NyaitterClientInstance.groups.listMine(
+                            { limit: 200 },
+                            { signal: screenSignal },
+                        );
+                        if (screenSignal?.aborted || !tabsContainer.isConnected) return;
+                        joinedGroups = Array.isArray(data?.groups) ? data.groups : [];
+                        homeTabLimit = Math.max(0, Number(data?.home_tab_limit) || 0);
+                        renderTabs(tabsContainer, savedTabs, { joinedGroups, homeTabLimit });
+                        document
+                            .querySelectorAll('.timeline-tab-button')
+                            .forEach((btn) => btn.classList.toggle('active', btn.dataset.tab === getCurrentTimelineTab()));
+                        attachGroupTabMenus();
+                    } catch (_) {}
+                })();
+            }
+            attachGroupTabMenus();
 
             const restoredTab = getLastTimelineTab();
             const renderedTabs = Array.from(tabsContainer.querySelectorAll('.timeline-tab-button')).map((b) => b.dataset.tab);

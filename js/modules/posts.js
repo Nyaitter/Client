@@ -210,10 +210,17 @@ export async function ensureMentionedUsersCached(contents = []) {
             }
             if (users.length > 0) cacheUsers(users);
         }
-        for (const handle of missingHandles) {
-            const data = await globalThis.NyaitterClientInstance.users.get(`@${handle}`).catch(() => null);
-            const user = data?.user || data;
-            if (user && Number.isInteger(Number(user.id))) cacheUsers([user]);
+        // 言及の多いページの初回描画が件数分の往復だけ遅れないよう並列に取得する。
+        if (missingHandles.size > 0) {
+            const resolved = await Promise.all(
+                [...missingHandles].map((handle) =>
+                    globalThis.NyaitterClientInstance.users.get(`@${handle}`).catch(() => null),
+                ),
+            );
+            for (const data of resolved) {
+                const user = data?.user || data;
+                if (user && Number.isInteger(Number(user.id))) cacheUsers([user]);
+            }
         }
     } catch (_) {}
 }
@@ -2512,24 +2519,41 @@ export function attachPostFormListeners(container, onPostSuccess = null) {
         editor = attachMarkdownContentEditor(editor) || editor;
         editor.addEventListener('keydown', handleCtrlEnter);
         editor.addEventListener('paste', (event) => {
-            const imageFiles = Array.from(event.clipboardData?.items || [])
-                .filter((item) => item.kind === 'file' && item.type.startsWith('image/'))
-                .map((item, index) => {
-                    const file = item.getAsFile();
-                    if (!file) return null;
-                    if (file.name) return file;
-                    const extension = item.type.split('/')[1]?.replace(/[^a-z0-9]/gi, '') || 'png';
-                    return new File(
-                        [file],
-                        `pasted-image-${Date.now()}-${index}.${extension}`,
-                        { type: item.type },
-                    );
-                })
-                .filter(Boolean);
+            const clipboardFiles = [];
+            const items = Array.from(event.clipboardData?.items || []);
+            items.forEach((item, index) => {
+                if (item.kind !== 'file') return;
+                const file = item.getAsFile();
+                if (!file) return;
+                if (file.name) {
+                    clipboardFiles.push(file);
+                    return;
+                }
+                const extension = item.type.split('/')[1]?.replace(/[^a-z0-9]/gi, '') || 'bin';
+                clipboardFiles.push(new File(
+                    [file],
+                    `pasted-file-${Date.now()}-${index}.${extension}`,
+                    { type: item.type },
+                ));
+            });
+            if (clipboardFiles.length === 0) {
+                Array.from(event.clipboardData?.files || []).forEach((file, index) => {
+                    if (!file.name) {
+                        const extension = file.type.split('/')[1]?.replace(/[^a-z0-9]/gi, '') || 'bin';
+                        clipboardFiles.push(new File(
+                            [file],
+                            `pasted-file-${Date.now()}-${index}.${extension}`,
+                            { type: file.type },
+                        ));
+                        return;
+                    }
+                    clipboardFiles.push(file);
+                });
+            }
 
-            if (imageFiles.length > 0) {
+            if (clipboardFiles.length > 0) {
                 void handleFileSelection(
-                    { target: { files: imageFiles } },
+                    { target: { files: clipboardFiles } },
                     container,
                     { append: true },
                 );

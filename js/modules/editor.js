@@ -1,6 +1,7 @@
 import { t } from './i18n.js';
 import { getCurrentUser } from '../state.js';
 import { customEmojiPromise, renderNyarkDown } from './nyarkdown.js';
+import { detectCodeLanguage, isLikelyCode } from './codeLanguage.js';
 import { getCachedUser, getCachedUserByHandleId } from './cache.js';
 import { applyServerInputLimits, scheduleNextFrame } from '../utils/helpers.js';
 import { ICONS } from '../icons.js';
@@ -382,7 +383,8 @@ function renderDirectContentEditor(editor, selection = null) {
         ? renderNyarkDown(value, new Map(), {
               allowMarkdown: true,
               editorSyntax: true,
-              allowContentDecorations: false,
+              allowContentDecorations: true,
+              codeBlockChrome: false,
           })
         : '';
     if (!value) {
@@ -1279,7 +1281,7 @@ export function updateMarkdownEditorPreview(
             ? renderNyarkDown(rawValue, new Map(), {
                   allowMarkdown: true,
                   editorSyntax: !published,
-                  allowContentDecorations: published,
+                  allowContentDecorations: true,
               })
             : '';
     }
@@ -1355,6 +1357,22 @@ function ensureGlobalSelectionChangeListener() {
         if (active instanceof HTMLTextAreaElement && active.dataset.markdownContentEditor === 'true') {
             syncMarkdownEditorDecoration(active);
         }
+        updateMarkdownSelectionToolbar();
+    });
+    document.addEventListener('scroll', hideMarkdownSelectionToolbarOnScroll, true);
+    window.addEventListener('resize', () => hideMarkdownSelectionToolbar());
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') hideMarkdownSelectionToolbar();
+    });
+    document.addEventListener('mousedown', (event) => {
+        if (
+            markdownSelectionToolbar
+            && !markdownSelectionToolbar.hidden
+            && !markdownSelectionToolbar.contains(event.target)
+            && !markdownSyntaxPanel?.contains(event.target)
+        ) {
+            hideMarkdownSelectionToolbar();
+        }
     });
 }
 
@@ -1427,15 +1445,26 @@ export function attachMarkdownContentEditor(editor) {
             editor.addEventListener('paste', (event) => {
                 if (event.defaultPrevented) return;
                 commitNyaitterImeComposition(editor);
-                const hasFiles = Array.from(event.clipboardData?.items || []).some((item) => item.kind === 'file');
+                const clipboardData = event.clipboardData;
+                const items = Array.from(clipboardData?.items || []);
+                const hasFiles = items.some((item) => item.kind === 'file')
+                    || (clipboardData?.files?.length || 0) > 0;
                 if (hasFiles) {
                     event.preventDefault();
+                    const text = clipboardData?.getData('text/plain');
+                    if (typeof text === 'string' && text) {
+                        insertMarkdownEditorText(editor, text);
+                    }
                     return;
                 }
-                const text = event.clipboardData?.getData('text/plain');
-                if (typeof text === 'string') {
+                const text = clipboardData?.getData('text/plain');
+                if (typeof text === 'string' && text) {
                     event.preventDefault();
-                    insertMarkdownEditorText(editor, text);
+                    if (isLikelyCode(text)) {
+                        insertPastedCodeBlock(editor, text);
+                    } else {
+                        insertMarkdownEditorText(editor, text);
+                    }
                 }
             });
             editor.addEventListener('compositionstart', () => {
@@ -1545,6 +1574,8 @@ export function attachMarkdownContentEditor(editor) {
     if (!useNyaitterEditor) {
         editor.addEventListener('input', () => autoResizeMarkdownEditor(editor));
         editor.addEventListener('focus', () => autoResizeMarkdownEditor(editor));
+        editor.addEventListener('paste', (event) => handleMarkdownEditorPaste(editor, event));
+        ensureGlobalSelectionChangeListener();
         autoResizeMarkdownEditor(editor);
         scheduleNextFrame(() => autoResizeMarkdownEditor(editor));
         return editor;
@@ -1579,6 +1610,7 @@ export function attachMarkdownContentEditor(editor) {
         updateMarkdownEditorPreview(editor);
     });
     editor.addEventListener('input', () => updateMarkdownEditorPreview(editor));
+    editor.addEventListener('paste', (event) => handleMarkdownEditorPaste(editor, event));
     editor.addEventListener('select', sync);
     editor.addEventListener('keyup', sync);
     editor.addEventListener('focus', sync);
@@ -1635,6 +1667,384 @@ export function insertMarkdownEditorText(editor, value) {
     editor.setRangeText(text, start, end, 'end');
     editor.dispatchEvent(new Event('input', { bubbles: true }));
 }
+
+function handleMarkdownEditorPaste(editor, event) {
+    if (event.defaultPrevented) return;
+    const clipboardData = event.clipboardData;
+    const hasFiles = Array.from(clipboardData?.items || []).some((item) => item.kind === 'file')
+        || (clipboardData?.files?.length || 0) > 0;
+    if (hasFiles) return;
+    const text = clipboardData?.getData('text/plain');
+    if (typeof text === 'string' && text && isLikelyCode(text)) {
+        event.preventDefault();
+        insertPastedCodeBlock(editor, text);
+    }
+}
+
+export function insertPastedCodeBlock(editor, text) {
+    if (!(editor instanceof HTMLElement) || !text) return;
+    editor.focus();
+    const pasted = String(text).replace(/\r\n?/g, '\n');
+    if (/^```/.test(pasted.trimStart())) {
+        insertMarkdownEditorText(editor, pasted);
+        return;
+    }
+    const language = detectCodeLanguage(pasted);
+    const code = pasted.replace(/^\n+/, '').replace(/\n+$/, '');
+    const fence = language.id === 'text' ? '' : language.id;
+    const block = `\`\`\`${fence}\n${code}\n\`\`\``;
+    const value = getMarkdownEditorValue(editor);
+    const snapshot = getMarkdownEditorSelectionSnapshot(editor);
+    const before = value.slice(0, snapshot.start);
+    const after = value.slice(snapshot.end);
+    const prefix = before && !before.endsWith('\n') ? '\n' : '';
+    const suffix = after && !after.startsWith('\n') ? '\n' : '';
+    const insertion = `${prefix}${block}${suffix}`;
+    if (isContentEditableEditor(editor)) {
+        replaceMarkdownEditorRange(editor, insertion, snapshot.start, snapshot.end, 'end');
+        return;
+    }
+    if (!(editor instanceof HTMLTextAreaElement)) return;
+    editor.setRangeText(insertion, snapshot.start, snapshot.end, 'end');
+    editor.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+function applyMarkdownEditorReplacement(editor, start, end, replacement, caretStart, caretEnd) {
+    if (isContentEditableEditor(editor)) {
+        replaceMarkdownEditorRange(editor, replacement, start, end, 'select');
+        setContentEditableSelection(editor, caretStart, caretEnd);
+        return;
+    }
+    if (!(editor instanceof HTMLTextAreaElement)) return;
+    editor.setRangeText(replacement, start, end, 'select');
+    editor.setSelectionRange(caretStart, caretEnd);
+    editor.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+export function wrapMarkdownEditorSelection(editor, before, after, { between = '', caretAfterBefore = false } = {}) {
+    if (!(editor instanceof HTMLElement)) return;
+    editor.focus();
+    const value = getMarkdownEditorValue(editor);
+    const { start, end } = getMarkdownEditorSelectionSnapshot(editor);
+    const selection = value.slice(start, end);
+    let replacement;
+    let caretStart;
+    let caretEnd;
+    if (
+        start !== end
+        && !between
+        && selection.startsWith(before)
+        && selection.endsWith(after)
+        && selection.length >= before.length + after.length
+    ) {
+        replacement = selection.slice(before.length, selection.length - after.length);
+        caretStart = start;
+        caretEnd = start + replacement.length;
+    } else {
+        replacement = `${before}${between}${selection}${after}`;
+        if (caretAfterBefore) {
+            caretStart = start + before.length;
+            caretEnd = caretStart;
+        } else {
+            caretStart = start;
+            caretEnd = start + replacement.length;
+        }
+    }
+    applyMarkdownEditorReplacement(editor, start, end, replacement, caretStart, caretEnd);
+}
+
+export function prefixMarkdownEditorLines(editor, prefix) {
+    if (!(editor instanceof HTMLElement)) return;
+    editor.focus();
+    const value = getMarkdownEditorValue(editor);
+    const { start, end } = getMarkdownEditorSelectionSnapshot(editor);
+    const lineStart = value.lastIndexOf('\n', start - 1) + 1;
+    const foundEnd = value.indexOf('\n', end);
+    const lineEnd = foundEnd === -1 ? value.length : foundEnd;
+    const lines = value.slice(lineStart, lineEnd).split('\n');
+    const allPrefixed = lines.length > 0 && lines.every((line) => line.startsWith(prefix));
+    const nextLines = allPrefixed
+        ? lines.map((line) => line.slice(prefix.length))
+        : lines.map((line) => `${prefix}${line}`);
+    const replacement = nextLines.join('\n');
+    applyMarkdownEditorReplacement(editor, lineStart, lineEnd, replacement, lineStart, lineStart + replacement.length);
+}
+
+export function insertMarkdownEditorTemplate(editor, template) {
+    if (!(editor instanceof HTMLElement)) return;
+    editor.focus();
+    const value = getMarkdownEditorValue(editor);
+    const { start, end } = getMarkdownEditorSelectionSnapshot(editor);
+    const selection = value.slice(start, end);
+    const caretIndex = template.indexOf('{caret}');
+    const text = template.replace('{caret}', '').replace('{sel}', selection);
+    const caret = caretIndex === -1 ? start + text.length : start + caretIndex;
+    applyMarkdownEditorReplacement(editor, start, end, text, caret, caret);
+}
+
+const MARKDOWN_SYNTAX_ITEMS = [
+    { id: 'bold', example: '**太字**', kind: 'wrap', before: '**', after: '**', quick: true },
+    { id: 'italic', example: '*斜体*', kind: 'wrap', before: '*', after: '*', quick: true },
+    { id: 'boldItalic', example: '***太字斜体***', kind: 'wrap', before: '***', after: '***' },
+    { id: 'strikethrough', example: '~~取り消し線~~', kind: 'wrap', before: '~~', after: '~~', quick: true },
+    { id: 'highlight', example: '==ハイライト==', kind: 'wrap', before: '==', after: '==' },
+    { id: 'underline', example: '++下線++', kind: 'wrap', before: '++', after: '++' },
+    { id: 'code', example: '`コード`', kind: 'wrap', before: '`', after: '`', quick: true },
+    { id: 'codeblock', example: '```\nコード\n```', kind: 'template', template: '```\n{caret}{sel}\n```', quick: true },
+    { id: 'spoiler', example: '||ネタバレ||', kind: 'wrap', before: '||', after: '||', quick: true },
+    { id: 'superscript', example: '^上付き^', kind: 'wrap', before: '^', after: '^' },
+    { id: 'subscript', example: '~下付き~', kind: 'wrap', before: '~', after: '~' },
+    { id: 'kbd', example: '[[キー]]', kind: 'wrap', before: '[[', after: ']]' },
+    { id: 'ruby', example: '[ruby=読み]漢字[/ruby]', kind: 'wrap', before: '[ruby=', between: ']', after: '[/ruby]', caretAfterBefore: true },
+    { id: 'link', example: '[表示する文字](https://example.com)', kind: 'template', template: '[{sel}]({caret})', quick: true },
+    { id: 'heading', example: '# 見出し', kind: 'template', template: '# {sel}' },
+    { id: 'quote', example: '> 引用', kind: 'line', prefix: '> ', quick: true },
+    { id: 'list', example: '- 箇条書き', kind: 'line', prefix: '- ', quick: true },
+    { id: 'orderedList', example: '1. 番号付きリスト', kind: 'line', prefix: '1. ' },
+    { id: 'rule', example: '---', kind: 'template', template: '\n---\n' },
+    { id: 'table', example: '| A | B |', kind: 'template', template: '| {caret} |  |\n| --- | --- |\n|  |  |' },
+    { id: 'color', example: '[color=red]赤い文字[/color]', kind: 'wrap', before: '[color=red]', after: '[/color]' },
+    { id: 'size', example: '[size=1.5]大きい文字[/size]', kind: 'wrap', before: '[size=1.5]', after: '[/size]' },
+    { id: 'rotate', example: '[rotate=10]傾いた文字[/rotate]', kind: 'wrap', before: '[rotate=10]', after: '[/rotate]' },
+    { id: 'moveX', example: '[x=1]右にずれた文字[/x]', kind: 'wrap', before: '[x=1]', after: '[/x]' },
+    { id: 'moveY', example: '[y=1]上にずれた文字[/y]', kind: 'wrap', before: '[y=1]', after: '[/y]' },
+    { id: 'emoji', example: '_neko_', kind: 'wrap', before: '_', after: '_' },
+    { id: 'mention', example: '@ユーザー', kind: 'template', template: '@{sel}' },
+    { id: 'hashtag', example: '#ハッシュタグ', kind: 'template', template: '#{sel}' },
+];
+
+export function applyMarkdownSyntax(editor, syntaxId) {
+    const item = MARKDOWN_SYNTAX_ITEMS.find((entry) => entry.id === syntaxId);
+    if (!item || !(editor instanceof HTMLElement)) return;
+    if (item.kind === 'wrap') {
+        wrapMarkdownEditorSelection(editor, item.before, item.after, {
+            between: item.between || '',
+            caretAfterBefore: Boolean(item.caretAfterBefore),
+        });
+        return;
+    }
+    if (item.kind === 'line') {
+        prefixMarkdownEditorLines(editor, item.prefix);
+        return;
+    }
+    insertMarkdownEditorTemplate(editor, item.template);
+}
+
+let markdownSelectionToolbar = null;
+let markdownSyntaxPanel = null;
+let markdownSelectionToolbarEditor = null;
+let markdownSelectionToolbarTimer = null;
+
+function getMarkdownSyntaxItemLabel(item) {
+    return t(`editor.syntax_desc_${item.id}`);
+}
+
+function ensureMarkdownSelectionToolbar() {
+    if (markdownSelectionToolbar) return markdownSelectionToolbar;
+    const toolbar = document.createElement('div');
+    toolbar.className = 'markdown-selection-toolbar';
+    toolbar.hidden = true;
+    toolbar.setAttribute('role', 'toolbar');
+    const quickItems = MARKDOWN_SYNTAX_ITEMS.filter((item) => item.quick);
+    for (const item of quickItems) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'markdown-selection-toolbar-button';
+        button.dataset.syntax = item.id;
+        button.title = getMarkdownSyntaxItemLabel(item);
+        button.setAttribute('aria-label', getMarkdownSyntaxItemLabel(item));
+        if (item.id === 'bold') button.innerHTML = '<strong>B</strong>';
+        else if (item.id === 'italic') button.innerHTML = '<em>I</em>';
+        else if (item.id === 'strikethrough') button.innerHTML = '<del>S</del>';
+        else if (item.id === 'code') button.innerHTML = ICONS.code;
+        else if (item.id === 'spoiler') button.textContent = '||';
+        else if (item.id === 'link') button.innerHTML = ICONS.external_link;
+        else if (item.id === 'quote') button.innerHTML = ICONS.quote;
+        else if (item.id === 'list') button.textContent = '–';
+        else if (item.id === 'codeblock') button.textContent = '```';
+        else button.textContent = item.before || item.id;
+        toolbar.appendChild(button);
+    }
+    const moreButton = document.createElement('button');
+    moreButton.type = 'button';
+    moreButton.className = 'markdown-selection-toolbar-button markdown-selection-toolbar-more';
+    moreButton.dataset.syntax = '__more__';
+    moreButton.title = t('editor.syntax_list_title');
+    moreButton.setAttribute('aria-label', t('editor.syntax_list_title'));
+    moreButton.textContent = '…';
+    toolbar.appendChild(moreButton);
+
+    toolbar.addEventListener('mousedown', (event) => event.preventDefault());
+    toolbar.addEventListener('click', (event) => {
+        const button = event.target.closest('button');
+        if (!button || !markdownSelectionToolbarEditor) return;
+        const syntaxId = button.dataset.syntax;
+        if (syntaxId === '__more__') {
+            toggleMarkdownSyntaxPanel();
+            return;
+        }
+        hideMarkdownSyntaxPanel();
+        applyMarkdownSyntax(markdownSelectionToolbarEditor, syntaxId);
+    });
+    document.body.appendChild(toolbar);
+    markdownSelectionToolbar = toolbar;
+    return toolbar;
+}
+
+function ensureMarkdownSyntaxPanel() {
+    if (markdownSyntaxPanel) return markdownSyntaxPanel;
+    const panel = document.createElement('div');
+    panel.className = 'markdown-syntax-panel';
+    panel.hidden = true;
+    const title = document.createElement('div');
+    title.className = 'markdown-syntax-panel-title';
+    title.textContent = t('editor.syntax_list_title');
+    panel.appendChild(title);
+    const list = document.createElement('div');
+    list.className = 'markdown-syntax-list';
+    for (const item of MARKDOWN_SYNTAX_ITEMS) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'markdown-syntax-item';
+        button.dataset.syntax = item.id;
+        const example = document.createElement('code');
+        example.className = 'markdown-syntax-example';
+        example.textContent = item.example;
+        const description = document.createElement('span');
+        description.className = 'markdown-syntax-description';
+        description.textContent = getMarkdownSyntaxItemLabel(item);
+        button.appendChild(example);
+        button.appendChild(description);
+        list.appendChild(button);
+    }
+    panel.appendChild(list);
+    panel.addEventListener('mousedown', (event) => event.preventDefault());
+    panel.addEventListener('click', (event) => {
+        const button = event.target.closest('button');
+        if (!button || !markdownSelectionToolbarEditor) return;
+        hideMarkdownSyntaxPanel();
+        applyMarkdownSyntax(markdownSelectionToolbarEditor, button.dataset.syntax);
+    });
+    document.body.appendChild(panel);
+    markdownSyntaxPanel = panel;
+    return panel;
+}
+
+export function hideMarkdownSelectionToolbar() {
+    if (markdownSelectionToolbarTimer) {
+        window.clearTimeout(markdownSelectionToolbarTimer);
+        markdownSelectionToolbarTimer = null;
+    }
+    hideMarkdownSyntaxPanel();
+    if (markdownSelectionToolbar) markdownSelectionToolbar.hidden = true;
+    markdownSelectionToolbarEditor = null;
+}
+
+function hideMarkdownSyntaxPanel() {
+    if (markdownSyntaxPanel) markdownSyntaxPanel.hidden = true;
+}
+
+function toggleMarkdownSyntaxPanel() {
+    const panel = ensureMarkdownSyntaxPanel();
+    const toolbar = ensureMarkdownSelectionToolbar();
+    if (!panel.hidden) {
+        panel.hidden = true;
+        return;
+    }
+    panel.hidden = false;
+    const toolbarRect = toolbar.getBoundingClientRect();
+    const panelWidth = Math.min(320, window.innerWidth - 16);
+    let left = Math.max(8, Math.min(toolbarRect.left, window.innerWidth - panelWidth - 8));
+    let top = toolbarRect.bottom + 8;
+    if (top + panel.offsetHeight > window.innerHeight - 8) {
+        top = Math.max(8, toolbarRect.top - panel.offsetHeight - 8);
+    }
+    panel.style.left = `${left}px`;
+    panel.style.top = `${top}px`;
+    panel.style.width = `${panelWidth}px`;
+}
+
+function getMarkdownEditorSelectionRect(editor) {
+    if (isContentEditableEditor(editor)) {
+        const selection = window.getSelection?.();
+        if (!selection || selection.rangeCount === 0) return null;
+        const rect = selection.getRangeAt(0).getBoundingClientRect();
+        if (rect.width === 0 && rect.height === 0) return null;
+        return rect;
+    }
+    if (editor instanceof HTMLTextAreaElement) {
+        const snapshot = getMarkdownEditorSelectionSnapshot(editor);
+        const preview = getMarkdownEditorPreview(editor);
+        const rects = getMarkdownEditorSelectionRects(preview, snapshot.start, snapshot.end);
+        if (rects.length > 0) return rects[0];
+        return editor.getBoundingClientRect();
+    }
+    return null;
+}
+
+function isMarkdownEditorField(element) {
+    if (!(element instanceof HTMLElement)) return false;
+    if (element.dataset.markdownContentEditor === 'true' || element.dataset.directContentEditor === 'true') return true;
+    return element instanceof HTMLTextAreaElement && Boolean(element.closest('.markdown-textarea-editor'));
+}
+
+function updateMarkdownSelectionToolbar() {
+    if (markdownSelectionToolbarTimer) {
+        window.clearTimeout(markdownSelectionToolbarTimer);
+        markdownSelectionToolbarTimer = null;
+    }
+    const active = document.activeElement;
+    const selection = window.getSelection?.();
+    const editor = isMarkdownEditorField(active) ? active : null;
+    const isDirectEditor = editor ? isContentEditableEditor(editor) : false;
+    const hasSelection = editor
+        ? isDirectEditor
+            ? selection
+                && selection.rangeCount > 0
+                && editor.contains(selection.anchorNode)
+                && !selection.isCollapsed
+                && Boolean(selection.toString().trim())
+            : editor instanceof HTMLTextAreaElement
+                && editor.selectionStart !== editor.selectionEnd
+        : false;
+    if (
+        !editor
+        || editor._markdownPreviewEnabled
+        || editor._markdownEditorCompositionActive
+        || editor._nyaitterImeComposition?.active
+        || !hasSelection
+    ) {
+        hideMarkdownSelectionToolbar();
+        return;
+    }
+    markdownSelectionToolbarEditor = editor;
+    markdownSelectionToolbarTimer = window.setTimeout(() => {
+        const rect = getMarkdownEditorSelectionRect(editor);
+        if (!rect || document.activeElement !== editor) {
+            hideMarkdownSelectionToolbar();
+            return;
+        }
+        const toolbar = ensureMarkdownSelectionToolbar();
+        toolbar.hidden = false;
+        const toolbarWidth = toolbar.offsetWidth || 320;
+        const toolbarHeight = toolbar.offsetHeight || 40;
+        let left = rect.left + rect.width / 2 - toolbarWidth / 2;
+        left = Math.max(8, Math.min(left, window.innerWidth - toolbarWidth - 8));
+        let top = rect.top - toolbarHeight - 8;
+        if (top < 8) top = rect.bottom + 8;
+        toolbar.style.left = `${left}px`;
+        toolbar.style.top = `${top}px`;
+    }, 120);
+}
+
+function hideMarkdownSelectionToolbarOnScroll(event) {
+    if (markdownSelectionToolbar && !markdownSelectionToolbar.hidden) {
+        if (markdownSelectionToolbar.contains(event.target) || markdownSyntaxPanel?.contains(event.target)) return;
+        hideMarkdownSelectionToolbar();
+    }
+}
+
+
 
 export function toggleMarkdownSpoiler(editor) {
     if (!(editor instanceof HTMLElement)) return;

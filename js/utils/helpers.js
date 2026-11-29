@@ -211,8 +211,12 @@ export async function loadServerClientLimits() {
 
 export async function copyTextToClipboard(text) {
     if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(text);
-        return;
+        try {
+            await navigator.clipboard.writeText(text);
+            return;
+        } catch (_) {
+            // Fall through to the execCommand path below.
+        }
     }
 
     const textArea = document.createElement('textarea');
