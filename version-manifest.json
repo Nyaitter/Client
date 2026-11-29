@@ -212,7 +212,7 @@
     "js/screens/timeline/view.js": "31abd3fb086fc347c4855625a4455633f659f87e7f5236e37d2defc37fa6a469",
     "js/screens/timelineScreen.js": "0ad50504d795babb7716d009ef3b23bca0eb2401eb7b2b945bb61e7728ede5a4",
     "js/state.js": "165d2a2414793f641b87f3447b54251182412ebd77531939b444f2775e8ef629",
-    "js/utils/helpers.js": "b58cd232a432f6e37e38bb373fb0c05d34ce25677ce0f47f209e612256dc8fb0",
+    "js/utils/helpers.js": "c754f98fe4281747c04f0246e190e6693354f03d49a1c80d1cae6826a88c034e",
     "js/utils/searchIme.js": "264b1a2a26e480b854833fe9eedd22aee8e24f1f4dba9bc5fce862e4b6f96f0b",
     "js/utils/viewport.js": "dbd51f05361c7a8d706da821ef7c408c4adf51aba3cea7fa697cff2021672a21",
     "langs/ar.json": "26fc8b0ebe57f42141d4956ea305c330c427f1bc5f118a977cf65a28cc00ff44",

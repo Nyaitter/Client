@@ -415,7 +415,7 @@ function tickToasts(now) {
     for (const entry of [...activeToasts]) {
         if (entry.leaving || entry.dragging) continue;
         if (deck && entry.el !== front) continue;
-        entry.remaining -= entry.hovered ? dt / 3 : dt;
+        entry.remaining -= entry.hovered ? dt / 2 : dt;
         if (entry.barFill) {
             entry.barFill.style.width = `${Math.max(0, (entry.remaining / entry.duration) * 100)}%`;
         }
@@ -472,7 +472,7 @@ function bindToastSwipe(entry) {
  * 画面右上（モバイルでは上部）に表示するトースト通知。
  * タイトルと本文のほか、項目のリストも渡せる。
  */
-export function showToast(message, { title, body, items, duration = 3000, onClick } = {}) {
+export function showToast(message, { title, body, items, duration = 5000, onClick } = {}) {
     if (typeof document === 'undefined') return;
     const container = ensureToastContainer();
     const el = document.createElement('div');
