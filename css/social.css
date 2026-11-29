@@ -313,10 +313,8 @@
 }
 
 /* ==========================================================================
-   プロフィールカードの nui モード調整
-   レガシー用の #profile-header ルールは legacy 表示のためにそのまま残し、
+   プロフィールカードの調整
    profile-hero* に必要な上書きだけを [data-nyaitter-ui="nui"] でスコープする。
-   legacy では付属 CSS が無効なため、ここは一切適用されない。
    ========================================================================== */
 
 [data-nyaitter-ui='nui'] #profile-header.profile-hero {
@@ -406,32 +404,6 @@
     min-width: 0;
     max-width: calc(100% - 92px);
     justify-content: flex-end;
-}
-
-/* ==========================================================================
-   legacy 表示: 共有マークアップ（profile-hero-main）を従来のヘッダー配置に戻す。
-   nui モードでは基本レイアウトのグリッド（avatar / 本文 / 操作の3カラム）を
-   使うためこの節は適用されない。legacy では従来どおり「アバター + 操作」を
-   1段、その下に本文を置く。
-   ========================================================================== */
-
-[data-nyaitter-ui='legacy'] #profile-header .profile-hero-main {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-start;
-    justify-content: space-between;
-    margin-bottom: 1rem;
-    position: relative;
-}
-
-[data-nyaitter-ui='legacy'] #profile-header.has-profile-banner .profile-hero-main {
-    margin-top: -4rem;
-}
-
-[data-nyaitter-ui='legacy'] #profile-header .profile-hero-main > .profile-info {
-    order: 3;
-    flex: 0 0 100%;
-    margin-top: 1rem;
 }
 
 .profile-identity { display: contents; }

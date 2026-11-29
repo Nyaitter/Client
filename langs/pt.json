@@ -293,8 +293,6 @@
   "settings.timestamp.help": "Não se aplica à data de adesão mostrada nos perfis.",
   "settings.timestamp.relative": "Relativo",
   "settings.top": "Topo das definições",
-  "settings.ui_mode": "Interface",
-  "settings.ui_mode.help": "Escolha o design da interface. As alterações aplicam-se de imediato.",
   "settings.usage.month": "Este mês",
   "settings.usage.realtime_received": "Recebido em tempo real (este mês)",
   "settings.usage.realtime_sent": "Enviado em tempo real (este mês)",

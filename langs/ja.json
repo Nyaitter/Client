@@ -293,8 +293,6 @@
   "settings.timestamp.help": "プロフィールの参加日時には適用されません。",
   "settings.timestamp.relative": "相対",
   "settings.top": "設定トップ",
-  "settings.ui_mode": "表示UI",
-  "settings.ui_mode.help": "画面のデザインを選びます。変更するとすぐに反映されます。",
   "settings.usage.month": "今月",
   "settings.usage.realtime_received": "Realtimeの受信（今月）",
   "settings.usage.realtime_sent": "Realtimeの送信（今月）",

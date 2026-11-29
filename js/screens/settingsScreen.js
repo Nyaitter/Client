@@ -79,7 +79,6 @@ import {
     showAppConfirm,
     showToast,
 } from '../utils/helpers.js';
-import { getUiMode, setUiMode, applyUserUiMode } from '../modules/uiMode.js';
 import { loadClientSettings } from '../modules/clientVersion.js';
 
 // login.js（クラシックスクリプト）からもアプリ共通ダイアログを利用できるように橋渡しする。
@@ -358,7 +357,6 @@ export async function saveSettings(form, context = getActiveScreenContext()) {
         updateAccountData(updatedUser);
         applyInterfaceTheme(updatedUser.settings?.theme || 'light');
         applyColorTheme(updatedUser.settings || {});
-        applyUserUiMode(updatedUser.settings?.ui_mode);
         applyDataSaverRealtimePreference();
         applyDataSaverButtonState();
         refreshMarkdownContentEditors();
@@ -640,12 +638,6 @@ export async function showSettingsScreen(
                         <option value="light">${t('settings.theme.light')}</option>
                         <option value="dark">${t('settings.theme.dark')}</option>
                     </select>
-                    <label for="setting-ui-mode">${t('settings.ui_mode')}</label>
-                    <select id="setting-ui-mode" class="settings-select nui-input">
-                        <option value="nui">NyaitterUI</option>
-                        <option value="legacy">LegacyUI</option>
-                    </select>
-                    <p class="settings-help-text nui-help-text">${t('settings.ui_mode.help')}</p>
                     <label for="setting-language">${t('settings.language')}</label>
                     <select id="setting-language" class="settings-select nui-input"></select>
                     <p class="settings-help-text nui-help-text">${t('settings.language_help')}</p>
@@ -821,9 +813,6 @@ export async function showSettingsScreen(
         getCurrentUser().settings?.content_editor === 'textarea' ? 'textarea' : 'nyaitter';
     document.getElementById('setting-theme').value =
         getCurrentUser().settings?.theme || 'light';
-    const uiModeSelect = document.getElementById('setting-ui-mode');
-    if (uiModeSelect) uiModeSelect.value = getUiMode();
-
     const languageSelect = document.getElementById('setting-language');
     if (languageSelect) {
         languageSelect.replaceChildren(
@@ -2448,7 +2437,6 @@ export async function showSettingsScreen(
                 return;
             }
             if (control.id === 'setting-theme') applyInterfaceTheme(control.value);
-            if (control.id === 'setting-ui-mode') setUiMode(control.value);
             if (control.id === 'setting-data-saver') applyDataSaverButtonState(control.checked);
             if (control.id === 'setting-show-ranks') {
                 document.dispatchEvent(new CustomEvent('rank-display-preference-change', {

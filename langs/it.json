@@ -293,8 +293,6 @@
   "settings.timestamp.help": "Non si applica alla data di iscrizione mostrata nei profili.",
   "settings.timestamp.relative": "Relativo",
   "settings.top": "Inizio impostazioni",
-  "settings.ui_mode": "Interfaccia",
-  "settings.ui_mode.help": "Scegli il design dell'interfaccia. Le modifiche si applicano subito.",
   "settings.usage.month": "Questo mese",
   "settings.usage.realtime_received": "Ricevuti in tempo reale (questo mese)",
   "settings.usage.realtime_sent": "Inviati in tempo reale (questo mese)",

@@ -293,8 +293,6 @@
   "settings.timestamp.help": "لا ينطبق على تاريخ الانضمام المعروض في الملفات الشخصية.",
   "settings.timestamp.relative": "نسبي",
   "settings.top": "رئيسية الإعدادات",
-  "settings.ui_mode": "الواجهة",
-  "settings.ui_mode.help": "اختر تصميم الواجهة. تُطبق التغييرات على الفور.",
   "settings.usage.month": "هذا الشهر",
   "settings.usage.realtime_received": "المستلم في الوقت الفعلي (هذا الشهر)",
   "settings.usage.realtime_sent": "المرسل في الوقت الفعلي (هذا الشهر)",

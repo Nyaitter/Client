@@ -42,7 +42,6 @@ export function readSettingsForm(form, currentSettings = {}) {
             show_community_notes:
                 form.querySelector('#setting-show-community-notes')?.checked ??
                 (currentSettings.show_community_notes !== false),
-            ui_mode: form.querySelector('#setting-ui-mode')?.value === 'legacy' ? 'legacy' : 'nui',
             theme: form.querySelector('#setting-theme')?.value || 'light',
             color_theme: normalizeColorTheme(form.querySelector('#setting-color-theme')?.value),
             custom_colors: getCustomColorsFromInputs(form),

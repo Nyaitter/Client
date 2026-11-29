@@ -1,6 +1,6 @@
 // タブバーの共通部品。
 // クリックは安定した親要素への委譲で受けるため、タブバーを再描画しても切替が効く。
-// 選択状態は active / is-active を同時に更新し、legacy / nui の両方で表示が一致する。
+// 選択状態は active / is-active を同時に更新し、表示が一致する。
 
 const boundKeys = new WeakMap();
 

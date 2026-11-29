@@ -293,8 +293,6 @@
   "settings.timestamp.help": "Gilt nicht für das in Profilen angezeigte Beitrittsdatum.",
   "settings.timestamp.relative": "Relativ",
   "settings.top": "Einstellungs-Start",
-  "settings.ui_mode": "Oberfläche",
-  "settings.ui_mode.help": "Wähle das Design der Oberfläche. Änderungen wirken sofort.",
   "settings.usage.month": "Dieser Monat",
   "settings.usage.realtime_received": "Echtzeit empfangen (dieser Monat)",
   "settings.usage.realtime_sent": "Echtzeit gesendet (dieser Monat)",

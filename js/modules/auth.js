@@ -8,7 +8,6 @@ import {
 } from '../state.js';
 import { cacheUser, invalidateTimelinePageCache, invalidateDmCaches } from './cache.js';
 import { applyInterfaceTheme } from './theme.js';
-import { applyUserUiMode } from './uiMode.js';
 import { router } from '../router.js';
 import { subscribeToChanges, unsubscribeFromChanges } from './realtime.js';
 import {
@@ -67,7 +66,6 @@ export async function handleLogout(onLogoutComplete) {
         await apiRequest('/server/auth/logout', { method: 'POST' });
         setCurrentUser(null);
         applyInterfaceTheme();
-        applyUserUiMode(null);
         invalidateTimelinePageCache();
         invalidateDmCaches();
         if (typeof onLogoutComplete === 'function') {
@@ -665,8 +663,6 @@ export async function checkSession({
             setCurrentUser(null);
             DOM.loginBanner?.classList.remove('hidden');
             applyInterfaceTheme();
-            // 未ログイン時はユーザー設定を解除し、サーバー既定へフォールバックする。
-            applyUserUiMode(null);
             unsubscribeFromChanges();
             if (typeof onSessionReady === 'function') {
                 await onSessionReady(null);
@@ -679,9 +675,6 @@ export async function checkSession({
 
         setCurrentUser(userData);
         cacheUser(userData);
-        // セッション確定ユーザーの表示UI設定を反映する（テーマ反映と対称）。
-        applyUserUiMode(userData.settings?.ui_mode ?? null);
-
         if (userData.freeze) {
             if (DOM.freezeReason) {
                 DOM.freezeReason.textContent = userData.freeze_reason || (typeof userData.freeze === 'string' ? userData.freeze : t('auth.freeze_reason_default'));
@@ -711,8 +704,7 @@ export async function checkSession({
         setCurrentUser(null);
         DOM.loginBanner?.classList.remove('hidden');
         applyInterfaceTheme();
-        // セッション確認に失敗した場合は未ログイン扱いにし、サーバー既定へ戻す。
-        applyUserUiMode(null);
+        // セッション確認に失敗した場合は未ログイン扱いにする。
         if (typeof onSessionReady === 'function') {
             await onSessionReady(null);
         }

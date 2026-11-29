@@ -293,8 +293,6 @@
   "settings.timestamp.help": "Doesn't apply to the join date shown on profiles.",
   "settings.timestamp.relative": "Relative",
   "settings.top": "Settings home",
-  "settings.ui_mode": "Interface",
-  "settings.ui_mode.help": "Choose the interface design. Changes apply right away.",
   "settings.usage.month": "This month",
   "settings.usage.realtime_received": "Realtime received (this month)",
   "settings.usage.realtime_sent": "Realtime sent (this month)",

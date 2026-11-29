@@ -293,8 +293,6 @@
   "settings.timestamp.help": "不適用於個人資料中顯示的加入日期。",
   "settings.timestamp.relative": "相對時間",
   "settings.top": "設定主頁",
-  "settings.ui_mode": "介面",
-  "settings.ui_mode.help": "選擇介面設計。更改會立即生效。",
   "settings.usage.month": "本月",
   "settings.usage.realtime_received": "即時接收（本月）",
   "settings.usage.realtime_sent": "即時傳送（本月）",

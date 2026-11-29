@@ -3,7 +3,6 @@ import { DOM } from '../dom.js';
 import { ICONS } from '../icons.js';
 import { getCurrentUser, getServerClientLimits, setServerClientLimits } from '../state.js';
 import { apiRequest } from '../api.js';
-import { applyServerUiMode, applyUserUiMode } from '../modules/uiMode.js';
 
 // ルート直下絶対パス (/emoji/neko.svg) ではなく、このモジュール (js/utils/) からの
 // 相対で解決する。プロキシ配下のパス接頭辞を保つ。
@@ -193,10 +192,6 @@ export async function loadServerClientLimits() {
         // 公開UI設定を NyaitterUI に渡す。設定が無くても既定値で動作する。
         globalThis.NyaitterUI?.resetConfig?.();
         globalThis.NyaitterUI?.configure?.(data?.client_config?.ui);
-        // サーバー既定の表示UIを反映する（ユーザー設定があればそちらが優先される）。
-        applyServerUiMode(data?.client_config?.ui?.uiMode);
-        // ログイン済みならアカウント設定 (user.settings.ui_mode) を優先適用する。
-        applyUserUiMode(getCurrentUser()?.settings?.ui_mode);
         setServerClientLimits(data.client_limits);
         applyServerInputLimits(document);
         initServerInputLimitsObserver();

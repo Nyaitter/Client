@@ -293,8 +293,6 @@
   "settings.timestamp.help": "Не применяется к дате регистрации, показанной в профилях.",
   "settings.timestamp.relative": "Относительное",
   "settings.top": "Главная настроек",
-  "settings.ui_mode": "Интерфейс",
-  "settings.ui_mode.help": "Выберите дизайн интерфейса. Изменения применяются сразу.",
   "settings.usage.month": "Этот месяц",
   "settings.usage.realtime_received": "Получено в реальном времени (этот месяц)",
   "settings.usage.realtime_sent": "Отправлено в реальном времени (этот месяц)",
