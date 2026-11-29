@@ -900,13 +900,18 @@ hr.markdown-hr {
 }
 
 .markdown-code-copy {
-    padding: 0.15rem 0.6rem;
+    padding: 0.3rem 0.45rem;
     border: 1px solid rgba(255, 255, 255, 0.25);
     border-radius: 6px;
     background: transparent;
     color: #f8f8f2;
-    font-size: 0.8em;
     cursor: pointer;
+}
+
+.markdown-code-copy svg {
+    display: block;
+    width: 14px;
+    height: 14px;
 }
 
 .markdown-code-copy:hover {

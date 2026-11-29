@@ -1,4 +1,5 @@
 import { t } from './modules/i18n.js';
+import { ICONS } from './icons.js';
 import { detectCodeLanguage, normalizeCodeLanguage } from './modules/codeLanguage.js';
 function escapeHtml(value) {
     return String(value ?? '')
@@ -189,7 +190,7 @@ export function renderLimitedMarkdown(
                     ? normalizeCodeLanguage(fenceInfo)
                     : detectCodeLanguage(codeText);
                 output.push(
-                    `<div class="markdown-code-block"><div class="markdown-code-header" contenteditable="false"><span class="markdown-code-language">${escapeHtml(language.name)}</span><button type="button" class="markdown-code-copy" aria-label="${escapeHtml(t('common.copy'))}">${escapeHtml(t('common.copy'))}</button></div><pre><code>${code}</code></pre></div>`,
+                    `<div class="markdown-code-block"><div class="markdown-code-header" contenteditable="false"><span class="markdown-code-language">${escapeHtml(language.name)}</span><button type="button" class="markdown-code-copy" aria-label="${escapeHtml(t('common.copy'))}" title="${escapeHtml(t('common.copy'))}">${ICONS.copy}</button></div><pre><code>${code}</code></pre></div>`,
                 );
                 index = endIndex + 1;
                 continue;

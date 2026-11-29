@@ -10,7 +10,7 @@ const openCall = async (...args) => (await import('./modules/calls.js')).openCal
 import { t } from './modules/i18n.js';
 
 import { DOM, openImageModal, closeImageModal } from './dom.js';
-import { decorateMenuButtons } from './icons.js';
+import { ICONS, decorateMenuButtons } from './icons.js';
 import { getCurrentUser, getCurrentTimelineTab, getActiveDmId } from './state.js';
 import { router } from './router.js';
 import { clearRealtimeTimelineUpdate } from './modules/cache.js';
@@ -709,11 +709,14 @@ function handleGlobalClick(e) {
             const codeText = codeBlock?.querySelector('pre code')?.textContent || '';
             copyTextToClipboard(codeText)
                 .then(() => {
-                    const originalLabel = copyButton.textContent;
-                    copyButton.textContent = t('common.copied');
+                    copyButton.innerHTML = ICONS.check;
+                    copyButton.setAttribute('aria-label', t('common.copied'));
+                    copyButton.title = t('common.copied');
                     copyButton.classList.add('is-copied');
                     window.setTimeout(() => {
-                        copyButton.textContent = originalLabel;
+                        copyButton.innerHTML = ICONS.copy;
+                        copyButton.setAttribute('aria-label', t('common.copy'));
+                        copyButton.title = t('common.copy');
                         copyButton.classList.remove('is-copied');
                     }, 1500);
                 })
