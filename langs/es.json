@@ -1621,5 +1621,7 @@
   "settings.menu.more_empty": "No hay otros elementos agrupados",
   "stage.role_guest": "Invitado",
   "settings.client.show_more": "Mostrar más",
-  "settings.client.latest_version": "Última versión"
+  "settings.client.latest_version": "Última versión",
+  "settings.client.deprecated": "Obsoleta",
+  "settings.client.deprecated_confirm": "Esta versión está obsoleta. ¿Usarla de todos modos?"
 }

@@ -1621,5 +1621,7 @@
   "settings.menu.more_empty": "لا توجد عناصر مجمعة أخرى",
   "stage.role_guest": "ضيف",
   "settings.client.show_more": "عرض المزيد",
-  "settings.client.latest_version": "أحدث إصدار"
+  "settings.client.latest_version": "أحدث إصدار",
+  "settings.client.deprecated": "مهملة",
+  "settings.client.deprecated_confirm": "هذا الإصدار مهمل. هل تريد استخدامه على أي حال؟"
 }

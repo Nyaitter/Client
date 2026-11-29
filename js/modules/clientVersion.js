@@ -1,4 +1,5 @@
 import { t } from './i18n.js';
+import { showAppConfirm } from '../utils/helpers.js';
 import { createNapPage, ensurePersistentStorage } from '../../nap_modules/nyaitter/nap/client/nap-page.js';
 
 const RELOAD_DELAY_MS = 400;
@@ -74,7 +75,7 @@ function formatDate(value) {
     return `${date.getFullYear()}/${date.getMonth() + 1}/${date.getDate()}`;
 }
 
-function buildVersionRow({ versionId, title, sub, label, latest, description, date, current, disabled, onSelect }) {
+function buildVersionRow({ versionId, title, sub, label, latest, deprecated, description, date, current, disabled, onSelect }) {
     const item = document.createElement('li');
     item.className = 'settings-client-version-row nui-list-item' + (current ? ' settings-client-version-row--current' : '');
     item.setAttribute('data-nui', 'list-item');
@@ -113,6 +114,12 @@ function buildVersionRow({ versionId, title, sub, label, latest, description, da
         chip.textContent = label;
         side.appendChild(chip);
     }
+    if (deprecated) {
+        const chip = document.createElement('span');
+        chip.className = 'settings-client-version-label settings-client-version-label--deprecated';
+        chip.textContent = t('settings.client.deprecated');
+        side.appendChild(chip);
+    }
     if (latest) {
         const chip = document.createElement('span');
         chip.className = 'settings-client-version-label';
@@ -135,6 +142,11 @@ function buildVersionRow({ versionId, title, sub, label, latest, description, da
     if (onSelect) button.addEventListener('click', onSelect);
     item.appendChild(button);
     return item;
+}
+
+async function selectVersion(entry) {
+    if (entry.deprecated && !(await showAppConfirm(t('settings.client.deprecated_confirm')))) return;
+    await switchToVersion(entry);
 }
 
 async function switchToVersion(entry) {
@@ -236,11 +248,12 @@ function appendVersionRows() {
             sub: entry.code ? entry.id.slice(0, 12) : '',
             label: entry.tag || '',
             latest: !!latestEntry && entry.id === latestEntry.id,
+            deprecated: !!entry.deprecated,
             description: entry.description || '',
             date: formatDate(entry.at),
             current: isCurrent,
             disabled: !supported || switching || isCurrent,
-            onSelect: () => void switchToVersion(entry),
+            onSelect: () => void selectVersion(entry),
         }));
     }
     listView.rendered = end;

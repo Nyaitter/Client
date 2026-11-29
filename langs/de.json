@@ -1621,5 +1621,7 @@
   "settings.menu.more_empty": "Keine weiteren gruppierten Elemente",
   "stage.role_guest": "Gast",
   "settings.client.show_more": "Mehr anzeigen",
-  "settings.client.latest_version": "Neueste Version"
+  "settings.client.latest_version": "Neueste Version",
+  "settings.client.deprecated": "Veraltet",
+  "settings.client.deprecated_confirm": "Diese Version ist veraltet. Trotzdem verwenden?"
 }

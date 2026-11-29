@@ -1856,6 +1856,11 @@ body[data-active-screen="settings-screen"] #content-area { flex: 1; min-height: 
     font-weight: 700;
 }
 
+.settings-client-version-label--deprecated {
+    background-color: color-mix(in srgb, var(--warning-color, #f76808) 12%, transparent);
+    color: var(--warning-color, #f76808);
+}
+
 .settings-client-version-list .settings-client-version-row--current {
     background: var(--light-primary-color);
 }
