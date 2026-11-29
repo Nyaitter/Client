@@ -362,6 +362,15 @@ let toastContainer = null;
 const activeToasts = new Set();
 let toastLoopId = null;
 let toastLastTick = 0;
+const TOAST_VIBRATE_MS = 20;
+
+function vibrateForToast(el) {
+    if (isToastDeckMode() && toastContainer?.firstElementChild !== el) return;
+    if (typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') return;
+    try {
+        navigator.vibrate(TOAST_VIBRATE_MS);
+    } catch (_) {}
+}
 
 function isToastDeckMode() {
     return matchesMedia('(max-width: 544px)');
@@ -556,6 +565,7 @@ export function showToast(message, { title, body, items, duration, onClick } = {
     layoutToasts();
     requestAnimationFrame(() => {
         el.classList.add('is-visible');
+        vibrateForToast(el);
         layoutToasts();
     });
     startToastLoop();
