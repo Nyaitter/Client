@@ -3,10 +3,10 @@
  * DM グループの作成・取得・編集・脱退・メッセージ送受信・未読管理などを行います。
  * メンバーの追加はルーム更新（updateRoom の member）、退出は leave で行います。
  */
-export class DmAPI {
-    /** @param {import('../NyaitterClient.js').NyaitterClient} client */
-    constructor(client: import("../NyaitterClient.js").NyaitterClient);
+export declare class DmAPI {
     _client: import("../NyaitterClient.js").NyaitterClient;
+    /** @param {import('../NyaitterClient.js').NyaitterClient} client */
+    constructor(client: import('../NyaitterClient.js').NyaitterClient);
     /**
      * DM の一覧を取得します。
      *

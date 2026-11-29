@@ -1,14 +1,8 @@
 import { t } from './i18n.js';
-import { api, apiRequest } from '../api.js';
+import { cacheUser } from './cache.js';
 import { ICONS } from '../icons.js';
 import { escapeHTML, showAppConfirm } from '../utils/helpers.js';
 import { createUserInvitePicker } from './userInvite.js';
-
-async function request(path, options = {}) {
-    const { data, error } = await apiRequest(`/server/api/calls${path}`, options);
-    if (error) throw error;
-    return data;
-}
 
 const endingStages = new Map();
 export function endStage(stageId, { signal } = {}) {
@@ -17,7 +11,7 @@ export function endStage(stageId, { signal } = {}) {
     const ending = (async () => {
         if (!await showAppConfirm(t('stagemanage.end_confirm'))) return null;
         if (signal?.aborted) return null;
-        return request(`/stages/${encodeURIComponent(id)}`, { method: 'PATCH', body: { status: 'ended' }, signal });
+        return globalThis.NyaitterClientInstance.calls.updateStage(id, { status: 'ended' }, { signal });
     })();
     endingStages.set(id, ending);
     void ending.finally(() => { if (endingStages.get(id) === ending) endingStages.delete(id); }).catch(() => {});
@@ -65,7 +59,7 @@ function bindStageManage(root, stage, stageId, { signal, onUpdated } = {}) {
         try {
             const data = payload.status === 'ended'
                 ? await endStage(stageId, { signal })
-                : await request(`/stages/${encodeURIComponent(stageId)}`, { method: 'PATCH', body: payload, signal });
+                : await globalThis.NyaitterClientInstance.calls.updateStage(stageId, payload, { signal });
             if (!data) return false;
             if (!signal?.aborted) await onUpdated?.(data.stage);
             return true;
@@ -120,11 +114,13 @@ function bindStageManage(root, stage, stageId, { signal, onUpdated } = {}) {
             if (!signal?.aborted && submit) submit.disabled = false;
         };
         if (ids.length) {
-            void api.from('user').select('id, name, handle_id, me, nyaitter_id, icon_data').in('id', ids).signal(signal)
-                .then(({ data: users, error }) => {
+            void globalThis.NyaitterClientInstance.users.getBatch(ids, { signal })
+                .then((data) => {
                     if (signal?.aborted) return;
-                    if (error) throw error;
-                    for (const user of Array.isArray(users) ? users : []) picker.add(user);
+                    for (const user of Array.isArray(data?.users) ? data.users : []) {
+                        cacheUser(user);
+                        picker.add(user);
+                    }
                     finishSpeakerPreload();
                 })
                 .catch(report);
@@ -171,7 +167,7 @@ export async function openStageManageModal(stageId, { onUpdated } = {}) {
     const render = async () => {
         body.innerHTML = '<div class="spinner"></div>';
         let data;
-        try { data = await request(`/stages/${encodeURIComponent(stageId)}`, { signal: controller.signal }); }
+        try { data = await globalThis.NyaitterClientInstance.calls.getStage(stageId, { signal: controller.signal }); }
         catch (error) {
             if (!controller.signal.aborted) body.innerHTML = `<p class="stage-feedback" role="alert">${escapeHTML(error.message)}</p>`;
             return;

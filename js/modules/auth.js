@@ -1,6 +1,5 @@
 import { t } from './i18n.js';
 import { DOM } from '../dom.js';
-import { api, apiRequest } from '../api.js';
 import {
     getCurrentUser,
     setCurrentUser,
@@ -63,7 +62,7 @@ export async function handleLogout(onLogoutComplete) {
         return;
     }
     try {
-        await apiRequest('/server/auth/logout', { method: 'POST' });
+        await globalThis.NyaitterClientInstance.auth.logout();
         setCurrentUser(null);
         applyInterfaceTheme();
         invalidateTimelinePageCache();
@@ -105,8 +104,8 @@ export function setAccountList(accounts) {
 
 export async function refreshAccountList() {
     try {
-        const { data, error } = await apiRequest('/server/auth/accounts');
-        if (error || !Array.isArray(data?.accounts)) {
+        const data = await globalThis.NyaitterClientInstance.auth.getAccounts();
+        if (!Array.isArray(data?.accounts)) {
             return getAccountList();
         }
 
@@ -218,7 +217,7 @@ export function updateFreezeAppealStatus(appeal) {
 
 export async function refreshFreezeAppealStatus() {
     try {
-        const { data } = await apiRequest('/server/auth/freeze/appeal/status');
+        const data = await globalThis.NyaitterClientInstance.appeals.getStatus();
         updateFreezeAppealStatus(data?.appeal || null);
     } catch (_) {}
 }
@@ -260,12 +259,9 @@ export function setupFreezeAppealUi() {
 
         if (errorEl) errorEl.classList.add('hidden');
         try {
-            const { data, error } = await apiRequest('/server/auth/freeze/appeal', {
-                method: 'POST',
-                body: { description },
-            });
-            if (error || !data) {
-                throw new Error(error?.message || t('auth.appeal_send_failed'));
+            const data = await globalThis.NyaitterClientInstance.appeals.create({ description });
+            if (!data) {
+                throw new Error(t('auth.appeal_send_failed'));
             }
             closeFreezeAppealModal();
             updateFreezeAppealStatus(data.appeal);
@@ -363,10 +359,11 @@ export async function openAccountSwitcherModal() {
                     ))
                 )
                     return;
-                const { data: removeResult, error: removeError } =
-                    await apiRequest(
-                        `/server/auth/accounts/${encodeURIComponent(userId)}`,
-                        { method: 'DELETE' },
+                const { data: removeResult, error: removeError } = await globalThis.NyaitterClientInstance.auth
+                    .unlinkAccount(userId)
+                    .then(
+                        (data) => ({ data, error: null }),
+                        (error) => ({ data: null, error }),
                     );
                 if (removeError) {
                     await showAppAlert(
@@ -384,13 +381,12 @@ export async function openAccountSwitcherModal() {
                     const remainingAccounts = await refreshAccountList();
                     if (remainingAccounts.length > 0) {
                         const nextAccount = remainingAccounts[0];
-                        const { error: switchError } = await apiRequest(
-                            '/server/auth/accounts/switch',
-                            {
-                                method: 'POST',
-                                body: { user_id: Number(nextAccount.id) },
-                            },
-                        );
+                        const { error: switchError } = await globalThis.NyaitterClientInstance.auth
+                            .switchAccount({ userId: Number(nextAccount.id) })
+                            .then(
+                                () => ({ error: null }),
+                                (error) => ({ error }),
+                            );
                         if (switchError) {
                             await showAppAlert(
                                 t('auth.account_switch_failed', { message: switchError.message }),
@@ -415,15 +411,13 @@ export async function openAccountSwitcherModal() {
             try {
                 // 切り替え開始前の遅いセッション確認が結果を上書きしないようにする。
                 sessionCheckGeneration += 1;
-                const result = await apiRequest(
-                    automaticImposter
-                        ? `/server/auth/imposters/${encodeURIComponent(userId)}/switch`
-                        : '/server/auth/accounts/switch',
-                    automaticImposter
-                        ? { method: 'POST', body: {} }
-                        : { method: 'POST', body: { user_id: userId } },
+                switchError = await (automaticImposter
+                    ? globalThis.NyaitterClientInstance.auth.switchImposter(userId)
+                    : globalThis.NyaitterClientInstance.auth.switchAccount({ userId })
+                ).then(
+                    () => null,
+                    (error) => error,
                 );
-                switchError = result.error;
                 if (!switchError) {
                     unsubscribeFromChanges();
                     const switchedUser = await checkSession({
@@ -466,8 +460,9 @@ export async function openLoginApprovalModal(approvalRequest) {
     if (typeof approvalRequest === 'string') {
         const approvalId = approvalRequest.trim();
         if (!approvalId) return;
-        const { data, error } = await apiRequest(
-            `/server/auth/login-approvals/${encodeURIComponent(approvalId)}`,
+        const { data, error } = await globalThis.NyaitterClientInstance.auth.getLoginApproval(approvalId).then(
+            (data) => ({ data, error: null }),
+            (error) => ({ data: null, error }),
         );
         if (error || !data?.approval) {
             await showAppAlert(error?.message || t('auth.approval_fetch_failed'));
@@ -508,14 +503,7 @@ export async function openLoginApprovalModal(approvalRequest) {
     const decide = async (action) => {
         showLoading(true);
         try {
-            const { error } = await apiRequest(
-                `/server/auth/login-approvals/${encodeURIComponent(requestData.id)}/decision`,
-                {
-                    method: 'POST',
-                    body: { decision: action },
-                },
-            );
-            if (error) throw error;
+            await globalThis.NyaitterClientInstance.auth.decideLoginApproval(requestData.id, action);
             closeModal();
         } catch (error) {
             console.error('ログイン許可の送信に失敗:', error);
@@ -549,8 +537,9 @@ export async function openAccountRecoveryModal(recoveryRequest) {
     if (typeof recoveryRequest === 'string') {
         const recoveryId = recoveryRequest.trim();
         if (!recoveryId) return;
-        const { data, error } = await apiRequest(
-            `/server/auth/account-recovery/${encodeURIComponent(recoveryId)}`,
+        const { data, error } = await globalThis.NyaitterClientInstance.auth.getAccountRecovery(recoveryId).then(
+            (data) => ({ data, error: null }),
+            (error) => ({ data: null, error }),
         );
         if (error || !data?.recovery) {
             await showAppAlert(error?.message || t('auth.recovery_fetch_failed'));
@@ -621,11 +610,7 @@ export async function openAccountRecoveryModal(recoveryRequest) {
         }
         showLoading(true);
         try {
-            const { data, error } = await apiRequest(
-                `/server/auth/account-recovery/${encodeURIComponent(requestData.id)}/decision`,
-                { method: 'POST', body: { decision: action } },
-            );
-            if (error) throw error;
+            const data = await globalThis.NyaitterClientInstance.auth.decideAccountRecovery(requestData.id, action);
             closeModal();
             if (action === 'approve') {
                 await showAppAlert(t('auth.recovery_approved'));
@@ -655,7 +640,14 @@ export async function checkSession({
     const generation = ++sessionCheckGeneration;
     showLoading(true);
     try {
-        const { data: sessionData, error: sessionError } = await api.auth.getSession();
+        let sessionData = { session: null };
+        let sessionError = null;
+        try {
+            const me = await globalThis.NyaitterClientInstance.auth.getMe({ cache: 'no-store' });
+            sessionData = { session: { user: me?.user ?? null } };
+        } catch (e) {
+            sessionError = e;
+        }
         if (generation !== sessionCheckGeneration) return getCurrentUser();
         const session = sessionData?.session;
 

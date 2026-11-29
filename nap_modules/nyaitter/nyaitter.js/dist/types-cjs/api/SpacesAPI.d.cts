@@ -1,8 +1,8 @@
 /** スペースとチャンネルを操作します。 */
-export class SpacesAPI {
-    /** @param {import('../NyaitterClient.cjs').NyaitterClient} client */
-    constructor(client: import("../NyaitterClient.cjs").NyaitterClient);
+export declare class SpacesAPI {
     _client: import("../NyaitterClient.cjs").NyaitterClient;
+    /** @param {import('../NyaitterClient.cjs').NyaitterClient} client */
+    constructor(client: import('../NyaitterClient.cjs').NyaitterClient);
     /** 音声通話用の接続設定を取得します。 */
     getIceServers(): Promise<any>;
     /** @param {{query?: string, limit?: number, offset?: number}} [options] */
@@ -19,7 +19,7 @@ export class SpacesAPI {
     /** @param {{name: string, visibility: 'public'|'private'|'group', description?: string, groupId?: number|string, iconData?: string, headerImage?: string}} options - group visibility の場合は有効な groupId も必要です */
     create({ name, description, visibility, groupId, iconData, headerImage }?: {
         name: string;
-        visibility: "public" | "private" | "group";
+        visibility: 'public' | 'private' | 'group';
         description?: string;
         groupId?: number | string;
         iconData?: string;
@@ -34,7 +34,7 @@ export class SpacesAPI {
     update(spaceId: number | string, { name, description, visibility, groupId, iconData, headerImage }?: {
         name?: string;
         description?: string;
-        visibility?: "public" | "private" | "group";
+        visibility?: 'public' | 'private' | 'group';
         groupId?: number | string;
         iconData?: string;
         headerImage?: string;
@@ -61,7 +61,7 @@ export class SpacesAPI {
      */
     createChannel(spaceId: number | string, { name, kind }?: {
         name?: string;
-        kind?: "text" | "voice";
+        kind?: 'text' | 'voice';
     }): Promise<any>;
     /**
      * @param {number|string} spaceId
@@ -70,7 +70,7 @@ export class SpacesAPI {
      */
     updateChannel(spaceId: number | string, channelId: number | string, { name, kind }?: {
         name?: string;
-        kind?: "text" | "voice";
+        kind?: 'text' | 'voice';
     }): Promise<any>;
     /**
      * @param {number|string} spaceId

@@ -2,10 +2,10 @@
  * 投稿 API
  * 投稿の作成・取得・編集・削除・いいね・スター・リポスト・検索・トレンドなどを行います。
  */
-export class PostsAPI {
-    /** @param {import('../NyaitterClient.js').NyaitterClient} client */
-    constructor(client: import("../NyaitterClient.js").NyaitterClient);
+export declare class PostsAPI {
     _client: import("../NyaitterClient.js").NyaitterClient;
+    /** @param {import('../NyaitterClient.js').NyaitterClient} client */
+    constructor(client: import('../NyaitterClient.js').NyaitterClient);
     /**
      * 最新投稿一覧を取得します。
      * @param {{tab?: string, limit?: number, offset?: number, beforeId?: number, sinceId?: number, cursor?: string, order?: string}} [params]
@@ -23,7 +23,7 @@ export class PostsAPI {
     getActivity(postId: any): Promise<any>;
     /** 投稿にいいねしたユーザーを取得します。 */
     getLikes(postId: any, { limit }?: {
-        limit?: number;
+        limit?: number | undefined;
     }): Promise<any>;
     /** 投稿を低評価します。 */
     dislike(postId: any): Promise<any>;
@@ -44,7 +44,7 @@ export class PostsAPI {
      * const { posts } = await client.posts.getTimeline({ tab: 'following' });
      */
     getTimeline({ tab, limit, offset, beforeId, cursor }?: {
-        tab?: "foryou" | "following";
+        tab?: 'foryou' | 'following';
         limit?: number;
         offset?: number;
         beforeId?: number;
@@ -143,19 +143,19 @@ export class PostsAPI {
      * @param {string} [params.cursor] - キーセットカーソル
      * @returns {Promise<{ posts: object[], has_more: boolean, next_cursor: any, context?: any, meta?: any }>}
      */
-    getPage({ mode, tab, query, userId, subType, pinId, ids, limit, offset, beforeId, cursor, }?: {
-        mode?: "timeline" | "recommended" | "search" | "profile" | "ids";
-        tab?: "foryou" | "following";
+    getPage({ mode, tab, query, userId, subType, pinId, ids, limit, offset, beforeId, cursor, order, }?: {
+        mode?: 'timeline' | 'recommended' | 'search' | 'profile' | 'ids';
+        tab?: 'foryou' | 'following';
         query?: string;
         userId?: number;
-        subType?: "all" | "posts_only" | "replies_only";
+        subType?: 'all' | 'posts_only' | 'replies_only';
         pinId?: number;
         ids?: number[] | string;
         limit?: number;
         offset?: number;
         beforeId?: number;
         cursor?: string;
-    }): Promise<{
+    }, options: any): Promise<{
         posts: object[];
         has_more: boolean;
         next_cursor: any;
@@ -173,7 +173,7 @@ export class PostsAPI {
      * @returns {Promise<{ ids: number[], has_more: boolean, next_cursor?: string }>}
      */
     getIds({ tab, limit, offset, cursor }?: {
-        tab?: "foryou" | "following";
+        tab?: 'foryou' | 'following';
         limit?: number;
         offset?: number;
         cursor?: string;
@@ -281,7 +281,7 @@ export class PostsAPI {
         announcement?: boolean;
         groupId?: string;
         groupAnnouncement?: boolean;
-        replyControl?: "everyone" | "following" | "mentioned_only";
+        replyControl?: 'everyone' | 'following' | 'mentioned_only';
         postAsUserId?: number;
         scheduledAt?: string | null;
     }): Promise<{
@@ -306,7 +306,7 @@ export class PostsAPI {
         attachments?: Array<object>;
         mask?: boolean;
         lock?: boolean;
-        replyControl?: "everyone" | "following" | "mentioned_only";
+        replyControl?: 'everyone' | 'following' | 'mentioned_only';
     }): Promise<{
         success: boolean;
         queued: boolean;

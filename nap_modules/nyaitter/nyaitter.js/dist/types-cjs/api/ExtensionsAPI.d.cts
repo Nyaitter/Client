@@ -5,10 +5,10 @@
  * 必要なため、メソッドごとに `extensionKey` を渡すか、クライアント初期化時に
  * `extensionKey` オプション（または `client.setExtensionKey()`）で設定します。
  */
-export class ExtensionsAPI {
-    /** @param {import('../NyaitterClient.cjs').NyaitterClient} client */
-    constructor(client: import("../NyaitterClient.cjs").NyaitterClient);
+export declare class ExtensionsAPI {
     _client: import("../NyaitterClient.cjs").NyaitterClient;
+    /** @param {import('../NyaitterClient.cjs').NyaitterClient} client */
+    constructor(client: import('../NyaitterClient.cjs').NyaitterClient);
     /**
      * @internal
      * @param {string} [extensionKey]

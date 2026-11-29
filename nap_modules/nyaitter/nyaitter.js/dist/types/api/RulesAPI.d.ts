@@ -2,10 +2,10 @@
  * コミュニティルール API
  * Nyaitter サーバーの利用規約・ガイドラインを取得します。
  */
-export class RulesAPI {
-    /** @param {import('../NyaitterClient.js').NyaitterClient} client */
-    constructor(client: import("../NyaitterClient.js").NyaitterClient);
+export declare class RulesAPI {
     _client: import("../NyaitterClient.js").NyaitterClient;
+    /** @param {import('../NyaitterClient.js').NyaitterClient} client */
+    constructor(client: import('../NyaitterClient.js').NyaitterClient);
     /**
      * サーバーのコミュニティルール・利用規約を取得します。
      *

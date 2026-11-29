@@ -2,10 +2,10 @@
  * 異議申し立て API
  * 凍結アカウントからの異議申し立ての確認・提出を行います。
  */
-export class AppealsAPI {
-    /** @param {import('../NyaitterClient.cjs').NyaitterClient} client */
-    constructor(client: import("../NyaitterClient.cjs").NyaitterClient);
+export declare class AppealsAPI {
     _client: import("../NyaitterClient.cjs").NyaitterClient;
+    /** @param {import('../NyaitterClient.cjs').NyaitterClient} client */
+    constructor(client: import('../NyaitterClient.cjs').NyaitterClient);
     /**
      * 自分のアカウント凍結に対する異議申し立ての状態を取得します。
      *

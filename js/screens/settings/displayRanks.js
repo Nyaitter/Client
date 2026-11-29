@@ -1,5 +1,4 @@
 import { t } from '../../modules/i18n.js';
-import { api } from '../../api.js';
 
 const RANK_TYPES = Object.freeze(['trust']);
 const TYPE_LABELS = Object.freeze({ trust: 'Trust' });
@@ -83,9 +82,8 @@ export function bindSettingsDisplayRanks(root, context, requestSave) {
         if (loaded || pending || controller.signal.aborted) return;
         pending = true;
         try {
-            const { data, error } = await api.users.status({ signal: controller.signal });
+            const data = await globalThis.NyaitterClientInstance.users.getStatus({ signal: controller.signal, cache: 'no-store' });
             if (controller.signal.aborted || !container.isConnected) return;
-            if (error) throw error;
             if (!validDisplaySettings(data)) return;
             render(data);
             loaded = true;

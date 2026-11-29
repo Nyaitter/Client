@@ -2,10 +2,10 @@
  * ランキング API
  * フォロワー数・投稿数・いいね数・スター数のユーザーランキングを取得します。
  */
-export class RankingAPI {
-    /** @param {import('../NyaitterClient.cjs').NyaitterClient} client */
-    constructor(client: import("../NyaitterClient.cjs").NyaitterClient);
+export declare class RankingAPI {
     _client: import("../NyaitterClient.cjs").NyaitterClient;
+    /** @param {import('../NyaitterClient.cjs').NyaitterClient} client */
+    constructor(client: import('../NyaitterClient.cjs').NyaitterClient);
     /**
      * 自分のランキング順位を取得します。
      *
@@ -45,7 +45,7 @@ export class RankingAPI {
      * const { data } = await client.ranking.get('followers', { limit: 10 });
      * data.forEach((entry) => console.log(`${entry.rank}位: ${entry.name}`));
      */
-    get(type: "followers" | "posts" | "likes" | "stars", { limit }?: {
+    get(type: 'followers' | 'posts' | 'likes' | 'stars', { limit }?: {
         limit?: number;
     }): Promise<{
         data: Array<{

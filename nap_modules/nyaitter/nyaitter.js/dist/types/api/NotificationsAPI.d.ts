@@ -2,10 +2,10 @@
  * 通知 API
  * 通知の取得・作成・既読・クリック状態管理・削除などを行います。
  */
-export class NotificationsAPI {
-    /** @param {import('../NyaitterClient.js').NyaitterClient} client */
-    constructor(client: import("../NyaitterClient.js").NyaitterClient);
+export declare class NotificationsAPI {
     _client: import("../NyaitterClient.js").NyaitterClient;
+    /** @param {import('../NyaitterClient.js').NyaitterClient} client */
+    constructor(client: import('../NyaitterClient.js').NyaitterClient);
     /**
      * 通知一覧を取得します。
      *
@@ -23,7 +23,7 @@ export class NotificationsAPI {
         limit?: number;
         offset?: number;
         since?: string | Date;
-    }): Promise<{
+    }, options: any): Promise<{
         notifications: object[];
         notification_unread_count: number;
     }>;
@@ -92,7 +92,7 @@ export class NotificationsAPI {
      * @example
      * await client.notifications.markAllAsRead();
      */
-    markAllAsRead(): Promise<{
+    markAllAsRead(options: any): Promise<{
         success: boolean;
         notification_unread_count: number;
     }>;

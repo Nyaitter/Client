@@ -2,10 +2,10 @@
  * システム / ユーティリティ API
  * サーバー状態・ヘルスチェック・コミュニティルール・URL カード展開・oEmbed・ナビゲーション集計などの取得を行います。
  */
-export class SystemAPI {
-    /** @param {import('../NyaitterClient.cjs').NyaitterClient} client */
-    constructor(client: import("../NyaitterClient.cjs").NyaitterClient);
+export declare class SystemAPI {
     _client: import("../NyaitterClient.cjs").NyaitterClient;
+    /** @param {import('../NyaitterClient.cjs').NyaitterClient} client */
+    constructor(client: import('../NyaitterClient.cjs').NyaitterClient);
     getStatusResponse(): Promise<Response>;
     /** OpenAPI 仕様を取得します。 */
     getOpenApiSpec(): Promise<any>;
@@ -23,7 +23,7 @@ export class SystemAPI {
      * const status = await client.system.getStatus();
      * console.log('サーバー状態:', status.server, status.database);
      */
-    getStatus(): Promise<import("../models.cjs").ServerStatus>;
+    getStatus(): Promise<import('../models.cjs').ServerStatus>;
     /**
      * サーバーのヘルスチェック状態を取得します。
      *

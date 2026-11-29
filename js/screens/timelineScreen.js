@@ -23,7 +23,7 @@ import { setupTimelinePullToRefresh } from '../modules/theme.js';
 import { loadPostsWithPagination } from '../modules/pagination.js';
 import { showLoading } from '../utils/helpers.js';
 import { positionElementRelativeToAnchor } from '../utils/viewport.js';
-import { apiRequest } from '../api.js';
+
 import {
     saveScrollPosition,
     beginScrollRouteTransition,
@@ -181,13 +181,12 @@ export async function showMainScreen(showScreenFn) {
 
         if (getCurrentUser()) {
             try {
-                const { data, error } = await apiRequest('/server/api/groups/mine?limit=200', {
-                    signal: screenSignal,
-                });
-            if (!error) {
-                    joinedGroups = Array.isArray(data?.groups) ? data.groups : [];
-                    homeTabLimit = Math.max(0, Number(data?.home_tab_limit) || 0);
-                }
+                const data = await globalThis.NyaitterClientInstance.groups.listMine(
+                    { limit: 200 },
+                    { signal: screenSignal },
+                );
+                joinedGroups = Array.isArray(data?.groups) ? data.groups : [];
+                homeTabLimit = Math.max(0, Number(data?.home_tab_limit) || 0);
             } catch (_) {}
             renderTabs(tabsContainer, savedTabs, { joinedGroups, homeTabLimit });
 

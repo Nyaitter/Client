@@ -2,10 +2,10 @@
  * 投票 API
  * 投稿に添付された投票の取得・投票実行を行います。
  */
-export class PollsAPI {
-    /** @param {import('../NyaitterClient.js').NyaitterClient} client */
-    constructor(client: import("../NyaitterClient.js").NyaitterClient);
+export declare class PollsAPI {
     _client: import("../NyaitterClient.js").NyaitterClient;
+    /** @param {import('../NyaitterClient.js').NyaitterClient} client */
+    constructor(client: import('../NyaitterClient.js').NyaitterClient);
     /**
      * 投票データを取得します。
      *

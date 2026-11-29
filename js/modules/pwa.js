@@ -1,5 +1,5 @@
 import { t } from './i18n.js';
-import { apiRequest } from '../api.js';
+
 import {
     getCurrentUser,
     getPwaRegistrationPromise,
@@ -79,7 +79,10 @@ export async function loadPushSettingsState() {
     try {
         const [registration, configResult] = await Promise.all([
             registerPwaServiceWorker(),
-            apiRequest('/server/api/push/config'),
+            globalThis.NyaitterClientInstance.push.getConfig().then(
+                (data) => ({ data, error: null }),
+                (error) => ({ data: null, error }),
+            ),
         ]);
         if (!registration) {
             setPushSettingsUi({
@@ -155,11 +158,7 @@ export async function togglePushSubscription() {
             if (!unsubscribed) {
                 throw new Error(t('pwa.unsubscribe_failed'));
             }
-            const { error } = await apiRequest('/server/api/push/subscriptions', {
-                method: 'DELETE',
-                body: { endpoint },
-            });
-            if (error) throw error;
+            await globalThis.NyaitterClientInstance.push.unsubscribe(endpoint);
             await loadPushSettingsState();
             return;
         }
@@ -179,11 +178,9 @@ export async function togglePushSubscription() {
                 state.config.vapid_public_key,
             ),
         });
-        const { error } = await apiRequest('/server/api/push/subscriptions', {
-            method: 'POST',
-            body: { subscription: subscription.toJSON() },
-        });
-        if (error) {
+        try {
+            await globalThis.NyaitterClientInstance.push.subscribe({ subscription });
+        } catch (error) {
             await subscription.unsubscribe();
             throw error;
         }
@@ -227,9 +224,7 @@ export async function handlePendingPushNotificationOpen() {
     // プッシュ通知を開いたときは自動でその通知を既読(clicked)にする
     if (pushNotificationId) {
         try {
-            await apiRequest(`/server/api/notifications/${encodeURIComponent(String(pushNotificationId))}/clicked`, {
-                method: 'PUT',
-            });
+            await globalThis.NyaitterClientInstance.notifications.markAsClicked(String(pushNotificationId));
         } catch (error) {
             console.warn('[pwa] Failed to auto-mark push notification as clicked:', error);
         }

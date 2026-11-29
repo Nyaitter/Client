@@ -1,23 +1,48 @@
-export class NyaitterClient {
-    /**
-     * @param {object} options
-     * @param {string} options.baseUrl - Nyaitter サーバーの URL
-     * @param {string} [options.token] - Bot トークンまたはアクセストークン
-     * @param {string} [options.extensionKey] - 拡張 API キー（`client.extensions` 用）
-     * @param {typeof fetch} [options.fetch] - カスタム fetch 関数
-     * @param {any} [options.WebSocket] - カスタム WebSocket クラス
-     */
-    constructor({ baseUrl, token, extensionKey, fetch: customFetch, WebSocket: customWebSocket }?: {
-        baseUrl: string;
-        token?: string;
-        extensionKey?: string;
-        fetch?: typeof fetch;
-        WebSocket?: any;
-    });
+/**
+ * NyaitterClient - Nyaitter API を JavaScript から簡単に使うための統合クライアント
+ *
+ * Bot トークンまたは NyaitterAuth アクセストークンを指定して初期化します。
+ *
+ * @example
+ * const client = new NyaitterClient({
+ *   baseUrl: 'https://nyaitter.example.com/server',
+ *   token: 'bot_xxxxxxxxxxxxxxxx',
+ * });
+ *
+ * // 投稿する
+ * await client.posts.create({ content: 'こんにちは！' });
+ */
+import { AuthAPI } from './api/AuthAPI.js';
+import { PostsAPI } from './api/PostsAPI.js';
+import { NotesAPI } from './api/NotesAPI.js';
+import { PollsAPI } from './api/PollsAPI.js';
+import { UsersAPI } from './api/UsersAPI.js';
+import { DmAPI } from './api/DmAPI.js';
+import { CallsAPI } from './api/CallsAPI.js';
+import { SpacesAPI } from './api/SpacesAPI.js';
+import { NotificationsAPI } from './api/NotificationsAPI.js';
+import { GroupsAPI } from './api/GroupsAPI.js';
+import { UploadsAPI } from './api/UploadsAPI.js';
+import { RankingAPI } from './api/RankingAPI.js';
+import { ReportsAPI } from './api/ReportsAPI.js';
+import { AppealsAPI } from './api/AppealsAPI.js';
+import { VerificationAPI } from './api/VerificationAPI.js';
+import { ImpostersAPI } from './api/ImpostersAPI.js';
+import { PushAPI } from './api/PushAPI.js';
+import { RulesAPI } from './api/RulesAPI.js';
+import { UrlCardsAPI } from './api/UrlCardsAPI.js';
+import { OEmbedAPI } from './api/OEmbedAPI.js';
+import { UIAPI } from './api/UIAPI.js';
+import { SystemAPI } from './api/SystemAPI.js';
+import { NyaitterAuthAPI } from './api/NyaitterAuthAPI.js';
+import { ExtensionsAPI } from './api/ExtensionsAPI.js';
+import { TranslateAPI } from './api/TranslateAPI.js';
+import { RealtimeClient } from './RealtimeClient.js';
+export declare class NyaitterClient {
     _baseUrl: string;
     _token: string;
     _extensionKey: string;
-    _fetch: any;
+    _fetch: typeof fetch;
     _WebSocket: any;
     auth: AuthAPI;
     posts: PostsAPI;
@@ -43,6 +68,22 @@ export class NyaitterClient {
     system: SystemAPI;
     nyaitterAuth: NyaitterAuthAPI;
     extensions: ExtensionsAPI;
+    translate: TranslateAPI;
+    /**
+     * @param {object} options
+     * @param {string} options.baseUrl - Nyaitter サーバーの URL
+     * @param {string} [options.token] - Bot トークンまたはアクセストークン
+     * @param {string} [options.extensionKey] - 拡張 API キー（`client.extensions` 用）
+     * @param {typeof fetch} [options.fetch] - カスタム fetch 関数
+     * @param {any} [options.WebSocket] - カスタム WebSocket クラス
+     */
+    constructor({ baseUrl, token, extensionKey, fetch: customFetch, WebSocket: customWebSocket }?: {
+        baseUrl: string;
+        token?: string;
+        extensionKey?: string;
+        fetch?: typeof fetch;
+        WebSocket?: any;
+    });
     /**
      * アクセストークンを設定します。
      * @param {string|null} token
@@ -109,12 +150,16 @@ export class NyaitterClient {
      * @param {any} [options.body] - 送信する JSON ボディ
      * @param {object} [options.query] - URL クエリパラメータ
      * @param {Record<string, string>} [options.headers] - 追加ヘッダー
+     * @param {AbortSignal} [options.signal] - 中断シグナル
+     * @param {string} [options.cache] - fetch のキャッシュ指定
      * @returns {Promise<any>}
      */
-    request(method: string, path: string, { body, query, headers }?: {
+    request(method: string, path: string, { body, query, headers, signal, cache }?: {
         body?: any;
         query?: object;
         headers?: Record<string, string>;
+        signal?: AbortSignal;
+        cache?: string;
     }): Promise<any>;
     /**
      * API リクエストをレスポンス情報付きで送信します。
@@ -128,51 +173,26 @@ export class NyaitterClient {
     requestResponse(methodOrPath: string, pathOrOptions?: string | object, requestOptions?: object): Promise<Response>;
     _parseResponse(response: any): Promise<any>;
     /** @internal */
-    _get(path: any, query: any): Promise<any>;
+    _get(path: any, query: any, options: any): Promise<any>;
     /** @internal */
-    _post(path: any, body: any, query: any): Promise<any>;
+    _post(path: any, body: any, query: any, options: any): Promise<any>;
     /** @internal */
-    _put(path: any, body: any, query: any): Promise<any>;
+    _put(path: any, body: any, query: any, options: any): Promise<any>;
     /** @internal */
-    _patch(path: any, body: any, query: any): Promise<any>;
+    _patch(path: any, body: any, query: any, options: any): Promise<any>;
     /** @internal */
-    _delete(path: any, body: any, query: any): Promise<any>;
+    _delete(path: any, body: any, query: any, options: any): Promise<any>;
 }
 /**
  * Nyaitter API のエラーを表す例外クラスです。
  */
-export class NyaitterError extends Error {
+export declare class NyaitterError extends Error {
+    status: number;
+    data: any;
     /**
      * @param {string} message - エラーメッセージ
      * @param {number} status - HTTP ステータスコード
      * @param {any} data - サーバーからのレスポンスデータ
      */
     constructor(message: string, status: number, data: any);
-    status: number;
-    data: any;
 }
-import { AuthAPI } from './api/AuthAPI.js';
-import { PostsAPI } from './api/PostsAPI.js';
-import { NotesAPI } from './api/NotesAPI.js';
-import { PollsAPI } from './api/PollsAPI.js';
-import { UsersAPI } from './api/UsersAPI.js';
-import { DmAPI } from './api/DmAPI.js';
-import { CallsAPI } from './api/CallsAPI.js';
-import { SpacesAPI } from './api/SpacesAPI.js';
-import { NotificationsAPI } from './api/NotificationsAPI.js';
-import { GroupsAPI } from './api/GroupsAPI.js';
-import { UploadsAPI } from './api/UploadsAPI.js';
-import { RankingAPI } from './api/RankingAPI.js';
-import { ReportsAPI } from './api/ReportsAPI.js';
-import { AppealsAPI } from './api/AppealsAPI.js';
-import { VerificationAPI } from './api/VerificationAPI.js';
-import { ImpostersAPI } from './api/ImpostersAPI.js';
-import { PushAPI } from './api/PushAPI.js';
-import { RulesAPI } from './api/RulesAPI.js';
-import { UrlCardsAPI } from './api/UrlCardsAPI.js';
-import { OEmbedAPI } from './api/OEmbedAPI.js';
-import { UIAPI } from './api/UIAPI.js';
-import { SystemAPI } from './api/SystemAPI.js';
-import { NyaitterAuthAPI } from './api/NyaitterAuthAPI.js';
-import { ExtensionsAPI } from './api/ExtensionsAPI.js';
-import { RealtimeClient } from './RealtimeClient.js';

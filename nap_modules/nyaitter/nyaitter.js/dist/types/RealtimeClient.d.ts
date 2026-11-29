@@ -1,13 +1,35 @@
-export class RealtimeClient {
-    /**
-     * @param {import('./NyaitterClient.js').NyaitterClient} client
-     */
-    constructor(client: import("./NyaitterClient.js").NyaitterClient);
+/**
+ * RealtimeClient - WebSocket でサーバーからのリアルタイムイベントを受け取ります。
+ *
+ * @example
+ * const realtime = client.realtime();
+ *
+ * realtime.on('notification', (notification) => {
+ *   console.log('新着通知:', notification);
+ * });
+ *
+ * realtime.on('dm', ({ dmId, message }) => {
+ *   console.log(`DM (${dmId}):`, message.content);
+ * });
+ *
+ * realtime.on('timelinePost', ({ postId }) => {
+ *   console.log('フォロー中タイムラインに新着:', postId);
+ * });
+ *
+ * realtime.on('spaceMessage', ({ spaceId, message }) => {
+ *   console.log(`スペース (${spaceId}):`, message.content);
+ * });
+ * realtime.subscribeSpace(spaceId);
+ *
+ * await realtime.connect();
+ * // 切断するときは realtime.disconnect()
+ */
+export declare class RealtimeClient {
     _client: import("./NyaitterClient.js").NyaitterClient;
     _ws: any;
     _listeners: Map<any, any>;
-    _pingInterval: number;
-    _reconnectTimer: number;
+    _pingInterval: number | null;
+    _reconnectTimer: number | null;
     _shouldReconnect: boolean;
     _callRoom: {
         kind: "dm" | "stage";
@@ -15,8 +37,13 @@ export class RealtimeClient {
     } | {
         kind: string;
         id: string;
-    };
+    } | null;
     _spaceSubscriptions: Set<any>;
+    _reconnectDelayMs: number | undefined;
+    /**
+     * @param {import('./NyaitterClient.js').NyaitterClient} client
+     */
+    constructor(client: import('./NyaitterClient.js').NyaitterClient);
     /**
      * イベントリスナーを登録します。
      *
@@ -87,7 +114,6 @@ export class RealtimeClient {
         autoReconnect?: boolean;
         reconnectDelayMs?: number;
     }): Promise<void>;
-    _reconnectDelayMs: number;
     /** @internal */
     _connect(): Promise<any>;
     /** @internal */
@@ -151,7 +177,7 @@ export class RealtimeClient {
      * realtime.joinCall({ kind: 'dm', id: 'dm_group_id' });
      */
     joinCall({ kind, id, requestId, muted, camera }?: {
-        kind: "stage" | "dm";
+        kind: 'stage' | 'dm';
         id: string | number;
         requestId?: string;
         muted?: boolean;
@@ -217,7 +243,7 @@ export class RealtimeClient {
      */
     moderateCall({ target, action, kind, id }?: {
         target: string | number;
-        action: "mute" | "camera" | "chat" | "kick" | "pin" | "promote" | "demote";
+        action: 'mute' | 'camera' | 'chat' | 'kick' | 'pin' | 'promote' | 'demote';
         kind?: string | number;
         id?: string | number;
     }): void;

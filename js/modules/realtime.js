@@ -37,7 +37,7 @@ function notifyCallConnectionRestored() {
 let realtimeInterrupted = false;
 const toastedNotificationIds = new Set();
 import { t } from './i18n.js';
-import { apiRequest } from '../api.js';
+
 import { trackRealtimeUsage } from './networkUsage.js';
 import {
     getCurrentUser,
@@ -90,8 +90,13 @@ export function markRealtimeSummaryFresh() {
 export async function refreshNavSummaryFallback() {
     const user = getCurrentUser();
     if (!user) return;
-    const { data: summary, error } = await apiRequest('/server/api/ui/summary');
-    if (error || !summary || !getCurrentUser()) return;
+    let summary = null;
+    try {
+        summary = await globalThis.NyaitterClientInstance.ui.getSummary();
+    } catch {
+        return;
+    }
+    if (!summary || !getCurrentUser()) return;
     getCurrentUser().notification_unread_count = Number(
         summary.notification_unread_count || 0,
     );

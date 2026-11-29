@@ -17,22 +17,7 @@
 // 取得と照合は nap-client が担う。このライブラリは、版の発見・更新確認と、
 // ブラウザの Cache Storage への格納を担当する。
 
-import { createClient, createCacheStorageCache } from './nap-client.js';
-
-// ブラウザのストレージ永続化を求める。許可されると、版のキャッシュが
-// ブラウザの都合で消されにくくなる。現在の状態を返す。
-export async function ensurePersistentStorage() {
-    try {
-        if (typeof navigator === 'undefined' || !navigator.storage) return false;
-        if (typeof navigator.storage.persisted === 'function' && await navigator.storage.persisted()) {
-            return true;
-        }
-        if (typeof navigator.storage.persist !== 'function') return false;
-        return await navigator.storage.persist();
-    } catch (_) {
-        return false;
-    }
-}
+import { createClient } from './nap-client.js';
 
 const MIME_TYPES = {
     '.html': 'text/html; charset=utf-8',
@@ -59,20 +44,9 @@ function typeFor(filePath) {
 }
 
 // 取得結果を、Cache Storage に置くパスの組へ平らにする。本体と構成員が対象。
-// 版マニフェストも記録として一緒に置き、格納済みの版が自分を説明できるようにする。
 function flattenInto(out, prefix, result) {
     for (const [rel, bytes] of Object.entries(result.files || {})) {
         out[prefix + rel] = bytes;
-    }
-    if (result.manifest && result.manifest.files) {
-        const record = {
-            files: result.manifest.files,
-            libraries: result.manifest.libraries || {},
-        };
-        if (result.manifest.externals && Object.keys(result.manifest.externals).length > 0) {
-            record.externals = result.manifest.externals;
-        }
-        out[`${prefix}version-manifest.json`] = new TextEncoder().encode(JSON.stringify(record));
     }
     for (const [ref, lib] of Object.entries(result.libraries || {})) {
         flattenInto(out, `${prefix}nap_modules/${ref}/`, lib);
@@ -84,12 +58,12 @@ export function createNapPage(options = {}) {
     if (!source) {
         throw new Error('source が必要です。<所有者>/<リポジトリ> の形で指定してください。');
     }
-    const client = givenClient || createClient({ rawBase, fetch: fetchImpl, cache: cache || createCacheStorageCache() });
+    const client = givenClient || createClient({ rawBase, fetch: fetchImpl, cache });
     let currentVersionId = options.currentVersionId || null;
 
     // 版の一覧。索引の順。各要素は { id, code, tag, commit, source, at, description }。
-    async function versions({ fresh = false } = {}) {
-        const { entries } = await client.listVersions(source, { fresh });
+    async function versions() {
+        const { entries } = await client.listVersions(source);
         return entries;
     }
 
@@ -210,4 +184,4 @@ export function createNapPage(options = {}) {
     };
 }
 
-export default { createNapPage, ensurePersistentStorage };
+export default { createNapPage };

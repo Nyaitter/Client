@@ -1,7 +1,7 @@
 import { t } from '../modules/i18n.js';
 import { DOM } from '../dom.js';
 import { ICONS } from '../icons.js';
-import { apiRequest } from '../api.js';
+
 import { getAllUsersCache } from '../state.js';
 import {
     getPostDetailCacheKey,
@@ -44,11 +44,11 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
         let threadPayload = forceRefresh ? null : getScreenDataCache(postDetailCacheKey);
         let threadError = null;
         if (!threadPayload) {
-            const result = await apiRequest(
-                `/server/api/posts/${encodeURIComponent(normalizedPostId)}/thread`,
-            );
-            threadPayload = result.data || null;
-            threadError = result.error;
+            try {
+                threadPayload = await globalThis.NyaitterClientInstance.posts.getThread(normalizedPostId);
+            } catch (error) {
+                threadError = error;
+            }
             if (!threadError && threadPayload) {
                 setScreenDataCache(postDetailCacheKey, threadPayload);
             }

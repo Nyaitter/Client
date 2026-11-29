@@ -1,7 +1,7 @@
 import { t } from '../modules/i18n.js';
 import { DOM } from '../dom.js';
 import { ICONS } from '../icons.js';
-import { apiRequest } from '../api.js';
+
 import { escapeHTML, showLoading } from '../utils/helpers.js';
 import { showScreenCompat } from '../screenManager.js';
 import { setupTabbedListView } from '../modules/tabbedView.js';
@@ -46,12 +46,12 @@ export async function showPostActivityScreen(postId, initialTab = 'quotes', opti
         contentDiv.innerHTML = '<div class="spinner" style="margin: 3rem auto;"></div>';
     }
 
-    const fetchTabItems = async (endpoint, cacheKey, shouldForce = false) => {
+    const fetchTabItems = async (fetcher, cacheKey, shouldForce = false) => {
         let cached = shouldForce ? null : getScreenDataCache(cacheKey);
         if (cached) return cached;
-        const { data, error } = await apiRequest(endpoint);
-        if (error || !data) {
-            throw new Error(error || t('activity.fetch_failed'));
+        const data = await fetcher();
+        if (!data) {
+            throw new Error(t('activity.fetch_failed'));
         }
         setScreenDataCache(cacheKey, data);
         return data;
@@ -60,7 +60,7 @@ export async function showPostActivityScreen(postId, initialTab = 'quotes', opti
     try {
         // メタデータおよび初期状態の取得
         const summaryData = await fetchTabItems(
-            `/server/api/posts/${normalizedPostId}/activity`,
+            () => globalThis.NyaitterClientInstance.posts.getActivity(normalizedPostId),
             `${baseCacheKey}_summary`,
             forceRefresh,
         );
@@ -75,7 +75,7 @@ export async function showPostActivityScreen(postId, initialTab = 'quotes', opti
                 emptyText: t('activity.empty_quotes'),
                 fetch: async (shouldForce) => {
                     const d = await fetchTabItems(
-                        `/server/api/posts/${normalizedPostId}/quotes`,
+                        () => globalThis.NyaitterClientInstance.posts.getQuotes(normalizedPostId),
                         `${baseCacheKey}_quotes`,
                         shouldForce,
                     );
@@ -90,7 +90,7 @@ export async function showPostActivityScreen(postId, initialTab = 'quotes', opti
                 emptyText: t('activity.empty_reposts'),
                 fetch: async (shouldForce) => {
                     const d = await fetchTabItems(
-                        `/server/api/posts/${normalizedPostId}/reposts`,
+                        () => globalThis.NyaitterClientInstance.posts.getReposts(normalizedPostId),
                         `${baseCacheKey}_reposts`,
                         shouldForce,
                     );
@@ -108,7 +108,7 @@ export async function showPostActivityScreen(postId, initialTab = 'quotes', opti
                 emptyText: t('activity.empty_likes'),
                 fetch: async (shouldForce) => {
                     const d = await fetchTabItems(
-                        `/server/api/posts/${normalizedPostId}/likes`,
+                        () => globalThis.NyaitterClientInstance.posts.getLikes(normalizedPostId),
                         `${baseCacheKey}_likes`,
                         shouldForce,
                     );

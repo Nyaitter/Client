@@ -11,10 +11,10 @@
  * 3. `exchangeToken()` で認証コードをアクセストークンと交換する
  * 4. 以降はそのトークンで別の `NyaitterClient` を作り、そのユーザーとして API を呼び出せる
  */
-export class NyaitterAuthAPI {
-    /** @param {import('../NyaitterClient.js').NyaitterClient} client */
-    constructor(client: import("../NyaitterClient.js").NyaitterClient);
+export declare class NyaitterAuthAPI {
     _client: import("../NyaitterClient.js").NyaitterClient;
+    /** @param {import('../NyaitterClient.js').NyaitterClient} client */
+    constructor(client: import('../NyaitterClient.js').NyaitterClient);
     getRequest(requestId: any): Promise<any>;
     approve(body: any): Promise<any>;
     deny(body: any): Promise<any>;

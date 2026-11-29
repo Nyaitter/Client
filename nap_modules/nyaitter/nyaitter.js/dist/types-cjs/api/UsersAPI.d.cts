@@ -6,13 +6,13 @@
  * @param {string} [options.baseUrl] - サーバーのベース URL
  * @returns {string} アイコンの URL
  */
-export function getUserIconUrl(user: object | number | string, { baseUrl }?: {
+export declare function getUserIconUrl(user: object | number | string, { baseUrl }?: {
     baseUrl?: string;
 }): string;
-export class UsersAPI {
-    /** @param {import('../NyaitterClient.cjs').NyaitterClient} client */
-    constructor(client: import("../NyaitterClient.cjs").NyaitterClient);
+export declare class UsersAPI {
     _client: import("../NyaitterClient.cjs").NyaitterClient;
+    /** @param {import('../NyaitterClient.cjs').NyaitterClient} client */
+    constructor(client: import('../NyaitterClient.cjs').NyaitterClient);
     /**
      * ユーザーオブジェクトまたはユーザー ID から、適切なアカウントアイコン URL を返します。
      *
@@ -27,22 +27,22 @@ export class UsersAPI {
      * @returns {Promise<{ user: import('../models.cjs').User }>}
      */
     get(userId: number): Promise<{
-        user: import("../models.cjs").User;
+        user: import('../models.cjs').User;
     }>;
     /**
      * ログイン中のユーザー情報を取得します。
      *
      * @returns {Promise<{ user: import('../models.cjs').User, isBot: boolean, tokenType: string }>}
      */
-    getMe(): Promise<{
-        user: import("../models.cjs").User;
+    getMe(options: any): Promise<{
+        user: import('../models.cjs').User;
         isBot: boolean;
         tokenType: string;
     }>;
-    getScheduled(userId: any, { limit, offset }?: {
-        limit?: number;
-        offset?: number;
-    }): Promise<any>;
+    getScheduled(userId: any, { limit, offset }: {
+        limit?: number | undefined;
+        offset?: number | undefined;
+    } | undefined, options: any): Promise<any>;
     /** 管理者専用。対象ユーザーの管理ステータスを取得します。 */
     getUserStatus(userId: any): Promise<any>;
     /** 管理者専用。対象ユーザーの管理ステータスを更新します。 */
@@ -52,7 +52,7 @@ export class UsersAPI {
     prepareAccountDeletion(): Promise<any>;
     deleteAccount(confirmationToken: any): Promise<any>;
     /** @returns {Promise<import('../models.cjs').UserStatus>} */
-    getStatus(): Promise<import("../models.cjs").UserStatus>;
+    getStatus(options: any): Promise<import('../models.cjs').UserStatus>;
     /**
      * 管理者が利用制限を指定・解除します。
      * @param {number|string} userId
@@ -84,7 +84,7 @@ export class UsersAPI {
      * @returns {Promise<{ user: import('../models.cjs').User|null }>}
      */
     getByHandle(handle: string): Promise<{
-        user: import("../models.cjs").User | null;
+        user: import('../models.cjs').User | null;
     }>;
     /**
      * ユーザーを検索します。
@@ -102,7 +102,7 @@ export class UsersAPI {
         offset?: number;
         cursor?: string | null;
     }): Promise<{
-        users: import("../models.cjs").User[];
+        users: import('../models.cjs').User[];
         has_more?: boolean;
         next_cursor?: string | null;
     }>;
@@ -119,7 +119,7 @@ export class UsersAPI {
         limit?: number;
         offset?: number;
     }): Promise<{
-        users: import("../models.cjs").User[];
+        users: import('../models.cjs').User[];
     }>;
     /**
      * 複数のユーザー ID からユーザー情報を一括取得します。
@@ -127,14 +127,14 @@ export class UsersAPI {
      * @param {number[]|string} userIds - ユーザー ID の配列またはカンマ区切り文字列
      * @returns {Promise<{ users: import('../models.cjs').User[] }>}
      */
-    getBatch(userIds: number[] | string): Promise<{
-        users: import("../models.cjs").User[];
+    getBatch(userIds: number[] | string, options: any): Promise<{
+        users: import('../models.cjs').User[];
     }>;
     /**
      * `getBatch()` のエイリアスです。
      */
-    getUsers(userIds: any): Promise<{
-        users: import("../models.cjs").User[];
+    getUsers(userIds: any, options: any): Promise<{
+        users: import('../models.cjs').User[];
     }>;
     /**
      * ユーザーのカウント情報を取得します。
@@ -188,7 +188,7 @@ export class UsersAPI {
      * @returns {Promise<{ posts: object[], has_more: boolean }>}
      */
     getPosts(userId: number, { limit, offset, mode }?: {
-        mode?: "all" | "posts" | "replies";
+        mode?: 'all' | 'posts' | 'replies';
         limit?: number;
         offset?: number;
     }): Promise<{
@@ -207,7 +207,7 @@ export class UsersAPI {
     getLikes(userId: number, { limit, offset }?: {
         limit?: number;
         offset?: number;
-    }): Promise<{
+    }, options: any): Promise<{
         posts: object[];
         has_more: boolean;
     }>;
@@ -223,7 +223,7 @@ export class UsersAPI {
     getStars(userId: number, { limit, offset }?: {
         limit?: number;
         offset?: number;
-    }): Promise<{
+    }, options: any): Promise<{
         posts: object[];
         has_more: boolean;
     }>;
@@ -241,8 +241,8 @@ export class UsersAPI {
         limit?: number;
         offset?: number;
         cursor?: string | null;
-    }): Promise<{
-        followers: import("../models.cjs").User[];
+    }, options: any): Promise<{
+        followers: import('../models.cjs').User[];
         has_more: boolean;
         next_cursor?: string | null;
     }>;
@@ -260,8 +260,8 @@ export class UsersAPI {
         limit?: number;
         offset?: number;
         cursor?: string | null;
-    }): Promise<{
-        following: import("../models.cjs").User[];
+    }, options: any): Promise<{
+        following: import('../models.cjs').User[];
         has_more: boolean;
         next_cursor?: string | null;
     }>;
@@ -346,15 +346,15 @@ export class UsersAPI {
      * @param {import('../models.cjs').UserSettings} [params.settings] - 表示設定を含む設定。表示ランクの各項目は null で解除
      * @returns {Promise<{ user: import('../models.cjs').User }>}
      */
-    updateProfile({ name, me, bio, headerImage, iconData, settings }?: {
+    updateProfile({ name, me, bio, headerImage, iconData, settings, handleId }?: {
         name?: string;
         me?: string;
         bio?: string;
         headerImage?: string;
         iconData?: string;
-        settings?: import("../models.cjs").UserSettings;
+        settings?: import('../models.cjs').UserSettings;
     }): Promise<{
-        user: import("../models.cjs").User;
+        user: import('../models.cjs').User;
     }>;
     /**
      * 管理者専用。ログイン履歴・ログを取得します（通常の認証権限では利用できません）。

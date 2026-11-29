@@ -1,4 +1,3 @@
-import { apiRequest } from '../api.js';
 import { getLanguage, languageName } from './i18n.js';
 import { getCurrentUser } from '../state.js';
 
@@ -114,15 +113,17 @@ export async function translateText(text, { sourceLanguage } = {}) {
         return promise;
     }
     const promise = (async () => {
-        const { data, error } = await apiRequest('/server/api/translate', {
-            method: 'POST',
-            body: {
+        let data = null;
+        try {
+            data = await globalThis.NyaitterClientInstance.translate.translate({
                 text: source,
-                target_language: targetLanguage,
-                ...(sourceLanguage ? { source_language: sourceLanguage } : {}),
-            },
-        });
-        if (error || !data || typeof data.translated_text !== 'string') return null;
+                targetLanguage,
+                ...(sourceLanguage ? { sourceLanguage } : {}),
+            });
+        } catch {
+            return null;
+        }
+        if (!data || typeof data.translated_text !== 'string') return null;
         const result = {
             translatedText: data.translated_text,
             sourceLanguage: data.source_language || sourceLanguage || null,

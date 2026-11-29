@@ -2,14 +2,14 @@
  * 認証 API
  * 現行Serverのプロバイダー認証、ログイン承認、セッション管理などを行います。
  */
-export class AuthAPI {
-    /** @param {import('../NyaitterClient.js').NyaitterClient} client */
-    constructor(client: import("../NyaitterClient.js").NyaitterClient);
+export declare class AuthAPI {
     _client: import("../NyaitterClient.js").NyaitterClient;
-    getProviders(): Promise<any>;
+    /** @param {import('../NyaitterClient.js').NyaitterClient} client */
+    constructor(client: import('../NyaitterClient.js').NyaitterClient);
+    getProviders(options: any): Promise<any>;
     verifyProvider(provider: any, body?: {}): Promise<any>;
     pollLoginApproval(id: any, approvalToken: any): Promise<any>;
-    getLinkedProviders(): Promise<any>;
+    getLinkedProviders(options: any): Promise<any>;
     initiateProvider(provider: any, body?: {}): Promise<any>;
     initiateProviderLink(provider: any, body?: {}): Promise<any>;
     verifyProviderLink(provider: any, body?: {}): Promise<any>;
@@ -58,7 +58,7 @@ export class AuthAPI {
      *
      * @returns {Promise<{ user: object, isBot: boolean, tokenType: string }>}
      */
-    getMe(): Promise<{
+    getMe(options: any): Promise<{
         user: object;
         isBot: boolean;
         tokenType: string;

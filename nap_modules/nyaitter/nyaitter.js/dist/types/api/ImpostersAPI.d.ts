@@ -2,10 +2,10 @@
  * インポスターAPI
  * インポスターの作成・一覧取得・共同運用メンバーの追加/変更/削除・インポスターの削除を行います。
  */
-export class ImpostersAPI {
-    /** @param {import('../NyaitterClient.js').NyaitterClient} client */
-    constructor(client: import("../NyaitterClient.js").NyaitterClient);
+export declare class ImpostersAPI {
     _client: import("../NyaitterClient.js").NyaitterClient;
+    /** @param {import('../NyaitterClient.js').NyaitterClient} client */
+    constructor(client: import('../NyaitterClient.js').NyaitterClient);
     /**
      * 自分がアクセス可能なインポスター一覧を取得します。
      *
@@ -44,7 +44,7 @@ export class ImpostersAPI {
      */
     addMember(imposterId: number, { userId, role }?: {
         userId: number;
-        role?: "operator" | "manager";
+        role?: 'operator' | 'manager';
     }): Promise<{
         imposter: object;
     }>;
@@ -58,7 +58,7 @@ export class ImpostersAPI {
      * @returns {Promise<{ imposter: object }>}
      */
     updateMemberRole(imposterId: number, memberId: number, { role }?: {
-        role: "operator" | "manager";
+        role: 'operator' | 'manager';
     }): Promise<{
         imposter: object;
     }>;

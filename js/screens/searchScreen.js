@@ -1,6 +1,6 @@
 
 import { t } from '../modules/i18n.js';
-import { apiRequest } from '../api.js';
+
 import { DOM } from '../dom.js';
 import {
     getCurrentUser,
@@ -86,10 +86,16 @@ export async function loadSearchTabContent(query, tab) {
     contentDiv.innerHTML = '';
 
     if (tab === 'groups') {
-        const { data, error } = await apiRequest(
-            `/server/api/groups?q=${encodeURIComponent(String(query || ''))}&limit=100`,
-            { signal },
-        );
+        let data = null;
+        let error = null;
+        try {
+            data = await globalThis.NyaitterClientInstance.groups.list(
+                { query: String(query || ''), limit: 100 },
+                { signal },
+            );
+        } catch (e) {
+            error = e;
+        }
         if (searchRequestVersion !== activeSearchRequestVersion || getCurrentSearchTab() !== 'groups') return;
         if (signal?.aborted) return;
         if (error) {

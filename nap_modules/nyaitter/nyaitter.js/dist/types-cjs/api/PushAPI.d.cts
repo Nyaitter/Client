@@ -2,10 +2,10 @@
  * Web Push 通知 API
  * ブラウザプッシュ通知の公開鍵取得・購読登録・購読解除を行います。
  */
-export class PushAPI {
-    /** @param {import('../NyaitterClient.cjs').NyaitterClient} client */
-    constructor(client: import("../NyaitterClient.cjs").NyaitterClient);
+export declare class PushAPI {
     _client: import("../NyaitterClient.cjs").NyaitterClient;
+    /** @param {import('../NyaitterClient.cjs').NyaitterClient} client */
+    constructor(client: import('../NyaitterClient.cjs').NyaitterClient);
     /**
      * Web Push 通知のサーバー設定を取得します。
      *

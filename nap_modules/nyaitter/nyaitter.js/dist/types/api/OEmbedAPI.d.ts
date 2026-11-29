@@ -2,10 +2,10 @@
  * oEmbed API
  * Nyaitter 投稿等の oEmbed 埋め込み用メタデータを取得します。
  */
-export class OEmbedAPI {
-    /** @param {import('../NyaitterClient.js').NyaitterClient} client */
-    constructor(client: import("../NyaitterClient.js").NyaitterClient);
+export declare class OEmbedAPI {
     _client: import("../NyaitterClient.js").NyaitterClient;
+    /** @param {import('../NyaitterClient.js').NyaitterClient} client */
+    constructor(client: import('../NyaitterClient.js').NyaitterClient);
     /**
      * Nyaitter 投稿 URL から oEmbed 埋め込みデータを取得します。
      *

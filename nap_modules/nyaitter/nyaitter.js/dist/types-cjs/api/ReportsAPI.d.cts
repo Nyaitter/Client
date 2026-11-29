@@ -2,10 +2,10 @@
  * 報告API
  * 不適切な投稿やユーザーの通報、および管理者向けモデレーション審査を行います。
  */
-export class ReportsAPI {
-    /** @param {import('../NyaitterClient.cjs').NyaitterClient} client */
-    constructor(client: import("../NyaitterClient.cjs").NyaitterClient);
+export declare class ReportsAPI {
     _client: import("../NyaitterClient.cjs").NyaitterClient;
+    /** @param {import('../NyaitterClient.cjs').NyaitterClient} client */
+    constructor(client: import('../NyaitterClient.cjs').NyaitterClient);
     /** 管理者専用。割当済み通報を取得します（`required` 認証だけでなくServer側admin権限が必要）。
      * @param {{status?: string, limit?: number, offset?: number}} [params]
      */
@@ -35,7 +35,7 @@ export class ReportsAPI {
      * });
      */
     create({ targetKind, targetId, description, postAsUserId }?: {
-        targetKind: "post" | "user";
+        targetKind: 'post' | 'user';
         targetId: number | string;
         description: string;
         postAsUserId?: number;
@@ -92,6 +92,26 @@ export class ReportsAPI {
         note?: string;
         action?: string;
     }): Promise<{
+        success: boolean;
+        report: object;
+    }>;
+    /**
+     * 管理者専用。対象へ直接モデレートを行い、通報として記録します。
+     *
+     * @param {object} body - 対象と実行内容。投稿は `{ postId, actions }`、ユーザーは `{ targetUserId, actions }`
+     * @returns {Promise<{ success: boolean, report: object }>}
+     */
+    moderateDirectly(body?: object): Promise<{
+        success: boolean;
+        report: object;
+    }>;
+    /**
+     * 管理者専用。完了した通報の対応を取り消します。
+     *
+     * @param {number} reportId - 通報 ID
+     * @returns {Promise<{ success: boolean, report: object }>}
+     */
+    undo(reportId: number): Promise<{
         success: boolean;
         report: object;
     }>;

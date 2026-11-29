@@ -3,10 +3,10 @@
  * アカウントの認証マーク申請および本人の審査状況を確認します。
  * 審査管理（管理者側）は ReportsAPI を使います。
  */
-export class VerificationAPI {
-    /** @param {import('../NyaitterClient.js').NyaitterClient} client */
-    constructor(client: import("../NyaitterClient.js").NyaitterClient);
+export declare class VerificationAPI {
     _client: import("../NyaitterClient.js").NyaitterClient;
+    /** @param {import('../NyaitterClient.js').NyaitterClient} client */
+    constructor(client: import('../NyaitterClient.js').NyaitterClient);
     /**
      * 自分の認証バッジ申請の現在の審査ステータスを取得します。
      *

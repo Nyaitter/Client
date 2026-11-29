@@ -2,10 +2,10 @@
  * アップロード / メディア API
  * 画像や添付ファイルのアップロード・ストレージ使用量確認・ファイル削除などを行います。
  */
-export class UploadsAPI {
-    /** @param {import('../NyaitterClient.js').NyaitterClient} client */
-    constructor(client: import("../NyaitterClient.js").NyaitterClient);
+export declare class UploadsAPI {
     _client: import("../NyaitterClient.js").NyaitterClient;
+    /** @param {import('../NyaitterClient.js').NyaitterClient} client */
+    constructor(client: import('../NyaitterClient.js').NyaitterClient);
     /**
      * 直接アップロード先を発行します。
      * @param {object} params
@@ -27,8 +27,8 @@ export class UploadsAPI {
         replaced?: boolean;
     }>;
     uploadPartResponse(uploadId: any, file: any, { contentType, asUserId }?: {
-        contentType?: string;
-        asUserId?: any;
+        asUserId?: null | undefined;
+        contentType?: string | undefined;
     }): Promise<Response>;
     /**
      * 画像などのファイルを Nyaitter サーバーにアップロードします。

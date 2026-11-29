@@ -2,7 +2,11 @@ import { getLanguage, t } from './i18n.js';
 import { autoTranslateEnabled, languageDisplayName, sameLanguage, translateText, whenVisible } from './translate.js';
 import { DOM } from '../dom.js';
 import { ICONS } from '../icons.js';
-import { api, apiRequest } from '../api.js';
+async function fetchDmRoom(dmId) {
+    const data = await globalThis.NyaitterClientInstance.dm.get(dmId);
+    return Array.isArray(data?.dm) ? data.dm[0] || null : null;
+}
+
 import { router } from '../router.js';
 import { rankAvatarAttributes } from './rankAvatarIntegration.js';
 import {
@@ -84,10 +88,7 @@ export async function renderDmMessage(msg, dmId = null, visibleMessages = []) {
     if (msg.attachments && msg.attachments.length > 0) {
         attachmentsHTML += '<div class="attachments-container">';
         for (const attachment of msg.attachments) {
-            const { data: publicUrlData } = api.storage
-                .from('nyaitter')
-                .getPublicUrl(attachment.id);
-            const safeAttachmentUrl = getSafeHttpUrl(publicUrlData?.publicUrl);
+            const safeAttachmentUrl = getSafeHttpUrl(globalThis.NyaitterClientConfig.userFileUrl(attachment.id));
             if (!safeAttachmentUrl) continue;
             const publicURL = escapeHTML(safeAttachmentUrl);
             const previewURL = escapeHTML(
@@ -353,11 +354,11 @@ export function queueRealtimeDmMessage(dmId, message, sender) {
 
 export async function markOpenDmMessageRead(dmId, message) {
     if (Number(message.userid) === Number(getCurrentUser()?.id)) return;
-    const { error } = await apiRequest(
-        `/server/api/dm/${encodeURIComponent(String(dmId))}/read`,
-        { method: 'POST' },
-    );
-    if (error) console.error('リアルタイムDMの既読化に失敗しました:', error);
+    try {
+        await globalThis.NyaitterClientInstance.dm.markAsRead(String(dmId));
+    } catch (error) {
+        console.error('リアルタイムDMの既読化に失敗しました:', error);
+    }
 }
 
 export async function appendRealtimeDmMessage(dmId, message, sender = null) {
@@ -640,10 +641,13 @@ export async function handleDmButtonClick(targetUserId, onOpenConversation = nul
             throw new Error(t('dm.partner_check_failed'));
         }
 
-        const { data, error } = await apiRequest('/server/api/dm', {
-            method: 'POST',
-            body: { member: [normalizedTargetUserId] },
-        });
+        let data = null;
+        let error = null;
+        try {
+            data = await globalThis.NyaitterClientInstance.dm.create({ members: [normalizedTargetUserId] });
+        } catch (e) {
+            error = e;
+        }
         const dmId = data?.dm?.id || data?.id || null;
 
         if (error || !dmId) throw new Error(error?.message || t('dm.start_failed'));
@@ -698,13 +702,10 @@ export async function sendDmMessage(dmId, messageText, attachments = [], onCompl
             created_at: new Date().toISOString(),
         };
 
-        const { error } = await api.rpc('append_to_dm_post', {
-            dm_id_in: dmId,
-            new_message_in: messageObject,
-            request_id: createDmRequestId(),
+        await globalThis.NyaitterClientInstance.dm.sendMessage(dmId, {
+            message: messageObject,
+            requestId: createDmRequestId(),
         });
-
-        if (error) throw error;
 
         invalidateDmCaches(dmId);
         if (typeof onComplete === 'function') {
@@ -713,10 +714,9 @@ export async function sendDmMessage(dmId, messageText, attachments = [], onCompl
     } catch (e) {
         console.error('DM送信エラー:', e);
         if (uploadedFileIds.length > 0) {
-            await apiRequest('/server/api/uploads', {
-                method: 'DELETE',
-                body: { fileIds: uploadedFileIds },
-            }).catch(() => {});
+            await globalThis.NyaitterClientInstance.uploads
+                .delete({ fileIds: uploadedFileIds })
+                .catch(() => {});
         }
         showAppAlert(t('dm.send_failed', { message: e.message || t('post.unknown_error') }));
     } finally {
@@ -728,8 +728,7 @@ export async function handleUpdateDmTitle(dmId, newTitle, onComplete = null) {
     const title = (newTitle || '').trim();
     if (!title) return;
     try {
-        const { error } = await api.from('dm').update({ title }).eq('id', dmId);
-        if (error) throw error;
+        await globalThis.NyaitterClientInstance.dm.updateRoom(dmId, { title });
         invalidateDmCaches(dmId);
         const titleEl = document.querySelector('.dm-header-title');
         if (titleEl) titleEl.innerHTML = getEmoji(escapeHTML(title));
@@ -741,12 +740,11 @@ export async function handleUpdateDmTitle(dmId, newTitle, onComplete = null) {
 
 export async function handleRemoveDmMember(dmId, memberId, onComplete = null) {
     try {
-        const { data: dm } = await api.from('dm').eq('id', dmId).single();
+        const dm = await fetchDmRoom(dmId);
         if (!dm) return;
         const currentMembers = (dm.member || dm.users || []).map(Number);
         const newMembers = currentMembers.filter((id) => Number(id) !== Number(memberId));
-        const { error } = await api.from('dm').update({ member: newMembers }).eq('id', dmId);
-        if (error) throw error;
+        await globalThis.NyaitterClientInstance.dm.updateRoom(dmId, { member: newMembers });
 
         const removedUser = getCachedUser(memberId);
         const name = removedUser?.name || `user${memberId}`;
@@ -760,8 +758,7 @@ export async function handleRemoveDmMember(dmId, memberId, onComplete = null) {
 
 export async function handleSetHostDmMember(dmId, memberId, onComplete = null) {
     try {
-        const { error } = await api.from('dm').update({ host_id: Number(memberId) }).eq('id', dmId);
-        if (error) throw error;
+        await globalThis.NyaitterClientInstance.dm.updateRoom(dmId, { hostId: Number(memberId) });
         const newHost = getCachedUser(memberId);
         const name = newHost?.name || `user${memberId}`;
         invalidateDmCaches(dmId);
@@ -778,15 +775,14 @@ export async function handleAddDmMember(dmId, newMemberId, onComplete = null) {
         return showAppAlert(t('dm.valid_id_required'));
     }
     try {
-        const { data: dm } = await api.from('dm').eq('id', dmId).single();
+        const dm = await fetchDmRoom(dmId);
         if (!dm) return;
         const currentMembers = (dm.member || dm.users || []).map(Number);
         if (currentMembers.includes(numericId)) {
             return showAppAlert(t('dm.already_member'));
         }
         const newMembers = Array.from(new Set([...currentMembers, numericId]));
-        const { error } = await api.from('dm').update({ member: newMembers }).eq('id', dmId);
-        if (error) throw error;
+        await globalThis.NyaitterClientInstance.dm.updateRoom(dmId, { member: newMembers });
 
         const addedUser = getCachedUser(numericId);
         const name = addedUser?.name || `user${numericId}`;
@@ -802,8 +798,7 @@ export async function handleLeaveDm(dmId, onComplete = null) {
     const confirm = await showAppConfirm(t('dm.leave_group_confirm'));
     if (!confirm) return;
     try {
-        const { error } = await api.rpc('leave_dm', { dm_id_in: dmId });
-        if (error) throw error;
+        await globalThis.NyaitterClientInstance.dm.leave(dmId);
 
         invalidateDmCaches(dmId);
         invalidateDmCaches();
@@ -820,8 +815,7 @@ export async function handleDisbandDm(dmId, onComplete = null) {
     const confirm = await showAppConfirm(t('dm.disband_confirm'));
     if (!confirm) return;
     try {
-        const { error } = await api.from('dm').delete().eq('id', dmId);
-        if (error) throw error;
+        await globalThis.NyaitterClientInstance.dm.delete(dmId);
         invalidateDmCaches(dmId);
         invalidateDmCaches();
         DOM.dmManageModal?.classList.add('hidden');
@@ -840,15 +834,21 @@ export async function openDmManageModal(dmId, onComplete = null) {
     showLoading(true);
 
     try {
-        const { data: dm, error } = await api.from('dm').eq('id', dmId).single();
-        if (error || !dm) throw new Error(t('dm.info_fetch_failed'));
+        const dm = await fetchDmRoom(dmId);
+        if (!dm) throw new Error(t('dm.info_fetch_failed'));
 
         const currentUserId = getCurrentUser()?.id;
         const isHost = Number(dm.host_id ?? dm.host) === Number(currentUserId);
         const memberIds = (dm.member || dm.users || []).map(Number);
 
-        const { data: members } = await api.from('user').in('id', memberIds);
-        if (members) cacheUsers(members);
+        const batchData = await globalThis.NyaitterClientInstance.users.getBatch(memberIds).catch(() => null);
+        const members = Array.isArray(batchData?.users) ? batchData.users : null;
+        if (members) {
+            for (const u of members) {
+                if (u && Number.isInteger(Number(u.id))) cacheUser(u);
+            }
+            cacheUsers(members);
+        }
 
         content.innerHTML = `
             <div class="dm-modal-body nui-modal-body">
@@ -930,16 +930,13 @@ export async function openDmManageModal(dmId, onComplete = null) {
                         addResults.innerHTML = '';
                         return;
                     }
-                    const numericId = /^\d+$/.test(query) ? parseInt(query, 10) : null;
-                    const orFilter =
-                        numericId !== null
-                            ? `name.ilike.%${query}%,id.eq.${numericId}`
-                            : `name.ilike.%${query}%`;
-                    const { data: users } = await api
-                        .from('user')
-                        .select('id, name, handle_id, icon_data')
-                        .or(orFilter)
-                        .limit(8);
+                    const searchData = await globalThis.NyaitterClientInstance.users
+                        .search({ query, limit: 8 })
+                        .catch(() => null);
+                    const users = Array.isArray(searchData?.users) ? searchData.users : [];
+                    for (const u of users) {
+                        if (u && Number.isInteger(Number(u.id))) cacheUser(u);
+                    }
                     const candidates = (users || []).filter((u) => !memberIds.includes(Number(u.id)));
                     if (candidates.length > 0) {
                         cacheUsers(candidates);
@@ -1015,9 +1012,9 @@ export async function openDmEditModal(dmId, messageId, onComplete = null) {
         message = cachedPosts.find((m) => String(m.id) === String(messageId));
 
         if (!message) {
-            const { data: dmResult, error } = await api.from('dm').eq('id', dmId).single();
+            const dmResult = await fetchDmRoom(dmId).catch(() => null);
             if (!isActiveDmConversation(dmId)) return;
-            if (error || !dmResult) throw new Error(t('dm.messages_fetch_failed'));
+            if (!dmResult) throw new Error(t('dm.messages_fetch_failed'));
             const fetchedDm = Array.isArray(dmResult) ? dmResult[0] : dmResult;
             const fetchedPosts = Array.isArray(fetchedDm?.post) ? fetchedDm.post : (Array.isArray(fetchedDm?.messages) ? fetchedDm.messages : []);
             message = fetchedPosts.find((m) => String(m.id) === String(messageId));
@@ -1133,10 +1130,7 @@ export async function openDmEditModal(dmId, messageId, onComplete = null) {
 export async function handleUpdateDmMessage(dmId, messageId, newText, onComplete = null) {
     showLoading(true);
     try {
-        const { data, error } = await apiRequest(`/server/api/dm/${encodeURIComponent(String(dmId))}/messages/${encodeURIComponent(String(messageId))}`, {
-            method: 'PATCH', body: JSON.stringify({ content: newText }),
-        });
-        if (error) throw error;
+        const data = await globalThis.NyaitterClientInstance.dm.editMessage(String(dmId), String(messageId), { content: newText });
 
         invalidateDmCaches(dmId);
         await updateRealtimeDmMessage(dmId, data?.message);
@@ -1157,10 +1151,7 @@ export async function handleDeleteDmMessage(dmId, messageId, onComplete = null) 
     showLoading(true);
 
     try {
-        const { error } = await apiRequest(`/server/api/dm/${encodeURIComponent(String(dmId))}/messages/${encodeURIComponent(String(messageId))}`, {
-            method: 'DELETE',
-        });
-        if (error) throw error;
+        await globalThis.NyaitterClientInstance.dm.deleteMessage(String(dmId), String(messageId));
 
         invalidateDmCaches(dmId);
         if (typeof onComplete === 'function') {
@@ -1177,10 +1168,7 @@ export async function handleDeleteDmMessage(dmId, messageId, onComplete = null) 
 export async function handleAcceptDmRequest(dmId, onComplete = null) {
     showLoading(true);
     try {
-        const { error } = await apiRequest(`/server/api/dm/${encodeURIComponent(dmId)}/accept`, {
-            method: 'POST',
-        });
-        if (error) throw error;
+        await globalThis.NyaitterClientInstance.dm.accept(dmId);
 
         invalidateDmCaches(dmId);
         if (typeof onComplete === 'function') await onComplete();
@@ -1197,10 +1185,7 @@ export async function handleDeclineDmRequest(dmId, onComplete = null) {
     showLoading(true);
 
     try {
-        const { error } = await apiRequest(`/server/api/dm/${encodeURIComponent(dmId)}/decline`, {
-            method: 'POST',
-        });
-        if (error) throw error;
+        await globalThis.NyaitterClientInstance.dm.decline(dmId);
 
         invalidateDmCaches(dmId);
         if (typeof onComplete === 'function') await onComplete();

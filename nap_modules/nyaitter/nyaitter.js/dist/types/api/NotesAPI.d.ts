@@ -1,8 +1,8 @@
 /** コミュニティノート API */
-export class NotesAPI {
-    /** @param {import('../NyaitterClient.js').NyaitterClient} client */
-    constructor(client: import("../NyaitterClient.js").NyaitterClient);
+export declare class NotesAPI {
     _client: import("../NyaitterClient.js").NyaitterClient;
+    /** @param {import('../NyaitterClient.js').NyaitterClient} client */
+    constructor(client: import('../NyaitterClient.js').NyaitterClient);
     /**
      * @param {number|string} postId
      * @param {object} params
@@ -19,14 +19,14 @@ export class NotesAPI {
         })[];
         reasons?: string[];
     }): Promise<{
-        note: import("../models.js").CommunityNote;
+        note: import('../models.js').CommunityNote;
     }>;
     /**
      * @param {number|string} postId
      * @returns {Promise<{notes: import('../models.js').CommunityNote[], eligible: boolean}>}
      */
     list(postId: number | string): Promise<{
-        notes: import("../models.js").CommunityNote[];
+        notes: import('../models.js').CommunityNote[];
         eligible: boolean;
     }>;
     /**
@@ -38,7 +38,7 @@ export class NotesAPI {
      */
     listForPosts(postIds: (number | string)[]): Promise<{
         notes_by_post: Record<string, {
-            notes: import("../models.js").CommunityNote[];
+            notes: import('../models.js').CommunityNote[];
             eligible: boolean;
         }>;
         missing_post_ids: number[];
@@ -49,9 +49,9 @@ export class NotesAPI {
      * @returns {Promise<{tags: import('../models.js').NoteReasonTag[]}>}
      */
     getReasonTags({ side }?: {
-        side?: "create" | "positive" | "negative";
+        side?: 'create' | 'positive' | 'negative';
     }): Promise<{
-        tags: import("../models.js").NoteReasonTag[];
+        tags: import('../models.js').NoteReasonTag[];
     }>;
     /**
      * @param {number|string} noteId
@@ -63,7 +63,7 @@ export class NotesAPI {
     rate(noteId: number | string, { helpful, reasons }?: {
         helpful: boolean;
         reasons?: string[];
-    }): Promise<import("../models.js").NoteRatingSummary & {
+    }): Promise<import('../models.js').NoteRatingSummary & {
         reasons: string[];
     }>;
     /**
@@ -79,6 +79,6 @@ export class NotesAPI {
      * @returns {Promise<{note: import('../models.js').CommunityNote}>}
      */
     reEvaluate(noteId: number | string): Promise<{
-        note: import("../models.js").CommunityNote;
+        note: import('../models.js').CommunityNote;
     }>;
 }

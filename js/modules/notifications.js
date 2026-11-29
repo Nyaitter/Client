@@ -1,30 +1,22 @@
 import { t, getLanguage } from './i18n.js';
 import { autoTranslateEnabled, languageDisplayName, sameLanguage, translateText, whenVisible } from './translate.js';
-import { api } from '../api.js';
+
 import { getCurrentUser } from '../state.js';
 import { formatPostTimestamp } from '../utils/helpers.js';
 
 export async function sendNotification(
     to,
     type,
-    post_id = null,
-    reply_id = null,
-    dm_id = null,
-    from_user_id = null,
-    content = null,
+    target = null,
 ) {
-    const senderId = from_user_id ?? getCurrentUser()?.id;
+    const senderId = getCurrentUser()?.id;
     if (!to || !senderId || String(to) === String(senderId)) return;
 
     try {
-        await api.rpc('send_notification', {
-            target_user_id: to,
-            from_user_id: senderId,
-            notification_type: type,
-            related_post_id: post_id,
-            related_reply_id: reply_id,
-            related_dm_id: dm_id,
-            notification_content: content,
+        await globalThis.NyaitterClientInstance.notifications.create({
+            recipientId: to,
+            type,
+            target,
         });
     } catch (error) {
         console.error('通知の送信に失敗しました:', error);

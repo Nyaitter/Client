@@ -1,7 +1,7 @@
 import { t } from '../modules/i18n.js';
 import { DOM } from '../dom.js';
 import { ICONS } from '../icons.js';
-import { api, apiRequest } from '../api.js';
+import { cacheUser } from '../modules/cache.js';
 import {
     getCurrentUser,
     getPostLoadObserver,
@@ -229,22 +229,20 @@ export async function showAdminReportsScreen(showScreenFn = null) {
     const load = async () => {
         renderLoading(contentDiv);
         try {
-            const path = statusTab === 'completed'
-                ? '/server/api/reports/assigned?status=resolved'
-                : '/server/api/reports/assigned';
-            const { data, error } = await apiRequest(path);
-            if (error) throw error;
+            const data = await globalThis.NyaitterClientInstance.reports.listAssigned(
+                statusTab === 'completed' ? { status: 'resolved' } : {},
+            );
             const reports = Array.isArray(data?.reports) ? data.reports : [];
             const groupNames = {};
             const groupIds = [...new Set(reports.map((report) => report.group_id).filter(Boolean))];
             if (groupIds.length > 0) {
-                const { data: mineData } = await apiRequest('/server/api/groups/mine?limit=200');
+                const mineData = await globalThis.NyaitterClientInstance.groups.listMine({ limit: 200 }).catch(() => null);
                 for (const group of Array.isArray(mineData?.groups) ? mineData.groups : []) {
                     if (group?.id && group?.name) groupNames[group.id] = group.name;
                 }
                 for (const groupId of groupIds) {
                     if (groupNames[groupId]) continue;
-                    const { data: groupData } = await apiRequest(`/server/api/groups/${encodeURIComponent(groupId)}`);
+                    const groupData = await globalThis.NyaitterClientInstance.groups.get(groupId).catch(() => null);
                     if (groupData?.group?.name) groupNames[groupId] = groupData.group.name;
                 }
             }
@@ -301,8 +299,7 @@ export async function showAdminReportDetailScreen(reportId, showScreenFn = null)
     renderLoading(contentDiv);
 
     try {
-        const { data, error } = await apiRequest(`/server/api/reports/${normalizedReportId}`);
-        if (error) throw error;
+        const data = await globalThis.NyaitterClientInstance.reports.get(normalizedReportId);
         const report = data?.report;
         if (!report) throw new Error(t('admin.report_not_found'));
         const snapshot = report.target_snapshot || {};
@@ -354,12 +351,9 @@ export async function showAdminReportDetailScreen(reportId, showScreenFn = null)
                     )
                         return;
                     const errorElement = document.getElementById('verification-decision-error');
-                    const { error: decisionError } = await apiRequest(
-                        `/server/api/reports/${Number(report.id)}/resolve`,
-                        {
-                            method: 'POST',
-                            body: { decision },
-                        },
+                    const { error: decisionError } = await globalThis.NyaitterClientInstance.reports.resolve(Number(report.id), { decision }).then(
+                        () => ({ error: null }),
+                        (error) => ({ error }),
                     );
                     if (decisionError) {
                         if (errorElement) {
@@ -427,12 +421,9 @@ export async function showAdminReportDetailScreen(reportId, showScreenFn = null)
                     )
                         return;
                     const errorElement = document.getElementById('appeal-decision-error');
-                    const { error: decisionError } = await apiRequest(
-                        `/server/api/reports/${Number(report.id)}/appeal-decision`,
-                        {
-                            method: 'POST',
-                            body: { decision },
-                        },
+                    const { error: decisionError } = await globalThis.NyaitterClientInstance.reports.resolve(Number(report.id), { decision }).then(
+                        () => ({ error: null }),
+                        (error) => ({ error }),
                     );
                     if (decisionError) {
                         if (errorElement) {
@@ -470,7 +461,7 @@ export async function showAdminReportDetailScreen(reportId, showScreenFn = null)
         const groupRestricted = isGroupReport;
         let groupName = '';
         if (groupId) {
-            const { data: groupData } = await apiRequest(`/server/api/groups/${encodeURIComponent(groupId)}`);
+            const groupData = await globalThis.NyaitterClientInstance.groups.get(groupId).catch(() => null);
             groupName = groupData?.group?.name || '';
         }
 
@@ -577,10 +568,10 @@ export async function showAdminReportDetailScreen(reportId, showScreenFn = null)
 
             const submit = form.querySelector('button[type="submit"]');
             if (submit) submit.disabled = true;
-            const { error: resolveError } = await apiRequest(`/server/api/reports/${Number(report.id)}/resolve`, {
-                method: 'POST',
-                body: { actions },
-            });
+            const { error: resolveError } = await globalThis.NyaitterClientInstance.reports.resolve(Number(report.id), { actions }).then(
+                () => ({ error: null }),
+                (error) => ({ error }),
+            );
             if (submit) submit.disabled = false;
             if (resolveError) {
                 if (errorElement) {
@@ -596,9 +587,9 @@ export async function showAdminReportDetailScreen(reportId, showScreenFn = null)
         document.getElementById('moderation-undo-button')?.addEventListener('click', async () => {
             if (!(await showAppConfirm(t('admin.undo_confirm')))) return;
             const errorElement = document.getElementById('moderation-undo-error');
-            const { error: undoError } = await apiRequest(
-                `/server/api/reports/${Number(report.id)}/undo`,
-                { method: 'POST', body: {} },
+            const { error: undoError } = await globalThis.NyaitterClientInstance.reports.undo(Number(report.id)).then(
+                () => ({ error: null }),
+                (error) => ({ error }),
             );
             if (undoError) {
                 if (errorElement) {
@@ -639,10 +630,13 @@ export async function showAdminLogsScreen(showScreenFn = null) {
     const triggerPreloadNextLogs = (nextPage) => {
         if (!hasMore) return;
         const nextOffset = nextPage * LOGS_PER_PAGE;
-        preloadLogsPromise = api.rpc('get_logs_with_masked_ip', {
-            p_limit: LOGS_PER_PAGE,
-            p_offset: nextOffset,
-        }).catch(() => null);
+        preloadLogsPromise = globalThis.NyaitterClientInstance.users
+            .getLogs({ limit: LOGS_PER_PAGE, offset: nextOffset })
+            .then(
+                (data) => ({ data: data?.logs || [], error: null }),
+                (error) => ({ data: null, error }),
+            )
+            .catch(() => null);
     };
 
     const loadMoreLogs = async () => {
@@ -660,10 +654,12 @@ export async function showAdminLogsScreen(showScreenFn = null) {
                 data = res?.data;
                 error = res?.error;
             } else {
-                const res = await api.rpc('get_logs_with_masked_ip', {
-                    p_limit: LOGS_PER_PAGE,
-                    p_offset: offset,
-                });
+                const res = await globalThis.NyaitterClientInstance.users
+                    .getLogs({ limit: LOGS_PER_PAGE, offset })
+                    .then(
+                        (data) => ({ data: data?.logs || [], error: null }),
+                        (error) => ({ data: null, error }),
+                    );
                 data = res?.data;
                 error = res?.error;
             }
@@ -731,10 +727,16 @@ export async function adminToggleVerify(targetUser) {
     const actionText = newVerifyStatus ? t('settings.verification.title') : t('admin.verify_revoke');
 
     if (await showAppConfirm(t('admin.verify_confirm', { action: actionText }))) {
-        const { error } = await api
-            .from('user')
-            .update({ verify: newVerifyStatus })
-            .eq('id', targetUser.id);
+        const { error } = await globalThis.NyaitterClientInstance.users
+            .updateUser(targetUser.id, { verify: newVerifyStatus })
+            .then(
+                (data) => {
+                    const user = data?.user || data;
+                    if (user && Number.isInteger(Number(user.id))) cacheUser(user);
+                    return { error: null };
+                },
+                (error) => ({ error }),
+            );
         if (error) {
             showAppAlert(t('admin.action_failed', { action: actionText, message: error.message }));
         } else {
@@ -755,10 +757,12 @@ export async function adminToggleShadow(targetUser) {
     const actionText = newShadowStatus ? t('admin.enable') : t('settings.general.disable');
 
     if (await showAppConfirm(t('admin.shadow_confirm', { action: actionText }))) {
-        const { data, error } = await api.rpc('admin_set_status', {
-            p_id: targetUser.id,
-            p_shadow: newShadowStatus,
-        });
+        const { data, error } = await globalThis.NyaitterClientInstance.users
+            .updateUserStatus(targetUser.id, { shadow: newShadowStatus })
+            .then(
+                (data) => ({ data, error: null }),
+                (error) => ({ data: null, error }),
+            );
         if (error) {
             showAppAlert(t('admin.action_failed', { action: actionText, message: error.message }));
         } else {
@@ -834,14 +838,14 @@ export function openReportModal({ targetKind, targetId, targetLabel }) {
         const submit = form.querySelector('button[type="submit"]');
         if (submit) submit.disabled = true;
         errorElement?.classList.add('hidden');
-        const { error } = await apiRequest('/server/api/reports', {
-            method: 'POST',
-            body: {
-                target_kind: targetKind,
-                target_id: targetKind === 'dm' ? String(targetId) : Number(targetId),
-                description: description.value,
-            },
-        });
+        const { error } = await globalThis.NyaitterClientInstance.reports.create({
+            targetKind,
+            targetId: targetKind === 'dm' ? String(targetId) : Number(targetId),
+            description: description.value,
+        }).then(
+            () => ({ error: null }),
+            (error) => ({ error }),
+        );
         if (submit) submit.disabled = false;
         if (error) {
             if (errorElement) {
@@ -912,10 +916,12 @@ export function openModerationModal({ post, user, onDone } = {}) {
         const submit = form.querySelector('button[type="submit"]');
         if (submit) submit.disabled = true;
         errorElement?.classList.add('hidden');
-        const { data, error } = await apiRequest('/server/api/reports/direct', {
-            method: 'POST',
-            body: post ? { postId: Number(post.id), actions } : { targetUserId, actions },
-        });
+        const { data, error } = await globalThis.NyaitterClientInstance.reports.moderateDirectly(
+            post ? { postId: Number(post.id), actions } : { targetUserId, actions },
+        ).then(
+            (data) => ({ data, error: null }),
+            (error) => ({ data: null, error }),
+        );
         if (submit) submit.disabled = false;
         if (error) {
             if (errorElement) {

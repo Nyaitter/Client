@@ -9,13 +9,13 @@
  * @example
  * const url = getGroupIconUrl(group, { baseUrl: 'https://nyaitter.example.com' });
  */
-export function getGroupIconUrl(group: object | string, { baseUrl }?: {
+export declare function getGroupIconUrl(group: object | string, { baseUrl }?: {
     baseUrl?: string;
 }): string;
-export class GroupsAPI {
-    /** @param {import('../NyaitterClient.cjs').NyaitterClient} client */
-    constructor(client: import("../NyaitterClient.cjs").NyaitterClient);
+export declare class GroupsAPI {
     _client: import("../NyaitterClient.cjs").NyaitterClient;
+    /** @param {import('../NyaitterClient.cjs').NyaitterClient} client */
+    constructor(client: import('../NyaitterClient.cjs').NyaitterClient);
     /**
      * グループオブジェクトまたはアイコン文字列から、適切なグループアイコン URL を返します。
      *
@@ -42,7 +42,7 @@ export class GroupsAPI {
         query?: string;
         limit?: number;
         offset?: number;
-    }): Promise<{
+    }, options: any): Promise<{
         groups: object[];
     }>;
     /**
@@ -58,7 +58,7 @@ export class GroupsAPI {
         postAsUserId?: number;
         limit?: number;
         offset?: number;
-    }): Promise<{
+    }, options: any): Promise<{
         groups: object[];
         limit: number;
         offset: number;
@@ -85,7 +85,7 @@ export class GroupsAPI {
      * @param {'accept'|'decline'} decision - 応答判定
      * @returns {Promise<{ success: boolean, group?: object }>}
      */
-    respondInvite(inviteId: string, decision: "accept" | "decline"): Promise<{
+    respondInvite(inviteId: string, decision: 'accept' | 'decline'): Promise<{
         success: boolean;
         group?: object;
     }>;
@@ -126,7 +126,7 @@ export class GroupsAPI {
     create({ name, description, visibility, iconData, headerImage, category }?: {
         name: string;
         description?: string;
-        visibility?: "open" | "open_invite" | "approval" | "closed";
+        visibility?: 'open' | 'open_invite' | 'approval' | 'closed';
         iconData?: string;
         headerImage?: string;
         category?: string;
@@ -148,7 +148,7 @@ export class GroupsAPI {
     update(groupId: string, { name, description, visibility, iconData, headerImage }?: {
         name?: string;
         description?: string;
-        visibility?: "open" | "open_invite" | "approval" | "closed";
+        visibility?: 'open' | 'open_invite' | 'approval' | 'closed';
         iconData?: string;
         headerImage?: string;
     }): Promise<{
@@ -226,7 +226,7 @@ export class GroupsAPI {
      * @param {'approve'|'decline'} decision - 判定
      * @returns {Promise<{ join_request: object }>}
      */
-    respondJoinRequest(groupId: string, requestId: string, decision: "approve" | "decline"): Promise<{
+    respondJoinRequest(groupId: string, requestId: string, decision: 'approve' | 'decline'): Promise<{
         join_request: object;
     }>;
     /**
@@ -294,7 +294,7 @@ export class GroupsAPI {
      * @returns {Promise<{ members: object[] }>}
      */
     getMembers(groupId: string, { status, limit, offset }?: {
-        status?: "active" | "pending" | "invited" | "banned";
+        status?: 'active' | 'pending' | 'invited' | 'banned';
         limit?: number;
         offset?: number;
     }): Promise<{
@@ -355,7 +355,7 @@ export class GroupsAPI {
         subType?: string;
         order?: string;
         mode?: string;
-    }): Promise<{
+    }, options: any): Promise<{
         posts: object[];
         has_next: boolean;
         next_cursor: any;

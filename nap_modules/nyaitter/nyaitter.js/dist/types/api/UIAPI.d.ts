@@ -2,10 +2,10 @@
  * UI / ナビゲーション集計 API
  * ナビゲーション用の未読カウントサマリーやテーマ設定等の取得を行います。
  */
-export class UIAPI {
-    /** @param {import('../NyaitterClient.js').NyaitterClient} client */
-    constructor(client: import("../NyaitterClient.js").NyaitterClient);
+export declare class UIAPI {
     _client: import("../NyaitterClient.js").NyaitterClient;
+    /** @param {import('../NyaitterClient.js').NyaitterClient} client */
+    constructor(client: import('../NyaitterClient.js').NyaitterClient);
     /**
      * ナビゲーション表示用の未読カウントサマリーを取得します。
      *

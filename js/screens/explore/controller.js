@@ -1,6 +1,6 @@
 import { bindAdvancedSearch, renderAdvancedSearchButton } from '../searchScreen.js';
 import { DOM } from '../../dom.js';
-import { apiRequest } from '../../api.js';
+
 import { initTabGroup } from '../../modules/tabSwipe.js';
 import { getActiveScreenContext } from '../../screenManager.js';
 
@@ -69,9 +69,9 @@ export async function mountExploreScreen(showScreenFn) {
 
     try {
         if (!trendsRequest) {
-            const request = apiRequest('/server/api/posts/trending-hashtags?limit=30')
-                .then(({ data: responseData, error }) => {
-                    if (error) throw error;
+            const request = globalThis.NyaitterClientInstance.posts
+                .getTrendingHashtags({ limit: 30 })
+                .then((responseData) => {
                     const allTrends = Array.isArray(responseData?.trends)
                         ? responseData.trends
                         : (Array.isArray(responseData) ? responseData : []);

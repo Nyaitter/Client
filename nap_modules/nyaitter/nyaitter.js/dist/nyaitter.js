@@ -42,6 +42,7 @@ var Nyaitter = (() => {
     RulesAPI: () => RulesAPI,
     SpacesAPI: () => SpacesAPI,
     SystemAPI: () => SystemAPI,
+    TranslateAPI: () => TranslateAPI,
     UIAPI: () => UIAPI,
     UploadsAPI: () => UploadsAPI,
     UrlCardsAPI: () => UrlCardsAPI,
@@ -57,8 +58,8 @@ var Nyaitter = (() => {
     constructor(client) {
       this._client = client;
     }
-    getProviders() {
-      return this._client._get("/auth/providers");
+    getProviders(options) {
+      return this._client._get("/auth/providers", void 0, options);
     }
     verifyProvider(provider, body = {}) {
       return this._client._post(`/auth/${encodeURIComponent(provider)}/verify`, body);
@@ -66,8 +67,8 @@ var Nyaitter = (() => {
     pollLoginApproval(id, approvalToken) {
       return this._client._post(`/auth/login-approvals/${encodeURIComponent(id)}/poll`, { approval_token: approvalToken });
     }
-    getLinkedProviders() {
-      return this._client._get("/auth/linked-providers");
+    getLinkedProviders(options) {
+      return this._client._get("/auth/linked-providers", void 0, options);
     }
     initiateProvider(provider, body = {}) {
       return this._client._post(`/auth/${encodeURIComponent(provider)}/initiate`, body);
@@ -185,8 +186,8 @@ var Nyaitter = (() => {
      *
      * @returns {Promise<{ user: object, isBot: boolean, tokenType: string }>}
      */
-    getMe() {
-      return this._client._get("/auth/me");
+    getMe(options) {
+      return this._client._get("/auth/me", void 0, options);
     }
     /**
      * 連携されているサブアカウント一覧を取得します。
@@ -377,8 +378,9 @@ var Nyaitter = (() => {
       limit = 30,
       offset = 0,
       beforeId,
-      cursor
-    } = {}) {
+      cursor,
+      order
+    } = {}, options) {
       return this._client._get("/posts/page", {
         mode,
         tab,
@@ -390,8 +392,9 @@ var Nyaitter = (() => {
         limit,
         offset,
         before_id: beforeId,
+        order,
         ...cursor !== void 0 && cursor !== null ? { cursor } : {}
-      });
+      }, options);
     }
     /**
      * タイムラインの投稿 ID 一覧のみを軽量に取得します。
@@ -818,11 +821,11 @@ var Nyaitter = (() => {
      *
      * @returns {Promise<{ user: import('../models.js').User, isBot: boolean, tokenType: string }>}
      */
-    getMe() {
-      return this._client._get("/auth/me");
+    getMe(options) {
+      return this._client._get("/auth/me", void 0, options);
     }
-    getScheduled(userId, { limit = 30, offset = 0 } = {}) {
-      return this._client._get(`/users/${encodeURIComponent(userId)}/scheduled`, { limit, offset });
+    getScheduled(userId, { limit = 30, offset = 0 } = {}, options) {
+      return this._client._get(`/users/${encodeURIComponent(userId)}/scheduled`, { limit, offset }, options);
     }
     /** 管理者専用。対象ユーザーの管理ステータスを取得します。 */
     getUserStatus(userId) {
@@ -843,8 +846,8 @@ var Nyaitter = (() => {
       return this._client._delete("/users/me/account", { confirmation_token: confirmationToken });
     }
     /** @returns {Promise<import('../models.js').UserStatus>} */
-    getStatus() {
-      return this._client._get("/users/me/status");
+    getStatus(options) {
+      return this._client._get("/users/me/status", void 0, options);
     }
     /**
      * 管理者が利用制限を指定・解除します。
@@ -928,15 +931,15 @@ var Nyaitter = (() => {
      * @param {number[]|string} userIds - ユーザー ID の配列またはカンマ区切り文字列
      * @returns {Promise<{ users: import('../models.js').User[] }>}
      */
-    getBatch(userIds) {
+    getBatch(userIds, options) {
       const ids = Array.isArray(userIds) ? userIds.join(",") : userIds;
-      return this._client._get("/users", { ids });
+      return this._client._get("/users", { ids }, options);
     }
     /**
      * `getBatch()` のエイリアスです。
      */
-    getUsers(userIds) {
-      return this.getBatch(userIds);
+    getUsers(userIds, options) {
+      return this.getBatch(userIds, options);
     }
     /**
      * ユーザーのカウント情報を取得します。
@@ -997,8 +1000,8 @@ var Nyaitter = (() => {
      * @param {number} [params.offset=0] - 取得開始位置
      * @returns {Promise<{ posts: object[], has_more: boolean }>}
      */
-    getLikes(userId, { limit = 30, offset = 0 } = {}) {
-      return this._client._get(`/users/${encodeURIComponent(userId)}/likes`, { limit, offset });
+    getLikes(userId, { limit = 30, offset = 0 } = {}, options) {
+      return this._client._get(`/users/${encodeURIComponent(userId)}/likes`, { limit, offset }, options);
     }
     /**
      * ユーザーがスターした投稿一覧を取得します。
@@ -1009,8 +1012,8 @@ var Nyaitter = (() => {
      * @param {number} [params.offset=0] - 取得開始位置
      * @returns {Promise<{ posts: object[], has_more: boolean }>}
      */
-    getStars(userId, { limit = 30, offset = 0 } = {}) {
-      return this._client._get(`/users/${encodeURIComponent(userId)}/stars`, { limit, offset });
+    getStars(userId, { limit = 30, offset = 0 } = {}, options) {
+      return this._client._get(`/users/${encodeURIComponent(userId)}/stars`, { limit, offset }, options);
     }
     /**
      * ユーザーのフォロワー一覧を取得します。
@@ -1022,12 +1025,12 @@ var Nyaitter = (() => {
      * @param {string|null} [params.cursor=null] - ページネーションカーソル
      * @returns {Promise<{ followers: import('../models.js').User[], has_more: boolean, next_cursor?: string|null }>}
      */
-    getFollowers(userId, { limit = 20, offset = 0, cursor = null } = {}) {
+    getFollowers(userId, { limit = 20, offset = 0, cursor = null } = {}, options) {
       return this._client._get(`/users/${encodeURIComponent(userId)}/followers`, {
         limit,
         offset: cursor ? void 0 : offset,
         cursor: cursor || void 0
-      });
+      }, options);
     }
     /**
      * ユーザーのフォロー中一覧を取得します。
@@ -1039,12 +1042,12 @@ var Nyaitter = (() => {
      * @param {string|null} [params.cursor=null] - ページネーションカーソル
      * @returns {Promise<{ following: import('../models.js').User[], has_more: boolean, next_cursor?: string|null }>}
      */
-    getFollowing(userId, { limit = 20, offset = 0, cursor = null } = {}) {
+    getFollowing(userId, { limit = 20, offset = 0, cursor = null } = {}, options) {
       return this._client._get(`/users/${encodeURIComponent(userId)}/following`, {
         limit,
         offset: cursor ? void 0 : offset,
         cursor: cursor || void 0
-      });
+      }, options);
     }
     /**
      * ユーザーの固定投稿 ID を取得します。
@@ -1114,14 +1117,15 @@ var Nyaitter = (() => {
      * @param {import('../models.js').UserSettings} [params.settings] - 表示設定を含む設定。表示ランクの各項目は null で解除
      * @returns {Promise<{ user: import('../models.js').User }>}
      */
-    updateProfile({ name, me, bio, headerImage, iconData, settings } = {}) {
+    updateProfile({ name, me, bio, headerImage, iconData, settings, handleId } = {}) {
       return this._client._put("/users/me", {
         name,
         me,
         bio,
         header_image: headerImage,
         icon_data: iconData,
-        settings
+        settings,
+        handle_id: handleId
       });
     }
     /**
@@ -1340,8 +1344,8 @@ var Nyaitter = (() => {
      * @example
      * const { stages } = await client.calls.listStages({ query: '雑談' });
      */
-    listStages({ query, offset = 0 } = {}) {
-      return this._client._get("/calls/stages", { query, offset });
+    listStages({ query, offset = 0 } = {}, options) {
+      return this._client._get("/calls/stages", { query, offset }, options);
     }
     /**
      * ステージを開始、または未来の日時で予約します。
@@ -1401,8 +1405,8 @@ var Nyaitter = (() => {
      * @example
      * const info = await client.calls.getStage(stage.id);
      */
-    getStage(id) {
-      return this._client._get(`/calls/stages/${encodeURIComponent(id)}`);
+    getStage(id, options) {
+      return this._client._get(`/calls/stages/${encodeURIComponent(id)}`, void 0, options);
     }
     /**
      * ステージの状態・スピーカー・招待・ゲスト参加設定を更新します（ホストのみ）。
@@ -1418,13 +1422,13 @@ var Nyaitter = (() => {
      * @param {boolean} [params.allowGuestJoin]
      * @returns {Promise<{ stage: object }>}
      */
-    updateStage(id, { status, speaker_ids, speakerIds, invite_ids, inviteIds, allow_guest_join, allowGuestJoin } = {}) {
+    updateStage(id, { status, speaker_ids, speakerIds, invite_ids, inviteIds, allow_guest_join, allowGuestJoin } = {}, options) {
       return this._client._patch(`/calls/stages/${encodeURIComponent(id)}`, {
         status,
         speaker_ids: speaker_ids !== void 0 ? speaker_ids : speakerIds,
         invite_ids: invite_ids !== void 0 ? invite_ids : inviteIds,
         allow_guest_join: allow_guest_join !== void 0 ? allow_guest_join : allowGuestJoin
-      });
+      }, void 0, options);
     }
     /**
      * 未ログインのゲストとしてステージに参加するためのセッションを発行します。
@@ -1600,12 +1604,12 @@ var Nyaitter = (() => {
      * const { notifications, notification_unread_count } = await client.notifications.list();
      * console.log(`未読: ${notification_unread_count} 件`);
      */
-    list({ limit = 50, offset = 0, since } = {}) {
+    list({ limit = 50, offset = 0, since } = {}, options) {
       return this._client._get("/notifications", {
         limit,
         offset,
         since: since instanceof Date ? since.toISOString() : since
-      });
+      }, options);
     }
     /**
      * 未読の通知件数を取得します。
@@ -1667,8 +1671,8 @@ var Nyaitter = (() => {
      * @example
      * await client.notifications.markAllAsRead();
      */
-    markAllAsRead() {
-      return this._client._put("/notifications/read-all", {});
+    markAllAsRead(options) {
+      return this._client._put("/notifications/read-all", {}, void 0, options);
     }
     /**
      * すべての通知をクリック済みにします。
@@ -1733,8 +1737,8 @@ var Nyaitter = (() => {
      * @example
      * const { groups } = await client.groups.list({ query: 'プログラミング' });
      */
-    list({ query, limit = 20, offset = 0 } = {}) {
-      return this._client._get("/groups", { query, limit, offset });
+    list({ query, limit = 20, offset = 0 } = {}, options) {
+      return this._client._get("/groups", { query, limit, offset }, options);
     }
     /**
      * 自分が所属しているグループ一覧を取得します。
@@ -1745,11 +1749,11 @@ var Nyaitter = (() => {
      * @param {number} [params.offset=0] - 取得開始位置
      * @returns {Promise<{ groups: object[], limit: number, offset: number }>}
      */
-    listMine({ postAsUserId, limit = 50, offset = 0 } = {}) {
+    listMine({ postAsUserId, limit = 50, offset = 0 } = {}, options) {
       return this._client._get("/groups/mine", {
         limit,
         offset
-      });
+      }, options);
     }
     /**
      * 自分に届いているグループ招待一覧を取得します。
@@ -2024,7 +2028,7 @@ var Nyaitter = (() => {
      * @param {string} [params.mode]
      * @returns {Promise<{ posts: object[], has_next: boolean, next_cursor: any }>}
      */
-    getPosts(groupId, { limit = 30, offset = 0, beforeId, cursor, authorId, subType, order, mode } = {}) {
+    getPosts(groupId, { limit = 30, offset = 0, beforeId, cursor, authorId, subType, order, mode } = {}, options) {
       return this._client._get(`/groups/${encodeURIComponent(groupId)}/posts`, {
         limit,
         offset,
@@ -2034,7 +2038,7 @@ var Nyaitter = (() => {
         order,
         mode,
         ...cursor !== void 0 && cursor !== null ? { cursor } : {}
-      });
+      }, options);
     }
   };
 
@@ -2324,6 +2328,24 @@ var Nyaitter = (() => {
         note,
         action
       });
+    }
+    /**
+     * 管理者専用。対象へ直接モデレートを行い、通報として記録します。
+     *
+     * @param {object} body - 対象と実行内容。投稿は `{ postId, actions }`、ユーザーは `{ targetUserId, actions }`
+     * @returns {Promise<{ success: boolean, report: object }>}
+     */
+    moderateDirectly(body = {}) {
+      return this._client._post("/reports/direct", body);
+    }
+    /**
+     * 管理者専用。完了した通報の対応を取り消します。
+     *
+     * @param {number} reportId - 通報 ID
+     * @returns {Promise<{ success: boolean, report: object }>}
+     */
+    undo(reportId) {
+      return this._client._post(`/reports/${encodeURIComponent(reportId)}/undo`, {});
     }
   };
 
@@ -2891,6 +2913,42 @@ var Nyaitter = (() => {
         headers: { ...this._headers(extensionKey), Authorization: `Bearer ${accessToken}` },
         body: {}
       });
+    }
+  };
+
+  // src/api/TranslateAPI.js
+  var TranslateAPI = class {
+    /** @param {import('../NyaitterClient.js').NyaitterClient} client */
+    constructor(client) {
+      this._client = client;
+    }
+    /**
+     * テキストを翻訳します。
+     *
+     * @param {object} params
+     * @param {string} params.text - 翻訳するテキスト
+     * @param {string} params.targetLanguage - 翻訳先の言語コード
+     * @param {string} [params.sourceLanguage] - 翻訳元の言語コード。省略時は自動で判定されます
+     * @returns {Promise<{ translated_text: string, source_language: string|null, target_language: string, cached: boolean }>}
+     */
+    translate({ text, targetLanguage, sourceLanguage } = {}) {
+      const body = { text, target_language: targetLanguage };
+      if (sourceLanguage) body.source_language = sourceLanguage;
+      return this._client._post("/translate", body);
+    }
+    /**
+     * 複数のテキストをまとめて翻訳します。
+     *
+     * @param {object} params
+     * @param {string[]} params.texts - 翻訳するテキストの配列
+     * @param {string} params.targetLanguage - 翻訳先の言語コード
+     * @param {string} [params.sourceLanguage] - 翻訳元の言語コード。省略時は自動で判定されます
+     * @returns {Promise<{ translations: object[] }>}
+     */
+    translateMany({ texts, targetLanguage, sourceLanguage } = {}) {
+      const body = { texts, target_language: targetLanguage };
+      if (sourceLanguage) body.source_language = sourceLanguage;
+      return this._client._post("/translate", body);
     }
   };
 
@@ -3502,6 +3560,7 @@ var Nyaitter = (() => {
       this.system = new SystemAPI(this);
       this.nyaitterAuth = new NyaitterAuthAPI(this);
       this.extensions = new ExtensionsAPI(this);
+      this.translate = new TranslateAPI(this);
     }
     /**
      * アクセストークンを設定します。
@@ -3578,10 +3637,12 @@ var Nyaitter = (() => {
      * @param {any} [options.body] - 送信する JSON ボディ
      * @param {object} [options.query] - URL クエリパラメータ
      * @param {Record<string, string>} [options.headers] - 追加ヘッダー
+     * @param {AbortSignal} [options.signal] - 中断シグナル
+     * @param {string} [options.cache] - fetch のキャッシュ指定
      * @returns {Promise<any>}
      */
-    async request(method, path, { body, query, headers = {} } = {}) {
-      const response = await this.requestResponse(method, path, { body, query, headers });
+    async request(method, path, { body, query, headers = {}, signal, cache } = {}) {
+      const response = await this.requestResponse(method, path, { body, query, headers, signal, cache });
       const data = await this._parseResponse(response);
       if (!response.ok) {
         const message = typeof data === "object" && (data?.error || data?.message) || `HTTP ${response.status} ${response.statusText || ""}`.trim();
@@ -3662,24 +3723,24 @@ var Nyaitter = (() => {
       return data;
     }
     /** @internal */
-    _get(path, query) {
-      return this.request("GET", path, { query });
+    _get(path, query, options) {
+      return this.request("GET", path, { query, ...options });
     }
     /** @internal */
-    _post(path, body, query) {
-      return this.request("POST", path, { body, query });
+    _post(path, body, query, options) {
+      return this.request("POST", path, { body, query, ...options });
     }
     /** @internal */
-    _put(path, body, query) {
-      return this.request("PUT", path, { body, query });
+    _put(path, body, query, options) {
+      return this.request("PUT", path, { body, query, ...options });
     }
     /** @internal */
-    _patch(path, body, query) {
-      return this.request("PATCH", path, { body, query });
+    _patch(path, body, query, options) {
+      return this.request("PATCH", path, { body, query, ...options });
     }
     /** @internal */
-    _delete(path, body, query) {
-      return this.request("DELETE", path, { body, query });
+    _delete(path, body, query, options) {
+      return this.request("DELETE", path, { body, query, ...options });
     }
   };
   var NyaitterError = class extends Error {

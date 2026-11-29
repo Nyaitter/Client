@@ -1,5 +1,4 @@
 import { t } from '../modules/i18n.js';
-import { apiRequest } from '../api.js';
 import { DOM } from '../dom.js';
 import { ICONS } from '../icons.js';
 import { getCurrentUser } from '../state.js';
@@ -11,12 +10,6 @@ import { copyEntityUrl } from '../modules/share.js';
 import { openStageManageModal } from '../modules/stageManage.js';
 import { createUserInvitePicker } from '../modules/userInvite.js';
 import { guardSearchFormComposition } from '../utils/searchIme.js';
-
-async function request(path, options = {}) {
-    const { data, error } = await apiRequest(`/server/api/calls${path}`, options);
-    if (error) throw error;
-    return data;
-}
 
 function visibilityLabel(stage) {
     if (stage.visibility === 'group') return t('stage.visibility_group_only');
@@ -99,8 +92,7 @@ function createStageDialog(context) {
         groupsLoaded = true;
         groupSelect.innerHTML = `<option value="">${t('post.loading_ellipsis')}</option>`;
         try {
-            const { data, error } = await apiRequest('/server/api/groups/mine?limit=200', { signal: context.signal });
-            if (error) throw error;
+            const data = await globalThis.NyaitterClientInstance.groups.listMine({ limit: 200 }, { signal: context.signal });
             const groups = Array.isArray(data?.groups) ? data.groups : [];
             groupSelect.innerHTML = groups.length
                 ? groups.map(group => `<option value="${escapeHTML(String(group.id))}">${escapeHTML(group.name || t('nav.groups'))}</option>`).join('')
@@ -132,14 +124,14 @@ function createStageDialog(context) {
         button.disabled = true;
         try {
             const date = form.elements.scheduled_at.value;
-            const data = await request('/stages', { method: 'POST', body: {
+            const data = await globalThis.NyaitterClientInstance.calls.createStage({
                 name: form.elements.name.value, description: form.elements.description.value,
                 visibility: form.elements.visibility.value,
                 group_id: form.elements.visibility.value === 'group' ? groupSelect.value : null,
                 scheduled_at: date ? new Date(date).toISOString() : null,
                 allow_guest_join: form.elements.allow_guest_join.checked,
                 invite_ids: invitePicker.ids,
-            } });
+            });
             if (!context.signal.aborted) { dialog.close(); window.location.hash = `#stage/${data.stage.id}`; }
         } catch (error) { if (!context.signal.aborted) feedback.textContent = error.message; }
         finally { button.disabled = false; }
@@ -200,7 +192,7 @@ async function showList(container, context) {
         more.disabled = true;
         container.querySelector('[data-stage-error]').textContent = '';
         try {
-            const data = await request(`/stages?${new URLSearchParams({ query, offset })}`, { signal: context.signal });
+            const data = await globalThis.NyaitterClientInstance.calls.listStages({ query, offset }, { signal: context.signal });
             if (context.signal.aborted || version !== searchGeneration) return;
             for (const stage of data.stages) stages.set(stage.id, stage);
             renderList();
@@ -222,7 +214,7 @@ async function showList(container, context) {
 }
 
 async function showDetail(id, container, context) {
-    const data = await request(`/stages/${encodeURIComponent(id)}`, { signal: context.signal });
+    const data = await globalThis.NyaitterClientInstance.calls.getStage(id, { signal: context.signal });
     if (context.signal.aborted) return;
     const stage = data.stage;
     const isHost = stage.owner_id === Number(getCurrentUser()?.id);

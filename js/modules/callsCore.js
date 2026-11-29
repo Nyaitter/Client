@@ -1,7 +1,7 @@
 import { t } from './i18n.js';
 import { callMarkup, renderParticipants, releaseCallView } from './callView.js';
 import { AppWindow } from './appWindow.js';
-import { apiRequest } from '../api.js';
+
 import { getCurrentUser, getRealtimeChannel } from '../state.js';
 import { escapeHTML, getUserDisplayId, getUserIconUrl, showAppAlert } from '../utils/helpers.js';
 import { registerRankAvatar } from './rankAvatarIntegration.js';
@@ -144,12 +144,6 @@ function audioCaptureConstraints(deviceId = '') {
         channelCount: { ideal: 1 },
         sampleRate: { ideal: 48000 },
     };
-}
-
-async function request(path, options) {
-    const { data, error } = await apiRequest(path, options);
-    if (error) throw error;
-    return data;
 }
 
 function send(record, type, data = {}) {
@@ -421,11 +415,13 @@ export async function openCall(kind, id, options = {}) {
     let info;
     let guestId = null;
     try {
-        info = await request(`/server/api/calls/${kind === 'stage' ? 'stages' : 'dm'}/${encodeURIComponent(id)}`);
+        info = kind === 'stage'
+            ? await globalThis.NyaitterClientInstance.calls.getStage(id)
+            : await globalThis.NyaitterClientInstance.calls.getDmCall(id);
         if (options.requireActive && info.active === false) throw new Error(t('call.ended'));
         if (!getCurrentUser()) {
             if (kind !== 'stage' || !info.guest) throw new Error(t('call.login_required'));
-            const guest = await request(`/server/api/calls/stages/${encodeURIComponent(id)}/guest-session`, { method: 'POST', body: {} });
+            const guest = await globalThis.NyaitterClientInstance.calls.createGuestSession(id);
             guestId = guest.guest_id;
         }
     } finally { openingKeys.delete(key); }
@@ -1548,7 +1544,7 @@ function closeRecord(record) {
     const otherGuest = [...calls.values()].some(other => other.session?.guest);
     record.session = null;
     if (wasGuest && !otherGuest) {
-        void request('/server/api/calls/stages/guest-session', { method: 'DELETE' }).catch(() => {});
+        void globalThis.NyaitterClientInstance.calls.deleteGuestSession().catch(() => {});
         // 共有リアルタイム接続は他に開いている通話がある間は止めない。
         if (calls.size === 0) stopGuestRealtime();
     }

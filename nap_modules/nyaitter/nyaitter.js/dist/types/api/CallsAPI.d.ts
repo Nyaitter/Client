@@ -6,10 +6,10 @@
  * WebRTC のシグナリングは `client.realtime()` の `call:*` メッセージで行い、
  * ここで取得した `ice_servers` / `ice_transport_policy` を RTCPeerConnection に渡します。
  */
-export class CallsAPI {
-    /** @param {import('../NyaitterClient.js').NyaitterClient} client */
-    constructor(client: import("../NyaitterClient.js").NyaitterClient);
+export declare class CallsAPI {
     _client: import("../NyaitterClient.js").NyaitterClient;
+    /** @param {import('../NyaitterClient.js').NyaitterClient} client */
+    constructor(client: import('../NyaitterClient.js').NyaitterClient);
     /**
      * 参加可能なステージを検索・取得します。
      *
@@ -24,7 +24,7 @@ export class CallsAPI {
     listStages({ query, offset }?: {
         query?: string;
         offset?: number;
-    }): Promise<{
+    }, options: any): Promise<{
         stages: object[];
         has_more: boolean;
     }>;
@@ -53,7 +53,7 @@ export class CallsAPI {
     createStage({ name, description, visibility, group_id, groupId, scheduled_at, scheduledAt, invite_ids, inviteIds, speaker_ids, speakerIds, allow_guest_join, allowGuestJoin, }?: {
         name: string;
         description?: string;
-        visibility?: "public" | "group" | "private";
+        visibility?: 'public' | 'group' | 'private';
         group_id?: string;
         groupId?: string;
         scheduled_at?: string;
@@ -77,7 +77,7 @@ export class CallsAPI {
      * @example
      * const info = await client.calls.getStage(stage.id);
      */
-    getStage(id: string): Promise<{
+    getStage(id: string, options: any): Promise<{
         stage: object;
         role: string;
         guest: boolean;
@@ -103,14 +103,14 @@ export class CallsAPI {
      * @returns {Promise<{ stage: object }>}
      */
     updateStage(id: string, { status, speaker_ids, speakerIds, invite_ids, inviteIds, allow_guest_join, allowGuestJoin }?: {
-        status?: "live" | "ended";
+        status?: 'live' | 'ended';
         speaker_ids?: number[];
         speakerIds?: number[];
         invite_ids?: number[];
         inviteIds?: number[];
         allow_guest_join?: boolean;
         allowGuestJoin?: boolean;
-    }): Promise<{
+    }, options: any): Promise<{
         stage: object;
     }>;
     /**

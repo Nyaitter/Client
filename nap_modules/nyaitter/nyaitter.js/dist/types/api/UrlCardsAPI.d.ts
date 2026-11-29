@@ -2,10 +2,10 @@
  * URL カード API
  * 外部リンクや Nyaitter 投稿等の OGP カード情報を取得します。
  */
-export class UrlCardsAPI {
-    /** @param {import('../NyaitterClient.js').NyaitterClient} client */
-    constructor(client: import("../NyaitterClient.js").NyaitterClient);
+export declare class UrlCardsAPI {
     _client: import("../NyaitterClient.js").NyaitterClient;
+    /** @param {import('../NyaitterClient.js').NyaitterClient} client */
+    constructor(client: import('../NyaitterClient.js').NyaitterClient);
     /**
      * 指定した URL の OGP カード情報を取得します。
      *
