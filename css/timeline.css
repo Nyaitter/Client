@@ -538,6 +538,38 @@
     white-space: nowrap;
 }
 
+.post-author-block {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+}
+
+.post-author-extra {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: hidden;
+}
+
+.post-author-extra .user-group-badges {
+    margin-left: 0;
+}
+
+.post-author-id {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.9rem;
+    color: var(--secondary-text-color);
+}
+
 .post-author:hover {
     text-decoration: underline;
 }
