@@ -1404,7 +1404,7 @@
   "editor.ime_off": "Nyaitter IME: Desactivado",
   "editor.show_preview": "Mostrar vista previa",
   "editor.back_to_edit": "Volver a editar",
-  "editor.syntax_list_title": "Todas las sintaxis",
+  "editor.decorations": "Decoraciones",
   "editor.syntax_desc_bold": "Poner el texto en negrita",
   "editor.syntax_desc_italic": "Poner el texto en cursiva",
   "editor.syntax_desc_boldItalic": "Poner el texto en negrita y cursiva",

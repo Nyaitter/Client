@@ -998,7 +998,10 @@ export async function renderPost(post, author, options = {}) {
 
     postEl.appendChild(postMain);
 
-    if (clampHeight && !post.mask) {
+    const hasVideoAttachment = Array.isArray(post.attachments)
+        && post.attachments.some((attachment) => attachment?.type === 'video');
+    // 動画はコントロールごと表示するため、高さ制限の対象にしない。
+    if (clampHeight && !post.mask && !hasVideoAttachment) {
         const targetEl = postBody || postMain.querySelector('.post-body, .post-content');
         if (targetEl && (post.content || (post.attachments && post.attachments.length > 0) || post.reposted_post || post.poll)) {
             const useShrink = getCurrentUser()?.settings?.large_post_display === 'shrink';

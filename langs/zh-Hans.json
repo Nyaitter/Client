@@ -1584,7 +1584,7 @@
   "editor.ime_off": "Nyaitter IME：关",
   "editor.show_preview": "显示预览",
   "editor.back_to_edit": "返回编辑",
-  "editor.syntax_list_title": "全部语法",
+  "editor.decorations": "装饰",
   "editor.syntax_desc_bold": "将文字加粗",
   "editor.syntax_desc_italic": "将文字设为斜体",
   "editor.syntax_desc_boldItalic": "将文字加粗并设为斜体",

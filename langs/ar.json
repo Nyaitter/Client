@@ -1584,7 +1584,7 @@
   "editor.ime_off": "Nyaitter IME: متوقف",
   "editor.show_preview": "إظهار المعاينة",
   "editor.back_to_edit": "العودة إلى التحرير",
-  "editor.syntax_list_title": "كل الصيغ",
+  "editor.decorations": "الزخارف",
   "editor.syntax_desc_bold": "جعل النص عريضًا",
   "editor.syntax_desc_italic": "جعل النص مائلًا",
   "editor.syntax_desc_boldItalic": "جعل النص عريضًا ومائلًا",
