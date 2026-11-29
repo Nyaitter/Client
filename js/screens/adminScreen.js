@@ -779,15 +779,12 @@ export async function adminFreezeAccount(targetUserId) {
     const reason = await showAppPrompt(t('admin.freeze_reason_prompt'));
     if (reason && reason.trim()) {
         if (await showAppConfirm(t('admin.freeze_confirm', { reason }))) {
-            const { error } = await api
-                .from('user')
-                .update({ freeze: reason.trim() })
-                .eq('id', targetUserId);
-            if (error) {
-                showAppAlert(t('admin.freeze_failed', { message: error.message }));
-            } else {
+            try {
+                await globalThis.NyaitterClientInstance.users.updateUser(targetUserId, { freeze: reason.trim() });
                 await showAppAlert(t('admin.freeze_done'));
                 window.location.reload();
+            } catch (error) {
+                showAppAlert(t('admin.freeze_failed', { message: error.message }));
             }
         }
     } else {
@@ -797,11 +794,9 @@ export async function adminFreezeAccount(targetUserId) {
 
 export async function adminUnfreezeAccount(targetUserId) {
     if (!(await showAppConfirm(t('admin.unfreeze_confirm')))) return;
-    const { error } = await api
-        .from('user')
-        .update({ freeze: null })
-        .eq('id', targetUserId);
-    if (error) {
+    try {
+        await globalThis.NyaitterClientInstance.users.updateUser(targetUserId, { freeze: null });
+    } catch (error) {
         showAppAlert(t('admin.unfreeze_failed', { message: error.message }));
         return;
     }
