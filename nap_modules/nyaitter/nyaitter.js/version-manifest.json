@@ -1,8 +1,8 @@
 {
   "files": {
-    "dist/index.cjs": "032e3b77fef283297afe814b4748b44a7bf8207c436398f4bd1516154b2c40aa",
-    "dist/index.js": "43f04c6bbdbac6e781c8c60da83017c06a62735de7d7289c010bf2c232fa62db",
-    "dist/nyaitter.js": "5ae71adf0b5b44aaa3a771dd5fc64b4c7e9fb8447b2868bad449c0d450d30599",
+    "dist/index.cjs": "26a4cb1d9f99398bd41ad8f97edb64c0f303736d482f165b981d6dc4c82d800c",
+    "dist/index.js": "e32c1a96fff8c275d66e7c14abf2fb8a06ab901c8831f4585def3a742b457530",
+    "dist/nyaitter.js": "66bf2f8fc6a61cbd0c9755d406fce6083170c6f3f14961bbaf7a14e25c795311",
     "dist/types-cjs/NyaitterClient.d.cts": "88cb95bfdd20b6a62c48919c8fee0051228e7643b908b44229af044a40a675b0",
     "dist/types-cjs/RealtimeClient.d.cts": "a727647467670cf4a14b6ba5fee3140786a78ae0933fd95d6def70ee19de0e4a",
     "dist/types-cjs/api/AppealsAPI.d.cts": "8becf9c76ee182be483ed27200aea696a271e02cbfbc728ab44cd4072d5ce264",
@@ -66,9 +66,9 @@
   },
   "libraries": {},
   "sizes": {
-    "dist/index.cjs": 141479,
-    "dist/index.js": 140036,
-    "dist/nyaitter.js": 148959,
+    "dist/index.cjs": 141592,
+    "dist/index.js": 140149,
+    "dist/nyaitter.js": 149078,
     "dist/types-cjs/NyaitterClient.d.cts": 7741,
     "dist/types-cjs/RealtimeClient.d.cts": 16083,
     "dist/types-cjs/api/AppealsAPI.d.cts": 1582,

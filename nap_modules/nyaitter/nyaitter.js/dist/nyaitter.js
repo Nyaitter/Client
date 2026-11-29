@@ -3689,6 +3689,9 @@ var Nyaitter = (() => {
       const reqHeaders = {
         ...headers
       };
+      if (!reqHeaders["Accept"] && !reqHeaders["accept"]) {
+        reqHeaders["Accept"] = "application/json";
+      }
       if (body !== void 0 && !isBinary && !reqHeaders["Content-Type"] && !reqHeaders["content-type"]) {
         reqHeaders["Content-Type"] = "application/json";
       }
