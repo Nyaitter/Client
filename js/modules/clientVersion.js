@@ -247,7 +247,7 @@ function appendVersionRows() {
             title: entry.code || entry.id.slice(0, 12),
             sub: entry.code ? entry.id.slice(0, 12) : '',
             label: entry.tag || '',
-            latest: !!latestEntry && entry.id === latestEntry.id,
+            latest: entry === latestEntry,
             deprecated: !!entry.deprecated,
             description: entry.description || '',
             date: formatDate(entry.at),
