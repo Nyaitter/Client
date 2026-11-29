@@ -607,11 +607,6 @@ export async function showSettingsScreen(
                         <option value="clamp">${t('settings.large_post_display_clamp')}</option>
                         <option value="shrink">${t('settings.large_post_display_shrink')}</option>
                     </select>
-                    <label for="setting-toast-duration">${t('settings.toast_duration')}</label>
-                    <div class="settings-toast-duration-row">
-                        <input type="number" id="setting-toast-duration" class="nui-input" step="any">
-                        <span>${t('helpers.unit_seconds')}</span>
-                    </div>
                     <label for="setting-emoji-kind">${t('settings.emoji_font')}</label>
                     <select id="setting-emoji-kind" class="settings-select nui-input">
                         <option value="twemoji">Twemoji</option>
@@ -693,6 +688,13 @@ export async function showSettingsScreen(
                         <button type="button" id="push-notification-action" class="settings-primary-button nui-button" disabled>${t('common.loading')}</button>
                         <p class="settings-help-text nui-help-text">${t('settings.notifications.description')}</p>
                     </section>
+                    <label for="setting-toast-duration">${t('settings.toast_duration')}</label>
+                    <div class="settings-toast-duration-row">
+                        <input type="number" id="setting-toast-duration" class="nui-input" step="any">
+                        <span>-</span>
+                        <input type="number" id="setting-toast-duration-hover" class="nui-input" step="any" readonly tabindex="-1">
+                        <span>${t('helpers.unit_seconds')}</span>
+                    </div>
                 </section>
                 <section class="nui-section settings-group-panel" data-settings-panel="imposter" hidden>
                     <section class="nui-section settings-imposter" aria-labelledby="settings-imposter-title">
@@ -814,8 +816,19 @@ export async function showSettingsScreen(
         normalizePostTimestampFormat(getCurrentUser().settings?.post_timestamp_format);
     document.getElementById('setting-large-post-display').value =
         normalizeLargePostDisplay(getCurrentUser().settings?.large_post_display);
-    document.getElementById('setting-toast-duration').value =
-        normalizeToastDurationSeconds(getCurrentUser().settings?.toast_duration);
+    const toastDurationInput = document.getElementById('setting-toast-duration');
+    const toastDurationHoverInput = document.getElementById('setting-toast-duration-hover');
+    const syncToastDurationHover = () => {
+        if (toastDurationHoverInput) {
+            toastDurationHoverInput.value = Number((normalizeToastDurationSeconds(toastDurationInput?.value) * 2).toFixed(2));
+        }
+    };
+    if (toastDurationInput) {
+        toastDurationInput.value =
+            normalizeToastDurationSeconds(getCurrentUser().settings?.toast_duration);
+        toastDurationInput.addEventListener('input', syncToastDurationHover);
+        syncToastDurationHover();
+    }
     document.getElementById('setting-emoji-kind').value =
         getCurrentUser().settings?.emoji || 'twemoji';
     document.getElementById('setting-content-editor').value =
