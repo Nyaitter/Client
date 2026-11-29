@@ -65,6 +65,8 @@ const NEKO_EMOJI_URL = new URL('../emoji/neko.svg', import.meta.url).href;
 let lastPointerDownTarget = null;
 let lastPointerDownTime = 0;
 let lastPointerDownPos = { x: 0, y: 0 };
+let lastPressDuration = 0;
+let lastPressDistance = 0;
 
 function adjustPostMenuPosition(menu, menuButton) {
     if (!menu) return;
@@ -129,6 +131,21 @@ export function setupGlobalEventListeners() {
         lastPointerDownTarget = e.target;
         lastPointerDownTime = Date.now();
         lastPointerDownPos = { x: e.clientX, y: e.clientY };
+        lastPressDuration = 0;
+        lastPressDistance = 0;
+    }, { passive: true });
+    document.addEventListener('pointerup', (e) => {
+        if (!lastPointerDownTime) return;
+        lastPressDuration = Date.now() - lastPointerDownTime;
+        lastPressDistance = Math.hypot(
+            e.clientX - lastPointerDownPos.x,
+            e.clientY - lastPointerDownPos.y,
+        );
+    }, { passive: true });
+    document.addEventListener('pointercancel', () => {
+        lastPointerDownTime = 0;
+        lastPressDuration = 0;
+        lastPressDistance = 0;
     }, { passive: true });
 
     // ---- Global fallback for broken/failed user avatar images ----
@@ -683,16 +700,39 @@ function handleGlobalClick(e) {
             return;
         }
 
+        // ── Code block copy button ────────────────────────────────────────
+        const copyButton = target.closest('.markdown-code-copy');
+        if (copyButton) {
+            e.preventDefault();
+            e.stopPropagation();
+            const codeBlock = copyButton.closest('.markdown-code-block');
+            const codeText = codeBlock?.querySelector('pre code')?.textContent || '';
+            copyTextToClipboard(codeText)
+                .then(() => {
+                    const originalLabel = copyButton.textContent;
+                    copyButton.textContent = t('common.copied');
+                    copyButton.classList.add('is-copied');
+                    window.setTimeout(() => {
+                        copyButton.textContent = originalLabel;
+                        copyButton.classList.remove('is-copied');
+                    }, 1500);
+                })
+                .catch(() => showAppAlert(t('common.copy_failed')));
+            return;
+        }
+
         // テキスト選択や長押しドラッグされた場合は、詳細画面遷移を阻止する。
+        // 押下時間と移動量は pointerup 時点で確定させる。click の発火が遅れた
+        // 場合でも、通常のタップを長押しと誤判定しないため。
         const selection = window.getSelection();
-        const hasTextSelection = Boolean(selection && !selection.isCollapsed && selection.toString().trim());
-        const pressDuration = Date.now() - (lastPointerDownTime || 0);
-        const isLongPress = lastPointerDownTime > 0 && pressDuration > 500;
-        const dragDistance = Math.hypot(
-            e.clientX - (lastPointerDownPos.x || e.clientX),
-            e.clientY - (lastPointerDownPos.y || e.clientY),
+        const hasTextSelection = Boolean(
+            selection && !selection.isCollapsed && selection.toString().trim()
+            && selection.anchorNode && postElement.contains(selection.anchorNode),
         );
-        const isDrag = dragDistance > 10;
+        const isLongPress = lastPressDuration > 500;
+        const isDrag = lastPressDistance > 10;
+        lastPressDuration = 0;
+        lastPressDistance = 0;
 
         if (hasTextSelection || isLongPress || isDrag) {
             return;

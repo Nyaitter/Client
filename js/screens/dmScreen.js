@@ -39,6 +39,7 @@ import {
     handleAcceptDmRequest,
     handleDeclineDmRequest,
     createDmRequestId,
+    getDmRoomAvatarHtml,
 } from '../modules/dm.js';
 import { filterBlockedPosts, uploadFileViaEdgeFunction, deleteFilesViaEdgeFunction } from '../modules/posts.js';
 import { getEmoji } from '../modules/format.js';
@@ -159,29 +160,21 @@ function renderDmListItem(dm, unreadCount, currentUserId) {
 
     let title = dm.title;
     let subtitle = '';
-    let avatarHtml = '';
 
     if (otherUsers.length === 1) {
         const otherUser = otherUsers[0];
         if (!title) title = otherUser.name || t('dm.user_number', { id: otherUser.id });
         subtitle = getUserDisplayId(otherUser);
-        avatarHtml = `<img ${rankAvatarAttributes(otherUser)} src="${getUserIconUrl(otherUser)}" class="dm-list-item-avatar nui-avatar" alt="">`;
     } else if (otherUsers.length > 1) {
         if (!title) {
             title = otherUsers.map((u) => u.name || `#${u.id}`).join(', ');
         }
         subtitle = t('dm.members', { count: members.length });
-        const firstAvatar = otherUsers[0] ? getUserIconUrl(otherUsers[0]) : getUserIconUrl({});
-        const secondAvatar = otherUsers[1] ? getUserIconUrl(otherUsers[1]) : getUserIconUrl({});
-        avatarHtml = `<div class="dm-group-avatar-stack">
-            <img ${rankAvatarAttributes(otherUsers[0])} src="${firstAvatar}" class="dm-list-item-avatar nui-avatar dm-group-avatar-1" alt="">
-            <img ${rankAvatarAttributes(otherUsers[1])} src="${secondAvatar}" class="dm-list-item-avatar nui-avatar dm-group-avatar-2" alt="">
-        </div>`;
     } else {
         if (!title) title = t('dm.only_self');
         subtitle = t('dm.private_memo');
-        avatarHtml = `<img ${rankAvatarAttributes(getCurrentUser())} src="${getUserIconUrl(getCurrentUser())}" class="dm-list-item-avatar nui-avatar" alt="">`;
     }
+    const avatarHtml = getDmRoomAvatarHtml(dm, otherUsers, getCurrentUser());
 
     if (isDmPending(dm)) {
         subtitle = subtitle ? `${subtitle} · ${t('dm.request_suffix')}` : t('dm.request');

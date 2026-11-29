@@ -724,6 +724,24 @@ export async function sendDmMessage(dmId, messageText, attachments = [], onCompl
     }
 }
 
+export async function handleUpdateDmTitle(dmId, newTitle, onComplete = null) {
+    const title = (newTitle || '').trim();
+    if (!title) return false;
+    try {
+        await globalThis.NyaitterClientInstance.dm.updateRoom(dmId, { title });
+        invalidateDmCaches(dmId);
+        const titleEl = document.querySelector('.dm-header-title');
+        if (titleEl) titleEl.innerHTML = getEmoji(escapeHTML(title));
+        const listTitleEl = document.querySelector(`.dm-list-item[data-dm-id="${CSS.escape(String(dmId))}"] .dm-list-item-title`);
+        if (listTitleEl) listTitleEl.innerHTML = getEmoji(escapeHTML(title));
+        if (typeof onComplete === 'function') await onComplete();
+        return true;
+    } catch (e) {
+        showAppAlert(e.message || t('dm.title_update_failed'));
+        return false;
+    }
+}
+
 export async function handleRemoveDmMember(dmId, memberId, onComplete = null) {
     try {
         const dm = await fetchDmRoom(dmId);
@@ -813,6 +831,39 @@ export async function handleDisbandDm(dmId, onComplete = null) {
     }
 }
 
+export function getDmRoomAvatarHtml(dm, otherUsers, currentUser) {
+    const roomIcon = typeof dm?.icon_data === 'string' && dm.icon_data.trim() !== '' ? dm.icon_data.trim() : null;
+    if (roomIcon) {
+        return `<img src="${escapeHTML(roomIcon)}" class="dm-list-item-avatar nui-avatar" alt="">`;
+    }
+    const users = Array.isArray(otherUsers) ? otherUsers.filter(Boolean) : [];
+    if (users.length === 0) {
+        if (!currentUser) return '';
+        return `<img ${rankAvatarAttributes(currentUser)} src="${getUserIconUrl(currentUser)}" class="dm-list-item-avatar nui-avatar" alt="">`;
+    }
+    if (users.length === 1) {
+        return `<img ${rankAvatarAttributes(users[0])} src="${getUserIconUrl(users[0])}" class="dm-list-item-avatar nui-avatar" alt="">`;
+    }
+    const usersById = new Map(users.map((u) => [Number(u.id), u]));
+    const orderedIds = Array.isArray(dm?.icon_member_ids) && dm.icon_member_ids.length > 0
+        ? dm.icon_member_ids
+        : users.map((u) => u.id);
+    const picked = orderedIds.map((id) => usersById.get(Number(id))).filter(Boolean).slice(0, 3);
+    if (picked.length <= 1) {
+        const user = picked[0] || users[0];
+        return `<img ${rankAvatarAttributes(user)} src="${getUserIconUrl(user)}" class="dm-list-item-avatar nui-avatar" alt="">`;
+    }
+    const subs = picked.slice(1);
+    const subHtml = subs.length === 1
+        ? `<img ${rankAvatarAttributes(subs[0])} src="${getUserIconUrl(subs[0])}" class="dm-composite-sub dm-composite-sub-right" alt="">`
+        : `<img ${rankAvatarAttributes(subs[0])} src="${getUserIconUrl(subs[0])}" class="dm-composite-sub dm-composite-sub-center" alt="">
+            <img ${rankAvatarAttributes(subs[1])} src="${getUserIconUrl(subs[1])}" class="dm-composite-sub dm-composite-sub-right" alt="">`;
+    return `<div class="dm-group-avatar-composite">
+            <img ${rankAvatarAttributes(picked[0])} src="${getUserIconUrl(picked[0])}" class="dm-composite-main" alt="">
+            ${subHtml}
+        </div>`;
+}
+
 export async function openDmManageModal(dmId, onComplete = null) {
     const modal = DOM.dmManageModal;
     const content = DOM.dmManageModalContent;
@@ -835,16 +886,34 @@ export async function openDmManageModal(dmId, onComplete = null) {
             }
             cacheUsers(members);
         }
+        const previewUsers = (members || memberIds.map((uid) => getCachedUser(uid)).filter(Boolean))
+            .filter((u) => Number(u.id) !== Number(currentUserId));
 
         content.innerHTML = `
             <div class="dm-modal-body nui-modal-body">
                 <div class="modal-heading">
                     <h3 id="dm-manage-modal-title" class="nui-modal-title">${t('dm.manage_title')}</h3>
                 </div>
-                ${dm.title ? `
+                ${isHost ? `
+                <div class="nui-field">
+                    <label for="dm-manage-title-input">${t('dm.group_name_label')}</label>
+                    <input id="dm-manage-title-input" class="nui-input" type="text" value="${escapeHTML(dm.title || '')}" placeholder="${t('dm.title_unset_placeholder')}">
+                </div>` : (dm.title ? `
                 <div class="nui-field">
                     <label>${t('dm.group_name_label')}</label>
                     <p class="dm-manage-title-text">${getEmoji(escapeHTML(dm.title))}</p>
+                </div>` : '')}
+                ${isHost ? `
+                <div class="dm-manage-section">
+                    <h4 class="nui-section-title">${t('dm.icon_heading')}</h4>
+                    <div class="dm-manage-icon-row">
+                        <div class="dm-manage-icon-preview">${getDmRoomAvatarHtml(dm, previewUsers, getCurrentUser())}</div>
+                        <div class="dm-manage-icon-actions">
+                            <button type="button" id="dm-manage-icon-pick-btn" class="nui-button-secondary" data-nui="button-secondary">${t('dm.icon_change')}</button>
+                            ${dm.icon_data ? `<button type="button" id="dm-manage-icon-remove-btn" class="nui-button-secondary" data-nui="button-secondary">${t('dm.icon_remove')}</button>` : ''}
+                        </div>
+                        <input type="file" id="dm-manage-icon-input" accept="image/*" hidden>
+                    </div>
                 </div>` : ''}
                 <div class="dm-manage-section">
                     <h4 class="nui-section-title">${t('dm.members_heading', { count: memberIds.length })}</h4>
@@ -954,6 +1023,81 @@ export async function openDmManageModal(dmId, onComplete = null) {
 
         content.querySelector('#dm-manage-disband-btn')?.addEventListener('click', () => {
             void handleDisbandDm(dmId, onComplete);
+        });
+
+        const titleInput = content.querySelector('#dm-manage-title-input');
+        if (titleInput) {
+            let savedTitle = dm.title || '';
+            const saveTitle = async () => {
+                const next = titleInput.value.trim();
+                if (!next || next === savedTitle) return;
+                if (await handleUpdateDmTitle(dmId, next, onComplete)) savedTitle = next;
+            };
+            titleInput.addEventListener('blur', () => { void saveTitle(); });
+            titleInput.addEventListener('keydown', (event) => {
+                if (event.key === 'Enter') {
+                    event.preventDefault();
+                    titleInput.blur();
+                }
+            });
+        }
+
+        const iconInput = content.querySelector('#dm-manage-icon-input');
+        const refreshListItemAvatar = (updatedDm) => {
+            if (!updatedDm) return;
+            const wrap = document.querySelector(`.dm-list-item[data-dm-id="${CSS.escape(String(dmId))}"] .dm-list-item-avatar-wrap`);
+            if (!wrap) return;
+            const badge = wrap.querySelector('.dm-avatar-unread-badge');
+            wrap.innerHTML = getDmRoomAvatarHtml({ ...dm, icon_data: updatedDm.icon_data }, previewUsers, getCurrentUser());
+            if (badge) wrap.appendChild(badge);
+        };
+        content.querySelector('#dm-manage-icon-pick-btn')?.addEventListener('click', () => iconInput?.click());
+        iconInput?.addEventListener('change', () => {
+            const file = iconInput.files?.[0];
+            if (!file || !file.type.startsWith('image/')) return;
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                const img = new Image();
+                img.onload = async () => {
+                    const MAX_DIMENSION = 300;
+                    let { width, height } = img;
+                    if (width > MAX_DIMENSION || height > MAX_DIMENSION) {
+                        if (width > height) {
+                            height = Math.round((height * MAX_DIMENSION) / width);
+                            width = MAX_DIMENSION;
+                        } else {
+                            width = Math.round((width * MAX_DIMENSION) / height);
+                            height = MAX_DIMENSION;
+                        }
+                    }
+                    const canvas = document.createElement('canvas');
+                    canvas.width = width;
+                    canvas.height = height;
+                    canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+                    try {
+                        const result = await globalThis.NyaitterClientInstance.dm.updateRoom(dmId, { iconData: canvas.toDataURL(file.type) });
+                        refreshListItemAvatar(result?.dm);
+                        invalidateDmCaches(dmId);
+                        await openDmManageModal(dmId, onComplete);
+                        if (typeof onComplete === 'function') await onComplete();
+                    } catch (e) {
+                        showAppAlert(e.message || t('dm.icon_update_failed'));
+                    }
+                };
+                img.src = event.target.result;
+            };
+            reader.readAsDataURL(file);
+        });
+        content.querySelector('#dm-manage-icon-remove-btn')?.addEventListener('click', async () => {
+            try {
+                const result = await globalThis.NyaitterClientInstance.dm.updateRoom(dmId, { iconData: '' });
+                refreshListItemAvatar(result?.dm);
+                invalidateDmCaches(dmId);
+                await openDmManageModal(dmId, onComplete);
+                if (typeof onComplete === 'function') await onComplete();
+            } catch (e) {
+                showAppAlert(e.message || t('dm.icon_update_failed'));
+            }
         });
 
         modal.querySelector('.modal-close-btn')?.addEventListener('click', () => {

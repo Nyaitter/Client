@@ -160,6 +160,7 @@ export function renderNyarkDown(
         allowMarkdown = false,
         editorSyntax = false,
         allowContentDecorations = false,
+        codeBlockChrome = true,
     } = {},
 ) {
     const renderSyntax = (syntax) =>
@@ -391,5 +392,6 @@ export function renderNyarkDown(
         renderLinkLabel: (label) => renderPlainText(label),
         sanitizeUrl: getSafeHttpUrl,
         renderSyntax,
+        codeBlockChrome,
     });
 }

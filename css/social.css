@@ -830,32 +830,57 @@
    Nyaitter - groups.css
    ========================================================================== */
 
-.dm-group-avatar-stack {
+.dm-group-avatar-composite {
     position: relative;
     width: 42px;
     height: 42px;
 }
 
-.dm-group-avatar-1 {
-    width: 28px;
-    height: 28px;
-    position: absolute;
-    top: 0;
-    left: 0;
+.dm-composite-main {
+    width: 42px;
+    height: 42px;
     border-radius: 50%;
     object-fit: cover;
-    border: 2px solid var(--main-bg-color);
+    display: block;
 }
 
-.dm-group-avatar-2 {
-    width: 28px;
-    height: 28px;
+.dm-composite-sub {
     position: absolute;
-    bottom: 0;
-    right: 0;
+    width: 20px;
+    height: 20px;
     border-radius: 50%;
     object-fit: cover;
     border: 2px solid var(--main-bg-color);
+    box-sizing: border-box;
+}
+
+.dm-composite-sub-center {
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: 0;
+}
+
+.dm-composite-sub-right {
+    right: 0;
+    bottom: 0;
+}
+
+.dm-manage-icon-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.dm-manage-icon-preview {
+    width: 42px;
+    height: 42px;
+    flex-shrink: 0;
+}
+
+.dm-manage-icon-actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
 }
 
 .settings-group-list {

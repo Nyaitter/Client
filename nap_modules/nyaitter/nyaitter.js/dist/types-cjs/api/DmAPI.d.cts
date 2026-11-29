@@ -129,7 +129,7 @@ export declare class DmAPI {
      * @param {string} [params.stateVersion] - 取得した DM の state_version。post を更新するときは必須です。競合時は再取得してください。
      * @returns {Promise<{ dm: object }>}
      */
-    updateRoom(dmId: string, { title, members, member, hostId, post, stateVersion }?: {
+    updateRoom(dmId: string, { title, members, member, hostId, post, stateVersion, iconData }?: {
         title?: string;
         members?: number[];
         member?: number[];

@@ -1,4 +1,5 @@
 import { t } from './modules/i18n.js';
+import { detectCodeLanguage, normalizeCodeLanguage } from './modules/codeLanguage.js';
 function escapeHtml(value) {
     return String(value ?? '')
         .replaceAll('&', '&amp;')
@@ -130,6 +131,7 @@ export function renderLimitedMarkdown(
         renderSyntax = () => '',
         allowHeadings = true,
         allowBlockquotes = true,
+        codeBlockChrome = true,
     } = {},
 ) {
     const original = typeof input === 'string' ? input : '';
@@ -170,13 +172,23 @@ export function renderLimitedMarkdown(
             }
             if (endIndex < lines.length) {
                 flushParagraph();
-                const code = escapeHtml(
-                    lines.slice(index + 1, endIndex).join('\n'),
-                );
-                const openingFence = renderSyntax('```');
+                const codeText = lines.slice(index + 1, endIndex).join('\n');
+                const code = escapeHtml(codeText);
+                const openingFence = renderSyntax(line.trimEnd());
                 const closingFence = renderSyntax('```');
+                if (!codeBlockChrome) {
+                    output.push(
+                        `<pre><code>${openingFence ? `${openingFence}\n` : ''}${code}${closingFence ? `\n${closingFence}` : ''}</code></pre>`,
+                    );
+                    index = endIndex + 1;
+                    continue;
+                }
+                const fenceInfo = line.slice(3).trim();
+                const language = fenceInfo
+                    ? normalizeCodeLanguage(fenceInfo)
+                    : detectCodeLanguage(codeText);
                 output.push(
-                    `<pre><code>${openingFence ? `${openingFence}\n` : ''}${code}${closingFence ? `\n${closingFence}` : ''}</code></pre>`,
+                    `<div class="markdown-code-block"><div class="markdown-code-header" contenteditable="false"><span class="markdown-code-language">${escapeHtml(language.name)}</span><button type="button" class="markdown-code-copy" aria-label="${escapeHtml(t('common.copy'))}">${escapeHtml(t('common.copy'))}</button></div><pre><code>${code}</code></pre></div>`,
                 );
                 index = endIndex + 1;
                 continue;
