@@ -1826,7 +1826,7 @@ body.pull-to-refresh-enabled {
     border: 1.5px solid var(--nui-accent, var(--primary-color));
     border-radius: var(--nui-radius-lg, 16px);
     box-shadow: var(--nui-shadow-md, 0 8px 24px rgb(0 0 0 / 18%));
-    padding: 13px 14px 11px 8px;
+    padding: 13px 8px 11px 14px;
     opacity: 0;
     transform: translateX(110%);
     transition: transform 0.26s ease, opacity 0.26s ease, translate 0.26s ease;
@@ -1865,7 +1865,7 @@ body.pull-to-refresh-enabled {
 
 .nyaitter-toast-row {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     gap: 6px;
 }
 
@@ -1889,7 +1889,6 @@ body.pull-to-refresh-enabled {
 .nyaitter-toast-content {
     flex: 1;
     min-width: 0;
-    padding-top: 3px;
 }
 
 .nyaitter-toast-title {

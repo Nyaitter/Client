@@ -498,7 +498,6 @@ export function showToast(message, { title, body, items, duration = 3000, onClic
     closeButton.className = 'nyaitter-toast-close';
     closeButton.setAttribute('aria-label', t('common.close'));
     closeButton.innerHTML = ICONS.close;
-    row.appendChild(closeButton);
 
     const content = document.createElement('div');
     content.className = 'nyaitter-toast-content';
@@ -524,6 +523,7 @@ export function showToast(message, { title, body, items, duration = 3000, onClic
         content.appendChild(list);
     }
     row.appendChild(content);
+    row.appendChild(closeButton);
     el.appendChild(row);
     container.appendChild(el);
 

@@ -529,7 +529,7 @@ export async function renderPost(post, author, options = {}) {
 
     const postTime = document.createElement('span');
     postTime.className = 'post-time nui-list-meta';
-    postTime.textContent = ` · ${formatPostTimestamp(post, forceDetailedDate ? 'absolute_24' : undefined)}`;
+    postTime.textContent = formatPostTimestamp(post, forceDetailedDate ? 'absolute_24' : undefined);
     postHeader.appendChild(postTime);
 
     if (!hideGroupIndicator && (post.groupId || post.group_id)) {
