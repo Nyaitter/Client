@@ -855,28 +855,35 @@ export async function openDmManageModal(dmId, onComplete = null) {
                 <div class="modal-heading">
                     <h3 id="dm-manage-modal-title" class="nui-modal-title">${t('dm.manage_title')}</h3>
                 </div>
-                <div class="dm-manage-section">
-                    <label class="dm-manage-label" for="dm-manage-title-input">${t('dm.group_name_label')}</label>
-                    <div class="dm-manage-inline-row">
-                        <input id="dm-manage-title-input" class="dm-modal-input nui-input" type="text" value="${escapeHTML(dm.title || '')}" ${!isHost ? 'disabled' : ''} placeholder="${t('dm.title_unset_placeholder')}">
-                        ${isHost ? `<button type="button" id="dm-manage-title-save-btn" class="settings-primary-button dm-manage-btn-sm nui-button" data-nui="button">${t('dm.change_button')}</button>` : ''}
+                ${isHost ? `
+                <form class="dm-manage-title-form nui-form" data-nui="form">
+                    <div class="nui-field">
+                        <label for="dm-manage-title-input">${t('dm.group_name_label')}</label>
+                        <input id="dm-manage-title-input" class="nui-input" type="text" value="${escapeHTML(dm.title || '')}" placeholder="${t('dm.title_unset_placeholder')}">
                     </div>
-                </div>
+                    <div class="nui-actions">
+                        <button type="submit" class="nui-button" data-nui="button">${t('dm.change_button')}</button>
+                    </div>
+                </form>` : (dm.title ? `
+                <div class="nui-field">
+                    <label>${t('dm.group_name_label')}</label>
+                    <p class="dm-manage-title-text">${getEmoji(escapeHTML(dm.title))}</p>
+                </div>` : '')}
                 <div class="dm-manage-section">
-                    <h4 class="dm-manage-section-title nui-section-title">${t('dm.members_heading', { count: memberIds.length })}</h4>
+                    <h4 class="nui-section-title">${t('dm.members_heading', { count: memberIds.length })}</h4>
                     <div class="dm-manage-member-list nui-list" data-nui="list"></div>
                 </div>
                 ${isHost ? `
                 <div class="dm-manage-section">
-                    <label class="dm-manage-label" for="dm-manage-add-input">${t('dm.add_member_label')}</label>
-                    <div class="dm-manage-inline-row">
-                        <input id="dm-manage-add-input" class="dm-modal-input nui-input" type="number" placeholder="${t('dm.id_placeholder')}">
-                        <button type="button" id="dm-manage-add-btn" class="settings-primary-button dm-manage-btn-sm nui-button" data-nui="button">${t('dm.add_button')}</button>
+                    <div class="nui-field">
+                        <label for="dm-manage-add-input">${t('dm.add_member_label')}</label>
+                        <input id="dm-manage-add-input" class="nui-input" type="text" placeholder="${t('dmscreen.search_placeholder')}">
                     </div>
+                    <div class="dm-manage-add-results nui-list" data-nui="list"></div>
                 </div>` : ''}
-                <div class="dm-manage-actions-footer">
-                    <button type="button" id="dm-manage-leave-btn" class="settings-danger-button nui-button-danger" data-nui="button-danger">${t('dm.leave_group_button')}</button>
-                    ${isHost ? `<button type="button" id="dm-manage-disband-btn" class="settings-danger-button nui-button-danger" data-nui="button-danger">${t('dm.disband_button')}</button>` : ''}
+                <div class="dm-manage-actions-footer nui-actions">
+                    <button type="button" id="dm-manage-leave-btn" class="nui-button-danger" data-nui="button-danger">${t('dm.leave_group_button')}</button>
+                    ${isHost ? `<button type="button" id="dm-manage-disband-btn" class="nui-button-danger" data-nui="button-danger">${t('dm.disband_button')}</button>` : ''}
                 </div>
             </div>
         `;
@@ -890,31 +897,76 @@ export async function openDmManageModal(dmId, onComplete = null) {
             item.className = 'dm-manage-member-item nui-list-item nui-row';
             item.setAttribute('data-nui', 'list-item');
             item.innerHTML = `
-                <div class="dm-manage-member-info">
-                    <img ${rankAvatarAttributes(user)} src="${getUserIconUrl(user)}" class="user-icon dm-manage-member-icon nui-avatar" alt="">
-                    <span class="dm-manage-member-name nui-list-title">${getEmoji(escapeHTML(user.name))}</span>
-                    <span class="dm-manage-member-handle nui-list-meta">${getUserDisplayId(user)}</span>
-                    ${isUserHost ? `<span class="dm-manage-host-badge nui-badge nui-badge-accent">${t('dm.host_badge')}</span>` : ''}
+                <img ${rankAvatarAttributes(user)} src="${getUserIconUrl(user)}" class="user-icon nui-avatar" alt="">
+                <div class="nui-list-copy">
+                    <span class="nui-list-title">${getEmoji(escapeHTML(user.name))}</span>
+                    <span class="nui-list-meta">${getUserDisplayId(user)}</span>
                 </div>
+                ${isUserHost ? `<span class="nui-badge nui-badge-accent">${t('dm.host_badge')}</span>` : ''}
+                ${isHost && !isMe ? `
                 <div class="dm-manage-member-actions">
-                    ${isHost && !isMe ? `
-                        <button type="button" class="set-host-btn group-ui-secondary-button nui-button-secondary" data-nui="button-secondary" data-uid="${uid}">${t('dm.make_host_button')}</button>
-                        <button type="button" class="remove-member-btn settings-session-revoke-button nui-button-danger" data-nui="button-danger" data-uid="${uid}">${t('post.delete')}</button>
-                    ` : ''}
-                </div>
+                    <button type="button" class="set-host-btn nui-button-secondary" data-nui="button-secondary" data-uid="${uid}">${t('dm.make_host_button')}</button>
+                    <button type="button" class="remove-member-btn nui-button-danger" data-nui="button-danger" data-uid="${uid}">${t('post.delete')}</button>
+                </div>` : ''}
             `;
             listEl.appendChild(item);
         });
 
-        content.querySelector('#dm-manage-title-save-btn')?.addEventListener('click', () => {
+        content.querySelector('.dm-manage-title-form')?.addEventListener('submit', (event) => {
+            event.preventDefault();
             const title = content.querySelector('#dm-manage-title-input')?.value;
             void handleUpdateDmTitle(dmId, title, onComplete);
         });
 
-        content.querySelector('#dm-manage-add-btn')?.addEventListener('click', () => {
-            const uid = content.querySelector('#dm-manage-add-input')?.value;
-            if (uid) void handleAddDmMember(dmId, uid, onComplete);
-        });
+        const addInput = content.querySelector('#dm-manage-add-input');
+        const addResults = content.querySelector('.dm-manage-add-results');
+        if (addInput && addResults) {
+            let searchTimeout;
+            addInput.addEventListener('input', () => {
+                clearTimeout(searchTimeout);
+                searchTimeout = setTimeout(async () => {
+                    const query = addInput.value.trim();
+                    if (query.length < 1) {
+                        addResults.innerHTML = '';
+                        return;
+                    }
+                    const numericId = /^\d+$/.test(query) ? parseInt(query, 10) : null;
+                    const orFilter =
+                        numericId !== null
+                            ? `name.ilike.%${query}%,id.eq.${numericId}`
+                            : `name.ilike.%${query}%`;
+                    const { data: users } = await api
+                        .from('user')
+                        .select('id, name, handle_id, icon_data')
+                        .or(orFilter)
+                        .limit(8);
+                    const candidates = (users || []).filter((u) => !memberIds.includes(Number(u.id)));
+                    if (candidates.length > 0) {
+                        cacheUsers(candidates);
+                        addResults.innerHTML = candidates
+                            .map(
+                                (u) => `
+                        <div class="dm-search-user-item nui-list-item" data-nui="list-item" data-user-id="${escapeHTML(String(u.id))}">
+                            <img ${rankAvatarAttributes(u)} src="${getUserIconUrl(u)}" class="user-icon dm-search-user-icon nui-avatar" alt="">
+                            <div class="dm-search-user-info nui-list-copy">
+                                <span class="dm-search-user-name nui-list-title">${getEmoji(escapeHTML(u.name))}</span>
+                                <span class="dm-search-user-handle nui-list-meta">${getUserDisplayId(u)}</span>
+                            </div>
+                        </div>`,
+                            )
+                            .join('');
+                    } else {
+                        addResults.innerHTML = `<div class="dm-search-empty nui-empty-text">${t('dmscreen.no_matching_users')}</div>`;
+                    }
+                }, 250);
+            });
+            addResults.addEventListener('click', (e) => {
+                const userDiv = e.target.closest('[data-user-id]');
+                if (userDiv) {
+                    void handleAddDmMember(dmId, userDiv.dataset.userId, onComplete);
+                }
+            });
+        }
 
         content.querySelectorAll('.set-host-btn').forEach((btn) => {
             btn.addEventListener('click', () => {

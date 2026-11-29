@@ -143,7 +143,6 @@ export function setupGlobalEventListeners() {
                     target.classList.contains('dm-list-item-avatar') ||
                     target.classList.contains('dm-message-icon') ||
                     target.classList.contains('dm-search-user-icon') ||
-                    target.classList.contains('dm-manage-member-icon') ||
                     target.classList.contains('switcher-user-icon') ||
                     target.classList.contains('nyauth-account-avatar') ||
                     target.classList.contains('post-account-menu-icon') ||
