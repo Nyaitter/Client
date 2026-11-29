@@ -204,6 +204,7 @@
   "settings.custom_colors.help": "Wähle jede Farbe mit der Farbauswahl oder gib einen Hex-Farbcode ein.",
   "settings.danger.summary": "ID neu zuweisen / Konto löschen",
   "settings.data_saver": "Datensparmodus aktivieren",
+  "settings.toast_duration": "Anzeigedauer der Toasts",
   "settings.translation": "Übersetzung",
   "settings.auto_translate": "Automatische Übersetzung aktivieren",
   "settings.data_saver.help": "Bilder werden als Vorschau in niedriger Qualität angezeigt und nur beim Öffnen in voller Qualität geladen. Echtzeit-Updates werden pausiert und Listen laden weniger Einträge auf einmal.",

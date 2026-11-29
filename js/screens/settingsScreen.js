@@ -72,6 +72,7 @@ import {
     formatSecurityTimestamp,
     formatNyaitterId,
     normalizePostTimestampFormat,
+    normalizeToastDurationSeconds,
     applyServerInputLimits,
     showLoading,
     showAppAlert,
@@ -373,7 +374,7 @@ export async function saveSettings(form, context = getActiveScreenContext()) {
         const errorItems = Array.isArray(error?.data?.errors) && error.data.errors.length > 0
             ? error.data.errors.map((entry) => String(entry))
             : [error?.message || t('toast.save_failed_title')];
-        showToast(null, { title: t('toast.save_failed_title'), items: errorItems, duration: 6000 });
+        showToast(null, { title: t('toast.save_failed_title'), items: errorItems });
         if (submittedSettings) reconcileRankDisplaySettings(form, getCurrentUser()?.settings || {}, submittedSettings, true);
         showSettingsSaveStatus(form, 'error');
     } finally {
@@ -606,6 +607,11 @@ export async function showSettingsScreen(
                         <option value="clamp">${t('settings.large_post_display_clamp')}</option>
                         <option value="shrink">${t('settings.large_post_display_shrink')}</option>
                     </select>
+                    <label for="setting-toast-duration">${t('settings.toast_duration')}</label>
+                    <div class="settings-toast-duration-row">
+                        <input type="number" id="setting-toast-duration" class="nui-input" step="any">
+                        <span>${t('helpers.unit_seconds')}</span>
+                    </div>
                     <label for="setting-emoji-kind">${t('settings.emoji_font')}</label>
                     <select id="setting-emoji-kind" class="settings-select nui-input">
                         <option value="twemoji">Twemoji</option>
@@ -808,6 +814,8 @@ export async function showSettingsScreen(
         normalizePostTimestampFormat(getCurrentUser().settings?.post_timestamp_format);
     document.getElementById('setting-large-post-display').value =
         normalizeLargePostDisplay(getCurrentUser().settings?.large_post_display);
+    document.getElementById('setting-toast-duration').value =
+        normalizeToastDurationSeconds(getCurrentUser().settings?.toast_duration);
     document.getElementById('setting-emoji-kind').value =
         getCurrentUser().settings?.emoji || 'twemoji';
     document.getElementById('setting-content-editor').value =
@@ -2502,7 +2510,7 @@ export async function showSettingsScreen(
             settingsChangeDebouncetimer = setTimeout(() => requestSettingsSave(settingsForm), 400);
         });
     });
-    settingsForm?.querySelectorAll('input[type="text"], textarea').forEach((control) => {
+    settingsForm?.querySelectorAll('input[type="text"], input[type="number"], textarea').forEach((control) => {
         // 1文字入力するごとに保存すると自動保存が連打され、保存 API の
         // レート制限に達してしまう。入力の確定時（blur / Enter による blur）
         // にのみ保存する。
@@ -2512,7 +2520,7 @@ export async function showSettingsScreen(
         });
     });
     settingsForm?.addEventListener('keydown', (event) => {
-        if (event.key === 'Enter' && event.target.matches('input[type="text"]')) {
+        if (event.key === 'Enter' && event.target.matches('input[type="text"], input[type="number"]')) {
             event.preventDefault();
             event.target.blur();
         }

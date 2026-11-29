@@ -204,6 +204,7 @@
   "settings.custom_colors.help": "اختر كل لون بمنتقي الألوان أو أدخل رمز لون سداسي عشري.",
   "settings.danger.summary": "إعادة تعيين المعرف / حذف الحساب",
   "settings.data_saver": "تفعيل موفر البيانات",
+  "settings.toast_duration": "مدة عرض الإشعارات المنبثقة",
   "settings.translation": "الترجمة",
   "settings.auto_translate": "تفعيل الترجمة التلقائية",
   "settings.data_saver.help": "تظهر الصور كمعاينات منخفضة الجودة وتُحمل بالكامل فقط عند فتحها. تتوقف التحديثات في الوقت الفعلي، وتجلب القوائم عناصر أقل في كل مرة.",
