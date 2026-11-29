@@ -550,6 +550,13 @@ em-emoji-picker {
     gap: 0;
 }
 
+/* ボタンは角丸四角形にする */
+[data-nyaitter-ui='nui'] .nui-button,
+[data-nyaitter-ui='nui'] .nui-button-secondary,
+[data-nyaitter-ui='nui'] .nui-button-danger {
+    border-radius: var(--nui-radius);
+}
+
 [data-nyaitter-ui='nui'] #left-nav .nav-item-icon-container {
     flex-shrink: 0;
 }
