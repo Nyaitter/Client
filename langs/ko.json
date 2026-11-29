@@ -293,8 +293,6 @@
   "settings.timestamp.help": "프로필에 표시되는 가입일에는 적용되지 않습니다.",
   "settings.timestamp.relative": "상대 시간",
   "settings.top": "설정 홈",
-  "settings.ui_mode": "인터페이스",
-  "settings.ui_mode.help": "인터페이스 디자인을 선택합니다. 변경 사항은 바로 적용됩니다.",
   "settings.usage.month": "이번 달",
   "settings.usage.realtime_received": "실시간 수신 (이번 달)",
   "settings.usage.realtime_sent": "실시간 전송 (이번 달)",

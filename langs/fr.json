@@ -293,8 +293,6 @@
   "settings.timestamp.help": "Ne s'applique pas à la date d'inscription affichée sur les profils.",
   "settings.timestamp.relative": "Relatif",
   "settings.top": "Accueil des paramètres",
-  "settings.ui_mode": "Interface",
-  "settings.ui_mode.help": "Choisissez le design de l'interface. Les changements s'appliquent immédiatement.",
   "settings.usage.month": "Ce mois-ci",
   "settings.usage.realtime_received": "Temps réel reçu (ce mois-ci)",
   "settings.usage.realtime_sent": "Temps réel envoyé (ce mois-ci)",

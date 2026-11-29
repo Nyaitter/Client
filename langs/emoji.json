@@ -293,8 +293,6 @@
   "settings.timestamp.help": "🚫 📅 👤",
   "settings.timestamp.relative": "⏱️",
   "settings.top": "⬆️ ⚙️",
-  "settings.ui_mode": "🖥️ 🎨",
-  "settings.ui_mode.help": "👆 🎨 · ⚡ 🤖",
   "settings.usage.month": "📅",
   "settings.usage.realtime_received": "⚡ ⬇️ 📅",
   "settings.usage.realtime_sent": "⚡ ⬆️ 📅",

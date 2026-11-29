@@ -293,8 +293,6 @@
   "settings.timestamp.help": "不适用于个人资料中显示的加入日期。",
   "settings.timestamp.relative": "相对时间",
   "settings.top": "设置主页",
-  "settings.ui_mode": "界面",
-  "settings.ui_mode.help": "选择界面设计。更改会立即生效。",
   "settings.usage.month": "本月",
   "settings.usage.realtime_received": "实时接收（本月）",
   "settings.usage.realtime_sent": "实时发送（本月）",
