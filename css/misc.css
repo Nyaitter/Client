@@ -559,7 +559,7 @@
     gap: 0.4rem;
     padding: 0.45rem 0.85rem;
     border: 1px solid var(--border-color);
-    border-radius: 9999px;
+    border-radius: 10px;
     background: var(--main-bg-color);
     color: var(--text-color);
     font: inherit;
@@ -582,7 +582,7 @@
 .admin-requests-filter__count {
     min-width: 1.25rem;
     padding: 0 0.3rem;
-    border-radius: 9999px;
+    border-radius: 6px;
     background: color-mix(in srgb, var(--text-color) 10%, transparent);
     font-size: 0.72rem;
     text-align: center;
@@ -1359,7 +1359,7 @@
 [data-nyaitter-ui='nui'] .admin-requests-filter.nui-tab {
     padding: 0.45rem 0.85rem;
     border: 1px solid var(--border-color);
-    border-radius: 9999px;
+    border-radius: 10px;
     background: var(--main-bg-color);
     color: var(--text-color);
     font-size: 0.85rem;
