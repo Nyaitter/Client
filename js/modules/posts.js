@@ -510,14 +510,26 @@ export async function renderPost(post, author, options = {}) {
         authorLink.appendChild(verifyBadge);
     }
 
+    const authorBlock = document.createElement('div');
+    authorBlock.className = 'post-author-block';
+    authorBlock.appendChild(authorLink);
+
+    const authorExtra = document.createElement('span');
+    authorExtra.className = 'post-author-extra';
     const groupBadgesEl = renderGroupBadgesElement(displayAuthor, { maxCount: Infinity });
     if (groupBadgesEl) {
-        postHeader.appendChild(groupBadgesEl);
+        authorExtra.appendChild(groupBadgesEl);
     }
+    const authorId = document.createElement('span');
+    authorId.className = 'post-author-id nui-list-meta';
+    authorId.textContent = getUserDisplayId(displayAuthor);
+    authorExtra.appendChild(authorId);
+    authorBlock.appendChild(authorExtra);
+    postHeader.appendChild(authorBlock);
 
     const postTime = document.createElement('span');
     postTime.className = 'post-time nui-list-meta';
-    postTime.textContent = `${getUserDisplayId(displayAuthor)} · ${formatPostTimestamp(post, forceDetailedDate ? 'absolute_24' : undefined)}`;
+    postTime.textContent = ` · ${formatPostTimestamp(post, forceDetailedDate ? 'absolute_24' : undefined)}`;
     postHeader.appendChild(postTime);
 
     if (!hideGroupIndicator && (post.groupId || post.group_id)) {

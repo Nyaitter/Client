@@ -693,9 +693,12 @@ export function renderUserCard(u) {
     userLink.innerHTML = `
         <img src="${getUserIconUrl(u)}" style="width:48px; height:48px; border-radius:50%; object-fit:cover;" alt="${escapeHTML(u.name || '')}'s icon">
         <div>
-            <span class="name" style="font-weight:700;">${getEmoji(escapeHTML(u.name || t('pagination.unknown')))}${badgeHTML}</span>
-            <span class="id" style="color:var(--secondary-text-color);">${getUserDisplayId(u)}</span>
-            ${bioText ? `<p class="me" style="margin:0.2rem 0 0;">${getEmoji(escapeHTML(bioText))}</p>` : ''}
+            <span style="display:flex; align-items:center; gap:0.25rem; min-width:0;">
+                <span class="name" style="font-weight:700; flex:0 1 auto; min-width:0;">${getEmoji(escapeHTML(u.name || t('pagination.unknown')))}</span>
+                <span style="display:inline-flex; align-items:center; flex:0 0 auto;">${badgeHTML}</span>
+            </span>
+            <span class="id" style="display:block; color:var(--secondary-text-color); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${getUserDisplayId(u)}</span>
+            ${bioText ? `<p class="me" style="margin:0.2rem 0 0; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;">${getEmoji(escapeHTML(bioText))}</p>` : ''}
         </div>`;
 
     userCard.appendChild(userLink);
