@@ -860,9 +860,10 @@ export function closeReportModal() {
     modal?.classList.add('hidden');
 }
 
-export function openModerationModal({ post, onDone } = {}) {
+export function openModerationModal({ post, user, onDone } = {}) {
     const currentUser = getCurrentUser();
-    if (!currentUser?.admin || !post) return;
+    if (!currentUser || (!post && !user)) return;
+    if (user && !currentUser.admin) return;
     const modal = document.getElementById('moderation-modal');
     const form = document.getElementById('moderation-direct-form');
     const fields = document.getElementById('moderation-direct-fields');
@@ -870,21 +871,21 @@ export function openModerationModal({ post, onDone } = {}) {
     const errorElement = document.getElementById('moderation-direct-error');
     if (!modal || !form || !fields) return;
 
-    const author = post.author || post.user || {};
-    const authorId = Number(author.id ?? post.userId ?? post.userid);
-    const targetUsers = Number.isInteger(authorId) && authorId > 0
-        ? [{ id: authorId, name: author.name || '', handle_id: author.handle_id || null, handle: author.handle || null }]
+    const targetUser = post ? (post.author || post.user || {}) : user;
+    const targetUserId = Number(targetUser.id ?? post?.userId ?? post?.userid);
+    const targetUsers = Number.isInteger(targetUserId) && targetUserId > 0
+        ? [{ id: targetUserId, name: targetUser.name || '', handle_id: targetUser.handle_id || null, handle: targetUser.handle || null }]
         : [];
     fields.innerHTML = moderationFormFieldsHTML({
         prefix: 'direct-',
         targetUsers,
-        postAvailable: true,
-        alreadyPrivate: Boolean(post.lock),
-        maskReason: post.mask_reason || '',
-        groupRestricted: Boolean(post.groupId ?? post.group_id),
-        isPost: true,
+        postAvailable: Boolean(post),
+        alreadyPrivate: Boolean(post?.lock),
+        maskReason: post?.mask_reason || '',
+        groupRestricted: Boolean(post && (post.groupId ?? post.group_id)),
+        isPost: Boolean(post),
     });
-    if (target) target.textContent = author.name || '';
+    if (target) target.textContent = targetUser.name || '';
     errorElement?.classList.add('hidden');
     modal.classList.remove('hidden');
 
@@ -897,8 +898,8 @@ export function openModerationModal({ post, onDone } = {}) {
     form.onsubmit = async (event) => {
         event.preventDefault();
         const actions = readModerationActions(form, 'direct-', {
-            alreadyMasked: Boolean(post.mask),
-            currentMaskReason: post.mask_reason || '',
+            alreadyMasked: Boolean(post?.mask),
+            currentMaskReason: post?.mask_reason || '',
         });
         if (actions.targetUserId == null && targetUsers.length === 1) {
             actions.targetUserId = targetUsers[0].id;
@@ -913,7 +914,7 @@ export function openModerationModal({ post, onDone } = {}) {
         errorElement?.classList.add('hidden');
         const { data, error } = await apiRequest('/server/api/reports/direct', {
             method: 'POST',
-            body: { postId: Number(post.id), actions },
+            body: post ? { postId: Number(post.id), actions } : { targetUserId, actions },
         });
         if (submit) submit.disabled = false;
         if (error) {

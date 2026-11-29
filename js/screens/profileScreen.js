@@ -39,6 +39,7 @@ import {
     adminFreezeAccount,
     adminUnfreezeAccount,
     openReportModal,
+    openModerationModal,
 } from './adminScreen.js';
 import { getEmoji } from '../modules/format.js';
 import { renderNyarkDown } from '../modules/nyarkdown.js';
@@ -1185,6 +1186,24 @@ export function openProfileMenu(targetUser, triggerElement) {
     }
 
     if (getCurrentUser()?.admin) {
+        if (!isCurrentUserProfile(targetUser)) {
+            const moderateBtn = document.createElement('button');
+            moderateBtn.className = 'moderate-btn';
+            moderateBtn.textContent = t('admin.start_moderation');
+            moderateBtn.onclick = () => {
+                menu.remove();
+                openModerationModal({
+                    user: targetUser,
+                    onDone: async () => {
+                        getPublicProfileCache().clear();
+                        const { router } = await import('../router.js');
+                        await router();
+                    },
+                });
+            };
+            menu.appendChild(moderateBtn);
+        }
+
         const verifyBtn = document.createElement('button');
         verifyBtn.className = 'verify-btn';
         verifyBtn.textContent = targetUser.verify ? t('profile.verify_remove') : t('profile.verify_user');
