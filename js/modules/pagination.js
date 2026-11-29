@@ -447,6 +447,7 @@ export async function loadPostsWithPagination(container, type, options = {}) {
                             isPinned: true,
                             clampHeight: true,
                             hideGroupIndicator: Boolean(options.hideGroupIndicator),
+                            groupModerator: Boolean(options.groupModerator),
                         });
                         if (!isActivePaginationLoader(container, currentTrigger, options)) {
                             return false;
@@ -472,6 +473,7 @@ export async function loadPostsWithPagination(container, type, options = {}) {
                     metricsPromise,
                     clampHeight: true,
                     hideGroupIndicator: Boolean(options.hideGroupIndicator),
+                    groupModerator: Boolean(options.groupModerator),
                 })));
                 if (!isActivePaginationLoader(container, currentTrigger, options)) {
                     return false;

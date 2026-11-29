@@ -588,6 +588,8 @@ export async function renderPost(post, author, options = {}) {
     if (getCurrentUser()) {
         const currentUser = getCurrentUser();
         const isPostOwner = Number(currentUser.id) === Number(post.userid || post.userId);
+        const postGroupId = post.groupId ?? post.group_id ?? null;
+        const canModeratePost = postGroupId ? Boolean(options.groupModerator) : Boolean(currentUser.admin);
 
         postHeader.classList.add('has-post-menu');
         const menuBtn = document.createElement('button');
@@ -705,7 +707,7 @@ export async function renderPost(post, author, options = {}) {
             deleteBtn.className = 'delete-btn';
             deleteBtn.textContent = t('post.delete');
             menu.appendChild(deleteBtn);
-        } else if (currentUser.admin) {
+        } else if (canModeratePost) {
             const moderateBtn = document.createElement('button');
             moderateBtn.className = 'moderate-btn';
             moderateBtn.textContent = t('admin.start_moderation');
@@ -729,7 +731,7 @@ export async function renderPost(post, author, options = {}) {
                         const freshPost = data?.post || data;
                         if (freshPost && Number(freshPost.id) === Number(post.id)) {
                             for (const element of document.querySelectorAll(`.post[data-post-id="${Number(post.id)}"]`)) {
-                                const replacement = await renderPost(freshPost, author);
+                                const replacement = await renderPost(freshPost, author, options);
                                 if (replacement) element.replaceWith(replacement);
                             }
                         }

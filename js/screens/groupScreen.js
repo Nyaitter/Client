@@ -535,7 +535,7 @@ function renderGroupOverview(content, group, pendingJoinRequest = null) {
         const loadGroupPosts = (mode = 'all') => {
             if (!postContainer) return;
             postContainer.replaceChildren();
-            void loadPostsWithPagination(postContainer, 'group_posts', { groupId: group.id, mode });
+            void loadPostsWithPagination(postContainer, 'group_posts', { groupId: group.id, mode, groupModerator: isGroupAdmin(group) });
         };
         if (tabsEl) {
             groupPostsTabGroupController?.destroy();
