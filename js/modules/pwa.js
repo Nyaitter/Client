@@ -221,13 +221,12 @@ export async function handlePendingPushNotificationOpen() {
     currentUrl.searchParams.delete('push_open_type');
     currentUrl.searchParams.delete('push_open_target');
 
-    // プッシュ通知を開いたときは自動でその通知を既読(clicked)にする
+    // プッシュ通知を開いたときは自動でその通知を既読(clicked)にする。記録は遷移を待たせない。
     if (pushNotificationId) {
-        try {
-            await globalThis.NyaitterClientInstance.notifications.markAsClicked(String(pushNotificationId));
-        } catch (error) {
-            console.warn('[pwa] Failed to auto-mark push notification as clicked:', error);
-        }
+        void globalThis.NyaitterClientInstance.notifications.markAsClicked(String(pushNotificationId))
+            .catch((error) => {
+                console.warn('[pwa] Failed to auto-mark push notification as clicked:', error);
+            });
     }
 
     if (openType === 'dm_call') {

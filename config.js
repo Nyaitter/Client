@@ -89,11 +89,11 @@
         return apiUrl('/uploads');
     }
 
-    function userFileUrl(fileId = '') {
+    function userFileUrl(key = '') {
         const configuredEndpoint = getUserFileEndpoint();
         const endpoint = normalizeUserFileEndpoint(configuredEndpoint);
         if (!endpoint) return null;
-        const encodedKey = String(fileId || '')
+        const encodedKey = String(key || '')
             .split('/')
             .filter(Boolean)
             .map((segment) => encodeURIComponent(segment))

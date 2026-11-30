@@ -291,7 +291,11 @@ async function matchNapVersionResponse(url, isNavigate) {
     }
     let name = null;
     try {
-      await self.NyaitterClientConfig?.ready;
+      // 設定の解決が遅い回線で終わらなくても、キャッシュから返せる応答を止めない。
+      await Promise.race([
+        self.NyaitterClientConfig?.ready,
+        new Promise((resolve) => setTimeout(resolve, 1000)),
+      ]);
       const source = String(self.NyaitterClientConfig?.clientNap || '').trim().toLowerCase();
       if (source) name = keys.find((key) => key.startsWith(`nap-page:${source}:`)) || null;
     } catch (_) {}
@@ -380,25 +384,32 @@ self.addEventListener('notificationclick', (event) => {
     notificationId,
   );
 
+  // ウィンドウを開く処理は SDK の読み込みに依存させず、先に行う。
   event.waitUntil((async () => {
-    // 通知クリック時に自動でその通知を既読(clicked)にする
-    if (notificationId) {
+    const windows = await clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const existing = windows.find((client) => new URL(client.url).origin === self.location.origin);
+    if (existing) {
+      try {
+        if ('navigate' in existing) await existing.navigate(targetUrl);
+      } catch (_) {
+        return clients.openWindow(targetUrl);
+      }
+      return existing.focus();
+    }
+    return clients.openWindow(targetUrl);
+  })());
+
+  // 通知クリック時に自動でその通知を既読(clicked)にする。記録は並行に流し、起動を待たせない。
+  if (notificationId) {
+    event.waitUntil((async () => {
       try {
         const client = await getSdkClient();
         await client.notifications.markAsClicked(notificationId);
       } catch (_) {
         // オフラインまたはエラー時はアプリ起動側の処理へフォールバック
       }
-    }
-
-    const windows = await clients.matchAll({ type: 'window', includeUncontrolled: true });
-    const existing = windows.find((client) => new URL(client.url).origin === self.location.origin);
-    if (existing) {
-      if ('navigate' in existing) await existing.navigate(targetUrl);
-      return existing.focus();
-    }
-    return clients.openWindow(targetUrl);
-  })());
+    })());
+  }
 });
 
 self.addEventListener('pushsubscriptionchange', (event) => {
