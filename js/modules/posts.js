@@ -2711,7 +2711,6 @@ export function attachPostFormListeners(container, onPostSuccess = null) {
                 void handleFileSelection(
                     { target: { files: clipboardFiles } },
                     container,
-                    { append: true },
                 );
             }
         });
@@ -3406,7 +3405,7 @@ function openAttachSettings(anchor, { masked, onToggleMask, onEdit, onRemove }) 
     document.addEventListener('keydown', attachSettingsDismiss, true);
 }
 
-export async function handleFileSelection(event, container, { append = false } = {}) {
+export async function handleFileSelection(event, container) {
     const previewContainer = container.querySelector('.file-preview-container');
     if (!previewContainer) return;
     previewContainer.innerHTML = '<div class="spinner" style="margin: 1rem;"></div>';
@@ -3424,9 +3423,7 @@ export async function handleFileSelection(event, container, { append = false } =
         }
     }
 
-    setSelectedFiles(
-        append ? [...getSelectedFiles(), ...compressedFiles] : compressedFiles,
-    );
+    setSelectedFiles([...getSelectedFiles(), ...compressedFiles]);
 
     // アタッチメントIDは追加した時点で採番する。アップロードは送信時に行う。
     for (const file of getSelectedFiles()) {

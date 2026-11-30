@@ -3196,18 +3196,89 @@ function restoreMarkdownEditorSelection(editor, selection) {
     }
 }
 
+// テキストエリアはキャレットの座標を直接取れないため、同じ見た目の写しで測る。
+function getTextareaSyntaxPanelCaretRect(editor, offset) {
+    const rect = editor.getBoundingClientRect();
+    if (rect.height === 0) return null;
+    const zoom = getPageZoom();
+    const style = window.getComputedStyle(editor);
+    const mirror = document.createElement('div');
+    Object.assign(mirror.style, {
+        position: 'fixed',
+        left: `${rect.left / zoom}px`,
+        top: `${rect.top / zoom}px`,
+        width: `${rect.width / zoom}px`,
+        height: `${rect.height / zoom}px`,
+        fontFamily: style.fontFamily,
+        fontSize: style.fontSize,
+        fontWeight: style.fontWeight,
+        lineHeight: style.lineHeight,
+        letterSpacing: style.letterSpacing,
+        padding: style.padding,
+        borderWidth: style.borderWidth,
+        whiteSpace: 'pre-wrap',
+        overflowWrap: style.overflowWrap,
+        wordBreak: style.wordBreak,
+        boxSizing: 'border-box',
+        overflow: 'hidden',
+        visibility: 'hidden',
+        pointerEvents: 'none',
+    });
+    const inner = document.createElement('div');
+    inner.style.transform = `translate(${-editor.scrollLeft}px, ${-editor.scrollTop}px)`;
+    inner.appendChild(document.createTextNode(editor.value.slice(0, offset)));
+    const marker = document.createElement('span');
+    marker.textContent = '\u200B';
+    inner.appendChild(marker);
+    mirror.appendChild(inner);
+    document.body.appendChild(mirror);
+    const markerRect = marker.getBoundingClientRect();
+    mirror.remove();
+    return markerRect.height > 0 ? markerRect : null;
+}
+
+// パネルを出す基準の矩形。カーソル位置が取れればカーソル、取れなければボタン。
+function getMarkdownSyntaxPanelTargetRect() {
+    const editor = markdownSyntaxPanelEditor;
+    const selection = markdownSyntaxPanelSelection;
+    if (editor && selection) {
+        const root = isContentEditableEditor(editor)
+            ? editor
+            : getMarkdownEditorPreview(editor);
+        if (root) {
+            if (selection.end > selection.start) {
+                const rects = getMarkdownEditorSelectionRects(root, selection.start, selection.end);
+                if (rects.length > 0) return rects[0];
+            }
+            const caret = getMarkdownEditorCaretRect(root, selection.start);
+            if (caret && caret.height > 0) return caret;
+        }
+        if (editor instanceof HTMLTextAreaElement) {
+            const rect = getTextareaSyntaxPanelCaretRect(editor, selection.start);
+            if (rect) return rect;
+        }
+    }
+    return markdownSyntaxPanelAnchor?.getBoundingClientRect() || null;
+}
+
 function positionMarkdownSyntaxPanel() {
     if (!markdownSyntaxPanel || !markdownSyntaxPanelAnchor) return;
-    const anchorRect = markdownSyntaxPanelAnchor.getBoundingClientRect();
+    const targetRect = getMarkdownSyntaxPanelTargetRect();
+    if (!targetRect) return;
+    const zoom = getPageZoom();
     const panelWidth = Math.min(320, window.innerWidth - 16);
-    const left = Math.max(8, Math.min(anchorRect.left, window.innerWidth - panelWidth - 8));
-    let top = anchorRect.bottom + 8;
-    if (top + markdownSyntaxPanel.offsetHeight > window.innerHeight - 8) {
-        top = Math.max(8, anchorRect.top - markdownSyntaxPanel.offsetHeight - 8);
-    }
-    markdownSyntaxPanel.style.left = `${left}px`;
-    markdownSyntaxPanel.style.top = `${top}px`;
     markdownSyntaxPanel.style.width = `${panelWidth}px`;
+    // パネルの寸法はレイアウト上の値で返るため、画面上の実寸へ直してから
+    // カーソルの矩形（画面上の座標）と突き合わせる。
+    const panelDisplayWidth = panelWidth * zoom;
+    const panelDisplayHeight = markdownSyntaxPanel.offsetHeight * zoom;
+    const left = Math.max(8, Math.min(targetRect.left, window.innerWidth - panelDisplayWidth - 8));
+    let top = targetRect.bottom + 8;
+    if (top + panelDisplayHeight > window.innerHeight - 8) {
+        top = Math.max(8, targetRect.top - panelDisplayHeight - 8);
+    }
+    markdownSyntaxPanel.style.left = `${left / zoom}px`;
+    markdownSyntaxPanel.style.top = `${top / zoom}px`;
 }
 
 function hideMarkdownSyntaxPanel() {
