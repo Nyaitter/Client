@@ -44,7 +44,7 @@ import {
 import { getNotificationTargetHash } from './modules/notifications.js';
 import { ROUTES } from './routeTable.js';
 import { updateNavAndSidebars } from './modules/sidebar.js';
-import { beginScrollRouteTransition, saveScrollPosition } from './modules/scroll.js';
+import { beginScrollRouteTransition, saveScrollPosition, scrollActiveScreenToTop } from './modules/scroll.js';
 import { goToLoginPage } from './modules/auth.js';
 import { setupTabSwipeNavigation } from './modules/tabSwipe.js';
 import {
@@ -172,6 +172,14 @@ export function setupGlobalEventListeners() {
         },
         true,
     );
+
+    // ---- ヘッダーのボタン以外の領域のタップで、現在の画面を一番上までスクロール ----
+    DOM.pageHeader?.addEventListener('click', (event) => {
+        const target = event.target;
+        if (!(target instanceof Element)) return;
+        if (target.closest('a, button, input, select, textarea, label, [role="button"], [role="tab"]')) return;
+        scrollActiveScreenToTop();
+    });
 
     // ---- Click handler ----
     document.addEventListener('click', handleGlobalClick);

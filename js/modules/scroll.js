@@ -11,6 +11,32 @@ let scrollRestoreInProgress = false;
 let lastObservedScrollY = null;
 let activeScrollHash = null;
 
+// 現在の画面を一番上までスクロールする。ウィンドウがスクロールしている画面では
+// ウィンドウを、固定レイアウトの画面では画面内のスクロール領域を対象にする。
+export function scrollActiveScreenToTop() {
+    if ((window.scrollY || 0) > 0) {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+    }
+    const screen = document.querySelector('.screen:not(.hidden)');
+    let scroller = null;
+    if (screen) {
+        for (const element of screen.querySelectorAll('*')) {
+            const style = getComputedStyle(element);
+            if (style.overflowY !== 'auto' && style.overflowY !== 'scroll') continue;
+            if (element.scrollHeight <= element.clientHeight + 1) continue;
+            if (!scroller || element.clientHeight > scroller.clientHeight) scroller = element;
+        }
+    }
+    if (scroller) {
+        // column-reverse の領域では、表示上の先頭はスクロール範囲の反対側にある。
+        const reversed = getComputedStyle(scroller).flexDirection === 'column-reverse';
+        scroller.scrollTo({ top: reversed ? -scroller.scrollHeight : 0, behavior: 'smooth' });
+        return;
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
 // scrollY is the persisted visual coordinate. Calibrate scrollTo's input
 // coordinate against the browser's measured result instead of assuming they match.
 export function scrollWindowTo(visualY) {

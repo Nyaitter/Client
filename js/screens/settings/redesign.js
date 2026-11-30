@@ -1,4 +1,4 @@
-import { SETTINGS_GROUP_DETAILS } from './config.js';
+import { SETTINGS_GROUP_DETAILS, getSettingsGroupFromHash } from './config.js';
 import { t } from '../../modules/i18n.js';
 import { ICONS } from '../../icons.js';
 import { getNetworkUsage, subscribeNetworkUsage, resetNetworkUsage } from '../../modules/networkUsage.js';
@@ -165,7 +165,16 @@ export function bindSettingsDiscovery(root, selectGroup, requestSave) {
     const results = root.querySelector('#settings-search-results');
     const navigate = (group, targetId = null) => {
         selectGroup(group);
-        history.replaceState(history.state, '', `#settings/${group}`);
+        const targetHash = `#settings/${group}`;
+        if (window.location.hash !== targetHash) {
+            // 概要から子画面へ入るときだけ履歴を積み、戻る操作で概要へ戻れるようにする。
+            // 子画面どうしの移動では履歴を増やさない。
+            if (getSettingsGroupFromHash() === 'overview') {
+                history.pushState(history.state, '', targetHash);
+            } else {
+                history.replaceState(history.state, '', targetHash);
+            }
+        }
         results.hidden = true;
         let target = targetId ? root.querySelector(`#${targetId}`) : root.querySelector('#settings-group-title');
         if (target?.closest('#settings-custom-colors[hidden]')) target = root.querySelector('#setting-color-theme');

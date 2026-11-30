@@ -3633,29 +3633,31 @@ function ensureTableDragFeedback(g) {
 function updateTableEdgeDrag(g, event) {
     const { line, shade, chip } = ensureTableDragFeedback(g);
     const rect = g.tableRect;
+    // rect とポインタの座標は表示px、style へ書く座標はレイアウトpxなので zoom で割る。
+    const zoom = getPageZoom();
     if (g.engaged === 'rows') {
         const delta = Math.max(-g.bodyRowCount, Math.round((event.clientY - g.startY) / g.unit));
         g.delta = delta;
         const edge = rect.bottom + delta * g.unit;
-        line.style.cssText = `display:block;left:${rect.left}px;top:${edge - 1}px;width:${rect.width}px;height:2px;`;
+        line.style.cssText = `display:block;left:${rect.left / zoom}px;top:${(edge - 1) / zoom}px;width:${rect.width / zoom}px;height:${2 / zoom}px;`;
         const from = Math.min(rect.bottom, edge);
         const to = Math.max(rect.bottom, edge);
         shade.style.cssText = to - from > 1
-            ? `display:block;left:${rect.left}px;top:${from}px;width:${rect.width}px;height:${to - from}px;`
+            ? `display:block;left:${rect.left / zoom}px;top:${from / zoom}px;width:${rect.width / zoom}px;height:${(to - from) / zoom}px;`
             : 'display:none;';
-        chip.style.cssText = `display:block;left:${Math.min(event.clientX + 14, window.innerWidth - 64)}px;top:${edge + 8}px;`;
+        chip.style.cssText = `display:block;left:${Math.min(event.clientX + 14, window.innerWidth - 64) / zoom}px;top:${(edge + 8) / zoom}px;`;
         chip.textContent = `${delta > 0 ? '+' : ''}${delta} 行`;
     } else {
         const delta = Math.max(1 - g.colCount, Math.round((event.clientX - g.startX) / g.unit));
         g.delta = delta;
         const edge = rect.right + delta * g.unit;
-        line.style.cssText = `display:block;left:${edge - 1}px;top:${rect.top}px;width:2px;height:${rect.height}px;`;
+        line.style.cssText = `display:block;left:${(edge - 1) / zoom}px;top:${rect.top / zoom}px;width:${2 / zoom}px;height:${rect.height / zoom}px;`;
         const from = Math.min(rect.right, edge);
         const to = Math.max(rect.right, edge);
         shade.style.cssText = to - from > 1
-            ? `display:block;left:${from}px;top:${rect.top}px;width:${to - from}px;height:${rect.height}px;`
+            ? `display:block;left:${from / zoom}px;top:${rect.top / zoom}px;width:${(to - from) / zoom}px;height:${rect.height / zoom}px;`
             : 'display:none;';
-        chip.style.cssText = `display:block;left:${edge + 8}px;top:${Math.min(event.clientY + 14, window.innerHeight - 40)}px;`;
+        chip.style.cssText = `display:block;left:${(edge + 8) / zoom}px;top:${Math.min(event.clientY + 14, window.innerHeight - 40) / zoom}px;`;
         chip.textContent = `${delta > 0 ? '+' : ''}${delta} 列`;
     }
 }
@@ -3749,7 +3751,8 @@ function updateTableColumnDrag(g, event) {
         : boundary >= rects.length
             ? rects[rects.length - 1].right
             : rects[boundary].left;
-    g.insertLine.style.cssText = `display:block;left:${lineX - 1}px;top:${g.tableRect.top}px;width:3px;height:${g.tableRect.height}px;`;
+    const zoom = getPageZoom();
+    g.insertLine.style.cssText = `display:block;left:${(lineX - 1) / zoom}px;top:${g.tableRect.top / zoom}px;width:${3 / zoom}px;height:${g.tableRect.height / zoom}px;`;
 }
 
 function commitTableColumnDrag(g) {
