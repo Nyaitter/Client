@@ -29,7 +29,16 @@
     const RELOAD_GUARD_KEY = 'nyaitter-client-boot-reloaded';
     const ALWAYS_LATEST_KEY = 'nyaitter-always-latest';
     const SW_READY_TIMEOUT_MS = 10000;
+    const VERSION_CHECK_TIMEOUT_MS = 4000;
     const NAP_CDN_BASE = 'https://cdn.nyaitter.jp';
+
+    // 時間内に終わらなければ null を返す。保存済みの版で起動する判断に使う。
+    function raceWithTimeout(promise, ms) {
+        return Promise.race([
+            promise,
+            new Promise((resolve) => setTimeout(() => resolve(null), ms)),
+        ]);
+    }
 
     let compositionPinsPromise = null;
     function loadCompositionPins() {
@@ -263,6 +272,16 @@
         }
     }
 
+    // 最新の正式版を取得して格納だけしておく。有効化は次回の起動時に行う。
+    function storeLatestInBackground(page) {
+        void (async () => {
+            try {
+                const result = await page.fetchLatest();
+                await page.store(result);
+            } catch (_) {}
+        })();
+    }
+
     async function ensureStoredVersion() {
         const source = String(config.clientNap || '').trim();
         if (!source) return 'failed';
@@ -285,21 +304,23 @@
             if (alwaysUseLatest()) {
                 let entries = null;
                 try {
-                    entries = await page.versions();
+                    entries = await raceWithTimeout(page.versions().catch(() => null), VERSION_CHECK_TIMEOUT_MS);
                 } catch (_) {
                     entries = null;
                 }
                 if (entries) {
                     const formal = entries.filter((entry) => !entry.tag);
                     const latestFormal = formal.length ? formal[formal.length - 1] : null;
-                    const storedFormal = formal.some((entry) => stored.includes(entry.id));
                     if (latestFormal && stored.length > 1 && stored.includes(latestFormal.id)) {
                         await page.activate(latestFormal.id);
-                    } else if (latestFormal && storedFormal && !stored.includes(latestFormal.id)) {
-                        await registerShellServiceWorker();
-                        if (await fetchLatestAndStore(page)) return 'fetched';
-                        setBootStatus('');
+                    } else if (latestFormal && !stored.includes(latestFormal.id)) {
+                        // 起動は保存済みの版で行い、新しい正式版は裏で格納する。
+                        // 格納した版は次回の起動時に有効化される。
+                        storeLatestInBackground(page);
                     }
+                } else {
+                    // 版の確認が時間内に終わらないときも、保存済みの版で起動する。
+                    storeLatestInBackground(page);
                 }
             }
             // 格納済みの版があっても、このページが Service Worker に制御されていないと
@@ -357,5 +378,6 @@
         })
         .catch((error) => {
             window.dispatchEvent(new CustomEvent('nyaitter-bootstrap-error', { detail: error }));
+            showBootFailure();
         });
 })();
