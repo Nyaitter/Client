@@ -1602,6 +1602,7 @@
   "editor.syntax_desc_subscript": "Mettre le texte en indice",
   "editor.syntax_desc_kbd": "Afficher le texte comme une touche",
   "editor.syntax_desc_ruby": "Ajouter une lecture au-dessus du texte",
+  "editor.syntax_desc_tip": "Ajouter une note affichée au survol",
   "editor.syntax_desc_link": "Ajouter un lien",
   "editor.syntax_desc_heading": "Transformer le texte en titre",
   "editor.syntax_desc_quote": "Citer le texte",

@@ -1602,6 +1602,7 @@
   "editor.syntax_desc_subscript": "Text tiefstellen",
   "editor.syntax_desc_kbd": "Text als Taste anzeigen",
   "editor.syntax_desc_ruby": "Lesung über den Text setzen",
+  "editor.syntax_desc_tip": "Notiz hinzufügen, die beim Darüberfahren erscheint",
   "editor.syntax_desc_link": "Einen Link einfügen",
   "editor.syntax_desc_heading": "Text als Überschrift formatieren",
   "editor.syntax_desc_quote": "Text zitieren",

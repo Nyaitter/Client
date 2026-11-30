@@ -1602,6 +1602,7 @@
   "editor.syntax_desc_subscript": "Deixar o texto subscrito",
   "editor.syntax_desc_kbd": "Mostrar o texto como uma tecla",
   "editor.syntax_desc_ruby": "Adicionar uma leitura acima do texto",
+  "editor.syntax_desc_tip": "Adicionar uma nota exibida ao passar o mouse",
   "editor.syntax_desc_link": "Adicionar um link",
   "editor.syntax_desc_heading": "Transformar o texto em título",
   "editor.syntax_desc_quote": "Citar o texto",

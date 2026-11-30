@@ -1602,6 +1602,7 @@
   "editor.syntax_desc_subscript": "텍스트를 아래첨자로 표시",
   "editor.syntax_desc_kbd": "텍스트를 키로 표시",
   "editor.syntax_desc_ruby": "텍스트 위에 읽는 법을 표시",
+  "editor.syntax_desc_tip": "마우스를 올리면 표시되는 설명 추가",
   "editor.syntax_desc_link": "링크를 추가",
   "editor.syntax_desc_heading": "텍스트를 제목으로 표시",
   "editor.syntax_desc_quote": "텍스트를 인용으로 표시",

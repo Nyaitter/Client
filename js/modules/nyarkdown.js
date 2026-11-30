@@ -277,6 +277,13 @@ export function renderNyarkDown(
                 : match),
         );
 
+        processed = processed.replace(
+            /\[([a-z]{1,6})=([^\]\r\n]{1,100})\]([^\[\r\n]{1,200})\[\/([a-z]{0,6})\]/gi,
+            (match, openName, tipText, base, closeName) => (resolveBracketTagName(openName) === 'tip' && isBracketCloseTagFor(closeName, 'tip')
+                ? `<span class="nyarkdown-tip" tabindex="0">${base}<span class="nyarkdown-tip-bubble">${tipText}</span></span>`
+                : match),
+        );
+
         urls.forEach((url, index) => {
             const placeholder = `%%URL_${index}%%`;
             const safeUrl = getSafeHttpUrl(url);

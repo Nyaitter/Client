@@ -1503,6 +1503,7 @@
   "editor.syntax_desc_subscript": "將文字設為下標",
   "editor.syntax_desc_kbd": "將文字顯示為按鍵",
   "editor.syntax_desc_ruby": "給文字加上注音",
+  "editor.syntax_desc_tip": "添加懸停時顯示的說明",
   "editor.syntax_desc_link": "加入連結",
   "editor.syntax_desc_heading": "將文字設為標題",
   "editor.syntax_desc_quote": "將文字設為引言",
