@@ -207,7 +207,7 @@ export function renderLimitedMarkdown(
         }
 
         // 3. テーブル
-        if (!editorSyntax && line.includes('|') && index + 1 < lines.length && isTableDelimiter(lines[index + 1])) {
+        if (line.includes('|') && index + 1 < lines.length && isTableDelimiter(lines[index + 1])) {
             flushParagraph();
             const headerCells = splitTableCells(line);
             const alignments = parseTableAlignments(lines[index + 1]);
@@ -224,11 +224,13 @@ export function renderLimitedMarkdown(
                 return `<th${align}>${renderInline(cell)}</th>`;
             }).join('')}</tr></thead>`;
 
-            const tbody = `<tbody>${bodyRows.map((row) => `<tr>${headerCells.map((_, i) => {
-                const cell = row[i] || '';
-                const align = alignments[i] ? ` style="text-align:${alignments[i]}"` : '';
-                return `<td${align}>${renderInline(cell)}</td>`;
-            }).join('')}</tr>`).join('')}</tbody>`;
+            const tbody = `<tbody>${bodyRows.map((row) => {
+                const cells = editorSyntax ? row : headerCells.map((_, i) => row[i] || '');
+                return `<tr>${cells.map((cell, i) => {
+                    const align = alignments[i] ? ` style="text-align:${alignments[i]}"` : '';
+                    return `<td${align}>${renderInline(cell)}</td>`;
+                }).join('')}</tr>`;
+            }).join('')}</tbody>`;
 
             output.push(`<div class="markdown-table-wrapper"><table class="markdown-table">${thead}${tbody}</table></div>`);
             continue;
@@ -327,8 +329,8 @@ export function renderLimitedMarkdown(
             continue;
         }
 
-        // 8. 空行
-        if (line.trim() === '') {
+        // 8. 空行 (エディタでは空白だけの行も入力内容として保持する)
+        if (line.trim() === '' && (!editorSyntax || line === '')) {
             flushParagraph();
             output.push('<p class="markdown-empty-line"><br></p>');
             index += 1;
