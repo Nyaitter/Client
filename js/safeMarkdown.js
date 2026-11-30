@@ -39,55 +39,162 @@ export function getSafeMarkdownUrl(value) {
     }
 }
 
+// […]…[/…] 形式の装飾タグの正式名。省略形はこの正式名への前方一致で解決する。
+export const BRACKET_TAG_NAMES = ['color', 'size', 'rotate', 'x', 'y', 'ruby'];
+
+// タグ名の省略形を正式名へ解決する。前方一致する正式名が1つだけのときに限る。
+export function resolveBracketTagName(abbreviation) {
+    const prefix = String(abbreviation || '').toLowerCase();
+    if (!prefix) return null;
+    const matches = BRACKET_TAG_NAMES.filter((name) => name.startsWith(prefix));
+    return matches.length === 1 ? matches[0] : null;
+}
+
+const INLINE_CONTENT_LIMITS = {
+    '**': 500,
+    __: 500,
+    '*': 500,
+    '~~': 500,
+    '==': 500,
+    '++': 500,
+    '||': 1000,
+    '^': 200,
+    '~': 200,
+};
+
 function renderInlineMarkdown(
     source,
     { renderText, renderLinkLabel, sanitizeUrl, renderSyntax = () => '' },
 ) {
-    // `_emoji_` は既存のカスタム絵文字記法なので、下線による斜体は採用しない。
-    const markdownPattern = /`([^`\r\n]{1,500})`|\[([^\]\r\n]{1,200})\]\((https?:\/\/[^\s<>"']{1,2048})\)|\*\*\*([^*\r\n]{1,500})\*\*\*|\*\*([^*\r\n]{1,500})\*\*|__([^_\r\n]{1,500})__|~~([^~\r\n]{1,500})~~|(?:(?<!\*)|(?<=\*\*))\*([^*\r\n]{1,500})\*(?=$|[^*]|\*\*)|==([^=\r\n]{1,500})==|\+\+([^+・\r\n]{1,500})\+\+|\|\|([^|\r\n]{1,1000})\|\||\^([^\^\r\n]{1,200})\^|(?<!~)~([^~\r\n]{1,200})~(?!~)|\[\[([^\]\r\n]{1,100})\]\]|\[(?:ruby|rb)=([^\]\r\n]{1,100})\]([^\[\r\n]{1,200})\[\/(?:ruby|rb)?\]/g;
-    let output = '';
-    let previousIndex = 0;
-    let match;
+    const length = source.length;
 
-    while ((match = markdownPattern.exec(source)) !== null) {
-        output += renderText(source.slice(previousIndex, match.index));
-        if (match[1] !== undefined) {
-            output += `${renderSyntax('`')}<code>${escapeHtml(match[1])}</code>${renderSyntax('`')}`;
-        } else if (match[2] !== undefined) {
-            const safeUrl = sanitizeUrl(match[3]);
-            output += safeUrl
-                ? `${renderSyntax('[')}<a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer">${renderLinkLabel(match[2])}</a>${renderSyntax('](')}${renderSyntax(match[3])}${renderSyntax(')')}`
-                : renderText(match[0]);
-        } else if (match[4] !== undefined) {
-            output += `${renderSyntax('***')}<strong><em>${renderText(match[4])}</em></strong>${renderSyntax('***')}`;
-        } else if (match[5] !== undefined || match[6] !== undefined) {
-            const marker = match[5] !== undefined ? '**' : '__';
-            output += `${renderSyntax(marker)}<strong>${renderText(match[5] ?? match[6])}</strong>${renderSyntax(marker)}`;
-        } else if (match[7] !== undefined) {
-            output += `${renderSyntax('~~')}<del>${renderText(match[7])}</del>${renderSyntax('~~')}`;
-        } else if (match[8] !== undefined) {
-            output += `${renderSyntax('*')}<em>${renderText(match[8])}</em>${renderSyntax('*')}`;
-        } else if (match[9] !== undefined) {
-            output += `${renderSyntax('==')}<mark class="markdown-mark">${renderText(match[9])}</mark>${renderSyntax('==')}`;
-        } else if (match[10] !== undefined) {
-            output += `${renderSyntax('++')}<ins>${renderText(match[10])}</ins>${renderSyntax('++')}`;
-        } else if (match[11] !== undefined) {
-            output += `${renderSyntax('||')}<span class="markdown-spoiler" role="button" tabindex="0" aria-expanded="false" aria-label="${t('safemarkdown.spoiler_label')}"><span class="markdown-spoiler-content" aria-hidden="true">${renderText(match[11])}</span></span>${renderSyntax('||')}`;
-        } else if (match[12] !== undefined) {
-            output += `${renderSyntax('^')}<sup>${renderText(match[12])}</sup>${renderSyntax('^')}`;
-        } else if (match[13] !== undefined) {
-            output += `${renderSyntax('~')}<sub>${renderText(match[13])}</sub>${renderSyntax('~')}`;
-        } else if (match[14] !== undefined) {
-            output += `${renderSyntax('[[')}<kbd class="markdown-kbd">${escapeHtml(match[14])}</kbd>${renderSyntax(']]')}`;
-        } else if (match[15] !== undefined && match[16] !== undefined) {
-            const rubyText = escapeHtml(match[15]);
-            const baseText = renderText(match[16]);
-            output += `${renderSyntax(`[ruby=${match[15]}]`)}<ruby class="markdown-ruby">${baseText}<rp contenteditable="false">(</rp><rt class="markdown-rt" contenteditable="false">${rubyText}</rt><rp contenteditable="false">)</rp></ruby>${renderSyntax('[/ruby]')}`;
+    const renderPaired = (marker, inner) => {
+        switch (marker) {
+            case '**':
+            case '__':
+                return `${renderSyntax(marker)}<strong>${inner}</strong>${renderSyntax(marker)}`;
+            case '*':
+                return `${renderSyntax(marker)}<em>${inner}</em>${renderSyntax(marker)}`;
+            case '~~':
+                return `${renderSyntax(marker)}<del>${inner}</del>${renderSyntax(marker)}`;
+            case '==':
+                return `${renderSyntax(marker)}<mark class="markdown-mark">${inner}</mark>${renderSyntax(marker)}`;
+            case '++':
+                return `${renderSyntax(marker)}<ins>${inner}</ins>${renderSyntax(marker)}`;
+            case '||':
+                return `${renderSyntax(marker)}<span class="markdown-spoiler" role="button" tabindex="0" aria-expanded="false" aria-label="${t('safemarkdown.spoiler_label')}"><span class="markdown-spoiler-content" aria-hidden="true">${inner}</span></span>${renderSyntax(marker)}`;
+            case '^':
+                return `${renderSyntax(marker)}<sup>${inner}</sup>${renderSyntax(marker)}`;
+            case '~':
+                return `${renderSyntax(marker)}<sub>${inner}</sub>${renderSyntax(marker)}`;
+            default:
+                return inner;
         }
-        previousIndex = markdownPattern.lastIndex;
-    }
+    };
 
-    return output + renderText(source.slice(previousIndex));
+    // stopMarker までを読み、対応する閉じ記号があれば closed で返す。
+    // 対にならなかった開始記号は文字として残し、中身は呼び出し側で読み直す。
+    const parseSequence = (start, stopMarker, limit) => {
+        let output = '';
+        let textStart = start;
+        let index = start;
+        const flushText = (end) => {
+            if (end > textStart) output += renderText(source.slice(textStart, end));
+        };
+        while (index < length) {
+            if (stopMarker && source.startsWith(stopMarker, index)) {
+                flushText(index);
+                return { output, next: index + stopMarker.length, closed: true };
+            }
+            if (index > limit) break;
+            if (stopMarker && source[index] === '\n') break;
+            const char = source[index];
+            const pair = source.slice(index, index + 2);
+            if (char === '`') {
+                const closeIndex = source.indexOf('`', index + 1);
+                const content = closeIndex === -1 ? '' : source.slice(index + 1, closeIndex);
+                if (closeIndex === -1 || content.length < 1 || content.length > 500 || content.includes('\n')) {
+                    index += 1;
+                    continue;
+                }
+                flushText(index);
+                output += `${renderSyntax('`')}<code>${escapeHtml(content)}</code>${renderSyntax('`')}`;
+                index = closeIndex + 1;
+                textStart = index;
+                continue;
+            }
+            if (pair === '[[') {
+                const closeIndex = source.indexOf(']]', index + 2);
+                const content = closeIndex === -1 ? '' : source.slice(index + 2, closeIndex);
+                if (closeIndex === -1 || content.length < 1 || content.length > 100 || content.includes(']') || content.includes('\n')) {
+                    index += 2;
+                    continue;
+                }
+                flushText(index);
+                output += `${renderSyntax('[[')}<kbd class="markdown-kbd">${escapeHtml(content)}</kbd>${renderSyntax(']]')}`;
+                index = closeIndex + 2;
+                textStart = index;
+                continue;
+            }
+            if (char === '[') {
+                const rest = source.slice(index);
+                const linkMatch = /^\[([^\]\r\n]{1,200})\]\((https?:\/\/[^\s<>"']{1,2048})\)/.exec(rest);
+                if (linkMatch) {
+                    flushText(index);
+                    const safeUrl = sanitizeUrl(linkMatch[2]);
+                    output += safeUrl
+                        ? `${renderSyntax('[')}<a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer">${renderLinkLabel(linkMatch[1])}</a>${renderSyntax('](')}${renderSyntax(linkMatch[2])}${renderSyntax(')')}`
+                        : renderText(linkMatch[0]);
+                    index += linkMatch[0].length;
+                    textStart = index;
+                    continue;
+                }
+                const rubyMatch = /^\[([a-z]{1,6})=([^\]\r\n]{1,100})\]([^\[\r\n]{1,200})\[\/([a-z]{0,6})\]/i.exec(rest);
+                if (
+                    rubyMatch
+                    && resolveBracketTagName(rubyMatch[1]) === 'ruby'
+                    && resolveBracketTagName(rubyMatch[4]) === 'ruby'
+                ) {
+                    flushText(index);
+                    const rubyText = escapeHtml(rubyMatch[2]);
+                    const baseText = renderText(rubyMatch[3]);
+                    output += `${renderSyntax(`[${rubyMatch[1]}=${rubyMatch[2]}]`)}<ruby class="markdown-ruby">${baseText}<rp contenteditable="false">(</rp><rt class="markdown-rt" contenteditable="false">${rubyText}</rt><rp contenteditable="false">)</rp></ruby>${renderSyntax(`[/${rubyMatch[4]}]`)}`;
+                    index += rubyMatch[0].length;
+                    textStart = index;
+                    continue;
+                }
+                index += 1;
+                continue;
+            }
+            const marker = ['**', '__', '~~', '==', '++', '||', '*', '^', '~'].find(
+                (candidate) => source.startsWith(candidate, index),
+            );
+            if (!marker) {
+                index += 1;
+                continue;
+            }
+            // マーカーより前のテキストを先に描く。装飾の状態はテキストの
+            // 描画順に依存するため、中身を先に描くと前後の装飾がずれる。
+            flushText(index);
+            textStart = index;
+            const inner = parseSequence(
+                index + marker.length,
+                marker,
+                Math.min(limit, index + marker.length + INLINE_CONTENT_LIMITS[marker]),
+            );
+            if (!inner.closed || inner.next - marker.length <= index + marker.length) {
+                index += marker.length;
+                continue;
+            }
+            output += renderPaired(marker, inner.output);
+            index = inner.next;
+            textStart = index;
+        }
+        flushText(index);
+        return { output, next: index, closed: false };
+    };
+
+    return parseSequence(0, null, length).output;
 }
 
 function parseTableAlignments(delimiterLine) {
@@ -140,10 +247,10 @@ export function renderLimitedMarkdown(
     let prefix = '\uE000';
     while (original.includes(prefix)) prefix += '\uE000';
     const escaped = [];
-    const source = original.replace(/^```[^`\r\n]*\r?\n[\s\S]*?^```\s*$|`[^`\r\n]{1,500}`|\\([\\`*_[\]{}()#+\-.!~^=|>\/])/gm, (match, character) => {
-        if (character === undefined) return match;
+    const source = original.replace(/^```[^`\r\n]*\r?\n[\s\S]*?^```\s*$|`[^`\r\n]{1,500}`|\\(\*\*|__|~~|\|\||==|\+\+)|\\([\\`*_[\]{}()#+\-.!~^=|>\/])/gm, (match, pair, character) => {
+        if (pair === undefined && character === undefined) return match;
         const token = `${prefix}${escaped.length}\uE001`;
-        escaped.push(character);
+        escaped.push(pair ?? character);
         return token;
     });
     const inlineOptions = {
