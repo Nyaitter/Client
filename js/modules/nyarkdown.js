@@ -5,7 +5,7 @@ import {
     decodeHtmlEntities,
     getSafeHttpUrl,
 } from '../utils/helpers.js';
-import { renderLimitedMarkdown, resolveBracketTagName } from '../safeMarkdown.js';
+import { renderLimitedMarkdown, resolveBracketTagName, isBracketCloseTagFor } from '../safeMarkdown.js';
 
 // ルート直下絶対パス (/emoji/...) ではなく、このモジュール (js/modules/) からの
 // 相対で解決する。プロキシ配下のパス接頭辞を保つ。
@@ -272,7 +272,7 @@ export function renderNyarkDown(
 
         processed = processed.replace(
             /\[([a-z]{1,6})=([^\]\r\n]{1,100})\]([^\[\r\n]{1,200})\[\/([a-z]{0,6})\]/gi,
-            (match, openName, rt, base, closeName) => (resolveBracketTagName(openName) === 'ruby' && resolveBracketTagName(closeName) === 'ruby'
+            (match, openName, rt, base, closeName) => (resolveBracketTagName(openName) === 'ruby' && isBracketCloseTagFor(closeName, 'ruby')
                 ? `<ruby class="nyarkdown-ruby">${base}<rp contenteditable="false">(</rp><rt class="nyarkdown-rt" contenteditable="false">${rt}</rt><rp contenteditable="false">)</rp></ruby>`
                 : match),
         );

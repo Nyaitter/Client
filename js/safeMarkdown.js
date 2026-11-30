@@ -50,6 +50,13 @@ export function resolveBracketTagName(abbreviation) {
     return matches.length === 1 ? matches[0] : null;
 }
 
+// 閉じタグが対象の装飾を閉じるか。[/] は全装飾を閉じる専用コードで、
+// 前方一致の対象ではないため、どの装飾に対しても閉じタグとして扱う。
+export function isBracketCloseTagFor(closeName, tagName) {
+    if (!closeName) return true;
+    return resolveBracketTagName(closeName) === tagName;
+}
+
 const INLINE_CONTENT_LIMITS = {
     '**': 500,
     __: 500,
@@ -153,7 +160,7 @@ function renderInlineMarkdown(
                 if (
                     rubyMatch
                     && resolveBracketTagName(rubyMatch[1]) === 'ruby'
-                    && resolveBracketTagName(rubyMatch[4]) === 'ruby'
+                    && isBracketCloseTagFor(rubyMatch[4], 'ruby')
                 ) {
                     flushText(index);
                     const rubyText = escapeHtml(rubyMatch[2]);
