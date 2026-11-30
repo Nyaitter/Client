@@ -489,6 +489,7 @@ kbd.markdown-kbd {
     width: 100%;
     margin: 0.4em 0;
     cursor: pointer;
+    touch-action: none;
 }
 
 .markdown-attach-drop-indicator {

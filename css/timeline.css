@@ -372,6 +372,10 @@
     min-height: 60px;
 }
 
+.attach-drag-tray .file-preview-item {
+    touch-action: none;
+}
+
 .file-preview-item img,
 .file-preview-item video {
     max-width: 100px;
