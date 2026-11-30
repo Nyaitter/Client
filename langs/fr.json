@@ -14,6 +14,7 @@
   "composer.account_unknown": "Utilisateur inconnu",
   "composer.announcement": "Annonce Nyaitter",
   "composer.attach": "Joindre un fichier",
+  "composer.insert_attachment": "Insérer dans le texte",
   "composer.create": "Créer une publication",
   "composer.destination": "Publier vers : {name}",
   "composer.emoji": "Choisir un emoji",

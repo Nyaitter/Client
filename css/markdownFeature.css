@@ -488,6 +488,34 @@ kbd.markdown-kbd {
     visibility: visible;
 }
 
+.markdown-attach-block {
+    display: inline-block;
+    margin: 0.4em 0;
+    cursor: pointer;
+}
+
+.markdown-attach-block .markdown-attach-media {
+    max-width: 240px;
+    max-height: 240px;
+    border-radius: 8px;
+}
+
+.markdown-attach-block.is-masked .markdown-attach-media {
+    filter: blur(18px);
+}
+
+.markdown-attach-file {
+    display: inline-block;
+    padding: 0.2em 0.6em;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+}
+
+.markdown-attach-inline {
+    display: block;
+    margin: 0.4em 0;
+}
+
 .markdown-hr,
 hr.markdown-hr {
     border: 0;

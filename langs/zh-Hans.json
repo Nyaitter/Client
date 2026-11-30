@@ -14,6 +14,7 @@
   "composer.account_unknown": "未知用户",
   "composer.announcement": "Nyaitter 公告",
   "composer.attach": "添加附件",
+  "composer.insert_attachment": "插入到正文",
   "composer.create": "创建帖子",
   "composer.destination": "发布到：{name}",
   "composer.emoji": "选择表情",

@@ -35,7 +35,11 @@ import {
     setMarkdownEditorValue,
     insertMarkdownEditorText,
     setupMarkdownEditorPreviewButton,
+    setMarkdownEditorAttachmentProvider,
+    setMarkdownEditorAttachDropHandler,
+    MARKDOWN_ATTACH_DND_TYPE,
 } from './editor.js';
+import { findAttachReferences, resolveStandaloneTagName } from '../safeMarkdown.js';
 import { isDataSaverEnabled } from './theme.js';
 import { router } from '../router.js';
 // The report modal lives in the admin screen bundle, which is loaded on
@@ -754,6 +758,98 @@ export async function renderPost(post, author, options = {}) {
     const postBody = document.createElement('div');
     postBody.className = 'post-body';
 
+    // 本文中のアタッチメント要素が参照する添付は、本文の位置に表示し、下部には出さない。
+    const postAttachments = Array.isArray(post.attachments) ? post.attachments : [];
+    const attachmentsById = new Map(
+        postAttachments.map((attachment) => [String(attachment.id), attachment]),
+    );
+    const referencedAttachIds = new Set(
+        findAttachReferences(post.content || '').filter((id) => attachmentsById.has(id)),
+    );
+    const remainingAttachments = postAttachments.filter(
+        (attachment) => !referencedAttachIds.has(String(attachment.id)),
+    );
+    const allImageUrls = postAttachments
+        .filter((attachment) => attachment.type === 'image')
+        .map((attachment) => getSafeHttpUrl(globalThis.NyaitterClientConfig.userFileUrl(attachment.id)))
+        .filter(Boolean);
+    const imageIndexById = new Map();
+    {
+        let nextImageIndex = 0;
+        for (const attachment of postAttachments) {
+            if (attachment.type !== 'image') continue;
+            if (!getSafeHttpUrl(globalThis.NyaitterClientConfig.userFileUrl(attachment.id))) continue;
+            imageIndexById.set(String(attachment.id), nextImageIndex);
+            nextImageIndex += 1;
+        }
+    }
+    const buildPostAttachmentItem = (attachment) => {
+        const publicURL = getSafeHttpUrl(globalThis.NyaitterClientConfig.userFileUrl(attachment.id));
+        if (!publicURL) return null;
+        const attachmentName = String(attachment.name || t('post.attachment_fallback')).slice(0, 255);
+        const itemDiv = document.createElement('div');
+        itemDiv.className = 'attachment-item';
+        if (attachment.type === 'image') {
+            const img = document.createElement('img');
+            configureAttachmentImage(img, attachment, publicURL);
+            img.alt = attachmentName;
+            img.className = 'attachment-image';
+            const targetIndex = imageIndexById.get(String(attachment.id)) ?? 0;
+            img.onclick = (e) => {
+                e.stopPropagation();
+                openImageModal(publicURL, { images: allImageUrls, index: targetIndex });
+            };
+            itemDiv.appendChild(img);
+        } else if (attachment.type === 'video') {
+            const video = document.createElement('video');
+            video.src = publicURL;
+            video.controls = true;
+            video.preload = isDataSaverEnabled() ? 'metadata' : 'auto';
+            video.onclick = (e) => e.stopPropagation();
+            itemDiv.appendChild(video);
+        } else if (attachment.type === 'audio') {
+            const audio = document.createElement('audio');
+            audio.src = publicURL;
+            audio.controls = true;
+            audio.onclick = (e) => e.stopPropagation();
+            itemDiv.appendChild(audio);
+        } else {
+            const downloadLink = document.createElement('a');
+            downloadLink.href = '#';
+            downloadLink.className = 'attachment-download-link';
+            downloadLink.textContent = `📄 ${attachmentName}`;
+            downloadLink.onclick = (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                window.handleDownload?.(publicURL, attachmentName);
+            };
+            itemDiv.appendChild(downloadLink);
+        }
+        if (attachment.mask && (attachment.type === 'image' || attachment.type === 'video')) {
+            itemDiv.classList.add('attachment-item-masked');
+            const revealButton = document.createElement('button');
+            revealButton.type = 'button';
+            revealButton.className = 'attachment-mask-reveal';
+            revealButton.title = t('post.mask_title');
+            revealButton.setAttribute('aria-label', t('post.mask_title'));
+            revealButton.innerHTML = ICONS.eyeOff;
+            revealButton.onclick = (e) => {
+                e.stopPropagation();
+                itemDiv.classList.remove('attachment-item-masked');
+                revealButton.remove();
+            };
+            itemDiv.appendChild(revealButton);
+        }
+        return itemDiv;
+    };
+    const inlineAttachUsed = new Set();
+    const renderInlineAttachment = (id) => {
+        if (!attachmentsById.has(id)) return null;
+        if (inlineAttachUsed.has(id)) return '';
+        inlineAttachUsed.add(id);
+        return `<span class="markdown-attach-slot" data-attach-id="${escapeHTML(id)}"></span>`;
+    };
+
     if (post.content) {
         const postContent = document.createElement('div');
         postContent.className = 'post-content';
@@ -763,15 +859,21 @@ export async function renderPost(post, author, options = {}) {
             postContent.innerHTML = renderNyarkDown(
                 post.content,
                 userCache,
-                { allowMarkdown: true, allowContentDecorations: true },
+                { allowMarkdown: true, allowContentDecorations: true, renderAttachment: renderInlineAttachment },
             );
         } else {
             postContent.innerHTML = renderNyarkDown(
                 post.content,
                 userCache,
-                { allowMarkdown: true, allowContentDecorations: true },
+                { allowMarkdown: true, allowContentDecorations: true, renderAttachment: renderInlineAttachment },
             );
         }
+        postContent.querySelectorAll('.markdown-attach-slot').forEach((slot) => {
+            const attachment = attachmentsById.get(slot.dataset.attachId || '');
+            const item = attachment ? buildPostAttachmentItem(attachment) : null;
+            if (item) slot.replaceWith(item);
+            else slot.remove();
+        });
         postBody.appendChild(postContent);
         if (!post.mask) {
             appendUrlCard(postBody, post.content, {
@@ -797,7 +899,7 @@ export async function renderPost(post, author, options = {}) {
         postBody.appendChild(postAlert);
     }
 
-    if (post.attachments && post.attachments.length > 0) {
+    if (remainingAttachments.length > 0) {
         const attachmentsContainer = document.createElement('div');
         attachmentsContainer.className = 'attachments-container';
         if (post.mask) {
@@ -809,76 +911,13 @@ export async function renderPost(post, author, options = {}) {
             itemDiv.className = 'attachment-item';
             const fileinfo = document.createElement('p');
             fileinfo.className = 'attachment-fileinfo';
-            fileinfo.textContent = t('post.files_count', { count: post.attachments.length });
+            fileinfo.textContent = t('post.files_count', { count: remainingAttachments.length });
             itemDiv.appendChild(fileinfo);
             attachmentsContainer.appendChild(itemDiv);
         } else {
-            const allImageAttachments = post.attachments.filter((a) => a.type === 'image');
-            const allImageUrls = allImageAttachments.map((a) => {
-                return getSafeHttpUrl(globalThis.NyaitterClientConfig.userFileUrl(a.id));
-            }).filter(Boolean);
-
-            let currentImageIndex = 0;
-            for (const attachment of post.attachments) {
-                const publicURL = getSafeHttpUrl(globalThis.NyaitterClientConfig.userFileUrl(attachment.id));
-                if (!publicURL) continue;
-                const attachmentName = String(attachment.name || t('post.attachment_fallback')).slice(0, 255);
-
-                const itemDiv = document.createElement('div');
-                itemDiv.className = 'attachment-item';
-
-                if (attachment.type === 'image') {
-                    const img = document.createElement('img');
-                    configureAttachmentImage(img, attachment, publicURL);
-                    img.alt = attachmentName;
-                    img.className = 'attachment-image';
-                    const targetIndex = currentImageIndex++;
-                    img.onclick = (e) => {
-                        e.stopPropagation();
-                        openImageModal(publicURL, { images: allImageUrls, index: targetIndex });
-                    };
-                    itemDiv.appendChild(img);
-                } else if (attachment.type === 'video') {
-                    const video = document.createElement('video');
-                    video.src = publicURL;
-                    video.controls = true;
-                    video.preload = isDataSaverEnabled() ? 'metadata' : 'auto';
-                    video.onclick = (e) => e.stopPropagation();
-                    itemDiv.appendChild(video);
-                } else if (attachment.type === 'audio') {
-                    const audio = document.createElement('audio');
-                    audio.src = publicURL;
-                    audio.controls = true;
-                    audio.onclick = (e) => e.stopPropagation();
-                    itemDiv.appendChild(audio);
-                } else {
-                    const downloadLink = document.createElement('a');
-                    downloadLink.href = '#';
-                    downloadLink.className = 'attachment-download-link';
-                    downloadLink.textContent = `📄 ${attachmentName}`;
-                    downloadLink.onclick = (e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        window.handleDownload?.(publicURL, attachmentName);
-                    };
-                    itemDiv.appendChild(downloadLink);
-                }
-                if (attachment.mask && (attachment.type === 'image' || attachment.type === 'video')) {
-                    itemDiv.classList.add('attachment-item-masked');
-                    const revealButton = document.createElement('button');
-                    revealButton.type = 'button';
-                    revealButton.className = 'attachment-mask-reveal';
-                    revealButton.title = t('post.mask_title');
-                    revealButton.setAttribute('aria-label', t('post.mask_title'));
-                    revealButton.innerHTML = ICONS.eyeOff;
-                    revealButton.onclick = (e) => {
-                        e.stopPropagation();
-                        itemDiv.classList.remove('attachment-item-masked');
-                        revealButton.remove();
-                    };
-                    itemDiv.appendChild(revealButton);
-                }
-                attachmentsContainer.appendChild(itemDiv);
+            for (const attachment of remainingAttachments) {
+                const itemDiv = buildPostAttachmentItem(attachment);
+                if (itemDiv) attachmentsContainer.appendChild(itemDiv);
             }
         }
         attachmentsContainer.addEventListener('click', (e) => {
@@ -2479,6 +2518,67 @@ export function handleCtrlEnter(e) {
     }
 }
 
+function setupComposerAttach(container, editor) {
+    setMarkdownEditorAttachmentProvider(editor, createAttachProvider((id) => {
+        const file = getSelectedFiles().find((entry) => entry._attachId === id);
+        if (!file) return null;
+        return {
+            type: attachFileType(file),
+            name: file.name,
+            url: getAttachFilePreviewUrl(file),
+            mask: Boolean(file._nyaitterMask),
+        };
+    }));
+    const dropInsert = () => {
+        if (!attachDragItem) return;
+        const dragItem = attachDragItem;
+        attachDragItem = null;
+        void insertAttachItem(container, editor, dragItem, {
+            asUserId: getPostingAccountId(container),
+            onInserted: () => renderSelectedFilePreviews(container),
+        });
+    };
+    setMarkdownEditorAttachDropHandler(editor, dropInsert);
+    if (editor instanceof HTMLTextAreaElement) {
+        editor.addEventListener('dragover', (event) => {
+            if (event.dataTransfer?.types?.includes(MARKDOWN_ATTACH_DND_TYPE)) event.preventDefault();
+        });
+        editor.addEventListener('drop', (event) => {
+            if (!event.dataTransfer?.types?.includes(MARKDOWN_ATTACH_DND_TYPE)) return;
+            event.preventDefault();
+            dropInsert();
+        });
+    }
+    editor.addEventListener('input', () => syncAttachTray(container, editor));
+    editor.addEventListener('nyaitter-attach-action', (event) => {
+        const id = event.detail?.id || '';
+        const block = event.detail?.block;
+        const file = getSelectedFiles().find((entry) => entry._attachId === id);
+        if (!file || !block) return;
+        openAttachActionBar(block, {
+            masked: Boolean(file._nyaitterMask),
+            onToggleMask: () => {
+                file._nyaitterMask = !file._nyaitterMask;
+                block.classList.toggle('is-masked', Boolean(file._nyaitterMask));
+                renderSelectedFilePreviews(container);
+            },
+            onRemove: () => {
+                removeAttachElements(editor, id);
+                const index = getSelectedFiles().indexOf(file);
+                if (index >= 0) getSelectedFiles().splice(index, 1);
+                if (file._attachId) {
+                    void deleteFilesViaEdgeFunction([file._attachId], { asUserId: file._attachUserId });
+                    file._attachId = null;
+                    file._attachUserId = null;
+                }
+                renderSelectedFilePreviews(container);
+                syncAttachTray(container, editor);
+            },
+        });
+    });
+    syncAttachTray(container, editor);
+}
+
 export function attachPostFormListeners(container, onPostSuccess = null) {
     const currentUser = getCurrentUser();
     if (currentUser) setPostingAccount(container, currentUser);
@@ -2563,6 +2663,7 @@ export function attachPostFormListeners(container, onPostSuccess = null) {
             }
         });
         setupMarkdownEditorPreviewButton(container, editor);
+        setupComposerAttach(container, editor);
     }
 
     const emojiButton = container.querySelector('.emoji-pic-button');
@@ -2612,6 +2713,171 @@ export function attachPostFormListeners(container, onPostSuccess = null) {
     }
 }
 
+// --- アタッチメントの本文挿入 ---
+
+// ドラッグ中のトレイアイテム。{ kind: 'new', file } または { kind: 'existing', attachment }
+let attachDragItem = null;
+
+function attachElementSource(id) {
+    return `[attach=${id} /]`;
+}
+
+function getAttachFilePreviewUrl(file) {
+    if (!file._previewUrl) file._previewUrl = URL.createObjectURL(file);
+    return file._previewUrl;
+}
+
+function attachFileType(file) {
+    if (file.type.startsWith('image/')) return 'image';
+    if (file.type.startsWith('video/')) return 'video';
+    if (file.type.startsWith('audio/')) return 'audio';
+    return 'file';
+}
+
+function attachMediaHtml({ type, name, url }, forEditor) {
+    const safeUrl = escapeHTML(url);
+    const safeName = escapeHTML(name || '');
+    if (type === 'image') {
+        return `<img class="${forEditor ? 'markdown-attach-media' : 'attachment-image'}" src="${safeUrl}" alt="${safeName}">`;
+    }
+    if (type === 'video') {
+        return forEditor
+            ? `<video class="markdown-attach-media" src="${safeUrl}" preload="metadata"></video>`
+            : `<video src="${safeUrl}" controls preload="metadata"></video>`;
+    }
+    if (type === 'audio') {
+        return forEditor
+            ? `<span class="markdown-attach-file">🎵 ${safeName}</span>`
+            : `<audio src="${safeUrl}" controls></audio>`;
+    }
+    return `<span class="markdown-attach-file">📄 ${safeName}</span>`;
+}
+
+// エディタとプレビュー向けのアタッチメント描画。getItem(id) は
+// { type, name, url, mask } か null を返す。
+function createAttachProvider(getItem) {
+    return (id, source, forEditor) => {
+        const item = getItem(id);
+        if (!item || !item.url) return null;
+        const media = attachMediaHtml(item, forEditor);
+        if (forEditor) {
+            return `<span class="markdown-attach-block${item.mask ? ' is-masked' : ''}" contenteditable="false" data-attach-id="${escapeHTML(id)}" data-attach-source="${escapeHTML(source)}">${media}</span>`;
+        }
+        return `<span class="attachment-item markdown-attach-inline${item.mask ? ' attachment-item-masked' : ''}">${media}</span>`;
+    };
+}
+
+// 本文へ挿入する時点でファイルをアップロードし、ID をファイルに覚えさせる。
+async function ensureFileAttachId(file, asUserId) {
+    const accountId = Number(asUserId);
+    const normalizedId = Number.isInteger(accountId) && accountId > 0 ? accountId : null;
+    if (file._attachId && file._attachUserId === normalizedId) return file._attachId;
+    if (file._attachId) {
+        void deleteFilesViaEdgeFunction([file._attachId], { asUserId: file._attachUserId });
+        file._attachId = null;
+        file._attachUserId = null;
+    }
+    const id = await uploadFileViaEdgeFunction(file, { asUserId: normalizedId });
+    file._attachId = id;
+    file._attachUserId = normalizedId;
+    return id;
+}
+
+// 本文が参照している添付は、トレイに出さない。
+function syncAttachTray(container, editor) {
+    if (!container || !editor) return;
+    const referenced = new Set(findAttachReferences(getMarkdownEditorValue(editor)));
+    container.querySelectorAll('.file-preview-item').forEach((item) => {
+        const id = item.dataset.attachId;
+        item.classList.toggle('hidden', Boolean(id && referenced.has(id)));
+    });
+}
+
+async function insertAttachItem(container, editor, dragItem, { asUserId = null, onInserted = null } = {}) {
+    try {
+        let id;
+        if (dragItem.kind === 'existing') {
+            id = String(dragItem.attachment.id);
+        } else {
+            id = await ensureFileAttachId(dragItem.file, asUserId);
+        }
+        editor.focus();
+        insertMarkdownEditorText(editor, attachElementSource(id));
+        if (typeof onInserted === 'function') onInserted(id);
+        syncAttachTray(container, editor);
+    } catch (error) {
+        console.error('アタッチメントの挿入に失敗しました:', error);
+        showAppAlert(t('post.upload_failed', { message: error.message || t('post.unknown_error') }));
+    }
+}
+
+function removeAttachElements(editor, id) {
+    const value = getMarkdownEditorValue(editor);
+    const pattern = /\[([a-z]{1,6})=([^\]\s]{1,128}?)(?:\s*\/)?\]/g;
+    let next = '';
+    let lastIndex = 0;
+    let changed = false;
+    for (const match of value.matchAll(pattern)) {
+        if (resolveStandaloneTagName(match[1]) !== 'attach' || match[2] !== id) continue;
+        next += value.slice(lastIndex, match.index);
+        lastIndex = match.index + match[0].length;
+        changed = true;
+    }
+    if (!changed) return;
+    next += value.slice(lastIndex);
+    setMarkdownEditorValue(editor, next);
+}
+
+let attachActionBar = null;
+let attachActionDismiss = null;
+
+function closeAttachActionBar() {
+    attachActionBar?.remove();
+    attachActionBar = null;
+    if (attachActionDismiss) {
+        document.removeEventListener('pointerdown', attachActionDismiss, true);
+        document.removeEventListener('keydown', attachActionDismiss, true);
+        attachActionDismiss = null;
+    }
+}
+
+// 本文中のアタッチメントから、トレイと同じ操作を出す。
+function openAttachActionBar(anchor, { masked, onToggleMask, onRemove }) {
+    closeAttachActionBar();
+    const bar = document.createElement('div');
+    bar.className = 'attach-action-bar';
+    const maskButton = document.createElement('button');
+    maskButton.type = 'button';
+    maskButton.className = `file-preview-mask${masked ? ' active' : ''}`;
+    maskButton.title = t('composer.mask');
+    maskButton.innerHTML = ICONS.eyeOff;
+    maskButton.addEventListener('click', () => {
+        closeAttachActionBar();
+        onToggleMask();
+    });
+    const removeButton = document.createElement('button');
+    removeButton.type = 'button';
+    removeButton.className = 'file-preview-remove';
+    removeButton.textContent = '×';
+    removeButton.addEventListener('click', () => {
+        closeAttachActionBar();
+        onRemove();
+    });
+    bar.append(maskButton, removeButton);
+    document.body.appendChild(bar);
+    const rect = anchor.getBoundingClientRect();
+    bar.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - bar.offsetWidth - 8))}px`;
+    bar.style.top = `${Math.max(8, rect.top - bar.offsetHeight - 8)}px`;
+    attachActionBar = bar;
+    attachActionDismiss = (event) => {
+        if (event.type === 'keydown' && event.key !== 'Escape') return;
+        if (event.type === 'pointerdown' && bar.contains(event.target)) return;
+        closeAttachActionBar();
+    };
+    document.addEventListener('pointerdown', attachActionDismiss, true);
+    document.addEventListener('keydown', attachActionDismiss, true);
+}
+
 export async function handleFileSelection(event, container, { append = false } = {}) {
     const previewContainer = container.querySelector('.file-preview-container');
     if (!previewContainer) return;
@@ -2641,33 +2907,63 @@ export async function handleFileSelection(event, container, { append = false } =
         fileInput.files = selectedFileList.files;
     }
 
+    renderSelectedFilePreviews(container);
+}
+
+function renderSelectedFilePreviews(container) {
+    const previewContainer = container.querySelector('.file-preview-container');
+    if (!previewContainer) return;
+    const fileInput = container.querySelector('#file-input');
+    const syncTray = () => {
+        const editor = container.querySelector('#post-content');
+        if (editor) syncAttachTray(container, editor);
+    };
     previewContainer.innerHTML = '';
     getSelectedFiles().forEach((file, index) => {
         const previewItem = document.createElement('div');
         previewItem.className = 'file-preview-item';
+        if (file._attachId) previewItem.dataset.attachId = file._attachId;
+        previewItem.draggable = true;
+        const insertButton = `<button class="file-preview-insert" data-index="${index}" title="${t('composer.insert_attachment')}">${ICONS.insert}</button>`;
 
         if (file.type.startsWith('image/')) {
             const reader = new FileReader();
             reader.onload = (e) => {
-                previewItem.innerHTML = `<img src="${e.target.result}" alt="${escapeHTML(file.name)}"><button class="file-preview-mask ${file._nyaitterMask ? 'active' : ''}" data-index="${index}" title="${t('composer.mask')}">${ICONS.eyeOff}</button><button class="file-preview-remove" data-index="${index}">×</button>`;
+                previewItem.innerHTML = `<img src="${e.target.result}" alt="${escapeHTML(file.name)}"><button class="file-preview-mask ${file._nyaitterMask ? 'active' : ''}" data-index="${index}" title="${t('composer.mask')}">${ICONS.eyeOff}</button>${insertButton}<button class="file-preview-remove" data-index="${index}">×</button>`;
                 previewContainer.appendChild(previewItem);
+                syncTray();
             };
             reader.readAsDataURL(file);
         } else if (file.type.startsWith('video/')) {
             const reader = new FileReader();
             reader.onload = (e) => {
-                previewItem.innerHTML = `<video src="${e.target.result}" controls></video><button class="file-preview-mask ${file._nyaitterMask ? 'active' : ''}" data-index="${index}" title="${t('composer.mask')}">${ICONS.eyeOff}</button><button class="file-preview-remove" data-index="${index}">×</button>`;
+                previewItem.innerHTML = `<video src="${e.target.result}" controls></video><button class="file-preview-mask ${file._nyaitterMask ? 'active' : ''}" data-index="${index}" title="${t('composer.mask')}">${ICONS.eyeOff}</button>${insertButton}<button class="file-preview-remove" data-index="${index}">×</button>`;
                 previewContainer.appendChild(previewItem);
+                syncTray();
             };
             reader.readAsDataURL(file);
         } else if (file.type.startsWith('audio/')) {
-            previewItem.innerHTML = `<span>${getEmoji('🎵')} ${getEmoji(escapeHTML(file.name))}</span><button class="file-preview-remove" data-index="${index}">×</button>`;
+            previewItem.innerHTML = `<span>${getEmoji('🎵')} ${getEmoji(escapeHTML(file.name))}</span>${insertButton}<button class="file-preview-remove" data-index="${index}">×</button>`;
             previewContainer.appendChild(previewItem);
+                syncTray();
         } else {
-            previewItem.innerHTML = `<span>${getEmoji('📄')} ${getEmoji(escapeHTML(file.name))}</span><button class="file-preview-remove" data-index="${index}">×</button>`;
+            previewItem.innerHTML = `<span>${getEmoji('📄')} ${getEmoji(escapeHTML(file.name))}</span>${insertButton}<button class="file-preview-remove" data-index="${index}">×</button>`;
             previewContainer.appendChild(previewItem);
+                syncTray();
         }
     });
+
+    previewContainer.ondragstart = (e) => {
+        const item = e.target.closest?.('.file-preview-item');
+        if (!item) return;
+        const index = parseInt(item.querySelector('.file-preview-remove')?.dataset.index || '', 10);
+        const file = getSelectedFiles()[index];
+        if (!file) return;
+        attachDragItem = { kind: 'new', file };
+        e.dataTransfer?.setData(MARKDOWN_ATTACH_DND_TYPE, 'attach');
+        e.dataTransfer?.setData('text/plain', '');
+        if (e.dataTransfer) e.dataTransfer.effectAllowed = 'copy';
+    };
 
     previewContainer.onclick = (e) => {
         const maskButton = e.target.closest('.file-preview-mask');
@@ -2679,18 +2975,34 @@ export async function handleFileSelection(event, container, { append = false } =
             }
             return;
         }
+        const insertButton = e.target.closest('.file-preview-insert');
+        if (insertButton) {
+            const file = getSelectedFiles()[parseInt(insertButton.dataset.index, 10)];
+            const editor = container.querySelector('#post-content');
+            if (file && editor) {
+                void insertAttachItem(container, editor, { kind: 'new', file }, {
+                    asUserId: getPostingAccountId(container),
+                    onInserted: () => renderSelectedFilePreviews(container),
+                });
+            }
+            return;
+        }
         if (e.target.classList.contains('file-preview-remove')) {
             const indexToRemove = parseInt(e.target.dataset.index, 10);
-            getSelectedFiles().splice(indexToRemove, 1);
-            handleFileSelection(
-                { target: { files: new DataTransfer().files } },
-                container,
-            );
+            const [removed] = getSelectedFiles().splice(indexToRemove, 1);
+            if (removed?._attachId) {
+                void deleteFilesViaEdgeFunction([removed._attachId], { asUserId: removed._attachUserId });
+                removed._attachId = null;
+                removed._attachUserId = null;
+            }
+            renderSelectedFilePreviews(container);
             const newFiles = new DataTransfer();
             getSelectedFiles().forEach((file) => newFiles.items.add(file));
             if (fileInput) fileInput.files = newFiles.files;
         }
     };
+
+    syncTray();
 }
 
 export function handlePostMask(container) {
@@ -2741,9 +3053,11 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
 
     try {
         for (const file of getSelectedFiles()) {
-            const fileId = await uploadFileViaEdgeFunction(file, {
-                asUserId: postingAccountId,
-            });
+            const fileId = file._attachId && file._attachUserId === postingAccountId
+                ? file._attachId
+                : await uploadFileViaEdgeFunction(file, {
+                    asUserId: postingAccountId,
+                });
             uploadedFileIds.push(fileId);
             const fileType = file.type.startsWith('image/')
                 ? 'image'
@@ -3108,9 +3422,10 @@ export async function openEditPostModal(postId, onSaved = null) {
                     mediaHTML = `<span>${attachment.type === 'audio' ? '🎵' : '📄'} ${escapeHTML(attachment.name)}</span>`;
                 }
                 existingHTML += `
-                    <div class="file-preview-item">
+                    <div class="file-preview-item" data-attach-id="${escapeHTML(String(attachment.id))}" draggable="true">
                         ${mediaHTML}
                         ${maskable ? `<button class="file-preview-mask ${attachment.mask ? 'active' : ''}" data-id="${escapeHTML(String(attachment.id))}" data-type="existing" title="${t('composer.mask')}">${ICONS.eyeOff}</button>` : ''}
+                        <button class="file-preview-insert" data-id="${escapeHTML(String(attachment.id))}" data-type="existing" title="${t('composer.insert_attachment')}">${ICONS.insert}</button>
                         <button class="file-preview-remove" data-id="${escapeHTML(String(attachment.id))}" data-type="existing">×</button>
                     </div>`;
             });
@@ -3128,9 +3443,10 @@ export async function openEditPostModal(postId, onSaved = null) {
                     mediaHTML = `<span>${file.type.startsWith('audio/') ? '🎵' : '📄'} ${escapeHTML(file.name)}</span>`;
                 }
                 newHTML += `
-                    <div class="file-preview-item">
+                    <div class="file-preview-item"${file._attachId ? ` data-attach-id="${escapeHTML(file._attachId)}"` : ''} draggable="true">
                         ${mediaHTML}
                         ${maskable ? `<button class="file-preview-mask ${file._nyaitterMask ? 'active' : ''}" data-index="${index}" data-type="new" title="${t('composer.mask')}">${ICONS.eyeOff}</button>` : ''}
+                        <button class="file-preview-insert" data-index="${index}" data-type="new" title="${t('composer.insert_attachment')}">${ICONS.insert}</button>
                         <button class="file-preview-remove" data-index="${index}" data-type="new">×</button>
                     </div>`;
             });
@@ -3140,6 +3456,8 @@ export async function openEditPostModal(postId, onSaved = null) {
         const updatePreview = () => {
             const container = DOM.editPostModalContent.querySelector('.file-preview-container');
             if (container) container.innerHTML = renderAttachments();
+            const editorEl = DOM.editPostModalContent.querySelector('#edit-post-textarea');
+            if (editorEl) syncAttachTray(DOM.editPostModalContent, editorEl);
         };
 
         DOM.editPostModalContent.innerHTML = `
@@ -3220,6 +3538,95 @@ export async function openEditPostModal(postId, onSaved = null) {
         let editPostEditor = DOM.editPostModalContent.querySelector('#edit-post-textarea');
         editPostEditor = attachMarkdownContentEditor(editPostEditor) || editPostEditor;
         setupMarkdownEditorPreviewButton(DOM.editPostModalContent, editPostEditor);
+        if (editPostEditor) {
+            setMarkdownEditorAttachmentProvider(editPostEditor, createAttachProvider((id) => {
+                const attachment = currentAttachments.find(
+                    (a) => String(a.id) === id && !filesToDelete.has(a.id) && !filesToDelete.has(String(a.id)),
+                );
+                if (attachment) {
+                    return {
+                        type: attachment.type,
+                        name: attachment.name || '',
+                        url: getSafeHttpUrl(globalThis.NyaitterClientConfig.userFileUrl(attachment.id)),
+                        mask: Boolean(attachment.mask),
+                    };
+                }
+                const file = filesToAdd.find((entry) => entry._attachId === id);
+                if (file) {
+                    return {
+                        type: attachFileType(file),
+                        name: file.name,
+                        url: getAttachFilePreviewUrl(file),
+                        mask: Boolean(file._nyaitterMask),
+                    };
+                }
+                return null;
+            }));
+            const editDropInsert = () => {
+                if (!attachDragItem) return;
+                const dragItem = attachDragItem;
+                attachDragItem = null;
+                void insertAttachItem(DOM.editPostModalContent, editPostEditor, dragItem, { onInserted: () => updatePreview() });
+            };
+            setMarkdownEditorAttachDropHandler(editPostEditor, editDropInsert);
+            if (editPostEditor instanceof HTMLTextAreaElement) {
+                editPostEditor.addEventListener('dragover', (event) => {
+                    if (event.dataTransfer?.types?.includes(MARKDOWN_ATTACH_DND_TYPE)) event.preventDefault();
+                });
+                editPostEditor.addEventListener('drop', (event) => {
+                    if (!event.dataTransfer?.types?.includes(MARKDOWN_ATTACH_DND_TYPE)) return;
+                    event.preventDefault();
+                    editDropInsert();
+                });
+            }
+            editPostEditor.addEventListener('input', () => syncAttachTray(DOM.editPostModalContent, editPostEditor));
+            editPostEditor.addEventListener('nyaitter-attach-action', (event) => {
+                const id = event.detail?.id || '';
+                const block = event.detail?.block;
+                if (!block) return;
+                const attachment = currentAttachments.find(
+                    (a) => String(a.id) === id && !filesToDelete.has(a.id) && !filesToDelete.has(String(a.id)),
+                );
+                if (attachment) {
+                    openAttachActionBar(block, {
+                        masked: Boolean(attachment.mask),
+                        onToggleMask: () => {
+                            attachment.mask = !attachment.mask;
+                            block.classList.toggle('is-masked', Boolean(attachment.mask));
+                            updatePreview();
+                        },
+                        onRemove: () => {
+                            filesToDelete.add(String(attachment.id));
+                            removeAttachElements(editPostEditor, id);
+                            updatePreview();
+                        },
+                    });
+                    return;
+                }
+                const file = filesToAdd.find((entry) => entry._attachId === id);
+                if (!file) return;
+                openAttachActionBar(block, {
+                    masked: Boolean(file._nyaitterMask),
+                    onToggleMask: () => {
+                        file._nyaitterMask = !file._nyaitterMask;
+                        block.classList.toggle('is-masked', Boolean(file._nyaitterMask));
+                        updatePreview();
+                    },
+                    onRemove: () => {
+                        removeAttachElements(editPostEditor, id);
+                        const index = filesToAdd.indexOf(file);
+                        if (index >= 0) filesToAdd.splice(index, 1);
+                        if (file._attachId) {
+                            void deleteFilesViaEdgeFunction([file._attachId], { asUserId: file._attachUserId });
+                            file._attachId = null;
+                            file._attachUserId = null;
+                        }
+                        updatePreview();
+                    },
+                });
+            });
+            updatePreview();
+        }
         DOM.editPostModalContent.querySelector('.post-reply-control-button')?.addEventListener('click', () => {
             togglePostReplyControlMenu(DOM.editPostModalContent);
         });
@@ -3259,15 +3666,54 @@ export async function openEditPostModal(postId, onSaved = null) {
                 updatePreview();
                 return;
             }
+            const insertButton = e.target.closest('.file-preview-insert');
+            if (insertButton) {
+                if (insertButton.dataset.type === 'existing') {
+                    const attachment = currentAttachments.find((a) => String(a.id) === insertButton.dataset.id);
+                    if (attachment) {
+                        void insertAttachItem(DOM.editPostModalContent, editPostEditor, { kind: 'existing', attachment }, { onInserted: () => updatePreview() });
+                    }
+                } else if (insertButton.dataset.type === 'new') {
+                    const file = filesToAdd[parseInt(insertButton.dataset.index, 10)];
+                    if (file) {
+                        void insertAttachItem(DOM.editPostModalContent, editPostEditor, { kind: 'new', file }, { onInserted: () => updatePreview() });
+                    }
+                }
+                return;
+            }
             if (e.target.classList.contains('file-preview-remove')) {
                 const type = e.target.dataset.type;
                 if (type === 'existing') {
                     filesToDelete.add(e.target.dataset.id);
                 } else if (type === 'new') {
-                    filesToAdd.splice(parseInt(e.target.dataset.index, 10), 1);
+                    const [removed] = filesToAdd.splice(parseInt(e.target.dataset.index, 10), 1);
+                    if (removed?._attachId) {
+                        void deleteFilesViaEdgeFunction([removed._attachId], { asUserId: removed._attachUserId });
+                        removed._attachId = null;
+                        removed._attachUserId = null;
+                    }
                 }
                 updatePreview();
             }
+        };
+
+        DOM.editPostModalContent.querySelector('.file-preview-container').ondragstart = (e) => {
+            const item = e.target.closest?.('.file-preview-item');
+            if (!item) return;
+            const removeButton = item.querySelector('.file-preview-remove');
+            if (!removeButton) return;
+            if (removeButton.dataset.type === 'existing') {
+                const attachment = currentAttachments.find((a) => String(a.id) === removeButton.dataset.id);
+                if (!attachment) return;
+                attachDragItem = { kind: 'existing', attachment };
+            } else {
+                const file = filesToAdd[parseInt(removeButton.dataset.index, 10)];
+                if (!file) return;
+                attachDragItem = { kind: 'new', file };
+            }
+            e.dataTransfer?.setData(MARKDOWN_ATTACH_DND_TYPE, 'attach');
+            e.dataTransfer?.setData('text/plain', '');
+            if (e.dataTransfer) e.dataTransfer.effectAllowed = 'copy';
         };
 
         DOM.editPostModal.classList.remove('hidden');
@@ -3309,7 +3755,7 @@ export async function handleUpdatePost(postId, originalAttachments, filesToAdd, 
         let newUploadedAttachments = [];
         if (filesToAdd.length > 0) {
             for (const file of filesToAdd) {
-                const fileId = await uploadFileViaEdgeFunction(file);
+                const fileId = file._attachId ? file._attachId : await uploadFileViaEdgeFunction(file);
                 const fileType = file.type.startsWith('image/')
                     ? 'image'
                     : file.type.startsWith('video/')

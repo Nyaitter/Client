@@ -57,6 +57,41 @@ export function isBracketCloseTagFor(closeName, tagName) {
     return resolveBracketTagName(closeName) === tagName;
 }
 
+// 対の形を持たない単独コードの正式名。単独コードでは末尾の / は任意。
+// 対の形も持つコードは、単独で使うときに / が必須になる。
+export const STANDALONE_TAG_NAMES = ['attach'];
+
+// 単独コード名の省略形を正式名へ解決する。前方一致する正式名が1つだけのときに限る。
+export function resolveStandaloneTagName(abbreviation) {
+    const prefix = String(abbreviation || '').toLowerCase();
+    if (!prefix) return null;
+    const matches = STANDALONE_TAG_NAMES.filter((name) => name.startsWith(prefix));
+    return matches.length === 1 ? matches[0] : null;
+}
+
+const ATTACH_ELEMENT_PATTERN = /^\[([a-z]{1,6})=([^\]\s]{1,128}?)(?:\s*\/)?\]/;
+const ATTACH_ELEMENT_REGEX = /\[([a-z]{1,6})=([^\]\s]{1,128}?)(?:\s*\/)?\]/g;
+
+// 本文が参照しているアタッチメントのIDを、出現順に重複なく返す。
+export function findAttachReferences(content) {
+    const source = String(content || '')
+        .replace(/```[\s\S]*?(?:```|$)/g, '')
+        .replace(/`[^`\r\n]{1,500}`/g, '');
+    const ids = [];
+    const seen = new Set();
+    for (const match of source.matchAll(ATTACH_ELEMENT_REGEX)) {
+        if (resolveStandaloneTagName(match[1]) !== 'attach') continue;
+        let slashes = 0;
+        for (let i = match.index - 1; i >= 0 && source[i] === '\\'; i -= 1) slashes += 1;
+        if (slashes % 2 === 1) continue;
+        if (!seen.has(match[2])) {
+            seen.add(match[2]);
+            ids.push(match[2]);
+        }
+    }
+    return ids;
+}
+
 const INLINE_CONTENT_LIMITS = {
     '**': 500,
     __: 500,
@@ -71,7 +106,7 @@ const INLINE_CONTENT_LIMITS = {
 
 function renderInlineMarkdown(
     source,
-    { renderText, renderLinkLabel, sanitizeUrl, renderSyntax = () => '' },
+    { renderText, renderLinkLabel, sanitizeUrl, renderSyntax = () => '', renderAttachment = null },
 ) {
     const length = source.length;
 
@@ -153,6 +188,17 @@ function renderInlineMarkdown(
                         ? `${renderSyntax('[')}<a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer">${renderLinkLabel(linkMatch[1])}</a>${renderSyntax('](')}${renderSyntax(linkMatch[2])}${renderSyntax(')')}`
                         : renderText(linkMatch[0]);
                     index += linkMatch[0].length;
+                    textStart = index;
+                    continue;
+                }
+                const attachMatch = ATTACH_ELEMENT_PATTERN.exec(rest);
+                if (attachMatch && resolveStandaloneTagName(attachMatch[1]) === 'attach') {
+                    flushText(index);
+                    const rendered = renderAttachment
+                        ? renderAttachment(attachMatch[2], attachMatch[0])
+                        : null;
+                    output += rendered ?? renderSyntax(attachMatch[0]);
+                    index += attachMatch[0].length;
                     textStart = index;
                     continue;
                 }
@@ -290,6 +336,7 @@ export function renderLimitedMarkdown(
         allowBlockquotes = true,
         codeBlockChrome = true,
         editorSyntax = false,
+        renderAttachment = null,
     } = {},
 ) {
     const original = typeof input === 'string' ? input : '';
@@ -307,6 +354,7 @@ export function renderLimitedMarkdown(
         renderLinkLabel,
         sanitizeUrl,
         renderSyntax,
+        renderAttachment,
     };
     const renderInline = (value) => renderInlineMarkdown(value, inlineOptions);
     const lines = source.replace(/\r\n?/g, '\n').split('\n');

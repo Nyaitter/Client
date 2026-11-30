@@ -5,7 +5,7 @@ import {
     decodeHtmlEntities,
     getSafeHttpUrl,
 } from '../utils/helpers.js';
-import { renderLimitedMarkdown, resolveBracketTagName, isBracketCloseTagFor } from '../safeMarkdown.js';
+import { renderLimitedMarkdown, resolveBracketTagName, isBracketCloseTagFor, resolveStandaloneTagName } from '../safeMarkdown.js';
 
 // ルート直下絶対パス (/emoji/...) ではなく、このモジュール (js/modules/) からの
 // 相対で解決する。プロキシ配下のパス接頭辞を保つ。
@@ -163,6 +163,7 @@ export function renderNyarkDown(
         editorSyntax = false,
         allowContentDecorations = false,
         codeBlockChrome = true,
+        renderAttachment = null,
     } = {},
 ) {
     const renderSyntax = (syntax) =>
@@ -395,7 +396,16 @@ export function renderNyarkDown(
     const normalizedText = decodeHtmlEntities(String(text || ''));
 
     if (!allowMarkdown) {
-        return renderDecoratedText(normalizedText);
+        // アタッチメントは投稿でのみ解決する。それ以外の表示では要素ごと取り除く。
+        const strippedText = normalizedText.replace(
+            /\[([a-z]{1,6})=([^\]\s]{1,128}?)(?:\s*\/)?\]/g,
+            (match, name, _id, offset, whole) => (
+                resolveStandaloneTagName(name) === 'attach' && !isEscapedDecorationStart(whole, offset)
+                    ? ''
+                    : match
+            ),
+        );
+        return renderDecoratedText(strippedText);
     }
 
     return renderLimitedMarkdown(normalizedText, {
@@ -405,5 +415,6 @@ export function renderNyarkDown(
         renderSyntax,
         codeBlockChrome,
         editorSyntax,
+        renderAttachment,
     });
 }
