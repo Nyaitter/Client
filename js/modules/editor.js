@@ -289,18 +289,7 @@ function getTableCellBoundary(wrapper, localOffset) {
     return getMarkdownEditorBoundary(cell, located.cellOffset);
 }
 
-function getEditorTableContext(editor) {
-    const selection = window.getSelection?.();
-    if (!selection || selection.rangeCount === 0) return null;
-    const anchor = selection.anchorNode;
-    if (!anchor || !editor.contains(anchor)) return null;
-    const element = anchor instanceof Element ? anchor : anchor.parentElement;
-    const cell = element?.closest('td, th');
-    if (!cell) return null;
-    const wrapper = cell.closest('.markdown-table-wrapper');
-    if (!wrapper || !editor.contains(wrapper)) return null;
-    const table = wrapper.tagName === 'TABLE' ? wrapper : wrapper.querySelector('table');
-    if (!table) return null;
+function locateTableCellContext(wrapper, table, cell) {
     const { headerCells, bodyRows } = getRenderedTableParts(table);
     let row = -1;
     let col = headerCells.indexOf(cell);
@@ -316,6 +305,105 @@ function getEditorTableContext(editor) {
     }
     if (row < 0) return null;
     return { wrapper, table, cell, row, col };
+}
+
+function getEditorTableContext(editor) {
+    const selection = window.getSelection?.();
+    if (!selection || selection.rangeCount === 0) return null;
+    const anchor = selection.anchorNode;
+    if (!anchor || !editor.contains(anchor)) return null;
+    const element = anchor instanceof Element ? anchor : anchor.parentElement;
+    const cell = element?.closest('td, th');
+    if (!cell) return null;
+    const wrapper = cell.closest('.markdown-table-wrapper');
+    if (!wrapper || !editor.contains(wrapper)) return null;
+    const table = wrapper.tagName === 'TABLE' ? wrapper : wrapper.querySelector('table');
+    if (!table) return null;
+    return locateTableCellContext(wrapper, table, cell);
+}
+
+// 表の包みの中にあってセルの外にあるキャレット位置。ここへ入力すると、
+// セルの外へ文字が入り、保存時に消えてしまう。
+function getStrandedTableCaret(editor) {
+    const selection = window.getSelection?.();
+    if (!selection || selection.rangeCount === 0 || !selection.isCollapsed) return null;
+    const anchor = selection.anchorNode;
+    if (!anchor || !editor.contains(anchor)) return null;
+    const element = anchor instanceof Element ? anchor : anchor.parentElement;
+    if (!element || element.closest('td, th')) return null;
+    const wrapper = element.closest('.markdown-table-wrapper');
+    if (!wrapper || !editor.contains(wrapper)) return null;
+    const table = wrapper.tagName === 'TABLE' ? wrapper : wrapper.querySelector('table');
+    if (!table) return null;
+    return { wrapper, table, container: anchor, offset: selection.anchorOffset };
+}
+
+// 行き場のないキャレットを、入力が消えない位置へ移す。
+// 包み自体の前後は表のソース先頭・末尾と同じ位置なので、エディタ直下の
+// 境界へ置き換える。表の内側の構造の上にある場合は、最も近いセルの端へ寄せる。
+function snapStrandedTableCaret(editor) {
+    const stranded = getStrandedTableCaret(editor);
+    if (!stranded) return false;
+    if (stranded.container === stranded.wrapper) {
+        const parent = stranded.wrapper.parentElement;
+        if (!parent) return false;
+        const index = Array.from(parent.childNodes).indexOf(stranded.wrapper);
+        if (index < 0) return false;
+        const range = document.createRange();
+        range.setStart(parent, index + (stranded.offset > 0 ? 1 : 0));
+        range.collapse(true);
+        const selection = window.getSelection?.();
+        selection?.removeAllRanges();
+        selection?.addRange(range);
+        return true;
+    }
+    const cells = getTableCellsInOrder(stranded.table).flat();
+    if (cells.length === 0) return false;
+    let pointX = null;
+    let pointY = null;
+    try {
+        const point = document.createRange();
+        point.setStart(stranded.container, stranded.offset);
+        point.collapse(true);
+        const rect = point.getBoundingClientRect();
+        pointX = rect.left || rect.right;
+        pointY = rect.top + rect.height / 2;
+    } catch (_) { /* 位置が取れなければ先頭のセルへ */ }
+    let best = null;
+    cells.forEach((cell) => {
+        const rect = cell.getBoundingClientRect();
+        const stops = [
+            { cell, offset: 0, x: rect.left, y: rect.top + rect.height / 2 },
+            {
+                cell,
+                offset: getMarkdownEditorSourceSegments(cell).totalLength,
+                x: rect.right,
+                y: rect.top + rect.height / 2,
+            },
+        ];
+        for (const stop of stops) {
+            const distance = pointX === null
+                ? 0
+                : Math.hypot(stop.x - pointX, stop.y - pointY);
+            if (!best || distance < best.distance) best = { ...stop, distance };
+        }
+    });
+    if (!best) return false;
+    setTableCellCaret(best.cell, best.offset);
+    return true;
+}
+
+function snapStrandedTableCaretInActiveEditor() {
+    if (tableGesture?.engaged) return;
+    const selection = window.getSelection?.();
+    if (!selection || selection.rangeCount === 0 || !selection.isCollapsed) return;
+    const anchor = selection.anchorNode;
+    if (!anchor) return;
+    const element = anchor instanceof Element ? anchor : anchor.parentElement;
+    const editor = element?.closest('[data-direct-content-editor="true"]');
+    if (!(editor instanceof HTMLElement) || !editor.isContentEditable) return;
+    if (editor._markdownEditorCompositionActive || editor._nyaitterImeComposition?.active) return;
+    snapStrandedTableCaret(editor);
 }
 
 function setTableCellCaret(cell, offset = 0) {
@@ -1762,12 +1850,30 @@ function ensureGlobalSelectionChangeListener() {
         }
     });
     document.addEventListener('scroll', hideMarkdownSyntaxPanelOnScroll, true);
-    document.addEventListener('selectionchange', () => updateMarkdownTableControls());
-    document.addEventListener('scroll', () => positionMarkdownTableControls(), true);
-    window.addEventListener('resize', () => positionMarkdownTableControls());
+    document.addEventListener('selectionchange', () => {
+        snapStrandedTableCaretInActiveEditor();
+        handleMarkdownTableControlsSelectionChange();
+    });
+    document.addEventListener('scroll', () => hideMarkdownTableControls(), true);
+    window.addEventListener('resize', () => hideMarkdownTableControls());
     window.addEventListener('resize', hideMarkdownSyntaxPanelOnResize);
     document.addEventListener('keydown', (event) => {
-        if (event.key === 'Escape') hideMarkdownSyntaxPanel();
+        if (event.key === 'Escape') {
+            hideMarkdownSyntaxPanel();
+            hideMarkdownTableControls();
+            cancelTableGesture();
+        }
+    });
+    document.addEventListener('focusin', (event) => {
+        if (
+            markdownTableControls
+            && !markdownTableControls.hidden
+            && markdownTableControlsContext
+            && event.target !== markdownTableControlsContext.editor
+            && !markdownTableControls.contains(event.target)
+        ) {
+            hideMarkdownTableControls();
+        }
     });
     document.addEventListener('mousedown', (event) => {
         markdownSyntaxPanelKeyboardScroll = false;
@@ -1778,6 +1884,13 @@ function ensureGlobalSelectionChangeListener() {
             && !event.target.closest?.('.markdown-decoration-button')
         ) {
             hideMarkdownSyntaxPanel();
+        }
+        if (
+            markdownTableControls
+            && !markdownTableControls.hidden
+            && !markdownTableControls.contains(event.target)
+        ) {
+            hideMarkdownTableControls();
         }
     });
 }
@@ -1827,6 +1940,26 @@ export function attachMarkdownContentEditor(editor) {
                     if (mentionSegment) {
                         event.preventDefault();
                         replaceMarkdownEditorRange(editor, '', mentionSegment.start, mentionSegment.end);
+                    }
+                }
+                if (
+                    !event.defaultPrevented
+                    && !event.isComposing
+                    && event.inputType === 'insertText'
+                    && typeof event.data === 'string'
+                ) {
+                    const stranded = getStrandedTableCaret(editor);
+                    if (stranded && stranded.container === stranded.wrapper) {
+                        // 表の包みの前後にあるキャレットは、ソース経由の挿入に寄せる。
+                        event.preventDefault();
+                        insertMarkdownEditorText(editor, event.data);
+                    } else if (stranded) {
+                        // 表の内側の構造の上にあるキャレットは、最も近いセルへ寄せて入れる。
+                        event.preventDefault();
+                        if (snapStrandedTableCaret(editor)) {
+                            const clean = event.data.replace(/[|\r\n]/g, '');
+                            if (clean) insertTextIntoTableCell(editor, clean);
+                        }
                     }
                 }
                 if (
@@ -2068,6 +2201,16 @@ export function attachMarkdownContentEditor(editor) {
             });
             editor.addEventListener('focus', () => autoResizeMarkdownEditor(editor));
             editor.addEventListener('blur', () => commitNyaitterImeComposition(editor));
+            editor.addEventListener('pointerdown', (event) => handleTablePointerDown(editor, event));
+            editor.addEventListener('contextmenu', (event) => handleTableContextMenu(editor, event));
+            editor.addEventListener('touchstart', (event) => {
+                // 表の端の範囲では、ドラッグを画面のスクロールに奪われないようにする。
+                if (event.touches.length !== 1) return;
+                const touch = event.touches[0];
+                if (findTableEdgeZone(editor, touch.clientX, touch.clientY)) {
+                    event.preventDefault();
+                }
+            }, { passive: false });
         }
         renderDirectContentEditor(editor, { start: getMarkdownEditorValue(editor).length, end: getMarkdownEditorValue(editor).length });
         autoResizeMarkdownEditor(editor);
@@ -2629,6 +2772,7 @@ function hideMarkdownSyntaxPanelOnScroll(event) {
 
 let markdownTableControls = null;
 let markdownTableControlsContext = null;
+let markdownTableControlsPoint = null;
 
 function ensureMarkdownTableControls() {
     if (markdownTableControls) return markdownTableControls;
@@ -2660,18 +2804,11 @@ function ensureMarkdownTableControls() {
     return bar;
 }
 
-function updateMarkdownTableControls() {
+// 操作バーは右クリックか長押しのときだけ、押した場所の近くへ出す。
+function showMarkdownTableControls(editor, ctx, x, y) {
     const bar = ensureMarkdownTableControls();
-    const active = document.activeElement;
-    const ctx = active instanceof HTMLElement && active.dataset?.directContentEditor === 'true'
-        ? getEditorTableContext(active)
-        : null;
-    if (!ctx) {
-        bar.hidden = true;
-        markdownTableControlsContext = null;
-        return;
-    }
-    markdownTableControlsContext = { editor: active, ...ctx };
+    markdownTableControlsContext = { editor, ...ctx };
+    markdownTableControlsPoint = { x, y };
     const { headerCells } = getRenderedTableParts(ctx.table);
     bar.querySelector('[data-table-action="removeRow"]').disabled = ctx.row === 0;
     bar.querySelector('[data-table-action="removeColumn"]').disabled = headerCells.length <= 1;
@@ -2679,19 +2816,43 @@ function updateMarkdownTableControls() {
     positionMarkdownTableControls();
 }
 
+function hideMarkdownTableControls() {
+    if (markdownTableControls) markdownTableControls.hidden = true;
+    markdownTableControlsContext = null;
+    markdownTableControlsPoint = null;
+}
+
+function handleMarkdownTableControlsSelectionChange() {
+    if (!markdownTableControls || markdownTableControls.hidden || !markdownTableControlsContext) return;
+    const ctx = getEditorTableContext(markdownTableControlsContext.editor);
+    if (!ctx || ctx.wrapper !== markdownTableControlsContext.wrapper) {
+        hideMarkdownTableControls();
+    }
+}
+
 function positionMarkdownTableControls() {
     if (!markdownTableControls || markdownTableControls.hidden) return;
-    const wrapper = markdownTableControlsContext?.wrapper;
-    if (!wrapper || !wrapper.isConnected) {
-        updateMarkdownTableControls();
+    const context = markdownTableControlsContext;
+    if (!context?.wrapper?.isConnected) {
+        hideMarkdownTableControls();
         return;
     }
-    const rect = wrapper.getBoundingClientRect();
-    const barHeight = markdownTableControls.offsetHeight || 36;
-    let top = rect.top - barHeight - 6;
-    if (top < 8) top = rect.bottom + 6;
     const barWidth = markdownTableControls.offsetWidth || 0;
-    const left = Math.max(8, Math.min(rect.left, window.innerWidth - barWidth - 8));
+    const barHeight = markdownTableControls.offsetHeight || 36;
+    let left;
+    let top;
+    if (markdownTableControlsPoint) {
+        left = markdownTableControlsPoint.x - 12;
+        top = markdownTableControlsPoint.y - barHeight - 10;
+        if (top < 8) top = markdownTableControlsPoint.y + 18;
+    } else {
+        const rect = context.wrapper.getBoundingClientRect();
+        top = rect.top - barHeight - 6;
+        if (top < 8) top = rect.bottom + 6;
+        left = rect.left;
+    }
+    left = Math.max(8, Math.min(left, window.innerWidth - barWidth - 8));
+    top = Math.max(8, Math.min(top, window.innerHeight - barHeight - 8));
     markdownTableControls.style.left = `${left}px`;
     markdownTableControls.style.top = `${top}px`;
 }
@@ -2730,7 +2891,321 @@ function applyMarkdownTableAction(context, action) {
     if (caretCell) setTableCellCaret(caretCell, 0);
     editor.dispatchEvent(new Event('input', { bubbles: true }));
     autoResizeMarkdownEditor(editor);
-    updateMarkdownTableControls();
+    hideMarkdownTableControls();
+}
+
+let tableGesture = null;
+
+function findTableEdgeZone(editor, x, y) {
+    for (const wrapper of editor.querySelectorAll('.markdown-table-wrapper')) {
+        const rect = wrapper.getBoundingClientRect();
+        if (x < rect.left - 2 || x > rect.right + 6 || y < rect.top - 2 || y > rect.bottom + 6) continue;
+        const nearBottom = y >= rect.bottom - 7;
+        const nearRight = x >= rect.right - 7;
+        if (nearBottom && nearRight) return { wrapper, axis: 'corner' };
+        if (nearBottom) return { wrapper, axis: 'rows' };
+        if (nearRight) return { wrapper, axis: 'cols' };
+        return null;
+    }
+    return null;
+}
+
+function findTableCellAtPoint(table, x, y) {
+    const cells = getTableCellsInOrder(table).flat();
+    return cells.find((cell) => {
+        const rect = cell.getBoundingClientRect();
+        return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
+    }) || cells[0] || null;
+}
+
+function handleTableContextMenu(editor, event) {
+    if (!editor.isContentEditable || editor._markdownPreviewEnabled) return;
+    const element = event.target instanceof Element ? event.target : event.target?.parentElement;
+    const wrapper = element?.closest('.markdown-table-wrapper');
+    if (!wrapper || !editor.contains(wrapper)) return;
+    const table = wrapper.tagName === 'TABLE' ? wrapper : wrapper.querySelector('table');
+    if (!table) return;
+    event.preventDefault();
+    const cell = element.closest('td, th') || findTableCellAtPoint(table, event.clientX, event.clientY);
+    if (!cell) return;
+    const ctx = locateTableCellContext(wrapper, table, cell);
+    if (!ctx) return;
+    cancelTableGesture();
+    editor.focus();
+    setTableCellCaret(cell, 0);
+    showMarkdownTableControls(editor, ctx, event.clientX, event.clientY);
+}
+
+function handleTablePointerDown(editor, event) {
+    if (tableGesture) return;
+    if (event.button !== undefined && event.button !== 0) return;
+    if (!editor.isContentEditable || editor._markdownPreviewEnabled) return;
+    const element = event.target instanceof Element ? event.target : event.target?.parentElement;
+    const wrapper = element?.closest('.markdown-table-wrapper');
+    if (!wrapper || !editor.contains(wrapper)) return;
+    const table = wrapper.tagName === 'TABLE' ? wrapper : wrapper.querySelector('table');
+    if (!table) return;
+    const cell = element.closest('td, th');
+    const zone = findTableEdgeZone(editor, event.clientX, event.clientY);
+    tableGesture = {
+        editor,
+        wrapper,
+        table,
+        cell: cell || null,
+        ctx: cell ? locateTableCellContext(wrapper, table, cell) : null,
+        startX: event.clientX,
+        startY: event.clientY,
+        zoneAxis: zone && zone.wrapper === wrapper ? zone.axis : null,
+        engaged: null,
+        longPressed: false,
+        pointerId: event.pointerId,
+        timer: null,
+        delta: 0,
+    };
+    tableGesture.timer = window.setTimeout(() => {
+        if (!tableGesture || tableGesture.engaged) return;
+        tableGesture.longPressed = true;
+        const g = tableGesture;
+        const ctx = g.ctx || (() => {
+            const first = getTableCellsInOrder(g.table)[0]?.[0];
+            return first ? locateTableCellContext(g.wrapper, g.table, first) : null;
+        })();
+        if (!ctx) return;
+        setTableCellCaret(ctx.cell, 0);
+        showMarkdownTableControls(g.editor, ctx, g.startX, g.startY);
+    }, 500);
+    window.addEventListener('pointermove', handleTablePointerMove, true);
+    window.addEventListener('pointerup', handleTablePointerUp, true);
+    window.addEventListener('pointercancel', handleTablePointerUp, true);
+}
+
+function handleTablePointerMove(event) {
+    const g = tableGesture;
+    if (!g) return;
+    if (event.pointerId !== undefined && g.pointerId !== undefined && event.pointerId !== g.pointerId) return;
+    const dx = event.clientX - g.startX;
+    const dy = event.clientY - g.startY;
+    if (!g.engaged) {
+        if (g.longPressed) return;
+        const adx = Math.abs(dx);
+        const ady = Math.abs(dy);
+        if (Math.max(adx, ady) <= 6) return;
+        window.clearTimeout(g.timer);
+        if (g.zoneAxis === 'rows' || (g.zoneAxis === 'corner' && ady >= adx)) {
+            engageTableEdgeDrag(g, 'rows');
+        } else if (g.zoneAxis === 'cols' || (g.zoneAxis === 'corner' && adx > ady)) {
+            engageTableEdgeDrag(g, 'cols');
+        } else if (g.cell?.tagName === 'TH' && adx > ady) {
+            engageTableColumnDrag(g);
+        } else {
+            // セルの中での通常のドラッグはブラウザの範囲選択に任せる。
+            endTableGesture();
+            return;
+        }
+        if (g.cell) setTableCellCaret(g.cell, 0);
+    }
+    event.preventDefault();
+    if (g.engaged === 'rows' || g.engaged === 'cols') updateTableEdgeDrag(g, event);
+    else if (g.engaged === 'column') updateTableColumnDrag(g, event);
+}
+
+function handleTablePointerUp(event) {
+    const g = tableGesture;
+    if (!g) return;
+    if (event.pointerId !== undefined && g.pointerId !== undefined && event.pointerId !== g.pointerId) return;
+    const commit = event.type !== 'pointercancel' && g.engaged;
+    const engaged = g.engaged;
+    if (commit && (engaged === 'rows' || engaged === 'cols')) commitTableEdgeDrag(g);
+    else if (commit && engaged === 'column') commitTableColumnDrag(g);
+    endTableGesture();
+}
+
+function cancelTableGesture() {
+    endTableGesture();
+}
+
+function endTableGesture() {
+    if (!tableGesture) return;
+    const g = tableGesture;
+    tableGesture = null;
+    window.clearTimeout(g.timer);
+    window.removeEventListener('pointermove', handleTablePointerMove, true);
+    window.removeEventListener('pointerup', handleTablePointerUp, true);
+    window.removeEventListener('pointercancel', handleTablePointerUp, true);
+    if (g.feedback) {
+        g.feedback.line.remove();
+        g.feedback.shade.remove();
+        g.feedback.chip.remove();
+    }
+    if (g.insertLine) g.insertLine.remove();
+    if (g.columnCells) g.columnCells.forEach((cell) => cell.classList.remove('is-drag-source'));
+    document.body.classList.remove('is-table-dragging', 'table-drag-rows', 'table-drag-cols');
+}
+
+function engageTableEdgeDrag(g, axis) {
+    g.engaged = axis;
+    const { headerCells, bodyRows } = getRenderedTableParts(g.table);
+    g.tableRect = g.table.getBoundingClientRect();
+    g.colCount = headerCells.length;
+    g.bodyRowCount = bodyRows.length;
+    g.unit = axis === 'rows'
+        ? g.tableRect.height / Math.max(1, 1 + bodyRows.length)
+        : g.tableRect.width / Math.max(1, headerCells.length);
+    g.delta = 0;
+    document.body.classList.add('is-table-dragging', axis === 'rows' ? 'table-drag-rows' : 'table-drag-cols');
+}
+
+function ensureTableDragFeedback(g) {
+    if (g.feedback) return g.feedback;
+    const line = document.createElement('div');
+    line.className = 'markdown-table-drag-line';
+    const shade = document.createElement('div');
+    shade.className = 'markdown-table-drag-shade';
+    const chip = document.createElement('div');
+    chip.className = 'markdown-table-drag-chip';
+    document.body.append(line, shade, chip);
+    g.feedback = { line, shade, chip };
+    return g.feedback;
+}
+
+function updateTableEdgeDrag(g, event) {
+    const { line, shade, chip } = ensureTableDragFeedback(g);
+    const rect = g.tableRect;
+    if (g.engaged === 'rows') {
+        const delta = Math.max(-g.bodyRowCount, Math.round((event.clientY - g.startY) / g.unit));
+        g.delta = delta;
+        const edge = rect.bottom + delta * g.unit;
+        line.style.cssText = `display:block;left:${rect.left}px;top:${edge - 1}px;width:${rect.width}px;height:2px;`;
+        const from = Math.min(rect.bottom, edge);
+        const to = Math.max(rect.bottom, edge);
+        shade.style.cssText = to - from > 1
+            ? `display:block;left:${rect.left}px;top:${from}px;width:${rect.width}px;height:${to - from}px;`
+            : 'display:none;';
+        chip.style.cssText = `display:block;left:${Math.min(event.clientX + 14, window.innerWidth - 64)}px;top:${edge + 8}px;`;
+        chip.textContent = `${delta > 0 ? '+' : ''}${delta} 行`;
+    } else {
+        const delta = Math.max(1 - g.colCount, Math.round((event.clientX - g.startX) / g.unit));
+        g.delta = delta;
+        const edge = rect.right + delta * g.unit;
+        line.style.cssText = `display:block;left:${edge - 1}px;top:${rect.top}px;width:2px;height:${rect.height}px;`;
+        const from = Math.min(rect.right, edge);
+        const to = Math.max(rect.right, edge);
+        shade.style.cssText = to - from > 1
+            ? `display:block;left:${from}px;top:${rect.top}px;width:${to - from}px;height:${rect.height}px;`
+            : 'display:none;';
+        chip.style.cssText = `display:block;left:${edge + 8}px;top:${Math.min(event.clientY + 14, window.innerHeight - 40)}px;`;
+        chip.textContent = `${delta > 0 ? '+' : ''}${delta} 列`;
+    }
+}
+
+function appendTableColumn(table) {
+    const { headerCells, bodyRows } = getRenderedTableParts(table);
+    const headRow = headerCells[0]?.parentElement;
+    if (headRow) headRow.appendChild(document.createElement('th'));
+    bodyRows.forEach((cells) => {
+        const tr = cells[0]?.parentElement;
+        if (tr) tr.appendChild(document.createElement('td'));
+    });
+}
+
+function removeLastTableColumn(table) {
+    const { headerCells, bodyRows } = getRenderedTableParts(table);
+    if (headerCells.length <= 1) return;
+    headerCells[headerCells.length - 1].remove();
+    bodyRows.forEach((cells) => cells[cells.length - 1]?.remove());
+}
+
+function commitTableEdgeDrag(g) {
+    const delta = g.delta || 0;
+    if (!delta) return;
+    if (g.engaged === 'rows') {
+        if (delta > 0) {
+            let firstNew = null;
+            for (let i = 0; i < delta; i += 1) {
+                const tr = appendTableRowAfter(g.table, getTableCellsInOrder(g.table).length - 1);
+                if (!firstNew) firstNew = tr;
+            }
+            if (firstNew?.cells[0]) setTableCellCaret(firstNew.cells[0], 0);
+        } else {
+            const tbody = g.table.tBodies[0];
+            for (let i = 0; i < -delta && tbody && tbody.rows.length > 0; i += 1) {
+                tbody.rows[tbody.rows.length - 1].remove();
+            }
+            const rowsNow = getTableCellsInOrder(g.table);
+            const lastRow = rowsNow[rowsNow.length - 1];
+            const lastCell = lastRow?.[lastRow.length - 1];
+            if (lastCell) setTableCellCaret(lastCell, getMarkdownEditorSourceSegments(lastCell).totalLength);
+        }
+    } else if (g.engaged === 'cols') {
+        if (delta > 0) {
+            for (let i = 0; i < delta; i += 1) appendTableColumn(g.table);
+            const { headerCells } = getRenderedTableParts(g.table);
+            const target = headerCells[g.colCount];
+            if (target) setTableCellCaret(target, 0);
+        } else {
+            for (let i = 0; i < -delta; i += 1) removeLastTableColumn(g.table);
+            const rowsNow = getTableCellsInOrder(g.table);
+            const lastRow = rowsNow[rowsNow.length - 1];
+            const lastCell = lastRow?.[lastRow.length - 1];
+            if (lastCell) setTableCellCaret(lastCell, getMarkdownEditorSourceSegments(lastCell).totalLength);
+        }
+    }
+    g.editor.dispatchEvent(new Event('input', { bubbles: true }));
+    autoResizeMarkdownEditor(g.editor);
+}
+
+function engageTableColumnDrag(g) {
+    g.engaged = 'column';
+    g.sourceCol = g.ctx?.col ?? 0;
+    g.targetIndex = g.sourceCol;
+    const rows = getTableCellsInOrder(g.table);
+    g.columnCells = rows.map((cells) => cells[g.sourceCol]).filter(Boolean);
+    g.columnCells.forEach((cell) => cell.classList.add('is-drag-source'));
+    g.columnRects = rows[0].map((cell) => cell.getBoundingClientRect());
+    g.tableRect = g.table.getBoundingClientRect();
+    const line = document.createElement('div');
+    line.className = 'markdown-table-insert-line';
+    line.style.display = 'none';
+    document.body.appendChild(line);
+    g.insertLine = line;
+    document.body.classList.add('is-table-dragging', 'table-drag-cols');
+}
+
+function updateTableColumnDrag(g, event) {
+    const rects = g.columnRects;
+    if (!rects?.length) return;
+    let boundary = rects.length;
+    for (let i = 0; i < rects.length; i += 1) {
+        if (event.clientX < rects[i].left + rects[i].width / 2) {
+            boundary = i;
+            break;
+        }
+    }
+    g.targetIndex = boundary > g.sourceCol ? boundary - 1 : boundary;
+    const lineX = boundary === 0
+        ? rects[0].left
+        : boundary >= rects.length
+            ? rects[rects.length - 1].right
+            : rects[boundary].left;
+    g.insertLine.style.cssText = `display:block;left:${lineX - 1}px;top:${g.tableRect.top}px;width:3px;height:${g.tableRect.height}px;`;
+}
+
+function commitTableColumnDrag(g) {
+    if (g.targetIndex === g.sourceCol) return;
+    const rows = getTableCellsInOrder(g.table);
+    rows.forEach((cells) => {
+        const cell = cells[g.sourceCol];
+        if (!cell) return;
+        const ref = g.targetIndex > g.sourceCol
+            ? (cells[g.targetIndex + 1] || null)
+            : cells[g.targetIndex];
+        if (ref !== cell) cell.parentElement?.insertBefore(cell, ref);
+    });
+    const headerNow = getTableCellsInOrder(g.table)[0];
+    const target = headerNow?.[g.targetIndex];
+    if (target) setTableCellCaret(target, 0);
+    g.editor.dispatchEvent(new Event('input', { bubbles: true }));
+    autoResizeMarkdownEditor(g.editor);
 }
 
 
