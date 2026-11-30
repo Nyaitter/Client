@@ -5,6 +5,7 @@ import { detectCodeLanguage, isLikelyCode } from './codeLanguage.js';
 import { getCachedUser, getCachedUserByHandleId } from './cache.js';
 import { applyServerInputLimits, scheduleNextFrame } from '../utils/helpers.js';
 import { ICONS } from '../icons.js';
+import { createAttachElementRegex, resolveStandaloneTagName } from '../safeMarkdown.js';
 
 let nyaitterImeReadyPromise = null;
 let nyaitterIme = null;
@@ -841,18 +842,49 @@ function hideAttachDropIndicator() {
 }
 
 // ドラッグ中の落下位置を、キャレットの矩形に合わせた線で示す。
+// キャレットのある行だけの矩形を返す。範囲の矩形が取れないときは、
+// 隣の文字の矩形からその行の高さと位置を求める。
+function attachCaretLineRect(range) {
+    const rects = range.getClientRects?.();
+    if (rects && rects.length > 0 && rects[0].height > 0) return rects[0];
+    const node = range.startContainer;
+    const offset = range.startOffset;
+    const probe = document.createRange();
+    if (node.nodeType === Node.TEXT_NODE && node.length > 0) {
+        const after = offset < node.length;
+        probe.setStart(node, after ? offset : offset - 1);
+        probe.setEnd(node, after ? offset + 1 : offset);
+        const charRect = probe.getBoundingClientRect();
+        if (charRect.height > 0) {
+            return { left: after ? charRect.left : charRect.right, top: charRect.top, height: charRect.height };
+        }
+        return null;
+    }
+    const element = node instanceof Element ? node : node.parentElement;
+    if (!element) return null;
+    const child = node.childNodes?.[Math.min(offset, node.childNodes.length - 1)]
+        || element.closest('p, div, li, h1, h2, h3, h4, h5, h6, blockquote')
+        || element;
+    const childRect = child?.getBoundingClientRect?.();
+    if (!childRect || childRect.height === 0) return null;
+    const style = window.getComputedStyle(element);
+    const lineHeight = Number.parseFloat(style.lineHeight) || Number.parseFloat(style.fontSize) * 1.4 || childRect.height;
+    return {
+        left: childRect.left,
+        top: childRect.top,
+        height: Math.min(childRect.height, lineHeight),
+    };
+}
+
 function showAttachDropIndicator(range) {
-    let rect = range.getBoundingClientRect?.();
-    if (!rect || (rect.height === 0 && rect.top === 0 && rect.left === 0)) {
-        const node = range.startContainer;
-        const element = node instanceof Element ? node : node.parentElement;
-        const block = element?.closest('p, div, li, h1, h2, h3, h4, h5, h6, blockquote') || element;
-        if (!block) {
+    let rect = attachCaretLineRect(range);
+    if (!rect) {
+        const bounds = range.getBoundingClientRect?.();
+        if (!bounds || bounds.height === 0) {
             hideAttachDropIndicator();
             return;
         }
-        const blockRect = block.getBoundingClientRect();
-        rect = { left: blockRect.left, top: blockRect.top, height: blockRect.height || 16 };
+        rect = bounds;
     }
     if (!attachDropIndicator) {
         attachDropIndicator = document.createElement('div');
@@ -872,6 +904,8 @@ document.addEventListener('drop', hideAttachDropIndicator);
 // テキストエリアは座標からキャレット位置を取れないため、同じ見た目の透明な写しで受ける。
 const textareaAttachDropEditors = new WeakSet();
 
+const textareaAttachDropApis = new WeakMap();
+
 function setupTextareaAttachDrop(editor) {
     if (textareaAttachDropEditors.has(editor)) return;
     textareaAttachDropEditors.add(editor);
@@ -889,11 +923,8 @@ function setupTextareaAttachDrop(editor) {
         if (range.startContainer.nodeType === Node.TEXT_NODE) return range.startOffset;
         return range.startOffset === 0 ? 0 : editor.value.length;
     };
-    editor.addEventListener('dragenter', (event) => {
-        if (!markdownEditorAttachDropHandlers.has(editor)) return;
-        if (!event.dataTransfer?.types?.includes(MARKDOWN_ATTACH_DND_TYPE)) return;
-        event.preventDefault();
-        if (mirror) return;
+    const ensureMirror = () => {
+        if (mirror) return mirror;
         const rect = editor.getBoundingClientRect();
         const zoom = getPageZoom();
         const style = window.getComputedStyle(editor);
@@ -943,9 +974,215 @@ function setupTextareaAttachDrop(editor) {
             }
             handler(dropEvent);
         });
+        return mirror;
+    };
+    editor.addEventListener('dragenter', (event) => {
+        if (!markdownEditorAttachDropHandlers.has(editor)) return;
+        if (!event.dataTransfer?.types?.includes(MARKDOWN_ATTACH_DND_TYPE)) return;
+        event.preventDefault();
+        ensureMirror();
     });
+    textareaAttachDropApis.set(editor, { ensureMirror, offsetFromPoint, cleanup });
     document.addEventListener('dragend', cleanup);
+    window.addEventListener('hashchange', cleanup);
 }
+
+// ポインタ操作によるドラッグでも、HTML5 ドラッグと同じ落下位置合わせを使うための受け口。
+export function previewMarkdownAttachDrop(editor, clientX, clientY) {
+    if (!(editor instanceof HTMLElement)) return false;
+    if (editor instanceof HTMLTextAreaElement) {
+        const api = textareaAttachDropApis.get(editor);
+        if (!api) return false;
+        api.ensureMirror();
+        return api.offsetFromPoint({ clientX, clientY }) !== null;
+    }
+    const range = document.caretRangeFromPoint?.(clientX, clientY);
+    if (!range || !editor.contains(range.startContainer)) {
+        hideAttachDropIndicator();
+        return false;
+    }
+    showAttachDropIndicator(range);
+    return true;
+}
+
+export function commitMarkdownAttachDrop(editor, clientX, clientY) {
+    if (!(editor instanceof HTMLElement)) return false;
+    const handler = markdownEditorAttachDropHandlers.get(editor);
+    if (!handler) {
+        cancelMarkdownAttachDrop(editor);
+        return false;
+    }
+    if (editor instanceof HTMLTextAreaElement) {
+        const api = textareaAttachDropApis.get(editor);
+        if (!api) return false;
+        api.ensureMirror();
+        const offset = api.offsetFromPoint({ clientX, clientY });
+        api.cleanup();
+        if (offset === null) return false;
+        editor.focus();
+        editor.setSelectionRange(offset, offset);
+        handler({ clientX, clientY });
+        return true;
+    }
+    const range = document.caretRangeFromPoint?.(clientX, clientY);
+    hideAttachDropIndicator();
+    if (!range || !editor.contains(range.startContainer)) return false;
+    editor.focus();
+    const selection = window.getSelection?.();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+    handler({ clientX, clientY });
+    return true;
+}
+
+export function cancelMarkdownAttachDrop(editor) {
+    if (editor instanceof HTMLTextAreaElement) {
+        textareaAttachDropApis.get(editor)?.cleanup();
+    }
+    hideAttachDropIndicator();
+}
+
+// 挿入済みアタッチメントの長押しドラッグ。本文内の移動はここで完結させ、
+// エディタの外で離した場合は nyaitter-attach-dragout で外側へ知らせる。
+const ATTACH_BLOCK_LONG_PRESS_MS = 380;
+let attachBlockDragState = null;
+const attachBlockDragCleanups = new Set();
+
+function cancelAttachBlockDrag() {
+    const state = attachBlockDragState;
+    if (!state) return;
+    attachBlockDragState = null;
+    clearTimeout(state.timer);
+    state.block?.classList?.remove('is-drag-source');
+    hideAttachDropIndicator();
+    document.removeEventListener('pointermove', handleAttachBlockDragMove, true);
+    document.removeEventListener('pointerup', handleAttachBlockDragUp, true);
+    document.removeEventListener('pointercancel', cancelAttachBlockDrag, true);
+    attachBlockDragCleanups.delete(cancelAttachBlockDrag);
+}
+
+function moveAttachBlockSource(editor, id, range) {
+    const value = getMarkdownEditorValue(editor);
+    const pattern = createAttachElementRegex();
+    let match = null;
+    for (const candidate of value.matchAll(pattern)) {
+        if (resolveStandaloneTagName(candidate[1]) === 'attach' && candidate[2] === id) {
+            match = candidate;
+            break;
+        }
+    }
+    if (!match) return false;
+    const targetOffset = getDirectEditorSourceOffset(editor, range.startContainer, range.startOffset);
+    if (targetOffset === null || targetOffset === undefined) return false;
+    const sourceText = match[0];
+    let removeStart = match.index;
+    let removeEnd = match.index + sourceText.length;
+    // 要素が単独の行にある場合は、行ごと取り除いて空行を残さない。
+    const lineStart = value.lastIndexOf('\n', removeStart - 1) + 1;
+    const newlineAfter = value.indexOf('\n', removeEnd);
+    const lineEnd = newlineAfter === -1 ? value.length : newlineAfter;
+    if (!value.slice(lineStart, removeStart).trim() && !value.slice(removeEnd, lineEnd).trim()) {
+        if (newlineAfter !== -1) {
+            removeStart = lineStart;
+            removeEnd = newlineAfter + 1;
+        } else if (lineStart > 0) {
+            removeStart = lineStart - 1;
+            removeEnd = lineEnd;
+        } else {
+            removeStart = lineStart;
+            removeEnd = lineEnd;
+        }
+    }
+    let adjusted = targetOffset;
+    if (targetOffset >= removeEnd) adjusted -= removeEnd - removeStart;
+    else if (targetOffset > removeStart) adjusted = removeStart;
+    const removed = value.slice(0, removeStart) + value.slice(removeEnd);
+    const insertion = buildOwnLineInsertion(removed, sourceText, adjusted, adjusted);
+    const next = removed.slice(0, adjusted) + insertion.text + removed.slice(adjusted);
+    if (next === value) return false;
+    setMarkdownEditorValue(editor, next);
+    setContentEditableSelection(editor, insertion.caret, insertion.caret);
+    return true;
+}
+
+function handleAttachBlockDragMove(event) {
+    const state = attachBlockDragState;
+    if (!state) return;
+    if (!state.activated) {
+        const moved = Math.hypot(event.clientX - state.startX, event.clientY - state.startY);
+        if (moved > 10) cancelAttachBlockDrag();
+        return;
+    }
+    event.preventDefault();
+    state.clientX = event.clientX;
+    state.clientY = event.clientY;
+    const range = document.caretRangeFromPoint?.(event.clientX, event.clientY);
+    if (range && state.editor.contains(range.startContainer)) {
+        state.range = range;
+        state.inside = true;
+        showAttachDropIndicator(range);
+    } else {
+        state.range = null;
+        state.inside = false;
+        hideAttachDropIndicator();
+    }
+}
+
+function handleAttachBlockDragUp(event) {
+    const state = attachBlockDragState;
+    if (!state) return;
+    const wasActivated = state.activated;
+    const { editor, id } = state;
+    const range = state.inside ? state.range : null;
+    const clientX = event.clientX;
+    const clientY = event.clientY;
+    cancelAttachBlockDrag();
+    if (!wasActivated) return;
+    if (range) {
+        moveAttachBlockSource(editor, id, range);
+    } else {
+        editor.dispatchEvent(new CustomEvent('nyaitter-attach-dragout', {
+            bubbles: true,
+            detail: { id, clientX, clientY },
+        }));
+    }
+}
+
+function startAttachBlockDragWatch(editor, block, event) {
+    cancelAttachBlockDrag();
+    const state = {
+        editor,
+        block,
+        id: block.dataset.attachId || '',
+        startX: event.clientX,
+        startY: event.clientY,
+        clientX: event.clientX,
+        clientY: event.clientY,
+        activated: false,
+        inside: false,
+        range: null,
+        timer: null,
+    };
+    if (!state.id) return;
+    state.timer = setTimeout(() => {
+        if (attachBlockDragState !== state) return;
+        state.activated = true;
+        block.classList.add('is-drag-source');
+        editor.dispatchEvent(new CustomEvent('nyaitter-attach-dragstart', {
+            bubbles: true,
+            detail: { id: state.id, block },
+        }));
+    }, ATTACH_BLOCK_LONG_PRESS_MS);
+    attachBlockDragState = state;
+    attachBlockDragCleanups.add(cancelAttachBlockDrag);
+    document.addEventListener('pointermove', handleAttachBlockDragMove, true);
+    document.addEventListener('pointerup', handleAttachBlockDragUp, true);
+    document.addEventListener('pointercancel', cancelAttachBlockDrag, true);
+}
+
+window.addEventListener('hashchange', () => {
+    for (const cleanup of [...attachBlockDragCleanups]) cleanup();
+});
 
 // 挿入する要素が前後のテキストと同じ行にならないよう、必要な側へ改行を足して挿入する。
 function buildOwnLineInsertion(current, text, start, end) {
@@ -1666,10 +1903,7 @@ export function syncMarkdownEditorDecoration(editor) {
 
     const selection = getMarkdownEditorSelectionSnapshot(editor);
     const expectedMode =
-        selection.start === selection.end &&
-        !editor._markdownEditorComposition?.active
-            ? 'formatted'
-            : 'raw';
+        selection.start === selection.end ? 'formatted' : 'raw';
     if (preview.dataset.markdownEditorMode !== expectedMode) {
         updateMarkdownEditorPreview(editor, selection);
         return;
@@ -1962,10 +2196,7 @@ export function updateMarkdownEditorPreview(
     if (!preview) return;
     const selection = selectionSnapshot || getMarkdownEditorSelectionSnapshot(editor);
     const rawValue = getMarkdownEditorValue(editor);
-    const rawTextMode =
-        !published &&
-        (selection.start !== selection.end ||
-            Boolean(editor._markdownEditorComposition?.active));
+    const rawTextMode = !published && selection.start !== selection.end;
     const mode = published ? 'published' : rawTextMode ? 'raw' : 'formatted';
 
     if (rawTextMode) {
@@ -2427,6 +2658,15 @@ export function attachMarkdownContentEditor(editor) {
                     bubbles: true,
                     detail: { id: block.dataset.attachId || '', block },
                 }));
+                startAttachBlockDragWatch(editor, block, event);
+            });
+            editor.addEventListener('contextmenu', (event) => {
+                if (!editor.isContentEditable) return;
+                const block = event.target instanceof Element
+                    ? event.target.closest('.markdown-attach-block')
+                    : null;
+                // 長押しを移動開始に使うため、ブラウザ側のメニューは出さない。
+                if (block && editor.contains(block)) event.preventDefault();
             });
             editor.addEventListener('dragover', (event) => {
                 if (!markdownEditorAttachDropHandlers.has(editor)) return;
@@ -2847,7 +3087,6 @@ function convertMarkdownEditorSelectionToTable(editor, template) {
 const MARKDOWN_SYNTAX_ITEMS = [
     { id: 'bold', example: '**太字**', kind: 'wrap', before: '**', after: '**' },
     { id: 'italic', example: '*斜体*', kind: 'wrap', before: '*', after: '*' },
-    { id: 'boldItalic', example: '***太字斜体***', kind: 'wrap', before: '***', after: '***' },
     { id: 'strikethrough', example: '~~取り消し線~~', kind: 'wrap', before: '~~', after: '~~' },
     { id: 'highlight', example: '==ハイライト==', kind: 'wrap', before: '==', after: '==' },
     { id: 'underline', example: '++下線++', kind: 'wrap', before: '++', after: '++' },

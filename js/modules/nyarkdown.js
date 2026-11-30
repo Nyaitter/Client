@@ -103,14 +103,6 @@ function parseDecorationValue(name, rawValue) {
     if (!/^-?(?:\d+(?:\.\d+)?|\.\d+)$/.test(value)) return null;
     const number = Number(value);
     if (!Number.isFinite(number)) return null;
-    const limits = {
-        size: [0.5, 3],
-        rotate: [-180, 180],
-        x: [-2, 2],
-        y: [-2, 2],
-    };
-    const [minimum, maximum] = limits[name] || [];
-    if (number < minimum || number > maximum) return null;
     const normalized = Math.round(number * 1000) / 1000;
     return Object.is(normalized, -0) ? 0 : normalized;
 }

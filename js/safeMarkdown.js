@@ -642,8 +642,10 @@ function showTipLayer(anchor, sticky = false) {
     tipLayerElement.classList.add('is-visible');
     const zoom = tipPageZoom();
     const rect = anchor.getBoundingClientRect();
-    const layerWidth = tipLayerElement.offsetWidth;
-    const layerHeight = tipLayerElement.offsetHeight;
+    // レイヤーの寸法はレイアウト上の値で返るため、画面上の実寸へ直してから
+    // アンカーの矩形（画面上の座標）と突き合わせる。
+    const layerWidth = tipLayerElement.offsetWidth * zoom;
+    const layerHeight = tipLayerElement.offsetHeight * zoom;
     let left = rect.left + rect.width / 2 - layerWidth / 2;
     left = Math.max(8, Math.min(left, window.innerWidth - layerWidth - 8));
     let top = rect.top - layerHeight - 6;

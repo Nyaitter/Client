@@ -1349,21 +1349,8 @@ body.pull-to-refresh-enabled {
     color: var(--text-color);
 }
 
-.poll-attachment-preview-close {
-    background: none;
-    border: none;
-    font-size: 1.3rem;
-    line-height: 1;
-    color: var(--secondary-text-color);
-    cursor: pointer;
-    padding: 0.2rem 0.4rem;
-    border-radius: 50%;
-    transition: color 0.2s, background-color 0.2s;
-}
-
-.poll-attachment-preview-close:hover {
-    color: var(--danger-color, #e0245e);
-    background-color: color-mix(in srgb, var(--danger-color, #e0245e) 12%, transparent);
+span.poll-attachment-preview {
+    display: block;
 }
 
 .poll-attachment-preview-options {

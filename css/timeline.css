@@ -395,26 +395,22 @@
     text-align: center;
 }
 
-.file-preview-insert {
-    position: absolute;
-    bottom: -5px;
-    right: -5px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: rgba(0, 0, 0, 0.7);
-    color: white;
-    border-radius: 50%;
-    width: 28px;
-    height: 28px;
-    border: none;
-    cursor: pointer;
-    padding: 0;
+.file-preview-item.is-masked img,
+.file-preview-item.is-masked video {
+    filter: blur(18px);
 }
 
-.file-preview-insert svg {
-    width: 16px;
-    height: 16px;
+.file-preview-item.is-drag-source,
+.markdown-attach-block.is-drag-source {
+    opacity: 0.4;
+}
+
+.attach-drag-ghost {
+    position: fixed;
+    z-index: 1400;
+    pointer-events: none;
+    opacity: 0.85;
+    transform: translate(-50%, -50%);
 }
 
 .attach-settings-popover {
@@ -464,32 +460,6 @@
 
 .post-content .attachment-item {
     margin: 0.5rem 0;
-}
-
-.file-preview-mask {
-    position: absolute;
-    top: -5px;
-    left: -5px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: rgba(0, 0, 0, 0.7);
-    color: white;
-    border-radius: 50%;
-    width: 38px;
-    height: 38px;
-    border: none;
-    cursor: pointer;
-    padding: 0;
-}
-
-.file-preview-mask svg {
-    width: 22px;
-    height: 22px;
-}
-
-.file-preview-mask.active {
-    background: var(--primary-color);
 }
 
 .attachment-item-masked {

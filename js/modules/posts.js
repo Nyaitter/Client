@@ -39,6 +39,9 @@ import {
     setupMarkdownEditorPreviewButton,
     setMarkdownEditorAttachmentProvider,
     setMarkdownEditorAttachDropHandler,
+    previewMarkdownAttachDrop,
+    commitMarkdownAttachDrop,
+    cancelMarkdownAttachDrop,
     MARKDOWN_ATTACH_DND_TYPE,
 } from './editor.js';
 import { findAttachReferences, resolveStandaloneTagName, createAttachElementRegex } from '../safeMarkdown.js';
@@ -1260,6 +1263,17 @@ function setPostingAccount(container, account) {
         const postingAccountVersion = Number(container._postingAccountVersion || 0) + 1;
         container._postingAccountVersion = postingAccountVersion;
         void syncPostGroupDestinationsForPostingAccount(container, postingAccountVersion);
+        if (container._composerDraftInitialized && isComposerDraftTarget(container)) {
+            // 切り替え前の内容は前のアカウントの下書きへ残し、新しいアカウントの下書きを復元する。
+            clearTimeout(container._composerDraftTimer);
+            if (Number.isInteger(previousAccountId) && previousAccountId > 0) {
+                const snapshot = composerDraftSnapshot(container);
+                void saveComposerDraft(container, previousAccountId, snapshot)
+                    .then(() => restoreComposerDraft(container, { clearWhenMissing: true }));
+            } else {
+                void restoreComposerDraft(container, { clearWhenMissing: true });
+            }
+        }
     }
 }
 
@@ -2249,6 +2263,26 @@ export function renderPostPoll(parentContainer, poll, post = null, attachment = 
     }
 }
 
+// 投票アタッチメントの表示は、トレイでも本文への挿入でも同じ形にする。
+function pollAttachmentCardHtml(poll) {
+    let durationLabel = t('post.poll_no_expiry');
+    if (poll.expires_at) {
+        durationLabel = t('post.poll_expires', { date: new Date(poll.expires_at).toLocaleString() });
+    }
+    const metaTags = [
+        `<span class="poll-preview-tag">${escapeHTML(durationLabel)}</span>`,
+        poll.allow_multiple ? `<span class="poll-preview-tag">${t('post.poll_multiple')}</span>` : `<span class="poll-preview-tag">${t('post.poll_single')}</span>`,
+        poll.allow_other ? `<span class="poll-preview-tag">${t('post.poll_other_allowed')}</span>` : '',
+        poll.show_results_before_voting ? `<span class="poll-preview-tag">${t('post.poll_results_visible')}</span>` : `<span class="poll-preview-tag">${t('post.poll_results_after')}</span>`,
+    ].filter(Boolean).join(' ');
+    const options = Array.isArray(poll.options) ? poll.options : [];
+    // 要素の間に空白を入れない。本文の編集領域は空白をそのまま表示するため、
+    // 改行や字下げがあるとトレイ側の表示と高さがずれる。
+    return `<span class="poll-attachment-preview-header"><span class="poll-attachment-preview-title">${escapeHTML(poll.title || t('post.poll_fallback'))}</span></span>`
+        + `<span class="poll-attachment-preview-options">${options.map((opt, i) => `<span class="poll-attachment-preview-opt">${i + 1}. ${escapeHTML(typeof opt === 'string' ? opt : (opt.text || ''))}</span>`).join('')}${poll.allow_other ? `<span class="poll-attachment-preview-opt">${t('post.poll_other')}</span>` : ''}</span>`
+        + `<span class="poll-attachment-preview-meta">${metaTags}</span>`;
+}
+
 export function renderPollAttachmentPreviews(container) {
     const previewContainer = container?.querySelector('.file-preview-container');
     if (!previewContainer) return;
@@ -2262,59 +2296,28 @@ export function renderPollAttachmentPreviews(container) {
         pollPreview.draggable = true;
         previewContainer.appendChild(pollPreview);
 
-        let durationLabel = t('post.poll_no_expiry');
-        if (poll.expires_at) {
-            durationLabel = t('post.poll_expires', { date: new Date(poll.expires_at).toLocaleString() });
-        }
-
-        const metaTags = [
-            `<span class="poll-preview-tag">${escapeHTML(durationLabel)}</span>`,
-            poll.allow_multiple ? `<span class="poll-preview-tag">${t('post.poll_multiple')}</span>` : `<span class="poll-preview-tag">${t('post.poll_single')}</span>`,
-            poll.allow_other ? `<span class="poll-preview-tag">${t('post.poll_other_allowed')}</span>` : '',
-            poll.show_results_before_voting ? `<span class="poll-preview-tag">${t('post.poll_results_visible')}</span>` : `<span class="poll-preview-tag">${t('post.poll_results_after')}</span>`,
-        ].filter(Boolean).join(' ');
-
-        pollPreview.innerHTML = `
-            <div class="poll-attachment-preview-header">
-                <div class="poll-attachment-preview-title">${escapeHTML(poll.title || t('post.poll_fallback'))}</div>
-                <button type="button" class="poll-attachment-preview-close" title="${t('post.poll_delete')}">×</button>
-            </div>
-            <div class="poll-attachment-preview-options">
-                ${poll.options.map((opt, i) => `<div class="poll-attachment-preview-opt">${i + 1}. ${escapeHTML(opt.text)}</div>`).join('')}
-                ${poll.allow_other ? `<div class="poll-attachment-preview-opt">${t('post.poll_other')}</div>` : ''}
-            </div>
-            <div class="poll-attachment-preview-meta">
-                ${metaTags}
-            </div>
-            <button type="button" class="file-preview-insert poll-attachment-insert" title="${t('composer.insert_attachment')}">${ICONS.insert}</button>
-        `;
-
-        pollPreview.querySelector('.poll-attachment-preview-close')?.addEventListener('click', (e) => {
-            e.stopPropagation();
-            container._attachedPolls = (container._attachedPolls || []).filter((entry) => entry.id !== poll.id);
-            const editor = container.querySelector('#post-content');
-            if (editor) removeAttachElements(editor, poll.id);
-            renderPollAttachmentPreviews(container);
-            renderSelectedFilePreviews(container);
-        });
-
-        pollPreview.querySelector('.poll-attachment-insert')?.addEventListener('click', (e) => {
-            e.stopPropagation();
-            const editor = container.querySelector('#post-content');
-            if (editor) {
-                void insertAttachItem(container, editor, { kind: 'poll', poll }, {
-                    onInserted: () => renderSelectedFilePreviews(container),
-                });
-            }
-        });
+        pollPreview.innerHTML = pollAttachmentCardHtml(poll);
 
         pollPreview.addEventListener('click', () => {
-            openCreatePollModal(container, poll.id);
+            if (attachTrayClickSuppressed()) return;
+            openAttachSettings(pollPreview, {
+                onEdit: () => openCreatePollModal(container, poll.id),
+                onRemove: () => {
+                    container._attachedPolls = (container._attachedPolls || []).filter((entry) => entry.id !== poll.id);
+                    const editor = container.querySelector('#post-content');
+                    if (editor) removeAttachElements(editor, poll.id);
+                    renderPollAttachmentPreviews(container);
+                    renderSelectedFilePreviews(container);
+                },
+            });
         });
     }
 
+    wireComposerTrayHandlers(container, previewContainer);
+    setupComposerTrayDrag(container, previewContainer);
     const editor = container.querySelector('#post-content');
     if (editor) syncAttachTray(container, editor);
+    scheduleComposerDraftSave(container);
 }
 
 export function openCreatePollModal(container, pollId = null) {
@@ -2563,7 +2566,7 @@ function setupComposerAttach(container, editor) {
         }
         const poll = (container._attachedPolls || []).find((entry) => entry.id === id);
         if (poll) {
-            return { type: 'poll', title: poll.title, options: poll.options };
+            return { ...poll, type: 'poll' };
         }
         return null;
     }));
@@ -2571,12 +2574,28 @@ function setupComposerAttach(container, editor) {
         if (!attachDragItem) return;
         const dragItem = attachDragItem;
         attachDragItem = null;
+        // ドラッグ元のフォームが違うものや、既に外されたものは挿入しない。
+        if (dragItem.source && dragItem.source !== container) return;
+        if (dragItem.kind === 'new' && !getSelectedFiles().includes(dragItem.file)) return;
+        if (dragItem.kind === 'poll' && !(container._attachedPolls || []).includes(dragItem.poll)) return;
         void insertAttachItem(container, editor, dragItem, {
             onInserted: () => renderSelectedFilePreviews(container),
         });
     };
     setMarkdownEditorAttachDropHandler(editor, dropInsert);
     editor.addEventListener('input', () => syncAttachTray(container, editor));
+    editor.addEventListener('nyaitter-attach-dragstart', () => closeAttachSettings());
+    editor.addEventListener('nyaitter-attach-dragout', (event) => {
+        // 本文の外へ持ち出したアタッチメントは、トレイの上で離したら本文から外す。
+        const { id, clientX, clientY } = event.detail || {};
+        if (!id) return;
+        const tray = container.querySelector('.file-preview-container');
+        const rect = tray?.getBoundingClientRect();
+        if (!rect || clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom) return;
+        removeAttachElements(editor, id);
+        renderSelectedFilePreviews(container);
+        syncAttachTray(container, editor);
+    });
     editor.addEventListener('nyaitter-attach-action', (event) => {
         const id = event.detail?.id || '';
         const block = event.detail?.block;
@@ -2592,14 +2611,7 @@ function setupComposerAttach(container, editor) {
                 },
                 onRemove: () => {
                     removeAttachElements(editor, id);
-                    const index = getSelectedFiles().indexOf(file);
-                    if (index >= 0) getSelectedFiles().splice(index, 1);
-                    if (file._attachKey) {
-                        void deleteFilesViaEdgeFunction([file._attachKey], { asUserId: file._attachUserId });
-                        file._attachKey = null;
-                        file._attachUserId = null;
-                    }
-                    renderSelectedFilePreviews(container);
+                    removeComposerFile(container, file);
                     syncAttachTray(container, editor);
                 },
             });
@@ -2705,6 +2717,14 @@ export function attachPostFormListeners(container, onPostSuccess = null) {
         });
         setupMarkdownEditorPreviewButton(container, editor);
         setupComposerAttach(container, editor);
+        if (isComposerDraftTarget(container)) {
+            editor.addEventListener('input', () => scheduleComposerDraftSave(container));
+            window.addEventListener('pagehide', () => {
+                void saveComposerDraft(container);
+            });
+            container._composerDraftInitialized = true;
+            void restoreComposerDraft(container);
+        }
     }
 
     const emojiButton = container.querySelector('.emoji-pic-button');
@@ -2754,14 +2774,369 @@ export function attachPostFormListeners(container, onPostSuccess = null) {
     }
 }
 
+// --- 新規投稿の下書き ---
+// 作成中の内容をアカウントごとにローカルへ残し、画面を離れて戻っても復元できるようにする。
+// 対象は新規投稿のコンポーザーだけ。返信や引用のモーダルと投稿の編集は対象外。
+const COMPOSER_DRAFT_KEY_PREFIX = 'nyaitter-composer-draft:';
+let composerDraftRestoring = false;
+
+function composerDraftKey(accountId) {
+    return `${COMPOSER_DRAFT_KEY_PREFIX}${accountId}`;
+}
+
+function isComposerDraftTarget(container) {
+    if (!container || container.closest('.modal-overlay')) return false;
+    return Boolean(container.querySelector('#post-content'));
+}
+
+function scheduleComposerDraftSave(container) {
+    if (composerDraftRestoring || !isComposerDraftTarget(container)) return;
+    clearTimeout(container._composerDraftTimer);
+    container._composerDraftTimer = setTimeout(() => {
+        void saveComposerDraft(container);
+    }, 300);
+}
+
+function composerDraftSnapshot(container) {
+    const editor = container.querySelector('#post-content');
+    return {
+        content: editor ? getMarkdownEditorValue(editor) : '',
+        files: [...getSelectedFiles()],
+        polls: (container._attachedPolls || []).map((poll) => ({ ...poll })),
+    };
+}
+
+async function saveComposerDraft(container, accountId = getPostingAccountId(container), snapshot = null) {
+    if (!isComposerDraftTarget(container) || !accountId) return;
+    const state = snapshot || composerDraftSnapshot(container);
+    const files = [];
+    for (const file of state.files) {
+        // 先行アップロード済みのキーで復元する。まだならここで上げる。
+        // アップロードに失敗した直後は、下書き保存のたびに再試行しない。
+        if (!file._attachKey && file._attachKeyFailedAt && Date.now() - file._attachKeyFailedAt < 30000) continue;
+        try {
+            await ensureFileAttachKey(file, accountId);
+        } catch (_) {
+            continue;
+        }
+        if (!file._attachKey || !file._attachId) continue;
+        files.push({
+            id: file._attachId,
+            key: file._attachKey,
+            name: file.name,
+            type: file.type,
+            mask: Boolean(file._nyaitterMask),
+        });
+    }
+    if (!state.content && files.length === 0 && state.polls.length === 0) {
+        localStorage.removeItem(composerDraftKey(accountId));
+        return;
+    }
+    try {
+        localStorage.setItem(composerDraftKey(accountId), JSON.stringify({
+            content: state.content,
+            files,
+            polls: state.polls,
+        }));
+    } catch (_) {}
+}
+
+function clearComposerDraft(container) {
+    if (!isComposerDraftTarget(container)) return;
+    const accountId = getPostingAccountId(container);
+    if (!accountId) return;
+    clearTimeout(container._composerDraftTimer);
+    localStorage.removeItem(composerDraftKey(accountId));
+}
+
+function blobToDataUrl(blob) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(reader.error || new Error('read failed'));
+        reader.readAsDataURL(blob);
+    });
+}
+
+function stripUnresolvedAttachElements(content, validIds) {
+    let next = content;
+    for (const id of findAttachReferences(content)) {
+        if (validIds.has(id)) continue;
+        const pattern = createAttachElementRegex();
+        next = next.replace(pattern, (match, name, attachId) =>
+            resolveStandaloneTagName(name) === 'attach' && attachId === id ? '' : match);
+    }
+    return next;
+}
+
+async function restoreComposerDraft(container, { clearWhenMissing = false } = {}) {
+    if (!isComposerDraftTarget(container)) return;
+    const accountId = getPostingAccountId(container);
+    if (!accountId) return;
+    let draft = null;
+    try {
+        draft = JSON.parse(localStorage.getItem(composerDraftKey(accountId)) || 'null');
+    } catch (_) {
+        draft = null;
+    }
+    const editor = container.querySelector('#post-content');
+    if (!draft) {
+        if (clearWhenMissing) {
+            composerDraftRestoring = true;
+            try {
+                setSelectedFiles([]);
+                container._attachedPolls = [];
+                if (editor) setMarkdownEditorValue(editor, '');
+                renderSelectedFilePreviews(container);
+            } finally {
+                composerDraftRestoring = false;
+            }
+        }
+        return;
+    }
+    composerDraftRestoring = true;
+    try {
+        const restoredFiles = [];
+        for (const entry of draft.files || []) {
+            if (!entry?.key || !entry?.id) continue;
+            try {
+                const response = await fetch(globalThis.NyaitterClientConfig.userFileUrl(entry.key));
+                if (!response.ok) continue;
+                const blob = await response.blob();
+                const file = new File([blob], entry.name || 'file', { type: entry.type || blob.type });
+                file._attachId = entry.id;
+                file._attachKey = entry.key;
+                file._attachUserId = accountId;
+                file._nyaitterMask = Boolean(entry.mask);
+                if (file.type.startsWith('image/')) {
+                    file._previewDataUrl = await blobToDataUrl(blob);
+                }
+                restoredFiles.push(file);
+            } catch (_) {
+                continue;
+            }
+        }
+        const restoredPolls = Array.isArray(draft.polls)
+            ? draft.polls.filter((poll) => poll && poll.id)
+            : [];
+        const validIds = new Set([
+            ...restoredFiles.map((file) => file._attachId),
+            ...restoredPolls.map((poll) => poll.id),
+        ]);
+        // 参照できなかったアタッチメントの要素は本文に残さない。
+        const content = stripUnresolvedAttachElements(String(draft.content || ''), validIds);
+        setSelectedFiles(restoredFiles);
+        container._attachedPolls = restoredPolls;
+        if (editor) setMarkdownEditorValue(editor, content);
+        const fileInput = container.querySelector('#file-input');
+        if (fileInput && typeof DataTransfer !== 'undefined') {
+            const list = new DataTransfer();
+            restoredFiles.forEach((file) => list.items.add(file));
+            fileInput.files = list.files;
+        }
+        renderSelectedFilePreviews(container);
+    } finally {
+        composerDraftRestoring = false;
+    }
+}
+
 // --- アタッチメントの本文挿入 ---
 
-// ドラッグ中のトレイアイテム。
-// { kind: 'new', file } / { kind: 'existing', attachment } / { kind: 'poll', poll }
+// ドラッグ中のトレイアイテム。ドラッグが終わるたびに必ず空へ戻す。
+// { kind: 'new', file, source } / { kind: 'existing', attachment, source } / { kind: 'poll', poll, source }
 let attachDragItem = null;
+
+document.addEventListener('dragend', () => { attachDragItem = null; });
+window.addEventListener('hashchange', () => { attachDragItem = null; });
+
+function clearAttachDragItem() {
+    attachDragItem = null;
+}
+
+function revokeFilePreviewUrl(file) {
+    if (file?._previewUrl) {
+        URL.revokeObjectURL(file._previewUrl);
+        file._previewUrl = null;
+    }
+}
+
+// 長押しドラッグの直後に届くクリックは、メニュー表示として扱わない。
+let attachTraySuppressClickUntil = 0;
+
+function attachTrayClickSuppressed() {
+    return Date.now() < attachTraySuppressClickUntil;
+}
+
+function suppressAttachTrayClick() {
+    attachTraySuppressClickUntil = Date.now() + 600;
+}
 
 function attachElementSource(id) {
     return `[attach=${id} /]`;
+}
+
+const attachTrayDragWired = new WeakSet();
+
+// トレイの並べ替えと、長押しからのポインタドラッグを担う。
+// マウスの本文へのドラッグは既存の HTML5 ドラッグが担い、ここでは壊さない。
+function setupAttachTrayDrag(containerEl, { getEditor, resolveDragItem, commitOrder, restoreOrder }) {
+    if (!containerEl || attachTrayDragWired.has(containerEl)) return;
+    attachTrayDragWired.add(containerEl);
+    const itemSelector = '.file-preview-item, .poll-attachment-preview';
+    const findItem = (target) => {
+        const item = target instanceof Element ? target.closest(itemSelector) : null;
+        return item && containerEl.contains(item) ? item : null;
+    };
+    const domOrderIds = () => Array.from(containerEl.querySelectorAll(itemSelector))
+        .map((el) => el.dataset.attachId || '')
+        .filter(Boolean);
+    const pointInRect = (rect, x, y) => Boolean(rect) && x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
+    const moveItemBeside = (dragEl, overEl, clientX) => {
+        if (!overEl || overEl === dragEl) return;
+        const rect = overEl.getBoundingClientRect();
+        const before = clientX < rect.left + rect.width / 2;
+        if (before) {
+            if (overEl.previousElementSibling !== dragEl) containerEl.insertBefore(dragEl, overEl);
+        } else if (overEl.nextElementSibling !== dragEl) {
+            containerEl.insertBefore(dragEl, overEl.nextElementSibling);
+        }
+    };
+
+    // HTML5 ドラッグでの並べ替え。
+    let html5DragEl = null;
+    let html5Dropped = false;
+    containerEl.addEventListener('dragstart', (e) => {
+        html5DragEl = findItem(e.target);
+        html5Dropped = false;
+    });
+    containerEl.addEventListener('dragover', (e) => {
+        if (!html5DragEl) return;
+        e.preventDefault();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+        moveItemBeside(html5DragEl, findItem(e.target), e.clientX);
+    });
+    containerEl.addEventListener('drop', (e) => {
+        if (!html5DragEl) return;
+        e.preventDefault();
+        html5Dropped = true;
+        commitOrder(domOrderIds());
+    });
+    document.addEventListener('dragend', () => {
+        if (html5DragEl && !html5Dropped) restoreOrder();
+        html5DragEl = null;
+        html5Dropped = false;
+    });
+
+    // 長押しを移動開始に使うため、ブラウザ側のメニューは出さない。
+    containerEl.addEventListener('contextmenu', (e) => {
+        if (findItem(e.target)) e.preventDefault();
+    });
+
+    // 長押しからのポインタドラッグ。本文への挿入と並べ替えに使う。
+    let watch = null;
+    function cancelWatch() {
+        if (!watch) return;
+        clearTimeout(watch.timer);
+        document.removeEventListener('pointermove', onPointerMove, true);
+        document.removeEventListener('pointerup', onPointerUp, true);
+        document.removeEventListener('pointercancel', onPointerUp, true);
+        watch.ghost?.remove();
+        watch.itemEl.classList.remove('is-drag-source');
+        watch.itemEl.draggable = true;
+        watch = null;
+    }
+    function positionGhost(x, y) {
+        if (!watch?.ghost) return;
+        const zoom = getPageZoom();
+        watch.ghost.style.left = `${x / zoom}px`;
+        watch.ghost.style.top = `${y / zoom}px`;
+    }
+    function activateWatch() {
+        if (!watch) return;
+        watch.activated = true;
+        watch.itemEl.draggable = false;
+        watch.itemEl.classList.add('is-drag-source');
+        const ghost = watch.itemEl.cloneNode(true);
+        ghost.classList.add('attach-drag-ghost');
+        const rect = watch.itemEl.getBoundingClientRect();
+        ghost.style.width = `${rect.width / getPageZoom()}px`;
+        document.body.appendChild(ghost);
+        watch.ghost = ghost;
+        positionGhost(watch.startX, watch.startY);
+    }
+    function onPointerMove(e) {
+        if (!watch) return;
+        if (!watch.activated) {
+            if (Math.hypot(e.clientX - watch.startX, e.clientY - watch.startY) > 10) cancelWatch();
+            return;
+        }
+        e.preventDefault();
+        positionGhost(e.clientX, e.clientY);
+        const editor = getEditor();
+        if (editor && pointInRect(editor.getBoundingClientRect(), e.clientX, e.clientY)) {
+            watch.overEditor = previewMarkdownAttachDrop(editor, e.clientX, e.clientY);
+        } else {
+            if (watch.overEditor) cancelMarkdownAttachDrop(editor);
+            watch.overEditor = false;
+        }
+    }
+    function onPointerUp(e) {
+        if (!watch) return;
+        const wasActivated = watch.activated;
+        const data = watch.data;
+        const itemEl = watch.itemEl;
+        const editor = getEditor();
+        const x = e.clientX;
+        const y = e.clientY;
+        cancelWatch();
+        if (!wasActivated) return;
+        suppressAttachTrayClick();
+        if (editor && pointInRect(editor.getBoundingClientRect(), x, y)) {
+            attachDragItem = data;
+            commitMarkdownAttachDrop(editor, x, y);
+            attachDragItem = null;
+            return;
+        }
+        if (editor) cancelMarkdownAttachDrop(editor);
+        const over = findItem(document.elementFromPoint(x, y));
+        if (!over || over === itemEl) return;
+        const dragId = itemEl.dataset.attachId || '';
+        const overId = over.dataset.attachId || '';
+        if (!dragId || !overId) return;
+        const rect = over.getBoundingClientRect();
+        const before = x < rect.left + rect.width / 2;
+        const next = domOrderIds().filter((id) => id !== dragId);
+        let index = next.indexOf(overId);
+        if (index < 0) return;
+        if (!before) index += 1;
+        next.splice(index, 0, dragId);
+        commitOrder(next);
+    }
+    containerEl.addEventListener('pointerdown', (e) => {
+        if (e.button !== undefined && e.button !== 0) return;
+        const itemEl = findItem(e.target);
+        if (!itemEl) return;
+        const data = resolveDragItem(itemEl);
+        if (!data) return;
+        cancelWatch();
+        watch = {
+            itemEl,
+            data,
+            startX: e.clientX,
+            startY: e.clientY,
+            activated: false,
+            overEditor: false,
+            ghost: null,
+            timer: setTimeout(activateWatch, 380),
+        };
+        document.addEventListener('pointermove', onPointerMove, true);
+        document.addEventListener('pointerup', onPointerUp, true);
+        document.addEventListener('pointercancel', onPointerUp, true);
+    });
+    containerEl.addEventListener('dragstart', () => {
+        if (watch && !watch.activated) cancelWatch();
+    }, true);
+    window.addEventListener('hashchange', cancelWatch);
 }
 
 // アタッチメントIDはポスト内で一意な短い文字列。ファイルと投票で共通の採番を使う。
@@ -2840,11 +3215,11 @@ function createAttachProvider(getItem) {
         const item = getItem(id);
         if (!item) return null;
         if (item.type === 'poll') {
-            const summary = `<span class="markdown-attach-poll">${escapeHTML(item.title || '')}</span>`;
+            const card = `<span class="poll-attachment-preview nui-card markdown-attach-poll-card">${pollAttachmentCardHtml(item)}</span>`;
             if (forEditor) {
-                return `<span class="markdown-attach-block" contenteditable="false" data-attach-id="${escapeHTML(id)}" data-attach-source="${escapeHTML(source)}">${summary}</span>`;
+                return `<span class="markdown-attach-block" contenteditable="false" data-attach-id="${escapeHTML(id)}" data-attach-source="${escapeHTML(source)}">${card}</span>`;
             }
-            return `<span class="attachment-item markdown-attach-inline">${summary}</span>`;
+            return `<span class="attachment-item markdown-attach-inline">${card}</span>`;
         }
         if (!item.url) return null;
         const media = attachMediaHtml(item, forEditor);
@@ -2860,15 +3235,33 @@ async function ensureFileAttachKey(file, asUserId) {
     const accountId = Number(asUserId);
     const normalizedId = Number.isInteger(accountId) && accountId > 0 ? accountId : null;
     if (file._attachKey && file._attachUserId === normalizedId) return file._attachKey;
+    // 進行中のアップロードは共有し、同じファイルを多重に上げない。
+    if (file._attachPromise && file._attachPromiseUserId === normalizedId) return file._attachPromise;
     if (file._attachKey) {
         void deleteFilesViaEdgeFunction([file._attachKey], { asUserId: file._attachUserId });
         file._attachKey = null;
         file._attachUserId = null;
     }
-    const key = await uploadFileViaEdgeFunction(file, { asUserId: normalizedId });
-    file._attachKey = key;
-    file._attachUserId = normalizedId;
-    return key;
+    const promise = (async () => {
+        const key = await uploadFileViaEdgeFunction(file, { asUserId: normalizedId });
+        file._attachKey = key;
+        file._attachUserId = normalizedId;
+        file._attachKeyFailedAt = 0;
+        return key;
+    })();
+    file._attachPromise = promise;
+    file._attachPromiseUserId = normalizedId;
+    try {
+        return await promise;
+    } catch (error) {
+        file._attachKeyFailedAt = Date.now();
+        throw error;
+    } finally {
+        if (file._attachPromise === promise) {
+            file._attachPromise = null;
+            file._attachPromiseUserId = null;
+        }
+    }
 }
 
 // 本文が参照しているアタッチメントは、トレイに出さない。
@@ -2933,9 +3326,12 @@ function closeAttachSettings() {
     }
 }
 
-// 本文中のアタッチメントの設定を、タップ1回で直接開く。
+window.addEventListener('hashchange', () => closeAttachSettings());
+
+// アタッチメントの設定を、押して直接開く。本文中のものもトレイのものも同じ形にする。
 // マスク切替はファイルのアタッチメントだけにあり、onToggleMask がある場合だけ出す。
-function openAttachSettings(anchor, { masked, onToggleMask, onRemove }) {
+// 編集は投票のトレイ表示だけにあり、onEdit がある場合だけ出す。
+function openAttachSettings(anchor, { masked, onToggleMask, onEdit, onRemove }) {
     closeAttachSettings();
     const popover = document.createElement('div');
     popover.className = 'attach-settings-popover';
@@ -2956,12 +3352,31 @@ function openAttachSettings(anchor, { masked, onToggleMask, onRemove }) {
         });
         popover.appendChild(maskButton);
     }
+    if (typeof onEdit === 'function') {
+        const editButton = document.createElement('button');
+        editButton.type = 'button';
+        editButton.className = 'attach-settings-item attach-settings-edit';
+        const editIcon = document.createElement('span');
+        editIcon.className = 'attach-settings-icon';
+        editIcon.innerHTML = ICONS.edit;
+        const editLabel = document.createElement('span');
+        editLabel.textContent = t('post.edit');
+        editButton.append(editIcon, editLabel);
+        editButton.addEventListener('click', () => {
+            closeAttachSettings();
+            onEdit();
+        });
+        popover.appendChild(editButton);
+    }
     const removeButton = document.createElement('button');
     removeButton.type = 'button';
     removeButton.className = 'attach-settings-item attach-settings-remove';
+    const removeIcon = document.createElement('span');
+    removeIcon.className = 'attach-settings-icon';
+    removeIcon.innerHTML = ICONS.trash;
     const removeLabel = document.createElement('span');
     removeLabel.textContent = t('post.delete');
-    removeButton.append(removeLabel);
+    removeButton.append(removeIcon, removeLabel);
     removeButton.addEventListener('click', () => {
         closeAttachSettings();
         onRemove();
@@ -3027,56 +3442,33 @@ export async function handleFileSelection(event, container, { append = false } =
     renderSelectedFilePreviews(container);
 }
 
-function renderSelectedFilePreviews(container) {
-    const previewContainer = container.querySelector('.file-preview-container');
-    if (!previewContainer) return;
+function removeComposerFile(container, file) {
+    const index = getSelectedFiles().indexOf(file);
+    if (index < 0) return;
+    getSelectedFiles().splice(index, 1);
+    revokeFilePreviewUrl(file);
+    if (file._attachKey) {
+        void deleteFilesViaEdgeFunction([file._attachKey], { asUserId: file._attachUserId });
+        file._attachKey = null;
+        file._attachUserId = null;
+    }
+    renderSelectedFilePreviews(container);
     const fileInput = container.querySelector('#file-input');
-    const syncTray = () => {
-        const editor = container.querySelector('#post-content');
-        if (editor) syncAttachTray(container, editor);
-    };
-    previewContainer.innerHTML = '';
-    getSelectedFiles().forEach((file, index) => {
-        const previewItem = document.createElement('div');
-        previewItem.className = 'file-preview-item';
-        if (file._attachId) previewItem.dataset.attachId = file._attachId;
-        previewItem.draggable = true;
-        const insertButton = `<button class="file-preview-insert" data-index="${index}" title="${t('composer.insert_attachment')}">${ICONS.insert}</button>`;
+    if (fileInput && typeof DataTransfer !== 'undefined') {
+        const newFiles = new DataTransfer();
+        getSelectedFiles().forEach((entry) => newFiles.items.add(entry));
+        fileInput.files = newFiles.files;
+    }
+}
 
-        if (file.type.startsWith('image/')) {
-            const reader = new FileReader();
-            reader.onload = (e) => {
-                file._previewDataUrl = e.target.result;
-                previewItem.innerHTML = `<img src="${e.target.result}" alt="${escapeHTML(file.name)}"><button class="file-preview-mask ${file._nyaitterMask ? 'active' : ''}" data-index="${index}" title="${t('composer.mask')}">${ICONS.eyeOff}</button>${insertButton}<button class="file-preview-remove" data-index="${index}">×</button>`;
-                previewContainer.appendChild(previewItem);
-                syncTray();
-            };
-            reader.readAsDataURL(file);
-        } else if (file.type.startsWith('video/')) {
-            const reader = new FileReader();
-            reader.onload = (e) => {
-                previewItem.innerHTML = `<video src="${e.target.result}" controls></video><button class="file-preview-mask ${file._nyaitterMask ? 'active' : ''}" data-index="${index}" title="${t('composer.mask')}">${ICONS.eyeOff}</button>${insertButton}<button class="file-preview-remove" data-index="${index}">×</button>`;
-                previewContainer.appendChild(previewItem);
-                syncTray();
-            };
-            reader.readAsDataURL(file);
-        } else if (file.type.startsWith('audio/')) {
-            previewItem.innerHTML = `<span>${getEmoji('🎵')} ${getEmoji(escapeHTML(file.name))}</span>${insertButton}<button class="file-preview-remove" data-index="${index}">×</button>`;
-            previewContainer.appendChild(previewItem);
-                syncTray();
-        } else {
-            previewItem.innerHTML = `<span>${getEmoji('📄')} ${getEmoji(escapeHTML(file.name))}</span>${insertButton}<button class="file-preview-remove" data-index="${index}">×</button>`;
-            previewContainer.appendChild(previewItem);
-                syncTray();
-        }
-    });
-
+// トレイのドラッグ開始と単押しの配線。ファイルと投票のどちらの描画からでも必ず張る。
+function wireComposerTrayHandlers(container, previewContainer) {
     previewContainer.ondragstart = (e) => {
         const pollItem = e.target.closest?.('.poll-attachment-preview');
         if (pollItem) {
             const poll = (container._attachedPolls || []).find((entry) => entry.id === pollItem.dataset.attachId);
             if (!poll) return;
-            attachDragItem = { kind: 'poll', poll };
+            attachDragItem = { kind: 'poll', poll, source: container };
             e.dataTransfer?.setData(MARKDOWN_ATTACH_DND_TYPE, 'attach');
             e.dataTransfer?.setData('text/plain', '');
             if (e.dataTransfer) e.dataTransfer.effectAllowed = 'copy';
@@ -3084,54 +3476,115 @@ function renderSelectedFilePreviews(container) {
         }
         const item = e.target.closest?.('.file-preview-item');
         if (!item) return;
-        const index = parseInt(item.querySelector('.file-preview-remove')?.dataset.index || '', 10);
-        const file = getSelectedFiles()[index];
+        const file = getSelectedFiles().find((entry) => entry._attachId === item.dataset.attachId);
         if (!file) return;
-        attachDragItem = { kind: 'new', file };
+        attachDragItem = { kind: 'new', file, source: container };
         e.dataTransfer?.setData(MARKDOWN_ATTACH_DND_TYPE, 'attach');
         e.dataTransfer?.setData('text/plain', '');
         if (e.dataTransfer) e.dataTransfer.effectAllowed = 'copy';
     };
 
     previewContainer.onclick = (e) => {
-        const maskButton = e.target.closest('.file-preview-mask');
-        if (maskButton) {
-            const file = getSelectedFiles()[parseInt(maskButton.dataset.index, 10)];
-            if (file) {
+        if (attachTrayClickSuppressed()) return;
+        const item = e.target.closest?.('.file-preview-item');
+        if (!item || !previewContainer.contains(item)) return;
+        const file = getSelectedFiles().find((entry) => entry._attachId === item.dataset.attachId);
+        if (!file) return;
+        const maskable = file.type.startsWith('image/') || file.type.startsWith('video/');
+        openAttachSettings(item, {
+            masked: Boolean(file._nyaitterMask),
+            onToggleMask: maskable ? () => {
                 file._nyaitterMask = !file._nyaitterMask;
-                maskButton.classList.toggle('active', Boolean(file._nyaitterMask));
-            }
-            return;
-        }
-        const insertButton = e.target.closest('.file-preview-insert');
-        if (insertButton) {
-            const file = getSelectedFiles()[parseInt(insertButton.dataset.index, 10)];
-            const editor = container.querySelector('#post-content');
-            if (file && editor) {
-                void insertAttachItem(container, editor, { kind: 'new', file }, {
-                    asUserId: getPostingAccountId(container),
-                    onInserted: () => renderSelectedFilePreviews(container),
-                });
-            }
-            return;
-        }
-        if (e.target.classList.contains('file-preview-remove')) {
-            const indexToRemove = parseInt(e.target.dataset.index, 10);
-            const [removed] = getSelectedFiles().splice(indexToRemove, 1);
-            if (removed?._attachKey) {
-                void deleteFilesViaEdgeFunction([removed._attachKey], { asUserId: removed._attachUserId });
-                removed._attachKey = null;
-                removed._attachUserId = null;
-            }
-            renderSelectedFilePreviews(container);
-            const newFiles = new DataTransfer();
-            getSelectedFiles().forEach((file) => newFiles.items.add(file));
-            if (fileInput) fileInput.files = newFiles.files;
-        }
+                renderSelectedFilePreviews(container);
+            } : null,
+            onRemove: () => removeComposerFile(container, file),
+        });
     };
+}
+
+function setupComposerTrayDrag(container, previewContainer) {
+    setupAttachTrayDrag(previewContainer, {
+        getEditor: () => container.querySelector('#post-content'),
+        resolveDragItem: (itemEl) => {
+            if (itemEl.classList.contains('poll-attachment-preview')) {
+                const poll = (container._attachedPolls || []).find((entry) => entry.id === itemEl.dataset.attachId);
+                return poll ? { kind: 'poll', poll, source: container } : null;
+            }
+            const file = getSelectedFiles().find((entry) => entry._attachId === itemEl.dataset.attachId);
+            return file ? { kind: 'new', file, source: container } : null;
+        },
+        commitOrder: (orderedIds) => {
+            const byId = new Map();
+            for (const file of getSelectedFiles()) byId.set(file._attachId, { kind: 'file', file });
+            for (const poll of container._attachedPolls || []) byId.set(poll.id, { kind: 'poll', poll });
+            const seen = new Set(orderedIds);
+            const nextFiles = [];
+            const nextPolls = [];
+            for (const id of orderedIds) {
+                const entry = byId.get(id);
+                if (!entry) continue;
+                if (entry.kind === 'file') nextFiles.push(entry.file);
+                else nextPolls.push(entry.poll);
+            }
+            for (const file of getSelectedFiles()) if (!seen.has(file._attachId)) nextFiles.push(file);
+            for (const poll of container._attachedPolls || []) if (!seen.has(poll.id)) nextPolls.push(poll);
+            setSelectedFiles(nextFiles);
+            container._attachedPolls = nextPolls;
+            renderSelectedFilePreviews(container);
+        },
+        restoreOrder: () => renderSelectedFilePreviews(container),
+    });
+}
+
+function renderSelectedFilePreviews(container) {
+    const previewContainer = container.querySelector('.file-preview-container');
+    if (!previewContainer) return;
+    const syncTray = () => {
+        const editor = container.querySelector('#post-content');
+        if (editor) syncAttachTray(container, editor);
+    };
+    previewContainer.innerHTML = '';
+    getSelectedFiles().forEach((file) => {
+        const previewItem = document.createElement('div');
+        previewItem.className = 'file-preview-item';
+        if (file._attachId) previewItem.dataset.attachId = file._attachId;
+        if (file._nyaitterMask) previewItem.classList.add('is-masked');
+        previewItem.draggable = true;
+
+        if (file.type.startsWith('image/')) {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                file._previewDataUrl = e.target.result;
+                previewItem.innerHTML = `<img src="${e.target.result}" alt="${escapeHTML(file.name)}">`;
+                previewContainer.appendChild(previewItem);
+                syncTray();
+            };
+            reader.readAsDataURL(file);
+        } else if (file.type.startsWith('video/')) {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                previewItem.innerHTML = `<video src="${e.target.result}" preload="metadata"></video>`;
+                previewContainer.appendChild(previewItem);
+                syncTray();
+            };
+            reader.readAsDataURL(file);
+        } else if (file.type.startsWith('audio/')) {
+            previewItem.innerHTML = `<span>${getEmoji('🎵')} ${getEmoji(escapeHTML(file.name))}</span>`;
+            previewContainer.appendChild(previewItem);
+            syncTray();
+        } else {
+            previewItem.innerHTML = `<span>${getEmoji('📄')} ${getEmoji(escapeHTML(file.name))}</span>`;
+            previewContainer.appendChild(previewItem);
+            syncTray();
+        }
+    });
+
+    wireComposerTrayHandlers(container, previewContainer);
+    setupComposerTrayDrag(container, previewContainer);
 
     renderPollAttachmentPreviews(container);
     syncTray();
+    scheduleComposerDraftSave(container);
 }
 
 export function handlePostMask(container) {
@@ -3236,6 +3689,8 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
         if (scheduledGroupId) {
             invalidateProfileTabPageCache(postingAccountId, `group:${scheduledGroupId}`);
         }
+        for (const file of getSelectedFiles()) revokeFilePreviewUrl(file);
+        clearComposerDraft(container);
         setSelectedFiles([]);
         container._attachedPolls = [];
         container._scheduledAt = null;
@@ -3537,59 +3992,79 @@ export async function openEditPostModal(postId, onSaved = null) {
         DOM.editPostModalContent._maskReason = post.mask_reason || '';
         let filesToDelete = new Set();
         let filesToAdd = [];
+        // トレイの表示順。既存と新規をまたいだ並べ替えを保存順へ反映するための並び。
+        let attachmentOrder = currentAttachments.map((attachment) => String(attachment.id));
 
         const renderAttachments = () => {
-            let existingHTML = '';
-            currentAttachments.forEach((attachment) => {
-                if (filesToDelete.has(String(attachment.id))) return;
-                const maskable = attachment.type === 'image' || attachment.type === 'video';
-                const publicUrlData = { publicUrl: globalThis.NyaitterClientConfig.userFileUrl(attachment.key) };
-                const publicURL = getSafeHttpUrl(publicUrlData?.publicUrl);
-                let mediaHTML;
-                if (attachment.type === 'poll') {
-                    mediaHTML = `<span>📊 ${escapeHTML(attachment.poll?.title || t('post.poll_fallback'))}</span>`;
-                } else if (attachment.type === 'image' && publicURL) {
-                    mediaHTML = `<img src="${escapeHTML(publicURL)}" alt="${escapeHTML(attachment.name || '')}">`;
-                } else if (attachment.type === 'video' && publicURL) {
-                    mediaHTML = `<video src="${escapeHTML(publicURL)}" controls></video>`;
-                } else {
-                    mediaHTML = `<span>${attachment.type === 'audio' ? '🎵' : '📄'} ${escapeHTML(attachment.name)}</span>`;
+            let html = '';
+            for (const id of attachmentOrder) {
+                const attachment = currentAttachments.find((entry) => String(entry.id) === id);
+                if (attachment) {
+                    if (filesToDelete.has(String(attachment.id))) continue;
+                    const publicUrlData = { publicUrl: globalThis.NyaitterClientConfig.userFileUrl(attachment.key) };
+                    const publicURL = getSafeHttpUrl(publicUrlData?.publicUrl);
+                    let mediaHTML;
+                    if (attachment.type === 'poll') {
+                        mediaHTML = `<span class="poll-attachment-preview nui-card markdown-attach-poll-card">${pollAttachmentCardHtml(attachment.poll || { title: attachment.name || '' })}</span>`;
+                    } else if (attachment.type === 'image' && publicURL) {
+                        mediaHTML = `<img src="${escapeHTML(publicURL)}" alt="${escapeHTML(attachment.name || '')}">`;
+                    } else if (attachment.type === 'video' && publicURL) {
+                        mediaHTML = `<video src="${escapeHTML(publicURL)}" preload="metadata"></video>`;
+                    } else {
+                        mediaHTML = `<span>${attachment.type === 'audio' ? '🎵' : '📄'} ${escapeHTML(attachment.name)}</span>`;
+                    }
+                    html += `
+                        <div class="file-preview-item${attachment.mask ? ' is-masked' : ''}" data-attach-id="${escapeHTML(String(attachment.id))}" draggable="true">
+                            ${mediaHTML}
+                        </div>`;
+                    continue;
                 }
-                existingHTML += `
-                    <div class="file-preview-item" data-attach-id="${escapeHTML(String(attachment.id))}" draggable="true">
-                        ${mediaHTML}
-                        ${maskable ? `<button class="file-preview-mask ${attachment.mask ? 'active' : ''}" data-id="${escapeHTML(String(attachment.id))}" data-type="existing" title="${t('composer.mask')}">${ICONS.eyeOff}</button>` : ''}
-                        <button class="file-preview-insert" data-id="${escapeHTML(String(attachment.id))}" data-type="existing" title="${t('composer.insert_attachment')}">${ICONS.insert}</button>
-                        <button class="file-preview-remove" data-id="${escapeHTML(String(attachment.id))}" data-type="existing">×</button>
-                    </div>`;
-            });
-
-            let newHTML = '';
-            filesToAdd.forEach((file, index) => {
-                const maskable = file.type.startsWith('image/') || file.type.startsWith('video/');
+                const file = filesToAdd.find((entry) => entry._attachId === id);
+                if (!file) continue;
                 let mediaHTML;
-                if (maskable) {
+                if (file.type.startsWith('image/') || file.type.startsWith('video/')) {
                     if (!file._previewUrl) file._previewUrl = URL.createObjectURL(file);
                     mediaHTML = file.type.startsWith('image/')
                         ? `<img src="${file._previewUrl}" alt="${escapeHTML(file.name)}">`
-                        : `<video src="${file._previewUrl}" controls></video>`;
+                        : `<video src="${file._previewUrl}" preload="metadata"></video>`;
                 } else {
                     mediaHTML = `<span>${file.type.startsWith('audio/') ? '🎵' : '📄'} ${escapeHTML(file.name)}</span>`;
                 }
-                newHTML += `
-                    <div class="file-preview-item"${file._attachId ? ` data-attach-id="${escapeHTML(file._attachId)}"` : ''} draggable="true">
+                html += `
+                    <div class="file-preview-item${file._nyaitterMask ? ' is-masked' : ''}" data-attach-id="${escapeHTML(file._attachId)}" draggable="true">
                         ${mediaHTML}
-                        ${maskable ? `<button class="file-preview-mask ${file._nyaitterMask ? 'active' : ''}" data-index="${index}" data-type="new" title="${t('composer.mask')}">${ICONS.eyeOff}</button>` : ''}
-                        <button class="file-preview-insert" data-index="${index}" data-type="new" title="${t('composer.insert_attachment')}">${ICONS.insert}</button>
-                        <button class="file-preview-remove" data-index="${index}" data-type="new">×</button>
                     </div>`;
-            });
-            return existingHTML + newHTML;
+            }
+            return html;
         };
 
         const updatePreview = () => {
             const container = DOM.editPostModalContent.querySelector('.file-preview-container');
-            if (container) container.innerHTML = renderAttachments();
+            if (container) {
+                container.innerHTML = renderAttachments();
+                setupAttachTrayDrag(container, {
+                    getEditor: () => editPostEditor,
+                    resolveDragItem: (itemEl) => {
+                        const id = itemEl.dataset.attachId || '';
+                        const attachment = currentAttachments.find(
+                            (a) => String(a.id) === id && !filesToDelete.has(String(a.id)),
+                        );
+                        if (attachment) return { kind: 'existing', attachment, source: DOM.editPostModalContent };
+                        const file = filesToAdd.find((entry) => entry._attachId === id);
+                        return file ? { kind: 'new', file, source: DOM.editPostModalContent } : null;
+                    },
+                    commitOrder: (orderedIds) => {
+                        const known = new Set(attachmentOrder);
+                        const next = orderedIds.filter((id) => known.has(id));
+                        for (const id of attachmentOrder) {
+                            if (!next.includes(id)) next.push(id);
+                        }
+                        attachmentOrder = next;
+                        updatePreview();
+                    },
+                    restoreOrder: () => updatePreview(),
+                });
+            }
             const editorEl = DOM.editPostModalContent.querySelector('#edit-post-textarea');
             if (editorEl) syncAttachTray(DOM.editPostModalContent, editorEl);
         };
@@ -3680,8 +4155,9 @@ export async function openEditPostModal(postId, onSaved = null) {
                 if (attachment) {
                     if (attachment.type === 'poll') {
                         return {
+                            ...(attachment.poll || {}),
                             type: 'poll',
-                            title: attachment.poll?.title || '',
+                            title: attachment.poll?.title || attachment.name || '',
                             options: attachment.poll?.options || [],
                         };
                     }
@@ -3707,6 +4183,15 @@ export async function openEditPostModal(postId, onSaved = null) {
                 if (!attachDragItem) return;
                 const dragItem = attachDragItem;
                 attachDragItem = null;
+                // ドラッグ元のフォームが違うものや、既に外されたものは挿入しない。
+                if (dragItem.source && dragItem.source !== DOM.editPostModalContent) return;
+                if (dragItem.kind === 'existing') {
+                    const stillAttached = currentAttachments.some(
+                        (a) => String(a.id) === String(dragItem.attachment.id) && !filesToDelete.has(String(a.id)),
+                    );
+                    if (!stillAttached) return;
+                }
+                if (dragItem.kind === 'new' && !filesToAdd.includes(dragItem.file)) return;
                 void insertAttachItem(DOM.editPostModalContent, editPostEditor, dragItem, { onInserted: () => updatePreview() });
             };
             setMarkdownEditorAttachDropHandler(editPostEditor, editDropInsert);
@@ -3728,6 +4213,7 @@ export async function openEditPostModal(postId, onSaved = null) {
                         },
                         onRemove: () => {
                             filesToDelete.add(String(attachment.id));
+                            attachmentOrder = attachmentOrder.filter((entry) => entry !== String(attachment.id));
                             removeAttachElements(editPostEditor, id);
                             updatePreview();
                         },
@@ -3747,6 +4233,8 @@ export async function openEditPostModal(postId, onSaved = null) {
                         removeAttachElements(editPostEditor, id);
                         const index = filesToAdd.indexOf(file);
                         if (index >= 0) filesToAdd.splice(index, 1);
+                        attachmentOrder = attachmentOrder.filter((entry) => entry !== file._attachId);
+                        revokeFilePreviewUrl(file);
                         if (file._attachKey) {
                             void deleteFilesViaEdgeFunction([file._attachKey], { asUserId: file._attachUserId });
                             file._attachKey = null;
@@ -3755,6 +4243,17 @@ export async function openEditPostModal(postId, onSaved = null) {
                         updatePreview();
                     },
                 });
+            });
+            editPostEditor.addEventListener('nyaitter-attach-dragstart', () => closeAttachSettings());
+            editPostEditor.addEventListener('nyaitter-attach-dragout', (event) => {
+                // 本文の外へ持ち出したアタッチメントは、トレイの上で離したら本文から外す。
+                const { id, clientX, clientY } = event.detail || {};
+                if (!id) return;
+                const tray = DOM.editPostModalContent.querySelector('.file-preview-container');
+                const rect = tray?.getBoundingClientRect();
+                if (!rect || clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom) return;
+                removeAttachElements(editPostEditor, id);
+                updatePreview();
             });
             updatePreview();
         }
@@ -3770,7 +4269,7 @@ export async function openEditPostModal(postId, onSaved = null) {
         setupPostToolsOverflowObserver(DOM.editPostModalContent);
 
         DOM.editPostModal.querySelector('#update-post-button').onclick = () =>
-            handleUpdatePost(postId, currentAttachments, filesToAdd, Array.from(filesToDelete), onSaved);
+            handleUpdatePost(postId, currentAttachments, filesToAdd, Array.from(filesToDelete), onSaved, attachmentOrder);
         DOM.editPostModal.querySelector('.modal-close-btn').onclick = () =>
             DOM.editPostModal.classList.add('hidden');
 
@@ -3789,66 +4288,71 @@ export async function openEditPostModal(postId, onSaved = null) {
                 if (!file._attachId) file._attachId = createAttachmentId(usedIds);
             });
             filesToAdd.push(...files);
+            attachmentOrder.push(...files.map((file) => file._attachId).filter(Boolean));
             updatePreview();
         };
 
         DOM.editPostModalContent.querySelector('.file-preview-container').onclick = (e) => {
-            const maskButton = e.target.closest('.file-preview-mask');
-            if (maskButton) {
-                if (maskButton.dataset.type === 'existing') {
-                    const attachment = currentAttachments.find((a) => String(a.id) === maskButton.dataset.id);
-                    if (attachment) attachment.mask = !attachment.mask;
-                } else if (maskButton.dataset.type === 'new') {
-                    const file = filesToAdd[parseInt(maskButton.dataset.index, 10)];
-                    if (file) file._nyaitterMask = !file._nyaitterMask;
-                }
-                updatePreview();
+            if (attachTrayClickSuppressed()) return;
+            const item = e.target.closest?.('.file-preview-item');
+            if (!item) return;
+            const id = item.dataset.attachId || '';
+            const attachment = currentAttachments.find(
+                (a) => String(a.id) === id && !filesToDelete.has(String(a.id)),
+            );
+            if (attachment) {
+                openAttachSettings(item, {
+                    masked: Boolean(attachment.mask),
+                    onToggleMask: attachment.type === 'poll' ? null : () => {
+                        attachment.mask = !attachment.mask;
+                        updatePreview();
+                    },
+                    onRemove: () => {
+                        filesToDelete.add(String(attachment.id));
+                        attachmentOrder = attachmentOrder.filter((entry) => entry !== String(attachment.id));
+                        removeAttachElements(editPostEditor, String(attachment.id));
+                        updatePreview();
+                    },
+                });
                 return;
             }
-            const insertButton = e.target.closest('.file-preview-insert');
-            if (insertButton) {
-                if (insertButton.dataset.type === 'existing') {
-                    const attachment = currentAttachments.find((a) => String(a.id) === insertButton.dataset.id);
-                    if (attachment) {
-                        void insertAttachItem(DOM.editPostModalContent, editPostEditor, { kind: 'existing', attachment }, { onInserted: () => updatePreview() });
+            const file = filesToAdd.find((entry) => entry._attachId === id);
+            if (!file) return;
+            openAttachSettings(item, {
+                masked: Boolean(file._nyaitterMask),
+                onToggleMask: () => {
+                    file._nyaitterMask = !file._nyaitterMask;
+                    updatePreview();
+                },
+                onRemove: () => {
+                    const index = filesToAdd.indexOf(file);
+                    if (index >= 0) filesToAdd.splice(index, 1);
+                    attachmentOrder = attachmentOrder.filter((entry) => entry !== file._attachId);
+                    removeAttachElements(editPostEditor, file._attachId);
+                    revokeFilePreviewUrl(file);
+                    if (file._attachKey) {
+                        void deleteFilesViaEdgeFunction([file._attachKey], { asUserId: file._attachUserId });
+                        file._attachKey = null;
+                        file._attachUserId = null;
                     }
-                } else if (insertButton.dataset.type === 'new') {
-                    const file = filesToAdd[parseInt(insertButton.dataset.index, 10)];
-                    if (file) {
-                        void insertAttachItem(DOM.editPostModalContent, editPostEditor, { kind: 'new', file }, { onInserted: () => updatePreview() });
-                    }
-                }
-                return;
-            }
-            if (e.target.classList.contains('file-preview-remove')) {
-                const type = e.target.dataset.type;
-                if (type === 'existing') {
-                    filesToDelete.add(e.target.dataset.id);
-                } else if (type === 'new') {
-                    const [removed] = filesToAdd.splice(parseInt(e.target.dataset.index, 10), 1);
-                    if (removed?._attachKey) {
-                        void deleteFilesViaEdgeFunction([removed._attachKey], { asUserId: removed._attachUserId });
-                        removed._attachKey = null;
-                        removed._attachUserId = null;
-                    }
-                }
-                updatePreview();
-            }
+                    updatePreview();
+                },
+            });
         };
 
         DOM.editPostModalContent.querySelector('.file-preview-container').ondragstart = (e) => {
             const item = e.target.closest?.('.file-preview-item');
             if (!item) return;
-            const removeButton = item.querySelector('.file-preview-remove');
-            if (!removeButton) return;
-            if (removeButton.dataset.type === 'existing') {
-                const attachment = currentAttachments.find((a) => String(a.id) === removeButton.dataset.id);
-                if (!attachment) return;
-                attachDragItem = { kind: 'existing', attachment };
+            const id = item.dataset.attachId || '';
+            const attachment = currentAttachments.find(
+                (a) => String(a.id) === id && !filesToDelete.has(String(a.id)),
+            );
+            if (attachment) {
+                attachDragItem = { kind: 'existing', attachment, source: DOM.editPostModalContent };
             } else {
-                const file = filesToAdd[parseInt(removeButton.dataset.index, 10)];
+                const file = filesToAdd.find((entry) => entry._attachId === id);
                 if (!file) return;
-                attachDragItem = { kind: 'new', file };
+                attachDragItem = { kind: 'new', file, source: DOM.editPostModalContent };
             }
             e.dataTransfer?.setData(MARKDOWN_ATTACH_DND_TYPE, 'attach');
             e.dataTransfer?.setData('text/plain', '');
@@ -3869,7 +4373,7 @@ export async function openEditPostModal(postId, onSaved = null) {
     }
 }
 
-export async function handleUpdatePost(postId, originalAttachments, filesToAdd, filesToDeleteIds, onSaved = null) {
+export async function handleUpdatePost(postId, originalAttachments, filesToAdd, filesToDeleteIds, onSaved = null, attachmentOrder = []) {
     const newContent = getMarkdownEditorValue(
         DOM.editPostModal.querySelector('#edit-post-textarea'),
     ).trim();
@@ -3924,6 +4428,17 @@ export async function handleUpdatePost(postId, originalAttachments, filesToAdd, 
                 ? { id: att.id, type: 'poll', poll_id: att.poll_id }
                 : att));
         finalAttachments.push(...newUploadedAttachments);
+        if (Array.isArray(attachmentOrder) && attachmentOrder.length > 0) {
+            const orderIndex = new Map(attachmentOrder.map((id, index) => [String(id), index]));
+            finalAttachments = finalAttachments
+                .map((att, index) => ({ att, index }))
+                .sort((a, b) => {
+                    const aOrder = orderIndex.has(String(a.att.id)) ? orderIndex.get(String(a.att.id)) : Number.MAX_SAFE_INTEGER;
+                    const bOrder = orderIndex.has(String(b.att.id)) ? orderIndex.get(String(b.att.id)) : Number.MAX_SAFE_INTEGER;
+                    return aOrder - bOrder || a.index - b.index;
+                })
+                .map(({ att }) => att);
+        }
 
         await globalThis.NyaitterClientInstance.posts.update(postId, {
             content: newContent,
