@@ -494,6 +494,42 @@ hr.markdown-hr {
     background-color: color-mix(in srgb, var(--bg-color) 40%, transparent);
 }
 
+.markdown-table-controls {
+    position: fixed;
+    z-index: 901;
+    display: flex;
+    gap: 4px;
+    padding: 4px;
+    border: 1px solid var(--hatch-widget-border, #ddd);
+    border-radius: 10px;
+    background: var(--main-bg-color, #fff);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
+}
+
+.markdown-table-controls[hidden] {
+    display: none;
+}
+
+.markdown-table-controls-button {
+    padding: 6px 10px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-color);
+    font-size: 0.85rem;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.markdown-table-controls-button:hover:not(:disabled) {
+    background: var(--bg-color);
+}
+
+.markdown-table-controls-button:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
 .markdown-task-item {
     list-style-type: none;
     display: flex;

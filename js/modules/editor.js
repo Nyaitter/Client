@@ -185,29 +185,253 @@ function getRenderedTableParts(table) {
     return { headerCells, bodyRows };
 }
 
-function getRenderedTableCellSource(cell) {
-    return Array.from(cell.childNodes).map(serializeDirectEditorNode).join('');
+function getTableCellSource(cell) {
+    return Array.from(cell.childNodes)
+        .map(serializeDirectEditorNode)
+        .join('')
+        .replace(/\n/g, ' ')
+        .replaceAll('|', '');
 }
 
-function getRenderedTableDelimiter(headerCells) {
-    const cells = headerCells.map((cell) => {
-        const align = cell.style?.textAlign || '';
-        if (align === 'left') return ':---';
-        if (align === 'right') return '---:';
-        if (align === 'center') return ':---:';
-        return '---';
-    });
-    return `| ${cells.join(' | ')} |`;
-}
-
-function serializeRenderedTable(table) {
+// 表ブロックの状態はセルの文字列と列の寄せ方向だけから決まる。
+// ソースはこの状態から決定的に生成し、編集途中の DOM の形には依存しない。
+function getTableBlockState(block) {
+    const table = block.tagName === 'TABLE' ? block : block.querySelector('table');
+    if (!table) return null;
     const { headerCells, bodyRows } = getRenderedTableParts(table);
-    const formatRow = (cells) => `| ${cells.map(getRenderedTableCellSource).join(' | ')} |`;
+    if (headerCells.length === 0) return null;
+    const aligns = headerCells.map((cell) => {
+        const align = cell.style?.textAlign || '';
+        return align === 'left' || align === 'right' || align === 'center' ? align : '';
+    });
+    const rows = [
+        headerCells.map(getTableCellSource),
+        ...bodyRows.map((row) => row.map(getTableCellSource)),
+    ];
+    return { aligns, rows };
+}
+
+function buildTableSource(state) {
+    const delimiterCell = (align) => (align === 'left'
+        ? ':---'
+        : align === 'right'
+            ? '---:'
+            : align === 'center'
+                ? ':---:'
+                : '---');
+    const formatRow = (cells) => `| ${cells.join(' | ')} |`;
+    const delimiter = `| ${state.aligns.map(delimiterCell).join(' | ')} |`;
     return [
-        formatRow(headerCells),
-        getRenderedTableDelimiter(headerCells),
-        ...bodyRows.map(formatRow),
+        formatRow(state.rows[0]),
+        delimiter,
+        ...state.rows.slice(1).map(formatRow),
     ].join('\n');
+}
+
+function serializeRenderedTable(block) {
+    const state = getTableBlockState(block);
+    return state ? buildTableSource(state) : '';
+}
+
+function getTableCellLayout(state) {
+    const lines = buildTableSource(state).split('\n');
+    const lineStarts = [];
+    let offset = 0;
+    lines.forEach((line) => {
+        lineStarts.push(offset);
+        offset += line.length + 1;
+    });
+    const cells = [];
+    state.rows.forEach((rowCells, row) => {
+        const lineIndex = row === 0 ? 0 : row + 1;
+        let start = lineStarts[lineIndex] + 2;
+        rowCells.forEach((text, col) => {
+            cells.push({ row, col, start, end: start + text.length });
+            start += text.length + 3;
+        });
+    });
+    return cells;
+}
+
+function locateTableCell(state, localOffset) {
+    const cells = getTableCellLayout(state);
+    for (const cell of cells) {
+        if (localOffset >= cell.start && localOffset <= cell.end) {
+            return { row: cell.row, col: cell.col, cellOffset: localOffset - cell.start };
+        }
+    }
+    // 区切り文字や区切り行の位置は、最も近いセルの端へ寄せる。
+    let best = null;
+    for (const cell of cells) {
+        for (const stop of [cell.start, cell.end]) {
+            const distance = Math.abs(localOffset - stop);
+            if (!best || distance < best.distance || (distance === best.distance && stop > best.stop)) {
+                best = { distance, stop, row: cell.row, col: cell.col, cellOffset: stop - cell.start };
+            }
+        }
+    }
+    return best
+        ? { row: best.row, col: best.col, cellOffset: best.cellOffset }
+        : { row: 0, col: 0, cellOffset: 0 };
+}
+
+function getTableCellBoundary(wrapper, localOffset) {
+    const state = getTableBlockState(wrapper);
+    if (!state) return null;
+    const table = wrapper.tagName === 'TABLE' ? wrapper : wrapper.querySelector('table');
+    if (!table) return null;
+    const { headerCells, bodyRows } = getRenderedTableParts(table);
+    const located = locateTableCell(state, localOffset);
+    const cell = located.row === 0
+        ? headerCells[located.col]
+        : bodyRows[located.row - 1]?.[located.col];
+    if (!cell) return null;
+    return getMarkdownEditorBoundary(cell, located.cellOffset);
+}
+
+function getEditorTableContext(editor) {
+    const selection = window.getSelection?.();
+    if (!selection || selection.rangeCount === 0) return null;
+    const anchor = selection.anchorNode;
+    if (!anchor || !editor.contains(anchor)) return null;
+    const element = anchor instanceof Element ? anchor : anchor.parentElement;
+    const cell = element?.closest('td, th');
+    if (!cell) return null;
+    const wrapper = cell.closest('.markdown-table-wrapper');
+    if (!wrapper || !editor.contains(wrapper)) return null;
+    const table = wrapper.tagName === 'TABLE' ? wrapper : wrapper.querySelector('table');
+    if (!table) return null;
+    const { headerCells, bodyRows } = getRenderedTableParts(table);
+    let row = -1;
+    let col = headerCells.indexOf(cell);
+    if (col >= 0) row = 0;
+    if (row < 0) {
+        bodyRows.forEach((cells, index) => {
+            const found = cells.indexOf(cell);
+            if (found >= 0) {
+                row = index + 1;
+                col = found;
+            }
+        });
+    }
+    if (row < 0) return null;
+    return { wrapper, table, cell, row, col };
+}
+
+function setTableCellCaret(cell, offset = 0) {
+    const boundary = getMarkdownEditorBoundary(cell, offset);
+    if (!boundary?.container) return;
+    const range = document.createRange();
+    range.setStart(boundary.container, boundary.offset);
+    range.collapse(true);
+    const selection = window.getSelection?.();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+}
+
+function getTableCellCaretOffset(cell) {
+    const selection = window.getSelection?.();
+    if (!selection || selection.rangeCount === 0) return 0;
+    const range = selection.getRangeAt(0);
+    if (!cell.contains(range.startContainer)) return 0;
+    return findSourceOffsetInSegments(
+        getMarkdownEditorSourceSegments(cell).segments,
+        range.startContainer,
+        range.startOffset,
+    ) ?? 0;
+}
+
+function insertTextIntoTableCell(editor, text) {
+    const selection = window.getSelection?.();
+    if (!selection || selection.rangeCount === 0) return;
+    const range = selection.getRangeAt(0);
+    if (!editor.contains(range.startContainer)) return;
+    range.deleteContents();
+    const node = document.createTextNode(text);
+    range.insertNode(node);
+    range.setStartAfter(node);
+    range.collapse(true);
+    selection.removeAllRanges();
+    selection.addRange(range);
+    editor.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+function getTableCellsInOrder(table) {
+    const { headerCells, bodyRows } = getRenderedTableParts(table);
+    return [headerCells, ...bodyRows];
+}
+
+function appendTableRowAfter(table, rowIndex) {
+    const { headerCells } = getRenderedTableParts(table);
+    const tbody = table.tBodies[0];
+    if (!tbody) return null;
+    const tr = document.createElement('tr');
+    headerCells.forEach(() => tr.appendChild(document.createElement('td')));
+    if (rowIndex === 0) {
+        tbody.insertBefore(tr, tbody.rows[0] || null);
+    } else {
+        const current = tbody.rows[rowIndex - 1];
+        if (!current) return null;
+        current.after(tr);
+    }
+    return tr;
+}
+
+function exitTableCaret(editor, wrapper, side) {
+    const { segments, totalLength } = getMarkdownEditorSourceSegments(editor);
+    const segment = segments.find((entry) => entry.table && entry.node === wrapper);
+    if (!segment) return;
+    // 表の外へ出たら、その側に書ける行が要る。行がなければ改行を入れて作る。
+    if (side === 'start') {
+        if (segment.start === 0) {
+            replaceMarkdownEditorRange(editor, '\n', 0, 0, 'start');
+        } else {
+            setContentEditableSelection(editor, segment.start - 1);
+        }
+    } else if (segment.end >= totalLength) {
+        replaceMarkdownEditorRange(editor, '\n', segment.end, segment.end, 'end');
+    } else {
+        setContentEditableSelection(editor, segment.end + 1);
+    }
+    editor.focus();
+}
+
+function moveTableCellCaret(editor, ctx, direction) {
+    const rows = getTableCellsInOrder(ctx.table);
+    const flat = [];
+    rows.forEach((cells) => cells.forEach((cell) => flat.push(cell)));
+    const index = flat.indexOf(ctx.cell);
+    if (index === -1) return;
+    const next = flat[index + direction];
+    if (next) {
+        setTableCellCaret(next, direction > 0 ? 0 : getMarkdownEditorSourceSegments(next).totalLength);
+        return;
+    }
+    if (direction > 0) {
+        const tr = appendTableRowAfter(ctx.table, rows.length - 1);
+        if (tr) {
+            setTableCellCaret(tr.cells[0], 0);
+            editor.dispatchEvent(new Event('input', { bubbles: true }));
+            autoResizeMarkdownEditor(editor);
+        }
+        return;
+    }
+    exitTableCaret(editor, ctx.wrapper, 'start');
+}
+
+function moveTableCellCaretDown(editor, ctx) {
+    const rows = getTableCellsInOrder(ctx.table);
+    const belowRow = rows[ctx.row + 1];
+    const below = belowRow?.[ctx.col] || belowRow?.[belowRow.length - 1];
+    if (below) {
+        const offset = Math.min(
+            getTableCellCaretOffset(ctx.cell),
+            getMarkdownEditorSourceSegments(below).totalLength,
+        );
+        setTableCellCaret(below, offset);
+        return;
+    }
+    exitTableCaret(editor, ctx.wrapper, 'end');
 }
 
 function serializeDirectEditorNode(node) {
@@ -265,15 +489,7 @@ function serializeDirectEditorRange(editor, range) {
     return normalizeMarkdownEditorValue(serializeDirectEditorNode(fragment));
 }
 
-function getDirectEditorSourceOffset(editor, container, offset) {
-    const { segments } = getMarkdownEditorSourceSegments(editor);
-    const element = container instanceof Element ? container : container?.parentElement;
-    const emptyLine = element?.closest('.markdown-empty-line');
-    if (emptyLine && editor.contains(emptyLine) && isRenderedEmptyLinePlaceholder(emptyLine)) {
-        const precedingNewline = segments.find(segment => segment.boundaryAfter?.container === emptyLine);
-        if (precedingNewline) return precedingNewline.end;
-        return 0;
-    }
+function findSourceOffsetInSegments(segments, container, offset) {
     const directSegment = segments.find((segment) => segment.node === container);
     if (directSegment) {
         return directSegment.start + Math.max(
@@ -290,6 +506,75 @@ function getDirectEditorSourceOffset(editor, container, offset) {
         }
     }
     return null;
+}
+
+function getTableSelectionOffset(tableSegment, container, offset) {
+    const wrapper = tableSegment.node;
+    const element = container instanceof Element ? container : container?.parentElement;
+    const cell = element?.closest('td, th');
+    const state = getTableBlockState(wrapper);
+    if (!cell || !state || !wrapper.contains(cell)) {
+        // セルの外にある位置はブロックの前後どちらか近い方へ寄せる。
+        const table = wrapper.tagName === 'TABLE' ? wrapper : wrapper.querySelector('table');
+        const firstCell = table ? getRenderedTableParts(table).headerCells[0] : null;
+        if (firstCell) {
+            try {
+                const point = document.createRange();
+                point.setStart(container, offset);
+                point.collapse(true);
+                const cellStart = document.createRange();
+                cellStart.setStart(firstCell, 0);
+                cellStart.collapse(true);
+                if (point.compareBoundaryPoints(Range.START_TO_START, cellStart) <= 0) {
+                    return tableSegment.start;
+                }
+            } catch (_) { /* fall through to the block end */ }
+        }
+        return tableSegment.end;
+    }
+    const table = wrapper.tagName === 'TABLE' ? wrapper : wrapper.querySelector('table');
+    const { headerCells, bodyRows } = getRenderedTableParts(table);
+    let row = -1;
+    let col = headerCells.indexOf(cell);
+    if (col >= 0) row = 0;
+    if (row < 0) {
+        bodyRows.forEach((cells, index) => {
+            const found = cells.indexOf(cell);
+            if (found >= 0) {
+                row = index + 1;
+                col = found;
+            }
+        });
+    }
+    if (row < 0) return tableSegment.start;
+    const cellLayout = getTableCellLayout(state).find(
+        (entry) => entry.row === row && entry.col === col,
+    );
+    if (!cellLayout) return tableSegment.start;
+    const local = findSourceOffsetInSegments(
+        getMarkdownEditorSourceSegments(cell).segments,
+        container,
+        offset,
+    );
+    return tableSegment.start + cellLayout.start + (local ?? 0);
+}
+
+function getDirectEditorSourceOffset(editor, container, offset) {
+    const { segments } = getMarkdownEditorSourceSegments(editor);
+    const element = container instanceof Element ? container : container?.parentElement;
+    const emptyLine = element?.closest('.markdown-empty-line');
+    if (emptyLine && editor.contains(emptyLine) && isRenderedEmptyLinePlaceholder(emptyLine)) {
+        const precedingNewline = segments.find(segment => segment.boundaryAfter?.container === emptyLine);
+        if (precedingNewline) return precedingNewline.end;
+        return 0;
+    }
+    const tableSegment = segments.find((segment) => segment.table
+        && segment.node instanceof Element
+        && (segment.node === container || segment.node.contains(element)));
+    if (tableSegment) {
+        return getTableSelectionOffset(tableSegment, container, offset);
+    }
+    return findSourceOffsetInSegments(segments, container, offset);
 }
 
 export function getMarkdownEditorValue(editor) {
@@ -739,63 +1024,6 @@ export function getMarkdownEditorSourceSegments(root) {
         currentPosition += 1;
     };
 
-    const traverseRenderedTable = (wrapper, parts) => {
-        const { headerCells, bodyRows } = parts;
-        const rows = [headerCells, ...bodyRows];
-        const delimiter = getRenderedTableDelimiter(headerCells);
-        const parent = wrapper.parentNode;
-        const wrapperIndex = parent ? Array.from(parent.childNodes).indexOf(wrapper) : -1;
-        const tableStart = parent && wrapperIndex >= 0
-            ? { container: parent, offset: wrapperIndex }
-            : { container: wrapper, offset: 0 };
-        const tableEnd = parent && wrapperIndex >= 0
-            ? { container: parent, offset: wrapperIndex + 1 }
-            : { container: wrapper, offset: wrapper.childNodes.length };
-        const cellStart = (cell) => ({ container: cell, offset: 0 });
-        const cellEnd = (cell) => ({ container: cell, offset: cell.childNodes.length });
-        const pushVirtual = (length, boundaryBefore, boundaryAfter) => {
-            segments.push({
-                node: null,
-                start: currentPosition,
-                end: currentPosition + length,
-                length,
-                boundaryBefore,
-                boundaryAfter,
-            });
-            currentPosition += length;
-        };
-        rows.forEach((cells, rowIndex) => {
-            if (cells.length === 0) return;
-            pushVirtual(
-                2,
-                rowIndex === 0
-                    ? tableStart
-                    : cellEnd(rows[rowIndex - 1][rows[rowIndex - 1].length - 1]),
-                cellStart(cells[0]),
-            );
-            cells.forEach((cell, cellIndex) => {
-                if (cellIndex > 0) {
-                    pushVirtual(3, cellEnd(cells[cellIndex - 1]), cellStart(cell));
-                }
-                Array.from(cell.childNodes).forEach(traverse);
-            });
-            const lastCell = cells[cells.length - 1];
-            if (rowIndex === 0 && rows.length > 1) {
-                pushVirtual(
-                    2 + 1 + delimiter.length + 1,
-                    cellEnd(lastCell),
-                    cellStart(rows[1][0]),
-                );
-            } else if (rowIndex === 0) {
-                pushVirtual(2 + 1 + delimiter.length, cellEnd(lastCell), tableEnd);
-            } else if (rowIndex < rows.length - 1) {
-                pushVirtual(3, cellEnd(lastCell), cellStart(rows[rowIndex + 1][0]));
-            } else {
-                pushVirtual(2, cellEnd(lastCell), tableEnd);
-            }
-        });
-    };
-
     const traverse = (node) => {
         if (!node) return;
         if (node.nodeType === Node.TEXT_NODE) {
@@ -902,10 +1130,24 @@ export function getMarkdownEditorSourceSegments(root) {
             }
 
             if (node.tagName === 'TABLE' || node.classList.contains('markdown-table-wrapper')) {
-                const table = node.tagName === 'TABLE' ? node : node.querySelector('table');
-                const parts = table ? getRenderedTableParts(table) : null;
-                if (parts && parts.headerCells.length > 0) {
-                    traverseRenderedTable(node, parts);
+                const state = getTableBlockState(node);
+                if (state) {
+                    // 表は1つのブロックとして扱い、内部へは入り込まない。
+                    const length = buildTableSource(state).length;
+                    const parent = node.parentNode;
+                    const index = parent ? Array.from(parent.childNodes).indexOf(node) : -1;
+                    segments.push({
+                        node,
+                        table: true,
+                        start: currentPosition,
+                        end: currentPosition + length,
+                        length,
+                        ...(index >= 0 ? {
+                            boundaryBefore: { container: parent, offset: index },
+                            boundaryAfter: { container: parent, offset: index + 1 },
+                        } : {}),
+                    });
+                    currentPosition += length;
                     return;
                 }
             }
@@ -976,6 +1218,10 @@ export function getMarkdownEditorBoundary(root, targetOffset) {
 
     for (const segment of segments) {
         if (clamped >= segment.start && clamped <= segment.end) {
+            if (segment.table && clamped > segment.start && clamped < segment.end) {
+                const boundary = getTableCellBoundary(segment.node, clamped - segment.start);
+                if (boundary) return boundary;
+            }
             return getMarkdownEditorSegmentBoundary(
                 segment,
                 clamped - segment.start,
@@ -1501,6 +1747,9 @@ function ensureGlobalSelectionChangeListener() {
         }
     });
     document.addEventListener('scroll', hideMarkdownSyntaxPanelOnScroll, true);
+    document.addEventListener('selectionchange', () => updateMarkdownTableControls());
+    document.addEventListener('scroll', () => positionMarkdownTableControls(), true);
+    window.addEventListener('resize', () => positionMarkdownTableControls());
     window.addEventListener('resize', hideMarkdownSyntaxPanelOnResize);
     document.addEventListener('keydown', (event) => {
         if (event.key === 'Escape') hideMarkdownSyntaxPanel();
@@ -1565,6 +1814,32 @@ export function attachMarkdownContentEditor(editor) {
                         replaceMarkdownEditorRange(editor, '', mentionSegment.start, mentionSegment.end);
                     }
                 }
+                if (
+                    !event.defaultPrevented
+                    && event.inputType === 'insertText'
+                    && typeof event.data === 'string'
+                    && /[|\n\r]/.test(event.data)
+                    && getEditorTableContext(editor)
+                ) {
+                    // セルの中では区切り文字と改行を受け付けない。
+                    event.preventDefault();
+                    const clean = event.data.replace(/[|\r\n]/g, '');
+                    if (clean) insertTextIntoTableCell(editor, clean);
+                }
+                const domSelection = window.getSelection?.();
+                if (
+                    !event.defaultPrevented
+                    && !event.isComposing
+                    && event.inputType === 'insertText'
+                    && typeof event.data === 'string'
+                    && domSelection
+                    && domSelection.anchorNode === editor
+                ) {
+                    // ブロックの直前・直後にあるキャレットでは、ブラウザがブロックの
+                    // 中へ文字を入れてしまうことがあるため、ソース経由の挿入に寄せる。
+                    event.preventDefault();
+                    insertMarkdownEditorText(editor, event.data);
+                }
             });
             editor.addEventListener('keydown', (event) => {
                 if (event.defaultPrevented) return;
@@ -1574,6 +1849,19 @@ export function attachMarkdownContentEditor(editor) {
                 ) {
                     commitNyaitterImeComposition(editor);
                     return;
+                }
+                const tableCtx = event.isComposing ? null : getEditorTableContext(editor);
+                if (tableCtx && !editor._nyaitterImeComposition?.active) {
+                    if (event.key === 'Tab') {
+                        event.preventDefault();
+                        moveTableCellCaret(editor, tableCtx, event.shiftKey ? -1 : 1);
+                        return;
+                    }
+                    if (event.key === 'Enter' && !event.ctrlKey && !event.metaKey) {
+                        event.preventDefault();
+                        moveTableCellCaretDown(editor, tableCtx);
+                        return;
+                    }
                 }
                 if (event.key === 'Enter' && !event.ctrlKey && !event.metaKey) {
                     event.preventDefault();
@@ -1599,6 +1887,16 @@ export function attachMarkdownContentEditor(editor) {
                     }
                     return;
                 }
+                const tableCtx = getEditorTableContext(editor);
+                if (tableCtx) {
+                    const text = clipboardData?.getData('text/plain');
+                    if (typeof text === 'string' && text) {
+                        event.preventDefault();
+                        const clean = text.replace(/\r\n?|\n/g, ' ').replaceAll('|', '');
+                        if (clean) insertTextIntoTableCell(editor, clean);
+                    }
+                    return;
+                }
                 const text = clipboardData?.getData('text/plain');
                 if (typeof text === 'string' && text) {
                     event.preventDefault();
@@ -1618,6 +1916,7 @@ export function attachMarkdownContentEditor(editor) {
                     start: selection.start,
                     end: selection.end,
                     sourceLength: getMarkdownEditorValue(editor).length,
+                    inTable: Boolean(getEditorTableContext(editor)),
                 };
                 editor._markdownEditorCompositionActive = true;
                 editor.classList.add('is-system-ime-composing');
@@ -1628,6 +1927,13 @@ export function attachMarkdownContentEditor(editor) {
                 editor.classList.remove('is-system-ime-composing');
 
                 const composition = editor._directEditorSystemComposition;
+                if (composition?.inTable) {
+                    // 表の中の変換は、確定した内容をそのまま使い再描画しない。
+                    delete editor._directEditorSystemComposition;
+                    delete editor._directEditorBeforeInput;
+                    autoResizeMarkdownEditor(editor);
+                    return;
+                }
                 const currentLength = getMarkdownEditorValue(editor).length;
                 const replacedLength = composition
                     ? Math.max(0, composition.end - composition.start)
@@ -1671,7 +1977,8 @@ export function attachMarkdownContentEditor(editor) {
                 autoResizeMarkdownEditor(editor);
             });
             editor.addEventListener('input', () => {
-                enforceDirectEditorMaxLength(editor);
+                const tableCtx = getEditorTableContext(editor);
+                if (!tableCtx) enforceDirectEditorMaxLength(editor);
                 if (!editor._markdownEditorCompositionActive) {
                     const pending = editor._directEditorBeforeInput;
                     let selection =
@@ -1686,13 +1993,19 @@ export function attachMarkdownContentEditor(editor) {
                     }
                     delete editor._directEditorPendingCompositionSelection;
                     delete editor._directEditorBeforeInput;
-                    // 表の中では再描画せず、入力をそのままセルと行へ反映する。
-                    // プログラムからの挿入は beforeinput を伴わないので対象外。
-                    const caret = selection || getContentEditableSelection(editor);
-                    if (
-                        !pending
-                        || !isMarkdownTableSelection(getMarkdownEditorValue(editor), caret.start, caret.end)
-                    ) {
+                    // 表の中の入力はブラウザの編集をそのまま生かし、再描画しない。
+                    // 描画前の表ソースを入力している間も、形が切り替わらないよう同じ扱いにする。
+                    // ただし見出し行の中か、本文のないブロックの末尾であれば、行の続きが
+                    // セルへ吸い込まれることがないので描画してよい。
+                    let inTable = Boolean(tableCtx);
+                    if (!inTable && pending) {
+                        const caret = selection || getContentEditableSelection(editor);
+                        const value = getMarkdownEditorValue(editor);
+                        const block = findMarkdownTableBlock(value, caret.start, caret.end);
+                        inTable = Boolean(block)
+                            && !canRenderTableBlockAtCaret(value, block, caret);
+                    }
+                    if (!inTable) {
                         renderDirectContentEditor(editor, selection);
                     }
                 }
@@ -1983,7 +2296,8 @@ function isTableDelimiterLine(line) {
     return cells.length > 0 && cells.every((cell) => /^:?-+:?$/.test(cell));
 }
 
-function isMarkdownTableSelection(value, start, end) {
+// 値の中でキャレット位置を含む表ブロックの範囲を返す。
+function findMarkdownTableBlock(value, start, end) {
     const lines = value.split('\n');
     const starts = [];
     let offset = 0;
@@ -2001,13 +2315,74 @@ function isMarkdownTableSelection(value, start, end) {
         ) {
             last += 1;
         }
-        if (start <= starts[last] + lines[last].length && end >= starts[i]) return true;
+        if (start <= starts[last] + lines[last].length && end >= starts[i]) {
+            return { start: starts[i], end: starts[last] + lines[last].length };
+        }
         i = last;
     }
-    return false;
+    return null;
+}
+
+// ブロックの文字列が、状態から生成したソースと完全一致するか。
+// 一致する間は再描画してもキャレット位置がずれない。
+function isCanonicalTableBlock(value, block) {
+    const text = value.slice(block.start, block.end);
+    const lines = text.split('\n');
+    if (lines.length < 2) return false;
+    const delimiterCells = splitTableRowCells(lines[1]);
+    // 区切り行のセル数が見出しと違う入力途中の形は、描画すると長さが変わるため対象外。
+    if (delimiterCells.length !== splitTableRowCells(lines[0]).length) return false;
+    const aligns = delimiterCells.map((cell) => {
+        const left = cell.startsWith(':');
+        const right = cell.endsWith(':');
+        if (left && right) return 'center';
+        if (right) return 'right';
+        if (left) return 'left';
+        return '';
+    });
+    const rows = lines
+        .filter((_, index) => index !== 1)
+        .map((line) => splitTableRowCells(line));
+    return buildTableSource({ aligns, rows }) === text;
+}
+
+// 入力中のキャレット位置で表ブロックを描画してよいか。
+// 生成ソースと一致する形で、キャレットが見出し行の中にあるか、
+// 本文行がまだないブロックの末尾にある場合だけを許可する。
+// 区切り行や本文行の途中では、行の続きがセルの中へ吸い込まれるため描画しない。
+function canRenderTableBlockAtCaret(value, block, caret) {
+    if (caret.start !== caret.end) return false;
+    if (!isCanonicalTableBlock(value, block)) return false;
+    const lines = value.slice(block.start, block.end).split('\n');
+    const headerEnd = block.start + lines[0].length;
+    if (caret.start <= headerEnd) return true;
+    return lines.length === 2 && caret.start === block.end;
 }
 
 function convertMarkdownEditorSelectionToTable(editor, template) {
+    if (isContentEditableEditor(editor)) {
+        const tableCtx = getEditorTableContext(editor);
+        if (tableCtx) {
+            // 表の中から表を選んだら、通常の行に戻す。
+            const state = getTableBlockState(tableCtx.wrapper);
+            const { segments } = getMarkdownEditorSourceSegments(editor);
+            const segment = segments.find(
+                (entry) => entry.table && entry.node === tableCtx.wrapper,
+            );
+            if (state && segment) {
+                const plain = state.rows.map((cells) => cells.join(' ')).join('\n');
+                applyMarkdownEditorReplacement(
+                    editor,
+                    segment.start,
+                    segment.end,
+                    plain,
+                    segment.start,
+                    segment.start + plain.length,
+                );
+            }
+            return;
+        }
+    }
     editor.focus();
     const value = getMarkdownEditorValue(editor);
     const { start, end } = getMarkdownEditorSelectionSnapshot(editor);
@@ -2209,6 +2584,112 @@ function hideMarkdownSyntaxPanelOnScroll(event) {
         }
         hideMarkdownSyntaxPanel();
     }
+}
+
+let markdownTableControls = null;
+let markdownTableControlsContext = null;
+
+function ensureMarkdownTableControls() {
+    if (markdownTableControls) return markdownTableControls;
+    const bar = document.createElement('div');
+    bar.className = 'markdown-table-controls';
+    bar.hidden = true;
+    const actions = [
+        ['addRow', 'editor.table_add_row'],
+        ['addColumn', 'editor.table_add_column'],
+        ['removeRow', 'editor.table_remove_row'],
+        ['removeColumn', 'editor.table_remove_column'],
+    ];
+    for (const [action, key] of actions) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'markdown-table-controls-button';
+        button.dataset.tableAction = action;
+        button.textContent = t(key);
+        bar.appendChild(button);
+    }
+    bar.addEventListener('mousedown', (event) => event.preventDefault());
+    bar.addEventListener('click', (event) => {
+        const button = event.target.closest('button[data-table-action]');
+        if (!button || button.disabled || !markdownTableControlsContext) return;
+        applyMarkdownTableAction(markdownTableControlsContext, button.dataset.tableAction);
+    });
+    document.body.appendChild(bar);
+    markdownTableControls = bar;
+    return bar;
+}
+
+function updateMarkdownTableControls() {
+    const bar = ensureMarkdownTableControls();
+    const active = document.activeElement;
+    const ctx = active instanceof HTMLElement && active.dataset?.directContentEditor === 'true'
+        ? getEditorTableContext(active)
+        : null;
+    if (!ctx) {
+        bar.hidden = true;
+        markdownTableControlsContext = null;
+        return;
+    }
+    markdownTableControlsContext = { editor: active, ...ctx };
+    const { headerCells } = getRenderedTableParts(ctx.table);
+    bar.querySelector('[data-table-action="removeRow"]').disabled = ctx.row === 0;
+    bar.querySelector('[data-table-action="removeColumn"]').disabled = headerCells.length <= 1;
+    bar.hidden = false;
+    positionMarkdownTableControls();
+}
+
+function positionMarkdownTableControls() {
+    if (!markdownTableControls || markdownTableControls.hidden) return;
+    const wrapper = markdownTableControlsContext?.wrapper;
+    if (!wrapper || !wrapper.isConnected) {
+        updateMarkdownTableControls();
+        return;
+    }
+    const rect = wrapper.getBoundingClientRect();
+    const barHeight = markdownTableControls.offsetHeight || 36;
+    let top = rect.top - barHeight - 6;
+    if (top < 8) top = rect.bottom + 6;
+    const barWidth = markdownTableControls.offsetWidth || 0;
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - barWidth - 8));
+    markdownTableControls.style.left = `${left}px`;
+    markdownTableControls.style.top = `${top}px`;
+}
+
+function applyMarkdownTableAction(context, action) {
+    const { editor, table, row, col } = context;
+    const { headerCells, bodyRows } = getRenderedTableParts(table);
+    let caretCell = null;
+    if (action === 'addRow') {
+        const tr = appendTableRowAfter(table, row);
+        if (tr) caretCell = tr.cells[0];
+    } else if (action === 'addColumn') {
+        headerCells[col].after(document.createElement('th'));
+        bodyRows.forEach((cells) => {
+            const td = document.createElement('td');
+            if (cells[col]) cells[col].after(td);
+            else if (cells.length > 0) cells[cells.length - 1].after(td);
+        });
+    } else if (action === 'removeRow') {
+        if (row === 0) return;
+        const tr = table.tBodies[0]?.rows[row - 1];
+        if (!tr) return;
+        tr.remove();
+        const rowsNow = getTableCellsInOrder(table);
+        const targetRow = rowsNow[Math.min(row, rowsNow.length - 1)];
+        caretCell = targetRow?.[Math.min(col, targetRow.length - 1)] || null;
+    } else if (action === 'removeColumn') {
+        if (headerCells.length <= 1) return;
+        headerCells[col].remove();
+        bodyRows.forEach((cells) => cells[col]?.remove());
+        const targetRow = getTableCellsInOrder(table)[row];
+        caretCell = targetRow?.[Math.min(col, targetRow.length - 1)] || null;
+    } else {
+        return;
+    }
+    if (caretCell) setTableCellCaret(caretCell, 0);
+    editor.dispatchEvent(new Event('input', { bubbles: true }));
+    autoResizeMarkdownEditor(editor);
+    updateMarkdownTableControls();
 }
 
 
