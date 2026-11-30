@@ -1602,6 +1602,7 @@
   "editor.syntax_desc_subscript": "Сделать текст подстрочным",
   "editor.syntax_desc_kbd": "Показать текст как клавишу",
   "editor.syntax_desc_ruby": "Добавить чтение над текстом",
+  "editor.syntax_desc_tip": "Добавить подсказку, показываемую при наведении",
   "editor.syntax_desc_link": "Добавить ссылку",
   "editor.syntax_desc_heading": "Сделать текст заголовком",
   "editor.syntax_desc_quote": "Оформить текст как цитату",

@@ -1602,6 +1602,7 @@
   "editor.syntax_desc_subscript": "Rendere il testo in pedice",
   "editor.syntax_desc_kbd": "Mostrare il testo come un tasto",
   "editor.syntax_desc_ruby": "Aggiungere una lettura sopra il testo",
+  "editor.syntax_desc_tip": "Aggiungere una nota mostrata al passaggio del mouse",
   "editor.syntax_desc_link": "Aggiungere un collegamento",
   "editor.syntax_desc_heading": "Rendere il testo un titolo",
   "editor.syntax_desc_quote": "Citare il testo",

@@ -1422,6 +1422,7 @@
   "editor.syntax_desc_subscript": "Poner el texto en subíndice",
   "editor.syntax_desc_kbd": "Mostrar el texto como una tecla",
   "editor.syntax_desc_ruby": "Añadir una lectura sobre el texto",
+  "editor.syntax_desc_tip": "Añadir una nota que se muestra al pasar el cursor",
   "editor.syntax_desc_link": "Añadir un enlace",
   "editor.syntax_desc_heading": "Convertir el texto en un encabezado",
   "editor.syntax_desc_quote": "Citar el texto",

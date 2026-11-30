@@ -1503,6 +1503,7 @@
   "editor.syntax_desc_subscript": "下付き文字にする",
   "editor.syntax_desc_kbd": "キーの表示にする",
   "editor.syntax_desc_ruby": "読み仮名を付ける",
+  "editor.syntax_desc_tip": "ホバーで表示される説明を付ける",
   "editor.syntax_desc_link": "リンクを貼る",
   "editor.syntax_desc_heading": "見出しにする",
   "editor.syntax_desc_quote": "引用にする",

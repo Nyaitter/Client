@@ -445,6 +445,49 @@ kbd.markdown-kbd {
     line-height: 1.2;
 }
 
+.markdown-tip,
+.nyarkdown-tip {
+    position: relative;
+    text-decoration: underline dotted;
+    text-underline-offset: 3px;
+    cursor: help;
+}
+
+.markdown-tip-bubble,
+.nyarkdown-tip-bubble {
+    position: absolute;
+    left: 50%;
+    bottom: calc(100% + 6px);
+    transform: translateX(-50%);
+    z-index: 60;
+    width: max-content;
+    max-width: min(240px, 70vw);
+    padding: 4px 10px;
+    border: 1px solid var(--border-color, #888888);
+    border-radius: 8px;
+    background: var(--main-bg-color, #ffffff);
+    color: var(--text-color, #333333);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
+    font-size: 0.85em;
+    line-height: 1.45;
+    text-align: center;
+    white-space: normal;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 0.15s ease, visibility 0.15s ease;
+}
+
+.markdown-tip:hover .markdown-tip-bubble,
+.markdown-tip:focus .markdown-tip-bubble,
+.markdown-tip:focus-within .markdown-tip-bubble,
+.nyarkdown-tip:hover .nyarkdown-tip-bubble,
+.nyarkdown-tip:focus .nyarkdown-tip-bubble,
+.nyarkdown-tip:focus-within .nyarkdown-tip-bubble {
+    opacity: 1;
+    visibility: visible;
+}
+
 .markdown-hr,
 hr.markdown-hr {
     border: 0;

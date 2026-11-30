@@ -40,7 +40,7 @@ export function getSafeMarkdownUrl(value) {
 }
 
 // […]…[/…] 形式の装飾タグの正式名。省略形はこの正式名への前方一致で解決する。
-export const BRACKET_TAG_NAMES = ['color', 'size', 'rotate', 'x', 'y', 'ruby'];
+export const BRACKET_TAG_NAMES = ['color', 'size', 'rotate', 'x', 'y', 'ruby', 'tip'];
 
 // タグ名の省略形を正式名へ解決する。前方一致する正式名が1つだけのときに限る。
 export function resolveBracketTagName(abbreviation) {
@@ -169,6 +169,48 @@ function renderInlineMarkdown(
                     index += rubyMatch[0].length;
                     textStart = index;
                     continue;
+                }
+                const tipOpen = /^\[([a-z]{1,6})=([^\]\r\n]{1,100})\]/.exec(rest);
+                if (tipOpen && resolveBracketTagName(tipOpen[1]) === 'tip') {
+                    const innerStart = index + tipOpen[0].length;
+                    const closePattern = /\[\/([a-z]{0,6})\]/g;
+                    closePattern.lastIndex = innerStart;
+                    let tipClose = null;
+                    let candidate;
+                    while ((candidate = closePattern.exec(source)) !== null) {
+                        if (candidate.index - innerStart > 1000) break;
+                        if (isBracketCloseTagFor(candidate[1], 'tip')) {
+                            tipClose = candidate;
+                            break;
+                        }
+                    }
+                    const innerSource = tipClose ? source.slice(innerStart, tipClose.index) : '';
+                    let hasNestedTip = false;
+                    if (innerSource) {
+                        for (const openMatch of innerSource.matchAll(/\[([a-z]{1,6})=[^\]\r\n]{1,100}\]/g)) {
+                            if (resolveBracketTagName(openMatch[1]) === 'tip') {
+                                hasNestedTip = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (
+                        tipClose
+                        && innerSource.length >= 1
+                        && !innerSource.includes('\n')
+                        && !hasNestedTip
+                    ) {
+                        // 前のテキストを先に描く。装飾の状態は描画順に依存する。
+                        flushText(index);
+                        textStart = index;
+                        const inner = parseSequence(innerStart, null, tipClose.index - 1);
+                        if (inner.next === tipClose.index) {
+                            output += `${renderSyntax(`[${tipOpen[1]}=${tipOpen[2]}]`)}<span class="markdown-tip" tabindex="0">${inner.output}<span class="markdown-tip-bubble" contenteditable="false">${escapeHtml(tipOpen[2])}</span></span>${renderSyntax(`[/${tipClose[1]}]`)}`;
+                            index = tipClose.index + tipClose[0].length;
+                            textStart = index;
+                            continue;
+                        }
+                    }
                 }
                 index += 1;
                 continue;

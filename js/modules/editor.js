@@ -553,6 +553,9 @@ function serializeDirectEditorNode(node) {
         if (node.matches('ruby.markdown-ruby, ruby.nyarkdown-ruby, ruby.nyaitter-ime-ruby')) {
             return serializeRubyBase(node);
         }
+        if (node.classList.contains('markdown-tip-bubble') || node.classList.contains('nyarkdown-tip-bubble')) {
+            return '';
+        }
         if (node.classList.contains('markdown-table-wrapper')) {
             const table = node.querySelector('table');
             if (table) return serializeRenderedTable(table);
@@ -819,7 +822,7 @@ function renderDirectContentEditor(editor, selection = null) {
         editor.replaceChildren();
     }
     editor.classList.toggle('is-logically-empty', !value);
-    editor.querySelectorAll('ruby rt, ruby rp').forEach((rubyAnnotation) => {
+    editor.querySelectorAll('ruby rt, ruby rp, .markdown-tip-bubble, .nyarkdown-tip-bubble').forEach((rubyAnnotation) => {
         rubyAnnotation.contentEditable = 'false';
         rubyAnnotation.setAttribute('aria-hidden', 'true');
     });
@@ -1058,6 +1061,7 @@ export function getMarkdownEditorSourceLength(node) {
         const mentionSource = getRenderedMentionSource(node);
         if (mentionSource !== null) return mentionSource.length;
         if (node.classList.contains('markdown-syntax')) return node.textContent.length;
+        if (node.classList.contains('markdown-tip-bubble') || node.classList.contains('nyarkdown-tip-bubble')) return 0;
         if (node.classList.contains('markdown-editor-emoji')) {
             const id = node.dataset.emojiId || node.querySelector('img.nyaitter-emoji')?.dataset.emojiId || '';
             return id.length + 2;
@@ -1145,6 +1149,7 @@ export function getMarkdownEditorSourceSegments(root) {
 
         if (node instanceof Element) {
             if (isRenderedEmptyLinePlaceholder(node)) return;
+            if (node.classList.contains('markdown-tip-bubble') || node.classList.contains('nyarkdown-tip-bubble')) return;
             const unicodeEmoji = getRenderedUnicodeEmojiSource(node);
             if (unicodeEmoji !== null) {
                 const emojiParent = node.parentNode;
@@ -2607,6 +2612,7 @@ const MARKDOWN_SYNTAX_ITEMS = [
     { id: 'subscript', example: '~下付き~', kind: 'wrap', before: '~', after: '~' },
     { id: 'kbd', example: '[[キー]]', kind: 'wrap', before: '[[', after: ']]' },
     { id: 'ruby', example: '[ruby=読み]漢字[/ruby]', kind: 'wrap', before: '[ruby=', between: ']', after: '[/ruby]', caretAfterBefore: true },
+    { id: 'tip', example: '[tip=説明]単語[/tip]', kind: 'wrap', before: '[tip=', between: ']', after: '[/tip]', caretAfterBefore: true },
     { id: 'link', example: '[表示する文字](https://example.com)', kind: 'template', template: '[{sel}]({caret})' },
     { id: 'heading', example: '# 見出し', kind: 'template', template: '# {sel}' },
     { id: 'quote', example: '> 引用', kind: 'line', prefix: '> ' },
