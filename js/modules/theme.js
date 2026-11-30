@@ -372,7 +372,7 @@ export function setupTimelinePullToRefresh(onRefresh) {
     const canStartPull = (target, event) => {
         if (window.scrollY > 0) return false;
         if (!getActivePullToRefreshContext()) return false;
-        if (target && target.closest('.modal-overlay:not(.hidden), .nyaitter-toast, textarea, input[type="text"], input[type="search"]')) {
+        if (target && target.closest('.modal-overlay:not(.hidden), .nyaitter-toast, textarea, input[type="text"], input[type="search"], .post-form')) {
             return false;
         }
         if (target && startsInComponentScroller(event, target)) return false;
