@@ -419,19 +419,34 @@ function moveTableCellCaret(editor, ctx, direction) {
     exitTableCaret(editor, ctx.wrapper, 'start');
 }
 
-function moveTableCellCaretDown(editor, ctx) {
+function moveTableCellCaretVertical(editor, ctx, direction) {
     const rows = getTableCellsInOrder(ctx.table);
-    const belowRow = rows[ctx.row + 1];
-    const below = belowRow?.[ctx.col] || belowRow?.[belowRow.length - 1];
-    if (below) {
+    const targetRow = rows[ctx.row + direction];
+    const target = targetRow?.[ctx.col] || targetRow?.[targetRow.length - 1];
+    if (target) {
         const offset = Math.min(
             getTableCellCaretOffset(ctx.cell),
-            getMarkdownEditorSourceSegments(below).totalLength,
+            getMarkdownEditorSourceSegments(target).totalLength,
         );
-        setTableCellCaret(below, offset);
+        setTableCellCaret(target, offset);
         return;
     }
-    exitTableCaret(editor, ctx.wrapper, 'end');
+    exitTableCaret(editor, ctx.wrapper, direction > 0 ? 'end' : 'start');
+}
+
+// 矢印キーでの横移動は Tab と違い、端のセルでは行を増やさず表の外へ出る。
+function moveTableCellCaretHorizontal(editor, ctx, direction) {
+    const rows = getTableCellsInOrder(ctx.table);
+    const flat = [];
+    rows.forEach((cells) => cells.forEach((cell) => flat.push(cell)));
+    const index = flat.indexOf(ctx.cell);
+    if (index === -1) return;
+    const next = flat[index + direction];
+    if (next) {
+        setTableCellCaret(next, direction > 0 ? 0 : getMarkdownEditorSourceSegments(next).totalLength);
+        return;
+    }
+    exitTableCaret(editor, ctx.wrapper, direction > 0 ? 'end' : 'start');
 }
 
 function serializeDirectEditorNode(node) {
@@ -1859,8 +1874,34 @@ export function attachMarkdownContentEditor(editor) {
                     }
                     if (event.key === 'Enter' && !event.ctrlKey && !event.metaKey) {
                         event.preventDefault();
-                        moveTableCellCaretDown(editor, tableCtx);
+                        moveTableCellCaretVertical(editor, tableCtx, 1);
                         return;
+                    }
+                    if (
+                        ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)
+                        && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey
+                    ) {
+                        if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+                            event.preventDefault();
+                            moveTableCellCaretVertical(editor, tableCtx, event.key === 'ArrowDown' ? 1 : -1);
+                            return;
+                        }
+                        // 左右はセルの文字列の端にいるときだけセルを移る。
+                        const selection = window.getSelection?.();
+                        if (selection?.isCollapsed) {
+                            const offset = getTableCellCaretOffset(tableCtx.cell);
+                            const cellLength = getMarkdownEditorSourceSegments(tableCtx.cell).totalLength;
+                            if (event.key === 'ArrowLeft' && offset === 0) {
+                                event.preventDefault();
+                                moveTableCellCaretHorizontal(editor, tableCtx, -1);
+                                return;
+                            }
+                            if (event.key === 'ArrowRight' && offset >= cellLength) {
+                                event.preventDefault();
+                                moveTableCellCaretHorizontal(editor, tableCtx, 1);
+                                return;
+                            }
+                        }
                     }
                 }
                 if (event.key === 'Enter' && !event.ctrlKey && !event.metaKey) {
