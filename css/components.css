@@ -425,6 +425,56 @@
     flex: 0 0 auto;
 }
 
+/* 投稿モーダルは画面内に収め、本文エリアだけをスクロールさせる */
+#post-modal .modal-content {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(var(--app-dvh) - 2rem);
+}
+
+#post-modal .post-form-container-modal {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+#post-modal .post-form {
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+#post-modal .form-content {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
+
+#post-modal .markdown-textarea-editor {
+    flex: 1 1 auto;
+    min-height: 60px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+#post-modal .file-preview-container {
+    flex: 0 1 auto;
+    max-height: 40%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+#post-modal #quoting-preview-container {
+    flex: 0 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+#post-modal .post-form-actions {
+    flex: 0 0 auto;
+}
+
 .modal-close-btn {
     position: absolute;
     top: 0.1rem;
