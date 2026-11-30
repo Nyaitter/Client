@@ -5,7 +5,7 @@ import {
     decodeHtmlEntities,
     getSafeHttpUrl,
 } from '../utils/helpers.js';
-import { renderLimitedMarkdown } from '../safeMarkdown.js';
+import { renderLimitedMarkdown, resolveBracketTagName } from '../safeMarkdown.js';
 
 // ルート直下絶対パス (/emoji/...) ではなく、このモジュール (js/modules/) からの
 // 相対で解決する。プロキシ配下のパス接頭辞を保つ。
@@ -86,10 +86,12 @@ const NAMED_COLORS = new Set([
 
 const DECORATION_NAMES = ['color', 'size', 'rotate', 'x', 'y'];
 
+// 状態を持つ装飾の名前として解決できた場合だけ正式名を返す。
+// 省略形の解決は装飾タグ全体の正式名に対して行うため、rotate と ruby の
+// 両方に前方一致する r などは装飾として扱わない。
 function resolveDecorationName(abbreviation) {
-    const prefix = String(abbreviation || '').toLowerCase();
-    const matches = DECORATION_NAMES.filter((name) => name.startsWith(prefix));
-    return matches.length === 1 ? matches[0] : null;
+    const resolved = resolveBracketTagName(abbreviation);
+    return resolved && DECORATION_NAMES.includes(resolved) ? resolved : null;
 }
 
 function parseDecorationValue(name, rawValue) {
@@ -113,7 +115,7 @@ function parseDecorationValue(name, rawValue) {
     return Object.is(normalized, -0) ? 0 : normalized;
 }
 
-const ESCAPABLE_CHARS = new Set(['\\', '[', ']', '/']);
+const ESCAPABLE_CHARS = new Set(['\\', '`', '*', '_', '[', ']', '{', '}', '(', ')', '#', '+', '-', '.', '!', '~', '^', '=', '|', '>', '/']);
 
 function unescapeDecorationEscapes(value) {
     let output = '';
@@ -269,8 +271,10 @@ export function renderNyarkDown(
         });
 
         processed = processed.replace(
-            /\[(?:ruby|rb)=([^\]\r\n]{1,100})\]([^\[\r\n]{1,200})\[\/(?:ruby|rb)?\]/gi,
-            (_, rt, base) => `<ruby class="nyarkdown-ruby">${base}<rp contenteditable="false">(</rp><rt class="nyarkdown-rt" contenteditable="false">${rt}</rt><rp contenteditable="false">)</rp></ruby>`,
+            /\[([a-z]{1,6})=([^\]\r\n]{1,100})\]([^\[\r\n]{1,200})\[\/([a-z]{0,6})\]/gi,
+            (match, openName, rt, base, closeName) => (resolveBracketTagName(openName) === 'ruby' && resolveBracketTagName(closeName) === 'ruby'
+                ? `<ruby class="nyarkdown-ruby">${base}<rp contenteditable="false">(</rp><rt class="nyarkdown-rt" contenteditable="false">${rt}</rt><rp contenteditable="false">)</rp></ruby>`
+                : match),
         );
 
         urls.forEach((url, index) => {
