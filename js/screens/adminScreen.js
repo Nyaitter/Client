@@ -27,6 +27,7 @@ import {
     renderReportList,
 } from './admin/view.js';
 import { showScreenCompat } from '../screenManager.js';
+import { trackModalOpen, trackModalClose } from '../modules/modalHistory.js';
 
 export function formatModerationDate(value) {
     if (!value) return t('settings.common.unknown_date');
@@ -820,6 +821,7 @@ export function openReportModal({ targetKind, targetId, targetLabel }) {
     errorElement?.classList.add('hidden');
     target.textContent = t('admin.report_target', { target: targetLabel });
     modal.classList.remove('hidden');
+    trackModalOpen('report', closeReportModal);
     description.focus();
 
     modal.querySelector('.modal-close-btn').onclick = closeReportModal;
@@ -857,6 +859,7 @@ export function openReportModal({ targetKind, targetId, targetLabel }) {
 export function closeReportModal() {
     const modal = document.getElementById('report-modal');
     modal?.classList.add('hidden');
+    trackModalClose('report');
 }
 
 export function openModerationModal({ post, user, onDone } = {}) {
@@ -887,6 +890,7 @@ export function openModerationModal({ post, user, onDone } = {}) {
     if (target) target.textContent = targetUser.name || '';
     errorElement?.classList.add('hidden');
     modal.classList.remove('hidden');
+    trackModalOpen('moderation', closeModerationModal);
 
     modal.querySelector('.modal-close-btn').onclick = closeModerationModal;
     modal.querySelector('[data-action="close-moderation-modal"]').onclick = closeModerationModal;
@@ -934,4 +938,5 @@ export function openModerationModal({ post, user, onDone } = {}) {
 export function closeModerationModal() {
     const modal = document.getElementById('moderation-modal');
     modal?.classList.add('hidden');
+    trackModalClose('moderation');
 }

@@ -122,6 +122,7 @@ import {
 } from '../utils/helpers.js';
 
 import { showScreenCompat } from '../screenManager.js';
+import { trackModalOpen, trackModalClose, trackModalForget } from '../modules/modalHistory.js';
 
 let activeDmListTab = 'inbox';
 
@@ -1009,6 +1010,11 @@ async function sendDirectMessage(dmId, conversationTitle, files = [], replyTo = 
     }
 }
 
+function closeCreateDmModal() {
+    DOM.createDmModal?.classList.add('hidden');
+    trackModalClose('create-dm');
+}
+
 export function openCreateDmModal() {
     DOM.createDmModalContent.innerHTML = `
         <div class="dm-modal-body nui-modal-body">
@@ -1072,13 +1078,15 @@ export function openCreateDmModal() {
         if (userDiv) {
             const targetUserId = parseInt(userDiv.dataset.userId, 10);
             DOM.createDmModal?.classList.add('hidden');
+            trackModalForget('create-dm');
             void handleDmButtonClick(targetUserId);
         }
     });
 
     DOM.createDmModal?.classList.remove('hidden');
+    trackModalOpen('create-dm', closeCreateDmModal);
     DOM.createDmModal?.querySelector('.modal-close-btn')?.addEventListener('click', () => {
-        DOM.createDmModal.classList.add('hidden');
+        closeCreateDmModal();
     });
 }
 

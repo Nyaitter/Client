@@ -382,6 +382,49 @@
     position: relative;
 }
 
+/* 編集モーダルは画面内に収め、本文エリアだけをスクロールさせる */
+#edit-post-modal .modal-content {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(var(--app-dvh) - 2rem);
+}
+
+#edit-post-modal-content {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+#edit-post-modal .post-form {
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+#edit-post-modal .form-content {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
+
+#edit-post-modal .markdown-textarea-editor {
+    flex: 1 1 auto;
+    min-height: 60px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+#edit-post-modal .file-preview-container {
+    flex: 0 1 auto;
+    max-height: 40%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+#edit-post-modal .post-form-actions {
+    flex: 0 0 auto;
+}
+
 .modal-close-btn {
     position: absolute;
     top: 0.1rem;

@@ -19,6 +19,7 @@ import { switchTimelineTab } from './screens/timelineScreen.js';
 // entry points used here follow the same on-demand loading.
 const openCreateDmModal = async (...args) => (await import('./screens/dmScreen.js')).openCreateDmModal(...args);
 const openReportModal = async (...args) => (await import('./screens/adminScreen.js')).openReportModal(...args);
+const closeReportModal = async (...args) => (await import('./screens/adminScreen.js')).closeReportModal(...args);
 import {
     openEditPostModal,
     openRepostModal,
@@ -211,7 +212,7 @@ export function setupGlobalEventListeners() {
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
             closeImageModal();
-            document.getElementById('report-modal')?.classList.add('hidden');
+            void closeReportModal();
             return;
         }
         if ((e.key === 'Enter' || e.key === ' ') && e.target.classList?.contains('markdown-spoiler')) {

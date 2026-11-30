@@ -19,6 +19,7 @@ import {
     showLoading,
 } from '../utils/helpers.js';
 import { getEmoji } from './format.js';
+import { trackModalOpen, trackModalClose } from './modalHistory.js';
 
 export const ACCOUNT_LIST_STORAGE_KEY = 'nyaitter_accounts';
 
@@ -280,13 +281,17 @@ export async function openAccountSwitcherModal() {
     const content = document.getElementById('account-switcher-modal-content');
     if (!modal || !content) return;
 
-    const closeModal = () => modal.classList.add('hidden');
+    const closeModal = () => {
+        modal.classList.add('hidden');
+        trackModalClose('account-switcher');
+    };
     const openLoginFromSwitcher = () => {
         closeModal();
         goToLoginPage();
     };
 
     modal.classList.remove('hidden');
+    trackModalOpen('account-switcher', closeModal);
     modal.querySelector('.modal-close-btn').onclick = closeModal;
     modal.onclick = (event) => {
         if (event.target === modal) closeModal();
