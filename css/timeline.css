@@ -417,29 +417,49 @@
     height: 16px;
 }
 
-.attach-action-bar {
+.attach-settings-popover {
     position: fixed;
     z-index: 1200;
     display: flex;
-    gap: 10px;
-    padding: 6px;
+    flex-direction: column;
+    min-width: 180px;
+    padding: 4px;
     border: 1px solid var(--border-color, #888888);
-    border-radius: 999px;
+    border-radius: 10px;
     background: var(--main-bg-color, #ffffff);
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
 }
 
-.attach-action-bar .file-preview-mask,
-.attach-action-bar .file-preview-remove {
-    position: static;
+.attach-settings-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 10px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: inherit;
+    font-size: 0.95rem;
+    text-align: left;
+    cursor: pointer;
+}
+
+.attach-settings-item:hover {
+    background: var(--hover-bg-color, rgba(0, 0, 0, 0.05));
+}
+
+.attach-settings-item.active {
+    color: var(--primary-color);
+}
+
+.attach-settings-icon {
+    display: inline-flex;
     flex: none;
 }
 
-.attach-action-bar .file-preview-remove {
-    width: 38px;
-    height: 38px;
-    line-height: 38px;
-    font-size: 1rem;
+.attach-settings-icon svg {
+    width: 18px;
+    height: 18px;
 }
 
 .post-content .attachment-item {

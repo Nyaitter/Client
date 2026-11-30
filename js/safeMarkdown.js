@@ -69,8 +69,15 @@ export function resolveStandaloneTagName(abbreviation) {
     return matches.length === 1 ? matches[0] : null;
 }
 
-const ATTACH_ELEMENT_PATTERN = /^\[([a-z]{1,6})=([^\]\s]{1,128}?)(?:\s*\/)?\]/;
-const ATTACH_ELEMENT_REGEX = /\[([a-z]{1,6})=([^\]\s]{1,128}?)(?:\s*\/)?\]/g;
+// アタッチメントIDは元のファイル名を含むストレージのキーで、128文字を超えることがある。
+export const ATTACH_ID_MAX_LENGTH = 256;
+const ATTACH_ELEMENT_SOURCE = `\\[([a-z]{1,6})=([^\\]\\s]{1,${ATTACH_ID_MAX_LENGTH}}?)(?:\\s*\\/)?\\]`;
+const ATTACH_ELEMENT_PATTERN = new RegExp(`^${ATTACH_ELEMENT_SOURCE}`);
+const ATTACH_ELEMENT_REGEX = new RegExp(ATTACH_ELEMENT_SOURCE, 'g');
+
+export function createAttachElementRegex() {
+    return new RegExp(ATTACH_ELEMENT_SOURCE, 'g');
+}
 
 // 本文が参照しているアタッチメントのIDを、出現順に重複なく返す。
 export function findAttachReferences(content) {
@@ -316,6 +323,39 @@ function splitTableCells(line) {
     return line.trim().replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
 }
 
+// 段落をアタッチメント要素の位置で分割する。コード内とエスケープされた要素は対象にしない。
+function splitParagraphAtAttachments(text) {
+    const parts = [];
+    let index = 0;
+    let textStart = 0;
+    while (index < text.length) {
+        const char = text[index];
+        if (char === '`') {
+            const close = text.indexOf('`', index + 1);
+            index = close === -1 ? index + 1 : close + 1;
+            continue;
+        }
+        if (char === '\\') {
+            index += 2;
+            continue;
+        }
+        if (char === '[') {
+            const match = ATTACH_ELEMENT_PATTERN.exec(text.slice(index));
+            if (match && resolveStandaloneTagName(match[1]) === 'attach') {
+                if (index > textStart) parts.push({ type: 'text', value: text.slice(textStart, index) });
+                parts.push({ type: 'attach', value: match[0] });
+                index += match[0].length;
+                textStart = index;
+                continue;
+            }
+        }
+        index += 1;
+    }
+    if (parts.length === 0) return null;
+    if (textStart < text.length) parts.push({ type: 'text', value: text.slice(textStart) });
+    return parts;
+}
+
 /**
  * 生HTMLを一切許可しない、投稿・DM用の限定Markdown。
  * 許可記法:
@@ -363,8 +403,23 @@ export function renderLimitedMarkdown(
 
     const flushParagraph = () => {
         if (paragraphLines.length === 0) return;
-        output.push(`<p>${renderInline(paragraphLines.join('\n'))}</p>`);
+        const text = paragraphLines.join('\n');
         paragraphLines.length = 0;
+        // アタッチメントは本文と同じ行に置かず、段落から独立した行として出す。
+        const parts = renderAttachment && !editorSyntax ? splitParagraphAtAttachments(text) : null;
+        if (!parts) {
+            output.push(`<p>${renderInline(text)}</p>`);
+            return;
+        }
+        for (const part of parts) {
+            if (part.type === 'attach') {
+                output.push(renderInline(part.value));
+                continue;
+            }
+            const trimmed = part.value.replace(/^\n+|\n+$/g, '');
+            if (trimmed.trim() === '') continue;
+            output.push(`<p>${renderInline(trimmed)}</p>`);
+        }
     };
 
     for (let index = 0; index < lines.length;) {
