@@ -490,6 +490,71 @@ hr.markdown-hr {
     font-weight: 600;
 }
 
+.markdown-table th:empty::before,
+.markdown-table td:empty::before {
+    content: '\00a0';
+}
+
+.markdown-table-wrapper {
+    -webkit-touch-callout: none;
+}
+
+.markdown-table th.is-drag-source,
+.markdown-table td.is-drag-source {
+    background-color: color-mix(in srgb, var(--primary-color) 18%, transparent);
+}
+
+.markdown-table-drag-line {
+    position: fixed;
+    z-index: 902;
+    background: var(--primary-color);
+    pointer-events: none;
+}
+
+.markdown-table-drag-shade {
+    position: fixed;
+    z-index: 900;
+    background: color-mix(in srgb, var(--primary-color) 12%, transparent);
+    pointer-events: none;
+}
+
+.markdown-table-drag-chip {
+    position: fixed;
+    z-index: 903;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--primary-color);
+    color: #fff;
+    font-size: 0.8rem;
+    line-height: 1.5;
+    pointer-events: none;
+    white-space: nowrap;
+}
+
+.markdown-table-insert-line {
+    position: fixed;
+    z-index: 902;
+    background: var(--primary-color);
+    border-radius: 2px;
+    pointer-events: none;
+}
+
+body.is-table-dragging,
+body.is-table-dragging * {
+    user-select: none !important;
+    -webkit-user-select: none !important;
+}
+
+body.table-drag-rows,
+body.table-drag-rows * {
+    cursor: ns-resize !important;
+}
+
+body.table-drag-cols,
+body.table-drag-cols * {
+    cursor: ew-resize !important;
+}
+
 .markdown-table tr:nth-child(even) td {
     background-color: color-mix(in srgb, var(--bg-color) 40%, transparent);
 }
