@@ -1,5 +1,6 @@
 import { t } from '../modules/i18n.js';
 import { DOM } from '../dom.js';
+import { trackModalOpen, trackModalClose } from '../modules/modalHistory.js';
 import { ICONS } from '../icons.js';
 import { getCurrentUser, getServerClientLimits, setServerClientLimits } from '../state.js';
 
@@ -292,6 +293,7 @@ function showNextAppDialog() {
     const closeDialog = (value) => {
         if (cleanup) cleanup();
         appDialog.modal?.classList.add('hidden');
+        trackModalClose('app-dialog');
         resolve(value);
         showNextAppDialog();
     };
@@ -334,6 +336,7 @@ function showNextAppDialog() {
     appDialog.input?.addEventListener('keydown', onInputKeyDown);
     document.addEventListener('keydown', onKeyDown);
 
+    trackModalOpen('app-dialog', () => onCancel());
     appDialog.modal.classList.remove('hidden');
     if (isPrompt && appDialog.input) {
         appDialog.input.focus();

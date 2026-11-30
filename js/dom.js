@@ -1,6 +1,7 @@
 import { t } from './modules/i18n.js';
 import { mountAppShell } from './appShell.js';
 import { getSafeHttpUrl } from './utils/helpers.js';
+import { trackModalOpen, trackModalClose } from './modules/modalHistory.js';
 
 // DOM がまだ生成されていない場合は自動的にシェルをマウント
 mountAppShell();
@@ -234,9 +235,7 @@ export function openImageModal(sourceUrl, options = {}) {
 
     if (!imageModalOpen) {
         imageModalOpen = true;
-        try {
-            history.pushState({ modal: 'image-preview' }, '');
-        } catch (_) {}
+        trackModalOpen('image-preview', () => closeImageModal({ fromHistory: true }));
     }
     return true;
 }
@@ -250,13 +249,7 @@ export function closeImageModal({ fromHistory = false } = {}) {
 
     if (imageModalOpen) {
         imageModalOpen = false;
-        if (!fromHistory) {
-            try {
-                if (history.state?.modal === 'image-preview') {
-                    history.back();
-                }
-            } catch (_) {}
-        }
+        if (!fromHistory) trackModalClose('image-preview');
     }
 }
 
@@ -313,13 +306,6 @@ document
     .getElementById('mainjs-error-reload-btn')
     ?.addEventListener('click', () => window.location.reload());
 
-
-// ブラウザの戻る操作で閉じる
-window.addEventListener('popstate', (event) => {
-    if (imageModalOpen) {
-        closeImageModal({ fromHistory: true });
-    }
-});
 
 // Escapeキーで閉じる
 window.addEventListener('keydown', (event) => {

@@ -47,6 +47,7 @@ import {
 import { findAttachReferences, resolveStandaloneTagName, createAttachElementRegex } from '../safeMarkdown.js';
 import { isDataSaverEnabled } from './theme.js';
 import { router } from '../router.js';
+import { trackModalOpen, trackModalClose } from './modalHistory.js';
 // The report modal lives in the admin screen bundle, which is loaded on
 // navigation; import it on first use so the timeline does not pay for it.
 const openReportModal = async (...args) => (await import('../screens/adminScreen.js')).openReportModal(...args);
@@ -3827,6 +3828,7 @@ export function openPostModal(replyTo = null, quotingPost = null) {
     modalFormContainer.querySelector('.modal-close-btn')?.addEventListener('click', closePostModal);
     lockPostModalScroll();
     postModal.classList.remove('hidden');
+    trackModalOpen('post', closePostModal);
     document.addEventListener('keydown', handlePostModalKeydown);
     postModal.onclick = event => {
         if (event.target === postModal) closePostModal();
@@ -3843,6 +3845,7 @@ export function closePostModal() {
     const postModal = DOM.postModal;
     if (!postModal || postModal.classList.contains('hidden')) return;
     postModal.classList.add('hidden');
+    trackModalClose('post');
     unlockPostModalScroll();
     postModal.onclick = null;
     document.removeEventListener('keydown', handlePostModalKeydown);
@@ -3972,6 +3975,15 @@ export function applyOptimisticPostToggle(button, postId, { activeClass, account
             if (currentUser && Array.isArray(serverIds)) currentUser[accountField] = serverIds;
         },
     };
+}
+
+function hideEditPostModal() {
+    DOM.editPostModal.classList.add('hidden');
+}
+
+function closeEditPostModal() {
+    hideEditPostModal();
+    trackModalClose('edit-post');
 }
 
 export async function openEditPostModal(postId, onSaved = null) {
@@ -4269,7 +4281,7 @@ export async function openEditPostModal(postId, onSaved = null) {
         DOM.editPostModal.querySelector('#update-post-button').onclick = () =>
             handleUpdatePost(postId, currentAttachments, filesToAdd, Array.from(filesToDelete), onSaved, attachmentOrder);
         DOM.editPostModal.querySelector('.modal-close-btn').onclick = () =>
-            DOM.editPostModal.classList.add('hidden');
+            closeEditPostModal();
 
         DOM.editPostModal.querySelector('.attachment-button').onclick = () => {
             DOM.editPostModal.querySelector('#edit-file-input').click();
@@ -4358,6 +4370,7 @@ export async function openEditPostModal(postId, onSaved = null) {
         };
 
         DOM.editPostModal.classList.remove('hidden');
+        trackModalOpen('edit-post', hideEditPostModal);
         updatePostToolsOverflow(DOM.editPostModalContent);
         if (editPostEditor) {
             autoResizeMarkdownEditor(editPostEditor);
@@ -4447,7 +4460,7 @@ export async function handleUpdatePost(postId, originalAttachments, filesToAdd, 
             replyControl: replyControlValue,
         });
 
-        DOM.editPostModal.classList.add('hidden');
+        closeEditPostModal();
         invalidateTimelinePageCache();
         if (typeof onSaved === 'function') {
             await onSaved();

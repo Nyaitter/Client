@@ -61,6 +61,16 @@ import {
     showLoading,
 } from '../utils/helpers.js';
 import { isDataSaverEnabled } from './theme.js';
+import { trackModalOpen, trackModalClose, trackModalForget } from './modalHistory.js';
+
+function hideDmManageModal() {
+    DOM.dmManageModal?.classList.add('hidden');
+}
+
+function closeDmManageModal() {
+    hideDmManageModal();
+    trackModalClose('dm-manage');
+}
 
 export function createDmRequestId() {
     if (typeof crypto?.randomUUID === 'function') return crypto.randomUUID();
@@ -806,7 +816,8 @@ export async function handleLeaveDm(dmId, onComplete = null) {
 
         invalidateDmCaches(dmId);
         invalidateDmCaches();
-        DOM.dmManageModal?.classList.add('hidden');
+        hideDmManageModal();
+        trackModalForget('dm-manage');
         window.location.hash = '#dm';
         await router();
         if (typeof onComplete === 'function') await onComplete();
@@ -822,7 +833,8 @@ export async function handleDisbandDm(dmId, onComplete = null) {
         await globalThis.NyaitterClientInstance.dm.delete(dmId);
         invalidateDmCaches(dmId);
         invalidateDmCaches();
-        DOM.dmManageModal?.classList.add('hidden');
+        hideDmManageModal();
+        trackModalForget('dm-manage');
         window.location.hash = '#dm';
         await router();
         if (typeof onComplete === 'function') await onComplete();
@@ -1101,10 +1113,11 @@ export async function openDmManageModal(dmId, onComplete = null) {
         });
 
         modal.querySelector('.modal-close-btn')?.addEventListener('click', () => {
-            modal.classList.add('hidden');
+            closeDmManageModal();
         });
 
         modal.classList.remove('hidden');
+        trackModalOpen('dm-manage', closeDmManageModal);
     } catch (e) {
         showAppAlert(e.message || t('dm.manage_show_failed'));
     } finally {
@@ -1170,6 +1183,11 @@ export async function openDmEditModal(dmId, messageId, onComplete = null) {
             </div>
         `;
 
+        const closeEditDmModal = () => {
+            modal.classList.add('hidden');
+            trackModalClose('edit-dm-message');
+        };
+
         const editDmEmojiBtn = content.querySelector('.emoji-pic-button');
         if (editDmEmojiBtn) {
             let editDmPickerInstance = null;
@@ -1222,19 +1240,20 @@ export async function openDmEditModal(dmId, messageId, onComplete = null) {
         content.querySelector('#update-dm-btn')?.addEventListener('click', async () => {
             const updatedText = getMarkdownEditorValue(content.querySelector('#edit-dm-textarea')).trim();
             if (!updatedText) return showAppAlert(t('dm.message_required'));
-            modal.classList.add('hidden');
+            closeEditDmModal();
             await handleUpdateDmMessage(dmId, messageId, updatedText, onComplete);
         });
 
         content.querySelector('.dm-edit-cancel-btn')?.addEventListener('click', () => {
-            modal.classList.add('hidden');
+            closeEditDmModal();
         });
 
         modal.querySelector('.modal-close-btn')?.addEventListener('click', () => {
-            modal.classList.add('hidden');
+            closeEditDmModal();
         });
 
         modal.classList.remove('hidden');
+        trackModalOpen('edit-dm-message', closeEditDmModal);
     } catch (e) {
         showAppAlert(e.message || t('post.edit_load_failed'));
     } finally {
