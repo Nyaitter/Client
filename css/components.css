@@ -1334,6 +1334,7 @@ body.pull-to-refresh-enabled {
     padding: 0.85rem 1rem;
     margin-bottom: 0.5rem;
     position: relative;
+    touch-action: none;
 }
 
 .poll-attachment-preview-header {

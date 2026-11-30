@@ -2982,6 +2982,7 @@ const attachTrayDragWired = new WeakSet();
 function setupAttachTrayDrag(containerEl, { getEditor, resolveDragItem, commitOrder, restoreOrder }) {
     if (!containerEl || attachTrayDragWired.has(containerEl)) return;
     attachTrayDragWired.add(containerEl);
+    containerEl.classList.add('attach-drag-tray');
     const itemSelector = '.file-preview-item, .poll-attachment-preview';
     const findItem = (target) => {
         const item = target instanceof Element ? target.closest(itemSelector) : null;
