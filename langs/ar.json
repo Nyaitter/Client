@@ -14,6 +14,7 @@
   "composer.account_unknown": "مستخدم غير معروف",
   "composer.announcement": "إعلان Nyaitter",
   "composer.attach": "إرفاق ملف",
+  "composer.insert_attachment": "إدراج في النص",
   "composer.create": "إنشاء منشور",
   "composer.destination": "النشر إلى: {name}",
   "composer.emoji": "اختيار رمز تعبيري",

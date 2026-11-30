@@ -553,6 +553,9 @@ function serializeDirectEditorNode(node) {
         if (node.matches('ruby.markdown-ruby, ruby.nyarkdown-ruby, ruby.nyaitter-ime-ruby')) {
             return serializeRubyBase(node);
         }
+        if (node.classList.contains('markdown-attach-block')) {
+            return node.dataset.attachSource || '';
+        }
         if (node.classList.contains('markdown-tip-bubble') || node.classList.contains('nyarkdown-tip-bubble')) {
             return '';
         }
@@ -806,6 +809,30 @@ function scheduleEditorMentionResolution(editor, value) {
         });
 }
 
+const markdownEditorAttachmentProviders = new WeakMap();
+const markdownEditorAttachDropHandlers = new WeakMap();
+
+export const MARKDOWN_ATTACH_DND_TYPE = 'application/x-nyaitter-attach';
+
+// 投稿フォーム側が、エディタ内のアタッチメント要素をどう描くかを登録する。
+export function setMarkdownEditorAttachmentProvider(editor, provider) {
+    if (!(editor instanceof HTMLElement)) return;
+    if (provider) markdownEditorAttachmentProviders.set(editor, provider);
+    else markdownEditorAttachmentProviders.delete(editor);
+}
+
+export function setMarkdownEditorAttachDropHandler(editor, handler) {
+    if (!(editor instanceof HTMLElement)) return;
+    if (handler) markdownEditorAttachDropHandlers.set(editor, handler);
+    else markdownEditorAttachDropHandlers.delete(editor);
+}
+
+function getMarkdownEditorRenderAttachment(editor, forEditor) {
+    const provider = markdownEditorAttachmentProviders.get(editor);
+    if (!provider) return null;
+    return (id, source) => provider(id, source, forEditor);
+}
+
 function renderDirectContentEditor(editor, selection = null) {
     if (!(editor instanceof HTMLElement) || editor._markdownPreviewEnabled) return;
     const value = getMarkdownEditorValue(editor);
@@ -816,6 +843,7 @@ function renderDirectContentEditor(editor, selection = null) {
               editorSyntax: true,
               allowContentDecorations: true,
               codeBlockChrome: false,
+              renderAttachment: getMarkdownEditorRenderAttachment(editor, true),
           })
         : '';
     if (!value) {
@@ -1061,6 +1089,7 @@ export function getMarkdownEditorSourceLength(node) {
         const mentionSource = getRenderedMentionSource(node);
         if (mentionSource !== null) return mentionSource.length;
         if (node.classList.contains('markdown-syntax')) return node.textContent.length;
+        if (node.classList.contains('markdown-attach-block')) return (node.dataset.attachSource || '').length;
         if (node.classList.contains('markdown-tip-bubble') || node.classList.contains('nyarkdown-tip-bubble')) return 0;
         if (node.classList.contains('markdown-editor-emoji')) {
             const id = node.dataset.emojiId || node.querySelector('img.nyaitter-emoji')?.dataset.emojiId || '';
@@ -1234,6 +1263,24 @@ export function getMarkdownEditorSourceSegments(root) {
                     } : {}),
                 });
                 currentPosition += 1;
+                return;
+            }
+
+            if (node.classList.contains('markdown-attach-block')) {
+                const sourceText = node.dataset.attachSource || '';
+                const parent = node.parentNode;
+                const index = parent ? Array.from(parent.childNodes).indexOf(node) : -1;
+                if (parent && index >= 0 && sourceText) {
+                    segments.push({
+                        node,
+                        start: currentPosition,
+                        end: currentPosition + sourceText.length,
+                        length: sourceText.length,
+                        boundaryBefore: { container: parent, offset: index },
+                        boundaryAfter: { container: parent, offset: index + 1 },
+                    });
+                }
+                currentPosition += sourceText.length;
                 return;
             }
 
@@ -1617,6 +1664,7 @@ export function toggleMarkdownEditorPreview(editor) {
                       allowMarkdown: true,
                       editorSyntax: false,
                       allowContentDecorations: true,
+                      renderAttachment: getMarkdownEditorRenderAttachment(editor, false),
                   })
                 : '';
         } else {
@@ -1778,6 +1826,7 @@ export function updateMarkdownEditorPreview(
                   allowMarkdown: true,
                   editorSyntax: !published,
                   allowContentDecorations: true,
+                  renderAttachment: getMarkdownEditorRenderAttachment(editor, !published),
               })
             : '';
     }
@@ -2216,6 +2265,36 @@ export function attachMarkdownContentEditor(editor) {
                     event.preventDefault();
                 }
             }, { passive: false });
+            editor.addEventListener('click', (event) => {
+                if (!editor.isContentEditable) return;
+                const block = event.target instanceof Element
+                    ? event.target.closest('.markdown-attach-block')
+                    : null;
+                if (!block || !editor.contains(block)) return;
+                editor.dispatchEvent(new CustomEvent('nyaitter-attach-action', {
+                    bubbles: true,
+                    detail: { id: block.dataset.attachId || '', block },
+                }));
+            });
+            editor.addEventListener('dragover', (event) => {
+                if (!markdownEditorAttachDropHandlers.has(editor)) return;
+                if (!event.dataTransfer?.types?.includes(MARKDOWN_ATTACH_DND_TYPE)) return;
+                event.preventDefault();
+                event.dataTransfer.dropEffect = 'copy';
+                const range = document.caretRangeFromPoint?.(event.clientX, event.clientY);
+                if (range && editor.contains(range.startContainer)) {
+                    const selection = window.getSelection?.();
+                    selection?.removeAllRanges();
+                    selection?.addRange(range);
+                }
+            });
+            editor.addEventListener('drop', (event) => {
+                const handler = markdownEditorAttachDropHandlers.get(editor);
+                if (!handler) return;
+                if (!event.dataTransfer?.types?.includes(MARKDOWN_ATTACH_DND_TYPE)) return;
+                event.preventDefault();
+                handler(event);
+            });
         }
         renderDirectContentEditor(editor, { start: getMarkdownEditorValue(editor).length, end: getMarkdownEditorValue(editor).length });
         autoResizeMarkdownEditor(editor);

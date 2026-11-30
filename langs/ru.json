@@ -14,6 +14,7 @@
   "composer.account_unknown": "Неизвестный пользователь",
   "composer.announcement": "Объявление Nyaitter",
   "composer.attach": "Прикрепить файл",
+  "composer.insert_attachment": "Вставить в текст",
   "composer.create": "Создать пост",
   "composer.destination": "Опубликовать в: {name}",
   "composer.emoji": "Выбрать эмодзи",
