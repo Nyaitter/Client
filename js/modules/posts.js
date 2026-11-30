@@ -34,12 +34,14 @@ import {
     getMarkdownEditorValue,
     setMarkdownEditorValue,
     insertMarkdownEditorText,
+    insertMarkdownEditorBlockText,
+    getPageZoom,
     setupMarkdownEditorPreviewButton,
     setMarkdownEditorAttachmentProvider,
     setMarkdownEditorAttachDropHandler,
     MARKDOWN_ATTACH_DND_TYPE,
 } from './editor.js';
-import { findAttachReferences, resolveStandaloneTagName } from '../safeMarkdown.js';
+import { findAttachReferences, resolveStandaloneTagName, createAttachElementRegex } from '../safeMarkdown.js';
 import { isDataSaverEnabled } from './theme.js';
 import { router } from '../router.js';
 // The report modal lives in the admin screen bundle, which is loaded on
@@ -2539,23 +2541,13 @@ function setupComposerAttach(container, editor) {
         });
     };
     setMarkdownEditorAttachDropHandler(editor, dropInsert);
-    if (editor instanceof HTMLTextAreaElement) {
-        editor.addEventListener('dragover', (event) => {
-            if (event.dataTransfer?.types?.includes(MARKDOWN_ATTACH_DND_TYPE)) event.preventDefault();
-        });
-        editor.addEventListener('drop', (event) => {
-            if (!event.dataTransfer?.types?.includes(MARKDOWN_ATTACH_DND_TYPE)) return;
-            event.preventDefault();
-            dropInsert();
-        });
-    }
     editor.addEventListener('input', () => syncAttachTray(container, editor));
     editor.addEventListener('nyaitter-attach-action', (event) => {
         const id = event.detail?.id || '';
         const block = event.detail?.block;
         const file = getSelectedFiles().find((entry) => entry._attachId === id);
         if (!file || !block) return;
-        openAttachActionBar(block, {
+        openAttachSettings(block, {
             masked: Boolean(file._nyaitterMask),
             onToggleMask: () => {
                 file._nyaitterMask = !file._nyaitterMask;
@@ -2722,7 +2714,19 @@ function attachElementSource(id) {
     return `[attach=${id} /]`;
 }
 
+// 画像のプレビューは blob: が CSP の img-src に含まれないため、トレイと同じ data URL で出す。
+function ensureAttachPreviewDataUrl(file) {
+    if (!file.type?.startsWith('image/') || file._previewDataUrl || file._previewDataUrlLoading) return;
+    file._previewDataUrlLoading = true;
+    const reader = new FileReader();
+    reader.onload = (e) => { file._previewDataUrl = e.target.result; };
+    reader.onerror = () => { file._previewDataUrlLoading = false; };
+    reader.readAsDataURL(file);
+}
+
 function getAttachFilePreviewUrl(file) {
+    ensureAttachPreviewDataUrl(file);
+    if (file._previewDataUrl) return file._previewDataUrl;
     if (!file._previewUrl) file._previewUrl = URL.createObjectURL(file);
     return file._previewUrl;
 }
@@ -2801,8 +2805,7 @@ async function insertAttachItem(container, editor, dragItem, { asUserId = null, 
         } else {
             id = await ensureFileAttachId(dragItem.file, asUserId);
         }
-        editor.focus();
-        insertMarkdownEditorText(editor, attachElementSource(id));
+        insertMarkdownEditorBlockText(editor, attachElementSource(id));
         if (typeof onInserted === 'function') onInserted(id);
         syncAttachTray(container, editor);
     } catch (error) {
@@ -2813,7 +2816,7 @@ async function insertAttachItem(container, editor, dragItem, { asUserId = null, 
 
 function removeAttachElements(editor, id) {
     const value = getMarkdownEditorValue(editor);
-    const pattern = /\[([a-z]{1,6})=([^\]\s]{1,128}?)(?:\s*\/)?\]/g;
+    const pattern = createAttachElementRegex();
     let next = '';
     let lastIndex = 0;
     let changed = false;
@@ -2828,54 +2831,70 @@ function removeAttachElements(editor, id) {
     setMarkdownEditorValue(editor, next);
 }
 
-let attachActionBar = null;
-let attachActionDismiss = null;
+let attachSettingsPopover = null;
+let attachSettingsDismiss = null;
 
-function closeAttachActionBar() {
-    attachActionBar?.remove();
-    attachActionBar = null;
-    if (attachActionDismiss) {
-        document.removeEventListener('pointerdown', attachActionDismiss, true);
-        document.removeEventListener('keydown', attachActionDismiss, true);
-        attachActionDismiss = null;
+function closeAttachSettings() {
+    attachSettingsPopover?.remove();
+    attachSettingsPopover = null;
+    if (attachSettingsDismiss) {
+        document.removeEventListener('pointerdown', attachSettingsDismiss, true);
+        document.removeEventListener('keydown', attachSettingsDismiss, true);
+        attachSettingsDismiss = null;
     }
 }
 
-// 本文中のアタッチメントから、トレイと同じ操作を出す。
-function openAttachActionBar(anchor, { masked, onToggleMask, onRemove }) {
-    closeAttachActionBar();
-    const bar = document.createElement('div');
-    bar.className = 'attach-action-bar';
+// 本文中のアタッチメントの設定を、タップ1回で直接開く。
+function openAttachSettings(anchor, { masked, onToggleMask, onRemove }) {
+    closeAttachSettings();
+    const popover = document.createElement('div');
+    popover.className = 'attach-settings-popover';
     const maskButton = document.createElement('button');
     maskButton.type = 'button';
-    maskButton.className = `file-preview-mask${masked ? ' active' : ''}`;
-    maskButton.title = t('composer.mask');
-    maskButton.innerHTML = ICONS.eyeOff;
+    maskButton.className = `attach-settings-item attach-settings-mask${masked ? ' active' : ''}`;
+    maskButton.setAttribute('aria-pressed', String(Boolean(masked)));
+    const maskIcon = document.createElement('span');
+    maskIcon.className = 'attach-settings-icon';
+    maskIcon.innerHTML = ICONS.eyeOff;
+    const maskLabel = document.createElement('span');
+    maskLabel.textContent = t('composer.mask');
+    maskButton.append(maskIcon, maskLabel);
     maskButton.addEventListener('click', () => {
-        closeAttachActionBar();
+        closeAttachSettings();
         onToggleMask();
     });
     const removeButton = document.createElement('button');
     removeButton.type = 'button';
-    removeButton.className = 'file-preview-remove';
-    removeButton.textContent = '×';
+    removeButton.className = 'attach-settings-item attach-settings-remove';
+    const removeLabel = document.createElement('span');
+    removeLabel.textContent = t('post.delete');
+    removeButton.append(removeLabel);
     removeButton.addEventListener('click', () => {
-        closeAttachActionBar();
+        closeAttachSettings();
         onRemove();
     });
-    bar.append(maskButton, removeButton);
-    document.body.appendChild(bar);
+    popover.append(maskButton, removeButton);
+    document.body.appendChild(popover);
+    const zoom = getPageZoom();
     const rect = anchor.getBoundingClientRect();
-    bar.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - bar.offsetWidth - 8))}px`;
-    bar.style.top = `${Math.max(8, rect.top - bar.offsetHeight - 8)}px`;
-    attachActionBar = bar;
-    attachActionDismiss = (event) => {
-        if (event.type === 'keydown' && event.key !== 'Escape') return;
-        if (event.type === 'pointerdown' && bar.contains(event.target)) return;
-        closeAttachActionBar();
+    const layoutRect = {
+        left: rect.left / zoom,
+        top: rect.top / zoom,
+        bottom: rect.bottom / zoom,
     };
-    document.addEventListener('pointerdown', attachActionDismiss, true);
-    document.addEventListener('keydown', attachActionDismiss, true);
+    popover.style.left = `${Math.max(8, Math.min(layoutRect.left, window.innerWidth - popover.offsetWidth - 8))}px`;
+    const below = layoutRect.bottom + 8;
+    popover.style.top = below + popover.offsetHeight <= window.innerHeight
+        ? `${below}px`
+        : `${Math.max(8, layoutRect.top - popover.offsetHeight - 8)}px`;
+    attachSettingsPopover = popover;
+    attachSettingsDismiss = (event) => {
+        if (event.type === 'keydown' && event.key !== 'Escape') return;
+        if (event.type === 'pointerdown' && popover.contains(event.target)) return;
+        closeAttachSettings();
+    };
+    document.addEventListener('pointerdown', attachSettingsDismiss, true);
+    document.addEventListener('keydown', attachSettingsDismiss, true);
 }
 
 export async function handleFileSelection(event, container, { append = false } = {}) {
@@ -2929,6 +2948,7 @@ function renderSelectedFilePreviews(container) {
         if (file.type.startsWith('image/')) {
             const reader = new FileReader();
             reader.onload = (e) => {
+                file._previewDataUrl = e.target.result;
                 previewItem.innerHTML = `<img src="${e.target.result}" alt="${escapeHTML(file.name)}"><button class="file-preview-mask ${file._nyaitterMask ? 'active' : ''}" data-index="${index}" title="${t('composer.mask')}">${ICONS.eyeOff}</button>${insertButton}<button class="file-preview-remove" data-index="${index}">×</button>`;
                 previewContainer.appendChild(previewItem);
                 syncTray();
@@ -3569,16 +3589,6 @@ export async function openEditPostModal(postId, onSaved = null) {
                 void insertAttachItem(DOM.editPostModalContent, editPostEditor, dragItem, { onInserted: () => updatePreview() });
             };
             setMarkdownEditorAttachDropHandler(editPostEditor, editDropInsert);
-            if (editPostEditor instanceof HTMLTextAreaElement) {
-                editPostEditor.addEventListener('dragover', (event) => {
-                    if (event.dataTransfer?.types?.includes(MARKDOWN_ATTACH_DND_TYPE)) event.preventDefault();
-                });
-                editPostEditor.addEventListener('drop', (event) => {
-                    if (!event.dataTransfer?.types?.includes(MARKDOWN_ATTACH_DND_TYPE)) return;
-                    event.preventDefault();
-                    editDropInsert();
-                });
-            }
             editPostEditor.addEventListener('input', () => syncAttachTray(DOM.editPostModalContent, editPostEditor));
             editPostEditor.addEventListener('nyaitter-attach-action', (event) => {
                 const id = event.detail?.id || '';
@@ -3588,7 +3598,7 @@ export async function openEditPostModal(postId, onSaved = null) {
                     (a) => String(a.id) === id && !filesToDelete.has(a.id) && !filesToDelete.has(String(a.id)),
                 );
                 if (attachment) {
-                    openAttachActionBar(block, {
+                    openAttachSettings(block, {
                         masked: Boolean(attachment.mask),
                         onToggleMask: () => {
                             attachment.mask = !attachment.mask;
@@ -3605,7 +3615,7 @@ export async function openEditPostModal(postId, onSaved = null) {
                 }
                 const file = filesToAdd.find((entry) => entry._attachId === id);
                 if (!file) return;
-                openAttachActionBar(block, {
+                openAttachSettings(block, {
                     masked: Boolean(file._nyaitterMask),
                     onToggleMask: () => {
                         file._nyaitterMask = !file._nyaitterMask;
@@ -3649,6 +3659,7 @@ export async function openEditPostModal(postId, onSaved = null) {
 
         DOM.editPostModal.querySelector('#edit-file-input').onchange = (e) => {
             const files = Array.from(e.target.files);
+            files.forEach((file) => ensureAttachPreviewDataUrl(file));
             filesToAdd.push(...files);
             updatePreview();
         };

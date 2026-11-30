@@ -827,6 +827,156 @@ export function setMarkdownEditorAttachDropHandler(editor, handler) {
     else markdownEditorAttachDropHandlers.delete(editor);
 }
 
+let attachDropIndicator = null;
+
+// 画面の表示倍率。座標の換算に使う。
+export function getPageZoom() {
+    const root = document.documentElement;
+    const width = root?.offsetWidth || 0;
+    return width > 0 ? root.getBoundingClientRect().width / width : 1;
+}
+
+function hideAttachDropIndicator() {
+    if (attachDropIndicator) attachDropIndicator.style.display = 'none';
+}
+
+// ドラッグ中の落下位置を、キャレットの矩形に合わせた線で示す。
+function showAttachDropIndicator(range) {
+    let rect = range.getBoundingClientRect?.();
+    if (!rect || (rect.height === 0 && rect.top === 0 && rect.left === 0)) {
+        const node = range.startContainer;
+        const element = node instanceof Element ? node : node.parentElement;
+        const block = element?.closest('p, div, li, h1, h2, h3, h4, h5, h6, blockquote') || element;
+        if (!block) {
+            hideAttachDropIndicator();
+            return;
+        }
+        const blockRect = block.getBoundingClientRect();
+        rect = { left: blockRect.left, top: blockRect.top, height: blockRect.height || 16 };
+    }
+    if (!attachDropIndicator) {
+        attachDropIndicator = document.createElement('div');
+        attachDropIndicator.className = 'markdown-attach-drop-indicator';
+        document.body.appendChild(attachDropIndicator);
+    }
+    const zoom = getPageZoom();
+    attachDropIndicator.style.left = `${(rect.left - 1) / zoom}px`;
+    attachDropIndicator.style.top = `${rect.top / zoom}px`;
+    attachDropIndicator.style.height = `${Math.max(rect.height, 16) / zoom}px`;
+    attachDropIndicator.style.display = 'block';
+}
+
+document.addEventListener('dragend', hideAttachDropIndicator);
+document.addEventListener('drop', hideAttachDropIndicator);
+
+// テキストエリアは座標からキャレット位置を取れないため、同じ見た目の透明な写しで受ける。
+const textareaAttachDropEditors = new WeakSet();
+
+function setupTextareaAttachDrop(editor) {
+    if (textareaAttachDropEditors.has(editor)) return;
+    textareaAttachDropEditors.add(editor);
+    let mirror = null;
+    const cleanup = () => {
+        mirror?.remove();
+        mirror = null;
+        hideAttachDropIndicator();
+    };
+    const offsetFromPoint = (event) => {
+        if (!mirror) return null;
+        const range = document.caretRangeFromPoint?.(event.clientX, event.clientY);
+        if (!range || !mirror.contains(range.startContainer)) return null;
+        showAttachDropIndicator(range);
+        if (range.startContainer.nodeType === Node.TEXT_NODE) return range.startOffset;
+        return range.startOffset === 0 ? 0 : editor.value.length;
+    };
+    editor.addEventListener('dragenter', (event) => {
+        if (!markdownEditorAttachDropHandlers.has(editor)) return;
+        if (!event.dataTransfer?.types?.includes(MARKDOWN_ATTACH_DND_TYPE)) return;
+        event.preventDefault();
+        if (mirror) return;
+        const rect = editor.getBoundingClientRect();
+        const zoom = getPageZoom();
+        const style = window.getComputedStyle(editor);
+        mirror = document.createElement('div');
+        mirror.className = 'markdown-attach-drop-mirror';
+        Object.assign(mirror.style, {
+            left: `${rect.left / zoom}px`,
+            top: `${rect.top / zoom}px`,
+            width: `${rect.width / zoom}px`,
+            height: `${rect.height / zoom}px`,
+            fontFamily: style.fontFamily,
+            fontSize: style.fontSize,
+            fontWeight: style.fontWeight,
+            lineHeight: style.lineHeight,
+            letterSpacing: style.letterSpacing,
+            padding: style.padding,
+            borderWidth: style.borderWidth,
+            whiteSpace: 'pre-wrap',
+            overflowWrap: style.overflowWrap,
+            wordBreak: style.wordBreak,
+        });
+        const inner = document.createElement('div');
+        inner.style.transform = `translate(${-editor.scrollLeft}px, ${-editor.scrollTop}px)`;
+        inner.textContent = editor.value.endsWith('\n') ? `${editor.value} ` : editor.value;
+        mirror.appendChild(inner);
+        document.body.appendChild(mirror);
+        mirror.addEventListener('dragover', (dragoverEvent) => {
+            dragoverEvent.preventDefault();
+            dragoverEvent.dataTransfer.dropEffect = 'copy';
+            offsetFromPoint(dragoverEvent);
+        });
+        mirror.addEventListener('dragleave', (leaveEvent) => {
+            if (!mirror.contains(leaveEvent.relatedTarget)) cleanup();
+        });
+        mirror.addEventListener('drop', (dropEvent) => {
+            const handler = markdownEditorAttachDropHandlers.get(editor);
+            if (!handler) {
+                cleanup();
+                return;
+            }
+            dropEvent.preventDefault();
+            const offset = offsetFromPoint(dropEvent);
+            cleanup();
+            if (offset !== null) {
+                editor.focus();
+                editor.setSelectionRange(offset, offset);
+            }
+            handler(dropEvent);
+        });
+    });
+    document.addEventListener('dragend', cleanup);
+}
+
+// 挿入する要素が前後のテキストと同じ行にならないよう、必要な側へ改行を足して挿入する。
+function buildOwnLineInsertion(current, text, start, end) {
+    const before = start > 0 && current[start - 1] !== '\n' ? '\n' : '';
+    const after = end < current.length && current[end] !== '\n' ? '\n' : '';
+    return {
+        text: `${before}${text}${after}`,
+        caret: start + before.length + text.length + after.length,
+    };
+}
+
+export function insertMarkdownEditorBlockText(editor, value) {
+    if (!(editor instanceof HTMLElement) || !value) return;
+    const text = String(value);
+    editor.focus();
+    if (isContentEditableEditor(editor)) {
+        const { start, end } = getContentEditableSelection(editor);
+        const insertion = buildOwnLineInsertion(getMarkdownEditorValue(editor), text, start, end);
+        replaceMarkdownEditorRange(editor, insertion.text, start, end, 'end');
+        setContentEditableSelection(editor, insertion.caret, insertion.caret);
+        return;
+    }
+    if (!(editor instanceof HTMLTextAreaElement)) return;
+    const start = editor.selectionStart ?? editor.value.length;
+    const end = editor.selectionEnd ?? start;
+    const insertion = buildOwnLineInsertion(editor.value, text, start, end);
+    editor.setRangeText(insertion.text, start, end, 'end');
+    editor.setSelectionRange(insertion.caret, insertion.caret);
+    editor.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
 function getMarkdownEditorRenderAttachment(editor, forEditor) {
     const provider = markdownEditorAttachmentProviders.get(editor);
     if (!provider) return null;
@@ -2265,12 +2415,14 @@ export function attachMarkdownContentEditor(editor) {
                     event.preventDefault();
                 }
             }, { passive: false });
-            editor.addEventListener('click', (event) => {
+            editor.addEventListener('pointerdown', (event) => {
                 if (!editor.isContentEditable) return;
+                if (event.button !== undefined && event.button !== 0) return;
                 const block = event.target instanceof Element
                     ? event.target.closest('.markdown-attach-block')
                     : null;
                 if (!block || !editor.contains(block)) return;
+                // 1回のタップで設定を直接開く。
                 editor.dispatchEvent(new CustomEvent('nyaitter-attach-action', {
                     bubbles: true,
                     detail: { id: block.dataset.attachId || '', block },
@@ -2286,13 +2438,26 @@ export function attachMarkdownContentEditor(editor) {
                     const selection = window.getSelection?.();
                     selection?.removeAllRanges();
                     selection?.addRange(range);
+                    showAttachDropIndicator(range);
                 }
+            });
+            editor.addEventListener('dragleave', (event) => {
+                if (!editor.contains(event.relatedTarget)) hideAttachDropIndicator();
             });
             editor.addEventListener('drop', (event) => {
                 const handler = markdownEditorAttachDropHandlers.get(editor);
+                hideAttachDropIndicator();
                 if (!handler) return;
                 if (!event.dataTransfer?.types?.includes(MARKDOWN_ATTACH_DND_TYPE)) return;
                 event.preventDefault();
+                // フォーカスで選択位置が失われないよう、落下位置を取り直してから挿入する。
+                editor.focus();
+                const range = document.caretRangeFromPoint?.(event.clientX, event.clientY);
+                if (range && editor.contains(range.startContainer)) {
+                    const selection = window.getSelection?.();
+                    selection?.removeAllRanges();
+                    selection?.addRange(range);
+                }
                 handler(event);
             });
         }
@@ -2303,6 +2468,7 @@ export function attachMarkdownContentEditor(editor) {
     }
     if (!(editor instanceof HTMLTextAreaElement)) return editor;
     if (!useNyaitterEditor) {
+        setupTextareaAttachDrop(editor);
         editor.addEventListener('input', () => autoResizeMarkdownEditor(editor));
         editor.addEventListener('focus', () => autoResizeMarkdownEditor(editor));
         editor.addEventListener('paste', (event) => handleMarkdownEditorPaste(editor, event));
@@ -2317,6 +2483,7 @@ export function attachMarkdownContentEditor(editor) {
         return editor;
     }
     editor.dataset.markdownContentEditor = 'true';
+    setupTextareaAttachDrop(editor);
     editor.spellcheck = true;
     ensureGlobalSelectionChangeListener();
 

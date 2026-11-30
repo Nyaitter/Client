@@ -5,7 +5,7 @@ import {
     decodeHtmlEntities,
     getSafeHttpUrl,
 } from '../utils/helpers.js';
-import { renderLimitedMarkdown, resolveBracketTagName, isBracketCloseTagFor, resolveStandaloneTagName } from '../safeMarkdown.js';
+import { renderLimitedMarkdown, resolveBracketTagName, isBracketCloseTagFor, resolveStandaloneTagName, ATTACH_ID_MAX_LENGTH } from '../safeMarkdown.js';
 
 // ルート直下絶対パス (/emoji/...) ではなく、このモジュール (js/modules/) からの
 // 相対で解決する。プロキシ配下のパス接頭辞を保つ。
@@ -398,7 +398,7 @@ export function renderNyarkDown(
     if (!allowMarkdown) {
         // アタッチメントは投稿でのみ解決する。それ以外の表示では要素ごと取り除く。
         const strippedText = normalizedText.replace(
-            /\[([a-z]{1,6})=([^\]\s]{1,128}?)(?:\s*\/)?\]/g,
+            new RegExp(`\\[([a-z]{1,6})=([^\\]\\s]{1,${ATTACH_ID_MAX_LENGTH}}?)(?:\\s*\\/)?\\]`, 'g'),
             (match, name, _id, offset, whole) => (
                 resolveStandaloneTagName(name) === 'attach' && !isEscapedDecorationStart(whole, offset)
                     ? ''

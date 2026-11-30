@@ -490,8 +490,31 @@ kbd.markdown-kbd {
 
 .markdown-attach-block {
     display: inline-block;
+    width: 100%;
     margin: 0.4em 0;
     cursor: pointer;
+}
+
+.markdown-attach-drop-indicator {
+    position: fixed;
+    width: 2px;
+    border-radius: 1px;
+    background: var(--primary-color);
+    box-shadow: 0 0 0 1px var(--primary-color);
+    pointer-events: none;
+    z-index: 1300;
+    display: none;
+}
+
+.markdown-attach-drop-mirror {
+    position: fixed;
+    box-sizing: border-box;
+    overflow: hidden;
+    opacity: 0;
+    z-index: 900;
+    border-style: solid;
+    border-color: transparent;
+    background: transparent;
 }
 
 .markdown-attach-block .markdown-attach-media {
