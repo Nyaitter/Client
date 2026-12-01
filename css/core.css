@@ -244,6 +244,16 @@ em-emoji-picker {
     height: auto;
 }
 
+/* ロゴは画像のため fill/stroke が効かない。--logo-color に合わせる。 */
+.nyaitter-logo-image {
+    filter: grayscale(1) brightness(0);
+}
+
+body.dark .nyaitter-logo-image,
+[data-theme='dark'] .nyaitter-logo-image {
+    filter: grayscale(1) brightness(0) invert(1);
+}
+
 #left-nav.sidebar-overflow-open {
     z-index: 500;
 }
