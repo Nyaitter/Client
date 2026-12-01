@@ -1634,7 +1634,7 @@
   "realtime.guest_failed": "تعذر الاتصال بمكالمة الضيف.",
   "router.error_title": "خطأ",
   "router.load_error": "حدث خطأ أثناء تحميل الصفحة.",
-  "safemarkdown.spoiler_label": "إظهار المفسد",
+  "nyarkdown.spoiler_label": "إظهار المفسد",
   "share.url_failed": "تعذر إنشاء رابط مشاركة.",
   "share.copied": "تم النسخ",
   "theme.refresh_release": "حرّر للتحديث",

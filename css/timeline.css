@@ -707,8 +707,7 @@
     cursor: pointer;
 }
 
-.post-content-decoration,
-.nyarkdown-decoration {
+.post-content-decoration {
     width: fit-content;
     max-width: 100%;
     overflow-wrap: anywhere;

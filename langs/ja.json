@@ -1644,7 +1644,7 @@
   "userinvite.no_match": "一致するユーザーがいません。",
   "router.error_title": "エラー",
   "router.load_error": "ページの読み込み中にエラーが発生しました。",
-  "safemarkdown.spoiler_label": "ネタバレを表示",
+  "nyarkdown.spoiler_label": "ネタバレを表示",
   "share.url_failed": "共有URLを作成できません。",
   "share.copied": "コピーしました",
   "calls.invalid_kind": "通話の種類が正しくありません。",

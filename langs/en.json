@@ -1644,7 +1644,7 @@
   "userinvite.no_match": "No matching users.",
   "router.error_title": "Error",
   "router.load_error": "An error occurred while loading the page.",
-  "safemarkdown.spoiler_label": "Show spoiler",
+  "nyarkdown.spoiler_label": "Show spoiler",
   "share.url_failed": "Could not create a share URL.",
   "share.copied": "Copied",
   "calls.invalid_kind": "Invalid call type.",

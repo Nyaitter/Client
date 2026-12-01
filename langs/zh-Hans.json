@@ -1634,7 +1634,7 @@
   "realtime.guest_failed": "无法连接访客通话。",
   "router.error_title": "错误",
   "router.load_error": "加载页面时发生错误。",
-  "safemarkdown.spoiler_label": "显示剧透",
+  "nyarkdown.spoiler_label": "显示剧透",
   "share.url_failed": "无法创建共享 URL。",
   "share.copied": "已复制",
   "theme.refresh_release": "松开刷新",

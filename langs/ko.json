@@ -1634,7 +1634,7 @@
   "realtime.guest_failed": "게스트 통화에 연결할 수 없습니다.",
   "router.error_title": "오류",
   "router.load_error": "페이지를 불러오는 중 오류가 발생했습니다.",
-  "safemarkdown.spoiler_label": "스포일러 표시",
+  "nyarkdown.spoiler_label": "스포일러 표시",
   "share.url_failed": "공유 URL을 만들 수 없습니다.",
   "share.copied": "복사했습니다",
   "theme.refresh_release": "놓으면 새로고침",

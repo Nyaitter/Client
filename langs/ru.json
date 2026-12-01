@@ -1634,7 +1634,7 @@
   "realtime.guest_failed": "Не удалось подключиться к гостевому звонку.",
   "router.error_title": "Ошибка",
   "router.load_error": "При загрузке страницы произошла ошибка.",
-  "safemarkdown.spoiler_label": "Показать спойлер",
+  "nyarkdown.spoiler_label": "Показать спойлер",
   "share.url_failed": "Не удалось создать ссылку для обмена.",
   "share.copied": "Скопировано",
   "theme.refresh_release": "Отпустите, чтобы обновить",
