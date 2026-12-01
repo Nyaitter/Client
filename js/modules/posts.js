@@ -1593,15 +1593,6 @@ function togglePostScheduleMenu(container) {
     document.addEventListener('pointerdown', handler, true);
 }
 
-function syncPostToolsWrap(container) {
-    const row = container?.querySelector('.post-form-tools-row');
-    const group = row?.querySelector('.post-tools-right-group');
-    if (!row || !group) return;
-    const rowTop = row.getBoundingClientRect().top;
-    const wrapped = group.getBoundingClientRect().top > rowTop + 1;
-    group.classList.toggle('post-tools-right-wrap', wrapped);
-}
-
 export function updatePostToolsOverflow(container) {
     if (!container) return;
     const actions = container.querySelector('.post-form-actions');
@@ -1623,14 +1614,12 @@ export function updatePostToolsOverflow(container) {
     const availableWidth = actions.clientWidth || container.clientWidth || 0;
 
     if (availableWidth > 0) {
-        const isOverflowing = actions.scrollWidth > actions.clientWidth + 1 || availableWidth < totalRequired;
-        if (isOverflowing) {
+        if (availableWidth < totalRequired) {
             actions.classList.add('post-form-stacked');
         } else if (availableWidth >= totalRequired + 10) {
             actions.classList.remove('post-form-stacked');
         }
     }
-    syncPostToolsWrap(container);
 }
 
 export function setupPostToolsOverflowObserver(container) {
@@ -1904,8 +1893,7 @@ function setPostingGroup(container, group = null, { locked = false } = {}) {
     }
     const tools = container.querySelector('.post-form-tools-row');
     const rightGroup = tools?.querySelector('.post-tools-right-group');
-    // 右寄せツール群は常にひとまとまりとして扱う。折り返した場合だけ
-    // updatePostToolsOverflow 側で左寄せに切り替える。
+    // 右寄せツール群は常にひとまとまりとして扱い、右寄せのままにする。
     rightGroup?.classList.add('post-tools-right-start');
     updatePostToolsOverflow(container);
 }
