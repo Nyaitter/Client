@@ -497,6 +497,10 @@ body[data-active-screen="settings-screen"] #content-area { flex: 1; min-height: 
     width: 120px;
 }
 
+.settings-toast-duration-hover {
+    pointer-events: none;
+}
+
 .settings-resource-links {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));

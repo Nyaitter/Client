@@ -692,7 +692,7 @@ export async function showSettingsScreen(
                     <div class="settings-toast-duration-row">
                         <input type="number" id="setting-toast-duration" class="nui-input" step="any">
                         <span>-</span>
-                        <input type="number" id="setting-toast-duration-hover" class="nui-input" step="any" readonly tabindex="-1">
+                        <span id="setting-toast-duration-hover" class="nui-input settings-toast-duration-hover"></span>
                         <span>${t('helpers.unit_seconds')}</span>
                     </div>
                 </section>
@@ -817,10 +817,10 @@ export async function showSettingsScreen(
     document.getElementById('setting-large-post-display').value =
         normalizeLargePostDisplay(getCurrentUser().settings?.large_post_display);
     const toastDurationInput = document.getElementById('setting-toast-duration');
-    const toastDurationHoverInput = document.getElementById('setting-toast-duration-hover');
+    const toastDurationHover = document.getElementById('setting-toast-duration-hover');
     const syncToastDurationHover = () => {
-        if (toastDurationHoverInput) {
-            toastDurationHoverInput.value = Number((normalizeToastDurationSeconds(toastDurationInput?.value) * 2).toFixed(2));
+        if (toastDurationHover) {
+            toastDurationHover.textContent = String(Number((normalizeToastDurationSeconds(toastDurationInput?.value) * 2).toFixed(2)));
         }
     };
     if (toastDurationInput) {
