@@ -2597,8 +2597,8 @@ export function setupMarkdownEditorPreviewButton(container, editor) {
         decorationButton.title = t('editor.decorations');
         decorationButton.setAttribute('aria-label', t('editor.decorations'));
         decorationButton.addEventListener('pointerdown', (event) => event.preventDefault());
-        decorationButton.addEventListener('click', () => {
-            toggleMarkdownSyntaxPanel(editor, decorationButton);
+        decorationButton.addEventListener('click', (event) => {
+            toggleMarkdownSyntaxPanel(editor, decorationButton, event);
         });
         const existingImeButton = container.querySelector('.nyaitter-ime-button');
         if (existingImeButton) {
@@ -3724,6 +3724,7 @@ let markdownSyntaxPanel = null;
 let markdownSyntaxPanelEditor = null;
 let markdownSyntaxPanelSelection = null;
 let markdownSyntaxPanelAnchor = null;
+let markdownSyntaxPanelPoint = null;
 let markdownSyntaxPanelViewportWidth = null;
 let markdownSyntaxPanelKeyboardScroll = false;
 let markdownSyntaxPanelTab = 'text';
@@ -4095,67 +4096,11 @@ function restoreMarkdownEditorSelection(editor, selection) {
     }
 }
 
-// テキストエリアはキャレットの座標を直接取れないため、同じ見た目の写しで測る。
-function getTextareaSyntaxPanelCaretRect(editor, offset) {
-    const rect = editor.getBoundingClientRect();
-    if (rect.height === 0) return null;
-    const zoom = getPageZoom();
-    const style = window.getComputedStyle(editor);
-    const mirror = document.createElement('div');
-    Object.assign(mirror.style, {
-        position: 'fixed',
-        left: `${rect.left / zoom}px`,
-        top: `${rect.top / zoom}px`,
-        width: `${rect.width / zoom}px`,
-        height: `${rect.height / zoom}px`,
-        fontFamily: style.fontFamily,
-        fontSize: style.fontSize,
-        fontWeight: style.fontWeight,
-        lineHeight: style.lineHeight,
-        letterSpacing: style.letterSpacing,
-        padding: style.padding,
-        borderWidth: style.borderWidth,
-        whiteSpace: 'pre-wrap',
-        overflowWrap: style.overflowWrap,
-        wordBreak: style.wordBreak,
-        boxSizing: 'border-box',
-        overflow: 'hidden',
-        visibility: 'hidden',
-        pointerEvents: 'none',
-    });
-    const inner = document.createElement('div');
-    inner.style.transform = `translate(${-editor.scrollLeft}px, ${-editor.scrollTop}px)`;
-    inner.appendChild(document.createTextNode(editor.value.slice(0, offset)));
-    const marker = document.createElement('span');
-    marker.textContent = '\u200B';
-    inner.appendChild(marker);
-    mirror.appendChild(inner);
-    document.body.appendChild(mirror);
-    const markerRect = marker.getBoundingClientRect();
-    mirror.remove();
-    return markerRect.height > 0 ? markerRect : null;
-}
-
-// パネルを出す基準の矩形。カーソル位置が取れればカーソル、取れなければボタン。
+// パネルを出す基準の矩形。ボタンを押したポインタの位置、取れなければボタン。
 function getMarkdownSyntaxPanelTargetRect() {
-    const editor = markdownSyntaxPanelEditor;
-    const selection = markdownSyntaxPanelSelection;
-    if (editor && selection) {
-        const root = isContentEditableEditor(editor)
-            ? editor
-            : getMarkdownEditorPreview(editor);
-        if (root) {
-            if (selection.end > selection.start) {
-                const rects = getMarkdownEditorSelectionRects(root, selection.start, selection.end);
-                if (rects.length > 0) return rects[0];
-            }
-            const caret = getMarkdownEditorCaretRect(root, selection.start);
-            if (caret && caret.height > 0) return caret;
-        }
-        if (editor instanceof HTMLTextAreaElement) {
-            const rect = getTextareaSyntaxPanelCaretRect(editor, selection.start);
-            if (rect) return rect;
-        }
+    const point = markdownSyntaxPanelPoint;
+    if (point) {
+        return { left: point.x, top: point.y, right: point.x, bottom: point.y, width: 0, height: 0 };
     }
     return markdownSyntaxPanelAnchor?.getBoundingClientRect() || null;
 }
@@ -4168,7 +4113,7 @@ function positionMarkdownSyntaxPanel() {
     const panelWidth = Math.min(320, window.innerWidth - 16);
     markdownSyntaxPanel.style.width = `${panelWidth}px`;
     // パネルの寸法はレイアウト上の値で返るため、画面上の実寸へ直してから
-    // カーソルの矩形（画面上の座標）と突き合わせる。
+    // ポインタの座標（画面上の値）と突き合わせる。
     const panelDisplayWidth = panelWidth * zoom;
     const panelDisplayHeight = markdownSyntaxPanel.offsetHeight * zoom;
     const left = Math.max(8, Math.min(targetRect.left, window.innerWidth - panelDisplayWidth - 8));
@@ -4186,11 +4131,12 @@ function hideMarkdownSyntaxPanel() {
     markdownSyntaxPanelEditor = null;
     markdownSyntaxPanelSelection = null;
     markdownSyntaxPanelAnchor = null;
+    markdownSyntaxPanelPoint = null;
     markdownSyntaxPanelViewportWidth = null;
     markdownSyntaxPanelKeyboardScroll = false;
 }
 
-function toggleMarkdownSyntaxPanel(editor, anchor) {
+function toggleMarkdownSyntaxPanel(editor, anchor, event = null) {
     const panel = ensureMarkdownSyntaxPanel();
     if (!panel.hidden && markdownSyntaxPanelEditor === editor) {
         hideMarkdownSyntaxPanel();
@@ -4199,6 +4145,10 @@ function toggleMarkdownSyntaxPanel(editor, anchor) {
     markdownSyntaxPanelEditor = editor;
     markdownSyntaxPanelSelection = getMarkdownEditorSelectionSnapshot(editor);
     markdownSyntaxPanelAnchor = anchor;
+    // キーボードで開いた場合は座標が (0, 0) になるため、そのときはボタン基準に倒す。
+    markdownSyntaxPanelPoint = event && (event.clientX !== 0 || event.clientY !== 0)
+        ? { x: event.clientX, y: event.clientY }
+        : null;
     markdownSyntaxPanelViewportWidth = window.innerWidth;
     markdownSyntaxPanelKeyboardScroll = false;
     panel.hidden = false;
