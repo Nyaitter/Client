@@ -29,6 +29,7 @@
     const RELOAD_GUARD_KEY = 'nyaitter-client-boot-reloaded';
     const ALWAYS_LATEST_KEY = 'nyaitter-always-latest';
     const LATEST_FORMAL_KEY = 'nyaitter-latest-formal-version';
+    const CURRENT_VERSION_KEY = 'nyaitter-current-version';
     const SW_READY_TIMEOUT_MS = 10000;
     const VERSION_CHECK_TIMEOUT_MS = 4000;
     const NAP_CDN_BASE = 'https://cdn.nyaitter.jp';
@@ -251,6 +252,14 @@
         } catch (_) {}
     }
 
+    // 使用中の版の控え。版の記録は Cache Storage にもあるが、そちらが
+    // ブラウザの都合で消えても版を特定できるよう、こちらにも残す。
+    function rememberCurrentVersion(versionId) {
+        try {
+            if (versionId) window.localStorage.setItem(CURRENT_VERSION_KEY, String(versionId));
+        } catch (_) {}
+    }
+
     async function fetchLatestAndStore(page) {
         const PHASE_COUNT = 3;
         let phaseIndex = 0;
@@ -300,6 +309,7 @@
             setBootProgress(1);
             await page.activate(result.versionId);
             rememberLatestFormal(result.versionId);
+            rememberCurrentVersion(result.versionId);
             return true;
         } catch (_) {
             setBootStatus('');
@@ -349,6 +359,7 @@
                     rememberLatestFormal(latestFormal.id);
                     if (stored.length > 1 && stored.includes(latestFormal.id)) {
                         await page.activate(latestFormal.id);
+                        rememberCurrentVersion(latestFormal.id);
                     } else if (!stored.includes(latestFormal.id)) {
                         // 起動は保存済みの版で行い、新しい正式版は裏で格納する。
                         // 格納した版は次回の起動時に有効化される。
@@ -357,10 +368,12 @@
                 } else {
                     // 版の確認が時間内に終わらないときも、保存済みの版で起動する。
                     // 確認済みの最新版が格納済みなら、確認を待たずに有効化する。
+                    // 既に格納済みの版は、裏で取得し直さない。
                     const knownLatest = readKnownLatestFormal();
                     if (knownLatest && stored.length > 1 && stored.includes(knownLatest)) {
                         await page.activate(knownLatest);
-                    } else {
+                        rememberCurrentVersion(knownLatest);
+                    } else if (!knownLatest || !stored.includes(knownLatest)) {
                         storeLatestInBackground(page);
                     }
                 }

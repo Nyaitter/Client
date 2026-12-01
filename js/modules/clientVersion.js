@@ -13,6 +13,23 @@ let switching = false;
 let listView = null;
 
 const ALWAYS_LATEST_KEY = 'nyaitter-always-latest';
+const CURRENT_VERSION_KEY = 'nyaitter-current-version';
+
+// 使用中の版の控え。Cache Storage 側の記録が消えても版を特定できるよう、
+// こちらにも残す。
+function readCurrentVersionMirror() {
+    try {
+        return window.localStorage.getItem(CURRENT_VERSION_KEY) || '';
+    } catch (_) {
+        return '';
+    }
+}
+
+function writeCurrentVersionMirror(versionId) {
+    try {
+        if (versionId) window.localStorage.setItem(CURRENT_VERSION_KEY, String(versionId));
+    } catch (_) {}
+}
 
 function readAlwaysLatest() {
     try {
@@ -66,15 +83,24 @@ async function getCurrentVersionCandidates() {
             if (recorded) candidates.push(recorded);
         }
     } catch (_) {}
+    let stored = [];
     try {
         const prefix = page.cacheName('');
         const keys = await caches.keys();
         for (const key of keys) {
             if (!key.startsWith(prefix)) continue;
             const id = key.slice(prefix.length);
-            if (id && !candidates.includes(id)) candidates.push(id);
+            if (id) stored.push(id);
         }
     } catch (_) {}
+    // 控えは、保存済みの中にある版を指すときだけ列挙より前に置く。
+    const mirrored = readCurrentVersionMirror();
+    if (mirrored && !candidates.includes(mirrored) && (stored.includes(mirrored) || !stored.length)) {
+        candidates.push(mirrored);
+    }
+    for (const id of stored) {
+        if (!candidates.includes(id)) candidates.push(id);
+    }
     return candidates;
 }
 
@@ -228,6 +254,7 @@ async function switchToVersion(entry) {
         });
         if (row) row.style.setProperty('--version-progress', '100%');
         await page.activate(version.versionId);
+        writeCurrentVersionMirror(version.versionId);
         setStatus(t('settings.client.switched'));
         window.setTimeout(() => window.location.reload(), RELOAD_DELAY_MS);
     } catch (_) {
@@ -315,6 +342,7 @@ async function runLoad({ announce = false } = {}) {
         } catch (_) {}
         currentId = pickCurrent() || candidates[0];
     }
+    if (currentId) writeCurrentVersionMirror(currentId);
     const formal = entries.filter((entry) => !entry.tag);
     const latestEntry = formal.length ? formal[formal.length - 1] : null;
     listView = {
