@@ -1634,7 +1634,7 @@
   "realtime.guest_failed": "Não foi possível conectar à chamada de convidado.",
   "router.error_title": "Erro",
   "router.load_error": "Ocorreu um erro ao carregar a página.",
-  "safemarkdown.spoiler_label": "Mostrar spoiler",
+  "nyarkdown.spoiler_label": "Mostrar spoiler",
   "share.url_failed": "Não foi possível criar uma URL de compartilhamento.",
   "share.copied": "Copiado",
   "theme.refresh_release": "Solte para atualizar",

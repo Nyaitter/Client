@@ -5,7 +5,7 @@ import { detectCodeLanguage, isLikelyCode } from './codeLanguage.js';
 import { getCachedUser, getCachedUserByHandleId } from './cache.js';
 import { applyServerInputLimits, scheduleNextFrame } from '../utils/helpers.js';
 import { ICONS } from '../icons.js';
-import { createAttachElementRegex, resolveStandaloneTagName } from '../safeMarkdown.js';
+import { createAttachElementRegex, resolveStandaloneTagName } from './nyarkdown.js';
 
 let nyaitterImeReadyPromise = null;
 let nyaitterIme = null;

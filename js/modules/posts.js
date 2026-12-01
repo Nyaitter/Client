@@ -44,7 +44,7 @@ import {
     cancelMarkdownAttachDrop,
     MARKDOWN_ATTACH_DND_TYPE,
 } from './editor.js';
-import { findAttachReferences, resolveStandaloneTagName, createAttachElementRegex } from '../safeMarkdown.js';
+import { findAttachReferences, resolveStandaloneTagName, createAttachElementRegex } from './nyarkdown.js';
 import { isDataSaverEnabled } from './theme.js';
 import { router } from '../router.js';
 import { trackModalOpen, trackModalClose } from './modalHistory.js';

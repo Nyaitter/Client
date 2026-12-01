@@ -1634,7 +1634,7 @@
   "realtime.guest_failed": "Impossible de se connecter à l'appel invité.",
   "router.error_title": "Erreur",
   "router.load_error": "Une erreur s'est produite lors du chargement de la page.",
-  "safemarkdown.spoiler_label": "Afficher le spoiler",
+  "nyarkdown.spoiler_label": "Afficher le spoiler",
   "share.url_failed": "Impossible de créer une URL de partage.",
   "share.copied": "Copié",
   "theme.refresh_release": "Relâchez pour actualiser",

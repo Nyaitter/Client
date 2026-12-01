@@ -1634,7 +1634,7 @@
   "realtime.guest_failed": "Es konnte keine Verbindung zum Gastanruf hergestellt werden.",
   "router.error_title": "Fehler",
   "router.load_error": "Beim Laden der Seite ist ein Fehler aufgetreten.",
-  "safemarkdown.spoiler_label": "Spoiler anzeigen",
+  "nyarkdown.spoiler_label": "Spoiler anzeigen",
   "share.url_failed": "Es konnte keine Teilen-URL erstellt werden.",
   "share.copied": "Kopiert",
   "theme.refresh_release": "Loslassen zum Aktualisieren",

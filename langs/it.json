@@ -1634,7 +1634,7 @@
   "realtime.guest_failed": "Impossibile connettersi alla chiamata ospite.",
   "router.error_title": "Errore",
   "router.load_error": "Si è verificato un errore durante il caricamento della pagina.",
-  "safemarkdown.spoiler_label": "Mostra spoiler",
+  "nyarkdown.spoiler_label": "Mostra spoiler",
   "share.url_failed": "Impossibile creare un URL di condivisione.",
   "share.copied": "Copiato",
   "theme.refresh_release": "Rilascia per aggiornare",

@@ -140,6 +140,24 @@
             });
     }
 
+    // CSS失敗はアプリ起動を妨げない。
+    async function loadNyarkdownCss() {
+        const urls = await libraryUrls('nyaitter/nyarkdown', 'dist/nyarkdown.css');
+        if (!urls.length) return;
+        return new Promise((resolve) => {
+            const link = document.createElement('link');
+            link.rel = 'stylesheet';
+            link.href = urls[0];
+            link.onload = () => resolve();
+            link.onerror = () => {
+                link.remove();
+                console.warn('[nyarkdown]', lt('bootstrap.load_failed', { src: link.href }));
+                resolve();
+            };
+            document.head.appendChild(link);
+        });
+    }
+
     function loadAppStylesheets() {
         for (const path of APP_STYLESHEETS) {
             const link = document.createElement('link');
@@ -358,6 +376,7 @@
                 globalThis.NyaitterClientInstance = client;
             })
             .then(() => loadNyaitterUi())
+            .then(() => loadNyarkdownCss())
             .then(() => loadScript('./login.js'))
             .then(() => import('./js/main.js'));
     }

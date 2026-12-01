@@ -20,6 +20,10 @@
     {
       "name": "nyaitter/nap",
       "version": "dd01dc8dec601160cb16cb820524cac8616b9dfe127ee78bd5751162948e80af"
+    },
+    {
+      "name": "nyaitter/nyarkdown",
+      "version": "5d9cbce418481db8bdcbb80a1ebd3a3364901fc6f77d27946f26c0089074f20d"
     }
   ]
 }

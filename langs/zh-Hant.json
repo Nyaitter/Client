@@ -1644,7 +1644,7 @@
   "userinvite.no_match": "沒有符合的使用者。",
   "router.error_title": "錯誤",
   "router.load_error": "載入頁面時發生錯誤。",
-  "safemarkdown.spoiler_label": "顯示劇透",
+  "nyarkdown.spoiler_label": "顯示劇透",
   "share.url_failed": "無法建立共享 URL。",
   "share.copied": "已複製",
   "calls.invalid_kind": "通話型別不正確。",
