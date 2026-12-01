@@ -268,6 +268,7 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
                 userCache: getAllUsersCache(),
                 isDirectReply,
                 metricsPromise,
+                clampHeight: true,
             });
 
             if (!postEl) return null;
