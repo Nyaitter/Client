@@ -1703,5 +1703,18 @@
   "nyarkdown.alert_tip": "تلميح",
   "nyarkdown.alert_important": "مهم",
   "nyarkdown.alert_warning": "تحذير",
-  "nyarkdown.alert_caution": "تنبيه"
+  "nyarkdown.alert_caution": "تنبيه",
+  "editor.syntax_tab_auto": "تزيين تلقائي",
+  "editor.auto_readability": "جعله أسهل للقراءة",
+  "editor.auto_desc_readability": "فواصل وتأكيد لقراءة أسهل",
+  "editor.auto_attention": "جعله لافتًا",
+  "editor.auto_desc_attention": "التميز بتزيين جريء",
+  "editor.auto_emphasis": "إبراز الأجزاء المهمة",
+  "editor.auto_desc_emphasis": "تمييز الكلمات المهمة",
+  "editor.auto_soft": "تلطيف الأجواء",
+  "editor.auto_desc_soft": "ألوان هادئة ولمسات خفيفة",
+  "editor.auto_visibility": "تحسين الوضوح",
+  "editor.auto_desc_visibility": "نص أكبر وأوضح",
+  "editor.auto_applying": "جارٍ التزيين…",
+  "editor.auto_failed": "تعذر تزيين النص"
 }

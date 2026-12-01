@@ -2,6 +2,7 @@ import { createNyarkDownRenderer } from '../../nap_modules/nyaitter/nyarkdown/di
 
 export {
     findAttachReferences,
+    resolveBracketTagName,
     resolveStandaloneTagName,
     createAttachElementRegex,
     attachNyarkDownAnimation,

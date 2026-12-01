@@ -3,9 +3,9 @@ import { getCurrentUser } from '../state.js';
 import { customEmojiPromise, renderNyarkDown } from './nyarkdown.js';
 import { detectCodeLanguage, isLikelyCode } from './codeLanguage.js';
 import { getCachedUser, getCachedUserByHandleId } from './cache.js';
-import { applyServerInputLimits, scheduleNextFrame } from '../utils/helpers.js';
+import { applyServerInputLimits, scheduleNextFrame, showToast } from '../utils/helpers.js';
 import { ICONS } from '../icons.js';
-import { createAttachElementRegex, resolveStandaloneTagName } from './nyarkdown.js';
+import { createAttachElementRegex, resolveBracketTagName, resolveStandaloneTagName } from './nyarkdown.js';
 
 let nyaitterImeReadyPromise = null;
 let nyaitterIme = null;
@@ -3226,6 +3226,15 @@ const MARKDOWN_SYNTAX_TABS = [
     { id: 'placement', icon: 'poll' },
     { id: 'block', icon: 'post' },
     { id: 'animation', icon: 'activity' },
+    { id: 'auto', icon: 'sparkles' },
+];
+
+const AUTO_DECORATION_DIRECTIONS = [
+    { id: 'readability', prompt: '本文を読みやすく装飾してください。改行と強調を使って、内容の区切りが目で追いやすいようにしてください。' },
+    { id: 'attention', prompt: '本文が目を引くように装飾してください。目立つ色や大きさ、動きのある装飾を使って、最初に目が向くようにしてください。' },
+    { id: 'emphasis', prompt: '本文の大事な部分を強調してください。重要な言葉や数字にだけ装飾を使い、それ以外は控えめにしてください。' },
+    { id: 'soft', prompt: '本文を柔らかい雰囲気に装飾してください。穏やかな色と控えめな装飾で、優しい印象にしてください。' },
+    { id: 'visibility', prompt: '本文の視認性を高めてください。文字を大きめにし、はっきりした色と太さで、離れたところからでも読めるようにしてください。' },
 ];
 
 const MARKDOWN_SYNTAX_ITEMS = [
@@ -3472,6 +3481,97 @@ function startMarkdownSyntaxPreview(item) {
     return true;
 }
 
+function buildAutoDecorationsList() {
+    return MARKDOWN_SYNTAX_ITEMS.map((item) => ({ name: item.id, format: item.example }));
+}
+
+// 返ってきた本文から、解決できない括弧コードを取り除く。コードの中は触らない。
+function stripUnknownBracketCodes(text) {
+    const stripSegment = (segment) => segment
+        .split(/(`[^`\n]{1,500}`)/g)
+        .map((part, index) => {
+            if (index % 2 === 1) return part;
+            return part.replace(/\[(?:\/([a-z]{1,8})|([a-z]{1,8})(?:=[^\]\r\n]{1,64})?(?:\s*\/)?)\](?!\()/gi, (match, closeName, openName) => {
+                const name = closeName || openName;
+                if (!name) return match;
+                return resolveBracketTagName(name) || resolveStandaloneTagName(name) ? match : '';
+            });
+        })
+        .join('');
+    return String(text || '')
+        .split(/(```[\s\S]*?(?:```|$))/g)
+        .map((part, index) => (index % 2 === 1 ? part : stripSegment(part)))
+        .join('');
+}
+
+const autoDecorateUndoBound = new WeakSet();
+
+function registerAutoDecorateUndo(editor, before, after) {
+    editor._autoDecorateUndo = { before, after };
+    if (autoDecorateUndoBound.has(editor)) return;
+    autoDecorateUndoBound.add(editor);
+    editor.addEventListener('keydown', (event) => {
+        const snapshot = editor._autoDecorateUndo;
+        if (!snapshot || !(event.ctrlKey || event.metaKey)) return;
+        const key = String(event.key || '').toLowerCase();
+        const current = getMarkdownEditorValue(editor);
+        if (key === 'z' && !event.shiftKey && current === snapshot.after) {
+            event.preventDefault();
+            applyMarkdownEditorReplacement(editor, 0, current.length, snapshot.before, snapshot.before.length, snapshot.before.length);
+        } else if (((key === 'z' && event.shiftKey) || key === 'y') && current === snapshot.before) {
+            event.preventDefault();
+            applyMarkdownEditorReplacement(editor, 0, current.length, snapshot.after, snapshot.after.length, snapshot.after.length);
+        }
+    });
+    editor.addEventListener('input', () => {
+        const snapshot = editor._autoDecorateUndo;
+        if (!snapshot) return;
+        const current = getMarkdownEditorValue(editor);
+        if (current !== snapshot.before && current !== snapshot.after) delete editor._autoDecorateUndo;
+    });
+}
+
+let autoDecorating = false;
+
+async function applyAutoDecoration(editor, directionId) {
+    if (autoDecorating) return;
+    const direction = AUTO_DECORATION_DIRECTIONS.find((entry) => entry.id === directionId);
+    if (!direction) return;
+    if (editor._markdownPreviewEnabled) toggleMarkdownEditorPreview(editor);
+    if (editor._markdownEditPreviewEnabled) toggleMarkdownEditorEditPreview(editor);
+    const source = getMarkdownEditorValue(editor);
+    if (!source.trim()) {
+        hideMarkdownSyntaxPanel();
+        return;
+    }
+    const panel = markdownSyntaxPanel;
+    const status = panel?.querySelector('.markdown-auto-status');
+    autoDecorating = true;
+    panel?.classList.add('is-auto-applying');
+    if (status) status.hidden = false;
+    try {
+        const client = globalThis.NyaitterClientInstance;
+        if (!client?.decorations) throw new Error('unavailable');
+        const result = await client.decorations.decorate({
+            text: source,
+            direction: direction.prompt,
+            decorations: buildAutoDecorationsList(),
+        });
+        const decorated = stripUnknownBracketCodes(String(result?.text || ''));
+        if (!decorated.trim()) throw new Error('empty');
+        hideMarkdownSyntaxPanel();
+        applyMarkdownEditorReplacement(editor, 0, source.length, decorated, decorated.length, decorated.length);
+        registerAutoDecorateUndo(editor, source, decorated);
+        editor.focus();
+    } catch (_) {
+        showToast(t('editor.auto_failed'));
+    } finally {
+        autoDecorating = false;
+        panel?.classList.remove('is-auto-applying');
+        if (status) status.hidden = true;
+    }
+}
+
 function ensureMarkdownSyntaxPanel() {
     if (markdownSyntaxPanel) return markdownSyntaxPanel;
     const panel = document.createElement('div');
@@ -3512,6 +3612,29 @@ function ensureMarkdownSyntaxPanel() {
         }
         panel.appendChild(list);
     }
+    const autoList = panel.querySelector('.markdown-syntax-list[data-tab="auto"]');
+    if (autoList) {
+        for (const direction of AUTO_DECORATION_DIRECTIONS) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'markdown-auto-item';
+            button.dataset.autoDirection = direction.id;
+            const name = document.createElement('span');
+            name.className = 'markdown-auto-name';
+            name.textContent = t(`editor.auto_${direction.id}`);
+            const description = document.createElement('span');
+            description.className = 'markdown-auto-description';
+            description.textContent = t(`editor.auto_desc_${direction.id}`);
+            button.appendChild(name);
+            button.appendChild(description);
+            autoList.appendChild(button);
+        }
+        const status = document.createElement('div');
+        status.className = 'markdown-auto-status';
+        status.hidden = true;
+        status.textContent = t('editor.auto_applying');
+        autoList.appendChild(status);
+    }
     setMarkdownSyntaxPanelTab(panel, markdownSyntaxPanelTab);
     panel.addEventListener('mousedown', (event) => event.preventDefault());
     panel.addEventListener('click', (event) => {
@@ -3519,6 +3642,11 @@ function ensureMarkdownSyntaxPanel() {
         if (tabButton) {
             endMarkdownSyntaxPreview();
             setMarkdownSyntaxPanelTab(panel, tabButton.dataset.tab);
+            return;
+        }
+        const autoButton = event.target.closest('[data-auto-direction]');
+        if (autoButton) {
+            if (markdownSyntaxPanelEditor) void applyAutoDecoration(markdownSyntaxPanelEditor, autoButton.dataset.autoDirection);
             return;
         }
         const button = event.target.closest('button');

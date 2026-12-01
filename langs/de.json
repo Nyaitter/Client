@@ -1703,5 +1703,18 @@
   "nyarkdown.alert_tip": "Tipp",
   "nyarkdown.alert_important": "Wichtig",
   "nyarkdown.alert_warning": "Warnung",
-  "nyarkdown.alert_caution": "Achtung"
+  "nyarkdown.alert_caution": "Achtung",
+  "editor.syntax_tab_auto": "Automatisch verzieren",
+  "editor.auto_readability": "Lesbarer machen",
+  "editor.auto_desc_readability": "Abschnitte und Betonung für leichtes Lesen",
+  "editor.auto_attention": "Auffällig machen",
+  "editor.auto_desc_attention": "Mit kräftigen Verzierungen hervorstechen",
+  "editor.auto_emphasis": "Wichtiges betonen",
+  "editor.auto_desc_emphasis": "Die entscheidenden Wörter hervorheben",
+  "editor.auto_soft": "Weicher wirken lassen",
+  "editor.auto_desc_soft": "Sanfte Farben und leichte Akzente",
+  "editor.auto_visibility": "Sichtbarkeit verbessern",
+  "editor.auto_desc_visibility": "Größerer, klarerer Text",
+  "editor.auto_applying": "Wird verziert…",
+  "editor.auto_failed": "Der Text konnte nicht verziert werden"
 }

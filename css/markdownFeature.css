@@ -964,6 +964,44 @@ body.table-drag-cols * {
     display: none;
 }
 
+.markdown-auto-item {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    width: 100%;
+    padding: 7px 8px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-color);
+    text-align: left;
+    cursor: pointer;
+}
+
+.markdown-auto-item:hover {
+    background: var(--bg-color);
+}
+
+.markdown-auto-name {
+    font-weight: 600;
+}
+
+.markdown-auto-description {
+    font-size: 0.85em;
+    color: var(--secondary-text-color);
+}
+
+.markdown-auto-status {
+    padding: 8px;
+    color: var(--secondary-text-color);
+}
+
+.markdown-syntax-panel.is-auto-applying .markdown-auto-item {
+    opacity: 0.5;
+    pointer-events: none;
+}
+
 .markdown-edit-preview-parent {
     position: relative;
 }

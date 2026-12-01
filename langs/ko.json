@@ -1703,5 +1703,18 @@
   "nyarkdown.alert_tip": "팁",
   "nyarkdown.alert_important": "중요",
   "nyarkdown.alert_warning": "경고",
-  "nyarkdown.alert_caution": "주의"
+  "nyarkdown.alert_caution": "주의",
+  "editor.syntax_tab_auto": "자동 꾸미기",
+  "editor.auto_readability": "읽기 쉽게",
+  "editor.auto_desc_readability": "구분과 강조로 읽기 쉽게 만들기",
+  "editor.auto_attention": "눈에 띄게",
+  "editor.auto_desc_attention": "눈에 띄는 꾸미기로 끌어당기기",
+  "editor.auto_emphasis": "중요한 부분 강조",
+  "editor.auto_desc_emphasis": "중요한 단어를 돋보이게 하기",
+  "editor.auto_soft": "부드러운 분위기",
+  "editor.auto_desc_soft": "잔잔한 색감으로 감싸기",
+  "editor.auto_visibility": "잘 보이게",
+  "editor.auto_desc_visibility": "글자를 크고 또렷하게",
+  "editor.auto_applying": "꾸미는 중…",
+  "editor.auto_failed": "꾸미지 못했습니다"
 }

@@ -1703,5 +1703,18 @@
   "nyarkdown.alert_tip": "Consejo",
   "nyarkdown.alert_important": "Importante",
   "nyarkdown.alert_warning": "Advertencia",
-  "nyarkdown.alert_caution": "Precaución"
+  "nyarkdown.alert_caution": "Precaución",
+  "editor.syntax_tab_auto": "Decoración automática",
+  "editor.auto_readability": "Hacerlo más legible",
+  "editor.auto_desc_readability": "Pausas y énfasis para leer mejor",
+  "editor.auto_attention": "Hacerlo llamativo",
+  "editor.auto_desc_attention": "Destacar con decoraciones intensas",
+  "editor.auto_emphasis": "Resaltar lo importante",
+  "editor.auto_desc_emphasis": "Destacar las palabras que importan",
+  "editor.auto_soft": "Suavizar el ambiente",
+  "editor.auto_desc_soft": "Colores suaves y toques ligeros",
+  "editor.auto_visibility": "Mejorar la visibilidad",
+  "editor.auto_desc_visibility": "Texto más grande y claro",
+  "editor.auto_applying": "Decorando…",
+  "editor.auto_failed": "No se pudo decorar el texto"
 }

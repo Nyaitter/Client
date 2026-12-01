@@ -49,3 +49,4 @@ export { SystemAPI } from './api/SystemAPI.js';
 export { NyaitterAuthAPI } from './api/NyaitterAuthAPI.js';
 export { ExtensionsAPI } from './api/ExtensionsAPI.js';
 export { TranslateAPI } from './api/TranslateAPI.js';
+export { DecorationsAPI } from './api/DecorationsAPI.js';
