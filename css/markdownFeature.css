@@ -911,7 +911,7 @@ body.table-drag-cols * {
 
 .markdown-syntax-panel {
     position: fixed;
-    z-index: 901;
+    z-index: 1300;
     overflow: hidden;
     user-select: none;
     -webkit-touch-callout: none;
