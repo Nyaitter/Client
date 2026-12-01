@@ -2392,20 +2392,6 @@ function syncEditPreviewBackdropGeometry(editor, backdrop) {
     backdrop.style.top = `${(editorRect.top - parentRect.top) / zoom}px`;
     const editorWidth = editorRect.width / zoom;
     const editorHeight = editorRect.height / zoom;
-    // 段落の間隔を前面ソースの行の高さに合わせる。
-    const textWalker = document.createTreeWalker(backdrop, NodeFilter.SHOW_TEXT);
-    const firstText = textWalker.nextNode();
-    if (firstText) {
-        const range = document.createRange();
-        range.selectNodeContents(firstText);
-        const lineRects = range.getClientRects();
-        if (lineRects.length > 1) {
-            backdrop.style.setProperty(
-                '--ep-line-gap',
-                `${(lineRects[1].top - lineRects[0].top) / zoom}px`,
-            );
-        }
-    }
     // 表示領域は、ソースとプレビューの大きい方に合わせる。
     backdrop.style.width = `${editorWidth}px`;
     backdrop.style.height = 'auto';
