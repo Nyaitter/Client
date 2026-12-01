@@ -1705,19 +1705,6 @@ function replaceMarkdownEditorRange(editor, replacement, start, end, selectionMo
     editor.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
-function enforceDirectEditorMaxLength(editor) {
-    const limit = editor.getAttribute('maxlength');
-    if (limit === null) return;
-    const maxLength = Number(limit);
-    if (!Number.isInteger(maxLength) || maxLength < 0) return;
-    const value = getMarkdownEditorValue(editor);
-    if (value.length <= maxLength) return;
-    const selection = getContentEditableSelection(editor);
-    editor.textContent = value.slice(0, maxLength);
-    const caret = Math.min(selection.start, maxLength);
-    setContentEditableSelection(editor, caret);
-}
-
 export function getMarkdownEditorPreview(editor) {
     return editor?.parentElement?.querySelector?.('.markdown-editor-preview') || null;
 }
@@ -3105,7 +3092,6 @@ export function attachMarkdownContentEditor(editor) {
             });
             editor.addEventListener('input', () => {
                 const tableCtx = getEditorTableContext(editor);
-                if (!tableCtx) enforceDirectEditorMaxLength(editor);
                 if (!editor._markdownEditorCompositionActive) {
                     const pending = editor._directEditorBeforeInput;
                     let selection =

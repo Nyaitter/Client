@@ -7,6 +7,7 @@ export {
     createAttachElementRegex,
     attachNyarkDownAnimation,
     observeNyarkDownVisibility,
+    countEffectiveCharacters,
 } from '../../nap_modules/nyaitter/nyarkdown/dist/index.js';
 import { getCurrentUser } from '../state.js';
 import { ICONS } from '../icons.js';

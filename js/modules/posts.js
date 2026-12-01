@@ -44,7 +44,7 @@ import {
     cancelMarkdownAttachDrop,
     MARKDOWN_ATTACH_DND_TYPE,
 } from './editor.js';
-import { findAttachReferences, resolveStandaloneTagName, createAttachElementRegex } from './nyarkdown.js';
+import { findAttachReferences, resolveStandaloneTagName, createAttachElementRegex, countEffectiveCharacters } from './nyarkdown.js';
 import { isDataSaverEnabled } from './theme.js';
 import { router } from '../router.js';
 import { trackModalOpen, trackModalClose } from './modalHistory.js';
@@ -70,6 +70,8 @@ import {
     copyTextToClipboard,
     renderGroupBadgesElement,
     getGroupIconUrl,
+    getServerClientLimits,
+    normalizeClientInputRange,
 } from '../utils/helpers.js';
 import { positionElementRelativeToAnchor } from '../utils/viewport.js';
 
@@ -1444,6 +1446,28 @@ function updatePostScheduleButton(container) {
     if (submitButton && !submitButton.disabled) {
         submitButton.textContent = active ? t('composer.schedule') : t('composer.submit');
     }
+    updatePostLimitIndicator(container);
+}
+
+// ポストボタンのアウトラインに制限に対する使用割合を示し、
+// 残りが1割以下になったらボタンの文字列を残り文字数へ変える。
+function updatePostLimitIndicator(container) {
+    const button = container?.querySelector('#post-submit-button');
+    if (!button) return;
+    const range = normalizeClientInputRange(getServerClientLimits()?.input?.post_content_length);
+    if (!range?.max) return;
+    const editor = container.querySelector('#post-content');
+    const used = countEffectiveCharacters(editor ? getMarkdownEditorValue(editor) : '');
+    const remaining = range.max - used;
+    button.style.setProperty(
+        '--post-limit-progress',
+        String(Math.min(1, Math.max(0, used / range.max))),
+    );
+    button.classList.toggle('post-limit-over', remaining < 0);
+    if (button.disabled) return;
+    button.textContent = remaining <= range.max / 10
+        ? String(remaining)
+        : (container._scheduledAt ? t('composer.schedule') : t('composer.submit'));
 }
 
 function renderPostScheduleMenu(container) {
@@ -2742,13 +2766,15 @@ export function attachPostFormListeners(container, onPostSuccess = null) {
         });
         setupMarkdownEditorPreviewButton(container, editor);
         setupComposerAttach(container, editor);
+        editor.addEventListener('input', () => updatePostLimitIndicator(container));
+        updatePostLimitIndicator(container);
         if (isComposerDraftTarget(container)) {
             editor.addEventListener('input', () => scheduleComposerDraftSave(container));
             window.addEventListener('pagehide', () => {
                 void saveComposerDraft(container);
             });
             container._composerDraftInitialized = true;
-            void restoreComposerDraft(container);
+            void restoreComposerDraft(container).then(() => updatePostLimitIndicator(container));
         }
     }
 
@@ -3756,6 +3782,7 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
             button.disabled = false;
             button.textContent = t('composer.submit');
         }
+        updatePostLimitIndicator(container);
         showLoading(false);
     }
 }
