@@ -2339,6 +2339,7 @@ export function toggleMarkdownEditorPreview(editor) {
                       allowMarkdown: true,
                       editorSyntax: false,
                       allowContentDecorations: true,
+                      allowAnimations: true,
                       renderAttachment: getMarkdownEditorRenderAttachment(editor, false),
                   })
                 : '';
@@ -2442,6 +2443,7 @@ function updateMarkdownEditPreviewBackdrop(editor) {
               allowMarkdown: true,
               editorSyntax: false,
               allowContentDecorations: true,
+              allowAnimations: true,
               renderAttachment: getMarkdownEditorRenderAttachment(editor, false),
           })
         : '';
@@ -2686,6 +2688,7 @@ export function updateMarkdownEditorPreview(
                   allowMarkdown: true,
                   editorSyntax: !published,
                   allowContentDecorations: true,
+                  allowAnimations: published,
                   renderAttachment: getMarkdownEditorRenderAttachment(editor, !published),
               })
             : '';
