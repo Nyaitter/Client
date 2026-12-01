@@ -2090,8 +2090,8 @@
     }
 
     [data-nyaitter-ui='nui'] body[data-active-screen='main-screen'] .home-header-logo .nyaitter-logo-image {
-        max-height: 30px;
+        height: 30px;
+        width: auto;
         max-width: 100%;
-        object-fit: contain;
     }
 }

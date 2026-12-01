@@ -20,7 +20,6 @@
     --l-emoji-bg-color: none;
     --l-text-color: #0f1419;
     --l-secondary-text-color: #536471;
-    --l-logo-color: #000000;
     --l-loading-color: rgba(255, 255, 255, 0.7);
     --l-widget-bg-color: #e7e8e8;
     --l-emoji-mart: 255, 255, 255;
@@ -37,7 +36,6 @@
     --d-emoji-bg-color: #e8eaed;
     --d-text-color: #ffffff;
     --d-secondary-text-color: #ffffff;
-    --d-logo-color: #ffffff;
     --d-loading-color: rgba(0, 0, 0, 0.7);
     --d-widget-bg-color: #4d5156;
     --d-emoji-mart: 40, 40, 40;
@@ -54,7 +52,6 @@
     --emoji-bg-color: var(--l-emoji-bg-color);
     --text-color: var(--l-text-color);
     --secondary-text-color: var(--l-secondary-text-color);
-    --logo-color: var(--l-logo-color);
     --loading-color: var(--l-loading-color);
     --widget-bg-color: var(--l-widget-bg-color);
     --emoji-mart: var(--l-emoji-mart);
@@ -108,7 +105,6 @@ body.light,
     --emoji-bg-color: var(--l-emoji-bg-color);
     --text-color: var(--l-text-color);
     --secondary-text-color: var(--l-secondary-text-color);
-    --logo-color: var(--l-logo-color);
     --loading-color: var(--l-loading-color);
     --widget-bg-color: var(--l-widget-bg-color);
     --emoji-mart: var(--l-emoji-mart);
@@ -128,7 +124,6 @@ body.dark,
     --emoji-bg-color: var(--d-emoji-bg-color);
     --text-color: var(--d-text-color);
     --secondary-text-color: var(--d-secondary-text-color);
-    --logo-color: var(--d-logo-color);
     --loading-color: var(--d-loading-color);
     --widget-bg-color: var(--d-widget-bg-color);
     --emoji-mart: var(--d-emoji-mart);

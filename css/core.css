@@ -229,29 +229,24 @@ em-emoji-picker {
     flex-shrink: 0;
 }
 
-.nav-logo-img {
-    color: var(--logo-color);
-}
-
-.nav-logo-img svg {
-    fill: var(--logo-color) !important;
-    stroke: var(--logo-color) !important;
-}
-
 .nav-logo-img .nyaitter-logo-image {
     display: block;
     width: 100%;
     height: auto;
 }
 
-/* ロゴは画像のため fill/stroke が効かない。--logo-color に合わせる。 */
+/* ロゴは PNG のアルファをマスクにしてアクセントカラーで塗る */
 .nyaitter-logo-image {
-    filter: grayscale(1) brightness(0);
-}
-
-body.dark .nyaitter-logo-image,
-[data-theme='dark'] .nyaitter-logo-image {
-    filter: grayscale(1) brightness(0) invert(1);
+    aspect-ratio: 44 / 51;
+    background-color: var(--primary-color);
+    -webkit-mask-image: url(../logo.png);
+    mask-image: url(../logo.png);
+    -webkit-mask-position: center;
+    mask-position: center;
+    -webkit-mask-size: contain;
+    mask-size: contain;
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
 }
 
 #left-nav.sidebar-overflow-open {
