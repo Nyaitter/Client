@@ -301,6 +301,14 @@
     padding-top: 0.25rem;
 }
 
+/* 段分け時は右群も左寄せにする */
+.post-form-actions.post-form-stacked .post-form-tools-row .post-tools-right-start {
+    margin-left: 0;
+}
+.post-form-actions.post-form-stacked .post-form-tools-row:not(:has(.post-tools-right-start)) .post-lock-button {
+    margin-left: 0;
+}
+
 /* モーダルは画面幅が狭くてもツール列を横にはみ出させない。 */
 @media (max-width: 416px) {
     .modal-content .post-form-actions {
@@ -323,6 +331,13 @@
         width: 100%;
         flex-wrap: wrap;
         padding-top: 0.25rem;
+    }
+
+    .modal-content .post-form-actions .post-form-tools-row .post-tools-right-start {
+        margin-left: 0;
+    }
+    .modal-content .post-form-actions .post-form-tools-row:not(:has(.post-tools-right-start)) .post-lock-button {
+        margin-left: 0;
     }
 }
 
