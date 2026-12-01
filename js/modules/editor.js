@@ -3937,6 +3937,7 @@ async function applyAutoDecoration(editor, directionId) {
         });
         const decorated = stripUnknownBracketCodes(String(result?.text || ''));
         if (!decorated.trim()) throw new Error('empty');
+        if (decorated === source) throw new Error('unchanged');
         hideMarkdownSyntaxPanel();
         applyMarkdownEditorReplacement(editor, 0, source.length, decorated, decorated.length, decorated.length);
         registerAutoDecorateUndo(editor, source, decorated);
