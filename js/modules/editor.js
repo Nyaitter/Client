@@ -2556,6 +2556,9 @@ export function setupMarkdownEditorPreviewButton(container, editor) {
         });
         previewButton.addEventListener('pointerdown', (event) => {
             if (event.button !== 0) return;
+            // 前のプレスのフラグは新しいプレスの開始で落とす（click が来なかったプレスで残らないように）。
+            previewLongPressFired = false;
+            previewPressConsumed = false;
             if (previewLongPressTimer !== null) clearTimeout(previewLongPressTimer);
             previewLongPressTimer = setTimeout(() => {
                 previewLongPressTimer = null;
@@ -2575,7 +2578,10 @@ export function setupMarkdownEditorPreviewButton(container, editor) {
             previewPressConsumed = false;
         };
         previewButton.addEventListener('pointerup', releasePreviewPress);
-        previewButton.addEventListener('pointerleave', cancelPreviewLongPress);
+        previewButton.addEventListener('pointerleave', () => {
+            cancelPreviewLongPress();
+            previewPressConsumed = false;
+        });
         previewButton.addEventListener('pointercancel', releasePreviewPress);
         editor.addEventListener('input', () => {
             if (editor._markdownEditPreviewEnabled) updateMarkdownEditPreviewBackdrop(editor);
