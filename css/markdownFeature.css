@@ -285,14 +285,24 @@ ruby.nyaitter-ime-ruby rt {
 .markdown-editor-preview blockquote,
 .markdown-editor-preview ul,
 .markdown-editor-preview ol,
-.markdown-editor-preview pre {
+.markdown-editor-preview pre,
+.markdown-edit-preview-backdrop p,
+.markdown-edit-preview-backdrop h1,
+.markdown-edit-preview-backdrop h2,
+.markdown-edit-preview-backdrop h3,
+.markdown-edit-preview-backdrop blockquote,
+.markdown-edit-preview-backdrop ul,
+.markdown-edit-preview-backdrop ol,
+.markdown-edit-preview-backdrop pre {
     margin: 0;
 }
 
 .markdown-content-editor ul,
 .markdown-content-editor ol,
 .markdown-editor-preview ul,
-.markdown-editor-preview ol {
+.markdown-editor-preview ol,
+.markdown-edit-preview-backdrop ul,
+.markdown-edit-preview-backdrop ol {
     padding-left: 0;
     list-style: none;
 }
@@ -306,20 +316,23 @@ ruby.nyaitter-ime-ruby rt {
 }
 
 .markdown-content-editor a,
-.markdown-editor-preview a {
+.markdown-editor-preview a,
+.markdown-edit-preview-backdrop a {
     color: var(--primary-color);
     text-decoration: none;
 }
 
 .markdown-content-editor .markdown-spoiler,
-.markdown-editor-preview .markdown-spoiler {
+.markdown-editor-preview .markdown-spoiler,
+.markdown-edit-preview-backdrop .markdown-spoiler {
     position: relative;
     isolation: isolate;
     cursor: text;
 }
 
 .markdown-content-editor .markdown-spoiler::before,
-.markdown-editor-preview .markdown-spoiler::before {
+.markdown-editor-preview .markdown-spoiler::before,
+.markdown-edit-preview-backdrop .markdown-spoiler::before {
     position: absolute;
     z-index: 2;
     inset: 0;
@@ -331,7 +344,8 @@ ruby.nyaitter-ime-ruby rt {
 }
 
 .markdown-content-editor .markdown-spoiler-content,
-.markdown-editor-preview .markdown-spoiler-content {
+.markdown-editor-preview .markdown-spoiler-content,
+.markdown-edit-preview-backdrop .markdown-spoiler-content {
     position: relative;
     z-index: 1;
 }
@@ -339,13 +353,16 @@ ruby.nyaitter-ime-ruby rt {
 .markdown-content-editor .markdown-spoiler:not(.is-revealed),
 .markdown-content-editor .markdown-spoiler:not(.is-revealed) *,
 .markdown-editor-preview .markdown-spoiler:not(.is-revealed),
-.markdown-editor-preview .markdown-spoiler:not(.is-revealed) * {
+.markdown-editor-preview .markdown-spoiler:not(.is-revealed) *,
+.markdown-edit-preview-backdrop .markdown-spoiler:not(.is-revealed),
+.markdown-edit-preview-backdrop .markdown-spoiler:not(.is-revealed) * {
     color: var(--text-color) !important;
     text-shadow: none !important;
 }
 
 .markdown-content-editor .markdown-spoiler:not(.is-revealed) img,
-.markdown-editor-preview .markdown-spoiler:not(.is-revealed) img {
+.markdown-editor-preview .markdown-spoiler:not(.is-revealed) img,
+.markdown-edit-preview-backdrop .markdown-spoiler:not(.is-revealed) img {
     opacity: 1;
 }
 
@@ -535,21 +552,24 @@ body.table-drag-cols * {
     opacity: 0.4;
     cursor: default;
 }.post-content sup,
-.markdown-editor-preview sup {
+.markdown-editor-preview sup,
+.markdown-edit-preview-backdrop sup {
     font-size: 0.75em;
     vertical-align: super;
     line-height: 0;
 }
 
 .post-content sub,
-.markdown-editor-preview sub {
+.markdown-editor-preview sub,
+.markdown-edit-preview-backdrop sub {
     font-size: 0.75em;
     vertical-align: sub;
     line-height: 0;
 }
 
 .post-content ins,
-.markdown-editor-preview ins {
+.markdown-editor-preview ins,
+.markdown-edit-preview-backdrop ins {
     text-decoration: underline;
 }
 
@@ -903,7 +923,8 @@ body.table-drag-cols * {
 }.post-content .markdown-code-block pre,
 .dm-message .markdown-code-block pre,
 .dm-system-message .markdown-code-block pre,
-.markdown-editor-preview .markdown-code-block pre {
+.markdown-editor-preview .markdown-code-block pre,
+.markdown-edit-preview-backdrop .markdown-code-block pre {
     margin: 0;
     padding: 0.6rem 0.75rem;
     background: transparent;
@@ -1012,15 +1033,9 @@ body.table-drag-cols * {
     position: absolute;
     z-index: 0;
     pointer-events: none;
-}
-
-.markdown-edit-preview-backdrop :is(p, ul, ol, blockquote, pre, h1, h2, h3, h4, h5, h6) {
-    margin-top: 0;
-    margin-bottom: 0;
-}
-
-.markdown-edit-preview-backdrop p + p {
-    margin-top: var(--ep-line-gap, 1em);
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+    word-break: break-word;
 }
 
 .markdown-textarea-editor
