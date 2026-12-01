@@ -568,6 +568,7 @@
   "post.show_translation": "顯示翻譯",
   "post.files_count": "📄 {count} 個檔案",
   "post.attachment_fallback": "附件",
+  "post.attachment_download_failed": "檔案下載失敗。",
   "post.attachments_count": "附件：{count}",
   "post.show_more": "顯示更多",
   "post.read_more": "繼續閱讀",

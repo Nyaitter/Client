@@ -109,6 +109,15 @@
         return endpoint.pathname;
     }
 
+    function userFileDownloadUrl(key = '') {
+        const normalizedKey = String(key || '')
+            .split('/')
+            .filter(Boolean)
+            .join('/');
+        if (!normalizedKey) return null;
+        return apiUrl(`/uploads/download?file_id=${encodeURIComponent(normalizedKey)}`);
+    }
+
     function apiUrl(path = '') {
         const endpoint = normalizeEndpoint(getConfig('api_endpoint'));
         const request = new URL(String(path || '/'), endpoint.origin);
@@ -150,6 +159,7 @@
         ready: manifestReady,
         apiUrl,
         userFileUrl,
+        userFileDownloadUrl,
         apiWebSocketUrl,
     };
     Object.defineProperties(clientConfig, {

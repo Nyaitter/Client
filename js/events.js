@@ -51,6 +51,7 @@ import {
     getSafeHttpUrl,
     copyTextToClipboard,
     showAppAlert,
+    downloadUserFile,
 } from './utils/helpers.js';
 
 import { positionElementRelativeToAnchor } from './utils/viewport.js';
@@ -440,12 +441,12 @@ function handleGlobalClick(e) {
     }
 
     if (action === 'download-attachment') {
-        const downloadUrl = getSafeHttpUrl(actionTarget.dataset.url);
-        if (downloadUrl) {
+        const downloadKey = String(actionTarget.dataset.key || '');
+        if (downloadKey) {
             e.preventDefault();
             e.stopPropagation();
-            window.handleDownload?.(
-                downloadUrl,
+            downloadUserFile(
+                downloadKey,
                 String(actionTarget.dataset.name || t('post.attachment_fallback')).slice(0, 255),
             );
         }

@@ -117,7 +117,7 @@ export async function renderDmMessage(msg, dmId = null, visibleMessages = []) {
                 itemHTML += `<audio src="${publicURL}" controls></audio>`;
             }
 
-            itemHTML += `<a href="${publicURL}" class="attachment-download-link" data-action="download-attachment" data-url="${publicURL}" data-name="${attachmentName}">${getEmoji('📄')} ${attachmentName}</a>`;
+            itemHTML += `<a href="${publicURL}" class="attachment-download-link" data-action="download-attachment" data-url="${publicURL}" data-key="${escapeHTML(String(attachment.id))}" data-name="${attachmentName}">${getEmoji('📄')} ${attachmentName}</a>`;
             itemHTML += '</div>';
             attachmentsHTML += itemHTML;
         }

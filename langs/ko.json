@@ -568,6 +568,7 @@
   "post.show_translation": "번역 표시",
   "post.files_count": "📄 {count}개 파일",
   "post.attachment_fallback": "첨부 파일",
+  "post.attachment_download_failed": "파일 다운로드에 실패했습니다.",
   "post.attachments_count": "첨부 파일: {count}개",
   "post.show_more": "더 보기",
   "post.read_more": "계속 읽기",
