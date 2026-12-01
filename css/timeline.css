@@ -372,6 +372,13 @@
     touch-action: none;
 }
 
+.file-preview-container.attach-drop-target {
+    min-height: 60px;
+    outline: 2px dashed var(--primary-color);
+    outline-offset: -2px;
+    border-radius: 8px;
+}
+
 .file-preview-item img,
 .file-preview-item video {
     max-width: 100px;

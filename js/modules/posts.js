@@ -2622,7 +2622,10 @@ function setupComposerAttach(container, editor) {
     };
     setMarkdownEditorAttachDropHandler(editor, dropInsert);
     editor.addEventListener('input', () => syncAttachTray(container, editor));
-    editor.addEventListener('nyaitter-attach-dragstart', () => closeAttachSettings());
+    editor.addEventListener('nyaitter-attach-dragstart', () => {
+        closeAttachSettings();
+        markAttachTrayDropTarget(container);
+    });
     editor.addEventListener('nyaitter-attach-dragout', (event) => {
         // 本文の外へ持ち出したアタッチメントは、トレイの上で離したら本文から外す。
         const { id, clientX, clientY } = event.detail || {};
@@ -3302,6 +3305,21 @@ async function ensureFileAttachKey(file, asUserId) {
             file._attachPromiseUserId = null;
         }
     }
+}
+
+// ドラッグ中はトレイを落下先として示し、空でも高さを持たせる。
+// 解除は dragout の判定が終わった後に回すため、ポインタを離した直後には行わない。
+function markAttachTrayDropTarget(container) {
+    const tray = container?.querySelector('.file-preview-container');
+    if (!tray) return;
+    tray.classList.add('attach-drop-target');
+    const onEnd = () => {
+        document.removeEventListener('pointerup', onEnd, true);
+        document.removeEventListener('pointercancel', onEnd, true);
+        setTimeout(() => tray.classList.remove('attach-drop-target'), 0);
+    };
+    document.addEventListener('pointerup', onEnd, true);
+    document.addEventListener('pointercancel', onEnd, true);
 }
 
 // 本文が参照しているアタッチメントは、トレイに出さない。
@@ -4294,7 +4312,10 @@ export async function openEditPostModal(postId, onSaved = null) {
                     },
                 });
             });
-            editPostEditor.addEventListener('nyaitter-attach-dragstart', () => closeAttachSettings());
+            editPostEditor.addEventListener('nyaitter-attach-dragstart', () => {
+                closeAttachSettings();
+                markAttachTrayDropTarget(DOM.editPostModalContent);
+            });
             editPostEditor.addEventListener('nyaitter-attach-dragout', (event) => {
                 // 本文の外へ持ち出したアタッチメントは、トレイの上で離したら本文から外す。
                 const { id, clientX, clientY } = event.detail || {};
