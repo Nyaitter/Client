@@ -553,7 +553,8 @@ body.table-drag-cols * {
     cursor: default;
 }.post-content sup,
 .markdown-editor-preview sup,
-.markdown-edit-preview-backdrop sup {
+.markdown-edit-preview-backdrop sup,
+.markdown-textarea-editor.is-markdown-previewing .markdown-content-editor sup {
     font-size: 0.75em;
     vertical-align: super;
     line-height: 0;
@@ -561,7 +562,8 @@ body.table-drag-cols * {
 
 .post-content sub,
 .markdown-editor-preview sub,
-.markdown-edit-preview-backdrop sub {
+.markdown-edit-preview-backdrop sub,
+.markdown-textarea-editor.is-markdown-previewing .markdown-content-editor sub {
     font-size: 0.75em;
     vertical-align: sub;
     line-height: 0;
@@ -569,7 +571,8 @@ body.table-drag-cols * {
 
 .post-content ins,
 .markdown-editor-preview ins,
-.markdown-edit-preview-backdrop ins {
+.markdown-edit-preview-backdrop ins,
+.markdown-textarea-editor.is-markdown-previewing .markdown-content-editor ins {
     text-decoration: underline;
 }
 
