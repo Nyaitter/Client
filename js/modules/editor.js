@@ -3860,7 +3860,7 @@ function stripUnknownBracketCodes(text) {
         .split(/(`[^`\n]{1,500}`)/g)
         .map((part, index) => {
             if (index % 2 === 1) return part;
-            return part.replace(/\[(?:\/([a-z]{1,8})|([a-z]{1,8})(?:=[^\]\r\n]{1,64})?(?:\s*\/)?)\](?!\()/gi, (match, closeName, openName) => {
+            return part.replace(/\[(?:\/([a-z]{1,9})|([a-z]{1,9})(?:=[^\]\r\n]{1,64})?(?:\s*\/)?)\](?!\()/gi, (match, closeName, openName) => {
                 const name = closeName || openName;
                 if (!name) return match;
                 return resolveBracketTagName(name) || resolveStandaloneTagName(name) ? match : '';
