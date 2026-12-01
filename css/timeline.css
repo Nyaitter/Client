@@ -1783,7 +1783,7 @@
     }
 
     body[data-active-screen='main-screen'] .home-header-logo .nyaitter-logo-image {
-        max-height: 1.8rem;
+        height: 1.8rem;
         width: auto;
     }
 }

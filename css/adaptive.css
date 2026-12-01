@@ -392,8 +392,9 @@ body.mobile-sidebar-open {
     }
 
     .mobile-sidebar-logo .nyaitter-logo-image {
+        width: auto;
+        height: 2.4rem;
         max-width: 9.5rem;
-        max-height: 2.4rem;
     }
 
     .mobile-sidebar-menu {
