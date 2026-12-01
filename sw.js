@@ -274,6 +274,30 @@ self.addEventListener('activate', (event) => {
 // 切り替え中の版があれば、その版のキャッシュから返す。
 const MEMBER_PATH_PATTERN = /^nap_modules\/([a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9._-]*)\/(.+)$/;
 
+// 実際に配信した版の記録。版キャッシュの列挙順に頼らず、今の版を特定するために使う。
+const VERSION_RECORD_CACHE = 'nyaitter-version-record';
+const VERSION_RECORD_KEY = 'https://version.record/current';
+
+async function readRecordedVersionId() {
+  try {
+    const cache = await caches.open(VERSION_RECORD_CACHE);
+    const response = await cache.match(VERSION_RECORD_KEY);
+    if (!response) return '';
+    return (await response.text()).trim();
+  } catch (_) {
+    return '';
+  }
+}
+
+async function recordVersionId(versionId) {
+  try {
+    const cache = await caches.open(VERSION_RECORD_CACHE);
+    await cache.put(VERSION_RECORD_KEY, new Response(versionId, {
+      headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+    }));
+  } catch (_) {}
+}
+
 async function matchNapVersionResponse(url, isNavigate) {
   try {
     const keys = await caches.keys();
@@ -289,20 +313,34 @@ async function matchNapVersionResponse(url, isNavigate) {
         if (memberResponse) return memberResponse;
       }
     }
-    let name = null;
+    let source = '';
     try {
       // 設定の解決が遅い回線で終わらなくても、キャッシュから返せる応答を止めない。
       await Promise.race([
         self.NyaitterClientConfig?.ready,
         new Promise((resolve) => setTimeout(resolve, 1000)),
       ]);
-      const source = String(self.NyaitterClientConfig?.clientNap || '').trim().toLowerCase();
-      if (source) name = keys.find((key) => key.startsWith(`nap-page:${source}:`)) || null;
+      source = String(self.NyaitterClientConfig?.clientNap || '').trim().toLowerCase();
     } catch (_) {}
+    let name = null;
+    const recorded = await readRecordedVersionId();
+    if (recorded && source) {
+      const recordedName = `nap-page:${source}:${recorded}`;
+      if (keys.includes(recordedName)) name = recordedName;
+    }
+    if (!name && recorded) {
+      name = keys.find((key) => key.startsWith('nap-page:') && key.endsWith(`:${recorded}`)) || null;
+    }
+    if (!name && source) name = keys.find((key) => key.startsWith(`nap-page:${source}:`)) || null;
     if (!name) name = keys.find((key) => key.startsWith('nap-page:'));
     if (!name) return null;
     const cache = await caches.open(name);
-    return (await cache.match(relative)) || null;
+    const response = (await cache.match(relative)) || null;
+    if (response) {
+      const servedId = name.slice(name.lastIndexOf(':') + 1);
+      if (servedId && servedId !== recorded) await recordVersionId(servedId);
+    }
+    return response;
   } catch (_) {
     return null;
   }

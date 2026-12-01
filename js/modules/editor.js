@@ -1221,7 +1221,7 @@ function getMarkdownEditorRenderAttachment(editor, forEditor) {
 }
 
 function renderDirectContentEditor(editor, selection = null) {
-    if (!(editor instanceof HTMLElement) || editor._markdownPreviewEnabled) return;
+    if (!(editor instanceof HTMLElement) || editor._markdownPreviewEnabled || editor._markdownEditPreviewEnabled) return;
     const value = getMarkdownEditorValue(editor);
     const snapshot = selection || getContentEditableSelection(editor);
     editor.innerHTML = value
@@ -2080,6 +2080,107 @@ export function toggleMarkdownEditorPreview(editor) {
     }
 }
 
+const activeEditPreviewEditors = new Set();
+let editPreviewResizeHooked = false;
+
+function syncEditPreviewBackdropGeometry(editor, backdrop) {
+    const parent = backdrop.parentElement;
+    if (!parent) return;
+    const zoom = getPageZoom();
+    const editorRect = editor.getBoundingClientRect();
+    const parentRect = parent.getBoundingClientRect();
+    backdrop.style.left = `${(editorRect.left - parentRect.left) / zoom}px`;
+    backdrop.style.top = `${(editorRect.top - parentRect.top) / zoom}px`;
+    backdrop.style.width = `${editorRect.width / zoom}px`;
+    backdrop.style.height = `${editorRect.height / zoom}px`;
+    const style = window.getComputedStyle(editor);
+    backdrop.style.fontFamily = style.fontFamily;
+    backdrop.style.fontSize = style.fontSize;
+    backdrop.style.fontWeight = style.fontWeight;
+    backdrop.style.lineHeight = style.lineHeight;
+    backdrop.style.letterSpacing = style.letterSpacing;
+    backdrop.style.padding = style.padding;
+}
+
+function updateMarkdownEditPreviewBackdrop(editor) {
+    const backdrop = editor._markdownEditPreviewBackdrop;
+    if (!backdrop) return;
+    const value = getMarkdownEditorValue(editor);
+    backdrop.innerHTML = value
+        ? renderNyarkDown(value, new Map(), {
+              allowMarkdown: true,
+              editorSyntax: false,
+              allowContentDecorations: true,
+              renderAttachment: getMarkdownEditorRenderAttachment(editor, false),
+          })
+        : '';
+    syncEditPreviewBackdropGeometry(editor, backdrop);
+}
+
+// エディットプレビューは、前面にソースそのままを置いて編集し、背後にプレビューを透かす。
+export function toggleMarkdownEditorEditPreview(editor) {
+    if (!(editor instanceof HTMLElement)) return;
+    const host = editor.closest('.markdown-textarea-editor');
+    if (!host) return;
+    const toolbarContainer = host.closest('.post-form, .form-content, .dm-message-form');
+    const button = toolbarContainer?.querySelector('.markdown-preview-button');
+    if (editor._markdownEditPreviewEnabled) {
+        editor._markdownEditPreviewEnabled = false;
+        activeEditPreviewEditors.delete(editor);
+        host.classList.remove('is-markdown-edit-previewing');
+        editor.classList.remove('markdown-edit-preview-source');
+        editor.parentElement?.classList.remove('markdown-edit-preview-parent');
+        editor._markdownEditPreviewBackdrop?.remove();
+        delete editor._markdownEditPreviewBackdrop;
+        if (button) {
+            button.classList.remove('active');
+            button.title = t('editor.show_preview');
+            button.setAttribute('aria-label', button.title);
+            button.setAttribute('aria-pressed', 'false');
+        }
+        if (isContentEditableEditor(editor) || editor.dataset.directContentEditor === 'true') {
+            renderDirectContentEditor(editor);
+        } else {
+            updateMarkdownEditorPreview(editor);
+        }
+        editor.focus();
+        return;
+    }
+    if (editor._markdownPreviewEnabled) toggleMarkdownEditorPreview(editor);
+    commitNyaitterImeComposition(editor);
+    hideMarkdownSyntaxPanel();
+    const value = getMarkdownEditorValue(editor);
+    editor._markdownEditPreviewEnabled = true;
+    activeEditPreviewEditors.add(editor);
+    if (!editPreviewResizeHooked) {
+        editPreviewResizeHooked = true;
+        window.addEventListener('resize', () => {
+            activeEditPreviewEditors.forEach((entry) => updateMarkdownEditPreviewBackdrop(entry));
+        });
+    }
+    host.classList.add('is-markdown-edit-previewing');
+    if (isContentEditableEditor(editor) || editor.dataset.directContentEditor === 'true') {
+        editor.textContent = value;
+    } else {
+        getMarkdownEditorPreview(editor)?.classList.add('hidden');
+    }
+    const backdrop = document.createElement('div');
+    backdrop.className = 'markdown-edit-preview-backdrop';
+    backdrop.setAttribute('aria-hidden', 'true');
+    editor.parentElement?.classList.add('markdown-edit-preview-parent');
+    editor.before(backdrop);
+    editor._markdownEditPreviewBackdrop = backdrop;
+    editor.classList.add('markdown-edit-preview-source');
+    updateMarkdownEditPreviewBackdrop(editor);
+    if (button) {
+        button.classList.add('active');
+        button.title = t('editor.back_to_edit');
+        button.setAttribute('aria-label', button.title);
+        button.setAttribute('aria-pressed', 'true');
+    }
+    editor.focus();
+}
+
 export function setupMarkdownEditorPreviewButton(container, editor) {
     if (!container || !(editor instanceof HTMLElement)) return;
     let previewButton = container.querySelector('.markdown-preview-button');
@@ -2098,10 +2199,41 @@ export function setupMarkdownEditorPreviewButton(container, editor) {
             const actions = container.querySelector('.post-form-actions, .dm-form-actions');
             if (actions) actions.prepend(previewButton);
         }
+        let previewLongPressTimer = null;
+        let previewLongPressFired = false;
         previewButton.addEventListener('click', () => {
+            if (previewLongPressFired) {
+                previewLongPressFired = false;
+                return;
+            }
             const picker = container.querySelector('#emoji-picker');
             if (picker) picker.classList.add('hidden');
+            if (editor._markdownEditPreviewEnabled) toggleMarkdownEditorEditPreview(editor);
             toggleMarkdownEditorPreview(editor);
+        });
+        previewButton.addEventListener('contextmenu', (event) => {
+            event.preventDefault();
+            toggleMarkdownEditorEditPreview(editor);
+        });
+        previewButton.addEventListener('pointerdown', () => {
+            if (previewLongPressTimer !== null) clearTimeout(previewLongPressTimer);
+            previewLongPressTimer = setTimeout(() => {
+                previewLongPressTimer = null;
+                previewLongPressFired = true;
+                toggleMarkdownEditorEditPreview(editor);
+            }, 380);
+        });
+        const cancelPreviewLongPress = () => {
+            if (previewLongPressTimer !== null) {
+                clearTimeout(previewLongPressTimer);
+                previewLongPressTimer = null;
+            }
+        };
+        previewButton.addEventListener('pointerup', cancelPreviewLongPress);
+        previewButton.addEventListener('pointerleave', cancelPreviewLongPress);
+        previewButton.addEventListener('pointercancel', cancelPreviewLongPress);
+        editor.addEventListener('input', () => {
+            if (editor._markdownEditPreviewEnabled) updateMarkdownEditPreviewBackdrop(editor);
         });
     }
 
@@ -2194,6 +2326,10 @@ export function updateMarkdownEditorPreview(
 ) {
     const preview = getMarkdownEditorPreview(editor);
     if (!preview) return;
+    if (editor._markdownEditPreviewEnabled) {
+        preview.classList.add('hidden');
+        return;
+    }
     const selection = selectionSnapshot || getMarkdownEditorSelectionSnapshot(editor);
     const rawValue = getMarkdownEditorValue(editor);
     const rawTextMode = !published && selection.start !== selection.end;
@@ -3084,35 +3220,76 @@ function convertMarkdownEditorSelectionToTable(editor, template) {
     applyMarkdownEditorReplacement(editor, start, convertEnd, table, start, start + table.length);
 }
 
+const MARKDOWN_SYNTAX_TABS = [
+    { id: 'text', icon: 'edit' },
+    { id: 'effects', icon: 'stars' },
+    { id: 'placement', icon: 'poll' },
+    { id: 'block', icon: 'post' },
+    { id: 'animation', icon: 'activity' },
+];
+
 const MARKDOWN_SYNTAX_ITEMS = [
-    { id: 'bold', example: '**太字**', kind: 'wrap', before: '**', after: '**' },
-    { id: 'italic', example: '*斜体*', kind: 'wrap', before: '*', after: '*' },
-    { id: 'strikethrough', example: '~~取り消し線~~', kind: 'wrap', before: '~~', after: '~~' },
-    { id: 'highlight', example: '==ハイライト==', kind: 'wrap', before: '==', after: '==' },
-    { id: 'underline', example: '++下線++', kind: 'wrap', before: '++', after: '++' },
-    { id: 'code', example: '`コード`', kind: 'wrap', before: '`', after: '`' },
-    { id: 'codeblock', example: '```\nコード\n```', kind: 'template', template: '```\n{caret}{sel}\n```' },
-    { id: 'spoiler', example: '||ネタバレ||', kind: 'wrap', before: '||', after: '||' },
-    { id: 'superscript', example: '^上付き^', kind: 'wrap', before: '^', after: '^' },
-    { id: 'subscript', example: '~下付き~', kind: 'wrap', before: '~', after: '~' },
-    { id: 'kbd', example: '[[キー]]', kind: 'wrap', before: '[[', after: ']]' },
-    { id: 'ruby', example: '[ruby=読み]漢字[/ruby]', kind: 'wrap', before: '[ruby=', between: ']', after: '[/ruby]', caretAfterBefore: true },
-    { id: 'tip', example: '[tip=説明]単語[/tip]', kind: 'wrap', before: '[tip=', between: ']', after: '[/tip]', caretAfterBefore: true },
-    { id: 'link', example: '[表示する文字](https://example.com)', kind: 'template', template: '[{sel}]({caret})' },
-    { id: 'heading', example: '# 見出し', kind: 'template', template: '# {sel}' },
-    { id: 'quote', example: '> 引用', kind: 'line', prefix: '> ' },
-    { id: 'list', example: '- 箇条書き', kind: 'line', prefix: '- ' },
-    { id: 'orderedList', example: '1. 番号付きリスト', kind: 'line', prefix: '1. ' },
-    { id: 'rule', example: '---', kind: 'template', template: '\n---\n' },
-    { id: 'table', example: '| A | B |', kind: 'template', template: '| {caret} |  |\n| --- | --- |\n|  |  |' },
-    { id: 'color', example: '[color=red]赤い文字[/color]', kind: 'wrap', before: '[color=red]', after: '[/color]' },
-    { id: 'size', example: '[size=1.5]大きい文字[/size]', kind: 'wrap', before: '[size=1.5]', after: '[/size]' },
-    { id: 'rotate', example: '[rotate=10]傾いた文字[/rotate]', kind: 'wrap', before: '[rotate=10]', after: '[/rotate]' },
-    { id: 'moveX', example: '[x=1]右にずれた文字[/x]', kind: 'wrap', before: '[x=1]', after: '[/x]' },
-    { id: 'moveY', example: '[y=1]上にずれた文字[/y]', kind: 'wrap', before: '[y=1]', after: '[/y]' },
-    { id: 'emoji', example: '_neko_', kind: 'wrap', before: '_', after: '_' },
-    { id: 'mention', example: '@ユーザー', kind: 'template', template: '@{sel}' },
-    { id: 'hashtag', example: '#ハッシュタグ', kind: 'template', template: '#{sel}' },
+    { id: 'bold', tab: 'text', example: '**太字**', kind: 'wrap', before: '**', after: '**' },
+    { id: 'italic', tab: 'text', example: '*斜体*', kind: 'wrap', before: '*', after: '*' },
+    { id: 'strikethrough', tab: 'text', example: '~~取り消し線~~', kind: 'wrap', before: '~~', after: '~~' },
+    { id: 'highlight', tab: 'text', example: '==ハイライト==', kind: 'wrap', before: '==', after: '==' },
+    { id: 'underline', tab: 'text', example: '++下線++', kind: 'wrap', before: '++', after: '++' },
+    { id: 'code', tab: 'text', example: '`コード`', kind: 'wrap', before: '`', after: '`' },
+    { id: 'spoiler', tab: 'text', example: '||ネタバレ||', kind: 'wrap', before: '||', after: '||' },
+    { id: 'superscript', tab: 'text', example: '^上付き^', kind: 'wrap', before: '^', after: '^' },
+    { id: 'subscript', tab: 'text', example: '~下付き~', kind: 'wrap', before: '~', after: '~' },
+    { id: 'color', tab: 'text', example: '[color=red]赤い文字[/color]', kind: 'wrap', before: '[color=red]', after: '[/color]' },
+    { id: 'size', tab: 'text', example: '[size=1.5]大きい文字[/size]', kind: 'wrap', before: '[size=1.5]', after: '[/size]' },
+    { id: 'weight', tab: 'text', example: '[weight=1.5]太い文字[/weight]', kind: 'wrap', before: '[weight=1.5]', after: '[/weight]' },
+    { id: 'width', tab: 'text', example: '[width=1.5]広い文字[/width]', kind: 'wrap', before: '[width=1.5]', after: '[/width]' },
+    { id: 'spacing', tab: 'text', example: '[spacing=0.2]字間の広い文字[/spacing]', kind: 'wrap', before: '[spacing=0.2]', after: '[/spacing]' },
+    { id: 'leading', tab: 'text', example: '[leading=1.8]行間の広い文字[/leading]', kind: 'wrap', before: '[leading=1.8]', after: '[/leading]' },
+    { id: 'font', tab: 'text', example: '[font=serif]明朝の文字[/font]', kind: 'wrap', before: '[font=serif]', after: '[/font]' },
+    { id: 'ruby', tab: 'text', example: '[ruby=読み]漢字[/ruby]', kind: 'wrap', before: '[ruby=', between: ']', after: '[/ruby]', caretAfterBefore: true, previewBefore: '[ruby=よみ]' },
+    { id: 'dot', tab: 'text', example: '[dot]傍点[/dot]', kind: 'wrap', before: '[dot]', after: '[/dot]' },
+    { id: 'tip', tab: 'text', example: '[tip=説明]単語[/tip]', kind: 'wrap', before: '[tip=', between: ']', after: '[/tip]', caretAfterBefore: true, previewBefore: '[tip=説明]' },
+    { id: 'link', tab: 'text', example: '[表示する文字](https://example.com)', kind: 'template', template: '[{sel}]({caret})' },
+    { id: 'emoji', tab: 'text', example: '_neko_', kind: 'wrap', before: '_', after: '_' },
+    { id: 'mention', tab: 'text', example: '@ユーザー', kind: 'template', template: '@{sel}' },
+    { id: 'hashtag', tab: 'text', example: '#ハッシュタグ', kind: 'template', template: '#{sel}' },
+    { id: 'outline', tab: 'effects', example: '[outline=2 red]輪郭[/outline]', kind: 'wrap', before: '[outline=2 red]', after: '[/outline]' },
+    { id: 'glow', tab: 'effects', example: '[glow=orange]発光[/glow]', kind: 'wrap', before: '[glow=orange]', after: '[/glow]' },
+    { id: 'shadow', tab: 'effects', example: '[shadow=gray]影[/shadow]', kind: 'wrap', before: '[shadow=gray]', after: '[/shadow]' },
+    { id: 'blur', tab: 'effects', example: '[blur=2]ぼかし[/blur]', kind: 'wrap', before: '[blur=2]', after: '[/blur]' },
+    { id: 'opacity', tab: 'effects', example: '[opacity=0.5]半透明[/opacity]', kind: 'wrap', before: '[opacity=0.5]', after: '[/opacity]' },
+    { id: 'bg', tab: 'effects', example: '[bg=yellow]背景色[/bg]', kind: 'wrap', before: '[bg=yellow]', after: '[/bg]' },
+    { id: 'grad', tab: 'effects', example: '[grad=red blue]虹色[/grad]', kind: 'wrap', before: '[grad=red blue]', after: '[/grad]' },
+    { id: 'wave', tab: 'effects', example: '[wave]波線[/wave]', kind: 'wrap', before: '[wave]', after: '[/wave]' },
+    { id: 'double', tab: 'effects', example: '[double]二重線[/double]', kind: 'wrap', before: '[double]', after: '[/double]' },
+    { id: 'flip', tab: 'effects', example: '[flip=x]左右反転[/flip]', kind: 'wrap', before: '[flip=x]', after: '[/flip]' },
+    { id: 'scale', tab: 'effects', example: '[scale=1.5]拡大[/scale]', kind: 'wrap', before: '[scale=1.5]', after: '[/scale]' },
+    { id: 'skew', tab: 'effects', example: '[skew=20]傾斜[/skew]', kind: 'wrap', before: '[skew=20]', after: '[/skew]' },
+    { id: 'moveX', tab: 'placement', example: '[x=1]右にずれた文字[/x]', kind: 'wrap', before: '[x=1]', after: '[/x]' },
+    { id: 'moveY', tab: 'placement', example: '[y=1]上にずれた文字[/y]', kind: 'wrap', before: '[y=1]', after: '[/y]' },
+    { id: 'rotate', tab: 'placement', example: '[rotate=10]傾いた文字[/rotate]', kind: 'wrap', before: '[rotate=10]', after: '[/rotate]' },
+    { id: 'align', tab: 'placement', example: '[align=center]中央揃え[/align]', kind: 'wrap', before: '[align=center]', after: '[/align]' },
+    { id: 'vertical', tab: 'placement', example: '[vertical]縦書き[/vertical]', kind: 'wrap', before: '[vertical]', after: '[/vertical]' },
+    { id: 'frame', tab: 'placement', example: '[frame=red]枠[/frame]', kind: 'wrap', before: '[frame=red]', after: '[/frame]' },
+    { id: 'indent', tab: 'placement', example: '[indent=1]字下げ[/indent]', kind: 'wrap', before: '[indent=1]', after: '[/indent]' },
+    { id: 'zIndex', tab: 'placement', example: '[z=1]手前[/z]', kind: 'wrap', before: '[z=1]', after: '[/z]' },
+    { id: 'kbd', tab: 'placement', example: '[[キー]]', kind: 'wrap', before: '[[', after: ']]' },
+    { id: 'heading', tab: 'block', example: '# 見出し', kind: 'template', template: '# {sel}' },
+    { id: 'list', tab: 'block', example: '- 箇条書き', kind: 'line', prefix: '- ' },
+    { id: 'orderedList', tab: 'block', example: '1. 番号付きリスト', kind: 'line', prefix: '1. ' },
+    { id: 'quote', tab: 'block', example: '> 引用', kind: 'line', prefix: '> ' },
+    { id: 'table', tab: 'block', example: '| A | B |', kind: 'template', template: '| {caret} |  |\n| --- | --- |\n|  |  |' },
+    { id: 'codeblock', tab: 'block', example: '```\nコード\n```', kind: 'template', template: '```\n{caret}{sel}\n```' },
+    { id: 'rule', tab: 'block', example: '---', kind: 'template', template: '\n---\n' },
+    { id: 'footnote', tab: 'block', example: '本文[^1]\n[^1]: 脚注', kind: 'footnote' },
+    { id: 'alert', tab: 'block', example: '> [!NOTE]\n> アラート', kind: 'template', template: '\n> [!NOTE]\n> {sel}\n' },
+    { id: 'math', tab: 'block', example: '[math]x^2 + y^2[/math]', kind: 'wrap', before: '[math]', after: '[/math]' },
+    { id: 'objectDef', tab: 'animation', example: '[object=obj1]対象[/object]', kind: 'wrap', before: '[object=obj1]', after: '[/object]' },
+    { id: 'objectRef', tab: 'animation', example: '[object=obj1 /]', kind: 'template', template: '[object=obj1 /]{caret}' },
+    { id: 'animate', tab: 'animation', example: '[animate=obj1][x=1][/animate]', kind: 'template', template: '[animate=obj1 duration=500]{caret}[/animate]' },
+    { id: 'hide', tab: 'animation', example: '[hide]非表示[/hide]', kind: 'wrap', before: '[hide]', after: '[/hide]' },
+    { id: 'reveal', tab: 'animation', example: '[reveal=0.5]途中まで[/reveal]', kind: 'wrap', before: '[reveal=0.5]', after: '[/reveal]' },
+    { id: 'blink', tab: 'animation', example: '[blink=1]点滅[/blink]', kind: 'wrap', before: '[blink=1]', after: '[/blink]' },
+    { id: 'origin', tab: 'animation', example: '[origin=center]基点[/origin]', kind: 'wrap', before: '[origin=center]', after: '[/origin]' },
 ];
 
 export function applyMarkdownSyntax(editor, syntaxId) {
@@ -3133,7 +3310,27 @@ export function applyMarkdownSyntax(editor, syntaxId) {
         convertMarkdownEditorSelectionToTable(editor, item.template);
         return;
     }
+    if (item.kind === 'footnote') {
+        insertMarkdownEditorFootnote(editor);
+        return;
+    }
     insertMarkdownEditorTemplate(editor, item.template);
+}
+
+// 脚注は参照をキャレット位置へ入れ、定義行を末尾へ足して定義側へキャレットを移す。
+function insertMarkdownEditorFootnote(editor) {
+    if (!(editor instanceof HTMLElement)) return;
+    editor.focus();
+    const value = getMarkdownEditorValue(editor);
+    const { start, end } = getMarkdownEditorSelectionSnapshot(editor);
+    const used = new Set([...value.matchAll(/\[\^([A-Za-z0-9_-]{1,32})\]/g)].map((entry) => entry[1]));
+    let label = 1;
+    while (used.has(String(label))) label += 1;
+    const reference = `[^${label}]`;
+    const definitionPrefix = `${value.length === 0 || value.endsWith('\n') ? '' : '\n'}\n[^${label}]: `;
+    const nextValue = value.slice(0, end) + reference + value.slice(end) + definitionPrefix;
+    const caret = nextValue.length;
+    applyMarkdownEditorReplacement(editor, 0, value.length, nextValue, caret, caret);
 }
 
 let markdownSyntaxPanel = null;
@@ -3142,9 +3339,137 @@ let markdownSyntaxPanelSelection = null;
 let markdownSyntaxPanelAnchor = null;
 let markdownSyntaxPanelViewportWidth = null;
 let markdownSyntaxPanelKeyboardScroll = false;
+let markdownSyntaxPanelTab = 'text';
 
 function getMarkdownSyntaxItemLabel(item) {
     return t(`editor.syntax_desc_${item.id}`);
+}
+
+function setMarkdownSyntaxPanelTab(panel, tabId) {
+    markdownSyntaxPanelTab = tabId;
+    panel.querySelectorAll('.markdown-syntax-tab').forEach((tab) => {
+        const active = tab.dataset.tab === tabId;
+        tab.classList.toggle('active', active);
+        tab.setAttribute('aria-selected', String(active));
+    });
+    panel.querySelectorAll('.markdown-syntax-list').forEach((list) => {
+        list.hidden = list.dataset.tab !== tabId;
+    });
+}
+
+// プレビューは表示だけを差し替える。ソースと下書きには触れない。
+let markdownSyntaxPreview = null;
+let markdownSyntaxPreviewLongPressTimer = null;
+let markdownSyntaxPreviewSuppressClick = false;
+
+function computeMarkdownSyntaxPreview(source, start, end, item) {
+    if (item.kind === 'wrap') {
+        const selection = source.slice(start, end);
+        const before = item.previewBefore || item.before;
+        const between = item.previewBefore ? '' : (item.between || '');
+        if (
+            start !== end
+            && !between
+            && !item.previewBefore
+            && selection.startsWith(item.before)
+            && selection.endsWith(item.after)
+            && selection.length >= item.before.length + item.after.length
+        ) {
+            const inner = selection.slice(item.before.length, selection.length - item.after.length);
+            return { source: source.slice(0, start) + inner + source.slice(end), selStart: start, selEnd: start + inner.length };
+        }
+        if (
+            start !== end
+            && !between
+            && !item.previewBefore
+            && start >= item.before.length
+            && source.slice(start - item.before.length, start) === item.before
+            && source.slice(end, end + item.after.length) === item.after
+            && !extendsMarkerRun(source, start - item.before.length, item.before, -1)
+            && !extendsMarkerRun(source, end + item.after.length, item.after, 1)
+        ) {
+            const innerStart = start - item.before.length;
+            return {
+                source: source.slice(0, innerStart) + selection + source.slice(end + item.after.length),
+                selStart: innerStart,
+                selEnd: innerStart + selection.length,
+            };
+        }
+        const nextSource = source.slice(0, start) + before + between + selection + item.after + source.slice(end);
+        const selStart = start + before.length + between.length;
+        return { source: nextSource, selStart, selEnd: selStart + selection.length };
+    }
+    if (item.kind === 'line') {
+        const lineStart = source.lastIndexOf('\n', start - 1) + 1;
+        const foundEnd = source.indexOf('\n', end);
+        const lineEnd = foundEnd === -1 ? source.length : foundEnd;
+        const lines = source.slice(lineStart, lineEnd).split('\n');
+        const allPrefixed = lines.length > 0 && lines.every((line) => line.startsWith(item.prefix));
+        const replacement = allPrefixed
+            ? lines.map((line) => line.slice(item.prefix.length)).join('\n')
+            : lines.map((line) => `${item.prefix}${line}`).join('\n');
+        return {
+            source: source.slice(0, lineStart) + replacement + source.slice(lineEnd),
+            selStart: lineStart,
+            selEnd: lineStart + replacement.length,
+        };
+    }
+    return null;
+}
+
+function renderMarkdownSyntaxPreview(editor, source, selStart, selEnd) {
+    editor.innerHTML = source
+        ? renderNyarkDown(source, new Map(), {
+              allowMarkdown: true,
+              editorSyntax: true,
+              allowContentDecorations: true,
+              codeBlockChrome: false,
+              renderAttachment: getMarkdownEditorRenderAttachment(editor, true),
+          })
+        : '';
+    if (!source) editor.replaceChildren();
+    editor.classList.toggle('is-logically-empty', !source);
+    editor.querySelectorAll('ruby rt, ruby rp, .markdown-tip-bubble, .nyarkdown-tip-bubble').forEach((rubyAnnotation) => {
+        rubyAnnotation.contentEditable = 'false';
+        rubyAnnotation.setAttribute('aria-hidden', 'true');
+    });
+    setContentEditableSelection(editor, selStart, selEnd);
+}
+
+function endMarkdownSyntaxPreview() {
+    if (markdownSyntaxPreviewLongPressTimer !== null) {
+        clearTimeout(markdownSyntaxPreviewLongPressTimer);
+        markdownSyntaxPreviewLongPressTimer = null;
+    }
+    const preview = markdownSyntaxPreview;
+    if (!preview) return;
+    markdownSyntaxPreview = null;
+    preview.editor.removeEventListener('beforeinput', endMarkdownSyntaxPreview, true);
+    preview.editor.removeEventListener('keydown', endMarkdownSyntaxPreview, true);
+    const { editor, source, selection } = preview;
+    if (!editor.isConnected) return;
+    editor.textContent = source;
+    renderDirectContentEditor(editor, selection);
+}
+
+function startMarkdownSyntaxPreview(item) {
+    const editor = markdownSyntaxPanelEditor;
+    const selection = markdownSyntaxPanelSelection;
+    if (!editor || !selection) return false;
+    if (!isContentEditableEditor(editor)) return false;
+    if (editor._markdownPreviewEnabled) return false;
+    if (editor._nyaitterImeComposition?.active) return false;
+    if (item.kind !== 'wrap' && item.kind !== 'line') return false;
+    if (markdownSyntaxPreview?.itemId === item.id) return true;
+    endMarkdownSyntaxPreview();
+    const source = getMarkdownEditorValue(editor);
+    const computed = computeMarkdownSyntaxPreview(source, selection.start, selection.end, item);
+    if (!computed || computed.source === source) return false;
+    markdownSyntaxPreview = { editor, source, selection, itemId: item.id };
+    editor.addEventListener('beforeinput', endMarkdownSyntaxPreview, true);
+    editor.addEventListener('keydown', endMarkdownSyntaxPreview, true);
+    renderMarkdownSyntaxPreview(editor, computed.source, computed.selStart, computed.selEnd);
+    return true;
 }
 
 function ensureMarkdownSyntaxPanel() {
@@ -3152,35 +3477,99 @@ function ensureMarkdownSyntaxPanel() {
     const panel = document.createElement('div');
     panel.className = 'markdown-syntax-panel';
     panel.hidden = true;
-    const list = document.createElement('div');
-    list.className = 'markdown-syntax-list';
-    for (const item of MARKDOWN_SYNTAX_ITEMS) {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'markdown-syntax-item';
-        button.dataset.syntax = item.id;
-        const example = document.createElement('code');
-        example.className = 'markdown-syntax-example';
-        example.textContent = item.example;
-        const description = document.createElement('span');
-        description.className = 'markdown-syntax-description';
-        description.textContent = getMarkdownSyntaxItemLabel(item);
-        button.appendChild(example);
-        button.appendChild(description);
-        list.appendChild(button);
+    const tabs = document.createElement('div');
+    tabs.className = 'markdown-syntax-tabs';
+    tabs.setAttribute('role', 'tablist');
+    for (const tab of MARKDOWN_SYNTAX_TABS) {
+        const tabButton = document.createElement('button');
+        tabButton.type = 'button';
+        tabButton.className = 'markdown-syntax-tab';
+        tabButton.dataset.tab = tab.id;
+        tabButton.setAttribute('role', 'tab');
+        tabButton.setAttribute('aria-label', t(`editor.syntax_tab_${tab.id}`));
+        tabButton.innerHTML = ICONS[tab.icon] || '';
+        tabs.appendChild(tabButton);
     }
-    panel.appendChild(list);
+    panel.appendChild(tabs);
+    for (const tab of MARKDOWN_SYNTAX_TABS) {
+        const list = document.createElement('div');
+        list.className = 'markdown-syntax-list';
+        list.dataset.tab = tab.id;
+        for (const item of MARKDOWN_SYNTAX_ITEMS.filter((entry) => entry.tab === tab.id)) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'markdown-syntax-item';
+            button.dataset.syntax = item.id;
+            const example = document.createElement('code');
+            example.className = 'markdown-syntax-example';
+            example.textContent = item.example;
+            const description = document.createElement('span');
+            description.className = 'markdown-syntax-description';
+            description.textContent = getMarkdownSyntaxItemLabel(item);
+            button.appendChild(example);
+            button.appendChild(description);
+            list.appendChild(button);
+        }
+        panel.appendChild(list);
+    }
+    setMarkdownSyntaxPanelTab(panel, markdownSyntaxPanelTab);
     panel.addEventListener('mousedown', (event) => event.preventDefault());
     panel.addEventListener('click', (event) => {
+        const tabButton = event.target.closest('.markdown-syntax-tab');
+        if (tabButton) {
+            endMarkdownSyntaxPreview();
+            setMarkdownSyntaxPanelTab(panel, tabButton.dataset.tab);
+            return;
+        }
         const button = event.target.closest('button');
         if (!button || !markdownSyntaxPanelEditor) return;
+        if (markdownSyntaxPreviewSuppressClick) {
+            markdownSyntaxPreviewSuppressClick = false;
+            return;
+        }
         const editor = markdownSyntaxPanelEditor;
         const selection = markdownSyntaxPanelSelection;
         const syntaxId = button.dataset.syntax;
+        endMarkdownSyntaxPreview();
         hideMarkdownSyntaxPanel();
         restoreMarkdownEditorSelection(editor, selection);
         applyMarkdownSyntax(editor, syntaxId);
     });
+    panel.addEventListener('pointerover', (event) => {
+        if (event.pointerType !== 'mouse' && event.pointerType !== 'pen') return;
+        const button = event.target.closest('.markdown-syntax-item');
+        if (!button) return;
+        const item = MARKDOWN_SYNTAX_ITEMS.find((entry) => entry.id === button.dataset.syntax);
+        if (item) startMarkdownSyntaxPreview(item);
+    });
+    panel.addEventListener('pointerout', (event) => {
+        if (event.pointerType !== 'mouse' && event.pointerType !== 'pen') return;
+        if (!event.target.closest('.markdown-syntax-item')) return;
+        if (event.relatedTarget && event.target.closest('.markdown-syntax-item') === event.relatedTarget.closest('.markdown-syntax-item')) return;
+        endMarkdownSyntaxPreview();
+    });
+    panel.addEventListener('pointerdown', (event) => {
+        if (event.pointerType !== 'touch') return;
+        const button = event.target.closest('.markdown-syntax-item');
+        if (!button) return;
+        const item = MARKDOWN_SYNTAX_ITEMS.find((entry) => entry.id === button.dataset.syntax);
+        if (!item) return;
+        if (markdownSyntaxPreviewLongPressTimer !== null) clearTimeout(markdownSyntaxPreviewLongPressTimer);
+        markdownSyntaxPreviewLongPressTimer = setTimeout(() => {
+            markdownSyntaxPreviewLongPressTimer = null;
+            if (startMarkdownSyntaxPreview(item)) markdownSyntaxPreviewSuppressClick = true;
+        }, 380);
+    });
+    const endTouchPreview = (event) => {
+        if (event.pointerType !== 'touch') return;
+        if (markdownSyntaxPreviewLongPressTimer !== null) {
+            clearTimeout(markdownSyntaxPreviewLongPressTimer);
+            markdownSyntaxPreviewLongPressTimer = null;
+        }
+        if (markdownSyntaxPreview) endMarkdownSyntaxPreview();
+    };
+    panel.addEventListener('pointerup', endTouchPreview);
+    panel.addEventListener('pointercancel', endTouchPreview);
     document.body.appendChild(panel);
     markdownSyntaxPanel = panel;
     return panel;
@@ -3282,6 +3671,7 @@ function positionMarkdownSyntaxPanel() {
 }
 
 function hideMarkdownSyntaxPanel() {
+    endMarkdownSyntaxPreview();
     if (markdownSyntaxPanel) markdownSyntaxPanel.hidden = true;
     markdownSyntaxPanelEditor = null;
     markdownSyntaxPanelSelection = null;

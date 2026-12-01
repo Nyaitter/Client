@@ -51,9 +51,20 @@ function getNapPage() {
     return napPage;
 }
 
+const VERSION_RECORD_CACHE = 'nyaitter-version-record';
+const VERSION_RECORD_KEY = 'https://version.record/current';
+
 async function getCurrentVersionId() {
     const page = getNapPage();
     if (!page || typeof caches === 'undefined') return '';
+    try {
+        const recordCache = await caches.open(VERSION_RECORD_CACHE);
+        const record = await recordCache.match(VERSION_RECORD_KEY);
+        if (record) {
+            const recorded = (await record.text()).trim();
+            if (recorded) return recorded;
+        }
+    } catch (_) {}
     try {
         const prefix = page.cacheName('');
         const keys = await caches.keys();
