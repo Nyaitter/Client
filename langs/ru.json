@@ -568,6 +568,7 @@
   "post.show_translation": "Показать перевод",
   "post.files_count": "📄 Файлов: {count}",
   "post.attachment_fallback": "Вложение",
+  "post.attachment_download_failed": "Не удалось скачать файл.",
   "post.attachments_count": "Вложения: {count}",
   "post.show_more": "Показать ещё",
   "post.read_more": "Читать далее",

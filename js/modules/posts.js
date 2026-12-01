@@ -66,6 +66,7 @@ import {
     showLoading,
     showAppAlert,
     showAppConfirm,
+    downloadUserFile,
     showToast,
     copyTextToClipboard,
     renderGroupBadgesElement,
@@ -861,7 +862,7 @@ export async function renderPost(post, author, options = {}) {
             downloadLink.onclick = (e) => {
                 e.preventDefault();
                 e.stopPropagation();
-                window.handleDownload?.(publicURL, attachmentName);
+                downloadUserFile(attachment.key, attachmentName);
             };
             itemDiv.appendChild(downloadLink);
         }

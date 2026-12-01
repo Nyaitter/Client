@@ -568,6 +568,7 @@
   "post.show_translation": "Übersetzung anzeigen",
   "post.files_count": "📄 {count} Dateien",
   "post.attachment_fallback": "Anhang",
+  "post.attachment_download_failed": "Die Datei konnte nicht heruntergeladen werden.",
   "post.attachments_count": "Anhänge: {count}",
   "post.show_more": "Mehr anzeigen",
   "post.read_more": "Weiterlesen",

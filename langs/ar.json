@@ -568,6 +568,7 @@
   "post.show_translation": "عرض الترجمة",
   "post.files_count": "📄 {count} ملفات",
   "post.attachment_fallback": "مرفق",
+  "post.attachment_download_failed": "فشل تنزيل الملف.",
   "post.attachments_count": "المرفقات: {count}",
   "post.show_more": "إظهار المزيد",
   "post.read_more": "قراءة المزيد",

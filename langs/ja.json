@@ -568,6 +568,7 @@
   "post.show_translation": "翻訳を表示",
   "post.files_count": "📄 {count}件のファイル",
   "post.attachment_fallback": "添付ファイル",
+  "post.attachment_download_failed": "ファイルのダウンロードに失敗しました。",
   "post.attachments_count": "添付ファイル {count}件",
   "post.show_more": "続きを表示",
   "post.read_more": "続きを読む",

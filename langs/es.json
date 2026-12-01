@@ -568,6 +568,7 @@
   "post.show_translation": "Mostrar traducción",
   "post.files_count": "📄 {count} archivos",
   "post.attachment_fallback": "Archivo adjunto",
+  "post.attachment_download_failed": "No se pudo descargar el archivo.",
   "post.attachments_count": "Adjuntos: {count}",
   "post.show_more": "Mostrar más",
   "post.read_more": "Leer más",

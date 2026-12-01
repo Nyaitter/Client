@@ -365,6 +365,31 @@ export function showAppConfirm(message) {
     return openAppDialog('confirm', message);
 }
 
+export async function downloadUserFile(key, fileName) {
+    const downloadUrl = globalThis.NyaitterClientConfig?.userFileDownloadUrl?.(key);
+    if (!downloadUrl) {
+        showAppAlert(t('post.attachment_download_failed'));
+        return;
+    }
+    try {
+        const response = await fetch(downloadUrl);
+        if (!response.ok) throw new Error(`Download failed: ${response.status}`);
+        const blob = await response.blob();
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.style.display = 'none';
+        a.href = url;
+        a.download = String(fileName || '').trim() || 'file';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => window.URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+        console.error('ダウンロードエラー:', error);
+        showAppAlert(t('post.attachment_download_failed'));
+    }
+}
+
 let toastContainer = null;
 const activeToasts = new Set();
 let toastLoopId = null;

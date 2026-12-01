@@ -568,6 +568,7 @@
   "post.show_translation": "Afficher la traduction",
   "post.files_count": "📄 {count} fichiers",
   "post.attachment_fallback": "Pièce jointe",
+  "post.attachment_download_failed": "Échec du téléchargement du fichier.",
   "post.attachments_count": "Pièces jointes : {count}",
   "post.show_more": "Afficher plus",
   "post.read_more": "Lire la suite",
