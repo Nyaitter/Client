@@ -1685,6 +1685,7 @@
   "editor.syntax_desc_indent": "Indenter la première ligne",
   "editor.syntax_desc_zIndex": "Changer l’ordre de superposition",
   "editor.syntax_desc_math": "Afficher une formule",
+  "editor.syntax_desc_draw": "Dessiner des formes",
   "editor.syntax_desc_footnote": "Ajouter une note de bas de page",
   "editor.syntax_desc_alert": "Afficher une alerte",
   "editor.syntax_desc_objectDef": "Placer une cible d’animation",

@@ -1685,6 +1685,7 @@
   "editor.syntax_desc_indent": "Sangrar la primera línea",
   "editor.syntax_desc_zIndex": "Cambiar el orden de apilamiento",
   "editor.syntax_desc_math": "Mostrar una fórmula",
+  "editor.syntax_desc_draw": "Dibujar formas",
   "editor.syntax_desc_footnote": "Añadir una nota al pie",
   "editor.syntax_desc_alert": "Mostrar una alerta",
   "editor.syntax_desc_objectDef": "Colocar un objetivo de animación",

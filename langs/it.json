@@ -1685,6 +1685,7 @@
   "editor.syntax_desc_indent": "Rientra la prima riga",
   "editor.syntax_desc_zIndex": "Cambia l’ordine di sovrapposizione",
   "editor.syntax_desc_math": "Mostra una formula",
+  "editor.syntax_desc_draw": "Disegna forme",
   "editor.syntax_desc_footnote": "Aggiungi una nota a piè di pagina",
   "editor.syntax_desc_alert": "Mostra un avviso",
   "editor.syntax_desc_objectDef": "Posiziona un obiettivo di animazione",

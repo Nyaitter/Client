@@ -1685,6 +1685,7 @@
   "editor.syntax_desc_indent": "إزاحة السطر الأول",
   "editor.syntax_desc_zIndex": "تغيير ترتيب التراكب",
   "editor.syntax_desc_math": "عرض معادلة",
+  "editor.syntax_desc_draw": "رسم الأشكال",
   "editor.syntax_desc_footnote": "إضافة حاشية",
   "editor.syntax_desc_alert": "عرض تنبيه",
   "editor.syntax_desc_objectDef": "وضع هدف للرسوم المتحركة",

@@ -28,6 +28,7 @@
 
     const RELOAD_GUARD_KEY = 'nyaitter-client-boot-reloaded';
     const ALWAYS_LATEST_KEY = 'nyaitter-always-latest';
+    const LATEST_FORMAL_KEY = 'nyaitter-latest-formal-version';
     const SW_READY_TIMEOUT_MS = 10000;
     const VERSION_CHECK_TIMEOUT_MS = 4000;
     const NAP_CDN_BASE = 'https://cdn.nyaitter.jp';
@@ -234,6 +235,22 @@
         }
     }
 
+    // 最新の正式版として確認できた版ID。版の確認が時間切れの起動でも、
+    // 格納済みのその版を取り残さないために使う。
+    function readKnownLatestFormal() {
+        try {
+            return window.localStorage.getItem(LATEST_FORMAL_KEY) || null;
+        } catch (_) {
+            return null;
+        }
+    }
+
+    function rememberLatestFormal(versionId) {
+        try {
+            if (versionId) window.localStorage.setItem(LATEST_FORMAL_KEY, String(versionId));
+        } catch (_) {}
+    }
+
     async function fetchLatestAndStore(page) {
         const PHASE_COUNT = 3;
         let phaseIndex = 0;
@@ -282,6 +299,7 @@
             });
             setBootProgress(1);
             await page.activate(result.versionId);
+            rememberLatestFormal(result.versionId);
             return true;
         } catch (_) {
             setBootStatus('');
@@ -296,6 +314,7 @@
             try {
                 const result = await page.fetchLatest();
                 await page.store(result);
+                rememberLatestFormal(result.versionId);
             } catch (_) {}
         })();
     }
@@ -320,25 +339,30 @@
         }
         if (stored.length) {
             if (alwaysUseLatest()) {
-                let entries = null;
+                let latestFormal = null;
                 try {
-                    entries = await raceWithTimeout(page.versions().catch(() => null), VERSION_CHECK_TIMEOUT_MS);
+                    latestFormal = await raceWithTimeout(page.latest().catch(() => null), VERSION_CHECK_TIMEOUT_MS);
                 } catch (_) {
-                    entries = null;
+                    latestFormal = null;
                 }
-                if (entries) {
-                    const formal = entries.filter((entry) => !entry.tag);
-                    const latestFormal = formal.length ? formal[formal.length - 1] : null;
-                    if (latestFormal && stored.length > 1 && stored.includes(latestFormal.id)) {
+                if (latestFormal) {
+                    rememberLatestFormal(latestFormal.id);
+                    if (stored.length > 1 && stored.includes(latestFormal.id)) {
                         await page.activate(latestFormal.id);
-                    } else if (latestFormal && !stored.includes(latestFormal.id)) {
+                    } else if (!stored.includes(latestFormal.id)) {
                         // 起動は保存済みの版で行い、新しい正式版は裏で格納する。
                         // 格納した版は次回の起動時に有効化される。
                         storeLatestInBackground(page);
                     }
                 } else {
                     // 版の確認が時間内に終わらないときも、保存済みの版で起動する。
-                    storeLatestInBackground(page);
+                    // 確認済みの最新版が格納済みなら、確認を待たずに有効化する。
+                    const knownLatest = readKnownLatestFormal();
+                    if (knownLatest && stored.length > 1 && stored.includes(knownLatest)) {
+                        await page.activate(knownLatest);
+                    } else {
+                        storeLatestInBackground(page);
+                    }
                 }
             }
             // 格納済みの版があっても、このページが Service Worker に制御されていないと

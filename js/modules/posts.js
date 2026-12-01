@@ -59,7 +59,7 @@ import {
     getSafeHttpUrl,
     getUserDisplayId,
     formatPostTimestamp,
-    formatDurationUntil,
+    formatScheduledTimestamp,
     configureAttachmentImage,
     appendUrlCard,
     compressImage,
@@ -565,7 +565,10 @@ export async function renderPost(post, author, options = {}) {
 
     const postTime = document.createElement('span');
     postTime.className = 'post-time nui-list-meta';
-    postTime.textContent = formatPostTimestamp(post, forceDetailedDate ? 'absolute_24' : undefined);
+    const postScheduledAt = post.scheduled_at || post.scheduledAt || null;
+    postTime.textContent = postScheduledAt
+        ? formatScheduledTimestamp(postScheduledAt, forceDetailedDate ? 'absolute_24' : undefined)
+        : formatPostTimestamp(post, forceDetailedDate ? 'absolute_24' : undefined);
     postHeader.appendChild(postTime);
 
     if (!hideGroupIndicator && (post.groupId || post.group_id)) {
@@ -604,7 +607,7 @@ export async function renderPost(post, author, options = {}) {
         const scheduledDate = new Date(scheduledAt);
         const scheduledLabel = Number.isNaN(scheduledDate.getTime())
             ? ''
-            : formatDurationUntil(scheduledDate);
+            : formatScheduledTimestamp(scheduledDate, forceDetailedDate ? 'absolute_24' : undefined);
         indicator.title = scheduledLabel ? t('post.scheduled_for', { label: scheduledLabel }) : t('composer.schedule');
         indicator.setAttribute('aria-label', scheduledLabel
             ? t('post.scheduled_private_for', { label: scheduledLabel })
@@ -1435,7 +1438,7 @@ function updatePostScheduleButton(container) {
     button.classList.toggle('active', active);
     button.setAttribute('aria-pressed', String(active));
     button.title = active
-        ? t('post.scheduled_colon', { date: formatDurationUntil(container._scheduledAt) })
+        ? t('post.scheduled_colon', { date: formatScheduledTimestamp(container._scheduledAt) })
         : t('composer.schedule');
     const submitButton = container?.querySelector('#post-submit-button');
     if (submitButton && !submitButton.disabled) {
@@ -1451,7 +1454,7 @@ function renderPostScheduleMenu(container) {
     const localAbsolute = new Date(defaultAbsolute.getTime() - defaultAbsolute.getTimezoneOffset() * 60000)
         .toISOString().slice(0, 16);
     const currentSchedule = container?._scheduledAt
-        ? formatDurationUntil(container._scheduledAt)
+        ? formatScheduledTimestamp(container._scheduledAt)
         : null;
     menu.innerHTML = `
         <div class="post-schedule-header">

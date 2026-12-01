@@ -1685,6 +1685,7 @@
   "editor.syntax_desc_indent": "Recuar a primeira linha",
   "editor.syntax_desc_zIndex": "Alterar a ordem de empilhamento",
   "editor.syntax_desc_math": "Mostrar uma fórmula",
+  "editor.syntax_desc_draw": "Desenhar formas",
   "editor.syntax_desc_footnote": "Adicionar uma nota de rodapé",
   "editor.syntax_desc_alert": "Mostrar um alerta",
   "editor.syntax_desc_objectDef": "Colocar um alvo de animação",

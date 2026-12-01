@@ -1685,6 +1685,7 @@
   "editor.syntax_desc_indent": "Сделать отступ первой строки",
   "editor.syntax_desc_zIndex": "Изменить порядок наложения",
   "editor.syntax_desc_math": "Показать формулу",
+  "editor.syntax_desc_draw": "Рисовать фигуры",
   "editor.syntax_desc_footnote": "Добавить сноску",
   "editor.syntax_desc_alert": "Показать уведомление",
   "editor.syntax_desc_objectDef": "Разместить цель анимации",

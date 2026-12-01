@@ -1685,6 +1685,7 @@
   "editor.syntax_desc_indent": "첫 행 들여쓰기",
   "editor.syntax_desc_zIndex": "겹침 순서 바꾸기",
   "editor.syntax_desc_math": "수식 표시하기",
+  "editor.syntax_desc_draw": "도형 그리기",
   "editor.syntax_desc_footnote": "각주 달기",
   "editor.syntax_desc_alert": "알림 표시하기",
   "editor.syntax_desc_objectDef": "애니메이션 대상 놓기",
