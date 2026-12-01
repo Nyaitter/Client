@@ -27,7 +27,7 @@ import {
     deleteCachedPost,
 } from './cache.js';
 import { getEmoji, emoji_picker_create } from './format.js';
-import { renderNyarkDown } from './nyarkdown.js';
+import { renderNyarkDown, attachNyarkDownAnimation, observeNyarkDownVisibility } from './nyarkdown.js';
 import {
     attachMarkdownContentEditor,
     autoResizeMarkdownEditor,
@@ -282,6 +282,25 @@ function setupPostTranslation(post, postBody, userCache) {
     whenVisible(postBody, () => setupPostTranslationNow(post, postBody, userCache));
 }
 
+function disconnectPostAnimation(contentEl) {
+    const handle = contentEl.__ndAnim;
+    if (!handle) return;
+    contentEl.__ndAnim = null;
+    if (typeof handle.unobserve === 'function') handle.unobserve();
+    handle.controller.destroy();
+}
+
+function connectPostAnimation(contentEl) {
+    disconnectPostAnimation(contentEl);
+    if (!contentEl.querySelector('.nd-animation-data')) return;
+    const controller = attachNyarkDownAnimation(contentEl, {
+        reducedMotion: () => window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    });
+    const unobserve = observeNyarkDownVisibility(contentEl, controller);
+    contentEl.__ndAnim = { controller, unobserve };
+    controller.start();
+}
+
 function setupPostTranslationNow(post, postBody, userCache) {
     const maskTextEl = postBody.querySelector('.post-mask-alert-text');
     const maskReason = typeof post.mask_reason === 'string' ? post.mask_reason.trim() : '';
@@ -314,10 +333,12 @@ function setupPostTranslationNow(post, postBody, userCache) {
         const translatedHtml = renderNyarkDown(
             result.translatedText,
             userCache,
-            { allowMarkdown: true, allowContentDecorations: true },
+            { allowMarkdown: true, allowContentDecorations: true, allowAnimations: true },
         );
         const apply = () => {
+            disconnectPostAnimation(contentEl);
             contentEl.innerHTML = showingTranslation ? translatedHtml : originalHtml;
+            connectPostAnimation(contentEl);
             label.textContent = showingTranslation
                 ? t('post.translated_from', { language: name })
                 : t('post.original_post', { language: name });
@@ -873,13 +894,13 @@ export async function renderPost(post, author, options = {}) {
             postContent.innerHTML = renderNyarkDown(
                 post.content,
                 userCache,
-                { allowMarkdown: true, allowContentDecorations: true, renderAttachment: renderInlineAttachment },
+                { allowMarkdown: true, allowContentDecorations: true, allowAnimations: true, renderAttachment: renderInlineAttachment },
             );
         } else {
             postContent.innerHTML = renderNyarkDown(
                 post.content,
                 userCache,
-                { allowMarkdown: true, allowContentDecorations: true, renderAttachment: renderInlineAttachment },
+                { allowMarkdown: true, allowContentDecorations: true, allowAnimations: true, renderAttachment: renderInlineAttachment },
             );
         }
         postContent.querySelectorAll('.markdown-attach-slot').forEach((slot) => {
@@ -888,6 +909,7 @@ export async function renderPost(post, author, options = {}) {
             if (item) slot.replaceWith(item);
             else slot.remove();
         });
+        connectPostAnimation(postContent);
         postBody.appendChild(postContent);
         if (!post.mask) {
             appendUrlCard(postBody, post.content, {
@@ -3766,7 +3788,7 @@ function renderQuotingPostPreview(container, quotingPost) {
     content.innerHTML = renderNyarkDown(
         String(quotingPost.content || ''),
         new Map(),
-        { allowMarkdown: true, allowContentDecorations: true },
+        { allowMarkdown: true, allowContentDecorations: true, allowAnimations: true },
     );
     nestedPost.appendChild(content);
 

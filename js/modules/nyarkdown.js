@@ -4,6 +4,8 @@ export {
     findAttachReferences,
     resolveStandaloneTagName,
     createAttachElementRegex,
+    attachNyarkDownAnimation,
+    observeNyarkDownVisibility,
 } from '../../nap_modules/nyaitter/nyarkdown/dist/index.js';
 import { getCurrentUser } from '../state.js';
 import { ICONS } from '../icons.js';
@@ -47,6 +49,13 @@ const renderer = createNyarkDownRenderer({
     getCustomEmojiSet: () => customEmojiSet,
     customEmojiBaseUrl: EMOJI_BASE_URL.href,
     spoilerLabel: () => t('nyarkdown.spoiler_label'),
+    alertLabels: () => ({
+        note: t('nyarkdown.alert_note'),
+        tip: t('nyarkdown.alert_tip'),
+        important: t('nyarkdown.alert_important'),
+        warning: t('nyarkdown.alert_warning'),
+        caution: t('nyarkdown.alert_caution'),
+    }),
     copyLabel: () => t('common.copy'),
     copyIcon: ICONS.copy,
 });

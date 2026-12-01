@@ -120,7 +120,46 @@ function getSafeLinkUrl(value) {
 }
 
 // src/tags.js
-var BRACKET_TAG_NAMES = ["color", "size", "rotate", "x", "y", "ruby", "tip"];
+var BRACKET_TAG_NAMES = [
+  "color",
+  "size",
+  "rotate",
+  "x",
+  "y",
+  "ruby",
+  "tip",
+  "object",
+  "animate",
+  "math",
+  "opacity",
+  "scale",
+  "blur",
+  "spacing",
+  "bg",
+  "origin",
+  "z",
+  "flip",
+  "shape",
+  "shadow",
+  "blink",
+  "reveal",
+  "hide",
+  "weight",
+  "width",
+  "outline",
+  "leading",
+  "font",
+  "dot",
+  "grad",
+  "wave",
+  "double",
+  "glow",
+  "skew",
+  "align",
+  "vertical",
+  "frame",
+  "indent"
+];
 function resolveBracketTagName(abbreviation) {
   const prefix = String(abbreviation || "").toLowerCase();
   if (!prefix) return null;
@@ -190,22 +229,142 @@ var NAMED_COLORS = /* @__PURE__ */ new Set([
   "aqua",
   "fuchsia"
 ]);
-var DECORATION_NAMES = ["color", "size", "rotate", "x", "y"];
+var DECORATION_NAMES = [
+  "color",
+  "size",
+  "rotate",
+  "x",
+  "y",
+  "opacity",
+  "scale",
+  "blur",
+  "spacing",
+  "bg",
+  "origin",
+  "z",
+  "flip",
+  "shape",
+  "shadow",
+  "blink",
+  "reveal",
+  "hide",
+  "weight",
+  "width",
+  "outline",
+  "leading",
+  "font",
+  "dot",
+  "grad",
+  "wave",
+  "double",
+  "glow",
+  "skew",
+  "align",
+  "vertical",
+  "frame",
+  "indent"
+];
+var VALUELESS_DECORATION_NAMES = ["hide", "dot", "wave", "double", "vertical"];
+var ORIGIN_VALUES = /* @__PURE__ */ new Set([
+  "center",
+  "left",
+  "right",
+  "top",
+  "bottom",
+  "left-top",
+  "left-bottom",
+  "right-top",
+  "right-bottom"
+]);
+var FLIP_VALUES = /* @__PURE__ */ new Set(["x", "y", "xy", "none"]);
+var SHAPE_VALUES = /* @__PURE__ */ new Set(["none", "circle", "round"]);
+var FONT_VALUES = /* @__PURE__ */ new Set(["serif", "sans", "mono"]);
+var ALIGN_VALUES = /* @__PURE__ */ new Set(["left", "center", "right"]);
 function resolveDecorationName(abbreviation) {
   const resolved = resolveBracketTagName(abbreviation);
   return resolved && DECORATION_NAMES.includes(resolved) ? resolved : null;
 }
-function parseDecorationValue(name, rawValue) {
+function resolveDirectiveName(abbreviation, hasValue) {
+  const resolved = resolveDecorationName(abbreviation);
+  if (!resolved) return null;
+  if (VALUELESS_DECORATION_NAMES.includes(resolved)) return hasValue ? null : resolved;
+  return hasValue ? resolved : null;
+}
+function parseColorValue(rawValue) {
   const value = String(rawValue || "").trim().toLowerCase();
-  if (name === "color") {
-    if (/^#[0-9a-f]{3}(?:[0-9a-f]{3})?$/i.test(value)) return value;
-    return NAMED_COLORS.has(value) ? value : null;
-  }
+  if (/^#[0-9a-f]{3}(?:[0-9a-f]{3})?$/i.test(value)) return value;
+  return NAMED_COLORS.has(value) ? value : null;
+}
+function parseNumberValue(rawValue) {
+  const value = String(rawValue || "").trim().toLowerCase();
   if (!/^-?(?:\d+(?:\.\d+)?|\.\d+)$/.test(value)) return null;
   const number = Number(value);
   if (!Number.isFinite(number)) return null;
   const normalized = Math.round(number * 1e3) / 1e3;
   return Object.is(normalized, -0) ? 0 : normalized;
+}
+function clamp01(number) {
+  return Math.min(1, Math.max(0, number));
+}
+function parseDecorationValue(name, rawValue) {
+  if (VALUELESS_DECORATION_NAMES.includes(name)) return true;
+  const value = String(rawValue || "").trim().toLowerCase();
+  switch (name) {
+    case "color":
+    case "bg":
+    case "shadow":
+    case "glow":
+    case "frame":
+      return parseColorValue(value);
+    case "grad": {
+      const parts = value.split(/\s+/).filter(Boolean);
+      if (parts.length !== 2) return null;
+      const from = parseColorValue(parts[0]);
+      const to = parseColorValue(parts[1]);
+      return from && to ? { from, to } : null;
+    }
+    case "outline": {
+      const parts = value.split(/\s+/).filter(Boolean);
+      if (parts.length !== 2) return null;
+      const width = parseNumberValue(parts[0]);
+      const color = parseColorValue(parts[1]);
+      return width !== null && color ? { width, color } : null;
+    }
+    case "origin":
+      return ORIGIN_VALUES.has(value) ? value : null;
+    case "flip":
+      return FLIP_VALUES.has(value) ? value : null;
+    case "shape":
+      return SHAPE_VALUES.has(value) ? value : null;
+    case "font":
+      return FONT_VALUES.has(value) ? value : null;
+    case "align":
+      return ALIGN_VALUES.has(value) ? value : null;
+    case "z": {
+      if (!/^-?\d+$/.test(value)) return null;
+      const number = Number(value);
+      return Number.isFinite(number) ? number : null;
+    }
+    case "opacity":
+    case "reveal": {
+      const number = parseNumberValue(value);
+      return number === null ? null : clamp01(number);
+    }
+    case "scale": {
+      const number = parseNumberValue(value);
+      return number === null || number <= 0 ? null : number;
+    }
+    case "blur": {
+      const number = parseNumberValue(value);
+      return number === null || number < 0 ? null : number;
+    }
+    case "blink": {
+      const number = parseNumberValue(value);
+      return number === null || number <= 0 ? null : number;
+    }
+    default:
+      return parseNumberValue(value);
+  }
 }
 var ESCAPABLE_CHARS = /* @__PURE__ */ new Set(["\\", "`", "*", "_", "[", "]", "{", "}", "(", ")", "#", "+", "-", ".", "!", "~", "^", "=", "|", ">", "/"]);
 function unescapeDecorationEscapes(value) {
@@ -230,8 +389,8 @@ function isEscapedDecorationStart(value, index) {
   }
   return slashCount % 2 === 1;
 }
-var DECORATION_DIRECTIVE_PATTERN = /\[(?:\/([a-z]{0,6})|([a-z]{1,6})=([^\]\r\n]{1,32}))\]/gi;
-var WIDE_CHARACTER_PATTERN = /[\u1100-\u115F\u2329\u232A\u2E80-\u303E\u3041-\u33FF\u3400-\u4DBF\u4E00-\u9FFF\uA000-\uA4C6\uA960-\uA97C\uAC00-\uD7A3\uF900-\uFAFF\uFE10-\uFE19\uFE30-\uFE52\uFE54-\uFE66\uFE68-\uFE6B\uFF00-\uFF60\uFFE0-\uFFE6\u{16FE0}-\u{16FE4}\u{17000}-\u{1884F}\u{18B00}-\u{18CD5}\u{1B000}-\u{1B152}\u{1B164}-\u{1B167}\u{1B170}-\u{1B2FB}\u{1F004}\u{1F0CF}\u{1F18E}\u{1F191}-\u{1F19A}\u{1F200}-\u{1F202}\u{1F210}-\u{1F23B}\u{1F240}-\u{1F248}\u{1F250}-\u{1F251}\u{1F260}-\u{1F265}\u{1F300}-\u{1F320}\u{1F32D}-\u{1F335}\u{1F337}-\u{1F37C}\u{1F37E}-\u{1F393}\u{1F3A0}-\u{1F3CA}\u{1F3CF}-\u{1F3D3}\u{1F3E0}-\u{1F3F0}\u{1F3F4}\u{1F3F8}-\u{1F43E}\u{1F440}\u{1F442}-\u{1F4FC}\u{1F4FF}-\u{1F53D}\u{1F54B}-\u{1F54E}\u{1F550}-\u{1F567}\u{1F57A}\u{1F595}-\u{1F596}\u{1F5A4}\u{1F5FB}-\u{1F64F}\u{1F680}-\u{1F6C5}\u{1F6CC}\u{1F6D0}-\u{1F6D2}\u{1F6D5}-\u{1F6D7}\u{1F6DC}-\u{1F6DF}\u{1F6EB}-\u{1F6EC}\u{1F6F4}-\u{1F6FC}\u{1F7E0}-\u{1F7EB}\u{1F7F0}\u{1F900}-\u{1FAFF}\u{20000}-\u{2A6DF}\u{2A700}-\u{2B73F}\u{2B740}-\u{2B81F}\u{2B820}-\u{2CEAF}\u{2CEB0}-\u{2EBE0}\u{2EBF0}-\u{2F73F}\u{2F800}-\u{2FA1F}\u{30000}-\u{3134F}\u{31350}-\u{323AF}]/u;
+var DECORATION_DIRECTIVE_PATTERN = /\[(?:\/([a-z]{0,8})|([a-z]{1,8})(?:=([^\]\r\n]{1,32}))?)\]/gi;
+var WIDE_CHARACTER_PATTERN = /[\u1100-\u115F\u2329\u232A\u2E80-\u303E\u3041-\u33FF\u3400-\u4DBF\u4E00-\u9FFF\uA000-\uA4C6\uA960-\uA97C\uAC00-\uD7A3\uF900-\uFAFF\uFE10-\uFE19\uFE30-\uFE52\uFE54-\uFE66\uFE68-\uFE6B\uFF00-\uFF60\uFFE0-\uFFE6\u{16FE0}-\u{16FE4}\u{17000}-\u{1884F}\u{18B00}-\u{18CD5}\u{1B000}-\u{1B152}\u{1B164}-\u{1B167}\u{1B170}-\u{1B2FB}\u{1F004}\u{1F0CF}\u{1F18E}\u{1F191}-\u{1F19A}\u{1F200}-\u{1F202}\u{1F210}-\u{1F23B}\u{1F240}-\u{1F248}\u{1F250}-\u{1F251}\u{1F260}-\u{1F265}\u{1F300}-\u{1F320}\u{1F32D}-\u{1F335}\u{1F337}-\u{1F37C}\u{1F37E}-\u{1F393}\u{1F3A0}-\u{1F3CA}\u{1F3CF}-\u{1F3D3}\u{1F3E0}-\u{1F3F0}\u{1F3F4}\u{1F3F8}-\u{1F43E}\u{1F440}\u{1F442}-\u{1F4FC}\u{1F4FF}-\u{1F53D}\u{1F54B}-\u{1F54E}\u{1F550}-\u{1F567}\u{1F57A}\u{1F595}-\u{1F596}\u{1F5A4}\u{1F5FB}-\u{1F64F}\u{1F680}-\u{1F6C5}\u{1F6CC}\u{1F6D0}-\u{1F6D2}\u{1F6D5}-\u{1F6D7}\u{1F6DC}-\u{1F6DF}\u{1F6EB}-\u{1F6EC}\u{1F6F4}-\u{1F6FC}\u{1F7E0}-\u{1F7EB}\u{1F7F0}\u{1F900}-\u{1FAFF}\u{20000}-\u{2A6DF}\u{2A700}-\u{2B73F}\u{2B740}-\u{2B81F}\u{2B820}-\u{2CEAF}\u{2CEB0}-\u{2EBE0}\u{2EBF0}\u{2F73F}\u{2F800}-\u{2FA1F}\u{30000}-\u{3134F}\u{31350}-\u{323AF}]/u;
 function containsWideCharacter(text) {
   return WIDE_CHARACTER_PATTERN.test(text);
 }
@@ -609,6 +768,392 @@ function detectCodeLanguage(code) {
   return { id: best, name: LANGUAGE_DISPLAY[best] || best, score: bestScore };
 }
 
+// src/math.js
+function matchMathSpanAt(source, index) {
+  if (source[index] !== "[" || isEscapedDecorationStart(source, index)) return null;
+  const open = /^\[([a-z]{1,8})\]/.exec(source.slice(index));
+  if (!open || resolveBracketTagName(open[1]) !== "math") return null;
+  const innerStart = index + open[0].length;
+  const closePattern = /\[\/([a-z]{0,8})\]/g;
+  closePattern.lastIndex = innerStart;
+  let candidate;
+  while ((candidate = closePattern.exec(source)) !== null) {
+    if (candidate.index - innerStart > 1e3) return null;
+    if (isBracketCloseTagFor(candidate[1], "math")) {
+      return {
+        openText: open[0],
+        innerSource: source.slice(innerStart, candidate.index),
+        closeText: candidate[0],
+        end: candidate.index + candidate[0].length
+      };
+    }
+  }
+  return null;
+}
+var GREEK = {
+  alpha: "\u03B1",
+  beta: "\u03B2",
+  gamma: "\u03B3",
+  delta: "\u03B4",
+  epsilon: "\u03B5",
+  zeta: "\u03B6",
+  eta: "\u03B7",
+  theta: "\u03B8",
+  iota: "\u03B9",
+  kappa: "\u03BA",
+  lambda: "\u03BB",
+  mu: "\u03BC",
+  nu: "\u03BD",
+  xi: "\u03BE",
+  pi: "\u03C0",
+  rho: "\u03C1",
+  sigma: "\u03C3",
+  tau: "\u03C4",
+  upsilon: "\u03C5",
+  phi: "\u03C6",
+  chi: "\u03C7",
+  psi: "\u03C8",
+  omega: "\u03C9",
+  Gamma: "\u0393",
+  Delta: "\u0394",
+  Theta: "\u0398",
+  Lambda: "\u039B",
+  Xi: "\u039E",
+  Pi: "\u03A0",
+  Sigma: "\u03A3",
+  Phi: "\u03A6",
+  Psi: "\u03A8",
+  Omega: "\u03A9"
+};
+var SYMBOLS = {
+  infty: "\u221E",
+  infinity: "\u221E",
+  empty: "\u2205",
+  forall: "\u2200",
+  exists: "\u2203",
+  in: "\u2208",
+  notin: "\u2209",
+  subset: "\u2282",
+  supset: "\u2283",
+  cup: "\u222A",
+  cap: "\u2229",
+  times: "\xD7",
+  div: "\xF7",
+  pm: "\xB1",
+  mp: "\u2213",
+  cdot: "\u22C5",
+  le: "\u2264",
+  ge: "\u2265",
+  ne: "\u2260",
+  approx: "\u2248",
+  equiv: "\u2261",
+  prop: "\u221D",
+  to: "\u2192",
+  rightarrow: "\u2192",
+  leftarrow: "\u2190",
+  mapsto: "\u21A6",
+  angle: "\u2220",
+  perp: "\u22A5",
+  parallel: "\u2225",
+  therefore: "\u2234",
+  because: "\u2235",
+  degree: "\xB0",
+  prime: "\u2032",
+  nabla: "\u2207",
+  partial: "\u2202"
+};
+var BIG_OPERATORS = { sum: "\u2211", prod: "\u220F", int: "\u222B" };
+var FUNCTION_NAMES = /* @__PURE__ */ new Set([
+  "sin",
+  "cos",
+  "tan",
+  "log",
+  "ln",
+  "lim",
+  "exp",
+  "min",
+  "max",
+  "sup",
+  "inf",
+  "det",
+  "gcd",
+  "deg",
+  "arg"
+]);
+var RELATION_CHARS = /* @__PURE__ */ new Set(["+", "-", "=", "<", ">", "\u2264", "\u2265", "\u2260", "\u2248", "\u2261", "\u2208", "\u2209", "\u2282", "\u2283", "\u222A", "\u2229", "\u221D", "\u2192", "\u2190", "\u21A6"]);
+function tokenizeMath(source) {
+  const tokens = [];
+  let index = 0;
+  const push = (type, value) => tokens.push({ type, value });
+  while (index < source.length) {
+    const char = source[index];
+    if (/\s/.test(char)) {
+      index += 1;
+      continue;
+    }
+    if (/[0-9]/.test(char)) {
+      let end = index;
+      while (end < source.length && /[0-9.]/.test(source[end])) end += 1;
+      const text = source.slice(index, end);
+      if (!/^\d+(?:\.\d+)?$/.test(text)) return null;
+      push("num", text);
+      index = end;
+      continue;
+    }
+    if (/[a-zA-Z]/.test(char)) {
+      let end = index;
+      while (end < source.length && /[a-zA-Z]/.test(source[end])) end += 1;
+      const word = source.slice(index, end);
+      if (GREEK[word]) push("mi", GREEK[word]);
+      else if (BIG_OPERATORS[word]) push("bigop", BIG_OPERATORS[word]);
+      else if (word === "sqrt") push("sqrt", word);
+      else if (FUNCTION_NAMES.has(word)) push("func", word);
+      else if (SYMBOLS[word]) push(RELATION_CHARS.has(SYMBOLS[word]) ? "rel" : "mi", SYMBOLS[word]);
+      else for (const letter of word) push("mi", letter);
+      index = end;
+      continue;
+    }
+    const pair = source.slice(index, index + 2);
+    if (pair === "<=" || pair === ">=" || pair === "!=" || pair === "->" || pair === "<-") {
+      push("rel", { "<=": "\u2264", ">=": "\u2265", "!=": "\u2260", "->": "\u2192", "<-": "\u2190" }[pair]);
+      index += 2;
+      continue;
+    }
+    if ("+-=<>".includes(char)) {
+      push("rel", char === "-" ? "\u2212" : char);
+      index += 1;
+      continue;
+    }
+    if (char === "*") {
+      push("mul", "\u22C5");
+      index += 1;
+      continue;
+    }
+    if (char === "/") {
+      push("div", char);
+      index += 1;
+      continue;
+    }
+    if (char === "^" || char === "_") {
+      push("script", char);
+      index += 1;
+      continue;
+    }
+    if (char === "(" || char === ")" || char === "{" || char === "}" || char === "|") {
+      push(char, char);
+      index += 1;
+      continue;
+    }
+    if (char === "!") {
+      push("fact", char);
+      index += 1;
+      continue;
+    }
+    if (char === ",") {
+      push("mo", ",");
+      index += 1;
+      continue;
+    }
+    if (/[\u0080-\uffff]/.test(char)) {
+      let end = index;
+      while (end < source.length && /[\u0080-\uffff]/.test(source[end]) && !"\uFF08\uFF09".includes(source[end])) end += 1;
+      if (end === index) {
+        push("mo", char);
+        index += 1;
+        continue;
+      }
+      push("mtext", source.slice(index, end));
+      index = end;
+      continue;
+    }
+    push("mo", char);
+    index += 1;
+  }
+  return tokens;
+}
+var MathParser = class {
+  constructor(tokens) {
+    this.tokens = tokens;
+    this.pos = 0;
+    this.absDepth = 0;
+  }
+  peek() {
+    return this.tokens[this.pos] || null;
+  }
+  next() {
+    const token = this.tokens[this.pos];
+    this.pos += 1;
+    return token || null;
+  }
+  fail() {
+    throw new Error("invalid math");
+  }
+  // ノードは { html, group } の形。group は括弧グループの中身で、
+  // 分数や指数の位置では括弧を外して使う。
+  wrap(node) {
+    return node.group !== void 0 ? node.group : node.html;
+  }
+  parseExpression() {
+    let left = this.parseProduct();
+    for (; ; ) {
+      const token = this.peek();
+      if (!token || token.type !== "rel") break;
+      this.next();
+      const right = this.parseProduct();
+      left = { html: `<mrow>${left.html}<mo>${token.value}</mo>${right.html}</mrow>` };
+    }
+    return left;
+  }
+  startsFactor(token, allowUnaryMinus = true) {
+    if (!token) return false;
+    if (token.type === "rel") return allowUnaryMinus && token.value === "\u2212";
+    return ["num", "mi", "bigop", "func", "sqrt", "mtext", "mo", "(", "{", "|"].includes(token.type);
+  }
+  parseProduct() {
+    let left = this.parsePower();
+    for (; ; ) {
+      const token = this.peek();
+      if (!token) break;
+      if (token.type === "div") {
+        this.next();
+        const right = this.parsePower();
+        left = { html: `<mfrac>${this.wrap(left)}${this.wrap(right)}</mfrac>` };
+        continue;
+      }
+      if (token.type === "mul") {
+        this.next();
+        const right = this.parsePower();
+        left = { html: `<mrow>${left.html}<mo>${token.value}</mo>${right.html}</mrow>` };
+        continue;
+      }
+      if (token.type === "|" && this.absDepth > 0) break;
+      if (this.startsFactor(token, false)) {
+        const right = this.parsePower();
+        left = { html: `<mrow>${left.html}${right.html}</mrow>` };
+        continue;
+      }
+      break;
+    }
+    return left;
+  }
+  parsePower() {
+    let base = this.parseFactor();
+    let sub = null;
+    let sup = null;
+    const collapse = () => {
+      if (!sub && !sup) return;
+      const baseHtml = this.wrap(base);
+      if (base.bigop) {
+        if (sub && sup) base = { html: `<munderover>${baseHtml}${this.wrap(sub)}${this.wrap(sup)}</munderover>` };
+        else if (sub) base = { html: `<munder>${baseHtml}${this.wrap(sub)}</munder>` };
+        else base = { html: `<mover>${baseHtml}${this.wrap(sup)}</mover>` };
+      } else if (sub && sup) {
+        base = { html: `<msubsup>${baseHtml}${this.wrap(sub)}${this.wrap(sup)}</msubsup>` };
+      } else if (sub) {
+        base = { html: `<msub>${baseHtml}${this.wrap(sub)}</msub>` };
+      } else {
+        base = { html: `<msup>${baseHtml}${this.wrap(sup)}</msup>` };
+      }
+      sub = null;
+      sup = null;
+    };
+    for (; ; ) {
+      const token = this.peek();
+      if (!token) break;
+      if (token.type === "fact") {
+        this.next();
+        collapse();
+        base = { html: `<mrow>${base.html}<mo>!</mo></mrow>` };
+        continue;
+      }
+      if (token.type !== "script") break;
+      this.next();
+      if (token.value === "^" && sup) collapse();
+      if (token.value === "_" && sub) collapse();
+      const script = this.parseFactor();
+      if (token.value === "^") sup = script;
+      else sub = script;
+    }
+    collapse();
+    return base;
+  }
+  parseFactor() {
+    const token = this.next();
+    if (!token) this.fail();
+    switch (token.type) {
+      case "num":
+        return { html: `<mn>${token.value}</mn>` };
+      case "mi":
+        return { html: `<mi>${escapeHtml(token.value)}</mi>` };
+      case "mtext":
+        return { html: `<mtext>${escapeHtml(token.value)}</mtext>` };
+      case "bigop":
+        return { html: `<mo>${token.value}</mo>`, bigop: true };
+      case "func": {
+        const head = `<mi mathvariant="normal">${token.value}</mi>`;
+        if (this.startsFactor(this.peek())) {
+          const arg = this.parseFactor();
+          return { html: `<mrow>${head}${arg.html}</mrow>` };
+        }
+        return { html: head };
+      }
+      case "sqrt": {
+        const arg = this.parseFactor();
+        return { html: `<msqrt>${this.wrap(arg)}</msqrt>` };
+      }
+      case "rel": {
+        if (token.value !== "\u2212") this.fail();
+        const arg = this.parseFactor();
+        return { html: `<mrow><mo>\u2212</mo>${arg.html}</mrow>` };
+      }
+      case "mo":
+        return { html: `<mo>${escapeHtml(token.value)}</mo>` };
+      case "(": {
+        const inner = this.parseExpression();
+        const close = this.next();
+        if (!close || close.type !== ")") this.fail();
+        return {
+          html: `<mrow><mo>(</mo>${inner.html}<mo>)</mo></mrow>`,
+          group: inner.html
+        };
+      }
+      case "{": {
+        const inner = this.parseExpression();
+        const close = this.next();
+        if (!close || close.type !== "}") this.fail();
+        return { html: inner.html, group: inner.html };
+      }
+      case "|": {
+        this.absDepth += 1;
+        const inner = this.parseExpression();
+        this.absDepth -= 1;
+        const close = this.next();
+        if (!close || close.type !== "|") this.fail();
+        return {
+          html: `<mrow><mo>|</mo>${inner.html}<mo>|</mo></mrow>`,
+          group: `<mrow><mo>|</mo>${inner.html}<mo>|</mo></mrow>`
+        };
+      }
+      default:
+        return this.fail();
+    }
+  }
+};
+function convertMathToMathML(source) {
+  const text = String(source || "").trim();
+  if (!text || text.length > 1e3) return null;
+  const tokens = tokenizeMath(text);
+  if (!tokens || tokens.length === 0) return null;
+  try {
+    const parser = new MathParser(tokens);
+    const result = parser.parseExpression();
+    if (parser.pos !== tokens.length) return null;
+    return `<math>${result.html}</math>`;
+  } catch {
+    return null;
+  }
+}
+
 // src/tipLayer.js
 var tipLayerElement = null;
 var tipLayerAnchor = null;
@@ -703,6 +1248,9 @@ if (typeof document !== "undefined") {
 
 // src/validate.js
 var DECORATION_LIMIT_PER_SEGMENT = 24;
+var OBJECT_DEFINITION_LIMIT = 50;
+var ANIMATE_LIMIT = 100;
+var OBJ_ID_PATTERN = /^[A-Za-z0-9_-]{1,32}$/;
 function countPrefixMatches(names, prefix) {
   return names.filter((name) => name.startsWith(prefix)).length;
 }
@@ -712,7 +1260,7 @@ function validateNyarkDownSource(source) {
   const report = (index, kind, detail = {}) => {
     diagnostics.push({ index, kind, ...detail });
   };
-  const directivePattern = /\[(?:\/([a-z]{0,6})|([a-z]{1,6})=([^\]\r\n]{1,32}))\]/gi;
+  const directivePattern = /\[(?:\/([a-z]{0,8})|([a-z]{1,8})(?:=([^\]\r\n]{1,32}))?)\]/gi;
   let directiveCount = 0;
   let previousEnd = 0;
   let match;
@@ -729,7 +1277,7 @@ function validateNyarkDownSource(source) {
       continue;
     }
     const name = match[2];
-    const resolved = resolveDecorationName(name);
+    const resolved = resolveDirectiveName(name, match[3] !== void 0);
     if (resolved) {
       if (parseDecorationValue(resolved, match[3]) === null) {
         report(match.index, "invalid-decoration-value", { name: resolved, value: match[3] });
@@ -739,6 +1287,11 @@ function validateNyarkDownSource(source) {
           report(match.index, "decoration-limit", { name: resolved });
         }
       }
+      continue;
+    }
+    const decorationName = resolveDecorationName(name);
+    if (decorationName) {
+      report(match.index, "invalid-decoration-value", { name: decorationName, value: match[3] });
       continue;
     }
     if (resolveBracketTagName(name) || resolveStandaloneTagName(name)) continue;
@@ -785,6 +1338,76 @@ function validateNyarkDownSource(source) {
       report(match.index, "attach-id-too-long", { id: match[2] });
     }
   }
+  const objectOpenPattern = /\[([a-z]{1,8})=([^\]\r\n]{1,200})\]/g;
+  let objectCount = 0;
+  let animateCount = 0;
+  while ((match = objectOpenPattern.exec(text)) !== null) {
+    if (isEscapedDecorationStart(text, match.index)) continue;
+    const resolved = resolveBracketTagName(match[1]);
+    if (resolved !== "object" && resolved !== "animate") continue;
+    const innerStart = match.index + match[0].length;
+    if (resolved === "object") {
+      if (!OBJ_ID_PATTERN.test(match[2])) {
+        report(match.index, "invalid-obj-id", { id: match[2] });
+        continue;
+      }
+      const closePattern2 = /\[\/([a-z]{0,8})\]/g;
+      closePattern2.lastIndex = innerStart;
+      let found2 = null;
+      let candidate2;
+      while ((candidate2 = closePattern2.exec(text)) !== null) {
+        if (isBracketCloseTagFor(candidate2[1], "object")) {
+          found2 = candidate2;
+          break;
+        }
+      }
+      if (!found2) {
+        report(match.index, "unclosed-object");
+        continue;
+      }
+      objectCount += 1;
+      if (objectCount > OBJECT_DEFINITION_LIMIT) {
+        report(match.index, "object-limit");
+      }
+      continue;
+    }
+    const closePattern = /\[\/([a-z]{0,8})\]/g;
+    closePattern.lastIndex = innerStart;
+    let found = null;
+    let candidate;
+    while ((candidate = closePattern.exec(text)) !== null) {
+      if (isBracketCloseTagFor(candidate[1], "animate")) {
+        found = candidate;
+        break;
+      }
+    }
+    if (!found) {
+      report(match.index, "unclosed-animate");
+      continue;
+    }
+    animateCount += 1;
+    if (animateCount > ANIMATE_LIMIT) {
+      report(match.index, "animate-limit");
+    }
+  }
+  const mathOpenPattern = /\[([a-z]{1,8})\]/g;
+  while ((match = mathOpenPattern.exec(text)) !== null) {
+    if (resolveBracketTagName(match[1]) !== "math") continue;
+    if (isEscapedDecorationStart(text, match.index)) continue;
+    const innerStart = match.index + match[0].length;
+    const closePattern = /\[\/([a-z]{0,8})\]/g;
+    closePattern.lastIndex = innerStart;
+    let found = null;
+    let candidate;
+    while ((candidate = closePattern.exec(text)) !== null) {
+      if (candidate.index - innerStart > 1e3) break;
+      if (isBracketCloseTagFor(candidate[1], "math")) {
+        found = candidate;
+        break;
+      }
+    }
+    if (!found) report(match.index, "unclosed-math");
+  }
   diagnostics.sort((a, b) => a.index - b.index);
   return diagnostics;
 }
@@ -793,6 +1416,19 @@ function validateNyarkDownSource(source) {
 var URL_REGEX = /(https?:\/\/(?:www\.)?[-a-zA-Z0-9@:%._\+~#=]{1,256}\.[a-zA-Z0-9()]{1,6}\b(?:[-a-zA-Z0-9()@:%_\+.~#?&//=;]*))/g;
 var HASHTAG_REGEX = /(?<!&)#([^<>\/@#&\s]+)/g;
 var MENTION_REGEX = /@(\d+|[A-Za-z0-9._~!$()*,-]{1,32})/g;
+var FONT_STACKS = {
+  serif: '"Hiragino Mincho ProN","Yu Mincho","MS PMincho",serif',
+  sans: '"Hiragino Kaku Gothic ProN","Yu Gothic","MS PGothic",sans-serif',
+  mono: "ui-monospace,SFMono-Regular,Menlo,Consolas,monospace"
+};
+var DEFAULT_ALERT_LABELS = {
+  note: "Note",
+  tip: "Tip",
+  important: "Important",
+  warning: "Warning",
+  caution: "Caution"
+};
+var FOOTNOTE_LABEL_PATTERN = /^[A-Za-z0-9_-]{1,32}$/;
 function resolveConfigText(value, fallback) {
   const resolved = typeof value === "function" ? value() : value;
   return resolved === void 0 || resolved === null ? fallback : String(resolved);
@@ -808,7 +1444,54 @@ var INLINE_CONTENT_LIMITS = {
   "^": 200,
   "~": 200
 };
-function renderInlineMarkdown(source, { renderText, renderLinkLabel, sanitizeUrl, renderSyntax = () => "", renderAttachment = null, spoilerLabel = "" }) {
+function splitRenderedUnits(html) {
+  const units = [];
+  let index = 0;
+  while (index < html.length) {
+    const char = html[index];
+    if (char === "<") {
+      let depth = 0;
+      let end = index;
+      while (end < html.length) {
+        const tagEnd = html.indexOf(">", end);
+        if (tagEnd === -1) {
+          end = html.length;
+          break;
+        }
+        const tag = html.slice(end === index ? index : end, tagEnd + 1);
+        const isClose = /^<\//.test(tag);
+        const isSelfClosing = /\/>$/.test(tag) || /^<(?:img|br|hr|input|meta|link)\b/i.test(tag);
+        if (isClose) depth -= 1;
+        else if (!isSelfClosing) depth += 1;
+        end = tagEnd + 1;
+        if (depth <= 0) break;
+      }
+      units.push(html.slice(index, end));
+      index = end;
+      continue;
+    }
+    if (char === "&") {
+      const entityEnd = html.indexOf(";", index);
+      if (entityEnd !== -1 && entityEnd - index <= 10) {
+        units.push(html.slice(index, entityEnd + 1));
+        index = entityEnd + 1;
+        continue;
+      }
+    }
+    const codePoint = html.codePointAt(index);
+    const charLength = codePoint > 65535 ? 2 : 1;
+    units.push(html.slice(index, index + charLength));
+    index += charLength;
+  }
+  return units;
+}
+function applyRevealToHtml(html, fraction) {
+  const units = splitRenderedUnits(html);
+  if (units.length === 0) return html;
+  const visibleCount = Math.round(units.length * fraction);
+  return units.map((unit, i) => i < visibleCount ? `<span class="nd-unit">${unit}</span>` : `<span class="nd-unit" style="visibility:hidden">${unit}</span>`).join("");
+}
+function renderInlineMarkdown(source, { renderText, renderLinkLabel, sanitizeUrl, renderSyntax = () => "", renderAttachment = null, renderMathSpan = null, renderFootnoteRef = null, spoilerLabel = "" }) {
   const length = source.length;
   const renderPaired = (marker, inner) => {
     switch (marker) {
@@ -877,6 +1560,17 @@ function renderInlineMarkdown(source, { renderText, renderLinkLabel, sanitizeUrl
       }
       if (char === "[") {
         const rest = source.slice(index);
+        const footnoteMatch = /^\[\^([A-Za-z0-9_-]{1,32})\]/.exec(rest);
+        if (footnoteMatch && renderFootnoteRef) {
+          const rendered = renderFootnoteRef(footnoteMatch[1]);
+          if (rendered) {
+            flushText(index);
+            output += rendered;
+            index += footnoteMatch[0].length;
+            textStart = index;
+            continue;
+          }
+        }
         const linkMatch = /^\[([^\]\r\n]{1,200})\]\((https?:\/\/[^\s<>"']{1,2048})\)/.exec(rest);
         if (linkMatch) {
           flushText(index);
@@ -894,6 +1588,19 @@ function renderInlineMarkdown(source, { renderText, renderLinkLabel, sanitizeUrl
           index += attachMatch[0].length;
           textStart = index;
           continue;
+        }
+        if (renderMathSpan) {
+          const mathSpan = matchMathSpanAt(source, index);
+          if (mathSpan) {
+            const rendered = renderMathSpan(mathSpan);
+            if (rendered !== null) {
+              flushText(index);
+              output += rendered;
+              index = mathSpan.end;
+              textStart = index;
+              continue;
+            }
+          }
         }
         const rubyMatch = /^\[([a-z]{1,6})=([^\]\r\n]{1,100})\]([^\[\r\n]{1,200})\[\/([a-z]{0,6})\]/i.exec(rest);
         if (rubyMatch && resolveBracketTagName(rubyMatch[1]) === "ruby" && isBracketCloseTagFor(rubyMatch[4], "ruby")) {
@@ -1023,6 +1730,7 @@ function splitParagraphAtAttachments(text) {
   if (textStart < text.length) parts.push({ type: "text", value: text.slice(textStart) });
   return parts;
 }
+var ALERT_MARKER_PATTERN = /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]$/i;
 function renderLimitedMarkdown(input, {
   renderText = escapeHtml,
   renderLinkLabel = escapeHtml,
@@ -1033,6 +1741,10 @@ function renderLimitedMarkdown(input, {
   codeBlockChrome = true,
   editorSyntax = false,
   renderAttachment = null,
+  renderMathSpan = null,
+  footnoteState = null,
+  alertLabels = null,
+  consumeBlockHints = null,
   spoilerLabel = "\u30CD\u30BF\u30D0\u30EC\u3092\u8868\u793A",
   copyLabel = "\u30B3\u30D4\u30FC",
   copyIcon = ""
@@ -1047,39 +1759,66 @@ function renderLimitedMarkdown(input, {
     escaped.push(pair ?? character);
     return token;
   });
+  const renderFootnoteRef = footnoteState ? (label) => footnoteState.renderRef(label) : null;
   const inlineOptions = {
     renderText,
     renderLinkLabel,
     sanitizeUrl,
     renderSyntax,
     renderAttachment,
+    renderMathSpan,
+    renderFootnoteRef,
     spoilerLabel
   };
   const renderInline = (value) => renderInlineMarkdown(value, inlineOptions);
   const lines = source.replace(/\r\n?/g, "\n").split("\n");
   const output = [];
   const paragraphLines = [];
+  const takeHintStyle = () => {
+    if (!consumeBlockHints) return "";
+    const hints = consumeBlockHints();
+    const parts = [];
+    if (hints.align) parts.push(`text-align:${hints.align}`);
+    if (hints.indent !== null && hints.indent !== void 0) parts.push(`text-indent:${hints.indent}em`);
+    return parts.length ? ` style="${parts.join(";")}"` : "";
+  };
+  const discardHints = () => {
+    if (consumeBlockHints) consumeBlockHints();
+  };
   const flushParagraph = () => {
     if (paragraphLines.length === 0) return;
     const text = paragraphLines.join("\n");
     paragraphLines.length = 0;
     const parts = renderAttachment && !editorSyntax ? splitParagraphAtAttachments(text) : null;
     if (!parts) {
-      output.push(`<p>${renderInline(text)}</p>`);
+      const inner = renderInline(text);
+      output.push(`<p${takeHintStyle()}>${inner}</p>`);
       return;
     }
+    const blockHtmls = [];
     for (const part of parts) {
       if (part.type === "attach") {
-        output.push(renderInline(part.value));
+        blockHtmls.push(renderInline(part.value));
         continue;
       }
       const trimmed = part.value.replace(/^\n+|\n+$/g, "");
       if (trimmed.trim() === "") continue;
-      output.push(`<p>${renderInline(trimmed)}</p>`);
+      blockHtmls.push(`<p>${renderInline(trimmed)}</p>`);
     }
+    const hintStyle = takeHintStyle();
+    if (hintStyle) {
+      const target = blockHtmls.findIndex((html) => html.startsWith("<p>"));
+      if (target !== -1) blockHtmls[target] = blockHtmls[target].replace(/^<p>/, `<p${hintStyle}>`);
+    }
+    output.push(...blockHtmls);
   };
   for (let index = 0; index < lines.length; ) {
     const line = lines[index];
+    if (footnoteState && footnoteState.defIndexes.has(index)) {
+      flushParagraph();
+      index += 1;
+      continue;
+    }
     if (/^```[^`\r\n]*$/.test(line)) {
       let endIndex = index + 1;
       while (endIndex < lines.length && !/^```\s*$/.test(lines[endIndex])) {
@@ -1087,6 +1826,7 @@ function renderLimitedMarkdown(input, {
       }
       if (endIndex < lines.length) {
         flushParagraph();
+        discardHints();
         const codeText = lines.slice(index + 1, endIndex).join("\n");
         const code = escapeHtml(codeText);
         const openingFence = renderSyntax(line.trimEnd());
@@ -1111,6 +1851,7 @@ ${closingFence}` : ""}</code></pre>`
     }
     if (/^(?:-{3,}|\*{3,}|_{3,})\s*$/.test(line)) {
       flushParagraph();
+      discardHints();
       const syntax = renderSyntax(line);
       output.push(syntax ? `<p class="markdown-editor-rule">${syntax}</p>` : '<hr class="markdown-hr">');
       index += 1;
@@ -1118,6 +1859,7 @@ ${closingFence}` : ""}</code></pre>`
     }
     if (line.includes("|") && index + 1 < lines.length && isTableDelimiter(lines[index + 1])) {
       flushParagraph();
+      discardHints();
       const headerCells = splitTableCells(line);
       const alignments = parseTableAlignments(lines[index + 1]);
       index += 2;
@@ -1138,6 +1880,7 @@ ${closingFence}` : ""}</code></pre>`
         }).join("")}</tr>`;
       }).join("")}</tbody>`;
       output.push(`<div class="markdown-table-wrapper"><table class="markdown-table">${thead}${tbody}</table></div>`);
+      discardHints();
       continue;
     }
     const headingMatch = /^(#{1,6})\s+([^\s].*)$/.exec(line);
@@ -1146,6 +1889,7 @@ ${closingFence}` : ""}</code></pre>`
       output.push(
         `<p>${renderSyntax(headingMatch[1])} ${renderInline(headingMatch[2])}</p>`
       );
+      discardHints();
       index += 1;
       continue;
     }
@@ -1153,8 +1897,9 @@ ${closingFence}` : ""}</code></pre>`
       flushParagraph();
       const level = headingMatch[1].length;
       const marker = renderSyntax(headingMatch[1]);
+      const inner = renderInline(headingMatch[2]);
       output.push(
-        `<h${level}>${marker ? `${marker} ` : ""}${renderInline(headingMatch[2])}</h${level}>`
+        `<h${level}${takeHintStyle()}>${marker ? `${marker} ` : ""}${inner}</h${level}>`
       );
       index += 1;
       continue;
@@ -1165,6 +1910,7 @@ ${closingFence}` : ""}</code></pre>`
       output.push(
         `<p>${renderSyntax(">")} ${renderInline(quoteMatch[1])}</p>`
       );
+      discardHints();
       index += 1;
       continue;
     }
@@ -1176,9 +1922,21 @@ ${closingFence}` : ""}</code></pre>`
         index += 1;
       }
       const marker = renderSyntax(">");
-      output.push(
-        `<blockquote>${marker ? quoteLines.map((quoteLine) => `${marker} ${renderInline(quoteLine)}`).join("<br>") : renderInline(quoteLines.join("\n"))}</blockquote>`
-      );
+      if (!editorSyntax && alertLabels && quoteLines.length > 0) {
+        const alertMatch = ALERT_MARKER_PATTERN.exec(quoteLines[0].trim());
+        if (alertMatch) {
+          const type = alertMatch[1].toLowerCase();
+          const bodyLines = quoteLines.slice(1);
+          const body = bodyLines.length ? renderInline(bodyLines.join("\n")) : "";
+          const hintStyle = takeHintStyle();
+          output.push(
+            `<div class="markdown-alert markdown-alert-${type}"${hintStyle}><p class="markdown-alert-title">${escapeHtml(alertLabels[type] || type)}</p>${body ? `<p>${body}</p>` : ""}</div>`
+          );
+          continue;
+        }
+      }
+      const inner = marker ? quoteLines.map((quoteLine) => `${marker} ${renderInline(quoteLine)}`).join("<br>") : renderInline(quoteLines.join("\n"));
+      output.push(`<blockquote${takeHintStyle()}>${inner}</blockquote>`);
       continue;
     }
     const unorderedMatch = /^[-*+]\s+(.+)$/.exec(line);
@@ -1193,12 +1951,14 @@ ${closingFence}` : ""}</code></pre>`
         const taskMatch = /^\[([ xX])\]\s*(.*)$/.exec(itemText);
         if (taskMatch) {
           const isChecked = taskMatch[1].toLowerCase() === "x";
+          const inner = renderInline(taskMatch[2]);
           items.push(
-            `<li class="markdown-task-item"><input type="checkbox" class="markdown-task-checkbox" ${isChecked ? "checked" : ""} disabled aria-disabled="true"> ${renderInline(taskMatch[2])}</li>`
+            `<li class="markdown-task-item"${takeHintStyle()}><input type="checkbox" class="markdown-task-checkbox" ${isChecked ? "checked" : ""} disabled aria-disabled="true"> ${inner}</li>`
           );
         } else {
+          const inner = renderInline(itemText);
           items.push(
-            `<li>${renderSyntax(marker)}${renderInline(itemText)}</li>`
+            `<li${takeHintStyle()}>${renderSyntax(marker)}${inner}</li>`
           );
         }
         index += 1;
@@ -1214,8 +1974,9 @@ ${closingFence}` : ""}</code></pre>`
         const itemMatch = /^\d{1,3}[.)]\s+(.+)$/.exec(lines[index]);
         if (!itemMatch) break;
         const marker = lines[index].match(/^\d{1,3}[.)]\s+/)?.[0] || "";
+        const inner = renderInline(itemMatch[1]);
         items.push(
-          `<li>${renderSyntax(marker)}${renderInline(itemMatch[1])}</li>`
+          `<li${takeHintStyle()}>${renderSyntax(marker)}${inner}</li>`
         );
         index += 1;
       }
@@ -1232,6 +1993,18 @@ ${closingFence}` : ""}</code></pre>`
     index += 1;
   }
   flushParagraph();
+  if (footnoteState && footnoteState.order.length > 0) {
+    const items = [];
+    for (let i = 0; i < footnoteState.order.length; i += 1) {
+      const label = footnoteState.order[i];
+      const number = footnoteState.numbers.get(label);
+      const definition = footnoteState.defs.get(label) || "";
+      items.push(
+        `<li id="ndfn-${footnoteState.seq}-${number}">${renderInline(definition)} <a class="markdown-footnote-back" href="#ndfnref-${footnoteState.seq}-${number}">\u21A9</a></li>`
+      );
+    }
+    output.push(`<section class="markdown-footnotes"><hr class="markdown-hr"><ol>${items.join("")}</ol></section>`);
+  }
   let result = output.join("");
   escaped.forEach((character, index) => {
     result = result.replaceAll(`${prefix}${index}\uE001`, `${renderSyntax("\\")}${escapeHtml(character)}`);
@@ -1243,9 +2016,15 @@ function createNyarkDownRenderer(config = {}) {
   const resolveUserByHandleId = typeof config.resolveUserByHandleId === "function" ? config.resolveUserByHandleId : null;
   const getCustomEmojiSet = typeof config.getCustomEmojiSet === "function" ? config.getCustomEmojiSet : null;
   const customEmojiBaseUrl = typeof config.customEmojiBaseUrl === "string" ? config.customEmojiBaseUrl : "";
+  let footnoteRenderSeq = 0;
   const getEmoji = (str) => {
     const setting = (typeof config.getEmojiSetting === "function" ? config.getEmojiSetting() : null) || "twemoji";
     return convertEmoji(str, setting);
+  };
+  const resolveAlertLabels = () => {
+    const value = typeof config.alertLabels === "function" ? config.alertLabels() : config.alertLabels;
+    if (value && typeof value === "object") return { ...DEFAULT_ALERT_LABELS, ...value };
+    return DEFAULT_ALERT_LABELS;
   };
   const renderNyarkDown2 = (text, {
     allowMarkdown = false,
@@ -1256,7 +2035,7 @@ function createNyarkDownRenderer(config = {}) {
     allowAnimations = false,
     userCache = /* @__PURE__ */ new Map()
   } = {}) => {
-    void allowAnimations;
+    const animationsEnabled = allowAnimations && allowContentDecorations && !editorSyntax;
     const renderSyntax = (syntax) => editorSyntax ? `<span class="markdown-syntax">${escapeHtml(syntax)}</span>` : "";
     const replaceCustomEmoji = (value) => replaceCustomEmojis(value, {
       customEmojiSet: getCustomEmojiSet ? getCustomEmojiSet() : null,
@@ -1268,9 +2047,44 @@ function createNyarkDownRenderer(config = {}) {
       size: 1,
       rotate: 0,
       x: 0,
-      y: 0
+      y: 0,
+      opacity: 1,
+      scale: 1,
+      blur: 0,
+      spacing: 0,
+      bg: null,
+      origin: null,
+      z: null,
+      flip: "none",
+      shape: "none",
+      shadow: null,
+      blink: null,
+      reveal: 1,
+      hide: false,
+      weight: 1,
+      width: 1,
+      outline: null,
+      leading: null,
+      font: null,
+      dot: false,
+      grad: null,
+      wave: false,
+      double: false,
+      glow: null,
+      skew: 0,
+      align: null,
+      vertical: false,
+      frame: null,
+      indent: null
     };
     const decoration = { ...decorationDefaults };
+    const blockHints = { align: null, indent: null };
+    const consumeBlockHints = () => {
+      const hints = { align: blockHints.align, indent: blockHints.indent };
+      blockHints.align = null;
+      blockHints.indent = null;
+      return hints;
+    };
     const renderPlainText = (standardText) => {
       const urls = [];
       let processed = unescapeDecorationEscapes(standardText).replace(
@@ -1331,15 +2145,70 @@ function createNyarkDownRenderer(config = {}) {
     };
     const getDecorationStyle = (segment) => {
       const styles = [];
-      if (decoration.color) styles.push(`color:${decoration.color}`);
-      if (decoration.size !== 1) styles.push(`font-size:${decoration.size}em`);
-      if (decoration.rotate || decoration.x || decoration.y) {
-        const xUnit = containsWideCharacter(segment) ? "em" : "ch";
+      const d = decoration;
+      if (d.color) styles.push(`color:${d.color}`);
+      if (d.size !== 1) styles.push(`font-size:${d.size}em`);
+      if (d.weight !== 1) styles.push(`font-weight:${Math.round(d.weight * 400)}`);
+      if (d.font) styles.push(`font-family:${FONT_STACKS[d.font]}`);
+      if (d.leading !== null) styles.push(`line-height:${d.leading}`);
+      if (d.spacing) styles.push(`letter-spacing:${d.spacing}em`);
+      if (d.opacity !== 1) styles.push(`opacity:${d.opacity}`);
+      if (d.bg) styles.push(`background-color:${d.bg}`);
+      if (d.grad) {
+        styles.push(`background-image:linear-gradient(90deg,${d.grad.from},${d.grad.to})`);
+        styles.push("-webkit-background-clip:text");
+        styles.push("background-clip:text");
+        styles.push("color:transparent");
+      }
+      if (d.blur) styles.push(`filter:blur(${d.blur}px)`);
+      const shadows = [];
+      if (d.shadow) shadows.push(`0.08em 0.08em 0.15em ${d.shadow}`);
+      if (d.glow) shadows.push(`0 0 0.35em ${d.glow}`, `0 0 0.7em ${d.glow}`);
+      if (shadows.length) styles.push(`text-shadow:${shadows.join(",")}`);
+      if (d.outline) styles.push(`-webkit-text-stroke:${d.outline.width}px ${d.outline.color}`);
+      if (d.dot) styles.push("text-emphasis:filled dot");
+      if (d.wave) styles.push("text-decoration-line:underline", "text-decoration-style:wavy");
+      else if (d.double) styles.push("text-decoration-line:underline", "text-decoration-style:double");
+      if (d.frame) {
+        styles.push(`border:2px solid ${d.frame}`);
+        styles.push("border-radius:6px");
+        styles.push("padding:0.05em 0.3em");
+      }
+      if (d.shape === "circle") styles.push("clip-path:circle(50%)");
+      else if (d.shape === "round") styles.push("border-radius:6px");
+      if (d.z !== null) {
+        styles.push("position:relative");
+        styles.push(`z-index:${d.z}`);
+      }
+      if (d.blink !== null && !editorSyntax) {
+        styles.push(`animation:nyarkdown-blink ${d.blink}s linear infinite`);
+      }
+      const flipX = d.flip === "x" || d.flip === "xy";
+      const flipY = d.flip === "y" || d.flip === "xy";
+      const scaleX = d.scale * d.width * (flipX ? -1 : 1);
+      const scaleY = d.scale * (flipY ? -1 : 1);
+      const hasBaseTransform = Boolean(d.rotate || d.x || d.y);
+      const hasTransform = hasBaseTransform || Boolean(d.skew) || scaleX !== 1 || scaleY !== 1;
+      let inlineBlock = false;
+      if (d.vertical) {
         styles.push("display:inline-block");
-        styles.push(
-          `transform:translate(${decoration.x}${xUnit},${-decoration.y}em) rotate(${decoration.rotate}deg)`
-        );
-        styles.push("transform-origin:center");
+        styles.push("writing-mode:vertical-rl");
+        inlineBlock = true;
+      }
+      if (hasTransform) {
+        if (!inlineBlock) styles.push("display:inline-block");
+        const parts = [];
+        if (hasBaseTransform) {
+          const xUnit = containsWideCharacter(segment) ? "em" : "ch";
+          parts.push(
+            `translate(${d.x}${xUnit},${-d.y}em)`,
+            `rotate(${d.rotate}deg)`
+          );
+        }
+        if (d.skew) parts.push(`skewX(${d.skew}deg)`);
+        if (scaleX !== 1 || scaleY !== 1) parts.push(`scale(${scaleX},${scaleY})`);
+        styles.push(`transform:${parts.join(" ")}`);
+        styles.push(`transform-origin:${d.origin ? d.origin.replace("-", " ") : "center"}`);
       }
       return styles.join(";");
     };
@@ -1349,7 +2218,7 @@ function createNyarkDownRenderer(config = {}) {
         const resetName = match[1] ? resolveDecorationName(match[1]) : "all";
         return Boolean(resetName);
       }
-      const name = match[2] ? resolveDecorationName(match[2]) : null;
+      const name = match[2] ? resolveDirectiveName(match[2], match[3] !== void 0) : null;
       return Boolean(name && parseDecorationValue(name, match[3]) !== null);
     };
     const renderDecorationSyntax = (standardText) => {
@@ -1365,6 +2234,16 @@ function createNyarkDownRenderer(config = {}) {
       }
       return output + renderPlainText(standardText.slice(previousIndex));
     };
+    const renderSegmentWithStyle = (rendered, segment) => {
+      const style = getDecorationStyle(segment);
+      return style ? `<span class="nyarkdown-decoration" style="${escapeHtml(style)}">${rendered}</span>` : rendered;
+    };
+    const renderMathSpan = (span) => {
+      const mathHtml = convertMathToMathML(span.innerSource);
+      if (!mathHtml) return null;
+      const body = renderSegmentWithStyle(mathHtml, span.innerSource);
+      return `${renderSyntax(span.openText)}${body}${renderSyntax(span.closeText)}`;
+    };
     const renderDecoratedText = (standardText) => {
       if (!allowContentDecorations) {
         return editorSyntax ? renderDecorationSyntax(standardText) : renderPlainText(standardText);
@@ -1376,13 +2255,26 @@ function createNyarkDownRenderer(config = {}) {
       let match;
       const renderSegment = (segment) => {
         if (!segment) return "";
-        const rendered = renderPlainText(segment);
-        const style = getDecorationStyle(segment);
-        return style ? `<span class="nyarkdown-decoration" style="${escapeHtml(style)}">${rendered}</span>` : rendered;
+        if (decoration.hide && !editorSyntax) return "";
+        let rendered = renderPlainText(segment);
+        if (decoration.reveal < 1 && !editorSyntax) {
+          rendered = applyRevealToHtml(rendered, decoration.reveal);
+        }
+        return renderSegmentWithStyle(rendered, segment);
       };
       while ((match = DECORATION_DIRECTIVE_PATTERN.exec(standardText)) !== null) {
         if (isEscapedDecorationStart(standardText, match.index)) continue;
         output += renderSegment(standardText.slice(previousIndex, match.index));
+        if (!match[0].startsWith("[/") && match[3] === void 0 && match[2] && resolveBracketTagName(match[2]) === "math") {
+          const span = matchMathSpanAt(standardText, match.index);
+          const rendered = span ? renderMathSpan(span) : null;
+          if (rendered !== null) {
+            output += rendered;
+            previousIndex = span.end;
+            DECORATION_DIRECTIVE_PATTERN.lastIndex = span.end;
+            continue;
+          }
+        }
         const isReset = match[0].startsWith("[/");
         const resetName = isReset ? match[1] ? resolveDecorationName(match[1]) : "all" : null;
         if (isReset && resetName) {
@@ -1395,11 +2287,14 @@ function createNyarkDownRenderer(config = {}) {
           previousIndex = DECORATION_DIRECTIVE_PATTERN.lastIndex;
           continue;
         }
-        const name = match[2] ? resolveDecorationName(match[2]) : null;
+        const name = match[2] ? resolveDirectiveName(match[2], match[3] !== void 0) : null;
         const parsedValue = name ? parseDecorationValue(name, match[3]) : null;
         if (name && parsedValue !== null && directiveCount < 24) {
           directiveCount += 1;
           decoration[name] = parsedValue;
+          if (!editorSyntax && (name === "align" || name === "indent")) {
+            if (blockHints[name] === null) blockHints[name] = parsedValue;
+          }
           output += renderSyntax(match[0]);
           previousIndex = DECORATION_DIRECTIVE_PATTERN.lastIndex;
           continue;
@@ -1409,29 +2304,985 @@ function createNyarkDownRenderer(config = {}) {
       }
       return output + renderSegment(standardText.slice(previousIndex));
     };
-    const normalizedText = decodeHtmlEntities(String(text || ""));
-    if (!allowMarkdown) {
-      const strippedText = normalizedText.replace(
-        new RegExp(`\\[([a-z]{1,6})=([^\\]\\s]{1,${ATTACH_ID_MAX_LENGTH}}?)(?:\\s*\\/)?\\]`, "g"),
-        (match, name, _id, offset, whole) => resolveStandaloneTagName(name) === "attach" && !isEscapedDecorationStart(whole, offset) ? "" : match
-      );
-      return renderDecoratedText(strippedText);
-    }
-    return renderLimitedMarkdown(normalizedText, {
+    const inlineOptionsForContent = () => ({
       renderText: (chunk) => renderDecoratedText(chunk),
       renderLinkLabel: (label) => renderPlainText(label),
       sanitizeUrl: getSafeHttpUrl,
       renderSyntax,
-      codeBlockChrome,
-      editorSyntax,
       renderAttachment,
-      spoilerLabel: resolveConfigText(config.spoilerLabel, "\u30CD\u30BF\u30D0\u30EC\u3092\u8868\u793A"),
-      copyLabel: resolveConfigText(config.copyLabel, "\u30B3\u30D4\u30FC"),
-      copyIcon: typeof config.copyIcon === "string" ? config.copyIcon : ""
+      renderMathSpan,
+      renderFootnoteRef: null,
+      spoilerLabel: resolveConfigText(config.spoilerLabel, "\u30CD\u30BF\u30D0\u30EC\u3092\u8868\u793A")
     });
+    const extractWholeHide = (contentSource) => {
+      const pattern = new RegExp(DECORATION_DIRECTIVE_PATTERN.source, "gi");
+      let match;
+      let first = null;
+      while ((match = pattern.exec(contentSource)) !== null) {
+        if (isEscapedDecorationStart(contentSource, match.index)) continue;
+        first = match;
+        break;
+      }
+      if (!first) return { hide: false, source: contentSource };
+      if (contentSource.slice(0, first.index).trim() !== "") return { hide: false, source: contentSource };
+      if (first[0].startsWith("[/")) return { hide: false, source: contentSource };
+      const openName = first[2] ? resolveDirectiveName(first[2], first[3] !== void 0) : null;
+      if (openName !== "hide") return { hide: false, source: contentSource };
+      let candidate;
+      while ((candidate = pattern.exec(contentSource)) !== null) {
+        if (isEscapedDecorationStart(contentSource, candidate.index)) continue;
+        if (!candidate[0].startsWith("[/")) continue;
+        const closeName = candidate[1] ? resolveDecorationName(candidate[1]) : "all";
+        if (closeName !== "hide" && closeName !== "all") continue;
+        if (contentSource.slice(candidate.index + candidate[0].length).trim() !== "") {
+          return { hide: false, source: contentSource };
+        }
+        return {
+          hide: true,
+          source: contentSource.slice(first.index + first[0].length, candidate.index)
+        };
+      }
+      return { hide: false, source: contentSource };
+    };
+    const renderObjectContent = (contentSource) => {
+      const savedDecoration = { ...decoration };
+      const savedHints = { ...blockHints };
+      Object.assign(decoration, decorationDefaults);
+      blockHints.align = null;
+      blockHints.indent = null;
+      try {
+        return allowMarkdown ? renderInlineMarkdown(contentSource, inlineOptionsForContent()) : renderDecoratedText(contentSource);
+      } finally {
+        Object.assign(decoration, savedDecoration);
+        blockHints.align = savedHints.align;
+        blockHints.indent = savedHints.indent;
+      }
+    };
+    const OBJ_ID_PATTERN2 = /^[A-Za-z0-9_-]{1,32}$/;
+    const ANIMATION_LIMITS = { definitions: 50, placements: 200, animates: 100, codesPerAnimate: 24 };
+    const EASE_VALUES = /* @__PURE__ */ new Set(["linear", "ease", "ease-in", "ease-out", "ease-in-out", "step"]);
+    const parseAnimateHeader = (rawValue) => {
+      const tokens = String(rawValue || "").trim().split(/\s+/).filter(Boolean);
+      if (tokens.length === 0 || !OBJ_ID_PATTERN2.test(tokens[0])) return null;
+      const opts = { duration: 0, delay: 0, ease: "ease", loop: 1, alternate: 0 };
+      for (const token of tokens.slice(1)) {
+        const eq = token.indexOf("=");
+        if (eq === -1) continue;
+        const key = token.slice(0, eq).toLowerCase();
+        const value = token.slice(eq + 1).toLowerCase();
+        if (key === "duration" || key === "delay") {
+          const number = Number(value);
+          if (Number.isFinite(number) && number >= 0) {
+            opts[key] = Math.min(6e4, Math.round(number));
+          }
+        } else if (key === "ease") {
+          if (EASE_VALUES.has(value)) opts.ease = value;
+        } else if (key === "loop") {
+          if (value === "inf") opts.loop = "inf";
+          else {
+            const number = Number(value);
+            if (Number.isInteger(number) && number >= 1) opts.loop = Math.min(1e3, number);
+          }
+        } else if (key === "alternate") {
+          opts.alternate = value === "1" ? 1 : 0;
+        }
+      }
+      return { objId: tokens[0], opts };
+    };
+    const parseAnimateContent = (contentSource) => {
+      const props = {};
+      let count = 0;
+      const pattern = new RegExp(DECORATION_DIRECTIVE_PATTERN.source, "gi");
+      let match;
+      while ((match = pattern.exec(contentSource)) !== null) {
+        if (isEscapedDecorationStart(contentSource, match.index)) continue;
+        if (count >= ANIMATION_LIMITS.codesPerAnimate) break;
+        if (match[0].startsWith("[/")) {
+          const resetName = match[1] ? resolveDecorationName(match[1]) : "all";
+          if (!resetName) continue;
+          count += 1;
+          if (resetName === "all") {
+            for (const key of Object.keys(decorationDefaults)) props[key] = null;
+          } else {
+            props[resetName] = null;
+          }
+          continue;
+        }
+        const name = match[2] ? resolveDirectiveName(match[2], match[3] !== void 0) : null;
+        if (!name) continue;
+        const value = parseDecorationValue(name, match[3]);
+        if (value === null) continue;
+        count += 1;
+        props[name] = value;
+      }
+      return props;
+    };
+    const scanAnimationConstructs = (source) => {
+      const constructs = [];
+      const definitions = /* @__PURE__ */ new Map();
+      let animateCount = 0;
+      let index = 0;
+      let inFence = false;
+      const length = source.length;
+      const findObjectClose = (from) => {
+        const pattern = /\[\/([a-z]{0,8})\]/g;
+        pattern.lastIndex = from;
+        let candidate;
+        while ((candidate = pattern.exec(source)) !== null) {
+          if (isBracketCloseTagFor(candidate[1], "object")) {
+            return { index: candidate.index, end: candidate.index + candidate[0].length };
+          }
+        }
+        return null;
+      };
+      const findAnimateClose = (from) => {
+        const pattern = /\[(?:\/([a-z]{0,8})|([a-z]{1,8})(?:=[^\]\r\n]{1,200})?)\]/g;
+        pattern.lastIndex = from;
+        let depth = 1;
+        let candidate;
+        while ((candidate = pattern.exec(source)) !== null) {
+          if (candidate[0].startsWith("[/")) {
+            if (resolveBracketTagName(candidate[1]) === "animate") {
+              depth -= 1;
+              if (depth === 0) return { index: candidate.index, end: candidate.index + candidate[0].length };
+            }
+            continue;
+          }
+          if (candidate[2] && resolveBracketTagName(candidate[2]) === "animate") depth += 1;
+        }
+        return null;
+      };
+      while (index < length) {
+        const atLineStart = index === 0 || source[index - 1] === "\n";
+        if (atLineStart && source.startsWith("```", index)) {
+          inFence = !inFence;
+          const eol = source.indexOf("\n", index);
+          index = eol === -1 ? length : eol + 1;
+          continue;
+        }
+        if (inFence) {
+          const eol = source.indexOf("\n", index);
+          index = eol === -1 ? length : eol + 1;
+          continue;
+        }
+        const char = source[index];
+        if (char === "`") {
+          const close = source.indexOf("`", index + 1);
+          const eol = source.indexOf("\n", index);
+          if (close !== -1 && (eol === -1 || close < eol)) {
+            index = close + 1;
+            continue;
+          }
+          index += 1;
+          continue;
+        }
+        if (char !== "[" || isEscapedDecorationStart(source, index)) {
+          index += 1;
+          continue;
+        }
+        const rest = source.slice(index);
+        const standalone = /^\[([a-z]{1,8})=([^\]\s]{1,40}?)\s*\/\]/.exec(rest);
+        if (standalone && resolveBracketTagName(standalone[1]) === "object" && OBJ_ID_PATTERN2.test(standalone[2])) {
+          constructs.push({ type: "ref", id: standalone[2], start: index, end: index + standalone[0].length });
+          index += standalone[0].length;
+          continue;
+        }
+        const open = /^\[([a-z]{1,8})=([^\]\r\n]{1,200})\]/.exec(rest);
+        if (open && resolveBracketTagName(open[1]) === "object" && OBJ_ID_PATTERN2.test(open[2])) {
+          const close = findObjectClose(index + open[0].length);
+          if (!close) {
+            index += 1;
+            continue;
+          }
+          const contentSource = source.slice(index + open[0].length, close.index);
+          const id = open[2];
+          if (definitions.has(id)) {
+            constructs.push({ type: "ref", id, start: index, end: close.end });
+          } else if (definitions.size < ANIMATION_LIMITS.definitions) {
+            definitions.set(id, contentSource);
+            constructs.push({ type: "def", id, start: index, end: close.end });
+          } else {
+            constructs.push({ type: "stripdef", contentSource, start: index, end: close.end });
+          }
+          index = close.end;
+          continue;
+        }
+        if (open && resolveBracketTagName(open[1]) === "animate") {
+          const header = parseAnimateHeader(open[2]);
+          if (!header) {
+            index += 1;
+            continue;
+          }
+          const close = findAnimateClose(index + open[0].length);
+          if (!close) {
+            index += 1;
+            continue;
+          }
+          animateCount += 1;
+          const contentSource = source.slice(index + open[0].length, close.index);
+          constructs.push({
+            type: "animate",
+            objId: header.objId,
+            opts: header.opts,
+            props: animateCount <= ANIMATION_LIMITS.animates ? parseAnimateContent(contentSource) : null,
+            start: index,
+            end: close.end
+          });
+          index = close.end;
+          continue;
+        }
+        index += 1;
+      }
+      const objectsData = {};
+      const contentHtmlById = /* @__PURE__ */ new Map();
+      for (const [id, contentSource] of definitions) {
+        const extracted = extractWholeHide(contentSource);
+        objectsData[id] = { hide: extracted.hide ? 1 : 0 };
+        contentHtmlById.set(id, renderObjectContent(extracted.source));
+      }
+      let phPrefix = "\uE002";
+      while (source.includes(phPrefix)) phPrefix += "\uE002";
+      const placements = [];
+      const pushPlaceholder = (html2) => {
+        const token = `${phPrefix}${placements.length}\uE003`;
+        placements.push(html2);
+        return token;
+      };
+      let output = "";
+      let cursor = 0;
+      let placementCount = 0;
+      const steps = [];
+      for (const construct of constructs) {
+        output += source.slice(cursor, construct.start);
+        cursor = construct.end;
+        if (construct.type === "def" || construct.type === "ref") {
+          if (placementCount >= ANIMATION_LIMITS.placements) continue;
+          placementCount += 1;
+          const contentHtml = contentHtmlById.get(construct.id);
+          output += contentHtml !== void 0 ? pushPlaceholder(`<span class="nd-object" data-obj="${escapeHtml(construct.id)}">${contentHtml}</span>`) : pushPlaceholder("");
+          continue;
+        }
+        if (construct.type === "stripdef") {
+          output += construct.contentSource;
+          continue;
+        }
+        if (construct.type === "animate") {
+          if (construct.props && definitions.has(construct.objId)) {
+            steps.push({
+              obj: construct.objId,
+              duration: construct.opts.duration,
+              delay: construct.opts.delay,
+              ease: construct.opts.ease,
+              loop: construct.opts.loop,
+              alternate: construct.opts.alternate,
+              props: construct.props
+            });
+          }
+          output += "\uE004";
+          continue;
+        }
+      }
+      output += source.slice(cursor);
+      output = output.replace(/\n[ \t]*\uE004[ \t]*\n/g, "\n").replace(/\n[ \t]*\uE004[ \t]*$/, "").replace(/^[ \t]*\uE004[ \t]*\n/, "").replace(/^[ \t]*\uE004[ \t]*$/, "").replaceAll("\uE004", "");
+      return { source: output, objectsData, steps, placements, phPrefix };
+    };
+    const collectFootnoteState = (source) => {
+      const state = {
+        seq: ++footnoteRenderSeq,
+        defs: /* @__PURE__ */ new Map(),
+        defIndexes: /* @__PURE__ */ new Set(),
+        order: [],
+        numbers: /* @__PURE__ */ new Map(),
+        refCounts: /* @__PURE__ */ new Map(),
+        renderRef: null
+      };
+      const lines = source.replace(/\r\n?/g, "\n").split("\n");
+      let inFence = false;
+      lines.forEach((line, i) => {
+        if (/^```/.test(line)) {
+          inFence = !inFence;
+          return;
+        }
+        if (inFence) return;
+        const match = /^\[\^([A-Za-z0-9_-]{1,32})\]:[ \t]*(.*)$/.exec(line);
+        if (match && FOOTNOTE_LABEL_PATTERN.test(match[1])) {
+          if (!state.defs.has(match[1])) state.defs.set(match[1], match[2]);
+          state.defIndexes.add(i);
+        }
+      });
+      state.renderRef = (label) => {
+        if (!state.defs.has(label)) return null;
+        if (!state.numbers.has(label)) {
+          state.numbers.set(label, state.order.length + 1);
+          state.order.push(label);
+        }
+        const number = state.numbers.get(label);
+        const count = (state.refCounts.get(label) || 0) + 1;
+        state.refCounts.set(label, count);
+        const refId = count === 1 ? `ndfnref-${state.seq}-${number}` : `ndfnref-${state.seq}-${number}-${count}`;
+        return `<sup class="markdown-footnote-ref" id="${refId}"><a href="#ndfn-${state.seq}-${number}">[${number}]</a></sup>`;
+      };
+      return state;
+    };
+    const normalizedText = decodeHtmlEntities(String(text || ""));
+    let workingText = normalizedText;
+    let animationResult = null;
+    if (animationsEnabled) {
+      animationResult = scanAnimationConstructs(workingText);
+      workingText = animationResult.source;
+    }
+    const footnoteState = allowMarkdown && !editorSyntax ? collectFootnoteState(workingText) : null;
+    let html;
+    if (!allowMarkdown) {
+      const strippedText = workingText.replace(
+        new RegExp(`\\[([a-z]{1,6})=([^\\]\\s]{1,${ATTACH_ID_MAX_LENGTH}}?)(?:\\s*\\/)?\\]`, "g"),
+        (match, name, _id, offset, whole) => resolveStandaloneTagName(name) === "attach" && !isEscapedDecorationStart(whole, offset) ? "" : match
+      );
+      html = renderDecoratedText(strippedText);
+    } else {
+      html = renderLimitedMarkdown(workingText, {
+        renderText: (chunk) => renderDecoratedText(chunk),
+        renderLinkLabel: (label) => renderPlainText(label),
+        sanitizeUrl: getSafeHttpUrl,
+        renderSyntax,
+        codeBlockChrome,
+        editorSyntax,
+        renderAttachment,
+        renderMathSpan,
+        footnoteState,
+        alertLabels: editorSyntax ? null : resolveAlertLabels(),
+        consumeBlockHints: editorSyntax ? null : consumeBlockHints,
+        spoilerLabel: resolveConfigText(config.spoilerLabel, "\u30CD\u30BF\u30D0\u30EC\u3092\u8868\u793A"),
+        copyLabel: resolveConfigText(config.copyLabel, "\u30B3\u30D4\u30FC"),
+        copyIcon: typeof config.copyIcon === "string" ? config.copyIcon : ""
+      });
+    }
+    if (animationResult && Object.keys(animationResult.objectsData).length > 0) {
+      animationResult.placements.forEach((placementHtml, i) => {
+        html = html.replaceAll(`${animationResult.phPrefix}${i}\uE003`, placementHtml);
+      });
+      const data = {
+        objects: animationResult.objectsData,
+        steps: animationResult.steps
+      };
+      html += `<span class="nd-animation-data" hidden data-animation="${escapeHtml(JSON.stringify(data))}"></span>`;
+    }
+    return html;
   };
   const validateNyarkDown2 = (source) => validateNyarkDownSource(source);
   return { renderNyarkDown: renderNyarkDown2, validateNyarkDown: validateNyarkDown2, getEmoji };
+}
+
+// src/animation.js
+var FONT_STACKS2 = {
+  serif: '"Hiragino Mincho ProN","Yu Mincho","MS PMincho",serif',
+  sans: '"Hiragino Kaku Gothic ProN","Yu Gothic","MS PGothic",sans-serif',
+  mono: "ui-monospace,SFMono-Regular,Menlo,Consolas,monospace"
+};
+var ANIMATION_DEFAULTS = {
+  color: null,
+  size: 1,
+  rotate: 0,
+  x: 0,
+  y: 0,
+  opacity: 1,
+  scale: 1,
+  blur: 0,
+  spacing: 0,
+  bg: null,
+  origin: null,
+  z: null,
+  flip: "none",
+  shape: "none",
+  shadow: null,
+  blink: null,
+  reveal: 1,
+  hide: false,
+  weight: 1,
+  width: 1,
+  outline: null,
+  leading: null,
+  font: null,
+  dot: false,
+  grad: null,
+  wave: false,
+  double: false,
+  glow: null,
+  skew: 0,
+  align: null,
+  vertical: false,
+  frame: null,
+  indent: null
+};
+var NUMERIC_PROPS = [
+  "size",
+  "rotate",
+  "x",
+  "y",
+  "opacity",
+  "scale",
+  "blur",
+  "spacing",
+  "weight",
+  "width",
+  "leading",
+  "skew",
+  "indent",
+  "reveal"
+];
+var COLOR_PROPS = ["color", "bg", "shadow", "glow", "frame"];
+var NAMED_RGB = {
+  black: [0, 0, 0],
+  white: [255, 255, 255],
+  red: [255, 0, 0],
+  green: [0, 128, 0],
+  blue: [0, 0, 255],
+  yellow: [255, 255, 0],
+  orange: [255, 165, 0],
+  purple: [128, 0, 128],
+  pink: [255, 192, 203],
+  gray: [128, 128, 128],
+  grey: [128, 128, 128],
+  brown: [165, 42, 42],
+  cyan: [0, 255, 255],
+  magenta: [255, 0, 255],
+  lime: [0, 255, 0],
+  navy: [0, 0, 128],
+  teal: [0, 128, 128],
+  silver: [192, 192, 192],
+  maroon: [128, 0, 0],
+  olive: [128, 128, 0],
+  aqua: [0, 255, 255],
+  fuchsia: [255, 0, 255]
+};
+function parseColor(value) {
+  if (typeof value !== "string") return null;
+  const text = value.trim().toLowerCase();
+  if (NAMED_RGB[text]) return [...NAMED_RGB[text]];
+  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/.exec(text);
+  if (!hex) return null;
+  const body = hex[1].length === 3 ? hex[1].split("").map((c) => c + c).join("") : hex[1];
+  return [
+    parseInt(body.slice(0, 2), 16),
+    parseInt(body.slice(2, 4), 16),
+    parseInt(body.slice(4, 6), 16)
+  ];
+}
+function formatColor(rgb) {
+  return `rgb(${Math.round(rgb[0])}, ${Math.round(rgb[1])}, ${Math.round(rgb[2])})`;
+}
+function lerp(a, b, t) {
+  return a + (b - a) * t;
+}
+function lerpColor(a, b, t) {
+  const ca = parseColor(a);
+  const cb = parseColor(b);
+  if (!ca || !cb) return t >= 1 ? b : a;
+  return formatColor([
+    lerp(ca[0], cb[0], t),
+    lerp(ca[1], cb[1], t),
+    lerp(ca[2], cb[2], t)
+  ]);
+}
+function buildAnimationStyleText(state) {
+  if (state.hide) return "display:none";
+  const styles = [];
+  if (state.color) styles.push(`color:${state.color}`);
+  if (state.size !== 1) styles.push(`font-size:${state.size}em`);
+  if (state.weight !== 1) styles.push(`font-weight:${Math.round(state.weight * 400)}`);
+  if (state.font) styles.push(`font-family:${FONT_STACKS2[state.font]}`);
+  if (state.leading !== null && state.leading !== void 0) styles.push(`line-height:${state.leading}`);
+  if (state.spacing) styles.push(`letter-spacing:${state.spacing}em`);
+  if (state.opacity !== 1) styles.push(`opacity:${state.opacity}`);
+  if (state.bg) styles.push(`background-color:${state.bg}`);
+  if (state.grad) {
+    styles.push(`background-image:linear-gradient(90deg,${state.grad.from},${state.grad.to})`);
+    styles.push("-webkit-background-clip:text");
+    styles.push("background-clip:text");
+    styles.push("color:transparent");
+  }
+  if (state.blur) styles.push(`filter:blur(${state.blur}px)`);
+  const shadows = [];
+  if (state.shadow) shadows.push(`0.08em 0.08em 0.15em ${state.shadow}`);
+  if (state.glow) shadows.push(`0 0 0.35em ${state.glow}`, `0 0 0.7em ${state.glow}`);
+  if (shadows.length) styles.push(`text-shadow:${shadows.join(",")}`);
+  if (state.outline) styles.push(`-webkit-text-stroke:${state.outline.width}px ${state.outline.color}`);
+  if (state.dot) styles.push("text-emphasis:filled dot");
+  if (state.wave) styles.push("text-decoration-line:underline", "text-decoration-style:wavy");
+  else if (state.double) styles.push("text-decoration-line:underline", "text-decoration-style:double");
+  if (state.frame) {
+    styles.push(`border:2px solid ${state.frame}`);
+    styles.push("border-radius:6px");
+    styles.push("padding:0.05em 0.3em");
+  }
+  if (state.shape === "circle") styles.push("clip-path:circle(50%)");
+  else if (state.shape === "round") styles.push("border-radius:6px");
+  if (state.z !== null && state.z !== void 0) {
+    styles.push("position:relative");
+    styles.push(`z-index:${state.z}`);
+  }
+  if (state.blink !== null && state.blink !== void 0) {
+    styles.push(`animation:nyarkdown-blink ${state.blink}s linear infinite`);
+  }
+  if (state.align) styles.push(`text-align:${state.align}`);
+  if (state.indent !== null && state.indent !== void 0) styles.push(`text-indent:${state.indent}em`);
+  const flipX = state.flip === "x" || state.flip === "xy";
+  const flipY = state.flip === "y" || state.flip === "xy";
+  const scaleX = state.scale * state.width * (flipX ? -1 : 1);
+  const scaleY = state.scale * (flipY ? -1 : 1);
+  const hasBaseTransform = Boolean(state.rotate || state.x || state.y);
+  const hasTransform = hasBaseTransform || Boolean(state.skew) || scaleX !== 1 || scaleY !== 1;
+  let inlineBlock = false;
+  if (state.vertical) {
+    styles.push("display:inline-block");
+    styles.push("writing-mode:vertical-rl");
+    inlineBlock = true;
+  }
+  if (hasTransform) {
+    if (!inlineBlock) styles.push("display:inline-block");
+    const parts = [];
+    if (hasBaseTransform) {
+      parts.push(`translate(${state.x}em,${-state.y}em)`, `rotate(${state.rotate}deg)`);
+    }
+    if (state.skew) parts.push(`skewX(${state.skew}deg)`);
+    if (scaleX !== 1 || scaleY !== 1) parts.push(`scale(${scaleX},${scaleY})`);
+    styles.push(`transform:${parts.join(" ")}`);
+    styles.push(`transform-origin:${state.origin ? state.origin.replace("-", " ") : "center"}`);
+  } else if (state.origin) {
+    styles.push(`transform-origin:${state.origin.replace("-", " ")}`);
+  }
+  return styles.join(";");
+}
+function cubicBezier(p1x, p1y, p2x, p2y) {
+  const sampleX = (t) => 3 * (1 - t) ** 2 * t * p1x + 3 * (1 - t) * t ** 2 * p2x + t ** 3;
+  const sampleY = (t) => 3 * (1 - t) ** 2 * t * p1y + 3 * (1 - t) * t ** 2 * p2y + t ** 3;
+  return (x) => {
+    if (x <= 0) return 0;
+    if (x >= 1) return 1;
+    let lo = 0;
+    let hi = 1;
+    let t = x;
+    for (let i = 0; i < 24; i += 1) {
+      t = (lo + hi) / 2;
+      if (sampleX(t) < x) lo = t;
+      else hi = t;
+    }
+    return sampleY(t);
+  };
+}
+var EASINGS = {
+  linear: (t) => t,
+  ease: cubicBezier(0.25, 0.1, 0.25, 1),
+  "ease-in": cubicBezier(0.42, 0, 1, 1),
+  "ease-out": cubicBezier(0, 0, 0.58, 1),
+  "ease-in-out": cubicBezier(0.42, 0, 0.58, 1),
+  step: (t) => t < 1 ? 0 : 1
+};
+function interpolateState(from, to, t, rawT) {
+  const out = { ...from };
+  for (const key of Object.keys(to)) {
+    if (!(key in from)) continue;
+    const a = from[key];
+    const b = to[key];
+    if (a === b) {
+      out[key] = b;
+      continue;
+    }
+    if (key === "hide") {
+      out[key] = b === false ? b : rawT >= 1 ? b : a;
+      continue;
+    }
+    if (NUMERIC_PROPS.includes(key) && typeof a === "number" && typeof b === "number") {
+      out[key] = lerp(a, b, t);
+      continue;
+    }
+    if (COLOR_PROPS.includes(key) && a && b) {
+      out[key] = lerpColor(a, b, t);
+      continue;
+    }
+    if (key === "grad" && a && b) {
+      out[key] = { from: lerpColor(a.from, b.from, t), to: lerpColor(a.to, b.to, t) };
+      continue;
+    }
+    if (key === "outline" && a && b) {
+      out[key] = { width: lerp(a.width, b.width, t), color: lerpColor(a.color, b.color, t) };
+      continue;
+    }
+    out[key] = rawT >= 1 ? b : a;
+  }
+  return out;
+}
+function applyStepChanges(state, step) {
+  const next = { ...state };
+  for (const [key, value] of Object.entries(step.props || {})) {
+    next[key] = value === null ? ANIMATION_DEFAULTS[key] : value;
+  }
+  return next;
+}
+function computeFinalState(steps, initial) {
+  let state = { ...initial };
+  for (const step of steps) {
+    const target = applyStepChanges(state, step);
+    const loops = step.loop === "inf" ? 1 : step.loop || 1;
+    state = step.alternate && loops % 2 === 0 ? state : target;
+  }
+  return state;
+}
+var MAX_CONCURRENT = 20;
+var activePlayers = 0;
+var slotWaiters = [];
+function acquireSlot(owner) {
+  if (activePlayers < MAX_CONCURRENT) {
+    activePlayers += 1;
+    owner.slotHeld = true;
+    return true;
+  }
+  if (!slotWaiters.includes(owner)) slotWaiters.push(owner);
+  return false;
+}
+function releaseSlot(owner) {
+  const waiterIndex = slotWaiters.indexOf(owner);
+  if (waiterIndex !== -1) slotWaiters.splice(waiterIndex, 1);
+  if (!owner.slotHeld) return;
+  owner.slotHeld = false;
+  activePlayers -= 1;
+  while (activePlayers < MAX_CONCURRENT && slotWaiters.length > 0) {
+    const next = slotWaiters.shift();
+    if (next.onSlotAvailable()) break;
+  }
+}
+function splitUnits(element) {
+  if (element.__ndUnits) return element.__ndUnits;
+  if (typeof document === "undefined") return [];
+  const units = [];
+  const nodes = Array.from(element.childNodes || []);
+  for (const node of nodes) {
+    if (node.nodeType === 3) {
+      const text = node.textContent || "";
+      const fragment = document.createDocumentFragment();
+      for (const char of Array.from(text)) {
+        const span = document.createElement("span");
+        span.className = "nd-unit";
+        span.textContent = char;
+        fragment.appendChild(span);
+        units.push(span);
+      }
+      node.replaceWith(fragment);
+    } else if (node.nodeType === 1) {
+      const wrapper = document.createElement("span");
+      wrapper.className = "nd-unit";
+      node.replaceWith(wrapper);
+      wrapper.appendChild(node);
+      units.push(wrapper);
+    }
+  }
+  element.__ndUnits = units;
+  return units;
+}
+function applyReveal(element, fraction) {
+  const units = splitUnits(element);
+  if (units.length === 0) return;
+  const visibleCount = Math.round(units.length * fraction);
+  units.forEach((unit, i) => {
+    unit.style.visibility = i < visibleCount ? "" : "hidden";
+  });
+}
+var raf = typeof requestAnimationFrame === "function" ? (cb) => requestAnimationFrame(cb) : (cb) => setTimeout(() => cb(Date.now()), 16);
+var cancelRaf = typeof cancelAnimationFrame === "function" ? (id) => cancelAnimationFrame(id) : (id) => clearTimeout(id);
+function createInertController() {
+  return {
+    start() {
+    },
+    pause() {
+    },
+    resume() {
+    },
+    stop() {
+    },
+    destroy() {
+    },
+    setReducedMotion() {
+    }
+  };
+}
+function attachNyarkDownAnimation(root, options = {}) {
+  if (!root || typeof root.querySelector !== "function") return createInertController();
+  const dataElement = root.querySelector(".nd-animation-data");
+  if (!dataElement) return createInertController();
+  let data;
+  try {
+    data = JSON.parse(dataElement.getAttribute("data-animation") || "");
+  } catch {
+    return createInertController();
+  }
+  if (!data || typeof data !== "object") return createInertController();
+  const steps = Array.isArray(data.steps) ? data.steps : [];
+  const placements = /* @__PURE__ */ new Map();
+  root.querySelectorAll(".nd-object").forEach((element) => {
+    const id = element.dataset ? element.dataset.obj : element.getAttribute("data-obj");
+    if (!id) return;
+    if (!placements.has(id)) placements.set(id, []);
+    placements.get(id).push(element);
+  });
+  const initials = /* @__PURE__ */ new Map();
+  for (const [id, info] of Object.entries(data.objects || {})) {
+    initials.set(id, { ...ANIMATION_DEFAULTS, hide: Boolean(info && info.hide) });
+  }
+  for (const id of placements.keys()) {
+    if (!initials.has(id)) initials.set(id, { ...ANIMATION_DEFAULTS });
+  }
+  const owner = { slotHeld: false, onSlotAvailable: () => false };
+  let status = "idle";
+  let rafId = null;
+  let lastTimestamp = null;
+  let currentStepIndex = 0;
+  let phase = "delay";
+  let phaseElapsed = 0;
+  let iteration = 0;
+  let fromState = null;
+  let toState = null;
+  const currentStates = /* @__PURE__ */ new Map();
+  for (const [id, initial] of initials) currentStates.set(id, { ...initial });
+  const reducedMotionOption = options ? options.reducedMotion : void 0;
+  const isReducedMotion = () => typeof reducedMotionOption === "function" ? Boolean(reducedMotionOption()) : Boolean(reducedMotionOption);
+  const applyState = (id, state) => {
+    const elements = placements.get(id);
+    if (!elements) return;
+    const styleText = buildAnimationStyleText(state);
+    for (const element of elements) {
+      element.style.cssText = styleText;
+      if (state.reveal < 1) applyReveal(element, state.reveal);
+      else if (element.__ndUnits) applyReveal(element, 1);
+    }
+  };
+  const applyAllInitial = () => {
+    for (const [id, initial] of initials) {
+      currentStates.set(id, { ...initial });
+      applyState(id, initial);
+    }
+  };
+  const applyFinal = () => {
+    const byObject = /* @__PURE__ */ new Map();
+    for (const step of steps) {
+      if (!byObject.has(step.obj)) byObject.set(step.obj, []);
+      byObject.get(step.obj).push(step);
+    }
+    for (const [id, initial] of initials) {
+      const finalState = computeFinalState(byObject.get(id) || [], initial);
+      currentStates.set(id, finalState);
+      applyState(id, finalState);
+    }
+  };
+  applyAllInitial();
+  const cancelLoop = () => {
+    if (rafId !== null) {
+      cancelRaf(rafId);
+      rafId = null;
+    }
+    lastTimestamp = null;
+  };
+  const finish = () => {
+    status = "finished";
+    cancelLoop();
+    releaseSlot(owner);
+  };
+  const beginStep = (stepIndex) => {
+    currentStepIndex = stepIndex;
+    const step = steps[stepIndex];
+    iteration = 0;
+    phase = "delay";
+    phaseElapsed = 0;
+    const initial = initials.get(step.obj) || ANIMATION_DEFAULTS;
+    fromState = { ...currentStates.get(step.obj) || initial };
+    toState = applyStepChanges(fromState, step);
+  };
+  const commitIterationEnd = (step, reversed) => {
+    const target = reversed ? fromState : toState;
+    currentStates.set(step.obj, { ...target });
+    applyState(step.obj, target);
+  };
+  const advance = (dt) => {
+    let budget = dt;
+    let guard = 0;
+    while (budget >= 0 && status === "playing" && guard < 1e3) {
+      guard += 1;
+      const step = steps[currentStepIndex];
+      if (!step) {
+        finish();
+        return;
+      }
+      if (!placements.has(step.obj)) {
+        if (currentStepIndex + 1 >= steps.length) {
+          finish();
+          return;
+        }
+        beginStep(currentStepIndex + 1);
+        continue;
+      }
+      if (phase === "delay") {
+        const remaining2 = (step.delay || 0) - phaseElapsed;
+        if (budget < remaining2) {
+          phaseElapsed += budget;
+          budget = 0;
+          break;
+        }
+        budget -= remaining2;
+        phase = "run";
+        phaseElapsed = 0;
+        continue;
+      }
+      const duration = step.duration || 0;
+      const loops = step.loop === "inf" ? Infinity : step.loop || 1;
+      const reversed = Boolean(step.alternate) && iteration % 2 === 1;
+      if (duration <= 0) {
+        commitIterationEnd(step, reversed);
+        iteration += 1;
+        if (iteration >= loops) {
+          if (currentStepIndex + 1 >= steps.length) {
+            finish();
+            return;
+          }
+          beginStep(currentStepIndex + 1);
+        } else {
+          phaseElapsed = 0;
+        }
+        continue;
+      }
+      const remaining = duration - phaseElapsed;
+      if (budget < remaining) {
+        phaseElapsed += budget;
+        const rawT = phaseElapsed / duration;
+        const eased = (EASINGS[step.ease] || EASINGS.ease)(rawT);
+        const state = reversed ? interpolateState(toState, fromState, eased, rawT) : interpolateState(fromState, toState, eased, rawT);
+        applyState(step.obj, state);
+        budget = 0;
+        break;
+      }
+      budget -= remaining;
+      commitIterationEnd(step, reversed);
+      iteration += 1;
+      phaseElapsed = 0;
+      if (iteration >= loops) {
+        if (currentStepIndex + 1 >= steps.length) {
+          finish();
+          return;
+        }
+        beginStep(currentStepIndex + 1);
+      }
+    }
+  };
+  const tick = (timestamp) => {
+    if (status !== "playing") return;
+    try {
+      if (typeof root.isConnected === "boolean" && !root.isConnected) {
+        controller.destroy();
+        return;
+      }
+      if (lastTimestamp === null) lastTimestamp = timestamp;
+      const dt = Math.min(250, Math.max(0, timestamp - lastTimestamp));
+      lastTimestamp = timestamp;
+      advance(dt);
+      if (status === "playing") rafId = raf(tick);
+    } catch {
+      finish();
+    }
+  };
+  const startLoop = () => {
+    cancelLoop();
+    lastTimestamp = null;
+    rafId = raf(tick);
+  };
+  owner.onSlotAvailable = () => {
+    if (status !== "waiting") return false;
+    status = "playing";
+    owner.slotHeld = true;
+    activePlayers += 1;
+    startLoop();
+    return true;
+  };
+  const controller = {
+    start() {
+      if (status === "playing" || status === "waiting" || status === "destroyed") return;
+      if (isReducedMotion()) {
+        applyFinal();
+        status = "finished";
+        return;
+      }
+      applyAllInitial();
+      if (steps.length === 0) {
+        status = "finished";
+        return;
+      }
+      beginStep(0);
+      if (acquireSlot(owner)) {
+        status = "playing";
+        startLoop();
+      } else {
+        status = "waiting";
+      }
+    },
+    pause() {
+      if (status !== "playing" && status !== "waiting") return;
+      status = "paused";
+      cancelLoop();
+      releaseSlot(owner);
+    },
+    resume() {
+      if (status !== "paused") return;
+      if (isReducedMotion()) {
+        applyFinal();
+        status = "finished";
+        return;
+      }
+      if (acquireSlot(owner)) {
+        status = "playing";
+        startLoop();
+      } else {
+        status = "waiting";
+      }
+    },
+    stop() {
+      if (status === "destroyed") return;
+      cancelLoop();
+      releaseSlot(owner);
+      applyAllInitial();
+      status = "idle";
+    },
+    destroy() {
+      if (status === "destroyed") return;
+      cancelLoop();
+      releaseSlot(owner);
+      status = "destroyed";
+    },
+    setReducedMotion(value) {
+      if (status === "destroyed") return;
+      if (value) {
+        cancelLoop();
+        releaseSlot(owner);
+        applyFinal();
+        status = "finished";
+      }
+    }
+  };
+  if (isReducedMotion()) {
+    applyFinal();
+    status = "finished";
+  }
+  return controller;
+}
+function observeNyarkDownVisibility(root, controller) {
+  if (!root || !controller || typeof IntersectionObserver !== "function") {
+    return () => {
+    };
+  }
+  const observer = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (entry.isIntersecting) controller.resume();
+      else controller.pause();
+    }
+  });
+  observer.observe(root);
+  return () => observer.disconnect();
 }
 
 // src/index.js
@@ -1446,11 +3297,13 @@ export {
   ATTACH_ID_MAX_LENGTH,
   BRACKET_TAG_NAMES,
   STANDALONE_TAG_NAMES,
+  attachNyarkDownAnimation,
   createAttachElementRegex,
   createNyarkDownRenderer,
   findAttachReferences,
   getSafeLinkUrl,
   isBracketCloseTagFor,
+  observeNyarkDownVisibility,
   renderNyarkDown,
   resolveBracketTagName,
   resolveStandaloneTagName,
