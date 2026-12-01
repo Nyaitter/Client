@@ -54,25 +54,28 @@ function getNapPage() {
 const VERSION_RECORD_CACHE = 'nyaitter-version-record';
 const VERSION_RECORD_KEY = 'https://version.record/current';
 
-async function getCurrentVersionId() {
+async function getCurrentVersionCandidates() {
     const page = getNapPage();
-    if (!page || typeof caches === 'undefined') return '';
+    if (!page || typeof caches === 'undefined') return [];
+    const candidates = [];
     try {
         const recordCache = await caches.open(VERSION_RECORD_CACHE);
         const record = await recordCache.match(VERSION_RECORD_KEY);
         if (record) {
             const recorded = (await record.text()).trim();
-            if (recorded) return recorded;
+            if (recorded) candidates.push(recorded);
         }
     } catch (_) {}
     try {
         const prefix = page.cacheName('');
         const keys = await caches.keys();
-        const name = keys.find((key) => key.startsWith(prefix));
-        return name ? name.slice(prefix.length) : '';
-    } catch (_) {
-        return '';
-    }
+        for (const key of keys) {
+            if (!key.startsWith(prefix)) continue;
+            const id = key.slice(prefix.length);
+            if (id && !candidates.includes(id)) candidates.push(id);
+        }
+    } catch (_) {}
+    return candidates;
 }
 
 function setStatus(text) {
@@ -303,11 +306,14 @@ async function runLoad({ announce = false } = {}) {
         return;
     }
     const supported = await isClientUpdateSupported();
-    const currentId = await getCurrentVersionId();
-    if (currentId && !entries.some((entry) => entry.id === currentId)) {
+    const candidates = await getCurrentVersionCandidates();
+    const pickCurrent = () => candidates.find((id) => entries.some((entry) => entry.id === id)) || '';
+    let currentId = pickCurrent();
+    if (!currentId && candidates.length) {
         try {
             entries = await page.versions({ fresh: true });
         } catch (_) {}
+        currentId = pickCurrent() || candidates[0];
     }
     const formal = entries.filter((entry) => !entry.tag);
     const latestEntry = formal.length ? formal[formal.length - 1] : null;

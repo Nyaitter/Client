@@ -693,6 +693,15 @@ export function formatDurationUntil(value) {
     return t('helpers.time_later', { duration: parts.length > 0 ? parts.join('') : t('helpers.zero_seconds') });
 }
 
+export function formatScheduledTimestamp(value, format = getPostTimestampFormat()) {
+    const date = value ? new Date(value) : null;
+    if (!date || Number.isNaN(date.getTime())) return t('settings.common.unknown_date');
+    if (format === 'absolute_24' || format === 'absolute_12') {
+        return formatPostTimestamp({ created_at: value }, format);
+    }
+    return formatDurationUntil(value);
+}
+
 export function formatSecurityTimestamp(value) {
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) return t('helpers.unknown_datetime');

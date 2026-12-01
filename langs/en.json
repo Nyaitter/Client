@@ -1685,6 +1685,7 @@
   "editor.syntax_desc_indent": "Indent the first line",
   "editor.syntax_desc_zIndex": "Change stacking order",
   "editor.syntax_desc_math": "Show a formula",
+  "editor.syntax_desc_draw": "Draw shapes",
   "editor.syntax_desc_footnote": "Add a footnote",
   "editor.syntax_desc_alert": "Show an alert",
   "editor.syntax_desc_objectDef": "Place an animation target",

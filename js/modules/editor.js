@@ -540,7 +540,12 @@ function moveTableCellCaretHorizontal(editor, ctx, direction) {
 
 function serializeDirectEditorNode(node) {
     if (!node) return '';
-    if (node.nodeType === Node.TEXT_NODE) return node.nodeValue || '';
+    if (node.nodeType === Node.TEXT_NODE) {
+        if (isImeReceiveTextNode(node)) {
+            return getImeReceiveNodeSourceText(node);
+        }
+        return node.nodeValue || '';
+    }
     if (!(node instanceof Element || node instanceof DocumentFragment)) return '';
     if (node instanceof Element) {
         const unicodeEmoji = getRenderedUnicodeEmojiSource(node);
@@ -556,6 +561,12 @@ function serializeDirectEditorNode(node) {
         }
         if (node.classList.contains('markdown-attach-block')) {
             return node.dataset.attachSource || '';
+        }
+        if (node.classList.contains('nd-draw-block')) {
+            return node.dataset.drawSource || '';
+        }
+        if (node.classList.contains('nd-math-block')) {
+            return node.dataset.mathSource || '';
         }
         if (node.classList.contains('markdown-tip-bubble') || node.classList.contains('nyarkdown-tip-bubble')) {
             return '';
@@ -602,9 +613,12 @@ function serializeDirectEditorRange(editor, range) {
 function findSourceOffsetInSegments(segments, container, offset) {
     const directSegment = segments.find((segment) => segment.node === container);
     if (directSegment) {
+        const domOffset = container.__imeReceiveSentinel
+            ? mapImeReceiveDomOffset(container, Number(offset) || 0)
+            : Number(offset) || 0;
         return directSegment.start + Math.max(
             0,
-            Math.min(Number(offset) || 0, directSegment.length || 0),
+            Math.min(domOffset, directSegment.length || 0),
         );
     }
     for (const segment of segments) {
@@ -1249,6 +1263,251 @@ function renderDirectContentEditor(editor, selection = null) {
     }
 }
 
+const IME_RECEIVE_PLACEHOLDER = '\uE0FF';
+const IME_RECEIVE_SENTINEL = '\u200B';
+const IME_RECEIVE_HOST_ATTRIBUTE = 'data-nd-ime-receive';
+
+function createImeReceiveTextNode() {
+    const node = document.createTextNode(IME_RECEIVE_SENTINEL);
+    node.__imeReceiveSentinel = true;
+    return node;
+}
+
+// 受け先ノードのソース文字列。番兵は位置にかかわらず最初の1文字だけを取り除く。
+function getImeReceiveNodeSourceText(node) {
+    const value = node?.nodeValue || '';
+    const index = value.indexOf(IME_RECEIVE_SENTINEL);
+    if (index < 0) return value;
+    return value.slice(0, index) + value.slice(index + 1);
+}
+
+function mapImeReceiveDomOffset(node, offset) {
+    const index = (node?.nodeValue || '').indexOf(IME_RECEIVE_SENTINEL);
+    if (index < 0) return offset;
+    return offset > index ? offset - 1 : offset;
+}
+
+function isImeReceiveTextNode(node) {
+    if (node.__imeReceiveSentinel) return true;
+    // 範囲の複製では expando が失われるため、受け先の親に付けた印でも判定する。
+    const parent = node.parentElement;
+    if (!parent?.hasAttribute(IME_RECEIVE_HOST_ATTRIBUTE)) return false;
+    return parent.firstChild === node;
+}
+
+function isImeReceiveNodeEmpty(node) {
+    const text = node?.textContent || '';
+    return text.replace(IME_RECEIVE_SENTINEL, '') === '';
+}
+
+function findImeDecorationChainForSourceOffset(editor, sourceOffset) {
+    const value = getMarkdownEditorValue(editor);
+    const probeSource = value.slice(0, sourceOffset) + IME_RECEIVE_PLACEHOLDER + value.slice(sourceOffset);
+    const holder = document.createElement('div');
+    holder.innerHTML = renderNyarkDown(probeSource, new Map(), {
+        allowMarkdown: true,
+        editorSyntax: true,
+        allowContentDecorations: true,
+        codeBlockChrome: false,
+        renderAttachment: getMarkdownEditorRenderAttachment(editor, true),
+    });
+    const walker = document.createTreeWalker(holder, NodeFilter.SHOW_TEXT);
+    let node = walker.nextNode();
+    while (node) {
+        if (node.textContent.includes(IME_RECEIVE_PLACEHOLDER)) {
+            const chain = [];
+            let element = node.parentElement;
+            while (element && element !== holder) {
+                if (element.classList?.contains('nyarkdown-decoration')) chain.unshift(element);
+                element = element.parentElement;
+            }
+            return chain;
+        }
+        node = walker.nextNode();
+    }
+    return [];
+}
+
+function prepareImeCompositionReceiveNode(editor) {
+    const selection = window.getSelection();
+    if (!selection || selection.rangeCount === 0 || !selection.isCollapsed) return;
+    const anchor = selection.anchorNode;
+    if (!anchor || anchor.nodeType !== Node.TEXT_NODE) return;
+    if (selection.anchorOffset !== anchor.textContent.length) return;
+    const syntaxSpan = anchor.parentElement;
+    if (!syntaxSpan?.classList?.contains('markdown-syntax')) return;
+    const next = syntaxSpan.nextElementSibling;
+    if (!next) return;
+    let receiveNode = null;
+    let createdRoot = null;
+    if (next.classList?.contains('nyarkdown-decoration')) {
+        let target = next;
+        while (target.firstChild?.nodeType === Node.ELEMENT_NODE
+            && target.firstChild.classList?.contains('nyarkdown-decoration')) {
+            target = target.firstChild;
+        }
+        receiveNode = createImeReceiveTextNode();
+        target.insertBefore(receiveNode, target.firstChild);
+    } else if (next.classList?.contains('markdown-syntax')) {
+        const sourceSelection = getContentEditableSelection(editor);
+        const chain = findImeDecorationChainForSourceOffset(editor, sourceSelection.start);
+        if (!chain.length) return;
+        let innermost = null;
+        let outermost = null;
+        for (let index = chain.length - 1; index >= 0; index -= 1) {
+            const clone = chain[index].cloneNode(false);
+            if (innermost) clone.append(innermost);
+            innermost = clone;
+            outermost = clone;
+        }
+        receiveNode = createImeReceiveTextNode();
+        innermost.append(receiveNode);
+        syntaxSpan.after(outermost);
+        createdRoot = outermost;
+    } else {
+        return;
+    }
+    const host = receiveNode.parentElement;
+    if (host) host.setAttribute(IME_RECEIVE_HOST_ATTRIBUTE, '');
+    editor._directEditorImeReceiveNode = { node: receiveNode, createdRoot, host };
+    const range = document.createRange();
+    range.setStart(receiveNode, 1);
+    range.collapse(true);
+    selection.removeAllRanges();
+    selection.addRange(range);
+}
+
+function cleanupImeCompositionReceiveNode(editor) {
+    const stored = editor._directEditorImeReceiveNode;
+    if (!stored) return;
+    delete editor._directEditorImeReceiveNode;
+    if (stored.host?.isConnected) stored.host.removeAttribute(IME_RECEIVE_HOST_ATTRIBUTE);
+    if (stored.node.isConnected && isImeReceiveNodeEmpty(stored.node)) {
+        stored.node.remove();
+    }
+    if (stored.createdRoot?.isConnected && isImeReceiveNodeEmpty(stored.createdRoot)) {
+        stored.createdRoot.remove();
+    }
+}
+
+// 空の受け先に接した削除は、番兵ではなく隣のソース文字を対象にする。
+function getImeReceiveSentinelDeleteRange(editor, inputType) {
+    const stored = editor._directEditorImeReceiveNode;
+    if (!stored?.node?.isConnected || !isImeReceiveNodeEmpty(stored.node)) return null;
+    const selection = window.getSelection?.();
+    if (!selection || selection.rangeCount === 0 || !selection.isCollapsed) return null;
+    if (!editor.contains(selection.anchorNode)) return null;
+    const node = stored.node;
+    const point = document.createRange();
+    point.setStart(node, inputType === 'deleteContentBackward' ? (node.nodeValue?.length || 0) : 0);
+    point.collapse(true);
+    let adjacent = false;
+    try {
+        adjacent = point.compareBoundaryPoints(Range.START_TO_START, selection.getRangeAt(0)) === 0;
+    } catch (_) {
+        return null;
+    }
+    if (!adjacent) return null;
+    const { segments } = getMarkdownEditorSourceSegments(editor);
+    const segment = segments.find((entry) => entry.node === node);
+    if (!segment) return null;
+    if (inputType === 'deleteContentBackward') {
+        if (segment.start <= 0) return null;
+        return { start: segment.start - 1, end: segment.start };
+    }
+    if (segment.start >= getMarkdownEditorValue(editor).length) return null;
+    return { start: segment.start, end: segment.start + 1 };
+}
+
+function normalizeAttachBlockCaret(editor) {
+    if (editor._markdownEditorCompositionActive || editor._markdownPreviewEnabled || editor._markdownEditPreviewEnabled) return;
+    const selection = window.getSelection();
+    if (!selection || selection.rangeCount === 0 || !selection.isCollapsed) return;
+    const anchor = selection.anchorNode;
+    if (!anchor || anchor.nodeType !== Node.ELEMENT_NODE || !editor.contains(anchor)) return;
+    const index = selection.anchorOffset;
+    const children = anchor.childNodes;
+    let block = null;
+    let side = null;
+    if (children[index]?.classList?.contains('markdown-attach-block')) {
+        block = children[index];
+        side = 'before';
+    } else if (index > 0 && children[index - 1]?.classList?.contains('markdown-attach-block')) {
+        block = children[index - 1];
+        side = 'after';
+    }
+    if (!block) return;
+    const prev = block.previousSibling;
+    const next = block.nextSibling;
+    if (prev && prev.tagName !== 'BR') return;
+    if (next && next.tagName !== 'BR') return;
+    // 隣の行もアタッチメントブロックなら、その間の位置は対象にしない。
+    if (side === 'before' && prev?.previousSibling?.classList?.contains('markdown-attach-block')) return;
+    if (side === 'after' && next?.nextSibling?.classList?.contains('markdown-attach-block')) return;
+    const { segments } = getMarkdownEditorSourceSegments(editor);
+    const segment = segments.find((entry) => entry.node === block);
+    if (!segment) return;
+    if (side === 'before') {
+        if (segment.start === 0) return;
+        setContentEditableSelection(editor, segment.start - 1, segment.start - 1);
+        return;
+    }
+    const value = getMarkdownEditorValue(editor);
+    if (value[segment.end] !== '\n') return;
+    setContentEditableSelection(editor, segment.end + 1, segment.end + 1);
+}
+
+function handleAttachBlockArrowKey(editor, event) {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    if (event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (editor._markdownEditorCompositionActive) return;
+    const selection = getContentEditableSelection(editor);
+    if (selection.start !== selection.end) return;
+    const value = getMarkdownEditorValue(editor);
+    const { segments } = getMarkdownEditorSourceSegments(editor);
+    const blocks = segments.filter((entry) => entry.node instanceof Element
+        && entry.node.classList?.contains('markdown-attach-block'));
+    if (blocks.length === 0) return;
+    const pos = selection.start;
+    // ブロックの前後の停止位置。直後の改行は後ろの停止位置に含める。
+    const leftStop = (segment) => (segment.start > 0 ? segment.start - 1 : 0);
+    const rightStop = (segment) => (value[segment.end] === '\n' ? segment.end + 1 : segment.end);
+    const moveTo = (target) => {
+        if (target === pos) return;
+        event.preventDefault();
+        setContentEditableSelection(editor, target, target);
+    };
+    if (event.key === 'ArrowRight') {
+        const fromBefore = blocks.find((segment) => pos === leftStop(segment) || pos === segment.start);
+        if (fromBefore) {
+            moveTo(rightStop(fromBefore));
+            return;
+        }
+        const atEnd = blocks.find((segment) => pos === segment.end && value[segment.end] === '\n');
+        if (atEnd) moveTo(atEnd.end + 1);
+        return;
+    }
+    const fromAfter = blocks.find((segment) => pos === rightStop(segment) || pos === segment.end);
+    if (fromAfter) {
+        moveTo(leftStop(fromAfter));
+        return;
+    }
+    const atStart = blocks.find((segment) => pos === segment.start && segment.start > 0);
+    if (atStart) moveTo(atStart.start - 1);
+}
+
+function normalizeImeReceiveNodeForCaret(editor) {
+    if (editor._markdownEditorCompositionActive || editor._markdownPreviewEnabled || editor._markdownEditPreviewEnabled) return;
+    const selection = window.getSelection();
+    if (!selection || selection.rangeCount === 0 || !selection.isCollapsed) return;
+    if (!editor.contains(selection.anchorNode)) return;
+    const stored = editor._directEditorImeReceiveNode;
+    if (stored?.node.isConnected && selection.anchorNode === stored.node) return;
+    cleanupImeCompositionReceiveNode(editor);
+    if (getEditorTableContext(editor)) return;
+    prepareImeCompositionReceiveNode(editor);
+}
+
 function decorateNyaitterImeComposition(editor) {
     const composition = editor._nyaitterImeComposition;
     if (!composition?.active || composition.start >= composition.end) return;
@@ -1469,7 +1728,11 @@ export function getMarkdownEditorPaint(editor) {
 
 export function getMarkdownEditorSourceLength(node) {
     if (!node) return 0;
-    if (node.nodeType === Node.TEXT_NODE) return node.nodeValue.length;
+    if (node.nodeType === Node.TEXT_NODE) {
+        return node.__imeReceiveSentinel
+            ? getImeReceiveNodeSourceText(node).length
+            : node.nodeValue.length;
+    }
     if (node instanceof Element) {
         const unicodeEmoji = getRenderedUnicodeEmojiSource(node);
         if (unicodeEmoji !== null) return unicodeEmoji.length;
@@ -1477,6 +1740,8 @@ export function getMarkdownEditorSourceLength(node) {
         if (mentionSource !== null) return mentionSource.length;
         if (node.classList.contains('markdown-syntax')) return node.textContent.length;
         if (node.classList.contains('markdown-attach-block')) return (node.dataset.attachSource || '').length;
+        if (node.classList.contains('nd-draw-block')) return (node.dataset.drawSource || '').length;
+        if (node.classList.contains('nd-math-block')) return (node.dataset.mathSource || '').length;
         if (node.classList.contains('markdown-tip-bubble') || node.classList.contains('nyarkdown-tip-bubble')) return 0;
         if (node.classList.contains('markdown-editor-emoji')) {
             const id = node.dataset.emojiId || node.querySelector('img.nyaitter-emoji')?.dataset.emojiId || '';
@@ -1550,8 +1815,11 @@ export function getMarkdownEditorSourceSegments(root) {
     const traverse = (node) => {
         if (!node) return;
         if (node.nodeType === Node.TEXT_NODE) {
-            const length = node.nodeValue.length;
-            if (length > 0) {
+            const isReceiveNode = Boolean(node.__imeReceiveSentinel);
+            const length = isReceiveNode
+                ? getImeReceiveNodeSourceText(node).length
+                : node.nodeValue.length;
+            if (length > 0 || isReceiveNode) {
                 segments.push({
                     node,
                     start: currentPosition,
@@ -1655,6 +1923,42 @@ export function getMarkdownEditorSourceSegments(root) {
 
             if (node.classList.contains('markdown-attach-block')) {
                 const sourceText = node.dataset.attachSource || '';
+                const parent = node.parentNode;
+                const index = parent ? Array.from(parent.childNodes).indexOf(node) : -1;
+                if (parent && index >= 0 && sourceText) {
+                    segments.push({
+                        node,
+                        start: currentPosition,
+                        end: currentPosition + sourceText.length,
+                        length: sourceText.length,
+                        boundaryBefore: { container: parent, offset: index },
+                        boundaryAfter: { container: parent, offset: index + 1 },
+                    });
+                }
+                currentPosition += sourceText.length;
+                return;
+            }
+
+            if (node.classList.contains('nd-draw-block')) {
+                const sourceText = node.dataset.drawSource || '';
+                const parent = node.parentNode;
+                const index = parent ? Array.from(parent.childNodes).indexOf(node) : -1;
+                if (parent && index >= 0 && sourceText) {
+                    segments.push({
+                        node,
+                        start: currentPosition,
+                        end: currentPosition + sourceText.length,
+                        length: sourceText.length,
+                        boundaryBefore: { container: parent, offset: index },
+                        boundaryAfter: { container: parent, offset: index + 1 },
+                    });
+                }
+                currentPosition += sourceText.length;
+                return;
+            }
+
+            if (node.classList.contains('nd-math-block')) {
+                const sourceText = node.dataset.mathSource || '';
                 const parent = node.parentNode;
                 const index = parent ? Array.from(parent.childNodes).indexOf(node) : -1;
                 if (parent && index >= 0 && sourceText) {
@@ -2087,12 +2391,6 @@ function syncEditPreviewBackdropGeometry(editor, backdrop) {
     const parent = backdrop.parentElement;
     if (!parent) return;
     const zoom = getPageZoom();
-    const editorRect = editor.getBoundingClientRect();
-    const parentRect = parent.getBoundingClientRect();
-    backdrop.style.left = `${(editorRect.left - parentRect.left) / zoom}px`;
-    backdrop.style.top = `${(editorRect.top - parentRect.top) / zoom}px`;
-    backdrop.style.width = `${editorRect.width / zoom}px`;
-    backdrop.style.height = `${editorRect.height / zoom}px`;
     const style = window.getComputedStyle(editor);
     backdrop.style.fontFamily = style.fontFamily;
     backdrop.style.fontSize = style.fontSize;
@@ -2100,6 +2398,52 @@ function syncEditPreviewBackdropGeometry(editor, backdrop) {
     backdrop.style.lineHeight = style.lineHeight;
     backdrop.style.letterSpacing = style.letterSpacing;
     backdrop.style.padding = style.padding;
+    const editorRect = editor.getBoundingClientRect();
+    const parentRect = parent.getBoundingClientRect();
+    backdrop.style.left = `${(editorRect.left - parentRect.left) / zoom}px`;
+    backdrop.style.top = `${(editorRect.top - parentRect.top) / zoom}px`;
+    const editorWidth = editorRect.width / zoom;
+    const editorHeight = editorRect.height / zoom;
+    // 段落の間隔を前面ソースの行の高さに合わせる。
+    const textWalker = document.createTreeWalker(backdrop, NodeFilter.SHOW_TEXT);
+    const firstText = textWalker.nextNode();
+    if (firstText) {
+        const range = document.createRange();
+        range.selectNodeContents(firstText);
+        const lineRects = range.getClientRects();
+        if (lineRects.length > 1) {
+            backdrop.style.setProperty(
+                '--ep-line-gap',
+                `${(lineRects[1].top - lineRects[0].top) / zoom}px`,
+            );
+        }
+    }
+    // 表示領域は、ソースとプレビューの大きい方に合わせる。
+    backdrop.style.width = `${editorWidth}px`;
+    backdrop.style.height = 'auto';
+    const measureBackdrop = () => {
+        let width = backdrop.scrollWidth;
+        let height = backdrop.scrollHeight;
+        const baseRect = backdrop.getBoundingClientRect();
+        backdrop.querySelectorAll('*').forEach((el) => {
+            const rect = el.getBoundingClientRect();
+            if (rect.width || rect.height) {
+                width = Math.max(width, (rect.right - baseRect.left) / zoom);
+                height = Math.max(height, (rect.bottom - baseRect.top) / zoom);
+            }
+        });
+        return { width, height };
+    };
+    let content = measureBackdrop();
+    if (content.width > editorWidth) {
+        backdrop.style.width = `${content.width}px`;
+        content = measureBackdrop();
+    }
+    const width = Math.max(editorWidth, content.width);
+    const height = Math.max(editorHeight, content.height);
+    backdrop.style.width = `${width}px`;
+    backdrop.style.height = `${height}px`;
+    editor.style.minHeight = height > editorHeight ? `${height}px` : '';
 }
 
 function updateMarkdownEditPreviewBackdrop(editor) {
@@ -2129,6 +2473,7 @@ export function toggleMarkdownEditorEditPreview(editor) {
         activeEditPreviewEditors.delete(editor);
         host.classList.remove('is-markdown-edit-previewing');
         editor.classList.remove('markdown-edit-preview-source');
+        editor.style.minHeight = '';
         editor.parentElement?.classList.remove('markdown-edit-preview-parent');
         editor._markdownEditPreviewBackdrop?.remove();
         delete editor._markdownEditPreviewBackdrop;
@@ -2201,6 +2546,7 @@ export function setupMarkdownEditorPreviewButton(container, editor) {
         }
         let previewLongPressTimer = null;
         let previewLongPressFired = false;
+        let previewPressConsumed = false;
         previewButton.addEventListener('click', () => {
             if (previewLongPressFired) {
                 previewLongPressFired = false;
@@ -2208,18 +2554,24 @@ export function setupMarkdownEditorPreviewButton(container, editor) {
             }
             const picker = container.querySelector('#emoji-picker');
             if (picker) picker.classList.add('hidden');
-            if (editor._markdownEditPreviewEnabled) toggleMarkdownEditorEditPreview(editor);
+            if (editor._markdownEditPreviewEnabled) {
+                toggleMarkdownEditorEditPreview(editor);
+                return;
+            }
             toggleMarkdownEditorPreview(editor);
         });
         previewButton.addEventListener('contextmenu', (event) => {
             event.preventDefault();
+            if (previewPressConsumed) return;
             toggleMarkdownEditorEditPreview(editor);
         });
-        previewButton.addEventListener('pointerdown', () => {
+        previewButton.addEventListener('pointerdown', (event) => {
+            if (event.button !== 0) return;
             if (previewLongPressTimer !== null) clearTimeout(previewLongPressTimer);
             previewLongPressTimer = setTimeout(() => {
                 previewLongPressTimer = null;
                 previewLongPressFired = true;
+                previewPressConsumed = true;
                 toggleMarkdownEditorEditPreview(editor);
             }, 380);
         });
@@ -2229,9 +2581,13 @@ export function setupMarkdownEditorPreviewButton(container, editor) {
                 previewLongPressTimer = null;
             }
         };
-        previewButton.addEventListener('pointerup', cancelPreviewLongPress);
+        const releasePreviewPress = () => {
+            cancelPreviewLongPress();
+            previewPressConsumed = false;
+        };
+        previewButton.addEventListener('pointerup', releasePreviewPress);
         previewButton.addEventListener('pointerleave', cancelPreviewLongPress);
-        previewButton.addEventListener('pointercancel', cancelPreviewLongPress);
+        previewButton.addEventListener('pointercancel', releasePreviewPress);
         editor.addEventListener('input', () => {
             if (editor._markdownEditPreviewEnabled) updateMarkdownEditPreviewBackdrop(editor);
         });
@@ -2506,6 +2862,18 @@ export function attachMarkdownContentEditor(editor) {
                         : null,
                 };
                 handleNyaitterImeBeforeInput(editor, event);
+                if (
+                    !event.defaultPrevented
+                    && !event.isComposing
+                    && (event.inputType === 'deleteContentBackward' || event.inputType === 'deleteContentForward')
+                ) {
+                    const sentinelRange = getImeReceiveSentinelDeleteRange(editor, event.inputType);
+                    if (sentinelRange) {
+                        event.preventDefault();
+                        cleanupImeCompositionReceiveNode(editor);
+                        replaceMarkdownEditorRange(editor, '', sentinelRange.start, sentinelRange.end);
+                    }
+                }
                 if (!event.defaultPrevented) {
                     const mentionSegment = getAdjacentMentionSegment(editor, event.inputType, selection);
                     if (mentionSegment) {
@@ -2652,6 +3020,15 @@ export function attachMarkdownContentEditor(editor) {
                     }
                 }
             });
+            editor.addEventListener('keydown', (event) => {
+                if (!event.defaultPrevented) handleAttachBlockArrowKey(editor, event);
+            });
+            document.addEventListener('selectionchange', () => {
+                if (document.activeElement === editor) {
+                    normalizeAttachBlockCaret(editor);
+                    normalizeImeReceiveNodeForCaret(editor);
+                }
+            });
             editor.addEventListener('compositionstart', () => {
                 delete editor._directEditorPendingCompositionSelection;
                 editor._directEditorInputRevision = (editor._directEditorInputRevision || 0) + 1;
@@ -2666,10 +3043,15 @@ export function attachMarkdownContentEditor(editor) {
                 editor._markdownEditorCompositionActive = true;
                 editor.classList.add('is-system-ime-composing');
                 editor.classList.remove('is-logically-empty');
+                if (!editor._directEditorSystemComposition.inTable
+                    && selection.start === selection.end) {
+                    prepareImeCompositionReceiveNode(editor);
+                }
             });
             editor.addEventListener('compositionend', () => {
                 editor._markdownEditorCompositionActive = false;
                 editor.classList.remove('is-system-ime-composing');
+                cleanupImeCompositionReceiveNode(editor);
 
                 const composition = editor._directEditorSystemComposition;
                 if (composition?.inTable) {
@@ -3292,6 +3674,7 @@ const MARKDOWN_SYNTAX_ITEMS = [
     { id: 'footnote', tab: 'block', example: '本文[^1]\n[^1]: 脚注', kind: 'footnote' },
     { id: 'alert', tab: 'block', example: '> [!NOTE]\n> アラート', kind: 'template', template: '\n> [!NOTE]\n> {sel}\n' },
     { id: 'math', tab: 'block', example: '[math]x^2 + y^2[/math]', kind: 'wrap', before: '[math]', after: '[/math]' },
+    { id: 'draw', tab: 'block', example: '[draw]\nrect 10 10 100 60\n[/draw]', kind: 'wrap', before: '[draw]\n', after: '\n[/draw]' },
     { id: 'objectDef', tab: 'animation', example: '[object=obj1]対象[/object]', kind: 'wrap', before: '[object=obj1]', after: '[/object]' },
     { id: 'objectRef', tab: 'animation', example: '[object=obj1 /]', kind: 'template', template: '[object=obj1 /]{caret}' },
     { id: 'animate', tab: 'animation', example: '[animate=obj1][x=1][/animate]', kind: 'template', template: '[animate=obj1 duration=500]{caret}[/animate]' },
@@ -3678,6 +4061,8 @@ function ensureMarkdownSyntaxPanel() {
     });
     panel.addEventListener('pointerdown', (event) => {
         if (event.pointerType !== 'touch') return;
+        // タッチでパネルへフォーカスを移すと、エディタの選択が消えキーボードも閉じてしまう。
+        event.preventDefault();
         const button = event.target.closest('.markdown-syntax-item');
         if (!button) return;
         const item = MARKDOWN_SYNTAX_ITEMS.find((entry) => entry.id === button.dataset.syntax);
@@ -3698,6 +4083,7 @@ function ensureMarkdownSyntaxPanel() {
     };
     panel.addEventListener('pointerup', endTouchPreview);
     panel.addEventListener('pointercancel', endTouchPreview);
+    panel.addEventListener('contextmenu', (event) => event.preventDefault());
     document.body.appendChild(panel);
     markdownSyntaxPanel = panel;
     return panel;

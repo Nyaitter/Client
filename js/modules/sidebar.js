@@ -224,11 +224,24 @@ export function openMobileSidebar() {
     const { signal } = mobileSidebarAbortController;
 
     mobileSidebarHistoryEntry = true;
+    const sidebarState = { ...(window.history.state || {}) };
+    delete sidebarState.nyaitterModal;
+    delete sidebarState.nyaitterModalToken;
     window.history.pushState(
-        { ...(window.history.state || {}), nyaitterMobileSidebar: true },
+        { ...sidebarState, nyaitterMobileSidebar: true },
         '',
         window.location.href,
     );
+
+    // サイドバーの履歴は back() で戻さず、その場で消費済みにして次へ渡す。
+    const consumeSidebarHistoryEntry = () => {
+        closeMobileSidebar({ fromHistory: true });
+        window.history.replaceState(
+            { ...(window.history.state || {}), nyaitterMobileSidebar: false },
+            '',
+            window.location.href,
+        );
+    };
 
     overlay.addEventListener('click', (event) => {
         const target = event.target;
@@ -240,13 +253,13 @@ export function openMobileSidebar() {
 
         if (target.closest('.nav-item-post')) {
             event.preventDefault();
-            closeMobileSidebar();
+            consumeSidebarHistoryEntry();
             openPostModal();
             return;
         }
         if (target.closest('.mobile-sidebar-account-button')) {
             event.preventDefault();
-            closeMobileSidebar();
+            consumeSidebarHistoryEntry();
             void openAccountSwitcherModal();
             return;
         }
@@ -255,12 +268,7 @@ export function openMobileSidebar() {
             event.preventDefault();
             event.stopPropagation();
             const destinationHash = navigationItem.getAttribute('href') || '#';
-            closeMobileSidebar({ fromHistory: true });
-            window.history.replaceState(
-                { ...(window.history.state || {}), nyaitterMobileSidebar: false },
-                '',
-                window.location.href,
-            );
+            consumeSidebarHistoryEntry();
             if (destinationHash !== (window.location.hash || '#')) {
                 window.location.hash = destinationHash;
             }

@@ -1685,6 +1685,7 @@
   "editor.syntax_desc_indent": "首行縮排",
   "editor.syntax_desc_zIndex": "更改堆疊順序",
   "editor.syntax_desc_math": "顯示公式",
+  "editor.syntax_desc_draw": "繪製圖形",
   "editor.syntax_desc_footnote": "加入註腳",
   "editor.syntax_desc_alert": "顯示提醒",
   "editor.syntax_desc_objectDef": "放置動畫物件",

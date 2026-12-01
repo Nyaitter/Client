@@ -1685,6 +1685,7 @@
   "editor.syntax_desc_indent": "字下げする",
   "editor.syntax_desc_zIndex": "重なり順を変える",
   "editor.syntax_desc_math": "数式を表示する",
+  "editor.syntax_desc_draw": "図形を描く",
   "editor.syntax_desc_footnote": "脚注を付ける",
   "editor.syntax_desc_alert": "アラートを表示する",
   "editor.syntax_desc_objectDef": "アニメーションの対象を置く",

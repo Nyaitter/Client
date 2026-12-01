@@ -1685,6 +1685,7 @@
   "editor.syntax_desc_indent": "Erste Zeile einrücken",
   "editor.syntax_desc_zIndex": "Stapelreihenfolge ändern",
   "editor.syntax_desc_math": "Formel anzeigen",
+  "editor.syntax_desc_draw": "Formen zeichnen",
   "editor.syntax_desc_footnote": "Fußnote hinzufügen",
   "editor.syntax_desc_alert": "Hinweis anzeigen",
   "editor.syntax_desc_objectDef": "Animationsziel platzieren",
