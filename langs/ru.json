@@ -1703,5 +1703,18 @@
   "nyarkdown.alert_tip": "Подсказка",
   "nyarkdown.alert_important": "Важно",
   "nyarkdown.alert_warning": "Предупреждение",
-  "nyarkdown.alert_caution": "Осторожно"
+  "nyarkdown.alert_caution": "Осторожно",
+  "editor.syntax_tab_auto": "Автооформление",
+  "editor.auto_readability": "Сделать читабельнее",
+  "editor.auto_desc_readability": "Разбивка и акценты для лёгкого чтения",
+  "editor.auto_attention": "Привлечь внимание",
+  "editor.auto_desc_attention": "Выделиться ярким оформлением",
+  "editor.auto_emphasis": "Подчеркнуть главное",
+  "editor.auto_desc_emphasis": "Выделить слова, которые важны",
+  "editor.auto_soft": "Смягчить настроение",
+  "editor.auto_desc_soft": "Нежные цвета и лёгкие акценты",
+  "editor.auto_visibility": "Улучшить видимость",
+  "editor.auto_desc_visibility": "Крупный и чёткий текст",
+  "editor.auto_applying": "Оформление…",
+  "editor.auto_failed": "Не удалось оформить текст"
 }

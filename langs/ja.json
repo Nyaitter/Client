@@ -1703,5 +1703,18 @@
   "nyarkdown.alert_tip": "ヒント",
   "nyarkdown.alert_important": "重要",
   "nyarkdown.alert_warning": "警告",
-  "nyarkdown.alert_caution": "注意"
+  "nyarkdown.alert_caution": "注意",
+  "editor.syntax_tab_auto": "おまかせ装飾",
+  "editor.auto_readability": "読みやすく",
+  "editor.auto_desc_readability": "区切りと強調で読みやすくする",
+  "editor.auto_attention": "目を引く",
+  "editor.auto_desc_attention": "目立つ装飾で引きつける",
+  "editor.auto_emphasis": "大事な部分を強調",
+  "editor.auto_desc_emphasis": "重要な言葉を目立たせる",
+  "editor.auto_soft": "柔らかい雰囲気",
+  "editor.auto_desc_soft": "穏やかな色合いで包む",
+  "editor.auto_visibility": "視認性を高める",
+  "editor.auto_desc_visibility": "文字を大きくはっきりと",
+  "editor.auto_applying": "装飾しています…",
+  "editor.auto_failed": "装飾できませんでした"
 }

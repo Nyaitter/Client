@@ -1703,5 +1703,18 @@
   "nyarkdown.alert_tip": "提示",
   "nyarkdown.alert_important": "重要",
   "nyarkdown.alert_warning": "警告",
-  "nyarkdown.alert_caution": "注意"
+  "nyarkdown.alert_caution": "注意",
+  "editor.syntax_tab_auto": "自动装饰",
+  "editor.auto_readability": "更易读",
+  "editor.auto_desc_readability": "用分段和强调让内容更好读",
+  "editor.auto_attention": "更醒目",
+  "editor.auto_desc_attention": "用醒目的装饰吸引目光",
+  "editor.auto_emphasis": "强调重点",
+  "editor.auto_desc_emphasis": "突出重要的词语",
+  "editor.auto_soft": "柔和的氛围",
+  "editor.auto_desc_soft": "用柔和的色彩轻轻包裹",
+  "editor.auto_visibility": "提高可见性",
+  "editor.auto_desc_visibility": "文字更大更清晰",
+  "editor.auto_applying": "正在装饰…",
+  "editor.auto_failed": "无法装饰文本"
 }
