@@ -41,14 +41,23 @@ const showGroupDetailScreen = lazyScreen(() => import('./screens/groupScreen.js'
 const showAdminReportsScreen = lazyScreen(() => import('./screens/adminScreen.js'), 'showAdminReportsScreen');
 const showAdminReportDetailScreen = lazyScreen(() => import('./screens/adminScreen.js'), 'showAdminReportDetailScreen');
 const showAdminLogsScreen = lazyScreen(() => import('./screens/adminScreen.js'), 'showAdminLogsScreen');
-import { showLoading } from './utils/helpers.js';
-import { resolveRoute } from './routeTable.js';
+import { showLoading, showToast } from './utils/helpers.js';
+import { resolveRoute, findRouteDefinition } from './routeTable.js';
 import { activateScreen } from './screenManager.js';
 import { renderRoute } from './screenRegistry.js';
 import { incrementRouterGeneration } from './modules/pagination.js';
 
 let routerGeneration = 0;
 let scrollRestoreVersion = 0;
+let loginGuidanceHash = null;
+
+async function showProfileLoginGuidance(hash) {
+    if (loginGuidanceHash === hash) return;
+    loginGuidanceHash = hash;
+    showToast(t('common.login_required'));
+    const { openLoginModal } = await import('./modules/auth.js');
+    openLoginModal();
+}
 
 async function refreshPullToRefreshContext(context) {
     if (context?.type === 'dynamic' && typeof context.handler === 'function') {
@@ -187,6 +196,10 @@ export async function router() {
 
     try {
         const route = resolveRoute(hash, getCurrentUser());
+        if (!hash.startsWith('#profile/')) loginGuidanceHash = null;
+        if (!route && !getCurrentUser() && findRouteDefinition(hash)?.name === 'profile') {
+            await showProfileLoginGuidance(hash);
+        }
         const routeShowScreen = (screenId) => {
             if (generation !== routerGeneration) return;
             showScreen(screenId, { restart: true });

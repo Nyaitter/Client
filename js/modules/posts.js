@@ -6,6 +6,7 @@ import { ICONS, decorateMenuButtons } from '../icons.js';
 import {
     getCurrentUser,
     getCurrentTimelineTab,
+    getAllUsersCache,
     getSelectedFiles,
     setSelectedFiles,
     getReplyingTo,
@@ -3671,6 +3672,69 @@ export function handlePostAnnouncement(container) {
     button.setAttribute('aria-pressed', String(button.classList.contains('active')));
 }
 
+function isMainAllTimelineShown() {
+    return (
+        document.body.dataset.activeScreen === 'main-screen' &&
+        getCurrentTimelineTab() === 'all' &&
+        Boolean(DOM.timeline?.isConnected)
+    );
+}
+
+// 投稿はキューで非同期に作成されるため、実体化した自分のポストが
+// 「すべて」タブに現れたら先頭へ差し込む。
+async function insertOwnPostAtTimelineTop(content, postingAccountId) {
+    if (!content) return;
+    const timelineEl = DOM.timeline;
+    if (!timelineEl || !isMainAllTimelineShown()) return;
+    for (let attempt = 0; attempt < 6; attempt++) {
+        if (attempt > 0) {
+            await new Promise((resolve) => setTimeout(resolve, 800));
+        }
+        if (!isMainAllTimelineShown()) return;
+        let pageData = null;
+        try {
+            pageData = await globalThis.NyaitterClientInstance.posts.getPage({
+                limit: 10,
+                offset: 0,
+                mode: 'timeline',
+                tab: 'all',
+            });
+        } catch (_) {
+            continue;
+        }
+        const renderedIds = timelineEl._renderedPostIds;
+        const mine = (Array.isArray(pageData?.posts) ? pageData.posts : []).find((post) => {
+            if (!post || String(post.content ?? '') !== content) return false;
+            if (post.reply_to ?? post.reply_id ?? post.replyTo) return false;
+            const authorId = Number(post.author?.id ?? post.user_id ?? post.userid);
+            if (authorId !== Number(postingAccountId)) return false;
+            const id = Number(post.id);
+            return !Number.isInteger(id) || !renderedIds?.has(id);
+        });
+        if (!mine) continue;
+        const postEl = await renderPost(mine, mine.author, {
+            userCache: getAllUsersCache(),
+            metricsPromise: Promise.resolve(),
+            clampHeight: true,
+        });
+        if (!postEl || !isMainAllTimelineShown()) return;
+        const postId = Number(mine.id);
+        if (Number.isInteger(postId)) {
+            if (renderedIds?.has(postId)) return;
+            renderedIds?.add(postId);
+        }
+        const trigger = timelineEl.querySelector('.load-more-trigger');
+        if (!timelineEl.querySelector('.post') && trigger) {
+            trigger.textContent = '';
+        }
+        const anchor = [...timelineEl.children].find((el) => el !== trigger) || trigger;
+        if (anchor) timelineEl.insertBefore(postEl, anchor);
+        else timelineEl.appendChild(postEl);
+        finalizePostSizes(postEl);
+        return;
+    }
+}
+
 export async function handlePostSubmit(container, onPostSuccess = null) {
     if (!getCurrentUser()) return showAppAlert(t('common.login_required'));
     const postingAccountId = getPostingAccountId(container);
@@ -3742,6 +3806,7 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
             postAsUserId: postingAccountId,
         });
 
+        const wasScheduled = Boolean(container._scheduledAt);
         const replyTargetId = getReplyingTo()?.id || null;
         if (replyTargetId && !container._scheduledAt) {
             updateCachedPost(replyTargetId, (p) => {
@@ -3772,6 +3837,11 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
 
         if (container.closest('.modal-overlay')) {
             closePostModal();
+        }
+
+        showToast(t(wasScheduled ? 'post.scheduled_posted' : 'post.posted'));
+        if (!replyTargetId && !wasScheduled && !scheduledGroupId) {
+            void insertOwnPostAtTimelineTop(content, postingAccountId);
         }
 
         if (typeof onPostSuccess === 'function') {
