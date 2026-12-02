@@ -1387,21 +1387,21 @@ export function createPostFormHTML(isModal = false) {
                 ${isModal ? '<div id="quoting-preview-container"></div>' : ''}
                 <div class="post-form-actions">
                     <div class="post-form-tools-row">
-                        <button type="button" class="attachment-button" title="${t('composer.attach')}">
+                        <button type="button" class="attachment-button" title="${t('composer.attach')}" aria-label="${t('composer.attach')}">
                             ${ICONS.attachment}
                         </button>
-                        <button type="button" class="post-poll-button" title="${t('composer.poll')}">
+                        <button type="button" class="post-poll-button" title="${t('composer.poll')}" aria-label="${t('composer.poll')}">
                             ${ICONS.poll}
                         </button>
-                        <button type="button" class="emoji-pic-button" title="${t('composer.emoji')}">
+                        <button type="button" class="emoji-pic-button" title="${t('composer.emoji')}" aria-label="${t('composer.emoji')}">
                             ${ICONS.emoji}
                         </button>
                         <div class="post-tools-right-group post-tools-right-start">
-                            <button type="button" class="post-tool-btn post-announcement-button hidden" title="${t('composer.announcement')}" aria-pressed="false">${ICONS.megaphone}</button>
-                            <button type="button" class="post-tool-btn post-lock-button" title="${t('composer.private')}" aria-pressed="false">
+                            <button type="button" class="post-tool-btn post-announcement-button hidden" title="${t('composer.announcement')}" aria-label="${t('composer.announcement')}" aria-pressed="false">${ICONS.megaphone}</button>
+                            <button type="button" class="post-tool-btn post-lock-button" title="${t('group.visibility.open')}" aria-label="${t('group.visibility.open')}" aria-pressed="false">
                                 ${ICONS.lock}
                             </button>
-                            <button type="button" class="post-tool-btn post-mask-button" title="${t('composer.mask')}" aria-haspopup="menu" aria-expanded="false">
+                            <button type="button" class="post-tool-btn post-mask-button" title="${t('composer.mask')}" aria-label="${t('composer.mask')}" aria-haspopup="menu" aria-expanded="false">
                                 ${ICONS.mask}
                             </button>
                             <button type="button" class="post-tool-btn post-reply-control-button" title="${t('composer.reply_control.everyone')}" aria-label="${t('composer.reply_control.everyone')}" aria-haspopup="menu" aria-expanded="false">${ICONS.reply_control}</button>
@@ -1880,7 +1880,7 @@ function setPostingGroup(container, group = null, { locked = false } = {}) {
         lockButton.classList.toggle('hidden', Boolean(group));
         if (group) {
             lockButton.classList.remove('active');
-            lockButton.setAttribute('aria-pressed', 'false');
+            updatePostLockButton(lockButton);
         }
     }
     if (announcementButton) {
@@ -3648,11 +3648,20 @@ export function handlePostMask(container) {
     togglePostMaskMenu(container);
 }
 
+function updatePostLockButton(button) {
+    if (!button) return;
+    const active = button.classList.contains('active');
+    button.setAttribute('aria-pressed', String(active));
+    const label = active ? t('composer.private') : t('group.visibility.open');
+    button.title = label;
+    button.setAttribute('aria-label', label);
+}
+
 export function handlePostLock(container) {
     const button = container.querySelector('.post-lock-button');
     if (!button) return;
     button.classList.toggle('active');
-    button.setAttribute('aria-pressed', String(button.classList.contains('active')));
+    updatePostLockButton(button);
 }
 
 export function handlePostAnnouncement(container) {
@@ -3869,7 +3878,7 @@ export function openPostModal(replyTo = null, quotingPost = null) {
     if (replyTo?.isPrivate || replyTo?.lock) {
         const lockButton = modalFormContainer.querySelector('.post-lock-button');
         lockButton?.classList.add('active');
-        lockButton?.setAttribute('aria-pressed', 'true');
+        updatePostLockButton(lockButton);
     }
 
     const replyInfo = modalFormContainer.querySelector('#reply-info');
@@ -4147,11 +4156,11 @@ export async function openEditPostModal(postId, onSaved = null) {
                     <div class="file-preview-container" style="display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1rem;">${renderAttachments()}</div>
                     <div class="post-form-actions" style="padding-top: 1rem;">
                         <div class="post-form-tools-row">
-                            <button type="button" class="attachment-button" title="${t('post.add_file')}">${ICONS.attachment}</button>
-                            <button type="button" class="emoji-pic-button" title="${t('composer.emoji')}">${ICONS.emoji}</button>
+                            <button type="button" class="attachment-button" title="${t('post.add_file')}" aria-label="${t('post.add_file')}">${ICONS.attachment}</button>
+                            <button type="button" class="emoji-pic-button" title="${t('composer.emoji')}" aria-label="${t('composer.emoji')}">${ICONS.emoji}</button>
                             <div class="post-tools-right-group post-tools-right-start">
-                                <button type="button" class="post-tool-btn post-lock-button ${post.lock ? 'active' : ''}" title="${t('post.private')}" aria-pressed="${post.lock ? 'true' : 'false'}">${ICONS.lock}</button>
-                                <button type="button" class="post-tool-btn post-mask-button ${post.mask ? 'active' : ''}" title="${t('post.mask_title')}" aria-haspopup="menu" aria-expanded="false">${ICONS.mask}</button>
+                                <button type="button" class="post-tool-btn post-lock-button ${post.lock ? 'active' : ''}" title="${post.lock ? t('composer.private') : t('group.visibility.open')}" aria-label="${post.lock ? t('composer.private') : t('group.visibility.open')}" aria-pressed="${post.lock ? 'true' : 'false'}">${ICONS.lock}</button>
+                                <button type="button" class="post-tool-btn post-mask-button ${post.mask ? 'active' : ''}" title="${t('post.mask_title')}" aria-label="${t('post.mask_title')}" aria-haspopup="menu" aria-expanded="false">${ICONS.mask}</button>
                                 ${!isReply ? `<button type="button" class="post-tool-btn post-reply-control-button" title="${t('composer.reply_control.everyone')}" aria-label="${t('composer.reply_control.everyone')}" aria-haspopup="menu" aria-expanded="false">${ICONS.reply_control}</button>` : ''}
                             </div>
                         </div>

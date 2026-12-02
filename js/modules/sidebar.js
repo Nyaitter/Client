@@ -337,7 +337,10 @@ window.addEventListener('popstate', () => {
 
 export async function loadRightSidebar() {
     if (DOM.rightSidebar.searchWidget) {
-        DOM.rightSidebar.searchWidget.innerHTML = `<div class="sidebar-search-widget">${ICONS.explore}<input type="search" id="sidebar-search-input" placeholder="${t('nav.search_placeholder')}"></div>`;
+        // 検索画面では本文側の検索欄と重なるため、サイドバーの検索欄は出さない。
+        DOM.rightSidebar.searchWidget.innerHTML = (window.location.hash || '').startsWith('#search/')
+            ? ''
+            : `<div class="sidebar-search-widget">${ICONS.explore}<input type="search" id="sidebar-search-input" placeholder="${t('nav.search_placeholder')}"></div>`;
         const searchInput = document.getElementById('sidebar-search-input');
         const isComposing = searchInput && trackSearchComposition(searchInput);
         searchInput?.addEventListener('keydown', (e) => {
@@ -662,12 +665,14 @@ export async function updateNavAndSidebars() {
                 icon: ICONS.group,
             },
         );
-        menuItems.push({
-            key: 'admin_reports',
-            name: t('nav.admin_reports'),
-            hash: '#admin/reports',
-            icon: ICONS.inbox,
-        });
+        if (getCurrentUser().admin) {
+            menuItems.push({
+                key: 'admin_reports',
+                name: t('nav.admin_reports'),
+                hash: '#admin/reports',
+                icon: ICONS.inbox,
+            });
+        }
     }
 
     const sideMenu = getSavedSideMenu();
