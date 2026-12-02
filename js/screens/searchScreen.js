@@ -16,6 +16,7 @@ import {
 import {
     openPostModal,
 } from '../modules/posts.js';
+import { setMarkdownEditorValue } from '../modules/editor.js';
 import { goToLoginPage } from '../modules/auth.js';
 import {
     loadPostsWithPagination,
@@ -165,9 +166,8 @@ export async function loadSearchTabContent(query, tab) {
                 openPostModal();
                 const modalContainer = DOM.postModal.querySelector('.post-form-container-modal');
                 if (!modalContainer) return;
-                const textarea = modalContainer.querySelector('textarea');
-                if (textarea) textarea.value = '#' + query;
-                textarea?.focus();
+                const editor = modalContainer.querySelector('#post-content');
+                if (editor) setMarkdownEditorValue(editor, `#${String(query).replace(/^[#＃]+/, '')}`, { focus: true });
             });
             contentDiv.appendChild(tagPostButton);
         }
