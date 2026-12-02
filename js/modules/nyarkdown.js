@@ -20,6 +20,7 @@ const EMOJI_BASE_URL = new URL('../../emoji/', import.meta.url);
 
 export let customEmojiIds = [];
 export let customEmojiSet = new Set();
+export let customEmojiFormats = new Map();
 
 export const customEmojiPromise = (async () => {
     try {
@@ -35,11 +36,20 @@ export const customEmojiPromise = (async () => {
             ),
         ].sort((a, b) => b.length - a.length || a.localeCompare(b));
         customEmojiSet = new Set(customEmojiIds);
+        customEmojiFormats = new Map();
+        for (const emoji of emojiList) {
+            const id = String(emoji?.id || '');
+            const ext = String(emoji?.ext || '').toLowerCase();
+            if (customEmojiSet.has(id) && /^[a-z0-9]{1,10}$/.test(ext)) {
+                customEmojiFormats.set(id, ext);
+            }
+        }
         return emojiList;
     } catch (error) {
         console.warn('[emoji] Custom emoji list could not be loaded:', error);
         customEmojiIds = [];
         customEmojiSet = new Set();
+        customEmojiFormats = new Map();
         return [];
     }
 })();
@@ -49,6 +59,7 @@ const renderer = createNyarkDownRenderer({
     resolveUserByHandleId: (handleId, userCache) => getCachedUserByHandleId(handleId, userCache),
     getEmojiSetting: () => getCurrentUser()?.settings?.emoji || 'twemoji',
     getCustomEmojiSet: () => customEmojiSet,
+    getCustomEmojiFormats: () => customEmojiFormats,
     customEmojiBaseUrl: EMOJI_BASE_URL.href,
     spoilerLabel: () => t('nyarkdown.spoiler_label'),
     alertLabels: () => ({

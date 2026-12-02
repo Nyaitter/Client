@@ -1,16 +1,16 @@
 {
   "files": {
-    "dist/index.cjs": "2e8a622c8c04965993560d5462cf0efbebaa8d6522e6c6f1cd8348bed2e66c9a",
-    "dist/index.js": "14904e8c16cc84bcdcbc5a75c3844ec722ca4b8c8fd6b3f376d544f2506e6355",
+    "dist/index.cjs": "d2065780e072cd1abd7ff43838c9f23186e5ed71fff95f727995381c358779bd",
+    "dist/index.js": "9b70cc242b4ede3e60819e2471ec64e8e38b1bd04ba20813c8ebd98b42deb5ac",
     "dist/nyarkdown.css": "a5a144db9d8c978d573813a4ec9f6f6d390a45e67dddb752fadfbf4fbe3f414a",
-    "dist/nyarkdown.js": "666254f7efba5e07bc261f1b99d267e5589327ccc8f2a157d8b3b3cf7a8e12ae"
+    "dist/nyarkdown.js": "22e466e04f60bc3f8aaf07cc66bddf5573f440cf4228d6ed193867f2d7dd8cf8"
   },
   "libraries": {},
   "sizes": {
-    "dist/index.cjs": 205445,
-    "dist/index.js": 204081,
+    "dist/index.cjs": 205993,
+    "dist/index.js": 204629,
     "dist/nyarkdown.css": 6290,
-    "dist/nyarkdown.js": 214106
+    "dist/nyarkdown.js": 214668
   },
   "externals": {}
 }

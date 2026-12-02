@@ -1,5 +1,6 @@
 import { getEmoji_picker_theme } from '../state.js';
 import {
+    customEmojiFormats,
     customEmojiIds,
     customEmojiPromise,
     customEmojiSet,
@@ -7,6 +8,7 @@ import {
 } from './nyarkdown.js';
 
 export {
+    customEmojiFormats,
     customEmojiIds,
     customEmojiPromise,
     customEmojiSet,
@@ -52,7 +54,7 @@ export async function emoji_picker_create({
         id: item,
         name: item,
         keywords: [item, 'NyaitterEmoji'],
-        skins: [{ src: `${EMOJI_BASE_URL.href}${encodeURIComponent(item)}.svg` }],
+        skins: [{ src: `${EMOJI_BASE_URL.href}${encodeURIComponent(item)}.${customEmojiFormats.get(item) || 'svg'}` }],
     }));
 
     const response = await fetch('https://cdn.jsdelivr.net/npm/@emoji-mart/data@1.2.1/sets/15/native.json');

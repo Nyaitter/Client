@@ -471,12 +471,16 @@ function convertEmoji(str, setting = "twemoji") {
       return str;
   }
 }
-function createCustomEmojiMarkup(emojiId, { baseUrl = "", editorSyntax = false } = {}) {
-  const image = `<img src="${baseUrl}${encodeURIComponent(emojiId)}.svg" alt="_${emojiId}_" data-emoji-id="${emojiId}" style="height: 1.2em; vertical-align: -0.2em; margin: 0 0.05em;" class="nyaitter-emoji">`;
+function normalizeEmojiFormat(format) {
+  const value = typeof format === "string" ? format.toLowerCase() : "";
+  return /^[a-z0-9]{1,10}$/.test(value) ? value : "svg";
+}
+function createCustomEmojiMarkup(emojiId, { baseUrl = "", editorSyntax = false, format = "svg" } = {}) {
+  const image = `<img src="${baseUrl}${encodeURIComponent(emojiId)}.${normalizeEmojiFormat(format)}" alt="_${emojiId}_" data-emoji-id="${emojiId}" style="height: 1.2em; vertical-align: -0.2em; margin: 0 0.05em;" class="nyaitter-emoji">`;
   if (!editorSyntax) return image;
   return `<span class="markdown-editor-emoji" data-emoji-id="${emojiId}" contenteditable="false">${image}</span>`;
 }
-function replaceCustomEmojis(value, { customEmojiSet, baseUrl = "", editorSyntax = false } = {}) {
+function replaceCustomEmojis(value, { customEmojiSet, customEmojiFormats, baseUrl = "", editorSyntax = false } = {}) {
   if (!customEmojiSet || customEmojiSet.size === 0) return value;
   if (!value.includes("_")) return value;
   let output = "";
@@ -501,7 +505,8 @@ function replaceCustomEmojis(value, { customEmojiSet, baseUrl = "", editorSyntax
       break;
     }
     if (matchedId !== null) {
-      output += createCustomEmojiMarkup(matchedId, { baseUrl, editorSyntax });
+      const format = customEmojiFormats instanceof Map ? customEmojiFormats.get(matchedId) : void 0;
+      output += createCustomEmojiMarkup(matchedId, { baseUrl, editorSyntax, format });
       cursor = matchedEnd + 1;
       continue;
     }
@@ -2569,6 +2574,7 @@ function createNyarkDownRenderer(config = {}) {
   const resolveUserById = typeof config.resolveUserById === "function" ? config.resolveUserById : null;
   const resolveUserByHandleId = typeof config.resolveUserByHandleId === "function" ? config.resolveUserByHandleId : null;
   const getCustomEmojiSet = typeof config.getCustomEmojiSet === "function" ? config.getCustomEmojiSet : null;
+  const getCustomEmojiFormats = typeof config.getCustomEmojiFormats === "function" ? config.getCustomEmojiFormats : null;
   const customEmojiBaseUrl = typeof config.customEmojiBaseUrl === "string" ? config.customEmojiBaseUrl : "";
   let footnoteRenderSeq = 0;
   const getEmoji = (str) => {
@@ -2593,6 +2599,7 @@ function createNyarkDownRenderer(config = {}) {
     const renderSyntax = (syntax) => editorSyntax ? `<span class="markdown-syntax">${escapeHtml(syntax)}</span>` : "";
     const replaceCustomEmoji = (value) => replaceCustomEmojis(value, {
       customEmojiSet: getCustomEmojiSet ? getCustomEmojiSet() : null,
+      customEmojiFormats: getCustomEmojiFormats ? getCustomEmojiFormats() : null,
       baseUrl: customEmojiBaseUrl,
       editorSyntax
     });
