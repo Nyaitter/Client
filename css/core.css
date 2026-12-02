@@ -37,7 +37,7 @@ textarea {
         sans-serif;
 }
 
-/* テキスト選択はポスト本文とプロフィールだけに許可する。 */
+/* テキスト選択は本文や説明文などの読み物だけに許可する。 */
 body {
     -webkit-user-select: none;
     user-select: none;
@@ -46,7 +46,13 @@ body {
 
 .post-content,
 .user-me,
-.me {
+.me,
+.notification-message,
+.notification-target-post,
+.user-id,
+.post-author-id,
+.settings-help-text,
+.settings-group-description {
     -webkit-user-select: text;
     user-select: text;
     -webkit-touch-callout: default;
