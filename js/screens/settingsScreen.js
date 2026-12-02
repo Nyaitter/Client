@@ -59,7 +59,7 @@ import { bindSettingsStatus } from './settings/status.js';
 import { bindSettingsDisplayRanks } from './settings/displayRanks.js';
 import { bindSettingsHandleEditor, bindSettingsProfileEditor } from './settings/profileEditor.js';
 import { ALL_HOME_TABS, DEFAULT_HOME_TABS, getSavedHomeTabs } from './settings/homeTabs.js';
-import { ALL_SIDEBAR_ITEMS, SIDEBAR_ITEM_KEYS, DEFAULT_SIDEBAR, getSavedSideMenu, writeSideMenuMirror } from '../modules/sidebar.js';
+import { ALL_SIDEBAR_ITEMS, SIDEBAR_ITEM_KEYS, DEFAULT_SIDEBAR, getSavedSideMenu, writeSideMenuMirror, isSidebarItemAvailable } from '../modules/sidebar.js';
 import { getActiveScreenContext, showScreenCompat } from '../screenManager.js';
 import { uploadFileViaEdgeFunction, deleteFilesViaEdgeFunction } from '../modules/posts.js';
 import {
@@ -2181,6 +2181,7 @@ export async function showSettingsScreen(
             if (!list) return;
             list.innerHTML = '';
             zones[zone].forEach((key) => {
+                if (!isSidebarItemAvailable(key)) return;
                 list.appendChild(createSideMenuItemElement(getSideMenuItemDef(key), zone));
             });
         });

@@ -687,7 +687,7 @@ export async function updateNavAndSidebars() {
                 icon: ICONS.group,
             },
         );
-        if (getCurrentUser().admin) {
+        if (canAccessAdminReports()) {
             menuItems.push({
                 key: 'admin_reports',
                 name: t('nav.admin_reports'),
@@ -806,6 +806,17 @@ export async function updateNavAndSidebars() {
 
     scheduleNextFrame(setupSidebarOverflowMenu);
     await loadRightSidebar();
+}
+
+// リクエストはサイト管理者とグループのモデレーターが担当分を見るための項目。
+export function canAccessAdminReports() {
+    const user = getCurrentUser();
+    return Boolean(user && (user.admin || user.group_moderator));
+}
+
+export function isSidebarItemAvailable(key) {
+    if (key === 'admin_reports') return canAccessAdminReports();
+    return true;
 }
 
 // サイドメニュー項目の一元定義。この並び順がPC既定の表示順になる。
