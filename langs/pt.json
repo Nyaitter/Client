@@ -721,7 +721,6 @@
   "activity.empty_likes": "Nenhum usuário curtiu",
   "activity.load_failed": "Falha ao carregar a atividade",
   "postdetail.fetch_failed": "Falha ao carregar a publicação.",
-  "postdetail.reply_placeholder": "Publique sua resposta",
   "postdetail.show_more_replies": "Mostrar mais ({count} respostas a mais)",
   "postdetail.all_replies_loaded": "Todas as respostas carregadas",
   "pagination.group_id_required": "Um ID de grupo é necessário.",

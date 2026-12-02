@@ -721,7 +721,6 @@
   "activity.empty_likes": "좋아요한 사용자가 없습니다",
   "activity.load_failed": "활동을 가져올 수 없습니다",
   "postdetail.fetch_failed": "포스트를 가져올 수 없습니다.",
-  "postdetail.reply_placeholder": "답글을 게시하세요",
   "postdetail.show_more_replies": "더 보기 (답글 {count}개 더)",
   "postdetail.all_replies_loaded": "모든 답글을 불러왔습니다",
   "pagination.group_id_required": "그룹 ID가 필요합니다.",

@@ -721,7 +721,6 @@
   "activity.empty_likes": "لم يعجب أي مستخدم",
   "activity.load_failed": "فشل تحميل النشاط",
   "postdetail.fetch_failed": "فشل تحميل المنشور.",
-  "postdetail.reply_placeholder": "اكتب ردك وانشره",
   "postdetail.show_more_replies": "إظهار المزيد ({count} ردود إضافية)",
   "postdetail.all_replies_loaded": "تم تحميل كل الردود",
   "pagination.group_id_required": "يلزم معرّف مجموعة.",

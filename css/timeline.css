@@ -199,29 +199,8 @@
     outline: none;
 }
 
-.post-detail-reply-form {
-    padding: 1rem;
+.post-form-container-detail {
     border-bottom: 1px solid var(--border-color);
-}
-
-.post-detail-reply-form textarea {
-    width: 100%;
-    min-height: 60px;
-    background-color: var(--main-bg-color);
-    color: var(--text-color);
-    border: 1px solid var(--border-color);
-    border-radius: 12px;
-    padding: 0.5rem;
-    box-sizing: border-box;
-    resize: vertical;
-    font-size: 1rem;
-    outline: none;
-}
-
-.post-detail-reply-actions {
-    display: flex;
-    justify-content: flex-end;
-    margin-top: 0.5rem;
 }
 
 .post-form-actions {
