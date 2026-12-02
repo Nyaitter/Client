@@ -2,7 +2,7 @@ import { t } from '../modules/i18n.js';
 import { DOM } from '../dom.js';
 import { ICONS } from '../icons.js';
 
-import { getAllUsersCache, getCurrentUser } from '../state.js';
+import { getAllUsersCache, getCurrentUser, getReplyingTo, setReplyingTo } from '../state.js';
 import {
     getPostDetailCacheKey,
     getScreenDataCache,
@@ -10,11 +10,20 @@ import {
     deleteScreenDataCache,
     updateCachedPost,
 } from '../modules/cache.js';
-import { renderPost, finalizePostSizes } from '../modules/posts.js';
+import {
+    renderPost,
+    finalizePostSizes,
+    createPostFormHTML,
+    attachPostFormListeners,
+    setPostingGroup,
+    updatePostLockButton,
+    updatePostToolsOverflow,
+} from '../modules/posts.js';
+import { getMarkdownEditorValue, autoResizeMarkdownEditor } from '../modules/editor.js';
 import { getScrollRouteKey, getSavedScrollPositions, scrollWindowTo } from '../modules/scroll.js';
 import { createViewportObserver } from '../utils/viewport.js';
-import { showLoading, showAppAlert, showToast, escapeHTML } from '../utils/helpers.js';
-import { showScreenCompat } from '../screenManager.js';
+import { showLoading, escapeHTML } from '../utils/helpers.js';
+import { showScreenCompat, onScreenCleanup } from '../screenManager.js';
 
 export async function showPostDetail(postId, options = {}, maybeShowScreenFn = null) {
     const normalizedPostId = Number(postId);
@@ -287,126 +296,119 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             return postEl;
         }
 
-        // ── 詳細画面の返信フォーム ─────────────────
+        // ── 詳細画面の返信コンポーザー ─────────────────
+        // 投稿フォームと同じコンポーザーを、メインポストへの返信として置く。
         const currentUser = getCurrentUser();
         if (currentUser) {
-            const replyForm = document.createElement('div');
-            replyForm.className = 'post-detail-reply-form';
-            replyForm.innerHTML = `
-                <textarea class="post-detail-reply-input" rows="2" placeholder="${escapeHTML(t('postdetail.reply_placeholder'))}"></textarea>
-                <div class="post-detail-reply-actions">
-                    <button type="button" class="nui-button" data-nui="button">${t('dm.reply_button')}</button>
-                </div>`;
-            repliesHeader.after(replyForm);
-            const replyInput = replyForm.querySelector('.post-detail-reply-input');
-            const replySubmitButton = replyForm.querySelector('.post-detail-reply-actions button');
-            let detailReplySubmitting = false;
-            let detailReplyComposing = false;
+            const mainAuthor = mainPost.author || mainPost.user || null;
+            const detailReplyTo = {
+                id: normalizedPostId,
+                name: mainAuthor?.name || '',
+                isPrivate: Boolean(mainPost.private || mainPost.lock || mainAuthor?.settings?.lock),
+            };
+            const replyContainer = document.createElement('div');
+            replyContainer.className = 'post-form-container-detail';
+            replyContainer.innerHTML = createPostFormHTML(false);
+            repliesHeader.after(replyContainer);
+            setReplyingTo(detailReplyTo);
 
-            const submitDetailReply = async () => {
-                if (detailReplySubmitting) return;
-                const text = replyInput.value.trim();
-                if (!text) return;
-                detailReplySubmitting = true;
-                replySubmitButton.disabled = true;
-                try {
-                    await globalThis.NyaitterClientInstance.posts.create({
-                        content: text,
-                        replyToId: normalizedPostId,
-                        attachments: [],
-                    });
-                    replyInput.value = '';
-                    updateCachedPost(normalizedPostId, (p) => {
-                        const currentCount = Number(p.reply_count ?? p.replyCount) || 0;
-                        p.reply_count = currentCount + 1;
-                        p.replyCount = currentCount + 1;
-                    });
-                    // 投稿はキューで非同期に作成されるため、実体化した返信を先頭へ差し込む。
-                    let inserted = false;
-                    for (let attempt = 0; attempt < 6 && !inserted; attempt++) {
-                        if (attempt > 0) {
-                            await new Promise((resolve) => setTimeout(resolve, 800));
-                        }
-                        let payload = null;
-                        try {
-                            payload = await globalThis.NyaitterClientInstance.posts.getThread(normalizedPostId);
-                        } catch (_) {
-                            continue;
-                        }
-                        const freshRaw = (Array.isArray(payload?.replies) ? payload.replies : []).find((reply) => {
-                            const replyId = Number(reply?.id);
-                            const parentId = Number(reply?.reply_id ?? reply?.replyTo);
-                            if (!Number.isInteger(replyId) || parentId !== normalizedPostId) return false;
-                            if (repliesById.has(replyId)) return false;
-                            const authorId = Number(reply?.author?.id ?? reply?.user_id ?? reply?.userid ?? reply?.author_id);
-                            return authorId === Number(currentUser.id) && String(reply?.content ?? '') === text;
-                        });
-                        if (!freshRaw) continue;
-                        const normalized = {
-                            ...freshRaw,
-                            id: Number(freshRaw.id),
-                            reply_id: normalizedPostId,
-                            author: freshRaw.author || freshRaw.user || null,
-                        };
-                        repliesById.set(normalized.id, normalized);
-                        if (!repliesByParentId.has(normalizedPostId)) {
-                            repliesByParentId.set(normalizedPostId, []);
-                        }
-                        repliesByParentId.get(normalizedPostId).push(normalized);
-                        const node = await createReplyNode({ ...normalized, thread_depth: 0 });
-                        if (node) {
-                            const branchContainer = document.createElement('div');
-                            branchContainer.className = 'thread-branch-container';
-                            branchContainer.appendChild(node);
-                            repliesContainer.prepend(branchContainer);
-                            finalizePostSizes(branchContainer);
-                        }
-                        const cachedPayload = getScreenDataCache(postDetailCacheKey);
-                        if (cachedPayload) {
-                            if (Array.isArray(cachedPayload.replies)) {
-                                cachedPayload.replies.push(freshRaw);
-                            }
-                            if (cachedPayload.post) {
-                                const nextCount = (Number(cachedPayload.post.reply_count ?? cachedPayload.post.replyCount) || 0) + 1;
-                                cachedPayload.post.reply_count = nextCount;
-                                cachedPayload.post.replyCount = nextCount;
-                            }
-                            setScreenDataCache(postDetailCacheKey, cachedPayload);
-                        }
-                        const countSpan = mainPostEl?.querySelector('.reply-button span');
-                        if (countSpan) {
-                            const current = Number.parseInt(countSpan.textContent, 10);
-                            if (Number.isInteger(current)) {
-                                countSpan.textContent = String(current + 1);
-                            }
-                        }
-                        if (!pagination.hasMore && trigger.textContent === t('pagination.empty_replies')) {
-                            trigger.textContent = t('postdetail.all_replies_loaded');
-                        }
-                        inserted = true;
+            let pendingReplyText = '';
+            let pendingReplyScheduled = false;
+            const insertSubmittedReply = async () => {
+                // 投稿はキューで非同期に作成されるため、実体化した返信を先頭へ差し込む。
+                for (let attempt = 0; attempt < 6; attempt++) {
+                    if (attempt > 0) {
+                        await new Promise((resolve) => setTimeout(resolve, 800));
                     }
-                    if (!inserted) {
-                        deleteScreenDataCache(postDetailCacheKey);
-                        showToast(t('post.posted'));
+                    let payload = null;
+                    try {
+                        payload = await globalThis.NyaitterClientInstance.posts.getThread(normalizedPostId);
+                    } catch (_) {
+                        continue;
                     }
-                } catch (e) {
-                    console.error('返信の送信に失敗しました:', e);
-                    showAppAlert(t('post.post_failed', { message: e.message || t('post.unknown_error') }));
-                } finally {
-                    detailReplySubmitting = false;
-                    replySubmitButton.disabled = false;
+                    const freshRaw = (Array.isArray(payload?.replies) ? payload.replies : []).find((reply) => {
+                        const replyId = Number(reply?.id);
+                        const parentId = Number(reply?.reply_id ?? reply?.replyTo);
+                        if (!Number.isInteger(replyId) || parentId !== normalizedPostId) return false;
+                        if (repliesById.has(replyId)) return false;
+                        const authorId = Number(reply?.author?.id ?? reply?.user_id ?? reply?.userid ?? reply?.author_id);
+                        return authorId === Number(currentUser.id) && String(reply?.content ?? '') === pendingReplyText;
+                    });
+                    if (!freshRaw) continue;
+                    const normalized = {
+                        ...freshRaw,
+                        id: Number(freshRaw.id),
+                        reply_id: normalizedPostId,
+                        author: freshRaw.author || freshRaw.user || null,
+                    };
+                    repliesById.set(normalized.id, normalized);
+                    if (!repliesByParentId.has(normalizedPostId)) {
+                        repliesByParentId.set(normalizedPostId, []);
+                    }
+                    repliesByParentId.get(normalizedPostId).push(normalized);
+                    const node = await createReplyNode({ ...normalized, thread_depth: 0 });
+                    if (node) {
+                        const branchContainer = document.createElement('div');
+                        branchContainer.className = 'thread-branch-container';
+                        branchContainer.appendChild(node);
+                        repliesContainer.prepend(branchContainer);
+                        finalizePostSizes(branchContainer);
+                    }
+                    const cachedPayload = getScreenDataCache(postDetailCacheKey);
+                    if (cachedPayload && Array.isArray(cachedPayload.replies)) {
+                        cachedPayload.replies.push(freshRaw);
+                        setScreenDataCache(postDetailCacheKey, cachedPayload);
+                    }
+                    const countSpan = mainPostEl?.querySelector('.reply-button span');
+                    if (countSpan) {
+                        const current = Number.parseInt(countSpan.textContent, 10);
+                        if (Number.isInteger(current)) {
+                            countSpan.textContent = String(current + 1);
+                        }
+                    }
+                    if (!pagination.hasMore && trigger.textContent === t('pagination.empty_replies')) {
+                        trigger.textContent = t('postdetail.all_replies_loaded');
+                    }
+                    return;
                 }
+                deleteScreenDataCache(postDetailCacheKey);
             };
 
-            replyInput.addEventListener('compositionstart', () => { detailReplyComposing = true; });
-            replyInput.addEventListener('compositionend', () => { detailReplyComposing = false; });
-            replyInput.addEventListener('keydown', (event) => {
-                if (event.ctrlKey && event.key === 'Enter' && !detailReplyComposing && !event.isComposing) {
-                    event.preventDefault();
-                    void submitDetailReply();
+            // 送信のたびに返信先をこのポストへ戻す（間にモーダルを挟んでもずれないように）。
+            replyContainer.querySelector('#post-submit-button')?.addEventListener('click', () => {
+                const editor = replyContainer.querySelector('#post-content');
+                pendingReplyText = editor ? getMarkdownEditorValue(editor).trim() : '';
+                pendingReplyScheduled = Boolean(replyContainer._scheduledAt);
+                setReplyingTo(detailReplyTo);
+            });
+
+            attachPostFormListeners(replyContainer, async ({ replyTargetId }) => {
+                if (replyTargetId !== normalizedPostId || pendingReplyScheduled) return;
+                await insertSubmittedReply();
+            });
+
+            // 返信時の初期状態を投稿モーダルに揃える（投稿先は固定、返信制御は出さない）。
+            setPostingGroup(replyContainer, null, { locked: true });
+            replyContainer.querySelector('.post-reply-control-button')?.classList.add('hidden');
+            if (detailReplyTo.isPrivate) {
+                const lockButton = replyContainer.querySelector('.post-lock-button');
+                lockButton?.classList.add('active');
+                updatePostLockButton(lockButton);
+            }
+            const replyInfo = replyContainer.querySelector('#reply-info');
+            if (replyInfo) {
+                replyInfo.innerHTML = `${t('post.replying_to_label')}<strong>@${escapeHTML(detailReplyTo.name)}</strong>`;
+                replyInfo.classList.remove('hidden');
+            }
+            updatePostToolsOverflow(replyContainer);
+            const replyEditor = replyContainer.querySelector('#post-content');
+            if (replyEditor) autoResizeMarkdownEditor(replyEditor);
+
+            onScreenCleanup(() => {
+                if (Number(getReplyingTo()?.id) === normalizedPostId) {
+                    setReplyingTo(null);
                 }
             });
-            replySubmitButton.addEventListener('click', () => void submitDetailReply());
         }
 
         const loadMoreReplies = async () => {

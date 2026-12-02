@@ -1582,7 +1582,6 @@
   "activity.empty_likes": "いいねしたユーザーはいません",
   "activity.load_failed": "アクティビティの取得に失敗しました",
   "postdetail.fetch_failed": "ポストの取得に失敗しました。",
-  "postdetail.reply_placeholder": "返信をポスト",
   "postdetail.show_more_replies": "続きを表示 (他 {count} 件の返信)",
   "postdetail.all_replies_loaded": "すべての返信を読み込みました",
   "explore.tab_topics": "話題",

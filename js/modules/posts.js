@@ -1860,7 +1860,7 @@ function getPostingGroup(container) {
     return container?._postingGroup || null;
 }
 
-function setPostingGroup(container, group = null, { locked = false } = {}) {
+export function setPostingGroup(container, group = null, { locked = false } = {}) {
     if (!container) return;
     container._postingGroup = group;
     container._postGroupLocked = locked;
@@ -2830,6 +2830,7 @@ function composerDraftKey(accountId) {
 
 function isComposerDraftTarget(container) {
     if (!container || container.closest('.modal-overlay')) return false;
+    if (!container.classList.contains('post-form-container')) return false;
     return Boolean(container.querySelector('#post-content'));
 }
 
@@ -3649,7 +3650,7 @@ export function handlePostMask(container) {
     togglePostMaskMenu(container);
 }
 
-function updatePostLockButton(button) {
+export function updatePostLockButton(button) {
     if (!button) return;
     const active = button.classList.contains('active');
     button.setAttribute('aria-pressed', String(active));

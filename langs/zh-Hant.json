@@ -1582,7 +1582,6 @@
   "activity.empty_likes": "沒有使用者點贊",
   "activity.load_failed": "獲取活動失敗",
   "postdetail.fetch_failed": "獲取帖子失敗。",
-  "postdetail.reply_placeholder": "發佈你的回覆",
   "postdetail.show_more_replies": "顯示更多（還有 {count} 條回覆）",
   "postdetail.all_replies_loaded": "已載入所有回覆",
   "explore.tab_topics": "話題",

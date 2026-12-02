@@ -721,7 +721,6 @@
   "activity.empty_likes": "Nessun utente ha messo mi piace",
   "activity.load_failed": "Impossibile caricare l'attività",
   "postdetail.fetch_failed": "Impossibile caricare il post.",
-  "postdetail.reply_placeholder": "Pubblica la tua risposta",
   "postdetail.show_more_replies": "Mostra altro ({count} risposte in più)",
   "postdetail.all_replies_loaded": "Tutte le risposte caricate",
   "pagination.group_id_required": "È necessario un ID gruppo.",

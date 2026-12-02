@@ -721,7 +721,6 @@
   "activity.empty_likes": "Kein Nutzer hat geliked",
   "activity.load_failed": "Die Aktivität konnte nicht geladen werden",
   "postdetail.fetch_failed": "Der Beitrag konnte nicht geladen werden.",
-  "postdetail.reply_placeholder": "Antwort posten",
   "postdetail.show_more_replies": "Mehr anzeigen ({count} weitere Antworten)",
   "postdetail.all_replies_loaded": "Alle Antworten geladen",
   "pagination.group_id_required": "Eine Gruppen-ID ist erforderlich.",

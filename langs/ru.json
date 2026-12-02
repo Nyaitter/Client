@@ -721,7 +721,6 @@
   "activity.empty_likes": "Никто не поставил лайк",
   "activity.load_failed": "Не удалось загрузить активность",
   "postdetail.fetch_failed": "Не удалось загрузить пост.",
-  "postdetail.reply_placeholder": "Опубликуйте ответ",
   "postdetail.show_more_replies": "Показать ещё (ещё ответов: {count})",
   "postdetail.all_replies_loaded": "Все ответы загружены",
   "pagination.group_id_required": "Требуется ID группы.",

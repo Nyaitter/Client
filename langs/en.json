@@ -1582,7 +1582,6 @@
   "activity.empty_likes": "No users have liked",
   "activity.load_failed": "Failed to load activity",
   "postdetail.fetch_failed": "Failed to load the post.",
-  "postdetail.reply_placeholder": "Post your reply",
   "postdetail.show_more_replies": "Show more ({count} more replies)",
   "postdetail.all_replies_loaded": "All replies loaded",
   "explore.tab_topics": "Topics",

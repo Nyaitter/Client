@@ -721,7 +721,6 @@
   "activity.empty_likes": "没有用户点赞",
   "activity.load_failed": "获取活动失败",
   "postdetail.fetch_failed": "获取帖子失败。",
-  "postdetail.reply_placeholder": "发布你的回复",
   "postdetail.show_more_replies": "显示更多（还有 {count} 条回复）",
   "postdetail.all_replies_loaded": "已加载所有回复",
   "pagination.group_id_required": "需要群组 ID。",
