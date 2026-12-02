@@ -247,6 +247,7 @@ export function cacheUser(user) {
         ...user,
         id: userId,
         admin: user.admin !== undefined ? Boolean(user.admin) : Boolean(existing.admin),
+        group_moderator: user.group_moderator !== undefined ? Boolean(user.group_moderator) : Boolean(existing.group_moderator),
         verify: user.verify !== undefined ? Boolean(user.verify) : Boolean(existing.verify),
         group_badges: Array.isArray(user.group_badges) && user.group_badges.length > 0
             ? user.group_badges
