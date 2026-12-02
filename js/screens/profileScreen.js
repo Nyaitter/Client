@@ -71,6 +71,7 @@ import {
     showLoading,
     showAppAlert,
     showAppConfirm,
+    showLoginGuidance,
     getGroupBadgesHtml,
     matchesMedia,
 } from '../utils/helpers.js';
@@ -536,6 +537,25 @@ export async function showProfileScreen(userId, subpage = 'posts', showScreenFn 
         const followerCount = Number(user.follower_count || 0);
         await ensureMentionedUsersCached([user.me]);
 
+        const updateRelationLabel = () => {
+            const relationLabel = profileHeader.querySelector('.user-relation-label');
+            if (!relationLabel) return;
+            const viewer = getCurrentUser();
+            const followsViewer = user.follows_viewer === true;
+            const isFollowing = Boolean(viewer) && userIdListIncludes(viewer.follow, user.id);
+            if (!viewer || isCurrentUserProfile(user)) {
+                relationLabel.hidden = true;
+            } else if (followsViewer && isFollowing) {
+                relationLabel.textContent = t('profile.relation_friend');
+                relationLabel.hidden = false;
+            } else if (followsViewer) {
+                relationLabel.textContent = t('profile.relation_follower');
+                relationLabel.hidden = false;
+            } else {
+                relationLabel.hidden = true;
+            }
+        };
+
         if (user.account_state === 'frozen') {
             document.getElementById('page-title-main').innerHTML = getEmoji(
                 escapeHTML(user.name),
@@ -548,7 +568,7 @@ export async function showProfileScreen(userId, subpage = 'posts', showScreenFn 
                     <img ${rankAvatarAttributes(user)} src="${getUserIconUrl(user)}" class="user-icon-large nui-avatar profile-hero-avatar" alt="${escapeHTML(user.name)}'s icon">
                     <div class="profile-info profile-hero-copy">
                         <div class="profile-identity"><h2>${getEmoji(escapeHTML(user.name))}</h2>
-                        <div class="user-id" title="Nyaitter ID">${getUserDisplayId(user)}</div></div>
+                        <div class="user-id" title="Nyaitter ID">${getUserDisplayId(user)} <span class="user-relation-label" hidden></span></div></div>
                     </div>
                     <div id="profile-actions" class="profile-actions profile-hero-actions"></div>
                 </div>`;
@@ -572,6 +592,7 @@ export async function showProfileScreen(userId, subpage = 'posts', showScreenFn 
             profileTabs.innerHTML = '';
             profileTabs.insertAdjacentElement('afterend', freezeNotice);
 
+            updateRelationLabel();
             showLoading(false);
             return;
         }
@@ -617,7 +638,7 @@ export async function showProfileScreen(userId, subpage = 'posts', showScreenFn 
                         ${user.admin ? `<img src="icons/admin.png" class="admin-badge" title="NyaitterTeam">` : user.verify ? `<img src="icons/verify.png" class="verify-badge" title="${t('settings.verification.verified')}">` : ''}
                         ${user.is_imposter ? `<span class="imposter-badge" title="${t('profile.imposter_title')}">${t('post.imposter_badge')}</span>` : ''}
                     </h2>
-                    <div class="user-id" title="Nyaitter ID">${getUserDisplayId(user)}</div>
+                    <div class="user-id" title="Nyaitter ID">${getUserDisplayId(user)} <span class="user-relation-label" hidden></span></div>
                     </div>
                     ${getGroupBadgesHtml(user, { maxCount: Infinity, all: true })}
                     <div class="user-me">${userMeHtml}</div>
@@ -677,8 +698,10 @@ export async function showProfileScreen(userId, subpage = 'posts', showScreenFn 
                 const isFollowing = userIdListIncludes(getCurrentUser().follow, userId);
                 updateFollowButtonState(followButton, isFollowing, user.lock);
                 followButton.classList.add('profile-follow-button');
-                followButton.onclick = () =>
-                    window.handleFollowToggle(userId, followButton, user.lock);
+                followButton.onclick = async () => {
+                    await window.handleFollowToggle(userId, followButton, user.lock);
+                    updateRelationLabel();
+                };
                 actionsContainer.appendChild(followButton);
 
                 const menuButton = document.createElement('button');
@@ -708,7 +731,17 @@ export async function showProfileScreen(userId, subpage = 'posts', showScreenFn 
                 };
                 actionsContainer.appendChild(menuButton);
             }
+        } else if (!getCurrentUser()) {
+            const actionsContainer = profileHeader.querySelector('#profile-actions');
+            if (actionsContainer) {
+                const followButton = document.createElement('button');
+                updateFollowButtonState(followButton, false, user.lock);
+                followButton.classList.add('profile-follow-button');
+                followButton.onclick = () => { void showLoginGuidance(); };
+                actionsContainer.appendChild(followButton);
+            }
         }
+        updateRelationLabel();
 
         const sharedGroups = Array.isArray(user.groups) ? user.groups : [];
         const requestedGroupId = String(subpage || '').startsWith('group:')

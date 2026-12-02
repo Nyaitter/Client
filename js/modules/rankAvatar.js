@@ -5,8 +5,6 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 const instances = new WeakMap();
 let nextId = 0;
 
-const RING = "M 50 0 A 50 50 0 1 1 50 100 A 50 50 0 1 1 50 0 Z";
-
 function portalScale(element) {
     if (typeof element.currentCSSZoom === "number") return element.currentCSSZoom || 1;
     let scale = 1;
@@ -140,31 +138,31 @@ export function attachRankAvatar(image, options = {}) {
         }
     };
 
-    const showTooltip = (path, entry) => {
+    const showTooltip = (anchor, text) => {
         if (panel || !tooltip || !overlay || overlay.style.display === "none") return;
         hideTooltip();
-        tooltip.textContent = entry.label;
+        tooltip.textContent = text;
         tooltip.hidden = false;
-        path.setAttribute("aria-describedby", tooltip.id);
+        anchor.setAttribute("aria-describedby", tooltip.id);
         trackPopups();
         positionPopup(tooltip);
     };
 
-    const openPanel = path => {
+    const openPanel = (anchor, lines) => {
         if (panel) {
             closePanel(true);
             return;
         }
         hideTooltip();
-        trigger = path;
+        trigger = anchor;
         panel = document.createElement("div");
         panel.className = "rank-avatar-panel";
         panel.setAttribute("role", "dialog");
         panel.setAttribute("aria-label", typeof settings.label === "string" ? settings.label + t('rankavatar.info_suffix') : t('rankavatar.info_fallback'));
         const list = document.createElement("ul");
-        for (const entry of entries) {
+        for (const line of lines) {
             const item = document.createElement("li");
-            item.textContent = entry.label;
+            item.textContent = line;
             list.append(item);
         }
         const close = document.createElement("button");
@@ -173,10 +171,21 @@ export function attachRankAvatar(image, options = {}) {
         close.addEventListener("click", () => closePanel(true));
         panel.append(list, close);
         document.body.append(panel);
-        path.setAttribute("aria-expanded", "true");
+        anchor.setAttribute("aria-expanded", "true");
         trackPopups();
         positionPopup(panel);
         close.focus({ preventScroll: true });
+    };
+
+    const presenceStateName = () => {
+        const state = settings.presence?.state;
+        return state ? t('presence.' + state) : '';
+    };
+
+    const presenceLines = () => {
+        const lines = [presenceStateName()];
+        if (settings.presence?.text) lines.push(settings.presence.text);
+        return lines.filter(Boolean);
     };
 
     const restoreImageStyle = () => {
@@ -355,60 +364,57 @@ export function attachRankAvatar(image, options = {}) {
         if (focused) focusImage();
     };
 
+    let dotEl = null;
+
+    const updateDot = () => {
+        if (!dotEl) return;
+        const presence = settings.presence;
+        if (!presence) return;
+        dotEl.dataset.state = presence.state;
+        dotEl.setAttribute("aria-label", presenceStateName() + t('rankavatar.open_status_suffix'));
+    };
+
     const render = () => {
         clear();
-        if (settings.enabled !== true || settings.isSelf !== false) return;
-        entries = [getRankAppearance("trust", settings.ranks?.trust)].filter(Boolean);
-        if (!entries.length) return;
+        dotEl = null;
+        entries = settings.enabled === true && settings.isSelf === false
+            ? [getRankAppearance("trust", settings.ranks?.trust)].filter(Boolean)
+            : [];
+        if (!entries.length && !settings.presence) return;
         controller = new window.AbortController();
         const listen = (target, event, callback, extra = {}) => target.addEventListener(event, callback, { ...extra, signal: controller.signal });
         overlay = document.createElement("span");
         overlay.className = "rank-avatar-layer";
         overlay.setAttribute("role", "group");
         overlay.setAttribute("aria-label", typeof settings.label === "string" ? settings.label : t('rankavatar.display_rank'));
-        const svg = document.createElementNS(SVG_NS, "svg");
-        svg.setAttribute("viewBox", "0 0 100 100");
-        svg.setAttribute("preserveAspectRatio", "none");
-        svg.setAttribute("class", "rank-avatar-rings");
-        for (const [index, entry] of entries.entries()) {
-            const group = document.createElementNS(SVG_NS, "g");
-            group.setAttribute("class", "rank-avatar-segment");
-            group.style.color = entry.color;
-            const line = document.createElementNS(SVG_NS, "path");
-            line.setAttribute("d", RING);
-            line.setAttribute("class", "rank-avatar-line");
-            line.setAttribute("aria-hidden", "true");
-            const hit = document.createElementNS(SVG_NS, "path");
-            hit.setAttribute("d", RING);
-            hit.setAttribute("class", "rank-avatar-hit");
-            hit.dataset.rankType = entry.type;
-            hit.setAttribute("role", "button");
-            hit.setAttribute("aria-label", entry.label + t('rankavatar.open_info_suffix'));
-            hit.setAttribute("aria-haspopup", "dialog");
-            hit.setAttribute("aria-expanded", "false");
-            hit.setAttribute("tabindex", index === 0 ? "0" : "-1");
+        const indicator = document.createElement("span");
+        indicator.className = "presence-indicator";
+        if (settings.presence) indicator.classList.add("has-dot");
+        const wireHit = (el, getTip, getLines) => {
+            const index = paths.length;
+            el.setAttribute("tabindex", index === 0 ? "0" : "-1");
             const activate = event => {
                 event.preventDefault();
                 event.stopPropagation();
-                openPanel(hit);
+                openPanel(el, getLines());
             };
-            listen(hit, "click", activate);
-            listen(hit, "pointerenter", event => {
-                if (event.pointerType !== "touch") showTooltip(hit, entry);
+            listen(el, "click", activate);
+            listen(el, "pointerenter", event => {
+                if (event.pointerType !== "touch") showTooltip(el, getTip());
             });
-            listen(hit, "pointerleave", () => {
-                if (document.activeElement !== hit) deferHideTooltip();
+            listen(el, "pointerleave", () => {
+                if (document.activeElement !== el) deferHideTooltip();
             });
-            listen(hit, "focus", () => {
-                paths.forEach(path => path.setAttribute("tabindex", path === hit ? "0" : "-1"));
-                showTooltip(hit, entry);
+            listen(el, "focus", () => {
+                paths.forEach(path => path.setAttribute("tabindex", path === el ? "0" : "-1"));
+                showTooltip(el, getTip());
             });
-            listen(hit, "blur", hideTooltip);
-            listen(hit, "keydown", event => {
+            listen(el, "blur", hideTooltip);
+            listen(el, "keydown", event => {
                 if (event.key === "Enter" || event.key === " ") return activate(event);
                 let next;
-                if (event.key === "ArrowRight" || event.key === "ArrowDown") next = (index + 1) % paths.length;
-                else if (event.key === "ArrowLeft" || event.key === "ArrowUp") next = (index + paths.length - 1) % paths.length;
+                if (event.key === "ArrowRight" || event.key === "ArrowDown") next = (paths.indexOf(el) + 1) % paths.length;
+                else if (event.key === "ArrowLeft" || event.key === "ArrowUp") next = (paths.indexOf(el) + paths.length - 1) % paths.length;
                 else if (event.key === "Home") next = 0;
                 else if (event.key === "End") next = paths.length - 1;
                 else return;
@@ -416,11 +422,45 @@ export function attachRankAvatar(image, options = {}) {
                 event.stopPropagation();
                 paths[next].focus();
             });
-            paths.push(hit);
-            group.append(line, hit);
-            svg.append(group);
+            paths.push(el);
+        };
+        if (entries.length) {
+            const entry = entries[0];
+            const svg = document.createElementNS(SVG_NS, "svg");
+            svg.setAttribute("viewBox", "0 0 36 36");
+            svg.setAttribute("class", "presence-ring");
+            svg.style.color = entry.color;
+            const line = document.createElementNS(SVG_NS, "circle");
+            line.setAttribute("cx", "18");
+            line.setAttribute("cy", "18");
+            line.setAttribute("r", "15");
+            line.setAttribute("class", "presence-ring-line");
+            line.setAttribute("aria-hidden", "true");
+            const hit = document.createElementNS(SVG_NS, "circle");
+            hit.setAttribute("cx", "18");
+            hit.setAttribute("cy", "18");
+            hit.setAttribute("r", "15");
+            hit.setAttribute("class", "presence-ring-hit");
+            hit.dataset.rankType = entry.type;
+            hit.setAttribute("role", "button");
+            hit.setAttribute("aria-label", entry.label + t('rankavatar.open_info_suffix'));
+            hit.setAttribute("aria-haspopup", "dialog");
+            hit.setAttribute("aria-expanded", "false");
+            wireHit(hit, () => entry.label, () => [entry.label]);
+            svg.append(line, hit);
+            indicator.append(svg);
         }
-        overlay.append(svg);
+        if (settings.presence) {
+            dotEl = document.createElement("span");
+            dotEl.className = "presence-dot";
+            dotEl.setAttribute("role", "button");
+            dotEl.setAttribute("aria-haspopup", "dialog");
+            dotEl.setAttribute("aria-expanded", "false");
+            updateDot();
+            wireHit(dotEl, () => presenceLines().join("\n"), presenceLines);
+            indicator.append(dotEl);
+        }
+        overlay.append(indicator);
         tooltip = document.createElement("span");
         tooltip.id = id + "-tooltip";
         tooltip.className = "rank-avatar-tooltip";
@@ -455,6 +495,14 @@ export function attachRankAvatar(image, options = {}) {
             if (destroyed) return;
             settings = { ...settings, ...next };
             render();
+        },
+        setPresence(presence) {
+            if (destroyed) return;
+            settings.presence = presence ?? null;
+            if (!overlay) render();
+            else if (!settings.presence) render();
+            else if (dotEl) updateDot();
+            else render();
         },
         refresh,
         destroy() {

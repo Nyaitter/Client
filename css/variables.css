@@ -26,6 +26,7 @@
     --l-bw: #000000;
     --l-spin: rgba(0, 0, 0, 0.1);
     --l-light-primary-color: #ffebcc;
+    --l-primary-text-color: #a05800;
     --l-danger-color: #fef0f4;
 
     /* ダークモード色設定 */
@@ -42,6 +43,7 @@
     --d-bw: #ffffff;
     --d-spin: rgba(255, 255, 255, 0.1);
     --d-light-primary-color: #8f5600;
+    --d-primary-text-color: #ffdbab;
     --d-danger-color: #610525;
 
     /* デフォルトのアクティブ色 */
@@ -58,6 +60,7 @@
     --bw: var(--l-bw);
     --spin: var(--l-spin);
     --light-primary-color: var(--l-light-primary-color);
+    --primary-text-color: var(--l-primary-text-color);
     --danger-color: var(--l-danger-color);
 
     /* ------------------------------------------------------------------
@@ -111,6 +114,7 @@ body.light,
     --bw: var(--l-bw);
     --spin: var(--l-spin);
     --light-primary-color: var(--l-light-primary-color);
+    --primary-text-color: var(--l-primary-text-color);
     --danger-color: var(--l-danger-color);
 }
 
@@ -130,6 +134,7 @@ body.dark,
     --bw: var(--d-bw);
     --spin: var(--d-spin);
     --light-primary-color: var(--d-light-primary-color);
+    --primary-text-color: var(--d-primary-text-color);
     --danger-color: var(--d-danger-color);
 }
 

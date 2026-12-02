@@ -2,7 +2,6 @@ import { t } from '../../modules/i18n.js';
 
 const STATUS_TABS = [
     ['trust', 'Status'],
-    ['option', 'Option'],
 ];
 
 const TRUST_COLORS = {
@@ -19,10 +18,7 @@ export function bindSettingsStatus(root, context) {
     const group = root.querySelector('[data-settings-panel="status"]');
     if (!group) return () => {};
     const previousRoot = group.querySelector('.settings-status-root');
-    if (previousRoot) {
-        for (const node of previousRoot.querySelectorAll('.settings-rank-display, #settings-display-ranks')) group.append(node);
-        previousRoot.remove();
-    }
+    if (previousRoot) previousRoot.remove();
     const statusRoot = document.createElement('div');
     statusRoot.className = 'settings-status-root';
     statusRoot.innerHTML = `
@@ -36,14 +32,6 @@ export function bindSettingsStatus(root, context) {
         <p class="settings-help-text nui-help-text" role="status" aria-live="polite" id="settings-status-message"></p>
         ${STATUS_TABS.map(([key]) => `<section class="settings-status-category" id="settings-status-panel-${key}" role="tabpanel" aria-labelledby="settings-status-tab-${key}" tabindex="0" hidden></section>`).join('')}`;
     group.prepend(statusRoot);
-
-    const optionPanel = statusRoot.querySelector('#settings-status-panel-option');
-    if (optionPanel) {
-        const rankDisplay = root.querySelector('.settings-rank-display');
-        const displayRanks = root.querySelector('#settings-display-ranks');
-        if (rankDisplay) optionPanel.append(rankDisplay);
-        if (displayRanks) optionPanel.append(displayRanks);
-    }
 
     const tabs = [...group.querySelectorAll('[role="tab"]')];
     const panels = [...group.querySelectorAll('[role="tabpanel"]')];

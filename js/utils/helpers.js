@@ -577,6 +577,11 @@ export function showToast(message, { title, body, items, duration, onClick } = {
         dragging: false,
         dragMoved: false,
         leaving: false,
+        onClick: typeof onClick === 'function' ? onClick : null,
+        setOnClick(handler) {
+            entry.onClick = typeof handler === 'function' ? handler : null;
+            el.classList.toggle('is-clickable', entry.onClick !== null);
+        },
     };
     activeToasts.add(entry);
     closeButton.addEventListener('click', (event) => {
@@ -585,14 +590,13 @@ export function showToast(message, { title, body, items, duration, onClick } = {
     });
     el.addEventListener('pointerenter', () => { entry.hovered = true; });
     el.addEventListener('pointerleave', () => { entry.hovered = false; });
-    if (typeof onClick === 'function') {
-        el.classList.add('is-clickable');
-        el.addEventListener('click', () => {
-            if (entry.dragMoved) return;
-            dismissToast(entry);
-            onClick();
-        });
-    }
+    if (entry.onClick) el.classList.add('is-clickable');
+    el.addEventListener('click', () => {
+        if (entry.dragMoved || typeof entry.onClick !== 'function') return;
+        const handler = entry.onClick;
+        dismissToast(entry);
+        handler();
+    });
     bindToastSwipe(entry);
     layoutToasts();
     requestAnimationFrame(() => {
@@ -601,6 +605,13 @@ export function showToast(message, { title, body, items, duration, onClick } = {
         layoutToasts();
     });
     startToastLoop();
+    return entry;
+}
+
+export async function showLoginGuidance() {
+    showToast(t('common.login_required'));
+    const { openLoginModal } = await import('../modules/auth.js');
+    openLoginModal();
 }
 
 export function formatNyaitterId(user) {

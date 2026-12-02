@@ -29,8 +29,12 @@ export function rebuildSettings(root) {
     move('.settings-verification-application', 'profile');
     move('.settings-ng-words', 'filters');
     move('.settings-community-notes', 'filters');
-    move('.settings-rank-display', 'status');
-    move('#settings-display-ranks', 'status');
+    const displayRanksNode = form.querySelector('#settings-display-ranks');
+    const rankDisplayNode = form.querySelector('.settings-rank-display');
+    if (displayRanksNode) {
+        if (rankDisplayNode) rankDisplayNode.after(displayRanksNode);
+        else panel('ui').append(displayRanksNode);
+    }
     move('.settings-data-saver', 'connection');
     const usage = document.createElement('section');
     usage.className = 'settings-network-usage nui-section';

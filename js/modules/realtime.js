@@ -35,6 +35,10 @@ function notifyCallConnectionRestored() {
 }
 // 切断を挟んだ再接続かどうか。明示的な停止では復帰扱いにしない。
 let realtimeInterrupted = false;
+let presenceActivityDirty = false;
+let presenceActivityTimer = null;
+let presenceListenersBound = false;
+const markPresenceActivity = () => { presenceActivityDirty = true; };
 const toastedNotificationIds = new Set();
 import { t } from './i18n.js';
 
@@ -362,6 +366,20 @@ export function connectRealtimeSocket(guestMode = guestRealtime) {
                 }
             }, 25000),
         );
+        if (!presenceListenersBound) {
+            presenceListenersBound = true;
+            window.addEventListener('pointerdown', markPresenceActivity, { passive: true });
+            window.addEventListener('keydown', markPresenceActivity);
+        }
+        presenceActivityDirty = false;
+        if (presenceActivityTimer) clearInterval(presenceActivityTimer);
+        presenceActivityTimer = setInterval(() => {
+            if (!presenceActivityDirty || guestMode) return;
+            if (socket.readyState === WebSocket.OPEN) {
+                socket.send(JSON.stringify({ type: 'presence_activity' }));
+                presenceActivityDirty = false;
+            }
+        }, 30000);
     };
 
     socket.onmessage = (message) => {
@@ -380,6 +398,8 @@ export function connectRealtimeSocket(guestMode = guestRealtime) {
         setRealtimeAuthKey(null);
         if (getRealtimePingTimer()) clearInterval(getRealtimePingTimer());
         setRealtimePingTimer(null);
+        if (presenceActivityTimer) clearInterval(presenceActivityTimer);
+        presenceActivityTimer = null;
         if (!isDataSaverEnabled()) {
             if (!guestMode) refreshNavSummaryFallback();
             scheduleRealtimeReconnect();

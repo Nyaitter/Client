@@ -30,6 +30,7 @@ import { getSavedScrollTargetY, scrollWindowTo } from './scroll.js';
 import { createViewportObserver } from '../utils/viewport.js';
 import { getPostsPerPage, isDataSaverEnabled } from './theme.js';
 import { getEmoji } from './format.js';
+import { rankAvatarAttributes } from './rankAvatarIntegration.js';
 import {
     escapeHTML,
     getUserDisplayId,
@@ -726,7 +727,7 @@ export function renderUserCard(u) {
     const bioText = u.me || u.bio || '';
 
     userLink.innerHTML = `
-        <img src="${getUserIconUrl(u)}" style="width:48px; height:48px; border-radius:50%; object-fit:cover;" alt="${escapeHTML(u.name || '')}'s icon">
+        <img ${rankAvatarAttributes(u)} src="${getUserIconUrl(u)}" style="width:48px; height:48px; border-radius:50%; object-fit:cover;" alt="${escapeHTML(u.name || '')}'s icon">
         <div>
             <span style="display:flex; align-items:center; gap:0.25rem; min-width:0;">
                 <span class="name" style="font-weight:700; flex:0 1 auto; min-width:0;">${getEmoji(escapeHTML(u.name || t('pagination.unknown')))}</span>

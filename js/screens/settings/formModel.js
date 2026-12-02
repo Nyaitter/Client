@@ -21,7 +21,11 @@ export function readSettingsForm(form, currentSettings = {}) {
         handle_id: form.querySelector('#setting-handle-id')?.value.trim(),
         settings: {
             ...currentSettings,
-            show_ranks: form.querySelector('#setting-show-ranks')?.checked ?? (currentSettings.show_ranks === true),
+            show_ranks: form.querySelector('#setting-show-ranks')?.checked ?? (currentSettings.show_ranks !== false),
+            presence_status: ['online', 'afk', 'dnd', 'private'].includes(form.querySelector('#setting-presence-status')?.value)
+                ? form.querySelector('#setting-presence-status').value
+                : (currentSettings.presence_status || 'online'),
+            presence_text: form.querySelector('#setting-presence-text')?.value ?? (currentSettings.presence_text || ''),
             display_ranks: displayRanks,
             display_group_badges: displayGroupBadges,
             lock: form.querySelector('#setting-lock')?.checked || false,
