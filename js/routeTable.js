@@ -14,8 +14,8 @@ const route = (name, match, options = {}) => ({
 });
 
 export const ROUTES = [
-    route('stages', hash => hash === '#stages' || hash === '#spaces', { requiresAuth: true }),
-    route('stage', /^#stage\/([a-f0-9-]+)$/i, { requiresAuth: true, parse: match => ({ stageId: match[1] }) }),
+    route('stages', hash => hash === '#stages' || hash === '#spaces'),
+    route('stage', /^#stage\/([a-f0-9-]+)$/i, { parse: match => ({ stageId: match[1] }) }),
     route('call-dm', /^#call\/dm\/([^/?#]+)$/i, {
         requiresAuth: true,
         parse: match => ({ dmId: decodeURIComponent(match[1]) }),
@@ -33,7 +33,6 @@ export const ROUTES = [
         parse: (hash) => ({ rawId: hash.substring(6).split('/')[0] }),
     }),
     route('profile', (hash) => hash.startsWith('#profile/'), {
-        requiresAuth: true,
         parse: (hash) => {
             const path = hash.substring(9);
             const userId = parseInt(path, 10);

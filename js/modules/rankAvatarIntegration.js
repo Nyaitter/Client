@@ -2,6 +2,7 @@ import { t } from './i18n.js';
 import { getCurrentUser, getAllUsersCache } from '../state.js';
 import { attachRankAvatar } from './rankAvatar.js';
 import { getRankAppearance, RANK_TYPES } from './rankAvatar.js';
+import { subscribePresence, getPresenceSnapshot } from './presence.js';
 
 const SELECTOR = 'img[data-rank-avatar]';
 const PORTAL = '.rank-avatar-layer, .rank-avatar-tooltip, .rank-avatar-panel';
@@ -41,6 +42,9 @@ function ranksFromImage(image) {
 }
 
 function removeRecord(image, record) {
+    record.unsubscribe?.();
+    record.unsubscribe = null;
+    record.presenceFor = null;
     record.handle?.destroy();
     intersections?.unobserve(image);
     records.delete(image);
@@ -64,31 +68,41 @@ function syncImage(image, record) {
         users.get(id).add(image);
     }
     const current = getCurrentUser();
-    const enabled = userId(current?.id) !== null && (preference ?? current?.settings?.show_ranks) === true;
-    const eligible = enabled && id !== null && id !== userId(current?.id) &&
-        !image.closest('.profile-morph-anchor');
-    // 画面外に出ても既存のリングは DOM 内に残す（スクロールで自然に隠れる）。
-    // 可視判定は生成の遅延だけに使い、破棄には使わない（IO の一時的な外れで付け外しが暴れるのを防ぐ）。
-    if (eligible && !record.visible) {
-        record.handle?.refresh();
-        return;
-    }
-    const ranks = eligible ? ranksFromImage(image) : {};
-    if (!eligible || !Object.keys(ranks).length) {
+    const viewer = userId(current?.id);
+    const ranksEnabled = (preference ?? current?.settings?.show_ranks) !== false;
+    const eligible = id !== null && !image.closest('.profile-morph-anchor');
+    if (!eligible) {
+        record.unsubscribe?.();
+        record.unsubscribe = null;
+        record.presenceFor = null;
         record.handle?.destroy();
         record.handle = null;
         record.signature = null;
         return;
     }
-    const signature = JSON.stringify([id, ranks]);
+    // 画面外に出ても既存の表示は DOM 内に残す（スクロールで自然に隠れる）。
+    // 可視判定は生成の遅延だけに使い、破棄には使わない（IO の一時的な外れで付け外しが暴れるのを防ぐ）。
+    if (!record.visible) {
+        record.handle?.refresh();
+        return;
+    }
+    if (record.presenceFor !== id) {
+        record.unsubscribe?.();
+        record.presenceFor = id;
+        record.unsubscribe = subscribePresence(id, presence => record.handle?.setPresence(presence));
+    }
+    const isSelf = id === viewer;
+    const ranks = ranksEnabled && !isSelf ? ranksFromImage(image) : {};
+    const signature = JSON.stringify([id, ranks, isSelf, ranksEnabled]);
     if (!record.handle || record.signature !== signature) {
         const container = image.closest('.dm-message-container, .call-person, .call-message');
         const candidate = image.closest('a[href], button');
         const focusTarget = candidate && !candidate.closest('[aria-hidden="true"]')
             ? candidate : container?.querySelector('.dm-user-name[href]') || container;
         const options = {
-            enabled: true, isSelf: false, ranks, focusTarget,
+            enabled: ranksEnabled, isSelf, ranks, focusTarget,
             label: t('rankavatarintegration.user_rank_label', { id }),
+            presence: getPresenceSnapshot(id),
         };
         if (record.handle) record.handle.update(options);
         else record.handle = attachRankAvatar(image, options);
@@ -123,7 +137,7 @@ function discover(root) {
         if (image.getAttribute('data-rank-avatar') === 'pending' && publicRankSource(cached)) {
             writeRanks(image, publicRanks(cached));
         }
-        const record = { handle: null, signature: null, visible: !intersections, userId: id };
+        const record = { handle: null, signature: null, visible: !intersections, userId: id, unsubscribe: null, presenceFor: null };
         records.set(image, record);
         if (!users.has(record.userId)) users.set(record.userId, new Set());
         users.get(record.userId).add(image);

@@ -391,7 +391,7 @@ export async function saveSettings(form, context = getActiveScreenContext()) {
 function reconcileRankDisplaySettings(form, settings, submitted, failed = false) {
     const checkbox = form.querySelector('#setting-show-ranks');
     if (checkbox && checkbox.checked === submitted.show_ranks) {
-        checkbox.checked = settings.show_ranks === true;
+        checkbox.checked = settings.show_ranks !== false;
         document.dispatchEvent(new CustomEvent('rank-display-preference-change', {
             detail: { enabled: checkbox.checked },
         }));
@@ -631,8 +631,19 @@ export async function showSettingsScreen(
                         <p class="settings-help-text nui-help-text">${t('settings.community_notes.help')}</p>
                     </fieldset>
                     <fieldset class="nui-card settings-rank-display"><legend>${t('settings.rank')}</legend>
-                        <label><input type="checkbox" id="setting-show-ranks" ${getCurrentUser().settings?.show_ranks === true ? 'checked' : ''}> ${t('settings.show_ranks')}</label>
+                        <label><input type="checkbox" id="setting-show-ranks" ${getCurrentUser().settings?.show_ranks !== false ? 'checked' : ''}> ${t('settings.show_ranks')}</label>
                         <p class="settings-help-text nui-help-text">${t('settings.show_ranks.help')}</p>
+                    </fieldset>
+                    <fieldset class="nui-card settings-presence"><legend>${t('settings.presence')}</legend>
+                        <label for="setting-presence-status">${t('settings.presence_status')}</label>
+                        <select id="setting-presence-status" class="settings-select nui-input">
+                            <option value="online" ${getCurrentUser().settings?.presence_status === 'online' || !getCurrentUser().settings?.presence_status ? 'selected' : ''}>${t('presence.online')}</option>
+                            <option value="afk" ${getCurrentUser().settings?.presence_status === 'afk' ? 'selected' : ''}>${t('presence.afk')}</option>
+                            <option value="dnd" ${getCurrentUser().settings?.presence_status === 'dnd' ? 'selected' : ''}>${t('presence.dnd')}</option>
+                            <option value="private" ${getCurrentUser().settings?.presence_status === 'private' ? 'selected' : ''}>${t('presence.private')}</option>
+                        </select>
+                        <label for="setting-presence-text">${t('settings.presence_text')}</label>
+                        <input type="text" id="setting-presence-text" class="nui-input" data-server-input-limit="presence_text_length" value="${escapeHTML(getCurrentUser().settings?.presence_text || '')}">
                     </fieldset>
                     <label for="setting-theme">${t('settings.theme')}</label>
                     <select id="setting-theme" class="settings-select nui-input">
@@ -2361,6 +2372,8 @@ export async function showSettingsScreen(
         if (activeGroup === 'client') void loadClientSettings();
         if (activeGroup === 'status') {
             void loadSettingsStatus();
+        }
+        if (activeGroup === 'ui') {
             void loadSettingsDisplayRanks();
         }
     };

@@ -69,6 +69,7 @@ import {
     showAppConfirm,
     downloadUserFile,
     showToast,
+    showLoginGuidance,
     copyTextToClipboard,
     renderGroupBadgesElement,
     getGroupIconUrl,
@@ -999,7 +1000,7 @@ export async function renderPost(post, author, options = {}) {
     setupPostTranslation(post, postBody, userCache);
     postMain.appendChild(postBody);
 
-    if (getCurrentUser() && !isNested) {
+    if (!isNested) {
         const actionsDiv = document.createElement('div');
         actionsDiv.className = 'post-actions nui-actions';
         const actionTargetPost = isSimpleRepost && post.reposted_post ? post.reposted_post : post;
@@ -1018,10 +1019,10 @@ export async function renderPost(post, author, options = {}) {
 
             const currentUser = getCurrentUser();
             let canReply = true;
-            if (actionTargetPost.can_reply !== undefined) {
+            if (!currentUser) {
+                canReply = true;
+            } else if (actionTargetPost.can_reply !== undefined) {
                 canReply = Boolean(actionTargetPost.can_reply);
-            } else if (!currentUser) {
-                canReply = false;
             } else if (Number(actionTargetPost.userid || actionTargetPost.userId) === Number(currentUser.id)) {
                 canReply = true;
             } else {
@@ -3681,17 +3682,16 @@ function isMainAllTimelineShown() {
     );
 }
 
-// 投稿はキューで非同期に作成されるため、実体化した自分のポストが
-// 「すべて」タブに現れたら先頭へ差し込む。
-async function insertOwnPostAtTimelineTop(content, postingAccountId) {
+// 投稿はキューで非同期に作成されるため、実体化した自分のポストを
+// 「すべて」タブの先頭へ差し込み、トーストのクリック先にも設定する。
+async function insertOwnPostAtTimelineTop(content, postingAccountId, toastEntry = null) {
     if (!content) return;
     const timelineEl = DOM.timeline;
-    if (!timelineEl || !isMainAllTimelineShown()) return;
+    if (!timelineEl) return;
     for (let attempt = 0; attempt < 6; attempt++) {
         if (attempt > 0) {
             await new Promise((resolve) => setTimeout(resolve, 800));
         }
-        if (!isMainAllTimelineShown()) return;
         let pageData = null;
         try {
             pageData = await globalThis.NyaitterClientInstance.posts.getPage({
@@ -3713,6 +3713,10 @@ async function insertOwnPostAtTimelineTop(content, postingAccountId) {
             return !Number.isInteger(id) || !renderedIds?.has(id);
         });
         if (!mine) continue;
+        toastEntry?.setOnClick(() => {
+            window.location.hash = `#post/${mine.id}`;
+        });
+        if (!isMainAllTimelineShown()) return;
         const postEl = await renderPost(mine, mine.author, {
             userCache: getAllUsersCache(),
             metricsPromise: Promise.resolve(),
@@ -3840,9 +3844,9 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
             closePostModal();
         }
 
-        showToast(t(wasScheduled ? 'post.scheduled_posted' : 'post.posted'));
+        const toastEntry = showToast(t(wasScheduled ? 'post.scheduled_posted' : 'post.posted'));
         if (!replyTargetId && !wasScheduled && !scheduledGroupId) {
-            void insertOwnPostAtTimelineTop(content, postingAccountId);
+            void insertOwnPostAtTimelineTop(content, postingAccountId, toastEntry);
         }
 
         if (typeof onPostSuccess === 'function') {
@@ -3995,6 +3999,7 @@ export function closePostModal() {
 }
 
 export function openRepostModal(post, triggerButton) {
+    if (!getCurrentUser()) return void showLoginGuidance();
     closePostModal();
     const modalId = `repost-menu-${post.id}`;
     if (document.getElementById(modalId)) return;
@@ -4709,12 +4714,13 @@ export async function deletePost(postId) {
 }
 
 export function handleReplyClick(postId, username, isPrivate = false) {
-    if (!getCurrentUser()) return showAppAlert(t('common.login_required'));
+    if (!getCurrentUser()) return void showLoginGuidance();
     openPostModal({ id: postId, name: username, isPrivate });
 }
 
 export async function handleLike(button, postId) {
-    if (!getCurrentUser() || button.disabled) return;
+    if (!getCurrentUser()) return void showLoginGuidance();
+    if (button.disabled) return;
     const optimistic = applyOptimisticPostToggle(button, postId, {
         activeClass: 'liked',
         accountField: 'like',
@@ -4762,7 +4768,8 @@ export async function handleLike(button, postId) {
 }
 
 export async function handleStar(button, postId) {
-    if (!getCurrentUser() || button.disabled) return;
+    if (!getCurrentUser()) return void showLoginGuidance();
+    if (button.disabled) return;
     const optimistic = applyOptimisticPostToggle(button, postId, {
         activeClass: 'starred',
         accountField: 'star',
@@ -4826,7 +4833,8 @@ export function handleShowMaskedPost(button) {
 }
 
 export async function handleFollowToggle(targetUserId, button, isLock = false) {
-    if (!getCurrentUser() || button.disabled) return;
+    if (!getCurrentUser()) return void showLoginGuidance();
+    if (button.disabled) return;
 
     const currentUser = getCurrentUser();
     const originalFollows = Array.isArray(currentUser.follow) ? [...currentUser.follow] : [];

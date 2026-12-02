@@ -52,7 +52,17 @@ body {
 .user-id,
 .post-author-id,
 .settings-help-text,
-.settings-group-description {
+.settings-group-description,
+.rule-markdown-body,
+.dm-message-content,
+.call-message-content,
+.stage-description,
+.profile-hero-copy,
+.nui-list-meta,
+.nui-help-text,
+.trend-item-name,
+.post-poll-title,
+.group-visibility-card-desc {
     -webkit-user-select: text;
     user-select: text;
     -webkit-touch-callout: default;
