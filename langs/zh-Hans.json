@@ -1639,8 +1639,6 @@
   "presence.dnd": "Do Not Disturb",
   "presence.private": "Private",
   "rankavatar.image_required": "需要头像图片。",
-  "rankavatar.info_suffix": "的信息",
-  "rankavatar.info_fallback": "显示等级信息",
   "rankavatar.display_rank": "显示等级",
   "rankavatar.open_info_suffix": "。打开等级信息",
   "rankavatar.open_status_suffix": ". Open status",

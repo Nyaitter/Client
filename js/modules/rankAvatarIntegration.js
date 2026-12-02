@@ -5,7 +5,7 @@ import { getRankAppearance, RANK_TYPES } from './rankAvatar.js';
 import { subscribePresence, getPresenceSnapshot } from './presence.js';
 
 const SELECTOR = 'img[data-rank-avatar]';
-const PORTAL = '.rank-avatar-layer, .rank-avatar-tooltip, .rank-avatar-panel';
+const PORTAL = '.rank-avatar-layer, .presence-bar';
 const records = new Map();
 const users = new Map();
 let started = false;

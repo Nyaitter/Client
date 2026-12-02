@@ -1639,8 +1639,6 @@
   "presence.dnd": "Do Not Disturb",
   "presence.private": "Private",
   "rankavatar.image_required": "يلزم صورة أفاتار.",
-  "rankavatar.info_suffix": " المعلومات",
-  "rankavatar.info_fallback": "إظهار معلومات الرتبة",
   "rankavatar.display_rank": "رتبة العرض",
   "rankavatar.open_info_suffix": ". فتح معلومات الرتبة",
   "rankavatar.open_status_suffix": ". Open status",

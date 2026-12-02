@@ -35,12 +35,18 @@ export function attachRankAvatar(image, options = {}) {
     let positionedEl = null;
     let wrapStyles = null;
     let savedImageStyle;
-    let tooltip = null;
-    let panel = null;
-    let trigger = null;
+    let bar = null;
+    let barBadge = null;
+    let barText = null;
+    let barSource = null;
+    let barView = null;
+    let barTouch = false;
+    let lastPointerType = "mouse";
+    let lastTouchAt = 0;
+    let swallowClick = false;
     let controller = null;
     let popupController = null;
-    let tooltipTimer = 0;
+    let barTimer = 0;
     let destroyed = false;
     let entries = [];
     let paths = [];
@@ -55,16 +61,27 @@ export function attachRankAvatar(image, options = {}) {
         if (temporary) target.removeAttribute("tabindex");
     };
 
-    const hideTooltip = () => {
-        window.clearTimeout(tooltipTimer);
-        if (tooltip) tooltip.hidden = true;
+    const hideBar = () => {
+        window.clearTimeout(barTimer);
+        if (bar) bar.hidden = true;
+        barSource = null;
+        barView = null;
+        barTouch = false;
+        swallowClick = false;
+        if (dotEl) dotEl.style.background = "";
         for (const path of paths) path.removeAttribute("aria-describedby");
-        if (!panel) untrackPopups();
+        untrackPopups();
     };
 
-    const deferHideTooltip = () => {
-        window.clearTimeout(tooltipTimer);
-        tooltipTimer = window.setTimeout(hideTooltip, 150);
+    const deferHideBar = () => {
+        window.clearTimeout(barTimer);
+        barTimer = window.setTimeout(() => {
+            // タッチで開いたバーは、外側の押下や切替まで開いたままにする。
+            if (barTouch) return;
+            // バーが被さった側へポインタが移った場合は、離脱の遅延で閉じない。
+            if (bar && !bar.hidden && (bar.matches(":hover") || paths.some(path => path.matches(":hover")))) return;
+            hideBar();
+        }, 150);
     };
 
     // ポップアップは body 直下に置くため、画像が属する重なり文脈へ z-index を合わせる。
@@ -80,42 +97,54 @@ export function attachRankAvatar(image, options = {}) {
         return null;
     };
 
-    const positionPopup = popup => {
-        if (!popup || popup.hidden) return;
-        const rect = image.getBoundingClientRect();
-        const bounds = popup.getBoundingClientRect();
+    // バーは body 直下に置き、アイコン部分をインジケータへ重ねて横へ伸ばす。
+    // 右へ伸ばして画面端からはみ出す場合は、アイコンを右端にして左へ伸ばす。
+    const positionBar = () => {
+        if (!bar || bar.hidden || !overlay) return;
+        const ind = overlay.querySelector(".presence-indicator");
+        if (!ind) return;
+        const rect = ind.getBoundingClientRect();
         const viewport = window.visualViewport;
         const left = viewport?.offsetLeft || 0;
         const top = viewport?.offsetTop || 0;
         const width = viewport?.width || window.innerWidth;
         const height = viewport?.height || window.innerHeight;
-        const scale = portalScale(popup);
-        popup.style.zIndex = String(Math.max(2100, (contextZ() ?? 0) + 1));
-        popup.style.left = (Math.max(left + 8, Math.min(rect.left, left + width - bounds.width - 8)) / scale) + "px";
-        const below = rect.bottom + 10;
-        popup.style.top = (Math.max(top + 8, Math.min(below + bounds.height <= top + height - 8 ? below : rect.top - bounds.height - 10, top + height - bounds.height - 8)) / scale) + "px";
+        const scale = portalScale(bar);
+        bar.style.zIndex = String(Math.max(2100, (contextZ() ?? 0) + 1));
+        barBadge.style.width = (rect.width / scale) + "px";
+        barBadge.style.height = (rect.height / scale) + "px";
+        bar.classList.remove("flipped");
+        bar.style.left = "0px";
+        bar.style.top = "0px";
+        const barWidth = bar.offsetWidth;
+        const flipped = rect.left + barWidth > left + width - 8 && rect.right - barWidth >= left + 8;
+        bar.classList.toggle("flipped", flipped);
+        const badgeRect = barBadge.getBoundingClientRect();
+        const barRect = bar.getBoundingClientRect();
+        const dx = flipped ? rect.right - badgeRect.right : rect.left - badgeRect.left;
+        const dy = (rect.top + rect.height / 2) - (badgeRect.top + badgeRect.height / 2);
+        bar.style.left = (Math.max(left + 8, Math.min(barRect.left + dx, left + width - barRect.width - 8)) / scale) + "px";
+        bar.style.top = (Math.max(top + 8, Math.min(barRect.top + dy, top + height - barRect.height - 8)) / scale) + "px";
     };
 
-    const repositionPopups = () => {
+    const repositionBar = () => {
         if (!image.isConnected) {
-            closePanel();
-            hideTooltip();
+            hideBar();
             return;
         }
-        positionPopup(tooltip);
-        positionPopup(panel);
+        positionBar();
     };
 
-    // ポップアップ表示中だけ、スクロールへの追従を行う。
+    // バー表示中だけ、スクロールへの追従を行う。
     const trackPopups = () => {
         if (popupController) return;
         popupController = new window.AbortController();
         const signal = popupController.signal;
-        window.addEventListener("scroll", repositionPopups, { capture: true, passive: true, signal });
-        window.addEventListener("resize", repositionPopups, { passive: true, signal });
+        window.addEventListener("scroll", repositionBar, { capture: true, passive: true, signal });
+        window.addEventListener("resize", repositionBar, { passive: true, signal });
         if (window.visualViewport) {
-            window.visualViewport.addEventListener("resize", repositionPopups, { passive: true, signal });
-            window.visualViewport.addEventListener("scroll", repositionPopups, { passive: true, signal });
+            window.visualViewport.addEventListener("resize", repositionBar, { passive: true, signal });
+            window.visualViewport.addEventListener("scroll", repositionBar, { passive: true, signal });
         }
     };
 
@@ -124,57 +153,60 @@ export function attachRankAvatar(image, options = {}) {
         popupController = null;
     };
 
-    const closePanel = (restoreFocus = false) => {
-        if (!panel) return;
-        const oldTrigger = trigger;
-        panel.remove();
-        panel = null;
-        trigger = null;
-        for (const path of paths) path.setAttribute("aria-expanded", "false");
-        if (!tooltip || tooltip.hidden) untrackPopups();
-        if (restoreFocus) {
-            if (oldTrigger?.isConnected) oldTrigger.focus({ preventScroll: true });
-            else focusImage();
+    const fillBadge = () => {
+        barBadge.replaceChildren();
+        const ind = overlay?.querySelector(".presence-indicator");
+        if (!ind) return;
+        const clone = ind.cloneNode(true);
+        clone.setAttribute("aria-hidden", "true");
+        for (const el of clone.querySelectorAll("[tabindex], [aria-describedby]")) {
+            el.removeAttribute("tabindex");
+            el.removeAttribute("aria-describedby");
         }
+        barBadge.append(clone);
     };
 
-    const showTooltip = (anchor, text) => {
-        if (panel || !tooltip || !overlay || overlay.style.display === "none") return;
-        hideTooltip();
-        tooltip.textContent = text;
-        tooltip.hidden = false;
-        anchor.setAttribute("aria-describedby", tooltip.id);
+    // バーの表示内容はステータスとランクの2面で、点の色が表示中の面を示す。
+    const applyBarView = () => {
+        const entry = entries[0] || null;
+        barText.textContent = barView === "rank" && entry ? entry.label : presenceLines().join(" ");
+        if (dotEl) dotEl.style.background = barView === "rank" && entry ? entry.color : "";
+        fillBadge();
+    };
+
+    const showBar = (anchor, view, viaTouch = false) => {
+        if (!bar || !overlay || overlay.style.display === "none") return;
+        window.clearTimeout(barTimer);
+        barSource = anchor;
+        barTouch = viaTouch;
+        barView = view;
+        applyBarView();
+        bar.hidden = false;
+        for (const path of paths) path.removeAttribute("aria-describedby");
+        anchor.setAttribute("aria-describedby", bar.id);
         trackPopups();
-        positionPopup(tooltip);
+        positionBar();
     };
 
-    const openPanel = (anchor, lines) => {
-        if (panel) {
-            closePanel(true);
+    // 押下時の扱い: 開いていれば面を切り替え、面が1つだけなら閉じる。
+    // 閉じていれば開き、初期面はタッチではステータス、マウスでは押した側。
+    const activateBar = (anchor, ownView, pointerType) => {
+        const views = [];
+        if (settings.presence) views.push("status");
+        if (entries.length) views.push("rank");
+        if (!views.length) return;
+        if (bar && !bar.hidden) {
+            if (views.length === 2) showBar(anchor, barView === "rank" ? "status" : "rank", pointerType === "touch");
+            else hideBar();
             return;
         }
-        hideTooltip();
-        trigger = anchor;
-        panel = document.createElement("div");
-        panel.className = "rank-avatar-panel";
-        panel.setAttribute("role", "dialog");
-        panel.setAttribute("aria-label", typeof settings.label === "string" ? settings.label + t('rankavatar.info_suffix') : t('rankavatar.info_fallback'));
-        const list = document.createElement("ul");
-        for (const line of lines) {
-            const item = document.createElement("li");
-            item.textContent = line;
-            list.append(item);
-        }
-        const close = document.createElement("button");
-        close.type = "button";
-        close.textContent = t('common.close');
-        close.addEventListener("click", () => closePanel(true));
-        panel.append(list, close);
-        document.body.append(panel);
-        anchor.setAttribute("aria-expanded", "true");
-        trackPopups();
-        positionPopup(panel);
-        close.focus({ preventScroll: true });
+        showBar(anchor, pointerType === "touch" ? "status" : ownView, pointerType === "touch");
+    };
+
+    const refreshBar = () => {
+        if (!bar || bar.hidden || !barSource) return;
+        applyBarView();
+        positionBar();
     };
 
     const presenceStateName = () => {
@@ -338,25 +370,22 @@ export function attachRankAvatar(image, options = {}) {
         const gone = !image.isConnected || !image.getClientRects().length || style.display === "none";
         overlay.style.display = gone ? "none" : "";
         overlay.style.visibility = style.visibility !== "visible" ? "hidden" : "";
-        if (gone) {
-            hideTooltip();
-            const focused = panel?.contains(document.activeElement);
-            closePanel();
-            if (focused) focusImage();
-        } else {
-            repositionPopups();
-        }
+        if (gone) hideBar();
+        else repositionBar();
     };
 
     const clear = () => {
-        const focused = overlay?.contains(document.activeElement) || panel?.contains(document.activeElement);
+        const focused = overlay?.contains(document.activeElement);
         controller?.abort();
         controller = null;
         untrackPopups();
-        window.clearTimeout(tooltipTimer);
-        closePanel();
-        tooltip?.remove();
-        tooltip = null;
+        window.clearTimeout(barTimer);
+        bar?.remove();
+        bar = null;
+        barBadge = null;
+        barText = null;
+        barSource = null;
+        barView = null;
         overlay?.remove();
         overlay = null;
         unwrapHost();
@@ -372,6 +401,7 @@ export function attachRankAvatar(image, options = {}) {
         if (!presence) return;
         dotEl.dataset.state = presence.state;
         dotEl.setAttribute("aria-label", presenceStateName() + t('rankavatar.open_status_suffix'));
+        refreshBar();
     };
 
     const render = () => {
@@ -390,28 +420,46 @@ export function attachRankAvatar(image, options = {}) {
         const indicator = document.createElement("span");
         indicator.className = "presence-indicator";
         if (settings.presence) indicator.classList.add("has-dot");
-        const wireHit = (el, getTip, getLines) => {
+        const wireHit = (el, ownView) => {
             const index = paths.length;
             el.setAttribute("tabindex", index === 0 ? "0" : "-1");
-            const activate = event => {
+            listen(el, "pointerdown", event => {
+                lastPointerType = event.pointerType || "mouse";
+                swallowClick = false;
+                if (lastPointerType === "touch") {
+                    // タッチでは click がバー出現で別要素へ移るため、押下時点で切り替える。
+                    lastTouchAt = performance.now();
+                    swallowClick = true;
+                    activateBar(el, ownView, "touch");
+                }
+            });
+            listen(el, "click", event => {
                 event.preventDefault();
                 event.stopPropagation();
-                openPanel(el, getLines());
-            };
-            listen(el, "click", activate);
-            listen(el, "pointerenter", event => {
-                if (event.pointerType !== "touch") showTooltip(el, getTip());
+                if (swallowClick) { swallowClick = false; return; }
+                activateBar(el, ownView, lastPointerType);
             });
-            listen(el, "pointerleave", () => {
-                if (document.activeElement !== el) deferHideTooltip();
+            listen(el, "pointerenter", event => {
+                if (event.pointerType !== "touch") showBar(el, ownView);
+            });
+            listen(el, "pointerleave", event => {
+                if (event.pointerType === "touch") return;
+                if (document.activeElement !== el) deferHideBar();
             });
             listen(el, "focus", () => {
                 paths.forEach(path => path.setAttribute("tabindex", path === el ? "0" : "-1"));
-                showTooltip(el, getTip());
+                // タッチ直後のフォーカスは押下側の表示を上書きしない。
+                if (performance.now() - lastTouchAt < 500) return;
+                showBar(el, ownView);
             });
-            listen(el, "blur", hideTooltip);
+            listen(el, "blur", deferHideBar);
             listen(el, "keydown", event => {
-                if (event.key === "Enter" || event.key === " ") return activate(event);
+                if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    activateBar(el, ownView, "mouse");
+                    return;
+                }
                 let next;
                 if (event.key === "ArrowRight" || event.key === "ArrowDown") next = (paths.indexOf(el) + 1) % paths.length;
                 else if (event.key === "ArrowLeft" || event.key === "ArrowUp") next = (paths.indexOf(el) + paths.length - 1) % paths.length;
@@ -439,14 +487,12 @@ export function attachRankAvatar(image, options = {}) {
             const hit = document.createElementNS(SVG_NS, "circle");
             hit.setAttribute("cx", "18");
             hit.setAttribute("cy", "18");
-            hit.setAttribute("r", "15");
+            hit.setAttribute("r", "16");
             hit.setAttribute("class", "presence-ring-hit");
             hit.dataset.rankType = entry.type;
             hit.setAttribute("role", "button");
             hit.setAttribute("aria-label", entry.label + t('rankavatar.open_info_suffix'));
-            hit.setAttribute("aria-haspopup", "dialog");
-            hit.setAttribute("aria-expanded", "false");
-            wireHit(hit, () => entry.label, () => [entry.label]);
+            wireHit(hit, "rank");
             svg.append(line, hit);
             indicator.append(svg);
         }
@@ -454,38 +500,54 @@ export function attachRankAvatar(image, options = {}) {
             dotEl = document.createElement("span");
             dotEl.className = "presence-dot";
             dotEl.setAttribute("role", "button");
-            dotEl.setAttribute("aria-haspopup", "dialog");
-            dotEl.setAttribute("aria-expanded", "false");
             updateDot();
-            wireHit(dotEl, () => presenceLines().join("\n"), presenceLines);
+            wireHit(dotEl, "status");
             indicator.append(dotEl);
         }
         overlay.append(indicator);
-        tooltip = document.createElement("span");
-        tooltip.id = id + "-tooltip";
-        tooltip.className = "rank-avatar-tooltip";
-        tooltip.setAttribute("role", "tooltip");
-        tooltip.hidden = true;
-        listen(tooltip, "pointerenter", () => window.clearTimeout(tooltipTimer));
-        listen(tooltip, "pointerleave", deferHideTooltip);
-        document.body.append(tooltip);
+        bar = document.createElement("div");
+        bar.id = id + "-bar";
+        bar.className = "presence-bar";
+        bar.setAttribute("role", "tooltip");
+        bar.hidden = true;
+        barBadge = document.createElement("span");
+        barBadge.className = "presence-bar-badge";
+        barText = document.createElement("span");
+        barText.className = "presence-bar-text";
+        bar.append(barBadge, barText);
+        listen(bar, "pointerenter", () => window.clearTimeout(barTimer));
+        listen(bar, "pointerleave", event => {
+            if (event.pointerType !== "touch") deferHideBar();
+        });
+        listen(bar, "pointerdown", event => {
+            lastPointerType = event.pointerType || "mouse";
+            swallowClick = false;
+            if (lastPointerType === "touch") {
+                lastTouchAt = performance.now();
+                swallowClick = true;
+                if (barSource) activateBar(barSource, barSource === dotEl ? "status" : "rank", "touch");
+            }
+        });
+        listen(bar, "click", event => {
+            event.preventDefault();
+            event.stopPropagation();
+            if (swallowClick) { swallowClick = false; return; }
+            if (barSource) activateBar(barSource, barSource === dotEl ? "status" : "rank", lastPointerType);
+        });
+        document.body.append(bar);
         buildHost();
         listen(document, "pointerdown", event => {
-            if (!overlay?.contains(event.target) && !panel?.contains(event.target)) {
-                closePanel(Boolean(panel?.contains(document.activeElement)));
-                hideTooltip();
-            }
+            if (!overlay?.contains(event.target) && !bar?.contains(event.target)) hideBar();
         }, { capture: true });
         listen(document, "keydown", event => {
-            if (event.key === "Escape" && (panel || (tooltip && !tooltip.hidden))) {
+            if (event.key === "Escape" && bar && !bar.hidden) {
                 event.preventDefault();
                 event.stopPropagation();
-                closePanel(true);
-                hideTooltip();
+                hideBar();
             }
         });
         listen(document, "focusin", event => {
-            if (panel && !panel.contains(event.target) && !overlay?.contains(event.target)) closePanel();
+            if (bar && !bar.hidden && !overlay?.contains(event.target) && !bar.contains(event.target)) hideBar();
         });
         refresh();
     };

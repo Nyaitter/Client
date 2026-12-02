@@ -1639,8 +1639,6 @@
   "presence.dnd": "Do Not Disturb",
   "presence.private": "Private",
   "rankavatar.image_required": "Uma imagem de avatar é necessária.",
-  "rankavatar.info_suffix": " informações",
-  "rankavatar.info_fallback": "Mostrar informações do nível",
   "rankavatar.display_rank": "Nível de exibição",
   "rankavatar.open_info_suffix": ". Abrir informações do nível",
   "rankavatar.open_status_suffix": ". Open status",

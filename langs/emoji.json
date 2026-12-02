@@ -1606,8 +1606,6 @@
   "events.this_message": "👉💬",
   "events.notification_delete_failed": "🔔🗑️❌",
   "rankavatar.image_required": "🖼️👤🙏",
-  "rankavatar.info_suffix": " ℹ️",
-  "rankavatar.info_fallback": "🏅ℹ️👀",
   "rankavatar.display_rank": "🏅👀",
   "rankavatar.open_info_suffix": " 🏅ℹ️🚪",
   "rankavatarintegration.user_rank_label": "👤 #{id} 🏅",
