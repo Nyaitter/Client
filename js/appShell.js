@@ -16,7 +16,9 @@ export function renderAppShellHTML() {
             <!-- 中央メインコンテンツ -->
             <main id="main-content">
                 <header id="page-header">
-                    <!-- ヘッダー内容はJSで動的に生成されます -->
+                    <div id="page-header-main">
+                        <!-- ヘッダー内容はJSで動的に生成されます -->
+                    </div>
                 </header>
                 <div id="content-area">
                     <div id="pull-to-refresh-indicator" class="pull-to-refresh-indicator" role="status" aria-live="polite" aria-hidden="true">

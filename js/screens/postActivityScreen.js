@@ -30,7 +30,7 @@ export async function showPostActivityScreen(postId, initialTab = 'quotes', opti
         }
     }
 
-    DOM.pageHeader.innerHTML = `
+    DOM.pageHeaderMain.innerHTML = `
         <div class="header-with-back-button">
             <button class="header-back-btn" data-action="history-back">${ICONS.back}</button>
             <h2 id="page-title">${t('activity.title')}</h2>

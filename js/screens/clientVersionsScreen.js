@@ -7,8 +7,8 @@ export async function showClientVersionsScreen(showScreenFn) {
     if (typeof showScreenFn !== 'function') {
         showScreenFn = activateScreen;
     }
-    if (DOM.pageHeader) {
-        DOM.pageHeader.innerHTML = `<h2 id="page-title">${t('settings.group.client.title')}</h2>`;
+    if (DOM.pageHeaderMain) {
+        DOM.pageHeaderMain.innerHTML = `<h2 id="page-title">${t('settings.group.client.title')}</h2>`;
     }
     const screen = document.getElementById('settings-screen');
     if (!screen) return;

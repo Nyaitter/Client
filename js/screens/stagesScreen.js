@@ -143,7 +143,7 @@ export async function showStagesScreen(stageId, showScreenFn) {
     showScreenCompat('stages-screen', showScreenFn);
     const context = getActiveScreenContext();
     const container = document.getElementById('stages-content');
-    DOM.pageHeader.innerHTML = stageId
+    DOM.pageHeaderMain.innerHTML = stageId
         ? `<div class="header-with-back-button"><a href="#stages" class="header-back-btn" aria-label="${t('stage.back_to_list_label')}">${ICONS.back}</a><h2 id="page-title">${t('stage.page_title')}</h2></div>`
         : `<div class="header-with-action-button"><h2 id="page-title">${t('stage.page_title')}</h2>${getCurrentUser() ? `<button type="button" class="header-action-btn" data-nui-feature="stageCreate" data-stage-open-create>${t('common.create')}</button>` : ''}</div>`;
     container.innerHTML = `<div class="stage-loading"><div class="spinner" aria-label="${t('common.loading')}"></div></div>`;

@@ -103,7 +103,7 @@ export async function mountExploreScreen(showScreenFn) {
 }
 
 export function renderHeader() {
-    DOM.pageHeader.innerHTML = `
+    DOM.pageHeaderMain.innerHTML = `
         <div class="header-search-bar">
             <input type="search" id="search-input" placeholder="${t('settings.account.search_button')}" aria-label="${t('settings.account.search_button')}">
             ${renderAdvancedSearchButton()}

@@ -6,7 +6,7 @@ import { getActiveScreenContext, showScreenCompat } from '../screenManager.js';
 
 export async function showCallScreen(kind, id, showScreenFn) {
     showScreenCompat('call-screen', showScreenFn);
-    DOM.pageHeader.innerHTML = '';
+    DOM.pageHeaderMain.innerHTML = '';
     const context = getActiveScreenContext();
     const container = document.getElementById('call-content');
     if (!container) return;

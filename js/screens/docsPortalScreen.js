@@ -61,7 +61,7 @@ function renderPortalList(documents) {
 }
 
 export async function showDocsPortalScreen(showScreenFn) {
-    DOM.pageHeader.innerHTML = `
+    DOM.pageHeaderMain.innerHTML = `
         <div style="display: flex; align-items: center; gap: 0.8rem;">
             <button type="button" class="back-button" onclick="history.back()" title="${t('admin.back_label')}" style="border:none; background:none; cursor:pointer; color:var(--text-color); display:flex; align-items:center; justify-content:center; padding:0.4rem; border-radius:50%;">
                 ${ICONS.back}

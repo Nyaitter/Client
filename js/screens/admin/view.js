@@ -7,7 +7,7 @@ const OVERDUE_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_CONTAINER_CLASS = 'admin-requests-container';
 
 export function renderHeader(title) {
-    DOM.pageHeader.innerHTML = `
+    DOM.pageHeaderMain.innerHTML = `
         <div class="header-with-back-button">
             <button class="header-back-btn" data-action="history-back" aria-label="${t('admin.back_label')}">${ICONS.back}</button>
             <h2 id="page-title">${escapeHTML(title)}</h2>

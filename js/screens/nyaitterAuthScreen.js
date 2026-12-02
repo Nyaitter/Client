@@ -43,7 +43,7 @@ function getRequestIdFromLocation() {
 }
 
 export async function showNyaitterAuthScreen(showScreenFn) {
-    DOM.pageHeader.innerHTML = `
+    DOM.pageHeaderMain.innerHTML = `
         <div style="display: flex; align-items: center; gap: 0.8rem;">
             <h2 style="margin: 0; font-size: 1.25rem;">${t('nyauth.title')}</h2>
         </div>

@@ -1805,6 +1805,10 @@
     body[data-active-screen='main-screen'] .home-header-logo {
         display: inline-flex;
         align-items: center;
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        transform: translate(-50%, -50%);
     }
 
     body[data-active-screen='main-screen'] .home-header-logo .nyaitter-logo-image {

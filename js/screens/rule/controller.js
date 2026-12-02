@@ -8,7 +8,7 @@ import { ICONS } from '../../icons.js';
 
 
 export async function mountRuleScreen(showScreenFn) {
-    renderHeader(DOM.pageHeader);
+    renderHeader(DOM.pageHeaderMain);
     if (typeof showScreenFn === 'function') {
         showScreenFn('rule-screen');
     }
