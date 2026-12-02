@@ -1639,8 +1639,6 @@
   "presence.dnd": "Do Not Disturb",
   "presence.private": "Private",
   "rankavatar.image_required": "아바타 이미지가 필요합니다.",
-  "rankavatar.info_suffix": "의 정보",
-  "rankavatar.info_fallback": "표시 랭크 정보",
   "rankavatar.display_rank": "표시 랭크",
   "rankavatar.open_info_suffix": ". 랭크 정보 열기",
   "rankavatar.open_status_suffix": ". Open status",

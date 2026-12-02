@@ -1639,8 +1639,6 @@
   "presence.dnd": "Do Not Disturb",
   "presence.private": "Private",
   "rankavatar.image_required": "Une image d'avatar est requise.",
-  "rankavatar.info_suffix": " : informations",
-  "rankavatar.info_fallback": "Afficher les informations du rang",
   "rankavatar.display_rank": "Rang d'affichage",
   "rankavatar.open_info_suffix": ". Ouvrir les informations du rang",
   "rankavatar.open_status_suffix": ". Open status",

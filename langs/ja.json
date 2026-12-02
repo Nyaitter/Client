@@ -1620,8 +1620,6 @@
   "presence.dnd": "対応不可",
   "presence.private": "非公開",
   "rankavatar.image_required": "アバター画像が必要です。",
-  "rankavatar.info_suffix": "の情報",
-  "rankavatar.info_fallback": "表示ランクの情報",
   "rankavatar.display_rank": "表示ランク",
   "rankavatar.open_info_suffix": "。ランク情報を開く",
   "rankavatar.open_status_suffix": "。ステータスを開く",

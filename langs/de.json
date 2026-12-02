@@ -1639,8 +1639,6 @@
   "presence.dnd": "Do Not Disturb",
   "presence.private": "Private",
   "rankavatar.image_required": "Ein Avatarbild ist erforderlich.",
-  "rankavatar.info_suffix": " Infos",
-  "rankavatar.info_fallback": "Ranginfos anzeigen",
   "rankavatar.display_rank": "Anzeigerang",
   "rankavatar.open_info_suffix": ". Ranginfos öffnen",
   "rankavatar.open_status_suffix": ". Open status",

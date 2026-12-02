@@ -1620,8 +1620,6 @@
   "presence.dnd": "Do Not Disturb",
   "presence.private": "Private",
   "rankavatar.image_required": "需要頭像圖片。",
-  "rankavatar.info_suffix": "的資訊",
-  "rankavatar.info_fallback": "顯示等級資訊",
   "rankavatar.display_rank": "顯示等級",
   "rankavatar.open_info_suffix": "。開啟等級資訊",
   "rankavatar.open_status_suffix": ". Open status",
