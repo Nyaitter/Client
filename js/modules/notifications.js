@@ -1,4 +1,5 @@
 import { t, getLanguage } from './i18n.js';
+import { ICONS } from '../icons.js';
 import { autoTranslateEnabled, languageDisplayName, sameLanguage, translateText, whenVisible } from './translate.js';
 
 import { getCurrentUser } from '../state.js';
@@ -74,6 +75,43 @@ export function notificationActorLabel(notification) {
         return `@#${String(notification.from.id).padStart(4, '0')}`;
     }
     return t('notification.someone');
+}
+
+const NOTIFICATION_TYPE_ICONS = {
+    post: 'post',
+    reply: 'reply',
+    quote: 'quote',
+    repost: 'repost',
+    mention: 'mention',
+    like: 'likes',
+    star: 'stars',
+    follow: 'follow',
+    dm: 'dm',
+    dm_invite: 'dm',
+    dm_removed: 'dm',
+    dm_host_transfer: 'dm',
+    dm_call: 'phone',
+    group_call: 'phone',
+    group_invite: 'group',
+    group_join_request: 'group',
+    group_announcement: 'group',
+    poll_ended: 'poll',
+    admin_notice: 'notice',
+    scheduled_post: 'schedule',
+    login_approval: 'key',
+    account_recovery: 'key',
+    moderation_assignment: 'shield',
+    moderation_action_taken: 'shield',
+    moderation_no_action: 'shield',
+    moderation_action: 'shield',
+    appeal_approved: 'shield',
+    appeal_rejected: 'shield',
+    verification_approved: 'shield',
+    verification_rejected: 'shield',
+};
+
+export function getNotificationTypeIcon(type) {
+    return ICONS[NOTIFICATION_TYPE_ICONS[type] || 'notifications'];
 }
 
 export function getNotificationMessageSuffix(notification) {

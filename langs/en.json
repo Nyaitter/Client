@@ -40,6 +40,7 @@
   "dm.members": "{count} members",
   "dm.new": "New message",
   "dm.new_short": "New message",
+  "dm.new_message_received": "You have a new message",
   "dm.no_requests": "No message requests.",
   "dm.not_found": "This DM doesn't exist, or you don't have access to it.",
   "dm.only_self": "Notes to self",

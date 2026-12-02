@@ -40,6 +40,7 @@
   "dm.members": "{count} 名成员",
   "dm.new": "新消息",
   "dm.new_short": "新消息",
+  "dm.new_message_received": "你有一条新消息",
   "dm.no_requests": "没有消息请求。",
   "dm.not_found": "这条私信不存在，或你没有访问权限。",
   "dm.only_self": "仅自己可见的备忘",

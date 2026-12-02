@@ -40,6 +40,7 @@
   "dm.members": "{count} Mitglieder",
   "dm.new": "Neue Nachricht",
   "dm.new_short": "Neue Nachricht",
+  "dm.new_message_received": "Du hast eine neue Nachricht",
   "dm.no_requests": "Keine Nachrichtenanfragen.",
   "dm.not_found": "Diese DM existiert nicht oder du hast keinen Zugriff darauf.",
   "dm.only_self": "Notizen an mich selbst",

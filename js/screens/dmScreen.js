@@ -113,6 +113,7 @@ import {
 } from '../modules/scroll.js';
 import {
     escapeHTML,
+    formatPostTimestamp,
     getUserDisplayId,
     getUserIconUrl,
     showLoading,
@@ -154,6 +155,18 @@ function isDmPending(dm) {
     return Boolean(dm?.is_pending);
 }
 
+function getDmLatestPreview(dm) {
+    const latest = dm?.latest_message;
+    if (!latest) return '';
+    if (latest.e2e) return t('dm.new_message_received');
+    const text = String(latest.content || '').replace(/\s+/g, ' ').trim();
+    if (!text) return t('dm.new_message_received');
+    return text.replace(/@(\d+)/g, (match, id) => {
+        const user = getAllUsersCache().get(Number(id));
+        return user?.name ? `@${user.name}` : match;
+    });
+}
+
 function renderDmListItem(dm, unreadCount, currentUserId) {
     const members = Array.isArray(dm.member) ? dm.member : [];
     const otherMemberIds = members.filter((id) => Number(id) !== Number(currentUserId));
@@ -183,6 +196,10 @@ function renderDmListItem(dm, unreadCount, currentUserId) {
 
     const dmIdStr = escapeHTML(String(dm.id));
     const titleEscaped = getEmoji(escapeHTML(title || t('dm.fallback_title')));
+    const latestPreview = getDmLatestPreview(dm);
+    const latestTime = dm?.latest_message?.created_at
+        ? formatPostTimestamp({ created_at: dm.latest_message.created_at })
+        : '';
 
     return `
         <article class="dm-list-item nui-list-item ${unreadCount > 0 ? 'is-unread' : ''}" data-nui="list-item" data-action="open-dm" data-dm-id="${dmIdStr}">
@@ -193,8 +210,10 @@ function renderDmListItem(dm, unreadCount, currentUserId) {
             <div class="dm-list-item-main nui-list-copy">
                 <div class="dm-list-item-header">
                     <span class="dm-list-item-title nui-list-title">${titleEscaped}</span>
+                    ${latestTime ? `<span class="dm-list-item-time nui-list-meta">${escapeHTML(latestTime)}</span>` : ''}
                 </div>
                 ${subtitle ? `<div class="dm-list-item-sub nui-list-meta">${escapeHTML(subtitle)}</div>` : ''}
+                ${latestPreview ? `<div class="dm-list-item-preview nui-list-meta">${escapeHTML(latestPreview)}</div>` : ''}
             </div>
             <button type="button" class="dm-manage-btn" title="${t('dm.manage')}" aria-label="${t('dm.manage')}" data-action="open-dm-manage" data-dm-id="${dmIdStr}">${ICONS.more}</button>
         </article>

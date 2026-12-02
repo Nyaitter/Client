@@ -40,6 +40,7 @@
   "dm.members": "👥 {count}",
   "dm.new": "✉️ 🆕",
   "dm.new_short": "✉️ 🆕",
+  "dm.new_message_received": "📩 🆕",
   "dm.no_requests": "📭 📩",
   "dm.not_found": "✉️ 🚫 🔍",
   "dm.only_self": "📓 🙋",
