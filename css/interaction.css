@@ -452,6 +452,22 @@ body:has(#dm-screen:not(.hidden)) #content-area {
     white-space: nowrap;
 }
 
+.dm-list-item-time {
+    font-size: 0.75rem;
+    color: var(--secondary-text-color);
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+
+.dm-list-item-preview {
+    font-size: 0.85rem;
+    color: var(--secondary-text-color);
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .dm-empty-state {
     display: flex;
     flex-direction: column;
@@ -1806,6 +1822,66 @@ button.dm-reply-reference:focus-visible {
 
 .notification-item-content {
     flex-grow: 1;
+}
+
+.notification-avatar-wrap {
+    position: relative;
+    flex-shrink: 0;
+    width: 40px;
+    height: 40px;
+}
+
+.notification-avatar {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    object-fit: cover;
+    display: block;
+}
+
+.notification-avatar-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background-color: var(--bg-color);
+    color: var(--primary-color);
+}
+
+.notification-avatar-icon svg {
+    width: 20px;
+    height: 20px;
+    fill: currentColor;
+}
+
+.notification-type-badge {
+    position: absolute;
+    right: -3px;
+    bottom: -3px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background-color: var(--main-bg-color);
+    border: 1px solid var(--border-color);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--primary-color);
+}
+
+.notification-type-badge svg {
+    width: 11px;
+    height: 11px;
+    fill: currentColor;
+}
+
+.notification-type-badge[data-type='like'],
+.notification-avatar-icon[data-type='like'] {
+    color: var(--like-color);
+}
+
+.notification-type-badge[data-type='star'],
+.notification-avatar-icon[data-type='star'] {
+    color: var(--star-color);
 }
 
 .notification-new {

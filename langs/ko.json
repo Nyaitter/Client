@@ -40,6 +40,7 @@
   "dm.members": "멤버 {count}명",
   "dm.new": "새 메시지",
   "dm.new_short": "새 메시지",
+  "dm.new_message_received": "새 메시지가 도착했습니다",
   "dm.no_requests": "메시지 요청이 없습니다.",
   "dm.not_found": "이 DM이 없거나 접근 권한이 없습니다.",
   "dm.only_self": "나만 보는 메모",

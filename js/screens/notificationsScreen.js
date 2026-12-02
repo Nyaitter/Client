@@ -6,11 +6,12 @@ import {
     getPostLoadObserver,
     setPostLoadObserver,
 } from '../state.js';
-import { normalizeStructuredNotification, appendNotificationDisplay } from '../modules/notifications.js';
+import { normalizeStructuredNotification, appendNotificationDisplay, getNotificationTypeIcon } from '../modules/notifications.js';
 import { updateNavAndSidebars } from '../modules/sidebar.js';
 import { createViewportObserver } from '../utils/viewport.js';
 import { getNotificationsPerPage, setupTimelinePullToRefresh } from '../modules/theme.js';
-import { showLoading, showAppAlert, showAppConfirm } from '../utils/helpers.js';
+import { showLoading, showAppAlert, showAppConfirm, escapeHTML, getUserIconUrl } from '../utils/helpers.js';
+import { rankAvatarAttributes } from '../modules/rankAvatarIntegration.js';
 import { getActiveScreenContext, showScreenCompat } from '../screenManager.js';
 
 
@@ -259,10 +260,12 @@ export function renderLoading(content) {
 export function createNotificationElement(notification) {
     const notice = document.createElement('div');
     notice.className = 'widget-item notification-item nui-list-item';
-    if (!notification.clicked) notice.classList.add('notification-new');
+    if (!notification.read) notice.classList.add('notification-new');
     if (notification.clicked) notice.classList.add('notification-clicked');
     notice.dataset.notificationId = notification.id;
     notice.dataset.notificationClicked = String(notification.clicked);
+
+    const avatar = createNotificationAvatar(notification);
 
     const content = document.createElement('div');
     content.className = 'notification-item-content nui-list-copy';
@@ -272,8 +275,27 @@ export function createNotificationElement(notification) {
     deleteButton.className = 'notification-delete-btn nui-button-danger';
     deleteButton.textContent = '×';
     deleteButton.title = t('notifview.delete_title');
-    notice.append(content, deleteButton);
+    notice.append(avatar, content, deleteButton);
     return notice;
+}
+
+function createNotificationAvatar(notification) {
+    const wrap = document.createElement('div');
+    wrap.className = 'notification-avatar-wrap';
+    const from = notification.from && typeof notification.from === 'object'
+        ? notification.from
+        : null;
+    const type = escapeHTML(String(notification.type || ''));
+    const icon = getNotificationTypeIcon(notification.type);
+    if (from && Number.isInteger(Number(from.id))) {
+        wrap.innerHTML = `
+            <img ${rankAvatarAttributes(from)} src="${escapeHTML(getUserIconUrl(from))}" class="notification-avatar nui-avatar" alt="">
+            <span class="notification-type-badge" data-type="${type}">${icon}</span>
+        `;
+    } else {
+        wrap.innerHTML = `<span class="notification-avatar notification-avatar-icon" data-type="${type}">${icon}</span>`;
+    }
+    return wrap;
 }
 
 export function renderEmptyState(trigger, hasNotifications) {

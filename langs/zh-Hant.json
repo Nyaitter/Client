@@ -40,6 +40,7 @@
   "dm.members": "{count} 位成員",
   "dm.new": "新訊息",
   "dm.new_short": "新訊息",
+  "dm.new_message_received": "你有一則新訊息",
   "dm.no_requests": "沒有訊息請求。",
   "dm.not_found": "這則私訊不存在，或你沒有存取權限。",
   "dm.only_self": "僅自己可見的備忘",

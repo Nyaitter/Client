@@ -40,6 +40,7 @@
   "dm.members": "{count}人のメンバー",
   "dm.new": "新しいメッセージを作成",
   "dm.new_short": "新しいメッセージ",
+  "dm.new_message_received": "新しいメッセージが届きました",
   "dm.no_requests": "メッセージリクエストはありません。",
   "dm.not_found": "DMが見つからないか、アクセス権がありません。",
   "dm.only_self": "自分のみのメッセージ",
