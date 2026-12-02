@@ -59,12 +59,18 @@ body:has(#dm-screen:not(.hidden)) #content-area {
 .markdown-textarea-editor.dm-content-editor {
     flex-grow: 1;
     min-height: 38px;
-    border: 1px solid var(--border-color);
-    border-radius: 8px;
-    background-color: var(--bg-color);
 }
 
-.dm-form-content .markdown-content-editor,
+.dm-form-content .markdown-content-editor {
+    flex-grow: 1;
+    min-height: 38px;
+    background-color: var(--bg-color);
+    color: var(--text-color);
+    padding: 0.5rem;
+    font-size: 1rem;
+    line-height: 1.2;
+}
+
 #edit-dm-textarea.markdown-content-editor {
     flex-grow: 1;
     min-height: 38px;
@@ -1131,7 +1137,7 @@ button.dm-reply-reference:focus-visible {
     padding: 0.45rem 0.6rem;
     border-left: 3px solid var(--primary-color);
     border-radius: 8px;
-    background-color: var(--bg-color);
+    background-color: var(--main-bg-color);
     cursor: pointer;
 }
 
@@ -1209,14 +1215,16 @@ button.dm-reply-reference:focus-visible {
     min-width: 0;
     display: flex;
     flex-direction: column;
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    background-color: var(--bg-color);
+    padding: 0.25rem 0.5rem 0.375rem;
 }
 
 .dm-form-content textarea {
     flex-grow: 1;
     resize: none;
-    border: 1px solid var(--border-color);
-    border-radius: 8px;
-    background-color: var(--main-bg-color);
+    border: none;
     padding: 0.5rem;
     font-size: 1rem;
     line-height: 1.2;
@@ -1227,7 +1235,12 @@ button.dm-reply-reference:focus-visible {
 .dm-form-actions {
     display: flex;
     align-items: center;
-    padding-bottom: 0;
+    gap: 0.25rem;
+    padding-top: 0.25rem;
+}
+
+.dm-form-actions #send-dm-btn {
+    margin-left: auto;
 }
 
 .dm-file-preview {

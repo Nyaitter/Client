@@ -628,11 +628,11 @@ export async function showDmConversation(dmId, { unreadBefore = null, refreshAtt
                                 <div class="markdown-editor-caret"></div>
                             </div>
                         </div>
-                    </div>
-                    <div class="dm-form-actions">
-                        <button type="button" id="dm-attachment-btn" class="attachment-button dm-action-btn" title="${t('composer.attach')}">${ICONS.attachment}</button>
-                        <input type="file" id="dm-file-input" class="hidden" multiple>
-                        <button type="button" id="send-dm-btn" class="dm-send-action-btn" title="${t('dmscreen.send_title')}">${ICONS.send}</button>
+                        <div class="dm-form-actions">
+                            <button type="button" id="dm-attachment-btn" class="attachment-button dm-action-btn" title="${t('composer.attach')}">${ICONS.attachment}</button>
+                            <input type="file" id="dm-file-input" class="hidden" multiple>
+                            <button type="button" id="send-dm-btn" class="dm-send-action-btn" title="${t('dmscreen.send_title')}">${ICONS.send}</button>
+                        </div>
                     </div>
                 </div>
             `;
