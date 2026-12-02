@@ -59,6 +59,27 @@ function isMobileSidebarViewport() {
     return matchesMedia('(max-width: 544px)');
 }
 
+let accountButtonMediaBound = false;
+
+// モバイルではアカウントボタンをヘッダーの先頭に置き、場所を取らせる。
+function placeAccountButton() {
+    const button = document.getElementById('account-button');
+    if (!button) return;
+    if (isMobileSidebarViewport()) {
+        if (button.parentElement !== DOM.pageHeader) {
+            DOM.pageHeader?.insertBefore(button, DOM.pageHeaderMain);
+        }
+    } else if (button.parentElement !== DOM.navMenuBottom) {
+        DOM.navMenuBottom?.appendChild(button);
+    }
+    if (!accountButtonMediaBound) {
+        accountButtonMediaBound = true;
+        window
+            .matchMedia('(max-width: 544px)')
+            .addEventListener('change', placeAccountButton);
+    }
+}
+
 export function closeMobileSidebar({ fromHistory = false } = {}) {
     const overlay = document.getElementById('mobile-sidebar-overlay');
     if (!mobileSidebarOpen && !overlay) return;
@@ -204,7 +225,8 @@ export function openMobileSidebar() {
     const overlay = document.createElement('div');
     overlay.id = 'mobile-sidebar-overlay';
     overlay.className = 'mobile-sidebar-overlay';
-    const mobileAccountMarkup = (DOM.navMenuBottom.innerHTML || '')
+    const accountButton = document.getElementById('account-button');
+    const mobileAccountMarkup = (accountButton?.outerHTML || '')
         .replace(
             'id="account-button" class="nav-item account-button nui-nav-item"',
             'class="nav-item account-button nui-nav-item mobile-sidebar-account-button"',
@@ -747,6 +769,8 @@ export async function updateNavAndSidebars() {
     DOM.navMenuTop.innerHTML = fullMenuMarkup;
     DOM.navMenuTop.dataset.mobileMenuMarkup = mobileMenuMarkup;
 
+    // ヘッダーへ移した旧ボタンが残っていると ID が重複するため、先に取り除く。
+    DOM.pageHeader?.querySelector(':scope > #account-button')?.remove();
     DOM.navMenuBottom.innerHTML = getCurrentUser()
         ? `<button id="account-button" class="nav-item account-button nui-nav-item">
             <img ${rankAvatarAttributes(getCurrentUser())} src="${getUserIconUrl(getCurrentUser())}" class="user-icon" alt="${escapeHTML(getCurrentUser().name)}'s icon">
@@ -765,6 +789,7 @@ export async function updateNavAndSidebars() {
             if (isMobileSidebarViewport()) openMobileSidebar();
             else void openAccountSwitcherModal();
         });
+    placeAccountButton();
     DOM.navMenuTop
         .querySelector('.nav-item-post')
         ?.addEventListener('click', () => openPostModal());

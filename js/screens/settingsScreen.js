@@ -414,7 +414,7 @@ export async function showSettingsScreen(
         window.location.hash = '#';
         return;
     }
-    DOM.pageHeader.innerHTML = `<h2 id="page-title">${t('settings.group.overview.title')}</h2>`;
+    DOM.pageHeaderMain.innerHTML = `<h2 id="page-title">${t('settings.group.overview.title')}</h2>`;
     showScreenCompat('settings-screen', showScreenFn);
     const settingsScreenContext = getActiveScreenContext();
 

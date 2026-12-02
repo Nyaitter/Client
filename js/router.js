@@ -208,7 +208,7 @@ export async function router() {
     } catch (error) {
         if (generation !== routerGeneration) return;
         console.error('Routing error:', error);
-        DOM.pageHeader.innerHTML = `<h2>${t('router.error_title')}</h2>`;
+        DOM.pageHeaderMain.innerHTML = `<h2>${t('router.error_title')}</h2>`;
         showScreen('main-screen');
         DOM.timeline.innerHTML = `<p class="error-message">${t('router.load_error')}</p>`;
     } finally {

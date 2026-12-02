@@ -17,7 +17,7 @@ import { getActiveScreenContext, showScreenCompat } from '../screenManager.js';
 
 export async function showNotificationsScreen(showScreenFn = null) {
     if (!getCurrentUser()) {
-        DOM.pageHeader.innerHTML = `<h2 id="page-title">${t('notifications.title')}</h2>`;
+        DOM.pageHeaderMain.innerHTML = `<h2 id="page-title">${t('notifications.title')}</h2>`;
         showScreenCompat('notifications-screen', showScreenFn);
         renderLoggedOut();
         showLoading(false);
@@ -240,7 +240,7 @@ export async function showNotificationsScreen(showScreenFn = null) {
 }
 
 export function renderHeader() {
-    DOM.pageHeader.innerHTML = `
+    DOM.pageHeaderMain.innerHTML = `
         <div class="header-with-action-button">
             <h2 id="page-title">${t('nav.notifications')}</h2>
             <button id="mark-all-read-btn" class="header-action-btn nui-button-secondary" data-nui="button-secondary">${t('notifview.mark_all_read')}</button>

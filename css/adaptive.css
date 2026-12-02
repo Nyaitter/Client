@@ -130,27 +130,23 @@
         right: 1rem;
         display: flex;
     }
-    #account-button {
-        position: fixed;
-        z-index: 30;
-        top: 0;
-        left: 0.5rem;
-        right: auto;
-        width: auto;
-    }
-    /* 左上のアカウントアイコンに重ならないようヘッダー内容を右へずらす。 */
+    /* アカウントボタンはヘッダーの先頭に置き、通常のレイアウトで場所を取らせる。 */
     #page-header {
-        padding-left: 5rem;
+        display: flex;
+        align-items: center;
+        column-gap: 0.75rem;
     }
-    /* アカウントアイコンを出さない画面は、ヘッダーを左端から使う。 */
-    body[data-active-screen='main-screen'] #page-header,
-    body[data-active-screen='profile-screen'] #page-header,
-    body[data-active-screen='post-detail-screen'] #page-header {
-        padding-left: 1rem;
+    #page-header-main {
+        flex: 1 1 auto;
+        min-width: 0;
     }
-    /* DMでも左上のアカウントボタンと重ならないよう、ヘッダーを右へずらす。 */
-    body[data-active-screen='dm-screen'] #page-header {
-        padding-left: 5rem;
+    #page-header > #account-button {
+        flex: 0 0 auto;
+        width: auto;
+        padding: 2px;
+    }
+    #page-header > #account-button .account-info {
+        display: none;
     }
     /* 戻るボタンはモバイルでは基本非表示。ポスト詳細とプロフィールのみ表示する。 */
     .header-back-btn {

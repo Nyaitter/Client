@@ -12,6 +12,7 @@ export const DOM = {
     navMenuBottom: document.getElementById('nav-menu-bottom'),
     navLogo: document.getElementById('nav-logo'),
     pageHeader: document.getElementById('page-header'),
+    pageHeaderMain: document.getElementById('page-header-main'),
     screens: document.querySelectorAll('.screen'),
     postFormContainer: document.querySelector('.post-form-container'),
     postModal: document.getElementById('post-modal'),

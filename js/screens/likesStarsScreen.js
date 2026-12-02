@@ -52,7 +52,7 @@ export async function showStarsScreen(showScreenFn = null) {
 }
 
 export function renderHeader(title) {
-    DOM.pageHeader.innerHTML = `<h2 id="page-title" class="nui-heading">${escapeHTML(title)}</h2>`;
+    DOM.pageHeaderMain.innerHTML = `<h2 id="page-title" class="nui-heading">${escapeHTML(title)}</h2>`;
 }
 
 export function renderLoggedOut(content) {

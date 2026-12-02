@@ -405,7 +405,7 @@ export async function showGroupsScreen(showScreenFn = null) {
         window.location.hash = '#';
         return;
     }
-    document.getElementById('page-header').innerHTML = `<h2 id="page-title">${t('nav.groups')}</h2>`;
+    document.getElementById('page-header-main').innerHTML = `<h2 id="page-title">${t('nav.groups')}</h2>`;
     showScreen(showScreenFn);
     const content = groupsContent();
     if (!content) return;
@@ -467,7 +467,7 @@ export async function showGroupDetailScreen(groupId, section = 'overview', showS
         const data = await globalThis.NyaitterClientInstance.groups.get(groupId);
         const group = data.group;
         if (!group) throw new Error(t('group.not_found'));
-        document.getElementById('page-header').innerHTML = `<div class="header-with-back-button"><button class="header-back-btn" type="button" id="group-back-btn">${ICONS.back}</button><h2 id="page-title">${escapeHTML(group.name || t('nav.groups'))}</h2></div>`;
+        document.getElementById('page-header-main').innerHTML = `<div class="header-with-back-button"><button class="header-back-btn" type="button" id="group-back-btn">${ICONS.back}</button><h2 id="page-title">${escapeHTML(group.name || t('nav.groups'))}</h2></div>`;
         document.getElementById('group-back-btn')?.addEventListener('click', () => { window.location.hash = '#groups'; });
         if (section === 'manage') await renderGroupManage(content, group, initialManageTab || 'profile');
         else renderGroupOverview(content, group, data.join_request || null);

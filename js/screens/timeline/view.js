@@ -4,7 +4,7 @@ import { escapeHTML } from '../../utils/helpers.js';
 import { ICONS } from '../../icons.js';
 
 export function renderHeader() {
-    DOM.pageHeader.innerHTML = `
+    DOM.pageHeaderMain.innerHTML = `
         <div class="header-with-back-button">
             <h2 id="page-title" class="nui-heading">${t('nav.home')}</h2>
             <a href="#" class="home-header-logo" aria-label="${t('nav.home')}">${ICONS.nyaitter_logo}</a>

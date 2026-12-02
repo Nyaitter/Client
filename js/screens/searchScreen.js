@@ -346,7 +346,7 @@ function getGroupImageUrl(value) {
 }
 
 export function renderSearchHeader(query, tab, title) {
-    DOM.pageHeader.innerHTML = `
+    DOM.pageHeaderMain.innerHTML = `
         <div class="header-search-bar">
             <input type="search" id="search-input" class="nui-input" placeholder="${t('settings.account.search_button')}" aria-label="${t('settings.account.search_button')}">
             ${renderAdvancedSearchButton()}

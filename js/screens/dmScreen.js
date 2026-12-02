@@ -499,7 +499,7 @@ export async function showDmConversation(dmId, { unreadBefore = null, refreshAtt
             return;
         }
         if (error || !dm || !dm.member.includes(getCurrentUser().id)) {
-            DOM.pageHeader.innerHTML = `
+            DOM.pageHeaderMain.innerHTML = `
                 <div class="header-with-back-button">
                     <button class="header-back-btn" data-action="history-back">${ICONS.back}</button>
                     <h2 id="page-title">${t('common.error')}</h2>
@@ -526,7 +526,7 @@ export async function showDmConversation(dmId, { unreadBefore = null, refreshAtt
             headerSubtitle = t('dm.private_memo');
         }
 
-        DOM.pageHeader.innerHTML = `
+        DOM.pageHeaderMain.innerHTML = `
             <div class="header-with-back-button dm-header-container">
                 <button class="header-back-btn" data-action="history-back" aria-label="${t('common.back')}">${ICONS.back}</button>
                 <div class="dm-header-titles">
@@ -1110,7 +1110,7 @@ export function openCreateDmModal() {
 }
 
 export function renderListHeader() {
-    DOM.pageHeader.innerHTML = `
+    DOM.pageHeaderMain.innerHTML = `
         <div class="header-with-action-button">
             <h2 id="page-title">${t('nav.dm')}</h2>
             <button type="button" class="header-action-btn nui-button-secondary" data-nui="button-secondary" data-action="open-create-dm">${t('dm.new_short')}</button>
