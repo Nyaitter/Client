@@ -200,7 +200,7 @@
     "js/screens/profileScreen.js": "4174547b20c50e746974aa9571e1b7748878fa24c157026ab88835a9b99130e2",
     "js/screens/rule/controller.js": "1f652d60e492925e7f380cec3d16f22997de11f41e63bce623dfe24dc32624a2",
     "js/screens/ruleScreen.js": "4fe4ce60f1f17c704c14aa48b947a79c1074911372d6f7af8d077be030327014",
-    "js/screens/searchScreen.js": "9d30aef730056758bffd6ba2719c67f3444c1bdba148fb8116ac17ad4268745d",
+    "js/screens/searchScreen.js": "ca8a82bb7ddc8e79005a697ab50e43f888e7819f54bb4cbb9c9e2edaf65f8530",
     "js/screens/settings/config.js": "365e63e6d3aff2dbab199f62a5547844e2ba9a75c7b0cd3da228ba56e2eae7d3",
     "js/screens/settings/displayRanks.js": "1575b575212abe93674e84a987dee5ef62a4d86a97dcdf59db9def2e21fa1768",
     "js/screens/settings/formModel.js": "5879e2f8a227855ba3ac44898d675af0cc0e29c8fba70a9600f87958a40da154",
