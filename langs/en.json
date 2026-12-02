@@ -1092,6 +1092,8 @@
   "profile.using_nyaitter": "Using Nyaitter",
   "profile.using_since": "Using Nyaitter since {month}/{day}/{year}",
   "profile.followers_label": "Followers",
+  "profile.relation_follower": "Follower",
+  "profile.relation_friend": "Friend",
   "profile.dm_send_title": "Send a message",
   "profile.menu_title": "Profile menu",
   "profile.edit": "Edit profile",

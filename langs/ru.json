@@ -1245,6 +1245,8 @@
   "profile.using_nyaitter": "Использует Nyaitter",
   "profile.using_since": "Использует Nyaitter с {day}.{month}.{year}",
   "profile.followers_label": "Подписчики",
+  "profile.relation_follower": "Подписчик",
+  "profile.relation_friend": "Друг",
   "profile.dm_send_title": "Отправить сообщение",
   "profile.menu_title": "Меню профиля",
   "profile.edit": "Изменить профиль",

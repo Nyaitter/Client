@@ -1245,6 +1245,8 @@
   "profile.using_nyaitter": "Utilise Nyaitter",
   "profile.using_since": "Utilise Nyaitter depuis le {day}/{month}/{year}",
   "profile.followers_label": "Abonnés",
+  "profile.relation_follower": "Abonné",
+  "profile.relation_friend": "Ami",
   "profile.dm_send_title": "Envoyer un message",
   "profile.menu_title": "Menu du profil",
   "profile.edit": "Modifier le profil",

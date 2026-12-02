@@ -1245,6 +1245,8 @@
   "profile.using_nyaitter": "يستخدم Nyaitter",
   "profile.using_since": "يستخدم Nyaitter منذ {day}/{month}/{year}",
   "profile.followers_label": "المتابِعون",
+  "profile.relation_follower": "متابِع",
+  "profile.relation_friend": "صديق",
   "profile.dm_send_title": "إرسال رسالة",
   "profile.menu_title": "قائمة الملف الشخصي",
   "profile.edit": "تعديل الملف الشخصي",

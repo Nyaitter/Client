@@ -134,8 +134,38 @@
 }
 
 .profile-card {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.8rem;
     padding: 1rem;
     border-bottom: 1px solid var(--border-color);
+}
+
+.profile-card .profile-link {
+    flex: 1;
+    min-width: 0;
+}
+
+.user-card-follow-button {
+    flex-shrink: 0;
+}
+
+.user-id-row {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-width: 0;
+}
+
+.user-relation-label {
+    flex-shrink: 0;
+    font-size: 0.72rem;
+    font-weight: 700;
+    line-height: 1.6;
+    padding: 0 0.45rem;
+    border-radius: 9999px;
+    background-color: var(--widget-bg-color);
+    color: var(--secondary-text-color);
 }
 
 #profile-header .user-stats a {

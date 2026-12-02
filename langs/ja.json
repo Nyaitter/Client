@@ -1092,6 +1092,8 @@
   "profile.using_nyaitter": "Nyaitterを利用しています",
   "profile.using_since": "{year}年{month}月{day}日よりNyaitterを利用しています",
   "profile.followers_label": "フォロワー",
+  "profile.relation_follower": "フォロワー",
+  "profile.relation_friend": "フレンド",
   "profile.dm_send_title": "メッセージを送信",
   "profile.menu_title": "プロフィールメニュー",
   "profile.edit": "プロフィールを編集",
