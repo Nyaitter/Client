@@ -1245,6 +1245,8 @@
   "profile.using_nyaitter": "Nutzt Nyaitter",
   "profile.using_since": "Nutzt Nyaitter seit dem {day}.{month}.{year}",
   "profile.followers_label": "Follower",
+  "profile.relation_follower": "Follower",
+  "profile.relation_friend": "Freund",
   "profile.dm_send_title": "Eine Nachricht senden",
   "profile.menu_title": "Profilmenü",
   "profile.edit": "Profil bearbeiten",

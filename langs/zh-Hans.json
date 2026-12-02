@@ -1245,6 +1245,8 @@
   "profile.using_nyaitter": "正在使用 Nyaitter",
   "profile.using_since": "自 {year} 年 {month} 月 {day} 日起使用 Nyaitter",
   "profile.followers_label": "粉丝",
+  "profile.relation_follower": "关注者",
+  "profile.relation_friend": "好友",
   "profile.dm_send_title": "发送消息",
   "profile.menu_title": "个人资料菜单",
   "profile.edit": "编辑个人资料",

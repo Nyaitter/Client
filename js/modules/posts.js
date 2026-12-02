@@ -4787,6 +4787,8 @@ export async function handleFollowToggle(targetUserId, button, isLock = false) {
         }
         console.error('フォロー切り替えエラー:', e);
         showAppAlert(t('post.follow_update_failed'));
+    } finally {
+        button.disabled = false;
     }
 }
 

@@ -13,6 +13,8 @@ import {
     cacheUser,
     savePostPageCache,
     isPinnedPost,
+    isCurrentUserProfile,
+    userIdListIncludes,
     normalizePostId,
     clearRealtimeTimelineUpdate,
 } from './cache.js';
@@ -21,6 +23,8 @@ import {
     finalizePostSizes,
     filterBlockedPosts,
     ensureMentionedUsersCached,
+    updateFollowButtonState,
+    handleFollowToggle,
 } from './posts.js';
 import { getSavedScrollTargetY, scrollWindowTo } from './scroll.js';
 import { createViewportObserver } from '../utils/viewport.js';
@@ -726,11 +730,47 @@ export function renderUserCard(u) {
                 <span class="name" style="font-weight:700; flex:0 1 auto; min-width:0;">${getEmoji(escapeHTML(u.name || t('pagination.unknown')))}</span>
                 <span style="display:inline-flex; align-items:center; flex:0 0 auto;">${badgeHTML}</span>
             </span>
-            <span class="id" style="display:block; color:var(--secondary-text-color); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${getUserDisplayId(u)}</span>
+            <span class="user-id-row">
+                <span class="id" style="color:var(--secondary-text-color); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${getUserDisplayId(u)}</span>
+                <span class="user-relation-label" hidden></span>
+            </span>
             ${bioText ? `<p class="me" style="margin:0.2rem 0 0; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;">${getEmoji(escapeHTML(bioText))}</p>` : ''}
         </div>`;
 
     userCard.appendChild(userLink);
+
+    const currentUser = getCurrentUser();
+    const relationLabel = userLink.querySelector('.user-relation-label');
+    const updateRelationLabel = () => {
+        if (!relationLabel) return;
+        const followsViewer = u.follows_viewer === true;
+        const isFollowing = Boolean(currentUser) && userIdListIncludes(currentUser.follow, userId);
+        if (followsViewer && isFollowing) {
+            relationLabel.textContent = t('profile.relation_friend');
+            relationLabel.hidden = false;
+        } else if (followsViewer) {
+            relationLabel.textContent = t('profile.relation_follower');
+            relationLabel.hidden = false;
+        } else {
+            relationLabel.hidden = true;
+        }
+    };
+    updateRelationLabel();
+
+    if (currentUser && !isCurrentUserProfile(u)) {
+        const followButton = document.createElement('button');
+        followButton.type = 'button';
+        followButton.classList.add('profile-follow-button', 'user-card-follow-button');
+        updateFollowButtonState(followButton, userIdListIncludes(currentUser.follow, userId));
+        followButton.addEventListener('click', async (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            await handleFollowToggle(userId, followButton);
+            updateRelationLabel();
+        });
+        userCard.appendChild(followButton);
+    }
+
     return userCard;
 }
 

@@ -1245,6 +1245,8 @@
   "profile.using_nyaitter": "Nyaitter 사용 중",
   "profile.using_since": "{year}년 {month}월 {day}일부터 Nyaitter 사용 중",
   "profile.followers_label": "팔로워",
+  "profile.relation_follower": "팔로워",
+  "profile.relation_friend": "친구",
   "profile.dm_send_title": "메시지 보내기",
   "profile.menu_title": "프로필 메뉴",
   "profile.edit": "프로필 수정",
