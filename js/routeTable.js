@@ -116,3 +116,11 @@ export function resolveRoute(hash, currentUser) {
     }
     return null;
 }
+
+export function findRouteDefinition(hash) {
+    for (const routeDefinition of ROUTES) {
+        const params = matches(routeDefinition, hash);
+        if (params) return { ...routeDefinition, params };
+    }
+    return null;
+}
