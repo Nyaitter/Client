@@ -442,5 +442,10 @@
   {
     "id": "power-type-pien",
     "name": "パワータイプのぴえん"
+  },
+  {
+    "id": "oishii",
+    "name": "おいしいです",
+    "ext": "webp"
   }
 ]
