@@ -360,7 +360,11 @@ self.addEventListener('fetch', (event) => {
   }
 
   const isStaticAsset = STATIC_ASSET_PATTERN.test(url.pathname);
-  if (request.mode === 'navigate' || isStaticAsset) {
+  // 構成員のファイルは拡張子によらず版キャッシュから返す。
+  const scopePath = new URL(self.registration.scope).pathname;
+  const relativePath = url.pathname.startsWith(scopePath) ? url.pathname.slice(scopePath.length) : '';
+  const isMemberAsset = MEMBER_PATH_PATTERN.test(relativePath);
+  if (request.mode === 'navigate' || isStaticAsset || isMemberAsset) {
     const cacheKey = request.mode === 'navigate' ? INDEX_CACHE_KEY : request;
     event.respondWith(
       matchNapVersionResponse(url, request.mode === 'navigate').then((napResponse) => {
