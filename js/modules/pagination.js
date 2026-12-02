@@ -76,7 +76,9 @@ export async function fetchOptimizedPostPage(
             pageQuery.mode = 'recommended';
         } else {
             pageQuery.mode = 'timeline';
-            pageQuery.tab = options.tab || 'following';
+            pageQuery.tab = options.tab === 'following' && options.followingMode === 'friends'
+                ? 'friends'
+                : (options.tab || 'following');
         }
     } else if (type === 'search') {
         pageQuery.mode = 'search';

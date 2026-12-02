@@ -59,6 +59,46 @@ function setGroupTimelineMode(groupId, mode) {
     } catch (_) {}
 }
 
+const FOLLOWING_TIMELINE_MODE_KEY = 'nyaitter_following_timeline_mode';
+
+function getFollowingTimelineMode() {
+    const userId = getCurrentUser()?.id ?? 'guest';
+    try {
+        return localStorage.getItem(`${FOLLOWING_TIMELINE_MODE_KEY}_${userId}`) === 'friends'
+            ? 'friends'
+            : 'following';
+    } catch (_) {
+        return 'following';
+    }
+}
+
+function setFollowingTimelineMode(mode) {
+    if (!['following', 'friends'].includes(mode)) return;
+    const userId = getCurrentUser()?.id ?? 'guest';
+    try {
+        localStorage.setItem(`${FOLLOWING_TIMELINE_MODE_KEY}_${userId}`, mode);
+    } catch (_) {}
+}
+
+function updateFollowingTabLabel() {
+    const button = document.querySelector('.timeline-tab-button[data-tab="following"]');
+    if (button) {
+        button.textContent = t(getFollowingTimelineMode() === 'friends' ? 'timeline.tab.friends' : 'timeline.tab.following');
+    }
+}
+
+function attachFollowingTabToggle() {
+    const button = document.querySelector('.timeline-tab-button[data-tab="following"]');
+    if (!button || button.dataset.followingToggleAttached) return;
+    button.dataset.followingToggleAttached = '1';
+    button.addEventListener('contextmenu', (event) => {
+        event.preventDefault();
+        setFollowingTimelineMode(getFollowingTimelineMode() === 'friends' ? 'following' : 'friends');
+        updateFollowingTabLabel();
+        void switchTimelineTab('following', { forceRefresh: true });
+    });
+}
+
 function closeGroupTimelineMenu() {
     document.querySelector('.group-timeline-mode-menu')?.remove();
 }
@@ -139,7 +179,10 @@ export async function switchTimelineTab(
     clearRealtimeTimelineUpdate(tab);
 
     if (getPostLoadObserver()) getPostLoadObserver().disconnect();
-    const pageCache = getTimelinePageCache(tab, { forceRefresh });
+    const pageCache = getTimelinePageCache(
+        tab === 'following' ? `following:${getFollowingTimelineMode()}` : tab,
+        { forceRefresh },
+    );
     // 同じタブへ戻る場合、キャッシュがあれば古い投稿を残したまま読み直す。
     // 先に空にすると描画完了までタイムラインが空に見える。
     const keepPreviousPosts = !forceRefresh && previousTab === tab && pageCache.pages.has(0);
@@ -154,6 +197,7 @@ export async function switchTimelineTab(
     } else {
         await loadPostsWithPagination(DOM.timeline, 'timeline', {
             tab,
+            followingMode: tab === 'following' ? getFollowingTimelineMode() : undefined,
             pageCache,
             signal: getActiveScreenContext()?.signal,
         });
@@ -230,10 +274,14 @@ export async function showMainScreen(showScreenFn) {
                             .querySelectorAll('.timeline-tab-button')
                             .forEach((btn) => btn.classList.toggle('active', btn.dataset.tab === getCurrentTimelineTab()));
                         attachGroupTabMenus();
+                        attachFollowingTabToggle();
+                        updateFollowingTabLabel();
                     } catch (_) {}
                 })();
             }
             attachGroupTabMenus();
+            attachFollowingTabToggle();
+            updateFollowingTabLabel();
 
             const restoredTab = getLastTimelineTab();
             const renderedTabs = Array.from(tabsContainer.querySelectorAll('.timeline-tab-button')).map((b) => b.dataset.tab);
