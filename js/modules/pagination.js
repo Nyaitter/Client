@@ -673,6 +673,26 @@ async function fetchUserPageData(type, options, pageNumber, pageSize) {
             : [];
         options.nextCursor = result?.next_cursor || null;
         hasMoreForPage = result?.has_more ?? users.length >= pageSize;
+    } else if (type === 'friends') {
+        let result = null;
+        try {
+            result = await globalThis.NyaitterClientInstance.users.getFriends(
+                options.userId,
+                {
+                    limit: pageSize,
+                    offset: options.nextCursor ? 0 : from,
+                    cursor: options.nextCursor || null,
+                },
+                { signal: options.signal },
+            );
+        } catch (e) {
+            error = e;
+        }
+        users = Array.isArray(result?.friends)
+            ? result.friends
+            : [];
+        options.nextCursor = result?.next_cursor || null;
+        hasMoreForPage = result?.has_more ?? users.length >= pageSize;
     } else if (type === 'search') {
         const filterText = String(options.filters || '');
         const entries = filterText.split(',').map((entry) => entry.trim());
@@ -891,6 +911,7 @@ export async function loadUsersWithPagination(container, type, options = {}) {
                     const emptyMessages = {
                         follows: t('pagination.empty_follows'),
                         followers: t('pagination.empty_followers'),
+                        friends: t('pagination.empty_friends'),
                         search: t('pagination.empty_user_search'),
                     };
                     trigger.innerHTML =

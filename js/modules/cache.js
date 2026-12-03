@@ -383,7 +383,7 @@ export function invalidateProfileTabPageCache(userId, subpage) {
         }
     }
 
-    if (normalizedTab === 'following' || normalizedTab === 'followers') {
+    if (normalizedTab === 'following' || normalizedTab === 'followers' || normalizedTab === 'friends') {
         const profileUserCacheKey = `:profile-users:${normalizedUserId}:${normalizedTab}`;
         for (const key of userPageCaches.keys()) {
             if (key.includes(profileUserCacheKey)) {
