@@ -23,6 +23,7 @@ import {
     isPinnedPost,
     invalidateTimelinePageCache,
     invalidateProfileTabPageCache,
+    invalidateUserProfilePageCaches,
     normalizePostId,
     updateCachedPost,
     deleteCachedPost,
@@ -4948,6 +4949,7 @@ export async function handleBlockMenuToggle(author, menu = null) {
                 ? [...(currentUser.block || []).filter((id) => Number(id) !== targetUserId), targetUserId]
                 : (currentUser.block || []).filter((id) => Number(id) !== targetUserId));
         invalidateTimelinePageCache();
+        invalidateUserProfilePageCaches(targetUserId);
         showAppAlert(nowBlocked ? t('post.blocked', { name: author.name || t('post.user_fallback') }) : t('post.unblocked', { name: author.name || t('post.user_fallback') }));
         if (nowBlocked) {
             document.querySelectorAll('.post[data-action-target-id]').forEach((el) => {
