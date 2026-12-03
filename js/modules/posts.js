@@ -4868,6 +4868,7 @@ export async function handleFollowToggle(targetUserId, button, isLock = false) {
             followerCountSpan.textContent = String(data.follower_count);
         }
         invalidateTimelinePageCache();
+        invalidateUserProfilePageCaches(targetUserId);
     } catch (e) {
         updateFollowButtonState(button, wasFollowing, isLock);
         currentUser.follow = originalFollows;
@@ -4919,6 +4920,7 @@ export async function handleFollowMenuToggle(author, menu = null) {
             currentUser.follow = data.updated_follows;
         }
         invalidateTimelinePageCache();
+        invalidateUserProfilePageCaches(targetUserId);
     } catch (e) {
         currentUser.follow = originalFollows;
         console.error('フォロー切り替えエラー:', e);
