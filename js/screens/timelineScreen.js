@@ -87,16 +87,68 @@ function updateFollowingTabLabel() {
     }
 }
 
-function attachFollowingTabToggle() {
+function closeFollowingTimelineMenu() {
+    document.querySelector('.following-timeline-mode-menu')?.remove();
+}
+
+function openFollowingTimelineMenu(button) {
+    closeFollowingTimelineMenu();
+    const menu = document.createElement('div');
+    menu.className = 'group-timeline-mode-menu following-timeline-mode-menu';
+    const mode = getFollowingTimelineMode();
+    const options = [
+        { value: 'following', label: t('timeline.tab.following'), icon: 'group' },
+        { value: 'friends', label: t('timeline.tab.friends'), icon: 'user_check' },
+    ];
+    menu.innerHTML = options.map((option) => `<button type="button" class="${option.value === mode ? 'active' : ''}" data-following-mode="${option.value}"><span class="menu-item-icon" aria-hidden="true">${ICONS[option.icon]}</span><span class="menu-item-label">${option.label}</span></button>`).join('');
+    document.body.appendChild(menu);
+    positionElementRelativeToAnchor(menu, button, { placement: 'bottom-start', gap: 6 });
+    menu.querySelectorAll('[data-following-mode]').forEach((item) => item.addEventListener('click', () => {
+        setFollowingTimelineMode(item.dataset.followingMode);
+        updateFollowingTabLabel();
+        closeFollowingTimelineMenu();
+        void switchTimelineTab('following', { forceRefresh: true });
+    }));
+    setTimeout(() => document.addEventListener('click', closeFollowingTimelineMenu, { once: true }), 0);
+}
+
+function attachFollowingTabMenu() {
     const button = document.querySelector('.timeline-tab-button[data-tab="following"]');
-    if (!button || button.dataset.followingToggleAttached) return;
-    button.dataset.followingToggleAttached = '1';
+    if (!button || button.dataset.followingMenuAttached) return;
+    button.dataset.followingMenuAttached = '1';
+    let longPressTimer = null;
+    let touchActive = false;
+    let suppressNextClick = false;
+    const clearLongPressTimer = () => {
+        if (longPressTimer) window.clearTimeout(longPressTimer);
+        longPressTimer = null;
+    };
     button.addEventListener('contextmenu', (event) => {
         event.preventDefault();
-        setFollowingTimelineMode(getFollowingTimelineMode() === 'friends' ? 'following' : 'friends');
-        updateFollowingTabLabel();
-        void switchTimelineTab('following', { forceRefresh: true });
+        clearLongPressTimer();
+        if (touchActive) suppressNextClick = true;
+        openFollowingTimelineMenu(button);
     });
+    button.addEventListener('touchstart', () => {
+        touchActive = true;
+        longPressTimer = window.setTimeout(() => {
+            suppressNextClick = true;
+            openFollowingTimelineMenu(button);
+        }, 600);
+    }, { passive: true });
+    ['touchend', 'touchcancel'].forEach((eventName) => button.addEventListener(eventName, () => {
+        touchActive = false;
+        clearLongPressTimer();
+        // 直後のクリックで抑制が消費されなかった場合に備え、抑制は短時間で解除する
+        if (suppressNextClick) window.setTimeout(() => { suppressNextClick = false; }, 500);
+    }, { passive: true }));
+    button.addEventListener('touchmove', clearLongPressTimer, { passive: true });
+    button.addEventListener('click', (event) => {
+        if (!suppressNextClick) return;
+        suppressNextClick = false;
+        event.preventDefault();
+        event.stopPropagation();
+    }, true);
 }
 
 function closeGroupTimelineMenu() {
@@ -274,13 +326,13 @@ export async function showMainScreen(showScreenFn) {
                             .querySelectorAll('.timeline-tab-button')
                             .forEach((btn) => btn.classList.toggle('active', btn.dataset.tab === getCurrentTimelineTab()));
                         attachGroupTabMenus();
-                        attachFollowingTabToggle();
+                        attachFollowingTabMenu();
                         updateFollowingTabLabel();
                     } catch (_) {}
                 })();
             }
             attachGroupTabMenus();
-            attachFollowingTabToggle();
+            attachFollowingTabMenu();
             updateFollowingTabLabel();
 
             const restoredTab = getLastTimelineTab();
