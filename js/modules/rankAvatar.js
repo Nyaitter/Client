@@ -93,10 +93,8 @@ export function attachRankAvatar(image, options = {}) {
             return;
         }
         expanded = false;
-        // 閉じるときも元の大きさへ縮むアニメーションを挟んでから戻す。
+        // 幅だけを元の大きさへ戻し、点とサークルの大きさと位置は保つ。
         indicatorEl.style.width = baseGeom.w + "px";
-        indicatorEl.style.height = baseGeom.h + "px";
-        indicatorEl.style.top = baseGeom.top + "px";
         collapseTimer = window.setTimeout(finish, 170);
     };
 
@@ -175,27 +173,32 @@ export function attachRankAvatar(image, options = {}) {
                 };
             }
             const baseRect = indicatorEl.getBoundingClientRect();
+            // 点とサークルの大きさと位置が折りたたみ時と一致するよう、拡張後の
+            // 大きさと位置を先に固定し、遷移させるのは幅と背景・枠の色だけにする。
+            if (!instant) indicatorEl.style.transition = "background-color 0.18s ease-out, border-color 0.18s ease-out";
+            indicatorEl.style.width = baseGeom.w + "px";
+            indicatorEl.style.height = (baseGeom.h + 6) + "px";
             indicatorEl.classList.add("expanded");
-            indicatorEl.style.height = (baseGeom.h + 8) + "px";
             const full = measureFullWidth();
             expandFlipped = decideFlip(baseRect, full.rect);
             indicatorEl.classList.toggle("flipped", expandFlipped);
-            // 枠とパディングの分だけ外へずらし、点＋サークルの位置は元のままに保つ。
             if (!expandFlipped) {
-                indicatorEl.style.left = (baseGeom.left - 4) + "px";
+                indicatorEl.style.left = (baseGeom.left - 3) + "px";
                 indicatorEl.style.right = "auto";
             } else {
-                indicatorEl.style.right = (baseGeom.right - 4) + "px";
+                indicatorEl.style.right = (baseGeom.right - 3) + "px";
             }
-            indicatorEl.style.top = baseGeom.top + "px";
-            indicatorEl.style.width = baseGeom.w + "px";
+            indicatorEl.style.top = (baseGeom.top - 3) + "px";
             void indicatorEl.offsetWidth;
-            indicatorEl.style.top = (baseGeom.top - 4) + "px";
+            if (!instant) indicatorEl.style.transition = "";
             indicatorEl.style.width = full.layout + "px";
             expanded = true;
         } else {
-            // 表示面の切替では幅だけ追随させる（反転は維持する）。
+            // 表示面の切替では幅を遷移させない。
+            indicatorEl.classList.add("no-anim");
             indicatorEl.style.width = measureFullWidth().layout + "px";
+            void indicatorEl.offsetWidth;
+            indicatorEl.classList.remove("no-anim");
         }
         if (instant) {
             void indicatorEl.offsetWidth;
@@ -262,10 +265,10 @@ export function attachRankAvatar(image, options = {}) {
         return state ? t('presence.' + state) : '';
     };
 
+    // ステータスメッセージがある場合は、状態名ではなくメッセージを表示する。
     const presenceLines = () => {
-        const lines = [presenceStateName()];
-        if (settings.presence?.text) lines.push(settings.presence.text);
-        return lines.filter(Boolean);
+        if (settings.presence?.text) return [settings.presence.text];
+        return [presenceStateName()].filter(Boolean);
     };
 
     const restoreImageStyle = () => {
