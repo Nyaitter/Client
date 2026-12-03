@@ -82,7 +82,9 @@ export function attachRankAvatar(image, options = {}) {
         }, Math.max(0, hideDueAt - Date.now()));
     };
 
-    const collapse = (instant = false) => {
+    const collapse = (instant = false, force = false) => {
+        // 常時拡張のインジケータは閉じない（作り直しのときだけ force で畳む）。
+        if (settings.alwaysExpanded && !force) return;
         window.clearTimeout(hideTimer);
         hideDueAt = 0;
         window.clearTimeout(collapseTimer);
@@ -101,8 +103,13 @@ export function attachRankAvatar(image, options = {}) {
         }
         const finish = () => {
             if (!indicatorEl) return;
-            indicatorEl.classList.remove("expanded", "flipped", "no-anim", "switching");
+            // 遷移を止めてから形を戻す。遷移が有効なまま戻すと、戻した形への
+            // 遷移が新たに走り、閉じる途中で形が伸びて見える。
+            indicatorEl.classList.add("no-anim");
+            indicatorEl.classList.remove("expanded", "flipped", "switching");
             for (const prop of ["width", "height", "left", "right", "top", "pointerEvents"]) indicatorEl.style[prop] = "";
+            void indicatorEl.offsetWidth;
+            indicatorEl.classList.remove("no-anim");
             expandFlipped = false;
             baseGeom = null;
             expandedHost = null;
@@ -118,7 +125,7 @@ export function attachRankAvatar(image, options = {}) {
         indicatorEl.style.pointerEvents = "none";
         // 幅だけを元の大きさへ戻し、点とサークルの大きさと位置は保つ。
         indicatorEl.style.width = baseGeom.w + "px";
-        collapseTimer = window.setTimeout(finish, 170);
+        collapseTimer = window.setTimeout(finish, 200);
     };
 
     const deferCollapse = () => {
@@ -240,7 +247,9 @@ export function attachRankAvatar(image, options = {}) {
 
     // ホバーで開いている間は、ポインタのある側の面へ追随する。
     // クリックで切り替えた直後は、ポインタが反対側へ移るまで追随を抑える。
+    // 常時拡張では追随せず、クリックだけで切り替える。
     const followTo = (side, anchor) => {
+        if (settings.alwaysExpanded) return;
         if (!expanded || expandTouch) return;
         if (followPin) {
             if (side === followPin.side) return;
@@ -286,7 +295,7 @@ export function attachRankAvatar(image, options = {}) {
         const pin = followPin;
         const swallow = swallowClick;
         const hideDue = hideDueAt;
-        collapse(true);
+        collapse(true, true);
         followPin = pin;
         swallowClick = swallow;
         if (source && view) expand(source, view, touch, true);
@@ -458,6 +467,11 @@ export function attachRankAvatar(image, options = {}) {
         overlay.style.display = gone ? "none" : "";
         overlay.style.visibility = style.visibility !== "visible" ? "hidden" : "";
         if (gone) collapse();
+        else if (settings.alwaysExpanded && !expanded) {
+            // 常時拡張は、表示された時点でステータス面（無ければランク面）で開く。
+            const anchor = dotEl || ringHitEl;
+            if (anchor) expand(anchor, settings.presence ? "status" : "rank", false, true);
+        }
         else if (expanded && host === expandedHost && image.offsetWidth === expandedImgW && image.offsetHeight === expandedImgH) refreshExpanded();
         else resyncExpanded();
     };
