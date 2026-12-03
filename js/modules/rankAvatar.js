@@ -49,7 +49,12 @@ export function attachRankAvatar(image, options = {}) {
     let swallowClick = false;
     let controller = null;
     let hideTimer = 0;
+    let hideDueAt = 0;
     let collapseTimer = 0;
+    let switchTimer = 0;
+    let expandedHost = null;
+    let expandedImgW = 0;
+    let expandedImgH = 0;
     let destroyed = false;
     let entries = [];
     let paths = [];
@@ -64,9 +69,24 @@ export function attachRankAvatar(image, options = {}) {
         if (temporary) target.removeAttribute("tabindex");
     };
 
+    const armHideTimer = () => {
+        window.clearTimeout(hideTimer);
+        if (!hideDueAt) return;
+        hideTimer = window.setTimeout(() => {
+            hideDueAt = 0;
+            // タッチで開いた拡張は、外側の押下や切替まで開いたままにする。
+            if (expandTouch) return;
+            // ポインタがまだインジケータ上にある場合は、離脱の遅延で閉じない。
+            if (indicatorEl && indicatorEl.matches(":hover")) return;
+            collapse();
+        }, Math.max(0, hideDueAt - Date.now()));
+    };
+
     const collapse = (instant = false) => {
         window.clearTimeout(hideTimer);
+        hideDueAt = 0;
         window.clearTimeout(collapseTimer);
+        window.clearTimeout(switchTimer);
         expandSource = null;
         expandView = null;
         expandTouch = false;
@@ -81,10 +101,11 @@ export function attachRankAvatar(image, options = {}) {
         }
         const finish = () => {
             if (!indicatorEl) return;
-            indicatorEl.classList.remove("expanded", "flipped", "no-anim");
-            for (const prop of ["width", "height", "left", "right", "top"]) indicatorEl.style[prop] = "";
+            indicatorEl.classList.remove("expanded", "flipped", "no-anim", "switching");
+            for (const prop of ["width", "height", "left", "right", "top", "pointerEvents"]) indicatorEl.style[prop] = "";
             expandFlipped = false;
             baseGeom = null;
+            expandedHost = null;
             if (textEl) textEl.hidden = true;
         };
         if (instant || !expanded || !baseGeom) {
@@ -93,20 +114,16 @@ export function attachRankAvatar(image, options = {}) {
             return;
         }
         expanded = false;
+        // 閉じる間は下の要素へ押下を通す。
+        indicatorEl.style.pointerEvents = "none";
         // 幅だけを元の大きさへ戻し、点とサークルの大きさと位置は保つ。
         indicatorEl.style.width = baseGeom.w + "px";
         collapseTimer = window.setTimeout(finish, 170);
     };
 
     const deferCollapse = () => {
-        window.clearTimeout(hideTimer);
-        hideTimer = window.setTimeout(() => {
-            // タッチで開いた拡張は、外側の押下や切替まで開いたままにする。
-            if (expandTouch) return;
-            // ポインタがまだインジケータ上にある場合は、離脱の遅延で閉じない。
-            if (indicatorEl && indicatorEl.matches(":hover")) return;
-            collapse();
-        }, 150);
+        hideDueAt = Date.now() + 150;
+        armHideTimer();
     };
 
     // 拡張後の幅を測る。表示中の要素の遷移を止めずに測るため、画面外の複製で測る。
@@ -149,11 +166,22 @@ export function attachRankAvatar(image, options = {}) {
         }
     };
 
+    // 表示面の切替では、文字は即座に入れ替わり、幅だけが遷移で追随する。
+    // 遷移の間は文字を切り取らず、ピルの幅より外でも全文が見える状態にする。
+    const setExpandedWidth = () => {
+        if (!indicatorEl) return;
+        indicatorEl.classList.add("switching");
+        indicatorEl.style.width = measureFullWidth().layout + "px";
+        window.clearTimeout(switchTimer);
+        switchTimer = window.setTimeout(() => indicatorEl?.classList.remove("switching"), 220);
+    };
+
     // インジケータ自体がバー状に広がる。左端（反転時は右端）と点の位置は元のまま、
-    // 高さは点の中心を保ったまま少しだけ増える。
+    // 縦の形状（高さと上下位置）は折りたたみ時から変えない。
     const expand = (anchor, view, viaTouch = false, instant = false) => {
         if (!indicatorEl || !overlay || overlay.style.display === "none") return;
         window.clearTimeout(hideTimer);
+        hideDueAt = 0;
         window.clearTimeout(collapseTimer);
         const wasExpanded = expanded;
         expandSource = anchor;
@@ -163,6 +191,8 @@ export function attachRankAvatar(image, options = {}) {
         textEl.hidden = false;
         if (instant) indicatorEl.classList.add("no-anim");
         if (!wasExpanded) {
+            indicatorEl.style.pointerEvents = "";
+            indicatorEl.classList.remove("switching");
             if (!baseGeom) {
                 baseGeom = {
                     w: indicatorEl.offsetWidth,
@@ -177,7 +207,7 @@ export function attachRankAvatar(image, options = {}) {
             // 大きさと位置を先に固定し、遷移させるのは幅と背景・枠の色だけにする。
             if (!instant) indicatorEl.style.transition = "background-color 0.18s ease-out, border-color 0.18s ease-out";
             indicatorEl.style.width = baseGeom.w + "px";
-            indicatorEl.style.height = (baseGeom.h + 6) + "px";
+            indicatorEl.style.height = baseGeom.h + "px";
             indicatorEl.classList.add("expanded");
             const full = measureFullWidth();
             expandFlipped = decideFlip(baseRect, full.rect);
@@ -188,17 +218,17 @@ export function attachRankAvatar(image, options = {}) {
             } else {
                 indicatorEl.style.right = (baseGeom.right - 3) + "px";
             }
-            indicatorEl.style.top = (baseGeom.top - 3) + "px";
+            indicatorEl.style.top = baseGeom.top + "px";
             void indicatorEl.offsetWidth;
             if (!instant) indicatorEl.style.transition = "";
             indicatorEl.style.width = full.layout + "px";
             expanded = true;
+            expandedHost = host;
+            expandedImgW = image.offsetWidth;
+            expandedImgH = image.offsetHeight;
         } else {
-            // 表示面の切替では幅を遷移させない。
-            indicatorEl.classList.add("no-anim");
-            indicatorEl.style.width = measureFullWidth().layout + "px";
-            void indicatorEl.offsetWidth;
-            indicatorEl.classList.remove("no-anim");
+            // 表示面の切替では、幅の差分だけを遷移させる。
+            setExpandedWidth();
         }
         if (instant) {
             void indicatorEl.offsetWidth;
@@ -243,10 +273,11 @@ export function attachRankAvatar(image, options = {}) {
     const refreshExpanded = () => {
         if (!expanded || !expandSource) return;
         applyView();
-        indicatorEl.style.width = measureFullWidth().layout + "px";
+        setExpandedWidth();
     };
 
     // ホスト側の変化で基準形状が変わった場合は、拡張を作り直して追随させる。
+    // 遅延クローズの期限は作り直しをまたいで保持する。
     const resyncExpanded = () => {
         if (!expanded) return;
         const source = expandSource;
@@ -254,10 +285,15 @@ export function attachRankAvatar(image, options = {}) {
         const touch = expandTouch;
         const pin = followPin;
         const swallow = swallowClick;
+        const hideDue = hideDueAt;
         collapse(true);
         followPin = pin;
         swallowClick = swallow;
         if (source && view) expand(source, view, touch, true);
+        if (hideDue) {
+            hideDueAt = hideDue;
+            armHideTimer();
+        }
     };
 
     const presenceStateName = () => {
@@ -422,6 +458,7 @@ export function attachRankAvatar(image, options = {}) {
         overlay.style.display = gone ? "none" : "";
         overlay.style.visibility = style.visibility !== "visible" ? "hidden" : "";
         if (gone) collapse();
+        else if (expanded && host === expandedHost && image.offsetWidth === expandedImgW && image.offsetHeight === expandedImgH) refreshExpanded();
         else resyncExpanded();
     };
 
@@ -431,6 +468,8 @@ export function attachRankAvatar(image, options = {}) {
         controller = null;
         window.clearTimeout(hideTimer);
         window.clearTimeout(collapseTimer);
+        window.clearTimeout(switchTimer);
+        hideDueAt = 0;
         indicatorEl = null;
         headEl = null;
         textEl = null;
@@ -611,17 +650,17 @@ export function attachRankAvatar(image, options = {}) {
         overlay.append(indicator);
         buildHost();
         listen(document, "pointerdown", event => {
-            if (!overlay?.contains(event.target)) collapse();
+            if (!overlay?.contains(event.target)) collapse(true);
         }, { capture: true });
         listen(document, "keydown", event => {
             if (event.key === "Escape" && expanded) {
                 event.preventDefault();
                 event.stopPropagation();
-                collapse();
+                collapse(true);
             }
         });
         listen(document, "focusin", event => {
-            if (expanded && !overlay?.contains(event.target)) collapse();
+            if (expanded && !overlay?.contains(event.target)) collapse(true);
         });
         refresh();
     };
