@@ -307,6 +307,17 @@ ruby.nyaitter-ime-ruby rt {
     list-style: none;
 }
 
+.markdown-textarea-editor.is-markdown-previewing .markdown-content-editor blockquote,
+.markdown-textarea-editor.is-markdown-previewing .markdown-editor-preview blockquote,
+.markdown-edit-preview-backdrop blockquote {
+    margin: 0.8em 0 0.65rem;
+    padding: 0.5em 1em;
+    border-left: 4px solid rgba(29, 155, 240, 0.5);
+    border-radius: 0 8px 8px 0;
+    background-color: var(--bg-color);
+    color: var(--secondary-text-color);
+}
+
 .markdown-content-editor .markdown-syntax,
 .markdown-editor-preview .markdown-syntax {
     color: color-mix(in srgb, var(--secondary-text-color) 72%, transparent);
