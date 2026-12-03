@@ -21,7 +21,68 @@
     min-height: 14px;
     max-width: 26px;
     max-height: 26px;
+    box-sizing: border-box;
     pointer-events: none;
+}
+
+.presence-indicator-head {
+    position: absolute;
+    inset: 0;
+    display: block;
+    pointer-events: none;
+}
+
+.presence-indicator-text {
+    display: none;
+}
+
+.presence-indicator.expanded {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    max-width: calc(100vw - 16px);
+    max-height: none;
+    padding: 3px 14px 3px 3px;
+    border: 1px solid var(--border-color, #888888);
+    border-radius: 999px;
+    color: var(--text-color, #333333);
+    background: var(--main-bg-color, #ffffff);
+    box-shadow: 0 2px 8px #0003;
+    overflow: hidden;
+    pointer-events: auto;
+    touch-action: manipulation;
+    z-index: 30;
+    transition: width 0.18s ease-out, height 0.18s ease-out, top 0.18s ease-out;
+}
+
+.presence-indicator.expanded.flipped {
+    flex-direction: row-reverse;
+    padding: 3px 3px 3px 14px;
+}
+
+.presence-indicator.expanded .presence-indicator-head {
+    position: relative;
+    inset: auto;
+    flex: none;
+    height: 100%;
+    aspect-ratio: 1 / 1;
+}
+
+.presence-indicator.expanded .presence-indicator-text {
+    display: block;
+    font: 13px/1.4 sans-serif;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.presence-indicator.measuring {
+    visibility: hidden;
+    transition: none;
+}
+
+.presence-indicator.no-anim {
+    transition: none;
 }
 
 .presence-ring {
@@ -96,75 +157,6 @@
     box-shadow: 0 0 0 2px var(--main-bg-color, #ffffff), 0 0 0 4px CanvasText;
 }
 
-.presence-bar[hidden] {
-    display: none;
-}
-
-.presence-bar {
-    position: fixed;
-    z-index: 2100;
-    box-sizing: border-box;
-    display: flex;
-    touch-action: manipulation;
-    align-items: center;
-    gap: 8px;
-    max-width: calc(100vw - 16px);
-    padding: 3px 14px 3px 3px;
-    border: 1px solid var(--border-color, #888888);
-    border-radius: 999px;
-    color: var(--text-color, #333333);
-    background: var(--main-bg-color, #ffffff);
-    font: 13px/1.4 sans-serif;
-    box-shadow: 0 2px 8px #0003;
-}
-
-@keyframes presence-bar-grow {
-    from { transform: scaleX(0); }
-    to { transform: scaleX(1); }
-}
-
-@keyframes presence-bar-shrink {
-    from { transform: scaleX(1); }
-    to { transform: scaleX(0); }
-}
-
-.presence-bar.bar-grow {
-    animation: presence-bar-grow 0.18s ease-out;
-}
-
-.presence-bar.bar-shrink {
-    animation: presence-bar-shrink 0.15s ease-in forwards;
-}
-
-.presence-bar-badge {
-    position: relative;
-    flex: none;
-    pointer-events: none;
-}
-
-.presence-bar-badge .presence-indicator {
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 100%;
-    height: 100%;
-    min-width: 0;
-    min-height: 0;
-    max-width: none;
-    max-height: none;
-}
-
-.presence-bar-badge .presence-ring-hit,
-.presence-bar-badge .presence-dot {
-    pointer-events: none;
-}
-
-.presence-bar-text {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
 @media (forced-colors: active) {
     .presence-ring-line {
         stroke: CanvasText;
@@ -174,7 +166,7 @@
         border-color: Canvas;
     }
 
-    .presence-bar {
+    .presence-indicator.expanded {
         border-color: CanvasText;
     }
 }

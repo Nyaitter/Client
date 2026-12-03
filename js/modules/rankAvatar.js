@@ -14,17 +14,6 @@ const STATUS_COLORS = Object.freeze({
     dnd: '#ed4245',
 });
 
-function portalScale(element) {
-    if (typeof element.currentCSSZoom === "number") return element.currentCSSZoom || 1;
-    let scale = 1;
-    for (let node = element; node; node = node.parentElement) {
-        const zoom = element.ownerDocument.defaultView.getComputedStyle(node).zoom;
-        const value = parseFloat(zoom);
-        if (Number.isFinite(value) && value > 0) scale *= zoom.endsWith("%") ? value / 100 : value;
-    }
-    return scale;
-}
-
 // ランク取得や本人判定は呼出元で行い、公開してよいIDだけを渡す。
 export function attachRankAvatar(image, options = {}) {
     if (!image || image.tagName !== "IMG") throw new TypeError(t('rankavatar.image_required'));
@@ -44,19 +33,23 @@ export function attachRankAvatar(image, options = {}) {
     let positionedEl = null;
     let wrapStyles = null;
     let savedImageStyle;
-    let bar = null;
-    let barBadge = null;
-    let barText = null;
-    let barSource = null;
-    let barView = null;
-    let barTouch = false;
+    let indicatorEl = null;
+    let headEl = null;
+    let textEl = null;
+    let ringHitEl = null;
+    let expanded = false;
+    let expandSource = null;
+    let expandView = null;
+    let expandTouch = false;
+    let expandFlipped = false;
+    let baseGeom = null;
+    let followPin = null;
     let lastPointerType = "mouse";
     let lastTouchAt = 0;
     let swallowClick = false;
     let controller = null;
-    let popupController = null;
-    let barTimer = 0;
-    let barCloseTimer = 0;
+    let hideTimer = 0;
+    let collapseTimer = 0;
     let destroyed = false;
     let entries = [];
     let paths = [];
@@ -71,170 +64,191 @@ export function attachRankAvatar(image, options = {}) {
         if (temporary) target.removeAttribute("tabindex");
     };
 
-    const hideBar = () => {
-        window.clearTimeout(barTimer);
-        barSource = null;
-        barView = null;
-        barTouch = false;
+    const collapse = (instant = false) => {
+        window.clearTimeout(hideTimer);
+        window.clearTimeout(collapseTimer);
+        expandSource = null;
+        expandView = null;
+        expandTouch = false;
+        followPin = null;
         swallowClick = false;
         if (dotEl) dotEl.style.background = "";
         if (ringSvg && entries[0]) ringSvg.style.color = entries[0].color;
         for (const path of paths) path.removeAttribute("aria-describedby");
-        untrackPopups();
-        if (!bar || bar.hidden) return;
-        // 閉じるときも点へ縮むアニメーションを挟んでから隠す。
-        bar.classList.remove("bar-grow");
-        bar.classList.add("bar-shrink");
-        window.clearTimeout(barCloseTimer);
-        barCloseTimer = window.setTimeout(() => {
-            if (bar) {
-                bar.hidden = true;
-                bar.classList.remove("bar-shrink");
-            }
-        }, 160);
+        if (!indicatorEl || !indicatorEl.classList.contains("expanded")) {
+            expanded = false;
+            return;
+        }
+        const finish = () => {
+            if (!indicatorEl) return;
+            indicatorEl.classList.remove("expanded", "flipped", "measuring", "no-anim");
+            for (const prop of ["width", "height", "left", "right", "top"]) indicatorEl.style[prop] = "";
+            expandFlipped = false;
+            baseGeom = null;
+            if (textEl) textEl.hidden = true;
+        };
+        if (instant || !expanded || !baseGeom) {
+            expanded = false;
+            finish();
+            return;
+        }
+        expanded = false;
+        // 閉じるときも元の大きさへ縮むアニメーションを挟んでから戻す。
+        indicatorEl.style.width = baseGeom.w + "px";
+        indicatorEl.style.height = baseGeom.h + "px";
+        indicatorEl.style.top = baseGeom.top + "px";
+        collapseTimer = window.setTimeout(finish, 170);
     };
 
-    const deferHideBar = () => {
-        window.clearTimeout(barTimer);
-        barTimer = window.setTimeout(() => {
-            // タッチで開いたバーは、外側の押下や切替まで開いたままにする。
-            if (barTouch) return;
-            // バーが被さった側へポインタが移った場合は、離脱の遅延で閉じない。
-            if (bar && !bar.hidden && (bar.matches(":hover") || paths.some(path => path.matches(":hover")))) return;
-            hideBar();
+    const deferCollapse = () => {
+        window.clearTimeout(hideTimer);
+        hideTimer = window.setTimeout(() => {
+            // タッチで開いた拡張は、外側の押下や切替まで開いたままにする。
+            if (expandTouch) return;
+            // ポインタがまだインジケータ上にある場合は、離脱の遅延で閉じない。
+            if (indicatorEl && indicatorEl.matches(":hover")) return;
+            collapse();
         }, 150);
     };
 
-    // ポップアップは body 直下に置くため、画像が属する重なり文脈へ z-index を合わせる。
-    const contextZ = () => {
-        for (let parent = image.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
-            const style = window.getComputedStyle(parent);
-            const z = Number.parseInt(style.zIndex, 10);
-            if (Number.isFinite(z) || ["fixed", "sticky"].includes(style.position) ||
-                style.transform !== "none" || style.filter !== "none" ||
-                style.isolation === "isolate" || Number(style.opacity) < 1 ||
-                /paint|layout|strict|content/.test(style.contain)) return Number.isFinite(z) ? z : 0;
-        }
-        return null;
+    // 拡張後の幅を測る。テキストを含めた自然な幅を、レイアウトpxと画面pxで返す。
+    const measureFullWidth = () => {
+        indicatorEl.classList.add("measuring");
+        indicatorEl.style.width = "max-content";
+        // 端数の切り捨てでテキストが省略されないよう、幅に少し余裕を持たせる。
+        const layout = indicatorEl.offsetWidth + 2;
+        const rect = indicatorEl.getBoundingClientRect().width;
+        indicatorEl.style.width = "";
+        indicatorEl.classList.remove("measuring");
+        return { layout, rect };
     };
 
-    // バーは body 直下に置き、アイコン部分をインジケータへ重ねて右へ伸ばす。
-    // 画面端でも反転や寄せはせず、点の位置からそのまま出す。
-    const positionBar = () => {
-        if (!bar || bar.hidden || !overlay) return;
-        const ind = overlay.querySelector(".presence-indicator");
-        if (!ind) return;
-        const rect = ind.getBoundingClientRect();
-        const scale = portalScale(bar);
-        bar.style.zIndex = String(Math.max(2100, (contextZ() ?? 0) + 1));
-        barBadge.style.width = (rect.width / scale) + "px";
-        barBadge.style.height = (rect.height / scale) + "px";
-        bar.style.left = "0px";
-        bar.style.top = "0px";
-        const badgeRect = barBadge.getBoundingClientRect();
-        const barRect = bar.getBoundingClientRect();
-        const dx = rect.left - badgeRect.left;
-        const dy = (rect.top + rect.height / 2) - (badgeRect.top + badgeRect.height / 2);
-        bar.style.left = ((barRect.left + dx) / scale) + "px";
-        bar.style.top = ((barRect.top + dy) / scale) + "px";
-        // 伸びるアニメーションの起点は、バー内のアイコン（点）の中心にする。
-        bar.style.transformOrigin = `${(badgeRect.left + badgeRect.width / 2 - barRect.left) / scale}px 50%`;
+    // 右へ広げると大半が画面外に出て、左へ広げれば収まる場合だけ反転する。
+    const decideFlip = (baseRect, fullRectW) => {
+        const vp = window.visualViewport;
+        const vpLeft = vp?.offsetLeft || 0;
+        const vpRight = vpLeft + (vp?.width || window.innerWidth);
+        if ((baseRect.left + fullRectW) - vpRight <= fullRectW / 2) return false;
+        return baseRect.right - fullRectW >= vpLeft;
     };
 
-    const repositionBar = () => {
-        if (!image.isConnected) {
-            hideBar();
-            return;
-        }
-        positionBar();
-    };
-
-    // バー表示中だけ、スクロールへの追従を行う。
-    const trackPopups = () => {
-        if (popupController) return;
-        popupController = new window.AbortController();
-        const signal = popupController.signal;
-        window.addEventListener("scroll", repositionBar, { capture: true, passive: true, signal });
-        window.addEventListener("resize", repositionBar, { passive: true, signal });
-        if (window.visualViewport) {
-            window.visualViewport.addEventListener("resize", repositionBar, { passive: true, signal });
-            window.visualViewport.addEventListener("scroll", repositionBar, { passive: true, signal });
-        }
-    };
-
-    const untrackPopups = () => {
-        popupController?.abort();
-        popupController = null;
-    };
-
-    const fillBadge = () => {
-        barBadge.replaceChildren();
-        const ind = overlay?.querySelector(".presence-indicator");
-        if (!ind) return;
-        const clone = ind.cloneNode(true);
-        clone.setAttribute("aria-hidden", "true");
-        for (const el of clone.querySelectorAll("[tabindex], [aria-describedby]")) {
-            el.removeAttribute("tabindex");
-            el.removeAttribute("aria-describedby");
-        }
-        barBadge.append(clone);
-    };
-
-    // バーの表示内容はステータスとランクの2面で、表示中の面の色が点に、
+    // 拡張の表示内容はステータスとランクの2面で、表示中の面の色が点に、
     // もう一方の色がサークルに移る。
-    const applyBarView = () => {
+    const applyView = () => {
+        if (!textEl) return;
         const entry = entries[0] || null;
-        barText.textContent = barView === "rank" && entry ? entry.label : presenceLines().join(" ");
-        if (dotEl) dotEl.style.background = barView === "rank" && entry ? entry.color : "";
+        textEl.textContent = expandView === "rank" && entry ? entry.label : presenceLines().join(" ");
+        if (dotEl) dotEl.style.background = expandView === "rank" && entry ? entry.color : "";
         if (ringSvg && entry) {
             const statusColor = STATUS_COLORS[settings.presence?.state];
-            ringSvg.style.color = barView === "rank" && statusColor ? statusColor : entry.color;
+            ringSvg.style.color = expandView === "rank" && statusColor ? statusColor : entry.color;
         }
-        fillBadge();
     };
 
-    const showBar = (anchor, view, viaTouch = false) => {
-        if (!bar || !overlay || overlay.style.display === "none") return;
-        window.clearTimeout(barTimer);
-        window.clearTimeout(barCloseTimer);
-        const wasHidden = bar.hidden;
-        barSource = anchor;
-        barTouch = viaTouch;
-        barView = view;
-        applyBarView();
-        bar.hidden = false;
-        bar.classList.remove("bar-shrink");
-        for (const path of paths) path.removeAttribute("aria-describedby");
-        anchor.setAttribute("aria-describedby", bar.id);
-        trackPopups();
-        positionBar();
-        if (wasHidden) {
-            // 開くときだけ、点から右へ伸びるアニメーションを張る。
-            bar.classList.remove("bar-grow");
-            void bar.offsetWidth;
-            bar.classList.add("bar-grow");
+    // インジケータ自体がバー状に広がる。左端（反転時は右端）と点の位置は元のまま、
+    // 高さは点の中心を保ったまま少しだけ増える。
+    const expand = (anchor, view, viaTouch = false, instant = false) => {
+        if (!indicatorEl || !overlay || overlay.style.display === "none") return;
+        window.clearTimeout(hideTimer);
+        window.clearTimeout(collapseTimer);
+        const wasExpanded = expanded;
+        expandSource = anchor;
+        expandView = view;
+        expandTouch = viaTouch;
+        applyView();
+        textEl.hidden = false;
+        if (instant) indicatorEl.classList.add("no-anim");
+        if (!wasExpanded) {
+            if (!baseGeom) {
+                baseGeom = {
+                    w: indicatorEl.offsetWidth,
+                    h: indicatorEl.offsetHeight,
+                    left: indicatorEl.offsetLeft,
+                    top: indicatorEl.offsetTop,
+                    right: indicatorEl.offsetParent ? indicatorEl.offsetParent.offsetWidth - indicatorEl.offsetLeft - indicatorEl.offsetWidth : -2,
+                };
+            }
+            const baseRect = indicatorEl.getBoundingClientRect();
+            indicatorEl.classList.add("expanded");
+            indicatorEl.style.height = (baseGeom.h + 8) + "px";
+            const full = measureFullWidth();
+            expandFlipped = decideFlip(baseRect, full.rect);
+            indicatorEl.classList.toggle("flipped", expandFlipped);
+            // 枠とパディングの分だけ外へずらし、点＋サークルの位置は元のままに保つ。
+            if (!expandFlipped) {
+                indicatorEl.style.left = (baseGeom.left - 4) + "px";
+                indicatorEl.style.right = "auto";
+            } else {
+                indicatorEl.style.right = (baseGeom.right - 4) + "px";
+            }
+            indicatorEl.style.top = baseGeom.top + "px";
+            indicatorEl.style.width = baseGeom.w + "px";
+            void indicatorEl.offsetWidth;
+            indicatorEl.style.top = (baseGeom.top - 4) + "px";
+            indicatorEl.style.width = full.layout + "px";
+            expanded = true;
+        } else {
+            // 表示面の切替では幅だけ追随させる（反転は維持する）。
+            indicatorEl.style.width = measureFullWidth().layout + "px";
         }
+        if (instant) {
+            void indicatorEl.offsetWidth;
+            indicatorEl.classList.remove("no-anim");
+        }
+        for (const path of paths) path.removeAttribute("aria-describedby");
+        anchor.setAttribute("aria-describedby", textEl.id);
+    };
+
+    // ホバーで開いている間は、ポインタのある側の面へ追随する。
+    // クリックで切り替えた直後は、ポインタが反対側へ移るまで追随を抑える。
+    const followTo = (side, anchor) => {
+        if (!expanded || expandTouch) return;
+        if (followPin) {
+            if (side === followPin.side) return;
+            followPin = null;
+        }
+        if (side !== expandView) expand(anchor, side, false);
     };
 
     // 押下時の扱い: 開いていれば面を切り替え、面が1つだけなら閉じる。
     // 閉じていれば開き、初期面はタッチではステータス、マウスでは押した側。
-    const activateBar = (anchor, ownView, pointerType) => {
+    const activate = (anchor, ownView, pointerType) => {
         const views = [];
         if (settings.presence) views.push("status");
         if (entries.length) views.push("rank");
         if (!views.length) return;
-        if (bar && !bar.hidden) {
-            if (views.length === 2) showBar(anchor, barView === "rank" ? "status" : "rank", pointerType === "touch");
-            else hideBar();
+        if (expanded) {
+            if (views.length === 2) {
+                expand(anchor, expandView === "rank" ? "status" : "rank", pointerType === "touch");
+                if (pointerType !== "touch") {
+                    // クリック直後は、ポインタが反対側へ移るまで位置追随を抑える。
+                    followPin = { side: anchor === dotEl ? "status" : "rank" };
+                }
+            } else collapse();
             return;
         }
-        showBar(anchor, pointerType === "touch" ? "status" : ownView, pointerType === "touch");
+        followPin = null;
+        expand(anchor, pointerType === "touch" ? "status" : ownView, pointerType === "touch");
     };
 
-    const refreshBar = () => {
-        if (!bar || bar.hidden || !barSource) return;
-        applyBarView();
-        positionBar();
+    const refreshExpanded = () => {
+        if (!expanded || !expandSource) return;
+        applyView();
+        indicatorEl.style.width = measureFullWidth().layout + "px";
+    };
+
+    // ホスト側の変化で基準形状が変わった場合は、拡張を作り直して追随させる。
+    const resyncExpanded = () => {
+        if (!expanded) return;
+        const source = expandSource;
+        const view = expandView;
+        const touch = expandTouch;
+        const pin = followPin;
+        const swallow = swallowClick;
+        collapse(true);
+        followPin = pin;
+        swallowClick = swallow;
+        if (source && view) expand(source, view, touch, true);
     };
 
     const presenceStateName = () => {
@@ -398,23 +412,27 @@ export function attachRankAvatar(image, options = {}) {
         const gone = !image.isConnected || !image.getClientRects().length || style.display === "none";
         overlay.style.display = gone ? "none" : "";
         overlay.style.visibility = style.visibility !== "visible" ? "hidden" : "";
-        if (gone) hideBar();
-        else repositionBar();
+        if (gone) collapse();
+        else resyncExpanded();
     };
 
     const clear = () => {
         const focused = overlay?.contains(document.activeElement);
         controller?.abort();
         controller = null;
-        untrackPopups();
-        window.clearTimeout(barTimer);
-        window.clearTimeout(barCloseTimer);
-        bar?.remove();
-        bar = null;
-        barBadge = null;
-        barText = null;
-        barSource = null;
-        barView = null;
+        window.clearTimeout(hideTimer);
+        window.clearTimeout(collapseTimer);
+        indicatorEl = null;
+        headEl = null;
+        textEl = null;
+        ringHitEl = null;
+        expanded = false;
+        expandSource = null;
+        expandView = null;
+        expandTouch = false;
+        expandFlipped = false;
+        baseGeom = null;
+        followPin = null;
         overlay?.remove();
         overlay = null;
         unwrapHost();
@@ -431,7 +449,7 @@ export function attachRankAvatar(image, options = {}) {
         if (!presence) return;
         dotEl.dataset.state = presence.state;
         dotEl.setAttribute("aria-label", presenceStateName() + t('rankavatar.open_status_suffix'));
-        refreshBar();
+        refreshExpanded();
     };
 
     const render = () => {
@@ -451,6 +469,47 @@ export function attachRankAvatar(image, options = {}) {
         const indicator = document.createElement("span");
         indicator.className = "presence-indicator";
         if (settings.presence) indicator.classList.add("has-dot");
+        indicatorEl = indicator;
+        const head = document.createElement("span");
+        head.className = "presence-indicator-head";
+        headEl = head;
+        indicator.append(head);
+        textEl = document.createElement("span");
+        textEl.id = id + "-bar";
+        textEl.className = "presence-indicator-text";
+        textEl.setAttribute("role", "tooltip");
+        textEl.hidden = true;
+        indicator.append(textEl);
+        // ホバー中はポインタのある側へ表示を追随させる。
+        listen(indicator, "pointermove", event => {
+            if (event.pointerType !== "mouse" && event.pointerType !== "pen") return;
+            const side = event.target === dotEl ? "status" : event.target === ringHitEl ? "rank" : null;
+            if (side) followTo(side, side === "rank" ? ringHitEl : dotEl);
+        });
+        listen(indicator, "pointerleave", () => {
+            followPin = null;
+            deferCollapse();
+        });
+        // 拡張部分（テキスト側）の押下は、開いた側の操作として面を切り替える。
+        listen(indicator, "pointerdown", event => {
+            if (!expanded) return;
+            if (event.target === dotEl || event.target === ringHitEl) return;
+            lastPointerType = event.pointerType || "mouse";
+            swallowClick = false;
+            if (lastPointerType === "touch") {
+                lastTouchAt = performance.now();
+                swallowClick = true;
+                if (expandSource) activate(expandSource, expandSource === dotEl ? "status" : "rank", "touch");
+            }
+        });
+        listen(indicator, "click", event => {
+            if (!expanded) return;
+            if (event.target === dotEl || event.target === ringHitEl) return;
+            event.preventDefault();
+            event.stopPropagation();
+            if (swallowClick) { swallowClick = false; return; }
+            if (expandSource) activate(expandSource, expandSource === dotEl ? "status" : "rank", lastPointerType);
+        });
         const wireHit = (el, ownView) => {
             const index = paths.length;
             el.setAttribute("tabindex", index === 0 ? "0" : "-1");
@@ -458,37 +517,40 @@ export function attachRankAvatar(image, options = {}) {
                 lastPointerType = event.pointerType || "mouse";
                 swallowClick = false;
                 if (lastPointerType === "touch") {
-                    // タッチでは click がバー出現で別要素へ移るため、押下時点で切り替える。
+                    // タッチでは click が拡張で別要素へ移るため、押下時点で切り替える。
                     lastTouchAt = performance.now();
                     swallowClick = true;
-                    activateBar(el, ownView, "touch");
+                    activate(el, ownView, "touch");
                 }
             });
             listen(el, "click", event => {
                 event.preventDefault();
                 event.stopPropagation();
                 if (swallowClick) { swallowClick = false; return; }
-                activateBar(el, ownView, lastPointerType);
+                activate(el, ownView, lastPointerType);
             });
             listen(el, "pointerenter", event => {
-                if (event.pointerType !== "touch") showBar(el, ownView);
+                if (event.pointerType === "touch") return;
+                if (expanded) followTo(ownView, el);
+                else expand(el, ownView, false);
             });
             listen(el, "pointerleave", event => {
                 if (event.pointerType === "touch") return;
-                if (document.activeElement !== el) deferHideBar();
+                if (document.activeElement !== el) deferCollapse();
             });
             listen(el, "focus", () => {
                 paths.forEach(path => path.setAttribute("tabindex", path === el ? "0" : "-1"));
                 // タッチ直後のフォーカスは押下側の表示を上書きしない。
                 if (performance.now() - lastTouchAt < 500) return;
-                showBar(el, ownView);
+                if (expanded) followTo(ownView, el);
+                else expand(el, ownView, false);
             });
-            listen(el, "blur", deferHideBar);
+            listen(el, "blur", deferCollapse);
             listen(el, "keydown", event => {
                 if (event.key === "Enter" || event.key === " ") {
                     event.preventDefault();
                     event.stopPropagation();
-                    activateBar(el, ownView, "mouse");
+                    activate(el, ownView, "mouse");
                     return;
                 }
                 let next;
@@ -524,9 +586,10 @@ export function attachRankAvatar(image, options = {}) {
             hit.dataset.rankType = entry.type;
             hit.setAttribute("role", "button");
             hit.setAttribute("aria-label", entry.label + t('rankavatar.open_info_suffix'));
+            ringHitEl = hit;
             wireHit(hit, "rank");
             svg.append(line, hit);
-            indicator.append(svg);
+            head.append(svg);
         }
         if (settings.presence) {
             dotEl = document.createElement("span");
@@ -534,52 +597,22 @@ export function attachRankAvatar(image, options = {}) {
             dotEl.setAttribute("role", "button");
             updateDot();
             wireHit(dotEl, "status");
-            indicator.append(dotEl);
+            head.append(dotEl);
         }
         overlay.append(indicator);
-        bar = document.createElement("div");
-        bar.id = id + "-bar";
-        bar.className = "presence-bar";
-        bar.setAttribute("role", "tooltip");
-        bar.hidden = true;
-        barBadge = document.createElement("span");
-        barBadge.className = "presence-bar-badge";
-        barText = document.createElement("span");
-        barText.className = "presence-bar-text";
-        bar.append(barBadge, barText);
-        listen(bar, "pointerenter", () => window.clearTimeout(barTimer));
-        listen(bar, "pointerleave", event => {
-            if (event.pointerType !== "touch") deferHideBar();
-        });
-        listen(bar, "pointerdown", event => {
-            lastPointerType = event.pointerType || "mouse";
-            swallowClick = false;
-            if (lastPointerType === "touch") {
-                lastTouchAt = performance.now();
-                swallowClick = true;
-                if (barSource) activateBar(barSource, barSource === dotEl ? "status" : "rank", "touch");
-            }
-        });
-        listen(bar, "click", event => {
-            event.preventDefault();
-            event.stopPropagation();
-            if (swallowClick) { swallowClick = false; return; }
-            if (barSource) activateBar(barSource, barSource === dotEl ? "status" : "rank", lastPointerType);
-        });
-        document.body.append(bar);
         buildHost();
         listen(document, "pointerdown", event => {
-            if (!overlay?.contains(event.target) && !bar?.contains(event.target)) hideBar();
+            if (!overlay?.contains(event.target)) collapse();
         }, { capture: true });
         listen(document, "keydown", event => {
-            if (event.key === "Escape" && bar && !bar.hidden) {
+            if (event.key === "Escape" && expanded) {
                 event.preventDefault();
                 event.stopPropagation();
-                hideBar();
+                collapse();
             }
         });
         listen(document, "focusin", event => {
-            if (bar && !bar.hidden && !overlay?.contains(event.target) && !bar.contains(event.target)) hideBar();
+            if (expanded && !overlay?.contains(event.target)) collapse();
         });
         refresh();
     };
