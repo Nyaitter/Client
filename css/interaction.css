@@ -1800,14 +1800,9 @@ button.dm-reply-reference:focus-visible {
 }
 
 .post-content a,
-.user-me a {
-    color: var(--primary-color);
-    text-decoration: none;
-}
-
-/* 通知の本文中のリンクは、未読行の薄い地の上でも読める濃さにする。 */
+.user-me a,
 .notification-item-content a {
-    color: var(--primary-text-color);
+    color: var(--primary-color);
     text-decoration: none;
 }
 
@@ -2001,7 +1996,7 @@ button.dm-reply-reference:focus-visible {
     padding: 0;
     font-size: 0.82rem;
     font-weight: 700;
-    color: var(--primary-text-color);
+    color: var(--primary-color);
     cursor: pointer;
 }
 
