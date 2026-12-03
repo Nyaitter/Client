@@ -5,6 +5,15 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 const instances = new WeakMap();
 let nextId = 0;
 
+// 点の状態色（CSS の .presence-dot[data-state] と同じ値）。
+const STATUS_COLORS = Object.freeze({
+    online: '#3ba55d',
+    afk: '#eab308',
+    offline: '#80848e',
+    private: '#80848e',
+    dnd: '#ed4245',
+});
+
 function portalScale(element) {
     if (typeof element.currentCSSZoom === "number") return element.currentCSSZoom || 1;
     let scale = 1;
@@ -47,6 +56,7 @@ export function attachRankAvatar(image, options = {}) {
     let controller = null;
     let popupController = null;
     let barTimer = 0;
+    let barCloseTimer = 0;
     let destroyed = false;
     let entries = [];
     let paths = [];
@@ -63,14 +73,25 @@ export function attachRankAvatar(image, options = {}) {
 
     const hideBar = () => {
         window.clearTimeout(barTimer);
-        if (bar) bar.hidden = true;
         barSource = null;
         barView = null;
         barTouch = false;
         swallowClick = false;
         if (dotEl) dotEl.style.background = "";
+        if (ringSvg && entries[0]) ringSvg.style.color = entries[0].color;
         for (const path of paths) path.removeAttribute("aria-describedby");
         untrackPopups();
+        if (!bar || bar.hidden) return;
+        // 閉じるときも点へ縮むアニメーションを挟んでから隠す。
+        bar.classList.remove("bar-grow");
+        bar.classList.add("bar-shrink");
+        window.clearTimeout(barCloseTimer);
+        barCloseTimer = window.setTimeout(() => {
+            if (bar) {
+                bar.hidden = true;
+                bar.classList.remove("bar-shrink");
+            }
+        }, 160);
     };
 
     const deferHideBar = () => {
@@ -97,34 +118,27 @@ export function attachRankAvatar(image, options = {}) {
         return null;
     };
 
-    // バーは body 直下に置き、アイコン部分をインジケータへ重ねて横へ伸ばす。
-    // 右へ伸ばして画面端からはみ出す場合は、アイコンを右端にして左へ伸ばす。
+    // バーは body 直下に置き、アイコン部分をインジケータへ重ねて右へ伸ばす。
+    // 画面端でも反転や寄せはせず、点の位置からそのまま出す。
     const positionBar = () => {
         if (!bar || bar.hidden || !overlay) return;
         const ind = overlay.querySelector(".presence-indicator");
         if (!ind) return;
         const rect = ind.getBoundingClientRect();
-        const viewport = window.visualViewport;
-        const left = viewport?.offsetLeft || 0;
-        const top = viewport?.offsetTop || 0;
-        const width = viewport?.width || window.innerWidth;
-        const height = viewport?.height || window.innerHeight;
         const scale = portalScale(bar);
         bar.style.zIndex = String(Math.max(2100, (contextZ() ?? 0) + 1));
         barBadge.style.width = (rect.width / scale) + "px";
         barBadge.style.height = (rect.height / scale) + "px";
-        bar.classList.remove("flipped");
         bar.style.left = "0px";
         bar.style.top = "0px";
-        const barWidth = bar.offsetWidth;
-        const flipped = rect.left + barWidth > left + width - 8 && rect.right - barWidth >= left + 8;
-        bar.classList.toggle("flipped", flipped);
         const badgeRect = barBadge.getBoundingClientRect();
         const barRect = bar.getBoundingClientRect();
-        const dx = flipped ? rect.right - badgeRect.right : rect.left - badgeRect.left;
+        const dx = rect.left - badgeRect.left;
         const dy = (rect.top + rect.height / 2) - (badgeRect.top + badgeRect.height / 2);
-        bar.style.left = (Math.max(left + 8, Math.min(barRect.left + dx, left + width - barRect.width - 8)) / scale) + "px";
-        bar.style.top = (Math.max(top + 8, Math.min(barRect.top + dy, top + height - barRect.height - 8)) / scale) + "px";
+        bar.style.left = ((barRect.left + dx) / scale) + "px";
+        bar.style.top = ((barRect.top + dy) / scale) + "px";
+        // 伸びるアニメーションの起点は、バー内のアイコン（点）の中心にする。
+        bar.style.transformOrigin = `${(badgeRect.left + badgeRect.width / 2 - barRect.left) / scale}px 50%`;
     };
 
     const repositionBar = () => {
@@ -166,26 +180,40 @@ export function attachRankAvatar(image, options = {}) {
         barBadge.append(clone);
     };
 
-    // バーの表示内容はステータスとランクの2面で、点の色が表示中の面を示す。
+    // バーの表示内容はステータスとランクの2面で、表示中の面の色が点に、
+    // もう一方の色がサークルに移る。
     const applyBarView = () => {
         const entry = entries[0] || null;
         barText.textContent = barView === "rank" && entry ? entry.label : presenceLines().join(" ");
         if (dotEl) dotEl.style.background = barView === "rank" && entry ? entry.color : "";
+        if (ringSvg && entry) {
+            const statusColor = STATUS_COLORS[settings.presence?.state];
+            ringSvg.style.color = barView === "rank" && statusColor ? statusColor : entry.color;
+        }
         fillBadge();
     };
 
     const showBar = (anchor, view, viaTouch = false) => {
         if (!bar || !overlay || overlay.style.display === "none") return;
         window.clearTimeout(barTimer);
+        window.clearTimeout(barCloseTimer);
+        const wasHidden = bar.hidden;
         barSource = anchor;
         barTouch = viaTouch;
         barView = view;
         applyBarView();
         bar.hidden = false;
+        bar.classList.remove("bar-shrink");
         for (const path of paths) path.removeAttribute("aria-describedby");
         anchor.setAttribute("aria-describedby", bar.id);
         trackPopups();
         positionBar();
+        if (wasHidden) {
+            // 開くときだけ、点から右へ伸びるアニメーションを張る。
+            bar.classList.remove("bar-grow");
+            void bar.offsetWidth;
+            bar.classList.add("bar-grow");
+        }
     };
 
     // 押下時の扱い: 開いていれば面を切り替え、面が1つだけなら閉じる。
@@ -380,6 +408,7 @@ export function attachRankAvatar(image, options = {}) {
         controller = null;
         untrackPopups();
         window.clearTimeout(barTimer);
+        window.clearTimeout(barCloseTimer);
         bar?.remove();
         bar = null;
         barBadge = null;
@@ -394,6 +423,7 @@ export function attachRankAvatar(image, options = {}) {
     };
 
     let dotEl = null;
+    let ringSvg = null;
 
     const updateDot = () => {
         if (!dotEl) return;
@@ -407,6 +437,7 @@ export function attachRankAvatar(image, options = {}) {
     const render = () => {
         clear();
         dotEl = null;
+        ringSvg = null;
         entries = settings.enabled === true && settings.isSelf === false
             ? [getRankAppearance("trust", settings.ranks?.trust)].filter(Boolean)
             : [];
@@ -478,6 +509,7 @@ export function attachRankAvatar(image, options = {}) {
             svg.setAttribute("viewBox", "0 0 36 36");
             svg.setAttribute("class", "presence-ring");
             svg.style.color = entry.color;
+            ringSvg = svg;
             const line = document.createElementNS(SVG_NS, "circle");
             line.setAttribute("cx", "18");
             line.setAttribute("cy", "18");

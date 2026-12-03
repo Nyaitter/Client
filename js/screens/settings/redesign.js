@@ -30,10 +30,10 @@ export function rebuildSettings(root) {
     move('.settings-ng-words', 'filters');
     move('.settings-community-notes', 'filters');
     const displayRanksNode = form.querySelector('#settings-display-ranks');
-    const rankDisplayNode = form.querySelector('.settings-rank-display');
+    const presenceNode = form.querySelector('.settings-presence');
     if (displayRanksNode) {
-        if (rankDisplayNode) rankDisplayNode.after(displayRanksNode);
-        else panel('ui').append(displayRanksNode);
+        if (presenceNode) presenceNode.after(displayRanksNode);
+        else panel('profile').append(displayRanksNode);
     }
     move('.settings-data-saver', 'connection');
     const usage = document.createElement('section');
