@@ -17,7 +17,7 @@
     --l-bg-color: #f9f9f9;
     --l-main-bg-color: #ffffff;
     --l-pg-bg-color: rgba(255, 255, 255, 0.85); /* ページヘッダーなど */
-    --l-emoji-bg-color: none;
+    --l-emoji-filter: none;
     --l-text-color: #0f1419;
     --l-secondary-text-color: #536471;
     --l-loading-color: rgba(255, 255, 255, 0.7);
@@ -34,7 +34,7 @@
     --d-bg-color: #18191d;
     --d-main-bg-color: #1c1d21;
     --d-pg-bg-color: rgb(33 35 41 / 85%);
-    --d-emoji-bg-color: #e8eaed;
+    --d-emoji-filter: invert(1) hue-rotate(180deg);
     --d-text-color: #ffffff;
     --d-secondary-text-color: #8b98a5;
     --d-loading-color: rgba(0, 0, 0, 0.7);
@@ -51,7 +51,7 @@
     --bg-color: var(--l-bg-color);
     --main-bg-color: var(--l-main-bg-color);
     --pg-bg-color: var(--l-pg-bg-color);
-    --emoji-bg-color: var(--l-emoji-bg-color);
+    --emoji-filter: var(--l-emoji-filter);
     --text-color: var(--l-text-color);
     --secondary-text-color: var(--l-secondary-text-color);
     --loading-color: var(--l-loading-color);
@@ -105,7 +105,7 @@ body.light,
     --bg-color: var(--l-bg-color);
     --main-bg-color: var(--l-main-bg-color);
     --pg-bg-color: var(--l-pg-bg-color);
-    --emoji-bg-color: var(--l-emoji-bg-color);
+    --emoji-filter: var(--l-emoji-filter);
     --text-color: var(--l-text-color);
     --secondary-text-color: var(--l-secondary-text-color);
     --loading-color: var(--l-loading-color);
@@ -125,7 +125,7 @@ body.dark,
     --bg-color: var(--d-bg-color);
     --main-bg-color: var(--d-main-bg-color);
     --pg-bg-color: var(--d-pg-bg-color);
-    --emoji-bg-color: var(--d-emoji-bg-color);
+    --emoji-filter: var(--d-emoji-filter);
     --text-color: var(--d-text-color);
     --secondary-text-color: var(--d-secondary-text-color);
     --loading-color: var(--d-loading-color);
