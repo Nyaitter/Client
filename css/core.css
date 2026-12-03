@@ -129,7 +129,7 @@ img.emoji {
 }
 
 .nyaitter-emoji {
-    background-color: var(--emoji-bg-color);
+    filter: var(--emoji-filter);
 }
 
 .attachment-button,
