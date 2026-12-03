@@ -39,7 +39,7 @@
     top: var(--page-header-height, 62px);
     background-color: var(--pg-bg-color);
     backdrop-filter: blur(12px);
-    z-index: 9;
+    z-index: 100;
     border-bottom: 1px solid var(--border-color);
     overflow-x: auto;
     overflow-y: hidden;
@@ -73,7 +73,7 @@
 .new-posts-indicator {
     position: sticky;
     top: calc(var(--page-header-height, 62px) + 50px); /* ヘッダー + タブの高さ */
-    z-index: 9; /* ポストフォームより手前に表示 */
+    z-index: 100; /* ポストフォームより手前に表示 */
     text-align: center;
     padding-bottom: 0.5rem; /* ボタンの下に少し余白 */
     margin-bottom: -2.5rem; /* ボタンの高さ分、下の要素との距離を詰める */

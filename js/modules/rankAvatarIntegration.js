@@ -91,14 +91,17 @@ function syncImage(image, record) {
         record.unsubscribe = subscribePresence(id, presence => record.handle?.setPresence(presence));
     }
     const ranks = ranksEnabled ? ranksFromImage(image) : {};
-    const signature = JSON.stringify([id, ranks, ranksEnabled]);
+    // プロフィール画面のヒーローアイコンは常時拡張にする。モーフ中は要素が
+    // ヘッダーの外へ移動するため、置き場所ではなくヒーロー用の印で判定する。
+    const alwaysExpanded = image.classList.contains('profile-hero-avatar');
+    const signature = JSON.stringify([id, ranks, ranksEnabled, alwaysExpanded]);
     if (!record.handle || record.signature !== signature) {
         const container = image.closest('.dm-message-container, .call-person, .call-message');
         const candidate = image.closest('a[href], button');
         const focusTarget = candidate && !candidate.closest('[aria-hidden="true"]')
             ? candidate : container?.querySelector('.dm-user-name[href]') || container;
         const options = {
-            enabled: ranksEnabled, ranks, focusTarget,
+            enabled: ranksEnabled, ranks, focusTarget, alwaysExpanded,
             label: t('rankavatarintegration.user_rank_label', { id }),
             presence: getPresenceSnapshot(id),
         };

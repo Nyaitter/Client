@@ -428,7 +428,7 @@ em-emoji-picker {
     backdrop-filter: blur(12px);
     padding: 1rem;
     border-bottom: 1px solid var(--border-color);
-    z-index: 10;
+    z-index: 100;
 }
 
 .header-with-back-button {
