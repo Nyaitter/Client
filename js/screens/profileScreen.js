@@ -19,6 +19,7 @@ import {
     getProfilePostPageCache,
     getUserPageCache,
     invalidateProfileTabPageCache,
+    invalidateUserProfilePageCaches,
     invalidateTimelinePageCache,
     invalidateDmCaches,
     userIdListIncludes,
@@ -1201,6 +1202,7 @@ export function openProfileMenu(targetUser, triggerElement) {
                 });
                 updateAccountData(getCurrentUser());
                 invalidateTimelinePageCache();
+                invalidateUserProfilePageCaches(targetUser.id);
                 invalidateDmCaches();
                 getPublicProfileCache().clear();
                 menu.remove();
