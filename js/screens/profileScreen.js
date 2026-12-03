@@ -820,7 +820,7 @@ export async function loadProfileTabContent(user, subpage, options = {}) {
     contentDiv.innerHTML = '';
 
     const isFollowListActive =
-        subpage === 'following' || subpage === 'followers';
+        subpage === 'following' || subpage === 'followers' || subpage === 'friends';
 
     profileHeader.classList.toggle('hidden', isFollowListActive);
     profileTabs.classList.toggle('hidden', isFollowListActive);
@@ -849,6 +849,7 @@ export async function loadProfileTabContent(user, subpage, options = {}) {
             <div class="profile-sub-tabs nui-tabs" data-nui="tabs">
                 <button class="tab-button nui-tab ${subpage === 'following' ? 'active is-active' : ''}" data-sub-tab="following">${t('timeline.tab.following')}</button>
                 <button class="tab-button nui-tab ${subpage === 'followers' ? 'active is-active' : ''}" data-sub-tab="followers">${t('profile.followers_label')}</button>
+                <button class="tab-button nui-tab ${subpage === 'friends' ? 'active is-active' : ''}" data-sub-tab="friends">${t('timeline.tab.friends')}</button>
             </div>`;
 
         DOM.pageHeader.parentNode.insertBefore(
@@ -945,6 +946,20 @@ export async function loadProfileTabContent(user, subpage, options = {}) {
                     userId: user.id,
                     pageCache: getUserPageCache(
                         `${getCurrentUser()?.id ?? 'guest'}:profile-users:${user.id}:followers`,
+                    ),
+                    signal,
+                });
+                break;
+            case 'friends':
+                if (user.visibility?.friends !== 'public') {
+                    contentDiv.innerHTML =
+                        `<p class="nui-empty-text" style="padding: 2rem; text-align:center;">${t('profile.friends_private')}</p>`;
+                    break;
+                }
+                await loadUsersWithPagination(contentDiv, 'friends', {
+                    userId: user.id,
+                    pageCache: getUserPageCache(
+                        `${getCurrentUser()?.id ?? 'guest'}:profile-users:${user.id}:friends`,
                     ),
                     signal,
                 });
