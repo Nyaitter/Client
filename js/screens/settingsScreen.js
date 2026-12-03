@@ -538,6 +538,17 @@ export async function showSettingsScreen(
                     <input type="file" id="setting-icon-input" accept="image/*" class="hidden">
                     <input type="file" id="setting-header-input" accept="image/*" class="hidden">
                     <div id="settings-post-badges"></div>
+                    <fieldset class="nui-card settings-presence"><legend>${t('settings.presence')}</legend>
+                        <label for="setting-presence-status">${t('settings.presence_status')}</label>
+                        <select id="setting-presence-status" class="settings-select nui-input">
+                            <option value="online" ${getCurrentUser().settings?.presence_status === 'online' || !getCurrentUser().settings?.presence_status ? 'selected' : ''}>${t('presence.online')}</option>
+                            <option value="afk" ${getCurrentUser().settings?.presence_status === 'afk' ? 'selected' : ''}>${t('presence.afk')}</option>
+                            <option value="dnd" ${getCurrentUser().settings?.presence_status === 'dnd' ? 'selected' : ''}>${t('presence.dnd')}</option>
+                            <option value="private" ${getCurrentUser().settings?.presence_status === 'private' ? 'selected' : ''}>${t('presence.private')}</option>
+                        </select>
+                        <label for="setting-presence-text">${t('settings.presence_text')}</label>
+                        <input type="text" id="setting-presence-text" class="nui-input" data-server-input-limit="presence_text_length" value="${escapeHTML(getCurrentUser().settings?.presence_text || '')}">
+                    </fieldset>
                 </section>
                 <section class="nui-section settings-group-panel" data-settings-panel="privacy" hidden>
                     <fieldset class="nui-card"><legend>${t('settings.profile.visibility')}</legend>
@@ -633,17 +644,6 @@ export async function showSettingsScreen(
                     <fieldset class="nui-card settings-rank-display"><legend>${t('settings.rank')}</legend>
                         <label><input type="checkbox" id="setting-show-ranks" ${getCurrentUser().settings?.show_ranks !== false ? 'checked' : ''}> ${t('settings.show_ranks')}</label>
                         <p class="settings-help-text nui-help-text">${t('settings.show_ranks.help')}</p>
-                    </fieldset>
-                    <fieldset class="nui-card settings-presence"><legend>${t('settings.presence')}</legend>
-                        <label for="setting-presence-status">${t('settings.presence_status')}</label>
-                        <select id="setting-presence-status" class="settings-select nui-input">
-                            <option value="online" ${getCurrentUser().settings?.presence_status === 'online' || !getCurrentUser().settings?.presence_status ? 'selected' : ''}>${t('presence.online')}</option>
-                            <option value="afk" ${getCurrentUser().settings?.presence_status === 'afk' ? 'selected' : ''}>${t('presence.afk')}</option>
-                            <option value="dnd" ${getCurrentUser().settings?.presence_status === 'dnd' ? 'selected' : ''}>${t('presence.dnd')}</option>
-                            <option value="private" ${getCurrentUser().settings?.presence_status === 'private' ? 'selected' : ''}>${t('presence.private')}</option>
-                        </select>
-                        <label for="setting-presence-text">${t('settings.presence_text')}</label>
-                        <input type="text" id="setting-presence-text" class="nui-input" data-server-input-limit="presence_text_length" value="${escapeHTML(getCurrentUser().settings?.presence_text || '')}">
                     </fieldset>
                     <label for="setting-theme">${t('settings.theme')}</label>
                     <select id="setting-theme" class="settings-select nui-input">
@@ -2373,7 +2373,7 @@ export async function showSettingsScreen(
         if (activeGroup === 'status') {
             void loadSettingsStatus();
         }
-        if (activeGroup === 'ui') {
+        if (activeGroup === 'profile') {
             void loadSettingsDisplayRanks();
         }
     };
