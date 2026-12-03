@@ -69,7 +69,8 @@ function syncImage(image, record) {
     }
     const current = getCurrentUser();
     const ranksEnabled = (preference ?? current?.settings?.show_ranks) !== false;
-    const eligible = id !== null && !image.closest('.profile-morph-anchor');
+    // ボタンとして使うアイコンには付けない。
+    const eligible = id !== null && !image.closest('.profile-morph-anchor') && !image.closest('button');
     if (!eligible) {
         record.unsubscribe?.();
         record.unsubscribe = null;

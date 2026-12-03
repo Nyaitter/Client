@@ -51,6 +51,9 @@ export function attachRankAvatar(image, options = {}) {
     let hideTimer = 0;
     let hideDueAt = 0;
     let collapseTimer = 0;
+    let closing = false;
+    let hoverArmed = true;
+    let closePointerInside = false;
     let switchTimer = 0;
     let expandedHost = null;
     let expandedImgW = 0;
@@ -85,6 +88,9 @@ export function attachRankAvatar(image, options = {}) {
     const collapse = (instant = false, force = false) => {
         // 常時拡張のインジケータは閉じない（作り直しのときだけ force で畳む）。
         if (settings.alwaysExpanded && !force) return;
+        // 閉じるアニメーションの最中に別の閉じる要求が来ても、即時終了させず
+        // 進行中の遷移を最後まで見せる（即時クローズの要求だけは割り込む）。
+        if (closing && !instant) return;
         window.clearTimeout(hideTimer);
         hideDueAt = 0;
         window.clearTimeout(collapseTimer);
@@ -103,6 +109,11 @@ export function attachRankAvatar(image, options = {}) {
         }
         const finish = () => {
             if (!indicatorEl) return;
+            closing = false;
+            // ポインタが乗ったまま閉じた場合は、ポインタが離れるまでホバーで
+            // 開き直さない（閉じる際の形の変化で enter が発火して再展開するため）。
+            if (closePointerInside) hoverArmed = false;
+            closePointerInside = false;
             // 遷移を止めてから形を戻す。遷移が有効なまま戻すと、戻した形への
             // 遷移が新たに走り、閉じる途中で形が伸びて見える。
             indicatorEl.classList.add("no-anim");
@@ -110,6 +121,9 @@ export function attachRankAvatar(image, options = {}) {
             for (const prop of ["width", "height", "left", "right", "top", "pointerEvents"]) indicatorEl.style[prop] = "";
             void indicatorEl.offsetWidth;
             indicatorEl.classList.remove("no-anim");
+            for (const el of [dotEl, ringHitEl, textEl]) {
+                if (el) el.style.pointerEvents = "";
+            }
             expandFlipped = false;
             baseGeom = null;
             expandedHost = null;
@@ -121,10 +135,16 @@ export function attachRankAvatar(image, options = {}) {
             return;
         }
         expanded = false;
-        // 閉じる間は下の要素へ押下を通す。
-        indicatorEl.style.pointerEvents = "none";
+        // 閉じ始める時点でポインタが乗っているかを記録する（閉じる間は
+        // pointer-events を切るため、終了時には :hover で判定できない）。
+        closePointerInside = indicatorEl.matches(":hover");
+        // 閉じる間は下の要素へ押下を通す（点とサークルの当たり要素も含める）。
+        for (const el of [indicatorEl, dotEl, ringHitEl, textEl]) {
+            if (el) el.style.pointerEvents = "none";
+        }
         // 幅だけを元の大きさへ戻し、点とサークルの大きさと位置は保つ。
         indicatorEl.style.width = baseGeom.w + "px";
+        closing = true;
         collapseTimer = window.setTimeout(finish, 200);
     };
 
@@ -190,6 +210,8 @@ export function attachRankAvatar(image, options = {}) {
         window.clearTimeout(hideTimer);
         hideDueAt = 0;
         window.clearTimeout(collapseTimer);
+        closing = false;
+        closePointerInside = false;
         const wasExpanded = expanded;
         expandSource = anchor;
         expandView = view;
@@ -199,6 +221,9 @@ export function attachRankAvatar(image, options = {}) {
         if (instant) indicatorEl.classList.add("no-anim");
         if (!wasExpanded) {
             indicatorEl.style.pointerEvents = "";
+            for (const el of [dotEl, ringHitEl, textEl]) {
+                if (el) el.style.pointerEvents = "";
+            }
             indicatorEl.classList.remove("switching");
             if (!baseGeom) {
                 baseGeom = {
@@ -550,6 +575,7 @@ export function attachRankAvatar(image, options = {}) {
         });
         listen(indicator, "pointerleave", () => {
             followPin = null;
+            hoverArmed = true;
             deferCollapse();
         });
         // 拡張部分（テキスト側）の押下は、開いた側の操作として面を切り替える。
@@ -576,6 +602,7 @@ export function attachRankAvatar(image, options = {}) {
             const index = paths.length;
             el.setAttribute("tabindex", index === 0 ? "0" : "-1");
             listen(el, "pointerdown", event => {
+                hoverArmed = true;
                 lastPointerType = event.pointerType || "mouse";
                 swallowClick = false;
                 if (lastPointerType === "touch") {
@@ -594,9 +621,10 @@ export function attachRankAvatar(image, options = {}) {
             listen(el, "pointerenter", event => {
                 if (event.pointerType === "touch") return;
                 if (expanded) followTo(ownView, el);
-                else expand(el, ownView, false);
+                else if (!closing && hoverArmed) expand(el, ownView, false);
             });
             listen(el, "pointerleave", event => {
+                hoverArmed = true;
                 if (event.pointerType === "touch") return;
                 if (document.activeElement !== el) deferCollapse();
             });
@@ -664,17 +692,17 @@ export function attachRankAvatar(image, options = {}) {
         overlay.append(indicator);
         buildHost();
         listen(document, "pointerdown", event => {
-            if (!overlay?.contains(event.target)) collapse(true);
+            if (!overlay?.contains(event.target)) collapse();
         }, { capture: true });
         listen(document, "keydown", event => {
             if (event.key === "Escape" && expanded) {
                 event.preventDefault();
                 event.stopPropagation();
-                collapse(true);
+                collapse();
             }
         });
         listen(document, "focusin", event => {
-            if (expanded && !overlay?.contains(event.target)) collapse(true);
+            if (expanded && !overlay?.contains(event.target)) collapse();
         });
         refresh();
     };
