@@ -11,7 +11,6 @@ import { updateNavAndSidebars } from '../modules/sidebar.js';
 import { createViewportObserver } from '../utils/viewport.js';
 import { getNotificationsPerPage, setupTimelinePullToRefresh } from '../modules/theme.js';
 import { showLoading, showAppAlert, showAppConfirm, escapeHTML, getUserIconUrl } from '../utils/helpers.js';
-import { rankAvatarAttributes } from '../modules/rankAvatarIntegration.js';
 import { getActiveScreenContext, showScreenCompat } from '../screenManager.js';
 
 
@@ -289,7 +288,7 @@ function createNotificationAvatar(notification) {
     const icon = getNotificationTypeIcon(notification.type);
     if (from && Number.isInteger(Number(from.id))) {
         wrap.innerHTML = `
-            <img ${rankAvatarAttributes(from)} src="${escapeHTML(getUserIconUrl(from))}" class="notification-avatar nui-avatar" alt="">
+            <img src="${escapeHTML(getUserIconUrl(from))}" class="notification-avatar nui-avatar" alt="">
             <span class="notification-type-badge" data-type="${type}">${icon}</span>
         `;
     } else {
