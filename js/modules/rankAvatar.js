@@ -14,7 +14,7 @@ const STATUS_COLORS = Object.freeze({
     dnd: '#ed4245',
 });
 
-// ランク取得や本人判定は呼出元で行い、公開してよいIDだけを渡す。
+// ランク取得は呼出元で行い、公開してよいIDだけを渡す。
 export function attachRankAvatar(image, options = {}) {
     if (!image || image.tagName !== "IMG") throw new TypeError(t('rankavatar.image_required'));
     const previous = instances.get(image);
@@ -25,7 +25,7 @@ export function attachRankAvatar(image, options = {}) {
 
     const document = image.ownerDocument;
     const window = document.defaultView;
-    let settings = { enabled: false, isSelf: true, ranks: null, focusTarget: null, ...options };
+    let settings = { enabled: false, ranks: null, focusTarget: null, ...options };
     let overlay = null;
     let host = null;
     let hostMode = null;
@@ -81,7 +81,7 @@ export function attachRankAvatar(image, options = {}) {
         }
         const finish = () => {
             if (!indicatorEl) return;
-            indicatorEl.classList.remove("expanded", "flipped", "measuring", "no-anim");
+            indicatorEl.classList.remove("expanded", "flipped", "no-anim");
             for (const prop of ["width", "height", "left", "right", "top"]) indicatorEl.style[prop] = "";
             expandFlipped = false;
             baseGeom = null;
@@ -111,15 +111,21 @@ export function attachRankAvatar(image, options = {}) {
         }, 150);
     };
 
-    // 拡張後の幅を測る。テキストを含めた自然な幅を、レイアウトpxと画面pxで返す。
+    // 拡張後の幅を測る。表示中の要素の遷移を止めずに測るため、画面外の複製で測る。
+    // 複製はインジケータのレイヤー内に置く（統合側の監視が無視する範囲のため、測定が再同期を起こさない）。
     const measureFullWidth = () => {
-        indicatorEl.classList.add("measuring");
-        indicatorEl.style.width = "max-content";
+        const probe = indicatorEl.cloneNode(true);
+        probe.style.position = "fixed";
+        probe.style.left = "-9999px";
+        probe.style.top = "0";
+        probe.style.visibility = "hidden";
+        probe.style.transition = "none";
+        probe.style.width = "max-content";
+        (indicatorEl.parentElement || document.body).append(probe);
         // 端数の切り捨てでテキストが省略されないよう、幅に少し余裕を持たせる。
-        const layout = indicatorEl.offsetWidth + 2;
-        const rect = indicatorEl.getBoundingClientRect().width;
-        indicatorEl.style.width = "";
-        indicatorEl.classList.remove("measuring");
+        const layout = probe.offsetWidth + 2;
+        const rect = probe.getBoundingClientRect().width;
+        probe.remove();
         return { layout, rect };
     };
 
@@ -456,7 +462,7 @@ export function attachRankAvatar(image, options = {}) {
         clear();
         dotEl = null;
         ringSvg = null;
-        entries = settings.enabled === true && settings.isSelf === false
+        entries = settings.enabled === true
             ? [getRankAppearance("trust", settings.ranks?.trust)].filter(Boolean)
             : [];
         if (!entries.length && !settings.presence) return;

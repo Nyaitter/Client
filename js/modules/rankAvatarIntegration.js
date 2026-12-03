@@ -68,7 +68,6 @@ function syncImage(image, record) {
         users.get(id).add(image);
     }
     const current = getCurrentUser();
-    const viewer = userId(current?.id);
     const ranksEnabled = (preference ?? current?.settings?.show_ranks) !== false;
     const eligible = id !== null && !image.closest('.profile-morph-anchor');
     if (!eligible) {
@@ -91,16 +90,15 @@ function syncImage(image, record) {
         record.presenceFor = id;
         record.unsubscribe = subscribePresence(id, presence => record.handle?.setPresence(presence));
     }
-    const isSelf = id === viewer;
-    const ranks = ranksEnabled && !isSelf ? ranksFromImage(image) : {};
-    const signature = JSON.stringify([id, ranks, isSelf, ranksEnabled]);
+    const ranks = ranksEnabled ? ranksFromImage(image) : {};
+    const signature = JSON.stringify([id, ranks, ranksEnabled]);
     if (!record.handle || record.signature !== signature) {
         const container = image.closest('.dm-message-container, .call-person, .call-message');
         const candidate = image.closest('a[href], button');
         const focusTarget = candidate && !candidate.closest('[aria-hidden="true"]')
             ? candidate : container?.querySelector('.dm-user-name[href]') || container;
         const options = {
-            enabled: ranksEnabled, isSelf, ranks, focusTarget,
+            enabled: ranksEnabled, ranks, focusTarget,
             label: t('rankavatarintegration.user_rank_label', { id }),
             presence: getPresenceSnapshot(id),
         };
