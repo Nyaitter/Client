@@ -8,7 +8,7 @@ let bound = false;
 let boundToggle = null;
 let boundCheckButton = null;
 let boundVersionTabs = null;
-let versionTab = 'all';
+let versionTab = 'stable';
 let loadInFlight = null;
 let napPage = null;
 let switching = false;
@@ -290,8 +290,8 @@ async function switchToVersion(entry) {
 }
 
 function versionTabEntries(entries) {
-    if (versionTab === 'stable') return entries.filter((entry) => !entry.tag);
-    if (versionTab === 'unstable') return entries.filter((entry) => !!entry.tag);
+    if (versionTab === 'stable') return entries.filter((entry) => !entry.tag && !entry.deprecated);
+    if (versionTab === 'unstable') return entries.filter((entry) => !!entry.tag && !entry.deprecated);
     return [...entries];
 }
 

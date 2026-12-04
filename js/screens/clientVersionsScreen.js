@@ -24,9 +24,9 @@ export async function showClientVersionsScreen(showScreenFn) {
                 <label><input type="checkbox" id="settings-client-always-latest"> ${t('settings.client.always_latest')}</label>
             </div>
             <div class="settings-client-tabs nui-tabs" role="tablist" data-nui="tabs">
-                <button type="button" class="tab-button nui-tab" data-client-version-tab="stable" role="tab" aria-selected="false">Stable</button>
+                <button type="button" class="tab-button nui-tab active is-active" data-client-version-tab="stable" role="tab" aria-selected="true">Stable</button>
                 <button type="button" class="tab-button nui-tab" data-client-version-tab="unstable" role="tab" aria-selected="false">Unstable</button>
-                <button type="button" class="tab-button nui-tab active is-active" data-client-version-tab="all" role="tab" aria-selected="true">All</button>
+                <button type="button" class="tab-button nui-tab" data-client-version-tab="all" role="tab" aria-selected="false">All</button>
             </div>
             <ul id="settings-client-versions" class="settings-client-version-list nui-list nui-list--flush"></ul>
             <p id="settings-client-status" class="settings-help-text nui-help-text" role="status" aria-live="polite"></p>
