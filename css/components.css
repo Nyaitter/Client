@@ -2321,26 +2321,31 @@ span.poll-attachment-preview {
 }
 
 .hub-tabs {
-    display: flex;
     margin-top: 1rem;
-    border-bottom: 1px solid var(--border-color);
 }
 
-.hub-tabs .tab-button {
-    flex: 0 1 auto;
-    min-width: 6rem;
-}
-
-.hub-sort-tabs {
-    display: flex;
-    border-bottom: 1px solid var(--border-color);
-}
-
+.hub-tabs .tab-button,
 .hub-sort-tabs .tab-button {
-    flex: 0 1 auto;
-    min-width: 5rem;
-    padding: 0.7rem 0.8rem;
-    font-size: 0.9rem;
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+[data-nyaitter-ui='nui'] .hub-tabs.nui-tabs,
+[data-nyaitter-ui='nui'] .hub-sort-tabs.nui-tabs {
+    flex-wrap: nowrap;
+    gap: 0;
+}
+
+[data-nyaitter-ui='nui'] .hub-tabs .tab-button.nui-tab.active::after,
+[data-nyaitter-ui='nui'] .hub-sort-tabs .tab-button.nui-tab.active::after {
+    display: none;
+}
+
+[data-nyaitter-ui='nui'] .hub-tabs .tab-button.nui-tab,
+[data-nyaitter-ui='nui'] .hub-sort-tabs .tab-button.nui-tab {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 0.75rem 1rem;
 }
 
 .hub-cards {

@@ -7,6 +7,8 @@ const PAGE_SIZE = 20;
 let bound = false;
 let boundToggle = null;
 let boundCheckButton = null;
+let boundVersionTabs = null;
+let versionTab = 'all';
 let loadInFlight = null;
 let napPage = null;
 let switching = false;
@@ -287,6 +289,33 @@ async function switchToVersion(entry) {
     }
 }
 
+function versionTabEntries(entries) {
+    if (versionTab === 'stable') return entries.filter((entry) => !entry.tag);
+    if (versionTab === 'unstable') return entries.filter((entry) => !!entry.tag);
+    return [...entries];
+}
+
+function syncVersionTabButtons() {
+    document.querySelectorAll('[data-client-version-tab]').forEach((button) => {
+        const active = button.dataset.clientVersionTab === versionTab;
+        button.classList.toggle('active', active);
+        button.classList.toggle('is-active', active);
+        button.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+}
+
+function refreshVersionList() {
+    const list = document.getElementById('settings-client-versions');
+    if (!list || !listView) return;
+    listView.ordered = versionTabEntries(listView.entries);
+    listView.rendered = 0;
+    list.textContent = '';
+    appendVersionRows();
+    const currentIndex = listView.ordered.findIndex((entry) => entry === listView.currentEntry);
+    while (currentIndex >= listView.rendered) appendVersionRows();
+    fillVersionList();
+}
+
 function showListLoading(list) {
     list.textContent = '';
     const item = document.createElement('li');
@@ -380,16 +409,15 @@ async function runLoad({ announce = false } = {}) {
     const formal = entries.filter((entry) => !entry.tag && !entry.deprecated);
     const latestEntry = formal.length ? formal[formal.length - 1] : null;
     listView = {
-        ordered: [...entries].reverse(),
+        entries: [...entries].reverse(),
+        ordered: [],
         latestEntry,
         currentEntry: pickCurrentEntry(entries, currentId),
         supported,
         rendered: 0,
     };
-    list.textContent = '';
-    appendVersionRows();
-    const currentIndex = listView.ordered.findIndex((entry) => entry === listView.currentEntry);
-    while (currentIndex >= listView.rendered) appendVersionRows();
+    syncVersionTabButtons();
+    refreshVersionList();
     if (!list.dataset.autoloadBound) {
         list.dataset.autoloadBound = '1';
         list.addEventListener('scroll', fillVersionList, { passive: true });
@@ -411,6 +439,20 @@ function loadClientVersionList(options) {
 }
 
 export function bindClientSettings() {
+    const versionTabs = document.querySelector('.settings-client-tabs');
+    if (versionTabs && versionTabs !== boundVersionTabs) {
+        boundVersionTabs = versionTabs;
+        syncVersionTabButtons();
+        versionTabs.addEventListener('click', (event) => {
+            const button = event.target instanceof Element
+                ? event.target.closest('[data-client-version-tab]')
+                : null;
+            if (!button || button.dataset.clientVersionTab === versionTab) return;
+            versionTab = button.dataset.clientVersionTab;
+            syncVersionTabButtons();
+            refreshVersionList();
+        });
+    }
     const checkButton = document.getElementById('settings-client-check');
     if (checkButton && checkButton !== boundCheckButton) {
         boundCheckButton = checkButton;
