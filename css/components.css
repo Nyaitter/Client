@@ -2661,10 +2661,48 @@ span.poll-attachment-preview {
     cursor: pointer;
 }
 
-.hub-form-file-list {
+.hub-form-files {
     display: flex;
     flex-direction: column;
-    gap: 0.5rem;
+    gap: 0.35rem;
+}
+
+.hub-form-file-header {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0 calc(1rem + 1px);
+    color: var(--secondary-text-color);
+}
+
+.hub-form-file-header[hidden] {
+    display: none;
+}
+
+.hub-file-header-cell {
+    display: inline-flex;
+    align-items: center;
+}
+
+.hub-file-header-cell svg {
+    width: 18px;
+    height: 18px;
+}
+
+.hub-file-header-preview {
+    width: 34px;
+    flex-shrink: 0;
+    justify-content: center;
+}
+
+.hub-file-header-field {
+    flex: 1;
+    min-width: 0;
+}
+
+.hub-file-header-button {
+    width: 32px;
+    flex-shrink: 0;
 }
 
 .hub-form-file-row {
@@ -2676,6 +2714,7 @@ span.poll-attachment-preview {
 .hub-form-file-row img {
     width: 34px;
     height: 34px;
+    flex-shrink: 0;
     object-fit: contain;
     filter: var(--emoji-filter);
 }

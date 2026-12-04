@@ -226,7 +226,17 @@ function publishHtml() {
                 <input type="file" id="hub-publish-files" class="hidden" accept=".svg,.png,.jpg,.jpeg,.gif,.webp,.zip,image/*,application/zip" multiple>
                 <button type="button" class="nui-button" id="hub-publish-upload">+ アップロード</button>
             </div>
-            <div class="hub-form-file-list" id="hub-publish-rows"></div>
+            <div class="hub-form-files">
+                <div class="hub-form-file-header" id="hub-publish-header" hidden>
+                    <span class="hub-file-header-cell hub-file-header-preview" role="img" title="${t('hub.form.files')}" aria-label="${t('hub.form.files')}">${ICONS.emoji}</span>
+                    <span class="hub-file-header-cell hub-file-header-field" role="img" title="${t('hub.form.emoji_id')}" aria-label="${t('hub.form.emoji_id')}">${ICONS.code}</span>
+                    <span class="hub-file-header-cell hub-file-header-field" role="img" title="${t('hub.form.name')}" aria-label="${t('hub.form.name')}">${ICONS.edit}</span>
+                    <span class="hub-file-header-cell hub-file-header-button"></span>
+                    <span class="hub-file-header-cell hub-file-header-button"></span>
+                    <span class="hub-file-header-cell hub-file-header-button"></span>
+                </div>
+                <div class="hub-form-file-list nui-list" id="hub-publish-rows"></div>
+            </div>
             <p class="hub-form-error hidden" id="hub-publish-error" role="alert"></p>
             <button type="submit" class="settings-primary-button nui-button">${t('hub.form.submit')}</button>
         </form>
@@ -536,8 +546,10 @@ function addPublishRow(blob, fileName, id, name) {
 function renderPublishRows() {
     const list = document.getElementById('hub-publish-rows');
     if (!list) return;
+    const header = document.getElementById('hub-publish-header');
+    if (header) header.hidden = publishRows.length === 0;
     list.innerHTML = publishRows.map((row, index) => `
-        <div class="hub-form-file-row" data-row-index="${index}">
+        <div class="hub-form-file-row nui-list-item" data-nui="list-item" data-row-index="${index}">
             <img ${row.previewUrl ? `src="${row.previewUrl}"` : ''} alt="">
             <input type="text" class="nui-input" data-emoji-id value="${escapeHTML(row.id)}" maxlength="40" aria-label="${t('hub.form.emoji_id')}">
             <input type="text" class="nui-input" data-emoji-name value="${escapeHTML(row.name)}" maxlength="50" aria-label="${t('hub.form.name')}">
