@@ -1,5 +1,5 @@
 import { ICONS } from '../icons.js';
-import { escapeHTML } from '../utils/helpers.js';
+import { escapeHTML, showAppConfirm } from '../utils/helpers.js';
 import { positionElementRelativeToAnchor } from '../utils/viewport.js';
 import { t } from './i18n.js';
 import {
@@ -8,6 +8,7 @@ import {
     customEmojiPromise,
     customEmojiSet,
     getEmoji,
+    nEmojiIdSet,
 } from './nyarkdown.js';
 import {
     getRecentEmojiValues,
@@ -30,7 +31,6 @@ export {
 // ルート直下絶対パスではなく、このモジュール (js/modules/) からの相対で解決する。
 // 配信ベース配下 (任意のリバースプロキシ接頭辞) でも壊れない。
 const EMOJI_BASE_URL = new URL('../../emoji/', import.meta.url);
-const LOGO_URL = new URL('../../logo.png', import.meta.url).href;
 
 function nyaitterEmojiUrl(id) {
     return `${EMOJI_BASE_URL.href}${encodeURIComponent(id)}.${customEmojiFormats.get(id) || 'svg'}`;
@@ -89,8 +89,11 @@ export async function emoji_picker_create({
         if (key === 'recent') {
             return `<span class="emoji-panel-tab-icon">${ICONS.clock}</span><span>${t('emoji.recent')}</span>`;
         }
-        if (key === 'nyaitter') {
-            return `<img class="emoji-panel-tab-thumb" src="${LOGO_URL}" alt=""><span>Nyaitter</span>`;
+        if (key === 'nemoji') {
+            return `<img class="emoji-panel-tab-thumb" src="${escapeHTML(nyaitterEmojiUrl('nyaitter'))}" alt=""><span>NEmoji</span>`;
+        }
+        if (key === 'nxemoji') {
+            return `<img class="emoji-panel-tab-thumb" src="${escapeHTML(nyaitterEmojiUrl('nyax'))}" alt=""><span>NXEmoji</span>`;
         }
         const set = pickerSets.find((entry) => `set-${entry.id}` === key);
         if (!set) return '';
@@ -106,11 +109,14 @@ export async function emoji_picker_create({
                 <div class="emoji-panel-grid">${buildRecentItems()}</div>
             </section>`;
         }
-        if (key === 'nyaitter') {
+        if (key === 'nemoji' || key === 'nxemoji') {
+            const isNEmoji = key === 'nemoji';
+            const label = isNEmoji ? 'NEmoji' : 'NXEmoji';
+            const ids = customEmojiIds.filter((id) => nEmojiIdSet.has(id) === isNEmoji);
             return `
-            <section class="emoji-panel-section" data-section="nyaitter">
-                <h3 class="emoji-panel-section-title">Nyaitter</h3>
-                <div class="emoji-panel-grid">${customEmojiIds
+            <section class="emoji-panel-section" data-section="${key}">
+                <h3 class="emoji-panel-section-title">${label}</h3>
+                <div class="emoji-panel-grid">${ids
                     .map((id) => emojiButtonHtml(`_${id}_`, nyaitterEmojiUrl(id), nameById.get(id) || id))
                     .join('')}</div>
             </section>`;
@@ -165,7 +171,8 @@ export async function emoji_picker_create({
         pickerSets = getCachedHubEmojiSets().filter((set) => pickerSetIds.includes(set.id));
         const keys = [];
         if (buildRecentItems()) keys.push('recent');
-        keys.push('nyaitter');
+        keys.push('nemoji');
+        keys.push('nxemoji');
         for (const set of pickerSets) keys.push(`set-${set.id}`);
         if (!keys.includes(activeTab)) activeTab = keys[0];
         picker.innerHTML = `
@@ -185,7 +192,7 @@ export async function emoji_picker_create({
     };
     renderPicker();
 
-    picker.addEventListener('click', (event) => {
+    picker.addEventListener('click', async (event) => {
         const addButton = event.target.closest('.emoji-panel-add');
         if (addButton) {
             window.location.hash = '#hub';
@@ -194,8 +201,11 @@ export async function emoji_picker_create({
         }
         const removeButton = event.target.closest('[data-remove-picker-set]');
         if (removeButton) {
-            removePickerSet(removeButton.dataset.removePickerSet);
-            renderPicker();
+            const setId = removeButton.dataset.removePickerSet;
+            if (await showAppConfirm(t('hub.picker_remove_confirm'))) {
+                removePickerSet(setId);
+                renderPicker();
+            }
             return;
         }
         const tab = event.target.closest('[data-picker-tab]');
@@ -232,6 +242,7 @@ export async function emoji_picker_create({
         if (picker.classList.contains('hidden')) return;
         if (picker.contains(event.target)) return;
         if (triggerButton && triggerButton.contains(event.target)) return;
+        if (event.target.closest?.('#app-dialog-modal')) return;
         onClickOutside(event);
     };
     document.addEventListener('pointerdown', handleOutsidePointer, true);

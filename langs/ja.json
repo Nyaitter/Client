@@ -1781,6 +1781,7 @@
   "hub.form.summary": "概要",
   "hub.form.theme_title": "テーマの投稿",
   "hub.picker_remove": "Pickerから削除",
+  "hub.picker_remove_confirm": "Pickerから削除しますか？",
   "hub.sort.latest": "最新",
   "hub.sort.popular": "人気",
   "hub.sort.recommended": "おすすめ",

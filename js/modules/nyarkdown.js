@@ -23,6 +23,52 @@ export let customEmojiIds = [];
 export let customEmojiSet = new Set();
 export let customEmojiFormats = new Map();
 
+// NEmoji のID一覧。ビルトインのうち、ここに無いものは NXEmoji として扱う
+export const nEmojiIds = [
+    'neko',
+    'smile',
+    'he-',
+    'huh',
+    'angry',
+    'good',
+    'bad',
+    'right',
+    'left',
+    'sinu',
+    'what',
+    'paper',
+    'x',
+    'write',
+    'semicolon',
+    'star',
+    'reply',
+    'nyaxteam-bug',
+    'nyaxteam',
+    'repost',
+    'like',
+    'explosion',
+    'veryx2-long-cat',
+    'exclamation',
+    'tmt',
+    'vrc',
+    'emoji',
+    'question',
+    'nemui',
+    'kirakira',
+    'danger',
+    'dame',
+    'nyax',
+    'nyaitter',
+    'crew',
+    'nekochat',
+    'sitai',
+    'ecb',
+    'srb',
+    'onigiri',
+    'sushi',
+];
+export const nEmojiIdSet = new Set(nEmojiIds);
+
 export const customEmojiPromise = (async () => {
     try {
         const res = await fetch(new URL('list.json', EMOJI_BASE_URL), { credentials: 'same-origin' });

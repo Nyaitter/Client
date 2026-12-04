@@ -2140,8 +2140,11 @@ span.poll-attachment-preview {
 }
 
 .emoji-panel-tabs .tab-button.nui-tab {
+    flex: 1 1 0;
+    min-width: max-content;
     display: inline-flex;
     align-items: center;
+    justify-content: center;
     gap: 0.35rem;
     white-space: nowrap;
 }
