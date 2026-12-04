@@ -1,7 +1,7 @@
 import { DOM, openImageModal } from '../dom.js';
 import { t, getLanguage } from './i18n.js';
 import { autoTranslateEnabled, languageDisplayName, sameLanguage, translateText, whenVisible } from './translate.js';
-import { registerRankAvatar } from './rankAvatarIntegration.js';
+import { registerRankAvatar, rankAvatarAttributes } from './rankAvatarIntegration.js';
 import { ICONS, decorateMenuButtons } from '../icons.js';
 import {
     getCurrentUser,
@@ -1277,6 +1277,7 @@ function setPostingAccount(container, account) {
     const icon = selector?.querySelector('.user-icon');
     if (icon) {
         icon.src = getUserIconUrl(account);
+        registerRankAvatar(icon, account);
         icon.alt = t('composer.account_icon_alt', { name: account.name || t('composer.account_fallback') });
     }
     if (selector) {
@@ -1352,7 +1353,7 @@ async function openPostAccountMenu(container) {
             item.classList.toggle('active', accountId === selectedId);
             item.setAttribute('aria-pressed', String(accountId === selectedId));
             item.innerHTML = `
-                <img src="${escapeHTML(getUserIconUrl(account))}" alt="" class="post-account-menu-icon">
+                <img ${rankAvatarAttributes(account)} src="${escapeHTML(getUserIconUrl(account))}" alt="" class="post-account-menu-icon">
                 <span class="post-account-menu-user">
                     <strong>${getEmoji(escapeHTML(account.name || t('composer.account_unknown')))}</strong>
                     <small>${escapeHTML(getUserDisplayId(account))}</small>
@@ -1378,7 +1379,7 @@ export function createPostFormHTML(isModal = false) {
     return `
         <div class="post-form">
             <button type="button" class="post-account-selector" title="${t('composer.account', { name: escapeHTML(currentUser?.name || t('composer.account_unknown')) })}" aria-label="${t('composer.account', { name: escapeHTML(currentUser?.name || t('composer.account_unknown')) })}" aria-haspopup="menu" aria-expanded="false">
-                <img src="${getUserIconUrl(currentUser)}" class="user-icon nui-avatar" alt="${t('composer.account_icon_alt', { name: escapeHTML(currentUser?.name || t('composer.account_fallback')) })}">
+                <img ${rankAvatarAttributes(currentUser)} src="${getUserIconUrl(currentUser)}" class="user-icon nui-avatar" alt="${t('composer.account_icon_alt', { name: escapeHTML(currentUser?.name || t('composer.account_fallback')) })}">
             </button>
             <div class="post-account-menu hidden" role="menu"></div>
             ${isModal ? '<button type="button" class="modal-close-btn" aria-label="' + t('common.close') + '">×</button>' : ''}
@@ -4225,7 +4226,7 @@ export async function openEditPostModal(postId, onSaved = null) {
 
         DOM.editPostModalContent.innerHTML = `
             <div class="post-form" style="padding: 1rem;">
-                <img src="${getUserIconUrl(getCurrentUser())}" class="user-icon nui-avatar" alt="your icon">
+                <img ${rankAvatarAttributes(getCurrentUser())} src="${getUserIconUrl(getCurrentUser())}" class="user-icon nui-avatar" alt="your icon">
                 <button class="modal-close-btn">×</button>
                 <div class="form-content">
                     <div class="markdown-textarea-editor post-form-textarea"><textarea id="edit-post-textarea" class="markdown-content-editor" rows="5" spellcheck="true" data-markdown-content-editor data-server-input-limit="post_content_length">${escapeHTML(String(post.content || ''))}</textarea><div class="markdown-editor-paint" aria-hidden="true"><div class="markdown-editor-placeholder"></div><div class="markdown-editor-preview hidden"></div><div class="markdown-editor-selection"></div><div class="markdown-editor-composition"></div><div class="markdown-editor-caret"></div></div></div>
