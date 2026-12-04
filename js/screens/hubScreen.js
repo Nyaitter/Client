@@ -117,6 +117,7 @@ function metaHtml(item) {
         <div class="hub-card-meta">
             <span class="hub-card-meta-item">${ICONS.profile}<span>${escapeHTML(creatorText(item))}</span></span>
             <span class="hub-card-meta-item">${ICONS.clock}<span>${formatDate(item.createdAt)}</span></span>
+            <span class="hub-card-meta-item">#${escapeHTML(item.id)}</span>
         </div>`;
 }
 
