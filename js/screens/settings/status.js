@@ -1,9 +1,5 @@
 import { t } from '../../modules/i18n.js';
 
-const STATUS_TABS = [
-    ['trust', 'Status'],
-];
-
 const TRUST_COLORS = {
     Trusted: '#6416ff',
     Reliable: '#80b3ff',
@@ -22,58 +18,26 @@ export function bindSettingsStatus(root, context) {
     const statusRoot = document.createElement('div');
     statusRoot.className = 'settings-status-root';
     statusRoot.innerHTML = `
-        <div class="settings-status-tabs-container">
-            <div class="settings-status-tabs nui-tabs" role="tablist" aria-label="${t('status.tabs_label')}" data-nui="tabs">
-                ${STATUS_TABS.map(([key, label], index) => `
-                    <button type="button" class="settings-status-tab nui-tab" role="tab" id="settings-status-tab-${key}" aria-controls="settings-status-panel-${key}" aria-selected="${index === 0}" tabindex="${index === 0 ? 0 : -1}">${label}</button>
-                `).join('')}
-            </div>
-        </div>
         <p class="settings-help-text nui-help-text" role="status" aria-live="polite" id="settings-status-message"></p>
-        ${STATUS_TABS.map(([key]) => `<section class="settings-status-category" id="settings-status-panel-${key}" role="tabpanel" aria-labelledby="settings-status-tab-${key}" tabindex="0" hidden></section>`).join('')}`;
+        <section class="settings-status-category" id="settings-status-panel-trust"></section>`;
     group.prepend(statusRoot);
 
-    const tabs = [...group.querySelectorAll('[role="tab"]')];
-    const panels = [...group.querySelectorAll('[role="tabpanel"]')];
-    const message = group.querySelector('#settings-status-message');
+    const panel = statusRoot.querySelector('.settings-status-category');
+    const message = statusRoot.querySelector('#settings-status-message');
     const controller = new AbortController();
     context?.addCleanup(() => controller.abort());
-    let selected = 0;
     let loaded = false;
     let pending = false;
 
-    const select = index => {
-        selected = index;
-        tabs.forEach((tab, i) => {
-            tab.setAttribute('aria-selected', String(i === index));
-            tab.tabIndex = i === index ? 0 : -1;
-            panels[i].hidden = !loaded || i !== index;
-        });
-    };
-    tabs.forEach((tab, index) => {
-        tab.addEventListener('click', () => select(index));
-        tab.addEventListener('keydown', event => {
-            let next;
-            if (event.key === 'ArrowRight') next = (index + 1) % tabs.length;
-            else if (event.key === 'ArrowLeft') next = (index + tabs.length - 1) % tabs.length;
-            else if (event.key === 'Home') next = 0;
-            else if (event.key === 'End') next = tabs.length - 1;
-            else return;
-            event.preventDefault();
-            select(next);
-            tabs[next].focus();
-        });
-    });
+    const rankColor = (item) => TRUST_COLORS[String(item?.rank ?? item)] || TRUST_COLORS.Unknown;
 
-    const rankColor = (key, item) => TRUST_COLORS[String(item?.rank ?? item)] || TRUST_COLORS.Unknown;
-
-    const renderDetails = (detail, status, key) => {
+    const renderDetails = (detail, status) => {
         const selectedLabel = document.createElement('p');
         selectedLabel.className = 'settings-help-text nui-help-text';
         selectedLabel.textContent = t('status.selected_rank');
         const rank = document.createElement('h4');
         rank.className = 'settings-status-rank';
-        rank.style.color = rankColor(key, status);
+        rank.style.color = rankColor(status);
         rank.textContent = status.label;
         const description = document.createElement('p');
         description.className = 'settings-help-text nui-help-text';
@@ -81,7 +45,6 @@ export function bindSettingsStatus(root, context) {
         const section = document.createElement('div');
         section.className = 'settings-status-details';
         const heading = document.createElement('h5');
-        heading.id = `settings-status-details-heading-${key}`;
         heading.textContent = t('status.situation');
         const list = document.createElement('ul');
         const items = [...(status.benefits || []), ...(status.restrictions || [])];
@@ -91,39 +54,31 @@ export function bindSettingsStatus(root, context) {
             list.append(item);
         }
         section.append(heading, list);
-        const scroll = document.createElement('div');
-        scroll.className = 'settings-status-details-scroll';
-        scroll.tabIndex = 0;
-        scroll.setAttribute('role', 'group');
-        scroll.setAttribute('aria-labelledby', heading.id);
-        scroll.append(description, section);
-        detail.replaceChildren(selectedLabel, rank, scroll);
+        detail.replaceChildren(selectedLabel, rank, description, section);
     };
 
-    const render = (panel, status, key) => {
+    const render = (status) => {
+        const blocks = [];
         const current = document.createElement('p');
         current.className = 'settings-status-current';
-        current.id = `settings-status-current-${key}`;
         current.textContent = t('status.current_rank', { label: status.label });
-        const blocks = [current];
+        blocks.push(current);
         if (typeof status.estimatedAge === 'number') {
             const age = document.createElement('p');
             age.className = 'settings-status-estimated-age';
             age.textContent = t('status.estimated_age', { age: status.estimatedAge });
             blocks.push(age);
         }
-        const layout = document.createElement('div');
-        layout.className = 'settings-status-layout';
         const rankList = document.createElement('div');
-        rankList.className = 'settings-status-list nui-card';
+        rankList.className = 'settings-status-list';
         const heading = document.createElement('h4');
         heading.textContent = t('status.rank_list');
         const list = document.createElement('ul');
         list.className = 'settings-status-ranks';
         rankList.append(heading, list);
         const detail = document.createElement('div');
-        detail.id = `settings-status-detail-${key}`;
-        detail.className = 'settings-status-card nui-card';
+        detail.id = 'settings-status-detail-trust';
+        detail.className = 'settings-status-card';
         detail.setAttribute('role', 'region');
         detail.setAttribute('aria-label', t('status.selected_detail_label'));
         detail.setAttribute('aria-live', 'polite');
@@ -142,7 +97,7 @@ export function bindSettingsStatus(root, context) {
             indicator.setAttribute('viewBox', '0 0 16 16');
             indicator.setAttribute('aria-hidden', 'true');
             indicator.setAttribute('focusable', 'false');
-            indicator.style.color = rankColor(key, item);
+            indicator.style.color = rankColor(item);
             const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
             circle.setAttribute('cx', '8');
             circle.setAttribute('cy', '8');
@@ -162,19 +117,18 @@ export function bindSettingsStatus(root, context) {
             }
             button.addEventListener('click', () => {
                 for (const other of buttons) other.setAttribute('aria-pressed', String(other === button));
-                renderDetails(detail, item, key);
+                renderDetails(detail, item);
             });
             buttons.push(button);
             entry.append(button);
             list.append(entry);
         }
-        renderDetails(detail, ranks.find(item => item.rank === status.rank) || status, key);
-        layout.append(rankList, detail);
-        blocks.push(layout);
+        renderDetails(detail, ranks.find(item => item.rank === status.rank) || status);
+        blocks.push(rankList, detail);
         panel.replaceChildren(...blocks);
     };
 
-    const validRank = (status, key) => status &&
+    const validRank = (status) => status &&
         typeof status.rank === 'string' &&
         typeof status.label === 'string' && typeof status.description === 'string' &&
         ['benefits', 'restrictions'].every(field => Array.isArray(status[field]) && status[field].every(item => typeof item === 'string'));
@@ -188,25 +142,17 @@ export function bindSettingsStatus(root, context) {
         try {
             const data = await globalThis.NyaitterClientInstance.users.getStatus({ signal: controller.signal, cache: 'no-store' });
             if (controller.signal.aborted || !group.isConnected) return;
-            const normalized = {};
-            for (const [key] of STATUS_TABS) {
-                if (key !== 'trust') continue;
-                const status = data?.[key];
-                if (!validRank(status, key) || (status.ranks !== undefined &&
-                    (!Array.isArray(status.ranks) || !status.ranks.every(item => validRank(item, key)) ||
-                    !status.ranks.some(item => item.rank === status.rank) ||
-                    new Set(status.ranks.map(item => item.rank)).size !== status.ranks.length))) {
-                    throw new Error('Invalid status response');
-                }
-                normalized[key] = { ...status, ranks: status.ranks ?? [status], estimatedAge: typeof data?.estimated_age === 'number' ? data.estimated_age : null };
+            const status = data?.trust;
+            if (!validRank(status) || (status.ranks !== undefined &&
+                (!Array.isArray(status.ranks) || !status.ranks.every(item => validRank(item)) ||
+                !status.ranks.some(item => item.rank === status.rank) ||
+                new Set(status.ranks.map(item => item.rank)).size !== status.ranks.length))) {
+                throw new Error('Invalid status response');
             }
-            STATUS_TABS.forEach(([key], index) => {
-                if (key === 'trust') render(panels[index], normalized[key], key);
-            });
+            render({ ...status, ranks: status.ranks ?? [status], estimatedAge: typeof data?.estimated_age === 'number' ? data.estimated_age : null });
             loaded = true;
             message.textContent = '';
             message.hidden = true;
-            select(selected);
         } catch (error) {
             if (controller.signal.aborted || !group.isConnected) return;
             console.error('[settings/status] ステータスの表示に失敗しました', error);

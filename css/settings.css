@@ -197,28 +197,12 @@ body[data-active-screen="settings-screen"] #content-area { flex: 1; min-height: 
 .settings-usage-breakdown { margin: 16px 0; }
 .settings-usage-breakdown > div { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border-color); font-size: .8rem; }
 .settings-usage-breakdown dd { margin: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.settings-status-tabs.nui-tabs {
-    display: flex; flex-wrap: nowrap; gap: 4px; border-bottom: 1px solid var(--border-color);
-}
-.settings-status-tab {
-    flex: 1; min-width: 0; min-height: 44px; padding: 10px 4px;
-    border: 0; border-bottom: 3px solid transparent; background: transparent;
-    color: var(--secondary-text-color); font: inherit; font-size: .85rem; font-weight: 700; cursor: pointer;
-}
-.settings-status-tab[aria-selected='true'] { color: var(--primary-color); border-bottom-color: var(--primary-color); }
 .settings-redesigned .settings-group-panel > .settings-status-category { padding: 0; border: 0; background: transparent; }
 .settings-status-category { padding-top: 16px; }
-.settings-redesigned .settings-group-panel[data-settings-panel="status"]:not([hidden]) { display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; flex: 1 1 auto; height: auto; min-height: 0; }
-.settings-redesigned .settings-group-panel[data-settings-panel="status"]:not([hidden]) > .settings-status-root { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 260px; }
-.settings-redesigned .settings-status-root > .settings-status-category:not([hidden]) { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
-.settings-redesigned .settings-status-layout { display: grid; flex: 1 1 auto; box-sizing: border-box; min-height: 0; grid-template-columns: minmax(150px, .8fr) minmax(0, 1.2fr); grid-template-rows: minmax(0, 1fr); gap: 16px; align-items: stretch; }
-.settings-status-tabs-container { position: sticky; top: 0; z-index: 1; margin: 0 -20px; padding: 8px 20px 0; background: var(--main-bg-color); }
-.settings-status-category[hidden] { display: none; }
 .settings-status-current { margin: 0 0 16px; font-size: .85rem; font-weight: 700; }
 .settings-status-estimated-age { margin: -8px 0 16px; font-size: .85rem; color: var(--secondary-text-color); }
-.settings-status-layout { display: grid; grid-template-columns: minmax(150px, .8fr) minmax(0, 1.2fr); gap: 16px; align-items: start; min-height: 0; }
-.settings-status-list { min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 20px; border: 1px solid var(--border-color); border-radius: 14px; background: var(--main-bg-color); }
-.settings-status-card { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; padding: 20px; border: 1px solid var(--border-color); border-radius: 14px; background: var(--main-bg-color); }
+.settings-status-list { min-width: 0; margin: 0 0 4px; }
+.settings-status-card { min-width: 0; margin-top: 20px; border-top: 1px solid var(--border-color); padding-top: 20px; }
 .settings-status-card > p:first-child { margin-top: 0; }
 .settings-status-ranks { display: grid; gap: 6px; margin: 16px 0 0; padding: 0; list-style: none; }
 .settings-status-rank-button {
@@ -232,20 +216,8 @@ body[data-active-screen="settings-screen"] #content-area { flex: 1; min-height: 
 .settings-group-panel h4.settings-status-rank { display: block; font-size: clamp(1.5rem, 4vw, 2.5rem); line-height: 1.25; color: var(--primary-color); overflow-wrap: anywhere; margin: 0 0 8px; }
 .settings-status-details { border-top: 1px solid var(--border-color); padding-top: 16px; margin-top: 16px; }
 .settings-status-details h5 { margin: 0 0 8px; font-size: .9rem; }
-.settings-status-details-scroll {
-    flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
-    scrollbar-width: thin; padding-right: 4px;
-}
-.settings-status-details-scroll:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; border-radius: 6px; }
 .settings-status-details ul { margin: 0; padding-left: 20px; font-size: .85rem; line-height: 1.7; overflow-wrap: anywhere; }
-.settings-status-details-scroll h6 { margin: 16px 0 8px; font-size: .85rem; }
-.settings-status-details-scroll h6:first-child { margin-top: 0; }
 #settings-status-message { margin: 0; }
-@media (max-width: 760px) {
-    .settings-status-layout { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
-    .settings-status-list { max-height: 40%; }
-    .settings-redesigned .settings-status-list { max-height: none; }
-}
 @media (max-width: 608px) {
     .settings-redesigned .settings-layout { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); padding: 16px; gap: 12px; }
     .settings-redesigned .settings-group-list { position: static; display: grid; grid-template-columns: 1fr; gap: 8px; }

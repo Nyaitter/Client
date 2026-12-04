@@ -16,7 +16,6 @@ const showExploreScreen = lazyScreen(() => import('./screens/exploreScreen.js'),
 const showSearchResults = lazyScreen(() => import('./screens/searchScreen.js'), 'showSearchResults');
 const showNotificationsScreen = lazyScreen(() => import('./screens/notificationsScreen.js'), 'showNotificationsScreen');
 const showLikesScreen = lazyScreen(() => import('./screens/likesStarsScreen.js'), 'showLikesScreen');
-const showHubScreen = lazyScreen(() => import('./screens/hubScreen.js'), 'showHubScreen');
 const showStarsScreen = lazyScreen(() => import('./screens/likesStarsScreen.js'), 'showStarsScreen');
 const showPostDetail = lazyScreen(() => import('./screens/postDetailScreen.js'), 'showPostDetail');
 const showPostActivityScreen = lazyScreen(() => import('./screens/postActivityScreen.js'), 'showPostActivityScreen');
@@ -89,7 +88,6 @@ const screenHandlers = {
     explore: (_, showScreenFn) => showExploreScreen(showScreenFn),
     notifications: (_, showScreenFn) => showNotificationsScreen(showScreenFn),
     likes: (_, showScreenFn) => showLikesScreen(showScreenFn),
-    hub: (_, showScreenFn) => showHubScreen(showScreenFn),
     stars: (_, showScreenFn) => showStarsScreen(showScreenFn),
     rule: (_, showScreenFn) => showRuleScreen(showScreenFn),
     'docs-api': (_, showScreenFn) => showDocsApiScreen(showScreenFn),

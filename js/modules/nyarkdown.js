@@ -13,7 +13,6 @@ import { getCurrentUser } from '../state.js';
 import { ICONS } from '../icons.js';
 import { getCachedUser, getCachedUserByHandleId } from './cache.js';
 import { t } from './i18n.js';
-import { getHubEmojiImage, hasHubEmojiCandidate, loadHubEmojiSets } from './hub.js';
 
 // ルート直下絶対パス (/emoji/...) ではなく、このモジュール (js/modules/) からの
 // 相対で解決する。プロキシ配下のパス接頭辞を保つ。
@@ -74,57 +73,8 @@ const renderer = createNyarkDownRenderer({
     copyIcon: ICONS.copy,
 });
 
-void loadHubEmojiSets();
-
-const HUB_EMOJI_TOKEN_PATTERN = /_([A-Za-z0-9_-]{1,40}):([A-Za-z0-9_-]{1,40})_/g;
-
-function hubEmojiMarkup(token, { editorSyntax = false } = {}) {
-    const image = getHubEmojiImage(token);
-    if (!image) return null;
-    const img = `<img src="${image.url}" alt="_${token}_" data-emoji-id="${token}" style="height: 1.2em; vertical-align: -0.2em; margin: 0 0.05em;" class="nyaitter-emoji">`;
-    if (!editorSyntax) return img;
-    return `<span class="markdown-editor-emoji" data-emoji-id="${token}" contenteditable="false">${img}</span>`;
-}
-
-function replaceHubEmojiTokens(html, { editorSyntax = false } = {}) {
-    if (!hasHubEmojiCandidate(html)) return html;
-    const template = document.createElement('template');
-    template.innerHTML = html;
-    const walker = document.createTreeWalker(template.content, NodeFilter.SHOW_TEXT);
-    const textNodes = [];
-    while (walker.nextNode()) textNodes.push(walker.currentNode);
-    for (const node of textNodes) {
-        if (node.parentElement?.closest('code, pre, a, textarea, script, style')) continue;
-        const text = node.nodeValue || '';
-        if (!text.includes('_')) continue;
-        HUB_EMOJI_TOKEN_PATTERN.lastIndex = 0;
-        if (!HUB_EMOJI_TOKEN_PATTERN.test(text)) continue;
-        const fragment = document.createDocumentFragment();
-        let cursor = 0;
-        HUB_EMOJI_TOKEN_PATTERN.lastIndex = 0;
-        let match;
-        while ((match = HUB_EMOJI_TOKEN_PATTERN.exec(text)) !== null) {
-            const token = `${match[1]}:${match[2]}`;
-            const markup = hubEmojiMarkup(token, { editorSyntax });
-            if (!markup) {
-                HUB_EMOJI_TOKEN_PATTERN.lastIndex = match.index + 1;
-                continue;
-            }
-            if (match.index > cursor) fragment.append(document.createTextNode(text.slice(cursor, match.index)));
-            const holder = document.createElement('template');
-            holder.innerHTML = markup;
-            fragment.append(holder.content);
-            cursor = match.index + match[0].length;
-        }
-        if (cursor === 0) continue;
-        if (cursor < text.length) fragment.append(document.createTextNode(text.slice(cursor)));
-        node.replaceWith(fragment);
-    }
-    return template.innerHTML;
-}
-
 export function getEmoji(str) {
-    return replaceHubEmojiTokens(renderer.getEmoji(str));
+    return renderer.getEmoji(str);
 }
 
 /**
@@ -136,8 +86,7 @@ export function getEmoji(str) {
  * @returns {string} サニタイズ済みHTML
  */
 export function renderNyarkDown(text, userCache = new Map(), options = {}) {
-    const html = renderer.renderNyarkDown(text, { ...options, userCache });
-    return replaceHubEmojiTokens(html, { editorSyntax: Boolean(options.editorSyntax) });
+    return renderer.renderNyarkDown(text, { ...options, userCache });
 }
 
 export function validateNyarkDown(source) {

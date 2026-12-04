@@ -22,6 +22,7 @@
     --l-secondary-text-color: #536471;
     --l-loading-color: rgba(255, 255, 255, 0.7);
     --l-widget-bg-color: #e7e8e8;
+    --l-emoji-mart: 255, 255, 255;
     --l-bw: #000000;
     --l-spin: rgba(0, 0, 0, 0.1);
     --l-light-primary-color: #ffebcc;
@@ -37,6 +38,7 @@
     --d-secondary-text-color: #8b98a5;
     --d-loading-color: rgba(0, 0, 0, 0.7);
     --d-widget-bg-color: #4d5156;
+    --d-emoji-mart: 40, 40, 40;
     --d-bw: #ffffff;
     --d-spin: rgba(255, 255, 255, 0.1);
     --d-light-primary-color: #8f5600;
@@ -52,6 +54,7 @@
     --secondary-text-color: var(--l-secondary-text-color);
     --loading-color: var(--l-loading-color);
     --widget-bg-color: var(--l-widget-bg-color);
+    --emoji-mart: var(--l-emoji-mart);
     --bw: var(--l-bw);
     --spin: var(--l-spin);
     --light-primary-color: var(--l-light-primary-color);
@@ -104,6 +107,7 @@ body.light,
     --secondary-text-color: var(--l-secondary-text-color);
     --loading-color: var(--l-loading-color);
     --widget-bg-color: var(--l-widget-bg-color);
+    --emoji-mart: var(--l-emoji-mart);
     --bw: var(--l-bw);
     --spin: var(--l-spin);
     --light-primary-color: var(--l-light-primary-color);
@@ -122,6 +126,7 @@ body.dark,
     --secondary-text-color: var(--d-secondary-text-color);
     --loading-color: var(--d-loading-color);
     --widget-bg-color: var(--d-widget-bg-color);
+    --emoji-mart: var(--d-emoji-mart);
     --bw: var(--d-bw);
     --spin: var(--d-spin);
     --light-primary-color: var(--d-light-primary-color);
