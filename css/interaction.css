@@ -335,6 +335,7 @@ body:has(#dm-screen:not(.hidden)) #content-area {
 .dm-list-items-wrapper {
     display: flex;
     flex-direction: column;
+    flex-shrink: 0;
 }
 
 .dm-list-item {
