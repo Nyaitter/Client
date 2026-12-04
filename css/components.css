@@ -2446,33 +2446,48 @@ span.poll-attachment-preview {
 }
 
 .hub-like-button {
+    background: none;
+    border: none;
+    color: var(--secondary-text-color);
+    padding: 0;
+    font-size: 0.9rem;
     display: inline-flex;
     align-items: center;
-    gap: 0.3rem;
-    padding: 0.3rem 0.6rem;
-    border: none;
-    border-radius: 9999px;
-    background: none;
-    color: var(--secondary-text-color);
-    font-size: 0.85rem;
+    gap: 0.5rem;
     cursor: pointer;
 }
 
+@media (max-width: 544px) {
+    .hub-like-button {
+        min-width: 30px;
+        min-height: 30px;
+    }
+}
+
 .hub-like-button svg {
-    width: 16px;
-    height: 16px;
+    width: 1.25rem;
+    height: 1.25rem;
+    vertical-align: middle;
     fill: none;
     stroke: currentColor;
     stroke-width: 2;
+    transition:
+        fill 0.2s,
+        stroke 0.2s,
+        color 0.2s;
+}
+
+.hub-like-button:hover {
+    color: var(--like-color);
 }
 
 .hub-like-button.liked {
     color: var(--like-color);
+    font-weight: bold;
 }
 
 .hub-like-button.liked svg {
-    fill: var(--like-color);
-    stroke: var(--like-color);
+    fill: currentColor;
 }
 
 .hub-empty {
