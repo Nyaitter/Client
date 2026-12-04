@@ -2,6 +2,7 @@ import { DOM } from '../../dom.js';
 import { t } from '../../modules/i18n.js';
 import { escapeHTML } from '../../utils/helpers.js';
 import { ICONS } from '../../icons.js';
+import { getSavedHomeGroupTabs, applyHomeGroupTabPrefs } from '../settings/homeTabs.js';
 
 export function renderHeader() {
     DOM.pageHeaderMain.innerHTML = `
@@ -14,7 +15,8 @@ export function renderHeader() {
 export function renderTabs(container, savedTabs, { joinedGroups = [], homeTabLimit = 0, guest = false } = {}) {
     if (!container) return;
     container.classList.add('nui-tabs');
-    const visibleGroups = homeTabLimit > 0 ? joinedGroups.slice(0, homeTabLimit) : joinedGroups;
+    const orderedGroups = applyHomeGroupTabPrefs(joinedGroups, getSavedHomeGroupTabs());
+    const visibleGroups = homeTabLimit > 0 ? orderedGroups.slice(0, homeTabLimit) : orderedGroups;
     const tabs = [];
     for (const tabKey of savedTabs) {
         if (tabKey === 'all') {
