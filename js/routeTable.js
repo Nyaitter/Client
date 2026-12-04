@@ -80,6 +80,12 @@ export const ROUTES = [
     }),
     route('explore', '#explore'),
     route('hub', '#hub'),
+    route('hub', (hash) => hash.startsWith('#hub/'), {
+        parse: (hash) => {
+            const [kind, id] = hash.substring('#hub/'.length).split('/');
+            return { hubKind: kind || '', hubId: id ? decodeURIComponent(id) : '' };
+        },
+    }),
     route('notifications', '#notifications', { requiresAuth: true }),
     route('likes', '#likes', { requiresAuth: true }),
     route('stars', '#stars', { requiresAuth: true }),

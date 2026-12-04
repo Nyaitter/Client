@@ -2118,71 +2118,77 @@ span.poll-attachment-preview {
     overflow: hidden;
 }
 
-.emoji-panel-shortcuts {
+.emoji-panel-header {
     display: flex;
     align-items: center;
     gap: 0.25rem;
-    padding: 0.4rem 0.5rem;
+    padding: 0 0.5rem;
     border-bottom: 1px solid var(--border-color);
 }
 
-.emoji-panel-shortcut-list {
-    display: flex;
-    align-items: center;
-    gap: 0.25rem;
+.emoji-panel-tabs.nui-tabs {
     flex: 1;
     min-width: 0;
+    flex-wrap: nowrap;
     overflow-x: auto;
     scrollbar-width: none;
+    border-bottom: none;
 }
 
-.emoji-panel-shortcut-list::-webkit-scrollbar {
+.emoji-panel-tabs::-webkit-scrollbar {
     display: none;
 }
 
-.emoji-panel-shortcut {
+.emoji-panel-tabs .tab-button.nui-tab {
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
-    padding: 0.4rem 0.7rem;
-    border: none;
-    border-radius: 9999px;
-    background: none;
-    color: var(--text-color);
-    font-size: 0.85rem;
     white-space: nowrap;
-    cursor: pointer;
 }
 
-.emoji-panel-shortcut:hover {
-    background-color: var(--bg-color);
-}
-
-.emoji-panel-shortcut.active {
-    background-color: var(--light-primary-color);
-}
-
-.emoji-panel-shortcut-icon {
+.emoji-panel-tab-icon {
     display: inline-flex;
     width: 18px;
     height: 18px;
 }
 
-.emoji-panel-shortcut-icon svg {
+.emoji-panel-tab-icon svg {
     width: 100%;
     height: 100%;
 }
 
-.emoji-panel-shortcut-thumb {
+.emoji-panel-tab-thumb {
     width: 20px;
     height: 20px;
     object-fit: contain;
     filter: var(--emoji-filter);
 }
 
-.emoji-panel-shortcut-more {
-    font-size: 1rem;
-    line-height: 1;
+.emoji-panel-section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.emoji-panel-set-remove {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    background: none;
+    color: var(--text-color);
+    cursor: pointer;
+}
+
+.emoji-panel-set-remove svg {
+    width: 16px;
+    height: 16px;
 }
 
 .emoji-panel-add {

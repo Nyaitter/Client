@@ -161,3 +161,10 @@ export function addPickerSet(setId) {
         localStorage.setItem(PICKER_SETS_KEY, JSON.stringify([...getPickerSetIds(), setId]));
     } catch (_) {}
 }
+
+export function removePickerSet(setId) {
+    if (!setId || !isPickerSetAdded(setId)) return;
+    try {
+        localStorage.setItem(PICKER_SETS_KEY, JSON.stringify(getPickerSetIds().filter((id) => id !== setId)));
+    } catch (_) {}
+}

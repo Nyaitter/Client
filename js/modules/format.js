@@ -13,6 +13,7 @@ import {
     getRecentEmojiValues,
     pushRecentEmojiValue,
     getPickerSetIds,
+    removePickerSet,
     loadHubEmojiSets,
     getCachedHubEmojiSets,
     hubEmojiFileUrl,
@@ -68,36 +69,60 @@ export async function emoji_picker_create({
             String(emoji?.name || emoji?.id || ''),
         ]),
     );
-    const pickerSetIds = getPickerSetIds();
-    const sets = getCachedHubEmojiSets().filter((set) => pickerSetIds.includes(set.id));
-
     const buildRecentItems = () => getRecentEmojiValues()
         .map((value) => {
             const image = resolveEmojiImage(value);
             return image ? emojiButtonHtml(value, image.url, image.name) : '';
         })
         .join('');
-    const recentItems = buildRecentItems();
 
-    const sections = [];
-    if (recentItems) {
-        sections.push(`
+    const picker = document.createElement('div');
+    picker.id = 'emoji-picker';
+    picker.className = 'emoji-panel';
+    picker.style.position = 'absolute';
+    picker.style.zIndex = '1000';
+
+    let pickerSets = [];
+    let activeTab = null;
+
+    const tabInnerHtml = (key) => {
+        if (key === 'recent') {
+            return `<span class="emoji-panel-tab-icon">${ICONS.clock}</span><span>${t('emoji.recent')}</span>`;
+        }
+        if (key === 'nyaitter') {
+            return `<img class="emoji-panel-tab-thumb" src="${LOGO_URL}" alt=""><span>Nyaitter</span>`;
+        }
+        const set = pickerSets.find((entry) => `set-${entry.id}` === key);
+        if (!set) return '';
+        const first = set.emojis?.[0];
+        return `${first ? `<img class="emoji-panel-tab-thumb" src="${escapeHTML(hubEmojiFileUrl(set.id, first.id))}" alt="">` : ''}<span>${escapeHTML(set.name)}</span>`;
+    };
+
+    const sectionHtml = (key) => {
+        if (key === 'recent') {
+            return `
             <section class="emoji-panel-section" data-section="recent">
                 <h3 class="emoji-panel-section-title">${t('emoji.recent')}</h3>
-                <div class="emoji-panel-grid">${recentItems}</div>
-            </section>`);
-    }
-    sections.push(`
-        <section class="emoji-panel-section" data-section="nyaitter">
-            <h3 class="emoji-panel-section-title">Nyaitter</h3>
-            <div class="emoji-panel-grid">${customEmojiIds
-                .map((id) => emojiButtonHtml(`_${id}_`, nyaitterEmojiUrl(id), nameById.get(id) || id))
-                .join('')}</div>
-        </section>`);
-    for (const set of sets) {
-        sections.push(`
+                <div class="emoji-panel-grid">${buildRecentItems()}</div>
+            </section>`;
+        }
+        if (key === 'nyaitter') {
+            return `
+            <section class="emoji-panel-section" data-section="nyaitter">
+                <h3 class="emoji-panel-section-title">Nyaitter</h3>
+                <div class="emoji-panel-grid">${customEmojiIds
+                    .map((id) => emojiButtonHtml(`_${id}_`, nyaitterEmojiUrl(id), nameById.get(id) || id))
+                    .join('')}</div>
+            </section>`;
+        }
+        const set = pickerSets.find((entry) => `set-${entry.id}` === key);
+        if (!set) return '';
+        return `
             <section class="emoji-panel-section" data-section="set-${escapeHTML(set.id)}">
-                <h3 class="emoji-panel-section-title">${escapeHTML(set.name)}</h3>
+                <div class="emoji-panel-section-header">
+                    <h3 class="emoji-panel-section-title">${escapeHTML(set.name)}</h3>
+                    <button type="button" class="emoji-panel-set-remove" data-remove-picker-set="${escapeHTML(set.id)}" aria-label="${t('hub.picker_remove')}">${ICONS.trash}</button>
+                </div>
                 <div class="emoji-panel-grid">${(set.emojis || [])
                     .map((emoji) => emojiButtonHtml(
                         `_${set.id}:${emoji.id}_`,
@@ -105,66 +130,61 @@ export async function emoji_picker_create({
                         emoji.name || emoji.id,
                     ))
                     .join('')}</div>
-            </section>`);
-    }
+            </section>`;
+    };
 
-    const shortcuts = [];
-    if (recentItems) {
-        shortcuts.push(`
-            <button type="button" class="emoji-panel-shortcut" data-target="recent">
-                <span class="emoji-panel-shortcut-icon">${ICONS.clock}</span><span>${t('emoji.recent')}</span>
-            </button>`);
-    }
-    shortcuts.push(`
-        <button type="button" class="emoji-panel-shortcut" data-target="nyaitter">
-            <img class="emoji-panel-shortcut-thumb" src="${LOGO_URL}" alt=""><span>Nyaitter</span>
-        </button>`);
-    for (const set of sets) {
-        const first = set.emojis?.[0];
-        shortcuts.push(`
-            <button type="button" class="emoji-panel-shortcut" data-target="set-${escapeHTML(set.id)}">
-                ${first ? `<img class="emoji-panel-shortcut-thumb" src="${escapeHTML(hubEmojiFileUrl(set.id, first.id))}" alt="">` : ''}
-                <span>${escapeHTML(set.name)}</span>
-            </button>`);
-    }
-    if (sets.length > 0) {
-        shortcuts.push(`
-            <button type="button" class="emoji-panel-shortcut" data-target="set-${escapeHTML(sets[0].id)}" aria-label="${t('emoji.custom_sets')}">
-                <span class="emoji-panel-shortcut-more">…</span>
-            </button>`);
-    }
+    const setActiveTab = (key) => {
+        activeTab = key;
+        picker.querySelectorAll('[data-picker-tab]').forEach((tab) => {
+            const isActive = tab.dataset.pickerTab === key;
+            tab.classList.toggle('active', isActive);
+            tab.classList.toggle('is-active', isActive);
+            tab.setAttribute('aria-selected', isActive ? 'true' : 'false');
+        });
+    };
 
-    const picker = document.createElement('div');
-    picker.id = 'emoji-picker';
-    picker.className = 'emoji-panel';
-    picker.style.position = 'absolute';
-    picker.style.zIndex = '1000';
-    picker.innerHTML = `
-        <div class="emoji-panel-shortcuts">
-            <div class="emoji-panel-shortcut-list">${shortcuts.join('')}</div>
+    const updateActiveFromScroll = () => {
+        const body = picker.querySelector('.emoji-panel-body');
+        if (!body) return;
+        const bodyTop = body.getBoundingClientRect().top;
+        let current = null;
+        body.querySelectorAll('.emoji-panel-section').forEach((section) => {
+            if (section.getBoundingClientRect().top - bodyTop <= 8) {
+                current = section.dataset.section;
+            }
+        });
+        if (!current) {
+            current = body.querySelector('.emoji-panel-section')?.dataset.section || null;
+        }
+        if (current) setActiveTab(current);
+    };
+
+    const renderPicker = () => {
+        const scrollTop = picker.querySelector('.emoji-panel-body')?.scrollTop || 0;
+        const pickerSetIds = getPickerSetIds();
+        pickerSets = getCachedHubEmojiSets().filter((set) => pickerSetIds.includes(set.id));
+        const keys = [];
+        if (buildRecentItems()) keys.push('recent');
+        keys.push('nyaitter');
+        for (const set of pickerSets) keys.push(`set-${set.id}`);
+        if (!keys.includes(activeTab)) activeTab = keys[0];
+        picker.innerHTML = `
+        <div class="emoji-panel-header">
+            <div class="emoji-panel-tabs nui-tabs" role="tablist" data-nui="tabs">${keys.map((key) => `
+                <button type="button" class="tab-button nui-tab ${key === activeTab ? 'active is-active' : ''}" data-picker-tab="${escapeHTML(key)}" role="tab" aria-selected="${key === activeTab}">${tabInnerHtml(key)}</button>`).join('')}
+            </div>
             <button type="button" class="emoji-panel-add" aria-label="${t('hub.title')}">${ICONS.plus}</button>
         </div>
-        <div class="emoji-panel-body">${sections.join('')}</div>`;
-
-    const body = picker.querySelector('.emoji-panel-body');
-    const refreshRecent = () => {
-        const items = buildRecentItems();
-        if (!items) return;
-        const section = body.querySelector('[data-section="recent"]');
-        if (section) {
-            section.querySelector('.emoji-panel-grid').innerHTML = items;
-            return;
+        <div class="emoji-panel-body">${keys.map((key) => sectionHtml(key)).join('')}</div>`;
+        const body = picker.querySelector('.emoji-panel-body');
+        if (body) {
+            body.scrollTop = scrollTop;
+            body.addEventListener('scroll', updateActiveFromScroll, { passive: true });
         }
-        body.insertAdjacentHTML('afterbegin', `
-            <section class="emoji-panel-section" data-section="recent">
-                <h3 class="emoji-panel-section-title">${t('emoji.recent')}</h3>
-                <div class="emoji-panel-grid">${items}</div>
-            </section>`);
-        picker.querySelector('.emoji-panel-shortcut-list')?.insertAdjacentHTML('afterbegin', `
-            <button type="button" class="emoji-panel-shortcut" data-target="recent">
-                <span class="emoji-panel-shortcut-icon">${ICONS.clock}</span><span>${t('emoji.recent')}</span>
-            </button>`);
+        updateActiveFromScroll();
     };
+    renderPicker();
+
     picker.addEventListener('click', (event) => {
         const addButton = event.target.closest('.emoji-panel-add');
         if (addButton) {
@@ -172,10 +192,26 @@ export async function emoji_picker_create({
             onClickOutside(event);
             return;
         }
-        const shortcut = event.target.closest('.emoji-panel-shortcut');
-        if (shortcut) {
-            const section = body.querySelector(`[data-section="${shortcut.dataset.target}"]`);
-            if (section) body.scrollTo({ top: section.offsetTop - body.offsetTop, behavior: 'smooth' });
+        const removeButton = event.target.closest('[data-remove-picker-set]');
+        if (removeButton) {
+            removePickerSet(removeButton.dataset.removePickerSet);
+            renderPicker();
+            return;
+        }
+        const tab = event.target.closest('[data-picker-tab]');
+        if (tab) {
+            const key = tab.dataset.pickerTab;
+            setActiveTab(key);
+            const body = picker.querySelector('.emoji-panel-body');
+            const section = body
+                ? [...body.querySelectorAll('.emoji-panel-section')].find((entry) => entry.dataset.section === key)
+                : null;
+            if (body && section) {
+                const top = body.scrollTop
+                    + section.getBoundingClientRect().top
+                    - body.getBoundingClientRect().top;
+                body.scrollTo({ top, behavior: 'smooth' });
+            }
             return;
         }
         const item = event.target.closest('.emoji-panel-item');
@@ -183,23 +219,10 @@ export async function emoji_picker_create({
             const value = item.dataset.value || '';
             if (!value) return;
             pushRecentEmojiValue(value);
-            refreshRecent();
+            renderPicker();
             onEmojiSelect(value);
         }
     });
-
-    body.addEventListener('scroll', () => {
-        const sectionElements = [...body.querySelectorAll('.emoji-panel-section')];
-        let current = sectionElements[0]?.dataset.section;
-        for (const section of sectionElements) {
-            if (section.offsetTop - body.offsetTop <= body.scrollTop + 12) {
-                current = section.dataset.section;
-            }
-        }
-        picker.querySelectorAll('.emoji-panel-shortcut').forEach((button) => {
-            button.classList.toggle('active', button.dataset.target === current);
-        });
-    }, { passive: true });
 
     const handleOutsidePointer = (event) => {
         if (!picker.isConnected) {
