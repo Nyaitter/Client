@@ -1,0 +1,141 @@
+import { getCurrentUser } from '../state.js';
+
+let emojiSetsCache = null;
+let themesCache = null;
+let emojiSetsPromise = null;
+let themesPromise = null;
+
+const imageByToken = new Map();
+const knownSetIds = new Set();
+
+export function hubEmojiFileUrl(setId, emojiId) {
+    return globalThis.NyaitterClientConfig.apiUrl(
+        `/hub/emoji-file/${encodeURIComponent(setId)}/${encodeURIComponent(emojiId)}`,
+    );
+}
+
+function rebuildEmojiRegistry() {
+    imageByToken.clear();
+    knownSetIds.clear();
+    for (const set of emojiSetsCache || []) {
+        knownSetIds.add(set.id);
+        for (const emoji of set.emojis || []) {
+            imageByToken.set(`${set.id}:${emoji.id}`, {
+                url: hubEmojiFileUrl(set.id, emoji.id),
+                name: emoji.name || emoji.id,
+            });
+        }
+    }
+}
+
+export function getHubEmojiImage(token) {
+    return imageByToken.get(token) || null;
+}
+
+export function hasHubEmojiCandidate(html) {
+    if (!html || knownSetIds.size === 0) return false;
+    for (const setId of knownSetIds) {
+        if (html.includes(`_${setId}:`)) return true;
+    }
+    return false;
+}
+
+function client() {
+    return globalThis.NyaitterClientInstance;
+}
+
+export function loadHubEmojiSets({ force = false } = {}) {
+    if (!force && emojiSetsCache) return Promise.resolve(emojiSetsCache);
+    if (!force && emojiSetsPromise) return emojiSetsPromise;
+    emojiSetsPromise = (async () => {
+        try {
+            const data = await client().request('GET', '/hub/emoji-sets');
+            emojiSetsCache = Array.isArray(data?.sets) ? data.sets : [];
+            rebuildEmojiRegistry();
+        } catch (_) {}
+        emojiSetsPromise = null;
+        return emojiSetsCache || [];
+    })();
+    return emojiSetsPromise;
+}
+
+export function loadHubThemes({ force = false } = {}) {
+    if (!force && themesCache) return Promise.resolve(themesCache);
+    if (!force && themesPromise) return themesPromise;
+    themesPromise = (async () => {
+        try {
+            const data = await client().request('GET', '/hub/themes');
+            themesCache = Array.isArray(data?.themes) ? data.themes : [];
+        } catch (_) {}
+        themesPromise = null;
+        return themesCache || [];
+    })();
+    return themesPromise;
+}
+
+export function getCachedHubEmojiSets() {
+    return emojiSetsCache || [];
+}
+
+export function getCachedHubThemes() {
+    return themesCache || [];
+}
+
+export async function toggleHubEmojiSetLike(setId) {
+    const data = await client().request('POST', `/hub/emoji-sets/${encodeURIComponent(setId)}/like`);
+    if (data?.set && emojiSetsCache) {
+        const index = emojiSetsCache.findIndex((set) => set.id === setId);
+        if (index >= 0) emojiSetsCache[index] = data.set;
+    }
+    return data?.set || null;
+}
+
+export async function toggleHubThemeLike(themeId) {
+    const data = await client().request('POST', `/hub/themes/${encodeURIComponent(themeId)}/like`);
+    if (data?.theme && themesCache) {
+        const index = themesCache.findIndex((theme) => theme.id === themeId);
+        if (index >= 0) themesCache[index] = data.theme;
+    }
+    return data?.theme || null;
+}
+
+export async function createHubEmojiSet(payload) {
+    const data = await client().request('POST', '/hub/emoji-sets', { body: payload });
+    if (data?.set) {
+        emojiSetsCache = [...(emojiSetsCache || []), data.set];
+        rebuildEmojiRegistry();
+    }
+    return data?.set || null;
+}
+
+export async function createHubTheme(payload) {
+    const data = await client().request('POST', '/hub/themes', { body: payload });
+    if (data?.theme) {
+        themesCache = [...(themesCache || []), data.theme];
+    }
+    return data?.theme || null;
+}
+
+const RECENT_EMOJI_LIMIT = 24;
+
+function recentEmojisKey() {
+    return `nyaitter_emoji_recent_${getCurrentUser()?.id ?? 'guest'}`;
+}
+
+export function getRecentEmojiValues() {
+    try {
+        const parsed = JSON.parse(localStorage.getItem(recentEmojisKey()) || '[]');
+        return Array.isArray(parsed) ? parsed.filter((value) => typeof value === 'string') : [];
+    } catch (_) {
+        return [];
+    }
+}
+
+export function pushRecentEmojiValue(value) {
+    if (!value) return;
+    const values = [value, ...getRecentEmojiValues().filter((entry) => entry !== value)]
+        .slice(0, RECENT_EMOJI_LIMIT);
+    try {
+        localStorage.setItem(recentEmojisKey(), JSON.stringify(values));
+    } catch (_) {}
+}
