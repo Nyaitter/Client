@@ -51,10 +51,11 @@ import {
     normalizeDmInvitation,
     normalizeLargePostDisplay,
     SETTINGS_GROUP_DETAILS,
+    SETTINGS_CATEGORY_DETAILS,
 } from './settings/config.js';
 import { readSettingsForm } from './settings/formModel.js';
 import { t, getLanguage, getAvailableLanguages, languageName, setLanguage } from '../modules/i18n.js';
-import { rebuildSettings, bindSettingsDiscovery, showSettingsSaveStatus, bindSettingsNetworkUsage } from './settings/redesign.js';
+import { rebuildSettings, bindSettingsDiscovery, showSettingsSaveStatus, bindSettingsNetworkUsage, syncSettingsMenu } from './settings/redesign.js';
 import { bindSettingsStatus } from './settings/status.js';
 import { bindSettingsDisplayRanks } from './settings/displayRanks.js';
 import { bindSettingsHandleEditor, bindSettingsProfileEditor } from './settings/profileEditor.js';
@@ -2499,8 +2500,10 @@ export async function showSettingsScreen(
     }
 
     const selectSettingsGroup = (group) => {
-        const activeGroup = SETTINGS_GROUP_DETAILS[group] ? group : 'overview';
-        const details = SETTINGS_GROUP_DETAILS[activeGroup];
+        const resolved = group === 'connection' ? 'usage' : group;
+        const isCategory = Boolean(SETTINGS_CATEGORY_DETAILS[resolved]);
+        const activeGroup = (SETTINGS_GROUP_DETAILS[resolved] || isCategory) ? resolved : 'overview';
+        const details = SETTINGS_GROUP_DETAILS[activeGroup] || SETTINGS_CATEGORY_DETAILS[activeGroup];
         const title = document.getElementById('settings-group-title');
         const description = document.getElementById('settings-group-description');
         if (title) {
@@ -2514,9 +2517,7 @@ export async function showSettingsScreen(
             }
         }
         if (description) description.textContent = details.description;
-        const mobileCategory = document.getElementById('settings-mobile-category');
-        if (mobileCategory) mobileCategory.value = activeGroup;
-        document.querySelector('.settings-save-bar').hidden = activeGroup === 'status';
+        syncSettingsMenu(document, activeGroup);
 
         document.querySelectorAll('.settings-group-button').forEach((button) => {
             const active = button.dataset.settingsGroup === activeGroup;
@@ -2533,9 +2534,11 @@ export async function showSettingsScreen(
         if (activeGroup === 'menu') {
             setupSideMenuCustomizer();
         }
-        if (activeGroup === 'account') {
+        if (activeGroup === 'sessions') {
             void loadLoginSecuritySessions();
             void loadBlockedLoginIps();
+        }
+        if (activeGroup === 'login') {
             void loadAuthProvidersSettings();
         }
         if (activeGroup === 'notifications') void loadPushSettingsState();
@@ -2547,8 +2550,6 @@ export async function showSettingsScreen(
         if (activeGroup === 'client') void loadClientSettings();
         if (activeGroup === 'status') {
             void loadSettingsStatus();
-        }
-        if (activeGroup === 'profile') {
             void loadSettingsDisplayRanks();
         }
     };
