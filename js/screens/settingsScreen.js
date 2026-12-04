@@ -58,7 +58,7 @@ import { rebuildSettings, bindSettingsDiscovery, showSettingsSaveStatus, bindSet
 import { bindSettingsStatus } from './settings/status.js';
 import { bindSettingsDisplayRanks } from './settings/displayRanks.js';
 import { bindSettingsHandleEditor, bindSettingsProfileEditor } from './settings/profileEditor.js';
-import { ALL_HOME_TABS, DEFAULT_HOME_TABS, getSavedHomeTabs } from './settings/homeTabs.js';
+import { ALL_HOME_TABS, DEFAULT_HOME_TABS, getSavedHomeTabs, getSavedHomeGroupTabs, sortHomeGroupsByOrder } from './settings/homeTabs.js';
 import { ALL_SIDEBAR_ITEMS, SIDEBAR_ITEM_KEYS, DEFAULT_SIDEBAR, getSavedSideMenu, writeSideMenuMirror, isSidebarItemAvailable } from '../modules/sidebar.js';
 import { getActiveScreenContext, showScreenCompat } from '../screenManager.js';
 import { uploadFileViaEdgeFunction, deleteFilesViaEdgeFunction } from '../modules/posts.js';
@@ -194,6 +194,25 @@ export function saveHomeTabs(tabs) {
     if (user) {
         if (!user.settings) user.settings = {};
         user.settings.home_tabs = finalTabs;
+        requestSettingsSave();
+    }
+}
+
+export function saveHomeGroupTabs(prefs) {
+    const toIds = (list) => (Array.isArray(list) ? list : [])
+        .map((value) => String(value))
+        .filter((value, index, array) => value && array.indexOf(value) === index);
+    const sanitized = { order: toIds(prefs?.order), hidden: toIds(prefs?.hidden) };
+
+    const user = getCurrentUser();
+    const userId = user?.id ?? 'guest';
+    try {
+        localStorage.setItem(`nyaitter_home_group_tabs_${userId}`, JSON.stringify(sanitized));
+    } catch (_) {}
+
+    if (user) {
+        if (!user.settings) user.settings = {};
+        user.settings.home_group_tabs = sanitized;
         requestSettingsSave();
     }
 }
@@ -475,6 +494,12 @@ export async function showSettingsScreen(
                             <h4 class="home-tabs-section-title nui-section-title">${t('settings.home_tabs.active')}</h4>
                             <p class="settings-help-text nui-help-text">${t('settings.home_tabs.active_hint')}</p>
                             <div id="home-tabs-active-list" class="home-tabs-list home-tabs-active-list nui-list" data-nui="list" data-zone="active"></div>
+                        </div>
+
+                        <div class="home-tabs-section nui-card" data-nui="card">
+                            <h4 class="home-tabs-section-title nui-section-title">${t('settings.home_tabs.groups')}</h4>
+                            <p class="settings-help-text nui-help-text">${t('settings.home_tabs.groups_hint')}</p>
+                            <div id="home-group-tabs-list" class="home-tabs-list nui-list" data-nui="list"></div>
                         </div>
                         <button type="button" id="reset-home-tabs-btn" class="settings-secondary-button nui-button-secondary" style="align-self: flex-start;">${t('settings.menu.reset_order')}</button>
                     </div>
@@ -2012,6 +2037,7 @@ export async function showSettingsScreen(
         const container = document.querySelector('.home-tabs-customizer');
         if (!container) return;
         renderHomeTabsCustomizer();
+        setupHomeGroupTabsCustomizer();
 
         if (container.dataset.dndInitialized) return;
         container.dataset.dndInitialized = 'true';
@@ -2125,6 +2151,155 @@ export async function showSettingsScreen(
                 renderHomeTabsCustomizer();
             });
         }
+    }
+
+    let homeGroupTabItems = null;
+
+    function createHomeGroupTabItemElement(item) {
+        const element = document.createElement('div');
+        element.className = 'home-group-tab-item nui-list-item';
+        if (item.hidden) element.classList.add('is-hidden');
+        element.draggable = true;
+        element.dataset.groupId = item.id;
+
+        element.innerHTML = `
+            <div class="home-tab-item-main">
+                <span class="home-tab-handle" title="${t('settings.menu.drag')}">⠿</span>
+                <div class="home-tab-info">
+                    <span class="home-tab-name nui-list-title">${escapeHTML(item.name)}</span>
+                    ${item.hidden ? `<span class="home-tab-description nui-list-meta">${t('settings.home_tabs.hidden_state')}</span>` : ''}
+                </div>
+            </div>
+            <div class="home-tab-actions nui-actions">
+                <button type="button" class="home-tab-action-btn nui-button-secondary" data-group-action="move-up" title="${t('settings.menu.up')}">↑</button>
+                <button type="button" class="home-tab-action-btn nui-button-secondary" data-group-action="move-down" title="${t('settings.menu.down')}">↓</button>
+                <button type="button" class="home-tab-action-btn nui-button-secondary" data-group-action="toggle-visibility">${item.hidden ? t('settings.home_tabs.show_button') : t('settings.home_tabs.hide_button')}</button>
+            </div>
+        `;
+
+        return element;
+    }
+
+    function renderHomeGroupTabsCustomizer() {
+        const list = document.getElementById('home-group-tabs-list');
+        if (!list) return;
+        list.innerHTML = '';
+        if (!homeGroupTabItems) return;
+        if (homeGroupTabItems.length === 0) {
+            const empty = document.createElement('p');
+            empty.className = 'home-group-tabs-empty nui-help-text';
+            empty.textContent = t('settings.home_tabs.groups_empty');
+            list.appendChild(empty);
+            return;
+        }
+        homeGroupTabItems.forEach((item) => list.appendChild(createHomeGroupTabItemElement(item)));
+    }
+
+    function persistHomeGroupTabItems() {
+        if (!homeGroupTabItems) return;
+        saveHomeGroupTabs({
+            order: homeGroupTabItems.map((item) => item.id),
+            hidden: homeGroupTabItems.filter((item) => item.hidden).map((item) => item.id),
+        });
+    }
+
+    async function loadHomeGroupTabsCustomizer() {
+        if (!getCurrentUser()) return;
+        let groups = [];
+        try {
+            const data = await globalThis.NyaitterClientInstance.groups.listMine({ limit: 200 });
+            groups = Array.isArray(data?.groups) ? data.groups : [];
+        } catch (_) {}
+        if (!document.getElementById('home-group-tabs-list')) return;
+        const prefs = getSavedHomeGroupTabs();
+        const hidden = new Set(prefs.hidden);
+        homeGroupTabItems = sortHomeGroupsByOrder(groups, prefs.order).map((group) => ({
+            id: String(group.id),
+            name: group.name || t('timeline.untitled_group'),
+            hidden: hidden.has(String(group.id)),
+        }));
+        renderHomeGroupTabsCustomizer();
+    }
+
+    function setupHomeGroupTabsCustomizer() {
+        const list = document.getElementById('home-group-tabs-list');
+        if (!list) return;
+        void loadHomeGroupTabsCustomizer();
+
+        if (list.dataset.dndInitialized) return;
+        list.dataset.dndInitialized = 'true';
+
+        let draggedItem = null;
+
+        list.addEventListener('dragstart', (e) => {
+            const item = e.target.closest('.home-group-tab-item');
+            if (!item) return;
+            draggedItem = item;
+            item.classList.add('dragging');
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/plain', item.dataset.groupId);
+        });
+
+        list.addEventListener('dragend', () => {
+            if (draggedItem) {
+                draggedItem.classList.remove('dragging');
+                draggedItem = null;
+            }
+            list.classList.remove('drag-over');
+        });
+
+        list.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'move';
+            list.classList.add('drag-over');
+            if (!draggedItem) return;
+            const afterElement = getDragAfterElement(list, e.clientY, '.home-group-tab-item');
+            if (afterElement == null) {
+                list.appendChild(draggedItem);
+            } else {
+                list.insertBefore(draggedItem, afterElement);
+            }
+        });
+
+        list.addEventListener('dragleave', (e) => {
+            if (!list.contains(e.relatedTarget)) {
+                list.classList.remove('drag-over');
+            }
+        });
+
+        list.addEventListener('drop', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            list.classList.remove('drag-over');
+            if (!homeGroupTabItems) return;
+            const order = Array.from(list.querySelectorAll('.home-group-tab-item'))
+                .map((el) => el.dataset.groupId)
+                .filter(Boolean);
+            homeGroupTabItems.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+            persistHomeGroupTabItems();
+            renderHomeGroupTabsCustomizer();
+        });
+
+        list.addEventListener('click', (e) => {
+            const actionBtn = e.target.closest('[data-group-action]');
+            if (!actionBtn || !homeGroupTabItems) return;
+            const itemEl = actionBtn.closest('.home-group-tab-item');
+            if (!itemEl) return;
+            const index = homeGroupTabItems.findIndex((item) => item.id === itemEl.dataset.groupId);
+            if (index < 0) return;
+            const action = actionBtn.dataset.groupAction;
+            if (action === 'move-up' && index > 0) {
+                [homeGroupTabItems[index - 1], homeGroupTabItems[index]] = [homeGroupTabItems[index], homeGroupTabItems[index - 1]];
+            } else if (action === 'move-down' && index < homeGroupTabItems.length - 1) {
+                [homeGroupTabItems[index + 1], homeGroupTabItems[index]] = [homeGroupTabItems[index], homeGroupTabItems[index + 1]];
+            } else if (action === 'toggle-visibility') {
+                homeGroupTabItems[index].hidden = !homeGroupTabItems[index].hidden;
+            } else {
+                return;
+            }
+            persistHomeGroupTabItems();
+            renderHomeGroupTabsCustomizer();
+        });
     }
 
     const SIDE_MENU_ZONES = ['bar', 'more'];

@@ -1304,7 +1304,8 @@ body[data-active-screen="settings-screen"] #content-area { flex: 1; min-height: 
     font-style: italic;
 }
 
-.home-tab-item {
+.home-tab-item,
+.home-group-tab-item {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -1317,13 +1318,26 @@ body[data-active-screen="settings-screen"] #content-area { flex: 1; min-height: 
     transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease, border-color 0.15s ease;
 }
 
-.home-tab-item:active {
+.home-tab-item:active,
+.home-group-tab-item:active {
     cursor: grabbing;
 }
 
-.home-tab-item.dragging {
+.home-tab-item.dragging,
+.home-group-tab-item.dragging {
     opacity: 0.45;
     transform: scale(0.98);
+}
+
+.home-group-tab-item.is-hidden {
+    opacity: 0.55;
+}
+
+.home-group-tabs-empty {
+    margin: 0;
+    padding: 0.6rem;
+    color: var(--secondary-text-color);
+    font-size: 0.9rem;
 }
 
 .home-tab-item-main {
