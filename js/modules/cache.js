@@ -5,6 +5,7 @@ import {
     getCurrentTimelineTab,
     getRealtimeChannel,
 } from '../state.js';
+import { resolveRoute } from '../routeTable.js';
 
 export const MAX_USER_CACHE_LIMIT = 5000;
 export const MAX_TIMELINE_PAGE_CACHES = 150;
@@ -300,7 +301,12 @@ export function getCachedUser(userId, userCache = null) {
 
 export function getTimelinePageCacheKey() {
     const userScope = getCurrentUser()?.id ?? 'guest';
-    return `${userScope}:${window.location.hash || '#'}`;
+    const hash = window.location.hash || '#';
+    // メイン画面として描画されるハッシュではホームのキーに寄せる。
+    // 生のハッシュで分けると、同じホームでもハッシュが違うだけで
+    // 読み込み済みのタブの状態が失われて再取得になる。
+    const isMainScreen = hash === '#' || !resolveRoute(hash, getCurrentUser());
+    return `${userScope}:${isMainScreen ? '#' : hash}`;
 }
 
 export function getTimelinePageCache(tab, { forceRefresh = false } = {}) {
