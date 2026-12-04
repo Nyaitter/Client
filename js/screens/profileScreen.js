@@ -809,6 +809,10 @@ export async function showProfileScreen(userId, subpage = 'posts', showScreenFn 
     }
 }
 
+function followListPrivateNoticeHtml(messageKey) {
+    return `<div class="profile-private-notice nui-empty-text"><span class="profile-private-notice-icon" aria-hidden="true">${ICONS.lock}</span><p>${t(messageKey)}</p></div>`;
+}
+
 export async function loadProfileTabContent(user, subpage, options = {}) {
     const signal = getActiveScreenContext()?.signal;
     const mediaSubType = getProfileMediaMode(user.id);
@@ -925,8 +929,7 @@ export async function loadProfileTabContent(user, subpage, options = {}) {
                 break;
             case 'following':
                 if (user.visibility?.following !== 'public') {
-                    contentDiv.innerHTML =
-                        `<p class="nui-empty-text" style="padding: 2rem; text-align:center;">${t('profile.following_private')}</p>`;
+                    contentDiv.innerHTML = followListPrivateNoticeHtml('profile.following_private');
                     break;
                 }
                 await loadUsersWithPagination(contentDiv, 'follows', {
@@ -939,8 +942,7 @@ export async function loadProfileTabContent(user, subpage, options = {}) {
                 break;
             case 'followers':
                 if (user.visibility?.followers !== 'public') {
-                    contentDiv.innerHTML =
-                        `<p class="nui-empty-text" style="padding: 2rem; text-align:center;">${t('profile.followers_private')}</p>`;
+                    contentDiv.innerHTML = followListPrivateNoticeHtml('profile.followers_private');
                     break;
                 }
                 await loadUsersWithPagination(contentDiv, 'followers', {
@@ -953,8 +955,7 @@ export async function loadProfileTabContent(user, subpage, options = {}) {
                 break;
             case 'friends':
                 if (user.visibility?.friends !== 'public') {
-                    contentDiv.innerHTML =
-                        `<p class="nui-empty-text" style="padding: 2rem; text-align:center;">${t('profile.friends_private')}</p>`;
+                    contentDiv.innerHTML = followListPrivateNoticeHtml('profile.friends_private');
                     break;
                 }
                 await loadUsersWithPagination(contentDiv, 'friends', {
