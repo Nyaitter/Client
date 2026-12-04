@@ -22,6 +22,7 @@ import {
     toggleHubEmojiSetLike,
     toggleHubThemeLike,
     createHubEmojiSet,
+    updateHubEmojiSet,
     createHubTheme,
     hubEmojiFileUrl,
     isPickerSetAdded,
@@ -47,6 +48,7 @@ let hubQuery = '';
 let hubLoading = false;
 let hubDetail = null;
 let hubPublish = false;
+let hubEditSetId = null;
 let publishRows = [];
 let hubSortController = null;
 
@@ -247,7 +249,7 @@ function publishHtml() {
         <div class="hub-detail-header">
             <button type="button" class="hub-back-button" id="hub-back-button" aria-label="${t('common.back')}">${ICONS.back}</button>
         </div>
-        <h1 class="hub-title" style="font-size: 1.5rem;">${t('hub.form.emoji_title')}</h1>
+        <h1 class="hub-title" style="font-size: 1.5rem;">${hubEditSetId ? t('post.edit') : t('hub.form.emoji_title')}</h1>
         <form class="hub-form" id="hub-publish-form" style="margin-top: 1rem;">
             <label>${t('hub.form.name')}
                 <input type="text" class="nui-input" name="name" maxlength="50" required>
@@ -273,7 +275,7 @@ function publishHtml() {
                 <div class="hub-form-file-list nui-list" id="hub-publish-rows"></div>
             </div>
             <p class="hub-form-error hidden" id="hub-publish-error" role="alert"></p>
-            <button type="submit" class="settings-primary-button nui-button">${t('hub.form.submit')}</button>
+            <button type="submit" class="settings-primary-button nui-button">${hubEditSetId ? t('common.save') : t('hub.form.submit')}</button>
         </form>
     </div>`;
 }
@@ -294,6 +296,7 @@ function detailHtml() {
             <div class="hub-detail-actions">
                 <button type="button" class="nui-button" id="hub-add-picker" ${isPickerSetAdded(set.id) ? 'disabled' : ''}>+ Pickerに追加</button>
                 <button type="button" class="nui-button-secondary" id="hub-download-package">パッケージをダウンロード</button>
+                ${isOwnSet(set) ? `<button type="button" class="nui-button-secondary" id="hub-edit-set">${t('post.edit')}</button>` : ''}
             </div>
             <div class="hub-card-mosaic hub-detail-mosaic">${cells}</div>
             <h1 class="hub-title" style="font-size: 1.5rem;">${escapeHTML(set.name)}</h1>
@@ -338,6 +341,31 @@ function detailHtml() {
     return shellHtml();
 }
 
+function isOwnSet(set) {
+    const userId = getCurrentUser()?.id;
+    return userId != null && String(set.owner?.id ?? '') === String(userId);
+}
+
+function openEmojiEdit(set) {
+    hubEditSetId = set.id;
+    publishRows = (set.emojis || []).map((emoji) => ({
+        blob: null,
+        fileName: `${emoji.id}.${emoji.format || 'svg'}`,
+        id: emoji.id,
+        name: emoji.name || emoji.id,
+        previewUrl: hubEmojiFileUrl(set.id, emoji.id),
+        existing: true,
+    }));
+    hubPublish = true;
+    renderHub();
+    const form = document.getElementById('hub-publish-form');
+    if (form) {
+        form.elements.name.value = set.name || '';
+        form.elements.summary.value = set.summary || '';
+        form.elements.creditSuffix.value = set.creditSuffix || '';
+    }
+}
+
 function renderHub() {
     const content = document.getElementById('hub-content');
     if (!content) return;
@@ -349,6 +377,13 @@ function renderHub() {
 
 function attachHubListeners(content) {
     content.querySelector('#hub-back-button')?.addEventListener('click', () => {
+        if (hubEditSetId) {
+            hubEditSetId = null;
+            hubPublish = false;
+            resetPublishRows();
+            renderHub();
+            return;
+        }
         if (hubPublish || window.location.hash === '#hub') {
             hubDetail = null;
             hubPublish = false;
@@ -365,6 +400,11 @@ function attachHubListeners(content) {
         if (!set) return;
         addPickerSet(set.id);
         event.currentTarget.disabled = true;
+    });
+    content.querySelector('#hub-edit-set')?.addEventListener('click', () => {
+        const set = getCachedHubEmojiSets().find((entry) => entry.id === hubDetail?.id);
+        if (!set) return;
+        openEmojiEdit(set);
     });
     content.querySelector('#hub-download-package')?.addEventListener('click', async (event) => {
         const set = getCachedHubEmojiSets().find((entry) => entry.id === hubDetail?.id);
@@ -396,6 +436,7 @@ function attachHubListeners(content) {
         if (!getCurrentUser()) return void showLoginGuidance();
         if (hubTab === 'emoji') {
             resetPublishRows();
+            hubEditSetId = null;
             hubDetail = null;
             hubPublish = true;
             renderHub();
@@ -726,6 +767,11 @@ async function submitPublish(form) {
     try {
         const emojis = [];
         for (const row of publishRows) {
+            const emojiId = row.id.trim();
+            if (row.existing && !row.blob) {
+                emojis.push({ id: emojiId, name: row.name.trim() || emojiId });
+                continue;
+            }
             const isSvg = imageExtension(row.fileName) === 'svg' || row.blob.type === 'image/svg+xml';
             const base64 = await fileToBase64(row.blob);
             const data = await globalThis.NyaitterClientInstance.request('POST', '/uploads', {
@@ -737,7 +783,6 @@ async function submitPublish(form) {
             });
             const key = data?.key || data?.id;
             if (!key) throw new Error(t('common.error'));
-            const emojiId = row.id.trim();
             emojis.push({ id: emojiId, name: row.name.trim() || emojiId, key, format: isSvg ? 'svg' : 'webp' });
         }
         const payload = {
@@ -746,6 +791,17 @@ async function submitPublish(form) {
             creditSuffix: form.elements.creditSuffix.value.trim(),
             emojis,
         };
+        if (hubEditSetId) {
+            const editedId = hubEditSetId;
+            const updated = await updateHubEmojiSet(editedId, payload);
+            resetPublishRows();
+            hubEditSetId = null;
+            hubPublish = false;
+            hubDetail = { type: 'emoji', id: updated?.id || editedId };
+            renderHub();
+            showToast(t('hub.updated'));
+            return;
+        }
         let created = null;
         let lastError = null;
         for (let attempt = 0; attempt < 5 && !created; attempt += 1) {
@@ -870,6 +926,7 @@ export async function showHubScreen(params = {}, showScreenFn = null) {
     if (requested) hubTab = requested.type;
     hubDetail = null;
     hubPublish = false;
+    hubEditSetId = null;
     hubLoading = true;
     if (requested) {
         destroyHubSortController();

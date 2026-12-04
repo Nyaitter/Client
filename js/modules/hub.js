@@ -108,6 +108,16 @@ export async function createHubEmojiSet(payload) {
     return data?.set || null;
 }
 
+export async function updateHubEmojiSet(setId, payload) {
+    const data = await client().request('PUT', `/hub/emoji-sets/${encodeURIComponent(setId)}`, { body: payload });
+    if (data?.set && emojiSetsCache) {
+        const index = emojiSetsCache.findIndex((set) => set.id === setId);
+        if (index >= 0) emojiSetsCache[index] = data.set;
+        rebuildEmojiRegistry();
+    }
+    return data?.set || null;
+}
+
 export async function createHubTheme(payload) {
     const data = await client().request('POST', '/hub/themes', { body: payload });
     if (data?.theme) {
