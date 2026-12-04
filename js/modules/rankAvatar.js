@@ -55,6 +55,7 @@ export function attachRankAvatar(image, options = {}) {
     let hoverArmed = true;
     let closePointerInside = false;
     let switchTimer = 0;
+    let faceSwitchPending = false;
     let carryWidth = null;
     let expandedHost = null;
     let expandedImgW = 0;
@@ -96,6 +97,7 @@ export function attachRankAvatar(image, options = {}) {
         hideDueAt = 0;
         window.clearTimeout(collapseTimer);
         window.clearTimeout(switchTimer);
+        faceSwitchPending = false;
         expandSource = null;
         expandView = null;
         expandTouch = false;
@@ -217,7 +219,10 @@ export function attachRankAvatar(image, options = {}) {
         expandSource = anchor;
         expandView = view;
         expandTouch = viaTouch;
-        applyView();
+        // 常時拡張の面切替は、縮み切った時点で面を入れ替えるため適用を遅らせる。
+        const deferView = wasExpanded && settings.alwaysExpanded;
+        faceSwitchPending = deferView;
+        if (!deferView) applyView();
         textEl.hidden = false;
         if (instant) indicatorEl.classList.add("no-anim");
         if (!wasExpanded) {
@@ -259,6 +264,19 @@ export function attachRankAvatar(image, options = {}) {
             expandedHost = host;
             expandedImgW = image.offsetWidth;
             expandedImgH = image.offsetHeight;
+        } else if (settings.alwaysExpanded) {
+            // 常時拡張の面切替は、一度ヘッドの幅まで縮めてから面を入れ替え、
+            // 新しい面の幅へ広げ直す。2面の幅が近いと差分の遷移では動きが
+            // 見えないため、他所の展開と同じ動きを通す。
+            window.clearTimeout(switchTimer);
+            indicatorEl.classList.remove("switching");
+            indicatorEl.style.width = baseGeom.w + "px";
+            switchTimer = window.setTimeout(() => {
+                faceSwitchPending = false;
+                if (!expanded) return;
+                applyView();
+                setExpandedWidth();
+            }, 190);
         } else {
             // 表示面の切替では、幅の差分だけを遷移させる。
             setExpandedWidth();
@@ -307,6 +325,8 @@ export function attachRankAvatar(image, options = {}) {
 
     const refreshExpanded = () => {
         if (!expanded || !expandSource) return;
+        // 面切替の縮小中は、面と幅への追随を入れ替えの完了まで待つ。
+        if (faceSwitchPending) return;
         applyView();
         setExpandedWidth();
     };
@@ -316,6 +336,8 @@ export function attachRankAvatar(image, options = {}) {
     // 遅延クローズの期限は作り直しをまたいで保持する。
     const resyncExpanded = () => {
         if (!expanded) return;
+        // 面切替の縮小中は作り直さない（完了後の追随で形状は揃う）。
+        if (faceSwitchPending) return;
         const source = expandSource;
         const view = expandView;
         const touch = expandTouch;
@@ -497,9 +519,13 @@ export function attachRankAvatar(image, options = {}) {
         if (gone) collapse();
         else if (settings.alwaysExpanded && !expanded) {
             // 常時拡張は、表示された時点でステータス面（無ければランク面）で開く。
-            // 作り直しの直後は、直前の幅から広がり続けるよう幅を引き継ぐ。
+            // 初回表示はアニメーションなしで出し、作り直しの直後だけ直前の幅を
+            // 引き継いで、切替中の動きが途切れないようにする。
             const anchor = dotEl || ringHitEl;
-            if (anchor) expand(anchor, settings.presence ? "status" : "rank", false, false, carryWidth);
+            if (anchor) {
+                if (carryWidth != null) expand(anchor, settings.presence ? "status" : "rank", false, false, carryWidth);
+                else expand(anchor, settings.presence ? "status" : "rank", false, true);
+            }
             carryWidth = null;
         }
         else if (expanded && host === expandedHost && image.offsetWidth === expandedImgW && image.offsetHeight === expandedImgH) refreshExpanded();
@@ -515,6 +541,7 @@ export function attachRankAvatar(image, options = {}) {
         window.clearTimeout(hideTimer);
         window.clearTimeout(collapseTimer);
         window.clearTimeout(switchTimer);
+        faceSwitchPending = false;
         hideDueAt = 0;
         indicatorEl = null;
         headEl = null;
