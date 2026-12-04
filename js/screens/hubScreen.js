@@ -26,6 +26,7 @@ import {
     hubEmojiFileUrl,
     isPickerSetAdded,
     addPickerSet,
+    getPickerSetIds,
 } from '../modules/hub.js';
 import { createZipBlob, readZipEntries } from '../utils/zip.js';
 
@@ -43,6 +44,7 @@ const THEME_COLOR_FIELDS = [
 let hubTab = 'emoji';
 let hubSort = 'recommended';
 let hubQuery = '';
+let hubLoading = false;
 let hubDetail = null;
 let hubPublish = false;
 let publishRows = [];
@@ -60,6 +62,8 @@ function syncHubTabButtons(content) {
         entry.classList.toggle('is-active', isActive);
         entry.setAttribute('aria-selected', isActive ? 'true' : 'false');
     });
+    content.querySelector('[data-hub-sort="pocketed"]')
+        ?.classList.toggle('hidden', hubTab === 'theme');
 }
 
 function syncHubSortButtons(content) {
@@ -131,7 +135,7 @@ function emojiCardHtml(set) {
     return `
         <article class="hub-card" data-open="emoji:${escapeHTML(set.id)}" tabindex="0" role="button">
             <div class="hub-card-mosaic">${cells}</div>
-            <h3 class="hub-card-name">#${escapeHTML(set.name)}</h3>
+            <h3 class="hub-card-name">${escapeHTML(set.name)}</h3>
             ${set.summary ? `<p class="hub-card-summary">${escapeHTML(set.summary)}</p>` : ''}
             ${metaHtml(set)}
             <div class="hub-card-footer">${likeButtonHtml(set, 'emoji')}</div>
@@ -165,13 +169,33 @@ function themeCardHtml(theme) {
         </article>`;
 }
 
+function visibleItems(items) {
+    const filtered = filterItems(items);
+    if (hubSort === 'pocketed') {
+        if (hubTab !== 'emoji') return sortItems(filtered);
+        const pickerSetIds = getPickerSetIds();
+        return filtered
+            .filter((item) => pickerSetIds.includes(item.id))
+            .sort((a, b) => b.createdAt - a.createdAt);
+    }
+    if (hubSort === 'my') {
+        const userId = getCurrentUser()?.id;
+        if (userId == null) return [];
+        return filtered
+            .filter((item) => String(item.owner?.id ?? '') === String(userId))
+            .sort((a, b) => b.createdAt - a.createdAt);
+    }
+    return sortItems(filtered);
+}
+
 function cardsHtml() {
+    if (hubLoading) return '<div class="spinner"></div>';
     if (hubTab === 'emoji') {
-        const sets = sortItems(filterItems(getCachedHubEmojiSets()));
+        const sets = visibleItems(getCachedHubEmojiSets());
         if (sets.length === 0) return `<p class="hub-empty">${t('hub.empty')}</p>`;
         return sets.map(emojiCardHtml).join('');
     }
-    const themes = sortItems(filterItems(getCachedHubThemes()));
+    const themes = visibleItems(getCachedHubThemes());
     if (themes.length === 0) return `<p class="hub-empty">${t('hub.empty')}</p>`;
     return themes.map(themeCardHtml).join('');
 }
@@ -179,6 +203,14 @@ function cardsHtml() {
 function renderCards() {
     const container = document.getElementById('hub-cards');
     if (container) container.innerHTML = cardsHtml();
+}
+
+async function refreshCards() {
+    const container = document.getElementById('hub-cards');
+    if (!container) return;
+    container.innerHTML = '<div class="spinner"></div>';
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    renderCards();
 }
 
 function shellHtml() {
@@ -201,6 +233,8 @@ function shellHtml() {
             <button type="button" class="tab-button nui-tab ${hubSort === 'recommended' ? 'active is-active' : ''}" data-hub-sort="recommended" role="tab" aria-selected="${hubSort === 'recommended'}">${t('hub.sort.recommended')}</button>
             <button type="button" class="tab-button nui-tab ${hubSort === 'popular' ? 'active is-active' : ''}" data-hub-sort="popular" role="tab" aria-selected="${hubSort === 'popular'}">${t('hub.sort.popular')}</button>
             <button type="button" class="tab-button nui-tab ${hubSort === 'latest' ? 'active is-active' : ''}" data-hub-sort="latest" role="tab" aria-selected="${hubSort === 'latest'}">${t('hub.sort.latest')}</button>
+            <button type="button" class="tab-button nui-tab ${hubSort === 'my' ? 'active is-active' : ''}" data-hub-sort="my" role="tab" aria-selected="${hubSort === 'my'}">My</button>
+            <button type="button" class="tab-button nui-tab ${hubSort === 'pocketed' ? 'active is-active' : ''} ${hubTab === 'theme' ? 'hidden' : ''}" data-hub-sort="pocketed" role="tab" aria-selected="${hubSort === 'pocketed'}">Pocketed</button>
         </div>
         <div class="hub-cards" id="hub-cards">${cardsHtml()}</div>
     </div>`;
@@ -261,7 +295,7 @@ function detailHtml() {
                 <button type="button" class="nui-button-secondary" id="hub-download-package">パッケージをダウンロード</button>
             </div>
             <div class="hub-card-mosaic hub-detail-mosaic">${cells}</div>
-            <h1 class="hub-title" style="font-size: 1.5rem;">#${escapeHTML(set.name)}</h1>
+            <h1 class="hub-title" style="font-size: 1.5rem;">${escapeHTML(set.name)}</h1>
             ${set.summary ? `<p class="hub-card-summary" style="display:block;">${escapeHTML(set.summary)}</p>` : ''}
             ${metaHtml(set)}
             <div class="hub-card-footer">${likeButtonHtml(set, 'emoji')}</div>
@@ -314,9 +348,13 @@ function renderHub() {
 
 function attachHubListeners(content) {
     content.querySelector('#hub-back-button')?.addEventListener('click', () => {
-        hubDetail = null;
-        hubPublish = false;
-        renderHub();
+        if (hubPublish || window.location.hash === '#hub') {
+            hubDetail = null;
+            hubPublish = false;
+            renderHub();
+        } else {
+            window.location.hash = '#hub';
+        }
     });
     content.querySelector('#hub-apply-theme')?.addEventListener('click', () => {
         void applyHubTheme();
@@ -327,9 +365,19 @@ function attachHubListeners(content) {
         addPickerSet(set.id);
         event.currentTarget.disabled = true;
     });
-    content.querySelector('#hub-download-package')?.addEventListener('click', () => {
+    content.querySelector('#hub-download-package')?.addEventListener('click', async (event) => {
         const set = getCachedHubEmojiSets().find((entry) => entry.id === hubDetail?.id);
-        if (set) void downloadHubPackage(set);
+        if (!set) return;
+        const button = event.currentTarget;
+        const original = button.innerHTML;
+        button.disabled = true;
+        button.innerHTML = '<div class="spinner"></div>';
+        try {
+            await downloadHubPackage(set);
+        } finally {
+            button.disabled = false;
+            button.innerHTML = original;
+        }
     });
     if (hubPublish) attachPublishListeners(content);
     const searchInput = content.querySelector('#hub-search-input');
@@ -339,7 +387,7 @@ function attachHubListeners(content) {
             clearTimeout(timer);
             timer = setTimeout(() => {
                 hubQuery = searchInput.value;
-                renderCards();
+                void refreshCards();
             }, 200);
         });
     }
@@ -356,8 +404,10 @@ function attachHubListeners(content) {
         button.addEventListener('click', () => {
             hubTab = button.dataset.hubTab;
             hubDetail = null;
+            if (hubTab === 'theme' && hubSort === 'pocketed') hubSort = 'recommended';
             syncHubTabButtons(content);
-            renderCards();
+            syncHubSortButtons(content);
+            void refreshCards();
         });
     });
     const hubSortTabsContainer = content.querySelector('.hub-sort-tabs');
@@ -368,10 +418,10 @@ function attachHubListeners(content) {
             contentContainer: content.querySelector('#hub-cards'),
             getTabKey: (button) => button.dataset.hubSort,
             onTabChange: (newSort) => {
-                if (newSort !== 'recommended' && newSort !== 'popular' && newSort !== 'latest') return;
+                if (newSort !== 'recommended' && newSort !== 'popular' && newSort !== 'latest' && newSort !== 'my' && newSort !== 'pocketed') return;
                 hubSort = newSort;
                 syncHubSortButtons(content);
-                renderCards();
+                void refreshCards();
             },
         });
     }
@@ -392,8 +442,9 @@ function attachHubListeners(content) {
         const card = event.target.closest('[data-open]');
         if (card) {
             const [type, id] = card.dataset.open.split(':');
-            hubDetail = { type, id };
-            renderHub();
+            window.location.hash = type === 'emoji'
+                ? `#hub/emojis/${encodeURIComponent(id)}`
+                : `#hub/themes/${encodeURIComponent(id)}`;
         }
     });
 }
@@ -665,6 +716,12 @@ async function submitPublish(form) {
     if (publishRows.length === 0) return publishError(t('hub.form.file_required'));
     if (publishRows.some((row) => !row.id.trim())) return publishError(t('common.error'));
     publishError('');
+    const submitButton = form.querySelector('button[type="submit"]');
+    const submitLabel = submitButton?.innerHTML;
+    if (submitButton) {
+        submitButton.disabled = true;
+        submitButton.innerHTML = '<div class="spinner"></div>';
+    }
     try {
         const emojis = [];
         for (const row of publishRows) {
@@ -706,6 +763,10 @@ async function submitPublish(form) {
         showToast(t('hub.uploaded'));
     } catch (error) {
         publishError(error?.message || t('common.error'));
+        if (submitButton) {
+            submitButton.disabled = false;
+            submitButton.innerHTML = submitLabel;
+        }
     }
 }
 
@@ -764,6 +825,12 @@ function openThemeUploadModal() {
             <button type="button" class="login-secondary-button nui-button-secondary" data-close>${t('common.cancel')}</button>
             <button type="submit" class="settings-primary-button nui-button">${t('hub.form.submit')}</button>
         </div>`, async (form, modal) => {
+        const submitButton = form.querySelector('button[type="submit"]');
+        const submitLabel = submitButton?.innerHTML;
+        if (submitButton) {
+            submitButton.disabled = true;
+            submitButton.innerHTML = '<div class="spinner"></div>';
+        }
         try {
             const colors = {};
             for (const [key] of THEME_COLOR_FIELDS) {
@@ -781,16 +848,45 @@ function openThemeUploadModal() {
             showToast(t('hub.uploaded'));
         } catch (error) {
             formError(modal, error?.message || t('common.error'));
+            if (submitButton) {
+                submitButton.disabled = false;
+                submitButton.innerHTML = submitLabel;
+            }
         }
     });
     overlay.querySelector('[data-close]')?.addEventListener('click', () => closeHubModal());
 }
 
-export async function showHubScreen(showScreenFn = null) {
+export async function showHubScreen(params = {}, showScreenFn = null) {
     DOM.pageHeaderMain.innerHTML = '';
     showScreenCompat('hub-screen', showScreenFn);
     getActiveScreenContext()?.addCleanup(destroyHubSortController);
-    await Promise.all([loadHubEmojiSets(), loadHubThemes()]);
-    renderHub();
+    const requested = params.hubKind === 'emojis' && params.hubId
+        ? { type: 'emoji', id: params.hubId }
+        : params.hubKind === 'themes' && params.hubId
+            ? { type: 'theme', id: params.hubId }
+            : null;
+    if (requested) hubTab = requested.type;
+    hubDetail = null;
+    hubPublish = false;
+    hubLoading = true;
+    if (requested) {
+        destroyHubSortController();
+        const content = document.getElementById('hub-content');
+        if (content) content.innerHTML = '<div class="spinner"></div>';
+    } else {
+        renderHub();
+    }
     showLoading(false);
+    await Promise.all([loadHubEmojiSets(), loadHubThemes()]);
+    hubLoading = false;
+    if (requested) {
+        const exists = requested.type === 'emoji'
+            ? getCachedHubEmojiSets().some((set) => set.id === requested.id)
+            : getCachedHubThemes().some((theme) => theme.id === requested.id);
+        hubDetail = exists ? requested : null;
+        renderHub();
+    } else {
+        renderCards();
+    }
 }
