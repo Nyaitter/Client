@@ -195,7 +195,7 @@
     "js/screens/explore/controller.js": "66b96d6d97282ddebda49484793b29fd8dc1457b823414c21ded1bba5ab214e4",
     "js/screens/exploreScreen.js": "e6407a2f0be4f171a76de3647ead376ddaa0f791d05c838fd17b57dec0a2aa2d",
     "js/screens/groupScreen.js": "4e01f329fdf13f5c8d40ffc176bb91324be2626a4526dd35702ea454a622d5a9",
-    "js/screens/hubScreen.js": "c923879bbe8a08309cc78e2cc5d828ab1d813b25016751ee4e955a44dbf2c80b",
+    "js/screens/hubScreen.js": "a1c1f501561a188b5c3abf10792099d33d9878c9612169e4a837c695f52c9a6f",
     "js/screens/likesStarsScreen.js": "da410336b969d59488b07b1a1d848dd5409e4159a578194eba9d6cfbc7cbaa81",
     "js/screens/notificationsScreen.js": "9fe7f61bceeaa931ef8a5a046d93a3ee5c211b76a357b9d089c5fb5bb4b1f6fb",
     "js/screens/nyaitterAuthScreen.js": "bba15ba790a739867ab90b34f415baa1aafe46ff100c2c3b028742d25f036809",
