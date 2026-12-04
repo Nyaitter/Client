@@ -1781,6 +1781,7 @@
   "hub.form.summary": "Summary",
   "hub.form.theme_title": "Post a theme",
   "hub.picker_remove": "Remove from Picker",
+  "hub.picker_remove_confirm": "Remove this set from the Picker?",
   "hub.sort.latest": "Latest",
   "hub.sort.popular": "Popular",
   "hub.sort.recommended": "Recommended",
