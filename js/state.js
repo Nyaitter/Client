@@ -32,6 +32,7 @@ export const state = {
     isDarkmode:
         typeof window.matchMedia === 'function' &&
         window.matchMedia('(prefers-color-scheme: dark)').matches,
+    emoji_picker_theme: 'light',
     dmE2EPublicKeyCache: new Map(),
     dmE2ERegisteredUsers: null,
     dmUnreadCounts: new Map(),
@@ -135,6 +136,9 @@ export const setCurrentPagination = (val) => { state.currentPagination = val; re
 
 export const getIsDarkmode = () => state.isDarkmode;
 export const setIsDarkmode = (val) => { state.isDarkmode = val; return val; };
+
+export const getEmoji_picker_theme = () => state.emoji_picker_theme;
+export const setEmoji_picker_theme = (val) => { state.emoji_picker_theme = val; return val; };
 
 export const getDmE2EPublicKeyCache = () => state.dmE2EPublicKeyCache;
 export const setDmE2EPublicKeyCache = (val) => { state.dmE2EPublicKeyCache = val; return val; };
