@@ -145,7 +145,7 @@
     "js/main.js": "f3376b0d8db7e93986cc17d66f8ecffc4fb1e81ac060d6261e6ec5fcad1537bb",
     "js/modules/appWindow.js": "94f173dd98eb5e45d5f235bf9656820061c587054a0af13595c0a1885693f245",
     "js/modules/auth.js": "9c445ba87097265080f8cc2da9cc6c230ea401a122d3be5cc5e8fa641fcf178b",
-    "js/modules/cache.js": "818cccf8d2eabebc4262edfc6ebe40cbf40693482299f7618dbd17c08cdecf46",
+    "js/modules/cache.js": "2e6959320947b2c4c29d5cea6437cc38a053cf85144f2c7643edbe5cbea222cd",
     "js/modules/callView.js": "1f161c4f5fd219c71bfbdcc27b860fa66f801a919979901530159a5187128320",
     "js/modules/calls.js": "d7fbb2c2eeb9dd1a7ebeb57822d1e70b3fae22053a5bae9d13678f52cdec68d4",
     "js/modules/callsCore.js": "bc4fd1a603f56c60dd1b5103c3b0864ba07a8b7d6276f55bf72a81b051e53b77",
