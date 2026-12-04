@@ -24,7 +24,10 @@ import {
     createHubEmojiSet,
     createHubTheme,
     hubEmojiFileUrl,
+    isPickerSetAdded,
+    addPickerSet,
 } from '../modules/hub.js';
+import { createZipBlob, readZipEntries } from '../utils/zip.js';
 
 const THEME_COLOR_FIELDS = [
     ['primary_color', 'settings.color.primary'],
@@ -41,16 +44,27 @@ let hubTab = 'emoji';
 let hubSort = 'recommended';
 let hubQuery = '';
 let hubDetail = null;
-let hubTabController = null;
+let hubPublish = false;
+let publishRows = [];
+let hubSortController = null;
 
-function destroyHubTabController() {
-    hubTabController?.destroy();
-    hubTabController = null;
+function destroyHubSortController() {
+    hubSortController?.destroy();
+    hubSortController = null;
 }
 
 function syncHubTabButtons(content) {
     content.querySelectorAll('[data-hub-tab]').forEach((entry) => {
         const isActive = entry.dataset.hubTab === hubTab;
+        entry.classList.toggle('active', isActive);
+        entry.classList.toggle('is-active', isActive);
+        entry.setAttribute('aria-selected', isActive ? 'true' : 'false');
+    });
+}
+
+function syncHubSortButtons(content) {
+    content.querySelectorAll('[data-hub-sort]').forEach((entry) => {
+        const isActive = entry.dataset.hubSort === hubSort;
         entry.classList.toggle('active', isActive);
         entry.classList.toggle('is-active', isActive);
         entry.setAttribute('aria-selected', isActive ? 'true' : 'false');
@@ -175,22 +189,45 @@ function shellHtml() {
             <input type="search" id="hub-search-input" placeholder="${t('nav.search_placeholder')}" value="${escapeHTML(hubQuery)}" aria-label="${t('nav.search_placeholder')}">
         </div>
         <div class="hub-title-row">
-            <div>
-                <h1 class="hub-title">NyaitterHub</h1>
-                <p class="hub-tagline">Create, Share, Discover</p>
-            </div>
-            <button type="button" class="hub-add-button" id="hub-add-button" aria-label="${t('common.create')}">${ICONS.plus}</button>
+            <h1 class="hub-title">NyaitterHub</h1>
+            <p class="hub-tagline">Create, Share, Discover</p>
         </div>
         <div class="hub-tabs nui-tabs" role="tablist" data-nui="tabs">
             <button type="button" class="tab-button nui-tab ${hubTab === 'emoji' ? 'active is-active' : ''}" data-hub-tab="emoji" role="tab" aria-selected="${hubTab === 'emoji'}">Emoji</button>
             <button type="button" class="tab-button nui-tab ${hubTab === 'theme' ? 'active is-active' : ''}" data-hub-tab="theme" role="tab" aria-selected="${hubTab === 'theme'}">Theme</button>
         </div>
+        <button type="button" class="nui-button hub-publish-button" id="hub-publish-button">+ コンテンツを公開</button>
         <div class="hub-sort-tabs nui-tabs" role="tablist" data-nui="tabs">
             <button type="button" class="tab-button nui-tab ${hubSort === 'recommended' ? 'active is-active' : ''}" data-hub-sort="recommended" role="tab" aria-selected="${hubSort === 'recommended'}">${t('hub.sort.recommended')}</button>
             <button type="button" class="tab-button nui-tab ${hubSort === 'popular' ? 'active is-active' : ''}" data-hub-sort="popular" role="tab" aria-selected="${hubSort === 'popular'}">${t('hub.sort.popular')}</button>
             <button type="button" class="tab-button nui-tab ${hubSort === 'latest' ? 'active is-active' : ''}" data-hub-sort="latest" role="tab" aria-selected="${hubSort === 'latest'}">${t('hub.sort.latest')}</button>
         </div>
         <div class="hub-cards" id="hub-cards">${cardsHtml()}</div>
+    </div>`;
+}
+
+function publishHtml() {
+    return `
+    <div class="hub-container">
+        <div class="hub-detail-header">
+            <button type="button" class="hub-back-button" id="hub-back-button" aria-label="${t('common.back')}">${ICONS.back}</button>
+        </div>
+        <h1 class="hub-title" style="font-size: 1.5rem;">${t('hub.form.emoji_title')}</h1>
+        <form class="hub-form" id="hub-publish-form" style="margin-top: 1rem;">
+            <label>${t('hub.form.name')}
+                <input type="text" class="nui-input" name="name" maxlength="50" required>
+            </label>
+            <label>${t('hub.form.summary')}
+                <textarea class="nui-input" name="summary" rows="2" maxlength="200"></textarea>
+            </label>
+            ${creatorSuffixFieldHtml()}
+            <label>${t('hub.form.files')}
+                <input type="file" id="hub-publish-files" accept=".svg,.png,.jpg,.jpeg,.gif,.webp,.zip,image/*,application/zip" multiple>
+            </label>
+            <div class="hub-form-file-list" id="hub-publish-rows"></div>
+            <p class="hub-form-error hidden" id="hub-publish-error" role="alert"></p>
+            <button type="submit" class="settings-primary-button nui-button">${t('hub.form.submit')}</button>
+        </form>
     </div>`;
 }
 
@@ -206,6 +243,10 @@ function detailHtml() {
         <div class="hub-container">
             <div class="hub-detail-header">
                 <button type="button" class="hub-back-button" id="hub-back-button" aria-label="${t('common.back')}">${ICONS.back}</button>
+            </div>
+            <div class="hub-detail-actions">
+                <button type="button" class="nui-button" id="hub-add-picker" ${isPickerSetAdded(set.id) ? 'disabled' : ''}>+ Pickerに追加</button>
+                <button type="button" class="nui-button-secondary" id="hub-download-package">パッケージをダウンロード</button>
             </div>
             <div class="hub-card-mosaic hub-detail-mosaic">${cells}</div>
             <h1 class="hub-title" style="font-size: 1.5rem;">#${escapeHTML(set.name)}</h1>
@@ -253,19 +294,32 @@ function detailHtml() {
 function renderHub() {
     const content = document.getElementById('hub-content');
     if (!content) return;
-    destroyHubTabController();
-    content.innerHTML = hubDetail ? detailHtml() : shellHtml();
+    destroyHubSortController();
+    content.innerHTML = hubPublish ? publishHtml() : hubDetail ? detailHtml() : shellHtml();
     attachHubListeners(content);
+    if (hubPublish) renderPublishRows();
 }
 
 function attachHubListeners(content) {
     content.querySelector('#hub-back-button')?.addEventListener('click', () => {
         hubDetail = null;
+        hubPublish = false;
         renderHub();
     });
     content.querySelector('#hub-apply-theme')?.addEventListener('click', () => {
         void applyHubTheme();
     });
+    content.querySelector('#hub-add-picker')?.addEventListener('click', (event) => {
+        const set = getCachedHubEmojiSets().find((entry) => entry.id === hubDetail?.id);
+        if (!set) return;
+        addPickerSet(set.id);
+        event.currentTarget.disabled = true;
+    });
+    content.querySelector('#hub-download-package')?.addEventListener('click', () => {
+        const set = getCachedHubEmojiSets().find((entry) => entry.id === hubDetail?.id);
+        if (set) void downloadHubPackage(set);
+    });
+    if (hubPublish) attachPublishListeners(content);
     const searchInput = content.querySelector('#hub-search-input');
     if (searchInput) {
         let timer = null;
@@ -277,39 +331,38 @@ function attachHubListeners(content) {
             }, 200);
         });
     }
-    content.querySelector('#hub-add-button')?.addEventListener('click', () => {
+    content.querySelector('#hub-publish-button')?.addEventListener('click', () => {
         if (!getCurrentUser()) return void showLoginGuidance();
-        if (hubTab === 'emoji') openEmojiUploadModal();
-        else openThemeUploadModal();
+        if (hubTab === 'emoji') {
+            resetPublishRows();
+            hubDetail = null;
+            hubPublish = true;
+            renderHub();
+        } else openThemeUploadModal();
     });
-    const hubTabsContainer = content.querySelector('.hub-tabs');
-    if (hubTabsContainer) {
-        hubTabController = initTabGroup({
-            container: hubTabsContainer,
+    content.querySelectorAll('[data-hub-tab]').forEach((button) => {
+        button.addEventListener('click', () => {
+            hubTab = button.dataset.hubTab;
+            hubDetail = null;
+            syncHubTabButtons(content);
+            renderCards();
+        });
+    });
+    const hubSortTabsContainer = content.querySelector('.hub-sort-tabs');
+    if (hubSortTabsContainer) {
+        hubSortController = initTabGroup({
+            container: hubSortTabsContainer,
             tabSelector: '.tab-button',
             contentContainer: content.querySelector('#hub-cards'),
-            getTabKey: (button) => button.dataset.hubTab,
-            onTabChange: (newTab) => {
-                if (newTab !== 'emoji' && newTab !== 'theme') return;
-                hubTab = newTab;
-                hubDetail = null;
-                syncHubTabButtons(content);
+            getTabKey: (button) => button.dataset.hubSort,
+            onTabChange: (newSort) => {
+                if (newSort !== 'recommended' && newSort !== 'popular' && newSort !== 'latest') return;
+                hubSort = newSort;
+                syncHubSortButtons(content);
                 renderCards();
             },
         });
     }
-    content.querySelectorAll('[data-hub-sort]').forEach((button) => {
-        button.addEventListener('click', () => {
-            hubSort = button.dataset.hubSort;
-            content.querySelectorAll('[data-hub-sort]').forEach((entry) => {
-                const isActive = entry.dataset.hubSort === hubSort;
-                entry.classList.toggle('active', isActive);
-                entry.classList.toggle('is-active', isActive);
-                entry.setAttribute('aria-selected', isActive ? 'true' : 'false');
-            });
-            renderCards();
-        });
-    });
     if (content.dataset.hubDelegated === '1') return;
     content.dataset.hubDelegated = '1';
     content.addEventListener('click', (event) => {
@@ -434,80 +487,226 @@ function fileToBase64(file) {
     });
 }
 
-function openEmojiUploadModal() {
-    const overlay = openHubModal(t('hub.form.emoji_title'), `
-        <label>${t('hub.form.set_id')}
-            <input type="text" class="nui-input" name="setId" maxlength="40" required autocomplete="off">
-        </label>
-        <label>${t('hub.form.name')}
-            <input type="text" class="nui-input" name="name" maxlength="50" required>
-        </label>
-        <label>${t('hub.form.summary')}
-            <textarea class="nui-input" name="summary" rows="2" maxlength="200"></textarea>
-        </label>
-        ${creatorSuffixFieldHtml()}
-        <label>${t('hub.form.files')}
-            <input type="file" name="files" accept=".svg,.png,.jpg,.jpeg,.gif,.webp,image/*" multiple required>
-        </label>
-        <div class="hub-form-file-list"></div>
-        <p class="hub-form-error hidden" role="alert"></p>
-        <div class="hub-form-actions">
-            <button type="button" class="login-secondary-button nui-button-secondary" data-close>${t('common.cancel')}</button>
-            <button type="submit" class="settings-primary-button nui-button">${t('hub.form.submit')}</button>
-        </div>`, async (form, modal) => {
-        const files = [...(form.elements.files.files || [])];
-        if (files.length === 0) return formError(modal, t('hub.form.file_required'));
-        const rows = [...form.querySelectorAll('.hub-form-file-row')];
-        try {
-            const emojis = [];
-            for (let index = 0; index < files.length; index += 1) {
-                const file = files[index];
-                const row = rows[index];
-                const emojiId = row?.querySelector('[data-emoji-id]')?.value.trim() || '';
-                const emojiName = row?.querySelector('[data-emoji-name]')?.value.trim() || emojiId;
-                const isSvg = file.type === 'image/svg+xml' || /\.svg$/i.test(file.name);
-                const base64 = await fileToBase64(file);
-                const data = await globalThis.NyaitterClientInstance.request('POST', '/uploads', {
-                    body: {
-                        file: base64,
-                        fileName: file.name,
-                        contentType: isSvg ? 'image/svg+xml' : (file.type || 'application/octet-stream'),
-                    },
-                });
-                const key = data?.key || data?.id;
-                if (!key) throw new Error(t('common.error'));
-                emojis.push({ id: emojiId, name: emojiName, key, format: isSvg ? 'svg' : 'webp' });
-            }
-            await createHubEmojiSet({
-                id: form.elements.setId.value.trim(),
-                name: form.elements.name.value.trim(),
-                summary: form.elements.summary.value.trim(),
-                creditSuffix: form.elements.creditSuffix.value.trim(),
-                emojis,
+const IMAGE_EXTENSIONS = ['svg', 'png', 'jpg', 'jpeg', 'gif', 'webp'];
+const IMAGE_MIME = {
+    svg: 'image/svg+xml',
+    png: 'image/png',
+    jpg: 'image/jpeg',
+    jpeg: 'image/jpeg',
+    gif: 'image/gif',
+    webp: 'image/webp',
+};
+
+function imageExtension(name) {
+    const match = /\.([A-Za-z0-9]{1,10})$/.exec(String(name || ''));
+    const ext = match ? match[1].toLowerCase() : '';
+    return IMAGE_EXTENSIONS.includes(ext) ? ext : '';
+}
+
+function resetPublishRows() {
+    for (const row of publishRows) URL.revokeObjectURL(row.previewUrl);
+    publishRows = [];
+}
+
+function addPublishRow(blob, fileName, id, name) {
+    publishRows.push({
+        blob,
+        fileName,
+        id: id || '',
+        name: name || id || '',
+        previewUrl: URL.createObjectURL(blob),
+    });
+}
+
+function renderPublishRows() {
+    const list = document.getElementById('hub-publish-rows');
+    if (!list) return;
+    list.innerHTML = publishRows.map((row, index) => `
+        <div class="hub-form-file-row" data-row-index="${index}">
+            <img src="${row.previewUrl}" alt="">
+            <input type="text" class="nui-input" data-emoji-id value="${escapeHTML(row.id)}" maxlength="40" aria-label="${t('hub.form.emoji_id')}">
+            <input type="text" class="nui-input" data-emoji-name value="${escapeHTML(row.name)}" maxlength="50" aria-label="${t('hub.form.name')}">
+            <button type="button" class="hub-row-button" data-move="-1" ${index === 0 ? 'disabled' : ''} aria-label="${t('settings.menu.up')}">↑</button>
+            <button type="button" class="hub-row-button" data-move="1" ${index === publishRows.length - 1 ? 'disabled' : ''} aria-label="${t('settings.menu.down')}">↓</button>
+            <button type="button" class="hub-row-button" data-remove aria-label="${t('post.delete')}">${ICONS.trash}</button>
+        </div>`).join('');
+    list.querySelectorAll('.hub-form-file-row').forEach((rowElement) => {
+        const index = Number(rowElement.dataset.rowIndex);
+        rowElement.querySelector('[data-emoji-id]')?.addEventListener('input', (event) => {
+            publishRows[index].id = event.target.value;
+        });
+        rowElement.querySelector('[data-emoji-name]')?.addEventListener('input', (event) => {
+            publishRows[index].name = event.target.value;
+        });
+        rowElement.querySelectorAll('[data-move]').forEach((button) => {
+            button.addEventListener('click', () => {
+                const target = index + Number(button.dataset.move);
+                if (target < 0 || target >= publishRows.length) return;
+                [publishRows[index], publishRows[target]] = [publishRows[target], publishRows[index]];
+                renderPublishRows();
             });
-            closeHubModal();
-            hubSort = 'latest';
-            renderHub();
-            showToast(t('hub.uploaded'));
-        } catch (error) {
-            formError(modal, error?.message || t('common.error'));
+        });
+        rowElement.querySelector('[data-remove]')?.addEventListener('click', () => {
+            URL.revokeObjectURL(publishRows[index].previewUrl);
+            publishRows.splice(index, 1);
+            renderPublishRows();
+        });
+    });
+}
+
+function publishError(message) {
+    const error = document.getElementById('hub-publish-error');
+    if (error) {
+        error.textContent = message || '';
+        error.classList.toggle('hidden', !message);
+    }
+}
+
+async function addZipPublishRows(file) {
+    const entries = await readZipEntries(file);
+    const baseName = (name) => String(name).split('/').pop() || '';
+    const listEntry = entries.find((entry) => baseName(entry.name).toLowerCase() === 'list.json');
+    let list = null;
+    if (listEntry) {
+        try {
+            const parsed = JSON.parse(new TextDecoder().decode(listEntry.data));
+            if (Array.isArray(parsed)) list = parsed;
+        } catch (_) {}
+    }
+    const images = entries.filter((entry) => imageExtension(baseName(entry.name)));
+    const used = new Set();
+    const ordered = [];
+    if (list) {
+        for (const item of list) {
+            const id = String(item?.id || '');
+            const image = images.find((entry) => !used.has(entry)
+                && baseName(entry.name).replace(/\.[A-Za-z0-9]{1,10}$/, '') === id);
+            if (image) { used.add(image); ordered.push({ entry: image, id, name: String(item?.name || id) }); }
         }
-    });
-    overlay.querySelector('[data-close]')?.addEventListener('click', () => closeHubModal());
-    const fileInput = overlay.querySelector('input[name="files"]');
-    const list = overlay.querySelector('.hub-form-file-list');
-    fileInput.addEventListener('change', () => {
+    }
+    for (const entry of images) {
+        if (used.has(entry)) continue;
+        const base = baseName(entry.name).replace(/\.[A-Za-z0-9]{1,10}$/, '');
+        ordered.push({ entry, id: base, name: base });
+    }
+    for (const { entry, id, name } of ordered) {
+        const fileName = baseName(entry.name);
+        addPublishRow(
+            new Blob([entry.data], { type: IMAGE_MIME[imageExtension(fileName)] || 'application/octet-stream' }),
+            fileName,
+            id,
+            name,
+        );
+    }
+}
+
+function attachPublishListeners(content) {
+    const fileInput = content.querySelector('#hub-publish-files');
+    fileInput?.addEventListener('change', async () => {
         const files = [...(fileInput.files || [])];
-        list.innerHTML = files.map((file) => {
-            const base = file.name.replace(/\.[A-Za-z0-9]{1,10}$/, '');
-            return `
-                <div class="hub-form-file-row">
-                    <img src="${URL.createObjectURL(file)}" alt="">
-                    <input type="text" class="nui-input" data-emoji-id value="${escapeHTML(base)}" maxlength="40" aria-label="${t('hub.form.emoji_id')}">
-                    <input type="text" class="nui-input" data-emoji-name value="${escapeHTML(base)}" maxlength="50" aria-label="${t('hub.form.name')}">
-                </div>`;
-        }).join('');
+        fileInput.value = '';
+        publishError('');
+        for (const file of files) {
+            try {
+                if (/\.zip$/i.test(file.name) || file.type === 'application/zip') {
+                    await addZipPublishRows(file);
+                } else if (imageExtension(file.name) || file.type.startsWith('image/')) {
+                    const base = file.name.replace(/\.[A-Za-z0-9]{1,10}$/, '');
+                    addPublishRow(file, file.name, base, base);
+                }
+            } catch (error) {
+                publishError(error?.message || t('common.error'));
+            }
+        }
+        renderPublishRows();
     });
+    const form = content.querySelector('#hub-publish-form');
+    form?.addEventListener('submit', (event) => {
+        event.preventDefault();
+        void submitPublish(form);
+    });
+}
+
+function generateHubSetId() {
+    const chars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+    const values = new Uint8Array(16);
+    crypto.getRandomValues(values);
+    return [...values].map((value) => chars[value % chars.length]).join('');
+}
+
+async function submitPublish(form) {
+    if (publishRows.length === 0) return publishError(t('hub.form.file_required'));
+    if (publishRows.some((row) => !row.id.trim())) return publishError(t('common.error'));
+    publishError('');
+    try {
+        const emojis = [];
+        for (const row of publishRows) {
+            const isSvg = imageExtension(row.fileName) === 'svg' || row.blob.type === 'image/svg+xml';
+            const base64 = await fileToBase64(row.blob);
+            const data = await globalThis.NyaitterClientInstance.request('POST', '/uploads', {
+                body: {
+                    file: base64,
+                    fileName: row.fileName,
+                    contentType: isSvg ? 'image/svg+xml' : (row.blob.type || 'application/octet-stream'),
+                },
+            });
+            const key = data?.key || data?.id;
+            if (!key) throw new Error(t('common.error'));
+            const emojiId = row.id.trim();
+            emojis.push({ id: emojiId, name: row.name.trim() || emojiId, key, format: isSvg ? 'svg' : 'webp' });
+        }
+        const payload = {
+            name: form.elements.name.value.trim(),
+            summary: form.elements.summary.value.trim(),
+            creditSuffix: form.elements.creditSuffix.value.trim(),
+            emojis,
+        };
+        let created = null;
+        let lastError = null;
+        for (let attempt = 0; attempt < 5 && !created; attempt += 1) {
+            try {
+                created = await createHubEmojiSet({ ...payload, id: generateHubSetId() });
+            } catch (error) {
+                lastError = error;
+                if (error?.status !== 409) throw error;
+            }
+        }
+        if (!created) throw lastError || new Error(t('common.error'));
+        resetPublishRows();
+        hubPublish = false;
+        hubSort = 'latest';
+        renderHub();
+        showToast(t('hub.uploaded'));
+    } catch (error) {
+        publishError(error?.message || t('common.error'));
+    }
+}
+
+async function downloadHubPackage(set) {
+    try {
+        const entries = [];
+        const list = [];
+        for (const emoji of set.emojis || []) {
+            const response = await fetch(hubEmojiFileUrl(set.id, emoji.id));
+            if (!response.ok) throw new Error(t('common.error'));
+            const data = new Uint8Array(await response.arrayBuffer());
+            const ext = IMAGE_EXTENSIONS.includes(emoji.format) ? emoji.format : 'svg';
+            entries.push({ name: `${emoji.id}.${ext}`, data });
+            list.push({ id: emoji.id, name: emoji.name || emoji.id });
+        }
+        entries.push({ name: 'list.json', data: JSON.stringify(list, null, 2) });
+        const blob = await createZipBlob(entries);
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = `${set.id}.zip`;
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+        showToast(error?.message || t('common.error'));
+    }
 }
 
 function openThemeUploadModal() {
@@ -563,7 +762,7 @@ function openThemeUploadModal() {
 export async function showHubScreen(showScreenFn = null) {
     DOM.pageHeaderMain.innerHTML = '';
     showScreenCompat('hub-screen', showScreenFn);
-    getActiveScreenContext()?.addCleanup(destroyHubTabController);
+    getActiveScreenContext()?.addCleanup(destroyHubSortController);
     await Promise.all([loadHubEmojiSets(), loadHubThemes()]);
     renderHub();
     showLoading(false);

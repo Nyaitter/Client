@@ -139,3 +139,25 @@ export function pushRecentEmojiValue(value) {
         localStorage.setItem(recentEmojisKey(), JSON.stringify(values));
     } catch (_) {}
 }
+
+const PICKER_SETS_KEY = 'nyaitter_picker_sets';
+
+export function getPickerSetIds() {
+    try {
+        const parsed = JSON.parse(localStorage.getItem(PICKER_SETS_KEY) || '[]');
+        return Array.isArray(parsed) ? parsed.filter((value) => typeof value === 'string') : [];
+    } catch (_) {
+        return [];
+    }
+}
+
+export function isPickerSetAdded(setId) {
+    return getPickerSetIds().includes(setId);
+}
+
+export function addPickerSet(setId) {
+    if (!setId || isPickerSetAdded(setId)) return;
+    try {
+        localStorage.setItem(PICKER_SETS_KEY, JSON.stringify([...getPickerSetIds(), setId]));
+    } catch (_) {}
+}
