@@ -55,6 +55,7 @@ export function attachRankAvatar(image, options = {}) {
     let hoverArmed = true;
     let closePointerInside = false;
     let switchTimer = 0;
+    let carryWidth = null;
     let expandedHost = null;
     let expandedImgW = 0;
     let expandedImgH = 0;
@@ -205,7 +206,7 @@ export function attachRankAvatar(image, options = {}) {
 
     // インジケータ自体がバー状に広がる。左端（反転時は右端）と点の位置は元のまま、
     // 縦の形状（高さと上下位置）は折りたたみ時から変えない。
-    const expand = (anchor, view, viaTouch = false, instant = false) => {
+    const expand = (anchor, view, viaTouch = false, instant = false, startWidth = null) => {
         if (!indicatorEl || !overlay || overlay.style.display === "none") return;
         window.clearTimeout(hideTimer);
         hideDueAt = 0;
@@ -238,7 +239,7 @@ export function attachRankAvatar(image, options = {}) {
             // 点とサークルの大きさと位置が折りたたみ時と一致するよう、拡張後の
             // 大きさと位置を先に固定し、遷移させるのは幅と背景・枠の色だけにする。
             if (!instant) indicatorEl.style.transition = "background-color 0.18s ease-out, border-color 0.18s ease-out";
-            indicatorEl.style.width = baseGeom.w + "px";
+            indicatorEl.style.width = (startWidth ?? baseGeom.w) + "px";
             indicatorEl.style.height = baseGeom.h + "px";
             indicatorEl.classList.add("expanded");
             const full = measureFullWidth();
@@ -311,6 +312,7 @@ export function attachRankAvatar(image, options = {}) {
     };
 
     // ホスト側の変化で基準形状が変わった場合は、拡張を作り直して追随させる。
+    // 作り直しは現在の幅から広げ直し、広がりかけの動きを途切れさせない。
     // 遅延クローズの期限は作り直しをまたいで保持する。
     const resyncExpanded = () => {
         if (!expanded) return;
@@ -320,10 +322,11 @@ export function attachRankAvatar(image, options = {}) {
         const pin = followPin;
         const swallow = swallowClick;
         const hideDue = hideDueAt;
+        const width = indicatorEl?.offsetWidth ?? null;
         collapse(true, true);
         followPin = pin;
         swallowClick = swallow;
-        if (source && view) expand(source, view, touch, true);
+        if (source && view) expand(source, view, touch, false, width);
         if (hideDue) {
             hideDueAt = hideDue;
             armHideTimer();
@@ -494,14 +497,18 @@ export function attachRankAvatar(image, options = {}) {
         if (gone) collapse();
         else if (settings.alwaysExpanded && !expanded) {
             // 常時拡張は、表示された時点でステータス面（無ければランク面）で開く。
+            // 作り直しの直後は、直前の幅から広がり続けるよう幅を引き継ぐ。
             const anchor = dotEl || ringHitEl;
-            if (anchor) expand(anchor, settings.presence ? "status" : "rank", false, true);
+            if (anchor) expand(anchor, settings.presence ? "status" : "rank", false, false, carryWidth);
+            carryWidth = null;
         }
         else if (expanded && host === expandedHost && image.offsetWidth === expandedImgW && image.offsetHeight === expandedImgH) refreshExpanded();
         else resyncExpanded();
     };
 
     const clear = () => {
+        // 作り直しで広がりかけの表示が途切れないよう、現在の幅を引き継ぐ。
+        if (indicatorEl && expanded) carryWidth = indicatorEl.offsetWidth;
         const focused = overlay?.contains(document.activeElement);
         controller?.abort();
         controller = null;
