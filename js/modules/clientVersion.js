@@ -14,6 +14,7 @@ let listView = null;
 
 const ALWAYS_LATEST_KEY = 'nyaitter-always-latest';
 const CURRENT_VERSION_KEY = 'nyaitter-current-version';
+const SELECTED_VERSION_CODE_KEY = 'nyaitter-current-version-code';
 
 // 使用中の版の控え。Cache Storage 側の記録が消えても版を特定できるよう、
 // こちらにも残す。
@@ -28,6 +29,23 @@ function readCurrentVersionMirror() {
 function writeCurrentVersionMirror(versionId) {
     try {
         if (versionId) window.localStorage.setItem(CURRENT_VERSION_KEY, String(versionId));
+    } catch (_) {}
+}
+
+// 切り替えで選ばれた版のコード。版IDが同じ版が複数あるとき、
+// 使用中を実際に選ばれた版へ付けるために使う。
+function readSelectedVersionCode() {
+    try {
+        return window.localStorage.getItem(SELECTED_VERSION_CODE_KEY) || '';
+    } catch (_) {
+        return '';
+    }
+}
+
+function writeSelectedVersionCode(code) {
+    try {
+        if (code) window.localStorage.setItem(SELECTED_VERSION_CODE_KEY, String(code));
+        else window.localStorage.removeItem(SELECTED_VERSION_CODE_KEY);
     } catch (_) {}
 }
 
@@ -115,11 +133,12 @@ function formatDate(value) {
     return `${date.getFullYear()}/${date.getMonth() + 1}/${date.getDate()}`;
 }
 
-function buildVersionRow({ versionId, title, sub, label, latest, deprecated, description, date, current, disabled, onSelect }) {
+function buildVersionRow({ versionId, versionCode, title, sub, label, latest, deprecated, description, date, current, disabled, onSelect }) {
     const item = document.createElement('li');
     item.className = 'settings-client-version-row nui-list-item' + (current ? ' settings-client-version-row--current' : '');
     item.setAttribute('data-nui', 'list-item');
     item.dataset.versionId = versionId || '';
+    item.dataset.versionCode = versionCode || '';
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'settings-client-version-select';
@@ -199,7 +218,10 @@ async function switchToVersion(entry) {
     }
     let row = null;
     if (list) {
-        row = [...list.children].find((item) => item.dataset.versionId === entry.id) || null;
+        const rows = [...list.children];
+        row = rows.find((item) => item.dataset.versionId === entry.id && item.dataset.versionCode === (entry.code || ''))
+            || rows.find((item) => item.dataset.versionId === entry.id)
+            || null;
     }
     try {
         setStatus(t('settings.client.downloading'));
@@ -255,6 +277,7 @@ async function switchToVersion(entry) {
         if (row) row.style.setProperty('--version-progress', '100%');
         await page.activate(version.versionId);
         writeCurrentVersionMirror(version.versionId);
+        writeSelectedVersionCode(entry.code || '');
         setStatus(t('settings.client.switched'));
         window.setTimeout(() => window.location.reload(), RELOAD_DELAY_MS);
     } catch (_) {
@@ -277,14 +300,15 @@ function showListLoading(list) {
 function appendVersionRows() {
     const list = document.getElementById('settings-client-versions');
     if (!list || !listView) return;
-    const { ordered, latestEntry, currentId, supported } = listView;
+    const { ordered, latestEntry, currentEntry, supported } = listView;
     const start = listView.rendered;
     const end = Math.min(start + PAGE_SIZE, ordered.length);
     for (let i = start; i < end; i++) {
         const entry = ordered[i];
-        const isCurrent = !!currentId && entry.id === currentId;
+        const isCurrent = entry === currentEntry;
         list.appendChild(buildVersionRow({
             versionId: entry.id,
+            versionCode: entry.code || '',
             title: entry.code || entry.id.slice(0, 12),
             sub: entry.code ? entry.id.slice(0, 12) : '',
             label: entry.tag || '',
@@ -312,6 +336,16 @@ function fillVersionList() {
     ) {
         appendVersionRows();
     }
+}
+
+// 使用中の版は1件だけに定める。版IDが同じ版が複数あるときは、
+// 切り替えで選ばれたコードの版を優先し、無ければ正式版を採る。
+function pickCurrentEntry(entries, currentId) {
+    if (!currentId) return null;
+    const same = entries.filter((entry) => entry.id === currentId);
+    if (!same.length) return null;
+    const code = readSelectedVersionCode();
+    return same.find((entry) => code && entry.code === code) || same.find((entry) => !entry.tag) || same[0];
 }
 
 async function runLoad({ announce = false } = {}) {
@@ -343,18 +377,18 @@ async function runLoad({ announce = false } = {}) {
         currentId = pickCurrent() || candidates[0];
     }
     if (currentId) writeCurrentVersionMirror(currentId);
-    const formal = entries.filter((entry) => !entry.tag);
+    const formal = entries.filter((entry) => !entry.tag && !entry.deprecated);
     const latestEntry = formal.length ? formal[formal.length - 1] : null;
     listView = {
         ordered: [...entries].reverse(),
         latestEntry,
-        currentId,
+        currentEntry: pickCurrentEntry(entries, currentId),
         supported,
         rendered: 0,
     };
     list.textContent = '';
     appendVersionRows();
-    const currentIndex = listView.ordered.findIndex((entry) => entry.id === currentId);
+    const currentIndex = listView.ordered.findIndex((entry) => entry === listView.currentEntry);
     while (currentIndex >= listView.rendered) appendVersionRows();
     if (!list.dataset.autoloadBound) {
         list.dataset.autoloadBound = '1';
