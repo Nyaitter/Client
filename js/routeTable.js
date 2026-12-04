@@ -79,6 +79,7 @@ export const ROUTES = [
         parse: (hash) => ({ recoveryId: hash.substring('#account-recovery/'.length) }),
     }),
     route('explore', '#explore'),
+    route('hub', '#hub'),
     route('notifications', '#notifications', { requiresAuth: true }),
     route('likes', '#likes', { requiresAuth: true }),
     route('stars', '#stars', { requiresAuth: true }),

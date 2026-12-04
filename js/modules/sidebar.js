@@ -686,6 +686,12 @@ export async function updateNavAndSidebars() {
                 hash: '#groups',
                 icon: ICONS.group,
             },
+            {
+                key: 'hub',
+                name: t('nav.hub'),
+                hash: '#hub',
+                icon: ICONS.hub,
+            },
         );
         if (canAccessAdminReports()) {
             menuItems.push({
@@ -919,6 +925,16 @@ export const ALL_SIDEBAR_ITEMS = Object.freeze([
         labelKey: 'nav.groups',
         hash: '#groups',
         icon: ICONS.group,
+        auth: true,
+        admin: false,
+        mobileBarDefault: false,
+    }),
+    Object.freeze({
+        key: 'hub',
+        name: t('nav.hub'),
+        labelKey: 'nav.hub',
+        hash: '#hub',
+        icon: ICONS.hub,
         auth: true,
         admin: false,
         mobileBarDefault: false,
