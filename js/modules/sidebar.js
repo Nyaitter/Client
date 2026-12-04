@@ -688,9 +688,9 @@ export async function updateNavAndSidebars() {
             },
             {
                 key: 'hub',
-                name: t('nav.emoji'),
+                name: t('nav.hub'),
                 hash: '#hub',
-                icon: ICONS.emoji,
+                icon: ICONS.hub,
             },
         );
         if (canAccessAdminReports()) {
@@ -931,10 +931,10 @@ export const ALL_SIDEBAR_ITEMS = Object.freeze([
     }),
     Object.freeze({
         key: 'hub',
-        name: t('nav.emoji'),
-        labelKey: 'nav.emoji',
+        name: t('nav.hub'),
+        labelKey: 'nav.hub',
         hash: '#hub',
-        icon: ICONS.emoji,
+        icon: ICONS.hub,
         auth: true,
         admin: false,
         mobileBarDefault: false,
@@ -1012,9 +1012,14 @@ function normalizeZone(lists, outlet) {
         placed.add(key);
         return true;
     });
-    // 設定に載っていない項目はメニューから消えないようbar末尾に補完する
-    const missing = SIDEBAR_ITEM_KEYS.filter((key) => !placed.has(key));
-    return { bar: [...bar, ...missing], more };
+    // 設定に載っていない項目は、その出口の既定のゾーン末尾に補完する
+    const defaultBar = new Set(DEFAULT_SIDEBAR[outlet].bar);
+    const missingBar = [];
+    const missingMore = [];
+    SIDEBAR_ITEM_KEYS.filter((key) => !placed.has(key)).forEach((key) => {
+        (defaultBar.has(key) ? missingBar : missingMore).push(key);
+    });
+    return { bar: [...bar, ...missingBar], more: [...more, ...missingMore] };
 }
 
 export function normalizeSideMenu(raw) {

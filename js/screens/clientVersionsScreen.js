@@ -1,6 +1,7 @@
-import { activateScreen } from '../screenManager.js';
+import { activateScreen, onScreenCleanup } from '../screenManager.js';
 import { t } from '../modules/i18n.js';
 import { DOM } from '../dom.js';
+import { ICONS } from '../icons.js';
 import { loadClientSettings } from '../modules/clientVersion.js';
 
 export async function showClientVersionsScreen(showScreenFn) {
@@ -8,7 +9,11 @@ export async function showClientVersionsScreen(showScreenFn) {
         showScreenFn = activateScreen;
     }
     if (DOM.pageHeaderMain) {
-        DOM.pageHeaderMain.innerHTML = `<h2 id="page-title">${t('settings.group.client.title')}</h2>`;
+        DOM.pageHeaderMain.innerHTML = `
+        <div class="header-with-back-button">
+            <button class="header-back-btn" data-action="history-back" aria-label="${t('common.back')}">${ICONS.back}</button>
+            <h2 id="page-title">${t('settings.group.client.title')}</h2>
+        </div>`;
     }
     const screen = document.getElementById('settings-screen');
     if (!screen) return;
@@ -25,5 +30,7 @@ export async function showClientVersionsScreen(showScreenFn) {
             </div>
         </section>`;
     showScreenFn('settings-screen');
+    document.body.classList.add('client-versions-screen');
+    onScreenCleanup(() => document.body.classList.remove('client-versions-screen'));
     await loadClientSettings();
 }
