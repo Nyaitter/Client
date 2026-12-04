@@ -12,6 +12,7 @@ import {
 import {
     getRecentEmojiValues,
     pushRecentEmojiValue,
+    getPickerSetIds,
     loadHubEmojiSets,
     getCachedHubEmojiSets,
     hubEmojiFileUrl,
@@ -67,7 +68,8 @@ export async function emoji_picker_create({
             String(emoji?.name || emoji?.id || ''),
         ]),
     );
-    const sets = getCachedHubEmojiSets();
+    const pickerSetIds = getPickerSetIds();
+    const sets = getCachedHubEmojiSets().filter((set) => pickerSetIds.includes(set.id));
 
     const buildRecentItems = () => getRecentEmojiValues()
         .map((value) => {

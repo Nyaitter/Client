@@ -2282,9 +2282,6 @@ span.poll-attachment-preview {
 }
 
 .hub-title-row {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
     margin-top: 1.2rem;
 }
 
@@ -2301,23 +2298,9 @@ span.poll-attachment-preview {
     color: var(--secondary-text-color);
 }
 
-.hub-add-button {
-    flex-shrink: 0;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 42px;
-    height: 42px;
-    border: none;
-    border-radius: 50%;
-    background-color: var(--primary-color);
-    color: #fff;
-    cursor: pointer;
-}
-
-.hub-add-button svg {
-    width: 22px;
-    height: 22px;
+.hub-publish-button {
+    width: 100%;
+    margin: 1rem 0;
 }
 
 .hub-tabs {
@@ -2549,6 +2532,22 @@ span.poll-attachment-preview {
     height: 20px;
 }
 
+.hub-detail-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    margin-bottom: 1rem;
+}
+
+.hub-detail-actions button {
+    width: 100%;
+}
+
+.hub-detail-actions button:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+
 .hub-detail-mosaic {
     height: 160px;
     margin-bottom: 1rem;
@@ -2677,6 +2676,32 @@ span.poll-attachment-preview {
 .hub-form-file-row input {
     flex: 1;
     min-width: 0;
+}
+
+.hub-row-button {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    background: none;
+    color: var(--text-color);
+    font-size: 0.95rem;
+    cursor: pointer;
+}
+
+.hub-row-button:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
+.hub-row-button svg {
+    width: 16px;
+    height: 16px;
 }
 
 .hub-form-error {
