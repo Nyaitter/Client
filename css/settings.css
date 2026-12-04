@@ -1824,6 +1824,26 @@ body[data-active-screen="settings-screen"] #content-area { flex: 1; min-height: 
     min-height: 0;
 }
 
+.settings-client-tabs .tab-button {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+[data-nyaitter-ui='nui'] .settings-client-tabs.nui-tabs {
+    flex-wrap: nowrap;
+    gap: 0;
+}
+
+[data-nyaitter-ui='nui'] .settings-client-tabs .tab-button.nui-tab.active::after {
+    display: none;
+}
+
+[data-nyaitter-ui='nui'] .settings-client-tabs .tab-button.nui-tab {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 0.75rem 1rem;
+}
+
 .settings-client-version-list.nui-list--flush {
     flex: 1 1 auto;
     min-height: 0;

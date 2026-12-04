@@ -1,5 +1,6 @@
 import { DOM } from '../dom.js';
-import { showScreenCompat } from '../screenManager.js';
+import { showScreenCompat, getActiveScreenContext } from '../screenManager.js';
+import { initTabGroup } from '../modules/tabSwipe.js';
 import { getCurrentUser, setCurrentUser } from '../state.js';
 import { ICONS } from '../icons.js';
 import { t } from '../modules/i18n.js';
@@ -40,6 +41,21 @@ let hubTab = 'emoji';
 let hubSort = 'recommended';
 let hubQuery = '';
 let hubDetail = null;
+let hubTabController = null;
+
+function destroyHubTabController() {
+    hubTabController?.destroy();
+    hubTabController = null;
+}
+
+function syncHubTabButtons(content) {
+    content.querySelectorAll('[data-hub-tab]').forEach((entry) => {
+        const isActive = entry.dataset.hubTab === hubTab;
+        entry.classList.toggle('active', isActive);
+        entry.classList.toggle('is-active', isActive);
+        entry.setAttribute('aria-selected', isActive ? 'true' : 'false');
+    });
+}
 
 function formatDate(timestamp) {
     const date = new Date(timestamp);
@@ -165,14 +181,14 @@ function shellHtml() {
             </div>
             <button type="button" class="hub-add-button" id="hub-add-button" aria-label="${t('common.create')}">${ICONS.plus}</button>
         </div>
-        <div class="hub-tabs" role="tablist">
-            <button type="button" class="tab-button ${hubTab === 'emoji' ? 'active' : ''}" data-hub-tab="emoji" role="tab">Emoji</button>
-            <button type="button" class="tab-button ${hubTab === 'theme' ? 'active' : ''}" data-hub-tab="theme" role="tab">Theme</button>
+        <div class="hub-tabs nui-tabs" role="tablist" data-nui="tabs">
+            <button type="button" class="tab-button nui-tab ${hubTab === 'emoji' ? 'active is-active' : ''}" data-hub-tab="emoji" role="tab" aria-selected="${hubTab === 'emoji'}">Emoji</button>
+            <button type="button" class="tab-button nui-tab ${hubTab === 'theme' ? 'active is-active' : ''}" data-hub-tab="theme" role="tab" aria-selected="${hubTab === 'theme'}">Theme</button>
         </div>
-        <div class="hub-sort-tabs" role="tablist">
-            <button type="button" class="tab-button ${hubSort === 'recommended' ? 'active' : ''}" data-hub-sort="recommended" role="tab">${t('hub.sort.recommended')}</button>
-            <button type="button" class="tab-button ${hubSort === 'popular' ? 'active' : ''}" data-hub-sort="popular" role="tab">${t('hub.sort.popular')}</button>
-            <button type="button" class="tab-button ${hubSort === 'latest' ? 'active' : ''}" data-hub-sort="latest" role="tab">${t('hub.sort.latest')}</button>
+        <div class="hub-sort-tabs nui-tabs" role="tablist" data-nui="tabs">
+            <button type="button" class="tab-button nui-tab ${hubSort === 'recommended' ? 'active is-active' : ''}" data-hub-sort="recommended" role="tab" aria-selected="${hubSort === 'recommended'}">${t('hub.sort.recommended')}</button>
+            <button type="button" class="tab-button nui-tab ${hubSort === 'popular' ? 'active is-active' : ''}" data-hub-sort="popular" role="tab" aria-selected="${hubSort === 'popular'}">${t('hub.sort.popular')}</button>
+            <button type="button" class="tab-button nui-tab ${hubSort === 'latest' ? 'active is-active' : ''}" data-hub-sort="latest" role="tab" aria-selected="${hubSort === 'latest'}">${t('hub.sort.latest')}</button>
         </div>
         <div class="hub-cards" id="hub-cards">${cardsHtml()}</div>
     </div>`;
@@ -237,6 +253,7 @@ function detailHtml() {
 function renderHub() {
     const content = document.getElementById('hub-content');
     if (!content) return;
+    destroyHubTabController();
     content.innerHTML = hubDetail ? detailHtml() : shellHtml();
     attachHubListeners(content);
 }
@@ -265,18 +282,30 @@ function attachHubListeners(content) {
         if (hubTab === 'emoji') openEmojiUploadModal();
         else openThemeUploadModal();
     });
-    content.querySelectorAll('[data-hub-tab]').forEach((button) => {
-        button.addEventListener('click', () => {
-            hubTab = button.dataset.hubTab;
-            hubDetail = null;
-            renderHub();
+    const hubTabsContainer = content.querySelector('.hub-tabs');
+    if (hubTabsContainer) {
+        hubTabController = initTabGroup({
+            container: hubTabsContainer,
+            tabSelector: '.tab-button',
+            contentContainer: content.querySelector('#hub-cards'),
+            getTabKey: (button) => button.dataset.hubTab,
+            onTabChange: (newTab) => {
+                if (newTab !== 'emoji' && newTab !== 'theme') return;
+                hubTab = newTab;
+                hubDetail = null;
+                syncHubTabButtons(content);
+                renderCards();
+            },
         });
-    });
+    }
     content.querySelectorAll('[data-hub-sort]').forEach((button) => {
         button.addEventListener('click', () => {
             hubSort = button.dataset.hubSort;
             content.querySelectorAll('[data-hub-sort]').forEach((entry) => {
-                entry.classList.toggle('active', entry.dataset.hubSort === hubSort);
+                const isActive = entry.dataset.hubSort === hubSort;
+                entry.classList.toggle('active', isActive);
+                entry.classList.toggle('is-active', isActive);
+                entry.setAttribute('aria-selected', isActive ? 'true' : 'false');
             });
             renderCards();
         });
@@ -534,6 +563,7 @@ function openThemeUploadModal() {
 export async function showHubScreen(showScreenFn = null) {
     DOM.pageHeaderMain.innerHTML = '';
     showScreenCompat('hub-screen', showScreenFn);
+    getActiveScreenContext()?.addCleanup(destroyHubTabController);
     await Promise.all([loadHubEmojiSets(), loadHubThemes()]);
     renderHub();
     showLoading(false);
