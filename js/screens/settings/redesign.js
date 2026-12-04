@@ -1,20 +1,29 @@
-import { SETTINGS_GROUP_DETAILS, getSettingsGroupFromHash } from './config.js';
+import { SETTINGS_GROUP_DETAILS, SETTINGS_CATEGORIES, SETTINGS_CATEGORY_DETAILS, getSettingsGroupFromHash, getSettingsCategoryOfGroup } from './config.js';
 import { t } from '../../modules/i18n.js';
 import { ICONS } from '../../icons.js';
 import { getNetworkUsage, subscribeNetworkUsage, resetNetworkUsage } from '../../modules/networkUsage.js';
 import { isDataSaverEnabled } from '../../modules/theme.js';
 
-const NAVIGATION = [
-    ['settings.nav.about_you', [['overview', 'settings'], ['profile', 'profile'], ['account', 'profile'], ['privacy', 'lock'], ['status', 'status']]],
-    ['settings.nav.experience', [['ui', 'stars'], ['editor', 'post'], ['home', 'home_outline'], ['menu', 'more'], ['filters', 'search'], ['notifications', 'notifications'], ['connection', 'explore']]],
-    ['settings.nav.manage', [['storage', 'post'], ['apps', 'globe'], ['imposter', 'profile'], ['api', 'post'], ['resources', 'globe'], ['client', 'client']]],
-];
+function setSettingsMenuSection(section, open) {
+    const groups = section.querySelector('.settings-menu-groups');
+    if (groups) groups.hidden = !open;
+    const header = section.querySelector('.settings-menu-category-button');
+    if (header) header.setAttribute('aria-expanded', String(open));
+    section.classList.toggle('is-open', open);
+}
+
+export function syncSettingsMenu(root, group) {
+    const category = getSettingsCategoryOfGroup(group);
+    if (!category) return;
+    const section = root.querySelector(`.settings-menu-section[data-settings-category="${category.key}"]`);
+    if (section) setSettingsMenuSection(section, true);
+}
 
 export function rebuildSettings(root) {
     root.classList.add('settings-redesigned');
     const form = root.querySelector('#settings-form');
     const panel = key => form.querySelector(`[data-settings-panel="${key}"]`);
-    for (const key of ['overview', 'account', 'status', 'editor', 'filters', 'connection']) {
+    for (const key of ['overview', 'account', 'status', 'editor', 'filters', 'presence', 'verification', 'dm', 'login', 'sessions', 'usage', 'datasaver', ...SETTINGS_CATEGORIES.map(category => category.key)]) {
         const section = document.createElement('section');
         section.className = 'settings-group-panel';
         section.dataset.settingsPanel = key;
@@ -25,17 +34,20 @@ export function rebuildSettings(root) {
         const node = form.querySelector(selector);
         if (node) panel(group).append(node);
     };
-    for (const selector of ['.settings-login-security', '.settings-auth-providers', '.settings-sessions', '.settings-blocked-ips', '.settings-danger-zone']) move(selector, 'account');
-    move('.settings-verification-application', 'profile');
+    move('.settings-presence', 'presence');
+    move('.settings-verification-application', 'verification');
+    move('.settings-rank-display', 'status');
+    const displayRanksNode = form.querySelector('#settings-display-ranks');
+    if (displayRanksNode) panel('status').append(displayRanksNode);
+    move('.settings-dm-privacy', 'dm');
+    move('.settings-login-security', 'login');
+    move('.settings-auth-providers', 'login');
+    move('.settings-sessions', 'sessions');
+    move('.settings-blocked-ips', 'sessions');
+    move('.settings-danger-zone', 'account');
     move('.settings-ng-words', 'filters');
     move('.settings-community-notes', 'filters');
-    const displayRanksNode = form.querySelector('#settings-display-ranks');
-    const presenceNode = form.querySelector('.settings-presence');
-    if (displayRanksNode) {
-        if (presenceNode) presenceNode.after(displayRanksNode);
-        else panel('profile').append(displayRanksNode);
-    }
-    move('.settings-data-saver', 'connection');
+    move('.settings-data-saver', 'datasaver');
     const usage = document.createElement('section');
     usage.className = 'settings-network-usage nui-section';
     usage.dataset.nui = 'section';
@@ -46,7 +58,7 @@ export function rebuildSettings(root) {
         <p data-usage="coverage" class="settings-help-text nui-help-text" role="status"></p>
         <p class="settings-help-text nui-help-text">${t('usage.method_note')}</p>
         <button type="button" class="settings-secondary-button nui-button-secondary" id="settings-reset-network-usage" ${isDataSaverEnabled() ? 'disabled aria-disabled="true" style="opacity:0.5;cursor:not-allowed;"' : ''}>${t('settings.usage.reset')}</button>`;
-    panel('connection').prepend(usage);
+    panel('usage').append(usage);
     const dangerZone = form.querySelector('.settings-danger-zone');
     if (dangerZone) {
         const advanced = document.createElement('details');
@@ -78,64 +90,63 @@ export function rebuildSettings(root) {
         const help = editor.nextElementSibling;
         if (help?.matches('.settings-help-text')) help.textContent = t('settings.content_editor.help_redesign');
     }
+    const rowFor = (key, icon, details) => {
+        const link = document.createElement('a');
+        link.href = `#settings/${key}`;
+        link.className = 'settings-menu-row';
+        link.dataset.settingsDestination = key;
+        link.innerHTML = `<span class="settings-category-icon nui-icon" aria-hidden="true">${ICONS[icon] || ''}</span><span class="settings-menu-row-title"></span><span class="settings-menu-row-chevron" aria-hidden="true">›</span>`;
+        link.querySelector('.settings-menu-row-title').textContent = details.title;
+        return link;
+    };
     const nav = root.querySelector('.settings-group-list');
     nav.innerHTML = '';
     const search = document.createElement('div');
     search.className = 'settings-search nui-field';
     search.innerHTML = `<label for="settings-search-input">${t('settings.search.label')}</label><input id="settings-search-input" class="nui-input" type="search" placeholder="${t('settings.search.placeholder')}" autocomplete="off"><div id="settings-search-results" role="region" aria-label="${t('settings.search.results')}" hidden></div>`;
     nav.append(search);
-    const mobileCategory = document.createElement('select');
-    mobileCategory.id = 'settings-mobile-category';
-    mobileCategory.className = 'settings-mobile-category nui-input';
-    mobileCategory.setAttribute('aria-label', t('settings.category'));
-    nav.append(mobileCategory);
-    for (const [title, entries] of NAVIGATION) {
+    for (const category of SETTINGS_CATEGORIES) {
+        const details = SETTINGS_CATEGORY_DETAILS[category.key];
         const section = document.createElement('div');
-        section.className = 'settings-navigation-section';
-        const heading = document.createElement('p');
-        heading.className = 'settings-navigation-label nui-help-text';
-        heading.textContent = t(title);
-        section.append(heading);
-        const optionGroup = document.createElement('optgroup');
-        optionGroup.label = t(title);
-        mobileCategory.append(optionGroup);
-        for (const [key, icon] of entries) {
+        section.className = 'settings-menu-section';
+        section.dataset.settingsCategory = category.key;
+        const header = document.createElement('button');
+        header.type = 'button';
+        header.className = 'settings-menu-category-button';
+        header.setAttribute('aria-expanded', 'false');
+        header.innerHTML = `<span class="settings-category-icon nui-icon" aria-hidden="true">${ICONS[category.icon] || ''}</span><span class="settings-menu-category-title"></span><span class="settings-menu-chevron" aria-hidden="true">⌄</span>`;
+        header.querySelector('.settings-menu-category-title').textContent = details.title;
+        header.addEventListener('click', () => setSettingsMenuSection(section, header.getAttribute('aria-expanded') !== 'true'));
+        section.append(header);
+        const groups = document.createElement('div');
+        groups.className = 'settings-menu-groups';
+        groups.hidden = true;
+        for (const [key, icon] of category.groups) {
             const link = document.createElement('a');
             link.href = `#settings/${key}`;
             link.className = 'settings-group-button nui-nav-item';
             link.dataset.settingsGroup = key;
             link.dataset.nui = 'nav-item';
             link.innerHTML = `<span class="settings-category-icon nui-icon" aria-hidden="true">${ICONS[icon] || ICONS.settings || ''}</span><span></span>`;
-            link.lastElementChild.textContent = key === 'overview' ? t('settings.top') : SETTINGS_GROUP_DETAILS[key].title;
-            const option = document.createElement('option');
-            option.value = key;
-            option.textContent = link.lastElementChild.textContent;
-            optionGroup.append(option);
-            section.append(link);
+            link.lastElementChild.textContent = SETTINGS_GROUP_DETAILS[key].title;
+            groups.append(link);
         }
+        section.append(groups);
         nav.append(section);
+        const categoryRows = document.createElement('div');
+        categoryRows.className = 'settings-menu-list';
+        for (const [key, icon] of category.groups) categoryRows.append(rowFor(key, icon, SETTINGS_GROUP_DETAILS[key]));
+        panel(category.key).append(categoryRows);
     }
     const status = document.createElement('div');
     status.className = 'settings-save-bar nui-row';
     status.innerHTML = `<span id="settings-save-status" role="status" aria-live="polite">${t('settings.autosave')}</span><button type="button" id="settings-save-retry" class="settings-secondary-button nui-button-secondary" hidden>${t('settings.save_retry')}</button>`;
     form.querySelector('.settings-detail-heading').append(status);
     const overview = panel('overview');
-    const cards = document.createElement('div');
-    cards.className = 'settings-overview-grid';
-    for (const [, entries] of NAVIGATION) for (const [key, icon] of entries) {
-        if (key === 'overview') continue;
-        const details = SETTINGS_GROUP_DETAILS[key];
-        const link = document.createElement('a');
-        link.href = `#settings/${key}`;
-        link.className = 'settings-overview-card nui-card is-interactive';
-        link.dataset.settingsDestination = key;
-        link.dataset.nui = 'card';
-        link.innerHTML = `<span class="settings-category-icon nui-icon" aria-hidden="true">${ICONS[icon] || ''}</span><strong></strong><span class="settings-card-description"></span><span class="settings-card-arrow" aria-hidden="true">↗</span>`;
-        link.querySelector('strong').textContent = details.title;
-        link.querySelector('.settings-card-description').textContent = details.description;
-        cards.append(link);
-    }
-    overview.append(cards);
+    const rows = document.createElement('div');
+    rows.className = 'settings-menu-list';
+    for (const category of SETTINGS_CATEGORIES) rows.append(rowFor(category.key, category.icon, SETTINGS_CATEGORY_DETAILS[category.key]));
+    overview.append(rows);
     for (const section of form.querySelectorAll('.settings-group-panel')) {
         for (const label of Array.from(section.children).filter(node => node.matches('label[for]'))) {
             const control = form.querySelector(`#${label.htmlFor}`);
@@ -171,9 +182,10 @@ export function bindSettingsDiscovery(root, selectGroup, requestSave) {
         selectGroup(group);
         const targetHash = `#settings/${group}`;
         if (window.location.hash !== targetHash) {
-            // 概要から子画面へ入るときだけ履歴を積み、戻る操作で概要へ戻れるようにする。
-            // 子画面どうしの移動では履歴を増やさない。
-            if (getSettingsGroupFromHash() === 'overview') {
+            // トップと大分類からは履歴を積み、戻る操作でたどった階層へ戻れるようにする。
+            // 中分類どうしの移動では履歴を増やさない。
+            const from = getSettingsGroupFromHash();
+            if (from === 'overview' || SETTINGS_CATEGORY_DETAILS[from]) {
                 history.pushState(history.state, '', targetHash);
             } else {
                 history.replaceState(history.state, '', targetHash);
@@ -202,8 +214,8 @@ export function bindSettingsDiscovery(root, selectGroup, requestSave) {
         let count = 0;
         for (const panel of root.querySelectorAll('.settings-group-panel')) {
             const group = panel.dataset.settingsPanel;
-            if (group === 'overview') continue;
             const details = SETTINGS_GROUP_DETAILS[group];
+            if (!details || group === 'overview') continue;
             const candidates = [{ title: details.title, text: details.description, target: null }];
             for (const label of panel.querySelectorAll('label[for]')) {
                 const control = root.querySelector(`#${label.htmlFor}`);
@@ -226,7 +238,6 @@ export function bindSettingsDiscovery(root, selectGroup, requestSave) {
         if (!count) results.textContent = t('usage.no_matching_settings');
     });
     root.querySelector('#settings-save-retry').addEventListener('click', () => requestSave());
-    root.querySelector('#settings-mobile-category').addEventListener('change', event => navigate(event.target.value));
 }
 
 export function showSettingsSaveStatus(form, state) {
@@ -244,7 +255,7 @@ export function bindSettingsNetworkUsage(root) {
         if (value < 1073741824) return `${(value / 1048576).toFixed(1)} MB`;
         return `${(value / 1073741824).toFixed(2)} GB`;
     };
-    const total = value => value.httpReceived + value.httpSent + value.realtimeReceived + value.realtimeSent;
+    const total = value => value.httpReceived + value.httpSent + value.realtimeReceived + value.httpSent;
     const update = () => {
         const { today, month } = getNetworkUsage();
         root.querySelector('[data-usage="today"]').textContent = format(total(today));
