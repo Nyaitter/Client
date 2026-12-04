@@ -231,11 +231,12 @@ export function saveSideMenu(outlet, zones) {
     const bar = pickKeys(zones?.bar);
     const more = pickKeys(zones?.more);
 
-    // どちらのゾーンにも無い項目はバー末尾に補完し、項目を落とさない
+    // どちらのゾーンにも無い項目は、その出口の既定のゾーン末尾に補完し、項目を落とさない
+    const defaultBar = new Set(DEFAULT_SIDEBAR[outlet].bar);
     SIDEBAR_ITEM_KEYS.forEach((key) => {
         if (seen.has(key)) return;
         seen.add(key);
-        bar.push(key);
+        (defaultBar.has(key) ? bar : more).push(key);
     });
 
     const next = { ...getSavedSideMenu(), [outlet]: { bar, more } };
@@ -434,6 +435,7 @@ export async function showSettingsScreen(
         window.location.hash = '#';
         return;
     }
+    document.body.classList.remove('client-versions-screen');
     DOM.pageHeaderMain.innerHTML = `<h2 id="page-title">${t('settings.group.overview.title')}</h2>`;
     showScreenCompat('settings-screen', showScreenFn);
     const settingsScreenContext = getActiveScreenContext();

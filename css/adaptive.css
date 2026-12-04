@@ -156,6 +156,10 @@
     body[data-active-screen='profile-screen'] .header-back-btn {
         display: flex;
     }
+    /* 版選択画面は設定へ戻る導線が要るため、ヘッダーの戻るボタンを表示する。 */
+    body.client-versions-screen #page-header .header-back-btn {
+        display: flex;
+    }
     /* 上記2画面では左上に戻るボタンを出すため、アカウントボタンは隠す。 */
     body[data-active-screen='post-detail-screen'] #account-button,
     body[data-active-screen='profile-screen'] #account-button {

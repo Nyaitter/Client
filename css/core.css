@@ -359,11 +359,12 @@ textarea.markdown-content-editor::placeholder {
 }
 
 .nav-item[href='#explore'].active svg,
-.nav-item[href^='#dm'].active svg {
+.nav-item[href^='#dm'].active svg,
+.nav-item[href='#hub'].active svg {
     stroke-width: 2.5;
 }
 
-.nav-item.active:not([href='#']):not([href='#explore']):not([href^='#dm']) svg {
+.nav-item.active:not([href='#']):not([href='#explore']):not([href^='#dm']):not([href='#hub']) svg {
     fill: currentColor;
     stroke: none;
 }
