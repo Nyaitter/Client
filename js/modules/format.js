@@ -149,20 +149,79 @@ export async function emoji_picker_create({
         });
     };
 
+    let programmaticScroll = null;
+    let scrollSettleTimer = null;
+
     const updateActiveFromScroll = () => {
+        if (programmaticScroll) return;
         const body = picker.querySelector('.emoji-panel-body');
-        if (!body) return;
+        if (!body || !picker.isConnected || body.clientHeight === 0) return;
+        const sections = [...body.querySelectorAll('.emoji-panel-section')];
+        if (!sections.length) return;
         const bodyTop = body.getBoundingClientRect().top;
-        let current = null;
-        body.querySelectorAll('.emoji-panel-section').forEach((section) => {
+        let current = sections[0].dataset.section;
+        for (const section of sections) {
             if (section.getBoundingClientRect().top - bodyTop <= 8) {
                 current = section.dataset.section;
             }
-        });
-        if (!current) {
-            current = body.querySelector('.emoji-panel-section')?.dataset.section || null;
+        }
+        if (body.scrollTop > 0 && body.scrollTop + body.clientHeight >= body.scrollHeight - 2) {
+            current = sections[sections.length - 1].dataset.section;
         }
         if (current) setActiveTab(current);
+    };
+
+    const finishProgrammaticScroll = () => {
+        if (!programmaticScroll) return;
+        const { key, target } = programmaticScroll;
+        programmaticScroll = null;
+        scrollSettleTimer = null;
+        const body = picker.querySelector('.emoji-panel-body');
+        if (!body) return;
+        const maxScroll = body.scrollHeight - body.clientHeight;
+        if (Math.abs(body.scrollTop - target) <= 2 || body.scrollTop >= maxScroll - 1) {
+            setActiveTab(key);
+        } else {
+            updateActiveFromScroll();
+        }
+    };
+
+    const handleBodyScroll = () => {
+        if (programmaticScroll) {
+            if (scrollSettleTimer) clearTimeout(scrollSettleTimer);
+            scrollSettleTimer = setTimeout(finishProgrammaticScroll, 120);
+            return;
+        }
+        updateActiveFromScroll();
+    };
+
+    const cancelProgrammaticScroll = () => {
+        if (!programmaticScroll) return;
+        programmaticScroll = null;
+        if (scrollSettleTimer) {
+            clearTimeout(scrollSettleTimer);
+            scrollSettleTimer = null;
+        }
+        updateActiveFromScroll();
+    };
+
+    const scrollToSection = (key) => {
+        const body = picker.querySelector('.emoji-panel-body');
+        const section = body
+            ? [...body.querySelectorAll('.emoji-panel-section')].find((entry) => entry.dataset.section === key)
+            : null;
+        if (!body || !section) return;
+        const maxScroll = Math.max(0, body.scrollHeight - body.clientHeight);
+        const target = Math.min(
+            Math.max(0, body.scrollTop + section.getBoundingClientRect().top - body.getBoundingClientRect().top),
+            maxScroll,
+        );
+        setActiveTab(key);
+        if (Math.abs(body.scrollTop - target) < 2) return;
+        programmaticScroll = { key, target };
+        if (scrollSettleTimer) clearTimeout(scrollSettleTimer);
+        scrollSettleTimer = setTimeout(finishProgrammaticScroll, 400);
+        body.scrollTo({ top: target, behavior: 'smooth' });
     };
 
     const renderPicker = () => {
@@ -185,8 +244,16 @@ export async function emoji_picker_create({
         <div class="emoji-panel-body">${keys.map((key) => sectionHtml(key)).join('')}</div>`;
         const body = picker.querySelector('.emoji-panel-body');
         if (body) {
+            programmaticScroll = null;
+            if (scrollSettleTimer) {
+                clearTimeout(scrollSettleTimer);
+                scrollSettleTimer = null;
+            }
             body.scrollTop = scrollTop;
-            body.addEventListener('scroll', updateActiveFromScroll, { passive: true });
+            body.addEventListener('scroll', handleBodyScroll, { passive: true });
+            body.addEventListener('pointerdown', cancelProgrammaticScroll);
+            body.addEventListener('wheel', cancelProgrammaticScroll, { passive: true });
+            body.addEventListener('touchstart', cancelProgrammaticScroll, { passive: true });
         }
         updateActiveFromScroll();
     };
@@ -210,18 +277,7 @@ export async function emoji_picker_create({
         }
         const tab = event.target.closest('[data-picker-tab]');
         if (tab) {
-            const key = tab.dataset.pickerTab;
-            setActiveTab(key);
-            const body = picker.querySelector('.emoji-panel-body');
-            const section = body
-                ? [...body.querySelectorAll('.emoji-panel-section')].find((entry) => entry.dataset.section === key)
-                : null;
-            if (body && section) {
-                const top = body.scrollTop
-                    + section.getBoundingClientRect().top
-                    - body.getBoundingClientRect().top;
-                body.scrollTo({ top, behavior: 'smooth' });
-            }
+            scrollToSection(tab.dataset.pickerTab);
             return;
         }
         const item = event.target.closest('.emoji-panel-item');
