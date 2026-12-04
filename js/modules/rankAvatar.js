@@ -589,16 +589,16 @@ export function attachRankAvatar(image, options = {}) {
             deferCollapse();
         });
         // 拡張部分（テキスト側）の押下は、開いた側の操作として面を切り替える。
+        // 既定動作を止めないと、フォーカスが裏の要素へ移って範囲外の操作と
+        // みなされたり、発生したマウスイベントが裏の要素へ付け替わったりする。
         listen(indicator, "pointerdown", event => {
             if (!expanded) return;
             if (event.target === dotEl || event.target === ringHitEl) return;
+            event.preventDefault();
             lastPointerType = event.pointerType || "mouse";
-            swallowClick = false;
-            if (lastPointerType === "touch") {
-                lastTouchAt = performance.now();
-                swallowClick = true;
-                if (expandSource) activate(expandSource, expandSource === dotEl ? "status" : "rank", "touch");
-            }
+            if (lastPointerType === "touch") lastTouchAt = performance.now();
+            swallowClick = true;
+            if (expandSource) activate(expandSource, expandSource === dotEl ? "status" : "rank", lastPointerType);
         });
         listen(indicator, "click", event => {
             if (!expanded) return;
