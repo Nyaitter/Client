@@ -517,7 +517,7 @@ export async function showProfileScreen(userId, subpage = 'posts', showScreenFn 
     const profileHeader = document.getElementById('profile-header');
     const profileTabs = document.getElementById('profile-tabs');
 
-    document.querySelector('.freeze-notice')?.remove();
+    document.querySelectorAll('#profile-screen .freeze-notice').forEach((el) => el.remove());
     document.getElementById('profile-content').innerHTML = '';
     profileHeader.innerHTML = '<div class="spinner"></div>';
     profileTabs.innerHTML = '';
@@ -606,7 +606,9 @@ export async function showProfileScreen(userId, subpage = 'posts', showScreenFn 
             if (user.relationship?.profile_blocks_viewer) {
                 blockNoticeHtml += `<div class="freeze-notice">${t('profile.blocked_by_notice')}</div>`;
             }
-            if (user.lock) {
+            const isFriend = user.follows_viewer === true
+                && userIdListIncludes(getCurrentUser().follow, user.id);
+            if (user.lock && !isFriend) {
                 blockNoticeHtml += `<div class="freeze-notice">${t('profile.private_posts_mutual_notice')}</div>`;
             }
         } else if (!getCurrentUser()) {
@@ -829,6 +831,9 @@ export async function loadProfileTabContent(user, subpage, options = {}) {
 
     profileHeader.classList.toggle('hidden', isFollowListActive);
     profileTabs.classList.toggle('hidden', isFollowListActive);
+    document.querySelectorAll('#profile-screen .freeze-notice').forEach((el) => {
+        el.classList.toggle('hidden', isFollowListActive);
+    });
     contentDiv.classList.toggle('profile-follow-list', isFollowListActive);
 
     const pageTitleMain = document.getElementById('page-title-main');
