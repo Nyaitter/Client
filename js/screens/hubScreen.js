@@ -102,7 +102,7 @@ function openHubMyMenu(button, content) {
     const options = [
         { value: 'my', label: 'My', icon: 'profile' },
         ...(hubTab === 'emoji' ? [{ value: 'pocketed', label: 'Pocketed', icon: 'emoji' }] : []),
-        { value: 'liked', label: t('hub.sort.liked'), icon: 'likes' },
+        { value: 'liked', label: t('hub.sort.liked'), icon: 'likes_outline' },
     ];
     menu.innerHTML = options.map((option) => `<button type="button" class="${option.value === hubMyMode ? 'active' : ''}" data-hub-my-mode="${option.value}"><span class="menu-item-icon" aria-hidden="true">${ICONS[option.icon]}</span><span class="menu-item-label">${option.label}</span></button>`).join('');
     document.body.appendChild(menu);
