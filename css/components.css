@@ -2336,10 +2336,26 @@ span.poll-attachment-preview {
     margin-top: 1rem;
 }
 
+.hub-tabs,
+.hub-sort-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+}
+
+.hub-tabs::-webkit-scrollbar,
+.hub-sort-tabs::-webkit-scrollbar {
+    display: none;
+}
+
 .hub-tabs .tab-button,
 .hub-sort-tabs .tab-button {
     flex: 1 1 0;
-    min-width: 0;
+    min-width: max-content;
+    white-space: nowrap;
 }
 
 [data-nyaitter-ui='nui'] .hub-tabs.nui-tabs,
@@ -2356,7 +2372,8 @@ span.poll-attachment-preview {
 [data-nyaitter-ui='nui'] .hub-tabs .tab-button.nui-tab,
 [data-nyaitter-ui='nui'] .hub-sort-tabs .tab-button.nui-tab {
     flex: 1 1 0;
-    min-width: 0;
+    min-width: max-content;
+    white-space: nowrap;
     padding: 0.75rem 1rem;
 }
 

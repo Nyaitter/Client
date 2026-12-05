@@ -63,10 +63,13 @@ let hubEditSetId = null;
 let hubEditThemeId = null;
 let publishRows = [];
 let hubSortController = null;
+let hubMainController = null;
 
 function destroyHubSortController() {
     hubSortController?.destroy();
     hubSortController = null;
+    hubMainController?.destroy();
+    hubMainController = null;
 }
 
 function syncHubTabButtons(content) {
@@ -540,17 +543,23 @@ function attachHubListeners(content) {
         }
     });
     content.querySelectorAll('[data-hub-tab]').forEach((button) => {
-        button.addEventListener('click', () => {
-            hubTab = button.dataset.hubTab;
-            hubDetail = null;
-            if (hubTab === 'theme' && hubSort === 'pocketed') hubSort = 'recommended';
-            syncHubTabButtons(content);
-            syncHubSortButtons(content);
-            void fetchHubView();
+        button.addEventListener('click', (event) => {
+            if (button.dataset.hubTab !== hubTab) return;
+            event.stopPropagation();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            void refreshHubList();
         });
     });
     const hubSortTabsContainer = content.querySelector('.hub-sort-tabs');
     if (hubSortTabsContainer) {
+        hubSortTabsContainer.querySelectorAll('[data-hub-sort]').forEach((button) => {
+            button.addEventListener('click', (event) => {
+                if (button.dataset.hubSort !== hubSort) return;
+                event.stopPropagation();
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+                void refreshHubList();
+            });
+        });
         hubSortController = initTabGroup({
             container: hubSortTabsContainer,
             tabSelector: '.tab-button',
@@ -561,6 +570,25 @@ function attachHubListeners(content) {
             onTabChange: (newSort) => {
                 if (newSort !== 'recommended' && newSort !== 'popular' && newSort !== 'latest' && newSort !== 'my' && newSort !== 'pocketed') return;
                 hubSort = newSort;
+                syncHubSortButtons(content);
+                void fetchHubView();
+            },
+        });
+    }
+    const hubMainTabsContainer = content.querySelector('.hub-tabs');
+    if (hubMainTabsContainer) {
+        hubMainController = initTabGroup({
+            container: hubMainTabsContainer,
+            tabSelector: '.tab-button',
+            contentContainer: content.querySelector('#hub-cards'),
+            getTabKey: (button) => button.dataset.hubTab,
+            groupId: 'hub-main-tabs',
+            onTabChange: (newTab) => {
+                if (newTab !== 'emoji' && newTab !== 'theme') return;
+                hubTab = newTab;
+                hubDetail = null;
+                if (hubTab === 'theme' && hubSort === 'pocketed') hubSort = 'recommended';
+                syncHubTabButtons(content);
                 syncHubSortButtons(content);
                 void fetchHubView();
             },
