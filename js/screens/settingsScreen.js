@@ -437,10 +437,7 @@ export async function showSettingsScreen(
     }
     document.body.classList.remove('client-versions-screen');
     DOM.pageHeaderMain.innerHTML = `
-        <div class="header-with-back-button">
-            <button class="header-back-btn" id="settings-back-btn" data-action="history-back" aria-label="${t('common.back')}" hidden>${ICONS.back}</button>
-            <h2 id="page-title">${t('settings.group.overview.title')}</h2>
-        </div>`;
+        <h2 id="page-title">${t('settings.group.overview.title')}</h2>`;
     showScreenCompat('settings-screen', showScreenFn);
     const settingsScreenContext = getActiveScreenContext();
 
@@ -482,7 +479,10 @@ export async function showSettingsScreen(
             </nav>
             <form id="settings-form" class="settings-detail nui-form" data-nui="form">
                 <div class="settings-detail-heading nui-section-heading">
-                    <h3 id="settings-group-title" class="nui-section-title">${t('nav.profile')}</h3>
+                    <div class="settings-heading-row">
+                        <button class="header-back-btn" id="settings-back-btn" data-action="history-back" aria-label="${t('common.back')}" hidden>${ICONS.back}</button>
+                        <h3 id="settings-group-title" class="nui-section-title">${t('nav.profile')}</h3>
+                    </div>
                     <p id="settings-group-description" class="settings-group-description nui-help-text">${t('settings.group.profile.description')}</p>
                 </div>
                 <section class="nui-section settings-group-panel" data-settings-panel="home" hidden>

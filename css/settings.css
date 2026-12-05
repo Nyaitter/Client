@@ -137,7 +137,9 @@ body[data-active-screen="settings-screen"] .app-container {
     }
 }
 body[data-active-screen="settings-screen"] #page-header { flex-shrink: 0; }
-body[data-active-screen="settings-screen"] #page-header .header-back-btn[hidden] { display: none; }
+body[data-active-screen="settings-screen"] #settings-screen .header-back-btn[hidden] { display: none; }
+.settings-detail-heading .settings-heading-row { display: flex; align-items: center; gap: 0.25rem; }
+.settings-detail-heading .settings-heading-row h3 { min-width: 0; }
 body[data-active-screen="settings-screen"] #content-area { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 #settings-screen.settings-redesigned { display: flex; flex-direction: column; flex: 1 1 auto; height: auto; min-height: 0; }
 .settings-redesigned .settings-layout {
