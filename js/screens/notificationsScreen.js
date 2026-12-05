@@ -17,31 +17,16 @@ import { createUserInvitePicker } from '../modules/userInvite.js';
 import { trackModalOpen, trackModalClose } from '../modules/modalHistory.js';
 
 const NOTIFICATION_FILTER_TYPE_GROUPS = [
-    { id: 'post', types: ['post'] },
+    { id: 'like', types: ['like'] },
     { id: 'reply', types: ['reply'] },
     { id: 'repost', types: ['repost'] },
+    { id: 'quote', types: ['quote'] },
     { id: 'mention', types: ['mention'] },
-    { id: 'like', types: ['like'] },
-    { id: 'star', types: ['star'] },
     { id: 'follow', types: ['follow'] },
-    { id: 'dm_invite', types: ['dm_invite'] },
-    { id: 'dm_removed', types: ['dm_removed'] },
-    { id: 'dm_host_transfer', types: ['dm_host_transfer'] },
-    { id: 'dm_call', types: ['dm_call'] },
-    { id: 'group_invite', types: ['group_invite'] },
-    { id: 'group_join_request', types: ['group_join_request'] },
-    { id: 'group_announcement', types: ['group_announcement'] },
-    { id: 'group_call', types: ['group_call'] },
-    { id: 'poll_ended', types: ['poll_ended'] },
-    { id: 'scheduled_post', types: ['scheduled_post'] },
-    { id: 'admin_notice', types: ['admin_notice'] },
-    { id: 'login_approval', types: ['login_approval'] },
-    { id: 'account_recovery', types: ['account_recovery'] },
-    { id: 'moderation_assignment', types: ['moderation_assignment'] },
-    { id: 'report_result', types: ['moderation_action_taken', 'moderation_no_action'] },
-    { id: 'visibility_change', types: ['moderation_action', 'auto_moderation'] },
-    { id: 'appeal_result', types: ['appeal_approved', 'appeal_rejected'] },
-    { id: 'verification_result', types: ['verification_approved', 'verification_rejected'] },
+    { id: 'star', types: ['star'] },
+    { id: 'post', types: ['post'] },
+    { id: 'dm', types: ['dm_invite', 'dm_removed', 'dm_host_transfer', 'dm_call'] },
+    { id: 'group', types: ['group_invite', 'group_join_request', 'group_announcement', 'group_call'] },
 ];
 
 let notificationFilter = { typeIds: new Set(), users: [] };
@@ -339,7 +324,6 @@ function openNotificationFilterModal(screenContext, showScreenFn) {
         </div>
         <footer class="notification-filter-actions">
             <button type="button" class="nui-button-secondary" data-nf-clear>${t('notifview.filter_clear')}</button>
-            <span class="notification-filter-actions-spacer"></span>
             <button type="button" class="nui-button-secondary" data-nf-cancel>${t('common.cancel')}</button>
             <button type="button" class="nui-button settings-primary-button" data-nf-apply>${t('notifview.filter_apply')}</button>
         </footer>
@@ -351,7 +335,7 @@ function openNotificationFilterModal(screenContext, showScreenFn) {
         selected: modal.querySelector('[data-nf-selected]'),
         signal: screenContext?.signal,
         initialUsers: notificationFilter.users,
-        emptyText: t('notifview.user_empty'),
+        emptyText: '',
     });
 
     const previousOverflow = document.body.style.overflow;
