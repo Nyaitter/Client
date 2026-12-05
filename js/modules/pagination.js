@@ -37,6 +37,15 @@ import {
     getUserIconUrl,
     getGroupBadgesHtml,
 } from '../utils/helpers.js';
+import { ICONS } from '../icons.js';
+
+function isPrivateSectionError(error) {
+    return error?.status === 403 && error?.data?.visibility === 'private';
+}
+
+function privateSectionNoticeHtml(messageKey) {
+    return `<div class="profile-private-notice nui-empty-text"><span class="profile-private-notice-icon" aria-hidden="true">${ICONS.lock}</span><p>${t(messageKey)}</p></div>`;
+}
 
 export let currentRouterGeneration = 0;
 export function incrementRouterGeneration() {
@@ -506,8 +515,17 @@ export async function loadPostsWithPagination(container, type, options = {}) {
                 return false;
             }
             posterror = error;
-            console.error('ポストの読み込みに失敗:', error);
-            currentTrigger.innerText = t('pagination.post_load_failed');
+            const postPrivateMessageKeys = {
+                likes: 'profile.likes_private',
+                stars: 'profile.stars_private',
+            };
+            if (isPrivateSectionError(error) && postPrivateMessageKeys[type]) {
+                currentTrigger.innerHTML =
+                    `<p class="nui-empty-text" style="padding: 2rem; text-align:center;">${t(postPrivateMessageKeys[type])}</p>`;
+            } else {
+                console.error('ポストの読み込みに失敗:', error);
+                currentTrigger.innerText = t('pagination.post_load_failed');
+            }
             getCurrentPagination().hasMore = false;
             if (localPostLoadObserver) localPostLoadObserver.disconnect();
             return false;
@@ -892,8 +910,19 @@ export async function loadUsersWithPagination(container, type, options = {}) {
             if (!isActivePaginationLoader(container, trigger, options)) return false;
 
             if (error) {
-                console.error(`${type}のユーザー読み込みに失敗:`, error);
-                trigger.innerHTML = t('profile.load_failed_short');
+                const userPrivateMessageKeys = {
+                    follows: 'profile.following_private',
+                    followers: 'profile.followers_private',
+                    friends: 'profile.friends_private',
+                };
+                if (isPrivateSectionError(error) && userPrivateMessageKeys[type]) {
+                    getCurrentPagination().hasMore = false;
+                    userObserver.disconnect();
+                    container.innerHTML = privateSectionNoticeHtml(userPrivateMessageKeys[type]);
+                } else {
+                    console.error(`${type}のユーザー読み込みに失敗:`, error);
+                    trigger.innerHTML = t('profile.load_failed_short');
+                }
             } else {
                 if (users && users.length > 0) {
                     users.forEach((u) => container.insertBefore(renderUserCard(u), trigger));
