@@ -1908,7 +1908,7 @@ button.dm-reply-reference:focus-visible {
 
 .notification-filter-types {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 4px 12px;
 }
 
@@ -1918,29 +1918,58 @@ button.dm-reply-reference:focus-visible {
     align-items: center;
     gap: 8px;
     padding: 6px 4px;
+    min-width: 0;
     cursor: pointer;
 }
 .notification-filter-type input[type='checkbox'] {
+    appearance: none;
+    -webkit-appearance: none;
     flex: none;
-    width: 18px;
-    height: 18px;
+    display: grid;
+    place-content: center;
+    width: 1.15rem;
+    height: 1.15rem;
     margin: 0;
-    accent-color: var(--primary-color);
+    border: 2px solid var(--secondary-text-color);
+    border-radius: 4px;
+    background-color: transparent;
     cursor: pointer;
+    transition: border-color 0.2s, background-color 0.2s;
+}
+.notification-filter-type input[type='checkbox']::before {
+    content: "";
+    width: 0.5rem;
+    height: 0.3rem;
+    border-left: 2px solid #ffffff;
+    border-bottom: 2px solid #ffffff;
+    transform: rotate(-45deg) scale(0);
+    transition: transform 0.15s ease-in-out;
+    margin-top: -2px;
+}
+.notification-filter-type input[type='checkbox']:checked {
+    border-color: var(--primary-color);
+    background-color: var(--primary-color);
+}
+.notification-filter-type input[type='checkbox']:checked::before {
+    transform: rotate(-45deg) scale(1);
 }
 .notification-filter-type span { flex: 1; min-width: 0; line-height: 1.5; }
+
+.notification-filter-modal .user-invite-empty { display: none; }
 
 .notification-filter-actions {
     display: flex;
     flex: none;
     align-items: center;
-    gap: 12px;
+    gap: 8px;
     padding: 16px 24px;
     border-top: 1px solid var(--border-color);
     background: var(--main-bg-color);
 }
-.notification-filter-actions button { min-height: 44px; padding: 10px 20px; border-radius: 999px; cursor: pointer; }
-.notification-filter-actions-spacer { flex: 1; }
+.notification-filter-actions button { min-height: 44px; padding: 10px 14px; border-radius: 999px; cursor: pointer; white-space: nowrap; }
+.notification-filter-actions [data-nf-clear] { flex: 0 0 auto; margin-right: auto; }
+.notification-filter-actions [data-nf-cancel],
+.notification-filter-actions [data-nf-apply] { flex: 1 1 0; min-width: 0; }
 
 @media (max-width: 544px) {
     .notification-filter-heading { padding: 12px 16px; }
