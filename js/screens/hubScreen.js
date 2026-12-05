@@ -14,11 +14,14 @@ import {
 } from '../utils/helpers.js';
 import { cacheUser } from '../modules/cache.js';
 import { applyColorTheme, getSafeColorPalette } from '../modules/theme.js';
+import { positionElementRelativeToAnchor } from '../utils/viewport.js';
 import {
     loadHubEmojiSets,
     loadHubThemes,
     loadMyHubEmojiSets,
     loadMyHubThemes,
+    loadLikedHubEmojiSets,
+    loadLikedHubThemes,
     lookupHubEmojiSets,
     getCachedHubEmojiSets,
     getCachedHubThemes,
@@ -52,6 +55,7 @@ const THEME_COLOR_FIELDS = [
 
 let hubTab = 'emoji';
 let hubSort = 'recommended';
+let hubMyMode = 'my';
 let hubQuery = '';
 const hubViewCache = new Map();
 let hubViewLoading = false;
@@ -76,8 +80,6 @@ function syncHubTabButtons(content) {
         entry.classList.toggle('is-active', isActive);
         entry.setAttribute('aria-selected', isActive ? 'true' : 'false');
     });
-    content.querySelector('[data-hub-sort="pocketed"]')
-        ?.classList.toggle('hidden', hubTab === 'theme');
 }
 
 function syncHubSortButtons(content) {
@@ -87,6 +89,70 @@ function syncHubSortButtons(content) {
         entry.classList.toggle('is-active', isActive);
         entry.setAttribute('aria-selected', isActive ? 'true' : 'false');
     });
+}
+
+function closeHubMyMenu() {
+    document.querySelector('.hub-my-mode-menu')?.remove();
+}
+
+function openHubMyMenu(button, content) {
+    closeHubMyMenu();
+    const menu = document.createElement('div');
+    menu.className = 'group-timeline-mode-menu hub-my-mode-menu';
+    const options = [
+        { value: 'my', label: 'My', icon: 'profile' },
+        ...(hubTab === 'emoji' ? [{ value: 'pocketed', label: 'Pocketed', icon: 'emoji' }] : []),
+        { value: 'liked', label: t('hub.sort.liked'), icon: 'likes' },
+    ];
+    menu.innerHTML = options.map((option) => `<button type="button" class="${option.value === hubMyMode ? 'active' : ''}" data-hub-my-mode="${option.value}"><span class="menu-item-icon" aria-hidden="true">${ICONS[option.icon]}</span><span class="menu-item-label">${option.label}</span></button>`).join('');
+    document.body.appendChild(menu);
+    positionElementRelativeToAnchor(menu, button, { placement: 'bottom-start', gap: 6 });
+    menu.querySelectorAll('[data-hub-my-mode]').forEach((item) => item.addEventListener('click', () => {
+        hubMyMode = item.dataset.hubMyMode;
+        closeHubMyMenu();
+        if (hubSort !== 'my') {
+            hubSort = 'my';
+            hubSortController?.switchTab('my', false);
+            syncHubSortButtons(content);
+        }
+        void fetchHubView();
+    }));
+    setTimeout(() => document.addEventListener('click', closeHubMyMenu, { once: true }), 0);
+}
+
+function attachHubMyMenu(button, content) {
+    let longPressTimer = null;
+    let touchActive = false;
+    let suppressNextClick = false;
+    const clearLongPressTimer = () => {
+        if (longPressTimer) window.clearTimeout(longPressTimer);
+        longPressTimer = null;
+    };
+    button.addEventListener('contextmenu', (event) => {
+        event.preventDefault();
+        clearLongPressTimer();
+        if (touchActive) suppressNextClick = true;
+        openHubMyMenu(button, content);
+    });
+    button.addEventListener('touchstart', () => {
+        touchActive = true;
+        longPressTimer = window.setTimeout(() => {
+            suppressNextClick = true;
+            openHubMyMenu(button, content);
+        }, 600);
+    }, { passive: true });
+    ['touchend', 'touchcancel'].forEach((eventName) => button.addEventListener(eventName, () => {
+        touchActive = false;
+        clearLongPressTimer();
+        if (suppressNextClick) window.setTimeout(() => { suppressNextClick = false; }, 500);
+    }, { passive: true }));
+    button.addEventListener('touchmove', clearLongPressTimer, { passive: true });
+    button.addEventListener('click', (event) => {
+        if (!suppressNextClick) return;
+        suppressNextClick = false;
+        event.preventDefault();
+        event.stopPropagation();
+    }, true);
 }
 
 function formatDate(timestamp) {
@@ -169,25 +235,32 @@ function themeCardHtml(theme) {
 
 function hubViewKey() {
     let key = `${hubTab}|${hubSort}|${hubQuery}`;
-    if (hubSort === 'my') key += `|${getCurrentUser()?.id ?? ''}`;
-    if (hubSort === 'pocketed') key += `|${getPickerSetIds().join(',')}`;
+    if (hubSort === 'my') {
+        key += `|${hubMyMode}|${getCurrentUser()?.id ?? ''}`;
+        if (hubMyMode === 'pocketed') key += `|${getPickerSetIds().join(',')}`;
+    }
     return key;
 }
 
 async function loadHubViewItems() {
     if (hubSort === 'my') {
+        if (hubMyMode === 'pocketed') {
+            if (hubTab !== 'emoji') return [];
+            const pickerSetIds = getPickerSetIds();
+            if (pickerSetIds.length === 0) return [];
+            const sets = await lookupHubEmojiSets(pickerSetIds);
+            return filterItems(sets).sort((a, b) => b.createdAt - a.createdAt);
+        }
         if (!getCurrentUser()) return [];
         const query = hubQuery.trim();
+        if (hubMyMode === 'liked') {
+            return hubTab === 'emoji'
+                ? loadLikedHubEmojiSets({ query })
+                : loadLikedHubThemes({ query });
+        }
         return hubTab === 'emoji'
             ? loadMyHubEmojiSets({ query })
             : loadMyHubThemes({ query });
-    }
-    if (hubSort === 'pocketed') {
-        if (hubTab !== 'emoji') return [];
-        const pickerSetIds = getPickerSetIds();
-        if (pickerSetIds.length === 0) return [];
-        const sets = await lookupHubEmojiSets(pickerSetIds);
-        return filterItems(sets).sort((a, b) => b.createdAt - a.createdAt);
     }
     const query = { sort: hubSort };
     const q = hubQuery.trim();
@@ -263,7 +336,6 @@ function shellHtml() {
             <button type="button" class="tab-button nui-tab ${hubSort === 'popular' ? 'active is-active' : ''}" data-hub-sort="popular" role="tab" aria-selected="${hubSort === 'popular'}">${t('hub.sort.popular')}</button>
             <button type="button" class="tab-button nui-tab ${hubSort === 'latest' ? 'active is-active' : ''}" data-hub-sort="latest" role="tab" aria-selected="${hubSort === 'latest'}">${t('hub.sort.latest')}</button>
             <button type="button" class="tab-button nui-tab ${hubSort === 'my' ? 'active is-active' : ''}" data-hub-sort="my" role="tab" aria-selected="${hubSort === 'my'}">My</button>
-            <button type="button" class="tab-button nui-tab ${hubSort === 'pocketed' ? 'active is-active' : ''} ${hubTab === 'theme' ? 'hidden' : ''}" data-hub-sort="pocketed" role="tab" aria-selected="${hubSort === 'pocketed'}">Pocketed</button>
         </div>
         <div class="hub-cards" id="hub-cards">${cardsHtml()}</div>
     </div>`;
@@ -351,7 +423,7 @@ function detailHtml() {
             return `<div class="hub-card-mosaic-cell">${emoji ? `<img src="${escapeHTML(hubEmojiFileUrl(set.id, emoji.id))}" alt="${escapeHTML(emoji.name || emoji.id)}">` : ''}</div>`;
         }).join('');
         return `
-        <div class="hub-container">
+        <div class="hub-container hub-set-detail">
             <div class="hub-detail-header">
                 <button type="button" class="hub-back-button" id="hub-back-button" aria-label="${t('common.back')}">${ICONS.back}</button>
             </div>
@@ -447,6 +519,7 @@ function renderHub() {
     const content = document.getElementById('hub-content');
     if (!content) return;
     destroyHubSortController();
+    closeHubMyMenu();
     content.innerHTML = hubPublish ? publishHtml() : hubThemePublish ? themePublishHtml() : hubDetail ? detailHtml() : shellHtml();
     attachHubListeners(content);
     if (hubPublish) renderPublishRows();
@@ -547,7 +620,7 @@ function attachHubListeners(content) {
             }
             hubTab = button.dataset.hubTab;
             hubDetail = null;
-            if (hubTab === 'theme' && hubSort === 'pocketed') hubSort = 'recommended';
+            if (hubTab === 'theme' && hubSort === 'my' && hubMyMode === 'pocketed') hubMyMode = 'my';
             syncHubTabButtons(content);
             syncHubSortButtons(content);
             void fetchHubView();
@@ -571,12 +644,14 @@ function attachHubListeners(content) {
             groupId: 'hub-sort-tabs',
             onRefresh: refreshHubList,
             onTabChange: (newSort) => {
-                if (newSort !== 'recommended' && newSort !== 'popular' && newSort !== 'latest' && newSort !== 'my' && newSort !== 'pocketed') return;
+                if (newSort !== 'recommended' && newSort !== 'popular' && newSort !== 'latest' && newSort !== 'my') return;
                 hubSort = newSort;
                 syncHubSortButtons(content);
                 void fetchHubView();
             },
         });
+        const hubMyButton = hubSortTabsContainer.querySelector('[data-hub-sort="my"]');
+        if (hubMyButton) attachHubMyMenu(hubMyButton, content);
     }
     if (content.dataset.hubDelegated === '1') return;
     content.dataset.hubDelegated = '1';
