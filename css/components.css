@@ -2150,7 +2150,7 @@ span.poll-attachment-preview {
 }
 
 .emoji-panel-tabs .tab-button.nui-tab.emoji-panel-tab-set {
-    min-width: 0;
+    min-width: 4rem;
     max-width: 10rem;
 }
 

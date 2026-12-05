@@ -173,17 +173,32 @@ export async function emoji_picker_create({
 
     const finishProgrammaticScroll = () => {
         if (!programmaticScroll) return;
-        const { key, target } = programmaticScroll;
-        programmaticScroll = null;
-        scrollSettleTimer = null;
+        const { key } = programmaticScroll;
         const body = picker.querySelector('.emoji-panel-body');
-        if (!body) return;
-        const maxScroll = body.scrollHeight - body.clientHeight;
-        if (Math.abs(body.scrollTop - target) <= 2 || body.scrollTop >= maxScroll - 1) {
-            setActiveTab(key);
-        } else {
-            updateActiveFromScroll();
+        if (!body) {
+            programmaticScroll = null;
+            scrollSettleTimer = null;
+            return;
         }
+        const maxScroll = Math.max(0, body.scrollHeight - body.clientHeight);
+        const section = [...body.querySelectorAll('.emoji-panel-section')]
+            .find((entry) => entry.dataset.section === key);
+        const target = section
+            ? Math.min(
+                Math.max(0, body.scrollTop + section.getBoundingClientRect().top - body.getBoundingClientRect().top),
+                maxScroll,
+            )
+            : programmaticScroll.target;
+        if (Math.abs(body.scrollTop - target) <= 2 || body.scrollTop >= maxScroll - 1) {
+            programmaticScroll = null;
+            scrollSettleTimer = null;
+            setActiveTab(key);
+            return;
+        }
+        programmaticScroll = { key, target };
+        if (scrollSettleTimer) clearTimeout(scrollSettleTimer);
+        scrollSettleTimer = setTimeout(finishProgrammaticScroll, 400);
+        body.scrollTo({ top: target, behavior: 'smooth' });
     };
 
     const handleBodyScroll = () => {
