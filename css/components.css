@@ -2149,6 +2149,18 @@ span.poll-attachment-preview {
     white-space: nowrap;
 }
 
+.emoji-panel-tabs .tab-button.nui-tab.emoji-panel-tab-set {
+    min-width: 0;
+    max-width: 10rem;
+}
+
+.emoji-panel-tab-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .emoji-panel-tab-icon {
     display: inline-flex;
     width: 18px;
@@ -2161,6 +2173,7 @@ span.poll-attachment-preview {
 }
 
 .emoji-panel-tab-thumb {
+    flex-shrink: 0;
     width: 20px;
     height: 20px;
     object-fit: contain;
