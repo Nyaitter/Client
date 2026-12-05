@@ -1820,7 +1820,8 @@ button.dm-reply-reference:focus-visible {
     flex-shrink: 0;
 }
 
-.notification-filter-btn {
+.notification-filter-btn,
+.notification-mark-all-read-btn {
     position: relative;
     display: inline-flex;
     width: 32px;
@@ -1834,8 +1835,10 @@ button.dm-reply-reference:focus-visible {
     background: transparent;
     cursor: pointer;
 }
-.notification-filter-btn:hover { color: var(--primary-color); background: var(--main-bg-color); }
-.notification-filter-btn svg { width: 20px; height: 20px; stroke: currentColor; }
+.notification-filter-btn:hover,
+.notification-mark-all-read-btn:hover { color: var(--primary-color); background: var(--main-bg-color); }
+.notification-filter-btn svg,
+.notification-mark-all-read-btn svg { width: 20px; height: 20px; stroke: currentColor; }
 .notification-filter-btn.is-active { color: var(--primary-color); }
 .notification-filter-btn.is-active::after {
     content: '';
@@ -1979,10 +1982,69 @@ button.dm-reply-reference:focus-visible {
 
 .notification-item {
     position: relative;
+    overflow: hidden;
+}
+
+.notification-item.nui-list-item {
+    padding: 0;
+}
+
+.notification-item-main {
+    position: relative;
+    z-index: 1;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 1rem;
+    min-width: 0;
+    padding: 0.85rem 1rem;
+    background-color: var(--nui-bg, var(--main-bg-color));
+    touch-action: pan-y;
+}
+
+.notification-item:hover .notification-item-main {
+    background-color: var(--widget-bg-color);
+}
+
+.notification-item-main.notification-item-settling {
+    transition: transform 0.2s ease;
+}
+
+.notification-swiping .notification-item-main {
+    user-select: none;
+}
+
+.notification-swipe-bg {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    padding: 0 1.25rem;
+    color: #fff;
+    opacity: 0;
+}
+
+.notification-swipe-bg svg {
+    width: 22px;
+    height: 22px;
+}
+
+.notification-swipe-bg-read {
+    justify-content: flex-start;
+    background-color: var(--primary-color);
+}
+
+.notification-swipe-bg-delete {
+    justify-content: flex-end;
+    background-color: var(--nui-danger, var(--like-color));
+}
+
+.notification-item.notification-swipe-right .notification-swipe-bg-read {
+    opacity: 1;
+}
+
+.notification-item.notification-swipe-left .notification-swipe-bg-delete {
+    opacity: 1;
 }
 
 .notification-item-content {
@@ -2050,9 +2112,12 @@ button.dm-reply-reference:focus-visible {
 }
 
 .notification-new {
-    background-color: var(--light-primary-color);
     border-left: 4px solid var(--primary-color);
-    /* padding-leftをwidget-itemのpaddingと合わせる */
+}
+
+.notification-new .notification-item-main {
+    background-color: var(--light-primary-color);
+    /* 左アクセントの幅の分だけ詰める */
     padding-left: calc(1rem - 4px);
 }
 
@@ -2180,23 +2245,16 @@ button.dm-reply-reference:focus-visible {
 }
 
 [data-nyaitter-ui='nui'] .notification-item.nui-list-item.notification-new {
-    background-color: var(--light-primary-color);
     border-left: 4px solid var(--primary-color);
-    padding-left: calc(1rem - 4px);
 }
 
 /* 連結リストでも未読の左アクセントを残す。 */
 .nui-list--flush > .notification-item.nui-list-item.notification-new {
     border-left: 4px solid var(--primary-color);
-    padding-left: calc(1rem - 4px);
 }
 
 .nui-list--flush > .error-message {
     padding: 1rem;
-}
-
-[data-nyaitter-ui='nui'] .notification-item.nui-list-item.notification-clicked {
-    background-color: var(--nui-bg, var(--main-bg-color));
 }
 
 [data-nyaitter-ui='nui'] .notification-delete-btn.nui-button-danger {

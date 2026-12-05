@@ -41,7 +41,7 @@ import {
     handleDeleteDmMessage,
     positionDmMessageMenu,
 } from './modules/dm.js';
-import { getNotificationTargetHash } from './modules/notifications.js';
+import { getNotificationTargetHash, deleteNotificationItem } from './modules/notifications.js';
 import { ROUTES } from './routeTable.js';
 import { updateNavAndSidebars } from './modules/sidebar.js';
 import { beginScrollRouteTransition, saveScrollPosition, scrollActiveScreenToTop } from './modules/scroll.js';
@@ -792,23 +792,7 @@ function handleGlobalClick(e) {
         // 削除ボタン
         if (target.closest('.notification-delete-btn')) {
             e.stopPropagation();
-            const wasUnread = Boolean(notification && !notification.read);
-            globalThis.NyaitterClientInstance.notifications.delete(notificationId).then(() => {
-                getCurrentUser().notice = getCurrentUser().notice.filter(
-                    (n) => Number(n.id) !== Number(notificationId),
-                );
-                if (wasUnread) {
-                    getCurrentUser().notification_unread_count = Math.max(
-                        0,
-                        Number(getCurrentUser().notification_unread_count || 0) - 1,
-                    );
-                }
-                notificationItem.remove();
-                void updateNavAndSidebars();
-            }).catch((error) => {
-                console.error('通知の削除に失敗:', error);
-                showAppAlert(t('events.notification_delete_failed'));
-            });
+            void deleteNotificationItem(notificationId, notificationItem);
             return;
         }
 

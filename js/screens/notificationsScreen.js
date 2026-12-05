@@ -6,7 +6,7 @@ import {
     getPostLoadObserver,
     setPostLoadObserver,
 } from '../state.js';
-import { normalizeStructuredNotification, appendNotificationDisplay, getNotificationTypeIcon } from '../modules/notifications.js';
+import { normalizeStructuredNotification, appendNotificationDisplay, getNotificationTypeIcon, markNotificationItemAsRead, deleteNotificationItem } from '../modules/notifications.js';
 import { updateNavAndSidebars } from '../modules/sidebar.js';
 import { createViewportObserver } from '../utils/viewport.js';
 import { getNotificationsPerPage, setupTimelinePullToRefresh } from '../modules/theme.js';
@@ -284,7 +284,7 @@ export function renderHeader() {
             <h2 id="page-title">${t('nav.notifications')}</h2>
             <div class="notifications-header-actions">
                 <button type="button" id="notification-filter-btn" class="notification-filter-btn${isNotificationFilterActive() ? ' is-active' : ''}" aria-label="${t('notifview.filter')}" title="${t('notifview.filter')}">${ICONS.filter}</button>
-                <button id="mark-all-read-btn" class="header-action-btn nui-button-secondary" data-nui="button-secondary">${t('notifview.mark_all_read')}</button>
+                <button type="button" id="mark-all-read-btn" class="notification-mark-all-read-btn" aria-label="${t('notifview.mark_all_read')}" title="${t('notifview.mark_all_read')}">${ICONS.check_double}</button>
             </div>
         </div>`;
 }
@@ -405,6 +405,19 @@ export function createNotificationElement(notification) {
     notice.dataset.notificationId = notification.id;
     notice.dataset.notificationClicked = String(notification.clicked);
 
+    const readBg = document.createElement('div');
+    readBg.className = 'notification-swipe-bg notification-swipe-bg-read';
+    readBg.setAttribute('aria-hidden', 'true');
+    readBg.innerHTML = ICONS.check;
+
+    const deleteBg = document.createElement('div');
+    deleteBg.className = 'notification-swipe-bg notification-swipe-bg-delete';
+    deleteBg.setAttribute('aria-hidden', 'true');
+    deleteBg.innerHTML = ICONS.trash;
+
+    const main = document.createElement('div');
+    main.className = 'notification-item-main';
+
     const avatar = createNotificationAvatar(notification);
 
     const content = document.createElement('div');
@@ -415,8 +428,86 @@ export function createNotificationElement(notification) {
     deleteButton.className = 'notification-delete-btn nui-button-danger';
     deleteButton.textContent = '×';
     deleteButton.title = t('notifview.delete_title');
-    notice.append(avatar, content, deleteButton);
+    main.append(avatar, content, deleteButton);
+    notice.append(readBg, deleteBg, main);
+    bindNotificationSwipe(notice, main);
     return notice;
+}
+
+const NOTIFICATION_SWIPE_THRESHOLD = 72;
+
+function bindNotificationSwipe(notice, main) {
+    let startX = 0;
+    let startY = 0;
+    let dx = 0;
+    let dragging = false;
+    let horizontal = false;
+    let swiped = false;
+
+    main.addEventListener('pointerdown', (event) => {
+        if (event.button !== undefined && event.button !== 0) return;
+        if (event.target.closest('.notification-delete-btn')) return;
+        dragging = true;
+        horizontal = false;
+        dx = 0;
+        startX = event.clientX;
+        startY = event.clientY;
+    });
+
+    main.addEventListener('pointermove', (event) => {
+        if (!dragging) return;
+        const moveX = event.clientX - startX;
+        const moveY = event.clientY - startY;
+        if (!horizontal) {
+            if (Math.abs(moveX) < 8 && Math.abs(moveY) < 8) return;
+            if (Math.abs(moveX) <= Math.abs(moveY)) {
+                // 縦方向の移動が勝ったらスワイプをやめてスクロールに任せる
+                dragging = false;
+                return;
+            }
+            horizontal = true;
+            main.setPointerCapture?.(event.pointerId);
+            notice.classList.add('notification-swiping');
+        }
+        dx = moveX;
+        main.style.transform = `translateX(${dx}px)`;
+        notice.classList.toggle('notification-swipe-right', dx > 0);
+        notice.classList.toggle('notification-swipe-left', dx < 0);
+    });
+
+    const finish = () => {
+        if (!dragging) return;
+        dragging = false;
+        if (!horizontal) return;
+        horizontal = false;
+        swiped = true;
+        setTimeout(() => { swiped = false; }, 350);
+        notice.classList.remove(
+            'notification-swiping',
+            'notification-swipe-right',
+            'notification-swipe-left',
+        );
+        main.classList.add('notification-item-settling');
+        main.style.transform = '';
+        setTimeout(() => main.classList.remove('notification-item-settling'), 250);
+        const notificationId = notice.dataset.notificationId;
+        if (dx >= NOTIFICATION_SWIPE_THRESHOLD) {
+            void markNotificationItemAsRead(notificationId, notice);
+        } else if (dx <= -NOTIFICATION_SWIPE_THRESHOLD) {
+            void deleteNotificationItem(notificationId, notice);
+        }
+        dx = 0;
+    };
+    main.addEventListener('pointerup', finish);
+    main.addEventListener('pointercancel', finish);
+
+    // スワイプ直後のクリックで詳細へ遷移しないようにする
+    main.addEventListener('click', (event) => {
+        if (!swiped) return;
+        swiped = false;
+        event.stopPropagation();
+        event.preventDefault();
+    }, true);
 }
 
 function createNotificationAvatar(notification) {
