@@ -13,16 +13,20 @@ export declare class NotificationsAPI {
      * @param {number} [params.limit=50] - 取得件数
      * @param {number} [params.offset=0] - 取得開始位置
      * @param {string|Date} [params.since] - この日時以降の通知のみ取得
+     * @param {string[]} [params.types] - 絞り込む通知の種類
+     * @param {number[]} [params.fromUserIds] - 絞り込む送信者ユーザーの ID
      * @returns {Promise<{ notifications: object[], notification_unread_count: number }>}
      *
      * @example
      * const { notifications, notification_unread_count } = await client.notifications.list();
      * console.log(`未読: ${notification_unread_count} 件`);
      */
-    list({ limit, offset, since }?: {
+    list({ limit, offset, since, types, fromUserIds }?: {
         limit?: number;
         offset?: number;
         since?: string | Date;
+        types?: string[];
+        fromUserIds?: number[];
     }, options: any): Promise<{
         notifications: object[];
         notification_unread_count: number;

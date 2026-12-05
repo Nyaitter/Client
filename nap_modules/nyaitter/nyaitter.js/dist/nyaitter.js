@@ -1625,17 +1625,21 @@ var Nyaitter = (() => {
      * @param {number} [params.limit=50] - 取得件数
      * @param {number} [params.offset=0] - 取得開始位置
      * @param {string|Date} [params.since] - この日時以降の通知のみ取得
+     * @param {string[]} [params.types] - 絞り込む通知の種類
+     * @param {number[]} [params.fromUserIds] - 絞り込む送信者ユーザーの ID
      * @returns {Promise<{ notifications: object[], notification_unread_count: number }>}
      *
      * @example
      * const { notifications, notification_unread_count } = await client.notifications.list();
      * console.log(`未読: ${notification_unread_count} 件`);
      */
-    list({ limit = 50, offset = 0, since } = {}, options) {
+    list({ limit = 50, offset = 0, since, types, fromUserIds } = {}, options) {
       return this._client._get("/notifications", {
         limit,
         offset,
-        since: since instanceof Date ? since.toISOString() : since
+        since: since instanceof Date ? since.toISOString() : since,
+        types,
+        from_user_ids: fromUserIds
       }, options);
     }
     /**
