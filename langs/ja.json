@@ -1769,6 +1769,7 @@
   "settings.group.usage.description": "今日と今月の通信量を確認します",
   "settings.group.datasaver.title": "データセーバー",
   "settings.group.datasaver.description": "画像とリアルタイム更新の通信量を調整します",
+  "hub.delete_confirm": "この絵文字セットを削除しますか？",
   "hub.empty": "まだありません",
   "hub.form.creator": "作成者",
   "hub.form.emoji_id": "絵文字ID",
