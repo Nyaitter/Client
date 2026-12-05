@@ -378,14 +378,14 @@ function detailHtml() {
         const theme = getCachedHubThemes().find((entry) => entry.id === hubDetail.id);
         if (!theme) { hubDetail = null; return shellHtml(); }
         return `
-        <div class="hub-container">
+        <div class="hub-container hub-theme-detail">
             <div class="hub-detail-header">
                 <button type="button" class="hub-back-button" id="hub-back-button" aria-label="${t('common.back')}">${ICONS.back}</button>
             </div>
-            ${isOwnItem(theme) ? `
             <div class="hub-detail-actions">
-                <button type="button" class="nui-button-secondary" id="hub-edit-theme">${t('post.edit')}</button>
-            </div>` : ''}
+                <button type="button" class="nui-button" id="hub-apply-theme">${t('hub.use_theme')}</button>
+                ${isOwnItem(theme) ? `<button type="button" class="nui-button-secondary" id="hub-edit-theme">${t('post.edit')}</button>` : ''}
+            </div>
             <div class="hub-card-mosaic hub-detail-mosaic">
                 <div class="hub-card-mosaic-cell hub-theme-cell" style="grid-column: span 2; grid-row: span 2;">${themePreviewHtml(theme.colors, true)}</div>
             </div>
@@ -393,15 +393,14 @@ function detailHtml() {
             ${theme.summary ? `<p class="hub-card-summary" style="display:block;">${escapeHTML(theme.summary)}</p>` : ''}
             ${metaHtml(theme)}
             <div class="hub-card-footer">${likeButtonHtml(theme, 'theme')}</div>
-            <div class="hub-theme-colors">
+            <div class="hub-theme-colors nui-list nui-list--flush">
                 ${THEME_COLOR_FIELDS.map(([key, labelKey]) => `
-                    <div class="hub-theme-color-row">
+                    <div class="hub-theme-color-row nui-list-item" data-nui="list-item">
                         <span class="hub-theme-swatches"><span style="background:${escapeHTML(theme.colors[key])}"></span></span>
                         <span>${t(labelKey)}</span>
                         <code>${escapeHTML(theme.colors[key])}</code>
                     </div>`).join('')}
             </div>
-            <button type="button" class="nui-button hub-apply-button" id="hub-apply-theme">${t('hub.use_theme')}</button>
         </div>`;
     }
     return shellHtml();

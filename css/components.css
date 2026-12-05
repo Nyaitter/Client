@@ -2270,6 +2270,65 @@ span.poll-attachment-preview {
 }
 
 /* ==================== NyaitterHub ==================== */
+/* テーマ詳細は画面高に固定し、カラー一覧だけをスクロールさせる（DM 画面と同じ作り）。 */
+body:has(#hub-screen:not(.hidden) .hub-theme-detail) {
+    height: var(--app-dvh);
+    overflow: hidden;
+}
+
+body:has(#hub-screen:not(.hidden) .hub-theme-detail) .app-container {
+    height: var(--app-dvh);
+    min-height: var(--app-dvh);
+    max-height: var(--app-dvh);
+    overflow: hidden;
+}
+
+body:has(#hub-screen:not(.hidden) .hub-theme-detail) #main-content {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    max-height: 100%;
+    overflow: hidden;
+}
+
+body:has(#hub-screen:not(.hidden) .hub-theme-detail) #page-header {
+    flex-shrink: 0;
+}
+
+body:has(#hub-screen:not(.hidden) .hub-theme-detail) #content-area {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: hidden;
+}
+
+body:has(#hub-screen:not(.hidden) .hub-theme-detail) #hub-screen,
+body:has(#hub-screen:not(.hidden) .hub-theme-detail) #hub-content {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.hub-theme-detail {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0;
+    min-height: 0;
+    width: 100%;
+    padding-bottom: 1rem;
+}
+
+.hub-theme-detail > * {
+    flex-shrink: 0;
+}
+
+.hub-theme-detail > .hub-theme-colors {
+    flex-shrink: 1;
+}
+
 .hub-container {
     max-width: 680px;
     margin: 0 auto;
@@ -2657,10 +2716,15 @@ span.poll-attachment-preview {
 }
 
 .hub-theme-colors {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
     margin-top: 1rem;
+}
+
+.hub-theme-colors.nui-list--flush {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
 }
 
 .hub-theme-color-row {
@@ -2677,10 +2741,6 @@ span.poll-attachment-preview {
 
 .hub-theme-color-row code {
     color: var(--secondary-text-color);
-}
-
-.hub-apply-button {
-    margin-top: 1.2rem;
 }
 
 .hub-form {
