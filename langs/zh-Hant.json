@@ -1769,6 +1769,7 @@
   "settings.group.usage.description": "查看今天和本月的流量",
   "settings.group.datasaver.title": "流量節省",
   "settings.group.datasaver.description": "調整圖片和即時更新使用的流量",
+  "hub.delete_confirm": "Delete this emoji set?",
   "hub.empty": "Nothing here yet",
   "hub.form.creator": "Creator",
   "hub.form.emoji_id": "Emoji ID",

@@ -1769,6 +1769,7 @@
   "settings.group.usage.description": "Трафик за сегодня и этот месяц",
   "settings.group.datasaver.title": "Экономия данных",
   "settings.group.datasaver.description": "Снижает трафик изображений и обновлений в реальном времени",
+  "hub.delete_confirm": "Delete this emoji set?",
   "hub.empty": "Nothing here yet",
   "hub.form.creator": "Creator",
   "hub.form.emoji_id": "Emoji ID",

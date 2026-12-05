@@ -118,6 +118,15 @@ export async function updateHubEmojiSet(setId, payload) {
     return data?.set || null;
 }
 
+export async function deleteHubEmojiSet(setId) {
+    await client().request('DELETE', `/hub/emoji-sets/${encodeURIComponent(setId)}`);
+    if (emojiSetsCache) {
+        emojiSetsCache = emojiSetsCache.filter((set) => set.id !== setId);
+        rebuildEmojiRegistry();
+    }
+    removePickerSet(setId);
+}
+
 export async function createHubTheme(payload) {
     const data = await client().request('POST', '/hub/themes', { body: payload });
     if (data?.theme) {

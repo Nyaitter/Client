@@ -1769,6 +1769,7 @@
   "settings.group.usage.description": "오늘과 이번 달의 통신량을 확인합니다",
   "settings.group.datasaver.title": "데이터 세이버",
   "settings.group.datasaver.description": "이미지와 실시간 업데이트의 통신량을 조절합니다",
+  "hub.delete_confirm": "Delete this emoji set?",
   "hub.empty": "Nothing here yet",
   "hub.form.creator": "Creator",
   "hub.form.emoji_id": "Emoji ID",

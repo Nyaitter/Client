@@ -1769,6 +1769,7 @@
   "settings.group.usage.description": "See today's and this month's usage",
   "settings.group.datasaver.title": "Data saver",
   "settings.group.datasaver.description": "Reduce data used by images and realtime updates",
+  "hub.delete_confirm": "Delete this emoji set?",
   "hub.empty": "Nothing here yet",
   "hub.form.creator": "Creator",
   "hub.form.emoji_id": "Emoji ID",

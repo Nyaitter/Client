@@ -6,6 +6,7 @@ import { ICONS } from '../icons.js';
 import { t } from '../modules/i18n.js';
 import {
     escapeHTML,
+    showAppConfirm,
     showLoading,
     showToast,
     showLoginGuidance,
@@ -23,6 +24,7 @@ import {
     toggleHubThemeLike,
     createHubEmojiSet,
     updateHubEmojiSet,
+    deleteHubEmojiSet,
     createHubTheme,
     hubEmojiFileUrl,
     isPickerSetAdded,
@@ -262,6 +264,7 @@ function publishHtml() {
                 <label>${t('hub.form.files')}</label>
                 <input type="file" id="hub-publish-files" class="hidden" accept=".svg,.png,.jpg,.jpeg,.gif,.webp,.zip,image/*,application/zip" multiple>
                 <button type="button" class="nui-button" id="hub-publish-upload">+ アップロード</button>
+                ${hubEditSetId ? `<button type="button" class="nui-button-danger" data-nui="button-danger" id="hub-delete-set">${t('post.delete')}</button>` : ''}
             </div>
             <div class="hub-form-files">
                 <div class="hub-form-file-header" id="hub-publish-header" hidden>
@@ -739,6 +742,27 @@ function attachPublishListeners(content) {
             }
         }
         renderPublishRows();
+    });
+    const deleteButton = content.querySelector('#hub-delete-set');
+    deleteButton?.addEventListener('click', async () => {
+        if (!hubEditSetId) return;
+        if (!await showAppConfirm(t('hub.delete_confirm'))) return;
+        const setId = hubEditSetId;
+        const original = deleteButton.innerHTML;
+        deleteButton.disabled = true;
+        deleteButton.innerHTML = '<div class="spinner"></div>';
+        try {
+            await deleteHubEmojiSet(setId);
+            resetPublishRows();
+            hubEditSetId = null;
+            hubPublish = false;
+            hubDetail = null;
+            renderHub();
+        } catch (error) {
+            publishError(error?.message || t('common.error'));
+            deleteButton.disabled = false;
+            deleteButton.innerHTML = original;
+        }
     });
     const form = content.querySelector('#hub-publish-form');
     form?.addEventListener('submit', (event) => {

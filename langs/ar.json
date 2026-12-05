@@ -1769,6 +1769,7 @@
   "settings.group.usage.description": "استهلاك اليوم وهذا الشهر",
   "settings.group.datasaver.title": "توفير البيانات",
   "settings.group.datasaver.description": "تقليل بيانات الصور والتحديثات الفورية",
+  "hub.delete_confirm": "Delete this emoji set?",
   "hub.empty": "Nothing here yet",
   "hub.form.creator": "Creator",
   "hub.form.emoji_id": "Emoji ID",
