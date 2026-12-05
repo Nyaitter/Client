@@ -100,8 +100,8 @@ function openHubMyMenu(button, content) {
     const menu = document.createElement('div');
     menu.className = 'group-timeline-mode-menu hub-my-mode-menu';
     const options = [
-        { value: 'my', label: 'My', icon: 'profile' },
-        ...(hubTab === 'emoji' ? [{ value: 'pocketed', label: 'Pocketed', icon: 'emoji' }] : []),
+        { value: 'my', label: 'My', icon: 'profile_outline' },
+        ...(hubTab === 'emoji' ? [{ value: 'pocketed', label: 'Pocketed', icon: 'pocket' }] : []),
         { value: 'liked', label: t('hub.sort.liked'), icon: 'likes_outline' },
     ];
     menu.innerHTML = options.map((option) => `<button type="button" class="${option.value === hubMyMode ? 'active' : ''}" data-hub-my-mode="${option.value}"><span class="menu-item-icon" aria-hidden="true">${ICONS[option.icon]}</span><span class="menu-item-label">${option.label}</span></button>`).join('');
