@@ -38,8 +38,11 @@ import {
     hubEmojiFileUrl,
     isPickerSetAdded,
     addPickerSet,
+    removePickerSet,
     getPickerSetIds,
 } from '../modules/hub.js';
+
+const openReportModal = async (...args) => (await import('./adminScreen.js')).openReportModal(...args);
 import { createZipBlob, readZipEntries } from '../utils/zip.js';
 
 const THEME_COLOR_FIELDS = [
@@ -175,10 +178,13 @@ function filterItems(items) {
     );
 }
 
-function metaHtml(item) {
+function metaHtml(item, detail = false) {
+    const creator = detail
+        ? `${ICONS.profile_outline}<span><a class="hub-creator-link" href="#profile/${escapeHTML(String(item.owner?.id ?? ''))}">@${escapeHTML(item.owner?.name || '')}</a>${item.creditSuffix ? `<span>, ${escapeHTML(item.creditSuffix)}</span>` : ''}</span>`
+        : `${ICONS.profile}<span>${escapeHTML(creatorText(item))}</span>`;
     return `
         <div class="hub-card-meta">
-            <span class="hub-card-meta-item">${ICONS.profile}<span>${escapeHTML(creatorText(item))}</span></span>
+            <span class="hub-card-meta-item">${creator}</span>
             <span class="hub-card-meta-item">${ICONS.clock}<span>${formatDate(item.createdAt)}</span></span>
             <span class="hub-card-meta-item">#${escapeHTML(item.id)}</span>
         </div>`;
@@ -318,10 +324,6 @@ function renderCards() {
 function shellHtml() {
     return `
     <div class="hub-container">
-        <div class="hub-search">
-            ${ICONS.search}
-            <input type="search" id="hub-search-input" placeholder="${t('nav.search_placeholder')}" value="${escapeHTML(hubQuery)}" aria-label="${t('nav.search_placeholder')}">
-        </div>
         <div class="hub-title-row">
             <h1 class="hub-title">NyaitterHub</h1>
             <p class="hub-tagline">Create, Share, Discover</p>
@@ -336,6 +338,10 @@ function shellHtml() {
             <button type="button" class="tab-button nui-tab ${hubSort === 'popular' ? 'active is-active' : ''}" data-hub-sort="popular" role="tab" aria-selected="${hubSort === 'popular'}">${t('hub.sort.popular')}</button>
             <button type="button" class="tab-button nui-tab ${hubSort === 'latest' ? 'active is-active' : ''}" data-hub-sort="latest" role="tab" aria-selected="${hubSort === 'latest'}">${t('hub.sort.latest')}</button>
             <button type="button" class="tab-button nui-tab ${hubSort === 'my' ? 'active is-active' : ''}" data-hub-sort="my" role="tab" aria-selected="${hubSort === 'my'}">My</button>
+        </div>
+        <div class="hub-search">
+            ${ICONS.search}
+            <input type="search" id="hub-search-input" placeholder="${t('nav.search_placeholder')}" value="${escapeHTML(hubQuery)}" aria-label="${t('nav.search_placeholder')}">
         </div>
         <div class="hub-cards" id="hub-cards">${cardsHtml()}</div>
     </div>`;
@@ -428,14 +434,18 @@ function detailHtml() {
                 <button type="button" class="hub-back-button" id="hub-back-button" aria-label="${t('common.back')}">${ICONS.back}</button>
             </div>
             <div class="hub-detail-actions">
-                <button type="button" class="nui-button" id="hub-add-picker" ${isPickerSetAdded(set.id) ? 'disabled' : ''}>+ Pickerに追加</button>
+                <button type="button" class="nui-button" id="hub-add-picker">${isPickerSetAdded(set.id) ? t('hub.picker_remove') : '+ Pickerに追加'}</button>
                 <button type="button" class="nui-button-secondary" id="hub-download-package">パッケージをダウンロード</button>
+                <div class="hub-detail-actions-row">
+                    <button type="button" class="nui-button-secondary" id="hub-share">${t('hub.share')}</button>
+                    <button type="button" class="nui-button-secondary" id="hub-report">${t('hub.report')}</button>
+                </div>
                 ${isOwnItem(set) ? `<button type="button" class="nui-button-secondary" id="hub-edit-set">${t('post.edit')}</button>` : ''}
             </div>
             <div class="hub-card-mosaic hub-detail-mosaic">${cells}</div>
             <h1 class="hub-title" style="font-size: 1.5rem;">${escapeHTML(set.name)}</h1>
             ${set.summary ? `<p class="hub-card-summary" style="display:block;">${escapeHTML(set.summary)}</p>` : ''}
-            ${metaHtml(set)}
+            ${metaHtml(set, true)}
             <div class="hub-card-footer">${likeButtonHtml(set, 'emoji')}</div>
             <div class="hub-emoji-grid">
                 ${(set.emojis || []).map((emoji) => `
@@ -457,13 +467,17 @@ function detailHtml() {
             <div class="hub-detail-actions">
                 <button type="button" class="nui-button" id="hub-apply-theme">${t('hub.use_theme')}</button>
                 ${isOwnItem(theme) ? `<button type="button" class="nui-button-secondary" id="hub-edit-theme">${t('post.edit')}</button>` : ''}
+                <div class="hub-detail-actions-row">
+                    <button type="button" class="nui-button-secondary" id="hub-share">${t('hub.share')}</button>
+                    <button type="button" class="nui-button-secondary" id="hub-report">${t('hub.report')}</button>
+                </div>
             </div>
             <div class="hub-card-mosaic hub-detail-mosaic">
                 <div class="hub-card-mosaic-cell hub-theme-cell" style="grid-column: span 2; grid-row: span 2;">${themePreviewHtml(theme.colors, true)}</div>
             </div>
             <h1 class="hub-title" style="font-size: 1.5rem;">${escapeHTML(theme.name)}</h1>
             ${theme.summary ? `<p class="hub-card-summary" style="display:block;">${escapeHTML(theme.summary)}</p>` : ''}
-            ${metaHtml(theme)}
+            ${metaHtml(theme, true)}
             <div class="hub-card-footer">${likeButtonHtml(theme, 'theme')}</div>
             <div class="hub-theme-colors nui-list nui-list--flush">
                 ${THEME_COLOR_FIELDS.map(([key, labelKey]) => `
@@ -556,8 +570,36 @@ function attachHubListeners(content) {
     content.querySelector('#hub-add-picker')?.addEventListener('click', (event) => {
         const set = getCachedHubEmojiSets().find((entry) => entry.id === hubDetail?.id);
         if (!set) return;
-        addPickerSet(set.id);
-        event.currentTarget.disabled = true;
+        const button = event.currentTarget;
+        if (isPickerSetAdded(set.id)) {
+            removePickerSet(set.id);
+            button.textContent = '+ Pickerに追加';
+        } else {
+            addPickerSet(set.id);
+            button.textContent = t('hub.picker_remove');
+        }
+    });
+    content.querySelector('#hub-share')?.addEventListener('click', async () => {
+        const isTheme = hubDetail?.type === 'theme';
+        const item = isTheme
+            ? getCachedHubThemes().find((entry) => entry.id === hubDetail?.id)
+            : getCachedHubEmojiSets().find((entry) => entry.id === hubDetail?.id);
+        if (!item) return;
+        const url = `${window.location.origin}${window.location.pathname}#hub/${isTheme ? 'themes' : 'emojis'}/${item.id}`;
+        await copyTextToClipboard(url);
+        showToast(t('share.copied'));
+    });
+    content.querySelector('#hub-report')?.addEventListener('click', () => {
+        const isTheme = hubDetail?.type === 'theme';
+        const item = isTheme
+            ? getCachedHubThemes().find((entry) => entry.id === hubDetail?.id)
+            : getCachedHubEmojiSets().find((entry) => entry.id === hubDetail?.id);
+        if (!item) return;
+        void openReportModal({
+            targetKind: isTheme ? 'hub_theme' : 'hub_emoji_set',
+            targetId: item.id,
+            targetLabel: t(isTheme ? 'hub.this_theme' : 'hub.this_set'),
+        });
     });
     content.querySelector('#hub-edit-set')?.addEventListener('click', () => {
         const set = getCachedHubEmojiSets().find((entry) => entry.id === hubDetail?.id);
