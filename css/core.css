@@ -132,6 +132,10 @@ img.emoji {
     filter: var(--emoji-filter);
 }
 
+svg.svg-emoji-inline {
+    filter: none;
+}
+
 .attachment-button,
 .post-poll-button,
 .emoji-pic-button,

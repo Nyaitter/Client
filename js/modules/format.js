@@ -19,6 +19,7 @@ import {
     getCachedHubEmojiSets,
     hubEmojiFileUrl,
 } from './hub.js';
+import { svgEmojiAttr } from './svgEmoji.js';
 
 export {
     customEmojiFormats,
@@ -40,21 +41,29 @@ function resolveEmojiImage(value) {
     if (typeof value !== 'string') return null;
     const builtIn = /^_([A-Za-z0-9_-]{1,80})_$/.exec(value);
     if (builtIn && customEmojiSet.has(builtIn[1])) {
-        return { url: nyaitterEmojiUrl(builtIn[1]), name: builtIn[1] };
+        return {
+            url: nyaitterEmojiUrl(builtIn[1]),
+            name: builtIn[1],
+            format: customEmojiFormats.get(builtIn[1]) || 'svg',
+        };
     }
     const hub = /^_([A-Za-z0-9_-]{1,40}):([A-Za-z0-9_-]{1,40})_$/.exec(value);
     if (hub) {
         const set = getCachedHubEmojiSets().find((entry) => entry.id === hub[1]);
         const emoji = set?.emojis?.find((entry) => entry.id === hub[2]);
         if (set && emoji) {
-            return { url: hubEmojiFileUrl(set.id, emoji.id), name: emoji.name || emoji.id };
+            return {
+                url: hubEmojiFileUrl(set.id, emoji.id),
+                name: emoji.name || emoji.id,
+                format: String(emoji.format || '').toLowerCase(),
+            };
         }
     }
     return null;
 }
 
-function emojiButtonHtml(value, url, name) {
-    return `<button type="button" class="emoji-panel-item" data-value="${escapeHTML(value)}" title="${escapeHTML(name)}" aria-label="${escapeHTML(name)}"><img src="${escapeHTML(url)}" alt="${escapeHTML(name)}" loading="lazy"></button>`;
+function emojiButtonHtml(value, url, name, format) {
+    return `<button type="button" class="emoji-panel-item" data-value="${escapeHTML(value)}" title="${escapeHTML(name)}" aria-label="${escapeHTML(name)}"><img src="${escapeHTML(url)}" alt="${escapeHTML(name)}"${svgEmojiAttr(format)} loading="lazy"></button>`;
 }
 
 export async function emoji_picker_create({
@@ -72,7 +81,7 @@ export async function emoji_picker_create({
     const buildRecentItems = () => getRecentEmojiValues()
         .map((value) => {
             const image = resolveEmojiImage(value);
-            return image ? emojiButtonHtml(value, image.url, image.name) : '';
+            return image ? emojiButtonHtml(value, image.url, image.name, image.format) : '';
         })
         .join('');
 
@@ -98,7 +107,7 @@ export async function emoji_picker_create({
         const set = pickerSets.find((entry) => `set-${entry.id}` === key);
         if (!set) return '';
         const first = set.emojis?.[0];
-        return `${first ? `<img class="emoji-panel-tab-thumb" src="${escapeHTML(hubEmojiFileUrl(set.id, first.id))}" alt="">` : ''}<span class="emoji-panel-tab-label">${escapeHTML(set.name)}</span>`;
+        return `${first ? `<img class="emoji-panel-tab-thumb" src="${escapeHTML(hubEmojiFileUrl(set.id, first.id))}" alt=""${svgEmojiAttr(first.format)}>` : ''}<span class="emoji-panel-tab-label">${escapeHTML(set.name)}</span>`;
     };
 
     const sectionHtml = (key) => {
@@ -117,7 +126,7 @@ export async function emoji_picker_create({
             <section class="emoji-panel-section" data-section="${key}">
                 <h3 class="emoji-panel-section-title">${label}</h3>
                 <div class="emoji-panel-grid">${ids
-                    .map((id) => emojiButtonHtml(`_${id}_`, nyaitterEmojiUrl(id), nameById.get(id) || id))
+                    .map((id) => emojiButtonHtml(`_${id}_`, nyaitterEmojiUrl(id), nameById.get(id) || id, customEmojiFormats.get(id) || 'svg'))
                     .join('')}</div>
             </section>`;
         }
@@ -134,6 +143,7 @@ export async function emoji_picker_create({
                         `_${set.id}:${emoji.id}_`,
                         hubEmojiFileUrl(set.id, emoji.id),
                         emoji.name || emoji.id,
+                        String(emoji.format || '').toLowerCase(),
                     ))
                     .join('')}</div>
             </section>`;
@@ -149,11 +159,10 @@ export async function emoji_picker_create({
         });
     };
 
-    let programmaticScroll = null;
-    let scrollSettleTimer = null;
+    let scrollAnimation = null;
 
     const updateActiveFromScroll = () => {
-        if (programmaticScroll) return;
+        if (scrollAnimation) return;
         const body = picker.querySelector('.emoji-panel-body');
         if (!body || !picker.isConnected || body.clientHeight === 0) return;
         const sections = [...body.querySelectorAll('.emoji-panel-section')];
@@ -171,52 +180,37 @@ export async function emoji_picker_create({
         if (current) setActiveTab(current);
     };
 
-    const finishProgrammaticScroll = () => {
-        if (!programmaticScroll) return;
-        const { key } = programmaticScroll;
-        const body = picker.querySelector('.emoji-panel-body');
-        if (!body) {
-            programmaticScroll = null;
-            scrollSettleTimer = null;
-            return;
+    // offsetTop はズームの影響を受けないレイアウト座標で、scrollTop と同じ系になる。
+    const offsetTopFromRoot = (el) => {
+        let top = 0;
+        let node = el;
+        while (node) {
+            top += node.offsetTop;
+            node = node.offsetParent;
         }
+        return top;
+    };
+
+    const sectionScrollTarget = (body, section) => {
         const maxScroll = Math.max(0, body.scrollHeight - body.clientHeight);
-        const section = [...body.querySelectorAll('.emoji-panel-section')]
-            .find((entry) => entry.dataset.section === key);
-        const target = section
-            ? Math.min(
-                Math.max(0, body.scrollTop + section.getBoundingClientRect().top - body.getBoundingClientRect().top),
-                maxScroll,
-            )
-            : programmaticScroll.target;
-        if (Math.abs(body.scrollTop - target) <= 2 || body.scrollTop >= maxScroll - 1) {
-            programmaticScroll = null;
-            scrollSettleTimer = null;
-            setActiveTab(key);
-            return;
-        }
-        programmaticScroll = { key, target };
-        if (scrollSettleTimer) clearTimeout(scrollSettleTimer);
-        scrollSettleTimer = setTimeout(finishProgrammaticScroll, 400);
-        body.scrollTo({ top: target, behavior: 'smooth' });
+        const top = offsetTopFromRoot(section) - offsetTopFromRoot(body) - body.clientTop;
+        return Math.min(Math.max(0, top), maxScroll);
+    };
+
+    const stopScrollAnimation = () => {
+        if (!scrollAnimation) return;
+        cancelAnimationFrame(scrollAnimation.frame);
+        scrollAnimation = null;
     };
 
     const handleBodyScroll = () => {
-        if (programmaticScroll) {
-            if (scrollSettleTimer) clearTimeout(scrollSettleTimer);
-            scrollSettleTimer = setTimeout(finishProgrammaticScroll, 120);
-            return;
-        }
+        if (scrollAnimation) return;
         updateActiveFromScroll();
     };
 
-    const cancelProgrammaticScroll = () => {
-        if (!programmaticScroll) return;
-        programmaticScroll = null;
-        if (scrollSettleTimer) {
-            clearTimeout(scrollSettleTimer);
-            scrollSettleTimer = null;
-        }
+    const cancelScrollAnimation = () => {
+        if (!scrollAnimation) return;
+        stopScrollAnimation();
         updateActiveFromScroll();
     };
 
@@ -226,17 +220,30 @@ export async function emoji_picker_create({
             ? [...body.querySelectorAll('.emoji-panel-section')].find((entry) => entry.dataset.section === key)
             : null;
         if (!body || !section) return;
-        const maxScroll = Math.max(0, body.scrollHeight - body.clientHeight);
-        const target = Math.min(
-            Math.max(0, body.scrollTop + section.getBoundingClientRect().top - body.getBoundingClientRect().top),
-            maxScroll,
-        );
         setActiveTab(key);
-        if (Math.abs(body.scrollTop - target) < 2) return;
-        programmaticScroll = { key, target };
-        if (scrollSettleTimer) clearTimeout(scrollSettleTimer);
-        scrollSettleTimer = setTimeout(finishProgrammaticScroll, 400);
-        body.scrollTo({ top: target, behavior: 'smooth' });
+        stopScrollAnimation();
+        if (Math.abs(body.scrollTop - sectionScrollTarget(body, section)) <= 1) {
+            body.scrollTop = sectionScrollTarget(body, section);
+            return;
+        }
+        const animation = { frame: 0, start: performance.now(), last: performance.now() };
+        scrollAnimation = animation;
+        const step = (now) => {
+            if (scrollAnimation !== animation) return;
+            const dt = Math.min(50, Math.max(1, now - animation.last));
+            animation.last = now;
+            // 目標は毎フレーム取り直し、途中のレイアウト変化を同じ動きの中で吸収する。
+            const target = sectionScrollTarget(body, section);
+            const remaining = target - body.scrollTop;
+            if (Math.abs(remaining) <= 1 || now - animation.start > 1500) {
+                body.scrollTop = target;
+                scrollAnimation = null;
+                return;
+            }
+            body.scrollTop += remaining * (1 - Math.exp(-dt / 60));
+            animation.frame = requestAnimationFrame(step);
+        };
+        animation.frame = requestAnimationFrame(step);
     };
 
     const renderPicker = () => {
@@ -259,16 +266,12 @@ export async function emoji_picker_create({
         <div class="emoji-panel-body">${keys.map((key) => sectionHtml(key)).join('')}</div>`;
         const body = picker.querySelector('.emoji-panel-body');
         if (body) {
-            programmaticScroll = null;
-            if (scrollSettleTimer) {
-                clearTimeout(scrollSettleTimer);
-                scrollSettleTimer = null;
-            }
+            stopScrollAnimation();
             body.scrollTop = scrollTop;
             body.addEventListener('scroll', handleBodyScroll, { passive: true });
-            body.addEventListener('pointerdown', cancelProgrammaticScroll);
-            body.addEventListener('wheel', cancelProgrammaticScroll, { passive: true });
-            body.addEventListener('touchstart', cancelProgrammaticScroll, { passive: true });
+            body.addEventListener('pointerdown', cancelScrollAnimation);
+            body.addEventListener('wheel', cancelScrollAnimation, { passive: true });
+            body.addEventListener('touchstart', cancelScrollAnimation, { passive: true });
         }
         updateActiveFromScroll();
     };
