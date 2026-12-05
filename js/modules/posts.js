@@ -634,7 +634,9 @@ export async function renderPost(post, author, options = {}) {
         const currentUser = getCurrentUser();
         const isPostOwner = Number(currentUser.id) === Number(post.userid || post.userId);
         const postGroupId = post.groupId ?? post.group_id ?? null;
-        const canModeratePost = postGroupId ? Boolean(options.groupModerator) : Boolean(currentUser.admin);
+        const canModeratePost = postGroupId
+            ? (post.group?.can_moderate ?? Boolean(options.groupModerator))
+            : Boolean(currentUser.admin);
 
         postHeader.classList.add('has-post-menu');
         const menuBtn = document.createElement('button');
