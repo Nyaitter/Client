@@ -98,7 +98,7 @@ export async function emoji_picker_create({
         const set = pickerSets.find((entry) => `set-${entry.id}` === key);
         if (!set) return '';
         const first = set.emojis?.[0];
-        return `${first ? `<img class="emoji-panel-tab-thumb" src="${escapeHTML(hubEmojiFileUrl(set.id, first.id))}" alt="">` : ''}<span>${escapeHTML(set.name)}</span>`;
+        return `${first ? `<img class="emoji-panel-tab-thumb" src="${escapeHTML(hubEmojiFileUrl(set.id, first.id))}" alt="">` : ''}<span class="emoji-panel-tab-label">${escapeHTML(set.name)}</span>`;
     };
 
     const sectionHtml = (key) => {
@@ -237,7 +237,7 @@ export async function emoji_picker_create({
         picker.innerHTML = `
         <div class="emoji-panel-header">
             <div class="emoji-panel-tabs nui-tabs" role="tablist" data-nui="tabs">${keys.map((key) => `
-                <button type="button" class="tab-button nui-tab ${key === activeTab ? 'active is-active' : ''}" data-picker-tab="${escapeHTML(key)}" role="tab" aria-selected="${key === activeTab}">${tabInnerHtml(key)}</button>`).join('')}
+                <button type="button" class="tab-button nui-tab ${key.startsWith('set-') ? 'emoji-panel-tab-set ' : ''}${key === activeTab ? 'active is-active' : ''}" data-picker-tab="${escapeHTML(key)}" role="tab" aria-selected="${key === activeTab}">${tabInnerHtml(key)}</button>`).join('')}
             </div>
             <button type="button" class="emoji-panel-add" aria-label="${t('hub.title')}">${ICONS.plus}</button>
         </div>
