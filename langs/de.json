@@ -1784,6 +1784,7 @@
   "hub.picker_remove": "Remove from Picker",
   "hub.picker_remove_confirm": "Remove this set from the Picker?",
   "hub.sort.latest": "Latest",
+  "hub.sort.liked": "Liked",
   "hub.sort.popular": "Popular",
   "hub.sort.recommended": "Recommended",
   "hub.theme_applied": "Theme applied",

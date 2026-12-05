@@ -1784,6 +1784,7 @@
   "hub.picker_remove": "Pickerから削除",
   "hub.picker_remove_confirm": "Pickerから削除しますか？",
   "hub.sort.latest": "最新",
+  "hub.sort.liked": "いいね",
   "hub.sort.popular": "人気",
   "hub.sort.recommended": "おすすめ",
   "hub.theme_applied": "テーマを適用しました",

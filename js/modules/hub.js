@@ -93,6 +93,26 @@ export async function loadMyHubThemes({ query = '' } = {}) {
     return themes;
 }
 
+export async function loadLikedHubEmojiSets({ query = '' } = {}) {
+    const params = {};
+    const q = String(query || '').trim();
+    if (q) params.q = q;
+    const data = await client().request('GET', '/hub/me/liked-emoji-sets', { query: params });
+    const sets = Array.isArray(data?.sets) ? data.sets : [];
+    mergeHubEmojiSets(sets);
+    return sets;
+}
+
+export async function loadLikedHubThemes({ query = '' } = {}) {
+    const params = {};
+    const q = String(query || '').trim();
+    if (q) params.q = q;
+    const data = await client().request('GET', '/hub/me/liked-themes', { query: params });
+    const themes = Array.isArray(data?.themes) ? data.themes : [];
+    mergeHubThemes(themes);
+    return themes;
+}
+
 export async function lookupHubEmojiSets(ids) {
     const data = await client().request('POST', '/hub/emoji-sets/lookup', { body: { ids } });
     const sets = Array.isArray(data?.sets) ? data.sets : [];

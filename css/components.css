@@ -2270,20 +2270,23 @@ span.poll-attachment-preview {
 }
 
 /* ==================== NyaitterHub ==================== */
-/* テーマ詳細は画面高に固定し、カラー一覧だけをスクロールさせる（DM 画面と同じ作り）。 */
-body:has(#hub-screen:not(.hidden) .hub-theme-detail) {
+/* 詳細は画面高に固定し、一覧の領域だけをスクロールさせる（DM 画面と同じ作り）。 */
+body:has(#hub-screen:not(.hidden) .hub-theme-detail),
+body:has(#hub-screen:not(.hidden) .hub-set-detail) {
     height: var(--app-dvh);
     overflow: hidden;
 }
 
-body:has(#hub-screen:not(.hidden) .hub-theme-detail) .app-container {
+body:has(#hub-screen:not(.hidden) .hub-theme-detail) .app-container,
+body:has(#hub-screen:not(.hidden) .hub-set-detail) .app-container {
     height: var(--app-dvh);
     min-height: var(--app-dvh);
     max-height: var(--app-dvh);
     overflow: hidden;
 }
 
-body:has(#hub-screen:not(.hidden) .hub-theme-detail) #main-content {
+body:has(#hub-screen:not(.hidden) .hub-theme-detail) #main-content,
+body:has(#hub-screen:not(.hidden) .hub-set-detail) #main-content {
     display: flex;
     flex-direction: column;
     height: 100%;
@@ -2291,11 +2294,13 @@ body:has(#hub-screen:not(.hidden) .hub-theme-detail) #main-content {
     overflow: hidden;
 }
 
-body:has(#hub-screen:not(.hidden) .hub-theme-detail) #page-header {
+body:has(#hub-screen:not(.hidden) .hub-theme-detail) #page-header,
+body:has(#hub-screen:not(.hidden) .hub-set-detail) #page-header {
     flex-shrink: 0;
 }
 
-body:has(#hub-screen:not(.hidden) .hub-theme-detail) #content-area {
+body:has(#hub-screen:not(.hidden) .hub-theme-detail) #content-area,
+body:has(#hub-screen:not(.hidden) .hub-set-detail) #content-area {
     display: flex;
     flex-direction: column;
     flex: 1 1 0;
@@ -2304,7 +2309,9 @@ body:has(#hub-screen:not(.hidden) .hub-theme-detail) #content-area {
 }
 
 body:has(#hub-screen:not(.hidden) .hub-theme-detail) #hub-screen,
-body:has(#hub-screen:not(.hidden) .hub-theme-detail) #hub-content {
+body:has(#hub-screen:not(.hidden) .hub-theme-detail) #hub-content,
+body:has(#hub-screen:not(.hidden) .hub-set-detail) #hub-screen,
+body:has(#hub-screen:not(.hidden) .hub-set-detail) #hub-content {
     display: flex;
     flex-direction: column;
     flex: 1 1 0;
@@ -2312,7 +2319,8 @@ body:has(#hub-screen:not(.hidden) .hub-theme-detail) #hub-content {
     overflow: hidden;
 }
 
-.hub-theme-detail {
+.hub-theme-detail,
+.hub-set-detail {
     display: flex;
     flex-direction: column;
     flex: 1 1 0;
@@ -2321,11 +2329,13 @@ body:has(#hub-screen:not(.hidden) .hub-theme-detail) #hub-content {
     padding-bottom: 1rem;
 }
 
-.hub-theme-detail > * {
+.hub-theme-detail > *,
+.hub-set-detail > * {
     flex-shrink: 0;
 }
 
-.hub-theme-detail > .hub-theme-colors {
+.hub-theme-detail > .hub-theme-colors,
+.hub-set-detail > .hub-emoji-grid {
     flex-shrink: 1;
 }
 
@@ -2725,6 +2735,15 @@ body:has(#hub-screen:not(.hidden) .hub-theme-detail) #hub-content {
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-width: thin;
+}
+
+.hub-set-detail > .hub-emoji-grid {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    align-content: start;
 }
 
 .hub-theme-color-row {
