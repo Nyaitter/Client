@@ -73,12 +73,60 @@ export function loadHubThemes({ force = false } = {}) {
     return themesPromise;
 }
 
+export async function loadMyHubEmojiSets({ query = '' } = {}) {
+    const params = {};
+    const q = String(query || '').trim();
+    if (q) params.q = q;
+    const data = await client().request('GET', '/hub/me/emoji-sets', { query: params });
+    const sets = Array.isArray(data?.sets) ? data.sets : [];
+    mergeHubEmojiSets(sets);
+    return sets;
+}
+
+export async function loadMyHubThemes({ query = '' } = {}) {
+    const params = {};
+    const q = String(query || '').trim();
+    if (q) params.q = q;
+    const data = await client().request('GET', '/hub/me/themes', { query: params });
+    const themes = Array.isArray(data?.themes) ? data.themes : [];
+    mergeHubThemes(themes);
+    return themes;
+}
+
+export async function lookupHubEmojiSets(ids) {
+    const data = await client().request('POST', '/hub/emoji-sets/lookup', { body: { ids } });
+    const sets = Array.isArray(data?.sets) ? data.sets : [];
+    mergeHubEmojiSets(sets);
+    return sets;
+}
+
 export function getCachedHubEmojiSets() {
     return emojiSetsCache || [];
 }
 
 export function getCachedHubThemes() {
     return themesCache || [];
+}
+
+export function mergeHubEmojiSets(sets) {
+    if (!Array.isArray(sets) || sets.length === 0) return;
+    if (!emojiSetsCache) emojiSetsCache = [];
+    for (const set of sets) {
+        const index = emojiSetsCache.findIndex((entry) => entry.id === set.id);
+        if (index >= 0) emojiSetsCache[index] = set;
+        else emojiSetsCache.push(set);
+    }
+    rebuildEmojiRegistry();
+}
+
+export function mergeHubThemes(themes) {
+    if (!Array.isArray(themes) || themes.length === 0) return;
+    if (!themesCache) themesCache = [];
+    for (const theme of themes) {
+        const index = themesCache.findIndex((entry) => entry.id === theme.id);
+        if (index >= 0) themesCache[index] = theme;
+        else themesCache.push(theme);
+    }
 }
 
 export async function toggleHubEmojiSetLike(setId) {
