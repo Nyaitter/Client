@@ -148,12 +148,13 @@
     #page-header > #account-button .account-info {
         display: none;
     }
-    /* 戻るボタンはモバイルでは基本非表示。ポスト詳細とプロフィールのみ表示する。 */
+    /* 戻るボタンはモバイルでは基本非表示。ポスト詳細とプロフィール、設定のみ表示する。 */
     .header-back-btn {
         display: none;
     }
     body[data-active-screen='post-detail-screen'] .header-back-btn,
-    body[data-active-screen='profile-screen'] .header-back-btn {
+    body[data-active-screen='profile-screen'] .header-back-btn,
+    body[data-active-screen='settings-screen'] .header-back-btn {
         display: flex;
     }
     /* 版選択画面は設定へ戻る導線が要るため、ヘッダーの戻るボタンを表示する。 */
