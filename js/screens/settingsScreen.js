@@ -436,7 +436,11 @@ export async function showSettingsScreen(
         return;
     }
     document.body.classList.remove('client-versions-screen');
-    DOM.pageHeaderMain.innerHTML = `<h2 id="page-title">${t('settings.group.overview.title')}</h2>`;
+    DOM.pageHeaderMain.innerHTML = `
+        <div class="header-with-back-button">
+            <button class="header-back-btn" id="settings-back-btn" data-action="history-back" aria-label="${t('common.back')}" hidden>${ICONS.back}</button>
+            <h2 id="page-title">${t('settings.group.overview.title')}</h2>
+        </div>`;
     showScreenCompat('settings-screen', showScreenFn);
     const settingsScreenContext = getActiveScreenContext();
 
@@ -2524,6 +2528,8 @@ export async function showSettingsScreen(
             }
         }
         if (description) description.textContent = details.description;
+        const backButton = document.getElementById('settings-back-btn');
+        if (backButton) backButton.hidden = activeGroup === 'overview';
         syncSettingsMenu(document, activeGroup);
 
         document.querySelectorAll('.settings-group-button').forEach((button) => {
