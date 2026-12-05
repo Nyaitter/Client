@@ -30,6 +30,8 @@ import {
     updateHubEmojiSet,
     deleteHubEmojiSet,
     createHubTheme,
+    updateHubTheme,
+    deleteHubTheme,
     hubEmojiFileUrl,
     isPickerSetAdded,
     addPickerSet,
@@ -58,6 +60,7 @@ let hubDetail = null;
 let hubPublish = false;
 let hubThemePublish = false;
 let hubEditSetId = null;
+let hubEditThemeId = null;
 let publishRows = [];
 let hubSortController = null;
 
@@ -310,13 +313,16 @@ function currentThemeColors() {
 }
 
 function themePublishHtml() {
-    const colors = currentThemeColors();
+    const editTheme = hubEditThemeId
+        ? getCachedHubThemes().find((entry) => entry.id === hubEditThemeId)
+        : null;
+    const colors = editTheme ? getSafeColorPalette('custom', editTheme.colors) : currentThemeColors();
     return `
     <div class="hub-container">
         <div class="hub-detail-header">
             <button type="button" class="hub-back-button" id="hub-back-button" aria-label="${t('common.back')}">${ICONS.back}</button>
         </div>
-        <h1 class="hub-title" style="font-size: 1.5rem;">${t('hub.form.theme_title')}</h1>
+        <h1 class="hub-title" style="font-size: 1.5rem;">${hubEditThemeId ? t('post.edit') : t('hub.form.theme_title')}</h1>
         <form class="hub-form" id="hub-theme-publish-form" style="margin-top: 1rem;">
             <label>${t('hub.form.name')}
                 <input type="text" class="nui-input" name="name" maxlength="50" required>
@@ -330,7 +336,8 @@ function themePublishHtml() {
                     <label><input type="color" name="color_${key}" value="${colors[key]}"><span>${t(labelKey)}</span></label>`).join('')}
             </div>
             <p class="hub-form-error hidden" id="hub-publish-error" role="alert"></p>
-            <button type="submit" class="settings-primary-button nui-button">${t('hub.form.submit')}</button>
+            <button type="submit" class="settings-primary-button nui-button">${hubEditThemeId ? t('common.save') : t('hub.form.submit')}</button>
+            ${hubEditThemeId ? `<button type="button" class="nui-button-danger" data-nui="button-danger" id="hub-delete-theme">${t('post.delete')}</button>` : ''}
         </form>
     </div>`;
 }
@@ -351,7 +358,7 @@ function detailHtml() {
             <div class="hub-detail-actions">
                 <button type="button" class="nui-button" id="hub-add-picker" ${isPickerSetAdded(set.id) ? 'disabled' : ''}>+ Pickerに追加</button>
                 <button type="button" class="nui-button-secondary" id="hub-download-package">パッケージをダウンロード</button>
-                ${isOwnSet(set) ? `<button type="button" class="nui-button-secondary" id="hub-edit-set">${t('post.edit')}</button>` : ''}
+                ${isOwnItem(set) ? `<button type="button" class="nui-button-secondary" id="hub-edit-set">${t('post.edit')}</button>` : ''}
             </div>
             <div class="hub-card-mosaic hub-detail-mosaic">${cells}</div>
             <h1 class="hub-title" style="font-size: 1.5rem;">${escapeHTML(set.name)}</h1>
@@ -375,6 +382,10 @@ function detailHtml() {
             <div class="hub-detail-header">
                 <button type="button" class="hub-back-button" id="hub-back-button" aria-label="${t('common.back')}">${ICONS.back}</button>
             </div>
+            ${isOwnItem(theme) ? `
+            <div class="hub-detail-actions">
+                <button type="button" class="nui-button-secondary" id="hub-edit-theme">${t('post.edit')}</button>
+            </div>` : ''}
             <div class="hub-card-mosaic hub-detail-mosaic">
                 <div class="hub-card-mosaic-cell hub-theme-cell" style="grid-column: span 2; grid-row: span 2;">${themePreviewHtml(theme.colors, true)}</div>
             </div>
@@ -396,9 +407,9 @@ function detailHtml() {
     return shellHtml();
 }
 
-function isOwnSet(set) {
+function isOwnItem(item) {
     const userId = getCurrentUser()?.id;
-    return userId != null && String(set.owner?.id ?? '') === String(userId);
+    return userId != null && String(item.owner?.id ?? '') === String(userId);
 }
 
 function openEmojiEdit(set) {
@@ -421,6 +432,18 @@ function openEmojiEdit(set) {
     }
 }
 
+function openThemeEdit(theme) {
+    hubEditThemeId = theme.id;
+    hubThemePublish = true;
+    renderHub();
+    const form = document.getElementById('hub-theme-publish-form');
+    if (form) {
+        form.elements.name.value = theme.name || '';
+        form.elements.summary.value = theme.summary || '';
+        form.elements.creditSuffix.value = theme.creditSuffix || '';
+    }
+}
+
 function renderHub() {
     const content = document.getElementById('hub-content');
     if (!content) return;
@@ -437,6 +460,12 @@ function attachHubListeners(content) {
             hubEditSetId = null;
             hubPublish = false;
             resetPublishRows();
+            renderHub();
+            return;
+        }
+        if (hubEditThemeId) {
+            hubEditThemeId = null;
+            hubThemePublish = false;
             renderHub();
             return;
         }
@@ -462,6 +491,11 @@ function attachHubListeners(content) {
         const set = getCachedHubEmojiSets().find((entry) => entry.id === hubDetail?.id);
         if (!set) return;
         openEmojiEdit(set);
+    });
+    content.querySelector('#hub-edit-theme')?.addEventListener('click', () => {
+        const theme = getCachedHubThemes().find((entry) => entry.id === hubDetail?.id);
+        if (!theme) return;
+        openThemeEdit(theme);
     });
     content.querySelector('#hub-download-package')?.addEventListener('click', async (event) => {
         const set = getCachedHubEmojiSets().find((entry) => entry.id === hubDetail?.id);
@@ -500,6 +534,7 @@ function attachHubListeners(content) {
             renderHub();
         } else {
             hubDetail = null;
+            hubEditThemeId = null;
             hubThemePublish = true;
             renderHub();
         }
@@ -799,6 +834,27 @@ function attachPublishListeners(content) {
 }
 
 function attachThemePublishListeners(content) {
+    const deleteButton = content.querySelector('#hub-delete-theme');
+    deleteButton?.addEventListener('click', async () => {
+        if (!hubEditThemeId) return;
+        if (!await showAppConfirm(t('hub.theme_delete_confirm'))) return;
+        const themeId = hubEditThemeId;
+        const original = deleteButton.innerHTML;
+        deleteButton.disabled = true;
+        deleteButton.innerHTML = '<div class="spinner"></div>';
+        try {
+            await deleteHubTheme(themeId);
+            hubViewCache.clear();
+            hubEditThemeId = null;
+            hubThemePublish = false;
+            hubDetail = null;
+            renderHub();
+        } catch (error) {
+            publishError(error?.message || t('common.error'));
+            deleteButton.disabled = false;
+            deleteButton.innerHTML = original;
+        }
+    });
     const form = content.querySelector('#hub-theme-publish-form');
     form?.addEventListener('submit', (event) => {
         event.preventDefault();
@@ -819,12 +875,24 @@ async function submitThemePublish(form) {
         for (const [key] of THEME_COLOR_FIELDS) {
             colors[key] = form.elements[`color_${key}`].value;
         }
-        await createHubTheme({
+        const payload = {
             name: form.elements.name.value.trim(),
             summary: form.elements.summary.value.trim(),
             creditSuffix: form.elements.creditSuffix.value.trim(),
             colors,
-        });
+        };
+        if (hubEditThemeId) {
+            const editedId = hubEditThemeId;
+            const updated = await updateHubTheme(editedId, payload);
+            hubViewCache.clear();
+            hubEditThemeId = null;
+            hubThemePublish = false;
+            hubDetail = { type: 'theme', id: updated?.id || editedId };
+            renderHub();
+            showToast(t('hub.updated'));
+            return;
+        }
+        await createHubTheme(payload);
         hubViewCache.clear();
         hubThemePublish = false;
         hubSort = 'latest';
@@ -962,6 +1030,7 @@ export async function showHubScreen(params = {}, showScreenFn = null) {
     hubPublish = false;
     hubThemePublish = false;
     hubEditSetId = null;
+    hubEditThemeId = null;
     if (requested) {
         destroyHubSortController();
         const content = document.getElementById('hub-content');

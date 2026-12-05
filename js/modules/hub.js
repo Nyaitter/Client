@@ -183,6 +183,22 @@ export async function createHubTheme(payload) {
     return data?.theme || null;
 }
 
+export async function updateHubTheme(themeId, payload) {
+    const data = await client().request('PUT', `/hub/themes/${encodeURIComponent(themeId)}`, { body: payload });
+    if (data?.theme && themesCache) {
+        const index = themesCache.findIndex((theme) => theme.id === themeId);
+        if (index >= 0) themesCache[index] = data.theme;
+    }
+    return data?.theme || null;
+}
+
+export async function deleteHubTheme(themeId) {
+    await client().request('DELETE', `/hub/themes/${encodeURIComponent(themeId)}`);
+    if (themesCache) {
+        themesCache = themesCache.filter((theme) => theme.id !== themeId);
+    }
+}
+
 const RECENT_EMOJI_LIMIT = 24;
 
 function recentEmojisKey() {
