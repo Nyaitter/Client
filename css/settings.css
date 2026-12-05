@@ -44,6 +44,8 @@
 }
 .settings-category-icon { display: inline-flex; width: 20px; height: 20px; flex-shrink: 0; color: var(--primary-color); }
 .settings-category-icon svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+.settings-group-button[data-settings-group="imposter"] .settings-category-icon,
+.settings-menu-row[data-settings-destination="imposter"] .settings-category-icon { color: var(--like-color); }
 .settings-heading-icon { margin-right: 10px; vertical-align: -.12em; }
 .settings-search { position: relative; }
 .settings-search label { display: block; font-size: .8rem; margin-bottom: 8px; font-weight: 700; }
