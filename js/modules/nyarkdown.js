@@ -13,7 +13,8 @@ import { getCurrentUser } from '../state.js';
 import { ICONS } from '../icons.js';
 import { getCachedUser, getCachedUserByHandleId } from './cache.js';
 import { t } from './i18n.js';
-import { getHubEmojiImage, hasHubEmojiCandidate, loadHubEmojiSets } from './hub.js';
+import { getCachedHubEmojiSets, getHubEmojiImage, hasHubEmojiCandidate, loadHubEmojiSets } from './hub.js';
+import { svgEmojiAttr } from './svgEmoji.js';
 
 // ルート直下絶対パス (/emoji/...) ではなく、このモジュール (js/modules/) からの
 // 相対で解決する。プロキシ配下のパス接頭辞を保つ。
@@ -122,12 +123,35 @@ const renderer = createNyarkDownRenderer({
 
 void loadHubEmojiSets();
 
-const HUB_EMOJI_TOKEN_PATTERN = /_([A-Za-z0-9_-]{1,40}):([A-Za-z0-9_-]{1,40})_/g;
+const HUB_EMOJI_SET_PATTERN = /^_([A-Za-z0-9_-]{1,40}):/;
+
+// text の index 位置にある Hub 絵文字トークンを、レジストリに実在する
+// セットと絵文字の組み合わせで照合する。一致すれば token と長さを返す。
+function matchHubEmojiToken(text, index) {
+    const head = HUB_EMOJI_SET_PATTERN.exec(text.slice(index, index + 42));
+    if (!head) return null;
+    const set = getCachedHubEmojiSets().find((entry) => entry.id === head[1]);
+    if (!set) return null;
+    const rest = text.slice(index + head[0].length);
+    const candidates = (set.emojis || [])
+        .map((emoji) => String(emoji.id || ''))
+        .filter(Boolean)
+        .sort((a, b) => b.length - a.length);
+    for (const emojiId of candidates) {
+        if (!rest.startsWith(emojiId)) continue;
+        if (rest[emojiId.length] !== '_') continue;
+        // 閉じの _ の直後が ID の続きの文字なら、より長い ID の途中とみなして一致させない。
+        const after = rest[emojiId.length + 1];
+        if (after !== undefined && /[A-Za-z0-9-]/.test(after)) continue;
+        return { token: `${head[1]}:${emojiId}`, length: head[0].length + emojiId.length + 1 };
+    }
+    return null;
+}
 
 function hubEmojiMarkup(token, { editorSyntax = false } = {}) {
     const image = getHubEmojiImage(token);
     if (!image) return null;
-    const img = `<img src="${image.url}" alt="_${token}_" data-emoji-id="${token}" style="height: 1.2em; vertical-align: -0.2em; margin: 0 0.05em;" class="nyaitter-emoji">`;
+    const img = `<img src="${image.url}" alt="_${token}_" data-emoji-id="${token}"${svgEmojiAttr(image.format)} style="height: 1.2em; vertical-align: -0.2em; margin: 0 0.05em;" class="nyaitter-emoji">`;
     if (!editorSyntax) return img;
     return `<span class="markdown-editor-emoji" data-emoji-id="${token}" contenteditable="false">${img}</span>`;
 }
@@ -143,26 +167,28 @@ function replaceHubEmojiTokens(html, { editorSyntax = false } = {}) {
         if (node.parentElement?.closest('code, pre, a, textarea, script, style')) continue;
         const text = node.nodeValue || '';
         if (!text.includes('_')) continue;
-        HUB_EMOJI_TOKEN_PATTERN.lastIndex = 0;
-        if (!HUB_EMOJI_TOKEN_PATTERN.test(text)) continue;
         const fragment = document.createDocumentFragment();
         let cursor = 0;
-        HUB_EMOJI_TOKEN_PATTERN.lastIndex = 0;
-        let match;
-        while ((match = HUB_EMOJI_TOKEN_PATTERN.exec(text)) !== null) {
-            const token = `${match[1]}:${match[2]}`;
-            const markup = hubEmojiMarkup(token, { editorSyntax });
-            if (!markup) {
-                HUB_EMOJI_TOKEN_PATTERN.lastIndex = match.index + 1;
+        let replaced = false;
+        let searchFrom = 0;
+        while (searchFrom < text.length) {
+            const open = text.indexOf('_', searchFrom);
+            if (open === -1) break;
+            const match = matchHubEmojiToken(text, open);
+            const markup = match ? hubEmojiMarkup(match.token, { editorSyntax }) : null;
+            if (!match || !markup) {
+                searchFrom = open + 1;
                 continue;
             }
-            if (match.index > cursor) fragment.append(document.createTextNode(text.slice(cursor, match.index)));
+            if (open > cursor) fragment.append(document.createTextNode(text.slice(cursor, open)));
             const holder = document.createElement('template');
             holder.innerHTML = markup;
             fragment.append(holder.content);
-            cursor = match.index + match[0].length;
+            cursor = open + match.length;
+            searchFrom = cursor;
+            replaced = true;
         }
-        if (cursor === 0) continue;
+        if (!replaced) continue;
         if (cursor < text.length) fragment.append(document.createTextNode(text.slice(cursor)));
         node.replaceWith(fragment);
     }

@@ -23,6 +23,7 @@ function rebuildEmojiRegistry() {
             imageByToken.set(`${set.id}:${emoji.id}`, {
                 url: hubEmojiFileUrl(set.id, emoji.id),
                 name: emoji.name || emoji.id,
+                format: String(emoji.format || '').toLowerCase(),
             });
         }
     }

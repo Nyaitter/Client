@@ -44,6 +44,7 @@ import {
 
 const openReportModal = async (...args) => (await import('./adminScreen.js')).openReportModal(...args);
 import { createZipBlob, readZipEntries } from '../utils/zip.js';
+import { svgEmojiAttr } from '../modules/svgEmoji.js';
 
 const THEME_COLOR_FIELDS = [
     ['primary_color', 'settings.color.primary'],
@@ -200,7 +201,7 @@ function likeButtonHtml(item, kind) {
 function emojiCardHtml(set) {
     const cells = [0, 1, 2].map((index) => {
         const emoji = set.emojis?.[index];
-        return `<div class="hub-card-mosaic-cell">${emoji ? `<img src="${escapeHTML(hubEmojiFileUrl(set.id, emoji.id))}" alt="${escapeHTML(emoji.name || emoji.id)}" loading="lazy">` : ''}</div>`;
+        return `<div class="hub-card-mosaic-cell">${emoji ? `<img src="${escapeHTML(hubEmojiFileUrl(set.id, emoji.id))}" alt="${escapeHTML(emoji.name || emoji.id)}"${svgEmojiAttr(emoji.format)} loading="lazy">` : ''}</div>`;
     }).join('');
     return `
         <article class="hub-card" data-open="emoji:${escapeHTML(set.id)}" tabindex="0" role="button">
@@ -426,7 +427,7 @@ function detailHtml() {
         if (!set) { hubDetail = null; return shellHtml(); }
         const cells = [0, 1, 2].map((index) => {
             const emoji = set.emojis?.[index];
-            return `<div class="hub-card-mosaic-cell">${emoji ? `<img src="${escapeHTML(hubEmojiFileUrl(set.id, emoji.id))}" alt="${escapeHTML(emoji.name || emoji.id)}">` : ''}</div>`;
+            return `<div class="hub-card-mosaic-cell">${emoji ? `<img src="${escapeHTML(hubEmojiFileUrl(set.id, emoji.id))}" alt="${escapeHTML(emoji.name || emoji.id)}"${svgEmojiAttr(emoji.format)}>` : ''}</div>`;
         }).join('');
         return `
         <div class="hub-container hub-set-detail">
@@ -450,7 +451,7 @@ function detailHtml() {
             <div class="hub-emoji-grid">
                 ${(set.emojis || []).map((emoji) => `
                     <button type="button" class="hub-emoji-cell" data-copy="_${escapeHTML(set.id)}:${escapeHTML(emoji.id)}_">
-                        <img src="${escapeHTML(hubEmojiFileUrl(set.id, emoji.id))}" alt="${escapeHTML(emoji.name || emoji.id)}">
+                        <img src="${escapeHTML(hubEmojiFileUrl(set.id, emoji.id))}" alt="${escapeHTML(emoji.name || emoji.id)}"${svgEmojiAttr(emoji.format)}>
                         <code>_${escapeHTML(set.id)}:${escapeHTML(emoji.id)}_</code>
                     </button>`).join('')}
             </div>
