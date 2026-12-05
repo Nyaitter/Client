@@ -13,13 +13,17 @@ import {
     copyTextToClipboard,
 } from '../utils/helpers.js';
 import { cacheUser } from '../modules/cache.js';
-import { applyColorTheme } from '../modules/theme.js';
-import { trackModalOpen, trackModalClose } from '../modules/modalHistory.js';
+import { applyColorTheme, getSafeColorPalette } from '../modules/theme.js';
 import {
     loadHubEmojiSets,
     loadHubThemes,
+    loadMyHubEmojiSets,
+    loadMyHubThemes,
+    lookupHubEmojiSets,
     getCachedHubEmojiSets,
     getCachedHubThemes,
+    mergeHubEmojiSets,
+    mergeHubThemes,
     toggleHubEmojiSetLike,
     toggleHubThemeLike,
     createHubEmojiSet,
@@ -47,9 +51,12 @@ const THEME_COLOR_FIELDS = [
 let hubTab = 'emoji';
 let hubSort = 'recommended';
 let hubQuery = '';
-let hubLoading = false;
+const hubViewCache = new Map();
+let hubViewLoading = false;
+let hubFetchSeq = 0;
 let hubDetail = null;
 let hubPublish = false;
+let hubThemePublish = false;
 let hubEditSetId = null;
 let publishRows = [];
 let hubSortController = null;
@@ -88,23 +95,6 @@ function formatDate(timestamp) {
 function creatorText(item) {
     const base = `@${item.owner?.name || ''}`;
     return item.creditSuffix ? `${base}, ${item.creditSuffix}` : base;
-}
-
-function sortItems(items) {
-    const list = [...items];
-    if (hubSort === 'popular') {
-        list.sort((a, b) => b.likes - a.likes || b.createdAt - a.createdAt);
-    } else if (hubSort === 'latest') {
-        list.sort((a, b) => b.createdAt - a.createdAt);
-    } else {
-        const score = (item) => {
-            const ageMs = Date.now() - item.createdAt;
-            const bonus = ageMs < 7 * 24 * 60 * 60 * 1000 ? 3 : ageMs < 30 * 24 * 60 * 60 * 1000 ? 1 : 0;
-            return item.likes + bonus;
-        };
-        list.sort((a, b) => score(b) - score(a) || b.createdAt - a.createdAt);
-    }
-    return list;
 }
 
 function filterItems(items) {
@@ -174,48 +164,79 @@ function themeCardHtml(theme) {
         </article>`;
 }
 
-function visibleItems(items) {
-    const filtered = filterItems(items);
-    if (hubSort === 'pocketed') {
-        if (hubTab !== 'emoji') return sortItems(filtered);
-        const pickerSetIds = getPickerSetIds();
-        return filtered
-            .filter((item) => pickerSetIds.includes(item.id))
-            .sort((a, b) => b.createdAt - a.createdAt);
-    }
+function hubViewKey() {
+    let key = `${hubTab}|${hubSort}|${hubQuery}`;
+    if (hubSort === 'my') key += `|${getCurrentUser()?.id ?? ''}`;
+    if (hubSort === 'pocketed') key += `|${getPickerSetIds().join(',')}`;
+    return key;
+}
+
+async function loadHubViewItems() {
     if (hubSort === 'my') {
-        const userId = getCurrentUser()?.id;
-        if (userId == null) return [];
-        return filtered
-            .filter((item) => String(item.owner?.id ?? '') === String(userId))
-            .sort((a, b) => b.createdAt - a.createdAt);
+        if (!getCurrentUser()) return [];
+        const query = hubQuery.trim();
+        return hubTab === 'emoji'
+            ? loadMyHubEmojiSets({ query })
+            : loadMyHubThemes({ query });
     }
-    return sortItems(filtered);
+    if (hubSort === 'pocketed') {
+        if (hubTab !== 'emoji') return [];
+        const pickerSetIds = getPickerSetIds();
+        if (pickerSetIds.length === 0) return [];
+        const sets = await lookupHubEmojiSets(pickerSetIds);
+        return filterItems(sets).sort((a, b) => b.createdAt - a.createdAt);
+    }
+    const query = { sort: hubSort };
+    const q = hubQuery.trim();
+    if (q) query.q = q;
+    const data = await globalThis.NyaitterClientInstance.request(
+        'GET',
+        hubTab === 'emoji' ? '/hub/emoji-sets' : '/hub/themes',
+        { query },
+    );
+    const items = hubTab === 'emoji'
+        ? (Array.isArray(data?.sets) ? data.sets : [])
+        : (Array.isArray(data?.themes) ? data.themes : []);
+    if (hubTab === 'emoji') mergeHubEmojiSets(items);
+    else mergeHubThemes(items);
+    return items;
+}
+
+async function fetchHubView({ force = false } = {}) {
+    const key = hubViewKey();
+    const seq = ++hubFetchSeq;
+    if (!force && hubViewCache.has(key)) {
+        hubViewLoading = false;
+        renderCards();
+        return;
+    }
+    hubViewLoading = true;
+    renderCards();
+    try {
+        const items = await loadHubViewItems();
+        if (seq !== hubFetchSeq) return;
+        hubViewCache.set(key, items);
+    } catch (_) {
+        if (seq !== hubFetchSeq) return;
+    }
+    hubViewLoading = false;
+    renderCards();
+}
+
+function refreshHubList() {
+    return fetchHubView({ force: true });
 }
 
 function cardsHtml() {
-    if (hubLoading) return '<div class="spinner"></div>';
-    if (hubTab === 'emoji') {
-        const sets = visibleItems(getCachedHubEmojiSets());
-        if (sets.length === 0) return `<p class="hub-empty">${t('hub.empty')}</p>`;
-        return sets.map(emojiCardHtml).join('');
-    }
-    const themes = visibleItems(getCachedHubThemes());
-    if (themes.length === 0) return `<p class="hub-empty">${t('hub.empty')}</p>`;
-    return themes.map(themeCardHtml).join('');
+    if (hubViewLoading) return '<div class="spinner"></div>';
+    const items = hubViewCache.get(hubViewKey()) || [];
+    if (items.length === 0) return `<p class="hub-empty">${t('hub.empty')}</p>`;
+    return items.map(hubTab === 'emoji' ? emojiCardHtml : themeCardHtml).join('');
 }
 
 function renderCards() {
     const container = document.getElementById('hub-cards');
     if (container) container.innerHTML = cardsHtml();
-}
-
-async function refreshCards() {
-    const container = document.getElementById('hub-cards');
-    if (!container) return;
-    container.innerHTML = '<div class="spinner"></div>';
-    await new Promise((resolve) => requestAnimationFrame(resolve));
-    renderCards();
 }
 
 function shellHtml() {
@@ -234,7 +255,7 @@ function shellHtml() {
             <button type="button" class="tab-button nui-tab ${hubTab === 'theme' ? 'active is-active' : ''}" data-hub-tab="theme" role="tab" aria-selected="${hubTab === 'theme'}">Theme</button>
         </div>
         <button type="button" class="nui-button hub-publish-button" id="hub-publish-button">+ コンテンツを公開</button>
-        <div class="hub-sort-tabs nui-tabs" role="tablist" data-nui="tabs">
+        <div class="hub-sort-tabs nui-tabs" id="hub-sort-tabs" role="tablist" data-nui="tabs">
             <button type="button" class="tab-button nui-tab ${hubSort === 'recommended' ? 'active is-active' : ''}" data-hub-sort="recommended" role="tab" aria-selected="${hubSort === 'recommended'}">${t('hub.sort.recommended')}</button>
             <button type="button" class="tab-button nui-tab ${hubSort === 'popular' ? 'active is-active' : ''}" data-hub-sort="popular" role="tab" aria-selected="${hubSort === 'popular'}">${t('hub.sort.popular')}</button>
             <button type="button" class="tab-button nui-tab ${hubSort === 'latest' ? 'active is-active' : ''}" data-hub-sort="latest" role="tab" aria-selected="${hubSort === 'latest'}">${t('hub.sort.latest')}</button>
@@ -264,7 +285,6 @@ function publishHtml() {
                 <label>${t('hub.form.files')}</label>
                 <input type="file" id="hub-publish-files" class="hidden" accept=".svg,.png,.jpg,.jpeg,.gif,.webp,.zip,image/*,application/zip" multiple>
                 <button type="button" class="nui-button" id="hub-publish-upload">+ アップロード</button>
-                ${hubEditSetId ? `<button type="button" class="nui-button-danger" data-nui="button-danger" id="hub-delete-set">${t('post.delete')}</button>` : ''}
             </div>
             <div class="hub-form-files">
                 <div class="hub-form-file-header" id="hub-publish-header" hidden>
@@ -279,6 +299,38 @@ function publishHtml() {
             </div>
             <p class="hub-form-error hidden" id="hub-publish-error" role="alert"></p>
             <button type="submit" class="settings-primary-button nui-button">${hubEditSetId ? t('common.save') : t('hub.form.submit')}</button>
+            ${hubEditSetId ? `<button type="button" class="nui-button-danger" data-nui="button-danger" id="hub-delete-set">${t('post.delete')}</button>` : ''}
+        </form>
+    </div>`;
+}
+
+function currentThemeColors() {
+    const settings = getCurrentUser()?.settings || {};
+    return getSafeColorPalette(settings.color_theme, settings.custom_colors);
+}
+
+function themePublishHtml() {
+    const colors = currentThemeColors();
+    return `
+    <div class="hub-container">
+        <div class="hub-detail-header">
+            <button type="button" class="hub-back-button" id="hub-back-button" aria-label="${t('common.back')}">${ICONS.back}</button>
+        </div>
+        <h1 class="hub-title" style="font-size: 1.5rem;">${t('hub.form.theme_title')}</h1>
+        <form class="hub-form" id="hub-theme-publish-form" style="margin-top: 1rem;">
+            <label>${t('hub.form.name')}
+                <input type="text" class="nui-input" name="name" maxlength="50" required>
+            </label>
+            <label>${t('hub.form.summary')}
+                <textarea class="nui-input" name="summary" rows="2" maxlength="200"></textarea>
+            </label>
+            ${creatorSuffixFieldHtml()}
+            <div class="hub-color-inputs">
+                ${THEME_COLOR_FIELDS.map(([key, labelKey]) => `
+                    <label><input type="color" name="color_${key}" value="${colors[key]}"><span>${t(labelKey)}</span></label>`).join('')}
+            </div>
+            <p class="hub-form-error hidden" id="hub-publish-error" role="alert"></p>
+            <button type="submit" class="settings-primary-button nui-button">${t('hub.form.submit')}</button>
         </form>
     </div>`;
 }
@@ -373,9 +425,10 @@ function renderHub() {
     const content = document.getElementById('hub-content');
     if (!content) return;
     destroyHubSortController();
-    content.innerHTML = hubPublish ? publishHtml() : hubDetail ? detailHtml() : shellHtml();
+    content.innerHTML = hubPublish ? publishHtml() : hubThemePublish ? themePublishHtml() : hubDetail ? detailHtml() : shellHtml();
     attachHubListeners(content);
     if (hubPublish) renderPublishRows();
+    if (!hubPublish && !hubThemePublish && !hubDetail) void fetchHubView();
 }
 
 function attachHubListeners(content) {
@@ -387,9 +440,10 @@ function attachHubListeners(content) {
             renderHub();
             return;
         }
-        if (hubPublish || window.location.hash === '#hub') {
+        if (hubPublish || hubThemePublish || window.location.hash === '#hub') {
             hubDetail = null;
             hubPublish = false;
+            hubThemePublish = false;
             renderHub();
         } else {
             window.location.hash = '#hub';
@@ -424,6 +478,7 @@ function attachHubListeners(content) {
         }
     });
     if (hubPublish) attachPublishListeners(content);
+    if (hubThemePublish) attachThemePublishListeners(content);
     const searchInput = content.querySelector('#hub-search-input');
     if (searchInput) {
         let timer = null;
@@ -431,7 +486,7 @@ function attachHubListeners(content) {
             clearTimeout(timer);
             timer = setTimeout(() => {
                 hubQuery = searchInput.value;
-                void refreshCards();
+                void fetchHubView();
             }, 200);
         });
     }
@@ -443,7 +498,11 @@ function attachHubListeners(content) {
             hubDetail = null;
             hubPublish = true;
             renderHub();
-        } else openThemeUploadModal();
+        } else {
+            hubDetail = null;
+            hubThemePublish = true;
+            renderHub();
+        }
     });
     content.querySelectorAll('[data-hub-tab]').forEach((button) => {
         button.addEventListener('click', () => {
@@ -452,7 +511,7 @@ function attachHubListeners(content) {
             if (hubTab === 'theme' && hubSort === 'pocketed') hubSort = 'recommended';
             syncHubTabButtons(content);
             syncHubSortButtons(content);
-            void refreshCards();
+            void fetchHubView();
         });
     });
     const hubSortTabsContainer = content.querySelector('.hub-sort-tabs');
@@ -462,11 +521,13 @@ function attachHubListeners(content) {
             tabSelector: '.tab-button',
             contentContainer: content.querySelector('#hub-cards'),
             getTabKey: (button) => button.dataset.hubSort,
+            groupId: 'hub-sort-tabs',
+            onRefresh: refreshHubList,
             onTabChange: (newSort) => {
                 if (newSort !== 'recommended' && newSort !== 'popular' && newSort !== 'latest' && newSort !== 'my' && newSort !== 'pocketed') return;
                 hubSort = newSort;
                 syncHubSortButtons(content);
-                void refreshCards();
+                void fetchHubView();
             },
         });
     }
@@ -498,8 +559,15 @@ async function handleLike(button) {
     if (!getCurrentUser()) return void showLoginGuidance();
     const [kind, id] = button.dataset.like.split(':');
     try {
-        if (kind === 'emoji') await toggleHubEmojiSetLike(id);
-        else await toggleHubThemeLike(id);
+        const updated = kind === 'emoji'
+            ? await toggleHubEmojiSetLike(id)
+            : await toggleHubThemeLike(id);
+        if (updated) {
+            for (const items of hubViewCache.values()) {
+                const index = items.findIndex((item) => item.id === id);
+                if (index >= 0) items[index] = updated;
+            }
+        }
         if (hubDetail) renderHub();
         else renderCards();
     } catch (_) {}
@@ -530,48 +598,6 @@ async function applyHubTheme() {
         showToast(t('hub.theme_applied'));
     } catch (error) {
         showToast(error?.message || t('common.error'));
-    }
-}
-
-function openHubModal(title, formHtml, onSubmit) {
-    closeHubModal();
-    const overlay = document.createElement('div');
-    overlay.className = 'modal-overlay nui-modal-backdrop';
-    overlay.id = 'hub-upload-modal';
-    overlay.setAttribute('role', 'dialog');
-    overlay.setAttribute('aria-modal', 'true');
-    overlay.innerHTML = `
-        <div class="modal-content nui-modal" style="width: min(560px, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); overflow-y: auto; padding: 1.5rem;">
-            <button type="button" class="modal-close-btn" aria-label="${t('common.close')}">×</button>
-            <h3 class="nui-modal-title" style="margin-top: 0;">${escapeHTML(title)}</h3>
-            <form class="hub-form">${formHtml}</form>
-        </div>`;
-    document.body.appendChild(overlay);
-    trackModalOpen('hub-upload', () => closeHubModal({ fromHistory: true }));
-    overlay.addEventListener('click', (event) => {
-        if (event.target === overlay) closeHubModal();
-    });
-    overlay.querySelector('.modal-close-btn')?.addEventListener('click', () => closeHubModal());
-    const form = overlay.querySelector('form');
-    form.addEventListener('submit', (event) => {
-        event.preventDefault();
-        void onSubmit(form, overlay);
-    });
-    return overlay;
-}
-
-function closeHubModal({ fromHistory = false } = {}) {
-    const overlay = document.getElementById('hub-upload-modal');
-    if (!overlay) return;
-    overlay.remove();
-    if (!fromHistory) trackModalClose('hub-upload');
-}
-
-function formError(overlay, message) {
-    const error = overlay.querySelector('.hub-form-error');
-    if (error) {
-        error.textContent = message || '';
-        error.classList.toggle('hidden', !message);
     }
 }
 
@@ -753,6 +779,7 @@ function attachPublishListeners(content) {
         deleteButton.innerHTML = '<div class="spinner"></div>';
         try {
             await deleteHubEmojiSet(setId);
+            hubViewCache.clear();
             resetPublishRows();
             hubEditSetId = null;
             hubPublish = false;
@@ -769,6 +796,47 @@ function attachPublishListeners(content) {
         event.preventDefault();
         void submitPublish(form);
     });
+}
+
+function attachThemePublishListeners(content) {
+    const form = content.querySelector('#hub-theme-publish-form');
+    form?.addEventListener('submit', (event) => {
+        event.preventDefault();
+        void submitThemePublish(form);
+    });
+}
+
+async function submitThemePublish(form) {
+    publishError('');
+    const submitButton = form.querySelector('button[type="submit"]');
+    const submitLabel = submitButton?.innerHTML;
+    if (submitButton) {
+        submitButton.disabled = true;
+        submitButton.innerHTML = '<div class="spinner"></div>';
+    }
+    try {
+        const colors = {};
+        for (const [key] of THEME_COLOR_FIELDS) {
+            colors[key] = form.elements[`color_${key}`].value;
+        }
+        await createHubTheme({
+            name: form.elements.name.value.trim(),
+            summary: form.elements.summary.value.trim(),
+            creditSuffix: form.elements.creditSuffix.value.trim(),
+            colors,
+        });
+        hubViewCache.clear();
+        hubThemePublish = false;
+        hubSort = 'latest';
+        renderHub();
+        showToast(t('hub.uploaded'));
+    } catch (error) {
+        publishError(error?.message || t('common.error'));
+        if (submitButton) {
+            submitButton.disabled = false;
+            submitButton.innerHTML = submitLabel;
+        }
+    }
 }
 
 function generateHubSetId() {
@@ -818,6 +886,7 @@ async function submitPublish(form) {
         if (hubEditSetId) {
             const editedId = hubEditSetId;
             const updated = await updateHubEmojiSet(editedId, payload);
+            hubViewCache.clear();
             resetPublishRows();
             hubEditSetId = null;
             hubPublish = false;
@@ -837,6 +906,7 @@ async function submitPublish(form) {
             }
         }
         if (!created) throw lastError || new Error(t('common.error'));
+        hubViewCache.clear();
         resetPublishRows();
         hubPublish = false;
         hubSort = 'latest';
@@ -878,66 +948,6 @@ async function downloadHubPackage(set) {
     }
 }
 
-function openThemeUploadModal() {
-    const defaults = {
-        primary_color: '#ff9900',
-        primary_hover_color: '#e88b00',
-        light_primary_color: '#ffebcc',
-        dark_light_primary_color: '#8f5600',
-        light_background_color: '#f9f9f9',
-        light_surface_color: '#ffffff',
-        dark_background_color: '#18191d',
-        dark_surface_color: '#1c1d21',
-    };
-    const overlay = openHubModal(t('hub.form.theme_title'), `
-        <label>${t('hub.form.name')}
-            <input type="text" class="nui-input" name="name" maxlength="50" required>
-        </label>
-        <label>${t('hub.form.summary')}
-            <textarea class="nui-input" name="summary" rows="2" maxlength="200"></textarea>
-        </label>
-        ${creatorSuffixFieldHtml()}
-        <div class="hub-color-inputs">
-            ${THEME_COLOR_FIELDS.map(([key, labelKey]) => `
-                <label><input type="color" name="color_${key}" value="${defaults[key]}"><span>${t(labelKey)}</span></label>`).join('')}
-        </div>
-        <p class="hub-form-error hidden" role="alert"></p>
-        <div class="hub-form-actions">
-            <button type="button" class="login-secondary-button nui-button-secondary" data-close>${t('common.cancel')}</button>
-            <button type="submit" class="settings-primary-button nui-button">${t('hub.form.submit')}</button>
-        </div>`, async (form, modal) => {
-        const submitButton = form.querySelector('button[type="submit"]');
-        const submitLabel = submitButton?.innerHTML;
-        if (submitButton) {
-            submitButton.disabled = true;
-            submitButton.innerHTML = '<div class="spinner"></div>';
-        }
-        try {
-            const colors = {};
-            for (const [key] of THEME_COLOR_FIELDS) {
-                colors[key] = form.elements[`color_${key}`].value;
-            }
-            await createHubTheme({
-                name: form.elements.name.value.trim(),
-                summary: form.elements.summary.value.trim(),
-                creditSuffix: form.elements.creditSuffix.value.trim(),
-                colors,
-            });
-            closeHubModal();
-            hubSort = 'latest';
-            renderHub();
-            showToast(t('hub.uploaded'));
-        } catch (error) {
-            formError(modal, error?.message || t('common.error'));
-            if (submitButton) {
-                submitButton.disabled = false;
-                submitButton.innerHTML = submitLabel;
-            }
-        }
-    });
-    overlay.querySelector('[data-close]')?.addEventListener('click', () => closeHubModal());
-}
-
 export async function showHubScreen(params = {}, showScreenFn = null) {
     DOM.pageHeaderMain.innerHTML = '';
     showScreenCompat('hub-screen', showScreenFn);
@@ -950,25 +960,19 @@ export async function showHubScreen(params = {}, showScreenFn = null) {
     if (requested) hubTab = requested.type;
     hubDetail = null;
     hubPublish = false;
+    hubThemePublish = false;
     hubEditSetId = null;
-    hubLoading = true;
     if (requested) {
         destroyHubSortController();
         const content = document.getElementById('hub-content');
         if (content) content.innerHTML = '<div class="spinner"></div>';
-    } else {
-        renderHub();
-    }
-    showLoading(false);
-    await Promise.all([loadHubEmojiSets(), loadHubThemes()]);
-    hubLoading = false;
-    if (requested) {
+        showLoading(false);
+        await (requested.type === 'emoji' ? loadHubEmojiSets() : loadHubThemes());
         const exists = requested.type === 'emoji'
             ? getCachedHubEmojiSets().some((set) => set.id === requested.id)
             : getCachedHubThemes().some((theme) => theme.id === requested.id);
         hubDetail = exists ? requested : null;
-        renderHub();
-    } else {
-        renderCards();
     }
+    renderHub();
+    showLoading(false);
 }
