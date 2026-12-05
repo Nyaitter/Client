@@ -3,7 +3,8 @@ import { ICONS } from '../icons.js';
 import { autoTranslateEnabled, languageDisplayName, sameLanguage, translateText, whenVisible } from './translate.js';
 
 import { getCurrentUser } from '../state.js';
-import { formatPostTimestamp } from '../utils/helpers.js';
+import { formatPostTimestamp, showAppAlert } from '../utils/helpers.js';
+import { updateNavAndSidebars } from './sidebar.js';
 
 export async function sendNotification(
     to,
@@ -330,4 +331,71 @@ export function getNotificationTargetHash(notification) {
         return `#profile/${structured.from.id}`;
     }
     return '#notifications';
+}
+
+export function markNotificationItemAsRead(notificationId, notificationItem) {
+    const user = getCurrentUser();
+    const notification = user?.notice?.find(
+        (n) => Number(n.id) === Number(notificationId),
+    );
+    if (notificationItem) {
+        notificationItem.classList.remove('notification-new');
+    }
+    if (!notification || notification.read) return Promise.resolve(false);
+    return globalThis.NyaitterClientInstance.notifications
+        .markAsRead(notificationId)
+        .then((data) => {
+            notification.read = true;
+            if (notificationItem) {
+                notificationItem.classList.remove('notification-new');
+            }
+            if (user) {
+                user.notification_unread_count = Number(
+                    data?.notification_unread_count ??
+                        Math.max(
+                            0,
+                            Number(user.notification_unread_count || 0) - 1,
+                        ),
+                );
+                user.nav_summary_fetched_recently = false;
+            }
+            void updateNavAndSidebars();
+            return true;
+        })
+        .catch((error) => {
+            console.error('通知の既読化に失敗:', error);
+            showAppAlert(t('notifications.error'));
+            return false;
+        });
+}
+
+export function deleteNotificationItem(notificationId, notificationItem) {
+    const notification = getCurrentUser()?.notice?.find(
+        (n) => Number(n.id) === Number(notificationId),
+    );
+    const wasUnread = Boolean(notification && !notification.read);
+    return globalThis.NyaitterClientInstance.notifications
+        .delete(notificationId)
+        .then(() => {
+            const user = getCurrentUser();
+            if (user) {
+                user.notice = (user.notice || []).filter(
+                    (n) => Number(n.id) !== Number(notificationId),
+                );
+                if (wasUnread) {
+                    user.notification_unread_count = Math.max(
+                        0,
+                        Number(user.notification_unread_count || 0) - 1,
+                    );
+                }
+            }
+            if (notificationItem) notificationItem.remove();
+            void updateNavAndSidebars();
+            return true;
+        })
+        .catch((error) => {
+            console.error('通知の削除に失敗:', error);
+            showAppAlert(t('events.notification_delete_failed'));
+            return false;
+        });
 }

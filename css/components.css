@@ -733,6 +733,15 @@ button .spinner,
     margin: 0;
 }
 
+/* 読み込みトリガーのスピナーは、余白をトリガー側のパディングで確保する */
+.load-more-trigger:has(> .spinner) {
+    padding: 2rem 0;
+}
+
+.load-more-trigger > .spinner {
+    margin: 0 auto;
+}
+
 .copy-btn {
     display: flex;
     align-items: center;
