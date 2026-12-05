@@ -734,8 +734,6 @@ export async function showSettingsScreen(
                     <label for="setting-toast-duration">${t('settings.toast_duration')}</label>
                     <div class="settings-toast-duration-row">
                         <input type="number" id="setting-toast-duration" class="nui-input" step="any">
-                        <span>-</span>
-                        <span id="setting-toast-duration-hover" class="nui-input settings-toast-duration-hover"></span>
                         <span>${t('helpers.unit_seconds')}</span>
                     </div>
                 </section>
@@ -865,17 +863,9 @@ export async function showSettingsScreen(
     document.getElementById('setting-large-post-display').value =
         normalizeLargePostDisplay(getCurrentUser().settings?.large_post_display);
     const toastDurationInput = document.getElementById('setting-toast-duration');
-    const toastDurationHover = document.getElementById('setting-toast-duration-hover');
-    const syncToastDurationHover = () => {
-        if (toastDurationHover) {
-            toastDurationHover.textContent = String(Number((normalizeToastDurationSeconds(toastDurationInput?.value) * 2).toFixed(2)));
-        }
-    };
     if (toastDurationInput) {
         toastDurationInput.value =
             normalizeToastDurationSeconds(getCurrentUser().settings?.toast_duration);
-        toastDurationInput.addEventListener('input', syncToastDurationHover);
-        syncToastDurationHover();
     }
     document.getElementById('setting-emoji-kind').value =
         getCurrentUser().settings?.emoji || 'twemoji';
