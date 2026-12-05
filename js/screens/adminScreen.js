@@ -38,7 +38,7 @@ export function formatModerationDate(value) {
 let adminReportsStatusTab = 'active';
 
 export function moderationTargetLabel(kind) {
-    return { user: t('post.user_fallback'), post: t('composer.submit'), dm: 'DM' }[kind] || t('admin.target_content');
+    return { user: t('post.user_fallback'), post: t('composer.submit'), dm: 'DM', hub_emoji_set: t('admin.target_emoji_set'), hub_theme: t('admin.target_theme') }[kind] || t('admin.target_content');
 }
 
 export function moderationEvidenceText(value) {
@@ -452,6 +452,13 @@ export async function showAdminReportDetailScreen(reportId, showScreenFn = null)
                 .map((m) => `<div class="moderation-message-evidence">${moderationEvidenceText(m?.content || m)}</div>`)
                 .join('') || t('admin.no_message_evidence');
 
+        const hubSetEvidence = snapshot.hubEmojiSet
+            ? `<div class="moderation-content-evidence">${escapeHTML(snapshot.hubEmojiSet.name || '')}${snapshot.hubEmojiSet.summary ? `<br>${escapeHTML(snapshot.hubEmojiSet.summary)}` : ''}</div>${(snapshot.hubEmojiSet.emojis || []).length > 0 ? `<div class="moderation-content-evidence">${(snapshot.hubEmojiSet.emojis || []).map((emoji) => escapeHTML(emoji.name || emoji.id)).join('、')}</div>` : ''}`
+            : '';
+        const hubThemeEvidence = snapshot.hubTheme
+            ? `<div class="moderation-content-evidence">${escapeHTML(snapshot.hubTheme.name || '')}${snapshot.hubTheme.summary ? `<br>${escapeHTML(snapshot.hubTheme.summary)}` : ''}</div>${Object.keys(snapshot.hubTheme.colors || {}).length > 0 ? `<div class="moderation-content-evidence">${Object.entries(snapshot.hubTheme.colors || {}).map(([key, value]) => `${escapeHTML(key)}: ${escapeHTML(String(value))}`).join('<br>')}</div>` : ''}`
+            : '';
+
         const isPost = report.target_kind === 'post';
         const targetState = report.target_state || null;
         const postAvailable = isPost && (!targetState || targetState.exists !== false);
@@ -515,7 +522,11 @@ export async function showAdminReportDetailScreen(reportId, showScreenFn = null)
                   ? `<div class="moderation-review-section nui-section" data-nui="section"><h3 class="nui-section-title">${t('admin.reported_dm_message')}</h3>${renderModerationSubject(snapshot.subjectUser)}<div class="moderation-content-evidence">${moderationEvidenceText(snapshot.message?.content || t('admin.no_content_recorded'))}</div><div class="moderation-content-evidence">${dmEvidence}</div></div>`
                   : report.target_kind === 'dm'
                     ? `<div class="moderation-review-section nui-section" data-nui="section"><h3 class="nui-section-title">${t('admin.reported_dm')}</h3><div class="moderation-content-evidence">${dmEvidence}</div></div>`
-                    : `<div class="moderation-review-section nui-section" data-nui="section"><h3 class="nui-section-title">${t('admin.reported_user')}</h3>${renderModerationSubject(snapshot.subjectUser)}</div>`;
+                    : report.target_kind === 'hub_emoji_set'
+                      ? `<div class="moderation-review-section nui-section" data-nui="section"><h3 class="nui-section-title">${t('admin.reported_emoji_set')}</h3>${renderModerationSubject(snapshot.subjectUser)}${hubSetEvidence}</div>`
+                      : report.target_kind === 'hub_theme'
+                        ? `<div class="moderation-review-section nui-section" data-nui="section"><h3 class="nui-section-title">${t('admin.reported_theme')}</h3>${renderModerationSubject(snapshot.subjectUser)}${hubThemeEvidence}</div>`
+                        : `<div class="moderation-review-section nui-section" data-nui="section"><h3 class="nui-section-title">${t('admin.reported_user')}</h3>${renderModerationSubject(snapshot.subjectUser)}</div>`;
 
 
 
@@ -837,7 +848,7 @@ export function openReportModal({ targetKind, targetId, targetLabel }) {
         errorElement?.classList.add('hidden');
         const { error } = await globalThis.NyaitterClientInstance.reports.create({
             targetKind,
-            targetId: targetKind === 'dm' ? String(targetId) : Number(targetId),
+            targetId: ['dm', 'hub_emoji_set', 'hub_theme'].includes(targetKind) ? String(targetId) : Number(targetId),
             description: description.value,
         }).then(
             () => ({ error: null }),
