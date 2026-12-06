@@ -2164,6 +2164,7 @@ span.poll-attachment-preview {
         left: 0;
         right: 0;
         transform: translateY(0) scale(1);
+        touch-action: none;
     }
 
     .nyaitter-toast-container.is-deck .nyaitter-toast[data-stack="behind-1"] {

@@ -287,8 +287,8 @@ export function setupTabSwipeNavigation() {
 
     function isInteractiveOrScrollable(target) {
         if (!target || !(target instanceof Element)) return false;
-        // Ignore text inputs/areas while typing and active modal dialogs
-        if (target.closest('textarea, input[type="text"], input[type="search"], input[type="password"], [contenteditable="true"], .modal-overlay:not(.hidden), #image-preview-modal:not(.hidden)')) {
+        // Ignore text inputs/areas while typing, active modal dialogs and toasts
+        if (target.closest('textarea, input[type="text"], input[type="search"], input[type="password"], [contenteditable="true"], .modal-overlay:not(.hidden), #image-preview-modal:not(.hidden), .nyaitter-toast')) {
             return true;
         }
         // Ignore tap/swipe starting on tab buttons or tab bar containers
@@ -301,10 +301,15 @@ export function setupTabSwipeNavigation() {
                 return true;
             }
         }
-        // Ignore horizontally scrollable code blocks or tables with active overflow
-        const codeOrPre = target.closest('pre, code, .code-block, .table-container');
-        if (codeOrPre && codeOrPre.scrollWidth > codeOrPre.clientWidth + 8) {
-            return true;
+        // Ignore swipes starting on content that can scroll horizontally itself
+        let scroller = target;
+        while (scroller && scroller !== document.body) {
+            const style = window.getComputedStyle(scroller);
+            if ((style.overflowX === 'auto' || style.overflowX === 'scroll')
+                && scroller.scrollWidth > scroller.clientWidth + 8) {
+                return true;
+            }
+            scroller = scroller.parentElement;
         }
         return false;
     }
