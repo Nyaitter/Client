@@ -1834,6 +1834,34 @@ span.poll-attachment-preview {
     box-sizing: border-box !important;
 }
 
+/* ==================== Post Detail Tabs ==================== */
+.post-detail-tab-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-top: 1rem;
+    padding: 0 0.5rem;
+    border-top: 1px solid var(--border-color);
+    border-bottom: 1px solid var(--border-color);
+}
+
+.post-detail-reply-collapsed {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    width: 100%;
+    margin-top: 1rem;
+    padding: 0.75rem 1rem;
+    background: none;
+    border: none;
+    border-top: 1px solid var(--border-color);
+    color: var(--secondary-text-color);
+    font-size: 1rem;
+    text-align: left;
+    cursor: pointer;
+}
+
 /* ==================== Post Activity Screen ==================== */
 .post-activity-screen-container {
     width: 100%;

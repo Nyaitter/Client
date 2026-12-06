@@ -6,7 +6,7 @@
   "composition": [
     {
       "name": "nyaitter/nyaitter.js",
-      "version": "18a893922a8864dcc633178b0f22ea860d6bd757ff47812f02527fc1f2b25c8e"
+      "version": "8a77410a21bb0e5ffe01f0fde0ca4d7d4081837e28d7721ba26ff4e2c7f17090"
     },
     {
       "name": "nyaitter/nyaitterui",
