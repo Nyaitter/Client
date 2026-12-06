@@ -267,6 +267,27 @@
     flex-shrink: 0;
 }
 
+.post-attach-pill {
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    transition: border-color 0.18s ease-out;
+}
+
+.post-attach-pill.expanded {
+    border-color: var(--border-color);
+}
+
+.post-attach-pill-reveal {
+    display: inline-flex;
+    flex-shrink: 0;
+    width: 0;
+    overflow: hidden;
+    transition: width 0.18s ease-out;
+}
+
 .post-form-submit-row {
     display: flex;
     justify-content: flex-end;
