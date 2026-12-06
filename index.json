@@ -3,7 +3,11 @@
     {
       "file": "chunk-0001.json",
       "count": 200
+    },
+    {
+      "file": "chunk-0002.json",
+      "count": 1
     }
   ],
-  "total": 200
+  "total": 201
 }
