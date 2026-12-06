@@ -377,39 +377,101 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             collapsedLabel.textContent = t('postdetail.reply_prompt');
             collapsedBar.appendChild(collapsedIcon);
             collapsedBar.appendChild(collapsedLabel);
-            tabBar.before(collapsedBar);
 
             const replyContainer = document.createElement('div');
             replyContainer.className = 'post-form-container-detail hidden';
             replyContainer.innerHTML = createPostFormHTML(false);
-            tabBar.before(replyContainer);
+            const replyWrap = document.createElement('div');
+            replyWrap.className = 'post-detail-reply-wrap';
+            replyWrap.appendChild(collapsedBar);
+            replyWrap.appendChild(replyContainer);
+            tabBar.before(replyWrap);
             setReplyingTo(detailReplyTo);
 
+            // 簡略表示の文言は、畳んだ時点の下書きを出す。未入力なら定型文に戻す。
+            const updateCollapsedLabel = () => {
+                const editor = replyContainer.querySelector('#post-content');
+                const draft = editor ? getMarkdownEditorValue(editor).trim() : '';
+                collapsedLabel.textContent = draft || t('postdetail.reply_prompt');
+            };
+
+            // 簡略表示とコンポーザーは同じ枠の中で高さと透明度を変えて行き来し、
+            // 別の要素へ差し替わる見え方にしない。
             let composerExpanded = false;
+            let morphFinish = null;
+            let morphTimer = null;
+            const settleMorph = () => {
+                if (morphTimer) {
+                    clearTimeout(morphTimer);
+                    morphTimer = null;
+                }
+                if (!morphFinish) return;
+                const finish = morphFinish;
+                morphFinish = null;
+                finish();
+            };
+            const beginMorph = (fromHeight, toHeight, applyTargets, finish) => {
+                settleMorph();
+                replyWrap.classList.add('is-morphing');
+                replyWrap.style.height = `${fromHeight}px`;
+                morphFinish = () => {
+                    replyWrap.classList.remove('is-morphing');
+                    replyWrap.style.height = '';
+                    finish();
+                };
+                requestAnimationFrame(() => {
+                    requestAnimationFrame(() => {
+                        replyWrap.style.height = `${toHeight}px`;
+                        applyTargets();
+                    });
+                });
+                morphTimer = setTimeout(settleMorph, 380);
+            };
+            const barFullHeight = () => collapsedBar.offsetHeight
+                + (parseFloat(getComputedStyle(collapsedBar).marginTop) || 0);
             const expandComposer = () => {
+                if (composerExpanded) return;
                 composerExpanded = true;
-                collapsedBar.classList.add('hidden');
+                const fromHeight = barFullHeight();
+                replyContainer.style.opacity = '0';
                 replyContainer.classList.remove('hidden');
-                replyContainer.classList.remove('is-entering');
-                void replyContainer.offsetWidth;
-                replyContainer.classList.add('is-entering');
                 const editor = replyContainer.querySelector('#post-content');
                 if (editor) {
                     autoResizeMarkdownEditor(editor);
                     editor.focus();
                 }
+                const toHeight = replyContainer.offsetHeight;
+                collapsedBar.classList.add('post-detail-reply-morph-out');
+                beginMorph(fromHeight, toHeight, () => {
+                    collapsedBar.style.opacity = '0';
+                    replyContainer.style.opacity = '1';
+                }, () => {
+                    collapsedBar.classList.add('hidden');
+                    collapsedBar.classList.remove('post-detail-reply-morph-out');
+                    collapsedBar.style.opacity = '';
+                    replyContainer.style.opacity = '';
+                });
             };
             const collapseComposer = () => {
+                if (!composerExpanded) return;
                 composerExpanded = false;
-                replyContainer.classList.add('hidden');
+                updateCollapsedLabel();
+                const fromHeight = replyContainer.offsetHeight;
                 collapsedBar.classList.remove('hidden');
+                collapsedBar.classList.add('post-detail-reply-morph-out');
+                collapsedBar.style.opacity = '0';
+                const toHeight = barFullHeight();
+                beginMorph(fromHeight, toHeight, () => {
+                    collapsedBar.style.opacity = '1';
+                    replyContainer.style.opacity = '0';
+                }, () => {
+                    replyContainer.classList.add('hidden');
+                    collapsedBar.classList.remove('post-detail-reply-morph-out');
+                    collapsedBar.style.opacity = '';
+                    replyContainer.style.opacity = '';
+                });
             };
             collapsedBar.addEventListener('click', expandComposer);
-            replyContainer.addEventListener('animationend', (event) => {
-                if (event.target === replyContainer) {
-                    replyContainer.classList.remove('is-entering');
-                }
-            });
             // フォーカスがコンポーザーの外へ出たら簡略表示へ戻す。入力中のテキストはフォームに残る。
             // モーダル表示中と、ファイル選択などでウィンドウ自体がフォーカスを失った場合は畳まない。
             replyContainer.addEventListener('focusout', () => {
