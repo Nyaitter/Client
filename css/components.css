@@ -170,6 +170,14 @@
     }
 }
 
+/* 数値の有無や桁数でボタンの幅が変わらないよう、数値表示エリアは固定幅にする。 */
+.post-action-count {
+    display: inline-block;
+    min-width: 3.6em;
+    text-align: left;
+    font-variant-numeric: tabular-nums;
+}
+
 .post-actions button svg {
     width: 1.25rem;
     height: 1.25rem;
@@ -1860,6 +1868,46 @@ span.poll-attachment-preview {
     font-size: 1rem;
     text-align: left;
     cursor: pointer;
+}
+
+.post-detail-mode-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.post-detail-mode-button-icon {
+    display: inline-flex;
+    width: 1rem;
+    height: 1rem;
+}
+
+.post-detail-mode-button-icon svg {
+    width: 100%;
+    height: 100%;
+}
+
+.post-detail-related-heading {
+    margin: 0;
+    padding: 0.9rem 1rem 0.4rem;
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: var(--text-color);
+}
+
+@keyframes post-detail-composer-enter {
+    from {
+        opacity: 0;
+        transform: translateY(-6px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.post-form-container-detail.is-entering {
+    animation: post-detail-composer-enter 0.18s ease-out;
 }
 
 /* ==================== Post Activity Screen ==================== */

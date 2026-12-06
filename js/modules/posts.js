@@ -82,13 +82,26 @@ import { positionElementRelativeToAnchor } from '../utils/viewport.js';
 export const METRICS_FALLBACK = '?';
 
 // アクションボタンの数値は 0 のとき表示しない。実数は dataset に保持する。
+// 大きな数値は表示言語の慣習で丸める（日本語は万・億、英語などは K・M）。
+let actionCountFormatter = null;
+let actionCountFormatterLang = null;
+
+export function formatActionCount(count) {
+    const lang = getLanguage();
+    if (!actionCountFormatter || actionCountFormatterLang !== lang) {
+        actionCountFormatter = new Intl.NumberFormat(lang, { notation: 'compact', maximumFractionDigits: 1 });
+        actionCountFormatterLang = lang;
+    }
+    return actionCountFormatter.format(count);
+}
+
 export function setActionCount(span, value) {
     if (!span) return;
     const num = Number(value);
     if (Number.isFinite(num)) {
         const count = Math.max(0, num);
         span.dataset.count = String(count);
-        span.textContent = count > 0 ? String(count) : '';
+        span.textContent = count > 0 ? formatActionCount(count) : '';
     } else {
         delete span.dataset.count;
         span.textContent = value == null ? '' : String(value);
@@ -987,8 +1000,11 @@ export async function renderPost(post, author, options = {}) {
                 if (itemDiv) attachmentsContainer.appendChild(itemDiv);
             }
         }
+        // 伝播を止めるのはアタッチメント本体の範囲だけ。横の空白はポスト自体のタップとして扱う。
         attachmentsContainer.addEventListener('click', (e) => {
-            e.stopPropagation();
+            if (e.target.closest('.attachment-item')) {
+                e.stopPropagation();
+            }
         });
         postBody.appendChild(attachmentsContainer);
     } else {
@@ -1062,26 +1078,26 @@ export async function renderPost(post, author, options = {}) {
                 replyBtn.setAttribute('aria-disabled', 'true');
             }
 
-            replyBtn.innerHTML = `${ICONS.reply} <span>---</span>`;
+            replyBtn.innerHTML = `${ICONS.reply} <span class="post-action-count">---</span>`;
 
             const likeBtn = document.createElement('button');
             likeBtn.className = `like-button nui-button-secondary ${isPostReactionActive(actionTargetPost, 'liked_by_me', 'like') ? 'liked' : ''}`;
-            likeBtn.innerHTML = `${ICONS.likes} <span>---</span>`;
+            likeBtn.innerHTML = `${ICONS.likes} <span class="post-action-count">---</span>`;
 
             const starBtn = document.createElement('button');
             starBtn.className = `star-button nui-button-secondary ${isPostReactionActive(actionTargetPost, 'starred_by_me', 'star') ? 'starred' : ''}`;
-            starBtn.innerHTML = `${ICONS.stars} <span>---</span>`;
+            starBtn.innerHTML = `${ICONS.stars} <span class="post-action-count">---</span>`;
 
             const repostBtn = document.createElement('button');
             repostBtn.className = 'repost-button nui-button-secondary';
-            repostBtn.innerHTML = `${ICONS.repost} <span>---</span>`;
+            repostBtn.innerHTML = `${ICONS.repost} <span class="post-action-count">---</span>`;
             repostBtn._nyaitterPost = actionTargetPost;
 
             const impressionBtn = document.createElement('button');
             impressionBtn.className = 'impression-button nui-button-secondary';
             impressionBtn.title = t('post.average_engagement');
             impressionBtn.setAttribute('aria-label', t('post.average_engagement'));
-            impressionBtn.innerHTML = `${ICONS.impressions} <span>---</span>`;
+            impressionBtn.innerHTML = `${ICONS.impressions} <span class="post-action-count">---</span>`;
             impressionBtn._nyaitterPost = actionTargetPost;
 
             const useLegacyLayout = getCurrentUser()?.settings?.post_action_layout === 'legacy';

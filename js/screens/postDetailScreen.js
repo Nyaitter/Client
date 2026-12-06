@@ -22,7 +22,7 @@ import {
 } from '../modules/posts.js';
 import { getMarkdownEditorValue, autoResizeMarkdownEditor } from '../modules/editor.js';
 import { getScrollRouteKey, getSavedScrollPositions, scrollWindowTo } from '../modules/scroll.js';
-import { createViewportObserver } from '../utils/viewport.js';
+import { createViewportObserver, positionElementRelativeToAnchor } from '../utils/viewport.js';
 import { showLoading, escapeHTML, getUserIconUrl } from '../utils/helpers.js';
 import { showScreenCompat, onScreenCleanup } from '../screenManager.js';
 
@@ -131,32 +131,57 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             finalizePostSizes(mainPostEl);
         }
 
-        // ── 一覧タブ（関連／最新／好評） ─────────────────────
+        // ── 返信の並び替えメニュー（関連／最新／好評） ─────────────────────
         const tabBar = document.createElement('div');
         tabBar.className = 'post-detail-tab-bar';
-        const tabsEl = document.createElement('div');
-        tabsEl.className = 'nui-tabs post-detail-tabs';
-        tabsEl.setAttribute('role', 'tablist');
-        tabsEl.dataset.nui = 'tabs';
-        let activeTab = 'related';
-        const tabButtons = new Map();
-        for (const def of [
+        const MODE_DEFS = [
             { key: 'related', label: t('postdetail.tab_related') },
             { key: 'latest', label: t('postdetail.tab_latest') },
             { key: 'popular', label: t('postdetail.tab_popular') },
-        ]) {
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = 'nui-tab' + (def.key === activeTab ? ' active is-active' : '');
-            btn.setAttribute('role', 'tab');
-            btn.setAttribute('aria-selected', def.key === activeTab ? 'true' : 'false');
-            btn.textContent = def.label;
-            btn.addEventListener('click', () => {
-                void switchTab(def.key);
-            });
-            tabsEl.appendChild(btn);
-            tabButtons.set(def.key, btn);
-        }
+        ];
+        let activeMode = 'related';
+        const modeButton = document.createElement('button');
+        modeButton.type = 'button';
+        modeButton.className = 'nui-button-secondary post-detail-mode-button';
+        modeButton.setAttribute('aria-haspopup', 'menu');
+        modeButton.setAttribute('aria-expanded', 'false');
+        const modeButtonLabel = document.createElement('span');
+        modeButtonLabel.textContent = MODE_DEFS[0].label;
+        const modeButtonIcon = document.createElement('span');
+        modeButtonIcon.className = 'post-detail-mode-button-icon';
+        modeButtonIcon.setAttribute('aria-hidden', 'true');
+        modeButtonIcon.innerHTML = ICONS.chevron_down;
+        modeButton.appendChild(modeButtonLabel);
+        modeButton.appendChild(modeButtonIcon);
+        let modeMenu = null;
+        const closeModeMenu = () => {
+            modeMenu?.remove();
+            modeMenu = null;
+            modeButton.setAttribute('aria-expanded', 'false');
+        };
+        const openModeMenu = () => {
+            closeModeMenu();
+            modeMenu = document.createElement('div');
+            modeMenu.className = 'group-timeline-mode-menu post-detail-mode-menu';
+            modeMenu.setAttribute('role', 'menu');
+            modeMenu.innerHTML = MODE_DEFS.map((def) => `<button type="button" role="menuitem" class="${def.key === activeMode ? 'active' : ''}" data-mode="${def.key}"><span class="menu-item-label">${def.label}</span></button>`).join('');
+            document.body.appendChild(modeMenu);
+            positionElementRelativeToAnchor(modeMenu, modeButton, { placement: 'bottom-start', gap: 6 });
+            modeButton.setAttribute('aria-expanded', 'true');
+            modeMenu.querySelectorAll('[data-mode]').forEach((item) => item.addEventListener('click', () => {
+                const nextMode = item.dataset.mode;
+                closeModeMenu();
+                if (nextMode !== activeMode) {
+                    void switchMode(nextMode);
+                }
+            }));
+            setTimeout(() => document.addEventListener('click', closeModeMenu, { once: true }), 0);
+        };
+        modeButton.addEventListener('click', () => {
+            if (modeMenu) closeModeMenu();
+            else openModeMenu();
+        });
+        onScreenCleanup(closeModeMenu);
         const quotesButton = document.createElement('button');
         quotesButton.type = 'button';
         quotesButton.className = 'nui-button-secondary post-detail-quotes-button';
@@ -164,7 +189,7 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
         quotesButton.addEventListener('click', () => {
             window.location.hash = `#post/${normalizedPostId}/activity/quotes`;
         });
-        tabBar.appendChild(tabsEl);
+        tabBar.appendChild(modeButton);
         tabBar.appendChild(quotesButton);
         contentDiv.appendChild(tabBar);
 
@@ -176,30 +201,24 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
         contentDiv.appendChild(trigger);
 
         const LIST_PER_PAGE = 20;
-        const freshTabState = () => ({ offset: 0, hasMore: true, renderedIds: new Set() });
-        const tabStates = {
-            related: freshTabState(),
-            latest: freshTabState(),
-            popular: freshTabState(),
-        };
+        const freshListState = () => ({
+            repliesOffset: 0,
+            repliesHasMore: true,
+            replyIds: new Set(),
+            relatedOffset: 0,
+            relatedHasMore: true,
+            relatedIds: new Set(),
+            relatedHeadingShown: false,
+        });
+        let listState = freshListState();
         let isLoadingList = false;
         let listGeneration = 0;
 
-        async function fetchTabPage(tab, offset) {
-            if (tab === 'related') {
-                const payload = await globalThis.NyaitterClientInstance.posts.getRelated(normalizedPostId, {
-                    limit: LIST_PER_PAGE,
-                    offset,
-                });
-                return {
-                    posts: Array.isArray(payload?.posts) ? payload.posts : [],
-                    hasMore: Boolean(payload?.has_more),
-                };
-            }
+        async function fetchRepliesPage(offset) {
             const payload = await globalThis.NyaitterClientInstance.posts.getReplies(normalizedPostId, {
                 limit: LIST_PER_PAGE,
                 offset,
-                order: tab === 'popular' ? 'popular' : 'latest',
+                order: activeMode,
             });
             return {
                 posts: Array.isArray(payload?.replies) ? payload.replies : [],
@@ -207,8 +226,18 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             };
         }
 
-        async function renderListPost(tab, post) {
-            const isReply = tab !== 'related';
+        async function fetchRelatedPage(offset) {
+            const payload = await globalThis.NyaitterClientInstance.posts.getRelated(normalizedPostId, {
+                limit: LIST_PER_PAGE,
+                offset,
+            });
+            return {
+                posts: Array.isArray(payload?.posts) ? payload.posts : [],
+                hasMore: Boolean(payload?.has_more),
+            };
+        }
+
+        async function renderListPost(post, isReply) {
             return renderPost(post, post.author || post.user || null, {
                 userCache: getAllUsersCache(),
                 metricsPromise,
@@ -217,56 +246,84 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
         }
 
         function updateTriggerText() {
-            const state = tabStates[activeTab];
-            if (state.hasMore) {
+            if (listState.repliesHasMore || listState.relatedHasMore) {
                 trigger.textContent = '';
-            } else if (activeTab === 'related') {
-                trigger.textContent = state.renderedIds.size > 0 ? '' : t('postdetail.related_empty');
+            } else if (listState.replyIds.size === 0 && listState.relatedIds.size === 0) {
+                trigger.textContent = t('pagination.empty_replies');
+            } else if (listState.replyIds.size > 0) {
+                trigger.textContent = t('postdetail.all_replies_loaded');
             } else {
-                trigger.textContent = state.renderedIds.size > 0
-                    ? t('postdetail.all_replies_loaded')
-                    : t('pagination.empty_replies');
+                trigger.textContent = '';
             }
         }
 
         async function loadMoreList() {
-            const state = tabStates[activeTab];
-            if (isLoadingList || !state.hasMore) return;
+            if (isLoadingList || (!listState.repliesHasMore && !listState.relatedHasMore)) return;
             const generation = listGeneration;
-            const tab = activeTab;
             isLoadingList = true;
             trigger.innerHTML = '<div class="spinner"></div>';
             try {
-                const { posts, hasMore } = await fetchTabPage(tab, state.offset);
-                for (const post of posts) {
-                    if (generation !== listGeneration) return;
-                    const id = Number(post?.id);
-                    if (Number.isInteger(id) && id > 0) {
-                        if (state.renderedIds.has(id)) {
-                            state.offset += 1;
-                            continue;
+                if (listState.repliesHasMore) {
+                    const { posts, hasMore } = await fetchRepliesPage(listState.repliesOffset);
+                    for (const post of posts) {
+                        if (generation !== listGeneration) return;
+                        const id = Number(post?.id);
+                        if (Number.isInteger(id) && id > 0) {
+                            if (listState.replyIds.has(id)) {
+                                listState.repliesOffset += 1;
+                                continue;
+                            }
+                            listState.replyIds.add(id);
                         }
-                        state.renderedIds.add(id);
+                        const el = await renderListPost(post, true);
+                        if (el) {
+                            listContainer.appendChild(el);
+                            finalizePostSizes(el);
+                        }
+                        listState.repliesOffset += 1;
                     }
-                    const el = await renderListPost(tab, post);
-                    if (el) {
-                        listContainer.appendChild(el);
-                        finalizePostSizes(el);
+                    if (generation !== listGeneration) return;
+                    listState.repliesHasMore = hasMore && posts.length > 0;
+                } else {
+                    const { posts, hasMore } = await fetchRelatedPage(listState.relatedOffset);
+                    for (const post of posts) {
+                        if (generation !== listGeneration) return;
+                        const id = Number(post?.id);
+                        if (Number.isInteger(id) && id > 0) {
+                            if (listState.relatedIds.has(id) || listState.replyIds.has(id)) {
+                                listState.relatedOffset += 1;
+                                continue;
+                            }
+                            listState.relatedIds.add(id);
+                        }
+                        const el = await renderListPost(post, false);
+                        if (el) {
+                            if (!listState.relatedHeadingShown) {
+                                const heading = document.createElement('h3');
+                                heading.className = 'post-detail-related-heading';
+                                heading.textContent = t('postdetail.related_heading');
+                                listContainer.appendChild(heading);
+                                listState.relatedHeadingShown = true;
+                            }
+                            listContainer.appendChild(el);
+                            finalizePostSizes(el);
+                        }
+                        listState.relatedOffset += 1;
                     }
-                    state.offset += 1;
+                    if (generation !== listGeneration) return;
+                    listState.relatedHasMore = hasMore && posts.length > 0;
                 }
-                if (generation !== listGeneration) return;
-                state.hasMore = hasMore && posts.length > 0;
             } catch (_) {
                 if (generation !== listGeneration) return;
-                state.hasMore = false;
+                if (listState.repliesHasMore) listState.repliesHasMore = false;
+                else listState.relatedHasMore = false;
             } finally {
                 if (generation === listGeneration) isLoadingList = false;
             }
             updateTriggerText();
-            if (state.hasMore) {
+            if (listState.repliesHasMore || listState.relatedHasMore) {
                 requestAnimationFrame(() => {
-                    if (generation !== listGeneration || isLoadingList || !tabStates[tab].hasMore) return;
+                    if (generation !== listGeneration || isLoadingList) return;
                     const rect = trigger.getBoundingClientRect();
                     const vh = window.innerHeight || document.documentElement.clientHeight || 0;
                     if (rect.top <= vh + 300 && rect.bottom >= -300) {
@@ -276,17 +333,12 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             }
         }
 
-        async function switchTab(nextTab) {
-            activeTab = nextTab;
+        async function switchMode(nextMode) {
+            activeMode = nextMode;
+            modeButtonLabel.textContent = MODE_DEFS.find((def) => def.key === nextMode)?.label || '';
             listGeneration += 1;
             isLoadingList = false;
-            for (const [key, btn] of tabButtons) {
-                const isActive = key === nextTab;
-                btn.classList.toggle('active', isActive);
-                btn.classList.toggle('is-active', isActive);
-                btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
-            }
-            tabStates[nextTab] = freshTabState();
+            listState = freshListState();
             listContainer.innerHTML = '';
             trigger.innerHTML = '';
             await loadMoreList();
@@ -332,9 +384,14 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             tabBar.before(replyContainer);
             setReplyingTo(detailReplyTo);
 
+            let composerExpanded = false;
             const expandComposer = () => {
+                composerExpanded = true;
                 collapsedBar.classList.add('hidden');
                 replyContainer.classList.remove('hidden');
+                replyContainer.classList.remove('is-entering');
+                void replyContainer.offsetWidth;
+                replyContainer.classList.add('is-entering');
                 const editor = replyContainer.querySelector('#post-content');
                 if (editor) {
                     autoResizeMarkdownEditor(editor);
@@ -342,10 +399,26 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
                 }
             };
             const collapseComposer = () => {
+                composerExpanded = false;
                 replyContainer.classList.add('hidden');
                 collapsedBar.classList.remove('hidden');
             };
             collapsedBar.addEventListener('click', expandComposer);
+            replyContainer.addEventListener('animationend', (event) => {
+                if (event.target === replyContainer) {
+                    replyContainer.classList.remove('is-entering');
+                }
+            });
+            // フォーカスがコンポーザーの外へ出たら簡略表示へ戻す。入力中のテキストはフォームに残る。
+            // モーダル表示中と、ファイル選択などでウィンドウ自体がフォーカスを失った場合は畳まない。
+            replyContainer.addEventListener('focusout', () => {
+                setTimeout(() => {
+                    if (!composerExpanded || !document.hasFocus()) return;
+                    const active = document.activeElement;
+                    if (active && (replyContainer.contains(active) || active.closest?.('.modal-overlay'))) return;
+                    collapseComposer();
+                }, 0);
+            });
 
             let pendingReplyText = '';
             let pendingReplyScheduled = false;
@@ -366,27 +439,28 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
                         const replyId = Number(reply?.id);
                         const parentId = Number(reply?.reply_id ?? reply?.replyTo);
                         if (!Number.isInteger(replyId) || parentId !== normalizedPostId) return false;
-                        if (insertedReplyIds.has(replyId) || tabStates.latest.renderedIds.has(replyId)) return false;
+                        if (insertedReplyIds.has(replyId)) return false;
+                        if (activeMode === 'latest' && listState.replyIds.has(replyId)) return false;
                         const authorId = Number(reply?.author?.id ?? reply?.user_id ?? reply?.userid ?? reply?.author_id);
                         return authorId === Number(currentUser.id) && String(reply?.content ?? '') === pendingReplyText;
                     });
                     if (!freshRaw) continue;
                     insertedReplyIds.add(Number(freshRaw.id));
-                    if (activeTab !== 'latest') {
-                        await switchTab('latest');
+                    if (activeMode !== 'latest') {
+                        await switchMode('latest');
                     }
-                    if (!tabStates.latest.renderedIds.has(Number(freshRaw.id))) {
+                    if (!listState.replyIds.has(Number(freshRaw.id))) {
                         const normalized = {
                             ...freshRaw,
                             id: Number(freshRaw.id),
                             author: freshRaw.author || freshRaw.user || null,
                         };
-                        const node = await renderListPost('latest', normalized);
+                        const node = await renderListPost(normalized, true);
                         if (node) {
                             listContainer.prepend(node);
                             finalizePostSizes(node);
-                            tabStates.latest.renderedIds.add(normalized.id);
-                            tabStates.latest.offset += 1;
+                            listState.replyIds.add(normalized.id);
+                            listState.repliesOffset += 1;
                         }
                     }
                     const cachedPayload = getScreenDataCache(postDetailCacheKey);
@@ -455,7 +529,7 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
 
         await loadMoreList();
         while (
-            tabStates[activeTab].hasMore &&
+            (listState.repliesHasMore || listState.relatedHasMore) &&
             document.documentElement.scrollHeight < restoreTargetY + window.innerHeight
         ) {
             await loadMoreList();
