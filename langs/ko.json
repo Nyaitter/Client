@@ -159,7 +159,6 @@
   "post.pinned": "고정된 게시물",
   "post.private": "비공개",
   "post.quote": "인용 게시",
-  "post.quote_reply_warning": "참고: 답글 대신 인용하는 것은 권장되지 않습니다.",
   "post.reply_control_change": "답글 가능 범위 변경",
   "post.reply_generic": "게시물에 답글 중",
   "post.reply_limited": "이 게시물에 대한 답글이 제한되어 있습니다",

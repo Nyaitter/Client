@@ -159,7 +159,6 @@
   "post.pinned": "Pinned post",
   "post.private": "Private",
   "post.quote": "Quote post",
-  "post.quote_reply_warning": "Note: Using a quote in place of a reply is discouraged.",
   "post.reply_control_change": "Change who can reply",
   "post.reply_generic": "Replying to a post",
   "post.reply_limited": "Replies to this post are limited",
