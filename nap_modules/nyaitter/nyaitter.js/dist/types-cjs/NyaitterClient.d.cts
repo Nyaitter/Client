@@ -20,6 +20,7 @@ import { UsersAPI } from './api/UsersAPI.cjs';
 import { DmAPI } from './api/DmAPI.cjs';
 import { CallsAPI } from './api/CallsAPI.cjs';
 import { SpacesAPI } from './api/SpacesAPI.cjs';
+import { ConnectAPI } from './api/ConnectAPI.cjs';
 import { NotificationsAPI } from './api/NotificationsAPI.cjs';
 import { GroupsAPI } from './api/GroupsAPI.cjs';
 import { UploadsAPI } from './api/UploadsAPI.cjs';
@@ -53,6 +54,7 @@ export declare class NyaitterClient {
     dm: DmAPI;
     calls: CallsAPI;
     spaces: SpacesAPI;
+    connect: ConnectAPI;
     notifications: NotificationsAPI;
     groups: GroupsAPI;
     uploads: UploadsAPI;

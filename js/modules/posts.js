@@ -80,6 +80,26 @@ import {
 import { positionElementRelativeToAnchor } from '../utils/viewport.js';
 
 export const METRICS_FALLBACK = '?';
+
+// アクションボタンの数値は 0 のとき表示しない。実数は dataset に保持する。
+export function setActionCount(span, value) {
+    if (!span) return;
+    const num = Number(value);
+    if (Number.isFinite(num)) {
+        const count = Math.max(0, num);
+        span.dataset.count = String(count);
+        span.textContent = count > 0 ? String(count) : '';
+    } else {
+        delete span.dataset.count;
+        span.textContent = value == null ? '' : String(value);
+    }
+}
+
+export function getActionCount(span) {
+    if (!span) return NaN;
+    return Number.parseInt(span.dataset.count ?? span.textContent, 10);
+}
+
 let postModalReturnFocus = null;
 
 /* モーダル表示中は背面（タイムライン）をスクロールさせないためのロック。
@@ -1079,11 +1099,11 @@ export async function renderPost(post, author, options = {}) {
                 const repostCount = actionTargetPost.repost_count ?? METRICS_FALLBACK;
                 const impressionCount = Math.round(Number(actionTargetPost.impression_count) || 0);
 
-                replyBtn.innerHTML = `${ICONS.reply} <span>${replyCount}</span>`;
-                likeBtn.innerHTML = `${ICONS.likes} <span>${likeCount}</span>`;
-                starBtn.innerHTML = `${ICONS.stars} <span>${starCount}</span>`;
-                repostBtn.innerHTML = `${ICONS.repost} <span>${repostCount}</span>`;
-                impressionBtn.innerHTML = `${ICONS.impressions} <span>${impressionCount}</span>`;
+                setActionCount(replyBtn.querySelector('span'), replyCount);
+                setActionCount(likeBtn.querySelector('span'), likeCount);
+                setActionCount(starBtn.querySelector('span'), starCount);
+                setActionCount(repostBtn.querySelector('span'), repostCount);
+                setActionCount(impressionBtn.querySelector('span'), impressionCount);
             })();
         }
 
@@ -4186,7 +4206,7 @@ export function updateFollowButtonState(button, isFollowing, isLock = false) {
 
 export function applyOptimisticPostToggle(button, postId, { activeClass, accountField }) {
     const countSpan = button.querySelector('span:not(.icon)');
-    const originalCount = Number.parseInt(countSpan?.textContent, 10);
+    const originalCount = getActionCount(countSpan);
     const wasActive = button.classList.contains(activeClass);
     const isActive = !wasActive;
     const currentUser = getCurrentUser();
@@ -4199,7 +4219,7 @@ export function applyOptimisticPostToggle(button, postId, { activeClass, account
 
     button.classList.toggle(activeClass, isActive);
     if (countSpan && Number.isFinite(originalCount)) {
-        countSpan.textContent = String(Math.max(0, originalCount + (isActive ? 1 : -1)));
+        setActionCount(countSpan, originalCount + (isActive ? 1 : -1));
     }
     if (currentUser) currentUser[accountField] = [...nextIds];
 
@@ -4208,14 +4228,14 @@ export function applyOptimisticPostToggle(button, postId, { activeClass, account
         restore() {
             button.classList.toggle(activeClass, wasActive);
             if (countSpan && Number.isFinite(originalCount)) {
-                countSpan.textContent = String(originalCount);
+                setActionCount(countSpan, originalCount);
             }
             if (currentUser) currentUser[accountField] = originalIds;
         },
         applyServerState(serverIsActive, serverIds, serverCount) {
             button.classList.toggle(activeClass, Boolean(serverIsActive));
             if (countSpan && Number.isFinite(Number(serverCount))) {
-                countSpan.textContent = String(Math.max(0, Number(serverCount)));
+                setActionCount(countSpan, serverCount);
             }
             if (currentUser && Array.isArray(serverIds)) currentUser[accountField] = serverIds;
         },

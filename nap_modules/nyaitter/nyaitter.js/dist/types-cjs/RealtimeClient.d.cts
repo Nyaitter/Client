@@ -78,6 +78,16 @@ export declare class RealtimeClient {
      * - `'spaceDeleted'`  — スペースの削除 `({ spaceId }) => void`
      * - `'spaceMemberLeft'` — スペースからの退出 `({ spaceId, userId }) => void`
      * - `'spaceSignal'`   — スペースボイスの WebRTC シグナル `({ spaceId, channelId, fromUserId, data }) => void`
+     * - `'connect'`       — NyaitterConnect 系イベント全般（サーバーの `connect_*` 生ペイロード） `(payload: object) => void`
+     * - `'connectRoster'` — インスタンスの接続中参加者一覧 `({ instanceId, roster, joinedUserId, leftUserId }) => void`
+     * - `'connectSignal'` — P2P シグナル `({ instanceId, fromUserId, data }) => void`
+     * - `'connectInvited'` — インスタンスへ招待された `({ instanceId, fromUserId }) => void`
+     * - `'connectMemoryUpdated'` — インスタンスの Memory が更新された `({ instanceId, memory }) => void`
+     * - `'connectParticipantJoined'` — 参加者の追加 `({ instanceId, userId }) => void`
+     * - `'connectParticipantLeft'` — 参加者の退出 `({ instanceId, userId }) => void`
+     * - `'connectParticipantRemoved'` — ホストに退出させられた `({ instanceId }) => void`
+     * - `'connectInstanceEnded'` — インスタンスの終了 `({ instanceId }) => void`
+     * - `'connectError'`  — 接続仲介のエラー `({ instanceId, message }) => void`
      * - `'spaceVoiceRoster'` — スペースボイスの参加者一覧 `({ spaceId, channelId, roster, joinedUserId, leftUserId }) => void`
      * - `'open'`          — 接続完了 `() => void`
      * - `'close'`         — 切断 `() => void`
@@ -388,6 +398,39 @@ export declare class RealtimeClient {
     sendSpaceSignal({ spaceId, channelId, toUserId, data }?: {
         spaceId: string | number;
         channelId: string | number;
+        toUserId: string | number;
+        data: object;
+    }): void;
+    /**
+     * NyaitterConnect のインスタンスへ接続します。
+     * 接続中の参加者一覧は `'connectRoster'` イベントで届きます。
+     *
+     * @param {object} params
+     * @param {string} params.instanceId - インスタンス ID
+     */
+    joinConnect({ instanceId }?: {
+        instanceId: string;
+    }): void;
+    /**
+     * NyaitterConnect のインスタンスから切断します。
+     *
+     * @param {object} params
+     * @param {string} params.instanceId - インスタンス ID
+     */
+    leaveConnect({ instanceId }?: {
+        instanceId: string;
+    }): void;
+    /**
+     * 同じインスタンスに接続中の特定の参加者へ P2P シグナル（SDP / ICE）を送信します。
+     * 相手には `'connectSignal'` イベントで届きます。
+     *
+     * @param {object} params
+     * @param {string} params.instanceId - インスタンス ID
+     * @param {string|number} params.toUserId - 送信先のユーザー ID
+     * @param {object} params.data - `{ description }` または `{ candidate }`
+     */
+    sendConnectSignal({ instanceId, toUserId, data }?: {
+        instanceId: string;
         toUserId: string | number;
         data: object;
     }): void;

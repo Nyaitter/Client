@@ -32,6 +32,7 @@ export { UsersAPI, getUserIconUrl } from './api/UsersAPI.cjs';
 export { DmAPI } from './api/DmAPI.cjs';
 export { CallsAPI } from './api/CallsAPI.cjs';
 export { SpacesAPI } from './api/SpacesAPI.cjs';
+export { ConnectAPI } from './api/ConnectAPI.cjs';
 export { NotificationsAPI } from './api/NotificationsAPI.cjs';
 export { GroupsAPI, getGroupIconUrl } from './api/GroupsAPI.cjs';
 export { UploadsAPI } from './api/UploadsAPI.cjs';

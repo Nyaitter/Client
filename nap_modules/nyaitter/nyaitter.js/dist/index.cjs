@@ -22,6 +22,7 @@ __export(index_exports, {
   AppealsAPI: () => AppealsAPI,
   AuthAPI: () => AuthAPI,
   CallsAPI: () => CallsAPI,
+  ConnectAPI: () => ConnectAPI,
   DecorationsAPI: () => DecorationsAPI,
   DmAPI: () => DmAPI,
   ExtensionsAPI: () => ExtensionsAPI,
@@ -437,11 +438,12 @@ var PostsAPI = class {
    * @param {string} [params.cursor] - キーセットカーソル
    * @returns {Promise<{ replies: object[], has_more: boolean, next_cursor?: string|null, offset: number, limit: number }>}
    */
-  getReplies(postId, { limit = 20, offset = 0, cursor } = {}) {
+  getReplies(postId, { limit = 20, offset = 0, cursor, order } = {}) {
     return this._client._get(`/posts/${postId}/replies`, {
       limit,
       offset,
-      ...cursor !== void 0 && cursor !== null ? { cursor } : {}
+      ...cursor !== void 0 && cursor !== null ? { cursor } : {},
+      ...order !== void 0 && order !== null ? { order } : {}
     });
   }
   /**
@@ -455,6 +457,18 @@ var PostsAPI = class {
    */
   getThread(postId, { limit = 50, offset = 0 } = {}) {
     return this._client._get(`/posts/${postId}/thread`, { limit, offset });
+  }
+  /**
+   * 投稿の関連ポスト一覧を取得します。
+   *
+   * @param {number} postId - 投稿 ID
+   * @param {object} [params]
+   * @param {number} [params.limit=30] - 取得件数
+   * @param {number} [params.offset=0] - 取得開始位置
+   * @returns {Promise<{ posts: object[], has_more: boolean, offset: number, limit: number }>}
+   */
+  getRelated(postId, { limit = 30, offset = 0 } = {}) {
+    return this._client._get(`/posts/${postId}/related`, { limit, offset });
   }
   /**
    * 投稿の引用ポスト一覧を取得します。
@@ -1609,6 +1623,86 @@ var SpacesAPI = class {
    */
   deleteMessage(spaceId, messageId) {
     return this._client._delete(`/spaces/${encodeURIComponent(spaceId)}/messages/${encodeURIComponent(messageId)}`);
+  }
+};
+
+// src/api/ConnectAPI.js
+var ConnectAPI = class {
+  /** @param {import('../NyaitterClient.js').NyaitterClient} client */
+  constructor(client) {
+    this._client = client;
+  }
+  /** P2P接続用の接続設定を取得します。 */
+  getIceServers() {
+    return this._client._get("/connect/ice-servers");
+  }
+  /** @param {{query?: string, ref?: string, tag?: string, limit?: number, offset?: number}} [options] - 自分が参加できるインスタンスだけが返ります */
+  list({ query, ref, tag, limit = 20, offset = 0 } = {}) {
+    return this._client._get("/connect/instances", { query, ref, tag, limit, offset });
+  }
+  /** @param {{limit?: number, offset?: number}} [options] */
+  getMine({ limit = 50, offset = 0 } = {}) {
+    return this._client._get("/connect/instances/mine", { limit, offset });
+  }
+  /** @param {{name: string, ref?: string, type?: 'public'|'follower'|'friend'|'invite'|'group', groupId?: string, tags?: string[], memory?: string, maxParticipants?: number}} options - group 種類の場合は groupId も必要です */
+  create({ name, ref, type, groupId, tags, memory, maxParticipants } = {}) {
+    return this._client._post("/connect/instances", { name, ref, type, group_id: groupId, tags, memory, max_participants: maxParticipants });
+  }
+  /** @param {string} instanceId */
+  get(instanceId) {
+    return this._client._get(`/connect/instances/${encodeURIComponent(instanceId)}`);
+  }
+  /**
+   * @param {string} instanceId
+   * @param {{name?: string, ref?: string, type?: 'public'|'follower'|'friend'|'invite'|'group', groupId?: string, tags?: string[], maxParticipants?: number}} [options]
+   */
+  update(instanceId, { name, ref, type, groupId, tags, maxParticipants } = {}) {
+    return this._client._patch(`/connect/instances/${encodeURIComponent(instanceId)}`, { name, ref, type, group_id: groupId, tags, max_participants: maxParticipants });
+  }
+  /** @param {string} instanceId */
+  getMemory(instanceId) {
+    return this._client._get(`/connect/instances/${encodeURIComponent(instanceId)}/memory`);
+  }
+  /**
+   * @param {string} instanceId
+   * @param {string|null} memory
+   */
+  setMemory(instanceId, memory) {
+    return this._client._put(`/connect/instances/${encodeURIComponent(instanceId)}/memory`, { memory });
+  }
+  /** @param {string} instanceId */
+  end(instanceId) {
+    return this._client._delete(`/connect/instances/${encodeURIComponent(instanceId)}`);
+  }
+  /** @param {string} instanceId */
+  join(instanceId) {
+    return this._client._post(`/connect/instances/${encodeURIComponent(instanceId)}/join`, {});
+  }
+  /** @param {string} instanceId */
+  leave(instanceId) {
+    return this._client._post(`/connect/instances/${encodeURIComponent(instanceId)}/leave`, {});
+  }
+  /**
+   * @param {string} instanceId
+   * @param {number|string} userId
+   */
+  removeParticipant(instanceId, userId) {
+    return this._client._delete(`/connect/instances/${encodeURIComponent(instanceId)}/participants/${encodeURIComponent(userId)}`);
+  }
+  /**
+   * 招待制のインスタンスへユーザーを招待します。
+   * @param {string} instanceId
+   * @param {Array<number|string>} userIds
+   */
+  invite(instanceId, userIds) {
+    return this._client._post(`/connect/instances/${encodeURIComponent(instanceId)}/invites`, { user_ids: userIds });
+  }
+  /**
+   * @param {string} instanceId
+   * @param {number|string} userId
+   */
+  removeInvite(instanceId, userId) {
+    return this._client._delete(`/connect/instances/${encodeURIComponent(instanceId)}/invites/${encodeURIComponent(userId)}`);
   }
 };
 
@@ -3029,6 +3123,42 @@ var SPACE_EVENTS = {
   space_signal: "spaceSignal",
   space_voice_roster: "spaceVoiceRoster"
 };
+var CONNECT_EVENTS = {
+  connect_roster: "connectRoster",
+  connect_signal: "connectSignal",
+  connect_invited: "connectInvited",
+  connect_memory_updated: "connectMemoryUpdated",
+  connect_participant_joined: "connectParticipantJoined",
+  connect_participant_left: "connectParticipantLeft",
+  connect_participant_removed: "connectParticipantRemoved",
+  connect_instance_ended: "connectInstanceEnded",
+  "connect:error": "connectError"
+};
+function normalizeConnectEvent(data) {
+  const base = { instanceId: data.instance_id };
+  switch (data.type) {
+    case "connect_roster":
+      return {
+        ...base,
+        roster: data.roster,
+        joinedUserId: data.joined_user_id ?? null,
+        leftUserId: data.left_user_id ?? null
+      };
+    case "connect_signal":
+      return { ...base, fromUserId: data.from_user_id, data: data.data };
+    case "connect_invited":
+      return { ...base, fromUserId: data.from_user_id };
+    case "connect_memory_updated":
+      return { ...base, memory: data.memory ?? null };
+    case "connect_participant_joined":
+    case "connect_participant_left":
+      return { ...base, userId: data.user_id };
+    case "connect:error":
+      return { ...base, message: data.message };
+    default:
+      return base;
+  }
+}
 function normalizeSpaceEvent(data) {
   const base = { spaceId: data.space_id };
   switch (data.type) {
@@ -3100,6 +3230,16 @@ var RealtimeClient = class {
    * - `'spaceDeleted'`  — スペースの削除 `({ spaceId }) => void`
    * - `'spaceMemberLeft'` — スペースからの退出 `({ spaceId, userId }) => void`
    * - `'spaceSignal'`   — スペースボイスの WebRTC シグナル `({ spaceId, channelId, fromUserId, data }) => void`
+   * - `'connect'`       — NyaitterConnect 系イベント全般（サーバーの `connect_*` 生ペイロード） `(payload: object) => void`
+   * - `'connectRoster'` — インスタンスの接続中参加者一覧 `({ instanceId, roster, joinedUserId, leftUserId }) => void`
+   * - `'connectSignal'` — P2P シグナル `({ instanceId, fromUserId, data }) => void`
+   * - `'connectInvited'` — インスタンスへ招待された `({ instanceId, fromUserId }) => void`
+   * - `'connectMemoryUpdated'` — インスタンスの Memory が更新された `({ instanceId, memory }) => void`
+   * - `'connectParticipantJoined'` — 参加者の追加 `({ instanceId, userId }) => void`
+   * - `'connectParticipantLeft'` — 参加者の退出 `({ instanceId, userId }) => void`
+   * - `'connectParticipantRemoved'` — ホストに退出させられた `({ instanceId }) => void`
+   * - `'connectInstanceEnded'` — インスタンスの終了 `({ instanceId }) => void`
+   * - `'connectError'`  — 接続仲介のエラー `({ instanceId, message }) => void`
    * - `'spaceVoiceRoster'` — スペースボイスの参加者一覧 `({ spaceId, channelId, roster, joinedUserId, leftUserId }) => void`
    * - `'open'`          — 接続完了 `() => void`
    * - `'close'`         — 切断 `() => void`
@@ -3220,6 +3360,12 @@ var RealtimeClient = class {
       const event = SPACE_EVENTS[data.type];
       if (event) this._emit(event, normalizeSpaceEvent(data));
       this._emit("space", data);
+      return;
+    }
+    if (typeof data?.type === "string" && (data.type.startsWith("connect_") || data.type === "connect:error")) {
+      const event = CONNECT_EVENTS[data.type];
+      if (event) this._emit(event, normalizeConnectEvent(data));
+      this._emit("connect", data);
       return;
     }
     switch (data.type) {
@@ -3565,6 +3711,42 @@ var RealtimeClient = class {
       data
     });
   }
+  /**
+   * NyaitterConnect のインスタンスへ接続します。
+   * 接続中の参加者一覧は `'connectRoster'` イベントで届きます。
+   *
+   * @param {object} params
+   * @param {string} params.instanceId - インスタンス ID
+   */
+  joinConnect({ instanceId } = {}) {
+    this.send({ type: "connect:join", instanceId: String(instanceId) });
+  }
+  /**
+   * NyaitterConnect のインスタンスから切断します。
+   *
+   * @param {object} params
+   * @param {string} params.instanceId - インスタンス ID
+   */
+  leaveConnect({ instanceId } = {}) {
+    this.send({ type: "connect:leave", instanceId: String(instanceId) });
+  }
+  /**
+   * 同じインスタンスに接続中の特定の参加者へ P2P シグナル（SDP / ICE）を送信します。
+   * 相手には `'connectSignal'` イベントで届きます。
+   *
+   * @param {object} params
+   * @param {string} params.instanceId - インスタンス ID
+   * @param {string|number} params.toUserId - 送信先のユーザー ID
+   * @param {object} params.data - `{ description }` または `{ candidate }`
+   */
+  sendConnectSignal({ instanceId, toUserId, data } = {}) {
+    this.send({
+      type: "connect:signal",
+      instanceId: String(instanceId),
+      toUserId: Number(toUserId),
+      data
+    });
+  }
 };
 
 // src/NyaitterClient.js
@@ -3595,6 +3777,7 @@ var NyaitterClient = class {
     this.dm = new DmAPI(this);
     this.calls = new CallsAPI(this);
     this.spaces = new SpacesAPI(this);
+    this.connect = new ConnectAPI(this);
     this.notifications = new NotificationsAPI(this);
     this.groups = new GroupsAPI(this);
     this.uploads = new UploadsAPI(this);

@@ -204,7 +204,7 @@ export declare class PostsAPI {
      * @param {string} [params.cursor] - キーセットカーソル
      * @returns {Promise<{ replies: object[], has_more: boolean, next_cursor?: string|null, offset: number, limit: number }>}
      */
-    getReplies(postId: number, { limit, offset, cursor }?: {
+    getReplies(postId: number, { limit, offset, cursor, order }?: {
         limit?: number;
         offset?: number;
         cursor?: string;
@@ -230,6 +230,24 @@ export declare class PostsAPI {
     }): Promise<{
         post: object;
         replies: object[];
+        has_more: boolean;
+        offset: number;
+        limit: number;
+    }>;
+    /**
+     * 投稿の関連ポスト一覧を取得します。
+     *
+     * @param {number} postId - 投稿 ID
+     * @param {object} [params]
+     * @param {number} [params.limit=30] - 取得件数
+     * @param {number} [params.offset=0] - 取得開始位置
+     * @returns {Promise<{ posts: object[], has_more: boolean, offset: number, limit: number }>}
+     */
+    getRelated(postId: number, { limit, offset }?: {
+        limit?: number;
+        offset?: number;
+    }): Promise<{
+        posts: object[];
         has_more: boolean;
         offset: number;
         limit: number;

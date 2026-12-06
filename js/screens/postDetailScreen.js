@@ -8,7 +8,6 @@ import {
     getScreenDataCache,
     setScreenDataCache,
     deleteScreenDataCache,
-    updateCachedPost,
 } from '../modules/cache.js';
 import {
     renderPost,
@@ -18,11 +17,13 @@ import {
     setPostingGroup,
     updatePostLockButton,
     updatePostToolsOverflow,
+    setActionCount,
+    getActionCount,
 } from '../modules/posts.js';
 import { getMarkdownEditorValue, autoResizeMarkdownEditor } from '../modules/editor.js';
 import { getScrollRouteKey, getSavedScrollPositions, scrollWindowTo } from '../modules/scroll.js';
 import { createViewportObserver } from '../utils/viewport.js';
-import { showLoading, escapeHTML } from '../utils/helpers.js';
+import { showLoading, escapeHTML, getUserIconUrl } from '../utils/helpers.js';
 import { showScreenCompat, onScreenCleanup } from '../screenManager.js';
 
 export async function showPostDetail(postId, options = {}, maybeShowScreenFn = null) {
@@ -65,9 +66,6 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             }
         }
         const mainPost = threadPayload?.post || null;
-        const allRepliesRaw = Array.isArray(threadPayload?.replies)
-            ? threadPayload.replies
-            : [];
         if (threadError || !mainPost) {
             throw threadError || new Error(t('postdetail.fetch_failed'));
         }
@@ -133,171 +131,179 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             finalizePostSizes(mainPostEl);
         }
 
-        // ── 返信セクション ─────────────────────────────────────────────
-        const repliesHeader = document.createElement('h3');
-        repliesHeader.className = 'nui-section-title';
-        repliesHeader.textContent = t('dm.reply_button');
-        repliesHeader.style.cssText =
-            'padding: 1rem; border-top: 1px solid var(--border-color); border-bottom: 1px solid var(--border-color); margin-top: 1rem; margin-bottom: 0; font-size: 1.2rem;';
-        contentDiv.appendChild(repliesHeader);
-
-        const rootPostId = normalizedPostId;
-        const normalizedReplies = allRepliesRaw
-            .map((reply) => {
-                const replyId = Number(reply?.id);
-                const parentId = Number(reply?.reply_id ?? reply?.replyTo);
-                if (!Number.isInteger(replyId) || !Number.isInteger(parentId)) {
-                    return null;
-                }
-                return {
-                    ...reply,
-                    id: replyId,
-                    reply_id: parentId,
-                    author: reply.author || reply.user || null,
-                };
-            })
-            .filter(Boolean);
-
-        const repliesByParentId = new Map();
-        normalizedReplies.forEach((reply) => {
-            const parentId = reply.reply_id;
-            if (!repliesByParentId.has(parentId)) {
-                repliesByParentId.set(parentId, []);
-            }
-            repliesByParentId.get(parentId).push(reply);
+        // ── 一覧タブ（関連／最新／好評） ─────────────────────
+        const tabBar = document.createElement('div');
+        tabBar.className = 'post-detail-tab-bar';
+        const tabsEl = document.createElement('div');
+        tabsEl.className = 'nui-tabs post-detail-tabs';
+        tabsEl.setAttribute('role', 'tablist');
+        tabsEl.dataset.nui = 'tabs';
+        let activeTab = 'related';
+        const tabButtons = new Map();
+        for (const def of [
+            { key: 'related', label: t('postdetail.tab_related') },
+            { key: 'latest', label: t('postdetail.tab_latest') },
+            { key: 'popular', label: t('postdetail.tab_popular') },
+        ]) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'nui-tab' + (def.key === activeTab ? ' active is-active' : '');
+            btn.setAttribute('role', 'tab');
+            btn.setAttribute('aria-selected', def.key === activeTab ? 'true' : 'false');
+            btn.textContent = def.label;
+            btn.addEventListener('click', () => {
+                void switchTab(def.key);
+            });
+            tabsEl.appendChild(btn);
+            tabButtons.set(def.key, btn);
+        }
+        const quotesButton = document.createElement('button');
+        quotesButton.type = 'button';
+        quotesButton.className = 'nui-button-secondary post-detail-quotes-button';
+        quotesButton.textContent = t('postdetail.show_quotes');
+        quotesButton.addEventListener('click', () => {
+            window.location.hash = `#post/${normalizedPostId}/activity/quotes`;
         });
+        tabBar.appendChild(tabsEl);
+        tabBar.appendChild(quotesButton);
+        contentDiv.appendChild(tabBar);
 
-        for (const replies of repliesByParentId.values()) {
-            replies.sort((a, b) => {
-                const aTime = new Date(a.created_at).getTime();
-                const bTime = new Date(b.created_at).getTime();
-                return aTime - bTime;
-            });
-        }
-
-        const repliesById = new Map(
-            normalizedReplies.map((reply) => [reply.id, reply]),
-        );
-        const mainPostAuthorId = Number(mainPost?.userId ?? mainPost?.user_id ?? mainPost?.author?.id);
-
-        // ── 返信ブランチの構築 ─────────────────
-        const visitedReplyIds = new Set();
-        const collectDescendants = (parentId, depth, chainAuthorIds, resultList) => {
-            const children = repliesByParentId.get(Number(parentId)) || [];
-            for (const child of children) {
-                if (visitedReplyIds.has(child.id)) continue;
-
-                const childAuthorId = Number(child.author?.id ?? child.author_id ?? child.userId ?? child.user_id);
-
-                // 返信への返信は、返信者がポスト主または会話チェーン参加者の場合にのみ表示
-                if (depth >= 1) {
-                    const isMainAuthor = Number.isInteger(mainPostAuthorId) && childAuthorId === mainPostAuthorId;
-                    const isChainParticipant = Number.isInteger(childAuthorId) && chainAuthorIds.has(childAuthorId);
-
-                    if (!isMainAuthor && !isChainParticipant) {
-                        continue;
-                    }
-                }
-
-                visitedReplyIds.add(child.id);
-                resultList.push({ ...child, thread_depth: depth });
-
-                const nextChainAuthorIds = new Set(chainAuthorIds);
-                if (Number.isInteger(childAuthorId)) {
-                    nextChainAuthorIds.add(childAuthorId);
-                }
-                collectDescendants(child.id, depth + 1, nextChainAuthorIds, resultList);
-            }
-        };
-
-        const directChildren = repliesByParentId.get(rootPostId) || [];
-        const replyBranches = [];
-
-        for (const directReply of directChildren) {
-            if (visitedReplyIds.has(directReply.id)) continue;
-            visitedReplyIds.add(directReply.id);
-
-            const directAuthorId = Number(directReply.author?.id ?? directReply.author_id ?? directReply.userId ?? directReply.user_id);
-            const branchDescendants = [];
-            const chainAuthorIds = new Set();
-            if (Number.isInteger(directAuthorId)) {
-                chainAuthorIds.add(directAuthorId);
-            }
-
-            collectDescendants(directReply.id, 1, chainAuthorIds, branchDescendants);
-
-            replyBranches.push({
-                directReply: { ...directReply, thread_depth: 0 },
-                descendants: branchDescendants,
-            });
-        }
-
-        const repliesContainer = document.createElement('div');
-        repliesContainer.className = 'nui-list';
-        contentDiv.appendChild(repliesContainer);
+        const listContainer = document.createElement('div');
+        listContainer.className = 'nui-list';
+        contentDiv.appendChild(listContainer);
         const trigger = document.createElement('div');
         trigger.className = 'load-more-trigger nui-help-text';
         contentDiv.appendChild(trigger);
 
-        let pagination = { page: 0, hasMore: replyBranches.length > 0 };
-        const BRANCHES_PER_PAGE = 5;
-        let isLoadingReplies = false;
+        const LIST_PER_PAGE = 20;
+        const freshTabState = () => ({ offset: 0, hasMore: true, renderedIds: new Set() });
+        const tabStates = {
+            related: freshTabState(),
+            latest: freshTabState(),
+            popular: freshTabState(),
+        };
+        let isLoadingList = false;
+        let listGeneration = 0;
 
-        async function createReplyNode(reply) {
-            const replyDepth = Math.max(0, Number(reply.thread_depth) || 0);
-            const postForRender = { ...reply };
-
-            const authorForRender = reply.author || {
-                id: reply.author_id,
-                name: reply.author_name,
-                scid: reply.author_scid,
-                icon_data: reply.author_icon_data,
-                admin: reply.author_admin,
-                verify: reply.author_verify,
-            };
-
-            if (replyDepth > 0) {
-                const parentReply = repliesById.get(reply.reply_id);
-                if (!postForRender.reply_to_post && parentReply) {
-                    postForRender.reply_to_post = {
-                        ...parentReply,
-                        author: parentReply.author || parentReply.user || null,
-                    };
-                }
-                if (!postForRender.reply_to_post && reply.reply_to_user_id) {
-                    postForRender.reply_to_post = {
-                        author: {
-                            id: reply.reply_to_user_id,
-                            name: reply.reply_to_user_name,
-                        },
-                    };
-                }
+        async function fetchTabPage(tab, offset) {
+            if (tab === 'related') {
+                const payload = await globalThis.NyaitterClientInstance.posts.getRelated(normalizedPostId, {
+                    limit: LIST_PER_PAGE,
+                    offset,
+                });
+                return {
+                    posts: Array.isArray(payload?.posts) ? payload.posts : [],
+                    hasMore: Boolean(payload?.has_more),
+                };
             }
-
-            const isDirectReply = replyDepth === 0;
-            const postEl = await renderPost(postForRender, authorForRender, {
-                userCache: getAllUsersCache(),
-                isDirectReply,
-                metricsPromise,
-                clampHeight: true,
+            const payload = await globalThis.NyaitterClientInstance.posts.getReplies(normalizedPostId, {
+                limit: LIST_PER_PAGE,
+                offset,
+                order: tab === 'popular' ? 'popular' : 'latest',
             });
-
-            if (!postEl) return null;
-
-            if (replyDepth > 0) {
-                const nestedWrapper = document.createElement('div');
-                nestedWrapper.className = 'thread-nested-reply';
-                // 1段インデントした後はさらに階層が深くなってもインデントしない (1段分固定)
-                nestedWrapper.style.setProperty('--reply-indent', '2rem');
-                nestedWrapper.dataset.replyDepth = String(replyDepth);
-                nestedWrapper.appendChild(postEl);
-                return nestedWrapper;
-            }
-            return postEl;
+            return {
+                posts: Array.isArray(payload?.replies) ? payload.replies : [],
+                hasMore: Boolean(payload?.has_more),
+            };
         }
 
+        async function renderListPost(tab, post) {
+            const isReply = tab !== 'related';
+            return renderPost(post, post.author || post.user || null, {
+                userCache: getAllUsersCache(),
+                metricsPromise,
+                ...(isReply ? { isDirectReply: true, clampHeight: true } : {}),
+            });
+        }
+
+        function updateTriggerText() {
+            const state = tabStates[activeTab];
+            if (state.hasMore) {
+                trigger.textContent = '';
+            } else if (activeTab === 'related') {
+                trigger.textContent = state.renderedIds.size > 0 ? '' : t('postdetail.related_empty');
+            } else {
+                trigger.textContent = state.renderedIds.size > 0
+                    ? t('postdetail.all_replies_loaded')
+                    : t('pagination.empty_replies');
+            }
+        }
+
+        async function loadMoreList() {
+            const state = tabStates[activeTab];
+            if (isLoadingList || !state.hasMore) return;
+            const generation = listGeneration;
+            const tab = activeTab;
+            isLoadingList = true;
+            trigger.innerHTML = '<div class="spinner"></div>';
+            try {
+                const { posts, hasMore } = await fetchTabPage(tab, state.offset);
+                for (const post of posts) {
+                    if (generation !== listGeneration) return;
+                    const id = Number(post?.id);
+                    if (Number.isInteger(id) && id > 0) {
+                        if (state.renderedIds.has(id)) {
+                            state.offset += 1;
+                            continue;
+                        }
+                        state.renderedIds.add(id);
+                    }
+                    const el = await renderListPost(tab, post);
+                    if (el) {
+                        listContainer.appendChild(el);
+                        finalizePostSizes(el);
+                    }
+                    state.offset += 1;
+                }
+                if (generation !== listGeneration) return;
+                state.hasMore = hasMore && posts.length > 0;
+            } catch (_) {
+                if (generation !== listGeneration) return;
+                state.hasMore = false;
+            } finally {
+                if (generation === listGeneration) isLoadingList = false;
+            }
+            updateTriggerText();
+            if (state.hasMore) {
+                requestAnimationFrame(() => {
+                    if (generation !== listGeneration || isLoadingList || !tabStates[tab].hasMore) return;
+                    const rect = trigger.getBoundingClientRect();
+                    const vh = window.innerHeight || document.documentElement.clientHeight || 0;
+                    if (rect.top <= vh + 300 && rect.bottom >= -300) {
+                        void loadMoreList();
+                    }
+                });
+            }
+        }
+
+        async function switchTab(nextTab) {
+            activeTab = nextTab;
+            listGeneration += 1;
+            isLoadingList = false;
+            for (const [key, btn] of tabButtons) {
+                const isActive = key === nextTab;
+                btn.classList.toggle('active', isActive);
+                btn.classList.toggle('is-active', isActive);
+                btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+            }
+            tabStates[nextTab] = freshTabState();
+            listContainer.innerHTML = '';
+            trigger.innerHTML = '';
+            await loadMoreList();
+        }
+
+        const listObserver = createViewportObserver(
+            (entries) => {
+                if (entries[0].isIntersecting) {
+                    void loadMoreList();
+                }
+            },
+            { rootMargin: '300px' },
+        );
+        listObserver.observe(trigger);
+
         // ── 詳細画面の返信コンポーザー ─────────────────
-        // 投稿フォームと同じコンポーザーを、メインポストへの返信として置く。
+        // 初期状態は簡略表示で、押すと投稿フォームと同じコンポーザーへ広がる。
         const currentUser = getCurrentUser();
         if (currentUser) {
             const mainAuthor = mainPost.author || mainPost.user || null;
@@ -306,16 +312,46 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
                 name: mainAuthor?.name || '',
                 isPrivate: Boolean(mainPost.private || mainPost.lock || mainAuthor?.settings?.lock),
             };
+
+            const collapsedBar = document.createElement('button');
+            collapsedBar.type = 'button';
+            collapsedBar.className = 'post-detail-reply-collapsed';
+            const collapsedIcon = document.createElement('img');
+            collapsedIcon.src = getUserIconUrl(currentUser);
+            collapsedIcon.className = 'user-icon nui-avatar';
+            collapsedIcon.alt = '';
+            const collapsedLabel = document.createElement('span');
+            collapsedLabel.textContent = t('postdetail.reply_prompt');
+            collapsedBar.appendChild(collapsedIcon);
+            collapsedBar.appendChild(collapsedLabel);
+            tabBar.before(collapsedBar);
+
             const replyContainer = document.createElement('div');
-            replyContainer.className = 'post-form-container-detail';
+            replyContainer.className = 'post-form-container-detail hidden';
             replyContainer.innerHTML = createPostFormHTML(false);
-            repliesHeader.after(replyContainer);
+            tabBar.before(replyContainer);
             setReplyingTo(detailReplyTo);
+
+            const expandComposer = () => {
+                collapsedBar.classList.add('hidden');
+                replyContainer.classList.remove('hidden');
+                const editor = replyContainer.querySelector('#post-content');
+                if (editor) {
+                    autoResizeMarkdownEditor(editor);
+                    editor.focus();
+                }
+            };
+            const collapseComposer = () => {
+                replyContainer.classList.add('hidden');
+                collapsedBar.classList.remove('hidden');
+            };
+            collapsedBar.addEventListener('click', expandComposer);
 
             let pendingReplyText = '';
             let pendingReplyScheduled = false;
+            const insertedReplyIds = new Set();
             const insertSubmittedReply = async () => {
-                // 投稿はキューで非同期に作成されるため、実体化した返信を先頭へ差し込む。
+                // 投稿はキューで非同期に作成されるため、実体化した返信を最新タブの先頭へ差し込む。
                 for (let attempt = 0; attempt < 6; attempt++) {
                     if (attempt > 0) {
                         await new Promise((resolve) => setTimeout(resolve, 800));
@@ -330,29 +366,28 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
                         const replyId = Number(reply?.id);
                         const parentId = Number(reply?.reply_id ?? reply?.replyTo);
                         if (!Number.isInteger(replyId) || parentId !== normalizedPostId) return false;
-                        if (repliesById.has(replyId)) return false;
+                        if (insertedReplyIds.has(replyId) || tabStates.latest.renderedIds.has(replyId)) return false;
                         const authorId = Number(reply?.author?.id ?? reply?.user_id ?? reply?.userid ?? reply?.author_id);
                         return authorId === Number(currentUser.id) && String(reply?.content ?? '') === pendingReplyText;
                     });
                     if (!freshRaw) continue;
-                    const normalized = {
-                        ...freshRaw,
-                        id: Number(freshRaw.id),
-                        reply_id: normalizedPostId,
-                        author: freshRaw.author || freshRaw.user || null,
-                    };
-                    repliesById.set(normalized.id, normalized);
-                    if (!repliesByParentId.has(normalizedPostId)) {
-                        repliesByParentId.set(normalizedPostId, []);
+                    insertedReplyIds.add(Number(freshRaw.id));
+                    if (activeTab !== 'latest') {
+                        await switchTab('latest');
                     }
-                    repliesByParentId.get(normalizedPostId).push(normalized);
-                    const node = await createReplyNode({ ...normalized, thread_depth: 0 });
-                    if (node) {
-                        const branchContainer = document.createElement('div');
-                        branchContainer.className = 'thread-branch-container';
-                        branchContainer.appendChild(node);
-                        repliesContainer.prepend(branchContainer);
-                        finalizePostSizes(branchContainer);
+                    if (!tabStates.latest.renderedIds.has(Number(freshRaw.id))) {
+                        const normalized = {
+                            ...freshRaw,
+                            id: Number(freshRaw.id),
+                            author: freshRaw.author || freshRaw.user || null,
+                        };
+                        const node = await renderListPost('latest', normalized);
+                        if (node) {
+                            listContainer.prepend(node);
+                            finalizePostSizes(node);
+                            tabStates.latest.renderedIds.add(normalized.id);
+                            tabStates.latest.offset += 1;
+                        }
                     }
                     const cachedPayload = getScreenDataCache(postDetailCacheKey);
                     if (cachedPayload && Array.isArray(cachedPayload.replies)) {
@@ -361,14 +396,12 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
                     }
                     const countSpan = mainPostEl?.querySelector('.reply-button span');
                     if (countSpan) {
-                        const current = Number.parseInt(countSpan.textContent, 10);
+                        const current = getActionCount(countSpan);
                         if (Number.isInteger(current)) {
-                            countSpan.textContent = String(current + 1);
+                            setActionCount(countSpan, current + 1);
                         }
                     }
-                    if (!pagination.hasMore && trigger.textContent === t('pagination.empty_replies')) {
-                        trigger.textContent = t('postdetail.all_replies_loaded');
-                    }
+                    updateTriggerText();
                     return;
                 }
                 deleteScreenDataCache(postDetailCacheKey);
@@ -383,8 +416,11 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             });
 
             attachPostFormListeners(replyContainer, async ({ replyTargetId }) => {
-                if (replyTargetId !== normalizedPostId || pendingReplyScheduled) return;
-                await insertSubmittedReply();
+                if (replyTargetId !== normalizedPostId) return;
+                if (!pendingReplyScheduled) {
+                    await insertSubmittedReply();
+                }
+                collapseComposer();
             });
 
             // 返信時の初期状態を投稿モーダルに揃える（投稿先は固定、返信制御は出さない）。
@@ -411,115 +447,19 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             });
         }
 
-        const loadMoreReplies = async () => {
-            if (isLoadingReplies || !pagination.hasMore) return;
-            isLoadingReplies = true;
-            trigger.innerHTML = '<div class="spinner"></div>';
-
-            const from = pagination.page * BRANCHES_PER_PAGE;
-            const to = from + BRANCHES_PER_PAGE;
-            const branchesToRender = replyBranches.slice(from, to);
-
-            for (const branch of branchesToRender) {
-                const branchContainer = document.createElement('div');
-                branchContainer.className = 'thread-branch-container';
-
-                // 1. 直下の子ポストをレンダリング
-                const directNode = await createReplyNode(branch.directReply);
-                if (directNode) {
-                    branchContainer.appendChild(directNode);
-                }
-
-                // 2. 孫ポスト群のレンダリング
-                const descendants = branch.descendants || [];
-                if (descendants.length === 1) {
-                    // 孫ポストが1件のみの場合はそのまま表示
-                    const childNode = await createReplyNode(descendants[0]);
-                    if (childNode) branchContainer.appendChild(childNode);
-                } else if (descendants.length >= 2) {
-                    // 孫ポストが2件以上続く場合: 1件目を表示し、2件目以降を折りたたんで「続きを表示」ボタンを設置
-                    const firstChildNode = await createReplyNode(descendants[0]);
-                    if (firstChildNode) branchContainer.appendChild(firstChildNode);
-
-                    const remainingDescendants = descendants.slice(1);
-                    const collapsedContainer = document.createElement('div');
-                    collapsedContainer.className = 'thread-collapsed-replies hidden';
-
-                    for (const remainingReply of remainingDescendants) {
-                        const remNode = await createReplyNode(remainingReply);
-                        if (remNode) collapsedContainer.appendChild(remNode);
-                    }
-
-                    const showMoreBtn = document.createElement('button');
-                    showMoreBtn.type = 'button';
-                    showMoreBtn.className = 'thread-show-more-btn nui-button-secondary';
-                    showMoreBtn.textContent = t('postdetail.show_more_replies', { count: remainingDescendants.length });
-
-                    showMoreBtn.addEventListener('click', () => {
-                        collapsedContainer.classList.remove('hidden');
-                        showMoreBtn.remove();
-                    });
-
-                    branchContainer.appendChild(showMoreBtn);
-                    branchContainer.appendChild(collapsedContainer);
-                }
-
-                repliesContainer.appendChild(branchContainer);
-                finalizePostSizes(branchContainer);
-            }
-
-            pagination.page++;
-            if (pagination.page * BRANCHES_PER_PAGE >= replyBranches.length) {
-                pagination.hasMore = false;
-            }
-
-            if (!pagination.hasMore) {
-                trigger.textContent = repliesContainer.hasChildNodes()
-                    ? t('postdetail.all_replies_loaded')
-                    : t('pagination.empty_replies');
-                if (repliesLoadObserver) repliesLoadObserver.disconnect();
-            } else {
-                trigger.innerHTML = '';
-                requestAnimationFrame(() => {
-                    if (!pagination.hasMore || isLoadingReplies) return;
-                    const rect = trigger.getBoundingClientRect();
-                    const vh = window.innerHeight || document.documentElement.clientHeight || 0;
-                    if (rect.top <= vh + 300 && rect.bottom >= -300) {
-                        void loadMoreReplies();
-                    }
-                });
-            }
-            isLoadingReplies = false;
-        };
-
-        const repliesLoadObserver = createViewportObserver(
-            (entries) => {
-                if (entries[0].isIntersecting) {
-                    void loadMoreReplies();
-                }
-            },
-            { rootMargin: '300px' },
-        );
-
         const savedDetailPosition =
             getSavedScrollPositions().get(getScrollRouteKey());
         const savedDetailY = Number(savedDetailPosition);
         const hasSavedScroll = Number.isFinite(savedDetailY) && savedDetailY > 0;
         const restoreTargetY = hasSavedScroll ? savedDetailY : 0;
 
-        if (pagination.hasMore) {
-            await loadMoreReplies();
-            while (
-                pagination.hasMore &&
-                document.documentElement.scrollHeight < restoreTargetY + window.innerHeight
-            ) {
-                await loadMoreReplies();
-            }
-        } else {
-            trigger.textContent = t('pagination.empty_replies');
+        await loadMoreList();
+        while (
+            tabStates[activeTab].hasMore &&
+            document.documentElement.scrollHeight < restoreTargetY + window.innerHeight
+        ) {
+            await loadMoreList();
         }
-
-        if (pagination.hasMore) repliesLoadObserver.observe(trigger);
 
         // ── スクロール位置の初期設定 ─────────────────────────────────────
         // 過去のスクロール復元位置がない場合、返信の親の頭が画面上側に来るように位置を合わせる
