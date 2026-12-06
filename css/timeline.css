@@ -79,6 +79,22 @@
     margin-bottom: -2.5rem; /* ボタンの高さ分、下の要素との距離を詰める */
 }
 
+/* リアルタイムで差し込まれたポストは、少し上から滑り込むように現れる。 */
+@keyframes post-realtime-enter {
+    from {
+        opacity: 0;
+        transform: translateY(-12px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.post-realtime-enter {
+    animation: post-realtime-enter 0.3s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
 .post-form {
     padding: 1rem;
     display: flex;
