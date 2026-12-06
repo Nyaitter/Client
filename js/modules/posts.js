@@ -4856,6 +4856,64 @@ export function removePostFromTimeline(postId) {
         .forEach((postElement) => postElement.remove());
 }
 
+const REALTIME_METRIC_BUTTON_CLASSES = {
+    reply_count: 'reply-button',
+    repost_count: 'repost-button',
+    like_count: 'like-button',
+    star_count: 'star-button',
+};
+
+export function applyRealtimePostMetrics(event) {
+    const postId = Number(event?.post_id);
+    if (!Number.isInteger(postId) || postId <= 0) return;
+    const patch = {};
+    for (const key of Object.keys(REALTIME_METRIC_BUTTON_CLASSES)) {
+        if (event[key] === undefined) continue;
+        const value = Number(event[key]);
+        if (Number.isFinite(value)) patch[key] = Math.max(0, Math.trunc(value));
+    }
+    if (Object.keys(patch).length === 0) return;
+
+    updateCachedPost(postId, patch);
+    for (const element of document.querySelectorAll(`.post[data-post-id="${postId}"]`)) {
+        if (element._nyaitterPost && Number(element._nyaitterPost.id) === postId) {
+            Object.assign(element._nyaitterPost, patch);
+        }
+        for (const [key, className] of Object.entries(REALTIME_METRIC_BUTTON_CLASSES)) {
+            if (!(key in patch)) continue;
+            const span = element.querySelector(`.${className} .post-action-count`);
+            if (span) setActionCount(span, patch[key]);
+        }
+    }
+}
+
+export async function refreshDisplayedPost(postId) {
+    const normalizedPostId = Number(postId);
+    if (!Number.isInteger(normalizedPostId) || normalizedPostId <= 0) return;
+    if (!document.querySelector(`.post[data-post-id="${normalizedPostId}"]`)) return;
+    let freshPost = null;
+    try {
+        const data = await globalThis.NyaitterClientInstance.posts.get(String(normalizedPostId));
+        freshPost = data?.post || data;
+    } catch (_) {
+        return;
+    }
+    if (!freshPost || Number(freshPost.id) !== normalizedPostId) return;
+
+    updateCachedPost(normalizedPostId, freshPost);
+    for (const element of document.querySelectorAll(`.post[data-post-id="${normalizedPostId}"]`)) {
+        if (!element.isConnected) continue;
+        const renderedPost = element._nyaitterPost && Number(element._nyaitterPost.id) === normalizedPostId
+            ? Object.assign(element._nyaitterPost, freshPost)
+            : freshPost;
+        const replacement = await renderPost(renderedPost, renderedPost.author || renderedPost.user || null, {});
+        if (replacement) {
+            element.replaceWith(replacement);
+            finalizePostSizes(replacement);
+        }
+    }
+}
+
 export async function deletePost(postId) {
     if (!getCurrentUser()) return showAppAlert(t('common.login_required'));
     if (!(await showAppConfirm(t('post.delete_confirm')))) return;

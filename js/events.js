@@ -14,7 +14,7 @@ import { ICONS, decorateMenuButtons } from './icons.js';
 import { getCurrentUser, getCurrentTimelineTab, getActiveDmId } from './state.js';
 import { router } from './router.js';
 import { clearRealtimeTimelineUpdate } from './modules/cache.js';
-import { switchTimelineTab } from './screens/timelineScreen.js';
+import { switchTimelineTab, applyPendingRealtimeTimelinePosts } from './screens/timelineScreen.js';
 // DM/admin screens load on navigation (see screenRegistry.js); the modal
 // entry points used here follow the same on-demand loading.
 const openCreateDmModal = async (...args) => (await import('./screens/dmScreen.js')).openCreateDmModal(...args);
@@ -385,11 +385,7 @@ function handleGlobalClick(e) {
 
     if (action === 'refresh-realtime-timeline') {
         e.preventDefault();
-        clearRealtimeTimelineUpdate();
-        void switchTimelineTab('following', {
-            forceRefresh: true,
-            resetScroll: true,
-        });
+        void applyPendingRealtimeTimelinePosts();
         return;
     }
 
