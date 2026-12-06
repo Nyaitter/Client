@@ -91,6 +91,18 @@ function getNapPage() {
 const VERSION_RECORD_CACHE = 'nyaitter-version-record';
 const VERSION_RECORD_KEY = 'https://version.record/current';
 
+// Service Worker が配信版を決める記録。有効化した版と記録がずれると、
+// 切り替えたはずの版と違う版が配信され続けるため、有効化と同時に書く。
+async function recordCurrentVersionId(versionId) {
+    if (!versionId || typeof caches === 'undefined') return;
+    try {
+        const recordCache = await caches.open(VERSION_RECORD_CACHE);
+        await recordCache.put(VERSION_RECORD_KEY, new Response(String(versionId), {
+            headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+        }));
+    } catch (_) {}
+}
+
 async function getCurrentVersionCandidates() {
     const page = getNapPage();
     if (!page || typeof caches === 'undefined') return [];
@@ -278,6 +290,7 @@ async function switchToVersion(entry) {
         });
         if (row) row.style.setProperty('--version-progress', '100%');
         await page.activate(version.versionId);
+        await recordCurrentVersionId(version.versionId);
         writeCurrentVersionMirror(version.versionId);
         writeSelectedVersionCode(entry.code || '');
         setStatus(t('settings.client.switched'));

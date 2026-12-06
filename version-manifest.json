@@ -3,7 +3,7 @@
     ".gitignore": "26bd187a2e50b09fc726165a50a2db682722326cbf7c12aaec621431e6a4b6c9",
     "AGENTS.md": "322bbd8a957e4add63fb6fe75173c96b2e1fd5f426934958191067923d92f6d0",
     "LICENSE": "d45752f0e1dd91247e205dd3ddc9e22ba61d4c7e410656830e49c6c36ab0157e",
-    "bootstrap.js": "c2c36d370514feeee6901141cc024586a0f68c11d361541c500d4054b21af792",
+    "bootstrap.js": "9bc487646f073a42b5f8e1a9f38d310bdaa6b2cadcd34a4c48c77bdf689387e2",
     "config.js": "d8392e2890c149499945c4e763220a1ead96d387c9599525ff346ca5c935e916",
     "css/adaptive.css": "60cb75df99ad31dbda7b65e0376bf2bd2993b166dcb6da32f8deea7fbc807705",
     "css/call.css": "7b4d80f6b60b92ff173f8d53e8c5035eb79d3bea4b7e7a10a1f6bc454e2bffe2",
@@ -149,7 +149,7 @@
     "js/modules/callView.js": "1f161c4f5fd219c71bfbdcc27b860fa66f801a919979901530159a5187128320",
     "js/modules/calls.js": "d7fbb2c2eeb9dd1a7ebeb57822d1e70b3fae22053a5bae9d13678f52cdec68d4",
     "js/modules/callsCore.js": "bc4fd1a603f56c60dd1b5103c3b0864ba07a8b7d6276f55bf72a81b051e53b77",
-    "js/modules/clientVersion.js": "f44f96790c1932fcbdf55d6d8bb5f9a7b4960ef3d6fa6eb2fe6ecd3c49f7003e",
+    "js/modules/clientVersion.js": "ddbdabc89cd683de8db9c21b2e921b204c4038bb307c3cab00d1f72ee80bd2d5",
     "js/modules/codeLanguage.js": "a0e1b9e1e12f9ce007fbd83a140f71a69dbf18accb7f7c7f9515de351a81dee8",
     "js/modules/dm.js": "4c8c75cab22b2d2ec198f7db465a36cdd43db0eb73d67f8977f5c115aa9d6a13",
     "js/modules/dmCrypto.js": "f16369e6d4fa76383aa607b41aa255305c3c7285acd9d76e9933399a632c503d",
@@ -324,7 +324,7 @@
     "nap_modules/nyaitter/nyarkdown/version-manifest.json": "9690dde05fa4c3331c9fddb467b497e645669d7ece5f3de129426c4d9aeb3082",
     "pwa-icon-192.png": "7f02fd021a45c4d1422de756544c87247ebc3d8848815eb71e0425e741bba67e",
     "pwa-icon-512.png": "d5ae8afadd91511f9b2ae95369443536e78c82dae776115027a89240ca66867a",
-    "sw.js": "971afe6df33c5e870d650b47a7bac05cad850400672ad392610a5f19df7ebe84"
+    "sw.js": "05ea21375c227c149e2bfaa6a5ccd2720eca06d8a8fea3ed6ffcc8ce3c55da18"
   },
   "libraries": {},
   "externals": {

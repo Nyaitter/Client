@@ -402,12 +402,29 @@ async function matchNapVersionResponse(url, isNavigate) {
     if (!targetName) {
       const prefix = source ? `nap-page:${source}:` : 'nap-page:';
       const candidates = keys.filter((key) => key.startsWith(prefix));
-      if (candidates.length === 1) {
+      if (recorded && source) {
+        // 記録された版が正。ただし、格納が完了した版が1つだけ残っている
+        // 場合は、版の切り替えで有効化された直後の状態とみてその版へ追従する。
+        // それ以外は別版へ移らず、記録の版のキャッシュを作り直して CDN から補う。
+        let followed = null;
+        if (candidates.length === 1) {
+          try {
+            const candidateCache = await caches.open(candidates[0]);
+            if (await candidateCache.match('__nap_meta__')) followed = candidates[0];
+          } catch (_) {}
+        }
+        if (followed) {
+          targetName = followed;
+          targetId = targetName.slice(targetName.lastIndexOf(':') + 1);
+        } else {
+          targetName = `nap-page:${source}:${recorded}`;
+          targetId = recorded;
+        }
+      } else if (candidates.length === 1 && (!recorded || !source)) {
+        // 記録が無いときか配信元を特定できないときに限り、
+        // 残っている唯一の版を現在の版として扱う。
         targetName = candidates[0];
         targetId = targetName.slice(targetName.lastIndexOf(':') + 1);
-      } else if (recorded && source) {
-        targetName = `nap-page:${source}:${recorded}`;
-        targetId = recorded;
       }
     }
     if (!targetName) return null;
