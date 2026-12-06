@@ -20,10 +20,16 @@ export const auxiliaryPostPageCaches = new Map();
 export const userPageCaches = new Map();
 export const screenDataCaches = new Map();
 
-export const pendingRealtimeTimelineUpdates = {
-    foryou: [],
-    following: [],
-};
+// リアルタイム挿入の対象は、所属が客観的に決まるストリームだけ。
+// おすすめ（foryou）はユーザーごとに並びが違うため対象外。
+export const pendingRealtimeTimelineUpdates = new Map();
+
+export function timelineStreamForTab(tab) {
+    if (tab === 'following') return 'following';
+    if (tab === 'all') return 'all';
+    if (typeof tab === 'string' && tab.startsWith('group:')) return tab;
+    return null;
+}
 
 export function trimPageCacheMap(cacheMap, limit) {
     while (cacheMap.size > limit) {
@@ -761,9 +767,14 @@ export function updateCachedUser(userId, updater) {
     }
 }
 
+export function getPendingRealtimeTimelinePostIds(stream) {
+    return [...(pendingRealtimeTimelineUpdates.get(stream) || [])];
+}
+
 export function hasPendingRealtimeTimelineUpdate(tab = getCurrentTimelineTab()) {
-    const normalizedTab = tab === 'following' ? 'following' : 'foryou';
-    return pendingRealtimeTimelineUpdates[normalizedTab].length > 0;
+    const stream = timelineStreamForTab(tab);
+    if (!stream) return false;
+    return (pendingRealtimeTimelineUpdates.get(stream) || []).length > 0;
 }
 
 export function updateRealtimeTimelineIndicator(tab = getCurrentTimelineTab()) {
@@ -778,29 +789,40 @@ export function updateRealtimeTimelineIndicator(tab = getCurrentTimelineTab()) {
     }
 }
 
-export function queueRealtimeTimelineUpdate(post) {
-    if (!post?.id) return;
-    const currentTab = getCurrentTimelineTab();
-    ['foryou', 'following'].forEach((tab) => {
-        const queue = pendingRealtimeTimelineUpdates[tab];
-        if (!queue.some((p) => p.id === post.id)) {
-            queue.unshift(post);
-            // Keep the newest posts; anything older is one manual refresh
-            // away, and an unattended tab must not accumulate post objects
-            // for every realtime event forever.
-            if (queue.length > 300) queue.length = 300;
-        }
-    });
-    updateRealtimeTimelineIndicator(currentTab);
+export function queueRealtimeTimelineUpdate(stream, postId) {
+    const id = Number(postId);
+    if (!stream || !Number.isInteger(id) || id <= 0) return;
+    let queue = pendingRealtimeTimelineUpdates.get(stream);
+    if (!queue) {
+        queue = [];
+        pendingRealtimeTimelineUpdates.set(stream, queue);
+    }
+    if (!queue.includes(id)) {
+        queue.unshift(id);
+        // Keep the newest posts; anything older is one manual refresh
+        // away, and an unattended tab must not accumulate ids
+        // for every realtime event forever.
+        if (queue.length > 300) queue.length = 300;
+    }
+    updateRealtimeTimelineIndicator(getCurrentTimelineTab());
+}
+
+export function removePendingRealtimeTimelinePostIds(stream, postIds) {
+    const queue = pendingRealtimeTimelineUpdates.get(stream);
+    if (!queue) return;
+    const removed = new Set((postIds || []).map(Number));
+    const next = queue.filter((id) => !removed.has(id));
+    if (next.length === 0) pendingRealtimeTimelineUpdates.delete(stream);
+    else pendingRealtimeTimelineUpdates.set(stream, next);
+    updateRealtimeTimelineIndicator(getCurrentTimelineTab());
 }
 
 export function clearRealtimeTimelineUpdate(tab = null) {
     if (tab) {
-        const normalizedTab = tab === 'following' ? 'following' : 'foryou';
-        pendingRealtimeTimelineUpdates[normalizedTab] = [];
+        const stream = timelineStreamForTab(tab);
+        if (stream) pendingRealtimeTimelineUpdates.delete(stream);
     } else {
-        pendingRealtimeTimelineUpdates.foryou = [];
-        pendingRealtimeTimelineUpdates.following = [];
+        pendingRealtimeTimelineUpdates.clear();
     }
     const indicator = document.getElementById('new-posts-indicator');
     if (indicator && (!tab || tab === getCurrentTimelineTab())) {

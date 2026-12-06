@@ -33,6 +33,22 @@ function notifyCallConnectionRestored() {
         .then((module) => module.callConnectionRestored?.())
         .catch(() => {});
 }
+// posts.js と timelineScreen.js は realtime.js を経由する循環参照になるため、
+// 呼び出し時点の遅延 import で解決する（通話スタックと同じ方式）。
+let postsModulePromise = null;
+function loadPostsModule() {
+    if (!postsModulePromise) {
+        postsModulePromise = import('./posts.js');
+    }
+    return postsModulePromise;
+}
+let timelineScreenModulePromise = null;
+function loadTimelineScreenModule() {
+    if (!timelineScreenModulePromise) {
+        timelineScreenModulePromise = import('../screens/timelineScreen.js');
+    }
+    return timelineScreenModulePromise;
+}
 // 切断を挟んだ再接続かどうか。明示的な停止では復帰扱いにしない。
 let realtimeInterrupted = false;
 let presenceActivityDirty = false;
@@ -74,6 +90,109 @@ import { updateNavAndSidebars } from './sidebar.js';
 
 const { apiWebSocketUrl } = globalThis.NyaitterClientConfig || {};
 let guestRealtime = false;
+
+// ── リアルタイム反映の購読 ──────────────────────────────────────────────
+// 配信は「見ているもの」だけに絞る。タイムラインは開いているストリーム、
+// エンゲージメントは画面に表示中のポスト集合を、まとめて登録する。
+let desiredTimelineStream = null;
+let timelineStreamHashListenerBound = false;
+
+function sendRealtimeJson(payload) {
+    const socket = getRealtimeChannel();
+    if (!socket || socket.readyState !== WebSocket.OPEN) return false;
+    try {
+        socket.send(JSON.stringify(payload));
+        return true;
+    } catch (_) {
+        return false;
+    }
+}
+
+export function setRealtimeTimelineStream(stream) {
+    const next = stream || null;
+    if (desiredTimelineStream === next) return;
+    const previous = desiredTimelineStream;
+    desiredTimelineStream = next;
+    if (!timelineStreamHashListenerBound) {
+        timelineStreamHashListenerBound = true;
+        window.addEventListener('hashchange', () => {
+            if ((window.location.hash || '#') !== '#') setRealtimeTimelineStream(null);
+        });
+    }
+    if (previous) sendRealtimeJson({ type: 'timeline:unsubscribe', stream: previous });
+    if (next) sendRealtimeJson({ type: 'timeline:subscribe', stream: next });
+}
+
+function resendTimelineSubscription() {
+    if (desiredTimelineStream) {
+        sendRealtimeJson({ type: 'timeline:subscribe', stream: desiredTimelineStream });
+    }
+}
+
+const visiblePostIds = new Set();
+let postVisibilityObserver = null;
+let postDomObserver = null;
+let postSubscriptionTimer = null;
+
+function sendPostSubscriptions() {
+    if (!getCurrentUser()) return;
+    sendRealtimeJson({ type: 'posts:subscribe', post_ids: [...visiblePostIds].slice(0, 300) });
+}
+
+function schedulePostSubscriptionUpdate() {
+    if (postSubscriptionTimer) return;
+    postSubscriptionTimer = setTimeout(() => {
+        postSubscriptionTimer = null;
+        sendPostSubscriptions();
+    }, 250);
+}
+
+function ensurePostVisibilityTracking() {
+    if (postVisibilityObserver || typeof IntersectionObserver === 'undefined' || !document.body) return;
+    postVisibilityObserver = new IntersectionObserver((entries) => {
+        let changed = false;
+        for (const entry of entries) {
+            const postId = Number(entry.target?.dataset?.postId);
+            if (!Number.isInteger(postId) || postId <= 0) continue;
+            if (entry.isIntersecting) {
+                if (!visiblePostIds.has(postId)) {
+                    visiblePostIds.add(postId);
+                    changed = true;
+                }
+            } else if (visiblePostIds.delete(postId)) {
+                changed = true;
+            }
+        }
+        if (changed) schedulePostSubscriptionUpdate();
+    });
+    const observePostElement = (element) => {
+        if (element?.dataset?.postId) postVisibilityObserver.observe(element);
+    };
+    document.querySelectorAll('.post[data-post-id]').forEach(observePostElement);
+    postDomObserver = new MutationObserver((mutations) => {
+        for (const mutation of mutations) {
+            mutation.addedNodes.forEach((node) => {
+                if (node.nodeType !== 1) return;
+                if (node.matches?.('.post[data-post-id]')) observePostElement(node);
+                node.querySelectorAll?.('.post[data-post-id]').forEach(observePostElement);
+            });
+            mutation.removedNodes.forEach((node) => {
+                if (node.nodeType !== 1) return;
+                const removed = [];
+                if (node.matches?.('.post[data-post-id]')) removed.push(node);
+                node.querySelectorAll?.('.post[data-post-id]').forEach((element) => removed.push(element));
+                let changed = false;
+                for (const element of removed) {
+                    postVisibilityObserver.unobserve(element);
+                    const postId = Number(element.dataset.postId);
+                    if (Number.isInteger(postId) && visiblePostIds.delete(postId)) changed = true;
+                }
+                if (changed) schedulePostSubscriptionUpdate();
+            });
+        }
+    });
+    postDomObserver.observe(document.body, { childList: true, subtree: true });
+}
 
 export function markRealtimeSummaryFresh() {
     const user = getCurrentUser();
@@ -222,13 +341,32 @@ export function handleRealtimeEvent(event) {
         return;
     }
 
+    if (event.type === 'post_metrics') {
+        void loadPostsModule()
+            .then((module) => module.applyRealtimePostMetrics?.(event))
+            .catch(() => {});
+        return;
+    }
+
+    if (event.type === 'post_updated') {
+        void loadPostsModule()
+            .then((module) => module.refreshDisplayedPost?.(event.post_id))
+            .catch(() => {});
+        return;
+    }
+
     if (event.type === 'timeline_post') {
-        if (
-            event.timeline === 'following' &&
-            Number(event.author_id) !== Number(user.id)
-        ) {
-            queueRealtimeTimelineUpdate(event.post || { id: event.post_id });
+        const stream = typeof event.stream === 'string'
+            ? event.stream
+            : (event.timeline === 'following' ? 'following' : null);
+        const postId = Number(event.post_id);
+        if (!stream || !Number.isInteger(postId) || Number(event.author_id) === Number(user.id)) {
+            return;
         }
+        queueRealtimeTimelineUpdate(stream, postId);
+        void loadTimelineScreenModule()
+            .then((module) => module.handleRealtimeTimelinePost?.(stream, postId))
+            .catch(() => {});
         return;
     }
 
@@ -357,7 +495,12 @@ export function connectRealtimeSocket(guestMode = guestRealtime) {
             realtimeInterrupted = false;
             notifyCallConnectionRestored();
         }
-        if (!guestMode) void refreshNavSummaryFallback();
+        if (!guestMode) {
+            void refreshNavSummaryFallback();
+            ensurePostVisibilityTracking();
+            sendPostSubscriptions();
+            resendTimelineSubscription();
+        }
         if (getRealtimePingTimer()) clearInterval(getRealtimePingTimer());
         setRealtimePingTimer(
             setInterval(() => {
