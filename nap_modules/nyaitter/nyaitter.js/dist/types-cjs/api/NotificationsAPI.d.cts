@@ -89,6 +89,16 @@ export declare class NotificationsAPI {
         notification_unread_count: number;
     }>;
     /**
+     * 指定したポストに紐づく自分の通知をすべて既読にします。
+     *
+     * @param {number} postId - ポスト ID
+     * @returns {Promise<{ success: boolean, notification_unread_count: number }>}
+     */
+    markAsReadByPost(postId: number): Promise<{
+        success: boolean;
+        notification_unread_count: number;
+    }>;
+    /**
      * すべての通知を既読にします。
      *
      * @returns {Promise<{ success: boolean, notification_unread_count: number }>}

@@ -55,6 +55,7 @@ import { trackModalOpen, trackModalClose } from './modalHistory.js';
 const openReportModal = async (...args) => (await import('../screens/adminScreen.js')).openReportModal(...args);
 const openModerationModal = async (...args) => (await import('../screens/adminScreen.js')).openModerationModal(...args);
 import { getAccountList, refreshAccountList } from './auth.js';
+import { markNotificationsReadForPost } from './notifications.js';
 import {
     escapeHTML,
     getUserIconUrl,
@@ -3932,10 +3933,11 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
             });
         }
 
+        const quoteTargetId = getQuotingPost()?.id || null;
         const newPost = await globalThis.NyaitterClientInstance.posts.create({
             content,
             replyToId: getReplyingTo()?.id || null,
-            quoteId: getQuotingPost()?.id || null,
+            quoteId: quoteTargetId,
             attachments: attachmentsData,
             mask: maskActive,
             maskReason: maskActive ? getMaskReason(container).trim() : '',
@@ -3950,6 +3952,10 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
 
         const wasScheduled = Boolean(container._scheduledAt);
         const replyTargetId = getReplyingTo()?.id || null;
+        if (!wasScheduled) {
+            if (replyTargetId) void markNotificationsReadForPost(replyTargetId);
+            if (quoteTargetId) void markNotificationsReadForPost(quoteTargetId);
+        }
         if (replyTargetId && !container._scheduledAt) {
             updateCachedPost(replyTargetId, (p) => {
                 const currentCount = Number(p.reply_count ?? p.replyCount) || 0;
@@ -4200,6 +4206,7 @@ export async function handleSimpleRepost(postId, onComplete = null) {
             p.reposts = p.repost_count;
         });
         invalidateTimelinePageCache();
+        void markNotificationsReadForPost(postId);
         if (typeof onComplete === 'function') {
             await onComplete();
         }
@@ -4991,6 +4998,7 @@ export async function handleLike(button, postId) {
         // いいね一覧は所属自体が変わるため、ページキャッシュは丸ごと捨てる
         invalidateProfileTabPageCache(getCurrentUser()?.id, 'likes');
         invalidateTimelinePageCache();
+        void markNotificationsReadForPost(postId);
     } catch (e) {
         optimistic.restore();
         // 失敗時は元に戻す
@@ -5042,6 +5050,7 @@ export async function handleStar(button, postId) {
         // スター一覧は所属自体が変わるため、ページキャッシュは丸ごと捨てる
         invalidateProfileTabPageCache(getCurrentUser()?.id, 'stars');
         invalidateTimelinePageCache();
+        void markNotificationsReadForPost(postId);
     } catch (e) {
         optimistic.restore();
         // 失敗時は元に戻す
