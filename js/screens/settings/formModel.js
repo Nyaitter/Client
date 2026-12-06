@@ -1,6 +1,6 @@
 import { getCustomColorsFromInputs, normalizeColorTheme } from '../../modules/theme.js';
 import { normalizePostTimestampFormat, normalizeToastDurationSeconds } from '../../utils/helpers.js';
-import { normalizeDmInvitation, normalizeLargePostDisplay } from './config.js';
+import { normalizeDmInvitation, normalizeLargePostDisplay, normalizePostActionLayout } from './config.js';
 
 export function readSettingsForm(form, currentSettings = {}) {
     const ngWordsInput = form.querySelector('#setting-ng-words');
@@ -36,6 +36,7 @@ export function readSettingsForm(form, currentSettings = {}) {
             reject_unknown_login: form.querySelector('#setting-reject-unknown-login')?.checked ?? false,
             dm_invitation: normalizeDmInvitation(form.querySelector('#setting-dm-invitation')?.value),
             large_post_display: normalizeLargePostDisplay(form.querySelector('#setting-large-post-display')?.value),
+            post_action_layout: normalizePostActionLayout(form.querySelector('#setting-post-action-layout')?.value),
             toast_duration: normalizeToastDurationSeconds(form.querySelector('#setting-toast-duration')?.value, currentSettings.toast_duration),
             post_timestamp_format: normalizePostTimestampFormat(form.querySelector('#setting-post-timestamp-format')?.value),
             emoji: form.querySelector('#setting-emoji-kind')?.value || 'twemoji',

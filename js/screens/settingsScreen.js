@@ -50,6 +50,7 @@ import {
     getSettingsGroupFromHash,
     normalizeDmInvitation,
     normalizeLargePostDisplay,
+    normalizePostActionLayout,
     SETTINGS_GROUP_DETAILS,
     SETTINGS_CATEGORY_DETAILS,
 } from './settings/config.js';
@@ -650,6 +651,11 @@ export async function showSettingsScreen(
                         <option value="clamp">${t('settings.large_post_display_clamp')}</option>
                         <option value="shrink">${t('settings.large_post_display_shrink')}</option>
                     </select>
+                    <label for="setting-post-action-layout">${t('settings.post_action_layout')}</label>
+                    <select id="setting-post-action-layout" class="settings-select nui-input">
+                        <option value="standard">${t('settings.post_action_layout_standard')}</option>
+                        <option value="legacy">${t('settings.post_action_layout_legacy')}</option>
+                    </select>
                     <label for="setting-emoji-kind">${t('settings.emoji_font')}</label>
                     <select id="setting-emoji-kind" class="settings-select nui-input">
                         <option value="twemoji">Twemoji</option>
@@ -862,6 +868,8 @@ export async function showSettingsScreen(
         normalizePostTimestampFormat(getCurrentUser().settings?.post_timestamp_format);
     document.getElementById('setting-large-post-display').value =
         normalizeLargePostDisplay(getCurrentUser().settings?.large_post_display);
+    document.getElementById('setting-post-action-layout').value =
+        normalizePostActionLayout(getCurrentUser().settings?.post_action_layout);
     const toastDurationInput = document.getElementById('setting-toast-duration');
     if (toastDurationInput) {
         toastDurationInput.value =

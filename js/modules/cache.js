@@ -528,6 +528,7 @@ export function updateCachedPost(postId, updater) {
     if (!Number.isInteger(targetId) || targetId <= 0) return;
 
     let changed = false;
+    const visited = new WeakSet();
 
     const applyUpdate = (post) => {
         if (!post || Number(post.id) !== targetId) return false;
@@ -539,13 +540,34 @@ export function updateCachedPost(postId, updater) {
         return true;
     };
 
+    // 投稿は返信先・リポスト先として入れ子にも現れるため、同一オブジェクトへの
+    // 二重適用を避けながら入れ子まで辿る。
+    const visitPost = (post, depth = 0) => {
+        if (!post || typeof post !== 'object' || depth > 4 || visited.has(post)) return;
+        visited.add(post);
+        if (applyUpdate(post)) changed = true;
+        visitPost(post.reply_to_post, depth + 1);
+        visitPost(post.reposted_post, depth + 1);
+        visitPost(post.quoted_post, depth + 1);
+    };
+
     const updatePostList = (posts) => {
         if (!Array.isArray(posts)) return;
-        for (const post of posts) {
-            if (applyUpdate(post)) changed = true;
-            if (post?.quoted_post && applyUpdate(post.quoted_post)) changed = true;
-            if (post?.reposted_post && applyUpdate(post.reposted_post)) changed = true;
+        for (const post of posts) visitPost(post);
+    };
+
+    const updatePayload = (payload) => {
+        if (!payload || typeof payload !== 'object') return;
+        if (Array.isArray(payload)) {
+            updatePostList(payload);
+            return;
         }
+        if (payload.post) visitPost(payload.post);
+        updatePostList(payload.posts);
+        updatePostList(payload.items);
+        updatePostList(payload.quotes);
+        updatePostList(payload.replies);
+        updatePostList(payload.ancestors);
     };
 
     // 1. timelinePageCaches
@@ -554,7 +576,7 @@ export function updateCachedPost(postId, updater) {
             for (const tabCache of pageCache.timelines.values()) {
                 if (tabCache?.pages) {
                     for (const payload of tabCache.pages.values()) {
-                        updatePostList(payload?.posts || payload?.items);
+                        updatePayload(payload);
                     }
                 }
             }
@@ -565,7 +587,7 @@ export function updateCachedPost(postId, updater) {
     for (const pageCache of profilePostPageCaches.values()) {
         if (pageCache?.pages) {
             for (const payload of pageCache.pages.values()) {
-                updatePostList(payload?.posts || payload?.items);
+                updatePayload(payload);
             }
         }
     }
@@ -574,24 +596,18 @@ export function updateCachedPost(postId, updater) {
     for (const pageCache of auxiliaryPostPageCaches.values()) {
         if (pageCache?.pages) {
             for (const payload of pageCache.pages.values()) {
-                updatePostList(payload?.posts || payload?.items);
+                updatePayload(payload);
             }
         }
     }
 
     // 4. screenDataCaches (ポスト詳細キャッシュなど)
     for (const [key, data] of screenDataCaches.entries()) {
-        if (key.includes(`:post_detail:${targetId}`)) {
-            if (data?.post) {
-                if (applyUpdate(data.post)) changed = true;
-            } else if (data && typeof data === 'object') {
-                if (applyUpdate(data)) changed = true;
-            }
-        } else if (Array.isArray(data)) {
-            updatePostList(data);
-        } else if (Array.isArray(data?.posts || data?.items || data?.quotes)) {
-            updatePostList(data.posts || data.items || data.quotes);
+        if (!data || typeof data !== 'object') continue;
+        if (key.includes(':post_detail:') || key.includes(':post_activity:')) {
+            visitPost(data);
         }
+        updatePayload(data);
     }
 
     if (changed) {
@@ -653,8 +669,19 @@ export function deleteCachedPost(postId) {
         }
     }
 
-    for (const key of screenDataCaches.keys()) {
+    for (const [key, data] of screenDataCaches.entries()) {
         if (key.includes(`:post_detail:${targetId}`) || key.includes(`:post_activity:${targetId}`)) {
+            screenDataCaches.delete(key);
+            changed = true;
+            continue;
+        }
+        if (!data || typeof data !== 'object' || Array.isArray(data)) continue;
+        for (const field of ['posts', 'items', 'replies', 'ancestors']) {
+            if (Array.isArray(data[field])) {
+                data[field] = filterPostList(data[field]);
+            }
+        }
+        if (data.post && Number(data.post.id) === targetId) {
             screenDataCaches.delete(key);
             changed = true;
         }

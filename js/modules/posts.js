@@ -1043,23 +1043,33 @@ export async function renderPost(post, author, options = {}) {
             }
 
             replyBtn.innerHTML = `${ICONS.reply} <span>---</span>`;
-            actionsDiv.appendChild(replyBtn);
 
             const likeBtn = document.createElement('button');
             likeBtn.className = `like-button nui-button-secondary ${isPostReactionActive(actionTargetPost, 'liked_by_me', 'like') ? 'liked' : ''}`;
             likeBtn.innerHTML = `${ICONS.likes} <span>---</span>`;
-            actionsDiv.appendChild(likeBtn);
 
             const starBtn = document.createElement('button');
             starBtn.className = `star-button nui-button-secondary ${isPostReactionActive(actionTargetPost, 'starred_by_me', 'star') ? 'starred' : ''}`;
             starBtn.innerHTML = `${ICONS.stars} <span>---</span>`;
-            actionsDiv.appendChild(starBtn);
 
             const repostBtn = document.createElement('button');
             repostBtn.className = 'repost-button nui-button-secondary';
             repostBtn.innerHTML = `${ICONS.repost} <span>---</span>`;
             repostBtn._nyaitterPost = actionTargetPost;
-            actionsDiv.appendChild(repostBtn);
+
+            const impressionBtn = document.createElement('button');
+            impressionBtn.className = 'impression-button nui-button-secondary';
+            impressionBtn.title = t('post.average_engagement');
+            impressionBtn.setAttribute('aria-label', t('post.average_engagement'));
+            impressionBtn.innerHTML = `${ICONS.impressions} <span>---</span>`;
+            impressionBtn._nyaitterPost = actionTargetPost;
+
+            const useLegacyLayout = getCurrentUser()?.settings?.post_action_layout === 'legacy';
+            if (useLegacyLayout) {
+                actionsDiv.append(replyBtn, likeBtn, starBtn, repostBtn);
+            } else {
+                actionsDiv.append(replyBtn, repostBtn, likeBtn, impressionBtn, starBtn);
+            }
 
             (async () => {
                 await metricsPromise;
@@ -1067,11 +1077,13 @@ export async function renderPost(post, author, options = {}) {
                 const likeCount = actionTargetPost.like_count ?? METRICS_FALLBACK;
                 const starCount = actionTargetPost.star_count ?? METRICS_FALLBACK;
                 const repostCount = actionTargetPost.repost_count ?? METRICS_FALLBACK;
+                const impressionCount = Math.round(Number(actionTargetPost.impression_count) || 0);
 
                 replyBtn.innerHTML = `${ICONS.reply} <span>${replyCount}</span>`;
                 likeBtn.innerHTML = `${ICONS.likes} <span>${likeCount}</span>`;
                 starBtn.innerHTML = `${ICONS.stars} <span>${starCount}</span>`;
                 repostBtn.innerHTML = `${ICONS.repost} <span>${repostCount}</span>`;
+                impressionBtn.innerHTML = `${ICONS.impressions} <span>${impressionCount}</span>`;
             })();
         }
 
@@ -4654,14 +4666,44 @@ export async function handleUpdatePost(postId, originalAttachments, filesToAdd, 
                 .map(({ att }) => att);
         }
 
+        const maskReasonValue = maskActive ? getMaskReason(DOM.editPostModalContent).trim() || null : null;
         await globalThis.NyaitterClientInstance.posts.update(postId, {
             content: newContent,
             attachments: finalAttachments,
             mask: maskActive,
-            maskReason: maskActive ? getMaskReason(DOM.editPostModalContent).trim() || null : null,
+            maskReason: maskReasonValue,
             lock: lockActive,
             replyControl: replyControlValue,
         });
+
+        // 編集結果を全キャッシュと表示中の要素へ即時に反映する
+        updateCachedPost(postId, (p) => {
+            p.content = newContent;
+            p.attachments = finalAttachments.map((att) => {
+                if (att?.type === 'poll') {
+                    const prev = (Array.isArray(p.attachments) ? p.attachments : [])
+                        .find((a) => a?.type === 'poll' && String(a.poll_id) === String(att.poll_id));
+                    return prev?.poll ? { ...att, poll: prev.poll } : att;
+                }
+                return att;
+            });
+            p.mask = maskActive;
+            p.mask_reason = maskReasonValue;
+            p.lock = lockActive;
+            if (!(p.reply_id || p.replyTo || p.reply_to)) {
+                p.reply_control = replyControlValue;
+                p.replyControl = replyControlValue;
+            }
+        });
+        for (const element of document.querySelectorAll(`.post[data-post-id="${Number(postId)}"]`)) {
+            const renderedPost = element._nyaitterPost;
+            if (!renderedPost || Number(renderedPost.id) !== Number(postId)) continue;
+            const replacement = await renderPost(renderedPost, renderedPost.author || renderedPost.user || null, {});
+            if (replacement) {
+                element.replaceWith(replacement);
+                finalizePostSizes(replacement);
+            }
+        }
 
         closeEditPostModal();
         invalidateTimelinePageCache();
@@ -4804,6 +4846,8 @@ export async function handleLike(button, postId) {
             p.like_count = Number(data.count) || 0;
             p.likes = Number(data.count) || 0;
         });
+        // いいね一覧は所属自体が変わるため、ページキャッシュは丸ごと捨てる
+        invalidateProfileTabPageCache(getCurrentUser()?.id, 'likes');
         invalidateTimelinePageCache();
     } catch (e) {
         optimistic.restore();
@@ -4853,6 +4897,8 @@ export async function handleStar(button, postId) {
             p.star_count = Number(data.count) || 0;
             p.stars = Number(data.count) || 0;
         });
+        // スター一覧は所属自体が変わるため、ページキャッシュは丸ごと捨てる
+        invalidateProfileTabPageCache(getCurrentUser()?.id, 'stars');
         invalidateTimelinePageCache();
     } catch (e) {
         optimistic.restore();

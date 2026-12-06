@@ -71,7 +71,7 @@ export function rebuildSettings(root) {
     }
 
     // Move complete label/control/help groups so all existing IDs and handlers survive.
-    for (const id of ['setting-content-editor', 'setting-post-timestamp-format', 'setting-large-post-display']) {
+    for (const id of ['setting-content-editor', 'setting-post-timestamp-format', 'setting-large-post-display', 'setting-post-action-layout']) {
         const control = form.querySelector(`#${id}`);
         if (!control) continue;
         const label = form.querySelector(`label[for="${id}"]`);

@@ -691,6 +691,10 @@ function handleGlobalClick(e) {
             openRepostModal(post, btn);
             return;
         }
+        if (target.closest('.impression-button')) {
+            window.location.hash = `#post/${actionTargetPostId}/activity`;
+            return;
+        }
         if (target.closest('.post-mask-alert')) {
             handleShowMaskedPost(target.closest('.post-mask-alert'));
             return;
