@@ -741,6 +741,7 @@
   "postdetail.fetch_failed": "Не удалось загрузить пост.",
   "postdetail.show_more_replies": "Показать ещё (ещё ответов: {count})",
   "postdetail.all_replies_loaded": "Все ответы загружены",
+  "postdetail.all_related_loaded": "Все связанные посты показаны",
   "postdetail.tab_related": "Related",
   "postdetail.tab_latest": "Latest",
   "postdetail.tab_popular": "Popular",

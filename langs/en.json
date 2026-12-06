@@ -1610,6 +1610,7 @@
   "postdetail.fetch_failed": "Failed to load the post.",
   "postdetail.show_more_replies": "Show more ({count} more replies)",
   "postdetail.all_replies_loaded": "All replies loaded",
+  "postdetail.all_related_loaded": "All related posts shown",
   "postdetail.tab_related": "Related",
   "postdetail.tab_latest": "Latest",
   "postdetail.tab_popular": "Popular",

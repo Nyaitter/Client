@@ -741,6 +741,7 @@
   "postdetail.fetch_failed": "Impossibile caricare il post.",
   "postdetail.show_more_replies": "Mostra altro ({count} risposte in più)",
   "postdetail.all_replies_loaded": "Tutte le risposte caricate",
+  "postdetail.all_related_loaded": "Tutti i post correlati mostrati",
   "postdetail.tab_related": "Related",
   "postdetail.tab_latest": "Latest",
   "postdetail.tab_popular": "Popular",

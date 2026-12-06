@@ -724,6 +724,7 @@
   "postdetail.fetch_failed": "📝❌",
   "postdetail.show_more_replies": "👀➕ {count} 💬",
   "postdetail.all_replies_loaded": "💬✅",
+  "postdetail.all_related_loaded": "📰✅",
   "pagination.group_id_required": "🆔👥🙏",
   "pagination.ad_script_failed": "📢💻❌",
   "pagination.ad_label": "📢",

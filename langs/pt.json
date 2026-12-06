@@ -741,6 +741,7 @@
   "postdetail.fetch_failed": "Falha ao carregar a publicação.",
   "postdetail.show_more_replies": "Mostrar mais ({count} respostas a mais)",
   "postdetail.all_replies_loaded": "Todas as respostas carregadas",
+  "postdetail.all_related_loaded": "Todas as publicações relacionadas exibidas",
   "postdetail.tab_related": "Related",
   "postdetail.tab_latest": "Latest",
   "postdetail.tab_popular": "Popular",
