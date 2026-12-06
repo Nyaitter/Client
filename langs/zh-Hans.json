@@ -748,6 +748,7 @@
   "postdetail.show_quotes": "Show quotes",
   "postdetail.reply_prompt": "Post a reply",
   "postdetail.related_empty": "No related posts yet",
+  "postdetail.related_heading": "Related posts",
   "pagination.group_id_required": "需要群组 ID。",
   "pagination.ad_script_failed": "加载广告脚本失败。",
   "pagination.ad_label": "广告",

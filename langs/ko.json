@@ -748,6 +748,7 @@
   "postdetail.show_quotes": "Show quotes",
   "postdetail.reply_prompt": "Post a reply",
   "postdetail.related_empty": "No related posts yet",
+  "postdetail.related_heading": "Related posts",
   "pagination.group_id_required": "그룹 ID가 필요합니다.",
   "pagination.ad_script_failed": "광고 스크립트를 불러올 수 없습니다.",
   "pagination.ad_label": "광고",

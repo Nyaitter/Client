@@ -748,6 +748,7 @@
   "postdetail.show_quotes": "Show quotes",
   "postdetail.reply_prompt": "Post a reply",
   "postdetail.related_empty": "No related posts yet",
+  "postdetail.related_heading": "Related posts",
   "pagination.group_id_required": "Требуется ID группы.",
   "pagination.ad_script_failed": "Не удалось загрузить рекламный скрипт.",
   "pagination.ad_label": "Реклама",

@@ -748,6 +748,7 @@
   "postdetail.show_quotes": "Show quotes",
   "postdetail.reply_prompt": "Post a reply",
   "postdetail.related_empty": "No related posts yet",
+  "postdetail.related_heading": "Related posts",
   "pagination.group_id_required": "يلزم معرّف مجموعة.",
   "pagination.ad_script_failed": "فشل تحميل سكربت الإعلانات.",
   "pagination.ad_label": "إعلان",

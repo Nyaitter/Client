@@ -1615,6 +1615,7 @@
   "postdetail.show_quotes": "引用を表示",
   "postdetail.reply_prompt": "返信をポスト",
   "postdetail.related_empty": "関連ポストはまだありません",
+  "postdetail.related_heading": "関連ポスト",
   "explore.tab_topics": "話題",
   "explore.tab_trending": "トレンド",
   "explore.no_trending": "現在、トレンドのハッシュタグはありません。",

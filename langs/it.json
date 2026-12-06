@@ -748,6 +748,7 @@
   "postdetail.show_quotes": "Show quotes",
   "postdetail.reply_prompt": "Post a reply",
   "postdetail.related_empty": "No related posts yet",
+  "postdetail.related_heading": "Related posts",
   "pagination.group_id_required": "È necessario un ID gruppo.",
   "pagination.ad_script_failed": "Impossibile caricare lo script pubblicitario.",
   "pagination.ad_label": "Annuncio",
