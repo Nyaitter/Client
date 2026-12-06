@@ -419,6 +419,11 @@
 
     async function startApp() {
         loadAppStylesheets();
+        // SDK と依存しない読み込みは並行して始める。
+        const uiReady = loadNyaitterUi();
+        const nyarkdownCssReady = loadNyarkdownCss();
+        const loginReady = loadScript('./login.js');
+        loginReady.catch(() => {});
         return loadNyaitterJs()
             .then(() => {
                 const endpoint = new URL(config.apiEndpoint, window.location.href);
@@ -427,9 +432,7 @@
                 });
                 globalThis.NyaitterClientInstance = client;
             })
-            .then(() => loadNyaitterUi())
-            .then(() => loadNyarkdownCss())
-            .then(() => loadScript('./login.js'))
+            .then(() => Promise.all([uiReady, nyarkdownCssReady, loginReady]))
             .then(() => import('./js/main.js'));
     }
 
