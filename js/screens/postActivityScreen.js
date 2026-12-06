@@ -66,6 +66,36 @@ export async function showPostActivityScreen(postId, initialTab = 'quotes', opti
         );
         const isAuthor = Boolean(summaryData.is_author);
 
+        let summaryDiv = contentDiv.querySelector('.post-activity-impressions');
+        let tabsDiv = contentDiv.querySelector('.post-activity-tabs');
+        if (!summaryDiv || !tabsDiv) {
+            contentDiv.innerHTML = '';
+            summaryDiv = document.createElement('div');
+            summaryDiv.className = 'post-activity-impressions';
+            tabsDiv = document.createElement('div');
+            tabsDiv.className = 'post-activity-tabs';
+            contentDiv.append(summaryDiv, tabsDiv);
+        }
+        const impressions = summaryData.impressions || {};
+        const impressionItems = [
+            [t('activity.reach'), Number(impressions.view) || 0],
+            [t('activity.reaction_users'), Number(impressions.reaction) || 0],
+            [t('activity.detail_view_users'), Number(impressions.detail) || 0],
+            [t('activity.impressions'), Number(impressions.raw) || 0],
+        ];
+        summaryDiv.innerHTML = `
+            <div class="post-activity-impressions-main">
+                <span class="post-activity-impressions-value">${Math.round(Number(impressions.average) || 0)}</span>
+                <span class="post-activity-impressions-label">${escapeHTML(t('activity.average_engagement'))}</span>
+            </div>
+            <div class="post-activity-impressions-breakdown">
+                ${impressionItems.map(([label, value]) => `
+                    <div class="post-activity-impressions-item">
+                        <span class="post-activity-impressions-value">${value}</span>
+                        <span class="post-activity-impressions-label">${escapeHTML(label)}</span>
+                    </div>`).join('')}
+            </div>`;
+
         const tabs = [
             {
                 key: 'quotes',
@@ -125,7 +155,7 @@ export async function showPostActivityScreen(postId, initialTab = 'quotes', opti
             targetTab = 'quotes';
         }
 
-        await setupTabbedListView(contentDiv, {
+        await setupTabbedListView(tabsDiv, {
             routeHash: `#post/${normalizedPostId}/activity`,
             cacheKey: baseCacheKey,
             initialTab: targetTab,

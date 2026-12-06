@@ -82,3 +82,8 @@ export function normalizeLargePostDisplay(value) {
     if (value === 'shrink') return 'shrink';
     return 'clamp';
 }
+
+export function normalizePostActionLayout(value) {
+    if (value === 'legacy') return 'legacy';
+    return 'standard';
+}
