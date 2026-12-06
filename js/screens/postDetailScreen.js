@@ -9,6 +9,7 @@ import {
     getScreenDataCache,
     setScreenDataCache,
     deleteScreenDataCache,
+    screenDataCaches,
 } from '../modules/cache.js';
 import {
     renderPost,
@@ -22,7 +23,13 @@ import {
     getActionCount,
 } from '../modules/posts.js';
 import { getMarkdownEditorValue, autoResizeMarkdownEditor } from '../modules/editor.js';
-import { getScrollRouteKey, getSavedScrollPositions, scrollWindowTo } from '../modules/scroll.js';
+import {
+    getScrollRouteKey,
+    getSavedScrollPositions,
+    scrollWindowTo,
+    clearSavedScrollPosition,
+    isHistoryTraversalNavigation,
+} from '../modules/scroll.js';
 import { createViewportObserver, positionElementRelativeToAnchor } from '../utils/viewport.js';
 import { showLoading, escapeHTML, getUserIconUrl } from '../utils/helpers.js';
 import { showScreenCompat, onScreenCleanup } from '../screenManager.js';
@@ -304,27 +311,53 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
         let isLoadingList = false;
         let listGeneration = 0;
 
+        // 取得済みのページはキャッシュに残し、画面を開き直しても読み直さない。
+        const listPageCacheKey = (kind, offset) =>
+            kind === 'replies'
+                ? `${postDetailCacheKey}:list:replies:${activeMode}:${offset}`
+                : `${postDetailCacheKey}:list:related:${offset}`;
+        const clearListPageCaches = () => {
+            const prefix = `${postDetailCacheKey}:list:`;
+            for (const key of [...screenDataCaches.keys()]) {
+                if (key.startsWith(prefix)) deleteScreenDataCache(key);
+            }
+        };
+
         async function fetchRepliesPage(offset) {
+            const cacheKey = listPageCacheKey('replies', offset);
+            if (!forceRefresh) {
+                const cachedPage = getScreenDataCache(cacheKey);
+                if (cachedPage) return cachedPage;
+            }
             const payload = await globalThis.NyaitterClientInstance.posts.getReplies(normalizedPostId, {
                 limit: LIST_PER_PAGE,
                 offset,
                 order: activeMode,
             });
-            return {
+            const page = {
                 posts: Array.isArray(payload?.replies) ? payload.replies : [],
                 hasMore: Boolean(payload?.has_more),
             };
+            setScreenDataCache(cacheKey, page);
+            return page;
         }
 
         async function fetchRelatedPage(offset) {
+            const cacheKey = listPageCacheKey('related', offset);
+            if (!forceRefresh) {
+                const cachedPage = getScreenDataCache(cacheKey);
+                if (cachedPage) return cachedPage;
+            }
             const payload = await globalThis.NyaitterClientInstance.posts.getRelated(normalizedPostId, {
                 limit: LIST_PER_PAGE,
                 offset,
             });
-            return {
+            const page = {
                 posts: Array.isArray(payload?.posts) ? payload.posts : [],
                 hasMore: Boolean(payload?.has_more),
             };
+            setScreenDataCache(cacheKey, page);
+            return page;
         }
 
         async function renderListPost(post, isReply) {
@@ -514,6 +547,10 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             { rootMargin: '300px' },
         );
         listObserver.observe(trigger);
+        onScreenCleanup(() => {
+            listGeneration += 1;
+            listObserver.disconnect();
+        });
 
         // ── 詳細画面の返信コンポーザー ─────────────────
         // 初期状態は簡略表示で、押すと投稿フォームと同じコンポーザーへ広がる。
@@ -717,6 +754,8 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
 
             attachPostFormListeners(replyContainer, async ({ replyTargetId }) => {
                 if (replyTargetId !== normalizedPostId) return;
+                // 自分の返信が増えるとページの並びが変わるため、取得済みページは破棄する。
+                clearListPageCaches();
                 if (!pendingReplyScheduled) {
                     await insertSubmittedReply();
                 }
@@ -747,9 +786,16 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             });
         }
 
-        const savedDetailPosition =
-            getSavedScrollPositions().get(getScrollRouteKey());
-        const savedDetailY = Number(savedDetailPosition);
+        // 保存位置を使うのは戻る・進むで戻ってきたときだけ。新規に開くときは
+        // 前回の位置を持ち越さず、初期位置から始める。
+        const detailRouteKey = getScrollRouteKey();
+        const isReturnToDetail = isHistoryTraversalNavigation();
+        if (!isReturnToDetail) {
+            clearSavedScrollPosition(detailRouteKey);
+        }
+        const savedDetailY = isReturnToDetail
+            ? Number(getSavedScrollPositions().get(detailRouteKey))
+            : 0;
         const hasSavedScroll = Number.isFinite(savedDetailY) && savedDetailY > 0;
         const restoreTargetY = hasSavedScroll ? savedDetailY : 0;
 

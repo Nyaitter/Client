@@ -10,6 +10,55 @@ let savedScrollMemory = new Map();
 let scrollRestoreInProgress = false;
 let lastObservedScrollY = null;
 let activeScrollHash = null;
+let navigationIsTraversal = false;
+let currentEntrySeq = null;
+let navSeqCounter = 0;
+try {
+    navSeqCounter = Number(sessionStorage.getItem('nyaitter_nav_seq')) || 0;
+} catch (_) {}
+
+// 履歴エントリに連番を付け、今いるエントリと違うエントリへ移ったときだけ
+// 「戻る・進むで戻ってきた」とみなす。ハッシュの代入でも popstate が発火する
+// 環境があるため、popstate では判定しない。
+function updateNavigationKind() {
+    let entrySeq = null;
+    try {
+        const state = window.history.state;
+        if (state && Number.isInteger(state.__nyaitterNavSeq)) {
+            entrySeq = state.__nyaitterNavSeq;
+        }
+    } catch (_) {}
+    if (entrySeq === null) {
+        navSeqCounter += 1;
+        try {
+            sessionStorage.setItem('nyaitter_nav_seq', String(navSeqCounter));
+        } catch (_) {}
+        try {
+            window.history.replaceState(
+                { ...(window.history.state || {}), __nyaitterNavSeq: navSeqCounter },
+                '',
+            );
+            entrySeq = navSeqCounter;
+        } catch (_) {}
+        navigationIsTraversal = false;
+        currentEntrySeq = entrySeq;
+        return;
+    }
+    if (entrySeq > navSeqCounter) {
+        navSeqCounter = entrySeq;
+        try {
+            sessionStorage.setItem('nyaitter_nav_seq', String(navSeqCounter));
+        } catch (_) {}
+    }
+    if (currentEntrySeq === null) {
+        // ページ読み込み直後は、今いるエントリを基準にする。
+        currentEntrySeq = entrySeq;
+        navigationIsTraversal = false;
+        return;
+    }
+    navigationIsTraversal = entrySeq !== currentEntrySeq;
+    currentEntrySeq = entrySeq;
+}
 
 // 現在の画面を一番上までスクロールする。ウィンドウがスクロールしている画面では
 // ウィンドウを、固定レイアウトの画面では画面内のスクロール領域を対象にする。
@@ -212,6 +261,7 @@ export function scheduleScrollPositionSave() {
 export function beginScrollRouteTransition() {
     scrollRestoreVersion += 1;
     scrollRestoreInProgress = false;
+    updateNavigationKind();
     // hashchange runs after the browser may reset scrollY to 0. Do not let
     // that navigation reset erase the outgoing route's previously saved position.
     if (activeScrollRouteKey) {
@@ -344,6 +394,10 @@ export function restoreScrollPosition(targetRouteKey = null) {
     };
 
     tryScroll();
+}
+
+export function isHistoryTraversalNavigation() {
+    return navigationIsTraversal;
 }
 
 // ユーザーがスクロールした際にリアルタイムで最新位置をデバウンス保存
