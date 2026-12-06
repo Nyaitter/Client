@@ -1489,6 +1489,8 @@
   "notification.suffix_reposted": " a republié votre publication.",
   "notification.suffix_mentioned": " vous a mentionné.",
   "notification.suffix_liked": " a aimé votre publication.",
+  "notification.liked_by_two": "{a} et {b} ont aimé votre publication.",
+  "notification.liked_by_many": "{a}, {b} et {count} autres personnes ont aimé votre publication.",
   "notification.suffix_starred": " a ajouté votre publication aux favoris.",
   "notification.suffix_followed": " vous suit désormais.",
   "notification.suffix_dm_received": " vous a envoyé un message privé.",

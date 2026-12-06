@@ -1489,6 +1489,8 @@
   "notification.suffix_reposted": " أعاد نشر منشورك.",
   "notification.suffix_mentioned": " ذكرك.",
   "notification.suffix_liked": " أعجب بمنشورك.",
+  "notification.liked_by_two": "أعجب {a} و{b} بمنشورك.",
+  "notification.liked_by_many": "أعجب {a} و{b} و{count} آخرون بمنشورك.",
   "notification.suffix_starred": " أضاف منشورك إلى المفضلة.",
   "notification.suffix_followed": " تابعك.",
   "notification.suffix_dm_received": " أرسل إليك DM.",

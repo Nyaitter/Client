@@ -1317,6 +1317,8 @@
   "notification.suffix_reposted": " 轉發了你的帖子。",
   "notification.suffix_mentioned": " 提到了你。",
   "notification.suffix_liked": " 點讚了你的帖子。",
+  "notification.liked_by_two": "{a} 和 {b} 點讚了你的帖子。",
+  "notification.liked_by_many": "{a}、{b} 和其他 {count} 人點讚了你的帖子。",
   "notification.suffix_starred": " 將你的帖子新增到收藏。",
   "notification.suffix_followed": " 關注了你。",
   "notification.suffix_dm_received": " 給你傳送了私信。",
