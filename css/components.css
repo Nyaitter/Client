@@ -1922,6 +1922,10 @@ span.poll-attachment-preview {
     background: none;
 }
 
+.post-detail-tab-bar .post-detail-quotes-button {
+    margin-left: auto;
+}
+
 .post-detail-mode-button-icon {
     display: inline-flex;
     width: 1rem;
