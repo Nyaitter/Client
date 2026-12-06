@@ -14,6 +14,7 @@ import {
     updateRealtimeTimelineIndicator,
     clearRealtimeTimelineUpdate,
     timelineStreamForTab,
+    timelineSubscribeStreamForTab,
     getPendingRealtimeTimelinePostIds,
     removePendingRealtimeTimelinePostIds,
     savePostPageCache,
@@ -29,7 +30,7 @@ import {
     filterBlockedPosts,
     ensureMentionedUsersCached,
 } from '../modules/posts.js';
-import { setupTimelinePullToRefresh } from '../modules/theme.js';
+import { setupTimelinePullToRefresh, getPostsPerPage } from '../modules/theme.js';
 import { loadPostsWithPagination } from '../modules/pagination.js';
 import { showLoading } from '../utils/helpers.js';
 import { positionElementRelativeToAnchor } from '../utils/viewport.js';
@@ -238,7 +239,7 @@ export async function switchTimelineTab(
             ?.textContent?.trim()
         : '';
     syncPostFormDestinationWithTimeline(DOM.postFormContainer, groupId, groupName);
-    setRealtimeTimelineStream(timelineStreamForTab(tab));
+    setRealtimeTimelineStream(timelineSubscribeStreamForTab(tab));
     clearRealtimeTimelineUpdate(tab);
 
     if (getPostLoadObserver()) getPostLoadObserver().disconnect();
@@ -392,11 +393,62 @@ export function handleRealtimeTimelinePost(stream) {
 }
 
 export async function applyPendingRealtimeTimelinePosts() {
+    if (getCurrentTimelineTab() === 'foryou') {
+        const refreshed = await refreshForyouHead({ scrollToTop: true });
+        if (refreshed) return;
+    }
     const inserted = await insertPendingRealtimeTimelinePosts({ scrollToTop: true });
     if (!inserted) {
         clearRealtimeTimelineUpdate();
         await switchTimelineTab(getCurrentTimelineTab(), { forceRefresh: true, resetScroll: true });
     }
+}
+
+// posts は表示したい順（先頭が一番上）。表示済みのポストは動かさず、
+// まだ表示されていないものだけを先頭側へ差し込む。
+async function insertPostsAtTimelineTop(posts, { scrollToTop = false } = {}) {
+    const container = DOM.timeline;
+    if (!container || !Array.isArray(posts) || posts.length === 0) return 0;
+    if (!container._renderedPostIds) container._renderedPostIds = new Set();
+    const renderedIds = container._renderedPostIds;
+    const freshPosts = posts.filter((post) => {
+        const id = Number(post.id);
+        return !renderedIds.has(id) && !container.querySelector(`.post[data-post-id="${id}"]`);
+    });
+    if (freshPosts.length === 0) return 0;
+
+    await ensureMentionedUsersCached(freshPosts.map((post) => post.content));
+    const elements = [];
+    for (const post of freshPosts) {
+        const element = await renderPost(post, post.author, {
+            userCache: getAllUsersCache(),
+            metricsPromise: Promise.resolve(),
+            clampHeight: true,
+        });
+        if (element) elements.push(element);
+    }
+    if (elements.length === 0) return 0;
+
+    const scrollYBefore = window.scrollY;
+    const heightBefore = document.documentElement.scrollHeight;
+    const fragment = document.createDocumentFragment();
+    // 逆順に先頭へ入れていくと、元の順序のまま先頭に並ぶ。
+    for (const element of [...elements].reverse()) fragment.prepend(element);
+    const firstPost = container.querySelector('.post');
+    const trigger = container.querySelector('.load-more-trigger');
+    if (firstPost) container.insertBefore(fragment, firstPost);
+    else if (trigger) container.insertBefore(fragment, trigger);
+    else container.appendChild(fragment);
+    for (const element of elements) finalizePostSizes(element);
+    freshPosts.forEach((post) => renderedIds.add(Number(post.id)));
+    prependPostsToTimelinePageCache(freshPosts);
+    if (scrollToTop) {
+        window.scrollTo({ top: 0, behavior: 'auto' });
+    } else if (scrollYBefore > 0) {
+        const addedHeight = document.documentElement.scrollHeight - heightBefore;
+        if (addedHeight > 0) window.scrollBy(0, addedHeight);
+    }
+    return freshPosts.length;
 }
 
 async function insertPendingRealtimeTimelinePosts({ scrollToTop = false } = {}) {
@@ -410,8 +462,7 @@ async function insertPendingRealtimeTimelinePosts({ scrollToTop = false } = {}) 
         return true;
     }
     if (realtimeInsertInFlight) return true;
-    const container = DOM.timeline;
-    if (!container) return false;
+    if (!DOM.timeline) return false;
 
     realtimeInsertInFlight = true;
     try {
@@ -436,50 +487,78 @@ async function insertPendingRealtimeTimelinePosts({ scrollToTop = false } = {}) 
         // 保留キューは新しい順。取得結果をその順に並べ直す。
         const order = new Map(pendingIds.map((id, index) => [Number(id), index]));
         visible.sort((a, b) => (order.get(Number(a.id)) ?? 0) - (order.get(Number(b.id)) ?? 0));
-
-        if (!container._renderedPostIds) container._renderedPostIds = new Set();
-        const renderedIds = container._renderedPostIds;
-        const freshPosts = visible.filter((post) => {
-            const id = Number(post.id);
-            return !renderedIds.has(id) && !container.querySelector(`.post[data-post-id="${id}"]`);
-        });
-        if (freshPosts.length > 0) {
-            await ensureMentionedUsersCached(freshPosts.map((post) => post.content));
-            const elements = [];
-            for (const post of freshPosts) {
-                const element = await renderPost(post, post.author, {
-                    userCache: getAllUsersCache(),
-                    metricsPromise: Promise.resolve(),
-                    clampHeight: true,
-                });
-                if (element) elements.push(element);
-            }
-            if (elements.length > 0) {
-                const scrollYBefore = window.scrollY;
-                const heightBefore = document.documentElement.scrollHeight;
-                const fragment = document.createDocumentFragment();
-                // 古い順に先頭へ入れていくと、最後に一番新しいものが先頭に来る。
-                for (const element of [...elements].reverse()) fragment.prepend(element);
-                const firstPost = container.querySelector('.post');
-                const trigger = container.querySelector('.load-more-trigger');
-                if (firstPost) container.insertBefore(fragment, firstPost);
-                else if (trigger) container.insertBefore(fragment, trigger);
-                else container.appendChild(fragment);
-                for (const element of elements) finalizePostSizes(element);
-                freshPosts.forEach((post) => renderedIds.add(Number(post.id)));
-                prependPostsToTimelinePageCache(freshPosts);
-                if (scrollToTop) {
-                    window.scrollTo({ top: 0, behavior: 'auto' });
-                } else if (scrollYBefore > 0) {
-                    const addedHeight = document.documentElement.scrollHeight - heightBefore;
-                    if (addedHeight > 0) window.scrollBy(0, addedHeight);
-                }
-            }
-        }
+        await insertPostsAtTimelineTop(visible, { scrollToTop });
         removePendingRealtimeTimelinePostIds(stream, pendingIds);
         return true;
     } finally {
         realtimeInsertInFlight = false;
+    }
+}
+
+// ── おすすめのリアルタイム更新 ──────────────────────────────────────────
+// 合図が来たら先頭だけを取り直し、表示中の先頭より上にある新しい分だけを
+// 差し込む。並び全体は入れ替えない。再計算は間引いて連続で走らせない。
+
+const FORYOU_HEAD_THROTTLE_MS = 15000;
+let foryouHeadLastRunAt = 0;
+let foryouHeadTimer = null;
+let foryouHeadInFlight = false;
+
+export function handleRealtimeForyouSignal() {
+    if (getCurrentTimelineTab() !== 'foryou') return;
+    if ((window.location.hash || '#') !== '#') return;
+    if (window.scrollY > window.innerHeight) {
+        updateRealtimeTimelineIndicator();
+        return;
+    }
+    if (foryouHeadTimer) return;
+    const waitMs = Math.max(0, FORYOU_HEAD_THROTTLE_MS - (Date.now() - foryouHeadLastRunAt));
+    foryouHeadTimer = setTimeout(() => {
+        foryouHeadTimer = null;
+        void refreshForyouHead({ scrollToTop: false });
+    }, waitMs);
+}
+
+async function refreshForyouHead({ scrollToTop = false } = {}) {
+    if (getCurrentTimelineTab() !== 'foryou') return false;
+    if (!scrollToTop && window.scrollY > window.innerHeight) {
+        updateRealtimeTimelineIndicator();
+        return true;
+    }
+    if (foryouHeadInFlight || realtimeInsertInFlight) return true;
+    const container = DOM.timeline;
+    if (!container) return false;
+
+    foryouHeadInFlight = true;
+    foryouHeadLastRunAt = Date.now();
+    try {
+        let data;
+        try {
+            data = await globalThis.NyaitterClientInstance.posts.getPage({
+                mode: 'recommended',
+                limit: getPostsPerPage(),
+                offset: 0,
+            });
+        } catch (_) {
+            return false;
+        }
+        const head = Array.isArray(data?.posts) ? data.posts : [];
+        for (const user of data?.context?.users || []) cacheUser(user);
+        const visible = filterBlockedPosts(head);
+        // 表示中の先頭より上にある分だけが新しいポスト。表示済みは動かさない。
+        const firstDisplayedId = Number(container.querySelector('.post[data-post-id]')?.dataset.postId);
+        const newHeadPosts = [];
+        for (const post of visible) {
+            if (Number(post.id) === firstDisplayedId) break;
+            if (container.querySelector(`.post[data-post-id="${Number(post.id)}"]`)) continue;
+            newHeadPosts.push(post);
+        }
+        await insertPostsAtTimelineTop(newHeadPosts, { scrollToTop });
+        clearRealtimeTimelineUpdate('foryou');
+        if (scrollToTop) window.scrollTo({ top: 0, behavior: 'auto' });
+        return true;
+    } finally {
+        foryouHeadInFlight = false;
     }
 }
 

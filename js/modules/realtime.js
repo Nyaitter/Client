@@ -84,6 +84,7 @@ import { isDataSaverEnabled } from './theme.js';
 import {
     invalidateDmCaches,
     queueRealtimeTimelineUpdate,
+    markRealtimeForyouNewArrival,
 } from './cache.js';
 import { appendRealtimeDmMessage, updateRealtimeDmMessage } from './dm.js';
 import { updateNavAndSidebars } from './sidebar.js';
@@ -352,6 +353,16 @@ export function handleRealtimeEvent(event) {
         void loadPostsModule()
             .then((module) => module.refreshDisplayedPost?.(event.post_id))
             .catch(() => {});
+        return;
+    }
+
+    if (event.type === 'timeline_new') {
+        if (event.stream === 'foryou' && Number(event.author_id) !== Number(user.id)) {
+            markRealtimeForyouNewArrival();
+            void loadTimelineScreenModule()
+                .then((module) => module.handleRealtimeForyouSignal?.())
+                .catch(() => {});
+        }
         return;
     }
 
