@@ -404,6 +404,55 @@ export async function applyPendingRealtimeTimelinePosts() {
     }
 }
 
+// 差し込んだポストの高さが画像の読み込みなどで後から変わっても、
+// 見ていたポストの表示位置がずれないよう、アンカーの位置を基準に補正し続ける。
+let realtimeAnchorSession = null;
+const realtimeAnchorWatched = new Set();
+
+function stopRealtimeAnchorSession() {
+    if (!realtimeAnchorSession) return;
+    realtimeAnchorSession.observer.disconnect();
+    clearTimeout(realtimeAnchorSession.timeoutId);
+    realtimeAnchorSession = null;
+    realtimeAnchorWatched.clear();
+}
+
+function correctRealtimeAnchor(session) {
+    const anchor = session.anchor;
+    if (!anchor.isConnected) {
+        if (realtimeAnchorSession === session) stopRealtimeAnchorSession();
+        return;
+    }
+    const delta = anchor.getBoundingClientRect().top - session.anchorTop;
+    if (Math.abs(delta) < 0.5) {
+        session.expectedScrollY = window.scrollY;
+        return;
+    }
+    // 補正以外でスクロール位置が動いていたら、利用者の操作を優先して追随を終える。
+    if (session.expectedScrollY !== null && Math.abs(window.scrollY - session.expectedScrollY) > 1) {
+        if (realtimeAnchorSession === session) stopRealtimeAnchorSession();
+        return;
+    }
+    window.scrollBy(0, delta);
+    session.expectedScrollY = window.scrollY;
+}
+
+function startRealtimeAnchorSession(anchor, anchorTop, elements) {
+    const carried = [...realtimeAnchorWatched].filter((element) => element.isConnected);
+    stopRealtimeAnchorSession();
+    const session = { anchor, anchorTop, expectedScrollY: null, observer: null, timeoutId: null };
+    realtimeAnchorSession = session;
+    correctRealtimeAnchor(session);
+    session.observer = new ResizeObserver(() => correctRealtimeAnchor(session));
+    for (const element of [...carried, ...elements]) {
+        realtimeAnchorWatched.add(element);
+        session.observer.observe(element);
+    }
+    session.timeoutId = setTimeout(() => {
+        if (realtimeAnchorSession === session) stopRealtimeAnchorSession();
+    }, 10000);
+}
+
 // posts は表示したい順（先頭が一番上）。表示済みのポストは動かさず、
 // まだ表示されていないものだけを先頭側へ差し込む。
 async function insertPostsAtTimelineTop(posts, { scrollToTop = false } = {}) {
@@ -435,7 +484,19 @@ async function insertPostsAtTimelineTop(posts, { scrollToTop = false } = {}) {
     });
 
     const scrollYBefore = window.scrollY;
-    const heightBefore = document.documentElement.scrollHeight;
+    // 差し込み前に、画面の上端にかかっているポストをアンカーとして記録する。
+    let anchor = null;
+    let anchorTop = 0;
+    if (!scrollToTop && scrollYBefore > 0) {
+        for (const postEl of container.querySelectorAll('.post')) {
+            const rect = postEl.getBoundingClientRect();
+            if (rect.bottom > 0) {
+                anchor = postEl;
+                anchorTop = rect.top;
+                break;
+            }
+        }
+    }
     const fragment = document.createDocumentFragment();
     // 逆順に先頭へ入れていくと、元の順序のまま先頭に並ぶ。
     for (const element of [...elements].reverse()) fragment.prepend(element);
@@ -448,10 +509,12 @@ async function insertPostsAtTimelineTop(posts, { scrollToTop = false } = {}) {
     freshPosts.forEach((post) => renderedIds.add(Number(post.id)));
     prependPostsToTimelinePageCache(freshPosts);
     if (scrollToTop) {
+        stopRealtimeAnchorSession();
         window.scrollTo({ top: 0, behavior: 'smooth' });
-    } else if (scrollYBefore > 0) {
-        const addedHeight = document.documentElement.scrollHeight - heightBefore;
-        if (addedHeight > 0) window.scrollBy(0, addedHeight);
+    } else if (anchor) {
+        startRealtimeAnchorSession(anchor, anchorTop, elements);
+    } else {
+        stopRealtimeAnchorSession();
     }
     return freshPosts.length;
 }
