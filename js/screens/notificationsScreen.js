@@ -492,7 +492,7 @@ function bindNotificationSwipe(notice, main) {
         setTimeout(() => main.classList.remove('notification-item-settling'), 250);
         const notificationId = notice.dataset.notificationId;
         if (dx >= NOTIFICATION_SWIPE_THRESHOLD) {
-            void markNotificationItemAsRead(notificationId);
+            void markNotificationItemAsRead(notificationId, notice);
         } else if (dx <= -NOTIFICATION_SWIPE_THRESHOLD) {
             void deleteNotificationItem(notificationId, notice);
         }
