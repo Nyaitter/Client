@@ -322,7 +322,7 @@
     "nap_modules/nyaitter/nyarkdown/version-manifest.json": "9690dde05fa4c3331c9fddb467b497e645669d7ece5f3de129426c4d9aeb3082",
     "pwa-icon-192.png": "7f02fd021a45c4d1422de756544c87247ebc3d8848815eb71e0425e741bba67e",
     "pwa-icon-512.png": "d5ae8afadd91511f9b2ae95369443536e78c82dae776115027a89240ca66867a",
-    "sw.js": "60a0ca04af0b191580cb4fb4573269e2abf27145fa52545154e9ff683ba8f647"
+    "sw.js": "971afe6df33c5e870d650b47a7bac05cad850400672ad392610a5f19df7ebe84"
   },
   "libraries": {},
   "externals": {

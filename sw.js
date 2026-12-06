@@ -211,8 +211,6 @@ self.addEventListener('message', (event) => {
     event.waitUntil((async () => {
       let ok = true;
       try {
-        await caches.delete(CACHE_NAME);
-        cachePromise = null;
         await cacheAppShell();
         await self.skipWaiting();
       } catch (_) {
@@ -225,19 +223,8 @@ self.addEventListener('message', (event) => {
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
-    // 版名ではなく、更新のたびにキャッシュを破棄して作り直す。
-    // 古いHTML/CSS/JSが混在して画面が崩れるのを防ぐ。
-    // CacheStorage が使えない/拒否/容量不足で delete が reject しても、
-    // 古い SW に固定されないよう install を失敗させてはならない。
-    try {
-      await caches.delete(CACHE_NAME);
-      // 破棄できたときだけハンドルを捨て、次回 openAssetCache で作り直す。
-      // (削除に失敗した場合は既存キャッシュが有効なためハンドルを保持する)
-      cachePromise = null;
-    } catch (_) {
-      // パージ失敗を握りつぶし、activation を妨げない。
-    }
-
+    // シェルは新しい内容で上書きし、シェルに無いエントリだけを消す。
+    // 先に消してから取り直すと、取得に失敗したときにシェルが空になる。
     // 再キャッシュは allSettled で個別失敗を吸収済み。想定外の throw もここで吸収する。
     try {
       const cache = await openAssetCache();
@@ -246,12 +233,17 @@ self.addEventListener('install', (event) => {
           const response = await fetch(path);
           if (isCacheableStaticResponse(response)) await cache.put(path, response);
         }));
+        const shellUrls = new Set(APP_SHELL);
+        const entries = await cache.keys();
+        await Promise.allSettled(entries
+          .filter((request) => !shellUrls.has(request.url))
+          .map((request) => cache.delete(request)));
       }
     } catch (_) {
       // 再キャッシュ失敗でも activation は妨げない。
     }
 
-    // パージ/再キャッシュの成否に関わらず、必ず skipWaiting を試みる。
+    // 再キャッシュの成否に関わらず、必ず skipWaiting を試みる。
     try {
       await self.skipWaiting();
     } catch (_) {
@@ -298,6 +290,72 @@ async function recordVersionId(versionId) {
   } catch (_) {}
 }
 
+// 対象版のファイルを CDN から取得して対象版のキャッシュへ入れる。
+// 版マニフェストのハッシュと照合し、合わないものは入れない。
+const VERSION_FILE_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.webp': 'image/webp',
+  '.ico': 'image/x-icon',
+  '.wasm': 'application/wasm',
+  '.gz': 'application/gzip',
+};
+
+function versionFileType(filePath) {
+  const dot = filePath.lastIndexOf('.');
+  const ext = dot >= 0 ? filePath.slice(dot).toLowerCase() : '';
+  return VERSION_FILE_TYPES[ext] || 'application/octet-stream';
+}
+
+async function fetchVersionFile(source, versionId, cacheName, relative) {
+  try {
+    const cache = await caches.open(cacheName);
+    let expected = null;
+    const storedManifest = await cache.match('version-manifest.json');
+    if (storedManifest) {
+      try {
+        expected = (await storedManifest.json())?.files?.[relative] || null;
+      } catch (_) {}
+    }
+    if (!expected) {
+      const manifestResponse = await fetch(`${NAP_CDN_BASE}/${source}/${versionId}/version-manifest.json`);
+      if (!manifestResponse || !manifestResponse.ok) return null;
+      const manifestText = await manifestResponse.text();
+      let manifest = null;
+      try {
+        manifest = JSON.parse(manifestText);
+      } catch (_) {
+        return null;
+      }
+      expected = manifest?.files?.[relative] || null;
+      if (!expected) return null;
+      await cache.put('version-manifest.json', new Response(manifestText, {
+        headers: { 'Content-Type': 'application/json; charset=utf-8' },
+      }));
+    }
+    const response = await fetch(`${NAP_CDN_BASE}/${source}/${versionId}/${relative}`);
+    if (!response || !response.ok) return null;
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    const digest = await crypto.subtle.digest('SHA-256', bytes);
+    const actual = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+    if (actual !== expected) return null;
+    const filled = new Response(bytes, { headers: { 'Content-Type': versionFileType(relative) } });
+    await cache.put(relative, filled.clone());
+    return filled;
+  } catch (_) {
+    return null;
+  }
+}
+
 async function matchNapVersionResponse(url, isNavigate) {
   try {
     const keys = await caches.keys();
@@ -322,25 +380,48 @@ async function matchNapVersionResponse(url, isNavigate) {
       ]);
       source = String(self.NyaitterClientConfig?.clientNap || '').trim().toLowerCase();
     } catch (_) {}
-    let name = null;
     const recorded = await readRecordedVersionId();
+    // 配信対象は、記録された版か、有効化済みの版が1つだけ残っている場合のその版。
+    // それ以外で別版のキャッシュは配信せず、記録も書き換えない。
+    let targetName = null;
+    let targetId = '';
     if (recorded && source) {
-      const recordedName = `nap-page:${source}:${recorded}`;
-      if (keys.includes(recordedName)) name = recordedName;
+      const exactName = `nap-page:${source}:${recorded}`;
+      if (keys.includes(exactName)) {
+        targetName = exactName;
+        targetId = recorded;
+      }
     }
-    if (!name && recorded) {
-      name = keys.find((key) => key.startsWith('nap-page:') && key.endsWith(`:${recorded}`)) || null;
+    if (!targetName && recorded) {
+      const found = keys.find((key) => key.startsWith('nap-page:') && key.endsWith(`:${recorded}`));
+      if (found) {
+        targetName = found;
+        targetId = recorded;
+      }
     }
-    if (!name && source) name = keys.find((key) => key.startsWith(`nap-page:${source}:`)) || null;
-    if (!name) name = keys.find((key) => key.startsWith('nap-page:'));
-    if (!name) return null;
-    const cache = await caches.open(name);
+    if (!targetName) {
+      const prefix = source ? `nap-page:${source}:` : 'nap-page:';
+      const candidates = keys.filter((key) => key.startsWith(prefix));
+      if (candidates.length === 1) {
+        targetName = candidates[0];
+        targetId = targetName.slice(targetName.lastIndexOf(':') + 1);
+      } else if (recorded && source) {
+        targetName = `nap-page:${source}:${recorded}`;
+        targetId = recorded;
+      }
+    }
+    if (!targetName) return null;
+    const cache = await caches.open(targetName);
     const response = (await cache.match(relative)) || null;
     if (response) {
-      const servedId = name.slice(name.lastIndexOf(':') + 1);
-      if (servedId && servedId !== recorded) await recordVersionId(servedId);
+      if (targetId && targetId !== recorded) await recordVersionId(targetId);
+      return response;
     }
-    return response;
+    // 対象版のキャッシュに無いファイルは、対象版のものを CDN から取得して補う。
+    if (!source || !targetId) return null;
+    const filled = await fetchVersionFile(source, targetId, targetName, relative);
+    if (filled && targetId !== recorded) await recordVersionId(targetId);
+    return filled;
   } catch (_) {
     return null;
   }
