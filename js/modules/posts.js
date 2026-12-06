@@ -1391,12 +1391,16 @@ export function createPostFormHTML(isModal = false) {
                 ${isModal ? '<div id="quoting-preview-container"></div>' : ''}
                 <div class="post-form-actions">
                     <div class="post-form-tools-row">
-                        <button type="button" class="attachment-button" title="${t('composer.attach')}" aria-label="${t('composer.attach')}">
-                            ${ICONS.attachment}
-                        </button>
-                        <button type="button" class="post-poll-button" title="${t('composer.poll')}" aria-label="${t('composer.poll')}">
-                            ${ICONS.poll}
-                        </button>
+                        <div class="post-attach-pill">
+                            <button type="button" class="attachment-button" title="${t('composer.attach')}" aria-label="${t('composer.attach')}" aria-expanded="false">
+                                ${ICONS.attachment}
+                            </button>
+                            <span class="post-attach-pill-reveal">
+                                <button type="button" class="post-poll-button" title="${t('composer.poll')}" aria-label="${t('composer.poll')}" tabindex="-1">
+                                    ${ICONS.poll}
+                                </button>
+                            </span>
+                        </div>
                         <button type="button" class="emoji-pic-button" title="${t('composer.emoji')}" aria-label="${t('composer.emoji')}">
                             ${ICONS.emoji}
                         </button>
@@ -1581,6 +1585,7 @@ function togglePostScheduleMenu(container) {
     closePostReplyControlMenu(container);
     closePostMaskMenu(container);
     closePostAccountMenu(container);
+    closePostAttachPill(container);
     const willOpen = menu.classList.contains('hidden');
     if (!willOpen) {
         closePostScheduleMenu(container);
@@ -1810,6 +1815,7 @@ function togglePostMaskMenu(container) {
     closePostGroupMenu(container);
     closePostReplyControlMenu(container);
     closePostAccountMenu(container);
+    closePostAttachPill(container);
     const willOpen = menu.classList.contains('hidden');
     if (willOpen) {
         renderPostMaskMenu(container);
@@ -1832,6 +1838,7 @@ function togglePostReplyControlMenu(container) {
     closePostGroupMenu(container);
     closePostMaskMenu(container);
     closePostAccountMenu(container);
+    closePostAttachPill(container);
     const willOpen = menu.classList.contains('hidden');
     if (willOpen) {
         renderPostReplyControlMenu(container);
@@ -2054,6 +2061,7 @@ async function openPostGroupMenu(container) {
     closePostReplyControlMenu(container);
     closePostMaskMenu(container);
     closePostAccountMenu(container);
+    closePostAttachPill(container);
     const postingAccountVersion = Number(container._postingAccountVersion || 0);
     menu.classList.remove('hidden');
     button.setAttribute('aria-expanded', 'true');
@@ -2678,6 +2686,45 @@ function setupComposerAttach(container, editor) {
     syncAttachTray(container, editor);
 }
 
+function closePostAttachPill(container) {
+    if (container?._postAttachPillOutsideHandler) {
+        document.removeEventListener('pointerdown', container._postAttachPillOutsideHandler, true);
+        container._postAttachPillOutsideHandler = null;
+    }
+    const pill = container?.querySelector('.post-attach-pill');
+    if (!pill) return;
+    pill.classList.remove('expanded');
+    const reveal = pill.querySelector('.post-attach-pill-reveal');
+    if (reveal) reveal.style.width = '0px';
+    pill.querySelector('.attachment-button')?.setAttribute('aria-expanded', 'false');
+    const pollButton = pill.querySelector('.post-poll-button');
+    if (pollButton) pollButton.tabIndex = -1;
+}
+
+function expandPostAttachPill(container) {
+    const pill = container?.querySelector('.post-attach-pill');
+    if (!pill || pill.classList.contains('expanded')) return;
+    closePostGroupMenu(container);
+    closePostReplyControlMenu(container);
+    closePostMaskMenu(container);
+    closePostScheduleMenu(container);
+    closePostAccountMenu(container);
+    pill.classList.add('expanded');
+    const reveal = pill.querySelector('.post-attach-pill-reveal');
+    if (reveal) reveal.style.width = `${reveal.scrollWidth}px`;
+    pill.querySelector('.attachment-button')?.setAttribute('aria-expanded', 'true');
+    const pollButton = pill.querySelector('.post-poll-button');
+    if (pollButton) pollButton.tabIndex = 0;
+    if (!container._postAttachPillOutsideHandler) {
+        const handler = (event) => {
+            if (pill.contains(event.target)) return;
+            closePostAttachPill(container);
+        };
+        container._postAttachPillOutsideHandler = handler;
+        document.addEventListener('pointerdown', handler, true);
+    }
+}
+
 export function attachPostFormListeners(container, onPostSuccess = null) {
     const currentUser = getCurrentUser();
     if (currentUser) setPostingAccount(container, currentUser);
@@ -2685,9 +2732,16 @@ export function attachPostFormListeners(container, onPostSuccess = null) {
         void openPostAccountMenu(container);
     });
     container.querySelector('.attachment-button')?.addEventListener('click', () => {
+        const pill = container.querySelector('.post-attach-pill');
+        if (pill && !pill.classList.contains('expanded')) {
+            expandPostAttachPill(container);
+            return;
+        }
+        closePostAttachPill(container);
         container.querySelector('#file-input')?.click();
     });
     container.querySelector('.post-poll-button')?.addEventListener('click', () => {
+        closePostAttachPill(container);
         openCreatePollModal(container);
     });
     container.querySelector('#file-input')?.addEventListener('change', (e) => {
