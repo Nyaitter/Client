@@ -1489,6 +1489,8 @@
   "notification.suffix_reposted": " repostou sua publicação.",
   "notification.suffix_mentioned": " mencionou você.",
   "notification.suffix_liked": " curtiu sua publicação.",
+  "notification.liked_by_two": "{a} e {b} curtiram sua publicação.",
+  "notification.liked_by_many": "{a}, {b} e outras {count} pessoas curtiram sua publicação.",
   "notification.suffix_starred": " adicionou sua publicação aos favoritos.",
   "notification.suffix_followed": " seguiu você.",
   "notification.suffix_dm_received": " enviou uma DM para você.",

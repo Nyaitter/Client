@@ -1489,6 +1489,8 @@
   "notification.suffix_reposted": " репостнул ваш пост.",
   "notification.suffix_mentioned": " упомянул вас.",
   "notification.suffix_liked": " поставил лайк вашему посту.",
+  "notification.liked_by_two": "{a} и {b} поставили лайк вашему посту.",
+  "notification.liked_by_many": "{a}, {b} и ещё {count} поставили лайк вашему посту.",
   "notification.suffix_starred": " добавил ваш пост в избранное.",
   "notification.suffix_followed": " подписался на вас.",
   "notification.suffix_dm_received": " отправил вам DM.",

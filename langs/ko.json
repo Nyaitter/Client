@@ -1489,6 +1489,8 @@
   "notification.suffix_reposted": "님이 내 포스트를 리포스트했습니다.",
   "notification.suffix_mentioned": "님이 나를 멘션했습니다.",
   "notification.suffix_liked": "님이 내 포스트에 좋아요를 눌렀습니다.",
+  "notification.liked_by_two": "{a}님과 {b}님이 내 포스트에 좋아요를 눌렀습니다.",
+  "notification.liked_by_many": "{a}님, {b}님 외 {count}명이 내 포스트에 좋아요를 눌렀습니다.",
   "notification.suffix_starred": "님이 내 포스트를 즐겨찾기에 추가했습니다.",
   "notification.suffix_followed": "님이 나를 팔로우했습니다.",
   "notification.suffix_dm_received": "님이 DM을 보냈습니다.",

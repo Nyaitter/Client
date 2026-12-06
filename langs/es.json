@@ -1305,6 +1305,8 @@
   "notification.suffix_reposted": " ha reposteado tu publicación.",
   "notification.suffix_mentioned": " te ha mencionado.",
   "notification.suffix_liked": " ha dado me gusta a tu publicación.",
+  "notification.liked_by_two": "A {a} y a {b} les ha gustado tu publicación.",
+  "notification.liked_by_many": "A {a}, a {b} y a {count} personas más les ha gustado tu publicación.",
   "notification.suffix_starred": " ha añadido tu publicación a favoritos.",
   "notification.suffix_followed": " te ha seguido.",
   "notification.suffix_dm_received": " te ha enviado un DM.",

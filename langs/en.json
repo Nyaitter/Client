@@ -1317,6 +1317,8 @@
   "notification.suffix_reposted": " reposted your post.",
   "notification.suffix_mentioned": " mentioned you.",
   "notification.suffix_liked": " liked your post.",
+  "notification.liked_by_two": "{a} and {b} liked your post.",
+  "notification.liked_by_many": "{a}, {b} and {count} others liked your post.",
   "notification.suffix_starred": " added your post to favorites.",
   "notification.suffix_followed": " followed you.",
   "notification.suffix_dm_received": " sent you a DM.",

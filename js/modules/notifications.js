@@ -46,6 +46,15 @@ export function normalizeStructuredNotification(notification) {
               ? notification.targetPost
               : null;
 
+    const actors = Array.isArray(notification.actors)
+        ? notification.actors.filter(
+              (actor) => actor && typeof actor === 'object',
+          )
+        : [];
+    const actorCount =
+        Number(notification.actor_count ?? notification.actorCount) ||
+        actors.length;
+
     return {
         id,
         type:
@@ -53,6 +62,8 @@ export function normalizeStructuredNotification(notification) {
                 ? notification.type.trim()
                 : 'admin_notice',
         from,
+        actors,
+        actorCount,
         target,
         targetPost:
             targetPost && typeof targetPost.content === 'string'
@@ -162,9 +173,38 @@ export function getNotificationMessageSuffix(notification) {
     }
 }
 
+export function getAggregatedLikeInfo(notification) {
+    const structured =
+        notification && Array.isArray(notification.actors)
+            ? notification
+            : normalizeStructuredNotification(notification);
+    if (!structured || structured.type !== 'like') return null;
+    if (!(structured.actorCount > 1) || structured.actors.length < 2) {
+        return null;
+    }
+    return {
+        first: structured.actors[0],
+        second: structured.actors[1],
+        others: structured.actorCount - 2,
+    };
+}
+
 export function getNotificationDisplayText(notification) {
     const structured = normalizeStructuredNotification(notification);
     if (!structured) return t('notification.generic');
+
+    const aggregated = getAggregatedLikeInfo(structured);
+    if (aggregated) {
+        const a = notificationActorLabel({ from: aggregated.first });
+        const b = notificationActorLabel({ from: aggregated.second });
+        return aggregated.others > 0
+            ? t('notification.liked_by_many', {
+                  a,
+                  b,
+                  count: aggregated.others,
+              })
+            : t('notification.liked_by_two', { a, b });
+    }
 
     if (structured.message?.trim()) return structured.message.trim();
     if (structured.type === 'login_approval') {
@@ -202,6 +242,40 @@ export function getNotificationDisplayText(notification) {
     return suffix
         ? `${notificationActorLabel(structured)}${suffix}`
         : t('notification.generic');
+}
+
+function appendAggregatedLikeMessage(message, structured) {
+    const aggregated = getAggregatedLikeInfo(structured);
+    if (!aggregated) {
+        message.textContent = getNotificationDisplayText(structured);
+        return;
+    }
+    const key =
+        aggregated.others > 0
+            ? 'notification.liked_by_many'
+            : 'notification.liked_by_two';
+    const template = t(key).replace(
+        '{count}',
+        String(aggregated.others),
+    );
+    const briefs = { '{a}': aggregated.first, '{b}': aggregated.second };
+    for (const part of template.split(/(\{a\}|\{b\})/)) {
+        const brief = briefs[part];
+        if (brief) {
+            const actorId = Number(brief.id);
+            if (Number.isInteger(actorId)) {
+                const actorLink = document.createElement('a');
+                actorLink.className = 'notification-actor-link';
+                actorLink.href = `#profile/${actorId}`;
+                actorLink.textContent = notificationActorLabel({
+                    from: brief,
+                });
+                message.appendChild(actorLink);
+                continue;
+            }
+        }
+        if (part) message.appendChild(document.createTextNode(part));
+    }
 }
 
 function setupNotificationTranslation(messageEl, originalText) {
@@ -263,6 +337,8 @@ export function appendNotificationDisplay(container, notification) {
     if (structured.message?.trim()) {
         message.textContent = structured.message.trim();
         setupNotificationTranslation(message, structured.message.trim());
+    } else if (getAggregatedLikeInfo(structured)) {
+        appendAggregatedLikeMessage(message, structured);
     } else {
         const actorId = Number(structured.from?.id);
         const suffix = getNotificationMessageSuffix(structured);

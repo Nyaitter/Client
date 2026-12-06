@@ -1489,6 +1489,8 @@
   "notification.suffix_reposted": " ha ripubblicato il tuo post.",
   "notification.suffix_mentioned": " ti ha menzionato.",
   "notification.suffix_liked": " ha messo mi piace al tuo post.",
+  "notification.liked_by_two": "{a} e {b} hanno messo mi piace al tuo post.",
+  "notification.liked_by_many": "{a}, {b} e altre {count} persone hanno messo mi piace al tuo post.",
   "notification.suffix_starred": " ha aggiunto il tuo post ai preferiti.",
   "notification.suffix_followed": " ti segue ora.",
   "notification.suffix_dm_received": " ti ha inviato un DM.",

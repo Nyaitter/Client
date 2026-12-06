@@ -1317,6 +1317,8 @@
   "notification.suffix_reposted": " さんがあなたのポストをリポストしました。",
   "notification.suffix_mentioned": " さんがあなたをメンションしました。",
   "notification.suffix_liked": " さんがあなたのポストにいいねしました。",
+  "notification.liked_by_two": "{a} さん、{b} さんがあなたのポストにいいねしました。",
+  "notification.liked_by_many": "{a} さん、{b} さん、他{count}人があなたのポストにいいねしました。",
   "notification.suffix_starred": " さんがあなたのポストをお気に入りに追加しました。",
   "notification.suffix_followed": " さんがあなたをフォローしました。",
   "notification.suffix_dm_received": " さんからDMが届きました。",

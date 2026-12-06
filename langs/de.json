@@ -1489,6 +1489,8 @@
   "notification.suffix_reposted": " hat deinen Beitrag repostet.",
   "notification.suffix_mentioned": " hat dich erwähnt.",
   "notification.suffix_liked": " hat deinen Beitrag geliked.",
+  "notification.liked_by_two": "{a} und {b} haben deinen Beitrag geliked.",
+  "notification.liked_by_many": "{a}, {b} und {count} weitere Personen haben deinen Beitrag geliked.",
   "notification.suffix_starred": " hat deinen Beitrag zu den Favoriten hinzugefügt.",
   "notification.suffix_followed": " folgt dir jetzt.",
   "notification.suffix_dm_received": " hat dir eine DM gesendet.",

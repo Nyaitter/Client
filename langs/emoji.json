@@ -1443,6 +1443,8 @@
   "notification.suffix_reposted": " 🔁📝",
   "notification.suffix_mentioned": " 🏷️👉",
   "notification.suffix_liked": " ❤️📝",
+  "notification.liked_by_two": "{a} & {b} ❤️📝",
+  "notification.liked_by_many": "{a} & {b} +{count} ❤️📝",
   "notification.suffix_starred": " ⭐📝",
   "notification.suffix_followed": " 👣👉",
   "notification.suffix_dm_received": " ✉️📥",
