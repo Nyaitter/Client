@@ -2699,6 +2699,7 @@ function setupComposerAttach(container, editor) {
 }
 
 function closePostAttachPill(container) {
+    if (container) container._attachPillHoverOpened = false;
     if (container?._postAttachPillOutsideHandler) {
         document.removeEventListener('pointerdown', container._postAttachPillOutsideHandler, true);
         container._postAttachPillOutsideHandler = null;
@@ -2737,6 +2738,33 @@ function expandPostAttachPill(container) {
     }
 }
 
+function setupPostAttachPillHover(container) {
+    const pill = container?.querySelector('.post-attach-pill');
+    if (!pill) return;
+    if (!window.matchMedia?.('(hover: hover) and (pointer: fine)').matches) return;
+    let closeTimer = null;
+    pill.addEventListener('pointerenter', (event) => {
+        if (event.pointerType === 'touch') return;
+        if (closeTimer) {
+            clearTimeout(closeTimer);
+            closeTimer = null;
+        }
+        if (!pill.classList.contains('expanded')) {
+            expandPostAttachPill(container);
+            container._attachPillHoverOpened = true;
+        }
+    });
+    pill.addEventListener('pointerleave', (event) => {
+        if (event.pointerType === 'touch') return;
+        if (!container._attachPillHoverOpened) return;
+        if (closeTimer) clearTimeout(closeTimer);
+        closeTimer = setTimeout(() => {
+            closeTimer = null;
+            closePostAttachPill(container);
+        }, 300);
+    });
+}
+
 export function attachPostFormListeners(container, onPostSuccess = null) {
     const currentUser = getCurrentUser();
     if (currentUser) setPostingAccount(container, currentUser);
@@ -2749,6 +2777,10 @@ export function attachPostFormListeners(container, onPostSuccess = null) {
             expandPostAttachPill(container);
             return;
         }
+        if (pill && container._attachPillHoverOpened) {
+            container._attachPillHoverOpened = false;
+            return;
+        }
         closePostAttachPill(container);
         container.querySelector('#file-input')?.click();
     });
@@ -2756,6 +2788,7 @@ export function attachPostFormListeners(container, onPostSuccess = null) {
         closePostAttachPill(container);
         openCreatePollModal(container);
     });
+    setupPostAttachPillHover(container);
     container.querySelector('#file-input')?.addEventListener('change', (e) => {
         handleFileSelection(e, container);
     });
