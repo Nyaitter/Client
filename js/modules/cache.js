@@ -21,14 +21,25 @@ export const userPageCaches = new Map();
 export const screenDataCaches = new Map();
 
 // リアルタイム挿入の対象は、所属が客観的に決まるストリームだけ。
-// おすすめ（foryou）はユーザーごとに並びが違うため対象外。
+// おすすめは並び全体を入れ替えず、先頭の新しい分だけを差し込む。
 export const pendingRealtimeTimelineUpdates = new Map();
+let foryouNewArrivalPending = false;
 
 export function timelineStreamForTab(tab) {
     if (tab === 'following') return 'following';
     if (tab === 'all') return 'all';
     if (typeof tab === 'string' && tab.startsWith('group:')) return tab;
     return null;
+}
+
+export function timelineSubscribeStreamForTab(tab) {
+    if (tab === 'foryou') return 'foryou';
+    return timelineStreamForTab(tab);
+}
+
+export function markRealtimeForyouNewArrival() {
+    foryouNewArrivalPending = true;
+    updateRealtimeTimelineIndicator(getCurrentTimelineTab());
 }
 
 export function trimPageCacheMap(cacheMap, limit) {
@@ -772,6 +783,7 @@ export function getPendingRealtimeTimelinePostIds(stream) {
 }
 
 export function hasPendingRealtimeTimelineUpdate(tab = getCurrentTimelineTab()) {
+    if (tab === 'foryou') return foryouNewArrivalPending;
     const stream = timelineStreamForTab(tab);
     if (!stream) return false;
     return (pendingRealtimeTimelineUpdates.get(stream) || []).length > 0;
@@ -819,9 +831,11 @@ export function removePendingRealtimeTimelinePostIds(stream, postIds) {
 
 export function clearRealtimeTimelineUpdate(tab = null) {
     if (tab) {
+        if (tab === 'foryou') foryouNewArrivalPending = false;
         const stream = timelineStreamForTab(tab);
         if (stream) pendingRealtimeTimelineUpdates.delete(stream);
     } else {
+        foryouNewArrivalPending = false;
         pendingRealtimeTimelineUpdates.clear();
     }
     const indicator = document.getElementById('new-posts-indicator');
