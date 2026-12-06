@@ -4098,8 +4098,7 @@ export function openPostModal(replyTo = null, quotingPost = null) {
         replyInfo.innerHTML = `${t('post.replying_to_label')}<strong>@${escapeHTML(replyTo.username || replyTo.name || '')}</strong>`;
         replyInfo.classList.remove('hidden');
     } else if (quotingPost && replyInfo) {
-        replyInfo.textContent = t('post.quote_reply_warning');
-        replyInfo.classList.remove('hidden');
+        replyInfo.classList.add('hidden');
         renderQuotingPostPreview(modalFormContainer, quotingPost);
     } else if (replyInfo) {
         replyInfo.classList.add('hidden');

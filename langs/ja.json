@@ -159,7 +159,6 @@
   "post.pinned": "ピン留めされたポスト",
   "post.private": "プライベート",
   "post.quote": "引用ポスト",
-  "post.quote_reply_warning": "注意: 引用を返信代わりに使用する行為は推奨されていません。",
   "post.reply_control_change": "返信可能なユーザーの変更",
   "post.reply_generic": "ポストに返信",
   "post.reply_limited": "このポストに返信できるユーザーが制限されています",
