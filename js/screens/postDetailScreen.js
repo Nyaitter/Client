@@ -5,6 +5,7 @@ import { ICONS } from '../icons.js';
 import { getAllUsersCache, getCurrentUser, getReplyingTo, setReplyingTo } from '../state.js';
 import {
     getPostDetailCacheKey,
+    getPostActivityCacheKey,
     getScreenDataCache,
     setScreenDataCache,
     deleteScreenDataCache,
@@ -192,6 +193,41 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
         tabBar.appendChild(modeButton);
         tabBar.appendChild(quotesButton);
         contentDiv.appendChild(tabBar);
+
+        // ヘッダーは、並び替えが意味を持つ返信数があり、引用があるときだけ出す。
+        let detailReplyCount = Number(mainPost?.reply_count);
+        if (!Number.isFinite(detailReplyCount) || detailReplyCount < 0) detailReplyCount = 0;
+        let detailQuoteCount = null;
+        const updateTabBarVisibility = () => {
+            const showModeButton = detailReplyCount > 1;
+            const showQuotesButton = detailQuoteCount === null || detailQuoteCount > 0;
+            modeButton.classList.toggle('hidden', !showModeButton);
+            quotesButton.classList.toggle('hidden', !showQuotesButton);
+            tabBar.classList.toggle('hidden', !showModeButton && !showQuotesButton);
+        };
+        const syncTabBarReplyCount = () => {
+            if (!listState.repliesHasMore) {
+                detailReplyCount = listState.replyIds.size;
+            } else if (listState.replyIds.size > detailReplyCount) {
+                detailReplyCount = listState.replyIds.size;
+            }
+            updateTabBarVisibility();
+        };
+        updateTabBarVisibility();
+        const activitySummaryCacheKey = `${getPostActivityCacheKey(normalizedPostId)}_summary`;
+        const applyActivitySummary = (summary) => {
+            const quotes = Number(summary?.counts?.quotes);
+            if (!Number.isFinite(quotes)) return;
+            detailQuoteCount = Math.max(0, quotes);
+            updateTabBarVisibility();
+        };
+        globalThis.NyaitterClientInstance.posts.getActivity(normalizedPostId)
+            .then((summary) => {
+                if (!summary) return;
+                setScreenDataCache(activitySummaryCacheKey, summary);
+                applyActivitySummary(summary);
+            })
+            .catch(() => {});
 
         // ── 返信ツリーの索引（スレッドの全返信から子孫を引けるようにする） ──
         const threadRepliesById = new Map();
@@ -445,6 +481,7 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
                 if (generation === listGeneration) isLoadingList = false;
             }
             updateTriggerText();
+            syncTabBarReplyCount();
             if (listState.repliesHasMore || listState.relatedHasMore) {
                 requestAnimationFrame(() => {
                     if (generation !== listGeneration || isLoadingList) return;
@@ -563,6 +600,8 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
                     autoResizeMarkdownEditor(editor);
                     editor.focus();
                 }
+                // ツール列の段分けを確定させてから高さを測る。
+                updatePostToolsOverflow(replyContainer);
                 const toHeight = replyContainer.offsetHeight;
                 collapsedBar.classList.add('post-detail-reply-morph-out');
                 beginMorph(fromHeight, toHeight, () => {
@@ -662,6 +701,7 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
                         }
                     }
                     updateTriggerText();
+                    syncTabBarReplyCount();
                     return;
                 }
                 deleteScreenDataCache(postDetailCacheKey);
