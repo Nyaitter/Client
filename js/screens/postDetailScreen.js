@@ -34,6 +34,12 @@ import { createViewportObserver, positionElementRelativeToAnchor } from '../util
 import { showLoading, escapeHTML, getUserIconUrl } from '../utils/helpers.js';
 import { showScreenCompat, onScreenCleanup } from '../screenManager.js';
 
+// リアルタイムの返信イベントは、表示中の詳細画面のクロージャへ渡す。
+let activePostReplyHandler = null;
+export function handleRealtimePostReply(event) {
+    if (activePostReplyHandler) activePostReplyHandler(event);
+}
+
 export async function showPostDetail(postId, options = {}, maybeShowScreenFn = null) {
     const normalizedPostId = Number(postId);
     if (!Number.isInteger(normalizedPostId) || normalizedPostId <= 0) {
@@ -258,6 +264,8 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
         for (const siblings of threadChildrenByParentId.values()) {
             siblings.sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
         }
+        // 描画済みの枝のDOM対応。ライブ差し込みで使う。
+        const branchDomByDirectId = new Map();
         const mainPostAuthorId = Number(mainPost?.userId ?? mainPost?.user_id ?? mainPost?.author?.id);
         const replyAuthorId = (reply) => Number(reply?.author?.id ?? reply?.author_id ?? reply?.userId ?? reply?.user_id);
 
@@ -405,13 +413,32 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             return postEl;
         }
 
+        function createBranchFold(collapsedContainer, onOpen) {
+            const showMoreBtn = document.createElement('button');
+            showMoreBtn.type = 'button';
+            showMoreBtn.className = 'thread-show-more-btn nui-button-secondary';
+            showMoreBtn.textContent = t('postdetail.show_more_replies', { count: collapsedContainer.childElementCount });
+            showMoreBtn.addEventListener('click', () => {
+                collapsedContainer.classList.remove('hidden');
+                finalizePostSizes(collapsedContainer);
+                showMoreBtn.remove();
+                onOpen?.();
+            });
+            return showMoreBtn;
+        }
+
         async function appendReplyBranch(directReply, generation) {
+            const branch = { firstNode: null, showMoreBtn: null, collapsedContainer: null, generation };
+            if (generation === listGeneration) {
+                branchDomByDirectId.set(Number(directReply?.id), branch);
+            }
             const descendants = collectBranchDescendants(directReply);
             if (descendants.length === 0) return;
             const firstNode = await renderThreadReplyNode(descendants[0]);
             if (firstNode && generation === listGeneration) {
                 listContainer.appendChild(firstNode);
                 finalizePostSizes(firstNode);
+                branch.firstNode = firstNode;
             }
             if (descendants.length === 1) return;
             const remaining = descendants.slice(1);
@@ -422,16 +449,9 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
                 if (node) collapsedContainer.appendChild(node);
             }
             if (generation !== listGeneration) return;
-            const showMoreBtn = document.createElement('button');
-            showMoreBtn.type = 'button';
-            showMoreBtn.className = 'thread-show-more-btn nui-button-secondary';
-            showMoreBtn.textContent = t('postdetail.show_more_replies', { count: remaining.length });
-            showMoreBtn.addEventListener('click', () => {
-                collapsedContainer.classList.remove('hidden');
-                finalizePostSizes(collapsedContainer);
-                showMoreBtn.remove();
-            });
-            listContainer.appendChild(showMoreBtn);
+            branch.collapsedContainer = collapsedContainer;
+            branch.showMoreBtn = createBranchFold(collapsedContainer, () => { branch.showMoreBtn = null; });
+            listContainer.appendChild(branch.showMoreBtn);
             listContainer.appendChild(collapsedContainer);
             finalizePostSizes(collapsedContainer);
         }
@@ -533,6 +553,7 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             listGeneration += 1;
             isLoadingList = false;
             listState = freshListState();
+            branchDomByDirectId.clear();
             listContainer.innerHTML = '';
             trigger.innerHTML = '';
             await loadMoreList();
@@ -550,6 +571,181 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
         onScreenCleanup(() => {
             listGeneration += 1;
             listObserver.disconnect();
+        });
+
+        // ── 返信のライブ反映 ─────────────────────────
+        // 親ポストを見ている接続にだけ届く post_reply を受けて、返信を一覧へ差し込む。
+        const liveReplyInFlight = new Set();
+        let liveReplyQueue = Promise.resolve();
+
+        // 差し込みで見ている位置が動かないよう、差し込んだ要素が画面より上に
+        // あるときだけ増えた高さの分をスクロールへ足す。
+        function insertNodeKeepingScroll(node, insert) {
+            const heightBefore = document.documentElement.scrollHeight;
+            const scrollYBefore = window.scrollY;
+            insert();
+            finalizePostSizes(node);
+            if (scrollYBefore <= 0) return;
+            const addedHeight = document.documentElement.scrollHeight - heightBefore;
+            if (addedHeight > 0 && node.getBoundingClientRect().top < 0) {
+                window.scrollBy(0, addedHeight);
+            }
+        }
+
+        // 対象の返信から直接の返信までの経路（直接の返信が先頭）。辿れなければ null。
+        function branchPathOf(reply) {
+            const path = [reply];
+            const seen = new Set([Number(reply?.id)]);
+            let current = reply;
+            while (Number(current?.reply_id) !== normalizedPostId) {
+                const parent = threadRepliesById.get(Number(current?.reply_id));
+                if (!parent || seen.has(Number(parent.id))) return null;
+                seen.add(Number(parent.id));
+                path.unshift(parent);
+                current = parent;
+            }
+            return path;
+        }
+
+        // 枝に出せるのはポスト主か会話チェーンの参加者の返信だけ。通常描画と同じ条件。
+        function isEligibleBranchPath(path) {
+            const chainAuthorIds = new Set();
+            const directAuthorId = replyAuthorId(path[0]);
+            if (Number.isInteger(directAuthorId)) chainAuthorIds.add(directAuthorId);
+            for (let i = 1; i < path.length; i += 1) {
+                const authorId = replyAuthorId(path[i]);
+                const isMainAuthor = Number.isInteger(mainPostAuthorId) && authorId === mainPostAuthorId;
+                if (!isMainAuthor && !chainAuthorIds.has(authorId)) return false;
+                if (Number.isInteger(authorId)) chainAuthorIds.add(authorId);
+            }
+            return true;
+        }
+
+        async function insertLiveDirectReply(reply, generation) {
+            const el = await renderListPost(reply, true);
+            if (!el || generation !== listGeneration) return;
+            el.classList.add('post-realtime-enter');
+            listState.replyIds.add(reply.id);
+            if (activeMode === 'latest') {
+                insertNodeKeepingScroll(el, () => listContainer.prepend(el));
+                listState.repliesOffset += 1;
+            } else {
+                // 関連・好評は順位を付け直せないため、表示済みの返信の末尾へ足す。
+                insertNodeKeepingScroll(el, () => {
+                    const heading = listContainer.querySelector('.post-detail-related-heading');
+                    if (heading) heading.before(el);
+                    else listContainer.appendChild(el);
+                });
+            }
+            detailReplyCount += 1;
+            await appendReplyBranch(reply, generation);
+            clearListPageCaches();
+        }
+
+        async function insertLiveDescendant(reply, generation) {
+            const path = branchPathOf(reply);
+            if (!path || path.length < 2 || !isEligibleBranchPath(path)) return;
+            const directId = Number(path[0].id);
+            const directEl = listContainer.querySelector(`.post[data-post-id="${directId}"]`);
+            if (!directEl) return;
+            let branch = branchDomByDirectId.get(directId);
+            if (!branch || branch.generation !== listGeneration) {
+                branch = { firstNode: null, showMoreBtn: null, collapsedContainer: null, generation: listGeneration };
+                branchDomByDirectId.set(directId, branch);
+            }
+            const node = await renderThreadReplyNode({ ...reply, thread_depth: path.length - 1 });
+            if (!node || generation !== listGeneration) return;
+            node.classList.add('post-realtime-enter');
+            if (!branch.firstNode) {
+                insertNodeKeepingScroll(node, () => directEl.after(node));
+                branch.firstNode = node;
+                return;
+            }
+            if (!branch.collapsedContainer) {
+                const collapsedContainer = document.createElement('div');
+                collapsedContainer.className = 'thread-collapsed-replies hidden';
+                collapsedContainer.appendChild(node);
+                branch.collapsedContainer = collapsedContainer;
+                branch.showMoreBtn = createBranchFold(collapsedContainer, () => { branch.showMoreBtn = null; });
+                insertNodeKeepingScroll(branch.showMoreBtn, () => branch.firstNode.after(branch.showMoreBtn));
+                branch.showMoreBtn.after(collapsedContainer);
+                finalizePostSizes(collapsedContainer);
+                return;
+            }
+            branch.collapsedContainer.appendChild(node);
+            finalizePostSizes(node);
+            if (branch.showMoreBtn) {
+                branch.showMoreBtn.textContent = t('postdetail.show_more_replies', { count: branch.collapsedContainer.childElementCount });
+            }
+        }
+
+        async function insertLiveReply(event) {
+            const parentId = Number(event?.post_id);
+            const replyId = Number(event?.reply_id);
+            const authorId = Number(event?.author_id);
+            if (!Number.isInteger(parentId) || parentId <= 0) return;
+            if (!Number.isInteger(replyId) || replyId <= 0) return;
+            if (liveReplyInFlight.has(replyId)) return;
+            if (threadRepliesById.has(replyId) || listState.replyIds.has(replyId)) return;
+            if (listContainer.querySelector(`.post[data-post-id="${replyId}"]`)) return;
+            // 自分の返信は投稿時の反映に任せ、ブロック中の相手の返信は出さない。
+            if (Number.isInteger(authorId) && authorId > 0) {
+                const viewer = getCurrentUser();
+                if (Number(viewer?.id) === authorId) return;
+                const blockedIds = Array.isArray(viewer?.block) ? viewer.block.map(Number) : [];
+                if (blockedIds.includes(authorId)) return;
+            }
+            const isDirect = parentId === normalizedPostId;
+            if (!isDirect && !threadRepliesById.has(parentId) && !listState.replyIds.has(parentId)) return;
+            liveReplyInFlight.add(replyId);
+            try {
+                let fresh = null;
+                try {
+                    const data = await globalThis.NyaitterClientInstance.posts.get(String(replyId));
+                    fresh = data?.post || data;
+                } catch (_) {
+                    return;
+                }
+                if (!fresh || Number(fresh.id) !== replyId) return;
+                const freshParentId = Number(fresh.reply_id ?? fresh.replyTo ?? fresh.reply_to);
+                if (Number.isInteger(freshParentId) && freshParentId > 0 && freshParentId !== parentId) return;
+                const generation = listGeneration;
+                const normalized = {
+                    ...fresh,
+                    id: replyId,
+                    reply_id: parentId,
+                    author: fresh.author || fresh.user || null,
+                };
+                // 索引へ先に足す。後から描かれる枝や、続く子孫の差し込みで辿れるようにする。
+                threadRepliesById.set(replyId, normalized);
+                if (!threadChildrenByParentId.has(parentId)) threadChildrenByParentId.set(parentId, []);
+                const siblings = threadChildrenByParentId.get(parentId);
+                siblings.push(normalized);
+                siblings.sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+                const cachedPayload = getScreenDataCache(postDetailCacheKey);
+                if (cachedPayload && Array.isArray(cachedPayload.replies)
+                    && !cachedPayload.replies.some((entry) => Number(entry?.id) === replyId)) {
+                    cachedPayload.replies.push(fresh);
+                    setScreenDataCache(postDetailCacheKey, cachedPayload);
+                }
+                if (isDirect) {
+                    await insertLiveDirectReply(normalized, generation);
+                } else {
+                    await insertLiveDescendant(normalized, generation);
+                }
+                updateTriggerText();
+                syncTabBarReplyCount();
+            } finally {
+                liveReplyInFlight.delete(replyId);
+            }
+        }
+
+        const handleLiveReplyEvent = (event) => {
+            liveReplyQueue = liveReplyQueue.then(() => insertLiveReply(event)).catch(() => {});
+        };
+        activePostReplyHandler = handleLiveReplyEvent;
+        onScreenCleanup(() => {
+            if (activePostReplyHandler === handleLiveReplyEvent) activePostReplyHandler = null;
         });
 
         // ── 詳細画面の返信コンポーザー ─────────────────
