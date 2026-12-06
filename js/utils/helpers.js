@@ -488,6 +488,7 @@ function bindToastSwipe(entry) {
         if (event.target.closest('.nyaitter-toast-close')) return;
         entry.dragging = true;
         entry.dragMoved = false;
+        entry.markInteracted?.();
         startX = event.clientX;
         startY = event.clientY;
         el.setPointerCapture?.(event.pointerId);
@@ -517,7 +518,7 @@ function bindToastSwipe(entry) {
  * 画面右上（モバイルでは上部）に表示するトースト通知。
  * タイトルと本文のほか、項目のリストも渡せる。
  */
-export function showToast(message, { title, body, items, duration, onClick } = {}) {
+export function showToast(message, { title, body, items, duration, onClick, onInteract } = {}) {
     if (typeof document === 'undefined') return;
     const effectiveDuration = duration ?? getToastDurationMs();
     const container = ensureToastContainer();
@@ -577,6 +578,14 @@ export function showToast(message, { title, body, items, duration, onClick } = {
         dragging: false,
         dragMoved: false,
         leaving: false,
+        interacted: false,
+        markInteracted() {
+            if (entry.interacted) return;
+            entry.interacted = true;
+            if (typeof onInteract === 'function') {
+                try { onInteract(); } catch (_) {}
+            }
+        },
         onClick: typeof onClick === 'function' ? onClick : null,
         setOnClick(handler) {
             entry.onClick = typeof handler === 'function' ? handler : null;
@@ -588,7 +597,7 @@ export function showToast(message, { title, body, items, duration, onClick } = {
         event.stopPropagation();
         dismissToast(entry);
     });
-    el.addEventListener('pointerenter', () => { entry.hovered = true; });
+    el.addEventListener('pointerenter', () => { entry.hovered = true; entry.markInteracted(); });
     el.addEventListener('pointerleave', () => { entry.hovered = false; });
     if (entry.onClick) el.classList.add('is-clickable');
     el.addEventListener('click', () => {

@@ -409,18 +409,20 @@ export function getNotificationTargetHash(notification) {
     return '#notifications';
 }
 
-export function markNotificationItemAsRead(notificationId, notificationItem) {
+export function markNotificationItemAsRead(notificationId, notificationItem, { silent = false } = {}) {
     const user = getCurrentUser();
     const notification = user?.notice?.find(
         (n) => Number(n.id) === Number(notificationId),
     );
-    if (!notification || notification.clicked) return Promise.resolve(false);
-    const wasRead = notification.read;
+    if (notification?.clicked) return Promise.resolve(false);
+    const wasRead = notification ? notification.read : true;
     return globalThis.NyaitterClientInstance.notifications
         .markAsClicked(notificationId)
         .then((data) => {
-            notification.read = true;
-            notification.clicked = true;
+            if (notification) {
+                notification.read = true;
+                notification.clicked = true;
+            }
             if (notificationItem) {
                 notificationItem.classList.remove('notification-new');
                 notificationItem.classList.add('notification-clicked');
@@ -443,9 +445,53 @@ export function markNotificationItemAsRead(notificationId, notificationItem) {
         })
         .catch((error) => {
             console.error('通知の既読化に失敗:', error);
-            showAppAlert(t('notifications.error'));
+            if (!silent) showAppAlert(t('notifications.error'));
             return false;
         });
+}
+
+export function markNotificationItemAsReadSilently(notificationId) {
+    const item = document.querySelector(
+        `.notification-item[data-notification-id="${Number(notificationId)}"]`,
+    );
+    return markNotificationItemAsRead(notificationId, item, { silent: true });
+}
+
+export function markNotificationsReadForPost(postId) {
+    const user = getCurrentUser();
+    const numericPostId = Number(postId);
+    if (!user || !Number.isInteger(numericPostId) || numericPostId <= 0) {
+        return Promise.resolve(false);
+    }
+    const targets = (Array.isArray(user.notice) ? user.notice : []).filter(
+        (n) =>
+            n?.target?.kind === 'post' &&
+            Number(n.target.id) === numericPostId &&
+            (!n.read || !n.clicked),
+    );
+    return globalThis.NyaitterClientInstance.notifications
+        .markAsReadByPost(numericPostId)
+        .then((data) => {
+            for (const notification of targets) {
+                notification.read = true;
+                notification.clicked = true;
+                const item = document.querySelector(
+                    `.notification-item[data-notification-id="${Number(notification.id)}"]`,
+                );
+                if (item) {
+                    item.classList.remove('notification-new');
+                    item.classList.add('notification-clicked');
+                    item.dataset.notificationClicked = 'true';
+                }
+            }
+            if (user && data && Number.isFinite(Number(data.notification_unread_count))) {
+                user.notification_unread_count = Number(data.notification_unread_count);
+                user.nav_summary_fetched_recently = false;
+            }
+            if (targets.length > 0) void updateNavAndSidebars();
+            return true;
+        })
+        .catch(() => false);
 }
 
 export function deleteNotificationItem(notificationId, notificationItem) {

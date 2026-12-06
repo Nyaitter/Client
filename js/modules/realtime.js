@@ -85,7 +85,7 @@ import {
     getDmUnreadCounts,
     getActiveDmId,
 } from '../state.js';
-import { normalizeStructuredNotification, getNotificationDisplayText, getNotificationTargetHash } from './notifications.js';
+import { normalizeStructuredNotification, getNotificationDisplayText, getNotificationTargetHash, markNotificationItemAsReadSilently } from './notifications.js';
 import { showToast } from '../utils/helpers.js';
 import { isDataSaverEnabled } from './theme.js';
 import {
@@ -323,6 +323,7 @@ export function handleRealtimeEvent(event) {
             showToast(null, {
                 title: getNotificationDisplayText(normalized),
                 body: preview || undefined,
+                onInteract: () => { void markNotificationItemAsReadSilently(notificationId); },
                 onClick: () => {
                     window.location.hash = getNotificationTargetHash(normalized);
                 },
