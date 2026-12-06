@@ -802,6 +802,7 @@ function handleGlobalClick(e) {
         // クリック済み状態
         if (notification && !notification.clicked) {
             globalThis.NyaitterClientInstance.notifications.markAsClicked(notificationId).then(() => {
+                notification.read = true;
                 notification.clicked = true;
                 notificationItem.classList.remove('notification-new');
                 notificationItem.classList.add('notification-clicked');

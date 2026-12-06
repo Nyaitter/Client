@@ -333,22 +333,16 @@ export function getNotificationTargetHash(notification) {
     return '#notifications';
 }
 
-export function markNotificationItemAsRead(notificationId, notificationItem) {
+export function markNotificationItemAsRead(notificationId) {
     const user = getCurrentUser();
     const notification = user?.notice?.find(
         (n) => Number(n.id) === Number(notificationId),
     );
-    if (notificationItem) {
-        notificationItem.classList.remove('notification-new');
-    }
     if (!notification || notification.read) return Promise.resolve(false);
     return globalThis.NyaitterClientInstance.notifications
         .markAsRead(notificationId)
         .then((data) => {
             notification.read = true;
-            if (notificationItem) {
-                notificationItem.classList.remove('notification-new');
-            }
             if (user) {
                 user.notification_unread_count = Number(
                     data?.notification_unread_count ??
