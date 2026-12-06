@@ -741,6 +741,7 @@
   "postdetail.fetch_failed": "获取帖子失败。",
   "postdetail.show_more_replies": "显示更多（还有 {count} 条回复）",
   "postdetail.all_replies_loaded": "已加载所有回复",
+  "postdetail.all_related_loaded": "已显示所有相关帖子",
   "postdetail.tab_related": "Related",
   "postdetail.tab_latest": "Latest",
   "postdetail.tab_popular": "Popular",

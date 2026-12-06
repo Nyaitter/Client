@@ -461,6 +461,8 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
                 trigger.textContent = '';
             } else if (listState.replyIds.size === 0 && listState.relatedIds.size === 0) {
                 trigger.textContent = t('pagination.empty_replies');
+            } else if (listState.relatedIds.size > 0) {
+                trigger.textContent = t('postdetail.all_related_loaded');
             } else if (listState.replyIds.size > 0) {
                 trigger.textContent = t('postdetail.all_replies_loaded');
             } else {

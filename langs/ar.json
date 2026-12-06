@@ -741,6 +741,7 @@
   "postdetail.fetch_failed": "فشل تحميل المنشور.",
   "postdetail.show_more_replies": "إظهار المزيد ({count} ردود إضافية)",
   "postdetail.all_replies_loaded": "تم تحميل كل الردود",
+  "postdetail.all_related_loaded": "تم عرض كل المنشورات ذات الصلة",
   "postdetail.tab_related": "Related",
   "postdetail.tab_latest": "Latest",
   "postdetail.tab_popular": "Popular",

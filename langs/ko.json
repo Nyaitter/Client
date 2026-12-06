@@ -741,6 +741,7 @@
   "postdetail.fetch_failed": "포스트를 가져올 수 없습니다.",
   "postdetail.show_more_replies": "더 보기 (답글 {count}개 더)",
   "postdetail.all_replies_loaded": "모든 답글을 불러왔습니다",
+  "postdetail.all_related_loaded": "모든 관련 게시물을 표시했습니다",
   "postdetail.tab_related": "Related",
   "postdetail.tab_latest": "Latest",
   "postdetail.tab_popular": "Popular",

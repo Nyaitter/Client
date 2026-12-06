@@ -1610,6 +1610,7 @@
   "postdetail.fetch_failed": "獲取帖子失敗。",
   "postdetail.show_more_replies": "顯示更多（還有 {count} 條回覆）",
   "postdetail.all_replies_loaded": "已載入所有回覆",
+  "postdetail.all_related_loaded": "已顯示所有相關貼文",
   "postdetail.tab_related": "Related",
   "postdetail.tab_latest": "Latest",
   "postdetail.tab_popular": "Popular",
