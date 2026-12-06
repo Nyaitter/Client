@@ -193,6 +193,60 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
         tabBar.appendChild(quotesButton);
         contentDiv.appendChild(tabBar);
 
+        // ── 返信ツリーの索引（スレッドの全返信から子孫を引けるようにする） ──
+        const threadRepliesById = new Map();
+        const threadChildrenByParentId = new Map();
+        for (const rawReply of Array.isArray(threadPayload?.replies) ? threadPayload.replies : []) {
+            const replyId = Number(rawReply?.id);
+            const parentId = Number(rawReply?.reply_id ?? rawReply?.replyTo);
+            if (!Number.isInteger(replyId) || replyId <= 0 || !Number.isInteger(parentId)) continue;
+            const normalizedReply = {
+                ...rawReply,
+                id: replyId,
+                reply_id: parentId,
+                author: rawReply.author || rawReply.user || null,
+            };
+            threadRepliesById.set(replyId, normalizedReply);
+            if (!threadChildrenByParentId.has(parentId)) {
+                threadChildrenByParentId.set(parentId, []);
+            }
+            threadChildrenByParentId.get(parentId).push(normalizedReply);
+        }
+        for (const siblings of threadChildrenByParentId.values()) {
+            siblings.sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+        }
+        const mainPostAuthorId = Number(mainPost?.userId ?? mainPost?.user_id ?? mainPost?.author?.id);
+        const replyAuthorId = (reply) => Number(reply?.author?.id ?? reply?.author_id ?? reply?.userId ?? reply?.user_id);
+
+        // 返信への返信は、ポスト主か会話チェーンの参加者によるものだけを枝として集める。
+        const collectBranchDescendants = (directReply) => {
+            const descendants = [];
+            const visited = new Set();
+            const walk = (parentId, depth, chainAuthorIds) => {
+                for (const child of threadChildrenByParentId.get(Number(parentId)) || []) {
+                    if (visited.has(child.id)) continue;
+                    const childAuthorId = replyAuthorId(child);
+                    const isMainAuthor = Number.isInteger(mainPostAuthorId) && childAuthorId === mainPostAuthorId;
+                    const isChainParticipant = Number.isInteger(childAuthorId) && chainAuthorIds.has(childAuthorId);
+                    if (!isMainAuthor && !isChainParticipant) continue;
+                    visited.add(child.id);
+                    descendants.push({ ...child, thread_depth: depth });
+                    const nextChainAuthorIds = new Set(chainAuthorIds);
+                    if (Number.isInteger(childAuthorId)) {
+                        nextChainAuthorIds.add(childAuthorId);
+                    }
+                    walk(child.id, depth + 1, nextChainAuthorIds);
+                }
+            };
+            const chainAuthorIds = new Set();
+            const directAuthorId = replyAuthorId(directReply);
+            if (Number.isInteger(directAuthorId)) {
+                chainAuthorIds.add(directAuthorId);
+            }
+            walk(directReply?.id, 1, chainAuthorIds);
+            return descendants;
+        };
+
         const listContainer = document.createElement('div');
         listContainer.className = 'nui-list';
         contentDiv.appendChild(listContainer);
@@ -246,6 +300,73 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             });
         }
 
+        async function renderThreadReplyNode(reply) {
+            const replyDepth = Math.max(0, Number(reply.thread_depth) || 0);
+            const postForRender = { ...reply };
+            if (replyDepth > 0) {
+                const parentReply = threadRepliesById.get(reply.reply_id);
+                if (!postForRender.reply_to_post && parentReply) {
+                    postForRender.reply_to_post = {
+                        ...parentReply,
+                        author: parentReply.author || parentReply.user || null,
+                    };
+                }
+                if (!postForRender.reply_to_post && reply.reply_to_user_id) {
+                    postForRender.reply_to_post = {
+                        author: { id: reply.reply_to_user_id, name: reply.reply_to_user_name },
+                    };
+                }
+            }
+            const postEl = await renderPost(postForRender, postForRender.author || null, {
+                userCache: getAllUsersCache(),
+                metricsPromise,
+                clampHeight: true,
+                isDirectReply: replyDepth === 0,
+            });
+            if (!postEl) return null;
+            if (replyDepth > 0) {
+                const nestedWrapper = document.createElement('div');
+                nestedWrapper.className = 'thread-nested-reply';
+                // インデントは深さによらず1段分で固定する。
+                nestedWrapper.style.setProperty('--reply-indent', '2rem');
+                nestedWrapper.dataset.replyDepth = String(replyDepth);
+                nestedWrapper.appendChild(postEl);
+                return nestedWrapper;
+            }
+            return postEl;
+        }
+
+        async function appendReplyBranch(directReply, generation) {
+            const descendants = collectBranchDescendants(directReply);
+            if (descendants.length === 0) return;
+            const firstNode = await renderThreadReplyNode(descendants[0]);
+            if (firstNode && generation === listGeneration) {
+                listContainer.appendChild(firstNode);
+                finalizePostSizes(firstNode);
+            }
+            if (descendants.length === 1) return;
+            const remaining = descendants.slice(1);
+            const collapsedContainer = document.createElement('div');
+            collapsedContainer.className = 'thread-collapsed-replies hidden';
+            for (const restReply of remaining) {
+                const node = await renderThreadReplyNode(restReply);
+                if (node) collapsedContainer.appendChild(node);
+            }
+            if (generation !== listGeneration) return;
+            const showMoreBtn = document.createElement('button');
+            showMoreBtn.type = 'button';
+            showMoreBtn.className = 'thread-show-more-btn nui-button-secondary';
+            showMoreBtn.textContent = t('postdetail.show_more_replies', { count: remaining.length });
+            showMoreBtn.addEventListener('click', () => {
+                collapsedContainer.classList.remove('hidden');
+                finalizePostSizes(collapsedContainer);
+                showMoreBtn.remove();
+            });
+            listContainer.appendChild(showMoreBtn);
+            listContainer.appendChild(collapsedContainer);
+            finalizePostSizes(collapsedContainer);
+        }
+
         function updateTriggerText() {
             if (listState.repliesHasMore || listState.relatedHasMore) {
                 trigger.textContent = '';
@@ -281,6 +402,8 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
                             listContainer.appendChild(el);
                             finalizePostSizes(el);
                         }
+                        await appendReplyBranch(post, generation);
+                        if (generation !== listGeneration) return;
                         listState.repliesOffset += 1;
                     }
                     if (generation !== listGeneration) return;

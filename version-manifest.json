@@ -201,7 +201,7 @@
     "js/screens/notificationsScreen.js": "091df8c7285c820107d59408aed8340c32362b9baa969b355d8aae9f73be036a",
     "js/screens/nyaitterAuthScreen.js": "bba15ba790a739867ab90b34f415baa1aafe46ff100c2c3b028742d25f036809",
     "js/screens/postActivityScreen.js": "945b219e31c45c0bf99a107ff3c4010c44a3a8ac324b8eaef24e85c44e82b557",
-    "js/screens/postDetailScreen.js": "e4ba1c6e7a0a98110feb565629012799bddd41aeb26ef9b7a54e4040dbb92aef",
+    "js/screens/postDetailScreen.js": "fe9c59c25098b949ef5f2f4635dd510face5b35164e8350eeb435ce90769d12e",
     "js/screens/profileScreen.js": "8c20d191610deaf645505a8a039c7e34fc707099f4afb892383974bc52beb64b",
     "js/screens/rule/controller.js": "55d8b59e375accf8e9efd73afbc83f5d11a2e8bc02e8846b6c061b318accbcba",
     "js/screens/ruleScreen.js": "4fe4ce60f1f17c704c14aa48b947a79c1074911372d6f7af8d077be030327014",
