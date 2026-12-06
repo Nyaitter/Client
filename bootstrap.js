@@ -30,6 +30,8 @@
     const ALWAYS_LATEST_KEY = 'nyaitter-always-latest';
     const LATEST_FORMAL_KEY = 'nyaitter-latest-formal-version';
     const CURRENT_VERSION_KEY = 'nyaitter-current-version';
+    const VERSION_RECORD_CACHE = 'nyaitter-version-record';
+    const VERSION_RECORD_KEY = 'https://version.record/current';
     const SW_READY_TIMEOUT_MS = 10000;
     const VERSION_CHECK_TIMEOUT_MS = 4000;
     const NAP_CDN_BASE = 'https://cdn.nyaitter.jp';
@@ -260,6 +262,18 @@
         } catch (_) {}
     }
 
+    // Service Worker が配信版を決める記録。初回取得で有効化した版は、
+    // 直後の再読み込みからその版で配信されるよう、ここで記録しておく。
+    async function recordServedVersion(versionId) {
+        if (!versionId || typeof caches === 'undefined') return;
+        try {
+            const recordCache = await caches.open(VERSION_RECORD_CACHE);
+            await recordCache.put(VERSION_RECORD_KEY, new Response(String(versionId), {
+                headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+            }));
+        } catch (_) {}
+    }
+
     async function fetchLatestAndStore(page) {
         const PHASE_COUNT = 3;
         let phaseIndex = 0;
@@ -308,6 +322,7 @@
             });
             setBootProgress(1);
             await page.activate(result.versionId);
+            await recordServedVersion(result.versionId);
             rememberLatestFormal(result.versionId);
             rememberCurrentVersion(result.versionId);
             return true;
