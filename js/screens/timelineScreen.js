@@ -429,6 +429,11 @@ async function insertPostsAtTimelineTop(posts, { scrollToTop = false } = {}) {
     }
     if (elements.length === 0) return 0;
 
+    elements.forEach((element, index) => {
+        element.classList.add('post-realtime-enter');
+        element.style.animationDelay = `${Math.min(index, 5) * 45}ms`;
+    });
+
     const scrollYBefore = window.scrollY;
     const heightBefore = document.documentElement.scrollHeight;
     const fragment = document.createDocumentFragment();
@@ -443,7 +448,7 @@ async function insertPostsAtTimelineTop(posts, { scrollToTop = false } = {}) {
     freshPosts.forEach((post) => renderedIds.add(Number(post.id)));
     prependPostsToTimelinePageCache(freshPosts);
     if (scrollToTop) {
-        window.scrollTo({ top: 0, behavior: 'auto' });
+        window.scrollTo({ top: 0, behavior: 'smooth' });
     } else if (scrollYBefore > 0) {
         const addedHeight = document.documentElement.scrollHeight - heightBefore;
         if (addedHeight > 0) window.scrollBy(0, addedHeight);
@@ -555,7 +560,7 @@ async function refreshForyouHead({ scrollToTop = false } = {}) {
         }
         await insertPostsAtTimelineTop(newHeadPosts, { scrollToTop });
         clearRealtimeTimelineUpdate('foryou');
-        if (scrollToTop) window.scrollTo({ top: 0, behavior: 'auto' });
+        if (scrollToTop) window.scrollTo({ top: 0, behavior: 'smooth' });
         return true;
     } finally {
         foryouHeadInFlight = false;
