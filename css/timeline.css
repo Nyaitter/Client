@@ -279,6 +279,11 @@
 .post-attach-pill .attachment-button {
     position: relative;
     z-index: 2;
+    background: var(--main-bg-color, #ffffff);
+}
+
+.post-attach-pill .attachment-button:hover {
+    background-color: var(--bg-color);
 }
 
 .post-attach-pill-reveal {
