@@ -49,6 +49,13 @@ function loadTimelineScreenModule() {
     }
     return timelineScreenModulePromise;
 }
+let postDetailScreenModulePromise = null;
+function loadPostDetailScreenModule() {
+    if (!postDetailScreenModulePromise) {
+        postDetailScreenModulePromise = import('../screens/postDetailScreen.js');
+    }
+    return postDetailScreenModulePromise;
+}
 // 切断を挟んだ再接続かどうか。明示的な停止では復帰扱いにしない。
 let realtimeInterrupted = false;
 let presenceActivityDirty = false;
@@ -352,6 +359,13 @@ export function handleRealtimeEvent(event) {
     if (event.type === 'post_updated') {
         void loadPostsModule()
             .then((module) => module.refreshDisplayedPost?.(event.post_id))
+            .catch(() => {});
+        return;
+    }
+
+    if (event.type === 'post_reply') {
+        void loadPostDetailScreenModule()
+            .then((module) => module.handleRealtimePostReply?.(event))
             .catch(() => {});
         return;
     }
