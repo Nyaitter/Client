@@ -241,7 +241,8 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             return renderPost(post, post.author || post.user || null, {
                 userCache: getAllUsersCache(),
                 metricsPromise,
-                ...(isReply ? { isDirectReply: true, clampHeight: true } : {}),
+                clampHeight: true,
+                ...(isReply ? { isDirectReply: true } : {}),
             });
         }
 
