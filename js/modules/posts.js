@@ -2711,9 +2711,9 @@ function expandPostAttachPill(container) {
     closePostAccountMenu(container);
     pill.classList.add('expanded');
     const reveal = pill.querySelector('.post-attach-pill-reveal');
-    if (reveal) reveal.style.width = `${reveal.scrollWidth}px`;
-    pill.querySelector('.attachment-button')?.setAttribute('aria-expanded', 'true');
     const pollButton = pill.querySelector('.post-poll-button');
+    if (reveal) reveal.style.width = `${pill.offsetWidth + (pollButton?.offsetWidth || 0)}px`;
+    pill.querySelector('.attachment-button')?.setAttribute('aria-expanded', 'true');
     if (pollButton) pollButton.tabIndex = 0;
     if (!container._postAttachPillOutsideHandler) {
         const handler = (event) => {

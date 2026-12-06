@@ -268,24 +268,42 @@
 }
 
 .post-attach-pill {
+    position: relative;
     display: inline-flex;
     align-items: center;
     flex-shrink: 0;
     border: 1px solid transparent;
     border-radius: 999px;
-    transition: border-color 0.18s ease-out;
 }
 
-.post-attach-pill.expanded {
-    border-color: var(--border-color);
+.post-attach-pill .attachment-button {
+    position: relative;
+    z-index: 2;
 }
 
 .post-attach-pill-reveal {
+    position: absolute;
+    top: -1px;
+    left: -1px;
+    z-index: 1;
     display: inline-flex;
-    flex-shrink: 0;
+    align-items: center;
+    justify-content: flex-end;
+    box-sizing: border-box;
+    height: calc(100% + 2px);
     width: 0;
     overflow: hidden;
-    transition: width 0.18s ease-out;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    background: transparent;
+    pointer-events: none;
+    transition: width 0.18s ease-out, border-color 0.18s ease-out, background-color 0.18s ease-out;
+}
+
+.post-attach-pill.expanded .post-attach-pill-reveal {
+    border-color: var(--border-color);
+    background: var(--main-bg-color, #ffffff);
+    pointer-events: auto;
 }
 
 .post-form-submit-row {
