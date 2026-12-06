@@ -333,23 +333,32 @@ export function getNotificationTargetHash(notification) {
     return '#notifications';
 }
 
-export function markNotificationItemAsRead(notificationId) {
+export function markNotificationItemAsRead(notificationId, notificationItem) {
     const user = getCurrentUser();
     const notification = user?.notice?.find(
         (n) => Number(n.id) === Number(notificationId),
     );
-    if (!notification || notification.read) return Promise.resolve(false);
+    if (!notification || notification.clicked) return Promise.resolve(false);
+    const wasRead = notification.read;
     return globalThis.NyaitterClientInstance.notifications
-        .markAsRead(notificationId)
+        .markAsClicked(notificationId)
         .then((data) => {
             notification.read = true;
+            notification.clicked = true;
+            if (notificationItem) {
+                notificationItem.classList.remove('notification-new');
+                notificationItem.classList.add('notification-clicked');
+                notificationItem.dataset.notificationClicked = 'true';
+            }
             if (user) {
                 user.notification_unread_count = Number(
                     data?.notification_unread_count ??
-                        Math.max(
-                            0,
-                            Number(user.notification_unread_count || 0) - 1,
-                        ),
+                        (wasRead
+                            ? Number(user.notification_unread_count || 0)
+                            : Math.max(
+                                  0,
+                                  Number(user.notification_unread_count || 0) - 1,
+                              )),
                 );
                 user.nav_summary_fetched_recently = false;
             }
