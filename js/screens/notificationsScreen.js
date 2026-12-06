@@ -400,7 +400,7 @@ export function renderLoading(content) {
 export function createNotificationElement(notification) {
     const notice = document.createElement('div');
     notice.className = 'widget-item notification-item nui-list-item';
-    if (!notification.read) notice.classList.add('notification-new');
+    if (!notification.clicked) notice.classList.add('notification-new');
     if (notification.clicked) notice.classList.add('notification-clicked');
     notice.dataset.notificationId = notification.id;
     notice.dataset.notificationClicked = String(notification.clicked);
@@ -492,7 +492,7 @@ function bindNotificationSwipe(notice, main) {
         setTimeout(() => main.classList.remove('notification-item-settling'), 250);
         const notificationId = notice.dataset.notificationId;
         if (dx >= NOTIFICATION_SWIPE_THRESHOLD) {
-            void markNotificationItemAsRead(notificationId, notice);
+            void markNotificationItemAsRead(notificationId);
         } else if (dx <= -NOTIFICATION_SWIPE_THRESHOLD) {
             void deleteNotificationItem(notificationId, notice);
         }
