@@ -1,16 +1,12 @@
 {
   "files": {
-    "dist/index.cjs": "a019c24589ae1b89d89eed91a6fd1bba7896984964c308b3092bee88dd7e4d43",
-    "dist/index.js": "577cc6fbebbffd7c985255802baf62a22206dc9e16fe2e5ec293dcdb7ddc94a1",
-    "dist/nyaitter-ui.css": "8cb11e5cba89f0ada6c87ce12fad033f14c6e2bceaec43d4cfa1e32abd44589f",
-    "dist/nyaitter-ui.js": "547a80a081360cf59c0f7116c7d562a82890ca4bfa916bcab8117ed5343fef4b"
+    "dist/nyaitter-ui.css": "ed23777c974f8bf8dfc53951daec20aa211ef8f88eb76447719c6227e6f3f95f",
+    "dist/nyaitter-ui.js": "b5217e30379fff638fd4986da2578c7141602cb9c805efb438936a588011cdb9"
   },
   "libraries": {},
   "sizes": {
-    "dist/index.cjs": 30185,
-    "dist/index.js": 28984,
-    "dist/nyaitter-ui.css": 18902,
-    "dist/nyaitter-ui.js": 32241
+    "dist/nyaitter-ui.css": 15801,
+    "dist/nyaitter-ui.js": 15394
   },
   "externals": {}
 }
