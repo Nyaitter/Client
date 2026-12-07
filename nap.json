@@ -6,11 +6,11 @@
   "composition": [
     {
       "name": "nyaitter/nyaitter.js",
-      "version": "6334bc21b1676b96f690d82258db74bcbe6e05ffc967f496e79b816a7511a67a"
+      "version": "03447fdf6bfba05a077f115ea035a87e7c5adeee6120fb5a9235ce07a4cfaa04"
     },
     {
       "name": "nyaitter/nyaitterui",
-      "version": "d3f2658aa06fc2afe9d9f2762e9475e0c4b1e04085ceeb4dfe53255203270e78"
+      "version": "40d5b1ead77608edd0ae8b8aa4e51bf6280cc759c852af0cbe6b99f92e34d14d"
     },
     {
       "name": "nyaitter/nyaitterime",
@@ -23,7 +23,7 @@
     },
     {
       "name": "nyaitter/nyarkdown",
-      "version": "ff842cf9a5bd41c36a1796ac2521ea44ba8b14f5bc273c39fc322c9d6dd86057"
+      "version": "16862df92f5a810cf35c23950c02cdcb6d538513f4ea3dc1344519a168dda22c"
     }
   ]
 }
