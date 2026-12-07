@@ -3,6 +3,7 @@ import {
     getAllUsersCache,
     getCurrentUser,
     getCurrentTimelineTab,
+    getPublicProfileCache,
     getRealtimeChannel,
 } from '../state.js';
 import { resolveRoute } from '../routeTable.js';
@@ -533,6 +534,145 @@ export function invalidateTimelinePageCache() {
         });
     }
     persistPageCaches();
+}
+
+// 戻る・進む以外の画面移動では、移動先の画面のキャッシュを破棄して
+// 読み直させる。タブ切り替えは画面移動を通らないため保持される。
+export function invalidateScreenCachesForRoute(hash) {
+    const normalizedHash = !hash || hash === '#' ? '#' : hash;
+    let changed = false;
+    const deletePrefixed = (cacheMap, prefix) => {
+        for (const key of [...cacheMap.keys()]) {
+            if (key.startsWith(prefix)) {
+                cacheMap.delete(key);
+                changed = true;
+            }
+        }
+    };
+    const deleteMatching = (cacheMap, marker) => {
+        for (const key of [...cacheMap.keys()]) {
+            if (key.includes(marker)) {
+                cacheMap.delete(key);
+                changed = true;
+            }
+        }
+    };
+
+    const postMatch = normalizedHash.match(/^#\/?post\/(\d+)(?:\/(activity))?/i);
+    if (postMatch) {
+        if (postMatch[2]) {
+            deletePrefixed(screenDataCaches, getPostActivityCacheKey(postMatch[1]));
+        } else {
+            deletePrefixed(screenDataCaches, getPostDetailCacheKey(postMatch[1]));
+        }
+    } else if (normalizedHash.startsWith('#profile/')) {
+        const userId = parseInt(normalizedHash.substring(9), 10);
+        if (Number.isInteger(userId) && userId >= 0) {
+            invalidateUserProfilePageCaches(userId);
+            deleteMatching(userPageCaches, `:profile-users:${userId}:`);
+            getPublicProfileCache().delete(userId);
+        }
+    } else if (normalizedHash === '#dm') {
+        invalidateDmCaches();
+    } else if (normalizedHash.startsWith('#dm/')) {
+        const dmId = decodeURIComponent(normalizedHash.substring(4));
+        const conversationKey = dmId ? getDmCacheKey('conversation', dmId) : null;
+        if (conversationKey && screenDataCaches.has(conversationKey)) {
+            deleteScreenDataCache(conversationKey);
+        }
+    } else if (normalizedHash === '#likes') {
+        deleteMatching(auxiliaryPostPageCaches, ':likes:');
+    } else if (normalizedHash === '#stars') {
+        deleteMatching(auxiliaryPostPageCaches, ':stars:');
+    } else if (normalizedHash.startsWith('#search/')) {
+        deleteMatching(auxiliaryPostPageCaches, ':search:');
+        deleteMatching(userPageCaches, ':search:');
+    } else {
+        const route = resolveRoute(normalizedHash, getCurrentUser());
+        if (!route || route.name === 'main') {
+            invalidateTimelinePageCache();
+        }
+    }
+    if (changed) persistPageCaches();
+}
+
+export function findCachedPost(postId) {
+    const targetId = Number(postId);
+    if (!Number.isInteger(targetId) || targetId <= 0) return null;
+
+    const visited = new WeakSet();
+    let topLevelMatch = null;
+    let nestedMatch = null;
+
+    const visitPost = (post, depth = 0) => {
+        if (!post || typeof post !== 'object' || depth > 4 || visited.has(post)) return;
+        visited.add(post);
+        if (Number(post.id) === targetId) {
+            if (depth === 0 && !topLevelMatch) topLevelMatch = post;
+            if (!nestedMatch) nestedMatch = post;
+        }
+        visitPost(post.reply_to_post, depth + 1);
+        visitPost(post.reposted_post, depth + 1);
+        visitPost(post.quoted_post, depth + 1);
+    };
+
+    const scanList = (posts) => {
+        if (!Array.isArray(posts)) return;
+        for (const post of posts) visitPost(post);
+    };
+
+    const scanPayload = (payload) => {
+        if (!payload || typeof payload !== 'object') return;
+        if (Array.isArray(payload)) {
+            scanList(payload);
+            return;
+        }
+        if (payload.post) visitPost(payload.post);
+        scanList(payload.posts);
+        scanList(payload.items);
+        scanList(payload.quotes);
+        scanList(payload.replies);
+        scanList(payload.ancestors);
+    };
+
+    for (const pageCache of timelinePageCaches.values()) {
+        if (pageCache?.timelines) {
+            for (const tabCache of pageCache.timelines.values()) {
+                if (tabCache?.pages) {
+                    for (const payload of tabCache.pages.values()) scanPayload(payload);
+                }
+            }
+        }
+    }
+    for (const pageCache of profilePostPageCaches.values()) {
+        if (pageCache?.pages) {
+            for (const payload of pageCache.pages.values()) scanPayload(payload);
+        }
+    }
+    for (const pageCache of auxiliaryPostPageCaches.values()) {
+        if (pageCache?.pages) {
+            for (const payload of pageCache.pages.values()) scanPayload(payload);
+        }
+    }
+    for (const [key, data] of screenDataCaches.entries()) {
+        if (!data || typeof data !== 'object') continue;
+        if (key.includes(':post_detail:') || key.includes(':post_activity:')) {
+            visitPost(data);
+        }
+        scanPayload(data);
+    }
+
+    const found = topLevelMatch || nestedMatch;
+    if (!found) return null;
+    try {
+        return structuredClone(found);
+    } catch (_) {
+        try {
+            return JSON.parse(JSON.stringify(found));
+        } catch (_) {
+            return found;
+        }
+    }
 }
 
 /**

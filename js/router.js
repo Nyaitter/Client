@@ -18,7 +18,10 @@ import {
     getScrollRouteKey,
     beginScrollRouteTransition,
     restoreScrollPosition,
+    clearSavedScrollPosition,
+    isHistoryTraversalNavigation,
 } from './modules/scroll.js';
+import { invalidateScreenCachesForRoute } from './modules/cache.js';
 import { handlePendingPushNotificationOpen } from './modules/pwa.js';
 
 import { switchTimelineTab } from './screens/timelineScreen.js';
@@ -183,6 +186,13 @@ export async function router() {
 
     routeKey = getScrollRouteKey(hash);
 
+    // 戻る・進むで戻ったときだけ移動先のキャッシュとスクロール位置を
+    // 保持し、それ以外の画面移動では読み直させる。
+    const isTraversalNavigation = isHistoryTraversalNavigation();
+    if (!isTraversalNavigation) {
+        invalidateScreenCachesForRoute(hash);
+    }
+
     if (getPostLoadObserver()) {
         getPostLoadObserver().disconnect();
     }
@@ -215,6 +225,9 @@ export async function router() {
         if (generation !== routerGeneration) return;
         // 復元キーは描画後の状態で確定させる（タイムラインのタブは描画中に
         // 決まるため、遷移開始時点のキーでは別のタブの位置を復元しうる）。
+        if (!isTraversalNavigation) {
+            clearSavedScrollPosition(getScrollRouteKey(hash));
+        }
         restoreScrollPosition(getScrollRouteKey(hash));
     }
 }
