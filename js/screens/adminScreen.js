@@ -1,953 +1,118 @@
-import { t } from '../modules/i18n.js';
-import { DOM } from '../dom.js';
-import { ICONS } from '../icons.js';
-import { cacheUser } from '../modules/cache.js';
-import {
-    getCurrentUser,
-    getPostLoadObserver,
-    setPostLoadObserver,
-    setIsLoadingMore,
-    getIsLoadingMore,
-} from '../state.js';
-import { sendNotification } from '../modules/notifications.js';
-import { openLoginModal } from '../modules/auth.js';
-import { createViewportObserver } from '../utils/viewport.js';
-import {
-    escapeHTML,
-    showLoading,
-    showAppAlert,
-    showAppConfirm,
-    showAppPrompt,
-    getUserDisplayId,
-} from '../utils/helpers.js';
-import {
-    renderError,
-    renderHeader,
-    renderLoading,
-    renderReportList,
-} from './admin/view.js';
-import { showScreenCompat } from '../screenManager.js';
-import { trackModalOpen, trackModalClose } from '../modules/modalHistory.js';
-
-export function formatModerationDate(value) {
-    if (!value) return t('settings.common.unknown_date');
-    const date = new Date(value);
-    return Number.isNaN(date.getTime()) ? t('settings.common.unknown_date') : date.toLocaleString('ja-JP');
-}
-
-let adminReportsStatusTab = 'active';
-
-export function moderationTargetLabel(kind) {
-    return { user: t('post.user_fallback'), post: t('composer.submit'), dm: 'DM', hub_emoji_set: t('admin.target_emoji_set'), hub_theme: t('admin.target_theme') }[kind] || t('admin.target_content');
-}
-
-export function moderationEvidenceText(value) {
-    if (typeof value === 'string') return escapeHTML(value);
-    try {
-        return escapeHTML(JSON.stringify(value, null, 2));
-    } catch (_) {
-        return t('admin.cannot_display');
-    }
-}
-
-export function renderModerationSubject(user) {
-    if (!user) return `<p class="moderation-help-text nui-empty-text">${t('admin.no_user_evidence')}</p>`;
-    return `<div class="moderation-content-evidence"><strong>${escapeHTML(user.name || t('settings.general.name_unset'))}</strong><br><span class="moderation-help-text nui-help-text">${escapeHTML(getUserDisplayId(user))}</span></div>`;
-}
-
-export function moderationActionSummary(actions = {}) {
-    const lines = [];
-    if (actions.deletePost) lines.push(t('admin.action_delete_post'));
-    if (actions.maskPost) lines.push(t('admin.action_mask_post'));
-    if (actions.makePrivate) lines.push(t('admin.action_make_private'));
-    if (actions.searchExclude) lines.push(t('admin.action_search_exclude'));
-    if (actions.freeze) lines.push(t('admin.action_freeze', { reason: actions.freezeReason }));
-    if (actions.removeHandleId) lines.push(t('admin.action_remove_handle_id'));
-    if (actions.resetDisplayName) lines.push(t('admin.action_reset_display_name'));
-    if (actions.resetBio) lines.push(t('admin.action_reset_bio'));
-    if (actions.resetIcon) lines.push(t('admin.action_reset_icon'));
-    if (actions.notice) lines.push(t('admin.action_notice'));
-    return lines;
-}
-
-function renderActionCard({ id, tone, icon, title, description, checked = false }) {
-    return `
-        <label class="moderation-action-card moderation-action-card--${tone} nui-list-item">
-            <input id="${id}" type="checkbox"${checked ? ' checked' : ''}>
-            <span class="moderation-action-card__icon" aria-hidden="true">${icon}</span>
+import{t as e}from"../modules/i18n.js";import{DOM as Z}from"../dom.js";import{ICONS as w}from"../icons.js";import{cacheUser as pe}from"../modules/cache.js";import{getCurrentUser as Q,getPostLoadObserver as R,setPostLoadObserver as _e,setIsLoadingMore as U,getIsLoadingMore as W}from"../state.js";import{sendNotification as fe}from"../modules/notifications.js";import{openLoginModal as he}from"../modules/auth.js";import{createViewportObserver as ge}from"../utils/viewport.js";import{escapeHTML as c,showLoading as H,showAppAlert as b,showAppConfirm as I,showAppPrompt as ve,getUserDisplayId as X}from"../utils/helpers.js";import{renderError as be,renderHeader as O,renderLoading as Y,renderReportList as $e}from"./admin/view.js";import{showScreenCompat as F}from"../screenManager.js";import{trackModalOpen as K,trackModalClose as ee}from"../modules/modalHistory.js";function M(t){if(!t)return e("settings.common.unknown_date");const i=new Date(t);return Number.isNaN(i.getTime())?e("settings.common.unknown_date"):i.toLocaleString("ja-JP")}let te="active";function ye(t){return{user:e("post.user_fallback"),post:e("composer.submit"),dm:"DM",hub_emoji_set:e("admin.target_emoji_set"),hub_theme:e("admin.target_theme")}[t]||e("admin.target_content")}function G(t){if(typeof t=="string")return c(t);try{return c(JSON.stringify(t,null,2))}catch{return e("admin.cannot_display")}}function B(t){return t?`<div class="moderation-content-evidence"><strong>${c(t.name||e("settings.general.name_unset"))}</strong><br><span class="moderation-help-text nui-help-text">${c(X(t))}</span></div>`:`<p class="moderation-help-text nui-empty-text">${e("admin.no_user_evidence")}</p>`}function ne(t={}){const i=[];return t.deletePost&&i.push(e("admin.action_delete_post")),t.maskPost&&i.push(e("admin.action_mask_post")),t.makePrivate&&i.push(e("admin.action_make_private")),t.searchExclude&&i.push(e("admin.action_search_exclude")),t.freeze&&i.push(e("admin.action_freeze",{reason:t.freezeReason})),t.removeHandleId&&i.push(e("admin.action_remove_handle_id")),t.resetDisplayName&&i.push(e("admin.action_reset_display_name")),t.resetBio&&i.push(e("admin.action_reset_bio")),t.resetIcon&&i.push(e("admin.action_reset_icon")),t.notice&&i.push(e("admin.action_notice")),i}function ie({id:t,tone:i,icon:r,title:s,description:a,checked:n=!1}){return`
+        <label class="moderation-action-card moderation-action-card--${i} nui-list-item">
+            <input id="${t}" type="checkbox"${n?" checked":""}>
+            <span class="moderation-action-card__icon" aria-hidden="true">${r}</span>
             <span class="moderation-action-card__body">
-                <span class="moderation-action-card__title nui-list-title">${escapeHTML(title)}</span>
-                <span class="moderation-action-card__desc nui-list-meta">${escapeHTML(description)}</span>
+                <span class="moderation-action-card__title nui-list-title">${c(s)}</span>
+                <span class="moderation-action-card__desc nui-list-meta">${c(a)}</span>
             </span>
-        </label>`;
-}
-
-function moderationFormFieldsHTML({
-    prefix = '',
-    targetUsers = [],
-    postAvailable = false,
-    alreadyPrivate = false,
-    maskReason = '',
-    groupRestricted = false,
-    isPost = true,
-}) {
-    const postCards = [
-        postAvailable ? {
-            id: `${prefix}moderation-delete-post`,
-            tone: 'delete',
-            icon: ICONS.trash,
-            title: t('admin.action_delete_post'),
-            description: t('admin.action_delete_post_desc'),
-        } : null,
-        postAvailable ? {
-            id: `${prefix}moderation-mask-post`,
-            tone: 'mask',
-            icon: ICONS.preview,
-            title: t('admin.action_mask_post'),
-            description: t('admin.action_mask_post_desc'),
-        } : null,
-        postAvailable && !alreadyPrivate && !groupRestricted ? {
-            id: `${prefix}moderation-make-private`,
-            tone: 'lock',
-            icon: ICONS.lock,
-            title: t('admin.action_make_private'),
-            description: t('admin.action_make_private_desc'),
-        } : null,
-    ].filter(Boolean);
-    const userCards = groupRestricted ? [] : [
-        {
-            id: `${prefix}moderation-search-exclude`,
-            tone: 'shadow',
-            icon: ICONS.search_off,
-            title: t('admin.action_search_exclude'),
-            description: t('admin.action_search_exclude_desc'),
-        },
-        {
-            id: `${prefix}moderation-freeze`,
-            tone: 'freeze',
-            icon: ICONS.freeze,
-            title: t('admin.action_freeze_title'),
-            description: t('admin.action_freeze_desc'),
-        },
-        {
-            id: `${prefix}moderation-remove-handle-id`,
-            tone: 'profile',
-            icon: ICONS.mention,
-            title: t('admin.action_remove_handle_id'),
-            description: t('admin.action_remove_handle_id_desc'),
-        },
-        {
-            id: `${prefix}moderation-reset-display-name`,
-            tone: 'profile',
-            icon: ICONS.edit,
-            title: t('admin.action_reset_display_name'),
-            description: t('admin.action_reset_display_name_desc'),
-        },
-        {
-            id: `${prefix}moderation-reset-bio`,
-            tone: 'profile',
-            icon: ICONS.post,
-            title: t('admin.action_reset_bio'),
-            description: t('admin.action_reset_bio_desc'),
-        },
-        {
-            id: `${prefix}moderation-reset-icon`,
-            tone: 'profile',
-            icon: ICONS.profile,
-            title: t('admin.action_reset_icon'),
-            description: t('admin.action_reset_icon_desc'),
-        },
-    ];
-    const targetOptions = targetUsers
-        .map(
-            (u) =>
-                `<option value="${Number(u.id)}"${targetUsers.length === 1 ? ' selected' : ''}>${escapeHTML(u.name || `@${u.id}`)} (${escapeHTML(getUserDisplayId(u))})</option>`,
-        )
-        .join('');
-    return `
-        ${targetUsers.length > 0 ? `<div class="moderation-action-field nui-field"><label for="${prefix}moderation-target-user">${t('admin.target_user_label')}</label><select id="${prefix}moderation-target-user" class="moderation-target-select nui-input"><option value="">${t('admin.select_placeholder')}</option>${targetOptions}</select><p class="moderation-help-text nui-help-text">${t('admin.target_user_hint')}</p></div>` : ''}
-        ${isPost && postCards.length > 0 ? `<fieldset class="moderation-action-group"><legend>${t('admin.group_post_actions')}</legend><div class="moderation-action-grid">${postCards.map((card) => renderActionCard(card)).join('')}</div>${postAvailable ? `<div class="moderation-action-field nui-field"><label for="${prefix}moderation-mask-reason">${t('admin.mask_reason_label')}</label><input id="${prefix}moderation-mask-reason" class="moderation-target-select nui-input" type="text" maxlength="100" value="${escapeHTML(maskReason || '')}"></div>` : ''}</fieldset>` : ''}
-        ${userCards.length > 0 ? `<fieldset class="moderation-action-group"><legend>${t('admin.group_user_actions')}</legend><div class="moderation-action-grid">${userCards.map((card) => renderActionCard(card)).join('')}</div><div class="moderation-action-field nui-field"><label for="${prefix}moderation-freeze-reason">${t('admin.freeze_reason_label')}</label><input id="${prefix}moderation-freeze-reason" class="moderation-target-select nui-input" type="text" maxlength="2000" placeholder="${t('admin.freeze_reason_placeholder')}"></div></fieldset>` : ''}
-        <fieldset class="moderation-action-group"><legend>${t('admin.notice_label')}</legend><div class="moderation-action-field nui-field"><textarea id="${prefix}moderation-notice" class="moderation-textarea nui-input" maxlength="2000" rows="4" placeholder="${t('admin.notice_placeholder')}"></textarea></div></fieldset>`;
-}
-
-function readModerationActions(form, prefix = '', { alreadyMasked = false, currentMaskReason = '' } = {}) {
-    const field = (id) => form?.querySelector(`#${CSS.escape(prefix + id)}`);
-    const targetUserId = field('moderation-target-user')?.value || null;
-    const maskReasonValue = field('moderation-mask-reason')?.value || '';
-    const maskPost = Boolean(field('moderation-mask-post')?.checked)
-        || (alreadyMasked && maskReasonValue.trim() !== String(currentMaskReason || '').trim());
-    return {
-        deletePost: Boolean(field('moderation-delete-post')?.checked),
-        maskPost,
-        maskReason: maskReasonValue,
-        makePrivate: Boolean(field('moderation-make-private')?.checked),
-        searchExclude: Boolean(field('moderation-search-exclude')?.checked),
-        freeze: Boolean(field('moderation-freeze')?.checked),
-        freezeReason: field('moderation-freeze-reason')?.value || '',
-        removeHandleId: Boolean(field('moderation-remove-handle-id')?.checked),
-        resetDisplayName: Boolean(field('moderation-reset-display-name')?.checked),
-        resetBio: Boolean(field('moderation-reset-bio')?.checked),
-        resetIcon: Boolean(field('moderation-reset-icon')?.checked),
-        notice: field('moderation-notice')?.value || '',
-        targetUserId: targetUserId ? Number(targetUserId) : null,
-    };
-}
-
-function renderCurrentPostState(targetState, snapshot) {
-    const exists = targetState ? targetState.exists !== false : true;
-    const mask = targetState ? Boolean(targetState.mask) : Boolean(snapshot?.post?.mask);
-    const lock = targetState ? Boolean(targetState.lock) : Boolean(snapshot?.post?.lock);
-    if (!exists) {
-        return `<div class="moderation-post-state"><span class="moderation-state-badge moderation-state-badge--deleted nui-badge nui-badge-danger">${t('admin.state_deleted')}</span></div>`;
-    }
-    const badges = [];
-    if (mask) badges.push(`<span class="moderation-state-badge moderation-state-badge--mask nui-badge">${t('admin.state_masked')}</span>`);
-    if (lock) badges.push(`<span class="moderation-state-badge moderation-state-badge--lock nui-badge">${t('post.private')}</span>`);
-    const ageRating = targetState ? Number(targetState.age_rating || 0) : 0;
-    if (ageRating > 0) badges.push(`<span class="moderation-state-badge moderation-state-badge--age nui-badge">${t('admin.state_age_rating', { age: ageRating })}</span>`);
-    if (badges.length === 0) {
-        return `<p class="moderation-help-text nui-help-text">${t('admin.no_visibility_limit')}</p>`;
-    }
-    const maskReason = mask && targetState?.mask_reason ? String(targetState.mask_reason).trim() : '';
-    const reasonLine = maskReason
-        ? `<p class="moderation-help-text nui-help-text">${escapeHTML(maskReason)}</p>`
-        : '';
-    return `<div class="moderation-post-state">${badges.join('')}</div>${reasonLine}`;
-}
-
-export async function showAdminReportsScreen(showScreenFn = null) {
-    renderHeader(t('nav.admin_reports'));
-    showScreenCompat('admin-reports-screen', showScreenFn);
-
-    const contentDiv = document.getElementById('admin-reports-content');
-    if (!contentDiv) return;
-
-    let statusTab = adminReportsStatusTab;
-    let filter = 'all';
-    let groupFilter = 'all';
-
-    const load = async () => {
-        renderLoading(contentDiv);
-        try {
-            const data = await globalThis.NyaitterClientInstance.reports.listAssigned(
-                statusTab === 'completed' ? { status: 'resolved' } : {},
-            );
-            const reports = Array.isArray(data?.reports) ? data.reports : [];
-            const groupNames = {};
-            const groupIds = [...new Set(reports.map((report) => report.group_id).filter(Boolean))];
-            if (groupIds.length > 0) {
-                const mineData = await globalThis.NyaitterClientInstance.groups.listMine({ limit: 200 }).catch(() => null);
-                for (const group of Array.isArray(mineData?.groups) ? mineData.groups : []) {
-                    if (group?.id && group?.name) groupNames[group.id] = group.name;
-                }
-                for (const groupId of groupIds) {
-                    if (groupNames[groupId]) continue;
-                    const groupData = await globalThis.NyaitterClientInstance.groups.get(groupId).catch(() => null);
-                    if (groupData?.group?.name) groupNames[groupId] = groupData.group.name;
-                }
-            }
-            const draw = () => {
-                renderReportList(contentDiv, reports, {
-                    formatDate: formatModerationDate,
-                    filter,
-                    onFilterChange: (nextFilter) => {
-                        filter = nextFilter;
-                        draw();
-                    },
-                    groupFilter,
-                    groupNames,
-                    onGroupFilterChange: (nextFilter) => {
-                        groupFilter = nextFilter;
-                        draw();
-                    },
-                    statusTab,
-                    onStatusTabChange: (nextTab) => {
-                        if (nextTab === statusTab) return;
-                        statusTab = nextTab;
-                        adminReportsStatusTab = nextTab;
-                        filter = 'all';
-                        groupFilter = 'all';
-                        void load();
-                    },
-                    emptyMessage: statusTab === 'completed'
-                        ? t('admin.no_completed_requests')
-                        : t('admin.no_assigned_requests'),
-                });
-            };
-            draw();
-        } catch (error) {
-            console.error('リクエスト一覧の取得に失敗:', error);
-            renderError(contentDiv, t('admin.requests_load_failed'));
-        } finally {
-            showLoading(false);
-        }
-    };
-    await load();
-}
-
-export async function showAdminReportDetailScreen(reportId, showScreenFn = null) {
-    const normalizedReportId = Number(reportId);
-    if (!Number.isInteger(normalizedReportId) || normalizedReportId < 1) {
-        window.location.hash = '#admin/reports';
-        return;
-    }
-    renderHeader(t('admin.review_report_header'));
-    showScreenCompat('admin-reports-screen', showScreenFn);
-
-    const contentDiv = document.getElementById('admin-reports-content');
-    if (!contentDiv) return;
-    renderLoading(contentDiv);
-
-    try {
-        const data = await globalThis.NyaitterClientInstance.reports.get(normalizedReportId);
-        const report = data?.report;
-        if (!report) throw new Error(t('admin.report_not_found'));
-        const snapshot = report.target_snapshot || {};
-        const isCompleted = report.status === 'resolved';
-        const resolvedDateLine = isCompleted && (report.resolved_at || report.resolution?.handledAt)
-            ? `<p class="moderation-help-text nui-help-text">${escapeHTML(formatModerationDate(report.resolved_at || report.resolution.handledAt))}</p>`
-            : '';
-
-        if (report.assignment_type === 'verification_application') {
-            DOM.pageHeader.querySelector('#page-title').textContent = t('admin.review_verification_title');
-            contentDiv.innerHTML = `
+        </label>`}function oe({prefix:t="",targetUsers:i=[],postAvailable:r=!1,alreadyPrivate:s=!1,maskReason:a="",groupRestricted:n=!1,isPost:o=!0}){const _=[r?{id:`${t}moderation-delete-post`,tone:"delete",icon:w.trash,title:e("admin.action_delete_post"),description:e("admin.action_delete_post_desc")}:null,r?{id:`${t}moderation-mask-post`,tone:"mask",icon:w.preview,title:e("admin.action_mask_post"),description:e("admin.action_mask_post_desc")}:null,r&&!s&&!n?{id:`${t}moderation-make-private`,tone:"lock",icon:w.lock,title:e("admin.action_make_private"),description:e("admin.action_make_private_desc")}:null].filter(Boolean),m=n?[]:[{id:`${t}moderation-search-exclude`,tone:"shadow",icon:w.search_off,title:e("admin.action_search_exclude"),description:e("admin.action_search_exclude_desc")},{id:`${t}moderation-freeze`,tone:"freeze",icon:w.freeze,title:e("admin.action_freeze_title"),description:e("admin.action_freeze_desc")},{id:`${t}moderation-remove-handle-id`,tone:"profile",icon:w.mention,title:e("admin.action_remove_handle_id"),description:e("admin.action_remove_handle_id_desc")},{id:`${t}moderation-reset-display-name`,tone:"profile",icon:w.edit,title:e("admin.action_reset_display_name"),description:e("admin.action_reset_display_name_desc")},{id:`${t}moderation-reset-bio`,tone:"profile",icon:w.post,title:e("admin.action_reset_bio"),description:e("admin.action_reset_bio_desc")},{id:`${t}moderation-reset-icon`,tone:"profile",icon:w.profile,title:e("admin.action_reset_icon"),description:e("admin.action_reset_icon_desc")}],f=i.map(d=>`<option value="${Number(d.id)}"${i.length===1?" selected":""}>${c(d.name||`@${d.id}`)} (${c(X(d))})</option>`).join("");return`
+        ${i.length>0?`<div class="moderation-action-field nui-field"><label for="${t}moderation-target-user">${e("admin.target_user_label")}</label><select id="${t}moderation-target-user" class="moderation-target-select nui-input"><option value="">${e("admin.select_placeholder")}</option>${f}</select><p class="moderation-help-text nui-help-text">${e("admin.target_user_hint")}</p></div>`:""}
+        ${o&&_.length>0?`<fieldset class="moderation-action-group"><legend>${e("admin.group_post_actions")}</legend><div class="moderation-action-grid">${_.map(d=>ie(d)).join("")}</div>${r?`<div class="moderation-action-field nui-field"><label for="${t}moderation-mask-reason">${e("admin.mask_reason_label")}</label><input id="${t}moderation-mask-reason" class="moderation-target-select nui-input" type="text" maxlength="100" value="${c(a||"")}"></div>`:""}</fieldset>`:""}
+        ${m.length>0?`<fieldset class="moderation-action-group"><legend>${e("admin.group_user_actions")}</legend><div class="moderation-action-grid">${m.map(d=>ie(d)).join("")}</div><div class="moderation-action-field nui-field"><label for="${t}moderation-freeze-reason">${e("admin.freeze_reason_label")}</label><input id="${t}moderation-freeze-reason" class="moderation-target-select nui-input" type="text" maxlength="2000" placeholder="${e("admin.freeze_reason_placeholder")}"></div></fieldset>`:""}
+        <fieldset class="moderation-action-group"><legend>${e("admin.notice_label")}</legend><div class="moderation-action-field nui-field"><textarea id="${t}moderation-notice" class="moderation-textarea nui-input" maxlength="2000" rows="4" placeholder="${e("admin.notice_placeholder")}"></textarea></div></fieldset>`}function ae(t,i="",{alreadyMasked:r=!1,currentMaskReason:s=""}={}){const a=m=>t?.querySelector(`#${CSS.escape(i+m)}`),n=a("moderation-target-user")?.value||null,o=a("moderation-mask-reason")?.value||"",_=!!a("moderation-mask-post")?.checked||r&&o.trim()!==String(s||"").trim();return{deletePost:!!a("moderation-delete-post")?.checked,maskPost:_,maskReason:o,makePrivate:!!a("moderation-make-private")?.checked,searchExclude:!!a("moderation-search-exclude")?.checked,freeze:!!a("moderation-freeze")?.checked,freezeReason:a("moderation-freeze-reason")?.value||"",removeHandleId:!!a("moderation-remove-handle-id")?.checked,resetDisplayName:!!a("moderation-reset-display-name")?.checked,resetBio:!!a("moderation-reset-bio")?.checked,resetIcon:!!a("moderation-reset-icon")?.checked,notice:a("moderation-notice")?.value||"",targetUserId:n?Number(n):null}}function we(t,i){const r=t?t.exists!==!1:!0,s=t?!!t.mask:!!i?.post?.mask,a=t?!!t.lock:!!i?.post?.lock;if(!r)return`<div class="moderation-post-state"><span class="moderation-state-badge moderation-state-badge--deleted nui-badge nui-badge-danger">${e("admin.state_deleted")}</span></div>`;const n=[];s&&n.push(`<span class="moderation-state-badge moderation-state-badge--mask nui-badge">${e("admin.state_masked")}</span>`),a&&n.push(`<span class="moderation-state-badge moderation-state-badge--lock nui-badge">${e("post.private")}</span>`);const o=t?Number(t.age_rating||0):0;if(o>0&&n.push(`<span class="moderation-state-badge moderation-state-badge--age nui-badge">${e("admin.state_age_rating",{age:o})}</span>`),n.length===0)return`<p class="moderation-help-text nui-help-text">${e("admin.no_visibility_limit")}</p>`;const _=s&&t?.mask_reason?String(t.mask_reason).trim():"",m=_?`<p class="moderation-help-text nui-help-text">${c(_)}</p>`:"";return`<div class="moderation-post-state">${n.join("")}</div>${m}`}async function De(t=null){O(e("nav.admin_reports")),F("admin-reports-screen",t);const i=document.getElementById("admin-reports-content");if(!i)return;let r=te,s="all",a="all";const n=async()=>{Y(i);try{const o=await globalThis.NyaitterClientInstance.reports.listAssigned(r==="completed"?{status:"resolved"}:{}),_=Array.isArray(o?.reports)?o.reports:[],m={},f=[...new Set(_.map(l=>l.group_id).filter(Boolean))];if(f.length>0){const l=await globalThis.NyaitterClientInstance.groups.listMine({limit:200}).catch(()=>null);for(const u of Array.isArray(l?.groups)?l.groups:[])u?.id&&u?.name&&(m[u.id]=u.name);for(const u of f){if(m[u])continue;const h=await globalThis.NyaitterClientInstance.groups.get(u).catch(()=>null);h?.group?.name&&(m[u]=h.group.name)}}const d=()=>{$e(i,_,{formatDate:M,filter:s,onFilterChange:l=>{s=l,d()},groupFilter:a,groupNames:m,onGroupFilterChange:l=>{a=l,d()},statusTab:r,onStatusTabChange:l=>{l!==r&&(r=l,te=l,s="all",a="all",n())},emptyMessage:r==="completed"?e("admin.no_completed_requests"):e("admin.no_assigned_requests")})};d()}catch(o){console.error("\u30EA\u30AF\u30A8\u30B9\u30C8\u4E00\u89A7\u306E\u53D6\u5F97\u306B\u5931\u6557:",o),be(i,e("admin.requests_load_failed"))}finally{H(!1)}};await n()}async function ke(t,i=null){const r=Number(t);if(!Number.isInteger(r)||r<1){window.location.hash="#admin/reports";return}O(e("admin.review_report_header")),F("admin-reports-screen",i);const s=document.getElementById("admin-reports-content");if(s){Y(s);try{const n=(await globalThis.NyaitterClientInstance.reports.get(r))?.report;if(!n)throw new Error(e("admin.report_not_found"));const o=n.target_snapshot||{},_=n.status==="resolved",m=_&&(n.resolved_at||n.resolution?.handledAt)?`<p class="moderation-help-text nui-help-text">${c(M(n.resolved_at||n.resolution.handledAt))}</p>`:"";if(n.assignment_type==="verification_application"){Z.pageHeader.querySelector("#page-title").textContent=e("admin.review_verification_title"),s.innerHTML=`
                 <div class="moderation-review-layout nui-page" data-nui="page">
                     <header class="moderation-detail-head nui-page-heading" data-nui="page-heading">
                         <span class="admin-request-badge admin-request-badge--verify nui-badge">
-                            <span class="admin-request-badge__icon" aria-hidden="true">${ICONS.verify}</span>${t('admin.verification_request_badge')}
+                            <span class="admin-request-badge__icon" aria-hidden="true">${w.verify}</span>${e("admin.verification_request_badge")}
                         </span>
-                        <span class="moderation-detail-head__meta">${t('admin.request_number', { id: Number(report.id) })}</span>
+                        <span class="moderation-detail-head__meta">${e("admin.request_number",{id:Number(n.id)})}</span>
                     </header>
                     <section class="moderation-review-section nui-section" data-nui="section">
-                        <h3 class="nui-section-title">${t('admin.applicant')}</h3>
-                        ${renderModerationSubject(snapshot.subjectUser)}
+                        <h3 class="nui-section-title">${e("admin.applicant")}</h3>
+                        ${B(o.subjectUser)}
                     </section>
-                    ${isCompleted ? `
+                    ${_?`
                     <section class="moderation-review-section nui-section" data-nui="section">
-                        <h3 class="nui-section-title">${t('admin.resolution_result')}</h3>
-                        <div class="moderation-content-evidence">${escapeHTML(report.resolution?.verificationDecision === 'approved' ? t('admin.verification_approved') : t('admin.verification_rejected'))}</div>
-                        ${resolvedDateLine}
-                    </section>` : `
+                        <h3 class="nui-section-title">${e("admin.resolution_result")}</h3>
+                        <div class="moderation-content-evidence">${c(n.resolution?.verificationDecision==="approved"?e("admin.verification_approved"):e("admin.verification_rejected"))}</div>
+                        ${m}
+                    </section>`:`
                     <section class="moderation-review-section nui-section" data-nui="section">
-                        <h3 class="nui-section-title">${t('admin.decision')}</h3>
-                        <p class="moderation-help-text nui-help-text">${t('admin.verification_approve_note')}</p>
+                        <h3 class="nui-section-title">${e("admin.decision")}</h3>
+                        <p class="moderation-help-text nui-help-text">${e("admin.verification_approve_note")}</p>
                         <div class="moderation-form-actions nui-actions">
-                            <button type="button" class="moderation-submit-button nui-button" data-verification-decision="approved">${t('admin.approve_and_verify')}</button>
-                            <button type="button" class="delete-btn nui-button-danger" data-verification-decision="rejected">${t('admin.reject_button')}</button>
+                            <button type="button" class="moderation-submit-button nui-button" data-verification-decision="approved">${e("admin.approve_and_verify")}</button>
+                            <button type="button" class="delete-btn nui-button-danger" data-verification-decision="rejected">${e("admin.reject_button")}</button>
                         </div>
                         <p id="verification-decision-error" class="login-modal-message login-modal-error nui-help-text hidden" role="alert"></p>
                     </section>`}
-                </div>`;
-
-            document.querySelectorAll('[data-verification-decision]').forEach((button) => {
-                button.addEventListener('click', async () => {
-                    const decision = button.dataset.verificationDecision;
-                    if (
-                        !(await showAppConfirm(
-                            decision === 'approved'
-                                ? t('admin.verification_approve_confirm')
-                                : t('admin.verification_reject_confirm'),
-                        ))
-                    )
-                        return;
-                    const errorElement = document.getElementById('verification-decision-error');
-                    const { error: decisionError } = await globalThis.NyaitterClientInstance.reports.resolve(Number(report.id), { decision }).then(
-                        () => ({ error: null }),
-                        (error) => ({ error }),
-                    );
-                    if (decisionError) {
-                        if (errorElement) {
-                            errorElement.textContent = decisionError.message || t('admin.verification_process_failed');
-                            errorElement.classList.remove('hidden');
-                        }
-                        return;
-                    }
-                    await showAppAlert(
-                        decision === 'approved' ? t('admin.verification_approved') : t('admin.verification_rejected'),
-                    );
-                    window.location.hash = '#admin/reports';
-                });
-            });
-            return;
-        }
-
-        if (report.assignment_type === 'freeze_appeal') {
-            DOM.pageHeader.querySelector('#page-title').textContent = t('admin.review_appeal_title');
-            contentDiv.innerHTML = `
+                </div>`,document.querySelectorAll("[data-verification-decision]").forEach(p=>{p.addEventListener("click",async()=>{const v=p.dataset.verificationDecision;if(!await I(v==="approved"?e("admin.verification_approve_confirm"):e("admin.verification_reject_confirm")))return;const y=document.getElementById("verification-decision-error"),{error:x}=await globalThis.NyaitterClientInstance.reports.resolve(Number(n.id),{decision:v}).then(()=>({error:null}),j=>({error:j}));if(x){y&&(y.textContent=x.message||e("admin.verification_process_failed"),y.classList.remove("hidden"));return}await b(v==="approved"?e("admin.verification_approved"):e("admin.verification_rejected")),window.location.hash="#admin/reports"})});return}if(n.assignment_type==="freeze_appeal"){Z.pageHeader.querySelector("#page-title").textContent=e("admin.review_appeal_title"),s.innerHTML=`
                 <div class="moderation-review-layout nui-page" data-nui="page">
                     <header class="moderation-detail-head nui-page-heading" data-nui="page-heading">
                         <span class="admin-request-badge admin-request-badge--appeal nui-badge">
-                            <span class="admin-request-badge__icon" aria-hidden="true">${ICONS.shield}</span>${t('admin.freeze_appeal_badge')}
+                            <span class="admin-request-badge__icon" aria-hidden="true">${w.shield}</span>${e("admin.freeze_appeal_badge")}
                         </span>
-                        <span class="moderation-detail-head__meta">${t('admin.request_number', { id: Number(report.id) })}</span>
+                        <span class="moderation-detail-head__meta">${e("admin.request_number",{id:Number(n.id)})}</span>
                     </header>
                     <section class="moderation-review-section nui-section" data-nui="section">
-                        <h3 class="nui-section-title">${t('admin.appeal_account')}</h3>
-                        ${renderModerationSubject(snapshot.subjectUser)}
+                        <h3 class="nui-section-title">${e("admin.appeal_account")}</h3>
+                        ${B(o.subjectUser)}
                     </section>
                     <section class="moderation-review-section nui-section" data-nui="section">
-                        <h3 class="nui-section-title">${t('admin.current_freeze_reason')}</h3>
-                        <div class="moderation-content-evidence">${escapeHTML(snapshot.freezeReason || t('admin.no_reason_recorded'))}</div>
+                        <h3 class="nui-section-title">${e("admin.current_freeze_reason")}</h3>
+                        <div class="moderation-content-evidence">${c(o.freezeReason||e("admin.no_reason_recorded"))}</div>
                     </section>
                     <section class="moderation-review-section nui-section" data-nui="section">
-                        <h3 class="nui-section-title">${t('admin.appeal_description')}</h3>
-                        <div class="moderation-content-evidence">${escapeHTML(report.description || t('admin.no_description_attached'))}</div>
+                        <h3 class="nui-section-title">${e("admin.appeal_description")}</h3>
+                        <div class="moderation-content-evidence">${c(n.description||e("admin.no_description_attached"))}</div>
                     </section>
-                    ${isCompleted ? `
+                    ${_?`
                     <section class="moderation-review-section nui-section" data-nui="section">
-                        <h3 class="nui-section-title">${t('admin.resolution_result')}</h3>
-                        <div class="moderation-content-evidence">${escapeHTML(report.resolution?.appealDecision === 'approved' ? t('admin.appeal_approved') : t('admin.appeal_rejected'))}</div>
-                        ${resolvedDateLine}
-                    </section>` : `
+                        <h3 class="nui-section-title">${e("admin.resolution_result")}</h3>
+                        <div class="moderation-content-evidence">${c(n.resolution?.appealDecision==="approved"?e("admin.appeal_approved"):e("admin.appeal_rejected"))}</div>
+                        ${m}
+                    </section>`:`
                     <section class="moderation-review-section nui-section" data-nui="section">
-                        <h3 class="nui-section-title">${t('admin.decision')}</h3>
+                        <h3 class="nui-section-title">${e("admin.decision")}</h3>
                         <div class="moderation-form-actions nui-actions" id="appeal-decision-actions">
-                            <button type="button" class="moderation-submit-button nui-button" data-appeal-decision="approved">${t('admin.approve_and_unfreeze')}</button>
-                            <button type="button" class="delete-btn nui-button-danger" data-appeal-decision="rejected">${t('admin.reject_button')}</button>
+                            <button type="button" class="moderation-submit-button nui-button" data-appeal-decision="approved">${e("admin.approve_and_unfreeze")}</button>
+                            <button type="button" class="delete-btn nui-button-danger" data-appeal-decision="rejected">${e("admin.reject_button")}</button>
                         </div>
                         <p id="appeal-decision-error" class="login-modal-message login-modal-error nui-help-text hidden" role="alert"></p>
                     </section>`}
-                </div>`;
-
-            document.querySelectorAll('[data-appeal-decision]').forEach((button) => {
-                button.addEventListener('click', async () => {
-                    const decision = button.dataset.appealDecision;
-                    if (
-                        !(await showAppConfirm(
-                            decision === 'approved'
-                                ? t('admin.appeal_approve_confirm')
-                                : t('admin.appeal_reject_confirm'),
-                        ))
-                    )
-                        return;
-                    const errorElement = document.getElementById('appeal-decision-error');
-                    const { error: decisionError } = await globalThis.NyaitterClientInstance.reports.resolve(Number(report.id), { decision }).then(
-                        () => ({ error: null }),
-                        (error) => ({ error }),
-                    );
-                    if (decisionError) {
-                        if (errorElement) {
-                            errorElement.textContent = decisionError.message || t('admin.appeal_process_failed');
-                            errorElement.classList.remove('hidden');
-                        }
-                        return;
-                    }
-                    await showAppAlert(
-                        decision === 'approved'
-                            ? t('admin.appeal_approved')
-                            : t('admin.appeal_rejected'),
-                    );
-                    window.location.hash = '#admin/reports';
-                });
-            });
-            return;
-        }
-
-        const targetUsers = snapshot.subjectUser ? [snapshot.subjectUser] : snapshot.dm?.members || [];
-        const selectableUsers = targetUsers.filter((u) => Number.isInteger(Number(u?.id)));
-
-        const dmEvidence =
-            (snapshot.dm?.recentMessages || [])
-                .map((m) => `<div class="moderation-message-evidence">${moderationEvidenceText(m?.content || m)}</div>`)
-                .join('') || t('admin.no_message_evidence');
-
-        const hubSetEvidence = snapshot.hubEmojiSet
-            ? `<div class="moderation-content-evidence">${escapeHTML(snapshot.hubEmojiSet.name || '')}${snapshot.hubEmojiSet.summary ? `<br>${escapeHTML(snapshot.hubEmojiSet.summary)}` : ''}</div>${(snapshot.hubEmojiSet.emojis || []).length > 0 ? `<div class="moderation-content-evidence">${(snapshot.hubEmojiSet.emojis || []).map((emoji) => escapeHTML(emoji.name || emoji.id)).join('、')}</div>` : ''}`
-            : '';
-        const hubThemeEvidence = snapshot.hubTheme
-            ? `<div class="moderation-content-evidence">${escapeHTML(snapshot.hubTheme.name || '')}${snapshot.hubTheme.summary ? `<br>${escapeHTML(snapshot.hubTheme.summary)}` : ''}</div>${Object.keys(snapshot.hubTheme.colors || {}).length > 0 ? `<div class="moderation-content-evidence">${Object.entries(snapshot.hubTheme.colors || {}).map(([key, value]) => `${escapeHTML(key)}: ${escapeHTML(String(value))}`).join('<br>')}</div>` : ''}`
-            : '';
-
-        const isPost = report.target_kind === 'post';
-        const targetState = report.target_state || null;
-        const postAvailable = isPost && (!targetState || targetState.exists !== false);
-        const alreadyMasked = targetState ? Boolean(targetState.mask) : Boolean(snapshot.post?.mask);
-        const alreadyPrivate = targetState ? Boolean(targetState.lock) : Boolean(snapshot.post?.lock);
-        const groupId = report.group_id || snapshot.post?.groupId || null;
-        const isGroupReport = Boolean(groupId);
-        const groupRestricted = isGroupReport;
-        let groupName = '';
-        if (groupId) {
-            const groupData = await globalThis.NyaitterClientInstance.groups.get(groupId).catch(() => null);
-            groupName = groupData?.group?.name || '';
-        }
-
-        const postStateSection = isPost
-            ? `<section class="moderation-review-section nui-section" data-nui="section">
-                   <h3 class="nui-section-title">${t('admin.post_current_state')}</h3>
-                   ${renderCurrentPostState(targetState, snapshot)}
-               </section>`
-            : '';
-
-        const reasonEntries = Array.isArray(report.reports) && report.reports.length > 0
-            ? report.reports
-            : [{ description: report.description || '', created_at: report.created_at || null }];
-        const reasonsSection = `
+                </div>`,document.querySelectorAll("[data-appeal-decision]").forEach(p=>{p.addEventListener("click",async()=>{const v=p.dataset.appealDecision;if(!await I(v==="approved"?e("admin.appeal_approve_confirm"):e("admin.appeal_reject_confirm")))return;const y=document.getElementById("appeal-decision-error"),{error:x}=await globalThis.NyaitterClientInstance.reports.resolve(Number(n.id),{decision:v}).then(()=>({error:null}),j=>({error:j}));if(x){y&&(y.textContent=x.message||e("admin.appeal_process_failed"),y.classList.remove("hidden"));return}await b(v==="approved"?e("admin.appeal_approved"):e("admin.appeal_rejected")),window.location.hash="#admin/reports"})});return}const d=(o.subjectUser?[o.subjectUser]:o.dm?.members||[]).filter(p=>Number.isInteger(Number(p?.id))),l=(o.dm?.recentMessages||[]).map(p=>`<div class="moderation-message-evidence">${G(p?.content||p)}</div>`).join("")||e("admin.no_message_evidence"),u=o.hubEmojiSet?`<div class="moderation-content-evidence">${c(o.hubEmojiSet.name||"")}${o.hubEmojiSet.summary?`<br>${c(o.hubEmojiSet.summary)}`:""}</div>${(o.hubEmojiSet.emojis||[]).length>0?`<div class="moderation-content-evidence">${(o.hubEmojiSet.emojis||[]).map(p=>c(p.name||p.id)).join("\u3001")}</div>`:""}`:"",h=o.hubTheme?`<div class="moderation-content-evidence">${c(o.hubTheme.name||"")}${o.hubTheme.summary?`<br>${c(o.hubTheme.summary)}`:""}</div>${Object.keys(o.hubTheme.colors||{}).length>0?`<div class="moderation-content-evidence">${Object.entries(o.hubTheme.colors||{}).map(([p,v])=>`${c(p)}: ${c(String(v))}`).join("<br>")}</div>`:""}`:"",E=n.target_kind==="post",k=n.target_state||null,L=E&&(!k||k.exists!==!1),q=k?!!k.mask:!!o.post?.mask,S=k?!!k.lock:!!o.post?.lock,N=n.group_id||o.post?.groupId||null,re=!!N;let D="";N&&(D=(await globalThis.NyaitterClientInstance.groups.get(N).catch(()=>null))?.group?.name||"");const se=E?`<section class="moderation-review-section nui-section" data-nui="section">
+                   <h3 class="nui-section-title">${e("admin.post_current_state")}</h3>
+                   ${we(k,o)}
+               </section>`:"",V=Array.isArray(n.reports)&&n.reports.length>0?n.reports:[{description:n.description||"",created_at:n.created_at||null}],de=`
                 <section class="moderation-review-section nui-section" data-nui="section">
-                    <h3 class="nui-section-title">${t('admin.report_reason')}</h3>
-                    ${reasonEntries.map((entry) => `
-                    <div class="moderation-content-evidence">${escapeHTML(entry.description || t('admin.no_description_attached'))}</div>
-                    ${reasonEntries.length > 1 && entry.created_at ? `<p class="moderation-help-text nui-help-text">${escapeHTML(formatModerationDate(entry.created_at))}</p>` : ''}`).join('')}
-                </section>`;
-
-        const applied = report.resolution?.applied || {};
-        const resultLines = [];
-        if (applied.deletePost) resultLines.push(t('admin.action_delete_post'));
-        if (applied.maskPost) resultLines.push(t('admin.action_mask_post'));
-        if (applied.makePrivate) resultLines.push(t('admin.action_make_private'));
-        if (applied.searchExclude) resultLines.push(t('admin.action_search_exclude'));
-        if (applied.freeze) resultLines.push(t('admin.action_freeze_title'));
-        if (applied.removeHandleId) resultLines.push(t('admin.action_remove_handle_id'));
-        if (applied.resetDisplayName) resultLines.push(t('admin.action_reset_display_name'));
-        if (applied.resetBio) resultLines.push(t('admin.action_reset_bio'));
-        if (applied.resetIcon) resultLines.push(t('admin.action_reset_icon'));
-        if (applied.notice) resultLines.push(t('admin.action_notice'));
-        if (report.resolution?.falseReport) resultLines.push(t('admin.resolution_false_report'));
-        if (resultLines.length === 0) resultLines.push(t('admin.resolution_no_action'));
-        const undoneInfo = report.resolution?.undone || null;
-        const hasReversibleAction = Boolean(applied.maskPost || applied.makePrivate || applied.searchExclude || applied.freeze || applied.removeHandleId || applied.resetDisplayName || applied.resetBio || applied.resetIcon);
-        const resultSection = `
+                    <h3 class="nui-section-title">${e("admin.report_reason")}</h3>
+                    ${V.map(p=>`
+                    <div class="moderation-content-evidence">${c(p.description||e("admin.no_description_attached"))}</div>
+                    ${V.length>1&&p.created_at?`<p class="moderation-help-text nui-help-text">${c(M(p.created_at))}</p>`:""}`).join("")}
+                </section>`,g=n.resolution?.applied||{},$=[];g.deletePost&&$.push(e("admin.action_delete_post")),g.maskPost&&$.push(e("admin.action_mask_post")),g.makePrivate&&$.push(e("admin.action_make_private")),g.searchExclude&&$.push(e("admin.action_search_exclude")),g.freeze&&$.push(e("admin.action_freeze_title")),g.removeHandleId&&$.push(e("admin.action_remove_handle_id")),g.resetDisplayName&&$.push(e("admin.action_reset_display_name")),g.resetBio&&$.push(e("admin.action_reset_bio")),g.resetIcon&&$.push(e("admin.action_reset_icon")),g.notice&&$.push(e("admin.action_notice")),n.resolution?.falseReport&&$.push(e("admin.resolution_false_report")),$.length===0&&$.push(e("admin.resolution_no_action"));const A=n.resolution?.undone||null,ce=!!(g.maskPost||g.makePrivate||g.searchExclude||g.freeze||g.removeHandleId||g.resetDisplayName||g.resetBio||g.resetIcon),le=`
                 <section class="moderation-review-section nui-section" data-nui="section">
-                    <h3 class="nui-section-title">${t('admin.resolution_result')}</h3>
-                    <div class="moderation-content-evidence">${resultLines.map((line) => escapeHTML(line)).join('<br>')}</div>
-                    ${resolvedDateLine}
-                    ${undoneInfo ? `<p class="moderation-help-text nui-help-text">${t('admin.undone_label')}${undoneInfo.at ? ` · ${escapeHTML(formatModerationDate(undoneInfo.at))}` : ''}</p>` : hasReversibleAction ? `<div class="moderation-form-actions nui-actions"><button type="button" id="moderation-undo-button" class="nui-button-secondary">${t('admin.undo_resolution')}</button></div><p id="moderation-undo-error" class="login-modal-message login-modal-error nui-help-text hidden" role="alert"></p>` : ''}
-                </section>`;
-
-        const evidence =
-            isPost
-                ? `<div class="moderation-review-section nui-section" data-nui="section"><h3 class="nui-section-title">${t('admin.reported_post')}</h3>${renderModerationSubject(snapshot.subjectUser)}<div class="moderation-content-evidence">${moderationEvidenceText(snapshot.post?.content || '')}</div></div>`
-                : report.target_kind === 'dm_message'
-                  ? `<div class="moderation-review-section nui-section" data-nui="section"><h3 class="nui-section-title">${t('admin.reported_dm_message')}</h3>${renderModerationSubject(snapshot.subjectUser)}<div class="moderation-content-evidence">${moderationEvidenceText(snapshot.message?.content || t('admin.no_content_recorded'))}</div><div class="moderation-content-evidence">${dmEvidence}</div></div>`
-                  : report.target_kind === 'dm'
-                    ? `<div class="moderation-review-section nui-section" data-nui="section"><h3 class="nui-section-title">${t('admin.reported_dm')}</h3><div class="moderation-content-evidence">${dmEvidence}</div></div>`
-                    : report.target_kind === 'hub_emoji_set'
-                      ? `<div class="moderation-review-section nui-section" data-nui="section"><h3 class="nui-section-title">${t('admin.reported_emoji_set')}</h3>${renderModerationSubject(snapshot.subjectUser)}${hubSetEvidence}</div>`
-                      : report.target_kind === 'hub_theme'
-                        ? `<div class="moderation-review-section nui-section" data-nui="section"><h3 class="nui-section-title">${t('admin.reported_theme')}</h3>${renderModerationSubject(snapshot.subjectUser)}${hubThemeEvidence}</div>`
-                        : `<div class="moderation-review-section nui-section" data-nui="section"><h3 class="nui-section-title">${t('admin.reported_user')}</h3>${renderModerationSubject(snapshot.subjectUser)}</div>`;
-
-
-
-        contentDiv.innerHTML = `
+                    <h3 class="nui-section-title">${e("admin.resolution_result")}</h3>
+                    <div class="moderation-content-evidence">${$.map(p=>c(p)).join("<br>")}</div>
+                    ${m}
+                    ${A?`<p class="moderation-help-text nui-help-text">${e("admin.undone_label")}${A.at?` \xB7 ${c(M(A.at))}`:""}</p>`:ce?`<div class="moderation-form-actions nui-actions"><button type="button" id="moderation-undo-button" class="nui-button-secondary">${e("admin.undo_resolution")}</button></div><p id="moderation-undo-error" class="login-modal-message login-modal-error nui-help-text hidden" role="alert"></p>`:""}
+                </section>`,me=E?`<div class="moderation-review-section nui-section" data-nui="section"><h3 class="nui-section-title">${e("admin.reported_post")}</h3>${B(o.subjectUser)}<div class="moderation-content-evidence">${G(o.post?.content||"")}</div></div>`:n.target_kind==="dm_message"?`<div class="moderation-review-section nui-section" data-nui="section"><h3 class="nui-section-title">${e("admin.reported_dm_message")}</h3>${B(o.subjectUser)}<div class="moderation-content-evidence">${G(o.message?.content||e("admin.no_content_recorded"))}</div><div class="moderation-content-evidence">${l}</div></div>`:n.target_kind==="dm"?`<div class="moderation-review-section nui-section" data-nui="section"><h3 class="nui-section-title">${e("admin.reported_dm")}</h3><div class="moderation-content-evidence">${l}</div></div>`:n.target_kind==="hub_emoji_set"?`<div class="moderation-review-section nui-section" data-nui="section"><h3 class="nui-section-title">${e("admin.reported_emoji_set")}</h3>${B(o.subjectUser)}${u}</div>`:n.target_kind==="hub_theme"?`<div class="moderation-review-section nui-section" data-nui="section"><h3 class="nui-section-title">${e("admin.reported_theme")}</h3>${B(o.subjectUser)}${h}</div>`:`<div class="moderation-review-section nui-section" data-nui="section"><h3 class="nui-section-title">${e("admin.reported_user")}</h3>${B(o.subjectUser)}</div>`;s.innerHTML=`
             <div class="moderation-review-layout nui-page" data-nui="page">
                 <header class="moderation-detail-head nui-page-heading" data-nui="page-heading">
                     <span class="admin-request-badge admin-request-badge--report nui-badge">
-                        <span class="admin-request-badge__icon" aria-hidden="true">${ICONS.report}</span>${snapshot.direct ? t('admin.direct_badge') : snapshot.automod ? t('admin.automod_badge') : t('admin.report_badge')}
+                        <span class="admin-request-badge__icon" aria-hidden="true">${w.report}</span>${o.direct?e("admin.direct_badge"):o.automod?e("admin.automod_badge"):e("admin.report_badge")}
                     </span>
-                    <span class="admin-request-target">${escapeHTML(moderationTargetLabel(report.target_kind))}</span>
-                    ${groupName ? `<span class="admin-request-target">${escapeHTML(groupName)}</span>` : ''}
-                    <span class="moderation-detail-head__meta">${t('admin.request_number', { id: Number(report.id) })}</span>
+                    <span class="admin-request-target">${c(ye(n.target_kind))}</span>
+                    ${D?`<span class="admin-request-target">${c(D)}</span>`:""}
+                    <span class="moderation-detail-head__meta">${e("admin.request_number",{id:Number(n.id)})}</span>
                 </header>
-                ${reasonsSection}
-                ${evidence}
-                ${postStateSection}
-                ${isCompleted ? resultSection : `
+                ${de}
+                ${me}
+                ${se}
+                ${_?le:`
                 <section class="moderation-review-section moderation-review-section--actions nui-section" data-nui="section">
-                    <h3 class="nui-section-title">${t('admin.response')}</h3>
-                    <p class="moderation-help-text nui-help-text">${t('admin.response_hint')}</p>
-                    <form id="moderation-resolution-form" class="nui-form" data-report-id="${Number(report.id)}" data-nui="form">
-                        ${moderationFormFieldsHTML({
-                            targetUsers: selectableUsers,
-                            postAvailable,
-                            alreadyPrivate,
-                            maskReason: targetState?.mask_reason || '',
-                            groupRestricted,
-                            isPost,
-                        })}
-                        <div class="moderation-form-actions nui-actions"><button type="submit" class="moderation-submit-button nui-button">${t('admin.complete_response')}</button></div>
+                    <h3 class="nui-section-title">${e("admin.response")}</h3>
+                    <p class="moderation-help-text nui-help-text">${e("admin.response_hint")}</p>
+                    <form id="moderation-resolution-form" class="nui-form" data-report-id="${Number(n.id)}" data-nui="form">
+                        ${oe({targetUsers:d,postAvailable:L,alreadyPrivate:S,maskReason:k?.mask_reason||"",groupRestricted:re,isPost:E})}
+                        <div class="moderation-form-actions nui-actions"><button type="submit" class="moderation-submit-button nui-button">${e("admin.complete_response")}</button></div>
                         <p id="moderation-resolution-error" class="login-modal-message login-modal-error nui-help-text hidden" role="alert"></p>
                     </form>
                 </section>`}
-            </div>`;
-
-        const form = document.getElementById('moderation-resolution-form');
-        form?.addEventListener('submit', async (event) => {
-            event.preventDefault();
-            const errorElement = document.getElementById('moderation-resolution-error');
-            const actions = readModerationActions(form, '', {
-                alreadyMasked,
-                currentMaskReason: targetState?.mask_reason || '',
-            });
-
-            if (errorElement) errorElement.classList.add('hidden');
-            const summary = moderationActionSummary(actions);
-            const confirmation = summary.length > 0
-                ? t('admin.resolve_confirm', { items: summary.join('\n・') })
-                : t('admin.resolve_confirm_none');
-            if (!(await showAppConfirm(confirmation))) return;
-
-            const submit = form.querySelector('button[type="submit"]');
-            if (submit) submit.disabled = true;
-            const { error: resolveError } = await globalThis.NyaitterClientInstance.reports.resolve(Number(report.id), { actions }).then(
-                () => ({ error: null }),
-                (error) => ({ error }),
-            );
-            if (submit) submit.disabled = false;
-            if (resolveError) {
-                if (errorElement) {
-                    errorElement.textContent = resolveError.message || t('admin.resolve_failed');
-                    errorElement.classList.remove('hidden');
-                }
-                return;
-            }
-            await showAppAlert(t('admin.resolve_done'));
-            window.location.hash = '#admin/reports';
-        });
-
-        document.getElementById('moderation-undo-button')?.addEventListener('click', async () => {
-            if (!(await showAppConfirm(t('admin.undo_confirm')))) return;
-            const errorElement = document.getElementById('moderation-undo-error');
-            const { error: undoError } = await globalThis.NyaitterClientInstance.reports.undo(Number(report.id)).then(
-                () => ({ error: null }),
-                (error) => ({ error }),
-            );
-            if (undoError) {
-                if (errorElement) {
-                    errorElement.textContent = undoError.message || t('admin.undo_failed');
-                    errorElement.classList.remove('hidden');
-                }
-                return;
-            }
-            await showAppAlert(t('admin.undo_done'));
-            await showAdminReportDetailScreen(Number(report.id));
-        });
-    } catch (error) {
-        console.error('報告詳細の取得に失敗:', error);
-        contentDiv.innerHTML = `<div class="admin-requests-container nui-page" data-nui="page"><p class="error-message nui-empty-text">${t('admin.report_detail_failed')}</p></div>`;
-    } finally {
-        showLoading(false);
-    }
-}
-
-export async function showAdminLogsScreen(showScreenFn = null) {
-    renderHeader(t('settings.apps.scope.access_log'));
-    showScreenCompat('admin-logs-screen', showScreenFn);
-
-    const contentDiv = document.getElementById('admin-logs-content');
-    if (!contentDiv) return;
-    contentDiv.innerHTML = '';
-
-    setIsLoadingMore(false);
-    const LOGS_PER_PAGE = 30;
-    let currentPage = 0;
-    let hasMore = true;
-
-    const trigger = document.createElement('div');
-    trigger.className = 'load-more-trigger';
-    contentDiv.appendChild(trigger);
-
-    let preloadLogsPromise = null;
-    const triggerPreloadNextLogs = (nextPage) => {
-        if (!hasMore) return;
-        const nextOffset = nextPage * LOGS_PER_PAGE;
-        preloadLogsPromise = globalThis.NyaitterClientInstance.users
-            .getLogs({ limit: LOGS_PER_PAGE, offset: nextOffset })
-            .then(
-                (data) => ({ data: data?.logs || [], error: null }),
-                (error) => ({ data: null, error }),
-            )
-            .catch(() => null);
-    };
-
-    const loadMoreLogs = async () => {
-        if (getIsLoadingMore() || !hasMore) return;
-        setIsLoadingMore(true);
-        trigger.innerHTML = '<div class="spinner"></div>';
-
-        try {
-            const offset = currentPage * LOGS_PER_PAGE;
-            let data;
-            let error;
-            if (preloadLogsPromise) {
-                const res = await preloadLogsPromise;
-                preloadLogsPromise = null;
-                data = res?.data;
-                error = res?.error;
-            } else {
-                const res = await globalThis.NyaitterClientInstance.users
-                    .getLogs({ limit: LOGS_PER_PAGE, offset })
-                    .then(
-                        (data) => ({ data: data?.logs || [], error: null }),
-                        (error) => ({ data: null, error }),
-                    );
-                data = res?.data;
-                error = res?.error;
-            }
-
-            if (error) {
-                console.error('ログの取得に失敗:', error);
-                trigger.innerHTML = `<p class="error-message nui-empty-text">${escapeHTML(error.message)}</p>`;
-                hasMore = false;
-                return;
-            }
-
-            if (data && data.length > 0) {
-                data.forEach((log) => {
-                    const logItem = document.createElement('div');
-                    logItem.className = 'widget-item nui-list-item';
-                    logItem.style.cssText = 'display: flex; flex-direction: column; gap: 0.25rem;';
-                    logItem.innerHTML = `
-                        <div><strong>SCID:</strong> ${escapeHTML(log.scratch_id)} (#${escapeHTML(log.nyaitter_id)})</div>
-                        <div style="font-size: 0.9rem; color: var(--secondary-text-color);">${new Date(log.log_time).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo' })}</div>
-                        <div style="font-size: 0.8rem; color: var(--secondary-text-color); font-family: monospace; word-break: break-all;">${t('admin.identifier_label')}${escapeHTML(log.masked_ip_uuid)}</div>
-                    `;
-                    contentDiv.insertBefore(logItem, trigger);
-                });
-                currentPage++;
-            }
-
-            if (!data || data.length < LOGS_PER_PAGE) {
-                hasMore = false;
-                trigger.innerHTML =
-                    contentDiv.children.length > 1
-                        ? t('admin.logs_all_loaded')
-                        : t('admin.logs_none');
-                if (getPostLoadObserver()) getPostLoadObserver().disconnect();
-            } else {
-                trigger.innerHTML = '';
-                triggerPreloadNextLogs(currentPage);
-                requestAnimationFrame(() => {
-                    if (!hasMore || getIsLoadingMore()) return;
-                    const rect = trigger.getBoundingClientRect();
-                    const vh = window.innerHeight || document.documentElement.clientHeight || 0;
-                    if (rect.top <= vh + 300 && rect.bottom >= -300) {
-                        void loadMoreLogs();
-                    }
-                });
-            }
-        } finally {
-            setIsLoadingMore(false);
-        }
-    };
-
-    setPostLoadObserver(
-        createViewportObserver(
-            (entries) => {
-                if (entries[0].isIntersecting) void loadMoreLogs();
-            },
-            { rootMargin: '300px' },
-        ),
-    );
-    getPostLoadObserver().observe(trigger);
-    showLoading(false);
-}
-
-export async function adminToggleVerify(targetUser) {
-    const newVerifyStatus = !targetUser.verify;
-    const actionText = newVerifyStatus ? t('settings.verification.title') : t('admin.verify_revoke');
-
-    if (await showAppConfirm(t('admin.verify_confirm', { action: actionText }))) {
-        const { error } = await globalThis.NyaitterClientInstance.users
-            .updateUser(targetUser.id, { verify: newVerifyStatus })
-            .then(
-                (data) => {
-                    const user = data?.user || data;
-                    if (user && Number.isInteger(Number(user.id))) cacheUser(user);
-                    return { error: null };
-                },
-                (error) => ({ error }),
-            );
-        if (error) {
-            showAppAlert(t('admin.action_failed', { action: actionText, message: error.message }));
-        } else {
-            await showAppAlert(t('admin.verify_done', { action: actionText }));
-            window.location.reload();
-        }
-    }
-}
-
-export async function adminSendNotice(targetUserId) {
-    if (!(await showAppConfirm(t('admin.notice_confirm')))) return;
-    await sendNotification(targetUserId, 'admin_notice', { kind: 'route', value: '#notifications' });
-    showAppAlert(t('admin.notice_sent'));
-}
-
-export async function adminToggleShadow(targetUser) {
-    const newShadowStatus = !targetUser.shadow;
-    const actionText = newShadowStatus ? t('admin.enable') : t('settings.general.disable');
-
-    if (await showAppConfirm(t('admin.shadow_confirm', { action: actionText }))) {
-        const { data, error } = await globalThis.NyaitterClientInstance.users
-            .updateUserStatus(targetUser.id, { shadow: newShadowStatus })
-            .then(
-                (data) => ({ data, error: null }),
-                (error) => ({ data: null, error }),
-            );
-        if (error) {
-            showAppAlert(t('admin.action_failed', { action: actionText, message: error.message }));
-        } else {
-            targetUser.shadow = data?.status?.shadow === undefined
-                ? newShadowStatus
-                : Boolean(data.status.shadow);
-            await showAppAlert(t('admin.shadow_done', { action: actionText }));
-            window.location.reload();
-        }
-    }
-}
-
-export async function adminFreezeAccount(targetUserId) {
-    const reason = await showAppPrompt(t('admin.freeze_reason_prompt'));
-    if (reason && reason.trim()) {
-        if (await showAppConfirm(t('admin.freeze_confirm', { reason }))) {
-            try {
-                await globalThis.NyaitterClientInstance.users.updateUser(targetUserId, { freeze: reason.trim() });
-                await showAppAlert(t('admin.freeze_done'));
-                window.location.reload();
-            } catch (error) {
-                showAppAlert(t('admin.freeze_failed', { message: error.message }));
-            }
-        }
-    } else {
-        showAppAlert(t('admin.freeze_reason_required'));
-    }
-}
-
-export async function adminUnfreezeAccount(targetUserId) {
-    if (!(await showAppConfirm(t('admin.unfreeze_confirm')))) return;
-    try {
-        await globalThis.NyaitterClientInstance.users.updateUser(targetUserId, { freeze: null });
-    } catch (error) {
-        showAppAlert(t('admin.unfreeze_failed', { message: error.message }));
-        return;
-    }
-    await showAppAlert(t('admin.unfreeze_done'));
-    window.location.reload();
-}
-
-export function openReportModal({ targetKind, targetId, targetLabel }) {
-    if (!getCurrentUser()) {
-        openLoginModal();
-        return;
-    }
-    const modal = document.getElementById('report-modal');
-    const form = document.getElementById('report-form');
-    const description = document.getElementById('report-description');
-    const target = document.getElementById('report-modal-target');
-    const errorElement = document.getElementById('report-modal-error');
-    if (!modal || !form || !description || !target) return;
-
-    form.reset();
-    errorElement?.classList.add('hidden');
-    target.textContent = t('admin.report_target', { target: targetLabel });
-    modal.classList.remove('hidden');
-    trackModalOpen('report', closeReportModal);
-    description.focus();
-
-    modal.querySelector('.modal-close-btn').onclick = closeReportModal;
-    modal.querySelector('[data-action="close-report-modal"]').onclick = closeReportModal;
-    modal.onclick = (event) => {
-        if (event.target === modal) closeReportModal();
-    };
-
-    form.onsubmit = async (event) => {
-        event.preventDefault();
-        const submit = form.querySelector('button[type="submit"]');
-        if (submit) submit.disabled = true;
-        errorElement?.classList.add('hidden');
-        const { error } = await globalThis.NyaitterClientInstance.reports.create({
-            targetKind,
-            targetId: ['dm', 'hub_emoji_set', 'hub_theme'].includes(targetKind) ? String(targetId) : Number(targetId),
-            description: description.value,
-        }).then(
-            () => ({ error: null }),
-            (error) => ({ error }),
-        );
-        if (submit) submit.disabled = false;
-        if (error) {
-            if (errorElement) {
-                errorElement.textContent = error.message || String(error) || t('admin.report_send_failed');
-                errorElement.classList.remove('hidden');
-            }
-            return;
-        }
-        closeReportModal();
-        await showAppAlert(t('admin.report_sent'));
-    };
-}
-
-export function closeReportModal() {
-    const modal = document.getElementById('report-modal');
-    modal?.classList.add('hidden');
-    trackModalClose('report');
-}
-
-export function openModerationModal({ post, user, onDone } = {}) {
-    const currentUser = getCurrentUser();
-    if (!currentUser || (!post && !user)) return;
-    if (user && !currentUser.admin) return;
-    const modal = document.getElementById('moderation-modal');
-    const form = document.getElementById('moderation-direct-form');
-    const fields = document.getElementById('moderation-direct-fields');
-    const target = document.getElementById('moderation-modal-target');
-    const errorElement = document.getElementById('moderation-direct-error');
-    if (!modal || !form || !fields) return;
-
-    const targetUser = post ? (post.author || post.user || {}) : user;
-    const targetUserId = Number(targetUser.id ?? post?.userId ?? post?.userid);
-    const targetUsers = Number.isInteger(targetUserId) && targetUserId > 0
-        ? [{ id: targetUserId, name: targetUser.name || '', handle_id: targetUser.handle_id || null, handle: targetUser.handle || null }]
-        : [];
-    fields.innerHTML = moderationFormFieldsHTML({
-        prefix: 'direct-',
-        targetUsers,
-        postAvailable: Boolean(post),
-        alreadyPrivate: Boolean(post?.lock),
-        maskReason: post?.mask_reason || '',
-        groupRestricted: Boolean(post && (post.groupId ?? post.group_id)),
-        isPost: Boolean(post),
-    });
-    if (target) target.textContent = targetUser.name || '';
-    errorElement?.classList.add('hidden');
-    modal.classList.remove('hidden');
-    trackModalOpen('moderation', closeModerationModal);
-
-    modal.querySelector('.modal-close-btn').onclick = closeModerationModal;
-    modal.querySelector('[data-action="close-moderation-modal"]').onclick = closeModerationModal;
-    modal.onclick = (event) => {
-        if (event.target === modal) closeModerationModal();
-    };
-
-    form.onsubmit = async (event) => {
-        event.preventDefault();
-        const actions = readModerationActions(form, 'direct-', {
-            alreadyMasked: Boolean(post?.mask),
-            currentMaskReason: post?.mask_reason || '',
-        });
-        if (actions.targetUserId == null && targetUsers.length === 1) {
-            actions.targetUserId = targetUsers[0].id;
-        }
-        const summary = moderationActionSummary(actions);
-        const confirmation = summary.length > 0
-            ? t('admin.resolve_confirm', { items: summary.join('\n・') })
-            : t('admin.resolve_confirm_none');
-        if (!(await showAppConfirm(confirmation))) return;
-        const submit = form.querySelector('button[type="submit"]');
-        if (submit) submit.disabled = true;
-        errorElement?.classList.add('hidden');
-        const { data, error } = await globalThis.NyaitterClientInstance.reports.moderateDirectly(
-            post ? { postId: Number(post.id), actions } : { targetUserId, actions },
-        ).then(
-            (data) => ({ data, error: null }),
-            (error) => ({ data: null, error }),
-        );
-        if (submit) submit.disabled = false;
-        if (error) {
-            if (errorElement) {
-                errorElement.textContent = error.message || t('admin.resolve_failed');
-                errorElement.classList.remove('hidden');
-            }
-            return;
-        }
-        closeModerationModal();
-        await showAppAlert(t('admin.resolve_done'));
-        if (typeof onDone === 'function') await onDone(data?.report?.resolution?.applied || {});
-    };
-}
-
-export function closeModerationModal() {
-    const modal = document.getElementById('moderation-modal');
-    modal?.classList.add('hidden');
-    trackModalClose('moderation');
-}
+            </div>`;const P=document.getElementById("moderation-resolution-form");P?.addEventListener("submit",async p=>{p.preventDefault();const v=document.getElementById("moderation-resolution-error"),y=ae(P,"",{alreadyMasked:q,currentMaskReason:k?.mask_reason||""});v&&v.classList.add("hidden");const x=ne(y),j=x.length>0?e("admin.resolve_confirm",{items:x.join(`
+\u30FB`)}):e("admin.resolve_confirm_none");if(!await I(j))return;const z=P.querySelector('button[type="submit"]');z&&(z.disabled=!0);const{error:J}=await globalThis.NyaitterClientInstance.reports.resolve(Number(n.id),{actions:y}).then(()=>({error:null}),ue=>({error:ue}));if(z&&(z.disabled=!1),J){v&&(v.textContent=J.message||e("admin.resolve_failed"),v.classList.remove("hidden"));return}await b(e("admin.resolve_done")),window.location.hash="#admin/reports"}),document.getElementById("moderation-undo-button")?.addEventListener("click",async()=>{if(!await I(e("admin.undo_confirm")))return;const p=document.getElementById("moderation-undo-error"),{error:v}=await globalThis.NyaitterClientInstance.reports.undo(Number(n.id)).then(()=>({error:null}),y=>({error:y}));if(v){p&&(p.textContent=v.message||e("admin.undo_failed"),p.classList.remove("hidden"));return}await b(e("admin.undo_done")),await ke(Number(n.id))})}catch(a){console.error("\u5831\u544A\u8A73\u7D30\u306E\u53D6\u5F97\u306B\u5931\u6557:",a),s.innerHTML=`<div class="admin-requests-container nui-page" data-nui="page"><p class="error-message nui-empty-text">${e("admin.report_detail_failed")}</p></div>`}finally{H(!1)}}}async function Ae(t=null){O(e("settings.apps.scope.access_log")),F("admin-logs-screen",t);const i=document.getElementById("admin-logs-content");if(!i)return;i.innerHTML="",U(!1);const r=30;let s=0,a=!0;const n=document.createElement("div");n.className="load-more-trigger",i.appendChild(n);let o=null;const _=f=>{if(!a)return;const d=f*r;o=globalThis.NyaitterClientInstance.users.getLogs({limit:r,offset:d}).then(l=>({data:l?.logs||[],error:null}),l=>({data:null,error:l})).catch(()=>null)},m=async()=>{if(!(W()||!a)){U(!0),n.innerHTML='<div class="spinner"></div>';try{const f=s*r;let d,l;if(o){const u=await o;o=null,d=u?.data,l=u?.error}else{const u=await globalThis.NyaitterClientInstance.users.getLogs({limit:r,offset:f}).then(h=>({data:h?.logs||[],error:null}),h=>({data:null,error:h}));d=u?.data,l=u?.error}if(l){console.error("\u30ED\u30B0\u306E\u53D6\u5F97\u306B\u5931\u6557:",l),n.innerHTML=`<p class="error-message nui-empty-text">${c(l.message)}</p>`,a=!1;return}d&&d.length>0&&(d.forEach(u=>{const h=document.createElement("div");h.className="widget-item nui-list-item",h.style.cssText="display: flex; flex-direction: column; gap: 0.25rem;",h.innerHTML=`
+                        <div><strong>SCID:</strong> ${c(u.scratch_id)} (#${c(u.nyaitter_id)})</div>
+                        <div style="font-size: 0.9rem; color: var(--secondary-text-color);">${new Date(u.log_time).toLocaleString("ja-JP",{timeZone:"Asia/Tokyo"})}</div>
+                        <div style="font-size: 0.8rem; color: var(--secondary-text-color); font-family: monospace; word-break: break-all;">${e("admin.identifier_label")}${c(u.masked_ip_uuid)}</div>
+                    `,i.insertBefore(h,n)}),s++),!d||d.length<r?(a=!1,n.innerHTML=i.children.length>1?e("admin.logs_all_loaded"):e("admin.logs_none"),R()&&R().disconnect()):(n.innerHTML="",_(s),requestAnimationFrame(()=>{if(!a||W())return;const u=n.getBoundingClientRect(),h=window.innerHeight||document.documentElement.clientHeight||0;u.top<=h+300&&u.bottom>=-300&&m()}))}finally{U(!1)}}};_e(ge(f=>{f[0].isIntersecting&&m()},{rootMargin:"300px"})),R().observe(n),H(!1)}async function Pe(t){const i=!t.verify,r=i?e("settings.verification.title"):e("admin.verify_revoke");if(await I(e("admin.verify_confirm",{action:r}))){const{error:s}=await globalThis.NyaitterClientInstance.users.updateUser(t.id,{verify:i}).then(a=>{const n=a?.user||a;return n&&Number.isInteger(Number(n.id))&&pe(n),{error:null}},a=>({error:a}));s?b(e("admin.action_failed",{action:r,message:s.message})):(await b(e("admin.verify_done",{action:r})),window.location.reload())}}async function Re(t){await I(e("admin.notice_confirm"))&&(await fe(t,"admin_notice",{kind:"route",value:"#notifications"}),b(e("admin.notice_sent")))}async function Ue(t){const i=!t.shadow,r=i?e("admin.enable"):e("settings.general.disable");if(await I(e("admin.shadow_confirm",{action:r}))){const{data:s,error:a}=await globalThis.NyaitterClientInstance.users.updateUserStatus(t.id,{shadow:i}).then(n=>({data:n,error:null}),n=>({data:null,error:n}));a?b(e("admin.action_failed",{action:r,message:a.message})):(t.shadow=s?.status?.shadow===void 0?i:!!s.status.shadow,await b(e("admin.shadow_done",{action:r})),window.location.reload())}}async function He(t){const i=await ve(e("admin.freeze_reason_prompt"));if(i&&i.trim()){if(await I(e("admin.freeze_confirm",{reason:i})))try{await globalThis.NyaitterClientInstance.users.updateUser(t,{freeze:i.trim()}),await b(e("admin.freeze_done")),window.location.reload()}catch(r){b(e("admin.freeze_failed",{message:r.message}))}}else b(e("admin.freeze_reason_required"))}async function Oe(t){if(await I(e("admin.unfreeze_confirm"))){try{await globalThis.NyaitterClientInstance.users.updateUser(t,{freeze:null})}catch(i){b(e("admin.unfreeze_failed",{message:i.message}));return}await b(e("admin.unfreeze_done")),window.location.reload()}}function Fe({targetKind:t,targetId:i,targetLabel:r}){if(!Q()){he();return}const s=document.getElementById("report-modal"),a=document.getElementById("report-form"),n=document.getElementById("report-description"),o=document.getElementById("report-modal-target"),_=document.getElementById("report-modal-error");!s||!a||!n||!o||(a.reset(),_?.classList.add("hidden"),o.textContent=e("admin.report_target",{target:r}),s.classList.remove("hidden"),K("report",T),n.focus(),s.querySelector(".modal-close-btn").onclick=T,s.querySelector('[data-action="close-report-modal"]').onclick=T,s.onclick=m=>{m.target===s&&T()},a.onsubmit=async m=>{m.preventDefault();const f=a.querySelector('button[type="submit"]');f&&(f.disabled=!0),_?.classList.add("hidden");const{error:d}=await globalThis.NyaitterClientInstance.reports.create({targetKind:t,targetId:["dm","hub_emoji_set","hub_theme"].includes(t)?String(i):Number(i),description:n.value}).then(()=>({error:null}),l=>({error:l}));if(f&&(f.disabled=!1),d){_&&(_.textContent=d.message||String(d)||e("admin.report_send_failed"),_.classList.remove("hidden"));return}T(),await b(e("admin.report_sent"))})}function T(){document.getElementById("report-modal")?.classList.add("hidden"),ee("report")}function Ge({post:t,user:i,onDone:r}={}){const s=Q();if(!s||!t&&!i||i&&!s.admin)return;const a=document.getElementById("moderation-modal"),n=document.getElementById("moderation-direct-form"),o=document.getElementById("moderation-direct-fields"),_=document.getElementById("moderation-modal-target"),m=document.getElementById("moderation-direct-error");if(!a||!n||!o)return;const f=t?t.author||t.user||{}:i,d=Number(f.id??t?.userId??t?.userid),l=Number.isInteger(d)&&d>0?[{id:d,name:f.name||"",handle_id:f.handle_id||null,handle:f.handle||null}]:[];o.innerHTML=oe({prefix:"direct-",targetUsers:l,postAvailable:!!t,alreadyPrivate:!!t?.lock,maskReason:t?.mask_reason||"",groupRestricted:!!(t&&(t.groupId??t.group_id)),isPost:!!t}),_&&(_.textContent=f.name||""),m?.classList.add("hidden"),a.classList.remove("hidden"),K("moderation",C),a.querySelector(".modal-close-btn").onclick=C,a.querySelector('[data-action="close-moderation-modal"]').onclick=C,a.onclick=u=>{u.target===a&&C()},n.onsubmit=async u=>{u.preventDefault();const h=ae(n,"direct-",{alreadyMasked:!!t?.mask,currentMaskReason:t?.mask_reason||""});h.targetUserId==null&&l.length===1&&(h.targetUserId=l[0].id);const E=ne(h),k=E.length>0?e("admin.resolve_confirm",{items:E.join(`
+\u30FB`)}):e("admin.resolve_confirm_none");if(!await I(k))return;const L=n.querySelector('button[type="submit"]');L&&(L.disabled=!0),m?.classList.add("hidden");const{data:q,error:S}=await globalThis.NyaitterClientInstance.reports.moderateDirectly(t?{postId:Number(t.id),actions:h}:{targetUserId:d,actions:h}).then(N=>({data:N,error:null}),N=>({data:null,error:N}));if(L&&(L.disabled=!1),S){m&&(m.textContent=S.message||e("admin.resolve_failed"),m.classList.remove("hidden"));return}C(),await b(e("admin.resolve_done")),typeof r=="function"&&await r(q?.report?.resolution?.applied||{})}}function C(){document.getElementById("moderation-modal")?.classList.add("hidden"),ee("moderation")}export{He as adminFreezeAccount,Re as adminSendNotice,Ue as adminToggleShadow,Pe as adminToggleVerify,Oe as adminUnfreezeAccount,C as closeModerationModal,T as closeReportModal,M as formatModerationDate,ne as moderationActionSummary,G as moderationEvidenceText,ye as moderationTargetLabel,Ge as openModerationModal,Fe as openReportModal,B as renderModerationSubject,Ae as showAdminLogsScreen,ke as showAdminReportDetailScreen,De as showAdminReportsScreen};
