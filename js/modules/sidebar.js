@@ -51,8 +51,8 @@ let sidebarOverflowResizeHandler = null;
 let sidebarOverflowResizeTimer = null;
 let sidebarOverflowAbortController = null;
 let mobileSidebarOpen = false;
-let lastMobileSidebarActiveKey = null;
 let mobileSidebarHistoryEntry = false;
+let lastNavStructureKey = null;
 let mobileSidebarAbortController = null;
 let isMobileSidebarClosing = false;
 
@@ -275,15 +275,6 @@ function syncNavIndicator(menu, slideFromRect = null) {
     }
 }
 
-function slideNavIndicator(menu) {
-    const indicator = menu?.querySelector(':scope > .nav-active-indicator');
-    if (!indicator) {
-        syncNavIndicator(menu);
-        return;
-    }
-    syncNavIndicator(menu, navRectInMenu(menu, indicator));
-}
-
 // 再描画前のピルの位置と現在の項目を控える
 function captureNavIndicatorState(menu) {
     const indicator = menu?.querySelector(':scope > .nav-active-indicator');
@@ -372,21 +363,8 @@ export function openMobileSidebar() {
     }, { signal });
     const closeMobileSidebarOverflow = setupMobileSidebarOverflow(overlay, signal);
     const sidebarMenu = overlay.querySelector('.mobile-sidebar-menu');
-    const activeMenuItem = sidebarMenu?.querySelector(':scope > a.nav-item.active');
-    const activeMenuKey = activeMenuItem?.getAttribute('href') || null;
-    const prevMenuItem = lastMobileSidebarActiveKey && sidebarMenu
-        ? Array.from(sidebarMenu.querySelectorAll(':scope > a.nav-item'))
-            .find((item) => item.getAttribute('href') === lastMobileSidebarActiveKey)
-        : null;
-    if (sidebarMenu && prevMenuItem && prevMenuItem !== activeMenuItem) {
-        // 前回開いたときの項目から現在の項目へ、開く動きが終わってから滑らせる
-        placeNavIndicator(sidebarMenu, navRectInMenu(sidebarMenu, prevMenuItem));
-        const slideTimer = window.setTimeout(() => slideNavIndicator(sidebarMenu), 240);
-        signal.addEventListener('abort', () => window.clearTimeout(slideTimer), { once: true });
-    } else {
-        syncNavIndicator(sidebarMenu);
-    }
-    if (activeMenuKey) lastMobileSidebarActiveKey = activeMenuKey;
+    // 開くときは滑らせず、現在の項目へ即時に合わせる
+    syncNavIndicator(sidebarMenu);
     document.addEventListener('keydown', (event) => {
         if (event.key !== 'Escape') return;
         if (!closeMobileSidebarOverflow()) closeMobileSidebar();
@@ -727,6 +705,45 @@ export function setupSidebarOverflowMenu() {
     syncNavIndicator(menu);
 }
 
+function navItemHref(item) {
+    return item.dynamicHash ? `#profile/${getCurrentUser()?.id}` : item.hash;
+}
+
+function isNavItemActive(href, hash) {
+    if (href === '#') return hash === '#' || hash === '';
+    if (href === '#settings') return hash === '#settings' || hash.startsWith('#settings/');
+    return hash.startsWith(href);
+}
+
+// 現在の項目とバッジを除いた、メニューの描画内容を決める要素
+function navEntryStructureKey(entry) {
+    const item = entry.item;
+    return [
+        navItemHref(item),
+        item.name,
+        item.icon,
+        entry.overflow ? 1 : 0,
+        entry.mobileOrder ?? '',
+        entry.mobileHidden ? 1 : 0,
+    ];
+}
+
+function updateNavItemBadge(itemEl, badge) {
+    const container = itemEl.querySelector('.nav-item-icon-container');
+    if (!container) return;
+    let badgeEl = container.querySelector('.notification-badge');
+    if (badge && badge > 0) {
+        if (!badgeEl) {
+            badgeEl = document.createElement('span');
+            badgeEl.className = 'notification-badge';
+            container.appendChild(badgeEl);
+        }
+        badgeEl.textContent = badge > 99 ? '99+' : `${badge}`;
+    } else {
+        badgeEl?.remove();
+    }
+}
+
 export async function updateNavAndSidebars() {
     const hash = window.location.hash || '#';
     const menuItems = [
@@ -835,17 +852,8 @@ export async function updateNavAndSidebars() {
         .map((entry) => {
             const item = entry.item;
             // プロフィールのみIDを要するため解決してから既存のactive判定を行う
-            const href = item.dynamicHash
-                ? `#profile/${getCurrentUser()?.id}`
-                : item.hash;
-            let isActive = false;
-            if (href === '#') {
-                isActive = hash === '#' || hash === '';
-            } else if (href === '#settings') {
-                isActive = hash === '#settings' || hash.startsWith('#settings/');
-            } else {
-                isActive = hash.startsWith(href);
-            }
+            const href = navItemHref(item);
+            const isActive = isNavItemActive(href, hash);
             const mobileOrderStyle = Number.isInteger(entry.mobileOrder)
                 ? ` style="--mord:${entry.mobileOrder}"`
                 : '';
@@ -868,45 +876,85 @@ export async function updateNavAndSidebars() {
                 : ''
         }`;
 
-    DOM.navLogo.innerHTML = `<a href="#" class="nav-logo-img">${ICONS.nyaitter_logo}</a>`;
-
-    const fullMenuMarkup = renderMenuMarkup([
+    const pcEntries = [
         ...toPcEntries(pcZones.barItems, false),
         ...toPcEntries(pcZones.moreItems, true),
-    ]);
-    // ドロワーはPCのサイドメニューと同じ項目・並び・格納で描く
-    const mobileMenuMarkup = renderMenuMarkup([
+    ];
+    const drawerEntries = [
         ...toDrawerEntries(pcZones.barItems, false),
         ...toDrawerEntries(pcZones.moreItems, true),
-    ]);
-    const prevNavIndicator = captureNavIndicatorState(DOM.navMenuTop);
-    DOM.navMenuTop.innerHTML = fullMenuMarkup;
-    DOM.navMenuTop.dataset.mobileMenuMarkup = mobileMenuMarkup;
-
-    // ヘッダーへ移した旧ボタンが残っていると ID が重複するため、先に取り除く。
-    DOM.pageHeader?.querySelector(':scope > #account-button')?.remove();
-    DOM.navMenuBottom.innerHTML = getCurrentUser()
+    ];
+    // ドロワーはPCのサイドメニューと同じ項目・並び・格納で描く
+    const mobileMenuMarkup = renderMenuMarkup(drawerEntries);
+    const user = getCurrentUser();
+    const accountButtonMarkup = user
         ? `<button id="account-button" class="nav-item account-button nui-nav-item">
-            <img ${rankAvatarAttributes(getCurrentUser())} src="${getUserIconUrl(getCurrentUser())}" class="user-icon" alt="${escapeHTML(getCurrentUser().name)}'s icon">
+            <img ${rankAvatarAttributes(user)} src="${getUserIconUrl(user)}" class="user-icon" alt="${escapeHTML(user.name)}'s icon">
             <div class="account-info">
-                <span class="name">${getEmoji(escapeHTML(getCurrentUser().name))}</span>
-                <span class="id">${getUserDisplayId(getCurrentUser())}</span>
+                <span class="name">${getEmoji(escapeHTML(user.name))}</span>
+                <span class="id">${getUserDisplayId(user)}</span>
             </div>
         </button>`
         : '';
+    // 現在の項目とバッジだけが変わったときは、項目を作り直さず今の要素を更新する
+    const navStructureKey = JSON.stringify([
+        ...pcEntries.map(navEntryStructureKey),
+        ...drawerEntries.map(navEntryStructureKey),
+        accountButtonMarkup,
+    ]);
+    const prevNavIndicator = captureNavIndicatorState(DOM.navMenuTop);
+    let inPlaceItems = null;
+    if (navStructureKey === lastNavStructureKey) {
+        const itemsByHref = new Map();
+        DOM.navMenuTop
+            .querySelectorAll('a.nav-item')
+            .forEach((el) => itemsByHref.set(el.getAttribute('href'), el));
+        const activeEntry = pcEntries.find((entry) =>
+            isNavItemActive(navItemHref(entry.item), hash),
+        );
+        const activeEl = activeEntry
+            ? itemsByHref.get(navItemHref(activeEntry.item))
+            : null;
+        if (
+            pcEntries.every((entry) => itemsByHref.has(navItemHref(entry.item)))
+            && (!activeEl || activeEl.parentElement === DOM.navMenuTop)
+        ) {
+            inPlaceItems = itemsByHref;
+        }
+    }
+    if (inPlaceItems) {
+        for (const entry of pcEntries) {
+            const href = navItemHref(entry.item);
+            const itemEl = inPlaceItems.get(href);
+            const isActive = isNavItemActive(href, hash);
+            itemEl.classList.toggle('active', isActive);
+            if (isActive) itemEl.setAttribute('aria-current', 'page');
+            else itemEl.removeAttribute('aria-current');
+            updateNavItemBadge(itemEl, entry.item.badge);
+        }
+        DOM.navMenuTop.dataset.mobileMenuMarkup = mobileMenuMarkup;
+    } else {
+        DOM.navLogo.innerHTML = `<a href="#" class="nav-logo-img">${ICONS.nyaitter_logo}</a>`;
+        DOM.navMenuTop.innerHTML = renderMenuMarkup(pcEntries);
+        DOM.navMenuTop.dataset.mobileMenuMarkup = mobileMenuMarkup;
 
-    DOM.loginBanner?.classList.toggle('hidden', !!getCurrentUser());
+        // ヘッダーへ移した旧ボタンが残っていると ID が重複するため、先に取り除く。
+        DOM.pageHeader?.querySelector(':scope > #account-button')?.remove();
+        DOM.navMenuBottom.innerHTML = accountButtonMarkup;
+        DOM.navMenuBottom
+            .querySelector('#account-button')
+            ?.addEventListener('click', () => {
+                if (isMobileSidebarViewport()) openMobileSidebar();
+                else void openAccountSwitcherModal();
+            });
+        DOM.navMenuTop
+            .querySelector('.nav-item-post')
+            ?.addEventListener('click', () => openPostModal());
+    }
+    lastNavStructureKey = navStructureKey;
 
-    DOM.navMenuBottom
-        .querySelector('#account-button')
-        ?.addEventListener('click', () => {
-            if (isMobileSidebarViewport()) openMobileSidebar();
-            else void openAccountSwitcherModal();
-        });
+    DOM.loginBanner?.classList.toggle('hidden', !!user);
     placeAccountButton();
-    DOM.navMenuTop
-        .querySelector('.nav-item-post')
-        ?.addEventListener('click', () => openPostModal());
 
     const postButton = document.getElementsByClassName('nav-item-post')[0];
     if (postButton) {
