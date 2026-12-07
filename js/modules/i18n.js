@@ -1,1 +1,31 @@
-const t=()=>globalThis.NyaitterI18n,g=t()?.ready??Promise.resolve();function r(e,a){const n=t();return n?n.t(e,a):String(e||"")}function u(){return t()?.getLanguage()??"ja"}function o(){return t()?.getDefaultLanguage()??"ja"}function i(){return t()?.getAvailableLanguages()??["ja"]}function s(e){return t()?.languageName(e)??String(e||"")}async function c(e){const a=t();return a?a.setLanguage(e):!1}export{i as getAvailableLanguages,o as getDefaultLanguage,u as getLanguage,g as i18nReady,s as languageName,c as setLanguage,r as t};
+// i18n.js (classic script) が公開する NyaitterI18n へのモジュール用ラッパー。
+const backend = () => globalThis.NyaitterI18n;
+
+export const i18nReady = backend()?.ready ?? Promise.resolve();
+
+export function t(key, params) {
+    const api = backend();
+    return api ? api.t(key, params) : String(key || '');
+}
+
+export function getLanguage() {
+    return backend()?.getLanguage() ?? 'ja';
+}
+
+export function getDefaultLanguage() {
+    return backend()?.getDefaultLanguage() ?? 'ja';
+}
+
+export function getAvailableLanguages() {
+    return backend()?.getAvailableLanguages() ?? ['ja'];
+}
+
+export function languageName(language) {
+    return backend()?.languageName(language) ?? String(language || '');
+}
+
+export async function setLanguage(language) {
+    const api = backend();
+    return api ? api.setLanguage(language) : false;
+}
+

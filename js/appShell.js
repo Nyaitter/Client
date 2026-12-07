@@ -1,33 +1,40 @@
-import{t as e}from"./modules/i18n.js";function a(){return`
+/**
+ * appShell.js — アプリケーションのUIシェルを動的に構築・マウントします。
+ */
+
+import { t } from './modules/i18n.js';
+
+export function renderAppShellHTML() {
+    return `
         <div class="app-container">
-            <!-- \u5DE6\u5074\u30CA\u30D3\u30B2\u30FC\u30B7\u30E7\u30F3\u30E1\u30CB\u30E5\u30FC -->
+            <!-- 左側ナビゲーションメニュー -->
             <nav id="left-nav" class="nui-nav" data-nui="nav">
                 <div id="nav-logo"></div>
                 <div id="nav-menu-top"></div>
                 <div id="nav-menu-bottom"></div>
             </nav>
-            <!-- \u4E2D\u592E\u30E1\u30A4\u30F3\u30B3\u30F3\u30C6\u30F3\u30C4 -->
+            <!-- 中央メインコンテンツ -->
             <main id="main-content">
                 <header id="page-header">
                     <div id="page-header-main">
-                        <!-- \u30D8\u30C3\u30C0\u30FC\u5185\u5BB9\u306FJS\u3067\u52D5\u7684\u306B\u751F\u6210\u3055\u308C\u307E\u3059 -->
+                        <!-- ヘッダー内容はJSで動的に生成されます -->
                     </div>
                 </header>
                 <div id="content-area">
                     <div id="pull-to-refresh-indicator" class="pull-to-refresh-indicator" role="status" aria-live="polite" aria-hidden="true">
                         <svg class="pull-to-refresh-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 4v15M6 13l6 6 6-6" /></svg>
-                        <span class="pull-to-refresh-label">${e("timeline.pull_to_refresh")}</span>
+                        <span class="pull-to-refresh-label">${t('timeline.pull_to_refresh')}</span>
                     </div>
                     <div id="main-screen" class="screen hidden">
                         <div class="timeline-tabs-sticky-container">
                             <div class="timeline-tabs">
-                                <button class="timeline-tab-button active" data-tab="foryou">${e("timeline.tab.foryou")}</button>
-                                <button class="timeline-tab-button" data-tab="all">${e("timeline.tab.all")}</button>
-                                <button class="timeline-tab-button" data-tab="following">${e("timeline.tab.following")}</button>
+                                <button class="timeline-tab-button active" data-tab="foryou">${t('timeline.tab.foryou')}</button>
+                                <button class="timeline-tab-button" data-tab="all">${t('timeline.tab.all')}</button>
+                                <button class="timeline-tab-button" data-tab="following">${t('timeline.tab.following')}</button>
                             </div>
                         </div>
                         <div id="new-posts-indicator" class="new-posts-indicator hidden" aria-live="polite">
-                            <button type="button" data-action="refresh-realtime-timeline">${e("timeline.new_posts")}</button>
+                            <button type="button" data-action="refresh-realtime-timeline">${t('timeline.new_posts')}</button>
                         </div>
                         <div class="post-form-sticky-container">
                             <div class="post-form-container"></div>
@@ -95,7 +102,7 @@ import{t as e}from"./modules/i18n.js";function a(){return`
                     </div>
                 </div>
             </main>
-            <!-- \u53F3\u5074\u30B5\u30A4\u30C9\u30D0\u30FC -->
+            <!-- 右側サイドバー -->
             <aside id="right-sidebar">
                 <div id="right-sidebar-search-widget-container"></div>
                 <div id="recommendations-widget-container"></div>
@@ -103,98 +110,98 @@ import{t as e}from"./modules/i18n.js";function a(){return`
             </aside>
         </div>
 
-        <!-- \u30ED\u30B0\u30A4\u30F3\u30D0\u30CA\u30FC -->
+        <!-- ログインバナー -->
         <div id="login-banner" class="hidden">
             <div class="login-banner-content">
-                <h2>${e("login.banner.title")}</h2>
-                <h4>${e("login.banner.subtitle")}</h4>
+                <h2>${t('login.banner.title')}</h2>
+                <h4>${t('login.banner.subtitle')}</h4>
             </div>
             <div class="login-banner-actions">
-                <button id="banner-login-button" class="nui-button">${e("login.login")}</button>
-                <button id="banner-signup-button" class="nui-button-secondary">${e("login.signup")}</button>
+                <button id="banner-login-button" class="nui-button">${t('login.login')}</button>
+                <button id="banner-signup-button" class="nui-button-secondary">${t('login.signup')}</button>
             </div>
         </div>
 
-        <!-- \u30ED\u30B0\u30A4\u30F3\u30E2\u30FC\u30C0\u30EB -->
+        <!-- ログインモーダル -->
         <div id="login-modal" class="modal-overlay nui-modal-backdrop hidden" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="login-title" tabindex="-1">
             <div class="modal-content login-modal-content nui-modal" style="width: min(520px, calc(100vw - 2rem)); max-height: min(760px, calc(100dvh - 2rem)); padding: clamp(1.25rem, 4vw, 2rem); border-radius: 20px;">
-                <button type="button" class="modal-close-btn" aria-label="${e("common.close")}">\xD7</button>
+                <button type="button" class="modal-close-btn" aria-label="${t('common.close')}">×</button>
                 <div class="login-modal-heading">
-                    <button type="button" id="login-back-btn" class="login-modal-back-btn hidden" aria-label="${e("login.back_to_methods")}">\u2190</button>
-                    <h3 id="login-title">${e("login.title.select")}</h3>
+                    <button type="button" id="login-back-btn" class="login-modal-back-btn hidden" aria-label="${t('login.back_to_methods')}">←</button>
+                    <h3 id="login-title">${t('login.title.select')}</h3>
                 </div>
 
                 <!-- Provider Selection Screen -->
                 <div id="auth-provider-select">
-                    <p class="settings-help-text nui-help-text">${e("login.select_provider")}</p>
+                    <p class="settings-help-text nui-help-text">${t('login.select_provider')}</p>
                     <div id="login-provider-buttons" class="login-provider-list"></div>
                 </div>
 
                 <!-- Scratch Flow -->
                 <div id="auth-scratch-panel" class="hidden">
                     <div id="auth-step1">
-                        <p id="login-instruction" class="settings-help-text nui-help-text">${e("login.scratch.instruction")}</p>
+                        <p id="login-instruction" class="settings-help-text nui-help-text">${t('login.scratch.instruction')}</p>
                         <label class="login-modal-field" for="username-input">ScratchID</label>
                         <input type="text" id="username-input" class="nui-input" placeholder="ScratchID" autocomplete="username" />
-                        <button type="button" id="get-code-btn" class="settings-primary-button login-auth-action nui-button">${e("login.scratch.get_code")}</button>
+                        <button type="button" id="get-code-btn" class="settings-primary-button login-auth-action nui-button">${t('login.scratch.get_code')}</button>
                     </div>
                     <div id="auth-step2" class="hidden">
-                        <p class="settings-help-text nui-help-text">${e("login.scratch.step2")}</p>
-                        <button type="button" id="verification-code" class="login-verification-code" title="${e("login.scratch.copy_title")}"></button>
+                        <p class="settings-help-text nui-help-text">${t('login.scratch.step2')}</p>
+                        <button type="button" id="verification-code" class="login-verification-code" title="${t('login.scratch.copy_title')}"></button>
                         <div class="login-modal-links">
-                            <a class="login-secondary-button nui-button-secondary" href="https://scratch.mit.edu/projects/1239738451/" target="_blank" rel="noopener noreferrer" id="projlink">${e("login.scratch.open_project")}</a>
-                            <a class="login-secondary-button nui-button-secondary" href="https://scratch.mit.edu/" target="_blank" rel="noopener noreferrer" id="pflink">${e("login.scratch.open_profile")}</a>
+                            <a class="login-secondary-button nui-button-secondary" href="https://scratch.mit.edu/projects/1239738451/" target="_blank" rel="noopener noreferrer" id="projlink">${t('login.scratch.open_project')}</a>
+                            <a class="login-secondary-button nui-button-secondary" href="https://scratch.mit.edu/" target="_blank" rel="noopener noreferrer" id="pflink">${t('login.scratch.open_profile')}</a>
                         </div>
-                        <button type="button" id="verify-comment-btn" class="settings-primary-button login-auth-action nui-button">${e("login.scratch.verify")}</button>
+                        <button type="button" id="verify-comment-btn" class="settings-primary-button login-auth-action nui-button">${t('login.scratch.verify')}</button>
                     </div>
                 </div>
 
                 <!-- Email Flow -->
                 <div id="auth-email-panel" class="hidden">
                     <div id="auth-email-step1">
-                        <p class="settings-help-text nui-help-text">${e("login.email.instruction")}</p>
-                        <label class="login-modal-field" for="login-email-input">${e("login.email.address")}</label>
+                        <p class="settings-help-text nui-help-text">${t('login.email.instruction')}</p>
+                        <label class="login-modal-field" for="login-email-input">${t('login.email.address')}</label>
                         <input type="email" id="login-email-input" class="nui-input" placeholder="you@example.com" autocomplete="email" />
-                        <button type="button" id="get-email-code-btn" class="settings-primary-button login-auth-action nui-button">${e("login.email.send_code")}</button>
+                        <button type="button" id="get-email-code-btn" class="settings-primary-button login-auth-action nui-button">${t('login.email.send_code')}</button>
                     </div>
                     <div id="auth-email-step2" class="hidden">
-                        <p class="settings-help-text nui-help-text">${e("login.email.step2")}</p>
-                        <label class="login-modal-field" for="login-email-code-input">${e("login.email.code")}</label>
+                        <p class="settings-help-text nui-help-text">${t('login.email.step2')}</p>
+                        <label class="login-modal-field" for="login-email-code-input">${t('login.email.code')}</label>
                         <input type="text" id="login-email-code-input" class="nui-input" placeholder="123456" maxlength="8" autocomplete="one-time-code" />
-                        <button type="button" id="verify-email-code-btn" class="settings-primary-button login-auth-action nui-button">${e("login.login")}</button>
+                        <button type="button" id="verify-email-code-btn" class="settings-primary-button login-auth-action nui-button">${t('login.login')}</button>
                         <div class="login-modal-links">
-                            <button type="button" id="resend-email-code-btn" class="login-secondary-button nui-button-secondary">${e("login.email.resend")}</button>
+                            <button type="button" id="resend-email-code-btn" class="login-secondary-button nui-button-secondary">${t('login.email.resend')}</button>
                         </div>
                     </div>
                     <div id="auth-email-step3" class="hidden">
-                        <p class="settings-help-text nui-help-text">${e("login.email.name_instruction")}</p>
-                        <label class="login-modal-field" for="login-email-name-input">${e("login.email.username")}</label>
-                        <input type="text" id="login-email-name-input" class="nui-input" placeholder="${e("login.email.username")}" maxlength="50" autocomplete="nickname" />
-                        <button type="button" id="submit-email-signup-btn" class="settings-primary-button login-auth-action nui-button">${e("login.email.finish")}</button>
+                        <p class="settings-help-text nui-help-text">${t('login.email.name_instruction')}</p>
+                        <label class="login-modal-field" for="login-email-name-input">${t('login.email.username')}</label>
+                        <input type="text" id="login-email-name-input" class="nui-input" placeholder="${t('login.email.username')}" maxlength="50" autocomplete="nickname" />
+                        <button type="button" id="submit-email-signup-btn" class="settings-primary-button login-auth-action nui-button">${t('login.email.finish')}</button>
                     </div>
                 </div>
 
                 <!-- Passkey Flow -->
                 <div id="auth-passkey-panel" class="hidden">
-                    <p class="settings-help-text nui-help-text">${e("login.passkey.instruction")}</p>
-                    <button type="button" id="passkey-signin-btn" class="settings-primary-button login-auth-action nui-button">${e("login.passkey.signin")}</button>
+                    <p class="settings-help-text nui-help-text">${t('login.passkey.instruction')}</p>
+                    <button type="button" id="passkey-signin-btn" class="settings-primary-button login-auth-action nui-button">${t('login.passkey.signin')}</button>
                 </div>
 
                 <!-- NyaitterAuth Flow -->
                 <div id="auth-nyaitter-panel" class="hidden">
-                    <p class="settings-help-text nui-help-text">${e("login.nyaitter.instruction")}</p>
-                    <label class="login-modal-field" for="login-nyaitter-server-input">${e("login.nyaitter.url")}</label>
+                    <p class="settings-help-text nui-help-text">${t('login.nyaitter.instruction')}</p>
+                    <label class="login-modal-field" for="login-nyaitter-server-input">${t('login.nyaitter.url')}</label>
                     <input type="url" id="login-nyaitter-server-input" class="nui-input" placeholder="https://example.com" autocomplete="url" required />
-                    <button type="button" id="nyaitter-signin-btn" class="settings-primary-button login-auth-action nui-button">${e("login.login")}</button>
+                    <button type="button" id="nyaitter-signin-btn" class="settings-primary-button login-auth-action nui-button">${t('login.login')}</button>
                 </div>
 
                 <div id="login-turnstile-container" class="login-turnstile-container hidden">
-                    <p class="login-turnstile-hint settings-help-text nui-help-text">${e("login.turnstile.hint")}</p>
+                    <p class="login-turnstile-hint settings-help-text nui-help-text">${t('login.turnstile.hint')}</p>
                     <div id="login-turnstile-widget"></div>
                 </div>
 
                 <p id="error-message" class="login-modal-message login-modal-error hidden" role="alert"></p>
-                <p id="copy-message" class="login-modal-message login-modal-copy hidden" role="status">${e("login.copied")}</p>
+                <p id="copy-message" class="login-modal-message login-modal-copy hidden" role="status">${t('login.copied')}</p>
                 <div id="login-loading-overlay" class="login-loading-overlay hidden" aria-live="polite"><div class="spinner"></div></div>
             </div>
         </div>
@@ -202,37 +209,37 @@ import{t as e}from"./modules/i18n.js";function a(){return`
         <div id="login-approval-wait-modal" class="modal-overlay nui-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="login-approval-wait-title">
             <section class="modal-content login-approval-modal-content login-approval-wait-content nui-modal" style="width: min(480px, calc(100vw - 2rem)); padding: 1.7rem 1.25rem 1.25rem;">
                 <div class="login-modal-heading">
-                    <h3 id="login-approval-wait-title">${e("login.approval.title")}</h3>
+                    <h3 id="login-approval-wait-title">${t('login.approval.title')}</h3>
                 </div>
-                <p id="login-approval-wait-description" class="settings-help-text nui-help-text">${e("login.approval.description")}</p>
-                <div class="login-approval-wait-progress" aria-hidden="true"><div class="spinner"></div><span id="login-approval-wait-progress-label">${e("login.approval.checking")}</span></div>
-                <p id="login-approval-wait-status" class="login-approval-detail login-approval-wait-status" role="status">${e("login.approval.waiting")}</p>
+                <p id="login-approval-wait-description" class="settings-help-text nui-help-text">${t('login.approval.description')}</p>
+                <div class="login-approval-wait-progress" aria-hidden="true"><div class="spinner"></div><span id="login-approval-wait-progress-label">${t('login.approval.checking')}</span></div>
+                <p id="login-approval-wait-status" class="login-approval-detail login-approval-wait-status" role="status">${t('login.approval.waiting')}</p>
                 <div id="login-approval-recovery-section" class="login-approval-recovery hidden">
-                    <p class="settings-help-text nui-help-text">${e("login.approval.no_device_help")}</p>
-                    <button type="button" id="account-recovery-start-btn" class="login-secondary-button nui-button-secondary">${e("login.recovery.start")}</button>
+                    <p class="settings-help-text nui-help-text">${t('login.approval.no_device_help')}</p>
+                    <button type="button" id="account-recovery-start-btn" class="login-secondary-button nui-button-secondary">${t('login.recovery.start')}</button>
                 </div>
                 <p id="account-recovery-wait-status" class="login-approval-detail login-approval-wait-status hidden" role="status"></p>
                 <div class="login-approval-actions login-approval-wait-actions">
-                    <button type="button" id="login-approval-wait-cancel-btn" class="login-secondary-button nui-button-secondary">${e("login.cancel")}</button>
+                    <button type="button" id="login-approval-wait-cancel-btn" class="login-secondary-button nui-button-secondary">${t('login.cancel')}</button>
                 </div>
             </section>
         </div>
 
-        <div id="post-modal" class="modal-overlay nui-modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="${e("composer.create")}">
+        <div id="post-modal" class="modal-overlay nui-modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="${t('composer.create')}">
             <div class="modal-content" style="width: min(600px, calc(100vw - 2rem));">
                 <div class="post-form-container-modal"></div>
             </div>
         </div>
 
-        <div id="image-preview-modal" class="modal-overlay nui-modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="${e("image.preview")}">
-            <button type="button" class="modal-close-btn" aria-label="${e("common.close")}">\xD7</button>
-            <button type="button" class="image-modal-nav-btn image-modal-prev-btn hidden" aria-label="${e("image.prev")}">
+        <div id="image-preview-modal" class="modal-overlay nui-modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="${t('image.preview')}">
+            <button type="button" class="modal-close-btn" aria-label="${t('common.close')}">×</button>
+            <button type="button" class="image-modal-nav-btn image-modal-prev-btn hidden" aria-label="${t('image.prev')}">
                 <svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </button>
             <div class="image-preview-wrapper">
-                <img id="image-preview-modal-content" src="" alt="${e("image.enlarged")}" />
+                <img id="image-preview-modal-content" src="" alt="${t('image.enlarged')}" />
             </div>
-            <button type="button" class="image-modal-nav-btn image-modal-next-btn hidden" aria-label="${e("image.next")}">
+            <button type="button" class="image-modal-nav-btn image-modal-next-btn hidden" aria-label="${t('image.next')}">
                 <svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </button>
             <div class="image-modal-counter hidden"></div>
@@ -246,32 +253,32 @@ import{t as e}from"./modules/i18n.js";function a(){return`
 
         <div id="create-dm-modal" class="modal-overlay nui-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="create-dm-modal-title">
             <div class="modal-content dm-modal-content nui-modal" style="width: min(520px, calc(100vw - 2rem)); padding: 1.5rem;">
-                <button type="button" class="modal-close-btn" aria-label="${e("common.close")}">\xD7</button>
+                <button type="button" class="modal-close-btn" aria-label="${t('common.close')}">×</button>
                 <div id="create-dm-modal-content"></div>
             </div>
         </div>
 
         <div id="dm-manage-modal" class="modal-overlay nui-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="dm-manage-modal-title">
             <div class="modal-content dm-modal-content nui-modal" style="width: min(520px, calc(100vw - 2rem)); padding: 1.5rem;">
-                <button type="button" class="modal-close-btn" aria-label="${e("common.close")}">\xD7</button>
+                <button type="button" class="modal-close-btn" aria-label="${t('common.close')}">×</button>
                 <div id="dm-manage-modal-content"></div>
             </div>
         </div>
 
         <div id="report-modal" class="modal-overlay nui-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="report-modal-title">
             <div class="modal-content report-modal-content nui-modal" style="width: min(520px, calc(100vw - 2rem)); padding: 1.6rem;">
-                <button type="button" class="modal-close-btn" aria-label="${e("common.close")}">\xD7</button>
+                <button type="button" class="modal-close-btn" aria-label="${t('common.close')}">×</button>
                 <div class="report-modal-heading">
-                    <h3 id="report-modal-title" class="nui-modal-title">${e("report.title")}</h3>
+                    <h3 id="report-modal-title" class="nui-modal-title">${t('report.title')}</h3>
                     <p id="report-modal-target" class="settings-help-text nui-help-text"></p>
                 </div>
                 <form id="report-form">
-                    <label for="report-description">${e("report.description_label")}</label>
-                    <textarea id="report-description" class="nui-input" maxlength="2000" rows="5" placeholder="${e("report.placeholder")}"></textarea>
-                    <p class="report-modal-note">${e("report.note")}</p>
+                    <label for="report-description">${t('report.description_label')}</label>
+                    <textarea id="report-description" class="nui-input" maxlength="2000" rows="5" placeholder="${t('report.placeholder')}"></textarea>
+                    <p class="report-modal-note">${t('report.note')}</p>
                     <div class="report-modal-actions">
-                        <button type="button" class="login-secondary-button nui-button-secondary" data-action="close-report-modal">${e("common.cancel")}</button>
-                        <button type="submit" class="settings-primary-button nui-button">${e("common.send")}</button>
+                        <button type="button" class="login-secondary-button nui-button-secondary" data-action="close-report-modal">${t('common.cancel')}</button>
+                        <button type="submit" class="settings-primary-button nui-button">${t('common.send')}</button>
                     </div>
                     <p id="report-modal-error" class="login-modal-message login-modal-error hidden" role="alert"></p>
                 </form>
@@ -280,16 +287,16 @@ import{t as e}from"./modules/i18n.js";function a(){return`
 
         <div id="moderation-modal" class="modal-overlay nui-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="moderation-modal-title">
             <div class="modal-content report-modal-content nui-modal" style="width: min(560px, calc(100vw - 2rem)); padding: 1.6rem; max-height: calc(100dvh - 2rem); overflow-y: auto;">
-                <button type="button" class="modal-close-btn" aria-label="${e("common.close")}">\xD7</button>
+                <button type="button" class="modal-close-btn" aria-label="${t('common.close')}">×</button>
                 <div class="report-modal-heading">
-                    <h3 id="moderation-modal-title" class="nui-modal-title">${e("admin.start_moderation")}</h3>
+                    <h3 id="moderation-modal-title" class="nui-modal-title">${t('admin.start_moderation')}</h3>
                     <p id="moderation-modal-target" class="settings-help-text nui-help-text"></p>
                 </div>
                 <form id="moderation-direct-form">
                     <div id="moderation-direct-fields"></div>
                     <div class="report-modal-actions">
-                        <button type="button" class="login-secondary-button nui-button-secondary" data-action="close-moderation-modal">${e("common.cancel")}</button>
-                        <button type="submit" class="settings-primary-button nui-button">${e("admin.start_moderation")}</button>
+                        <button type="button" class="login-secondary-button nui-button-secondary" data-action="close-moderation-modal">${t('common.cancel')}</button>
+                        <button type="submit" class="settings-primary-button nui-button">${t('admin.start_moderation')}</button>
                     </div>
                     <p id="moderation-direct-error" class="login-modal-message login-modal-error hidden" role="alert"></p>
                 </form>
@@ -298,39 +305,39 @@ import{t as e}from"./modules/i18n.js";function a(){return`
 
         <div id="account-switcher-modal" class="modal-overlay nui-modal-backdrop hidden">
             <div class="modal-content nui-modal" style="max-width: 400px; width: min(400px, calc(100vw - 2rem));">
-                <button class="modal-close-btn">\xD7</button>
+                <button class="modal-close-btn">×</button>
                 <div id="account-switcher-modal-content"></div>
             </div>
         </div>
 
         <div id="login-approval-modal" class="modal-overlay nui-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="login-approval-modal-title">
             <div class="modal-content login-approval-modal-content nui-modal" style="width: min(480px, calc(100vw - 2rem)); padding: 1.7rem 1.25rem 1.25rem;">
-                <button type="button" class="modal-close-btn" aria-label="${e("common.close")}">\xD7</button>
+                <button type="button" class="modal-close-btn" aria-label="${t('common.close')}">×</button>
                 <div id="login-approval-modal-body"></div>
             </div>
         </div>
 
         <div id="account-recovery-modal" class="modal-overlay nui-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="account-recovery-modal-title">
             <div class="modal-content login-approval-modal-content account-recovery-modal-content nui-modal" style="width: min(480px, calc(100vw - 2rem)); padding: 1.7rem 1.25rem 1.25rem;">
-                <button type="button" class="modal-close-btn" aria-label="${e("common.close")}">\xD7</button>
+                <button type="button" class="modal-close-btn" aria-label="${t('common.close')}">×</button>
                 <div id="account-recovery-modal-body"></div>
             </div>
         </div>
 
         <div id="app-dialog-modal" class="modal-overlay app-dialog-overlay nui-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="app-dialog-title" aria-describedby="app-dialog-message">
             <div class="modal-content app-dialog-content nui-modal" style="width: min(420px, calc(100vw - 2rem)); padding: 1.7rem 1.25rem 1.25rem;">
-                <button type="button" id="app-dialog-close-btn" class="modal-close-btn" aria-label="${e("common.close")}">\xD7</button>
+                <button type="button" id="app-dialog-close-btn" class="modal-close-btn" aria-label="${t('common.close')}">×</button>
                 <div class="login-modal-heading">
-                    <h3 id="app-dialog-title" class="nui-modal-title">${e("nav.notifications")}</h3>
+                    <h3 id="app-dialog-title" class="nui-modal-title">${t('nav.notifications')}</h3>
                 </div>
                 <p id="app-dialog-message" class="app-dialog-message" role="alert"></p>
                 <div id="app-dialog-input-group" class="app-dialog-input-group hidden">
-                    <label for="app-dialog-input">${e("dialog.input_label")}</label>
+                    <label for="app-dialog-input">${t('dialog.input_label')}</label>
                     <input id="app-dialog-input" class="nui-input" type="text" autocomplete="off" />
                 </div>
                 <div class="app-dialog-actions">
-                    <button type="button" id="app-dialog-cancel-btn" class="login-secondary-button nui-button-secondary">${e("common.cancel")}</button>
-                    <button type="button" id="app-dialog-submit-btn" class="settings-primary-button nui-button">${e("common.close")}</button>
+                    <button type="button" id="app-dialog-cancel-btn" class="login-secondary-button nui-button-secondary">${t('common.cancel')}</button>
+                    <button type="button" id="app-dialog-submit-btn" class="settings-primary-button nui-button">${t('common.close')}</button>
                 </div>
             </div>
         </div>
@@ -339,31 +346,31 @@ import{t as e}from"./modules/i18n.js";function a(){return`
             <section class="freeze-panel" aria-labelledby="freeze-title">
                 <div class="freeze-panel-mark" aria-hidden="true">!</div>
                 <p class="freeze-panel-eyebrow">ACCOUNT RESTRICTED</p>
-                <h2 id="freeze-title">${e("appshell.frozen_title")}</h2>
-                <p class="freeze-panel-lead">${e("appshell.frozen_lead")}</p>
+                <h2 id="freeze-title">${t('appshell.frozen_title')}</h2>
+                <p class="freeze-panel-lead">${t('appshell.frozen_lead')}</p>
                 <div class="freeze-reason-card">
-                    <span>${e("appshell.freeze_reason")}</span>
+                    <span>${t('appshell.freeze_reason')}</span>
                     <p id="freeze-reason"></p>
                 </div>
                 <p id="freeze-appeal-status" class="freeze-appeal-status hidden" role="status"></p>
-                <button id="open-freeze-appeal-btn" type="button" class="freeze-appeal-button nui-button">${e("appshell.appeal_button")}</button>
-                <p class="freeze-panel-help">${e("appshell.frozen_help")}</p>
+                <button id="open-freeze-appeal-btn" type="button" class="freeze-appeal-button nui-button">${t('appshell.appeal_button')}</button>
+                <p class="freeze-panel-help">${t('appshell.frozen_help')}</p>
             </section>
         </div>
 
         <div id="freeze-appeal-modal" class="modal-overlay nui-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="freeze-appeal-title">
             <section class="modal-content freeze-appeal-modal-content nui-modal" style="width: min(100% - 2rem, 34rem); padding: 0;">
-                <button type="button" class="modal-close-btn" data-action="close-freeze-appeal" aria-label="${e("common.close")}">\xD7</button>
+                <button type="button" class="modal-close-btn" data-action="close-freeze-appeal" aria-label="${t('common.close')}">×</button>
                 <p class="freeze-panel-eyebrow">REVIEW REQUEST</p>
-                <h2 id="freeze-appeal-title">${e("appshell.appeal_title")}</h2>
-                <p>${e("appshell.appeal_lead")}</p>
+                <h2 id="freeze-appeal-title">${t('appshell.appeal_title')}</h2>
+                <p>${t('appshell.appeal_lead')}</p>
                 <form id="freeze-appeal-form">
-                    <label for="freeze-appeal-description">${e("report.description_label")} <span aria-hidden="true">*</span></label>
-                    <textarea id="freeze-appeal-description" class="nui-input" maxlength="2000" rows="7" required placeholder="${e("appshell.appeal_placeholder")}"></textarea>
+                    <label for="freeze-appeal-description">${t('report.description_label')} <span aria-hidden="true">*</span></label>
+                    <textarea id="freeze-appeal-description" class="nui-input" maxlength="2000" rows="7" required placeholder="${t('appshell.appeal_placeholder')}"></textarea>
                     <p id="freeze-appeal-error" class="login-modal-message login-modal-error hidden" role="alert"></p>
                     <div class="freeze-appeal-modal-actions">
-                        <button type="button" class="cancel-button" data-action="close-freeze-appeal">${e("common.cancel")}</button>
-                        <button type="submit" class="freeze-appeal-button nui-button">${e("appshell.appeal_submit")}</button>
+                        <button type="button" class="cancel-button" data-action="close-freeze-appeal">${t('common.cancel')}</button>
+                        <button type="submit" class="freeze-appeal-button nui-button">${t('appshell.appeal_submit')}</button>
                     </div>
                 </form>
             </section>
@@ -371,33 +378,54 @@ import{t as e}from"./modules/i18n.js";function a(){return`
 
         <div id="edit-dm-message-modal" class="modal-overlay nui-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="edit-dm-modal-title">
             <div class="modal-content dm-modal-content nui-modal" style="width: min(520px, calc(100vw - 2rem)); padding: 1.5rem;">
-                <button type="button" class="modal-close-btn" aria-label="${e("common.close")}">\xD7</button>
+                <button type="button" class="modal-close-btn" aria-label="${t('common.close')}">×</button>
                 <div id="edit-dm-message-modal-content"></div>
             </div>
         </div>
 
         <div id="connection-error-overlay" class="modal-overlay nui-modal-backdrop hidden" style="z-index: 2000">
             <div class="nui-card" style="background: var(--nui-bg); color: var(--nui-text); padding: 2rem; border-radius: var(--nui-radius); text-align: center;">
-                <h2 style="margin-top: 0">${e("error.connection.title")}</h2>
-                <p>${e("error.connection.body")}</p>
+                <h2 style="margin-top: 0">${t('error.connection.title')}</h2>
+                <p>${t('error.connection.body')}</p>
                 <button id="retry-connection-btn" class="nui-button" style="padding: 0.6rem 1.2rem; border-radius: 9999px; border: none; background-color: var(--nui-accent); color: white; font-weight: 700;">
-                    <span>${e("common.retry")}</span>
+                    <span>${t('common.retry')}</span>
                 </button>
             </div>
         </div>
 
         <div id="mainjs-error-overlay" class="modal-overlay nui-modal-backdrop hidden" style="z-index: 3001">
             <div class="nui-card" style="background: var(--nui-bg); color: var(--nui-text); padding: 2rem; border-radius: var(--nui-radius); text-align: center; max-width: 400px; margin: 2rem auto;">
-                <h2 style="margin-top: 0; color: var(--nui-danger)">${e("common.error")}</h2>
+                <h2 style="margin-top: 0; color: var(--nui-danger)">${t('common.error')}</h2>
                 <div id="mainjs-error-text" style="color: var(--nui-danger); margin: 1em 0; word-break: break-all"></div>
-                <p style="color: var(--nui-muted); font-size: 0.96em">${e("error.app.body")}</p>
+                <p style="color: var(--nui-muted); font-size: 0.96em">${t('error.app.body')}</p>
                 <ul style="text-align: left; color: var(--nui-muted); margin: 1.2em 0 1.5em 0; font-size: 0.98em">
-                    <li>${e("error.app.hint_cache")}</li>
-                    <li>${e("error.app.hint_contact")}</li>
+                    <li>${t('error.app.hint_cache')}</li>
+                    <li>${t('error.app.hint_contact')}</li>
                 </ul>
                 <button id="mainjs-error-reload-btn" class="nui-button" style="padding: 0.7em 1.5em; font-size: 1em; border-radius: 9999px; background: var(--nui-accent); color: white; border: none; font-weight: 700;">
-                    <span>${e("common.reload")}</span>
+                    <span>${t('common.reload')}</span>
                 </button>
             </div>
         </div>
-    `}let o=!1;function d(){if(o)return;const n=document.getElementById("app-root")||document.body,t=document.getElementById("app-root");if(t)t.innerHTML=a();else{const i=document.createElement("div");i.id="app-root",i.innerHTML=a(),n.appendChild(i)}o=!0,typeof globalThis.initNyaitterLoginModal=="function"&&globalThis.initNyaitterLoginModal()}export{d as mountAppShell,a as renderAppShellHTML};
+    `;
+}
+
+let isAppShellMounted = false;
+
+export function mountAppShell() {
+    if (isAppShellMounted) return;
+    const root = document.getElementById('app-root') || document.body;
+    const container = document.getElementById('app-root');
+    if (container) {
+        container.innerHTML = renderAppShellHTML();
+    } else {
+        const div = document.createElement('div');
+        div.id = 'app-root';
+        div.innerHTML = renderAppShellHTML();
+        root.appendChild(div);
+    }
+    isAppShellMounted = true;
+    if (typeof globalThis.initNyaitterLoginModal === 'function') {
+        globalThis.initNyaitterLoginModal();
+    }
+}

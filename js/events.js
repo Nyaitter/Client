@@ -1,1 +1,839 @@
-const R=async(...e)=>(await import("./modules/calls.js")).openCall(...e);import{t as y}from"./modules/i18n.js";import{DOM as P,openImageModal as W,closeImageModal as j}from"./dom.js";import{ICONS as A,decorateMenuButtons as z}from"./icons.js";import{getCurrentUser as F,getCurrentTimelineTab as V,getActiveDmId as H}from"./state.js";import{router as G}from"./router.js";import{clearRealtimeTimelineUpdate as X}from"./modules/cache.js";import{switchTimelineTab as Y,applyPendingRealtimeTimelinePosts as J}from"./screens/timelineScreen.js";const Q=async(...e)=>(await import("./screens/dmScreen.js")).openCreateDmModal(...e),x=async(...e)=>(await import("./screens/adminScreen.js")).openReportModal(...e),Z=async(...e)=>(await import("./screens/adminScreen.js")).closeReportModal(...e);import{openEditPostModal as tt,openRepostModal as et,copyPost as ot,pinPost as nt,deletePost as st,handleReplyClick as it,handleLike as at,handleStar as rt,handleShowMaskedPost as ct,handleDislikePost as lt,handleFollowMenuToggle as dt,handleBlockMenuToggle as ut,openReplyControlModal as mt}from"./modules/posts.js";import{openDmEditModal as pt,openDmManageModal as ft,handleDeleteDmMessage as gt,positionDmMessageMenu as ht}from"./modules/dm.js";import{getNotificationTargetHash as bt,deleteNotificationItem as yt}from"./modules/notifications.js";import{ROUTES as vt}from"./routeTable.js";import"./modules/sidebar.js";import{beginScrollRouteTransition as N,saveScrollPosition as wt,scrollActiveScreenToTop as Lt}from"./modules/scroll.js";import{goToLoginPage as Pt}from"./modules/auth.js";import{setupTabSwipeNavigation as It}from"./modules/tabSwipe.js";import{getSafeHttpUrl as B,copyTextToClipboard as _,showAppAlert as S,downloadUserFile as kt}from"./utils/helpers.js";import"./utils/viewport.js";const Ct=new URL("../emoji/neko.svg",import.meta.url).href;let Tt=null,M=0,E={x:0,y:0},I=0,k=0;function Mt(e,t){if(!e||(e.style.top="",e.style.bottom="",e.style.left="",e.style.right="",e.classList.add("post-menu-popover","is-visible"),!t))return;const s=8,m=4,l=Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--app-scale")),v=Number.isFinite(l)&&l>0?l:1,a=t.getBoundingClientRect(),u=e.getBoundingClientRect(),w=u.width,d=u.height;let p=a.right-w;p=Math.max(s,Math.min(p,window.innerWidth-w-s));let h=a.bottom+m;h+d>window.innerHeight-s&&(h=a.top-d-m),h=Math.max(s,Math.min(h,window.innerHeight-d-s)),e.style.left=`${p/v}px`,e.style.top=`${h/v}px`,e.style.right="auto",e.style.bottom="auto"}function Qt(){const e=()=>{const t=P.pageHeader||document.getElementById("page-header");if(t){const s=t.offsetHeight||t.getBoundingClientRect().height||62;document.documentElement.style.setProperty("--page-header-height",`${s}px`)}};if(typeof ResizeObserver<"u"){const t=P.pageHeader||document.getElementById("page-header");t&&new ResizeObserver(e).observe(t)}window.addEventListener("resize",e,{passive:!0}),e(),window.addEventListener("error",t=>{t?.message&&/ResizeObserver loop/i.test(t.message)&&t.stopImmediatePropagation()}),document.addEventListener("pointerdown",t=>{Tt=t.target,M=Date.now(),E={x:t.clientX,y:t.clientY},I=0,k=0},{passive:!0}),document.addEventListener("pointerup",t=>{M&&(I=Date.now()-M,k=Math.hypot(t.clientX-E.x,t.clientY-E.y))},{passive:!0}),document.addEventListener("pointercancel",()=>{M=0,I=0,k=0},{passive:!0}),document.addEventListener("error",t=>{const s=t.target;s instanceof HTMLImageElement&&(s.classList.contains("user-icon")||s.classList.contains("user-icon-large")||s.classList.contains("dm-list-item-avatar")||s.classList.contains("dm-message-icon")||s.classList.contains("dm-search-user-icon")||s.classList.contains("switcher-user-icon")||s.classList.contains("nyauth-account-avatar")||s.classList.contains("post-account-menu-icon")||s.id==="setting-icon-preview")&&!s.src.endsWith("/emoji/neko.svg")&&(s.src=Ct)},!0),P.pageHeader?.addEventListener("click",t=>{const s=t.target;s instanceof Element&&(s.closest('a, button, input, select, textarea, label, [role="button"], [role="tab"]')||Lt())}),document.addEventListener("click",Rt),document.addEventListener("scroll",t=>{document.querySelectorAll(".dm-message-menu-popover.is-visible").forEach(s=>{t.target instanceof Node&&s.contains(t.target)||s.classList.remove("is-visible")})},!0),document.addEventListener("dblclick",t=>{const s=t.target;if(!(s instanceof Element)||s.closest("a, button, input, textarea, select, video, audio, [contenteditable], [data-action]"))return;s.closest(".dm-message-container.sent .dm-message-content")?.closest(".dm-message-container")?.querySelector(".edit-dm-msg-btn")?.click()}),It(),P.retryConnectionBtn?.addEventListener("click",async()=>{P.connectionErrorOverlay?.classList.add("hidden"),globalThis.__nyaitterStatusPromise=null;const{loadServerClientLimits:t}=await import("./app.js");if(!await t())return;const{checkSession:s}=await import("./modules/auth.js");s()}),window.addEventListener("hashchange",()=>{globalThis.NyaitterServerStatus&&G()}),document.addEventListener("keydown",t=>{if(t.key==="Escape"){j(),Z();return}if((t.key==="Enter"||t.key===" ")&&t.target.classList?.contains("markdown-spoiler")){t.preventDefault(),t.stopPropagation();const s=t.target,m=s.classList.toggle("is-revealed");s.setAttribute("aria-expanded",m?"true":"false");const l=s.querySelector(".markdown-spoiler-content");l&&l.setAttribute("aria-hidden",m?"false":"true")}})}function St(e){return!e||e==="#"?!1:vt.some(t=>{const s=t.match;return typeof s=="string"?s===e:s instanceof RegExp?s.test(e):!!s(e)})}function Et(){const e=globalThis.NyaitterClientConfig?.shareUrl||globalThis.NyaitterClientConfig?.postShareUrl;if(!e)return null;try{const t=new URL(String(e).trim());return t.protocol!=="http:"&&t.protocol!=="https:"?null:(t.hash="",t.search="",t)}catch{return null}}function $(e,t){return t?e===t?"/":e.startsWith(`${t}/`)?e.slice(t.length):null:e}function U(e){try{return decodeURIComponent(e)}catch{return null}}function Dt(e){let t=null;if(e.origin===window.location.origin){const a=new URL(".",document.baseURI).pathname.replace(/\/+$/,"");t=$(e.pathname,a)}if(t===null){const a=Et();a&&e.origin===a.origin&&(t=$(e.pathname,a.pathname.replace(/\/+$/,"")))}if(t===null)return null;if(e.hash&&St(e.hash))return e.hash;const s=t.match(/^(?:\/@[^/]+)?\/posts?\/(\d+)$/i);if(s)return`#post/${s[1]}`;const m=t.match(/^\/groups?\/([^/]+)\/?$/i);if(m){const a=U(m[1]);if(a)return`#group/${a.toLowerCase()}`}const l=t.match(/^\/(?:stages?|spaces?)\/([^/]+)\/?$/i);if(l){const a=U(l[1]);if(a)return`#stage/${a.toLowerCase()}`}const v=e.searchParams.get("post");return v&&/^\d+$/.test(v)?`#post/${v}`:null}function Rt(e){const t=e.target,s=t.closest('a[href^="#"]');if(s&&e.button===0&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){e.preventDefault();const o=s.getAttribute("href")||"#",n=window.location.hash||"#";o!==n&&(N(),window.location.hash=o);return}const l=t.closest("a[href]");if(e.button===0&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey&&l&&!l.hasAttribute("data-action")&&!l.hasAttribute("download")){let o=null;try{const n=new URL(l.href);(n.protocol==="http:"||n.protocol==="https:")&&(o=Dt(n))}catch{}if(o){e.preventDefault();const n=window.location.hash||"#";o!==n&&(N(),window.location.hash=o);return}}const a=t.closest("[data-action]"),u=a?.dataset.action;if(u==="refresh-realtime-timeline"){e.preventDefault(),J();return}if(u==="history-back"){e.preventDefault(),window.history.back();return}if(u==="open-create-dm"){e.preventDefault(),Q();return}if(u==="open-dm-manage"){const o=String(a.dataset.dmId||"").trim();o&&o.length<=128&&(e.preventDefault(),e.stopPropagation(),ft(o));return}if(u==="open-image"){const o=B(a.dataset.url);if(o){e.preventDefault(),e.stopPropagation();const n=a.closest(".attachments-container, .post-attachments, .dm-attachments, .post, .dm-message-container");let i=[],c=0;if(n){const b=Array.from(n.querySelectorAll('[data-action="open-image"], .attachment-image'));i=b.map(T=>B(T.dataset?.url||T.src)).filter(Boolean),c=b.indexOf(a),c<0&&(c=0)}i.length<=1&&(i=[o],c=0),W(o,{images:i,index:c})}return}if(u==="download-attachment"){const o=String(a.dataset.key||"");o&&(e.preventDefault(),e.stopPropagation(),kt(o,String(a.dataset.name||y("post.attachment_fallback")).slice(0,255)));return}if(u==="open-admin-report"){const o=Number(a.dataset.reportId);Number.isInteger(o)&&o>0&&(e.preventDefault(),window.location.hash=`#admin/reports/${o}`);return}if(u==="open-dm"){const o=String(a.dataset.dmId||"").trim();o&&o.length<=128&&(window.location.hash=`#dm/${encodeURIComponent(o)}`);return}if(u==="join-dm-call"){e.preventDefault(),R("dm",a.dataset.dmId).catch(o=>S(o.message));return}const w=t.closest(".report-dm-message-btn");if(w){const o=String(w.dataset.dmId||"").trim(),n=String(w.dataset.messageId||"").trim();o&&n&&o.length<=128&&n.length<=128&&(e.preventDefault(),e.stopPropagation(),x({targetKind:"dm_message",targetId:`${o}:${n}`,targetLabel:y("events.this_message")}),w.closest(".post-menu")?.classList.remove("is-visible"));return}const d=t.closest(".copy-btn");if(d){e.stopPropagation();const o=d.closest("pre"),n=d.closest(".inline-code-wrapper");let i="";o?i=o.querySelector("code")?.textContent||"":n&&(i=n.querySelector("code")?.textContent||""),i&&_(i).then(()=>{const c=d.innerHTML;d.innerHTML="Copied!",d.style.minWidth="50px",setTimeout(()=>{d.innerHTML=c,d.style.minWidth=""},1500)}).catch(()=>{d.innerHTML="Copy failed"});return}const p=t.closest(".post-menu-btn, .dm-message-menu-btn");if(p){e.stopPropagation();let o;if(p.classList.contains("dm-message-menu-btn")?o=p.closest(".dm-message-container")?.querySelector(".post-menu"):o=p.closest(".post-header")?.querySelector(".post-menu"),o){z(o);const n=o.classList.contains("is-visible");document.querySelectorAll(".post-menu.is-visible").forEach(i=>{i.classList.remove("is-visible","post-menu-popover"),i.style.top="",i.style.bottom="",i.style.left="",i.style.right=""}),n||(p.classList.contains("dm-message-menu-btn")?ht(o,p):Mt(o,p))}return}if(!t.closest(".post-menu")){const o=[...document.querySelectorAll(".post-menu.is-visible")];if(o.length>0){o.forEach(n=>{n.classList.remove("is-visible","post-menu-popover"),n.style.top="",n.style.bottom="",n.style.left="",n.style.right=""});return}}const h=t.closest(".edit-dm-msg-btn");if(h){const o=h.closest(".dm-message-container"),n=window.location.hash||"",i=n.startsWith("#dm/")?decodeURIComponent(n.substring(4)):H();i&&o?.dataset.messageId&&import("./screens/dmScreen.js").then(({showDmConversation:c})=>{!o.isConnected||window.location.hash!==n||pt(i,o.dataset.messageId,async()=>{window.location.hash===n&&await c(i)})});return}const D=t.closest(".delete-dm-msg-btn");if(D){const o=D.closest(".dm-message-container"),n=window.location.hash||"",i=n.startsWith("#dm/")?decodeURIComponent(n.substring(4)):H();i&&o?.dataset.messageId&&gt(i,o.dataset.messageId,()=>{o.remove()});return}const f=t.closest(".post");if(f){const o=f.dataset.postId,n=f.dataset.actionTargetId||o;if(t.closest(".share-btn")){ot(o,t.closest(".share-btn"));return}if(t.closest(".activity-btn")){t.closest(".post-menu")?.classList.remove("is-visible");const r=Number(n||o);r&&(window.location.hash=`#post/${r}/activity`);return}if(t.closest(".dislike-btn")){lt(n||o,t.closest(".post-menu"));return}if(t.closest(".follow-menu-btn")){const r=f._displayAuthor||f._nyaitterPost?.author||f._nyaitterPost?.user;dt(r,t.closest(".post-menu"));return}if(t.closest(".block-menu-btn")){const r=f._displayAuthor||f._nyaitterPost?.author||f._nyaitterPost?.user;ut(r,t.closest(".post-menu"));return}if(t.closest(".reply-control-menu-btn")){const r=f._nyaitterPost||{id:Number(o)};mt(r),t.closest(".post-menu")?.classList.remove("is-visible");return}if(t.closest(".report-btn")){x({targetKind:"post",targetId:Number(n||o),targetLabel:y("post.this_post")}),t.closest(".post-menu")?.classList.remove("is-visible");return}if(t.closest(".edit-btn")){tt(o);return}if(t.closest(".pin-btn")){nt(o);return}if(t.closest(".delete-btn")){st(o);return}if(t.closest(".reply-button")){const r=t.closest(".reply-button");if(r.disabled||r.classList.contains("disabled"))return;const g=r._nyaitterPost,O=g?.author||g?.user;it(n,O?.name||r.dataset.username||"",r.dataset.isPrivate==="true");return}if(t.closest(".like-button")){at(t.closest(".like-button"),n);return}if(t.closest(".star-button")){rt(t.closest(".star-button"),n);return}if(t.closest(".repost-button")){const r=t.closest(".repost-button"),g=r._nyaitterPost||{id:n,user:{id:null,name:"",icon_data:null},content:""};et(g,r);return}if(t.closest(".impression-button")){window.location.hash=`#post/${n}/activity`;return}if(t.closest(".post-mask-alert")){ct(t.closest(".post-mask-alert"));return}const i=t.closest(".markdown-spoiler");if(i){e.preventDefault(),e.stopPropagation();const r=i.classList.toggle("is-revealed");i.setAttribute("aria-expanded",r?"true":"false");const g=i.querySelector(".markdown-spoiler-content");g&&g.setAttribute("aria-hidden",r?"false":"true");return}const c=t.closest(".markdown-code-copy");if(c){e.preventDefault(),e.stopPropagation();const g=c.closest(".markdown-code-block")?.querySelector("pre code")?.textContent||"";_(g).then(()=>{c.innerHTML=A.check,c.setAttribute("aria-label",y("common.copied")),c.title=y("common.copied"),c.classList.add("is-copied"),window.setTimeout(()=>{c.innerHTML=A.copy,c.setAttribute("aria-label",y("common.copy")),c.title=y("common.copy"),c.classList.remove("is-copied")},1500)}).catch(()=>S(y("common.copy_failed")));return}const b=window.getSelection(),T=!!(b&&!b.isCollapsed&&b.toString().trim()&&b.anchorNode&&f.contains(b.anchorNode)),q=I>500,K=k>10;if(I=0,k=0,T||q||K)return;if(!!!(t.closest("a")||t.closest("button")||t.closest(".post-menu-btn")||t.closest(".attachment-item")||t.closest(".post-poll-container")||t.closest(".post-clamp-toggle")||t.closest(".post-action-btn")||t.closest(".post-action")||t.closest(".custom-emoji-btn")||t.closest(".markdown-spoiler")||t.closest(".deleted-post-container")||t.closest("input, textarea, select, label"))){const r=Number(n||o);if(r){wt(),window.location.hash=`#post/${r}`;return}}}if(t.closest(".notification-actor-link"))return;const L=t.closest(".notification-item");if(L){const o=L.dataset.notificationId,n=F()?.notice?.find(i=>Number(i.id)===Number(o));if(t.closest(".notification-delete-btn")){e.stopPropagation(),yt(o,L);return}if(n&&!n.clicked&&globalThis.NyaitterClientInstance.notifications.markAsClicked(o).then(()=>{n.read=!0,n.clicked=!0,L.classList.remove("notification-new"),L.classList.add("notification-clicked"),L.dataset.notificationClicked="true"}).catch(()=>{}),n){if(n.type==="dm_call"||n.type==="group_call"){const i=n.target?.kind==="dm"?n.target.id:null;if(i!=null){R("dm",i,{requireActive:!0}).catch(c=>S(c.message));return}}window.location.hash=bt(n)}return}const C=t.closest(".timeline-tab-button");if(C){const o=C.classList.contains("active")||C.dataset.tab===V();X(),Y(C.dataset.tab,{forceRefresh:o,resetScroll:o});return}if(t.closest("#banner-signup-button")||t.closest("#banner-login-button")){Pt();return}}export{Qt as setupGlobalEventListeners};
+// The call stack (callsCore) is only needed when a call is actually started,
+// so it is imported on first use instead of during initial page load.
+const openCall = async (...args) => (await import('./modules/calls.js')).openCall(...args);
+/**
+ * events.js
+ * Global delegated event handlers for click, keydown, submit, hashchange, etc.
+ * All event listeners are attached once at app startup to avoid memory leaks.
+ */
+
+import { t } from './modules/i18n.js';
+
+import { DOM, openImageModal, closeImageModal } from './dom.js';
+import { ICONS, decorateMenuButtons } from './icons.js';
+import { getCurrentUser, getCurrentTimelineTab, getActiveDmId } from './state.js';
+import { router } from './router.js';
+import { clearRealtimeTimelineUpdate } from './modules/cache.js';
+import { switchTimelineTab, applyPendingRealtimeTimelinePosts } from './screens/timelineScreen.js';
+// DM/admin screens load on navigation (see screenRegistry.js); the modal
+// entry points used here follow the same on-demand loading.
+const openCreateDmModal = async (...args) => (await import('./screens/dmScreen.js')).openCreateDmModal(...args);
+const openReportModal = async (...args) => (await import('./screens/adminScreen.js')).openReportModal(...args);
+const closeReportModal = async (...args) => (await import('./screens/adminScreen.js')).closeReportModal(...args);
+import {
+    openEditPostModal,
+    openRepostModal,
+    copyPost,
+    pinPost,
+    deletePost,
+    handleReplyClick,
+    handleLike,
+    handleStar,
+    handleShowMaskedPost,
+    handleDislikePost,
+    handleFollowMenuToggle,
+    handleBlockMenuToggle,
+    openReplyControlModal,
+} from './modules/posts.js';
+import {
+    openDmEditModal,
+    openDmManageModal,
+    handleDeleteDmMessage,
+    positionDmMessageMenu,
+} from './modules/dm.js';
+import { getNotificationTargetHash, deleteNotificationItem } from './modules/notifications.js';
+import { ROUTES } from './routeTable.js';
+import { updateNavAndSidebars } from './modules/sidebar.js';
+import { beginScrollRouteTransition, saveScrollPosition, scrollActiveScreenToTop } from './modules/scroll.js';
+import { goToLoginPage } from './modules/auth.js';
+import { setupTabSwipeNavigation } from './modules/tabSwipe.js';
+import {
+    getSafeHttpUrl,
+    copyTextToClipboard,
+    showAppAlert,
+    downloadUserFile,
+} from './utils/helpers.js';
+
+import { positionElementRelativeToAnchor } from './utils/viewport.js';
+
+// ルート直下絶対パス (/emoji/neko.svg) ではなく、このモジュール (js/) からの
+// 相対で解決する。プロキシ配下のパス接頭辞を保つ。
+const NEKO_EMOJI_URL = new URL('../emoji/neko.svg', import.meta.url).href;
+
+/**
+ * Attach all global delegated event listeners.
+ * Call this once from initApp().
+ */
+let lastPointerDownTarget = null;
+let lastPointerDownTime = 0;
+let lastPointerDownPos = { x: 0, y: 0 };
+let lastPressDuration = 0;
+let lastPressDistance = 0;
+
+function adjustPostMenuPosition(menu, menuButton) {
+    if (!menu) return;
+    menu.style.top = '';
+    menu.style.bottom = '';
+    menu.style.left = '';
+    menu.style.right = '';
+    menu.classList.add('post-menu-popover', 'is-visible');
+    if (!menuButton) return;
+
+    const edgeMargin = 8;
+    const gap = 4;
+    const scaleValue = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--app-scale'));
+    const scale = Number.isFinite(scaleValue) && scaleValue > 0 ? scaleValue : 1;
+    const buttonRect = menuButton.getBoundingClientRect();
+    const menuRect = menu.getBoundingClientRect();
+    const menuWidth = menuRect.width;
+    const menuHeight = menuRect.height;
+
+    let left = buttonRect.right - menuWidth;
+    left = Math.max(edgeMargin, Math.min(left, window.innerWidth - menuWidth - edgeMargin));
+
+    let top = buttonRect.bottom + gap;
+    if (top + menuHeight > window.innerHeight - edgeMargin) {
+        top = buttonRect.top - menuHeight - gap;
+    }
+    top = Math.max(edgeMargin, Math.min(top, window.innerHeight - menuHeight - edgeMargin));
+
+    menu.style.left = `${left / scale}px`;
+    menu.style.top = `${top / scale}px`;
+    menu.style.right = 'auto';
+    menu.style.bottom = 'auto';
+}
+
+export function setupGlobalEventListeners() {
+    // ---- Page Header Height Observer ----
+    const updatePageHeaderHeight = () => {
+        const header = DOM.pageHeader || document.getElementById('page-header');
+        if (header) {
+            const h = header.offsetHeight || header.getBoundingClientRect().height || 62;
+            document.documentElement.style.setProperty('--page-header-height', `${h}px`);
+        }
+    };
+    if (typeof ResizeObserver !== 'undefined') {
+        const headerEl = DOM.pageHeader || document.getElementById('page-header');
+        if (headerEl) {
+            new ResizeObserver(updatePageHeaderHeight).observe(headerEl);
+        }
+    }
+    window.addEventListener('resize', updatePageHeaderHeight, { passive: true });
+    updatePageHeaderHeight();
+
+    // ---- Suppress harmless browser notification for ResizeObserver loop limit ----
+    window.addEventListener('error', (event) => {
+        if (event?.message && /ResizeObserver loop/i.test(event.message)) {
+            event.stopImmediatePropagation();
+        }
+    });
+
+    // ---- Pointerdown / mousedown handler to track click start target ----
+    document.addEventListener('pointerdown', (e) => {
+        lastPointerDownTarget = e.target;
+        lastPointerDownTime = Date.now();
+        lastPointerDownPos = { x: e.clientX, y: e.clientY };
+        lastPressDuration = 0;
+        lastPressDistance = 0;
+    }, { passive: true });
+    document.addEventListener('pointerup', (e) => {
+        if (!lastPointerDownTime) return;
+        lastPressDuration = Date.now() - lastPointerDownTime;
+        lastPressDistance = Math.hypot(
+            e.clientX - lastPointerDownPos.x,
+            e.clientY - lastPointerDownPos.y,
+        );
+    }, { passive: true });
+    document.addEventListener('pointercancel', () => {
+        lastPointerDownTime = 0;
+        lastPressDuration = 0;
+        lastPressDistance = 0;
+    }, { passive: true });
+
+    // ---- Global fallback for broken/failed user avatar images ----
+    document.addEventListener(
+        'error',
+        (event) => {
+            const target = event.target;
+            if (target instanceof HTMLImageElement) {
+                const isUserAvatar =
+                    target.classList.contains('user-icon') ||
+                    target.classList.contains('user-icon-large') ||
+                    target.classList.contains('dm-list-item-avatar') ||
+                    target.classList.contains('dm-message-icon') ||
+                    target.classList.contains('dm-search-user-icon') ||
+                    target.classList.contains('switcher-user-icon') ||
+                    target.classList.contains('nyauth-account-avatar') ||
+                    target.classList.contains('post-account-menu-icon') ||
+                    target.id === 'setting-icon-preview';
+                if (isUserAvatar && !target.src.endsWith('/emoji/neko.svg')) {
+                    target.src = NEKO_EMOJI_URL;
+                }
+            }
+        },
+        true,
+    );
+
+    // ---- ヘッダーのボタン以外の領域のタップで、現在の画面を一番上までスクロール ----
+    DOM.pageHeader?.addEventListener('click', (event) => {
+        const target = event.target;
+        if (!(target instanceof Element)) return;
+        if (target.closest('a, button, input, select, textarea, label, [role="button"], [role="tab"]')) return;
+        scrollActiveScreenToTop();
+    });
+
+    // ---- Click handler ----
+    document.addEventListener('click', handleGlobalClick);
+    document.addEventListener('scroll', (event) => {
+        document.querySelectorAll('.dm-message-menu-popover.is-visible').forEach((menu) => {
+            if (event.target instanceof Node && menu.contains(event.target)) return;
+            menu.classList.remove('is-visible');
+        });
+    }, true);
+    document.addEventListener('dblclick', (event) => {
+        const target = event.target;
+        if (!(target instanceof Element) || target.closest('a, button, input, textarea, select, video, audio, [contenteditable], [data-action]')) return;
+        const bubble = target.closest('.dm-message-container.sent .dm-message-content');
+        bubble?.closest('.dm-message-container')?.querySelector('.edit-dm-msg-btn')?.click();
+    });
+
+    // ---- Touch swipe for tabs navigation (Home & Profile) ----
+    setupTabSwipeNavigation();
+
+    // ---- 「再試行」ボタン ----
+    DOM.retryConnectionBtn?.addEventListener('click', async () => {
+        DOM.connectionErrorOverlay?.classList.add('hidden');
+        globalThis.__nyaitterStatusPromise = null;
+        const { loadServerClientLimits } = await import('./app.js');
+        if (!(await loadServerClientLimits())) return;
+        const { checkSession } = await import('./modules/auth.js');
+        void checkSession();
+    });
+
+    // ---- hashchange → router ----
+    // サーバー設定取得前に描画するとCDNのbase URLが未確定のまま画像URLを組んでしまう。
+    window.addEventListener('hashchange', () => {
+        if (!globalThis.NyaitterServerStatus) return;
+        router();
+    });
+
+    // ---- Image modal close & spoiler keyboard toggle ----
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+            closeImageModal();
+            void closeReportModal();
+            return;
+        }
+        if ((e.key === 'Enter' || e.key === ' ') && e.target.classList?.contains('markdown-spoiler')) {
+            e.preventDefault();
+            e.stopPropagation();
+            const spoiler = e.target;
+            const isRevealed = spoiler.classList.toggle('is-revealed');
+            spoiler.setAttribute('aria-expanded', isRevealed ? 'true' : 'false');
+            const spoilerContent = spoiler.querySelector('.markdown-spoiler-content');
+            if (spoilerContent) {
+                spoilerContent.setAttribute('aria-hidden', isRevealed ? 'false' : 'true');
+            }
+        }
+    });
+}
+
+// ---------------------------------------------------------------------------
+// handleGlobalClick — master delegated click handler
+// ---------------------------------------------------------------------------
+
+function isRouteHash(hash) {
+    if (!hash || hash === '#') return false;
+    return ROUTES.some((routeDefinition) => {
+        const match = routeDefinition.match;
+        if (typeof match === 'string') return match === hash;
+        if (match instanceof RegExp) return match.test(hash);
+        return Boolean(match(hash));
+    });
+}
+
+function configuredShareBase() {
+    const configured =
+        globalThis.NyaitterClientConfig?.shareUrl ||
+        globalThis.NyaitterClientConfig?.postShareUrl;
+    if (!configured) return null;
+    try {
+        const url = new URL(String(configured).trim());
+        if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+        url.hash = '';
+        url.search = '';
+        return url;
+    } catch (_) {
+        return null;
+    }
+}
+
+function pathWithinBase(pathname, basePath) {
+    if (!basePath) return pathname;
+    if (pathname === basePath) return '/';
+    if (pathname.startsWith(`${basePath}/`)) return pathname.slice(basePath.length);
+    return null;
+}
+
+function decodePathSegment(segment) {
+    try {
+        return decodeURIComponent(segment);
+    } catch (_) {
+        return null;
+    }
+}
+
+// フルURLの内部リンクに対応するハッシュルートを返す。対応付けできない場合は null。
+function internalLinkDestination(url) {
+    let relativePath = null;
+    if (url.origin === window.location.origin) {
+        const appBasePath = new URL('.', document.baseURI).pathname.replace(/\/+$/, '');
+        relativePath = pathWithinBase(url.pathname, appBasePath);
+    }
+    if (relativePath === null) {
+        const shareBase = configuredShareBase();
+        if (shareBase && url.origin === shareBase.origin) {
+            relativePath = pathWithinBase(
+                url.pathname,
+                shareBase.pathname.replace(/\/+$/, ''),
+            );
+        }
+    }
+    if (relativePath === null) return null;
+
+    if (url.hash && isRouteHash(url.hash)) return url.hash;
+
+    const postPathMatch = relativePath.match(/^(?:\/@[^/]+)?\/posts?\/(\d+)$/i);
+    if (postPathMatch) return `#post/${postPathMatch[1]}`;
+
+    const groupPathMatch = relativePath.match(/^\/groups?\/([^/]+)\/?$/i);
+    if (groupPathMatch) {
+        const groupId = decodePathSegment(groupPathMatch[1]);
+        if (groupId) return `#group/${groupId.toLowerCase()}`;
+    }
+
+    const stagePathMatch = relativePath.match(/^\/(?:stages?|spaces?)\/([^/]+)\/?$/i);
+    if (stagePathMatch) {
+        const stageId = decodePathSegment(stagePathMatch[1]);
+        if (stageId) return `#stage/${stageId.toLowerCase()}`;
+    }
+
+    const queryPostId = url.searchParams.get('post');
+    if (queryPostId && /^\d+$/.test(queryPostId)) return `#post/${queryPostId}`;
+
+    return null;
+}
+
+function handleGlobalClick(e) {
+    const target = e.target;
+
+    // ── Hash link navigation ──────────────────────────────────────────────
+    const hashLink = target.closest('a[href^="#"]');
+    const isPlainHashNavigation =
+        hashLink &&
+        e.button === 0 &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.shiftKey &&
+        !e.altKey;
+    if (isPlainHashNavigation) {
+        e.preventDefault();
+        const destinationHash = hashLink.getAttribute('href') || '#';
+        const currentHash = window.location.hash || '#';
+        if (destinationHash !== currentHash) {
+            beginScrollRouteTransition();
+            window.location.hash = destinationHash;
+        }
+        return;
+    }
+
+    // ── Full-URL internal link navigation ─────────────────────────────────
+    const pageLink = target.closest('a[href]');
+    const isPlainClick =
+        e.button === 0 &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.shiftKey &&
+        !e.altKey;
+    if (
+        isPlainClick &&
+        pageLink &&
+        !pageLink.hasAttribute('data-action') &&
+        !pageLink.hasAttribute('download')
+    ) {
+        let destinationHash = null;
+        try {
+            const url = new URL(pageLink.href);
+            if (url.protocol === 'http:' || url.protocol === 'https:') {
+                destinationHash = internalLinkDestination(url);
+            }
+        } catch (_) {}
+        if (destinationHash) {
+            e.preventDefault();
+            const currentHash = window.location.hash || '#';
+            if (destinationHash !== currentHash) {
+                beginScrollRouteTransition();
+                window.location.hash = destinationHash;
+            }
+            return;
+        }
+    }
+
+    // ── data-action dispatch ──────────────────────────────────────────────
+    const actionTarget = target.closest('[data-action]');
+    const action = actionTarget?.dataset.action;
+
+    if (action === 'refresh-realtime-timeline') {
+        e.preventDefault();
+        void applyPendingRealtimeTimelinePosts();
+        return;
+    }
+
+    if (action === 'history-back') {
+        e.preventDefault();
+        window.history.back();
+        return;
+    }
+
+    if (action === 'open-create-dm') {
+        e.preventDefault();
+        openCreateDmModal();
+        return;
+    }
+
+    if (action === 'open-dm-manage') {
+        const dmId = String(actionTarget.dataset.dmId || '').trim();
+        if (dmId && dmId.length <= 128) {
+            e.preventDefault();
+            e.stopPropagation();
+            void openDmManageModal(dmId);
+        }
+        return;
+    }
+
+    if (action === 'open-image') {
+        const imageUrl = getSafeHttpUrl(actionTarget.dataset.url);
+        if (imageUrl) {
+            e.preventDefault();
+            e.stopPropagation();
+
+            const parentContainer = actionTarget.closest('.attachments-container, .post-attachments, .dm-attachments, .post, .dm-message-container');
+            let allImages = [];
+            let imageIndex = 0;
+            if (parentContainer) {
+                const imageEls = Array.from(parentContainer.querySelectorAll('[data-action="open-image"], .attachment-image'));
+                allImages = imageEls.map((el) => getSafeHttpUrl(el.dataset?.url || el.src)).filter(Boolean);
+                imageIndex = imageEls.indexOf(actionTarget);
+                if (imageIndex < 0) imageIndex = 0;
+            }
+            if (allImages.length <= 1) {
+                allImages = [imageUrl];
+                imageIndex = 0;
+            }
+
+            openImageModal(imageUrl, { images: allImages, index: imageIndex });
+        }
+        return;
+    }
+
+    if (action === 'download-attachment') {
+        const downloadKey = String(actionTarget.dataset.key || '');
+        if (downloadKey) {
+            e.preventDefault();
+            e.stopPropagation();
+            downloadUserFile(
+                downloadKey,
+                String(actionTarget.dataset.name || t('post.attachment_fallback')).slice(0, 255),
+            );
+        }
+        return;
+    }
+
+    if (action === 'open-admin-report') {
+        const reportId = Number(actionTarget.dataset.reportId);
+        if (Number.isInteger(reportId) && reportId > 0) {
+            e.preventDefault();
+            window.location.hash = `#admin/reports/${reportId}`;
+        }
+        return;
+    }
+
+    if (action === 'open-dm') {
+        const dmId = String(actionTarget.dataset.dmId || '').trim();
+        if (dmId && dmId.length <= 128) window.location.hash = `#dm/${encodeURIComponent(dmId)}`;
+        return;
+    }
+
+    if (action === 'join-dm-call') {
+        e.preventDefault();
+        void openCall('dm', actionTarget.dataset.dmId).catch(error => showAppAlert(error.message));
+        return;
+    }
+
+    // ── Report DM message button ──────────────────────────────────────────
+    const reportDmMessageButton = target.closest('.report-dm-message-btn');
+    if (reportDmMessageButton) {
+        const dmId = String(reportDmMessageButton.dataset.dmId || '').trim();
+        const messageId = String(reportDmMessageButton.dataset.messageId || '').trim();
+        if (dmId && messageId && dmId.length <= 128 && messageId.length <= 128) {
+            e.preventDefault();
+            e.stopPropagation();
+            openReportModal({
+                targetKind: 'dm_message',
+                targetId: `${dmId}:${messageId}`,
+                targetLabel: t('events.this_message'),
+            });
+            reportDmMessageButton.closest('.post-menu')?.classList.remove('is-visible');
+        }
+        return;
+    }
+
+    // ── Code block copy button ─────────────────────────────────────────────
+    const copyButton = target.closest('.copy-btn');
+    if (copyButton) {
+        e.stopPropagation();
+        const parentPre = copyButton.closest('pre');
+        const parentInlineWrapper = copyButton.closest('.inline-code-wrapper');
+        let textToCopy = '';
+        if (parentPre) {
+            textToCopy = parentPre.querySelector('code')?.textContent || '';
+        } else if (parentInlineWrapper) {
+            textToCopy = parentInlineWrapper.querySelector('code')?.textContent || '';
+        }
+        if (textToCopy) {
+            copyTextToClipboard(textToCopy)
+                .then(() => {
+                    const orig = copyButton.innerHTML;
+                    copyButton.innerHTML = 'Copied!';
+                    copyButton.style.minWidth = '50px';
+                    setTimeout(() => {
+                        copyButton.innerHTML = orig;
+                        copyButton.style.minWidth = '';
+                    }, 1500);
+                })
+                .catch(() => {
+                    copyButton.innerHTML = 'Copy failed';
+                });
+        }
+        return;
+    }
+
+    // ── Post context menu toggle ──────────────────────────────────────────
+    const menuButton = target.closest('.post-menu-btn, .dm-message-menu-btn');
+    if (menuButton) {
+        e.stopPropagation();
+        let menuToToggle;
+        if (menuButton.classList.contains('dm-message-menu-btn')) {
+            menuToToggle = menuButton
+                .closest('.dm-message-container')
+                ?.querySelector('.post-menu');
+        } else {
+            menuToToggle = menuButton
+                .closest('.post-header')
+                ?.querySelector('.post-menu');
+        }
+        if (menuToToggle) {
+            decorateMenuButtons(menuToToggle);
+            const isCurrentlyVisible = menuToToggle.classList.contains('is-visible');
+            document.querySelectorAll('.post-menu.is-visible').forEach((m) => {
+                m.classList.remove('is-visible', 'post-menu-popover');
+                m.style.top = '';
+                m.style.bottom = '';
+                m.style.left = '';
+                m.style.right = '';
+            });
+            if (!isCurrentlyVisible) {
+                if (menuButton.classList.contains('dm-message-menu-btn')) {
+                    positionDmMessageMenu(menuToToggle, menuButton);
+                } else {
+                    adjustPostMenuPosition(menuToToggle, menuButton);
+                }
+            }
+        }
+        return;
+    }
+
+    if (!target.closest('.post-menu')) {
+        const openMenus = [...document.querySelectorAll('.post-menu.is-visible')];
+        if (openMenus.length > 0) {
+            openMenus.forEach((m) => {
+                m.classList.remove('is-visible', 'post-menu-popover');
+                m.style.top = '';
+                m.style.bottom = '';
+                m.style.left = '';
+                m.style.right = '';
+            });
+            return;
+        }
+    }
+
+    // ── DM message edit / delete ──────────────────────────────────────────
+    const dmEditBtn = target.closest('.edit-dm-msg-btn');
+    if (dmEditBtn) {
+        const container = dmEditBtn.closest('.dm-message-container');
+        const activeHash = window.location.hash || '';
+        const dmId = activeHash.startsWith('#dm/') ? decodeURIComponent(activeHash.substring(4)) : getActiveDmId();
+        if (dmId && container?.dataset.messageId) {
+            import('./screens/dmScreen.js').then(({ showDmConversation }) => {
+                if (!container.isConnected || window.location.hash !== activeHash) return;
+                openDmEditModal(dmId, container.dataset.messageId, async () => {
+                    if (window.location.hash === activeHash) await showDmConversation(dmId);
+                });
+            });
+        }
+        return;
+    }
+    const dmDeleteBtn = target.closest('.delete-dm-msg-btn');
+    if (dmDeleteBtn) {
+        const container = dmDeleteBtn.closest('.dm-message-container');
+        const activeHash = window.location.hash || '';
+        const dmId = activeHash.startsWith('#dm/') ? decodeURIComponent(activeHash.substring(4)) : getActiveDmId();
+        if (dmId && container?.dataset.messageId) {
+            handleDeleteDmMessage(dmId, container.dataset.messageId, () => {
+                container.remove();
+            });
+        }
+        return;
+    }
+
+    // ── Post element actions ──────────────────────────────────────────────
+    const postElement = target.closest('.post');
+    if (postElement) {
+        const timelinePostId = postElement.dataset.postId;
+        const actionTargetPostId = postElement.dataset.actionTargetId || timelinePostId;
+
+        if (target.closest('.share-btn')) {
+            void copyPost(timelinePostId, target.closest('.share-btn'));
+            return;
+        }
+        if (target.closest('.activity-btn')) {
+            target.closest('.post-menu')?.classList.remove('is-visible');
+            const targetId = Number(actionTargetPostId || timelinePostId);
+            if (targetId) {
+                window.location.hash = `#post/${targetId}/activity`;
+            }
+            return;
+        }
+        if (target.closest('.dislike-btn')) {
+            void handleDislikePost(actionTargetPostId || timelinePostId, target.closest('.post-menu'));
+            return;
+        }
+        if (target.closest('.follow-menu-btn')) {
+            const author = postElement._displayAuthor || postElement._nyaitterPost?.author || postElement._nyaitterPost?.user;
+            void handleFollowMenuToggle(author, target.closest('.post-menu'));
+            return;
+        }
+        if (target.closest('.block-menu-btn')) {
+            const author = postElement._displayAuthor || postElement._nyaitterPost?.author || postElement._nyaitterPost?.user;
+            void handleBlockMenuToggle(author, target.closest('.post-menu'));
+            return;
+        }
+        if (target.closest('.reply-control-menu-btn')) {
+            const post = postElement._nyaitterPost || { id: Number(timelinePostId) };
+            openReplyControlModal(post);
+            target.closest('.post-menu')?.classList.remove('is-visible');
+            return;
+        }
+        if (target.closest('.report-btn')) {
+            openReportModal({
+                targetKind: 'post',
+                targetId: Number(actionTargetPostId || timelinePostId),
+                targetLabel: t('post.this_post'),
+            });
+            target.closest('.post-menu')?.classList.remove('is-visible');
+            return;
+        }
+        if (target.closest('.edit-btn')) {
+            openEditPostModal(timelinePostId);
+            return;
+        }
+        if (target.closest('.pin-btn')) {
+            void pinPost(timelinePostId);
+            return;
+        }
+        if (target.closest('.delete-btn')) {
+            void deletePost(timelinePostId);
+            return;
+        }
+        if (target.closest('.reply-button')) {
+            const replyBtn = target.closest('.reply-button');
+            if (replyBtn.disabled || replyBtn.classList.contains('disabled')) {
+                return;
+            }
+            const replyPost = replyBtn._nyaitterPost;
+            const replyAuthor = replyPost?.author || replyPost?.user;
+            handleReplyClick(
+                actionTargetPostId,
+                replyAuthor?.name || replyBtn.dataset.username || '',
+                replyBtn.dataset.isPrivate === 'true',
+            );
+            return;
+        }
+        if (target.closest('.like-button')) {
+            void handleLike(target.closest('.like-button'), actionTargetPostId);
+            return;
+        }
+        if (target.closest('.star-button')) {
+            void handleStar(target.closest('.star-button'), actionTargetPostId);
+            return;
+        }
+        if (target.closest('.repost-button')) {
+            const btn = target.closest('.repost-button');
+            const post = btn._nyaitterPost || {
+                id: actionTargetPostId,
+                user: { id: null, name: '', icon_data: null },
+                content: '',
+            };
+            openRepostModal(post, btn);
+            return;
+        }
+        if (target.closest('.impression-button')) {
+            window.location.hash = `#post/${actionTargetPostId}/activity`;
+            return;
+        }
+        if (target.closest('.post-mask-alert')) {
+            handleShowMaskedPost(target.closest('.post-mask-alert'));
+            return;
+        }
+
+        // ── Markdown spoiler interaction ──────────────────────────────────
+        const spoiler = target.closest('.markdown-spoiler');
+        if (spoiler) {
+            e.preventDefault();
+            e.stopPropagation();
+            const isRevealed = spoiler.classList.toggle('is-revealed');
+            spoiler.setAttribute('aria-expanded', isRevealed ? 'true' : 'false');
+            const spoilerContent = spoiler.querySelector('.markdown-spoiler-content');
+            if (spoilerContent) {
+                spoilerContent.setAttribute('aria-hidden', isRevealed ? 'false' : 'true');
+            }
+            return;
+        }
+
+        // ── Code block copy button ────────────────────────────────────────
+        const copyButton = target.closest('.markdown-code-copy');
+        if (copyButton) {
+            e.preventDefault();
+            e.stopPropagation();
+            const codeBlock = copyButton.closest('.markdown-code-block');
+            const codeText = codeBlock?.querySelector('pre code')?.textContent || '';
+            copyTextToClipboard(codeText)
+                .then(() => {
+                    copyButton.innerHTML = ICONS.check;
+                    copyButton.setAttribute('aria-label', t('common.copied'));
+                    copyButton.title = t('common.copied');
+                    copyButton.classList.add('is-copied');
+                    window.setTimeout(() => {
+                        copyButton.innerHTML = ICONS.copy;
+                        copyButton.setAttribute('aria-label', t('common.copy'));
+                        copyButton.title = t('common.copy');
+                        copyButton.classList.remove('is-copied');
+                    }, 1500);
+                })
+                .catch(() => showAppAlert(t('common.copy_failed')));
+            return;
+        }
+
+        // テキスト選択や長押しドラッグされた場合は、詳細画面遷移を阻止する。
+        // 押下時間と移動量は pointerup 時点で確定させる。click の発火が遅れた
+        // 場合でも、通常のタップを長押しと誤判定しないため。
+        const selection = window.getSelection();
+        const hasTextSelection = Boolean(
+            selection && !selection.isCollapsed && selection.toString().trim()
+            && selection.anchorNode && postElement.contains(selection.anchorNode),
+        );
+        const isLongPress = lastPressDuration > 500;
+        const isDrag = lastPressDistance > 10;
+        lastPressDuration = 0;
+        lastPressDistance = 0;
+
+        if (hasTextSelection || isLongPress || isDrag) {
+            return;
+        }
+
+        // インタラクティブな要素以外をクリックした場合は
+        // 詳細画面へ遷移
+        const isInteractive = Boolean(
+            target.closest('a') ||
+            target.closest('button') ||
+            target.closest('.post-menu-btn') ||
+            target.closest('.attachment-item') ||
+            target.closest('.post-poll-container') ||
+            target.closest('.post-clamp-toggle') ||
+            target.closest('.post-action-btn') ||
+            target.closest('.post-action') ||
+            target.closest('.custom-emoji-btn') ||
+            target.closest('.markdown-spoiler') ||
+            target.closest('.deleted-post-container') ||
+            target.closest('input, textarea, select, label')
+        );
+
+        if (!isInteractive) {
+            const targetId = Number(actionTargetPostId || timelinePostId);
+            if (targetId) {
+                saveScrollPosition();
+                window.location.hash = `#post/${targetId}`;
+                return;
+            }
+        }
+    }
+
+    // ── Notification item ─────────────────────────────────────────────────
+    // @メンションは通知本体のターゲットではなく、発信者プロフィールへ遷移する。
+    if (target.closest('.notification-actor-link')) return;
+
+    const notificationItem = target.closest('.notification-item');
+    if (notificationItem) {
+        const notificationId = notificationItem.dataset.notificationId;
+        const notification = getCurrentUser()?.notice?.find(
+            (n) => Number(n.id) === Number(notificationId),
+        );
+
+        // 削除ボタン
+        if (target.closest('.notification-delete-btn')) {
+            e.stopPropagation();
+            void deleteNotificationItem(notificationId, notificationItem);
+            return;
+        }
+
+        // クリック済み状態
+        if (notification && !notification.clicked) {
+            globalThis.NyaitterClientInstance.notifications.markAsClicked(notificationId).then(() => {
+                notification.read = true;
+                notification.clicked = true;
+                notificationItem.classList.remove('notification-new');
+                notificationItem.classList.add('notification-clicked');
+                notificationItem.dataset.notificationClicked = 'true';
+            }).catch(() => {});
+        }
+        if (notification) {
+            if (notification.type === 'dm_call' || notification.type === 'group_call') {
+                const dmId = notification.target?.kind === 'dm' ? notification.target.id : null;
+                if (dmId != null) {
+                    void openCall('dm', dmId, { requireActive: true }).catch(error => showAppAlert(error.message));
+                    return;
+                }
+            }
+            window.location.hash = getNotificationTargetHash(notification);
+        }
+        return;
+    }
+
+    // ── Timeline tab buttons ──────────────────────────────────────────────
+    const timelineTab = target.closest('.timeline-tab-button');
+    if (timelineTab) {
+        const isCurrentActive = timelineTab.classList.contains('active') || timelineTab.dataset.tab === getCurrentTimelineTab();
+        clearRealtimeTimelineUpdate();
+        void switchTimelineTab(timelineTab.dataset.tab, {
+            forceRefresh: isCurrentActive,
+            resetScroll: isCurrentActive,
+        });
+        return;
+    }
+
+    // ── Guest banner buttons ──────────────────────────────────────────────
+    if (target.closest('#banner-signup-button') || target.closest('#banner-login-button')) {
+        goToLoginPage();
+        return;
+    }
+}

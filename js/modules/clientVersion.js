@@ -1,1 +1,496 @@
-import{t as f}from"./i18n.js";import{showAppConfirm as z}from"../utils/helpers.js";import{createNapPage as F,ensurePersistentStorage as H}from"../../nap_modules/nyaitter/nap/client/nap-page.js";const K=400,q=20;let A=!1,B=null,R=null,M=null,E="stable",y=null,_=null,S=!1,g=null;const P="nyaitter-always-latest",O="nyaitter-current-version",T="nyaitter-current-version-code";function U(){try{return window.localStorage.getItem(O)||""}catch{return""}}function D(e){try{e&&window.localStorage.setItem(O,String(e))}catch{}}function G(){try{return window.localStorage.getItem(T)||""}catch{return""}}function Z(e){try{e?window.localStorage.setItem(T,String(e)):window.localStorage.removeItem(T)}catch{}}function j(){try{return window.localStorage.getItem(P)!=="0"}catch{return!0}}function J(e){try{window.localStorage.setItem(P,e?"1":"0")}catch{}}function Q(){return typeof navigator<"u"&&"serviceWorker"in navigator&&!!navigator.serviceWorker}async function X(){if(!Q())return!1;if(navigator.serviceWorker.controller)return!0;try{return!!await navigator.serviceWorker.getRegistration()}catch{return!1}}function x(){if(_)return _;const e=String(globalThis.NyaitterClientConfig?.clientNap||"").trim();return e?(_=F({source:e}),H(),_):null}const $="nyaitter-version-record",W="https://version.record/current";async function ee(e){if(!(!e||typeof caches>"u"))try{await(await caches.open($)).put(W,new Response(String(e),{headers:{"Content-Type":"text/plain; charset=utf-8"}}))}catch{}}async function te(){const e=x();if(!e||typeof caches>"u")return[];const t=[];try{const a=await(await caches.open($)).match(W);if(a){const d=(await a.text()).trim();d&&t.push(d)}}catch{}let n=[];try{const i=e.cacheName(""),a=await caches.keys();for(const d of a){if(!d.startsWith(i))continue;const l=d.slice(i.length);l&&n.push(l)}}catch{}const s=U();s&&!t.includes(s)&&(n.includes(s)||!n.length)&&t.push(s);for(const i of n)t.includes(i)||t.push(i);return t}function m(e){const t=document.getElementById("settings-client-status");t&&(t.textContent=e||"")}function ne(e){const t=new Date(e);return Number.isNaN(t.getTime())?"":`${t.getFullYear()}/${t.getMonth()+1}/${t.getDate()}`}function ie({versionId:e,versionCode:t,title:n,sub:s,label:i,latest:a,deprecated:d,description:l,date:c,current:p,disabled:r,onSelect:u}){const h=document.createElement("li");h.className="settings-client-version-row nui-list-item"+(p?" settings-client-version-row--current":""),h.setAttribute("data-nui","list-item"),h.dataset.versionId=e||"",h.dataset.versionCode=t||"";const v=document.createElement("button");v.type="button",v.className="settings-client-version-select",v.disabled=!!r;const C=document.createElement("span");C.className="settings-client-version-body";const b=document.createElement("span");b.className="settings-client-version-main";const N=document.createElement("span");if(N.className="settings-client-version-code",N.textContent=n,b.appendChild(N),s){const o=document.createElement("span");o.className="settings-client-version-id",o.textContent=s,b.appendChild(o)}if(C.appendChild(b),l){const o=document.createElement("span");o.className="settings-client-version-description",o.textContent=l,C.appendChild(o)}v.appendChild(C);const w=document.createElement("span");if(w.className="settings-client-version-side",i){const o=document.createElement("span");o.className="settings-client-version-label",o.textContent=i,w.appendChild(o)}if(d){const o=document.createElement("span");o.className="settings-client-version-label settings-client-version-label--deprecated",o.textContent=f("settings.client.deprecated"),w.appendChild(o)}if(a){const o=document.createElement("span");o.className="settings-client-version-label",o.textContent=f("settings.client.latest_version"),w.appendChild(o)}if(c){const o=document.createElement("span");o.className="settings-client-version-date",o.textContent=c,w.appendChild(o)}if(p){const o=document.createElement("span");o.className="settings-client-version-current",o.textContent=f("settings.client.in_use"),w.appendChild(o)}return v.appendChild(w),u&&v.addEventListener("click",u),h.appendChild(v),h}async function se(e){e.deprecated&&!await z(f("settings.client.deprecated_confirm"))||await re(e)}async function re(e){if(S||!e)return;S=!0;const t=x(),n=document.getElementById("settings-client-versions");n&&n.querySelectorAll("button").forEach(i=>{i.disabled=!0});let s=null;if(n){const i=[...n.children];s=i.find(a=>a.dataset.versionId===e.id&&a.dataset.versionCode===(e.code||""))||i.find(a=>a.dataset.versionId===e.id)||null}try{m(f("settings.client.downloading")),s&&(s.classList.add("settings-client-version-row--downloading"),s.style.setProperty("--version-progress","0%"));const i=e.tag?`${e.id}-${e.tag}`:e.id,a=3;let d=0;const l=r=>{if(!s)return;const u=Math.min(1,Math.max(0,r||0)),h=Math.min(100,Math.round((d+u)/a*100));s.style.setProperty("--version-progress",`${h}%`)};let c="";const p=await t.fetchVersion(i,{onProgress:r=>{if(r.phase==="unpack"){d=1,m(f("settings.client.unpacking")),l(r.total?r.fetched/r.total:0);return}if(d=0,r.bytesTotal){const u=`${(r.bytes/1048576).toFixed(1)} MB / ${(r.bytesTotal/1048576).toFixed(1)} MB`;u!==c&&(c=u,m(f("settings.client.downloading_size",{size:u}))),l(r.bytes/r.bytesTotal)}else if(r.bytes){const u=`${(r.bytes/1048576).toFixed(1)} MB`;u!==c&&(c=u,m(f("settings.client.downloading_size",{size:u})))}else r.total&&(m(f("settings.client.downloading")),l((r.fetched+r.cached)/r.total))}});d=2,m(f("settings.client.saving")),await t.store(p,{onProgress:({done:r,total:u})=>{u&&l(r/u)}}),s&&s.style.setProperty("--version-progress","100%"),await t.activate(p.versionId),await ee(p.versionId),D(p.versionId),Z(e.code||""),m(f("settings.client.switched")),window.setTimeout(()=>window.location.reload(),K)}catch{S=!1,m(f("settings.client.switch_failed")),I()}}function oe(e){return E==="stable"?e.filter(t=>!t.tag&&!t.deprecated):E==="unstable"?e.filter(t=>!!t.tag&&!t.deprecated):[...e]}function L(){document.querySelectorAll("[data-client-version-tab]").forEach(e=>{const t=e.dataset.clientVersionTab===E;e.classList.toggle("active",t),e.classList.toggle("is-active",t),e.setAttribute("aria-selected",t?"true":"false")})}function Y(){const e=document.getElementById("settings-client-versions");if(!e||!g)return;g.ordered=oe(g.entries),g.rendered=0,e.textContent="",V();const t=g.ordered.findIndex(n=>n===g.currentEntry);for(;t>=g.rendered;)V();k()}function ce(e){e.textContent="";const t=document.createElement("li");t.className="settings-client-version-loading";const n=document.createElement("span");n.className="spinner",t.appendChild(n),e.appendChild(t)}function V(){const e=document.getElementById("settings-client-versions");if(!e||!g)return;const{ordered:t,latestEntry:n,currentEntry:s,supported:i}=g,a=g.rendered,d=Math.min(a+q,t.length);for(let l=a;l<d;l++){const c=t[l],p=c===s;e.appendChild(ie({versionId:c.id,versionCode:c.code||"",title:c.code||c.id.slice(0,12),sub:c.code?c.id.slice(0,12):"",label:c.tag||"",latest:c===n,deprecated:!!c.deprecated,description:c.description||"",date:ne(c.at),current:p,disabled:!i||S||p,onSelect:()=>void se(c)}))}g.rendered=d}function k(){const e=document.getElementById("settings-client-versions");if(!e||!g||!e.clientHeight)return;let t=0;for(;g.rendered<g.ordered.length&&e.scrollHeight-e.scrollTop-e.clientHeight<80&&t++<100;)V()}function ae(e,t){if(!t)return null;const n=e.filter(i=>i.id===t);if(!n.length)return null;const s=G();return n.find(i=>s&&i.code===s)||n.find(i=>!i.tag)||n[0]}async function le({announce:e=!1}={}){const t=document.getElementById("settings-client-versions");if(!t)return;const n=x();if(!n){m(f("settings.client.no_source"));return}e&&m(f("settings.client.checking")),ce(t);let s=[];try{s=await n.versions()}catch{t.textContent="",m(f("settings.client.offline"));return}const i=await X(),a=await te(),d=()=>a.find(r=>s.some(u=>u.id===r))||"";let l=d();if(!l&&a.length){try{s=await n.versions({fresh:!0})}catch{}l=d()||a[0]}l&&D(l);const c=s.filter(r=>!r.tag&&!r.deprecated),p=c.length?c[c.length-1]:null;g={entries:[...s].reverse(),ordered:[],latestEntry:p,currentEntry:ae(s,l),supported:i,rendered:0},L(),Y(),t.dataset.autoloadBound||(t.dataset.autoloadBound="1",t.addEventListener("scroll",k,{passive:!0})),k(),i?e&&m(""):m(f("settings.client.unsupported"))}function I(e){return y||(y=le(e).finally(()=>{y=null}),y)}function de(){const e=document.querySelector(".settings-client-tabs");e&&e!==M&&(M=e,L(),e.addEventListener("click",s=>{const i=s.target instanceof Element?s.target.closest("[data-client-version-tab]"):null;!i||i.dataset.clientVersionTab===E||(E=i.dataset.clientVersionTab,L(),Y())}));const t=document.getElementById("settings-client-check");t&&t!==R&&(R=t,t.addEventListener("click",()=>{I({announce:!0})}));const n=document.getElementById("settings-client-always-latest");n&&n!==B&&(B=n,n.checked=j(),n.addEventListener("change",()=>{J(n.checked)})),A||(A=!0,navigator.serviceWorker?.addEventListener("controllerchange",()=>{I()}))}async function me(){de(),await globalThis.NyaitterClientConfig?.ready,await I()}export{de as bindClientSettings,me as loadClientSettings};
+import { t } from './i18n.js';
+import { showAppConfirm } from '../utils/helpers.js';
+import { createNapPage, ensurePersistentStorage } from '../../nap_modules/nyaitter/nap/client/nap-page.js';
+
+const RELOAD_DELAY_MS = 400;
+const PAGE_SIZE = 20;
+let bound = false;
+let boundToggle = null;
+let boundCheckButton = null;
+let boundVersionTabs = null;
+let versionTab = 'stable';
+let loadInFlight = null;
+let napPage = null;
+let switching = false;
+let listView = null;
+
+const ALWAYS_LATEST_KEY = 'nyaitter-always-latest';
+const CURRENT_VERSION_KEY = 'nyaitter-current-version';
+const SELECTED_VERSION_CODE_KEY = 'nyaitter-current-version-code';
+
+// 使用中の版の控え。Cache Storage 側の記録が消えても版を特定できるよう、
+// こちらにも残す。
+function readCurrentVersionMirror() {
+    try {
+        return window.localStorage.getItem(CURRENT_VERSION_KEY) || '';
+    } catch (_) {
+        return '';
+    }
+}
+
+function writeCurrentVersionMirror(versionId) {
+    try {
+        if (versionId) window.localStorage.setItem(CURRENT_VERSION_KEY, String(versionId));
+    } catch (_) {}
+}
+
+// 切り替えで選ばれた版のコード。版IDが同じ版が複数あるとき、
+// 使用中を実際に選ばれた版へ付けるために使う。
+function readSelectedVersionCode() {
+    try {
+        return window.localStorage.getItem(SELECTED_VERSION_CODE_KEY) || '';
+    } catch (_) {
+        return '';
+    }
+}
+
+function writeSelectedVersionCode(code) {
+    try {
+        if (code) window.localStorage.setItem(SELECTED_VERSION_CODE_KEY, String(code));
+        else window.localStorage.removeItem(SELECTED_VERSION_CODE_KEY);
+    } catch (_) {}
+}
+
+function readAlwaysLatest() {
+    try {
+        return window.localStorage.getItem(ALWAYS_LATEST_KEY) !== '0';
+    } catch (_) {
+        return true;
+    }
+}
+
+function writeAlwaysLatest(enabled) {
+    try {
+        window.localStorage.setItem(ALWAYS_LATEST_KEY, enabled ? '1' : '0');
+    } catch (_) {}
+}
+
+function serviceWorkerApiAvailable() {
+    return typeof navigator !== 'undefined' && 'serviceWorker' in navigator && !!navigator.serviceWorker;
+}
+
+async function isClientUpdateSupported() {
+    if (!serviceWorkerApiAvailable()) return false;
+    if (navigator.serviceWorker.controller) return true;
+    try {
+        return !!(await navigator.serviceWorker.getRegistration());
+    } catch (_) {
+        return false;
+    }
+}
+
+function getNapPage() {
+    if (napPage) return napPage;
+    const source = String(globalThis.NyaitterClientConfig?.clientNap || '').trim();
+    if (!source) return null;
+    napPage = createNapPage({ source });
+    void ensurePersistentStorage();
+    return napPage;
+}
+
+const VERSION_RECORD_CACHE = 'nyaitter-version-record';
+const VERSION_RECORD_KEY = 'https://version.record/current';
+
+// Service Worker が配信版を決める記録。有効化した版と記録がずれると、
+// 切り替えたはずの版と違う版が配信され続けるため、有効化と同時に書く。
+async function recordCurrentVersionId(versionId) {
+    if (!versionId || typeof caches === 'undefined') return;
+    try {
+        const recordCache = await caches.open(VERSION_RECORD_CACHE);
+        await recordCache.put(VERSION_RECORD_KEY, new Response(String(versionId), {
+            headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+        }));
+    } catch (_) {}
+}
+
+async function getCurrentVersionCandidates() {
+    const page = getNapPage();
+    if (!page || typeof caches === 'undefined') return [];
+    const candidates = [];
+    try {
+        const recordCache = await caches.open(VERSION_RECORD_CACHE);
+        const record = await recordCache.match(VERSION_RECORD_KEY);
+        if (record) {
+            const recorded = (await record.text()).trim();
+            if (recorded) candidates.push(recorded);
+        }
+    } catch (_) {}
+    let stored = [];
+    try {
+        const prefix = page.cacheName('');
+        const keys = await caches.keys();
+        for (const key of keys) {
+            if (!key.startsWith(prefix)) continue;
+            const id = key.slice(prefix.length);
+            if (id) stored.push(id);
+        }
+    } catch (_) {}
+    // 控えは、保存済みの中にある版を指すときだけ列挙より前に置く。
+    const mirrored = readCurrentVersionMirror();
+    if (mirrored && !candidates.includes(mirrored) && (stored.includes(mirrored) || !stored.length)) {
+        candidates.push(mirrored);
+    }
+    for (const id of stored) {
+        if (!candidates.includes(id)) candidates.push(id);
+    }
+    return candidates;
+}
+
+function setStatus(text) {
+    const element = document.getElementById('settings-client-status');
+    if (element) element.textContent = text || '';
+}
+
+function formatDate(value) {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '';
+    return `${date.getFullYear()}/${date.getMonth() + 1}/${date.getDate()}`;
+}
+
+function buildVersionRow({ versionId, versionCode, title, sub, label, latest, deprecated, description, date, current, disabled, onSelect }) {
+    const item = document.createElement('li');
+    item.className = 'settings-client-version-row nui-list-item' + (current ? ' settings-client-version-row--current' : '');
+    item.setAttribute('data-nui', 'list-item');
+    item.dataset.versionId = versionId || '';
+    item.dataset.versionCode = versionCode || '';
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'settings-client-version-select';
+    button.disabled = !!disabled;
+    const body = document.createElement('span');
+    body.className = 'settings-client-version-body';
+    const main = document.createElement('span');
+    main.className = 'settings-client-version-main';
+    const titleElement = document.createElement('span');
+    titleElement.className = 'settings-client-version-code';
+    titleElement.textContent = title;
+    main.appendChild(titleElement);
+    if (sub) {
+        const subElement = document.createElement('span');
+        subElement.className = 'settings-client-version-id';
+        subElement.textContent = sub;
+        main.appendChild(subElement);
+    }
+    body.appendChild(main);
+    if (description) {
+        const descriptionElement = document.createElement('span');
+        descriptionElement.className = 'settings-client-version-description';
+        descriptionElement.textContent = description;
+        body.appendChild(descriptionElement);
+    }
+    button.appendChild(body);
+    const side = document.createElement('span');
+    side.className = 'settings-client-version-side';
+    if (label) {
+        const chip = document.createElement('span');
+        chip.className = 'settings-client-version-label';
+        chip.textContent = label;
+        side.appendChild(chip);
+    }
+    if (deprecated) {
+        const chip = document.createElement('span');
+        chip.className = 'settings-client-version-label settings-client-version-label--deprecated';
+        chip.textContent = t('settings.client.deprecated');
+        side.appendChild(chip);
+    }
+    if (latest) {
+        const chip = document.createElement('span');
+        chip.className = 'settings-client-version-label';
+        chip.textContent = t('settings.client.latest_version');
+        side.appendChild(chip);
+    }
+    if (date) {
+        const dateElement = document.createElement('span');
+        dateElement.className = 'settings-client-version-date';
+        dateElement.textContent = date;
+        side.appendChild(dateElement);
+    }
+    if (current) {
+        const marker = document.createElement('span');
+        marker.className = 'settings-client-version-current';
+        marker.textContent = t('settings.client.in_use');
+        side.appendChild(marker);
+    }
+    button.appendChild(side);
+    if (onSelect) button.addEventListener('click', onSelect);
+    item.appendChild(button);
+    return item;
+}
+
+async function selectVersion(entry) {
+    if (entry.deprecated && !(await showAppConfirm(t('settings.client.deprecated_confirm')))) return;
+    await switchToVersion(entry);
+}
+
+async function switchToVersion(entry) {
+    if (switching || !entry) return;
+    switching = true;
+    const page = getNapPage();
+    const list = document.getElementById('settings-client-versions');
+    if (list) {
+        list.querySelectorAll('button').forEach((button) => { button.disabled = true; });
+    }
+    let row = null;
+    if (list) {
+        const rows = [...list.children];
+        row = rows.find((item) => item.dataset.versionId === entry.id && item.dataset.versionCode === (entry.code || ''))
+            || rows.find((item) => item.dataset.versionId === entry.id)
+            || null;
+    }
+    try {
+        setStatus(t('settings.client.downloading'));
+        if (row) {
+            row.classList.add('settings-client-version-row--downloading');
+            row.style.setProperty('--version-progress', '0%');
+        }
+        const ref = entry.tag ? `${entry.id}-${entry.tag}` : entry.id;
+        const PHASE_COUNT = 3;
+        let phaseIndex = 0;
+        const setOverallProgress = (fraction) => {
+            if (!row) return;
+            const clamped = Math.min(1, Math.max(0, fraction || 0));
+            const percent = Math.min(100, Math.round(((phaseIndex + clamped) / PHASE_COUNT) * 100));
+            row.style.setProperty('--version-progress', `${percent}%`);
+        };
+        let lastSizeLabel = '';
+        const version = await page.fetchVersion(ref, {
+            onProgress: (progress) => {
+                if (progress.phase === 'unpack') {
+                    phaseIndex = 1;
+                    setStatus(t('settings.client.unpacking'));
+                    setOverallProgress(progress.total ? progress.fetched / progress.total : 0);
+                    return;
+                }
+                phaseIndex = 0;
+                if (progress.bytesTotal) {
+                    const label = `${(progress.bytes / 1048576).toFixed(1)} MB / ${(progress.bytesTotal / 1048576).toFixed(1)} MB`;
+                    if (label !== lastSizeLabel) {
+                        lastSizeLabel = label;
+                        setStatus(t('settings.client.downloading_size', { size: label }));
+                    }
+                    setOverallProgress(progress.bytes / progress.bytesTotal);
+                } else if (progress.bytes) {
+                    const label = `${(progress.bytes / 1048576).toFixed(1)} MB`;
+                    if (label !== lastSizeLabel) {
+                        lastSizeLabel = label;
+                        setStatus(t('settings.client.downloading_size', { size: label }));
+                    }
+                } else if (progress.total) {
+                    setStatus(t('settings.client.downloading'));
+                    setOverallProgress((progress.fetched + progress.cached) / progress.total);
+                }
+            },
+        });
+        phaseIndex = 2;
+        setStatus(t('settings.client.saving'));
+        await page.store(version, {
+            onProgress: ({ done, total }) => {
+                if (total) setOverallProgress(done / total);
+            },
+        });
+        if (row) row.style.setProperty('--version-progress', '100%');
+        await page.activate(version.versionId);
+        await recordCurrentVersionId(version.versionId);
+        writeCurrentVersionMirror(version.versionId);
+        writeSelectedVersionCode(entry.code || '');
+        setStatus(t('settings.client.switched'));
+        window.setTimeout(() => window.location.reload(), RELOAD_DELAY_MS);
+    } catch (_) {
+        switching = false;
+        setStatus(t('settings.client.switch_failed'));
+        void loadClientVersionList();
+    }
+}
+
+function versionTabEntries(entries) {
+    if (versionTab === 'stable') return entries.filter((entry) => !entry.tag && !entry.deprecated);
+    if (versionTab === 'unstable') return entries.filter((entry) => !!entry.tag && !entry.deprecated);
+    return [...entries];
+}
+
+function syncVersionTabButtons() {
+    document.querySelectorAll('[data-client-version-tab]').forEach((button) => {
+        const active = button.dataset.clientVersionTab === versionTab;
+        button.classList.toggle('active', active);
+        button.classList.toggle('is-active', active);
+        button.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+}
+
+function refreshVersionList() {
+    const list = document.getElementById('settings-client-versions');
+    if (!list || !listView) return;
+    listView.ordered = versionTabEntries(listView.entries);
+    listView.rendered = 0;
+    list.textContent = '';
+    appendVersionRows();
+    const currentIndex = listView.ordered.findIndex((entry) => entry === listView.currentEntry);
+    while (currentIndex >= listView.rendered) appendVersionRows();
+    fillVersionList();
+}
+
+function showListLoading(list) {
+    list.textContent = '';
+    const item = document.createElement('li');
+    item.className = 'settings-client-version-loading';
+    const spinner = document.createElement('span');
+    spinner.className = 'spinner';
+    item.appendChild(spinner);
+    list.appendChild(item);
+}
+
+function appendVersionRows() {
+    const list = document.getElementById('settings-client-versions');
+    if (!list || !listView) return;
+    const { ordered, latestEntry, currentEntry, supported } = listView;
+    const start = listView.rendered;
+    const end = Math.min(start + PAGE_SIZE, ordered.length);
+    for (let i = start; i < end; i++) {
+        const entry = ordered[i];
+        const isCurrent = entry === currentEntry;
+        list.appendChild(buildVersionRow({
+            versionId: entry.id,
+            versionCode: entry.code || '',
+            title: entry.code || entry.id.slice(0, 12),
+            sub: entry.code ? entry.id.slice(0, 12) : '',
+            label: entry.tag || '',
+            latest: entry === latestEntry,
+            deprecated: !!entry.deprecated,
+            description: entry.description || '',
+            date: formatDate(entry.at),
+            current: isCurrent,
+            disabled: !supported || switching || isCurrent,
+            onSelect: () => void selectVersion(entry),
+        }));
+    }
+    listView.rendered = end;
+}
+
+// 最下部近くまで表示されたら、次の分を自動で読み込む。
+function fillVersionList() {
+    const list = document.getElementById('settings-client-versions');
+    if (!list || !listView || !list.clientHeight) return;
+    let guard = 0;
+    while (
+        listView.rendered < listView.ordered.length &&
+        list.scrollHeight - list.scrollTop - list.clientHeight < 80 &&
+        guard++ < 100
+    ) {
+        appendVersionRows();
+    }
+}
+
+// 使用中の版は1件だけに定める。版IDが同じ版が複数あるときは、
+// 切り替えで選ばれたコードの版を優先し、無ければ正式版を採る。
+function pickCurrentEntry(entries, currentId) {
+    if (!currentId) return null;
+    const same = entries.filter((entry) => entry.id === currentId);
+    if (!same.length) return null;
+    const code = readSelectedVersionCode();
+    return same.find((entry) => code && entry.code === code) || same.find((entry) => !entry.tag) || same[0];
+}
+
+async function runLoad({ announce = false } = {}) {
+    const list = document.getElementById('settings-client-versions');
+    if (!list) return;
+    const page = getNapPage();
+    if (!page) {
+        setStatus(t('settings.client.no_source'));
+        return;
+    }
+    if (announce) setStatus(t('settings.client.checking'));
+    showListLoading(list);
+    let entries = [];
+    try {
+        entries = await page.versions();
+    } catch (_) {
+        list.textContent = '';
+        setStatus(t('settings.client.offline'));
+        return;
+    }
+    const supported = await isClientUpdateSupported();
+    const candidates = await getCurrentVersionCandidates();
+    const pickCurrent = () => candidates.find((id) => entries.some((entry) => entry.id === id)) || '';
+    let currentId = pickCurrent();
+    if (!currentId && candidates.length) {
+        try {
+            entries = await page.versions({ fresh: true });
+        } catch (_) {}
+        currentId = pickCurrent() || candidates[0];
+    }
+    if (currentId) writeCurrentVersionMirror(currentId);
+    const formal = entries.filter((entry) => !entry.tag && !entry.deprecated);
+    const latestEntry = formal.length ? formal[formal.length - 1] : null;
+    listView = {
+        entries: [...entries].reverse(),
+        ordered: [],
+        latestEntry,
+        currentEntry: pickCurrentEntry(entries, currentId),
+        supported,
+        rendered: 0,
+    };
+    syncVersionTabButtons();
+    refreshVersionList();
+    if (!list.dataset.autoloadBound) {
+        list.dataset.autoloadBound = '1';
+        list.addEventListener('scroll', fillVersionList, { passive: true });
+    }
+    fillVersionList();
+    if (!supported) {
+        setStatus(t('settings.client.unsupported'));
+    } else if (announce) {
+        setStatus('');
+    }
+}
+
+function loadClientVersionList(options) {
+    if (loadInFlight) return loadInFlight;
+    loadInFlight = runLoad(options).finally(() => {
+        loadInFlight = null;
+    });
+    return loadInFlight;
+}
+
+export function bindClientSettings() {
+    const versionTabs = document.querySelector('.settings-client-tabs');
+    if (versionTabs && versionTabs !== boundVersionTabs) {
+        boundVersionTabs = versionTabs;
+        syncVersionTabButtons();
+        versionTabs.addEventListener('click', (event) => {
+            const button = event.target instanceof Element
+                ? event.target.closest('[data-client-version-tab]')
+                : null;
+            if (!button || button.dataset.clientVersionTab === versionTab) return;
+            versionTab = button.dataset.clientVersionTab;
+            syncVersionTabButtons();
+            refreshVersionList();
+        });
+    }
+    const checkButton = document.getElementById('settings-client-check');
+    if (checkButton && checkButton !== boundCheckButton) {
+        boundCheckButton = checkButton;
+        checkButton.addEventListener('click', () => {
+            void loadClientVersionList({ announce: true });
+        });
+    }
+    const alwaysLatestToggle = document.getElementById('settings-client-always-latest');
+    if (alwaysLatestToggle && alwaysLatestToggle !== boundToggle) {
+        boundToggle = alwaysLatestToggle;
+        alwaysLatestToggle.checked = readAlwaysLatest();
+        alwaysLatestToggle.addEventListener('change', () => {
+            writeAlwaysLatest(alwaysLatestToggle.checked);
+        });
+    }
+    if (!bound) {
+        bound = true;
+        navigator.serviceWorker?.addEventListener('controllerchange', () => {
+            void loadClientVersionList();
+        });
+    }
+}
+
+export async function loadClientSettings() {
+    bindClientSettings();
+    await globalThis.NyaitterClientConfig?.ready;
+    await loadClientVersionList();
+}

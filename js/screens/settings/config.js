@@ -1,1 +1,89 @@
-import{t as i}from"../../modules/i18n.js";function e(t){return Object.freeze({get title(){return i(`settings.group.${t}.title`)},get description(){return i(`settings.group.${t}.description`)}})}const c=Object.freeze({overview:e("overview"),account:e("account"),status:e("status"),editor:e("editor"),filters:e("filters"),presence:e("presence"),verification:e("verification"),dm:e("dm"),login:e("login"),sessions:e("sessions"),usage:e("usage"),datasaver:e("datasaver"),profile:e("profile"),home:e("home"),menu:e("menu"),privacy:e("privacy"),ui:e("ui"),notifications:e("notifications"),storage:e("storage"),apps:e("apps"),api:e("api"),imposter:e("imposter"),resources:e("resources"),client:e("client")});function s(t){return Object.freeze({get title(){return i(`settings.category.${t}.title`)},get description(){return i(`settings.category.${t}.description`)}})}const o=Object.freeze([Object.freeze({key:"cat-profile",name:"profile",icon:"profile",groups:Object.freeze([["profile","profile"],["presence","status"],["status","status"],["verification","verify"]])}),Object.freeze({key:"cat-privacy",name:"privacy",icon:"lock",groups:Object.freeze([["privacy","lock"],["dm","dm"],["login","key"],["sessions","shield"],["account","profile"]])}),Object.freeze({key:"cat-display",name:"display",icon:"sliders",groups:Object.freeze([["ui","stars"],["home","home_outline"],["menu","more"],["editor","post"]])}),Object.freeze({key:"cat-notifications",name:"notifications",icon:"notifications",groups:Object.freeze([["notifications","notifications"],["filters","search"]])}),Object.freeze({key:"cat-data",name:"data",icon:"activity",groups:Object.freeze([["usage","activity"],["datasaver","download"],["storage","post"]])}),Object.freeze({key:"cat-manage",name:"manage",icon:"globe",groups:Object.freeze([["apps","globe"],["imposter","imposter"],["api","bot"],["client","client"],["resources","globe"]])})]),p=Object.freeze(Object.fromEntries(o.map(t=>[t.key,s(t.name)])));function u(t){return o.find(r=>r.groups.some(([n])=>n===t))||null}function f(t=window.location.hash){const r=/^#settings\/([a-z0-9_-]+)/i.exec(t||"");return r?r[1].toLowerCase():"overview"}function l(t){return t==="always"||t==="allow"?"always":t==="deny"||t==="reject"?"deny":"require_approval"}function g(t){return t==="shrink"?"shrink":"clamp"}function m(t){return t==="legacy"?"legacy":"standard"}export{o as SETTINGS_CATEGORIES,p as SETTINGS_CATEGORY_DETAILS,c as SETTINGS_GROUP_DETAILS,u as getSettingsCategoryOfGroup,f as getSettingsGroupFromHash,l as normalizeDmInvitation,g as normalizeLargePostDisplay,m as normalizePostActionLayout};
+import { t } from '../../modules/i18n.js';
+
+function groupDetails(key) {
+    return Object.freeze({
+        get title() {
+            return t(`settings.group.${key}.title`);
+        },
+        get description() {
+            return t(`settings.group.${key}.description`);
+        },
+    });
+}
+
+export const SETTINGS_GROUP_DETAILS = Object.freeze({
+    overview: groupDetails('overview'),
+    account: groupDetails('account'),
+    status: groupDetails('status'),
+    editor: groupDetails('editor'),
+    filters: groupDetails('filters'),
+    presence: groupDetails('presence'),
+    verification: groupDetails('verification'),
+    dm: groupDetails('dm'),
+    login: groupDetails('login'),
+    sessions: groupDetails('sessions'),
+    usage: groupDetails('usage'),
+    datasaver: groupDetails('datasaver'),
+    profile: groupDetails('profile'),
+    home: groupDetails('home'),
+    menu: groupDetails('menu'),
+    privacy: groupDetails('privacy'),
+    ui: groupDetails('ui'),
+    notifications: groupDetails('notifications'),
+    storage: groupDetails('storage'),
+    apps: groupDetails('apps'),
+    api: groupDetails('api'),
+    imposter: groupDetails('imposter'),
+    resources: groupDetails('resources'),
+    client: groupDetails('client'),
+});
+
+function categoryDetails(key) {
+    return Object.freeze({
+        get title() {
+            return t(`settings.category.${key}.title`);
+        },
+        get description() {
+            return t(`settings.category.${key}.description`);
+        },
+    });
+}
+
+// 大分類キー、カバーアイコン、中分類（キーとアイコン）の並び。
+export const SETTINGS_CATEGORIES = Object.freeze([
+    Object.freeze({ key: 'cat-profile', name: 'profile', icon: 'profile', groups: Object.freeze([['profile', 'profile'], ['presence', 'status'], ['status', 'status'], ['verification', 'verify']]) }),
+    Object.freeze({ key: 'cat-privacy', name: 'privacy', icon: 'lock', groups: Object.freeze([['privacy', 'lock'], ['dm', 'dm'], ['login', 'key'], ['sessions', 'shield'], ['account', 'profile']]) }),
+    Object.freeze({ key: 'cat-display', name: 'display', icon: 'sliders', groups: Object.freeze([['ui', 'stars'], ['home', 'home_outline'], ['menu', 'more'], ['editor', 'post']]) }),
+    Object.freeze({ key: 'cat-notifications', name: 'notifications', icon: 'notifications', groups: Object.freeze([['notifications', 'notifications'], ['filters', 'search']]) }),
+    Object.freeze({ key: 'cat-data', name: 'data', icon: 'activity', groups: Object.freeze([['usage', 'activity'], ['datasaver', 'download'], ['storage', 'post']]) }),
+    Object.freeze({ key: 'cat-manage', name: 'manage', icon: 'globe', groups: Object.freeze([['apps', 'globe'], ['imposter', 'imposter'], ['api', 'bot'], ['client', 'client'], ['resources', 'globe']]) }),
+]);
+
+export const SETTINGS_CATEGORY_DETAILS = Object.freeze(Object.fromEntries(
+    SETTINGS_CATEGORIES.map((category) => [category.key, categoryDetails(category.name)]),
+));
+
+export function getSettingsCategoryOfGroup(group) {
+    return SETTINGS_CATEGORIES.find((category) => category.groups.some(([key]) => key === group)) || null;
+}
+
+export function getSettingsGroupFromHash(hash = window.location.hash) {
+    const match = /^#settings\/([a-z0-9_-]+)/i.exec(hash || '');
+    return match ? match[1].toLowerCase() : 'overview';
+}
+
+export function normalizeDmInvitation(value) {
+    if (value === 'always' || value === 'allow') return 'always';
+    if (value === 'deny' || value === 'reject') return 'deny';
+    return 'require_approval';
+}
+
+export function normalizeLargePostDisplay(value) {
+    if (value === 'shrink') return 'shrink';
+    return 'clamp';
+}
+
+export function normalizePostActionLayout(value) {
+    if (value === 'legacy') return 'legacy';
+    return 'standard';
+}

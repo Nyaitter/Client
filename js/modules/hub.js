@@ -1,1 +1,301 @@
-import{getCurrentUser as j}from"../state.js";let i=null,s=null;const f=new Map;function T(e,t){return globalThis.NyaitterClientConfig.apiUrl(`/hub/emoji-file/${encodeURIComponent(e)}/${encodeURIComponent(t)}`)}function c(){f.clear();for(const e of i||[])for(const t of e.emojis||[])f.set(`${e.id}:${t.id}`,{url:T(e.id,t.id),name:t.name||t.id,format:String(t.format||"").toLowerCase()})}function k(e){return f.get(e)||null}function a(){return globalThis.NyaitterClientInstance}const q=/^[A-Za-z0-9_-]{1,40}$/,m=new Set,d=new Set,l=new Set;let h=!1;const g=new Set;function U(e){g.add(e)}function H(e){for(const t of g)try{t(e)}catch{}}function P(e){let t=!1;for(const n of e||[])typeof n!="string"||!q.test(n)||m.has(n)||d.has(n)||(i||[]).some(o=>o.id===n)||(m.add(n),l.add(n),t=!0);t&&!h&&(h=!0,setTimeout(w,0))}async function w(){h=!1;const e=[...l];l.clear();for(let t=0;t<e.length;t+=200){const n=e.slice(t,t+200);let o=[];try{o=await A(n)}catch{o=[]}const r=new Set(o.map(u=>u.id));for(const u of n)m.delete(u),r.has(u)||d.add(u);o.length>0&&H(o.map(u=>u.id))}}async function $(e){const n=(await a().request("GET",`/hub/themes/${encodeURIComponent(e)}`))?.theme||null;return n&&p([n]),n}async function O({query:e=""}={}){const t={},n=String(e||"").trim();n&&(t.q=n);const o=await a().request("GET","/hub/me/emoji",{query:t}),r=Array.isArray(o?.sets)?o.sets:[];return y(r),r}async function L({query:e=""}={}){const t={},n=String(e||"").trim();n&&(t.q=n);const o=await a().request("GET","/hub/me/theme",{query:t}),r=Array.isArray(o?.themes)?o.themes:[];return p(r),r}async function N({query:e=""}={}){const t={},n=String(e||"").trim();n&&(t.q=n);const o=await a().request("GET","/hub/me/emoji/liked",{query:t}),r=Array.isArray(o?.sets)?o.sets:[];return y(r),r}async function J({query:e=""}={}){const t={},n=String(e||"").trim();n&&(t.q=n);const o=await a().request("GET","/hub/me/theme/liked",{query:t}),r=Array.isArray(o?.themes)?o.themes:[];return p(r),r}async function A(e){const t=await a().request("POST","/hub/emoji-sets/lookup",{body:{ids:e}}),n=Array.isArray(t?.sets)?t.sets:[];return y(n),n}function G(){return i||[]}function M(){return s||[]}function y(e){if(!(!Array.isArray(e)||e.length===0)){i||(i=[]);for(const t of e){d.delete(t.id);const n=i.findIndex(o=>o.id===t.id);n>=0?i[n]=t:i.push(t)}c()}}function p(e){if(!(!Array.isArray(e)||e.length===0)){s||(s=[]);for(const t of e){const n=s.findIndex(o=>o.id===t.id);n>=0?s[n]=t:s.push(t)}}}async function v(e){const t=await a().request("POST",`/hub/emoji-sets/${encodeURIComponent(e)}/like`);if(t?.set&&i){const n=i.findIndex(o=>o.id===e);n>=0&&(i[n]=t.set)}return t?.set||null}async function D(e){const t=await a().request("POST",`/hub/themes/${encodeURIComponent(e)}/like`);if(t?.theme&&s){const n=s.findIndex(o=>o.id===e);n>=0&&(s[n]=t.theme)}return t?.theme||null}async function K(e){const t=await a().request("POST","/hub/emoji-sets",{body:e});return t?.set&&(d.delete(t.set.id),i=[...i||[],t.set],c()),t?.set||null}async function B(e,t){const n=await a().request("PUT",`/hub/emoji-sets/${encodeURIComponent(e)}`,{body:t});if(n?.set&&i){const o=i.findIndex(r=>r.id===e);o>=0&&(i[o]=n.set),c()}return n?.set||null}async function F(e){await a().request("DELETE",`/hub/emoji-sets/${encodeURIComponent(e)}`),i&&(i=i.filter(t=>t.id!==e),c()),_(e)}async function V(e){const t=await a().request("POST","/hub/themes",{body:e});return t?.theme&&(s=[...s||[],t.theme]),t?.theme||null}async function z(e,t){const n=await a().request("PUT",`/hub/themes/${encodeURIComponent(e)}`,{body:t});if(n?.theme&&s){const o=s.findIndex(r=>r.id===e);o>=0&&(s[o]=n.theme)}return n?.theme||null}async function Y(e){await a().request("DELETE",`/hub/themes/${encodeURIComponent(e)}`),s&&(s=s.filter(t=>t.id!==e))}const I=24;function E(){return`nyaitter_emoji_recent_${j()?.id??"guest"}`}function C(){try{const e=JSON.parse(localStorage.getItem(E())||"[]");return Array.isArray(e)?e.filter(t=>typeof t=="string"):[]}catch{return[]}}function Z(e){if(!e)return;const t=[e,...C().filter(n=>n!==e)].slice(0,I);try{localStorage.setItem(E(),JSON.stringify(t))}catch{}}const S="nyaitter_picker_sets";function b(){try{const e=JSON.parse(localStorage.getItem(S)||"[]");return Array.isArray(e)?e.filter(t=>typeof t=="string"):[]}catch{return[]}}function x(e){return b().includes(e)}function Q(e){if(!(!e||x(e)))try{localStorage.setItem(S,JSON.stringify([...b(),e]))}catch{}}function _(e){if(!(!e||!x(e)))try{localStorage.setItem(S,JSON.stringify(b().filter(t=>t!==e)))}catch{}}export{U as addHubEmojiResolvedListener,Q as addPickerSet,K as createHubEmojiSet,V as createHubTheme,F as deleteHubEmojiSet,Y as deleteHubTheme,G as getCachedHubEmojiSets,M as getCachedHubThemes,k as getHubEmojiImage,b as getPickerSetIds,C as getRecentEmojiValues,T as hubEmojiFileUrl,x as isPickerSetAdded,$ as loadHubTheme,N as loadLikedHubEmojiSets,J as loadLikedHubThemes,O as loadMyHubEmojiSets,L as loadMyHubThemes,A as lookupHubEmojiSets,y as mergeHubEmojiSets,p as mergeHubThemes,Z as pushRecentEmojiValue,_ as removePickerSet,P as requestHubEmojiSets,v as toggleHubEmojiSetLike,D as toggleHubThemeLike,B as updateHubEmojiSet,z as updateHubTheme};
+import { getCurrentUser } from '../state.js';
+
+let emojiSetsCache = null;
+let themesCache = null;
+
+const imageByToken = new Map();
+
+export function hubEmojiFileUrl(setId, emojiId) {
+    return globalThis.NyaitterClientConfig.apiUrl(
+        `/hub/emoji-file/${encodeURIComponent(setId)}/${encodeURIComponent(emojiId)}`,
+    );
+}
+
+const EMOJI_ID_PATTERN = /^[A-Za-z0-9_-]{1,40}$/;
+
+function rebuildEmojiRegistry() {
+    imageByToken.clear();
+    for (const set of emojiSetsCache || []) {
+        for (const emoji of set.emojis || []) {
+            if (!EMOJI_ID_PATTERN.test(String(emoji.id || ''))) continue;
+            imageByToken.set(`${set.id}:${emoji.id}`, {
+                url: hubEmojiFileUrl(set.id, emoji.id),
+                name: emoji.name || emoji.id,
+                format: String(emoji.format || '').toLowerCase(),
+            });
+        }
+    }
+}
+
+export function getHubEmojiImage(token) {
+    return imageByToken.get(token) || null;
+}
+
+function client() {
+    return globalThis.NyaitterClientInstance;
+}
+
+const HUB_SET_ID_PATTERN = /^[A-Za-z0-9_-]{1,40}$/;
+const requestedEmojiSetIds = new Set();
+const missingEmojiSetIds = new Set();
+const pendingEmojiSetIds = new Set();
+let emojiSetFlushScheduled = false;
+const hubEmojiResolvedListeners = new Set();
+
+export function addHubEmojiResolvedListener(listener) {
+    hubEmojiResolvedListeners.add(listener);
+}
+
+function notifyHubEmojiResolved(setIds) {
+    for (const listener of hubEmojiResolvedListeners) {
+        try {
+            listener(setIds);
+        } catch (_) {}
+    }
+}
+
+// 表示中の本文に出てきたセットだけを ID 指定で取りに行く。
+export function requestHubEmojiSets(ids) {
+    let queued = false;
+    for (const id of ids || []) {
+        if (typeof id !== 'string' || !HUB_SET_ID_PATTERN.test(id)) continue;
+        if (requestedEmojiSetIds.has(id) || missingEmojiSetIds.has(id)) continue;
+        if ((emojiSetsCache || []).some((set) => set.id === id)) continue;
+        requestedEmojiSetIds.add(id);
+        pendingEmojiSetIds.add(id);
+        queued = true;
+    }
+    if (queued && !emojiSetFlushScheduled) {
+        emojiSetFlushScheduled = true;
+        setTimeout(flushHubEmojiSetRequests, 0);
+    }
+}
+
+async function flushHubEmojiSetRequests() {
+    emojiSetFlushScheduled = false;
+    const ids = [...pendingEmojiSetIds];
+    pendingEmojiSetIds.clear();
+    for (let index = 0; index < ids.length; index += 200) {
+        const chunk = ids.slice(index, index + 200);
+        let sets = [];
+        try {
+            sets = await lookupHubEmojiSets(chunk);
+        } catch (_) {
+            sets = [];
+        }
+        const foundIds = new Set(sets.map((set) => set.id));
+        for (const id of chunk) {
+            requestedEmojiSetIds.delete(id);
+            if (!foundIds.has(id)) missingEmojiSetIds.add(id);
+        }
+        if (sets.length > 0) notifyHubEmojiResolved(sets.map((set) => set.id));
+    }
+}
+
+export async function loadHubTheme(themeId) {
+    const data = await client().request('GET', `/hub/themes/${encodeURIComponent(themeId)}`);
+    const theme = data?.theme || null;
+    if (theme) mergeHubThemes([theme]);
+    return theme;
+}
+
+export async function loadMyHubEmojiSets({ query = '' } = {}) {
+    const params = {};
+    const q = String(query || '').trim();
+    if (q) params.q = q;
+    const data = await client().request('GET', '/hub/me/emoji', { query: params });
+    const sets = Array.isArray(data?.sets) ? data.sets : [];
+    mergeHubEmojiSets(sets);
+    return sets;
+}
+
+export async function loadMyHubThemes({ query = '' } = {}) {
+    const params = {};
+    const q = String(query || '').trim();
+    if (q) params.q = q;
+    const data = await client().request('GET', '/hub/me/theme', { query: params });
+    const themes = Array.isArray(data?.themes) ? data.themes : [];
+    mergeHubThemes(themes);
+    return themes;
+}
+
+export async function loadLikedHubEmojiSets({ query = '' } = {}) {
+    const params = {};
+    const q = String(query || '').trim();
+    if (q) params.q = q;
+    const data = await client().request('GET', '/hub/me/emoji/liked', { query: params });
+    const sets = Array.isArray(data?.sets) ? data.sets : [];
+    mergeHubEmojiSets(sets);
+    return sets;
+}
+
+export async function loadLikedHubThemes({ query = '' } = {}) {
+    const params = {};
+    const q = String(query || '').trim();
+    if (q) params.q = q;
+    const data = await client().request('GET', '/hub/me/theme/liked', { query: params });
+    const themes = Array.isArray(data?.themes) ? data.themes : [];
+    mergeHubThemes(themes);
+    return themes;
+}
+
+export async function lookupHubEmojiSets(ids) {
+    const data = await client().request('POST', '/hub/emoji-sets/lookup', { body: { ids } });
+    const sets = Array.isArray(data?.sets) ? data.sets : [];
+    mergeHubEmojiSets(sets);
+    return sets;
+}
+
+export function getCachedHubEmojiSets() {
+    return emojiSetsCache || [];
+}
+
+export function getCachedHubThemes() {
+    return themesCache || [];
+}
+
+export function mergeHubEmojiSets(sets) {
+    if (!Array.isArray(sets) || sets.length === 0) return;
+    if (!emojiSetsCache) emojiSetsCache = [];
+    for (const set of sets) {
+        missingEmojiSetIds.delete(set.id);
+        const index = emojiSetsCache.findIndex((entry) => entry.id === set.id);
+        if (index >= 0) emojiSetsCache[index] = set;
+        else emojiSetsCache.push(set);
+    }
+    rebuildEmojiRegistry();
+}
+
+export function mergeHubThemes(themes) {
+    if (!Array.isArray(themes) || themes.length === 0) return;
+    if (!themesCache) themesCache = [];
+    for (const theme of themes) {
+        const index = themesCache.findIndex((entry) => entry.id === theme.id);
+        if (index >= 0) themesCache[index] = theme;
+        else themesCache.push(theme);
+    }
+}
+
+export async function toggleHubEmojiSetLike(setId) {
+    const data = await client().request('POST', `/hub/emoji-sets/${encodeURIComponent(setId)}/like`);
+    if (data?.set && emojiSetsCache) {
+        const index = emojiSetsCache.findIndex((set) => set.id === setId);
+        if (index >= 0) emojiSetsCache[index] = data.set;
+    }
+    return data?.set || null;
+}
+
+export async function toggleHubThemeLike(themeId) {
+    const data = await client().request('POST', `/hub/themes/${encodeURIComponent(themeId)}/like`);
+    if (data?.theme && themesCache) {
+        const index = themesCache.findIndex((theme) => theme.id === themeId);
+        if (index >= 0) themesCache[index] = data.theme;
+    }
+    return data?.theme || null;
+}
+
+export async function createHubEmojiSet(payload) {
+    const data = await client().request('POST', '/hub/emoji-sets', { body: payload });
+    if (data?.set) {
+        missingEmojiSetIds.delete(data.set.id);
+        emojiSetsCache = [...(emojiSetsCache || []), data.set];
+        rebuildEmojiRegistry();
+    }
+    return data?.set || null;
+}
+
+export async function updateHubEmojiSet(setId, payload) {
+    const data = await client().request('PUT', `/hub/emoji-sets/${encodeURIComponent(setId)}`, { body: payload });
+    if (data?.set && emojiSetsCache) {
+        const index = emojiSetsCache.findIndex((set) => set.id === setId);
+        if (index >= 0) emojiSetsCache[index] = data.set;
+        rebuildEmojiRegistry();
+    }
+    return data?.set || null;
+}
+
+export async function deleteHubEmojiSet(setId) {
+    await client().request('DELETE', `/hub/emoji-sets/${encodeURIComponent(setId)}`);
+    if (emojiSetsCache) {
+        emojiSetsCache = emojiSetsCache.filter((set) => set.id !== setId);
+        rebuildEmojiRegistry();
+    }
+    removePickerSet(setId);
+}
+
+export async function createHubTheme(payload) {
+    const data = await client().request('POST', '/hub/themes', { body: payload });
+    if (data?.theme) {
+        themesCache = [...(themesCache || []), data.theme];
+    }
+    return data?.theme || null;
+}
+
+export async function updateHubTheme(themeId, payload) {
+    const data = await client().request('PUT', `/hub/themes/${encodeURIComponent(themeId)}`, { body: payload });
+    if (data?.theme && themesCache) {
+        const index = themesCache.findIndex((theme) => theme.id === themeId);
+        if (index >= 0) themesCache[index] = data.theme;
+    }
+    return data?.theme || null;
+}
+
+export async function deleteHubTheme(themeId) {
+    await client().request('DELETE', `/hub/themes/${encodeURIComponent(themeId)}`);
+    if (themesCache) {
+        themesCache = themesCache.filter((theme) => theme.id !== themeId);
+    }
+}
+
+const RECENT_EMOJI_LIMIT = 24;
+
+function recentEmojisKey() {
+    return `nyaitter_emoji_recent_${getCurrentUser()?.id ?? 'guest'}`;
+}
+
+export function getRecentEmojiValues() {
+    try {
+        const parsed = JSON.parse(localStorage.getItem(recentEmojisKey()) || '[]');
+        return Array.isArray(parsed) ? parsed.filter((value) => typeof value === 'string') : [];
+    } catch (_) {
+        return [];
+    }
+}
+
+export function pushRecentEmojiValue(value) {
+    if (!value) return;
+    const values = [value, ...getRecentEmojiValues().filter((entry) => entry !== value)]
+        .slice(0, RECENT_EMOJI_LIMIT);
+    try {
+        localStorage.setItem(recentEmojisKey(), JSON.stringify(values));
+    } catch (_) {}
+}
+
+const PICKER_SETS_KEY = 'nyaitter_picker_sets';
+
+export function getPickerSetIds() {
+    try {
+        const parsed = JSON.parse(localStorage.getItem(PICKER_SETS_KEY) || '[]');
+        return Array.isArray(parsed) ? parsed.filter((value) => typeof value === 'string') : [];
+    } catch (_) {
+        return [];
+    }
+}
+
+export function isPickerSetAdded(setId) {
+    return getPickerSetIds().includes(setId);
+}
+
+export function addPickerSet(setId) {
+    if (!setId || isPickerSetAdded(setId)) return;
+    try {
+        localStorage.setItem(PICKER_SETS_KEY, JSON.stringify([...getPickerSetIds(), setId]));
+    } catch (_) {}
+}
+
+export function removePickerSet(setId) {
+    if (!setId || !isPickerSetAdded(setId)) return;
+    try {
+        localStorage.setItem(PICKER_SETS_KEY, JSON.stringify(getPickerSetIds().filter((id) => id !== setId)));
+    } catch (_) {}
+}

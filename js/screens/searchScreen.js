@@ -1,40 +1,399 @@
-import{t}from"../modules/i18n.js";import{DOM as $}from"../dom.js";import{getCurrentUser as k,getCurrentSearchTab as S,setCurrentSearchTab as U,setIsLoadingMore as q,getPostLoadObserver as L}from"../state.js";import{getUserPageCache as P,getAuxiliaryPostPageCache as N}from"../modules/cache.js";import{openPostModal as R}from"../modules/posts.js";import{setMarkdownEditorValue as j}from"../modules/editor.js";import{goToLoginPage as D}from"../modules/auth.js";import{loadPostsWithPagination as F,loadUsersWithPagination as H}from"../modules/pagination.js";import{getEmoji as O}from"../modules/format.js";import{bindTabBar as B,setActiveTab as z}from"../modules/tabs.js";import{escapeHTML as g,showLoading as w,getSafeConfiguredFileUrl as E}from"../utils/helpers.js";import{getActiveScreenContext as C,showScreenCompat as K}from"../screenManager.js";import{trackSearchComposition as V,guardSearchFormComposition as Q}from"../utils/searchIme.js";import{ICONS as M}from"../icons.js";let _=0,T="";async function ge(e,a="posts",o=null){T=e,X(e,a,O(g(e)));const i=document.getElementById("search-input");let u=()=>!1;const r=()=>{if(!i?.isConnected||document.activeElement!==i||u({}))return;const n=i?.value.trim();n&&(window.location.hash=`#search/${encodeURIComponent(n)}`)};i&&(i.value=e,u=V(i),i.onkeydown=n=>{n.key==="Enter"&&!u(n)&&r()}),B($.pageHeader,{containerSelector:"#search-tabs-container",getKey:n=>n.dataset.searchTab||"",onChange:n=>{I(T,n)}}),K("search-results-screen",o),Z($.pageHeader,C()),await I(e,a)}async function I(e,a){const o=++_,i=C()?.signal;U(a),z(document.getElementById("search-tabs-container"),a,{getKey:r=>r.dataset.searchTab||""}),q(!1),L()&&L().disconnect();const u=$.searchResultsContent;if(u.innerHTML="",a==="groups"){let r=null,n=null;try{r=await globalThis.NyaitterClientInstance.groups.list({query:String(e||""),limit:100},{signal:i})}catch(d){n=d}if(o!==_||S()!=="groups"||i?.aborted)return;if(n)ae(u,n.message||"");else{const d=Array.isArray(r?.groups)?r.groups:[];te(u,d)}w(!1)}else if(a==="users"){const r=String(e||"").normalize("NFKC").trim().replace(/\s+/g," "),n=r.replace(/[%,()]/g," "),d=[`name.ilike.%${n}%`,`nyaitter_id.ilike.%${n}%`,`handle_id.ilike.%${n.replace(/^@/,"")}%`,`me.ilike.%${n}%`],c=r.replace(/^#/,"");/^\d+$/.test(c)&&d.unshift(`id.eq.${Number(c)}`);const v=`${k()?.id??"guest"}:search:users:${r.toLocaleLowerCase("ja-JP")}`,l=r.toLocaleLowerCase("ja-JP"),p=s=>{const h=String(s.id||""),m=[s.name,s.handle_id,s.me].filter(f=>typeof f=="string").map(f=>f.normalize("NFKC").toLocaleLowerCase("ja-JP"));return h===c?0:m.some(f=>f===l)?1:m.some(f=>f.startsWith(l))?2:3};await H(u,"search",{filters:d.join(","),pageSize:15,pageCache:P(v),signal:i,sortResults:(s,h)=>p(s)-p(h)||Number(s.id)-Number(h.id),isCurrent:()=>o===_&&S()==="users"}),o===_&&S()==="users"&&w(!1)}else{if(k()&&!/(?:^|\s)-?(?:from|at|since|until|has|is):/i.test(e)){const d=document.createElement("button");d.className="tag-post-button nui-button-secondary",d.setAttribute("data-nui","button-secondary"),d.innerHTML=t("search.post_with_tag"),d.addEventListener("click",async()=>{if(!k())return D();R();const c=$.postModal.querySelector(".post-form-container-modal");if(!c)return;const b=c.querySelector("#post-content");b&&j(b,`#${String(e).replace(/^[#＃]+/,"")}`,{focus:!0})}),u.appendChild(d)}const r=document.createElement("div");u.appendChild(r);const n=k()?.id??"guest";await F(r,"search",{query:e,pageCache:N(`${n}:search:posts:${e}`),signal:C()?.signal}),w(!1)}}const A=e=>`"${String(e).replace(/\\/g,"\\\\").replace(/"/g,'\\"')}"`;function G(e=""){const a={keywords:"",phrase:"",from:"",excludeFrom:!1,dateMode:"any",at:"",since:"",until:"",media:"",links:"",kind:""},o=[],i=new Set,u=String(e).match(/(?:-?\w+:)?"(?:\\.|[^"\\])*"|\S+/g)||[],r=()=>({...a,keywords:String(e),phrase:"",from:"",excludeFrom:!1,dateMode:"any",at:"",since:"",until:"",media:"",links:"",kind:""});for(const n of u){const d=/^(-?)(from|at|since|until|has|is):(.+)$/i.exec(n);if(!d){if(/^"(?:\\.|[^"\\])*"$/.test(n)){if(i.has("phrase"))return r();i.add("phrase"),a.phrase=n.slice(1,-1).replace(/\\(["\\])/g,"$1")}else o.push(n);continue}const[,c,b,v]=d,l=b.toLowerCase(),p=/^"/.test(v)?v.slice(1,-1).replace(/\\(["\\])/g,"$1"):v,s=l==="has"?p==="link"?"links":p:l;if(i.has(s))return r();if(i.add(s),l==="from")a.from=p,a.excludeFrom=!!c;else if(["at","since","until"].includes(l)){if(c||!/^\d{4}-\d{2}-\d{2}$/.test(p)||!Number.isFinite(Date.parse(`${p}T00:00:00Z`))||new Date(`${p}T00:00:00Z`).toISOString().slice(0,10)!==p||l==="at"&&(i.has("since")||i.has("until"))||l!=="at"&&i.has("at"))return r();a[l]=p,a.dateMode=l==="at"?"day":"range"}else if(l==="has"&&["media","links"].includes(s))a[s]=c?"exclude":"include";else if(l==="is"&&["reply","quote","repost"].includes(p))a.kind=c?`-${p}`:p;else return r()}return a.keywords=o.join(" "),a}function W(e){const a=[String(e.keywords||"").trim()];if(e.phrase?.trim()&&a.push(A(e.phrase.trim())),e.from?.trim()){const o=e.from.trim();a.push(`${e.excludeFrom?"-":""}from:${/[\s"\\]/.test(o)?A(o):o}`)}e.dateMode==="day"&&e.at&&a.push(`at:${e.at}`),e.dateMode==="range"&&(e.since&&a.push(`since:${e.since}`),e.until&&a.push(`until:${e.until}`));for(const o of["media","links"])e[o]&&a.push(`${e[o]==="exclude"?"-":""}has:${o}`);return e.kind&&a.push(e.kind.startsWith("-")?`-is:${e.kind.slice(1)}`:`is:${e.kind}`),a.filter(Boolean).join(" ")}function Z(e,a){const o=e?.querySelector(".advanced-search-button");if(!o)return;let i=null;const u=()=>{if(i)return;const r=G(e.querySelector("#search-input")?.value||""),n=document.createElement("div");n.className="modal-overlay nui-modal-backdrop advanced-search-overlay",n.setAttribute("role","dialog"),n.setAttribute("aria-modal","true"),n.setAttribute("aria-labelledby","advanced-search-title"),n.innerHTML=`<section class="modal-content nui-modal advanced-search-modal" data-nui="modal" style="width: min(620px, calc(100vw - 2rem));">
-            <header class="advanced-search-heading"><h2 id="advanced-search-title" class="nui-modal-title">${t("advsearch.title")}</h2><button type="button" class="advanced-search-close" aria-label="${t("common.close")}">\xD7</button></header>
+
+import { t } from '../modules/i18n.js';
+
+import { DOM } from '../dom.js';
+import {
+    getCurrentUser,
+    getCurrentSearchTab,
+    setCurrentSearchTab,
+    setIsLoadingMore,
+    getPostLoadObserver,
+} from '../state.js';
+import {
+    getUserPageCache,
+    getAuxiliaryPostPageCache,
+} from '../modules/cache.js';
+import {
+    openPostModal,
+} from '../modules/posts.js';
+import { setMarkdownEditorValue } from '../modules/editor.js';
+import { goToLoginPage } from '../modules/auth.js';
+import {
+    loadPostsWithPagination,
+    loadUsersWithPagination,
+} from '../modules/pagination.js';
+import { getEmoji } from '../modules/format.js';
+import { bindTabBar, setActiveTab } from '../modules/tabs.js';
+import { escapeHTML, showLoading, getSafeConfiguredFileUrl } from '../utils/helpers.js';
+import { getActiveScreenContext, showScreenCompat } from '../screenManager.js';
+import { trackSearchComposition, guardSearchFormComposition } from '../utils/searchIme.js';
+import { ICONS } from '../icons.js';
+
+
+let activeSearchRequestVersion = 0;
+let activeSearchQuery = '';
+
+export async function showSearchResults(query, tab = 'posts', showScreenFn = null) {
+    activeSearchQuery = query;
+    renderSearchHeader(query, tab, getEmoji(escapeHTML(query)));
+
+    const searchInput = document.getElementById('search-input');
+    let isComposing = () => false;
+    const performSearch = () => {
+        if (!searchInput?.isConnected || document.activeElement !== searchInput || isComposing({})) return;
+        const newQuery = searchInput?.value.trim();
+        if (newQuery) {
+            window.location.hash = `#search/${encodeURIComponent(newQuery)}`;
+        }
+    };
+    if (searchInput) {
+        searchInput.value = query;
+        isComposing = trackSearchComposition(searchInput);
+        // 入力や変換確定では検索しない。実行は Enter の明示操作のみ。
+        searchInput.onkeydown = (e) => {
+            if (e.key === 'Enter' && !isComposing(e)) {
+                performSearch();
+            }
+        };
+    }
+
+    bindTabBar(DOM.pageHeader, {
+        containerSelector: '#search-tabs-container',
+        getKey: (button) => button.dataset.searchTab || '',
+        onChange: (tabKey) => {
+            void loadSearchTabContent(activeSearchQuery, tabKey);
+        },
+    });
+
+    showScreenCompat('search-results-screen', showScreenFn);
+
+
+    bindAdvancedSearch(DOM.pageHeader, getActiveScreenContext());
+    await loadSearchTabContent(query, tab);
+}
+
+export async function loadSearchTabContent(query, tab) {
+    const searchRequestVersion = ++activeSearchRequestVersion;
+    const signal = getActiveScreenContext()?.signal;
+    setCurrentSearchTab(tab);
+    setActiveTab(document.getElementById('search-tabs-container'), tab, {
+        getKey: (button) => button.dataset.searchTab || '',
+    });
+
+    setIsLoadingMore(false);
+    if (getPostLoadObserver()) getPostLoadObserver().disconnect();
+
+    const contentDiv = DOM.searchResultsContent;
+    contentDiv.innerHTML = '';
+
+    if (tab === 'groups') {
+        let data = null;
+        let error = null;
+        try {
+            data = await globalThis.NyaitterClientInstance.groups.list(
+                { query: String(query || ''), limit: 100 },
+                { signal },
+            );
+        } catch (e) {
+            error = e;
+        }
+        if (searchRequestVersion !== activeSearchRequestVersion || getCurrentSearchTab() !== 'groups') return;
+        if (signal?.aborted) return;
+        if (error) {
+            renderSearchError(contentDiv, error.message || '');
+        } else {
+            const groups = Array.isArray(data?.groups) ? data.groups : [];
+            renderGroupResults(contentDiv, groups);
+        }
+        showLoading(false);
+    } else if (tab === 'users') {
+        const normalizedQuery = String(query || '')
+            .normalize('NFKC')
+            .trim()
+            .replace(/\s+/g, ' ');
+        const filterQuery = normalizedQuery.replace(/[%,()]/g, ' ');
+        const filters = [
+            `name.ilike.%${filterQuery}%`,
+            `nyaitter_id.ilike.%${filterQuery}%`,
+            `handle_id.ilike.%${filterQuery.replace(/^@/, '')}%`,
+            `me.ilike.%${filterQuery}%`,
+        ];
+        const normalizedIdQuery = normalizedQuery.replace(/^#/, '');
+        if (/^\d+$/.test(normalizedIdQuery)) {
+            filters.unshift(`id.eq.${Number(normalizedIdQuery)}`);
+        }
+
+        const userScope = getCurrentUser()?.id ?? 'guest';
+        const searchUsersCacheKey = `${userScope}:search:users:${normalizedQuery.toLocaleLowerCase('ja-JP')}`;
+        const needle = normalizedQuery.toLocaleLowerCase('ja-JP');
+        const scoreUser = (user) => {
+            const id = String(user.id || '');
+            const values = [user.name, user.handle_id, user.me]
+                .filter((value) => typeof value === 'string')
+                .map((value) => value.normalize('NFKC').toLocaleLowerCase('ja-JP'));
+            if (id === normalizedIdQuery) return 0;
+            if (values.some((value) => value === needle)) return 1;
+            if (values.some((value) => value.startsWith(needle))) return 2;
+            return 3;
+        };
+
+        await loadUsersWithPagination(contentDiv, 'search', {
+            filters: filters.join(','),
+            pageSize: 15,
+            pageCache: getUserPageCache(searchUsersCacheKey),
+            signal,
+            sortResults: (left, right) =>
+                scoreUser(left) - scoreUser(right) ||
+                Number(left.id) - Number(right.id),
+            isCurrent: () =>
+                searchRequestVersion === activeSearchRequestVersion &&
+                getCurrentSearchTab() === 'users',
+        });
+        if (
+            searchRequestVersion === activeSearchRequestVersion &&
+            getCurrentSearchTab() === 'users'
+        ) {
+            showLoading(false);
+        }
+    } else {
+        if (getCurrentUser() && !/(?:^|\s)-?(?:from|at|since|until|has|is):/i.test(query)) {
+            const tagPostButton = document.createElement('button');
+            tagPostButton.className = 'tag-post-button nui-button-secondary';
+            tagPostButton.setAttribute('data-nui', 'button-secondary');
+            tagPostButton.innerHTML = t('search.post_with_tag');
+            tagPostButton.addEventListener('click', async () => {
+                if (!getCurrentUser()) return goToLoginPage();
+                openPostModal();
+                const modalContainer = DOM.postModal.querySelector('.post-form-container-modal');
+                if (!modalContainer) return;
+                const editor = modalContainer.querySelector('#post-content');
+                if (editor) setMarkdownEditorValue(editor, `#${String(query).replace(/^[#＃]+/, '')}`, { focus: true });
+            });
+            contentDiv.appendChild(tagPostButton);
+        }
+
+        const postResultsContainer = document.createElement('div');
+        contentDiv.appendChild(postResultsContainer);
+        const userScope = getCurrentUser()?.id ?? 'guest';
+        await loadPostsWithPagination(postResultsContainer, 'search', {
+            query,
+            pageCache: getAuxiliaryPostPageCache(
+                `${userScope}:search:posts:${query}`,
+            ),
+            signal: getActiveScreenContext()?.signal,
+        });
+        showLoading(false);
+    }
+}
+
+const quote = value => `"${String(value).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+
+export function readAdvancedSearch(query = '') {
+    const values = { keywords: '', phrase: '', from: '', excludeFrom: false, dateMode: 'any', at: '', since: '', until: '', media: '', links: '', kind: '' };
+    const keywords = [];
+    const seen = new Set();
+    const tokens = String(query).match(/(?:-?\w+:)?"(?:\\.|[^"\\])*"|\S+/g) || [];
+    const fallback = () => ({ ...values, keywords: String(query), phrase: '', from: '', excludeFrom: false, dateMode: 'any', at: '', since: '', until: '', media: '', links: '', kind: '' });
+    for (const raw of tokens) {
+        const operator = /^(-?)(from|at|since|until|has|is):(.+)$/i.exec(raw);
+        if (!operator) {
+            if (/^"(?:\\.|[^"\\])*"$/.test(raw)) {
+                if (seen.has('phrase')) return fallback();
+                seen.add('phrase'); values.phrase = raw.slice(1, -1).replace(/\\(["\\])/g, '$1');
+            } else keywords.push(raw);
+            continue;
+        }
+        const [, negative, rawType, rawValue] = operator;
+        const type = rawType.toLowerCase();
+        const value = /^"/.test(rawValue) ? rawValue.slice(1, -1).replace(/\\(["\\])/g, '$1') : rawValue;
+        const key = type === 'has' ? (value === 'link' ? 'links' : value) : type;
+        if (seen.has(key)) return fallback();
+        seen.add(key);
+        if (type === 'from') { values.from = value; values.excludeFrom = Boolean(negative); }
+        else if (['at', 'since', 'until'].includes(type)) {
+            if (negative || !/^\d{4}-\d{2}-\d{2}$/.test(value) || !Number.isFinite(Date.parse(`${value}T00:00:00Z`)) || new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) !== value) return fallback();
+            if ((type === 'at' && (seen.has('since') || seen.has('until'))) || (type !== 'at' && seen.has('at'))) return fallback();
+            values[type] = value; values.dateMode = type === 'at' ? 'day' : 'range';
+        } else if (type === 'has' && ['media', 'links'].includes(key)) values[key] = negative ? 'exclude' : 'include';
+        else if (type === 'is' && ['reply', 'quote', 'repost'].includes(value)) values.kind = negative ? `-${value}` : value;
+        else return fallback();
+    }
+    values.keywords = keywords.join(' ');
+    return values;
+}
+
+export function buildAdvancedSearch(values) {
+    const parts = [String(values.keywords || '').trim()];
+    if (values.phrase?.trim()) parts.push(quote(values.phrase.trim()));
+    if (values.from?.trim()) {
+        const from = values.from.trim();
+        parts.push(`${values.excludeFrom ? '-' : ''}from:${/[\s"\\]/.test(from) ? quote(from) : from}`);
+    }
+    if (values.dateMode === 'day' && values.at) parts.push(`at:${values.at}`);
+    if (values.dateMode === 'range') {
+        if (values.since) parts.push(`since:${values.since}`);
+        if (values.until) parts.push(`until:${values.until}`);
+    }
+    for (const type of ['media', 'links']) if (values[type]) parts.push(`${values[type] === 'exclude' ? '-' : ''}has:${type}`);
+    if (values.kind) parts.push(values.kind.startsWith('-') ? `-is:${values.kind.slice(1)}` : `is:${values.kind}`);
+    return parts.filter(Boolean).join(' ');
+}
+
+export function bindAdvancedSearch(header, context) {
+    const button = header?.querySelector('.advanced-search-button');
+    if (!button) return;
+    let closeModal = null;
+    const open = () => {
+        if (closeModal) return;
+        const initial = readAdvancedSearch(header.querySelector('#search-input')?.value || '');
+        const modal = document.createElement('div');
+        modal.className = 'modal-overlay nui-modal-backdrop advanced-search-overlay';
+        modal.setAttribute('role', 'dialog');
+        modal.setAttribute('aria-modal', 'true');
+        modal.setAttribute('aria-labelledby', 'advanced-search-title');
+        modal.innerHTML = `<section class="modal-content nui-modal advanced-search-modal" data-nui="modal" style="width: min(620px, calc(100vw - 2rem));">
+            <header class="advanced-search-heading"><h2 id="advanced-search-title" class="nui-modal-title">${t('advsearch.title')}</h2><button type="button" class="advanced-search-close" aria-label="${t('common.close')}">×</button></header>
             <form class="advanced-search-form nui-form">
                 <div class="advanced-search-fields">
-                    <label>${t("advsearch.keywords_label")}<input name="keywords" type="text" class="nui-input" placeholder="${t("advsearch.keywords_placeholder")}" autocomplete="off"></label>
-                    <label>${t("advsearch.phrase_label")}<input name="phrase" type="text" class="nui-input" placeholder="${t("advsearch.phrase_placeholder")}" autocomplete="off"></label>
-                    <fieldset><legend>${t("advsearch.author_legend")}</legend><label>${t("advsearch.author_label")}<input name="from" type="text" class="nui-input" placeholder="${t("advsearch.author_placeholder")}" autocomplete="off"></label><label class="advanced-search-checkbox"><input name="excludeFrom" type="checkbox"><span>${t("advsearch.exclude_author")}</span></label></fieldset>
-                    <fieldset><legend>${t("advsearch.date_legend")} <small>UTC</small></legend><label>${t("advsearch.date_range_label")}<select name="dateMode" class="nui-input"><option value="any">${t("advsearch.date_any")}</option><option value="day">${t("advsearch.date_specific_day")}</option><option value="range">${t("advsearch.date_range_option")}</option></select></label>
-                        <label data-search-date="day" hidden>${t("advsearch.date_day_label")}<input name="at" type="date" class="nui-input"></label>
-                        <div class="advanced-search-date-range" data-search-date="range" hidden><label>${t("advsearch.date_since")}<input name="since" type="date" class="nui-input"></label><label>${t("advsearch.date_until")}<input name="until" type="date" class="nui-input"></label></div>
+                    <label>${t('advsearch.keywords_label')}<input name="keywords" type="text" class="nui-input" placeholder="${t('advsearch.keywords_placeholder')}" autocomplete="off"></label>
+                    <label>${t('advsearch.phrase_label')}<input name="phrase" type="text" class="nui-input" placeholder="${t('advsearch.phrase_placeholder')}" autocomplete="off"></label>
+                    <fieldset><legend>${t('advsearch.author_legend')}</legend><label>${t('advsearch.author_label')}<input name="from" type="text" class="nui-input" placeholder="${t('advsearch.author_placeholder')}" autocomplete="off"></label><label class="advanced-search-checkbox"><input name="excludeFrom" type="checkbox"><span>${t('advsearch.exclude_author')}</span></label></fieldset>
+                    <fieldset><legend>${t('advsearch.date_legend')} <small>UTC</small></legend><label>${t('advsearch.date_range_label')}<select name="dateMode" class="nui-input"><option value="any">${t('advsearch.date_any')}</option><option value="day">${t('advsearch.date_specific_day')}</option><option value="range">${t('advsearch.date_range_option')}</option></select></label>
+                        <label data-search-date="day" hidden>${t('advsearch.date_day_label')}<input name="at" type="date" class="nui-input"></label>
+                        <div class="advanced-search-date-range" data-search-date="range" hidden><label>${t('advsearch.date_since')}<input name="since" type="date" class="nui-input"></label><label>${t('advsearch.date_until')}<input name="until" type="date" class="nui-input"></label></div>
                     </fieldset>
-                    <fieldset class="advanced-search-filters"><legend>${t("advsearch.content_legend")}</legend>
-                        <label>${t("advsearch.media_label")}<select name="media" class="nui-input"><option value="">${t("advsearch.date_any")}</option><option value="include">${t("advsearch.media_include")}</option><option value="exclude">${t("advsearch.media_exclude")}</option></select></label>
-                        <label>${t("advsearch.links_label")}<select name="links" class="nui-input"><option value="">${t("advsearch.date_any")}</option><option value="include">${t("advsearch.links_include")}</option><option value="exclude">${t("advsearch.links_exclude")}</option></select></label>
-                        <label class="advanced-search-kind">${t("advsearch.kind_label")}<select name="kind" class="nui-input"><option value="">${t("timeline.tab.all")}</option><option value="reply">${t("advsearch.kind_reply")}</option><option value="quote">${t("advsearch.kind_quote")}</option><option value="repost">${t("advsearch.kind_repost")}</option><option value="-reply">${t("advsearch.kind_exclude_reply")}</option><option value="-quote">${t("advsearch.kind_exclude_quote")}</option><option value="-repost">${t("advsearch.kind_exclude_repost")}</option></select></label>
+                    <fieldset class="advanced-search-filters"><legend>${t('advsearch.content_legend')}</legend>
+                        <label>${t('advsearch.media_label')}<select name="media" class="nui-input"><option value="">${t('advsearch.date_any')}</option><option value="include">${t('advsearch.media_include')}</option><option value="exclude">${t('advsearch.media_exclude')}</option></select></label>
+                        <label>${t('advsearch.links_label')}<select name="links" class="nui-input"><option value="">${t('advsearch.date_any')}</option><option value="include">${t('advsearch.links_include')}</option><option value="exclude">${t('advsearch.links_exclude')}</option></select></label>
+                        <label class="advanced-search-kind">${t('advsearch.kind_label')}<select name="kind" class="nui-input"><option value="">${t('timeline.tab.all')}</option><option value="reply">${t('advsearch.kind_reply')}</option><option value="quote">${t('advsearch.kind_quote')}</option><option value="repost">${t('advsearch.kind_repost')}</option><option value="-reply">${t('advsearch.kind_exclude_reply')}</option><option value="-quote">${t('advsearch.kind_exclude_quote')}</option><option value="-repost">${t('advsearch.kind_exclude_repost')}</option></select></label>
                     </fieldset>
                     <p class="advanced-search-error" role="alert" hidden></p>
                 </div>
-                <footer class="advanced-search-actions"><button type="button" class="nui-button-secondary" data-search-cancel>${t("common.cancel")}</button><button type="submit" class="nui-button settings-primary-button">${t("settings.account.search_button")}</button></footer>
+                <footer class="advanced-search-actions"><button type="button" class="nui-button-secondary" data-search-cancel>${t('common.cancel')}</button><button type="submit" class="nui-button settings-primary-button">${t('settings.account.search_button')}</button></footer>
             </form>
-        </section>`;const d=document.body.style.overflow,c=n.querySelector("form");Q(c);for(const[s,h]of Object.entries(r)){const m=c.elements.namedItem(s);m.type==="checkbox"?m.checked=h:m.value=h}const b=()=>Object.fromEntries([...c.elements].filter(s=>s.name).map(s=>[s.name,s.type==="checkbox"?s.checked:s.value])),v=()=>{c.elements.at.required=c.elements.dateMode.value==="day";for(const s of n.querySelectorAll("[data-search-date]"))s.hidden=s.dataset.searchDate!==c.elements.dateMode.value};v(),c.elements.dateMode.addEventListener("change",v);const l=()=>{i&&(document.removeEventListener("keydown",p,!0),document.body.style.overflow=d,n.remove(),i=null,o.isConnected&&o.focus({preventScroll:!0}))},p=s=>{if(s.key==="Escape"&&(s.preventDefault(),s.stopPropagation(),l()),s.key!=="Tab")return;const h=[...n.querySelectorAll("button,input,select")].filter(y=>!y.disabled&&!y.closest("[hidden]")),m=h[0],f=h.at(-1);s.shiftKey&&(document.activeElement===m||!n.contains(document.activeElement))?(s.preventDefault(),f?.focus()):!s.shiftKey&&(document.activeElement===f||!n.contains(document.activeElement))&&(s.preventDefault(),m?.focus())};i=l,document.addEventListener("keydown",p,!0),n.querySelector(".advanced-search-close").addEventListener("click",l),n.querySelector("[data-search-cancel]").addEventListener("click",l),n.addEventListener("click",s=>{s.target===n&&l()}),c.addEventListener("submit",s=>{s.preventDefault();const h=b(),m=W(h),f=n.querySelector(".advanced-search-error"),y=m?h.dateMode==="range"&&h.since&&h.until&&h.since>=h.until?t("advsearch.invalid_range"):"":t("advsearch.no_criteria");if(f.hidden=!y,f.textContent=y,y){c.elements[m?"until":"keywords"].focus();return}l();const x=e.querySelector("#search-input");x&&(x.value=m),window.location.hash=`#search/${encodeURIComponent(m)}`}),document.body.append(n),document.body.style.overflow="hidden",c.elements.keywords.focus({preventScroll:!0})};o.addEventListener("click",u),a?.addCleanup(()=>{i?.(),o.removeEventListener("click",u)})}const J={open:"Open",open_invite:"OpenInvite"};function Y(e){const a=typeof e=="string"?e.trim():"";if(!a)return"";if(/^data:image\/(?:jpeg|png|gif|webp);base64,[a-z0-9+/]+=*$/i.test(a))return a;if(/^https?:\/\/[^\s"'<>]+$/i.test(a))return E(a);const o=globalThis.NyaitterClientConfig?.userFileUrl?.(a),i=E(o);return i||(/^attachments\/[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(a)&&!a.includes("..")?a:"")}function X(e,a,o){$.pageHeaderMain.innerHTML=`
+        </section>`;
+        const previousOverflow = document.body.style.overflow;
+        const form = modal.querySelector('form');
+        guardSearchFormComposition(form);
+        for (const [name, value] of Object.entries(initial)) {
+            const input = form.elements.namedItem(name);
+            if (input.type === 'checkbox') input.checked = value;
+            else input.value = value;
+        }
+        const readValues = () => Object.fromEntries([...form.elements].filter(input => input.name).map(input => [input.name, input.type === 'checkbox' ? input.checked : input.value]));
+        const updateDates = () => {
+            form.elements.at.required = form.elements.dateMode.value === 'day';
+            for (const row of modal.querySelectorAll('[data-search-date]')) row.hidden = row.dataset.searchDate !== form.elements.dateMode.value;
+        };
+        updateDates();
+        form.elements.dateMode.addEventListener('change', updateDates);
+        const close = () => {
+            if (!closeModal) return;
+            document.removeEventListener('keydown', onKeyDown, true);
+            document.body.style.overflow = previousOverflow;
+            modal.remove();
+            closeModal = null;
+            if (button.isConnected) button.focus({ preventScroll: true });
+        };
+        const onKeyDown = event => {
+            if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); }
+            if (event.key !== 'Tab') return;
+            const controls = [...modal.querySelectorAll('button,input,select')].filter(input => !input.disabled && !input.closest('[hidden]'));
+            const first = controls[0], last = controls.at(-1);
+            if (event.shiftKey && (document.activeElement === first || !modal.contains(document.activeElement))) { event.preventDefault(); last?.focus(); }
+            else if (!event.shiftKey && (document.activeElement === last || !modal.contains(document.activeElement))) { event.preventDefault(); first?.focus(); }
+        };
+        closeModal = close;
+        document.addEventListener('keydown', onKeyDown, true);
+        modal.querySelector('.advanced-search-close').addEventListener('click', close);
+        modal.querySelector('[data-search-cancel]').addEventListener('click', close);
+        modal.addEventListener('click', event => { if (event.target === modal) close(); });
+        form.addEventListener('submit', event => {
+            event.preventDefault();
+            const values = readValues();
+            const query = buildAdvancedSearch(values);
+            const error = modal.querySelector('.advanced-search-error');
+            const message = !query ? t('advsearch.no_criteria') : values.dateMode === 'range' && values.since && values.until && values.since >= values.until ? t('advsearch.invalid_range') : '';
+            error.hidden = !message; error.textContent = message;
+            if (message) { form.elements[!query ? 'keywords' : 'until'].focus(); return; }
+            close();
+            const searchInput = header.querySelector('#search-input');
+            if (searchInput) searchInput.value = query;
+            window.location.hash = `#search/${encodeURIComponent(query)}`;
+        });
+        document.body.append(modal);
+        document.body.style.overflow = 'hidden';
+        form.elements.keywords.focus({ preventScroll: true });
+    };
+    button.addEventListener('click', open);
+    context?.addCleanup(() => { closeModal?.(); button.removeEventListener('click', open); });
+}
+
+const GROUP_VISIBILITY_LABELS = {
+    open: 'Open',
+    open_invite: 'OpenInvite',
+};
+
+function getGroupImageUrl(value) {
+    const image = typeof value === 'string' ? value.trim() : '';
+    if (!image) return '';
+    if (/^data:image\/(?:jpeg|png|gif|webp);base64,[a-z0-9+/]+=*$/i.test(image)) return image;
+    if (/^https?:\/\/[^\s"'<>]+$/i.test(image)) return getSafeConfiguredFileUrl(image);
+    const configuredUrl = globalThis.NyaitterClientConfig?.userFileUrl?.(image);
+    const safeConfiguredUrl = getSafeConfiguredFileUrl(configuredUrl);
+    if (safeConfiguredUrl) return safeConfiguredUrl;
+    return /^attachments\/[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(image) && !image.includes('..') ? image : '';
+}
+
+export function renderSearchHeader(query, tab, title) {
+    DOM.pageHeaderMain.innerHTML = `
         <div class="header-search-bar">
-            <input type="search" id="search-input" class="nui-input" placeholder="${t("settings.account.search_button")}" aria-label="${t("settings.account.search_button")}">
-            ${ne()}
+            <input type="search" id="search-input" class="nui-input" placeholder="${t('settings.account.search_button')}" aria-label="${t('settings.account.search_button')}">
+            ${renderAdvancedSearchButton()}
         </div>
-        <h2 id="page-title">${t("searchview.results_title",{query:g(o)})}</h2>
+        <h2 id="page-title">${t('searchview.results_title', { query: escapeHTML(title) })}</h2>
         <div class="search-tabs nui-tabs" id="search-tabs-container" data-nui="tabs">
-            <button type="button" class="tab-button nui-tab ${a==="posts"?"active is-active":""}" data-search-tab="posts">${t("composer.submit")}</button>
-            <button type="button" class="tab-button nui-tab ${a==="users"?"active is-active":""}" data-search-tab="users">${t("post.user_fallback")}</button>
-            <button type="button" class="tab-button nui-tab ${a==="groups"?"active is-active":""}" data-search-tab="groups">${t("nav.groups")}</button>
+            <button type="button" class="tab-button nui-tab ${tab === 'posts' ? 'active is-active' : ''}" data-search-tab="posts">${t('composer.submit')}</button>
+            <button type="button" class="tab-button nui-tab ${tab === 'users' ? 'active is-active' : ''}" data-search-tab="users">${t('post.user_fallback')}</button>
+            <button type="button" class="tab-button nui-tab ${tab === 'groups' ? 'active is-active' : ''}" data-search-tab="groups">${t('nav.groups')}</button>
         </div>
-    `}function ee(e){const a=encodeURIComponent(String(e?.id||"")),o=g(e?.name||t("searchview.untitled_group")),i=g(e?.description||t("searchview.no_description")),u=g(J[e?.visibility]||e?.visibility||"Open"),r=Math.max(0,Number(e?.member_count||0)),n=Y(e?.icon_data),d=n?`<img class="group-ui-avatar nui-avatar" src="${g(n)}" alt="">`:`<div class="group-ui-avatar group-ui-avatar-fallback nui-avatar" data-nui="avatar" aria-hidden="true">${M.group}</div>`;return`<article class="settings-session-item group-ui-list-item nui-list-item" data-nui="list-item">
-        <a class="group-ui-list-link nui-list-link" href="#group/${a}">
-            ${d}
+    `;
+}
+
+export function renderGroupSearchResult(group) {
+    const id = encodeURIComponent(String(group?.id || ''));
+    const name = escapeHTML(group?.name || t('searchview.untitled_group'));
+    const description = escapeHTML(group?.description || t('searchview.no_description'));
+    const visibility = escapeHTML(GROUP_VISIBILITY_LABELS[group?.visibility] || group?.visibility || 'Open');
+    const memberCount = Math.max(0, Number(group?.member_count || 0));
+    const imageUrl = getGroupImageUrl(group?.icon_data);
+    const avatar = imageUrl
+        ? `<img class="group-ui-avatar nui-avatar" src="${escapeHTML(imageUrl)}" alt="">`
+        : `<div class="group-ui-avatar group-ui-avatar-fallback nui-avatar" data-nui="avatar" aria-hidden="true">${ICONS.group}</div>`;
+    return `<article class="settings-session-item group-ui-list-item nui-list-item" data-nui="list-item">
+        <a class="group-ui-list-link nui-list-link" href="#group/${id}">
+            ${avatar}
             <div class="settings-session-details nui-list-copy">
-                <span class="settings-session-title nui-list-title">${o}</span>
-                <p class="nui-list-meta">${u} \u30FB ${t("callview.count_people",{count:r})}<br>${i}</p>
+                <span class="settings-session-title nui-list-title">${name}</span>
+                <p class="nui-list-meta">${visibility} ・ ${t('callview.count_people', { count: memberCount })}<br>${description}</p>
             </div>
         </a>
-    </article>`}function te(e,a){e&&(e.innerHTML=a.length?`<div class="settings-sessions-list nui-list" data-nui="list">${a.map(ee).join("")}</div>`:`<p class="settings-help-text nui-empty-text">${t("searchview.no_groups")}</p>`)}function ae(e,a=""){e&&(e.innerHTML=`<p class="error-message">${t("searchview.group_search_failed")}${g(a)}</p>`)}function ne(){return`<button type="button" class="advanced-search-button" aria-label="${t("advsearch.title")}" title="${t("advsearch.title")}">${M.explore}</button>`}export{Z as bindAdvancedSearch,W as buildAdvancedSearch,I as loadSearchTabContent,G as readAdvancedSearch,ne as renderAdvancedSearchButton,te as renderGroupResults,ee as renderGroupSearchResult,ae as renderSearchError,X as renderSearchHeader,ge as showSearchResults};
+    </article>`;
+}
+
+export function renderGroupResults(container, groups) {
+    if (!container) return;
+    container.innerHTML = groups.length
+        ? `<div class="settings-sessions-list nui-list" data-nui="list">${groups.map(renderGroupSearchResult).join('')}</div>`
+        : `<p class="settings-help-text nui-empty-text">${t('searchview.no_groups')}</p>`;
+}
+
+export function renderSearchError(container, message = '') {
+    if (container) {
+        container.innerHTML = `<p class="error-message">${t('searchview.group_search_failed')}${escapeHTML(message)}</p>`;
+    }
+}
+
+export function renderAdvancedSearchButton() {
+    return `<button type="button" class="advanced-search-button" aria-label="${t('advsearch.title')}" title="${t('advsearch.title')}">${ICONS.explore}</button>`;
+}

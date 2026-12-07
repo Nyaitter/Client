@@ -1,1 +1,145 @@
-function lt(c,m){return globalThis.NyaitterI18n?.t(c,m)??String(c||"")}document.addEventListener("DOMContentLoaded",async()=>{const c=document.getElementById("emoji-container");if(!c)return;const m=new URL("emoji/",document.baseURI),E=t=>/^[A-Za-z0-9_-]{1,80}$/.test(String(t||"")),x=window.requestAnimationFrame||(t=>window.setTimeout(t,0)),h=async t=>{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(t);return}const o=document.createElement("textarea");o.value=String(t),o.setAttribute("readonly",""),o.style.cssText="position:fixed;top:0;left:0;opacity:0;pointer-events:none;",document.body.appendChild(o),o.select();const n=typeof document.execCommand=="function"&&document.execCommand("copy");if(o.remove(),!n)throw new Error("Clipboard API is not available")},g=(t,o)=>{c.replaceChildren();const n=document.createElement("p");n.className=o,n.textContent=t,c.appendChild(n)},s=document.getElementById("emoji-dialog-modal"),w=document.getElementById("emoji-dialog-message"),f=document.getElementById("emoji-dialog-close"),u=document.getElementById("emoji-dialog-action"),C=t=>{if(!s||!w||!f||!u)return;const o=document.activeElement;w.textContent=String(t||""),s.classList.remove("hidden");const n=()=>{s.classList.add("hidden"),f.onclick=null,u.onclick=null,s.onclick=null,document.removeEventListener("keydown",a),o instanceof HTMLElement&&o.focus()},a=e=>{e.key==="Escape"&&(e.preventDefault(),n())};f.onclick=n,u.onclick=n,s.onclick=e=>{e.target===s&&n()},document.addEventListener("keydown",a),x(()=>u.focus())};try{const t=await fetch(new URL("list.json",m),{credentials:"same-origin"});if(!t.ok)throw new Error(`HTTP ${t.status}`);const o=await t.json();if(!Array.isArray(o)||o.length===0){g(lt("emoji.not_found"),"error-text");return}const n=document.createDocumentFragment();for(const a of o){const e=String(a?.id||"");if(!E(e))continue;const r=String(a?.name||e).slice(0,120),i=document.createElement("div");i.className="emoji-card";const d=document.createElement("img");d.src=`${m.href}${encodeURIComponent(e)}.svg`,d.alt=r,d.className="emoji-image",d.loading="lazy";const y=document.createElement("p");y.className="emoji-name",y.textContent=r;const j=document.createElement("div");j.className="id-wrapper";const p=document.createElement("span");p.className="emoji-id-code",p.title=`_${e}_`,p.textContent=`_${e}_`;const l=document.createElement("button");l.type="button",l.className="copy-button",l.dataset.emojiId=e,l.textContent=lt("common.copy"),j.append(p,l),i.append(d,y,j),n.appendChild(i)}if(!n.childNodes.length){g(lt("emoji.none_available"),"error-text");return}c.replaceChildren(n),c.addEventListener("click",async a=>{const e=a.target.closest(".copy-button");if(!e||!c.contains(e))return;const r=e.dataset.emojiId;if(E(r))try{await h(`_${r}_`);const i=e.textContent;e.textContent=lt("post.link_copied"),e.disabled=!0,setTimeout(()=>{e.textContent=i,e.disabled=!1},1500)}catch(i){console.error("\u30AF\u30EA\u30C3\u30D7\u30DC\u30FC\u30C9\u3078\u306E\u30B3\u30D4\u30FC\u306B\u5931\u6557\u3057\u307E\u3057\u305F:",i),C(lt("emoji.copy_failed"))}})}catch(t){console.error("\u7D75\u6587\u5B57\u30EA\u30B9\u30C8\u306E\u8AAD\u307F\u8FBC\u307F\u306B\u5931\u6557\u3057\u307E\u3057\u305F:",t),g(lt("emoji.list_load_failed"),"error-text")}});
+function lt(key, params) {
+  return globalThis.NyaitterI18n?.t(key, params) ?? String(key || '');
+}
+
+document.addEventListener('DOMContentLoaded', async () => {
+	const container = document.getElementById('emoji-container');
+	if (!container) return;
+
+	// ルート直下絶対パス (/emoji/...) ではなく、この配信ページのベース基準で解決する。
+	const emojiBaseUrl = new URL('emoji/', document.baseURI);
+	const isSafeEmojiId = (value) => /^[A-Za-z0-9_-]{1,80}$/.test(String(value || ''));
+	const nextFrame =
+		window.requestAnimationFrame || ((callback) => window.setTimeout(callback, 0));
+	const copyTextToClipboard = async (text) => {
+		if (navigator.clipboard?.writeText) {
+			await navigator.clipboard.writeText(text);
+			return;
+		}
+
+		const textArea = document.createElement('textarea');
+		textArea.value = String(text);
+		textArea.setAttribute('readonly', '');
+		textArea.style.cssText = 'position:fixed;top:0;left:0;opacity:0;pointer-events:none;';
+		document.body.appendChild(textArea);
+		textArea.select();
+		const copied = typeof document.execCommand === 'function' && document.execCommand('copy');
+		textArea.remove();
+		if (!copied) throw new Error('Clipboard API is not available');
+	};
+			const showMessage = (message, className) => {
+			container.replaceChildren();
+			const paragraph = document.createElement('p');
+			paragraph.className = className;
+			paragraph.textContent = message;
+			container.appendChild(paragraph);
+		};
+		const dialogModal = document.getElementById('emoji-dialog-modal');
+		const dialogMessage = document.getElementById('emoji-dialog-message');
+		const dialogClose = document.getElementById('emoji-dialog-close');
+		const dialogAction = document.getElementById('emoji-dialog-action');
+
+		const showEmojiAlert = (message) => {
+			if (!dialogModal || !dialogMessage || !dialogClose || !dialogAction)
+				return;
+			const previousFocus = document.activeElement;
+			dialogMessage.textContent = String(message || '');
+			dialogModal.classList.remove('hidden');
+
+			const close = () => {
+				dialogModal.classList.add('hidden');
+				dialogClose.onclick = null;
+				dialogAction.onclick = null;
+				dialogModal.onclick = null;
+				document.removeEventListener('keydown', onKeyDown);
+				if (previousFocus instanceof HTMLElement) previousFocus.focus();
+			};
+			const onKeyDown = (event) => {
+				if (event.key === 'Escape') {
+					event.preventDefault();
+					close();
+				}
+			};
+
+			dialogClose.onclick = close;
+			dialogAction.onclick = close;
+			dialogModal.onclick = (event) => {
+				if (event.target === dialogModal) close();
+			};
+			document.addEventListener('keydown', onKeyDown);
+			nextFrame(() => dialogAction.focus());
+		};
+
+
+
+	try {
+		const response = await fetch(new URL('list.json', emojiBaseUrl), { credentials: 'same-origin' });
+		if (!response.ok) throw new Error(`HTTP ${response.status}`);
+		const emojiList = await response.json();
+		if (!Array.isArray(emojiList) || emojiList.length === 0) {
+			showMessage(lt('emoji.not_found'), 'error-text');
+			return;
+		}
+
+		const fragment = document.createDocumentFragment();
+		for (const emoji of emojiList) {
+			const emojiId = String(emoji?.id || '');
+			if (!isSafeEmojiId(emojiId)) continue;
+			const displayName = String(emoji?.name || emojiId).slice(0, 120);
+
+			const card = document.createElement('div');
+			card.className = 'emoji-card';
+			const image = document.createElement('img');
+			image.src = `${emojiBaseUrl.href}${encodeURIComponent(emojiId)}.svg`;
+			image.alt = displayName;
+			image.className = 'emoji-image';
+			image.loading = 'lazy';
+			const name = document.createElement('p');
+			name.className = 'emoji-name';
+			name.textContent = displayName;
+			const wrapper = document.createElement('div');
+			wrapper.className = 'id-wrapper';
+			const code = document.createElement('span');
+			code.className = 'emoji-id-code';
+			code.title = `_${emojiId}_`;
+			code.textContent = `_${emojiId}_`;
+			const button = document.createElement('button');
+			button.type = 'button';
+			button.className = 'copy-button';
+			button.dataset.emojiId = emojiId;
+			button.textContent = lt('common.copy');
+			wrapper.append(code, button);
+			card.append(image, name, wrapper);
+			fragment.appendChild(card);
+		}
+
+		if (!fragment.childNodes.length) {
+			showMessage(lt('emoji.none_available'), 'error-text');
+			return;
+		}
+		container.replaceChildren(fragment);
+		container.addEventListener('click', async (event) => {
+			const button = event.target.closest('.copy-button');
+			if (!button || !container.contains(button)) return;
+			const emojiId = button.dataset.emojiId;
+			if (!isSafeEmojiId(emojiId)) return;
+			try {
+									await copyTextToClipboard(`_${emojiId}_`);
+
+				const originalText = button.textContent;
+				button.textContent = lt('post.link_copied');
+				button.disabled = true;
+				setTimeout(() => {
+					button.textContent = originalText;
+					button.disabled = false;
+				}, 1500);
+			} catch (error) {
+				console.error('クリップボードへのコピーに失敗しました:', error);
+					showEmojiAlert(lt('emoji.copy_failed'));
+			}
+		});
+	} catch (error) {
+		console.error('絵文字リストの読み込みに失敗しました:', error);
+		showMessage(lt('emoji.list_load_failed'), 'error-text');
+	}
+});

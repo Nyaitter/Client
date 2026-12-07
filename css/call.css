@@ -1,1 +1,4 @@
-@import"./callFeature.css";
+/* Compatibility entrypoint.
+   Older cached style.css files still import this path. Keep it as a thin
+   aggregator so those clients receive the current call UI styles. */
+@import './callFeature.css';

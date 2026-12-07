@@ -1,1 +1,99 @@
-import{t as d}from"../../modules/i18n.js";const m=Object.freeze(["trust"]),E=Object.freeze({trust:"Trust"}),b=(p,u)=>String(u);function O(p,u,S){const s=p.querySelector("#settings-display-ranks");if(!s)return()=>{};const v=p.querySelector("#settings-form"),o=new AbortController;u?.addCleanup(()=>o.abort());let y=!1,f=!1,r=null;v?.addEventListener("settings-rank-display-save",e=>{if(!y)return;const{settings:t,failed:a}=e.detail;for(const c of m){const n=s.querySelector(`[data-display-rank-setting="${c}"]`);if(!n)continue;const i=t?.display_ranks?.[c];n.value=i==null?"null":JSON.stringify(i)}a&&r&&(r.hidden=!1,r.textContent=d("displayranks.save_failed"))},{signal:o.signal});const A=e=>{if(!e||e.display_rank_options===void 0||e.display_settings===void 0||typeof e.display_rank_options!="object"||Array.isArray(e.display_rank_options))return!1;const t=e.display_settings;return!t||typeof t!="object"||Array.isArray(t)||typeof t.display_ranks!="object"||Array.isArray(t.display_ranks)?!1:m.every(a=>Array.isArray(e.display_rank_options[a])&&e[a]?.rank!=null)},C=e=>{s.replaceChildren();const t=document.createElement("h4");t.className="nui-section-title",t.textContent=d("displayranks.heading");const a=document.createElement("p");a.className="settings-help-text nui-help-text",a.textContent=d("displayranks.help"),r=document.createElement("p"),r.className="settings-help-text nui-help-text",r.setAttribute("role","status"),r.hidden=!0,s.append(t,a,r);const c=e.display_settings.display_ranks;for(const n of m){const i=document.createElement("label");i.htmlFor=`settings-display-rank-${n}`,i.textContent=E[n];const l=document.createElement("select");l.id=i.htmlFor,l.className="settings-select nui-input",l.dataset.displayRankSetting=n;const g=document.createElement("option");g.value="null",g.textContent=d("displayranks.actual_rank",{label:b(n,e[n].rank)}),l.append(g);for(const h of e.display_rank_options[n]){const k=document.createElement("option");k.value=JSON.stringify(h),k.textContent=b(n,h),l.append(k)}const _=c[n];l.value=_==null?"null":JSON.stringify(_),l.addEventListener("change",()=>S?.()),s.append(i,l)}s.hidden=!1};return async()=>{if(!(y||f||o.signal.aborted)){f=!0;try{const e=await globalThis.NyaitterClientInstance.users.getStatus({signal:o.signal,cache:"no-store"});if(o.signal.aborted||!s.isConnected||!A(e))return;C(e),y=!0}catch(e){if(o.signal.aborted||!s.isConnected)return;console.error("[settings/displayRanks] \u8868\u793A\u30E9\u30F3\u30AF\u8A2D\u5B9A\u3092\u53D6\u5F97\u3067\u304D\u307E\u305B\u3093\u3067\u3057\u305F",e)}finally{f=!1}}}}export{O as bindSettingsDisplayRanks};
+import { t } from '../../modules/i18n.js';
+
+const RANK_TYPES = Object.freeze(['trust']);
+const TYPE_LABELS = Object.freeze({ trust: 'Trust' });
+const rankIdLabel = (type, rank) => String(rank);
+
+export function bindSettingsDisplayRanks(root, context, requestSave) {
+    const container = root.querySelector('#settings-display-ranks');
+    if (!container) return () => {};
+    const form = root.querySelector('#settings-form');
+    const controller = new AbortController();
+    context?.addCleanup(() => controller.abort());
+    let loaded = false;
+    let pending = false;
+    let message = null;
+
+    form?.addEventListener('settings-rank-display-save', event => {
+        if (!loaded) return;
+        const { settings, failed } = event.detail;
+        for (const type of RANK_TYPES) {
+            const select = container.querySelector(`[data-display-rank-setting="${type}"]`);
+            if (!select) continue;
+            const value = settings?.display_ranks?.[type];
+            select.value = value == null ? 'null' : JSON.stringify(value);
+        }
+        if (failed && message) {
+            message.hidden = false;
+            message.textContent = t('displayranks.save_failed');
+        }
+    }, { signal: controller.signal });
+
+    const validDisplaySettings = data => {
+        if (!data || data.display_rank_options === undefined || data.display_settings === undefined) return false;
+        if (typeof data.display_rank_options !== 'object' || Array.isArray(data.display_rank_options)) return false;
+        const settings = data.display_settings;
+        if (!settings || typeof settings !== 'object' || Array.isArray(settings) ||
+            typeof settings.display_ranks !== 'object' || Array.isArray(settings.display_ranks)) return false;
+        return RANK_TYPES.every(type => Array.isArray(data.display_rank_options[type]) && data[type]?.rank != null);
+    };
+
+    const render = data => {
+        container.replaceChildren();
+        const heading = document.createElement('h4');
+        heading.className = 'nui-section-title';
+        heading.textContent = t('displayranks.heading');
+        const help = document.createElement('p');
+        help.className = 'settings-help-text nui-help-text';
+        help.textContent = t('displayranks.help');
+        message = document.createElement('p');
+        message.className = 'settings-help-text nui-help-text';
+        message.setAttribute('role', 'status');
+        message.hidden = true;
+        container.append(heading, help, message);
+        const overrides = data.display_settings.display_ranks;
+        for (const type of RANK_TYPES) {
+            const label = document.createElement('label');
+            label.htmlFor = `settings-display-rank-${type}`;
+            label.textContent = TYPE_LABELS[type];
+            const select = document.createElement('select');
+            select.id = label.htmlFor;
+            select.className = 'settings-select nui-input';
+            select.dataset.displayRankSetting = type;
+            const actualOption = document.createElement('option');
+            actualOption.value = 'null';
+            actualOption.textContent = t('displayranks.actual_rank', { label: rankIdLabel(type, data[type].rank) });
+            select.append(actualOption);
+            for (const rank of data.display_rank_options[type]) {
+                const option = document.createElement('option');
+                option.value = JSON.stringify(rank);
+                option.textContent = rankIdLabel(type, rank);
+                select.append(option);
+            }
+            const current = overrides[type];
+            select.value = current == null ? 'null' : JSON.stringify(current);
+            select.addEventListener('change', () => requestSave?.());
+            container.append(label, select);
+        }
+        container.hidden = false;
+    };
+
+    const load = async () => {
+        if (loaded || pending || controller.signal.aborted) return;
+        pending = true;
+        try {
+            const data = await globalThis.NyaitterClientInstance.users.getStatus({ signal: controller.signal, cache: 'no-store' });
+            if (controller.signal.aborted || !container.isConnected) return;
+            if (!validDisplaySettings(data)) return;
+            render(data);
+            loaded = true;
+        } catch (error) {
+            if (controller.signal.aborted || !container.isConnected) return;
+            console.error('[settings/displayRanks] 表示ランク設定を取得できませんでした', error);
+        } finally {
+            pending = false;
+        }
+    };
+
+    return load;
+}

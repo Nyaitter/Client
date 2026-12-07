@@ -1,1 +1,29 @@
-import{t as o}from"./i18n.js";import{copyTextToClipboard as n,showToast as a}from"../utils/helpers.js";const i={group:"groups",stage:"stages"};function s(){const r=globalThis.NyaitterClientConfig?.shareUrl||globalThis.NyaitterClientConfig?.postShareUrl;if(r){const t=String(r).trim().replace(/#.*$/,"").replace(/\/+$/,"");if(t)return t}const e=new URL(".",document.baseURI).pathname.replace(/\/+$/,"");return`${window.location.origin}${e}`}function c(r,e){const t=i[r];if(!t)throw new Error(o("share.url_failed"));return`${s()}/${t}/${encodeURIComponent(String(e))}`}async function h(r,e){const t=c(r,e);return await n(t),a(o("share.copied")),t}export{h as copyEntityUrl,c as entityShareUrl};
+import { t } from './i18n.js';
+import { copyTextToClipboard, showToast } from '../utils/helpers.js';
+
+const kindPath = { group: 'groups', stage: 'stages' };
+
+function shareBase() {
+    const configured =
+        globalThis.NyaitterClientConfig?.shareUrl ||
+        globalThis.NyaitterClientConfig?.postShareUrl;
+    if (configured) {
+        const clean = String(configured).trim().replace(/#.*$/, '').replace(/\/+$/, '');
+        if (clean) return clean;
+    }
+    const basePath = new URL('.', document.baseURI).pathname.replace(/\/+$/, '');
+    return `${window.location.origin}${basePath}`;
+}
+
+export function entityShareUrl(kind, id) {
+    const path = kindPath[kind];
+    if (!path) throw new Error(t('share.url_failed'));
+    return `${shareBase()}/${path}/${encodeURIComponent(String(id))}`;
+}
+
+export async function copyEntityUrl(kind, id) {
+    const url = entityShareUrl(kind, id);
+    await copyTextToClipboard(url);
+    showToast(t('share.copied'));
+    return url;
+}

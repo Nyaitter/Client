@@ -1,1 +1,416 @@
-import{getCurrentUser as q,getCurrentTimelineTab as C}from"../state.js";import{scheduleNextFrame as E}from"../utils/helpers.js";const $=50,h="nyaitter_scroll_positions";let u=null,l=null,s=new Map,f=!1,T=null,x=null,y=!1,p=null,a=0;try{a=Number(sessionStorage.getItem("nyaitter_nav_seq"))||0}catch{}function L(){let e=null;try{const t=window.history.state;t&&Number.isInteger(t.__nyaitterNavSeq)&&(e=t.__nyaitterNavSeq)}catch{}if(e===null){a+=1;try{sessionStorage.setItem("nyaitter_nav_seq",String(a))}catch{}try{window.history.replaceState({...window.history.state||{},__nyaitterNavSeq:a},""),e=a}catch{}y=!1,p=e;return}if(e>a){a=e;try{sessionStorage.setItem("nyaitter_nav_seq",String(a))}catch{}}if(p===null){p=e,y=!1;return}y=e!==p,p=e}function J(){if((window.scrollY||0)>0){window.scrollTo({top:0,behavior:"smooth"});return}const e=document.querySelector(".screen:not(.hidden)");let t=null;if(e)for(const o of e.querySelectorAll("*")){const r=getComputedStyle(o);r.overflowY!=="auto"&&r.overflowY!=="scroll"||o.scrollHeight<=o.clientHeight+1||(!t||o.clientHeight>t.clientHeight)&&(t=o)}if(t){const o=getComputedStyle(t).flexDirection==="column-reverse";t.scrollTo({top:o?-t.scrollHeight:0,behavior:"smooth"});return}window.scrollTo({top:0,behavior:"smooth"})}function I(e){const t=Math.max(0,Number(e)||0);let o=t,r=null;for(let n=0;n<4;n+=1){window.scrollTo({top:o,left:0,behavior:"instant"});const i=window.scrollY||0;if(Math.abs(i-t)<=2||i<=0||i===r||(r=i,o*=t/i,!Number.isFinite(o)||o<=0))return i}return window.scrollY||0}function b(e=window.location.hash||"#",t=null){const o=q()?.id??"guest",r=!e||e==="#"?"#":e;if(r==="#"){const i=t||C()||"foryou";return`${o}:#:${i}`}if(r==="#dm"&&t)return`${o}:#dm:${t}`;const n=r.match(/^#\/?post\/(\d+)\/activity(?:\/([^/]+))?/i);if(n){const i=t||n[2]||"quotes";return`${o}:#post/${n[1]}/activity:${i}`}return`${o}:${r}`}function w(){try{const e=sessionStorage.getItem(h);if(!e)return new Map(s);const t=JSON.parse(e);return!t||typeof t!="object"?new Map(s):new Map(Object.entries(t))}catch{return new Map(s)}}function H(e=b()){const t=w(),o=Number(t.get(e));return!Number.isFinite(o)||o<=0?0:Math.max(0,Math.floor(o))}function k(e,t){if(!e||!t)return;const o=`el:${t}`,r=Math.max(0,Math.floor(Math.abs(e.scrollTop||0))),n=w();r<=0?(n.delete(o),s.delete(o)):(n.set(o,r),s.set(o,r));try{sessionStorage.setItem(h,JSON.stringify(Object.fromEntries(n)))}catch{}}function K(e,t){if(!e||!t)return;const o=`el:${t}`,r=H(o);r>0&&E(()=>{e&&e.isConnected&&(e.scrollTop=r)})}async function U(e,t,{maxPages:o=20,checkInterval:r=32}={}){if(typeof e!="function"||!Number.isFinite(t)||t<=0)return;let n=0;for(;n<o;){const i=document.documentElement.scrollHeight||0,_=window.innerHeight||0;if(i>=t+_*.5)break;const d=await e(n,{fromCacheOnly:!0});if(!d||!d.hasMore||d.count===0)break;n+=1,await new Promise(m=>setTimeout(m,r))}try{await e(n,{fromCacheOnly:!0})}catch{}}function F(e=b()){const t=w();if(t.has(e)){t.delete(e),s.delete(e);try{sessionStorage.setItem(h,JSON.stringify(Object.fromEntries(t)))}catch{}}}function P(e=null){if(f)return;const t=e||u;if(!t)return;const o=Math.max(0,Math.floor(window.scrollY||0)),r=w();for(o<=0?(r.delete(t),s.delete(t)):(r.set(t,o),s.set(t,o));r.size>$;){const n=r.keys().next().value;if(n===void 0)break;r.delete(n),s.delete(n)}try{sessionStorage.setItem(h,JSON.stringify(Object.fromEntries(r)))}catch{}}function R(){f||l||(l=setTimeout(()=>{l=null,P()},100))}function V(){if(S+=1,f=!1,L(),u){const e=window.scrollY||0;(e>0||e===0&&T===0)&&P(u)}u=null,x=null,l&&(clearTimeout(l),l=null)}function z(e=b(),t=0){if(!e)return;const o=Math.max(0,Math.floor(Number(t)||0)),r=w();r.set(e,o),s.set(e,o);try{sessionStorage.setItem(h,JSON.stringify(Object.fromEntries(r)))}catch{}}let S=0;function G(e=null){const t=e||b();u=t,x=window.location.hash,T=null;const o=w(),r=o.has(t),n=H(t),i=++S;if(f=n>0,l&&(clearTimeout(l),l=null),!r||n<=0){if(!r){o.set(t,0),s.set(t,0);try{sessionStorage.setItem(h,JSON.stringify(Object.fromEntries(o)))}catch{}}f=!1,window.scrollTo({top:0,left:0,behavior:"instant"});return}try{I(n)}catch(c){throw i===S&&(f=!1),c}const _=Date.now()+3e3;let d=-1,m=0,M=!1;const v=()=>{M=!0};window.addEventListener("wheel",v,{passive:!0}),window.addEventListener("touchstart",v,{passive:!0});const N=()=>{window.removeEventListener("wheel",v),window.removeEventListener("touchstart",v)},g=()=>{N(),i===S&&(f=!1)},Y=()=>{try{E(()=>{if(i!==S||u!==t){N();return}try{if(M){g();return}const c=window.scrollY||0;Math.abs(c-n)>2&&I(n);const O=document.documentElement.scrollHeight||0;Math.abs((window.scrollY||0)-n)<=2&&O===d?m+=1:(m=0,d=O),m>=3||Date.now()>=_?g():setTimeout(Y,30)}catch(c){throw g(),c}})}catch(c){throw g(),c}};Y()}function W(){return y}typeof window<"u"&&window.addEventListener("scroll",()=>{!u||window.location.hash!==x||(T=window.scrollY||0,R())},{passive:!0});export{$ as MAX_SAVED_SCROLL_POSITIONS,h as SCROLL_STORAGE_KEY,V as beginScrollRouteTransition,F as clearSavedScrollPosition,w as getSavedScrollPositions,H as getSavedScrollTargetY,b as getScrollRouteKey,W as isHistoryTraversalNavigation,U as restoreCachedPagesUntilScrollPosition,K as restoreElementScrollPosition,G as restoreScrollPosition,k as saveElementScrollPosition,P as saveScrollPosition,R as scheduleScrollPositionSave,J as scrollActiveScreenToTop,I as scrollWindowTo,z as setSavedScrollPosition};
+import { getCurrentUser, getCurrentTimelineTab } from '../state.js';
+import { scheduleNextFrame } from '../utils/helpers.js';
+
+export const MAX_SAVED_SCROLL_POSITIONS = 50;
+export const SCROLL_STORAGE_KEY = 'nyaitter_scroll_positions';
+
+let activeScrollRouteKey = null;
+let pendingScrollSaveTimer = null;
+let savedScrollMemory = new Map();
+let scrollRestoreInProgress = false;
+let lastObservedScrollY = null;
+let activeScrollHash = null;
+let navigationIsTraversal = false;
+let currentEntrySeq = null;
+let navSeqCounter = 0;
+try {
+    navSeqCounter = Number(sessionStorage.getItem('nyaitter_nav_seq')) || 0;
+} catch (_) {}
+
+// 履歴エントリに連番を付け、今いるエントリと違うエントリへ移ったときだけ
+// 「戻る・進むで戻ってきた」とみなす。ハッシュの代入でも popstate が発火する
+// 環境があるため、popstate では判定しない。
+function updateNavigationKind() {
+    let entrySeq = null;
+    try {
+        const state = window.history.state;
+        if (state && Number.isInteger(state.__nyaitterNavSeq)) {
+            entrySeq = state.__nyaitterNavSeq;
+        }
+    } catch (_) {}
+    if (entrySeq === null) {
+        navSeqCounter += 1;
+        try {
+            sessionStorage.setItem('nyaitter_nav_seq', String(navSeqCounter));
+        } catch (_) {}
+        try {
+            window.history.replaceState(
+                { ...(window.history.state || {}), __nyaitterNavSeq: navSeqCounter },
+                '',
+            );
+            entrySeq = navSeqCounter;
+        } catch (_) {}
+        navigationIsTraversal = false;
+        currentEntrySeq = entrySeq;
+        return;
+    }
+    if (entrySeq > navSeqCounter) {
+        navSeqCounter = entrySeq;
+        try {
+            sessionStorage.setItem('nyaitter_nav_seq', String(navSeqCounter));
+        } catch (_) {}
+    }
+    if (currentEntrySeq === null) {
+        // ページ読み込み直後は、今いるエントリを基準にする。
+        currentEntrySeq = entrySeq;
+        navigationIsTraversal = false;
+        return;
+    }
+    navigationIsTraversal = entrySeq !== currentEntrySeq;
+    currentEntrySeq = entrySeq;
+}
+
+// 現在の画面を一番上までスクロールする。ウィンドウがスクロールしている画面では
+// ウィンドウを、固定レイアウトの画面では画面内のスクロール領域を対象にする。
+export function scrollActiveScreenToTop() {
+    if ((window.scrollY || 0) > 0) {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+    }
+    const screen = document.querySelector('.screen:not(.hidden)');
+    let scroller = null;
+    if (screen) {
+        for (const element of screen.querySelectorAll('*')) {
+            const style = getComputedStyle(element);
+            if (style.overflowY !== 'auto' && style.overflowY !== 'scroll') continue;
+            if (element.scrollHeight <= element.clientHeight + 1) continue;
+            if (!scroller || element.clientHeight > scroller.clientHeight) scroller = element;
+        }
+    }
+    if (scroller) {
+        // column-reverse の領域では、表示上の先頭はスクロール範囲の反対側にある。
+        const reversed = getComputedStyle(scroller).flexDirection === 'column-reverse';
+        scroller.scrollTo({ top: reversed ? -scroller.scrollHeight : 0, behavior: 'smooth' });
+        return;
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+// scrollY is the persisted visual coordinate. Calibrate scrollTo's input
+// coordinate against the browser's measured result instead of assuming they match.
+export function scrollWindowTo(visualY) {
+    const targetY = Math.max(0, Number(visualY) || 0);
+    let inputY = targetY;
+    let lastActualY = null;
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+        window.scrollTo({ top: inputY, left: 0, behavior: 'instant' });
+        const actualY = window.scrollY || 0;
+        if (Math.abs(actualY - targetY) <= 2) return actualY;
+        if (actualY <= 0 || actualY === lastActualY) return actualY;
+        lastActualY = actualY;
+        inputY *= targetY / actualY;
+        if (!Number.isFinite(inputY) || inputY <= 0) return actualY;
+    }
+    return window.scrollY || 0;
+}
+
+export function getScrollRouteKey(hash = window.location.hash || '#', tab = null) {
+    const userScope = getCurrentUser()?.id ?? 'guest';
+    const normalizedHash = (!hash || hash === '#') ? '#' : hash;
+    if (normalizedHash === '#') {
+        const timelineTab = tab || getCurrentTimelineTab() || 'foryou';
+        return `${userScope}:#:${timelineTab}`;
+    }
+    if (normalizedHash === '#dm' && tab) {
+        return `${userScope}:#dm:${tab}`;
+    }
+    const postActivityMatch = normalizedHash.match(/^#\/?post\/(\d+)\/activity(?:\/([^/]+))?/i);
+    if (postActivityMatch) {
+        const currentTab = tab || postActivityMatch[2] || 'quotes';
+        return `${userScope}:#post/${postActivityMatch[1]}/activity:${currentTab}`;
+    }
+    return `${userScope}:${normalizedHash}`;
+}
+
+export function getSavedScrollPositions() {
+    try {
+        const raw = sessionStorage.getItem(SCROLL_STORAGE_KEY);
+        if (!raw) return new Map(savedScrollMemory);
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object') {
+            return new Map(savedScrollMemory);
+        }
+        return new Map(Object.entries(parsed));
+    } catch (_) {
+        return new Map(savedScrollMemory);
+    }
+}
+
+export function getSavedScrollTargetY(routeKey = getScrollRouteKey()) {
+    const positions = getSavedScrollPositions();
+    const value = Number(positions.get(routeKey));
+    if (!Number.isFinite(value) || value <= 0) return 0;
+    return Math.max(0, Math.floor(value));
+}
+
+export function saveElementScrollPosition(element, key) {
+    if (!element || !key) return;
+    const routeKey = `el:${key}`;
+    const currentY = Math.max(0, Math.floor(Math.abs(element.scrollTop || 0)));
+    const positions = getSavedScrollPositions();
+    if (currentY <= 0) {
+        positions.delete(routeKey);
+        savedScrollMemory.delete(routeKey);
+    } else {
+        positions.set(routeKey, currentY);
+        savedScrollMemory.set(routeKey, currentY);
+    }
+    try {
+        sessionStorage.setItem(
+            SCROLL_STORAGE_KEY,
+            JSON.stringify(Object.fromEntries(positions)),
+        );
+    } catch (_) {}
+}
+
+export function restoreElementScrollPosition(element, key) {
+    if (!element || !key) return;
+    const routeKey = `el:${key}`;
+    const targetY = getSavedScrollTargetY(routeKey);
+    if (targetY > 0) {
+        scheduleNextFrame(() => {
+            if (element && element.isConnected) {
+                element.scrollTop = targetY;
+            }
+        });
+    }
+}
+
+export async function restoreCachedPagesUntilScrollPosition(
+    fetchFn,
+    targetY,
+    { maxPages = 20, checkInterval = 32 } = {},
+) {
+    if (typeof fetchFn !== 'function') return;
+    if (!Number.isFinite(targetY) || targetY <= 0) return;
+
+    let pageNumber = 0;
+    while (pageNumber < maxPages) {
+        const currentDocHeight = document.documentElement.scrollHeight || 0;
+        const viewportHeight = window.innerHeight || 0;
+        if (currentDocHeight >= targetY + viewportHeight * 0.5) {
+            break;
+        }
+
+        const result = await fetchFn(pageNumber, { fromCacheOnly: true });
+        if (!result || !result.hasMore || result.count === 0) {
+            break;
+        }
+        pageNumber += 1;
+        await new Promise((resolve) => setTimeout(resolve, checkInterval));
+    }
+
+    // スクロール位置までページを読みだした後、追加で1ページを読み込む
+    try {
+        await fetchFn(pageNumber, { fromCacheOnly: true });
+    } catch (_) {}
+}
+
+export function clearSavedScrollPosition(routeKey = getScrollRouteKey()) {
+    const positions = getSavedScrollPositions();
+    if (!positions.has(routeKey)) return;
+    positions.delete(routeKey);
+    savedScrollMemory.delete(routeKey);
+    try {
+        sessionStorage.setItem(
+            SCROLL_STORAGE_KEY,
+            JSON.stringify(Object.fromEntries(positions)),
+        );
+    } catch (_) {}
+}
+
+export function saveScrollPosition(targetRouteKey = null) {
+    if (scrollRestoreInProgress) return;
+    const routeKey = targetRouteKey || activeScrollRouteKey;
+    if (!routeKey) return;
+    const currentY = Math.max(0, Math.floor(window.scrollY || 0));
+    const positions = getSavedScrollPositions();
+
+    if (currentY <= 0) {
+        positions.delete(routeKey);
+        savedScrollMemory.delete(routeKey);
+    } else {
+        positions.set(routeKey, currentY);
+        savedScrollMemory.set(routeKey, currentY);
+    }
+
+    while (positions.size > MAX_SAVED_SCROLL_POSITIONS) {
+        const oldest = positions.keys().next().value;
+        if (oldest === undefined) break;
+        positions.delete(oldest);
+        savedScrollMemory.delete(oldest);
+    }
+
+    try {
+        sessionStorage.setItem(
+            SCROLL_STORAGE_KEY,
+            JSON.stringify(Object.fromEntries(positions)),
+        );
+    } catch (_) {}
+}
+
+export function scheduleScrollPositionSave() {
+    if (scrollRestoreInProgress) return;
+    if (pendingScrollSaveTimer) return;
+    pendingScrollSaveTimer = setTimeout(() => {
+        pendingScrollSaveTimer = null;
+        saveScrollPosition();
+    }, 100);
+}
+
+export function beginScrollRouteTransition() {
+    scrollRestoreVersion += 1;
+    scrollRestoreInProgress = false;
+    updateNavigationKind();
+    // hashchange runs after the browser may reset scrollY to 0. Do not let
+    // that navigation reset erase the outgoing route's previously saved position.
+    if (activeScrollRouteKey) {
+        const currentY = window.scrollY || 0;
+        if (currentY > 0 || (currentY === 0 && lastObservedScrollY === 0)) {
+            saveScrollPosition(activeScrollRouteKey);
+        }
+    }
+    activeScrollRouteKey = null;
+    activeScrollHash = null;
+    if (pendingScrollSaveTimer) {
+        clearTimeout(pendingScrollSaveTimer);
+        pendingScrollSaveTimer = null;
+    }
+}
+
+export function setSavedScrollPosition(routeKey = getScrollRouteKey(), positionY = 0) {
+    if (!routeKey) return;
+    const targetY = Math.max(0, Math.floor(Number(positionY) || 0));
+    const positions = getSavedScrollPositions();
+    positions.set(routeKey, targetY);
+    savedScrollMemory.set(routeKey, targetY);
+    try {
+        sessionStorage.setItem(
+            SCROLL_STORAGE_KEY,
+            JSON.stringify(Object.fromEntries(positions)),
+        );
+    } catch (_) {}
+}
+
+let scrollRestoreVersion = 0;
+
+export function restoreScrollPosition(targetRouteKey = null) {
+    const routeKey = targetRouteKey || getScrollRouteKey();
+    activeScrollRouteKey = routeKey;
+    activeScrollHash = window.location.hash;
+    lastObservedScrollY = null;
+    const positions = getSavedScrollPositions();
+    const hasSavedValue = positions.has(routeKey);
+    const targetY = getSavedScrollTargetY(routeKey);
+    const version = ++scrollRestoreVersion;
+    scrollRestoreInProgress = targetY > 0;
+    if (pendingScrollSaveTimer) {
+        clearTimeout(pendingScrollSaveTimer);
+        pendingScrollSaveTimer = null;
+    }
+
+    if (!hasSavedValue || targetY <= 0) {
+        if (!hasSavedValue) {
+            // SSに値がないときは0にセットして保存
+            positions.set(routeKey, 0);
+            savedScrollMemory.set(routeKey, 0);
+            try {
+                sessionStorage.setItem(
+                    SCROLL_STORAGE_KEY,
+                    JSON.stringify(Object.fromEntries(positions)),
+                );
+            } catch (_) {}
+        }
+        scrollRestoreInProgress = false;
+        window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+        return;
+    }
+
+    // まず同期で即時適用を試行
+    try {
+        scrollWindowTo(targetY);
+    } catch (error) {
+        if (version === scrollRestoreVersion) scrollRestoreInProgress = false;
+        throw error;
+    }
+
+    // 描画遅延や画像の読み込み・高さ変動に備えて追従する。固定回数で打ち切ると、
+    // 高さが後から伸びた際にブラウザのスクロールアンカリングでずれた位置が
+    // そのまま保存されてしまうため、高さと位置が安定するまで適用し直す。
+    // 追従中は scrollRestoreInProgress が立ち、ずれた値の保存も抑止される。
+    const followDeadline = Date.now() + 3000;
+    let lastHeight = -1;
+    let stableChecks = 0;
+    let userInterrupted = false;
+    const markUserInterrupt = () => { userInterrupted = true; };
+    window.addEventListener('wheel', markUserInterrupt, { passive: true });
+    window.addEventListener('touchstart', markUserInterrupt, { passive: true });
+    const removeInterruptListeners = () => {
+        window.removeEventListener('wheel', markUserInterrupt);
+        window.removeEventListener('touchstart', markUserInterrupt);
+    };
+    const finishFollowUp = () => {
+        removeInterruptListeners();
+        if (version === scrollRestoreVersion) scrollRestoreInProgress = false;
+    };
+    const tryScroll = () => {
+        try {
+            scheduleNextFrame(() => {
+                if (version !== scrollRestoreVersion || activeScrollRouteKey !== routeKey) {
+                    removeInterruptListeners();
+                    return;
+                }
+                try {
+                    if (userInterrupted) {
+                        finishFollowUp();
+                        return;
+                    }
+                    const currentY = window.scrollY || 0;
+                    if (Math.abs(currentY - targetY) > 2) {
+                        scrollWindowTo(targetY);
+                    }
+                    const height = document.documentElement.scrollHeight || 0;
+                    const settled = Math.abs((window.scrollY || 0) - targetY) <= 2;
+                    if (settled && height === lastHeight) {
+                        stableChecks += 1;
+                    } else {
+                        stableChecks = 0;
+                        lastHeight = height;
+                    }
+                    if (stableChecks >= 3 || Date.now() >= followDeadline) {
+                        finishFollowUp();
+                    } else {
+                        setTimeout(tryScroll, 30);
+                    }
+                } catch (error) {
+                    finishFollowUp();
+                    throw error;
+                }
+            });
+        } catch (error) {
+            finishFollowUp();
+            throw error;
+        }
+    };
+
+    tryScroll();
+}
+
+export function isHistoryTraversalNavigation() {
+    return navigationIsTraversal;
+}
+
+// ユーザーがスクロールした際にリアルタイムで最新位置をデバウンス保存
+if (typeof window !== 'undefined') {
+    window.addEventListener(
+        'scroll',
+        () => {
+            // A hash navigation can reset scroll before the router runs.
+            // That event belongs to neither the outgoing route nor its save timer.
+            if (!activeScrollRouteKey || window.location.hash !== activeScrollHash) return;
+            lastObservedScrollY = window.scrollY || 0;
+            scheduleScrollPositionSave();
+        },
+        { passive: true },
+    );
+}

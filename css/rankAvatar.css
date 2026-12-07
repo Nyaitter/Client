@@ -1,1 +1,178 @@
-.rank-avatar-wrap{position:relative;display:inline-flex;line-height:0}.rank-avatar-layer{position:absolute;inset:0;display:block;pointer-events:none}.presence-indicator{position:absolute;right:-2px;bottom:-2px;width:calc(38% + 2px);height:calc(38% + 2px);min-width:16px;min-height:16px;max-width:28px;max-height:28px;box-sizing:border-box;pointer-events:none;background:transparent;border:1px solid transparent;border-radius:999px;transition:width .18s ease-out,background-color .18s ease-out,border-color .18s ease-out}.presence-indicator-head{position:absolute;inset:0;display:block;pointer-events:none}.presence-indicator-text{display:none}.presence-indicator.expanded{display:flex;align-items:center;gap:8px;max-width:calc(100vw - 16px);max-height:none;padding:0 14px 0 3px;border:1px solid var(--border-color, #888888);border-radius:999px;color:var(--text-color, #333333);background:var(--main-bg-color, #ffffff);overflow:hidden;pointer-events:auto;touch-action:manipulation;z-index:30;transition:width .18s ease-out,background-color .18s ease-out,border-color .18s ease-out}.presence-indicator.expanded.flipped{flex-direction:row-reverse;padding:0 3px 0 14px}.presence-indicator.switching{overflow:visible}.presence-indicator.expanded .presence-indicator-head{position:relative;inset:auto;flex:none;height:100%;aspect-ratio:1 / 1}.presence-indicator.expanded .presence-indicator-text{display:block;font:13px/1.2 sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.presence-indicator.switching .presence-indicator-text{overflow:visible;text-overflow:clip}.presence-indicator.no-anim{transition:none}.presence-ring{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}.presence-ring-line{fill:none;stroke:currentColor;stroke-width:2.5px;pointer-events:none}.presence-indicator.has-dot .presence-ring-line{fill:var(--main-bg-color, #ffffff)}.presence-ring-hit{fill:transparent;stroke:none;pointer-events:all;cursor:help;outline:none;touch-action:manipulation}.presence-dot{position:absolute;left:50%;top:50%;width:80%;height:80%;transform:translate(-50%,-50%);border-radius:50%;border:1px solid var(--main-bg-color, #ffffff);box-sizing:border-box;background:#80848e;pointer-events:auto;cursor:help;outline:none;touch-action:manipulation}.presence-dot[data-state=online]{background:#3ba55d}.presence-dot[data-state=afk]{background:#eab308}.presence-dot[data-state=offline],.presence-dot[data-state=private]{background:#80848e}.presence-dot[data-state=dnd]{background:#ed4245}.presence-indicator:focus-within .presence-ring-line{stroke-width:4px}.presence-dot:focus-visible{box-shadow:0 0 0 2px var(--main-bg-color, #ffffff),0 0 0 4px CanvasText}@media(forced-colors:active){.presence-ring-line{stroke:CanvasText}.presence-dot{border-color:Canvas}.presence-indicator.expanded{border-color:CanvasText}}
+.rank-avatar-wrap {
+    position: relative;
+    display: inline-flex;
+    line-height: 0;
+}
+
+.rank-avatar-layer {
+    position: absolute;
+    inset: 0;
+    display: block;
+    pointer-events: none;
+}
+
+.presence-indicator {
+    position: absolute;
+    right: -2px;
+    bottom: -2px;
+    width: calc(38% + 2px);
+    height: calc(38% + 2px);
+    min-width: 16px;
+    min-height: 16px;
+    max-width: 28px;
+    max-height: 28px;
+    box-sizing: border-box;
+    pointer-events: none;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    transition: width 0.18s ease-out, background-color 0.18s ease-out, border-color 0.18s ease-out;
+}
+
+.presence-indicator-head {
+    position: absolute;
+    inset: 0;
+    display: block;
+    pointer-events: none;
+}
+
+.presence-indicator-text {
+    display: none;
+}
+
+.presence-indicator.expanded {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    max-width: calc(100vw - 16px);
+    max-height: none;
+    padding: 0 14px 0 3px;
+    border: 1px solid var(--border-color, #888888);
+    border-radius: 999px;
+    color: var(--text-color, #333333);
+    background: var(--main-bg-color, #ffffff);
+    overflow: hidden;
+    pointer-events: auto;
+    touch-action: manipulation;
+    z-index: 30;
+    transition: width 0.18s ease-out, background-color 0.18s ease-out, border-color 0.18s ease-out;
+}
+
+.presence-indicator.expanded.flipped {
+    flex-direction: row-reverse;
+    padding: 0 3px 0 14px;
+}
+
+.presence-indicator.switching {
+    overflow: visible;
+}
+
+.presence-indicator.expanded .presence-indicator-head {
+    position: relative;
+    inset: auto;
+    flex: none;
+    height: 100%;
+    aspect-ratio: 1 / 1;
+}
+
+.presence-indicator.expanded .presence-indicator-text {
+    display: block;
+    font: 13px/1.2 sans-serif;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.presence-indicator.switching .presence-indicator-text {
+    overflow: visible;
+    text-overflow: clip;
+}
+
+.presence-indicator.no-anim {
+    transition: none;
+}
+
+.presence-ring {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    pointer-events: none;
+}
+
+.presence-ring-line {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.5px;
+    pointer-events: none;
+}
+
+.presence-indicator.has-dot .presence-ring-line {
+    fill: var(--main-bg-color, #ffffff);
+}
+
+.presence-ring-hit {
+    fill: transparent;
+    stroke: none;
+    pointer-events: all;
+    cursor: help;
+    outline: none;
+    touch-action: manipulation;
+}
+
+.presence-dot {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 80%;
+    height: 80%;
+    transform: translate(-50%, -50%);
+    border-radius: 50%;
+    border: 1px solid var(--main-bg-color, #ffffff);
+    box-sizing: border-box;
+    background: #80848e;
+    pointer-events: auto;
+    cursor: help;
+    outline: none;
+    touch-action: manipulation;
+}
+
+.presence-dot[data-state="online"] {
+    background: #3ba55d;
+}
+
+.presence-dot[data-state="afk"] {
+    background: #eab308;
+}
+
+.presence-dot[data-state="offline"],
+.presence-dot[data-state="private"] {
+    background: #80848e;
+}
+
+.presence-dot[data-state="dnd"] {
+    background: #ed4245;
+}
+
+.presence-indicator:focus-within .presence-ring-line {
+    stroke-width: 4px;
+}
+
+.presence-dot:focus-visible {
+    box-shadow: 0 0 0 2px var(--main-bg-color, #ffffff), 0 0 0 4px CanvasText;
+}
+
+@media (forced-colors: active) {
+    .presence-ring-line {
+        stroke: CanvasText;
+    }
+
+    .presence-dot {
+        border-color: Canvas;
+    }
+
+    .presence-indicator.expanded {
+        border-color: CanvasText;
+    }
+}

@@ -1,23 +1,341 @@
-import{ICONS as _}from"../icons.js";import{escapeHTML as r,showAppConfirm as J}from"../utils/helpers.js";import{positionElementRelativeToAnchor as W}from"../utils/viewport.js";import{t as b}from"./i18n.js";import{customEmojiFormats as g,customEmojiIds as C,customEmojiPromise as F,customEmojiSet as R,getEmoji as D,nEmojiIdSet as G}from"./nyarkdown.js";import{getRecentEmojiValues as P,pushRecentEmojiValue as K,getPickerSetIds as k,removePickerSet as Q,lookupHubEmojiSets as Y,getCachedHubEmojiSets as B,hubEmojiFileUrl as L}from"./hub.js";import{svgEmojiAttr as N}from"./svgEmoji.js";const tt=new URL("../../emoji/",import.meta.url);function $(l){return`${tt.href}${encodeURIComponent(l)}.${g.get(l)||"svg"}`}function et(l){if(typeof l!="string")return null;const m=/^_([A-Za-z0-9_-]{1,80})_$/.exec(l);if(m&&R.has(m[1]))return{url:$(m[1]),name:m[1],format:g.get(m[1])||"svg"};const c=/^_([A-Za-z0-9_-]{1,40}):([A-Za-z0-9_-]{1,40})_$/.exec(l);if(c){const p=B().find(f=>f.id===c[1]),d=p?.emojis?.find(f=>f.id===c[2]);if(p&&d)return{url:L(p.id,d.id),name:d.name||d.id,format:String(d.format||"").toLowerCase()}}return null}function w(l,m,c,p){return`<button type="button" class="emoji-panel-item" data-value="${r(l)}" title="${r(c)}" aria-label="${r(c)}"><img src="${r(m)}" alt="${r(c)}"${N(p)} loading="lazy"></button>`}async function lt({onEmojiSelect:l=()=>{},onClickOutside:m=()=>{},triggerButton:c=null}={}){const p=P().map(t=>/^_([A-Za-z0-9_-]{1,40}):/.exec(t)?.[1]).filter(Boolean),d=[...new Set([...k(),...p])],[f]=await Promise.all([F,d.length>0?Y(d).catch(()=>[]):Promise.resolve([])]),z=new Map((Array.isArray(f)?f:[]).map(t=>[String(t?.id||""),String(t?.name||t?.id||"")])),y=()=>P().map(t=>{const e=et(t);return e?w(t,e.url,e.name,e.format):""}).join(""),s=document.createElement("div");s.id="emoji-picker",s.className="emoji-panel",s.style.position="absolute",s.style.zIndex="1000";let h=[],j=null;const U=t=>{if(t==="recent")return`<span class="emoji-panel-tab-icon">${_.clock}</span><span>${b("emoji.recent")}</span>`;if(t==="nemoji")return`<img class="emoji-panel-tab-thumb" src="${r($("nyaitter"))}" alt=""><span>NEmoji</span>`;if(t==="nxemoji")return`<img class="emoji-panel-tab-thumb" src="${r($("nyax"))}" alt=""><span>NXEmoji</span>`;const e=h.find(n=>`set-${n.id}`===t);if(!e)return"";const o=e.emojis?.[0];return`${o?`<img class="emoji-panel-tab-thumb" src="${r(L(e.id,o.id))}" alt=""${N(o.format)}>`:""}<span class="emoji-panel-tab-label">${r(e.name)}</span>`},Z=t=>{if(t==="recent")return`
+import { ICONS } from '../icons.js';
+import { escapeHTML, showAppConfirm } from '../utils/helpers.js';
+import { positionElementRelativeToAnchor } from '../utils/viewport.js';
+import { t } from './i18n.js';
+import {
+    customEmojiFormats,
+    customEmojiIds,
+    customEmojiPromise,
+    customEmojiSet,
+    getEmoji,
+    nEmojiIdSet,
+} from './nyarkdown.js';
+import {
+    getRecentEmojiValues,
+    pushRecentEmojiValue,
+    getPickerSetIds,
+    removePickerSet,
+    lookupHubEmojiSets,
+    getCachedHubEmojiSets,
+    hubEmojiFileUrl,
+} from './hub.js';
+import { svgEmojiAttr } from './svgEmoji.js';
+
+export {
+    customEmojiFormats,
+    customEmojiIds,
+    customEmojiPromise,
+    customEmojiSet,
+    getEmoji,
+};
+
+// ルート直下絶対パスではなく、このモジュール (js/modules/) からの相対で解決する。
+// 配信ベース配下 (任意のリバースプロキシ接頭辞) でも壊れない。
+const EMOJI_BASE_URL = new URL('../../emoji/', import.meta.url);
+
+function nyaitterEmojiUrl(id) {
+    return `${EMOJI_BASE_URL.href}${encodeURIComponent(id)}.${customEmojiFormats.get(id) || 'svg'}`;
+}
+
+function resolveEmojiImage(value) {
+    if (typeof value !== 'string') return null;
+    const builtIn = /^_([A-Za-z0-9_-]{1,80})_$/.exec(value);
+    if (builtIn && customEmojiSet.has(builtIn[1])) {
+        return {
+            url: nyaitterEmojiUrl(builtIn[1]),
+            name: builtIn[1],
+            format: customEmojiFormats.get(builtIn[1]) || 'svg',
+        };
+    }
+    const hub = /^_([A-Za-z0-9_-]{1,40}):([A-Za-z0-9_-]{1,40})_$/.exec(value);
+    if (hub) {
+        const set = getCachedHubEmojiSets().find((entry) => entry.id === hub[1]);
+        const emoji = set?.emojis?.find((entry) => entry.id === hub[2]);
+        if (set && emoji) {
+            return {
+                url: hubEmojiFileUrl(set.id, emoji.id),
+                name: emoji.name || emoji.id,
+                format: String(emoji.format || '').toLowerCase(),
+            };
+        }
+    }
+    return null;
+}
+
+function emojiButtonHtml(value, url, name, format) {
+    return `<button type="button" class="emoji-panel-item" data-value="${escapeHTML(value)}" title="${escapeHTML(name)}" aria-label="${escapeHTML(name)}"><img src="${escapeHTML(url)}" alt="${escapeHTML(name)}"${svgEmojiAttr(format)} loading="lazy"></button>`;
+}
+
+export async function emoji_picker_create({
+    onEmojiSelect = () => {},
+    onClickOutside = () => {},
+    triggerButton = null,
+} = {}) {
+    const recentSetIds = getRecentEmojiValues()
+        .map((value) => /^_([A-Za-z0-9_-]{1,40}):/.exec(value)?.[1])
+        .filter(Boolean);
+    const wantedSetIds = [...new Set([...getPickerSetIds(), ...recentSetIds])];
+    const [emojiList] = await Promise.all([
+        customEmojiPromise,
+        wantedSetIds.length > 0 ? lookupHubEmojiSets(wantedSetIds).catch(() => []) : Promise.resolve([]),
+    ]);
+    const nameById = new Map(
+        (Array.isArray(emojiList) ? emojiList : []).map((emoji) => [
+            String(emoji?.id || ''),
+            String(emoji?.name || emoji?.id || ''),
+        ]),
+    );
+    const buildRecentItems = () => getRecentEmojiValues()
+        .map((value) => {
+            const image = resolveEmojiImage(value);
+            return image ? emojiButtonHtml(value, image.url, image.name, image.format) : '';
+        })
+        .join('');
+
+    const picker = document.createElement('div');
+    picker.id = 'emoji-picker';
+    picker.className = 'emoji-panel';
+    picker.style.position = 'absolute';
+    picker.style.zIndex = '1000';
+
+    let pickerSets = [];
+    let activeTab = null;
+
+    const tabInnerHtml = (key) => {
+        if (key === 'recent') {
+            return `<span class="emoji-panel-tab-icon">${ICONS.clock}</span><span>${t('emoji.recent')}</span>`;
+        }
+        if (key === 'nemoji') {
+            return `<img class="emoji-panel-tab-thumb" src="${escapeHTML(nyaitterEmojiUrl('nyaitter'))}" alt=""><span>NEmoji</span>`;
+        }
+        if (key === 'nxemoji') {
+            return `<img class="emoji-panel-tab-thumb" src="${escapeHTML(nyaitterEmojiUrl('nyax'))}" alt=""><span>NXEmoji</span>`;
+        }
+        const set = pickerSets.find((entry) => `set-${entry.id}` === key);
+        if (!set) return '';
+        const first = set.emojis?.[0];
+        return `${first ? `<img class="emoji-panel-tab-thumb" src="${escapeHTML(hubEmojiFileUrl(set.id, first.id))}" alt=""${svgEmojiAttr(first.format)}>` : ''}<span class="emoji-panel-tab-label">${escapeHTML(set.name)}</span>`;
+    };
+
+    const sectionHtml = (key) => {
+        if (key === 'recent') {
+            return `
             <section class="emoji-panel-section" data-section="recent">
-                <h3 class="emoji-panel-section-title">${b("emoji.recent")}</h3>
-                <div class="emoji-panel-grid">${y()}</div>
-            </section>`;if(t==="nemoji"||t==="nxemoji"){const o=t==="nemoji",n=o?"NEmoji":"NXEmoji",i=C.filter(a=>G.has(a)===o);return`
-            <section class="emoji-panel-section" data-section="${t}">
-                <h3 class="emoji-panel-section-title">${n}</h3>
-                <div class="emoji-panel-grid">${i.map(a=>w(`_${a}_`,$(a),z.get(a)||a,g.get(a)||"svg")).join("")}</div>
-            </section>`}const e=h.find(o=>`set-${o.id}`===t);return e?`
-            <section class="emoji-panel-section" data-section="set-${r(e.id)}">
+                <h3 class="emoji-panel-section-title">${t('emoji.recent')}</h3>
+                <div class="emoji-panel-grid">${buildRecentItems()}</div>
+            </section>`;
+        }
+        if (key === 'nemoji' || key === 'nxemoji') {
+            const isNEmoji = key === 'nemoji';
+            const label = isNEmoji ? 'NEmoji' : 'NXEmoji';
+            const ids = customEmojiIds.filter((id) => nEmojiIdSet.has(id) === isNEmoji);
+            return `
+            <section class="emoji-panel-section" data-section="${key}">
+                <h3 class="emoji-panel-section-title">${label}</h3>
+                <div class="emoji-panel-grid">${ids
+                    .map((id) => emojiButtonHtml(`_${id}_`, nyaitterEmojiUrl(id), nameById.get(id) || id, customEmojiFormats.get(id) || 'svg'))
+                    .join('')}</div>
+            </section>`;
+        }
+        const set = pickerSets.find((entry) => `set-${entry.id}` === key);
+        if (!set) return '';
+        return `
+            <section class="emoji-panel-section" data-section="set-${escapeHTML(set.id)}">
                 <div class="emoji-panel-section-header">
-                    <h3 class="emoji-panel-section-title">${r(e.name)}</h3>
-                    <button type="button" class="emoji-panel-set-remove" data-remove-picker-set="${r(e.id)}" aria-label="${b("hub.picker_remove")}">${_.trash}</button>
+                    <h3 class="emoji-panel-section-title">${escapeHTML(set.name)}</h3>
+                    <button type="button" class="emoji-panel-set-remove" data-remove-picker-set="${escapeHTML(set.id)}" aria-label="${t('hub.picker_remove')}">${ICONS.trash}</button>
                 </div>
-                <div class="emoji-panel-grid">${(e.emojis||[]).map(o=>w(`_${e.id}:${o.id}_`,L(e.id,o.id),o.name||o.id,String(o.format||"").toLowerCase())).join("")}</div>
-            </section>`:""},x=t=>{j=t,s.querySelectorAll("[data-picker-tab]").forEach(e=>{const o=e.dataset.pickerTab===t;e.classList.toggle("active",o),e.classList.toggle("is-active",o),e.setAttribute("aria-selected",o?"true":"false")})};let u=null;const v=()=>{if(u)return;const t=s.querySelector(".emoji-panel-body");if(!t||!s.isConnected||t.clientHeight===0)return;const e=[...t.querySelectorAll(".emoji-panel-section")];if(!e.length)return;const o=t.getBoundingClientRect().top;let n=e[0].dataset.section;for(const i of e)i.getBoundingClientRect().top-o<=8&&(n=i.dataset.section);t.scrollTop>0&&t.scrollTop+t.clientHeight>=t.scrollHeight-2&&(n=e[e.length-1].dataset.section),n&&x(n)},I=t=>{let e=0,o=t;for(;o;)e+=o.offsetTop,o=o.offsetParent;return e},S=(t,e)=>{const o=Math.max(0,t.scrollHeight-t.clientHeight),n=I(e)-I(t)-t.clientTop;return Math.min(Math.max(0,n),o)},E=()=>{u&&(cancelAnimationFrame(u.frame),u=null)},O=()=>{u||v()},A=()=>{u&&(E(),v())},V=t=>{const e=s.querySelector(".emoji-panel-body"),o=e?[...e.querySelectorAll(".emoji-panel-section")].find(a=>a.dataset.section===t):null;if(!e||!o)return;if(x(t),E(),Math.abs(e.scrollTop-S(e,o))<=1){e.scrollTop=S(e,o);return}const n={frame:0,start:performance.now(),last:performance.now()};u=n;const i=a=>{if(u!==n)return;const X=Math.min(50,Math.max(1,a-n.last));n.last=a;const H=S(e,o),q=H-e.scrollTop;if(Math.abs(q)<=1||a-n.start>1500){e.scrollTop=H,u=null;return}e.scrollTop+=q*(1-Math.exp(-X/60)),n.frame=requestAnimationFrame(i)};n.frame=requestAnimationFrame(i)},T=()=>{const t=s.querySelector(".emoji-panel-body")?.scrollTop||0,e=k();h=B().filter(i=>e.includes(i.id));const o=[];y()&&o.push("recent"),o.push("nemoji"),o.push("nxemoji");for(const i of h)o.push(`set-${i.id}`);o.includes(j)||(j=o[0]),s.innerHTML=`
+                <div class="emoji-panel-grid">${(set.emojis || [])
+                    .map((emoji) => emojiButtonHtml(
+                        `_${set.id}:${emoji.id}_`,
+                        hubEmojiFileUrl(set.id, emoji.id),
+                        emoji.name || emoji.id,
+                        String(emoji.format || '').toLowerCase(),
+                    ))
+                    .join('')}</div>
+            </section>`;
+    };
+
+    const setActiveTab = (key) => {
+        activeTab = key;
+        picker.querySelectorAll('[data-picker-tab]').forEach((tab) => {
+            const isActive = tab.dataset.pickerTab === key;
+            tab.classList.toggle('active', isActive);
+            tab.classList.toggle('is-active', isActive);
+            tab.setAttribute('aria-selected', isActive ? 'true' : 'false');
+        });
+    };
+
+    let scrollAnimation = null;
+
+    const updateActiveFromScroll = () => {
+        if (scrollAnimation) return;
+        const body = picker.querySelector('.emoji-panel-body');
+        if (!body || !picker.isConnected || body.clientHeight === 0) return;
+        const sections = [...body.querySelectorAll('.emoji-panel-section')];
+        if (!sections.length) return;
+        const bodyTop = body.getBoundingClientRect().top;
+        let current = sections[0].dataset.section;
+        for (const section of sections) {
+            if (section.getBoundingClientRect().top - bodyTop <= 8) {
+                current = section.dataset.section;
+            }
+        }
+        if (body.scrollTop > 0 && body.scrollTop + body.clientHeight >= body.scrollHeight - 2) {
+            current = sections[sections.length - 1].dataset.section;
+        }
+        if (current) setActiveTab(current);
+    };
+
+    // offsetTop はズームの影響を受けないレイアウト座標で、scrollTop と同じ系になる。
+    const offsetTopFromRoot = (el) => {
+        let top = 0;
+        let node = el;
+        while (node) {
+            top += node.offsetTop;
+            node = node.offsetParent;
+        }
+        return top;
+    };
+
+    const sectionScrollTarget = (body, section) => {
+        const maxScroll = Math.max(0, body.scrollHeight - body.clientHeight);
+        const top = offsetTopFromRoot(section) - offsetTopFromRoot(body) - body.clientTop;
+        return Math.min(Math.max(0, top), maxScroll);
+    };
+
+    const stopScrollAnimation = () => {
+        if (!scrollAnimation) return;
+        cancelAnimationFrame(scrollAnimation.frame);
+        scrollAnimation = null;
+    };
+
+    const handleBodyScroll = () => {
+        if (scrollAnimation) return;
+        updateActiveFromScroll();
+    };
+
+    const cancelScrollAnimation = () => {
+        if (!scrollAnimation) return;
+        stopScrollAnimation();
+        updateActiveFromScroll();
+    };
+
+    const scrollToSection = (key) => {
+        const body = picker.querySelector('.emoji-panel-body');
+        const section = body
+            ? [...body.querySelectorAll('.emoji-panel-section')].find((entry) => entry.dataset.section === key)
+            : null;
+        if (!body || !section) return;
+        setActiveTab(key);
+        stopScrollAnimation();
+        if (Math.abs(body.scrollTop - sectionScrollTarget(body, section)) <= 1) {
+            body.scrollTop = sectionScrollTarget(body, section);
+            return;
+        }
+        const animation = { frame: 0, start: performance.now(), last: performance.now() };
+        scrollAnimation = animation;
+        const step = (now) => {
+            if (scrollAnimation !== animation) return;
+            const dt = Math.min(50, Math.max(1, now - animation.last));
+            animation.last = now;
+            // 目標は毎フレーム取り直し、途中のレイアウト変化を同じ動きの中で吸収する。
+            const target = sectionScrollTarget(body, section);
+            const remaining = target - body.scrollTop;
+            if (Math.abs(remaining) <= 1 || now - animation.start > 1500) {
+                body.scrollTop = target;
+                scrollAnimation = null;
+                return;
+            }
+            body.scrollTop += remaining * (1 - Math.exp(-dt / 60));
+            animation.frame = requestAnimationFrame(step);
+        };
+        animation.frame = requestAnimationFrame(step);
+    };
+
+    const renderPicker = () => {
+        const scrollTop = picker.querySelector('.emoji-panel-body')?.scrollTop || 0;
+        const pickerSetIds = getPickerSetIds();
+        pickerSets = getCachedHubEmojiSets().filter((set) => pickerSetIds.includes(set.id));
+        const keys = [];
+        if (buildRecentItems()) keys.push('recent');
+        keys.push('nemoji');
+        keys.push('nxemoji');
+        for (const set of pickerSets) keys.push(`set-${set.id}`);
+        if (!keys.includes(activeTab)) activeTab = keys[0];
+        picker.innerHTML = `
         <div class="emoji-panel-header">
-            <div class="emoji-panel-tabs nui-tabs" role="tablist" data-nui="tabs">${o.map(i=>`
-                <button type="button" class="tab-button nui-tab ${i.startsWith("set-")?"emoji-panel-tab-set ":""}${i===j?"active is-active":""}" data-picker-tab="${r(i)}" role="tab" aria-selected="${i===j}">${U(i)}</button>`).join("")}
+            <div class="emoji-panel-tabs nui-tabs" role="tablist" data-nui="tabs">${keys.map((key) => `
+                <button type="button" class="tab-button nui-tab ${key.startsWith('set-') ? 'emoji-panel-tab-set ' : ''}${key === activeTab ? 'active is-active' : ''}" data-picker-tab="${escapeHTML(key)}" role="tab" aria-selected="${key === activeTab}">${tabInnerHtml(key)}</button>`).join('')}
             </div>
-            <button type="button" class="emoji-panel-add" aria-label="${b("hub.title")}">${_.plus}</button>
+            <button type="button" class="emoji-panel-add" aria-label="${t('hub.title')}">${ICONS.plus}</button>
         </div>
-        <div class="emoji-panel-body">${o.map(i=>Z(i)).join("")}</div>`;const n=s.querySelector(".emoji-panel-body");n&&(E(),n.scrollTop=t,n.addEventListener("scroll",O,{passive:!0}),n.addEventListener("pointerdown",A),n.addEventListener("wheel",A,{passive:!0}),n.addEventListener("touchstart",A,{passive:!0})),v()};T(),s.addEventListener("click",async t=>{if(t.target.closest(".emoji-panel-add")){window.location.hash="#hub",m(t);return}const o=t.target.closest("[data-remove-picker-set]");if(o){const a=o.dataset.removePickerSet;await J(b("hub.picker_remove_confirm"))&&(Q(a),T());return}const n=t.target.closest("[data-picker-tab]");if(n){V(n.dataset.pickerTab);return}const i=t.target.closest(".emoji-panel-item");if(i){const a=i.dataset.value||"";if(!a)return;K(a),T(),l(a)}});const M=t=>{if(!s.isConnected){document.removeEventListener("pointerdown",M,!0);return}s.classList.contains("hidden")||s.contains(t.target)||c&&c.contains(t.target)||t.target.closest?.("#app-dialog-modal")||m(t)};if(document.addEventListener("pointerdown",M,!0),c){const t=()=>{!s.isConnected||s.classList.contains("hidden")||W(s,c,{placement:"top-start",gap:6,useFixed:!0})};requestAnimationFrame(t),new MutationObserver(t).observe(s,{attributes:!0,attributeFilter:["class"]})}return s}export{g as customEmojiFormats,C as customEmojiIds,F as customEmojiPromise,R as customEmojiSet,lt as emoji_picker_create,D as getEmoji};
+        <div class="emoji-panel-body">${keys.map((key) => sectionHtml(key)).join('')}</div>`;
+        const body = picker.querySelector('.emoji-panel-body');
+        if (body) {
+            stopScrollAnimation();
+            body.scrollTop = scrollTop;
+            body.addEventListener('scroll', handleBodyScroll, { passive: true });
+            body.addEventListener('pointerdown', cancelScrollAnimation);
+            body.addEventListener('wheel', cancelScrollAnimation, { passive: true });
+            body.addEventListener('touchstart', cancelScrollAnimation, { passive: true });
+        }
+        updateActiveFromScroll();
+    };
+    renderPicker();
+
+    picker.addEventListener('click', async (event) => {
+        const addButton = event.target.closest('.emoji-panel-add');
+        if (addButton) {
+            window.location.hash = '#hub';
+            onClickOutside(event);
+            return;
+        }
+        const removeButton = event.target.closest('[data-remove-picker-set]');
+        if (removeButton) {
+            const setId = removeButton.dataset.removePickerSet;
+            if (await showAppConfirm(t('hub.picker_remove_confirm'))) {
+                removePickerSet(setId);
+                renderPicker();
+            }
+            return;
+        }
+        const tab = event.target.closest('[data-picker-tab]');
+        if (tab) {
+            scrollToSection(tab.dataset.pickerTab);
+            return;
+        }
+        const item = event.target.closest('.emoji-panel-item');
+        if (item) {
+            const value = item.dataset.value || '';
+            if (!value) return;
+            pushRecentEmojiValue(value);
+            renderPicker();
+            onEmojiSelect(value);
+        }
+    });
+
+    const handleOutsidePointer = (event) => {
+        if (!picker.isConnected) {
+            document.removeEventListener('pointerdown', handleOutsidePointer, true);
+            return;
+        }
+        if (picker.classList.contains('hidden')) return;
+        if (picker.contains(event.target)) return;
+        if (triggerButton && triggerButton.contains(event.target)) return;
+        if (event.target.closest?.('#app-dialog-modal')) return;
+        onClickOutside(event);
+    };
+    document.addEventListener('pointerdown', handleOutsidePointer, true);
+
+    if (triggerButton) {
+        const reposition = () => {
+            if (!picker.isConnected || picker.classList.contains('hidden')) return;
+            positionElementRelativeToAnchor(picker, triggerButton, { placement: 'top-start', gap: 6, useFixed: true });
+        };
+        requestAnimationFrame(reposition);
+        new MutationObserver(reposition).observe(picker, { attributes: true, attributeFilter: ['class'] });
+    }
+
+    return picker;
+}

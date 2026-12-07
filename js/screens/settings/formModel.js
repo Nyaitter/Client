@@ -1,1 +1,59 @@
-import{getCustomColorsFromInputs as r,normalizeColorTheme as c}from"../../modules/theme.js";import{normalizePostTimestampFormat as u,normalizeToastDurationSeconds as d}from"../../utils/helpers.js";import{normalizeDmInvitation as y,normalizeLargePostDisplay as g,normalizePostActionLayout as p}from"./config.js";function k(e,t={}){const o=e.querySelector("#setting-ng-words"),l={...t.display_ranks||{}};e.querySelectorAll("[data-display-rank-setting]").forEach(a=>{l[a.dataset.displayRankSetting]=JSON.parse(a.value)});const s=e.querySelector("[data-badge-shown-list]"),n=s?.dataset.badgeMode,i=!s||!n?t.display_group_badges:n==="custom"?[...s.querySelectorAll(":scope > [data-badge-id]")].map(a=>JSON.parse(a.dataset.badgeId)):null;return{name:e.querySelector("#setting-username")?.value.trim(),me:e.querySelector("#setting-me")?.value.trim(),handle_id:e.querySelector("#setting-handle-id")?.value.trim(),settings:{...t,show_ranks:e.querySelector("#setting-show-ranks")?.checked??t.show_ranks!==!1,presence_status:["online","afk","dnd","private"].includes(e.querySelector("#setting-presence-status")?.value)?e.querySelector("#setting-presence-status").value:t.presence_status||"online",presence_text:e.querySelector("#setting-presence-text")?.value??(t.presence_text||""),display_ranks:l,display_group_badges:i,lock:e.querySelector("#setting-lock")?.checked||!1,show_like:e.querySelector("#setting-show-like")?.checked||!1,show_follow:e.querySelector("#setting-show-follow")?.checked||!1,show_follower:e.querySelector("#setting-show-follower")?.checked??!0,show_star:e.querySelector("#setting-show-star")?.checked||!1,reject_unknown_login:e.querySelector("#setting-reject-unknown-login")?.checked??!1,dm_invitation:y(e.querySelector("#setting-dm-invitation")?.value),large_post_display:g(e.querySelector("#setting-large-post-display")?.value),post_action_layout:p(e.querySelector("#setting-post-action-layout")?.value),toast_duration:d(e.querySelector("#setting-toast-duration")?.value,t.toast_duration),post_timestamp_format:u(e.querySelector("#setting-post-timestamp-format")?.value),emoji:e.querySelector("#setting-emoji-kind")?.value||"twemoji",content_editor:e.querySelector("#setting-content-editor")?.value==="nyaitter"?"nyaitter":"textarea",data_saver:e.querySelector("#setting-data-saver")?.checked||!1,auto_translate:e.querySelector("#setting-auto-translate")?.checked??t.auto_translate!==!1,show_community_notes:e.querySelector("#setting-show-community-notes")?.checked??t.show_community_notes!==!1,theme:e.querySelector("#setting-theme")?.value||"light",color_theme:c(e.querySelector("#setting-color-theme")?.value),custom_colors:r(e),ng_words:o?(o.value||"").split(/[\n,]+/).map(a=>a.trim()).filter(Boolean):t.ng_words||[]}}}export{k as readSettingsForm};
+import { getCustomColorsFromInputs, normalizeColorTheme } from '../../modules/theme.js';
+import { normalizePostTimestampFormat, normalizeToastDurationSeconds } from '../../utils/helpers.js';
+import { normalizeDmInvitation, normalizeLargePostDisplay, normalizePostActionLayout } from './config.js';
+
+export function readSettingsForm(form, currentSettings = {}) {
+    const ngWordsInput = form.querySelector('#setting-ng-words');
+    const displayRanks = { ...(currentSettings.display_ranks || {}) };
+    form.querySelectorAll('[data-display-rank-setting]').forEach(control => {
+        displayRanks[control.dataset.displayRankSetting] = JSON.parse(control.value);
+    });
+    const badgeShownList = form.querySelector('[data-badge-shown-list]');
+    const badgeMode = badgeShownList?.dataset.badgeMode;
+    const displayGroupBadges = !badgeShownList || !badgeMode
+        ? currentSettings.display_group_badges
+        : badgeMode === 'custom'
+            ? [...badgeShownList.querySelectorAll(':scope > [data-badge-id]')].map(item => JSON.parse(item.dataset.badgeId))
+            : null;
+    return {
+        name: form.querySelector('#setting-username')?.value.trim(),
+        me: form.querySelector('#setting-me')?.value.trim(),
+        handle_id: form.querySelector('#setting-handle-id')?.value.trim(),
+        settings: {
+            ...currentSettings,
+            show_ranks: form.querySelector('#setting-show-ranks')?.checked ?? (currentSettings.show_ranks !== false),
+            presence_status: ['online', 'afk', 'dnd', 'private'].includes(form.querySelector('#setting-presence-status')?.value)
+                ? form.querySelector('#setting-presence-status').value
+                : (currentSettings.presence_status || 'online'),
+            presence_text: form.querySelector('#setting-presence-text')?.value ?? (currentSettings.presence_text || ''),
+            display_ranks: displayRanks,
+            display_group_badges: displayGroupBadges,
+            lock: form.querySelector('#setting-lock')?.checked || false,
+            show_like: form.querySelector('#setting-show-like')?.checked || false,
+            show_follow: form.querySelector('#setting-show-follow')?.checked || false,
+            show_follower: form.querySelector('#setting-show-follower')?.checked ?? true,
+            show_star: form.querySelector('#setting-show-star')?.checked || false,
+            reject_unknown_login: form.querySelector('#setting-reject-unknown-login')?.checked ?? false,
+            dm_invitation: normalizeDmInvitation(form.querySelector('#setting-dm-invitation')?.value),
+            large_post_display: normalizeLargePostDisplay(form.querySelector('#setting-large-post-display')?.value),
+            post_action_layout: normalizePostActionLayout(form.querySelector('#setting-post-action-layout')?.value),
+            toast_duration: normalizeToastDurationSeconds(form.querySelector('#setting-toast-duration')?.value, currentSettings.toast_duration),
+            post_timestamp_format: normalizePostTimestampFormat(form.querySelector('#setting-post-timestamp-format')?.value),
+            emoji: form.querySelector('#setting-emoji-kind')?.value || 'twemoji',
+            content_editor: form.querySelector('#setting-content-editor')?.value === 'nyaitter' ? 'nyaitter' : 'textarea',
+            data_saver: form.querySelector('#setting-data-saver')?.checked || false,
+            auto_translate:
+                form.querySelector('#setting-auto-translate')?.checked ??
+                (currentSettings.auto_translate !== false),
+            show_community_notes:
+                form.querySelector('#setting-show-community-notes')?.checked ??
+                (currentSettings.show_community_notes !== false),
+            theme: form.querySelector('#setting-theme')?.value || 'light',
+            color_theme: normalizeColorTheme(form.querySelector('#setting-color-theme')?.value),
+            custom_colors: getCustomColorsFromInputs(form),
+            ng_words: ngWordsInput
+                ? (ngWordsInput.value || '').split(/[\n,]+/).map((word) => word.trim()).filter(Boolean)
+                : (currentSettings.ng_words || []),
+        },
+    };
+}

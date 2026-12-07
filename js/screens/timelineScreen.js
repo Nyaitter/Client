@@ -1,1 +1,644 @@
-import{DOM as g}from"../dom.js";import{t as b}from"../modules/i18n.js";import{ICONS as q}from"../icons.js";import{getCurrentUser as h,getCurrentTimelineTab as f,setCurrentTimelineTab as I,setIsLoadingMore as ne,getPostLoadObserver as H,getAllUsersCache as re}from"../state.js";import{getTimelinePageCache as Y,updateRealtimeTimelineIndicator as S,clearRealtimeTimelineUpdate as M,timelineStreamForTab as D,timelineSubscribeStreamForTab as ie,getPendingRealtimeTimelinePostIds as le,removePendingRealtimeTimelinePostIds as k,savePostPageCache as ae,cacheUser as B}from"../modules/cache.js";import{applyDataSaverButtonState as se,setRealtimeTimelineStream as ce}from"../modules/realtime.js";import{createPostFormHTML as ue,attachPostFormListeners as me,syncPostFormDestinationWithTimeline as de,renderPost as fe,finalizePostSizes as pe,filterBlockedPosts as O,ensureMentionedUsersCached as ge}from"../modules/posts.js";import{setupTimelinePullToRefresh as he,getPostsPerPage as we}from"../modules/theme.js";import{loadPostsWithPagination as G}from"../modules/pagination.js";import{showLoading as be}from"../utils/helpers.js";import{positionElementRelativeToAnchor as K}from"../utils/viewport.js";import{saveScrollPosition as Te,beginScrollRouteTransition as ye,restoreScrollPosition as ve,getScrollRouteKey as U,clearSavedScrollPosition as Se}from"../modules/scroll.js";import{getSavedHomeTabs as Pe}from"./settings/homeTabs.js";import{renderHeader as _e,renderTabs as P}from"./timeline/view.js";import{getActiveScreenContext as A,showScreenCompat as Ie}from"../screenManager.js";const W="nyaitter_last_timeline_tab";function Me(e){return String(e||"").startsWith("group:")&&String(e).slice(6)||null}function j(e){try{const o=localStorage.getItem(`nyaitter_group_timeline_mode_${e}`);return["all","recommended","announcements"].includes(o)?o:"all"}catch{return"all"}}function Ae(e,o){if(["all","recommended","announcements"].includes(o))try{localStorage.setItem(`nyaitter_group_timeline_mode_${e}`,o)}catch{}}const z="nyaitter_following_timeline_mode";function y(){const e=h()?.id??"guest";try{return localStorage.getItem(`${z}_${e}`)==="friends"?"friends":"following"}catch{return"following"}}function Le(e){if(!["following","friends"].includes(e))return;const o=h()?.id??"guest";try{localStorage.setItem(`${z}_${o}`,e)}catch{}}function L(){const e=document.querySelector('.timeline-tab-button[data-tab="following"]');e&&(e.textContent=b(y()==="friends"?"timeline.tab.friends":"timeline.tab.following"))}function C(){document.querySelector(".following-timeline-mode-menu")?.remove()}function V(e){C();const o=document.createElement("div");o.className="group-timeline-mode-menu following-timeline-mode-menu";const t=y(),i=[{value:"following",label:b("timeline.tab.following"),icon:"group"},{value:"friends",label:b("timeline.tab.friends"),icon:"user_check"}];o.innerHTML=i.map(n=>`<button type="button" class="${n.value===t?"active":""}" data-following-mode="${n.value}"><span class="menu-item-icon" aria-hidden="true">${q[n.icon]}</span><span class="menu-item-label">${n.label}</span></button>`).join(""),document.body.appendChild(o),K(o,e,{placement:"bottom-start",gap:6}),o.querySelectorAll("[data-following-mode]").forEach(n=>n.addEventListener("click",()=>{Le(n.dataset.followingMode),L(),C(),v("following",{forceRefresh:!0})})),setTimeout(()=>document.addEventListener("click",C,{once:!0}),0)}function J(){const e=document.querySelector('.timeline-tab-button[data-tab="following"]');if(!e||e.dataset.followingMenuAttached)return;e.dataset.followingMenuAttached="1";let o=null,t=!1,i=!1;const n=()=>{o&&window.clearTimeout(o),o=null};e.addEventListener("contextmenu",r=>{r.preventDefault(),n(),t&&(i=!0),V(e)}),e.addEventListener("touchstart",()=>{t=!0,o=window.setTimeout(()=>{i=!0,V(e)},600)},{passive:!0}),["touchend","touchcancel"].forEach(r=>e.addEventListener(r,()=>{t=!1,n(),i&&window.setTimeout(()=>{i=!1},500)},{passive:!0})),e.addEventListener("touchmove",n,{passive:!0}),e.addEventListener("click",r=>{i&&(i=!1,r.preventDefault(),r.stopPropagation())},!0)}function E(){document.querySelector(".group-timeline-mode-menu")?.remove()}function Q(e,o){E();const t=document.createElement("div");t.className="group-timeline-mode-menu";const i=j(o),n=[{value:"all",label:b("timeline.tab.all"),icon:"home_outline"},{value:"recommended",label:b("timeline.tab.recommended"),icon:"stars"},{value:"announcements",label:b("timeline.tab.announcements"),icon:"megaphone"}];t.innerHTML=n.map(r=>`<button type="button" class="${r.value===i?"active":""}" data-group-mode="${r.value}"><span class="menu-item-icon" aria-hidden="true">${q[r.icon]}</span><span class="menu-item-label">${r.label}</span></button>`).join(""),document.body.appendChild(t),K(t,e,{placement:"bottom-start",gap:6}),t.querySelectorAll("[data-group-mode]").forEach(r=>r.addEventListener("click",()=>{Ae(o,r.dataset.groupMode),E(),v(`group:${o}`,{forceRefresh:!0})})),setTimeout(()=>document.addEventListener("click",E,{once:!0}),0)}function R(){const e=h()?.id??"guest";try{return localStorage.getItem(`${W}_${e}`)||"foryou"}catch{return"foryou"}}function Ce(e){const o=h()?.id??"guest";try{localStorage.setItem(`${W}_${o}`,e)}catch{}}async function v(e,{forceRefresh:o=!1,resetScroll:t=!1}={}){if(e==="following"&&!h())return;const i=f(),n=U("#",i),r=U("#",e);i&&i!==e&&(Te(n),ye()),t&&(Se(r),window.scrollTo({left:0,top:0,behavior:"auto"})),ne(!1),I(e),Ce(e),document.querySelectorAll(".timeline-tab-button").forEach(d=>d.classList.toggle("active",d.dataset.tab===e));const u=Me(e),l=u?[...document.querySelectorAll(".timeline-tab-button")].find(d=>d.dataset.tab===e)?.textContent?.trim():"";de(g.postFormContainer,u,l),ce(ie(e)),M(e),H()&&H().disconnect();const c=Y(e==="following"?`following:${y()}`:e,{forceRefresh:o});!o&&i===e&&c.pages.has(0)||(g.timeline.innerHTML=""),u?await G(g.timeline,"group_posts",{groupId:u,mode:j(u),pageCache:c,signal:A()?.signal}):await G(g.timeline,"timeline",{tab:e,followingMode:e==="following"?y():void 0,pageCache:c,signal:A()?.signal}),t||ve(r)}async function ze(e){_e(),Ie("main-screen",e);const o=A()?.signal;he(async()=>{await v(f(),{forceRefresh:!0})}),S(),se();const t=document.querySelector(".timeline-tabs");if(t){let i=[],n=0;const r=Pe(),u=()=>{t.querySelectorAll(".group-timeline-tab").forEach(l=>{const c=l.dataset.groupId;let m=null;const d=a=>{a.preventDefault(),c&&Q(l,c)};l.addEventListener("contextmenu",d),l.addEventListener("touchstart",()=>{m=window.setTimeout(()=>Q(l,c),600)},{passive:!0}),["touchend","touchcancel","touchmove"].forEach(a=>l.addEventListener(a,()=>{m&&window.clearTimeout(m),m=null},{passive:!0}))})};if(h()){if(R().startsWith("group:")){try{const a=await globalThis.NyaitterClientInstance.groups.listMine({limit:200},{signal:o});i=Array.isArray(a?.groups)?a.groups:[],n=Math.max(0,Number(a?.home_tab_limit)||0)}catch{}P(t,r,{joinedGroups:i,homeTabLimit:n})}else P(t,r,{joinedGroups:i,homeTabLimit:n}),(async()=>{try{const a=await globalThis.NyaitterClientInstance.groups.listMine({limit:200},{signal:o});if(o?.aborted||!t.isConnected)return;i=Array.isArray(a?.groups)?a.groups:[],n=Math.max(0,Number(a?.home_tab_limit)||0),P(t,r,{joinedGroups:i,homeTabLimit:n}),document.querySelectorAll(".timeline-tab-button").forEach(s=>s.classList.toggle("active",s.dataset.tab===f())),u(),J(),L()}catch{}})();u(),J(),L();const l=R(),c=Array.from(t.querySelectorAll(".timeline-tab-button")).map(a=>a.dataset.tab),m=a=>c.includes(a)&&(a!=="following"||!!h()),d=m(l)?l:c.find(m)||"foryou";I(d)}else{P(t,r,{guest:!0});const l=Array.from(t.querySelectorAll(".timeline-tab-button")).map(a=>a.dataset.tab),c=R(),m=a=>l.includes(a)&&a!=="following",d=m(c)?c:l.find(m)||"foryou";I(d)}}h()?(g.postFormContainer.innerHTML=ue(!1),me(g.postFormContainer)):g.postFormContainer.innerHTML="",o?.aborted||(await v(f()),be(!1))}let x=null,_=!1;function Ve(e){e===D(f())&&(window.location.hash||"#")==="#"&&(x||(x=setTimeout(()=>{x=null,ee({scrollToTop:!1})},400)))}async function Je(){if(f()==="foryou"&&await oe({scrollToTop:!0}))return;await ee({scrollToTop:!0})||(M(),await v(f(),{forceRefresh:!0,resetScroll:!0}))}let w=null;const N=new Set;function T(){w&&(w.observer.disconnect(),clearTimeout(w.timeoutId),w=null,N.clear())}function X(e){const o=e.anchor;if(!o.isConnected){w===e&&T();return}const t=o.getBoundingClientRect().top-e.anchorTop;if(Math.abs(t)<.5){e.expectedScrollY=window.scrollY;return}if(e.expectedScrollY!==null&&Math.abs(window.scrollY-e.expectedScrollY)>1){w===e&&T();return}window.scrollBy(0,t),e.expectedScrollY=window.scrollY}function Ee(e,o,t){const i=[...N].filter(r=>r.isConnected);T();const n={anchor:e,anchorTop:o,expectedScrollY:null,observer:null,timeoutId:null};w=n,X(n),n.observer=new ResizeObserver(()=>X(n));for(const r of[...i,...t])N.add(r),n.observer.observe(r);n.timeoutId=setTimeout(()=>{w===n&&T()},1e4)}async function Z(e,{scrollToTop:o=!1}={}){const t=g.timeline;if(!t||!Array.isArray(e)||e.length===0)return 0;t._renderedPostIds||(t._renderedPostIds=new Set);const i=t._renderedPostIds,n=e.filter(s=>{const p=Number(s.id);return!i.has(p)&&!t.querySelector(`.post[data-post-id="${p}"]`)});if(n.length===0)return 0;await ge(n.map(s=>s.content));const r=[];for(const s of n){const p=await fe(s,s.author,{userCache:re(),metricsPromise:Promise.resolve(),clampHeight:!0});p&&r.push(p)}if(r.length===0)return 0;r.forEach((s,p)=>{s.classList.add("post-realtime-enter"),s.style.animationDelay=`${Math.min(p,5)*45}ms`});const u=window.scrollY;let l=null,c=0;if(!o&&u>0)for(const s of t.querySelectorAll(".post")){const p=s.getBoundingClientRect();if(p.bottom>0){l=s,c=p.top;break}}const m=document.createDocumentFragment();for(const s of[...r].reverse())m.prepend(s);const d=t.querySelector(".post"),a=t.querySelector(".load-more-trigger");d?t.insertBefore(m,d):a?t.insertBefore(m,a):t.appendChild(m);for(const s of r)pe(s);return n.forEach(s=>i.add(Number(s.id))),xe(n),o?(T(),window.scrollTo({top:0,behavior:"smooth"})):l?Ee(l,c,r):T(),n.length}async function ee({scrollToTop:e=!1}={}){const o=D(f());if(!o)return!1;const t=le(o);if(t.length===0)return!1;if(!e&&window.scrollY>window.innerHeight)return S(),!0;if(_)return!0;if(!g.timeline)return!1;_=!0;try{let i;try{i=await globalThis.NyaitterClientInstance.posts.getPage({mode:"ids",ids:t,limit:t.length,offset:0})}catch{return!1}const n=Array.isArray(i?.posts)?i.posts:[];for(const l of i?.context?.users||[])B(l);if(n.length===0)return k(o,t),!0;const r=O(n),u=new Map(t.map((l,c)=>[Number(l),c]));return r.sort((l,c)=>(u.get(Number(l.id))??0)-(u.get(Number(c.id))??0)),await Z(r,{scrollToTop:e}),k(o,t),!0}finally{_=!1}}const Re=15e3;let te=0,$=null,F=!1;function Qe(){if(f()!=="foryou"||(window.location.hash||"#")!=="#")return;if(window.scrollY>window.innerHeight){S();return}if($)return;const e=Math.max(0,Re-(Date.now()-te));$=setTimeout(()=>{$=null,oe({scrollToTop:!1})},e)}async function oe({scrollToTop:e=!1}={}){if(f()!=="foryou")return!1;if(!e&&window.scrollY>window.innerHeight)return S(),!0;if(F||_)return!0;const o=g.timeline;if(!o)return!1;F=!0,te=Date.now();try{let t;try{t=await globalThis.NyaitterClientInstance.posts.getPage({mode:"recommended",limit:we(),offset:0})}catch{return!1}const i=Array.isArray(t?.posts)?t.posts:[];for(const l of t?.context?.users||[])B(l);const n=O(i),r=Number(o.querySelector(".post[data-post-id]")?.dataset.postId),u=[];for(const l of n){if(Number(l.id)===r)break;o.querySelector(`.post[data-post-id="${Number(l.id)}"]`)||u.push(l)}return await Z(u,{scrollToTop:e}),M("foryou"),e&&window.scrollTo({top:0,behavior:"smooth"}),!0}finally{F=!1}}function xe(e){const o=f(),t=o==="following"?`following:${y()}`:o,i=Y(t),n=i.pages.get(0);if(!n||!Array.isArray(n.posts))return;const r=new Set(n.posts.map(l=>Number(l.id))),u=e.filter(l=>!r.has(Number(l.id)));u.length!==0&&(n.posts=[...u,...n.posts],ae(i,0,n))}export{W as LAST_TIMELINE_TAB_KEY,Je as applyPendingRealtimeTimelinePosts,R as getLastTimelineTab,Qe as handleRealtimeForyouSignal,Ve as handleRealtimeTimelinePost,Ce as saveLastTimelineTab,ze as showMainScreen,v as switchTimelineTab};
+import { DOM } from '../dom.js';
+import { t } from '../modules/i18n.js';
+import { ICONS } from '../icons.js';
+import {
+    getCurrentUser,
+    getCurrentTimelineTab,
+    setCurrentTimelineTab,
+    setIsLoadingMore,
+    getPostLoadObserver,
+    getAllUsersCache,
+} from '../state.js';
+import {
+    getTimelinePageCache,
+    updateRealtimeTimelineIndicator,
+    clearRealtimeTimelineUpdate,
+    timelineStreamForTab,
+    timelineSubscribeStreamForTab,
+    getPendingRealtimeTimelinePostIds,
+    removePendingRealtimeTimelinePostIds,
+    savePostPageCache,
+    cacheUser,
+} from '../modules/cache.js';
+import { applyDataSaverButtonState, setRealtimeTimelineStream } from '../modules/realtime.js';
+import {
+    createPostFormHTML,
+    attachPostFormListeners,
+    syncPostFormDestinationWithTimeline,
+    renderPost,
+    finalizePostSizes,
+    filterBlockedPosts,
+    ensureMentionedUsersCached,
+} from '../modules/posts.js';
+import { setupTimelinePullToRefresh, getPostsPerPage } from '../modules/theme.js';
+import { loadPostsWithPagination } from '../modules/pagination.js';
+import { showLoading } from '../utils/helpers.js';
+import { positionElementRelativeToAnchor } from '../utils/viewport.js';
+
+import {
+    saveScrollPosition,
+    beginScrollRouteTransition,
+    restoreScrollPosition,
+    getScrollRouteKey,
+    clearSavedScrollPosition,
+} from '../modules/scroll.js';
+import { getSavedHomeTabs } from './settings/homeTabs.js';
+import { renderHeader, renderTabs } from './timeline/view.js';
+import { getActiveScreenContext, showScreenCompat } from '../screenManager.js';
+
+export const LAST_TIMELINE_TAB_KEY = 'nyaitter_last_timeline_tab';
+
+function parseGroupTimelineTab(tab) {
+    if (!String(tab || '').startsWith('group:')) return null;
+    const groupId = String(tab).slice('group:'.length);
+    return groupId || null;
+}
+
+function getGroupTimelineMode(groupId) {
+    try {
+        const value = localStorage.getItem(`nyaitter_group_timeline_mode_${groupId}`);
+        return ['all', 'recommended', 'announcements'].includes(value) ? value : 'all';
+    } catch (_) {
+        return 'all';
+    }
+}
+
+function setGroupTimelineMode(groupId, mode) {
+    if (!['all', 'recommended', 'announcements'].includes(mode)) return;
+    try {
+        localStorage.setItem(`nyaitter_group_timeline_mode_${groupId}`, mode);
+    } catch (_) {}
+}
+
+const FOLLOWING_TIMELINE_MODE_KEY = 'nyaitter_following_timeline_mode';
+
+function getFollowingTimelineMode() {
+    const userId = getCurrentUser()?.id ?? 'guest';
+    try {
+        return localStorage.getItem(`${FOLLOWING_TIMELINE_MODE_KEY}_${userId}`) === 'friends'
+            ? 'friends'
+            : 'following';
+    } catch (_) {
+        return 'following';
+    }
+}
+
+function setFollowingTimelineMode(mode) {
+    if (!['following', 'friends'].includes(mode)) return;
+    const userId = getCurrentUser()?.id ?? 'guest';
+    try {
+        localStorage.setItem(`${FOLLOWING_TIMELINE_MODE_KEY}_${userId}`, mode);
+    } catch (_) {}
+}
+
+function updateFollowingTabLabel() {
+    const button = document.querySelector('.timeline-tab-button[data-tab="following"]');
+    if (button) {
+        button.textContent = t(getFollowingTimelineMode() === 'friends' ? 'timeline.tab.friends' : 'timeline.tab.following');
+    }
+}
+
+function closeFollowingTimelineMenu() {
+    document.querySelector('.following-timeline-mode-menu')?.remove();
+}
+
+function openFollowingTimelineMenu(button) {
+    closeFollowingTimelineMenu();
+    const menu = document.createElement('div');
+    menu.className = 'group-timeline-mode-menu following-timeline-mode-menu';
+    const mode = getFollowingTimelineMode();
+    const options = [
+        { value: 'following', label: t('timeline.tab.following'), icon: 'group' },
+        { value: 'friends', label: t('timeline.tab.friends'), icon: 'user_check' },
+    ];
+    menu.innerHTML = options.map((option) => `<button type="button" class="${option.value === mode ? 'active' : ''}" data-following-mode="${option.value}"><span class="menu-item-icon" aria-hidden="true">${ICONS[option.icon]}</span><span class="menu-item-label">${option.label}</span></button>`).join('');
+    document.body.appendChild(menu);
+    positionElementRelativeToAnchor(menu, button, { placement: 'bottom-start', gap: 6 });
+    menu.querySelectorAll('[data-following-mode]').forEach((item) => item.addEventListener('click', () => {
+        setFollowingTimelineMode(item.dataset.followingMode);
+        updateFollowingTabLabel();
+        closeFollowingTimelineMenu();
+        void switchTimelineTab('following', { forceRefresh: true });
+    }));
+    setTimeout(() => document.addEventListener('click', closeFollowingTimelineMenu, { once: true }), 0);
+}
+
+function attachFollowingTabMenu() {
+    const button = document.querySelector('.timeline-tab-button[data-tab="following"]');
+    if (!button || button.dataset.followingMenuAttached) return;
+    button.dataset.followingMenuAttached = '1';
+    let longPressTimer = null;
+    let touchActive = false;
+    let suppressNextClick = false;
+    const clearLongPressTimer = () => {
+        if (longPressTimer) window.clearTimeout(longPressTimer);
+        longPressTimer = null;
+    };
+    button.addEventListener('contextmenu', (event) => {
+        event.preventDefault();
+        clearLongPressTimer();
+        if (touchActive) suppressNextClick = true;
+        openFollowingTimelineMenu(button);
+    });
+    button.addEventListener('touchstart', () => {
+        touchActive = true;
+        longPressTimer = window.setTimeout(() => {
+            suppressNextClick = true;
+            openFollowingTimelineMenu(button);
+        }, 600);
+    }, { passive: true });
+    ['touchend', 'touchcancel'].forEach((eventName) => button.addEventListener(eventName, () => {
+        touchActive = false;
+        clearLongPressTimer();
+        // 直後のクリックで抑制が消費されなかった場合に備え、抑制は短時間で解除する
+        if (suppressNextClick) window.setTimeout(() => { suppressNextClick = false; }, 500);
+    }, { passive: true }));
+    button.addEventListener('touchmove', clearLongPressTimer, { passive: true });
+    button.addEventListener('click', (event) => {
+        if (!suppressNextClick) return;
+        suppressNextClick = false;
+        event.preventDefault();
+        event.stopPropagation();
+    }, true);
+}
+
+function closeGroupTimelineMenu() {
+    document.querySelector('.group-timeline-mode-menu')?.remove();
+}
+
+function openGroupTimelineMenu(button, groupId) {
+    closeGroupTimelineMenu();
+    const menu = document.createElement('div');
+    menu.className = 'group-timeline-mode-menu';
+    const mode = getGroupTimelineMode(groupId);
+    const options = [
+        { value: 'all', label: t('timeline.tab.all'), icon: 'home_outline' },
+        { value: 'recommended', label: t('timeline.tab.recommended'), icon: 'stars' },
+        { value: 'announcements', label: t('timeline.tab.announcements'), icon: 'megaphone' },
+    ];
+    menu.innerHTML = options.map((option) => `<button type="button" class="${option.value === mode ? 'active' : ''}" data-group-mode="${option.value}"><span class="menu-item-icon" aria-hidden="true">${ICONS[option.icon]}</span><span class="menu-item-label">${option.label}</span></button>`).join('');
+    document.body.appendChild(menu);
+    positionElementRelativeToAnchor(menu, button, { placement: 'bottom-start', gap: 6 });
+    menu.querySelectorAll('[data-group-mode]').forEach((item) => item.addEventListener('click', () => {
+        setGroupTimelineMode(groupId, item.dataset.groupMode);
+        closeGroupTimelineMenu();
+        void switchTimelineTab(`group:${groupId}`, { forceRefresh: true });
+    }));
+    setTimeout(() => document.addEventListener('click', closeGroupTimelineMenu, { once: true }), 0);
+}
+
+export function getLastTimelineTab() {
+    const userId = getCurrentUser()?.id ?? 'guest';
+    try {
+        return (
+            localStorage.getItem(`${LAST_TIMELINE_TAB_KEY}_${userId}`) ||
+            'foryou'
+        );
+    } catch (_) {
+        return 'foryou';
+    }
+}
+
+export function saveLastTimelineTab(tab) {
+    const userId = getCurrentUser()?.id ?? 'guest';
+    try {
+        localStorage.setItem(`${LAST_TIMELINE_TAB_KEY}_${userId}`, tab);
+    } catch (_) {}
+}
+
+export async function switchTimelineTab(
+    tab,
+    { forceRefresh = false, resetScroll = false } = {},
+) {
+    if (tab === 'following' && !getCurrentUser()) return;
+    const previousTab = getCurrentTimelineTab();
+    const previousRouteKey = getScrollRouteKey('#', previousTab);
+    const targetRouteKey = getScrollRouteKey('#', tab);
+
+    // 異なるタブへ切り替える場合のみ、直前のタブのスクロール位置を保存する
+    if (previousTab && previousTab !== tab) {
+        saveScrollPosition(previousRouteKey);
+        beginScrollRouteTransition();
+    }
+
+    if (resetScroll) {
+        clearSavedScrollPosition(targetRouteKey);
+        window.scrollTo({ left: 0, top: 0, behavior: 'auto' });
+    }
+
+    setIsLoadingMore(false);
+    setCurrentTimelineTab(tab);
+    saveLastTimelineTab(tab);
+    document
+        .querySelectorAll('.timeline-tab-button')
+        .forEach((btn) => btn.classList.toggle('active', btn.dataset.tab === tab));
+    const groupId = parseGroupTimelineTab(tab);
+    const groupName = groupId
+        ? [...document.querySelectorAll('.timeline-tab-button')]
+            .find((button) => button.dataset.tab === tab)
+            ?.textContent?.trim()
+        : '';
+    syncPostFormDestinationWithTimeline(DOM.postFormContainer, groupId, groupName);
+    setRealtimeTimelineStream(timelineSubscribeStreamForTab(tab));
+    clearRealtimeTimelineUpdate(tab);
+
+    if (getPostLoadObserver()) getPostLoadObserver().disconnect();
+    const pageCache = getTimelinePageCache(
+        tab === 'following' ? `following:${getFollowingTimelineMode()}` : tab,
+        { forceRefresh },
+    );
+    // 同じタブへ戻る場合、キャッシュがあれば古い投稿を残したまま読み直す。
+    // 先に空にすると描画完了までタイムラインが空に見える。
+    const keepPreviousPosts = !forceRefresh && previousTab === tab && pageCache.pages.has(0);
+    if (!keepPreviousPosts) DOM.timeline.innerHTML = '';
+    if (groupId) {
+        await loadPostsWithPagination(DOM.timeline, 'group_posts', {
+            groupId,
+            mode: getGroupTimelineMode(groupId),
+            pageCache,
+            signal: getActiveScreenContext()?.signal,
+        });
+    } else {
+        await loadPostsWithPagination(DOM.timeline, 'timeline', {
+            tab,
+            followingMode: tab === 'following' ? getFollowingTimelineMode() : undefined,
+            pageCache,
+            signal: getActiveScreenContext()?.signal,
+        });
+    }
+
+    if (!resetScroll) {
+        restoreScrollPosition(targetRouteKey);
+    }
+}
+
+export async function showMainScreen(showScreenFn) {
+    renderHeader();
+    showScreenCompat('main-screen', showScreenFn);
+
+    const screenSignal = getActiveScreenContext()?.signal;
+
+    setupTimelinePullToRefresh(async () => {
+        await switchTimelineTab(getCurrentTimelineTab(), { forceRefresh: true });
+    });
+    updateRealtimeTimelineIndicator();
+    applyDataSaverButtonState();
+
+    const tabsContainer = document.querySelector('.timeline-tabs');
+    if (tabsContainer) {
+        let joinedGroups = [];
+        let homeTabLimit = 0;
+        const savedTabs = getSavedHomeTabs();
+
+        const attachGroupTabMenus = () => {
+            tabsContainer.querySelectorAll('.group-timeline-tab').forEach((button) => {
+                const groupId = button.dataset.groupId;
+                let longPressTimer = null;
+                const openMenu = (event) => {
+                    event.preventDefault();
+                    if (groupId) openGroupTimelineMenu(button, groupId);
+                };
+                button.addEventListener('contextmenu', openMenu);
+                button.addEventListener('touchstart', () => {
+                    longPressTimer = window.setTimeout(() => openGroupTimelineMenu(button, groupId), 600);
+                }, { passive: true });
+                ['touchend', 'touchcancel', 'touchmove'].forEach((eventName) => button.addEventListener(eventName, () => {
+                    if (longPressTimer) window.clearTimeout(longPressTimer);
+                    longPressTimer = null;
+                }, { passive: true }));
+            });
+        };
+
+        if (getCurrentUser()) {
+            // グループタブに戻る場合だけ一覧を待つ。それ以外はタイムラインを先に
+            // 描画し、一覧は後から取得してタブを描き直す。
+            if (getLastTimelineTab().startsWith('group:')) {
+                try {
+                    const data = await globalThis.NyaitterClientInstance.groups.listMine(
+                        { limit: 200 },
+                        { signal: screenSignal },
+                    );
+                    joinedGroups = Array.isArray(data?.groups) ? data.groups : [];
+                    homeTabLimit = Math.max(0, Number(data?.home_tab_limit) || 0);
+                } catch (_) {}
+                renderTabs(tabsContainer, savedTabs, { joinedGroups, homeTabLimit });
+            } else {
+                renderTabs(tabsContainer, savedTabs, { joinedGroups, homeTabLimit });
+                void (async () => {
+                    try {
+                        const data = await globalThis.NyaitterClientInstance.groups.listMine(
+                            { limit: 200 },
+                            { signal: screenSignal },
+                        );
+                        if (screenSignal?.aborted || !tabsContainer.isConnected) return;
+                        joinedGroups = Array.isArray(data?.groups) ? data.groups : [];
+                        homeTabLimit = Math.max(0, Number(data?.home_tab_limit) || 0);
+                        renderTabs(tabsContainer, savedTabs, { joinedGroups, homeTabLimit });
+                        document
+                            .querySelectorAll('.timeline-tab-button')
+                            .forEach((btn) => btn.classList.toggle('active', btn.dataset.tab === getCurrentTimelineTab()));
+                        attachGroupTabMenus();
+                        attachFollowingTabMenu();
+                        updateFollowingTabLabel();
+                    } catch (_) {}
+                })();
+            }
+            attachGroupTabMenus();
+            attachFollowingTabMenu();
+            updateFollowingTabLabel();
+
+            const restoredTab = getLastTimelineTab();
+            const renderedTabs = Array.from(tabsContainer.querySelectorAll('.timeline-tab-button')).map((b) => b.dataset.tab);
+            const isTabValid = (tab) => renderedTabs.includes(tab) && (tab !== 'following' || Boolean(getCurrentUser()));
+            const initialTab = isTabValid(restoredTab) ? restoredTab : (renderedTabs.find(isTabValid) || 'foryou');
+            setCurrentTimelineTab(initialTab);
+        } else {
+            renderTabs(tabsContainer, savedTabs, { guest: true });
+            const renderedTabs = Array.from(tabsContainer.querySelectorAll('.timeline-tab-button')).map((b) => b.dataset.tab);
+            const restoredTab = getLastTimelineTab();
+            const isTabValid = (tab) => renderedTabs.includes(tab) && tab !== 'following';
+            const initialTab = isTabValid(restoredTab) ? restoredTab : (renderedTabs.find(isTabValid) || 'foryou');
+            setCurrentTimelineTab(initialTab);
+        }
+    }
+
+    if (getCurrentUser()) {
+        DOM.postFormContainer.innerHTML = createPostFormHTML(false);
+        attachPostFormListeners(DOM.postFormContainer);
+    } else {
+        DOM.postFormContainer.innerHTML = '';
+    }
+
+    if (!screenSignal?.aborted) {
+        await switchTimelineTab(getCurrentTimelineTab());
+        showLoading(false);
+    }
+}
+
+// ── リアルタイムタイムライン ────────────────────────────────────────────
+// 新しいポストは先頭付近にいるときだけ取得して差し込む。ある程度
+// スクロールしている場合はインジケーターに任せ、押されたら先頭へ戻す。
+
+let realtimeInsertTimer = null;
+let realtimeInsertInFlight = false;
+
+export function handleRealtimeTimelinePost(stream) {
+    if (stream !== timelineStreamForTab(getCurrentTimelineTab())) return;
+    if ((window.location.hash || '#') !== '#') return;
+    if (realtimeInsertTimer) return;
+    realtimeInsertTimer = setTimeout(() => {
+        realtimeInsertTimer = null;
+        void insertPendingRealtimeTimelinePosts({ scrollToTop: false });
+    }, 400);
+}
+
+export async function applyPendingRealtimeTimelinePosts() {
+    if (getCurrentTimelineTab() === 'foryou') {
+        const refreshed = await refreshForyouHead({ scrollToTop: true });
+        if (refreshed) return;
+    }
+    const inserted = await insertPendingRealtimeTimelinePosts({ scrollToTop: true });
+    if (!inserted) {
+        clearRealtimeTimelineUpdate();
+        await switchTimelineTab(getCurrentTimelineTab(), { forceRefresh: true, resetScroll: true });
+    }
+}
+
+// 差し込んだポストの高さが画像の読み込みなどで後から変わっても、
+// 見ていたポストの表示位置がずれないよう、アンカーの位置を基準に補正し続ける。
+let realtimeAnchorSession = null;
+const realtimeAnchorWatched = new Set();
+
+function stopRealtimeAnchorSession() {
+    if (!realtimeAnchorSession) return;
+    realtimeAnchorSession.observer.disconnect();
+    clearTimeout(realtimeAnchorSession.timeoutId);
+    realtimeAnchorSession = null;
+    realtimeAnchorWatched.clear();
+}
+
+function correctRealtimeAnchor(session) {
+    const anchor = session.anchor;
+    if (!anchor.isConnected) {
+        if (realtimeAnchorSession === session) stopRealtimeAnchorSession();
+        return;
+    }
+    const delta = anchor.getBoundingClientRect().top - session.anchorTop;
+    if (Math.abs(delta) < 0.5) {
+        session.expectedScrollY = window.scrollY;
+        return;
+    }
+    // 補正以外でスクロール位置が動いていたら、利用者の操作を優先して追随を終える。
+    if (session.expectedScrollY !== null && Math.abs(window.scrollY - session.expectedScrollY) > 1) {
+        if (realtimeAnchorSession === session) stopRealtimeAnchorSession();
+        return;
+    }
+    window.scrollBy(0, delta);
+    session.expectedScrollY = window.scrollY;
+}
+
+function startRealtimeAnchorSession(anchor, anchorTop, elements) {
+    const carried = [...realtimeAnchorWatched].filter((element) => element.isConnected);
+    stopRealtimeAnchorSession();
+    const session = { anchor, anchorTop, expectedScrollY: null, observer: null, timeoutId: null };
+    realtimeAnchorSession = session;
+    correctRealtimeAnchor(session);
+    session.observer = new ResizeObserver(() => correctRealtimeAnchor(session));
+    for (const element of [...carried, ...elements]) {
+        realtimeAnchorWatched.add(element);
+        session.observer.observe(element);
+    }
+    session.timeoutId = setTimeout(() => {
+        if (realtimeAnchorSession === session) stopRealtimeAnchorSession();
+    }, 10000);
+}
+
+// posts は表示したい順（先頭が一番上）。表示済みのポストは動かさず、
+// まだ表示されていないものだけを先頭側へ差し込む。
+async function insertPostsAtTimelineTop(posts, { scrollToTop = false } = {}) {
+    const container = DOM.timeline;
+    if (!container || !Array.isArray(posts) || posts.length === 0) return 0;
+    if (!container._renderedPostIds) container._renderedPostIds = new Set();
+    const renderedIds = container._renderedPostIds;
+    const freshPosts = posts.filter((post) => {
+        const id = Number(post.id);
+        return !renderedIds.has(id) && !container.querySelector(`.post[data-post-id="${id}"]`);
+    });
+    if (freshPosts.length === 0) return 0;
+
+    await ensureMentionedUsersCached(freshPosts.map((post) => post.content));
+    const elements = [];
+    for (const post of freshPosts) {
+        const element = await renderPost(post, post.author, {
+            userCache: getAllUsersCache(),
+            metricsPromise: Promise.resolve(),
+            clampHeight: true,
+        });
+        if (element) elements.push(element);
+    }
+    if (elements.length === 0) return 0;
+
+    elements.forEach((element, index) => {
+        element.classList.add('post-realtime-enter');
+        element.style.animationDelay = `${Math.min(index, 5) * 45}ms`;
+    });
+
+    const scrollYBefore = window.scrollY;
+    // 差し込み前に、画面の上端にかかっているポストをアンカーとして記録する。
+    let anchor = null;
+    let anchorTop = 0;
+    if (!scrollToTop && scrollYBefore > 0) {
+        for (const postEl of container.querySelectorAll('.post')) {
+            const rect = postEl.getBoundingClientRect();
+            if (rect.bottom > 0) {
+                anchor = postEl;
+                anchorTop = rect.top;
+                break;
+            }
+        }
+    }
+    const fragment = document.createDocumentFragment();
+    // 逆順に先頭へ入れていくと、元の順序のまま先頭に並ぶ。
+    for (const element of [...elements].reverse()) fragment.prepend(element);
+    const firstPost = container.querySelector('.post');
+    const trigger = container.querySelector('.load-more-trigger');
+    if (firstPost) container.insertBefore(fragment, firstPost);
+    else if (trigger) container.insertBefore(fragment, trigger);
+    else container.appendChild(fragment);
+    for (const element of elements) finalizePostSizes(element);
+    freshPosts.forEach((post) => renderedIds.add(Number(post.id)));
+    prependPostsToTimelinePageCache(freshPosts);
+    if (scrollToTop) {
+        stopRealtimeAnchorSession();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else if (anchor) {
+        startRealtimeAnchorSession(anchor, anchorTop, elements);
+    } else {
+        stopRealtimeAnchorSession();
+    }
+    return freshPosts.length;
+}
+
+async function insertPendingRealtimeTimelinePosts({ scrollToTop = false } = {}) {
+    const stream = timelineStreamForTab(getCurrentTimelineTab());
+    if (!stream) return false;
+    const pendingIds = getPendingRealtimeTimelinePostIds(stream);
+    if (pendingIds.length === 0) return false;
+    // ある程度スクロールしていたら差し込まず、インジケーター表示のままにする。
+    if (!scrollToTop && window.scrollY > window.innerHeight) {
+        updateRealtimeTimelineIndicator();
+        return true;
+    }
+    if (realtimeInsertInFlight) return true;
+    if (!DOM.timeline) return false;
+
+    realtimeInsertInFlight = true;
+    try {
+        let data;
+        try {
+            data = await globalThis.NyaitterClientInstance.posts.getPage({
+                mode: 'ids',
+                ids: pendingIds,
+                limit: pendingIds.length,
+                offset: 0,
+            });
+        } catch (_) {
+            return false;
+        }
+        const fetched = Array.isArray(data?.posts) ? data.posts : [];
+        for (const user of data?.context?.users || []) cacheUser(user);
+        if (fetched.length === 0) {
+            removePendingRealtimeTimelinePostIds(stream, pendingIds);
+            return true;
+        }
+        const visible = filterBlockedPosts(fetched);
+        // 保留キューは新しい順。取得結果をその順に並べ直す。
+        const order = new Map(pendingIds.map((id, index) => [Number(id), index]));
+        visible.sort((a, b) => (order.get(Number(a.id)) ?? 0) - (order.get(Number(b.id)) ?? 0));
+        await insertPostsAtTimelineTop(visible, { scrollToTop });
+        removePendingRealtimeTimelinePostIds(stream, pendingIds);
+        return true;
+    } finally {
+        realtimeInsertInFlight = false;
+    }
+}
+
+// ── おすすめのリアルタイム更新 ──────────────────────────────────────────
+// 合図が来たら先頭だけを取り直し、表示中の先頭より上にある新しい分だけを
+// 差し込む。並び全体は入れ替えない。再計算は間引いて連続で走らせない。
+
+const FORYOU_HEAD_THROTTLE_MS = 15000;
+let foryouHeadLastRunAt = 0;
+let foryouHeadTimer = null;
+let foryouHeadInFlight = false;
+
+export function handleRealtimeForyouSignal() {
+    if (getCurrentTimelineTab() !== 'foryou') return;
+    if ((window.location.hash || '#') !== '#') return;
+    if (window.scrollY > window.innerHeight) {
+        updateRealtimeTimelineIndicator();
+        return;
+    }
+    if (foryouHeadTimer) return;
+    const waitMs = Math.max(0, FORYOU_HEAD_THROTTLE_MS - (Date.now() - foryouHeadLastRunAt));
+    foryouHeadTimer = setTimeout(() => {
+        foryouHeadTimer = null;
+        void refreshForyouHead({ scrollToTop: false });
+    }, waitMs);
+}
+
+async function refreshForyouHead({ scrollToTop = false } = {}) {
+    if (getCurrentTimelineTab() !== 'foryou') return false;
+    if (!scrollToTop && window.scrollY > window.innerHeight) {
+        updateRealtimeTimelineIndicator();
+        return true;
+    }
+    if (foryouHeadInFlight || realtimeInsertInFlight) return true;
+    const container = DOM.timeline;
+    if (!container) return false;
+
+    foryouHeadInFlight = true;
+    foryouHeadLastRunAt = Date.now();
+    try {
+        let data;
+        try {
+            data = await globalThis.NyaitterClientInstance.posts.getPage({
+                mode: 'recommended',
+                limit: getPostsPerPage(),
+                offset: 0,
+            });
+        } catch (_) {
+            return false;
+        }
+        const head = Array.isArray(data?.posts) ? data.posts : [];
+        for (const user of data?.context?.users || []) cacheUser(user);
+        const visible = filterBlockedPosts(head);
+        // 表示中の先頭より上にある分だけが新しいポスト。表示済みは動かさない。
+        const firstDisplayedId = Number(container.querySelector('.post[data-post-id]')?.dataset.postId);
+        const newHeadPosts = [];
+        for (const post of visible) {
+            if (Number(post.id) === firstDisplayedId) break;
+            if (container.querySelector(`.post[data-post-id="${Number(post.id)}"]`)) continue;
+            newHeadPosts.push(post);
+        }
+        await insertPostsAtTimelineTop(newHeadPosts, { scrollToTop });
+        clearRealtimeTimelineUpdate('foryou');
+        if (scrollToTop) window.scrollTo({ top: 0, behavior: 'smooth' });
+        return true;
+    } finally {
+        foryouHeadInFlight = false;
+    }
+}
+
+function prependPostsToTimelinePageCache(posts) {
+    const tab = getCurrentTimelineTab();
+    const cacheKey = tab === 'following' ? `following:${getFollowingTimelineMode()}` : tab;
+    const pageCache = getTimelinePageCache(cacheKey);
+    const page0 = pageCache.pages.get(0);
+    if (!page0 || !Array.isArray(page0.posts)) return;
+    const existingIds = new Set(page0.posts.map((post) => Number(post.id)));
+    const fresh = posts.filter((post) => !existingIds.has(Number(post.id)));
+    if (fresh.length === 0) return;
+    page0.posts = [...fresh, ...page0.posts];
+    savePostPageCache(pageCache, 0, page0);
+}

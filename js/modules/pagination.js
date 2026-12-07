@@ -1,13 +1,1013 @@
-import{t as w}from"./i18n.js";import"../dom.js";import{getCurrentUser as J,getAllUsersCache as O,getIsLoadingMore as x,setIsLoadingMore as S,getCurrentPagination as m,setCurrentPagination as U}from"../state.js";import{cacheUser as $,savePostPageCache as N,isPinnedPost as R,isCurrentUserProfile as ee,userIdListIncludes as q,clearRealtimeTimelineUpdate as re}from"./cache.js";import{renderPost as B,finalizePostSizes as te,filterBlockedPosts as se,ensureMentionedUsersCached as ie,updateFollowButtonState as ne,handleFollowToggle as ae}from"./posts.js";import{getSavedScrollTargetY as F,scrollWindowTo as le}from"./scroll.js";import{createViewportObserver as G}from"../utils/viewport.js";import{getPostsPerPage as j,isDataSaverEnabled as oe}from"./theme.js";import{getEmoji as D}from"./format.js";import{rankAvatarAttributes as ce}from"./rankAvatarIntegration.js";import{escapeHTML as E,getUserDisplayId as de,getUserIconUrl as ue,getGroupBadgesHtml as fe}from"../utils/helpers.js";import{ICONS as ge}from"../icons.js";function z(e){return e?.status===403&&e?.data?.visibility==="private"}function he(e){return`<div class="profile-private-notice nui-empty-text"><span class="profile-private-notice-icon" aria-hidden="true">${ge.lock}</span><p>${w(e)}</p></div>`}let I=0;function ke(){return I+=1,I}function Le(){return I}async function V(e,r,t,s=null){const n=j(),i={limit:n,offset:t*n},u=(e==="profile_posts"||e==="group_posts")&&r.order&&r.order!=="latest";if(s!=null&&!u){const h=String(s).trim();h&&(i.cursor=h,/^\d+$/.test(h)&&(i.beforeId=h),i.offset=null)}let l=!1;if(e==="timeline")r.tab==="foryou"?i.mode="recommended":(i.mode="timeline",i.tab=r.tab==="following"&&r.followingMode==="friends"?"friends":r.tab||"following");else if(e==="search")i.mode="search",i.query=r.query||"";else if(e==="profile_posts")i.mode="profile",i.userId=String(r.userId||""),i.subType=r.subType||"all",i.order=r.order||"latest",r.pinId&&t===0&&r.subType==="posts_only"&&(i.pinId=String(r.pinId),l=!0);else if(e==="group_posts"){const h=String(r.groupId||"");if(!h)throw new Error(w("pagination.group_id_required"));const c=await globalThis.NyaitterClientInstance.groups.getPosts(h,{limit:i.limit,offset:i.offset,cursor:i.cursor,beforeId:i.beforeId,mode:r.mode,subType:r.subType,order:r.order,authorId:r.authorId},{signal:r.signal}),a=c.posts||[],f=!!(c.has_next??c.has_more),d=r.order&&r.order!=="latest"?null:c.next_cursor??(f&&a.length>0?String(a[a.length-1].id):null);return{posts:a,hasMore:f,nextCursor:d,showPinPost:!1,context:null}}else if(e==="likes"||e==="stars"){const h=t*n;if(r.userId){const d=e==="likes"?await globalThis.NyaitterClientInstance.users.getLikes(r.userId,{limit:n,offset:h},{signal:r.signal}):await globalThis.NyaitterClientInstance.users.getStars(r.userId,{limit:n,offset:h},{signal:r.signal}),v=d.posts||[],b=!!(d.has_more??d.has_next),y=d.next_cursor??(b&&v.length>0?String(v[v.length-1].id):null);return{posts:v,hasMore:b,nextCursor:y,showPinPost:!1,context:null}}const c=Array.isArray(r.ids)?r.ids:[],a=c.slice(h,h+n),f=await globalThis.NyaitterClientInstance.posts.getPage({mode:"ids",ids:a,limit:n,offset:0},{signal:r.signal});return{posts:f.posts||[],hasMore:c.length>h+n,nextCursor:null,showPinPost:!1,context:f.context||null}}else return null;const p=await globalThis.NyaitterClientInstance.posts.getPage(i,{signal:r.signal}),o=p.posts||[],g=!!(p.has_more??p.has_next),M=u?null:p.next_cursor??(g&&o.length>0?String(o[o.length-1].id):null);return{posts:o,hasMore:g,nextCursor:M,showPinPost:l,context:p.context||null}}function W(e){const r=I,t=e.isCurrent;return{...e,isCurrent:()=>r===I&&(typeof t!="function"||t())}}function _(e,r,t){return m().options===t&&e.isConnected&&e.contains(r)&&t.isCurrent()}let A=null;function me(){const e=globalThis.NyaitterClientConfig?.advertising;if(!e||typeof e!="object"||e.enabled===!1)return null;const r=Number(e.interval),t=e.provider==="adsense"?"adsense":e.provider==="generic"?"generic":null;if(!t||!Number.isSafeInteger(r)||r<1)return console.error("[advertising] invalid provider or interval in manifest.json"),null;const s=String(e.script_url||"").trim(),n=t==="adsense"?"https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js":"";if(!s&&!n)return console.error("[advertising] script_url is required for the generic provider"),null;let i;try{i=new URL(s||n,globalThis.location.href)}catch{return console.error("[advertising] invalid script_url in manifest.json"),null}return i.protocol!=="https:"||i.username||i.password||t==="adsense"&&(i.hostname!=="pagead2.googlesyndication.com"||i.pathname!=="/pagead/js/adsbygoogle.js")?(console.error("[advertising] script_url must be an allowed HTTPS URL"),null):t==="adsense"&&(!/^ca-pub-\d+$/.test(String(e.client||""))||!/^\d+$/.test(String(e.slot||"")))?(console.error("[advertising] AdSense client and slot must be configured"),null):e.init_function!=null&&(t!=="generic"||!/^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$/.test(String(e.init_function)))?(console.error("[advertising] init_function must be a generic provider function path"),null):{...e,interval:r,scriptUrl:i.href,provider:t}}function pe(e){return A||(A=new Promise((r,t)=>{const s=document.createElement("script");s.async=!0,s.src=e.scriptUrl,s.onload=r,s.onerror=()=>t(new Error(w("pagination.ad_script_failed"))),document.head.appendChild(s)}).catch(r=>{throw A=null,console.error("[advertising] script load failed:",r),r}),A)}function be(e){const r=document.createElement("article");r.className="post advertising-post nui-card",r.dataset.nui="card",r.setAttribute("aria-label",w("pagination.ad_label"));const t=document.createElement("span");t.className="advertising-post-label nui-badge",t.textContent=w("pagination.ad_label");const s=document.createElement(e.provider==="adsense"?"ins":"div");if(s.className=e.provider==="adsense"?"adsbygoogle nyaitter-ad-slot":"nyaitter-ad-slot",e.provider==="adsense")s.style.display="block",s.setAttribute("data-ad-client",e.client),s.setAttribute("data-ad-slot",e.slot),s.setAttribute("data-ad-format",String(e.format||"auto")),e.full_width_responsive!==!1&&s.setAttribute("data-full-width-responsive","true");else if(e.attributes&&typeof e.attributes=="object")for(const[n,i]of Object.entries(e.attributes))/^data-[a-z0-9_-]+$/.test(n)&&typeof i=="string"&&s.setAttribute(n,i);return r.append(t,s),pe(e).then(()=>{try{if(e.provider==="adsense")globalThis.adsbygoogle=globalThis.adsbygoogle||[],globalThis.adsbygoogle.push({});else if(e.init_function){const n=String(e.init_function).split("."),i=n.pop(),u=n.reduce((p,o)=>p?.[o],globalThis),l=u?.[i];if(typeof l!="function")throw new Error(w("pagination.ad_init_missing",{name:e.init_function}));l.call(u,s)}}catch(n){console.error("[advertising] ad slot initialization failed:",n),r.remove()}}).catch(()=>{console.error("[advertising] \u5E83\u544A\u67A0\u3092\u8868\u793A\u3067\u304D\u307E\u305B\u3093\u3067\u3057\u305F\u3002manifest \u306E\u5E83\u544A\u8A2D\u5B9A\u3068 CSP \u306E\u8A31\u53EF\u30AA\u30EA\u30B8\u30F3\u304C\u4E00\u81F4\u3057\u3066\u3044\u308B\u304B\u78BA\u8A8D\u3057\u3066\u304F\u3060\u3055\u3044\u3002"),r.remove()}),r}function X(e,r,t){const s=document.createDocumentFragment();for(const n of r)n&&(s.appendChild(n),t.count+=1,t.config&&t.count%t.config.interval===0&&s.appendChild(be(t.config)));s.childNodes.length>0&&e.before(s);for(const n of r)te(n)}async function Oe(e,r,t={}){await globalThis.NyaitterClientConfig?.ready,t=W(t);const s=j();let n;const i=t.pageCache||{pages:new Map},u=new Map,l={config:me(),count:0};e._renderedPostIds=new Set,U({page:0,hasMore:!0,type:r,options:t});const p=document.createElement("div");p.className="load-more-trigger",e.querySelectorAll(".load-more-trigger").forEach(c=>c.remove()),e.appendChild(p);const o=(c,a)=>{if(!m().hasMore||i.pages.has(c)||u.has(c))return;const f=V(r,t,c,a).then(d=>(d&&N(i,c,d),d)).catch(()=>null).finally(()=>{u.delete(c)});u.set(c,f)},g=()=>{if(!m().hasMore||x())return;const c=e.querySelector(".load-more-trigger");if(!_(e,c,t))return;const a=c.getBoundingClientRect(),f=window.innerHeight||document.documentElement.clientHeight||0;a.top<=f+300&&a.bottom>=-300&&M()},M=async({cachedOnly:c=!1}={})=>{const a=e.querySelector(".load-more-trigger");if(!_(e,a,t)||x()||!m().hasMore)return!a&&n&&n.disconnect(),!1;S(!0),a.innerHTML='<div class="spinner"></div>';let f=null;try{const d=m().page;let v=!!i?.pages?.has(d),b=i?.pages.get(d);if(!b&&u.has(d)&&(b=await u.get(d),v=!!b),!b&&c)return!1;if(!b){const P=d>0?i?.pages.get(d-1):null;b=await V(r,t,d,P?.nextCursor??null),i&&b&&N(i,d,b)}let y=b?.posts||[],H=b?.hasMore??!0,k=b?.showPinPost||!1;const Y=b?.context||null;if(!_(e,a,t))return!1;if(d===0)for(const P of[...e.childNodes])P!==a&&P.remove();if(y&&y.length>0){for(const C of Y?.users||[])$(C);y=se(y);const P=e._renderedPostIds,L=Promise.resolve();if(await ie(y.map(C=>C.content)),k){const C=y.find(T=>R(T.id,t.pinId));if(C){const T=await B(C,C.author,{userCache:O(),metricsPromise:L,isPinned:!0,clampHeight:!0,hideGroupIndicator:!!t.hideGroupIndicator,groupModerator:!!t.groupModerator});if(!_(e,a,t))return!1;T&&X(a,[T],l),Number.isInteger(Number(C.id))&&P.add(Number(C.id))}}const Q=y.filter(C=>!(k&&R(C.id,t.pinId))).filter(C=>{const T=Number(C?.id);return Number.isInteger(T)?P.has(T)?!1:(P.add(T),!0):!0}),Z=await Promise.all(Q.map(C=>B(C,C.author,{userCache:O(),metricsPromise:L,clampHeight:!0,hideGroupIndicator:!!t.hideGroupIndicator,groupModerator:!!t.groupModerator})));if(!_(e,a,t))return!1;X(a,Z,l)}return d===0&&r==="timeline"&&re(t.tab),m().page++,m().hasMore=H,H&&_(e,a,t)&&o(m().page,b?.nextCursor??null),!0}catch(d){if(!_(e,a,t))return!1;f=d;const v={likes:"profile.likes_private",stars:"profile.stars_private"};return z(d)&&v[r]?a.innerHTML=`<p class="nui-empty-text" style="padding: 2rem; text-align:center;">${w(v[r])}</p>`:(console.error("\u30DD\u30B9\u30C8\u306E\u8AAD\u307F\u8FBC\u307F\u306B\u5931\u6557:",d),a.innerText=w("pagination.post_load_failed")),m().hasMore=!1,n&&n.disconnect(),!1}finally{if(S(!1),!_(e,a,t))return;const d=e.querySelector(".load-more-trigger");if(!d)return;if(!f){const v={timeline:w("pagination.empty_timeline"),profile_posts:w("pagination.empty_profile_posts"),replies:w("pagination.empty_replies"),search:w("pagination.empty_search"),likes:w("pagination.empty_likes"),stars:w("pagination.empty_stars"),group_posts:w("pagination.empty_group_posts")},b=t.subType==="replies_only"?"replies":r;m().hasMore?(d.innerHTML.includes("spinner")&&(d.innerHTML=""),requestAnimationFrame(g)):(d.innerText=e.querySelectorAll(".post").length===0?v[b]||"":w("pagination.all_posts_loaded"),n&&n.disconnect())}}};n=G(c=>{c[0].isIntersecting&&_(e,p,t)&&!x()&&M()},{rootMargin:"300px"}),n.observe(p),await M({cachedOnly:!!t.cachedOnly});const h=F();if(i?.pages&&h>0){let a=0;for(;a<30&&m().hasMore&&_(e,p,t);){const f=m().page;if(!i.pages.has(f)||(document.documentElement.scrollHeight||0)>=h+window.innerHeight||!await M({cachedOnly:!0}))break;a+=1}m().hasMore&&_(e,p,t)&&i.pages.has(m().page)&&await M({cachedOnly:!0}),le(h)}return{loadMore:M,disconnect:()=>n?.disconnect()}}async function K(e,r,t,s){const n=t*s,i=n+s-1+(e==="search"?1:0);let u=[],l=null,p=!0;if(e==="follows")if(r.userId){let o=null;try{o=await globalThis.NyaitterClientInstance.users.getFollowing(r.userId,{limit:s,offset:r.nextCursor?0:n,cursor:r.nextCursor||null},{signal:r.signal})}catch(g){l=g}u=Array.isArray(o?.following)?o.following:[],r.nextCursor=o?.next_cursor||null,p=o?.has_more??u.length>=s}else{const o=(r.ids||[]).slice(n,i+1);if(o.length>0)try{const g=await globalThis.NyaitterClientInstance.users.getBatch(o,{signal:r.signal}),M=Array.isArray(g?.users)?g.users:[];for(const h of M)h&&Number.isInteger(Number(h.id))&&$(h);u=M}catch(g){l=g,u=null}}else if(e==="followers"){let o=null;try{o=await globalThis.NyaitterClientInstance.users.getFollowers(r.userId,{limit:s,offset:r.nextCursor?0:n,cursor:r.nextCursor||null},{signal:r.signal})}catch(g){l=g}u=Array.isArray(o?.followers)?o.followers:[],r.nextCursor=o?.next_cursor||null,p=o?.has_more??u.length>=s}else if(e==="friends"){let o=null;try{o=await globalThis.NyaitterClientInstance.users.getFriends(r.userId,{limit:s,offset:r.nextCursor?0:n,cursor:r.nextCursor||null},{signal:r.signal})}catch(g){l=g}u=Array.isArray(o?.friends)?o.friends:[],r.nextCursor=o?.next_cursor||null,p=o?.has_more??u.length>=s}else if(e==="search"){const g=String(r.filters||"").split(",").map(f=>f.trim()),M=g.find(f=>f.startsWith("name.ilike.")),h=g.find(f=>f.startsWith("id.eq.")),c=M?M.replace(/.*ilike\.%|%.*/g,""):h?`#${h.replace("id.eq.","")}`:"";let a=null;try{a=await globalThis.NyaitterClientInstance.users.search({query:c,limit:i-n+1,offset:n})}catch(f){l=f}u=Array.isArray(a?.users)?a.users:[],p=u.length>s,u=u.slice(0,s),typeof r.sortResults=="function"&&u.sort(r.sortResults)}if(e!=="search"&&(p=u.length>=s),l)throw l;return{users:u,hasMore:p}}function we(e){const r=document.createElement("div");r.className="profile-card widget-item";const t=e.id||e.user_id,s=document.createElement("a");s.href=`#profile/${t}`,s.className="profile-link",s.style.cssText="display:flex; align-items:center; gap:0.8rem; text-decoration:none; color:inherit;";const n=(e.admin?' <img src="icons/admin.png" class="admin-badge" title="NyaitterTeam">':e.verify?` <img src="icons/verify.png" class="verify-badge" title="${w("settings.verification.verified")}">`:"")+fe(e,{maxCount:1/0}),i=e.me||e.bio||"";s.innerHTML=`
-        <img ${ce(e)} src="${ue(e)}" style="width:48px; height:48px; border-radius:50%; object-fit:cover;" alt="${E(e.name||"")}'s icon">
+import { t } from './i18n.js';
+import { DOM } from '../dom.js';
+
+import {
+    getCurrentUser,
+    getAllUsersCache,
+    getIsLoadingMore,
+    setIsLoadingMore,
+    getCurrentPagination,
+    setCurrentPagination,
+} from '../state.js';
+import {
+    cacheUser,
+    savePostPageCache,
+    isPinnedPost,
+    isCurrentUserProfile,
+    userIdListIncludes,
+    normalizePostId,
+    clearRealtimeTimelineUpdate,
+} from './cache.js';
+import {
+    renderPost,
+    finalizePostSizes,
+    filterBlockedPosts,
+    ensureMentionedUsersCached,
+    updateFollowButtonState,
+    handleFollowToggle,
+} from './posts.js';
+import { getSavedScrollTargetY, scrollWindowTo } from './scroll.js';
+import { createViewportObserver } from '../utils/viewport.js';
+import { getPostsPerPage, isDataSaverEnabled } from './theme.js';
+import { getEmoji } from './format.js';
+import { rankAvatarAttributes } from './rankAvatarIntegration.js';
+import {
+    escapeHTML,
+    getUserDisplayId,
+    getUserIconUrl,
+    getGroupBadgesHtml,
+} from '../utils/helpers.js';
+import { ICONS } from '../icons.js';
+
+function isPrivateSectionError(error) {
+    return error?.status === 403 && error?.data?.visibility === 'private';
+}
+
+function privateSectionNoticeHtml(messageKey) {
+    return `<div class="profile-private-notice nui-empty-text"><span class="profile-private-notice-icon" aria-hidden="true">${ICONS.lock}</span><p>${t(messageKey)}</p></div>`;
+}
+
+export let currentRouterGeneration = 0;
+export function incrementRouterGeneration() {
+    currentRouterGeneration += 1;
+    return currentRouterGeneration;
+}
+export function getRouterGeneration() {
+    return currentRouterGeneration;
+}
+
+export async function fetchOptimizedPostPage(
+    type,
+    options,
+    page,
+    beforeCursor = null,
+) {
+    const pageSize = getPostsPerPage();
+    const pageQuery = {
+        limit: pageSize,
+        offset: page * pageSize,
+    };
+    const usesOffsetOrder = (type === 'profile_posts' || type === 'group_posts')
+        && options.order && options.order !== 'latest';
+    if (beforeCursor != null && !usesOffsetOrder) {
+        const cursorValue = String(beforeCursor).trim();
+        if (cursorValue) {
+            pageQuery.cursor = cursorValue;
+            if (/^\d+$/.test(cursorValue)) {
+                pageQuery.beforeId = cursorValue;
+            }
+            pageQuery.offset = null;
+        }
+    }
+    let showPinPost = false;
+
+    if (type === 'timeline') {
+        if (options.tab === 'foryou') {
+            pageQuery.mode = 'recommended';
+        } else {
+            pageQuery.mode = 'timeline';
+            pageQuery.tab = options.tab === 'following' && options.followingMode === 'friends'
+                ? 'friends'
+                : (options.tab || 'following');
+        }
+    } else if (type === 'search') {
+        pageQuery.mode = 'search';
+        pageQuery.query = options.query || '';
+    } else if (type === 'profile_posts') {
+        pageQuery.mode = 'profile';
+        pageQuery.userId = String(options.userId || '');
+        pageQuery.subType = options.subType || 'all';
+        pageQuery.order = options.order || 'latest';
+        if (
+            options.pinId &&
+            page === 0 &&
+            options.subType === 'posts_only'
+        ) {
+            pageQuery.pinId = String(options.pinId);
+            showPinPost = true;
+        }
+    } else if (type === 'group_posts') {
+        const groupId = String(options.groupId || '');
+        if (!groupId) throw new Error(t('pagination.group_id_required'));
+        const data = await globalThis.NyaitterClientInstance.groups.getPosts(groupId, {
+            limit: pageQuery.limit,
+            offset: pageQuery.offset,
+            cursor: pageQuery.cursor,
+            beforeId: pageQuery.beforeId,
+            mode: options.mode,
+            subType: options.subType,
+            order: options.order,
+            authorId: options.authorId,
+        }, { signal: options.signal });
+        const posts = data.posts || [];
+        const hasMore = !!(data.has_next ?? data.has_more);
+        const nextCursor = options.order && options.order !== 'latest'
+            ? null
+            : (data.next_cursor ?? (
+                hasMore && posts.length > 0 ? String(posts[posts.length - 1].id) : null
+            ));
+        return {
+            posts,
+            hasMore,
+            nextCursor,
+            showPinPost: false,
+            context: null,
+        };
+    } else if (type === 'likes' || type === 'stars') {
+        const from = page * pageSize;
+        if (options.userId) {
+            const data = type === 'likes'
+                ? await globalThis.NyaitterClientInstance.users.getLikes(options.userId, { limit: pageSize, offset: from }, { signal: options.signal })
+                : await globalThis.NyaitterClientInstance.users.getStars(options.userId, { limit: pageSize, offset: from }, { signal: options.signal });
+            const posts = data.posts || [];
+            const hasMore = !!(data.has_more ?? data.has_next);
+            const nextCursor = data.next_cursor ?? (
+                hasMore && posts.length > 0 ? String(posts[posts.length - 1].id) : null
+            );
+            return {
+                posts,
+                hasMore,
+                nextCursor,
+                showPinPost: false,
+                context: null,
+            };
+        }
+        const ids = Array.isArray(options.ids) ? options.ids : [];
+        const pageIds = ids.slice(from, from + pageSize);
+        const data = await globalThis.NyaitterClientInstance.posts.getPage({
+            mode: 'ids',
+            ids: pageIds,
+            limit: pageSize,
+            offset: 0,
+        }, { signal: options.signal });
+        return {
+            posts: data.posts || [],
+            hasMore: ids.length > from + pageSize,
+            nextCursor: null,
+            showPinPost: false,
+            context: data.context || null,
+        };
+    } else {
+        return null;
+    }
+
+    const data = await globalThis.NyaitterClientInstance.posts.getPage(pageQuery, { signal: options.signal });
+    const posts = data.posts || [];
+    const hasMore = !!(data.has_more ?? data.has_next);
+    const nextCursor = usesOffsetOrder ? null : (data.next_cursor ?? (
+        hasMore && posts.length > 0 ? String(posts[posts.length - 1].id) : null
+    ));
+    return {
+        posts,
+        hasMore,
+        nextCursor,
+        showPinPost,
+        context: data.context || null,
+    };
+}
+
+export function bindPaginationOptionsToRoute(options) {
+    const routeGeneration = currentRouterGeneration;
+    const callerIsCurrent = options.isCurrent;
+    return {
+        ...options,
+        isCurrent: () =>
+            routeGeneration === currentRouterGeneration &&
+            (typeof callerIsCurrent !== 'function' || callerIsCurrent()),
+    };
+}
+
+export function isActivePaginationLoader(container, trigger, options) {
+    return (
+        getCurrentPagination().options === options &&
+        container.isConnected &&
+        container.contains(trigger) &&
+        options.isCurrent()
+    );
+}
+
+let advertisingScriptPromise = null;
+
+function getAdvertisingConfig() {
+    const config = globalThis.NyaitterClientConfig?.advertising;
+    if (!config || typeof config !== 'object' || config.enabled === false) return null;
+    const interval = Number(config.interval);
+    const provider = config.provider === 'adsense' ? 'adsense' : config.provider === 'generic' ? 'generic' : null;
+    if (!provider || !Number.isSafeInteger(interval) || interval < 1) {
+        console.error('[advertising] invalid provider or interval in manifest.json');
+        return null;
+    }
+    const configuredScriptUrl = String(config.script_url || '').trim();
+    const defaultScriptUrl = provider === 'adsense'
+        ? 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js'
+        : '';
+    if (!configuredScriptUrl && !defaultScriptUrl) {
+        console.error('[advertising] script_url is required for the generic provider');
+        return null;
+    }
+    let scriptUrl;
+    try {
+        scriptUrl = new URL(configuredScriptUrl || defaultScriptUrl, globalThis.location.href);
+    } catch (_) {
+        console.error('[advertising] invalid script_url in manifest.json');
+        return null;
+    }
+    if (scriptUrl.protocol !== 'https:' || scriptUrl.username || scriptUrl.password
+        || (provider === 'adsense'
+            && (scriptUrl.hostname !== 'pagead2.googlesyndication.com'
+                || scriptUrl.pathname !== '/pagead/js/adsbygoogle.js'))) {
+        console.error('[advertising] script_url must be an allowed HTTPS URL');
+        return null;
+    }
+    if (provider === 'adsense'
+        && (!/^ca-pub-\d+$/.test(String(config.client || ''))
+            || !/^\d+$/.test(String(config.slot || '')))) {
+        console.error('[advertising] AdSense client and slot must be configured');
+        return null;
+    }
+    if (config.init_function != null
+        && (provider !== 'generic'
+            || !/^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$/.test(String(config.init_function)))) {
+        console.error('[advertising] init_function must be a generic provider function path');
+        return null;
+    }
+    return { ...config, interval, scriptUrl: scriptUrl.href, provider };
+}
+
+function loadAdvertisingScript(config) {
+    if (advertisingScriptPromise) return advertisingScriptPromise;
+    advertisingScriptPromise = new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.async = true;
+        script.src = config.scriptUrl;
+        script.onload = resolve;
+        script.onerror = () => reject(new Error(t('pagination.ad_script_failed')));
+        document.head.appendChild(script);
+    }).catch((error) => {
+        advertisingScriptPromise = null;
+        console.error('[advertising] script load failed:', error);
+        throw error;
+    });
+    return advertisingScriptPromise;
+}
+
+function createAdvertisingPost(config) {
+    const post = document.createElement('article');
+    post.className = 'post advertising-post nui-card';
+    post.dataset.nui = 'card';
+    post.setAttribute('aria-label', t('pagination.ad_label'));
+    const label = document.createElement('span');
+    label.className = 'advertising-post-label nui-badge';
+    label.textContent = t('pagination.ad_label');
+    const slot = document.createElement(config.provider === 'adsense' ? 'ins' : 'div');
+    slot.className = config.provider === 'adsense'
+        ? 'adsbygoogle nyaitter-ad-slot'
+        : 'nyaitter-ad-slot';
+    if (config.provider === 'adsense') {
+        slot.style.display = 'block';
+        slot.setAttribute('data-ad-client', config.client);
+        slot.setAttribute('data-ad-slot', config.slot);
+        slot.setAttribute('data-ad-format', String(config.format || 'auto'));
+        if (config.full_width_responsive !== false) {
+            slot.setAttribute('data-full-width-responsive', 'true');
+        }
+    } else if (config.attributes && typeof config.attributes === 'object') {
+        for (const [name, value] of Object.entries(config.attributes)) {
+            if (/^data-[a-z0-9_-]+$/.test(name) && typeof value === 'string') {
+                slot.setAttribute(name, value);
+            }
+        }
+    }
+    post.append(label, slot);
+    void loadAdvertisingScript(config).then(() => {
+        try {
+            if (config.provider === 'adsense') {
+                globalThis.adsbygoogle = globalThis.adsbygoogle || [];
+                globalThis.adsbygoogle.push({});
+            } else if (config.init_function) {
+                const path = String(config.init_function).split('.');
+                const functionName = path.pop();
+                const owner = path.reduce((value, key) => value?.[key], globalThis);
+                const initialize = owner?.[functionName];
+                if (typeof initialize !== 'function') {
+                    throw new Error(t('pagination.ad_init_missing', { name: config.init_function }));
+                }
+                initialize.call(owner, slot);
+            }
+        } catch (error) {
+            console.error('[advertising] ad slot initialization failed:', error);
+            post.remove();
+        }
+    }).catch(() => {
+        console.error('[advertising] 広告枠を表示できませんでした。manifest の広告設定と CSP の許可オリジンが一致しているか確認してください。');
+        post.remove();
+    });
+    return post;
+}
+
+function insertRenderedPosts(trigger, posts, state) {
+    const fragment = document.createDocumentFragment();
+    for (const post of posts) {
+        if (!post) continue;
+        fragment.appendChild(post);
+        state.count += 1;
+        if (state.config && state.count % state.config.interval === 0) {
+            fragment.appendChild(createAdvertisingPost(state.config));
+        }
+    }
+    if (fragment.childNodes.length > 0) trigger.before(fragment);
+    for (const post of posts) finalizePostSizes(post);
+}
+
+export async function loadPostsWithPagination(container, type, options = {}) {
+    await globalThis.NyaitterClientConfig?.ready;
+    options = bindPaginationOptionsToRoute(options);
+    const pageSize = getPostsPerPage();
+    let localPostLoadObserver;
+    const postPageCache = options.pageCache || { pages: new Map() };
+    const preloadPromises = new Map();
+    const advertisingState = { config: getAdvertisingConfig(), count: 0 };
+    // 同じコンテナ要素で再入される（タイムラインのタブ切替・プロフィールのタブ切替・forceRefresh）ため、
+    // 描画済みIDはここで必ずリセットする。残すと既出IDが無言に落ち続けて投稿が消える。
+    container._renderedPostIds = new Set();
+    setCurrentPagination({ page: 0, hasMore: true, type, options });
+
+    const trigger = document.createElement('div');
+    trigger.className = 'load-more-trigger';
+    container.querySelectorAll('.load-more-trigger').forEach((staleTrigger) => staleTrigger.remove());
+    container.appendChild(trigger);
+
+    const triggerPreloadNext = (nextPage, cursor) => {
+        if (!getCurrentPagination().hasMore) return;
+        if (postPageCache.pages.has(nextPage) || preloadPromises.has(nextPage)) return;
+
+        const promise = fetchOptimizedPostPage(type, options, nextPage, cursor)
+            .then((result) => {
+                if (result) {
+                    savePostPageCache(postPageCache, nextPage, result);
+                }
+                return result;
+            })
+            .catch(() => null)
+            .finally(() => {
+                preloadPromises.delete(nextPage);
+            });
+
+        preloadPromises.set(nextPage, promise);
+    };
+
+    const checkAndTriggerNextIfVisible = () => {
+        if (!getCurrentPagination().hasMore || getIsLoadingMore()) return;
+        const currentTrigger = container.querySelector('.load-more-trigger');
+        if (!isActivePaginationLoader(container, currentTrigger, options)) return;
+        const rect = currentTrigger.getBoundingClientRect();
+        const vh = window.innerHeight || document.documentElement.clientHeight || 0;
+        if (rect.top <= vh + 300 && rect.bottom >= -300) {
+            void loadMore();
+        }
+    };
+
+    const loadMore = async ({ cachedOnly = false } = {}) => {
+        const currentTrigger = container.querySelector('.load-more-trigger');
+        if (
+            !isActivePaginationLoader(container, currentTrigger, options) ||
+            getIsLoadingMore() ||
+            !getCurrentPagination().hasMore
+        ) {
+            if (!currentTrigger && localPostLoadObserver) {
+                localPostLoadObserver.disconnect();
+            }
+            return false;
+        }
+
+        setIsLoadingMore(true);
+        currentTrigger.innerHTML = '<div class="spinner"></div>';
+        let posterror = null;
+
+        try {
+            const pageNumber = getCurrentPagination().page;
+            let isLoadedFromCache = Boolean(postPageCache?.pages?.has(pageNumber));
+            let optimizedPage = postPageCache?.pages.get(pageNumber);
+            if (!optimizedPage && preloadPromises.has(pageNumber)) {
+                optimizedPage = await preloadPromises.get(pageNumber);
+                isLoadedFromCache = Boolean(optimizedPage);
+            }
+            if (!optimizedPage && cachedOnly) return false;
+            if (!optimizedPage) {
+                const previousPage =
+                    pageNumber > 0
+                        ? postPageCache?.pages.get(pageNumber - 1)
+                        : null;
+                optimizedPage = await fetchOptimizedPostPage(
+                    type,
+                    options,
+                    pageNumber,
+                    previousPage?.nextCursor ?? null,
+                );
+                if (postPageCache && optimizedPage) {
+                    savePostPageCache(postPageCache, pageNumber, optimizedPage);
+                }
+            }
+
+            let posts = optimizedPage?.posts || [];
+            let hasMoreItems = optimizedPage?.hasMore ?? true;
+            let showPinPost = optimizedPage?.showPinPost || false;
+            const pageContext = optimizedPage?.context || null;
+
+            if (!isActivePaginationLoader(container, currentTrigger, options)) {
+                return false;
+            }
+
+            if (pageNumber === 0) {
+                // 描画の直前に古い投稿と入れ替える。読み込み中は古い投稿を表示したままにする。
+                for (const child of [...container.childNodes]) {
+                    if (child !== currentTrigger) child.remove();
+                }
+            }
+
+            if (posts && posts.length > 0) {
+                for (const user of pageContext?.users || []) {
+                    cacheUser(user);
+                }
+                posts = filterBlockedPosts(posts);
+                const renderedPostIds = container._renderedPostIds;
+                const metricsPromise = Promise.resolve();
+
+                await ensureMentionedUsersCached(posts.map((p) => p.content));
+
+                if (showPinPost) {
+                    const pinPost = posts.find((p) => isPinnedPost(p.id, options.pinId));
+                    if (pinPost) {
+                        const postEl = await renderPost(pinPost, pinPost.author, {
+                            userCache: getAllUsersCache(),
+                            metricsPromise,
+                            isPinned: true,
+                            clampHeight: true,
+                            hideGroupIndicator: Boolean(options.hideGroupIndicator),
+                            groupModerator: Boolean(options.groupModerator),
+                        });
+                        if (!isActivePaginationLoader(container, currentTrigger, options)) {
+                            return false;
+                        }
+                        if (postEl) insertRenderedPosts(currentTrigger, [postEl], advertisingState);
+                        if (Number.isInteger(Number(pinPost.id))) renderedPostIds.add(Number(pinPost.id));
+                    }
+                }
+
+                const regularPosts = posts
+                    .filter((post) => !(showPinPost && isPinnedPost(post.id, options.pinId)))
+                    // スコア順の窓送りで重複することがあるため、描画済みIDは除外する。
+                    .filter((post) => {
+                        const id = Number(post?.id);
+                        if (!Number.isInteger(id)) return true;
+                        if (renderedPostIds.has(id)) return false;
+                        renderedPostIds.add(id);
+                        return true;
+                    });
+
+                const renderedPosts = await Promise.all(regularPosts.map((post) => renderPost(post, post.author, {
+                    userCache: getAllUsersCache(),
+                    metricsPromise,
+                    clampHeight: true,
+                    hideGroupIndicator: Boolean(options.hideGroupIndicator),
+                    groupModerator: Boolean(options.groupModerator),
+                })));
+                if (!isActivePaginationLoader(container, currentTrigger, options)) {
+                    return false;
+                }
+                insertRenderedPosts(currentTrigger, renderedPosts, advertisingState);
+            }
+
+            if (pageNumber === 0 && type === 'timeline') {
+                clearRealtimeTimelineUpdate(options.tab);
+            }
+            getCurrentPagination().page++;
+            getCurrentPagination().hasMore = hasMoreItems;
+            if (hasMoreItems && isActivePaginationLoader(container, currentTrigger, options)) {
+                triggerPreloadNext(
+                    getCurrentPagination().page,
+                    optimizedPage?.nextCursor ?? null,
+                );
+            }
+            return true;
+        } catch (error) {
+            if (!isActivePaginationLoader(container, currentTrigger, options)) {
+                return false;
+            }
+            posterror = error;
+            const postPrivateMessageKeys = {
+                likes: 'profile.likes_private',
+                stars: 'profile.stars_private',
+            };
+            if (isPrivateSectionError(error) && postPrivateMessageKeys[type]) {
+                currentTrigger.innerHTML =
+                    `<p class="nui-empty-text" style="padding: 2rem; text-align:center;">${t(postPrivateMessageKeys[type])}</p>`;
+            } else {
+                console.error('ポストの読み込みに失敗:', error);
+                currentTrigger.innerText = t('pagination.post_load_failed');
+            }
+            getCurrentPagination().hasMore = false;
+            if (localPostLoadObserver) localPostLoadObserver.disconnect();
+            return false;
+        } finally {
+            setIsLoadingMore(false);
+            if (!isActivePaginationLoader(container, currentTrigger, options)) {
+                return;
+            }
+
+            const finalTrigger = container.querySelector('.load-more-trigger');
+            if (!finalTrigger) return;
+
+            if (!posterror) {
+                const emptyMessages = {
+                    timeline: t('pagination.empty_timeline'),
+                    profile_posts: t('pagination.empty_profile_posts'),
+                    replies: t('pagination.empty_replies'),
+                    search: t('pagination.empty_search'),
+                    likes: t('pagination.empty_likes'),
+                    stars: t('pagination.empty_stars'),
+                    group_posts: t('pagination.empty_group_posts'),
+                };
+                const emptyMessageKey =
+                    options.subType === 'replies_only' ? 'replies' : type;
+
+                if (!getCurrentPagination().hasMore) {
+                    finalTrigger.innerText =
+                        container.querySelectorAll('.post').length === 0
+                            ? emptyMessages[emptyMessageKey] || ''
+                            : t('pagination.all_posts_loaded');
+                    if (localPostLoadObserver) localPostLoadObserver.disconnect();
+                } else {
+                    if (finalTrigger.innerHTML.includes('spinner')) {
+                        finalTrigger.innerHTML = '';
+                    }
+                    requestAnimationFrame(checkAndTriggerNextIfVisible);
+                }
+            }
+        }
+    };
+
+    localPostLoadObserver = createViewportObserver(
+        (entries) => {
+            if (
+                entries[0].isIntersecting &&
+                isActivePaginationLoader(container, trigger, options) &&
+                !getIsLoadingMore()
+            ) {
+                void loadMore();
+            }
+        },
+        { rootMargin: '300px' },
+    );
+    localPostLoadObserver.observe(trigger);
+
+    await loadMore({ cachedOnly: Boolean(options.cachedOnly) });
+
+    // スクロール位置が保存されており、かつキャッシュが存在する場合、
+    // 目標のスクロール位置を十分にカバーできる高さになるまでキャッシュから連続ロードする
+    const targetScrollY = getSavedScrollTargetY();
+    if (postPageCache?.pages && targetScrollY > 0) {
+        const MAX_AUTO_RESTORE_PAGES = 30;
+        let iteration = 0;
+        while (
+            iteration < MAX_AUTO_RESTORE_PAGES &&
+            getCurrentPagination().hasMore &&
+            isActivePaginationLoader(container, trigger, options)
+        ) {
+            const nextPageNum = getCurrentPagination().page;
+            if (!postPageCache.pages.has(nextPageNum)) {
+                break;
+            }
+            const currentDocHeight = document.documentElement.scrollHeight || 0;
+            if (currentDocHeight >= targetScrollY + window.innerHeight) {
+                break;
+            }
+            const loaded = await loadMore({ cachedOnly: true });
+            if (!loaded) break;
+            iteration += 1;
+        }
+
+        // スクロール位置までページを読みだした後、追加でキャッシュがあれば1ページ読み込む
+        if (
+            getCurrentPagination().hasMore &&
+            isActivePaginationLoader(container, trigger, options) &&
+            postPageCache.pages.has(getCurrentPagination().page)
+        ) {
+            await loadMore({ cachedOnly: true });
+        }
+
+        // キャッシュ復元完了直後に即座にスクロール位置を適用
+        scrollWindowTo(targetScrollY);
+    }
+
+    return {
+        loadMore,
+        disconnect: () => localPostLoadObserver?.disconnect(),
+    };
+}
+
+async function fetchUserPageData(type, options, pageNumber, pageSize) {
+    const from = pageNumber * pageSize;
+    const to = from + pageSize - 1 + (type === 'search' ? 1 : 0);
+
+    let users = [];
+    let error = null;
+    let hasMoreForPage = true;
+
+    if (type === 'follows') {
+        if (options.userId) {
+            let result = null;
+            try {
+                result = await globalThis.NyaitterClientInstance.users.getFollowing(
+                    options.userId,
+                    {
+                        limit: pageSize,
+                        offset: options.nextCursor ? 0 : from,
+                        cursor: options.nextCursor || null,
+                    },
+                    { signal: options.signal },
+                );
+            } catch (e) {
+                error = e;
+            }
+            users = Array.isArray(result?.following)
+                ? result.following
+                : [];
+            options.nextCursor = result?.next_cursor || null;
+            hasMoreForPage = result?.has_more ?? users.length >= pageSize;
+        } else {
+            const idsToFetch = (options.ids || []).slice(from, to + 1);
+            if (idsToFetch.length > 0) {
+                try {
+                    const data = await globalThis.NyaitterClientInstance.users.getBatch(idsToFetch, { signal: options.signal });
+                    const fetched = Array.isArray(data?.users) ? data.users : [];
+                    for (const u of fetched) {
+                        if (u && Number.isInteger(Number(u.id))) cacheUser(u);
+                    }
+                    users = fetched;
+                } catch (e) {
+                    error = e;
+                    users = null;
+                }
+            }
+        }
+    } else if (type === 'followers') {
+        let result = null;
+        try {
+            result = await globalThis.NyaitterClientInstance.users.getFollowers(
+                options.userId,
+                {
+                    limit: pageSize,
+                    offset: options.nextCursor ? 0 : from,
+                    cursor: options.nextCursor || null,
+                },
+                { signal: options.signal },
+            );
+        } catch (e) {
+            error = e;
+        }
+        users = Array.isArray(result?.followers)
+            ? result.followers
+            : [];
+        options.nextCursor = result?.next_cursor || null;
+        hasMoreForPage = result?.has_more ?? users.length >= pageSize;
+    } else if (type === 'friends') {
+        let result = null;
+        try {
+            result = await globalThis.NyaitterClientInstance.users.getFriends(
+                options.userId,
+                {
+                    limit: pageSize,
+                    offset: options.nextCursor ? 0 : from,
+                    cursor: options.nextCursor || null,
+                },
+                { signal: options.signal },
+            );
+        } catch (e) {
+            error = e;
+        }
+        users = Array.isArray(result?.friends)
+            ? result.friends
+            : [];
+        options.nextCursor = result?.next_cursor || null;
+        hasMoreForPage = result?.has_more ?? users.length >= pageSize;
+    } else if (type === 'search') {
+        const filterText = String(options.filters || '');
+        const entries = filterText.split(',').map((entry) => entry.trim());
+        const nameFilter = entries.find((entry) => entry.startsWith('name.ilike.'));
+        const idFilter = entries.find((entry) => entry.startsWith('id.eq.'));
+        const searchQuery = nameFilter
+            ? nameFilter.replace(/.*ilike\.%|%.*/g, '')
+            : idFilter
+              ? `#${idFilter.replace('id.eq.', '')}`
+              : '';
+        let result = null;
+        try {
+            result = await globalThis.NyaitterClientInstance.users.search({
+                query: searchQuery,
+                limit: to - from + 1,
+                offset: from,
+            });
+        } catch (e) {
+            error = e;
+        }
+        users = Array.isArray(result?.users) ? result.users : [];
+        hasMoreForPage = users.length > pageSize;
+        users = users.slice(0, pageSize);
+        if (typeof options.sortResults === 'function') {
+            users.sort(options.sortResults);
+        }
+    }
+    if (type !== 'search') {
+        hasMoreForPage = users.length >= pageSize;
+    }
+    if (error) throw error;
+    return { users, hasMore: hasMoreForPage };
+}
+
+export function renderUserCard(u) {
+    const userCard = document.createElement('div');
+    userCard.className = 'profile-card widget-item';
+
+    const userId = u.id || u.user_id;
+    const userLink = document.createElement('a');
+    userLink.href = `#profile/${userId}`;
+    userLink.className = 'profile-link';
+    userLink.style.cssText =
+        'display:flex; align-items:center; gap:0.8rem; text-decoration:none; color:inherit;';
+
+    const badgeHTML = (u.admin
+        ? ` <img src="icons/admin.png" class="admin-badge" title="NyaitterTeam">`
+        : u.verify
+          ? ` <img src="icons/verify.png" class="verify-badge" title="${t('settings.verification.verified')}">`
+          : '') + getGroupBadgesHtml(u, { maxCount: Infinity });
+
+    const bioText = u.me || u.bio || '';
+
+    userLink.innerHTML = `
+        <img ${rankAvatarAttributes(u)} src="${getUserIconUrl(u)}" style="width:48px; height:48px; border-radius:50%; object-fit:cover;" alt="${escapeHTML(u.name || '')}'s icon">
         <div>
             <span style="display:flex; align-items:center; gap:0.25rem; min-width:0;">
-                <span class="name" style="font-weight:700; flex:0 1 auto; min-width:0;">${D(E(e.name||w("pagination.unknown")))}</span>
-                <span style="display:inline-flex; align-items:center; flex:0 0 auto;">${n}</span>
+                <span class="name" style="font-weight:700; flex:0 1 auto; min-width:0;">${getEmoji(escapeHTML(u.name || t('pagination.unknown')))}</span>
+                <span style="display:inline-flex; align-items:center; flex:0 0 auto;">${badgeHTML}</span>
             </span>
             <span class="user-id-row">
-                <span class="id" style="color:var(--secondary-text-color); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${de(e)}</span>
+                <span class="id" style="color:var(--secondary-text-color); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${getUserDisplayId(u)}</span>
                 <span class="user-relation-label" hidden></span>
             </span>
-            ${i?`<p class="me" style="margin:0.2rem 0 0; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;">${D(E(i))}</p>`:""}
-        </div>`,r.appendChild(s);const u=J(),l=s.querySelector(".user-relation-label"),p=()=>{if(!l)return;const o=e.follows_viewer===!0,g=!!u&&q(u.follow,t);o&&g?(l.textContent=w("profile.relation_friend"),l.hidden=!1):o?(l.textContent=w("profile.relation_follower"),l.hidden=!1):l.hidden=!0};if(p(),u&&!ee(e)){const o=document.createElement("button");o.type="button",o.classList.add("profile-follow-button","user-card-follow-button"),ne(o,q(u.follow,t)),o.addEventListener("click",async g=>{g.preventDefault(),g.stopPropagation(),await ae(t,o),p()}),r.appendChild(o)}return r}async function Ue(e,r,t={}){t=W(t);const s=t.pageCache||{pages:new Map},n=new Map,i=Number(t.pageSize)||20,u=oe()?Math.min(i,10):i;U({page:0,hasMore:!0,type:r,options:t});let l=e.querySelector(".load-more-trigger");l&&l.remove(),l=document.createElement("div"),l.className="load-more-trigger",e.appendChild(l);const p=c=>{if(!m().hasMore||s.pages.has(c)||n.has(c))return;const a=K(r,t,c,u).then(f=>(f&&N(s,c,f),f)).catch(()=>null).finally(()=>{n.delete(c)});n.set(c,a)},o=()=>{if(!m().hasMore||x())return;const c=e.querySelector(".load-more-trigger");if(!_(e,c,t))return;const a=c.getBoundingClientRect(),f=window.innerHeight||document.documentElement.clientHeight||0;a.top<=f+300&&a.bottom>=-300&&g()},g=async({cachedOnly:c=!1}={})=>{if(!_(e,l,t)||x()||!m().hasMore)return!1;S(!0),l.innerHTML='<div class="spinner"></div>';let a=[],f=null,d=!0;const v=m().page;let b=s?.pages.get(v);!b&&n.has(v)&&(b=await n.get(v));try{if(b)a=Array.isArray(b.users)?b.users:[],d=!!b.hasMore;else{if(c)return _(e,l,t)&&(l.innerHTML=""),!1;try{const y=await K(r,t,v,u);a=y.users,d=y.hasMore,s&&N(s,v,{users:a,hasMore:d})}catch(y){f=y}}if(!_(e,l,t))return!1;if(f){const y={follows:"profile.following_private",followers:"profile.followers_private",friends:"profile.friends_private"};z(f)&&y[r]?(m().hasMore=!1,M.disconnect(),e.innerHTML=he(y[r])):(console.error(`${r}\u306E\u30E6\u30FC\u30B6\u30FC\u8AAD\u307F\u8FBC\u307F\u306B\u5931\u6557:`,f),l.innerHTML=w("profile.load_failed_short"))}else if(a&&a.length>0?(a.forEach(y=>e.insertBefore(we(y),l)),m().page++,d?_(e,l,t)&&p(m().page):m().hasMore=!1):m().hasMore=!1,m().hasMore)l.innerHTML="",requestAnimationFrame(o);else{const y={follows:w("pagination.empty_follows"),followers:w("pagination.empty_followers"),friends:w("pagination.empty_friends"),search:w("pagination.empty_user_search")};l.innerHTML=e.querySelectorAll(".profile-card").length===0?y[r]||"":w("pagination.all_users_loaded")}return!f}finally{S(!1)}},M=G(c=>{c[0].isIntersecting&&_(e,l,t)&&!x()&&g()},{rootMargin:"300px"});M.observe(l),await g();const h=F();if(s?.pages&&h>0){let a=0;for(;a<30&&m().hasMore&&_(e,l,t);){const f=m().page;if(!s.pages.has(f))break;const d=document.documentElement.scrollHeight||0,v=window.innerHeight||0;if(d>=h+v*.5||!await g({cachedOnly:!0}))break;a+=1}m().hasMore&&_(e,l,t)&&await g({cachedOnly:!0})}return{loadMore:g,disconnect:()=>M?.disconnect()}}export{W as bindPaginationOptionsToRoute,I as currentRouterGeneration,V as fetchOptimizedPostPage,Le as getRouterGeneration,ke as incrementRouterGeneration,_ as isActivePaginationLoader,Oe as loadPostsWithPagination,Ue as loadUsersWithPagination,we as renderUserCard};
+            ${bioText ? `<p class="me" style="margin:0.2rem 0 0; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;">${getEmoji(escapeHTML(bioText))}</p>` : ''}
+        </div>`;
+
+    userCard.appendChild(userLink);
+
+    const currentUser = getCurrentUser();
+    const relationLabel = userLink.querySelector('.user-relation-label');
+    const updateRelationLabel = () => {
+        if (!relationLabel) return;
+        const followsViewer = u.follows_viewer === true;
+        const isFollowing = Boolean(currentUser) && userIdListIncludes(currentUser.follow, userId);
+        if (followsViewer && isFollowing) {
+            relationLabel.textContent = t('profile.relation_friend');
+            relationLabel.hidden = false;
+        } else if (followsViewer) {
+            relationLabel.textContent = t('profile.relation_follower');
+            relationLabel.hidden = false;
+        } else {
+            relationLabel.hidden = true;
+        }
+    };
+    updateRelationLabel();
+
+    if (currentUser && !isCurrentUserProfile(u)) {
+        const followButton = document.createElement('button');
+        followButton.type = 'button';
+        followButton.classList.add('profile-follow-button', 'user-card-follow-button');
+        updateFollowButtonState(followButton, userIdListIncludes(currentUser.follow, userId));
+        followButton.addEventListener('click', async (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            await handleFollowToggle(userId, followButton);
+            updateRelationLabel();
+        });
+        userCard.appendChild(followButton);
+    }
+
+    return userCard;
+}
+
+export async function loadUsersWithPagination(container, type, options = {}) {
+    options = bindPaginationOptionsToRoute(options);
+    const userPageCache = options.pageCache || { pages: new Map() };
+    const preloadPromises = new Map();
+    const requestedPageSize = Number(options.pageSize) || 20;
+    const pageSize = isDataSaverEnabled()
+        ? Math.min(requestedPageSize, 10)
+        : requestedPageSize;
+    setCurrentPagination({ page: 0, hasMore: true, type, options });
+
+    let trigger = container.querySelector('.load-more-trigger');
+    if (trigger) trigger.remove();
+
+    trigger = document.createElement('div');
+    trigger.className = 'load-more-trigger';
+    container.appendChild(trigger);
+
+    const triggerPreloadNext = (nextPage) => {
+        if (!getCurrentPagination().hasMore) return;
+        if (userPageCache.pages.has(nextPage) || preloadPromises.has(nextPage)) return;
+
+        const promise = fetchUserPageData(type, options, nextPage, pageSize)
+            .then((result) => {
+                if (result) {
+                    savePostPageCache(userPageCache, nextPage, result);
+                }
+                return result;
+            })
+            .catch(() => null)
+            .finally(() => {
+                preloadPromises.delete(nextPage);
+            });
+
+        preloadPromises.set(nextPage, promise);
+    };
+
+    const checkAndTriggerNextIfVisible = () => {
+        if (!getCurrentPagination().hasMore || getIsLoadingMore()) return;
+        const currentTrigger = container.querySelector('.load-more-trigger');
+        if (!isActivePaginationLoader(container, currentTrigger, options)) return;
+        const rect = currentTrigger.getBoundingClientRect();
+        const vh = window.innerHeight || document.documentElement.clientHeight || 0;
+        if (rect.top <= vh + 300 && rect.bottom >= -300) {
+            void loadMore();
+        }
+    };
+
+    const loadMore = async ({ cachedOnly = false } = {}) => {
+        if (
+            !isActivePaginationLoader(container, trigger, options) ||
+            getIsLoadingMore() ||
+            !getCurrentPagination().hasMore
+        )
+            return false;
+        setIsLoadingMore(true);
+        trigger.innerHTML = '<div class="spinner"></div>';
+
+        let users = [];
+        let error = null;
+        let hasMoreForPage = true;
+        const pageNumber = getCurrentPagination().page;
+        let cachedPage = userPageCache?.pages.get(pageNumber);
+        if (!cachedPage && preloadPromises.has(pageNumber)) {
+            cachedPage = await preloadPromises.get(pageNumber);
+        }
+
+        try {
+            if (cachedPage) {
+                users = Array.isArray(cachedPage.users) ? cachedPage.users : [];
+                hasMoreForPage = Boolean(cachedPage.hasMore);
+            } else {
+                if (cachedOnly) {
+                    if (isActivePaginationLoader(container, trigger, options)) {
+                        trigger.innerHTML = '';
+                    }
+                    return false;
+                }
+                try {
+                    const result = await fetchUserPageData(type, options, pageNumber, pageSize);
+                    users = result.users;
+                    hasMoreForPage = result.hasMore;
+                    if (userPageCache) {
+                        savePostPageCache(userPageCache, pageNumber, {
+                            users,
+                            hasMore: hasMoreForPage,
+                        });
+                    }
+                } catch (err) {
+                    error = err;
+                }
+            }
+
+            if (!isActivePaginationLoader(container, trigger, options)) return false;
+
+            if (error) {
+                const userPrivateMessageKeys = {
+                    follows: 'profile.following_private',
+                    followers: 'profile.followers_private',
+                    friends: 'profile.friends_private',
+                };
+                if (isPrivateSectionError(error) && userPrivateMessageKeys[type]) {
+                    getCurrentPagination().hasMore = false;
+                    userObserver.disconnect();
+                    container.innerHTML = privateSectionNoticeHtml(userPrivateMessageKeys[type]);
+                } else {
+                    console.error(`${type}のユーザー読み込みに失敗:`, error);
+                    trigger.innerHTML = t('profile.load_failed_short');
+                }
+            } else {
+                if (users && users.length > 0) {
+                    users.forEach((u) => container.insertBefore(renderUserCard(u), trigger));
+                    getCurrentPagination().page++;
+                    if (!hasMoreForPage) {
+                        getCurrentPagination().hasMore = false;
+                    } else if (isActivePaginationLoader(container, trigger, options)) {
+                        triggerPreloadNext(getCurrentPagination().page);
+                    }
+                } else {
+                    getCurrentPagination().hasMore = false;
+                }
+
+                if (!getCurrentPagination().hasMore) {
+                    const emptyMessages = {
+                        follows: t('pagination.empty_follows'),
+                        followers: t('pagination.empty_followers'),
+                        friends: t('pagination.empty_friends'),
+                        search: t('pagination.empty_user_search'),
+                    };
+                    trigger.innerHTML =
+                        container.querySelectorAll('.profile-card').length === 0
+                            ? emptyMessages[type] || ''
+                            : t('pagination.all_users_loaded');
+                } else {
+                    trigger.innerHTML = '';
+                    requestAnimationFrame(checkAndTriggerNextIfVisible);
+                }
+            }
+            return !error;
+        } finally {
+            setIsLoadingMore(false);
+        }
+    };
+
+    const userObserver = createViewportObserver(
+        (entries) => {
+            if (
+                entries[0].isIntersecting &&
+                isActivePaginationLoader(container, trigger, options) &&
+                !getIsLoadingMore()
+            ) {
+                loadMore();
+            }
+        },
+        { rootMargin: '300px' },
+    );
+    userObserver.observe(trigger);
+
+    await loadMore();
+
+    const targetScrollY = getSavedScrollTargetY();
+    if (userPageCache?.pages && targetScrollY > 0) {
+        const MAX_AUTO_RESTORE_PAGES = 30;
+        let iteration = 0;
+        while (
+            iteration < MAX_AUTO_RESTORE_PAGES &&
+            getCurrentPagination().hasMore &&
+            isActivePaginationLoader(container, trigger, options)
+        ) {
+            const nextPageNum = getCurrentPagination().page;
+            if (!userPageCache.pages.has(nextPageNum)) {
+                break;
+            }
+            const currentDocHeight = document.documentElement.scrollHeight || 0;
+            const viewportHeight = window.innerHeight || 0;
+            if (currentDocHeight >= targetScrollY + viewportHeight * 0.5) {
+                break;
+            }
+            const loaded = await loadMore({ cachedOnly: true });
+            if (!loaded) break;
+            iteration += 1;
+        }
+
+        // スクロール位置までページを読みだした後、追加で1ページを読み込む
+        if (
+            getCurrentPagination().hasMore &&
+            isActivePaginationLoader(container, trigger, options)
+        ) {
+            await loadMore({ cachedOnly: true });
+        }
+    }
+
+    return {
+        loadMore,
+        disconnect: () => userObserver?.disconnect(),
+    };
+}
