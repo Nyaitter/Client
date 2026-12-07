@@ -13,7 +13,7 @@ import { getCurrentUser } from '../state.js';
 import { ICONS } from '../icons.js';
 import { getCachedUser, getCachedUserByHandleId } from './cache.js';
 import { t } from './i18n.js';
-import { getCachedHubEmojiSets, getHubEmojiImage, hasHubEmojiCandidate, loadHubEmojiSets } from './hub.js';
+import { getCachedHubEmojiSets, getHubEmojiImage, requestHubEmojiSets, addHubEmojiResolvedListener } from './hub.js';
 import { svgEmojiAttr } from './svgEmoji.js';
 
 // ルート直下絶対パス (/emoji/...) ではなく、このモジュール (js/modules/) からの
@@ -121,8 +121,6 @@ const renderer = createNyarkDownRenderer({
     copyIcon: ICONS.copy,
 });
 
-void loadHubEmojiSets();
-
 const HUB_EMOJI_SET_PATTERN = /^_([A-Za-z0-9_-]{1,40}):/;
 
 // text の index 位置にある Hub 絵文字トークンを、レジストリに実在する
@@ -156,8 +154,40 @@ function hubEmojiMarkup(token, { editorSyntax = false } = {}) {
     return `<span class="markdown-editor-emoji" data-emoji-id="${token}" contenteditable="false">${img}</span>`;
 }
 
+function replaceHubEmojiInTextNode(node, { editorSyntax = false } = {}) {
+    const text = node.nodeValue || '';
+    if (!text.includes('_')) return;
+    const fragment = document.createDocumentFragment();
+    let cursor = 0;
+    let replaced = false;
+    let searchFrom = 0;
+    while (searchFrom < text.length) {
+        const open = text.indexOf('_', searchFrom);
+        if (open === -1) break;
+        const match = matchHubEmojiToken(text, open);
+        const markup = match ? hubEmojiMarkup(match.token, { editorSyntax }) : null;
+        if (!match || !markup) {
+            // 未取得のセットらしい形なら、ID 指定で取りに行く。
+            const head = HUB_EMOJI_SET_PATTERN.exec(text.slice(open, open + 42));
+            if (head) requestHubEmojiSets([head[1]]);
+            searchFrom = open + 1;
+            continue;
+        }
+        if (open > cursor) fragment.append(document.createTextNode(text.slice(cursor, open)));
+        const holder = document.createElement('template');
+        holder.innerHTML = markup;
+        fragment.append(holder.content);
+        cursor = open + match.length;
+        searchFrom = cursor;
+        replaced = true;
+    }
+    if (!replaced) return;
+    if (cursor < text.length) fragment.append(document.createTextNode(text.slice(cursor)));
+    node.replaceWith(fragment);
+}
+
 function replaceHubEmojiTokens(html, { editorSyntax = false } = {}) {
-    if (!hasHubEmojiCandidate(html)) return html;
+    if (!html || !html.includes('_')) return html;
     const template = document.createElement('template');
     template.innerHTML = html;
     const walker = document.createTreeWalker(template.content, NodeFilter.SHOW_TEXT);
@@ -165,35 +195,26 @@ function replaceHubEmojiTokens(html, { editorSyntax = false } = {}) {
     while (walker.nextNode()) textNodes.push(walker.currentNode);
     for (const node of textNodes) {
         if (node.parentElement?.closest('code, pre, a, textarea, script, style')) continue;
-        const text = node.nodeValue || '';
-        if (!text.includes('_')) continue;
-        const fragment = document.createDocumentFragment();
-        let cursor = 0;
-        let replaced = false;
-        let searchFrom = 0;
-        while (searchFrom < text.length) {
-            const open = text.indexOf('_', searchFrom);
-            if (open === -1) break;
-            const match = matchHubEmojiToken(text, open);
-            const markup = match ? hubEmojiMarkup(match.token, { editorSyntax }) : null;
-            if (!match || !markup) {
-                searchFrom = open + 1;
-                continue;
-            }
-            if (open > cursor) fragment.append(document.createTextNode(text.slice(cursor, open)));
-            const holder = document.createElement('template');
-            holder.innerHTML = markup;
-            fragment.append(holder.content);
-            cursor = open + match.length;
-            searchFrom = cursor;
-            replaced = true;
-        }
-        if (!replaced) continue;
-        if (cursor < text.length) fragment.append(document.createTextNode(text.slice(cursor)));
-        node.replaceWith(fragment);
+        replaceHubEmojiInTextNode(node, { editorSyntax });
     }
     return template.innerHTML;
 }
+
+// 取得が終わったセットのトークンを、表示済みの本文へ反映する。
+function refreshHubEmojiTokensInDocument() {
+    if (!document.body) return;
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    const textNodes = [];
+    while (walker.nextNode()) textNodes.push(walker.currentNode);
+    for (const node of textNodes) {
+        if (node.parentElement?.closest('code, pre, a, textarea, script, style, [contenteditable]')) continue;
+        replaceHubEmojiInTextNode(node);
+    }
+}
+
+addHubEmojiResolvedListener(() => {
+    refreshHubEmojiTokensInDocument();
+});
 
 export function getEmoji(str) {
     return replaceHubEmojiTokens(renderer.getEmoji(str));

@@ -16,8 +16,7 @@ import { cacheUser } from '../modules/cache.js';
 import { applyColorTheme, getSafeColorPalette } from '../modules/theme.js';
 import { positionElementRelativeToAnchor } from '../utils/viewport.js';
 import {
-    loadHubEmojiSets,
-    loadHubThemes,
+    loadHubTheme,
     loadMyHubEmojiSets,
     loadMyHubThemes,
     loadLikedHubEmojiSets,
@@ -170,15 +169,6 @@ function creatorText(item) {
     return item.creditSuffix ? `${base}, ${item.creditSuffix}` : base;
 }
 
-function filterItems(items) {
-    const query = hubQuery.trim().toLowerCase();
-    if (!query) return items;
-    return items.filter((item) =>
-        [item.name, item.summary, item.owner?.name]
-            .some((value) => String(value || '').toLowerCase().includes(query)),
-    );
-}
-
 function metaHtml(item, detail = false) {
     const creator = detail
         ? `${ICONS.profile_outline}<span><a class="hub-creator-link" href="#profile/${escapeHTML(String(item.owner?.id ?? ''))}">@${escapeHTML(item.owner?.name || '')}</a>${item.creditSuffix ? `<span>, ${escapeHTML(item.creditSuffix)}</span>` : ''}</span>`
@@ -255,8 +245,19 @@ async function loadHubViewItems() {
             if (hubTab !== 'emoji') return [];
             const pickerSetIds = getPickerSetIds();
             if (pickerSetIds.length === 0) return [];
+            const q = hubQuery.trim();
+            if (q) {
+                const data = await globalThis.NyaitterClientInstance.request(
+                    'GET',
+                    '/hub/emoji-sets',
+                    { query: { sort: 'latest', q } },
+                );
+                const items = Array.isArray(data?.sets) ? data.sets : [];
+                mergeHubEmojiSets(items);
+                return items.filter((set) => pickerSetIds.includes(set.id));
+            }
             const sets = await lookupHubEmojiSets(pickerSetIds);
-            return filterItems(sets).sort((a, b) => b.createdAt - a.createdAt);
+            return sets.sort((a, b) => b.createdAt - a.createdAt);
         }
         if (!getCurrentUser()) return [];
         const query = hubQuery.trim();
@@ -1166,7 +1167,13 @@ export async function showHubScreen(params = {}, showScreenFn = null) {
         const content = document.getElementById('hub-content');
         if (content) content.innerHTML = '<div class="spinner"></div>';
         showLoading(false);
-        await (requested.type === 'emoji' ? loadHubEmojiSets() : loadHubThemes());
+        if (requested.type === 'emoji') {
+            if (!getCachedHubEmojiSets().some((set) => set.id === requested.id)) {
+                await lookupHubEmojiSets([requested.id]).catch(() => []);
+            }
+        } else if (!getCachedHubThemes().some((theme) => theme.id === requested.id)) {
+            await loadHubTheme(requested.id).catch(() => null);
+        }
         const exists = requested.type === 'emoji'
             ? getCachedHubEmojiSets().some((set) => set.id === requested.id)
             : getCachedHubThemes().some((theme) => theme.id === requested.id);

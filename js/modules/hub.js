@@ -2,11 +2,8 @@ import { getCurrentUser } from '../state.js';
 
 let emojiSetsCache = null;
 let themesCache = null;
-let emojiSetsPromise = null;
-let themesPromise = null;
 
 const imageByToken = new Map();
-const knownSetIds = new Set();
 
 export function hubEmojiFileUrl(setId, emojiId) {
     return globalThis.NyaitterClientConfig.apiUrl(
@@ -16,9 +13,7 @@ export function hubEmojiFileUrl(setId, emojiId) {
 
 function rebuildEmojiRegistry() {
     imageByToken.clear();
-    knownSetIds.clear();
     for (const set of emojiSetsCache || []) {
-        knownSetIds.add(set.id);
         for (const emoji of set.emojis || []) {
             imageByToken.set(`${set.id}:${emoji.id}`, {
                 url: hubEmojiFileUrl(set.id, emoji.id),
@@ -33,45 +28,72 @@ export function getHubEmojiImage(token) {
     return imageByToken.get(token) || null;
 }
 
-export function hasHubEmojiCandidate(html) {
-    if (!html || knownSetIds.size === 0) return false;
-    for (const setId of knownSetIds) {
-        if (html.includes(`_${setId}:`)) return true;
-    }
-    return false;
-}
-
 function client() {
     return globalThis.NyaitterClientInstance;
 }
 
-export function loadHubEmojiSets({ force = false } = {}) {
-    if (!force && emojiSetsCache) return Promise.resolve(emojiSetsCache);
-    if (!force && emojiSetsPromise) return emojiSetsPromise;
-    emojiSetsPromise = (async () => {
-        try {
-            const data = await client().request('GET', '/hub/emoji-sets');
-            emojiSetsCache = Array.isArray(data?.sets) ? data.sets : [];
-            rebuildEmojiRegistry();
-        } catch (_) {}
-        emojiSetsPromise = null;
-        return emojiSetsCache || [];
-    })();
-    return emojiSetsPromise;
+const HUB_SET_ID_PATTERN = /^[A-Za-z0-9_-]{1,40}$/;
+const requestedEmojiSetIds = new Set();
+const missingEmojiSetIds = new Set();
+const pendingEmojiSetIds = new Set();
+let emojiSetFlushScheduled = false;
+const hubEmojiResolvedListeners = new Set();
+
+export function addHubEmojiResolvedListener(listener) {
+    hubEmojiResolvedListeners.add(listener);
 }
 
-export function loadHubThemes({ force = false } = {}) {
-    if (!force && themesCache) return Promise.resolve(themesCache);
-    if (!force && themesPromise) return themesPromise;
-    themesPromise = (async () => {
+function notifyHubEmojiResolved(setIds) {
+    for (const listener of hubEmojiResolvedListeners) {
         try {
-            const data = await client().request('GET', '/hub/themes');
-            themesCache = Array.isArray(data?.themes) ? data.themes : [];
+            listener(setIds);
         } catch (_) {}
-        themesPromise = null;
-        return themesCache || [];
-    })();
-    return themesPromise;
+    }
+}
+
+// 表示中の本文に出てきたセットだけを ID 指定で取りに行く。
+export function requestHubEmojiSets(ids) {
+    let queued = false;
+    for (const id of ids || []) {
+        if (typeof id !== 'string' || !HUB_SET_ID_PATTERN.test(id)) continue;
+        if (requestedEmojiSetIds.has(id) || missingEmojiSetIds.has(id)) continue;
+        if ((emojiSetsCache || []).some((set) => set.id === id)) continue;
+        requestedEmojiSetIds.add(id);
+        pendingEmojiSetIds.add(id);
+        queued = true;
+    }
+    if (queued && !emojiSetFlushScheduled) {
+        emojiSetFlushScheduled = true;
+        setTimeout(flushHubEmojiSetRequests, 0);
+    }
+}
+
+async function flushHubEmojiSetRequests() {
+    emojiSetFlushScheduled = false;
+    const ids = [...pendingEmojiSetIds];
+    pendingEmojiSetIds.clear();
+    for (let index = 0; index < ids.length; index += 200) {
+        const chunk = ids.slice(index, index + 200);
+        let sets = [];
+        try {
+            sets = await lookupHubEmojiSets(chunk);
+        } catch (_) {
+            sets = [];
+        }
+        const foundIds = new Set(sets.map((set) => set.id));
+        for (const id of chunk) {
+            requestedEmojiSetIds.delete(id);
+            if (!foundIds.has(id)) missingEmojiSetIds.add(id);
+        }
+        if (sets.length > 0) notifyHubEmojiResolved(sets.map((set) => set.id));
+    }
+}
+
+export async function loadHubTheme(themeId) {
+    const data = await client().request('GET', `/hub/themes/${encodeURIComponent(themeId)}`);
+    const theme = data?.theme || null;
+    if (theme) mergeHubThemes([theme]);
+    return theme;
 }
 
 export async function loadMyHubEmojiSets({ query = '' } = {}) {
@@ -133,6 +155,7 @@ export function mergeHubEmojiSets(sets) {
     if (!Array.isArray(sets) || sets.length === 0) return;
     if (!emojiSetsCache) emojiSetsCache = [];
     for (const set of sets) {
+        missingEmojiSetIds.delete(set.id);
         const index = emojiSetsCache.findIndex((entry) => entry.id === set.id);
         if (index >= 0) emojiSetsCache[index] = set;
         else emojiSetsCache.push(set);
@@ -171,6 +194,7 @@ export async function toggleHubThemeLike(themeId) {
 export async function createHubEmojiSet(payload) {
     const data = await client().request('POST', '/hub/emoji-sets', { body: payload });
     if (data?.set) {
+        missingEmojiSetIds.delete(data.set.id);
         emojiSetsCache = [...(emojiSetsCache || []), data.set];
         rebuildEmojiRegistry();
     }

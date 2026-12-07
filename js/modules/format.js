@@ -15,7 +15,7 @@ import {
     pushRecentEmojiValue,
     getPickerSetIds,
     removePickerSet,
-    loadHubEmojiSets,
+    lookupHubEmojiSets,
     getCachedHubEmojiSets,
     hubEmojiFileUrl,
 } from './hub.js';
@@ -71,7 +71,14 @@ export async function emoji_picker_create({
     onClickOutside = () => {},
     triggerButton = null,
 } = {}) {
-    const [emojiList] = await Promise.all([customEmojiPromise, loadHubEmojiSets()]);
+    const recentSetIds = getRecentEmojiValues()
+        .map((value) => /^_([A-Za-z0-9_-]{1,40}):/.exec(value)?.[1])
+        .filter(Boolean);
+    const wantedSetIds = [...new Set([...getPickerSetIds(), ...recentSetIds])];
+    const [emojiList] = await Promise.all([
+        customEmojiPromise,
+        wantedSetIds.length > 0 ? lookupHubEmojiSets(wantedSetIds).catch(() => []) : Promise.resolve([]),
+    ]);
     const nameById = new Map(
         (Array.isArray(emojiList) ? emojiList : []).map((emoji) => [
             String(emoji?.id || ''),
