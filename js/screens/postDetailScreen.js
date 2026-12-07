@@ -21,7 +21,6 @@ import {
     updatePostLockButton,
     updatePostToolsOverflow,
     setActionCount,
-    getActionCount,
 } from '../modules/posts.js';
 import { getMarkdownEditorValue, autoResizeMarkdownEditor } from '../modules/editor.js';
 import {
@@ -999,11 +998,9 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
                         setScreenDataCache(postDetailCacheKey, cachedPayload);
                     }
                     const countSpan = mainPostEl?.querySelector('.reply-button')?.closest('.post-action')?.querySelector('.post-action-count');
-                    if (countSpan) {
-                        const current = getActionCount(countSpan);
-                        if (Number.isInteger(current)) {
-                            setActionCount(countSpan, current + 1);
-                        }
+                    const freshReplyCount = Number(payload?.post?.reply_count ?? payload?.post?.replyCount);
+                    if (countSpan && Number.isFinite(freshReplyCount) && freshReplyCount >= 0) {
+                        setActionCount(countSpan, Math.trunc(freshReplyCount));
                     }
                     updateTriggerText();
                     syncTabBarReplyCount();
