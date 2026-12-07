@@ -11,10 +11,13 @@ export function hubEmojiFileUrl(setId, emojiId) {
     );
 }
 
+const EMOJI_ID_PATTERN = /^[A-Za-z0-9_-]{1,40}$/;
+
 function rebuildEmojiRegistry() {
     imageByToken.clear();
     for (const set of emojiSetsCache || []) {
         for (const emoji of set.emojis || []) {
+            if (!EMOJI_ID_PATTERN.test(String(emoji.id || ''))) continue;
             imageByToken.set(`${set.id}:${emoji.id}`, {
                 url: hubEmojiFileUrl(set.id, emoji.id),
                 name: emoji.name || emoji.id,
