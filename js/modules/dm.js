@@ -965,7 +965,7 @@ export async function openDmManageModal(dmId, onComplete = null) {
                 <img ${rankAvatarAttributes(user)} src="${getUserIconUrl(user)}" class="user-icon nui-avatar" alt="">
                 <div class="nui-list-copy">
                     <span class="nui-list-title">${getEmoji(escapeHTML(user.name))}</span>
-                    <span class="nui-list-meta">${getUserDisplayId(user)}</span>
+                    <span class="nui-list-meta">${escapeHTML(getUserDisplayId(user))}</span>
                 </div>
                 ${isUserHost ? `<span class="nui-badge nui-badge-accent">${t('dm.host_badge')}</span>` : ''}
                 ${isHost && !isMe ? `
@@ -1006,7 +1006,7 @@ export async function openDmManageModal(dmId, onComplete = null) {
                             <img ${rankAvatarAttributes(u)} src="${getUserIconUrl(u)}" class="user-icon dm-search-user-icon nui-avatar" alt="">
                             <div class="dm-search-user-info nui-list-copy">
                                 <span class="dm-search-user-name nui-list-title">${getEmoji(escapeHTML(u.name))}</span>
-                                <span class="dm-search-user-handle nui-list-meta">${getUserDisplayId(u)}</span>
+                                <span class="dm-search-user-handle nui-list-meta">${escapeHTML(getUserDisplayId(u))}</span>
                             </div>
                         </div>`,
                             )

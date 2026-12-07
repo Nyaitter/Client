@@ -455,7 +455,10 @@ function startRealtimeAnchorSession(anchor, anchorTop, elements) {
 
 // posts は表示したい順（先頭が一番上）。表示済みのポストは動かさず、
 // まだ表示されていないものだけを先頭側へ差し込む。
-async function insertPostsAtTimelineTop(posts, { scrollToTop = false } = {}) {
+// tab と isCurrent は呼び出し側が取得開始時点のタブを渡す。取得と描画の
+// 間にタブや画面が切り替わっていたら、別ストリームのポストを今の
+// タイムラインへ差し込まない。
+async function insertPostsAtTimelineTop(posts, { scrollToTop = false, tab = null, isCurrent = null } = {}) {
     const container = DOM.timeline;
     if (!container || !Array.isArray(posts) || posts.length === 0) return 0;
     if (!container._renderedPostIds) container._renderedPostIds = new Set();
@@ -477,6 +480,7 @@ async function insertPostsAtTimelineTop(posts, { scrollToTop = false } = {}) {
         if (element) elements.push(element);
     }
     if (elements.length === 0) return 0;
+    if (typeof isCurrent === 'function' && !isCurrent()) return 0;
 
     elements.forEach((element, index) => {
         element.classList.add('post-realtime-enter');
@@ -507,7 +511,7 @@ async function insertPostsAtTimelineTop(posts, { scrollToTop = false } = {}) {
     else container.appendChild(fragment);
     for (const element of elements) finalizePostSizes(element);
     freshPosts.forEach((post) => renderedIds.add(Number(post.id)));
-    prependPostsToTimelinePageCache(freshPosts);
+    prependPostsToTimelinePageCache(freshPosts, tab);
     if (scrollToTop) {
         stopRealtimeAnchorSession();
         window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -520,7 +524,8 @@ async function insertPostsAtTimelineTop(posts, { scrollToTop = false } = {}) {
 }
 
 async function insertPendingRealtimeTimelinePosts({ scrollToTop = false } = {}) {
-    const stream = timelineStreamForTab(getCurrentTimelineTab());
+    const tabAtStart = getCurrentTimelineTab();
+    const stream = timelineStreamForTab(tabAtStart);
     if (!stream) return false;
     const pendingIds = getPendingRealtimeTimelinePostIds(stream);
     if (pendingIds.length === 0) return false;
@@ -545,6 +550,11 @@ async function insertPendingRealtimeTimelinePosts({ scrollToTop = false } = {}) 
         } catch (_) {
             return false;
         }
+        // 取得中にタブや画面が切り替わっていたら、このストリームのポストを
+        // 切り替え先へ差し込まない。保留キューはこのストリーム側に残す。
+        if (getCurrentTimelineTab() !== tabAtStart || (window.location.hash || '#') !== '#') {
+            return true;
+        }
         const fetched = Array.isArray(data?.posts) ? data.posts : [];
         for (const user of data?.context?.users || []) cacheUser(user);
         if (fetched.length === 0) {
@@ -555,7 +565,11 @@ async function insertPendingRealtimeTimelinePosts({ scrollToTop = false } = {}) 
         // 保留キューは新しい順。取得結果をその順に並べ直す。
         const order = new Map(pendingIds.map((id, index) => [Number(id), index]));
         visible.sort((a, b) => (order.get(Number(a.id)) ?? 0) - (order.get(Number(b.id)) ?? 0));
-        await insertPostsAtTimelineTop(visible, { scrollToTop });
+        await insertPostsAtTimelineTop(visible, {
+            scrollToTop,
+            tab: tabAtStart,
+            isCurrent: () => getCurrentTimelineTab() === tabAtStart && (window.location.hash || '#') === '#',
+        });
         removePendingRealtimeTimelinePostIds(stream, pendingIds);
         return true;
     } finally {
@@ -610,6 +624,11 @@ async function refreshForyouHead({ scrollToTop = false } = {}) {
         } catch (_) {
             return false;
         }
+        // 取得中に「おすすめ」から離れていたら、取得した先頭を
+        // 切り替え先のタイムラインへ差し込まない。
+        if (getCurrentTimelineTab() !== 'foryou' || (window.location.hash || '#') !== '#') {
+            return false;
+        }
         const head = Array.isArray(data?.posts) ? data.posts : [];
         for (const user of data?.context?.users || []) cacheUser(user);
         const visible = filterBlockedPosts(head);
@@ -621,7 +640,11 @@ async function refreshForyouHead({ scrollToTop = false } = {}) {
             if (container.querySelector(`.post[data-post-id="${Number(post.id)}"]`)) continue;
             newHeadPosts.push(post);
         }
-        await insertPostsAtTimelineTop(newHeadPosts, { scrollToTop });
+        await insertPostsAtTimelineTop(newHeadPosts, {
+            scrollToTop,
+            tab: 'foryou',
+            isCurrent: () => getCurrentTimelineTab() === 'foryou' && (window.location.hash || '#') === '#',
+        });
         clearRealtimeTimelineUpdate('foryou');
         if (scrollToTop) window.scrollTo({ top: 0, behavior: 'smooth' });
         return true;
@@ -630,8 +653,7 @@ async function refreshForyouHead({ scrollToTop = false } = {}) {
     }
 }
 
-function prependPostsToTimelinePageCache(posts) {
-    const tab = getCurrentTimelineTab();
+function prependPostsToTimelinePageCache(posts, tab = getCurrentTimelineTab()) {
     const cacheKey = tab === 'following' ? `following:${getFollowingTimelineMode()}` : tab;
     const pageCache = getTimelinePageCache(cacheKey);
     const page0 = pageCache.pages.get(0);

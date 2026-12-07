@@ -1163,7 +1163,7 @@ export function openCreateDmModal() {
                             <img ${rankAvatarAttributes(u)} src="${getUserIconUrl(u)}" class="user-icon dm-search-user-icon nui-avatar" alt="">
                             <div class="dm-search-user-info nui-list-copy">
                                 <span class="dm-search-user-name nui-list-title">${getEmoji(escapeHTML(u.name))}</span>
-                                <span class="dm-search-user-handle nui-list-meta">${getUserDisplayId(u)}</span>
+                                <span class="dm-search-user-handle nui-list-meta">${escapeHTML(getUserDisplayId(u))}</span>
                             </div>
                         </div>`,
                         )

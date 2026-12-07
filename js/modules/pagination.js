@@ -772,7 +772,7 @@ export function renderUserCard(u) {
                 <span style="display:inline-flex; align-items:center; flex:0 0 auto;">${badgeHTML}</span>
             </span>
             <span class="user-id-row">
-                <span class="id" style="color:var(--secondary-text-color); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${getUserDisplayId(u)}</span>
+                <span class="id" style="color:var(--secondary-text-color); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHTML(getUserDisplayId(u))}</span>
                 <span class="user-relation-label" hidden></span>
             </span>
             ${bioText ? `<p class="me" style="margin:0.2rem 0 0; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;">${getEmoji(escapeHTML(bioText))}</p>` : ''}

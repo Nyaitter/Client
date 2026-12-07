@@ -1039,6 +1039,10 @@ function buildMediaEmbedElement(embed) {
     frame.loading = 'lazy';
     frame.referrerPolicy = 'strict-origin-when-cross-origin';
     frame.setAttribute(
+        'sandbox',
+        'allow-scripts allow-same-origin allow-presentation allow-popups',
+    );
+    frame.setAttribute(
         'allow',
         'accelerometer; encrypted-media; picture-in-picture; web-share',
     );
