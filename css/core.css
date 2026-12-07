@@ -413,6 +413,42 @@ textarea.markdown-content-editor::placeholder {
     position: relative;
 }
 
+/* 現在の項目を示すピルは、項目が移るたびに滑って追いかける */
+#nav-menu-top,
+.mobile-sidebar-menu {
+    position: relative;
+}
+
+#nav-menu-top > a.nav-item,
+.mobile-sidebar-menu > a.nav-item {
+    position: relative;
+    z-index: 1;
+}
+
+.nav-active-indicator {
+    position: absolute;
+    z-index: 0;
+    box-sizing: border-box;
+    border: 1px solid color-mix(in srgb, var(--nui-accent) 25%, transparent);
+    border-radius: var(--nui-radius-sm);
+    background: color-mix(in srgb, var(--nui-accent) 10%, transparent);
+    pointer-events: none;
+    transition:
+        left 0.3s cubic-bezier(0.16, 1, 0.3, 1),
+        top 0.3s cubic-bezier(0.16, 1, 0.3, 1),
+        width 0.3s cubic-bezier(0.16, 1, 0.3, 1),
+        height 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.nav-active-indicator.is-instant {
+    transition: none;
+}
+
+.has-nav-indicator > a.nav-item.active {
+    background: transparent;
+    border-color: transparent;
+}
+
 #main-content {
     flex-grow: 1; /* 利用可能なスペースを埋めるように広がる */
     flex-shrink: 1; /* スペースが足りない場合に縮むことを許可 */

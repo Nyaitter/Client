@@ -51,6 +51,7 @@ let sidebarOverflowResizeHandler = null;
 let sidebarOverflowResizeTimer = null;
 let sidebarOverflowAbortController = null;
 let mobileSidebarOpen = false;
+let lastMobileSidebarActiveKey = null;
 let mobileSidebarHistoryEntry = false;
 let mobileSidebarAbortController = null;
 let isMobileSidebarClosing = false;
@@ -218,6 +219,79 @@ function setupMobileSidebarOverflow(overlay, signal) {
     return closeOverflow;
 }
 
+// メニュー内の現在の項目を示すピルの位置を、メニュー基準のレイアウト座標で返す
+function navRectInMenu(menu, el) {
+    const scale = getAppScale();
+    const menuRect = menu.getBoundingClientRect();
+    const rect = el.getBoundingClientRect();
+    return {
+        left: (rect.left - menuRect.left) / scale,
+        top: (rect.top - menuRect.top) / scale,
+        width: rect.width / scale,
+        height: rect.height / scale,
+    };
+}
+
+function setNavIndicatorRect(indicator, rect) {
+    indicator.style.left = `${rect.left}px`;
+    indicator.style.top = `${rect.top}px`;
+    indicator.style.width = `${rect.width}px`;
+    indicator.style.height = `${rect.height}px`;
+}
+
+function placeNavIndicator(menu, rect) {
+    let indicator = menu.querySelector(':scope > .nav-active-indicator');
+    if (!indicator) {
+        indicator = document.createElement('div');
+        indicator.className = 'nav-active-indicator';
+        indicator.setAttribute('aria-hidden', 'true');
+        menu.prepend(indicator);
+    }
+    menu.classList.add('has-nav-indicator');
+    indicator.classList.add('is-instant');
+    setNavIndicatorRect(indicator, rect);
+    void indicator.offsetWidth;
+    indicator.classList.remove('is-instant');
+    return indicator;
+}
+
+// 現在の項目へピルを合わせる。slideFromRect があればその位置から滑らせる
+function syncNavIndicator(menu, slideFromRect = null) {
+    if (!menu) return;
+    const activeItem = menu.querySelector(':scope > a.nav-item.active');
+    if (!activeItem || activeItem.offsetParent === null) {
+        menu.querySelector(':scope > .nav-active-indicator')?.remove();
+        menu.classList.remove('has-nav-indicator');
+        return;
+    }
+    const target = navRectInMenu(menu, activeItem);
+    if (slideFromRect) {
+        const indicator = placeNavIndicator(menu, slideFromRect);
+        void indicator.offsetWidth;
+        indicator.classList.remove('is-instant');
+        setNavIndicatorRect(indicator, target);
+    } else {
+        placeNavIndicator(menu, target);
+    }
+}
+
+function slideNavIndicator(menu) {
+    const indicator = menu?.querySelector(':scope > .nav-active-indicator');
+    if (!indicator) {
+        syncNavIndicator(menu);
+        return;
+    }
+    syncNavIndicator(menu, navRectInMenu(menu, indicator));
+}
+
+// 再描画前のピルの位置と現在の項目を控える
+function captureNavIndicatorState(menu) {
+    const indicator = menu?.querySelector(':scope > .nav-active-indicator');
+    const activeItem = menu?.querySelector(':scope > a.nav-item.active');
+    if (!indicator || !activeItem) return null;
+    return { key: activeItem.getAttribute('href') || '', rect: navRectInMenu(menu, indicator) };
+}
+
 export function openMobileSidebar() {
     if (!isMobileSidebarViewport()) return;
     if (mobileSidebarOpen || isMobileSidebarClosing) return;
@@ -297,65 +371,95 @@ export function openMobileSidebar() {
         }
     }, { signal });
     const closeMobileSidebarOverflow = setupMobileSidebarOverflow(overlay, signal);
+    const sidebarMenu = overlay.querySelector('.mobile-sidebar-menu');
+    const activeMenuItem = sidebarMenu?.querySelector(':scope > a.nav-item.active');
+    const activeMenuKey = activeMenuItem?.getAttribute('href') || null;
+    const prevMenuItem = lastMobileSidebarActiveKey && sidebarMenu
+        ? Array.from(sidebarMenu.querySelectorAll(':scope > a.nav-item'))
+            .find((item) => item.getAttribute('href') === lastMobileSidebarActiveKey)
+        : null;
+    if (sidebarMenu && prevMenuItem && prevMenuItem !== activeMenuItem) {
+        // 前回開いたときの項目から現在の項目へ、開く動きが終わってから滑らせる
+        placeNavIndicator(sidebarMenu, navRectInMenu(sidebarMenu, prevMenuItem));
+        const slideTimer = window.setTimeout(() => slideNavIndicator(sidebarMenu), 240);
+        signal.addEventListener('abort', () => window.clearTimeout(slideTimer), { once: true });
+    } else {
+        syncNavIndicator(sidebarMenu);
+    }
+    if (activeMenuKey) lastMobileSidebarActiveKey = activeMenuKey;
     document.addEventListener('keydown', (event) => {
         if (event.key !== 'Escape') return;
         if (!closeMobileSidebarOverflow()) closeMobileSidebar();
     }, { signal });
 
+    // ポインタ側のキャンセルがタッチ側の追跡を消さないよう、入力の種類ごとに分けて扱う
     let startX = null;
     let startY = null;
     let startTime = 0;
-    const beginSwipe = (x, y) => {
+    let swipeInput = null;
+    const beginSwipe = (x, y, input) => {
         startX = x;
         startY = y;
         startTime = Date.now();
+        swipeInput = input;
     };
-    const finishSwipe = (x, y) => {
-        if (startX === null || startY === null) return;
+    const finishSwipe = (x, y, input) => {
+        if (startX === null || startY === null || swipeInput !== input) return;
         const horizontalDistance = x - startX;
         const verticalDistance = y - startY;
         const elapsed = Date.now() - startTime;
         startX = null;
         startY = null;
+        swipeInput = null;
         // 左スワイプ時にサイドバーを閉じる
         if (horizontalDistance <= -40 && (Math.abs(horizontalDistance) > Math.abs(verticalDistance) * 1.1 || elapsed < 500)) {
             closeMobileSidebar();
         }
     };
+    const cancelSwipe = (input) => {
+        if (swipeInput !== input) return;
+        startX = null;
+        startY = null;
+        swipeInput = null;
+    };
 
     // オーバーレイおよびサイドバーパネル内のどこからでも左スワイプで閉じられるようdocument全体で監視
     document.addEventListener('pointerdown', (event) => {
         if (!mobileSidebarOpen) return;
-        beginSwipe(event.clientX, event.clientY);
+        beginSwipe(event.clientX, event.clientY, 'pointer');
     }, { signal });
     document.addEventListener('pointerup', (event) => {
         if (!mobileSidebarOpen) return;
-        finishSwipe(event.clientX, event.clientY);
+        finishSwipe(event.clientX, event.clientY, 'pointer');
     }, { signal });
     document.addEventListener('pointercancel', () => {
-        startX = null;
-        startY = null;
+        cancelSwipe('pointer');
     }, { signal });
 
     document.addEventListener('touchstart', (event) => {
         if (!mobileSidebarOpen) return;
         const touch = event.touches[0];
-        if (touch) beginSwipe(touch.clientX, touch.clientY);
+        if (touch) beginSwipe(touch.clientX, touch.clientY, 'touch');
     }, { passive: true, signal });
     document.addEventListener('touchend', (event) => {
         if (!mobileSidebarOpen) return;
         const touch = event.changedTouches[0];
-        if (touch) finishSwipe(touch.clientX, touch.clientY);
+        if (touch) finishSwipe(touch.clientX, touch.clientY, 'touch');
     }, { passive: true, signal });
     document.addEventListener('touchcancel', () => {
-        startX = null;
-        startY = null;
+        cancelSwipe('touch');
     }, { passive: true, signal });
 }
 
 window.addEventListener('popstate', () => {
     if (mobileSidebarOpen) closeMobileSidebar({ fromHistory: true });
 });
+
+window.addEventListener('resize', () => {
+    syncNavIndicator(DOM.navMenuTop);
+    const drawerMenu = document.querySelector('.mobile-sidebar-menu');
+    if (drawerMenu) syncNavIndicator(drawerMenu);
+}, { passive: true });
 
 export async function loadRightSidebar() {
     if (DOM.rightSidebar.searchWidget) {
@@ -494,6 +598,7 @@ export function setupSidebarOverflowMenu() {
             .querySelectorAll(':scope > .nav-overflow-panel > a.nav-item')
             .forEach((item) => menu.insertBefore(item, existingOverflow));
         existingOverflow.remove();
+        syncNavIndicator(menu);
     }
 
     if (matchesMedia('(max-width: 544px)')) return;
@@ -618,6 +723,8 @@ export function setupSidebarOverflowMenu() {
     document.addEventListener('keydown', (event) => {
         if (event.key === 'Escape') closeOverflow();
     }, { signal });
+
+    syncNavIndicator(menu);
 }
 
 export async function updateNavAndSidebars() {
@@ -772,6 +879,7 @@ export async function updateNavAndSidebars() {
         ...toDrawerEntries(pcZones.barItems, false),
         ...toDrawerEntries(pcZones.moreItems, true),
     ]);
+    const prevNavIndicator = captureNavIndicatorState(DOM.navMenuTop);
     DOM.navMenuTop.innerHTML = fullMenuMarkup;
     DOM.navMenuTop.dataset.mobileMenuMarkup = mobileMenuMarkup;
 
@@ -809,6 +917,16 @@ export async function updateNavAndSidebars() {
         );
     }
     // アカウント切替はDMでも常に使えるようにする（以前はDMで隠していた）。
+
+    const activeNavKey = DOM.navMenuTop
+        .querySelector(':scope > a.nav-item.active')
+        ?.getAttribute('href') || '';
+    syncNavIndicator(
+        DOM.navMenuTop,
+        prevNavIndicator && prevNavIndicator.key !== activeNavKey
+            ? prevNavIndicator.rect
+            : null,
+    );
 
     scheduleNextFrame(setupSidebarOverflowMenu);
     await loadRightSidebar();

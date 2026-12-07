@@ -12,6 +12,7 @@ import { clearRealtimeTimelineUpdate } from './cache.js';
 import { switchTimelineTab } from '../screens/timelineScreen.js';
 import { openMobileSidebar } from './sidebar.js';
 import { registerDynamicPtrHandler, unregisterDynamicPtrHandler } from './theme.js';
+import { matchesMedia } from '../utils/helpers.js';
 
 // Registry of active tab group controllers
 const activeTabGroups = new Map();
@@ -280,6 +281,7 @@ export function setupTabSwipeNavigation() {
     let startTime = 0;
     let tracking = false;
     let isHorizontalGesture = false;
+    let fromBottomBar = false;
 
     const MIN_DISTANCE = 45; // Minimum horizontal distance in px
     const MAX_TIME = 550; // Max duration in ms for a swipe gesture
@@ -504,18 +506,27 @@ export function setupTabSwipeNavigation() {
     document.addEventListener('touchstart', (e) => {
         if (e.touches.length !== 1) {
             tracking = false;
+            fromBottomBar = false;
             return;
         }
         const screen = getActiveScreenContext();
         if (!screen) {
             tracking = false;
+            fromBottomBar = false;
             return;
         }
         const target = e.target;
         if (isInteractiveOrScrollable(target)) {
             tracking = false;
+            fromBottomBar = false;
             return;
         }
+
+        // モバイルの下部メニュー（浮動のポストボタンを除く）から始まったスワイプはタブ移動に使わない
+        fromBottomBar = target instanceof Element
+            && matchesMedia('(max-width: 544px)')
+            && Boolean(target.closest('#left-nav'))
+            && !target.closest('.nav-item-post');
 
         const touch = e.touches[0];
         startX = touch.clientX;
@@ -545,6 +556,8 @@ export function setupTabSwipeNavigation() {
     document.addEventListener('touchend', (e) => {
         if (!tracking) return;
         tracking = false;
+        const wasFromBottomBar = fromBottomBar;
+        fromBottomBar = false;
 
         const touch = e.changedTouches[0];
         if (!touch) return;
@@ -563,6 +576,12 @@ export function setupTabSwipeNavigation() {
         // dx < 0: finger swiped left -> next tab (direction = +1)
         // dx > 0: finger swiped right -> prev tab / open sidebar (direction = -1)
         const direction = dx < 0 ? 1 : -1;
+
+        // 下部メニュー上のスワイプはタブ移動にせず、右スワイプでサイドメニューを開く
+        if (wasFromBottomBar) {
+            if (direction === -1) openMobileSidebar();
+            return;
+        }
 
         // First attempt dynamically registered tab controller swipe
         if (handleDynamicTabGroupSwipe(direction)) {
@@ -586,5 +605,6 @@ export function setupTabSwipeNavigation() {
 
     document.addEventListener('touchcancel', () => {
         tracking = false;
+        fromBottomBar = false;
     }, { passive: true });
 }
