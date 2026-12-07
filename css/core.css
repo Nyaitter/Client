@@ -477,6 +477,7 @@ textarea.markdown-content-editor::placeholder {
 .header-back-btn {
     background: none;
     border: none;
+    color: var(--text-color);
     cursor: pointer;
     padding: 0.5rem;
     border-radius: 50%;
