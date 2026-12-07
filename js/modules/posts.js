@@ -191,6 +191,11 @@ export async function uploadFileViaEdgeFunction(file, { asUserId = null, replace
     if (!response.ok || responseData.error) {
         throw new Error(t('post.upload_failed', { message: responseData.error || `HTTP ${response.status}` }));
     }
+    if (Number.isInteger(responseData.width) && responseData.width > 0
+        && Number.isInteger(responseData.height) && responseData.height > 0) {
+        file._attachWidth = responseData.width;
+        file._attachHeight = responseData.height;
+    }
     // 戻り値はファイルの保存先キー。アタッチメントIDとは別に保持する。
     return prepareData?.key || prepareData?.data?.key || uploadId;
 }
@@ -874,6 +879,12 @@ export async function renderPost(post, author, options = {}) {
             configureAttachmentImage(img, attachment, publicURL);
             img.alt = attachmentName;
             img.className = 'attachment-image';
+            // 寸法が分かる画像は、読み込み前に最終の縦横比で枠を予約する。
+            if (Number.isInteger(attachment.width) && attachment.width > 0
+                && Number.isInteger(attachment.height) && attachment.height > 0) {
+                img.width = attachment.width;
+                img.height = attachment.height;
+            }
             const targetIndex = imageIndexById.get(String(attachment.id)) ?? 0;
             img.onclick = (e) => {
                 e.stopPropagation();
@@ -3026,6 +3037,8 @@ async function saveComposerDraft(container, accountId = getPostingAccountId(cont
             name: file.name,
             type: file.type,
             mask: Boolean(file._nyaitterMask),
+            ...(Number.isInteger(file._attachWidth) && file._attachWidth > 0 ? { width: file._attachWidth } : {}),
+            ...(Number.isInteger(file._attachHeight) && file._attachHeight > 0 ? { height: file._attachHeight } : {}),
         });
     }
     if (!state.content && files.length === 0 && state.polls.length === 0) {
@@ -3107,6 +3120,8 @@ async function restoreComposerDraft(container, { clearWhenMissing = false } = {}
                 file._attachId = entry.id;
                 file._attachKey = entry.key;
                 file._attachUserId = accountId;
+                if (Number.isInteger(entry.width) && entry.width > 0) file._attachWidth = entry.width;
+                if (Number.isInteger(entry.height) && entry.height > 0) file._attachHeight = entry.height;
                 file._nyaitterMask = Boolean(entry.mask);
                 if (file.type.startsWith('image/')) {
                     file._previewDataUrl = await blobToDataUrl(blob);
@@ -3938,6 +3953,10 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
                 id: file._attachId,
                 key,
                 name: file.name,
+                ...(fileType === 'image' && Number.isInteger(file._attachWidth) && file._attachWidth > 0
+                    && Number.isInteger(file._attachHeight) && file._attachHeight > 0
+                    ? { width: file._attachWidth, height: file._attachHeight }
+                    : {}),
                 ...(file._nyaitterMask ? { mask: true } : {}),
             });
         }
@@ -4734,6 +4753,10 @@ export async function handleUpdatePost(postId, originalAttachments, filesToAdd, 
                     id: file._attachId,
                     key,
                     name: file.name,
+                    ...(fileType === 'image' && Number.isInteger(file._attachWidth) && file._attachWidth > 0
+                        && Number.isInteger(file._attachHeight) && file._attachHeight > 0
+                        ? { width: file._attachWidth, height: file._attachHeight }
+                        : {}),
                     ...(file._nyaitterMask ? { mask: true } : {}),
                 });
             }
