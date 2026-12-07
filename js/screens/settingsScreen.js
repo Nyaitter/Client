@@ -1,730 +1,273 @@
-import { DOM } from '../dom.js';
-import { ICONS } from '../icons.js';
-import {
-    getCurrentUser,
-    setCurrentUser,
-    getNewIconDataUrl,
-    setNewIconDataUrl,
-    getResetIconToDefault,
-    setResetIconToDefault,
-    getNewHeaderDataUrl,
-    setNewHeaderDataUrl,
-    getResetHeaderToDefault,
-    setResetHeaderToDefault,
-    getSettingsSaveInFlight,
-    setSettingsSaveInFlight,
-    getSettingsSaveQueued,
-    setSettingsSaveQueued,
-    getPublicProfileCache,
-    getAllUsersCache,
-} from '../state.js';
-import {
-    cacheUser,
-    invalidateTimelinePageCache,
-    invalidateDmCaches,
-} from '../modules/cache.js';
-import {
-    applyInterfaceTheme,
-    applyColorTheme,
-    normalizeColorTheme,
-    getSafeColorPalette,
-    getCustomColorsFromInputs,
-    HEX_COLOR_PATTERN,
-} from '../modules/theme.js';
-import {
-    togglePushSubscription,
-    loadPushSettingsState,
-} from '../modules/pwa.js';
-import {
-    updateAccountData,
-    openAccountSwitcherModal,
-    handleLogout,
-    checkSession,
-    refreshAccountList,
-} from '../modules/auth.js';
-import { updateNavAndSidebars } from '../modules/sidebar.js';
-import { applyDataSaverRealtimePreference, applyDataSaverButtonState, unsubscribeFromChanges } from '../modules/realtime.js';
-import { refreshMarkdownContentEditors } from '../modules/editor.js';
-import { router } from '../router.js';
-import {
-    getSettingsGroupFromHash,
-    normalizeDmInvitation,
-    normalizeLargePostDisplay,
-    normalizePostActionLayout,
-    SETTINGS_GROUP_DETAILS,
-    SETTINGS_CATEGORY_DETAILS,
-} from './settings/config.js';
-import { readSettingsForm } from './settings/formModel.js';
-import { t, getLanguage, getAvailableLanguages, languageName, setLanguage } from '../modules/i18n.js';
-import { rebuildSettings, bindSettingsDiscovery, showSettingsSaveStatus, bindSettingsNetworkUsage, syncSettingsMenu } from './settings/redesign.js';
-import { bindSettingsStatus } from './settings/status.js';
-import { bindSettingsDisplayRanks } from './settings/displayRanks.js';
-import { bindSettingsHandleEditor, bindSettingsProfileEditor } from './settings/profileEditor.js';
-import { ALL_HOME_TABS, DEFAULT_HOME_TABS, getSavedHomeTabs, getSavedHomeGroupTabs, sortHomeGroupsByOrder } from './settings/homeTabs.js';
-import { ALL_SIDEBAR_ITEMS, SIDEBAR_ITEM_KEYS, DEFAULT_SIDEBAR, getSavedSideMenu, writeSideMenuMirror, isSidebarItemAvailable } from '../modules/sidebar.js';
-import { getActiveScreenContext, showScreenCompat } from '../screenManager.js';
-import { uploadFileViaEdgeFunction, deleteFilesViaEdgeFunction } from '../modules/posts.js';
-import {
-    escapeHTML,
-    getUserIconUrl,
-    getUserHeaderImageUrl,
-    getNyaitterId,
-    getSafeHttpUrl,
-    copyTextToClipboard,
-    formatSecurityTimestamp,
-    formatNyaitterId,
-    normalizePostTimestampFormat,
-    normalizeToastDurationSeconds,
-    applyServerInputLimits,
-    showLoading,
-    showAppAlert,
-    showAppConfirm,
-    showToast,
-} from '../utils/helpers.js';
-import { loadClientSettings } from '../modules/clientVersion.js';
-
-// login.js（クラシックスクリプト）からもアプリ共通ダイアログを利用できるように橋渡しする。
-if (typeof globalThis.showAppAlert !== 'function') {
-    globalThis.showAppAlert = showAppAlert;
-}
-
-let linkSuccessListenerBound = false;
-
-const { apiUrl, turnstileSiteKey } = globalThis.NyaitterClientConfig || {};
-
-function loadTurnstileScript() {
-    return new Promise((resolve, reject) => {
-        if (window.turnstile) {
-            resolve();
-            return;
-        }
-        const existing = document.querySelector('script[src*="challenges.cloudflare.com/turnstile"]');
-        if (existing) {
-            existing.addEventListener('load', () => resolve(), { once: true });
-            existing.addEventListener('error', () => reject(new Error(t('settings.security.turnstile_failed'))), { once: true });
-            return;
-        }
-        const script = document.createElement('script');
-        script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
-        script.async = true;
-        script.onload = () => resolve();
-        script.onerror = () => reject(new Error(t('settings.security.turnstile_failed')));
-        document.head.appendChild(script);
-    });
-}
-
-function getTurnstileSiteKey() {
-    return String(
-        turnstileSiteKey ||
-        globalThis.NyaitterClientConfig?.turnstileSiteKey ||
-        globalThis.NyaitterServerStatus?.turnstile?.sitekey ||
-        globalThis.NyaitterServerStatus?.turnstile?.siteKey ||
-        ''
-    ).trim();
-}
-
-async function requestTurnstileTokenModal() {
-    const siteKey = getTurnstileSiteKey();
-    if (!siteKey) return null;
-
-    try {
-        await loadTurnstileScript();
-    } catch (e) {
-        console.error('Turnstile load error:', e);
-        return null;
-    }
-
-    return new Promise((resolve) => {
-        const modal = document.createElement('div');
-        modal.className = 'modal-overlay nui-modal-backdrop';
-        modal.setAttribute('role', 'dialog');
-        modal.setAttribute('aria-modal', 'true');
-        modal.innerHTML = `
+import{DOM as Kt}from"../dom.js";import{ICONS as de}from"../icons.js";import{getCurrentUser as d,setCurrentUser as kt,getNewIconDataUrl as jt,setNewIconDataUrl as wt,getResetIconToDefault as Fe,setResetIconToDefault as $t,getNewHeaderDataUrl as Ft,setNewHeaderDataUrl as Ct,getResetHeaderToDefault as Ge,setResetHeaderToDefault as It,getSettingsSaveInFlight as Ve,setSettingsSaveInFlight as ue,getSettingsSaveQueued as Xe,setSettingsSaveQueued as Gt,getPublicProfileCache as Ze}from"../state.js";import{cacheUser as We}from"../modules/cache.js";import{applyInterfaceTheme as pe,applyColorTheme as ge,normalizeColorTheme as Ye,getSafeColorPalette as Je,getCustomColorsFromInputs as Qe,HEX_COLOR_PATTERN as ts}from"../modules/theme.js";import{togglePushSubscription as es,loadPushSettingsState as ss}from"../modules/pwa.js";import{updateAccountData as ns,openAccountSwitcherModal as is,handleLogout as as,checkSession as me,refreshAccountList as he}from"../modules/auth.js";import{updateNavAndSidebars as os}from"../modules/sidebar.js";import{applyDataSaverRealtimePreference as rs,applyDataSaverButtonState as Vt,unsubscribeFromChanges as Xt}from"../modules/realtime.js";import{refreshMarkdownContentEditors as ls}from"../modules/editor.js";import{router as cs}from"../router.js";import{getSettingsGroupFromHash as be,normalizeDmInvitation as ds,normalizeLargePostDisplay as us,normalizePostActionLayout as ps,SETTINGS_GROUP_DETAILS as fe,SETTINGS_CATEGORY_DETAILS as ve}from"./settings/config.js";import{readSettingsForm as gs}from"./settings/formModel.js";import{t,getLanguage as ye,getAvailableLanguages as ms,languageName as hs,setLanguage as bs}from"../modules/i18n.js";import{rebuildSettings as fs,bindSettingsDiscovery as vs,showSettingsSaveStatus as Zt,bindSettingsNetworkUsage as ys,syncSettingsMenu as _s}from"./settings/redesign.js";import{bindSettingsStatus as Es}from"./settings/status.js";import{bindSettingsDisplayRanks as xs}from"./settings/displayRanks.js";import{bindSettingsHandleEditor as ks,bindSettingsProfileEditor as ws}from"./settings/profileEditor.js";import{ALL_HOME_TABS as St,DEFAULT_HOME_TABS as Wt,getSavedHomeTabs as _e,getSavedHomeGroupTabs as $s,sortHomeGroupsByOrder as Cs}from"./settings/homeTabs.js";import{ALL_SIDEBAR_ITEMS as Is,SIDEBAR_ITEM_KEYS as Ee,DEFAULT_SIDEBAR as xe,getSavedSideMenu as ke,writeSideMenuMirror as Ss,isSidebarItemAvailable as Ns}from"../modules/sidebar.js";import{getActiveScreenContext as Yt,showScreenCompat as Ls}from"../screenManager.js";import{uploadFileViaEdgeFunction as we,deleteFilesViaEdgeFunction as Jt}from"../modules/posts.js";import{escapeHTML as z,getUserIconUrl as $e,getUserHeaderImageUrl as Qt,getSafeHttpUrl as Bs,copyTextToClipboard as Ts,formatSecurityTimestamp as V,formatNyaitterId as As,normalizePostTimestampFormat as zs,normalizeToastDurationSeconds as Ms,applyServerInputLimits as Ds,showLoading as te,showAppAlert as I,showAppConfirm as R,showToast as Hs}from"../utils/helpers.js";import{loadClientSettings as qs}from"../modules/clientVersion.js";typeof globalThis.showAppAlert!="function"&&(globalThis.showAppAlert=I);let Ce=!1;const{apiUrl:xn,turnstileSiteKey:Us}=globalThis.NyaitterClientConfig||{};function Ps(){return new Promise((b,E)=>{if(window.turnstile){b();return}const v=document.querySelector('script[src*="challenges.cloudflare.com/turnstile"]');if(v){v.addEventListener("load",()=>b(),{once:!0}),v.addEventListener("error",()=>E(new Error(t("settings.security.turnstile_failed"))),{once:!0});return}const m=document.createElement("script");m.src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit",m.async=!0,m.onload=()=>b(),m.onerror=()=>E(new Error(t("settings.security.turnstile_failed"))),document.head.appendChild(m)})}function Rs(){return String(Us||globalThis.NyaitterClientConfig?.turnstileSiteKey||globalThis.NyaitterServerStatus?.turnstile?.sitekey||globalThis.NyaitterServerStatus?.turnstile?.siteKey||"").trim()}async function kn(){const b=Rs();if(!b)return null;try{await Ps()}catch(E){return console.error("Turnstile load error:",E),null}return new Promise(E=>{const v=document.createElement("div");v.className="modal-overlay nui-modal-backdrop",v.setAttribute("role","dialog"),v.setAttribute("aria-modal","true"),v.innerHTML=`
             <div class="modal-content nui-modal" style="max-width: 360px; width: min(360px, calc(100vw - 2rem)); padding: 1.5rem; text-align: center;">
-                <button type="button" class="modal-close-btn" aria-label="${t('common.close')}">×</button>
-                <h3 style="margin-top: 0; margin-bottom: 0.5rem; font-size: 1.1rem;">${t('settings.security.check_title')}</h3>
-                <p class="settings-help-text nui-help-text" style="margin-bottom: 1.25rem;">${t('settings.security.complete_auth')}</p>
+                <button type="button" class="modal-close-btn" aria-label="${t("common.close")}">\xD7</button>
+                <h3 style="margin-top: 0; margin-bottom: 0.5rem; font-size: 1.1rem;">${t("settings.security.check_title")}</h3>
+                <p class="settings-help-text nui-help-text" style="margin-bottom: 1.25rem;">${t("settings.security.complete_auth")}</p>
                 <div id="settings-turnstile-container" style="display: flex; justify-content: center; min-height: 65px;"></div>
             </div>
-        `;
-        document.body.appendChild(modal);
-
-        let resolved = false;
-        const cleanup = (token = null) => {
-            if (resolved) return;
-            resolved = true;
-            modal.remove();
-            resolve(token);
-        };
-
-        modal.querySelector('.modal-close-btn')?.addEventListener('click', () => cleanup(null));
-        modal.addEventListener('click', (e) => {
-            if (e.target === modal) cleanup(null);
-        });
-
-        const container = modal.querySelector('#settings-turnstile-container');
-        try {
-            window.turnstile.render(container, {
-                sitekey: siteKey,
-                theme: 'auto',
-                callback: (token) => {
-                    // チャレンジ成功時に自動でクローズ
-                    cleanup(token);
-                },
-                'expired-callback': () => {},
-                'error-callback': () => cleanup(null),
-            });
-        } catch (err) {
-            console.error('Turnstile render error:', err);
-            cleanup(null);
-        }
-    });
-}
-
-export function saveHomeTabs(tabs) {
-    const validKeys = ALL_HOME_TABS.map((t) => t.key);
-    const sanitized = (Array.isArray(tabs) ? tabs : [])
-        .filter((k) => validKeys.includes(k));
-    const finalTabs = sanitized.length > 0 ? sanitized : [...DEFAULT_HOME_TABS];
-
-    const user = getCurrentUser();
-    const userId = user?.id ?? 'guest';
-    try {
-        localStorage.setItem(`nyaitter_home_tabs_${userId}`, JSON.stringify(finalTabs));
-    } catch (_) {}
-
-    if (user) {
-        if (!user.settings) user.settings = {};
-        user.settings.home_tabs = finalTabs;
-        requestSettingsSave();
-    }
-}
-
-export function saveHomeGroupTabs(prefs) {
-    const toIds = (list) => (Array.isArray(list) ? list : [])
-        .map((value) => String(value))
-        .filter((value, index, array) => value && array.indexOf(value) === index);
-    const sanitized = { order: toIds(prefs?.order), hidden: toIds(prefs?.hidden) };
-
-    const user = getCurrentUser();
-    const userId = user?.id ?? 'guest';
-    try {
-        localStorage.setItem(`nyaitter_home_group_tabs_${userId}`, JSON.stringify(sanitized));
-    } catch (_) {}
-
-    if (user) {
-        if (!user.settings) user.settings = {};
-        user.settings.home_group_tabs = sanitized;
-        requestSettingsSave();
-    }
-}
-
-export function saveSideMenu(outlet, zones) {
-    if (outlet !== 'pc' && outlet !== 'mobile') return;
-
-    // 不明キーと重複を落とし、同じキーが両ゾーンにあればbar側を優先する
-    const seen = new Set();
-    const pickKeys = (keys) => (Array.isArray(keys) ? keys : []).filter((key) => {
-        if (!SIDEBAR_ITEM_KEYS.includes(key) || seen.has(key)) return false;
-        seen.add(key);
-        return true;
-    });
-    const bar = pickKeys(zones?.bar);
-    const more = pickKeys(zones?.more);
-
-    // どちらのゾーンにも無い項目は、その出口の既定のゾーン末尾に補完し、項目を落とさない
-    const defaultBar = new Set(DEFAULT_SIDEBAR[outlet].bar);
-    SIDEBAR_ITEM_KEYS.forEach((key) => {
-        if (seen.has(key)) return;
-        seen.add(key);
-        (defaultBar.has(key) ? bar : more).push(key);
-    });
-
-    const next = { ...getSavedSideMenu(), [outlet]: { bar, more } };
-
-    const user = getCurrentUser();
-    const userId = user?.id ?? 'guest';
-    writeSideMenuMirror(userId, next);
-
-    if (user) {
-        if (!user.settings) user.settings = {};
-        user.settings.side_menu = next;
-        requestSettingsSave();
-    }
-}
-
-export function imageDataUrlToFile(dataUrl) {
-    const match = /^data:(image\/(?:jpeg|png|gif|webp));base64,([A-Za-z0-9+/]+={0,2})$/i.exec(
-        String(dataUrl || ''),
-    );
-    if (!match) {
-        throw new Error(t('settings.profile.image_format_invalid'));
-    }
-
-    const mimeType = match[1].toLowerCase();
-    const binary = atob(match[2]);
-    const bytes = new Uint8Array(binary.length);
-    for (let index = 0; index < binary.length; index += 1) {
-        bytes[index] = binary.charCodeAt(index);
-    }
-
-    const extension = {
-        'image/jpeg': 'jpg',
-        'image/png': 'png',
-        'image/gif': 'gif',
-        'image/webp': 'webp',
-    }[mimeType] || 'png';
-    return new File([bytes], `upload.${extension}`, { type: mimeType });
-}
-
-export function requestSettingsSave(
-    form = document.getElementById('settings-form'),
-    context = getActiveScreenContext(),
-) {
-    if (!getCurrentUser() || !form) return;
-    if (getSettingsSaveInFlight()) {
-        setSettingsSaveQueued(true);
-        return;
-    }
-    void saveSettings(form, context);
-}
-
-export async function saveSettings(form, context = getActiveScreenContext()) {
-    if (!getCurrentUser() || !form) return;
-    if (!form.reportValidity()) return;
-
-    setSettingsSaveInFlight(true);
-    showSettingsSaveStatus(form, 'saving');
-
-    let submittedSettings;
-    try {
-        const updatedData = readSettingsForm(form, getCurrentUser().settings || {});
-        submittedSettings = updatedData.settings;
-        if (!updatedData.name) throw new Error(t('settings.profile.username_required'));
-
-        const previousStoredFileIds = new Set();
-        const uploadedFileIds = [];
-        const previousStoredIconId =
-            typeof getCurrentUser().icon_data === 'string' &&
-            !getCurrentUser().icon_data.startsWith('data:image')
-                ? getCurrentUser().icon_data
-                : null;
-        const previousStoredHeaderId =
-            typeof getCurrentUser().header_image === 'string' &&
-            !getCurrentUser().header_image.startsWith('data:image')
-                ? getCurrentUser().header_image
-                : null;
-
-        try {
-            if (getResetIconToDefault()) {
-                updatedData.icon_data = null;
-                if (previousStoredIconId) previousStoredFileIds.add(previousStoredIconId);
-            } else if (getNewIconDataUrl()) {
-                const fileId = await uploadFileViaEdgeFunction(
-                    imageDataUrlToFile(getNewIconDataUrl()),
-                    { replaceId: previousStoredIconId },
-                );
-                if (!previousStoredIconId) uploadedFileIds.push(fileId);
-                updatedData.icon_data = fileId;
-            }
-            if (getResetHeaderToDefault()) {
-                updatedData.header_image = null;
-                if (previousStoredHeaderId) previousStoredFileIds.add(previousStoredHeaderId);
-            } else if (getNewHeaderDataUrl()) {
-                const fileId = await uploadFileViaEdgeFunction(
-                    imageDataUrlToFile(getNewHeaderDataUrl()),
-                    { replaceId: previousStoredHeaderId },
-                );
-                if (!previousStoredHeaderId) uploadedFileIds.push(fileId);
-                updatedData.header_image = fileId;
-            }
-        } catch (error) {
-            if (uploadedFileIds.length > 0) await deleteFilesViaEdgeFunction(uploadedFileIds);
-            throw error;
-        }
-
-        let data;
-        try {
-            const payload = await globalThis.NyaitterClientInstance.users.updateProfile({
-                name: updatedData.name,
-                me: updatedData.me,
-                handleId: updatedData.handle_id,
-                settings: updatedData.settings,
-                iconData: updatedData.icon_data,
-                headerImage: updatedData.header_image,
-            });
-            data = payload?.user || payload;
-        } catch (error) {
-            if (uploadedFileIds.length > 0) await deleteFilesViaEdgeFunction(uploadedFileIds);
-            throw error;
-        }
-        if (previousStoredFileIds.size > 0) {
-            await deleteFilesViaEdgeFunction([...previousStoredFileIds]);
-        }
-
-        if (!data || typeof data !== 'object') {
-            throw new Error(t('settings.account.settings_fetch_failed'));
-        }
-        if (context?.signal?.aborted) return;
-        const updatedUser = {
-            ...getCurrentUser(),
-            ...data,
-            settings: {
-                ...(getCurrentUser().settings || {}),
-                ...(data.settings || {}),
-            },
-        };
-        setCurrentUser(updatedUser);
-        reconcileRankDisplaySettings(form, updatedUser.settings, submittedSettings);
-        cacheUser(updatedUser);
-        getPublicProfileCache().delete(Number(updatedUser.id));
-        updateAccountData(updatedUser);
-        applyInterfaceTheme(updatedUser.settings?.theme || 'light');
-        applyColorTheme(updatedUser.settings || {});
-        applyDataSaverRealtimePreference();
-        applyDataSaverButtonState();
-        refreshMarkdownContentEditors();
-        await updateNavAndSidebars();
-        setNewIconDataUrl(null);
-        setResetIconToDefault(false);
-        setNewHeaderDataUrl(null);
-        setResetHeaderToDefault(false);
-        showSettingsSaveStatus(form, 'saved');
-    } catch (error) {
-        if (context?.signal?.aborted) return;
-        console.error('設定の自動保存に失敗:', error);
-        const errorItems = Array.isArray(error?.data?.errors) && error.data.errors.length > 0
-            ? error.data.errors.map((entry) => String(entry))
-            : [error?.message || t('toast.save_failed_title')];
-        showToast(null, { title: t('toast.save_failed_title'), items: errorItems });
-        if (submittedSettings) reconcileRankDisplaySettings(form, getCurrentUser()?.settings || {}, submittedSettings, true);
-        showSettingsSaveStatus(form, 'error');
-    } finally {
-        setSettingsSaveInFlight(false);
-        if (getSettingsSaveQueued() && !context?.signal?.aborted) {
-            setSettingsSaveQueued(false);
-            requestSettingsSave(form, context);
-        } else if (context?.signal?.aborted) {
-            setSettingsSaveQueued(false);
-        }
-    }
-}
-
-function reconcileRankDisplaySettings(form, settings, submitted, failed = false) {
-    const checkbox = form.querySelector('#setting-show-ranks');
-    if (checkbox && checkbox.checked === submitted.show_ranks) {
-        checkbox.checked = settings.show_ranks !== false;
-        document.dispatchEvent(new CustomEvent('rank-display-preference-change', {
-            detail: { enabled: checkbox.checked },
-        }));
-    }
-    form.dispatchEvent(new CustomEvent('settings-rank-display-save', {
-        detail: { settings, submitted, failed },
-    }));
-}
-
-export async function showSettingsScreen(
-    initialGroup = getSettingsGroupFromHash(),
-    showScreenFn = null,
-    context = {},
-) {
-    // 呼び出し元によっては { group } 形式で渡される。
-    if (initialGroup && typeof initialGroup === 'object') {
-        initialGroup = initialGroup.group || getSettingsGroupFromHash();
-    }
-    if (!getCurrentUser()) {
-        window.location.hash = '#';
-        return;
-    }
-    document.body.classList.remove('client-versions-screen');
-    DOM.pageHeaderMain.innerHTML = `
-        <h2 id="page-title">${t('settings.group.overview.title')}</h2>`;
-    showScreenCompat('settings-screen', showScreenFn);
-    const settingsScreenContext = getActiveScreenContext();
-
-    const bottomNav = document.getElementById('left-nav');
-    const updateSettingsInset = () => {
-        const inset = bottomNav && getComputedStyle(bottomNav).position === 'fixed'
-            ? bottomNav.offsetHeight : 0;
-        DOM.mainContent.style.setProperty('--settings-bottom-inset', `${inset}px`);
-    };
-    const bottomNavObserver = bottomNav && typeof ResizeObserver !== 'undefined'
-        ? new ResizeObserver(updateSettingsInset) : null;
-    bottomNavObserver?.observe(bottomNav);
-    window.addEventListener('resize', updateSettingsInset, { passive: true });
-    updateSettingsInset();
-    settingsScreenContext?.addCleanup(() => {
-        bottomNavObserver?.disconnect();
-        window.removeEventListener('resize', updateSettingsInset);
-        DOM.mainContent.style.removeProperty('--settings-bottom-inset');
-    });
-
-    setNewIconDataUrl(null);
-    setResetIconToDefault(false);
-    setNewHeaderDataUrl(null);
-    setResetHeaderToDefault(false);
-
-    document.getElementById('settings-screen').innerHTML = `
+        `,document.body.appendChild(v);let m=!1;const y=(x=null)=>{m||(m=!0,v.remove(),E(x))};v.querySelector(".modal-close-btn")?.addEventListener("click",()=>y(null)),v.addEventListener("click",x=>{x.target===v&&y(null)});const w=v.querySelector("#settings-turnstile-container");try{window.turnstile.render(w,{sitekey:b,theme:"auto",callback:x=>{y(x)},"expired-callback":()=>{},"error-callback":()=>y(null)})}catch(x){console.error("Turnstile render error:",x),y(null)}})}function st(b){const E=St.map(x=>x.key),v=(Array.isArray(b)?b:[]).filter(x=>E.includes(x)),m=v.length>0?v:[...Wt],y=d(),w=y?.id??"guest";try{localStorage.setItem(`nyaitter_home_tabs_${w}`,JSON.stringify(m))}catch{}y&&(y.settings||(y.settings={}),y.settings.home_tabs=m,A())}function Os(b){const E=w=>(Array.isArray(w)?w:[]).map(x=>String(x)).filter((x,U,T)=>x&&T.indexOf(x)===U),v={order:E(b?.order),hidden:E(b?.hidden)},m=d(),y=m?.id??"guest";try{localStorage.setItem(`nyaitter_home_group_tabs_${y}`,JSON.stringify(v))}catch{}m&&(m.settings||(m.settings={}),m.settings.home_group_tabs=v,A())}function Ks(b,E){if(b!=="pc"&&b!=="mobile")return;const v=new Set,m=k=>(Array.isArray(k)?k:[]).filter(nt=>!Ee.includes(nt)||v.has(nt)?!1:(v.add(nt),!0)),y=m(E?.bar),w=m(E?.more),x=new Set(xe[b].bar);Ee.forEach(k=>{v.has(k)||(v.add(k),(x.has(k)?y:w).push(k))});const U={...ke(),[b]:{bar:y,more:w}},T=d(),M=T?.id??"guest";Ss(M,U),T&&(T.settings||(T.settings={}),T.settings.side_menu=U,A())}function Ie(b){const E=/^data:(image\/(?:jpeg|png|gif|webp));base64,([A-Za-z0-9+/]+={0,2})$/i.exec(String(b||""));if(!E)throw new Error(t("settings.profile.image_format_invalid"));const v=E[1].toLowerCase(),m=atob(E[2]),y=new Uint8Array(m.length);for(let x=0;x<m.length;x+=1)y[x]=m.charCodeAt(x);const w={"image/jpeg":"jpg","image/png":"png","image/gif":"gif","image/webp":"webp"}[v]||"png";return new File([y],`upload.${w}`,{type:v})}function A(b=document.getElementById("settings-form"),E=Yt()){if(!(!d()||!b)){if(Ve()){Gt(!0);return}js(b,E)}}async function js(b,E=Yt()){if(!d()||!b||!b.reportValidity())return;ue(!0),Zt(b,"saving");let v;try{const m=gs(b,d().settings||{});if(v=m.settings,!m.name)throw new Error(t("settings.profile.username_required"));const y=new Set,w=[],x=typeof d().icon_data=="string"&&!d().icon_data.startsWith("data:image")?d().icon_data:null,U=typeof d().header_image=="string"&&!d().header_image.startsWith("data:image")?d().header_image:null;try{if(Fe())m.icon_data=null,x&&y.add(x);else if(jt()){const k=await we(Ie(jt()),{replaceId:x});x||w.push(k),m.icon_data=k}if(Ge())m.header_image=null,U&&y.add(U);else if(Ft()){const k=await we(Ie(Ft()),{replaceId:U});U||w.push(k),m.header_image=k}}catch(k){throw w.length>0&&await Jt(w),k}let T;try{const k=await globalThis.NyaitterClientInstance.users.updateProfile({name:m.name,me:m.me,handleId:m.handle_id,settings:m.settings,iconData:m.icon_data,headerImage:m.header_image});T=k?.user||k}catch(k){throw w.length>0&&await Jt(w),k}if(y.size>0&&await Jt([...y]),!T||typeof T!="object")throw new Error(t("settings.account.settings_fetch_failed"));if(E?.signal?.aborted)return;const M={...d(),...T,settings:{...d().settings||{},...T.settings||{}}};kt(M),Se(b,M.settings,v),We(M),Ze().delete(Number(M.id)),ns(M),pe(M.settings?.theme||"light"),ge(M.settings||{}),rs(),Vt(),ls(),await os(),wt(null),$t(!1),Ct(null),It(!1),Zt(b,"saved")}catch(m){if(E?.signal?.aborted)return;console.error("\u8A2D\u5B9A\u306E\u81EA\u52D5\u4FDD\u5B58\u306B\u5931\u6557:",m);const y=Array.isArray(m?.data?.errors)&&m.data.errors.length>0?m.data.errors.map(w=>String(w)):[m?.message||t("toast.save_failed_title")];Hs(null,{title:t("toast.save_failed_title"),items:y}),v&&Se(b,d()?.settings||{},v,!0),Zt(b,"error")}finally{ue(!1),Xe()&&!E?.signal?.aborted?(Gt(!1),A(b,E)):E?.signal?.aborted&&Gt(!1)}}function Se(b,E,v,m=!1){const y=b.querySelector("#setting-show-ranks");y&&y.checked===v.show_ranks&&(y.checked=E.show_ranks!==!1,document.dispatchEvent(new CustomEvent("rank-display-preference-change",{detail:{enabled:y.checked}}))),b.dispatchEvent(new CustomEvent("settings-rank-display-save",{detail:{settings:E,submitted:v,failed:m}}))}async function Fs(b=be(),E=null,v={}){if(b&&typeof b=="object"&&(b=b.group||be()),!d()){window.location.hash="#";return}document.body.classList.remove("client-versions-screen"),Kt.pageHeaderMain.innerHTML=`
+        <h2 id="page-title">${t("settings.group.overview.title")}</h2>`,Ls("settings-screen",E);const m=Yt(),y=document.getElementById("left-nav"),w=()=>{const s=y&&getComputedStyle(y).position==="fixed"?y.offsetHeight:0;Kt.mainContent.style.setProperty("--settings-bottom-inset",`${s}px`)},x=y&&typeof ResizeObserver<"u"?new ResizeObserver(w):null;x?.observe(y),window.addEventListener("resize",w,{passive:!0}),w(),m?.addCleanup(()=>{x?.disconnect(),window.removeEventListener("resize",w),Kt.mainContent.style.removeProperty("--settings-bottom-inset")}),wt(null),$t(!1),Ct(null),It(!1),document.getElementById("settings-screen").innerHTML=`
         <div class="settings-layout nui-split" data-nui="split">
-            <nav class="settings-group-list nui-nav" aria-label="${t('settings.nav.group_label')}" data-nui="nav">
-                <a href="#settings/profile" class="settings-group-button nui-nav-item" data-nui="nav-item" data-settings-group="profile">${t('nav.profile')}</a>
-                <a href="#settings/home" class="settings-group-button nui-nav-item" data-nui="nav-item" data-settings-group="home">${t('nav.home')}</a>
-                <a href="#settings/privacy" class="settings-group-button nui-nav-item" data-nui="nav-item" data-settings-group="privacy">${t('settings.nav.privacy')}</a>
-                <a href="#settings/ui" class="settings-group-button nui-nav-item" data-nui="nav-item" data-settings-group="ui">${t('settings.ui.font_title')}</a>
-                <a href="#settings/notifications" class="settings-group-button nui-nav-item" data-nui="nav-item" data-settings-group="notifications">${t('nav.notifications')}</a>
-                <a href="#settings/storage" class="settings-group-button nui-nav-item" data-nui="nav-item" data-settings-group="storage">${t('settings.group.storage.title')}</a>
-                <a href="#settings/apps" class="settings-group-button nui-nav-item" data-nui="nav-item" data-settings-group="apps">${t('settings.group.apps.title')}</a>
+            <nav class="settings-group-list nui-nav" aria-label="${t("settings.nav.group_label")}" data-nui="nav">
+                <a href="#settings/profile" class="settings-group-button nui-nav-item" data-nui="nav-item" data-settings-group="profile">${t("nav.profile")}</a>
+                <a href="#settings/home" class="settings-group-button nui-nav-item" data-nui="nav-item" data-settings-group="home">${t("nav.home")}</a>
+                <a href="#settings/privacy" class="settings-group-button nui-nav-item" data-nui="nav-item" data-settings-group="privacy">${t("settings.nav.privacy")}</a>
+                <a href="#settings/ui" class="settings-group-button nui-nav-item" data-nui="nav-item" data-settings-group="ui">${t("settings.ui.font_title")}</a>
+                <a href="#settings/notifications" class="settings-group-button nui-nav-item" data-nui="nav-item" data-settings-group="notifications">${t("nav.notifications")}</a>
+                <a href="#settings/storage" class="settings-group-button nui-nav-item" data-nui="nav-item" data-settings-group="storage">${t("settings.group.storage.title")}</a>
+                <a href="#settings/apps" class="settings-group-button nui-nav-item" data-nui="nav-item" data-settings-group="apps">${t("settings.group.apps.title")}</a>
                 <a href="#settings/api" class="settings-group-button nui-nav-item" data-nui="nav-item" data-settings-group="api">API / Bot</a>
-                <a href="#settings/imposter" class="settings-group-button nui-nav-item" data-nui="nav-item" data-settings-group="imposter">${t('settings.group.imposter.title')}</a>
-                <a href="#settings/resources" class="settings-group-button nui-nav-item" data-nui="nav-item" data-settings-group="resources">${t('settings.group.resources.title')}</a>
+                <a href="#settings/imposter" class="settings-group-button nui-nav-item" data-nui="nav-item" data-settings-group="imposter">${t("settings.group.imposter.title")}</a>
+                <a href="#settings/resources" class="settings-group-button nui-nav-item" data-nui="nav-item" data-settings-group="resources">${t("settings.group.resources.title")}</a>
             </nav>
             <form id="settings-form" class="settings-detail nui-form" data-nui="form">
                 <div class="settings-detail-heading nui-section-heading">
                     <div class="settings-heading-row">
-                        <button class="header-back-btn" id="settings-back-btn" data-action="history-back" aria-label="${t('common.back')}" hidden>${ICONS.back}</button>
-                        <h3 id="settings-group-title" class="nui-section-title">${t('nav.profile')}</h3>
+                        <button class="header-back-btn" id="settings-back-btn" data-action="history-back" aria-label="${t("common.back")}" hidden>${de.back}</button>
+                        <h3 id="settings-group-title" class="nui-section-title">${t("nav.profile")}</h3>
                     </div>
-                    <p id="settings-group-description" class="settings-group-description nui-help-text">${t('settings.group.profile.description')}</p>
+                    <p id="settings-group-description" class="settings-group-description nui-help-text">${t("settings.group.profile.description")}</p>
                 </div>
                 <section class="nui-section settings-group-panel" data-settings-panel="home" hidden>
                     <div class="home-tabs-customizer">
                         <div class="home-tabs-section nui-card" data-nui="card">
-                            <h4 class="home-tabs-section-title nui-section-title">${t('settings.home_tabs.available')}</h4>
-                            <p class="settings-help-text nui-help-text">${t('settings.home_tabs.available_hint')}</p>
+                            <h4 class="home-tabs-section-title nui-section-title">${t("settings.home_tabs.available")}</h4>
+                            <p class="settings-help-text nui-help-text">${t("settings.home_tabs.available_hint")}</p>
                             <div id="home-tabs-available-list" class="home-tabs-list home-tabs-available-list nui-list" data-nui="list" data-zone="available"></div>
                         </div>
 
                         <div class="home-tabs-divider">
-                            <span class="home-tabs-divider-icon">⇅</span>
+                            <span class="home-tabs-divider-icon">\u21C5</span>
                         </div>
 
                         <div class="home-tabs-section nui-card" data-nui="card">
-                            <h4 class="home-tabs-section-title nui-section-title">${t('settings.home_tabs.active')}</h4>
-                            <p class="settings-help-text nui-help-text">${t('settings.home_tabs.active_hint')}</p>
+                            <h4 class="home-tabs-section-title nui-section-title">${t("settings.home_tabs.active")}</h4>
+                            <p class="settings-help-text nui-help-text">${t("settings.home_tabs.active_hint")}</p>
                             <div id="home-tabs-active-list" class="home-tabs-list home-tabs-active-list nui-list" data-nui="list" data-zone="active"></div>
                         </div>
 
                         <div class="home-tabs-section nui-card" data-nui="card">
-                            <h4 class="home-tabs-section-title nui-section-title">${t('settings.home_tabs.groups')}</h4>
-                            <p class="settings-help-text nui-help-text">${t('settings.home_tabs.groups_hint')}</p>
+                            <h4 class="home-tabs-section-title nui-section-title">${t("settings.home_tabs.groups")}</h4>
+                            <p class="settings-help-text nui-help-text">${t("settings.home_tabs.groups_hint")}</p>
                             <div id="home-group-tabs-list" class="home-tabs-list nui-list" data-nui="list"></div>
                         </div>
-                        <button type="button" id="reset-home-tabs-btn" class="settings-secondary-button nui-button-secondary" style="align-self: flex-start;">${t('settings.menu.reset_order')}</button>
+                        <button type="button" id="reset-home-tabs-btn" class="settings-secondary-button nui-button-secondary" style="align-self: flex-start;">${t("settings.menu.reset_order")}</button>
                     </div>
                 </section>
                 <section class="nui-section settings-group-panel" data-settings-panel="menu" hidden>
-                    <div class="side-menu-outlet-tabs nui-tabs" role="tablist" aria-label="${t('settings.menu.kind_label')}" data-nui="tabs">
-                        <button type="button" role="tab" id="side-menu-tab-pc" class="side-menu-outlet-tab nui-tab" data-outlet="pc" aria-selected="true" aria-controls="side-menu-pc-bar side-menu-pc-more">${t('settings.menu.pc_tablet')}</button>
-                        <button type="button" role="tab" id="side-menu-tab-mobile" class="side-menu-outlet-tab nui-tab" data-outlet="mobile" aria-selected="false" tabindex="-1" aria-controls="side-menu-mobile-bar side-menu-mobile-more">${t('settings.menu.mobile_bar')}</button>
+                    <div class="side-menu-outlet-tabs nui-tabs" role="tablist" aria-label="${t("settings.menu.kind_label")}" data-nui="tabs">
+                        <button type="button" role="tab" id="side-menu-tab-pc" class="side-menu-outlet-tab nui-tab" data-outlet="pc" aria-selected="true" aria-controls="side-menu-pc-bar side-menu-pc-more">${t("settings.menu.pc_tablet")}</button>
+                        <button type="button" role="tab" id="side-menu-tab-mobile" class="side-menu-outlet-tab nui-tab" data-outlet="mobile" aria-selected="false" tabindex="-1" aria-controls="side-menu-mobile-bar side-menu-mobile-more">${t("settings.menu.mobile_bar")}</button>
                     </div>
                     <div class="side-menu-customizer">
                         <div class="side-menu-zone nui-section" id="side-menu-pc-bar" data-outlet="pc" data-zone="bar">
-                            <h4 class="side-menu-zone-title nui-section-title">${t('settings.menu.show_in_bar')}</h4>
-                            <p class="settings-help-text nui-help-text">${t('settings.menu.order_hint_menu')}</p>
-                            <div class="side-menu-list nui-list" data-nui="list" data-zone="bar" data-empty-text="${t('settings.menu.bar_empty')}"></div>
+                            <h4 class="side-menu-zone-title nui-section-title">${t("settings.menu.show_in_bar")}</h4>
+                            <p class="settings-help-text nui-help-text">${t("settings.menu.order_hint_menu")}</p>
+                            <div class="side-menu-list nui-list" data-nui="list" data-zone="bar" data-empty-text="${t("settings.menu.bar_empty")}"></div>
                         </div>
                         <div class="side-menu-zone nui-section" id="side-menu-pc-more" data-outlet="pc" data-zone="more">
-                            <h4 class="side-menu-zone-title nui-section-title">${t('settings.menu.move_to_more')}</h4>
-                            <p class="settings-help-text nui-help-text">${t('settings.menu.moved_hint_menu')}</p>
-                            <div class="side-menu-list nui-list" data-nui="list" data-zone="more" data-empty-text="${t('settings.menu.more_empty')}"></div>
+                            <h4 class="side-menu-zone-title nui-section-title">${t("settings.menu.move_to_more")}</h4>
+                            <p class="settings-help-text nui-help-text">${t("settings.menu.moved_hint_menu")}</p>
+                            <div class="side-menu-list nui-list" data-nui="list" data-zone="more" data-empty-text="${t("settings.menu.more_empty")}"></div>
                         </div>
                         <div class="side-menu-zone nui-section" id="side-menu-mobile-bar" data-outlet="mobile" data-zone="bar" hidden>
-                            <h4 class="side-menu-zone-title nui-section-title">${t('settings.menu.show_in_bar')}</h4>
-                            <p class="settings-help-text nui-help-text">${t('settings.menu.order_hint_bar')}</p>
-                            <div class="side-menu-list nui-list" data-nui="list" data-zone="bar" data-empty-text="${t('settings.menu.bar_empty')}"></div>
+                            <h4 class="side-menu-zone-title nui-section-title">${t("settings.menu.show_in_bar")}</h4>
+                            <p class="settings-help-text nui-help-text">${t("settings.menu.order_hint_bar")}</p>
+                            <div class="side-menu-list nui-list" data-nui="list" data-zone="bar" data-empty-text="${t("settings.menu.bar_empty")}"></div>
                         </div>
                         <div class="side-menu-zone nui-section" id="side-menu-mobile-more" data-outlet="mobile" data-zone="more" hidden>
-                            <h4 class="side-menu-zone-title nui-section-title">${t('settings.menu.move_to_more')}</h4>
-                            <p class="settings-help-text nui-help-text">${t('settings.menu.moved_hint_drawer')}</p>
-                            <div class="side-menu-list nui-list" data-nui="list" data-zone="more" data-empty-text="${t('settings.menu.more_empty')}"></div>
+                            <h4 class="side-menu-zone-title nui-section-title">${t("settings.menu.move_to_more")}</h4>
+                            <p class="settings-help-text nui-help-text">${t("settings.menu.moved_hint_drawer")}</p>
+                            <div class="side-menu-list nui-list" data-nui="list" data-zone="more" data-empty-text="${t("settings.menu.more_empty")}"></div>
                         </div>
-                        <button type="button" id="side-menu-reset-btn" class="settings-secondary-button nui-button-secondary" style="align-self: flex-start;">${t('settings.menu.reset_order')}</button>
+                        <button type="button" id="side-menu-reset-btn" class="settings-secondary-button nui-button-secondary" style="align-self: flex-start;">${t("settings.menu.reset_order")}</button>
                     </div>
                 </section>
                 <section class="nui-section settings-group-panel" data-settings-panel="profile">
                     <div class="profile-hero profile-edit-hero nui-card" data-nui="card">
-                        <div id="setting-header-preview" class="profile-banner setting-header-preview ${getUserHeaderImageUrl(getCurrentUser()) ? '' : 'is-empty'}" title="${t('settings.profile.click_to_select')}">
-                            ${getUserHeaderImageUrl(getCurrentUser()) ? `<img src="${escapeHTML(getUserHeaderImageUrl(getCurrentUser()))}" alt="${t('settings.profile.header_preview')}">` : '<span>' + t('settings.profile.header_select') + '</span>'}
+                        <div id="setting-header-preview" class="profile-banner setting-header-preview ${Qt(d())?"":"is-empty"}" title="${t("settings.profile.click_to_select")}">
+                            ${Qt(d())?`<img src="${z(Qt(d()))}" alt="${t("settings.profile.header_preview")}">`:"<span>"+t("settings.profile.header_select")+"</span>"}
                         </div>
                         <div class="profile-edit-main">
                             <div class="profile-edit-toprow">
-                                <img id="setting-icon-preview" class="nui-avatar" src="${getUserIconUrl(getCurrentUser())}" alt="${t('settings.profile.icon_preview')}" title="${t('settings.profile.click_to_select')}">
+                                <img id="setting-icon-preview" class="nui-avatar" src="${$e(d())}" alt="${t("settings.profile.icon_preview")}" title="${t("settings.profile.click_to_select")}">
                             </div>
                             <div class="profile-info profile-hero-copy">
                                 <div class="profile-identity">
                                     <div class="profile-edit-name-row">
-                                        <input type="text" id="setting-username" class="profile-edit-name" required data-server-input-limit="user_name_length" value="${escapeHTML(getCurrentUser().name)}" aria-label="${t('login.email.username')}">
-                                        ${getCurrentUser().admin ? `<img src="icons/admin.png" class="admin-badge" title="NyaitterTeam">` : getCurrentUser().verify ? `<img src="icons/verify.png" class="verify-badge" title="${t('settings.verification.verified')}">` : ''}
-                                        ${getCurrentUser().is_imposter ? `<span class="imposter-badge" title="${t('profile.imposter_title')}">${t('post.imposter_badge')}</span>` : ''}
+                                        <input type="text" id="setting-username" class="profile-edit-name" required data-server-input-limit="user_name_length" value="${z(d().name)}" aria-label="${t("login.email.username")}">
+                                        ${d().admin?'<img src="icons/admin.png" class="admin-badge" title="NyaitterTeam">':d().verify?`<img src="icons/verify.png" class="verify-badge" title="${t("settings.verification.verified")}">`:""}
+                                        ${d().is_imposter?`<span class="imposter-badge" title="${t("profile.imposter_title")}">${t("post.imposter_badge")}</span>`:""}
                                     </div>
-                                    <div class="user-id profile-edit-id" title="Nyaitter ID"><span class="profile-edit-id__display"></span><input type="hidden" id="setting-handle-id" value="${escapeHTML(getCurrentUser().handle_id || '')}"></div>
+                                    <div class="user-id profile-edit-id" title="Nyaitter ID"><span class="profile-edit-id__display"></span><input type="hidden" id="setting-handle-id" value="${z(d().handle_id||"")}"></div>
                                 </div>
                                 <div id="settings-profile-badges" class="profile-edit-badges"></div>
-                                <textarea id="setting-me" class="profile-edit-bio" rows="3" data-server-input-limit="profile_bio_length" aria-label="${t('settings.profile.bio')}" placeholder="${t('settings.profile.bio')}">${escapeHTML(getCurrentUser().me || '')}</textarea>
+                                <textarea id="setting-me" class="profile-edit-bio" rows="3" data-server-input-limit="profile_bio_length" aria-label="${t("settings.profile.bio")}" placeholder="${t("settings.profile.bio")}">${z(d().me||"")}</textarea>
                             </div>
                             <div class="profile-edit-actions">
-                                <button type="button" id="reset-icon-btn" class="nui-button-secondary">${t('settings.profile.reset_default')}</button>
-                                <button type="button" id="reset-header-btn" class="nui-button-secondary">${t('settings.profile.header_delete')}</button>
+                                <button type="button" id="reset-icon-btn" class="nui-button-secondary">${t("settings.profile.reset_default")}</button>
+                                <button type="button" id="reset-header-btn" class="nui-button-secondary">${t("settings.profile.header_delete")}</button>
                             </div>
                         </div>
                     </div>
                     <input type="file" id="setting-icon-input" accept="image/*" class="hidden">
                     <input type="file" id="setting-header-input" accept="image/*" class="hidden">
                     <div id="settings-post-badges"></div>
-                    <fieldset class="nui-card settings-presence"><legend>${t('settings.presence')}</legend>
-                        <label for="setting-presence-status">${t('settings.presence_status')}</label>
+                    <fieldset class="nui-card settings-presence"><legend>${t("settings.presence")}</legend>
+                        <label for="setting-presence-status">${t("settings.presence_status")}</label>
                         <select id="setting-presence-status" class="settings-select nui-input">
-                            <option value="online" ${getCurrentUser().settings?.presence_status === 'online' || !getCurrentUser().settings?.presence_status ? 'selected' : ''}>${t('presence.online')}</option>
-                            <option value="afk" ${getCurrentUser().settings?.presence_status === 'afk' ? 'selected' : ''}>${t('presence.afk')}</option>
-                            <option value="dnd" ${getCurrentUser().settings?.presence_status === 'dnd' ? 'selected' : ''}>${t('presence.dnd')}</option>
-                            <option value="private" ${getCurrentUser().settings?.presence_status === 'private' ? 'selected' : ''}>${t('presence.private')}</option>
+                            <option value="online" ${d().settings?.presence_status==="online"||!d().settings?.presence_status?"selected":""}>${t("presence.online")}</option>
+                            <option value="afk" ${d().settings?.presence_status==="afk"?"selected":""}>${t("presence.afk")}</option>
+                            <option value="dnd" ${d().settings?.presence_status==="dnd"?"selected":""}>${t("presence.dnd")}</option>
+                            <option value="private" ${d().settings?.presence_status==="private"?"selected":""}>${t("presence.private")}</option>
                         </select>
-                        <label for="setting-presence-text">${t('settings.presence_text')}</label>
-                        <input type="text" id="setting-presence-text" class="nui-input" data-server-input-limit="presence_text_length" value="${escapeHTML(getCurrentUser().settings?.presence_text || '')}">
+                        <label for="setting-presence-text">${t("settings.presence_text")}</label>
+                        <input type="text" id="setting-presence-text" class="nui-input" data-server-input-limit="presence_text_length" value="${z(d().settings?.presence_text||"")}">
                     </fieldset>
                 </section>
                 <section class="nui-section settings-group-panel" data-settings-panel="privacy" hidden>
-                    <fieldset class="nui-card"><legend>${t('settings.profile.visibility')}</legend>
-                        <label><input type="checkbox" id="setting-show-like" ${getCurrentUser().settings?.show_like ? 'checked' : ''}> ${t('settings.profile.show_like')}</label>
-                        <label><input type="checkbox" id="setting-show-follow" ${getCurrentUser().settings?.show_follow ? 'checked' : ''}> ${t('settings.profile.show_follow')}</label>
-                        <label><input type="checkbox" id="setting-show-follower" ${(getCurrentUser().settings?.show_follower ?? true) ? 'checked' : ''}> ${t('settings.profile.show_follower')}</label>
-                        <label><input type="checkbox" id="setting-show-star" ${getCurrentUser().settings?.show_star ? 'checked' : ''}> ${t('settings.profile.show_star')}</label>
-                                                <label><input type="checkbox" id="setting-lock" ${getCurrentUser().settings?.lock ? 'checked' : ''}> ${t('settings.profile.lock')}</label>
+                    <fieldset class="nui-card"><legend>${t("settings.profile.visibility")}</legend>
+                        <label><input type="checkbox" id="setting-show-like" ${d().settings?.show_like?"checked":""}> ${t("settings.profile.show_like")}</label>
+                        <label><input type="checkbox" id="setting-show-follow" ${d().settings?.show_follow?"checked":""}> ${t("settings.profile.show_follow")}</label>
+                        <label><input type="checkbox" id="setting-show-follower" ${d().settings?.show_follower??!0?"checked":""}> ${t("settings.profile.show_follower")}</label>
+                        <label><input type="checkbox" id="setting-show-star" ${d().settings?.show_star?"checked":""}> ${t("settings.profile.show_star")}</label>
+                                                <label><input type="checkbox" id="setting-lock" ${d().settings?.lock?"checked":""}> ${t("settings.profile.lock")}</label>
                         <div id="settings-display-ranks" hidden></div>
                     </fieldset>
-                    <fieldset class="nui-card settings-ng-words"><legend>${t('settings.privacy.mute_filter')}</legend>
-                        <label for="setting-ng-words">${t('settings.privacy.ng_words')}</label>
-                        <textarea id="setting-ng-words" class="nui-input" placeholder="${t('settings.privacy.ng_words_placeholder')}">${escapeHTML(Array.isArray(getCurrentUser().settings?.ng_words) ? getCurrentUser().settings.ng_words.join('\n') : (getCurrentUser().settings?.ng_words || ''))}</textarea>
-                        <p class="settings-help-text nui-help-text">${t('settings.privacy.ng_words_hint')}</p>
+                    <fieldset class="nui-card settings-ng-words"><legend>${t("settings.privacy.mute_filter")}</legend>
+                        <label for="setting-ng-words">${t("settings.privacy.ng_words")}</label>
+                        <textarea id="setting-ng-words" class="nui-input" placeholder="${t("settings.privacy.ng_words_placeholder")}">${z(Array.isArray(d().settings?.ng_words)?d().settings.ng_words.join(`
+`):d().settings?.ng_words||"")}</textarea>
+                        <p class="settings-help-text nui-help-text">${t("settings.privacy.ng_words_hint")}</p>
                     </fieldset>
-                    <fieldset class="nui-card settings-dm-privacy"><legend>${t('settings.privacy.dm')}</legend>
-                        <label for="setting-dm-invitation">${t('settings.apps.scope.dm_invite')}</label>
+                    <fieldset class="nui-card settings-dm-privacy"><legend>${t("settings.privacy.dm")}</legend>
+                        <label for="setting-dm-invitation">${t("settings.apps.scope.dm_invite")}</label>
                         <select id="setting-dm-invitation" class="settings-select nui-input">
-                            <option value="always" ${(getCurrentUser().settings?.dm_invitation === 'always' || getCurrentUser().settings?.dm_invitation === 'allow') ? 'selected' : ''}>${t('settings.privacy.dm_always_allow')}</option>
-                            <option value="require_approval" ${(getCurrentUser().settings?.dm_invitation === 'require_approval' || !getCurrentUser().settings?.dm_invitation || getCurrentUser().settings?.dm_invitation === 'approval') ? 'selected' : ''}>${t('settings.privacy.dm_require_approval')}</option>
-                            <option value="deny" ${(getCurrentUser().settings?.dm_invitation === 'deny' || getCurrentUser().settings?.dm_invitation === 'reject') ? 'selected' : ''}>${t('settings.privacy.dm_always_reject')}</option>
+                            <option value="always" ${d().settings?.dm_invitation==="always"||d().settings?.dm_invitation==="allow"?"selected":""}>${t("settings.privacy.dm_always_allow")}</option>
+                            <option value="require_approval" ${d().settings?.dm_invitation==="require_approval"||!d().settings?.dm_invitation||d().settings?.dm_invitation==="approval"?"selected":""}>${t("settings.privacy.dm_require_approval")}</option>
+                            <option value="deny" ${d().settings?.dm_invitation==="deny"||d().settings?.dm_invitation==="reject"?"selected":""}>${t("settings.privacy.dm_always_reject")}</option>
                         </select>
-                        <p class="settings-help-text nui-help-text">${t('settings.privacy.dm_invitation_hint')}</p>
+                        <p class="settings-help-text nui-help-text">${t("settings.privacy.dm_invitation_hint")}</p>
                     </fieldset>
-                    ${Boolean(getCurrentUser()?.is_imposter || getCurrentUser()?.auth_provider === 'imposter' || getCurrentUser()?.settings?.imposter?.parent_id) ? '' : `
-                    <fieldset class="nui-card settings-login-security"><legend>${t('settings.security.login_safety')}</legend>
-                        <label><input type="checkbox" id="setting-reject-unknown-login" ${(getCurrentUser().settings?.reject_unknown_login ?? false) ? 'checked' : ''}> ${t('settings.security.reject_unknown_location')}</label>
-                        <p class="settings-help-text nui-help-text">${t('settings.security.login_safety_hint')}</p>
+                    ${d()?.is_imposter||d()?.auth_provider==="imposter"||d()?.settings?.imposter?.parent_id?"":`
+                    <fieldset class="nui-card settings-login-security"><legend>${t("settings.security.login_safety")}</legend>
+                        <label><input type="checkbox" id="setting-reject-unknown-login" ${d().settings?.reject_unknown_login??!1?"checked":""}> ${t("settings.security.reject_unknown_location")}</label>
+                        <p class="settings-help-text nui-help-text">${t("settings.security.login_safety_hint")}</p>
                     </fieldset>
                     <section class="nui-section settings-auth-providers" aria-labelledby="settings-auth-providers-title">
-                        <h4 class="nui-section-title" id="settings-auth-providers-title">${t('settings.providers.link_title')}</h4>
-                        <p class="settings-help-text nui-help-text">${t('settings.providers.description')}</p>
+                        <h4 class="nui-section-title" id="settings-auth-providers-title">${t("settings.providers.link_title")}</h4>
+                        <p class="settings-help-text nui-help-text">${t("settings.providers.description")}</p>
                         <div id="settings-auth-providers-list" class="settings-auth-providers-list nui-list nui-list--flush" aria-live="polite"></div>
                     </section>
                     `}
                     <section class="nui-section settings-verification-application" aria-labelledby="settings-verification-title">
-                        <h4 class="nui-section-title" id="settings-verification-title">${t('settings.verification.title')}</h4>
-                        <p class="settings-help-text nui-help-text">${t('settings.verification.description')}</p>
-                        <button type="button" id="open-verification-application-btn" class="settings-bot-secondary-button nui-button-secondary" ${getCurrentUser().verify ? 'disabled' : ''}>${getCurrentUser().verify ? t('settings.verification.verified') : t('settings.verification.apply_title')}</button>
+                        <h4 class="nui-section-title" id="settings-verification-title">${t("settings.verification.title")}</h4>
+                        <p class="settings-help-text nui-help-text">${t("settings.verification.description")}</p>
+                        <button type="button" id="open-verification-application-btn" class="settings-bot-secondary-button nui-button-secondary" ${d().verify?"disabled":""}>${d().verify?t("settings.verification.verified"):t("settings.verification.apply_title")}</button>
                         <p id="verification-application-status" class="settings-help-text nui-help-text hidden" role="status"></p>
                     </section>
-                    ${Boolean(getCurrentUser()?.is_imposter || getCurrentUser()?.auth_provider === 'imposter' || getCurrentUser()?.settings?.imposter?.parent_id) ? '' : `
+                    ${d()?.is_imposter||d()?.auth_provider==="imposter"||d()?.settings?.imposter?.parent_id?"":`
                     <section class="nui-section settings-sessions" aria-labelledby="settings-sessions-title">
-                        <h4 class="nui-section-title" id="settings-sessions-title">${t('settings.sessions.session')}</h4>
-                        <p class="settings-help-text nui-help-text">${t('settings.sessions.description')}</p>
+                        <h4 class="nui-section-title" id="settings-sessions-title">${t("settings.sessions.session")}</h4>
+                        <p class="settings-help-text nui-help-text">${t("settings.sessions.description")}</p>
                         <div id="settings-sessions-list" class="settings-sessions-list nui-list nui-list--flush" aria-live="polite"></div>
                     </section>
                     <section class="nui-section settings-blocked-ips" aria-labelledby="settings-blocked-ips-title">
-                        <h4 class="nui-section-title" id="settings-blocked-ips-title">${t('settings.sessions.blocked_ips')}</h4>
-                        <p class="settings-help-text nui-help-text">${t('settings.sessions.blocked_ip_note')}</p>
+                        <h4 class="nui-section-title" id="settings-blocked-ips-title">${t("settings.sessions.blocked_ips")}</h4>
+                        <p class="settings-help-text nui-help-text">${t("settings.sessions.blocked_ip_note")}</p>
                         <div id="settings-blocked-ips-list" class="settings-sessions-list nui-list nui-list--flush" aria-live="polite"></div>
                     </section>
                     `}
                     <div class="settings-danger-zone nui-card nui-danger-card" data-nui="card"></div>
                 </section>
                 <section class="nui-section settings-group-panel" data-settings-panel="ui" hidden>
-                    <label for="setting-post-timestamp-format">${t('settings.post_timestamp')}</label>
+                    <label for="setting-post-timestamp-format">${t("settings.post_timestamp")}</label>
                     <select id="setting-post-timestamp-format" class="settings-select nui-input">
-                        <option value="relative">${t('settings.timestamp.relative')}</option>
-                        <option value="relative_detailed">${t('settings.timestamp.relative')}</option>
-                        <option value="absolute_24">${t('settings.timestamp.absolute')}</option>
-                        <option value="absolute_12">${t('settings.timestamp.absolute')}</option>
+                        <option value="relative">${t("settings.timestamp.relative")}</option>
+                        <option value="relative_detailed">${t("settings.timestamp.relative")}</option>
+                        <option value="absolute_24">${t("settings.timestamp.absolute")}</option>
+                        <option value="absolute_12">${t("settings.timestamp.absolute")}</option>
                     </select>
-                    <p class="settings-help-text nui-help-text">${t('settings.timestamp.help')}</p>
-                    <label for="setting-large-post-display">${t('settings.large_post_display')}</label>
+                    <p class="settings-help-text nui-help-text">${t("settings.timestamp.help")}</p>
+                    <label for="setting-large-post-display">${t("settings.large_post_display")}</label>
                     <select id="setting-large-post-display" class="settings-select nui-input">
-                        <option value="clamp">${t('settings.large_post_display_clamp')}</option>
-                        <option value="shrink">${t('settings.large_post_display_shrink')}</option>
+                        <option value="clamp">${t("settings.large_post_display_clamp")}</option>
+                        <option value="shrink">${t("settings.large_post_display_shrink")}</option>
                     </select>
-                    <label for="setting-post-action-layout">${t('settings.post_action_layout')}</label>
+                    <label for="setting-post-action-layout">${t("settings.post_action_layout")}</label>
                     <select id="setting-post-action-layout" class="settings-select nui-input">
-                        <option value="standard">${t('settings.post_action_layout_standard')}</option>
-                        <option value="legacy">${t('settings.post_action_layout_legacy')}</option>
+                        <option value="standard">${t("settings.post_action_layout_standard")}</option>
+                        <option value="legacy">${t("settings.post_action_layout_legacy")}</option>
                     </select>
-                    <label for="setting-emoji-kind">${t('settings.emoji_font')}</label>
+                    <label for="setting-emoji-kind">${t("settings.emoji_font")}</label>
                     <select id="setting-emoji-kind" class="settings-select nui-input">
                         <option value="twemoji">Twemoji</option>
                         <option value="emojione">Emoji One</option>
-                        <option value="default">${t('settings.emoji.default')}</option>
+                        <option value="default">${t("settings.emoji.default")}</option>
                     </select>
-                    <label for="setting-content-editor">${t('settings.content_editor')}</label>
+                    <label for="setting-content-editor">${t("settings.content_editor")}</label>
                     <select id="setting-content-editor" class="settings-select nui-input">
                         <option value="textarea">Textarea</option>
-                        <option value="nyaitter">${t('settings.content_editor.nyaitter')}</option>
+                        <option value="nyaitter">${t("settings.content_editor.nyaitter")}</option>
                     </select>
-                    <p class="settings-help-text nui-help-text">${t('settings.content_editor.help')}</p>
-                    <fieldset class="nui-card settings-data-saver"><legend>${t('settings.data_usage')}</legend>
-                        <label><input type="checkbox" id="setting-data-saver" ${getCurrentUser().settings?.data_saver ? 'checked' : ''}> ${t('settings.data_saver')}</label>
-                        <p class="settings-help-text nui-help-text">${t('settings.data_saver.help')}</p>
+                    <p class="settings-help-text nui-help-text">${t("settings.content_editor.help")}</p>
+                    <fieldset class="nui-card settings-data-saver"><legend>${t("settings.data_usage")}</legend>
+                        <label><input type="checkbox" id="setting-data-saver" ${d().settings?.data_saver?"checked":""}> ${t("settings.data_saver")}</label>
+                        <p class="settings-help-text nui-help-text">${t("settings.data_saver.help")}</p>
                     </fieldset>
-                    <fieldset class="nui-card settings-auto-translate"><legend>${t('settings.translation')}</legend>
-                        <label><input type="checkbox" id="setting-auto-translate" ${getCurrentUser().settings?.auto_translate !== false ? 'checked' : ''}> ${t('settings.auto_translate')}</label>
+                    <fieldset class="nui-card settings-auto-translate"><legend>${t("settings.translation")}</legend>
+                        <label><input type="checkbox" id="setting-auto-translate" ${d().settings?.auto_translate!==!1?"checked":""}> ${t("settings.auto_translate")}</label>
                     </fieldset>
-                    <fieldset class="nui-card settings-community-notes"><legend>${t('settings.community_notes')}</legend>
-                        <label><input type="checkbox" id="setting-show-community-notes" ${getCurrentUser().settings?.show_community_notes !== false ? 'checked' : ''}> ${t('settings.show_community_notes')}</label>
-                        <p class="settings-help-text nui-help-text">${t('settings.community_notes.help')}</p>
+                    <fieldset class="nui-card settings-community-notes"><legend>${t("settings.community_notes")}</legend>
+                        <label><input type="checkbox" id="setting-show-community-notes" ${d().settings?.show_community_notes!==!1?"checked":""}> ${t("settings.show_community_notes")}</label>
+                        <p class="settings-help-text nui-help-text">${t("settings.community_notes.help")}</p>
                     </fieldset>
-                    <fieldset class="nui-card settings-rank-display"><legend>${t('settings.rank')}</legend>
-                        <label><input type="checkbox" id="setting-show-ranks" ${getCurrentUser().settings?.show_ranks !== false ? 'checked' : ''}> ${t('settings.show_ranks')}</label>
-                        <p class="settings-help-text nui-help-text">${t('settings.show_ranks.help')}</p>
+                    <fieldset class="nui-card settings-rank-display"><legend>${t("settings.rank")}</legend>
+                        <label><input type="checkbox" id="setting-show-ranks" ${d().settings?.show_ranks!==!1?"checked":""}> ${t("settings.show_ranks")}</label>
+                        <p class="settings-help-text nui-help-text">${t("settings.show_ranks.help")}</p>
                     </fieldset>
-                    <label for="setting-theme">${t('settings.theme')}</label>
+                    <label for="setting-theme">${t("settings.theme")}</label>
                     <select id="setting-theme" class="settings-select nui-input">
-                        <option value="auto">${t('settings.theme.auto')}</option>
-                        <option value="light">${t('settings.theme.light')}</option>
-                        <option value="dark">${t('settings.theme.dark')}</option>
+                        <option value="auto">${t("settings.theme.auto")}</option>
+                        <option value="light">${t("settings.theme.light")}</option>
+                        <option value="dark">${t("settings.theme.dark")}</option>
                     </select>
-                    <label for="setting-language">${t('settings.language')}</label>
+                    <label for="setting-language">${t("settings.language")}</label>
                     <select id="setting-language" class="settings-select nui-input"></select>
-                    <p class="settings-help-text nui-help-text">${t('settings.language_help')}</p>
-                    <label for="setting-color-theme">${t('settings.color_theme')}</label>
+                    <p class="settings-help-text nui-help-text">${t("settings.language_help")}</p>
+                    <label for="setting-color-theme">${t("settings.color_theme")}</label>
                     <select id="setting-color-theme" class="settings-select nui-input">
                         <option value="nyaitter">Nyaitter</option>
                         <option value="nyax">NyaX</option>
-                        <option value="custom">${t('settings.color_theme.custom')}</option>
+                        <option value="custom">${t("settings.color_theme.custom")}</option>
                     </select>
-                    <p class="settings-help-text nui-help-text">${t('settings.color_theme.help')}</p>
+                    <p class="settings-help-text nui-help-text">${t("settings.color_theme.help")}</p>
                     <section id="settings-custom-colors" class="settings-custom-colors" hidden aria-labelledby="settings-custom-colors-title">
-                        <h4 class="nui-section-title" id="settings-custom-colors-title">${t('settings.custom_colors')}</h4>
-                        <p class="settings-help-text nui-help-text">${t('settings.custom_colors.help')}</p>
+                        <h4 class="nui-section-title" id="settings-custom-colors-title">${t("settings.custom_colors")}</h4>
+                        <p class="settings-help-text nui-help-text">${t("settings.custom_colors.help")}</p>
                         <div class="settings-color-grid">
-                            <label class="settings-color-field">${t('settings.color.primary')}
+                            <label class="settings-color-field">${t("settings.color.primary")}
                                 <span class="settings-color-control"><input type="color" id="setting-color-primary-picker" data-color-key="primary_color"><input type="text" id="setting-color-primary" data-color-key="primary_color" class="settings-color-code nui-input" maxlength="7"></span>
                             </label>
-                            <label class="settings-color-field">${t('settings.color.primary_hover')}
+                            <label class="settings-color-field">${t("settings.color.primary_hover")}
                                 <span class="settings-color-control"><input type="color" id="setting-color-primary-hover-picker" data-color-key="primary_hover_color"><input type="text" id="setting-color-primary-hover" data-color-key="primary_hover_color" class="settings-color-code nui-input" maxlength="7"></span>
                             </label>
-                            <label class="settings-color-field">${t('settings.color.light_primary')}
+                            <label class="settings-color-field">${t("settings.color.light_primary")}
                                 <span class="settings-color-control"><input type="color" id="setting-color-light-primary-picker" data-color-key="light_primary_color"><input type="text" id="setting-color-light-primary" data-color-key="light_primary_color" class="settings-color-code nui-input" maxlength="7"></span>
                             </label>
-                            <label class="settings-color-field">${t('settings.color.dark_light_primary')}
+                            <label class="settings-color-field">${t("settings.color.dark_light_primary")}
                                 <span class="settings-color-control"><input type="color" id="setting-color-dark-light-primary-picker" data-color-key="dark_light_primary_color"><input type="text" id="setting-color-dark-light-primary" data-color-key="dark_light_primary_color" class="settings-color-code nui-input" maxlength="7"></span>
                             </label>
-                            <label class="settings-color-field">${t('settings.color.light_background')}
+                            <label class="settings-color-field">${t("settings.color.light_background")}
                                 <span class="settings-color-control"><input type="color" id="setting-color-light-background-picker" data-color-key="light_background_color"><input type="text" id="setting-color-light-background" data-color-key="light_background_color" class="settings-color-code nui-input" maxlength="7"></span>
                             </label>
-                            <label class="settings-color-field">${t('settings.color.light_surface')}
+                            <label class="settings-color-field">${t("settings.color.light_surface")}
                                 <span class="settings-color-control"><input type="color" id="setting-color-light-surface-picker" data-color-key="light_surface_color"><input type="text" id="setting-color-light-surface" data-color-key="light_surface_color" class="settings-color-code nui-input" maxlength="7"></span>
                             </label>
-                            <label class="settings-color-field">${t('settings.color.dark_background')}
+                            <label class="settings-color-field">${t("settings.color.dark_background")}
                                 <span class="settings-color-control"><input type="color" id="setting-color-dark-background-picker" data-color-key="dark_background_color"><input type="text" id="setting-color-dark-background" data-color-key="dark_background_color" class="settings-color-code nui-input" maxlength="7"></span>
                             </label>
-                            <label class="settings-color-field">${t('settings.color.dark_surface')}
+                            <label class="settings-color-field">${t("settings.color.dark_surface")}
                                 <span class="settings-color-control"><input type="color" id="setting-color-dark-surface-picker" data-color-key="dark_surface_color"><input type="text" id="setting-color-dark-surface" data-color-key="dark_surface_color" class="settings-color-code nui-input" maxlength="7"></span>
                             </label>
                         </div>
@@ -732,28 +275,28 @@ export async function showSettingsScreen(
                 </section>
                 <section class="nui-section settings-group-panel" data-settings-panel="notifications" hidden>
                     <section class="nui-section settings-push-notifications" aria-labelledby="push-notification-title">
-                        <h4 class="nui-section-title" id="push-notification-title">${t('settings.notifications.push')}</h4>
-                        <p id="push-notification-status" role="status">${t('settings.notifications.checking')}</p>
-                        <button type="button" id="push-notification-action" class="settings-primary-button nui-button" disabled>${t('common.loading')}</button>
-                        <p class="settings-help-text nui-help-text">${t('settings.notifications.description')}</p>
+                        <h4 class="nui-section-title" id="push-notification-title">${t("settings.notifications.push")}</h4>
+                        <p id="push-notification-status" role="status">${t("settings.notifications.checking")}</p>
+                        <button type="button" id="push-notification-action" class="settings-primary-button nui-button" disabled>${t("common.loading")}</button>
+                        <p class="settings-help-text nui-help-text">${t("settings.notifications.description")}</p>
                     </section>
-                    <label for="setting-toast-duration">${t('settings.toast_duration')}</label>
+                    <label for="setting-toast-duration">${t("settings.toast_duration")}</label>
                     <div class="settings-toast-duration-row">
                         <input type="number" id="setting-toast-duration" class="nui-input" step="any">
-                        <span>${t('helpers.unit_seconds')}</span>
+                        <span>${t("helpers.unit_seconds")}</span>
                     </div>
                 </section>
                 <section class="nui-section settings-group-panel" data-settings-panel="imposter" hidden>
                     <section class="nui-section settings-imposter" aria-labelledby="settings-imposter-title">
-                        <h4 class="nui-section-title" id="settings-imposter-title">${t('settings.group.imposter.title')}</h4>
-                        <p class="settings-help-text nui-help-text">${t('settings.imposter.description')}</p>
+                        <h4 class="nui-section-title" id="settings-imposter-title">${t("settings.group.imposter.title")}</h4>
+                        <p class="settings-help-text nui-help-text">${t("settings.imposter.description")}</p>
                         <div id="settings-imposter-create" class="settings-bot-create-container">
-                            <label for="settings-imposter-name" style="font-weight: 600; font-size: 0.9rem;">${t('settings.imposter.new_name_label')}</label>
+                            <label for="settings-imposter-name" style="font-weight: 600; font-size: 0.9rem;">${t("settings.imposter.new_name_label")}</label>
                             <div class="settings-bot-create-form">
-                                <input type="search" id="settings-imposter-name" class="nui-input" placeholder="${t('settings.profile.display_name')}" maxlength="50" autocomplete="off">
-                                <button type="button" id="settings-imposter-create-btn" class="settings-primary-button nui-button">${t('common.create')}</button>
+                                <input type="search" id="settings-imposter-name" class="nui-input" placeholder="${t("settings.profile.display_name")}" maxlength="50" autocomplete="off">
+                                <button type="button" id="settings-imposter-create-btn" class="settings-primary-button nui-button">${t("common.create")}</button>
                             </div>
-                            <p id="settings-imposter-limit" class="settings-help-text nui-help-text" role="status">${t('settings.imposter.loading')}</p>
+                            <p id="settings-imposter-limit" class="settings-help-text nui-help-text" role="status">${t("settings.imposter.loading")}</p>
                         </div>
                         <div id="settings-imposter-list" class="settings-sessions-list nui-list nui-list--flush" aria-live="polite"></div>
                     </section>
@@ -762,10 +305,10 @@ export async function showSettingsScreen(
                     <section class="nui-section settings-storage" aria-labelledby="settings-storage-title">
                         <div class="settings-storage-heading">
                             <div>
-                                <h4 class="nui-section-title" id="settings-storage-title">${t('settings.storage.saved_files')}</h4>
-                                <p id="settings-storage-summary" class="settings-help-text nui-help-text" role="status">${t('settings.storage.loading')}</p>
+                                <h4 class="nui-section-title" id="settings-storage-title">${t("settings.storage.saved_files")}</h4>
+                                <p id="settings-storage-summary" class="settings-help-text nui-help-text" role="status">${t("settings.storage.loading")}</p>
                             </div>
-                            <button type="button" id="settings-storage-refresh-btn" class="settings-bot-secondary-button nui-button-secondary">${t('common.update')}</button>
+                            <button type="button" id="settings-storage-refresh-btn" class="settings-bot-secondary-button nui-button-secondary">${t("common.update")}</button>
                         </div>
                         <div class="settings-storage-progress" aria-hidden="true"><div id="settings-storage-progress-value" class="settings-storage-progress-value"></div></div>
                         <div id="settings-storage-files" class="settings-sessions-list nui-list nui-list--flush" aria-live="polite"></div>
@@ -773,53 +316,53 @@ export async function showSettingsScreen(
                 </section>
                 <section class="nui-section settings-group-panel" data-settings-panel="api" hidden>
                     <div class="settings-bot-section">
-                        <h4 class="nui-section-title" id="settings-bot-title">${t('settings.api.key')}</h4>
-                        <p class="settings-help-text nui-help-text">${t('settings.api.description')}</p>
+                        <h4 class="nui-section-title" id="settings-bot-title">${t("settings.api.key")}</h4>
+                        <p class="settings-help-text nui-help-text">${t("settings.api.description")}</p>
                         <div class="settings-bot-create-container">
-                            <label for="setting-bot-token-name" style="font-weight: 600; font-size: 0.9rem;">${t('settings.api.name_label')}</label>
+                            <label for="setting-bot-token-name" style="font-weight: 600; font-size: 0.9rem;">${t("settings.api.name_label")}</label>
                             <div class="settings-bot-create-form">
-                                <input type="text" id="setting-bot-token-name" class="nui-input" placeholder="${t('settings.api.name_placeholder')}" maxlength="50" autocomplete="off">
-                                <button type="button" id="setting-bot-token-create-btn" class="nui-button">${t('settings.api.create')}</button>
+                                <input type="text" id="setting-bot-token-name" class="nui-input" placeholder="${t("settings.api.name_placeholder")}" maxlength="50" autocomplete="off">
+                                <button type="button" id="setting-bot-token-create-btn" class="nui-button">${t("settings.api.create")}</button>
                             </div>
                         </div>
                         <div id="settings-bot-token-newly-created" class="settings-bot-new-key-box" hidden>
                             <div class="settings-bot-new-key-header">
-                                <strong>${t('settings.api.created')}</strong>
-                                <p class="settings-bot-new-key-warning">${t('settings.api.key_once')}</p>
+                                <strong>${t("settings.api.created")}</strong>
+                                <p class="settings-bot-new-key-warning">${t("settings.api.key_once")}</p>
                             </div>
                             <div class="settings-bot-new-key-display">
                                 <input type="text" id="settings-bot-new-key-value" class="nui-input" readonly spellcheck="false" autocomplete="off">
-                                <button type="button" id="settings-bot-copy-key-btn" class="settings-bot-copy-button nui-button">${t('common.copy')}</button>
+                                <button type="button" id="settings-bot-copy-key-btn" class="settings-bot-copy-button nui-button">${t("common.copy")}</button>
                             </div>
                             <div style="margin-top: 0.5rem; text-align: right;">
-                                <button type="button" id="settings-bot-close-new-key-btn" class="settings-bot-secondary-button nui-button-secondary">${t('common.done')}</button>
+                                <button type="button" id="settings-bot-close-new-key-btn" class="settings-bot-secondary-button nui-button-secondary">${t("common.done")}</button>
                             </div>
                         </div>
                         <div class="settings-bot-list-section">
-                            <h4 style="margin-top: 1.5rem; font-size: 1rem;">${t('settings.api.existing')}</h4>
+                            <h4 style="margin-top: 1.5rem; font-size: 1rem;">${t("settings.api.existing")}</h4>
                             <div id="settings-bot-tokens-list" class="settings-sessions-list nui-list nui-list--flush" aria-live="polite"></div>
                         </div>
                     </div>
                 </section>
                 <section class="nui-section settings-group-panel" data-settings-panel="apps" hidden>
                     <section class="nui-section settings-authorized-apps" aria-labelledby="settings-authorized-apps-title">
-                        <h4 class="nui-section-title" id="settings-authorized-apps-title">${t('settings.apps.linked_apps')}</h4>
-                        <p class="settings-help-text nui-help-text">${t('settings.apps.description')}</p>
+                        <h4 class="nui-section-title" id="settings-authorized-apps-title">${t("settings.apps.linked_apps")}</h4>
+                        <p class="settings-help-text nui-help-text">${t("settings.apps.description")}</p>
                         <div id="settings-authorized-apps-list" class="settings-sessions-list nui-list nui-list--flush" aria-live="polite"></div>
                     </section>
                 </section>
                 <section class="nui-section settings-group-panel" data-settings-panel="resources" hidden>
                     <section class="nui-section settings-resource-links" aria-labelledby="settings-resource-links-title">
-                        <h4 class="nui-section-title" id="settings-resource-links-title">${t('nav.link')}</h4>
+                        <h4 class="nui-section-title" id="settings-resource-links-title">${t("nav.link")}</h4>
                         <div id="settings-resource-links" class="settings-sessions-list nui-list nui-list--flush"></div>
                     </section>
                 </section>
                 <section class="nui-section settings-group-panel" data-settings-panel="client" hidden>
                     <section class="nui-section settings-client" aria-labelledby="settings-client-title">
-                        <h4 class="nui-section-title" id="settings-client-title">${t('settings.group.client.title')}</h4>
-                        <p class="settings-help-text nui-help-text">${t('settings.client.description')}</p>
+                        <h4 class="nui-section-title" id="settings-client-title">${t("settings.group.client.title")}</h4>
+                        <p class="settings-help-text nui-help-text">${t("settings.client.description")}</p>
                         <div class="settings-client-option">
-                            <label><input type="checkbox" id="settings-client-always-latest"> ${t('settings.client.always_latest')}</label>
+                            <label><input type="checkbox" id="settings-client-always-latest"> ${t("settings.client.always_latest")}</label>
                         </div>
                         <div class="settings-client-tabs nui-tabs" role="tablist" data-nui="tabs">
                             <button type="button" class="tab-button nui-tab active is-active" data-client-version-tab="stable" role="tab" aria-selected="true">Stable</button>
@@ -829,1969 +372,92 @@ export async function showSettingsScreen(
                         <ul id="settings-client-versions" class="settings-client-version-list nui-list nui-list--flush"></ul>
                         <p id="settings-client-status" class="settings-help-text nui-help-text" role="status" aria-live="polite"></p>
                         <div class="settings-client-actions">
-                            <button type="button" id="settings-client-check" class="settings-secondary-button nui-button-secondary">${t('settings.client.check_update')}</button>
+                            <button type="button" id="settings-client-check" class="settings-secondary-button nui-button-secondary">${t("settings.client.check_update")}</button>
                         </div>
                     </section>
                 </section>
             </form>
             <div id="verification-application-modal" class="modal-overlay nui-modal-backdrop hidden" role="dialog" aria-modal="true">
                 <section class="modal-content verification-application-modal-content nui-modal" data-nui="modal">
-                    <button type="button" class="modal-close-btn" data-action="close-verification-application">×</button>
-                    <h3 class="nui-modal-title">${t('settings.verification.apply_title')}</h3>
-                    <p class="settings-help-text nui-help-text">${t('settings.verification.review_note')}</p>
+                    <button type="button" class="modal-close-btn" data-action="close-verification-application">\xD7</button>
+                    <h3 class="nui-modal-title">${t("settings.verification.apply_title")}</h3>
+                    <p class="settings-help-text nui-help-text">${t("settings.verification.review_note")}</p>
                     <div class="verification-application-actions nui-actions" style="margin-top: 1rem; display: flex; gap: 0.5rem; justify-content: flex-end;">
-                        <button type="button" class="login-secondary-button nui-button-secondary" data-action="close-verification-application">${t('common.cancel')}</button>
-                        <button type="button" id="submit-verification-application-btn" class="settings-primary-button nui-button">${t('settings.verification.apply')}</button>
+                        <button type="button" class="login-secondary-button nui-button-secondary" data-action="close-verification-application">${t("common.cancel")}</button>
+                        <button type="button" id="submit-verification-application-btn" class="settings-primary-button nui-button">${t("settings.verification.apply")}</button>
                     </div>
                 </section>
             </div>
             <div id="edit-app-scopes-modal" class="modal-overlay nui-modal-backdrop hidden" role="dialog" aria-modal="true">
                 <section class="modal-content nui-modal" data-nui="modal" style="max-width: 520px; width: min(480px, calc(100vw - 2rem));">
-                    <button type="button" class="modal-close-btn">×</button>
-                    <h3 id="edit-app-scopes-title" class="nui-modal-title">${t('settings.apps.change_permissions')}</h3>
-                    <p class="settings-help-text nui-help-text">${t('settings.apps.select_permissions')}</p>
+                    <button type="button" class="modal-close-btn">\xD7</button>
+                    <h3 id="edit-app-scopes-title" class="nui-modal-title">${t("settings.apps.change_permissions")}</h3>
+                    <p class="settings-help-text nui-help-text">${t("settings.apps.select_permissions")}</p>
                     <div id="edit-app-scopes-container" style="margin: 1.25rem 0; max-height: 340px; overflow-y: auto;"></div>
                     <div class="nui-actions" style="margin-top: 1.25rem; display: flex; gap: 0.5rem; justify-content: flex-end;">
-                        <button type="button" id="edit-app-scopes-cancel-btn" class="login-secondary-button nui-button-secondary">${t('common.cancel')}</button>
-                        <button type="button" id="edit-app-scopes-save-btn" class="settings-primary-button nui-button">${t('common.save')}</button>
+                        <button type="button" id="edit-app-scopes-cancel-btn" class="login-secondary-button nui-button-secondary">${t("common.cancel")}</button>
+                        <button type="button" id="edit-app-scopes-save-btn" class="settings-primary-button nui-button">${t("common.save")}</button>
                     </div>
                 </section>
             </div>
         </div>
-    `;
-
-    const dmInvitationSelect = document.getElementById('setting-dm-invitation');
-    if (dmInvitationSelect) {
-        dmInvitationSelect.value = normalizeDmInvitation(getCurrentUser().settings?.dm_invitation);
-    }
-    document.getElementById('setting-post-timestamp-format').value =
-        normalizePostTimestampFormat(getCurrentUser().settings?.post_timestamp_format);
-    document.getElementById('setting-large-post-display').value =
-        normalizeLargePostDisplay(getCurrentUser().settings?.large_post_display);
-    document.getElementById('setting-post-action-layout').value =
-        normalizePostActionLayout(getCurrentUser().settings?.post_action_layout);
-    const toastDurationInput = document.getElementById('setting-toast-duration');
-    if (toastDurationInput) {
-        toastDurationInput.value =
-            normalizeToastDurationSeconds(getCurrentUser().settings?.toast_duration);
-    }
-    document.getElementById('setting-emoji-kind').value =
-        getCurrentUser().settings?.emoji || 'twemoji';
-    document.getElementById('setting-content-editor').value =
-        getCurrentUser().settings?.content_editor === 'textarea' ? 'textarea' : 'nyaitter';
-    document.getElementById('setting-theme').value =
-        getCurrentUser().settings?.theme || 'light';
-    const languageSelect = document.getElementById('setting-language');
-    if (languageSelect) {
-        languageSelect.replaceChildren(
-            ...getAvailableLanguages().map((code) => {
-                const option = document.createElement('option');
-                option.value = code;
-                option.textContent = languageName(code);
-                return option;
-            }),
-        );
-        languageSelect.value = getLanguage();
-    }
-
-    const colorThemeSelect = document.getElementById('setting-color-theme');
-    const customColorsSection = document.getElementById('settings-custom-colors');
-    const savedColorTheme = normalizeColorTheme(getCurrentUser().settings?.color_theme);
-    const savedCustomColors = getSafeColorPalette('custom', getCurrentUser().settings?.custom_colors);
-    colorThemeSelect.value = savedColorTheme;
-
-    document.querySelectorAll('.settings-color-code[data-color-key]').forEach((codeInput) => {
-        const colorKey = codeInput.dataset.colorKey;
-        const colorPicker = document.getElementById(`${codeInput.id}-picker`);
-        const color = savedCustomColors[colorKey];
-        codeInput.value = color;
-        if (colorPicker) colorPicker.value = color;
-    });
-
-    const updateColorThemeSettingsUi = () => {
-        const isCustom = colorThemeSelect.value === 'custom';
-        customColorsSection.hidden = !isCustom;
-        document.querySelectorAll('#settings-custom-colors input').forEach((input) => {
-            input.disabled = !isCustom;
-        });
-        applyColorTheme({
-            color_theme: colorThemeSelect.value,
-            custom_colors: getCustomColorsFromInputs(document),
-        });
-    };
-
-    // カラーピッカーはドラッグ中に input が連続発火するため、保存は束ねる。
-    let colorPickerSaveTimer;
-    document.querySelectorAll('.settings-color-code[data-color-key]').forEach((codeInput) => {
-        const colorPicker = document.getElementById(`${codeInput.id}-picker`);
-        colorPicker?.addEventListener('input', () => {
-            codeInput.value = colorPicker.value.toLowerCase();
-            if (colorThemeSelect.value === 'custom') updateColorThemeSettingsUi();
-            clearTimeout(colorPickerSaveTimer);
-            colorPickerSaveTimer = setTimeout(() => requestSettingsSave(document.getElementById('settings-form')), 500);
-        });
-        codeInput.addEventListener('input', () => {
-            const color = codeInput.value.trim();
-            if (HEX_COLOR_PATTERN.test(color)) {
-                colorPicker.value = color.toLowerCase();
-                if (colorThemeSelect.value === 'custom') updateColorThemeSettingsUi();
-            }
-        });
-    });
-    colorThemeSelect.addEventListener('change', updateColorThemeSettingsUi);
-    updateColorThemeSettingsUi();
-
-    const verificationApplicationButton = document.getElementById('open-verification-application-btn');
-    const verificationApplicationModal = document.getElementById('verification-application-modal');
-    const verificationApplicationStatus = document.getElementById('verification-application-status');
-    const verificationApplicationError = document.getElementById('verification-application-error');
-    const verificationApplicationSubmit = document.getElementById('submit-verification-application-btn');
-
-    const closeVerificationApplicationModal = () => verificationApplicationModal?.classList.add('hidden');
-    const updateVerificationApplicationStatus = (application) => {
-        if (!verificationApplicationButton || !verificationApplicationStatus) return;
-        if (getCurrentUser().verify) {
-            verificationApplicationButton.disabled = true;
-            verificationApplicationButton.textContent = t('settings.verification.verified');
-            verificationApplicationStatus.classList.add('hidden');
-            return;
-        }
-        if (!application) {
-            verificationApplicationButton.disabled = false;
-            verificationApplicationButton.textContent = t('settings.verification.apply_title');
-            verificationApplicationStatus.classList.add('hidden');
-            verificationApplicationStatus.textContent = '';
-            return;
-        }
-        verificationApplicationButton.disabled = true;
-        verificationApplicationButton.textContent = t('settings.verification.checking');
-        verificationApplicationStatus.textContent = application.status === 'assigned'
-            ? t('settings.verification.in_review')
-            : t('settings.verification.pending_assignment');
-        verificationApplicationStatus.classList.remove('hidden');
-    };
-
-    const refreshVerificationApplicationStatus = async () => {
-        if (getCurrentUser().verify) return updateVerificationApplicationStatus(null);
-        const data = await globalThis.NyaitterClientInstance.verification.getStatus().catch(() => null);
-        if (data) updateVerificationApplicationStatus(data?.application || null);
-    };
-
-    verificationApplicationButton?.addEventListener('click', () => {
-        if (!verificationApplicationButton.disabled) {
-            verificationApplicationError?.classList.add('hidden');
-            verificationApplicationModal?.classList.remove('hidden');
-        }
-    });
-    verificationApplicationModal?.querySelectorAll('[data-action="close-verification-application"]').forEach((button) => {
-        button.addEventListener('click', closeVerificationApplicationModal);
-    });
-    verificationApplicationModal?.addEventListener('click', (event) => {
-        if (event.target === verificationApplicationModal) closeVerificationApplicationModal();
-    });
-    verificationApplicationSubmit?.addEventListener('click', async () => {
-        verificationApplicationSubmit.disabled = true;
-        verificationApplicationError?.classList.add('hidden');
-        const { data, error } = await globalThis.NyaitterClientInstance.verification.apply().then(
-            (data) => ({ data, error: null }),
-            (error) => ({ data: null, error }),
-        );
-        verificationApplicationSubmit.disabled = false;
-        if (error) {
-            if (verificationApplicationError) {
-                verificationApplicationError.textContent = error.message || t('settings.verification.submit_failed');
-                verificationApplicationError.classList.remove('hidden');
-            }
-            return;
-        }
-        closeVerificationApplicationModal();
-        updateVerificationApplicationStatus(data?.application || null);
-    });
-    void refreshVerificationApplicationStatus();
-
-    const sessionsList = document.getElementById('settings-sessions-list');
-    const loadLoginSecuritySessions = async () => {
-        if (!sessionsList) return;
-        const { data, error } = await globalThis.NyaitterClientInstance.auth.getSessions().then(
-            (data) => ({ data, error: null }),
-            (error) => ({ data: null, error }),
-        );
-        sessionsList.replaceChildren();
-        if (error) return;
-        const sessions = Array.isArray(data?.sessions) ? data.sessions : [];
-        if (sessions.length === 0) {
-            const empty = document.createElement('p');
-            empty.className = 'settings-help-text nui-help-text';
-            empty.textContent = t('settings.sessions.none_active');
-            sessionsList.appendChild(empty);
-            return;
-        }
-        sessions.forEach((session) => {
-            const item = document.createElement('article');
-            item.className = 'settings-session-item nui-list-item';
-            const details = document.createElement('div');
-            details.className = 'settings-session-details nui-list-copy';
-            const title = document.createElement('div');
-            title.className = 'settings-session-title nui-list-title';
-            title.textContent = session.ip_masked || t('settings.sessions.old_session');
-            if (session.current) {
-                const currentBadge = document.createElement('span');
-                currentBadge.className = 'settings-session-current nui-badge';
-                currentBadge.textContent = t('settings.sessions.this_device');
-                title.appendChild(currentBadge);
-            }
-            const device = document.createElement('p');
-            device.className = 'settings-session-device';
-            device.textContent = session.user_agent || t('settings.sessions.unknown_device');
-            const dates = document.createElement('p');
-            dates.className = 'settings-session-dates nui-list-meta';
-            dates.textContent = t('settings.sessions.period', { start: formatSecurityTimestamp(session.created_at), expires: formatSecurityTimestamp(session.expires_at) });
-            details.append(title, device, dates);
-
-            const actions = document.createElement('div');
-            actions.className = 'settings-session-actions nui-actions';
-            const invalidateButton = document.createElement('button');
-            invalidateButton.type = 'button';
-            invalidateButton.className = 'settings-session-invalidate-button';
-            invalidateButton.textContent = t('settings.general.disable');
-            invalidateButton.addEventListener('click', async () => {
-                if (!(await showAppConfirm(session.current ? t('settings.sessions.invalidate_current_confirm') : t('settings.sessions.invalidate_confirm')))) return;
-                const { data: result, error: invalidateError } = await globalThis.NyaitterClientInstance.auth.revokeSession(session.id).then(
-                    (data) => ({ data, error: null }),
-                    (error) => ({ data: null, error }),
-                );
-                if (invalidateError) return showAppAlert(t('settings.sessions.invalidate_failed', { message: invalidateError.message }));
-                if (result?.active_removed) {
-                    setCurrentUser(null);
-                    unsubscribeFromChanges();
-                    window.location.hash = '#';
-                    await checkSession();
-                    return;
-                }
-                await loadLoginSecuritySessions();
-            });
-            actions.appendChild(invalidateButton);
-
-            if (session.can_revoke_trust) {
-                const revokeButton = document.createElement('button');
-                revokeButton.type = 'button';
-                revokeButton.className = 'settings-session-revoke-button nui-button-danger';
-                revokeButton.textContent = t('settings.sessions.revoke_trust');
-                revokeButton.addEventListener('click', async () => {
-                    if (!(await showAppConfirm(t('settings.sessions.revoke_trust_confirm')))) return;
-                    const { data: result, error: revokeError } = await globalThis.NyaitterClientInstance.auth.revokeSessionIp(session.id).then(
-                        (data) => ({ data, error: null }),
-                        (error) => ({ data: null, error }),
-                    );
-                    if (revokeError) return showAppAlert(t('settings.sessions.revoke_trust_failed', { message: revokeError.message }));
-                    if (result?.active_removed) {
-                        setCurrentUser(null);
-                        unsubscribeFromChanges();
-                        window.location.hash = '#';
-                        await checkSession();
-                        return;
-                    }
-                    await loadLoginSecuritySessions();
-                });
-                actions.appendChild(revokeButton);
-            }
-
-            item.append(details, actions);
-            sessionsList.appendChild(item);
-        });
-    };
-
-    const blockedIpsList = document.getElementById('settings-blocked-ips-list');
-    const loadBlockedLoginIps = async () => {
-        if (!blockedIpsList) return;
-        const { data, error } = await globalThis.NyaitterClientInstance.auth.getBlockedIps().then(
-            (data) => ({ data, error: null }),
-            (error) => ({ data: null, error }),
-        );
-        blockedIpsList.replaceChildren();
-        if (error) return;
-        const blockedIps = Array.isArray(data?.blocked_ips) ? data.blocked_ips : [];
-        if (blockedIps.length === 0) {
-            const empty = document.createElement('p');
-            empty.className = 'settings-help-text nui-help-text';
-            empty.textContent = t('settings.sessions.no_blocked_ips');
-            blockedIpsList.appendChild(empty);
-            return;
-        }
-        blockedIps.forEach((blocked) => {
-            const isCurrentIp = Boolean(blocked.is_current_ip);
-            const item = document.createElement('article');
-            item.className = 'settings-session-item nui-list-item';
-            const details = document.createElement('div');
-            details.className = 'settings-session-details nui-list-copy';
-            const title = document.createElement('div');
-            title.className = 'settings-session-title nui-list-title';
-            title.textContent = blocked.ip_masked || t('settings.sessions.unknown_ip');
-            if (isCurrentIp) {
-                const currentBadge = document.createElement('span');
-                currentBadge.className = 'settings-session-current nui-badge';
-                currentBadge.textContent = t('settings.sessions.same_ip');
-                title.appendChild(currentBadge);
-            }
-            const dates = document.createElement('p');
-            dates.className = 'settings-session-dates nui-list-meta';
-            dates.textContent = t('settings.sessions.blocked_at', { date: formatSecurityTimestamp(blocked.created_at) });
-            details.append(title, dates);
-
-            const actions = document.createElement('div');
-            actions.className = 'settings-session-actions nui-actions';
-            if (blocked.ip_hash) {
-                const unblockButton = document.createElement('button');
-                unblockButton.type = 'button';
-                unblockButton.className = 'settings-blocked-ip-unblock-button';
-                unblockButton.textContent = t('settings.sessions.unblock');
-                unblockButton.addEventListener('click', async () => {
-                    const message = isCurrentIp
-                        ? t('settings.sessions.unblock_current_ip_confirm')
-                        : t('settings.sessions.unblock_ip_confirm');
-                    if (!(await showAppConfirm(message))) return;
-                    const { error: unblockError } = await globalThis.NyaitterClientInstance.auth.deleteBlockedIp(blocked.ip_hash).then(
-                        () => ({ error: null }),
-                        (error) => ({ error }),
-                    );
-                    if (unblockError) {
-                        if (unblockError.status === 404) {
-                            await showAppAlert(t('settings.sessions.unblock_stale'));
-                            await loadBlockedLoginIps();
-                        } else {
-                            showAppAlert(t('settings.sessions.unblock_failed', { message: unblockError.message }));
-                        }
-                        return;
-                    }
-                    await loadBlockedLoginIps();
-                });
-                actions.appendChild(unblockButton);
-            }
-
-            item.append(details, actions);
-            blockedIpsList.appendChild(item);
-        });
-    };
-
-    const authProvidersList = document.getElementById('settings-auth-providers-list');
-    const loadAuthProvidersSettings = async () => {
-        if (!authProvidersList) return;
-        authProvidersList.replaceChildren();
-
-        const [serverResult, linkedResult] = await Promise.all([
-            globalThis.NyaitterClientInstance.auth.getProviders({ cache: 'no-store' }).then(
-                (data) => ({ data, error: null }),
-                (error) => ({ data: null, error }),
-            ),
-            globalThis.NyaitterClientInstance.auth.getLinkedProviders({ cache: 'no-store' }).then(
-                (data) => ({ data, error: null }),
-                (error) => ({ data: null, error }),
-            ),
-        ]);
-
-        if (serverResult.error && linkedResult.error) {
-            const errorP = document.createElement('p');
-            errorP.className = 'settings-help-text nui-help-text';
-            errorP.textContent = t('settings.providers.load_failed');
-            authProvidersList.appendChild(errorP);
-            return;
-        }
-
-        const serverProviders = Array.isArray(serverResult.data?.providers) ? serverResult.data.providers : [];
-        const linkedProviders = Array.isArray(linkedResult.data?.linked_providers) ? linkedResult.data.linked_providers : [];
-
-        if (serverProviders.length === 0) {
-            const empty = document.createElement('p');
-            empty.className = 'settings-help-text nui-help-text';
-            empty.textContent = t('settings.providers.none_available');
-            authProvidersList.appendChild(empty);
-            return;
-        }
-
-        serverProviders.forEach((provider) => {
-            const isLinked = linkedProviders.some(
-                (p) => String(p.provider).toLowerCase() === String(provider.name).toLowerCase()
-            );
-            const linkedInfo = linkedProviders.find(
-                (p) => String(p.provider).toLowerCase() === String(provider.name).toLowerCase()
-            );
-
-            const item = document.createElement('article');
-            item.className = 'settings-session-item settings-auth-provider-item nui-list-item';
-
-            const details = document.createElement('div');
-            details.className = 'settings-session-details nui-list-copy';
-
-            const title = document.createElement('div');
-            title.className = 'settings-session-title nui-list-title';
-            title.textContent = provider.displayName || provider.name;
-
-            const badge = document.createElement('span');
-            badge.className = isLinked ? 'settings-session-current' : 'settings-provider-unlinked';
-            badge.textContent = isLinked ? t('settings.providers.linked') : t('settings.providers.not_linked');
-            title.appendChild(badge);
-
-            const desc = document.createElement('p');
-            if (isLinked && linkedInfo?.providerUserId) {
-                desc.textContent = t('settings.providers.linked_account', { id: linkedInfo.providerUserId });
-            } else if (provider.name === 'scratch') {
-                desc.textContent = t('settings.providers.signin_scratch');
-            } else if (provider.name === 'email') {
-                desc.textContent = t('settings.providers.signin_otp');
-            } else if (provider.name === 'passkey') {
-                desc.textContent = t('settings.providers.signin_passkey');
-            } else if (provider.name === 'google') {
-                desc.textContent = t('settings.providers.signin_google');
-            } else if (provider.name === 'microsoft') {
-                desc.textContent = t('settings.providers.signin_microsoft');
-            } else {
-                desc.textContent = t('settings.providers.signin_with', { name: provider.displayName || provider.name });
-            }
-
-            details.append(title, desc);
-
-            const actions = document.createElement('div');
-            actions.className = 'settings-session-actions nui-actions';
-
-            if (isLinked) {
-                const unlinkBtn = document.createElement('button');
-                unlinkBtn.type = 'button';
-                unlinkBtn.className = 'settings-session-revoke-button nui-button-danger';
-                unlinkBtn.textContent = t('settings.providers.unlink');
-                unlinkBtn.addEventListener('click', async () => {
-                    if (linkedProviders.length <= 1) {
-                        return showAppAlert(t('settings.providers.last_method'));
-                    }
-                    if (!(await showAppConfirm(t('settings.providers.unlink_confirm', { name: provider.displayName || provider.name })))) return;
-
-                    showLoading(true);
-                    const { error: unlinkError } = await globalThis.NyaitterClientInstance.auth.unlinkProvider(provider.name, linkedInfo?.providerUserId).then(
-                        () => ({ error: null }),
-                        (error) => ({ error }),
-                    );
-                    showLoading(false);
-
-                    if (unlinkError) {
-                        return showAppAlert(t('settings.providers.unlink_failed', { message: unlinkError.message }));
-                    }
-                    await showAppAlert(t('settings.providers.unlinked', { name: provider.displayName || provider.name }));
-                    await loadAuthProvidersSettings();
-                });
-                actions.appendChild(unlinkBtn);
-            } else {
-                const linkBtn = document.createElement('button');
-                linkBtn.type = 'button';
-                linkBtn.className = 'settings-session-link-button';
-                linkBtn.textContent = t('settings.providers.link');
-                linkBtn.addEventListener('click', () => {
-                    if (typeof window.openNyaitterLoginModal !== 'function') {
-                        showAppAlert(t('settings.providers.modal_unavailable'));
-                        return;
-                    }
-                    window.openNyaitterLoginModal({
-                        mode: 'link',
-                        provider: provider.name,
-                        onSuccess: loadAuthProvidersSettings,
-                    });
-                });
-                actions.appendChild(linkBtn);
-            }
-
-            item.append(details, actions);
-            authProvidersList.appendChild(item);
-        });
-    };
-
-    // リダイレクトを跨ぐ NyaitterAuth 連携の完了後、一覧を再読込する。
-    if (!linkSuccessListenerBound) {
-        linkSuccessListenerBound = true;
-        window.addEventListener('nyaitter:link-success', () => {
-            void loadAuthProvidersSettings();
-        });
-    }
-
-    const botTokensList = document.getElementById('settings-bot-tokens-list');
-    const createBotTokenBtn = document.getElementById('setting-bot-token-create-btn');
-    const botTokenNameInput = document.getElementById('setting-bot-token-name');
-    const newlyCreatedBox = document.getElementById('settings-bot-token-newly-created');
-    const newlyCreatedValue = document.getElementById('settings-bot-new-key-value');
-    const copyBotKeyBtn = document.getElementById('settings-bot-copy-key-btn');
-    const closeNewKeyBtn = document.getElementById('settings-bot-close-new-key-btn');
-
-    const loadUserBotTokens = async () => {
-        if (!botTokensList) return;
-        const { data, error } = await globalThis.NyaitterClientInstance.auth.getBotTokens().then(
-            (data) => ({ data, error: null }),
-            (error) => ({ data: null, error }),
-        );
-        botTokensList.replaceChildren();
-        if (error) {
-            const errP = document.createElement('p');
-            errP.className = 'settings-help-text nui-help-text';
-            errP.textContent = t('settings.api.list_failed');
-            botTokensList.appendChild(errP);
-            return;
-        }
-        const tokens = Array.isArray(data?.tokens) ? data.tokens : [];
-        if (tokens.length === 0) {
-            const empty = document.createElement('p');
-            empty.className = 'settings-help-text nui-help-text';
-            empty.textContent = t('settings.api.none');
-            botTokensList.appendChild(empty);
-            return;
-        }
-        tokens.forEach((token) => {
-            const item = document.createElement('article');
-            item.className = 'settings-session-item nui-list-item';
-            const details = document.createElement('div');
-            details.className = 'settings-session-details nui-list-copy';
-            const title = document.createElement('div');
-            title.className = 'settings-session-title nui-list-title';
-            title.textContent = token.name || t('settings.general.name_unset');
-            const idBadge = document.createElement('span');
-            idBadge.className = 'settings-bot-token-id';
-            idBadge.textContent = `ID: ${token.tokenId}`;
-            title.appendChild(idBadge);
-            const dates = document.createElement('p');
-            dates.className = 'settings-session-dates nui-list-meta';
-            const createdStr = token.createdAt ? formatSecurityTimestamp(token.createdAt) : t('settings.common.unknown_date');
-            const lastUsedStr = token.lastUsedAt ? formatSecurityTimestamp(token.lastUsedAt) : t('settings.general.unused');
-            dates.textContent = t('settings.api.created_lastused', { created: createdStr, lastUsed: lastUsedStr });
-            details.append(title, dates);
-
-            const actions = document.createElement('div');
-            actions.className = 'settings-session-actions nui-actions';
-            const revokeBtn = document.createElement('button');
-            revokeBtn.type = 'button';
-            revokeBtn.className = 'settings-session-revoke-button nui-button-danger';
-            revokeBtn.textContent = t('settings.general.disable');
-            revokeBtn.addEventListener('click', async () => {
-                if (!(await showAppConfirm(t('settings.api.disable_confirm', { name: token.name || token.tokenId })))) return;
-                revokeBtn.disabled = true;
-                const { error: revokeError } = await globalThis.NyaitterClientInstance.auth.deleteBotToken(token.tokenId).then(
-                    () => ({ error: null }),
-                    (error) => ({ error }),
-                );
-                if (revokeError) {
-                    showAppAlert(t('settings.api.disable_failed', { message: revokeError.message }));
-                    revokeBtn.disabled = false;
-                    return;
-                }
-                await loadUserBotTokens();
-            });
-            actions.appendChild(revokeBtn);
-            item.append(details, actions);
-            botTokensList.appendChild(item);
-        });
-    };
-
-    if (createBotTokenBtn) {
-        createBotTokenBtn.addEventListener('click', async () => {
-            const name = (botTokenNameInput?.value || '').trim();
-            createBotTokenBtn.disabled = true;
-            createBotTokenBtn.textContent = t('settings.api.creating');
-            try {
-                const { data, error } = await globalThis.NyaitterClientInstance.auth.createBotToken(name || undefined).then(
-                    (data) => ({ data, error: null }),
-                    (error) => ({ data: null, error }),
-                );
-                if (error) {
-                    showAppAlert(t('settings.api.create_failed', { message: error.message }));
-                    return;
-                }
-                if (data?.token) {
-                    if (botTokenNameInput) botTokenNameInput.value = '';
-                    if (newlyCreatedValue) newlyCreatedValue.value = data.token;
-                    if (newlyCreatedBox) {
-                        newlyCreatedBox.hidden = false;
-                        newlyCreatedBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-                    }
-                    if (copyBotKeyBtn) copyBotKeyBtn.textContent = t('common.copy');
-                    await loadUserBotTokens();
-                }
-            } finally {
-                createBotTokenBtn.disabled = false;
-                createBotTokenBtn.textContent = t('settings.api.create');
-            }
-        });
-    }
-
-    if (copyBotKeyBtn) {
-        copyBotKeyBtn.addEventListener('click', async () => {
-            if (!newlyCreatedValue?.value) return;
-            try {
-                await copyTextToClipboard(newlyCreatedValue.value);
-                copyBotKeyBtn.textContent = t('common.copied');
-                setTimeout(() => {
-                    if (copyBotKeyBtn) copyBotKeyBtn.textContent = t('common.copy');
-                }, 2000);
-            } catch (_) {
-                newlyCreatedValue.select();
-                document.execCommand('copy');
-                copyBotKeyBtn.textContent = t('common.copied');
-                setTimeout(() => {
-                    if (copyBotKeyBtn) copyBotKeyBtn.textContent = t('common.copy');
-                }, 2000);
-            }
-        });
-    }
-
-    if (closeNewKeyBtn) {
-        closeNewKeyBtn.addEventListener('click', () => {
-            if (newlyCreatedBox) newlyCreatedBox.hidden = true;
-            if (newlyCreatedValue) newlyCreatedValue.value = '';
-        });
-    }
-
-    // ==================== Authorized Apps (NyaitterAuth) ====================
-    const authorizedAppsList = document.getElementById('settings-authorized-apps-list');
-    const openEditAppScopesModal = async (app, onUpdated) => {
-        const modal = document.getElementById('edit-app-scopes-modal');
-        if (!modal) return;
-        const appTitle = document.getElementById('edit-app-scopes-title');
-        const scopesContainer = document.getElementById('edit-app-scopes-container');
-        const saveBtn = document.getElementById('edit-app-scopes-save-btn');
-        const cancelBtn = document.getElementById('edit-app-scopes-cancel-btn');
-        const closeBtn = modal.querySelector('.modal-close-btn');
-
-        if (appTitle) appTitle.textContent = t('settings.apps.permissions_title', { name: app.app_name || t('settings.apps.app') });
-
-        const availableScopes = [
-            { id: 'profile:read', label: t('settings.apps.scope.basic_info_read'), desc: t('settings.apps.scope.basic_info'), required: true },
-            { id: 'posts:read', label: t('settings.apps.scope.timeline_read_short'), desc: t('settings.apps.scope.timeline_read') },
-            { id: 'posts:write', label: t('settings.apps.scope.post_write_short'), desc: t('settings.apps.scope.post_write') },
-            { id: 'dm:read', label: t('settings.apps.scope.dm_read_long'), desc: t('settings.apps.scope.dm_read') },
-            { id: 'dm:write', label: t('settings.apps.scope.dm_send_long'), desc: t('settings.apps.scope.dm_send') },
-            { id: 'notifications:read', label: t('settings.apps.scope.notifications_read'), desc: t('settings.notifications.check_title') },
-            { id: 'storage:access', label: t('settings.apps.scope.storage'), desc: t('settings.apps.scope.files') },
-            { id: 'continuous_access', label: t('settings.apps.scope.background_short'), desc: t('settings.apps.scope.background') },
-        ];
-
-        const currentScopesSet = new Set(Array.isArray(app.scopes) ? app.scopes : []);
-
-        if (scopesContainer) {
-            scopesContainer.innerHTML = availableScopes.map((s) => `
+    `;const U=document.getElementById("setting-dm-invitation");U&&(U.value=ds(d().settings?.dm_invitation)),document.getElementById("setting-post-timestamp-format").value=zs(d().settings?.post_timestamp_format),document.getElementById("setting-large-post-display").value=us(d().settings?.large_post_display),document.getElementById("setting-post-action-layout").value=ps(d().settings?.post_action_layout);const T=document.getElementById("setting-toast-duration");T&&(T.value=Ms(d().settings?.toast_duration)),document.getElementById("setting-emoji-kind").value=d().settings?.emoji||"twemoji",document.getElementById("setting-content-editor").value=d().settings?.content_editor==="textarea"?"textarea":"nyaitter",document.getElementById("setting-theme").value=d().settings?.theme||"light";const M=document.getElementById("setting-language");M&&(M.replaceChildren(...ms().map(s=>{const n=document.createElement("option");return n.value=s,n.textContent=hs(s),n})),M.value=ye());const k=document.getElementById("setting-color-theme"),nt=document.getElementById("settings-custom-colors"),Ne=Ye(d().settings?.color_theme),Le=Je("custom",d().settings?.custom_colors);k.value=Ne,document.querySelectorAll(".settings-color-code[data-color-key]").forEach(s=>{const n=s.dataset.colorKey,a=document.getElementById(`${s.id}-picker`),e=Le[n];s.value=e,a&&(a.value=e)});const mt=()=>{const s=k.value==="custom";nt.hidden=!s,document.querySelectorAll("#settings-custom-colors input").forEach(n=>{n.disabled=!s}),ge({color_theme:k.value,custom_colors:Qe(document)})};let ee;document.querySelectorAll(".settings-color-code[data-color-key]").forEach(s=>{const n=document.getElementById(`${s.id}-picker`);n?.addEventListener("input",()=>{s.value=n.value.toLowerCase(),k.value==="custom"&&mt(),clearTimeout(ee),ee=setTimeout(()=>A(document.getElementById("settings-form")),500)}),s.addEventListener("input",()=>{const a=s.value.trim();ts.test(a)&&(n.value=a.toLowerCase(),k.value==="custom"&&mt())})}),k.addEventListener("change",mt),mt();const j=document.getElementById("open-verification-application-btn"),it=document.getElementById("verification-application-modal"),J=document.getElementById("verification-application-status"),at=document.getElementById("verification-application-error"),Nt=document.getElementById("submit-verification-application-btn"),Lt=()=>it?.classList.add("hidden"),Bt=s=>{if(!(!j||!J)){if(d().verify){j.disabled=!0,j.textContent=t("settings.verification.verified"),J.classList.add("hidden");return}if(!s){j.disabled=!1,j.textContent=t("settings.verification.apply_title"),J.classList.add("hidden"),J.textContent="";return}j.disabled=!0,j.textContent=t("settings.verification.checking"),J.textContent=s.status==="assigned"?t("settings.verification.in_review"):t("settings.verification.pending_assignment"),J.classList.remove("hidden")}},Be=async()=>{if(d().verify)return Bt(null);const s=await globalThis.NyaitterClientInstance.verification.getStatus().catch(()=>null);s&&Bt(s?.application||null)};j?.addEventListener("click",()=>{j.disabled||(at?.classList.add("hidden"),it?.classList.remove("hidden"))}),it?.querySelectorAll('[data-action="close-verification-application"]').forEach(s=>{s.addEventListener("click",Lt)}),it?.addEventListener("click",s=>{s.target===it&&Lt()}),Nt?.addEventListener("click",async()=>{Nt.disabled=!0,at?.classList.add("hidden");const{data:s,error:n}=await globalThis.NyaitterClientInstance.verification.apply().then(a=>({data:a,error:null}),a=>({data:null,error:a}));if(Nt.disabled=!1,n){at&&(at.textContent=n.message||t("settings.verification.submit_failed"),at.classList.remove("hidden"));return}Lt(),Bt(s?.application||null)}),Be();const ht=document.getElementById("settings-sessions-list"),Tt=async()=>{if(!ht)return;const{data:s,error:n}=await globalThis.NyaitterClientInstance.auth.getSessions().then(e=>({data:e,error:null}),e=>({data:null,error:e}));if(ht.replaceChildren(),n)return;const a=Array.isArray(s?.sessions)?s.sessions:[];if(a.length===0){const e=document.createElement("p");e.className="settings-help-text nui-help-text",e.textContent=t("settings.sessions.none_active"),ht.appendChild(e);return}a.forEach(e=>{const i=document.createElement("article");i.className="settings-session-item nui-list-item";const o=document.createElement("div");o.className="settings-session-details nui-list-copy";const l=document.createElement("div");if(l.className="settings-session-title nui-list-title",l.textContent=e.ip_masked||t("settings.sessions.old_session"),e.current){const f=document.createElement("span");f.className="settings-session-current nui-badge",f.textContent=t("settings.sessions.this_device"),l.appendChild(f)}const p=document.createElement("p");p.className="settings-session-device",p.textContent=e.user_agent||t("settings.sessions.unknown_device");const r=document.createElement("p");r.className="settings-session-dates nui-list-meta",r.textContent=t("settings.sessions.period",{start:V(e.created_at),expires:V(e.expires_at)}),o.append(l,p,r);const c=document.createElement("div");c.className="settings-session-actions nui-actions";const u=document.createElement("button");if(u.type="button",u.className="settings-session-invalidate-button",u.textContent=t("settings.general.disable"),u.addEventListener("click",async()=>{if(!await R(e.current?t("settings.sessions.invalidate_current_confirm"):t("settings.sessions.invalidate_confirm")))return;const{data:f,error:g}=await globalThis.NyaitterClientInstance.auth.revokeSession(e.id).then(h=>({data:h,error:null}),h=>({data:null,error:h}));if(g)return I(t("settings.sessions.invalidate_failed",{message:g.message}));if(f?.active_removed){kt(null),Xt(),window.location.hash="#",await me();return}await Tt()}),c.appendChild(u),e.can_revoke_trust){const f=document.createElement("button");f.type="button",f.className="settings-session-revoke-button nui-button-danger",f.textContent=t("settings.sessions.revoke_trust"),f.addEventListener("click",async()=>{if(!await R(t("settings.sessions.revoke_trust_confirm")))return;const{data:g,error:h}=await globalThis.NyaitterClientInstance.auth.revokeSessionIp(e.id).then(C=>({data:C,error:null}),C=>({data:null,error:C}));if(h)return I(t("settings.sessions.revoke_trust_failed",{message:h.message}));if(g?.active_removed){kt(null),Xt(),window.location.hash="#",await me();return}await Tt()}),c.appendChild(f)}i.append(o,c),ht.appendChild(i)})},bt=document.getElementById("settings-blocked-ips-list"),At=async()=>{if(!bt)return;const{data:s,error:n}=await globalThis.NyaitterClientInstance.auth.getBlockedIps().then(e=>({data:e,error:null}),e=>({data:null,error:e}));if(bt.replaceChildren(),n)return;const a=Array.isArray(s?.blocked_ips)?s.blocked_ips:[];if(a.length===0){const e=document.createElement("p");e.className="settings-help-text nui-help-text",e.textContent=t("settings.sessions.no_blocked_ips"),bt.appendChild(e);return}a.forEach(e=>{const i=!!e.is_current_ip,o=document.createElement("article");o.className="settings-session-item nui-list-item";const l=document.createElement("div");l.className="settings-session-details nui-list-copy";const p=document.createElement("div");if(p.className="settings-session-title nui-list-title",p.textContent=e.ip_masked||t("settings.sessions.unknown_ip"),i){const u=document.createElement("span");u.className="settings-session-current nui-badge",u.textContent=t("settings.sessions.same_ip"),p.appendChild(u)}const r=document.createElement("p");r.className="settings-session-dates nui-list-meta",r.textContent=t("settings.sessions.blocked_at",{date:V(e.created_at)}),l.append(p,r);const c=document.createElement("div");if(c.className="settings-session-actions nui-actions",e.ip_hash){const u=document.createElement("button");u.type="button",u.className="settings-blocked-ip-unblock-button",u.textContent=t("settings.sessions.unblock"),u.addEventListener("click",async()=>{const f=i?t("settings.sessions.unblock_current_ip_confirm"):t("settings.sessions.unblock_ip_confirm");if(!await R(f))return;const{error:g}=await globalThis.NyaitterClientInstance.auth.deleteBlockedIp(e.ip_hash).then(()=>({error:null}),h=>({error:h}));if(g){g.status===404?(await I(t("settings.sessions.unblock_stale")),await At()):I(t("settings.sessions.unblock_failed",{message:g.message}));return}await At()}),c.appendChild(u)}o.append(l,c),bt.appendChild(o)})},ot=document.getElementById("settings-auth-providers-list"),ft=async()=>{if(!ot)return;ot.replaceChildren();const[s,n]=await Promise.all([globalThis.NyaitterClientInstance.auth.getProviders({cache:"no-store"}).then(i=>({data:i,error:null}),i=>({data:null,error:i})),globalThis.NyaitterClientInstance.auth.getLinkedProviders({cache:"no-store"}).then(i=>({data:i,error:null}),i=>({data:null,error:i}))]);if(s.error&&n.error){const i=document.createElement("p");i.className="settings-help-text nui-help-text",i.textContent=t("settings.providers.load_failed"),ot.appendChild(i);return}const a=Array.isArray(s.data?.providers)?s.data.providers:[],e=Array.isArray(n.data?.linked_providers)?n.data.linked_providers:[];if(a.length===0){const i=document.createElement("p");i.className="settings-help-text nui-help-text",i.textContent=t("settings.providers.none_available"),ot.appendChild(i);return}a.forEach(i=>{const o=e.some(h=>String(h.provider).toLowerCase()===String(i.name).toLowerCase()),l=e.find(h=>String(h.provider).toLowerCase()===String(i.name).toLowerCase()),p=document.createElement("article");p.className="settings-session-item settings-auth-provider-item nui-list-item";const r=document.createElement("div");r.className="settings-session-details nui-list-copy";const c=document.createElement("div");c.className="settings-session-title nui-list-title",c.textContent=i.displayName||i.name;const u=document.createElement("span");u.className=o?"settings-session-current":"settings-provider-unlinked",u.textContent=o?t("settings.providers.linked"):t("settings.providers.not_linked"),c.appendChild(u);const f=document.createElement("p");o&&l?.providerUserId?f.textContent=t("settings.providers.linked_account",{id:l.providerUserId}):i.name==="scratch"?f.textContent=t("settings.providers.signin_scratch"):i.name==="email"?f.textContent=t("settings.providers.signin_otp"):i.name==="passkey"?f.textContent=t("settings.providers.signin_passkey"):i.name==="google"?f.textContent=t("settings.providers.signin_google"):i.name==="microsoft"?f.textContent=t("settings.providers.signin_microsoft"):f.textContent=t("settings.providers.signin_with",{name:i.displayName||i.name}),r.append(c,f);const g=document.createElement("div");if(g.className="settings-session-actions nui-actions",o){const h=document.createElement("button");h.type="button",h.className="settings-session-revoke-button nui-button-danger",h.textContent=t("settings.providers.unlink"),h.addEventListener("click",async()=>{if(e.length<=1)return I(t("settings.providers.last_method"));if(!await R(t("settings.providers.unlink_confirm",{name:i.displayName||i.name})))return;te(!0);const{error:C}=await globalThis.NyaitterClientInstance.auth.unlinkProvider(i.name,l?.providerUserId).then(()=>({error:null}),B=>({error:B}));if(te(!1),C)return I(t("settings.providers.unlink_failed",{message:C.message}));await I(t("settings.providers.unlinked",{name:i.displayName||i.name})),await ft()}),g.appendChild(h)}else{const h=document.createElement("button");h.type="button",h.className="settings-session-link-button",h.textContent=t("settings.providers.link"),h.addEventListener("click",()=>{if(typeof window.openNyaitterLoginModal!="function"){I(t("settings.providers.modal_unavailable"));return}window.openNyaitterLoginModal({mode:"link",provider:i.name,onSuccess:ft})}),g.appendChild(h)}p.append(r,g),ot.appendChild(p)})};Ce||(Ce=!0,window.addEventListener("nyaitter:link-success",()=>{ft()}));const rt=document.getElementById("settings-bot-tokens-list"),Q=document.getElementById("setting-bot-token-create-btn"),zt=document.getElementById("setting-bot-token-name"),lt=document.getElementById("settings-bot-token-newly-created"),X=document.getElementById("settings-bot-new-key-value"),O=document.getElementById("settings-bot-copy-key-btn"),se=document.getElementById("settings-bot-close-new-key-btn"),Mt=async()=>{if(!rt)return;const{data:s,error:n}=await globalThis.NyaitterClientInstance.auth.getBotTokens().then(e=>({data:e,error:null}),e=>({data:null,error:e}));if(rt.replaceChildren(),n){const e=document.createElement("p");e.className="settings-help-text nui-help-text",e.textContent=t("settings.api.list_failed"),rt.appendChild(e);return}const a=Array.isArray(s?.tokens)?s.tokens:[];if(a.length===0){const e=document.createElement("p");e.className="settings-help-text nui-help-text",e.textContent=t("settings.api.none"),rt.appendChild(e);return}a.forEach(e=>{const i=document.createElement("article");i.className="settings-session-item nui-list-item";const o=document.createElement("div");o.className="settings-session-details nui-list-copy";const l=document.createElement("div");l.className="settings-session-title nui-list-title",l.textContent=e.name||t("settings.general.name_unset");const p=document.createElement("span");p.className="settings-bot-token-id",p.textContent=`ID: ${e.tokenId}`,l.appendChild(p);const r=document.createElement("p");r.className="settings-session-dates nui-list-meta";const c=e.createdAt?V(e.createdAt):t("settings.common.unknown_date"),u=e.lastUsedAt?V(e.lastUsedAt):t("settings.general.unused");r.textContent=t("settings.api.created_lastused",{created:c,lastUsed:u}),o.append(l,r);const f=document.createElement("div");f.className="settings-session-actions nui-actions";const g=document.createElement("button");g.type="button",g.className="settings-session-revoke-button nui-button-danger",g.textContent=t("settings.general.disable"),g.addEventListener("click",async()=>{if(!await R(t("settings.api.disable_confirm",{name:e.name||e.tokenId})))return;g.disabled=!0;const{error:h}=await globalThis.NyaitterClientInstance.auth.deleteBotToken(e.tokenId).then(()=>({error:null}),C=>({error:C}));if(h){I(t("settings.api.disable_failed",{message:h.message})),g.disabled=!1;return}await Mt()}),f.appendChild(g),i.append(o,f),rt.appendChild(i)})};Q&&Q.addEventListener("click",async()=>{const s=(zt?.value||"").trim();Q.disabled=!0,Q.textContent=t("settings.api.creating");try{const{data:n,error:a}=await globalThis.NyaitterClientInstance.auth.createBotToken(s||void 0).then(e=>({data:e,error:null}),e=>({data:null,error:e}));if(a){I(t("settings.api.create_failed",{message:a.message}));return}n?.token&&(zt&&(zt.value=""),X&&(X.value=n.token),lt&&(lt.hidden=!1,lt.scrollIntoView({behavior:"smooth",block:"nearest"})),O&&(O.textContent=t("common.copy")),await Mt())}finally{Q.disabled=!1,Q.textContent=t("settings.api.create")}}),O&&O.addEventListener("click",async()=>{if(X?.value)try{await Ts(X.value),O.textContent=t("common.copied"),setTimeout(()=>{O&&(O.textContent=t("common.copy"))},2e3)}catch{X.select(),document.execCommand("copy"),O.textContent=t("common.copied"),setTimeout(()=>{O&&(O.textContent=t("common.copy"))},2e3)}}),se&&se.addEventListener("click",()=>{lt&&(lt.hidden=!0),X&&(X.value="")});const ct=document.getElementById("settings-authorized-apps-list"),Te=async(s,n)=>{const a=document.getElementById("edit-app-scopes-modal");if(!a)return;const e=document.getElementById("edit-app-scopes-title"),i=document.getElementById("edit-app-scopes-container"),o=document.getElementById("edit-app-scopes-save-btn"),l=document.getElementById("edit-app-scopes-cancel-btn"),p=a.querySelector(".modal-close-btn");e&&(e.textContent=t("settings.apps.permissions_title",{name:s.app_name||t("settings.apps.app")}));const r=[{id:"profile:read",label:t("settings.apps.scope.basic_info_read"),desc:t("settings.apps.scope.basic_info"),required:!0},{id:"posts:read",label:t("settings.apps.scope.timeline_read_short"),desc:t("settings.apps.scope.timeline_read")},{id:"posts:write",label:t("settings.apps.scope.post_write_short"),desc:t("settings.apps.scope.post_write")},{id:"dm:read",label:t("settings.apps.scope.dm_read_long"),desc:t("settings.apps.scope.dm_read")},{id:"dm:write",label:t("settings.apps.scope.dm_send_long"),desc:t("settings.apps.scope.dm_send")},{id:"notifications:read",label:t("settings.apps.scope.notifications_read"),desc:t("settings.notifications.check_title")},{id:"storage:access",label:t("settings.apps.scope.storage"),desc:t("settings.apps.scope.files")},{id:"continuous_access",label:t("settings.apps.scope.background_short"),desc:t("settings.apps.scope.background")}],c=new Set(Array.isArray(s.scopes)?s.scopes:[]);i&&(i.innerHTML=r.map(g=>`
                 <label class="nyauth-scope-item nui-field" style="display: flex; gap: 0.75rem; margin: 0.75rem 0; cursor: pointer;">
-                    <input type="checkbox" name="edit_nyauth_scope" value="${s.id}" ${currentScopesSet.has(s.id) || s.required ? 'checked' : ''} ${s.required ? 'disabled data-required="true"' : ''}>
+                    <input type="checkbox" name="edit_nyauth_scope" value="${g.id}" ${c.has(g.id)||g.required?"checked":""} ${g.required?'disabled data-required="true"':""}>
                     <div>
-                        <strong style="font-size: 0.95rem;">${escapeHTML(s.label)}</strong> ${s.required ? '<span class="nyauth-badge-required nui-badge nui-badge-danger">' + t('common.required') + '</span>' : ''}
-                        <p class="nui-help-text" style="margin: 0.2rem 0 0; font-size: 0.82rem; color: var(--secondary-text-color);">${escapeHTML(s.desc)}</p>
+                        <strong style="font-size: 0.95rem;">${z(g.label)}</strong> ${g.required?'<span class="nyauth-badge-required nui-badge nui-badge-danger">'+t("common.required")+"</span>":""}
+                        <p class="nui-help-text" style="margin: 0.2rem 0 0; font-size: 0.82rem; color: var(--secondary-text-color);">${z(g.desc)}</p>
                     </div>
                 </label>
-            `).join('');
-        }
-
-        const closeModal = () => {
-            modal.classList.add('hidden');
-        };
-
-        const handleSave = async () => {
-            saveBtn.disabled = true;
-            saveBtn.textContent = t('common.saving');
-            const selectedScopes = [];
-            modal.querySelectorAll('input[name="edit_nyauth_scope"]').forEach((cb) => {
-                if (cb.checked || cb.dataset.required === 'true') {
-                    selectedScopes.push(cb.value);
-                }
-            });
-
-            try {
-                const { error } = await globalThis.NyaitterClientInstance.nyaitterAuth.updateAuthorizedApp(app.id, selectedScopes).then(
-                    () => ({ error: null }),
-                    (error) => ({ error }),
-                );
-                if (error) {
-                    showAppAlert(t('settings.apps.permissions_update_failed', { message: error.message }));
-                    return;
-                }
-                closeModal();
-                if (typeof onUpdated === 'function') await onUpdated();
-            } finally {
-                saveBtn.disabled = false;
-                saveBtn.textContent = t('common.save');
-            }
-        };
-
-        if (closeBtn) closeBtn.onclick = closeModal;
-        if (cancelBtn) cancelBtn.onclick = closeModal;
-        if (saveBtn) saveBtn.onclick = handleSave;
-        modal.classList.remove('hidden');
-    };
-
-    const loadAuthorizedApps = async () => {
-        if (!authorizedAppsList) return;
-        const { data, error } = await globalThis.NyaitterClientInstance.nyaitterAuth.getAuthorizedApps().then(
-            (data) => ({ data, error: null }),
-            (error) => ({ data: null, error }),
-        );
-        authorizedAppsList.replaceChildren();
-        if (error) {
-            const errP = document.createElement('p');
-            errP.className = 'settings-help-text nui-help-text';
-            errP.textContent = t('settings.apps.load_failed', { message: error.message });
-            authorizedAppsList.appendChild(errP);
-            return;
-        }
-        const apps = Array.isArray(data?.apps) ? data.apps : [];
-        if (apps.length === 0) {
-            const empty = document.createElement('p');
-            empty.className = 'settings-help-text nui-help-text';
-            empty.textContent = t('settings.apps.none_linked');
-            authorizedAppsList.appendChild(empty);
-            return;
-        }
-        apps.forEach((app) => {
-            const item = document.createElement('article');
-            item.className = 'settings-session-item nyauth-app-item nui-list-item';
-            item.style.cssText = 'display: flex; gap: 1rem; align-items: center; padding: 0.85rem;';
-
-            const iconDiv = document.createElement('div');
-            iconDiv.className = 'nyauth-settings-app-icon';
-            if (app.app_icon_url) {
-                const img = document.createElement('img');
-                img.src = escapeHTML(getSafeHttpUrl(app.app_icon_url));
-                img.alt = app.app_name;
-                img.style.cssText = 'width: 44px; height: 44px; border-radius: 10px; object-fit: cover;';
-                iconDiv.appendChild(img);
-            } else {
-                iconDiv.innerHTML = `<div style="width: 44px; height: 44px; border-radius: 10px; background: color-mix(in srgb, var(--primary-color) 15%, transparent); display: flex; align-items: center; justify-content: center; font-size: 1.4rem;">📱</div>`;
-            }
-
-            const details = document.createElement('div');
-            details.className = 'settings-session-details nui-list-copy';
-            details.style.flex = '1';
-
-            const title = document.createElement('div');
-            title.className = 'settings-session-title nui-list-title';
-            title.textContent = app.app_name || t('settings.general.name_unset');
-
-            const idBadge = document.createElement('span');
-            idBadge.className = 'settings-bot-token-id';
-            idBadge.textContent = `ID: ${app.application_id || `grant:${app.id}`}`;
-            title.appendChild(idBadge);
-
-            if (app.has_continuous_access) {
-                const contBadge = document.createElement('span');
-                contBadge.className = 'nyauth-badge-continuous';
-                contBadge.style.cssText = 'margin-left: 0.5rem; font-size: 0.75rem; padding: 0.15rem 0.4rem; border-radius: 4px; background: color-mix(in srgb, var(--primary-color) 20%, transparent); color: var(--primary-color); font-weight: 600;';
-                contBadge.textContent = t('settings.apps.scope.background_short');
-                title.appendChild(contBadge);
-            }
-
-            const scopesDiv = document.createElement('div');
-            scopesDiv.className = 'nyauth-scopes-badges';
-            scopesDiv.style.cssText = 'margin: 0.4rem 0; display: flex; flex-wrap: wrap; gap: 0.35rem;';
-            const scopeLabels = {
-                'profile:read': t('settings.profile.basic_info'),
-                'posts:read': t('settings.apps.scope.post_read_short'),
-                'posts:write': t('settings.apps.scope.post_create_short'),
-                'dm:read': t('settings.apps.scope.dm_read_short'),
-                'dm:write': t('settings.apps.scope.dm_send_short'),
-                'notifications:read': t('settings.apps.scope.notifications_read_short'),
-                'storage:access': t('settings.group.storage.title'),
-                'continuous_access': t('settings.apps.scope.background_short'),
-            };
-            const scopesList = Array.isArray(app.scopes) ? app.scopes : [];
-            scopesList.forEach((sc) => {
-                const badge = document.createElement('span');
-                badge.style.cssText = 'font-size: 0.75rem; padding: 0.1rem 0.4rem; border-radius: 4px; background: color-mix(in srgb, var(--secondary-text-color) 15%, transparent); color: var(--text-color);';
-                badge.textContent = scopeLabels[sc] || sc;
-                scopesDiv.appendChild(badge);
-            });
-
-            const dates = document.createElement('p');
-            dates.className = 'settings-session-dates nui-list-meta';
-            const createdStr = app.created_at ? formatSecurityTimestamp(app.created_at) : t('settings.common.unknown_date');
-            const lastUsedStr = app.last_used_at ? formatSecurityTimestamp(app.last_used_at) : t('settings.general.unused');
-            dates.textContent = t('settings.apps.linked_lastused', { created: createdStr, lastUsed: lastUsedStr });
-
-            details.append(title, scopesDiv, dates);
-
-            const actions = document.createElement('div');
-            actions.className = 'settings-session-actions nui-actions';
-            actions.style.cssText = 'display: flex; gap: 0.5rem; align-items: center;';
-
-            // Edit scopes button
-            const editBtn = document.createElement('button');
-            editBtn.type = 'button';
-            editBtn.className = 'settings-bot-secondary-button';
-            editBtn.textContent = t('settings.apps.change_permissions');
-            editBtn.addEventListener('click', async () => {
-                await openEditAppScopesModal(app, loadAuthorizedApps);
-            });
-
-            // Revoke button
-            const revokeBtn = document.createElement('button');
-            revokeBtn.type = 'button';
-            revokeBtn.className = 'settings-session-revoke-button nui-button-danger';
-            revokeBtn.textContent = t('settings.providers.unlink');
-            revokeBtn.addEventListener('click', async () => {
-                if (!(await showAppConfirm(t('settings.apps.unlink_confirm', { name: app.app_name })))) return;
-                revokeBtn.disabled = true;
-                const { error: revokeError } = await globalThis.NyaitterClientInstance.nyaitterAuth.revokeAuthorizedApp(app.id).then(
-                    () => ({ error: null }),
-                    (error) => ({ error }),
-                );
-                if (revokeError) {
-                    showAppAlert(t('settings.apps.unlink_failed', { message: revokeError.message }));
-                    revokeBtn.disabled = false;
-                    return;
-                }
-                await loadAuthorizedApps();
-            });
-
-            actions.append(editBtn, revokeBtn);
-            item.append(iconDiv, details, actions);
-            authorizedAppsList.appendChild(item);
-        });
-    };
-
-    const imposterList = document.getElementById('settings-imposter-list');
-    const imposterLimit = document.getElementById('settings-imposter-limit');
-    const imposterCreateContainer = document.getElementById('settings-imposter-create');
-    const imposterNameInput = document.getElementById('settings-imposter-name');
-    const imposterCreateButton = document.getElementById('settings-imposter-create-btn');
-    const formatImposterId = (value) => formatNyaitterId({ nyaitter_id: value });
-    const imposterRoleLabel = (role) => ({
-        owner: t('settings.imposter.owner'),
-        manager: t('settings.imposter.role_admin'),
-        editor: t('settings.imposter.role_editor'),
-    }[role] || t('settings.imposter.role_editor'));
-
-    const loadImposters = async () => {
-        if (!imposterList || !imposterLimit) return;
-        imposterList.replaceChildren();
-        imposterLimit.textContent = t('settings.imposter.loading');
-        const { data, error } = await globalThis.NyaitterClientInstance.imposters.list().then(
-            (data) => ({ data, error: null }),
-            (error) => ({ data: null, error }),
-        );
-        if (error) {
-            imposterLimit.textContent = t('settings.imposter.load_failed');
-            const message = document.createElement('p');
-            message.className = 'settings-help-text nui-help-text';
-            message.textContent = error.message || t('settings.imposter.unavailable');
-            imposterList.appendChild(message);
-            return;
-        }
-
-        const imposters = Array.isArray(data?.imposters) ? data.imposters : [];
-        const ownedCount = imposters.filter((imposter) => imposter?.imposter?.role === 'owner').length;
-        const limit = Math.max(0, Number(data?.limit) || 0);
-        const isCurrentImposter = Boolean(getCurrentUser()?.is_imposter);
-        if (imposterCreateContainer) imposterCreateContainer.hidden = isCurrentImposter;
-        imposterLimit.textContent = isCurrentImposter
-            ? t('settings.imposter.cannot_create')
-            : t('settings.imposter.created_count', { count: ownedCount, limit });
-
-        if (imposters.length === 0) {
-            const empty = document.createElement('p');
-            empty.className = 'settings-help-text nui-help-text';
-            empty.textContent = t('settings.imposter.none_available');
-            imposterList.appendChild(empty);
-            return;
-        }
-
-        imposters.forEach((imposter) => {
-            const metadata = imposter?.imposter || {};
-            const canManage = metadata.role === 'owner' || metadata.role === 'manager';
-            const item = document.createElement('article');
-            item.className = 'settings-session-item nui-list-item';
-            const details = document.createElement('div');
-            details.className = 'settings-session-details nui-list-copy';
-            const title = document.createElement('div');
-            title.className = 'settings-session-title nui-list-title';
-            title.textContent = imposter.name || `NyaitterID ${formatImposterId(imposter.id)}`;
-            const idBadge = document.createElement('span');
-            idBadge.className = 'settings-bot-token-id';
-            idBadge.textContent = `NyaitterID: ${formatImposterId(imposter.nyaitter_id || imposter.id)}`;
-            const roleBadge = document.createElement('span');
-            roleBadge.className = 'settings-session-current nui-badge';
-            roleBadge.textContent = imposterRoleLabel(metadata.role);
-            title.append(' ', idBadge, ' ', roleBadge);
-            details.appendChild(title);
-
-            const memberSection = document.createElement('div');
-            memberSection.className = 'settings-sessions-list';
-            const members = Array.isArray(metadata.members) ? metadata.members : [];
-            const memberHeading = document.createElement('p');
-            memberHeading.className = 'settings-help-text nui-help-text';
-            memberHeading.textContent = members.length > 0 ? t('settings.imposter.cooperators') : t('settings.imposter.no_cooperators');
-            memberSection.appendChild(memberHeading);
-
-            members.forEach((member) => {
-                const memberRow = document.createElement('div');
-                memberRow.className = 'settings-session-item nui-list-item';
-                const memberDetails = document.createElement('div');
-                memberDetails.className = 'settings-session-details nui-list-copy';
-                memberDetails.textContent = `NyaitterID: ${formatImposterId(member.user_id)}`;
-                memberRow.appendChild(memberDetails);
-                if (canManage) {
-                    const actions = document.createElement('div');
-                    actions.className = 'settings-session-actions nui-actions';
-                    const roleSelect = document.createElement('select');
-                    roleSelect.dataset.imposterControl = 'true';
-                    ['manager', 'editor'].forEach((role) => {
-                        const option = document.createElement('option');
-                        option.value = role;
-                        option.textContent = imposterRoleLabel(role);
-                        option.selected = member.role === role;
-                        roleSelect.appendChild(option);
-                    });
-                    roleSelect.addEventListener('change', async () => {
-                        roleSelect.disabled = true;
-                        const { error: updateError } = await globalThis.NyaitterClientInstance.imposters.updateMemberRole(imposter.id, member.user_id, { role: roleSelect.value }).then(
-                            () => ({ error: null }),
-                            (error) => ({ error }),
-                        );
-                        if (updateError) showAppAlert(t('settings.imposter.permissions_failed', { message: updateError.message }));
-                        await loadImposters();
-                    });
-                    const removeButton = document.createElement('button');
-                    removeButton.type = 'button';
-                    removeButton.className = 'settings-session-revoke-button nui-button-danger';
-                    removeButton.textContent = t('settings.imposter.remove');
-                    removeButton.addEventListener('click', async () => {
-                        if (!(await showAppConfirm(t('settings.imposter.remove_cooperator_confirm', { id: formatImposterId(member.user_id) })))) return;
-                        removeButton.disabled = true;
-                        const { error: removeError } = await globalThis.NyaitterClientInstance.imposters.removeMember(imposter.id, member.user_id).then(
-                            () => ({ error: null }),
-                            (error) => ({ error }),
-                        );
-                        if (removeError) showAppAlert(t('settings.imposter.remove_cooperator_failed', { message: removeError.message }));
-                        await loadImposters();
-                    });
-                    actions.append(roleSelect, removeButton);
-                    memberRow.appendChild(actions);
-                } else {
-                    const roleText = document.createElement('span');
-                    roleText.className = 'settings-help-text nui-help-text';
-                    roleText.textContent = imposterRoleLabel(member.role);
-                    memberRow.appendChild(roleText);
-                }
-                memberSection.appendChild(memberRow);
-            });
-
-            if (canManage) {
-                const inviteRow = document.createElement('div');
-                inviteRow.className = 'settings-bot-create-form';
-                const memberIdInput = document.createElement('input');
-                memberIdInput.type = 'number';
-                memberIdInput.min = '1';
-                memberIdInput.placeholder = t('settings.imposter.cooperator_id');
-                memberIdInput.dataset.imposterControl = 'true';
-                const memberRoleSelect = document.createElement('select');
-                memberRoleSelect.dataset.imposterControl = 'true';
-                ['editor', 'manager'].forEach((role) => {
-                    const option = document.createElement('option');
-                    option.value = role;
-                    option.textContent = imposterRoleLabel(role);
-                    memberRoleSelect.appendChild(option);
-                });
-                const inviteButton = document.createElement('button');
-                inviteButton.type = 'button';
-                inviteButton.textContent = t('settings.imposter.invite');
-                inviteButton.addEventListener('click', async () => {
-                    const userId = Number(memberIdInput.value);
-                    if (!Number.isInteger(userId) || userId <= 0) {
-                        showAppAlert(t('settings.imposter.cooperator_prompt'));
-                        return;
-                    }
-                    inviteButton.disabled = true;
-                    const { error: inviteError } = await globalThis.NyaitterClientInstance.imposters.addMember(imposter.id, { userId, role: memberRoleSelect.value }).then(
-                        () => ({ error: null }),
-                        (error) => ({ error }),
-                    );
-                    if (inviteError) showAppAlert(t('settings.imposter.invite_failed', { message: inviteError.message }));
-                    await loadImposters();
-                });
-                inviteRow.append(memberIdInput, memberRoleSelect, inviteButton);
-                memberSection.appendChild(inviteRow);
-            }
-            details.appendChild(memberSection);
-
-            const actions = document.createElement('div');
-            actions.className = 'settings-session-actions nui-actions';
-            if (metadata.role === 'owner') {
-                const deleteButton = document.createElement('button');
-                deleteButton.type = 'button';
-                deleteButton.className = 'settings-danger-button';
-                deleteButton.textContent = t('settings.imposter.delete');
-                deleteButton.addEventListener('click', async () => {
-                    if (!(await showAppConfirm(t('settings.imposter.delete_confirm', { name: imposter.name || formatImposterId(imposter.id) })))) return;
-                    deleteButton.disabled = true;
-                    const { error: deleteError } = await globalThis.NyaitterClientInstance.imposters.delete(imposter.id).then(
-                        () => ({ error: null }),
-                        (error) => ({ error }),
-                    );
-                    if (deleteError) showAppAlert(t('settings.imposter.delete_failed', { message: deleteError.message }));
-                    else await refreshAccountList();
-                    await loadImposters();
-                });
-                actions.appendChild(deleteButton);
-            }
-            item.append(details, actions);
-            imposterList.appendChild(item);
-        });
-    };
-
-    imposterCreateButton?.addEventListener('click', async () => {
-        const name = (imposterNameInput?.value || '').trim();
-        if (!name) {
-            showAppAlert(t('settings.imposter.name_prompt'));
-            return;
-        }
-        imposterCreateButton.disabled = true;
-        const { error } = await globalThis.NyaitterClientInstance.imposters.create({ name }).then(
-            () => ({ error: null }),
-            (error) => ({ error }),
-        );
-        if (error) showAppAlert(t('settings.imposter.create_failed', { message: error.message }));
-        else {
-            if (imposterNameInput) imposterNameInput.value = '';
-            await refreshAccountList();
-        }
-        imposterCreateButton.disabled = false;
-        await loadImposters();
-    });
-
-    const formatStorageSize = (value) => {
-        const bytes = Math.max(0, Number(value) || 0);
-        if (bytes < 1024) return `${bytes} B`;
-        if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-        if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-        return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
-    };
-
-    const loadUserStorage = async () => {
-        const summary = document.getElementById('settings-storage-summary');
-        const progress = document.getElementById('settings-storage-progress-value');
-        const fileList = document.getElementById('settings-storage-files');
-        if (!summary || !progress || !fileList) return;
-
-        summary.textContent = t('settings.storage.loading');
-        fileList.replaceChildren();
-        const { data, error } = await globalThis.NyaitterClientInstance.uploads.getStorage().then(
-            (data) => ({ data, error: null }),
-            (error) => ({ data: null, error }),
-        );
-        if (error) {
-            summary.textContent = t('settings.storage.load_failed');
-            progress.style.width = '0%';
-            return;
-        }
-
-        const payload = data?.data || data || {};
-        const usedBytes = Math.max(0, Number(payload.used_bytes) || 0);
-        const limitBytes = Math.max(1, Number(payload.limit_bytes) || 1);
-        const percent = Math.min(100, Math.max(0, Number(payload.used_percent) || (usedBytes / limitBytes) * 100));
-        summary.textContent = `${formatStorageSize(usedBytes)} / ${formatStorageSize(limitBytes)}`;
-        progress.style.width = `${percent}%`;
-
-        const files = Array.isArray(payload.files) ? payload.files : [];
-        if (files.length === 0) {
-            const empty = document.createElement('p');
-            empty.className = 'settings-help-text nui-help-text';
-            empty.textContent = t('settings.storage.no_saved_files');
-            fileList.appendChild(empty);
-            return;
-        }
-
-        files.forEach((file) => {
-            const item = document.createElement('article');
-            item.className = 'settings-session-item settings-storage-file nui-list-item';
-            const details = document.createElement('div');
-            details.className = 'settings-session-details nui-list-copy';
-            const title = document.createElement('div');
-            title.className = 'settings-session-title nui-list-title';
-            title.textContent = file.name || file.id || t('settings.storage.unnamed_file');
-            const meta = document.createElement('p');
-            meta.className = 'settings-session-dates nui-list-meta';
-            const updatedAt = file.updatedAt ? formatSecurityTimestamp(file.updatedAt) : t('settings.common.unknown_date');
-            meta.textContent = t('settings.storage.file_meta', { size: formatStorageSize(file.size), updated: updatedAt });
-            details.append(title, meta);
-
-            const actions = document.createElement('div');
-            actions.className = 'settings-session-actions nui-actions';
-            const deleteButton = document.createElement('button');
-            deleteButton.type = 'button';
-            deleteButton.className = 'settings-session-revoke-button nui-button-danger';
-            deleteButton.textContent = t('post.delete');
-            deleteButton.addEventListener('click', async () => {
-                if (!file.id || !(await showAppConfirm(t('settings.storage.delete_file_confirm', { name: file.name || file.id })))) return;
-                deleteButton.disabled = true;
-                const { error: deleteError } = await globalThis.NyaitterClientInstance.uploads.delete({ fileIds: [file.id] }).then(
-                    () => ({ error: null }),
-                    (error) => ({ error }),
-                );
-                if (deleteError) {
-                    showAppAlert(t('settings.storage.delete_file_failed', { message: deleteError.message }));
-                    deleteButton.disabled = false;
-                    return;
-                }
-                await loadUserStorage();
-            });
-            actions.appendChild(deleteButton);
-            item.append(details, actions);
-            fileList.appendChild(item);
-        });
-    };
-
-    document.getElementById('settings-storage-refresh-btn')?.addEventListener('click', () => {
-        void loadUserStorage();
-    });
-
-    const renderResourceLinks = () => {
-        const resourceLinksList = document.getElementById('settings-resource-links');
-        if (!resourceLinksList) return;
-
-        resourceLinksList.replaceChildren();
-        const resourceLinks = globalThis.NyaitterClientConfig?.resourceLinks;
-        const resources = Array.isArray(resourceLinks) ? resourceLinks : [];
-        if (resources.length === 0) {
-            const empty = document.createElement('p');
-            empty.className = 'settings-help-text nui-help-text';
-            empty.textContent = t('settings.resources.none');
-            resourceLinksList.appendChild(empty);
-            return;
-        }
-
-        resources.forEach((resource) => {
-            if (
-                !resource ||
-                typeof resource.name !== 'string' ||
-                typeof resource.url !== 'string'
-            ) {
-                return;
-            }
-            const item = document.createElement('article');
-            item.className = 'settings-session-item nui-list-item';
-            const link = document.createElement('a');
-            link.className = 'settings-session-title nui-list-title';
-            link.textContent = resource.name;
-            link.href = resource.url;
-            if (/^https:\/\//i.test(resource.url)) {
-                link.target = '_blank';
-                link.rel = 'noopener noreferrer';
-            }
-            item.appendChild(link);
-            resourceLinksList.appendChild(item);
-        });
-    };
-
-    function createHomeTabItemElement(tabDef, zone = 'active', isOnlyActive = false) {
-        const item = document.createElement('div');
-        item.className = 'home-tab-item nui-list-item';
-        item.draggable = true;
-        item.dataset.tabKey = tabDef.key;
-        item.dataset.zone = zone;
-
-        item.innerHTML = `
+            `).join(""));const u=()=>{a.classList.add("hidden")},f=async()=>{o.disabled=!0,o.textContent=t("common.saving");const g=[];a.querySelectorAll('input[name="edit_nyauth_scope"]').forEach(h=>{(h.checked||h.dataset.required==="true")&&g.push(h.value)});try{const{error:h}=await globalThis.NyaitterClientInstance.nyaitterAuth.updateAuthorizedApp(s.id,g).then(()=>({error:null}),C=>({error:C}));if(h){I(t("settings.apps.permissions_update_failed",{message:h.message}));return}u(),typeof n=="function"&&await n()}finally{o.disabled=!1,o.textContent=t("common.save")}};p&&(p.onclick=u),l&&(l.onclick=u),o&&(o.onclick=f),a.classList.remove("hidden")},Dt=async()=>{if(!ct)return;const{data:s,error:n}=await globalThis.NyaitterClientInstance.nyaitterAuth.getAuthorizedApps().then(e=>({data:e,error:null}),e=>({data:null,error:e}));if(ct.replaceChildren(),n){const e=document.createElement("p");e.className="settings-help-text nui-help-text",e.textContent=t("settings.apps.load_failed",{message:n.message}),ct.appendChild(e);return}const a=Array.isArray(s?.apps)?s.apps:[];if(a.length===0){const e=document.createElement("p");e.className="settings-help-text nui-help-text",e.textContent=t("settings.apps.none_linked"),ct.appendChild(e);return}a.forEach(e=>{const i=document.createElement("article");i.className="settings-session-item nyauth-app-item nui-list-item",i.style.cssText="display: flex; gap: 1rem; align-items: center; padding: 0.85rem;";const o=document.createElement("div");if(o.className="nyauth-settings-app-icon",e.app_icon_url){const _=document.createElement("img");_.src=z(Bs(e.app_icon_url)),_.alt=e.app_name,_.style.cssText="width: 44px; height: 44px; border-radius: 10px; object-fit: cover;",o.appendChild(_)}else o.innerHTML='<div style="width: 44px; height: 44px; border-radius: 10px; background: color-mix(in srgb, var(--primary-color) 15%, transparent); display: flex; align-items: center; justify-content: center; font-size: 1.4rem;">\u{1F4F1}</div>';const l=document.createElement("div");l.className="settings-session-details nui-list-copy",l.style.flex="1";const p=document.createElement("div");p.className="settings-session-title nui-list-title",p.textContent=e.app_name||t("settings.general.name_unset");const r=document.createElement("span");if(r.className="settings-bot-token-id",r.textContent=`ID: ${e.application_id||`grant:${e.id}`}`,p.appendChild(r),e.has_continuous_access){const _=document.createElement("span");_.className="nyauth-badge-continuous",_.style.cssText="margin-left: 0.5rem; font-size: 0.75rem; padding: 0.15rem 0.4rem; border-radius: 4px; background: color-mix(in srgb, var(--primary-color) 20%, transparent); color: var(--primary-color); font-weight: 600;",_.textContent=t("settings.apps.scope.background_short"),p.appendChild(_)}const c=document.createElement("div");c.className="nyauth-scopes-badges",c.style.cssText="margin: 0.4rem 0; display: flex; flex-wrap: wrap; gap: 0.35rem;";const u={"profile:read":t("settings.profile.basic_info"),"posts:read":t("settings.apps.scope.post_read_short"),"posts:write":t("settings.apps.scope.post_create_short"),"dm:read":t("settings.apps.scope.dm_read_short"),"dm:write":t("settings.apps.scope.dm_send_short"),"notifications:read":t("settings.apps.scope.notifications_read_short"),"storage:access":t("settings.group.storage.title"),continuous_access:t("settings.apps.scope.background_short")};(Array.isArray(e.scopes)?e.scopes:[]).forEach(_=>{const S=document.createElement("span");S.style.cssText="font-size: 0.75rem; padding: 0.1rem 0.4rem; border-radius: 4px; background: color-mix(in srgb, var(--secondary-text-color) 15%, transparent); color: var(--text-color);",S.textContent=u[_]||_,c.appendChild(S)});const g=document.createElement("p");g.className="settings-session-dates nui-list-meta";const h=e.created_at?V(e.created_at):t("settings.common.unknown_date"),C=e.last_used_at?V(e.last_used_at):t("settings.general.unused");g.textContent=t("settings.apps.linked_lastused",{created:h,lastUsed:C}),l.append(p,c,g);const B=document.createElement("div");B.className="settings-session-actions nui-actions",B.style.cssText="display: flex; gap: 0.5rem; align-items: center;";const L=document.createElement("button");L.type="button",L.className="settings-bot-secondary-button",L.textContent=t("settings.apps.change_permissions"),L.addEventListener("click",async()=>{await Te(e,Dt)});const $=document.createElement("button");$.type="button",$.className="settings-session-revoke-button nui-button-danger",$.textContent=t("settings.providers.unlink"),$.addEventListener("click",async()=>{if(!await R(t("settings.apps.unlink_confirm",{name:e.app_name})))return;$.disabled=!0;const{error:_}=await globalThis.NyaitterClientInstance.nyaitterAuth.revokeAuthorizedApp(e.id).then(()=>({error:null}),S=>({error:S}));if(_){I(t("settings.apps.unlink_failed",{message:_.message})),$.disabled=!1;return}await Dt()}),B.append(L,$),i.append(o,l,B),ct.appendChild(i)})},dt=document.getElementById("settings-imposter-list"),vt=document.getElementById("settings-imposter-limit"),ne=document.getElementById("settings-imposter-create"),Ht=document.getElementById("settings-imposter-name"),qt=document.getElementById("settings-imposter-create-btn"),ut=s=>As({nyaitter_id:s}),yt=s=>({owner:t("settings.imposter.owner"),manager:t("settings.imposter.role_admin"),editor:t("settings.imposter.role_editor")})[s]||t("settings.imposter.role_editor"),tt=async()=>{if(!dt||!vt)return;dt.replaceChildren(),vt.textContent=t("settings.imposter.loading");const{data:s,error:n}=await globalThis.NyaitterClientInstance.imposters.list().then(l=>({data:l,error:null}),l=>({data:null,error:l}));if(n){vt.textContent=t("settings.imposter.load_failed");const l=document.createElement("p");l.className="settings-help-text nui-help-text",l.textContent=n.message||t("settings.imposter.unavailable"),dt.appendChild(l);return}const a=Array.isArray(s?.imposters)?s.imposters:[],e=a.filter(l=>l?.imposter?.role==="owner").length,i=Math.max(0,Number(s?.limit)||0),o=!!d()?.is_imposter;if(ne&&(ne.hidden=o),vt.textContent=o?t("settings.imposter.cannot_create"):t("settings.imposter.created_count",{count:e,limit:i}),a.length===0){const l=document.createElement("p");l.className="settings-help-text nui-help-text",l.textContent=t("settings.imposter.none_available"),dt.appendChild(l);return}a.forEach(l=>{const p=l?.imposter||{},r=p.role==="owner"||p.role==="manager",c=document.createElement("article");c.className="settings-session-item nui-list-item";const u=document.createElement("div");u.className="settings-session-details nui-list-copy";const f=document.createElement("div");f.className="settings-session-title nui-list-title",f.textContent=l.name||`NyaitterID ${ut(l.id)}`;const g=document.createElement("span");g.className="settings-bot-token-id",g.textContent=`NyaitterID: ${ut(l.nyaitter_id||l.id)}`;const h=document.createElement("span");h.className="settings-session-current nui-badge",h.textContent=yt(p.role),f.append(" ",g," ",h),u.appendChild(f);const C=document.createElement("div");C.className="settings-sessions-list";const B=Array.isArray(p.members)?p.members:[],L=document.createElement("p");if(L.className="settings-help-text nui-help-text",L.textContent=B.length>0?t("settings.imposter.cooperators"):t("settings.imposter.no_cooperators"),C.appendChild(L),B.forEach(_=>{const S=document.createElement("div");S.className="settings-session-item nui-list-item";const K=document.createElement("div");if(K.className="settings-session-details nui-list-copy",K.textContent=`NyaitterID: ${ut(_.user_id)}`,S.appendChild(K),r){const D=document.createElement("div");D.className="settings-session-actions nui-actions";const H=document.createElement("select");H.dataset.imposterControl="true",["manager","editor"].forEach(P=>{const G=document.createElement("option");G.value=P,G.textContent=yt(P),G.selected=_.role===P,H.appendChild(G)}),H.addEventListener("change",async()=>{H.disabled=!0;const{error:P}=await globalThis.NyaitterClientInstance.imposters.updateMemberRole(l.id,_.user_id,{role:H.value}).then(()=>({error:null}),G=>({error:G}));P&&I(t("settings.imposter.permissions_failed",{message:P.message})),await tt()});const q=document.createElement("button");q.type="button",q.className="settings-session-revoke-button nui-button-danger",q.textContent=t("settings.imposter.remove"),q.addEventListener("click",async()=>{if(!await R(t("settings.imposter.remove_cooperator_confirm",{id:ut(_.user_id)})))return;q.disabled=!0;const{error:P}=await globalThis.NyaitterClientInstance.imposters.removeMember(l.id,_.user_id).then(()=>({error:null}),G=>({error:G}));P&&I(t("settings.imposter.remove_cooperator_failed",{message:P.message})),await tt()}),D.append(H,q),S.appendChild(D)}else{const D=document.createElement("span");D.className="settings-help-text nui-help-text",D.textContent=yt(_.role),S.appendChild(D)}C.appendChild(S)}),r){const _=document.createElement("div");_.className="settings-bot-create-form";const S=document.createElement("input");S.type="number",S.min="1",S.placeholder=t("settings.imposter.cooperator_id"),S.dataset.imposterControl="true";const K=document.createElement("select");K.dataset.imposterControl="true",["editor","manager"].forEach(H=>{const q=document.createElement("option");q.value=H,q.textContent=yt(H),K.appendChild(q)});const D=document.createElement("button");D.type="button",D.textContent=t("settings.imposter.invite"),D.addEventListener("click",async()=>{const H=Number(S.value);if(!Number.isInteger(H)||H<=0){I(t("settings.imposter.cooperator_prompt"));return}D.disabled=!0;const{error:q}=await globalThis.NyaitterClientInstance.imposters.addMember(l.id,{userId:H,role:K.value}).then(()=>({error:null}),P=>({error:P}));q&&I(t("settings.imposter.invite_failed",{message:q.message})),await tt()}),_.append(S,K,D),C.appendChild(_)}u.appendChild(C);const $=document.createElement("div");if($.className="settings-session-actions nui-actions",p.role==="owner"){const _=document.createElement("button");_.type="button",_.className="settings-danger-button",_.textContent=t("settings.imposter.delete"),_.addEventListener("click",async()=>{if(!await R(t("settings.imposter.delete_confirm",{name:l.name||ut(l.id)})))return;_.disabled=!0;const{error:S}=await globalThis.NyaitterClientInstance.imposters.delete(l.id).then(()=>({error:null}),K=>({error:K}));S?I(t("settings.imposter.delete_failed",{message:S.message})):await he(),await tt()}),$.appendChild(_)}c.append(u,$),dt.appendChild(c)})};qt?.addEventListener("click",async()=>{const s=(Ht?.value||"").trim();if(!s){I(t("settings.imposter.name_prompt"));return}qt.disabled=!0;const{error:n}=await globalThis.NyaitterClientInstance.imposters.create({name:s}).then(()=>({error:null}),a=>({error:a}));n?I(t("settings.imposter.create_failed",{message:n.message})):(Ht&&(Ht.value=""),await he()),qt.disabled=!1,await tt()});const Ut=s=>{const n=Math.max(0,Number(s)||0);return n<1024?`${n} B`:n<1024*1024?`${(n/1024).toFixed(1)} KB`:n<1024*1024*1024?`${(n/(1024*1024)).toFixed(1)} MB`:`${(n/(1024*1024*1024)).toFixed(2)} GB`},Pt=async()=>{const s=document.getElementById("settings-storage-summary"),n=document.getElementById("settings-storage-progress-value"),a=document.getElementById("settings-storage-files");if(!s||!n||!a)return;s.textContent=t("settings.storage.loading"),a.replaceChildren();const{data:e,error:i}=await globalThis.NyaitterClientInstance.uploads.getStorage().then(u=>({data:u,error:null}),u=>({data:null,error:u}));if(i){s.textContent=t("settings.storage.load_failed"),n.style.width="0%";return}const o=e?.data||e||{},l=Math.max(0,Number(o.used_bytes)||0),p=Math.max(1,Number(o.limit_bytes)||1),r=Math.min(100,Math.max(0,Number(o.used_percent)||l/p*100));s.textContent=`${Ut(l)} / ${Ut(p)}`,n.style.width=`${r}%`;const c=Array.isArray(o.files)?o.files:[];if(c.length===0){const u=document.createElement("p");u.className="settings-help-text nui-help-text",u.textContent=t("settings.storage.no_saved_files"),a.appendChild(u);return}c.forEach(u=>{const f=document.createElement("article");f.className="settings-session-item settings-storage-file nui-list-item";const g=document.createElement("div");g.className="settings-session-details nui-list-copy";const h=document.createElement("div");h.className="settings-session-title nui-list-title",h.textContent=u.name||u.id||t("settings.storage.unnamed_file");const C=document.createElement("p");C.className="settings-session-dates nui-list-meta";const B=u.updatedAt?V(u.updatedAt):t("settings.common.unknown_date");C.textContent=t("settings.storage.file_meta",{size:Ut(u.size),updated:B}),g.append(h,C);const L=document.createElement("div");L.className="settings-session-actions nui-actions";const $=document.createElement("button");$.type="button",$.className="settings-session-revoke-button nui-button-danger",$.textContent=t("post.delete"),$.addEventListener("click",async()=>{if(!u.id||!await R(t("settings.storage.delete_file_confirm",{name:u.name||u.id})))return;$.disabled=!0;const{error:_}=await globalThis.NyaitterClientInstance.uploads.delete({fileIds:[u.id]}).then(()=>({error:null}),S=>({error:S}));if(_){I(t("settings.storage.delete_file_failed",{message:_.message})),$.disabled=!1;return}await Pt()}),L.appendChild($),f.append(g,L),a.appendChild(f)})};document.getElementById("settings-storage-refresh-btn")?.addEventListener("click",()=>{Pt()});const Ae=()=>{const s=document.getElementById("settings-resource-links");if(!s)return;s.replaceChildren();const n=globalThis.NyaitterClientConfig?.resourceLinks,a=Array.isArray(n)?n:[];if(a.length===0){const e=document.createElement("p");e.className="settings-help-text nui-help-text",e.textContent=t("settings.resources.none"),s.appendChild(e);return}a.forEach(e=>{if(!e||typeof e.name!="string"||typeof e.url!="string")return;const i=document.createElement("article");i.className="settings-session-item nui-list-item";const o=document.createElement("a");o.className="settings-session-title nui-list-title",o.textContent=e.name,o.href=e.url,/^https:\/\//i.test(e.url)&&(o.target="_blank",o.rel="noopener noreferrer"),i.appendChild(o),s.appendChild(i)})};function ie(s,n="active",a=!1){const e=document.createElement("div");return e.className="home-tab-item nui-list-item",e.draggable=!0,e.dataset.tabKey=s.key,e.dataset.zone=n,e.innerHTML=`
             <div class="home-tab-item-main">
-                <span class="home-tab-handle" title="${t('settings.menu.drag')}">⠿</span>
+                <span class="home-tab-handle" title="${t("settings.menu.drag")}">\u283F</span>
                 <div class="home-tab-info">
-                    <span class="home-tab-name nui-list-title">${escapeHTML(tabDef.name)}</span>
-                    <span class="home-tab-description nui-list-meta">${escapeHTML(tabDef.description)}</span>
+                    <span class="home-tab-name nui-list-title">${z(s.name)}</span>
+                    <span class="home-tab-description nui-list-meta">${z(s.description)}</span>
                 </div>
             </div>
             <div class="home-tab-actions nui-actions">
-                ${zone === 'available' ? `
-                    <button type="button" class="home-tab-action-btn home-tab-add-btn nui-button-secondary" data-action="add-tab" title="${t('settings.home_tabs.add_to_active')}">${t('settings.home_tabs.add_button')}</button>
-                ` : `
-                    <button type="button" class="home-tab-action-btn nui-button-secondary" data-action="move-up" title="${t('settings.menu.up')}">↑</button>
-                    <button type="button" class="home-tab-action-btn nui-button-secondary" data-action="move-down" title="${t('settings.menu.down')}">↓</button>
-                    <button type="button" class="home-tab-action-btn home-tab-remove-btn nui-button-secondary" data-action="remove-tab" title="${t('settings.general.disable')}" ${isOnlyActive ? 'disabled style="opacity:0.3;cursor:not-allowed;"' : ''}>✕</button>
+                ${n==="available"?`
+                    <button type="button" class="home-tab-action-btn home-tab-add-btn nui-button-secondary" data-action="add-tab" title="${t("settings.home_tabs.add_to_active")}">${t("settings.home_tabs.add_button")}</button>
+                `:`
+                    <button type="button" class="home-tab-action-btn nui-button-secondary" data-action="move-up" title="${t("settings.menu.up")}">\u2191</button>
+                    <button type="button" class="home-tab-action-btn nui-button-secondary" data-action="move-down" title="${t("settings.menu.down")}">\u2193</button>
+                    <button type="button" class="home-tab-action-btn home-tab-remove-btn nui-button-secondary" data-action="remove-tab" title="${t("settings.general.disable")}" ${a?'disabled style="opacity:0.3;cursor:not-allowed;"':""}>\u2715</button>
                 `}
             </div>
-        `;
-
-        return item;
-    }
-
-    function renderHomeTabsCustomizer() {
-        const availableList = document.getElementById('home-tabs-available-list');
-        const activeList = document.getElementById('home-tabs-active-list');
-        if (!availableList || !activeList) return;
-
-        const activeKeys = getSavedHomeTabs();
-        const availableKeys = ALL_HOME_TABS.map((t) => t.key).filter((k) => !activeKeys.includes(k));
-
-        availableList.innerHTML = '';
-        activeList.innerHTML = '';
-
-        availableKeys.forEach((key) => {
-            const def = ALL_HOME_TABS.find((t) => t.key === key);
-            if (def) availableList.appendChild(createHomeTabItemElement(def, 'available'));
-        });
-
-        activeKeys.forEach((key) => {
-            const def = ALL_HOME_TABS.find((t) => t.key === key);
-            if (def) activeList.appendChild(createHomeTabItemElement(def, 'active', activeKeys.length <= 1));
-        });
-    }
-
-    function getDragAfterElement(container, y, selector = '.home-tab-item') {
-        const draggableElements = [...container.querySelectorAll(`${selector}:not(.dragging)`)];
-        return draggableElements.reduce((closest, child) => {
-            const box = child.getBoundingClientRect();
-            const offset = y - box.top - box.height / 2;
-            if (offset < 0 && offset > closest.offset) {
-                return { offset, element: child };
-            } else {
-                return closest;
-            }
-        }, { offset: Number.NEGATIVE_INFINITY }).element;
-    }
-
-    function setupHomeTabsCustomizer() {
-        const container = document.querySelector('.home-tabs-customizer');
-        if (!container) return;
-        renderHomeTabsCustomizer();
-        setupHomeGroupTabsCustomizer();
-
-        if (container.dataset.dndInitialized) return;
-        container.dataset.dndInitialized = 'true';
-
-        let draggedItem = null;
-
-        container.addEventListener('dragstart', (e) => {
-            const item = e.target.closest('.home-tab-item');
-            if (!item) return;
-            draggedItem = item;
-            item.classList.add('dragging');
-            e.dataTransfer.effectAllowed = 'move';
-            e.dataTransfer.setData('text/plain', item.dataset.tabKey);
-        });
-
-        container.addEventListener('dragend', () => {
-            if (draggedItem) {
-                draggedItem.classList.remove('dragging');
-                draggedItem = null;
-            }
-            document.querySelectorAll('.home-tabs-list').forEach((l) => l.classList.remove('drag-over'));
-        });
-
-        container.addEventListener('dragover', (e) => {
-            e.preventDefault();
-            const list = e.target.closest('.home-tabs-list');
-            if (!list) return;
-            e.dataTransfer.dropEffect = 'move';
-            list.classList.add('drag-over');
-
-            const afterElement = getDragAfterElement(list, e.clientY);
-            if (draggedItem) {
-                if (afterElement == null) {
-                    list.appendChild(draggedItem);
-                } else {
-                    list.insertBefore(draggedItem, afterElement);
-                }
-            }
-        });
-
-        container.addEventListener('dragleave', (e) => {
-            const list = e.target.closest('.home-tabs-list');
-            if (list && !list.contains(e.relatedTarget)) {
-                list.classList.remove('drag-over');
-            }
-        });
-
-        container.addEventListener('drop', (e) => {
-            e.preventDefault();
-            document.querySelectorAll('.home-tabs-list').forEach((l) => l.classList.remove('drag-over'));
-            const activeList = document.getElementById('home-tabs-active-list');
-            if (!activeList) return;
-
-            const currentActiveItems = Array.from(activeList.querySelectorAll('.home-tab-item'));
-            let newActiveKeys = currentActiveItems.map((item) => item.dataset.tabKey).filter(Boolean);
-            if (newActiveKeys.length === 0) {
-                newActiveKeys = [...DEFAULT_HOME_TABS];
-            }
-            saveHomeTabs(newActiveKeys);
-            renderHomeTabsCustomizer();
-        });
-
-        // Click / Touch buttons action (Add, Remove, Move Up/Down)
-        container.addEventListener('click', (e) => {
-            const actionBtn = e.target.closest('[data-action]');
-            if (!actionBtn) return;
-            const item = actionBtn.closest('.home-tab-item');
-            if (!item) return;
-            const tabKey = item.dataset.tabKey;
-            const action = actionBtn.dataset.action;
-
-            let activeKeys = getSavedHomeTabs();
-
-            if (action === 'add-tab') {
-                if (!activeKeys.includes(tabKey)) {
-                    activeKeys.push(tabKey);
-                    saveHomeTabs(activeKeys);
-                    renderHomeTabsCustomizer();
-                }
-            } else if (action === 'remove-tab') {
-                if (activeKeys.length > 1) {
-                    activeKeys = activeKeys.filter((k) => k !== tabKey);
-                    saveHomeTabs(activeKeys);
-                    renderHomeTabsCustomizer();
-                }
-            } else if (action === 'move-up') {
-                const idx = activeKeys.indexOf(tabKey);
-                if (idx > 0) {
-                    const temp = activeKeys[idx - 1];
-                    activeKeys[idx - 1] = activeKeys[idx];
-                    activeKeys[idx] = temp;
-                    saveHomeTabs(activeKeys);
-                    renderHomeTabsCustomizer();
-                }
-            } else if (action === 'move-down') {
-                const idx = activeKeys.indexOf(tabKey);
-                if (idx >= 0 && idx < activeKeys.length - 1) {
-                    const temp = activeKeys[idx + 1];
-                    activeKeys[idx + 1] = activeKeys[idx];
-                    activeKeys[idx] = temp;
-                    saveHomeTabs(activeKeys);
-                    renderHomeTabsCustomizer();
-                }
-            }
-        });
-
-        const resetBtn = document.getElementById('reset-home-tabs-btn');
-        if (resetBtn) {
-            resetBtn.addEventListener('click', () => {
-                saveHomeTabs([...DEFAULT_HOME_TABS]);
-                renderHomeTabsCustomizer();
-            });
-        }
-    }
-
-    let homeGroupTabItems = null;
-
-    function createHomeGroupTabItemElement(item) {
-        const element = document.createElement('div');
-        element.className = 'home-group-tab-item nui-list-item';
-        if (item.hidden) element.classList.add('is-hidden');
-        element.draggable = true;
-        element.dataset.groupId = item.id;
-
-        element.innerHTML = `
+        `,e}function Z(){const s=document.getElementById("home-tabs-available-list"),n=document.getElementById("home-tabs-active-list");if(!s||!n)return;const a=_e(),e=St.map(i=>i.key).filter(i=>!a.includes(i));s.innerHTML="",n.innerHTML="",e.forEach(i=>{const o=St.find(l=>l.key===i);o&&s.appendChild(ie(o,"available"))}),a.forEach(i=>{const o=St.find(l=>l.key===i);o&&n.appendChild(ie(o,"active",a.length<=1))})}function Rt(s,n,a=".home-tab-item"){return[...s.querySelectorAll(`${a}:not(.dragging)`)].reduce((i,o)=>{const l=o.getBoundingClientRect(),p=n-l.top-l.height/2;return p<0&&p>i.offset?{offset:p,element:o}:i},{offset:Number.NEGATIVE_INFINITY}).element}function ze(){const s=document.querySelector(".home-tabs-customizer");if(!s||(Z(),He(),s.dataset.dndInitialized))return;s.dataset.dndInitialized="true";let n=null;s.addEventListener("dragstart",e=>{const i=e.target.closest(".home-tab-item");i&&(n=i,i.classList.add("dragging"),e.dataTransfer.effectAllowed="move",e.dataTransfer.setData("text/plain",i.dataset.tabKey))}),s.addEventListener("dragend",()=>{n&&(n.classList.remove("dragging"),n=null),document.querySelectorAll(".home-tabs-list").forEach(e=>e.classList.remove("drag-over"))}),s.addEventListener("dragover",e=>{e.preventDefault();const i=e.target.closest(".home-tabs-list");if(!i)return;e.dataTransfer.dropEffect="move",i.classList.add("drag-over");const o=Rt(i,e.clientY);n&&(o==null?i.appendChild(n):i.insertBefore(n,o))}),s.addEventListener("dragleave",e=>{const i=e.target.closest(".home-tabs-list");i&&!i.contains(e.relatedTarget)&&i.classList.remove("drag-over")}),s.addEventListener("drop",e=>{e.preventDefault(),document.querySelectorAll(".home-tabs-list").forEach(p=>p.classList.remove("drag-over"));const i=document.getElementById("home-tabs-active-list");if(!i)return;let l=Array.from(i.querySelectorAll(".home-tab-item")).map(p=>p.dataset.tabKey).filter(Boolean);l.length===0&&(l=[...Wt]),st(l),Z()}),s.addEventListener("click",e=>{const i=e.target.closest("[data-action]");if(!i)return;const o=i.closest(".home-tab-item");if(!o)return;const l=o.dataset.tabKey,p=i.dataset.action;let r=_e();if(p==="add-tab")r.includes(l)||(r.push(l),st(r),Z());else if(p==="remove-tab")r.length>1&&(r=r.filter(c=>c!==l),st(r),Z());else if(p==="move-up"){const c=r.indexOf(l);if(c>0){const u=r[c-1];r[c-1]=r[c],r[c]=u,st(r),Z()}}else if(p==="move-down"){const c=r.indexOf(l);if(c>=0&&c<r.length-1){const u=r[c+1];r[c+1]=r[c],r[c]=u,st(r),Z()}}});const a=document.getElementById("reset-home-tabs-btn");a&&a.addEventListener("click",()=>{st([...Wt]),Z()})}let N=null;function Me(s){const n=document.createElement("div");return n.className="home-group-tab-item nui-list-item",s.hidden&&n.classList.add("is-hidden"),n.draggable=!0,n.dataset.groupId=s.id,n.innerHTML=`
             <div class="home-tab-item-main">
-                <span class="home-tab-handle" title="${t('settings.menu.drag')}">⠿</span>
+                <span class="home-tab-handle" title="${t("settings.menu.drag")}">\u283F</span>
                 <div class="home-tab-info">
-                    <span class="home-tab-name nui-list-title">${escapeHTML(item.name)}</span>
-                    ${item.hidden ? `<span class="home-tab-description nui-list-meta">${t('settings.home_tabs.hidden_state')}</span>` : ''}
+                    <span class="home-tab-name nui-list-title">${z(s.name)}</span>
+                    ${s.hidden?`<span class="home-tab-description nui-list-meta">${t("settings.home_tabs.hidden_state")}</span>`:""}
                 </div>
             </div>
             <div class="home-tab-actions nui-actions">
-                <button type="button" class="home-tab-action-btn nui-button-secondary" data-group-action="move-up" title="${t('settings.menu.up')}">↑</button>
-                <button type="button" class="home-tab-action-btn nui-button-secondary" data-group-action="move-down" title="${t('settings.menu.down')}">↓</button>
-                <button type="button" class="home-tab-action-btn nui-button-secondary" data-group-action="toggle-visibility">${item.hidden ? t('settings.home_tabs.show_button') : t('settings.home_tabs.hide_button')}</button>
+                <button type="button" class="home-tab-action-btn nui-button-secondary" data-group-action="move-up" title="${t("settings.menu.up")}">\u2191</button>
+                <button type="button" class="home-tab-action-btn nui-button-secondary" data-group-action="move-down" title="${t("settings.menu.down")}">\u2193</button>
+                <button type="button" class="home-tab-action-btn nui-button-secondary" data-group-action="toggle-visibility">${s.hidden?t("settings.home_tabs.show_button"):t("settings.home_tabs.hide_button")}</button>
             </div>
-        `;
-
-        return element;
-    }
-
-    function renderHomeGroupTabsCustomizer() {
-        const list = document.getElementById('home-group-tabs-list');
-        if (!list) return;
-        list.innerHTML = '';
-        if (!homeGroupTabItems) return;
-        if (homeGroupTabItems.length === 0) {
-            const empty = document.createElement('p');
-            empty.className = 'home-group-tabs-empty nui-help-text';
-            empty.textContent = t('settings.home_tabs.groups_empty');
-            list.appendChild(empty);
-            return;
-        }
-        homeGroupTabItems.forEach((item) => list.appendChild(createHomeGroupTabItemElement(item)));
-    }
-
-    function persistHomeGroupTabItems() {
-        if (!homeGroupTabItems) return;
-        saveHomeGroupTabs({
-            order: homeGroupTabItems.map((item) => item.id),
-            hidden: homeGroupTabItems.filter((item) => item.hidden).map((item) => item.id),
-        });
-    }
-
-    async function loadHomeGroupTabsCustomizer() {
-        if (!getCurrentUser()) return;
-        let groups = [];
-        try {
-            const data = await globalThis.NyaitterClientInstance.groups.listMine({ limit: 200 });
-            groups = Array.isArray(data?.groups) ? data.groups : [];
-        } catch (_) {}
-        if (!document.getElementById('home-group-tabs-list')) return;
-        const prefs = getSavedHomeGroupTabs();
-        const hidden = new Set(prefs.hidden);
-        homeGroupTabItems = sortHomeGroupsByOrder(groups, prefs.order).map((group) => ({
-            id: String(group.id),
-            name: group.name || t('timeline.untitled_group'),
-            hidden: hidden.has(String(group.id)),
-        }));
-        renderHomeGroupTabsCustomizer();
-    }
-
-    function setupHomeGroupTabsCustomizer() {
-        const list = document.getElementById('home-group-tabs-list');
-        if (!list) return;
-        void loadHomeGroupTabsCustomizer();
-
-        if (list.dataset.dndInitialized) return;
-        list.dataset.dndInitialized = 'true';
-
-        let draggedItem = null;
-
-        list.addEventListener('dragstart', (e) => {
-            const item = e.target.closest('.home-group-tab-item');
-            if (!item) return;
-            draggedItem = item;
-            item.classList.add('dragging');
-            e.dataTransfer.effectAllowed = 'move';
-            e.dataTransfer.setData('text/plain', item.dataset.groupId);
-        });
-
-        list.addEventListener('dragend', () => {
-            if (draggedItem) {
-                draggedItem.classList.remove('dragging');
-                draggedItem = null;
-            }
-            list.classList.remove('drag-over');
-        });
-
-        list.addEventListener('dragover', (e) => {
-            e.preventDefault();
-            e.dataTransfer.dropEffect = 'move';
-            list.classList.add('drag-over');
-            if (!draggedItem) return;
-            const afterElement = getDragAfterElement(list, e.clientY, '.home-group-tab-item');
-            if (afterElement == null) {
-                list.appendChild(draggedItem);
-            } else {
-                list.insertBefore(draggedItem, afterElement);
-            }
-        });
-
-        list.addEventListener('dragleave', (e) => {
-            if (!list.contains(e.relatedTarget)) {
-                list.classList.remove('drag-over');
-            }
-        });
-
-        list.addEventListener('drop', (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            list.classList.remove('drag-over');
-            if (!homeGroupTabItems) return;
-            const order = Array.from(list.querySelectorAll('.home-group-tab-item'))
-                .map((el) => el.dataset.groupId)
-                .filter(Boolean);
-            homeGroupTabItems.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
-            persistHomeGroupTabItems();
-            renderHomeGroupTabsCustomizer();
-        });
-
-        list.addEventListener('click', (e) => {
-            const actionBtn = e.target.closest('[data-group-action]');
-            if (!actionBtn || !homeGroupTabItems) return;
-            const itemEl = actionBtn.closest('.home-group-tab-item');
-            if (!itemEl) return;
-            const index = homeGroupTabItems.findIndex((item) => item.id === itemEl.dataset.groupId);
-            if (index < 0) return;
-            const action = actionBtn.dataset.groupAction;
-            if (action === 'move-up' && index > 0) {
-                [homeGroupTabItems[index - 1], homeGroupTabItems[index]] = [homeGroupTabItems[index], homeGroupTabItems[index - 1]];
-            } else if (action === 'move-down' && index < homeGroupTabItems.length - 1) {
-                [homeGroupTabItems[index + 1], homeGroupTabItems[index]] = [homeGroupTabItems[index], homeGroupTabItems[index + 1]];
-            } else if (action === 'toggle-visibility') {
-                homeGroupTabItems[index].hidden = !homeGroupTabItems[index].hidden;
-            } else {
-                return;
-            }
-            persistHomeGroupTabItems();
-            renderHomeGroupTabsCustomizer();
-        });
-    }
-
-    const SIDE_MENU_ZONES = ['bar', 'more'];
-    let sideMenuOutlet = 'pc';
-
-    function getSideMenuItemDef(key) {
-        return ALL_SIDEBAR_ITEMS.find((item) => item.key === key);
-    }
-
-    function getSideMenuList(container, outlet, zone) {
-        return container.querySelector(
-            `.side-menu-zone[data-outlet="${outlet}"] .side-menu-list[data-zone="${zone}"]`,
-        );
-    }
-
-    function readSideMenuZones(container, outlet) {
-        const readZone = (zone) => {
-            const list = getSideMenuList(container, outlet, zone);
-            if (!list) return [];
-            return [...list.querySelectorAll(':scope > .side-menu-item')]
-                .map((item) => item.dataset.itemKey)
-                .filter(Boolean);
-        };
-        return { bar: readZone('bar'), more: readZone('more') };
-    }
-
-    function createSideMenuItemElement(itemDef, zone = 'bar') {
-        const item = document.createElement('div');
-        item.className = 'side-menu-item nui-list-item';
-        item.draggable = true;
-        item.dataset.itemKey = itemDef.key;
-        item.dataset.zone = zone;
-
-        const rawHash = String(itemDef.hash || '');
-        const hashHint = rawHash ? (rawHash.startsWith('#') ? rawHash : `#${rawHash}`) : '';
-        const zoneAction = zone === 'more'
-            ? `<button type="button" class="side-menu-action-btn side-menu-to-bar-btn nui-button-secondary" data-action="to-bar" title="${t('settings.menu.to_bar_title')}">${t('settings.menu.to_bar')}</button>`
-            : `<button type="button" class="side-menu-action-btn side-menu-to-more-btn nui-button-secondary" data-action="to-more" title="${t('settings.menu.to_more_title')}">${t('settings.menu.to_more')}</button>`;
-
-        // バー側の下限は設けないので、全項目を「その他」に移せる
-        item.innerHTML = `
+        `,n}function Ot(){const s=document.getElementById("home-group-tabs-list");if(s&&(s.innerHTML="",!!N)){if(N.length===0){const n=document.createElement("p");n.className="home-group-tabs-empty nui-help-text",n.textContent=t("settings.home_tabs.groups_empty"),s.appendChild(n);return}N.forEach(n=>s.appendChild(Me(n)))}}function ae(){N&&Os({order:N.map(s=>s.id),hidden:N.filter(s=>s.hidden).map(s=>s.id)})}async function De(){if(!d())return;let s=[];try{const e=await globalThis.NyaitterClientInstance.groups.listMine({limit:200});s=Array.isArray(e?.groups)?e.groups:[]}catch{}if(!document.getElementById("home-group-tabs-list"))return;const n=$s(),a=new Set(n.hidden);N=Cs(s,n.order).map(e=>({id:String(e.id),name:e.name||t("timeline.untitled_group"),hidden:a.has(String(e.id))})),Ot()}function He(){const s=document.getElementById("home-group-tabs-list");if(!s||(De(),s.dataset.dndInitialized))return;s.dataset.dndInitialized="true";let n=null;s.addEventListener("dragstart",a=>{const e=a.target.closest(".home-group-tab-item");e&&(n=e,e.classList.add("dragging"),a.dataTransfer.effectAllowed="move",a.dataTransfer.setData("text/plain",e.dataset.groupId))}),s.addEventListener("dragend",()=>{n&&(n.classList.remove("dragging"),n=null),s.classList.remove("drag-over")}),s.addEventListener("dragover",a=>{if(a.preventDefault(),a.dataTransfer.dropEffect="move",s.classList.add("drag-over"),!n)return;const e=Rt(s,a.clientY,".home-group-tab-item");e==null?s.appendChild(n):s.insertBefore(n,e)}),s.addEventListener("dragleave",a=>{s.contains(a.relatedTarget)||s.classList.remove("drag-over")}),s.addEventListener("drop",a=>{if(a.preventDefault(),a.stopPropagation(),s.classList.remove("drag-over"),!N)return;const e=Array.from(s.querySelectorAll(".home-group-tab-item")).map(i=>i.dataset.groupId).filter(Boolean);N.sort((i,o)=>e.indexOf(i.id)-e.indexOf(o.id)),ae(),Ot()}),s.addEventListener("click",a=>{const e=a.target.closest("[data-group-action]");if(!e||!N)return;const i=e.closest(".home-group-tab-item");if(!i)return;const o=N.findIndex(p=>p.id===i.dataset.groupId);if(o<0)return;const l=e.dataset.groupAction;if(l==="move-up"&&o>0)[N[o-1],N[o]]=[N[o],N[o-1]];else if(l==="move-down"&&o<N.length-1)[N[o+1],N[o]]=[N[o],N[o+1]];else if(l==="toggle-visibility")N[o].hidden=!N[o].hidden;else return;ae(),Ot()})}const qe=["bar","more"];let F="pc";function Ue(s){return Is.find(n=>n.key===s)}function oe(s,n,a){return s.querySelector(`.side-menu-zone[data-outlet="${n}"] .side-menu-list[data-zone="${a}"]`)}function re(s,n){const a=e=>{const i=oe(s,n,e);return i?[...i.querySelectorAll(":scope > .side-menu-item")].map(o=>o.dataset.itemKey).filter(Boolean):[]};return{bar:a("bar"),more:a("more")}}function Pe(s,n="bar"){const a=document.createElement("div");a.className="side-menu-item nui-list-item",a.draggable=!0,a.dataset.itemKey=s.key,a.dataset.zone=n;const e=String(s.hash||""),i=e?e.startsWith("#")?e:`#${e}`:"",o=n==="more"?`<button type="button" class="side-menu-action-btn side-menu-to-bar-btn nui-button-secondary" data-action="to-bar" title="${t("settings.menu.to_bar_title")}">${t("settings.menu.to_bar")}</button>`:`<button type="button" class="side-menu-action-btn side-menu-to-more-btn nui-button-secondary" data-action="to-more" title="${t("settings.menu.to_more_title")}">${t("settings.menu.to_more")}</button>`;return a.innerHTML=`
             <div class="side-menu-item-main">
-                <span class="side-menu-handle" title="${t('settings.menu.drag')}">⠿</span>
-                <span class="side-menu-name nui-list-title">${escapeHTML(itemDef.labelKey ? t(itemDef.labelKey) : itemDef.name)}</span>
-                ${hashHint ? `<span class="side-menu-hash nui-list-meta">${escapeHTML(hashHint)}</span>` : ''}
+                <span class="side-menu-handle" title="${t("settings.menu.drag")}">\u283F</span>
+                <span class="side-menu-name nui-list-title">${z(s.labelKey?t(s.labelKey):s.name)}</span>
+                ${i?`<span class="side-menu-hash nui-list-meta">${z(i)}</span>`:""}
             </div>
             <div class="side-menu-actions nui-actions">
-                <button type="button" class="side-menu-action-btn nui-button-secondary" data-action="move-up" title="${t('settings.menu.up')}">↑</button>
-                <button type="button" class="side-menu-action-btn nui-button-secondary" data-action="move-down" title="${t('settings.menu.down')}">↓</button>
-                ${zoneAction}
+                <button type="button" class="side-menu-action-btn nui-button-secondary" data-action="move-up" title="${t("settings.menu.up")}">\u2191</button>
+                <button type="button" class="side-menu-action-btn nui-button-secondary" data-action="move-down" title="${t("settings.menu.down")}">\u2193</button>
+                ${o}
             </div>
-        `;
-
-        return item;
-    }
-
-    function renderSideMenuCustomizer() {
-        const container = document.querySelector('.side-menu-customizer');
-        if (!container) return;
-
-        const zones = getSavedSideMenu()[sideMenuOutlet];
-
-        SIDE_MENU_ZONES.forEach((zone) => {
-            const list = getSideMenuList(container, sideMenuOutlet, zone);
-            if (!list) return;
-            list.innerHTML = '';
-            zones[zone].forEach((key) => {
-                if (!isSidebarItemAvailable(key)) return;
-                list.appendChild(createSideMenuItemElement(getSideMenuItemDef(key), zone));
-            });
-        });
-    }
-
-    function setupSideMenuCustomizer() {
-        const container = document.querySelector('.side-menu-customizer');
-        if (!container) return;
-        renderSideMenuCustomizer();
-
-        if (container.dataset.dndInitialized) return;
-        container.dataset.dndInitialized = 'true';
-
-        let draggedItem = null;
-
-        const clearDragOver = () => {
-            container.querySelectorAll('.side-menu-list').forEach((list) => list.classList.remove('drag-over'));
-        };
-        const commit = (zones) => {
-            saveSideMenu(sideMenuOutlet, zones);
-            renderSideMenuCustomizer();
-        };
-
-        container.addEventListener('dragstart', (e) => {
-            const item = e.target.closest('.side-menu-item');
-            if (!item) return;
-            draggedItem = item;
-            item.classList.add('dragging');
-            e.dataTransfer.effectAllowed = 'move';
-            e.dataTransfer.setData('text/plain', item.dataset.itemKey);
-        });
-
-        container.addEventListener('dragend', () => {
-            if (draggedItem) {
-                draggedItem.classList.remove('dragging');
-                draggedItem = null;
-            }
-            clearDragOver();
-            // ドロップを放棄するとDOMだけ並びが変わる。保存済みモデルから描き直す
-            renderSideMenuCustomizer();
-        });
-
-        container.addEventListener('dragover', (e) => {
-            e.preventDefault();
-            const list = e.target.closest('.side-menu-list');
-            if (!list) return;
-            e.dataTransfer.dropEffect = 'move';
-            clearDragOver();
-            list.classList.add('drag-over');
-
-            const afterElement = getDragAfterElement(list, e.clientY, '.side-menu-item');
-            if (draggedItem) {
-                if (afterElement == null) {
-                    list.appendChild(draggedItem);
-                } else {
-                    list.insertBefore(draggedItem, afterElement);
-                }
-            }
-        });
-
-        container.addEventListener('dragleave', (e) => {
-            const list = e.target.closest('.side-menu-list');
-            if (list && !list.contains(e.relatedTarget)) {
-                list.classList.remove('drag-over');
-            }
-        });
-
-        container.addEventListener('drop', (e) => {
-            e.preventDefault();
-            clearDragOver();
-            // ドラッグ中にDOMが移動済みなので、現在の並びを読み取って保存する。
-            commit(readSideMenuZones(container, sideMenuOutlet));
-        });
-
-        container.addEventListener('click', (e) => {
-            const actionBtn = e.target.closest('[data-action]');
-            if (!actionBtn || actionBtn.disabled) return;
-            const item = actionBtn.closest('.side-menu-item');
-            if (!item) return;
-            const itemKey = item.dataset.itemKey;
-            if (!itemKey) return;
-            const action = actionBtn.dataset.action;
-
-            const zones = readSideMenuZones(container, sideMenuOutlet);
-            const fromZone = item.closest('.side-menu-list')?.dataset.zone === 'more' ? 'more' : 'bar';
-            const keys = zones[fromZone];
-            const index = keys.indexOf(itemKey);
-            if (index < 0) return;
-
-            if (action === 'move-up' || action === 'move-down') {
-                const target = action === 'move-up' ? index - 1 : index + 1;
-                if (target < 0 || target >= keys.length) return;
-                keys[target] = keys.splice(index, 1, keys[target])[0];
-            } else if (action === 'to-more' || action === 'to-bar') {
-                const toZone = action === 'to-bar' ? 'bar' : 'more';
-                keys.splice(index, 1);
-                zones[toZone].push(itemKey);
-            } else {
-                return;
-            }
-
-            commit(zones);
-        });
-
-        const tabButtons = [...document.querySelectorAll('.side-menu-outlet-tab')];
-        const zoneElements = [...document.querySelectorAll('.side-menu-zone')];
-        const activateOutlet = (outlet) => {
-            sideMenuOutlet = outlet === 'mobile' ? 'mobile' : 'pc';
-            tabButtons.forEach((tab) => {
-                const active = tab.dataset.outlet === sideMenuOutlet;
-                tab.setAttribute('aria-selected', active ? 'true' : 'false');
-                tab.tabIndex = active ? 0 : -1;
-            });
-            zoneElements.forEach((zone) => {
-                zone.hidden = zone.dataset.outlet !== sideMenuOutlet;
-            });
-            renderSideMenuCustomizer();
-        };
-        tabButtons.forEach((tab) => {
-            tab.addEventListener('click', () => activateOutlet(tab.dataset.outlet));
-        });
-
-        const resetBtn = document.getElementById('side-menu-reset-btn');
-        if (resetBtn) {
-            resetBtn.addEventListener('click', () => {
-                commit(DEFAULT_SIDEBAR[sideMenuOutlet]);
-            });
-        }
-    }
-
-    const selectSettingsGroup = (group) => {
-        const resolved = group === 'connection' ? 'usage' : group;
-        const isCategory = Boolean(SETTINGS_CATEGORY_DETAILS[resolved]);
-        const activeGroup = (SETTINGS_GROUP_DETAILS[resolved] || isCategory) ? resolved : 'overview';
-        const details = SETTINGS_GROUP_DETAILS[activeGroup] || SETTINGS_CATEGORY_DETAILS[activeGroup];
-        const title = document.getElementById('settings-group-title');
-        const description = document.getElementById('settings-group-description');
-        if (title) {
-            title.textContent = details.title;
-            if (activeGroup === 'status' || activeGroup === 'client') {
-                const icon = document.createElement('span');
-                icon.className = 'settings-category-icon settings-heading-icon nui-icon';
-                icon.setAttribute('aria-hidden', 'true');
-                icon.innerHTML = ICONS[activeGroup];
-                title.prepend(icon);
-            }
-        }
-        if (description) description.textContent = details.description;
-        const backButton = document.getElementById('settings-back-btn');
-        if (backButton) backButton.hidden = activeGroup === 'overview';
-        syncSettingsMenu(document, activeGroup);
-
-        document.querySelectorAll('.settings-group-button').forEach((button) => {
-            const active = button.dataset.settingsGroup === activeGroup;
-            button.classList.toggle('active', active);
-            if (active) button.setAttribute('aria-current', 'page');
-            else button.removeAttribute('aria-current');
-        });
-        document.querySelectorAll('.settings-group-panel').forEach((panel) => {
-            panel.hidden = panel.dataset.settingsPanel !== activeGroup;
-        });
-        if (activeGroup === 'home') {
-            setupHomeTabsCustomizer();
-        }
-        if (activeGroup === 'menu') {
-            setupSideMenuCustomizer();
-        }
-        if (activeGroup === 'sessions') {
-            void loadLoginSecuritySessions();
-            void loadBlockedLoginIps();
-        }
-        if (activeGroup === 'login') {
-            void loadAuthProvidersSettings();
-        }
-        if (activeGroup === 'notifications') void loadPushSettingsState();
-        if (activeGroup === 'storage') void loadUserStorage();
-        if (activeGroup === 'apps') void loadAuthorizedApps();
-        if (activeGroup === 'api') void loadUserBotTokens();
-        if (activeGroup === 'imposter') void loadImposters();
-        if (activeGroup === 'resources') renderResourceLinks();
-        if (activeGroup === 'client') void loadClientSettings();
-        if (activeGroup === 'status') {
-            void loadSettingsStatus();
-            void loadSettingsDisplayRanks();
-        }
-    };
-
-    const dangerZone = document.querySelector('.settings-danger-zone');
-    if (dangerZone) {
-        const isImposter = Boolean(getCurrentUser()?.is_imposter);
-        let dangerZoneHTML = `
-            ${isImposter ? '' : `
+        `,a}function _t(){const s=document.querySelector(".side-menu-customizer");if(!s)return;const n=ke()[F];qe.forEach(a=>{const e=oe(s,F,a);e&&(e.innerHTML="",n[a].forEach(i=>{Ns(i)&&e.appendChild(Pe(Ue(i),a))}))})}function Re(){const s=document.querySelector(".side-menu-customizer");if(!s||(_t(),s.dataset.dndInitialized))return;s.dataset.dndInitialized="true";let n=null;const a=()=>{s.querySelectorAll(".side-menu-list").forEach(r=>r.classList.remove("drag-over"))},e=r=>{Ks(F,r),_t()};s.addEventListener("dragstart",r=>{const c=r.target.closest(".side-menu-item");c&&(n=c,c.classList.add("dragging"),r.dataTransfer.effectAllowed="move",r.dataTransfer.setData("text/plain",c.dataset.itemKey))}),s.addEventListener("dragend",()=>{n&&(n.classList.remove("dragging"),n=null),a(),_t()}),s.addEventListener("dragover",r=>{r.preventDefault();const c=r.target.closest(".side-menu-list");if(!c)return;r.dataTransfer.dropEffect="move",a(),c.classList.add("drag-over");const u=Rt(c,r.clientY,".side-menu-item");n&&(u==null?c.appendChild(n):c.insertBefore(n,u))}),s.addEventListener("dragleave",r=>{const c=r.target.closest(".side-menu-list");c&&!c.contains(r.relatedTarget)&&c.classList.remove("drag-over")}),s.addEventListener("drop",r=>{r.preventDefault(),a(),e(re(s,F))}),s.addEventListener("click",r=>{const c=r.target.closest("[data-action]");if(!c||c.disabled)return;const u=c.closest(".side-menu-item");if(!u)return;const f=u.dataset.itemKey;if(!f)return;const g=c.dataset.action,h=re(s,F),C=u.closest(".side-menu-list")?.dataset.zone==="more"?"more":"bar",B=h[C],L=B.indexOf(f);if(!(L<0)){if(g==="move-up"||g==="move-down"){const $=g==="move-up"?L-1:L+1;if($<0||$>=B.length)return;B[$]=B.splice(L,1,B[$])[0]}else if(g==="to-more"||g==="to-bar"){const $=g==="to-bar"?"bar":"more";B.splice(L,1),h[$].push(f)}else return;e(h)}});const i=[...document.querySelectorAll(".side-menu-outlet-tab")],o=[...document.querySelectorAll(".side-menu-zone")],l=r=>{F=r==="mobile"?"mobile":"pc",i.forEach(c=>{const u=c.dataset.outlet===F;c.setAttribute("aria-selected",u?"true":"false"),c.tabIndex=u?0:-1}),o.forEach(c=>{c.hidden=c.dataset.outlet!==F}),_t()};i.forEach(r=>{r.addEventListener("click",()=>l(r.dataset.outlet))});const p=document.getElementById("side-menu-reset-btn");p&&p.addEventListener("click",()=>{e(xe[F])})}const le=s=>{const n=s==="connection"?"usage":s,a=!!ve[n],e=fe[n]||a?n:"overview",i=fe[e]||ve[e],o=document.getElementById("settings-group-title"),l=document.getElementById("settings-group-description");if(o&&(o.textContent=i.title,e==="status"||e==="client")){const r=document.createElement("span");r.className="settings-category-icon settings-heading-icon nui-icon",r.setAttribute("aria-hidden","true"),r.innerHTML=de[e],o.prepend(r)}l&&(l.textContent=i.description);const p=document.getElementById("settings-back-btn");p&&(p.hidden=e==="overview"),_s(document,e),document.querySelectorAll(".settings-group-button").forEach(r=>{const c=r.dataset.settingsGroup===e;r.classList.toggle("active",c),c?r.setAttribute("aria-current","page"):r.removeAttribute("aria-current")}),document.querySelectorAll(".settings-group-panel").forEach(r=>{r.hidden=r.dataset.settingsPanel!==e}),e==="home"&&ze(),e==="menu"&&Re(),e==="sessions"&&(Tt(),At()),e==="login"&&ft(),e==="notifications"&&ss(),e==="storage"&&Pt(),e==="apps"&&Dt(),e==="api"&&Mt(),e==="imposter"&&tt(),e==="resources"&&Ae(),e==="client"&&qs(),e==="status"&&(Oe(),Ke())},ce=document.querySelector(".settings-danger-zone");if(ce){const s=!!d()?.is_imposter;let n=`
+            ${s?"":`
                 <section class="nui-section settings-account-delete" aria-labelledby="settings-account-delete-title">
-                    <h4 class="nui-section-title" id="settings-account-delete-title">${t('settings.account.destroy_title')}</h4>
-                    <p class="settings-help-text nui-help-text">${t('settings.account.destroy_confirm')}</p>
-                    <button type="button" id="settings-delete-account-btn" class="settings-danger-button nui-button-danger">${t('settings.account.destroy')}</button>
+                    <h4 class="nui-section-title" id="settings-account-delete-title">${t("settings.account.destroy_title")}</h4>
+                    <p class="settings-help-text nui-help-text">${t("settings.account.destroy_confirm")}</p>
+                    <button type="button" id="settings-delete-account-btn" class="settings-danger-button nui-button-danger">${t("settings.account.destroy")}</button>
                 </section>
             `}
-            <button type="button" id="settings-account-switcher-btn" class="nui-button-secondary">${t('settings.account.switch')}</button>
-            ${isImposter ? '' : '<button type="button" id="settings-logout-btn" class="nui-button-secondary">' + t('settings.account.logout') + '</button>'}
-        `;
-        if (getCurrentUser().admin) {
-            dangerZoneHTML += `<a href="#admin/logs" id="settings-showlog-btn" class="nui-link" style="display:block;margin-top:0.5rem;">${t('settings.apps.scope.access_log')}</a>`;
-        }
-        dangerZone.innerHTML = dangerZoneHTML;
-    }
-
-    const settingsRoot = document.getElementById('settings-screen');
-    rebuildSettings(settingsRoot);
-    const loadSettingsStatus = bindSettingsStatus(settingsRoot, settingsScreenContext);
-    const loadSettingsDisplayRanks = bindSettingsDisplayRanks(settingsRoot, settingsScreenContext, () => requestSettingsSave(document.getElementById('settings-form')));
-    bindSettingsProfileEditor(settingsRoot, () => requestSettingsSave(document.getElementById('settings-form')));
-    bindSettingsHandleEditor(settingsRoot, () => requestSettingsSave(document.getElementById('settings-form')));
-    const stopUsageUpdates = bindSettingsNetworkUsage(settingsRoot);
-    settingsScreenContext?.addCleanup(stopUsageUpdates);
-    bindSettingsDiscovery(settingsRoot, selectSettingsGroup, () => requestSettingsSave(document.getElementById('settings-form')));
-    selectSettingsGroup(initialGroup);
-
-    // Profile icons & header
-    const iconInput = document.getElementById('setting-icon-input');
-    const iconPreview = document.getElementById('setting-icon-preview');
-    iconPreview?.addEventListener('click', () => iconInput?.click());
-    iconInput?.addEventListener('change', (e) => {
-        const file = e.target.files[0];
-        if (!file || !file.type.startsWith('image/')) return;
-        setResetIconToDefault(false);
-        const reader = new FileReader();
-        reader.onload = (event) => {
-            const img = new Image();
-            img.onload = () => {
-                const MAX_DIMENSION = 300;
-                let { width, height } = img;
-                if (width > MAX_DIMENSION || height > MAX_DIMENSION) {
-                    if (width > height) {
-                        height = Math.round((height * MAX_DIMENSION) / width);
-                        width = MAX_DIMENSION;
-                    } else {
-                        width = Math.round((width * MAX_DIMENSION) / height);
-                        height = MAX_DIMENSION;
-                    }
-                }
-                const canvas = document.createElement('canvas');
-                canvas.width = width;
-                canvas.height = height;
-                const ctx = canvas.getContext('2d');
-                ctx.drawImage(img, 0, 0, width, height);
-                setNewIconDataUrl(canvas.toDataURL(file.type));
-                if (iconPreview) iconPreview.src = getNewIconDataUrl();
-                requestSettingsSave(document.getElementById('settings-form'));
-            };
-            img.src = event.target.result;
-        };
-        reader.readAsDataURL(file);
-    });
-
-    document.getElementById('reset-icon-btn')?.addEventListener('click', () => {
-        setResetIconToDefault(true);
-        setNewIconDataUrl(null);
-        if (iconInput) iconInput.value = '';
-        if (iconPreview) iconPreview.src = getUserIconUrl({ id: getCurrentUser()?.id });
-        requestSettingsSave(document.getElementById('settings-form'));
-    });
-
-    const headerInput = document.getElementById('setting-header-input');
-    const headerPreview = document.getElementById('setting-header-preview');
-    headerPreview?.addEventListener('click', () => headerInput?.click());
-    headerInput?.addEventListener('change', (e) => {
-        const file = e.target.files[0];
-        if (!file || !file.type.startsWith('image/')) return;
-        setResetHeaderToDefault(false);
-        const reader = new FileReader();
-        reader.onload = (event) => {
-            const img = new Image();
-            img.onload = () => {
-                const maxWidth = 1500;
-                const maxHeight = 600;
-                const scale = Math.min(1, maxWidth / img.width, maxHeight / img.height);
-                const width = Math.max(1, Math.round(img.width * scale));
-                const height = Math.max(1, Math.round(img.height * scale));
-                const canvas = document.createElement('canvas');
-                canvas.width = width;
-                canvas.height = height;
-                const ctx = canvas.getContext('2d');
-                ctx.drawImage(img, 0, 0, width, height);
-                setNewHeaderDataUrl(canvas.toDataURL(file.type));
-                if (headerPreview) {
-                    const previewImage = document.createElement('img');
-                    previewImage.src = getNewHeaderDataUrl();
-                    previewImage.alt = 'header image preview';
-                    headerPreview.replaceChildren(previewImage);
-                    headerPreview.classList.remove('is-empty');
-                }
-                requestSettingsSave(document.getElementById('settings-form'));
-            };
-            img.src = event.target.result;
-        };
-        reader.readAsDataURL(file);
-    });
-
-    document.getElementById('reset-header-btn')?.addEventListener('click', () => {
-        setResetHeaderToDefault(true);
-        setNewHeaderDataUrl(null);
-        if (headerInput) headerInput.value = '';
-        if (headerPreview) {
-            headerPreview.replaceChildren();
-            headerPreview.classList.add('is-empty');
-        }
-        requestSettingsSave(document.getElementById('settings-form'));
-    });
-
-    applyServerInputLimits(document.getElementById('settings-screen'));
-    const settingsForm = document.getElementById('settings-form');
-    settingsForm?.addEventListener('submit', (e) => e.preventDefault());
-    let settingsChangeDebouncetimer;
-    settingsScreenContext?.addCleanup(() => {
-        if (settingsChangeDebouncetimer) clearTimeout(settingsChangeDebouncetimer);
-    });
-    settingsForm?.querySelectorAll('select, input[type="checkbox"]').forEach((control) => {
-        control.addEventListener('change', async () => {
-            if (control.dataset.imposterControl === 'true') return;
-            if (control.id === 'setting-language') {
-                if (await setLanguage(control.value)) window.location.reload();
-                else control.value = getLanguage();
-                return;
-            }
-            if (control.id === 'setting-theme') applyInterfaceTheme(control.value);
-            if (control.id === 'setting-data-saver') applyDataSaverButtonState(control.checked);
-            if (control.id === 'setting-show-ranks') {
-                document.dispatchEvent(new CustomEvent('rank-display-preference-change', {
-                    detail: { enabled: control.checked },
-                }));
-            }
-            if (control.id === 'setting-ip-trust-enabled' && control.checked) {
-                const { error } = await globalThis.NyaitterClientInstance.auth.trustCurrentIp().then(
-                    () => ({ error: null }),
-                    (error) => ({ error }),
-                );
-                if (error) {
-                    control.checked = false;
-                    showAppAlert(t('settings.security.trust_failed'));
-                }
-            }
-            clearTimeout(settingsChangeDebouncetimer);
-            settingsChangeDebouncetimer = setTimeout(() => requestSettingsSave(settingsForm), 400);
-        });
-    });
-    settingsForm?.querySelectorAll('input[type="text"], input[type="number"], textarea').forEach((control) => {
-        // 1文字入力するごとに保存すると自動保存が連打され、保存 API の
-        // レート制限に達してしまう。入力の確定時（blur / Enter による blur）
-        // にのみ保存する。
-        control.addEventListener('blur', () => {
-            clearTimeout(settingsChangeDebouncetimer);
-            requestSettingsSave(settingsForm);
-        });
-    });
-    settingsForm?.addEventListener('keydown', (event) => {
-        if (event.key === 'Enter' && event.target.matches('input[type="text"], input[type="number"]')) {
-            event.preventDefault();
-            event.target.blur();
-        }
-    });
-
-    document.getElementById('push-notification-action')?.addEventListener('click', togglePushSubscription);
-    document.getElementById('settings-account-switcher-btn')?.addEventListener('click', openAccountSwitcherModal);
-    document.getElementById('settings-logout-btn')?.addEventListener('click', handleLogout);
-
-    document.getElementById('settings-delete-account-btn')?.addEventListener('click', async (event) => {
-        const button = event.currentTarget;
-        if (!(await showAppConfirm(t('settings.account.delete_confirm')))) return;
-        button.disabled = true;
-
-        const { data: prepared, error: prepareError } = await globalThis.NyaitterClientInstance.users.prepareAccountDeletion().then(
-            (data) => ({ data, error: null }),
-            (error) => ({ data: null, error }),
-        );
-        if (prepareError || !prepared?.confirmation_token) {
-            button.disabled = false;
-            showAppAlert(prepareError?.message || t('settings.account.delete_start_failed'));
-            return;
-        }
-        if (!(await showAppConfirm(t('settings.account.delete_final_confirm')))) {
-            button.disabled = false;
-            return;
-        }
-        const { error } = await globalThis.NyaitterClientInstance.users.deleteAccount(prepared.confirmation_token).then(
-            () => ({ error: null }),
-            (error) => ({ error }),
-        );
-        if (error) {
-            button.disabled = false;
-            showAppAlert(error.message || t('settings.account.delete_failed'));
-            return;
-        }
-        await globalThis.NyaitterClientInstance.auth.logout().catch(() => {});
-        setCurrentUser(null);
-        unsubscribeFromChanges();
-        window.location.hash = '#';
-        await router();
-    });
-
-    applyDataSaverButtonState();
-    showLoading(false);
-}
-
-const renderSettingsScreen = showSettingsScreen;
-
-/**
- * Settings screen controller boundary.
- *
- * Owns the settings route and its public hash URLs; feature sections live in
- * separate modules and are wired in from here.
- */
-
-
-export async function mountSettingsScreen(showScreenFn, context = {}) {
-    return renderSettingsScreen({ group: context.group }, showScreenFn, context);
-}
+            <button type="button" id="settings-account-switcher-btn" class="nui-button-secondary">${t("settings.account.switch")}</button>
+            ${s?"":'<button type="button" id="settings-logout-btn" class="nui-button-secondary">'+t("settings.account.logout")+"</button>"}
+        `;d().admin&&(n+=`<a href="#admin/logs" id="settings-showlog-btn" class="nui-link" style="display:block;margin-top:0.5rem;">${t("settings.apps.scope.access_log")}</a>`),ce.innerHTML=n}const W=document.getElementById("settings-screen");fs(W);const Oe=Es(W,m),Ke=xs(W,m,()=>A(document.getElementById("settings-form")));ws(W,()=>A(document.getElementById("settings-form"))),ks(W,()=>A(document.getElementById("settings-form")));const je=ys(W);m?.addCleanup(je),vs(W,le,()=>A(document.getElementById("settings-form"))),le(b);const Et=document.getElementById("setting-icon-input"),pt=document.getElementById("setting-icon-preview");pt?.addEventListener("click",()=>Et?.click()),Et?.addEventListener("change",s=>{const n=s.target.files[0];if(!n||!n.type.startsWith("image/"))return;$t(!1);const a=new FileReader;a.onload=e=>{const i=new Image;i.onload=()=>{let{width:l,height:p}=i;(l>300||p>300)&&(l>p?(p=Math.round(p*300/l),l=300):(l=Math.round(l*300/p),p=300));const r=document.createElement("canvas");r.width=l,r.height=p,r.getContext("2d").drawImage(i,0,0,l,p),wt(r.toDataURL(n.type)),pt&&(pt.src=jt()),A(document.getElementById("settings-form"))},i.src=e.target.result},a.readAsDataURL(n)}),document.getElementById("reset-icon-btn")?.addEventListener("click",()=>{$t(!0),wt(null),Et&&(Et.value=""),pt&&(pt.src=$e({id:d()?.id})),A(document.getElementById("settings-form"))});const xt=document.getElementById("setting-header-input"),Y=document.getElementById("setting-header-preview");Y?.addEventListener("click",()=>xt?.click()),xt?.addEventListener("change",s=>{const n=s.target.files[0];if(!n||!n.type.startsWith("image/"))return;It(!1);const a=new FileReader;a.onload=e=>{const i=new Image;i.onload=()=>{const p=Math.min(1,1500/i.width,600/i.height),r=Math.max(1,Math.round(i.width*p)),c=Math.max(1,Math.round(i.height*p)),u=document.createElement("canvas");if(u.width=r,u.height=c,u.getContext("2d").drawImage(i,0,0,r,c),Ct(u.toDataURL(n.type)),Y){const g=document.createElement("img");g.src=Ft(),g.alt="header image preview",Y.replaceChildren(g),Y.classList.remove("is-empty")}A(document.getElementById("settings-form"))},i.src=e.target.result},a.readAsDataURL(n)}),document.getElementById("reset-header-btn")?.addEventListener("click",()=>{It(!0),Ct(null),xt&&(xt.value=""),Y&&(Y.replaceChildren(),Y.classList.add("is-empty")),A(document.getElementById("settings-form"))}),Ds(document.getElementById("settings-screen"));const et=document.getElementById("settings-form");et?.addEventListener("submit",s=>s.preventDefault());let gt;m?.addCleanup(()=>{gt&&clearTimeout(gt)}),et?.querySelectorAll('select, input[type="checkbox"]').forEach(s=>{s.addEventListener("change",async()=>{if(s.dataset.imposterControl!=="true"){if(s.id==="setting-language"){await bs(s.value)?window.location.reload():s.value=ye();return}if(s.id==="setting-theme"&&pe(s.value),s.id==="setting-data-saver"&&Vt(s.checked),s.id==="setting-show-ranks"&&document.dispatchEvent(new CustomEvent("rank-display-preference-change",{detail:{enabled:s.checked}})),s.id==="setting-ip-trust-enabled"&&s.checked){const{error:n}=await globalThis.NyaitterClientInstance.auth.trustCurrentIp().then(()=>({error:null}),a=>({error:a}));n&&(s.checked=!1,I(t("settings.security.trust_failed")))}clearTimeout(gt),gt=setTimeout(()=>A(et),400)}})}),et?.querySelectorAll('input[type="text"], input[type="number"], textarea').forEach(s=>{s.addEventListener("blur",()=>{clearTimeout(gt),A(et)})}),et?.addEventListener("keydown",s=>{s.key==="Enter"&&s.target.matches('input[type="text"], input[type="number"]')&&(s.preventDefault(),s.target.blur())}),document.getElementById("push-notification-action")?.addEventListener("click",es),document.getElementById("settings-account-switcher-btn")?.addEventListener("click",is),document.getElementById("settings-logout-btn")?.addEventListener("click",as),document.getElementById("settings-delete-account-btn")?.addEventListener("click",async s=>{const n=s.currentTarget;if(!await R(t("settings.account.delete_confirm")))return;n.disabled=!0;const{data:a,error:e}=await globalThis.NyaitterClientInstance.users.prepareAccountDeletion().then(o=>({data:o,error:null}),o=>({data:null,error:o}));if(e||!a?.confirmation_token){n.disabled=!1,I(e?.message||t("settings.account.delete_start_failed"));return}if(!await R(t("settings.account.delete_final_confirm"))){n.disabled=!1;return}const{error:i}=await globalThis.NyaitterClientInstance.users.deleteAccount(a.confirmation_token).then(()=>({error:null}),o=>({error:o}));if(i){n.disabled=!1,I(i.message||t("settings.account.delete_failed"));return}await globalThis.NyaitterClientInstance.auth.logout().catch(()=>{}),kt(null),Xt(),window.location.hash="#",await cs()}),Vt(),te(!1)}const Gs=Fs;async function wn(b,E={}){return Gs({group:E.group},b,E)}export{Ie as imageDataUrlToFile,wn as mountSettingsScreen,A as requestSettingsSave,Os as saveHomeGroupTabs,st as saveHomeTabs,js as saveSettings,Ks as saveSideMenu,Fs as showSettingsScreen};
