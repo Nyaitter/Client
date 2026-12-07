@@ -67,6 +67,10 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
     contentDiv.innerHTML = '<div class="spinner"></div>';
 
     try {
+        // 引用数の取得はスレッド取得と並行して始め、ヘッダー判定までに間に合わせる。
+        const activitySummaryPromise = globalThis.NyaitterClientInstance.posts.getActivity(normalizedPostId)
+            .catch(() => null);
+
         let threadPayload = forceRefresh ? null : getScreenDataCache(postDetailCacheKey);
         let threadError = null;
         if (!threadPayload) {
@@ -208,12 +212,14 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
         contentDiv.appendChild(tabBar);
 
         // ヘッダーは、並び替えが意味を持つ返信数があり、引用があるときだけ出す。
+        // 引用数が分かるまでは引用ボタンとヘッダー行を出さない。
         let detailReplyCount = Number(mainPost?.reply_count);
         if (!Number.isFinite(detailReplyCount) || detailReplyCount < 0) detailReplyCount = 0;
         let detailQuoteCount = null;
+        let quoteCountPending = true;
         const updateTabBarVisibility = () => {
             const showModeButton = detailReplyCount > 1;
-            const showQuotesButton = detailQuoteCount === null || detailQuoteCount > 0;
+            const showQuotesButton = !quoteCountPending && (detailQuoteCount === null || detailQuoteCount > 0);
             modeButton.classList.toggle('hidden', !showModeButton);
             quotesButton.classList.toggle('hidden', !showQuotesButton);
             tabBar.classList.toggle('hidden', !showModeButton && !showQuotesButton);
@@ -234,13 +240,15 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             detailQuoteCount = Math.max(0, quotes);
             updateTabBarVisibility();
         };
-        globalThis.NyaitterClientInstance.posts.getActivity(normalizedPostId)
-            .then((summary) => {
-                if (!summary) return;
+        activitySummaryPromise.then((summary) => {
+            if (summary) {
                 setScreenDataCache(activitySummaryCacheKey, summary);
                 applyActivitySummary(summary);
-            })
-            .catch(() => {});
+            }
+            // 取得できなかったときは引用ボタンを出したままにする。
+            quoteCountPending = false;
+            updateTabBarVisibility();
+        });
 
         // ── 返信ツリーの索引（スレッドの全返信から子孫を引けるようにする） ──
         const threadRepliesById = new Map();
