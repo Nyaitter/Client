@@ -1,147 +1,49 @@
-import { t } from '../modules/i18n.js';
-import { DOM } from '../dom.js';
-import { ICONS } from '../icons.js';
-import { escapeHTML, getSafeConfiguredFileUrl, showLoading } from '../utils/helpers.js';
-import { showScreenCompat } from '../screenManager.js';
-
-let cachedDocuments = null;
-let activeCategory = 'all';
-let currentSearchQuery = '';
-
-function getDocumentIcon(iconName) {
-    return ICONS[iconName] || ICONS.book || '';
-}
-
-function renderPortalList(documents) {
-    const listContainer = document.getElementById('docs-portal-list');
-    if (!listContainer) return;
-
-    const query = currentSearchQuery.trim().toLowerCase();
-    const filtered = (documents || []).filter((doc) => {
-        if (activeCategory !== 'all' && doc.category !== activeCategory) return false;
-        if (!query) return true;
-        return (
-            (doc.title && doc.title.toLowerCase().includes(query)) ||
-            (doc.description && doc.description.toLowerCase().includes(query))
-        );
-    });
-
-    if (filtered.length === 0) {
-        listContainer.innerHTML = `
+import{t as r}from"../modules/i18n.js";import{DOM as g}from"../dom.js";import{ICONS as o}from"../icons.js";import{escapeHTML as a,getSafeConfiguredFileUrl as y,showLoading as f}from"../utils/helpers.js";import{showScreenCompat as h}from"../screenManager.js";let n=null,d="all",p="";function b(l){return o[l]||o.book||""}function u(l){const e=document.getElementById("docs-portal-list");if(!e)return;const s=p.trim().toLowerCase(),c=(l||[]).filter(t=>d!=="all"&&t.category!==d?!1:s?t.title&&t.title.toLowerCase().includes(s)||t.description&&t.description.toLowerCase().includes(s):!0);if(c.length===0){e.innerHTML=`
             <div class="docs-empty nui-empty-text">
-                <p>${t('docsportal.no_documents')}</p>
+                <p>${r("docsportal.no_documents")}</p>
             </div>
-        `;
-        return;
-    }
-
-    listContainer.innerHTML = filtered.map((doc) => {
-        const rawUrl = typeof doc.url === 'string' ? doc.url.trim() : '';
-        const safeUrl = /^#[^\u0000-\u001F\u007F"'<>]+$/.test(rawUrl)
-            ? rawUrl
-            : (getSafeConfiguredFileUrl(rawUrl) || '#');
-        const isExternal = /^https?:\/\//i.test(safeUrl);
-        return `
-        <a href="${escapeHTML(safeUrl)}" class="docs-portal-item nui-list-item nui-list-link" ${isExternal ? 'target="_blank" rel="noopener noreferrer"' : ''}>
+        `;return}e.innerHTML=c.map(t=>{const i=typeof t.url=="string"?t.url.trim():"",m=/^#[^\u0000-\u001F\u007F"'<>]+$/.test(i)?i:y(i)||"#",v=/^https?:\/\//i.test(m);return`
+        <a href="${a(m)}" class="docs-portal-item nui-list-item nui-list-link" ${v?'target="_blank" rel="noopener noreferrer"':""}>
             <div class="docs-portal-item-icon">
-                ${getDocumentIcon(doc.icon)}
+                ${b(t.icon)}
             </div>
             <div class="docs-portal-item-main nui-list-copy">
                 <div class="docs-portal-item-header">
-                    <h4 class="docs-portal-item-title nui-list-title">${escapeHTML(doc.title)}</h4>
+                    <h4 class="docs-portal-item-title nui-list-title">${a(t.title)}</h4>
                 </div>
-                <p class="docs-portal-item-desc nui-list-meta">${escapeHTML(doc.description || '')}</p>
+                <p class="docs-portal-item-desc nui-list-meta">${a(t.description||"")}</p>
             </div>
             <div class="docs-portal-item-arrow">
-                ${isExternal ? ICONS.external_link : (ICONS.chevron_down ? `<span style="transform: rotate(-90deg); display:inline-flex;">${ICONS.chevron_down}</span>` : '→')}
+                ${v?o.external_link:o.chevron_down?`<span style="transform: rotate(-90deg); display:inline-flex;">${o.chevron_down}</span>`:"\u2192"}
             </div>
         </a>
-    `;
-    }).join('');
-}
-
-export async function showDocsPortalScreen(showScreenFn) {
-    DOM.pageHeaderMain.innerHTML = `
+    `}).join("")}async function _(l){g.pageHeaderMain.innerHTML=`
         <div style="display: flex; align-items: center; gap: 0.8rem;">
-            <button type="button" class="back-button" onclick="history.back()" title="${t('admin.back_label')}" style="border:none; background:none; cursor:pointer; color:var(--text-color); display:flex; align-items:center; justify-content:center; padding:0.4rem; border-radius:50%;">
-                ${ICONS.back}
+            <button type="button" class="back-button" onclick="history.back()" title="${r("admin.back_label")}" style="border:none; background:none; cursor:pointer; color:var(--text-color); display:flex; align-items:center; justify-content:center; padding:0.4rem; border-radius:50%;">
+                ${o.back}
             </button>
-            <h2 style="margin: 0; font-size: 1.25rem;">${t('docsportal.title')}</h2>
+            <h2 style="margin: 0; font-size: 1.25rem;">${r("docsportal.title")}</h2>
         </div>
-    `;
-
-    showScreenCompat('docs-portal-screen', showScreenFn);
-
-    const contentDiv = document.getElementById('docs-portal-content');
-    if (!contentDiv) return;
-
-    contentDiv.innerHTML = '<div class="spinner" style="margin: 3rem auto;"></div>';
-    showLoading(true);
-
-    try {
-        if (!cachedDocuments) {
-            const res = await globalThis.NyaitterClientInstance.system.getDocsResponse();
-            if (!res.ok) {
-                throw new Error(`HTTP ${res.status}`);
-            }
-            const data = await res.json();
-            cachedDocuments = data.documents || [];
-        }
-
-        const categories = [
-            { id: 'all', label: t('timeline.tab.all') },
-            ...[...new Set(cachedDocuments.map((d) => d.category).filter(Boolean))].map((cat) => ({
-                id: cat,
-                label: cat === 'developer' ? t('docsportal.cat_developer') : cat === 'guidelines' ? t('docsportal.cat_guidelines') : cat,
-            })),
-        ];
-
-        contentDiv.innerHTML = `
+    `,h("docs-portal-screen",l);const e=document.getElementById("docs-portal-content");if(e){e.innerHTML='<div class="spinner" style="margin: 3rem auto;"></div>',f(!0);try{if(!n){const t=await globalThis.NyaitterClientInstance.system.getDocsResponse();if(!t.ok)throw new Error(`HTTP ${t.status}`);n=(await t.json()).documents||[]}const s=[{id:"all",label:r("timeline.tab.all")},...[...new Set(n.map(t=>t.category).filter(Boolean))].map(t=>({id:t,label:t==="developer"?r("docsportal.cat_developer"):t==="guidelines"?r("docsportal.cat_guidelines"):t}))];e.innerHTML=`
             <div class="docs-controls">
                 <div class="docs-search-wrapper">
-                    <span class="docs-search-icon">${ICONS.search}</span>
-                    <input type="search" id="docs-portal-search-input" class="docs-search-input" placeholder="${t('settings.account.search_button')}" value="${escapeHTML(currentSearchQuery)}" />
+                    <span class="docs-search-icon">${o.search}</span>
+                    <input type="search" id="docs-portal-search-input" class="docs-search-input" placeholder="${r("settings.account.search_button")}" value="${a(p)}" />
                 </div>
-                ${categories.length > 2 ? `
+                ${s.length>2?`
                     <div class="docs-category-tags" role="tablist">
-                        ${categories.map((cat) => `
-                            <button type="button" class="docs-tag-btn ${cat.id === activeCategory ? 'active' : ''}" data-cat="${escapeHTML(cat.id)}">
-                                ${escapeHTML(cat.label)}
+                        ${s.map(t=>`
+                            <button type="button" class="docs-tag-btn ${t.id===d?"active":""}" data-cat="${a(t.id)}">
+                                ${a(t.label)}
                             </button>
-                        `).join('')}
+                        `).join("")}
                     </div>
-                ` : ''}
+                `:""}
             </div>
 
             <div class="docs-portal-list nui-list" id="docs-portal-list" data-nui="list"></div>
-        `;
-
-        const searchInput = document.getElementById('docs-portal-search-input');
-        if (searchInput) {
-            searchInput.addEventListener('input', (e) => {
-                currentSearchQuery = e.target.value;
-                renderPortalList(cachedDocuments);
-            });
-        }
-
-        contentDiv.querySelectorAll('.docs-tag-btn').forEach((btn) => {
-            btn.addEventListener('click', () => {
-                contentDiv.querySelectorAll('.docs-tag-btn').forEach((b) => b.classList.remove('active'));
-                btn.classList.add('active');
-                activeCategory = btn.getAttribute('data-cat') || 'all';
-                renderPortalList(cachedDocuments);
-            });
-        });
-
-        renderPortalList(cachedDocuments);
-    } catch (err) {
-        console.error('[docs] Failed to load documents from server:', err);
-        contentDiv.innerHTML = `
+        `;const c=document.getElementById("docs-portal-search-input");c&&c.addEventListener("input",t=>{p=t.target.value,u(n)}),e.querySelectorAll(".docs-tag-btn").forEach(t=>{t.addEventListener("click",()=>{e.querySelectorAll(".docs-tag-btn").forEach(i=>i.classList.remove("active")),t.classList.add("active"),d=t.getAttribute("data-cat")||"all",u(n)})}),u(n)}catch(s){console.error("[docs] Failed to load documents from server:",s),e.innerHTML=`
             <div class="docs-empty nui-empty-text">
-                <p class="error-message">${t('docsportal.load_failed')}</p>
+                <p class="error-message">${r("docsportal.load_failed")}</p>
             </div>
-        `;
-    } finally {
-        showLoading(false);
-    }
-}
+        `}finally{f(!1)}}}export{_ as showDocsPortalScreen};

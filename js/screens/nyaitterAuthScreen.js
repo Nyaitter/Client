@@ -1,367 +1,132 @@
-import { t } from '../modules/i18n.js';
-import { DOM } from '../dom.js';
-import { ICONS } from '../icons.js';
-import { getCurrentUser } from '../state.js';
-import { refreshAccountList, checkSession } from '../modules/auth.js';
-
-import { escapeHTML, showLoading, getSafeHttpUrl, getUserIconUrl, getUserDisplayId } from '../utils/helpers.js';
-import { showScreenCompat } from '../screenManager.js';
-
-// 認証サーバーから返る遷移先をそのまま location に入れない。
-// javascript: や資格情報付き URL を弾き、http(s) だけを許可する。
-function getSafeRedirectUrl(value) {
-    const raw = String(value || '').trim();
-    if (!raw) return '';
-    try {
-        const url = new URL(raw, window.location.origin);
-        if (!['http:', 'https:'].includes(url.protocol)) return '';
-        if (url.username || url.password) return '';
-        return url.href;
-    } catch (_) {
-        return '';
-    }
-}
-
-function getRequestIdFromLocation() {
-    // Check search params in window.location.href or hash
-    const fullUrl = new URL(window.location.href);
-    let reqId = fullUrl.searchParams.get('request_id');
-    if (reqId) return reqId;
-
-    const hash = window.location.hash || '';
-    const hashIndex = hash.indexOf('?');
-    if (hashIndex !== -1) {
-        const hashParams = new URLSearchParams(hash.substring(hashIndex + 1));
-        reqId = hashParams.get('request_id');
-        if (reqId) return reqId;
-    }
-
-    const slashMatch = hash.match(/^#nyaitter-auth\/([A-Za-z0-9_-]+)/);
-    if (slashMatch) return slashMatch[1];
-
-    return null;
-}
-
-export async function showNyaitterAuthScreen(showScreenFn) {
-    DOM.pageHeaderMain.innerHTML = `
+import{t as e}from"../modules/i18n.js";import{DOM as w}from"../dom.js";import{ICONS as x}from"../icons.js";import{getCurrentUser as A}from"../state.js";import{refreshAccountList as S,checkSession as N}from"../modules/auth.js";import{escapeHTML as a,showLoading as c,getSafeHttpUrl as I,getUserIconUrl as L,getUserDisplayId as q}from"../utils/helpers.js";import{showScreenCompat as C}from"../screenManager.js";function $(y){const i=String(y||"").trim();if(!i)return"";try{const r=new URL(i,window.location.origin);return!["http:","https:"].includes(r.protocol)||r.username||r.password?"":r.href}catch{return""}}function T(){let i=new URL(window.location.href).searchParams.get("request_id");if(i)return i;const r=window.location.hash||"",u=r.indexOf("?");if(u!==-1&&(i=new URLSearchParams(r.substring(u+1)).get("request_id"),i))return i;const d=r.match(/^#nyaitter-auth\/([A-Za-z0-9_-]+)/);return d?d[1]:null}async function H(y){w.pageHeaderMain.innerHTML=`
         <div style="display: flex; align-items: center; gap: 0.8rem;">
-            <h2 style="margin: 0; font-size: 1.25rem;">${t('nyauth.title')}</h2>
+            <h2 style="margin: 0; font-size: 1.25rem;">${e("nyauth.title")}</h2>
         </div>
-    `;
-
-    showScreenCompat('nyaitter-auth-screen', showScreenFn);
-
-    const contentDiv = document.getElementById('nyaitter-auth-content') || DOM.mainContent;
-    if (!contentDiv) return;
-
-    contentDiv.innerHTML = '<div class="spinner" style="margin: 3rem auto;"></div>';
-    showLoading(true);
-
-    const requestId = getRequestIdFromLocation();
-    if (!requestId) {
-        showLoading(false);
-        contentDiv.innerHTML = `
+    `,C("nyaitter-auth-screen",y);const i=document.getElementById("nyaitter-auth-content")||w.mainContent;if(!i)return;i.innerHTML='<div class="spinner" style="margin: 3rem auto;"></div>',c(!0);const r=T();if(!r){c(!1),i.innerHTML=`
             <div class="nyauth-container nui-page" data-nui="page">
                 <div class="nyauth-card nyauth-error-card nui-card nui-danger-card" data-nui="card">
-                    <h3>${t('nyauth.invalid_request')}</h3>
-                    <p class="settings-help-text nui-help-text">${t('nyauth.missing_request_id')}</p>
-                    <a href="#" class="settings-primary-button nui-button" style="display:inline-block; margin-top:1rem; text-decoration:none;">${t('nyauth.back_home')}</a>
+                    <h3>${e("nyauth.invalid_request")}</h3>
+                    <p class="settings-help-text nui-help-text">${e("nyauth.missing_request_id")}</p>
+                    <a href="#" class="settings-primary-button nui-button" style="display:inline-block; margin-top:1rem; text-decoration:none;">${e("nyauth.back_home")}</a>
                 </div>
             </div>
-        `;
-        return;
-    }
-
-    try {
-        const response = await globalThis.NyaitterClientInstance.nyaitterAuth.getRequestResponse(requestId);
-        const data = await response.json().catch(() => ({}));
-
-        if (!response.ok || !data.success || !data.request) {
-            throw new Error(data.error || t('nyauth.request_not_found'));
-        }
-
-        const authReq = data.request;
-        const currentUser = getCurrentUser();
-        const accounts = await refreshAccountList();
-
-        // If user is not logged in, prompt for login
-        if (!currentUser) {
-            showLoading(false);
-            contentDiv.innerHTML = `
+        `;return}try{const u=await globalThis.NyaitterClientInstance.nyaitterAuth.getRequestResponse(r),d=await u.json().catch(()=>({}));if(!u.ok||!d.success||!d.request)throw new Error(d.error||e("nyauth.request_not_found"));const s=d.request,l=A(),v=await S();if(!l){c(!1),i.innerHTML=`
                 <div class="nyauth-container nui-page" data-nui="page">
                     <div class="nyauth-card nui-card" data-nui="card">
                         <div class="nyauth-app-header">
-                            ${authReq.icon_url ? `<img src="${escapeHTML(getSafeHttpUrl(authReq.icon_url))}" class="nyauth-app-icon" alt="${escapeHTML(authReq.name)}">` : `<div class="nyauth-app-icon-placeholder">${ICONS.apps || '📱'}</div>`}
+                            ${s.icon_url?`<img src="${a(I(s.icon_url))}" class="nyauth-app-icon" alt="${a(s.name)}">`:`<div class="nyauth-app-icon-placeholder">${x.apps||"\u{1F4F1}"}</div>`}
                             <div>
-                                <h3 class="nyauth-app-title">${escapeHTML(authReq.name)}</h3>
+                                <h3 class="nyauth-app-title">${a(s.name)}</h3>
                             </div>
                         </div>
                         <div class="nyauth-login-notice" style="margin: 1.5rem 0; padding: 1rem; background: color-mix(in srgb, var(--primary-color) 10%, transparent); border-radius: 8px;">
-                            <p style="margin: 0 0 0.75rem 0;">${t('nyauth.login_to_connect')}</p>
-                            <button type="button" id="nyauth-login-btn" class="settings-primary-button nui-button" style="width: 100%;">${t('nyauth.login_button')}</button>
+                            <p style="margin: 0 0 0.75rem 0;">${e("nyauth.login_to_connect")}</p>
+                            <button type="button" id="nyauth-login-btn" class="settings-primary-button nui-button" style="width: 100%;">${e("nyauth.login_button")}</button>
                         </div>
                     </div>
                 </div>
-            `;
-            document.getElementById('nyauth-login-btn')?.addEventListener('click', () => {
-                if (typeof window.openNyaitterLoginModal === 'function') {
-                    window.openNyaitterLoginModal();
-                }
-            });
-            return;
-        }
-
-        if (accounts.length === 1 && authReq.can_pass_through) {
-            const autoPassRes = await globalThis.NyaitterClientInstance.nyaitterAuth
-                .autoPass(requestId)
-                .then(
-                    (data) => ({ data, error: null }),
-                    (error) => ({ data: null, error }),
-                );
-            const safeRedirect = getSafeRedirectUrl(autoPassRes.data?.redirect_uri);
-            if (!autoPassRes.error && autoPassRes.data?.success && safeRedirect) {
-                window.location.href = safeRedirect;
-                return;
-            }
-        }
-
-        // User is logged in: Render permission selection form & Account Selector
-        const scopes = Array.isArray(authReq.scopes) ? authReq.scopes : [];
-        const existingScopesSet = new Set(Array.isArray(authReq.existing_scopes) ? authReq.existing_scopes : []);
-        const alreadyAuthorized = Boolean(authReq.already_authorized);
-
-        let scopesHtml = scopes.map((s) => {
-            const isRequired = Boolean(s.required);
-            const isChecked = isRequired || (alreadyAuthorized ? existingScopesSet.has(s.scope) : true);
-            const isContinuous = s.scope === 'continuous_access' || s.scope === 'offline_access';
-
-            return `
-                <label class="nyauth-scope-item ${isContinuous ? 'is-continuous' : ''}">
-                    <input type="checkbox" name="nyauth_scope" value="${escapeHTML(s.scope)}" ${isChecked ? 'checked' : ''} ${isRequired ? 'disabled data-required="true"' : ''}>
+            `,document.getElementById("nyauth-login-btn")?.addEventListener("click",()=>{typeof window.openNyaitterLoginModal=="function"&&window.openNyaitterLoginModal()});return}if(v.length===1&&s.can_pass_through){const t=await globalThis.NyaitterClientInstance.nyaitterAuth.autoPass(r).then(o=>({data:o,error:null}),o=>({data:null,error:o})),n=$(t.data?.redirect_uri);if(!t.error&&t.data?.success&&n){window.location.href=n;return}}const k=Array.isArray(s.scopes)?s.scopes:[],E=new Set(Array.isArray(s.existing_scopes)?s.existing_scopes:[]),_=!!s.already_authorized;let M=k.map(t=>{const n=!!t.required,o=n||(_?E.has(t.scope):!0),h=t.scope==="continuous_access"||t.scope==="offline_access";return`
+                <label class="nyauth-scope-item ${h?"is-continuous":""}">
+                    <input type="checkbox" name="nyauth_scope" value="${a(t.scope)}" ${o?"checked":""} ${n?'disabled data-required="true"':""}>
                     <div class="nyauth-scope-info">
                         <div class="nyauth-scope-name">
-                            <strong>${escapeHTML(s.name || s.scope)}</strong>
-                            ${isRequired ? `<span class="nyauth-badge-required nui-badge nui-badge-danger">${t('nyauth.badge_required')}</span>` : ''}
-                            ${isContinuous ? `<span class="nyauth-badge-continuous nui-badge">${t('nyauth.badge_continuous')}</span>` : ''}
+                            <strong>${a(t.name||t.scope)}</strong>
+                            ${n?`<span class="nyauth-badge-required nui-badge nui-badge-danger">${e("nyauth.badge_required")}</span>`:""}
+                            ${h?`<span class="nyauth-badge-continuous nui-badge">${e("nyauth.badge_continuous")}</span>`:""}
                         </div>
-                        ${s.description ? `<p class="nyauth-scope-desc">${escapeHTML(s.description)}</p>` : ''}
+                        ${t.description?`<p class="nyauth-scope-desc">${a(t.description)}</p>`:""}
                     </div>
                 </label>
-            `;
-        }).join('');
-
-        // Build account selection section
-        const hasMultipleAccounts = accounts.length > 1;
-        let accountSectionHtml = '';
-        if (hasMultipleAccounts) {
-            accountSectionHtml = `
+            `}).join("");const R=v.length>1;let f="";R?f=`
                 <div class="nyauth-account-section">
                     <div class="nyauth-account-section-header">
-                        <label class="settings-help-text nui-help-text" style="font-weight: 600; color: var(--text-color);">${t('nyauth.select_account')}</label>
-                        <button type="button" id="nyauth-add-account-btn" class="settings-bot-secondary-button nui-button-secondary" style="font-size: 0.8rem; padding: 0.2rem 0.5rem;">${t('nyauth.add_account')}</button>
+                        <label class="settings-help-text nui-help-text" style="font-weight: 600; color: var(--text-color);">${e("nyauth.select_account")}</label>
+                        <button type="button" id="nyauth-add-account-btn" class="settings-bot-secondary-button nui-button-secondary" style="font-size: 0.8rem; padding: 0.2rem 0.5rem;">${e("nyauth.add_account")}</button>
                     </div>
                     <div class="nyauth-account-list">
-                        ${accounts.map((acc) => {
-                            const isSelected = Number(acc.id) === Number(currentUser.id);
-                            return `
-                                <div class="nyauth-account-option ${isSelected ? 'selected' : ''}" data-account-id="${escapeHTML(String(acc.id))}" data-imposter="${acc.is_imposter ? 'true' : 'false'}">
-                                    <img src="${escapeHTML(getUserIconUrl(acc))}" class="nyauth-account-avatar" alt="${escapeHTML(acc.name || '')}">
+                        ${v.map(t=>{const n=Number(t.id)===Number(l.id);return`
+                                <div class="nyauth-account-option ${n?"selected":""}" data-account-id="${a(String(t.id))}" data-imposter="${t.is_imposter?"true":"false"}">
+                                    <img src="${a(L(t))}" class="nyauth-account-avatar" alt="${a(t.name||"")}">
                                     <div class="nyauth-account-details">
                                         <div class="nyauth-account-name">
-                                            <strong>${escapeHTML(acc.name || t('composer.account_unknown'))}</strong>
-                                            ${acc.is_imposter ? `<span class="settings-session-current nui-badge" style="font-size:0.7rem; padding: 0.1rem 0.3rem;">${t('post.imposter_badge')}</span>` : ''}
+                                            <strong>${a(t.name||e("composer.account_unknown"))}</strong>
+                                            ${t.is_imposter?`<span class="settings-session-current nui-badge" style="font-size:0.7rem; padding: 0.1rem 0.3rem;">${e("post.imposter_badge")}</span>`:""}
                                         </div>
-                                        <span class="nyauth-account-id">${escapeHTML(getUserDisplayId(acc))}</span>
+                                        <span class="nyauth-account-id">${a(q(t))}</span>
                                     </div>
                                     <div class="nyauth-account-radio">
-                                        <input type="radio" name="nyauth_selected_account" value="${escapeHTML(String(acc.id))}" ${isSelected ? 'checked' : ''}>
+                                        <input type="radio" name="nyauth_selected_account" value="${a(String(t.id))}" ${n?"checked":""}>
                                     </div>
                                 </div>
-                            `;
-                        }).join('')}
+                            `}).join("")}
                     </div>
                 </div>
-            `;
-        } else {
-            accountSectionHtml = `
+            `:f=`
                 <div class="nyauth-account-section">
                     <div class="nyauth-account-section-header">
-                        <span class="settings-help-text nui-help-text" style="font-weight: 600; color: var(--text-color);">${t('nyauth.select_account')}</span>
-                        <button type="button" id="nyauth-add-account-btn" class="settings-bot-secondary-button nui-button-secondary" style="font-size: 0.8rem; padding: 0.2rem 0.5rem;">${t('nyauth.add_account')}</button>
+                        <span class="settings-help-text nui-help-text" style="font-weight: 600; color: var(--text-color);">${e("nyauth.select_account")}</span>
+                        <button type="button" id="nyauth-add-account-btn" class="settings-bot-secondary-button nui-button-secondary" style="font-size: 0.8rem; padding: 0.2rem 0.5rem;">${e("nyauth.add_account")}</button>
                     </div>
                     <div class="nyauth-account-option selected" style="cursor: default;">
-                        <img src="${escapeHTML(getUserIconUrl(currentUser))}" class="nyauth-account-avatar" alt="${escapeHTML(currentUser.name || '')}">
+                        <img src="${a(L(l))}" class="nyauth-account-avatar" alt="${a(l.name||"")}">
                         <div class="nyauth-account-details">
                             <div class="nyauth-account-name">
-                                <strong>${escapeHTML(currentUser.name || t('composer.account_unknown'))}</strong>
+                                <strong>${a(l.name||e("composer.account_unknown"))}</strong>
                             </div>
-                            <span class="nyauth-account-id">${escapeHTML(getUserDisplayId(currentUser))}</span>
+                            <span class="nyauth-account-id">${a(q(l))}</span>
                         </div>
                     </div>
                 </div>
-            `;
-        }
-
-        contentDiv.innerHTML = `
+            `,i.innerHTML=`
             <div class="nyauth-container nui-page" data-nui="page">
                 <div class="nyauth-card nui-card" data-nui="card">
                     <div class="nyauth-app-header">
-                        ${authReq.icon_url ? `<img src="${escapeHTML(getSafeHttpUrl(authReq.icon_url))}" class="nyauth-app-icon" alt="${escapeHTML(authReq.name)}">` : `<div class="nyauth-app-icon-placeholder">${ICONS.apps || '📱'}</div>`}
+                        ${s.icon_url?`<img src="${a(I(s.icon_url))}" class="nyauth-app-icon" alt="${a(s.name)}">`:`<div class="nyauth-app-icon-placeholder">${x.apps||"\u{1F4F1}"}</div>`}
                         <div style="flex: 1;">
-                            <h3 class="nyauth-app-title">${escapeHTML(authReq.name)}</h3>
-                            ${authReq.application_id ? `<small>ID: ${escapeHTML(authReq.application_id)}</small>` : ''}
+                            <h3 class="nyauth-app-title">${a(s.name)}</h3>
+                            ${s.application_id?`<small>ID: ${a(s.application_id)}</small>`:""}
                         </div>
                     </div>
 
-                    ${alreadyAuthorized ? `
+                    ${_?`
                         <div class="nyauth-already-authorized-badge">
-                            <span>${t('nyauth.connected')}</span>
+                            <span>${e("nyauth.connected")}</span>
                         </div>
-                    ` : ''}
+                    `:""}
 
                     <div class="nyauth-prompt-text">
-                        <p>${t('nyauth.request_text', { name: escapeHTML(authReq.name) })}</p>
+                        <p>${e("nyauth.request_text",{name:a(s.name)})}</p>
                     </div>
 
-                    ${accountSectionHtml}
+                    ${f}
 
-                    <p class="settings-help-text nui-help-text" style="margin-top: 1rem; margin-bottom: 0.5rem; font-weight: 600; color: var(--text-color);">${t('nyauth.permissions_heading')}</p>
+                    <p class="settings-help-text nui-help-text" style="margin-top: 1rem; margin-bottom: 0.5rem; font-weight: 600; color: var(--text-color);">${e("nyauth.permissions_heading")}</p>
                     <div class="nyauth-scopes-list">
-                        ${scopesHtml}
+                        ${M}
                     </div>
 
                     <div id="nyauth-error-msg" class="error-message nui-help-text hidden" style="margin-top: 1rem;"></div>
 
                     <div class="nyauth-actions nui-actions" style="margin-top: 1.5rem; display: flex; gap: 0.75rem; justify-content: flex-end;">
-                        <button type="button" id="nyauth-deny-btn" class="login-secondary-button nui-button-secondary">${t('common.cancel')}</button>
-                        <button type="button" id="nyauth-approve-btn" class="settings-primary-button nui-button">${t('nyauth.approve_button')}</button>
+                        <button type="button" id="nyauth-deny-btn" class="login-secondary-button nui-button-secondary">${e("common.cancel")}</button>
+                        <button type="button" id="nyauth-approve-btn" class="settings-primary-button nui-button">${e("nyauth.approve_button")}</button>
                     </div>
                 </div>
             </div>
-        `;
-
-        // Account Switch Handlers
-        document.querySelectorAll('.nyauth-account-option').forEach((opt) => {
-            const accId = Number(opt.dataset.accountId);
-            if (!accId || accId === Number(currentUser.id)) return;
-            const isImposter = opt.dataset.imposter === 'true';
-
-            opt.addEventListener('click', async () => {
-                showLoading(true);
-                try {
-                    if (isImposter) {
-                        await globalThis.NyaitterClientInstance.auth.switchImposter(accId);
-                    } else {
-                        await globalThis.NyaitterClientInstance.auth.switchAccount({ userId: accId });
-                    }
-                    await checkSession({ route: false, refreshAccounts: false });
-                    // Reload auth screen for the newly switched user
-                    await showNyaitterAuthScreen(showScreenFn);
-                } catch (err) {
-                    showLoading(false);
-                    const errorMsgEl = document.getElementById('nyauth-error-msg');
-                    if (errorMsgEl) {
-                        errorMsgEl.textContent = err.message || t('nyauth.switch_failed');
-                        errorMsgEl.classList.remove('hidden');
-                    }
-                }
-            });
-        });
-
-        // Add Account Button Handler
-        document.getElementById('nyauth-add-account-btn')?.addEventListener('click', () => {
-            if (typeof window.openNyaitterLoginModal === 'function') {
-                window.openNyaitterLoginModal();
-            }
-        });
-
-        const approveBtn = document.getElementById('nyauth-approve-btn');
-        const denyBtn = document.getElementById('nyauth-deny-btn');
-        const errorMsg = document.getElementById('nyauth-error-msg');
-
-        // Approve action
-        approveBtn?.addEventListener('click', async () => {
-            approveBtn.disabled = true;
-            if (denyBtn) denyBtn.disabled = true;
-            if (errorMsg) errorMsg.classList.add('hidden');
-            showLoading(true);
-
-            // Collect selected scopes
-            const selectedScopes = [];
-            document.querySelectorAll('input[name="nyauth_scope"]').forEach((cb) => {
-                if (cb.checked || cb.dataset.required === 'true') {
-                    selectedScopes.push(cb.value);
-                }
-            });
-
-            try {
-                const appRes = await globalThis.NyaitterClientInstance.nyaitterAuth.approveResponse({
-                        request_id: requestId,
-                        granted_scopes: selectedScopes,
-                });
-                const appData = await appRes.json().catch(() => ({}));
-                if (!appRes.ok || !appData.success || !appData.redirect_uri) {
-                    throw new Error(appData.error || t('nyauth.approve_failed'));
-                }
-
-                const safeRedirect = getSafeRedirectUrl(appData.redirect_uri);
-                if (!safeRedirect) throw new Error(t('nyauth.invalid_redirect'));
-                // Redirect to app's callback URL with code/token
-                contentDiv.innerHTML = `
+        `,document.querySelectorAll(".nyauth-account-option").forEach(t=>{const n=Number(t.dataset.accountId);if(!n||n===Number(l.id))return;const o=t.dataset.imposter==="true";t.addEventListener("click",async()=>{c(!0);try{o?await globalThis.NyaitterClientInstance.auth.switchImposter(n):await globalThis.NyaitterClientInstance.auth.switchAccount({userId:n}),await N({route:!1,refreshAccounts:!1}),await H(y)}catch(h){c(!1);const b=document.getElementById("nyauth-error-msg");b&&(b.textContent=h.message||e("nyauth.switch_failed"),b.classList.remove("hidden"))}})}),document.getElementById("nyauth-add-account-btn")?.addEventListener("click",()=>{typeof window.openNyaitterLoginModal=="function"&&window.openNyaitterLoginModal()});const m=document.getElementById("nyauth-approve-btn"),p=document.getElementById("nyauth-deny-btn"),g=document.getElementById("nyauth-error-msg");m?.addEventListener("click",async()=>{m.disabled=!0,p&&(p.disabled=!0),g&&g.classList.add("hidden"),c(!0);const t=[];document.querySelectorAll('input[name="nyauth_scope"]').forEach(n=>{(n.checked||n.dataset.required==="true")&&t.push(n.value)});try{const n=await globalThis.NyaitterClientInstance.nyaitterAuth.approveResponse({request_id:r,granted_scopes:t}),o=await n.json().catch(()=>({}));if(!n.ok||!o.success||!o.redirect_uri)throw new Error(o.error||e("nyauth.approve_failed"));const h=$(o.redirect_uri);if(!h)throw new Error(e("nyauth.invalid_redirect"));i.innerHTML=`
                     <div class="nyauth-container nui-page" data-nui="page">
                         <div class="nyauth-card nui-card" data-nui="card" style="text-align: center; padding: 3rem 1.5rem;">
                             <div class="spinner" style="margin: 0 auto 1.5rem;"></div>
-                            <h3>${t('nyauth.connected_title')}</h3>
-                            <p class="settings-help-text nui-help-text">${t('nyauth.redirecting')}</p>
+                            <h3>${e("nyauth.connected_title")}</h3>
+                            <p class="settings-help-text nui-help-text">${e("nyauth.redirecting")}</p>
                         </div>
                     </div>
-                `;
-                window.location.href = safeRedirect;
-            } catch (err) {
-                showLoading(false);
-                approveBtn.disabled = false;
-                if (denyBtn) denyBtn.disabled = false;
-                if (errorMsg) {
-                    errorMsg.textContent = err.message || t('nyauth.error_generic');
-                    errorMsg.classList.remove('hidden');
-                }
-            }
-        });
-
-        // Deny action
-        denyBtn?.addEventListener('click', async () => {
-            denyBtn.disabled = true;
-            if (approveBtn) approveBtn.disabled = true;
-            showLoading(true);
-
-            try {
-                const denRes = await globalThis.NyaitterClientInstance.nyaitterAuth.denyResponse({ request_id: requestId });
-                const denData = await denRes.json().catch(() => ({}));
-                const safeRedirect = getSafeRedirectUrl(denData.redirect_uri);
-                if (safeRedirect) {
-                    window.location.href = safeRedirect;
-                } else {
-                    window.location.hash = '#';
-                }
-            } catch (_) {
-                window.location.hash = '#';
-            } finally {
-                showLoading(false);
-            }
-        });
-
-    } catch (err) {
-        console.error('[nyaitter-auth] Error loading auth request:', err);
-        contentDiv.innerHTML = `
+                `,window.location.href=h}catch(n){c(!1),m.disabled=!1,p&&(p.disabled=!1),g&&(g.textContent=n.message||e("nyauth.error_generic"),g.classList.remove("hidden"))}}),p?.addEventListener("click",async()=>{p.disabled=!0,m&&(m.disabled=!0),c(!0);try{const n=await(await globalThis.NyaitterClientInstance.nyaitterAuth.denyResponse({request_id:r})).json().catch(()=>({})),o=$(n.redirect_uri);o?window.location.href=o:window.location.hash="#"}catch{window.location.hash="#"}finally{c(!1)}})}catch(u){console.error("[nyaitter-auth] Error loading auth request:",u),i.innerHTML=`
             <div class="nyauth-container nui-page" data-nui="page">
                 <div class="nyauth-card nyauth-error-card nui-card nui-danger-card" data-nui="card">
-                    <h3>${t('nyauth.error_title')}</h3>
-                    <p class="settings-help-text nui-help-text">${escapeHTML(err.message || t('nyauth.fetch_failed'))}</p>
-                    <a href="#" class="settings-primary-button nui-button" style="display:inline-block; margin-top:1rem; text-decoration:none;">${t('nyauth.back_home')}</a>
+                    <h3>${e("nyauth.error_title")}</h3>
+                    <p class="settings-help-text nui-help-text">${a(u.message||e("nyauth.fetch_failed"))}</p>
+                    <a href="#" class="settings-primary-button nui-button" style="display:inline-block; margin-top:1rem; text-decoration:none;">${e("nyauth.back_home")}</a>
                 </div>
             </div>
-        `;
-    } finally {
-        showLoading(false);
-    }
-}
+        `}finally{c(!1)}}export{H as showNyaitterAuthScreen};
