@@ -2,8 +2,15 @@ import { getLanguage, t } from './i18n.js';
 import { autoTranslateEnabled, languageDisplayName, sameLanguage, translateText, whenVisible } from './translate.js';
 import { DOM } from '../dom.js';
 import { ICONS } from '../icons.js';
-async function fetchDmRoom(dmId) {
-    const data = await globalThis.NyaitterClientInstance.dm.get(dmId);
+export async function fetchDmRoomPage(dmId, { limit = 30, before = null, markRead = false } = {}) {
+    const query = { limit };
+    if (before != null && before !== '') query.before = before;
+    if (markRead) query.mark_read = '1';
+    return globalThis.NyaitterClientInstance.request('GET', `/dm/${encodeURIComponent(String(dmId))}`, { query });
+}
+
+async function fetchDmRoom(dmId, options = {}) {
+    const data = await fetchDmRoomPage(dmId, options);
     return Array.isArray(data?.dm) ? data.dm[0] || null : null;
 }
 
@@ -754,7 +761,7 @@ export async function handleUpdateDmTitle(dmId, newTitle, onComplete = null) {
 
 export async function handleRemoveDmMember(dmId, memberId, onComplete = null) {
     try {
-        const dm = await fetchDmRoom(dmId);
+        const dm = await fetchDmRoom(dmId, { limit: 1 });
         if (!dm) return;
         const currentMembers = (dm.member || dm.users || []).map(Number);
         const newMembers = currentMembers.filter((id) => Number(id) !== Number(memberId));
@@ -789,7 +796,7 @@ export async function handleAddDmMember(dmId, newMemberId, onComplete = null) {
         return showAppAlert(t('dm.valid_id_required'));
     }
     try {
-        const dm = await fetchDmRoom(dmId);
+        const dm = await fetchDmRoom(dmId, { limit: 1 });
         if (!dm) return;
         const currentMembers = (dm.member || dm.users || []).map(Number);
         if (currentMembers.includes(numericId)) {
@@ -883,7 +890,7 @@ export async function openDmManageModal(dmId, onComplete = null) {
     showLoading(true);
 
     try {
-        const dm = await fetchDmRoom(dmId);
+        const dm = await fetchDmRoom(dmId, { limit: 1 });
         if (!dm) throw new Error(t('dm.info_fetch_failed'));
 
         const currentUserId = getCurrentUser()?.id;
@@ -1140,12 +1147,17 @@ export async function openDmEditModal(dmId, messageId, onComplete = null) {
         message = cachedPosts.find((m) => String(m.id) === String(messageId));
 
         if (!message) {
-            const dmResult = await fetchDmRoom(dmId).catch(() => null);
-            if (!isActiveDmConversation(dmId)) return;
-            if (!dmResult) throw new Error(t('dm.messages_fetch_failed'));
-            const fetchedDm = Array.isArray(dmResult) ? dmResult[0] : dmResult;
-            const fetchedPosts = Array.isArray(fetchedDm?.post) ? fetchedDm.post : (Array.isArray(fetchedDm?.messages) ? fetchedDm.messages : []);
-            message = fetchedPosts.find((m) => String(m.id) === String(messageId));
+            let before = null;
+            for (let page = 0; page < 100 && !message; page += 1) {
+                const pageData = await fetchDmRoomPage(dmId, { limit: 100, before }).catch(() => null);
+                if (!isActiveDmConversation(dmId)) return;
+                if (!pageData) throw new Error(t('dm.messages_fetch_failed'));
+                const fetchedDm = Array.isArray(pageData.dm) ? pageData.dm[0] : null;
+                const fetchedPosts = Array.isArray(fetchedDm?.post) ? fetchedDm.post : [];
+                message = fetchedPosts.find((m) => String(m.id) === String(messageId));
+                if (message || !fetchedDm?.has_more_messages || fetchedPosts.length === 0) break;
+                before = fetchedPosts[0].id;
+            }
         }
 
         if (!message) throw new Error(t('dm.message_not_found'));

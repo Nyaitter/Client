@@ -400,6 +400,62 @@ function setupPublicGroupScroll(content, joinedIds, initialCount) {
     if (nearBottom()) void loadMore();
 }
 
+const GROUP_INVITES_PAGE_SIZE = 30;
+const JOIN_REQUESTS_PAGE_SIZE = 50;
+
+function renderGroupInviteItem(invite) {
+    return `<article class="nui-list-item nui-row" data-nui="list-item"><div class="nui-list-copy"><span class="nui-list-title"><span class="nui-list-title-text">${escapeHTML(invite.group?.name || t('nav.groups'))}</span></span><p class="nui-list-meta">${t('group.invite_received_text')}</p></div><div class="nui-actions"><button type="button" class="nui-button settings-primary-button" data-nui="button" data-group-invite="${escapeHTML(String(invite.id))}" data-decision="accept">${t('group.join_short')}</button><button type="button" class="nui-button-secondary group-ui-secondary-button" data-nui="button-secondary" data-group-invite="${escapeHTML(String(invite.id))}" data-decision="decline">${t('group.decline')}</button></div></article>`;
+}
+
+function bindGroupInviteButtons(scope = document) {
+    scope.querySelectorAll('[data-group-invite]').forEach((button) => {
+        if (button.dataset.inviteBound === '1') return;
+        button.dataset.inviteBound = '1';
+        button.addEventListener('click', async () => {
+            try {
+                showLoading(true);
+                await globalThis.NyaitterClientInstance.groups.respondInvite(button.dataset.groupInvite, button.dataset.decision);
+                await showGroupsScreen();
+            } catch (error) {
+                showAppAlert(error.message || t('group.invite_process_failed'));
+            } finally {
+                showLoading(false);
+            }
+        });
+    });
+}
+
+function setupGroupInvitesLoadMore(content, initialCount) {
+    if (initialCount < GROUP_INVITES_PAGE_SIZE) return;
+    const list = content.querySelector('.group-invites-list');
+    const moreBtn = content.querySelector('[data-group-invites-more]');
+    if (!list || !moreBtn) return;
+    let offset = initialCount;
+    let loading = false;
+    moreBtn.addEventListener('click', async () => {
+        if (loading) return;
+        loading = true;
+        moreBtn.disabled = true;
+        try {
+            const data = await globalThis.NyaitterClientInstance.request('GET', '/groups/invites/mine', {
+                query: { limit: GROUP_INVITES_PAGE_SIZE, offset },
+            });
+            const more = Array.isArray(data?.invites) ? data.invites : [];
+            offset += more.length;
+            if (more.length) {
+                list.insertAdjacentHTML('beforeend', more.map((invite) => renderGroupInviteItem(invite)).join(''));
+                bindGroupInviteButtons(list);
+            }
+            if (more.length < GROUP_INVITES_PAGE_SIZE) moreBtn.closest('.group-invites-footer')?.remove();
+        } catch (error) {
+            showAppAlert(error.message || t('group.load_failed'));
+        } finally {
+            loading = false;
+            moreBtn.disabled = false;
+        }
+    });
+}
+
 export async function showGroupsScreen(showScreenFn = null) {
     if (!getCurrentUser()) {
         window.location.hash = '#';
@@ -414,7 +470,9 @@ export async function showGroupsScreen(showScreenFn = null) {
         const [mineData, publicData, inviteData] = await Promise.all([
             globalThis.NyaitterClientInstance.groups.listMine({ limit: 200 }),
             globalThis.NyaitterClientInstance.groups.list({ limit: PUBLIC_GROUP_PAGE_SIZE, offset: 0 }),
-            globalThis.NyaitterClientInstance.groups.getInvitesMine(),
+            globalThis.NyaitterClientInstance.request('GET', '/groups/invites/mine', {
+                query: { limit: GROUP_INVITES_PAGE_SIZE, offset: 0 },
+            }),
         ]);
         const joinedGroups = Array.isArray(mineData.groups) ? mineData.groups : [];
         const publicGroups = Array.isArray(publicData.groups) ? publicData.groups : [];
@@ -425,11 +483,12 @@ export async function showGroupsScreen(showScreenFn = null) {
                 <div><h3>${t('nav.groups')}</h3><p class="nui-help-text settings-group-description">${t('group.list_description')}</p></div>
                 <button type="button" class="nui-button settings-primary-button" data-nui="button" id="open-create-group" data-nui-feature="groupCreate">${t('group.create_title')}</button>
             </header>
-            ${invites.length ? renderGroupSection(t('group.invites_section'), `<div class="nui-list">${invites.map((invite) => `<article class="nui-list-item nui-row" data-nui="list-item"><div class="nui-list-copy"><span class="nui-list-title"><span class="nui-list-title-text">${escapeHTML(invite.group?.name || t('nav.groups'))}</span></span><p class="nui-list-meta">${t('group.invite_received_text')}</p></div><div class="nui-actions"><button type="button" class="nui-button settings-primary-button" data-nui="button" data-group-invite="${escapeHTML(String(invite.id))}" data-decision="accept">${t('group.join_short')}</button><button type="button" class="nui-button-secondary group-ui-secondary-button" data-nui="button-secondary" data-group-invite="${escapeHTML(String(invite.id))}" data-decision="decline">${t('group.decline')}</button></div></article>`).join('')}</div>`, '', { feature: 'groupInvites', className: 'group-invites-section' }) : ''}
+            ${invites.length ? renderGroupSection(t('group.invites_section'), `<div class="nui-list group-invites-list">${invites.map((invite) => renderGroupInviteItem(invite)).join('')}</div>${invites.length >= GROUP_INVITES_PAGE_SIZE ? `<div class="group-invites-footer"><button type="button" class="nui-button-secondary group-ui-secondary-button" data-nui="button-secondary" data-group-invites-more>${t('stage.more_button')}</button></div>` : ''}`, '', { feature: 'groupInvites', className: 'group-invites-section' }) : ''}
             ${renderGroupSection(t('group.joined_section'), joinedGroups.length ? `<div class="nui-list">${joinedGroups.map((group) => renderGroupCard(group, { joined: true })).join('')}</div>` : `<p class="nui-empty-text">${t('group.no_joined_groups')}</p>`, '', { className: 'group-joined-section' })}
             ${renderGroupSection(t('group.public_section'), publicGroups.length ? `<div class="nui-list group-public-list" id="group-public-list">${publicGroups.map((group) => renderGroupCard(group, { joined: joinedIds.has(String(group.id)) })).join('')}</div>` : `<p class="nui-empty-text">${t('group.no_public_groups')}</p>`, '', { feature: 'groupDiscovery', className: 'group-public-section' })}
         </main>`;
         bindGroupsIndexEvents();
+        setupGroupInvitesLoadMore(content, invites.length);
         setupPublicGroupScroll(content, joinedIds, publicGroups.length);
     } catch (error) {
         content.innerHTML = `<p class="nui-empty-text">${t('group.load_failed')}${escapeHTML(error.message || '')}</p>`;
@@ -440,17 +499,7 @@ export async function showGroupsScreen(showScreenFn = null) {
 
 function bindGroupsIndexEvents() {
     document.getElementById('open-create-group')?.addEventListener('click', () => openGroupModal());
-    document.querySelectorAll('[data-group-invite]').forEach((button) => button.addEventListener('click', async () => {
-        try {
-            showLoading(true);
-            await globalThis.NyaitterClientInstance.groups.respondInvite(button.dataset.groupInvite, button.dataset.decision);
-            await showGroupsScreen();
-        } catch (error) {
-            showAppAlert(error.message || t('group.invite_process_failed'));
-        } finally {
-            showLoading(false);
-        }
-    }));
+    bindGroupInviteButtons(document);
 }
 
 export async function showGroupDetailScreen(groupId, section = 'overview', showScreenFn = null, initialManageTab = null) {
@@ -820,6 +869,26 @@ function renderManageTabs(group, { canProfile, canMembers, canInvite, canAdmin, 
     return tabs;
 }
 
+function renderJoinRequestItem(item) {
+    const reqUser = item.user || {};
+    const reqUserId = Number(item.userId ?? item.user_id);
+    const reqName = escapeHTML(reqUser.name || t('dm.user_number', { id: reqUserId }));
+    const reqAvatar = getUserIconUrl(reqUser);
+    return `<article class="nui-list-item nui-row group-request-card" data-nui="list-item">
+        <div class="group-member-info">
+            <img ${rankAvatarAttributes(reqUser)} src="${escapeHTML(reqAvatar)}" class="nui-avatar group-member-avatar" alt="">
+            <div class="group-member-details">
+                <span class="group-member-name">${reqName}</span>
+                <span class="group-member-handle">${escapeHTML(getUserDisplayId(reqUser) || `#${reqUserId}`)}</span>
+            </div>
+        </div>
+        <div class="nui-actions group-request-actions">
+            <button type="button" class="nui-button settings-primary-button" data-nui="button" data-join-request="${escapeHTML(String(item.id))}" data-decision="approve">${t('group.approve')}</button>
+            <button type="button" class="nui-button-secondary group-ui-secondary-button" data-nui="button-secondary" data-join-request="${escapeHTML(String(item.id))}" data-decision="decline">${t('group.decline')}</button>
+        </div>
+    </article>`;
+}
+
 async function renderGroupManage(content, group, initialTab = 'profile') {
     if (!isGroupAdmin(group) && !hasGroupPermission(group, 'profile') && !hasGroupPermission(group, 'invite') && !hasGroupPermission(group, 'ban')) {
         content.innerHTML = `<p class="nui-empty-text">${t('group.no_manage_permission')}</p>`;
@@ -833,7 +902,7 @@ async function renderGroupManage(content, group, initialTab = 'profile') {
     const canTransfer = isGroupOwner(group);
     const [memberData, requestData] = await Promise.all([
         canMembers ? globalThis.NyaitterClientInstance.groups.getMembers(group.id, { status: 'active', limit: MEMBER_PAGE_SIZE, offset: 0 }) : Promise.resolve({ members: [] }),
-        canInvite ? globalThis.NyaitterClientInstance.groups.getJoinRequests(group.id, { status: 'pending' }) : Promise.resolve({ join_requests: [] }),
+        canInvite ? globalThis.NyaitterClientInstance.request('GET', `/groups/${encodeURIComponent(String(group.id))}/join-requests`, { query: { status: 'pending', limit: JOIN_REQUESTS_PAGE_SIZE, offset: 0 } }) : Promise.resolve({ join_requests: [] }),
     ]);
     const members = Array.isArray(memberData.members) ? memberData.members : [];
     const roles = Array.isArray(group.roles) ? group.roles : [];
@@ -878,25 +947,8 @@ async function renderGroupManage(content, group, initialTab = 'profile') {
                         </form>
                     ${groupPanelHeading(t('group.join_requests_section'))}
                     ${joinRequests.length ? `
-                        <div class="nui-list group-requests-list">${joinRequests.map((item) => {
-                            const reqUser = item.user || {};
-                            const reqUserId = Number(item.userId ?? item.user_id);
-                            const reqName = escapeHTML(reqUser.name || t('dm.user_number', { id: reqUserId }));
-                            const reqAvatar = getUserIconUrl(reqUser);
-                            return `<article class="nui-list-item nui-row group-request-card" data-nui="list-item">
-                                <div class="group-member-info">
-                                    <img ${rankAvatarAttributes(reqUser)} src="${escapeHTML(reqAvatar)}" class="nui-avatar group-member-avatar" alt="">
-                                    <div class="group-member-details">
-                                        <span class="group-member-name">${reqName}</span>
-                                        <span class="group-member-handle">${escapeHTML(getUserDisplayId(reqUser) || `#${reqUserId}`)}</span>
-                                    </div>
-                                </div>
-                                <div class="nui-actions group-request-actions">
-                                    <button type="button" class="nui-button settings-primary-button" data-nui="button" data-join-request="${escapeHTML(String(item.id))}" data-decision="approve">${t('group.approve')}</button>
-                                    <button type="button" class="nui-button-secondary group-ui-secondary-button" data-nui="button-secondary" data-join-request="${escapeHTML(String(item.id))}" data-decision="decline">${t('group.decline')}</button>
-                                </div>
-                            </article>`;
-                        }).join('')}</div>
+                        <div class="nui-list group-requests-list">${joinRequests.map((item) => renderJoinRequestItem(item)).join('')}</div>
+                        ${joinRequests.length >= JOIN_REQUESTS_PAGE_SIZE ? `<div class="group-requests-footer"><button type="button" class="nui-button-secondary group-ui-secondary-button" data-nui="button-secondary" data-join-requests-more>${t('stage.more_button')}</button></div>` : ''}
                     ` : `<p class="nui-empty-text">${t('group.join_requests_none')}</p>`}
                 </section>` : ''}
                 ${canAdmin ? `<section class="nui-section settings-group-panel" id="group-manage-panel-roles" role="tabpanel" aria-labelledby="group-manage-tab-roles" data-group-manage-panel="roles" ${selectedTab === 'roles' ? '' : 'hidden'}>${groupPanelHeading(t('group.roles_section'))}${renderRolesPanel(group)}</section>` : ''}
@@ -1204,17 +1256,52 @@ function bindGroupManageEvents(group) {
             }
         });
     }
-    document.querySelectorAll('[data-join-request]').forEach((button) => button.addEventListener('click', async () => {
-        try {
-            showLoading(true);
-            await globalThis.NyaitterClientInstance.groups.respondJoinRequest(group.id, button.dataset.joinRequest, button.dataset.decision);
-            await refreshGroupManage(group);
-        } catch (error) {
-            showAppAlert(error.message || t('group.join_request_process_failed'));
-        } finally {
-            showLoading(false);
-        }
-    }));
+    const bindJoinRequestButtons = (scope = document) => {
+        scope.querySelectorAll('[data-join-request]').forEach((button) => {
+            if (button.dataset.joinRequestBound === '1') return;
+            button.dataset.joinRequestBound = '1';
+            button.addEventListener('click', async () => {
+                try {
+                    showLoading(true);
+                    await globalThis.NyaitterClientInstance.groups.respondJoinRequest(group.id, button.dataset.joinRequest, button.dataset.decision);
+                    await refreshGroupManage(group);
+                } catch (error) {
+                    showAppAlert(error.message || t('group.join_request_process_failed'));
+                } finally {
+                    showLoading(false);
+                }
+            });
+        });
+    };
+    bindJoinRequestButtons(document);
+    const joinRequestsMoreBtn = document.querySelector('[data-join-requests-more]');
+    const joinRequestsList = document.querySelector('.group-requests-list');
+    if (joinRequestsMoreBtn && joinRequestsList) {
+        let joinRequestsOffset = joinRequestsList.querySelectorAll('.group-request-card').length;
+        let joinRequestsLoading = false;
+        joinRequestsMoreBtn.addEventListener('click', async () => {
+            if (joinRequestsLoading) return;
+            joinRequestsLoading = true;
+            joinRequestsMoreBtn.disabled = true;
+            try {
+                const data = await globalThis.NyaitterClientInstance.request('GET', `/groups/${encodeURIComponent(String(group.id))}/join-requests`, {
+                    query: { status: 'pending', limit: JOIN_REQUESTS_PAGE_SIZE, offset: joinRequestsOffset },
+                });
+                const more = Array.isArray(data?.join_requests) ? data.join_requests : [];
+                joinRequestsOffset += more.length;
+                if (more.length) {
+                    joinRequestsList.insertAdjacentHTML('beforeend', more.map((item) => renderJoinRequestItem(item)).join(''));
+                    bindJoinRequestButtons(joinRequestsList);
+                }
+                if (more.length < JOIN_REQUESTS_PAGE_SIZE) joinRequestsMoreBtn.closest('.group-requests-footer')?.remove();
+            } catch (error) {
+                showAppAlert(error.message || t('group.load_failed'));
+            } finally {
+                joinRequestsLoading = false;
+                joinRequestsMoreBtn.disabled = false;
+            }
+        });
+    }
     const membersListEl = document.getElementById('group-members-list');
     membersListEl?.addEventListener('change', async (event) => {
         const select = event.target.closest('[data-member-role]');

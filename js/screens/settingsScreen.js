@@ -1863,6 +1863,11 @@ export async function showSettingsScreen(
         return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
     };
 
+    const STORAGE_PAGE_SIZE = 100;
+    const fetchStoragePage = (offset) => globalThis.NyaitterClientInstance.request('GET', '/uploads/storage', {
+        query: { limit: STORAGE_PAGE_SIZE, offset },
+    });
+
     const loadUserStorage = async () => {
         const summary = document.getElementById('settings-storage-summary');
         const progress = document.getElementById('settings-storage-progress-value');
@@ -1871,7 +1876,7 @@ export async function showSettingsScreen(
 
         summary.textContent = t('settings.storage.loading');
         fileList.replaceChildren();
-        const { data, error } = await globalThis.NyaitterClientInstance.uploads.getStorage().then(
+        const { data, error } = await fetchStoragePage(0).then(
             (data) => ({ data, error: null }),
             (error) => ({ data: null, error }),
         );
@@ -1897,44 +1902,84 @@ export async function showSettingsScreen(
             return;
         }
 
-        files.forEach((file) => {
-            const item = document.createElement('article');
-            item.className = 'settings-session-item settings-storage-file nui-list-item';
-            const details = document.createElement('div');
-            details.className = 'settings-session-details nui-list-copy';
-            const title = document.createElement('div');
-            title.className = 'settings-session-title nui-list-title';
-            title.textContent = file.name || file.id || t('settings.storage.unnamed_file');
-            const meta = document.createElement('p');
-            meta.className = 'settings-session-dates nui-list-meta';
-            const updatedAt = file.updatedAt ? formatSecurityTimestamp(file.updatedAt) : t('settings.common.unknown_date');
-            meta.textContent = t('settings.storage.file_meta', { size: formatStorageSize(file.size), updated: updatedAt });
-            details.append(title, meta);
+        const appendStorageFiles = (pageFiles) => {
+            pageFiles.forEach((file) => {
+                const item = document.createElement('article');
+                item.className = 'settings-session-item settings-storage-file nui-list-item';
+                const details = document.createElement('div');
+                details.className = 'settings-session-details nui-list-copy';
+                const title = document.createElement('div');
+                title.className = 'settings-session-title nui-list-title';
+                title.textContent = file.name || file.id || t('settings.storage.unnamed_file');
+                const meta = document.createElement('p');
+                meta.className = 'settings-session-dates nui-list-meta';
+                const updatedAt = file.updatedAt ? formatSecurityTimestamp(file.updatedAt) : t('settings.common.unknown_date');
+                meta.textContent = t('settings.storage.file_meta', { size: formatStorageSize(file.size), updated: updatedAt });
+                details.append(title, meta);
 
-            const actions = document.createElement('div');
-            actions.className = 'settings-session-actions nui-actions';
-            const deleteButton = document.createElement('button');
-            deleteButton.type = 'button';
-            deleteButton.className = 'settings-session-revoke-button nui-button-danger';
-            deleteButton.textContent = t('post.delete');
-            deleteButton.addEventListener('click', async () => {
-                if (!file.id || !(await showAppConfirm(t('settings.storage.delete_file_confirm', { name: file.name || file.id })))) return;
-                deleteButton.disabled = true;
-                const { error: deleteError } = await globalThis.NyaitterClientInstance.uploads.delete({ fileIds: [file.id] }).then(
-                    () => ({ error: null }),
-                    (error) => ({ error }),
-                );
-                if (deleteError) {
-                    showAppAlert(t('settings.storage.delete_file_failed', { message: deleteError.message }));
-                    deleteButton.disabled = false;
-                    return;
-                }
-                await loadUserStorage();
+                const actions = document.createElement('div');
+                actions.className = 'settings-session-actions nui-actions';
+                const deleteButton = document.createElement('button');
+                deleteButton.type = 'button';
+                deleteButton.className = 'settings-session-revoke-button nui-button-danger';
+                deleteButton.textContent = t('post.delete');
+                deleteButton.addEventListener('click', async () => {
+                    if (!file.id || !(await showAppConfirm(t('settings.storage.delete_file_confirm', { name: file.name || file.id })))) return;
+                    deleteButton.disabled = true;
+                    const { error: deleteError } = await globalThis.NyaitterClientInstance.uploads.delete({ fileIds: [file.id] }).then(
+                        () => ({ error: null }),
+                        (error) => ({ error }),
+                    );
+                    if (deleteError) {
+                        showAppAlert(t('settings.storage.delete_file_failed', { message: deleteError.message }));
+                        deleteButton.disabled = false;
+                        return;
+                    }
+                    await loadUserStorage();
+                });
+                actions.appendChild(deleteButton);
+                item.append(details, actions);
+                fileList.appendChild(item);
             });
-            actions.appendChild(deleteButton);
-            item.append(details, actions);
-            fileList.appendChild(item);
-        });
+        };
+
+        appendStorageFiles(files);
+
+        if (files.length >= STORAGE_PAGE_SIZE) {
+            let storageOffset = files.length;
+            let storageLoading = false;
+            const moreWrap = document.createElement('div');
+            moreWrap.className = 'settings-storage-more';
+            const moreButton = document.createElement('button');
+            moreButton.type = 'button';
+            moreButton.className = 'settings-session-revoke-button nui-button-secondary';
+            moreButton.textContent = t('stage.more_button');
+            moreWrap.appendChild(moreButton);
+            fileList.appendChild(moreWrap);
+            moreButton.addEventListener('click', async () => {
+                if (storageLoading) return;
+                storageLoading = true;
+                moreButton.disabled = true;
+                try {
+                    const moreData = await fetchStoragePage(storageOffset);
+                    const morePayload = moreData?.data || moreData || {};
+                    const moreFiles = Array.isArray(morePayload.files) ? morePayload.files : [];
+                    storageOffset += moreFiles.length;
+                    if (moreFiles.length > 0) {
+                        moreWrap.remove();
+                        appendStorageFiles(moreFiles);
+                        if (moreFiles.length >= STORAGE_PAGE_SIZE) fileList.appendChild(moreWrap);
+                    } else {
+                        moreWrap.remove();
+                    }
+                } catch (moreError) {
+                    showAppAlert(moreError.message || t('settings.storage.load_failed'));
+                } finally {
+                    storageLoading = false;
+                    moreButton.disabled = false;
+                }
+            });
+        }
     };
 
     document.getElementById('settings-storage-refresh-btn')?.addEventListener('click', () => {

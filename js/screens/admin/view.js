@@ -196,40 +196,70 @@ export function renderReportList(content, reports, options = {}) {
         onGroupFilterChange = null,
         statusTab = 'active',
         onStatusTabChange = null,
+        hasMore = false,
+        onLoadMore = null,
         emptyMessage = null,
+        summary = null,
         now = Date.now(),
     } = options;
 
-    const counts = { all: reports.length, report: 0, freeze_appeal: 0, verification_application: 0 };
-    for (const report of reports) counts[requestTypeMeta(report).key] += 1;
+    const serverSummary = summary && typeof summary === 'object' ? summary : null;
+    const totalCount = serverSummary ? (Number(serverSummary.total) || 0) : reports.length;
 
-    const filterDefs = [
-        { key: 'all', label: t('timeline.tab.all'), count: counts.all },
-        { key: 'report', label: t('admin.report_badge'), count: counts.report },
-        { key: 'freeze_appeal', label: t('admin.freeze_appeal_badge'), count: counts.freeze_appeal },
-        { key: 'verification_application', label: t('admin.verification_request_badge'), count: counts.verification_application },
-    ].filter((def) => def.key === 'all' || def.count > 0);
-
-    const groupCounts = new Map();
-    let outsideGroupCount = 0;
-    for (const report of reports) {
-        if (report.group_id) groupCounts.set(report.group_id, (groupCounts.get(report.group_id) || 0) + 1);
-        else outsideGroupCount += 1;
+    let filterDefs;
+    if (serverSummary) {
+        filterDefs = [
+            { key: 'all', label: t('timeline.tab.all'), count: totalCount },
+            ...Object.entries(serverSummary.by_target_kind || {})
+                .map(([kind, count]) => ({ key: kind, label: moderationTargetLabel(kind), count: Number(count) || 0 })),
+        ].filter((def) => def.key === 'all' || def.count > 0);
+    } else {
+        const counts = { all: reports.length, report: 0, freeze_appeal: 0, verification_application: 0 };
+        for (const report of reports) counts[requestTypeMeta(report).key] += 1;
+        filterDefs = [
+            { key: 'all', label: t('timeline.tab.all'), count: counts.all },
+            { key: 'report', label: t('admin.report_badge'), count: counts.report },
+            { key: 'freeze_appeal', label: t('admin.freeze_appeal_badge'), count: counts.freeze_appeal },
+            { key: 'verification_application', label: t('admin.verification_request_badge'), count: counts.verification_application },
+        ].filter((def) => def.key === 'all' || def.count > 0);
     }
-    const groupFilterDefs = groupCounts.size === 0 ? [] : [
-        { key: 'all', label: t('timeline.tab.all'), count: reports.length },
-        ...(outsideGroupCount > 0 ? [{ key: 'site', label: t('admin.filter_outside_group'), count: outsideGroupCount }] : []),
-        ...[...groupCounts.entries()]
-            .sort((a, b) => String(groupNames[a[0]] || '').localeCompare(String(groupNames[b[0]] || '')))
-            .map(([groupId, count]) => ({ key: groupId, label: groupNames[groupId] || groupId, count })),
-    ];
+
+    let groupFilterDefs;
+    if (serverSummary) {
+        const groupEntries = Object.entries(serverSummary.by_group || {});
+        const outsideEntry = groupEntries.find(([groupId]) => groupId === '');
+        const groupEntriesOnly = groupEntries
+            .filter(([groupId]) => groupId !== '')
+            .sort((a, b) => String(groupNames[a[0]] || '').localeCompare(String(groupNames[b[0]] || '')));
+        groupFilterDefs = groupEntries.length === 0 ? [] : [
+            { key: 'all', label: t('timeline.tab.all'), count: totalCount },
+            ...(outsideEntry && Number(outsideEntry[1]) > 0 ? [{ key: 'site', label: t('admin.filter_outside_group'), count: Number(outsideEntry[1]) || 0 }] : []),
+            ...groupEntriesOnly.map(([groupId, count]) => ({ key: groupId, label: groupNames[groupId] || groupId, count: Number(count) || 0 })),
+        ];
+    } else {
+        const groupCounts = new Map();
+        let outsideGroupCount = 0;
+        for (const report of reports) {
+            if (report.group_id) groupCounts.set(report.group_id, (groupCounts.get(report.group_id) || 0) + 1);
+            else outsideGroupCount += 1;
+        }
+        groupFilterDefs = groupCounts.size === 0 ? [] : [
+            { key: 'all', label: t('timeline.tab.all'), count: reports.length },
+            ...(outsideGroupCount > 0 ? [{ key: 'site', label: t('admin.filter_outside_group'), count: outsideGroupCount }] : []),
+            ...[...groupCounts.entries()]
+                .sort((a, b) => String(groupNames[a[0]] || '').localeCompare(String(groupNames[b[0]] || '')))
+                .map(([groupId, count]) => ({ key: groupId, label: groupNames[groupId] || groupId, count })),
+        ];
+    }
     const activeGroupFilter = groupFilterDefs.some((def) => def.key === groupFilter) ? groupFilter : 'all';
 
     const activeFilter = filterDefs.some((def) => def.key === filter) ? filter : 'all';
-    const visible = reports
-        .filter((report) => activeFilter === 'all' || requestTypeMeta(report).key === activeFilter)
-        .filter((report) => activeGroupFilter === 'all'
-            || (activeGroupFilter === 'site' ? !report.group_id : report.group_id === activeGroupFilter));
+    const visible = serverSummary
+        ? reports
+        : reports
+            .filter((report) => activeFilter === 'all' || requestTypeMeta(report).key === activeFilter)
+            .filter((report) => activeGroupFilter === 'all'
+                || (activeGroupFilter === 'site' ? !report.group_id : report.group_id === activeGroupFilter));
 
     const statusTabDefs = [
         { key: 'active', label: t('admin.tab_active') },
@@ -247,7 +277,7 @@ export function renderReportList(content, reports, options = {}) {
             </div>` : ''}
             <div class="admin-requests-overview nui-card" data-nui="card">
                 <span class="admin-requests-overview__stat">
-                    <span class="admin-requests-overview__number">${reports.length}</span>
+                    <span class="admin-requests-overview__number">${totalCount}</span>
                     <span class="admin-requests-overview__label">${t(statusTab === 'completed' ? 'admin.tab_completed' : 'admin.filter_pending')}</span>
                 </span>
             </div>
@@ -275,6 +305,10 @@ export function renderReportList(content, reports, options = {}) {
                         : `<p class="moderation-help-text admin-requests-list__empty nui-empty-text">${escapeHTML(emptyMessage || t('admin.no_matching_requests'))}</p>`)
                     : visible.map((report) => renderRequestCard(report, { formatDate, now, groupNames })).join('')}
             </div>
+            ${hasMore && typeof onLoadMore === 'function' ? `
+            <div class="admin-requests-footer">
+                <button type="button" class="settings-secondary-button nui-button-secondary" data-requests-load-more>${t('stage.more_button')}</button>
+            </div>` : ''}
         </div>`;
 
     if (typeof onStatusTabChange === 'function') {
@@ -290,6 +324,12 @@ export function renderReportList(content, reports, options = {}) {
     if (typeof onGroupFilterChange === 'function') {
         content.querySelectorAll('[data-group-filter]').forEach((button) => {
             button.addEventListener('click', () => onGroupFilterChange(button.dataset.groupFilter));
+        });
+    }
+    if (hasMore && typeof onLoadMore === 'function') {
+        content.querySelector('[data-requests-load-more]')?.addEventListener('click', (event) => {
+            event.currentTarget.disabled = true;
+            void onLoadMore();
         });
     }
 }

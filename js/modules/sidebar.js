@@ -10,7 +10,6 @@ import {
 } from '../state.js';
 import {
     userIdListIncludes,
-    isCurrentUserProfile,
 } from './cache.js';
 import { getEmoji } from './format.js';
 
@@ -461,7 +460,7 @@ export async function loadRightSidebar() {
     if (getRecommendedUsersCache() === null) {
         if (!recommendedUsersRequest) {
             recommendedUsersRequest = globalThis.NyaitterClientInstance.users
-                .getRecommended()
+                .getRecommended({ limit: 3 })
                 .then(
                     (data) => ({ data, error: null }),
                     (error) => ({ data: null, error }),
@@ -498,10 +497,7 @@ export async function loadRightSidebar() {
     }
 
     const currentUser = getCurrentUser();
-    const recommendedUsers = (Array.isArray(data) ? data : []).filter((user) => (
-        !currentUser
-        || (!userIdListIncludes(currentUser.follow, user.id) && !isCurrentUserProfile(user))
-    ));
+    const recommendedUsers = Array.isArray(data) ? data : [];
     if (error || recommendedUsers.length === 0) {
         if (DOM.rightSidebar.recommendations) {
             DOM.rightSidebar.recommendations.innerHTML = '';

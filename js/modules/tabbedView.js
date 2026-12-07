@@ -159,7 +159,16 @@ export async function setupTabbedListView(container, options = {}) {
 
         try {
             let items = [];
-            if (typeof tabDef.fetch === 'function') {
+            let pageState = null;
+            if (typeof tabDef.fetchPage === 'function') {
+                const firstPage = await tabDef.fetchPage(0, forceRefresh);
+                items = Array.isArray(firstPage?.items) ? firstPage.items : [];
+                pageState = {
+                    offset: items.length,
+                    hasMore: Boolean(firstPage?.hasMore),
+                    loading: false,
+                };
+            } else if (typeof tabDef.fetch === 'function') {
                 items = await tabDef.fetch(forceRefresh);
             } else if (Array.isArray(tabDef.items)) {
                 items = tabDef.items;
@@ -169,7 +178,7 @@ export async function setupTabbedListView(container, options = {}) {
             if (tabsContainer) {
                 const tabBtn = tabsContainer.querySelector(`[data-tab="${tabDef.key}"]`);
                 if (tabBtn) {
-                    const count = Array.isArray(items) ? items.length : tabDef.count;
+                    const count = tabDef.count ?? (Array.isArray(items) ? items.length : undefined);
                     if (count !== undefined && count !== null) {
                         tabBtn.textContent = `${tabDef.label} (${count})`;
                     }
@@ -186,6 +195,57 @@ export async function setupTabbedListView(container, options = {}) {
                 });
             } else if (typeof tabDef.render === 'function') {
                 await tabDef.render(bodyContainer, items);
+            }
+
+            if (pageState?.hasMore && (tabDef.type === 'posts' || tabDef.type === 'users')) {
+                const moreWrap = document.createElement('div');
+                moreWrap.className = 'tabbed-load-more';
+                moreWrap.style.cssText = 'padding: 1rem; text-align: center;';
+                const moreBtn = document.createElement('button');
+                moreBtn.type = 'button';
+                moreBtn.className = 'settings-secondary-button nui-button-secondary';
+                moreBtn.textContent = t('stage.more_button');
+                moreWrap.appendChild(moreBtn);
+                bodyContainer.appendChild(moreWrap);
+                moreBtn.addEventListener('click', async () => {
+                    if (pageState.loading || !pageState.hasMore) return;
+                    pageState.loading = true;
+                    moreBtn.disabled = true;
+                    try {
+                        const nextPage = await tabDef.fetchPage(pageState.offset, false);
+                        const nextItems = Array.isArray(nextPage?.items) ? nextPage.items : [];
+                        pageState.offset += nextItems.length;
+                        pageState.hasMore = Boolean(nextPage?.hasMore) && nextItems.length > 0;
+                        if (nextItems.length > 0) {
+                            if (tabDef.type === 'posts') {
+                                const wrapper = bodyContainer.querySelector('.tab-posts-list');
+                                if (wrapper) {
+                                    const elements = await Promise.all(nextItems.map((post) => (
+                                        renderPost(post, post.author || post.user)
+                                    )));
+                                    for (const element of elements) {
+                                        if (element) wrapper.appendChild(element);
+                                    }
+                                    for (const element of elements) finalizePostSizes(element);
+                                }
+                            } else {
+                                const wrapper = bodyContainer.querySelector('.tab-users-list');
+                                if (wrapper) {
+                                    for (const user of nextItems) {
+                                        const card = renderUserCard(user);
+                                        if (card) wrapper.appendChild(card);
+                                    }
+                                }
+                            }
+                        }
+                        if (!pageState.hasMore) moreWrap.remove();
+                    } catch (err) {
+                        console.error('[tabbedView] load more failed:', err);
+                    } finally {
+                        pageState.loading = false;
+                        moreBtn.disabled = false;
+                    }
+                });
             }
 
             if (shouldRestoreScroll && !resetScroll) {

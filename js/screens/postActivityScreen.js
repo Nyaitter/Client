@@ -57,6 +57,19 @@ export async function showPostActivityScreen(postId, initialTab = 'quotes', opti
         return data;
     };
 
+    const ACTIVITY_PAGE_SIZE = 50;
+    const fetchActivityPage = async (kind, offset, shouldForce = false) => {
+        const data = await fetchTabItems(
+            () => globalThis.NyaitterClientInstance.request('GET', `/posts/${normalizedPostId}/${kind}`, {
+                query: { limit: ACTIVITY_PAGE_SIZE, offset },
+            }),
+            `${baseCacheKey}_${kind}_p${offset}`,
+            shouldForce,
+        );
+        const items = Array.isArray(data?.[kind]) ? data[kind] : [];
+        return { items, hasMore: items.length >= ACTIVITY_PAGE_SIZE };
+    };
+
     try {
         // メタデータおよび初期状態の取得
         const summaryData = await fetchTabItems(
@@ -103,14 +116,7 @@ export async function showPostActivityScreen(postId, initialTab = 'quotes', opti
                 count: summaryData.counts?.quotes ?? (Array.isArray(summaryData.quotes) ? summaryData.quotes.length : undefined),
                 type: 'posts',
                 emptyText: t('activity.empty_quotes'),
-                fetch: async (shouldForce) => {
-                    const d = await fetchTabItems(
-                        () => globalThis.NyaitterClientInstance.posts.getQuotes(normalizedPostId),
-                        `${baseCacheKey}_quotes`,
-                        shouldForce,
-                    );
-                    return Array.isArray(d.quotes) ? d.quotes : [];
-                },
+                fetchPage: (offset, shouldForce) => fetchActivityPage('quotes', offset, shouldForce),
             },
             {
                 key: 'reposts',
@@ -118,14 +124,7 @@ export async function showPostActivityScreen(postId, initialTab = 'quotes', opti
                 count: summaryData.counts?.reposts ?? (Array.isArray(summaryData.reposts) ? summaryData.reposts.length : undefined),
                 type: 'users',
                 emptyText: t('activity.empty_reposts'),
-                fetch: async (shouldForce) => {
-                    const d = await fetchTabItems(
-                        () => globalThis.NyaitterClientInstance.posts.getReposts(normalizedPostId),
-                        `${baseCacheKey}_reposts`,
-                        shouldForce,
-                    );
-                    return Array.isArray(d.reposts) ? d.reposts : [];
-                },
+                fetchPage: (offset, shouldForce) => fetchActivityPage('reposts', offset, shouldForce),
             },
         ];
 
@@ -136,14 +135,7 @@ export async function showPostActivityScreen(postId, initialTab = 'quotes', opti
                 count: summaryData.counts?.likes ?? (Array.isArray(summaryData.likes) ? summaryData.likes.length : undefined),
                 type: 'users',
                 emptyText: t('activity.empty_likes'),
-                fetch: async (shouldForce) => {
-                    const d = await fetchTabItems(
-                        () => globalThis.NyaitterClientInstance.posts.getLikes(normalizedPostId),
-                        `${baseCacheKey}_likes`,
-                        shouldForce,
-                    );
-                    return Array.isArray(d.likes) ? d.likes : [];
-                },
+                fetchPage: (offset, shouldForce) => fetchActivityPage('likes', offset, shouldForce),
             });
         }
 

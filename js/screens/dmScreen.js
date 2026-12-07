@@ -40,6 +40,7 @@ import {
     handleDeclineDmRequest,
     createDmRequestId,
     getDmRoomAvatarHtml,
+    fetchDmRoomPage,
 } from '../modules/dm.js';
 import { filterBlockedPosts, uploadFileViaEdgeFunction, deleteFilesViaEdgeFunction } from '../modules/posts.js';
 import { getEmoji } from '../modules/format.js';
@@ -241,38 +242,129 @@ export async function showDmScreen(dmId = null, showScreenFn = null) {
 
         try {
             const dmListCacheKey = getDmCacheKey('list');
-            let dmPayload = getScreenDataCache(dmListCacheKey);
-            if (!dmPayload) {
-                const data = await globalThis.NyaitterClientInstance.dm.list();
-                dmPayload = data || {};
-                setScreenDataCache(dmListCacheKey, dmPayload);
-            }
-            const dmList = Array.isArray(dmPayload?.dm) ? dmPayload.dm : [];
+            const DM_LIST_PAGE_SIZE = 50;
             const unreadCountsMap = getDmUnreadCounts();
             unreadCountsMap.clear();
-            dmList.forEach((dm) =>
-                unreadCountsMap.set(String(dm.id), Number(dm.unread_count || 0)),
-            );
-            for (const member of dmPayload?.members || []) {
-                cacheUser(member);
-            }
-            getCurrentUser().unreadDmTotal = Number(dmPayload?.unread_total || 0);
-            void updateNavAndSidebars();
 
-            const inboxDms = dmList.filter((d) => !isDmPending(d));
-            const requestDms = dmList.filter((d) => isDmPending(d));
+            const loadedDms = [];
+            const loadedDmIds = new Set();
+            let nextOffset = 0;
+            let hasMoreDms = false;
+            let loadingDmPage = false;
+            let listObserver = null;
+            let renderedDmIds = new Set();
 
-            if (badgeEl) {
-                if (requestDms.length > 0) {
-                    badgeEl.textContent = String(requestDms.length);
+            const updateRequestBadge = () => {
+                if (!badgeEl) return;
+                const requestCount = loadedDms.filter((d) => isDmPending(d)).length;
+                if (requestCount > 0) {
+                    badgeEl.textContent = String(requestCount);
                     badgeEl.classList.remove('hidden');
                 } else {
                     badgeEl.classList.add('hidden');
                 }
-            }
+            };
 
-            let listObserver = null;
-            const DM_LIST_PAGE_SIZE = 25;
+            const applyDmPage = (dmPayload) => {
+                const pageDms = Array.isArray(dmPayload?.dm) ? dmPayload.dm : [];
+                for (const member of dmPayload?.members || []) {
+                    cacheUser(member);
+                }
+                for (const dm of pageDms) {
+                    unreadCountsMap.set(String(dm.id), Number(dm.unread_count || 0));
+                    if (loadedDmIds.has(String(dm.id))) continue;
+                    loadedDmIds.add(String(dm.id));
+                    loadedDms.push(dm);
+                }
+                getCurrentUser().unreadDmTotal = Number(dmPayload?.unread_total || 0);
+                hasMoreDms = pageDms.length >= DM_LIST_PAGE_SIZE;
+                nextOffset += pageDms.length;
+                updateRequestBadge();
+                return pageDms.length;
+            };
+
+            const currentTabDms = () => loadedDms.filter((d) => (
+                activeDmListTab === 'requests' ? isDmPending(d) : !isDmPending(d)
+            ));
+
+            const ensureLoadMoreTrigger = () => {
+                let trigger = listItemsWrapper.querySelector('.dm-list-load-more');
+                if (!hasMoreDms) {
+                    if (trigger) trigger.remove();
+                    if (listObserver) {
+                        listObserver.disconnect();
+                        listObserver = null;
+                    }
+                    return;
+                }
+                if (!trigger) {
+                    trigger = document.createElement('div');
+                    trigger.className = 'dm-list-load-more';
+                    listItemsWrapper.appendChild(trigger);
+                    listObserver = createViewportObserver((entries) => {
+                        if (entries[0].isIntersecting) {
+                            void loadNextDmPage();
+                        }
+                    });
+                    listObserver.observe(trigger);
+                }
+            };
+
+            const appendRenderedDms = () => {
+                const currentUserId = getCurrentUser().id;
+                const freshDms = currentTabDms().filter((dm) => !renderedDmIds.has(String(dm.id)));
+                if (freshDms.length > 0) {
+                    const chunkHtml = freshDms
+                        .map((dm) => {
+                            renderedDmIds.add(String(dm.id));
+                            const unreadCount = unreadCountsMap.get(String(dm.id)) || 0;
+                            return renderDmListItem(dm, unreadCount, currentUserId);
+                        })
+                        .join('');
+                    const trigger = listItemsWrapper.querySelector('.dm-list-load-more');
+                    if (trigger) {
+                        trigger.insertAdjacentHTML('beforebegin', chunkHtml);
+                    } else {
+                        listItemsWrapper.insertAdjacentHTML('beforeend', chunkHtml);
+                    }
+                }
+                ensureLoadMoreTrigger();
+            };
+
+            const loadNextDmPage = async () => {
+                if (loadingDmPage || !hasMoreDms) return;
+                loadingDmPage = true;
+                try {
+                    const data = await globalThis.NyaitterClientInstance.dm.list({
+                        limit: DM_LIST_PAGE_SIZE,
+                        offset: nextOffset,
+                    });
+                    applyDmPage(data || {});
+                    void updateNavAndSidebars();
+                    if (listItemsWrapper.isConnected) {
+                        appendRenderedDms();
+                        if (renderedDmIds.size === 0 && hasMoreDms) {
+                            void loadNextDmPage();
+                        }
+                    }
+                } catch (e) {
+                    console.error('DMリストの追加読み込みに失敗:', e);
+                } finally {
+                    loadingDmPage = false;
+                }
+            };
+
+            let firstPayload = getScreenDataCache(dmListCacheKey);
+            if (!firstPayload) {
+                const data = await globalThis.NyaitterClientInstance.dm.list({
+                    limit: DM_LIST_PAGE_SIZE,
+                    offset: 0,
+                });
+                firstPayload = data || {};
+                setScreenDataCache(dmListCacheKey, firstPayload);
+            }
+            applyDmPage(firstPayload);
+            void updateNavAndSidebars();
 
             const renderListForTab = (tab) => {
                 if (listObserver) {
@@ -280,8 +372,9 @@ export async function showDmScreen(dmId = null, showScreenFn = null) {
                     listObserver = null;
                 }
                 activeDmListTab = tab;
-                const currentList = tab === 'requests' ? requestDms : inboxDms;
-                if (currentList.length === 0) {
+                renderedDmIds = new Set();
+                listItemsWrapper.innerHTML = '';
+                if (currentTabDms().length === 0 && !hasMoreDms) {
                     listItemsWrapper.innerHTML = tab === 'requests'
                         ? `
                             <div class="dm-empty-state nui-empty-text">
@@ -295,48 +388,7 @@ export async function showDmScreen(dmId = null, showScreenFn = null) {
                             </div>
                         `;
                 } else {
-                    const currentUserId = getCurrentUser().id;
-                    let renderedCount = 0;
-
-                    const renderNextChunk = () => {
-                        const nextChunk = currentList.slice(renderedCount, renderedCount + DM_LIST_PAGE_SIZE);
-                        if (nextChunk.length === 0) return;
-                        const chunkHtml = nextChunk
-                            .map((dm) => {
-                                const unreadCount = unreadCountsMap.get(String(dm.id)) || 0;
-                                return renderDmListItem(dm, unreadCount, currentUserId);
-                            })
-                            .join('');
-                        renderedCount += nextChunk.length;
-
-                        const trigger = listItemsWrapper.querySelector('.dm-list-load-more');
-                        if (trigger) {
-                            trigger.insertAdjacentHTML('beforebegin', chunkHtml);
-                        } else {
-                            listItemsWrapper.insertAdjacentHTML('beforeend', chunkHtml);
-                        }
-
-                        const existingTrigger = listItemsWrapper.querySelector('.dm-list-load-more');
-                        if (renderedCount < currentList.length) {
-                            if (!existingTrigger) {
-                                const newTrigger = document.createElement('div');
-                                newTrigger.className = 'dm-list-load-more';
-                                listItemsWrapper.appendChild(newTrigger);
-                                listObserver = createViewportObserver((entries) => {
-                                    if (entries[0].isIntersecting) {
-                                        renderNextChunk();
-                                    }
-                                });
-                                listObserver.observe(newTrigger);
-                            }
-                        } else if (existingTrigger) {
-                            existingTrigger.remove();
-                            if (listObserver) listObserver.disconnect();
-                        }
-                    };
-
-                    listItemsWrapper.innerHTML = '';
-                    renderNextChunk();
+                    appendRenderedDms();
                 }
 
                 restoreScrollPosition(getScrollRouteKey('#dm', tab));
@@ -445,7 +497,7 @@ export async function showDmConversation(dmId, { unreadBefore = null, refreshAtt
         let readSucceeded = !usedCachedPayload;
 
         if (!dmPayload) {
-            const result = await globalThis.NyaitterClientInstance.dm.get(dmId, { markRead: true }).then(
+            const result = await fetchDmRoomPage(dmId, { limit: 30, markRead: true }).then(
                 (data) => ({ data, error: null }),
                 (e) => ({ data: null, error: e }),
             );
@@ -590,8 +642,9 @@ export async function showDmConversation(dmId, { unreadBefore = null, refreshAtt
         if (!isCurrentDmEditLoad(editLoad)) return;
 
         const DM_CONVERSATION_PAGE_SIZE = 30;
-        const initialSlice = posts.slice(Math.max(0, posts.length - DM_CONVERSATION_PAGE_SIZE));
+        const initialSlice = posts;
         let loadedCount = initialSlice.length;
+        let hasMoreHistory = Boolean(dm.has_more_messages);
 
         const messagesHTMLArray = await Promise.all(
             initialSlice.slice().reverse().map((msg) => renderDmMessage(msg, dm.id, posts)),
@@ -809,7 +862,7 @@ export async function showDmConversation(dmId, { unreadBefore = null, refreshAtt
         if (conversationView) {
             container._dmLoadMoreHistory = null;
             // 過去メッセージのページネーションローダー
-            if (posts.length > loadedCount) {
+            if (hasMoreHistory) {
                 const loadMoreContainer = document.createElement('div');
                 loadMoreContainer.className = 'dm-load-more-container';
                 const loadMoreBtn = document.createElement('button');
@@ -821,16 +874,30 @@ export async function showDmConversation(dmId, { unreadBefore = null, refreshAtt
 
                 let isLoadingMoreHistory = false;
                 const loadMoreHistory = async () => {
-                    if (isLoadingMoreHistory || loadedCount >= posts.length) return;
+                    if (isLoadingMoreHistory || !hasMoreHistory) return;
                     isLoadingMoreHistory = true;
             loadMoreBtn.textContent = t('common.loading');
 
                     try {
-                        const nextSlice = posts.slice(
-                            Math.max(0, posts.length - loadedCount - DM_CONVERSATION_PAGE_SIZE),
-                            posts.length - loadedCount,
-                        );
+                        const oldestLoaded = posts[0];
+                        if (!oldestLoaded) {
+                            hasMoreHistory = false;
+                            loadMoreContainer.remove();
+                            return;
+                        }
+                        const olderPayload = await fetchDmRoomPage(dmId, {
+                            limit: DM_CONVERSATION_PAGE_SIZE,
+                            before: oldestLoaded.id,
+                        });
+                        if (!isCurrentDmEditLoad(editLoad) || !loadMoreContainer.isConnected) return;
+                        const olderDm = Array.isArray(olderPayload?.dm) ? olderPayload.dm[0] : null;
+                        const nextSlice = filterBlockedPosts(Array.isArray(olderDm?.post) ? olderDm.post : []);
+                        for (const member of olderPayload?.members || []) {
+                            cacheUser(member);
+                        }
+                        hasMoreHistory = Boolean(olderDm?.has_more_messages);
                         if (nextSlice.length > 0) {
+                            posts.unshift(...nextSlice);
                             const nextHtmlArray = await Promise.all(
                                 nextSlice.slice().reverse().map((msg) => renderDmMessage(msg, dm.id, posts)),
                             );
@@ -847,7 +914,8 @@ export async function showDmConversation(dmId, { unreadBefore = null, refreshAtt
                             initializeDmMessageClamps(conversationView);
                             initializeDmMessageTranslations(conversationView, posts);
                         }
-                        if (loadedCount >= posts.length) {
+                        if (!hasMoreHistory || nextSlice.length === 0) {
+                            hasMoreHistory = false;
                             loadMoreContainer.remove();
                         } else {
                             loadMoreBtn.textContent = t('dm.load_older');
