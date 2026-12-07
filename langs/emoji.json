@@ -681,7 +681,6 @@
   "post.pin_failed": "📌❌ {message}",
   "post.action_failed": "{action} ❌",
   "post.follow_update_failed": "👣🔄❌",
-  "post.hidden_toast": "🙈📝",
   "post.low_relevance_toast": "📉⭐ 📉✨",
   "post.rating_send_failed": "⭐📤❌",
   "post.reply_control_title": "💬👥⚙️",

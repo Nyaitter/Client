@@ -693,7 +693,6 @@
   "post.pin_failed": "置頂操作失敗：{message}",
   "post.action_failed": "{action}失敗。",
   "post.follow_update_failed": "更新關注狀態失敗。",
-  "post.hidden_toast": "此帖子將不再顯示。",
   "post.low_relevance_toast": "已評為相關性低。在推薦中將減少顯示。",
   "post.rating_send_failed": "傳送評價失敗。",
   "post.reply_control_title": "更改可回覆的人",

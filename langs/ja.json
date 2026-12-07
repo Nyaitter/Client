@@ -693,7 +693,6 @@
   "post.pin_failed": "ポストのピン留め処理に失敗: {message}",
   "post.action_failed": "{action}に失敗しました。",
   "post.follow_update_failed": "フォロー状態の更新に失敗しました。",
-  "post.hidden_toast": "このポストを表示しないようにしました。",
   "post.low_relevance_toast": "関連性が低いと評価しました。おすすめでの表示を減らします。",
   "post.rating_send_failed": "評価の送信に失敗しました。",
   "post.reply_control_title": "返信可能なユーザーの変更",

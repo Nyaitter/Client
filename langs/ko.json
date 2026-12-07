@@ -693,7 +693,6 @@
   "post.pin_failed": "고정 작업에 실패했습니다: {message}",
   "post.action_failed": "{action}에 실패했습니다.",
   "post.follow_update_failed": "팔로우 상태 업데이트에 실패했습니다.",
-  "post.hidden_toast": "이 포스트는 더 이상 표시되지 않습니다.",
   "post.low_relevance_toast": "관련성 낮음으로 평가했습니다. 추천에 덜 표시됩니다.",
   "post.rating_send_failed": "평가 전송에 실패했습니다.",
   "post.reply_control_title": "답글 가능 범위 변경",

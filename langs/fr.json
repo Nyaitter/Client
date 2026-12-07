@@ -693,7 +693,6 @@
   "post.pin_failed": "Échec de l'épinglage : {message}",
   "post.action_failed": "{action} a échoué.",
   "post.follow_update_failed": "Échec de la mise à jour de l'état d'abonnement.",
-  "post.hidden_toast": "Cette publication ne sera plus affichée.",
   "post.low_relevance_toast": "Évaluée comme peu pertinente. Elle apparaîtra moins dans les recommandations.",
   "post.rating_send_failed": "Échec de l'envoi de l'évaluation.",
   "post.reply_control_title": "Modifier qui peut répondre",

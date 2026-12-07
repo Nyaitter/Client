@@ -5155,14 +5155,8 @@ export async function handleDislikePost(postId, menu = null) {
     menu?.classList.remove('is-visible');
     try {
         await globalThis.NyaitterClientInstance.posts.dislike(String(postId));
-        // おすすめタブではサーバーが候補から完全除外するのでその場で消す。
-        // 時系列タブ（フォロー・すべて・グループ等）は再読込で戻るのでカードを残し、文面も切り分ける。
-        if (getCurrentTimelineTab() === 'foryou') {
-            removePostFromTimeline(postId);
-            showToast(t('post.hidden_toast'));
-        } else {
-            showToast(t('post.low_relevance_toast'));
-        }
+        invalidateTimelinePageCache();
+        showToast(t('post.low_relevance_toast'));
     } catch (e) {
         console.error('Dislike error:', e);
         showToast(t('post.rating_send_failed'));

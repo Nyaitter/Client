@@ -693,7 +693,6 @@
   "post.pin_failed": "فشلت عملية التثبيت: {message}",
   "post.action_failed": "فشل {action}.",
   "post.follow_update_failed": "فشل تحديث حالة المتابعة.",
-  "post.hidden_toast": "لن يظهر هذا المنشور بعد الآن.",
   "post.low_relevance_toast": "تم التقييم كمنخفض الصلة. سيظهر أقل في التوصيات.",
   "post.rating_send_failed": "فشل إرسال التقييم.",
   "post.reply_control_title": "تغيير من يمكنه الرد",
