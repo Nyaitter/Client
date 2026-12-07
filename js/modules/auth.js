@@ -1,54 +1,711 @@
-import{t as e}from"./i18n.js";import{DOM as g}from"../dom.js";import{getCurrentUser as S,setCurrentUser as L,setRecommendedUsersCache as K}from"../state.js";import{cacheUser as Y,invalidateTimelinePageCache as E,invalidateDmCaches as C}from"./cache.js";import{applyInterfaceTheme as $}from"./theme.js";import{router as k}from"../router.js";import{subscribeToChanges as Q,unsubscribeFromChanges as T}from"./realtime.js";import{showAppAlert as u,showAppConfirm as q,escapeHTML as p,getUserIconUrl as R,getUserDisplayId as V,holdLoadingScreen as X,showLoading as w}from"../utils/helpers.js";import{getEmoji as Z}from"./format.js";import{trackModalOpen as tt,trackModalClose as et}from"./modalHistory.js";const A="nyaitter_accounts";let z=0,B=null;function O(){if(typeof window.openNyaitterLoginModal=="function"){window.openNyaitterLoginModal({reset:!0});return}window.location.href="./index.html?login=1"}function gt(t={}){typeof window.openNyaitterLoginModal=="function"?window.openNyaitterLoginModal(t):O()}async function F(){document.getElementById("login-modal")?.classList.add("hidden"),E(),C(),await I({route:!0,refreshAccounts:!0})}window.NyaitterOnLoginSuccess=F,window.addEventListener("nyaitter:login-success",()=>{F()});async function vt(t){const n=S();if(n?.is_imposter||n?.auth_provider==="imposter"||n?.settings?.imposter?.parent_id){await u(e("auth.imposter_logout_forbidden")),await P();return}try{await globalThis.NyaitterClientInstance.auth.logout(),L(null),$(),E(),C(),typeof t=="function"&&await t(),await I({route:!0,refreshAccounts:!0})}catch(o){console.error("\u30ED\u30B0\u30A2\u30A6\u30C8\u51E6\u7406\u30A8\u30E9\u30FC:",o),await I({route:!0,refreshAccounts:!0})}}function nt(){localStorage.getItem(A)||localStorage.setItem(A,JSON.stringify([]))}function b(){nt();try{const t=localStorage.getItem(A),n=JSON.parse(t);return Array.isArray(n)?n:[]}catch{return[]}}function x(t){const n=Array.isArray(t)?t.filter(o=>o&&Number.isInteger(Number(o.id))):[];localStorage.setItem(A,JSON.stringify(n))}async function M(){try{const t=await globalThis.NyaitterClientInstance.auth.getAccounts();if(!Array.isArray(t?.accounts))return b();const n=t.accounts.filter(o=>o&&Number.isInteger(Number(o.id)));return x(n),n}catch{return b()}}function at(t){if(!t||!Number.isInteger(Number(t.id)))return;const n=!!(t.is_imposter||t.auth_provider==="imposter"||t.account_provider==="imposter"||t.settings?.imposter?.parent_id),o=b().filter(a=>Number(a.id)!==Number(t.id));o.unshift({id:Number(t.id),name:String(t.name||""),icon_data:t.icon_data||null,nyaitter_id:t.nyaitter_id??Number(t.id),handle_id:t.handle_id||null,is_imposter:n,auth_provider:t.auth_provider||null}),x(o)}function ot(t){const n=b().filter(o=>Number(o.id)!==Number(t));x(n)}function wt(t,n=null){if(!t||!Number.isInteger(Number(t.id)))return;const o=Number.isInteger(Number(n))?Number(n):null,a=b(),r=a.findIndex(s=>o!=null&&Number(s.id)===o||Number(s.id)===Number(t.id)||t.scid&&s.scid===t.scid||t.uuid&&s.uuid===t.uuid);if(r!==-1){const s=!!(t.is_imposter||t.auth_provider==="imposter"||t.account_provider==="imposter"||t.settings?.imposter?.parent_id||a[r].is_imposter);a[r]={...a[r],id:Number(t.id),name:String(t.name||a[r].name),handle:t.handle||a[r].handle,icon_data:t.icon_data!==void 0?t.icon_data:a[r].icon_data,nyaitter_id:t.nyaitter_id??a[r].nyaitter_id??Number(t.id),handle_id:t.handle_id!==void 0?t.handle_id:a[r].handle_id||null,is_imposter:s,auth_provider:t.auth_provider||a[r].auth_provider},x(a)}}function H(t){const n=document.getElementById("freeze-appeal-status"),o=document.getElementById("open-freeze-appeal-btn");if(!(!n||!o)){if(!t){n.classList.add("hidden"),n.textContent="",o.textContent=e("auth.appeal_open"),o.classList.remove("hidden");return}if(n.classList.remove("hidden"),t.status==="pending"){n.textContent=e("auth.appeal_status_reviewing"),o.classList.add("hidden");return}if(t.status==="approved"){n.textContent=e("auth.appeal_status_approved"),o.classList.add("hidden");return}if(t.status==="rejected"){const a=(t.resolution_note,"");n.textContent=e("auth.appeal_status_rejected",{note:a}),o.textContent=e("auth.appeal_reopen"),o.classList.remove("hidden")}}}async function rt(){try{const t=await globalThis.NyaitterClientInstance.appeals.getStatus();H(t?.appeal||null)}catch{}}function j(){document.getElementById("freeze-appeal-modal")?.classList.add("hidden")}let J=!1;function it(){if(J)return;J=!0;const t=document.getElementById("freeze-appeal-modal"),n=document.getElementById("open-freeze-appeal-btn"),o=document.getElementById("freeze-appeal-form"),a=document.getElementById("freeze-appeal-description"),r=document.getElementById("freeze-appeal-error");n?.addEventListener("click",()=>{r&&(r.classList.add("hidden"),r.textContent=""),a&&(a.value=""),t?.classList.remove("hidden"),a?.focus()}),document.querySelectorAll('[data-action="close-freeze-appeal"]').forEach(s=>{s.addEventListener("click",j)}),o?.addEventListener("submit",async s=>{s.preventDefault();const l=(a?.value||"").trim();if(l){r&&r.classList.add("hidden");try{const c=await globalThis.NyaitterClientInstance.appeals.create({description:l});if(!c)throw new Error(e("auth.appeal_send_failed"));j(),H(c.appeal),await u(e("auth.appeal_sent"))}catch(c){r&&(r.textContent=c.message||e("auth.send_failed"),r.classList.remove("hidden"))}}})}async function P(){const t=document.getElementById("account-switcher-modal"),n=document.getElementById("account-switcher-modal-content");if(!t||!n)return;const o=()=>{t.classList.add("hidden"),et("account-switcher")},a=()=>{o(),O()};t.classList.remove("hidden"),tt("account-switcher",o),t.querySelector(".modal-close-btn").onclick=o,t.onclick=i=>{i.target===t&&o()},n.innerHTML=`
-        <button type="button" class="account-switcher-add-btn nui-button">${e("auth.account_add")}</button>
+import { t } from './i18n.js';
+import { DOM } from '../dom.js';
+import {
+    getCurrentUser,
+    setCurrentUser,
+    setRecommendedUsersCache,
+} from '../state.js';
+import { cacheUser, invalidateTimelinePageCache, invalidateDmCaches } from './cache.js';
+import { applyInterfaceTheme } from './theme.js';
+import { router } from '../router.js';
+import { subscribeToChanges, unsubscribeFromChanges } from './realtime.js';
+import {
+    showAppAlert,
+    showAppConfirm,
+    escapeHTML,
+    getUserIconUrl,
+    getUserDisplayId,
+    holdLoadingScreen,
+    showLoading,
+} from '../utils/helpers.js';
+import { getEmoji } from './format.js';
+import { trackModalOpen, trackModalClose } from './modalHistory.js';
+
+export const ACCOUNT_LIST_STORAGE_KEY = 'nyaitter_accounts';
+
+let sessionCheckGeneration = 0;
+let accountSwitchInFlight = null;
+
+export function goToLoginPage() {
+    if (typeof window.openNyaitterLoginModal === 'function') {
+        window.openNyaitterLoginModal({ reset: true });
+        return;
+    }
+    window.location.href = './index.html?login=1';
+}
+
+export function openLoginModal(options = {}) {
+    if (typeof window.openNyaitterLoginModal === 'function') {
+        window.openNyaitterLoginModal(options);
+    } else {
+        goToLoginPage();
+    }
+}
+
+export async function handleLoginSuccess() {
+    const modal = document.getElementById('login-modal');
+    modal?.classList.add('hidden');
+    invalidateTimelinePageCache();
+    invalidateDmCaches();
+    await checkSession({ route: true, refreshAccounts: true });
+}
+
+window.NyaitterOnLoginSuccess = handleLoginSuccess;
+window.addEventListener('nyaitter:login-success', () => {
+    void handleLoginSuccess();
+});
+
+export async function handleLogout(onLogoutComplete) {
+    const currentUser = getCurrentUser();
+    if (currentUser?.is_imposter || currentUser?.auth_provider === 'imposter' || currentUser?.settings?.imposter?.parent_id) {
+        await showAppAlert(t('auth.imposter_logout_forbidden'));
+        await openAccountSwitcherModal();
+        return;
+    }
+    try {
+        await globalThis.NyaitterClientInstance.auth.logout();
+        setCurrentUser(null);
+        applyInterfaceTheme();
+        invalidateTimelinePageCache();
+        invalidateDmCaches();
+        if (typeof onLogoutComplete === 'function') {
+            await onLogoutComplete();
+        }
+        await checkSession({ route: true, refreshAccounts: true });
+    } catch (error) {
+        console.error('ログアウト処理エラー:', error);
+        await checkSession({ route: true, refreshAccounts: true });
+    }
+}
+
+export function ensureAccountListStorage() {
+    const raw = localStorage.getItem(ACCOUNT_LIST_STORAGE_KEY);
+    if (!raw) {
+        localStorage.setItem(ACCOUNT_LIST_STORAGE_KEY, JSON.stringify([]));
+    }
+}
+
+export function getAccountList() {
+    ensureAccountListStorage();
+    try {
+        const raw = localStorage.getItem(ACCOUNT_LIST_STORAGE_KEY);
+        const list = JSON.parse(raw);
+        return Array.isArray(list) ? list : [];
+    } catch (_) {
+        return [];
+    }
+}
+
+export function setAccountList(accounts) {
+    const valid = Array.isArray(accounts)
+        ? accounts.filter((acc) => acc && Number.isInteger(Number(acc.id)))
+        : [];
+    localStorage.setItem(ACCOUNT_LIST_STORAGE_KEY, JSON.stringify(valid));
+}
+
+export async function refreshAccountList() {
+    try {
+        const data = await globalThis.NyaitterClientInstance.auth.getAccounts();
+        if (!Array.isArray(data?.accounts)) {
+            return getAccountList();
+        }
+
+        const accounts = data.accounts.filter(
+            (account) => account && Number.isInteger(Number(account.id)),
+        );
+        setAccountList(accounts);
+        return accounts;
+    } catch (_) {
+        return getAccountList();
+    }
+}
+
+export function addAccountToList(user) {
+    if (!user || !Number.isInteger(Number(user.id))) return;
+    const isImposter = Boolean(
+        user.is_imposter ||
+        user.auth_provider === 'imposter' ||
+        user.account_provider === 'imposter' ||
+        user.settings?.imposter?.parent_id
+    );
+    const list = getAccountList().filter(
+        (acc) => Number(acc.id) !== Number(user.id),
+    );
+    list.unshift({
+        id: Number(user.id),
+        name: String(user.name || ''),
+        icon_data: user.icon_data || null,
+        nyaitter_id: user.nyaitter_id ?? Number(user.id),
+        handle_id: user.handle_id || null,
+        is_imposter: isImposter,
+        auth_provider: user.auth_provider || null,
+    });
+    setAccountList(list);
+}
+
+export function removeAccountFromList(id) {
+    const list = getAccountList().filter(
+        (acc) => Number(acc.id) !== Number(id),
+    );
+    setAccountList(list);
+}
+
+export function updateAccountData(user, previousId = null) {
+    if (!user || !Number.isInteger(Number(user.id))) return;
+    const targetPreviousId = Number.isInteger(Number(previousId)) ? Number(previousId) : null;
+    const list = getAccountList();
+    const index = list.findIndex((acc) => (
+        (targetPreviousId != null && Number(acc.id) === targetPreviousId)
+        || Number(acc.id) === Number(user.id)
+        || (user.scid && acc.scid === user.scid)
+        || (user.uuid && acc.uuid === user.uuid)
+    ));
+    if (index !== -1) {
+        const isImposter = Boolean(
+            user.is_imposter ||
+            user.auth_provider === 'imposter' ||
+            user.account_provider === 'imposter' ||
+            user.settings?.imposter?.parent_id ||
+            list[index].is_imposter
+        );
+        list[index] = {
+            ...list[index],
+            id: Number(user.id),
+            name: String(user.name || list[index].name),
+            handle: user.handle || list[index].handle,
+            icon_data: user.icon_data !== undefined ? user.icon_data : list[index].icon_data,
+            nyaitter_id: user.nyaitter_id ?? list[index].nyaitter_id ?? Number(user.id),
+            handle_id: user.handle_id !== undefined ? user.handle_id : (list[index].handle_id || null),
+            is_imposter: isImposter,
+            auth_provider: user.auth_provider || list[index].auth_provider,
+        };
+        setAccountList(list);
+    }
+}
+
+// Freeze appeal UI
+export function updateFreezeAppealStatus(appeal) {
+    const appealStatus = document.getElementById('freeze-appeal-status');
+    const openAppealBtn = document.getElementById('open-freeze-appeal-btn');
+    if (!appealStatus || !openAppealBtn) return;
+
+    if (!appeal) {
+        appealStatus.classList.add('hidden');
+        appealStatus.textContent = '';
+        openAppealBtn.textContent = t('auth.appeal_open');
+        openAppealBtn.classList.remove('hidden');
+        return;
+    }
+
+    appealStatus.classList.remove('hidden');
+    if (appeal.status === 'pending') {
+        appealStatus.textContent = t('auth.appeal_status_reviewing');
+        openAppealBtn.classList.add('hidden');
+        return;
+    }
+    if (appeal.status === 'approved') {
+        appealStatus.textContent = t('auth.appeal_status_approved');
+        openAppealBtn.classList.add('hidden');
+        return;
+    }
+    if (appeal.status === 'rejected') {
+        const note = appeal.resolution_note ? `` : '';
+        appealStatus.textContent = t('auth.appeal_status_rejected', { note });
+        openAppealBtn.textContent = t('auth.appeal_reopen');
+        openAppealBtn.classList.remove('hidden');
+    }
+}
+
+export async function refreshFreezeAppealStatus() {
+    try {
+        const data = await globalThis.NyaitterClientInstance.appeals.getStatus();
+        updateFreezeAppealStatus(data?.appeal || null);
+    } catch (_) {}
+}
+
+export function closeFreezeAppealModal() {
+    const modal = document.getElementById('freeze-appeal-modal');
+    modal?.classList.add('hidden');
+}
+
+let freezeAppealInitialized = false;
+export function setupFreezeAppealUi() {
+    if (freezeAppealInitialized) return;
+    freezeAppealInitialized = true;
+
+    const modal = document.getElementById('freeze-appeal-modal');
+    const openBtn = document.getElementById('open-freeze-appeal-btn');
+    const form = document.getElementById('freeze-appeal-form');
+    const textarea = document.getElementById('freeze-appeal-description');
+    const errorEl = document.getElementById('freeze-appeal-error');
+
+    openBtn?.addEventListener('click', () => {
+        if (errorEl) {
+            errorEl.classList.add('hidden');
+            errorEl.textContent = '';
+        }
+        if (textarea) textarea.value = '';
+        modal?.classList.remove('hidden');
+        textarea?.focus();
+    });
+
+    document.querySelectorAll('[data-action="close-freeze-appeal"]').forEach((btn) => {
+        btn.addEventListener('click', closeFreezeAppealModal);
+    });
+
+    form?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const description = (textarea?.value || '').trim();
+        if (!description) return;
+
+        if (errorEl) errorEl.classList.add('hidden');
+        try {
+            const data = await globalThis.NyaitterClientInstance.appeals.create({ description });
+            if (!data) {
+                throw new Error(t('auth.appeal_send_failed'));
+            }
+            closeFreezeAppealModal();
+            updateFreezeAppealStatus(data.appeal);
+            await showAppAlert(t('auth.appeal_sent'));
+        } catch (err) {
+            if (errorEl) {
+                errorEl.textContent = err.message || t('auth.send_failed');
+                errorEl.classList.remove('hidden');
+            }
+        }
+    });
+}
+
+export async function openAccountSwitcherModal() {
+    const modal = document.getElementById('account-switcher-modal');
+    const content = document.getElementById('account-switcher-modal-content');
+    if (!modal || !content) return;
+
+    const closeModal = () => {
+        modal.classList.add('hidden');
+        trackModalClose('account-switcher');
+    };
+    const openLoginFromSwitcher = () => {
+        closeModal();
+        goToLoginPage();
+    };
+
+    modal.classList.remove('hidden');
+    trackModalOpen('account-switcher', closeModal);
+    modal.querySelector('.modal-close-btn').onclick = closeModal;
+    modal.onclick = (event) => {
+        if (event.target === modal) closeModal();
+    };
+    content.innerHTML = `
+        <button type="button" class="account-switcher-add-btn nui-button">${t('auth.account_add')}</button>
         <ul class="account-switcher-list">
-            <li class="account-switcher-empty"><div class="spinner" aria-label="${e("auth.accounts_loading_label")}"></div></li>
+            <li class="account-switcher-empty"><div class="spinner" aria-label="${t('auth.accounts_loading_label')}"></div></li>
         </ul>
-    `,n.querySelector(".account-switcher-add-btn").onclick=a;let r=b();if(r.length===0&&(r=await M(),t.classList.contains("hidden")))return;const s=S(),l=s?Number(s.id):null,c=!!(s?.is_imposter||s?.auth_provider==="imposter"||s?.account_provider==="imposter"||s?.settings?.imposter?.parent_id);n.innerHTML=`
-        <button type="button" class="account-switcher-add-btn nui-button">${e("auth.account_add")}</button>
+    `;
+    content.querySelector('.account-switcher-add-btn').onclick = openLoginFromSwitcher;
+
+    let accounts = getAccountList();
+    if (accounts.length === 0) {
+        accounts = await refreshAccountList();
+        if (modal.classList.contains('hidden')) return;
+    }
+    const current = getCurrentUser();
+    const currentId = current ? Number(current.id) : null;
+    const isCurrentImposter = Boolean(
+        current?.is_imposter ||
+        current?.auth_provider === 'imposter' ||
+        current?.account_provider === 'imposter' ||
+        current?.settings?.imposter?.parent_id
+    );
+
+    content.innerHTML = `
+        <button type="button" class="account-switcher-add-btn nui-button">${t('auth.account_add')}</button>
         <ul class="account-switcher-list">
-            ${r.length>0?r.map(i=>{const d=Number(i.id)===l,_=!!(i.is_imposter||i.auth_provider==="imposter"||i.account_provider==="imposter"||i.settings?.imposter?.parent_id||d&&c);return`
-                    <li class="account-switcher-item${d?" active":""}" data-id="${p(String(i.id))}" data-automatic-imposter="${i.automatic_imposter?"true":"false"}" data-imposter="${_?"true":"false"}">
+            ${
+                accounts.length > 0
+                    ? accounts
+                          .map((acc) => {
+                              const isThisAccCurrent = Number(acc.id) === currentId;
+                              const isAccImposter = Boolean(
+                                  acc.is_imposter ||
+                                  acc.auth_provider === 'imposter' ||
+                                  acc.account_provider === 'imposter' ||
+                                  acc.settings?.imposter?.parent_id ||
+                                  (isThisAccCurrent && isCurrentImposter)
+                              );
+                              return `
+                    <li class="account-switcher-item${isThisAccCurrent ? ' active' : ''}" data-id="${escapeHTML(String(acc.id))}" data-automatic-imposter="${acc.automatic_imposter ? 'true' : 'false'}" data-imposter="${isAccImposter ? 'true' : 'false'}">
                         <span class="switcher-user-info">
-                            <img class="switcher-user-icon" src="${p(R(i))}" alt="${p(i.name||"")}">
-                            <span>${Z(p(i.name||e("composer.account_unknown")))}</span>
-                            <span style="color:var(--secondary-text-color); font-size:0.95em;">${p(V(i))}</span>
-                            ${_?`<span class="settings-session-current">${e("post.imposter_badge")}</span>`:""}
+                            <img class="switcher-user-icon" src="${escapeHTML(getUserIconUrl(acc))}" alt="${escapeHTML(acc.name || '')}">
+                            <span>${getEmoji(escapeHTML(acc.name || t('composer.account_unknown')))}</span>
+                            <span style="color:var(--secondary-text-color); font-size:0.95em;">${escapeHTML(getUserDisplayId(acc))}</span>
+                            ${isAccImposter ? `<span class="settings-session-current">${t('post.imposter_badge')}</span>` : ''}
                         </span>
-                        ${i.automatic_imposter||_?"":`<button type="button" class="switcher-delete-btn" title="${e("auth.account_remove_title")}">\xD7</button>`}
-                    </li>`}).join(""):`<li class="account-switcher-empty">${e("auth.accounts_none")}</li>`}
+                        ${acc.automatic_imposter || isAccImposter ? '' : `<button type="button" class="switcher-delete-btn" title="${t('auth.account_remove_title')}">×</button>`}
+                    </li>`;
+                          })
+                          .join('')
+                    : `<li class="account-switcher-empty">${t('auth.accounts_none')}</li>`
+            }
         </ul>
-    `,n.querySelector(".account-switcher-add-btn").onclick=a,n.querySelectorAll(".account-switcher-item").forEach(i=>{const d=Number(i.dataset.id),_=i.dataset.automaticImposter==="true",m=i.dataset.imposter==="true";i.onclick=async h=>{if(!m&&h.target.closest(".switcher-delete-btn")){if(!await q(e("auth.account_remove_confirm")))return;const{data:y,error:D}=await globalThis.NyaitterClientInstance.auth.unlinkAccount(d).then(v=>({data:v,error:null}),v=>({data:null,error:v}));if(D){await u(e("auth.account_remove_failed",{message:D.message}));return}if(ot(d),y?.active_removed){L(null),T();const v=await M();if(v.length>0){const G=v[0],{error:U}=await globalThis.NyaitterClientInstance.auth.switchAccount({userId:Number(G.id)}).then(()=>({error:null}),W=>({error:W}));U&&await u(e("auth.account_switch_failed",{message:U.message}))}await I()}await P();return}if(d===l){o();return}if(B)return;B=!0,o();const N=X();let f=null;try{z+=1,f=await(_?globalThis.NyaitterClientInstance.auth.switchImposter(d):globalThis.NyaitterClientInstance.auth.switchAccount({userId:d})).then(()=>null,y=>y),f||(T(),await I({route:!1,refreshAccounts:!1})?(K(null),E(),C(),await k()):f=new Error(e("auth.account_switch_verify_failed")))}catch(y){f=y instanceof Error?y:new Error(e("auth.account_switch_network_error"))}finally{B=null,N()}f&&await u(e("auth.account_switch_failed",{message:f.message}))}})}async function bt(t){const n=document.getElementById("login-approval-modal"),o=document.getElementById("login-approval-modal-body");if(!n||!o)return;let a=t;if(typeof t=="string"){const l=t.trim();if(!l)return;const{data:c,error:i}=await globalThis.NyaitterClientInstance.auth.getLoginApproval(l).then(d=>({data:d,error:null}),d=>({data:null,error:d}));if(i||!c?.approval){await u(i?.message||e("auth.approval_fetch_failed"));return}a=c.approval}if(!a?.id){await u(e("auth.approval_invalid"));return}const r=()=>{n.classList.add("hidden"),window.location.hash.startsWith("#login-approval/")&&window.history.replaceState(window.history.state,"","#notifications")};n.querySelector(".modal-close-btn").onclick=r,n.onclick=l=>{l.target===n&&r()},o.innerHTML=`
-        <h3 id="login-approval-modal-title" class="nui-modal-title">${e("auth.approval_title")}</h3>
-        <p class="settings-help-text nui-help-text">${e("auth.approval_desc")}</p>
+    `;
+
+    content.querySelector('.account-switcher-add-btn').onclick = openLoginFromSwitcher;
+
+    content.querySelectorAll('.account-switcher-item').forEach((item) => {
+        const userId = Number(item.dataset.id);
+        const automaticImposter = item.dataset.automaticImposter === 'true';
+        const isImposter = item.dataset.imposter === 'true';
+        item.onclick = async (event) => {
+            if (!isImposter && event.target.closest('.switcher-delete-btn')) {
+                if (
+                    !(await showAppConfirm(
+                        t('auth.account_remove_confirm'),
+                    ))
+                )
+                    return;
+                const { data: removeResult, error: removeError } = await globalThis.NyaitterClientInstance.auth
+                    .unlinkAccount(userId)
+                    .then(
+                        (data) => ({ data, error: null }),
+                        (error) => ({ data: null, error }),
+                    );
+                if (removeError) {
+                    await showAppAlert(
+                        t('auth.account_remove_failed', { message: removeError.message }),
+                    );
+                    return;
+                }
+                removeAccountFromList(userId);
+                if (removeResult?.active_removed) {
+                    // 現在使用中のアカウントが解除された。
+                    // 残っているアカウントがある場合は一覧の先頭のアカウントへ
+                    // 自動で切り替え、モーダルを再読み込みして最新の一覧を表示する。
+                    setCurrentUser(null);
+                    unsubscribeFromChanges();
+                    const remainingAccounts = await refreshAccountList();
+                    if (remainingAccounts.length > 0) {
+                        const nextAccount = remainingAccounts[0];
+                        const { error: switchError } = await globalThis.NyaitterClientInstance.auth
+                            .switchAccount({ userId: Number(nextAccount.id) })
+                            .then(
+                                () => ({ error: null }),
+                                (error) => ({ error }),
+                            );
+                        if (switchError) {
+                            await showAppAlert(
+                                t('auth.account_switch_failed', { message: switchError.message }),
+                            );
+                        }
+                    }
+                    await checkSession();
+                }
+                await openAccountSwitcherModal();
+                return;
+            }
+            if (userId === currentId) {
+                closeModal();
+                return;
+            }
+
+            if (accountSwitchInFlight) return;
+            accountSwitchInFlight = true;
+            closeModal();
+            const releaseLoadingScreen = holdLoadingScreen();
+            let switchError = null;
+            try {
+                // 切り替え開始前の遅いセッション確認が結果を上書きしないようにする。
+                sessionCheckGeneration += 1;
+                switchError = await (automaticImposter
+                    ? globalThis.NyaitterClientInstance.auth.switchImposter(userId)
+                    : globalThis.NyaitterClientInstance.auth.switchAccount({ userId })
+                ).then(
+                    () => null,
+                    (error) => error,
+                );
+                if (!switchError) {
+                    unsubscribeFromChanges();
+                    const switchedUser = await checkSession({
+                        route: false,
+                        refreshAccounts: false,
+                    });
+                    if (!switchedUser) {
+                        switchError = new Error(t('auth.account_switch_verify_failed'));
+                    } else {
+                        setRecommendedUsersCache(null);
+                        invalidateTimelinePageCache();
+                        invalidateDmCaches();
+                        await router();
+                    }
+                }
+            } catch (error) {
+                switchError = error instanceof Error
+                    ? error
+                    : new Error(t('auth.account_switch_network_error'));
+            } finally {
+                accountSwitchInFlight = null;
+                releaseLoadingScreen();
+            }
+
+            if (switchError) {
+                await showAppAlert(
+                    t('auth.account_switch_failed', { message: switchError.message }),
+                );
+            }
+        };
+    });
+}
+
+export async function openLoginApprovalModal(approvalRequest) {
+    const modal = document.getElementById('login-approval-modal');
+    const body = document.getElementById('login-approval-modal-body');
+    if (!modal || !body) return;
+
+    let requestData = approvalRequest;
+    if (typeof approvalRequest === 'string') {
+        const approvalId = approvalRequest.trim();
+        if (!approvalId) return;
+        const { data, error } = await globalThis.NyaitterClientInstance.auth.getLoginApproval(approvalId).then(
+            (data) => ({ data, error: null }),
+            (error) => ({ data: null, error }),
+        );
+        if (error || !data?.approval) {
+            await showAppAlert(error?.message || t('auth.approval_fetch_failed'));
+            return;
+        }
+        requestData = data.approval;
+    }
+    if (!requestData?.id) {
+        await showAppAlert(t('auth.approval_invalid'));
+        return;
+    }
+
+    const closeModal = () => {
+        modal.classList.add('hidden');
+        if (window.location.hash.startsWith('#login-approval/')) {
+            window.history.replaceState(window.history.state, '', '#notifications');
+        }
+    };
+    modal.querySelector('.modal-close-btn').onclick = closeModal;
+    modal.onclick = (event) => {
+        if (event.target === modal) closeModal();
+    };
+
+    body.innerHTML = `
+        <h3 id="login-approval-modal-title" class="nui-modal-title">${t('auth.approval_title')}</h3>
+        <p class="settings-help-text nui-help-text">${t('auth.approval_desc')}</p>
         <div class="login-approval-details">
-            <p><strong>${e("auth.ip_address_label")}</strong> ${p(a.ip_masked||a.ip||e("dm.unknown_name"))}</p>
-            <p><strong>${e("auth.device_info_label")}</strong> ${p(a.user_agent||e("dm.unknown_name"))}</p>
-            <p><strong>${e("auth.request_date_label")}</strong> ${new Date(a.created_at).toLocaleString()}</p>
+            <p><strong>${t('auth.ip_address_label')}</strong> ${escapeHTML(requestData.ip_masked || requestData.ip || t('dm.unknown_name'))}</p>
+            <p><strong>${t('auth.device_info_label')}</strong> ${escapeHTML(requestData.user_agent || t('dm.unknown_name'))}</p>
+            <p><strong>${t('auth.request_date_label')}</strong> ${new Date(requestData.created_at).toLocaleString()}</p>
         </div>
         <div class="login-approval-actions">
-            <button type="button" class="login-secondary-button login-approval-deny-btn nui-button-secondary">${e("auth.deny_button")}</button>
-            <button type="button" class="settings-primary-button login-approval-approve-btn nui-button">${e("auth.approve_login_button")}</button>
+            <button type="button" class="login-secondary-button login-approval-deny-btn nui-button-secondary">${t('auth.deny_button')}</button>
+            <button type="button" class="settings-primary-button login-approval-approve-btn nui-button">${t('auth.approve_login_button')}</button>
         </div>
-    `;const s=async l=>{w(!0);try{await globalThis.NyaitterClientInstance.auth.decideLoginApproval(a.id,l),r()}catch(c){console.error("\u30ED\u30B0\u30A4\u30F3\u8A31\u53EF\u306E\u9001\u4FE1\u306B\u5931\u6557:",c),await u(e("auth.process_failed"))}finally{w(!1)}};o.querySelector(".login-approval-deny-btn")?.addEventListener("click",()=>s("deny")),o.querySelector(".login-approval-approve-btn")?.addEventListener("click",()=>s("approve")),n.classList.remove("hidden")}function st(t){switch(t){case"waiting":return e("auth.status_waiting");case"approved":return e("auth.status_approved");case"blocked":return e("auth.status_blocked");case"consumed":return e("auth.status_consumed");default:return e("dm.unknown_name")}}async function Lt(t){const n=document.getElementById("account-recovery-modal"),o=document.getElementById("account-recovery-modal-body");if(!n||!o)return;let a=t;if(typeof t=="string"){const m=t.trim();if(!m)return;const{data:h,error:N}=await globalThis.NyaitterClientInstance.auth.getAccountRecovery(m).then(f=>({data:f,error:null}),f=>({data:null,error:f}));if(N||!h?.recovery){await u(N?.message||e("auth.recovery_fetch_failed"));return}a=h.recovery}if(!a?.id){await u(e("auth.recovery_invalid"));return}const r=()=>{n.classList.add("hidden"),window.location.hash.startsWith("#account-recovery/")&&window.history.replaceState(window.history.state,"","#notifications")};n.querySelector(".modal-close-btn").onclick=r,n.onclick=m=>{m.target===n&&r()};const s=a.auth_provider_display_name||a.auth_provider||e("auth.unknown_provider"),l=String(a.status||""),c=l==="waiting",i=a.is_your_current_ip===!0,d=m=>{const h=new Date(m);return Number.isNaN(h.getTime())?e("dm.unknown_name"):h.toLocaleString()};o.innerHTML=`
-        <h3 id="account-recovery-modal-title" class="nui-modal-title">${e("auth.recovery_title")}</h3>
-        <p class="settings-help-text nui-help-text">${e("auth.recovery_desc")}</p>
+    `;
+
+    const decide = async (action) => {
+        showLoading(true);
+        try {
+            await globalThis.NyaitterClientInstance.auth.decideLoginApproval(requestData.id, action);
+            closeModal();
+        } catch (error) {
+            console.error('ログイン許可の送信に失敗:', error);
+            await showAppAlert(t('auth.process_failed'));
+        } finally {
+            showLoading(false);
+        }
+    };
+
+    body.querySelector('.login-approval-deny-btn')?.addEventListener('click', () => decide('deny'));
+    body.querySelector('.login-approval-approve-btn')?.addEventListener('click', () => decide('approve'));
+    modal.classList.remove('hidden');
+}
+
+function accountRecoveryStatusLabel(status) {
+    switch (status) {
+        case 'waiting': return t('auth.status_waiting');
+        case 'approved': return t('auth.status_approved');
+        case 'blocked': return t('auth.status_blocked');
+        case 'consumed': return t('auth.status_consumed');
+        default: return t('dm.unknown_name');
+    }
+}
+
+export async function openAccountRecoveryModal(recoveryRequest) {
+    const modal = document.getElementById('account-recovery-modal');
+    const body = document.getElementById('account-recovery-modal-body');
+    if (!modal || !body) return;
+
+    let requestData = recoveryRequest;
+    if (typeof recoveryRequest === 'string') {
+        const recoveryId = recoveryRequest.trim();
+        if (!recoveryId) return;
+        const { data, error } = await globalThis.NyaitterClientInstance.auth.getAccountRecovery(recoveryId).then(
+            (data) => ({ data, error: null }),
+            (error) => ({ data: null, error }),
+        );
+        if (error || !data?.recovery) {
+            await showAppAlert(error?.message || t('auth.recovery_fetch_failed'));
+            return;
+        }
+        requestData = data.recovery;
+    }
+    if (!requestData?.id) {
+        await showAppAlert(t('auth.recovery_invalid'));
+        return;
+    }
+
+    const closeModal = () => {
+        modal.classList.add('hidden');
+        if (window.location.hash.startsWith('#account-recovery/')) {
+            window.history.replaceState(window.history.state, '', '#notifications');
+        }
+    };
+    modal.querySelector('.modal-close-btn').onclick = closeModal;
+    modal.onclick = (event) => {
+        if (event.target === modal) closeModal();
+    };
+
+    const providerName =
+        requestData.auth_provider_display_name ||
+        requestData.auth_provider ||
+        t('auth.unknown_provider');
+    const status = String(requestData.status || '');
+    const pending = status === 'waiting';
+    const isCurrentIp = requestData.is_your_current_ip === true;
+    const formatDate = value => {
+        const date = new Date(value);
+        return Number.isNaN(date.getTime()) ? t('dm.unknown_name') : date.toLocaleString();
+    };
+
+    body.innerHTML = `
+        <h3 id="account-recovery-modal-title" class="nui-modal-title">${t('auth.recovery_title')}</h3>
+        <p class="settings-help-text nui-help-text">${t('auth.recovery_desc')}</p>
         <dl class="account-recovery-facts">
-            <div><dt>${e("auth.recovery_source_label")}</dt><dd>${p(a.ip_masked||e("dm.unknown_name"))}</dd></div>
-            <div><dt>${e("auth.recovery_device_label")}</dt><dd>${p(a.user_agent||e("dm.unknown_name"))}</dd></div>
-            <div><dt>${e("auth.recovery_method_label")}</dt><dd>${p(s)}</dd></div>
-            <div><dt>${e("auth.recovery_date_label")}</dt><dd>${p(d(a.started_at))}</dd></div>
-            ${c?`<div><dt>${e("auth.recovery_wait_end_label")}</dt><dd>${p(d(a.wait_until))}</dd></div>`:""}
+            <div><dt>${t('auth.recovery_source_label')}</dt><dd>${escapeHTML(requestData.ip_masked || t('dm.unknown_name'))}</dd></div>
+            <div><dt>${t('auth.recovery_device_label')}</dt><dd>${escapeHTML(requestData.user_agent || t('dm.unknown_name'))}</dd></div>
+            <div><dt>${t('auth.recovery_method_label')}</dt><dd>${escapeHTML(providerName)}</dd></div>
+            <div><dt>${t('auth.recovery_date_label')}</dt><dd>${escapeHTML(formatDate(requestData.started_at))}</dd></div>
+            ${pending ? `<div><dt>${t('auth.recovery_wait_end_label')}</dt><dd>${escapeHTML(formatDate(requestData.wait_until))}</dd></div>` : ''}
         </dl>
-        ${i?`<p class="account-recovery-warning" role="alert">${e("auth.recovery_current_ip_warning")}</p>`:""}
-        ${c?`
-            <p class="settings-help-text nui-help-text">${e("auth.recovery_choose_hint")}</p>
+        ${isCurrentIp ? `<p class="account-recovery-warning" role="alert">${t('auth.recovery_current_ip_warning')}</p>` : ''}
+        ${pending ? `
+            <p class="settings-help-text nui-help-text">${t('auth.recovery_choose_hint')}</p>
             <div class="login-approval-actions">
-                <button type="button" class="login-secondary-button account-recovery-block-btn nui-button-secondary">${e("profile.block")}</button>
-                <button type="button" class="settings-primary-button account-recovery-approve-btn nui-button">${e("group.approve")}</button>
+                <button type="button" class="login-secondary-button account-recovery-block-btn nui-button-secondary">${t('profile.block')}</button>
+                <button type="button" class="settings-primary-button account-recovery-approve-btn nui-button">${t('group.approve')}</button>
             </div>
             <details class="account-recovery-more">
-                <summary>${e("auth.recovery_block_summary")}</summary>
-                <p>${e("auth.recovery_block_explain")}</p>
+                <summary>${t('auth.recovery_block_summary')}</summary>
+                <p>${t('auth.recovery_block_explain')}</p>
             </details>
-        `:`<p class="settings-help-text nui-help-text">${e("auth.recovery_already_processed",{status:p(st(l))})}</p>`}
-    `;const _=async m=>{if(!(m==="block"&&!await q(i?e("auth.recovery_block_confirm_current"):e("auth.recovery_block_confirm")))){w(!0);try{const h=await globalThis.NyaitterClientInstance.auth.decideAccountRecovery(a.id,m);r(),m==="approve"?await u(e("auth.recovery_approved")):h?.current_ip_blocked?await u(e("auth.recovery_blocked_current")):await u(e("auth.recovery_blocked"))}catch(h){console.error("\u5FA9\u65E7\u4F9D\u983C\u306E\u51E6\u7406\u306B\u5931\u6557:",h),await u(e("auth.process_failed"))}finally{w(!1)}}};o.querySelector(".account-recovery-block-btn")?.addEventListener("click",()=>_("block")),o.querySelector(".account-recovery-approve-btn")?.addEventListener("click",()=>_("approve")),n.classList.remove("hidden")}async function I({route:t=!0,onSessionReady:n=null,refreshAccounts:o=!0}={}){const a=++z;w(!0);try{let r={session:null},s=null;try{r={session:{user:(await globalThis.NyaitterClientInstance.auth.getMe({cache:"no-store"}))?.user??null}}}catch(i){s=i}if(a!==z)return S();const l=r?.session;if(s||!l||!l.user)return L(null),g.loginBanner?.classList.remove("hidden"),$(),T(),typeof n=="function"&&await n(null),t&&await k(),null;const c=l.user;return L(c),Y(c),c.freeze?(g.freezeReason&&(g.freezeReason.textContent=c.freeze_reason||(typeof c.freeze=="string"?c.freeze:e("auth.freeze_reason_default"))),g.freezeOverlay?.classList.remove("hidden"),it(),await rt(),w(!1),null):(g.freezeOverlay?.classList.add("hidden"),g.loginBanner?.classList.add("hidden"),at(c),o&&M(),$(),Q(),typeof n=="function"&&await n(c),t&&await k(),c)}catch(r){return console.error("Session check failed:",r),L(null),g.loginBanner?.classList.remove("hidden"),$(),typeof n=="function"&&await n(null),t&&await k(),null}}export{A as ACCOUNT_LIST_STORAGE_KEY,at as addAccountToList,I as checkSession,j as closeFreezeAppealModal,nt as ensureAccountListStorage,b as getAccountList,O as goToLoginPage,F as handleLoginSuccess,vt as handleLogout,Lt as openAccountRecoveryModal,P as openAccountSwitcherModal,bt as openLoginApprovalModal,gt as openLoginModal,M as refreshAccountList,rt as refreshFreezeAppealStatus,ot as removeAccountFromList,x as setAccountList,it as setupFreezeAppealUi,wt as updateAccountData,H as updateFreezeAppealStatus};
+        ` : `<p class="settings-help-text nui-help-text">${t('auth.recovery_already_processed', { status: escapeHTML(accountRecoveryStatusLabel(status)) })}</p>`}
+    `;
+
+    const decide = async (action) => {
+        if (action === 'block') {
+            const confirmed = await showAppConfirm(
+                isCurrentIp
+                    ? t('auth.recovery_block_confirm_current')
+                    : t('auth.recovery_block_confirm'),
+            );
+            if (!confirmed) return;
+        }
+        showLoading(true);
+        try {
+            const data = await globalThis.NyaitterClientInstance.auth.decideAccountRecovery(requestData.id, action);
+            closeModal();
+            if (action === 'approve') {
+                await showAppAlert(t('auth.recovery_approved'));
+            } else if (data?.current_ip_blocked) {
+                await showAppAlert(t('auth.recovery_blocked_current'));
+            } else {
+                await showAppAlert(t('auth.recovery_blocked'));
+            }
+        } catch (error) {
+            console.error('復旧依頼の処理に失敗:', error);
+            await showAppAlert(t('auth.process_failed'));
+        } finally {
+            showLoading(false);
+        }
+    };
+
+    body.querySelector('.account-recovery-block-btn')?.addEventListener('click', () => decide('block'));
+    body.querySelector('.account-recovery-approve-btn')?.addEventListener('click', () => decide('approve'));
+    modal.classList.remove('hidden');
+}
+
+export async function checkSession({
+    route = true,
+    onSessionReady = null,
+    refreshAccounts = true,
+} = {}) {
+    const generation = ++sessionCheckGeneration;
+    showLoading(true);
+    try {
+        let sessionData = { session: null };
+        let sessionError = null;
+        try {
+            const me = await globalThis.NyaitterClientInstance.auth.getMe({ cache: 'no-store' });
+            sessionData = { session: { user: me?.user ?? null } };
+        } catch (e) {
+            sessionError = e;
+        }
+        if (generation !== sessionCheckGeneration) return getCurrentUser();
+        const session = sessionData?.session;
+
+        if (sessionError || !session || !session.user) {
+            setCurrentUser(null);
+            DOM.loginBanner?.classList.remove('hidden');
+            applyInterfaceTheme();
+            unsubscribeFromChanges();
+            if (typeof onSessionReady === 'function') {
+                await onSessionReady(null);
+            }
+            if (route) await router();
+            return null;
+        }
+
+        const userData = session.user;
+
+        setCurrentUser(userData);
+        cacheUser(userData);
+        if (userData.freeze) {
+            if (DOM.freezeReason) {
+                DOM.freezeReason.textContent = userData.freeze_reason || (typeof userData.freeze === 'string' ? userData.freeze : t('auth.freeze_reason_default'));
+            }
+            DOM.freezeOverlay?.classList.remove('hidden');
+            setupFreezeAppealUi();
+            await refreshFreezeAppealStatus();
+            showLoading(false);
+            return null;
+        } else {
+            DOM.freezeOverlay?.classList.add('hidden');
+        }
+
+        DOM.loginBanner?.classList.add('hidden');
+        addAccountToList(userData);
+        if (refreshAccounts) void refreshAccountList();
+        applyInterfaceTheme();
+        subscribeToChanges();
+
+        if (typeof onSessionReady === 'function') {
+            await onSessionReady(userData);
+        }
+        if (route) await router();
+        return userData;
+    } catch (error) {
+        console.error('Session check failed:', error);
+        setCurrentUser(null);
+        DOM.loginBanner?.classList.remove('hidden');
+        applyInterfaceTheme();
+        // セッション確認に失敗した場合は未ログイン扱いにする。
+        if (typeof onSessionReady === 'function') {
+            await onSessionReady(null);
+        }
+        if (route) await router();
+        return null;
+    }
+}

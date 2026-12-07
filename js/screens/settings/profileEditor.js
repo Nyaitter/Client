@@ -1,1 +1,387 @@
-import{t as v}from"../../modules/i18n.js";import{getCurrentUser as V}from"../../state.js";import{getGroupBadgesHtml as j,getGroupIconUrl as K,getUserDisplayId as Q,getUserIconUrl as te}from"../../utils/helpers.js";function W(b){const _=Array.isArray(b?.group_badges)?b.group_badges.filter(s=>s&&s.id!=null):[],l=b?.settings?.display_group_badges;if(!Array.isArray(l))return _.slice(0,5);const p=new Map(_.map(s=>[String(s.id),s]));return l.map(s=>p.get(String(s))).filter(Boolean)}function ne(b,_,l){return[...b.querySelectorAll(`${l}:not(.dragging)`)].reduce((s,x)=>{const m=x.getBoundingClientRect(),N=_-m.top-m.height/2;return N<0&&N>s.offset?{offset:N,element:x}:s},{offset:Number.NEGATIVE_INFINITY}).element}function ie(b,_){const l=b.querySelector(".profile-edit-id__display"),p=b.querySelector("#setting-handle-id");if(!l||!p)return;const s=V();if(!s)return;const x=Q({...s,handle_id:null});let m=!1;const N=()=>{if(m)return;m=!0,l.textContent="";const u=document.createElement("span");u.className="profile-edit-handle";const d=document.createElement("span");d.className="profile-edit-handle__prefix",d.textContent="@";const n=document.createElement("input");n.type="text",n.className="profile-edit-handle__input",n.maxLength=32,n.autocomplete="off",n.placeholder="HandleID",n.setAttribute("aria-label","HandleID"),n.value=p.value,u.append(d,n),l.append(u,document.createTextNode(x));const g=()=>{n.style.width=`${Math.max(4,n.value.length+1)}ch`};g(),n.addEventListener("input",g),n.addEventListener("keydown",o=>{o.key==="Enter"?(o.preventDefault(),n.blur()):o.key==="Escape"&&(n.value=p.value,n.blur())}),n.addEventListener("blur",()=>{const o=n.value.trim(),f=o!==p.value.trim();p.value=o,m=!1,C(),f&&_?.()}),n.focus(),n.select()},C=()=>{m=!1;const u=p.value.trim();l.textContent="";const d=document.createElement("button");if(d.type="button",d.setAttribute("aria-label","HandleID"),u)d.className="profile-edit-id__handle",d.textContent=`@${u}`;else{d.className="profile-edit-id__add";const n=document.createElement("span");n.textContent="@";const g=document.createElementNS("http://www.w3.org/2000/svg","svg");g.setAttribute("viewBox","0 0 24 24"),g.setAttribute("aria-hidden","true");const o=document.createElementNS("http://www.w3.org/2000/svg","path");o.setAttribute("d","M12 5v14M5 12h14"),o.setAttribute("stroke","currentColor"),o.setAttribute("stroke-width","2.4"),o.setAttribute("stroke-linecap","round"),o.setAttribute("fill","none"),g.appendChild(o),d.append(n,g)}d.addEventListener("click",N),l.append(d,document.createTextNode(x))};C()}function re(b,_){const l=b.querySelector("#settings-profile-badges"),p=b.querySelector("#settings-post-badges");if(!l||!p)return;const s=V(),x=Array.isArray(s?.group_badges)?s.group_badges.filter(e=>e&&e.id!=null):[];l.innerHTML=j(s,{maxCount:1/0,all:!0});const m=x.filter(e=>K(e));if(!m.length)return;const N=new Map(m.map(e=>[String(e.id),e]));let C=Array.isArray(s?.settings?.display_group_badges),u={shown:W(s).filter(e=>N.has(String(e.id))),hidden:m.filter(e=>!W(s).some(t=>String(t.id)===String(e.id)))};const d=(e,t)=>{const a=document.createElement("div");a.className="side-menu-item nui-list-item",a.draggable=!0,a.dataset.badgeId=JSON.stringify(e.id),a.dataset.zone=t;const E=document.createElement("div");E.className="side-menu-item-main";const r=document.createElement("span");r.className="side-menu-handle",r.title=v("settings.menu.drag"),r.textContent="\u283F";const i=document.createElement("img");i.className="user-group-badge",i.src=K(e),i.alt="";const L=document.createElement("span");L.className="side-menu-name nui-list-title",L.textContent=e.name||"",E.append(r,i,L);const w=document.createElement("div");w.className="side-menu-actions nui-actions";const h=document.createElement("button");h.type="button",h.className="side-menu-action-btn nui-button-secondary",h.dataset.action="move-up",h.title=v("settings.menu.up"),h.textContent="\u2191";const c=document.createElement("button");c.type="button",c.className="side-menu-action-btn nui-button-secondary",c.dataset.action="move-down",c.title=v("settings.menu.down"),c.textContent="\u2193";const y=document.createElement("button");return y.type="button",y.className="side-menu-action-btn nui-button-secondary",t==="shown"?(y.dataset.action="to-hidden",y.title=v("settings.profile.post_badge_hide_title"),y.textContent=v("settings.profile.post_badge_hide")):(y.dataset.action="to-shown",y.title=v("settings.profile.post_badge_show_title"),y.textContent=v("settings.profile.post_badge_show")),w.append(h,c,y),a.append(E,w),a},n=(e,t,a)=>{const E=document.createElement("div");E.className="side-menu-zone nui-section",E.dataset.zone=e;const r=document.createElement("h4");r.className="side-menu-zone-title nui-section-title",r.textContent=v(t);const i=document.createElement("div");return i.className="side-menu-list nui-list",i.dataset.nui="list",i.dataset.zone=e,i.dataset.emptyText=v(a),e==="shown"&&(i.dataset.badgeShownList=""),E.append(r,i),{zoneEl:E,list:i}},g=n("shown","settings.profile.post_badges","settings.profile.post_badges_empty"),o=n("hidden","settings.profile.post_badges_hidden","settings.profile.post_badges_hidden_empty"),f=document.createElement("div");f.className="side-menu-customizer",f.append(g.zoneEl,o.zoneEl);const S=document.createElement("div");S.className="profile-edit-actions";const A=document.createElement("button");A.type="button",A.className="nui-button-secondary",A.textContent=v("settings.profile.post_badges_reset"),S.append(A);const z=document.createElement("div");z.className="post-badge-preview";const T=document.createElement("div");T.className="post-badge-preview-label nui-section-title",T.textContent=v("settings.profile.post_badges_preview");const D=document.createElement("article");D.className="post";const M=document.createElement("span");M.className="user-icon-link";const k=document.createElement("img");k.className="user-icon nui-avatar",k.src=te(s),k.alt="",M.appendChild(k);const H=document.createElement("div");H.className="post-main";const Z=document.createElement("div");Z.className="post-header";const q=document.createElement("span");q.className="post-author";const U=document.createElement("span");U.className="post-author-name",U.textContent=s?.name||"",q.appendChild(U);const Y=document.createElement("span"),O=document.createElement("div");O.className="post-author-block";const P=document.createElement("span");P.className="post-author-extra";const G=document.createElement("span");G.className="post-author-id nui-list-meta",G.textContent=s?Q(s):"",P.append(Y,G),O.append(q,P),Z.appendChild(O);const J=document.createElement("div");J.className="post-body";const R=document.createElement("div");R.className="post-content",R.textContent=v("settings.profile.post_badges_preview_text"),J.appendChild(R),H.append(Z,J),D.append(M,H),z.append(T,D),p.append(z,f,S);const X=()=>{Y.innerHTML=j({post_group_badges:u.shown},{maxCount:1/0})},B=()=>{for(const[e,t]of[["shown",g.list],["hidden",o.list]])t.innerHTML="",u[e].forEach(a=>t.appendChild(d(a,e)));g.list.dataset.badgeMode=C?"custom":"default",S.hidden=!C,X()};A.addEventListener("click",()=>{C=!1,u={shown:m.slice(0,5),hidden:m.slice(5)},B(),_?.()});const ee=()=>{const e=t=>[...t.querySelectorAll(":scope > .side-menu-item")].map(a=>N.get(String(JSON.parse(a.dataset.badgeId)))).filter(Boolean);return{shown:e(g.list),hidden:e(o.list)}},F=e=>{C=!0,u=e,B(),_?.()};B();let I=null;const $=()=>{f.querySelectorAll(".side-menu-list").forEach(e=>e.classList.remove("drag-over"))};f.addEventListener("dragstart",e=>{const t=e.target.closest(".side-menu-item");t&&(I=t,t.classList.add("dragging"),e.dataTransfer.effectAllowed="move",e.dataTransfer.setData("text/plain",t.dataset.badgeId))}),f.addEventListener("dragend",()=>{I&&(I.classList.remove("dragging"),I=null),$(),B()}),f.addEventListener("dragover",e=>{e.preventDefault();const t=e.target.closest(".side-menu-list");if(!t)return;e.dataTransfer.dropEffect="move",$(),t.classList.add("drag-over");const a=ne(t,e.clientY,".side-menu-item");I&&(a==null?t.appendChild(I):t.insertBefore(I,a))}),f.addEventListener("dragleave",e=>{const t=e.target.closest(".side-menu-list");t&&!t.contains(e.relatedTarget)&&t.classList.remove("drag-over")}),f.addEventListener("drop",e=>{e.preventDefault(),$(),F(ee())}),f.addEventListener("click",e=>{const t=e.target.closest("[data-action]");if(!t||t.disabled)return;const a=t.closest(".side-menu-item");if(!a)return;const E=String(JSON.parse(a.dataset.badgeId)),r=t.dataset.action,i={shown:[...u.shown],hidden:[...u.hidden]},L=a.closest(".side-menu-list")?.dataset.zone==="hidden"?"hidden":"shown",w=i[L],h=w.findIndex(c=>String(c.id)===E);if(!(h<0)){if(r==="move-up"||r==="move-down"){const c=r==="move-up"?h-1:h+1;if(c<0||c>=w.length)return;w[c]=w.splice(h,1,w[c])[0]}else if(r==="to-hidden"||r==="to-shown")i[r==="to-shown"?"shown":"hidden"].push(w.splice(h,1)[0]);else return;F(i)}})}export{ie as bindSettingsHandleEditor,re as bindSettingsProfileEditor,W as selectedPostBadges};
+import { t } from '../../modules/i18n.js';
+import { getCurrentUser } from '../../state.js';
+import { getGroupBadgesHtml, getGroupIconUrl, getUserDisplayId, getUserIconUrl } from '../../utils/helpers.js';
+
+export function selectedPostBadges(user) {
+    const badges = Array.isArray(user?.group_badges)
+        ? user.group_badges.filter((b) => b && b.id != null)
+        : [];
+    const saved = user?.settings?.display_group_badges;
+    if (!Array.isArray(saved)) return badges.slice(0, 5);
+    const byId = new Map(badges.map((b) => [String(b.id), b]));
+    return saved.map((id) => byId.get(String(id))).filter(Boolean);
+}
+
+function getDragAfterElement(container, y, selector) {
+    const draggableElements = [...container.querySelectorAll(`${selector}:not(.dragging)`)];
+    return draggableElements.reduce((closest, child) => {
+        const box = child.getBoundingClientRect();
+        const offset = y - box.top - box.height / 2;
+        if (offset < 0 && offset > closest.offset) {
+            return { offset, element: child };
+        } else {
+            return closest;
+        }
+    }, { offset: Number.NEGATIVE_INFINITY }).element;
+}
+
+export function bindSettingsHandleEditor(root, requestSave) {
+    const display = root.querySelector('.profile-edit-id__display');
+    const hidden = root.querySelector('#setting-handle-id');
+    if (!display || !hidden) return;
+    const user = getCurrentUser();
+    if (!user) return;
+    const suffix = getUserDisplayId({ ...user, handle_id: null });
+    let editing = false;
+
+    const startEdit = () => {
+        if (editing) return;
+        editing = true;
+        display.textContent = '';
+        const wrap = document.createElement('span');
+        wrap.className = 'profile-edit-handle';
+        const prefix = document.createElement('span');
+        prefix.className = 'profile-edit-handle__prefix';
+        prefix.textContent = '@';
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.className = 'profile-edit-handle__input';
+        input.maxLength = 32;
+        input.autocomplete = 'off';
+        input.placeholder = 'HandleID';
+        input.setAttribute('aria-label', 'HandleID');
+        input.value = hidden.value;
+        wrap.append(prefix, input);
+        display.append(wrap, document.createTextNode(suffix));
+        const fit = () => {
+            input.style.width = `${Math.max(4, input.value.length + 1)}ch`;
+        };
+        fit();
+        input.addEventListener('input', fit);
+        input.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter') {
+                event.preventDefault();
+                input.blur();
+            } else if (event.key === 'Escape') {
+                input.value = hidden.value;
+                input.blur();
+            }
+        });
+        input.addEventListener('blur', () => {
+            const next = input.value.trim();
+            const changed = next !== hidden.value.trim();
+            hidden.value = next;
+            editing = false;
+            render();
+            if (changed) requestSave?.();
+        });
+        input.focus();
+        input.select();
+    };
+
+    const render = () => {
+        editing = false;
+        const value = hidden.value.trim();
+        display.textContent = '';
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.setAttribute('aria-label', 'HandleID');
+        if (value) {
+            button.className = 'profile-edit-id__handle';
+            button.textContent = `@${value}`;
+        } else {
+            button.className = 'profile-edit-id__add';
+            const at = document.createElement('span');
+            at.textContent = '@';
+            const plus = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+            plus.setAttribute('viewBox', '0 0 24 24');
+            plus.setAttribute('aria-hidden', 'true');
+            const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            path.setAttribute('d', 'M12 5v14M5 12h14');
+            path.setAttribute('stroke', 'currentColor');
+            path.setAttribute('stroke-width', '2.4');
+            path.setAttribute('stroke-linecap', 'round');
+            path.setAttribute('fill', 'none');
+            plus.appendChild(path);
+            button.append(at, plus);
+        }
+        button.addEventListener('click', startEdit);
+        display.append(button, document.createTextNode(suffix));
+    };
+
+    render();
+}
+
+export function bindSettingsProfileEditor(root, requestSave) {
+    const heroRow = root.querySelector('#settings-profile-badges');
+    const picker = root.querySelector('#settings-post-badges');
+    if (!heroRow || !picker) return;
+    const user = getCurrentUser();
+    const badges = Array.isArray(user?.group_badges)
+        ? user.group_badges.filter((b) => b && b.id != null)
+        : [];
+
+    heroRow.innerHTML = getGroupBadgesHtml(user, { maxCount: Infinity, all: true });
+
+    const displayable = badges.filter((b) => getGroupIconUrl(b));
+    if (!displayable.length) return;
+
+    const byId = new Map(displayable.map((b) => [String(b.id), b]));
+    let customized = Array.isArray(user?.settings?.display_group_badges);
+    let zones = {
+        shown: selectedPostBadges(user).filter((b) => byId.has(String(b.id))),
+        hidden: displayable.filter(
+            (b) => !selectedPostBadges(user).some((s) => String(s.id) === String(b.id)),
+        ),
+    };
+
+    const createItemElement = (badge, zone) => {
+        const item = document.createElement('div');
+        item.className = 'side-menu-item nui-list-item';
+        item.draggable = true;
+        item.dataset.badgeId = JSON.stringify(badge.id);
+        item.dataset.zone = zone;
+
+        const main = document.createElement('div');
+        main.className = 'side-menu-item-main';
+        const handle = document.createElement('span');
+        handle.className = 'side-menu-handle';
+        handle.title = t('settings.menu.drag');
+        handle.textContent = '⠿';
+        const img = document.createElement('img');
+        img.className = 'user-group-badge';
+        img.src = getGroupIconUrl(badge);
+        img.alt = '';
+        const name = document.createElement('span');
+        name.className = 'side-menu-name nui-list-title';
+        name.textContent = badge.name || '';
+        main.append(handle, img, name);
+
+        const actions = document.createElement('div');
+        actions.className = 'side-menu-actions nui-actions';
+        const up = document.createElement('button');
+        up.type = 'button';
+        up.className = 'side-menu-action-btn nui-button-secondary';
+        up.dataset.action = 'move-up';
+        up.title = t('settings.menu.up');
+        up.textContent = '↑';
+        const down = document.createElement('button');
+        down.type = 'button';
+        down.className = 'side-menu-action-btn nui-button-secondary';
+        down.dataset.action = 'move-down';
+        down.title = t('settings.menu.down');
+        down.textContent = '↓';
+        const zoneBtn = document.createElement('button');
+        zoneBtn.type = 'button';
+        zoneBtn.className = 'side-menu-action-btn nui-button-secondary';
+        if (zone === 'shown') {
+            zoneBtn.dataset.action = 'to-hidden';
+            zoneBtn.title = t('settings.profile.post_badge_hide_title');
+            zoneBtn.textContent = t('settings.profile.post_badge_hide');
+        } else {
+            zoneBtn.dataset.action = 'to-shown';
+            zoneBtn.title = t('settings.profile.post_badge_show_title');
+            zoneBtn.textContent = t('settings.profile.post_badge_show');
+        }
+        actions.append(up, down, zoneBtn);
+
+        item.append(main, actions);
+        return item;
+    };
+
+    const createZoneElement = (zone, titleKey, emptyKey) => {
+        const zoneEl = document.createElement('div');
+        zoneEl.className = 'side-menu-zone nui-section';
+        zoneEl.dataset.zone = zone;
+        const title = document.createElement('h4');
+        title.className = 'side-menu-zone-title nui-section-title';
+        title.textContent = t(titleKey);
+        const list = document.createElement('div');
+        list.className = 'side-menu-list nui-list';
+        list.dataset.nui = 'list';
+        list.dataset.zone = zone;
+        list.dataset.emptyText = t(emptyKey);
+        if (zone === 'shown') list.dataset.badgeShownList = '';
+        zoneEl.append(title, list);
+        return { zoneEl, list };
+    };
+
+    const shownZone = createZoneElement('shown', 'settings.profile.post_badges', 'settings.profile.post_badges_empty');
+    const hiddenZone = createZoneElement('hidden', 'settings.profile.post_badges_hidden', 'settings.profile.post_badges_hidden_empty');
+    const customizer = document.createElement('div');
+    customizer.className = 'side-menu-customizer';
+    customizer.append(shownZone.zoneEl, hiddenZone.zoneEl);
+    const resetRow = document.createElement('div');
+    resetRow.className = 'profile-edit-actions';
+    const resetBtn = document.createElement('button');
+    resetBtn.type = 'button';
+    resetBtn.className = 'nui-button-secondary';
+    resetBtn.textContent = t('settings.profile.post_badges_reset');
+    resetRow.append(resetBtn);
+
+    const preview = document.createElement('div');
+    preview.className = 'post-badge-preview';
+    const previewLabel = document.createElement('div');
+    previewLabel.className = 'post-badge-preview-label nui-section-title';
+    previewLabel.textContent = t('settings.profile.post_badges_preview');
+    const previewPost = document.createElement('article');
+    previewPost.className = 'post';
+    const previewIconLink = document.createElement('span');
+    previewIconLink.className = 'user-icon-link';
+    const previewIcon = document.createElement('img');
+    previewIcon.className = 'user-icon nui-avatar';
+    previewIcon.src = getUserIconUrl(user);
+    previewIcon.alt = '';
+    previewIconLink.appendChild(previewIcon);
+    const previewMain = document.createElement('div');
+    previewMain.className = 'post-main';
+    const previewHeader = document.createElement('div');
+    previewHeader.className = 'post-header';
+    const previewAuthor = document.createElement('span');
+    previewAuthor.className = 'post-author';
+    const previewName = document.createElement('span');
+    previewName.className = 'post-author-name';
+    previewName.textContent = user?.name || '';
+    previewAuthor.appendChild(previewName);
+    const previewBadges = document.createElement('span');
+    const previewBlock = document.createElement('div');
+    previewBlock.className = 'post-author-block';
+    const previewExtra = document.createElement('span');
+    previewExtra.className = 'post-author-extra';
+    const previewId = document.createElement('span');
+    previewId.className = 'post-author-id nui-list-meta';
+    previewId.textContent = user ? getUserDisplayId(user) : '';
+    previewExtra.append(previewBadges, previewId);
+    previewBlock.append(previewAuthor, previewExtra);
+    previewHeader.appendChild(previewBlock);
+    const previewBody = document.createElement('div');
+    previewBody.className = 'post-body';
+    const previewContent = document.createElement('div');
+    previewContent.className = 'post-content';
+    previewContent.textContent = t('settings.profile.post_badges_preview_text');
+    previewBody.appendChild(previewContent);
+    previewMain.append(previewHeader, previewBody);
+    previewPost.append(previewIconLink, previewMain);
+    preview.append(previewLabel, previewPost);
+    picker.append(preview, customizer, resetRow);
+
+    const renderPreview = () => {
+        previewBadges.innerHTML = getGroupBadgesHtml(
+            { post_group_badges: zones.shown },
+            { maxCount: Infinity },
+        );
+    };
+
+    const render = () => {
+        for (const [zone, list] of [['shown', shownZone.list], ['hidden', hiddenZone.list]]) {
+            list.innerHTML = '';
+            zones[zone].forEach((badge) => list.appendChild(createItemElement(badge, zone)));
+        }
+        shownZone.list.dataset.badgeMode = customized ? 'custom' : 'default';
+        resetRow.hidden = !customized;
+        renderPreview();
+    };
+
+    resetBtn.addEventListener('click', () => {
+        customized = false;
+        zones = { shown: displayable.slice(0, 5), hidden: displayable.slice(5) };
+        render();
+        requestSave?.();
+    });
+
+    const readZones = () => {
+        const read = (list) => [...list.querySelectorAll(':scope > .side-menu-item')]
+            .map((item) => byId.get(String(JSON.parse(item.dataset.badgeId))))
+            .filter(Boolean);
+        return { shown: read(shownZone.list), hidden: read(hiddenZone.list) };
+    };
+
+    const commit = (next) => {
+        customized = true;
+        zones = next;
+        render();
+        requestSave?.();
+    };
+
+    render();
+
+    let draggedItem = null;
+    const clearDragOver = () => {
+        customizer.querySelectorAll('.side-menu-list').forEach((list) => list.classList.remove('drag-over'));
+    };
+
+    customizer.addEventListener('dragstart', (e) => {
+        const item = e.target.closest('.side-menu-item');
+        if (!item) return;
+        draggedItem = item;
+        item.classList.add('dragging');
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', item.dataset.badgeId);
+    });
+
+    customizer.addEventListener('dragend', () => {
+        if (draggedItem) {
+            draggedItem.classList.remove('dragging');
+            draggedItem = null;
+        }
+        clearDragOver();
+        render();
+    });
+
+    customizer.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        const list = e.target.closest('.side-menu-list');
+        if (!list) return;
+        e.dataTransfer.dropEffect = 'move';
+        clearDragOver();
+        list.classList.add('drag-over');
+        const afterElement = getDragAfterElement(list, e.clientY, '.side-menu-item');
+        if (draggedItem) {
+            if (afterElement == null) {
+                list.appendChild(draggedItem);
+            } else {
+                list.insertBefore(draggedItem, afterElement);
+            }
+        }
+    });
+
+    customizer.addEventListener('dragleave', (e) => {
+        const list = e.target.closest('.side-menu-list');
+        if (list && !list.contains(e.relatedTarget)) {
+            list.classList.remove('drag-over');
+        }
+    });
+
+    customizer.addEventListener('drop', (e) => {
+        e.preventDefault();
+        clearDragOver();
+        commit(readZones());
+    });
+
+    customizer.addEventListener('click', (e) => {
+        const actionBtn = e.target.closest('[data-action]');
+        if (!actionBtn || actionBtn.disabled) return;
+        const item = actionBtn.closest('.side-menu-item');
+        if (!item) return;
+        const badgeId = String(JSON.parse(item.dataset.badgeId));
+        const action = actionBtn.dataset.action;
+
+        const next = { shown: [...zones.shown], hidden: [...zones.hidden] };
+        const fromZone = item.closest('.side-menu-list')?.dataset.zone === 'hidden' ? 'hidden' : 'shown';
+        const keys = next[fromZone];
+        const index = keys.findIndex((b) => String(b.id) === badgeId);
+        if (index < 0) return;
+
+        if (action === 'move-up' || action === 'move-down') {
+            const target = action === 'move-up' ? index - 1 : index + 1;
+            if (target < 0 || target >= keys.length) return;
+            keys[target] = keys.splice(index, 1, keys[target])[0];
+        } else if (action === 'to-hidden' || action === 'to-shown') {
+            const toZone = action === 'to-shown' ? 'shown' : 'hidden';
+            next[toZone].push(keys.splice(index, 1)[0]);
+        } else {
+            return;
+        }
+        commit(next);
+    });
+}

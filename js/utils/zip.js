@@ -1,1 +1,122 @@
-const B=(()=>{const t=new Uint32Array(256);for(let r=0;r<256;r+=1){let e=r;for(let n=0;n<8;n+=1)e=e&1?3988292384^e>>>1:e>>>1;t[r]=e>>>0}return t})();function D(t){let r=4294967295;for(let e=0;e<t.length;e+=1)r=B[(r^t[e])&255]^r>>>8;return(r^4294967295)>>>0}const x=new TextEncoder,E=new TextDecoder;async function z(t){return t instanceof Uint8Array?t:t instanceof Blob?new Uint8Array(await t.arrayBuffer()):t instanceof ArrayBuffer?new Uint8Array(t):x.encode(String(t??""))}async function S(t){const r=[],e=[];let n=0;const a=new Date,w=(a.getHours()<<11|a.getMinutes()<<5|a.getSeconds()>>1)&65535,g=(a.getFullYear()-1980<<9|a.getMonth()+1<<5|a.getDate())&65535;for(const f of t){const c=x.encode(f.name),U=await z(f.data),l=D(U),s=new DataView(new ArrayBuffer(30));s.setUint32(0,67324752,!0),s.setUint16(4,20,!0),s.setUint16(6,2048,!0),s.setUint16(8,0,!0),s.setUint16(10,w,!0),s.setUint16(12,g,!0),s.setUint32(14,l,!0),s.setUint32(18,U.length,!0),s.setUint32(22,U.length,!0),s.setUint16(26,c.length,!0),s.setUint16(28,0,!0),r.push(new Uint8Array(s.buffer),c,U);const i=new DataView(new ArrayBuffer(46));i.setUint32(0,33639248,!0),i.setUint16(4,20,!0),i.setUint16(6,20,!0),i.setUint16(8,2048,!0),i.setUint16(10,0,!0),i.setUint16(12,w,!0),i.setUint16(14,g,!0),i.setUint32(16,l,!0),i.setUint32(20,U.length,!0),i.setUint32(24,U.length,!0),i.setUint16(28,c.length,!0),i.setUint32(42,n,!0),e.push(new Uint8Array(i.buffer),c),n+=30+c.length+U.length}const o=e.reduce((f,c)=>f+c.length,0),u=new DataView(new ArrayBuffer(22));return u.setUint32(0,101010256,!0),u.setUint16(8,t.length,!0),u.setUint16(10,t.length,!0),u.setUint32(12,o,!0),u.setUint32(16,n,!0),new Blob([...r,...e,new Uint8Array(u.buffer)],{type:"application/zip"})}async function L(t){const r=new Blob([t]).stream().pipeThrough(new DecompressionStream("deflate-raw"));return new Uint8Array(await new Response(r).arrayBuffer())}async function T(t){const r=t instanceof Blob?await t.arrayBuffer():t,e=r instanceof Uint8Array?r:new Uint8Array(r),n=new DataView(e.buffer,e.byteOffset,e.byteLength);let a=-1;const w=Math.max(0,e.length-22-65535);for(let f=e.length-22;f>=w;f-=1)if(n.getUint32(f,!0)===101010256){a=f;break}if(a<0)throw new Error("invalid zip");const g=n.getUint16(a+10,!0);let o=n.getUint32(a+16,!0);const u=[];for(let f=0;f<g;f+=1){if(n.getUint32(o,!0)!==33639248)throw new Error("invalid zip");const c=n.getUint16(o+10,!0),U=n.getUint32(o+20,!0),l=n.getUint16(o+28,!0),s=n.getUint16(o+30,!0),i=n.getUint16(o+32,!0),h=n.getUint32(o+42,!0),d=E.decode(e.subarray(o+46,o+46+l));if(o+=46+l+s+i,d.endsWith("/"))continue;if(n.getUint32(h,!0)!==67324752)throw new Error("invalid zip");const m=n.getUint16(h+26,!0),A=n.getUint16(h+28,!0),b=h+30+m+A,p=e.subarray(b,b+U);let y;if(c===0)y=new Uint8Array(p);else if(c===8)y=await L(p);else throw new Error("unsupported zip entry");u.push({name:d,data:y})}return u}export{S as createZipBlob,T as readZipEntries};
+const CRC_TABLE = (() => {
+    const table = new Uint32Array(256);
+    for (let n = 0; n < 256; n += 1) {
+        let c = n;
+        for (let k = 0; k < 8; k += 1) {
+            c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+        }
+        table[n] = c >>> 0;
+    }
+    return table;
+})();
+
+function crc32(bytes) {
+    let crc = 0xffffffff;
+    for (let i = 0; i < bytes.length; i += 1) {
+        crc = CRC_TABLE[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8);
+    }
+    return (crc ^ 0xffffffff) >>> 0;
+}
+
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+
+async function toBytes(data) {
+    if (data instanceof Uint8Array) return data;
+    if (data instanceof Blob) return new Uint8Array(await data.arrayBuffer());
+    if (data instanceof ArrayBuffer) return new Uint8Array(data);
+    return encoder.encode(String(data ?? ''));
+}
+
+export async function createZipBlob(entries) {
+    const chunks = [];
+    const central = [];
+    let offset = 0;
+    const now = new Date();
+    const dosTime = ((now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1)) & 0xffff;
+    const dosDate = (((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate()) & 0xffff;
+    for (const entry of entries) {
+        const nameBytes = encoder.encode(entry.name);
+        const data = await toBytes(entry.data);
+        const crc = crc32(data);
+        const header = new DataView(new ArrayBuffer(30));
+        header.setUint32(0, 0x04034b50, true);
+        header.setUint16(4, 20, true);
+        header.setUint16(6, 0x0800, true);
+        header.setUint16(8, 0, true);
+        header.setUint16(10, dosTime, true);
+        header.setUint16(12, dosDate, true);
+        header.setUint32(14, crc, true);
+        header.setUint32(18, data.length, true);
+        header.setUint32(22, data.length, true);
+        header.setUint16(26, nameBytes.length, true);
+        header.setUint16(28, 0, true);
+        chunks.push(new Uint8Array(header.buffer), nameBytes, data);
+        const record = new DataView(new ArrayBuffer(46));
+        record.setUint32(0, 0x02014b50, true);
+        record.setUint16(4, 20, true);
+        record.setUint16(6, 20, true);
+        record.setUint16(8, 0x0800, true);
+        record.setUint16(10, 0, true);
+        record.setUint16(12, dosTime, true);
+        record.setUint16(14, dosDate, true);
+        record.setUint32(16, crc, true);
+        record.setUint32(20, data.length, true);
+        record.setUint32(24, data.length, true);
+        record.setUint16(28, nameBytes.length, true);
+        record.setUint32(42, offset, true);
+        central.push(new Uint8Array(record.buffer), nameBytes);
+        offset += 30 + nameBytes.length + data.length;
+    }
+    const centralSize = central.reduce((sum, chunk) => sum + chunk.length, 0);
+    const end = new DataView(new ArrayBuffer(22));
+    end.setUint32(0, 0x06054b50, true);
+    end.setUint16(8, entries.length, true);
+    end.setUint16(10, entries.length, true);
+    end.setUint32(12, centralSize, true);
+    end.setUint32(16, offset, true);
+    return new Blob([...chunks, ...central, new Uint8Array(end.buffer)], { type: 'application/zip' });
+}
+
+async function inflateRaw(bytes) {
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+export async function readZipEntries(input) {
+    const buffer = input instanceof Blob ? await input.arrayBuffer() : input;
+    const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    let eocd = -1;
+    const min = Math.max(0, bytes.length - 22 - 0xffff);
+    for (let i = bytes.length - 22; i >= min; i -= 1) {
+        if (view.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+    }
+    if (eocd < 0) throw new Error('invalid zip');
+    const count = view.getUint16(eocd + 10, true);
+    let pos = view.getUint32(eocd + 16, true);
+    const entries = [];
+    for (let i = 0; i < count; i += 1) {
+        if (view.getUint32(pos, true) !== 0x02014b50) throw new Error('invalid zip');
+        const method = view.getUint16(pos + 10, true);
+        const compressedSize = view.getUint32(pos + 20, true);
+        const nameLength = view.getUint16(pos + 28, true);
+        const extraLength = view.getUint16(pos + 30, true);
+        const commentLength = view.getUint16(pos + 32, true);
+        const localOffset = view.getUint32(pos + 42, true);
+        const name = decoder.decode(bytes.subarray(pos + 46, pos + 46 + nameLength));
+        pos += 46 + nameLength + extraLength + commentLength;
+        if (name.endsWith('/')) continue;
+        if (view.getUint32(localOffset, true) !== 0x04034b50) throw new Error('invalid zip');
+        const localNameLength = view.getUint16(localOffset + 26, true);
+        const localExtraLength = view.getUint16(localOffset + 28, true);
+        const dataStart = localOffset + 30 + localNameLength + localExtraLength;
+        const compressed = bytes.subarray(dataStart, dataStart + compressedSize);
+        let data;
+        if (method === 0) data = new Uint8Array(compressed);
+        else if (method === 8) data = await inflateRaw(compressed);
+        else throw new Error('unsupported zip entry');
+        entries.push({ name, data });
+    }
+    return entries;
+}

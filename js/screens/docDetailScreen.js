@@ -1,1 +1,6 @@
-import{activateScreen as r}from"../screenManager.js";import{mountDocDetailScreen as t}from"./docs/detailController.js";async function i(e,o){return t(e,o||r)}export{i as showDocDetailScreen};
+import { activateScreen } from '../screenManager.js';
+import { mountDocDetailScreen } from './docs/detailController.js';
+
+export async function showDocDetailScreen(docId, showScreenFn) {
+    return mountDocDetailScreen(docId, showScreenFn || activateScreen);
+}

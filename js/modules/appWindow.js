@@ -1,1 +1,73 @@
-import{t as e}from"./i18n.js";import{ICONS as s}from"../icons.js";class p{constructor({element:t,header:o,title:n,icon:d=s.phone,onClose:c,maximized:a=!0}={}){this.element=t,this.header=o,this.title=n,this.onClose=c,this.maximized=a,this.bounds={x:0,y:0,width:t?.offsetWidth||0,height:t?.offsetHeight||0},t.classList.add("app-window"),t.setAttribute("data-maximized","true"),o?.classList.add("app-window-header"),this.controls=document.createElement("div"),this.controls.className="app-window-controls",this.controls.innerHTML=`<button type="button" data-window-action="close" aria-label="${e("common.close")}" title="${e("common.close")}">${s.close}</button>`,this.controls.querySelector('[data-window-action="close"]')?.addEventListener("click",()=>this.close()),o?.append(this.controls);const i=document.getElementById("call-content");i?i.replaceChildren(t):document.body.append(t),this.show(),t.tabIndex=-1;try{t.focus({preventScroll:!0})}catch{}}close(){typeof this.onClose=="function"&&this.onClose();const t=String(window.location.hash||"").match(/^#call\/(dm|stage)\/(.+)$/);t&&(window.location.hash=t[1]==="stage"?`#stage/${t[2]}`:`#dm/${t[2]}`)}show(){const t=this.element;if(t&&(t.removeAttribute("hidden"),typeof t.show=="function"&&!t.open))try{t.show()}catch{t.setAttribute("open","")}}minimize(){}toggleMaximize(){}render(){}destroy(){this.element?.remove()}}export{p as AppWindow};
+import { t } from './i18n.js';
+import { ICONS } from '../icons.js';
+
+// Tab-compatible replacement for the original floating AppWindow. The original
+// call panel (callsCore.js / callView.js) stays unchanged and keeps using this
+// constructor, but the panel is hosted inside #call-content instead of a window.
+export class AppWindow {
+    constructor({ element, header, title, icon = ICONS.phone, onClose, maximized = true } = {}) {
+        this.element = element;
+        this.header = header;
+        this.title = title;
+        this.onClose = onClose;
+        this.maximized = maximized;
+        this.bounds = { x: 0, y: 0, width: element?.offsetWidth || 0, height: element?.offsetHeight || 0 };
+
+        element.classList.add('app-window');
+        element.setAttribute('data-maximized', 'true');
+        header?.classList.add('app-window-header');
+
+        this.controls = document.createElement('div');
+        this.controls.className = 'app-window-controls';
+        this.controls.innerHTML = `<button type="button" data-window-action="close" aria-label="${t('common.close')}" title="${t('common.close')}">${ICONS.close}</button>`;
+        this.controls.querySelector('[data-window-action="close"]')?.addEventListener('click', () => this.close());
+        header?.append(this.controls);
+
+        const host = document.getElementById('call-content');
+        if (host) host.replaceChildren(element);
+        else document.body.append(element);
+
+        this.show();
+        // dialog.show() focuses its first control; keep the panel itself focused
+        // so the close button does not open with a visible focus ring.
+        element.tabIndex = -1;
+        try { element.focus({ preventScroll: true }); } catch (_) {}
+    }
+
+    close() {
+        if (typeof this.onClose === 'function') this.onClose();
+        // In the original window UI, closing the window left the app below.
+        // In the tab UI, return to the DM/stage screen instead of an empty tab.
+        const match = String(window.location.hash || '').match(/^#call\/(dm|stage)\/(.+)$/);
+        if (match) {
+            window.location.hash = match[1] === 'stage'
+                ? `#stage/${match[2]}`
+                : `#dm/${match[2]}`;
+        }
+    }
+
+    show() {
+        const element = this.element;
+        if (!element) return;
+        element.removeAttribute('hidden');
+        if (typeof element.show === 'function' && !element.open) {
+            try { element.show(); } catch (_) { element.setAttribute('open', ''); }
+        }
+    }
+
+    minimize() {
+        // Tabs have no minimize state; keep the panel visible.
+    }
+
+    toggleMaximize() {
+        // Always fills the tab host.
+    }
+
+    render() {
+        // Fixed to the tab host.
+    }
+
+    destroy() {
+        this.element?.remove();
+    }
+}

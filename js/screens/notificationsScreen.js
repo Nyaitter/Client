@@ -1,42 +1,552 @@
-import{DOM as N}from"../dom.js";import{t as a}from"../modules/i18n.js";import{getCurrentUser as f,getPostLoadObserver as h,setPostLoadObserver as $}from"../state.js";import{normalizeStructuredNotification as q,appendNotificationDisplay as B,getNotificationTypeIcon as D,markNotificationItemAsRead as R,deleteNotificationItem as U}from"../modules/notifications.js";import{updateNavAndSidebars as A}from"../modules/sidebar.js";import{createViewportObserver as X}from"../utils/viewport.js";import{getNotificationsPerPage as Y,setupTimelinePullToRefresh as F}from"../modules/theme.js";import{showLoading as L,showAppAlert as j,showAppConfirm as z,escapeHTML as M,getUserIconUrl as G}from"../utils/helpers.js";import{getActiveScreenContext as K,showScreenCompat as S}from"../screenManager.js";import{ICONS as E}from"../icons.js";import{createUserInvitePicker as V}from"../modules/userInvite.js";import{trackModalOpen as W,trackModalClose as J}from"../modules/modalHistory.js";const C=[{id:"like",types:["like"]},{id:"reply",types:["reply"]},{id:"repost",types:["repost"]},{id:"quote",types:["quote"]},{id:"mention",types:["mention"]},{id:"follow",types:["follow"]},{id:"star",types:["star"]},{id:"post",types:["post"]},{id:"dm",types:["dm_invite","dm_removed","dm_host_transfer","dm_call"]},{id:"group",types:["group_invite","group_join_request","group_announcement","group_call","stage_invite"]}];let g={typeIds:new Set,users:[]};function x(){return g.typeIds.size>0||g.users.length>0}function O(e,n){const t={limit:e,offset:n},r=C.filter(i=>g.typeIds.has(i.id)).flatMap(i=>i.types);return r.length&&(t.types=r),g.users.length&&(t.fromUserIds=g.users.map(i=>Number(i.id))),t}async function I(e=null){if(!f()){N.pageHeaderMain.innerHTML=`<h2 id="page-title">${a("notifications.title")}</h2>`,S("notifications-screen",e),tt(),L(!1);return}Q(),S("notifications-screen",e);const n=K(),t=n?.signal;h()&&(h().disconnect(),$(null));const r=N.notificationsContent;r.classList.add("nui-list","nui-list--flush"),r.setAttribute("data-nui","list"),et(r),F(async i=>{i?.type==="notifications"&&await I(e)}),document.getElementById("mark-all-read-btn")?.addEventListener("click",async()=>{if(await z(a("notifications.mark_all_confirm"))){L(!0);try{const i=await globalThis.NyaitterClientInstance.notifications.markAllAsClicked();f().notice&&f().notice.forEach(l=>{l.read=!0,l.clicked=!0}),f().notification_unread_count=Number(i?.notification_unread_count||0),await I(e),await A()}catch(i){console.error("\u3059\u3079\u3066\u65E2\u8AAD\u51E6\u7406\u3067\u30A8\u30E9\u30FC:",i),j(a("notifications.error"))}finally{L(!1)}}}),document.getElementById("notification-filter-btn")?.addEventListener("click",()=>{Z(n,e)});try{const i=Y();let l=0,s=!0,c=!1;const d=new Set,o=document.createElement("div");o.className="load-more-trigger",r.innerHTML="",r.appendChild(o);const w=u=>{u.forEach(p=>{const m=String(p.id);if(d.has(m))return;d.add(m);const _=it(p);r.insertBefore(_,o)})};let b=null;const P=u=>{!s||!f()||(b=globalThis.NyaitterClientInstance.notifications.list(O(i,u),{signal:t}).then(p=>({data:p,error:null}),p=>({data:null,error:p})).catch(()=>null))},k=async()=>{if(!(t?.aborted||c||!s||!f())){c=!0,o.innerHTML='<div class="spinner"></div>';try{let u,p;if(b){const y=await b;b=null,u=y?.data,p=y?.error}else{const y=await globalThis.NyaitterClientInstance.notifications.list(O(i,l),{signal:t}).then(v=>({data:v,error:null}),v=>({data:null,error:v}));u=y?.data,p=y?.error}if(p)throw p;if(t?.aborted)return;const m=(u?.notifications||[]).map(q).filter(Boolean),_=Array.isArray(f().notice)?f().notice:[];if(l===0)f().notice=m;else{const y=new Set(_.map(v=>String(v.id)));m.forEach(v=>{y.has(String(v.id))||(y.add(String(v.id)),_.push(v))}),f().notice=_}f().notification_unread_count=Number(u?.notification_unread_count||0),f().nav_summary_fetched_recently=!1,w(m),l+=m.length,m.length<i?(s=!1,at(o,l>0),h()&&h().disconnect()):(o.textContent="",P(l),requestAnimationFrame(()=>{if(t?.aborted||!s||c||!f())return;const y=o.getBoundingClientRect(),v=window.innerHeight||document.documentElement.clientHeight||0;y.top<=v+300&&y.bottom>=-300&&k()}))}catch(u){console.error("\u901A\u77E5\u306E\u53D6\u5F97\u306B\u5931\u6557\u3057\u307E\u3057\u305F:",u),s=!1,rt(o,l>0),h()&&h().disconnect()}finally{c=!1}}};$(X(u=>{u[0].isIntersecting&&k()},{rootMargin:"300px"}));const T=h();T.observe(o),n?.addCleanup(()=>T.disconnect()),await k();try{let u=null,p=null;try{u=await globalThis.NyaitterClientInstance.notifications.markAllAsRead({signal:t})}catch(m){p=m}p?console.error("\u901A\u77E5\u4E00\u89A7\u8868\u793A\u5F8C\u306E\u65E2\u8AAD\u5316\u306B\u5931\u6557\u3057\u307E\u3057\u305F:",p):(f()?.notice&&f().notice.forEach(m=>{m.read=!0}),f()&&(f().notification_unread_count=Number(u?.notification_unread_count||0),f().nav_summary_fetched_recently=!1),A())}catch(u){console.error("\u901A\u77E5\u4E00\u89A7\u65E2\u8AAD\u5316\u30A8\u30E9\u30FC:",u)}}catch(i){console.error("\u901A\u77E5\u753B\u9762\u30A8\u30E9\u30FC:",i),t?.aborted||st(r)}finally{t?.aborted||L(!1)}}function Q(){N.pageHeaderMain.innerHTML=`
+import { DOM } from '../dom.js';
+import { t } from '../modules/i18n.js';
+
+import {
+    getCurrentUser,
+    getPostLoadObserver,
+    setPostLoadObserver,
+} from '../state.js';
+import { normalizeStructuredNotification, appendNotificationDisplay, getNotificationTypeIcon, markNotificationItemAsRead, deleteNotificationItem } from '../modules/notifications.js';
+import { updateNavAndSidebars } from '../modules/sidebar.js';
+import { createViewportObserver } from '../utils/viewport.js';
+import { getNotificationsPerPage, setupTimelinePullToRefresh } from '../modules/theme.js';
+import { showLoading, showAppAlert, showAppConfirm, escapeHTML, getUserIconUrl } from '../utils/helpers.js';
+import { getActiveScreenContext, showScreenCompat } from '../screenManager.js';
+import { ICONS } from '../icons.js';
+import { createUserInvitePicker } from '../modules/userInvite.js';
+import { trackModalOpen, trackModalClose } from '../modules/modalHistory.js';
+
+const NOTIFICATION_FILTER_TYPE_GROUPS = [
+    { id: 'like', types: ['like'] },
+    { id: 'reply', types: ['reply'] },
+    { id: 'repost', types: ['repost'] },
+    { id: 'quote', types: ['quote'] },
+    { id: 'mention', types: ['mention'] },
+    { id: 'follow', types: ['follow'] },
+    { id: 'star', types: ['star'] },
+    { id: 'post', types: ['post'] },
+    { id: 'dm', types: ['dm_invite', 'dm_removed', 'dm_host_transfer', 'dm_call'] },
+    { id: 'group', types: ['group_invite', 'group_join_request', 'group_announcement', 'group_call', 'stage_invite'] },
+];
+
+let notificationFilter = { typeIds: new Set(), users: [] };
+
+function isNotificationFilterActive() {
+    return notificationFilter.typeIds.size > 0 || notificationFilter.users.length > 0;
+}
+
+function buildNotificationListParams(limit, offset) {
+    const params = { limit, offset };
+    const types = NOTIFICATION_FILTER_TYPE_GROUPS
+        .filter((group) => notificationFilter.typeIds.has(group.id))
+        .flatMap((group) => group.types);
+    if (types.length) params.types = types;
+    if (notificationFilter.users.length) {
+        params.fromUserIds = notificationFilter.users.map((user) => Number(user.id));
+    }
+    return params;
+}
+
+
+export async function showNotificationsScreen(showScreenFn = null) {
+    if (!getCurrentUser()) {
+        DOM.pageHeaderMain.innerHTML = `<h2 id="page-title">${t('notifications.title')}</h2>`;
+        showScreenCompat('notifications-screen', showScreenFn);
+        renderLoggedOut();
+        showLoading(false);
+        return;
+    }
+
+    renderHeader();
+
+    showScreenCompat('notifications-screen', showScreenFn);
+
+    const screenContext = getActiveScreenContext();
+    const signal = screenContext?.signal;
+
+    if (getPostLoadObserver()) {
+        getPostLoadObserver().disconnect();
+        setPostLoadObserver(null);
+    }
+    const contentDiv = DOM.notificationsContent;
+    contentDiv.classList.add('nui-list', 'nui-list--flush');
+    contentDiv.setAttribute('data-nui', 'list');
+    renderLoading(contentDiv);
+
+    setupTimelinePullToRefresh(async (context) => {
+        if (context?.type !== 'notifications') return;
+        await showNotificationsScreen(showScreenFn);
+    });
+
+    document
+        .getElementById('mark-all-read-btn')
+        ?.addEventListener('click', async () => {
+            if (!(await showAppConfirm(t('notifications.mark_all_confirm')))) return;
+
+            showLoading(true);
+            try {
+                const data = await globalThis.NyaitterClientInstance.notifications.markAllAsClicked();
+
+                if (getCurrentUser().notice) {
+                    getCurrentUser().notice.forEach((n) => {
+                        n.read = true;
+                        n.clicked = true;
+                    });
+                }
+                getCurrentUser().notification_unread_count = Number(
+                    data?.notification_unread_count || 0,
+                );
+                await showNotificationsScreen(showScreenFn);
+                await updateNavAndSidebars();
+            } catch (e) {
+                console.error('すべて既読処理でエラー:', e);
+                showAppAlert(t('notifications.error'));
+            } finally {
+                showLoading(false);
+            }
+        });
+
+    document
+        .getElementById('notification-filter-btn')
+        ?.addEventListener('click', () => {
+            openNotificationFilterModal(screenContext, showScreenFn);
+        });
+
+    try {
+        const NOTIFICATIONS_PER_PAGE = getNotificationsPerPage();
+        let notificationOffset = 0;
+        let hasMoreNotifications = true;
+        let isLoadingMoreNotifications = false;
+        const renderedNotificationIds = new Set();
+        const trigger = document.createElement('div');
+        trigger.className = 'load-more-trigger';
+        contentDiv.innerHTML = '';
+        contentDiv.appendChild(trigger);
+
+        const appendNotifications = (notifications) => {
+            notifications.forEach((notification) => {
+                const notificationId = String(notification.id);
+                if (renderedNotificationIds.has(notificationId)) return;
+                renderedNotificationIds.add(notificationId);
+
+                const noticeEl = createNotificationElement(notification);
+                contentDiv.insertBefore(noticeEl, trigger);
+            });
+        };
+
+        let preloadNotificationsPromise = null;
+        const triggerPreloadNextNotifications = (nextOffset) => {
+            if (!hasMoreNotifications || !getCurrentUser()) return;
+            preloadNotificationsPromise = globalThis.NyaitterClientInstance.notifications
+                .list(buildNotificationListParams(NOTIFICATIONS_PER_PAGE, nextOffset), { signal })
+                .then(
+                    (data) => ({ data, error: null }),
+                    (error) => ({ data: null, error }),
+                )
+                .catch(() => null);
+        };
+
+        const loadMoreNotifications = async () => {
+            if (signal?.aborted || isLoadingMoreNotifications || !hasMoreNotifications || !getCurrentUser()) {
+                return;
+            }
+
+            isLoadingMoreNotifications = true;
+            trigger.innerHTML = '<div class="spinner"></div>';
+            try {
+                let notificationPayload;
+                let error;
+                if (preloadNotificationsPromise) {
+                    const res = await preloadNotificationsPromise;
+                    preloadNotificationsPromise = null;
+                    notificationPayload = res?.data;
+                    error = res?.error;
+                } else {
+                    const res = await globalThis.NyaitterClientInstance.notifications
+                        .list(buildNotificationListParams(NOTIFICATIONS_PER_PAGE, notificationOffset), { signal })
+                        .then(
+                            (data) => ({ data, error: null }),
+                            (error) => ({ data: null, error }),
+                        );
+                    notificationPayload = res?.data;
+                    error = res?.error;
+                }
+                if (error) throw error;
+                if (signal?.aborted) return;
+
+                const notifications = (
+                    notificationPayload?.notifications || []
+                )
+                    .map(normalizeStructuredNotification)
+                    .filter(Boolean);
+                const currentNotifications = Array.isArray(getCurrentUser().notice)
+                    ? getCurrentUser().notice
+                    : [];
+                if (notificationOffset === 0) {
+                    getCurrentUser().notice = notifications;
+                } else {
+                    const existingIds = new Set(
+                        currentNotifications.map((n) => String(n.id)),
+                    );
+                    notifications.forEach((n) => {
+                        if (existingIds.has(String(n.id))) return;
+                        existingIds.add(String(n.id));
+                        currentNotifications.push(n);
+                    });
+                    getCurrentUser().notice = currentNotifications;
+                }
+                getCurrentUser().notification_unread_count = Number(
+                    notificationPayload?.notification_unread_count || 0,
+                );
+                getCurrentUser().nav_summary_fetched_recently = false;
+
+                appendNotifications(notifications);
+                notificationOffset += notifications.length;
+                if (notifications.length < NOTIFICATIONS_PER_PAGE) {
+                    hasMoreNotifications = false;
+                    renderEmptyState(trigger, notificationOffset > 0);
+                    if (getPostLoadObserver()) getPostLoadObserver().disconnect();
+                } else {
+                    trigger.textContent = '';
+                    triggerPreloadNextNotifications(notificationOffset);
+                    requestAnimationFrame(() => {
+                        if (signal?.aborted || !hasMoreNotifications || isLoadingMoreNotifications || !getCurrentUser()) return;
+                        const rect = trigger.getBoundingClientRect();
+                        const vh = window.innerHeight || document.documentElement.clientHeight || 0;
+                        if (rect.top <= vh + 300 && rect.bottom >= -300) {
+                            void loadMoreNotifications();
+                        }
+                    });
+                }
+            } catch (error) {
+                console.error('通知の取得に失敗しました:', error);
+                hasMoreNotifications = false;
+                renderLoadError(trigger, notificationOffset > 0);
+                if (getPostLoadObserver()) getPostLoadObserver().disconnect();
+            } finally {
+                isLoadingMoreNotifications = false;
+            }
+        };
+
+        setPostLoadObserver(
+            createViewportObserver(
+                (entries) => {
+                    if (entries[0].isIntersecting) {
+                        void loadMoreNotifications();
+                    }
+                },
+                { rootMargin: '300px' },
+            ),
+        );
+        const notificationObserver = getPostLoadObserver();
+        notificationObserver.observe(trigger);
+        screenContext?.addCleanup(() => notificationObserver.disconnect());
+        await loadMoreNotifications();
+
+        try {
+            let readAllOnOpenData = null;
+            let readAllOnOpenError = null;
+            try {
+                readAllOnOpenData = await globalThis.NyaitterClientInstance.notifications.markAllAsRead({ signal });
+            } catch (error) {
+                readAllOnOpenError = error;
+            }
+            if (readAllOnOpenError) {
+                console.error('通知一覧表示後の既読化に失敗しました:', readAllOnOpenError);
+            } else {
+                if (getCurrentUser()?.notice) {
+                    getCurrentUser().notice.forEach((notification) => {
+                        notification.read = true;
+                    });
+                }
+                if (getCurrentUser()) {
+                    getCurrentUser().notification_unread_count = Number(
+                        readAllOnOpenData?.notification_unread_count || 0,
+                    );
+                    getCurrentUser().nav_summary_fetched_recently = false;
+                }
+                void updateNavAndSidebars();
+            }
+        } catch (readErr) {
+            console.error('通知一覧既読化エラー:', readErr);
+        }
+    } catch (e) {
+        console.error('通知画面エラー:', e);
+        if (!signal?.aborted) renderError(contentDiv);
+    } finally {
+        if (!signal?.aborted) showLoading(false);
+    }
+}
+
+export function renderHeader() {
+    DOM.pageHeaderMain.innerHTML = `
         <div class="header-with-action-button">
-            <h2 id="page-title">${a("nav.notifications")}</h2>
+            <h2 id="page-title">${t('nav.notifications')}</h2>
             <div class="notifications-header-actions">
-                <button type="button" id="notification-filter-btn" class="notification-filter-btn${x()?" is-active":""}" aria-label="${a("notifview.filter")}" title="${a("notifview.filter")}">${E.filter}</button>
-                <button type="button" id="mark-all-read-btn" class="notification-mark-all-read-btn" aria-label="${a("notifview.mark_all_read")}" title="${a("notifview.mark_all_read")}">${E.check_double}</button>
+                <button type="button" id="notification-filter-btn" class="notification-filter-btn${isNotificationFilterActive() ? ' is-active' : ''}" aria-label="${t('notifview.filter')}" title="${t('notifview.filter')}">${ICONS.filter}</button>
+                <button type="button" id="mark-all-read-btn" class="notification-mark-all-read-btn" aria-label="${t('notifview.mark_all_read')}" title="${t('notifview.mark_all_read')}">${ICONS.check_double}</button>
             </div>
-        </div>`}function Z(e,n){if(document.querySelector(".notification-filter-overlay"))return;const t=document.createElement("div");t.className="modal-overlay nui-modal-backdrop notification-filter-overlay",t.setAttribute("role","dialog"),t.setAttribute("aria-modal","true"),t.setAttribute("aria-labelledby","notification-filter-title"),t.innerHTML=`
+        </div>`;
+}
+
+function openNotificationFilterModal(screenContext, showScreenFn) {
+    if (document.querySelector('.notification-filter-overlay')) return;
+    const modal = document.createElement('div');
+    modal.className = 'modal-overlay nui-modal-backdrop notification-filter-overlay';
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    modal.setAttribute('aria-labelledby', 'notification-filter-title');
+    modal.innerHTML = `
     <section class="modal-content nui-modal notification-filter-modal" data-nui="modal" style="width: min(520px, calc(100vw - 2rem));">
         <header class="notification-filter-heading">
-            <h2 id="notification-filter-title" class="nui-modal-title">${a("notifview.filter")}</h2>
-            <button type="button" class="notification-filter-close" aria-label="${a("common.close")}">\xD7</button>
+            <h2 id="notification-filter-title" class="nui-modal-title">${t('notifview.filter')}</h2>
+            <button type="button" class="notification-filter-close" aria-label="${t('common.close')}">×</button>
         </header>
         <div class="notification-filter-body">
             <fieldset class="notification-filter-fieldset">
-                <legend>${a("notifview.filter_types")}</legend>
+                <legend>${t('notifview.filter_types')}</legend>
                 <div class="notification-filter-types">
-                    ${C.map(d=>`
+                    ${NOTIFICATION_FILTER_TYPE_GROUPS.map((group) => `
                     <label class="notification-filter-type">
-                        <input type="checkbox" value="${d.id}"${g.typeIds.has(d.id)?" checked":""}>
-                        <span>${a(`notifview.type_${d.id}`)}</span>
-                    </label>`).join("")}
+                        <input type="checkbox" value="${group.id}"${notificationFilter.typeIds.has(group.id) ? ' checked' : ''}>
+                        <span>${t(`notifview.type_${group.id}`)}</span>
+                    </label>`).join('')}
                 </div>
             </fieldset>
             <fieldset class="notification-filter-fieldset">
-                <legend>${a("notifview.filter_users")}</legend>
+                <legend>${t('notifview.filter_users')}</legend>
                 <div class="user-invite-form">
-                    <input type="search" class="nui-input" autocomplete="off" placeholder="${a("notifview.user_search_placeholder")}" data-nf-user-input>
+                    <input type="search" class="nui-input" autocomplete="off" placeholder="${t('notifview.user_search_placeholder')}" data-nf-user-input>
                     <div class="user-invite-suggestions" role="listbox" data-nf-suggestions></div>
                     <div class="user-invite-selected" aria-live="polite" data-nf-selected></div>
                 </div>
             </fieldset>
         </div>
         <footer class="notification-filter-actions">
-            <button type="button" class="nui-button-secondary" data-nf-clear>${a("notifview.filter_clear")}</button>
-            <button type="button" class="nui-button-secondary" data-nf-cancel>${a("common.cancel")}</button>
-            <button type="button" class="nui-button settings-primary-button" data-nf-apply>${a("notifview.filter_apply")}</button>
+            <button type="button" class="nui-button-secondary" data-nf-clear>${t('notifview.filter_clear')}</button>
+            <button type="button" class="nui-button-secondary" data-nf-cancel>${t('common.cancel')}</button>
+            <button type="button" class="nui-button settings-primary-button" data-nf-apply>${t('notifview.filter_apply')}</button>
         </footer>
-    </section>`;const r=V({input:t.querySelector("[data-nf-user-input]"),suggestions:t.querySelector("[data-nf-suggestions]"),selected:t.querySelector("[data-nf-selected]"),signal:e?.signal,initialUsers:g.users,emptyText:""}),i=document.body.style.overflow;let l=!1;const s=()=>{l||(l=!0,document.removeEventListener("keydown",c,!0),document.body.style.overflow=i,J("notification-filter"),t.remove())},c=d=>{d.key==="Escape"&&(d.preventDefault(),d.stopPropagation(),s())};document.addEventListener("keydown",c,!0),t.querySelector(".notification-filter-close").addEventListener("click",s),t.querySelector("[data-nf-cancel]").addEventListener("click",s),t.addEventListener("click",d=>{d.target===t&&s()}),t.querySelector("[data-nf-clear]").addEventListener("click",()=>{t.querySelectorAll('.notification-filter-type input[type="checkbox"]').forEach(d=>{d.checked=!1}),r.clear()}),t.querySelector("[data-nf-apply]").addEventListener("click",()=>{g={typeIds:new Set([...t.querySelectorAll('.notification-filter-type input[type="checkbox"]:checked')].map(o=>o.value)),users:r.users},s(),I(n)}),e?.addCleanup(()=>{document.removeEventListener("keydown",c,!0),document.body.style.overflow=i,t.remove()}),document.body.append(t),document.body.style.overflow="hidden",W("notification-filter",s)}function tt(){N.notificationsContent&&(N.notificationsContent.innerHTML=`<p class="notifications-empty-message nui-empty-text">${a("notifview.login_required")}</p>`)}function et(e){e&&(e.innerHTML=`<div class="spinner" aria-label="${a("common.loading")}"></div>`)}function it(e){const n=document.createElement("div");n.className="widget-item notification-item nui-list-item",e.clicked||n.classList.add("notification-new"),e.clicked&&n.classList.add("notification-clicked"),n.dataset.notificationId=e.id,n.dataset.notificationClicked=String(e.clicked);const t=document.createElement("div");t.className="notification-swipe-bg notification-swipe-bg-read",t.setAttribute("aria-hidden","true"),t.innerHTML=E.check;const r=document.createElement("div");r.className="notification-swipe-bg notification-swipe-bg-delete",r.setAttribute("aria-hidden","true"),r.innerHTML=E.trash;const i=document.createElement("div");i.className="notification-item-main";const l=ot(e),s=document.createElement("div");s.className="notification-item-content nui-list-copy",B(s,e);const c=document.createElement("button");return c.className="notification-delete-btn nui-button-danger",c.textContent="\xD7",c.title=a("notifview.delete_title"),i.append(l,s,c),n.append(t,r,i),nt(n,i),n}const H=72;function nt(e,n){let t=0,r=0,i=0,l=!1,s=!1,c=!1;n.addEventListener("pointerdown",o=>{o.button!==void 0&&o.button!==0||o.target.closest(".notification-delete-btn")||(l=!0,s=!1,i=0,t=o.clientX,r=o.clientY)}),n.addEventListener("pointermove",o=>{if(!l)return;const w=o.clientX-t,b=o.clientY-r;if(!s){if(Math.abs(w)<8&&Math.abs(b)<8)return;if(Math.abs(w)<=Math.abs(b)){l=!1;return}s=!0,n.setPointerCapture?.(o.pointerId),e.classList.add("notification-swiping")}i=w,n.style.transform=`translateX(${i}px)`,e.classList.toggle("notification-swipe-right",i>0),e.classList.toggle("notification-swipe-left",i<0)});const d=()=>{if(!l||(l=!1,!s))return;s=!1,c=!0,setTimeout(()=>{c=!1},350),e.classList.remove("notification-swiping","notification-swipe-right","notification-swipe-left"),n.classList.add("notification-item-settling"),n.style.transform="",setTimeout(()=>n.classList.remove("notification-item-settling"),250);const o=e.dataset.notificationId;i>=H?R(o,e):i<=-H&&U(o,e),i=0};n.addEventListener("pointerup",d),n.addEventListener("pointercancel",d),n.addEventListener("click",o=>{c&&(c=!1,o.stopPropagation(),o.preventDefault())},!0)}function ot(e){const n=document.createElement("div");n.className="notification-avatar-wrap";const t=e.from&&typeof e.from=="object"?e.from:null,r=M(String(e.type||"")),i=D(e.type);return t&&Number.isInteger(Number(t.id))?n.innerHTML=`
-            <img src="${M(G(t))}" class="notification-avatar nui-avatar" alt="">
-            <span class="notification-type-badge" data-type="${r}">${i}</span>
-        `:n.innerHTML=`<span class="notification-avatar notification-avatar-icon" data-type="${r}">${i}</span>`,n}function at(e,n){e&&(e.textContent=n?a("notifview.all_loaded"):x()?a("notifview.filter_empty"):a("notifview.empty"))}function rt(e,n){e&&(e.textContent=n?a("notifview.load_more_failed"):a("notifview.load_failed"))}function st(e){e&&(e.innerHTML=`<p class="error-message">${a("notifview.load_failed")}</p>`)}export{it as createNotificationElement,at as renderEmptyState,st as renderError,Q as renderHeader,rt as renderLoadError,et as renderLoading,tt as renderLoggedOut,I as showNotificationsScreen};
+    </section>`;
+
+    const picker = createUserInvitePicker({
+        input: modal.querySelector('[data-nf-user-input]'),
+        suggestions: modal.querySelector('[data-nf-suggestions]'),
+        selected: modal.querySelector('[data-nf-selected]'),
+        signal: screenContext?.signal,
+        initialUsers: notificationFilter.users,
+        emptyText: '',
+    });
+
+    const previousOverflow = document.body.style.overflow;
+    let closed = false;
+    const close = () => {
+        if (closed) return;
+        closed = true;
+        document.removeEventListener('keydown', onKeyDown, true);
+        document.body.style.overflow = previousOverflow;
+        trackModalClose('notification-filter');
+        modal.remove();
+    };
+    const onKeyDown = (event) => {
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            event.stopPropagation();
+            close();
+        }
+    };
+    document.addEventListener('keydown', onKeyDown, true);
+    modal.querySelector('.notification-filter-close').addEventListener('click', close);
+    modal.querySelector('[data-nf-cancel]').addEventListener('click', close);
+    modal.addEventListener('click', (event) => {
+        if (event.target === modal) close();
+    });
+    modal.querySelector('[data-nf-clear]').addEventListener('click', () => {
+        modal.querySelectorAll('.notification-filter-type input[type="checkbox"]').forEach((input) => {
+            input.checked = false;
+        });
+        picker.clear();
+    });
+    modal.querySelector('[data-nf-apply]').addEventListener('click', () => {
+        const typeIds = new Set(
+            [...modal.querySelectorAll('.notification-filter-type input[type="checkbox"]:checked')]
+                .map((input) => input.value),
+        );
+        notificationFilter = { typeIds, users: picker.users };
+        close();
+        void showNotificationsScreen(showScreenFn);
+    });
+    screenContext?.addCleanup(() => {
+        document.removeEventListener('keydown', onKeyDown, true);
+        document.body.style.overflow = previousOverflow;
+        modal.remove();
+    });
+
+    document.body.append(modal);
+    document.body.style.overflow = 'hidden';
+    trackModalOpen('notification-filter', close);
+}
+
+export function renderLoggedOut() {
+    if (DOM.notificationsContent) {
+        DOM.notificationsContent.innerHTML = `<p class="notifications-empty-message nui-empty-text">${t('notifview.login_required')}</p>`;
+    }
+}
+
+export function renderLoading(content) {
+    if (content) content.innerHTML = `<div class="spinner" aria-label="${t('common.loading')}"></div>`;
+}
+
+export function createNotificationElement(notification) {
+    const notice = document.createElement('div');
+    notice.className = 'widget-item notification-item nui-list-item';
+    if (!notification.clicked) notice.classList.add('notification-new');
+    if (notification.clicked) notice.classList.add('notification-clicked');
+    notice.dataset.notificationId = notification.id;
+    notice.dataset.notificationClicked = String(notification.clicked);
+
+    const readBg = document.createElement('div');
+    readBg.className = 'notification-swipe-bg notification-swipe-bg-read';
+    readBg.setAttribute('aria-hidden', 'true');
+    readBg.innerHTML = ICONS.check;
+
+    const deleteBg = document.createElement('div');
+    deleteBg.className = 'notification-swipe-bg notification-swipe-bg-delete';
+    deleteBg.setAttribute('aria-hidden', 'true');
+    deleteBg.innerHTML = ICONS.trash;
+
+    const main = document.createElement('div');
+    main.className = 'notification-item-main';
+
+    const avatar = createNotificationAvatar(notification);
+
+    const content = document.createElement('div');
+    content.className = 'notification-item-content nui-list-copy';
+    appendNotificationDisplay(content, notification);
+
+    const deleteButton = document.createElement('button');
+    deleteButton.className = 'notification-delete-btn nui-button-danger';
+    deleteButton.textContent = '×';
+    deleteButton.title = t('notifview.delete_title');
+    main.append(avatar, content, deleteButton);
+    notice.append(readBg, deleteBg, main);
+    bindNotificationSwipe(notice, main);
+    return notice;
+}
+
+const NOTIFICATION_SWIPE_THRESHOLD = 72;
+
+function bindNotificationSwipe(notice, main) {
+    let startX = 0;
+    let startY = 0;
+    let dx = 0;
+    let dragging = false;
+    let horizontal = false;
+    let swiped = false;
+
+    main.addEventListener('pointerdown', (event) => {
+        if (event.button !== undefined && event.button !== 0) return;
+        if (event.target.closest('.notification-delete-btn')) return;
+        dragging = true;
+        horizontal = false;
+        dx = 0;
+        startX = event.clientX;
+        startY = event.clientY;
+    });
+
+    main.addEventListener('pointermove', (event) => {
+        if (!dragging) return;
+        const moveX = event.clientX - startX;
+        const moveY = event.clientY - startY;
+        if (!horizontal) {
+            if (Math.abs(moveX) < 8 && Math.abs(moveY) < 8) return;
+            if (Math.abs(moveX) <= Math.abs(moveY)) {
+                // 縦方向の移動が勝ったらスワイプをやめてスクロールに任せる
+                dragging = false;
+                return;
+            }
+            horizontal = true;
+            main.setPointerCapture?.(event.pointerId);
+            notice.classList.add('notification-swiping');
+        }
+        dx = moveX;
+        main.style.transform = `translateX(${dx}px)`;
+        notice.classList.toggle('notification-swipe-right', dx > 0);
+        notice.classList.toggle('notification-swipe-left', dx < 0);
+    });
+
+    const finish = () => {
+        if (!dragging) return;
+        dragging = false;
+        if (!horizontal) return;
+        horizontal = false;
+        swiped = true;
+        setTimeout(() => { swiped = false; }, 350);
+        notice.classList.remove(
+            'notification-swiping',
+            'notification-swipe-right',
+            'notification-swipe-left',
+        );
+        main.classList.add('notification-item-settling');
+        main.style.transform = '';
+        setTimeout(() => main.classList.remove('notification-item-settling'), 250);
+        const notificationId = notice.dataset.notificationId;
+        if (dx >= NOTIFICATION_SWIPE_THRESHOLD) {
+            void markNotificationItemAsRead(notificationId, notice);
+        } else if (dx <= -NOTIFICATION_SWIPE_THRESHOLD) {
+            void deleteNotificationItem(notificationId, notice);
+        }
+        dx = 0;
+    };
+    main.addEventListener('pointerup', finish);
+    main.addEventListener('pointercancel', finish);
+
+    // スワイプ直後のクリックで詳細へ遷移しないようにする
+    main.addEventListener('click', (event) => {
+        if (!swiped) return;
+        swiped = false;
+        event.stopPropagation();
+        event.preventDefault();
+    }, true);
+}
+
+function createNotificationAvatar(notification) {
+    const wrap = document.createElement('div');
+    wrap.className = 'notification-avatar-wrap';
+    const from = notification.from && typeof notification.from === 'object'
+        ? notification.from
+        : null;
+    const type = escapeHTML(String(notification.type || ''));
+    const icon = getNotificationTypeIcon(notification.type);
+    if (from && Number.isInteger(Number(from.id))) {
+        wrap.innerHTML = `
+            <img src="${escapeHTML(getUserIconUrl(from))}" class="notification-avatar nui-avatar" alt="">
+            <span class="notification-type-badge" data-type="${type}">${icon}</span>
+        `;
+    } else {
+        wrap.innerHTML = `<span class="notification-avatar notification-avatar-icon" data-type="${type}">${icon}</span>`;
+    }
+    return wrap;
+}
+
+export function renderEmptyState(trigger, hasNotifications) {
+    if (trigger) {
+        trigger.textContent = hasNotifications
+            ? t('notifview.all_loaded')
+            : isNotificationFilterActive()
+              ? t('notifview.filter_empty')
+              : t('notifview.empty');
+    }
+}
+
+export function renderLoadError(trigger, hasNotifications) {
+    if (trigger) {
+        trigger.textContent = hasNotifications
+            ? t('notifview.load_more_failed')
+            : t('notifview.load_failed');
+    }
+}
+
+export function renderError(content) {
+    if (content) content.innerHTML = `<p class="error-message">${t('notifview.load_failed')}</p>`;
+}

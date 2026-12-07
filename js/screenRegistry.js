@@ -1,1 +1,107 @@
-import{showMainScreen as p}from"./screens/timelineScreen.js";import{openLoginApprovalModal as w,openAccountRecoveryModal as d}from"./modules/auth.js";const t=(o,e)=>async(...r)=>(await o())[e](...r),s=t(()=>import("./screens/stagesScreen.js"),"showStagesScreen"),c=t(()=>import("./screens/callScreen.js"),"showCallScreen"),l=t(()=>import("./screens/exploreScreen.js"),"showExploreScreen"),S=t(()=>import("./screens/searchScreen.js"),"showSearchResults"),n=t(()=>import("./screens/notificationsScreen.js"),"showNotificationsScreen"),u=t(()=>import("./screens/likesStarsScreen.js"),"showLikesScreen"),m=t(()=>import("./screens/hubScreen.js"),"showHubScreen"),g=t(()=>import("./screens/likesStarsScreen.js"),"showStarsScreen"),i=t(()=>import("./screens/postDetailScreen.js"),"showPostDetail"),I=t(()=>import("./screens/postActivityScreen.js"),"showPostActivityScreen"),f=t(()=>import("./screens/dmScreen.js"),"showDmScreen"),D=t(()=>import("./screens/profileScreen.js"),"showProfileScreen"),y=t(()=>import("./screens/groupScreen.js"),"showGroupsScreen"),A=t(()=>import("./screens/groupScreen.js"),"showGroupDetailScreen"),_=t(()=>import("./screens/adminScreen.js"),"showAdminReportsScreen"),v=t(()=>import("./screens/adminScreen.js"),"showAdminReportDetailScreen"),R=t(()=>import("./screens/adminScreen.js"),"showAdminLogsScreen"),P=t(()=>import("./screens/ruleScreen.js"),"showRuleScreen"),b=t(()=>import("./screens/nyaitterAuthScreen.js"),"showNyaitterAuthScreen"),x=t(()=>import("./screens/docsPortalScreen.js"),"showDocsPortalScreen"),G=t(()=>import("./screens/docsApiScreen.js"),"showDocsApiScreen"),H=t(()=>import("./screens/clientVersionsScreen.js"),"showClientVersionsScreen"),L=t(()=>import("./screens/docDetailScreen.js"),"showDocDetailScreen"),a={stages:(o,e)=>s(null,e),stage:(o,e)=>s(o.stageId,e),"call-dm":(o,e)=>c("dm",o.dmId,e),"call-stage":(o,e)=>c("stage",o.stageId,e),main:(o,e)=>p(e),"post-activity":(o,e)=>I(o.postId,o.tab,e),"post-detail":(o,e)=>{if(o.postId)return i(o.postId,e);if(o.rawId&&/^\d+$/.test(o.rawId))return i(o.rawId,e);window.location.hash="#"},profile:(o,e)=>{if(o.userId===null){window.location.hash="#";return}return D(o.userId,o.subpage,e)},search:(o,e)=>S(o.query,"posts",e),"admin-report-detail":(o,e)=>v(o.reportId,e),"admin-reports":(o,e)=>_(e),"admin-logs":(o,e)=>R(e),groups:(o,e)=>y(e),"group-detail":(o,e)=>{if(!o.groupId){window.location.hash="#groups";return}return A(o.groupId,o.section,e)},dm:(o,e)=>f(o.dmId,e),"debug-versions":(o,e)=>H(e),settings:async(o,e)=>{const[{mountSettingsScreen:r},{getSettingsGroupFromHash:h}]=await Promise.all([import("./screens/settingsScreen.js"),import("./screens/settings/config.js")]);return r(e,{group:h(o.hash)})},"login-approval":async(o,e)=>(await n(e),w(o.approvalId)),"account-recovery":async(o,e)=>(await n(e),d(o.recoveryId)),explore:(o,e)=>l(e),notifications:(o,e)=>n(e),likes:(o,e)=>u(e),hub:(o,e)=>m(o,e),stars:(o,e)=>g(e),rule:(o,e)=>P(e),"docs-api":(o,e)=>G(e),"doc-detail":(o,e)=>L(o.docId,e),"docs-portal":(o,e)=>x(e),"nyaitter-auth":(o,e)=>b(e)};function C(o){return a[o]||a.main}function M(o,e){return C(o?.name||"main")(o?.params||{},e)}export{C as getScreenHandler,M as renderRoute};
+import { showMainScreen } from './screens/timelineScreen.js';
+import {
+    openLoginApprovalModal,
+    openAccountRecoveryModal,
+} from './modules/auth.js';
+
+// Screens other than the main timeline are loaded on first navigation so the
+// initial page load only pays for the first screen. The router already awaits
+// handler results, so lazy handlers keep the exact same behavior apart from
+// a one-time module fetch when a screen is first opened.
+const lazyScreen = (importer, exportName) => async (...args) => (await importer())[exportName](...args);
+
+const showStagesScreen = lazyScreen(() => import('./screens/stagesScreen.js'), 'showStagesScreen');
+const showCallScreen = lazyScreen(() => import('./screens/callScreen.js'), 'showCallScreen');
+const showExploreScreen = lazyScreen(() => import('./screens/exploreScreen.js'), 'showExploreScreen');
+const showSearchResults = lazyScreen(() => import('./screens/searchScreen.js'), 'showSearchResults');
+const showNotificationsScreen = lazyScreen(() => import('./screens/notificationsScreen.js'), 'showNotificationsScreen');
+const showLikesScreen = lazyScreen(() => import('./screens/likesStarsScreen.js'), 'showLikesScreen');
+const showHubScreen = lazyScreen(() => import('./screens/hubScreen.js'), 'showHubScreen');
+const showStarsScreen = lazyScreen(() => import('./screens/likesStarsScreen.js'), 'showStarsScreen');
+const showPostDetail = lazyScreen(() => import('./screens/postDetailScreen.js'), 'showPostDetail');
+const showPostActivityScreen = lazyScreen(() => import('./screens/postActivityScreen.js'), 'showPostActivityScreen');
+const showDmScreen = lazyScreen(() => import('./screens/dmScreen.js'), 'showDmScreen');
+const showProfileScreen = lazyScreen(() => import('./screens/profileScreen.js'), 'showProfileScreen');
+const showGroupsScreen = lazyScreen(() => import('./screens/groupScreen.js'), 'showGroupsScreen');
+const showGroupDetailScreen = lazyScreen(() => import('./screens/groupScreen.js'), 'showGroupDetailScreen');
+const showAdminReportsScreen = lazyScreen(() => import('./screens/adminScreen.js'), 'showAdminReportsScreen');
+const showAdminReportDetailScreen = lazyScreen(() => import('./screens/adminScreen.js'), 'showAdminReportDetailScreen');
+const showAdminLogsScreen = lazyScreen(() => import('./screens/adminScreen.js'), 'showAdminLogsScreen');
+const showRuleScreen = lazyScreen(() => import('./screens/ruleScreen.js'), 'showRuleScreen');
+const showNyaitterAuthScreen = lazyScreen(() => import('./screens/nyaitterAuthScreen.js'), 'showNyaitterAuthScreen');
+const showDocsPortalScreen = lazyScreen(() => import('./screens/docsPortalScreen.js'), 'showDocsPortalScreen');
+const showDocsApiScreen = lazyScreen(() => import('./screens/docsApiScreen.js'), 'showDocsApiScreen');
+const showClientVersionsScreen = lazyScreen(() => import('./screens/clientVersionsScreen.js'), 'showClientVersionsScreen');
+const showDocDetailScreen = lazyScreen(() => import('./screens/docDetailScreen.js'), 'showDocDetailScreen');
+
+const screenHandlers = {
+    stages: (_, showScreenFn) => showStagesScreen(null, showScreenFn),
+    stage: (params, showScreenFn) => showStagesScreen(params.stageId, showScreenFn),
+    'call-dm': (params, showScreenFn) => showCallScreen('dm', params.dmId, showScreenFn),
+    'call-stage': (params, showScreenFn) => showCallScreen('stage', params.stageId, showScreenFn),
+    main: (_, showScreenFn) => showMainScreen(showScreenFn),
+    'post-activity': (params, showScreenFn) => showPostActivityScreen(params.postId, params.tab, showScreenFn),
+    'post-detail': (params, showScreenFn) => {
+        if (params.postId) return showPostDetail(params.postId, showScreenFn);
+        if (params.rawId && /^\d+$/.test(params.rawId)) return showPostDetail(params.rawId, showScreenFn);
+        window.location.hash = '#';
+        return undefined;
+    },
+    profile: (params, showScreenFn) => {
+        if (params.userId === null) {
+            window.location.hash = '#';
+            return undefined;
+        }
+        return showProfileScreen(params.userId, params.subpage, showScreenFn);
+    },
+    search: (params, showScreenFn) => showSearchResults(params.query, 'posts', showScreenFn),
+    'admin-report-detail': (params, showScreenFn) => showAdminReportDetailScreen(params.reportId, showScreenFn),
+    'admin-reports': (_, showScreenFn) => showAdminReportsScreen(showScreenFn),
+    'admin-logs': (_, showScreenFn) => showAdminLogsScreen(showScreenFn),
+    groups: (_, showScreenFn) => showGroupsScreen(showScreenFn),
+    'group-detail': (params, showScreenFn) => {
+        if (!params.groupId) {
+            window.location.hash = '#groups';
+            return undefined;
+        }
+        return showGroupDetailScreen(params.groupId, params.section, showScreenFn);
+    },
+    dm: (params, showScreenFn) => showDmScreen(params.dmId, showScreenFn),
+    'debug-versions': (_, showScreenFn) => showClientVersionsScreen(showScreenFn),
+    settings: async (params, showScreenFn) => {
+        const [{ mountSettingsScreen }, { getSettingsGroupFromHash }] = await Promise.all([
+            import('./screens/settingsScreen.js'),
+            import('./screens/settings/config.js'),
+        ]);
+        return mountSettingsScreen(
+            showScreenFn,
+            { group: getSettingsGroupFromHash(params.hash) },
+        );
+    },
+    'login-approval': async (params, showScreenFn) => {
+        await showNotificationsScreen(showScreenFn);
+        return openLoginApprovalModal(params.approvalId);
+    },
+    'account-recovery': async (params, showScreenFn) => {
+        await showNotificationsScreen(showScreenFn);
+        return openAccountRecoveryModal(params.recoveryId);
+    },
+    explore: (_, showScreenFn) => showExploreScreen(showScreenFn),
+    notifications: (_, showScreenFn) => showNotificationsScreen(showScreenFn),
+    likes: (_, showScreenFn) => showLikesScreen(showScreenFn),
+    hub: (params, showScreenFn) => showHubScreen(params, showScreenFn),
+    stars: (_, showScreenFn) => showStarsScreen(showScreenFn),
+    rule: (_, showScreenFn) => showRuleScreen(showScreenFn),
+    'docs-api': (_, showScreenFn) => showDocsApiScreen(showScreenFn),
+    'doc-detail': (params, showScreenFn) => showDocDetailScreen(params.docId, showScreenFn),
+    'docs-portal': (_, showScreenFn) => showDocsPortalScreen(showScreenFn),
+    'nyaitter-auth': (_, showScreenFn) => showNyaitterAuthScreen(showScreenFn),
+};
+
+export function getScreenHandler(screenName) {
+    return screenHandlers[screenName] || screenHandlers.main;
+}
+
+export function renderRoute(route, showScreenFn) {
+    return getScreenHandler(route?.name || 'main')(route?.params || {}, showScreenFn);
+}

@@ -1,1 +1,45 @@
-import{t as c}from"./i18n.js";import{openCall as s,handleCallEvent as p,leaveCall as i,callConnectionClosed as w,callConnectionInterrupted as d,callConnectionRestored as f}from"./callsCore.js";const h=(e,n)=>`#call/${e==="stage"?"stage":"dm"}/${encodeURIComponent(String(n))}`;let a=null;const r=new Set;async function g(e,n,t={}){if(e!=="stage"&&e!=="dm")throw new Error(c("calls.invalid_kind"));if(n==null||n==="")throw new Error(c("calls.invalid_id"));t.autoJoin&&r.add(`${e}:${n}`);const o=h(e,n);if(window.location.hash!==o){window.location.hash=o;return}r.delete(`${e}:${n}`),await s(e,n,t)}async function v(e,n,t,o){const l=`${e}:${n}`;a=l;const u=()=>{a===l&&(a=null,i())};o?.signal?.addEventListener("abort",u,{once:!0});const C=r.delete(l);await s(e,n,C?{autoJoin:!0}:{})}export{w as callConnectionClosed,d as callConnectionInterrupted,f as callConnectionRestored,p as handleCallEvent,i as leaveCall,v as mountCallScreen,g as openCall};
+import { t } from './i18n.js';
+import {
+    openCall as openCallCore,
+    handleCallEvent,
+    leaveCall,
+    callConnectionClosed,
+    callConnectionInterrupted,
+    callConnectionRestored,
+} from './callsCore.js';
+
+// The original call panel implementation lives in callsCore.js unchanged from
+// the first window UI. This wrapper keeps the tab route contract while letting
+// the original markup and logic render inside #call-content.
+export { handleCallEvent, leaveCall, callConnectionClosed, callConnectionInterrupted, callConnectionRestored };
+
+const callHash = (kind, id) => `#call/${kind === 'stage' ? 'stage' : 'dm'}/${encodeURIComponent(String(id))}`;
+let mountedKey = null;
+const pendingAutoJoin = new Set();
+
+export async function openCall(kind, id, options = {}) {
+    if (kind !== 'stage' && kind !== 'dm') throw new Error(t('calls.invalid_kind'));
+    if (id === undefined || id === null || id === '') throw new Error(t('calls.invalid_id'));
+    if (options.autoJoin) pendingAutoJoin.add(`${kind}:${id}`);
+    const hash = callHash(kind, id);
+    if (window.location.hash !== hash) {
+        window.location.hash = hash;
+        return;
+    }
+    // Already on this call route; make sure the original core mounted it.
+    pendingAutoJoin.delete(`${kind}:${id}`);
+    await openCallCore(kind, id, options);
+}
+
+export async function mountCallScreen(kind, id, container, context) {
+    const key = `${kind}:${id}`;
+    mountedKey = key;
+    const cleanup = () => {
+        if (mountedKey !== key) return;
+        mountedKey = null;
+        leaveCall();
+    };
+    context?.signal?.addEventListener('abort', cleanup, { once: true });
+    const autoJoin = pendingAutoJoin.delete(key);
+    await openCallCore(kind, id, autoJoin ? { autoJoin: true } : {});
+}
