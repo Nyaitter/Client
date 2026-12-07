@@ -65,7 +65,6 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
     showScreenCompat('post-detail-screen', showScreenFn);
 
     const contentDiv = DOM.postDetailContent;
-    contentDiv.innerHTML = '<div class="spinner"></div>';
 
     try {
         // 引用数の取得はスレッド取得と並行して始め、ヘッダー判定までに間に合わせる。
@@ -100,6 +99,7 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             }
         }
         if (!mainPost && threadPromise) {
+            contentDiv.innerHTML = '<div class="spinner"></div>';
             threadPayload = await threadPromise;
             mainPost = threadPayload?.post || null;
         }
