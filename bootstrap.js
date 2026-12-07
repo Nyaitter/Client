@@ -274,7 +274,28 @@
         } catch (_) {}
     }
 
-    async function fetchLatestAndStore(page) {
+    // 配信版の記録。Cache Storage の記録が無ければ、控えで代える。
+    async function readRecordedVersionId() {
+        if (typeof caches !== 'undefined') {
+            try {
+                const recordCache = await caches.open(VERSION_RECORD_CACHE);
+                const response = await recordCache.match(VERSION_RECORD_KEY);
+                if (response) {
+                    const value = (await response.text()).trim();
+                    if (value) return value;
+                }
+            } catch (_) {}
+        }
+        try {
+            return window.localStorage.getItem(CURRENT_VERSION_KEY) || null;
+        } catch (_) {
+            return null;
+        }
+    }
+
+    // versionId を渡したときはその版を、渡さないときは最新の正式版を
+    // 取得して格納し、有効化する。
+    async function fetchLatestAndStore(page, versionId = null) {
         const PHASE_COUNT = 3;
         let phaseIndex = 0;
         let lastSizeLabel = '';
@@ -282,37 +303,38 @@
             const clamped = Math.min(1, Math.max(0, fraction || 0));
             setBootProgress((phaseIndex + clamped) / PHASE_COUNT);
         };
+        const onProgress = (progress) => {
+            if (progress.phase === 'unpack') {
+                phaseIndex = 1;
+                setBootStatus(lt('settings.client.unpacking'));
+                setOverall(progress.total ? progress.fetched / progress.total : 0);
+                return;
+            }
+            phaseIndex = 0;
+            if (progress.bytesTotal) {
+                const label = `${(progress.bytes / 1048576).toFixed(1)} MB / ${(progress.bytesTotal / 1048576).toFixed(1)} MB`;
+                if (label !== lastSizeLabel) {
+                    lastSizeLabel = label;
+                    setBootStatus(lt('settings.client.downloading_size', { size: label }));
+                }
+                setOverall(progress.bytes / progress.bytesTotal);
+            } else if (progress.bytes) {
+                const label = `${(progress.bytes / 1048576).toFixed(1)} MB`;
+                if (label !== lastSizeLabel) {
+                    lastSizeLabel = label;
+                    setBootStatus(lt('settings.client.downloading_size', { size: label }));
+                }
+            } else if (progress.total) {
+                setBootStatus(lt('settings.client.downloading'));
+                setOverall((progress.fetched + progress.cached) / progress.total);
+            }
+        };
         try {
             setBootStatus(lt('settings.client.downloading'));
             setBootProgress(0);
-            const result = await page.fetchLatest({
-                onProgress: (progress) => {
-                    if (progress.phase === 'unpack') {
-                        phaseIndex = 1;
-                        setBootStatus(lt('settings.client.unpacking'));
-                        setOverall(progress.total ? progress.fetched / progress.total : 0);
-                        return;
-                    }
-                    phaseIndex = 0;
-                    if (progress.bytesTotal) {
-                        const label = `${(progress.bytes / 1048576).toFixed(1)} MB / ${(progress.bytesTotal / 1048576).toFixed(1)} MB`;
-                        if (label !== lastSizeLabel) {
-                            lastSizeLabel = label;
-                            setBootStatus(lt('settings.client.downloading_size', { size: label }));
-                        }
-                        setOverall(progress.bytes / progress.bytesTotal);
-                    } else if (progress.bytes) {
-                        const label = `${(progress.bytes / 1048576).toFixed(1)} MB`;
-                        if (label !== lastSizeLabel) {
-                            lastSizeLabel = label;
-                            setBootStatus(lt('settings.client.downloading_size', { size: label }));
-                        }
-                    } else if (progress.total) {
-                        setBootStatus(lt('settings.client.downloading'));
-                        setOverall((progress.fetched + progress.cached) / progress.total);
-                    }
-                },
-            });
+            const result = versionId
+                ? await page.fetchVersion(versionId, { onProgress })
+                : await page.fetchLatest({ onProgress });
             phaseIndex = 2;
             setBootStatus(lt('settings.client.saving'));
             await page.store(result, {
@@ -323,7 +345,7 @@
             setBootProgress(1);
             await page.activate(result.versionId);
             await recordServedVersion(result.versionId);
-            rememberLatestFormal(result.versionId);
+            if (!versionId) rememberLatestFormal(result.versionId);
             rememberCurrentVersion(result.versionId);
             return true;
         } catch (_) {
@@ -403,6 +425,10 @@
             return 'ready';
         }
         await registerShellServiceWorker();
+        // 格納済みの版が無くても、配信版の記録が残っていればその版を取り直す。
+        // 記録の版は Service Worker が配信する版であり、最新版で置き換えない。
+        const recordedId = await readRecordedVersionId();
+        if (recordedId && await fetchLatestAndStore(page, recordedId)) return 'fetched';
         if (await fetchLatestAndStore(page)) return 'fetched';
         return 'failed';
     }
