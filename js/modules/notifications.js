@@ -104,6 +104,7 @@ const NOTIFICATION_TYPE_ICONS = {
     dm_host_transfer: 'dm',
     dm_call: 'phone',
     group_call: 'phone',
+    stage_invite: 'microphone',
     group_invite: 'group',
     group_join_request: 'group',
     group_announcement: 'group',
@@ -156,6 +157,8 @@ export function getNotificationMessageSuffix(notification) {
             return t('notification.suffix_called');
         case 'group_call':
             return t('notification.suffix_group_call');
+        case 'stage_invite':
+            return t('notification.suffix_stage_invite');
         case 'group_invite':
             return t('notification.suffix_group_invite');
         case 'group_join_request':
@@ -395,6 +398,9 @@ export function getNotificationTargetHash(notification) {
     }
     if (target?.kind === 'user' && Number.isInteger(Number(target.id))) {
         return `#profile/${target.id}`;
+    }
+    if (target?.kind === 'stage' && typeof target.id === 'string' && target.id) {
+        return `#stage/${target.id}`;
     }
     if (
         target?.kind === 'route' &&

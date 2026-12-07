@@ -26,7 +26,7 @@ const NOTIFICATION_FILTER_TYPE_GROUPS = [
     { id: 'star', types: ['star'] },
     { id: 'post', types: ['post'] },
     { id: 'dm', types: ['dm_invite', 'dm_removed', 'dm_host_transfer', 'dm_call'] },
-    { id: 'group', types: ['group_invite', 'group_join_request', 'group_announcement', 'group_call'] },
+    { id: 'group', types: ['group_invite', 'group_join_request', 'group_announcement', 'group_call', 'stage_invite'] },
 ];
 
 let notificationFilter = { typeIds: new Set(), users: [] };

@@ -31,6 +31,12 @@ function stageManageMarkup(stage) {
         <div class="stage-manage-row"><p>${stage.status === 'live' ? t('stage.status_live') : stage.status === 'ended' ? t('post.poll_ended') : t('stagemanage.status_upcoming')}</p>${stage.status === 'scheduled' ? `<button type="button" class="settings-primary-button nui-button" data-stage-status="live">${t('stage.submit_start')}</button>` : ''}</div>
     </section>
     <label class="stage-guest-toggle nui-toggle"><span class="stage-guest-toggle-copy">${t('stage.guest_toggle_label')}<span class="stage-field-help nui-help-text">${t('stage.guest_toggle_help')}</span></span><input type="checkbox" data-stage-guest-toggle ${stage.allow_guest_join ? 'checked' : ''}><span class="settings-toggle-track" aria-hidden="true"></span></label>
+    <form class="stage-manage-section" data-stage-manage-visibility>
+        <h3 class="stage-manage-heading">${ICONS.globe}<span>${t('group.visibility_label')}</span></h3>
+        <label for="stage-manage-visibility">${t('group.visibility_label')}<select id="stage-manage-visibility" class="nui-input" data-stage-visibility><option value="public" ${stage.visibility === 'public' ? 'selected' : ''}>${t('group.visibility.open')}</option><option value="private" ${stage.visibility === 'private' ? 'selected' : ''}>${t('stage.visibility_invited')}</option><option value="group" ${stage.visibility === 'group' ? 'selected' : ''}>${t('nav.groups')}</option></select></label>
+        <label for="stage-manage-group" data-stage-manage-group-field ${stage.visibility === 'group' ? '' : 'hidden'}>${t('stage.group_field_label')}<select id="stage-manage-group" class="nui-input" data-stage-manage-group></select></label>
+        <div class="user-invite-actions"><button class="settings-primary-button nui-button" type="submit" data-stage-visibility-submit>${t('common.save')}</button></div>
+    </form>
     <form class="stage-manage-section user-invite-form" data-stage-manage-invite>
         <h3 class="stage-manage-heading">${ICONS.mention}<span>${t('stage.invite_section')}</span></h3>
         ${inviteFields('stage-manage-invite')}
@@ -73,6 +79,60 @@ function bindStageManage(root, stage, stageId, { signal, onUpdated } = {}) {
         try { if (!await update({ status: button.dataset.stageStatus })) button.disabled = false; }
         catch (error) { report(error); button.disabled = false; }
     };
+    const visibilityForm = root.querySelector('[data-stage-manage-visibility]');
+    if (visibilityForm) {
+        const visibilitySelect = visibilityForm.querySelector('[data-stage-visibility]');
+        const groupField = visibilityForm.querySelector('[data-stage-manage-group-field]');
+        const groupSelect = visibilityForm.querySelector('[data-stage-manage-group]');
+        const visibilitySubmit = visibilityForm.querySelector('[data-stage-visibility-submit]');
+        let groupsLoaded = false;
+        const loadGroups = async () => {
+            if (groupsLoaded) return;
+            groupsLoaded = true;
+            groupSelect.innerHTML = `<option value="">${t('post.loading_ellipsis')}</option>`;
+            try {
+                const data = await globalThis.NyaitterClientInstance.groups.listMine({ limit: 200 }, { signal });
+                const groups = Array.isArray(data?.groups) ? data.groups : [];
+                groupSelect.innerHTML = groups.length
+                    ? groups.map(group => `<option value="${escapeHTML(String(group.id))}" ${String(group.id) === String(stage.group_id ?? '') ? 'selected' : ''}>${escapeHTML(group.name || t('nav.groups'))}</option>`).join('')
+                    : `<option value="">${t('stage.no_joined_groups_option')}</option>`;
+            } catch (error) {
+                if (!signal?.aborted) {
+                    groupsLoaded = false;
+                    groupSelect.innerHTML = `<option value="">${t('stage.groups_load_failed_option')}</option>`;
+                }
+            }
+        };
+        const syncVisibility = () => {
+            const isGroup = visibilitySelect.value === 'group';
+            groupField.hidden = !isGroup;
+            if (isGroup) void loadGroups();
+        };
+        visibilitySelect.onchange = syncVisibility;
+        syncVisibility();
+        visibilityForm.onsubmit = async event => {
+            event.preventDefault();
+            if (busy) return;
+            if (visibilitySelect.value === 'group' && !groupSelect.value) {
+                report(new Error(t('stage.group_required')));
+                return;
+            }
+            busy = true;
+            visibilitySubmit.disabled = true;
+            try {
+                const data = await globalThis.NyaitterClientInstance.spaces.update(stageId, {
+                    visibility: visibilitySelect.value,
+                    groupId: visibilitySelect.value === 'group' ? groupSelect.value : null,
+                });
+                if (!signal?.aborted) await onUpdated?.(data.space);
+            } catch (error) {
+                report(error);
+                visibilitySubmit.disabled = false;
+            } finally {
+                busy = false;
+            }
+        };
+    }
     const guestToggle = root.querySelector('[data-stage-guest-toggle]');
     if (guestToggle) guestToggle.onchange = async () => {
         guestToggle.disabled = true;

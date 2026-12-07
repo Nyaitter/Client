@@ -19,6 +19,15 @@
 .stage-feedback:empty { display: none; }
 .stage-search + .stage-feedback { padding: 0 16px 12px; }
 .stage-list-item { border-bottom: 1px solid var(--border-color); }
+.stage-list-row { display: flex; align-items: center; }
+.stage-list-row .stage-list-link { flex: 1; min-width: 0; }
+.stage-list-join { flex-shrink: 0; margin-right: 20px; }
+.stage-participants { padding: 24px; border-top: 1px solid var(--border-color); }
+.stage-participants-title { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; font-size: 1rem; }
+.stage-participant-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.stage-participant { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.stage-participant-link { display: inline-flex; align-items: center; gap: 10px; min-width: 0; color: var(--text-color); font-size: .9rem; text-decoration: none; }
+.stage-participant-link:hover { color: var(--primary-color); }
 .stage-list-link { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 22px 20px; color: var(--text-color); text-decoration: none; }
 .stage-list-link:hover { background: var(--bg-color); }
 .stage-list-copy { min-width: 0; }

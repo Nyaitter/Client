@@ -15,16 +15,19 @@ export { handleCallEvent, leaveCall, callConnectionClosed, callConnectionInterru
 
 const callHash = (kind, id) => `#call/${kind === 'stage' ? 'stage' : 'dm'}/${encodeURIComponent(String(id))}`;
 let mountedKey = null;
+const pendingAutoJoin = new Set();
 
 export async function openCall(kind, id, options = {}) {
     if (kind !== 'stage' && kind !== 'dm') throw new Error(t('calls.invalid_kind'));
     if (id === undefined || id === null || id === '') throw new Error(t('calls.invalid_id'));
+    if (options.autoJoin) pendingAutoJoin.add(`${kind}:${id}`);
     const hash = callHash(kind, id);
     if (window.location.hash !== hash) {
         window.location.hash = hash;
         return;
     }
     // Already on this call route; make sure the original core mounted it.
+    pendingAutoJoin.delete(`${kind}:${id}`);
     await openCallCore(kind, id, options);
 }
 
@@ -37,5 +40,6 @@ export async function mountCallScreen(kind, id, container, context) {
         leaveCall();
     };
     context?.signal?.addEventListener('abort', cleanup, { once: true });
-    await openCallCore(kind, id, {});
+    const autoJoin = pendingAutoJoin.delete(key);
+    await openCallCore(kind, id, autoJoin ? { autoJoin: true } : {});
 }
