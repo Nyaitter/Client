@@ -7,6 +7,9 @@ import {
     getRealtimeChannel,
 } from '../state.js';
 import { resolveRoute } from '../routeTable.js';
+import { t } from './i18n.js';
+import { ICONS } from '../icons.js';
+import { getUserIconUrl } from '../utils/helpers.js';
 
 export const MAX_USER_CACHE_LIMIT = 5000;
 export const MAX_TIMELINE_PAGE_CACHES = 150;
@@ -24,7 +27,10 @@ export const screenDataCaches = new Map();
 // リアルタイム挿入の対象は、所属が客観的に決まるストリームだけ。
 // おすすめは並び全体を入れ替えず、先頭の新しい分だけを差し込む。
 export const pendingRealtimeTimelineUpdates = new Map();
+// 保留中のポストの投稿者。ストリーム別はポストIDから引き、おすすめは到着順に積む。
+const pendingRealtimeTimelineAuthors = new Map();
 let foryouNewArrivalPending = false;
+let foryouNewArrivalAuthors = [];
 
 export function timelineStreamForTab(tab) {
     if (tab === 'following') return 'following';
@@ -38,8 +44,12 @@ export function timelineSubscribeStreamForTab(tab) {
     return timelineStreamForTab(tab);
 }
 
-export function markRealtimeForyouNewArrival() {
+export function markRealtimeForyouNewArrival(authorId = null) {
     foryouNewArrivalPending = true;
+    const id = Number(authorId);
+    if (Number.isInteger(id) && id > 0) {
+        foryouNewArrivalAuthors = [id, ...foryouNewArrivalAuthors.filter((a) => a !== id)].slice(0, 10);
+    }
     updateRealtimeTimelineIndicator(getCurrentTimelineTab());
 }
 
@@ -939,9 +949,63 @@ export function updateRealtimeTimelineIndicator(tab = getCurrentTimelineTab()) {
     } else {
         indicator.classList.add('hidden');
     }
+    renderRealtimeTimelineIndicatorContent(tab);
 }
 
-export function queueRealtimeTimelineUpdate(stream, postId) {
+// 保留中の新しいポストの投稿者を、新しい順に最大3人まで返す。
+function getPendingRealtimeAuthorIds(tab) {
+    if (tab === 'foryou') return foryouNewArrivalAuthors.slice(0, 3);
+    const stream = timelineStreamForTab(tab);
+    if (!stream) return [];
+    const authors = pendingRealtimeTimelineAuthors.get(stream);
+    if (!authors) return [];
+    const seen = new Set();
+    const result = [];
+    for (const postId of pendingRealtimeTimelineUpdates.get(stream) || []) {
+        const authorId = authors.get(postId);
+        if (!authorId || seen.has(authorId)) continue;
+        seen.add(authorId);
+        result.push(authorId);
+        if (result.length >= 3) break;
+    }
+    return result;
+}
+
+// 投稿者が分かる間は矢印と投稿者のアイコンを重ねたピルにし、
+// 分からなければ従来の文言だけの形に戻す。
+function renderRealtimeTimelineIndicatorContent(tab) {
+    const button = document.querySelector('#new-posts-indicator button');
+    if (!button) return;
+    const authorIds = getPendingRealtimeAuthorIds(tab);
+    const signature = authorIds.join(',');
+    if (button.dataset.indicatorAuthors === signature) return;
+    button.dataset.indicatorAuthors = signature;
+    button.replaceChildren();
+    if (authorIds.length === 0) {
+        button.classList.remove('new-posts-indicator--avatars');
+        button.removeAttribute('aria-label');
+        button.textContent = t('timeline.new_posts');
+        return;
+    }
+    button.classList.add('new-posts-indicator--avatars');
+    button.setAttribute('aria-label', t('timeline.new_posts'));
+    const arrow = document.createElement('span');
+    arrow.className = 'new-posts-indicator-arrow';
+    arrow.innerHTML = ICONS.arrowUp;
+    button.appendChild(arrow);
+    const stack = document.createElement('span');
+    stack.className = 'new-posts-indicator-avatars';
+    for (const authorId of authorIds) {
+        const img = document.createElement('img');
+        img.className = 'new-posts-indicator-avatar';
+        img.src = getUserIconUrl(getCachedUser(authorId) || { id: authorId });
+        img.alt = '';
+        stack.appendChild(img);
+    }
+    button.appendChild(stack);
+}
+
+export function queueRealtimeTimelineUpdate(stream, postId, authorId = null) {
     const id = Number(postId);
     if (!stream || !Number.isInteger(id) || id <= 0) return;
     let queue = pendingRealtimeTimelineUpdates.get(stream);
@@ -954,7 +1018,21 @@ export function queueRealtimeTimelineUpdate(stream, postId) {
         // Keep the newest posts; anything older is one manual refresh
         // away, and an unattended tab must not accumulate ids
         // for every realtime event forever.
-        if (queue.length > 300) queue.length = 300;
+        if (queue.length > 300) {
+            const dropped = queue.slice(300);
+            queue.length = 300;
+            const authors = pendingRealtimeTimelineAuthors.get(stream);
+            if (authors) for (const droppedId of dropped) authors.delete(droppedId);
+        }
+    }
+    const author = Number(authorId);
+    if (Number.isInteger(author) && author > 0) {
+        let authors = pendingRealtimeTimelineAuthors.get(stream);
+        if (!authors) {
+            authors = new Map();
+            pendingRealtimeTimelineAuthors.set(stream, authors);
+        }
+        authors.set(id, author);
     }
     updateRealtimeTimelineIndicator(getCurrentTimelineTab());
 }
@@ -966,17 +1044,30 @@ export function removePendingRealtimeTimelinePostIds(stream, postIds) {
     const next = queue.filter((id) => !removed.has(id));
     if (next.length === 0) pendingRealtimeTimelineUpdates.delete(stream);
     else pendingRealtimeTimelineUpdates.set(stream, next);
+    const authors = pendingRealtimeTimelineAuthors.get(stream);
+    if (authors) {
+        for (const removedId of removed) authors.delete(removedId);
+        if (authors.size === 0) pendingRealtimeTimelineAuthors.delete(stream);
+    }
     updateRealtimeTimelineIndicator(getCurrentTimelineTab());
 }
 
 export function clearRealtimeTimelineUpdate(tab = null) {
     if (tab) {
-        if (tab === 'foryou') foryouNewArrivalPending = false;
+        if (tab === 'foryou') {
+            foryouNewArrivalPending = false;
+            foryouNewArrivalAuthors = [];
+        }
         const stream = timelineStreamForTab(tab);
-        if (stream) pendingRealtimeTimelineUpdates.delete(stream);
+        if (stream) {
+            pendingRealtimeTimelineUpdates.delete(stream);
+            pendingRealtimeTimelineAuthors.delete(stream);
+        }
     } else {
         foryouNewArrivalPending = false;
+        foryouNewArrivalAuthors = [];
         pendingRealtimeTimelineUpdates.clear();
+        pendingRealtimeTimelineAuthors.clear();
     }
     const indicator = document.getElementById('new-posts-indicator');
     if (indicator && (!tab || tab === getCurrentTimelineTab())) {
