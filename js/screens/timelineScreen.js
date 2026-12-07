@@ -376,8 +376,8 @@ export async function showMainScreen(showScreenFn) {
 }
 
 // ── リアルタイムタイムライン ────────────────────────────────────────────
-// 新しいポストは先頭付近にいるときだけ取得して差し込む。ある程度
-// スクロールしている場合はインジケーターに任せ、押されたら先頭へ戻す。
+// 新しいポストはスクロール位置によらず取得して先頭へ差し込む。
+// インジケーターは先頭へ戻るためだけに使う。
 
 let realtimeInsertTimer = null;
 let realtimeInsertInFlight = false;
@@ -388,20 +388,14 @@ export function handleRealtimeTimelinePost(stream) {
     if (realtimeInsertTimer) return;
     realtimeInsertTimer = setTimeout(() => {
         realtimeInsertTimer = null;
-        void insertPendingRealtimeTimelinePosts({ scrollToTop: false });
+        void insertPendingRealtimeTimelinePosts();
     }, 400);
 }
 
-export async function applyPendingRealtimeTimelinePosts() {
-    if (getCurrentTimelineTab() === 'foryou') {
-        const refreshed = await refreshForyouHead({ scrollToTop: true });
-        if (refreshed) return;
-    }
-    const inserted = await insertPendingRealtimeTimelinePosts({ scrollToTop: true });
-    if (!inserted) {
-        clearRealtimeTimelineUpdate();
-        await switchTimelineTab(getCurrentTimelineTab(), { forceRefresh: true, resetScroll: true });
-    }
+// インジケーターの役割は先頭へ戻すことだけ。新しいポストの取り込みは
+// イベント側で常に行われ、ここでは適用しない。
+export function scrollToTimelineTop() {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
 // 差し込んだポストの高さが画像の読み込みなどで後から変わっても、
@@ -458,7 +452,7 @@ function startRealtimeAnchorSession(anchor, anchorTop, elements) {
 // tab と isCurrent は呼び出し側が取得開始時点のタブを渡す。取得と描画の
 // 間にタブや画面が切り替わっていたら、別ストリームのポストを今の
 // タイムラインへ差し込まない。
-async function insertPostsAtTimelineTop(posts, { scrollToTop = false, tab = null, isCurrent = null } = {}) {
+async function insertPostsAtTimelineTop(posts, { tab = null, isCurrent = null } = {}) {
     const container = DOM.timeline;
     if (!container || !Array.isArray(posts) || posts.length === 0) return 0;
     if (!container._renderedPostIds) container._renderedPostIds = new Set();
@@ -491,7 +485,7 @@ async function insertPostsAtTimelineTop(posts, { scrollToTop = false, tab = null
     // 差し込み前に、画面の上端にかかっているポストをアンカーとして記録する。
     let anchor = null;
     let anchorTop = 0;
-    if (!scrollToTop && scrollYBefore > 0) {
+    if (scrollYBefore > 0) {
         for (const postEl of container.querySelectorAll('.post')) {
             const rect = postEl.getBoundingClientRect();
             if (rect.bottom > 0) {
@@ -512,10 +506,7 @@ async function insertPostsAtTimelineTop(posts, { scrollToTop = false, tab = null
     for (const element of elements) finalizePostSizes(element);
     freshPosts.forEach((post) => renderedIds.add(Number(post.id)));
     prependPostsToTimelinePageCache(freshPosts, tab);
-    if (scrollToTop) {
-        stopRealtimeAnchorSession();
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-    } else if (anchor) {
+    if (anchor) {
         startRealtimeAnchorSession(anchor, anchorTop, elements);
     } else {
         stopRealtimeAnchorSession();
@@ -523,17 +514,12 @@ async function insertPostsAtTimelineTop(posts, { scrollToTop = false, tab = null
     return freshPosts.length;
 }
 
-async function insertPendingRealtimeTimelinePosts({ scrollToTop = false } = {}) {
+async function insertPendingRealtimeTimelinePosts() {
     const tabAtStart = getCurrentTimelineTab();
     const stream = timelineStreamForTab(tabAtStart);
     if (!stream) return false;
     const pendingIds = getPendingRealtimeTimelinePostIds(stream);
     if (pendingIds.length === 0) return false;
-    // ある程度スクロールしていたら差し込まず、インジケーター表示のままにする。
-    if (!scrollToTop && window.scrollY > window.innerHeight) {
-        updateRealtimeTimelineIndicator();
-        return true;
-    }
     if (realtimeInsertInFlight) return true;
     if (!DOM.timeline) return false;
 
@@ -566,7 +552,6 @@ async function insertPendingRealtimeTimelinePosts({ scrollToTop = false } = {}) 
         const order = new Map(pendingIds.map((id, index) => [Number(id), index]));
         visible.sort((a, b) => (order.get(Number(a.id)) ?? 0) - (order.get(Number(b.id)) ?? 0));
         await insertPostsAtTimelineTop(visible, {
-            scrollToTop,
             tab: tabAtStart,
             isCurrent: () => getCurrentTimelineTab() === tabAtStart && (window.location.hash || '#') === '#',
         });
@@ -589,24 +574,16 @@ let foryouHeadInFlight = false;
 export function handleRealtimeForyouSignal() {
     if (getCurrentTimelineTab() !== 'foryou') return;
     if ((window.location.hash || '#') !== '#') return;
-    if (window.scrollY > window.innerHeight) {
-        updateRealtimeTimelineIndicator();
-        return;
-    }
     if (foryouHeadTimer) return;
     const waitMs = Math.max(0, FORYOU_HEAD_THROTTLE_MS - (Date.now() - foryouHeadLastRunAt));
     foryouHeadTimer = setTimeout(() => {
         foryouHeadTimer = null;
-        void refreshForyouHead({ scrollToTop: false });
+        void refreshForyouHead();
     }, waitMs);
 }
 
-async function refreshForyouHead({ scrollToTop = false } = {}) {
+async function refreshForyouHead() {
     if (getCurrentTimelineTab() !== 'foryou') return false;
-    if (!scrollToTop && window.scrollY > window.innerHeight) {
-        updateRealtimeTimelineIndicator();
-        return true;
-    }
     if (foryouHeadInFlight || realtimeInsertInFlight) return true;
     const container = DOM.timeline;
     if (!container) return false;
@@ -641,12 +618,10 @@ async function refreshForyouHead({ scrollToTop = false } = {}) {
             newHeadPosts.push(post);
         }
         await insertPostsAtTimelineTop(newHeadPosts, {
-            scrollToTop,
             tab: 'foryou',
             isCurrent: () => getCurrentTimelineTab() === 'foryou' && (window.location.hash || '#') === '#',
         });
         clearRealtimeTimelineUpdate('foryou');
-        if (scrollToTop) window.scrollTo({ top: 0, behavior: 'smooth' });
         return true;
     } finally {
         foryouHeadInFlight = false;

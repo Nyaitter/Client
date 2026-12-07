@@ -400,7 +400,7 @@ export function handleRealtimeEvent(event) {
 
     if (event.type === 'timeline_new') {
         if (event.stream === 'foryou' && Number(event.author_id) !== Number(user.id)) {
-            markRealtimeForyouNewArrival();
+            markRealtimeForyouNewArrival(Number(event.author_id));
             void loadTimelineScreenModule()
                 .then((module) => module.handleRealtimeForyouSignal?.())
                 .catch(() => {});
@@ -416,7 +416,7 @@ export function handleRealtimeEvent(event) {
         if (!stream || !Number.isInteger(postId) || Number(event.author_id) === Number(user.id)) {
             return;
         }
-        queueRealtimeTimelineUpdate(stream, postId);
+        queueRealtimeTimelineUpdate(stream, postId, Number(event.author_id));
         void loadTimelineScreenModule()
             .then((module) => module.handleRealtimeTimelinePost?.(stream, postId))
             .catch(() => {});

@@ -75,6 +75,39 @@
     background-color: var(--primary-hover-color);
 }
 
+.new-posts-indicator button.new-posts-indicator--avatars {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.35rem 0.85rem 0.35rem 0.7rem;
+}
+
+.new-posts-indicator-arrow {
+    display: inline-flex;
+}
+
+.new-posts-indicator-arrow svg {
+    width: 1.1rem;
+    height: 1.1rem;
+}
+
+.new-posts-indicator-avatars {
+    display: inline-flex;
+    align-items: center;
+}
+
+.new-posts-indicator-avatar {
+    width: 1.75rem;
+    height: 1.75rem;
+    border-radius: 50%;
+    object-fit: cover;
+    box-shadow: 0 0 0 2px var(--primary-color);
+}
+
+.new-posts-indicator-avatar + .new-posts-indicator-avatar {
+    margin-left: -0.55rem;
+}
+
 .post-account-menu-loading,
 .post-account-menu-empty {
     display: grid;
