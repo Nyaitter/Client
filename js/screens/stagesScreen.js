@@ -2,14 +2,14 @@ import { t } from '../modules/i18n.js';
 import { DOM } from '../dom.js';
 import { ICONS } from '../icons.js';
 import { getCurrentUser } from '../state.js';
-import { escapeHTML, getUserIconUrl } from '../utils/helpers.js';
+import { escapeHTML, getUserIconUrl, showAppConfirm } from '../utils/helpers.js';
 import { rankAvatarAttributes } from '../modules/rankAvatarIntegration.js';
 import { showScreenCompat, getActiveScreenContext } from '../screenManager.js';
 import { openCall } from '../modules/calls.js';
 import { copyEntityUrl } from '../modules/share.js';
 import { openStageManageModal } from '../modules/stageManage.js';
 import { createUserInvitePicker } from '../modules/userInvite.js';
-import { guardSearchFormComposition } from '../utils/searchIme.js';
+import { guardSearchFormComposition, trackSearchComposition } from '../utils/searchIme.js';
 
 function visibilityLabel(stage) {
     if (stage.visibility === 'group') return t('stage.visibility_group_only');
@@ -21,6 +21,13 @@ function stageTime(stage) {
     if (stage.status === 'live') return t('stage.status_live');
     if (stage.status === 'ended') return t('post.poll_ended');
     return new Date(stage.scheduled_at).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+
+function participantRoleLabel(participant) {
+    if (participant.guest) return t('stage.role_guest');
+    if (participant.role === 'host') return t('dm.host_badge');
+    if (participant.role === 'speaker') return t('callview.role_speaker');
+    return t('callview.role_audience');
 }
 
 function inviteBlock(prefix, { submit = false, heading = null, buttonLabel = t('stage.invite_button_default'), note = t('stage.invite_note_default') } = {}) {
@@ -132,7 +139,11 @@ function createStageDialog(context) {
                 allow_guest_join: form.elements.allow_guest_join.checked,
                 invite_ids: invitePicker.ids,
             });
-            if (!context.signal.aborted) { dialog.close(); window.location.hash = `#stage/${data.stage.id}`; }
+            if (!context.signal.aborted) {
+                dialog.close();
+                if (date) window.location.hash = `#stage/${data.stage.id}`;
+                else await openCall('stage', data.stage.id).catch(() => { window.location.hash = `#stage/${data.stage.id}`; });
+            }
         } catch (error) { if (!context.signal.aborted) feedback.textContent = error.message; }
         finally { button.disabled = false; }
     };
@@ -162,6 +173,7 @@ async function showList(container, context) {
             <button type="button" class="tab-button nui-tab active" data-stage-filter="all" aria-pressed="true">${t('timeline.tab.all')}</button>
             <button type="button" class="tab-button nui-tab" data-stage-filter="live" aria-pressed="false">${t('stage.status_live')}</button>
             <button type="button" class="tab-button nui-tab" data-stage-filter="scheduled" aria-pressed="false">${t('stage.tab_scheduled')}</button>
+            <button type="button" class="tab-button nui-tab" data-stage-filter="joined" aria-pressed="false">${t('group.joined_badge')}</button>
         </div>
         <form data-stage-search class="stage-search nui-toolbar"><div class="header-search-bar">${ICONS.explore}<input type="search" name="query" aria-label="${t('stage.search_label')}" placeholder="${t('stage.search_label')}"></div><button class="settings-secondary-button nui-button-secondary" type="submit">${t('settings.account.search_button')}</button></form>
         <p data-stage-error class="stage-feedback" role="status" aria-live="polite"></p>
@@ -177,13 +189,13 @@ async function showList(container, context) {
     const list = container.querySelector('[data-stage-list]');
     const more = container.querySelector('[data-stage-more]');
     function renderList() {
-        const visible = [...stages.values()].filter(stage => filter === 'all' || stage.status === filter);
+        const visible = [...stages.values()].filter(stage => filter === 'all' || (filter === 'joined' ? stage.joined : stage.status === filter));
         list.innerHTML = visible.length ? visible.map(stage => `
-            <article class="stage-list-item nui-list-item" data-nui="list-item"><a href="#stage/${encodeURIComponent(stage.id)}" class="stage-list-link nui-list-link">
-                <div class="stage-list-copy nui-list-copy"><div class="stage-list-meta"><span class="${stage.status === 'live' ? 'stage-live-label' : ''}">${escapeHTML(stageTime(stage))}</span><span class="nui-badge">${escapeHTML(visibilityLabel(stage))}</span>${stage.allow_guest_join ? `<span class="nui-badge nui-badge-accent">${t('stage.guest_ok_badge')}</span>` : ''}</div>
+            <article class="stage-list-item nui-list-item" data-nui="list-item"><div class="stage-list-row"><a href="#stage/${encodeURIComponent(stage.id)}" class="stage-list-link nui-list-link">
+                <div class="stage-list-copy nui-list-copy"><div class="stage-list-meta"><span class="${stage.status === 'live' ? 'stage-live-label' : ''}">${escapeHTML(stageTime(stage))}</span><span class="nui-badge">${escapeHTML(visibilityLabel(stage))}</span>${stage.allow_guest_join ? `<span class="nui-badge nui-badge-accent">${t('stage.guest_ok_badge')}</span>` : ''}${stage.status === 'live' ? `<span>${escapeHTML(t('callview.count_people', { count: stage.participant_count || 0 }))}</span>` : ''}</div>
                     <h3 class="nui-list-title">${escapeHTML(stage.name)}</h3>${stage.description ? `<p class="nui-list-meta">${escapeHTML(stage.description)}</p>` : ''}</div>
                 <span class="stage-list-arrow nui-icon" aria-hidden="true">›</span>
-            </a></article>`).join('') : `<div class="stage-empty nui-empty-text"><h3>${filter === 'live' ? t('stage.empty_live') : filter === 'scheduled' ? t('stage.empty_scheduled') : t('stage.empty_none')}</h3></div>`;
+            </a>${stage.status === 'live' ? `<button type="button" class="settings-primary-button nui-button stage-list-join" data-stage-card-join="${escapeHTML(String(stage.id))}">${t('group.join_button')}</button>` : ''}</div></article>`).join('') : `<div class="stage-empty nui-empty-text"><h3>${filter === 'live' ? t('stage.empty_live') : filter === 'scheduled' ? t('stage.empty_scheduled') : filter === 'joined' ? t('stage.empty_joined') : t('stage.empty_none')}</h3></div>`;
     }
     async function search(append = false) {
         const version = ++searchGeneration;
@@ -206,9 +218,28 @@ async function showList(container, context) {
         for (const tab of container.querySelectorAll('[data-stage-filter]')) { tab.classList.toggle('active', tab === button); tab.setAttribute('aria-pressed', String(tab === button)); }
         renderList();
     };
+    list.addEventListener('click', event => {
+        const button = event.target.closest('[data-stage-card-join]');
+        if (!button) return;
+        event.preventDefault();
+        button.disabled = true;
+        void openCall('stage', button.dataset.stageCardJoin)
+            .catch(error => { if (!context.signal.aborted) container.querySelector('[data-stage-error]').textContent = error.message; })
+            .finally(() => { if (button.isConnected) button.disabled = false; });
+    }, { signal: context.signal });
     const searchForm = container.querySelector('[data-stage-search]');
     guardSearchFormComposition(searchForm);
     searchForm.addEventListener('submit', event => { event.preventDefault(); void search(); }, { signal: context.signal });
+    const searchInput = searchForm.querySelector('[name="query"]');
+    const isSearchComposing = trackSearchComposition(searchInput);
+    let searchTimer = null;
+    const scheduleSearch = () => {
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(() => { void search(); }, 300);
+    };
+    searchInput.addEventListener('input', event => { if (!isSearchComposing(event)) scheduleSearch(); }, { signal: context.signal });
+    searchInput.addEventListener('compositionend', () => scheduleSearch(), { signal: context.signal });
+    context.addCleanup(() => clearTimeout(searchTimer));
     more.addEventListener('click', () => { void search(true); }, { signal: context.signal });
     await search();
 }
@@ -218,13 +249,23 @@ async function showDetail(id, container, context) {
     if (context.signal.aborted) return;
     const stage = data.stage;
     const isHost = stage.owner_id === Number(getCurrentUser()?.id);
+    let membership = null;
+    if (getCurrentUser() && !isHost) {
+        try {
+            const spaceData = await globalThis.NyaitterClientInstance.spaces.get(id);
+            membership = spaceData?.space?.membership || null;
+        } catch { membership = null; }
+        if (context.signal.aborted) return;
+    }
+    const participants = Array.isArray(data.participants) ? data.participants : [];
     container.innerHTML = `<div class="nui-page stage-ui-page stage-detail">
         <section class="stage-detail-main nui-card" data-nui="card"><div class="stage-list-meta"><span class="${stage.status === 'live' ? 'stage-live-label' : ''}">${escapeHTML(stageTime(stage))}</span><span class="nui-badge">${escapeHTML(visibilityLabel(stage))}</span>${stage.allow_guest_join ? `<span class="nui-badge nui-badge-accent">${t('stage.guest_ok_badge')}</span>` : ''}</div>
             <h3>${escapeHTML(stage.name)}</h3>${stage.description ? `<p class="stage-description">${escapeHTML(stage.description)}</p>` : ''}
             <a class="stage-host-link" href="#profile/${stage.owner_id}"><span class="stage-host-avatar" aria-hidden="true"><img ${rankAvatarAttributes(data.host)} src="${escapeHTML(getUserIconUrl({ id: stage.owner_id }))}" alt=""></span><span><strong>${escapeHTML(data.host?.name || t('dm.host_badge'))}</strong><small>${t('dm.host_badge')}</small></span></a>
-            <div class="stage-join-row"><button type="button" class="settings-primary-button nui-button" data-nui="button" data-stage-join ${stage.status === 'ended' ? 'disabled' : ''}>${stage.status === 'ended' ? t('stage.join_ended') : stage.status === 'scheduled' && data.role === 'audience' ? t('stage.join_wait') : stage.status === 'scheduled' ? t('stage.join_open') : t('group.join_button')}</button><button type="button" class="settings-secondary-button nui-button-secondary" data-stage-share title="${t('group.share_title')}">${ICONS.share}<span>${t('group.share_text')}</span></button><span class="nui-badge">${data.guest ? t('stage.role_guest') : data.role === 'host' ? t('dm.host_badge') : data.role === 'speaker' ? t('callview.role_speaker') : t('callview.role_audience')}</span></div>
+            <div class="stage-join-row">${stage.status !== 'ended' ? `<button type="button" class="settings-primary-button nui-button" data-nui="button" data-stage-join>${stage.status === 'scheduled' && data.role === 'audience' ? t('stage.join_wait') : stage.status === 'scheduled' ? t('stage.join_open') : t('group.join_button')}</button>` : ''}<button type="button" class="settings-secondary-button nui-button-secondary" data-stage-share title="${t('group.share_title')}">${ICONS.share}<span>${t('group.share_text')}</span></button><span class="nui-badge">${data.guest ? t('stage.role_guest') : data.role === 'host' ? t('dm.host_badge') : data.role === 'speaker' ? t('callview.role_speaker') : t('callview.role_audience')}</span>${membership ? `<button type="button" class="settings-secondary-button nui-button-secondary" data-stage-leave>${t('group.leave_button')}</button>` : ''}</div>
             <p data-stage-error class="stage-feedback" role="status" aria-live="polite"></p>
         </section>
+        ${participants.length ? `<section class="stage-participants nui-card" data-nui="card"><h3 class="stage-participants-title">${t('stage.participants_heading')}<span class="nui-badge">${escapeHTML(t('callview.count_people', { count: participants.length }))}</span></h3><ul class="stage-participant-list">${participants.map(participant => `<li class="stage-participant">${Number.isInteger(Number(participant.user_id)) && participant.user_id != null ? `<a class="stage-participant-link" href="#profile/${Number(participant.user_id)}"><span class="stage-host-avatar" aria-hidden="true"><img ${rankAvatarAttributes(participant)} src="${escapeHTML(getUserIconUrl({ id: participant.user_id }))}" alt=""></span><span>${escapeHTML(participant.name || t('call.participant_fallback'))}</span></a>` : `<span class="stage-participant-link"><span>${escapeHTML(participant.name || t('call.participant_fallback'))}</span></span>`}<span class="nui-badge">${escapeHTML(participantRoleLabel(participant))}</span></li>`).join('')}</ul></section>` : ''}
         ${isHost && stage.status !== 'ended' ? `<section class="stage-host-section"><button type="button" class="stage-manage-open" data-stage-manage-open>${ICONS.sliders}<span>${t('stage.manage_button')}</span></button></section>` : ''}
     </div>`;
     const report = error => { if (!context.signal.aborted) container.querySelector('[data-stage-error]').textContent = error.message; };
@@ -242,6 +283,15 @@ async function showDetail(id, container, context) {
         void copyEntityUrl('stage', id).catch(error => {
             if (!context.signal.aborted) container.querySelector('[data-stage-error]').textContent = error.message || t('group.share_failed');
         });
+    };
+    const leaveButton = container.querySelector('[data-stage-leave]');
+    if (leaveButton) leaveButton.onclick = async () => {
+        if (!await showAppConfirm(t('stage.leave_confirm'))) return;
+        leaveButton.disabled = true;
+        try {
+            await globalThis.NyaitterClientInstance.spaces.leave(id);
+            if (!context.signal.aborted) window.location.hash = '#stages';
+        } catch (error) { report(error); if (leaveButton.isConnected) leaveButton.disabled = false; }
     };
     const manageButton = container.querySelector('[data-stage-manage-open]');
     if (manageButton) manageButton.onclick = () => {

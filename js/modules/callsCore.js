@@ -156,8 +156,23 @@ function status(message) {
     if (message) console.log(message);
     for (const record of calls.values()) {
         const element = record.panel?.querySelector('[data-call-status]');
-        if (element) element.textContent = message || '';
+        if (element) element.textContent = message || (record.session?.waitingForOther ? t('call.waiting_for_other') : '');
     }
+}
+
+function updateWaitingForOther(record) {
+    const session = record.session;
+    if (!session) return;
+    session.waitingForOther = Boolean(
+        session.joined
+        && session.kind === 'dm'
+        && session.roster.length === 1
+        && String(session.roster[0]?.user_id) === String(session.localUserId),
+    );
+    const element = record.panel?.querySelector('[data-call-status]');
+    if (!element) return;
+    if (session.waitingForOther) element.textContent = t('call.waiting_for_other');
+    else if (element.textContent === t('call.waiting_for_other')) element.textContent = '';
 }
 
 // Keep a live media node inside the document (but hidden) instead of detaching it.
@@ -409,7 +424,13 @@ function minimize(record) {
 export async function openCall(kind, id, options = {}) {
     const key = keyFor(kind, id);
     const existing = calls.get(key);
-    if (existing) { showPanel(existing); return; }
+    if (existing) {
+        showPanel(existing);
+        if (options.autoJoin && kind === 'dm' && !existing.session?.joined && !existing.session?.guest) {
+            void perform(existing, 'join').catch(error => status(error.message));
+        }
+        return;
+    }
     if (openingKeys.has(key)) return;
     openingKeys.add(key);
     let info;
@@ -431,7 +452,7 @@ export async function openCall(kind, id, options = {}) {
     const canCapture = canPublish && captureSupported();
     const session = { kind, id: String(id), key, role, owner: info.stage?.owner_id, guest: Boolean(guestId), guestId, localUserId: guestId || getCurrentUser()?.id, preferences: Object.create(null),
         ice: info.ice_servers || [], iceTransportPolicy: info.ice_transport_policy || 'all', bundlePolicy: info.bundle_policy || 'max-bundle', rtcpMuxPolicy: info.rtcp_mux_policy || 'require', peers: new Map(), roster: [], streams: new Map(),
-        quality: 'middle', inputDevices: { audio: '', video: '' },
+        quality: 'middle', waitingForOther: false, inputDevices: { audio: '', video: '' },
         local: typeof globalThis.MediaStream === 'function' ? new globalThis.MediaStream() : null, screen: null, joined: false, recognition: null, transcriptionEnabled: false, transcriptByUser: new Map(), screenShares: new Map(), captureVersion: 0 };
     const record = { key, uid: ++panelSequence, session, panel: null, window: null, pending: null };
     const stacked = calls.size > 0;
@@ -520,6 +541,9 @@ export async function openCall(kind, id, options = {}) {
         node.querySelector('[data-call-action="join"]')?.setAttribute('disabled', '');
         status(t('call.stage_ended'));
     } else if (!guestId && info.stage?.status === 'live' && role === 'audience') {
+        void perform(record, 'join').catch(error => status(error.message));
+    }
+    if (options.autoJoin && kind === 'dm' && !guestId && !session.joined) {
         void perform(record, 'join').catch(error => status(error.message));
     }
 }
@@ -1190,6 +1214,7 @@ function applyRoster(record, roster) {
     for (const input of panel.querySelectorAll('[data-call-chat] input, [data-call-chat] button')) input.disabled = chatDisabled;
     syncDeviceInputs(record, current);
     if (changedRole && current.role !== 'audience') startLocalTranscription(record, current);
+    updateWaitingForOther(record);
 }
 
 async function signal(record, event) {

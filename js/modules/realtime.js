@@ -86,7 +86,7 @@ import {
     getActiveDmId,
 } from '../state.js';
 import { normalizeStructuredNotification, getNotificationDisplayText, getNotificationTargetHash, markNotificationItemAsReadSilently } from './notifications.js';
-import { showToast } from '../utils/helpers.js';
+import { showToast, showAppAlert } from '../utils/helpers.js';
 import { isDataSaverEnabled } from './theme.js';
 import {
     invalidateDmCaches,
@@ -320,14 +320,41 @@ export function handleRealtimeEvent(event) {
             const preview = typeof normalized.targetPost?.content === 'string'
                 ? normalized.targetPost.content.replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim()
                 : '';
-            showToast(null, {
-                title: getNotificationDisplayText(normalized),
-                body: preview || undefined,
-                onInteract: () => { void markNotificationItemAsReadSilently(notificationId); },
-                onClick: () => {
-                    window.location.hash = getNotificationTargetHash(normalized);
-                },
-            });
+            if (normalized.type === 'dm_call' || normalized.type === 'group_call') {
+                const targetId = normalized.target?.kind === 'dm' || normalized.target?.kind === 'stage' ? normalized.target.id : null;
+                const callKind = normalized.target?.kind === 'stage' ? 'stage' : 'dm';
+                const callHash = targetId != null ? `#call/${callKind}/${encodeURIComponent(String(targetId))}` : null;
+                if (callHash && window.location.hash !== callHash) {
+                    showToast(null, {
+                        title: getNotificationDisplayText(normalized),
+                        duration: 45000,
+                        onInteract: () => { void markNotificationItemAsReadSilently(notificationId); },
+                        onClick: () => {
+                            void loadCallsModule()
+                                .then((module) => module.openCall(callKind, targetId, { requireActive: true, autoJoin: true }))
+                                .catch((error) => showAppAlert(error.message));
+                        },
+                    });
+                } else if (!callHash) {
+                    showToast(null, {
+                        title: getNotificationDisplayText(normalized),
+                        body: preview || undefined,
+                        onInteract: () => { void markNotificationItemAsReadSilently(notificationId); },
+                        onClick: () => {
+                            window.location.hash = getNotificationTargetHash(normalized);
+                        },
+                    });
+                }
+            } else {
+                showToast(null, {
+                    title: getNotificationDisplayText(normalized),
+                    body: preview || undefined,
+                    onInteract: () => { void markNotificationItemAsReadSilently(notificationId); },
+                    onClick: () => {
+                        window.location.hash = getNotificationTargetHash(normalized);
+                    },
+                });
+            }
         }
         const nextUnreadCount = Number(
             event.unread_count || user.notification_unread_count || 0,

@@ -526,6 +526,19 @@ export async function showDmConversation(dmId, { unreadBefore = null, refreshAtt
             headerSubtitle = t('dm.private_memo');
         }
 
+        let dmCallActive = false;
+        try {
+            const callInfo = await globalThis.NyaitterClientInstance.calls.getDmCall(dmId);
+            dmCallActive = Boolean(callInfo?.active);
+        } catch (_) {}
+        if (!isCurrentDmEditLoad(editLoad)) return;
+        const callButtonLabel = dmCallActive ? t('dm.join_call') : t('dm.start_call');
+        const dmCallBarHtml = dmCallActive ? `
+                <div class="dm-call-active-bar">
+                    <span>${t('dm.call_active')}</span>
+                    <button type="button" class="dm-call-active-join nui-button-secondary" data-nui="button-secondary" data-action="join-dm-call" data-dm-id="${escapeHTML(String(dm.id))}">${t('dm.join_call')}</button>
+                </div>` : '';
+
         DOM.pageHeaderMain.innerHTML = `
             <div class="header-with-back-button dm-header-container">
                 <button class="header-back-btn" data-action="history-back" aria-label="${t('common.back')}">${ICONS.back}</button>
@@ -533,7 +546,7 @@ export async function showDmConversation(dmId, { unreadBefore = null, refreshAtt
                     <h2 id="page-title" class="dm-header-title">${getEmoji(escapeHTML(headerTitle))}</h2>
                     <span class="dm-header-subtitle">${escapeHTML(headerSubtitle)}</span>
                 </div>
-                <button type="button" class="dm-manage-btn" title="${t('dm.join_call')}" aria-label="${t('dm.join_call')}" data-action="join-dm-call" data-dm-id="${escapeHTML(String(dm.id))}">${ICONS.phone}</button>
+                <button type="button" class="dm-manage-btn" title="${callButtonLabel}" aria-label="${callButtonLabel}" data-action="join-dm-call" data-dm-id="${escapeHTML(String(dm.id))}">${ICONS.phone}</button>
                 <button type="button" class="dm-manage-btn" title="${t('dm.manage')}" aria-label="${t('dm.manage')}" data-action="open-dm-manage" data-dm-id="${escapeHTML(String(dm.id))}">${ICONS.more}</button>
             </div>
         `;
@@ -590,6 +603,7 @@ export async function showDmConversation(dmId, { unreadBefore = null, refreshAtt
 
         if (isPending) {
             container.innerHTML = `
+                ${dmCallBarHtml}
                 <div class="dm-conversation-view">${messagesHTML}</div>
                 <div class="dm-request-approval-banner">
                     <div class="dm-request-approval-info">
@@ -625,6 +639,7 @@ export async function showDmConversation(dmId, { unreadBefore = null, refreshAtt
             });
         } else {
             container.innerHTML = `
+                ${dmCallBarHtml}
                 <div class="dm-conversation-view">${messagesHTML}</div>
                 <div class="dm-message-form">
                     <div class="dm-form-content">
