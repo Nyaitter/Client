@@ -173,7 +173,7 @@ function creatorText(item) {
 function metaHtml(item, detail = false) {
     const creator = detail
         ? `${ICONS.profile_outline}<span><a class="hub-creator-link" href="#profile/${escapeHTML(String(item.owner?.id ?? ''))}">@${escapeHTML(item.owner?.name || '')}</a>${item.creditSuffix ? `<span>, ${escapeHTML(item.creditSuffix)}</span>` : ''}</span>`
-        : `${ICONS.profile}<span>${escapeHTML(creatorText(item))}</span>`;
+        : `${ICONS.profile_outline}<span>${escapeHTML(creatorText(item))}</span>`;
     return `
         <div class="hub-card-meta">
             <span class="hub-card-meta-item">${creator}</span>
