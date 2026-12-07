@@ -437,6 +437,9 @@ export async function getPublicProfile(userId, { forceRefresh = false } = {}) {
 
 let currentProfileTab = 'posts';
 
+const PROFILE_GROUPS_PAGE_SIZE = 30;
+let profileGroupsState = null;
+
 export async function switchProfileTab(
     user,
     subpage,
@@ -746,10 +749,19 @@ export async function showProfileScreen(userId, subpage = 'posts', showScreenFn 
         }
         updateRelationLabel();
 
-        const sharedGroups = Array.isArray(user.groups) ? user.groups : [];
+        profileGroupsState = {
+            userId: Number(user.id),
+            total: Number(user.groups_total ?? (Array.isArray(user.groups) ? user.groups.length : 0)),
+            hasMore: Boolean(user.groups_has_more),
+            loading: false,
+        };
         const requestedGroupId = String(subpage || '').startsWith('group:')
             ? String(subpage).slice('group:'.length)
             : '';
+        if (requestedGroupId) {
+            await ensureProfileGroupLoaded(user, requestedGroupId);
+        }
+        const sharedGroups = Array.isArray(user.groups) ? user.groups : [];
         if (
             requestedGroupId &&
             !sharedGroups.some((group) => String(group.id) === requestedGroupId)
@@ -759,43 +771,8 @@ export async function showProfileScreen(userId, subpage = 'posts', showScreenFn 
         }
 
         renderTabs(profileTabs, user, subpage);
-
-        profileTabs.querySelectorAll('.tab-button').forEach((button) => {
-            const tab = button.dataset.tab;
-            const canSwitchTimelineMode = tab === 'posts' || String(tab).startsWith('group:');
-            const canSwitchMediaMode = tab === 'media';
-            let longPressTimer = null;
-            let suppressNextClick = false;
-            const openModeMenu = (event) => {
-                event?.preventDefault();
-                suppressNextClick = !event || event.type !== 'contextmenu';
-                if (canSwitchTimelineMode) openProfileTimelineModeMenu(button, user, tab);
-                else if (canSwitchMediaMode) openProfileMediaModeMenu(button, user);
-            };
-            if (canSwitchTimelineMode || canSwitchMediaMode) {
-                button.addEventListener('contextmenu', openModeMenu);
-                button.addEventListener('touchstart', () => {
-                    longPressTimer = window.setTimeout(() => openModeMenu(), 600);
-                }, { passive: true });
-                ['touchend', 'touchcancel', 'touchmove'].forEach((eventName) => button.addEventListener(eventName, () => {
-                    if (longPressTimer) window.clearTimeout(longPressTimer);
-                    longPressTimer = null;
-                }, { passive: true }));
-            }
-            button.onclick = (e) => {
-                e.stopPropagation();
-                if (suppressNextClick) {
-                    suppressNextClick = false;
-                    return;
-                }
-                const isSameTab = currentProfileTab === tab;
-                if (isSameTab) {
-                    void switchProfileTab(user, tab, { forceRefresh: true, resetScroll: true });
-                } else {
-                    void switchProfileTab(user, tab);
-                }
-            };
-        });
+        bindProfileTabButtons(profileTabs, user);
+        profileTabs.onscroll = () => { void loadMoreProfileGroupsOnScroll(user, profileTabs); };
 
         activeProfilePullRefreshUser = user;
         currentProfileTab = subpage;
@@ -1444,6 +1421,111 @@ export function renderHeader() {
                 <small id="page-title-sub"></small>
             </h2>
         </div>`;
+}
+
+function bindProfileTabButtons(container, user) {
+    container.querySelectorAll('.tab-button').forEach((button) => {
+        if (button.dataset.bound) return;
+        button.dataset.bound = '1';
+        const tab = button.dataset.tab;
+        const canSwitchTimelineMode = tab === 'posts' || String(tab).startsWith('group:');
+        const canSwitchMediaMode = tab === 'media';
+        let longPressTimer = null;
+        let suppressNextClick = false;
+        const openModeMenu = (event) => {
+            event?.preventDefault();
+            suppressNextClick = !event || event.type !== 'contextmenu';
+            if (canSwitchTimelineMode) openProfileTimelineModeMenu(button, user, tab);
+            else if (canSwitchMediaMode) openProfileMediaModeMenu(button, user);
+        };
+        if (canSwitchTimelineMode || canSwitchMediaMode) {
+            button.addEventListener('contextmenu', openModeMenu);
+            button.addEventListener('touchstart', () => {
+                longPressTimer = window.setTimeout(() => openModeMenu(), 600);
+            }, { passive: true });
+            ['touchend', 'touchcancel', 'touchmove'].forEach((eventName) => button.addEventListener(eventName, () => {
+                if (longPressTimer) window.clearTimeout(longPressTimer);
+                longPressTimer = null;
+            }, { passive: true }));
+        }
+        button.onclick = (e) => {
+            e.stopPropagation();
+            if (suppressNextClick) {
+                suppressNextClick = false;
+                return;
+            }
+            const isSameTab = currentProfileTab === tab;
+            if (isSameTab) {
+                void switchProfileTab(user, tab, { forceRefresh: true, resetScroll: true });
+            } else {
+                void switchProfileTab(user, tab);
+            }
+        };
+    });
+}
+
+function profileGroupTabButtonHtml(group, activeTab) {
+    const key = `group:${group.id}`;
+    const name = group.name || t('nav.groups');
+    return `<button class="tab-button nui-tab profile-group-tab ${key === activeTab ? 'active is-active' : ''}" data-tab="${escapeHTML(key)}" title="${escapeHTML(name)}">${escapeHTML(name)}</button>`;
+}
+
+function appendProfileGroupTabs(container, user, groups) {
+    container.insertAdjacentHTML(
+        'beforeend',
+        groups.map((group) => profileGroupTabButtonHtml(group, currentProfileTab)).join(''),
+    );
+    bindProfileTabButtons(container, user);
+}
+
+async function fetchNextProfileGroupsPage(user) {
+    const state = profileGroupsState;
+    if (!state || state.userId !== Number(user.id) || !state.hasMore || state.loading) return false;
+    state.loading = true;
+    try {
+        const offset = Array.isArray(user.groups) ? user.groups.length : 0;
+        const data = await globalThis.NyaitterClientInstance.request('GET', `/users/${user.id}/groups`, {
+            query: { limit: PROFILE_GROUPS_PAGE_SIZE, offset },
+        });
+        const page = Array.isArray(data?.groups) ? data.groups : [];
+        const known = new Set((user.groups || []).map((group) => String(group.id)));
+        const fresh = page.filter((group) => !known.has(String(group.id)));
+        if (fresh.length > 0) {
+            user.groups = [...(user.groups || []), ...fresh];
+        }
+        if (data && Number.isFinite(Number(data.total))) state.total = Number(data.total);
+        state.hasMore = page.length > 0 && Boolean(data?.has_more);
+        return fresh.length > 0;
+    } catch (e) {
+        console.error(e);
+        return false;
+    } finally {
+        state.loading = false;
+    }
+}
+
+async function loadMoreProfileGroupsOnScroll(user, container) {
+    const state = profileGroupsState;
+    if (!state || state.userId !== Number(user.id) || !state.hasMore || state.loading) return;
+    if (container.scrollLeft + container.clientWidth < container.scrollWidth - 160) return;
+    const before = Array.isArray(user.groups) ? user.groups.length : 0;
+    const loaded = await fetchNextProfileGroupsPage(user);
+    if (loaded) {
+        const fresh = (user.groups || []).slice(before);
+        if (fresh.length > 0) appendProfileGroupTabs(container, user, fresh);
+    }
+}
+
+async function ensureProfileGroupLoaded(user, groupId) {
+    const state = profileGroupsState;
+    if (!state || state.userId !== Number(user.id)) return;
+    while (
+        state.hasMore &&
+        !(Array.isArray(user.groups) && user.groups.some((group) => String(group.id) === String(groupId)))
+    ) {
+        const loaded = await fetchNextProfileGroupsPage(user);
+        if (!loaded) break;
+    }
 }
 
 export function renderTabs(container, user, activeTab) {
