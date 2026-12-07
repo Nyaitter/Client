@@ -153,7 +153,7 @@ function moderationFormFieldsHTML({
         {
             id: `${prefix}moderation-reset-icon`,
             tone: 'profile',
-            icon: ICONS.profile,
+            icon: ICONS.profile_outline,
             title: t('admin.action_reset_icon'),
             description: t('admin.action_reset_icon_desc'),
         },
