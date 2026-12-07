@@ -16,6 +16,7 @@ import { cacheUser } from '../modules/cache.js';
 import { applyColorTheme, getSafeColorPalette } from '../modules/theme.js';
 import { positionElementRelativeToAnchor } from '../utils/viewport.js';
 import {
+    fetchAllHubList,
     loadHubTheme,
     loadMyHubEmojiSets,
     loadMyHubThemes,
@@ -248,12 +249,7 @@ async function loadHubViewItems() {
             if (pickerSetIds.length === 0) return [];
             const q = hubQuery.trim();
             if (q) {
-                const data = await globalThis.NyaitterClientInstance.request(
-                    'GET',
-                    '/hub/emoji-sets',
-                    { query: { sort: 'latest', q } },
-                );
-                const items = Array.isArray(data?.sets) ? data.sets : [];
+                const items = await fetchAllHubList('/hub/emoji-sets', { sort: 'latest', q }, 'sets');
                 mergeHubEmojiSets(items);
                 return items.filter((set) => pickerSetIds.includes(set.id));
             }
@@ -274,14 +270,9 @@ async function loadHubViewItems() {
     const query = { sort: hubSort };
     const q = hubQuery.trim();
     if (q) query.q = q;
-    const data = await globalThis.NyaitterClientInstance.request(
-        'GET',
-        hubTab === 'emoji' ? '/hub/emoji-sets' : '/hub/themes',
-        { query },
-    );
     const items = hubTab === 'emoji'
-        ? (Array.isArray(data?.sets) ? data.sets : [])
-        : (Array.isArray(data?.themes) ? data.themes : []);
+        ? await fetchAllHubList('/hub/emoji-sets', query, 'sets')
+        : await fetchAllHubList('/hub/themes', query, 'themes');
     if (hubTab === 'emoji') mergeHubEmojiSets(items);
     else mergeHubThemes(items);
     return items;
