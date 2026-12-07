@@ -316,32 +316,39 @@ function versionFileType(filePath) {
   return VERSION_FILE_TYPES[ext] || 'application/octet-stream';
 }
 
+// 版マニフェストからファイルのハッシュを引く。キャッシュに無ければ
+// CDN から取得してキャッシュへ残す。
+async function resolveVersionFileHash(cache, source, versionId, relative) {
+  const storedManifest = await cache.match('version-manifest.json');
+  if (storedManifest) {
+    try {
+      const hash = (await storedManifest.json())?.files?.[relative] || null;
+      if (hash) return hash;
+    } catch (_) {}
+  }
+  const manifestResponse = await fetch(`${NAP_CDN_BASE}/${source}/${versionId}/version-manifest.json`);
+  if (!manifestResponse || !manifestResponse.ok) return null;
+  const manifestText = await manifestResponse.text();
+  let manifest = null;
+  try {
+    manifest = JSON.parse(manifestText);
+  } catch (_) {
+    return null;
+  }
+  const hash = manifest?.files?.[relative] || null;
+  if (hash) {
+    await cache.put('version-manifest.json', new Response(manifestText, {
+      headers: { 'Content-Type': 'application/json; charset=utf-8' },
+    }));
+  }
+  return hash;
+}
+
 async function fetchVersionFile(source, versionId, cacheName, relative) {
   try {
     const cache = await caches.open(cacheName);
-    let expected = null;
-    const storedManifest = await cache.match('version-manifest.json');
-    if (storedManifest) {
-      try {
-        expected = (await storedManifest.json())?.files?.[relative] || null;
-      } catch (_) {}
-    }
-    if (!expected) {
-      const manifestResponse = await fetch(`${NAP_CDN_BASE}/${source}/${versionId}/version-manifest.json`);
-      if (!manifestResponse || !manifestResponse.ok) return null;
-      const manifestText = await manifestResponse.text();
-      let manifest = null;
-      try {
-        manifest = JSON.parse(manifestText);
-      } catch (_) {
-        return null;
-      }
-      expected = manifest?.files?.[relative] || null;
-      if (!expected) return null;
-      await cache.put('version-manifest.json', new Response(manifestText, {
-        headers: { 'Content-Type': 'application/json; charset=utf-8' },
-      }));
-    }
+    const expected = await resolveVersionFileHash(cache, source, versionId, relative);
+    if (!expected) return null;
     const response = await fetch(`${NAP_CDN_BASE}/${source}/${versionId}/${relative}`);
     if (!response || !response.ok) return null;
     const bytes = new Uint8Array(await response.arrayBuffer());
@@ -354,6 +361,34 @@ async function fetchVersionFile(source, versionId, cacheName, relative) {
   } catch (_) {
     return null;
   }
+}
+
+const verifiedVersionFiles = new Set();
+
+// 格納済みの JS ファイルは、配信前にマニフェストのハッシュと照合する。
+// 合わないものは配信せず、呼び出し側の取り直しに委ねる。
+// 照合済みのファイルは、この SW の間は再照合しない。
+async function matchStoredVersionFile(cache, cacheName, source, versionId, relative) {
+  const response = (await cache.match(relative)) || null;
+  if (!response) return null;
+  if (!relative.endsWith('.js')) return response;
+  const memoKey = `${cacheName}/${relative}`;
+  if (verifiedVersionFiles.has(memoKey)) return response;
+  let expected = null;
+  try {
+    expected = await resolveVersionFileHash(cache, source, versionId, relative);
+  } catch (_) {}
+  if (!expected) return response;
+  try {
+    const bytes = new Uint8Array(await response.clone().arrayBuffer());
+    const digest = await crypto.subtle.digest('SHA-256', bytes);
+    const actual = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+    if (actual !== expected) return null;
+  } catch (_) {
+    return response;
+  }
+  verifiedVersionFiles.add(memoKey);
+  return response;
 }
 
 async function matchNapVersionResponse(url, isNavigate) {
@@ -429,7 +464,7 @@ async function matchNapVersionResponse(url, isNavigate) {
     }
     if (!targetName) return null;
     const cache = await caches.open(targetName);
-    const response = (await cache.match(relative)) || null;
+    const response = await matchStoredVersionFile(cache, targetName, source, targetId, relative);
     if (response) {
       if (targetId && targetId !== recorded) await recordVersionId(targetId);
       return response;
