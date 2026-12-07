@@ -52,6 +52,9 @@ let sidebarOverflowAbortController = null;
 let mobileSidebarOpen = false;
 let mobileSidebarHistoryEntry = false;
 let lastNavStructureKey = null;
+let lastActiveNavHref = null;
+let lastRightSidebarLinksHTML = null;
+let lastRecommendationsHTML = null;
 let mobileSidebarAbortController = null;
 let isMobileSidebarClosing = false;
 
@@ -441,19 +444,26 @@ window.addEventListener('resize', () => {
 export async function loadRightSidebar() {
     if (DOM.rightSidebar.searchWidget) {
         // 検索画面では本文側の検索欄と重なるため、サイドバーの検索欄は出さない。
-        DOM.rightSidebar.searchWidget.innerHTML = (window.location.hash || '').startsWith('#search/')
-            ? ''
-            : `<div class="sidebar-search-widget">${ICONS.explore}<input type="search" id="sidebar-search-input" placeholder="${t('nav.search_placeholder')}"></div>`;
-        const searchInput = document.getElementById('sidebar-search-input');
-        const isComposing = searchInput && trackSearchComposition(searchInput);
-        searchInput?.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter' && !isComposing(e)) {
-                const query = e.target.value.trim();
-                if (query) {
-                    window.location.hash = `#search/${encodeURIComponent(query)}`;
+        // 出し分けが変わるときだけ作り直し、入力中の欄は壊さない。
+        const searchMode = (window.location.hash || '').startsWith('#search/')
+            ? 'hidden'
+            : 'shown';
+        if (DOM.rightSidebar.searchWidget.dataset.searchMode !== searchMode) {
+            DOM.rightSidebar.searchWidget.dataset.searchMode = searchMode;
+            DOM.rightSidebar.searchWidget.innerHTML = searchMode === 'hidden'
+                ? ''
+                : `<div class="sidebar-search-widget">${ICONS.explore}<input type="search" id="sidebar-search-input" placeholder="${t('nav.search_placeholder')}"></div>`;
+            const searchInput = document.getElementById('sidebar-search-input');
+            const isComposing = searchInput && trackSearchComposition(searchInput);
+            searchInput?.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' && !isComposing(e)) {
+                    const query = e.target.value.trim();
+                    if (query) {
+                        window.location.hash = `#search/${encodeURIComponent(query)}`;
+                    }
                 }
-            }
-        });
+            });
+        }
     }
 
     let error = null;
@@ -485,7 +495,7 @@ export async function loadRightSidebar() {
     const widgetLinks = globalThis.NyaitterClientConfig?.widgetLinks;
     const linkItems = Array.isArray(widgetLinks) ? widgetLinks : [];
     if (DOM.rightSidebar.links) {
-        DOM.rightSidebar.links.innerHTML = linkItems
+        const linksHTML = linkItems
             .map((item) => {
                 const name = escapeHTML(String(item?.name || t('nav.link')));
                 const rawUrl = String(item?.url || item?.link || '#');
@@ -494,12 +504,17 @@ export async function loadRightSidebar() {
                 return `<a href="${url}" class="link"${external ? ' target="_blank" rel="noopener noreferrer"' : ''}>${name}</a>`;
             })
             .join('');
+        if (lastRightSidebarLinksHTML !== linksHTML) {
+            lastRightSidebarLinksHTML = linksHTML;
+            DOM.rightSidebar.links.innerHTML = linksHTML;
+        }
     }
 
     const currentUser = getCurrentUser();
     const recommendedUsers = Array.isArray(data) ? data : [];
     if (error || recommendedUsers.length === 0) {
-        if (DOM.rightSidebar.recommendations) {
+        if (DOM.rightSidebar.recommendations && lastRecommendationsHTML !== '') {
+            lastRecommendationsHTML = '';
             DOM.rightSidebar.recommendations.innerHTML = '';
         }
         return;
@@ -519,23 +534,28 @@ export async function loadRightSidebar() {
             </div>`)
         .join('');
 
-    if (DOM.rightSidebar.recommendations) {
-        DOM.rightSidebar.recommendations.innerHTML = `<div class="sidebar-widget">${recHTML}</div>`;
-    }
+    const recommendationsHTML = `<div class="sidebar-widget">${recHTML}</div>`;
+    if (
+        DOM.rightSidebar.recommendations
+        && lastRecommendationsHTML !== recommendationsHTML
+    ) {
+        lastRecommendationsHTML = recommendationsHTML;
+        DOM.rightSidebar.recommendations.innerHTML = recommendationsHTML;
 
-    DOM.rightSidebar.recommendations
-        ?.querySelectorAll('.recommend-user button')
-        .forEach((button) => {
-            const userId = parseInt(button.dataset.userId, 10);
-            if (isNaN(userId)) return;
-            button.onclick = async () => {
-                await window.handleFollowToggle(userId, button);
-                if (userIdListIncludes(getCurrentUser()?.follow, userId)) {
-                    setRecommendedUsersCache(null);
-                    void loadRightSidebar();
-                }
-            };
-        });
+        DOM.rightSidebar.recommendations
+            .querySelectorAll('.recommend-user button')
+            .forEach((button) => {
+                const userId = parseInt(button.dataset.userId, 10);
+                if (isNaN(userId)) return;
+                button.onclick = async () => {
+                    await window.handleFollowToggle(userId, button);
+                    if (userIdListIncludes(getCurrentUser()?.follow, userId)) {
+                        setRecommendedUsersCache(null);
+                        void loadRightSidebar();
+                    }
+                };
+            });
+    }
 }
 
 export function setupSidebarOverflowMenu() {
@@ -602,7 +622,21 @@ export function setupSidebarOverflowMenu() {
                 24,
         );
 
-    if (!pinnedLinks.length && menu.scrollHeight <= availableMenuHeight()) return;
+    // ピルは絶対配置で scrollHeight に算入され、位置によっては収まっているのに
+    // あふれて見えるため、項目と切替ボタンの実高さだけで測る
+    const menuContentHeight = () => {
+        let total = 0;
+        let count = 0;
+        for (const child of menu.children) {
+            if (child.classList.contains('nav-active-indicator')) continue;
+            total += child.offsetHeight;
+            count += 1;
+        }
+        const gap = Number.parseFloat(getComputedStyle(menu).rowGap) || 0;
+        return total + gap * Math.max(0, count - 1);
+    };
+
+    if (!pinnedLinks.length && menuContentHeight() <= availableMenuHeight()) return;
 
     const overflow = document.createElement('div');
     overflow.className = 'nav-overflow-menu nui-nav';
@@ -616,7 +650,7 @@ export function setupSidebarOverflowMenu() {
     const panel = overflow.querySelector('.nav-overflow-panel');
     menu.insertBefore(overflow, postButton || null);
 
-    const fitsInSidebar = () => menu.scrollHeight <= availableMenuHeight();
+    const fitsInSidebar = () => menuContentHeight() <= availableMenuHeight();
 
     pinnedLinks.forEach((item) => panel.append(item));
 
@@ -844,12 +878,31 @@ export async function updateNavAndSidebars() {
     const toDrawerEntries = (items, overflow) =>
         items.map((item) => ({ item, overflow }));
 
+    // どの項目にも当てはまらない画面（ポスト詳細・検索など）では、直前の項目の
+    // アクティブ表示を保つ。当てはまる項目があるときだけ切り替える。
+    const allEntries = [
+        ...pcZones.barItems,
+        ...pcZones.moreItems,
+    ].map((item) => ({ item }));
+    const matchedEntry = allEntries.find((entry) =>
+        isNavItemActive(navItemHref(entry.item), hash),
+    );
+    if (matchedEntry) lastActiveNavHref = navItemHref(matchedEntry.item);
+    const entryHrefs = new Set(
+        allEntries.map((entry) => navItemHref(entry.item)),
+    );
+    const effectiveActiveHref =
+        lastActiveNavHref && entryHrefs.has(lastActiveNavHref)
+            ? lastActiveNavHref
+            : null;
+    const isEntryActive = (href) => href === effectiveActiveHref;
+
     const renderMenuMarkup = (entries) => `${entries
         .map((entry) => {
             const item = entry.item;
             // プロフィールのみIDを要するため解決してから既存のactive判定を行う
             const href = navItemHref(item);
-            const isActive = isNavItemActive(href, hash);
+            const isActive = isEntryActive(href);
             const mobileOrderStyle = Number.isInteger(entry.mobileOrder)
                 ? ` style="--mord:${entry.mobileOrder}"`
                 : '';
@@ -905,15 +958,8 @@ export async function updateNavAndSidebars() {
         DOM.navMenuTop
             .querySelectorAll('a.nav-item')
             .forEach((el) => itemsByHref.set(el.getAttribute('href'), el));
-        const activeEntry = pcEntries.find((entry) =>
-            isNavItemActive(navItemHref(entry.item), hash),
-        );
-        const activeEl = activeEntry
-            ? itemsByHref.get(navItemHref(activeEntry.item))
-            : null;
         if (
             pcEntries.every((entry) => itemsByHref.has(navItemHref(entry.item)))
-            && (!activeEl || activeEl.parentElement === DOM.navMenuTop)
         ) {
             inPlaceItems = itemsByHref;
         }
@@ -922,7 +968,7 @@ export async function updateNavAndSidebars() {
         for (const entry of pcEntries) {
             const href = navItemHref(entry.item);
             const itemEl = inPlaceItems.get(href);
-            const isActive = isNavItemActive(href, hash);
+            const isActive = isEntryActive(href);
             itemEl.classList.toggle('active', isActive);
             if (isActive) itemEl.setAttribute('aria-current', 'page');
             else itemEl.removeAttribute('aria-current');
