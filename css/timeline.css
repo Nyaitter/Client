@@ -1027,6 +1027,17 @@
     cursor: pointer;
 }
 
+/* 寸法が分かる画像は、枠側で最終表示の大きさを予約し、画像は枠に追従させる */
+.attachment-item-sized {
+    width: min(calc(var(--attachment-width) * 1px), 100%, calc(15em * var(--attachment-width) / var(--attachment-height)));
+    aspect-ratio: var(--attachment-width) / var(--attachment-height);
+}
+
+.attachment-item-sized > img {
+    width: 100%;
+    height: 100%;
+}
+
 .attachment-fileinfo {
     display: block;
     padding: 0.5rem;

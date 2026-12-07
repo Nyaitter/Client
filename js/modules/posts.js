@@ -879,11 +879,12 @@ export async function renderPost(post, author, options = {}) {
             configureAttachmentImage(img, attachment, publicURL);
             img.alt = attachmentName;
             img.className = 'attachment-image';
-            // 寸法が分かる画像は、読み込み前に最終の縦横比で枠を予約する。
+            // 寸法が分かる画像は、読み込み前に最終表示と同じ大きさで枠を予約する。
             if (Number.isInteger(attachment.width) && attachment.width > 0
                 && Number.isInteger(attachment.height) && attachment.height > 0) {
-                img.width = attachment.width;
-                img.height = attachment.height;
+                itemDiv.classList.add('attachment-item-sized');
+                itemDiv.style.setProperty('--attachment-width', attachment.width);
+                itemDiv.style.setProperty('--attachment-height', attachment.height);
             }
             const targetIndex = imageIndexById.get(String(attachment.id)) ?? 0;
             img.onclick = (e) => {
