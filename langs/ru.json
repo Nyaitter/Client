@@ -693,7 +693,6 @@
   "post.pin_failed": "Не удалось закрепить: {message}",
   "post.action_failed": "{action} не удалось.",
   "post.follow_update_failed": "Не удалось обновить состояние подписки.",
-  "post.hidden_toast": "Этот пост больше не будет показываться.",
   "post.low_relevance_toast": "Оценён как малорелевантный. Будет реже появляться в рекомендациях.",
   "post.rating_send_failed": "Не удалось отправить оценку.",
   "post.reply_control_title": "Изменить, кто может отвечать",

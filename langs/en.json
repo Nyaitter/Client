@@ -693,7 +693,6 @@
   "post.pin_failed": "Pin operation failed: {message}",
   "post.action_failed": "{action} failed.",
   "post.follow_update_failed": "Failed to update the follow state.",
-  "post.hidden_toast": "This post will no longer be shown.",
   "post.low_relevance_toast": "Rated as low relevance. It will appear less in recommendations.",
   "post.rating_send_failed": "Failed to send the rating.",
   "post.reply_control_title": "Change who can reply",

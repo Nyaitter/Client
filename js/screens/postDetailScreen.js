@@ -9,6 +9,7 @@ import {
     getScreenDataCache,
     setScreenDataCache,
     deleteScreenDataCache,
+    findCachedPost,
     screenDataCaches,
 } from '../modules/cache.js';
 import {
@@ -73,17 +74,35 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
 
         let threadPayload = forceRefresh ? null : getScreenDataCache(postDetailCacheKey);
         let threadError = null;
+        let threadPromise = null;
         if (!threadPayload) {
-            try {
-                threadPayload = await globalThis.NyaitterClientInstance.posts.getThread(normalizedPostId);
-            } catch (error) {
-                threadError = error;
-            }
-            if (!threadError && threadPayload) {
-                setScreenDataCache(postDetailCacheKey, threadPayload);
+            threadPromise = globalThis.NyaitterClientInstance.posts.getThread(normalizedPostId)
+                .then((payload) => {
+                    if (payload) setScreenDataCache(postDetailCacheKey, payload);
+                    return payload;
+                })
+                .catch((error) => {
+                    threadError = error;
+                    return null;
+                });
+            // 詳細閲覧の記録は、本文を返さないトラッキングリクエストで送る。
+            void globalThis.NyaitterClientInstance.posts.trackDetailView?.(normalizedPostId)?.catch(() => {});
+        }
+
+        // 一覧で保持しているポストがあれば、スレッド取得を待たずに本体を描く。
+        let mainPost = threadPayload?.post || null;
+        let provisional = false;
+        if (!mainPost && threadPromise && !forceRefresh) {
+            const heldPost = findCachedPost(normalizedPostId);
+            if (heldPost) {
+                mainPost = heldPost;
+                provisional = true;
             }
         }
-        const mainPost = threadPayload?.post || null;
+        if (!mainPost && threadPromise) {
+            threadPayload = await threadPromise;
+            mainPost = threadPayload?.post || null;
+        }
         if (threadError || !mainPost) {
             throw threadError || new Error(t('postdetail.fetch_failed'));
         }
@@ -106,13 +125,13 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             }
         }
 
-        let immediateParentEl = null;
-        if (ancestorsList.length > 0) {
-            const ancestorsContainer = document.createElement('div');
-            ancestorsContainer.className = 'parent-posts-tree';
-
-            for (let i = 0; i < ancestorsList.length; i++) {
-                const ancestorPost = ancestorsList[i];
+        const renderAncestors = async (list) => {
+            if (!Array.isArray(list) || list.length === 0) return { container: null, parentEl: null };
+            const container = document.createElement('div');
+            container.className = 'parent-posts-tree';
+            let parentEl = null;
+            for (let i = 0; i < list.length; i++) {
+                const ancestorPost = list[i];
                 const author = ancestorPost.author || ancestorPost.user || null;
                 const ancestorEl = await renderPost(ancestorPost, author, {
                     userCache: getAllUsersCache(),
@@ -123,16 +142,25 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
                     const itemContainer = document.createElement('div');
                     itemContainer.className = 'parent-post-container';
                     itemContainer.appendChild(ancestorEl);
-                    ancestorsContainer.appendChild(itemContainer);
+                    container.appendChild(itemContainer);
 
                     // 対象ポストの直前の親を記録
-                    if (i === ancestorsList.length - 1) {
-                        immediateParentEl = itemContainer;
+                    if (i === list.length - 1) {
+                        parentEl = itemContainer;
                     }
                 }
             }
-            contentDiv.appendChild(ancestorsContainer);
-            finalizePostSizes(ancestorsContainer);
+            finalizePostSizes(container);
+            return { container, parentEl };
+        };
+
+        let immediateParentEl = null;
+        let ancestorsContainerEl = null;
+        if (ancestorsList.length > 0) {
+            const rendered = await renderAncestors(ancestorsList);
+            ancestorsContainerEl = rendered.container;
+            immediateParentEl = rendered.parentEl;
+            if (ancestorsContainerEl) contentDiv.appendChild(ancestorsContainerEl);
         }
 
         // ── メインポストの描画 ───────────────────────
@@ -147,6 +175,40 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             }
             contentDiv.appendChild(mainPostEl);
             finalizePostSizes(mainPostEl);
+        }
+
+        // 保持データで先に描いた場合は、ここでスレッド取得の完了を待ち、
+        // 祖先の並びだけ正規のデータに合わせて描き直す。本体は保持データの
+        // まま使い、以降の更新は Realtime の購読に任せる。
+        if (provisional) {
+            const realPayload = await threadPromise;
+            if (threadError || !realPayload?.post) {
+                throw threadError || new Error(t('postdetail.fetch_failed'));
+            }
+            threadPayload = realPayload;
+            const realAncestors = Array.isArray(realPayload.ancestors) ? [...realPayload.ancestors] : [];
+            const sameAncestors = realAncestors.length === ancestorsList.length
+                && realAncestors.every((post, index) => Number(post?.id) === Number(ancestorsList[index]?.id));
+            if (!sameAncestors) {
+                const rendered = await renderAncestors(realAncestors);
+                if (rendered.container) {
+                    if (ancestorsContainerEl) {
+                        ancestorsContainerEl.replaceWith(rendered.container);
+                    } else if (mainPostEl) {
+                        contentDiv.insertBefore(rendered.container, mainPostEl);
+                    }
+                    ancestorsContainerEl = rendered.container;
+                    immediateParentEl = rendered.parentEl;
+                } else if (ancestorsContainerEl) {
+                    ancestorsContainerEl.remove();
+                    ancestorsContainerEl = null;
+                    immediateParentEl = null;
+                }
+                ancestorsList = realAncestors;
+                if (mainPostEl && ancestorsList.length > 0) {
+                    mainPostEl.classList.add('main-post-reply-focus');
+                }
+            }
         }
 
         // ── 返信の並び替えメニュー（関連／最新／好評） ─────────────────────

@@ -693,7 +693,6 @@
   "post.pin_failed": "Anheften fehlgeschlagen: {message}",
   "post.action_failed": "{action} ist fehlgeschlagen.",
   "post.follow_update_failed": "Der Folge-Status konnte nicht aktualisiert werden.",
-  "post.hidden_toast": "Dieser Beitrag wird nicht mehr angezeigt.",
   "post.low_relevance_toast": "Als wenig relevant bewertet. Er erscheint seltener in Empfehlungen.",
   "post.rating_send_failed": "Die Bewertung konnte nicht gesendet werden.",
   "post.reply_control_title": "Ändern, wer antworten kann",

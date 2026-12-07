@@ -693,7 +693,6 @@
   "post.pin_failed": "Operazione di fissaggio non riuscita: {message}",
   "post.action_failed": "{action} non riuscita.",
   "post.follow_update_failed": "Impossibile aggiornare lo stato di seguito.",
-  "post.hidden_toast": "Questo post non verrà più mostrato.",
   "post.low_relevance_toast": "Valutato come poco rilevante. Apparirà meno nei consigli.",
   "post.rating_send_failed": "Impossibile inviare la valutazione.",
   "post.reply_control_title": "Modifica chi può rispondere",

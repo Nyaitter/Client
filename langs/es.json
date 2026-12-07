@@ -693,7 +693,6 @@
   "post.pin_failed": "La acción de fijar falló: {message}",
   "post.action_failed": "{action} falló.",
   "post.follow_update_failed": "No se pudo actualizar el estado de seguimiento.",
-  "post.hidden_toast": "Esta publicación ya no se mostrará.",
   "post.low_relevance_toast": "Calificada como baja relevancia. Aparecerá menos en las recomendaciones.",
   "post.rating_send_failed": "No se pudo enviar la calificación.",
   "post.reply_control_title": "Cambiar quién puede responder",
