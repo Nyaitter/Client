@@ -154,12 +154,21 @@
     background: none;
     border: none;
     color: var(--secondary-text-color);
-    padding: 0;
+    padding: 0.25rem;
     font-size: 0.9rem;
     display: flex;
     align-items: center;
-    gap: 0.5rem;
+    justify-content: center;
+    flex-shrink: 0;
     cursor: pointer;
+}
+
+/* ボタンはアイコンだけを包み、件数は隣の表示専用要素に置く。 */
+.post-action {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
 }
 
 /* 端末の表示倍率 0.8 を考慮し、指で押す要素は画面上24px以上を確保する。 */
@@ -179,6 +188,8 @@
     flex-shrink: 1;
     overflow: hidden;
     text-align: left;
+    font-size: 0.9rem;
+    color: var(--secondary-text-color);
     font-variant-numeric: tabular-nums;
 }
 
@@ -234,6 +245,10 @@
 
 .like-button.liked {
     color: var(--like-color);
+}
+
+.like-button.liked + .post-action-count {
+    color: var(--like-color);
     font-weight: bold; /* いいね済みの数字を太字に */
 }
 
@@ -246,6 +261,10 @@
 }
 
 .star-button.starred {
+    color: var(--star-color);
+}
+
+.star-button.starred + .post-action-count {
     color: var(--star-color);
     font-weight: bold; /* お気に入り済みの数字を太字に */
 }

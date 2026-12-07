@@ -936,7 +936,7 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
                         cachedPayload.replies.push(freshRaw);
                         setScreenDataCache(postDetailCacheKey, cachedPayload);
                     }
-                    const countSpan = mainPostEl?.querySelector('.reply-button span');
+                    const countSpan = mainPostEl?.querySelector('.reply-button')?.closest('.post-action')?.querySelector('.post-action-count');
                     if (countSpan) {
                         const current = getActionCount(countSpan);
                         if (Number.isInteger(current)) {

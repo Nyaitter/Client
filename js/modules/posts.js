@@ -1046,8 +1046,21 @@ export async function renderPost(post, author, options = {}) {
         const actionTargetPost = isSimpleRepost && post.reposted_post ? post.reposted_post : post;
 
         if (actionTargetPost) {
+            // ボタンはアイコンだけを持ち、件数はボタンの外の表示専用要素にする。
+            const createAction = (btn, icon) => {
+                btn.innerHTML = icon;
+                const wrap = document.createElement('span');
+                wrap.className = 'post-action';
+                const count = document.createElement('span');
+                count.className = 'post-action-count';
+                count.textContent = '---';
+                wrap.append(btn, count);
+                return { wrap, count };
+            };
+
             const replyBtn = document.createElement('button');
             replyBtn.className = 'reply-button nui-button-secondary';
+            replyBtn.setAttribute('aria-label', t('post.reply_generic'));
             const replyAuthor = actionTargetPost.author
                 || actionTargetPost.user
                 || displayAuthor;
@@ -1079,33 +1092,36 @@ export async function renderPost(post, author, options = {}) {
                 replyBtn.setAttribute('aria-disabled', 'true');
             }
 
-            replyBtn.innerHTML = `${ICONS.reply} <span class="post-action-count">---</span>`;
+            const replyAction = createAction(replyBtn, ICONS.reply);
 
             const likeBtn = document.createElement('button');
             likeBtn.className = `like-button nui-button-secondary ${isPostReactionActive(actionTargetPost, 'liked_by_me', 'like') ? 'liked' : ''}`;
-            likeBtn.innerHTML = `${ICONS.likes} <span class="post-action-count">---</span>`;
+            likeBtn.setAttribute('aria-label', t('nav.likes'));
+            const likeAction = createAction(likeBtn, ICONS.likes);
 
             const starBtn = document.createElement('button');
             starBtn.className = `star-button nui-button-secondary ${isPostReactionActive(actionTargetPost, 'starred_by_me', 'star') ? 'starred' : ''}`;
-            starBtn.innerHTML = `${ICONS.stars} <span class="post-action-count">---</span>`;
+            starBtn.setAttribute('aria-label', t('nav.stars'));
+            const starAction = createAction(starBtn, ICONS.stars);
 
             const repostBtn = document.createElement('button');
             repostBtn.className = 'repost-button nui-button-secondary';
-            repostBtn.innerHTML = `${ICONS.repost} <span class="post-action-count">---</span>`;
+            repostBtn.setAttribute('aria-label', t('post.repost'));
             repostBtn._nyaitterPost = actionTargetPost;
+            const repostAction = createAction(repostBtn, ICONS.repost);
 
             const impressionBtn = document.createElement('button');
             impressionBtn.className = 'impression-button nui-button-secondary';
             impressionBtn.title = t('post.average_engagement');
             impressionBtn.setAttribute('aria-label', t('post.average_engagement'));
-            impressionBtn.innerHTML = `${ICONS.impressions} <span class="post-action-count">---</span>`;
             impressionBtn._nyaitterPost = actionTargetPost;
+            const impressionAction = createAction(impressionBtn, ICONS.impressions);
 
             const useLegacyLayout = getCurrentUser()?.settings?.post_action_layout === 'legacy';
             if (useLegacyLayout) {
-                actionsDiv.append(replyBtn, likeBtn, starBtn, repostBtn);
+                actionsDiv.append(replyAction.wrap, likeAction.wrap, starAction.wrap, repostAction.wrap);
             } else {
-                actionsDiv.append(replyBtn, repostBtn, likeBtn, impressionBtn, starBtn);
+                actionsDiv.append(replyAction.wrap, repostAction.wrap, likeAction.wrap, impressionAction.wrap, starAction.wrap);
             }
 
             (async () => {
@@ -1116,11 +1132,11 @@ export async function renderPost(post, author, options = {}) {
                 const repostCount = actionTargetPost.repost_count ?? METRICS_FALLBACK;
                 const impressionCount = Math.round(Number(actionTargetPost.impression_count) || 0);
 
-                setActionCount(replyBtn.querySelector('span'), replyCount);
-                setActionCount(likeBtn.querySelector('span'), likeCount);
-                setActionCount(starBtn.querySelector('span'), starCount);
-                setActionCount(repostBtn.querySelector('span'), repostCount);
-                setActionCount(impressionBtn.querySelector('span'), impressionCount);
+                setActionCount(replyAction.count, replyCount);
+                setActionCount(likeAction.count, likeCount);
+                setActionCount(starAction.count, starCount);
+                setActionCount(repostAction.count, repostCount);
+                setActionCount(impressionAction.count, impressionCount);
             })();
         }
 
@@ -4227,7 +4243,7 @@ export function updateFollowButtonState(button, isFollowing, isLock = false) {
 }
 
 export function applyOptimisticPostToggle(button, postId, { activeClass, accountField }) {
-    const countSpan = button.querySelector('span:not(.icon)');
+    const countSpan = button.closest('.post-action')?.querySelector('.post-action-count') ?? null;
     const originalCount = getActionCount(countSpan);
     const wasActive = button.classList.contains(activeClass);
     const isActive = !wasActive;
@@ -4899,7 +4915,7 @@ export function applyRealtimePostMetrics(event) {
         }
         for (const [key, className] of Object.entries(REALTIME_METRIC_BUTTON_CLASSES)) {
             if (!(key in patch)) continue;
-            const span = element.querySelector(`.${className} .post-action-count`);
+            const span = element.querySelector(`.${className}`)?.closest('.post-action')?.querySelector('.post-action-count');
             if (!span) continue;
             const previousCount = getActionCount(span);
             setActionCount(span, patch[key]);

@@ -1747,7 +1747,7 @@
 /* アクション行のアイコンボタンは既存のコンパクト表示を維持する */
 [data-nyaitter-ui='nui'] .post-actions .nui-button-secondary {
     min-height: 0;
-    padding: 0;
+    padding: 0.25rem;
     border: 0;
     background: none;
     font-weight: inherit;

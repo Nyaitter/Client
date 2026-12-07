@@ -761,6 +761,7 @@ function handleGlobalClick(e) {
             target.closest('.post-poll-container') ||
             target.closest('.post-clamp-toggle') ||
             target.closest('.post-action-btn') ||
+            target.closest('.post-action') ||
             target.closest('.custom-emoji-btn') ||
             target.closest('.markdown-spoiler') ||
             target.closest('.deleted-post-container') ||
