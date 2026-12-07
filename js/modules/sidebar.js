@@ -512,7 +512,7 @@ export async function loadRightSidebar() {
                     <img ${rankAvatarAttributes(user)} src="${getUserIconUrl(user)}" class="user-icon" style="width:40px;height:40px;" alt="${escapeHTML(user.name)}'s icon">
                     <div>
                         <span>${getEmoji(escapeHTML(user.name))}</span>
-                        <small style="color:var(--secondary-text-color); display:block;">${getUserDisplayId(user)}</small>
+                        <small style="color:var(--secondary-text-color); display:block;">${escapeHTML(getUserDisplayId(user))}</small>
                     </div>
                 </a>
                 ${currentUser ? `<button class="follow-button-not-following" data-user-id="${user.id}">${t('nav.follow')}</button>` : ''}
@@ -888,7 +888,7 @@ export async function updateNavAndSidebars() {
             <img ${rankAvatarAttributes(user)} src="${getUserIconUrl(user)}" class="user-icon" alt="${escapeHTML(user.name)}'s icon">
             <div class="account-info">
                 <span class="name">${getEmoji(escapeHTML(user.name))}</span>
-                <span class="id">${getUserDisplayId(user)}</span>
+                <span class="id">${escapeHTML(getUserDisplayId(user))}</span>
             </div>
         </button>`
         : '';

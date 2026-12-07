@@ -572,7 +572,7 @@ export async function showProfileScreen(userId, subpage = 'posts', showScreenFn 
                     <img ${rankAvatarAttributes(user)} src="${getUserIconUrl(user)}" class="user-icon-large nui-avatar profile-hero-avatar" alt="${escapeHTML(user.name)}'s icon">
                     <div class="profile-info profile-hero-copy">
                         <div class="profile-identity"><h2>${getEmoji(escapeHTML(user.name))}</h2>
-                        <div class="user-id" title="Nyaitter ID">${getUserDisplayId(user)} <span class="user-relation-label" hidden></span></div></div>
+                        <div class="user-id" title="Nyaitter ID">${escapeHTML(getUserDisplayId(user))} <span class="user-relation-label" hidden></span></div></div>
                     </div>
                     <div id="profile-actions" class="profile-actions profile-hero-actions"></div>
                 </div>`;
@@ -644,7 +644,7 @@ export async function showProfileScreen(userId, subpage = 'posts', showScreenFn 
                         ${user.admin ? `<img src="icons/admin.png" class="admin-badge" title="NyaitterTeam">` : user.verify ? `<img src="icons/verify.png" class="verify-badge" title="${t('settings.verification.verified')}">` : ''}
                         ${user.is_imposter ? `<span class="imposter-badge" title="${t('profile.imposter_title')}">${t('post.imposter_badge')}</span>` : ''}
                     </h2>
-                    <div class="user-id" title="Nyaitter ID">${getUserDisplayId(user)} <span class="user-relation-label" hidden></span></div>
+                    <div class="user-id" title="Nyaitter ID">${escapeHTML(getUserDisplayId(user))} <span class="user-relation-label" hidden></span></div>
                     </div>
                     ${getGroupBadgesHtml(user, { maxCount: Infinity, all: true })}
                     <div class="user-me">${userMeHtml}</div>

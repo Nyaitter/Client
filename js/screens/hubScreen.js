@@ -204,12 +204,13 @@ function emojiCardHtml(set) {
 }
 
 function themePreviewHtml(colors, large = false) {
+    const safe = getSafeColorPalette('custom', colors || {});
     return `
         <div class="hub-theme-preview" ${large ? 'style="height:100%"' : ''}>
-            <div class="hub-theme-preview-bar" style="background:${escapeHTML(colors.primary_color)}"></div>
-            <div class="hub-theme-preview-body" style="background:${escapeHTML(colors.light_background_color)}">
-                <span class="hub-theme-preview-post" style="background:${escapeHTML(colors.primary_color)}; width:64px; height:26px; border-radius:9999px;"></span>
-                <span style="background:${escapeHTML(colors.light_surface_color)}; width:96px; height:26px; border-radius:6px; margin-left:8px;"></span>
+            <div class="hub-theme-preview-bar" style="background:${escapeHTML(safe.primary_color)}"></div>
+            <div class="hub-theme-preview-body" style="background:${escapeHTML(safe.light_background_color)}">
+                <span class="hub-theme-preview-post" style="background:${escapeHTML(safe.primary_color)}; width:64px; height:26px; border-radius:9999px;"></span>
+                <span style="background:${escapeHTML(safe.light_surface_color)}; width:96px; height:26px; border-radius:6px; margin-left:8px;"></span>
             </div>
         </div>`;
 }
@@ -224,7 +225,7 @@ function themeCardHtml(theme) {
             ${theme.summary ? `<p class="hub-card-summary">${escapeHTML(theme.summary)}</p>` : ''}
             ${metaHtml(theme)}
             <div class="hub-card-footer" style="justify-content: space-between;">
-                <span class="hub-theme-swatches">${THEME_COLOR_FIELDS.slice(0, 4).map(([key]) => `<span style="background:${escapeHTML(theme.colors[key])}"></span>`).join('')}</span>
+                <span class="hub-theme-swatches">${THEME_COLOR_FIELDS.slice(0, 4).map(([key]) => `<span style="background:${escapeHTML(getSafeColorPalette('custom', theme.colors || {})[key])}"></span>`).join('')}</span>
                 ${likeButtonHtml(theme, 'theme')}
             </div>
         </article>`;
@@ -484,7 +485,7 @@ function detailHtml() {
             <div class="hub-theme-colors nui-list nui-list--flush">
                 ${THEME_COLOR_FIELDS.map(([key, labelKey]) => `
                     <div class="hub-theme-color-row nui-list-item" data-nui="list-item">
-                        <span class="hub-theme-swatches"><span style="background:${escapeHTML(theme.colors[key])}"></span></span>
+                        <span class="hub-theme-swatches"><span style="background:${escapeHTML(getSafeColorPalette('custom', theme.colors || {})[key])}"></span></span>
                         <span>${t(labelKey)}</span>
                         <code>${escapeHTML(theme.colors[key])}</code>
                     </div>`).join('')}
