@@ -25,11 +25,12 @@ const keyFor = (kind, id) => `${kind}:${id}`;
 // 取得時にトラックへ付け、送信パラメータ側で maxBitrate 等を決める目印にする。
 const isScreenTrack = track => track?.kind === 'video' && (track.contentHint === 'detail' || track.contentHint === 'text');
 const QUALITY_PROFILES = {
-    low: { label: 'Low', audio: 32000, video: 500000, screen: 1000000, framerate: 20 },
-    middle: { label: 'Middle', audio: 64000, video: 1500000, screen: 2500000, framerate: 30 },
-    high: { label: 'High', audio: 96000, video: 3000000, screen: 4000000, framerate: 30 },
+    low: { audio: 32000, video: 500000, screen: 1000000, framerate: 20 },
+    middle: { audio: 64000, video: 1500000, screen: 2500000, framerate: 30 },
+    high: { audio: 96000, video: 3000000, screen: 4000000, framerate: 30 },
 };
 const qualityProfile = current => QUALITY_PROFILES[current?.quality] || QUALITY_PROFILES.middle;
+const qualityLabel = level => t(`callview.quality_${QUALITY_PROFILES[level] ? level : 'middle'}`);
 function tuneSender(sender, current, videoBitrateCap = Infinity) {
     const track = sender?.track;
     if (!track || typeof sender.getParameters !== 'function' || typeof sender.setParameters !== 'function') return;
@@ -152,12 +153,15 @@ function send(record, type, data = {}) {
     socket.send(JSON.stringify({ type, kind: record.session?.kind, id: record.session?.id, ...data }));
 }
 
-function status(message) {
+function status(record, message) {
     if (message) console.log(message);
-    for (const record of calls.values()) {
-        const element = record.panel?.querySelector('[data-call-status]');
-        if (element) element.textContent = message || (record.session?.waitingForOther ? t('call.waiting_for_other') : '');
-    }
+    const element = record?.panel?.querySelector('[data-call-status]');
+    if (element) element.textContent = message || (record.session?.waitingForOther ? t('call.waiting_for_other') : '');
+}
+
+function setJoinRetryVisible(record, visible) {
+    const retry = record?.panel?.querySelector('[data-call-join-retry]');
+    if (retry) retry.hidden = !visible;
 }
 
 function updateWaitingForOther(record) {
@@ -229,7 +233,7 @@ async function hostModerate(record, userId, action) {
     if (action === 'kick' && !globalThis.confirm(t('call.kick_confirm'))) return;
     try {
         send(record, 'call:moderate', { target: userId, action });
-    } catch (error) { status(error.message); }
+    } catch (error) { status(record, error.message); }
 }
 
 // 参加者への操作はシートに集約する。ホバーや右クリックには依存しない。
@@ -337,6 +341,7 @@ function createPanel(record) {
                     for (const track of localTracks(session, 'audio')) track.enabled = !prefs.muted;
                     if (prefs.muted) stopLocalTranscription(session); else startLocalTranscription(record, session);
                     sendState(record);
+                    syncDeviceInputs(record, session);
                 }
                 panel.querySelectorAll(`[data-panel-id="${CSS.escape(panelId)}"] [data-person-action="mute"]`).forEach(button => button.classList.toggle('is-active', prefs.muted));
                 rerenderRoster(record);
@@ -369,16 +374,16 @@ function createPanel(record) {
         if (!action) return;
         void perform(record, action).catch(error => {
             if (action === 'share') console.error(error);
-            else status(error.message);
+            else status(record, error.message);
         });
     });
     panel.addEventListener('change', event => {
         if (event.target.matches('[data-call-device]')) {
             const kind = event.target.dataset.callDevice;
-            void updateDevices(record, { [kind]: event.target.checked }).catch(error => status(error.message));
+            void updateDevices(record, { [kind]: event.target.checked }).catch(error => status(record, error.message));
         }
         if (event.target.matches('[data-call-input-select]')) {
-            void switchInputDevice(record, event.target.dataset.callInputSelect, event.target.value).catch(error => status(error.message));
+            void switchInputDevice(record, event.target.dataset.callInputSelect, event.target.value).catch(error => status(record, error.message));
         }
         if (event.target.matches('[data-person-volume]')) {
             const id = event.target.closest('[data-panel-id], [data-user-id]')?.dataset.panelId || event.target.closest('[data-user-id]')?.dataset.userId;
@@ -407,7 +412,7 @@ function createPanel(record) {
         event.preventDefault();
         const input = event.target.elements.message;
         try { send(record, 'call:chat', { text: input.value }); input.value = ''; }
-        catch (error) { status(error.message); }
+        catch (error) { status(record, error.message); }
     });
     return panel;
 }
@@ -427,7 +432,7 @@ export async function openCall(kind, id, options = {}) {
     if (existing) {
         showPanel(existing);
         if (options.autoJoin && kind === 'dm' && !existing.session?.joined && !existing.session?.guest) {
-            void perform(existing, 'join').catch(error => status(error.message));
+            void perform(existing, 'join').catch(error => status(existing, error.message));
         }
         return;
     }
@@ -529,22 +534,22 @@ export async function openCall(kind, id, options = {}) {
             if (record.session !== guestSession) return;
             if (info.stage?.status === 'scheduled') { guestSession.watching = true; send(record, 'call:watch'); }
             else if (info.stage?.status === 'live') return perform(record, 'join');
-        }).catch(error => { if (record.session?.guestId === guestId) status(error.message); });
+        }).catch(error => { if (record.session?.guestId === guestId) status(record, error.message); });
     } else if (kind === 'stage' && info.stage?.status === 'scheduled' && role === 'audience') {
         void waitForRealtimeOpen().then(() => {
             if (record.session !== session) return;
             session.watching = true;
             send(record, 'call:watch');
-        }).catch(error => status(error.message));
+        }).catch(error => status(record, error.message));
     }
     if (info.stage?.status === 'ended') {
         node.querySelector('[data-call-action="join"]')?.setAttribute('disabled', '');
-        status(t('call.stage_ended'));
+        status(record, t('call.stage_ended'));
     } else if (!guestId && info.stage?.status === 'live' && role === 'audience') {
-        void perform(record, 'join').catch(error => status(error.message));
+        void perform(record, 'join').catch(error => status(record, error.message));
     }
     if (options.autoJoin && kind === 'dm' && !guestId && !session.joined) {
-        void perform(record, 'join').catch(error => status(error.message));
+        void perform(record, 'join').catch(error => status(record, error.message));
     }
 }
 
@@ -612,10 +617,10 @@ async function switchInputDevice(record, kind, deviceId) {
         if (kind === 'audio') { stopLocalTranscription(current); startLocalTranscription(record, current); }
         current.refreshLocalPreview?.();
         if (current.joined) sendState(record);
-        status('');
+        status(record, '');
     } catch (error) {
         for (const track of replacement?.getTracks() || []) if (!localTracks(current).includes(track)) track.stop();
-        status(t('call.device_change_failed', { message: error.message }));
+        status(record, t('call.device_change_failed', { message: error.message }));
     }
     if (record.session === current) {
         syncDeviceInputs(record, current);
@@ -631,7 +636,7 @@ function applyQuality(record, level) {
         tunePeerSenders(peer, current);
     }
     const output = record.panel?.querySelector('[data-call-quality-value]');
-    if (output) output.textContent = qualityProfile(current).label;
+    if (output) output.textContent = qualityLabel(current.quality);
 }
 
 function setSettingsOpen(record, open) {
@@ -644,7 +649,7 @@ function setSettingsOpen(record, open) {
         const slider = modal.querySelector('[data-call-quality]');
         if (slider) slider.value = String(['low', 'middle', 'high'].indexOf(level));
         const output = modal.querySelector('[data-call-quality-value]');
-        if (output) output.textContent = qualityProfile(record.session).label;
+        if (output) output.textContent = qualityLabel(level);
         void refreshDeviceOptions(record);
         slider?.focus();
     } else {
@@ -666,12 +671,18 @@ async function updateDevices(record, requested) {
     for (const kind of ['audio', 'video']) {
         const track = localTracks(current).find(t => t.kind === kind);
         if (!wanted(kind) && track) {
+            // マイクのオフは機器の停止ではなくミュートにする（トラックと送信は残し、無効化だけする）。
+            if (kind === 'audio') {
+                for (const audioTrack of localTracks(current, 'audio')) audioTrack.enabled = false;
+                stopLocalTranscription(current);
+                (current.preferences[String(current.localUserId)] ||= {}).muted = true;
+                continue;
+            }
             for (const peer of current.peers.values()) {
                 const sender = peer.pc.getSenders().find(s => s.track === track);
                 if (sender) peer.pc.removeTrack(sender);
             }
             track.stop(); current.local.removeTrack(track);
-            if (kind === 'audio') stopLocalTranscription(current);
         }
     }
     try {
@@ -690,15 +701,18 @@ async function updateDevices(record, requested) {
                 for (const peer of current.peers.values()) peer.pc.addTrack(track, current.local);
             }
         }
-        status('');
+        if (wanted('audio') && !current.forceMuted) {
+            for (const audioTrack of localTracks(current, 'audio')) audioTrack.enabled = true;
+        }
+        status(record, '');
     } catch (error) {
         console.error('[calls] device capture failed', error);
-        status(t('call.device_unusable', { message: error.message }));
+        status(record, t('call.device_unusable', { message: error.message }));
     }
     if (record.session !== current) return;
     syncDeviceInputs(record, current);
     void refreshDeviceOptions(record);
-    if (wanted('audio') && current.preferences[String(current.localUserId)]) current.preferences[String(current.localUserId)].muted = false;
+    if (wanted('audio') && hasActiveMicrophone(current)) (current.preferences[String(current.localUserId)] ||= {}).muted = false;
     const localVideo = current.localTile?.querySelector('video');
     current.localFrameReady = Boolean(localVideo?.videoWidth && localVideo?.videoHeight);
     placeLocalTiles(record, current);
@@ -748,7 +762,7 @@ async function rejoinRecord(record) {
         try { send(record, 'call:screen', { active: true, stream_id: session.screen.id, track_id: session.screen.getVideoTracks()[0]?.id }); } catch (_) {}
     }
     sendState(record);
-    status('');
+    status(record, '');
 }
 
 function startLocalTranscription(record, current) {
@@ -764,13 +778,13 @@ function startLocalTranscription(record, current) {
         for (let i = event.resultIndex; i < event.results.length; i++) {
             if (!event.results[i].isFinal) continue;
             try { send(record, 'call:transcript', { text: event.results[i][0].transcript.slice(0, 2000) }); }
-            catch (error) { status(error.message); }
+            catch (error) { status(record, error.message); }
         }
     };
     recognition.onerror = () => {
         if (current.recognition !== recognition) return;
         current.recognition = null;
-        status(t('call.transcribe_start_failed'));
+        status(record, t('call.transcribe_start_failed'));
     };
     recognition.onend = () => {
         if (current.recognition !== recognition) return;
@@ -943,7 +957,7 @@ function createPeer(record, userId) {
             await pc.setLocalDescription();
             tunePeerSenders(peer, current);
             if (record.session === current && current.joined) send(record, 'call:signal', { to: userId, data: { description: pc.localDescription.toJSON() } });
-        } catch (error) { if (record.session === current) status(t('call.connect_failed', { message: error.message })); }
+        } catch (error) { if (record.session === current) status(record, t('call.connect_failed', { message: error.message })); }
         finally { peer.makingOffer = false; }
     };
     pc.ontrack = event => {
@@ -973,7 +987,7 @@ function createPeer(record, userId) {
             remote.tile.append(video);
             current.streams.set(streamKey, remote);
             placeVideoInCard(record, remote, current);
-            void video.play().catch(() => { if (record.session === current) { record.panel.querySelector('[data-call-action="play"]').hidden = false; status(t('call.play_audio_hint')); } });
+            void video.play().catch(() => { if (record.session === current) { record.panel.querySelector('[data-call-action="play"]').hidden = false; status(record, t('call.play_audio_hint')); } });
         }
         const video = remote.tile.querySelector('video');
     const pref = current.preferences[String(remote.userId)] || {};
@@ -1078,7 +1092,7 @@ function createPeer(record, userId) {
             clearIceRestart();
             void adaptPeerSenders(peer, current);
         } else if (state === 'failed') {
-            status(t('call.media_connect_failed'));
+            status(record, t('call.media_connect_failed'));
             scheduleIceRestart('failed');
         } else if (state === 'disconnected') {
             scheduleIceRestart('disconnected');
@@ -1161,7 +1175,7 @@ function applyRoster(record, roster) {
         for (const id of [...current.peers.keys()]) closePeer(record, id);
         current.localFrameReady = false;
         current.refreshLocalPreview?.();
-        status(mine.role === 'audience' ? t('call.role_audience') : t('call.role_speaker'));
+        status(record, mine.role === 'audience' ? t('call.role_audience') : t('call.role_speaker'));
     }
     // Enforce host force-actions even when they arrive through the roster alone
     // (e.g. reconnect): the local capture tracks must actually stop/disable.
@@ -1199,8 +1213,6 @@ function applyRoster(record, roster) {
     renderTranscripts(record);
     const deviceControls = panel.querySelector('[data-call-device-controls]');
     if (deviceControls) deviceControls.hidden = current.role === 'audience';
-    const prejoinSelectors = panel.querySelector('[data-call-prejoin-selectors]');
-    if (prejoinSelectors) prejoinSelectors.hidden = current.role === 'audience';
     const settingsDevices = panel.querySelector('[data-call-settings-devices]');
     if (settingsDevices) settingsDevices.hidden = current.role === 'audience';
     const localTile = current.localTile;
@@ -1327,10 +1339,13 @@ function handleScreenShare(record, event) {
 export function handleCallEvent(event) {
     if (!event.type.startsWith('call:')) return false;
     if (event.type === 'call:error') {
-        for (const record of calls.values()) {
-            if (record.pending && record.pending.id === event.request_id) { record.pending.reject(new Error(event.message)); record.pending = null; }
+        let target = null;
+        for (const candidate of calls.values()) {
+            if (candidate.pending && candidate.pending.id === event.request_id) { target = candidate; candidate.pending.reject(new Error(event.message)); candidate.pending = null; }
         }
-        status(event.message); return true;
+        if (!target && calls.size === 1) target = [...calls.values()][0];
+        if (target) status(target, event.message);
+        return true;
     }
     const record = calls.get(event.room);
     if (!record) return true;
@@ -1339,8 +1354,8 @@ export function handleCallEvent(event) {
     if (event.type === 'call:stage') {
         if (event.status === 'live') {
             panel.querySelector('[data-call-waiting]')?.remove();
-            status('');
-            if (!session.joined) void perform(record, 'join').catch(error => status(error.message));
+            status(record, '');
+            if (!session.joined) void perform(record, 'join').catch(error => status(record, error.message));
         } else if (event.status === 'ended') {
             leaveCall(record);
             void showAppAlert(t('call.stage_ended'));
@@ -1359,7 +1374,8 @@ export function handleCallEvent(event) {
         record.window.controls.querySelector('[data-window-action="close"]').title = t('call.close_leave');
         for (const section of panel.querySelectorAll('[data-call-in-session]')) section.hidden = false;
         for (const element of panel.querySelectorAll('[data-call-chat] input, [data-call-chat] button')) element.disabled = Boolean(session.guest);
-        applyRoster(record, event.roster); status('');
+        setJoinRetryVisible(record, false);
+        applyRoster(record, event.roster); status(record, '');
     } else if (event.type === 'call:roster') applyRoster(record, event.roster);
     else if (event.type === 'call:moderated') {
         if (event.action === 'mute') {
@@ -1398,11 +1414,11 @@ export function handleCallEvent(event) {
         }
         const messages = { chat: t('call.host_chat_disabled'), mute: t('call.host_muted'), camera: t('call.host_camera_off_msg'), pin: t('call.host_pinned'), promote: t('call.host_promoted'), demote: t('call.host_demoted') };
         const released = { chat: t('call.host_chat_released'), mute: t('call.host_mute_released'), camera: t('call.host_camera_released') };
-        status((event.value === false && released[event.action]) || messages[event.action] || t('call.host_settings_changed'));
+        status(record, (event.value === false && released[event.action]) || messages[event.action] || t('call.host_settings_changed'));
     }
     else if (event.type === 'call:kicked') { const message = event.message; leaveCall(record); void showAppAlert(message); }
     else if (event.type === 'call:screen') handleScreenShare(record, event);
-    else if (event.type === 'call:signal') void signal(record, event).catch(error => status(t('call.signal_error', { message: error.message })));
+    else if (event.type === 'call:signal') void signal(record, event).catch(error => status(record, t('call.signal_error', { message: error.message })));
     else if (event.type === 'call:chat') appendMessage(record, event);
     else if (event.type === 'call:transcript') appendTranscript(record, event);
     else if (event.type === 'call:ended') { const message = event.message; leaveCall(record); void showAppAlert(message); }
@@ -1436,6 +1452,7 @@ function stopSharing(record, notify = true) {
 async function perform(record, action) {
     const session = record.session;
     const panel = record.panel;
+    if (action === 'join-retry') action = 'join';
     if (action === 'leave' || action === 'cancel') { leaveCall(record); return; }
     if (action === 'settings') { setSettingsOpen(record, true); return; }
     if (action === 'close-settings') { setSettingsOpen(record, false); return; }
@@ -1484,7 +1501,9 @@ async function perform(record, action) {
         if (record.pending || current.joined) return;
         const button = panel.querySelector('[data-call-action="join"]');
         if (button) button.disabled = true;
+        setJoinRetryVisible(record, false);
         try { await requestJoin(record); }
+        catch (error) { status(record, error.message); setJoinRetryVisible(record, true); }
         finally { if (button?.isConnected) button.disabled = false; }
     } else if (action === 'share' && current.joined && current.role !== 'audience') {
         if (current.screen) { stopSharing(record); return; }
@@ -1602,7 +1621,7 @@ export function callConnectionInterrupted() {
         if (record.pending) { record.pending.reject(new Error(t('call.disconnected'))); record.pending = null; }
         if (session.joined || session.watching) {
             session.reconnecting = true;
-            status(t('call.reconnecting'));
+            status(record, t('call.reconnecting'));
         }
     }
 }
@@ -1612,7 +1631,7 @@ export function callConnectionRestored() {
         const session = record.session;
         if (!session?.reconnecting) continue;
         session.reconnecting = false;
-        void rejoinRecord(record).catch(() => { if (record.session === session) status(t('call.disconnected')); });
+        void rejoinRecord(record).catch(() => { if (record.session === session) status(record, t('call.disconnected')); });
     }
 }
 

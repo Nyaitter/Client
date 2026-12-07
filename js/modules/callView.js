@@ -14,18 +14,17 @@ const avatar = (person, extra = '') => {
 const tool = (action, icon, label, attributes = '') => `<button type="button" class="call-tool-button" data-call-action="${action}" title="${label}" aria-label="${label}" ${attributes}>${icon}<span>${label}</span></button>`;
 const device = (kind, label, icon, enabled) => `<label class="call-device-toggle" title="${label}"><input type="checkbox" aria-label="${label}" data-call-device="${kind}" ${enabled ? '' : 'disabled'}>${icon}<span class="call-device-label">${label}</span><span class="call-device-state" aria-hidden="true" data-on="${t('callview.device_on')}" data-off="${t('callview.device_off')}"></span></label>`;
 const inputSelect = (kind, label) => `<label class="call-device-select"><span>${label}</span><select data-call-input-select="${kind}" aria-label="${t('callview.select_label', { label })}"></select></label>`;
-const settingsModal = (canCapture, audience, suffix = '') => `<div class="call-settings-modal" data-call-settings hidden role="dialog" aria-modal="true" aria-labelledby="call-settings-title${suffix}">
+const settingsModal = (audience, suffix = '') => `<div class="call-settings-modal" data-call-settings hidden role="dialog" aria-modal="true" aria-labelledby="call-settings-title${suffix}">
     <div class="call-settings-card">
         <header class="call-settings-header"><h3 id="call-settings-title${suffix}">${t('callview.settings_title')}</h3><button type="button" class="call-settings-close" data-call-action="close-settings" aria-label="${t('common.close')}">${ICONS.close}</button></header>
         <div class="call-settings-body">
             <section class="call-settings-section">
-                <div class="call-settings-row"><span>${t('callview.quality')}</span><output data-call-quality-value>Middle</output></div>
+                <div class="call-settings-row"><span>${t('callview.quality')}</span><output data-call-quality-value>${t('callview.quality_middle')}</output></div>
                 <input class="call-quality-range" type="range" min="0" max="2" step="1" value="1" data-call-quality aria-label="${t('callview.quality_label')}">
-                <div class="call-quality-ticks" aria-hidden="true"><span>Low</span><span>Middle</span><span>High</span></div>
+                <div class="call-quality-ticks" aria-hidden="true"><span>${t('callview.quality_low')}</span><span>${t('callview.quality_middle')}</span><span>${t('callview.quality_high')}</span></div>
             </section>
             <section class="call-settings-section" data-call-settings-devices ${audience ? 'hidden' : ''}>
                 <h4>${t('callview.devices_heading')}</h4>
-                <div class="call-device-controls">${device('audio', t('call.device_microphone'), ICONS.microphone, canCapture)}${device('video', t('call.device_camera'), ICONS.camera, canCapture)}</div>
                 <div class="call-device-selectors">${inputSelect('audio', t('call.device_microphone'))}${inputSelect('video', t('call.device_camera'))}</div>
             </section>
         </div>
@@ -83,12 +82,12 @@ export function callMarkup(kind, info, user, canCapture, uid = '') {
         </header>
         <div class="call-panel-body">
             <p class="call-status" data-call-status role="status" aria-live="polite"></p>
+            <div class="call-join-retry" data-call-join-retry hidden><button type="button" class="settings-secondary-button nui-button-secondary" data-call-action="join-retry">${t('common.retry')}</button></div>
             <div class="call-media-parking" data-call-media-parking aria-hidden="true" style="position:absolute;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none"></div>
             ${waiting ? `<section class="call-waiting" data-call-waiting><h3>${t('callview.waiting_title')}</h3><button type="button" class="settings-secondary-button nui-button-secondary" data-call-action="cancel">${t('common.cancel')}</button></section>` : `<div class="call-prejoin" data-call-prejoin ${liveListener ? 'hidden' : ''}>
                 <div class="call-prejoin-preview"><div class="call-media-tile call-local-tile" data-local-tile><div class="call-preview-placeholder">${avatar(user, 'call-avatar-large')}</div><video data-local-preview autoplay muted playsinline></video></div></div>
                 <div class="call-prejoin-devices">
                     <div class="call-device-controls" data-call-device-controls ${audience ? 'hidden' : ''}>${device('audio', t('call.device_microphone'), ICONS.microphone, canCapture)}${device('video', t('call.device_camera'), ICONS.camera, canCapture)}</div>
-                    <div class="call-device-selectors" data-call-prejoin-selectors ${audience ? 'hidden' : ''}>${inputSelect('audio', t('call.device_microphone'))}${inputSelect('video', t('call.device_camera'))}</div>
                 </div>
                 <div class="call-prejoin-actions"><button type="button" class="settings-primary-button nui-button" data-call-action="join">${t('group.join_button')}</button><button type="button" class="settings-secondary-button nui-button-secondary" data-call-action="cancel">${t('common.cancel')}</button><button type="button" class="call-prejoin-settings" data-call-action="settings" title="${t('nav.settings')}" aria-label="${t('callview.settings_title')}">${ICONS.settings}<span>${t('nav.settings')}</span></button></div>
             </div>`}
@@ -99,7 +98,7 @@ export function callMarkup(kind, info, user, canCapture, uid = '') {
                 </section>
             </div>
         </div>
-        <footer class="call-panel-footer" data-call-in-session hidden><div class="call-footer-devices" data-call-device-target></div><div class="call-tools" data-call-publisher-tools hidden>${tool('share', ICONS.screenShare, t('callview.share_screen_label'), 'aria-pressed="false" hidden')}</div><div class="call-footer-actions">${tool('transcribe', ICONS.captions, t('call.action_transcribe_show'), 'aria-pressed="false"')}${tool('play', ICONS.phone, t('callview.tool_play_audio'), 'hidden')}${tool('chat', ICONS.dm, isStage ? t('call.action_comment') : t('call.action_chat'), 'aria-pressed="true"')}<button type="button" class="call-leave-button" data-call-action="leave" title="${t('callview.leave')}">${ICONS.phoneEnd}<span>${t('callview.leave')}</span></button>${isStage && info.role === 'host' && !info.guest ? `<button type="button" class="call-leave-button call-end-stage-button" data-call-action="end-stage" title="${t('callview.end_stage')}" aria-label="${t('callview.end_stage')}">${ICONS.phoneEnd}<span>${t('callview.end_stage')}</span></button>` : ''}</div><div class="call-footer-utility">${isStage && info.role === 'host' ? tool('manage-stage', ICONS.sliders, t('callview.manage_stage')) : ''}${tool('settings', ICONS.settings, t('nav.settings'))}</div></footer>
+        <footer class="call-panel-footer" data-call-in-session hidden><div class="call-footer-devices" data-call-device-target></div><div class="call-tools" data-call-publisher-tools hidden>${tool('share', ICONS.screenShare, t('callview.share_screen_label'), 'aria-pressed="false" hidden')}</div><div class="call-footer-actions">${tool('transcribe', ICONS.captions, t('call.action_transcribe_show'), 'aria-pressed="false"')}${tool('play', ICONS.phone, t('callview.tool_play_audio'), 'hidden')}${tool('chat', ICONS.dm, isStage ? t('call.action_comment') : t('call.action_chat'), 'aria-pressed="true"')}<button type="button" class="call-leave-button" data-call-action="leave" title="${t('callview.leave')}">${ICONS.exit}<span>${t('callview.leave')}</span></button>${isStage && info.role === 'host' && !info.guest ? `<button type="button" class="call-leave-button call-end-stage-button" data-call-action="end-stage" title="${t('callview.end_stage')}" aria-label="${t('callview.end_stage')}">${ICONS.phoneEnd}<span>${t('callview.end_stage')}</span></button>` : ''}</div><div class="call-footer-utility">${isStage && info.role === 'host' ? tool('manage-stage', ICONS.sliders, t('callview.manage_stage')) : ''}${tool('settings', ICONS.settings, t('nav.settings'))}</div></footer>
         <div class="call-person-sheet" data-call-person-sheet hidden role="dialog" aria-modal="true" aria-labelledby="call-person-sheet-title${suffix}">
             <div class="call-sheet-backdrop" data-sheet-close></div>
             <div class="call-sheet-card">
@@ -107,7 +106,7 @@ export function callMarkup(kind, info, user, canCapture, uid = '') {
                 <div class="call-sheet-body" data-sheet-body></div>
             </div>
         </div>
-        ${settingsModal(canCapture, audience, suffix)}`;
+        ${settingsModal(audience, suffix)}`;
 }
 
 export function renderParticipants(panel, roster, kind, userId, screenShares = new Map(), isHost = false, preferences = {}) {
