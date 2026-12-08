@@ -116,24 +116,6 @@ function sendRealtimeJson(payload) {
     }
 }
 
-let spacesScreenModulePromise = null;
-function loadSpacesScreenModule() {
-    if (!spacesScreenModulePromise) {
-        spacesScreenModulePromise = import('../screens/spacesScreen.js');
-    }
-    return spacesScreenModulePromise;
-}
-
-export function subscribeRealtimeSpace(spaceId) {
-    if (!spaceId) return false;
-    return sendRealtimeJson({ type: 'space:subscribe', spaceId: String(spaceId) });
-}
-
-export function unsubscribeRealtimeSpace(spaceId) {
-    if (!spaceId) return;
-    sendRealtimeJson({ type: 'space:unsubscribe', spaceId: String(spaceId) });
-}
-
 export function setRealtimeTimelineStream(stream) {
     const next = stream || null;
     if (desiredTimelineStream === next) return;
@@ -437,13 +419,6 @@ export function handleRealtimeEvent(event) {
         queueRealtimeTimelineUpdate(stream, postId, Number(event.author_id));
         void loadTimelineScreenModule()
             .then((module) => module.handleRealtimeTimelinePost?.(stream, postId))
-            .catch(() => {});
-        return;
-    }
-
-    if (event.type === 'space_message' || event.type === 'space_message_deleted' || event.type === 'space_deleted' || event.type === 'space_member_left' || event.type === 'space_member_joined') {
-        void loadSpacesScreenModule()
-            .then((module) => module.handleRealtimeSpaceEvent?.(event))
             .catch(() => {});
         return;
     }
