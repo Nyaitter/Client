@@ -810,7 +810,7 @@ function handleGlobalClick(e) {
             if (notification.type === 'dm_call' || notification.type === 'group_call') {
                 const dmId = notification.target?.kind === 'dm' ? notification.target.id : null;
                 if (dmId != null) {
-                    void openCall('dm', dmId, { requireActive: true }).catch(error => showAppAlert(error.message));
+                    void openCall('dm', dmId, { requireActive: true, autoJoin: true }).catch(error => showAppAlert(error.message));
                     return;
                 }
             }
