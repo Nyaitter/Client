@@ -1,10 +1,10 @@
 {
   "files": {
-    "dist/nyaitter.js": "c6ab06cdc41df83a57d9eccb69a1d763d1a365bc4ed91e885f9456ef23186ad6"
+    "dist/nyaitter.js": "a19780df2d6e6b2bbc98f4451b8acdbe9f1014f79e8b133856bc6da12af34264"
   },
   "libraries": {},
   "sizes": {
-    "dist/nyaitter.js": 46014
+    "dist/nyaitter.js": 46346
   },
   "externals": {}
 }
