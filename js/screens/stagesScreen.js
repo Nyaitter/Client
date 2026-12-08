@@ -252,8 +252,8 @@ async function showDetail(id, container, context) {
     let membership = null;
     if (getCurrentUser() && !isHost) {
         try {
-            const spaceData = await globalThis.NyaitterClientInstance.spaces.get(id);
-            membership = spaceData?.space?.membership || null;
+            const membershipData = await globalThis.NyaitterClientInstance.calls.getStageMembership(id);
+            membership = membershipData?.space?.membership || null;
         } catch { membership = null; }
         if (context.signal.aborted) return;
     }
@@ -289,7 +289,7 @@ async function showDetail(id, container, context) {
         if (!await showAppConfirm(t('stage.leave_confirm'))) return;
         leaveButton.disabled = true;
         try {
-            await globalThis.NyaitterClientInstance.spaces.leave(id);
+            await globalThis.NyaitterClientInstance.calls.leaveStage(id);
             if (!context.signal.aborted) window.location.hash = '#stages';
         } catch (error) { report(error); if (leaveButton.isConnected) leaveButton.disabled = false; }
     };

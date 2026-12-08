@@ -120,7 +120,7 @@ function bindStageManage(root, stage, stageId, { signal, onUpdated } = {}) {
             busy = true;
             visibilitySubmit.disabled = true;
             try {
-                const data = await globalThis.NyaitterClientInstance.spaces.update(stageId, {
+                const data = await globalThis.NyaitterClientInstance.calls.updateStageVisibility(stageId, {
                     visibility: visibilitySelect.value,
                     groupId: visibilitySelect.value === 'group' ? groupSelect.value : null,
                 });
