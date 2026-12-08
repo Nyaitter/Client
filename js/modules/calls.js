@@ -3,6 +3,8 @@ import {
     openCall as openCallCore,
     handleCallEvent,
     leaveCall,
+    backgroundCall,
+    foregroundCall,
     callConnectionClosed,
     callConnectionInterrupted,
     callConnectionRestored,
@@ -37,9 +39,10 @@ export async function mountCallScreen(kind, id, container, context) {
     const cleanup = () => {
         if (mountedKey !== key) return;
         mountedKey = null;
-        leaveCall();
+        backgroundCall(kind, id);
     };
     context?.signal?.addEventListener('abort', cleanup, { once: true });
     const autoJoin = pendingAutoJoin.delete(key);
     await openCallCore(kind, id, autoJoin ? { autoJoin: true } : {});
+    foregroundCall(kind, id);
 }

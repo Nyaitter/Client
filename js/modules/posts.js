@@ -162,6 +162,15 @@ function handlePostModalKeydown(event) {
     }
 }
 
+const POST_CREATE_TIMEOUT_MS = 30000;
+const UPLOAD_PREPARE_TIMEOUT_MS = 30000;
+
+// アップロード本体の制限時間。細い回線でも送れるよう、ファイルサイズに応じて伸ばす。
+function uploadPartTimeoutMs(file) {
+    const size = Number(file?.size) || 0;
+    return 60000 + Math.ceil(size / (100 * 1024)) * 1000;
+}
+
 export async function uploadFileViaEdgeFunction(file, { asUserId = null, replaceId = null } = {}) {
     const normalizedAsUserId = Number(asUserId);
     let prepareData = null;
@@ -173,8 +182,9 @@ export async function uploadFileViaEdgeFunction(file, { asUserId = null, replace
             ...(Number.isInteger(normalizedAsUserId) && normalizedAsUserId > 0
                 ? { asUserId: normalizedAsUserId }
                 : {}),
-        });
+        }, { signal: AbortSignal.timeout(UPLOAD_PREPARE_TIMEOUT_MS) });
     } catch (prepareError) {
+        if (prepareError?.name === 'AbortError' || prepareError?.name === 'TimeoutError') throw prepareError;
         throw new Error(t('post.upload_prepare_failed', { message: prepareError.message }));
     }
 
@@ -186,6 +196,7 @@ export async function uploadFileViaEdgeFunction(file, { asUserId = null, replace
     const response = await globalThis.NyaitterClientInstance.uploads.uploadPartResponse(uploadId, file, {
         contentType: file.type || 'application/octet-stream',
         asUserId: normalizedAsUserId,
+        signal: AbortSignal.timeout(uploadPartTimeoutMs(file)),
     });
     const responseData = await response.json().catch(() => ({}));
     if (!response.ok || responseData.error) {
@@ -2673,6 +2684,7 @@ export function openCreatePollModal(container, pollId = null) {
 }
 
 export function handleCtrlEnter(e) {
+    if (e.isComposing || e.keyCode === 229) return;
     if (e.ctrlKey && e.key === 'Enter') {
         e.target
             .closest('.post-form')
@@ -3910,6 +3922,14 @@ async function insertOwnPostAtTimelineTop(content, postingAccountId, toastEntry 
     }
 }
 
+function createPostNonce() {
+    if (typeof crypto?.randomUUID === 'function') return crypto.randomUUID();
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+        const r = (Math.random() * 16) | 0;
+        return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
+    });
+}
+
 export async function handlePostSubmit(container, onPostSuccess = null) {
     if (!getCurrentUser()) return showAppAlert(t('common.login_required'));
     const postingAccountId = getPostingAccountId(container);
@@ -3937,6 +3957,7 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
 
     let attachmentsData = [];
     let uploadedFileKeys = [];
+    let createAttempted = false;
 
     try {
         for (const file of getSelectedFiles()) {
@@ -3970,7 +3991,7 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
         }
 
         const quoteTargetId = getQuotingPost()?.id || null;
-        const newPost = await globalThis.NyaitterClientInstance.posts.create({
+        const createParams = {
             content,
             replyToId: getReplyingTo()?.id || null,
             quoteId: quoteTargetId,
@@ -3984,6 +4005,19 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
             groupAnnouncement: groupAnnouncementActive,
             replyControl: getPostingReplyControl(container),
             postAsUserId: postingAccountId,
+        };
+        // 同じ内容の再送では同じ nonce を使い、受理状態が不明なまま再送しても二重投稿にしない。
+        const submitSignature = JSON.stringify(createParams);
+        if (container._submitNonce && container._submitSignature === submitSignature) {
+            createParams.clientNonce = container._submitNonce;
+        } else {
+            createParams.clientNonce = createPostNonce();
+            container._submitNonce = createParams.clientNonce;
+            container._submitSignature = submitSignature;
+        }
+        createAttempted = true;
+        const newPost = await globalThis.NyaitterClientInstance.posts.create(createParams, {
+            signal: AbortSignal.timeout(POST_CREATE_TIMEOUT_MS),
         });
 
         const wasScheduled = Boolean(container._scheduledAt);
@@ -4006,6 +4040,8 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
         }
         for (const file of getSelectedFiles()) revokeFilePreviewUrl(file);
         clearComposerDraft(container);
+        container._submitNonce = null;
+        container._submitSignature = null;
         setSelectedFiles([]);
         container._attachedPolls = [];
         container._scheduledAt = null;
@@ -4035,7 +4071,10 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
         }
     } catch (e) {
         console.error('ポスト送信に失敗しました:', e);
-        if (uploadedFileKeys.length > 0) {
+        const timedOut = e?.name === 'AbortError' || e?.name === 'TimeoutError';
+        // 作成リクエストのタイムアウトは受理状態が不明なため、添付ファイルは消さずに残す。
+        // 再送は同じ nonce で送られ、サーバー側が重複を弾く。
+        if (uploadedFileKeys.length > 0 && !(createAttempted && timedOut)) {
             await deleteFilesViaEdgeFunction(uploadedFileKeys, {
                 asUserId: postingAccountId,
             });
@@ -4046,7 +4085,11 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
                 }
             }
         }
-        showAppAlert(t('post.post_failed', { message: e.message || t('post.unknown_error') }));
+        if (timedOut) {
+            showAppAlert(t('post.post_timeout'));
+        } else {
+            showAppAlert(t('post.post_failed', { message: e.message || t('post.unknown_error') }));
+        }
     } finally {
         if (button) {
             button.disabled = false;
@@ -4235,7 +4278,7 @@ export async function handleSimpleRepost(postId, onComplete = null) {
             quoteId: postId,
             attachments: [],
             mask: false,
-        });
+        }, { signal: AbortSignal.timeout(POST_CREATE_TIMEOUT_MS) });
 
         updateCachedPost(postId, (p) => {
             p.repost_count = (Number(p.repost_count ?? p.reposts) || 0) + 1;

@@ -14,8 +14,10 @@ const route = (name, match, options = {}) => ({
 });
 
 export const ROUTES = [
-    route('stages', hash => hash === '#stages' || hash === '#spaces'),
+    route('stages', hash => hash === '#stages'),
     route('stage', /^#stage\/([a-f0-9-]+)$/i, { parse: match => ({ stageId: match[1] }) }),
+    route('spaces', hash => hash === '#spaces'),
+    route('space', /^#space\/([a-f0-9-]+)$/i, { parse: match => ({ spaceId: match[1] }) }),
     route('call-dm', /^#call\/dm\/([^/?#]+)$/i, {
         requiresAuth: true,
         parse: match => ({ dmId: decodeURIComponent(match[1]) }),

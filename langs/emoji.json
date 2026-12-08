@@ -1081,6 +1081,7 @@
   "rulecontroller.fallback_text": "# 📏\n\n📏🚫",
   "call.disconnected": "🔌❌ 🔄🙏",
   "call.waiting_for_other": "⏳📞",
+  "call.bar_return": "📞↩️",
   "call.pref_unmute": "🔊👤",
   "call.pref_mute": "🔇👉",
   "call.pref_show_video": "🎥👀",
