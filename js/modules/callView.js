@@ -12,7 +12,7 @@ const avatar = (person, extra = '') => {
     return `<span class="call-avatar nui-avatar ${extra}" aria-hidden="true">${image}</span>`;
 };
 const tool = (action, icon, label, attributes = '') => `<button type="button" class="call-tool-button" data-call-action="${action}" title="${label}" aria-label="${label}" ${attributes}>${icon}<span>${label}</span></button>`;
-const device = (kind, label, icon, enabled) => `<label class="call-device-toggle" title="${label}"><input type="checkbox" aria-label="${label}" data-call-device="${kind}" ${enabled ? '' : 'disabled'}>${icon}<span class="call-device-label">${label}</span><span class="call-device-state" aria-hidden="true" data-on="${t('callview.device_on')}" data-off="${t('callview.device_off')}"></span></label>`;
+const device = (kind, label, icon, enabled) => `<label class="call-device-toggle" title="${label}"><input type="checkbox" aria-label="${label}" data-call-device="${kind}" ${enabled ? '' : 'disabled'}>${icon}<span class="call-device-label">${label}</span></label>`;
 const inputSelect = (kind, label) => `<label class="call-device-select"><span>${label}</span><select data-call-input-select="${kind}" aria-label="${t('callview.select_label', { label })}"></select></label>`;
 const settingsModal = (audience, suffix = '') => `<div class="call-settings-modal" data-call-settings hidden role="dialog" aria-modal="true" aria-labelledby="call-settings-title${suffix}">
     <div class="call-settings-card">
@@ -88,8 +88,9 @@ export function callMarkup(kind, info, user, canCapture, uid = '') {
                 <div class="call-prejoin-preview"><div class="call-media-tile call-local-tile" data-local-tile><div class="call-preview-placeholder">${avatar(user, 'call-avatar-large')}</div><video data-local-preview autoplay muted playsinline></video></div></div>
                 <div class="call-prejoin-devices">
                     <div class="call-device-controls" data-call-device-controls ${audience ? 'hidden' : ''}>${device('audio', t('call.device_microphone'), ICONS.microphone, canCapture)}${device('video', t('call.device_camera'), ICONS.camera, canCapture)}</div>
+                    <button type="button" class="call-prejoin-settings" data-call-action="settings" title="${t('nav.settings')}" aria-label="${t('callview.settings_title')}">${ICONS.settings}</button>
                 </div>
-                <div class="call-prejoin-actions"><button type="button" class="settings-primary-button nui-button" data-call-action="join">${t('group.join_button')}</button><button type="button" class="settings-secondary-button nui-button-secondary" data-call-action="cancel">${t('common.cancel')}</button><button type="button" class="call-prejoin-settings" data-call-action="settings" title="${t('nav.settings')}" aria-label="${t('callview.settings_title')}">${ICONS.settings}<span>${t('nav.settings')}</span></button></div>
+                <div class="call-prejoin-actions"><button type="button" class="settings-primary-button nui-button" data-call-action="join">${t('group.join_button')}</button><button type="button" class="settings-secondary-button nui-button-secondary" data-call-action="cancel">${t('common.cancel')}</button></div>
             </div>`}
             <div class="call-room" data-kind="${kind}" data-call-in-session hidden>
                 <div class="call-stage-area"><section class="call-participants"><ul class="nui-list" data-call-roster></ul></section><div class="call-bottom-rail" data-empty="true"><section class="call-secondary-participants"><ul class="nui-list" data-call-secondary></ul></section>${isStage ? '<section class="call-listeners" data-call-listeners hidden></section>' : ''}</div></div>
