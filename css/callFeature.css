@@ -1,7 +1,16 @@
 .stage-tabs {
     display: flex;
     flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
     border-bottom: 1px solid var(--border-color);
+}
+
+.stage-tabs::-webkit-scrollbar {
+    display: none;
 }
 
 /* 付属CSSの .nui-tabs は折り返すため、1行を保つ指定を優先する。 */
