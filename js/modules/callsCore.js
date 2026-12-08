@@ -1,4 +1,5 @@
 import { t } from './i18n.js';
+import { ICONS } from '../icons.js';
 import { callMarkup, renderParticipants, releaseCallView } from './callView.js';
 import { AppWindow } from './appWindow.js';
 
@@ -157,6 +158,7 @@ function status(record, message) {
     if (message) console.log(message);
     const element = record?.panel?.querySelector('[data-call-status]');
     if (element) element.textContent = message || (record.session?.waitingForOther ? t('call.waiting_for_other') : '');
+    syncCallBar(record);
 }
 
 function setJoinRetryVisible(record, visible) {
@@ -426,6 +428,92 @@ function minimize(record) {
     record.window?.minimize();
 }
 
+// --- フローティング通話バー ---------------------------------------------------
+// 通話画面を離れても参加中の通話は続け、バーから状態の確認とミュート・退出ができる。
+const callBarContainer = () => {
+    let container = document.getElementById('call-floating-bars');
+    if (!container) {
+        container = document.createElement('div');
+        container.id = 'call-floating-bars';
+        container.className = 'call-floating-bars';
+        document.body.append(container);
+    }
+    return container;
+};
+
+const callRouteFor = record => `#call/${record.session?.kind === 'stage' ? 'stage' : 'dm'}/${encodeURIComponent(String(record.session?.id ?? ''))}`;
+
+function callBarStatusText(record) {
+    const session = record.session;
+    if (!session) return '';
+    if (session.reconnecting) return t('call.reconnecting');
+    if (session.waitingForOther) return t('call.waiting_for_other');
+    return `${t('dm.call_active')}・${t('callview.count_people', { count: session.roster.length })}`;
+}
+
+function syncCallBar(record) {
+    const session = record?.session;
+    if (!session?.joined || !record.backgrounded) {
+        record?.bar?.remove();
+        if (record) record.bar = null;
+        return;
+    }
+    if (!record.bar) {
+        const bar = document.createElement('div');
+        bar.className = 'call-floating-bar';
+        bar.innerHTML = `
+            <button type="button" class="call-floating-bar-main" data-call-bar-action="return" aria-label="${t('call.bar_return')}">
+                <span class="call-floating-bar-icon" aria-hidden="true">${ICONS.phone}</span>
+                <span class="call-floating-bar-copy"><strong data-call-bar-title></strong><span data-call-bar-status></span></span>
+            </button>
+            <button type="button" class="call-floating-bar-button" data-call-bar-action="mute"></button>
+            <button type="button" class="call-floating-bar-button call-floating-bar-leave" data-call-bar-action="leave">${ICONS.exit}<span>${t('callview.leave')}</span></button>`;
+        bar.addEventListener('click', event => {
+            const action = event.target.closest('[data-call-bar-action]')?.dataset.callBarAction;
+            if (!action || record.session !== session) return;
+            if (action === 'return') window.location.hash = callRouteFor(record);
+            else if (action === 'leave') leaveCall(record);
+            else if (action === 'mute') void updateDevices(record, { audio: !hasActiveMicrophone(session) }).catch(error => status(record, error.message));
+        });
+        record.bar = bar;
+        callBarContainer().append(bar);
+    }
+    const bar = record.bar;
+    bar.querySelector('[data-call-bar-title]').textContent = record.window?.title || t('call.title_fallback');
+    bar.querySelector('[data-call-bar-status]').textContent = callBarStatusText(record);
+    const mute = bar.querySelector('[data-call-bar-action="mute"]');
+    const canMute = session.role !== 'audience';
+    mute.hidden = !canMute;
+    if (canMute) {
+        const active = hasActiveMicrophone(session);
+        mute.innerHTML = `${ICONS.microphone}<span>${active ? t('callview.mic_on') : t('callview.mic_muted')}</span>`;
+        mute.classList.toggle('is-muted', !active);
+        mute.disabled = Boolean(session.forceMuted);
+        mute.setAttribute('aria-pressed', String(!active));
+        mute.setAttribute('aria-label', t('call.device_microphone'));
+    }
+}
+
+// 通話画面を離れたときの処理。参加中の通話は終わらせず、バーを出して続ける。
+// 参加前なら従来どおり取り消す。
+export function backgroundCall(kind, id) {
+    const record = calls.get(keyFor(kind, id));
+    if (!record) return;
+    if (record.session?.joined) {
+        record.backgrounded = true;
+        syncCallBar(record);
+    } else {
+        leaveCall(record);
+    }
+}
+
+export function foregroundCall(kind, id) {
+    const record = calls.get(keyFor(kind, id));
+    if (!record) return;
+    record.backgrounded = false;
+    syncCallBar(record);
+}
+
 export async function openCall(kind, id, options = {}) {
     const key = keyFor(kind, id);
     const existing = calls.get(key);
@@ -459,7 +547,7 @@ export async function openCall(kind, id, options = {}) {
         ice: info.ice_servers || [], iceTransportPolicy: info.ice_transport_policy || 'all', bundlePolicy: info.bundle_policy || 'max-bundle', rtcpMuxPolicy: info.rtcp_mux_policy || 'require', peers: new Map(), roster: [], streams: new Map(),
         quality: 'middle', waitingForOther: false, inputDevices: { audio: '', video: '' },
         local: typeof globalThis.MediaStream === 'function' ? new globalThis.MediaStream() : null, screen: null, joined: false, recognition: null, transcriptionEnabled: false, transcriptByUser: new Map(), screenShares: new Map(), captureVersion: 0 };
-    const record = { key, uid: ++panelSequence, session, panel: null, window: null, pending: null };
+    const record = { key, uid: ++panelSequence, session, panel: null, window: null, pending: null, bar: null, backgrounded: false };
     const stacked = calls.size > 0;
     calls.set(key, record);
     const node = createPanel(record);
@@ -565,6 +653,7 @@ function syncDeviceInputs(record, current = record.session) {
                 || (kind === 'video' && current.forceCameraOff);
         }
     }
+    syncCallBar(record);
 }
 
 async function refreshDeviceOptions(record) {
@@ -1227,6 +1316,7 @@ function applyRoster(record, roster) {
     syncDeviceInputs(record, current);
     if (changedRole && current.role !== 'audience') startLocalTranscription(record, current);
     updateWaitingForOther(record);
+    syncCallBar(record);
 }
 
 async function signal(record, event) {
@@ -1581,6 +1671,7 @@ function closeRecord(record) {
         for (const video of record.panel?.querySelectorAll('video') || []) { video.pause(); video.srcObject = null; }
     }
     calls.delete(record.key);
+    record.bar?.remove(); record.bar = null;
     record.window?.destroy(); record.window = null;
     if (record.panel) releaseCallView(record.panel);
     record.panel?.remove(); record.panel = null;
