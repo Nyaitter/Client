@@ -11,7 +11,6 @@ import {
 const lazyScreen = (importer, exportName) => async (...args) => (await importer())[exportName](...args);
 
 const showStagesScreen = lazyScreen(() => import('./screens/stagesScreen.js'), 'showStagesScreen');
-const showSpacesScreen = lazyScreen(() => import('./screens/spacesScreen.js'), 'showSpacesScreen');
 const showCallScreen = lazyScreen(() => import('./screens/callScreen.js'), 'showCallScreen');
 const showExploreScreen = lazyScreen(() => import('./screens/exploreScreen.js'), 'showExploreScreen');
 const showSearchResults = lazyScreen(() => import('./screens/searchScreen.js'), 'showSearchResults');
@@ -38,8 +37,6 @@ const showDocDetailScreen = lazyScreen(() => import('./screens/docDetailScreen.j
 const screenHandlers = {
     stages: (_, showScreenFn) => showStagesScreen(null, showScreenFn),
     stage: (params, showScreenFn) => showStagesScreen(params.stageId, showScreenFn),
-    spaces: (_, showScreenFn) => showSpacesScreen(null, showScreenFn),
-    space: (params, showScreenFn) => showSpacesScreen(params.spaceId, showScreenFn),
     'call-dm': (params, showScreenFn) => showCallScreen('dm', params.dmId, showScreenFn),
     'call-stage': (params, showScreenFn) => showCallScreen('stage', params.stageId, showScreenFn),
     main: (_, showScreenFn) => showMainScreen(showScreenFn),

@@ -717,28 +717,3 @@ body[data-active-screen='call-screen'] .call-floating-bars { display: none; }
 }
 
 /* スペース */
-.space-section-title { margin: 24px 16px 8px; font-size: 1rem; }
-.space-invite-actions { display: inline-flex; gap: 8px; flex-shrink: 0; margin-left: 16px; }
-.space-subsection-title { margin: 20px 0 10px; font-size: .95rem; }
-.space-channel-list { display: grid; gap: 6px; margin: 0 0 12px; padding: 0; list-style: none; }
-.space-channel-item { display: flex; align-items: center; gap: 8px; }
-.space-channel-open { display: inline-flex; align-items: center; gap: 10px; flex: 1; min-width: 0; padding: 10px 12px; border: 1px solid var(--border-color); border-radius: 10px; background: var(--bg-color); color: var(--text-color); font: inherit; text-align: left; cursor: pointer; }
-.space-channel-open.active { border-color: var(--primary-color); }
-.space-channel-open:disabled { cursor: default; opacity: .7; }
-.space-channel-delete { flex-shrink: 0; width: 32px; height: 32px; border: 0; border-radius: 50%; background: transparent; color: var(--secondary-text-color); font-size: 1.1rem; cursor: pointer; }
-.space-channel-create { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
-.space-channel-create .nui-input { width: auto; }
-.space-channel-create input[name="name"] { flex: 1; min-width: 160px; }
-.space-channel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; }
-.space-channel-head h4 { margin: 0; font-size: 1rem; }
-.space-message-list { display: grid; gap: 14px; max-height: 50vh; overflow-y: auto; padding: 12px 4px; }
-.space-message { display: flex; gap: 10px; }
-.space-message-avatar { flex-shrink: 0; overflow: hidden; }
-.space-message-avatar img { width: 100%; height: 100%; object-fit: cover; }
-.space-message-body { min-width: 0; }
-.space-message-meta { display: flex; align-items: baseline; gap: 8px; }
-.space-message-author { color: var(--text-color); font-weight: 700; text-decoration: none; font-size: .9rem; }
-.space-message-time { color: var(--secondary-text-color); font-size: .75rem; }
-.space-message-content { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; font-size: .92rem; }
-.space-message-form { display: flex; gap: 8px; margin-top: 8px; }
-.space-message-form .nui-input { flex: 1; }

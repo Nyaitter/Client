@@ -105,7 +105,6 @@ const NOTIFICATION_TYPE_ICONS = {
     dm_call: 'phone',
     group_call: 'phone',
     stage_invite: 'microphone',
-    space_invite: 'group',
     group_invite: 'group',
     group_join_request: 'group',
     group_announcement: 'group',
@@ -160,8 +159,6 @@ export function getNotificationMessageSuffix(notification) {
             return t('notification.suffix_group_call');
         case 'stage_invite':
             return t('notification.suffix_stage_invite');
-        case 'space_invite':
-            return t('notification.suffix_space_invite');
         case 'group_invite':
             return t('notification.suffix_group_invite');
         case 'group_join_request':
