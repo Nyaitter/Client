@@ -397,7 +397,12 @@ export async function appendRealtimeDmMessage(dmId, message, sender = null) {
 
     const messageHtml = await renderDmMessage(message, dmId);
     if (!isActiveDmConversation(dmId) || hasRenderedDmMessage(view, message.id)) return;
+    // column-reverse では最新側が scrollTop 0。端数で 0 ちょうどに着地しない
+    // ことがあり、そのままだとブラウザのスクロールアンカリングが既存表示を
+    // 固定して新着が画面外に出るため、一番下にいたときは挿入後に下端へ戻す。
+    const followsNewest = view.scrollTop >= -8;
     view.insertAdjacentHTML('afterbegin', messageHtml);
+    if (followsNewest) view.scrollTop = 0;
     initializeDmMessageClamps(view);
     initializeDmMessageTranslations(view, [message]);
     setLastRenderedMessageId(message.id);
