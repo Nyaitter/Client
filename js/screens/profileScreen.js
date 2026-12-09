@@ -58,7 +58,7 @@ import {
     beginScrollRouteTransition,
     clearSavedScrollPosition,
 } from '../modules/scroll.js';
-import { isDataSaverEnabled, getMediaPerPage } from '../modules/theme.js';
+import { getMediaPerPage } from '../modules/theme.js';
 import { updateAccountData } from '../modules/auth.js';
 import { createViewportObserver, positionElementRelativeToAnchor } from '../utils/viewport.js';
 import {
@@ -1091,7 +1091,7 @@ export async function loadMediaGrid(container, options = {}) {
                             video.src = publicUrl;
                             video.muted = true;
                             video.playsInline = true;
-                            video.preload = isDataSaverEnabled() ? 'metadata' : 'auto';
+                            video.preload = 'metadata';
                             itemLink.appendChild(video);
                         }
                         gridContainer.appendChild(itemLink);

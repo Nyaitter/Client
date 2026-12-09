@@ -67,7 +67,6 @@ import {
     showAppPrompt,
     showLoading,
 } from '../utils/helpers.js';
-import { isDataSaverEnabled } from './theme.js';
 import { trackModalOpen, trackModalClose, trackModalForget } from './modalHistory.js';
 
 function hideDmManageModal() {
@@ -119,7 +118,7 @@ export async function renderDmMessage(msg, dmId = null, visibleMessages = []) {
             if (attachment.type === 'image') {
                 itemHTML += `<img src="${previewURL}" alt="${attachmentName}" class="attachment-image" loading="lazy" decoding="async" data-action="open-image" data-url="${publicURL}">`;
             } else if (attachment.type === 'video') {
-                itemHTML += `<video src="${publicURL}" controls preload="${isDataSaverEnabled() ? 'metadata' : 'auto'}"></video>`;
+                itemHTML += `<video src="${publicURL}" controls preload="metadata"></video>`;
             } else if (attachment.type === 'audio') {
                 itemHTML += `<audio src="${publicURL}" controls></audio>`;
             }
