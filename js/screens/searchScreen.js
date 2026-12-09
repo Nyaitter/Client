@@ -351,7 +351,7 @@ export function renderSearchHeader(query, tab, title) {
             <input type="search" id="search-input" class="nui-input" placeholder="${t('settings.account.search_button')}" aria-label="${t('settings.account.search_button')}">
             ${renderAdvancedSearchButton()}
         </div>
-        <h2 id="page-title">${t('searchview.results_title', { query: escapeHTML(title) })}</h2>
+        <h2 id="page-title">${t('searchview.results_title', { query: title })}</h2>
         <div class="search-tabs nui-tabs" id="search-tabs-container" data-nui="tabs">
             <button type="button" class="tab-button nui-tab ${tab === 'posts' ? 'active is-active' : ''}" data-search-tab="posts">${t('composer.submit')}</button>
             <button type="button" class="tab-button nui-tab ${tab === 'users' ? 'active is-active' : ''}" data-search-tab="users">${t('post.user_fallback')}</button>
