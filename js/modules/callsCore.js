@@ -468,12 +468,63 @@ function syncCallBar(record) {
             </button>
             <button type="button" class="call-floating-bar-button" data-call-bar-action="mute"></button>
             <button type="button" class="call-floating-bar-button call-floating-bar-leave" data-call-bar-action="leave">${ICONS.exit}<span>${t('callview.leave')}</span></button>`;
+        // ドラッグ直後のクリックはボタンの操作として扱わない。
+        let barDragClickSuppressUntil = 0;
         bar.addEventListener('click', event => {
+            if (Date.now() < barDragClickSuppressUntil) return;
             const action = event.target.closest('[data-call-bar-action]')?.dataset.callBarAction;
             if (!action || record.session !== session) return;
             if (action === 'return') window.location.hash = callRouteFor(record);
             else if (action === 'leave') leaveCall(record);
             else if (action === 'mute') void updateDevices(record, { audio: !hasActiveMicrophone(session) }).catch(error => status(record, error.message));
+        });
+        // バーはドラッグで動かせる。少し動いた分からをドラッグとして扱い、タップと区別する。
+        let barOffsetX = 0;
+        let barOffsetY = 0;
+        let barDrag = null;
+        const onBarDragMove = event => {
+            if (!barDrag || event.pointerId !== barDrag.pointerId) return;
+            const dx = event.clientX - barDrag.startX;
+            const dy = event.clientY - barDrag.startY;
+            if (!barDrag.moved) {
+                if (Math.hypot(dx, dy) <= 6) return;
+                barDrag.moved = true;
+                bar.classList.add('is-dragging');
+            }
+            const rect = barDrag.rect;
+            const shiftX = Math.min(window.innerWidth - rect.right, Math.max(-rect.left, dx));
+            const shiftY = Math.min(window.innerHeight - rect.bottom, Math.max(-rect.top, dy));
+            barOffsetX = barDrag.baseX + shiftX / barDrag.scale;
+            barOffsetY = barDrag.baseY + shiftY / barDrag.scale;
+            bar.style.translate = `${barOffsetX}px ${barOffsetY}px`;
+            event.preventDefault();
+        };
+        const endBarDrag = event => {
+            if (!barDrag || event.pointerId !== barDrag.pointerId) return;
+            if (barDrag.moved) barDragClickSuppressUntil = Date.now() + 500;
+            barDrag = null;
+            bar.classList.remove('is-dragging');
+            document.removeEventListener('pointermove', onBarDragMove, true);
+            document.removeEventListener('pointerup', endBarDrag, true);
+            document.removeEventListener('pointercancel', endBarDrag, true);
+        };
+        bar.addEventListener('pointerdown', event => {
+            if (!event.isPrimary || (event.pointerType === 'mouse' && event.button !== 0)) return;
+            const rect = bar.getBoundingClientRect();
+            barDrag = {
+                pointerId: event.pointerId,
+                startX: event.clientX,
+                startY: event.clientY,
+                baseX: barOffsetX,
+                baseY: barOffsetY,
+                rect,
+                // rect と clientX は表示座標、translate はレイアウト座標。表示倍率を測って換算する。
+                scale: bar.offsetWidth ? rect.width / bar.offsetWidth : 1,
+                moved: false,
+            };
+            document.addEventListener('pointermove', onBarDragMove, true);
+            document.addEventListener('pointerup', endBarDrag, true);
+            document.addEventListener('pointercancel', endBarDrag, true);
         });
         record.bar = bar;
         callBarContainer().append(bar);

@@ -3234,6 +3234,28 @@ function hasComposerInput(container) {
     return Boolean(state.content) || state.files.length > 0 || state.polls.length > 0;
 }
 
+// 下書きへ移した内容はコンポーザーから消す。添付の実ファイルは下書きが参照するため、
+// 状態を空にするだけで削除はしない。自動保存の書きかけも消し、再読み込みで戻らないようにする。
+function clearComposerAfterPostDraftSave(container) {
+    const editor = container.querySelector('#post-content');
+    composerDraftRestoring = true;
+    try {
+        for (const file of getSelectedFiles()) revokeFilePreviewUrl(file);
+        setSelectedFiles([]);
+        container._attachedPolls = [];
+        if (editor) setMarkdownEditorValue(editor, '');
+        const fileInput = container.querySelector('#file-input');
+        if (fileInput && typeof DataTransfer !== 'undefined') {
+            fileInput.files = new DataTransfer().files;
+        }
+        renderSelectedFilePreviews(container);
+    } finally {
+        composerDraftRestoring = false;
+    }
+    clearComposerDraft(container);
+    updatePostLimitIndicator(container);
+}
+
 async function savePostDraftFromComposer(container) {
     const accountId = getPostingAccountId(container);
     if (!accountId) return;
@@ -3256,6 +3278,7 @@ async function savePostDraftFromComposer(container) {
         showAppAlert(t('composer.draft_save_failed'));
         return;
     }
+    clearComposerAfterPostDraftSave(container);
     showToast(t('composer.draft_saved'));
 }
 

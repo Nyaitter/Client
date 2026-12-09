@@ -637,6 +637,8 @@ body[data-active-screen='call-screen'] #right-sidebar {
 body[data-active-screen='call-screen'] .call-floating-bars { display: none; }
 .call-floating-bar {
     pointer-events: auto;
+    /* ドラッグでバーだけを動かし、画面全体はスクロールさせない。 */
+    touch-action: none;
     display: flex;
     align-items: center;
     gap: 6px;
@@ -712,6 +714,7 @@ body[data-active-screen='call-screen'] .call-floating-bars { display: none; }
 .call-floating-bar-button:disabled { opacity: .4; cursor: default; }
 .call-floating-bar-leave { color: #d24850; }
 .call-floating-bar button:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+.call-floating-bar.is-dragging { cursor: grabbing; user-select: none; -webkit-user-select: none; }
 @media (max-width: 544px) {
     .call-floating-bars { bottom: calc(60px + env(safe-area-inset-bottom)); }
 }
