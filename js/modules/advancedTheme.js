@@ -1,7 +1,6 @@
 import { getCurrentUser } from '../state.js';
 import { t } from './i18n.js';
 import { showAppAlert, showAppConfirm, showToast } from '../utils/helpers.js';
-import { openAdvancedThemeEditor } from './advancedThemeEditor.js';
 
 export const ADVANCED_THEME_FORMAT = 'nyaitter-advanced-theme';
 export const ADVANCED_THEME_VERSION = 1;
@@ -464,9 +463,11 @@ function downloadNyth(entry, theme) {
 }
 
 function openEditor(options) {
-    openAdvancedThemeEditor(options).catch(() => {
-        showAppAlert(t('advtheme.open_failed'));
-    });
+    import('./advancedThemeEditor.js')
+        .then(({ openAdvancedThemeEditor }) => openAdvancedThemeEditor(options))
+        .catch(() => {
+            showAppAlert(t('advtheme.open_failed'));
+        });
 }
 
 export function initAdvancedThemeSettings(root) {

@@ -15,6 +15,7 @@ import { getCachedUser, getCachedUserByHandleId } from './cache.js';
 import { t } from './i18n.js';
 import { getCachedHubEmojiSets, getHubEmojiImage, requestHubEmojiSets, addHubEmojiResolvedListener } from './hub.js';
 import { svgEmojiAttr } from './svgEmoji.js';
+import { escapeHTML } from '../utils/helpers.js';
 
 // ルート直下絶対パス (/emoji/...) ではなく、このモジュール (js/modules/) からの
 // 相対で解決する。プロキシ配下のパス接頭辞を保つ。
@@ -149,7 +150,7 @@ function matchHubEmojiToken(text, index) {
 function hubEmojiMarkup(token, { editorSyntax = false } = {}) {
     const image = getHubEmojiImage(token);
     if (!image) return null;
-    const img = `<img src="${image.url}" alt="_${token}_" data-emoji-id="${token}"${svgEmojiAttr(image.format)} style="height: 1.2em; vertical-align: -0.2em; margin: 0 0.05em;" class="nyaitter-emoji">`;
+    const img = `<img src="${escapeHTML(image.url)}" alt="_${escapeHTML(token)}_" data-emoji-id="${escapeHTML(token)}"${svgEmojiAttr(image.format)} style="height: 1.2em; vertical-align: -0.2em; margin: 0 0.05em;" class="nyaitter-emoji">`;
     if (!editorSyntax) return img;
     return `<span class="markdown-editor-emoji" data-emoji-id="${token}" contenteditable="false">${img}</span>`;
 }

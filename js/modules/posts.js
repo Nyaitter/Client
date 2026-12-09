@@ -3707,7 +3707,7 @@ function attachMediaHtml({ type, name, url }, forEditor) {
     const safeUrl = escapeHTML(url);
     const safeName = escapeHTML(name || '');
     if (type === 'image') {
-        return `<img class="${forEditor ? 'markdown-attach-media' : 'attachment-image'}" src="${safeUrl}" alt="${safeName}">`;
+        return `<img class="${forEditor ? 'markdown-attach-media' : 'attachment-image'}" src="${safeUrl}" alt="${safeName}" loading="lazy" decoding="async">`;
     }
     if (type === 'video') {
         return forEditor

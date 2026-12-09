@@ -193,6 +193,25 @@ export async function renderDmMessage(msg, dmId = null, visibleMessages = []) {
     }
 }
 
+const pendingDmClampMeasures = new Map();
+let dmClampMeasureTimer = null;
+
+function scheduleDmClampMeasure(messageEl, measure) {
+    pendingDmClampMeasures.set(messageEl, { measure, attempts: 0 });
+    if (dmClampMeasureTimer) return;
+    dmClampMeasureTimer = setInterval(() => {
+        for (const [element, entry] of [...pendingDmClampMeasures]) {
+            if (entry.measure() === true || ++entry.attempts >= 20) {
+                pendingDmClampMeasures.delete(element);
+            }
+        }
+        if (pendingDmClampMeasures.size === 0) {
+            clearInterval(dmClampMeasureTimer);
+            dmClampMeasureTimer = null;
+        }
+    }, 50);
+}
+
 export function attachDmMessageClamp(messageEl) {
     if (!(messageEl instanceof HTMLElement)) return;
     if (messageEl.dataset.clampInitialized === 'true') return;
@@ -225,10 +244,7 @@ export function attachDmMessageClamp(messageEl) {
         return true;
     };
     messageEl._dmClampMeasure = measure;
-    let attempts = 0;
-    const timer = setInterval(() => {
-        if (measure() === true || ++attempts >= 20) clearInterval(timer);
-    }, 50);
+    scheduleDmClampMeasure(messageEl, measure);
 }
 
 export function initializeDmMessageClamps(root = document) {

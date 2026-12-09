@@ -671,7 +671,6 @@ body.mobile-sidebar-open {
 
 :root {
     --app-scale: 0.8;
-    --app-vh: calc(100vh / var(--app-scale));
     --app-dvh: calc(100dvh / var(--app-scale));
     --app-vw: calc(100vw / var(--app-scale));
 }
@@ -681,7 +680,7 @@ html {
 }
 
 .app-container {
-    min-height: var(--app-vh);
+    min-height: var(--app-dvh);
 }
 
 /* 左ナビ / 右サイドバーはデスクトップでは画面高に追従させる。
@@ -690,7 +689,7 @@ html {
 @media (min-width: 545px) {
     #left-nav,
     #right-sidebar {
-        height: var(--app-vh);
+        height: var(--app-dvh);
     }
 }
 

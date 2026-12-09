@@ -42,6 +42,7 @@ export function rebuildSettings(root) {
     move('.settings-dm-privacy', 'dm');
     move('.settings-login-security', 'login');
     move('.settings-auth-providers', 'login');
+    move('.settings-device-login', 'login');
     move('.settings-sessions', 'sessions');
     move('.settings-blocked-ips', 'sessions');
     move('.settings-danger-zone', 'account');
@@ -95,7 +96,7 @@ export function rebuildSettings(root) {
         link.href = `#settings/${key}`;
         link.className = 'settings-menu-row';
         link.dataset.settingsDestination = key;
-        link.innerHTML = `<span class="settings-category-icon nui-icon" aria-hidden="true">${ICONS[icon] || ''}</span><span class="settings-menu-row-title"></span><span class="settings-menu-row-chevron" aria-hidden="true">›</span>`;
+        link.innerHTML = `<span class="settings-category-icon nui-icon" aria-hidden="true">${ICONS[icon] || ''}</span><span class="settings-menu-row-title"></span><span class="settings-menu-row-chevron" aria-hidden="true">${ICONS.chevron_down}</span>`;
         link.querySelector('.settings-menu-row-title').textContent = details.title;
         return link;
     };
@@ -114,7 +115,7 @@ export function rebuildSettings(root) {
         header.type = 'button';
         header.className = 'settings-menu-category-button';
         header.setAttribute('aria-expanded', 'false');
-        header.innerHTML = `<span class="settings-category-icon nui-icon" aria-hidden="true">${ICONS[category.icon] || ''}</span><span class="settings-menu-category-title"></span><span class="settings-menu-chevron" aria-hidden="true">⌄</span>`;
+        header.innerHTML = `<span class="settings-category-icon nui-icon" aria-hidden="true">${ICONS[category.icon] || ''}</span><span class="settings-menu-category-title"></span><span class="settings-menu-chevron" aria-hidden="true">${ICONS.chevron_down}</span>`;
         header.querySelector('.settings-menu-category-title').textContent = details.title;
         header.addEventListener('click', () => setSettingsMenuSection(section, header.getAttribute('aria-expanded') !== 'true'));
         section.append(header);

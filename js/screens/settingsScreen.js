@@ -41,6 +41,8 @@ import {
     handleLogout,
     checkSession,
     refreshAccountList,
+    lookupDeviceLoginRequest,
+    openDeviceLoginApprovalModal,
 } from '../modules/auth.js';
 import { updateNavAndSidebars } from '../modules/sidebar.js';
 import { applyDataSaverRealtimePreference, applyDataSaverButtonState, unsubscribeFromChanges } from '../modules/realtime.js';
@@ -607,6 +609,13 @@ export async function showSettingsScreen(
                         <h4 class="nui-section-title" id="settings-auth-providers-title">${t('settings.providers.link_title')}</h4>
                         <p class="settings-help-text nui-help-text">${t('settings.providers.description')}</p>
                         <div id="settings-auth-providers-list" class="settings-auth-providers-list nui-list nui-list--flush" aria-live="polite"></div>
+                    </section>
+                    <section class="nui-section settings-device-login" aria-labelledby="settings-device-login-title">
+                        <h4 class="nui-section-title" id="settings-device-login-title">${t('settings.device_login.title')}</h4>
+                        <p class="settings-help-text nui-help-text">${t('settings.device_login.description')}</p>
+                        <label for="setting-device-login-code">${t('settings.device_login.code')}</label>
+                        <input type="text" id="setting-device-login-code" class="nui-input" maxlength="16" autocomplete="off">
+                        <button type="button" id="setting-device-login-check-btn" class="settings-bot-secondary-button nui-button-secondary">${t('settings.device_login.check')}</button>
                     </section>
                     `}
                     <section class="nui-section settings-verification-application" aria-labelledby="settings-verification-title">
@@ -1203,7 +1212,15 @@ export async function showSettingsScreen(
             return;
         }
 
-        const serverProviders = Array.isArray(serverResult.data?.providers) ? serverResult.data.providers : [];
+        const deviceLoginSection = document.querySelector('.settings-device-login');
+        if (deviceLoginSection) {
+            const deviceEnabled = (Array.isArray(serverResult.data?.providers) ? serverResult.data.providers : [])
+                .some((provider) => String(provider.name).toLowerCase() === 'device');
+            deviceLoginSection.classList.toggle('hidden', !deviceEnabled);
+        }
+
+        const serverProviders = (Array.isArray(serverResult.data?.providers) ? serverResult.data.providers : [])
+            .filter((provider) => String(provider.name).toLowerCase() !== 'device');
         const linkedProviders = Array.isArray(linkedResult.data?.linked_providers) ? linkedResult.data.linked_providers : [];
 
         if (serverProviders.length === 0) {
@@ -1250,6 +1267,12 @@ export async function showSettingsScreen(
                 desc.textContent = t('settings.providers.signin_google');
             } else if (provider.name === 'microsoft') {
                 desc.textContent = t('settings.providers.signin_microsoft');
+            } else if (provider.name === 'github') {
+                desc.textContent = t('settings.providers.signin_github');
+            } else if (provider.name === 'telegram') {
+                desc.textContent = t('settings.providers.signin_telegram');
+            } else if (provider.name === 'whatsapp') {
+                desc.textContent = t('settings.providers.signin_whatsapp');
             } else {
                 desc.textContent = t('settings.providers.signin_with', { name: provider.displayName || provider.name });
             }
@@ -1315,6 +1338,25 @@ export async function showSettingsScreen(
             void loadAuthProvidersSettings();
         });
     }
+
+    const deviceLoginCodeInput = document.getElementById('setting-device-login-code');
+    const deviceLoginCheckBtn = document.getElementById('setting-device-login-check-btn');
+    deviceLoginCheckBtn?.addEventListener('click', async () => {
+        const code = deviceLoginCodeInput?.value.trim();
+        if (!code) {
+            await showAppAlert(t('settings.device_login.code_required'));
+            return;
+        }
+        showLoading(true);
+        try {
+            const request = await lookupDeviceLoginRequest(code);
+            await openDeviceLoginApprovalModal(request);
+        } catch (error) {
+            await showAppAlert(error?.message || t('settings.device_login.not_found'));
+        } finally {
+            showLoading(false);
+        }
+    });
 
     const botTokensList = document.getElementById('settings-bot-tokens-list');
     const createBotTokenBtn = document.getElementById('setting-bot-token-create-btn');

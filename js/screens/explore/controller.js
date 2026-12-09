@@ -7,18 +7,17 @@ import { getActiveScreenContext } from '../../screenManager.js';
 import { trackSearchComposition } from '../../utils/searchIme.js';
 import { t } from '../../modules/i18n.js';
 import { escapeHTML } from '../../utils/helpers.js';
+import {
+    getExploreTrendsGeneration,
+    getOrStartExploreTrendsRequest,
+    readExploreTrendsCache,
+    writeExploreTrendsCache,
+} from '../../modules/exploreTrendsState.js';
+
+export { invalidateExploreTrends } from '../../modules/exploreTrendsState.js';
 
 let activeExploreTab = 'tags';
-let trendsCache = null;
-let trendsRequest = null;
-let trendsGeneration = 0;
 const TRENDS_CACHE_TTL_MS = 60 * 1000;
-
-export function invalidateExploreTrends() {
-    trendsCache = null;
-    trendsRequest = null;
-    trendsGeneration += 1;
-}
 
 function renderTrendTabs(tabsContainer, trendsContainer, context, trends) {
     const renderCurrentTab = (tab) => {
@@ -58,42 +57,30 @@ export async function mountExploreScreen(showScreenFn) {
     const trendsContainer = document.getElementById('explore-trends-container');
     if (!trendsContainer) return;
 
-    const generation = trendsGeneration;
-    const cached = trendsCache && trendsCache.expiresAt > Date.now()
-        ? trendsCache.value
-        : null;
+    const generation = getExploreTrendsGeneration();
+    const cached = readExploreTrendsCache();
     if (cached) {
         renderTrendTabs(tabsContainer, trendsContainer, context, cached);
         return;
     }
 
     try {
-        if (!trendsRequest) {
-            const request = globalThis.NyaitterClientInstance.posts
-                .getTrendingHashtags({ limit: 30 })
-                .then((responseData) => {
-                    const allTrends = Array.isArray(responseData?.trends)
-                        ? responseData.trends
-                        : (Array.isArray(responseData) ? responseData : []);
-                    const hashtags = Array.isArray(responseData?.hashtags) && responseData.hashtags.length > 0
-                        ? responseData.hashtags
-                        : allTrends.filter((item) => String(item.tag_name || '').startsWith('#'));
-                    const tags = Array.isArray(responseData?.tags) && responseData.tags.length > 0
-                        ? responseData.tags
-                        : allTrends.filter((item) => !String(item.tag_name || '').startsWith('#'));
-                    return { hashtags, tags };
-                })
-                .finally(() => {
-                    if (trendsRequest === request) trendsRequest = null;
-                });
-            trendsRequest = request;
-        }
-        const trends = await trendsRequest;
-        if (signal?.aborted || generation !== trendsGeneration) return;
-        trendsCache = {
-            value: trends,
-            expiresAt: Date.now() + TRENDS_CACHE_TTL_MS,
-        };
+        const trends = await getOrStartExploreTrendsRequest(() => globalThis.NyaitterClientInstance.posts
+            .getTrendingHashtags({ limit: 30 })
+            .then((responseData) => {
+                const allTrends = Array.isArray(responseData?.trends)
+                    ? responseData.trends
+                    : (Array.isArray(responseData) ? responseData : []);
+                const hashtags = Array.isArray(responseData?.hashtags) && responseData.hashtags.length > 0
+                    ? responseData.hashtags
+                    : allTrends.filter((item) => String(item.tag_name || '').startsWith('#'));
+                const tags = Array.isArray(responseData?.tags) && responseData.tags.length > 0
+                    ? responseData.tags
+                    : allTrends.filter((item) => !String(item.tag_name || '').startsWith('#'));
+                return { hashtags, tags };
+            }));
+        if (signal?.aborted || generation !== getExploreTrendsGeneration()) return;
+        writeExploreTrendsCache(trends, TRENDS_CACHE_TTL_MS);
         renderTrendTabs(tabsContainer, trendsContainer, context, trends);
     } catch (error) {
         if (error?.name === 'AbortError' || signal?.aborted) return;

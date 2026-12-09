@@ -46,6 +46,33 @@ function setupLoginModal() {
   const loginNyaitterServerInput = document.getElementById('login-nyaitter-server-input');
   const nyaitterSigninBtn = document.getElementById('nyaitter-signin-btn');
 
+  // WhatsApp panel elements
+  const authWhatsappPanel = document.getElementById('auth-whatsapp-panel');
+  const authWhatsappStep1 = document.getElementById('auth-whatsapp-step1');
+  const authWhatsappStep2 = document.getElementById('auth-whatsapp-step2');
+  const authWhatsappStep3 = document.getElementById('auth-whatsapp-step3');
+  const loginWhatsappPhoneInput = document.getElementById('login-whatsapp-phone-input');
+  const getWhatsappCodeBtn = document.getElementById('get-whatsapp-code-btn');
+  const loginWhatsappCodeInput = document.getElementById('login-whatsapp-code-input');
+  const loginWhatsappNameInput = document.getElementById('login-whatsapp-name-input');
+  const verifyWhatsappCodeBtn = document.getElementById('verify-whatsapp-code-btn');
+  const submitWhatsappSignupBtn = document.getElementById('submit-whatsapp-signup-btn');
+  const resendWhatsappCodeBtn = document.getElementById('resend-whatsapp-code-btn');
+
+  // Telegram panel elements
+  const authTelegramPanel = document.getElementById('auth-telegram-panel');
+  const authTelegramStep1 = document.getElementById('auth-telegram-step1');
+  const authTelegramStep2 = document.getElementById('auth-telegram-step2');
+  const authTelegramWidget = document.getElementById('auth-telegram-widget');
+  const loginTelegramNameInput = document.getElementById('login-telegram-name-input');
+  const submitTelegramNameBtn = document.getElementById('submit-telegram-name-btn');
+
+  // Device panel elements
+  const authDevicePanel = document.getElementById('auth-device-panel');
+  const authDeviceCode = document.getElementById('auth-device-code');
+  const authDeviceQr = document.getElementById('auth-device-qr');
+  const authDeviceStatus = document.getElementById('auth-device-status');
+
   // Common elements
   const loadingOverlay = document.getElementById('login-loading-overlay') || document.getElementById('loading-overlay');
   const errorMessage = document.getElementById('error-message');
@@ -67,6 +94,9 @@ function setupLoginModal() {
   }
 
   let currentEmail = '';
+  let currentWhatsappPhone = '';
+  let telegramPendingAuth = null;
+  let devicePollGeneration = 0;
   let scratchUsername = '';
   let activeApprovalWait = null;
   let loginModalReturnFocus = null;
@@ -90,6 +120,10 @@ function setupLoginModal() {
     'nyaitter-auth': 'NyaitterAuth',
     google: 'Google',
     microsoft: 'Microsoft',
+    github: 'GitHub',
+    telegram: 'Telegram',
+    whatsapp: 'WhatsApp',
+    device: lt('login.provider.device'),
   };
 
   function normalizeLinkProvider(provider) {
@@ -103,6 +137,16 @@ function setupLoginModal() {
     const key = String(name || '').toLowerCase();
     const found = providerListCache.find((p) => String(p?.name || '').toLowerCase() === key);
     return found?.displayName || PROVIDER_DISPLAY_NAMES[key] || name || '';
+  }
+
+  function findProvider(name) {
+    const key = String(name || '').toLowerCase();
+    return providerListCache.find((p) => String(p?.name || '').toLowerCase() === key) || null;
+  }
+
+  function isRedirectProvider(provider) {
+    const type = provider?.type || findProvider(provider?.name)?.type;
+    return type === 'redirect';
   }
 
   function readLinkIntent() {
@@ -170,6 +214,7 @@ function setupLoginModal() {
     }
     if (verifyCommentBtn) verifyCommentBtn.disabled = true;
     if (verifyEmailCodeBtn) verifyEmailCodeBtn.disabled = true;
+    if (verifyWhatsappCodeBtn) verifyWhatsappCodeBtn.disabled = true;
     if (passkeySigninBtn) passkeySigninBtn.disabled = true;
     if (nyaitterSigninBtn) nyaitterSigninBtn.disabled = true;
   }
@@ -177,6 +222,7 @@ function setupLoginModal() {
   function enableAuthActionButtons() {
     if (verifyCommentBtn) verifyCommentBtn.disabled = false;
     if (verifyEmailCodeBtn) verifyEmailCodeBtn.disabled = false;
+    if (verifyWhatsappCodeBtn) verifyWhatsappCodeBtn.disabled = false;
     if (passkeySigninBtn) passkeySigninBtn.disabled = false;
     if (nyaitterSigninBtn) nyaitterSigninBtn.disabled = false;
   }
@@ -574,11 +620,15 @@ function setupLoginModal() {
   }
 
   function hideAllPanels() {
+    stopDeviceLoginPolling();
     authProviderSelect?.classList.add('hidden');
     authScratchPanel?.classList.add('hidden');
     authEmailPanel?.classList.add('hidden');
     authPasskeyPanel?.classList.add('hidden');
     authNyaitterPanel?.classList.add('hidden');
+    authWhatsappPanel?.classList.add('hidden');
+    authTelegramPanel?.classList.add('hidden');
+    authDevicePanel?.classList.add('hidden');
   }
 
   function showProviderSelect() {
@@ -602,6 +652,8 @@ function setupLoginModal() {
   function resetLoginModal() {
     scratchUsername = '';
     currentEmail = '';
+    currentWhatsappPhone = '';
+    telegramPendingAuth = null;
     turnstileToken = null;
     turnstileRequiredForModal = false;
     loginModalMode = 'login';
@@ -612,6 +664,10 @@ function setupLoginModal() {
     if (loginEmailCodeInput) loginEmailCodeInput.value = '';
     if (loginEmailNameInput) loginEmailNameInput.value = '';
     if (loginNyaitterServerInput) loginNyaitterServerInput.value = '';
+    if (loginWhatsappPhoneInput) loginWhatsappPhoneInput.value = '';
+    if (loginWhatsappCodeInput) loginWhatsappCodeInput.value = '';
+    if (loginWhatsappNameInput) loginWhatsappNameInput.value = '';
+    if (loginTelegramNameInput) loginTelegramNameInput.value = '';
     if (verificationCodeElem) verificationCodeElem.textContent = '';
     if (profileLink) profileLink.href = 'https://scratch.mit.edu/';
 
@@ -619,12 +675,20 @@ function setupLoginModal() {
     authEmailPanel?.classList.add('hidden');
     authPasskeyPanel?.classList.add('hidden');
     authNyaitterPanel?.classList.add('hidden');
+    authWhatsappPanel?.classList.add('hidden');
+    authTelegramPanel?.classList.add('hidden');
+    authDevicePanel?.classList.add('hidden');
 
     authStep2?.classList.add('hidden');
     authStep1?.classList.remove('hidden');
     authEmailStep3?.classList.add('hidden');
     authEmailStep2?.classList.add('hidden');
     authEmailStep1?.classList.remove('hidden');
+    authWhatsappStep3?.classList.add('hidden');
+    authWhatsappStep2?.classList.add('hidden');
+    authWhatsappStep1?.classList.remove('hidden');
+    authTelegramStep2?.classList.add('hidden');
+    authTelegramStep1?.classList.remove('hidden');
 
     showLoading(false);
     hideTurnstile();
@@ -659,7 +723,24 @@ function setupLoginModal() {
       if (loginTitle) loginTitle.textContent = lt('login.title.nyaitter');
       authNyaitterPanel?.classList.remove('hidden');
       window.setTimeout(() => loginNyaitterServerInput?.focus(), 0);
-    } else if (name === 'google' || name === 'microsoft') {
+    } else if (name === 'whatsapp') {
+      if (loginTitle) loginTitle.textContent = lt('login.title.whatsapp');
+      authWhatsappPanel?.classList.remove('hidden');
+      authWhatsappStep1?.classList.remove('hidden');
+      authWhatsappStep2?.classList.add('hidden');
+      authWhatsappStep3?.classList.add('hidden');
+      window.setTimeout(() => loginWhatsappPhoneInput?.focus(), 0);
+    } else if (name === 'telegram') {
+      if (loginTitle) loginTitle.textContent = lt('login.title.telegram');
+      authTelegramPanel?.classList.remove('hidden');
+      authTelegramStep1?.classList.remove('hidden');
+      authTelegramStep2?.classList.add('hidden');
+      mountTelegramWidget(provider);
+    } else if (name === 'device') {
+      if (loginTitle) loginTitle.textContent = lt('login.title.device');
+      authDevicePanel?.classList.remove('hidden');
+      void startDeviceLogin();
+    } else if (isRedirectProvider(provider)) {
       if (loginTitle) loginTitle.textContent = lt('login.title.provider', { name: provider?.displayName || name });
       void startOAuthRedirect(provider);
     } else {
@@ -676,7 +757,7 @@ function setupLoginModal() {
 
   async function startOAuthRedirect(provider) {
     const name = String(provider?.name || '').toLowerCase();
-    if (name !== 'google' && name !== 'microsoft') return;
+    if (!isRedirectProvider(provider)) return;
 
     showLoading(true);
     hideMessages();
@@ -864,6 +945,15 @@ function setupLoginModal() {
       window.NyaitterOnLoginSuccess();
     } else {
       window.dispatchEvent(new CustomEvent('nyaitter:login-success'));
+    }
+
+    let pendingDeviceCode = null;
+    try {
+      pendingDeviceCode = sessionStorage.getItem(DEVICE_LOGIN_CODE_KEY);
+      if (pendingDeviceCode) sessionStorage.removeItem(DEVICE_LOGIN_CODE_KEY);
+    } catch (_) {}
+    if (pendingDeviceCode) {
+      void openDeviceLoginApprovalForCode(pendingDeviceCode);
     }
   }
 
@@ -1175,6 +1265,411 @@ function setupLoginModal() {
     }
   });
 
+  // --- WhatsApp Flow Handlers ---
+  async function requestWhatsappCode() {
+    const phone = loginWhatsappPhoneInput?.value.trim();
+    if (!phone) {
+      showError(lt('login.whatsapp.phone_required'));
+      return;
+    }
+
+    showLoading(true);
+    hideMessages();
+    try {
+      currentWhatsappPhone = phone;
+      const path = loginModalMode === 'link' ? '/link/whatsapp/initiate' : '/whatsapp/initiate';
+      const { response, data } = await postAuthJson(path, {
+        phone,
+        turnstile_token: turnstileEnabled ? turnstileToken : undefined,
+      });
+      if (!response.ok || data.error) {
+        if (response.status === 403 || data.code === 'turnstile_required') {
+          resetTurnstile();
+          showTurnstileInline(getWhatsappCodeBtn, requestWhatsappCode);
+          return;
+        }
+        throw new Error(data.error || lt('login.code_send_failed'));
+      }
+      resetTurnstile();
+
+      authWhatsappStep1?.classList.add('hidden');
+      authWhatsappStep2?.classList.remove('hidden');
+      window.setTimeout(() => loginWhatsappCodeInput?.focus(), 0);
+    } catch (error) {
+      showError(error.message);
+    } finally {
+      showLoading(false);
+    }
+  }
+
+  getWhatsappCodeBtn?.addEventListener('click', requestWhatsappCode);
+  resendWhatsappCodeBtn?.addEventListener('click', requestWhatsappCode);
+
+  loginWhatsappPhoneInput?.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      getWhatsappCodeBtn?.click();
+    }
+  });
+
+  verifyWhatsappCodeBtn?.addEventListener('click', async () => {
+    const code = loginWhatsappCodeInput?.value.trim();
+    if (!code) {
+      showError(lt('login.code_required'));
+      return;
+    }
+
+    const attemptVerify = async () => {
+      showLoading(true);
+      hideMessages();
+      try {
+        if (loginModalMode === 'link') {
+          const { response, data } = await postAuthJson('/link/whatsapp/verify', {
+            phone: currentWhatsappPhone,
+            code,
+            turnstile_token: turnstileEnabled ? turnstileToken : undefined,
+          });
+          if (!response.ok || data.error) {
+            if (response.status === 403 || data.code === 'turnstile_required') {
+              resetTurnstile();
+              showTurnstileInline(verifyWhatsappCodeBtn, attemptVerify);
+              return;
+            }
+            throw new Error(data.error || lt('login.link_failed'));
+          }
+          resetTurnstile();
+          if (!data.success) throw new Error(lt('login.link_failed'));
+          finishLink();
+          return;
+        }
+        const { response, data } = await postAuthJson('/whatsapp/verify', {
+          phone: currentWhatsappPhone,
+          code,
+          turnstile_token: turnstileEnabled ? turnstileToken : undefined,
+        });
+        let result = data;
+        if (!response.ok || data.error) {
+          if (response.status === 403 || data.code === 'turnstile_required') {
+            resetTurnstile();
+            showTurnstileInline(verifyWhatsappCodeBtn, attemptVerify);
+            return;
+          }
+          if (data.code === 'username_required') {
+            hideMessages();
+            if (loginTitle) loginTitle.textContent = lt('login.title.username');
+            authWhatsappStep2?.classList.add('hidden');
+            authWhatsappStep3?.classList.remove('hidden');
+            hideTurnstile();
+            window.setTimeout(() => loginWhatsappNameInput?.focus(), 0);
+            return;
+          }
+          throw new Error(data.error || lt('login.auth_failed'));
+        }
+        resetTurnstile();
+        if (result.approval_required || result.recovery_waiting) result = await completeApprovedLogin(result);
+        if (!result.success) throw new Error(lt('login.session_failed'));
+        finishLogin();
+      } catch (error) {
+        showError(error.message);
+      } finally {
+        showLoading(false);
+      }
+    };
+    await attemptVerify();
+  });
+
+  async function submitWhatsappSignup() {
+    const code = loginWhatsappCodeInput?.value.trim();
+    const name = loginWhatsappNameInput?.value.trim();
+    if (!name) {
+      showError(lt('login.username_required'));
+      loginWhatsappNameInput?.focus();
+      return;
+    }
+
+    const attemptSignup = async () => {
+      showLoading(true);
+      hideMessages();
+      try {
+        const { response, data } = await postAuthJson('/whatsapp/verify', {
+          phone: currentWhatsappPhone,
+          code,
+          name,
+          turnstile_token: turnstileEnabled ? turnstileToken : undefined,
+        });
+        let result = data;
+        if (!response.ok || data.error) {
+          if (response.status === 403 || data.code === 'turnstile_required') {
+            resetTurnstile();
+            showTurnstileInline(submitWhatsappSignupBtn, attemptSignup);
+            return;
+          }
+          throw new Error(data.error || lt('login.register_failed'));
+        }
+        if (result.approval_required || result.recovery_waiting) result = await completeApprovedLogin(result);
+        if (!result.success) throw new Error(lt('login.session_failed'));
+        finishLogin();
+      } catch (error) {
+        showError(error.message);
+      } finally {
+        showLoading(false);
+      }
+    };
+    await attemptSignup();
+  }
+
+  submitWhatsappSignupBtn?.addEventListener('click', submitWhatsappSignup);
+
+  loginWhatsappCodeInput?.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      verifyWhatsappCodeBtn?.click();
+    }
+  });
+
+  loginWhatsappNameInput?.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      submitWhatsappSignup();
+    }
+  });
+
+  // --- Telegram Flow Handlers ---
+  function mountTelegramWidget(provider) {
+    if (!authTelegramWidget) return;
+    authTelegramWidget.replaceChildren();
+    const botUsername = String(provider?.botUsername || findProvider('telegram')?.botUsername || '').trim();
+    if (!botUsername) {
+      showError(lt('login.telegram.widget_failed'));
+      return;
+    }
+    window.onTelegramAuth = (user) => { void handleTelegramAuth(user); };
+    const script = document.createElement('script');
+    script.async = true;
+    script.src = 'https://telegram.org/js/telegram-widget.js?22';
+    script.setAttribute('data-telegram-login', botUsername);
+    script.setAttribute('data-size', 'large');
+    script.setAttribute('data-userpic', 'false');
+    script.setAttribute('data-onauth', 'onTelegramAuth(user)');
+    script.onerror = () => showError(lt('login.telegram.widget_failed'));
+    authTelegramWidget.appendChild(script);
+  }
+
+  async function completeTelegramVerify(response, data) {
+    if (!response.ok || data.error) {
+      if (response.status === 403 || data.code === 'turnstile_required') {
+        resetTurnstile();
+        showTurnstileInline(submitTelegramNameBtn || authTelegramPanel || loginBackBtn, () => {
+          if (telegramPendingAuth) void handleTelegramAuth(telegramPendingAuth);
+        });
+        return;
+      }
+      if (data.code === 'username_required') {
+        hideMessages();
+        if (loginTitle) loginTitle.textContent = lt('login.title.username');
+        authTelegramStep1?.classList.add('hidden');
+        authTelegramStep2?.classList.remove('hidden');
+        hideTurnstile();
+        window.setTimeout(() => loginTelegramNameInput?.focus(), 0);
+        return;
+      }
+      throw new Error(data.error || lt('login.auth_failed'));
+    }
+    resetTurnstile();
+    let result = data;
+    if (result.approval_required || result.recovery_waiting) result = await completeApprovedLogin(result);
+    if (!result.success) throw new Error(lt('login.session_failed'));
+    finishLogin();
+  }
+
+  async function handleTelegramAuth(user) {
+    if (!user || typeof user !== 'object') return;
+    telegramPendingAuth = user;
+    showLoading(true);
+    hideMessages();
+    try {
+      if (loginModalMode === 'link') {
+        const { response, data } = await postAuthJson('/link/telegram/verify', { ...user });
+        if (!response.ok || data.error) {
+          throw new Error(data.error || lt('login.link_failed'));
+        }
+        if (!data.success) throw new Error(lt('login.link_failed'));
+        finishLink();
+        return;
+      }
+      const { response, data } = await postAuthJson('/telegram/verify', {
+        ...user,
+        turnstile_token: turnstileEnabled ? turnstileToken : undefined,
+      });
+      await completeTelegramVerify(response, data);
+    } catch (error) {
+      showError(error.message);
+    } finally {
+      showLoading(false);
+    }
+  }
+
+  submitTelegramNameBtn?.addEventListener('click', async () => {
+    const name = loginTelegramNameInput?.value.trim();
+    if (!name) {
+      showError(lt('login.username_required'));
+      loginTelegramNameInput?.focus();
+      return;
+    }
+    if (!telegramPendingAuth) {
+      showError(lt('login.auth_failed'));
+      return;
+    }
+    showLoading(true);
+    hideMessages();
+    try {
+      const { response, data } = await postAuthJson('/telegram/verify', {
+        ...telegramPendingAuth,
+        name,
+        turnstile_token: turnstileEnabled ? turnstileToken : undefined,
+      });
+      await completeTelegramVerify(response, data);
+    } catch (error) {
+      showError(error.message);
+    } finally {
+      showLoading(false);
+    }
+  });
+
+  loginTelegramNameInput?.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      submitTelegramNameBtn?.click();
+    }
+  });
+
+  // --- Device Flow Handlers ---
+  function stopDeviceLoginPolling() {
+    devicePollGeneration += 1;
+  }
+
+  let qrModulePromise = null;
+  function loadQrModule() {
+    if (!qrModulePromise) {
+      qrModulePromise = import('./js/modules/qrcode.js').catch(() => null);
+    }
+    return qrModulePromise;
+  }
+
+  async function startDeviceLogin() {
+    stopDeviceLoginPolling();
+    const generation = devicePollGeneration;
+    if (authDeviceCode) authDeviceCode.textContent = '';
+    if (authDeviceStatus) authDeviceStatus.textContent = '';
+    showLoading(true);
+    hideMessages();
+
+    let pollToken = '';
+    let requestId = '';
+    let expiresAt = 0;
+    try {
+      const { response, data } = await postAuthJson('/device/requests', {});
+      if (!response.ok || data.error || !data.code) {
+        throw new Error(data.error || lt('login.device.start_failed'));
+      }
+      if (generation !== devicePollGeneration) return;
+      pollToken = String(data.poll_token || '');
+      requestId = String(data.request_id || '');
+      expiresAt = new Date(data.expires_at || 0).getTime();
+      if (authDeviceCode) authDeviceCode.textContent = data.code;
+      const qrModule = await loadQrModule();
+      if (generation !== devicePollGeneration) return;
+      if (qrModule && authDeviceQr && data.verification_url) {
+        try {
+          qrModule.drawQrCode(authDeviceQr, String(data.verification_url));
+        } catch (_) {}
+      }
+      if (authDeviceStatus) authDeviceStatus.textContent = lt('login.approval.waiting');
+    } catch (error) {
+      if (generation === devicePollGeneration) {
+        showError(error.message || lt('login.device.start_failed'));
+      }
+      showLoading(false);
+      return;
+    }
+    showLoading(false);
+
+    try {
+      while (generation === devicePollGeneration) {
+        await wait(2500);
+        if (generation !== devicePollGeneration) return;
+        if (expiresAt && Date.now() >= expiresAt) {
+          throw new Error(lt('login.approval_expired'));
+        }
+        const { response, data } = await postAuthJson(
+          `/device/requests/${encodeURIComponent(requestId)}/poll`,
+          { poll_token: pollToken },
+        );
+        if (generation !== devicePollGeneration) return;
+        if (response.status === 202 && data.pending) continue;
+        if (response.status === 429) {
+          await wait(15000);
+          continue;
+        }
+        if (!response.ok || data.error) {
+          throw new Error(data.error || lt('login.device.failed'));
+        }
+        if (!data.success) continue;
+        stopDeviceLoginPolling();
+        finishLogin();
+        return;
+      }
+    } catch (error) {
+      if (generation === devicePollGeneration) {
+        showError(error.message || lt('login.device.failed'));
+      }
+    }
+  }
+
+  authDeviceCode?.addEventListener('click', () => {
+    if (!authDeviceCode.textContent) return;
+    copyTextToClipboard(authDeviceCode.textContent).then(() => {
+      copyMessage?.classList.remove('hidden');
+      errorMessage?.classList.add('hidden');
+      window.setTimeout(() => copyMessage?.classList.add('hidden'), 2000);
+    }).catch(() => showError(lt('login.code_copy_failed')));
+  });
+
+  // --- Device Login URL Handling ---
+  const DEVICE_LOGIN_CODE_KEY = 'nyaitter_device_login_code';
+
+  async function openDeviceLoginApprovalForCode(code) {
+    const authModule = await import('./js/modules/auth.js').catch(() => null);
+    if (!authModule) return;
+    showLoading(true);
+    try {
+      const request = await authModule.lookupDeviceLoginRequest(code);
+      await authModule.openDeviceLoginApprovalModal(request);
+    } catch (error) {
+      await showLinkCompletionAlert(error?.message || lt('settings.device_login.not_found'));
+    } finally {
+      showLoading(false);
+    }
+  }
+
+  async function processDeviceLoginCode(code) {
+    let me = null;
+    try {
+      me = await globalThis.NyaitterClientInstance.auth.getMe();
+    } catch (_) {
+      me = null;
+    }
+    const user = me?.user || me;
+    if (user?.id != null) {
+      await openDeviceLoginApprovalForCode(code);
+      return;
+    }
+    try {
+      sessionStorage.setItem(DEVICE_LOGIN_CODE_KEY, code);
+    } catch (_) {}
+    await openLoginModal();
+  }
+
   // --- Passkey Flow Handlers ---
   function base64urlToUint8Array(base64url) {
     let base64 = String(base64url || '').replace(/-/g, '+').replace(/_/g, '/');
@@ -1451,7 +1946,7 @@ function setupLoginModal() {
     await attemptNyaitter();
   });
 
-  // Handle OAuth redirect callbacks (Google / Microsoft).
+  // Handle OAuth redirect callbacks.
   function clearOAuthCallbackQuery() {
     const url = new URL(window.location.href);
     ['oauth', 'code', 'state', 'error', 'error_description', 'error_uri', 'session_state'].forEach((key) => {
@@ -1543,11 +2038,13 @@ function setupLoginModal() {
   async function processLoginCallback() {
     const fullUrl = new URL(window.location.href);
     let oauthProvider = String(fullUrl.searchParams.get('oauth') || '').toLowerCase();
-    if (oauthProvider !== 'google' && oauthProvider !== 'microsoft') {
-      const statePrefix = String(fullUrl.searchParams.get('state') || '').split('.')[0].toLowerCase();
-      oauthProvider = statePrefix === 'google' || statePrefix === 'microsoft' ? statePrefix : '';
+    if (!oauthProvider) {
+      const stateParam = String(fullUrl.searchParams.get('state') || '');
+      if (stateParam && (fullUrl.searchParams.has('code') || fullUrl.searchParams.has('error'))) {
+        oauthProvider = stateParam.split('.')[0].toLowerCase();
+      }
     }
-    if (oauthProvider === 'google' || oauthProvider === 'microsoft') {
+    if (oauthProvider) {
       return await processOAuthCallback(fullUrl, oauthProvider);
     }
 
@@ -1631,6 +2128,15 @@ function setupLoginModal() {
     if (!handled && new URL(window.location.href).searchParams.get('login') === '1') {
       openLoginModal();
     }
+  })();
+
+  void (async () => {
+    const url = new URL(window.location.href);
+    const deviceCode = url.searchParams.get('device_login');
+    if (!deviceCode) return;
+    url.searchParams.delete('device_login');
+    window.history.replaceState({}, document.title, `${url.pathname}${url.search}${url.hash}`);
+    await processDeviceLoginCode(deviceCode.trim());
   })();
 }
 
