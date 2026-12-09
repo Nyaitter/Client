@@ -3331,11 +3331,18 @@ function renderPostDraftsMenu(container, drafts) {
 
 function positionPostDraftsMenu(menu, x, y) {
     const zoom = getPageZoom() || 1;
-    const menuWidth = menu.offsetWidth || 0;
-    const menuHeight = menu.offsetHeight || 0;
+    const rect = menu.getBoundingClientRect();
+    const menuWidth = rect.width || 0;
+    const menuHeight = rect.height || 0;
+    // 固定ヘッダーの裏に回らないよう、上に開くとヘッダーへ食い込む場合は下に開く。
+    let headerBottom = 8;
+    for (const headerEl of document.querySelectorAll('#page-header, .timeline-tabs-sticky-container')) {
+        const headerRect = headerEl.getBoundingClientRect();
+        if (headerRect.height > 0) headerBottom = Math.max(headerBottom, headerRect.bottom);
+    }
     let left = x - 12;
     let top = y - menuHeight - 10;
-    if (top < 8) top = y + 18;
+    if (top < headerBottom) top = y + 18;
     left = Math.max(8, Math.min(left, window.innerWidth - menuWidth - 8));
     top = Math.max(8, Math.min(top, window.innerHeight - menuHeight - 8));
     menu.style.left = `${left / zoom}px`;

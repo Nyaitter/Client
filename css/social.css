@@ -1560,6 +1560,7 @@
 }
 
 .post-drafts-menu {
+    z-index: 200;
     gap: 0.2rem;
     padding: 0.45rem;
     border-radius: 10px;
