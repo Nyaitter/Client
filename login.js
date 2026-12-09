@@ -149,6 +149,21 @@ function setupLoginModal() {
     return type === 'redirect';
   }
 
+  // 認証サーバーから返る遷移先をそのまま location に入れない。
+  // javascript: や資格情報付き URL を弾き、http(s) だけを許可する。
+  function getSafeAuthUrl(value) {
+    const raw = String(value || '').trim();
+    if (!raw) return '';
+    try {
+      const url = new URL(raw, window.location.origin);
+      if (!['http:', 'https:'].includes(url.protocol)) return '';
+      if (url.username || url.password) return '';
+      return url.href;
+    } catch (_) {
+      return '';
+    }
+  }
+
   function readLinkIntent() {
     try {
       const raw = sessionStorage.getItem(NYAITTER_LINK_INTENT_KEY);
@@ -784,7 +799,9 @@ function setupLoginModal() {
           displayName: provider?.displayName || resolveProviderDisplayName(name),
         });
       }
-      window.location.href = data.auth_url;
+      const safeAuthUrl = getSafeAuthUrl(data.auth_url);
+      if (!safeAuthUrl) throw new Error(lt('login.auth_start_failed'));
+      window.location.href = safeAuthUrl;
     } catch (error) {
       showLoading(false);
       showError(error.message || lt('login.auth_start_failed'));
@@ -1918,7 +1935,9 @@ function setupLoginModal() {
             serverUrl: data.server_url || serverUrl,
             displayName: resolveProviderDisplayName('nyaitter'),
           });
-          window.location.href = data.auth_url;
+          const safeAuthUrl = getSafeAuthUrl(data.auth_url);
+          if (!safeAuthUrl) throw new Error(lt('login.nyaitterauth_link_start_failed'));
+          window.location.href = safeAuthUrl;
           return;
         }
 
@@ -1937,7 +1956,9 @@ function setupLoginModal() {
         }
 
         // Redirect to authorization URL
-        window.location.href = initiateData.auth_url;
+        const safeAuthUrl = getSafeAuthUrl(initiateData.auth_url);
+        if (!safeAuthUrl) throw new Error(lt('login.nyaitterauth_auth_start_failed'));
+        window.location.href = safeAuthUrl;
       } catch (error) {
         showError(error.message);
         showLoading(false);

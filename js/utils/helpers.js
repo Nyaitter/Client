@@ -1257,13 +1257,18 @@ export function getGroupIconUrl(value) {
         : value;
     const image = typeof icon === 'string' ? icon.trim() : '';
     if (image) {
-        if (/^data:image\//i.test(image)) return image;
-        if (/^https?:\/\//i.test(image)) return getSafeHttpUrl(image) || image;
-        const configuredUrl = globalThis.NyaitterClientConfig?.userFileUrl?.(image);
+        const imageDataUrl = getSafeImageDataUrl(image);
+        if (imageDataUrl) return imageDataUrl;
+        if (/^https?:\/\//i.test(image)) {
+            return getSafeHttpUrl(image) || '';
+        }
+        const configuredUrl = /^data:/i.test(image)
+            ? null
+            : globalThis.NyaitterClientConfig?.userFileUrl?.(image);
         const safeConfiguredUrl = getSafeConfiguredFileUrl(configuredUrl);
         if (safeConfiguredUrl) return safeConfiguredUrl;
     }
-    return image || '';
+    return '';
 }
 
 function groupBadgesFor(user, all) {

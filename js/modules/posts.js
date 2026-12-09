@@ -3089,9 +3089,12 @@ export function attachPostFormListeners(container, onPostSuccess = null) {
         bindEditorEvents(editor);
         updatePostLimitIndicator(container);
         if (draftTarget) {
-            window.addEventListener('pagehide', () => {
-                void saveComposerDraft(container);
-            });
+            if (!container._composerPagehideHooked) {
+                container._composerPagehideHooked = true;
+                window.addEventListener('pagehide', () => {
+                    void saveComposerDraft(container);
+                });
+            }
             container._composerDraftInitialized = true;
             void restoreComposerDraft(container).then(() => updatePostLimitIndicator(container));
         }
@@ -3610,8 +3613,11 @@ function setupPostDraftButton(container) {
         document.addEventListener('pointercancel', onUp, true);
     });
     // 長押しの直後に届くクリックは投稿として扱わない。
+    if (container._postDraftClickHooked) return;
+    container._postDraftClickHooked = true;
     container.addEventListener('click', (event) => {
-        if (Date.now() < (container._postDraftSuppressClickUntil || 0) && button.contains(event.target)) {
+        const submitButton = container.querySelector('#post-submit-button');
+        if (Date.now() < (container._postDraftSuppressClickUntil || 0) && submitButton?.contains(event.target)) {
             event.preventDefault();
             event.stopPropagation();
         }

@@ -10,6 +10,7 @@ const THEME_FILE_PREFIX = 'nyaitter-advanced-theme-';
 const APPLIED_STYLE_ID = 'nyaitter-advanced-theme';
 const DRAFT_STYLE_ID = 'nyaitter-advanced-theme-draft';
 const HEX_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
+const MAX_ADVANCED_THEME_RULES = 1000;
 
 export const ADVANCED_THEME_PROP_DEFS = Object.freeze({
     color: { kind: 'color' },
@@ -90,7 +91,7 @@ export function validateAdvancedThemeData(data) {
     if (data.version !== ADVANCED_THEME_VERSION) {
         throw new Error(t('settings.advanced_theme.unsupported_version'));
     }
-    if (!Array.isArray(data.rules)) {
+    if (!Array.isArray(data.rules) || data.rules.length > MAX_ADVANCED_THEME_RULES) {
         throw new Error(t('settings.advanced_theme.invalid_file'));
     }
     const rules = [];
@@ -134,7 +135,7 @@ function propToCssValue(key, value) {
 
 export function buildAdvancedThemeCss(rules) {
     const lines = [];
-    for (const rule of rules || []) {
+    for (const rule of (rules || []).slice(0, MAX_ADVANCED_THEME_RULES)) {
         const props = validateAdvancedThemeProps(rule.props);
         if (!props || Object.keys(props).length === 0) continue;
         if (!isValidSelector(rule.selector)) continue;
