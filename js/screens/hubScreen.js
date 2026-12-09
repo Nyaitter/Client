@@ -317,7 +317,7 @@ function renderCards() {
 
 function shellHtml() {
     return `
-    <div class="hub-container">
+    <div class="hub-container hub-catalog">
         <div class="hub-title-row">
             <h1 class="hub-title">NyaitterHub</h1>
             <p class="hub-tagline">Create, Share, Discover</p>
@@ -333,11 +333,13 @@ function shellHtml() {
             <button type="button" class="tab-button nui-tab ${hubSort === 'latest' ? 'active is-active' : ''}" data-hub-sort="latest" role="tab" aria-selected="${hubSort === 'latest'}">${t('hub.sort.latest')}</button>
             <button type="button" class="tab-button nui-tab ${hubSort === 'my' ? 'active is-active' : ''}" data-hub-sort="my" role="tab" aria-selected="${hubSort === 'my'}">My</button>
         </div>
-        <div class="hub-search">
-            ${ICONS.search}
-            <input type="search" id="hub-search-input" placeholder="${t('nav.search_placeholder')}" value="${escapeHTML(hubQuery)}" aria-label="${t('nav.search_placeholder')}">
+        <div class="hub-list-scroll">
+            <div class="hub-search">
+                ${ICONS.search}
+                <input type="search" id="hub-search-input" placeholder="${t('nav.search_placeholder')}" value="${escapeHTML(hubQuery)}" aria-label="${t('nav.search_placeholder')}">
+            </div>
+            <div class="hub-cards" id="hub-cards">${cardsHtml()}</div>
         </div>
-        <div class="hub-cards" id="hub-cards">${cardsHtml()}</div>
     </div>`;
 }
 
@@ -650,7 +652,7 @@ function attachHubListeners(content) {
     content.querySelectorAll('[data-hub-tab]').forEach((button) => {
         button.addEventListener('click', () => {
             if (button.dataset.hubTab === hubTab) {
-                window.scrollTo({ top: 0, behavior: 'smooth' });
+                content.querySelector('.hub-list-scroll')?.scrollTo({ top: 0, behavior: 'smooth' });
                 void refreshHubList();
                 return;
             }
@@ -668,7 +670,7 @@ function attachHubListeners(content) {
             button.addEventListener('click', (event) => {
                 if (button.dataset.hubSort !== hubSort) return;
                 event.stopPropagation();
-                window.scrollTo({ top: 0, behavior: 'smooth' });
+                content.querySelector('.hub-list-scroll')?.scrollTo({ top: 0, behavior: 'smooth' });
                 void refreshHubList();
             });
         });

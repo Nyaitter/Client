@@ -489,19 +489,9 @@ export async function showSettingsScreen(
                 <section class="nui-section settings-group-panel" data-settings-panel="home" hidden>
                     <div class="home-tabs-customizer">
                         <div class="home-tabs-section nui-card" data-nui="card">
-                            <h4 class="home-tabs-section-title nui-section-title">${t('settings.home_tabs.available')}</h4>
-                            <p class="settings-help-text nui-help-text">${t('settings.home_tabs.available_hint')}</p>
-                            <div id="home-tabs-available-list" class="home-tabs-list home-tabs-available-list nui-list" data-nui="list" data-zone="available"></div>
-                        </div>
-
-                        <div class="home-tabs-divider">
-                            <span class="home-tabs-divider-icon">⇅</span>
-                        </div>
-
-                        <div class="home-tabs-section nui-card" data-nui="card">
-                            <h4 class="home-tabs-section-title nui-section-title">${t('settings.home_tabs.active')}</h4>
-                            <p class="settings-help-text nui-help-text">${t('settings.home_tabs.active_hint')}</p>
-                            <div id="home-tabs-active-list" class="home-tabs-list home-tabs-active-list nui-list" data-nui="list" data-zone="active"></div>
+                            <h4 class="home-tabs-section-title nui-section-title">${t('settings.home_tabs.tabs')}</h4>
+                            <p class="settings-help-text nui-help-text">${t('settings.home_tabs.groups_hint')}</p>
+                            <div id="home-tabs-list" class="home-tabs-list nui-list" data-nui="list"></div>
                         </div>
 
                         <div class="home-tabs-section nui-card" data-nui="card">
@@ -2024,55 +2014,59 @@ export async function showSettingsScreen(
         });
     };
 
-    function createHomeTabItemElement(tabDef, zone = 'active', isOnlyActive = false) {
-        const item = document.createElement('div');
-        item.className = 'home-tab-item nui-list-item';
-        item.draggable = true;
-        item.dataset.tabKey = tabDef.key;
-        item.dataset.zone = zone;
+    let homeTabItems = null;
 
-        item.innerHTML = `
+    function buildHomeTabItems() {
+        const activeKeys = getSavedHomeTabs();
+        const activeSet = new Set(activeKeys);
+        const items = activeKeys
+            .map((key) => ALL_HOME_TABS.find((tab) => tab.key === key))
+            .filter(Boolean)
+            .map((def) => ({ key: def.key, hidden: false }));
+        ALL_HOME_TABS.forEach((def) => {
+            if (!activeSet.has(def.key)) items.push({ key: def.key, hidden: true });
+        });
+        return items;
+    }
+
+    function createHomeTabItemElement(item) {
+        const def = ALL_HOME_TABS.find((tab) => tab.key === item.key);
+        const visibleCount = homeTabItems.filter((entry) => !entry.hidden).length;
+        const element = document.createElement('div');
+        element.className = 'home-tab-item nui-list-item';
+        if (item.hidden) element.classList.add('is-hidden');
+        element.draggable = true;
+        element.dataset.tabKey = item.key;
+
+        element.innerHTML = `
             <div class="home-tab-item-main">
                 <span class="home-tab-handle" title="${t('settings.menu.drag')}">⠿</span>
                 <div class="home-tab-info">
-                    <span class="home-tab-name nui-list-title">${escapeHTML(tabDef.name)}</span>
-                    <span class="home-tab-description nui-list-meta">${escapeHTML(tabDef.description)}</span>
+                    <span class="home-tab-name nui-list-title">${escapeHTML(def.name)}</span>
+                    <span class="home-tab-description nui-list-meta">${escapeHTML(def.description)}</span>
+                    ${item.hidden ? `<span class="home-tab-description nui-list-meta">${t('settings.home_tabs.hidden_state')}</span>` : ''}
                 </div>
             </div>
             <div class="home-tab-actions nui-actions">
-                ${zone === 'available' ? `
-                    <button type="button" class="home-tab-action-btn home-tab-add-btn nui-button-secondary" data-action="add-tab" title="${t('settings.home_tabs.add_to_active')}">${t('settings.home_tabs.add_button')}</button>
-                ` : `
-                    <button type="button" class="home-tab-action-btn nui-button-secondary" data-action="move-up" title="${t('settings.menu.up')}">↑</button>
-                    <button type="button" class="home-tab-action-btn nui-button-secondary" data-action="move-down" title="${t('settings.menu.down')}">↓</button>
-                    <button type="button" class="home-tab-action-btn home-tab-remove-btn nui-button-secondary" data-action="remove-tab" title="${t('settings.general.disable')}" ${isOnlyActive ? 'disabled style="opacity:0.3;cursor:not-allowed;"' : ''}>✕</button>
-                `}
+                <button type="button" class="home-tab-action-btn nui-button-secondary" data-action="move-up" title="${t('settings.menu.up')}">↑</button>
+                <button type="button" class="home-tab-action-btn nui-button-secondary" data-action="move-down" title="${t('settings.menu.down')}">↓</button>
+                <button type="button" class="home-tab-action-btn nui-button-secondary" data-action="toggle-visibility" ${!item.hidden && visibleCount <= 1 ? 'disabled style="opacity:0.3;cursor:not-allowed;"' : ''}>${item.hidden ? t('settings.home_tabs.show_button') : t('settings.home_tabs.hide_button')}</button>
             </div>
         `;
 
-        return item;
+        return element;
     }
 
     function renderHomeTabsCustomizer() {
-        const availableList = document.getElementById('home-tabs-available-list');
-        const activeList = document.getElementById('home-tabs-active-list');
-        if (!availableList || !activeList) return;
+        const list = document.getElementById('home-tabs-list');
+        if (!list || !homeTabItems) return;
+        list.innerHTML = '';
+        homeTabItems.forEach((item) => list.appendChild(createHomeTabItemElement(item)));
+    }
 
-        const activeKeys = getSavedHomeTabs();
-        const availableKeys = ALL_HOME_TABS.map((t) => t.key).filter((k) => !activeKeys.includes(k));
-
-        availableList.innerHTML = '';
-        activeList.innerHTML = '';
-
-        availableKeys.forEach((key) => {
-            const def = ALL_HOME_TABS.find((t) => t.key === key);
-            if (def) availableList.appendChild(createHomeTabItemElement(def, 'available'));
-        });
-
-        activeKeys.forEach((key) => {
-            const def = ALL_HOME_TABS.find((t) => t.key === key);
-            if (def) activeList.appendChild(createHomeTabItemElement(def, 'active', activeKeys.length <= 1));
-        });
+    function persistHomeTabItems() {
+        if (!homeTabItems) return;
+        saveHomeTabs(homeTabItems.filter((item) => !item.hidden).map((item) => item.key));
     }
 
     function getDragAfterElement(container, y, selector = '.home-tab-item') {
@@ -2089,17 +2083,18 @@ export async function showSettingsScreen(
     }
 
     function setupHomeTabsCustomizer() {
-        const container = document.querySelector('.home-tabs-customizer');
-        if (!container) return;
+        const list = document.getElementById('home-tabs-list');
+        if (!list) return;
+        homeTabItems = buildHomeTabItems();
         renderHomeTabsCustomizer();
         setupHomeGroupTabsCustomizer();
 
-        if (container.dataset.dndInitialized) return;
-        container.dataset.dndInitialized = 'true';
+        if (list.dataset.dndInitialized) return;
+        list.dataset.dndInitialized = 'true';
 
         let draggedItem = null;
 
-        container.addEventListener('dragstart', (e) => {
+        list.addEventListener('dragstart', (e) => {
             const item = e.target.closest('.home-tab-item');
             if (!item) return;
             draggedItem = item;
@@ -2108,101 +2103,73 @@ export async function showSettingsScreen(
             e.dataTransfer.setData('text/plain', item.dataset.tabKey);
         });
 
-        container.addEventListener('dragend', () => {
+        list.addEventListener('dragend', () => {
             if (draggedItem) {
                 draggedItem.classList.remove('dragging');
                 draggedItem = null;
             }
-            document.querySelectorAll('.home-tabs-list').forEach((l) => l.classList.remove('drag-over'));
+            list.classList.remove('drag-over');
         });
 
-        container.addEventListener('dragover', (e) => {
+        list.addEventListener('dragover', (e) => {
             e.preventDefault();
-            const list = e.target.closest('.home-tabs-list');
-            if (!list) return;
             e.dataTransfer.dropEffect = 'move';
             list.classList.add('drag-over');
-
-            const afterElement = getDragAfterElement(list, e.clientY);
-            if (draggedItem) {
-                if (afterElement == null) {
-                    list.appendChild(draggedItem);
-                } else {
-                    list.insertBefore(draggedItem, afterElement);
-                }
+            if (!draggedItem) return;
+            const afterElement = getDragAfterElement(list, e.clientY, '.home-tab-item');
+            if (afterElement == null) {
+                list.appendChild(draggedItem);
+            } else {
+                list.insertBefore(draggedItem, afterElement);
             }
         });
 
-        container.addEventListener('dragleave', (e) => {
-            const list = e.target.closest('.home-tabs-list');
-            if (list && !list.contains(e.relatedTarget)) {
+        list.addEventListener('dragleave', (e) => {
+            if (!list.contains(e.relatedTarget)) {
                 list.classList.remove('drag-over');
             }
         });
 
-        container.addEventListener('drop', (e) => {
+        list.addEventListener('drop', (e) => {
             e.preventDefault();
-            document.querySelectorAll('.home-tabs-list').forEach((l) => l.classList.remove('drag-over'));
-            const activeList = document.getElementById('home-tabs-active-list');
-            if (!activeList) return;
-
-            const currentActiveItems = Array.from(activeList.querySelectorAll('.home-tab-item'));
-            let newActiveKeys = currentActiveItems.map((item) => item.dataset.tabKey).filter(Boolean);
-            if (newActiveKeys.length === 0) {
-                newActiveKeys = [...DEFAULT_HOME_TABS];
-            }
-            saveHomeTabs(newActiveKeys);
+            e.stopPropagation();
+            list.classList.remove('drag-over');
+            if (!homeTabItems) return;
+            const order = Array.from(list.querySelectorAll('.home-tab-item'))
+                .map((el) => el.dataset.tabKey)
+                .filter(Boolean);
+            homeTabItems.sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
+            persistHomeTabItems();
             renderHomeTabsCustomizer();
         });
 
-        // Click / Touch buttons action (Add, Remove, Move Up/Down)
-        container.addEventListener('click', (e) => {
+        list.addEventListener('click', (e) => {
             const actionBtn = e.target.closest('[data-action]');
-            if (!actionBtn) return;
-            const item = actionBtn.closest('.home-tab-item');
-            if (!item) return;
-            const tabKey = item.dataset.tabKey;
+            if (!actionBtn || !homeTabItems) return;
+            const itemEl = actionBtn.closest('.home-tab-item');
+            if (!itemEl) return;
+            const index = homeTabItems.findIndex((item) => item.key === itemEl.dataset.tabKey);
+            if (index < 0) return;
             const action = actionBtn.dataset.action;
-
-            let activeKeys = getSavedHomeTabs();
-
-            if (action === 'add-tab') {
-                if (!activeKeys.includes(tabKey)) {
-                    activeKeys.push(tabKey);
-                    saveHomeTabs(activeKeys);
-                    renderHomeTabsCustomizer();
-                }
-            } else if (action === 'remove-tab') {
-                if (activeKeys.length > 1) {
-                    activeKeys = activeKeys.filter((k) => k !== tabKey);
-                    saveHomeTabs(activeKeys);
-                    renderHomeTabsCustomizer();
-                }
-            } else if (action === 'move-up') {
-                const idx = activeKeys.indexOf(tabKey);
-                if (idx > 0) {
-                    const temp = activeKeys[idx - 1];
-                    activeKeys[idx - 1] = activeKeys[idx];
-                    activeKeys[idx] = temp;
-                    saveHomeTabs(activeKeys);
-                    renderHomeTabsCustomizer();
-                }
-            } else if (action === 'move-down') {
-                const idx = activeKeys.indexOf(tabKey);
-                if (idx >= 0 && idx < activeKeys.length - 1) {
-                    const temp = activeKeys[idx + 1];
-                    activeKeys[idx + 1] = activeKeys[idx];
-                    activeKeys[idx] = temp;
-                    saveHomeTabs(activeKeys);
-                    renderHomeTabsCustomizer();
-                }
+            if (action === 'move-up' && index > 0) {
+                [homeTabItems[index - 1], homeTabItems[index]] = [homeTabItems[index], homeTabItems[index - 1]];
+            } else if (action === 'move-down' && index < homeTabItems.length - 1) {
+                [homeTabItems[index + 1], homeTabItems[index]] = [homeTabItems[index], homeTabItems[index + 1]];
+            } else if (action === 'toggle-visibility') {
+                if (!homeTabItems[index].hidden && homeTabItems.filter((item) => !item.hidden).length <= 1) return;
+                homeTabItems[index].hidden = !homeTabItems[index].hidden;
+            } else {
+                return;
             }
+            persistHomeTabItems();
+            renderHomeTabsCustomizer();
         });
 
         const resetBtn = document.getElementById('reset-home-tabs-btn');
         if (resetBtn) {
             resetBtn.addEventListener('click', () => {
                 saveHomeTabs([...DEFAULT_HOME_TABS]);
+                homeTabItems = buildHomeTabItems();
                 renderHomeTabsCustomizer();
             });
         }

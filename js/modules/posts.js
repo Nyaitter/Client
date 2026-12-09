@@ -1514,6 +1514,7 @@ export function createPostFormHTML(isModal = false) {
                     <div class="post-reply-control-menu hidden" role="menu"></div>
                     <div class="post-mask-menu hidden" role="menu"></div>
                     <div class="post-schedule-menu hidden" role="dialog" aria-label="${t('composer.schedule.dialog')}"></div>
+                    <div class="post-drafts-menu hidden" role="menu" aria-label="${t('composer.drafts')}"></div>
                 </div>
             </div>
         </div>`;
@@ -2891,6 +2892,7 @@ export function attachPostFormListeners(container, onPostSuccess = null) {
     container.querySelector('#post-submit-button')?.addEventListener('click', () => {
         handlePostSubmit(container, onPostSuccess);
     });
+    setupPostDraftButton(container);
 
     let editor = container.querySelector('#post-content');
     if (editor) {
@@ -3030,20 +3032,27 @@ function composerDraftSnapshot(container) {
     };
 }
 
-async function saveComposerDraft(container, accountId = getPostingAccountId(container), snapshot = null) {
-    if (!isComposerDraftTarget(container) || !accountId) return;
-    const state = snapshot || composerDraftSnapshot(container);
+// 添付はアップロード済みのキーで表し、下書きからそのまま戻せるようにする。
+async function serializeComposerDraftFiles(state, accountId, { retryFailed = false } = {}) {
     const files = [];
+    let skipped = 0;
     for (const file of state.files) {
         // 先行アップロード済みのキーで復元する。まだならここで上げる。
         // アップロードに失敗した直後は、下書き保存のたびに再試行しない。
-        if (!file._attachKey && file._attachKeyFailedAt && Date.now() - file._attachKeyFailedAt < 30000) continue;
+        if (!retryFailed && !file._attachKey && file._attachKeyFailedAt && Date.now() - file._attachKeyFailedAt < 30000) {
+            skipped += 1;
+            continue;
+        }
         try {
             await ensureFileAttachKey(file, accountId);
         } catch (_) {
+            skipped += 1;
             continue;
         }
-        if (!file._attachKey || !file._attachId) continue;
+        if (!file._attachKey || !file._attachId) {
+            skipped += 1;
+            continue;
+        }
         files.push({
             id: file._attachId,
             key: file._attachKey,
@@ -3054,6 +3063,13 @@ async function saveComposerDraft(container, accountId = getPostingAccountId(cont
             ...(Number.isInteger(file._attachHeight) && file._attachHeight > 0 ? { height: file._attachHeight } : {}),
         });
     }
+    return { files, skipped };
+}
+
+async function saveComposerDraft(container, accountId = getPostingAccountId(container), snapshot = null) {
+    if (!isComposerDraftTarget(container) || !accountId) return;
+    const state = snapshot || composerDraftSnapshot(container);
+    const { files } = await serializeComposerDraftFiles(state, accountId);
     if (!state.content && files.length === 0 && state.polls.length === 0) {
         localStorage.removeItem(composerDraftKey(accountId));
         return;
@@ -3105,11 +3121,11 @@ async function restoreComposerDraft(container, { clearWhenMissing = false } = {}
     } catch (_) {
         draft = null;
     }
-    const editor = container.querySelector('#post-content');
     if (!draft) {
         if (clearWhenMissing) {
             composerDraftRestoring = true;
             try {
+                const editor = container.querySelector('#post-content');
                 setSelectedFiles([]);
                 container._attachedPolls = [];
                 if (editor) setMarkdownEditorValue(editor, '');
@@ -3120,6 +3136,12 @@ async function restoreComposerDraft(container, { clearWhenMissing = false } = {}
         }
         return;
     }
+    await applyComposerDraft(container, draft, accountId);
+}
+
+// 保存済みの下書きデータ（本文・添付・投票）をコンポーザーへ戻す。
+async function applyComposerDraft(container, draft, accountId = getPostingAccountId(container)) {
+    const editor = container.querySelector('#post-content');
     composerDraftRestoring = true;
     try {
         const restoredFiles = [];
@@ -3166,6 +3188,225 @@ async function restoreComposerDraft(container, { clearWhenMissing = false } = {}
     } finally {
         composerDraftRestoring = false;
     }
+}
+
+// --- 下書きの一覧 ---
+// 投稿ボタンの右クリックか長押しで、作成中の内容を下書きとして残す。
+// 空のときの同じ操作では、残した下書きの一覧から選んで戻せる。
+const POST_DRAFTS_KEY_PREFIX = 'nyaitter-composer-drafts:';
+
+function postDraftsKey(accountId) {
+    return `${POST_DRAFTS_KEY_PREFIX}${accountId}`;
+}
+
+function isPostDraftListTarget(container) {
+    if (!container || container.closest('.modal-overlay')) return false;
+    return Boolean(container.querySelector('#post-content') && container.querySelector('#post-submit-button'));
+}
+
+function readPostDrafts(accountId) {
+    try {
+        const parsed = JSON.parse(localStorage.getItem(postDraftsKey(accountId)) || 'null');
+        if (!Array.isArray(parsed)) return [];
+        return parsed.filter((draft) => draft && typeof draft.id === 'string' && draft.id);
+    } catch (_) {
+        return [];
+    }
+}
+
+function writePostDrafts(accountId, drafts) {
+    try {
+        localStorage.setItem(postDraftsKey(accountId), JSON.stringify(drafts));
+        return true;
+    } catch (_) {
+        return false;
+    }
+}
+
+// 下書きが参照している添付は、コンポーザー側の片付けで消さない。
+function isFileKeyInPostDrafts(key, accountId) {
+    if (!key || !accountId) return false;
+    return readPostDrafts(accountId).some((draft) => (draft.files || []).some((file) => file.key === key));
+}
+
+function hasComposerInput(container) {
+    const state = composerDraftSnapshot(container);
+    return Boolean(state.content) || state.files.length > 0 || state.polls.length > 0;
+}
+
+async function savePostDraftFromComposer(container) {
+    const accountId = getPostingAccountId(container);
+    if (!accountId) return;
+    const state = composerDraftSnapshot(container);
+    if (!state.content && state.files.length === 0 && state.polls.length === 0) return;
+    const { files, skipped } = await serializeComposerDraftFiles(state, accountId, { retryFailed: true });
+    if (skipped > 0) {
+        showAppAlert(t('composer.draft_save_failed'));
+        return;
+    }
+    const drafts = readPostDrafts(accountId);
+    const draft = {
+        id: createAttachmentId(new Set(drafts.map((entry) => entry.id))),
+        savedAt: Date.now(),
+        content: state.content,
+        files,
+        polls: state.polls,
+    };
+    if (!writePostDrafts(accountId, [draft, ...drafts])) {
+        showAppAlert(t('composer.draft_save_failed'));
+        return;
+    }
+    showToast(t('composer.draft_saved'));
+}
+
+function formatPostDraftDate(savedAt) {
+    const date = new Date(savedAt);
+    if (Number.isNaN(date.getTime())) return '';
+    const pad = (value) => String(value).padStart(2, '0');
+    return `${date.getFullYear()}/${pad(date.getMonth() + 1)}/${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function postDraftSummary(draft) {
+    for (const line of String(draft.content || '').split('\n')) {
+        const text = line.replace(createAttachElementRegex(), '').trim();
+        if (text) return text;
+    }
+    return draft.files?.[0]?.name || '';
+}
+
+function closePostDraftsMenu(container) {
+    const menu = container?.querySelector('.post-drafts-menu');
+    if (!menu) return;
+    menu.classList.add('hidden');
+    container?.querySelector('#post-submit-button')?.setAttribute('aria-expanded', 'false');
+    if (container?._postDraftsOutsideHandler) {
+        document.removeEventListener('pointerdown', container._postDraftsOutsideHandler, true);
+        container._postDraftsOutsideHandler = null;
+    }
+}
+
+function renderPostDraftsMenu(container, drafts) {
+    const menu = container?.querySelector('.post-drafts-menu');
+    if (!menu) return;
+    if (drafts.length === 0) {
+        menu.innerHTML = `<p class="post-drafts-menu-empty">${t('composer.drafts_empty')}</p>`;
+        return;
+    }
+    menu.innerHTML = drafts.map((draft) => {
+        const summary = postDraftSummary(draft);
+        return `<button type="button" class="post-drafts-menu-item" data-draft-id="${escapeHTML(draft.id)}">
+            <span class="post-drafts-menu-date">${escapeHTML(formatPostDraftDate(draft.savedAt))}</span>
+            ${summary ? `<span class="post-drafts-menu-summary">${escapeHTML(summary)}</span>` : ''}
+        </button>`;
+    }).join('');
+    menu.querySelectorAll('[data-draft-id]').forEach((item) => {
+        item.addEventListener('click', () => {
+            void restorePostDraft(container, item.dataset.draftId);
+        });
+    });
+}
+
+function positionPostDraftsMenu(menu, x, y) {
+    const zoom = getPageZoom() || 1;
+    const menuWidth = menu.offsetWidth || 0;
+    const menuHeight = menu.offsetHeight || 0;
+    let left = x - 12;
+    let top = y - menuHeight - 10;
+    if (top < 8) top = y + 18;
+    left = Math.max(8, Math.min(left, window.innerWidth - menuWidth - 8));
+    top = Math.max(8, Math.min(top, window.innerHeight - menuHeight - 8));
+    menu.style.left = `${left / zoom}px`;
+    menu.style.top = `${top / zoom}px`;
+}
+
+function openPostDraftsMenu(container, x, y) {
+    const menu = container?.querySelector('.post-drafts-menu');
+    const button = container?.querySelector('#post-submit-button');
+    if (!menu) return;
+    if (!menu.classList.contains('hidden')) {
+        closePostDraftsMenu(container);
+        return;
+    }
+    closePostGroupMenu(container);
+    closePostReplyControlMenu(container);
+    closePostMaskMenu(container);
+    closePostAccountMenu(container);
+    closePostScheduleMenu(container);
+    closePostAttachPill(container);
+    const accountId = getPostingAccountId(container);
+    renderPostDraftsMenu(container, accountId ? readPostDrafts(accountId) : []);
+    menu.classList.remove('hidden');
+    button?.setAttribute('aria-expanded', 'true');
+    positionPostDraftsMenu(menu, x, y);
+    const handler = (event) => {
+        if (menu.contains(event.target) || button?.contains(event.target)) return;
+        closePostDraftsMenu(container);
+    };
+    container._postDraftsOutsideHandler = handler;
+    document.addEventListener('pointerdown', handler, true);
+}
+
+async function restorePostDraft(container, draftId) {
+    const accountId = getPostingAccountId(container);
+    if (!accountId) return;
+    const drafts = readPostDrafts(accountId);
+    const draft = drafts.find((entry) => entry.id === draftId);
+    closePostDraftsMenu(container);
+    if (!draft) return;
+    writePostDrafts(accountId, drafts.filter((entry) => entry.id !== draftId));
+    await applyComposerDraft(container, draft, accountId);
+    updatePostLimitIndicator(container);
+    void saveComposerDraft(container);
+}
+
+function setupPostDraftButton(container) {
+    const button = container?.querySelector('#post-submit-button');
+    if (!button || !isPostDraftListTarget(container)) return;
+    const runAction = (x, y) => {
+        container._postDraftActionAt = Date.now();
+        if (hasComposerInput(container)) {
+            void savePostDraftFromComposer(container);
+        } else {
+            openPostDraftsMenu(container, x, y);
+        }
+    };
+    button.addEventListener('contextmenu', (event) => {
+        event.preventDefault();
+        // 長押しと右クリックが重なった場合は、先に動いた方だけを扱う。
+        if (Date.now() - (container._postDraftActionAt || 0) < 500) return;
+        runAction(event.clientX, event.clientY);
+    });
+    button.addEventListener('pointerdown', (event) => {
+        if (event.button !== undefined && event.button !== 0) return;
+        const startX = event.clientX;
+        const startY = event.clientY;
+        const cleanup = () => {
+            clearTimeout(timer);
+            document.removeEventListener('pointermove', onMove, true);
+            document.removeEventListener('pointerup', onUp, true);
+            document.removeEventListener('pointercancel', onUp, true);
+        };
+        const onMove = (moveEvent) => {
+            if (Math.hypot(moveEvent.clientX - startX, moveEvent.clientY - startY) > 10) cleanup();
+        };
+        const onUp = () => cleanup();
+        const timer = setTimeout(() => {
+            cleanup();
+            if (Date.now() - (container._postDraftActionAt || 0) < 500) return;
+            container._postDraftSuppressClickUntil = Date.now() + 600;
+            runAction(startX, startY);
+        }, 380);
+        document.addEventListener('pointermove', onMove, true);
+        document.addEventListener('pointerup', onUp, true);
+        document.addEventListener('pointercancel', onUp, true);
+    });
+    // 長押しの直後に届くクリックは投稿として扱わない。
+    container.addEventListener('click', (event) => {
+        if (Date.now() < (container._postDraftSuppressClickUntil || 0) && button.contains(event.target)) {
+            event.preventDefault();
+            event.stopPropagation();
+        }
+    }, true);
 }
 
 // --- アタッチメントの本文挿入 ---
@@ -3467,7 +3708,9 @@ async function ensureFileAttachKey(file, asUserId) {
     // 進行中のアップロードは共有し、同じファイルを多重に上げない。
     if (file._attachPromise && file._attachPromiseUserId === normalizedId) return file._attachPromise;
     if (file._attachKey) {
-        void deleteFilesViaEdgeFunction([file._attachKey], { asUserId: file._attachUserId });
+        if (!isFileKeyInPostDrafts(file._attachKey, file._attachUserId)) {
+            void deleteFilesViaEdgeFunction([file._attachKey], { asUserId: file._attachUserId });
+        }
         file._attachKey = null;
         file._attachUserId = null;
     }
@@ -3690,7 +3933,9 @@ function removeComposerFile(container, file) {
     getSelectedFiles().splice(index, 1);
     revokeFilePreviewUrl(file);
     if (file._attachKey) {
-        void deleteFilesViaEdgeFunction([file._attachKey], { asUserId: file._attachUserId });
+        if (!isFileKeyInPostDrafts(file._attachKey, file._attachUserId)) {
+            void deleteFilesViaEdgeFunction([file._attachKey], { asUserId: file._attachUserId });
+        }
         file._attachKey = null;
         file._attachUserId = null;
     }
@@ -4075,11 +4320,14 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
         // 作成リクエストのタイムアウトは受理状態が不明なため、添付ファイルは消さずに残す。
         // 再送は同じ nonce で送られ、サーバー側が重複を弾く。
         if (uploadedFileKeys.length > 0 && !(createAttempted && timedOut)) {
-            await deleteFilesViaEdgeFunction(uploadedFileKeys, {
-                asUserId: postingAccountId,
-            });
+            const keysToDelete = uploadedFileKeys.filter((key) => !isFileKeyInPostDrafts(key, postingAccountId));
+            if (keysToDelete.length > 0) {
+                await deleteFilesViaEdgeFunction(keysToDelete, {
+                    asUserId: postingAccountId,
+                });
+            }
             for (const file of getSelectedFiles()) {
-                if (file._attachKey && uploadedFileKeys.includes(file._attachKey)) {
+                if (file._attachKey && keysToDelete.includes(file._attachKey)) {
                     file._attachKey = null;
                     file._attachUserId = null;
                 }

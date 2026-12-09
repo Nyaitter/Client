@@ -1072,16 +1072,6 @@ body[data-active-screen="settings-screen"] #content-area { flex: 1; min-height: 
     border-radius: 6px;
 }
 
-.home-tabs-divider {
-    min-height: 1px;
-    margin: 0.25rem 0;
-    background: var(--border-color);
-}
-
-.home-tabs-divider-icon {
-    display: none;
-}
-
 @media (max-width: 560px) {
     .settings-layout {
         gap: 0.75rem;
@@ -1310,6 +1300,7 @@ body[data-active-screen="settings-screen"] #content-area { flex: 1; min-height: 
     transform: scale(0.98);
 }
 
+.home-tab-item.is-hidden,
 .home-group-tab-item.is-hidden {
     opacity: 0.55;
 }
@@ -1392,64 +1383,15 @@ body[data-active-screen="settings-screen"] #content-area { flex: 1; min-height: 
     border-color: var(--text-color);
 }
 
-.home-tab-add-btn {
-    color: var(--primary-color);
-    border-color: var(--primary-color);
-}
-
-.home-tab-add-btn:hover {
-    background-color: rgba(var(--primary-color-rgb, 111, 66, 193), 0.1);
-}
-
-.home-tab-remove-btn {
-    color: #dc3545;
-}
-
-.home-tab-remove-btn:hover {
-    background-color: rgba(220, 53, 69, 0.1);
-    border-color: #dc3545;
-}
-
-.home-tabs-divider {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    margin: -0.5rem 0;
-}
-
-.home-tabs-divider-icon {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 32px;
-    height: 32px;
-    border-radius: 50%;
-    background-color: var(--secondary-bg-color);
-    border: 1px solid var(--border-color);
-    color: var(--secondary-text-color);
-    font-size: 1rem;
-}
-
 #reset-home-tabs-btn {
     margin-top: 0.75rem;
     font-size: 0.9rem;
 }
 
-/* Keep the settings screen static and free of decorative divider symbols. */
+/* Keep the settings screen static. */
 #settings-screen,
 #settings-screen * {
     transition: none !important;
-}
-
-#settings-screen .home-tabs-divider {
-    display: block;
-    min-height: 1px;
-    margin: 0.25rem 0;
-    background: var(--border-color);
-}
-
-#settings-screen .home-tabs-divider-icon {
-    display: none;
 }
 
 /* ==========================================================================

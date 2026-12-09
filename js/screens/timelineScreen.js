@@ -3,6 +3,7 @@ import { t } from '../modules/i18n.js';
 import { ICONS } from '../icons.js';
 import {
     getCurrentUser,
+    setCurrentUser,
     getCurrentTimelineTab,
     setCurrentTimelineTab,
     setIsLoadingMore,
@@ -42,7 +43,7 @@ import {
     getScrollRouteKey,
     clearSavedScrollPosition,
 } from '../modules/scroll.js';
-import { getSavedHomeTabs } from './settings/homeTabs.js';
+import { getSavedHomeTabs, getSavedHomeGroupTabs } from './settings/homeTabs.js';
 import { renderHeader, renderTabs } from './timeline/view.js';
 import { getActiveScreenContext, showScreenCompat } from '../screenManager.js';
 
@@ -176,7 +177,8 @@ function openGroupTimelineMenu(button, groupId) {
         { value: 'recommended', label: t('timeline.tab.recommended'), icon: 'stars' },
         { value: 'announcements', label: t('timeline.tab.announcements'), icon: 'megaphone' },
     ];
-    menu.innerHTML = options.map((option) => `<button type="button" class="${option.value === mode ? 'active' : ''}" data-group-mode="${option.value}"><span class="menu-item-icon" aria-hidden="true">${ICONS[option.icon]}</span><span class="menu-item-label">${option.label}</span></button>`).join('');
+    menu.innerHTML = options.map((option) => `<button type="button" class="${option.value === mode ? 'active' : ''}" data-group-mode="${option.value}"><span class="menu-item-icon" aria-hidden="true">${ICONS[option.icon]}</span><span class="menu-item-label">${option.label}</span></button>`).join('')
+        + `<button type="button" class="group-tab-hide-button" data-group-hide><span class="menu-item-icon" aria-hidden="true">${ICONS.trash}</span><span class="menu-item-label">${t('settings.home_tabs.hidden_state')}</span></button>`;
     document.body.appendChild(menu);
     positionElementRelativeToAnchor(menu, button, { placement: 'bottom-start', gap: 6 });
     menu.querySelectorAll('[data-group-mode]').forEach((item) => item.addEventListener('click', () => {
@@ -184,7 +186,39 @@ function openGroupTimelineMenu(button, groupId) {
         closeGroupTimelineMenu();
         void switchTimelineTab(`group:${groupId}`, { forceRefresh: true });
     }));
+    menu.querySelector('[data-group-hide]')?.addEventListener('click', () => {
+        closeGroupTimelineMenu();
+        void hideGroupTimelineTab(groupId);
+    });
     setTimeout(() => document.addEventListener('click', closeGroupTimelineMenu, { once: true }), 0);
+}
+
+async function hideGroupTimelineTab(groupId) {
+    const user = getCurrentUser();
+    if (!user) return;
+    const prefs = getSavedHomeGroupTabs();
+    const hidden = prefs.hidden.includes(String(groupId))
+        ? prefs.hidden
+        : [...prefs.hidden, String(groupId)];
+    const sanitized = { order: prefs.order, hidden };
+    try {
+        localStorage.setItem(`nyaitter_home_group_tabs_${user.id ?? 'guest'}`, JSON.stringify(sanitized));
+    } catch (_) {}
+    if (!user.settings) user.settings = {};
+    user.settings.home_group_tabs = sanitized;
+    try {
+        const data = await globalThis.NyaitterClientInstance.users.updateProfile({
+            settings: { ...user.settings, home_group_tabs: sanitized },
+        });
+        setCurrentUser({
+            ...user,
+            settings: { ...(user.settings || {}), ...(data?.settings || {}), home_group_tabs: sanitized },
+        });
+    } catch (_) {}
+    document
+        .querySelector(`.group-timeline-tab[data-group-id="${CSS.escape(String(groupId))}"]`)
+        ?.remove();
+    await switchTimelineTab('all');
 }
 
 export function getLastTimelineTab() {

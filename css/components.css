@@ -165,7 +165,7 @@
     inset: -4px;
     border-radius: 9999px;
     padding: 2px;
-    background: conic-gradient(from -90deg, var(--primary-color) calc(var(--post-limit-progress, 0) * 1turn), var(--border-color) 0turn);
+    background: conic-gradient(from 0deg, var(--primary-color) calc(var(--post-limit-progress, 0) * 1turn), var(--border-color) 0turn);
     -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
     -webkit-mask-composite: xor;
     mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
@@ -174,7 +174,7 @@
 }
 
 .post-form-actions #post-submit-button.post-limit-over::after {
-    background: conic-gradient(from -90deg, var(--danger-color) calc(var(--post-limit-progress, 0) * 1turn), var(--border-color) 0turn);
+    background: conic-gradient(from 0deg, var(--danger-color) calc(var(--post-limit-progress, 0) * 1turn), var(--border-color) 0turn);
 }
 
 .attachment-button svg,
@@ -1979,6 +1979,10 @@ span.poll-attachment-preview {
     gap: 0.35rem;
 }
 
+.post-detail-tab-bar .post-detail-quotes-button {
+    margin-left: auto;
+}
+
 .post-detail-tab-bar .post-detail-mode-button,
 .post-detail-tab-bar .post-detail-quotes-button {
     border-color: transparent;
@@ -1988,10 +1992,6 @@ span.poll-attachment-preview {
 .post-detail-tab-bar .post-detail-quotes-button:hover:not(:disabled) {
     border-color: transparent;
     background: none;
-}
-
-.post-detail-tab-bar .post-detail-quotes-button {
-    margin-left: auto;
 }
 
 .post-detail-mode-button-icon {
@@ -2507,15 +2507,17 @@ span.poll-attachment-preview {
 }
 
 /* ==================== NyaitterHub ==================== */
-/* 詳細は画面高に固定し、一覧の領域だけをスクロールさせる（DM 画面と同じ作り）。 */
+/* 画面高に固定し、内容の領域だけをスクロールさせる（DM 画面と同じ作り）。 */
 body:has(#hub-screen:not(.hidden) .hub-theme-detail),
-body:has(#hub-screen:not(.hidden) .hub-set-detail) {
+body:has(#hub-screen:not(.hidden) .hub-set-detail),
+body:has(#hub-screen:not(.hidden) .hub-catalog) {
     height: var(--app-dvh);
     overflow: hidden;
 }
 
 body:has(#hub-screen:not(.hidden) .hub-theme-detail) .app-container,
-body:has(#hub-screen:not(.hidden) .hub-set-detail) .app-container {
+body:has(#hub-screen:not(.hidden) .hub-set-detail) .app-container,
+body:has(#hub-screen:not(.hidden) .hub-catalog) .app-container {
     height: var(--app-dvh);
     min-height: var(--app-dvh);
     max-height: var(--app-dvh);
@@ -2523,7 +2525,8 @@ body:has(#hub-screen:not(.hidden) .hub-set-detail) .app-container {
 }
 
 body:has(#hub-screen:not(.hidden) .hub-theme-detail) #main-content,
-body:has(#hub-screen:not(.hidden) .hub-set-detail) #main-content {
+body:has(#hub-screen:not(.hidden) .hub-set-detail) #main-content,
+body:has(#hub-screen:not(.hidden) .hub-catalog) #main-content {
     display: flex;
     flex-direction: column;
     height: 100%;
@@ -2532,12 +2535,14 @@ body:has(#hub-screen:not(.hidden) .hub-set-detail) #main-content {
 }
 
 body:has(#hub-screen:not(.hidden) .hub-theme-detail) #page-header,
-body:has(#hub-screen:not(.hidden) .hub-set-detail) #page-header {
+body:has(#hub-screen:not(.hidden) .hub-set-detail) #page-header,
+body:has(#hub-screen:not(.hidden) .hub-catalog) #page-header {
     flex-shrink: 0;
 }
 
 body:has(#hub-screen:not(.hidden) .hub-theme-detail) #content-area,
-body:has(#hub-screen:not(.hidden) .hub-set-detail) #content-area {
+body:has(#hub-screen:not(.hidden) .hub-set-detail) #content-area,
+body:has(#hub-screen:not(.hidden) .hub-catalog) #content-area {
     display: flex;
     flex-direction: column;
     flex: 1 1 0;
@@ -2548,12 +2553,36 @@ body:has(#hub-screen:not(.hidden) .hub-set-detail) #content-area {
 body:has(#hub-screen:not(.hidden) .hub-theme-detail) #hub-screen,
 body:has(#hub-screen:not(.hidden) .hub-theme-detail) #hub-content,
 body:has(#hub-screen:not(.hidden) .hub-set-detail) #hub-screen,
-body:has(#hub-screen:not(.hidden) .hub-set-detail) #hub-content {
+body:has(#hub-screen:not(.hidden) .hub-set-detail) #hub-content,
+body:has(#hub-screen:not(.hidden) .hub-catalog) #hub-screen,
+body:has(#hub-screen:not(.hidden) .hub-catalog) #hub-content {
     display: flex;
     flex-direction: column;
     flex: 1 1 0;
     min-height: 0;
     overflow: hidden;
+}
+
+.hub-catalog {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0;
+    min-height: 0;
+    width: 100%;
+    padding-bottom: 0;
+}
+
+.hub-catalog > * {
+    flex-shrink: 0;
+}
+
+.hub-catalog > .hub-list-scroll {
+    flex: 1 1 0;
+    min-height: 0;
+    flex-shrink: 1;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-bottom: 3rem;
 }
 
 .hub-theme-detail,
