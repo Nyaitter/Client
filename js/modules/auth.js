@@ -524,6 +524,88 @@ export async function openLoginApprovalModal(approvalRequest) {
     modal.classList.remove('hidden');
 }
 
+async function postAuthApiJson(path, payload) {
+    const response = await fetch(globalThis.NyaitterClientConfig.apiUrl(`/server/auth${path}`), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify(payload),
+    });
+    const data = await response.json().catch(() => ({}));
+    return { response, data };
+}
+
+async function getAuthApiJson(path) {
+    const response = await fetch(globalThis.NyaitterClientConfig.apiUrl(`/server/auth${path}`), {
+        method: 'GET',
+        credentials: 'include',
+    });
+    const data = await response.json().catch(() => ({}));
+    return { response, data };
+}
+
+export async function lookupDeviceLoginRequest(code) {
+    const { response, data } = await getAuthApiJson(`/device/requests/lookup?code=${encodeURIComponent(code)}`);
+    if (!response.ok || data.error) {
+        throw new Error(data.error || t('settings.device_login.not_found'));
+    }
+    const request = data.request;
+    if (!request?.id) {
+        throw new Error(t('settings.device_login.not_found'));
+    }
+    return request;
+}
+
+export async function openDeviceLoginApprovalModal(requestData) {
+    const modal = document.getElementById('login-approval-modal');
+    const body = document.getElementById('login-approval-modal-body');
+    if (!modal || !body || !requestData) return;
+
+    const closeModal = () => {
+        modal.classList.add('hidden');
+    };
+    modal.querySelector('.modal-close-btn').onclick = closeModal;
+    modal.onclick = (event) => {
+        if (event.target === modal) closeModal();
+    };
+
+    body.innerHTML = `
+        <h3 id="login-approval-modal-title" class="nui-modal-title">${t('auth.approval_title')}</h3>
+        <p class="settings-help-text nui-help-text">${t('auth.approval_desc')}</p>
+        <div class="login-approval-details">
+            <p><strong>${t('auth.ip_address_label')}</strong> ${escapeHTML(requestData.ip_masked || t('dm.unknown_name'))}</p>
+            <p><strong>${t('auth.device_info_label')}</strong> ${escapeHTML(requestData.user_agent || t('dm.unknown_name'))}</p>
+            <p><strong>${t('auth.request_date_label')}</strong> ${new Date(requestData.created_at).toLocaleString()}</p>
+        </div>
+        <div class="login-approval-actions">
+            <button type="button" class="login-secondary-button login-approval-deny-btn nui-button-secondary">${t('auth.deny_button')}</button>
+            <button type="button" class="settings-primary-button login-approval-approve-btn nui-button">${t('auth.approve_login_button')}</button>
+        </div>
+    `;
+
+    const decide = async (action) => {
+        showLoading(true);
+        try {
+            const { response, data } = await postAuthApiJson(
+                `/device/requests/${encodeURIComponent(requestData.id)}/decision`,
+                { decision: action },
+            );
+            if (!response.ok || data.error) {
+                throw new Error(data.error || t('auth.process_failed'));
+            }
+            closeModal();
+        } catch (error) {
+            await showAppAlert(error?.message || t('auth.process_failed'));
+        } finally {
+            showLoading(false);
+        }
+    };
+
+    body.querySelector('.login-approval-deny-btn')?.addEventListener('click', () => decide('deny'));
+    body.querySelector('.login-approval-approve-btn')?.addEventListener('click', () => decide('approve'));
+    modal.classList.remove('hidden');
+}
+
 function accountRecoveryStatusLabel(status) {
     switch (status) {
         case 'waiting': return t('auth.status_waiting');

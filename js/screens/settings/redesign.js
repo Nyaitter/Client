@@ -42,6 +42,7 @@ export function rebuildSettings(root) {
     move('.settings-dm-privacy', 'dm');
     move('.settings-login-security', 'login');
     move('.settings-auth-providers', 'login');
+    move('.settings-device-login', 'login');
     move('.settings-sessions', 'sessions');
     move('.settings-blocked-ips', 'sessions');
     move('.settings-danger-zone', 'account');

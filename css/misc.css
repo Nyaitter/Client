@@ -267,7 +267,13 @@
 #login-modal #auth-step2,
 #login-modal #auth-email-step1,
 #login-modal #auth-email-step2,
-#login-modal #auth-passkey-panel {
+#login-modal #auth-passkey-panel,
+#login-modal #auth-whatsapp-step1,
+#login-modal #auth-whatsapp-step2,
+#login-modal #auth-whatsapp-step3,
+#login-modal #auth-telegram-step1,
+#login-modal #auth-telegram-step2,
+#login-modal #auth-device-panel {
     display: flex;
     flex-direction: column;
     gap: 1rem;
@@ -280,8 +286,39 @@
 #login-modal #auth-passkey-panel.hidden,
 #login-modal #auth-scratch-panel.hidden,
 #login-modal #auth-email-panel.hidden,
+#login-modal #auth-whatsapp-step1.hidden,
+#login-modal #auth-whatsapp-step2.hidden,
+#login-modal #auth-whatsapp-step3.hidden,
+#login-modal #auth-whatsapp-panel.hidden,
+#login-modal #auth-telegram-step1.hidden,
+#login-modal #auth-telegram-step2.hidden,
+#login-modal #auth-telegram-panel.hidden,
+#login-modal #auth-device-panel.hidden,
 #login-modal #auth-provider-select.hidden {
     display: none;
+}
+
+.login-telegram-widget {
+    display: flex;
+    justify-content: center;
+}
+
+.login-device-qr-wrap {
+    display: flex;
+    justify-content: center;
+}
+
+.login-device-qr {
+    box-sizing: border-box;
+    max-width: 100%;
+    height: auto;
+    padding: 8px;
+    border-radius: 10px;
+    background: #fff;
+}
+
+.login-device-status {
+    text-align: center;
 }
 
 .login-modal-field {
@@ -293,6 +330,7 @@
 #login-modal input[type="text"],
 #login-modal input[type="email"],
 #login-modal input[type="url"],
+#login-modal input[type="tel"],
 #login-modal .login-modal-input {
     box-sizing: border-box;
     width: 100%;
@@ -333,6 +371,7 @@
 #login-modal input[type="text"]:focus-visible,
 #login-modal input[type="email"]:focus-visible,
 #login-modal input[type="url"]:focus-visible,
+#login-modal input[type="tel"]:focus-visible,
 #login-modal .login-modal-input:focus-visible,
 .login-verification-code:focus-visible {
     outline: 2px solid var(--primary-color);
