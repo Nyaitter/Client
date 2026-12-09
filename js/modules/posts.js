@@ -1282,13 +1282,6 @@ function postSizeMeasurable(postEl) {
     return true;
 }
 
-function postImagesSettled(postEl) {
-    for (const img of postEl.querySelectorAll('img')) {
-        if (!img.complete) return false;
-    }
-    return true;
-}
-
 function stopWatchingPostSize(postEl) {
     pendingPostSizes.delete(postEl);
     postSizeObserver?.unobserve(postEl);
@@ -1328,8 +1321,21 @@ export function finalizePostSizes(root) {
     if (!root || typeof root.querySelectorAll !== 'function') return;
     const targets = [];
     if (typeof root.__finalizeSize === 'function') targets.push(root);
-    root.querySelectorAll('*').forEach((el) => {
+    root.querySelectorAll('.post').forEach((el) => {
         if (typeof el.__finalizeSize === 'function') targets.push(el);
+    });
+    if (targets.length === 0) return;
+    // 画像の完了状態はこの処理の間は変わらないため、未完了の画像を含む対象を先にまとめて求める。
+    const targetSet = new Set(targets);
+    const unsettledTargets = new Set();
+    root.querySelectorAll('img').forEach((img) => {
+        if (img.complete) return;
+        let node = img.parentElement;
+        while (node) {
+            if (targetSet.has(node)) unsettledTargets.add(node);
+            if (node === root) break;
+            node = node.parentElement;
+        }
     });
     for (let i = targets.length - 1; i >= 0; i--) {
         const postEl = targets[i];
@@ -1339,7 +1345,7 @@ export function finalizePostSizes(root) {
         }
         const finalize = postEl.__finalizeSize;
         finalize();
-        if (postImagesSettled(postEl)) {
+        if (!unsettledTargets.has(postEl)) {
             delete postEl.__finalizeSize;
             stopWatchingPostSize(postEl);
         } else {
