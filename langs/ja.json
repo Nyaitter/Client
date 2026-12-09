@@ -1259,6 +1259,7 @@
   "call.action_comment": "コメント",
   "call.action_chat": "チャット",
   "call.close_leave": "退出して閉じる",
+  "call.minimize": "縮小",
   "call.host_chat_disabled": "ホストによりチャットが無効になりました。",
   "call.host_muted": "ホストによりマイクがミュートされました。",
   "call.host_camera_off_msg": "ホストによりカメラがオフになりました。",

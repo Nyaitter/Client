@@ -1170,6 +1170,7 @@
   "call.action_comment": "评论",
   "call.action_chat": "聊天",
   "call.close_leave": "离开并关闭",
+  "call.minimize": "最小化",
   "call.host_chat_disabled": "主持人已禁用聊天。",
   "call.host_muted": "主持人已将你的麦克风静音。",
   "call.host_camera_off_msg": "主持人已关闭你的摄像头。",

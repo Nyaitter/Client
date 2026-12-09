@@ -1170,6 +1170,7 @@
   "call.action_comment": "댓글",
   "call.action_chat": "채팅",
   "call.close_leave": "나가고 닫기",
+  "call.minimize": "최소화",
   "call.host_chat_disabled": "호스트가 채팅을 비활성화했습니다.",
   "call.host_muted": "호스트가 마이크를 음소거했습니다.",
   "call.host_camera_off_msg": "호스트가 카메라를 껐습니다.",

@@ -986,6 +986,7 @@
   "call.action_comment": "Comentario",
   "call.action_chat": "Chat",
   "call.close_leave": "Salir y cerrar",
+  "call.minimize": "Minimizar",
   "call.host_chat_disabled": "El anfitrión ha desactivado el chat.",
   "call.host_muted": "El anfitrión ha silenciado tu micrófono.",
   "call.host_camera_off_msg": "El anfitrión ha apagado tu cámara.",

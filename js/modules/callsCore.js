@@ -653,7 +653,7 @@ export async function openCall(kind, id, options = {}) {
         localPreview.addEventListener('playing', updateLocalPreview);
         localPreview.addEventListener('resize', updateLocalPreview);
     }
-    record.window = new AppWindow({ element: node, header: node.querySelector('.call-panel-header'), title: info.stage?.name || info.title || t('call.title_fallback'), onClose: () => leaveCall(record), maximized: !stacked });
+    record.window = new AppWindow({ element: node, header: node.querySelector('.call-panel-header'), title: info.stage?.name || info.title || t('call.title_fallback'), onClose: () => leaveCall(record), onMinimize: () => backgroundCall(kind, id), maximized: !stacked });
     if (stacked) {
         const offset = ((calls.size - 1) % 5) * 28;
         record.window.bounds.x = Math.min(innerWidth - record.window.bounds.width, 24 + offset);

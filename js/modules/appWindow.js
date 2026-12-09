@@ -5,11 +5,12 @@ import { ICONS } from '../icons.js';
 // call panel (callsCore.js / callView.js) stays unchanged and keeps using this
 // constructor, but the panel is hosted inside #call-content instead of a window.
 export class AppWindow {
-    constructor({ element, header, title, icon = ICONS.phone, onClose, maximized = true } = {}) {
+    constructor({ element, header, title, icon = ICONS.phone, onClose, onMinimize, maximized = true } = {}) {
         this.element = element;
         this.header = header;
         this.title = title;
         this.onClose = onClose;
+        this.onMinimize = onMinimize;
         this.maximized = maximized;
         this.bounds = { x: 0, y: 0, width: element?.offsetWidth || 0, height: element?.offsetHeight || 0 };
 
@@ -19,7 +20,8 @@ export class AppWindow {
 
         this.controls = document.createElement('div');
         this.controls.className = 'app-window-controls';
-        this.controls.innerHTML = `<button type="button" data-window-action="close" aria-label="${t('common.close')}" title="${t('common.close')}">${ICONS.close}</button>`;
+        this.controls.innerHTML = `<button type="button" data-window-action="minimize" aria-label="${t('call.minimize')}" title="${t('call.minimize')}">${ICONS.minimize}</button><button type="button" data-window-action="close" aria-label="${t('common.close')}" title="${t('common.close')}">${ICONS.close}</button>`;
+        this.controls.querySelector('[data-window-action="minimize"]')?.addEventListener('click', () => this.minimize());
         this.controls.querySelector('[data-window-action="close"]')?.addEventListener('click', () => this.close());
         header?.append(this.controls);
 
@@ -36,8 +38,17 @@ export class AppWindow {
 
     close() {
         if (typeof this.onClose === 'function') this.onClose();
-        // In the original window UI, closing the window left the app below.
-        // In the tab UI, return to the DM/stage screen instead of an empty tab.
+        this.leaveScreen();
+    }
+
+    minimize() {
+        if (typeof this.onMinimize === 'function') this.onMinimize();
+        this.leaveScreen();
+    }
+
+    // In the original window UI, closing/minimizing the window left the app below.
+    // In the tab UI, return to the DM/stage screen instead of an empty tab.
+    leaveScreen() {
         const match = String(window.location.hash || '').match(/^#call\/(dm|stage)\/(.+)$/);
         if (match) {
             window.location.hash = match[1] === 'stage'
@@ -53,10 +64,6 @@ export class AppWindow {
         if (typeof element.show === 'function' && !element.open) {
             try { element.show(); } catch (_) { element.setAttribute('open', ''); }
         }
-    }
-
-    minimize() {
-        // Tabs have no minimize state; keep the panel visible.
     }
 
     toggleMaximize() {

@@ -1259,6 +1259,7 @@
   "call.action_comment": "Comment",
   "call.action_chat": "Chat",
   "call.close_leave": "Leave and close",
+  "call.minimize": "Minimize",
   "call.host_chat_disabled": "The host disabled the chat.",
   "call.host_muted": "The host muted your microphone.",
   "call.host_camera_off_msg": "The host turned off your camera.",

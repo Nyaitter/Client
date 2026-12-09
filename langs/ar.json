@@ -1170,6 +1170,7 @@
   "call.action_comment": "تعليق",
   "call.action_chat": "محادثة",
   "call.close_leave": "المغادرة والإغلاق",
+  "call.minimize": "تصغير",
   "call.host_chat_disabled": "عطّل المضيف المحادثة.",
   "call.host_muted": "كتم المضيف ميكروفونك.",
   "call.host_camera_off_msg": "أوقف المضيف كاميرتك.",

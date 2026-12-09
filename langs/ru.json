@@ -1170,6 +1170,7 @@
   "call.action_comment": "Комментарий",
   "call.action_chat": "Чат",
   "call.close_leave": "Покинуть и закрыть",
+  "call.minimize": "Свернуть",
   "call.host_chat_disabled": "Организатор отключил чат.",
   "call.host_muted": "Организатор заглушил ваш микрофон.",
   "call.host_camera_off_msg": "Организатор выключил вашу камеру.",

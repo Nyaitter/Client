@@ -1170,6 +1170,7 @@
   "call.action_comment": "Kommentar",
   "call.action_chat": "Chat",
   "call.close_leave": "Verlassen und schließen",
+  "call.minimize": "Minimieren",
   "call.host_chat_disabled": "Der Host hat den Chat deaktiviert.",
   "call.host_muted": "Der Host hat dein Mikrofon stumm geschaltet.",
   "call.host_camera_off_msg": "Der Host hat deine Kamera ausgeschaltet.",

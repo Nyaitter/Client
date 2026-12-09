@@ -1170,6 +1170,7 @@
   "call.action_comment": "Comentário",
   "call.action_chat": "Bate-papo",
   "call.close_leave": "Sair e fechar",
+  "call.minimize": "Minimizar",
   "call.host_chat_disabled": "O anfitrião desativou o bate-papo.",
   "call.host_muted": "O anfitrião silenciou seu microfone.",
   "call.host_camera_off_msg": "O anfitrião desligou sua câmera.",

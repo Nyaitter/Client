@@ -1170,6 +1170,7 @@
   "call.action_comment": "Commentaire",
   "call.action_chat": "Discussion",
   "call.close_leave": "Partir et fermer",
+  "call.minimize": "Réduire",
   "call.host_chat_disabled": "L'hôte a désactivé la discussion.",
   "call.host_muted": "L'hôte a coupé votre microphone.",
   "call.host_camera_off_msg": "L'hôte a éteint votre caméra.",
