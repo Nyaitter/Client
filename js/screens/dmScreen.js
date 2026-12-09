@@ -1046,7 +1046,9 @@ async function sendDirectMessage(dmId, conversationTitle, files = [], replyTo = 
         if (view && input?.isConnected) {
             const messageHtml = await renderDmMessage(messageObject, dmId, cachedPosts);
             if (input.isConnected && view.isConnected) {
+                const followsNewest = view.scrollTop >= -8;
                 view.insertAdjacentHTML('afterbegin', messageHtml);
+                if (followsNewest) view.scrollTop = 0;
                 initializeDmMessageClamps(view);
                 initializeDmMessageTranslations(view, [messageObject]);
                 optimisticEl = view.querySelector(`[data-message-id="${messageObject.id}"]`);

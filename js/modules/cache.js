@@ -85,52 +85,73 @@ export function restorePostPageCache(serializedCache) {
 let persistScheduled = false;
 let persistTimer = null;
 
+const PERSIST_TYPES = ['timeline', 'profile', 'auxiliary', 'user', 'screen'];
+const lastPersistedByType = { timeline: null, profile: null, auxiliary: null, user: null, screen: null };
+const dirtyPersistTypes = new Set();
+const pageCacheType = new WeakMap();
+
+function flagPersistType(type) {
+    if (PERSIST_TYPES.includes(type)) dirtyPersistTypes.add(type);
+}
+
+function flagPersistAllTypes() {
+    for (const type of PERSIST_TYPES) dirtyPersistTypes.add(type);
+}
+
+function persistStorageKey(type) {
+    return `${PAGE_CACHE_STORAGE_KEY}:${type}`;
+}
+
+function serializePersistType(type) {
+    if (type === 'timeline') {
+        return Array.from(timelinePageCaches.entries()).map(([pageKey, pageCache]) => [
+            pageKey,
+            {
+                timelines: Array.from(pageCache.timelines.entries()).map(([tab, tabCache]) => [
+                    tab,
+                    serializePostPageCache(tabCache),
+                ]),
+            },
+        ]);
+    }
+    if (type === 'profile') {
+        return Array.from(profilePostPageCaches.entries()).map(([pageKey, pageCache]) => [
+            pageKey,
+            serializePostPageCache(pageCache),
+        ]);
+    }
+    if (type === 'auxiliary') {
+        return Array.from(auxiliaryPostPageCaches.entries()).map(([pageKey, pageCache]) => [
+            pageKey,
+            serializePostPageCache(pageCache),
+        ]);
+    }
+    if (type === 'user') {
+        return Array.from(userPageCaches.entries()).map(([pageKey, pageCache]) => [
+            pageKey,
+            serializePostPageCache(pageCache),
+        ]);
+    }
+    return Array.from(screenDataCaches.entries());
+}
+
 function doPersistPageCaches() {
     persistScheduled = false;
     try {
-        const timelineCaches = Array.from(timelinePageCaches.entries()).map(
-            ([pageKey, pageCache]) => [
-                pageKey,
-                {
-                    timelines: Array.from(
-                        pageCache.timelines.entries(),
-                    ).map(([tab, tabCache]) => [
-                        tab,
-                        serializePostPageCache(tabCache),
-                    ]),
-                },
-            ],
-        );
-        const profileCaches = Array.from(
-            profilePostPageCaches.entries(),
-        ).map(([pageKey, pageCache]) => [
-            pageKey,
-            serializePostPageCache(pageCache),
-        ]);
-        const auxiliaryPostCaches = Array.from(
-            auxiliaryPostPageCaches.entries(),
-        ).map(([pageKey, pageCache]) => [
-            pageKey,
-            serializePostPageCache(pageCache),
-        ]);
-        const userCaches = Array.from(userPageCaches.entries()).map(
-            ([pageKey, pageCache]) => [
-                pageKey,
-                serializePostPageCache(pageCache),
-            ],
-        );
-        const screenData = Array.from(screenDataCaches.entries());
-        const serialized = JSON.stringify({
-            timelineCaches,
-            profileCaches,
-            auxiliaryPostCaches,
-            userCaches,
-            screenData,
-        });
+        const types = dirtyPersistTypes.size > 0 ? [...dirtyPersistTypes] : PERSIST_TYPES;
+        dirtyPersistTypes.clear();
+        for (const type of types) {
+            const serialized = JSON.stringify(serializePersistType(type));
+            if (serialized === lastPersistedByType[type]) continue;
+            try {
+                sessionStorage.setItem(persistStorageKey(type), serialized);
+                lastPersistedByType[type] = serialized;
+            } catch (_) {}
+        }
+        // 旧形式の単一キーが残っていれば移行済みとして削除
         try {
-            sessionStorage.setItem(PAGE_CACHE_STORAGE_KEY, serialized);
+            sessionStorage.removeItem(PAGE_CACHE_STORAGE_KEY);
         } catch (_) {}
-        // localStorage に誤って残ったキーがあれば確実に削除
         try {
             localStorage.removeItem(PAGE_CACHE_STORAGE_KEY);
         } catch (_) {}
@@ -156,24 +177,41 @@ export function persistPageCaches() {
 
 export function restorePageCaches() {
     try {
-        // localStorage に誤って残ったキーがあれば削除
         try {
             localStorage.removeItem(PAGE_CACHE_STORAGE_KEY);
         } catch (_) {}
 
-        const stored = sessionStorage.getItem(PAGE_CACHE_STORAGE_KEY);
-        if (!stored) return;
-        const parsed = JSON.parse(stored);
-        if (!parsed || typeof parsed !== 'object') return;
+        let legacy = null;
+        try {
+            const legacyRaw = sessionStorage.getItem(PAGE_CACHE_STORAGE_KEY);
+            if (legacyRaw) legacy = JSON.parse(legacyRaw);
+        } catch (_) {}
+        if (!legacy || typeof legacy !== 'object') legacy = null;
 
-        if (Array.isArray(parsed.timelineCaches)) {
-            parsed.timelineCaches.forEach(([pageKey, pageCache]) => {
+        const readType = (type, legacyField) => {
+            try {
+                const raw = sessionStorage.getItem(persistStorageKey(type));
+                if (raw) {
+                    lastPersistedByType[type] = raw;
+                    const value = JSON.parse(raw);
+                    if (Array.isArray(value)) return value;
+                    return null;
+                }
+            } catch (_) {}
+            return Array.isArray(legacy?.[legacyField]) ? legacy[legacyField] : null;
+        };
+
+        const timelineCaches = readType('timeline', 'timelineCaches');
+        if (timelineCaches) {
+            timelineCaches.forEach(([pageKey, pageCache]) => {
                 if (typeof pageKey !== 'string' || !pageCache) return;
                 const timelines = new Map();
                 if (Array.isArray(pageCache.timelines)) {
                     pageCache.timelines.forEach(([tab, tabCache]) => {
                         if (typeof tab === 'string') {
-                            timelines.set(tab, restorePostPageCache(tabCache));
+                            const restored = restorePostPageCache(tabCache);
+                            pageCacheType.set(restored, 'timeline');
+                            timelines.set(tab, restored);
                         }
                     });
                 }
@@ -182,44 +220,42 @@ export function restorePageCaches() {
             trimPageCacheMap(timelinePageCaches, MAX_TIMELINE_PAGE_CACHES);
         }
 
-        if (Array.isArray(parsed.profileCaches)) {
-            parsed.profileCaches.forEach(([pageKey, pageCache]) => {
+        const profileCaches = readType('profile', 'profileCaches');
+        if (profileCaches) {
+            profileCaches.forEach(([pageKey, pageCache]) => {
                 if (typeof pageKey !== 'string') return;
-                profilePostPageCaches.set(
-                    pageKey,
-                    restorePostPageCache(pageCache),
-                );
+                const restored = restorePostPageCache(pageCache);
+                pageCacheType.set(restored, 'profile');
+                profilePostPageCaches.set(pageKey, restored);
             });
-            trimPageCacheMap(
-                profilePostPageCaches,
-                MAX_PROFILE_POST_PAGE_CACHES,
-            );
+            trimPageCacheMap(profilePostPageCaches, MAX_PROFILE_POST_PAGE_CACHES);
         }
 
-        if (Array.isArray(parsed.auxiliaryPostCaches)) {
-            parsed.auxiliaryPostCaches.forEach(([pageKey, pageCache]) => {
+        const auxiliaryPostCaches = readType('auxiliary', 'auxiliaryPostCaches');
+        if (auxiliaryPostCaches) {
+            auxiliaryPostCaches.forEach(([pageKey, pageCache]) => {
                 if (typeof pageKey !== 'string') return;
-                auxiliaryPostPageCaches.set(
-                    pageKey,
-                    restorePostPageCache(pageCache),
-                );
+                const restored = restorePostPageCache(pageCache);
+                pageCacheType.set(restored, 'auxiliary');
+                auxiliaryPostPageCaches.set(pageKey, restored);
             });
-            trimPageCacheMap(
-                auxiliaryPostPageCaches,
-                MAX_AUXILIARY_PAGE_CACHES,
-            );
+            trimPageCacheMap(auxiliaryPostPageCaches, MAX_AUXILIARY_PAGE_CACHES);
         }
 
-        if (Array.isArray(parsed.userCaches)) {
-            parsed.userCaches.forEach(([pageKey, pageCache]) => {
+        const userCaches = readType('user', 'userCaches');
+        if (userCaches) {
+            userCaches.forEach(([pageKey, pageCache]) => {
                 if (typeof pageKey !== 'string') return;
-                userPageCaches.set(pageKey, restorePostPageCache(pageCache));
+                const restored = restorePostPageCache(pageCache);
+                pageCacheType.set(restored, 'user');
+                userPageCaches.set(pageKey, restored);
             });
             trimPageCacheMap(userPageCaches, MAX_AUXILIARY_PAGE_CACHES);
         }
 
-        if (Array.isArray(parsed.screenData)) {
-            parsed.screenData.forEach(([key, value]) => {
+        const screenData = readType('screen', 'screenData');
+        if (screenData) {
+            screenData.forEach(([key, value]) => {
                 if (typeof key === 'string' && value) {
                     screenDataCaches.set(key, value);
                 }
@@ -340,17 +376,24 @@ export function getTimelinePageCacheKey() {
 export function getTimelinePageCache(tab, { forceRefresh = false } = {}) {
     const pageKey = getTimelinePageCacheKey();
     if (!timelinePageCaches.has(pageKey)) {
+        const foryouCache = { pages: new Map() };
+        const followingCache = { pages: new Map() };
+        pageCacheType.set(foryouCache, 'timeline');
+        pageCacheType.set(followingCache, 'timeline');
         timelinePageCaches.set(pageKey, {
             timelines: new Map([
-                ['foryou', { pages: new Map() }],
-                ['following', { pages: new Map() }],
+                ['foryou', foryouCache],
+                ['following', followingCache],
             ]),
         });
         trimPageCacheMap(timelinePageCaches, MAX_TIMELINE_PAGE_CACHES);
     }
     const tabCaches = timelinePageCaches.get(pageKey).timelines;
     if (forceRefresh || !tabCaches.has(tab)) {
-        tabCaches.set(tab, { pages: new Map() });
+        const tabCache = { pages: new Map() };
+        pageCacheType.set(tabCache, 'timeline');
+        tabCaches.set(tab, tabCache);
+        flagPersistType('timeline');
         persistPageCaches();
     }
     return tabCaches.get(tab);
@@ -359,6 +402,9 @@ export function getTimelinePageCache(tab, { forceRefresh = false } = {}) {
 const MAX_CACHED_PAGES_PER_CACHE = 50;
 
 export function savePostPageCache(pageCache, pageNumber, payload) {
+    cacheIndexDirty = true;
+    const knownType = pageCacheType.get(pageCache);
+    if (knownType) flagPersistType(knownType);
     pageCache.pages.set(pageNumber, payload);
     // Bound per-cache depth: scroll restoration replays at most 30 pages,
     // so keeping the first 50 pages preserves restore behavior while long
@@ -378,7 +424,9 @@ export function getProfilePostPageCache(userId, subType, pinId = '') {
     const normalizedUserId = Number(userId?.id ?? userId);
     const pageKey = `${userScope}:profile:${normalizedUserId}:${subType}:${pinId || ''}`;
     if (!profilePostPageCaches.has(pageKey)) {
-        profilePostPageCaches.set(pageKey, { pages: new Map() });
+        const created = { pages: new Map() };
+        pageCacheType.set(created, 'profile');
+        profilePostPageCaches.set(pageKey, created);
         trimPageCacheMap(
             profilePostPageCaches,
             MAX_PROFILE_POST_PAGE_CACHES,
@@ -427,7 +475,11 @@ export function invalidateProfileTabPageCache(userId, subpage) {
         }
     }
 
-    if (changed) persistPageCaches();
+    if (changed) {
+        flagPersistType('profile');
+        flagPersistType('user');
+        persistPageCaches();
+    }
 }
 
 export function invalidateUserProfilePageCaches(userId) {
@@ -443,14 +495,19 @@ export function invalidateUserProfilePageCaches(userId) {
         }
     }
 
-    if (changed) persistPageCaches();
+    if (changed) {
+        flagPersistType('profile');
+        persistPageCaches();
+    }
 }
 
 export function getAuxiliaryPostPageCache(scope, targetId) {
     const userScope = getCurrentUser()?.id ?? 'guest';
     const pageKey = `${userScope}:${scope}:${targetId}`;
     if (!auxiliaryPostPageCaches.has(pageKey)) {
-        auxiliaryPostPageCaches.set(pageKey, { pages: new Map() });
+        const created = { pages: new Map() };
+        pageCacheType.set(created, 'auxiliary');
+        auxiliaryPostPageCaches.set(pageKey, created);
         trimPageCacheMap(
             auxiliaryPostPageCaches,
             MAX_AUXILIARY_PAGE_CACHES,
@@ -463,7 +520,9 @@ export function getUserPageCache(scope, query = '') {
     const userScope = getCurrentUser()?.id ?? 'guest';
     const pageKey = `${userScope}:${scope}:${query}`;
     if (!userPageCaches.has(pageKey)) {
-        userPageCaches.set(pageKey, { pages: new Map() });
+        const created = { pages: new Map() };
+        pageCacheType.set(created, 'user');
+        userPageCaches.set(pageKey, created);
         trimPageCacheMap(userPageCaches, MAX_AUXILIARY_PAGE_CACHES);
     }
     return userPageCaches.get(pageKey);
@@ -474,13 +533,18 @@ export function getScreenDataCache(key) {
 }
 
 export function setScreenDataCache(key, value) {
+    cacheIndexDirty = true;
+    flagPersistType('screen');
     screenDataCaches.set(key, value);
     trimPageCacheMap(screenDataCaches, MAX_SCREEN_DATA_CACHES);
     persistPageCaches();
 }
 
 export function deleteScreenDataCache(key) {
-    if (screenDataCaches.delete(key)) persistPageCaches();
+    if (screenDataCaches.delete(key)) {
+        flagPersistType('screen');
+        persistPageCaches();
+    }
 }
 
 export function getPostDetailCacheKey(postId) {
@@ -517,32 +581,41 @@ export function invalidateDmCaches(dmId = null) {
             }
         }
     }
-    if (changed) persistPageCaches();
+    if (changed) {
+        flagPersistType('screen');
+        persistPageCaches();
+    }
 }
 
 export function invalidateTimelinePageCache() {
     const pageKey = getTimelinePageCacheKey();
+    const newTabCache = () => {
+        const created = { pages: new Map() };
+        pageCacheType.set(created, 'timeline');
+        return created;
+    };
     const existing = timelinePageCaches.get(pageKey);
     if (existing) {
         for (const tab of existing.timelines.keys()) {
-            existing.timelines.set(tab, { pages: new Map() });
+            existing.timelines.set(tab, newTabCache());
         }
         if (!existing.timelines.has('all')) {
-            existing.timelines.set('all', { pages: new Map() });
+            existing.timelines.set('all', newTabCache());
         }
         if (!existing.timelines.has('announce')) {
-            existing.timelines.set('announce', { pages: new Map() });
+            existing.timelines.set('announce', newTabCache());
         }
     } else {
         timelinePageCaches.set(pageKey, {
             timelines: new Map([
-                ['all', { pages: new Map() }],
-                ['foryou', { pages: new Map() }],
-                ['following', { pages: new Map() }],
-                ['announce', { pages: new Map() }],
+                ['all', newTabCache()],
+                ['foryou', newTabCache()],
+                ['following', newTabCache()],
+                ['announce', newTabCache()],
             ]),
         });
     }
+    flagPersistType('timeline');
     persistPageCaches();
 }
 
@@ -603,75 +676,167 @@ export function invalidateScreenCachesForRoute(hash) {
             invalidateTimelinePageCache();
         }
     }
-    if (changed) persistPageCaches();
+    if (changed) {
+        flagPersistAllTypes();
+        persistPageCaches();
+    }
 }
 
-export function findCachedPost(postId) {
-    const targetId = Number(postId);
-    if (!Number.isInteger(targetId) || targetId <= 0) return null;
+// ポストと投稿者の所在索引。ペイロード単位の並びは検証できるため、
+// 索引が古くなっていたら作り直し、通常は対象のペイロードだけを触る。
+let cacheIndexDirty = true;
+let postIndex = new Map();
+let userPostIndex = new Map();
+let indexedPayloadSequence = [];
 
-    const visited = new WeakSet();
-    let topLevelMatch = null;
-    let nestedMatch = null;
-
-    const visitPost = (post, depth = 0) => {
-        if (!post || typeof post !== 'object' || depth > 4 || visited.has(post)) return;
-        visited.add(post);
-        if (Number(post.id) === targetId) {
-            if (depth === 0 && !topLevelMatch) topLevelMatch = post;
-            if (!nestedMatch) nestedMatch = post;
-        }
-        visitPost(post.reply_to_post, depth + 1);
-        visitPost(post.reposted_post, depth + 1);
-        visitPost(post.quoted_post, depth + 1);
-    };
-
-    const scanList = (posts) => {
-        if (!Array.isArray(posts)) return;
-        for (const post of posts) visitPost(post);
-    };
-
-    const scanPayload = (payload) => {
-        if (!payload || typeof payload !== 'object') return;
-        if (Array.isArray(payload)) {
-            scanList(payload);
-            return;
-        }
-        if (payload.post) visitPost(payload.post);
-        scanList(payload.posts);
-        scanList(payload.items);
-        scanList(payload.quotes);
-        scanList(payload.replies);
-        scanList(payload.ancestors);
-    };
-
+function currentPayloadSequence() {
+    const sequence = [];
     for (const pageCache of timelinePageCaches.values()) {
         if (pageCache?.timelines) {
             for (const tabCache of pageCache.timelines.values()) {
                 if (tabCache?.pages) {
-                    for (const payload of tabCache.pages.values()) scanPayload(payload);
+                    for (const payload of tabCache.pages.values()) sequence.push(payload);
                 }
             }
         }
     }
     for (const pageCache of profilePostPageCaches.values()) {
         if (pageCache?.pages) {
-            for (const payload of pageCache.pages.values()) scanPayload(payload);
+            for (const payload of pageCache.pages.values()) sequence.push(payload);
         }
     }
     for (const pageCache of auxiliaryPostPageCaches.values()) {
         if (pageCache?.pages) {
-            for (const payload of pageCache.pages.values()) scanPayload(payload);
+            for (const payload of pageCache.pages.values()) sequence.push(payload);
+        }
+    }
+    for (const data of screenDataCaches.values()) sequence.push(data);
+    return sequence;
+}
+
+function buildCacheIndex() {
+    postIndex = new Map();
+    userPostIndex = new Map();
+    const visited = new WeakSet();
+
+    const visitPost = (post, depth, payload, type) => {
+        if (!post || typeof post !== 'object' || depth > 4 || visited.has(post)) return;
+        visited.add(post);
+        const id = Number(post.id);
+        if (Number.isInteger(id) && id > 0) {
+            let entry = postIndex.get(id);
+            if (!entry) {
+                entry = { records: [], pagePayloads: new Set(), types: new Set() };
+                postIndex.set(id, entry);
+            }
+            entry.records.push({ post, depth });
+            if (type !== 'screen') entry.pagePayloads.add(payload);
+            entry.types.add(type);
+        }
+        visitPost(post.reply_to_post, depth + 1, payload, type);
+        visitPost(post.reposted_post, depth + 1, payload, type);
+        visitPost(post.quoted_post, depth + 1, payload, type);
+    };
+
+    const scanList = (posts, payload, type) => {
+        if (!Array.isArray(posts)) return;
+        for (const post of posts) visitPost(post, 0, payload, type);
+    };
+
+    const scanPayload = (payload, type) => {
+        if (!payload || typeof payload !== 'object') return;
+        if (Array.isArray(payload)) {
+            scanList(payload, payload, type);
+            return;
+        }
+        if (payload.post) visitPost(payload.post, 0, payload, type);
+        scanList(payload.posts, payload, type);
+        scanList(payload.items, payload, type);
+        scanList(payload.quotes, payload, type);
+        scanList(payload.replies, payload, type);
+        scanList(payload.ancestors, payload, type);
+    };
+
+    const addUserCarrier = (post, type) => {
+        if (!post || typeof post !== 'object') return;
+        const authorId = Number(post.userId ?? post.user_id ?? post.author?.id ?? post.user?.id);
+        if (!Number.isInteger(authorId) || authorId <= 0) return;
+        let carriers = userPostIndex.get(authorId);
+        if (!carriers) {
+            carriers = [];
+            userPostIndex.set(authorId, carriers);
+        }
+        carriers.push({ post, type });
+    };
+
+    const scanUserPayload = (payload, type) => {
+        if (!payload || typeof payload !== 'object') return;
+        const posts = payload?.posts || payload?.items;
+        if (!Array.isArray(posts)) return;
+        for (const post of posts) {
+            addUserCarrier(post, type);
+            if (post?.quoted_post) addUserCarrier(post.quoted_post, type);
+            if (post?.reposted_post) addUserCarrier(post.reposted_post, type);
+        }
+    };
+
+    for (const pageCache of timelinePageCaches.values()) {
+        if (pageCache?.timelines) {
+            for (const tabCache of pageCache.timelines.values()) {
+                if (tabCache?.pages) {
+                    for (const payload of tabCache.pages.values()) {
+                        scanPayload(payload, 'timeline');
+                        scanUserPayload(payload, 'timeline');
+                    }
+                }
+            }
+        }
+    }
+    for (const pageCache of profilePostPageCaches.values()) {
+        if (pageCache?.pages) {
+            for (const payload of pageCache.pages.values()) {
+                scanPayload(payload, 'profile');
+                scanUserPayload(payload, 'profile');
+            }
+        }
+    }
+    for (const pageCache of auxiliaryPostPageCaches.values()) {
+        if (pageCache?.pages) {
+            for (const payload of pageCache.pages.values()) scanPayload(payload, 'auxiliary');
         }
     }
     for (const [key, data] of screenDataCaches.entries()) {
         if (!data || typeof data !== 'object') continue;
         if (key.includes(':post_detail:') || key.includes(':post_activity:')) {
-            visitPost(data);
+            visitPost(data, 0, data, 'screen');
         }
-        scanPayload(data);
+        scanPayload(data, 'screen');
     }
 
+    indexedPayloadSequence = currentPayloadSequence();
+    cacheIndexDirty = false;
+}
+
+function ensureCacheIndex() {
+    if (!cacheIndexDirty) {
+        const sequence = currentPayloadSequence();
+        const same =
+            sequence.length === indexedPayloadSequence.length &&
+            sequence.every((payload, i) => payload === indexedPayloadSequence[i]);
+        if (same) return;
+    }
+    buildCacheIndex();
+}
+
+export function findCachedPost(postId) {
+    const targetId = Number(postId);
+    if (!Number.isInteger(targetId) || targetId <= 0) return null;
+
+    ensureCacheIndex();
+    const entry = postIndex.get(targetId);
+    if (!entry || entry.records.length === 0) return null;
+    const topLevelMatch = entry.records.find((record) => record.depth === 0)?.post || null;
+    const nestedMatch = entry.records[0].post;
     const found = topLevelMatch || nestedMatch;
     if (!found) return null;
     try {
@@ -694,90 +859,40 @@ export function updateCachedPost(postId, updater) {
     const targetId = Number(postId);
     if (!Number.isInteger(targetId) || targetId <= 0) return;
 
-    let changed = false;
-    const visited = new WeakSet();
+    ensureCacheIndex();
+    const entry = postIndex.get(targetId);
+    if (!entry || entry.records.length === 0) return;
 
-    const applyUpdate = (post) => {
-        if (!post || Number(post.id) !== targetId) return false;
+    const pointersBefore = entry.records.map(({ post }) => [
+        post.reply_to_post,
+        post.reposted_post,
+        post.quoted_post,
+    ]);
+    let changed = false;
+    entry.records.forEach(({ post }) => {
         if (typeof updater === 'function') {
             updater(post);
         } else if (updater && typeof updater === 'object') {
             Object.assign(post, updater);
         }
-        return true;
-    };
+        changed = true;
+    });
 
-    // 投稿は返信先・リポスト先として入れ子にも現れるため、同一オブジェクトへの
-    // 二重適用を避けながら入れ子まで辿る。
-    const visitPost = (post, depth = 0) => {
-        if (!post || typeof post !== 'object' || depth > 4 || visited.has(post)) return;
-        visited.add(post);
-        if (applyUpdate(post)) changed = true;
-        visitPost(post.reply_to_post, depth + 1);
-        visitPost(post.reposted_post, depth + 1);
-        visitPost(post.quoted_post, depth + 1);
-    };
-
-    const updatePostList = (posts) => {
-        if (!Array.isArray(posts)) return;
-        for (const post of posts) visitPost(post);
-    };
-
-    const updatePayload = (payload) => {
-        if (!payload || typeof payload !== 'object') return;
-        if (Array.isArray(payload)) {
-            updatePostList(payload);
-            return;
+    // 入れ子への参照が差し替わっていたら索引を作り直す
+    entry.records.forEach(({ post }, i) => {
+        const [replyTo, reposted, quoted] = pointersBefore[i];
+        if (
+            post.reply_to_post !== replyTo ||
+            post.reposted_post !== reposted ||
+            post.quoted_post !== quoted ||
+            Number(post.id) !== targetId
+        ) {
+            cacheIndexDirty = true;
         }
-        if (payload.post) visitPost(payload.post);
-        updatePostList(payload.posts);
-        updatePostList(payload.items);
-        updatePostList(payload.quotes);
-        updatePostList(payload.replies);
-        updatePostList(payload.ancestors);
-    };
-
-    // 1. timelinePageCaches
-    for (const pageCache of timelinePageCaches.values()) {
-        if (pageCache?.timelines) {
-            for (const tabCache of pageCache.timelines.values()) {
-                if (tabCache?.pages) {
-                    for (const payload of tabCache.pages.values()) {
-                        updatePayload(payload);
-                    }
-                }
-            }
-        }
-    }
-
-    // 2. profilePostPageCaches
-    for (const pageCache of profilePostPageCaches.values()) {
-        if (pageCache?.pages) {
-            for (const payload of pageCache.pages.values()) {
-                updatePayload(payload);
-            }
-        }
-    }
-
-    // 3. auxiliaryPostPageCaches
-    for (const pageCache of auxiliaryPostPageCaches.values()) {
-        if (pageCache?.pages) {
-            for (const payload of pageCache.pages.values()) {
-                updatePayload(payload);
-            }
-        }
-    }
-
-    // 4. screenDataCaches (ポスト詳細キャッシュなど)
-    for (const [key, data] of screenDataCaches.entries()) {
-        if (!data || typeof data !== 'object') continue;
-        if (key.includes(':post_detail:') || key.includes(':post_activity:')) {
-            visitPost(data);
-        }
-        updatePayload(data);
-    }
+    });
 
     if (changed) {
+        for (const type of entry.types) flagPersistType(type);
         persistPageCaches();
     }
 }
@@ -796,42 +911,15 @@ export function deleteCachedPost(postId) {
         return filtered;
     };
 
-    for (const pageCache of timelinePageCaches.values()) {
-        if (pageCache?.timelines) {
-            for (const tabCache of pageCache.timelines.values()) {
-                if (tabCache?.pages) {
-                    for (const payload of tabCache.pages.values()) {
-                        if (payload?.posts) {
-                            payload.posts = filterPostList(payload.posts);
-                        } else if (payload?.items) {
-                            payload.items = filterPostList(payload.items);
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    for (const pageCache of profilePostPageCaches.values()) {
-        if (pageCache?.pages) {
-            for (const payload of pageCache.pages.values()) {
-                if (payload?.posts) {
-                    payload.posts = filterPostList(payload.posts);
-                } else if (payload?.items) {
-                    payload.items = filterPostList(payload.items);
-                }
-            }
-        }
-    }
-
-    for (const pageCache of auxiliaryPostPageCaches.values()) {
-        if (pageCache?.pages) {
-            for (const payload of pageCache.pages.values()) {
-                if (payload?.posts) {
-                    payload.posts = filterPostList(payload.posts);
-                } else if (payload?.items) {
-                    payload.items = filterPostList(payload.items);
-                }
+    ensureCacheIndex();
+    const entry = postIndex.get(targetId);
+    const touchedTypes = new Set(entry?.types || []);
+    if (entry) {
+        for (const payload of entry.pagePayloads) {
+            if (payload?.posts) {
+                payload.posts = filterPostList(payload.posts);
+            } else if (payload?.items) {
+                payload.items = filterPostList(payload.items);
             }
         }
     }
@@ -840,21 +928,27 @@ export function deleteCachedPost(postId) {
         if (key.includes(`:post_detail:${targetId}`) || key.includes(`:post_activity:${targetId}`)) {
             screenDataCaches.delete(key);
             changed = true;
+            touchedTypes.add('screen');
             continue;
         }
         if (!data || typeof data !== 'object' || Array.isArray(data)) continue;
         for (const field of ['posts', 'items', 'replies', 'ancestors']) {
             if (Array.isArray(data[field])) {
+                const before = changed;
                 data[field] = filterPostList(data[field]);
+                if (changed !== before) touchedTypes.add('screen');
             }
         }
         if (data.post && Number(data.post.id) === targetId) {
             screenDataCaches.delete(key);
             changed = true;
+            touchedTypes.add('screen');
         }
     }
 
     if (changed) {
+        cacheIndexDirty = true;
+        for (const type of touchedTypes) flagPersistType(type);
         persistPageCaches();
     }
 }
@@ -877,53 +971,34 @@ export function updateCachedUser(userId, updater) {
         updateRankAvatarUser(existing);
     }
 
-    const applyUserUpdate = (post) => {
-        if (!post) return;
+    ensureCacheIndex();
+    const carriers = userPostIndex.get(targetUserId) || [];
+    const touchedTypes = new Set();
+    for (const { post, type } of carriers) {
+        if (!post) continue;
         const authorId = Number(post.userId ?? post.user_id ?? post.author?.id ?? post.user?.id);
-        if (authorId === targetUserId) {
-            if (post.author) {
-                if (typeof updater === 'function') updater(post.author);
-                else Object.assign(post.author, updater);
-                changed = true;
-            }
-            if (post.user) {
-                if (typeof updater === 'function') updater(post.user);
-                else Object.assign(post.user, updater);
-                changed = true;
-            }
+        if (authorId !== targetUserId) continue;
+        let applied = false;
+        if (post.author) {
+            if (typeof updater === 'function') updater(post.author);
+            else Object.assign(post.author, updater);
+            applied = true;
         }
-    };
-
-    const scanPosts = (posts) => {
-        if (!Array.isArray(posts)) return;
-        for (const post of posts) {
-            applyUserUpdate(post);
-            if (post?.quoted_post) applyUserUpdate(post.quoted_post);
-            if (post?.reposted_post) applyUserUpdate(post.reposted_post);
+        if (post.user) {
+            if (typeof updater === 'function') updater(post.user);
+            else Object.assign(post.user, updater);
+            applied = true;
         }
-    };
-
-    for (const pageCache of timelinePageCaches.values()) {
-        if (pageCache?.timelines) {
-            for (const tabCache of pageCache.timelines.values()) {
-                if (tabCache?.pages) {
-                    for (const payload of tabCache.pages.values()) {
-                        scanPosts(payload?.posts || payload?.items);
-                    }
-                }
-            }
+        if (applied) {
+            changed = true;
+            touchedTypes.add(type);
         }
-    }
-
-    for (const pageCache of profilePostPageCaches.values()) {
-        if (pageCache?.pages) {
-            for (const payload of pageCache.pages.values()) {
-                scanPosts(payload?.posts || payload?.items);
-            }
-        }
+        const nextAuthorId = Number(post.userId ?? post.user_id ?? post.author?.id ?? post.user?.id);
+        if (nextAuthorId !== targetUserId) cacheIndexDirty = true;
     }
 
     if (changed) {
+        for (const type of touchedTypes) flagPersistType(type);
         persistPageCaches();
     }
 }

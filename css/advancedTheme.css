@@ -1,0 +1,350 @@
+/* 高度なテーマ: 設定欄、エディットツールのパネル、選択中の枠 */
+.settings-advanced-themes {
+    margin-top: 1.5rem;
+}
+
+/* 他の設定欄のカードと同じ余白にする。settings.css 側の section 向け padding: 0 より優先させる */
+.settings-group-panel > section.settings-advanced-themes {
+    padding: 20px;
+}
+
+.settings-advanced-themes-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin: 1rem 0 0.25rem;
+}
+
+.settings-advanced-themes .settings-sessions-list > p {
+    margin: 0;
+    padding: 0.85rem 1rem;
+}
+
+[data-advtheme-selected] {
+    outline: 2px solid var(--primary-color) !important;
+    outline-offset: 1px;
+}
+
+.advtheme-panel {
+    position: fixed;
+    right: 12px;
+    bottom: 84px;
+    z-index: 1400;
+    width: min(320px, calc(var(--app-vw, 100vw) - 24px));
+    max-height: min(72dvh, 640px);
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--border-color);
+    border-radius: 16px;
+    background: var(--main-bg-color);
+    color: var(--text-color);
+    box-shadow: 0 18px 60px rgb(0 0 0 / 35%);
+    overflow: hidden;
+}
+
+.advtheme-panel[hidden] {
+    display: none;
+}
+
+.advtheme-panel-header {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.5rem 0.75rem;
+    border-bottom: 1px solid var(--border-color);
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.advtheme-panel.is-collapsed .advtheme-panel-header {
+    border-bottom: none;
+}
+
+.advtheme-panel-title {
+    flex: 1;
+    font-weight: 700;
+    font-size: 0.95rem;
+}
+
+.advtheme-icon-button {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-color);
+    cursor: pointer;
+}
+
+.advtheme-icon-button svg {
+    width: 20px;
+    height: 20px;
+}
+
+.advtheme-panel-body {
+    padding: 0.75rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+.advtheme-panel-body[hidden] {
+    display: none;
+}
+
+.advtheme-panel-footer {
+    padding: 0.75rem;
+    border-top: 1px solid var(--border-color);
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    flex: 0 0 auto;
+}
+
+.advtheme-panel-footer[hidden] {
+    display: none;
+}
+
+.advtheme-props-fieldset {
+    border: 0;
+    margin: 0;
+    padding: 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+}
+
+.advtheme-props-fieldset:disabled {
+    opacity: 0.45;
+}
+
+/* 編集モード中はパネル外のタッチ操作を止める */
+body.advtheme-editing,
+body.advtheme-editing *:not(.advtheme-panel):not(.advtheme-panel *):not(.advtheme-rotate-handle) {
+    touch-action: none !important;
+}
+
+.advtheme-action-row {
+    display: flex;
+    gap: 0.5rem;
+}
+
+.advtheme-action-row .advtheme-edit-mode-button {
+    flex: 1;
+    min-height: 40px;
+}
+
+.advtheme-undo-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    min-height: 40px;
+    white-space: nowrap;
+}
+
+.advtheme-undo-button svg {
+    width: 18px;
+    height: 18px;
+}
+
+.advtheme-undo-button:disabled {
+    opacity: 0.45;
+}
+
+.advtheme-edit-mode-button.is-active {
+    background: var(--primary-color);
+    color: var(--text-color);
+    border-color: var(--primary-color);
+}
+
+.advtheme-panel .advtheme-edit-mode-button.is-active:hover {
+    background: var(--primary-color);
+    color: var(--text-color);
+    border-color: var(--primary-color);
+}
+
+.advtheme-hint {
+    margin: 0;
+    font-size: 0.8rem;
+    opacity: 0.75;
+}
+
+.advtheme-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    font-size: 0.85rem;
+    font-weight: 600;
+}
+
+.advtheme-match {
+    margin: 0;
+    font-size: 0.8rem;
+    opacity: 0.75;
+    min-height: 1em;
+}
+
+.advtheme-mode-row {
+    display: flex;
+    gap: 0.25rem;
+}
+
+.advtheme-mode-row button {
+    flex: 1;
+    min-height: 40px;
+    padding: 0.4rem 0.25rem;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-color);
+    cursor: pointer;
+    font-size: 0.85rem;
+}
+
+.advtheme-mode-row button.is-active {
+    background: var(--primary-color);
+    border-color: var(--primary-color);
+    color: #fff;
+}
+
+.advtheme-props {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+}
+
+.advtheme-prop-row {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-height: 40px;
+}
+
+.advtheme-prop-label {
+    flex: 0 0 5.2rem;
+    font-size: 0.82rem;
+    font-weight: 600;
+}
+
+.advtheme-color-picker {
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    background: transparent;
+    cursor: pointer;
+}
+
+.advtheme-color-picker.is-unset {
+    opacity: 0.4;
+}
+
+.advtheme-color-text {
+    flex: 1;
+    min-width: 0;
+}
+
+.advtheme-clear-button {
+    width: 32px;
+    height: 40px;
+    padding: 0;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-color);
+    cursor: pointer;
+    font-size: 1rem;
+}
+
+.advtheme-range {
+    flex: 1;
+    min-width: 0;
+}
+
+/* NyaitterUI の .nui-input（width: 100%）より優先させるためパネルで絞る */
+.advtheme-panel .advtheme-number {
+    width: 4.6rem;
+    flex: 0 0 auto;
+}
+
+.advtheme-remove-button {
+    align-self: flex-start;
+}
+
+.advtheme-panel-actions {
+    display: flex;
+    gap: 0.5rem;
+    justify-content: flex-end;
+}
+
+.advtheme-rotate-handle {
+    position: fixed;
+    z-index: 1401;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: var(--primary-color);
+    color: #fff;
+    display: grid;
+    place-items: center;
+    cursor: grab;
+    touch-action: none;
+    box-shadow: 0 4px 14px rgb(0 0 0 / 30%);
+}
+
+.advtheme-rotate-handle[hidden] {
+    display: none;
+}
+
+.advtheme-rotate-handle svg {
+    width: 20px;
+    height: 20px;
+    pointer-events: none;
+}
+
+/* NyaitterHub のテーマ投稿・詳細での高度なテーマ */
+.hub-advanced-theme {
+    margin-top: 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.hub-advanced-theme select {
+    max-width: 100%;
+}
+
+.hub-advanced-file-pick {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    min-width: 0;
+}
+
+.hub-advanced-file-pick[hidden] {
+    display: none;
+}
+
+.hub-advanced-file-pick button {
+    flex: 0 0 auto;
+}
+
+.hub-advanced-file-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--secondary-text-color);
+    font-size: 0.85rem;
+}

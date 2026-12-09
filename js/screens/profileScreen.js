@@ -764,7 +764,7 @@ export async function showProfileScreen(userId, subpage = 'posts', showScreenFn 
         const sharedGroups = Array.isArray(user.groups) ? user.groups : [];
         if (
             requestedGroupId &&
-            !sharedGroups.some((group) => String(group.id) === requestedGroupId)
+            !sharedGroups.some((group) => String(group.id) === requestedGroupId && profileGroupHasPosts(group))
         ) {
             resetProfileTabNavigation(user.id, 'posts');
             return;
@@ -773,6 +773,9 @@ export async function showProfileScreen(userId, subpage = 'posts', showScreenFn 
         renderTabs(profileTabs, user, subpage);
         bindProfileTabButtons(profileTabs, user);
         profileTabs.onscroll = () => { void loadMoreProfileGroupsOnScroll(user, profileTabs); };
+        if (!sharedGroups.some(profileGroupHasPosts)) {
+            void fillProfileGroupTabs(user, profileTabs);
+        }
 
         activeProfilePullRefreshUser = user;
         currentProfileTab = subpage;
@@ -1470,10 +1473,16 @@ function profileGroupTabButtonHtml(group, activeTab) {
     return `<button class="tab-button nui-tab profile-group-tab ${key === activeTab ? 'active is-active' : ''}" data-tab="${escapeHTML(key)}" title="${escapeHTML(name)}">${escapeHTML(name)}</button>`;
 }
 
+function profileGroupHasPosts(group) {
+    return group?.has_posts === true || group?.hasPosts === true;
+}
+
 function appendProfileGroupTabs(container, user, groups) {
+    const visible = (groups || []).filter(profileGroupHasPosts);
+    if (visible.length === 0) return;
     container.insertAdjacentHTML(
         'beforeend',
-        groups.map((group) => profileGroupTabButtonHtml(group, currentProfileTab)).join(''),
+        visible.map((group) => profileGroupTabButtonHtml(group, currentProfileTab)).join(''),
     );
     bindProfileTabButtons(container, user);
 }
@@ -1508,11 +1517,28 @@ async function loadMoreProfileGroupsOnScroll(user, container) {
     const state = profileGroupsState;
     if (!state || state.userId !== Number(user.id) || !state.hasMore || state.loading) return;
     if (container.scrollLeft + container.clientWidth < container.scrollWidth - 160) return;
-    const before = Array.isArray(user.groups) ? user.groups.length : 0;
-    const loaded = await fetchNextProfileGroupsPage(user);
-    if (loaded) {
+    let before = Array.isArray(user.groups) ? user.groups.length : 0;
+    let loaded = await fetchNextProfileGroupsPage(user);
+    while (loaded) {
         const fresh = (user.groups || []).slice(before);
-        if (fresh.length > 0) appendProfileGroupTabs(container, user, fresh);
+        appendProfileGroupTabs(container, user, fresh);
+        if (fresh.some(profileGroupHasPosts) || !state.hasMore) break;
+        before = Array.isArray(user.groups) ? user.groups.length : 0;
+        loaded = await fetchNextProfileGroupsPage(user);
+    }
+}
+
+async function fillProfileGroupTabs(user, container) {
+    const state = profileGroupsState;
+    if (!state || state.userId !== Number(user.id)) return;
+    while (
+        state.hasMore &&
+        !(Array.isArray(user.groups) && user.groups.some(profileGroupHasPosts))
+    ) {
+        const before = Array.isArray(user.groups) ? user.groups.length : 0;
+        const loaded = await fetchNextProfileGroupsPage(user);
+        if (!loaded) break;
+        appendProfileGroupTabs(container, user, (user.groups || []).slice(before));
     }
 }
 
@@ -1540,7 +1566,7 @@ export function renderTabs(container, user, activeTab) {
         ...(isCurrentUserProfile(user)
             ? [{ key: 'scheduled', name: t('profileview.tab_scheduled') }]
             : []),
-        ...sharedGroups.map((group) => ({
+        ...sharedGroups.filter(profileGroupHasPosts).map((group) => ({
             key: `group:${group.id}`,
             name: group.name || t('nav.groups'),
             className: 'profile-group-tab',

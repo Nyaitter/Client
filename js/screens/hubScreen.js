@@ -6,12 +6,20 @@ import { ICONS } from '../icons.js';
 import { t } from '../modules/i18n.js';
 import {
     escapeHTML,
+    showAppAlert,
     showAppConfirm,
     showLoading,
     showToast,
     showLoginGuidance,
     copyTextToClipboard,
 } from '../utils/helpers.js';
+import {
+    importAdvancedThemeData,
+    loadAdvancedThemeBody,
+    loadAdvancedThemeIndex,
+    toNythData,
+    validateAdvancedThemeData,
+} from '../modules/advancedTheme.js';
 import { cacheUser } from '../modules/cache.js';
 import { applyColorTheme, getSafeColorPalette } from '../modules/theme.js';
 import { positionElementRelativeToAnchor } from '../utils/viewport.js';
@@ -69,6 +77,7 @@ let hubPublish = false;
 let hubThemePublish = false;
 let hubEditSetId = null;
 let hubEditThemeId = null;
+let hubThemeAdvanced = null;
 let publishRows = [];
 let hubSortController = null;
 
@@ -317,7 +326,7 @@ function renderCards() {
 
 function shellHtml() {
     return `
-    <div class="hub-container">
+    <div class="hub-container hub-catalog">
         <div class="hub-title-row">
             <h1 class="hub-title">NyaitterHub</h1>
             <p class="hub-tagline">Create, Share, Discover</p>
@@ -333,17 +342,19 @@ function shellHtml() {
             <button type="button" class="tab-button nui-tab ${hubSort === 'latest' ? 'active is-active' : ''}" data-hub-sort="latest" role="tab" aria-selected="${hubSort === 'latest'}">${t('hub.sort.latest')}</button>
             <button type="button" class="tab-button nui-tab ${hubSort === 'my' ? 'active is-active' : ''}" data-hub-sort="my" role="tab" aria-selected="${hubSort === 'my'}">My</button>
         </div>
-        <div class="hub-search">
-            ${ICONS.search}
-            <input type="search" id="hub-search-input" placeholder="${t('nav.search_placeholder')}" value="${escapeHTML(hubQuery)}" aria-label="${t('nav.search_placeholder')}">
+        <div class="hub-list-scroll">
+            <div class="hub-search">
+                ${ICONS.search}
+                <input type="search" id="hub-search-input" placeholder="${t('nav.search_placeholder')}" value="${escapeHTML(hubQuery)}" aria-label="${t('nav.search_placeholder')}">
+            </div>
+            <div class="hub-cards" id="hub-cards">${cardsHtml()}</div>
         </div>
-        <div class="hub-cards" id="hub-cards">${cardsHtml()}</div>
     </div>`;
 }
 
 function publishHtml() {
     return `
-    <div class="hub-container">
+    <div class="hub-container hub-form-view">
         <div class="hub-detail-header">
             <button type="button" class="hub-back-button" id="hub-back-button" aria-label="${t('common.back')}">${ICONS.back}</button>
         </div>
@@ -390,7 +401,7 @@ function themePublishHtml() {
         : null;
     const colors = editTheme ? getSafeColorPalette('custom', editTheme.colors) : currentThemeColors();
     return `
-    <div class="hub-container">
+    <div class="hub-container hub-form-view">
         <div class="hub-detail-header">
             <button type="button" class="hub-back-button" id="hub-back-button" aria-label="${t('common.back')}">${ICONS.back}</button>
         </div>
@@ -406,6 +417,22 @@ function themePublishHtml() {
             <div class="hub-color-inputs">
                 ${THEME_COLOR_FIELDS.map(([key, labelKey]) => `
                     <label><input type="color" name="color_${key}" value="${colors[key]}"><span>${t(labelKey)}</span></label>`).join('')}
+            </div>
+            <div class="hub-advanced-theme">
+                <label>${t('hub.form.advanced_theme')}
+                    <select class="nui-input" id="hub-advanced-source">
+                        <option value="none">${t('hub.form.advanced_none')}</option>
+                        ${editTheme?.advancedTheme ? `<option value="keep">${t('hub.form.advanced_keep')}: ${escapeHTML(editTheme.advancedTheme.title || '')}</option>` : ''}
+                        <option value="file">${t('hub.form.advanced_file')}</option>
+                        <option value="mine">${t('hub.form.advanced_mine')}</option>
+                    </select>
+                </label>
+                <input type="file" id="hub-advanced-file" accept=".nyth,application/json" class="hidden">
+                <div class="hub-advanced-file-pick" id="hub-advanced-file-pick" hidden>
+                    <button type="button" class="nui-button-secondary" id="hub-advanced-file-button">${t('hub.form.advanced_file_select')}</button>
+                    <span class="hub-advanced-file-name" id="hub-advanced-file-name"></span>
+                </div>
+                <select class="nui-input" id="hub-advanced-mine" hidden></select>
             </div>
             <p class="hub-form-error hidden" id="hub-publish-error" role="alert"></p>
             <button type="submit" class="settings-primary-button nui-button">${hubEditThemeId ? t('common.save') : t('hub.form.submit')}</button>
@@ -461,6 +488,7 @@ function detailHtml() {
             <div class="hub-detail-actions">
                 <button type="button" class="nui-button" id="hub-apply-theme">${t('hub.use_theme')}</button>
                 ${isOwnItem(theme) ? `<button type="button" class="nui-button-secondary" id="hub-edit-theme">${t('post.edit')}</button>` : ''}
+                ${theme.advancedTheme ? `<button type="button" class="nui-button-secondary" id="hub-import-advanced">${t('hub.import_advanced')}</button>` : ''}
                 <div class="hub-detail-actions-row">
                     <button type="button" class="nui-button-secondary" id="hub-share">${t('hub.share')}</button>
                     <button type="button" class="nui-button-secondary" id="hub-report">${t('hub.report')}</button>
@@ -513,6 +541,7 @@ function openEmojiEdit(set) {
 
 function openThemeEdit(theme) {
     hubEditThemeId = theme.id;
+    hubThemeAdvanced = theme.advancedTheme || null;
     hubThemePublish = true;
     renderHub();
     const form = document.getElementById('hub-theme-publish-form');
@@ -521,6 +550,8 @@ function openThemeEdit(theme) {
         form.elements.summary.value = theme.summary || '';
         form.elements.creditSuffix.value = theme.creditSuffix || '';
     }
+    const sourceSelect = document.getElementById('hub-advanced-source');
+    if (sourceSelect && theme.advancedTheme) sourceSelect.value = 'keep';
 }
 
 function renderHub() {
@@ -546,6 +577,7 @@ function attachHubListeners(content) {
         if (hubEditThemeId) {
             hubEditThemeId = null;
             hubThemePublish = false;
+            hubThemeAdvanced = null;
             renderHub();
             return;
         }
@@ -560,6 +592,17 @@ function attachHubListeners(content) {
     });
     content.querySelector('#hub-apply-theme')?.addEventListener('click', () => {
         void applyHubTheme();
+    });
+    content.querySelector('#hub-import-advanced')?.addEventListener('click', async () => {
+        const theme = getCachedHubThemes().find((entry) => entry.id === hubDetail?.id);
+        if (!theme?.advancedTheme) return;
+        if (!getCurrentUser()) return void showLoginGuidance();
+        try {
+            await importAdvancedThemeData(theme.advancedTheme);
+            showToast(t('hub.advanced_imported'));
+        } catch (error) {
+            showAppAlert(error?.message || t('common.error'));
+        }
     });
     content.querySelector('#hub-add-picker')?.addEventListener('click', (event) => {
         const set = getCachedHubEmojiSets().find((entry) => entry.id === hubDetail?.id);
@@ -643,6 +686,7 @@ function attachHubListeners(content) {
         } else {
             hubDetail = null;
             hubEditThemeId = null;
+            hubThemeAdvanced = null;
             hubThemePublish = true;
             renderHub();
         }
@@ -650,7 +694,7 @@ function attachHubListeners(content) {
     content.querySelectorAll('[data-hub-tab]').forEach((button) => {
         button.addEventListener('click', () => {
             if (button.dataset.hubTab === hubTab) {
-                window.scrollTo({ top: 0, behavior: 'smooth' });
+                content.querySelector('.hub-list-scroll')?.scrollTo({ top: 0, behavior: 'smooth' });
                 void refreshHubList();
                 return;
             }
@@ -668,7 +712,7 @@ function attachHubListeners(content) {
             button.addEventListener('click', (event) => {
                 if (button.dataset.hubSort !== hubSort) return;
                 event.stopPropagation();
-                window.scrollTo({ top: 0, behavior: 'smooth' });
+                content.querySelector('.hub-list-scroll')?.scrollTo({ top: 0, behavior: 'smooth' });
                 void refreshHubList();
             });
         });
@@ -978,6 +1022,75 @@ function attachThemePublishListeners(content) {
             deleteButton.innerHTML = original;
         }
     });
+    const sourceSelect = content.querySelector('#hub-advanced-source');
+    const fileInput = content.querySelector('#hub-advanced-file');
+    const filePick = content.querySelector('#hub-advanced-file-pick');
+    const fileName = content.querySelector('#hub-advanced-file-name');
+    const mineSelect = content.querySelector('#hub-advanced-mine');
+    if (sourceSelect) {
+        const clearAdvancedFile = () => {
+            if (fileInput) fileInput.value = '';
+            if (fileName) fileName.textContent = '';
+        };
+        const syncAdvancedInputs = async () => {
+            const source = sourceSelect.value;
+            if (filePick) filePick.hidden = source !== 'file';
+            if (mineSelect) mineSelect.hidden = source !== 'mine';
+            if (source === 'none') hubThemeAdvanced = null;
+            if (source === 'keep') {
+                const theme = getCachedHubThemes().find((entry) => entry.id === hubEditThemeId);
+                hubThemeAdvanced = theme?.advancedTheme || null;
+            }
+            if (source === 'mine' && mineSelect && mineSelect.options.length === 0) {
+                try {
+                    const index = await loadAdvancedThemeIndex();
+                    for (const entry of index.themes) {
+                        const option = document.createElement('option');
+                        option.value = entry.id;
+                        option.textContent = entry.title || '';
+                        mineSelect.appendChild(option);
+                    }
+                    if (index.themes.length > 0) {
+                        mineSelect.value = index.themes[0].id;
+                        mineSelect.dispatchEvent(new Event('change'));
+                    }
+                } catch (_) {
+                    publishError(t('settings.advanced_theme.load_failed'));
+                }
+            }
+        };
+        sourceSelect.addEventListener('change', () => {
+            hubThemeAdvanced = null;
+            clearAdvancedFile();
+            void syncAdvancedInputs();
+        });
+        content.querySelector('#hub-advanced-file-button')?.addEventListener('click', () => {
+            fileInput?.click();
+        });
+        fileInput?.addEventListener('change', async () => {
+            const file = fileInput.files?.[0];
+            if (!file) return;
+            if (fileName) fileName.textContent = file.name;
+            try {
+                const validated = validateAdvancedThemeData(JSON.parse(await file.text()));
+                hubThemeAdvanced = toNythData(validated);
+            } catch (error) {
+                hubThemeAdvanced = null;
+                clearAdvancedFile();
+                publishError(error?.message || t('settings.advanced_theme.invalid_file'));
+            }
+        });
+        mineSelect?.addEventListener('change', async () => {
+            if (!mineSelect.value) return;
+            try {
+                const theme = await loadAdvancedThemeBody(mineSelect.value);
+                hubThemeAdvanced = theme ? toNythData(theme) : null;
+            } catch (_) {
+                hubThemeAdvanced = null;
+                publishError(t('settings.advanced_theme.load_failed'));
+            }
+        });
+    }
     const form = content.querySelector('#hub-theme-publish-form');
     form?.addEventListener('submit', (event) => {
         event.preventDefault();
@@ -998,11 +1111,17 @@ async function submitThemePublish(form) {
         for (const [key] of THEME_COLOR_FIELDS) {
             colors[key] = form.elements[`color_${key}`].value;
         }
+        const advancedSource = form.querySelector('#hub-advanced-source')?.value || 'none';
+        if (advancedSource !== 'none' && !hubThemeAdvanced) {
+            publishError(t('hub.form.advanced_not_selected'));
+            return;
+        }
         const payload = {
             name: form.elements.name.value.trim(),
             summary: form.elements.summary.value.trim(),
             creditSuffix: form.elements.creditSuffix.value.trim(),
             colors,
+            advancedTheme: advancedSource === 'none' ? null : hubThemeAdvanced,
         };
         if (hubEditThemeId) {
             const editedId = hubEditThemeId;
@@ -1010,6 +1129,7 @@ async function submitThemePublish(form) {
             hubViewCache.clear();
             hubEditThemeId = null;
             hubThemePublish = false;
+            hubThemeAdvanced = null;
             hubDetail = { type: 'theme', id: updated?.id || editedId };
             renderHub();
             showToast(t('hub.updated'));
@@ -1018,6 +1138,7 @@ async function submitThemePublish(form) {
         await createHubTheme(payload);
         hubViewCache.clear();
         hubThemePublish = false;
+        hubThemeAdvanced = null;
         hubSort = 'latest';
         renderHub();
         showToast(t('hub.uploaded'));

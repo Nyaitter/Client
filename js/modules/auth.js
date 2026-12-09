@@ -7,6 +7,7 @@ import {
 } from '../state.js';
 import { cacheUser, invalidateTimelinePageCache, invalidateDmCaches } from './cache.js';
 import { applyInterfaceTheme } from './theme.js';
+import { syncAdvancedThemeSession } from './advancedTheme.js';
 import { router } from '../router.js';
 import { subscribeToChanges, unsubscribeFromChanges } from './realtime.js';
 import {
@@ -660,6 +661,7 @@ export async function checkSession({
             setCurrentUser(null);
             DOM.loginBanner?.classList.remove('hidden');
             applyInterfaceTheme();
+            syncAdvancedThemeSession();
             unsubscribeFromChanges();
             if (typeof onSessionReady === 'function') {
                 await onSessionReady(null);
@@ -689,6 +691,7 @@ export async function checkSession({
         addAccountToList(userData);
         if (refreshAccounts) void refreshAccountList();
         applyInterfaceTheme();
+        void syncAdvancedThemeSession();
         subscribeToChanges();
 
         if (typeof onSessionReady === 'function') {
@@ -701,6 +704,7 @@ export async function checkSession({
         setCurrentUser(null);
         DOM.loginBanner?.classList.remove('hidden');
         applyInterfaceTheme();
+        syncAdvancedThemeSession();
         // セッション確認に失敗した場合は未ログイン扱いにする。
         if (typeof onSessionReady === 'function') {
             await onSessionReady(null);

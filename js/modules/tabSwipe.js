@@ -290,7 +290,7 @@ export function setupTabSwipeNavigation() {
     function isInteractiveOrScrollable(target) {
         if (!target || !(target instanceof Element)) return false;
         // Ignore text inputs/areas while typing, active modal dialogs and toasts
-        if (target.closest('textarea, input[type="text"], input[type="search"], input[type="password"], [contenteditable="true"], .modal-overlay:not(.hidden), #image-preview-modal:not(.hidden), .nyaitter-toast')) {
+        if (target.closest('textarea, input[type="text"], input[type="search"], input[type="password"], [contenteditable="true"], .modal-overlay:not(.hidden), #image-preview-modal:not(.hidden), .nyaitter-toast, #advanced-theme-editor, #advtheme-rotate-handle')) {
             return true;
         }
         // Ignore tap/swipe starting on tab buttons or tab bar containers

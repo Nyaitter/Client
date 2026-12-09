@@ -3283,6 +3283,16 @@ export function setMarkdownEditorValue(editor, value, { focus = false } = {}) {
     if (editor instanceof HTMLTextAreaElement) {
         editor.value = normalized;
     } else {
+        // 変換中に内容を差し替えると変換終了の通知が来ないことがあり、変換中の
+        // 状態が残って空にしてもプレースホルダーが戻らなくなるため、先に畳む。
+        if (editor._markdownEditorCompositionActive || editor.classList.contains('is-system-ime-composing')) {
+            editor._markdownEditorCompositionActive = false;
+            delete editor._directEditorSystemComposition;
+            delete editor._directEditorBeforeInput;
+            delete editor._directEditorPendingCompositionSelection;
+            editor.classList.remove('is-system-ime-composing');
+            cleanupImeCompositionReceiveNode(editor);
+        }
         editor.textContent = normalized;
     }
     if (focus) editor.focus();
