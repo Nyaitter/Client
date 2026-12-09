@@ -163,7 +163,13 @@ body.advtheme-editing *:not(.advtheme-panel):not(.advtheme-panel *):not(.advthem
 
 .advtheme-edit-mode-button.is-active {
     background: var(--primary-color);
-    color: #fff;
+    color: var(--text-color);
+    border-color: var(--primary-color);
+}
+
+.advtheme-panel .advtheme-edit-mode-button.is-active:hover {
+    background: var(--primary-color);
+    color: var(--text-color);
     border-color: var(--primary-color);
 }
 
