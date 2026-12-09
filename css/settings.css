@@ -22,7 +22,8 @@
 }
 .settings-menu-category-button:hover { background: var(--bg-color); }
 .settings-menu-category-title { flex: 1; min-width: 0; }
-.settings-menu-chevron { color: var(--secondary-text-color); font-size: .8rem; transition: transform .15s; }
+.settings-menu-chevron { color: var(--secondary-text-color); display: inline-flex; align-items: center; transition: transform .15s; }
+.settings-menu-chevron svg { width: 16px; height: 16px; }
 .settings-menu-section:not(.is-open) .settings-menu-chevron { transform: rotate(180deg); }
 .settings-menu-groups { display: grid; gap: 3px; padding-left: 18px; }
 .settings-menu-groups[hidden] { display: none; }
@@ -87,7 +88,8 @@
 .settings-menu-row + .settings-menu-row { border-top: 1px solid var(--border-color); }
 .settings-menu-row:hover { background: var(--bg-color); }
 .settings-menu-row-title { flex: 1; min-width: 0; }
-.settings-menu-row-chevron { color: var(--secondary-text-color); }
+.settings-menu-row-chevron { color: var(--secondary-text-color); display: inline-flex; align-items: center; transform: rotate(-90deg); }
+.settings-menu-row-chevron svg { width: 16px; height: 16px; }
 .settings-redesigned #settings-form fieldset,
 .settings-redesigned .settings-field-card,
 .settings-redesigned .settings-group-panel > section {
