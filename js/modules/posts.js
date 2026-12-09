@@ -237,6 +237,20 @@ export function filterBlockedPosts(posts) {
     });
 }
 
+// 同時描画で同じハンドルを重ねて取得しないよう、進行中の取得を共有する。
+const handleFetchInFlight = new Map();
+function fetchUserByHandle(handle) {
+    let inFlight = handleFetchInFlight.get(handle);
+    if (!inFlight) {
+        inFlight = globalThis.NyaitterClientInstance.users.get(`@${handle}`).catch(() => null);
+        handleFetchInFlight.set(handle, inFlight);
+        inFlight.then(() => {
+            if (handleFetchInFlight.get(handle) === inFlight) handleFetchInFlight.delete(handle);
+        });
+    }
+    return inFlight;
+}
+
 export async function ensureMentionedUsersCached(contents = []) {
     const mentionRegex = /@(\d+)/g;
     const handleMentionRegex = /@([A-Za-z0-9._~!$()*,-]{1,32})/g;
@@ -279,9 +293,7 @@ export async function ensureMentionedUsersCached(contents = []) {
         // 言及の多いページの初回描画が件数分の往復だけ遅れないよう並列に取得する。
         if (missingHandles.size > 0) {
             const resolved = await Promise.all(
-                [...missingHandles].map((handle) =>
-                    globalThis.NyaitterClientInstance.users.get(`@${handle}`).catch(() => null),
-                ),
+                [...missingHandles].map((handle) => fetchUserByHandle(handle)),
             );
             for (const data of resolved) {
                 const user = data?.user || data;

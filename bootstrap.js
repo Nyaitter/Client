@@ -464,7 +464,11 @@
     }
 
     config.ready
-        .then(() => globalThis.NyaitterI18n?.ready)
+        .then(() => Promise.race([
+            globalThis.NyaitterI18n?.ready,
+            // 言語パックの取得が止まっても起動が止まらないよう、main.js 側と同じ上限で見切る。
+            new Promise((resolve) => window.setTimeout(resolve, 3000)),
+        ]))
         .then(() => ensureStoredVersion())
         .then((mode) => {
             if (mode === 'fetched' || mode === 'reloading') {

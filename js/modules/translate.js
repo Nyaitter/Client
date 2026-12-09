@@ -8,6 +8,16 @@ const LEGACY_CACHE_KEY = 'nyaitter-translation-cache';
 const PERSISTENT_CACHE_LIMIT = 300;
 let persistentEntries = null;
 
+// メモリ側も永続側と同じ上限で古い順に捨てる。
+function setTranslationCache(cacheKey, promise) {
+    translationCache.set(cacheKey, promise);
+    while (translationCache.size > PERSISTENT_CACHE_LIMIT) {
+        const oldestKey = translationCache.keys().next().value;
+        if (oldestKey === undefined) break;
+        translationCache.delete(oldestKey);
+    }
+}
+
 function loadPersistentEntries() {
     if (persistentEntries) return persistentEntries;
     try { localStorage.removeItem(LEGACY_CACHE_KEY); } catch (_) {}
@@ -109,7 +119,7 @@ export async function translateText(text, { sourceLanguage } = {}) {
     const cached = lookupPersistent(cacheKey);
     if (cached) {
         const promise = Promise.resolve(cached);
-        translationCache.set(cacheKey, promise);
+        setTranslationCache(cacheKey, promise);
         return promise;
     }
     const promise = (async () => {
@@ -131,7 +141,7 @@ export async function translateText(text, { sourceLanguage } = {}) {
         storePersistent(cacheKey, result);
         return result;
     })();
-    translationCache.set(cacheKey, promise);
+    setTranslationCache(cacheKey, promise);
     return promise;
 }
 
