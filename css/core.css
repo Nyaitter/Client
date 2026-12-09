@@ -8,11 +8,6 @@
     box-sizing: border-box;
 }
 
-/* スクロール領域の行き過ぎは背後へ伝えない。画面自体のスクロールは除く。 */
-*:not(html):not(body) {
-    overscroll-behavior: contain;
-}
-
 body {
     font-family:
         'Noto Sans JP',

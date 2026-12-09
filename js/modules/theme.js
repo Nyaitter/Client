@@ -312,18 +312,6 @@ function invalidatePullToRefreshCaches(context) {
     if (changed) persistPageCaches();
 }
 
-// 固定配置の浮動レイヤーの中かどうか。メニューやパネルなど画面の上に
-// 浮く面の中の操作は、その面のものとして扱う。
-// 下部メニューだけは常設の画面要素なので対象にしない。
-export function isInFloatingLayer(element) {
-    for (let el = element; el && el !== document.documentElement; el = el.parentElement) {
-        if (el instanceof HTMLElement && el.id !== 'left-nav' && getComputedStyle(el).position === 'fixed') {
-            return true;
-        }
-    }
-    return false;
-}
-
 export function setupTimelinePullToRefresh(onRefresh) {
     ptrOnRefresh = typeof onRefresh === 'function' ? onRefresh : null;
     if (ptrInitialized) {
@@ -346,20 +334,22 @@ export function setupTimelinePullToRefresh(onRefresh) {
     const MAX_PULL_DISTANCE = 104;
     const PULL_THRESHOLD = 66;
 
-    // スクロール領域の中の操作は、その領域のものとして扱う。
-    // 端まで来ていても背後へは渡さない（連鎖自体も CSS 側で止めている）。
-    const isPullScrollRegion = (element) => {
+    // 下方向のスワイプでまだスクロールできる内部スクロール領域があるか。
+    // DMの会話は column-reverse のため、scrollTop は 0（最新）から負（過去）へ動く。
+    const consumesPullScroll = (element) => {
         if (!(element instanceof HTMLElement)) return false;
         const style = getComputedStyle(element);
         if (!['auto', 'scroll', 'overlay'].includes(style.overflowY)) return false;
-        return element.scrollHeight - element.clientHeight > 1;
+        const maxScroll = element.scrollHeight - element.clientHeight;
+        if (maxScroll <= 1) return false;
+        const reverse = style.display.includes('flex') && style.flexDirection === 'column-reverse';
+        if (reverse) return element.scrollTop > -maxScroll + 1;
+        return element.scrollTop > 1;
     };
 
-    const hasPullScrollAncestor = (target) => {
-        for (let element = target; element && element !== document.body; element = element.parentElement) {
-            // メッセージ一覧は、先頭まで戻っているときだけ PTR に譲る。
-            if (element.id === 'dm-list-container' && element.scrollTop <= 0) continue;
-            if (isPullScrollRegion(element)) return true;
+    const hasScrollableAncestor = (target) => {
+        for (let element = target; element && element !== document.documentElement; element = element.parentElement) {
+            if (consumesPullScroll(element)) return true;
         }
         return false;
     };
@@ -382,13 +372,12 @@ export function setupTimelinePullToRefresh(onRefresh) {
     const canStartPull = (target, event) => {
         if (window.scrollY > 0) return false;
         if (!getActivePullToRefreshContext()) return false;
-        if (target && target.closest('textarea, input[type="text"], input[type="search"], .post-form')) {
+        if (target && target.closest('.modal-overlay:not(.hidden), .nyaitter-toast, textarea, input[type="text"], input[type="search"], .post-form, #advanced-theme-editor, #advtheme-rotate-handle, .markdown-syntax-panel')) {
             return false;
         }
         if (target && startsInComponentScroller(event, target)) return false;
-        // スクロール領域と浮動レイヤーの中の操作は背後の画面へ渡さない。
-        if (target && hasPullScrollAncestor(target)) return false;
-        if (target && isInFloatingLayer(target)) return false;
+        // 会話・一覧などの内部スクロールをPTRより優先する。
+        if (target && hasScrollableAncestor(target)) return false;
         return true;
     };
 

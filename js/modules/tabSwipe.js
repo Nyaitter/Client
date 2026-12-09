@@ -11,7 +11,7 @@
 import { clearRealtimeTimelineUpdate } from './cache.js';
 import { switchTimelineTab } from '../screens/timelineScreen.js';
 import { openMobileSidebar } from './sidebar.js';
-import { registerDynamicPtrHandler, unregisterDynamicPtrHandler, isInFloatingLayer } from './theme.js';
+import { registerDynamicPtrHandler, unregisterDynamicPtrHandler } from './theme.js';
 import { matchesMedia } from '../utils/helpers.js';
 
 // Registry of active tab group controllers
@@ -289,12 +289,8 @@ export function setupTabSwipeNavigation() {
 
     function isInteractiveOrScrollable(target) {
         if (!target || !(target instanceof Element)) return false;
-        // Ignore text inputs/areas while typing
-        if (target.closest('textarea, input[type="text"], input[type="search"], input[type="password"], [contenteditable="true"]')) {
-            return true;
-        }
-        // Ignore swipes starting inside a floating layer (menus, panels, dialogs)
-        if (isInFloatingLayer(target)) {
+        // Ignore text inputs/areas while typing, active modal dialogs and toasts
+        if (target.closest('textarea, input[type="text"], input[type="search"], input[type="password"], [contenteditable="true"], .modal-overlay:not(.hidden), #image-preview-modal:not(.hidden), .nyaitter-toast, #advanced-theme-editor, #advtheme-rotate-handle')) {
             return true;
         }
         // Ignore tap/swipe starting on tab buttons or tab bar containers
