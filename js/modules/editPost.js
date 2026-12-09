@@ -1,0 +1,565 @@
+import { DOM } from '../dom.js';
+import { t } from './i18n.js';
+import {
+    getAttachDragItem,
+    setAttachDragItem,
+    clearAttachDragItem,
+    attachTrayClickSuppressed,
+} from './attachDragState.js';
+import { getCurrentUser } from '../state.js';
+import { invalidateTimelinePageCache, updateCachedPost } from './cache.js';
+import { emoji_picker_create } from './format.js';
+import { ICONS } from '../icons.js';
+import { trackModalOpen, trackModalClose } from './modalHistory.js';
+import {
+    escapeHTML,
+    getSafeHttpUrl,
+    getUserIconUrl,
+    showAppAlert,
+    showLoading,
+} from '../utils/helpers.js';
+
+let D = {};
+
+export function registerEditPostDeps(nextDeps) {
+    D = nextDeps;
+}
+
+function hideEditPostModal() {
+    DOM.editPostModal.classList.add('hidden');
+}
+
+function closeEditPostModal() {
+    hideEditPostModal();
+    trackModalClose('edit-post');
+}
+
+export async function openEditPostModal(postId, onSaved = null) {
+    showLoading(true);
+    try {
+        let post = null;
+        try {
+            ({ post } = await globalThis.NyaitterClientInstance.posts.get(postId));
+        } catch (_) {
+            post = null;
+        }
+        if (!post) throw new Error(t('post.fetch_failed'));
+
+        const isReply = Boolean(post.reply_id || post.replyTo || post.reply_to || post.reply_to_post);
+        let currentAttachments = post.attachments || [];
+        DOM.editPostModalContent._maskReason = post.mask_reason || '';
+        let filesToDelete = new Set();
+        let filesToAdd = [];
+        // トレイの表示順。既存と新規をまたいだ並べ替えを保存順へ反映するための並び。
+        let attachmentOrder = currentAttachments.map((attachment) => String(attachment.id));
+
+        const renderAttachments = () => {
+            let html = '';
+            for (const id of attachmentOrder) {
+                const attachment = currentAttachments.find((entry) => String(entry.id) === id);
+                if (attachment) {
+                    if (filesToDelete.has(String(attachment.id))) continue;
+                    const publicUrlData = { publicUrl: globalThis.NyaitterClientConfig.userFileUrl(attachment.key) };
+                    const publicURL = getSafeHttpUrl(publicUrlData?.publicUrl);
+                    let mediaHTML;
+                    if (attachment.type === 'poll') {
+                        mediaHTML = `<span class="poll-attachment-preview nui-card markdown-attach-poll-card">${D.pollAttachmentCardHtml(attachment.poll || { title: attachment.name || '' })}</span>`;
+                    } else if (attachment.type === 'image' && publicURL) {
+                        mediaHTML = `<img src="${escapeHTML(publicURL)}" alt="${escapeHTML(attachment.name || '')}">`;
+                    } else if (attachment.type === 'video' && publicURL) {
+                        mediaHTML = `<video src="${escapeHTML(publicURL)}" preload="metadata"></video>`;
+                    } else {
+                        mediaHTML = `<span>${attachment.type === 'audio' ? '🎵' : '📄'} ${escapeHTML(attachment.name)}</span>`;
+                    }
+                    html += `
+                        <div class="file-preview-item${attachment.mask ? ' is-masked' : ''}" data-attach-id="${escapeHTML(String(attachment.id))}" draggable="true">
+                            ${mediaHTML}
+                        </div>`;
+                    continue;
+                }
+                const file = filesToAdd.find((entry) => entry._attachId === id);
+                if (!file) continue;
+                let mediaHTML;
+                if (file.type.startsWith('image/') || file.type.startsWith('video/')) {
+                    if (!file._previewUrl) file._previewUrl = URL.createObjectURL(file);
+                    mediaHTML = file.type.startsWith('image/')
+                        ? `<img src="${file._previewUrl}" alt="${escapeHTML(file.name)}">`
+                        : `<video src="${file._previewUrl}" preload="metadata"></video>`;
+                } else {
+                    mediaHTML = `<span>${file.type.startsWith('audio/') ? '🎵' : '📄'} ${escapeHTML(file.name)}</span>`;
+                }
+                html += `
+                    <div class="file-preview-item${file._nyaitterMask ? ' is-masked' : ''}" data-attach-id="${escapeHTML(file._attachId)}" draggable="true">
+                        ${mediaHTML}
+                    </div>`;
+            }
+            return html;
+        };
+
+        const updatePreview = () => {
+            const container = DOM.editPostModalContent.querySelector('.file-preview-container');
+            if (container) {
+                container.innerHTML = renderAttachments();
+                D.setupAttachTrayDrag(container, {
+                    getEditor: () => editPostEditor,
+                    resolveDragItem: (itemEl) => {
+                        const id = itemEl.dataset.attachId || '';
+                        const attachment = currentAttachments.find(
+                            (a) => String(a.id) === id && !filesToDelete.has(String(a.id)),
+                        );
+                        if (attachment) return { kind: 'existing', attachment, source: DOM.editPostModalContent };
+                        const file = filesToAdd.find((entry) => entry._attachId === id);
+                        return file ? { kind: 'new', file, source: DOM.editPostModalContent } : null;
+                    },
+                    commitOrder: (orderedIds) => {
+                        const known = new Set(attachmentOrder);
+                        const next = orderedIds.filter((id) => known.has(id));
+                        for (const id of attachmentOrder) {
+                            if (!next.includes(id)) next.push(id);
+                        }
+                        attachmentOrder = next;
+                        updatePreview();
+                    },
+                    restoreOrder: () => updatePreview(),
+                });
+            }
+            const editorEl = DOM.editPostModalContent.querySelector('#edit-post-textarea');
+            if (editorEl) D.syncAttachTray(DOM.editPostModalContent, editorEl);
+        };
+
+        DOM.editPostModalContent.innerHTML = `
+            <div class="post-form" style="padding: 1rem;">
+                <img src="${getUserIconUrl(getCurrentUser())}" class="user-icon nui-avatar" alt="your icon">
+                <button class="modal-close-btn">×</button>
+                <div class="form-content">
+                    <div class="markdown-textarea-editor post-form-textarea"><textarea id="edit-post-textarea" class="markdown-content-editor" rows="5" spellcheck="true" data-markdown-content-editor data-server-input-limit="post_content_length">${escapeHTML(String(post.content || ''))}</textarea><div class="markdown-editor-paint" aria-hidden="true"><div class="markdown-editor-placeholder"></div><div class="markdown-editor-preview hidden"></div><div class="markdown-editor-selection"></div><div class="markdown-editor-composition"></div><div class="markdown-editor-caret"></div></div></div>
+                    <div class="file-preview-container" style="display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1rem;">${renderAttachments()}</div>
+                    <div class="post-form-actions" style="padding-top: 1rem;">
+                        <div class="post-form-tools-row">
+                            <button type="button" class="attachment-button" title="${t('post.add_file')}" aria-label="${t('post.add_file')}">${ICONS.attachment}</button>
+                            <button type="button" class="emoji-pic-button" title="${t('composer.emoji')}" aria-label="${t('composer.emoji')}">${ICONS.emoji}</button>
+                            <div class="post-tools-right-group post-tools-right-start">
+                                <button type="button" class="post-tool-btn post-lock-button ${post.lock ? 'active' : ''}" title="${post.lock ? t('composer.private') : t('group.visibility.open')}" aria-label="${post.lock ? t('composer.private') : t('group.visibility.open')}" aria-pressed="${post.lock ? 'true' : 'false'}">${ICONS.lock}</button>
+                                <button type="button" class="post-tool-btn post-mask-button ${post.mask ? 'active' : ''}" title="${t('post.mask_title')}" aria-label="${t('post.mask_title')}" aria-haspopup="menu" aria-expanded="false">${ICONS.mask}</button>
+                                ${!isReply ? `<button type="button" class="post-tool-btn post-reply-control-button" title="${t('composer.reply_control.everyone')}" aria-label="${t('composer.reply_control.everyone')}" aria-haspopup="menu" aria-expanded="false">${ICONS.reply_control}</button>` : ''}
+                            </div>
+                        </div>
+                        <div class="post-form-submit-row">
+                            <button id="update-post-button" class="nui-button" data-nui="button" style="padding: 0.5rem 1.5rem; border-radius: 9999px; border: none; background-color: var(--primary-color); color: white; font-weight: 700;">${t('common.save')}</button>
+                        </div>
+                        <input type="file" id="edit-file-input" class="hidden" multiple>
+                        <div id="emoji-picker" class="hidden"></div>
+                        <div class="post-reply-control-menu hidden" role="menu"></div>
+                        <div class="post-mask-menu hidden" role="menu"></div>
+                    </div>
+                </div>
+            </div>
+        `;
+
+        D.setPostingReplyControl(DOM.editPostModalContent, post.reply_control || post.replyControl || 'everyone');
+        const editEmojiBtn = DOM.editPostModalContent.querySelector('.emoji-pic-button');
+        if (editEmojiBtn) {
+            let editPickerInstance = null;
+            let editPickerLoading = false;
+            editEmojiBtn.addEventListener('click', async (event) => {
+                event.stopPropagation();
+                const existingPicker = DOM.editPostModalContent.querySelector('#emoji-picker');
+                if (existingPicker && !existingPicker.classList.contains('hidden')) {
+                    existingPicker.classList.add('hidden');
+                    return;
+                }
+                if (existingPicker && editPickerInstance) {
+                    existingPicker.classList.remove('hidden');
+                    return;
+                }
+                if (editPickerLoading) return;
+                editPickerLoading = true;
+                try {
+                    editPickerInstance = await emoji_picker_create({
+                        triggerButton: editEmojiBtn,
+                        onEmojiSelect: (value) => {
+                            const targetEditor = DOM.editPostModalContent.querySelector('#edit-post-textarea');
+                            if (targetEditor && value) {
+                                D.insertMarkdownEditorText(targetEditor, value);
+                            }
+                            DOM.editPostModalContent.querySelector('#emoji-picker')?.classList.add('hidden');
+                        },
+                        onClickOutside: () => {
+                            DOM.editPostModalContent.querySelector('#emoji-picker')?.classList.add('hidden');
+                        },
+                    });
+                    const pickerPlaceholder = DOM.editPostModalContent.querySelector('#emoji-picker');
+                    if (pickerPlaceholder) {
+                        pickerPlaceholder.replaceWith(editPickerInstance);
+                        editPickerInstance.classList.remove('hidden');
+                    } else {
+                        DOM.editPostModalContent.querySelector('.post-form-actions')?.appendChild(editPickerInstance);
+                    }
+                } catch (error) {
+                    console.error('絵文字ピッカーの初期化に失敗しました:', error);
+                } finally {
+                    editPickerLoading = false;
+                }
+            });
+        }
+        await D.loadMarkdownEditor();
+        let editPostEditor = DOM.editPostModalContent.querySelector('#edit-post-textarea');
+        editPostEditor = D.attachMarkdownContentEditor(editPostEditor) || editPostEditor;
+        D.setupMarkdownEditorPreviewButton(DOM.editPostModalContent, editPostEditor);
+        if (editPostEditor) {
+            D.setMarkdownEditorAttachmentProvider(editPostEditor, D.createAttachProvider((id) => {
+                const attachment = currentAttachments.find(
+                    (a) => String(a.id) === id && !filesToDelete.has(a.id) && !filesToDelete.has(String(a.id)),
+                );
+                if (attachment) {
+                    if (attachment.type === 'poll') {
+                        return {
+                            ...(attachment.poll || {}),
+                            type: 'poll',
+                            title: attachment.poll?.title || attachment.name || '',
+                            options: attachment.poll?.options || [],
+                        };
+                    }
+                    return {
+                        type: attachment.type,
+                        name: attachment.name || '',
+                        url: getSafeHttpUrl(globalThis.NyaitterClientConfig.userFileUrl(attachment.key)),
+                        mask: Boolean(attachment.mask),
+                    };
+                }
+                const file = filesToAdd.find((entry) => entry._attachId === id);
+                if (file) {
+                    return {
+                        type: D.attachFileType(file),
+                        name: file.name,
+                        url: D.getAttachFilePreviewUrl(file),
+                        mask: Boolean(file._nyaitterMask),
+                    };
+                }
+                return null;
+            }));
+            const editDropInsert = () => {
+                const dragItem = getAttachDragItem();
+                if (!dragItem) return;
+                clearAttachDragItem();
+                // ドラッグ元のフォームが違うものや、既に外されたものは挿入しない。
+                if (dragItem.source && dragItem.source !== DOM.editPostModalContent) return;
+                if (dragItem.kind === 'existing') {
+                    const stillAttached = currentAttachments.some(
+                        (a) => String(a.id) === String(dragItem.attachment.id) && !filesToDelete.has(String(a.id)),
+                    );
+                    if (!stillAttached) return;
+                }
+                if (dragItem.kind === 'new' && !filesToAdd.includes(dragItem.file)) return;
+                void D.insertAttachItem(DOM.editPostModalContent, editPostEditor, dragItem, { onInserted: () => updatePreview() });
+            };
+            D.setMarkdownEditorAttachDropHandler(editPostEditor, editDropInsert);
+            editPostEditor.addEventListener('input', () => D.syncAttachTray(DOM.editPostModalContent, editPostEditor));
+            editPostEditor.addEventListener('nyaitter-attach-action', (event) => {
+                const id = event.detail?.id || '';
+                const block = event.detail?.block;
+                if (!block) return;
+                const attachment = currentAttachments.find(
+                    (a) => String(a.id) === id && !filesToDelete.has(a.id) && !filesToDelete.has(String(a.id)),
+                );
+                if (attachment) {
+                    D.openAttachSettings(block, {
+                        masked: Boolean(attachment.mask),
+                        onToggleMask: attachment.type === 'poll' ? null : () => {
+                            attachment.mask = !attachment.mask;
+                            block.classList.toggle('is-masked', Boolean(attachment.mask));
+                            updatePreview();
+                        },
+                        onRemove: () => {
+                            filesToDelete.add(String(attachment.id));
+                            attachmentOrder = attachmentOrder.filter((entry) => entry !== String(attachment.id));
+                            D.removeAttachElements(editPostEditor, id);
+                            updatePreview();
+                        },
+                    });
+                    return;
+                }
+                const file = filesToAdd.find((entry) => entry._attachId === id);
+                if (!file) return;
+                D.openAttachSettings(block, {
+                    masked: Boolean(file._nyaitterMask),
+                    onToggleMask: () => {
+                        file._nyaitterMask = !file._nyaitterMask;
+                        block.classList.toggle('is-masked', Boolean(file._nyaitterMask));
+                        updatePreview();
+                    },
+                    onRemove: () => {
+                        D.removeAttachElements(editPostEditor, id);
+                        const index = filesToAdd.indexOf(file);
+                        if (index >= 0) filesToAdd.splice(index, 1);
+                        attachmentOrder = attachmentOrder.filter((entry) => entry !== file._attachId);
+                        D.revokeFilePreviewUrl(file);
+                        if (file._attachKey) {
+                            void D.deleteFilesViaEdgeFunction([file._attachKey], { asUserId: file._attachUserId });
+                            file._attachKey = null;
+                            file._attachUserId = null;
+                        }
+                        updatePreview();
+                    },
+                });
+            });
+            editPostEditor.addEventListener('nyaitter-attach-dragstart', () => {
+                D.closeAttachSettings();
+                D.markAttachTrayDropTarget(DOM.editPostModalContent);
+            });
+            editPostEditor.addEventListener('nyaitter-attach-dragout', (event) => {
+                // 本文の外へ持ち出したアタッチメントは、トレイの上で離したら本文から外す。
+                const { id, clientX, clientY } = event.detail || {};
+                if (!id) return;
+                const tray = DOM.editPostModalContent.querySelector('.file-preview-container');
+                const rect = tray?.getBoundingClientRect();
+                if (!rect || clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom) return;
+                D.removeAttachElements(editPostEditor, id);
+                updatePreview();
+            });
+            updatePreview();
+        }
+        DOM.editPostModalContent.querySelector('.post-reply-control-button')?.addEventListener('click', () => {
+            D.togglePostReplyControlMenu(DOM.editPostModalContent);
+        });
+        DOM.editPostModalContent.querySelector('.post-mask-button')?.addEventListener('click', () => {
+            D.handlePostMask(DOM.editPostModalContent);
+        });
+        DOM.editPostModalContent.querySelector('.post-lock-button')?.addEventListener('click', () => {
+            D.handlePostLock(DOM.editPostModalContent);
+        });
+        D.setupPostToolsOverflowObserver(DOM.editPostModalContent);
+
+        DOM.editPostModal.querySelector('#update-post-button').onclick = () =>
+            handleUpdatePost(postId, currentAttachments, filesToAdd, Array.from(filesToDelete), onSaved, attachmentOrder);
+        DOM.editPostModal.querySelector('.modal-close-btn').onclick = () =>
+            closeEditPostModal();
+
+        DOM.editPostModal.querySelector('.attachment-button').onclick = () => {
+            DOM.editPostModal.querySelector('#edit-file-input').click();
+        };
+
+        DOM.editPostModal.querySelector('#edit-file-input').onchange = (e) => {
+            const files = Array.from(e.target.files);
+            const usedIds = new Set([
+                ...currentAttachments.map((attachment) => String(attachment.id)),
+                ...filesToAdd.map((file) => file._attachId).filter(Boolean),
+            ]);
+            files.forEach((file) => {
+                D.ensureAttachPreviewDataUrl(file);
+                if (!file._attachId) file._attachId = D.createAttachmentId(usedIds);
+            });
+            filesToAdd.push(...files);
+            attachmentOrder.push(...files.map((file) => file._attachId).filter(Boolean));
+            updatePreview();
+        };
+
+        DOM.editPostModalContent.querySelector('.file-preview-container').onclick = (e) => {
+            if (attachTrayClickSuppressed()) return;
+            const item = e.target.closest?.('.file-preview-item');
+            if (!item) return;
+            const id = item.dataset.attachId || '';
+            const attachment = currentAttachments.find(
+                (a) => String(a.id) === id && !filesToDelete.has(String(a.id)),
+            );
+            if (attachment) {
+                D.openAttachSettings(item, {
+                    masked: Boolean(attachment.mask),
+                    onToggleMask: attachment.type === 'poll' ? null : () => {
+                        attachment.mask = !attachment.mask;
+                        updatePreview();
+                    },
+                    onRemove: () => {
+                        filesToDelete.add(String(attachment.id));
+                        attachmentOrder = attachmentOrder.filter((entry) => entry !== String(attachment.id));
+                        D.removeAttachElements(editPostEditor, String(attachment.id));
+                        updatePreview();
+                    },
+                });
+                return;
+            }
+            const file = filesToAdd.find((entry) => entry._attachId === id);
+            if (!file) return;
+            D.openAttachSettings(item, {
+                masked: Boolean(file._nyaitterMask),
+                onToggleMask: () => {
+                    file._nyaitterMask = !file._nyaitterMask;
+                    updatePreview();
+                },
+                onRemove: () => {
+                    const index = filesToAdd.indexOf(file);
+                    if (index >= 0) filesToAdd.splice(index, 1);
+                    attachmentOrder = attachmentOrder.filter((entry) => entry !== file._attachId);
+                    D.removeAttachElements(editPostEditor, file._attachId);
+                    D.revokeFilePreviewUrl(file);
+                    if (file._attachKey) {
+                        void D.deleteFilesViaEdgeFunction([file._attachKey], { asUserId: file._attachUserId });
+                        file._attachKey = null;
+                        file._attachUserId = null;
+                    }
+                    updatePreview();
+                },
+            });
+        };
+
+        DOM.editPostModalContent.querySelector('.file-preview-container').ondragstart = (e) => {
+            const item = e.target.closest?.('.file-preview-item');
+            if (!item) return;
+            const id = item.dataset.attachId || '';
+            const attachment = currentAttachments.find(
+                (a) => String(a.id) === id && !filesToDelete.has(String(a.id)),
+            );
+            if (attachment) {
+                setAttachDragItem({ kind: 'existing', attachment, source: DOM.editPostModalContent });
+            } else {
+                const file = filesToAdd.find((entry) => entry._attachId === id);
+                if (!file) return;
+                setAttachDragItem({ kind: 'new', file, source: DOM.editPostModalContent });
+            }
+            e.dataTransfer?.setData(D.MARKDOWN_ATTACH_DND_TYPE, 'attach');
+            e.dataTransfer?.setData('text/plain', '');
+            if (e.dataTransfer) e.dataTransfer.effectAllowed = 'copy';
+        };
+
+        DOM.editPostModal.classList.remove('hidden');
+        trackModalOpen('edit-post', hideEditPostModal);
+        D.updatePostToolsOverflow(DOM.editPostModalContent);
+        if (editPostEditor) {
+            D.autoResizeMarkdownEditor(editPostEditor);
+            editPostEditor.focus();
+        }
+    } catch (error) {
+        console.error(error);
+        showAppAlert(error.message || t('post.edit_load_failed'));
+    } finally {
+        showLoading(false);
+    }
+}
+
+export async function handleUpdatePost(postId, originalAttachments, filesToAdd, filesToDeleteIds, onSaved = null, attachmentOrder = []) {
+    const newContent = D.getMarkdownEditorValue(
+        DOM.editPostModal.querySelector('#edit-post-textarea'),
+    ).trim();
+    const maskActive = DOM.editPostModal.querySelector('.post-mask-button')?.classList.contains('active') || false;
+    const lockActive = DOM.editPostModal.querySelector('.post-lock-button')?.classList.contains('active') || false;
+    const replyControlValue = D.getPostingReplyControl(DOM.editPostModalContent);
+
+    if (!newContent) return showAppAlert(t('post.edit_content_required'));
+
+    const button = DOM.editPostModal.querySelector('#update-post-button');
+    if (button) {
+        button.disabled = true;
+        button.textContent = t('common.saving');
+    }
+    showLoading(true);
+
+    try {
+        if (filesToDeleteIds.length > 0) {
+            const keysToDelete = originalAttachments
+                .filter((att) => filesToDeleteIds.includes(String(att.id)) && att.key)
+                .map((att) => att.key);
+            if (keysToDelete.length > 0) {
+                await D.deleteFilesViaEdgeFunction(keysToDelete);
+            }
+        }
+
+        let newUploadedAttachments = [];
+        if (filesToAdd.length > 0) {
+            for (const file of filesToAdd) {
+                const key = file._attachKey ? file._attachKey : await D.uploadFileViaEdgeFunction(file);
+                file._attachKey = key;
+                const fileType = file.type.startsWith('image/')
+                    ? 'image'
+                    : file.type.startsWith('video/')
+                      ? 'video'
+                      : file.type.startsWith('audio/')
+                        ? 'audio'
+                        : 'file';
+                newUploadedAttachments.push({
+                    type: fileType,
+                    id: file._attachId,
+                    key,
+                    name: file.name,
+                    ...(fileType === 'image' && Number.isInteger(file._attachWidth) && file._attachWidth > 0
+                        && Number.isInteger(file._attachHeight) && file._attachHeight > 0
+                        ? { width: file._attachWidth, height: file._attachHeight }
+                        : {}),
+                    ...(file._nyaitterMask ? { mask: true } : {}),
+                });
+            }
+        }
+
+        let finalAttachments = originalAttachments
+            .filter((att) => !filesToDeleteIds.includes(String(att.id)))
+            .map((att) => (att.type === 'poll'
+                ? { id: att.id, type: 'poll', poll_id: att.poll_id }
+                : att));
+        finalAttachments.push(...newUploadedAttachments);
+        if (Array.isArray(attachmentOrder) && attachmentOrder.length > 0) {
+            const orderIndex = new Map(attachmentOrder.map((id, index) => [String(id), index]));
+            finalAttachments = finalAttachments
+                .map((att, index) => ({ att, index }))
+                .sort((a, b) => {
+                    const aOrder = orderIndex.has(String(a.att.id)) ? orderIndex.get(String(a.att.id)) : Number.MAX_SAFE_INTEGER;
+                    const bOrder = orderIndex.has(String(b.att.id)) ? orderIndex.get(String(b.att.id)) : Number.MAX_SAFE_INTEGER;
+                    return aOrder - bOrder || a.index - b.index;
+                })
+                .map(({ att }) => att);
+        }
+
+        const maskReasonValue = maskActive ? D.getMaskReason(DOM.editPostModalContent).trim() || null : null;
+        await globalThis.NyaitterClientInstance.posts.update(postId, {
+            content: newContent,
+            attachments: finalAttachments,
+            mask: maskActive,
+            maskReason: maskReasonValue,
+            lock: lockActive,
+            replyControl: replyControlValue,
+        });
+
+        // 編集結果を全キャッシュと表示中の要素へ即時に反映する
+        updateCachedPost(postId, (p) => {
+            p.content = newContent;
+            p.attachments = finalAttachments.map((att) => {
+                if (att?.type === 'poll') {
+                    const prev = (Array.isArray(p.attachments) ? p.attachments : [])
+                        .find((a) => a?.type === 'poll' && String(a.poll_id) === String(att.poll_id));
+                    return prev?.poll ? { ...att, poll: prev.poll } : att;
+                }
+                return att;
+            });
+            p.mask = maskActive;
+            p.mask_reason = maskReasonValue;
+            p.lock = lockActive;
+            if (!(p.reply_id || p.replyTo || p.reply_to)) {
+                p.reply_control = replyControlValue;
+                p.replyControl = replyControlValue;
+            }
+        });
+        for (const element of document.querySelectorAll(`.post[data-post-id="${Number(postId)}"]`)) {
+            const renderedPost = element._nyaitterPost;
+            if (!renderedPost || Number(renderedPost.id) !== Number(postId)) continue;
+            const replacement = await D.renderPost(renderedPost, renderedPost.author || renderedPost.user || null, {});
+            if (replacement) {
+                element.replaceWith(replacement);
+                D.finalizePostSizes(replacement);
+            }
+        }
+
+        closeEditPostModal();
+        invalidateTimelinePageCache();
+        if (typeof onSaved === 'function') {
+            await onSaved();
+        }
+    } catch (e) {
+        console.error(e);
+        showAppAlert(t('post.update_failed'));
+    } finally {
+        if (button) {
+            button.disabled = false;
+            button.textContent = t('common.save');
+        }
+        showLoading(false);
+    }
+}
+
