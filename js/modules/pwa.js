@@ -213,7 +213,7 @@ export function replaceCurrentLocation(url) {
 export async function handlePendingPushNotificationOpen() {
     const pending = getPendingPushNotificationOpen();
     if (!pending) return false;
-    const { pushNotificationId, openType, openTarget, currentUrl } = pending;
+    const { pushNotificationId, pushUserId, openType, openTarget, currentUrl } = pending;
 
     // クエリパラメータをクリーンアップ
     currentUrl.searchParams.delete('push_notification_id');
@@ -221,8 +221,18 @@ export async function handlePendingPushNotificationOpen() {
     currentUrl.searchParams.delete('push_open_type');
     currentUrl.searchParams.delete('push_open_target');
 
+    // Service Worker が付けた引き継ぎ情報が、ログイン中の本人宛である場合だけ
+    // プッシュ通知からの起動として扱う。
+    const currentUser = getCurrentUser();
+    const isPushHandoff = Boolean(
+        pushNotificationId &&
+        pushUserId &&
+        currentUser &&
+        Number(pushUserId) === Number(currentUser.id),
+    );
+
     // プッシュ通知を開いたときは自動でその通知を既読(clicked)にする。記録は遷移を待たせない。
-    if (pushNotificationId) {
+    if (isPushHandoff) {
         void globalThis.NyaitterClientInstance.notifications.markAsClicked(String(pushNotificationId))
             .catch((error) => {
                 console.warn('[pwa] Failed to auto-mark push notification as clicked:', error);
@@ -232,7 +242,7 @@ export async function handlePendingPushNotificationOpen() {
     if (openType === 'dm_call') {
         const dmId = String(openTarget || '').trim();
         if (dmId) {
-            if (getCurrentUser()) {
+            if (isPushHandoff) {
                 // コール通知を開いたら、DM画面ではなく通話の参加前画面へ直接移動する。
                 // openCall はハッシュを #call/dm/:id に切り替えるため、後段の
                 // replaceState も同じハッシュに合わせる。ここで #dm/:id のまま
