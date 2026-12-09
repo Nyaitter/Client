@@ -30,22 +30,6 @@ import {
 } from './cache.js';
 import { getEmoji, emoji_picker_create } from './format.js';
 import { renderNyarkDown, attachNyarkDownAnimation, observeNyarkDownVisibility } from './nyarkdown.js';
-import {
-    attachMarkdownContentEditor,
-    autoResizeMarkdownEditor,
-    getMarkdownEditorValue,
-    setMarkdownEditorValue,
-    insertMarkdownEditorText,
-    insertMarkdownEditorBlockText,
-    getPageZoom,
-    setupMarkdownEditorPreviewButton,
-    setMarkdownEditorAttachmentProvider,
-    setMarkdownEditorAttachDropHandler,
-    previewMarkdownAttachDrop,
-    commitMarkdownAttachDrop,
-    cancelMarkdownAttachDrop,
-    MARKDOWN_ATTACH_DND_TYPE,
-} from './editor.js';
 import { findAttachReferences, resolveStandaloneTagName, createAttachElementRegex, countEffectiveCharacters } from './nyarkdown.js';
 import { router } from '../router.js';
 import { trackModalOpen, trackModalClose } from './modalHistory.js';
@@ -53,6 +37,131 @@ import { trackModalOpen, trackModalClose } from './modalHistory.js';
 // navigation; import it on first use so the timeline does not pay for it.
 const openReportModal = async (...args) => (await import('../screens/adminScreen.js')).openReportModal(...args);
 const openModerationModal = async (...args) => (await import('../screens/adminScreen.js')).openModerationModal(...args);
+// The markdown editor is only needed once a composer is used, so it is
+// imported on first use instead of during initial page load. Reads and
+// writes on a not-yet-converted textarea below mirror the editor module's
+// own textarea handling, so drafts and the character counter keep working
+// before the module arrives.
+let markdownEditorModule = null;
+let markdownEditorPromise = null;
+function loadMarkdownEditor() {
+    if (!markdownEditorPromise) {
+        markdownEditorPromise = import('./editor.js').then(
+            (module) => {
+                markdownEditorModule = module;
+                return module;
+            },
+            (error) => {
+                markdownEditorPromise = null;
+                throw error;
+            },
+        );
+    }
+    return markdownEditorPromise;
+}
+
+const MARKDOWN_ATTACH_DND_TYPE = 'application/x-nyaitter-attach';
+
+function normalizeMarkdownEditorValue(value) {
+    return String(value ?? '').replace(/\r\n?/g, '\n');
+}
+
+function getMarkdownEditorValue(editor) {
+    if (markdownEditorModule) return markdownEditorModule.getMarkdownEditorValue(editor);
+    if (editor instanceof HTMLTextAreaElement) return normalizeMarkdownEditorValue(editor.value);
+    if (editor instanceof HTMLElement) {
+        void loadMarkdownEditor();
+        return normalizeMarkdownEditorValue(editor.textContent || '');
+    }
+    return '';
+}
+
+function setMarkdownEditorValue(editor, value, options = {}) {
+    if (markdownEditorModule) {
+        markdownEditorModule.setMarkdownEditorValue(editor, value, options);
+        return;
+    }
+    if (editor instanceof HTMLTextAreaElement) {
+        editor.value = normalizeMarkdownEditorValue(value);
+        if (options.focus) editor.focus();
+        editor.dispatchEvent(new Event('input', { bubbles: true }));
+        return;
+    }
+    if (editor instanceof HTMLElement) {
+        void loadMarkdownEditor().then((module) => module.setMarkdownEditorValue(editor, value, options));
+    }
+}
+
+function insertMarkdownEditorText(editor, value) {
+    if (markdownEditorModule) {
+        markdownEditorModule.insertMarkdownEditorText(editor, value);
+        return;
+    }
+    void loadMarkdownEditor().then((module) => module.insertMarkdownEditorText(editor, value));
+}
+
+function insertMarkdownEditorBlockText(editor, value) {
+    if (markdownEditorModule) {
+        markdownEditorModule.insertMarkdownEditorBlockText(editor, value);
+        return;
+    }
+    void loadMarkdownEditor().then((module) => module.insertMarkdownEditorBlockText(editor, value));
+}
+
+function attachMarkdownContentEditor(editor) {
+    return markdownEditorModule ? markdownEditorModule.attachMarkdownContentEditor(editor) : editor;
+}
+
+function autoResizeMarkdownEditor(editor) {
+    if (markdownEditorModule) markdownEditorModule.autoResizeMarkdownEditor(editor);
+}
+
+function setupMarkdownEditorPreviewButton(container, editor) {
+    if (markdownEditorModule) {
+        markdownEditorModule.setupMarkdownEditorPreviewButton(container, editor);
+        return;
+    }
+    void loadMarkdownEditor().then((module) => module.setupMarkdownEditorPreviewButton(container, editor));
+}
+
+function setMarkdownEditorAttachmentProvider(editor, provider) {
+    if (markdownEditorModule) {
+        markdownEditorModule.setMarkdownEditorAttachmentProvider(editor, provider);
+        return;
+    }
+    void loadMarkdownEditor().then((module) => module.setMarkdownEditorAttachmentProvider(editor, provider));
+}
+
+function setMarkdownEditorAttachDropHandler(editor, handler) {
+    if (markdownEditorModule) {
+        markdownEditorModule.setMarkdownEditorAttachDropHandler(editor, handler);
+        return;
+    }
+    void loadMarkdownEditor().then((module) => module.setMarkdownEditorAttachDropHandler(editor, handler));
+}
+
+function getPageZoom() {
+    if (markdownEditorModule) return markdownEditorModule.getPageZoom();
+    const root = document.documentElement;
+    const width = root?.offsetWidth || 0;
+    return width > 0 ? root.getBoundingClientRect().width / width : 1;
+}
+
+function previewMarkdownAttachDrop(editor, clientX, clientY) {
+    if (markdownEditorModule) return markdownEditorModule.previewMarkdownAttachDrop(editor, clientX, clientY);
+    void loadMarkdownEditor();
+    return false;
+}
+
+function commitMarkdownAttachDrop(editor, clientX, clientY) {
+    if (markdownEditorModule) return markdownEditorModule.commitMarkdownAttachDrop(editor, clientX, clientY);
+    void loadMarkdownEditor().then((module) => module.commitMarkdownAttachDrop(editor, clientX, clientY));
+    return false;
+}
+
+function cancelMarkdownAttachDrop(editor) {
+    if (markdownEditorModule) markdownEditorModule.cancelMarkdownAttachDrop(editor);
+}
 import { getAccountList, refreshAccountList } from './auth.js';
 import { markNotificationsReadForPost } from './notifications.js';
 import {
@@ -2921,11 +3030,10 @@ export function attachPostFormListeners(container, onPostSuccess = null) {
     });
     setupPostDraftButton(container);
 
-    let editor = container.querySelector('#post-content');
+    const editor = container.querySelector('#post-content');
+    let ensureMarkdownEditor = null;
     if (editor) {
-        editor = attachMarkdownContentEditor(editor) || editor;
-        editor.addEventListener('keydown', handleCtrlEnter);
-        editor.addEventListener('paste', (event) => {
+        const handleEditorPaste = (event) => {
             const clipboardFiles = [];
             const items = Array.from(event.clipboardData?.items || []);
             items.forEach((item, index) => {
@@ -2964,18 +3072,57 @@ export function attachPostFormListeners(container, onPostSuccess = null) {
                     container,
                 );
             }
-        });
-        setupMarkdownEditorPreviewButton(container, editor);
-        setupComposerAttach(container, editor);
-        editor.addEventListener('input', () => updatePostLimitIndicator(container));
+        };
+        const draftTarget = isComposerDraftTarget(container);
+        const bindEditorEvents = (target) => {
+            target.addEventListener('keydown', handleCtrlEnter);
+            target.addEventListener('paste', handleEditorPaste);
+            target.addEventListener('input', () => updatePostLimitIndicator(container));
+            if (draftTarget) {
+                target.addEventListener('input', () => scheduleComposerDraftSave(container));
+            }
+        };
+        bindEditorEvents(editor);
         updatePostLimitIndicator(container);
-        if (isComposerDraftTarget(container)) {
-            editor.addEventListener('input', () => scheduleComposerDraftSave(container));
+        if (draftTarget) {
             window.addEventListener('pagehide', () => {
                 void saveComposerDraft(container);
             });
             container._composerDraftInitialized = true;
             void restoreComposerDraft(container).then(() => updatePostLimitIndicator(container));
+        }
+        // The textarea works as a plain textarea until the editor module
+        // arrives; conversion replaces it, so events are bound again to the
+        // converted element and focus is restored when the user is in it.
+        let editorSetupPromise = null;
+        let editorWantsFocus = false;
+        ensureMarkdownEditor = () => {
+            if (!editorSetupPromise) {
+                editorSetupPromise = loadMarkdownEditor().then(() => {
+                    if (!editor.isConnected) return;
+                    const hadFocus = editorWantsFocus
+                        && (document.activeElement === editor || document.activeElement === document.body);
+                    const attached = attachMarkdownContentEditor(editor) || editor;
+                    if (attached !== editor) bindEditorEvents(attached);
+                    setupMarkdownEditorPreviewButton(container, attached);
+                    setupComposerAttach(container, attached);
+                    updatePostLimitIndicator(container);
+                    if (hadFocus) attached.focus();
+                });
+            }
+            return editorSetupPromise;
+        };
+        if (markdownEditorModule) {
+            void ensureMarkdownEditor();
+        } else {
+            editor.addEventListener('focus', () => {
+                editorWantsFocus = true;
+                void ensureMarkdownEditor();
+            });
+            editor.addEventListener('pointerdown', () => {
+                editorWantsFocus = true;
+                void ensureMarkdownEditor();
+            });
         }
     }
 
@@ -3024,6 +3171,7 @@ export function attachPostFormListeners(container, onPostSuccess = null) {
             }
         });
     }
+    return ensureMarkdownEditor;
 }
 
 // --- 新規投稿の下書き ---
@@ -3168,7 +3316,6 @@ async function restoreComposerDraft(container, { clearWhenMissing = false } = {}
 
 // 保存済みの下書きデータ（本文・添付・投票）をコンポーザーへ戻す。
 async function applyComposerDraft(container, draft, accountId = getPostingAccountId(container)) {
-    const editor = container.querySelector('#post-content');
     composerDraftRestoring = true;
     try {
         const restoredFiles = [];
@@ -3204,6 +3351,7 @@ async function applyComposerDraft(container, draft, accountId = getPostingAccoun
         const content = stripUnresolvedAttachElements(String(draft.content || ''), validIds);
         setSelectedFiles(restoredFiles);
         container._attachedPolls = restoredPolls;
+        const editor = container.querySelector('#post-content');
         if (editor) setMarkdownEditorValue(editor, content);
         const fileInput = container.querySelector('#file-input');
         if (fileInput && typeof DataTransfer !== 'undefined') {
@@ -3820,6 +3968,7 @@ function syncAttachTray(container, editor) {
 
 async function insertAttachItem(container, editor, dragItem, { onInserted = null } = {}) {
     try {
+        await loadMarkdownEditor();
         let id;
         if (dragItem.kind === 'existing') {
             id = String(dragItem.attachment.id);
@@ -4460,7 +4609,7 @@ export function openPostModal(replyTo = null, quotingPost = null) {
     postModalReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 
     modalFormContainer.innerHTML = createPostFormHTML(true);
-    attachPostFormListeners(modalFormContainer);
+    const ensureMarkdownEditor = attachPostFormListeners(modalFormContainer);
 
     if (replyTo) {
         const replyGroupId = replyTo?.groupId || replyTo?.group_id || null;
@@ -4503,11 +4652,14 @@ export function openPostModal(replyTo = null, quotingPost = null) {
         if (event.target === postModal) closePostModal();
     };
     updatePostToolsOverflow(modalFormContainer);
-    const postEditor = modalFormContainer.querySelector('#post-content');
-    if (postEditor) {
+    const editorReady = ensureMarkdownEditor ? ensureMarkdownEditor() : Promise.resolve();
+    void editorReady.catch(() => null).then(() => {
+        if (postModal.classList.contains('hidden')) return;
+        const postEditor = modalFormContainer.querySelector('#post-content');
+        if (!postEditor) return;
         autoResizeMarkdownEditor(postEditor);
         postEditor.focus();
-    }
+    });
 }
 
 export function closePostModal() {
@@ -4825,6 +4977,7 @@ export async function openEditPostModal(postId, onSaved = null) {
                 }
             });
         }
+        await loadMarkdownEditor();
         let editPostEditor = DOM.editPostModalContent.querySelector('#edit-post-textarea');
         editPostEditor = attachMarkdownContentEditor(editPostEditor) || editPostEditor;
         setupMarkdownEditorPreviewButton(DOM.editPostModalContent, editPostEditor);

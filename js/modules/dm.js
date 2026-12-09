@@ -41,13 +41,6 @@ import {
 } from './format.js';
 import { renderNyarkDown } from './nyarkdown.js';
 import {
-    attachMarkdownContentEditor,
-    getMarkdownEditorValue,
-    setMarkdownEditorValue,
-    insertMarkdownEditorText,
-    setupMarkdownEditorPreviewButton,
-} from './editor.js';
-import {
     cacheUser,
     getCachedUser,
     cacheUsers,
@@ -68,6 +61,58 @@ import {
     showLoading,
 } from '../utils/helpers.js';
 import { trackModalOpen, trackModalClose, trackModalForget } from './modalHistory.js';
+
+// The markdown editor is only needed once a message is edited, so it is
+// imported on first use instead of during initial page load.
+let markdownEditorModule = null;
+let markdownEditorPromise = null;
+function loadMarkdownEditor() {
+    if (!markdownEditorPromise) {
+        markdownEditorPromise = import('./editor.js').then(
+            (module) => {
+                markdownEditorModule = module;
+                return module;
+            },
+            (error) => {
+                markdownEditorPromise = null;
+                throw error;
+            },
+        );
+    }
+    return markdownEditorPromise;
+}
+
+function getMarkdownEditorValue(editor) {
+    if (markdownEditorModule) return markdownEditorModule.getMarkdownEditorValue(editor);
+    if (editor instanceof HTMLTextAreaElement) {
+        return String(editor.value ?? '').replace(/\r\n?/g, '\n');
+    }
+    if (editor instanceof HTMLElement) {
+        void loadMarkdownEditor();
+        return String(editor.textContent || '').replace(/\r\n?/g, '\n');
+    }
+    return '';
+}
+
+function insertMarkdownEditorText(editor, value) {
+    if (markdownEditorModule) {
+        markdownEditorModule.insertMarkdownEditorText(editor, value);
+        return;
+    }
+    void loadMarkdownEditor().then((module) => module.insertMarkdownEditorText(editor, value));
+}
+
+function attachMarkdownContentEditor(editor) {
+    return markdownEditorModule ? markdownEditorModule.attachMarkdownContentEditor(editor) : editor;
+}
+
+function setupMarkdownEditorPreviewButton(container, editor) {
+    if (markdownEditorModule) {
+        markdownEditorModule.setupMarkdownEditorPreviewButton(container, editor);
+        return;
+    }
+    void loadMarkdownEditor().then((module) => module.setupMarkdownEditorPreviewButton(container, editor));
+}
 
 function hideDmManageModal() {
     DOM.dmManageModal?.classList.add('hidden');
@@ -1281,6 +1326,7 @@ export async function openDmEditModal(dmId, messageId, onComplete = null) {
                 }
             });
         }
+        await loadMarkdownEditor();
         let editDmEditor = content.querySelector('#edit-dm-textarea');
         editDmEditor = attachMarkdownContentEditor(editDmEditor) || editDmEditor;
         setupMarkdownEditorPreviewButton(content, editDmEditor);
