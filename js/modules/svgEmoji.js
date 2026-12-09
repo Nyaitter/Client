@@ -10,6 +10,8 @@ const ALLOWED_ELEMENTS = new Set([
     'radialgradient', 'stop', 'marker',
 ]);
 
+const MAX_SVG_CACHE_ENTRIES = 200;
+
 const svgCache = new Map();
 
 export function svgEmojiAttr(format) {
@@ -105,6 +107,9 @@ function loadSvg(url) {
                 }
             })(),
         );
+        while (svgCache.size > MAX_SVG_CACHE_ENTRIES) {
+            svgCache.delete(svgCache.keys().next().value);
+        }
     }
     return svgCache.get(url);
 }

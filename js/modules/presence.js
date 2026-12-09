@@ -5,6 +5,7 @@ const cache = new Map();
 const subscribers = new Map();
 const pendingIds = new Set();
 const TTL_MS = 30000;
+const MAX_CACHE_ENTRIES = 1000;
 let flushTimer = null;
 let refreshTimer = null;
 
@@ -30,6 +31,9 @@ async function fetchBatch(ids) {
             const entry = data?.presence?.[String(id)] ?? null;
             cache.set(id, { data: entry, fetchedAt });
             notify(id);
+        }
+        while (cache.size > MAX_CACHE_ENTRIES) {
+            cache.delete(cache.keys().next().value);
         }
     } catch (_) {
         // 取得できない間は点を出さない。
