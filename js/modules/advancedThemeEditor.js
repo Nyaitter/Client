@@ -211,37 +211,51 @@ function panelHtml() {
 }
 
 function ensurePanel() {
+    if (panel && !panel.isConnected) {
+        // パネルが画面側から取り除かれていたら、作り直す。
+        panel = null;
+        refs = {};
+    }
     if (panel) return panel;
-    panel = document.createElement('div');
-    panel.id = PANEL_ID;
-    panel.className = 'advtheme-panel';
-    panel.hidden = true;
-    panel.innerHTML = panelHtml();
-    document.body.appendChild(panel);
-    refs = {
-        body: panel.querySelector('#advtheme-panel-body'),
-        footer: panel.querySelector('#advtheme-panel-footer'),
-        propsFieldset: panel.querySelector('#advtheme-props-fieldset'),
-        header: panel.querySelector('#advtheme-drag-handle'),
-        collapse: panel.querySelector('#advtheme-collapse'),
-        close: panel.querySelector('#advtheme-close'),
-        closeBottom: panel.querySelector('#advtheme-close-bottom'),
-        editMode: panel.querySelector('#advtheme-edit-mode'),
-        selector: panel.querySelector('#advtheme-selector'),
-        depth: panel.querySelector('#advtheme-depth'),
-        match: panel.querySelector('#advtheme-match'),
-        title: panel.querySelector('#advtheme-title'),
-        save: panel.querySelector('#advtheme-save'),
-        removeRules: panel.querySelector('#advtheme-remove-rules'),
-        modeButtons: [...panel.querySelectorAll('[data-advtheme-mode]')],
-        colorPickers: Object.fromEntries([...panel.querySelectorAll('[data-color-picker]')].map((el) => [el.dataset.colorPicker, el])),
-        colorTexts: Object.fromEntries([...panel.querySelectorAll('[data-color-text]')].map((el) => [el.dataset.colorText, el])),
-        numberInputs: Object.fromEntries([...panel.querySelectorAll('[data-number-input]')].map((el) => [el.dataset.numberInput, el])),
-        numberRanges: Object.fromEntries([...panel.querySelectorAll('[data-number-range]')].map((el) => [el.dataset.numberRange, el])),
-        translateX: panel.querySelector('#advtheme-translate-x'),
-        translateY: panel.querySelector('#advtheme-translate-y'),
-    };
-    bindPanelEvents();
+    const element = document.createElement('div');
+    element.id = PANEL_ID;
+    element.className = 'advtheme-panel';
+    element.hidden = true;
+    try {
+        element.innerHTML = panelHtml();
+        document.body.appendChild(element);
+        panel = element;
+        refs = {
+            body: element.querySelector('#advtheme-panel-body'),
+            footer: element.querySelector('#advtheme-panel-footer'),
+            propsFieldset: element.querySelector('#advtheme-props-fieldset'),
+            header: element.querySelector('#advtheme-drag-handle'),
+            collapse: element.querySelector('#advtheme-collapse'),
+            close: element.querySelector('#advtheme-close'),
+            closeBottom: element.querySelector('#advtheme-close-bottom'),
+            editMode: element.querySelector('#advtheme-edit-mode'),
+            selector: element.querySelector('#advtheme-selector'),
+            depth: element.querySelector('#advtheme-depth'),
+            match: element.querySelector('#advtheme-match'),
+            title: element.querySelector('#advtheme-title'),
+            save: element.querySelector('#advtheme-save'),
+            removeRules: element.querySelector('#advtheme-remove-rules'),
+            modeButtons: [...element.querySelectorAll('[data-advtheme-mode]')],
+            colorPickers: Object.fromEntries([...element.querySelectorAll('[data-color-picker]')].map((el) => [el.dataset.colorPicker, el])),
+            colorTexts: Object.fromEntries([...element.querySelectorAll('[data-color-text]')].map((el) => [el.dataset.colorText, el])),
+            numberInputs: Object.fromEntries([...element.querySelectorAll('[data-number-input]')].map((el) => [el.dataset.numberInput, el])),
+            numberRanges: Object.fromEntries([...element.querySelectorAll('[data-number-range]')].map((el) => [el.dataset.numberRange, el])),
+            translateX: element.querySelector('#advtheme-translate-x'),
+            translateY: element.querySelector('#advtheme-translate-y'),
+        };
+        bindPanelEvents();
+    } catch (error) {
+        // 作りかけのパネルを残すと、次に開くときも同じ所で失敗し続ける。捨てて作り直せる状態に戻す。
+        element.remove();
+        panel = null;
+        refs = {};
+        throw error;
+    }
     return panel;
 }
 

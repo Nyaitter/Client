@@ -463,6 +463,12 @@ function downloadNyth(entry, theme) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+function openEditor(options) {
+    openAdvancedThemeEditor(options).catch(() => {
+        showAppAlert(t('advtheme.open_failed'));
+    });
+}
+
 export function initAdvancedThemeSettings(root) {
     const container = root.querySelector('#settings-advanced-themes');
     if (!container || container.dataset.bound === 'true') return;
@@ -547,7 +553,7 @@ export function initAdvancedThemeSettings(root) {
                 }, true));
             }
             actions.appendChild(makeButton(t('settings.advanced_theme.edit'), () => {
-                void openAdvancedThemeEditor({ themeId: entry.id });
+                openEditor({ themeId: entry.id });
             }));
             actions.appendChild(makeButton(t('settings.advanced_theme.export'), async () => {
                 try {
@@ -582,7 +588,7 @@ export function initAdvancedThemeSettings(root) {
         void render();
     });
     openEditorButton?.addEventListener('click', () => {
-        void openAdvancedThemeEditor();
+        openEditor();
     });
     importButton?.addEventListener('click', () => importInput?.click());
     importInput?.addEventListener('change', async () => {
