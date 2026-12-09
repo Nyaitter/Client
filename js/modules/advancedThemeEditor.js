@@ -177,24 +177,28 @@ function panelHtml() {
             <input type="range" class="advtheme-range" id="advtheme-depth" min="0" max="0" step="1" value="0">
         </label>
         <p class="advtheme-match" id="advtheme-match" role="status"></p>
-        <div class="advtheme-mode-row" role="group" aria-label="${t('advtheme.mode')}">
-            <button type="button" data-advtheme-mode="both">${t('advtheme.mode.both')}</button>
-            <button type="button" data-advtheme-mode="light">${t('settings.theme.light')}</button>
-            <button type="button" data-advtheme-mode="dark">${t('settings.theme.dark')}</button>
-        </div>
-        <div class="advtheme-props">
-            ${colorRows}
-            ${numberRow('font-size', 8, 40, 1)}
-            ${numberRow('scale', 0.2, 3, 0.05)}
-            <div class="advtheme-prop-row">
-                <span class="advtheme-prop-label">${t('advtheme.prop.translate')}</span>
-                <input type="number" class="nui-input advtheme-number" id="advtheme-translate-x" step="1" aria-label="x">
-                <input type="number" class="nui-input advtheme-number" id="advtheme-translate-y" step="1" aria-label="y">
+        <fieldset class="advtheme-props-fieldset" id="advtheme-props-fieldset">
+            <div class="advtheme-mode-row" role="group" aria-label="${t('advtheme.mode')}">
+                <button type="button" data-advtheme-mode="both">${t('advtheme.mode.both')}</button>
+                <button type="button" data-advtheme-mode="light">${t('settings.theme.light')}</button>
+                <button type="button" data-advtheme-mode="dark">${t('settings.theme.dark')}</button>
             </div>
-            ${numberRow('rotate', -180, 180, 1)}
-            ${numberRow('opacity', 0, 1, 0.05)}
-        </div>
-        <button type="button" class="nui-button-secondary advtheme-remove-button" id="advtheme-remove-rules">${t('advtheme.remove_rules')}</button>
+            <div class="advtheme-props">
+                ${colorRows}
+                ${numberRow('font-size', 8, 40, 1)}
+                ${numberRow('scale', 0.2, 3, 0.05)}
+                <div class="advtheme-prop-row">
+                    <span class="advtheme-prop-label">${t('advtheme.prop.translate')}</span>
+                    <input type="number" class="nui-input advtheme-number" id="advtheme-translate-x" step="1" aria-label="x">
+                    <input type="number" class="nui-input advtheme-number" id="advtheme-translate-y" step="1" aria-label="y">
+                </div>
+                ${numberRow('rotate', -180, 180, 1)}
+                ${numberRow('opacity', 0, 1, 0.05)}
+            </div>
+            <button type="button" class="nui-button-secondary advtheme-remove-button" id="advtheme-remove-rules">${t('advtheme.remove_rules')}</button>
+        </fieldset>
+    </div>
+    <div class="advtheme-panel-footer" id="advtheme-panel-footer">
         <label class="advtheme-field">
             <span>${t('advtheme.theme_title')}</span>
             <input type="text" class="nui-input" id="advtheme-title" maxlength="100">
@@ -216,6 +220,8 @@ function ensurePanel() {
     document.body.appendChild(panel);
     refs = {
         body: panel.querySelector('#advtheme-panel-body'),
+        footer: panel.querySelector('#advtheme-panel-footer'),
+        propsFieldset: panel.querySelector('#advtheme-props-fieldset'),
         header: panel.querySelector('#advtheme-drag-handle'),
         collapse: panel.querySelector('#advtheme-collapse'),
         close: panel.querySelector('#advtheme-close'),
@@ -311,6 +317,7 @@ function syncFormFromRule() {
     }
     refs.translateX.value = props.translate ? String(props.translate.x) : '';
     refs.translateY.value = props.translate ? String(props.translate.y) : '';
+    refs.propsFieldset.disabled = !state.selector;
     refs.removeRules.disabled = ![...state.rules.values()].some((entry) => entry.selector === state.selector);
     syncMatchLabel();
     syncModeButtons();
@@ -322,19 +329,103 @@ function clearSelectionHighlight() {
     if (handle) handle.hidden = true;
 }
 
+// 要素にかかっている回転の合計（個別プロパティと transform の両方を見る）。
+function elementRotationDeg(element) {
+    const style = getComputedStyle(element);
+    let deg = 0;
+    const rotate = style.rotate;
+    if (rotate && rotate !== 'none') {
+        const value = Number.parseFloat(rotate);
+        if (Number.isFinite(value)) {
+            if (rotate.includes('turn')) deg += value * 360;
+            else if (rotate.includes('rad')) deg += (value * 180) / Math.PI;
+            else deg += value;
+        }
+    }
+    const transform = style.transform;
+    if (transform && transform !== 'none') {
+        const matrix = transform.match(/matrix\(([^)]+)\)/);
+        if (matrix) {
+            const [a, b] = matrix[1].split(',').map(Number);
+            if (Number.isFinite(a) && Number.isFinite(b)) deg += (Math.atan2(b, a) * 180) / Math.PI;
+        }
+    }
+    return deg;
+}
+
+// 画面上の寸法と回転。scale はレイアウト px から画面 px への倍率（拡大と要素自身の倍率を含む）。
+function elementVisualMetrics(element) {
+    const rect = element.getBoundingClientRect();
+    const width = element.offsetWidth || 0;
+    const height = element.offsetHeight || 0;
+    const deg = elementRotationDeg(element);
+    const rad = (deg * Math.PI) / 180;
+    const denom = width * Math.abs(Math.cos(rad)) + height * Math.abs(Math.sin(rad));
+    const scale = denom > 0 && rect.width > 0 ? rect.width / denom : appScale();
+    return { rect, width, height, deg, rad, scale };
+}
+
+// 要素の中心を原点としたローカル座標を、回転を込めて画面上のずれへ変える。
+function rotatedOffset(metrics, localX, localY) {
+    const cos = Math.cos(metrics.rad);
+    const sin = Math.sin(metrics.rad);
+    return {
+        x: (localX * cos - localY * sin) * metrics.scale,
+        y: (localX * sin + localY * cos) * metrics.scale,
+    };
+}
+
+function visualCenter(metrics) {
+    return {
+        x: (metrics.rect.left + metrics.rect.right) / 2,
+        y: (metrics.rect.top + metrics.rect.bottom) / 2,
+    };
+}
+
+// 回転の中心の画面上の位置。transform-origin が中心でない要素でも正しく求める。
+function rotationCenterVisual(element, origin) {
+    const metrics = elementVisualMetrics(element);
+    const center = visualCenter(metrics);
+    if (!origin || !metrics.width || !metrics.height) return center;
+    const offset = rotatedOffset(metrics, origin.x - metrics.width / 2, origin.y - metrics.height / 2);
+    return { x: center.x + offset.x, y: center.y + offset.y };
+}
+
+function parseTransformOrigin(element) {
+    const raw = getComputedStyle(element).transformOrigin || '';
+    const [x, y] = raw.split(/\s+/).map((part) => Number.parseFloat(part));
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+    return { x, y };
+}
+
 function positionHandle() {
     const handle = ensureHandle();
     if (!state?.selectedEl || !state.selectedEl.isConnected) {
         handle.hidden = true;
         return;
     }
-    const rect = state.selectedEl.getBoundingClientRect();
-    const scale = appScale();
-    const left = Math.min(Math.max(rect.right - 12, 20), window.innerWidth - 20);
-    const top = Math.min(Math.max(rect.top - 34, 20), window.innerHeight - 20);
+    const element = state.selectedEl;
     handle.hidden = false;
-    handle.style.left = `${left / scale}px`;
-    handle.style.top = `${top / scale}px`;
+    const metrics = elementVisualMetrics(element);
+    const zoom = appScale();
+    const half = (handle.offsetWidth || 40) / 2;
+    let anchor;
+    if (metrics.width && metrics.height) {
+        // 要素の右上角に追随させる。角から要素の上方向へ少し離す。
+        const center = visualCenter(metrics);
+        const corner = rotatedOffset(metrics, metrics.width / 2, -metrics.height / 2);
+        anchor = {
+            x: center.x + corner.x + Math.sin(metrics.rad) * 10,
+            y: center.y + corner.y - Math.cos(metrics.rad) * 10,
+        };
+    } else {
+        anchor = { x: metrics.rect.right - 12, y: metrics.rect.top - 34 };
+    }
+    const clampedX = Math.min(Math.max(anchor.x, 20), window.innerWidth - 20);
+    const clampedY = Math.min(Math.max(anchor.y, 20), window.innerHeight - 20);
+    handle.style.left = `${clampedX / zoom - half}px`;
+    handle.style.top = `${clampedY / zoom - half}px`;
+    handle.style.rotate = metrics.deg ? `${metrics.deg}deg` : '';
 }
 
 function setSelection(element, depth = 0) {
@@ -352,12 +443,22 @@ function setSelection(element, depth = 0) {
     syncFormFromRule();
 }
 
+function setEditMode(on) {
+    state.editMode = on;
+    refs.editMode.textContent = `${t('advtheme.edit_mode')}: ${t(on ? 'advtheme.on' : 'advtheme.off')}`;
+    refs.editMode.classList.toggle('is-active', on);
+    document.body.classList.toggle('advtheme-editing', on);
+    if (!on) {
+        state.pendingTap = null;
+        state.dragging = null;
+        state.rotating = null;
+        clearSelectionHighlight();
+    }
+}
+
 function bindPanelEvents() {
     refs.editMode.addEventListener('click', () => {
-        state.editMode = !state.editMode;
-        refs.editMode.textContent = `${t('advtheme.edit_mode')}: ${t(state.editMode ? 'advtheme.on' : 'advtheme.off')}`;
-        refs.editMode.classList.toggle('is-active', state.editMode);
-        if (!state.editMode) clearSelectionHighlight();
+        setEditMode(!state.editMode);
     });
     refs.selector.addEventListener('change', () => {
         const value = refs.selector.value.trim();
@@ -481,6 +582,7 @@ function bindPanelEvents() {
     refs.collapse.addEventListener('click', () => {
         const collapsed = refs.body.hidden;
         refs.body.hidden = !collapsed;
+        refs.footer.hidden = !collapsed;
         panel.classList.toggle('is-collapsed', !collapsed);
         refs.collapse.innerHTML = collapsed ? (ICONS.minimize || '') : (ICONS.plus || '');
     });
@@ -584,32 +686,53 @@ function bindDocumentEvents() {
     }, { capture: true, signal });
     document.addEventListener('scroll', () => positionHandle(), { capture: true, passive: true, signal });
     window.addEventListener('resize', () => positionHandle(), { signal });
+    document.addEventListener('pointercancel', () => {
+        state.pendingTap = null;
+        state.dragging = null;
+        state.rotating = null;
+    }, { capture: true, signal });
+
+    // 編集モード中は、パネル外のタッチを画面側へ渡さない（スクロール・タブ移動・更新の抑止）。
+    const blockBackgroundTouch = (event) => {
+        if (!state.editMode || isInPanel(event.target)) return;
+        event.stopPropagation();
+    };
+    document.addEventListener('touchstart', blockBackgroundTouch, { capture: true, signal });
+    document.addEventListener('touchend', blockBackgroundTouch, { capture: true, signal });
+    document.addEventListener('touchmove', (event) => {
+        if (!state.editMode || isInPanel(event.target)) return;
+        event.stopPropagation();
+        event.preventDefault();
+    }, { capture: true, passive: false, signal });
 
     const handle = ensureHandle();
     handle.addEventListener('pointerdown', (event) => {
         if (!state.selectedEl) return;
         event.preventDefault();
         event.stopPropagation();
-        const rect = state.selectedEl.getBoundingClientRect();
-        const center = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+        const origin = parseTransformOrigin(state.selectedEl);
+        const center = rotationCenterVisual(state.selectedEl, origin);
         state.rotating = {
-            center,
+            origin,
             startAngle: Math.atan2(event.clientY - center.y, event.clientX - center.x),
             baseRotate: typeof currentRule()?.props.rotate === 'number' ? currentRule().props.rotate : 0,
         };
     }, { signal });
     document.addEventListener('pointermove', (event) => {
-        if (!state.rotating) return;
+        if (!state.rotating || !state.selectedEl) return;
         event.preventDefault();
-        const { center, startAngle, baseRotate } = state.rotating;
+        const { origin, startAngle, baseRotate } = state.rotating;
+        // 中心は毎回求め直す。画面が動いても角度の基準がずれない。
+        const center = rotationCenterVisual(state.selectedEl, origin);
         const angle = Math.atan2(event.clientY - center.y, event.clientX - center.x);
-        let delta = ((angle - startAngle) * 180) / Math.PI;
+        const delta = ((angle - startAngle) * 180) / Math.PI;
         let rotate = Math.round(baseRotate + delta);
         while (rotate > 180) rotate -= 360;
         while (rotate < -180) rotate += 360;
         updateRule((props) => { props.rotate = rotate; });
         refs.numberInputs.rotate.value = String(rotate);
         refs.numberRanges.rotate.value = String(rotate);
+        positionHandle();
     }, { capture: true, signal });
     document.addEventListener('pointerup', () => {
         if (state.rotating) {
@@ -655,6 +778,7 @@ async function requestClose() {
 function closePanel() {
     if (state?.abort) state.abort.abort();
     clearSelectionHighlight();
+    document.body.classList.remove('advtheme-editing');
     applyAdvancedThemeDraftRules(null);
     if (panel) panel.hidden = true;
     state = freshState();
@@ -694,7 +818,9 @@ export async function openAdvancedThemeEditor({ themeId = null } = {}) {
     refs.depth.value = '0';
     refs.editMode.textContent = `${t('advtheme.edit_mode')}: ${t('advtheme.off')}`;
     refs.editMode.classList.remove('is-active');
+    document.body.classList.remove('advtheme-editing');
     refs.body.hidden = false;
+    refs.footer.hidden = false;
     panel.classList.remove('is-collapsed');
     panel.style.left = '';
     panel.style.top = '';

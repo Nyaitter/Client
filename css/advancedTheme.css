@@ -61,8 +61,8 @@
 .advtheme-icon-button {
     display: grid;
     place-items: center;
-    width: 32px;
-    height: 32px;
+    width: 36px;
+    height: 36px;
     padding: 0;
     border: none;
     border-radius: 8px;
@@ -79,6 +79,7 @@
 .advtheme-panel-body {
     padding: 0.75rem;
     overflow-y: auto;
+    overscroll-behavior: contain;
     display: flex;
     flex-direction: column;
     gap: 0.6rem;
@@ -88,6 +89,39 @@
 
 .advtheme-panel-body[hidden] {
     display: none;
+}
+
+.advtheme-panel-footer {
+    padding: 0.75rem;
+    border-top: 1px solid var(--border-color);
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    flex: 0 0 auto;
+}
+
+.advtheme-panel-footer[hidden] {
+    display: none;
+}
+
+.advtheme-props-fieldset {
+    border: 0;
+    margin: 0;
+    padding: 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+}
+
+.advtheme-props-fieldset:disabled {
+    opacity: 0.45;
+}
+
+/* 編集モード中はパネル外のタッチ操作を止める */
+body.advtheme-editing,
+body.advtheme-editing *:not(.advtheme-panel):not(.advtheme-panel *):not(.advtheme-rotate-handle) {
+    touch-action: none !important;
 }
 
 .advtheme-edit-mode-button.is-active {
@@ -124,6 +158,7 @@
 
 .advtheme-mode-row button {
     flex: 1;
+    min-height: 40px;
     padding: 0.4rem 0.25rem;
     border: 1px solid var(--border-color);
     border-radius: 8px;
@@ -149,6 +184,7 @@
     display: flex;
     align-items: center;
     gap: 0.4rem;
+    min-height: 40px;
 }
 
 .advtheme-prop-label {
@@ -158,8 +194,8 @@
 }
 
 .advtheme-color-picker {
-    width: 36px;
-    height: 32px;
+    width: 40px;
+    height: 40px;
     padding: 0;
     border: 1px solid var(--border-color);
     border-radius: 8px;
@@ -177,8 +213,8 @@
 }
 
 .advtheme-clear-button {
-    width: 28px;
-    height: 32px;
+    width: 32px;
+    height: 40px;
     padding: 0;
     border: none;
     border-radius: 8px;
@@ -193,7 +229,8 @@
     min-width: 0;
 }
 
-.advtheme-number {
+/* NyaitterUI の .nui-input（width: 100%）より優先させるためパネルで絞る */
+.advtheme-panel .advtheme-number {
     width: 4.6rem;
     flex: 0 0 auto;
 }
@@ -211,8 +248,8 @@
 .advtheme-rotate-handle {
     position: fixed;
     z-index: 1401;
-    width: 30px;
-    height: 30px;
+    width: 40px;
+    height: 40px;
     border-radius: 50%;
     background: var(--primary-color);
     color: #fff;
@@ -220,7 +257,6 @@
     place-items: center;
     cursor: grab;
     touch-action: none;
-    transform: translate(-50%, -50%);
     box-shadow: 0 4px 14px rgb(0 0 0 / 30%);
 }
 
@@ -229,8 +265,8 @@
 }
 
 .advtheme-rotate-handle svg {
-    width: 18px;
-    height: 18px;
+    width: 20px;
+    height: 20px;
     pointer-events: none;
 }
 
