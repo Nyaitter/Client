@@ -8,7 +8,7 @@ import {
     screenDataCaches,
     persistPageCaches,
 } from './cache.js';
-import { invalidateExploreTrends } from '../screens/explore/controller.js';
+import { invalidateExploreTrends } from './exploreTrendsState.js';
 
 export const POSTS_PER_PAGE = 30;
 export const DATA_SAVER_POSTS_PER_PAGE = 12;

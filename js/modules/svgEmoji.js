@@ -17,7 +17,7 @@ export function svgEmojiAttr(format) {
 }
 
 function isSafeStyleValue(value) {
-    return !/url\s*\(|expression\s*\(|javascript:|-moz-binding/i.test(value);
+    return !/url\s*\(|image-set\s*\(|cross-fade\s*\(|expression\s*\(|javascript:|-moz-binding/i.test(value);
 }
 
 function sanitizeStyleAttribute(value) {

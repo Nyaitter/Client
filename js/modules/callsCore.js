@@ -271,7 +271,7 @@ function renderPersonSheet(record) {
     const rows = [];
     if (!isSelf) {
         const volume = Math.round((Number.isFinite(prefs.volume) ? prefs.volume : 1) * 100);
-        rows.push(`<label class="call-sheet-volume"><span>${t('callview.volume')}</span><input type="range" min="0" max="200" step="5" value="${volume}" data-person-volume aria-label="${t('callview.person_volume_label', { name })}"></label>`);
+        rows.push(`<label class="call-sheet-volume"><span>${t('callview.volume')}</span><input type="range" min="0" max="200" step="5" value="${volume}" data-person-volume aria-label="${t('callview.person_volume_label', { name: escapeHTML(name) })}"></label>`);
     }
     rows.push(row('data-person-action="mute"', prefs.muted ? t('call.pref_unmute') : t('call.pref_mute'), Boolean(prefs.muted)));
     rows.push(row('data-person-action="camera"', prefs.cameraHidden ? t('call.pref_show_video') : t('call.pref_hide_video'), Boolean(prefs.cameraHidden)));
