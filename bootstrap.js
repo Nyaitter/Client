@@ -21,6 +21,7 @@
         'css/social.css',
         'css/callFeature.css',
         'css/settings.css',
+        'css/advancedTheme.css',
         'css/misc.css',
         'css/adaptive.css',
         'css/rankAvatar.css',

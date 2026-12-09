@@ -63,6 +63,7 @@ import { bindSettingsHandleEditor, bindSettingsProfileEditor } from './settings/
 import { ALL_HOME_TABS, DEFAULT_HOME_TABS, getSavedHomeTabs, getSavedHomeGroupTabs, sortHomeGroupsByOrder } from './settings/homeTabs.js';
 import { ALL_SIDEBAR_ITEMS, SIDEBAR_ITEM_KEYS, DEFAULT_SIDEBAR, getSavedSideMenu, writeSideMenuMirror, isSidebarItemAvailable } from '../modules/sidebar.js';
 import { getActiveScreenContext, showScreenCompat } from '../screenManager.js';
+import { initAdvancedThemeSettings } from '../modules/advancedTheme.js';
 import { uploadFileViaEdgeFunction, deleteFilesViaEdgeFunction } from '../modules/posts.js';
 import {
     escapeHTML,
@@ -682,6 +683,16 @@ export async function showSettingsScreen(
                     <label for="setting-language">${t('settings.language')}</label>
                     <select id="setting-language" class="settings-select nui-input"></select>
                     <p class="settings-help-text nui-help-text">${t('settings.language_help')}</p>
+                    <section id="settings-advanced-themes" class="settings-advanced-themes" aria-labelledby="settings-advanced-themes-title">
+                        <h4 class="nui-section-title" id="settings-advanced-themes-title">${t('settings.advanced_theme')}</h4>
+                        <div class="settings-advanced-themes-actions">
+                            <button type="button" id="settings-advanced-theme-reset" class="settings-bot-secondary-button nui-button-secondary">${t('settings.advanced_theme.reset')}</button>
+                            <button type="button" id="settings-advanced-theme-open-editor" class="settings-primary-button nui-button">${t('settings.advanced_theme.open_editor')}</button>
+                            <button type="button" id="settings-advanced-theme-import" class="settings-bot-secondary-button nui-button-secondary">${t('settings.advanced_theme.import')}</button>
+                            <input type="file" id="settings-advanced-theme-import-input" accept=".nyth,application/json" class="hidden">
+                        </div>
+                        <div id="settings-advanced-theme-list" class="settings-sessions-list nui-list nui-list--flush" aria-live="polite"></div>
+                    </section>
                     <label for="setting-color-theme">${t('settings.color_theme')}</label>
                     <select id="setting-color-theme" class="settings-select nui-input">
                         <option value="nyaitter">Nyaitter</option>
@@ -2606,6 +2617,7 @@ export async function showSettingsScreen(
     const stopUsageUpdates = bindSettingsNetworkUsage(settingsRoot);
     settingsScreenContext?.addCleanup(stopUsageUpdates);
     bindSettingsDiscovery(settingsRoot, selectSettingsGroup, () => requestSettingsSave(document.getElementById('settings-form')));
+    initAdvancedThemeSettings(settingsRoot);
     selectSettingsGroup(initialGroup);
 
     // Profile icons & header
