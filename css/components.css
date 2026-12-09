@@ -174,7 +174,7 @@
 }
 
 .post-form-actions #post-submit-button.post-limit-over::after {
-    background: conic-gradient(from 0deg, var(--danger-color) calc(var(--post-limit-progress, 0) * 1turn), var(--border-color) 0turn);
+    background: conic-gradient(from 0deg, var(--like-color) calc(var(--post-limit-progress, 0) * 1turn), var(--border-color) 0turn);
 }
 
 .attachment-button svg,
@@ -1426,7 +1426,7 @@ body.pull-to-refresh-enabled {
     cursor: pointer;
     padding: 0.4rem;
     border-radius: 50%;
-    color: var(--danger-color, #e0245e);
+    color: var(--like-color);
     font-size: 1.2rem;
     line-height: 1;
     display: flex;
@@ -3213,7 +3213,7 @@ body:has(#hub-screen:not(.hidden) .hub-form-view) #hub-content {
 }
 
 .hub-form-error {
-    color: var(--danger-color);
+    color: var(--like-color);
     font-size: 0.9rem;
     margin: 0;
 }

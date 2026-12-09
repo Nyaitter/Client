@@ -58,7 +58,7 @@ import {
     beginScrollRouteTransition,
     clearSavedScrollPosition,
 } from '../modules/scroll.js';
-import { isDataSaverEnabled, getMediaPerPage } from '../modules/theme.js';
+import { getMediaPerPage } from '../modules/theme.js';
 import { updateAccountData } from '../modules/auth.js';
 import { createViewportObserver, positionElementRelativeToAnchor } from '../utils/viewport.js';
 import {
@@ -1091,7 +1091,7 @@ export async function loadMediaGrid(container, options = {}) {
                             video.src = publicUrl;
                             video.muted = true;
                             video.playsInline = true;
-                            video.preload = isDataSaverEnabled() ? 'metadata' : 'auto';
+                            video.preload = 'metadata';
                             itemLink.appendChild(video);
                         }
                         gridContainer.appendChild(itemLink);
@@ -1313,7 +1313,7 @@ export function openNotificationMenu(targetUser, trigger) {
     menu.className = 'post-menu profile-notify-menu is-visible';
 
     const options = [
-        { mode: 'none', title: t('profile.notify_none'), desc: '', icon: 'notifications' },
+        { mode: 'none', title: t('profile.notify_none'), desc: '', icon: 'notifications_outline' },
         { mode: 'important', title: t('profile.notify_important'), desc: t('profile.notify_important_desc'), icon: 'megaphone' },
         { mode: 'media', title: t('profile.notify_media'), desc: t('profile.notify_media_desc'), icon: 'attachment' },
         { mode: 'all', title: t('profile.notify_all'), desc: t('profile.notify_all_desc'), icon: 'reply' },

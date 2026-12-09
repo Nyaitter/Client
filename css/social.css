@@ -1661,7 +1661,7 @@
 }
 
 .group-timeline-mode-menu button.group-tab-hide-button {
-    color: var(--danger-color);
+    color: var(--like-color);
 }
 
 .group-modal-overlay {

@@ -47,7 +47,6 @@ import {
     MARKDOWN_ATTACH_DND_TYPE,
 } from './editor.js';
 import { findAttachReferences, resolveStandaloneTagName, createAttachElementRegex, countEffectiveCharacters } from './nyarkdown.js';
-import { isDataSaverEnabled } from './theme.js';
 import { router } from '../router.js';
 import { trackModalOpen, trackModalClose } from './modalHistory.js';
 // The report modal lives in the admin screen bundle, which is loaded on
@@ -917,7 +916,7 @@ export async function renderPost(post, author, options = {}) {
             const video = document.createElement('video');
             video.src = publicURL;
             video.controls = true;
-            video.preload = isDataSaverEnabled() ? 'metadata' : 'auto';
+            video.preload = 'metadata';
             video.onclick = (e) => e.stopPropagation();
             itemDiv.appendChild(video);
         } else if (attachment.type === 'audio') {
