@@ -2510,14 +2510,16 @@ span.poll-attachment-preview {
 /* 画面高に固定し、内容の領域だけをスクロールさせる（DM 画面と同じ作り）。 */
 body:has(#hub-screen:not(.hidden) .hub-theme-detail),
 body:has(#hub-screen:not(.hidden) .hub-set-detail),
-body:has(#hub-screen:not(.hidden) .hub-catalog) {
+body:has(#hub-screen:not(.hidden) .hub-catalog),
+body:has(#hub-screen:not(.hidden) .hub-form-view) {
     height: var(--app-dvh);
     overflow: hidden;
 }
 
 body:has(#hub-screen:not(.hidden) .hub-theme-detail) .app-container,
 body:has(#hub-screen:not(.hidden) .hub-set-detail) .app-container,
-body:has(#hub-screen:not(.hidden) .hub-catalog) .app-container {
+body:has(#hub-screen:not(.hidden) .hub-catalog) .app-container,
+body:has(#hub-screen:not(.hidden) .hub-form-view) .app-container {
     height: var(--app-dvh);
     min-height: var(--app-dvh);
     max-height: var(--app-dvh);
@@ -2526,7 +2528,8 @@ body:has(#hub-screen:not(.hidden) .hub-catalog) .app-container {
 
 body:has(#hub-screen:not(.hidden) .hub-theme-detail) #main-content,
 body:has(#hub-screen:not(.hidden) .hub-set-detail) #main-content,
-body:has(#hub-screen:not(.hidden) .hub-catalog) #main-content {
+body:has(#hub-screen:not(.hidden) .hub-catalog) #main-content,
+body:has(#hub-screen:not(.hidden) .hub-form-view) #main-content {
     display: flex;
     flex-direction: column;
     height: 100%;
@@ -2536,13 +2539,15 @@ body:has(#hub-screen:not(.hidden) .hub-catalog) #main-content {
 
 body:has(#hub-screen:not(.hidden) .hub-theme-detail) #page-header,
 body:has(#hub-screen:not(.hidden) .hub-set-detail) #page-header,
-body:has(#hub-screen:not(.hidden) .hub-catalog) #page-header {
+body:has(#hub-screen:not(.hidden) .hub-catalog) #page-header,
+body:has(#hub-screen:not(.hidden) .hub-form-view) #page-header {
     flex-shrink: 0;
 }
 
 body:has(#hub-screen:not(.hidden) .hub-theme-detail) #content-area,
 body:has(#hub-screen:not(.hidden) .hub-set-detail) #content-area,
-body:has(#hub-screen:not(.hidden) .hub-catalog) #content-area {
+body:has(#hub-screen:not(.hidden) .hub-catalog) #content-area,
+body:has(#hub-screen:not(.hidden) .hub-form-view) #content-area {
     display: flex;
     flex-direction: column;
     flex: 1 1 0;
@@ -2555,7 +2560,9 @@ body:has(#hub-screen:not(.hidden) .hub-theme-detail) #hub-content,
 body:has(#hub-screen:not(.hidden) .hub-set-detail) #hub-screen,
 body:has(#hub-screen:not(.hidden) .hub-set-detail) #hub-content,
 body:has(#hub-screen:not(.hidden) .hub-catalog) #hub-screen,
-body:has(#hub-screen:not(.hidden) .hub-catalog) #hub-content {
+body:has(#hub-screen:not(.hidden) .hub-catalog) #hub-content,
+body:has(#hub-screen:not(.hidden) .hub-form-view) #hub-screen,
+body:has(#hub-screen:not(.hidden) .hub-form-view) #hub-content {
     display: flex;
     flex-direction: column;
     flex: 1 1 0;
@@ -2583,6 +2590,32 @@ body:has(#hub-screen:not(.hidden) .hub-catalog) #hub-content {
     overflow-y: auto;
     overscroll-behavior: contain;
     padding-bottom: 3rem;
+}
+
+.hub-form-view {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0;
+    min-height: 0;
+    width: 100%;
+    padding-bottom: 0;
+}
+
+.hub-form-view > * {
+    flex-shrink: 0;
+}
+
+.hub-form-view > .hub-form {
+    flex: 1 1 0;
+    min-height: 0;
+    flex-shrink: 1;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-bottom: 3rem;
+}
+
+.hub-form-view > .hub-form > * {
+    flex-shrink: 0;
 }
 
 .hub-theme-detail,

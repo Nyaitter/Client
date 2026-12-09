@@ -233,6 +233,9 @@
 }
 
 .profile-notify-menu {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
     width: min(18rem, calc(100vw - 2rem));
     padding: 0.35rem;
     border: 1px solid var(--border-color);
@@ -248,7 +251,6 @@
     width: 100%;
     min-height: auto;
     padding: 0.55rem 0.65rem;
-    border: none;
     border-radius: 8px;
     background: transparent;
     color: var(--text-color);
@@ -256,6 +258,10 @@
     cursor: pointer;
     transition: background-color 0.15s ease, color 0.15s ease;
     gap: 0.5rem;
+}
+
+.profile-notify-menu .profile-notify-menu-item {
+    border: 1px solid var(--border-color);
 }
 
 .profile-notify-menu-item:hover,

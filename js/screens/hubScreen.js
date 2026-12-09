@@ -354,7 +354,7 @@ function shellHtml() {
 
 function publishHtml() {
     return `
-    <div class="hub-container">
+    <div class="hub-container hub-form-view">
         <div class="hub-detail-header">
             <button type="button" class="hub-back-button" id="hub-back-button" aria-label="${t('common.back')}">${ICONS.back}</button>
         </div>
@@ -401,7 +401,7 @@ function themePublishHtml() {
         : null;
     const colors = editTheme ? getSafeColorPalette('custom', editTheme.colors) : currentThemeColors();
     return `
-    <div class="hub-container">
+    <div class="hub-container hub-form-view">
         <div class="hub-detail-header">
             <button type="button" class="hub-back-button" id="hub-back-button" aria-label="${t('common.back')}">${ICONS.back}</button>
         </div>
