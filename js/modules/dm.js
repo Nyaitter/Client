@@ -300,6 +300,21 @@ export function initializeDmMessageTranslations(root = document, messages = []) 
     });
 }
 
+const visibleDmMessageMenus = new Set();
+
+export function closeDmMessageMenusOnScroll(scrollTarget) {
+    if (visibleDmMessageMenus.size === 0) return;
+    for (const menu of [...visibleDmMessageMenus]) {
+        if (!menu.isConnected || !menu.classList.contains('is-visible')) {
+            visibleDmMessageMenus.delete(menu);
+            continue;
+        }
+        if (scrollTarget instanceof Node && menu.contains(scrollTarget)) continue;
+        menu.classList.remove('is-visible');
+        visibleDmMessageMenus.delete(menu);
+    }
+}
+
 export function positionDmMessageMenu(menu, menuButton) {
     const edgeMargin = 8;
     const gap = 6;
@@ -311,6 +326,7 @@ export function positionDmMessageMenu(menu, menuButton) {
         ?.classList.contains('received');
 
     menu.classList.add('dm-message-menu-popover', 'is-visible');
+    visibleDmMessageMenus.add(menu);
     menu.style.maxWidth = `${Math.max(0, window.innerWidth - edgeMargin * 2) / scale}px`;
 
     const menuRect = menu.getBoundingClientRect();

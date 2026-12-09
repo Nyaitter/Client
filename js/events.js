@@ -40,6 +40,7 @@ import {
     openDmManageModal,
     handleDeleteDmMessage,
     positionDmMessageMenu,
+    closeDmMessageMenusOnScroll,
 } from './modules/dm.js';
 import { getNotificationTargetHash, deleteNotificationItem } from './modules/notifications.js';
 import { ROUTES } from './routeTable.js';
@@ -185,10 +186,7 @@ export function setupGlobalEventListeners() {
     // ---- Click handler ----
     document.addEventListener('click', handleGlobalClick);
     document.addEventListener('scroll', (event) => {
-        document.querySelectorAll('.dm-message-menu-popover.is-visible').forEach((menu) => {
-            if (event.target instanceof Node && menu.contains(event.target)) return;
-            menu.classList.remove('is-visible');
-        });
+        closeDmMessageMenusOnScroll(event.target);
     }, true);
     document.addEventListener('dblclick', (event) => {
         const target = event.target;
@@ -533,6 +531,7 @@ function handleGlobalClick(e) {
                 ?.querySelector('.post-menu');
         }
         if (menuToToggle) {
+            menuToToggle._ensureBuilt?.();
             decorateMenuButtons(menuToToggle);
             const isCurrentlyVisible = menuToToggle.classList.contains('is-visible');
             document.querySelectorAll('.post-menu.is-visible').forEach((m) => {
