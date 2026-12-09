@@ -2063,13 +2063,25 @@ export async function showSettingsScreen(
             ) {
                 return;
             }
+            const rawUrl = resource.url.trim();
+            let safeUrl = '';
+            if (/^https?:\/\//i.test(rawUrl)) {
+                safeUrl = getSafeHttpUrl(rawUrl);
+            } else if (
+                (rawUrl.startsWith('/') || rawUrl.startsWith('#')) &&
+                !rawUrl.includes('..') &&
+                !/[\u0000-\u001F\u007F"'<>]/.test(rawUrl)
+            ) {
+                safeUrl = rawUrl;
+            }
+            if (!safeUrl) return;
             const item = document.createElement('article');
             item.className = 'settings-session-item nui-list-item';
             const link = document.createElement('a');
             link.className = 'settings-session-title nui-list-title';
             link.textContent = resource.name;
-            link.href = resource.url;
-            if (/^https:\/\//i.test(resource.url)) {
+            link.href = safeUrl;
+            if (/^https:\/\//i.test(safeUrl)) {
                 link.target = '_blank';
                 link.rel = 'noopener noreferrer';
             }
