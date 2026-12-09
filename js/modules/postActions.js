@@ -1,0 +1,1079 @@
+import { t } from './i18n.js';
+import { getCurrentUser, getPublicProfileCache } from '../state.js';
+import {
+    isPinnedPost,
+    normalizePostId,
+    invalidateTimelinePageCache,
+    invalidateProfileTabPageCache,
+    invalidateUserProfilePageCaches,
+    updateCachedPost,
+    deleteCachedPost,
+} from './cache.js';
+import { router } from '../router.js';
+import {
+    escapeHTML,
+    copyTextToClipboard,
+    showAppAlert,
+    showAppConfirm,
+    showLoading,
+    showToast,
+} from '../utils/helpers.js';
+
+let D = {};
+
+export function registerPostActionsDeps(nextDeps) {
+    D = nextDeps;
+}
+
+export async function copyPost(postId, button) {
+    const customBase =
+        globalThis.NyaitterClientConfig?.shareUrl ||
+        globalThis.NyaitterClientConfig?.postShareUrl;
+    let postUrl;
+    if (customBase) {
+        const cleanBase = String(customBase).trim().replace(/\/+$/, '');
+        postUrl = cleanBase.includes('#')
+            ? `${cleanBase}/#post/${postId}`
+            : `${cleanBase}/posts/${postId}`;
+    } else {
+        postUrl = `${window.location.origin}${window.location.pathname}#post/${postId}`;
+    }
+    await copyTextToClipboard(postUrl);
+    if (button) {
+        button.innerText = t('post.link_copied');
+    }
+}
+
+export async function pinPost(postId) {
+    let cmessage, emessage;
+
+    if (!getCurrentUser()) return showAppAlert(t('common.login_required'));
+    if (!isPinnedPost(postId)) {
+        cmessage = t('post.pin_confirm');
+        emessage = t('post.pin_title');
+    } else {
+        cmessage = t('post.unpin_confirm');
+        emessage = t('post.unpin_title');
+    }
+    if (!(await showAppConfirm(cmessage))) return;
+    showLoading(true);
+    try {
+        let pinId = null;
+        try {
+            const pinData = await globalThis.NyaitterClientInstance.posts.pin(postId);
+            pinId = pinData?.pin_id;
+        } catch (fetchError) {
+            throw new Error(t('post.pin_failed', { message: fetchError.message }));
+        }
+        const normalizedPinId = normalizePostId(pinId);
+        getCurrentUser().pin = normalizedPinId;
+        const currentUserId = Number(getCurrentUser().id);
+        if (Number.isInteger(currentUserId)) {
+            getPublicProfileCache().delete(currentUserId);
+            invalidateProfileTabPageCache(currentUserId, 'posts');
+        }
+        invalidateTimelinePageCache();
+        await router();
+    } catch (e) {
+        console.error(e);
+        showAppAlert(t('post.action_failed', { action: emessage }));
+    } finally {
+        showLoading(false);
+    }
+}
+
+const REALTIME_METRIC_BUTTON_CLASSES = {
+    reply_count: 'reply-button',
+    repost_count: 'repost-button',
+    like_count: 'like-button',
+    star_count: 'star-button',
+};
+
+function animateActionCountChange(span) {
+    span.classList.remove('post-action-count-changed');
+    void span.offsetWidth;
+    span.classList.add('post-action-count-changed');
+    span.addEventListener(
+        'animationend',
+        () => span.classList.remove('post-action-count-changed'),
+        { once: true },
+    );
+}
+
+export function applyRealtimePostMetrics(event) {
+    const postId = Number(event?.post_id);
+    if (!Number.isInteger(postId) || postId <= 0) return;
+    const patch = {};
+    for (const key of Object.keys(REALTIME_METRIC_BUTTON_CLASSES)) {
+        if (event[key] === undefined) continue;
+        const value = Number(event[key]);
+        if (Number.isFinite(value)) patch[key] = Math.max(0, Math.trunc(value));
+    }
+    if (Object.keys(patch).length === 0) return;
+
+    updateCachedPost(postId, patch);
+    for (const element of document.querySelectorAll(`.post[data-post-id="${postId}"]`)) {
+        if (element._nyaitterPost && Number(element._nyaitterPost.id) === postId) {
+            Object.assign(element._nyaitterPost, patch);
+        }
+        for (const [key, className] of Object.entries(REALTIME_METRIC_BUTTON_CLASSES)) {
+            if (!(key in patch)) continue;
+            const span = element.querySelector(`.${className}`)?.closest('.post-action')?.querySelector('.post-action-count');
+            if (!span) continue;
+            const previousCount = D.getActionCount(span);
+            D.setActionCount(span, patch[key]);
+            if (Number.isFinite(previousCount) && previousCount !== patch[key]) {
+                animateActionCountChange(span);
+            }
+        }
+    }
+}
+
+export async function refreshDisplayedPost(postId) {
+    const normalizedPostId = Number(postId);
+    if (!Number.isInteger(normalizedPostId) || normalizedPostId <= 0) return;
+    if (!document.querySelector(`.post[data-post-id="${normalizedPostId}"]`)) return;
+    let freshPost = null;
+    try {
+        const data = await globalThis.NyaitterClientInstance.posts.get(String(normalizedPostId));
+        freshPost = data?.post || data;
+    } catch (_) {
+        return;
+    }
+    if (!freshPost || Number(freshPost.id) !== normalizedPostId) return;
+
+    updateCachedPost(normalizedPostId, freshPost);
+    for (const element of document.querySelectorAll(`.post[data-post-id="${normalizedPostId}"]`)) {
+        if (!element.isConnected) continue;
+        const renderedPost = element._nyaitterPost && Number(element._nyaitterPost.id) === normalizedPostId
+            ? Object.assign(element._nyaitterPost, freshPost)
+            : freshPost;
+        const replacement = await D.renderPost(renderedPost, renderedPost.author || renderedPost.user || null, {});
+        if (replacement) {
+            element.replaceWith(replacement);
+            D.finalizePostSizes(replacement);
+        }
+    }
+}
+
+export async function deletePost(postId) {
+    if (!getCurrentUser()) return showAppAlert(t('common.login_required'));
+    if (!(await showAppConfirm(t('post.delete_confirm')))) return;
+    showLoading(true);
+    try {
+        const currentUser = getCurrentUser();
+        if (currentUser?.admin) {
+            await globalThis.NyaitterClientInstance.posts.adminDelete(String(postId));
+        } else {
+            await globalThis.NyaitterClientInstance.posts.delete(postId);
+        }
+
+        invalidateTimelinePageCache();
+        deleteCachedPost(postId);
+        D.removePostFromTimeline(postId);
+    } catch (e) {
+        console.error(e);
+        showAppAlert(t('post.delete_failed'));
+    } finally {
+        showLoading(false);
+    }
+}
+
+export async function handleDislikePost(postId, menu = null) {
+    if (!getCurrentUser()) return showAppAlert(t('common.login_required'));
+    menu?.classList.remove('is-visible');
+    try {
+        await globalThis.NyaitterClientInstance.posts.dislike(String(postId));
+        invalidateTimelinePageCache();
+        showToast(t('post.low_relevance_toast'));
+    } catch (e) {
+        console.error('Dislike error:', e);
+        showToast(t('post.rating_send_failed'));
+    }
+}
+
+export async function handleFollowMenuToggle(author, menu = null) {
+    const currentUser = getCurrentUser();
+    if (!currentUser || !author?.id) return showAppAlert(t('common.login_required'));
+    menu?.classList.remove('is-visible');
+    const targetUserId = Number(author.id);
+    const isFollowing = Array.isArray(currentUser.follow) && currentUser.follow.some((id) => Number(id) === targetUserId);
+    const originalFollows = Array.isArray(currentUser.follow) ? [...currentUser.follow] : [];
+
+    const nextFollows = new Set(originalFollows.map(Number));
+    if (!isFollowing) nextFollows.add(targetUserId);
+    else nextFollows.delete(targetUserId);
+    currentUser.follow = [...nextFollows];
+
+    try {
+        const data = await globalThis.NyaitterClientInstance.users.follow(targetUserId);
+        if (Array.isArray(data?.updated_follows)) {
+            currentUser.follow = data.updated_follows;
+        }
+        invalidateTimelinePageCache();
+        invalidateUserProfilePageCaches(targetUserId);
+    } catch (e) {
+        currentUser.follow = originalFollows;
+        console.error('フォロー切り替えエラー:', e);
+        showAppAlert(t('post.follow_update_failed'));
+    }
+}
+
+export async function handleBlockMenuToggle(author, menu = null) {
+    const currentUser = getCurrentUser();
+    if (!currentUser || !author?.id) return showAppAlert(t('common.login_required'));
+    menu?.classList.remove('is-visible');
+    const targetUserId = Number(author.id);
+    const isBlocked = Array.isArray(currentUser.block) && currentUser.block.some((id) => Number(id) === targetUserId);
+
+    if (!isBlocked) {
+        if (!(await showAppConfirm(t('post.block_confirm', { name: `@${author.name || t('post.user_fallback')}` })))) {
+            return;
+        }
+    }
+
+    try {
+        const client = globalThis.NyaitterClientInstance;
+        const res = await client.users.toggleBlock(targetUserId);
+        const nowBlocked = Boolean(res?.blocked);
+        currentUser.block = Array.isArray(res?.block)
+            ? res.block
+            : (nowBlocked
+                ? [...(currentUser.block || []).filter((id) => Number(id) !== targetUserId), targetUserId]
+                : (currentUser.block || []).filter((id) => Number(id) !== targetUserId));
+        invalidateTimelinePageCache();
+        invalidateUserProfilePageCaches(targetUserId);
+        showAppAlert(nowBlocked ? t('post.blocked', { name: author.name || t('post.user_fallback') }) : t('post.unblocked', { name: author.name || t('post.user_fallback') }));
+        if (nowBlocked) {
+            document.querySelectorAll('.post[data-action-target-id]').forEach((el) => {
+                if (Number(el._nyaitterPost?.userid || el._nyaitterPost?.userId) === targetUserId) {
+                    el.style.opacity = '0.3';
+                }
+            });
+        }
+    } catch (e) {
+        console.error('ブロック切り替えエラー:', e);
+        showAppAlert(t('post.block_failed'));
+    }
+}
+
+export function openReplyControlModal(post, onUpdated = null) {
+    const existing = document.getElementById('reply-control-modal');
+    if (existing) existing.remove();
+
+    const currentControl = post.reply_control || post.replyControl || 'everyone';
+    const modal = document.createElement('div');
+    modal.id = 'reply-control-modal';
+    modal.className = 'modal-overlay nui-modal-backdrop';
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    modal.innerHTML = `
+        <div class="modal-content nui-modal" style="max-width: 440px; padding: 1.25rem;">
+            <button type="button" class="modal-close-btn" aria-label="${t('common.close')}">×</button>
+            <div style="margin-bottom: 1rem;">
+                <h3 style="margin: 0 0 0.4rem 0; font-size: 1.15rem;">${t('post.reply_control_title')}</h3>
+                <p class="nui-help-text" style="margin: 0; font-size: 0.85rem; color: var(--secondary-text-color);">
+                    ${t('post.reply_control_desc')}
+                </p>
+            </div>
+            <div class="reply-control-modal-options" style="display: flex; flex-direction: column; gap: 0.5rem; margin-bottom: 0.5rem;">
+                ${D.REPLY_CONTROL_OPTIONS.map((opt) => `
+                    <button type="button" class="post-reply-control-menu-item ${opt.id === currentControl ? 'active' : ''}" data-control="${opt.id}" style="padding: 0.75rem; border: 1px solid var(--border-color); border-radius: 10px; width: 100%; text-align: left;">
+                        <span class="post-reply-control-menu-icon" aria-hidden="true" style="margin-right: 0.5rem;">${opt.icon}</span>
+                        <span class="post-reply-control-menu-copy">
+                            <strong>${escapeHTML(opt.title)}</strong>
+                            <small>${escapeHTML(opt.description)}</small>
+                        </span>
+                    </button>
+                `).join('')}
+            </div>
+        </div>
+    `;
+
+    document.body.appendChild(modal);
+
+    const closeModal = () => modal.remove();
+    modal.querySelector('.modal-close-btn')?.addEventListener('click', closeModal);
+    modal.addEventListener('click', (e) => {
+        if (e.target === modal) closeModal();
+    });
+
+    modal.querySelectorAll('[data-control]').forEach((item) => {
+        item.addEventListener('click', async () => {
+            const nextControl = item.dataset.control;
+            if (nextControl === currentControl) {
+                closeModal();
+                return;
+            }
+            item.disabled = true;
+            try {
+                await globalThis.NyaitterClientInstance.posts.update(post.id, {
+                    content: post.content,
+                    attachments: post.attachments,
+                    mask: post.mask,
+                    lock: post.lock,
+                    replyControl: nextControl,
+                });
+                post.reply_control = nextControl;
+                post.replyControl = nextControl;
+                invalidateTimelinePageCache();
+                closeModal();
+                showAppAlert(t('post.reply_control_updated'));
+                if (typeof onUpdated === 'function') {
+                    await onUpdated(nextControl);
+                }
+            } catch (err) {
+                console.error(err);
+                showAppAlert(t('post.reply_control_failed'));
+                item.disabled = false;
+            }
+        });
+    });
+}
+
+const communityNoteCache = new Map();
+const communityNoteRequests = new Map();
+const COMMUNITY_NOTE_CACHE_TTL_MS = 60_000;
+const communityNoteLazyPending = new Map();
+let communityNoteLazyObserver = null;
+
+// コミュニティノートの理由タグは全画面で共通のマスタデータなので、
+// モジュール内で一度だけ取得して使い回す。
+let communityNoteReasonTagsCache = null;
+let communityNoteReasonTagsRequest = null;
+
+async function fetchCommunityNoteReasonTags() {
+    if (communityNoteReasonTagsCache) {
+        return { data: { tags: communityNoteReasonTagsCache }, error: null };
+    }
+    if (!communityNoteReasonTagsRequest) {
+        communityNoteReasonTagsRequest = globalThis.NyaitterClientInstance.notes
+            .getReasonTags()
+            .then(
+                (data) => ({ data, error: null }),
+                (error) => ({ data: null, error }),
+            );
+    }
+    const result = await communityNoteReasonTagsRequest;
+    if (result.error) {
+        // 失敗時は次回呼び出しで再取得できるようにする。
+        communityNoteReasonTagsRequest = null;
+        return { data: null, error: result.error };
+    }
+    const tags = Array.isArray(result.data?.tags) ? result.data.tags : [];
+    communityNoteReasonTagsCache = tags;
+    return { data: { tags }, error: null };
+}
+
+// 理由コードから表示ラベルを引く。マスタ未取得でもコードをそのまま表示できる。
+async function getCommunityNoteReasonLabel(code) {
+    const key = String(code || '').trim();
+    if (!key) return '';
+    const { data } = await fetchCommunityNoteReasonTags();
+    const tags = Array.isArray(data?.tags) ? data.tags : [];
+    const hit = tags.find((tag) => String(tag?.code) === key);
+    return String(hit?.label || key);
+}
+
+function fetchCommunityNotes(postId, { force = false } = {}) {
+    if (!force) {
+        const hit = communityNoteCache.get(postId);
+        if (hit && hit.expiresAt > Date.now()) {
+            return Promise.resolve({ data: hit.data, error: null });
+        }
+        const pending = communityNoteRequests.get(postId);
+        if (pending) return pending;
+    }
+    const request = globalThis.NyaitterClientInstance.notes.list(postId).then(
+        (data) => ({ data, error: null }),
+        (error) => ({ data: null, error }),
+    ).then((result) => {
+        if (!result?.error && result?.data) {
+            if (communityNoteCache.size >= 500 && !communityNoteCache.has(postId)) {
+                communityNoteCache.delete(communityNoteCache.keys().next().value);
+            }
+            communityNoteCache.set(postId, {
+                data: result.data,
+                expiresAt: Date.now() + COMMUNITY_NOTE_CACHE_TTL_MS,
+            });
+        }
+        return result;
+    });
+    communityNoteRequests.set(postId, request);
+    request.then(
+        () => { if (communityNoteRequests.get(postId) === request) communityNoteRequests.delete(postId); },
+        () => { if (communityNoteRequests.get(postId) === request) communityNoteRequests.delete(postId); },
+    );
+    return request;
+}
+
+function deferCommunityNoteCard(post, postBody, postId) {
+    if (postBody.querySelector?.('.community-note-card')) return;
+    const pending = communityNoteLazyPending.get(postBody);
+    if (pending && pending.postId === postId) return;
+    communityNoteLazyPending.set(postBody, { post, postId });
+    if (!communityNoteLazyObserver) {
+        communityNoteLazyObserver = new IntersectionObserver((entries) => {
+            for (const entry of entries) {
+                if (!entry.isIntersecting) continue;
+                const item = communityNoteLazyPending.get(entry.target);
+                communityNoteLazyPending.delete(entry.target);
+                communityNoteLazyObserver.unobserve(entry.target);
+                if (item) void renderCommunityNoteCard(item.post, entry.target, { immediate: true });
+            }
+        }, { rootMargin: '200px' });
+    }
+    communityNoteLazyObserver.observe(postBody);
+}
+
+export async function renderCommunityNoteCard(post, postBody, { immediate = false, force = false } = {}) {
+    if (!post || !postBody) return;
+    const postId = Number(post?.id);
+    if (!Number.isFinite(postId)) return;
+    // 設定でコミュニティノートを非表示にしている場合は、
+    // API 呼び出しもカード描画も行わない。
+    if (getCurrentUser()?.settings?.show_community_notes === false) return;
+
+    // 一覧では表示領域に入るまで取得を遅らせ、投稿ごとの即時取得 (N+1) を避ける。
+    if (!immediate && typeof IntersectionObserver === 'function' && postBody instanceof Element) {
+        deferCommunityNoteCard(post, postBody, postId);
+        return;
+    }
+
+    let container = null;
+    try {
+        container =
+            (typeof postBody.querySelector === 'function' &&
+                postBody.querySelector('.attachments-container')) ||
+            null;
+    } catch (e) {
+        container = null;
+    }
+    if (!container) {
+        container = document.createElement('div');
+        container.className = 'attachments-container';
+        if (typeof postBody.prepend === 'function') {
+            postBody.prepend(container);
+        } else {
+            postBody.appendChild(container);
+        }
+    }
+
+    try {
+        // posts レスポンスに集約済みのノートがあれば個別取得しない。
+        // force 時 (ノート作成・評価直後の再描画) は最新を取り直す。
+        let data;
+        if (!force && Array.isArray(post.community_notes)) {
+            data = {
+                notes: post.community_notes,
+                eligible: Boolean(post.community_notes_eligible),
+            };
+        } else {
+            const result = await fetchCommunityNotes(postId, { force });
+            if (result.error || !result.data) return;
+            data = result.data;
+        }
+        const notes = Array.isArray(data?.notes) ? data.notes : [];
+        const note =
+            notes.find((n) => String(n?.status) === 'public') || notes[0];
+        if (!note) return;
+
+        // 既存のノートカードを除去
+        container
+            .querySelectorAll('.community-note-card')
+            .forEach((el) => el.remove());
+
+        const card = document.createElement('div');
+        card.className = 'community-note-card';
+        card.dataset.noteId = String(note.id);
+
+        const header = document.createElement('div');
+        header.className = 'community-note-header';
+
+        const title = document.createElement('strong');
+        title.className = 'community-note-title';
+        const currentUser = getCurrentUser();
+        const noteAuthorId = Number(note.userId);
+        const isOwnNote = Boolean(currentUser) && Number.isFinite(noteAuthorId) &&
+            Number(currentUser.id) === noteAuthorId;
+        const noteStatus = String(note.status || '');
+        title.textContent = isOwnNote
+            ? t('post.note_yours')
+            : noteStatus === 'public'
+                ? t('post.note_added_by_others')
+                : t('post.note_suggested_by_others');
+
+        header.append(title);
+
+        const contentWrap = document.createElement('div');
+        contentWrap.className = 'community-note-content';
+        const contentText = document.createElement('blockquote');
+        contentText.className = 'community-note-text';
+        const fullContent = String(note.content || '');
+        const CONTENT_LIMIT = 500;
+        let textExpanded = false;
+
+        const updateContentText = () => {
+            if (textExpanded || fullContent.length <= CONTENT_LIMIT) {
+                contentText.textContent = fullContent;
+            } else {
+                contentText.textContent = fullContent.slice(0, CONTENT_LIMIT) + '…';
+            }
+        };
+        updateContentText();
+        contentWrap.appendChild(contentText);
+
+        const readMoreWrap = document.createElement('div');
+        readMoreWrap.className = 'community-note-readmore-wrap';
+        if (fullContent.length > CONTENT_LIMIT) {
+            const readMoreBtn = document.createElement('button');
+            readMoreBtn.type = 'button';
+            readMoreBtn.className = 'community-note-readmore';
+            readMoreBtn.textContent = t('post.read_more');
+            readMoreBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                textExpanded = !textExpanded;
+                updateContentText();
+                readMoreBtn.textContent = textExpanded
+                    ? t('common.close')
+                    : t('post.read_more');
+            });
+            readMoreWrap.appendChild(readMoreBtn);
+        }
+
+        const reasons = Array.isArray(note.reasons) ? note.reasons : [];
+        const tagsWrap = document.createElement('div');
+        tagsWrap.className = 'community-note-tags';
+        const tagCodes = reasons.map((reason) => String(
+            (reason && (reason.code || reason.label || reason.side)) || reason || '',
+        ));
+        const tagLabels = new Map(tagCodes.map((code) => [code, code]));
+        const renderTags = () => {
+            tagsWrap.textContent = [...tagLabels.values()].join(' / ');
+            tagsWrap.hidden = tagLabels.size === 0;
+        };
+        renderTags();
+        // 定義テーブルの表示ラベルに置き換える（取得できない場合はコードのまま）。
+        if (reasons.length > 0) {
+            void Promise.all(
+                reasons.map(async (reason) => {
+                    const code = String(
+                        (reason && (reason.code || reason.label || reason.side)) ||
+                            reason ||
+                            '',
+                    );
+                    const label = await getCommunityNoteReasonLabel(code);
+                    if (label) tagLabels.set(code, label);
+                }),
+            ).then(renderTags).catch(() => {});
+        }
+
+        const ratingWrap = document.createElement('div');
+        ratingWrap.className = 'community-note-rating';
+
+        const ratingQuestion = document.createElement('span');
+        ratingQuestion.className = 'community-note-rating-question';
+        ratingQuestion.textContent = t('post.note_helpful_question');
+
+        const evaluateBtn = document.createElement('button');
+        evaluateBtn.type = 'button';
+        evaluateBtn.className = 'community-note-evaluate-btn';
+        evaluateBtn.textContent = t('post.note_rate');
+        let ratingChoicesVisible = false;
+
+        const helpfulBtn = document.createElement('button');
+        helpfulBtn.type = 'button';
+        helpfulBtn.className = 'community-note-rating-btn';
+        helpfulBtn.textContent = t('post.note_helpful');
+
+        const unhelpfulBtn = document.createElement('button');
+        unhelpfulBtn.type = 'button';
+        unhelpfulBtn.className = 'community-note-rating-btn';
+        unhelpfulBtn.textContent = t('post.note_unhelpful');
+
+        const countLabel = document.createElement('span');
+        countLabel.className = 'community-note-rating-count';
+
+        const ratedLabel = document.createElement('span');
+        ratedLabel.className = 'community-note-rated-label';
+        ratedLabel.textContent = t('post.note_rated');
+        ratedLabel.hidden = true;
+
+        const canRate =
+            Boolean(currentUser) &&
+            (!Number.isFinite(noteAuthorId) ||
+                Number(currentUser.id) !== noteAuthorId);
+
+        const reasonPanel = document.createElement('div');
+        reasonPanel.className = 'community-note-reason-panel';
+        reasonPanel.hidden = true;
+        let reasonPanelSide = null;
+        const selectedReasonCodes = new Set();
+
+        const syncRating = () => {
+            const myRating = note.myRating;
+            const rated = myRating === true || myRating === false;
+            helpfulBtn.classList.toggle(
+                'is-active',
+                myRating === true,
+            );
+            unhelpfulBtn.classList.toggle(
+                'is-active',
+                myRating === false,
+            );
+            helpfulBtn.hidden = rated || !ratingChoicesVisible;
+            unhelpfulBtn.hidden = rated || !ratingChoicesVisible;
+            evaluateBtn.hidden = rated || ratingChoicesVisible;
+            ratingQuestion.hidden = rated;
+            ratedLabel.hidden = !rated;
+            if (rated) {
+                ratingChoicesVisible = false;
+                reasonPanel.hidden = true;
+                reasonPanel.innerHTML = '';
+                reasonPanelSide = null;
+                selectedReasonCodes.clear();
+            }
+            if (!canRate) {
+                evaluateBtn.disabled = true;
+                helpfulBtn.disabled = true;
+                unhelpfulBtn.disabled = true;
+                const reason = currentUser ? t('post.note_own_cannot_rate') : t('post.note_login_to_rate');
+                evaluateBtn.title = reason;
+                helpfulBtn.title = reason;
+                unhelpfulBtn.title = reason;
+            }
+            if (note.helpfulCount != null) {
+                countLabel.textContent =
+                    note.helpfulCount > 0
+                        ? t('post.note_helpful_with_count', { count: note.helpfulCount })
+                        : '';
+            }
+        };
+        syncRating();
+
+        evaluateBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (!canRate) return;
+            ratingChoicesVisible = true;
+            syncRating();
+        });
+
+        const handleRate = async (helpful, reasons = []) => {
+            try {
+                let rateData = null;
+                try {
+                    rateData = await globalThis.NyaitterClientInstance.notes.rate(note.id, {
+                        helpful: Boolean(helpful),
+                        ...(Array.isArray(reasons) && reasons.length > 0
+                            ? { reasons: reasons.slice(0, 3).map(String) }
+                            : {}),
+                    });
+                } catch {
+                    return false;
+                }
+                if (!rateData) return false;
+                if (typeof rateData.helpfulCount !== 'undefined') {
+                    note.helpfulCount = rateData.helpfulCount;
+                }
+                if (typeof rateData.totalRatingCount !== 'undefined') {
+                    note.totalRatingCount = rateData.totalRatingCount;
+                }
+                if (typeof rateData.myRating !== 'undefined') {
+                    note.myRating = rateData.myRating;
+                } else {
+                    note.myRating = Boolean(helpful);
+                }
+                syncRating();
+                return true;
+            } catch (e) {
+                console.error(e);
+                return false;
+            }
+        };
+
+        const renderReasonPanel = async (helpful) => {
+            if (!canRate) return;
+            const side = helpful ? 'positive' : 'negative';
+            if (reasonPanelSide === side && !reasonPanel.hidden) {
+                reasonPanel.hidden = true;
+                reasonPanel.innerHTML = '';
+                reasonPanelSide = null;
+                selectedReasonCodes.clear();
+                return;
+            }
+            reasonPanelSide = side;
+            selectedReasonCodes.clear();
+            reasonPanel.hidden = false;
+            reasonPanel.innerHTML = '';
+
+            const loading = document.createElement('span');
+            loading.className = 'community-note-reason-loading';
+            loading.textContent = t('post.note_reasons_loading');
+            reasonPanel.appendChild(loading);
+
+            const { data, error } = await fetchCommunityNoteReasonTags();
+            if (reasonPanelSide !== side) return;
+
+            reasonPanel.innerHTML = '';
+            const tags =
+                !error && Array.isArray(data?.tags)
+                    ? data.tags
+                          .filter((tag) => String(tag?.side) === side)
+                          .slice()
+                          .sort(
+                              (a, b) =>
+                                  (Number(a?.sortOrder) || 0) -
+                                  (Number(b?.sortOrder) || 0),
+                          )
+                    : [];
+
+            const chipWrap = document.createElement('div');
+            chipWrap.className = 'community-note-reason-chips';
+
+            const chipButtons = [];
+            // 理由の確定ボタン。syncChips から参照するため chips 生成前に宣言する。
+            const confirmBtn = document.createElement('button');
+            const syncChips = () => {
+                const atLimit = selectedReasonCodes.size >= 3;
+                chipButtons.forEach((btn) => {
+                    const code = btn.dataset.reasonCode;
+                    const selected = selectedReasonCodes.has(code);
+                    btn.classList.toggle('is-selected', selected);
+                    btn.setAttribute(
+                        'aria-pressed',
+                        selected ? 'true' : 'false',
+                    );
+                    btn.disabled = !selected && atLimit;
+                });
+                if (confirmBtn) {
+                    confirmBtn.disabled = selectedReasonCodes.size === 0;
+                }
+            };
+
+            tags.forEach((tag) => {
+                const code = String(tag?.code || '').trim();
+                if (!code) return;
+                const chip = document.createElement('button');
+                chip.type = 'button';
+                chip.className = 'community-note-reason-chip';
+                chip.dataset.reasonCode = code;
+                chip.textContent = String(tag?.label || code);
+                if (tag?.description) chip.title = String(tag.description);
+                chip.setAttribute('aria-pressed', 'false');
+                chip.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    if (selectedReasonCodes.has(code)) {
+                        selectedReasonCodes.delete(code);
+                    } else if (selectedReasonCodes.size < 3) {
+                        selectedReasonCodes.add(code);
+                    } else {
+                        showToast(t('post.note_reasons_max'));
+                    }
+                    syncChips();
+                });
+                chipButtons.push(chip);
+                chipWrap.appendChild(chip);
+            });
+
+            if (chipButtons.length > 0) {
+                reasonPanel.appendChild(chipWrap);
+            } else {
+                const empty = document.createElement('span');
+                empty.className = 'community-note-reason-loading';
+                empty.textContent =
+                    t('post.note_reasons_failed');
+                reasonPanel.appendChild(empty);
+            }
+
+            const actions = document.createElement('div');
+            actions.className = 'community-note-reason-actions';
+
+            confirmBtn.type = 'button';
+            confirmBtn.className =
+                'community-note-reason-confirm nui-button';
+            confirmBtn.textContent = t('post.note_rate_with_reason');
+            confirmBtn.disabled = true;
+
+            const noReasonBtn = document.createElement('button');
+            noReasonBtn.type = 'button';
+            noReasonBtn.className = 'community-note-reason-skip';
+            noReasonBtn.textContent = t('post.note_rate_without_reason');
+
+            const cancelBtn = document.createElement('button');
+            cancelBtn.type = 'button';
+            cancelBtn.className = 'community-note-reason-cancel';
+            cancelBtn.textContent = t('common.cancel');
+
+            const setBusy = (busy) => {
+                confirmBtn.disabled = busy || selectedReasonCodes.size === 0;
+                noReasonBtn.disabled = busy;
+                cancelBtn.disabled = busy;
+                chipButtons.forEach((btn) => {
+                    btn.disabled =
+                        busy ||
+                        (!selectedReasonCodes.has(btn.dataset.reasonCode) &&
+                            selectedReasonCodes.size >= 3);
+                });
+            };
+
+            confirmBtn.addEventListener('click', async (e) => {
+                e.stopPropagation();
+                if (selectedReasonCodes.size === 0) return;
+                setBusy(true);
+                const ok = await handleRate(helpful, [
+                    ...selectedReasonCodes,
+                ]);
+                if (!ok) {
+                    setBusy(false);
+                    showAppAlert(t('post.note_rate_failed'));
+                }
+            });
+            noReasonBtn.addEventListener('click', async (e) => {
+                e.stopPropagation();
+                setBusy(true);
+                const ok = await handleRate(helpful, []);
+                if (!ok) {
+                    setBusy(false);
+                    showAppAlert(t('post.note_rate_failed'));
+                }
+            });
+            cancelBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                reasonPanel.hidden = true;
+                reasonPanel.innerHTML = '';
+                reasonPanelSide = null;
+                selectedReasonCodes.clear();
+            });
+
+            actions.append(confirmBtn, noReasonBtn, cancelBtn);
+            reasonPanel.appendChild(actions);
+            syncChips();
+        };
+
+        helpfulBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (helpfulBtn.disabled) return;
+            renderReasonPanel(true);
+        });
+        unhelpfulBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (unhelpfulBtn.disabled) return;
+            renderReasonPanel(false);
+        });
+
+        ratingWrap.append(
+            ratingQuestion,
+            evaluateBtn,
+            helpfulBtn,
+            unhelpfulBtn,
+            ratedLabel,
+            countLabel,
+            reasonPanel,
+        );
+
+        const sources = Array.isArray(note.sources) ? note.sources : [];
+        const sourceLinks = [];
+        for (const source of sources) {
+            const rawUrl = String((source && (source.url || source)) || '').trim();
+            if (!rawUrl || sourceLinks.some((item) => item.url === rawUrl)) continue;
+            let parsed;
+            try {
+                parsed = new URL(rawUrl);
+            } catch (_) {
+                continue;
+            }
+            if (parsed.protocol !== 'https:') continue;
+            sourceLinks.push({ url: parsed.href, title: String(source?.title || '').trim() });
+        }
+        let sourcesWrap = null;
+        if (sourceLinks.length > 0) {
+            sourcesWrap = document.createElement('div');
+            sourcesWrap.className = 'community-note-sources';
+            const sourcesLabel = document.createElement('span');
+            sourcesLabel.className = 'community-note-sources-label';
+            sourcesLabel.textContent = t('post.note_sources');
+            sourcesWrap.appendChild(sourcesLabel);
+            sourceLinks.forEach(({ url, title }, index) => {
+                if (index > 0) sourcesWrap.appendChild(document.createTextNode(' / '));
+                const link = document.createElement('a');
+                link.className = 'community-note-source-link';
+                link.href = url;
+                link.target = '_blank';
+                link.rel = 'noopener noreferrer';
+                link.textContent = title || url;
+                link.addEventListener('click', (e) => e.stopPropagation());
+                sourcesWrap.appendChild(link);
+            });
+        }
+
+        card.append(
+            header,
+            contentWrap,
+            readMoreWrap,
+            tagsWrap,
+            ...(sourcesWrap ? [sourcesWrap] : []),
+            ratingWrap,
+        );
+
+        if (container.firstChild) {
+            container.insertBefore(card, container.firstChild);
+        } else {
+            container.appendChild(card);
+        }
+    } catch (e) {
+        console.error('renderCommunityNoteCard error:', e);
+    }
+}
+
+export function openCommunityNoteModal(postId, post, postBody) {
+    const numericPostId = Number(postId);
+    if (!Number.isFinite(numericPostId)) return;
+
+    let existingModal = document.getElementById('community-note-create-modal');
+    if (existingModal) existingModal.remove();
+
+    const modal = document.createElement('div');
+    modal.id = 'community-note-create-modal';
+    modal.className = 'modal-overlay nui-modal-backdrop community-note-create-modal';
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+
+    modal.innerHTML = `
+        <div class="community-note-modal-content nui-modal" style="width: min(560px, calc(100vw - 2rem)); padding: 1.5rem;">
+            <button type="button" class="modal-close-btn" id="community-note-modal-close" aria-label="${t('common.close')}">×</button>
+            <div class="community-note-modal-title nui-modal-title">${t('post.note_create_title')}</div>
+
+            <div class="community-note-modal-field">
+                <label class="community-note-modal-label" for="community-note-content">${t('post.note_content_label')}</label>
+                <textarea id="community-note-content" class="community-note-modal-textarea nui-input" rows="6" maxlength="1000" placeholder="${t('post.note_content_placeholder')}"></textarea>
+                <div class="community-note-modal-count" id="community-note-content-count">0 / 1000</div>
+            </div>
+
+            <div class="community-note-modal-field" id="community-note-reasons-field">
+                <label class="community-note-modal-label">${t('post.note_reason_label')}</label>
+                <div class="community-note-modal-reasons" id="community-note-reasons-list">
+                    <div class="community-note-modal-reasons-loading">${t('post.loading_ellipsis')}</div>
+                </div>
+            </div>
+
+            <div class="community-note-modal-actions">
+                <button type="button" class="community-note-modal-cancel nui-button-secondary" id="community-note-cancel">${t('common.cancel')}</button>
+                <button type="button" class="community-note-modal-submit nui-button" id="community-note-submit">${t('common.send')}</button>
+            </div>
+        </div>
+    `;
+
+    document.body.appendChild(modal);
+
+    const contentTextarea = modal.querySelector('#community-note-content');
+    const contentCount = modal.querySelector('#community-note-content-count');
+    const reasonsList = modal.querySelector('#community-note-reasons-list');
+    const reasonsField = modal.querySelector('#community-note-reasons-field');
+    const closeBtn = modal.querySelector('#community-note-modal-close');
+    const cancelBtn = modal.querySelector('#community-note-cancel');
+    const submitBtn = modal.querySelector('#community-note-submit');
+
+    let createReasonTags = [];
+
+    const syncContentCount = () => {
+        const len = [...String(contentTextarea.value || '')].length;
+        contentCount.textContent = `${len} / 1000`;
+    };
+    contentTextarea.addEventListener('input', syncContentCount);
+    syncContentCount();
+
+    const renderCreateReasons = async () => {
+        const { data, error } = await fetchCommunityNoteReasonTags();
+        if (!modal.isConnected) return;
+        const tags =
+            !error && Array.isArray(data?.tags)
+                ? data.tags
+                      .filter((tag) => String(tag?.side) === 'create')
+                      .slice()
+                      .sort(
+                          (a, b) =>
+                              (Number(a?.sortOrder) || 0) -
+                              (Number(b?.sortOrder) || 0),
+                      )
+                : [];
+        if (tags.length === 0) {
+            // 取得できない場合は理由欄自体を出さず、理由なしで送信できる。
+            reasonsField.style.display = 'none';
+            return;
+        }
+        createReasonTags = tags;
+        reasonsList.innerHTML = '';
+        tags.forEach((tag) => {
+            const code = String(tag?.code || '').trim();
+            if (!code) return;
+            const label = document.createElement('label');
+            label.className = 'community-note-modal-reason';
+            const checkbox = document.createElement('input');
+            checkbox.type = 'checkbox';
+            checkbox.value = code;
+            checkbox.dataset.reasonCode = code;
+            label.appendChild(checkbox);
+            const span = document.createElement('span');
+            span.textContent = String(tag?.label || code);
+            if (tag?.description) label.title = String(tag.description);
+            label.appendChild(span);
+            reasonsList.appendChild(label);
+        });
+        if (reasonsList.childElementCount === 0) {
+            reasonsField.style.display = 'none';
+        }
+    };
+    renderCreateReasons();
+
+    const closeModal = () => modal.remove();
+    closeBtn.addEventListener('click', closeModal);
+    cancelBtn.addEventListener('click', closeModal);
+    modal.addEventListener('click', (e) => {
+        if (e.target === modal) closeModal();
+    });
+
+    submitBtn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const content = String(contentTextarea.value || '').trim();
+        const contentLen = [...content].length;
+        if (contentLen < 1 || contentLen > 1000) {
+            showAppAlert(t('post.note_content_length'));
+            return;
+        }
+
+        const selectedReasons = [];
+        reasonsList.querySelectorAll('input[type="checkbox"]:checked').forEach((cb) => {
+            const code = String(cb.dataset.reasonCode || '');
+            const tag = createReasonTags.find(
+                (item) => String(item?.code || '') === code,
+            );
+            if (!tag || !code) return;
+            selectedReasons.push(code);
+        });
+
+        submitBtn.disabled = true;
+        showLoading(true);
+        try {
+            try {
+                await globalThis.NyaitterClientInstance.notes.create(numericPostId, {
+                    content,
+                    reasons: selectedReasons
+                        .slice(0, 3)
+                        .map((item) => String((item && (item.code || item.label)) || item || '').trim())
+                        .filter(Boolean),
+                });
+            } catch (error) {
+                showAppAlert(error.message || t('post.note_create_failed'));
+                return;
+            }
+            closeModal();
+            await renderCommunityNoteCard(post, postBody, { immediate: true, force: true });
+        } catch (err) {
+            console.error('create community note error:', err);
+            showAppAlert(err?.message || t('post.note_create_failed'));
+        } finally {
+            submitBtn.disabled = false;
+            showLoading(false);
+        }
+    });
+}
