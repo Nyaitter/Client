@@ -32,6 +32,12 @@ function freshState() {
         mode: 'both',
         editMode: false,
         dirty: false,
+        titleDirty: false,
+        history: [],
+        baseline: '[]',
+        historyGestureKey: null,
+        historyGestureAt: 0,
+        historySuspended: false,
         abort: null,
         dragging: null,
         rotating: null,
@@ -52,6 +58,15 @@ function visualScale(element) {
     if (!element || !element.offsetWidth) return 1;
     const ratio = element.getBoundingClientRect().width / element.offsetWidth;
     return ratio > 0 ? ratio : 1;
+}
+
+// translate の効き具合。translate は要素自身の倍率や回転の外側に効くため、
+// 要素自身ではなく親側の倍率で測る（親の倍率と全体の縮小だけが効く）。
+function translateScale(element) {
+    const parent = element?.parentElement;
+    if (!parent || !parent.offsetWidth) return appScale();
+    const ratio = parent.getBoundingClientRect().width / parent.offsetWidth;
+    return ratio > 0 ? ratio : appScale();
 }
 
 function appScale() {
@@ -166,7 +181,10 @@ function panelHtml() {
         <button type="button" class="advtheme-icon-button" id="advtheme-close" aria-label="${t('common.close')}">${ICONS.close}</button>
     </div>
     <div class="advtheme-panel-body" id="advtheme-panel-body">
-        <button type="button" class="nui-button-secondary advtheme-edit-mode-button" id="advtheme-edit-mode">${t('advtheme.edit_mode')}: ${t('advtheme.off')}</button>
+        <div class="advtheme-action-row">
+            <button type="button" class="nui-button-secondary advtheme-edit-mode-button" id="advtheme-edit-mode">${t('advtheme.edit_mode')}: ${t('advtheme.off')}</button>
+            <button type="button" class="nui-button-secondary advtheme-undo-button" id="advtheme-undo" disabled>${ICONS.undo || ''}<span>${t('advtheme.undo')}</span></button>
+        </div>
         <p class="advtheme-hint">${t('advtheme.select_hint')}</p>
         <label class="advtheme-field">
             <span>${t('advtheme.selector')}</span>
@@ -234,6 +252,7 @@ function ensurePanel() {
             close: element.querySelector('#advtheme-close'),
             closeBottom: element.querySelector('#advtheme-close-bottom'),
             editMode: element.querySelector('#advtheme-edit-mode'),
+            undo: element.querySelector('#advtheme-undo'),
             selector: element.querySelector('#advtheme-selector'),
             depth: element.querySelector('#advtheme-depth'),
             match: element.querySelector('#advtheme-match'),
@@ -280,8 +299,83 @@ function applyDraft() {
     applyAdvancedThemeDraftRules(draftRulesArray());
 }
 
-function updateRule(mutator) {
+const HISTORY_LIMIT = 100;
+const HISTORY_COALESCE_MS = 2000;
+
+function snapshotRules() {
+    return draftRulesArray().map((rule) => ({
+        selector: rule.selector,
+        mode: rule.mode,
+        props: JSON.parse(JSON.stringify(rule.props)),
+    }));
+}
+
+function serializeRules() {
+    return JSON.stringify(snapshotRules());
+}
+
+function markDirty() {
+    state.dirty = state.titleDirty || serializeRules() !== state.baseline;
+}
+
+function syncUndoButton() {
+    if (refs.undo) refs.undo.disabled = !state?.history?.length;
+}
+
+// 変更前の状態を履歴に積む。同じ操作の連続入力は1手にまとめる。
+function recordHistory(before, coalesceKey = null) {
+    if (state.historySuspended) return;
+    const now = Date.now();
+    if (coalesceKey && state.historyGestureKey === coalesceKey && now - state.historyGestureAt < HISTORY_COALESCE_MS) {
+        state.historyGestureAt = now;
+        return;
+    }
+    state.history.push(before);
+    if (state.history.length > HISTORY_LIMIT) state.history.shift();
+    state.historyGestureKey = coalesceKey;
+    state.historyGestureAt = now;
+    syncUndoButton();
+}
+
+// ドラッグや回転ドラッグの開始時に呼ぶ。確定までを1手として扱う。
+function beginGestureHistory() {
+    state.history.push(snapshotRules());
+    if (state.history.length > HISTORY_LIMIT) state.history.shift();
+    state.historyGestureKey = null;
+    state.historySuspended = true;
+    syncUndoButton();
+}
+
+function endGestureHistory() {
+    if (!state.historySuspended) return;
+    state.historySuspended = false;
+    // 動かさずに終わった場合は履歴に残さない。
+    const top = state.history[state.history.length - 1];
+    if (top && JSON.stringify(top) === serializeRules()) {
+        state.history.pop();
+        syncUndoButton();
+    }
+}
+
+function undoLastEdit() {
+    if (!state?.history?.length) return;
+    const snapshot = state.history.pop();
+    state.rules = new Map(snapshot.map((rule) => [ruleKey(rule.selector, rule.mode), {
+        selector: rule.selector,
+        mode: rule.mode,
+        props: JSON.parse(JSON.stringify(rule.props)),
+    }]));
+    state.historyGestureKey = null;
+    markDirty();
+    applyDraft();
+    syncFormFromRule();
+    positionHandle();
+    syncUndoButton();
+}
+
+function updateRule(mutator, historyKey = null) {
     if (!state.selector) return;
+    const before = snapshotRules();
     const key = ruleKey(state.selector, state.mode);
     const rule = state.rules.get(key) || { selector: state.selector, mode: state.mode, props: {} };
     mutator(rule.props);
@@ -293,7 +387,8 @@ function updateRule(mutator) {
     Object.assign(rule.props, props);
     if (Object.keys(rule.props).length === 0) state.rules.delete(key);
     else state.rules.set(key, rule);
-    state.dirty = true;
+    if (JSON.stringify(before) !== serializeRules()) recordHistory(before, historyKey);
+    markDirty();
     applyDraft();
 }
 
@@ -466,6 +561,7 @@ function setEditMode(on) {
         state.pendingTap = null;
         state.dragging = null;
         state.rotating = null;
+        endGestureHistory();
         clearSelectionHighlight();
     }
 }
@@ -473,6 +569,9 @@ function setEditMode(on) {
 function bindPanelEvents() {
     refs.editMode.addEventListener('click', () => {
         setEditMode(!state.editMode);
+    });
+    refs.undo.addEventListener('click', () => {
+        undoLastEdit();
     });
     refs.selector.addEventListener('change', () => {
         const value = refs.selector.value.trim();
@@ -524,7 +623,7 @@ function bindPanelEvents() {
         refs.colorPickers[key].addEventListener('input', () => {
             const value = refs.colorPickers[key].value.toLowerCase();
             refs.colorTexts[key].value = value;
-            updateRule((props) => { props[key] = value; });
+            updateRule((props) => { props[key] = value; }, `color:${key}`);
         });
         refs.colorTexts[key].addEventListener('change', () => {
             const value = refs.colorTexts[key].value.trim().toLowerCase();
@@ -546,18 +645,18 @@ function bindPanelEvents() {
         });
     }
     for (const [key, input] of Object.entries(refs.numberInputs)) {
-        const apply = (raw) => {
+        const apply = (raw, historyKey = null) => {
             if (raw === '' || raw === null) {
-                updateRule((props) => { delete props[key]; });
+                updateRule((props) => { delete props[key]; }, historyKey);
                 return;
             }
             const number = Number(raw);
             if (!Number.isFinite(number)) return;
-            updateRule((props) => { props[key] = number; });
+            updateRule((props) => { props[key] = number; }, historyKey);
             syncFormFromRule();
         };
         input.addEventListener('change', () => apply(input.value));
-        refs.numberRanges[key].addEventListener('input', () => apply(refs.numberRanges[key].value));
+        refs.numberRanges[key].addEventListener('input', () => apply(refs.numberRanges[key].value, `range:${key}`));
     }
     const applyTranslate = () => {
         const xRaw = refs.translateX.value;
@@ -574,14 +673,17 @@ function bindPanelEvents() {
     refs.translateY.addEventListener('change', applyTranslate);
     refs.removeRules.addEventListener('click', () => {
         if (!state.selector) return;
+        const before = snapshotRules();
         for (const [key, rule] of [...state.rules.entries()]) {
             if (rule.selector === state.selector) state.rules.delete(key);
         }
-        state.dirty = true;
+        if (JSON.stringify(before) !== serializeRules()) recordHistory(before);
+        markDirty();
         applyDraft();
         syncFormFromRule();
     });
     refs.title.addEventListener('input', () => {
+        state.titleDirty = true;
         state.dirty = true;
     });
     refs.save.addEventListener('click', () => {
@@ -651,7 +753,7 @@ function bindDocumentEvents() {
             target,
             withinSelected: Boolean(state.selectedEl && state.selectedEl.contains(target)),
             baseTranslate: currentRule()?.props.translate ? { ...currentRule().props.translate } : { x: 0, y: 0 },
-            scale: state.selectedEl ? visualScale(state.selectedEl) : 1,
+            scale: state.selectedEl ? translateScale(state.selectedEl) : 1,
         };
     }, { capture: true, signal });
     document.addEventListener('pointermove', (event) => {
@@ -661,6 +763,7 @@ function bindDocumentEvents() {
         const dy = event.clientY - pending.y;
         if (!state.dragging && Math.hypot(dx, dy) > TAP_THRESHOLD_PX) {
             if (pending.withinSelected && state.selectedEl) {
+                beginGestureHistory();
                 state.dragging = pending;
             } else {
                 state.pendingTap = null;
@@ -687,6 +790,7 @@ function bindDocumentEvents() {
         state.pendingTap = null;
         if (state.dragging) {
             state.dragging = null;
+            endGestureHistory();
             suppressNextClick();
             return;
         }
@@ -704,6 +808,7 @@ function bindDocumentEvents() {
         state.pendingTap = null;
         state.dragging = null;
         state.rotating = null;
+        endGestureHistory();
     }, { capture: true, signal });
 
     // 編集モード中は、パネル外のタッチを画面側へ渡さない（スクロール・タブ移動・更新の抑止）。
@@ -731,6 +836,7 @@ function bindDocumentEvents() {
             startAngle: Math.atan2(event.clientY - center.y, event.clientX - center.x),
             baseRotate: typeof currentRule()?.props.rotate === 'number' ? currentRule().props.rotate : 0,
         };
+        beginGestureHistory();
     }, { signal });
     document.addEventListener('pointermove', (event) => {
         if (!state.rotating || !state.selectedEl) return;
@@ -751,6 +857,7 @@ function bindDocumentEvents() {
     document.addEventListener('pointerup', () => {
         if (state.rotating) {
             state.rotating = null;
+            endGestureHistory();
             suppressNextClick();
         }
     }, { capture: true, signal });
@@ -827,6 +934,8 @@ export async function openAdvancedThemeEditor({ themeId = null } = {}) {
     } else {
         refs.title.value = '';
     }
+    state.baseline = serializeRules();
+    state.titleDirty = false;
     refs.selector.value = '';
     refs.depth.max = '0';
     refs.depth.value = '0';
@@ -845,4 +954,5 @@ export async function openAdvancedThemeEditor({ themeId = null } = {}) {
     bindDocumentEvents();
     applyDraft();
     syncFormFromRule();
+    syncUndoButton();
 }

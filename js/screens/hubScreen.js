@@ -427,7 +427,11 @@ function themePublishHtml() {
                         <option value="mine">${t('hub.form.advanced_mine')}</option>
                     </select>
                 </label>
-                <input type="file" id="hub-advanced-file" accept=".nyth,application/json" hidden>
+                <input type="file" id="hub-advanced-file" accept=".nyth,application/json" class="hidden">
+                <div class="hub-advanced-file-pick" id="hub-advanced-file-pick" hidden>
+                    <button type="button" class="nui-button-secondary" id="hub-advanced-file-button">${t('hub.form.advanced_file_select')}</button>
+                    <span class="hub-advanced-file-name" id="hub-advanced-file-name"></span>
+                </div>
                 <select class="nui-input" id="hub-advanced-mine" hidden></select>
             </div>
             <p class="hub-form-error hidden" id="hub-publish-error" role="alert"></p>
@@ -1020,11 +1024,17 @@ function attachThemePublishListeners(content) {
     });
     const sourceSelect = content.querySelector('#hub-advanced-source');
     const fileInput = content.querySelector('#hub-advanced-file');
+    const filePick = content.querySelector('#hub-advanced-file-pick');
+    const fileName = content.querySelector('#hub-advanced-file-name');
     const mineSelect = content.querySelector('#hub-advanced-mine');
     if (sourceSelect) {
+        const clearAdvancedFile = () => {
+            if (fileInput) fileInput.value = '';
+            if (fileName) fileName.textContent = '';
+        };
         const syncAdvancedInputs = async () => {
             const source = sourceSelect.value;
-            if (fileInput) fileInput.hidden = source !== 'file';
+            if (filePick) filePick.hidden = source !== 'file';
             if (mineSelect) mineSelect.hidden = source !== 'mine';
             if (source === 'none') hubThemeAdvanced = null;
             if (source === 'keep') {
@@ -1051,16 +1061,22 @@ function attachThemePublishListeners(content) {
         };
         sourceSelect.addEventListener('change', () => {
             hubThemeAdvanced = null;
+            clearAdvancedFile();
             void syncAdvancedInputs();
+        });
+        content.querySelector('#hub-advanced-file-button')?.addEventListener('click', () => {
+            fileInput?.click();
         });
         fileInput?.addEventListener('change', async () => {
             const file = fileInput.files?.[0];
             if (!file) return;
+            if (fileName) fileName.textContent = file.name;
             try {
                 const validated = validateAdvancedThemeData(JSON.parse(await file.text()));
                 hubThemeAdvanced = toNythData(validated);
             } catch (error) {
                 hubThemeAdvanced = null;
+                clearAdvancedFile();
                 publishError(error?.message || t('settings.advanced_theme.invalid_file'));
             }
         });
