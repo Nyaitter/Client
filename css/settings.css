@@ -482,6 +482,14 @@ body[data-active-screen="settings-screen"] #content-area { flex: 1; min-height: 
     width: 120px;
 }
 
+.settings-credits-content {
+    line-height: 1.7;
+}
+
+.settings-credits-content p {
+    margin: 0;
+}
+
 .settings-resource-links {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));

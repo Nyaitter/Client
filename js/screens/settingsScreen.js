@@ -45,6 +45,7 @@ import {
 import { updateNavAndSidebars } from '../modules/sidebar.js';
 import { applyDataSaverRealtimePreference, applyDataSaverButtonState, unsubscribeFromChanges } from '../modules/realtime.js';
 import { refreshMarkdownContentEditors } from '../modules/editor.js';
+import { renderNyarkDown } from '../modules/nyarkdown.js';
 import { router } from '../router.js';
 import {
     getSettingsGroupFromHash,
@@ -810,6 +811,10 @@ export async function showSettingsScreen(
                     </section>
                 </section>
                 <section class="nui-section settings-group-panel" data-settings-panel="resources" hidden>
+                    <section class="nui-section settings-credits" aria-labelledby="settings-credits-title">
+                        <h4 class="nui-section-title" id="settings-credits-title">${t('settings.credits.title')}</h4>
+                        <div id="settings-credits-content" class="settings-credits-content"></div>
+                    </section>
                     <section class="nui-section settings-resource-links" aria-labelledby="settings-resource-links-title">
                         <h4 class="nui-section-title" id="settings-resource-links-title">${t('nav.link')}</h4>
                         <div id="settings-resource-links" class="settings-sessions-list nui-list nui-list--flush"></div>
@@ -1987,6 +1992,12 @@ export async function showSettingsScreen(
         void loadUserStorage();
     });
 
+    const renderCredits = () => {
+        const creditsContent = document.getElementById('settings-credits-content');
+        if (!creditsContent) return;
+        creditsContent.innerHTML = renderNyarkDown(t('settings.credits.content'), getAllUsersCache(), { allowMarkdown: true });
+    };
+
     const renderResourceLinks = () => {
         const resourceLinksList = document.getElementById('settings-resource-links');
         if (!resourceLinksList) return;
@@ -2580,7 +2591,10 @@ export async function showSettingsScreen(
         if (activeGroup === 'apps') void loadAuthorizedApps();
         if (activeGroup === 'api') void loadUserBotTokens();
         if (activeGroup === 'imposter') void loadImposters();
-        if (activeGroup === 'resources') renderResourceLinks();
+        if (activeGroup === 'resources') {
+            renderCredits();
+            renderResourceLinks();
+        }
         if (activeGroup === 'client') void loadClientSettings();
         if (activeGroup === 'status') {
             void loadSettingsStatus();
