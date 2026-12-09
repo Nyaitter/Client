@@ -357,6 +357,8 @@ export function setupTimelinePullToRefresh(onRefresh) {
 
     const hasPullScrollAncestor = (target) => {
         for (let element = target; element && element !== document.body; element = element.parentElement) {
+            // メッセージ一覧は、先頭まで戻っているときだけ PTR に譲る。
+            if (element.id === 'dm-list-container' && element.scrollTop <= 0) continue;
             if (isPullScrollRegion(element)) return true;
         }
         return false;
