@@ -32,16 +32,17 @@ import {
     renderPost,
     finalizePostSizes,
 } from '../modules/posts.js';
-import { handleDmButtonClick } from '../modules/dm.js';
-import {
-    adminToggleVerify,
-    adminSendNotice,
-    adminToggleShadow,
-    adminFreezeAccount,
-    adminUnfreezeAccount,
-    openReportModal,
-    openModerationModal,
-} from './adminScreen.js';
+// DMと管理者向けの操作は、押された時点で読み込む。
+const handleDmButtonClick = async (...args) =>
+    (await import('../modules/dm.js')).handleDmButtonClick(...args);
+const loadAdminScreen = () => import('./adminScreen.js');
+const adminToggleVerify = async (...args) => (await loadAdminScreen()).adminToggleVerify(...args);
+const adminSendNotice = async (...args) => (await loadAdminScreen()).adminSendNotice(...args);
+const adminToggleShadow = async (...args) => (await loadAdminScreen()).adminToggleShadow(...args);
+const adminFreezeAccount = async (...args) => (await loadAdminScreen()).adminFreezeAccount(...args);
+const adminUnfreezeAccount = async (...args) => (await loadAdminScreen()).adminUnfreezeAccount(...args);
+const openReportModal = async (...args) => (await loadAdminScreen()).openReportModal(...args);
+const openModerationModal = async (...args) => (await loadAdminScreen()).openModerationModal(...args);
 import { getEmoji } from '../modules/format.js';
 import { renderNyarkDown } from '../modules/nyarkdown.js';
 import {

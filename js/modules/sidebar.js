@@ -731,7 +731,8 @@ export async function updateNavAndSidebars() {
     );
 
     scheduleNextFrame(setupSidebarOverflowMenu);
-    await loadRightSidebar();
+    // おすすめユーザーの取得は画面遷移を止めない。届いた時点で右側へ出す。
+    void loadRightSidebar();
 }
 
 // リクエストはサイト管理者とグループのモデレーターが担当分を見るための項目。

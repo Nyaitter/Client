@@ -21,8 +21,9 @@ import {
     updatePostLockButton,
     updatePostToolsOverflow,
     setActionCountAnimated,
+    getMarkdownEditorValue,
+    autoResizeMarkdownEditor,
 } from '../modules/posts.js';
-import { getMarkdownEditorValue, autoResizeMarkdownEditor } from '../modules/editor.js';
 import {
     getScrollRouteKey,
     getSavedScrollPositions,
