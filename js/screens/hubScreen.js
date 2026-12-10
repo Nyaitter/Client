@@ -70,6 +70,7 @@ let hubSort = 'recommended';
 let hubMyMode = 'my';
 let hubQuery = '';
 const hubViewCache = new Map();
+const HUB_VIEW_CACHE_LIMIT = 20;
 let hubViewLoading = false;
 let hubFetchSeq = 0;
 let hubDetail = null;
@@ -301,6 +302,9 @@ async function fetchHubView({ force = false } = {}) {
         const items = await loadHubViewItems();
         if (seq !== hubFetchSeq) return;
         hubViewCache.set(key, items);
+        while (hubViewCache.size > HUB_VIEW_CACHE_LIMIT) {
+            hubViewCache.delete(hubViewCache.keys().next().value);
+        }
     } catch (_) {
         if (seq !== hubFetchSeq) return;
     }

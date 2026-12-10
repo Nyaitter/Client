@@ -920,29 +920,50 @@ const textareaAttachDropEditors = new WeakSet();
 
 const textareaAttachDropApis = new WeakMap();
 
+const activeTextareaAttachMirrors = new Set();
+let textareaAttachMirrorSweepBound = false;
+
+function sweepTextareaAttachMirrors() {
+    for (const state of [...activeTextareaAttachMirrors]) {
+        state.mirror?.remove();
+        state.mirror = null;
+        activeTextareaAttachMirrors.delete(state);
+    }
+    hideAttachDropIndicator();
+}
+
+function ensureTextareaAttachMirrorSweep() {
+    if (textareaAttachMirrorSweepBound) return;
+    textareaAttachMirrorSweepBound = true;
+    document.addEventListener('dragend', sweepTextareaAttachMirrors);
+    window.addEventListener('hashchange', sweepTextareaAttachMirrors);
+}
+
 function setupTextareaAttachDrop(editor) {
     if (textareaAttachDropEditors.has(editor)) return;
     textareaAttachDropEditors.add(editor);
-    let mirror = null;
+    const mirrorState = { mirror: null };
     const cleanup = () => {
-        mirror?.remove();
-        mirror = null;
+        mirrorState.mirror?.remove();
+        mirrorState.mirror = null;
+        activeTextareaAttachMirrors.delete(mirrorState);
         hideAttachDropIndicator();
     };
     const offsetFromPoint = (event) => {
-        if (!mirror) return null;
+        if (!mirrorState.mirror) return null;
         const range = document.caretRangeFromPoint?.(event.clientX, event.clientY);
-        if (!range || !mirror.contains(range.startContainer)) return null;
+        if (!range || !mirrorState.mirror.contains(range.startContainer)) return null;
         showAttachDropIndicator(range);
         if (range.startContainer.nodeType === Node.TEXT_NODE) return range.startOffset;
         return range.startOffset === 0 ? 0 : editor.value.length;
     };
     const ensureMirror = () => {
-        if (mirror) return mirror;
+        if (mirrorState.mirror) return mirrorState.mirror;
         const rect = editor.getBoundingClientRect();
         const zoom = getPageZoom();
         const style = window.getComputedStyle(editor);
-        mirror = document.createElement('div');
+        const mirror = document.createElement('div');
+        mirrorState.mirror = mirror;
         mirror.className = 'markdown-attach-drop-mirror';
         Object.assign(mirror.style, {
             left: `${rect.left / zoom}px`,
@@ -965,6 +986,7 @@ function setupTextareaAttachDrop(editor) {
         inner.textContent = editor.value.endsWith('\n') ? `${editor.value} ` : editor.value;
         mirror.appendChild(inner);
         document.body.appendChild(mirror);
+        activeTextareaAttachMirrors.add(mirrorState);
         mirror.addEventListener('dragover', (dragoverEvent) => {
             dragoverEvent.preventDefault();
             dragoverEvent.dataTransfer.dropEffect = 'copy';
@@ -997,8 +1019,7 @@ function setupTextareaAttachDrop(editor) {
         ensureMirror();
     });
     textareaAttachDropApis.set(editor, { ensureMirror, offsetFromPoint, cleanup });
-    document.addEventListener('dragend', cleanup);
-    window.addEventListener('hashchange', cleanup);
+    ensureTextareaAttachMirrorSweep();
 }
 
 // ポインタ操作によるドラッグでも、HTML5 ドラッグと同じ落下位置合わせを使うための受け口。
@@ -2763,6 +2784,13 @@ function ensureGlobalSelectionChangeListener() {
         snapStrandedTableCaretInActiveEditor();
         handleMarkdownTableControlsSelectionChange();
     });
+    document.addEventListener('selectionchange', () => {
+        const active = document.activeElement;
+        if (active instanceof HTMLElement && active.dataset.directContentEditor === 'true') {
+            normalizeAttachBlockCaret(active);
+            normalizeImeReceiveNodeForCaret(active);
+        }
+    });
     document.addEventListener('scroll', () => hideMarkdownTableControls(), true);
     window.addEventListener('resize', () => hideMarkdownTableControls());
     window.addEventListener('resize', hideMarkdownSyntaxPanelOnResize);
@@ -3004,12 +3032,6 @@ export function attachMarkdownContentEditor(editor) {
             });
             editor.addEventListener('keydown', (event) => {
                 if (!event.defaultPrevented) handleAttachBlockArrowKey(editor, event);
-            });
-            document.addEventListener('selectionchange', () => {
-                if (document.activeElement === editor) {
-                    normalizeAttachBlockCaret(editor);
-                    normalizeImeReceiveNodeForCaret(editor);
-                }
             });
             editor.addEventListener('compositionstart', () => {
                 delete editor._directEditorPendingCompositionSelection;

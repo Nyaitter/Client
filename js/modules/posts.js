@@ -1861,6 +1861,23 @@ export function updatePostToolsOverflow(container) {
     }
 }
 
+const postToolsOverflowContainers = new Set();
+let postToolsResizeListenerBound = false;
+
+function ensurePostToolsResizeListener() {
+    if (postToolsResizeListenerBound) return;
+    postToolsResizeListenerBound = true;
+    window.addEventListener('resize', () => {
+        for (const container of [...postToolsOverflowContainers]) {
+            if (!container.isConnected) {
+                postToolsOverflowContainers.delete(container);
+                continue;
+            }
+            window.requestAnimationFrame(() => updatePostToolsOverflow(container));
+        }
+    });
+}
+
 export function setupPostToolsOverflowObserver(container) {
     if (!container || container._postToolsResizeObserver) return;
     const actions = container.querySelector('.post-form-actions');
@@ -1879,7 +1896,8 @@ export function setupPostToolsOverflowObserver(container) {
         container._postToolsResizeObserver = observer;
     }
 
-    window.addEventListener('resize', runUpdate);
+    postToolsOverflowContainers.add(container);
+    ensurePostToolsResizeListener();
     setTimeout(runUpdate, 0);
     setTimeout(runUpdate, 50);
     setTimeout(runUpdate, 150);
