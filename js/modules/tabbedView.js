@@ -6,7 +6,7 @@
 
 import { t } from './i18n.js';
 import { renderPost, finalizePostSizes } from './posts.js';
-import { renderUserCard } from './pagination.js';
+import { renderUserCard } from './userPagination.js';
 import { initTabGroup } from './tabSwipe.js';
 import { registerDynamicPtrHandler, unregisterDynamicPtrHandler } from './theme.js';
 import {

@@ -18,10 +18,8 @@ import {
 } from '../modules/posts.js';
 import { setMarkdownEditorValue } from '../modules/editor.js';
 import { goToLoginPage } from '../modules/auth.js';
-import {
-    loadPostsWithPagination,
-    loadUsersWithPagination,
-} from '../modules/pagination.js';
+import { loadPostsWithPagination } from '../modules/pagination.js';
+import { loadUsersWithPagination } from '../modules/userPagination.js';
 import { getEmoji } from '../modules/format.js';
 import { bindTabBar, setActiveTab } from '../modules/tabs.js';
 import { escapeHTML, showLoading, getSafeConfiguredFileUrl } from '../utils/helpers.js';

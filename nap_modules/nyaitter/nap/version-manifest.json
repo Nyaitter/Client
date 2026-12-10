@@ -6,5 +6,11 @@
     "client/package.json": "2398a67264beba1673913490ad4015161337352eb7dd4534157762ff7d9448da"
   },
   "libraries": {},
+  "sizes": {
+    "client/README.md": 6741,
+    "client/nap-client.js": 39847,
+    "client/nap-page.js": 8792,
+    "client/package.json": 130
+  },
   "externals": {}
 }
