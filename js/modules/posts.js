@@ -576,6 +576,7 @@ export async function renderPost(post, author, options = {}) {
         onReportClick,
         hideGroupIndicator = false,
         forceDetailedDate = false,
+        readOnly = false,
     } = options;
 
     const baseAuthor = author || post.author || post.user;
@@ -592,7 +593,7 @@ export async function renderPost(post, author, options = {}) {
             const deletedPostWrapper = document.createElement('div');
             deletedPostWrapper.className = 'post nui-card';
             deletedPostWrapper.dataset.nui = 'card';
-            deletedPostWrapper.dataset.postId = post.id;
+            if (!readOnly) deletedPostWrapper.dataset.postId = post.id;
 
             const deletedPostMain = document.createElement('div');
             deletedPostMain.className = 'post-main';
@@ -618,8 +619,10 @@ export async function renderPost(post, author, options = {}) {
         });
         if (!postEl) return null;
 
-        postEl.dataset.postId = post.id;
-        postEl.dataset.actionTargetId = originalPost.id;
+        if (!readOnly) {
+            postEl.dataset.postId = post.id;
+            postEl.dataset.actionTargetId = originalPost.id;
+        }
 
         const repostedPostMain = postEl.querySelector('.post-main');
         if (repostedPostMain) {
@@ -636,6 +639,7 @@ export async function renderPost(post, author, options = {}) {
 
                 if (
                     getCurrentUser() &&
+                    !readOnly &&
                     !isNested &&
                     (Number(getCurrentUser().id) === Number(post.userid) || getCurrentUser().admin)
                 ) {
@@ -680,8 +684,10 @@ export async function renderPost(post, author, options = {}) {
     const postEl = document.createElement('div');
     postEl.className = 'post nui-card';
     postEl.dataset.nui = 'card';
-    postEl.dataset.postId = post.id;
-    postEl.dataset.actionTargetId = post.id;
+    if (!readOnly) {
+        postEl.dataset.postId = post.id;
+        postEl.dataset.actionTargetId = post.id;
+    }
     postEl._nyaitterPost = post;
     postEl._displayAuthor = displayAuthor;
 
@@ -831,7 +837,7 @@ export async function renderPost(post, author, options = {}) {
         postHeader.appendChild(indicator);
     }
 
-    if (getCurrentUser()) {
+    if (getCurrentUser() && !readOnly) {
         const currentUser = getCurrentUser();
         const isPostOwner = Number(currentUser.id) === Number(post.userid || post.userId);
         const postGroupId = post.groupId ?? post.group_id ?? null;
@@ -1034,6 +1040,9 @@ export async function renderPost(post, author, options = {}) {
             const itemDiv = document.createElement('div');
             itemDiv.className = 'attachment-item';
             renderPostPoll(itemDiv, attachment.poll, post, attachment);
+            if (readOnly) {
+                itemDiv.querySelectorAll('button, input, select, textarea').forEach((control) => { control.disabled = true; });
+            }
             return itemDiv;
         }
         const publicURL = getSafeHttpUrl(globalThis.NyaitterClientConfig.userFileUrl(attachment.key));
@@ -1193,7 +1202,7 @@ export async function renderPost(post, author, options = {}) {
         postBody.appendChild(attachmentsContainer);
     }
 
-    renderCommunityNoteCard(post, postBody);
+    if (!readOnly) renderCommunityNoteCard(post, postBody);
 
     if ((post.repost_to || post.reposted_post) && post.content && quoteDepth < 2) {
         const nestedContainer = document.createElement('div');
@@ -1216,7 +1225,7 @@ export async function renderPost(post, author, options = {}) {
         postBody.appendChild(nestedContainer);
     }
 
-    setupPostTranslation(post, postBody, userCache);
+    if (!readOnly) setupPostTranslation(post, postBody, userCache);
     postMain.appendChild(postBody);
 
     if (!isNested) {
@@ -1301,6 +1310,10 @@ export async function renderPost(post, author, options = {}) {
                 actionsDiv.append(replyAction.wrap, likeAction.wrap, starAction.wrap, repostAction.wrap);
             } else {
                 actionsDiv.append(replyAction.wrap, repostAction.wrap, likeAction.wrap, impressionAction.wrap, starAction.wrap);
+            }
+
+            if (readOnly) {
+                actionsDiv.querySelectorAll('button').forEach((button) => { button.disabled = true; });
             }
 
             (async () => {

@@ -136,6 +136,22 @@ export function getSavedScrollPositions() {
     }
 }
 
+// 保存件数の上限は全ての書き込み経路で同じ。古いものから落とす。
+function writeSavedScrollPositions(positions) {
+    while (positions.size > MAX_SAVED_SCROLL_POSITIONS) {
+        const oldest = positions.keys().next().value;
+        if (oldest === undefined) break;
+        positions.delete(oldest);
+        savedScrollMemory.delete(oldest);
+    }
+    try {
+        sessionStorage.setItem(
+            SCROLL_STORAGE_KEY,
+            JSON.stringify(Object.fromEntries(positions)),
+        );
+    } catch (_) {}
+}
+
 export function getSavedScrollTargetY(routeKey = getScrollRouteKey()) {
     const positions = getSavedScrollPositions();
     const value = Number(positions.get(routeKey));
@@ -155,12 +171,7 @@ export function saveElementScrollPosition(element, key) {
         positions.set(routeKey, currentY);
         savedScrollMemory.set(routeKey, currentY);
     }
-    try {
-        sessionStorage.setItem(
-            SCROLL_STORAGE_KEY,
-            JSON.stringify(Object.fromEntries(positions)),
-        );
-    } catch (_) {}
+    writeSavedScrollPositions(positions);
 }
 
 export function restoreElementScrollPosition(element, key) {
@@ -211,12 +222,7 @@ export function clearSavedScrollPosition(routeKey = getScrollRouteKey()) {
     if (!positions.has(routeKey)) return;
     positions.delete(routeKey);
     savedScrollMemory.delete(routeKey);
-    try {
-        sessionStorage.setItem(
-            SCROLL_STORAGE_KEY,
-            JSON.stringify(Object.fromEntries(positions)),
-        );
-    } catch (_) {}
+    writeSavedScrollPositions(positions);
 }
 
 export function saveScrollPosition(targetRouteKey = null) {
@@ -234,19 +240,7 @@ export function saveScrollPosition(targetRouteKey = null) {
         savedScrollMemory.set(routeKey, currentY);
     }
 
-    while (positions.size > MAX_SAVED_SCROLL_POSITIONS) {
-        const oldest = positions.keys().next().value;
-        if (oldest === undefined) break;
-        positions.delete(oldest);
-        savedScrollMemory.delete(oldest);
-    }
-
-    try {
-        sessionStorage.setItem(
-            SCROLL_STORAGE_KEY,
-            JSON.stringify(Object.fromEntries(positions)),
-        );
-    } catch (_) {}
+    writeSavedScrollPositions(positions);
 }
 
 export function scheduleScrollPositionSave() {
@@ -284,12 +278,7 @@ export function setSavedScrollPosition(routeKey = getScrollRouteKey(), positionY
     const positions = getSavedScrollPositions();
     positions.set(routeKey, targetY);
     savedScrollMemory.set(routeKey, targetY);
-    try {
-        sessionStorage.setItem(
-            SCROLL_STORAGE_KEY,
-            JSON.stringify(Object.fromEntries(positions)),
-        );
-    } catch (_) {}
+    writeSavedScrollPositions(positions);
 }
 
 let scrollRestoreVersion = 0;
@@ -314,12 +303,7 @@ export function restoreScrollPosition(targetRouteKey = null) {
             // SSに値がないときは0にセットして保存
             positions.set(routeKey, 0);
             savedScrollMemory.set(routeKey, 0);
-            try {
-                sessionStorage.setItem(
-                    SCROLL_STORAGE_KEY,
-                    JSON.stringify(Object.fromEntries(positions)),
-                );
-            } catch (_) {}
+            writeSavedScrollPositions(positions);
         }
         scrollRestoreInProgress = false;
         window.scrollTo({ top: 0, left: 0, behavior: 'instant' });

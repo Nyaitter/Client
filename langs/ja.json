@@ -1854,6 +1854,7 @@
   "hub.form.submit": "投稿する",
   "hub.form.summary": "概要",
   "hub.form.theme_title": "テーマの投稿",
+  "hub.pocket_save_failed": "Pocketを保存できませんでした",
   "hub.picker_remove": "Pickerから削除",
   "hub.picker_remove_confirm": "Pickerから削除しますか？",
   "hub.report": "報告",
@@ -1928,5 +1929,6 @@
   "login.atten.instruction": "AttenのIDを入力してください。",
   "login.atten.id": "Atten ID",
   "login.atten.id_required": "AttenのIDを入力してください。",
-  "login.atten.step2": "AttenのDMに届いた認証コードを入力してください。"
+  "login.atten.step2": "AttenのDMに届いた認証コードを入力してください。",
+  "login.atten.open": "Attenを開く"
 }

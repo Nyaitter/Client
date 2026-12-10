@@ -1285,6 +1285,10 @@ export async function showSettingsScreen(
                 unlinkBtn.type = 'button';
                 unlinkBtn.className = 'settings-session-revoke-button nui-button-danger';
                 unlinkBtn.textContent = t('settings.providers.unlink');
+                const creatorCount = linkedProviders.filter((p) => p.canCreateAccount).length;
+                if (linkedInfo?.canCreateAccount && creatorCount <= 1) {
+                    unlinkBtn.disabled = true;
+                }
                 unlinkBtn.addEventListener('click', async () => {
                     if (linkedProviders.length <= 1) {
                         return showAppAlert(t('settings.providers.last_method'));

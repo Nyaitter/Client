@@ -141,7 +141,6 @@
     box-sizing: border-box;
     background: color-mix(in srgb, #111827 58%, transparent);
     backdrop-filter: blur(5px);
-    overscroll-behavior: contain;
 }
 
 .login-modal-content {
@@ -918,6 +917,11 @@
 
 .moderation-review-section--actions {
     border-color: color-mix(in srgb, var(--primary-color) 35%, var(--border-color));
+}
+
+.moderation-reported-post .post {
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
 }
 
 .moderation-content-evidence {

@@ -488,6 +488,16 @@
     position: relative;
 }
 
+/* モーダル上のスクロールは背後の画面へ伝えない */
+.modal-overlay {
+    overscroll-behavior: contain;
+}
+
+html:has(.modal-overlay:not(.hidden)),
+body:has(.modal-overlay:not(.hidden)) {
+    overflow: hidden;
+}
+
 /* 編集モーダルは画面内に収め、本文エリアだけをスクロールさせる */
 #edit-post-modal .modal-content {
     display: flex;

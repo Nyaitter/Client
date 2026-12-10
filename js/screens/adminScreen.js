@@ -28,6 +28,7 @@ import {
 } from './admin/view.js';
 import { showScreenCompat } from '../screenManager.js';
 import { trackModalOpen, trackModalClose } from '../modules/modalHistory.js';
+import { renderPost } from '../modules/posts.js';
 
 export function formatModerationDate(value) {
     if (!value) return t('settings.common.unknown_date');
@@ -48,6 +49,28 @@ export function moderationEvidenceText(value) {
     } catch (_) {
         return t('admin.cannot_display');
     }
+}
+
+
+// 旧い報告のスナップショットでも通常のポスト描画へ渡せる形に揃える。
+function reportedPostForRender(snapshot) {
+    const post = snapshot?.post;
+    if (!post || typeof post !== 'object') return null;
+    const author = post.author || post.user || snapshot.subjectUser || null;
+    let attachments = post.attachments;
+    if (typeof attachments === 'string') {
+        try { attachments = JSON.parse(attachments); } catch (_) { attachments = []; }
+    }
+    return {
+        ...post,
+        userid: post.userid ?? post.userId ?? author?.id,
+        userId: post.userId ?? post.userid ?? author?.id,
+        created_at: post.created_at ?? post.createdAt ?? null,
+        group_id: post.group_id ?? post.groupId ?? null,
+        attachments: Array.isArray(attachments) ? attachments : [],
+        author,
+        user: author,
+    };
 }
 
 export function renderModerationSubject(user) {
@@ -578,7 +601,7 @@ export async function showAdminReportDetailScreen(reportId, showScreenFn = null)
 
         const evidence =
             isPost
-                ? `<div class="moderation-review-section nui-section" data-nui="section"><h3 class="nui-section-title">${t('admin.reported_post')}</h3>${renderModerationSubject(snapshot.subjectUser)}<div class="moderation-content-evidence">${moderationEvidenceText(snapshot.post?.content || '')}</div></div>`
+                ? `<div class="moderation-review-section nui-section" data-nui="section"><h3 class="nui-section-title">${t('admin.reported_post')}</h3><div class="moderation-reported-post" id="moderation-reported-post"></div></div>`
                 : report.target_kind === 'dm_message'
                   ? `<div class="moderation-review-section nui-section" data-nui="section"><h3 class="nui-section-title">${t('admin.reported_dm_message')}</h3>${renderModerationSubject(snapshot.subjectUser)}<div class="moderation-content-evidence">${moderationEvidenceText(snapshot.message?.content || t('admin.no_content_recorded'))}</div><div class="moderation-content-evidence">${dmEvidence}</div></div>`
                   : report.target_kind === 'dm'
@@ -622,6 +645,19 @@ export async function showAdminReportDetailScreen(reportId, showScreenFn = null)
                     </form>
                 </section>`}
             </div>`;
+
+        if (isPost) {
+            const host = document.getElementById('moderation-reported-post');
+            const reportedPost = reportedPostForRender(snapshot);
+            const postElement = reportedPost
+                ? await renderPost(reportedPost, reportedPost.author, { readOnly: true }).catch(() => null)
+                : null;
+            if (host && postElement) {
+                host.replaceChildren(postElement);
+            } else if (host) {
+                host.innerHTML = `${renderModerationSubject(snapshot.subjectUser)}<div class="moderation-content-evidence">${moderationEvidenceText(snapshot.post?.content || '')}</div>`;
+            }
+        }
 
         const form = document.getElementById('moderation-resolution-form');
         form?.addEventListener('submit', async (event) => {
