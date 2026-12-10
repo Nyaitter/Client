@@ -602,7 +602,12 @@
     box-sizing: border-box;
 }
 
-/* スレッドのつながりはインデントではなくアバター間の縦線で示す */
+/* スレッドのつながりはインデントではなくアバター間の縦線で示す。
+   返信リストに隙間があるとカード間で線が切れるため、詳細画面では詰める。 */
+#post-detail-content .nui-list {
+    gap: 0;
+}
+
 #post-detail-content .post.thread-line-up,
 #post-detail-content .post.thread-line-down {
     position: relative;
