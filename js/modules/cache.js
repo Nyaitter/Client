@@ -393,11 +393,17 @@ export function isPinnedPost(pinId, postId) {
 const handleIdIndex = new Map();
 
 function indexCachedUserHandle(cachedUser, previousHandleId) {
+    const handle = String(cachedUser.handle_id || '').trim().toLowerCase();
+    if (previousHandleId === cachedUser.handle_id) {
+        if (handle && handleIdIndex.get(handle) !== cachedUser.id) {
+            handleIdIndex.set(handle, cachedUser.id);
+        }
+        return;
+    }
     const previous = String(previousHandleId || '').trim().toLowerCase();
     if (previous && handleIdIndex.get(previous) === cachedUser.id) {
         handleIdIndex.delete(previous);
     }
-    const handle = String(cachedUser.handle_id || '').trim().toLowerCase();
     if (handle) handleIdIndex.set(handle, cachedUser.id);
 }
 
