@@ -13,7 +13,9 @@ const configReady = self.NyaitterClientConfig.ready.then(() => {
 const NAP_CDN_BASE = 'https://cdn.nyaitter.jp';
 
 let nyaitterJsPinPromise = null;
-async function declarationUrl() {
+// SDK の固定は、記録された版の nap.json からだけ読む。版に依らない
+// 場所の nap.json を読むと、別版の固定が混ざり得る。
+async function loadDeclaration() {
   try {
     await Promise.race([
       self.NyaitterClientConfig?.ready,
@@ -21,15 +23,28 @@ async function declarationUrl() {
     ]);
     const source = String(self.NyaitterClientConfig?.clientNap || '').trim().toLowerCase();
     const recorded = await readRecordedVersionId();
-    if (source && recorded) return `${NAP_CDN_BASE}/${source}/${recorded}/nap.json`;
-  } catch (_) {}
-  return './nap.json';
+    if (!recorded) return null;
+    const keys = await caches.keys();
+    const exactName = source ? `nap-page:${source}:${recorded}` : '';
+    const cacheName = keys.includes(exactName)
+      ? exactName
+      : keys.find((key) => key.startsWith('nap-page:') && key.endsWith(`:${recorded}`));
+    if (cacheName) {
+      const cache = await caches.open(cacheName);
+      const stored = await cache.match('nap.json');
+      if (stored) return stored.json().catch(() => null);
+    }
+    if (!source) return null;
+    const response = await fetch(`${NAP_CDN_BASE}/${source}/${recorded}/nap.json`).catch(() => null);
+    return response && response.ok ? response.json().catch(() => null) : null;
+  } catch (_) {
+    return null;
+  }
 }
 
 function loadNyaitterJsPin() {
   if (!nyaitterJsPinPromise) {
-    nyaitterJsPinPromise = declarationUrl().then((url) => fetch(url))
-      .then((res) => (res.ok ? res.json() : null))
+    nyaitterJsPinPromise = loadDeclaration()
       .then((data) => {
         const entry = (data?.composition || []).find(
           (item) => item && typeof item === 'object' && item.name === 'nyaitter/nyaitter.js' && item.version,
@@ -411,14 +426,6 @@ async function matchNapVersionResponse(url, isNavigate) {
     let relative = url.pathname.startsWith(scopePath) ? url.pathname.slice(scopePath.length) : '';
     if (isNavigate || relative === '') relative = 'index.html';
     const member = MEMBER_PATH_PATTERN.exec(relative);
-    if (member) {
-      const memberCacheName = keys.find((key) => key.startsWith(`nap-page:${member[1]}:`));
-      if (memberCacheName) {
-        const memberCache = await caches.open(memberCacheName);
-        const memberResponse = await memberCache.match(member[2]);
-        if (memberResponse) return memberResponse;
-      }
-    }
     let source = '';
     try {
       // 設定の解決が遅い回線で終わらなくても、キャッシュから返せる応答を止めない。
@@ -477,8 +484,9 @@ async function matchNapVersionResponse(url, isNavigate) {
     }
     if (!targetName) return null;
     const cache = await caches.open(targetName);
-    // nap.json は版マニフェストに含まれない。版に依らないキャッシュから返すと
-    // 別版の構成固定が混ざるため、対象版のものを CDN から取得して版キャッシュへ入れる。
+    // nap.json は版のファイルとして格納される。格納に無い古い版では、
+    // 対象版のものを CDN から取得して版キャッシュへ入れる。
+    // 版に依らないキャッシュからは決して返さない。
     if (relative === 'nap.json') {
       const stored = await cache.match('nap.json');
       if (stored) return stored;
@@ -497,6 +505,16 @@ async function matchNapVersionResponse(url, isNavigate) {
     if (response) {
       if (targetId && targetId !== recorded) await recordVersionId(targetId);
       return response;
+    }
+    // 版に埋め込まれていない外部の構成員だけ、構成員自身の版キャッシュから返す。
+    // 埋め込み済みの構成員は上の対象版キャッシュが正であり、こちらへは来ない。
+    if (member) {
+      const memberCacheName = keys.find((key) => key.startsWith(`nap-page:${member[1]}:`));
+      if (memberCacheName) {
+        const memberCache = await caches.open(memberCacheName);
+        const memberResponse = await memberCache.match(member[2]);
+        if (memberResponse) return memberResponse;
+      }
     }
     // 対象版のキャッシュに無いファイルは、対象版のものを CDN から取得して補う。
     if (!source || !targetId) return null;
@@ -529,8 +547,15 @@ self.addEventListener('fetch', (event) => {
   if (request.mode === 'navigate' || isStaticAsset || isMemberAsset) {
     const cacheKey = request.mode === 'navigate' ? INDEX_CACHE_KEY : request;
     event.respondWith(
-      matchNapVersionResponse(url, request.mode === 'navigate').then((napResponse) => {
+      matchNapVersionResponse(url, request.mode === 'navigate').then(async (napResponse) => {
         if (napResponse) return napResponse;
+        // 記録された版があるとき、コードと設定はその版のものだけを返す。
+        // 版の外のキャッシュや配信元で補うと、別版のコードが混ざる。
+        const isCodeAsset = request.mode === 'navigate' || isMemberAsset
+          || /\.(?:html|css|js|mjs|json|webmanifest)$/i.test(url.pathname);
+        if (isCodeAsset && await readRecordedVersionId()) {
+          return new Response('Network unavailable', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+        }
         // nap.json は版ごとの構成固定なので、版に依らないキャッシュでは扱わない。
         if (relativePath === 'nap.json') {
           return fetch(request).catch(() =>
