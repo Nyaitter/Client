@@ -27,9 +27,7 @@
     ];
 
     const RELOAD_GUARD_KEY = 'nyaitter-client-boot-reloaded';
-    const RECOVERY_GUARD_KEY = 'nyaitter-composition-recovered';
-    const ASSET_CACHE_NAME = 'nyaitter-client';
-    const DECLARATION_TIMEOUT_MS = 2000;
+    const SW_UPDATE_TIMEOUT_MS = 2000;
     const ALWAYS_LATEST_KEY = 'nyaitter-always-latest';
     const LATEST_FORMAL_KEY = 'nyaitter-latest-formal-version';
     const CURRENT_VERSION_KEY = 'nyaitter-current-version';
@@ -37,7 +35,6 @@
     const VERSION_RECORD_KEY = 'https://version.record/current';
     const SW_READY_TIMEOUT_MS = 10000;
     const VERSION_CHECK_TIMEOUT_MS = 4000;
-    const NAP_CDN_BASE = 'https://cdn.nyaitter.jp';
 
     // 時間内に終わらなければ null を返す。保存済みの版で起動する判断に使う。
     function raceWithTimeout(promise, ms) {
@@ -47,57 +44,11 @@
         ]);
     }
 
-    function parseCompositionPins(data) {
-        const pins = {};
-        for (const entry of data?.composition || []) {
-            if (entry && typeof entry === 'object' && entry.name && entry.version) {
-                pins[String(entry.name)] = String(entry.version);
-            }
-        }
-        return pins;
-    }
-
-    async function fetchCompositionPins(url) {
-        try {
-            const response = await fetch(url);
-            return response.ok ? parseCompositionPins(await response.json()) : null;
-        } catch (_) {
-            return null;
-        }
-    }
-
-    function sameCompositionPins(a, b) {
-        const keys = Object.keys(a);
-        return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key]);
-    }
-
-    // 配信された構成が記録された版の構成と食い違うかどうか。
-    // 食い違う場合は古いキャッシュが混ざっている。
-    let compositionState = null;
-    let compositionPinsPromise = null;
-    function loadCompositionPins() {
-        if (!compositionPinsPromise) {
-            compositionPinsPromise = (async () => {
-                const versionId = await readRecordedVersionId();
-                const source = String(config.clientNap || '').trim().toLowerCase();
-                const declarationUrl = versionId && source
-                    ? `${NAP_CDN_BASE}/${source}/${versionId}/nap.json`
-                    : null;
-                const [served, declared] = await Promise.all([
-                    fetchCompositionPins(new URL('nap.json', pageBaseUrl).href),
-                    declarationUrl
-                        ? raceWithTimeout(fetchCompositionPins(declarationUrl), DECLARATION_TIMEOUT_MS)
-                        : null,
-                ]);
-                compositionState = {
-                    stale: !!(served && declared && !sameCompositionPins(served, declared)),
-                    versionId: versionId || '',
-                };
-                // 版の構成が取れた場合はそちらを使う。取れない場合は配信された構成で起動する。
-                return declared || served || {};
-            })();
-        }
-        return compositionPinsPromise;
+    // 構成員は版の中に埋め込まれている。版の外から固定を引いて
+    // 取得すると、版のコードと別の版のライブラリが組み合わさり得るため、
+    // 常にこの版の中の実物を指す。
+    function memberUrl(ref, path) {
+        return new URL(`nap_modules/${ref}/${path}`, pageBaseUrl).href;
     }
 
     // Service Worker の更新を確認する。新しい sw.js があれば取り込む。
@@ -107,44 +58,19 @@
             const registration = await raceWithTimeout(
                 navigator.serviceWorker.register(new URL('sw.js', pageBaseUrl).href, { scope: pageBaseUrl })
                     .catch(() => null),
-                DECLARATION_TIMEOUT_MS,
+                SW_UPDATE_TIMEOUT_MS,
             );
             if (registration?.update) {
-                await raceWithTimeout(registration.update().catch(() => null), DECLARATION_TIMEOUT_MS);
+                await raceWithTimeout(registration.update().catch(() => null), SW_UPDATE_TIMEOUT_MS);
             }
         } catch (_) {}
-    }
-
-    // 古いキャッシュが混ざっている場合は、版に依らないキャッシュを捨てて
-    // 読み直す。同じ版で繰り返さないよう印を付ける。
-    async function recoverStaleComposition() {
-        if (!compositionState?.stale) return false;
-        if (guardGet(RECOVERY_GUARD_KEY) === compositionState.versionId) return false;
-        guardSet(RECOVERY_GUARD_KEY, compositionState.versionId);
-        try {
-            await caches.delete(ASSET_CACHE_NAME);
-        } catch (_) {}
-        await requestServiceWorkerUpdate();
-        return true;
-    }
-
-    async function libraryUrls(name, path) {
-        const pins = await loadCompositionPins();
-        if (!pins[name]) return [];
-        return [`${NAP_CDN_BASE}/${name}/${pins[name]}/${path}`];
     }
 
     async function loadNyaitterJs() {
-        const urls = await libraryUrls('nyaitter/nyaitter.js', 'dist/nyaitter.js');
-        for (const url of urls) {
-            try {
-                await loadScript(url);
-            } catch (_) {
-                continue;
-            }
-            if (globalThis.Nyaitter?.NyaitterClient) return;
+        await loadScript(memberUrl('nyaitter/nyaitter.js', 'dist/nyaitter.js'));
+        if (!globalThis.Nyaitter?.NyaitterClient) {
+            throw new Error(lt('bootstrap.no_url'));
         }
-        throw new Error(lt('bootstrap.no_url'));
     }
 
     async function importFirst(urls) {
@@ -201,9 +127,9 @@
 
     // CSS は実際に読み込めた JS と同じ配布元/版から選ぶ。CSS失敗はアプリ起動を妨げない。
     async function loadNyaitterUi() {
-        const scriptUrls = await libraryUrls('nyaitter/nyaitterui', 'dist/nyaitter-ui.js');
-        return loadFirst(scriptUrls)
-            .then((scriptUrl) => loadStylesheet(getNyaitterUiCssUrls([scriptUrl])[0]))
+        const scriptUrl = memberUrl('nyaitter/nyaitterui', 'dist/nyaitter-ui.js');
+        return loadFirst([scriptUrl])
+            .then((loadedUrl) => loadStylesheet(getNyaitterUiCssUrls([loadedUrl])[0]))
             .catch((error) => {
                 console.warn('[nyaitter-ui]', error.message);
             });
@@ -211,12 +137,10 @@
 
     // CSS失敗はアプリ起動を妨げない。
     async function loadNyarkdownCss() {
-        const urls = await libraryUrls('nyaitter/nyarkdown', 'dist/nyarkdown.css');
-        if (!urls.length) return;
         return new Promise((resolve) => {
             const link = document.createElement('link');
             link.rel = 'stylesheet';
-            link.href = urls[0];
+            link.href = memberUrl('nyaitter/nyarkdown', 'dist/nyarkdown.css');
             link.onload = () => resolve();
             link.onerror = () => {
                 link.remove();
@@ -437,7 +361,7 @@
         if (typeof caches === 'undefined') return 'failed';
         let page;
         try {
-            const mod = await importFirst(await libraryUrls('nyaitter/nap', 'client/nap-page.js'));
+            const mod = await importFirst([memberUrl('nyaitter/nap', 'client/nap-page.js')]);
             page = mod.createNapPage({ source });
             await mod.ensurePersistentStorage?.();
         } catch (_) {
@@ -550,10 +474,6 @@
         .then(() => ensureStoredVersion())
         .then(async (mode) => {
             if (mode === 'fetched' || mode === 'reloading') {
-                window.location.reload();
-                return new Promise(() => {});
-            }
-            if (await recoverStaleComposition()) {
                 window.location.reload();
                 return new Promise(() => {});
             }

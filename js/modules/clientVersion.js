@@ -293,12 +293,6 @@ async function switchToVersion(entry) {
         await recordCurrentVersionId(version.versionId);
         writeCurrentVersionMirror(version.versionId);
         writeSelectedVersionCode(entry.code || '');
-        // 版に依らないキャッシュに前の版の構成固定が残ると、切り替え後の
-        // 起動で古いライブラリが組み合わさるため、ここで捨てる。
-        try {
-            const assetCache = await caches.open('nyaitter-client');
-            await assetCache.delete(new URL('../../nap.json', import.meta.url).href);
-        } catch (_) {}
         try {
             const registration = await navigator.serviceWorker?.getRegistration();
             if (registration?.update) {

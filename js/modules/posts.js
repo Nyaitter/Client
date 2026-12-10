@@ -1968,6 +1968,10 @@ function closePostReplyControlMenu(container) {
 function bindPostReplyControlMenuOutsideHandler(container) {
     if (!container || container._postReplyControlMenuOutsideHandler) return;
     const handler = (event) => {
+        if (!container.isConnected) {
+            closePostReplyControlMenu(container);
+            return;
+        }
         const menu = container.querySelector('.post-reply-control-menu');
         const button = container.querySelector('.post-reply-control-button');
         if (!menu || menu.classList.contains('hidden') || menu.contains(event.target) || button?.contains(event.target)) return;
@@ -2004,6 +2008,10 @@ function closePostMaskMenu(container) {
 function bindPostMaskMenuOutsideHandler(container) {
     if (!container || container._postMaskMenuOutsideHandler) return;
     const handler = (event) => {
+        if (!container.isConnected) {
+            closePostMaskMenu(container);
+            return;
+        }
         const menu = container.querySelector('.post-mask-menu');
         const button = container.querySelector('.post-mask-button');
         if (!menu || menu.classList.contains('hidden') || menu.contains(event.target) || button?.contains(event.target)) return;
@@ -2073,6 +2081,10 @@ function closePostGroupMenu(container) {
 function bindPostGroupMenuOutsideHandler(container) {
     if (!container || container._postGroupMenuOutsideHandler) return;
     const handler = (event) => {
+        if (!container.isConnected) {
+            closePostGroupMenu(container);
+            return;
+        }
         const menu = container.querySelector('.post-group-menu');
         const button = container.querySelector('.post-group-button');
         if (!menu || menu.classList.contains('hidden') || menu.contains(event.target) || button?.contains(event.target)) return;
