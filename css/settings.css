@@ -65,12 +65,6 @@
 .settings-redesigned #settings-form.settings-detail { border: 0; box-shadow: none; background: transparent; min-width: 0; }
 .settings-redesigned .settings-detail-heading { background: transparent; padding: 0 0 22px; }
 .settings-redesigned .settings-detail-heading h3 { font-size: 1.45rem; letter-spacing: -.035em; margin: 0 0 8px; }
-.settings-redesigned .settings-group-description { line-height: 1.7; color: var(--secondary-text-color); font-size: .85rem; margin: 0; }
-.settings-save-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 14px; font-size: .75rem; color: var(--secondary-text-color); }
-.settings-save-bar[hidden] { display: none; }
-#settings-save-retry[hidden] { display: none !important; }
-#settings-save-status[data-state="saved"] { color: var(--primary-color); }
-#settings-save-status[data-state="error"] { color: var(--error-color, #c73535); }
 .settings-redesigned .settings-group-panel { padding: 0; gap: 16px; }
 .settings-redesigned .settings-group-panel:not([hidden]) { display: grid; grid-auto-rows: min-content; }
 .settings-danger-details { margin-top: 20px; border-top: 1px solid var(--border-color); padding-top: 16px; }
