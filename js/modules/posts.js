@@ -181,7 +181,6 @@ import {
     formatScheduledTimestamp,
     configureAttachmentImage,
     appendUrlCard,
-    compressImage,
     showLoading,
     showAppAlert,
     downloadUserFile,
@@ -3774,10 +3773,14 @@ export async function handleFileSelection(event, container) {
 
     const files = Array.from(event.target.files);
     const compressedFiles = [];
+    let compressImage = null;
+    try {
+        ({ compressImage } = await import('../utils/imageFile.js'));
+    } catch (_) {}
 
     for (const file of files) {
         try {
-            const compressed = await compressImage(file);
+            const compressed = compressImage ? await compressImage(file) : file;
             compressedFiles.push(compressed);
         } catch (error) {
             console.error('ファイル処理エラー:', error);
