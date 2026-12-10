@@ -2,7 +2,7 @@ import { DOM, openImageModal } from '../dom.js';
 import { t, getLanguage } from './i18n.js';
 import { autoTranslateEnabled, languageDisplayName, sameLanguage, translateText, whenVisible } from './translate.js';
 import { registerRankAvatar } from './rankAvatarIntegration.js';
-import { ICONS, decorateMenuButtons } from '../icons.js';
+import { ICONS, createIconElement, decorateMenuButtons } from '../icons.js';
 import {
     getCurrentUser,
     getCurrentTimelineTab,
@@ -395,6 +395,8 @@ const handleFetchInFlight = new Map();
 const userIdFetchInFlight = new Map();
 const unresolvedMentionUntil = new Map();
 const UNRESOLVED_MENTION_TTL_MS = 60000;
+let unresolvedCleanupAtSize = 1000;
+let unresolvedCleanupAtTime = 0;
 
 function isMentionUnresolved(key) {
     const until = unresolvedMentionUntil.get(key);
@@ -405,11 +407,16 @@ function isMentionUnresolved(key) {
 }
 
 function markMentionUnresolved(key) {
-    if (unresolvedMentionUntil.size > 1000) {
+    // 控えが多い間は登録のたびに全件を走査しない。件数が増えたときか、
+    // 前回の掃除から時間が経ったときだけ期限切れを掃除する。
+    if (unresolvedMentionUntil.size >= unresolvedCleanupAtSize
+        || (unresolvedMentionUntil.size > 1000 && Date.now() - unresolvedCleanupAtTime > UNRESOLVED_MENTION_TTL_MS)) {
         const now = Date.now();
+        unresolvedCleanupAtTime = now;
         for (const [entryKey, until] of unresolvedMentionUntil) {
             if (until <= now) unresolvedMentionUntil.delete(entryKey);
         }
+        unresolvedCleanupAtSize = Math.max(1000, unresolvedMentionUntil.size + 1000);
     }
     unresolvedMentionUntil.set(key, Date.now() + UNRESOLVED_MENTION_TTL_MS);
 }
@@ -665,7 +672,6 @@ export async function renderPost(post, author, options = {}) {
         isNested = false,
         isDirectReply = false,
         userCache = new Map(),
-        metricsPromise,
         isPinned = false,
         clampHeight = false,
         quoteDepth = 0,
@@ -696,7 +702,7 @@ export async function renderPost(post, author, options = {}) {
 
             const repostIndicator = document.createElement('div');
             repostIndicator.className = 'repost-indicator nui-help-text';
-            repostIndicator.innerHTML = `${ICONS.repost} <a href="#profile/${authorOfRepost.id}">${getEmoji(escapeHTML(authorOfRepost.name))}</a><span>${t('post.reposted_by_suffix')}</span>`;
+            repostIndicator.innerHTML = `${ICONS.repost} <a href="#profile/${encodeURIComponent(authorOfRepost.id)}">${getEmoji(escapeHTML(authorOfRepost.name))}</a><span>${t('post.reposted_by_suffix')}</span>`;
             deletedPostMain.appendChild(repostIndicator);
 
             const deletedContainer = document.createElement('div');
@@ -711,7 +717,6 @@ export async function renderPost(post, author, options = {}) {
         const postEl = await renderPost(originalPost, originalPost.author, {
             ...options,
             isNested: false,
-            metricsPromise,
         });
         if (!postEl) return null;
 
@@ -724,7 +729,7 @@ export async function renderPost(post, author, options = {}) {
         if (repostedPostMain) {
             const repostIndicator = document.createElement('div');
             repostIndicator.className = 'repost-indicator nui-help-text';
-            repostIndicator.innerHTML = `${ICONS.repost} <a href="#profile/${authorOfRepost.id}">${getEmoji(escapeHTML(authorOfRepost.name))}</a><span>${t('post.reposted_by_suffix')}</span>`;
+            repostIndicator.innerHTML = `${ICONS.repost} <a href="#profile/${encodeURIComponent(authorOfRepost.id)}">${getEmoji(escapeHTML(authorOfRepost.name))}</a><span>${t('post.reposted_by_suffix')}</span>`;
             repostedPostMain.prepend(repostIndicator);
 
             const postHeader = repostedPostMain.querySelector('.post-header');
@@ -745,7 +750,7 @@ export async function renderPost(post, author, options = {}) {
                     menuBtn.className = 'post-menu-btn';
                     menuBtn.title = t('post.menu');
                     menuBtn.setAttribute('aria-label', t('post.menu'));
-                    menuBtn.innerHTML = ICONS.more;
+                    menuBtn.appendChild(createIconElement('more'));
                     const menu = document.createElement('div');
                     menu.className = 'post-menu';
                     let repostMenuBuilt = false;
@@ -810,12 +815,12 @@ export async function renderPost(post, author, options = {}) {
         if (post.reply_to_post && post.reply_to_post.author) {
             const replyDiv = document.createElement('div');
             replyDiv.className = 'replying-to nui-help-text';
-            replyDiv.innerHTML = `<span>${t('post.replying_to_prefix')}</span><a href="#profile/${post.reply_to_post.author.id}">@${getEmoji(escapeHTML(post.reply_to_post.author.name))}</a><span>${t('post.replying_to_suffix')}</span>`;
+            replyDiv.innerHTML = `<span>${t('post.replying_to_prefix')}</span><a href="#profile/${encodeURIComponent(post.reply_to_post.author.id)}">@${getEmoji(escapeHTML(post.reply_to_post.author.name))}</a><span>${t('post.replying_to_suffix')}</span>`;
             postMain.appendChild(replyDiv);
         } else if (post.reply_to_user_id && post.reply_to_user_name) {
             const replyDiv = document.createElement('div');
             replyDiv.className = 'replying-to nui-help-text';
-            replyDiv.innerHTML = `<span>${t('post.replying_to_prefix')}</span><a href="#profile/${post.reply_to_user_id}">@${getEmoji(escapeHTML(post.reply_to_user_name))}</a><span>${t('post.replying_to_suffix')}</span>`;
+            replyDiv.innerHTML = `<span>${t('post.replying_to_prefix')}</span><a href="#profile/${encodeURIComponent(post.reply_to_user_id)}">@${getEmoji(escapeHTML(post.reply_to_user_name))}</a><span>${t('post.replying_to_suffix')}</span>`;
             postMain.appendChild(replyDiv);
         } else if (post.reply_to_post?.unknown) {
             const replyDiv = document.createElement('div');
@@ -905,7 +910,7 @@ export async function renderPost(post, author, options = {}) {
         lockIndicator.className = 'post-lock-indicator';
         lockIndicator.title = t('post.private');
         lockIndicator.setAttribute('aria-label', t('post.private'));
-        lockIndicator.innerHTML = ICONS.lock;
+        lockIndicator.appendChild(createIconElement('lock'));
         postHeader.appendChild(lockIndicator);
     }
 
@@ -947,7 +952,7 @@ export async function renderPost(post, author, options = {}) {
         menuBtn.className = 'post-menu-btn';
         menuBtn.title = t('post.menu');
         menuBtn.setAttribute('aria-label', t('post.menu'));
-        menuBtn.innerHTML = ICONS.more;
+        menuBtn.appendChild(createIconElement('more'));
         const menu = document.createElement('div');
         menu.className = 'post-menu';
         let postMenuBuilt = false;
@@ -1108,7 +1113,6 @@ export async function renderPost(post, author, options = {}) {
         };
         postHeader.appendChild(menuBtn);
         postHeader.appendChild(menu);
-        decorateMenuButtons(menu);
     }
     postMain.appendChild(postHeader);
 
@@ -1117,29 +1121,23 @@ export async function renderPost(post, author, options = {}) {
 
     // 本文中のアタッチメント要素が参照する添付は、本文の位置に表示し、下部には出さない。
     const postAttachments = Array.isArray(post.attachments) ? post.attachments : [];
-    const attachmentsById = new Map(
-        postAttachments.map((attachment) => [String(attachment.id), attachment]),
-    );
-    const referencedAttachIds = new Set(
-        findAttachReferences(post.content || '').filter((id) => attachmentsById.has(id)),
-    );
-    const remainingAttachments = postAttachments.filter(
-        (attachment) => !referencedAttachIds.has(String(attachment.id)),
-    );
-    const allImageUrls = postAttachments
-        .filter((attachment) => attachment.type === 'image')
-        .map((attachment) => getSafeHttpUrl(globalThis.NyaitterClientConfig.userFileUrl(attachment.key)))
-        .filter(Boolean);
+    const attachmentsById = new Map();
+    const allImageUrls = [];
     const imageIndexById = new Map();
-    {
-        let nextImageIndex = 0;
-        for (const attachment of postAttachments) {
-            if (attachment.type !== 'image') continue;
-            if (!getSafeHttpUrl(globalThis.NyaitterClientConfig.userFileUrl(attachment.key))) continue;
-            imageIndexById.set(String(attachment.id), nextImageIndex);
-            nextImageIndex += 1;
-        }
+    for (const attachment of postAttachments) {
+        attachmentsById.set(String(attachment.id), attachment);
+        if (attachment.type !== 'image') continue;
+        const imageUrl = getSafeHttpUrl(globalThis.NyaitterClientConfig.userFileUrl(attachment.key));
+        if (!imageUrl) continue;
+        imageIndexById.set(String(attachment.id), allImageUrls.length);
+        allImageUrls.push(imageUrl);
     }
+    const referencedAttachIds = postAttachments.length > 0
+        ? new Set(findAttachReferences(post.content || '').filter((id) => attachmentsById.has(id)))
+        : new Set();
+    const remainingAttachments = referencedAttachIds.size > 0
+        ? postAttachments.filter((attachment) => !referencedAttachIds.has(String(attachment.id)))
+        : postAttachments;
     const buildPostAttachmentItem = (attachment) => {
         if (attachment.type === 'poll') {
             if (!attachment.poll) return null;
@@ -1206,7 +1204,7 @@ export async function renderPost(post, author, options = {}) {
             revealButton.className = 'attachment-mask-reveal';
             revealButton.title = t('post.mask_title');
             revealButton.setAttribute('aria-label', t('post.mask_title'));
-            revealButton.innerHTML = ICONS.eyeOff;
+            revealButton.appendChild(createIconElement('eyeOff'));
             revealButton.onclick = (e) => {
                 e.stopPropagation();
                 itemDiv.classList.remove('attachment-item-masked');
@@ -1242,12 +1240,14 @@ export async function renderPost(post, author, options = {}) {
                 { allowMarkdown: true, allowContentDecorations: true, allowAnimations: true, renderAttachment: renderInlineAttachment },
             );
         }
-        postContent.querySelectorAll('.markdown-attach-slot').forEach((slot) => {
-            const attachment = attachmentsById.get(slot.dataset.attachId || '');
-            const item = attachment ? buildPostAttachmentItem(attachment) : null;
-            if (item) slot.replaceWith(item);
-            else slot.remove();
-        });
+        if (referencedAttachIds.size > 0) {
+            postContent.querySelectorAll('.markdown-attach-slot').forEach((slot) => {
+                const attachment = attachmentsById.get(slot.dataset.attachId || '');
+                const item = attachment ? buildPostAttachmentItem(attachment) : null;
+                if (item) slot.replaceWith(item);
+                else slot.remove();
+            });
+        }
         connectPostAnimation(postContent);
         postBody.appendChild(postContent);
         if (!post.mask) {
@@ -1265,7 +1265,7 @@ export async function renderPost(post, author, options = {}) {
         const maskReason = typeof post.mask_reason === 'string' ? post.mask_reason.trim() : '';
         const maskIcon = document.createElement('span');
         maskIcon.className = 'post-mask-alert-icon';
-        maskIcon.innerHTML = ICONS.eyeOff;
+        maskIcon.appendChild(createIconElement('eyeOff'));
         const maskText = document.createElement('span');
         maskText.className = 'post-mask-alert-text';
         maskText.textContent = maskReason || t('post.cushion_attached');
@@ -1341,13 +1341,12 @@ export async function renderPost(post, author, options = {}) {
 
         if (actionTargetPost) {
             // ボタンはアイコンだけを持ち、件数はボタンの外の表示専用要素にする。
-            const createAction = (btn, icon) => {
-                btn.innerHTML = icon;
+            const createAction = (btn, iconName) => {
+                btn.appendChild(createIconElement(iconName));
                 const wrap = document.createElement('span');
                 wrap.className = 'post-action';
                 const count = document.createElement('span');
                 count.className = 'post-action-count';
-                count.textContent = '---';
                 wrap.append(btn, count);
                 return { wrap, count };
             };
@@ -1386,30 +1385,30 @@ export async function renderPost(post, author, options = {}) {
                 replyBtn.setAttribute('aria-disabled', 'true');
             }
 
-            const replyAction = createAction(replyBtn, ICONS.reply);
+            const replyAction = createAction(replyBtn, 'reply');
 
             const likeBtn = document.createElement('button');
             likeBtn.className = `like-button nui-button-secondary ${isPostReactionActive(actionTargetPost, 'liked_by_me', 'like') ? 'liked' : ''}`;
             likeBtn.setAttribute('aria-label', t('nav.likes'));
-            const likeAction = createAction(likeBtn, ICONS.likes);
+            const likeAction = createAction(likeBtn, 'likes');
 
             const starBtn = document.createElement('button');
             starBtn.className = `star-button nui-button-secondary ${isPostReactionActive(actionTargetPost, 'starred_by_me', 'star') ? 'starred' : ''}`;
             starBtn.setAttribute('aria-label', t('nav.stars'));
-            const starAction = createAction(starBtn, ICONS.stars);
+            const starAction = createAction(starBtn, 'stars');
 
             const repostBtn = document.createElement('button');
             repostBtn.className = 'repost-button nui-button-secondary';
             repostBtn.setAttribute('aria-label', t('post.repost'));
             repostBtn._nyaitterPost = actionTargetPost;
-            const repostAction = createAction(repostBtn, ICONS.repost);
+            const repostAction = createAction(repostBtn, 'repost');
 
             const impressionBtn = document.createElement('button');
             impressionBtn.className = 'impression-button nui-button-secondary';
             impressionBtn.title = t('post.average_engagement');
             impressionBtn.setAttribute('aria-label', t('post.average_engagement'));
             impressionBtn._nyaitterPost = actionTargetPost;
-            const impressionAction = createAction(impressionBtn, ICONS.impressions);
+            const impressionAction = createAction(impressionBtn, 'impressions');
 
             const useLegacyLayout = getCurrentUser()?.settings?.post_action_layout === 'legacy';
             if (useLegacyLayout) {
@@ -1419,23 +1418,16 @@ export async function renderPost(post, author, options = {}) {
             }
 
             if (readOnly) {
-                actionsDiv.querySelectorAll('button').forEach((button) => { button.disabled = true; });
+                for (const button of [replyBtn, likeBtn, starBtn, repostBtn, impressionBtn]) {
+                    button.disabled = true;
+                }
             }
 
-            (async () => {
-                await metricsPromise;
-                const replyCount = actionTargetPost.reply_count ?? METRICS_FALLBACK;
-                const likeCount = actionTargetPost.like_count ?? METRICS_FALLBACK;
-                const starCount = actionTargetPost.star_count ?? METRICS_FALLBACK;
-                const repostCount = actionTargetPost.repost_count ?? METRICS_FALLBACK;
-                const impressionCount = Math.round(Number(actionTargetPost.impression_count) || 0);
-
-                setActionCount(replyAction.count, replyCount);
-                setActionCount(likeAction.count, likeCount);
-                setActionCount(starAction.count, starCount);
-                setActionCount(repostAction.count, repostCount);
-                setActionCount(impressionAction.count, impressionCount);
-            })();
+            setActionCount(replyAction.count, actionTargetPost.reply_count ?? METRICS_FALLBACK);
+            setActionCount(likeAction.count, actionTargetPost.like_count ?? METRICS_FALLBACK);
+            setActionCount(starAction.count, actionTargetPost.star_count ?? METRICS_FALLBACK);
+            setActionCount(repostAction.count, actionTargetPost.repost_count ?? METRICS_FALLBACK);
+            setActionCount(impressionAction.count, Math.round(Number(actionTargetPost.impression_count) || 0));
         }
 
         postMain.appendChild(actionsDiv);
@@ -1453,6 +1445,7 @@ export async function renderPost(post, author, options = {}) {
 
             if (useShrink) {
                 postEl.dataset.shrinkContent = '1';
+                postEl.__finalizeImagesRoot = targetEl;
                 postEl.__finalizeSize = () => {
                     let inner = targetEl.querySelector(':scope > .post-scale-inner');
                     if (!inner) {
@@ -1513,6 +1506,7 @@ export async function renderPost(post, author, options = {}) {
                 });
                 targetEl.after(toggleBtn);
 
+                postEl.__finalizeImagesRoot = targetEl;
                 postEl.__finalizeSize = () => {
                     if (targetEl.classList.contains('post-content-expanded')) {
                         toggleBtn.classList.add('is-visible');
@@ -1579,7 +1573,8 @@ function watchPostSize(postEl) {
         );
     }
     postSizeObserver.observe(postEl);
-    postEl.querySelectorAll('img').forEach((img) => {
+    // 高さに効くのは本文内の画像だけ。アイコン等の読み込みでは測り直さない。
+    (postEl.__finalizeImagesRoot || postEl).querySelectorAll('img').forEach((img) => {
         if (img.complete) return;
         const retry = () => retryPostSize(postEl);
         img.addEventListener('load', retry, { once: true });
@@ -1588,28 +1583,39 @@ function watchPostSize(postEl) {
 }
 
 export function finalizePostSizes(root) {
-    if (!root || typeof root.querySelectorAll !== 'function') return;
+    const roots = Array.isArray(root) ? root : [root];
     const targets = [];
-    if (typeof root.__finalizeSize === 'function') targets.push(root);
-    root.querySelectorAll('.post').forEach((el) => {
-        if (typeof el.__finalizeSize === 'function') targets.push(el);
-    });
-    if (targets.length === 0) return;
-    // 画像の完了状態はこの処理の間は変わらないため、未完了の画像を含む対象を先にまとめて求める。
-    const targetSet = new Set(targets);
-    const unsettledTargets = new Set();
-    root.querySelectorAll('img').forEach((img) => {
-        if (img.complete) return;
-        let node = img.parentElement;
-        while (node) {
-            if (targetSet.has(node)) unsettledTargets.add(node);
-            if (node === root) break;
-            node = node.parentElement;
+    const seen = new Set();
+    for (const entry of roots) {
+        if (!entry || typeof entry.querySelectorAll !== 'function') continue;
+        if (typeof entry.__finalizeSize === 'function' && !seen.has(entry)) {
+            seen.add(entry);
+            targets.push(entry);
         }
-    });
+        entry.querySelectorAll('.post').forEach((el) => {
+            if (typeof el.__finalizeSize === 'function' && !seen.has(el)) {
+                seen.add(el);
+                targets.push(el);
+            }
+        });
+    }
+    if (targets.length === 0) return;
+    // 位置の読み取りを先にまとめ、書き換えと交錯させない。
+    const measurable = targets.map((postEl) => postSizeMeasurable(postEl));
+    // 本文内の画像が未完了の対象は、読み込み後に測り直す。
+    const unsettledTargets = new Set();
+    for (const postEl of targets) {
+        const imagesRoot = postEl.__finalizeImagesRoot || postEl;
+        for (const img of imagesRoot.querySelectorAll('img')) {
+            if (!img.complete) {
+                unsettledTargets.add(postEl);
+                break;
+            }
+        }
+    }
     for (let i = targets.length - 1; i >= 0; i--) {
         const postEl = targets[i];
-        if (!postSizeMeasurable(postEl)) {
+        if (!measurable[i]) {
             watchPostSize(postEl);
             continue;
         }
@@ -1617,6 +1623,7 @@ export function finalizePostSizes(root) {
         finalize();
         if (!unsettledTargets.has(postEl)) {
             delete postEl.__finalizeSize;
+            delete postEl.__finalizeImagesRoot;
             stopWatchingPostSize(postEl);
         } else {
             watchPostSize(postEl);
@@ -3842,7 +3849,6 @@ async function insertOwnPostAtTimelineTop(content, postingAccountId, toastEntry 
         if (!isMainAllTimelineShown()) return;
         const postEl = await renderPost(mine, mine.author, {
             userCache: getAllUsersCache(),
-            metricsPromise: Promise.resolve(),
             clampHeight: true,
         });
         if (!postEl || !isMainAllTimelineShown()) return;

@@ -99,6 +99,19 @@ const MENU_ICON_KEYS = {
     'verify-btn': 'verify', 'notice-btn': 'notice', 'repost-btn': 'repost', 'quote-btn': 'quote',
 };
 
+// 同じアイコンを何度も HTML として解釈せず、解釈済みの要素を複製する。
+const iconTemplates = new Map();
+export function createIconElement(name) {
+    let template = iconTemplates.get(name);
+    if (!template) {
+        const holder = document.createElement('template');
+        holder.innerHTML = ICONS[name] || '';
+        template = holder.content.firstChild;
+        iconTemplates.set(name, template);
+    }
+    return template ? template.cloneNode(true) : document.createTextNode('');
+}
+
 export function decorateMenuButtons(menu) {
     if (!menu) return;
     menu.querySelectorAll(':scope > button').forEach((button) => {
@@ -110,7 +123,7 @@ export function decorateMenuButtons(menu) {
         const icon = document.createElement('span');
         icon.className = 'menu-item-icon';
         icon.setAttribute('aria-hidden', 'true');
-        icon.innerHTML = ICONS[MENU_ICON_KEYS[className]];
+        icon.appendChild(createIconElement(MENU_ICON_KEYS[className]));
         const text = document.createElement('span');
         text.className = 'menu-item-label';
         text.textContent = label;

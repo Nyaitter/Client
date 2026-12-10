@@ -234,7 +234,7 @@ function insertRenderedPosts(trigger, posts, state) {
         }
     }
     if (fragment.childNodes.length > 0) trigger.before(fragment);
-    for (const post of posts) finalizePostSizes(post);
+    finalizePostSizes(posts.filter(Boolean));
 }
 
 export async function loadPostsWithPagination(container, type, options = {}) {
@@ -350,7 +350,6 @@ export async function loadPostsWithPagination(container, type, options = {}) {
                 }
                 posts = filterBlockedPosts(posts);
                 const renderedPostIds = container._renderedPostIds;
-                const metricsPromise = Promise.resolve();
 
                 await ensureMentionedUsersCached(posts.map((p) => p.content));
 
@@ -359,7 +358,6 @@ export async function loadPostsWithPagination(container, type, options = {}) {
                     if (pinPost) {
                         const postEl = await renderPost(pinPost, pinPost.author, {
                             userCache: getAllUsersCache(),
-                            metricsPromise,
                             isPinned: true,
                             clampHeight: true,
                             hideGroupIndicator: Boolean(options.hideGroupIndicator),
@@ -386,7 +384,6 @@ export async function loadPostsWithPagination(container, type, options = {}) {
 
                 const renderedPosts = await Promise.all(regularPosts.map((post) => renderPost(post, post.author, {
                     userCache: getAllUsersCache(),
-                    metricsPromise,
                     clampHeight: true,
                     hideGroupIndicator: Boolean(options.hideGroupIndicator),
                     groupModerator: Boolean(options.groupModerator),

@@ -169,7 +169,6 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             return;
         }
 
-        const metricsPromise = Promise.resolve();
 
         // ── 注目ポストを先に出す ───────────────────────
         let ancestorsList = Array.isArray(threadPayload?.ancestors) ? [...threadPayload.ancestors] : [];
@@ -184,7 +183,6 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             || Number(mainPost.reply_id ?? mainPost.reply_to) > 0;
         const mainPostEl = await renderPost(mainPost, mainPost.author, {
             userCache: getAllUsersCache(),
-            metricsPromise,
             isDirectReply: hasParent,
         });
         if (!isCurrent()) return;
@@ -209,7 +207,6 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
                 const author = ancestorPost.author || ancestorPost.user || null;
                 const ancestorEl = await renderPost(ancestorPost, author, {
                     userCache: getAllUsersCache(),
-                    metricsPromise,
                     // 直前のポストが返信先なら、線でつながりが分かるのでラベルは出さない。
                     isDirectReply: i > 0,
                 });
@@ -487,7 +484,6 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
         async function renderListPost(post, isReply) {
             return renderPost(post, post.author || post.user || null, {
                 userCache: getAllUsersCache(),
-                metricsPromise,
                 clampHeight: true,
                 ...(isReply ? { isDirectReply: true } : {}),
             });
@@ -512,7 +508,6 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             }
             const postEl = await renderPost(postForRender, postForRender.author || null, {
                 userCache: getAllUsersCache(),
-                metricsPromise,
                 clampHeight: true,
                 // 直前のポストが返信先なら、線でつながりが分かるのでラベルは出さない。
                 isDirectReply: replyDepth === 0 || Number(reply.reply_id) === Number(prevDisplayedId),

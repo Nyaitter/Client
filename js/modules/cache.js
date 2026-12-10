@@ -24,6 +24,50 @@ export const auxiliaryPostPageCaches = new Map();
 export const userPageCaches = new Map();
 export const screenDataCaches = new Map();
 
+// 表示中のポスト要素の索引。反応の反映のたびに文書全体を走査しないため、
+// 表示要素の増減を見ている側が登録と解除を行う。索引が無い間は null を返す。
+const displayedPostElements = new Map();
+let displayedPostIndexActive = false;
+
+export function activateDisplayedPostIndex() {
+    displayedPostIndexActive = true;
+}
+
+export function registerDisplayedPostElement(element) {
+    const postId = Number(element?.dataset?.postId);
+    if (!Number.isInteger(postId) || postId <= 0) return;
+    let elements = displayedPostElements.get(postId);
+    if (!elements) {
+        elements = new Set();
+        displayedPostElements.set(postId, elements);
+    }
+    elements.add(element);
+}
+
+export function unregisterDisplayedPostElement(element) {
+    const postId = Number(element?.dataset?.postId);
+    const elements = displayedPostElements.get(postId);
+    if (!elements) return;
+    elements.delete(element);
+    if (elements.size === 0) displayedPostElements.delete(postId);
+}
+
+export function getDisplayedPostElements(postId) {
+    if (!displayedPostIndexActive) return null;
+    const elements = displayedPostElements.get(Number(postId));
+    if (!elements) return [];
+    const connected = [];
+    for (const element of elements) {
+        if (element.isConnected && Number(element.dataset.postId) === Number(postId)) {
+            connected.push(element);
+        } else {
+            elements.delete(element);
+        }
+    }
+    if (elements.size === 0) displayedPostElements.delete(Number(postId));
+    return connected;
+}
+
 // リアルタイム挿入の対象は、所属が客観的に決まるストリームだけ。
 // おすすめは並び全体を入れ替えず、先頭の新しい分だけを差し込む。
 export const pendingRealtimeTimelineUpdates = new Map();

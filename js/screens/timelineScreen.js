@@ -517,16 +517,18 @@ async function insertPostsAtTimelineTop(posts, { tab = null, isCurrent = null } 
     if (!container || !Array.isArray(posts) || posts.length === 0) return 0;
     if (!container._renderedPostIds) container._renderedPostIds = new Set();
     const renderedIds = container._renderedPostIds;
-    const freshPosts = posts.filter((post) => {
-        const id = Number(post.id);
-        return !renderedIds.has(id) && !container.querySelector(`.post[data-post-id="${id}"]`);
-    });
+    const candidates = posts.filter((post) => !renderedIds.has(Number(post.id)));
+    // 表示済みかどうかは1回の走査でまとめて確かめる。
+    const displayedIds = candidates.length > 0
+        ? new Set([...container.querySelectorAll('.post[data-post-id]')]
+            .map((element) => Number(element.dataset.postId)))
+        : new Set();
+    const freshPosts = candidates.filter((post) => !displayedIds.has(Number(post.id)));
     if (freshPosts.length === 0) return 0;
 
     await ensureMentionedUsersCached(freshPosts.map((post) => post.content));
     const rendered = await Promise.all(freshPosts.map((post) => renderPost(post, post.author, {
         userCache: getAllUsersCache(),
-        metricsPromise: Promise.resolve(),
         clampHeight: true,
     })));
     const elements = rendered.filter(Boolean);
@@ -560,7 +562,7 @@ async function insertPostsAtTimelineTop(posts, { tab = null, isCurrent = null } 
     if (firstPost) container.insertBefore(fragment, firstPost);
     else if (trigger) container.insertBefore(fragment, trigger);
     else container.appendChild(fragment);
-    for (const element of elements) finalizePostSizes(element);
+    finalizePostSizes(elements);
     freshPosts.forEach((post) => renderedIds.add(Number(post.id)));
     prependPostsToTimelinePageCache(freshPosts, tab);
     if (anchor) {

@@ -61,7 +61,7 @@ export async function renderPostList(container, posts = [], options = {}) {
     }
 
     container.appendChild(listWrapper);
-    for (const postElement of postElements) finalizePostSizes(postElement);
+    finalizePostSizes(postElements.filter(Boolean));
     return listWrapper;
 }
 
@@ -226,7 +226,7 @@ export async function setupTabbedListView(container, options = {}) {
                                     for (const element of elements) {
                                         if (element) wrapper.appendChild(element);
                                     }
-                                    for (const element of elements) finalizePostSizes(element);
+                                    finalizePostSizes(elements);
                                 }
                             } else {
                                 const wrapper = bodyContainer.querySelector('.tab-users-list');

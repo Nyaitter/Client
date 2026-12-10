@@ -8,6 +8,7 @@ import {
     invalidateUserProfilePageCaches,
     updateCachedPost,
     deleteCachedPost,
+    getDisplayedPostElements,
 } from './cache.js';
 import { router } from '../router.js';
 import {
@@ -139,7 +140,9 @@ export function applyRealtimePostMetrics(event) {
     if (Object.keys(patch).length === 0) return;
 
     updateCachedPost(postId, patch);
-    for (const element of document.querySelectorAll(`.post[data-post-id="${postId}"]`)) {
+    const displayed = getDisplayedPostElements(postId)
+        ?? document.querySelectorAll(`.post[data-post-id="${postId}"]`);
+    for (const element of displayed) {
         if (element._nyaitterPost && Number(element._nyaitterPost.id) === postId) {
             Object.assign(element._nyaitterPost, patch);
         }
@@ -403,6 +406,8 @@ const communityNoteRequests = new Map();
 const COMMUNITY_NOTE_CACHE_TTL_MS = 60_000;
 const communityNoteLazyPending = new Map();
 let communityNoteLazyObserver = null;
+let communityNoteCleanupAtSize = 300;
+let communityNoteCleanupAtTime = 0;
 
 // コミュニティノートの理由タグは全画面で共通のマスタデータなので、
 // モジュール内で一度だけ取得して使い回す。
@@ -479,14 +484,19 @@ function deferCommunityNoteCard(post, postBody, postId) {
     const pending = communityNoteLazyPending.get(postBody);
     if (pending && pending.postId === postId) return;
     // 画面から外れたまま戻らない要素の控えを残し続けない。
-    if (communityNoteLazyPending.size >= 300) {
+    // 控えが多い間は登録のたびに全件を走査しない。件数が増えたときか、
+    // 前回の掃除から時間が経ったときだけ掃除する。
+    if (communityNoteLazyPending.size >= communityNoteCleanupAtSize
+        || (communityNoteLazyPending.size >= 300 && Date.now() - communityNoteCleanupAtTime > 30000)) {
         const now = Date.now();
+        communityNoteCleanupAtTime = now;
         for (const [target, item] of communityNoteLazyPending) {
             if (!target.isConnected && now - item.registeredAt > 30000) {
                 communityNoteLazyPending.delete(target);
                 communityNoteLazyObserver?.unobserve(target);
             }
         }
+        communityNoteCleanupAtSize = Math.max(300, communityNoteLazyPending.size + 300);
     }
     communityNoteLazyPending.set(postBody, { post, postId, registeredAt: Date.now() });
     if (!communityNoteLazyObserver) {

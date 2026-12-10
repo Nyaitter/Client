@@ -91,6 +91,9 @@ import {
     invalidateDmCaches,
     queueRealtimeTimelineUpdate,
     markRealtimeForyouNewArrival,
+    activateDisplayedPostIndex,
+    registerDisplayedPostElement,
+    unregisterDisplayedPostElement,
 } from './cache.js';
 // DM の表示反映はその会話を開いているときだけ行うため、
 // 開いていない間は読み込まない。開いているかの判定は dm.js 側でも行う。
@@ -202,8 +205,12 @@ function ensurePostVisibilityTracking() {
         }
         if (changed) schedulePostSubscriptionUpdate();
     });
+    activateDisplayedPostIndex();
     const observePostElement = (element) => {
-        if (element?.dataset?.postId) postVisibilityObserver.observe(element);
+        if (element?.dataset?.postId) {
+            postVisibilityObserver.observe(element);
+            registerDisplayedPostElement(element);
+        }
     };
     document.querySelectorAll('.post[data-post-id]').forEach(observePostElement);
     postDomObserver = new MutationObserver((mutations) => {
@@ -221,6 +228,7 @@ function ensurePostVisibilityTracking() {
                 let changed = false;
                 for (const element of removed) {
                     postVisibilityObserver.unobserve(element);
+                    unregisterDisplayedPostElement(element);
                     const postId = Number(element.dataset.postId);
                     if (Number.isInteger(postId) && visiblePostIds.delete(postId)) changed = true;
                 }
