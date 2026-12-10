@@ -162,9 +162,11 @@ export function initServerInputLimitsObserver() {
     serverLimitsObserver = new MutationObserver((mutations) => {
         for (const mutation of mutations) {
             for (const node of mutation.addedNodes) {
-                if (node.nodeType === 1) {
-                    applyServerInputLimits(node);
-                }
+                if (node.nodeType !== 1) continue;
+                // ポストの中には制限対象の入力欄が入らない。編集画面などは
+                // ポストの外で差し込まれるため、その差し込みで走査される。
+                if (node.classList.contains('post')) continue;
+                applyServerInputLimits(node);
             }
         }
     });

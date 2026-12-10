@@ -8,6 +8,11 @@ const SELECTOR = 'img[data-rank-avatar]';
 const PORTAL = '.rank-avatar-layer';
 const records = new Map();
 const users = new Map();
+// 同期が要る画像だけを集める。配置の変化では表示中のものだけを同期し、
+// 画面外のものは表示領域へ入ったときに同期する。
+const dirtyImages = new Set();
+const visibleImages = new Set();
+let layoutDirty = false;
 let started = false;
 let observer;
 let intersections;
@@ -48,6 +53,8 @@ function removeRecord(image, record) {
     record.handle?.destroy();
     intersections?.unobserve(image);
     records.delete(image);
+    dirtyImages.delete(image);
+    visibleImages.delete(image);
     const group = users.get(record.userId);
     group?.delete(image);
     if (!group?.size) users.delete(record.userId);
@@ -81,9 +88,9 @@ function syncImage(image, record) {
         return;
     }
     // 画面外に出ても既存の表示は DOM 内に残す（スクロールで自然に隠れる）。
-    // 可視判定は生成の遅延だけに使い、破棄には使わない（IO の一時的な外れで付け外しが暴れるのを防ぐ）。
+    // 再配置は表示領域へ入ったときに行い、配置から消えた場合だけ畳む。
     if (!record.visible) {
-        record.handle?.refresh();
+        if (record.handle && !image.getClientRects().length) record.handle.refresh();
         return;
     }
     if (record.presenceFor !== id) {
@@ -115,25 +122,36 @@ function syncImage(image, record) {
 function flush() {
     if (frame) window.cancelAnimationFrame(frame);
     frame = 0;
-    for (const [image, record] of records) {
-        // 画面外で未描画のものは表示領域に入るまで同期を省く（入った時点で再同期される）。
-        if (record.visible === false && !record.handle) {
-            if (!image.isConnected) removeRecord(image, record);
-            continue;
-        }
-        syncImage(image, record);
+    const targets = new Set(dirtyImages);
+    dirtyImages.clear();
+    if (layoutDirty) {
+        layoutDirty = false;
+        for (const image of visibleImages) targets.add(image);
+    }
+    for (const image of targets) {
+        const record = records.get(image);
+        if (record) syncImage(image, record);
     }
 }
 
-export function refreshRankAvatars() {
+function schedule() {
     if (!started || frame) return;
     frame = window.requestAnimationFrame(flush);
+}
+
+export function refreshRankAvatars() {
+    layoutDirty = true;
+    schedule();
 }
 
 function discover(root) {
     if (root.nodeType !== 1 || root.closest(PORTAL)) return;
     const add = image => {
-        if (records.has(image) || image.closest('.profile-morph-anchor')) return;
+        if (records.has(image)) {
+            dirtyImages.add(image);
+            return;
+        }
+        if (image.closest('.profile-morph-anchor')) return;
         const id = userId(image.dataset.rankUserId);
         const cached = getAllUsersCache().get(id);
         if (image.getAttribute('data-rank-avatar') === 'pending' && publicRankSource(cached)) {
@@ -143,7 +161,9 @@ function discover(root) {
         records.set(image, record);
         if (!users.has(record.userId)) users.set(record.userId, new Set());
         users.get(record.userId).add(image);
+        if (!intersections) visibleImages.add(image);
         intersections?.observe(image);
+        dirtyImages.add(image);
     };
     if (root.matches(SELECTOR)) add(root);
     root.querySelectorAll(SELECTOR).forEach(add);
@@ -160,34 +180,59 @@ function start() {
         intersections = new IntersectionObserver(entries => {
             for (const entry of entries) {
                 const record = records.get(entry.target);
-                if (record) record.visible = entry.isIntersecting;
+                if (!record) continue;
+                record.visible = entry.isIntersecting;
+                if (entry.isIntersecting) {
+                    visibleImages.add(entry.target);
+                    dirtyImages.add(entry.target);
+                } else {
+                    visibleImages.delete(entry.target);
+                    // 配置から消えたものは畳むため同期する。画面外へ出ただけのものは省く。
+                    const rect = entry.boundingClientRect;
+                    if (record.handle && rect.width === 0 && rect.height === 0) dirtyImages.add(entry.target);
+                }
             }
-            refreshRankAvatars();
+            if (dirtyImages.size) schedule();
         });
     }
     observer = new MutationObserver(mutations => {
-        let dirty = false;
         for (const mutation of mutations) {
             const target = mutation.target.nodeType === 1 ? mutation.target : mutation.target.parentElement;
             if (target?.closest(PORTAL)) continue;
             if (mutation.type === 'characterData') {
-                dirty = true;
+                layoutDirty = true;
                 continue;
             }
             if (mutation.type === 'attributes') {
-                if (mutation.target.matches(SELECTOR) && !records.has(mutation.target)) discover(mutation.target);
-                dirty = true;
-            } else {
-                for (const node of mutation.addedNodes) {
-                    if (node.nodeType !== 1 || node.matches(PORTAL)) continue;
-                    discover(node);
-                    dirty = true;
+                if (mutation.target.matches(SELECTOR)) discover(mutation.target);
+                layoutDirty = true;
+                continue;
+            }
+            for (const node of mutation.addedNodes) {
+                if (node.nodeType === 3) {
+                    layoutDirty = true;
+                    continue;
                 }
-                if ([...mutation.removedNodes].some(node => node.nodeType === 1 && !node.matches(PORTAL))) dirty = true;
-                if ([...mutation.addedNodes, ...mutation.removedNodes].some(node => node.nodeType === 3)) dirty = true;
+                if (node.nodeType !== 1 || node.matches(PORTAL)) continue;
+                discover(node);
+                // ラッパーの差し込みは表示の生成そのものなので、周囲の再配置は要らない。
+                if (!node.classList.contains('rank-avatar-wrap')) layoutDirty = true;
+            }
+            for (const node of mutation.removedNodes) {
+                if (node.nodeType === 3) {
+                    layoutDirty = true;
+                    continue;
+                }
+                if (node.nodeType !== 1 || node.matches(PORTAL)) continue;
+                const mark = image => {
+                    if (records.has(image)) dirtyImages.add(image);
+                };
+                if (node.matches(SELECTOR)) mark(node);
+                node.querySelectorAll(SELECTOR).forEach(mark);
+                if (!node.classList.contains('rank-avatar-wrap')) layoutDirty = true;
             }
         }
-        if (dirty) refreshRankAvatars();
+        if (layoutDirty || dirtyImages.size) schedule();
     });
     observer.observe(document.body, {
         childList: true, subtree: true, attributes: true, characterData: true,
@@ -201,7 +246,10 @@ function start() {
         refreshRankAvatars();
     });
     document.addEventListener('current-user-change', () => syncRankAvatarSession({ resetPreference: true }));
-    document.addEventListener('load', refreshRankAvatars, true);
+    document.addEventListener('load', event => {
+        if (event.target?.nodeType === 1 && records.has(event.target)) dirtyImages.add(event.target);
+        refreshRankAvatars();
+    }, true);
     discover(document.body);
     syncRankAvatarSession();
 }
@@ -213,15 +261,21 @@ export function syncRankAvatarSession({ resetPreference = false } = {}) {
         viewerId = nextId;
         preference = undefined;
     }
-    if (started) flush();
+    if (started) {
+        layoutDirty = true;
+        flush();
+    }
 }
 
 export function updateRankAvatarUser(user) {
     const id = userId(user?.id);
     if (!id || !Object.hasOwn(user, 'display_ranks')) return;
     const ranks = publicRanks(user);
-    for (const image of users.get(id) || []) writeRanks(image, ranks);
-    refreshRankAvatars();
+    for (const image of users.get(id) || []) {
+        writeRanks(image, ranks);
+        dirtyImages.add(image);
+    }
+    schedule();
 }
 
 function writeRanks(image, ranks, resolved = true) {
@@ -247,7 +301,7 @@ export function registerRankAvatar(image, user) {
     writeRanks(image, publicRanks(user), Boolean(publicRankSource(user)));
     if (image.isConnected) {
         discover(image);
-        refreshRankAvatars();
+        schedule();
     }
 }
 
