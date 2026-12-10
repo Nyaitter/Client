@@ -622,14 +622,26 @@
     pointer-events: none;
 }
 
+/* 線はアバターの中心まで通し、アバターの背後に回す。縁で止めると丸みで切れて見える。 */
 #post-detail-content .post.thread-line-up::before {
     top: 0;
-    height: 1rem;
+    height: calc(1rem + 24px);
 }
 
 #post-detail-content .post.thread-line-down::after {
-    top: calc(1rem + 48px);
+    top: calc(1rem + 24px);
     bottom: 0;
+}
+
+#post-detail-content .post.thread-line-up > .user-icon-link,
+#post-detail-content .post.thread-line-down > .user-icon-link {
+    position: relative;
+    z-index: 1;
+}
+
+#post-detail-content .post.thread-line-up .user-icon,
+#post-detail-content .post.thread-line-down .user-icon {
+    background: var(--main-bg-color);
 }
 
 /* 注目ポストはヘッダー行の下から本文を全幅にする */
