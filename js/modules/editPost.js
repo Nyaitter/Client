@@ -255,6 +255,8 @@ export async function openEditPostModal(postId, onSaved = null) {
             };
             D.setMarkdownEditorAttachDropHandler(editPostEditor, editDropInsert);
             editPostEditor.addEventListener('input', () => D.syncAttachTray(DOM.editPostModalContent, editPostEditor));
+            editPostEditor.addEventListener('input', () => D.updateEditPostLimitIndicator?.(DOM.editPostModalContent));
+            D.updateEditPostLimitIndicator?.(DOM.editPostModalContent);
             editPostEditor.addEventListener('nyaitter-attach-action', (event) => {
                 const id = event.detail?.id || '';
                 const block = event.detail?.block;
@@ -558,6 +560,7 @@ export async function handleUpdatePost(postId, originalAttachments, filesToAdd, 
         if (button) {
             button.disabled = false;
             button.textContent = t('common.save');
+            D.updateEditPostLimitIndicator?.(DOM.editPostModalContent);
         }
         showLoading(false);
     }

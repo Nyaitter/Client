@@ -1689,12 +1689,10 @@ function updatePostScheduleButton(container) {
 
 // ポストボタンのアウトラインに制限に対する使用割合を示し、
 // 残りが1割以下になったらボタンの文字列を残り文字数へ変える。
-function updatePostLimitIndicator(container) {
-    const button = container?.querySelector('#post-submit-button');
+function applyPostLimitIndicator(button, editor, defaultLabel) {
     if (!button) return;
     const range = normalizeClientInputRange(getServerClientLimits()?.input?.post_content_length);
     if (!range?.max) return;
-    const editor = container.querySelector('#post-content');
     const used = countEffectiveCharacters(editor ? getMarkdownEditorValue(editor) : '');
     const remaining = range.max - used;
     button.style.setProperty(
@@ -1705,7 +1703,23 @@ function updatePostLimitIndicator(container) {
     if (button.disabled) return;
     button.textContent = remaining <= range.max / 10
         ? String(remaining)
-        : (container._scheduledAt ? t('composer.schedule') : t('composer.submit'));
+        : defaultLabel;
+}
+
+function updatePostLimitIndicator(container) {
+    applyPostLimitIndicator(
+        container?.querySelector('#post-submit-button'),
+        container?.querySelector('#post-content'),
+        container?._scheduledAt ? t('composer.schedule') : t('composer.submit'),
+    );
+}
+
+export function updateEditPostLimitIndicator(container) {
+    applyPostLimitIndicator(
+        container?.querySelector('#update-post-button'),
+        container?.querySelector('#edit-post-textarea'),
+        t('common.save'),
+    );
 }
 
 function renderPostScheduleMenu(container) {
@@ -4654,6 +4668,7 @@ function loadEditPost() {
                     setupPostToolsOverflowObserver,
                     syncAttachTray,
                     togglePostReplyControlMenu,
+                    updateEditPostLimitIndicator,
                     updatePostToolsOverflow,
                     uploadFileViaEdgeFunction
                 });
