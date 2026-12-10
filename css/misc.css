@@ -141,7 +141,6 @@
     box-sizing: border-box;
     background: color-mix(in srgb, #111827 58%, transparent);
     backdrop-filter: blur(5px);
-    overscroll-behavior: contain;
 }
 
 .login-modal-content {

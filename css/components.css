@@ -155,13 +155,11 @@
     background-color: var(--primary-hover-color);
 }
 
-.post-form-actions #post-submit-button,
-.post-form-actions #update-post-button {
+.post-form-actions #post-submit-button {
     position: relative;
 }
 
-.post-form-actions #post-submit-button::after,
-.post-form-actions #update-post-button::after {
+.post-form-actions #post-submit-button::after {
     content: "";
     position: absolute;
     inset: -4px;
@@ -175,8 +173,7 @@
     pointer-events: none;
 }
 
-.post-form-actions #post-submit-button.post-limit-over::after,
-.post-form-actions #update-post-button.post-limit-over::after {
+.post-form-actions #post-submit-button.post-limit-over::after {
     background: conic-gradient(from 0deg, var(--like-color) calc(var(--post-limit-progress, 0) * 1turn), var(--border-color) 0turn);
 }
 
@@ -486,6 +483,16 @@
     width: 100%;
     max-width: 600px;
     position: relative;
+}
+
+/* モーダル上のスクロールは背後の画面へ伝えない */
+.modal-overlay {
+    overscroll-behavior: contain;
+}
+
+html:has(.modal-overlay:not(.hidden)),
+body:has(.modal-overlay:not(.hidden)) {
+    overflow: hidden;
 }
 
 /* 編集モーダルは画面内に収め、本文エリアだけをスクロールさせる */
