@@ -29,8 +29,12 @@ async function fetchBatch(ids) {
         const fetchedAt = Date.now();
         for (const id of ids) {
             const entry = data?.presence?.[String(id)] ?? null;
+            const previous = cache.get(id)?.data ?? null;
             cache.set(id, { data: entry, fetchedAt });
-            notify(id);
+            // 変化がないときは購読側へ通知しない。
+            if ((previous?.state ?? null) !== (entry?.state ?? null) || (previous?.text ?? null) !== (entry?.text ?? null)) {
+                notify(id);
+            }
         }
         while (cache.size > MAX_CACHE_ENTRIES) {
             cache.delete(cache.keys().next().value);
@@ -50,12 +54,26 @@ function scheduleFlush() {
     }, 50);
 }
 
+function refreshSubscribed() {
+    const ids = [...subscribers.keys()];
+    if (ids.length) void fetchBatch(ids);
+}
+
 function ensureRefreshLoop() {
     if (refreshTimer) return;
     refreshTimer = setInterval(() => {
-        const ids = [...subscribers.keys()];
-        if (ids.length) void fetchBatch(ids);
+        // 非表示の間は取得しない。表示へ戻ったときに取り直す。
+        if (document.hidden) return;
+        refreshSubscribed();
     }, 60000);
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) return;
+        const stale = [...subscribers.keys()].some((id) => {
+            const entry = cache.get(id);
+            return !entry || Date.now() - entry.fetchedAt > TTL_MS;
+        });
+        if (stale) refreshSubscribed();
+    });
 }
 
 export function subscribePresence(userId, callback) {
