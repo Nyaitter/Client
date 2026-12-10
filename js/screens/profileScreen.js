@@ -300,13 +300,23 @@ const profilePostOrders = new Map();
 const profileGroupOrders = new Map();
 const profileMediaModes = new Map();
 
+const PROFILE_MODE_CACHE_LIMIT = 200;
+
+function setProfileMode(map, key, value) {
+    map.delete(key);
+    map.set(key, value);
+    while (map.size > PROFILE_MODE_CACHE_LIMIT) {
+        map.delete(map.keys().next().value);
+    }
+}
+
 function getProfileTimelineMode(userId, tab) {
     return profileTimelineModes.get(`${Number(userId)}:${String(tab)}`) || 'posts_only';
 }
 
 function setProfileTimelineMode(userId, tab, mode) {
     if (!['posts_only', 'replies_only'].includes(mode)) return;
-    profileTimelineModes.set(`${Number(userId)}:${String(tab)}`, mode);
+    setProfileMode(profileTimelineModes, `${Number(userId)}:${String(tab)}`, mode);
 }
 
 function getProfileGroupOrder(userId, groupId) {
@@ -315,7 +325,7 @@ function getProfileGroupOrder(userId, groupId) {
 
 function setProfileGroupOrder(userId, groupId, order) {
     if (!['latest', 'oldest', 'recommended'].includes(order)) return;
-    profileGroupOrders.set(`${Number(userId)}:${String(groupId)}`, order);
+    setProfileMode(profileGroupOrders, `${Number(userId)}:${String(groupId)}`, order);
 }
 
 function getProfileMediaMode(userId) {
@@ -324,7 +334,7 @@ function getProfileMediaMode(userId) {
 
 function setProfileMediaMode(userId, mode) {
     if (!['all', 'image', 'video'].includes(mode)) return;
-    profileMediaModes.set(Number(userId), mode);
+    setProfileMode(profileMediaModes, Number(userId), mode);
 }
 
 function closeProfileTimelineModeMenu() {
@@ -354,7 +364,7 @@ function openProfileTimelineModeMenu(button, user, tab) {
     document.body.appendChild(menu);
     positionElementRelativeToAnchor(menu, button, { placement: 'bottom-start', gap: 6 });
     menu.querySelectorAll('[data-profile-timeline-mode]').forEach((item) => item.addEventListener('click', () => {
-        if (tab === 'posts') profilePostOrders.set(Number(user.id), item.dataset.profileTimelineMode);
+        if (tab === 'posts') setProfileMode(profilePostOrders, Number(user.id), item.dataset.profileTimelineMode);
         else if (isGroupTab) setProfileGroupOrder(user.id, groupId, item.dataset.profileTimelineMode);
         else setProfileTimelineMode(user.id, tab, item.dataset.profileTimelineMode);
         closeProfileTimelineModeMenu();

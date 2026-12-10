@@ -85,7 +85,6 @@ import {
     getDmUnreadCounts,
     getActiveDmId,
 } from '../state.js';
-import { normalizeStructuredNotification, getNotificationDisplayText, getNotificationTargetHash, markNotificationItemAsReadSilently } from './notifications.js';
 import { showToast, showAppAlert } from '../utils/helpers.js';
 import { isDataSaverEnabled } from './theme.js';
 import {
@@ -286,6 +285,120 @@ export function scheduleRealtimeReconnect() {
     );
 }
 
+// 通知の表示まわりは通知が届くまで不要なため、最初の通知で読み込む。
+// 読み込み中に届いた通知と未読数の更新は到着順に処理し、順序を入れ替えない。
+let notificationsModule = null;
+let notificationsModulePromise = null;
+let notificationEventChain = null;
+function loadNotificationsModule() {
+    if (!notificationsModulePromise) {
+        notificationsModulePromise = import('./notifications.js').then(
+            (module) => {
+                notificationsModule = module;
+                return module;
+            },
+            (error) => {
+                notificationsModulePromise = null;
+                throw error;
+            },
+        );
+    }
+    return notificationsModulePromise;
+}
+function enqueueNotificationEvent(run, runOnLoadFailure = false) {
+    const base = notificationEventChain || loadNotificationsModule();
+    const chain = base
+        .then(
+            () => run(notificationsModule),
+            runOnLoadFailure ? () => run(null) : undefined,
+        )
+        .catch(() => {});
+    notificationEventChain = chain;
+    void chain.then(() => {
+        if (notificationEventChain === chain) notificationEventChain = null;
+    });
+}
+
+function handleNotificationNewEvent(event, user, notifications) {
+    const normalized = notifications.normalizeStructuredNotification(event.notification);
+    let changed = false;
+    let wasKnown = false;
+    if (normalized) {
+        const notificationId = Number(normalized.id);
+        wasKnown = Array.isArray(user.notice)
+            ? user.notice.some((entry) => Number(entry.id) === notificationId)
+            : toastedNotificationIds.has(notificationId);
+        if (Array.isArray(user.notice) && !wasKnown) {
+            user.notice.unshift(normalized);
+            changed = true;
+        }
+    }
+    if (normalized && !wasKnown && !window.location.hash.startsWith('#notifications')) {
+        const notificationId = Number(normalized.id);
+        if (Number.isInteger(notificationId)) {
+            toastedNotificationIds.add(notificationId);
+            if (toastedNotificationIds.size > 200) {
+                toastedNotificationIds.delete(toastedNotificationIds.values().next().value);
+            }
+        }
+        const preview = typeof normalized.targetPost?.content === 'string'
+            ? normalized.targetPost.content.replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim()
+            : '';
+        if (normalized.type === 'dm_call' || normalized.type === 'group_call') {
+            const targetId = normalized.target?.kind === 'dm' || normalized.target?.kind === 'stage' ? normalized.target.id : null;
+            const callKind = normalized.target?.kind === 'stage' ? 'stage' : 'dm';
+            const callHash = targetId != null ? `#call/${callKind}/${encodeURIComponent(String(targetId))}` : null;
+            if (callHash && window.location.hash !== callHash) {
+                showToast(null, {
+                    title: notifications.getNotificationDisplayText(normalized),
+                    duration: 45000,
+                    onInteract: () => { void notifications.markNotificationItemAsReadSilently(notificationId); },
+                    onClick: () => {
+                        void loadCallsModule()
+                            .then((module) => module.openCall(callKind, targetId, { requireActive: true, autoJoin: true }))
+                            .catch((error) => showAppAlert(error.message));
+                    },
+                });
+            } else if (!callHash) {
+                showToast(null, {
+                    title: notifications.getNotificationDisplayText(normalized),
+                    body: preview || undefined,
+                    onInteract: () => { void notifications.markNotificationItemAsReadSilently(notificationId); },
+                    onClick: () => {
+                        window.location.hash = notifications.getNotificationTargetHash(normalized);
+                    },
+                });
+            }
+        } else {
+            showToast(null, {
+                title: notifications.getNotificationDisplayText(normalized),
+                body: preview || undefined,
+                onInteract: () => { void notifications.markNotificationItemAsReadSilently(notificationId); },
+                onClick: () => {
+                    window.location.hash = notifications.getNotificationTargetHash(normalized);
+                },
+            });
+        }
+    }
+    const nextUnreadCount = Number(
+        event.unread_count || user.notification_unread_count || 0,
+    );
+    if (Number(user.notification_unread_count || 0) !== nextUnreadCount) {
+        user.notification_unread_count = nextUnreadCount;
+        changed = true;
+    }
+    markRealtimeSummaryFresh();
+    if (changed) void updateNavAndSidebars();
+}
+
+function handleNotificationUnreadCountEvent(event, user) {
+    const nextUnreadCount = Number(event.unread_count || 0);
+    const changed = Number(user.notification_unread_count || 0) !== nextUnreadCount;
+    user.notification_unread_count = nextUnreadCount;
+    markRealtimeSummaryFresh();
+    if (changed) void updateNavAndSidebars();
+}
+
 export function handleRealtimeEvent(event) {
     const user = getCurrentUser();
     if (!event || typeof event.type !== 'string') return;
@@ -296,84 +409,25 @@ export function handleRealtimeEvent(event) {
     if (!user) return;
 
     if (event.type === 'notification_new') {
-        const normalized = normalizeStructuredNotification(event.notification);
-        let changed = false;
-        let wasKnown = false;
-        if (normalized) {
-            const notificationId = Number(normalized.id);
-            wasKnown = Array.isArray(user.notice)
-                ? user.notice.some((entry) => Number(entry.id) === notificationId)
-                : toastedNotificationIds.has(notificationId);
-            if (Array.isArray(user.notice) && !wasKnown) {
-                user.notice.unshift(normalized);
-                changed = true;
-            }
+        if (notificationsModule && !notificationEventChain) {
+            handleNotificationNewEvent(event, user, notificationsModule);
+        } else {
+            enqueueNotificationEvent((notifications) =>
+                handleNotificationNewEvent(event, user, notifications),
+            );
         }
-        if (normalized && !wasKnown && !window.location.hash.startsWith('#notifications')) {
-            const notificationId = Number(normalized.id);
-            if (Number.isInteger(notificationId)) {
-                toastedNotificationIds.add(notificationId);
-                if (toastedNotificationIds.size > 200) {
-                    toastedNotificationIds.delete(toastedNotificationIds.values().next().value);
-                }
-            }
-            const preview = typeof normalized.targetPost?.content === 'string'
-                ? normalized.targetPost.content.replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim()
-                : '';
-            if (normalized.type === 'dm_call' || normalized.type === 'group_call') {
-                const targetId = normalized.target?.kind === 'dm' || normalized.target?.kind === 'stage' ? normalized.target.id : null;
-                const callKind = normalized.target?.kind === 'stage' ? 'stage' : 'dm';
-                const callHash = targetId != null ? `#call/${callKind}/${encodeURIComponent(String(targetId))}` : null;
-                if (callHash && window.location.hash !== callHash) {
-                    showToast(null, {
-                        title: getNotificationDisplayText(normalized),
-                        duration: 45000,
-                        onInteract: () => { void markNotificationItemAsReadSilently(notificationId); },
-                        onClick: () => {
-                            void loadCallsModule()
-                                .then((module) => module.openCall(callKind, targetId, { requireActive: true, autoJoin: true }))
-                                .catch((error) => showAppAlert(error.message));
-                        },
-                    });
-                } else if (!callHash) {
-                    showToast(null, {
-                        title: getNotificationDisplayText(normalized),
-                        body: preview || undefined,
-                        onInteract: () => { void markNotificationItemAsReadSilently(notificationId); },
-                        onClick: () => {
-                            window.location.hash = getNotificationTargetHash(normalized);
-                        },
-                    });
-                }
-            } else {
-                showToast(null, {
-                    title: getNotificationDisplayText(normalized),
-                    body: preview || undefined,
-                    onInteract: () => { void markNotificationItemAsReadSilently(notificationId); },
-                    onClick: () => {
-                        window.location.hash = getNotificationTargetHash(normalized);
-                    },
-                });
-            }
-        }
-        const nextUnreadCount = Number(
-            event.unread_count || user.notification_unread_count || 0,
-        );
-        if (Number(user.notification_unread_count || 0) !== nextUnreadCount) {
-            user.notification_unread_count = nextUnreadCount;
-            changed = true;
-        }
-        markRealtimeSummaryFresh();
-        if (changed) void updateNavAndSidebars();
         return;
     }
 
     if (event.type === 'notification_unread_count') {
-        const nextUnreadCount = Number(event.unread_count || 0);
-        const changed = Number(user.notification_unread_count || 0) !== nextUnreadCount;
-        user.notification_unread_count = nextUnreadCount;
-        markRealtimeSummaryFresh();
-        if (changed) void updateNavAndSidebars();
+        if (!notificationEventChain) {
+            handleNotificationUnreadCountEvent(event, user);
+        } else {
+            enqueueNotificationEvent(
+                () => handleNotificationUnreadCountEvent(event, user),
+                true,
+            );
+        }
         return;
     }
 

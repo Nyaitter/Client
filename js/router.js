@@ -22,7 +22,19 @@ import {
     isHistoryTraversalNavigation,
 } from './modules/scroll.js';
 import { invalidateScreenCachesForRoute } from './modules/cache.js';
-import { handlePendingPushNotificationOpen } from './modules/pwa.js';
+// プッシュ通知からの起動でだけ必要なため、引き継ぎパラメータがあるときだけ読み込む。
+const handlePendingPushNotificationOpen = async () => {
+    const params = new URLSearchParams(window.location.search);
+    if (
+        !params.has('push_notification_id') &&
+        !params.has('push_user_id') &&
+        !params.has('push_open_type') &&
+        !params.has('push_open_target')
+    ) {
+        return false;
+    }
+    return (await import('./modules/pwa.js')).handlePendingPushNotificationOpen();
+};
 
 import { switchTimelineTab } from './screens/timelineScreen.js';
 

@@ -77,12 +77,23 @@ export function whenVisible(element, callback) {
                 visibilityObserver.unobserve(entry.target);
                 const waiter = visibilityWaiters.get(entry.target);
                 visibilityWaiters.delete(entry.target);
-                if (waiter) waiter();
+                if (waiter) waiter.callback();
             }
         }, { rootMargin: '200px 0px' });
     }
     if (visibilityWaiters.has(element)) return;
-    visibilityWaiters.set(element, callback);
+    // 画面から外れたまま戻らない要素の控えを残し続けない。
+    // 構築直後で未挿入の要素を消さないよう、古いものだけを対象にする。
+    if (visibilityWaiters.size >= 300) {
+        const now = Date.now();
+        for (const [target, waiter] of visibilityWaiters) {
+            if (!target.isConnected && now - waiter.registeredAt > 30000) {
+                visibilityWaiters.delete(target);
+                visibilityObserver.unobserve(target);
+            }
+        }
+    }
+    visibilityWaiters.set(element, { callback, registeredAt: Date.now() });
     visibilityObserver.observe(element);
 }
 
