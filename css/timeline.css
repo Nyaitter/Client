@@ -608,6 +608,16 @@
     gap: 0;
 }
 
+/* 祖先がある詳細は、注目ポストを画面上部へ寄せられるよう下に余白を持つ。 */
+#post-detail-content.has-ancestors {
+    padding-bottom: var(--app-dvh);
+}
+
+/* 親ツリーの差し込み位置合わせは画面側で行う。 */
+#post-detail-content {
+    overflow-anchor: none;
+}
+
 #post-detail-content .post.thread-line-up,
 #post-detail-content .post.thread-line-down {
     position: relative;
@@ -671,6 +681,18 @@
     grid-row: 1;
     align-self: center;
     min-height: 48px;
+}
+
+/* 注目ポストはユーザー名の下の行に ID を出す */
+#post-detail-content .post-detail-main .post-author-block {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+}
+
+#post-detail-content .post-detail-main .post-author-extra {
+    flex: none;
+    max-width: 100%;
 }
 
 #post-detail-content .post-detail-main .post-main > :not(.post-header) {

@@ -28,6 +28,7 @@ import {
     getScrollRouteKey,
     getSavedScrollPositions,
     scrollWindowTo,
+    claimInitialScrollPosition,
     clearSavedScrollPosition,
     isHistoryTraversalNavigation,
 } from '../modules/scroll.js';
@@ -37,6 +38,8 @@ import { showScreenCompat, onScreenCleanup } from '../screenManager.js';
 
 // リアルタイムの返信イベントは、表示中の詳細画面のクロージャへ渡す。
 let activePostReplyHandler = null;
+// 詳細から詳細への遷移では前回の描画処理が残るため、世代で打ち切る。
+let detailGeneration = 0;
 export function handleRealtimePostReply(event) {
     if (activePostReplyHandler) activePostReplyHandler(event);
 }
@@ -62,9 +65,63 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             <h2 id="page-title">${t('composer.submit')}</h2>
         </div>`;
 
+    const contentDiv = DOM.postDetailContent;
+    // 詳細から詳細への遷移では、注目ポストを出すまで前画面をそのまま見せる。
+    const keepPreviousDetail = document.body.dataset.activeScreen === 'post-detail-screen'
+        && Boolean(contentDiv.querySelector('.post-detail-main'));
     showScreenCompat('post-detail-screen', showScreenFn);
 
-    const contentDiv = DOM.postDetailContent;
+    const generation = ++detailGeneration;
+    const isCurrent = () => generation === detailGeneration
+        && document.body.dataset.activeScreen === 'post-detail-screen';
+    // 注目ポストを入れる容器。親ツリーと返信はこの中へ後から差し込む。
+    const staging = document.createElement('div');
+    staging.dataset.detailStaging = '';
+    if (!keepPreviousDetail) {
+        contentDiv.innerHTML = '';
+        contentDiv.classList.remove('has-ancestors');
+    }
+    let swapped = false;
+    // 読み込み表示は、出すものが何もなく本当に待つ場合だけ出す。
+    let spinnerTimer = null;
+    if (!keepPreviousDetail) {
+        spinnerTimer = setTimeout(() => {
+            spinnerTimer = null;
+            if (!isCurrent() || swapped) return;
+            const spinner = document.createElement('div');
+            spinner.className = 'spinner';
+            contentDiv.appendChild(spinner);
+        }, 300);
+    }
+    const clearSpinnerTimer = () => {
+        if (spinnerTimer) {
+            clearTimeout(spinnerTimer);
+            spinnerTimer = null;
+        }
+    };
+
+    // 保存位置を使うのは戻る・進むで戻ってきたときだけ。新規に開くときは
+    // 前回の位置を持ち越さず、注目ポストが画面上部に付く位置から始める。
+    const detailRouteKey = getScrollRouteKey();
+    const isReturnToDetail = isHistoryTraversalNavigation();
+    if (!isReturnToDetail) {
+        clearSavedScrollPosition(detailRouteKey);
+    }
+    const savedDetailY = isReturnToDetail
+        ? Number(getSavedScrollPositions().get(detailRouteKey))
+        : 0;
+    const hasSavedScroll = Number.isFinite(savedDetailY) && savedDetailY > 0;
+    const restoreTargetY = hasSavedScroll ? savedDetailY : 0;
+    const headerOffset = () => {
+        const headerEl = DOM.pageHeader;
+        return headerEl ? headerEl.getBoundingClientRect().height : 60;
+    };
+    const scrollMainPostToTop = (mainPostEl) => {
+        if (!mainPostEl || hasSavedScroll) return;
+        const rect = mainPostEl.getBoundingClientRect();
+        scrollWindowTo(Math.max(0, window.scrollY + rect.top - headerOffset()));
+        claimInitialScrollPosition(detailRouteKey);
+    };
 
     try {
         // 引用数の取得はスレッド取得と並行して始め、ヘッダー判定までに間に合わせる。
@@ -88,7 +145,7 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             void globalThis.NyaitterClientInstance.posts.trackDetailView?.(normalizedPostId)?.catch(() => {});
         }
 
-        // 一覧で保持しているポストがあれば、スレッド取得を待たずに本体を描く。
+        // 一覧で保持しているポストがあれば、スレッド取得を待たずに本体を出す。
         let mainPost = threadPayload?.post || null;
         let provisional = false;
         if (!mainPost && threadPromise && !forceRefresh) {
@@ -99,8 +156,8 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             }
         }
         if (!mainPost && threadPromise) {
-            contentDiv.innerHTML = '<div class="spinner"></div>';
             threadPayload = await threadPromise;
+            if (!isCurrent()) return;
             mainPost = threadPayload?.post || null;
         }
         if (threadError || !mainPost) {
@@ -113,9 +170,8 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
         }
 
         const metricsPromise = Promise.resolve();
-        contentDiv.innerHTML = '';
 
-        // ── 祖先の解決とツリー描画 (無条件で表示) ──────────
+        // ── 注目ポストを先に出す ───────────────────────
         let ancestorsList = Array.isArray(threadPayload?.ancestors) ? [...threadPayload.ancestors] : [];
         if (ancestorsList.length === 0 && mainPost.reply_to_post) {
             let current = mainPost.reply_to_post;
@@ -124,12 +180,30 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
                 current = current.reply_to_post;
             }
         }
+        const hasParent = ancestorsList.length > 0
+            || Number(mainPost.reply_id ?? mainPost.reply_to) > 0;
+        const mainPostEl = await renderPost(mainPost, mainPost.author, {
+            userCache: getAllUsersCache(),
+            metricsPromise,
+            isDirectReply: hasParent,
+        });
+        if (!isCurrent()) return;
+        if (mainPostEl) {
+            mainPostEl.classList.add('post-detail-main');
+            staging.appendChild(mainPostEl);
+        }
+        clearSpinnerTimer();
+        contentDiv.classList.toggle('has-ancestors', hasParent);
+        contentDiv.replaceChildren(staging);
+        swapped = true;
+        if (mainPostEl) finalizePostSizes(mainPostEl);
+        scrollMainPostToTop(mainPostEl);
 
+        // ── 親ポストツリーは後から差し込む ──────────────
         const renderAncestors = async (list) => {
-            if (!Array.isArray(list) || list.length === 0) return { container: null, parentEl: null };
+            if (!Array.isArray(list) || list.length === 0) return null;
             const container = document.createElement('div');
             container.className = 'parent-posts-tree';
-            let parentEl = null;
             for (let i = 0; i < list.length; i++) {
                 const ancestorPost = list[i];
                 const author = ancestorPost.author || ancestorPost.user || null;
@@ -146,73 +220,40 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
                     itemContainer.className = 'parent-post-container';
                     itemContainer.appendChild(ancestorEl);
                     container.appendChild(itemContainer);
-
-                    // 対象ポストの直前の親を記録
-                    if (i === list.length - 1) {
-                        parentEl = itemContainer;
-                    }
                 }
             }
             finalizePostSizes(container);
-            return { container, parentEl };
+            return container;
         };
 
-        let immediateParentEl = null;
-        let ancestorsContainerEl = null;
-        if (ancestorsList.length > 0) {
-            const rendered = await renderAncestors(ancestorsList);
-            ancestorsContainerEl = rendered.container;
-            immediateParentEl = rendered.parentEl;
-            if (ancestorsContainerEl) contentDiv.appendChild(ancestorsContainerEl);
-        }
-
-        // ── メインポストの描画 ───────────────────────
-        const mainPostEl = await renderPost(mainPost, mainPost.author, {
-            userCache: getAllUsersCache(),
-            metricsPromise,
-            isDirectReply: ancestorsList.length > 0,
-        });
-        if (mainPostEl) {
-            mainPostEl.classList.add('post-detail-main');
-            if (ancestorsList.length > 0) {
-                mainPostEl.classList.add('thread-line-up');
-            }
-            contentDiv.appendChild(mainPostEl);
-            finalizePostSizes(mainPostEl);
-        }
-
-        // 保持データで先に描いた場合は、ここでスレッド取得の完了を待ち、
-        // 祖先の並びだけ正規のデータに合わせて描き直す。本体は保持データの
-        // まま使い、以降の更新は Realtime の購読に任せる。
+        // 保持データで先に出した場合は、スレッド取得の完了を待ってから親を差し込む。
+        // 本体は保持データのまま使い、以降の更新は Realtime の購読に任せる。
         if (provisional) {
             const realPayload = await threadPromise;
+            if (!isCurrent()) return;
             if (threadError || !realPayload?.post) {
                 throw threadError || new Error(t('postdetail.fetch_failed'));
             }
             threadPayload = realPayload;
-            const realAncestors = Array.isArray(realPayload.ancestors) ? [...realPayload.ancestors] : [];
-            const sameAncestors = realAncestors.length === ancestorsList.length
-                && realAncestors.every((post, index) => Number(post?.id) === Number(ancestorsList[index]?.id));
-            if (!sameAncestors) {
-                const rendered = await renderAncestors(realAncestors);
-                if (rendered.container) {
-                    if (ancestorsContainerEl) {
-                        ancestorsContainerEl.replaceWith(rendered.container);
-                    } else if (mainPostEl) {
-                        contentDiv.insertBefore(rendered.container, mainPostEl);
-                    }
-                    ancestorsContainerEl = rendered.container;
-                    immediateParentEl = rendered.parentEl;
-                } else if (ancestorsContainerEl) {
-                    ancestorsContainerEl.remove();
-                    ancestorsContainerEl = null;
-                    immediateParentEl = null;
+            ancestorsList = Array.isArray(realPayload.ancestors) ? [...realPayload.ancestors] : [];
+        }
+        if (ancestorsList.length > 0 && mainPostEl) {
+            const ancestorsContainerEl = await renderAncestors(ancestorsList);
+            if (!isCurrent()) return;
+            if (ancestorsContainerEl) {
+                // 親を差し込んでも注目ポストの画面位置が跳ねないよう、
+                // 増えた高さの分だけスクロールを進める。
+                const mainTopBefore = mainPostEl.getBoundingClientRect().top;
+                staging.insertBefore(ancestorsContainerEl, mainPostEl);
+                finalizePostSizes(ancestorsContainerEl);
+                mainPostEl.classList.add('thread-line-up');
+                mainPostEl.querySelector(':scope > .post-main > .replying-to')?.remove();
+                const mainTopAfter = mainPostEl.getBoundingClientRect().top;
+                const delta = mainTopAfter - mainTopBefore;
+                if (Math.abs(delta) > 0.5) {
+                    scrollWindowTo(Math.max(0, window.scrollY + delta));
                 }
-                ancestorsList = realAncestors;
-                if (mainPostEl && ancestorsList.length > 0) {
-                    mainPostEl.classList.add('thread-line-up');
-                    mainPostEl.querySelector(':scope > .post-main > .replying-to')?.remove();
-                }
+                if (!hasSavedScroll) claimInitialScrollPosition(detailRouteKey);
             }
         }
 
@@ -276,7 +317,7 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
         });
         tabBar.appendChild(modeButton);
         tabBar.appendChild(quotesButton);
-        contentDiv.appendChild(tabBar);
+        staging.appendChild(tabBar);
 
         // ヘッダーは、並び替えが意味を持つ返信数があり、引用があるときだけ出す。
         // 引用数が分かるまでは引用ボタンとヘッダー行を出さない。
@@ -375,10 +416,10 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
 
         const listContainer = document.createElement('div');
         listContainer.className = 'nui-list';
-        contentDiv.appendChild(listContainer);
+        staging.appendChild(listContainer);
         const trigger = document.createElement('div');
         trigger.className = 'load-more-trigger nui-help-text';
-        contentDiv.appendChild(trigger);
+        staging.appendChild(trigger);
 
         const LIST_PER_PAGE = 20;
         const freshListState = () => ({
@@ -637,7 +678,7 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             }
             updateTriggerText();
             syncTabBarReplyCount();
-            if (listState.repliesHasMore || listState.relatedHasMore) {
+            if (swapped && (listState.repliesHasMore || listState.relatedHasMore)) {
                 requestAnimationFrame(() => {
                     if (generation !== listGeneration || isLoadingList) return;
                     const rect = trigger.getBoundingClientRect();
@@ -663,7 +704,7 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
 
         const listObserver = createViewportObserver(
             (entries) => {
-                if (entries[0].isIntersecting) {
+                if (swapped && entries[0].isIntersecting) {
                     void loadMoreList();
                 }
             },
@@ -859,6 +900,7 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
         const handleLiveReplyEvent = (event) => {
             liveReplyQueue = liveReplyQueue.then(() => insertLiveReply(event)).catch(() => {});
         };
+        if (!isCurrent()) return;
         activePostReplyHandler = handleLiveReplyEvent;
         onScreenCleanup(() => {
             if (activePostReplyHandler === handleLiveReplyEvent) activePostReplyHandler = null;
@@ -1096,44 +1138,37 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             });
         }
 
-        // 保存位置を使うのは戻る・進むで戻ってきたときだけ。新規に開くときは
-        // 前回の位置を持ち越さず、初期位置から始める。
-        const detailRouteKey = getScrollRouteKey();
-        const isReturnToDetail = isHistoryTraversalNavigation();
-        if (!isReturnToDetail) {
-            clearSavedScrollPosition(detailRouteKey);
+        finalizePostSizes(contentDiv);
+        const replyContainerEl = contentDiv.querySelector('.post-form-container-detail');
+        if (replyContainerEl) {
+            updatePostToolsOverflow(replyContainerEl);
+            const replyEditorEl = replyContainerEl.querySelector('#post-content');
+            if (replyEditorEl) autoResizeMarkdownEditor(replyEditorEl);
         }
-        const savedDetailY = isReturnToDetail
-            ? Number(getSavedScrollPositions().get(detailRouteKey))
-            : 0;
-        const hasSavedScroll = Number.isFinite(savedDetailY) && savedDetailY > 0;
-        const restoreTargetY = hasSavedScroll ? savedDetailY : 0;
+        if (!hasSavedScroll) claimInitialScrollPosition(detailRouteKey);
 
-        await loadMoreList();
-        while (
-            (listState.repliesHasMore || listState.relatedHasMore) &&
-            document.documentElement.scrollHeight < restoreTargetY + window.innerHeight
-        ) {
+        // 返信と関連ポストは表示を止めずに後から読み込む。
+        // 復元位置がある場合は、届く分まで続けて読み込む。
+        void (async () => {
             await loadMoreList();
-        }
-
-        // ── スクロール位置の初期設定 ─────────────────────────────────────
-        // 過去のスクロール復元位置がない場合、返信の親の頭が画面上側に来るように位置を合わせる
-        if (!hasSavedScroll && immediateParentEl) {
-            requestAnimationFrame(() => {
-                const headerEl = DOM.pageHeader;
-                const headerOffset = headerEl ? headerEl.offsetHeight : 60;
-                const rect = immediateParentEl.getBoundingClientRect();
-                const targetTop = window.scrollY + rect.top - headerOffset;
-                if (targetTop > 0) {
-                    scrollWindowTo(Math.max(0, targetTop));
-                }
-            });
-        }
+            while (
+                isCurrent()
+                && hasSavedScroll
+                && (listState.repliesHasMore || listState.relatedHasMore)
+                && document.documentElement.scrollHeight < restoreTargetY + window.innerHeight
+            ) {
+                await loadMoreList();
+            }
+        })();
     } catch (e) {
+        if (!isCurrent()) return;
         console.error('ポスト詳細表示エラー:', e);
-        contentDiv.innerHTML = `<p class="error-message nui-empty-text">${t('pagination.post_load_failed')}</p>`;
+        // 注目ポストが出た後の失敗で、表示済みの画面を消さない。
+        if (!swapped) {
+            contentDiv.innerHTML = `<p class="error-message nui-empty-text">${t('pagination.post_load_failed')}</p>`;
+        }
     } finally {
+        clearSpinnerTimer();
         showLoading(false);
     }
 }
