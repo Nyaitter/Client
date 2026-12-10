@@ -200,12 +200,18 @@ export const METRICS_FALLBACK = '?';
 // 大きな数値は表示言語の慣習で丸める（日本語は万・億、英語などは K・M）。
 let actionCountFormatter = null;
 let actionCountFormatterLang = null;
+let actionCountPlainDigits = false;
 
 export function formatActionCount(count) {
     const lang = getLanguage();
     if (!actionCountFormatter || actionCountFormatterLang !== lang) {
         actionCountFormatter = new Intl.NumberFormat(lang, { notation: 'compact', maximumFractionDigits: 1 });
         actionCountFormatterLang = lang;
+        actionCountPlainDigits = actionCountFormatter.format(999) === '999';
+    }
+    // 1000未満は丸めも区切りも入らない言語では、そのまま数字を出す。
+    if (actionCountPlainDigits && Number.isInteger(count) && count >= 0 && count < 1000) {
+        return String(count);
     }
     return actionCountFormatter.format(count);
 }
@@ -752,12 +758,11 @@ export async function renderPost(post, author, options = {}) {
                     menuBtn.title = t('post.menu');
                     menuBtn.setAttribute('aria-label', t('post.menu'));
                     menuBtn.appendChild(createIconElement('more'));
-                    const menu = document.createElement('div');
-                    menu.className = 'post-menu';
-                    let repostMenuBuilt = false;
-                    menu._ensureBuilt = () => {
-                        if (repostMenuBuilt) return;
-                        repostMenuBuilt = true;
+                    let menu = null;
+                    menuBtn._ensurePostMenu = () => {
+                        if (menu) return menu;
+                        menu = document.createElement('div');
+                        menu.className = 'post-menu';
                         const activityBtn = document.createElement('button');
                         activityBtn.className = 'activity-btn';
                         activityBtn.textContent = t('post.show_activity');
@@ -772,9 +777,10 @@ export async function renderPost(post, author, options = {}) {
                         deleteBtn.className = 'delete-btn';
                         deleteBtn.textContent = t('post.delete_repost');
                         menu.appendChild(deleteBtn);
+                        postHeader.appendChild(menu);
+                        return menu;
                     };
                     postHeader.appendChild(menuBtn);
-                    postHeader.appendChild(menu);
                 }
             }
         }
@@ -954,12 +960,11 @@ export async function renderPost(post, author, options = {}) {
         menuBtn.title = t('post.menu');
         menuBtn.setAttribute('aria-label', t('post.menu'));
         menuBtn.appendChild(createIconElement('more'));
-        const menu = document.createElement('div');
-        menu.className = 'post-menu';
-        let postMenuBuilt = false;
-        menu._ensureBuilt = () => {
-            if (postMenuBuilt) return;
-            postMenuBuilt = true;
+        let menu = null;
+        menuBtn._ensurePostMenu = () => {
+            if (menu) return menu;
+            menu = document.createElement('div');
+            menu.className = 'post-menu';
 
             const shareBtn = document.createElement('button');
             shareBtn.className = 'share-btn';
@@ -1113,9 +1118,10 @@ export async function renderPost(post, author, options = {}) {
                 menu.appendChild(moderateBtn);
             }
             decorateMenuButtons(menu);
+            postHeader.appendChild(menu);
+            return menu;
         };
         postHeader.appendChild(menuBtn);
-        postHeader.appendChild(menu);
     }
     postMain.appendChild(postHeader);
 
@@ -1490,25 +1496,31 @@ export async function renderPost(post, author, options = {}) {
                 };
             } else {
                 postEl.dataset.clampContent = '1';
-                const toggleBtn = document.createElement('button');
-                toggleBtn.type = 'button';
-                toggleBtn.className = 'post-clamp-toggle';
-                toggleBtn.textContent = t('post.show_more');
-                toggleBtn.addEventListener('click', () => {
-                    const expanded = targetEl.classList.toggle('post-content-expanded');
-                    postEl.classList.toggle('post-expanded', expanded);
-                    targetEl.querySelectorAll('.post-content').forEach((c) => {
-                        c.classList.toggle('post-content-expanded', expanded);
+                // 切り取られていないポストに開閉ボタンを置かない。溢れたときに作る。
+                let toggleBtn = null;
+                const ensureToggleBtn = () => {
+                    if (toggleBtn) return toggleBtn;
+                    toggleBtn = document.createElement('button');
+                    toggleBtn.type = 'button';
+                    toggleBtn.className = 'post-clamp-toggle';
+                    toggleBtn.textContent = t('post.show_more');
+                    toggleBtn.addEventListener('click', () => {
+                        const expanded = targetEl.classList.toggle('post-content-expanded');
+                        postEl.classList.toggle('post-expanded', expanded);
+                        targetEl.querySelectorAll('.post-content').forEach((c) => {
+                            c.classList.toggle('post-content-expanded', expanded);
+                        });
+                        toggleBtn.textContent = expanded ? t('common.close') : t('post.show_more');
+                        toggleBtn.classList.toggle('expanded', expanded);
                     });
-                    toggleBtn.textContent = expanded ? t('common.close') : t('post.show_more');
-                    toggleBtn.classList.toggle('expanded', expanded);
-                });
-                targetEl.after(toggleBtn);
+                    targetEl.after(toggleBtn);
+                    return toggleBtn;
+                };
 
                 postEl.__finalizeImagesRoot = targetEl;
                 postEl.__finalizeSize = () => {
                     if (targetEl.classList.contains('post-content-expanded')) {
-                        toggleBtn.classList.add('is-visible');
+                        ensureToggleBtn().classList.add('is-visible');
                         return;
                     }
                     const scrollHeight = targetEl.scrollHeight || 0;
@@ -1518,7 +1530,8 @@ export async function renderPost(post, author, options = {}) {
                     const isOverflowing = (Number.isFinite(clampLimit) && scrollHeight > clampLimit + 1) ||
                                           (clientHeight > 0 && scrollHeight > clientHeight + 1);
 
-                    toggleBtn.classList.toggle('is-visible', isOverflowing);
+                    if (isOverflowing) ensureToggleBtn().classList.add('is-visible');
+                    else toggleBtn?.classList.remove('is-visible');
                 };
             }
         }

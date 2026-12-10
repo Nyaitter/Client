@@ -559,10 +559,10 @@ function handleGlobalClick(e) {
         } else {
             menuToToggle = menuButton
                 .closest('.post-header')
-                ?.querySelector('.post-menu');
+                ?.querySelector('.post-menu')
+                ?? menuButton._ensurePostMenu?.();
         }
         if (menuToToggle) {
-            menuToToggle._ensureBuilt?.();
             decorateMenuButtons(menuToToggle);
             const isCurrentlyVisible = menuToToggle.classList.contains('is-visible');
             document.querySelectorAll('.post-menu.is-visible').forEach((m) => {
