@@ -73,6 +73,7 @@ export const ICONS = {
     activity: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"></path></svg>`,
     dislike: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 15v5a2 2 0 0 0 2 2l6-8V4H7.5a2 2 0 0 0-1.9 1.4L4 12v1a2 2 0 0 0 2 2h4Z"></path><path d="M18 4h3v10h-3"></path></svg>`,
     follow: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="7" r="4"></circle><path d="M3 21v-2a4 4 0 0 1 4-4h4"></path><path d="M19 13v6"></path><path d="M16 16h6"></path></svg>`,
+    mute: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4V5Z"></path><path d="m16 9 6 6"></path><path d="m22 9-6 6"></path></svg>`,
     block: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="m6 6 12 12"></path></svg>`,
     report: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 9 17H3L12 3Z"></path><path d="M12 9v4"></path><path d="M12 17h.01"></path></svg>`,
     edit: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"></path></svg>`,
@@ -89,7 +90,7 @@ export const ICONS = {
 const MENU_ICON_KEYS = {
     'share-btn': 'share', 'activity-btn': 'activity', 'dislike-btn': 'dislike',
     'community-note-menu-btn': 'book',
-    'follow-menu-btn': 'follow', 'block-menu-btn': 'block', 'report-btn': 'report',
+    'follow-menu-btn': 'follow', 'mute-menu-btn': 'mute', 'block-menu-btn': 'block', 'report-btn': 'report',
     'moderate-btn': 'shield',
     'edit-btn': 'edit', 'shadow-btn': 'search_off', 'freeze-btn': 'freeze',
     'delete-btn': 'trash', 'pin-btn': 'pin',
