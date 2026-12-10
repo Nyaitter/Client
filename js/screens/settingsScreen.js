@@ -590,6 +590,10 @@ export async function showSettingsScreen(
                         <textarea id="setting-ng-words" class="nui-input" placeholder="${t('settings.privacy.ng_words_placeholder')}">${escapeHTML(Array.isArray(getCurrentUser().settings?.ng_words) ? getCurrentUser().settings.ng_words.join('\n') : (getCurrentUser().settings?.ng_words || ''))}</textarea>
                         <p class="settings-help-text nui-help-text">${t('settings.privacy.ng_words_hint')}</p>
                     </fieldset>
+                    <section class="nui-section settings-muted-users" aria-labelledby="settings-muted-users-title">
+                        <h4 class="nui-section-title" id="settings-muted-users-title">${t('settings.privacy.muted_users')}</h4>
+                        <div id="settings-muted-users-list" class="settings-sessions-list nui-list nui-list--flush" aria-live="polite"></div>
+                    </section>
                     <fieldset class="nui-card settings-dm-privacy"><legend>${t('settings.privacy.dm')}</legend>
                         <label for="setting-dm-invitation">${t('settings.apps.scope.dm_invite')}</label>
                         <select id="setting-dm-invitation" class="settings-select nui-input">
@@ -1188,6 +1192,89 @@ export async function showSettingsScreen(
 
             item.append(details, actions);
             blockedIpsList.appendChild(item);
+        });
+    };
+
+    const mutedUsersList = document.getElementById('settings-muted-users-list');
+    const loadMutedUsers = async () => {
+        if (!mutedUsersList) return;
+        const { data, error } = await globalThis.NyaitterClientInstance.users.getMutes().then(
+            (data) => ({ data, error: null }),
+            (error) => ({ data: null, error }),
+        );
+        mutedUsersList.replaceChildren();
+        if (error) return;
+        const entries = Array.isArray(data?.mutes) ? data.mutes : [];
+        const mutedUsers = await Promise.all(entries.map(async (entry) => {
+            if (entry && typeof entry === 'object' && entry.name) return entry;
+            const userId = Number(entry?.id ?? entry?.user_id ?? entry);
+            if (!Number.isInteger(userId) || userId <= 0) return null;
+            const fetched = await globalThis.NyaitterClientInstance.users.get(userId).catch(() => null);
+            return fetched?.user || { id: userId };
+        }));
+        const visibleUsers = mutedUsers.filter(Boolean);
+        const currentUser = getCurrentUser();
+        if (currentUser) {
+            currentUser.mute = visibleUsers.map((user) => Number(user.id ?? user.user_id));
+        }
+        if (visibleUsers.length === 0) {
+            const empty = document.createElement('p');
+            empty.className = 'settings-help-text nui-help-text';
+            empty.textContent = t('settings.privacy.no_muted_users');
+            mutedUsersList.appendChild(empty);
+            return;
+        }
+        visibleUsers.forEach((user) => {
+            const userId = Number(user.id ?? user.user_id);
+            const name = user.name || t('post.user_fallback');
+            const item = document.createElement('article');
+            item.className = 'settings-session-item nui-list-item';
+            const details = document.createElement('div');
+            details.className = 'settings-session-details nui-list-copy';
+            const title = document.createElement('div');
+            title.className = 'settings-session-title nui-list-title';
+            const icon = document.createElement('img');
+            icon.className = 'nui-avatar';
+            icon.src = getUserIconUrl(user);
+            icon.alt = '';
+            icon.width = 32;
+            icon.height = 32;
+            const nameText = document.createElement('span');
+            nameText.textContent = name;
+            title.append(icon, nameText);
+            details.append(title);
+
+            const actions = document.createElement('div');
+            actions.className = 'settings-session-actions nui-actions';
+            const unmuteButton = document.createElement('button');
+            unmuteButton.type = 'button';
+            unmuteButton.className = 'settings-muted-user-unmute-button';
+            unmuteButton.textContent = t('settings.privacy.unmute');
+            unmuteButton.addEventListener('click', async () => {
+                if (!(await showAppConfirm(t('settings.privacy.unmute_confirm', { name })))) return;
+                unmuteButton.disabled = true;
+                const { data: result, error: unmuteError } = await globalThis.NyaitterClientInstance.users.unmute(userId).then(
+                    (data) => ({ data, error: null }),
+                    (error) => ({ data: null, error }),
+                );
+                if (unmuteError) {
+                    showAppAlert(t('settings.privacy.unmute_failed'));
+                    unmuteButton.disabled = false;
+                    return;
+                }
+                const latestUser = getCurrentUser();
+                if (latestUser) {
+                    latestUser.mute = Array.isArray(result?.mute)
+                        ? result.mute
+                        : (latestUser.mute || []).filter((id) => Number(id) !== userId);
+                }
+                invalidateTimelinePageCache();
+                await loadMutedUsers();
+            });
+            actions.appendChild(unmuteButton);
+
+            item.append(details, actions);
+            mutedUsersList.appendChild(item);
         });
     };
 
@@ -2673,6 +2760,7 @@ export async function showSettingsScreen(
         if (activeGroup === 'login') {
             void loadAuthProvidersSettings();
         }
+        if (activeGroup === 'filters') void loadMutedUsers();
         if (activeGroup === 'notifications') void loadPushSettingsState();
         if (activeGroup === 'storage') void loadUserStorage();
         if (activeGroup === 'apps') void loadAuthorizedApps();

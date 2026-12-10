@@ -33,6 +33,7 @@ import {
     handleDislikePost,
     handleFollowMenuToggle,
     handleBlockMenuToggle,
+    handleMuteMenuToggle,
     openReplyControlModal,
 } from './modules/posts.js';
 // DM の操作は DM 画面でだけ必要なため、使う時点で読み込む。
@@ -650,6 +651,11 @@ function handleGlobalClick(e) {
         if (target.closest('.follow-menu-btn')) {
             const author = postElement._displayAuthor || postElement._nyaitterPost?.author || postElement._nyaitterPost?.user;
             void handleFollowMenuToggle(author, target.closest('.post-menu'));
+            return;
+        }
+        if (target.closest('.mute-menu-btn')) {
+            const author = postElement._displayAuthor || postElement._nyaitterPost?.author || postElement._nyaitterPost?.user;
+            void handleMuteMenuToggle(author, target.closest('.post-menu'));
             return;
         }
         if (target.closest('.block-menu-btn')) {

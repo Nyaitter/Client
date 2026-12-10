@@ -363,9 +363,10 @@ export async function deleteFilesViaEdgeFunction(fileIds, { asUserId = null } = 
 export function filterBlockedPosts(posts) {
     const currentUser = getCurrentUser();
     if (!currentUser || !Array.isArray(posts)) return posts || [];
-    const blockedIds = new Set(
-        (currentUser.block || []).map((id) => Number(id)),
-    );
+    const blockedIds = new Set([
+        ...(currentUser.block || []).map((id) => Number(id)),
+        ...(currentUser.mute || []).map((id) => Number(id)),
+    ]);
     return posts.filter((post) => {
         const authorId = Number(post?.author?.id ?? post?.userid);
         return !blockedIds.has(authorId);
@@ -985,6 +986,16 @@ export async function renderPost(post, author, options = {}) {
                     ? t('post.unfollow', { name: authorShortName })
                     : t('post.follow', { name: authorShortName });
                 menu.appendChild(followBtn);
+
+                const isMuted = displayAuthor.is_muted === true
+                    || (Array.isArray(currentUser.mute) && currentUser.mute.some((id) => Number(id) === Number(displayAuthor.id)));
+                const muteBtn = document.createElement('button');
+                muteBtn.className = 'mute-menu-btn';
+                muteBtn.title = isMuted ? t('post.unmute', { name: authorRawName }) : t('post.mute', { name: authorRawName });
+                muteBtn.textContent = isMuted
+                    ? t('post.unmute', { name: authorShortName })
+                    : t('post.mute', { name: authorShortName });
+                menu.appendChild(muteBtn);
 
                 const isBlocked = Array.isArray(currentUser.block) && currentUser.block.some((id) => Number(id) === Number(displayAuthor.id));
                 const blockBtn = document.createElement('button');
@@ -4405,6 +4416,11 @@ export async function handleFollowMenuToggle(...args) {
 export async function handleBlockMenuToggle(...args) {
     const module = await loadPostActions();
     return module.handleBlockMenuToggle(...args);
+}
+
+export async function handleMuteMenuToggle(...args) {
+    const module = await loadPostActions();
+    return module.handleMuteMenuToggle(...args);
 }
 
 export function openReplyControlModal(...args) {

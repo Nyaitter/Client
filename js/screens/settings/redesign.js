@@ -48,6 +48,7 @@ export function rebuildSettings(root) {
     move('.settings-blocked-ips', 'sessions');
     move('.settings-danger-zone', 'account');
     move('.settings-ng-words', 'filters');
+    move('.settings-muted-users', 'filters');
     move('.settings-community-notes', 'filters');
     move('.settings-data-saver', 'datasaver');
     const usage = document.createElement('section');

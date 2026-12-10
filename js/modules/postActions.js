@@ -242,6 +242,46 @@ export async function handleBlockMenuToggle(author, menu = null) {
     }
 }
 
+export async function handleMuteMenuToggle(author, menu = null) {
+    const currentUser = getCurrentUser();
+    if (!currentUser || !author?.id) return showAppAlert(t('common.login_required'));
+    menu?.classList.remove('is-visible');
+    const targetUserId = Number(author.id);
+    const isMuted = author.is_muted === true
+        || (Array.isArray(currentUser.mute) && currentUser.mute.some((id) => Number(id) === targetUserId));
+
+    if (!isMuted) {
+        if (!(await showAppConfirm(t('post.mute_confirm', { name: `@${author.name || t('post.user_fallback')}` })))) {
+            return;
+        }
+    }
+
+    try {
+        const client = globalThis.NyaitterClientInstance;
+        const res = await client.users.toggleMute(targetUserId);
+        const nowMuted = Boolean(res?.muted);
+        currentUser.mute = Array.isArray(res?.mute)
+            ? res.mute
+            : (nowMuted
+                ? [...(currentUser.mute || []).filter((id) => Number(id) !== targetUserId), targetUserId]
+                : (currentUser.mute || []).filter((id) => Number(id) !== targetUserId));
+        invalidateTimelinePageCache();
+        invalidateUserProfilePageCaches(targetUserId);
+        showAppAlert(nowMuted ? t('post.muted', { name: author.name || t('post.user_fallback') }) : t('post.unmuted', { name: author.name || t('post.user_fallback') }));
+        if (nowMuted) {
+            document.querySelectorAll('.post[data-action-target-id]').forEach((el) => {
+                const shownAuthorId = Number(el._displayAuthor?.id ?? el._nyaitterPost?.userid ?? el._nyaitterPost?.userId);
+                if (shownAuthorId === targetUserId) {
+                    el.remove();
+                }
+            });
+        }
+    } catch (e) {
+        console.error('ミュート切り替えエラー:', e);
+        showAppAlert(t('post.mute_failed'));
+    }
+}
+
 export function openReplyControlModal(post, onUpdated = null) {
     const existing = document.getElementById('reply-control-modal');
     if (existing) existing.remove();

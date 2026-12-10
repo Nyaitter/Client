@@ -617,6 +617,9 @@ export async function showProfileScreen(userId, subpage = 'posts', showScreenFn 
             if (userIdListIncludes(getCurrentUser().block, user.id)) {
                 blockNoticeHtml += `<div class="freeze-notice">${t('profile.blocking_notice')}</div>`;
             }
+            if (user.is_muted === true || userIdListIncludes(getCurrentUser().mute, user.id)) {
+                blockNoticeHtml += `<div class="freeze-notice">${t('profile.muting_notice')}</div>`;
+            }
             if (user.relationship?.profile_blocks_viewer) {
                 blockNoticeHtml += `<div class="freeze-notice">${t('profile.blocked_by_notice')}</div>`;
             }
@@ -1172,6 +1175,46 @@ export function openProfileMenu(targetUser, triggerElement) {
     }
 
     if (!isCurrentUserProfile(targetUser)) {
+        const isMuted = targetUser.is_muted === true
+            || userIdListIncludes(getCurrentUser()?.mute, targetUser.id);
+        const muteBtn = document.createElement('button');
+        muteBtn.className = 'mute-menu-btn';
+        muteBtn.textContent = isMuted ? t('profile.unmute') : t('profile.mute');
+        muteBtn.onclick = async () => {
+            const actionLabel = isMuted ? t('profile.unmute_action') : t('profile.mute_action');
+            if (!(await showAppConfirm(t('profile.mute_confirm', { action: actionLabel })))) return;
+
+            muteBtn.disabled = true;
+            const currentUser = getCurrentUser();
+            try {
+                const client = globalThis.NyaitterClientInstance;
+                const res = await client.users.toggleMute(targetUser.id);
+                const nowMuted = Boolean(res?.muted);
+                const updatedMute = Array.isArray(res?.mute)
+                    ? res.mute
+                    : (nowMuted
+                        ? [...(currentUser?.mute || []).filter((id) => Number(id) !== Number(targetUser.id)), Number(targetUser.id)]
+                        : (currentUser?.mute || []).filter((id) => Number(id) !== Number(targetUser.id)));
+                setCurrentUser({
+                    ...currentUser,
+                    mute: updatedMute,
+                });
+                updateAccountData(getCurrentUser());
+                invalidateTimelinePageCache();
+                invalidateUserProfilePageCaches(targetUser.id);
+                invalidateDmCaches();
+                getPublicProfileCache().clear();
+                menu.remove();
+                const { router } = await import('../router.js');
+                await router();
+            } catch (e) {
+                console.error('ミュート操作失敗:', e);
+                showAppAlert(t('profile.mute_failed'));
+                muteBtn.disabled = false;
+            }
+        };
+        menu.appendChild(muteBtn);
+
         const isBlocked =
             Array.isArray(getCurrentUser()?.block) &&
             userIdListIncludes(getCurrentUser().block, targetUser.id);
