@@ -32,8 +32,6 @@ export const state = {
     isDarkmode:
         typeof window.matchMedia === 'function' &&
         window.matchMedia('(prefers-color-scheme: dark)').matches,
-    dmE2EPublicKeyCache: new Map(),
-    dmE2ERegisteredUsers: null,
     dmUnreadCounts: new Map(),
     serverClientLimits: null,
 };
@@ -135,12 +133,6 @@ export const setCurrentPagination = (val) => { state.currentPagination = val; re
 
 export const getIsDarkmode = () => state.isDarkmode;
 export const setIsDarkmode = (val) => { state.isDarkmode = val; return val; };
-
-export const getDmE2EPublicKeyCache = () => state.dmE2EPublicKeyCache;
-export const setDmE2EPublicKeyCache = (val) => { state.dmE2EPublicKeyCache = val; return val; };
-
-export const getDmE2ERegisteredUsers = () => state.dmE2ERegisteredUsers;
-export const setDmE2ERegisteredUsers = (val) => { state.dmE2ERegisteredUsers = val; return val; };
 
 export const getDmUnreadCounts = () => state.dmUnreadCounts;
 export const setDmUnreadCounts = (val) => { state.dmUnreadCounts = val; return val; };

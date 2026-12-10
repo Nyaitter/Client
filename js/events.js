@@ -47,6 +47,8 @@ const openDmEditModal = async (...args) => (await loadDmModule()).openDmEditModa
 const openDmManageModal = async (...args) => (await loadDmModule()).openDmManageModal(...args);
 const handleDeleteDmMessage = async (...args) => (await loadDmModule()).handleDeleteDmMessage(...args);
 const positionDmMessageMenu = async (...args) => (await loadDmModule()).positionDmMessageMenu(...args);
+const downloadDmAttachment = async (...args) => (await loadDmModule()).downloadDmAttachment(...args);
+const loadDmEncryptedMedia = async (...args) => (await loadDmModule()).loadDmEncryptedMedia(...args);
 // 通知の表示まわりは通知画面か通知の操作でだけ必要なため、使う時点で読み込む。
 const deleteNotificationItem = async (...args) =>
     (await import('./modules/notifications.js')).deleteNotificationItem(...args);
@@ -56,7 +58,6 @@ import { ROUTES } from './routeTable.js';
 import { updateNavAndSidebars } from './modules/sidebar.js';
 import { beginScrollRouteTransition, saveScrollPosition, scrollActiveScreenToTop } from './modules/scroll.js';
 import { goToLoginPage } from './modules/auth.js';
-import { setupTabSwipeNavigation } from './modules/tabSwipe.js';
 import {
     getSafeHttpUrl,
     copyTextToClipboard,
@@ -205,7 +206,11 @@ export function setupGlobalEventListeners() {
     });
 
     // ---- Touch swipe for tabs navigation (Home & Profile) ----
-    setupTabSwipeNavigation();
+    // スワイプ操作は初期描画に不要なため、読み込みを後回しにする。
+    // 読み込みに失敗しても他のリスナー登録は止めない。
+    import('./modules/tabSwipe.js')
+        .then(({ setupTabSwipeNavigation }) => setupTabSwipeNavigation())
+        .catch(() => {});
 
     // ---- 「再試行」ボタン ----
     DOM.retryConnectionBtn?.addEventListener('click', async () => {
@@ -338,6 +343,7 @@ function handleGlobalClick(e) {
     const hashLink = target.closest('a[href^="#"]');
     const isPlainHashNavigation =
         hashLink &&
+        !hashLink.hasAttribute('data-action') &&
         e.button === 0 &&
         !e.metaKey &&
         !e.ctrlKey &&
@@ -448,11 +454,26 @@ function handleGlobalClick(e) {
         if (downloadKey) {
             e.preventDefault();
             e.stopPropagation();
-            downloadUserFile(
-                downloadKey,
-                String(actionTarget.dataset.name || t('post.attachment_fallback')).slice(0, 255),
-            );
+            if (actionTarget.dataset.e2eKv) {
+                void downloadDmAttachment(
+                    actionTarget.dataset.dmId,
+                    downloadKey,
+                    actionTarget.dataset.e2eKv,
+                );
+            } else {
+                downloadUserFile(
+                    downloadKey,
+                    String(actionTarget.dataset.name || t('post.attachment_fallback')).slice(0, 255),
+                );
+            }
         }
+        return;
+    }
+
+    if (action === 'load-dm-media') {
+        e.preventDefault();
+        e.stopPropagation();
+        void loadDmEncryptedMedia(actionTarget);
         return;
     }
 

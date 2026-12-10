@@ -40,6 +40,7 @@ export function rebuildSettings(root) {
     const displayRanksNode = form.querySelector('#settings-display-ranks');
     if (displayRanksNode) panel('status').append(displayRanksNode);
     move('.settings-dm-privacy', 'dm');
+    move('.settings-dm-key-code', 'dm');
     move('.settings-login-security', 'login');
     move('.settings-auth-providers', 'login');
     move('.settings-device-login', 'login');
