@@ -412,7 +412,7 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
         };
 
         const listContainer = document.createElement('div');
-        listContainer.className = 'nui-list';
+        listContainer.className = 'nui-list post-list';
         staging.appendChild(listContainer);
         const trigger = document.createElement('div');
         trigger.className = 'load-more-trigger nui-help-text';

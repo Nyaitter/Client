@@ -3,13 +3,13 @@
    ========================================================================== */
 
 body[data-active-screen='dm-screen'],
-body:has(#dm-screen:not(.hidden)) {
+body:has(> #app-root > .app-container > #main-content > #content-area > #dm-screen:not(.hidden)) {
     height: 100dvh;
     overflow: hidden;
 }
 
 body[data-active-screen='dm-screen'] .app-container,
-body:has(#dm-screen:not(.hidden)) .app-container {
+body:has(> #app-root > .app-container > #main-content > #content-area > #dm-screen:not(.hidden)) .app-container {
     height: 100dvh;
     min-height: 100dvh;
     max-height: 100dvh;
@@ -17,7 +17,7 @@ body:has(#dm-screen:not(.hidden)) .app-container {
 }
 
 body[data-active-screen='dm-screen'] #main-content,
-body:has(#dm-screen:not(.hidden)) #main-content {
+body:has(> #app-root > .app-container > #main-content > #content-area > #dm-screen:not(.hidden)) #main-content {
     display: flex;
     flex-direction: column;
     height: 100%;
@@ -26,12 +26,12 @@ body:has(#dm-screen:not(.hidden)) #main-content {
 }
 
 body[data-active-screen='dm-screen'] #page-header,
-body:has(#dm-screen:not(.hidden)) #page-header {
+body:has(> #app-root > .app-container > #main-content > #content-area > #dm-screen:not(.hidden)) #page-header {
     flex-shrink: 0;
 }
 
 body[data-active-screen='dm-screen'] #content-area,
-body:has(#dm-screen:not(.hidden)) #content-area {
+body:has(> #app-root > .app-container > #main-content > #content-area > #dm-screen:not(.hidden)) #content-area {
     display: flex;
     flex-direction: column;
     flex: 1 1 0;

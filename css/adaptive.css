@@ -703,12 +703,12 @@ html {
 
 /* DM 画面も画面高固定。 */
 body[data-active-screen='dm-screen'],
-body:has(#dm-screen:not(.hidden)) {
+body:has(> #app-root > .app-container > #main-content > #content-area > #dm-screen:not(.hidden)) {
     height: var(--app-dvh);
 }
 
 body[data-active-screen='dm-screen'] .app-container,
-body:has(#dm-screen:not(.hidden)) .app-container {
+body:has(> #app-root > .app-container > #main-content > #content-area > #dm-screen:not(.hidden)) .app-container {
     height: var(--app-dvh);
     min-height: var(--app-dvh);
     max-height: var(--app-dvh);

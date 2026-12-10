@@ -269,15 +269,15 @@
 .call-device-toggle { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 8px; flex-shrink: 0; min-height: 42px; padding: 0 12px; border: 1px solid var(--border-color); border-radius: 12px; background: var(--main-bg-color); color: var(--secondary-text-color); font-size: .8rem; white-space: nowrap; cursor: pointer; }
 .call-device-toggle input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
 .call-device-toggle > svg { width: 18px; height: 18px; flex-shrink: 0; fill: none; stroke: currentColor; }
-.call-device-toggle:has(:checked) { color: var(--primary-color); border-color: var(--primary-color); }
-.call-device-toggle:has(:focus-visible) { outline: 2px solid var(--primary-color); outline-offset: 3px; }
-.call-device-toggle:has(:disabled) { opacity: .4; cursor: default; }
+.call-device-toggle:has(> :checked) { color: var(--primary-color); border-color: var(--primary-color); }
+.call-device-toggle:has(> :focus-visible) { outline: 2px solid var(--primary-color); outline-offset: 3px; }
+.call-device-toggle:has(> :disabled) { opacity: .4; cursor: default; }
 .call-room { display: grid; grid-template-columns: minmax(0, 1fr) 320px; flex: 1; min-height: 0; }
 .call-panel[data-chat-open="false"] .call-room { grid-template-columns: minmax(0, 1fr); }
 .call-panel[data-chat-open="false"] .call-chat { display: none; }
 .call-stage-area { display: grid; grid-template-rows: minmax(0, 1fr); flex: 1; gap: 0; min-width: 0; min-height: 0; overflow-y: auto; }
 .call-room[data-kind="stage"] .call-stage-area { overflow: hidden; }
-.call-stage-area:has(.call-bottom-rail:not([data-empty="true"])) { grid-template-rows: minmax(0, 8fr) minmax(64px, 2fr); gap: 8px; }
+.call-stage-area:has(> .call-bottom-rail:not([data-empty="true"])) { grid-template-rows: minmax(0, 8fr) minmax(64px, 2fr); gap: 8px; }
 .call-stage-area[data-speakers-empty="true"] { grid-template-rows: minmax(0, 1fr); gap: 0; }
 .call-stage-area[data-speakers-empty="true"] > .call-participants { display: none; }
 .call-participants { min-height: 0; }
@@ -326,9 +326,9 @@
 .call-person-screen .call-person-camera video { object-fit: contain !important; }
 .call-person.has-camera .call-person-id { color: rgb(255 255 255 / 72%); }
 .call-person-caption { position: absolute; z-index: 2; right: 12px; bottom: 12px; display: flex; flex-direction: row; align-items: center; justify-content: flex-end; gap: 8px; width: auto; max-width: calc(100% - 24px); min-width: 0; padding: 6px 8px; border-radius: 9px; background: rgb(0 0 0 / 62%); color: white; text-align: right; }
-.call-person-caption:has(.call-transcript-box:not([hidden])) { left: 12px; width: calc(100% - 24px); max-width: none; }
+.call-person-caption:has(> .call-transcript-box:not([hidden])) { left: 12px; width: calc(100% - 24px); max-width: none; }
 .call-person-name { display: block; flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; color: white; text-overflow: ellipsis; white-space: nowrap; text-align: right; font-size: .78rem; }
-.call-person-caption:has(.call-transcript-box:not([hidden])) .call-person-name { max-width: 45%; }
+.call-person-caption:has(> .call-transcript-box:not([hidden])) .call-person-name { max-width: 45%; }
 .call-person-caption .call-transcript-box:not([hidden]) { display: block; flex: 1 1 0; min-width: 0; width: auto; max-height: 48px; padding: 0 4px 0 0; overflow-y: auto; border-radius: 0; background: transparent; color: rgb(255 255 255 / 84%); font-size: .68rem; line-height: 1.35; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; }
 .call-person-id { color: rgb(255 255 255 / 66%); font-size: .68rem; font-weight: 400; }
 .call-listener-id { display: inline; color: var(--secondary-text-color); font-size: .68rem; font-weight: 400; }
@@ -340,7 +340,7 @@
 .call-avatar-screen svg { width: 34px; height: 34px; fill: none; stroke: currentColor; }
 .call-transcript-box { width: 100%; max-height: 90px; overflow-y: auto; padding: 8px 10px; box-sizing: border-box; border-radius: 9px; background: color-mix(in srgb, var(--secondary-text-color) 12%, var(--main-bg-color)); color: var(--secondary-text-color); font-size: .75rem; line-height: 1.55; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; }
 .call-transcript-box:empty { min-height: 32px; }
-.call-stage-area:has(.has-camera) .call-person { min-height: 130px; }
+.call-stage-area:has(> .call-participants .has-camera, > .call-bottom-rail .has-camera) .call-person { min-height: 130px; }
 .call-listeners { border-top: 1px solid var(--border-color); padding-top: 18px; }
 .call-listeners h3 { color: var(--secondary-text-color); }
 .call-listeners h3 span { margin-left: 5px; }
@@ -379,7 +379,7 @@
 .call-footer-devices:empty { display: none; }
 .call-footer-devices .call-device-toggle { width: 42px; padding: 0; box-sizing: border-box; }
 .call-footer-devices .call-device-label { display: none; }
-.call-footer-devices .call-device-toggle:not(:has(:checked))::after { content: ''; position: absolute; width: 20px; height: 1px; background: currentColor; transform: rotate(-45deg); pointer-events: none; }
+.call-footer-devices .call-device-toggle:not(:has(> :checked))::after { content: ''; position: absolute; width: 20px; height: 1px; background: currentColor; transform: rotate(-45deg); pointer-events: none; }
 .call-tools, .call-footer-actions { display: flex; align-items: center; flex-shrink: 0; gap: 8px; }
 .call-tools { padding-left: 8px; border-left: 1px solid var(--border-color); }
 .call-footer-actions { margin-left: 0; }
@@ -473,7 +473,7 @@
         padding: 0 16px 12px;
     }
     .call-panel[data-aspect="portrait"] .call-chat > header { min-height: 48px; }
-    .call-panel[data-aspect="portrait"] .call-stage-area:not([data-speakers-empty="true"]):has(.call-bottom-rail:not([data-empty="true"])) {
+    .call-panel[data-aspect="portrait"] .call-stage-area:not([data-speakers-empty="true"]):has(> .call-bottom-rail:not([data-empty="true"])) {
         grid-template-rows: minmax(0, 9fr) minmax(56px, 1fr);
     }
     .call-panel[data-aspect="portrait"] .call-participants [data-call-roster] {

@@ -21,12 +21,12 @@
     width: 100%;
 }
 
-body:has(#dm-screen:not(.hidden) #dm-conversation-container) #account-button,
-body:has(#dm-screen:not(.hidden) #dm-conversation-container) .mobile-sidebar-account-button {
+body:has(> #app-root > .app-container > #main-content > #content-area > #dm-screen:not(.hidden) > #dm-content > #dm-conversation-container) #account-button,
+body:has(> #app-root > .app-container > #main-content > #content-area > #dm-screen:not(.hidden) > #dm-content > #dm-conversation-container) .mobile-sidebar-account-button {
     display: none;
 }
 
-body:has(#dm-screen:not(.hidden) #dm-conversation-container) #dm-conversation-back-button {
+body:has(> #app-root > .app-container > #main-content > #content-area > #dm-screen:not(.hidden) > #dm-content > #dm-conversation-container) #dm-conversation-back-button {
     display: flex;
 }
 
@@ -492,8 +492,8 @@ body:has(#dm-screen:not(.hidden) #dm-conversation-container) #dm-conversation-ba
     overscroll-behavior: contain;
 }
 
-html:has(.modal-overlay:not(.hidden)),
-body:has(.modal-overlay:not(.hidden)) {
+html:has(> body > .modal-overlay:not(.hidden), > body > #app-root > .modal-overlay:not(.hidden), > body > #app-root > .app-container > #main-content > #content-area > #settings-screen > .settings-layout > .modal-overlay:not(.hidden)),
+body:has(> .modal-overlay:not(.hidden), > #app-root > .modal-overlay:not(.hidden), > #app-root > .app-container > #main-content > #content-area > #settings-screen > .settings-layout > .modal-overlay:not(.hidden)) {
     overflow: hidden;
 }
 
@@ -1645,7 +1645,7 @@ span.poll-attachment-preview {
     background-color: color-mix(in srgb, var(--primary-color) 10%, var(--main-bg-color));
 }
 
-.post-poll-option-label:has(input:checked) {
+.post-poll-option-label:has(> input:checked) {
     border-color: var(--primary-color);
     background-color: color-mix(in srgb, var(--primary-color) 15%, var(--main-bg-color));
     font-weight: 500;
@@ -2520,28 +2520,28 @@ span.poll-attachment-preview {
 
 /* ==================== NyaitterHub ==================== */
 /* 画面高に固定し、内容の領域だけをスクロールさせる（DM 画面と同じ作り）。 */
-body:has(#hub-screen:not(.hidden) .hub-theme-detail),
-body:has(#hub-screen:not(.hidden) .hub-set-detail),
-body:has(#hub-screen:not(.hidden) .hub-catalog),
-body:has(#hub-screen:not(.hidden) .hub-form-view) {
+body:has(> #app-root > .app-container > #main-content > #content-area > #hub-screen:not(.hidden) > #hub-content > .hub-theme-detail),
+body:has(> #app-root > .app-container > #main-content > #content-area > #hub-screen:not(.hidden) > #hub-content > .hub-set-detail),
+body:has(> #app-root > .app-container > #main-content > #content-area > #hub-screen:not(.hidden) > #hub-content > .hub-catalog),
+body:has(> #app-root > .app-container > #main-content > #content-area > #hub-screen:not(.hidden) > #hub-content > .hub-form-view) {
     height: var(--app-dvh);
     overflow: hidden;
 }
 
-body:has(#hub-screen:not(.hidden) .hub-theme-detail) .app-container,
-body:has(#hub-screen:not(.hidden) .hub-set-detail) .app-container,
-body:has(#hub-screen:not(.hidden) .hub-catalog) .app-container,
-body:has(#hub-screen:not(.hidden) .hub-form-view) .app-container {
+body:has(> #app-root > .app-container > #main-content > #content-area > #hub-screen:not(.hidden) > #hub-content > .hub-theme-detail) .app-container,
+body:has(> #app-root > .app-container > #main-content > #content-area > #hub-screen:not(.hidden) > #hub-content > .hub-set-detail) .app-container,
+body:has(> #app-root > .app-container > #main-content > #content-area > #hub-screen:not(.hidden) > #hub-content > .hub-catalog) .app-container,
+body:has(> #app-root > .app-container > #main-content > #content-area > #hub-screen:not(.hidden) > #hub-content > .hub-form-view) .app-container {
     height: var(--app-dvh);
     min-height: var(--app-dvh);
     max-height: var(--app-dvh);
     overflow: hidden;
 }
 
-body:has(#hub-screen:not(.hidden) .hub-theme-detail) #main-content,
-body:has(#hub-screen:not(.hidden) .hub-set-detail) #main-content,
-body:has(#hub-screen:not(.hidden) .hub-catalog) #main-content,
-body:has(#hub-screen:not(.hidden) .hub-form-view) #main-content {
+body:has(> #app-root > .app-container > #main-content > #content-area > #hub-screen:not(.hidden) > #hub-content > .hub-theme-detail) #main-content,
+body:has(> #app-root > .app-container > #main-content > #content-area > #hub-screen:not(.hidden) > #hub-content > .hub-set-detail) #main-content,
+body:has(> #app-root > .app-container > #main-content > #content-area > #hub-screen:not(.hidden) > #hub-content > .hub-catalog) #main-content,
+body:has(> #app-root > .app-container > #main-content > #content-area > #hub-screen:not(.hidden) > #hub-content > .hub-form-view) #main-content {
     display: flex;
     flex-direction: column;
     height: 100%;
@@ -2549,17 +2549,17 @@ body:has(#hub-screen:not(.hidden) .hub-form-view) #main-content {
     overflow: hidden;
 }
 
-body:has(#hub-screen:not(.hidden) .hub-theme-detail) #page-header,
-body:has(#hub-screen:not(.hidden) .hub-set-detail) #page-header,
-body:has(#hub-screen:not(.hidden) .hub-catalog) #page-header,
-body:has(#hub-screen:not(.hidden) .hub-form-view) #page-header {
+body:has(> #app-root > .app-container > #main-content > #content-area > #hub-screen:not(.hidden) > #hub-content > .hub-theme-detail) #page-header,
+body:has(> #app-root > .app-container > #main-content > #content-area > #hub-screen:not(.hidden) > #hub-content > .hub-set-detail) #page-header,
+body:has(> #app-root > .app-container > #main-content > #content-area > #hub-screen:not(.hidden) > #hub-content > .hub-catalog) #page-header,
+body:has(> #app-root > .app-container > #main-content > #content-area > #hub-screen:not(.hidden) > #hub-content > .hub-form-view) #page-header {
     flex-shrink: 0;
 }
 
-body:has(#hub-screen:not(.hidden) .hub-theme-detail) #content-area,
-body:has(#hub-screen:not(.hidden) .hub-set-detail) #content-area,
-body:has(#hub-screen:not(.hidden) .hub-catalog) #content-area,
-body:has(#hub-screen:not(.hidden) .hub-form-view) #content-area {
+body:has(> #app-root > .app-container > #main-content > #content-area > #hub-screen:not(.hidden) > #hub-content > .hub-theme-detail) #content-area,
+body:has(> #app-root > .app-container > #main-content > #content-area > #hub-screen:not(.hidden) > #hub-content > .hub-set-detail) #content-area,
+body:has(> #app-root > .app-container > #main-content > #content-area > #hub-screen:not(.hidden) > #hub-content > .hub-catalog) #content-area,
+body:has(> #app-root > .app-container > #main-content > #content-area > #hub-screen:not(.hidden) > #hub-content > .hub-form-view) #content-area {
     display: flex;
     flex-direction: column;
     flex: 1 1 0;
@@ -2567,14 +2567,14 @@ body:has(#hub-screen:not(.hidden) .hub-form-view) #content-area {
     overflow: hidden;
 }
 
-body:has(#hub-screen:not(.hidden) .hub-theme-detail) #hub-screen,
-body:has(#hub-screen:not(.hidden) .hub-theme-detail) #hub-content,
-body:has(#hub-screen:not(.hidden) .hub-set-detail) #hub-screen,
-body:has(#hub-screen:not(.hidden) .hub-set-detail) #hub-content,
-body:has(#hub-screen:not(.hidden) .hub-catalog) #hub-screen,
-body:has(#hub-screen:not(.hidden) .hub-catalog) #hub-content,
-body:has(#hub-screen:not(.hidden) .hub-form-view) #hub-screen,
-body:has(#hub-screen:not(.hidden) .hub-form-view) #hub-content {
+body:has(> #app-root > .app-container > #main-content > #content-area > #hub-screen:not(.hidden) > #hub-content > .hub-theme-detail) #hub-screen,
+body:has(> #app-root > .app-container > #main-content > #content-area > #hub-screen:not(.hidden) > #hub-content > .hub-theme-detail) #hub-content,
+body:has(> #app-root > .app-container > #main-content > #content-area > #hub-screen:not(.hidden) > #hub-content > .hub-set-detail) #hub-screen,
+body:has(> #app-root > .app-container > #main-content > #content-area > #hub-screen:not(.hidden) > #hub-content > .hub-set-detail) #hub-content,
+body:has(> #app-root > .app-container > #main-content > #content-area > #hub-screen:not(.hidden) > #hub-content > .hub-catalog) #hub-screen,
+body:has(> #app-root > .app-container > #main-content > #content-area > #hub-screen:not(.hidden) > #hub-content > .hub-catalog) #hub-content,
+body:has(> #app-root > .app-container > #main-content > #content-area > #hub-screen:not(.hidden) > #hub-content > .hub-form-view) #hub-screen,
+body:has(> #app-root > .app-container > #main-content > #content-area > #hub-screen:not(.hidden) > #hub-content > .hub-form-view) #hub-content {
     display: flex;
     flex-direction: column;
     flex: 1 1 0;
