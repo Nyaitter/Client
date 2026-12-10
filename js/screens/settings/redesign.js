@@ -139,10 +139,6 @@ export function rebuildSettings(root) {
         for (const [key, icon] of category.groups) categoryRows.append(rowFor(key, icon, SETTINGS_GROUP_DETAILS[key]));
         panel(category.key).append(categoryRows);
     }
-    const status = document.createElement('div');
-    status.className = 'settings-save-bar nui-row';
-    status.innerHTML = `<span id="settings-save-status" role="status" aria-live="polite">${t('settings.autosave')}</span><button type="button" id="settings-save-retry" class="settings-secondary-button nui-button-secondary" hidden>${t('settings.save_retry')}</button>`;
-    form.querySelector('.settings-detail-heading').append(status);
     const overview = panel('overview');
     const rows = document.createElement('div');
     rows.className = 'settings-menu-list';
@@ -176,7 +172,7 @@ export function rebuildSettings(root) {
     }
 }
 
-export function bindSettingsDiscovery(root, selectGroup, requestSave) {
+export function bindSettingsDiscovery(root, selectGroup) {
     const search = root.querySelector('#settings-search-input');
     const results = root.querySelector('#settings-search-results');
     const navigate = (group, targetId = null) => {
@@ -238,15 +234,6 @@ export function bindSettingsDiscovery(root, selectGroup, requestSave) {
         }
         if (!count) results.textContent = t('usage.no_matching_settings');
     });
-    root.querySelector('#settings-save-retry').addEventListener('click', () => requestSave());
-}
-
-export function showSettingsSaveStatus(form, state) {
-    const status = form?.querySelector('#settings-save-status');
-    if (!status) return;
-    status.dataset.state = state;
-    status.textContent = ({ saving: t('settings.client.saving'), saved: t('group.saved_status'), error: t('usage.save_failed_retry') })[state];
-    form.querySelector('#settings-save-retry').hidden = state !== 'error';
 }
 
 export function bindSettingsNetworkUsage(root) {

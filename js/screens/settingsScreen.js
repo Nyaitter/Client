@@ -59,7 +59,7 @@ import {
 } from './settings/config.js';
 import { readSettingsForm } from './settings/formModel.js';
 import { t, getLanguage, getAvailableLanguages, languageName, setLanguage } from '../modules/i18n.js';
-import { rebuildSettings, bindSettingsDiscovery, showSettingsSaveStatus, bindSettingsNetworkUsage, syncSettingsMenu } from './settings/redesign.js';
+import { rebuildSettings, bindSettingsDiscovery, bindSettingsNetworkUsage, syncSettingsMenu } from './settings/redesign.js';
 import { bindSettingsStatus } from './settings/status.js';
 import { bindSettingsDisplayRanks } from './settings/displayRanks.js';
 import { bindSettingsHandleEditor, bindSettingsProfileEditor } from './settings/profileEditor.js';
@@ -298,7 +298,6 @@ export async function saveSettings(form, context = getActiveScreenContext()) {
     if (!form.reportValidity()) return;
 
     setSettingsSaveInFlight(true);
-    showSettingsSaveStatus(form, 'saving');
 
     let submittedSettings;
     try {
@@ -393,7 +392,6 @@ export async function saveSettings(form, context = getActiveScreenContext()) {
         setResetIconToDefault(false);
         setNewHeaderDataUrl(null);
         setResetHeaderToDefault(false);
-        showSettingsSaveStatus(form, 'saved');
     } catch (error) {
         if (context?.signal?.aborted) return;
         console.error('設定の自動保存に失敗:', error);
@@ -402,7 +400,6 @@ export async function saveSettings(form, context = getActiveScreenContext()) {
             : [error?.message || t('toast.save_failed_title')];
         showToast(null, { title: t('toast.save_failed_title'), items: errorItems });
         if (submittedSettings) reconcileRankDisplaySettings(form, getCurrentUser()?.settings || {}, submittedSettings, true);
-        showSettingsSaveStatus(form, 'error');
     } finally {
         setSettingsSaveInFlight(false);
         if (getSettingsSaveQueued() && !context?.signal?.aborted) {
@@ -488,7 +485,6 @@ export async function showSettingsScreen(
                         <button class="header-back-btn" id="settings-back-btn" data-action="history-back" aria-label="${t('common.back')}" hidden>${ICONS.back}</button>
                         <h3 id="settings-group-title" class="nui-section-title">${t('nav.profile')}</h3>
                     </div>
-                    <p id="settings-group-description" class="settings-group-description nui-help-text">${t('settings.group.profile.description')}</p>
                 </div>
                 <section class="nui-section settings-group-panel" data-settings-panel="home" hidden>
                     <div class="home-tabs-customizer">
@@ -2063,25 +2059,13 @@ export async function showSettingsScreen(
             ) {
                 return;
             }
-            const rawUrl = resource.url.trim();
-            let safeUrl = '';
-            if (/^https?:\/\//i.test(rawUrl)) {
-                safeUrl = getSafeHttpUrl(rawUrl);
-            } else if (
-                (rawUrl.startsWith('/') || rawUrl.startsWith('#')) &&
-                !rawUrl.includes('..') &&
-                !/[\u0000-\u001F\u007F"'<>]/.test(rawUrl)
-            ) {
-                safeUrl = rawUrl;
-            }
-            if (!safeUrl) return;
             const item = document.createElement('article');
             item.className = 'settings-session-item nui-list-item';
             const link = document.createElement('a');
             link.className = 'settings-session-title nui-list-title';
             link.textContent = resource.name;
-            link.href = safeUrl;
-            if (/^https:\/\//i.test(safeUrl)) {
+            link.href = resource.url;
+            if (/^https:\/\//i.test(resource.url)) {
                 link.target = '_blank';
                 link.rel = 'noopener noreferrer';
             }
@@ -2602,7 +2586,6 @@ export async function showSettingsScreen(
         const activeGroup = (SETTINGS_GROUP_DETAILS[resolved] || isCategory) ? resolved : 'overview';
         const details = SETTINGS_GROUP_DETAILS[activeGroup] || SETTINGS_CATEGORY_DETAILS[activeGroup];
         const title = document.getElementById('settings-group-title');
-        const description = document.getElementById('settings-group-description');
         if (title) {
             title.textContent = details.title;
             if (activeGroup === 'status' || activeGroup === 'client') {
@@ -2613,7 +2596,6 @@ export async function showSettingsScreen(
                 title.prepend(icon);
             }
         }
-        if (description) description.textContent = details.description;
         const backButton = document.getElementById('settings-back-btn');
         if (backButton) backButton.hidden = activeGroup === 'overview';
         syncSettingsMenu(document, activeGroup);
@@ -2684,7 +2666,7 @@ export async function showSettingsScreen(
     bindSettingsHandleEditor(settingsRoot, () => requestSettingsSave(document.getElementById('settings-form')));
     const stopUsageUpdates = bindSettingsNetworkUsage(settingsRoot);
     settingsScreenContext?.addCleanup(stopUsageUpdates);
-    bindSettingsDiscovery(settingsRoot, selectSettingsGroup, () => requestSettingsSave(document.getElementById('settings-form')));
+    bindSettingsDiscovery(settingsRoot, selectSettingsGroup);
     initAdvancedThemeSettings(settingsRoot);
     selectSettingsGroup(initialGroup);
 
