@@ -13,9 +13,8 @@ import { getCurrentUser } from '../state.js';
 import { ICONS } from '../icons.js';
 import { getCachedUser, getCachedUserByHandleId } from './cache.js';
 import { t } from './i18n.js';
-import { getCachedHubEmojiSets, getHubEmojiImage, requestHubEmojiSets, addHubEmojiResolvedListener } from './hub.js';
-import { svgEmojiAttr } from './svgEmoji.js';
-import { escapeHTML } from '../utils/helpers.js';
+import { getCachedHubEmojiSets, getHubEmojiImage, requestHubEmojiSets, addHubEmojiResolvedListener } from './hubEmoji.js';
+import { escapeHTML, svgEmojiAttr } from '../utils/helpers.js';
 
 // ルート直下絶対パス (/emoji/...) ではなく、このモジュール (js/modules/) からの
 // 相対で解決する。プロキシ配下のパス接頭辞を保つ。
@@ -211,14 +210,27 @@ function refreshHubEmojiTokensInDocument() {
         if (node.parentElement?.closest('code, pre, a, textarea, script, style, [contenteditable]')) continue;
         replaceHubEmojiInTextNode(node);
     }
+    ensureSvgEmoji('nyaitter-emoji');
 }
 
 addHubEmojiResolvedListener(() => {
     refreshHubEmojiTokensInDocument();
 });
 
+// SVG 絵文字の取り込みは、絵文字を含む本文が出てきた時点で始める。
+// 開始時に画面全体を走査するので、既に表示済みの分も対象になる。
+let svgEmojiStarted = false;
+function ensureSvgEmoji(html) {
+    if (svgEmojiStarted || !html) return;
+    if (!html.includes('nyaitter-emoji') && !html.includes('data-svg-emoji')) return;
+    svgEmojiStarted = true;
+    void import('./svgEmoji.js').catch(() => { svgEmojiStarted = false; });
+}
+
 export function getEmoji(str) {
-    return replaceHubEmojiTokens(renderer.getEmoji(str));
+    const html = replaceHubEmojiTokens(renderer.getEmoji(str));
+    ensureSvgEmoji(html);
+    return html;
 }
 
 /**
@@ -231,7 +243,9 @@ export function getEmoji(str) {
  */
 export function renderNyarkDown(text, userCache = new Map(), options = {}) {
     const html = renderer.renderNyarkDown(text, { ...options, userCache });
-    return replaceHubEmojiTokens(html, { editorSyntax: Boolean(options.editorSyntax) });
+    const replaced = replaceHubEmojiTokens(html, { editorSyntax: Boolean(options.editorSyntax) });
+    ensureSvgEmoji(replaced);
+    return replaced;
 }
 
 export function validateNyarkDown(source) {

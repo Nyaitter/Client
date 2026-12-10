@@ -396,7 +396,17 @@ function deferCommunityNoteCard(post, postBody, postId) {
     if (postBody.querySelector?.('.community-note-card')) return;
     const pending = communityNoteLazyPending.get(postBody);
     if (pending && pending.postId === postId) return;
-    communityNoteLazyPending.set(postBody, { post, postId });
+    // 画面から外れたまま戻らない要素の控えを残し続けない。
+    if (communityNoteLazyPending.size >= 300) {
+        const now = Date.now();
+        for (const [target, item] of communityNoteLazyPending) {
+            if (!target.isConnected && now - item.registeredAt > 30000) {
+                communityNoteLazyPending.delete(target);
+                communityNoteLazyObserver?.unobserve(target);
+            }
+        }
+    }
+    communityNoteLazyPending.set(postBody, { post, postId, registeredAt: Date.now() });
     if (!communityNoteLazyObserver) {
         communityNoteLazyObserver = new IntersectionObserver((entries) => {
             for (const entry of entries) {

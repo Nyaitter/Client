@@ -127,7 +127,7 @@ export function renderTrends(container, trends, tab) {
             <a href="#search/${encodeURIComponent(trend.tag_name)}" class="trend-item nui-list-item">
                 <div class="trend-item-meta nui-list-meta"><span>${t('explore.rank', { rank: index + 1 })}</span></div>
                 <div class="trend-item-name nui-list-title">${escapeHTML(trend.tag_name)}</div>
-                <div class="trend-item-count nui-list-meta">${t('explore.post_count', { count: trend.occurrence_count })}</div>
+                <div class="trend-item-count nui-list-meta">${t('explore.post_count', { count: Number(trend.occurrence_count) || 0 })}</div>
             </a>
         `).join('')}
         </div>

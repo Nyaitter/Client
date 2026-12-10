@@ -1,8 +1,6 @@
 import { t } from './i18n.js';
-import { DOM } from '../dom.js';
 
 import {
-    getCurrentUser,
     getAllUsersCache,
     getIsLoadingMore,
     setIsLoadingMore,
@@ -13,9 +11,6 @@ import {
     cacheUser,
     savePostPageCache,
     isPinnedPost,
-    isCurrentUserProfile,
-    userIdListIncludes,
-    normalizePostId,
     clearRealtimeTimelineUpdate,
 } from './cache.js';
 import {
@@ -23,27 +18,17 @@ import {
     finalizePostSizes,
     filterBlockedPosts,
     ensureMentionedUsersCached,
-    updateFollowButtonState,
-    handleFollowToggle,
 } from './posts.js';
 import { getSavedScrollTargetY, scrollWindowTo } from './scroll.js';
 import { createViewportObserver } from '../utils/viewport.js';
-import { getPostsPerPage, isDataSaverEnabled } from './theme.js';
-import { getEmoji } from './format.js';
-import { rankAvatarAttributes } from './rankAvatarIntegration.js';
-import {
-    escapeHTML,
-    getUserDisplayId,
-    getUserIconUrl,
-    getGroupBadgesHtml,
-} from '../utils/helpers.js';
+import { getPostsPerPage } from './theme.js';
 import { ICONS } from '../icons.js';
 
-function isPrivateSectionError(error) {
+export function isPrivateSectionError(error) {
     return error?.status === 403 && error?.data?.visibility === 'private';
 }
 
-function privateSectionNoticeHtml(messageKey) {
+export function privateSectionNoticeHtml(messageKey) {
     return `<div class="profile-private-notice nui-empty-text"><span class="profile-private-notice-icon" aria-hidden="true">${ICONS.lock}</span><p>${t(messageKey)}</p></div>`;
 }
 
@@ -206,123 +191,36 @@ export function isActivePaginationLoader(container, trigger, options) {
     );
 }
 
-let advertisingScriptPromise = null;
+let advertisingModule = null;
+let advertisingPromise = null;
+function loadAdvertisingModule() {
+    if (!advertisingPromise) {
+        advertisingPromise = import('./advertising.js').then(
+            (module) => {
+                advertisingModule = module;
+                return module;
+            },
+            (error) => {
+                advertisingPromise = null;
+                throw error;
+            },
+        );
+    }
+    return advertisingPromise;
+}
 
-function getAdvertisingConfig() {
-    const config = globalThis.NyaitterClientConfig?.advertising;
-    if (!config || typeof config !== 'object' || config.enabled === false) return null;
-    const interval = Number(config.interval);
-    const provider = config.provider === 'adsense' ? 'adsense' : config.provider === 'generic' ? 'generic' : null;
-    if (!provider || !Number.isSafeInteger(interval) || interval < 1) {
-        console.error('[advertising] invalid provider or interval in manifest.json');
-        return null;
+async function loadAdvertisingState() {
+    const raw = globalThis.NyaitterClientConfig?.advertising;
+    if (!raw || typeof raw !== 'object' || raw.enabled === false) {
+        return { config: null, count: 0, create: null };
     }
-    const configuredScriptUrl = String(config.script_url || '').trim();
-    const defaultScriptUrl = provider === 'adsense'
-        ? 'https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js'
-        : '';
-    if (!configuredScriptUrl && !defaultScriptUrl) {
-        console.error('[advertising] script_url is required for the generic provider');
-        return null;
-    }
-    let scriptUrl;
     try {
-        scriptUrl = new URL(configuredScriptUrl || defaultScriptUrl, globalThis.location.href);
-    } catch (_) {
-        console.error('[advertising] invalid script_url in manifest.json');
-        return null;
+        const module = advertisingModule || await loadAdvertisingModule();
+        return { config: module.getAdvertisingConfig(), count: 0, create: module.createAdvertisingPost };
+    } catch (error) {
+        console.error(error);
+        return { config: null, count: 0, create: null };
     }
-    if (scriptUrl.protocol !== 'https:' || scriptUrl.username || scriptUrl.password
-        || (provider === 'adsense'
-            && (scriptUrl.hostname !== 'pagead2.googlesyndication.com'
-                || scriptUrl.pathname !== '/pagead/js/adsbygoogle.js'))) {
-        console.error('[advertising] script_url must be an allowed HTTPS URL');
-        return null;
-    }
-    if (provider === 'adsense'
-        && (!/^ca-pub-\d+$/.test(String(config.client || ''))
-            || !/^\d+$/.test(String(config.slot || '')))) {
-        console.error('[advertising] AdSense client and slot must be configured');
-        return null;
-    }
-    if (config.init_function != null
-        && (provider !== 'generic'
-            || !/^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$/.test(String(config.init_function)))) {
-        console.error('[advertising] init_function must be a generic provider function path');
-        return null;
-    }
-    return { ...config, interval, scriptUrl: scriptUrl.href, provider };
-}
-
-function loadAdvertisingScript(config) {
-    if (advertisingScriptPromise) return advertisingScriptPromise;
-    advertisingScriptPromise = new Promise((resolve, reject) => {
-        const script = document.createElement('script');
-        script.async = true;
-        script.src = config.scriptUrl;
-        script.onload = resolve;
-        script.onerror = () => reject(new Error(t('pagination.ad_script_failed')));
-        document.head.appendChild(script);
-    }).catch((error) => {
-        advertisingScriptPromise = null;
-        console.error('[advertising] script load failed:', error);
-        throw error;
-    });
-    return advertisingScriptPromise;
-}
-
-function createAdvertisingPost(config) {
-    const post = document.createElement('article');
-    post.className = 'post advertising-post nui-card';
-    post.dataset.nui = 'card';
-    post.setAttribute('aria-label', t('pagination.ad_label'));
-    const label = document.createElement('span');
-    label.className = 'advertising-post-label nui-badge';
-    label.textContent = t('pagination.ad_label');
-    const slot = document.createElement(config.provider === 'adsense' ? 'ins' : 'div');
-    slot.className = config.provider === 'adsense'
-        ? 'adsbygoogle nyaitter-ad-slot'
-        : 'nyaitter-ad-slot';
-    if (config.provider === 'adsense') {
-        slot.style.display = 'block';
-        slot.setAttribute('data-ad-client', config.client);
-        slot.setAttribute('data-ad-slot', config.slot);
-        slot.setAttribute('data-ad-format', String(config.format || 'auto'));
-        if (config.full_width_responsive !== false) {
-            slot.setAttribute('data-full-width-responsive', 'true');
-        }
-    } else if (config.attributes && typeof config.attributes === 'object') {
-        for (const [name, value] of Object.entries(config.attributes)) {
-            if (/^data-[a-z0-9_-]+$/.test(name) && typeof value === 'string') {
-                slot.setAttribute(name, value);
-            }
-        }
-    }
-    post.append(label, slot);
-    void loadAdvertisingScript(config).then(() => {
-        try {
-            if (config.provider === 'adsense') {
-                globalThis.adsbygoogle = globalThis.adsbygoogle || [];
-                globalThis.adsbygoogle.push({});
-            } else if (config.init_function) {
-                const path = String(config.init_function).split('.');
-                const functionName = path.pop();
-                const owner = path.reduce((value, key) => value?.[key], globalThis);
-                const initialize = owner?.[functionName];
-                if (typeof initialize !== 'function') {
-                    throw new Error(t('pagination.ad_init_missing', { name: config.init_function }));
-                }
-                initialize.call(owner, slot);
-            }
-        } catch (error) {
-            console.error('[advertising] ad slot initialization failed:', error);
-            post.remove();
-        }
-    }).catch(() => {
-        console.error('[advertising] 広告枠を表示できませんでした。manifest の広告設定と CSP の許可オリジンが一致しているか確認してください。');
-        post.remove();
-    });
-    return post;
 }
 
 function insertRenderedPosts(trigger, posts, state) {
@@ -332,7 +230,7 @@ function insertRenderedPosts(trigger, posts, state) {
         fragment.appendChild(post);
         state.count += 1;
         if (state.config && state.count % state.config.interval === 0) {
-            fragment.appendChild(createAdvertisingPost(state.config));
+            fragment.appendChild(state.create(state.config));
         }
     }
     if (fragment.childNodes.length > 0) trigger.before(fragment);
@@ -346,7 +244,7 @@ export async function loadPostsWithPagination(container, type, options = {}) {
     let localPostLoadObserver;
     const postPageCache = options.pageCache || { pages: new Map() };
     const preloadPromises = new Map();
-    const advertisingState = { config: getAdvertisingConfig(), count: 0 };
+    const advertisingState = await loadAdvertisingState();
     // 同じコンテナ要素で再入される（タイムラインのタブ切替・プロフィールのタブ切替・forceRefresh）ため、
     // 描画済みIDはここで必ずリセットする。残すと既出IDが無言に落ち続けて投稿が消える。
     container._renderedPostIds = new Set();
@@ -626,388 +524,3 @@ export async function loadPostsWithPagination(container, type, options = {}) {
     };
 }
 
-async function fetchUserPageData(type, options, pageNumber, pageSize) {
-    const from = pageNumber * pageSize;
-    const to = from + pageSize - 1 + (type === 'search' ? 1 : 0);
-
-    let users = [];
-    let error = null;
-    let hasMoreForPage = true;
-
-    if (type === 'follows') {
-        if (options.userId) {
-            let result = null;
-            try {
-                result = await globalThis.NyaitterClientInstance.users.getFollowing(
-                    options.userId,
-                    {
-                        limit: pageSize,
-                        offset: options.nextCursor ? 0 : from,
-                        cursor: options.nextCursor || null,
-                    },
-                    { signal: options.signal },
-                );
-            } catch (e) {
-                error = e;
-            }
-            users = Array.isArray(result?.following)
-                ? result.following
-                : [];
-            options.nextCursor = result?.next_cursor || null;
-            hasMoreForPage = result?.has_more ?? users.length >= pageSize;
-        } else {
-            const idsToFetch = (options.ids || []).slice(from, to + 1);
-            if (idsToFetch.length > 0) {
-                try {
-                    const data = await globalThis.NyaitterClientInstance.users.getBatch(idsToFetch, { signal: options.signal });
-                    const fetched = Array.isArray(data?.users) ? data.users : [];
-                    for (const u of fetched) {
-                        if (u && Number.isInteger(Number(u.id))) cacheUser(u);
-                    }
-                    users = fetched;
-                } catch (e) {
-                    error = e;
-                    users = null;
-                }
-            }
-        }
-    } else if (type === 'followers') {
-        let result = null;
-        try {
-            result = await globalThis.NyaitterClientInstance.users.getFollowers(
-                options.userId,
-                {
-                    limit: pageSize,
-                    offset: options.nextCursor ? 0 : from,
-                    cursor: options.nextCursor || null,
-                },
-                { signal: options.signal },
-            );
-        } catch (e) {
-            error = e;
-        }
-        users = Array.isArray(result?.followers)
-            ? result.followers
-            : [];
-        options.nextCursor = result?.next_cursor || null;
-        hasMoreForPage = result?.has_more ?? users.length >= pageSize;
-    } else if (type === 'friends') {
-        let result = null;
-        try {
-            result = await globalThis.NyaitterClientInstance.users.getFriends(
-                options.userId,
-                {
-                    limit: pageSize,
-                    offset: options.nextCursor ? 0 : from,
-                    cursor: options.nextCursor || null,
-                },
-                { signal: options.signal },
-            );
-        } catch (e) {
-            error = e;
-        }
-        users = Array.isArray(result?.friends)
-            ? result.friends
-            : [];
-        options.nextCursor = result?.next_cursor || null;
-        hasMoreForPage = result?.has_more ?? users.length >= pageSize;
-    } else if (type === 'search') {
-        const filterText = String(options.filters || '');
-        const entries = filterText.split(',').map((entry) => entry.trim());
-        const nameFilter = entries.find((entry) => entry.startsWith('name.ilike.'));
-        const idFilter = entries.find((entry) => entry.startsWith('id.eq.'));
-        const searchQuery = nameFilter
-            ? nameFilter.replace(/.*ilike\.%|%.*/g, '')
-            : idFilter
-              ? `#${idFilter.replace('id.eq.', '')}`
-              : '';
-        let result = null;
-        try {
-            result = await globalThis.NyaitterClientInstance.users.search({
-                query: searchQuery,
-                limit: to - from + 1,
-                offset: from,
-            });
-        } catch (e) {
-            error = e;
-        }
-        users = Array.isArray(result?.users) ? result.users : [];
-        hasMoreForPage = users.length > pageSize;
-        users = users.slice(0, pageSize);
-        if (typeof options.sortResults === 'function') {
-            users.sort(options.sortResults);
-        }
-    }
-    if (type !== 'search') {
-        hasMoreForPage = users.length >= pageSize;
-    }
-    if (error) throw error;
-    return { users, hasMore: hasMoreForPage };
-}
-
-export function renderUserCard(u) {
-    const userCard = document.createElement('div');
-    userCard.className = 'profile-card widget-item';
-
-    const userId = u.id || u.user_id;
-    const userLink = document.createElement('a');
-    userLink.href = `#profile/${userId}`;
-    userLink.className = 'profile-link';
-    userLink.style.cssText =
-        'display:flex; align-items:center; gap:0.8rem; text-decoration:none; color:inherit;';
-
-    const badgeHTML = (u.admin
-        ? ` <img src="icons/admin.png" class="admin-badge" title="NyaitterTeam">`
-        : u.verify
-          ? ` <img src="icons/verify.png" class="verify-badge" title="${t('settings.verification.verified')}">`
-          : '') + getGroupBadgesHtml(u, { maxCount: Infinity });
-
-    const bioText = u.me || u.bio || '';
-
-    userLink.innerHTML = `
-        <img ${rankAvatarAttributes(u)} src="${getUserIconUrl(u)}" style="width:48px; height:48px; border-radius:50%; object-fit:cover;" alt="${escapeHTML(u.name || '')}'s icon">
-        <div>
-            <span style="display:flex; align-items:center; gap:0.25rem; min-width:0;">
-                <span class="name" style="font-weight:700; flex:0 1 auto; min-width:0;">${getEmoji(escapeHTML(u.name || t('pagination.unknown')))}</span>
-                <span style="display:inline-flex; align-items:center; flex:0 0 auto;">${badgeHTML}</span>
-            </span>
-            <span class="user-id-row">
-                <span class="id" style="color:var(--secondary-text-color); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHTML(getUserDisplayId(u))}</span>
-                <span class="user-relation-label" hidden></span>
-            </span>
-            ${bioText ? `<p class="me" style="margin:0.2rem 0 0; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;">${getEmoji(escapeHTML(bioText))}</p>` : ''}
-        </div>`;
-
-    userCard.appendChild(userLink);
-
-    const currentUser = getCurrentUser();
-    const relationLabel = userLink.querySelector('.user-relation-label');
-    const updateRelationLabel = () => {
-        if (!relationLabel) return;
-        const followsViewer = u.follows_viewer === true;
-        const isFollowing = Boolean(currentUser) && userIdListIncludes(currentUser.follow, userId);
-        if (followsViewer && isFollowing) {
-            relationLabel.textContent = t('profile.relation_friend');
-            relationLabel.hidden = false;
-        } else if (followsViewer) {
-            relationLabel.textContent = t('profile.relation_follower');
-            relationLabel.hidden = false;
-        } else {
-            relationLabel.hidden = true;
-        }
-    };
-    updateRelationLabel();
-
-    if (currentUser && !isCurrentUserProfile(u)) {
-        const followButton = document.createElement('button');
-        followButton.type = 'button';
-        followButton.classList.add('profile-follow-button', 'user-card-follow-button');
-        updateFollowButtonState(followButton, userIdListIncludes(currentUser.follow, userId));
-        followButton.addEventListener('click', async (event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            await handleFollowToggle(userId, followButton);
-            updateRelationLabel();
-        });
-        userCard.appendChild(followButton);
-    }
-
-    return userCard;
-}
-
-export async function loadUsersWithPagination(container, type, options = {}) {
-    options = bindPaginationOptionsToRoute(options);
-    const userPageCache = options.pageCache || { pages: new Map() };
-    const preloadPromises = new Map();
-    const requestedPageSize = Number(options.pageSize) || 20;
-    const pageSize = isDataSaverEnabled()
-        ? Math.min(requestedPageSize, 10)
-        : requestedPageSize;
-    setCurrentPagination({ page: 0, hasMore: true, type, options });
-
-    let trigger = container.querySelector('.load-more-trigger');
-    if (trigger) trigger.remove();
-
-    trigger = document.createElement('div');
-    trigger.className = 'load-more-trigger';
-    container.appendChild(trigger);
-
-    const triggerPreloadNext = (nextPage) => {
-        if (!getCurrentPagination().hasMore) return;
-        if (userPageCache.pages.has(nextPage) || preloadPromises.has(nextPage)) return;
-
-        const promise = fetchUserPageData(type, options, nextPage, pageSize)
-            .then((result) => {
-                if (result) {
-                    savePostPageCache(userPageCache, nextPage, result);
-                }
-                return result;
-            })
-            .catch(() => null)
-            .finally(() => {
-                preloadPromises.delete(nextPage);
-            });
-
-        preloadPromises.set(nextPage, promise);
-    };
-
-    const checkAndTriggerNextIfVisible = () => {
-        if (!getCurrentPagination().hasMore || getIsLoadingMore()) return;
-        const currentTrigger = container.querySelector('.load-more-trigger');
-        if (!isActivePaginationLoader(container, currentTrigger, options)) return;
-        const rect = currentTrigger.getBoundingClientRect();
-        const vh = window.innerHeight || document.documentElement.clientHeight || 0;
-        if (rect.top <= vh + 300 && rect.bottom >= -300) {
-            void loadMore();
-        }
-    };
-
-    const loadMore = async ({ cachedOnly = false } = {}) => {
-        if (
-            !isActivePaginationLoader(container, trigger, options) ||
-            getIsLoadingMore() ||
-            !getCurrentPagination().hasMore
-        )
-            return false;
-        setIsLoadingMore(true);
-        trigger.innerHTML = '<div class="spinner"></div>';
-
-        let users = [];
-        let error = null;
-        let hasMoreForPage = true;
-        const pageNumber = getCurrentPagination().page;
-        let cachedPage = userPageCache?.pages.get(pageNumber);
-        if (!cachedPage && preloadPromises.has(pageNumber)) {
-            cachedPage = await preloadPromises.get(pageNumber);
-        }
-
-        try {
-            if (cachedPage) {
-                users = Array.isArray(cachedPage.users) ? cachedPage.users : [];
-                hasMoreForPage = Boolean(cachedPage.hasMore);
-            } else {
-                if (cachedOnly) {
-                    if (isActivePaginationLoader(container, trigger, options)) {
-                        trigger.innerHTML = '';
-                    }
-                    return false;
-                }
-                try {
-                    const result = await fetchUserPageData(type, options, pageNumber, pageSize);
-                    users = result.users;
-                    hasMoreForPage = result.hasMore;
-                    if (userPageCache) {
-                        savePostPageCache(userPageCache, pageNumber, {
-                            users,
-                            hasMore: hasMoreForPage,
-                        });
-                    }
-                } catch (err) {
-                    error = err;
-                }
-            }
-
-            if (!isActivePaginationLoader(container, trigger, options)) return false;
-
-            if (error) {
-                const userPrivateMessageKeys = {
-                    follows: 'profile.following_private',
-                    followers: 'profile.followers_private',
-                    friends: 'profile.friends_private',
-                };
-                if (isPrivateSectionError(error) && userPrivateMessageKeys[type]) {
-                    getCurrentPagination().hasMore = false;
-                    userObserver.disconnect();
-                    container.innerHTML = privateSectionNoticeHtml(userPrivateMessageKeys[type]);
-                } else {
-                    console.error(`${type}のユーザー読み込みに失敗:`, error);
-                    trigger.innerHTML = t('profile.load_failed_short');
-                }
-            } else {
-                if (users && users.length > 0) {
-                    users.forEach((u) => container.insertBefore(renderUserCard(u), trigger));
-                    getCurrentPagination().page++;
-                    if (!hasMoreForPage) {
-                        getCurrentPagination().hasMore = false;
-                    } else if (isActivePaginationLoader(container, trigger, options)) {
-                        triggerPreloadNext(getCurrentPagination().page);
-                    }
-                } else {
-                    getCurrentPagination().hasMore = false;
-                }
-
-                if (!getCurrentPagination().hasMore) {
-                    const emptyMessages = {
-                        follows: t('pagination.empty_follows'),
-                        followers: t('pagination.empty_followers'),
-                        friends: t('pagination.empty_friends'),
-                        search: t('pagination.empty_user_search'),
-                    };
-                    trigger.innerHTML =
-                        container.querySelectorAll('.profile-card').length === 0
-                            ? emptyMessages[type] || ''
-                            : t('pagination.all_users_loaded');
-                } else {
-                    trigger.innerHTML = '';
-                    requestAnimationFrame(checkAndTriggerNextIfVisible);
-                }
-            }
-            return !error;
-        } finally {
-            setIsLoadingMore(false);
-        }
-    };
-
-    const userObserver = createViewportObserver(
-        (entries) => {
-            if (
-                entries[0].isIntersecting &&
-                isActivePaginationLoader(container, trigger, options) &&
-                !getIsLoadingMore()
-            ) {
-                loadMore();
-            }
-        },
-        { rootMargin: '300px' },
-    );
-    userObserver.observe(trigger);
-
-    await loadMore();
-
-    const targetScrollY = getSavedScrollTargetY();
-    if (userPageCache?.pages && targetScrollY > 0) {
-        const MAX_AUTO_RESTORE_PAGES = 30;
-        let iteration = 0;
-        while (
-            iteration < MAX_AUTO_RESTORE_PAGES &&
-            getCurrentPagination().hasMore &&
-            isActivePaginationLoader(container, trigger, options)
-        ) {
-            const nextPageNum = getCurrentPagination().page;
-            if (!userPageCache.pages.has(nextPageNum)) {
-                break;
-            }
-            const currentDocHeight = document.documentElement.scrollHeight || 0;
-            const viewportHeight = window.innerHeight || 0;
-            if (currentDocHeight >= targetScrollY + viewportHeight * 0.5) {
-                break;
-            }
-            const loaded = await loadMore({ cachedOnly: true });
-            if (!loaded) break;
-            iteration += 1;
-        }
-
-        // スクロール位置までページを読みだした後、追加で1ページを読み込む
-        if (
-            getCurrentPagination().hasMore &&
-            isActivePaginationLoader(container, trigger, options)
-        ) {
-            await loadMore({ cachedOnly: true });
-        }
-    }
-
-    return {
-        loadMore,
-        disconnect: () => userObserver?.disconnect(),
-    };
-}
