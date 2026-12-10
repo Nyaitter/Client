@@ -11,7 +11,7 @@ let groupManageTabGroupController = null;
 import { createUserInvitePicker } from '../modules/userInvite.js';
 import { escapeHTML, getUserDisplayId, getSafeConfiguredFileUrl, getUserIconUrl, showAppAlert, showAppConfirm, showLoading } from '../utils/helpers.js';
 import { rankAvatarAttributes } from '../modules/rankAvatarIntegration.js';
-import { showScreenCompat } from '../screenManager.js';
+import { showScreenCompat, onScreenCleanup } from '../screenManager.js';
 import { copyEntityUrl } from '../modules/share.js';
 
 const VISIBILITY_LABELS = {
@@ -461,6 +461,7 @@ export async function showGroupsScreen(showScreenFn = null) {
         window.location.hash = '#';
         return;
     }
+    stopGroupMembersScroll();
     document.getElementById('page-header-main').innerHTML = `<h2 id="page-title">${t('nav.groups')}</h2>`;
     showScreen(showScreenFn);
     const content = groupsContent();
@@ -1370,6 +1371,7 @@ function bindGroupManageEvents(group) {
                 if (membersSentinel.getBoundingClientRect().top < window.innerHeight + 400) void loadMoreMembers();
             };
             window.addEventListener('scroll', groupMembersScrollHandler, { passive: true, capture: true });
+            onScreenCleanup(stopGroupMembersScroll);
             groupMembersScrollHandler();
         }
     }
