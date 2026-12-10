@@ -1928,5 +1928,6 @@
   "login.atten.instruction": "Enter your Atten ID.",
   "login.atten.id": "Atten ID",
   "login.atten.id_required": "Enter your Atten ID.",
-  "login.atten.step2": "Enter the verification code sent to you by Atten DM."
+  "login.atten.step2": "Enter the verification code sent to you by Atten DM.",
+  "login.atten.open": "Open Atten"
 }
