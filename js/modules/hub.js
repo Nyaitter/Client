@@ -1,4 +1,6 @@
 import { getCurrentUser } from '../state.js';
+import { t } from './i18n.js';
+import { showToast } from '../utils/helpers.js';
 
 let emojiSetsCache = null;
 let themesCache = null;
@@ -161,6 +163,15 @@ export async function loadLikedHubThemes({ query = '' } = {}) {
     return themes;
 }
 
+export async function loadPocketedHubEmojiSets({ query = '' } = {}) {
+    const params = { sort: 'latest' };
+    const q = String(query || '').trim();
+    if (q) params.q = q;
+    const sets = await fetchAllHubList('/hub/me/pocket/emoji', params, 'sets');
+    mergeHubEmojiSets(sets);
+    return sets;
+}
+
 export async function lookupHubEmojiSets(ids) {
     const data = await client().request('POST', '/hub/emoji-sets/lookup', { body: { ids } });
     const sets = Array.isArray(data?.sets) ? data.sets : [];
@@ -310,31 +321,221 @@ export function pushRecentEmojiValue(value) {
     } catch (_) {}
 }
 
-const PICKER_SETS_KEY = 'nyaitter_picker_sets';
+// Pocket はアカウントに保存し、どの端末でも同じ内容が見える。
+// 旧 localStorage の分は初回読み込みでアカウント側へ移す。
+const LEGACY_PICKER_SETS_KEY = 'nyaitter_picker_sets';
 
-export function getPickerSetIds() {
+let pocketUserId = null;
+let pocketSetIds = null;
+let pocketLoadPromise = null;
+let pocketSaveChain = Promise.resolve();
+let pocketVersion = 0;
+let pocketLegacyIds = [];
+let pocketLegacyFlushQueued = false;
+const pocketPendingOps = [];
+
+function readLegacyPickerSetIds() {
     try {
-        const parsed = JSON.parse(localStorage.getItem(PICKER_SETS_KEY) || '[]');
-        return Array.isArray(parsed) ? parsed.filter((value) => typeof value === 'string') : [];
+        const parsed = JSON.parse(localStorage.getItem(LEGACY_PICKER_SETS_KEY) || '[]');
+        return Array.isArray(parsed)
+            ? [...new Set(parsed.filter((value) => typeof value === 'string' && HUB_SET_ID_PATTERN.test(value)))]
+            : [];
     } catch (_) {
         return [];
     }
+}
+
+function clearLegacyPickerSetIds() {
+    try {
+        localStorage.removeItem(LEGACY_PICKER_SETS_KEY);
+    } catch (_) {}
+}
+
+function resetPocketState(userId) {
+    pocketUserId = userId;
+    pocketSetIds = null;
+    pocketLoadPromise = null;
+    pocketVersion += 1;
+    pocketLegacyIds = [];
+    pocketLegacyFlushQueued = false;
+    pocketPendingOps.length = 0;
+}
+
+// アカウントが替わっていたら前の Pocket を即座に捨てる。
+function syncPocketSession() {
+    const userId = getCurrentUser()?.id ?? null;
+    if (userId !== pocketUserId) resetPocketState(userId);
+    return userId;
+}
+
+function notifyPocketChanged() {
+    if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('nyaitter:pocket-changed'));
+    }
+}
+
+async function postPocketSetIds(setIds) {
+    const data = await client().request('POST', '/hub/me/pocket', { body: { set_ids: setIds } });
+    return Array.isArray(data?.set_ids) ? data.set_ids : null;
+}
+
+// 移行が済んでいない旧 localStorage の分を先に送る。
+async function flushLegacyPocket(userId) {
+    if (pocketLegacyIds.length === 0) return;
+    const legacyIds = pocketLegacyIds;
+    for (let offset = 0; offset < legacyIds.length; offset += 1000) {
+        await postPocketSetIds(legacyIds.slice(offset, offset + 1000));
+    }
+    if (pocketUserId === userId && pocketLegacyIds === legacyIds) {
+        pocketLegacyIds = [];
+        clearLegacyPickerSetIds();
+    }
+}
+
+function queuePocketSave(userId, send, rollback, { silent = false } = {}) {
+    const version = pocketVersion;
+    pocketSaveChain = pocketSaveChain.then(async () => {
+        if (getCurrentUser()?.id !== userId || pocketUserId !== userId) return;
+        try {
+            await flushLegacyPocket(userId);
+            const savedIds = await send();
+            // 後続の操作が入っていたら、その保存結果で合わせる。
+            if (savedIds && pocketUserId === userId && pocketVersion === version) {
+                pocketSetIds = savedIds;
+                notifyPocketChanged();
+            }
+        } catch (_) {
+            if (pocketUserId === userId && pocketVersion === version) {
+                rollback();
+                notifyPocketChanged();
+            }
+            if (!silent) showToast(t('hub.pocket_save_failed'));
+        }
+    });
+    return pocketSaveChain;
+}
+
+function queueLegacyPocketFlush(userId) {
+    if (pocketLegacyFlushQueued) return;
+    pocketLegacyFlushQueued = true;
+    queuePocketSave(userId, async () => null, () => {}, { silent: true })
+        .finally(() => { pocketLegacyFlushQueued = false; });
+}
+
+export function loadPickerSets() {
+    const userId = syncPocketSession();
+    if (userId == null) return Promise.resolve([]);
+    if (pocketSetIds) {
+        if (pocketLegacyIds.length > 0) queueLegacyPocketFlush(userId);
+        return Promise.resolve(pocketSetIds);
+    }
+    if (pocketLoadPromise) return pocketLoadPromise;
+    pocketLoadPromise = (async () => {
+        try {
+            const data = await client().request('GET', '/hub/me/pocket');
+            if (pocketUserId !== userId) return [];
+            const serverIds = Array.isArray(data?.set_ids)
+                ? data.set_ids.filter((value) => typeof value === 'string')
+                : [];
+            pocketLegacyIds = readLegacyPickerSetIds().filter((id) => !serverIds.includes(id));
+            pocketSetIds = [...serverIds, ...pocketLegacyIds];
+            if (pocketLegacyIds.length === 0) clearLegacyPickerSetIds();
+            const ops = pocketPendingOps.splice(0);
+            for (const op of ops) {
+                if (op.type === 'add') applyAddPickerSet(userId, op.setId);
+                else applyRemovePickerSet(userId, op.setId);
+            }
+            if (pocketLegacyIds.length > 0 && ops.length === 0) queueLegacyPocketFlush(userId);
+            notifyPocketChanged();
+            return pocketSetIds;
+        } catch (_) {
+            // 読み込みに失敗しても画面は止めず、次回に再試行する。
+            return [];
+        } finally {
+            if (pocketUserId === userId) pocketLoadPromise = null;
+        }
+    })();
+    return pocketLoadPromise;
+}
+
+export function getPickerSetIds() {
+    syncPocketSession();
+    if (pocketSetIds) return [...pocketSetIds];
+    const ids = [];
+    for (const op of pocketPendingOps) {
+        if (op.type === 'add' && !ids.includes(op.setId)) ids.push(op.setId);
+        if (op.type === 'remove') {
+            const index = ids.indexOf(op.setId);
+            if (index >= 0) ids.splice(index, 1);
+        }
+    }
+    return ids;
 }
 
 export function isPickerSetAdded(setId) {
     return getPickerSetIds().includes(setId);
 }
 
+function applyAddPickerSet(userId, setId) {
+    if (pocketSetIds.includes(setId)) return;
+    pocketSetIds = [...pocketSetIds, setId];
+    pocketVersion += 1;
+    notifyPocketChanged();
+    queuePocketSave(
+        userId,
+        () => postPocketSetIds([setId]),
+        () => { pocketSetIds = pocketSetIds.filter((id) => id !== setId); },
+    );
+}
+
+function applyRemovePickerSet(userId, setId) {
+    if (!pocketSetIds.includes(setId)) return;
+    const index = pocketSetIds.indexOf(setId);
+    pocketSetIds = pocketSetIds.filter((id) => id !== setId);
+    pocketVersion += 1;
+    notifyPocketChanged();
+    queuePocketSave(
+        userId,
+        async () => {
+            const data = await client().request('DELETE', `/hub/me/pocket/${encodeURIComponent(setId)}`);
+            return Array.isArray(data?.set_ids) ? data.set_ids : null;
+        },
+        () => {
+            const restored = [...pocketSetIds];
+            restored.splice(Math.min(index, restored.length), 0, setId);
+            pocketSetIds = restored;
+        },
+    );
+}
+
 export function addPickerSet(setId) {
-    if (!setId || isPickerSetAdded(setId)) return;
-    try {
-        localStorage.setItem(PICKER_SETS_KEY, JSON.stringify([...getPickerSetIds(), setId]));
-    } catch (_) {}
+    if (!setId || !HUB_SET_ID_PATTERN.test(setId)) return;
+    const userId = syncPocketSession();
+    if (userId == null) return;
+    if (!pocketSetIds) {
+        if (!pocketPendingOps.some((op) => op.type === 'add' && op.setId === setId)) {
+            pocketPendingOps.push({ type: 'add', setId });
+        }
+        void loadPickerSets();
+        return;
+    }
+    applyAddPickerSet(userId, setId);
 }
 
 export function removePickerSet(setId) {
-    if (!setId || !isPickerSetAdded(setId)) return;
-    try {
-        localStorage.setItem(PICKER_SETS_KEY, JSON.stringify(getPickerSetIds().filter((id) => id !== setId)));
-    } catch (_) {}
+    if (!setId) return;
+    const userId = syncPocketSession();
+    if (userId == null) return;
+    if (!pocketSetIds) {
+        pocketPendingOps.push({ type: 'remove', setId });
+        void loadPickerSets();
+        return;
+    }
+    applyRemovePickerSet(userId, setId);
+}
+
+if (typeof document !== 'undefined') {
+    document.addEventListener('current-user-change', () => {
+        if (syncPocketSession() != null) void loadPickerSets();
+    });
 }

@@ -14,6 +14,7 @@ import {
     getRecentEmojiValues,
     pushRecentEmojiValue,
     getPickerSetIds,
+    loadPickerSets,
     removePickerSet,
     lookupHubEmojiSets,
     getCachedHubEmojiSets,
@@ -86,6 +87,7 @@ export async function emoji_picker_create({
     triggerButton = null,
 } = {}) {
     sweepPickerRegistrations();
+    await loadPickerSets();
     const recentSetIds = getRecentEmojiValues()
         .map((value) => /^_([A-Za-z0-9_-]{1,40}):/.exec(value)?.[1])
         .filter(Boolean);

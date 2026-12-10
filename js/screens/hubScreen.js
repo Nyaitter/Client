@@ -31,6 +31,8 @@ import {
     loadMyHubThemes,
     loadLikedHubEmojiSets,
     loadLikedHubThemes,
+    loadPocketedHubEmojiSets,
+    loadPickerSets,
     lookupHubEmojiSets,
     getCachedHubEmojiSets,
     getCachedHubThemes,
@@ -255,17 +257,8 @@ function hubViewKey() {
 async function loadHubViewItems() {
     if (hubSort === 'my') {
         if (hubMyMode === 'pocketed') {
-            if (hubTab !== 'emoji') return [];
-            const pickerSetIds = getPickerSetIds();
-            if (pickerSetIds.length === 0) return [];
-            const q = hubQuery.trim();
-            if (q) {
-                const items = await fetchAllHubList('/hub/emoji-sets', { sort: 'latest', q }, 'sets');
-                mergeHubEmojiSets(items);
-                return items.filter((set) => pickerSetIds.includes(set.id));
-            }
-            const sets = await lookupHubEmojiSets(pickerSetIds);
-            return sets.sort((a, b) => b.createdAt - a.createdAt);
+            if (hubTab !== 'emoji' || !getCurrentUser()) return [];
+            return loadPocketedHubEmojiSets({ query: hubQuery });
         }
         if (!getCurrentUser()) return [];
         const query = hubQuery.trim();
@@ -290,6 +283,7 @@ async function loadHubViewItems() {
 }
 
 async function fetchHubView({ force = false } = {}) {
+    if (hubSort === 'my' && hubMyMode === 'pocketed') await loadPickerSets();
     const key = hubViewKey();
     const seq = ++hubFetchSeq;
     if (!force && hubViewCache.has(key)) {
@@ -315,6 +309,20 @@ async function fetchHubView({ force = false } = {}) {
 
 function refreshHubList() {
     return fetchHubView({ force: true });
+}
+
+// Pocket の読み込みや変更が画面表示の後に届いたら、表示へ合わせる。
+if (typeof window !== 'undefined') {
+    window.addEventListener('nyaitter:pocket-changed', () => {
+        if (!document.getElementById('hub-content')) return;
+        const button = document.getElementById('hub-add-picker');
+        if (button && hubDetail?.type === 'emoji') {
+            button.textContent = isPickerSetAdded(hubDetail.id) ? t('hub.picker_remove') : '+ Pickerに追加';
+        }
+        if (!hubDetail && !hubPublish && !hubThemePublish && hubSort === 'my' && hubMyMode === 'pocketed') {
+            void fetchHubView();
+        }
+    });
 }
 
 function cardsHtml() {
@@ -612,6 +620,7 @@ function attachHubListeners(content) {
     content.querySelector('#hub-add-picker')?.addEventListener('click', (event) => {
         const set = getCachedHubEmojiSets().find((entry) => entry.id === hubDetail?.id);
         if (!set) return;
+        if (!getCurrentUser()) return void showLoginGuidance();
         const button = event.currentTarget;
         if (isPickerSetAdded(set.id)) {
             removePickerSet(set.id);

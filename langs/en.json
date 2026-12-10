@@ -1854,6 +1854,7 @@
   "hub.form.submit": "Post",
   "hub.form.summary": "Summary",
   "hub.form.theme_title": "Post a theme",
+  "hub.pocket_save_failed": "Could not save your Pocket",
   "hub.picker_remove": "Remove from Picker",
   "hub.picker_remove_confirm": "Remove this set from the Picker?",
   "hub.report": "Report",
