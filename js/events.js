@@ -58,7 +58,6 @@ import { ROUTES } from './routeTable.js';
 import { updateNavAndSidebars } from './modules/sidebar.js';
 import { beginScrollRouteTransition, saveScrollPosition, scrollActiveScreenToTop } from './modules/scroll.js';
 import { goToLoginPage } from './modules/auth.js';
-import { setupTabSwipeNavigation } from './modules/tabSwipe.js';
 import {
     getSafeHttpUrl,
     copyTextToClipboard,
@@ -207,7 +206,11 @@ export function setupGlobalEventListeners() {
     });
 
     // ---- Touch swipe for tabs navigation (Home & Profile) ----
-    setupTabSwipeNavigation();
+    // スワイプ操作は初期描画に不要なため、読み込みを後回しにする。
+    // 読み込みに失敗しても他のリスナー登録は止めない。
+    import('./modules/tabSwipe.js')
+        .then(({ setupTabSwipeNavigation }) => setupTabSwipeNavigation())
+        .catch(() => {});
 
     // ---- 「再試行」ボタン ----
     DOM.retryConnectionBtn?.addEventListener('click', async () => {
