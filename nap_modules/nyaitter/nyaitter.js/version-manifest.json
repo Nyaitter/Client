@@ -3,8 +3,5 @@
     "dist/nyaitter.js": "a19780df2d6e6b2bbc98f4451b8acdbe9f1014f79e8b133856bc6da12af34264"
   },
   "libraries": {},
-  "sizes": {
-    "dist/nyaitter.js": 46346
-  },
   "externals": {}
 }

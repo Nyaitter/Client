@@ -1,5 +1,5 @@
 import { ICONS } from '../icons.js';
-import { escapeHTML, showAppConfirm } from '../utils/helpers.js';
+import { escapeHTML, showAppConfirm, svgEmojiAttr } from '../utils/helpers.js';
 import { positionElementRelativeToAnchor } from '../utils/viewport.js';
 import { t } from './i18n.js';
 import {
@@ -15,11 +15,13 @@ import {
     getPickerSetIds,
     loadPickerSets,
     removePickerSet,
+} from './hub.js';
+import {
     lookupHubEmojiSets,
     getCachedHubEmojiSets,
     hubEmojiFileUrl,
-} from './hub.js';
-import { svgEmojiAttr } from './svgEmoji.js';
+} from './hubEmoji.js';
+import './svgEmoji.js';
 
 // ルート直下絶対パスではなく、このモジュール (js/modules/) からの相対で解決する。
 // 配信ベース配下 (任意のリバースプロキシ接頭辞) でも壊れない。

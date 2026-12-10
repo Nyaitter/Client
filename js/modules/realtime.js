@@ -92,7 +92,21 @@ import {
     queueRealtimeTimelineUpdate,
     markRealtimeForyouNewArrival,
 } from './cache.js';
-import { appendRealtimeDmMessage, updateRealtimeDmMessage } from './dm.js';
+// DM の表示反映はその会話を開いているときだけ行うため、
+// 開いていない間は読み込まない。開いているかの判定は dm.js 側でも行う。
+const appendRealtimeDmMessage = async (dmId, message, sender = null) => {
+    if (!message?.id) return;
+    if (String(getActiveDmId() || '') !== String(dmId || '')) return;
+    if (window.location.hash !== `#dm/${encodeURIComponent(String(dmId))}`) return;
+    const module = await import('./dm.js');
+    return module.appendRealtimeDmMessage(dmId, message, sender);
+};
+const updateRealtimeDmMessage = async (dmId, message) => {
+    if (!message?.id) return;
+    if (window.location.hash !== `#dm/${encodeURIComponent(String(dmId))}`) return;
+    const module = await import('./dm.js');
+    return module.updateRealtimeDmMessage(dmId, message);
+};
 import { updateNavAndSidebars } from './sidebar.js';
 
 const { apiWebSocketUrl } = globalThis.NyaitterClientConfig || {};

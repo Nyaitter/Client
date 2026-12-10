@@ -6,6 +6,7 @@ import { ICONS } from '../icons.js';
 import { t } from '../modules/i18n.js';
 import {
     escapeHTML,
+    svgEmojiAttr,
     showAppAlert,
     showAppConfirm,
     showLoading,
@@ -33,10 +34,7 @@ import {
     loadLikedHubThemes,
     loadPocketedHubEmojiSets,
     loadPickerSets,
-    lookupHubEmojiSets,
-    getCachedHubEmojiSets,
     getCachedHubThemes,
-    mergeHubEmojiSets,
     mergeHubThemes,
     toggleHubEmojiSetLike,
     toggleHubThemeLike,
@@ -46,16 +44,21 @@ import {
     createHubTheme,
     updateHubTheme,
     deleteHubTheme,
-    hubEmojiFileUrl,
     isPickerSetAdded,
     addPickerSet,
     removePickerSet,
     getPickerSetIds,
 } from '../modules/hub.js';
+import {
+    lookupHubEmojiSets,
+    getCachedHubEmojiSets,
+    mergeHubEmojiSets,
+    hubEmojiFileUrl,
+} from '../modules/hubEmoji.js';
 
 const openReportModal = async (...args) => (await import('./adminScreen.js')).openReportModal(...args);
 import { createZipBlob, readZipEntries } from '../utils/zip.js';
-import { svgEmojiAttr } from '../modules/svgEmoji.js';
+import '../modules/svgEmoji.js';
 
 const THEME_COLOR_FIELDS = [
     ['primary_color', 'settings.color.primary'],
@@ -198,7 +201,7 @@ function metaHtml(item, detail = false) {
 function likeButtonHtml(item, kind) {
     return `
         <button type="button" class="hub-like-button ${item.liked ? 'liked' : ''}" data-like="${kind}:${escapeHTML(item.id)}" aria-label="${t('nav.likes')}">
-            ${ICONS.likes}<span>${item.likes}</span>
+            ${ICONS.likes}<span>${escapeHTML(String(item.likes ?? 0))}</span>
         </button>`;
 }
 
@@ -890,7 +893,7 @@ function renderPublishRows() {
     if (header) header.hidden = publishRows.length === 0;
     list.innerHTML = publishRows.map((row, index) => `
         <div class="hub-form-file-row nui-list-item" data-nui="list-item" data-row-index="${index}">
-            <img ${row.previewUrl ? `src="${row.previewUrl}"` : ''} alt="">
+            <img ${row.previewUrl ? `src="${escapeHTML(row.previewUrl)}"` : ''} alt="">
             <input type="text" class="nui-input" data-emoji-id value="${escapeHTML(row.id)}" maxlength="40" aria-label="${t('hub.form.emoji_id')}">
             <input type="text" class="nui-input" data-emoji-name value="${escapeHTML(row.name)}" maxlength="50" aria-label="${t('hub.form.name')}">
             <button type="button" class="hub-row-button" data-move="-1" ${index === 0 ? 'disabled' : ''} aria-label="${t('settings.menu.up')}">↑</button>
