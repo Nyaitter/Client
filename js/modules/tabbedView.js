@@ -51,7 +51,7 @@ export async function renderPostList(container, posts = [], options = {}) {
     }
 
     const listWrapper = document.createElement('div');
-    listWrapper.className = listClassName;
+    listWrapper.className = `${listClassName} post-list`;
 
     const postElements = await Promise.all(list.map((post) => (
         renderPost(post, post.author || post.user)

@@ -590,21 +590,18 @@ export function getDmCacheKey(...parts) {
 }
 
 export function invalidateDmCaches(dmId = null) {
+    // キーは `${userScope}:dm:...` の形。セグメント単位で正確に判定する。
+    const targetDmId = dmId ? String(dmId).trim() : null;
     let changed = false;
-    if (dmId) {
-        const targetDmId = String(dmId).trim();
-        for (const key of screenDataCaches.keys()) {
-            if (key.includes(`:dm:conversation:${targetDmId}`) || key.includes(`:dm:${targetDmId}`) || key.includes(':dm:list')) {
-                screenDataCaches.delete(key);
-                changed = true;
-            }
-        }
-    } else {
-        for (const key of screenDataCaches.keys()) {
-            if (key.includes(':dm:')) {
-                screenDataCaches.delete(key);
-                changed = true;
-            }
+    for (const key of screenDataCaches.keys()) {
+        const parts = key.split(':');
+        if (parts[1] !== 'dm') continue;
+        const isList = parts[2] === 'list';
+        const isConversation = parts[2] === 'conversation' && parts[3] === targetDmId;
+        const isLegacyConversation = parts[2] === targetDmId;
+        if (!targetDmId || isList || isConversation || isLegacyConversation) {
+            screenDataCaches.delete(key);
+            changed = true;
         }
     }
     if (changed) {

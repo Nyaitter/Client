@@ -8,14 +8,6 @@
     }
 }
 
-@media (max-width: 544px) {
-.thread-nested-reply {
-        margin-left: min(var(--reply-indent, 2rem), 2.5rem) !important;
-        width: calc(100% - min(var(--reply-indent, 2rem), 2.5rem)) !important;
-        padding-left: 1rem;
-    }
-}
-
 @media (max-width: 384px) {
 .app-dialog-overlay {
         padding: 0.5rem;
@@ -146,6 +138,14 @@
         padding: 2px;
     }
     #page-header > #account-button .account-info {
+        display: none;
+    }
+    #page-header > #dm-conversation-back-button {
+        flex: 0 0 auto;
+        width: auto;
+        padding: 0.5rem;
+    }
+    #page-header > #dm-conversation-back-button .nav-item-text {
         display: none;
     }
     /* 戻るボタンはモバイルでは基本非表示。ポスト詳細とプロフィール、設定のみ表示する。 */

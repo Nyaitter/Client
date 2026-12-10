@@ -230,7 +230,7 @@ export async function checkSession({
         let sessionData = { session: null };
         let sessionError = null;
         try {
-            const me = await globalThis.NyaitterClientInstance.auth.getMe({ cache: 'no-store' });
+            const me = await globalThis.NyaitterClientInstance.auth.getMe();
             sessionData = { session: { user: me?.user ?? null } };
         } catch (e) {
             sessionError = e;

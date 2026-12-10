@@ -1197,11 +1197,11 @@ export async function showSettingsScreen(
         authProvidersList.replaceChildren();
 
         const [serverResult, linkedResult] = await Promise.all([
-            globalThis.NyaitterClientInstance.auth.getProviders({ cache: 'no-store' }).then(
+            globalThis.NyaitterClientInstance.auth.getProviders().then(
                 (data) => ({ data, error: null }),
                 (error) => ({ data: null, error }),
             ),
-            globalThis.NyaitterClientInstance.auth.getLinkedProviders({ cache: 'no-store' }).then(
+            globalThis.NyaitterClientInstance.auth.getLinkedProviders().then(
                 (data) => ({ data, error: null }),
                 (error) => ({ data: null, error }),
             ),
@@ -1388,14 +1388,16 @@ export async function showSettingsScreen(
         });
     };
     document.getElementById('setting-dm-key-code-change-btn')?.addEventListener('click', async () => {
-        const state = await getDmKeyState(getCurrentUser().id).catch(() => 'unlock');
-        if (state === 'ready') {
-            openDmKeyCodeModal('change', t('settings.dm_key_code.changed'));
-        } else if (state === 'setup' || state === 'unlock' || state === 'unavailable') {
-            openDmKeyCodeModal(state === 'unavailable' ? 'unlock' : state, t('settings.dm_key_code.changed'), 'change');
-        } else if (state === 'locked') {
-            openDmKeyCodeModal('locked', t('settings.dm_key_code.reset_done'));
-        }
+        const state = await getDmKeyState(getCurrentUser().id);
+        const flows = {
+            ready: { mode: 'change', done: 'settings.dm_key_code.changed' },
+            setup: { mode: 'setup', done: 'settings.dm_key_code.changed', nextMode: 'change' },
+            unlock: { mode: 'unlock', done: 'settings.dm_key_code.changed', nextMode: 'change' },
+            unavailable: { mode: 'unlock', done: 'settings.dm_key_code.changed', nextMode: 'change' },
+            locked: { mode: 'locked', done: 'settings.dm_key_code.reset_done' },
+        };
+        const flow = flows[state];
+        if (flow) openDmKeyCodeModal(flow.mode, t(flow.done), flow.nextMode ?? null);
     });
     document.getElementById('setting-dm-key-code-reset-btn')?.addEventListener('click', async () => {
         const confirmed = await showAppConfirm(t('dm.key_code.reset_confirm'));

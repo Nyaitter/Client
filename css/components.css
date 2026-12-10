@@ -15,6 +15,21 @@
     border-radius: 50%;
 }
 
+/* DM会話画面ではアカウントボタンの代わりに戻るボタンを同じ位置へ出す。 */
+#dm-conversation-back-button {
+    display: none;
+    width: 100%;
+}
+
+body:has(#dm-screen:not(.hidden) #dm-conversation-container) #account-button,
+body:has(#dm-screen:not(.hidden) #dm-conversation-container) .mobile-sidebar-account-button {
+    display: none;
+}
+
+body:has(#dm-screen:not(.hidden) #dm-conversation-container) #dm-conversation-back-button {
+    display: flex;
+}
+
 .timeline-tab-button {
     flex: 1 0 8rem;
     min-width: 8rem;
@@ -227,22 +242,6 @@
     font-size: 0.9rem;
     color: var(--secondary-text-color);
     font-variant-numeric: tabular-nums;
-}
-
-/* 数値が変わったときは、新しい数値が下から滑り込む。 */
-@keyframes post-action-count-change {
-    from {
-        opacity: 0.25;
-        transform: translateY(4px);
-    }
-    to {
-        opacity: 1;
-        transform: translateY(0);
-    }
-}
-
-.post-action-count-changed {
-    animation: post-action-count-change 0.25s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .post-actions button svg {

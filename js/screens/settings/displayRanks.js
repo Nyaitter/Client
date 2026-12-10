@@ -82,7 +82,7 @@ export function bindSettingsDisplayRanks(root, context, requestSave) {
         if (loaded || pending || controller.signal.aborted) return;
         pending = true;
         try {
-            const data = await globalThis.NyaitterClientInstance.users.getStatus({ signal: controller.signal, cache: 'no-store' });
+            const data = await globalThis.NyaitterClientInstance.users.getStatus({ signal: controller.signal });
             if (controller.signal.aborted || !container.isConnected) return;
             if (!validDisplaySettings(data)) return;
             render(data);
