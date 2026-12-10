@@ -471,6 +471,9 @@ function openEditor(options) {
         });
 }
 
+let settingsChangedListenerBound = false;
+let activeSettingsRender = null;
+
 export function initAdvancedThemeSettings(root) {
     const container = root.querySelector('#settings-advanced-themes');
     if (!container || container.dataset.bound === 'true') return;
@@ -606,8 +609,12 @@ export function initAdvancedThemeSettings(root) {
         }
         void render();
     });
-    window.addEventListener('nyaitter:advanced-themes-changed', () => {
-        void render();
-    });
+    activeSettingsRender = render;
+    if (!settingsChangedListenerBound) {
+        settingsChangedListenerBound = true;
+        window.addEventListener('nyaitter:advanced-themes-changed', () => {
+            void activeSettingsRender?.();
+        });
+    }
     void render();
 }
