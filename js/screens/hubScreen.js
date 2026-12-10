@@ -217,8 +217,8 @@ function emojiCardHtml(set) {
         </article>`;
 }
 
-function themePreviewHtml(colors, large = false) {
-    const safe = getSafeColorPalette('custom', colors || {});
+function themePreviewHtml(colors, large = false, safeColors = null) {
+    const safe = safeColors || getSafeColorPalette('custom', colors || {});
     return `
         <div class="hub-theme-preview" ${large ? 'style="height:100%"' : ''}>
             <div class="hub-theme-preview-bar" style="background:${escapeHTML(safe.primary_color)}"></div>
@@ -230,16 +230,17 @@ function themePreviewHtml(colors, large = false) {
 }
 
 function themeCardHtml(theme) {
+    const safeColors = getSafeColorPalette('custom', theme.colors || {});
     return `
         <article class="hub-card" data-open="theme:${escapeHTML(theme.id)}" tabindex="0" role="button">
             <div class="hub-card-mosaic">
-                <div class="hub-card-mosaic-cell hub-theme-cell" style="grid-column: span 2; grid-row: span 2;">${themePreviewHtml(theme.colors)}</div>
+                <div class="hub-card-mosaic-cell hub-theme-cell" style="grid-column: span 2; grid-row: span 2;">${themePreviewHtml(theme.colors, false, safeColors)}</div>
             </div>
             <h3 class="hub-card-name">${escapeHTML(theme.name)}</h3>
             ${theme.summary ? `<p class="hub-card-summary">${escapeHTML(theme.summary)}</p>` : ''}
             ${metaHtml(theme)}
             <div class="hub-card-footer" style="justify-content: space-between;">
-                <span class="hub-theme-swatches">${THEME_COLOR_FIELDS.slice(0, 4).map(([key]) => `<span style="background:${escapeHTML(getSafeColorPalette('custom', theme.colors || {})[key])}"></span>`).join('')}</span>
+                <span class="hub-theme-swatches">${THEME_COLOR_FIELDS.slice(0, 4).map(([key]) => `<span style="background:${escapeHTML(safeColors[key])}"></span>`).join('')}</span>
                 ${likeButtonHtml(theme, 'theme')}
             </div>
         </article>`;
@@ -493,6 +494,7 @@ function detailHtml() {
     if (hubDetail?.type === 'theme') {
         const theme = getCachedHubThemes().find((entry) => entry.id === hubDetail.id);
         if (!theme) { hubDetail = null; return shellHtml(); }
+        const safeColors = getSafeColorPalette('custom', theme.colors || {});
         return `
         <div class="hub-container hub-theme-detail">
             <div class="hub-detail-header">
@@ -508,7 +510,7 @@ function detailHtml() {
                 </div>
             </div>
             <div class="hub-card-mosaic hub-detail-mosaic">
-                <div class="hub-card-mosaic-cell hub-theme-cell" style="grid-column: span 2; grid-row: span 2;">${themePreviewHtml(theme.colors, true)}</div>
+                <div class="hub-card-mosaic-cell hub-theme-cell" style="grid-column: span 2; grid-row: span 2;">${themePreviewHtml(theme.colors, true, safeColors)}</div>
             </div>
             <h1 class="hub-title" style="font-size: 1.5rem;">${escapeHTML(theme.name)}</h1>
             ${theme.summary ? `<p class="hub-card-summary" style="display:block;">${escapeHTML(theme.summary)}</p>` : ''}
@@ -517,7 +519,7 @@ function detailHtml() {
             <div class="hub-theme-colors nui-list nui-list--flush">
                 ${THEME_COLOR_FIELDS.map(([key, labelKey]) => `
                     <div class="hub-theme-color-row nui-list-item" data-nui="list-item">
-                        <span class="hub-theme-swatches"><span style="background:${escapeHTML(getSafeColorPalette('custom', theme.colors || {})[key])}"></span></span>
+                        <span class="hub-theme-swatches"><span style="background:${escapeHTML(safeColors[key])}"></span></span>
                         <span>${t(labelKey)}</span>
                         <code>${escapeHTML(theme.colors[key])}</code>
                     </div>`).join('')}
