@@ -1393,7 +1393,7 @@ function bindGroupManageEvents(group) {
         button.addEventListener('click', () => {
             const roleId = button.dataset.cancelRole;
             const editor = document.getElementById(`role-editor-${roleId}`);
-            const toggleBtn = document.querySelector(`[data-toggle-role="${roleId}"]`);
+            const toggleBtn = document.querySelector(`[data-toggle-role="${CSS.escape(roleId)}"]`);
             if (editor) editor.classList.add('hidden');
             if (toggleBtn) {
                 toggleBtn.textContent = t('post.edit');
@@ -1450,13 +1450,13 @@ function bindGroupManageEvents(group) {
                 }
 
                 // サマリータイトルと権限プレビューのリアルタイム更新
-                const titleEl = document.querySelector(`[data-role-title="${roleId}"]`);
+                const titleEl = document.querySelector(`[data-role-title="${CSS.escape(roleId)}"]`);
                 if (titleEl) titleEl.textContent = newName;
-                const previewEl = document.querySelector(`[data-role-preview="${roleId}"]`);
+                const previewEl = document.querySelector(`[data-role-preview="${CSS.escape(roleId)}"]`);
                 if (previewEl) previewEl.innerHTML = renderRoleChips(existingRole || { permissions: newPermissions });
 
                 // メンバー一覧のロール選択肢更新
-                document.querySelectorAll(`select.group-ui-role-select option[value="${roleId}"]`).forEach((opt) => {
+                document.querySelectorAll(`select.group-ui-role-select option[value="${CSS.escape(roleId)}"]`).forEach((opt) => {
                     opt.textContent = newName;
                 });
 

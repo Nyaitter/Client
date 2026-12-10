@@ -17,7 +17,7 @@ export function formatPollRemainingTime(expiresAt) {
 export function renderPostPoll(parentContainer, poll, post = null, attachment = null) {
     if (!poll || !parentContainer) return;
 
-    let pollContainer = parentContainer.querySelector(`.post-poll-container[data-poll-id="${poll.id}"]`);
+    let pollContainer = parentContainer.querySelector(`.post-poll-container[data-poll-id="${CSS.escape(String(poll.id))}"]`);
     if (!pollContainer) {
         pollContainer = document.createElement('div');
         pollContainer.className = 'post-poll-container nui-card';
@@ -46,13 +46,13 @@ export function renderPostPoll(parentContainer, poll, post = null, attachment = 
 
     if (!showResults) {
         const inputType = poll.allow_multiple ? 'checkbox' : 'radio';
-        const inputName = `poll_choice_${poll.id}_${Math.random().toString(36).slice(2, 7)}`;
+        const inputName = `poll_choice_${escapeHTML(poll.id)}_${Math.random().toString(36).slice(2, 7)}`;
 
         html += `<form class="post-poll-form">`;
         for (const opt of (poll.options || [])) {
             html += `
                 <label class="post-poll-option-label">
-                    <input type="${inputType}" name="${inputName}" value="${opt.id}" class="poll-option-input">
+                    <input type="${inputType}" name="${inputName}" value="${escapeHTML(opt.id)}" class="poll-option-input">
                     <span>${escapeHTML(opt.text)}</span>
                 </label>
             `;
@@ -92,7 +92,7 @@ export function renderPostPoll(parentContainer, poll, post = null, attachment = 
                             <span>${escapeHTML(opt.text)}</span>
                         </div>
                         <div class="post-poll-result-percent">
-                            ${percent}% <span style="font-size: 0.8rem; font-weight: normal; color: var(--secondary-text-color);">${t('post.poll_votes', { count: opt.votes_count || 0 })}</span>
+                            ${percent}% <span style="font-size: 0.8rem; font-weight: normal; color: var(--secondary-text-color);">${t('post.poll_votes', { count: Number(opt.votes_count) || 0 })}</span>
                         </div>
                     </div>
                 </div>
@@ -111,7 +111,7 @@ export function renderPostPoll(parentContainer, poll, post = null, attachment = 
                             <span>${t('post.poll_other')}</span>
                         </div>
                         <div class="post-poll-result-percent">
-                            ${percent}% <span style="font-size: 0.8rem; font-weight: normal; color: var(--secondary-text-color);">${t('post.poll_votes', { count: poll.other_count || 0 })}</span>
+                            ${percent}% <span style="font-size: 0.8rem; font-weight: normal; color: var(--secondary-text-color);">${t('post.poll_votes', { count: Number(poll.other_count) || 0 })}</span>
                         </div>
                     </div>
                 </div>
@@ -132,8 +132,8 @@ export function renderPostPoll(parentContainer, poll, post = null, attachment = 
         html += `</div>`;
     }
 
-    const totalVotes = poll.total_votes || 0;
-    const totalVoters = poll.total_voters || 0;
+    const totalVotes = Number(poll.total_votes) || 0;
+    const totalVoters = Number(poll.total_voters) || 0;
     let expiryText = '';
     if (isExpired) {
         expiryText = t('post.poll_final_results');
