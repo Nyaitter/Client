@@ -201,7 +201,7 @@ function metaHtml(item, detail = false) {
 function likeButtonHtml(item, kind) {
     return `
         <button type="button" class="hub-like-button ${item.liked ? 'liked' : ''}" data-like="${kind}:${escapeHTML(item.id)}" aria-label="${t('nav.likes')}">
-            ${ICONS.likes}<span>${item.likes}</span>
+            ${ICONS.likes}<span>${escapeHTML(String(item.likes ?? 0))}</span>
         </button>`;
 }
 
@@ -893,7 +893,7 @@ function renderPublishRows() {
     if (header) header.hidden = publishRows.length === 0;
     list.innerHTML = publishRows.map((row, index) => `
         <div class="hub-form-file-row nui-list-item" data-nui="list-item" data-row-index="${index}">
-            <img ${row.previewUrl ? `src="${row.previewUrl}"` : ''} alt="">
+            <img ${row.previewUrl ? `src="${escapeHTML(row.previewUrl)}"` : ''} alt="">
             <input type="text" class="nui-input" data-emoji-id value="${escapeHTML(row.id)}" maxlength="40" aria-label="${t('hub.form.emoji_id')}">
             <input type="text" class="nui-input" data-emoji-name value="${escapeHTML(row.name)}" maxlength="50" aria-label="${t('hub.form.name')}">
             <button type="button" class="hub-row-button" data-move="-1" ${index === 0 ? 'disabled' : ''} aria-label="${t('settings.menu.up')}">↑</button>
