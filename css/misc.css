@@ -919,6 +919,11 @@
     border-color: color-mix(in srgb, var(--primary-color) 35%, var(--border-color));
 }
 
+.moderation-reported-post .post {
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+}
+
 .moderation-content-evidence {
     max-height: 20rem;
     overflow: auto;
