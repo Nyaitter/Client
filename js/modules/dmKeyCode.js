@@ -76,44 +76,52 @@ export function renderDmKeyCode(container, { mode, onDone, onCancel = null }) {
         focusInput();
     };
 
-    const submit = async (code) => {
-        if (currentMode === 'unlock') {
-            busy = true;
-            render();
-            try {
-                await unlockDmKeyCode(userId, code);
-                if (pendingChange) {
-                    pendingChange = false;
-                    currentMode = 'change';
-                    step = 'first';
-                    firstCode = '';
-                    inputEl.value = '';
-                    errorEl.textContent = '';
-                    busy = false;
-                    render();
-                    focusInput();
-                    return;
-                }
-                onDone();
-            } catch (error) {
-                busy = false;
-                if (error?.locked) {
-                    currentMode = 'locked';
-                    inputEl.value = '';
-                    errorEl.textContent = '';
-                    render();
-                } else if (error?.code === 'not-configured') {
-                    currentMode = 'setup';
-                    step = 'first';
-                    fail('');
-                } else if (error?.status === 403) {
-                    fail(t('dm.key_code.wrong'));
-                } else {
-                    fail(t('dm.key_code.failed'));
-                }
-            }
+    const resetInput = () => {
+        step = 'first';
+        firstCode = '';
+        inputEl.value = '';
+    };
+
+    // 別のモードの入力へ移る。
+    const showMode = (mode) => {
+        currentMode = mode;
+        resetInput();
+        errorEl.textContent = '';
+        render();
+        focusInput();
+    };
+
+    const failInMode = (mode, message) => {
+        currentMode = mode;
+        resetInput();
+        fail(message);
+    };
+
+    const submitUnlock = async (code) => {
+        busy = true;
+        render();
+        try {
+            await unlockDmKeyCode(userId, code);
+        } catch (error) {
+            busy = false;
+            if (error?.locked) showMode('locked');
+            else if (error?.code === 'not-configured') failInMode('setup', '');
+            else if (error?.status === 403) fail(t('dm.key_code.wrong'));
+            else fail(t('dm.key_code.failed'));
             return;
         }
+        // 未確認のまま変更へ進んでいた場合は、続けて変更の入力へ移る。
+        if (pendingChange) {
+            pendingChange = false;
+            busy = false;
+            showMode('change');
+            return;
+        }
+        onDone();
+    };
+
+    // setup / change / reset は新しいコードを2回入力して確定する。
+    const submitNewCode = async (code) => {
         if (step === 'first') {
             firstCode = code;
             step = 'confirm';
@@ -124,9 +132,7 @@ export function renderDmKeyCode(container, { mode, onDone, onCancel = null }) {
             return;
         }
         if (code !== firstCode) {
-            step = 'first';
-            firstCode = '';
-            fail(t('dm.key_code.mismatch'));
+            failInMode(currentMode, t('dm.key_code.mismatch'));
             return;
         }
         busy = true;
@@ -138,21 +144,21 @@ export function renderDmKeyCode(container, { mode, onDone, onCancel = null }) {
             onDone();
         } catch (error) {
             busy = false;
-            step = 'first';
-            firstCode = '';
             if (currentMode === 'setup' && error?.status === 409) {
-                currentMode = 'unlock';
-                fail('');
+                failInMode('unlock', '');
             } else if (error?.data?.code === 'dm-key-proof-required') {
                 // 未確認のまま変更へ進んだ場合は、先に入力へ誘導する
                 pendingChange = currentMode === 'change';
-                currentMode = 'unlock';
-                fail('');
+                failInMode('unlock', '');
             } else {
-                fail(t('dm.key_code.failed'));
+                failInMode(currentMode, t('dm.key_code.failed'));
             }
         }
     };
+
+    const submit = (code) => (
+        currentMode === 'unlock' ? submitUnlock(code) : submitNewCode(code)
+    );
 
     inputEl.addEventListener('input', () => {
         inputEl.value = inputEl.value.replace(/[^0-9]/g, '').slice(0, 6);
@@ -172,13 +178,7 @@ export function renderDmKeyCode(container, { mode, onDone, onCancel = null }) {
     resetBtn.addEventListener('click', async () => {
         const confirmed = await showAppConfirm(t('dm.key_code.reset_confirm'));
         if (!confirmed) return;
-        currentMode = 'reset';
-        step = 'first';
-        firstCode = '';
-        inputEl.value = '';
-        errorEl.textContent = '';
-        render();
-        focusInput();
+        showMode('reset');
     });
     cancelBtn?.addEventListener('click', () => onCancel());
 

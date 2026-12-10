@@ -15,6 +15,21 @@
     border-radius: 50%;
 }
 
+/* DM会話画面ではアカウントボタンの代わりに戻るボタンを同じ位置へ出す。 */
+#dm-conversation-back-button {
+    display: none;
+    width: 100%;
+}
+
+body:has(#dm-screen:not(.hidden) #dm-conversation-container) #account-button,
+body:has(#dm-screen:not(.hidden) #dm-conversation-container) .mobile-sidebar-account-button {
+    display: none;
+}
+
+body:has(#dm-screen:not(.hidden) #dm-conversation-container) #dm-conversation-back-button {
+    display: flex;
+}
+
 .timeline-tab-button {
     flex: 1 0 8rem;
     min-width: 8rem;

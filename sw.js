@@ -13,6 +13,20 @@ const configReady = self.NyaitterClientConfig.ready.then(() => {
 const NAP_CDN_BASE = 'https://cdn.nyaitter.jp';
 
 let nyaitterJsPinPromise = null;
+
+// 対象版の宣言だけを取得する。版に依らない場所のものは読まない。
+async function fetchDeclaration(source, versionId) {
+  const response = await fetch(`${NAP_CDN_BASE}/${source}/${versionId}/nap.json`).catch(() => null);
+  return response && response.ok ? response : null;
+}
+
+function networkUnavailable() {
+  return new Response('Network unavailable', {
+    status: 503,
+    headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+  });
+}
+
 // SDK の固定は、記録された版の nap.json からだけ読む。版に依らない
 // 場所の nap.json を読むと、別版の固定が混ざり得る。
 async function loadDeclaration() {
@@ -35,8 +49,8 @@ async function loadDeclaration() {
       if (stored) return stored.json().catch(() => null);
     }
     if (!source) return null;
-    const response = await fetch(`${NAP_CDN_BASE}/${source}/${recorded}/nap.json`).catch(() => null);
-    return response && response.ok ? response.json().catch(() => null) : null;
+    const response = await fetchDeclaration(source, recorded);
+    return response ? response.json().catch(() => null) : null;
   } catch (_) {
     return null;
   }
@@ -492,8 +506,8 @@ async function matchNapVersionResponse(url, isNavigate) {
       if (stored) return stored;
       const versionSource = source || targetName.slice('nap-page:'.length, targetName.length - targetId.length - 1);
       if (!versionSource || !targetId) return null;
-      const declaration = await fetch(`${NAP_CDN_BASE}/${versionSource}/${targetId}/nap.json`).catch(() => null);
-      if (!declaration || !declaration.ok) return null;
+      const declaration = await fetchDeclaration(versionSource, targetId);
+      if (!declaration) return null;
       const filled = new Response(await declaration.text(), {
         headers: { 'Content-Type': 'application/json; charset=utf-8' },
       });
@@ -554,12 +568,12 @@ self.addEventListener('fetch', (event) => {
         const isCodeAsset = request.mode === 'navigate' || isMemberAsset
           || /\.(?:html|css|js|mjs|json|webmanifest)$/i.test(url.pathname);
         if (isCodeAsset && await readRecordedVersionId()) {
-          return new Response('Network unavailable', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+          return networkUnavailable();
         }
         // nap.json は版ごとの構成固定なので、版に依らないキャッシュでは扱わない。
         if (relativePath === 'nap.json') {
           return fetch(request).catch(() =>
-            new Response('Network unavailable', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } }));
+            networkUnavailable());
         }
         return openAssetCache().then((cache) => cache?.match(cacheKey)).catch(() => null).then((cachedResponse) => {
           if (cachedResponse) {
@@ -569,7 +583,7 @@ self.addEventListener('fetch', (event) => {
             return cachedResponse;
           }
           return fetchAsset(request, cacheKey, event).catch(() =>
-            new Response('Network unavailable', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } }));
+            networkUnavailable());
         });
       }),
     );

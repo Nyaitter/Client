@@ -61,15 +61,25 @@ export function isMobileSidebarViewport() {
 let accountButtonMediaBound = false;
 
 // モバイルではアカウントボタンをヘッダーの先頭に置き、場所を取らせる。
+// DM会話画面でアカウントボタンの代わりに出す戻るボタンも同じ位置へ置く。
 function placeAccountButton() {
-    const button = document.getElementById('account-button');
-    if (!button) return;
+    const buttons = [
+        document.getElementById('dm-conversation-back-button'),
+        document.getElementById('account-button'),
+    ].filter(Boolean);
+    if (buttons.length === 0) return;
     if (isMobileSidebarViewport()) {
-        if (button.parentElement !== DOM.pageHeader) {
-            DOM.pageHeader?.insertBefore(button, DOM.pageHeaderMain);
-        }
-    } else if (button.parentElement !== DOM.navMenuBottom) {
-        DOM.navMenuBottom?.appendChild(button);
+        buttons.forEach((button) => {
+            if (button.parentElement !== DOM.pageHeader) {
+                DOM.pageHeader?.insertBefore(button, DOM.pageHeaderMain);
+            }
+        });
+    } else {
+        buttons.forEach((button) => {
+            if (button.parentElement !== DOM.navMenuBottom) {
+                DOM.navMenuBottom?.appendChild(button);
+            }
+        });
     }
     if (!accountButtonMediaBound) {
         accountButtonMediaBound = true;
@@ -644,6 +654,12 @@ export async function updateNavAndSidebars() {
     // ドロワーはPCのサイドメニューと同じ項目・並び・格納で描く
     const mobileMenuMarkup = renderMenuMarkup(drawerEntries);
     const user = getCurrentUser();
+    const dmConversationBackButtonMarkup = user
+        ? `<button id="dm-conversation-back-button" class="nav-item dm-conversation-back-button nui-nav-item" data-action="history-back" aria-label="${t('common.back')}">
+            <span class="nav-item-icon-container">${ICONS.back}</span>
+            <span class="nav-item-text">${t('common.back')}</span>
+        </button>`
+        : '';
     const accountButtonMarkup = user
         ? `<button id="account-button" class="nav-item account-button nui-nav-item">
             <img ${rankAvatarAttributes(user)} src="${getUserIconUrl(user)}" class="user-icon" alt="${escapeHTML(user.name)}'s icon">
@@ -657,6 +673,7 @@ export async function updateNavAndSidebars() {
     const navStructureKey = JSON.stringify([
         ...pcEntries.map(navEntryStructureKey),
         ...drawerEntries.map(navEntryStructureKey),
+        dmConversationBackButtonMarkup,
         accountButtonMarkup,
     ]);
     const prevNavIndicator = captureNavIndicatorState(DOM.navMenuTop);
@@ -689,8 +706,10 @@ export async function updateNavAndSidebars() {
         DOM.navMenuTop.dataset.mobileMenuMarkup = mobileMenuMarkup;
 
         // ヘッダーへ移した旧ボタンが残っていると ID が重複するため、先に取り除く。
+        DOM.pageHeader?.querySelector(':scope > #dm-conversation-back-button')?.remove();
         DOM.pageHeader?.querySelector(':scope > #account-button')?.remove();
-        DOM.navMenuBottom.innerHTML = accountButtonMarkup;
+        DOM.navMenuBottom.innerHTML =
+            dmConversationBackButtonMarkup + accountButtonMarkup;
         DOM.navMenuBottom
             .querySelector('#account-button')
             ?.addEventListener('click', () => {
@@ -718,7 +737,6 @@ export async function updateNavAndSidebars() {
             matchesMedia('(max-width: 544px)') && location.hash.startsWith('#dm'),
         );
     }
-    // アカウント切替はDMでも常に使えるようにする（以前はDMで隠していた）。
 
     const activeNavKey = DOM.navMenuTop
         .querySelector(':scope > a.nav-item.active')

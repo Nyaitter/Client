@@ -148,6 +148,14 @@
     #page-header > #account-button .account-info {
         display: none;
     }
+    #page-header > #dm-conversation-back-button {
+        flex: 0 0 auto;
+        width: auto;
+        padding: 0.5rem;
+    }
+    #page-header > #dm-conversation-back-button .nav-item-text {
+        display: none;
+    }
     /* 戻るボタンはモバイルでは基本非表示。ポスト詳細とプロフィール、設定のみ表示する。 */
     .header-back-btn {
         display: none;

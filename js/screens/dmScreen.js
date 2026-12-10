@@ -235,12 +235,7 @@ export async function showDmScreen(dmId = null, showScreenFn = null) {
 
     const contentDiv = DOM.dmContent;
 
-    const keyState = await getDmKeyState(getCurrentUser().id).catch((error) => {
-        // 状態が分からないまま一覧を出すと、再入力の導線が無いまま伏せられた
-        // プレビューだけが残る。入力画面へ倒し、そこで改めて確認させる。
-        console.error('dm key state check failed', error);
-        return 'unlock';
-    });
+    const keyState = await getDmKeyState(getCurrentUser().id);
     if (keyState === 'setup' || keyState === 'unlock' || keyState === 'locked') {
         renderListHeader();
         renderDmKeyCode(contentDiv, {
@@ -262,7 +257,7 @@ export async function showDmScreen(dmId = null, showScreenFn = null) {
         const listItemsWrapper = document.getElementById('dm-list-items-wrapper');
 
         try {
-            const dmListCacheKey = getDmCacheKey('list2');
+            const dmListCacheKey = getDmCacheKey('list');
             const DM_LIST_PAGE_SIZE = 50;
             const unreadCountsMap = getDmUnreadCounts();
             unreadCountsMap.clear();
@@ -377,14 +372,18 @@ export async function showDmScreen(dmId = null, showScreenFn = null) {
 
             // 未確認の間はプレビューが伏せられた一覧が返るため、
             // 証明済みのときだけキャッシュを使い、保存もする。
-            let firstPayload = keyState === 'ready' ? getScreenDataCache(dmListCacheKey) : null;
+            // 印の無い旧形式のエントリは使わない。
+            const cachedList = keyState === 'ready' ? getScreenDataCache(dmListCacheKey) : null;
+            let firstPayload = cachedList?.proved === true ? cachedList.payload : null;
             if (!firstPayload) {
                 const data = await globalThis.NyaitterClientInstance.dm.list({
                     limit: DM_LIST_PAGE_SIZE,
                     offset: 0,
                 });
                 firstPayload = data || {};
-                if (keyState === 'ready') setScreenDataCache(dmListCacheKey, firstPayload);
+                if (keyState === 'ready') {
+                    setScreenDataCache(dmListCacheKey, { proved: true, payload: firstPayload });
+                }
             }
             applyDmPage(firstPayload);
             void updateNavAndSidebars();
@@ -541,7 +540,7 @@ export async function showDmConversation(dmId, { unreadBefore = null, refreshAtt
                     0,
                     Number(getCurrentUser().unreadDmTotal || 0) - cachedUnreadBefore,
                 );
-                deleteScreenDataCache(getDmCacheKey('list2'));
+                deleteScreenDataCache(getDmCacheKey('list'));
                 void updateNavAndSidebars();
             }
             if (cachedUnreadBefore > 0) {
@@ -567,7 +566,7 @@ export async function showDmConversation(dmId, { unreadBefore = null, refreshAtt
         }
         if (dm) {
             if (!editLoad.refreshing) getDmUnreadCounts().set(String(dm.id), 0);
-            deleteScreenDataCache(getDmCacheKey('list2'));
+            deleteScreenDataCache(getDmCacheKey('list'));
             if (!error) void updateNavAndSidebars();
         }
         if (error && (editLoad.awaitingFresh || editLoad.refreshing)) {
@@ -577,7 +576,6 @@ export async function showDmConversation(dmId, { unreadBefore = null, refreshAtt
         if (error || !dm || !dm.member.includes(getCurrentUser().id)) {
             DOM.pageHeaderMain.innerHTML = `
                 <div class="header-with-back-button">
-                    <button class="header-back-btn" data-action="history-back">${ICONS.back}</button>
                     <h2 id="page-title">${t('common.error')}</h2>
                 </div>`;
             container.innerHTML =
@@ -617,7 +615,6 @@ export async function showDmConversation(dmId, { unreadBefore = null, refreshAtt
 
         DOM.pageHeaderMain.innerHTML = `
             <div class="header-with-back-button dm-header-container">
-                <button class="header-back-btn" data-action="history-back" aria-label="${t('common.back')}">${ICONS.back}</button>
                 <div class="dm-header-titles">
                     <h2 id="page-title" class="dm-header-title">${getEmoji(escapeHTML(headerTitle))}</h2>
                     <span class="dm-header-subtitle">${escapeHTML(headerSubtitle)}</span>
@@ -702,7 +699,7 @@ export async function showDmConversation(dmId, { unreadBefore = null, refreshAtt
             document.getElementById('dm-accept-request-btn')?.addEventListener('click', async () => {
                 await handleAcceptDmRequest(dm.id, async () => {
                     deleteScreenDataCache(getDmCacheKey('conversation', String(dm.id)));
-                    deleteScreenDataCache(getDmCacheKey('list2'));
+                    deleteScreenDataCache(getDmCacheKey('list'));
                     await showDmConversation(dm.id);
                 });
             });
@@ -710,7 +707,7 @@ export async function showDmConversation(dmId, { unreadBefore = null, refreshAtt
             document.getElementById('dm-decline-request-btn')?.addEventListener('click', async () => {
                 await handleDeclineDmRequest(dm.id, async () => {
                     deleteScreenDataCache(getDmCacheKey('conversation', String(dm.id)));
-                    deleteScreenDataCache(getDmCacheKey('list2'));
+                    deleteScreenDataCache(getDmCacheKey('list'));
                     window.location.hash = '#dm';
                 });
             });
@@ -1111,7 +1108,7 @@ async function sendDirectMessage(dmId, conversationTitle, files = [], replyTo = 
         }
 
         // リストキャッシュを破棄
-        deleteScreenDataCache(getDmCacheKey('list2'));
+        deleteScreenDataCache(getDmCacheKey('list'));
         return 'sent';
     } catch (e) {
         console.error('DM送信エラー:', e);
@@ -1120,7 +1117,7 @@ async function sendDirectMessage(dmId, conversationTitle, files = [], replyTo = 
             optimisticEl.title = sendStarted ? t('dmscreen.send_unconfirmed_title') : t('dmscreen.send_failed_title');
         }
         deleteScreenDataCache(getDmCacheKey('conversation', String(dmId)));
-        deleteScreenDataCache(getDmCacheKey('list2'));
+        deleteScreenDataCache(getDmCacheKey('list'));
         if (!sendStarted && uploadedFileIds.length > 0) {
             deleteFilesViaEdgeFunction(uploadedFileIds).catch(() => {});
         }

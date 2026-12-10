@@ -374,6 +374,7 @@ async function postAuthApiJson(path, payload) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
+        cache: 'no-store',
         body: JSON.stringify(payload),
     });
     const data = await response.json().catch(() => ({}));
@@ -384,6 +385,7 @@ async function getAuthApiJson(path) {
     const response = await fetch(globalThis.NyaitterClientConfig.apiUrl(`/server/auth${path}`), {
         method: 'GET',
         credentials: 'include',
+        cache: 'no-store',
     });
     const data = await response.json().catch(() => ({}));
     return { response, data };
