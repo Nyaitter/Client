@@ -1614,7 +1614,7 @@ export function createPostFormHTML(isModal = false) {
             ${isModal ? '<button type="button" class="modal-close-btn" aria-label="' + t('common.close') + '">×</button>' : ''}
             <div class="form-content">
                 <div id="reply-info" class="hidden" style="margin-bottom: 0.5rem; color: var(--secondary-text-color);"></div>
-                <div class="markdown-textarea-editor post-content-editor"><textarea id="post-content" class="markdown-content-editor" rows="3" spellcheck="true" data-markdown-content-editor data-server-input-limit="post_content_length" placeholder="${t('composer.placeholder')}"></textarea><div class="markdown-editor-paint" aria-hidden="true"><div class="markdown-editor-placeholder"></div><div class="markdown-editor-preview hidden"></div><div class="markdown-editor-selection"></div><div class="markdown-editor-composition"></div><div class="markdown-editor-caret"></div></div></div>
+                <div class="markdown-textarea-editor post-content-editor"><textarea id="post-content" class="markdown-content-editor" rows="1" spellcheck="true" data-markdown-content-editor data-server-input-limit="post_content_length" placeholder="${t('composer.placeholder')}"></textarea><div class="markdown-editor-paint" aria-hidden="true"><div class="markdown-editor-placeholder"></div><div class="markdown-editor-preview hidden"></div><div class="markdown-editor-selection"></div><div class="markdown-editor-composition"></div><div class="markdown-editor-caret"></div></div></div>
                 <div class="file-preview-container"></div>
                 ${isModal ? '<div id="quoting-preview-container"></div>' : ''}
                 <div class="post-form-actions">
@@ -3137,18 +3137,19 @@ export function attachPostFormListeners(container, onPostSuccess = null) {
             }
             return editorSetupPromise;
         };
-        if (markdownEditorModule) {
-            void ensureMarkdownEditor();
-        } else {
+        if (!markdownEditorModule) {
+            // モジュール到着まではプレーンな textarea として見せる。
+            // 付けないと文字とプレースホルダが透明なままになる。
+            editor.closest('.markdown-textarea-editor')?.classList.add('is-plain-textarea');
             editor.addEventListener('focus', () => {
                 editorWantsFocus = true;
-                void ensureMarkdownEditor();
             });
             editor.addEventListener('pointerdown', () => {
                 editorWantsFocus = true;
-                void ensureMarkdownEditor();
             });
         }
+        // モジュールの読み込みは操作を待たずに始める。
+        void ensureMarkdownEditor();
     }
 
     const emojiButton = container.querySelector('.emoji-pic-button');
