@@ -205,8 +205,8 @@ async function unwrapIdentityKey(wrappedPrivateKey, code, salt, kdfParams, deriv
     );
 }
 
-function rememberIdentity(userId, privateKey, publicKey) {
-    identityKeys.set(Number(userId), { privateKey, publicKey });
+function rememberIdentity(userId, privateKey, publicKey, version = 0) {
+    identityKeys.set(Number(userId), { privateKey, publicKey, version: Number(version || 0) });
 }
 
 async function proveWithCode(userId, code) {
@@ -264,7 +264,7 @@ async function proveWithCode(userId, code) {
             material.kdf_params,
             sameDerivation ? wrapKey : null,
         );
-        rememberIdentity(userId, privateKey, material.public_key);
+        rememberIdentity(userId, privateKey, material.public_key, proved?.version ?? material.version);
         storeCode(userId, code, proved?.version ?? material.version);
         return;
     }
@@ -274,7 +274,6 @@ async function proveWithCode(userId, code) {
 // 'ready' | 'setup' | 'unlock' | 'locked' | 'unavailable'
 export async function getDmKeyState(userId) {
     if (!supportsDmE2E() || userId == null) return 'unavailable';
-    if (identityKeys.has(Number(userId))) return 'ready';
     if (typeof dmApi()?.getKeyMaterial !== 'function') {
         throw new Error('dm key api is not available');
     }
@@ -282,13 +281,29 @@ export async function getDmKeyState(userId) {
     try {
         material = await dmApi().getKeyMaterial();
     } catch (error) {
-        if (error?.status === 410) return 'unavailable';
+        // 無効化中と、証明の対象外のトークンでは通常の画面へ進む
+        if (error?.status === 410 || error?.status === 403) return 'unavailable';
         throw error;
     }
-    if (!material?.configured) return 'setup';
+    const version = Number(material?.version || 0);
+    if (!material?.configured) {
+        identityKeys.delete(Number(userId));
+        return 'setup';
+    }
+    // 証明はセッション単位で、別端末での変更や再ログインで無効になる。
+    // 手元の鍵だけでは使える状態とみなさず、毎回サーバーの状態と突き合わせる。
+    const identity = identityKeys.get(Number(userId));
+    if (identity && identity.version !== version) {
+        identityKeys.delete(Number(userId));
+    }
     const stored = storedCode(userId);
-    if (stored && stored.version === Number(material.version || 0)) {
-        if (material.proved && material.wrapped_private_key) {
+    if (stored && stored.version !== version) {
+        // 別の端末で変更された保存コードは使わず、失敗にも数えない
+        storeCode(userId, null);
+    }
+    if (material.proved) {
+        if (identityKeys.has(Number(userId))) return 'ready';
+        if (stored && stored.version === version && material.wrapped_private_key) {
             try {
                 const privateKey = await unwrapIdentityKey(
                     material.wrapped_private_key,
@@ -296,23 +311,22 @@ export async function getDmKeyState(userId) {
                     material.salt,
                     material.kdf_params,
                 );
-                rememberIdentity(userId, privateKey, material.public_key);
+                rememberIdentity(userId, privateKey, material.public_key, version);
                 return 'ready';
             } catch (_) {
                 storeCode(userId, null);
             }
-        } else {
-            try {
-                await proveWithCode(userId, stored.code);
-                return 'ready';
-            } catch (error) {
-                if (error?.locked) return 'locked';
-                storeCode(userId, null);
-            }
         }
-    } else if (stored) {
-        // 別の端末で変更された保存コードは使わず、失敗にも数えない
-        storeCode(userId, null);
+        return 'unlock';
+    }
+    if (stored && stored.version === version) {
+        try {
+            await proveWithCode(userId, stored.code);
+            return 'ready';
+        } catch (error) {
+            if (error?.locked) return 'locked';
+            storeCode(userId, null);
+        }
     }
     try {
         await dmApi().getKeyChallenge();
@@ -327,7 +341,7 @@ export async function setupDmKeyCode(userId, code) {
     const { answer } = await dmApi().issueKeyAnswer();
     const material = await buildKeyMaterial(keyPair, code, answer);
     const result = await dmApi().setupKey(material);
-    rememberIdentity(userId, keyPair.privateKey, material.public_key);
+    rememberIdentity(userId, keyPair.privateKey, material.public_key, result?.version);
     storeCode(userId, code, result?.version);
 }
 
@@ -352,6 +366,7 @@ export async function changeDmKeyCode(userId, newCode) {
         challenge: material.challenge,
         kdf_params: material.kdf_params,
     });
+    identity.version = Number(result?.version || 0);
     storeCode(userId, newCode, result?.version);
 }
 
@@ -360,23 +375,36 @@ export async function resetDmKeyCode(userId, code) {
     const { answer } = await dmApi().issueKeyAnswer();
     const material = await buildKeyMaterial(keyPair, code, answer);
     const result = await dmApi().resetKey(material);
-    rememberIdentity(userId, keyPair.privateKey, material.public_key);
+    rememberIdentity(userId, keyPair.privateKey, material.public_key, result?.version);
     storeCode(userId, code, result?.version);
     conversationKeys.clear();
     conversationKeyRequests.clear();
 }
 
+// 取得の失敗は未設定と区別する。失敗を未設定として扱うと平文へ倒れてしまう
 async function fetchPublicKeys(memberIds) {
     const result = new Map();
+    let data;
     try {
-        const data = await dmApi().getKeys(memberIds);
-        for (const userId of memberIds) {
-            const value = data?.keys?.[String(userId)];
-            const key = value ? await importPublicKey(value).catch(() => null) : null;
-            result.set(Number(userId), key ? { key, raw: value } : null);
-        }
+        data = await dmApi().getKeys(memberIds);
     } catch (_) {
-        for (const userId of memberIds) result.set(Number(userId), null);
+        const error = new Error('public keys are not available');
+        error.code = 'dm-key-blocked';
+        throw error;
+    }
+    for (const userId of memberIds) {
+        const value = data?.keys?.[String(userId)];
+        if (!value) {
+            result.set(Number(userId), null);
+            continue;
+        }
+        const key = await importPublicKey(value).catch(() => null);
+        if (!key) {
+            const error = new Error('public keys are not available');
+            error.code = 'dm-key-blocked';
+            throw error;
+        }
+        result.set(Number(userId), { key, raw: value });
     }
     return result;
 }

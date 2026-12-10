@@ -15,8 +15,8 @@ import {
 } from '../modules/cache.js';
 import {
     openPostModal,
+    setMarkdownEditorValue,
 } from '../modules/posts.js';
-import { setMarkdownEditorValue } from '../modules/editor.js';
 import { goToLoginPage } from '../modules/auth.js';
 import { loadPostsWithPagination } from '../modules/pagination.js';
 import { loadUsersWithPagination } from '../modules/userPagination.js';

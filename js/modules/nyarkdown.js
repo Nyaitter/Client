@@ -123,6 +123,21 @@ const renderer = createNyarkDownRenderer({
 
 const HUB_EMOJI_SET_PATTERN = /^_([A-Za-z0-9_-]{1,40}):/;
 
+// セットごとの候補一覧は、トークンが出てくるたびに作り直さず控える。
+const hubEmojiCandidatesBySet = new WeakMap();
+
+function hubEmojiCandidates(set) {
+    let candidates = hubEmojiCandidatesBySet.get(set);
+    if (!candidates) {
+        candidates = (set.emojis || [])
+            .map((emoji) => String(emoji.id || ''))
+            .filter(Boolean)
+            .sort((a, b) => b.length - a.length);
+        hubEmojiCandidatesBySet.set(set, candidates);
+    }
+    return candidates;
+}
+
 // text の index 位置にある Hub 絵文字トークンを、レジストリに実在する
 // セットと絵文字の組み合わせで照合する。一致すれば token と長さを返す。
 function matchHubEmojiToken(text, index) {
@@ -131,10 +146,7 @@ function matchHubEmojiToken(text, index) {
     const set = getCachedHubEmojiSets().find((entry) => entry.id === head[1]);
     if (!set) return null;
     const rest = text.slice(index + head[0].length);
-    const candidates = (set.emojis || [])
-        .map((emoji) => String(emoji.id || ''))
-        .filter(Boolean)
-        .sort((a, b) => b.length - a.length);
+    const candidates = hubEmojiCandidates(set);
     for (const emojiId of candidates) {
         if (!rest.startsWith(emojiId)) continue;
         if (rest[emojiId.length] !== '_') continue;
@@ -186,8 +198,12 @@ function replaceHubEmojiInTextNode(node, { editorSyntax = false } = {}) {
     node.replaceWith(fragment);
 }
 
+const HUB_EMOJI_HEAD_PATTERN = /_[A-Za-z0-9_-]{1,40}:/;
+const HUB_EMOJI_ENTITY_PATTERN = /&(?:#\d+|#x[0-9a-fA-F]+|lowbar|UnderBar|colon);/;
+
 function replaceHubEmojiTokens(html, { editorSyntax = false } = {}) {
-    if (!html || !html.includes('_')) return html;
+    // Hub絵文字の形が無い本文は、解析せずそのまま返す。
+    if (!html || (!HUB_EMOJI_HEAD_PATTERN.test(html) && !HUB_EMOJI_ENTITY_PATTERN.test(html))) return html;
     const template = document.createElement('template');
     template.innerHTML = html;
     const walker = document.createTreeWalker(template.content, NodeFilter.SHOW_TEXT);

@@ -302,6 +302,18 @@ export function isPinnedPost(pinId, postId) {
     );
 }
 
+// ハンドルから引くための索引。ユーザーキャッシュ全体を毎回走査しない。
+const handleIdIndex = new Map();
+
+function indexCachedUserHandle(cachedUser, previousHandleId) {
+    const previous = String(previousHandleId || '').trim().toLowerCase();
+    if (previous && handleIdIndex.get(previous) === cachedUser.id) {
+        handleIdIndex.delete(previous);
+    }
+    const handle = String(cachedUser.handle_id || '').trim().toLowerCase();
+    if (handle) handleIdIndex.set(handle, cachedUser.id);
+}
+
 export function cacheUser(user) {
     const userId = Number(user?.id);
     if (!Number.isInteger(userId) || userId < 0) return null;
@@ -323,13 +335,21 @@ export function cacheUser(user) {
     };
     cache.set(userId, cachedUser);
     cache.delete(String(userId));
+    indexCachedUserHandle(cachedUser, existing.handle_id);
     updateRankAvatarUser(user);
     if (Number(getCurrentUser()?.id) === userId) syncRankAvatarSession();
 
     // Bounded LRU cache eviction to prevent unbounded memory growth
     if (cache.size > MAX_USER_CACHE_LIMIT) {
         const oldestId = cache.keys().next().value;
-        if (oldestId !== undefined) cache.delete(oldestId);
+        if (oldestId !== undefined) {
+            const oldest = cache.get(oldestId);
+            cache.delete(oldestId);
+            const oldestHandle = String(oldest?.handle_id || '').trim().toLowerCase();
+            if (oldestHandle && handleIdIndex.get(oldestHandle) === Number(oldestId)) {
+                handleIdIndex.delete(oldestHandle);
+            }
+        }
     }
     return cachedUser;
 }
@@ -341,11 +361,17 @@ export function cacheUsers(users) {
 export function getCachedUserByHandleId(handleId, userCache = null) {
     const normalized = String(handleId || '').trim().toLowerCase();
     if (!normalized) return null;
-    for (const cache of [userCache, getAllUsersCache()]) {
-        if (!cache) continue;
-        for (const user of cache.values()) {
+    const allUsers = getAllUsersCache();
+    if (userCache && userCache !== allUsers) {
+        for (const user of userCache.values()) {
             if (user?.handle_id && String(user.handle_id).toLowerCase() === normalized) return user;
         }
+    }
+    const indexedId = handleIdIndex.get(normalized);
+    if (indexedId !== undefined) {
+        const user = allUsers.get(indexedId);
+        if (user && String(user.handle_id || '').trim().toLowerCase() === normalized) return user;
+        handleIdIndex.delete(normalized);
     }
     return null;
 }
@@ -962,11 +988,13 @@ export function updateCachedUser(userId, updater) {
     const cache = getAllUsersCache();
     const existing = cache.get(targetUserId);
     if (existing) {
+        const previousHandleId = existing.handle_id;
         if (typeof updater === 'function') {
             updater(existing);
         } else if (updater && typeof updater === 'object') {
             Object.assign(existing, updater);
         }
+        indexCachedUserHandle(existing, previousHandleId);
         changed = true;
         updateRankAvatarUser(existing);
     }
