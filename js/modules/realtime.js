@@ -107,6 +107,22 @@ const updateRealtimeDmMessage = async (dmId, message) => {
     const module = await import('./dm.js');
     return module.updateRealtimeDmMessage(dmId, message);
 };
+// 一覧が表示中なら、届いたメッセージでプレビューを更新する。
+// 暗号化メッセージは復号できた本文を出し、できなければ到着文言のままにする。
+const updateDmListPreview = async (dmId, message, currentUserId) => {
+    if (!message?.id || dmId == null) return;
+    const preview = document.querySelector(
+        `.dm-list-item[data-dm-id="${CSS.escape(String(dmId))}"] .dm-list-item-preview`,
+    );
+    if (!preview) return;
+    let text = typeof message.content === 'string' ? message.content : '';
+    if (message.e2e && typeof message.e2e === 'object') {
+        const { dmE2EDecryptMessage } = await import('./dmCrypto.js');
+        text = await dmE2EDecryptMessage(dmId, message, currentUserId).catch(() => null) || '';
+    }
+    const normalized = String(text).replace(/\s+/g, ' ').trim();
+    preview.textContent = normalized || t('dm.new_message_received');
+};
 import { updateNavAndSidebars } from './sidebar.js';
 
 const { apiWebSocketUrl } = globalThis.NyaitterClientConfig || {};
@@ -494,6 +510,7 @@ export function handleRealtimeEvent(event) {
     if (event.type === 'dm_message') {
         if (Number(event.message?.userid) === Number(user.id)) return;
         invalidateDmCaches(event.dm_id);
+        void updateDmListPreview(event.dm_id, event.message, user.id);
         void appendRealtimeDmMessage(
             event.dm_id,
             event.message,

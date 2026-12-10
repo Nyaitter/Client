@@ -106,7 +106,7 @@ function ensureDmConversationDelegates(container) {
     });
 }
 import { sendNotification } from '../modules/notifications.js';
-import { getDmKeyState, ensureConversationKey, dmE2EEncryptContent } from '../modules/dmCrypto.js';
+import { getDmKeyState, ensureConversationKey, dmE2EEncryptContent, dmE2EDecryptMessage } from '../modules/dmCrypto.js';
 import { renderDmKeyCode } from '../modules/dmKeyCode.js';
 import { createViewportObserver } from '../utils/viewport.js';
 import {
@@ -161,16 +161,50 @@ function isDmPending(dm) {
     return Boolean(dm?.is_pending);
 }
 
-function getDmLatestPreview(dm) {
-    const latest = dm?.latest_message;
-    if (!latest) return '';
-    if (latest.e2e) return t('dm.new_message_received');
-    const text = String(latest.content || '').replace(/\s+/g, ' ').trim();
+function formatDmPreviewText(content) {
+    const text = String(content || '').replace(/\s+/g, ' ').trim();
     if (!text) return t('dm.new_message_received');
     return text.replace(/@(\d+)/g, (match, id) => {
         const user = getAllUsersCache().get(Number(id));
         return user?.name ? `@${user.name}` : match;
     });
+}
+
+// message.id -> 復号済みプレビュー
+const decryptedPreviewCache = new Map();
+
+function getDmLatestPreview(dm) {
+    const latest = dm?.latest_message;
+    if (!latest) return '';
+    if (latest.e2e) {
+        const decrypted = decryptedPreviewCache.get(String(latest.id));
+        return decrypted ? formatDmPreviewText(decrypted) : t('dm.new_message_received');
+    }
+    return formatDmPreviewText(latest.content);
+}
+
+// 暗号化メッセージのプレビューを復号して一覧へ反映する。
+// 会話鍵は dmCrypto 側でキャッシュされるため、同じ会話で取得を繰り返さない。
+async function fillEncryptedDmPreviews(dms, listItemsWrapper) {
+    const currentUserId = getCurrentUser()?.id;
+    if (currentUserId == null) return;
+    const targets = dms.filter((dm) => (
+        dm?.latest_message?.e2e
+        && typeof dm.latest_message.e2e === 'object'
+        && !decryptedPreviewCache.has(String(dm.latest_message.id))
+    ));
+    await Promise.all(targets.map(async (dm) => {
+        const latest = dm.latest_message;
+        const decrypted = await dmE2EDecryptMessage(dm.id, latest, currentUserId)
+            .catch(() => null);
+        if (decrypted == null) return;
+        if (decryptedPreviewCache.size >= 500) decryptedPreviewCache.clear();
+        decryptedPreviewCache.set(String(latest.id), decrypted);
+        const item = listItemsWrapper.querySelector(
+            `.dm-list-item[data-dm-id="${CSS.escape(String(dm.id))}"] .dm-list-item-preview`,
+        );
+        if (item) item.textContent = formatDmPreviewText(decrypted);
+    }));
 }
 
 function renderDmListItem(dm, unreadCount, currentUserId) {
@@ -343,6 +377,7 @@ export async function showDmScreen(dmId = null, showScreenFn = null) {
                     } else {
                         listItemsWrapper.insertAdjacentHTML('beforeend', chunkHtml);
                     }
+                    void fillEncryptedDmPreviews(freshDms, listItemsWrapper);
                 }
                 ensureLoadMoreTrigger();
             };
