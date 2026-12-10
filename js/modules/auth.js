@@ -29,20 +29,40 @@ function syncAdvancedThemeSession() {
         .catch(() => {});
 }
 
-export function goToLoginPage() {
-    if (typeof window.openNyaitterLoginModal === 'function') {
-        window.openNyaitterLoginModal({ reset: true });
-        return;
+let loginScriptPromise = null;
+
+function loadLoginScript() {
+    if (typeof window.openNyaitterLoginModal === 'function') return Promise.resolve(true);
+    if (!loginScriptPromise) {
+        loginScriptPromise = new Promise((resolve) => {
+            const script = document.createElement('script');
+            script.src = new URL('../../login.js', import.meta.url).href;
+            script.onload = () => {
+                const ready = typeof window.openNyaitterLoginModal === 'function';
+                if (!ready) loginScriptPromise = null;
+                resolve(ready);
+            };
+            script.onerror = () => {
+                loginScriptPromise = null;
+                script.remove();
+                resolve(false);
+            };
+            document.head.appendChild(script);
+        });
     }
-    window.location.href = './index.html?login=1';
+    return loginScriptPromise;
 }
 
-export function openLoginModal(options = {}) {
-    if (typeof window.openNyaitterLoginModal === 'function') {
-        window.openNyaitterLoginModal(options);
-    } else {
-        goToLoginPage();
-    }
+export async function openLoginModal(options = {}) {
+    if (!await loadLoginScript()) return false;
+    window.openNyaitterLoginModal(options);
+    return true;
+}
+
+export function goToLoginPage() {
+    void openLoginModal({ reset: true }).then((opened) => {
+        if (!opened) window.location.href = './index.html?login=1';
+    });
 }
 
 export async function handleLoginSuccess() {
