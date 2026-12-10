@@ -36,6 +36,8 @@ function client() {
 }
 
 const HUB_SET_ID_PATTERN = /^[A-Za-z0-9_-]{1,40}$/;
+const MAX_EMOJI_SETS_CACHE = 300;
+const MAX_MISSING_EMOJI_SET_IDS = 1000;
 const requestedEmojiSetIds = new Set();
 const missingEmojiSetIds = new Set();
 const pendingEmojiSetIds = new Set();
@@ -86,7 +88,13 @@ async function flushHubEmojiSetRequests() {
         const foundIds = new Set(sets.map((set) => set.id));
         for (const id of chunk) {
             requestedEmojiSetIds.delete(id);
-            if (!foundIds.has(id)) missingEmojiSetIds.add(id);
+            if (!foundIds.has(id)) {
+                missingEmojiSetIds.add(id);
+                // 古いものから落とす。落ちた ID が再び本文に出てきたら取り直すだけで、表示は変わらない。
+                while (missingEmojiSetIds.size > MAX_MISSING_EMOJI_SET_IDS) {
+                    missingEmojiSetIds.delete(missingEmojiSetIds.values().next().value);
+                }
+            }
         }
         if (sets.length > 0) notifyHubEmojiResolved(sets.map((set) => set.id));
     }
@@ -167,6 +175,12 @@ export function getCachedHubThemes() {
     return themesCache || [];
 }
 
+function trimEmojiSetsCache() {
+    if (emojiSetsCache && emojiSetsCache.length > MAX_EMOJI_SETS_CACHE) {
+        emojiSetsCache.splice(0, emojiSetsCache.length - MAX_EMOJI_SETS_CACHE);
+    }
+}
+
 export function mergeHubEmojiSets(sets) {
     if (!Array.isArray(sets) || sets.length === 0) return;
     if (!emojiSetsCache) emojiSetsCache = [];
@@ -176,6 +190,8 @@ export function mergeHubEmojiSets(sets) {
         if (index >= 0) emojiSetsCache[index] = set;
         else emojiSetsCache.push(set);
     }
+    // 落ちたセットは、本文の再表示やピッカーを開くときに取り直される。
+    trimEmojiSetsCache();
     rebuildEmojiRegistry();
 }
 
@@ -212,6 +228,7 @@ export async function createHubEmojiSet(payload) {
     if (data?.set) {
         missingEmojiSetIds.delete(data.set.id);
         emojiSetsCache = [...(emojiSetsCache || []), data.set];
+        trimEmojiSetsCache();
         rebuildEmojiRegistry();
     }
     return data?.set || null;
