@@ -5,7 +5,7 @@ import { getCurrentUser } from '../state.js';
 
 // Argon2id は WebCrypto に無く、取り込めるライブラリも無いため高反復の PBKDF2 を使う。
 // 導出パラメータは保存物に含めるので、将来の方式へ移せる。
-const KDF_PARAMS = { algorithm: 'PBKDF2-HMAC-SHA256', iterations: 1000000 };
+const KDF_PARAMS = { algorithm: 'PBKDF2-HMAC-SHA256', iterations: 1200000 };
 const CODE_STORAGE_PREFIX = 'nyaitter_dm_key_code_';
 
 // userId -> { privateKey, publicKey }
