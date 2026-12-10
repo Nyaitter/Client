@@ -30,6 +30,12 @@ import {
 import {
     dmE2EDecryptMessage,
     dmE2EEncryptContent,
+    ensureConversationKey,
+    encryptDmAttachment,
+    seedDmAttachment,
+    decryptDmAttachmentMeta,
+    decryptDmAttachment,
+    downloadDmEncryptedAttachment,
 } from './dmCrypto.js';
 import {
     ensureMentionedUsersCached,
@@ -74,9 +80,110 @@ export function createDmRequestId() {
     });
 }
 
+async function renderEncryptedDmAttachment(dmId, attachment) {
+    const meta = await decryptDmAttachmentMeta(dmId, attachment);
+    const attachmentName = escapeHTML(
+        String(meta?.name || t('post.attachment_fallback')).slice(0, 255),
+    );
+    const key = escapeHTML(String(attachment.id));
+    const kv = escapeHTML(String(attachment.e2e?.kv || ''));
+    const dm = escapeHTML(String(dmId || ''));
+    let itemHTML = '<div class="attachment-item">';
+    if (meta?.kind === 'image') {
+        const decrypted = await decryptDmAttachment(dmId, attachment);
+        if (decrypted) {
+            const blobURL = escapeHTML(decrypted.url);
+            const dimensions = meta.width && meta.height
+                ? ` width="${meta.width}" height="${meta.height}"`
+                : '';
+            itemHTML += `<img src="${blobURL}" alt="${attachmentName}" class="attachment-image" loading="lazy" decoding="async"${dimensions} data-action="open-image" data-url="${blobURL}">`;
+        }
+    } else if (meta?.kind === 'video' || meta?.kind === 'audio') {
+        itemHTML += `<button type="button" class="attachment-media-load" data-action="load-dm-media" data-dm-id="${dm}" data-key="${key}" data-e2e-kv="${kv}" data-kind="${meta.kind}">${escapeHTML(t('dm.attachment_load'))}</button>`;
+    }
+    itemHTML += `<a href="#" class="attachment-download-link" data-action="download-attachment" data-dm-id="${dm}" data-key="${key}" data-e2e-kv="${kv}" data-name="${attachmentName}">${getEmoji('📄')} ${attachmentName}</a>`;
+    itemHTML += '</div>';
+    return itemHTML;
+}
+
+export async function downloadDmAttachment(dmId, attachmentId, kv) {
+    const ok = await downloadDmEncryptedAttachment(dmId, {
+        id: attachmentId,
+        e2e: { v: 1, kv: Number(kv) },
+    });
+    if (!ok) showAppAlert(t('post.attachment_download_failed'));
+}
+
+export async function loadDmEncryptedMedia(element) {
+    const dmId = element.dataset.dmId;
+    const attachment = {
+        id: element.dataset.key,
+        e2e: { v: 1, kv: Number(element.dataset.e2eKv) },
+    };
+    element.disabled = true;
+    const decrypted = await decryptDmAttachment(dmId, attachment);
+    if (!decrypted) {
+        element.disabled = false;
+        showAppAlert(t('post.attachment_download_failed'));
+        return;
+    }
+    const media = document.createElement(element.dataset.kind === 'audio' ? 'audio' : 'video');
+    media.src = decrypted.url;
+    media.controls = true;
+    media.preload = 'metadata';
+    element.replaceWith(media);
+    media.play?.().catch(() => {});
+}
+
+// 暗号化できる会話では添付を .nye にして送り、できない会話では従来どおり送る。
+export async function uploadDmAttachments(dmId, files, memberIds, ensured) {
+    const attachmentsData = [];
+    const uploadedFileIds = [];
+    try {
+        for (const file of files) {
+            if (ensured) {
+                const { file: containerFile, meta } = await encryptDmAttachment(file, ensured);
+                const fileId = await uploadFileViaEdgeFunction(containerFile);
+                uploadedFileIds.push(fileId);
+                seedDmAttachment(fileId, meta, file);
+                attachmentsData.push({ id: fileId, e2e: { v: 1, kv: ensured.version } });
+            } else {
+                const fileId = await uploadFileViaEdgeFunction(file);
+                uploadedFileIds.push(fileId);
+                const fileType = file.type.startsWith('image/')
+                    ? 'image'
+                    : file.type.startsWith('video/')
+                      ? 'video'
+                      : file.type.startsWith('audio/')
+                        ? 'audio'
+                        : 'file';
+                attachmentsData.push({ type: fileType, id: fileId, name: file.name });
+            }
+        }
+    } catch (error) {
+        error.uploadedFileIds = uploadedFileIds;
+        throw error;
+    }
+    return { attachmentsData, uploadedFileIds };
+}
+
+export async function ensureDmConversationKey(dmId, memberIds) {
+    if (!memberIds || memberIds.length === 0) return null;
+    const ensured = await ensureConversationKey(dmId, memberIds);
+    if (ensured?.blocked) {
+        const error = new Error('conversation key is not available');
+        error.code = 'dm-key-blocked';
+        throw error;
+    }
+    return ensured;
+}
+
 export async function renderDmMessage(msg, dmId = null, visibleMessages = []) {
     const currentUserId = getCurrentUser()?.id;
-    const plaintext = await dmE2EDecryptMessage(msg, currentUserId) || msg.content || msg.message || '';
+    const decrypted = msg.e2e ? await dmE2EDecryptMessage(dmId, msg, currentUserId) : null;
+    const plaintext = decrypted ?? (msg.e2e
+        ? t('dm.key_code.encrypted_unavailable')
+        : (msg.content || msg.message || ''));
     await ensureMentionedUsersCached([plaintext]);
 
     if (msg.type === 'system') {
@@ -92,6 +199,10 @@ export async function renderDmMessage(msg, dmId = null, visibleMessages = []) {
     if (msg.attachments && msg.attachments.length > 0) {
         attachmentsHTML += '<div class="attachments-container">';
         for (const attachment of msg.attachments) {
+            if (attachment.e2e) {
+                attachmentsHTML += await renderEncryptedDmAttachment(dmId, attachment);
+                continue;
+            }
             const safeAttachmentUrl = getSafeHttpUrl(globalThis.NyaitterClientConfig.userFileUrl(attachment.id));
             if (!safeAttachmentUrl) continue;
             const publicURL = escapeHTML(safeAttachmentUrl);
@@ -716,29 +827,31 @@ export async function sendDmMessage(dmId, messageText, attachments = [], onCompl
     let attachmentsData = [];
 
     try {
-        for (const file of attachments) {
-            const fileId = await uploadFileViaEdgeFunction(file);
-            uploadedFileIds.push(fileId);
-            const fileType = file.type.startsWith('image/')
-                ? 'image'
-                : file.type.startsWith('video/')
-                  ? 'video'
-                  : file.type.startsWith('audio/')
-                    ? 'audio'
-                    : 'file';
-            attachmentsData.push({
-                type: fileType,
-                id: fileId,
-                name: file.name,
-            });
+        let memberIds = getActiveDmMemberIds() || [];
+        if (memberIds.length === 0) {
+            const dm = await fetchDmRoom(dmId, { limit: 1 }).catch(() => null);
+            memberIds = (dm?.member || []).map(Number);
         }
+        const ensured = await ensureDmConversationKey(dmId, memberIds);
+        const uploaded = await uploadDmAttachments(dmId, attachments, memberIds, ensured)
+            .catch((error) => {
+                uploadedFileIds = error.uploadedFileIds || [];
+                throw error;
+            });
+        attachmentsData = uploaded.attachmentsData;
+        uploadedFileIds = uploaded.uploadedFileIds;
+
+        const e2e = ensured
+            ? await dmE2EEncryptContent(dmId, text, memberIds, ensured)
+            : null;
 
         const messageObject = {
             id: `msg_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
             type: 'user',
             userid: getCurrentUser().id,
-            content: text,
-            message: text,
+            content: e2e ? '' : text,
+            message: e2e ? '' : text,
+            ...(e2e ? { e2e } : {}),
             attachments: attachmentsData,
             created_at: new Date().toISOString(),
         };
@@ -759,7 +872,9 @@ export async function sendDmMessage(dmId, messageText, attachments = [], onCompl
                 .delete({ fileIds: uploadedFileIds })
                 .catch(() => {});
         }
-        showAppAlert(t('dm.send_failed', { message: e.message || t('post.unknown_error') }));
+        showAppAlert(e.code === 'dm-key-blocked'
+            ? t('dm.key_code.send_blocked')
+            : t('dm.send_failed', { message: e.message || t('post.unknown_error') }));
     } finally {
         showLoading(false);
     }
@@ -790,6 +905,7 @@ export async function handleRemoveDmMember(dmId, memberId, onComplete = null) {
         const currentMembers = (dm.member || dm.users || []).map(Number);
         const newMembers = currentMembers.filter((id) => Number(id) !== Number(memberId));
         await globalThis.NyaitterClientInstance.dm.updateRoom(dmId, { member: newMembers });
+        await ensureConversationKey(dmId, newMembers).catch(() => {});
 
         const removedUser = getCachedUser(memberId);
         const name = removedUser?.name || `user${memberId}`;
@@ -828,6 +944,7 @@ export async function handleAddDmMember(dmId, newMemberId, onComplete = null) {
         }
         const newMembers = Array.from(new Set([...currentMembers, numericId]));
         await globalThis.NyaitterClientInstance.dm.updateRoom(dmId, { member: newMembers });
+        await ensureConversationKey(dmId, newMembers).catch(() => {});
 
         const addedUser = getCachedUser(numericId);
         const name = addedUser?.name || `user${numericId}`;

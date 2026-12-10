@@ -41,6 +41,8 @@ import {
     handleDeleteDmMessage,
     positionDmMessageMenu,
     closeDmMessageMenusOnScroll,
+    downloadDmAttachment,
+    loadDmEncryptedMedia,
 } from './modules/dm.js';
 import { getNotificationTargetHash, deleteNotificationItem } from './modules/notifications.js';
 import { ROUTES } from './routeTable.js';
@@ -329,6 +331,7 @@ function handleGlobalClick(e) {
     const hashLink = target.closest('a[href^="#"]');
     const isPlainHashNavigation =
         hashLink &&
+        !hashLink.hasAttribute('data-action') &&
         e.button === 0 &&
         !e.metaKey &&
         !e.ctrlKey &&
@@ -439,11 +442,26 @@ function handleGlobalClick(e) {
         if (downloadKey) {
             e.preventDefault();
             e.stopPropagation();
-            downloadUserFile(
-                downloadKey,
-                String(actionTarget.dataset.name || t('post.attachment_fallback')).slice(0, 255),
-            );
+            if (actionTarget.dataset.e2eKv) {
+                void downloadDmAttachment(
+                    actionTarget.dataset.dmId,
+                    downloadKey,
+                    actionTarget.dataset.e2eKv,
+                );
+            } else {
+                downloadUserFile(
+                    downloadKey,
+                    String(actionTarget.dataset.name || t('post.attachment_fallback')).slice(0, 255),
+                );
+            }
         }
+        return;
+    }
+
+    if (action === 'load-dm-media') {
+        e.preventDefault();
+        e.stopPropagation();
+        void loadDmEncryptedMedia(actionTarget);
         return;
     }
 

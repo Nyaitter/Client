@@ -9,6 +9,7 @@ import {
     getDmUnreadCounts,
     setActiveDmId,
     setActiveDmMemberIds,
+    getActiveDmMemberIds,
     setLastRenderedMessageId,
 } from '../state.js';
 import {
@@ -41,8 +42,10 @@ import {
     createDmRequestId,
     getDmRoomAvatarHtml,
     fetchDmRoomPage,
+    uploadDmAttachments,
+    ensureDmConversationKey,
 } from '../modules/dm.js';
-import { filterBlockedPosts, uploadFileViaEdgeFunction, deleteFilesViaEdgeFunction } from '../modules/posts.js';
+import { filterBlockedPosts, deleteFilesViaEdgeFunction } from '../modules/posts.js';
 import { getEmoji } from '../modules/format.js';
 import { attachMarkdownContentEditor, getMarkdownEditorValue, setMarkdownEditorValue, setupMarkdownEditorPreviewButton } from '../modules/editor.js';
 import { updateNavAndSidebars } from '../modules/sidebar.js';
@@ -103,6 +106,8 @@ function ensureDmConversationDelegates(container) {
     });
 }
 import { sendNotification } from '../modules/notifications.js';
+import { getDmKeyState, ensureConversationKey, dmE2EEncryptContent } from '../modules/dmCrypto.js';
+import { renderDmKeyCode } from '../modules/dmKeyCode.js';
 import { createViewportObserver } from '../utils/viewport.js';
 import {
     getScrollRouteKey,
@@ -229,6 +234,17 @@ export async function showDmScreen(dmId = null, showScreenFn = null) {
     showScreenCompat('dm-screen', showScreenFn);
 
     const contentDiv = DOM.dmContent;
+
+    const keyState = await getDmKeyState(getCurrentUser().id).catch(() => 'unavailable');
+    if (keyState === 'setup' || keyState === 'unlock' || keyState === 'locked') {
+        renderListHeader();
+        renderDmKeyCode(contentDiv, {
+            mode: keyState,
+            onDone: () => { void showDmScreen(dmId, showScreenFn); },
+        });
+        showLoading(false);
+        return;
+    }
 
     if (dmId) {
         renderConversationShell(contentDiv);
@@ -538,6 +554,7 @@ export async function showDmConversation(dmId, { unreadBefore = null, refreshAtt
         }
         const memberList = Array.isArray(dm?.member) ? dm.member.map(Number) : [];
         setActiveDmMemberIds(memberList);
+        if (dm) void ensureConversationKey(dm.id, memberList).catch(() => {});
         if (!usedCachedPayload) {
             getCurrentUser().unreadDmTotal = Number(dmPayload?.unread_total || 0);
         }
@@ -1007,23 +1024,17 @@ async function sendDirectMessage(dmId, conversationTitle, files = [], replyTo = 
     let optimisticEl = null;
     let sendStarted = false;
 
+    let ensured = null;
     try {
-        for (const file of files) {
-            const fileId = await uploadFileViaEdgeFunction(file);
-            uploadedFileIds.push(fileId);
-            const fileType = file.type.startsWith('image/')
-                ? 'image'
-                : file.type.startsWith('video/')
-                  ? 'video'
-                  : file.type.startsWith('audio/')
-                    ? 'audio'
-                    : 'file';
-            attachmentsData.push({
-                type: fileType,
-                id: fileId,
-                name: file.name,
+        const memberIds = getActiveDmMemberIds() || [];
+        ensured = await ensureDmConversationKey(dmId, memberIds);
+        const uploaded = await uploadDmAttachments(dmId, files, memberIds, ensured)
+            .catch((error) => {
+                uploadedFileIds = error.uploadedFileIds || [];
+                throw error;
             });
-        }
+        attachmentsData = uploaded.attachmentsData;
+        uploadedFileIds = uploaded.uploadedFileIds;
 
         const messageObject = {
             id: `msg_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
@@ -1066,9 +1077,16 @@ async function sendDirectMessage(dmId, conversationTitle, files = [], replyTo = 
             setScreenDataCache(dmConversationCacheKey, cachedPayload);
         }
 
+        const e2e = ensured
+            ? await dmE2EEncryptContent(dmId, content, getActiveDmMemberIds() || [], ensured)
+            : null;
+        const wireMessage = e2e
+            ? { ...messageObject, content: '', message: '', e2e }
+            : messageObject;
+
         sendStarted = true;
         const data = await globalThis.NyaitterClientInstance.dm.sendMessage(String(dmId), {
-            message: messageObject,
+            message: wireMessage,
             requestId: createDmRequestId(),
         });
 
@@ -1103,9 +1121,11 @@ async function sendDirectMessage(dmId, conversationTitle, files = [], replyTo = 
             setMarkdownEditorValue(input, content);
         }
         const conversation = t('dmscreen.conversation_label', { title: conversationTitle, id: dmId });
-        showAppAlert(sendStarted
-            ? t('dmscreen.send_unconfirmed_body', { conversation })
-            : t('dmscreen.send_failed_body', { conversation, error: e.message || t('post.unknown_error') }));
+        showAppAlert(e.code === 'dm-key-blocked'
+            ? t('dm.key_code.send_blocked')
+            : sendStarted
+                ? t('dmscreen.send_unconfirmed_body', { conversation })
+                : t('dmscreen.send_failed_body', { conversation, error: e.message || t('post.unknown_error') }));
         return sendStarted ? 'unknown' : 'not-sent';
     } finally {
         if (input) input.disabled = false;

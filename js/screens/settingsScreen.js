@@ -48,6 +48,8 @@ import { updateNavAndSidebars } from '../modules/sidebar.js';
 import { applyDataSaverRealtimePreference, applyDataSaverButtonState, unsubscribeFromChanges } from '../modules/realtime.js';
 import { refreshMarkdownContentEditors } from '../modules/editor.js';
 import { renderNyarkDown } from '../modules/nyarkdown.js';
+import { getDmKeyState } from '../modules/dmCrypto.js';
+import { renderDmKeyCode } from '../modules/dmKeyCode.js';
 import { router } from '../router.js';
 import {
     getSettingsGroupFromHash,
@@ -595,6 +597,10 @@ export async function showSettingsScreen(
                             <option value="deny" ${(getCurrentUser().settings?.dm_invitation === 'deny' || getCurrentUser().settings?.dm_invitation === 'reject') ? 'selected' : ''}>${t('settings.privacy.dm_always_reject')}</option>
                         </select>
                         <p class="settings-help-text nui-help-text">${t('settings.privacy.dm_invitation_hint')}</p>
+                    </fieldset>
+                    <fieldset class="nui-card settings-dm-key-code"><legend>${t('settings.dm_key_code.title')}</legend>
+                        <button type="button" id="setting-dm-key-code-change-btn" class="settings-bot-secondary-button nui-button-secondary">${t('settings.dm_key_code.change')}</button>
+                        <button type="button" id="setting-dm-key-code-reset-btn" class="settings-bot-secondary-button nui-button-secondary">${t('settings.dm_key_code.reset')}</button>
                     </fieldset>
                     ${Boolean(getCurrentUser()?.is_imposter || getCurrentUser()?.auth_provider === 'imposter' || getCurrentUser()?.settings?.imposter?.parent_id) ? '' : `
                     <fieldset class="nui-card settings-login-security"><legend>${t('settings.security.login_safety')}</legend>
@@ -1358,6 +1364,44 @@ export async function showSettingsScreen(
         } finally {
             showLoading(false);
         }
+    });
+
+    const openDmKeyCodeModal = (mode, doneMessage, nextMode = null) => {
+        const overlay = document.createElement('div');
+        overlay.className = 'modal-overlay';
+        overlay.innerHTML = '<div class="modal-content"></div>';
+        document.body.appendChild(overlay);
+        const close = () => overlay.remove();
+        overlay.addEventListener('click', (event) => {
+            if (event.target === overlay) close();
+        });
+        renderDmKeyCode(overlay.querySelector('.modal-content'), {
+            mode,
+            onDone: async () => {
+                close();
+                if (nextMode) {
+                    openDmKeyCodeModal(nextMode, doneMessage);
+                    return;
+                }
+                await showAppAlert(doneMessage);
+            },
+            onCancel: close,
+        });
+    };
+    document.getElementById('setting-dm-key-code-change-btn')?.addEventListener('click', async () => {
+        const state = await getDmKeyState(getCurrentUser().id).catch(() => 'unavailable');
+        if (state === 'ready') {
+            openDmKeyCodeModal('change', t('settings.dm_key_code.changed'));
+        } else if (state === 'setup' || state === 'unlock') {
+            openDmKeyCodeModal(state, t('settings.dm_key_code.changed'), 'change');
+        } else if (state === 'locked') {
+            openDmKeyCodeModal('locked', t('settings.dm_key_code.reset_done'));
+        }
+    });
+    document.getElementById('setting-dm-key-code-reset-btn')?.addEventListener('click', async () => {
+        const confirmed = await showAppConfirm(t('dm.key_code.reset_confirm'));
+        if (!confirmed) return;
+        openDmKeyCodeModal('reset', t('settings.dm_key_code.reset_done'));
     });
 
     const botTokensList = document.getElementById('settings-bot-tokens-list');
