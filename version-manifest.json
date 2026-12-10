@@ -172,7 +172,7 @@
     "js/modules/pollModal.js": "96f805e96a0994691eeb4f0a654966968ac895abc307500c2f22e26c5dbcf1c1",
     "js/modules/postActions.js": "eec4a573d1ac426e9b2f82d1d73a36e2ea9a7a03509fcbe9822980f5b873ab07",
     "js/modules/posts.js": "e1669a26f638072f328072ed1bd01282620c1966d63cfab6345ea9e536002052",
-    "js/modules/presence.js": "4d237f65434e0a8a72d4c3b31903be44d774cea016982c011316ee59c0cdc7fa",
+    "js/modules/presence.js": "d2d75bcb04095f8e600bc44a0634a64961e539b954186b8a3e67ba0a150b8bc9",
     "js/modules/pwa.js": "2dde61dcfbc1b6f32e7329c317dd8f57eeea3dcd1a83d0c5c9e129abcb029f91",
     "js/modules/qrcode.js": "82a77636c3daeb0ba9dc8fe479baebddac8a207d7942d6f481f70fa5aae38c2d",
     "js/modules/rankAvatar.js": "99e565e93148c43e1f80ffcd2ba036e085e03df9191de2abcbd98c262f59fcff",
