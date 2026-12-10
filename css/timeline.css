@@ -586,6 +586,12 @@
     overflow: clip;
 }
 
+/* 一覧の画面外のポストは描画を省く。高さは一度表示した分を覚える。 */
+.post-list > .post {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 180px;
+}
+
 .thread-nested-reply > .post {
     width: 100%;
     box-sizing: border-box;

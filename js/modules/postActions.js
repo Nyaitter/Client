@@ -89,6 +89,44 @@ const REALTIME_METRIC_BUTTON_CLASSES = {
     star_count: 'star-button',
 };
 
+const pendingMetricPatches = new WeakMap();
+const metricElementNear = new WeakMap();
+let metricObserver = null;
+
+const metricSpanCache = new WeakMap();
+function applyMetricPatchToElement(element, patch) {
+    let spans = metricSpanCache.get(element);
+    if (!spans) {
+        spans = {};
+        metricSpanCache.set(element, spans);
+    }
+    for (const [key, className] of Object.entries(REALTIME_METRIC_BUTTON_CLASSES)) {
+        if (!(key in patch)) continue;
+        if (!(key in spans)) {
+            spans[key] = element.querySelector(`.${className}`)?.closest('.post-action')?.querySelector('.post-action-count') || null;
+        }
+        const span = spans[key];
+        if (!span) continue;
+        D.setActionCountAnimated(span, patch[key]);
+    }
+}
+
+function ensureMetricObserver() {
+    if (metricObserver || typeof IntersectionObserver === 'undefined') return metricObserver;
+    metricObserver = new IntersectionObserver((entries) => {
+        for (const entry of entries) {
+            metricElementNear.set(entry.target, entry.isIntersecting);
+            if (!entry.isIntersecting) continue;
+            const pending = pendingMetricPatches.get(entry.target);
+            if (pending) {
+                pendingMetricPatches.delete(entry.target);
+                if (entry.target.isConnected) applyMetricPatchToElement(entry.target, pending);
+            }
+        }
+    }, { rootMargin: '600px 0px' });
+    return metricObserver;
+}
+
 export function applyRealtimePostMetrics(event) {
     const postId = Number(event?.post_id);
     if (!Number.isInteger(postId) || postId <= 0) return;
@@ -105,12 +143,16 @@ export function applyRealtimePostMetrics(event) {
         if (element._nyaitterPost && Number(element._nyaitterPost.id) === postId) {
             Object.assign(element._nyaitterPost, patch);
         }
-        for (const [key, className] of Object.entries(REALTIME_METRIC_BUTTON_CLASSES)) {
-            if (!(key in patch)) continue;
-            const span = element.querySelector(`.${className}`)?.closest('.post-action')?.querySelector('.post-action-count');
-            if (!span) continue;
-            D.setActionCountAnimated(span, patch[key]);
+        // 画面から離れたポストへ触れると描画を強制するため、近づくまで遅らせる。
+        if (!metricElementNear.has(element)) {
+            metricElementNear.set(element, true);
+            ensureMetricObserver()?.observe(element);
         }
+        if (metricElementNear.get(element) === false) {
+            pendingMetricPatches.set(element, { ...pendingMetricPatches.get(element), ...patch });
+            continue;
+        }
+        applyMetricPatchToElement(element, patch);
     }
 }
 
