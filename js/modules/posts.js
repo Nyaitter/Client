@@ -170,7 +170,8 @@ function cancelMarkdownAttachDrop(editor) {
     if (markdownEditorModule) markdownEditorModule.cancelMarkdownAttachDrop(editor);
 }
 import { getAccountList, refreshAccountList } from './auth.js';
-import { markNotificationsReadForPost } from './notifications.js';
+const markNotificationsReadForPost = async (...args) =>
+    (await import('./notifications.js')).markNotificationsReadForPost(...args);
 import {
     escapeHTML,
     getUserIconUrl,

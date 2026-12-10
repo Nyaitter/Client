@@ -13,7 +13,6 @@
 import { DOM } from './dom.js';
 import { setupGlobalEventListeners } from './events.js';
 import { router } from './router.js';
-import { registerPwaServiceWorker } from './modules/pwa.js';
 import { checkSession } from './modules/auth.js';
 import { restorePageCaches } from './modules/cache.js';
 import { applyInterfaceTheme, applyColorTheme } from './modules/theme.js';
@@ -49,7 +48,9 @@ export function initApp() {
     DOM.connectionErrorOverlay?.classList.add('hidden');
 
     // ── Service Worker registration (non-blocking) ───────────────────────────
-    void registerPwaServiceWorker();
+    void import('./modules/pwa.js')
+        .then((module) => module.registerPwaServiceWorker())
+        .catch(() => {});
 
     // ── Primary startup sequence ─────────────────────────────────────────────
     void (async () => {

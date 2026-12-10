@@ -42,7 +42,11 @@ import {
     positionDmMessageMenu,
     closeDmMessageMenusOnScroll,
 } from './modules/dm.js';
-import { getNotificationTargetHash, deleteNotificationItem } from './modules/notifications.js';
+// 通知の表示まわりは通知画面か通知の操作でだけ必要なため、使う時点で読み込む。
+const deleteNotificationItem = async (...args) =>
+    (await import('./modules/notifications.js')).deleteNotificationItem(...args);
+const getNotificationTargetHash = async (...args) =>
+    (await import('./modules/notifications.js')).getNotificationTargetHash(...args);
 import { ROUTES } from './routeTable.js';
 import { updateNavAndSidebars } from './modules/sidebar.js';
 import { beginScrollRouteTransition, saveScrollPosition, scrollActiveScreenToTop } from './modules/scroll.js';
@@ -813,7 +817,9 @@ function handleGlobalClick(e) {
                     return;
                 }
             }
-            window.location.hash = getNotificationTargetHash(notification);
+            void getNotificationTargetHash(notification).then((hash) => {
+                window.location.hash = hash;
+            });
         }
         return;
     }
