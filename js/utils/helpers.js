@@ -774,6 +774,11 @@ export function escapeHTML(str) {
         .replaceAll("'", '&#39;');
 }
 
+// SVG 絵文字の画像に、文字色を効かせるための印を付ける。
+export function svgEmojiAttr(format) {
+    return String(format || '').toLowerCase() === 'svg' ? ' data-svg-emoji' : '';
+}
+
 export function decodeHtmlEntities(value) {
     const source = String(value ?? '');
     if (!source.includes('&')) return source;

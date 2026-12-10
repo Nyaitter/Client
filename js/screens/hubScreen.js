@@ -6,6 +6,7 @@ import { ICONS } from '../icons.js';
 import { t } from '../modules/i18n.js';
 import {
     escapeHTML,
+    svgEmojiAttr,
     showAppAlert,
     showAppConfirm,
     showLoading,
@@ -57,7 +58,7 @@ import {
 
 const openReportModal = async (...args) => (await import('./adminScreen.js')).openReportModal(...args);
 import { createZipBlob, readZipEntries } from '../utils/zip.js';
-import { svgEmojiAttr } from '../modules/svgEmoji.js';
+import '../modules/svgEmoji.js';
 
 const THEME_COLOR_FIELDS = [
     ['primary_color', 'settings.color.primary'],
