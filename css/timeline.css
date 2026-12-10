@@ -608,6 +608,16 @@
     gap: 0;
 }
 
+/* 祖先がある詳細は、注目ポストを画面上部へ寄せられるよう下に余白を持つ。 */
+#post-detail-content.has-ancestors {
+    padding-bottom: var(--app-dvh);
+}
+
+/* 親ツリーの差し込み位置合わせは画面側で行う。 */
+#post-detail-content {
+    overflow-anchor: none;
+}
+
 #post-detail-content .post.thread-line-up,
 #post-detail-content .post.thread-line-down {
     position: relative;

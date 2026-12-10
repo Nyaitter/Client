@@ -282,11 +282,31 @@ export function setSavedScrollPosition(routeKey = getScrollRouteKey(), positionY
 }
 
 let scrollRestoreVersion = 0;
+// 画面側が初期スクロール位置を確定させた遷移では、復元処理が先頭へ戻さない。
+let claimedInitialScroll = null;
+
+export function claimInitialScrollPosition(routeKey = getScrollRouteKey()) {
+    claimedInitialScroll = { routeKey, at: Date.now() };
+}
 
 export function restoreScrollPosition(targetRouteKey = null) {
     const routeKey = targetRouteKey || getScrollRouteKey();
     activeScrollRouteKey = routeKey;
     activeScrollHash = window.location.hash;
+    if (claimedInitialScroll) {
+        const claimed = claimedInitialScroll;
+        claimedInitialScroll = null;
+        if (claimed.routeKey === routeKey && Date.now() - claimed.at < 10000) {
+            scrollRestoreVersion += 1;
+            scrollRestoreInProgress = false;
+            lastObservedScrollY = window.scrollY || 0;
+            if (pendingScrollSaveTimer) {
+                clearTimeout(pendingScrollSaveTimer);
+                pendingScrollSaveTimer = null;
+            }
+            return;
+        }
+    }
     lastObservedScrollY = null;
     const positions = getSavedScrollPositions();
     const hasSavedValue = positions.has(routeKey);
