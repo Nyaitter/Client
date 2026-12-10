@@ -5,6 +5,7 @@ const urlCardCache = new Map();
 const URL_CARD_CACHE_LIMIT = 200;
 
 export function getUrlCardTargets(content) {
+    if (!content || !String(content).includes('https://')) return [];
     const source = String(content || '')
         .replace(/```[\s\S]*?```/g, '')
         .replace(/`[^`\r\n]{0,500}`/g, '');
@@ -201,11 +202,10 @@ function buildMediaEmbedElement(embed) {
 
 export function appendUrlCard(container, content, contextOptions = {}) {
     if (!container) return;
-    const targets = getUrlCardTargets(content);
-    if (targets.length === 0) return;
-
     // If post already has an explicit quote, skip embedded URL quote card
     if (contextOptions.hasExistingQuote) return;
+    const targets = getUrlCardTargets(content);
+    if (targets.length === 0) return;
 
     // 対応サービスのURLはプレイヤーを埋め込む。データセーバー時はリンクカードにする。
     const embedsEnabled = !getCurrentUser()?.settings?.data_saver;

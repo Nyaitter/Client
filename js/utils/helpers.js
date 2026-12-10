@@ -677,18 +677,17 @@ export function formatPostTimestamp(post, format = getPostTimestampFormat()) {
     const date = value ? new Date(value) : null;
     if (!date || Number.isNaN(date.getTime())) return t('settings.common.unknown_date');
 
-    const pad = (number) => String(number).padStart(2, '0');
-    const year = date.getFullYear();
-    const month = pad(date.getMonth() + 1);
-    const day = pad(date.getDate());
-    const hour = date.getHours();
-    const minute = pad(date.getMinutes());
-    const second = pad(date.getSeconds());
-
-    if (format === 'absolute_24') {
-        return `${year}/${month}/${day} ${pad(hour)}:${minute}:${second}`;
-    }
-    if (format === 'absolute_12') {
+    if (format === 'absolute_24' || format === 'absolute_12') {
+        const pad = (number) => String(number).padStart(2, '0');
+        const year = date.getFullYear();
+        const month = pad(date.getMonth() + 1);
+        const day = pad(date.getDate());
+        const hour = date.getHours();
+        const minute = pad(date.getMinutes());
+        const second = pad(date.getSeconds());
+        if (format === 'absolute_24') {
+            return `${year}/${month}/${day} ${pad(hour)}:${minute}:${second}`;
+        }
         const period = hour < 12 ? t('helpers.am') : t('helpers.pm');
         const hour12 = hour % 12 || 12;
         return `${year}/${month}/${day} ${period} ${pad(hour12)}:${minute}:${second}`;
@@ -700,19 +699,19 @@ export function formatPostTimestamp(post, format = getPostTimestampFormat()) {
     );
     let remaining = elapsedSeconds;
     const units = [
-        [t('helpers.unit_years'), 365 * 24 * 60 * 60],
-        [t('helpers.unit_months'), 30 * 24 * 60 * 60],
-        [t('helpers.unit_days'), 24 * 60 * 60],
-        [t('helpers.unit_hours'), 60 * 60],
-        [t('helpers.unit_minutes'), 60],
-        [t('helpers.unit_seconds'), 1],
+        ['helpers.unit_years', 365 * 24 * 60 * 60],
+        ['helpers.unit_months', 30 * 24 * 60 * 60],
+        ['helpers.unit_days', 24 * 60 * 60],
+        ['helpers.unit_hours', 60 * 60],
+        ['helpers.unit_minutes', 60],
+        ['helpers.unit_seconds', 1],
     ];
     const parts = [];
-    for (const [label, seconds] of units) {
+    for (const [labelKey, seconds] of units) {
         const amount = Math.floor(remaining / seconds);
         remaining %= seconds;
         if (amount > 0) {
-            parts.push(`${amount}${label}`);
+            parts.push(`${amount}${t(labelKey)}`);
             if (format === 'relative') break;
         }
     }
@@ -1005,9 +1004,9 @@ function groupBadgesFor(user, all) {
     }
     if (Array.isArray(user.post_group_badges)) return user.post_group_badges;
     if (Array.isArray(user.postGroupBadges)) return user.postGroupBadges;
-    return Array.isArray(user.group_badges)
-        ? user.group_badges.slice(0, 5)
-        : (Array.isArray(user.groupBadges) ? user.groupBadges.slice(0, 5) : []);
+    const badges = Array.isArray(user.group_badges) ? user.group_badges
+        : (Array.isArray(user.groupBadges) ? user.groupBadges : []);
+    return badges.length <= 5 ? badges : badges.slice(0, 5);
 }
 
 export function getGroupBadgesHtml(user, { maxCount = 5, all = false } = {}) {
@@ -1025,14 +1024,17 @@ export function getGroupBadgesHtml(user, { maxCount = 5, all = false } = {}) {
 export function renderGroupBadgesElement(user, { maxCount = 5, all = false } = {}) {
     if (!user) return null;
     const badges = groupBadgesFor(user, all);
-    const validBadges = badges
-        .filter((b) => b && getGroupIconUrl(b))
-        .slice(0, maxCount);
-    if (validBadges.length === 0) return null;
-
-    const span = document.createElement('span');
-    span.className = 'user-group-badges';
-    validBadges.forEach((b) => {
+    let span = null;
+    let count = 0;
+    for (const b of badges) {
+        if (count >= maxCount) break;
+        if (!b) continue;
+        const iconUrl = getGroupIconUrl(b);
+        if (!iconUrl) continue;
+        if (!span) {
+            span = document.createElement('span');
+            span.className = 'user-group-badges';
+        }
         const link = document.createElement('a');
         link.href = `#group/${encodeURIComponent(b.id)}`;
         link.className = 'user-group-badge-link';
@@ -1041,11 +1043,12 @@ export function renderGroupBadgesElement(user, { maxCount = 5, all = false } = {
             e.stopPropagation();
         });
         const img = document.createElement('img');
-        img.src = getGroupIconUrl(b);
+        img.src = iconUrl;
         img.className = 'user-group-badge';
         img.alt = b.name || t('nav.groups');
         link.appendChild(img);
         span.appendChild(link);
-    });
+        count++;
+    }
     return span;
 }
