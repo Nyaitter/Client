@@ -73,7 +73,7 @@ function normalizeMarkdownEditorValue(value) {
     return String(value ?? '').replace(/\r\n?/g, '\n');
 }
 
-function getMarkdownEditorValue(editor) {
+export function getMarkdownEditorValue(editor) {
     if (markdownEditorModule) return markdownEditorModule.getMarkdownEditorValue(editor);
     if (editor instanceof HTMLTextAreaElement) return normalizeMarkdownEditorValue(editor.value);
     if (editor instanceof HTMLElement) {
@@ -83,7 +83,7 @@ function getMarkdownEditorValue(editor) {
     return '';
 }
 
-function setMarkdownEditorValue(editor, value, options = {}) {
+export function setMarkdownEditorValue(editor, value, options = {}) {
     if (markdownEditorModule) {
         markdownEditorModule.setMarkdownEditorValue(editor, value, options);
         return;
@@ -119,7 +119,7 @@ function attachMarkdownContentEditor(editor) {
     return markdownEditorModule ? markdownEditorModule.attachMarkdownContentEditor(editor) : editor;
 }
 
-function autoResizeMarkdownEditor(editor) {
+export function autoResizeMarkdownEditor(editor) {
     if (markdownEditorModule) markdownEditorModule.autoResizeMarkdownEditor(editor);
 }
 
@@ -372,18 +372,82 @@ export function filterBlockedPosts(posts) {
     });
 }
 
-// 同時描画で同じハンドルを重ねて取得しないよう、進行中の取得を共有する。
+// 同時描画で同じ言及先を重ねて取得しないよう、進行中の取得を共有する。
+// 解決できなかった言及先はしばらく再取得しない。存在しないIDや
+// メールアドレスのような文字列が、描画のたびに取得待ちを起こすため。
 const handleFetchInFlight = new Map();
+const userIdFetchInFlight = new Map();
+const unresolvedMentionUntil = new Map();
+const UNRESOLVED_MENTION_TTL_MS = 60000;
+
+function isMentionUnresolved(key) {
+    const until = unresolvedMentionUntil.get(key);
+    if (until === undefined) return false;
+    if (until > Date.now()) return true;
+    unresolvedMentionUntil.delete(key);
+    return false;
+}
+
+function markMentionUnresolved(key) {
+    if (unresolvedMentionUntil.size > 1000) {
+        const now = Date.now();
+        for (const [entryKey, until] of unresolvedMentionUntil) {
+            if (until <= now) unresolvedMentionUntil.delete(entryKey);
+        }
+    }
+    unresolvedMentionUntil.set(key, Date.now() + UNRESOLVED_MENTION_TTL_MS);
+}
+
 function fetchUserByHandle(handle) {
-    let inFlight = handleFetchInFlight.get(handle);
+    const key = handle.toLowerCase();
+    let inFlight = handleFetchInFlight.get(key);
     if (!inFlight) {
         inFlight = globalThis.NyaitterClientInstance.users.get(`@${handle}`).catch(() => null);
-        handleFetchInFlight.set(handle, inFlight);
-        inFlight.then(() => {
-            if (handleFetchInFlight.get(handle) === inFlight) handleFetchInFlight.delete(handle);
+        handleFetchInFlight.set(key, inFlight);
+        inFlight.then((data) => {
+            if (handleFetchInFlight.get(key) === inFlight) handleFetchInFlight.delete(key);
+            const user = data?.user || data;
+            if (user && Number.isInteger(Number(user.id))) cacheUsers([user]);
+            if (!getCachedUserByHandleId(handle)) {
+                markMentionUnresolved(`handle:${key}`);
+            }
         });
     }
     return inFlight;
+}
+
+function fetchUsersByIds(userIds) {
+    const waits = [];
+    const newIds = [];
+    for (const userId of userIds) {
+        const inFlight = userIdFetchInFlight.get(userId);
+        if (inFlight) waits.push(inFlight);
+        else newIds.push(userId);
+    }
+    if (newIds.length > 0) {
+        const batch = globalThis.NyaitterClientInstance.users
+            .getBatch(newIds)
+            .catch(() => null)
+            .then((data) => {
+                const users = Array.isArray(data?.users) ? data.users : [];
+                for (const user of users) {
+                    if (user && Number.isInteger(Number(user.id))) cacheUser(user);
+                }
+                for (const userId of newIds) {
+                    if (!getCachedUser(userId)) markMentionUnresolved(`id:${userId}`);
+                }
+            });
+        for (const userId of newIds) {
+            userIdFetchInFlight.set(userId, batch);
+            batch.then(() => {
+                if (userIdFetchInFlight.get(userId) === batch) {
+                    userIdFetchInFlight.delete(userId);
+                }
+            });
+            waits.push(batch);
+        }
+    }
+    return Promise.all(waits);
 }
 
 export async function ensureMentionedUsersCached(contents = []) {
@@ -400,7 +464,11 @@ export async function ensureMentionedUsersCached(contents = []) {
             let match;
             while ((match = regex.exec(content)) !== null) {
                 const userId = parseInt(match[1], 10);
-                if (Number.isInteger(userId) && !getCachedUser(userId)) {
+                if (
+                    Number.isInteger(userId)
+                    && !getCachedUser(userId)
+                    && !isMentionUnresolved(`id:${userId}`)
+                ) {
                     missingUserIds.add(userId);
                 }
             }
@@ -410,31 +478,34 @@ export async function ensureMentionedUsersCached(contents = []) {
         while ((handleMatch = handleMentionRegex.exec(content)) !== null) {
             const token = handleMatch[1];
             if (/^\d+$/.test(token)) continue;
-            if (!getCachedUserByHandleId(token)) missingHandles.add(token);
+            if (
+                !getCachedUserByHandleId(token)
+                && !isMentionUnresolved(`handle:${token.toLowerCase()}`)
+            ) {
+                missingHandles.add(token);
+            }
         }
     });
 
     if (missingUserIds.size === 0 && missingHandles.size === 0) return;
 
     try {
+        // IDとハンドルは互いに待たず、並列に取得する。
+        const waits = [];
         if (missingUserIds.size > 0) {
-            const data = await globalThis.NyaitterClientInstance.users.getBatch(Array.from(missingUserIds)).catch(() => null);
-            const users = Array.isArray(data?.users) ? data.users : [];
-            for (const u of users) {
-                if (u && Number.isInteger(Number(u.id))) cacheUser(u);
-            }
-            if (users.length > 0) cacheUsers(users);
+            waits.push(fetchUsersByIds([...missingUserIds]));
         }
-        // 言及の多いページの初回描画が件数分の往復だけ遅れないよう並列に取得する。
         if (missingHandles.size > 0) {
-            const resolved = await Promise.all(
+            waits.push(Promise.all(
                 [...missingHandles].map((handle) => fetchUserByHandle(handle)),
-            );
-            for (const data of resolved) {
-                const user = data?.user || data;
-                if (user && Number.isInteger(Number(user.id))) cacheUsers([user]);
-            }
+            ).then((resolved) => {
+                for (const data of resolved) {
+                    const user = data?.user || data;
+                    if (user && Number.isInteger(Number(user.id))) cacheUsers([user]);
+                }
+            }));
         }
+        await Promise.all(waits);
     } catch (_) {}
 }
 

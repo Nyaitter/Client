@@ -2,13 +2,6 @@ import { t } from './i18n.js';
 import { DOM } from '../dom.js';
 import { getCurrentUser, getIsDarkmode, setIsDarkmode } from '../state.js';
 import { matchesMedia } from '../utils/helpers.js';
-import {
-    auxiliaryPostPageCaches,
-    userPageCaches,
-    screenDataCaches,
-    persistPageCaches,
-} from './cache.js';
-import { invalidateExploreTrends } from './exploreTrendsState.js';
 
 export const POSTS_PER_PAGE = 30;
 export const DATA_SAVER_POSTS_PER_PAGE = 12;
@@ -259,253 +252,90 @@ export function getActivePullToRefreshContext() {
     return null;
 }
 
+let pullToRefreshModule = null;
+let pullToRefreshPromise = null;
+let pullToRefreshOnRefresh = null;
+let pullToRefreshListenersBound = false;
+
+function loadPullToRefresh() {
+    if (!pullToRefreshPromise) {
+        pullToRefreshPromise = import('./pullToRefresh.js').then(
+            (module) => {
+                pullToRefreshModule = module;
+                return module;
+            },
+            (error) => {
+                pullToRefreshPromise = null;
+                throw error;
+            },
+        );
+    }
+    return pullToRefreshPromise;
+}
+
 export function updatePullToRefreshAvailability() {
-    const indicator = document.getElementById('pull-to-refresh-indicator');
-    if (!indicator) return;
-    const available = Boolean(
-        isPullToRefreshTouchCapable() && getActivePullToRefreshContext(),
-    );
-    document.documentElement.classList.toggle('pull-to-refresh-enabled', available);
-    document.body.classList.toggle('pull-to-refresh-enabled', available);
-    if (!available) {
-        indicator.classList.remove('is-pulling', 'is-ready', 'is-refreshing');
-        indicator.style.setProperty('--pull-distance', '0px');
-        indicator.style.setProperty('--pull-opacity', '0');
-        indicator.setAttribute('aria-hidden', 'true');
-    }
-}
-
-let ptrInitialized = false;
-let ptrOnRefresh = null;
-
-// 一覧をページキャッシュから復元する画面は、そのまま再描画しても通信が
-// 発生しない。PTR は明示的な再読込なので、対象画面のキャッシュを捨ててから
-// 画面側の refresh を呼ぶ。
-function invalidatePullToRefreshCaches(context) {
-    if (context?.type === 'explore') invalidateExploreTrends();
-
-    const scopeMarkers = [];
-    if (context?.type === 'search') {
-        scopeMarkers.push(':search:');
-    } else if (context?.type === 'likes') {
-        scopeMarkers.push(':likes:');
-    } else if (context?.type === 'stars') {
-        scopeMarkers.push(':stars:');
-    } else if (context?.type === 'dm') {
-        scopeMarkers.push(':dm:');
-    }
-    if (scopeMarkers.length === 0) return;
-
-    let changed = false;
-    for (const cache of [
-        auxiliaryPostPageCaches,
-        userPageCaches,
-        screenDataCaches,
-    ]) {
-        for (const key of [...cache.keys()]) {
-            if (scopeMarkers.some((marker) => key.includes(marker))) {
-                cache.delete(key);
-                changed = true;
-            }
-        }
-    }
-    if (changed) persistPageCaches();
-}
-
-export function setupTimelinePullToRefresh(onRefresh) {
-    ptrOnRefresh = typeof onRefresh === 'function' ? onRefresh : null;
-    if (ptrInitialized) {
-        updatePullToRefreshAvailability();
+    if (pullToRefreshModule) {
+        pullToRefreshModule.updatePullToRefreshAvailability();
         return;
     }
-    ptrInitialized = true;
-
+    if (isPullToRefreshTouchCapable()) {
+        void loadPullToRefresh().then(
+            (module) => module.updatePullToRefreshAvailability(),
+            (error) => console.error(error),
+        );
+        return;
+    }
     const indicator = document.getElementById('pull-to-refresh-indicator');
     if (!indicator) return;
+    document.documentElement.classList.remove('pull-to-refresh-enabled');
+    document.body.classList.remove('pull-to-refresh-enabled');
+    indicator.classList.remove('is-pulling', 'is-ready', 'is-refreshing');
+    indicator.style.setProperty('--pull-distance', '0px');
+    indicator.style.setProperty('--pull-opacity', '0');
+    indicator.setAttribute('aria-hidden', 'true');
+}
 
-    let startX = 0;
-    let startY = 0;
-    let startScrollY = 0;
-    let trackingPull = false;
-    let pullActive = false;
-    let refreshInProgress = false;
-    let wasPullReady = false;
+function handlePullToRefreshKeyboard(event) {
+    if (pullToRefreshModule) return;
+    const isRKey = event.code === 'KeyR'
+        || String(event.key || '').toLowerCase() === 'r';
+    if (event.repeat || !event.altKey || event.ctrlKey || event.metaKey || !isRKey) return;
+    if (!getActivePullToRefreshContext()) return;
+    event.preventDefault();
+    void loadPullToRefresh().then(
+        (module) => {
+            module.setupTimelinePullToRefresh(pullToRefreshOnRefresh);
+            document.dispatchEvent(new KeyboardEvent('keydown', {
+                code: 'KeyR',
+                key: 'r',
+                altKey: true,
+                bubbles: true,
+                cancelable: true,
+            }));
+        },
+        (error) => console.error(error),
+    );
+}
 
-    const MAX_PULL_DISTANCE = 104;
-    const PULL_THRESHOLD = 66;
-
-    // 下方向のスワイプでまだスクロールできる内部スクロール領域があるか。
-    // DMの会話は column-reverse のため、scrollTop は 0（最新）から負（過去）へ動く。
-    const consumesPullScroll = (element) => {
-        if (!(element instanceof HTMLElement)) return false;
-        const style = getComputedStyle(element);
-        if (!['auto', 'scroll', 'overlay'].includes(style.overflowY)) return false;
-        const maxScroll = element.scrollHeight - element.clientHeight;
-        if (maxScroll <= 1) return false;
-        const reverse = style.display.includes('flex') && style.flexDirection === 'column-reverse';
-        if (reverse) return element.scrollTop > -maxScroll + 1;
-        return element.scrollTop > 1;
-    };
-
-    const hasScrollableAncestor = (target) => {
-        for (let element = target; element && element !== document.documentElement; element = element.parentElement) {
-            if (consumesPullScroll(element)) return true;
-        }
-        return false;
-    };
-
-    // Shadow DOM の中でスクロールするコンポーネントは、document からは
-    // 内部のスクロール位置が見えない。ジェスチャの経路がホスト要素に届く前に
-    // スクロール領域を通る場合は、そのコンポーネント側のスクロールを優先する。
-    const startsInComponentScroller = (event, host) => {
-        if (!event || typeof event.composedPath !== 'function') return false;
-        for (const node of event.composedPath()) {
-            if (node === host) break;
-            if (!(node instanceof HTMLElement)) continue;
-            const style = getComputedStyle(node);
-            if (['auto', 'scroll', 'overlay'].includes(style.overflowY)
-                && node.scrollHeight - node.clientHeight > 1) return true;
-        }
-        return false;
-    };
-
-    const canStartPull = (target, event) => {
-        if (window.scrollY > 0) return false;
-        if (!getActivePullToRefreshContext()) return false;
-        if (target && target.closest('.modal-overlay:not(.hidden), .nyaitter-toast, textarea, input[type="text"], input[type="search"], .post-form, #advanced-theme-editor, #advtheme-rotate-handle, .markdown-syntax-panel')) {
-            return false;
-        }
-        if (target && startsInComponentScroller(event, target)) return false;
-        // 会話・一覧などの内部スクロールをPTRより優先する。
-        if (target && hasScrollableAncestor(target)) return false;
-        return true;
-    };
-
-    const resetIndicator = () => {
-        pullActive = false;
-        wasPullReady = false;
-        indicator.classList.remove('is-pulling', 'is-ready', 'is-refreshing');
-        indicator.style.setProperty('--pull-distance', '0px');
-        indicator.style.setProperty('--pull-opacity', '0');
-        indicator.setAttribute('aria-hidden', 'true');
-        const label = indicator.querySelector('.pull-to-refresh-label');
-        if (label) label.textContent = t('timeline.pull_to_refresh');
-    };
-
-    const showPullProgress = (distance) => {
-        const pullDistance = Math.min(distance, MAX_PULL_DISTANCE);
-        const ready = pullDistance >= PULL_THRESHOLD;
-
-        // 「離して更新」に切り替わった瞬間に短いバイブレーションを発火
-        if (ready && !wasPullReady) {
-            try {
-                if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-                    navigator.vibrate(15);
-                }
-            } catch (_) {}
-        }
-        wasPullReady = ready;
-
-        indicator.classList.add('is-pulling');
-        indicator.classList.remove('is-refreshing');
-        indicator.classList.toggle('is-ready', ready);
-        indicator.style.setProperty('--pull-distance', `${pullDistance}px`);
-        indicator.style.setProperty('--pull-opacity', String(Math.min(1, pullDistance / 34)));
-        indicator.setAttribute('aria-hidden', 'false');
-        const label = indicator.querySelector('.pull-to-refresh-label');
-        if (label) label.textContent = ready ? t('theme.refresh_release') : t('timeline.pull_to_refresh');
-    };
-
-    const runRefresh = async () => {
-        if (refreshInProgress || !ptrOnRefresh) return;
-        const context = getActivePullToRefreshContext();
-        if (!context) return;
-        refreshInProgress = true;
-        indicator.classList.remove('is-pulling', 'is-ready');
-        indicator.classList.add('is-refreshing');
-        indicator.style.setProperty('--pull-distance', '0px');
-        indicator.style.setProperty('--pull-opacity', '1');
-        const label = indicator.querySelector('.pull-to-refresh-label');
-        if (label) label.textContent = t('theme.refreshing');
-
-        try {
-            invalidatePullToRefreshCaches(context);
-            await ptrOnRefresh(context);
-        } finally {
-            setTimeout(() => {
-                refreshInProgress = false;
-                resetIndicator();
-            }, 220);
-        }
-    };
-
-    document.addEventListener('touchstart', (event) => {
+// 引っ張って更新はタッチ操作のときだけ読み込む。キーボードでの更新は
+// 押された時点で読み込んで、そのまま実行する。
+export function setupTimelinePullToRefresh(onRefresh) {
+    pullToRefreshOnRefresh = onRefresh;
+    if (pullToRefreshModule) {
+        pullToRefreshModule.setupTimelinePullToRefresh(onRefresh);
+        return;
+    }
+    if (!pullToRefreshListenersBound) {
+        pullToRefreshListenersBound = true;
+        document.addEventListener('keydown', handlePullToRefreshKeyboard, true);
+        window.addEventListener('resize', updatePullToRefreshAvailability, { passive: true });
+    }
+    if (isPullToRefreshTouchCapable()) {
+        void loadPullToRefresh().then(
+            (module) => module.setupTimelinePullToRefresh(pullToRefreshOnRefresh),
+            (error) => console.error(error),
+        );
+    } else {
         updatePullToRefreshAvailability();
-        if (refreshInProgress || !isPullToRefreshTouchCapable()) return;
-        const target = event.target instanceof Element ? event.target : null;
-        const touch = event.touches[0];
-        if (!target || !touch || !canStartPull(target, event)) return;
-        startX = touch.clientX;
-        startY = touch.clientY;
-        startScrollY = Math.max(0, window.scrollY || 0);
-        trackingPull = true;
-    }, { passive: true });
-
-    document.addEventListener('touchmove', (event) => {
-        if (!trackingPull || refreshInProgress) return;
-        const touch = event.touches[0];
-        if (!touch) {
-            trackingPull = false;
-            resetIndicator();
-            return;
-        }
-
-        const deltaX = touch.clientX - startX;
-        const deltaY = touch.clientY - startY;
-        if (deltaY <= 0 || Math.abs(deltaX) > deltaY) {
-            if (pullActive) resetIndicator();
-            return;
-        }
-
-        if (window.scrollY > 1) return;
-        const pullDistance = Math.max(0, deltaY - startScrollY);
-        const distance = Math.min(MAX_PULL_DISTANCE, pullDistance * 0.55);
-        if (distance < 4) return;
-        pullActive = true;
-        showPullProgress(distance);
-        if (event.cancelable) event.preventDefault();
-    }, { passive: false });
-
-    const finishPull = () => {
-        if (!trackingPull) return;
-        trackingPull = false;
-        startScrollY = 0;
-        const shouldRefresh =
-            pullActive &&
-            Number.parseFloat(indicator.style.getPropertyValue('--pull-distance')) >= PULL_THRESHOLD;
-        if (!shouldRefresh) {
-            resetIndicator();
-            return;
-        }
-        void runRefresh();
-    };
-
-    document.addEventListener('touchend', finishPull, { passive: true });
-    document.addEventListener('touchcancel', () => {
-        trackingPull = false;
-        startScrollY = 0;
-        if (!refreshInProgress) resetIndicator();
-    }, { passive: true });
-
-    document.addEventListener('keydown', (event) => {
-        const isRKey = event.code === 'KeyR'
-            || String(event.key || '').toLowerCase() === 'r';
-        if (event.repeat || !event.altKey || event.ctrlKey || event.metaKey || !isRKey) return;
-        if (!getActivePullToRefreshContext()) return;
-        event.preventDefault();
-        void runRefresh();
-    }, true);
-
-    window.addEventListener('resize', updatePullToRefreshAvailability, { passive: true });
-    updatePullToRefreshAvailability();
+    }
 }
