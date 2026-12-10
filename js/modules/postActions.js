@@ -9,6 +9,7 @@ import {
     updateCachedPost,
     deleteCachedPost,
     getDisplayedPostElements,
+    getDisplayedPostElementsByAuthor,
 } from './cache.js';
 import { router } from '../router.js';
 import {
@@ -280,7 +281,9 @@ export async function handleBlockMenuToggle(author, menu = null) {
         invalidateUserProfilePageCaches(targetUserId);
         showAppAlert(nowBlocked ? t('post.blocked', { name: author.name || t('post.user_fallback') }) : t('post.unblocked', { name: author.name || t('post.user_fallback') }));
         if (nowBlocked) {
-            document.querySelectorAll('.post[data-action-target-id]').forEach((el) => {
+            const displayed = getDisplayedPostElementsByAuthor(targetUserId)
+                ?? document.querySelectorAll('.post[data-action-target-id]');
+            displayed.forEach((el) => {
                 if (Number(el._nyaitterPost?.userid || el._nyaitterPost?.userId) === targetUserId) {
                     el.style.opacity = '0.3';
                 }
@@ -319,7 +322,9 @@ export async function handleMuteMenuToggle(author, menu = null) {
         invalidateUserProfilePageCaches(targetUserId);
         showAppAlert(nowMuted ? t('post.muted', { name: author.name || t('post.user_fallback') }) : t('post.unmuted', { name: author.name || t('post.user_fallback') }));
         if (nowMuted) {
-            document.querySelectorAll('.post[data-action-target-id]').forEach((el) => {
+            const displayed = getDisplayedPostElementsByAuthor(targetUserId)
+                ?? document.querySelectorAll('.post[data-action-target-id]');
+            displayed.forEach((el) => {
                 const shownAuthorId = Number(el._displayAuthor?.id ?? el._nyaitterPost?.userid ?? el._nyaitterPost?.userId);
                 if (shownAuthorId === targetUserId) {
                     el.remove();
