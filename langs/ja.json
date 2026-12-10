@@ -109,10 +109,10 @@
   "login.recovery.waiting": "待機中",
   "login.scratch.copy_title": "クリックしてコピー",
   "login.scratch.get_code": "認証コードを取得",
-  "login.scratch.instruction": "ScratchIDを入力してください。",
+  "login.scratch.instruction": "認証コードを取得してください。",
   "login.scratch.open_profile": "プロフィールを開く",
   "login.scratch.open_project": "認証用プロジェクトを開く",
-  "login.scratch.step2": "この認証コードをコピーして、下のいずれかにコメントしてください。",
+  "login.scratch.step2": "この認証コードをコピーして、認証用プロジェクトにコメントしてください。",
   "login.scratch.verify": "コメントを認証",
   "login.select_provider": "利用するログイン方法を選択してください。",
   "login.signup": "参加",
@@ -1923,5 +1923,10 @@
   "hub.form.advanced_mine": "所持テーマから",
   "hub.form.advanced_not_selected": "高度なテーマが選ばれていません",
   "hub.import_advanced": "高度なテーマに取り込む",
-  "hub.advanced_imported": "高度なテーマに取り込みました"
+  "hub.advanced_imported": "高度なテーマに取り込みました",
+  "login.title.atten": "Attenでログイン",
+  "login.atten.instruction": "AttenのIDを入力してください。",
+  "login.atten.id": "Atten ID",
+  "login.atten.id_required": "AttenのIDを入力してください。",
+  "login.atten.step2": "AttenのDMに届いた認証コードを入力してください。"
 }

@@ -1269,6 +1269,8 @@ export async function showSettingsScreen(
                 desc.textContent = t('settings.providers.signin_telegram');
             } else if (provider.name === 'whatsapp') {
                 desc.textContent = t('settings.providers.signin_whatsapp');
+            } else if (provider.name === 'atten') {
+                desc.textContent = t('settings.providers.signin_otp');
             } else {
                 desc.textContent = t('settings.providers.signin_with', { name: provider.displayName || provider.name });
             }

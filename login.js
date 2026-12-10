@@ -17,9 +17,7 @@ function setupLoginModal() {
   const authScratchPanel = document.getElementById('auth-scratch-panel');
   const authStep1 = document.getElementById('auth-step1');
   const authStep2 = document.getElementById('auth-step2');
-  const profileLink = document.getElementById('pflink');
   const projLink = document.getElementById('projlink');
-  const usernameInput = document.getElementById('username-input');
   const getCodeBtn = document.getElementById('get-code-btn');
   const verificationCodeElem = document.getElementById('verification-code');
   const verifyCommentBtn = document.getElementById('verify-comment-btn');
@@ -59,6 +57,19 @@ function setupLoginModal() {
   const submitWhatsappSignupBtn = document.getElementById('submit-whatsapp-signup-btn');
   const resendWhatsappCodeBtn = document.getElementById('resend-whatsapp-code-btn');
 
+  // Atten panel elements
+  const authAttenPanel = document.getElementById('auth-atten-panel');
+  const authAttenStep1 = document.getElementById('auth-atten-step1');
+  const authAttenStep2 = document.getElementById('auth-atten-step2');
+  const authAttenStep3 = document.getElementById('auth-atten-step3');
+  const loginAttenIdInput = document.getElementById('login-atten-id-input');
+  const getAttenCodeBtn = document.getElementById('get-atten-code-btn');
+  const loginAttenCodeInput = document.getElementById('login-atten-code-input');
+  const loginAttenNameInput = document.getElementById('login-atten-name-input');
+  const verifyAttenCodeBtn = document.getElementById('verify-atten-code-btn');
+  const submitAttenSignupBtn = document.getElementById('submit-atten-signup-btn');
+  const resendAttenCodeBtn = document.getElementById('resend-atten-code-btn');
+
   // Telegram panel elements
   const authTelegramPanel = document.getElementById('auth-telegram-panel');
   const authTelegramStep1 = document.getElementById('auth-telegram-step1');
@@ -97,7 +108,8 @@ function setupLoginModal() {
   let currentWhatsappPhone = '';
   let telegramPendingAuth = null;
   let devicePollGeneration = 0;
-  let scratchUsername = '';
+  let scratchCode = '';
+  let currentAttenId = '';
   let activeApprovalWait = null;
   let loginModalReturnFocus = null;
   let loginModalOpening = false;
@@ -123,6 +135,7 @@ function setupLoginModal() {
     github: 'GitHub',
     telegram: 'Telegram',
     whatsapp: 'WhatsApp',
+    atten: 'Atten',
     device: lt('login.provider.device'),
   };
 
@@ -642,6 +655,7 @@ function setupLoginModal() {
     authPasskeyPanel?.classList.add('hidden');
     authNyaitterPanel?.classList.add('hidden');
     authWhatsappPanel?.classList.add('hidden');
+    authAttenPanel?.classList.add('hidden');
     authTelegramPanel?.classList.add('hidden');
     authDevicePanel?.classList.add('hidden');
   }
@@ -665,7 +679,8 @@ function setupLoginModal() {
   }
 
   function resetLoginModal() {
-    scratchUsername = '';
+    scratchCode = '';
+    currentAttenId = '';
     currentEmail = '';
     currentWhatsappPhone = '';
     telegramPendingAuth = null;
@@ -674,7 +689,6 @@ function setupLoginModal() {
     loginModalMode = 'login';
     linkProvider = null;
     linkOnSuccess = null;
-    if (usernameInput) usernameInput.value = '';
     if (loginEmailInput) loginEmailInput.value = '';
     if (loginEmailCodeInput) loginEmailCodeInput.value = '';
     if (loginEmailNameInput) loginEmailNameInput.value = '';
@@ -683,14 +697,17 @@ function setupLoginModal() {
     if (loginWhatsappCodeInput) loginWhatsappCodeInput.value = '';
     if (loginWhatsappNameInput) loginWhatsappNameInput.value = '';
     if (loginTelegramNameInput) loginTelegramNameInput.value = '';
+    if (loginAttenIdInput) loginAttenIdInput.value = '';
+    if (loginAttenCodeInput) loginAttenCodeInput.value = '';
+    if (loginAttenNameInput) loginAttenNameInput.value = '';
     if (verificationCodeElem) verificationCodeElem.textContent = '';
-    if (profileLink) profileLink.href = 'https://scratch.mit.edu/';
 
     authScratchPanel?.classList.add('hidden');
     authEmailPanel?.classList.add('hidden');
     authPasskeyPanel?.classList.add('hidden');
     authNyaitterPanel?.classList.add('hidden');
     authWhatsappPanel?.classList.add('hidden');
+    authAttenPanel?.classList.add('hidden');
     authTelegramPanel?.classList.add('hidden');
     authDevicePanel?.classList.add('hidden');
 
@@ -702,6 +719,9 @@ function setupLoginModal() {
     authWhatsappStep3?.classList.add('hidden');
     authWhatsappStep2?.classList.add('hidden');
     authWhatsappStep1?.classList.remove('hidden');
+    authAttenStep3?.classList.add('hidden');
+    authAttenStep2?.classList.add('hidden');
+    authAttenStep1?.classList.remove('hidden');
     authTelegramStep2?.classList.add('hidden');
     authTelegramStep1?.classList.remove('hidden');
 
@@ -723,7 +743,6 @@ function setupLoginModal() {
       authScratchPanel?.classList.remove('hidden');
       authStep1?.classList.remove('hidden');
       authStep2?.classList.add('hidden');
-      window.setTimeout(() => usernameInput?.focus(), 0);
     } else if (name === 'email') {
       if (loginTitle) loginTitle.textContent = lt('login.title.email');
       authEmailPanel?.classList.remove('hidden');
@@ -745,6 +764,13 @@ function setupLoginModal() {
       authWhatsappStep2?.classList.add('hidden');
       authWhatsappStep3?.classList.add('hidden');
       window.setTimeout(() => loginWhatsappPhoneInput?.focus(), 0);
+    } else if (name === 'atten') {
+      if (loginTitle) loginTitle.textContent = lt('login.title.atten');
+      authAttenPanel?.classList.remove('hidden');
+      authAttenStep1?.classList.remove('hidden');
+      authAttenStep2?.classList.add('hidden');
+      authAttenStep3?.classList.add('hidden');
+      window.setTimeout(() => loginAttenIdInput?.focus(), 0);
     } else if (name === 'telegram') {
       if (loginTitle) loginTitle.textContent = lt('login.title.telegram');
       authTelegramPanel?.classList.remove('hidden');
@@ -1012,46 +1038,33 @@ function setupLoginModal() {
 
   // --- Scratch Flow Handlers ---
   getCodeBtn?.addEventListener('click', async () => {
-    const loginInput = usernameInput?.value.trim();
-    if (!loginInput) {
-      showError(lt('login.scratch_username_required'));
-      return;
-    }
-
     showLoading(true);
     hideMessages();
     try {
-      scratchUsername = loginInput;
       let data;
       if (loginModalMode === 'link') {
-        const initRes = await postAuthJson('/link/scratch/initiate', { username: scratchUsername });
+        const initRes = await postAuthJson('/link/scratch/initiate', {});
         if (!initRes.response.ok || initRes.data.error) {
           throw new Error(initRes.data.error || lt('login.code_generate_failed'));
         }
         data = initRes.data;
       } else {
-        const response = await globalThis.NyaitterClientInstance.auth.generateScratchResponse(scratchUsername);
-        data = await response.json().catch(() => ({}));
-        if (!response.ok || data.error) {
-          throw new Error(data.error || lt('login.code_generate_failed'));
+        const initRes = await postAuthJson('/scratch/generate', {});
+        if (!initRes.response.ok || initRes.data.error) {
+          throw new Error(initRes.data.error || lt('login.code_generate_failed'));
         }
+        data = initRes.data;
       }
 
-      if (verificationCodeElem) verificationCodeElem.textContent = data.code;
-      if (profileLink) profileLink.href = `https://scratch.mit.edu/users/${encodeURIComponent(scratchUsername)}/#comments`;
+      scratchCode = data.code || '';
+      if (verificationCodeElem) verificationCodeElem.textContent = scratchCode;
+      if (projLink && data.projectUrl) projLink.href = data.projectUrl;
       authStep1?.classList.add('hidden');
       authStep2?.classList.remove('hidden');
     } catch (error) {
       showError(error.message);
     } finally {
       showLoading(false);
-    }
-  });
-
-  usernameInput?.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter') {
-      event.preventDefault();
-      getCodeBtn?.click();
     }
   });
 
@@ -1070,8 +1083,7 @@ function setupLoginModal() {
       try {
         if (loginModalMode === 'link') {
           const { response, data } = await postAuthJson('/link/scratch/verify', {
-            username: scratchUsername,
-            code: verificationCodeElem?.textContent,
+            code: scratchCode,
             turnstile_token: turnstileEnabled ? turnstileToken : undefined,
           });
           if (!response.ok || data.error) {
@@ -1087,13 +1099,11 @@ function setupLoginModal() {
           finishLink();
           return;
         }
-        const response = await globalThis.NyaitterClientInstance.auth.verifyScratchResponse({
-            type: 'verifyComment',
-            username: scratchUsername,
-            code: verificationCodeElem?.textContent,
+        const { response, data: verifyData } = await postAuthJson('/scratch/verify', {
+            code: scratchCode,
             turnstile_token: turnstileEnabled ? turnstileToken : undefined,
         });
-        let data = await response.json().catch(() => ({}));
+        let data = verifyData;
         if (!response.ok || data.error) {
           if (response.status === 403 || data.code === 'turnstile_required') {
             resetTurnstile();
@@ -1448,6 +1458,175 @@ function setupLoginModal() {
     if (event.key === 'Enter') {
       event.preventDefault();
       submitWhatsappSignup();
+    }
+  });
+
+  // --- Atten Flow Handlers ---
+  async function requestAttenCode() {
+    const attenId = loginAttenIdInput?.value.trim();
+    if (!attenId) {
+      showError(lt('login.atten.id_required'));
+      return;
+    }
+
+    showLoading(true);
+    hideMessages();
+    try {
+      currentAttenId = attenId;
+      const path = loginModalMode === 'link' ? '/link/atten/initiate' : '/atten/initiate';
+      const { response, data } = await postAuthJson(path, {
+        attenId,
+        turnstile_token: turnstileEnabled ? turnstileToken : undefined,
+      });
+      if (!response.ok || data.error) {
+        if (response.status === 403 || data.code === 'turnstile_required') {
+          resetTurnstile();
+          showTurnstileInline(getAttenCodeBtn, requestAttenCode);
+          return;
+        }
+        throw new Error(data.error || lt('login.code_send_failed'));
+      }
+      resetTurnstile();
+
+      authAttenStep1?.classList.add('hidden');
+      authAttenStep2?.classList.remove('hidden');
+      window.setTimeout(() => loginAttenCodeInput?.focus(), 0);
+    } catch (error) {
+      showError(error.message);
+    } finally {
+      showLoading(false);
+    }
+  }
+
+  getAttenCodeBtn?.addEventListener('click', requestAttenCode);
+  resendAttenCodeBtn?.addEventListener('click', requestAttenCode);
+
+  loginAttenIdInput?.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      getAttenCodeBtn?.click();
+    }
+  });
+
+  verifyAttenCodeBtn?.addEventListener('click', async () => {
+    const code = loginAttenCodeInput?.value.trim();
+    if (!code) {
+      showError(lt('login.code_required'));
+      return;
+    }
+
+    const attemptVerify = async () => {
+      showLoading(true);
+      hideMessages();
+      try {
+        if (loginModalMode === 'link') {
+          const { response, data } = await postAuthJson('/link/atten/verify', {
+            attenId: currentAttenId,
+            code,
+            turnstile_token: turnstileEnabled ? turnstileToken : undefined,
+          });
+          if (!response.ok || data.error) {
+            if (response.status === 403 || data.code === 'turnstile_required') {
+              resetTurnstile();
+              showTurnstileInline(verifyAttenCodeBtn, attemptVerify);
+              return;
+            }
+            throw new Error(data.error || lt('login.link_failed'));
+          }
+          resetTurnstile();
+          if (!data.success) throw new Error(lt('login.link_failed'));
+          finishLink();
+          return;
+        }
+        const { response, data } = await postAuthJson('/atten/verify', {
+          attenId: currentAttenId,
+          code,
+          turnstile_token: turnstileEnabled ? turnstileToken : undefined,
+        });
+        let result = data;
+        if (!response.ok || data.error) {
+          if (response.status === 403 || data.code === 'turnstile_required') {
+            resetTurnstile();
+            showTurnstileInline(verifyAttenCodeBtn, attemptVerify);
+            return;
+          }
+          if (data.code === 'username_required') {
+            hideMessages();
+            if (loginTitle) loginTitle.textContent = lt('login.title.username');
+            authAttenStep2?.classList.add('hidden');
+            authAttenStep3?.classList.remove('hidden');
+            hideTurnstile();
+            window.setTimeout(() => loginAttenNameInput?.focus(), 0);
+            return;
+          }
+          throw new Error(data.error || lt('login.auth_failed'));
+        }
+        resetTurnstile();
+        if (result.approval_required || result.recovery_waiting) result = await completeApprovedLogin(result);
+        if (!result.success) throw new Error(lt('login.session_failed'));
+        finishLogin();
+      } catch (error) {
+        showError(error.message);
+      } finally {
+        showLoading(false);
+      }
+    };
+    await attemptVerify();
+  });
+
+  async function submitAttenSignup() {
+    const code = loginAttenCodeInput?.value.trim();
+    const name = loginAttenNameInput?.value.trim();
+    if (!name) {
+      showError(lt('login.username_required'));
+      loginAttenNameInput?.focus();
+      return;
+    }
+
+    const attemptSignup = async () => {
+      showLoading(true);
+      hideMessages();
+      try {
+        const { response, data } = await postAuthJson('/atten/verify', {
+          attenId: currentAttenId,
+          code,
+          name,
+          turnstile_token: turnstileEnabled ? turnstileToken : undefined,
+        });
+        let result = data;
+        if (!response.ok || data.error) {
+          if (response.status === 403 || data.code === 'turnstile_required') {
+            resetTurnstile();
+            showTurnstileInline(submitAttenSignupBtn, attemptSignup);
+            return;
+          }
+          throw new Error(data.error || lt('login.register_failed'));
+        }
+        if (result.approval_required || result.recovery_waiting) result = await completeApprovedLogin(result);
+        if (!result.success) throw new Error(lt('login.session_failed'));
+        finishLogin();
+      } catch (error) {
+        showError(error.message);
+      } finally {
+        showLoading(false);
+      }
+    };
+    await attemptSignup();
+  }
+
+  submitAttenSignupBtn?.addEventListener('click', submitAttenSignup);
+
+  loginAttenCodeInput?.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      verifyAttenCodeBtn?.click();
+    }
+  });
+
+  loginAttenNameInput?.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      submitAttenSignup();
     }
   });
 

@@ -219,22 +219,16 @@
         const approvalWaitModal = document.getElementById('login-approval-wait-modal');
         const authStep1 = document.getElementById('auth-step1');
         const authStep2 = document.getElementById('auth-step2');
-        const usernameInput = document.getElementById('username-input');
         const verificationCode = document.getElementById('verification-code');
-        const profileLink = document.getElementById('pflink');
         const copyMessage = document.getElementById('copy-message');
-        if (!loginModal || !approvalWaitModal || !authStep1 || !authStep2 || !usernameInput) return;
+        if (!loginModal || !approvalWaitModal || !authStep1 || !authStep2) return;
 
         let wasWaitingForApproval = false;
         const resetLoginFlow = () => {
-            usernameInput.value = '';
             if (verificationCode) verificationCode.textContent = '';
-            if (profileLink) profileLink.href = 'https://scratch.mit.edu/';
             copyMessage?.classList.add('hidden');
             authStep2.classList.add('hidden');
             authStep1.classList.remove('hidden');
-            usernameInput.dispatchEvent(new Event('input', { bubbles: true }));
-            window.setTimeout(() => usernameInput.focus(), 0);
         };
 
         const observer = new MutationObserver(() => {
