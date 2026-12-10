@@ -7,7 +7,6 @@ import {
 } from '../state.js';
 import { cacheUser, invalidateTimelinePageCache, invalidateDmCaches } from './cache.js';
 import { applyInterfaceTheme } from './theme.js';
-import { syncAdvancedThemeSession } from './advancedTheme.js';
 import { router } from '../router.js';
 import { subscribeToChanges, unsubscribeFromChanges } from './realtime.js';
 import {
@@ -26,6 +25,19 @@ export const ACCOUNT_LIST_STORAGE_KEY = 'nyaitter_accounts';
 
 let sessionCheckGeneration = 0;
 let accountSwitchInFlight = null;
+let advancedThemeModulePromise = null;
+
+// 高度なテーマはログイン中だけ必要なので、初回は読み込まず同期のたびに遅延で取りに行く。
+// 未ログインで一度も読み込んでいなければ、同期する状態自体がない。
+function syncAdvancedThemeSession() {
+    if (!getCurrentUser() && !advancedThemeModulePromise) return Promise.resolve();
+    if (!advancedThemeModulePromise) {
+        advancedThemeModulePromise = import('./advancedTheme.js');
+    }
+    return advancedThemeModulePromise
+        .then((module) => module.syncAdvancedThemeSession())
+        .catch(() => {});
+}
 
 export function goToLoginPage() {
     if (typeof window.openNyaitterLoginModal === 'function') {
