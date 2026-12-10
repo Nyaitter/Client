@@ -2204,25 +2204,25 @@
     text-align: center;
 }
 
-body:has(#groups-screen:not(.hidden) .group-ui-index-page) #main-content {
+body:has(> #app-root > .app-container > #main-content > #content-area > #groups-screen:not(.hidden) > #groups-content > .group-ui-index-page) #main-content {
     display: flex;
     flex-direction: column;
     height: var(--app-dvh, 100dvh);
     overflow: hidden;
 }
 
-body:has(#groups-screen:not(.hidden) .group-ui-index-page) .app-container {
+body:has(> #app-root > .app-container > #main-content > #content-area > #groups-screen:not(.hidden) > #groups-content > .group-ui-index-page) .app-container {
     height: var(--app-dvh, 100dvh);
     min-height: 0;
     box-sizing: border-box;
     overflow: hidden;
 }
 
-body:has(#groups-screen:not(.hidden) .group-ui-index-page) #page-header {
+body:has(> #app-root > .app-container > #main-content > #content-area > #groups-screen:not(.hidden) > #groups-content > .group-ui-index-page) #page-header {
     flex-shrink: 0;
 }
 
-body:has(#groups-screen:not(.hidden) .group-ui-index-page) #content-area {
+body:has(> #app-root > .app-container > #main-content > #content-area > #groups-screen:not(.hidden) > #groups-content > .group-ui-index-page) #content-area {
     flex: 1;
     min-height: 0;
     display: flex;
@@ -2230,14 +2230,14 @@ body:has(#groups-screen:not(.hidden) .group-ui-index-page) #content-area {
     overflow: hidden;
 }
 
-body:has(#groups-screen:not(.hidden) .group-ui-index-page) #groups-screen {
+body:has(> #app-root > .app-container > #main-content > #content-area > #groups-screen:not(.hidden) > #groups-content > .group-ui-index-page) #groups-screen {
     display: flex;
     flex-direction: column;
     flex: 1 1 auto;
     min-height: 0;
 }
 
-body:has(#groups-screen:not(.hidden) .group-ui-index-page) #groups-content {
+body:has(> #app-root > .app-container > #main-content > #content-area > #groups-screen:not(.hidden) > #groups-content > .group-ui-index-page) #groups-content {
     display: flex;
     flex-direction: column;
     flex: 1 1 auto;

@@ -998,7 +998,7 @@
     background: var(--bg-color);
 }
 
-.moderation-action-card:has(input:checked) {
+.moderation-action-card:has(> input:checked) {
     border-color: color-mix(in srgb, var(--action-tone, var(--primary-color)) 60%, var(--border-color));
     background: color-mix(in srgb, var(--action-tone, var(--primary-color)) 8%, var(--main-bg-color));
 }

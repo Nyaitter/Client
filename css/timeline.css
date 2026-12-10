@@ -254,7 +254,7 @@
 .post-form-tools-row .post-tools-right-start {
     margin-left: auto;
 }
-.post-form-tools-row:not(:has(.post-tools-right-start)) .post-lock-button { margin-left: auto; }
+.post-form-tools-row:not(:has(> .post-tools-right-start)) .post-lock-button { margin-left: auto; }
 
 .post-header .group-post-indicator {
     display: inline-flex;
@@ -369,7 +369,7 @@
 .post-form-actions.post-form-stacked .post-form-tools-row .post-tools-right-start {
     margin-left: 0;
 }
-.post-form-actions.post-form-stacked .post-form-tools-row:not(:has(.post-tools-right-start)) .post-lock-button {
+.post-form-actions.post-form-stacked .post-form-tools-row:not(:has(> .post-tools-right-start)) .post-lock-button {
     margin-left: 0;
 }
 
@@ -400,7 +400,7 @@
     .modal-content .post-form-actions .post-form-tools-row .post-tools-right-start {
         margin-left: 0;
     }
-    .modal-content .post-form-actions .post-form-tools-row:not(:has(.post-tools-right-start)) .post-lock-button {
+    .modal-content .post-form-actions .post-form-tools-row:not(:has(> .post-tools-right-start)) .post-lock-button {
         margin-left: 0;
     }
 }
@@ -587,13 +587,17 @@
 }
 
 /* 一覧の画面外のポストは描画を省く。高さは一度表示した分を覚える。 */
-.post-list > .post {
+.post-list > .post,
+.thread-nested-reply > .post,
+.thread-collapsed-replies > .post {
     content-visibility: auto;
     contain-intrinsic-size: auto 180px;
 }
 
 /* メニューを開いているポストは、メニューが隣の要素の下に隠れないよう描画を省かない。 */
-.post-list > .post:has(.post-menu.is-visible) {
+.post-list > .post:has(> .post-main > .post-header > .post-menu.is-visible),
+.thread-nested-reply > .post:has(> .post-main > .post-header > .post-menu.is-visible),
+.thread-collapsed-replies > .post:has(> .post-main > .post-header > .post-menu.is-visible) {
     content-visibility: visible;
 }
 
@@ -1002,7 +1006,7 @@
 }
 
 .post[data-clamp-content] .post-body,
-.post[data-clamp-content]:not(:has(.post-body)) .post-content {
+.post[data-clamp-content]:not(:has(> .post-main > .post-body)) .post-content {
     max-height: 240px;
     overflow: clip;
     contain: layout paint;
@@ -1018,7 +1022,7 @@
 
 .nested-repost-container .post[data-clamp-content] .post-body,
 .nested-repost-container .post-body,
-.nested-repost-container .post[data-clamp-content]:not(:has(.post-body)) .post-content,
+.nested-repost-container .post[data-clamp-content]:not(:has(> .post-main > .post-body)) .post-content,
 .nested-repost-container .post-content:not(.post-body *) {
     max-height: 180px;
     overflow: hidden;
@@ -1034,7 +1038,7 @@
 }
 
 .post[data-shrink-content] .post-body,
-.post[data-shrink-content]:not(:has(.post-body)) .post-content {
+.post[data-shrink-content]:not(:has(> .post-main > .post-body)) .post-content {
     max-height: 240px;
     overflow: clip;
     contain: layout paint;
@@ -1045,7 +1049,7 @@
 }
 
 .nested-repost-container .post[data-shrink-content] .post-body,
-.nested-repost-container .post[data-shrink-content]:not(:has(.post-body)) .post-content {
+.nested-repost-container .post[data-shrink-content]:not(:has(> .post-main > .post-body)) .post-content {
     max-height: 180px;
     overflow: hidden;
 }
