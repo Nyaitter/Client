@@ -248,6 +248,7 @@ export async function loadPostsWithPagination(container, type, options = {}) {
     // 同じコンテナ要素で再入される（タイムラインのタブ切替・プロフィールのタブ切替・forceRefresh）ため、
     // 描画済みIDはここで必ずリセットする。残すと既出IDが無言に落ち続けて投稿が消える。
     container._renderedPostIds = new Set();
+    container.classList.add('post-list');
     setCurrentPagination({ page: 0, hasMore: true, type, options });
 
     const trigger = document.createElement('div');

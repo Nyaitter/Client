@@ -227,14 +227,18 @@ export function getActionCount(span) {
     return Number.parseInt(span.dataset.count ?? span.textContent, 10);
 }
 
+const actionCountAnimatedAt = new WeakMap();
 function animateActionCountChange(span) {
-    span.classList.remove('post-action-count-changed');
-    void span.offsetWidth;
-    span.classList.add('post-action-count-changed');
-    span.addEventListener(
-        'animationend',
-        () => span.classList.remove('post-action-count-changed'),
-        { once: true },
+    // 連続で変わる間はアニメーションを作り直さない。数値自体は毎回更新する。
+    const now = performance.now();
+    if (now - (actionCountAnimatedAt.get(span) || 0) < 250) return;
+    actionCountAnimatedAt.set(span, now);
+    span.animate(
+        [
+            { opacity: 0.25, transform: 'translateY(4px)' },
+            { opacity: 1, transform: 'translateY(0)' },
+        ],
+        { duration: 250, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' },
     );
 }
 
@@ -360,12 +364,21 @@ export async function deleteFilesViaEdgeFunction(fileIds, { asUserId = null } = 
     }
 }
 
+let blockedIdsCacheSource = null;
+let blockedIdsCache = null;
+function blockedIdsFor(currentUser) {
+    const block = currentUser.block || [];
+    if (blockedIdsCacheSource !== block) {
+        blockedIdsCacheSource = block;
+        blockedIdsCache = new Set(block.map((id) => Number(id)));
+    }
+    return blockedIdsCache;
+}
+
 export function filterBlockedPosts(posts) {
     const currentUser = getCurrentUser();
     if (!currentUser || !Array.isArray(posts)) return posts || [];
-    const blockedIds = new Set(
-        (currentUser.block || []).map((id) => Number(id)),
-    );
+    const blockedIds = blockedIdsFor(currentUser);
     return posts.filter((post) => {
         const authorId = Number(post?.author?.id ?? post?.userid);
         return !blockedIds.has(authorId);
@@ -459,7 +472,12 @@ export async function ensureMentionedUsersCached(contents = []) {
 
     contents.forEach((content) => {
         if (!content || typeof content !== 'string') return;
+        const hasAt = content.includes('@');
+        const hasHash = content.includes('#');
+        if (!hasAt && !hasHash) return;
         for (const regex of [mentionRegex, numericHashtagRegex]) {
+            if (regex === mentionRegex && !hasAt) continue;
+            if (regex === numericHashtagRegex && !hasHash) continue;
             regex.lastIndex = 0;
             let match;
             while ((match = regex.exec(content)) !== null) {
@@ -473,6 +491,7 @@ export async function ensureMentionedUsersCached(contents = []) {
                 }
             }
         }
+        if (!hasAt) return;
         handleMentionRegex.lastIndex = 0;
         let handleMatch;
         while ((handleMatch = handleMentionRegex.exec(content)) !== null) {
@@ -1511,8 +1530,13 @@ let postSizeObserver = null;
 
 function postSizeMeasurable(postEl) {
     if (!postEl.isConnected) return false;
-    if (postEl.getClientRects().length === 0) return false;
-    return true;
+    const rect = postEl.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) return false;
+    // 画面から離れたポストの計測は近づくまで遅らせる。計測が画面外の
+    // 描画を強制すると、一覧へまとめて差し込むときの負荷になる。
+    const margin = 600;
+    const viewportHeight = window.innerHeight || document.documentElement.clientHeight || 0;
+    return rect.bottom >= -margin && rect.top <= viewportHeight + margin;
 }
 
 function stopWatchingPostSize(postEl) {
