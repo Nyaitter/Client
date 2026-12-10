@@ -27,6 +27,9 @@
     ];
 
     const RELOAD_GUARD_KEY = 'nyaitter-client-boot-reloaded';
+    const RECOVERY_GUARD_KEY = 'nyaitter-composition-recovered';
+    const ASSET_CACHE_NAME = 'nyaitter-client';
+    const DECLARATION_TIMEOUT_MS = 2000;
     const ALWAYS_LATEST_KEY = 'nyaitter-always-latest';
     const LATEST_FORMAL_KEY = 'nyaitter-latest-formal-version';
     const CURRENT_VERSION_KEY = 'nyaitter-current-version';
@@ -44,23 +47,85 @@
         ]);
     }
 
+    function parseCompositionPins(data) {
+        const pins = {};
+        for (const entry of data?.composition || []) {
+            if (entry && typeof entry === 'object' && entry.name && entry.version) {
+                pins[String(entry.name)] = String(entry.version);
+            }
+        }
+        return pins;
+    }
+
+    async function fetchCompositionPins(url) {
+        try {
+            const response = await fetch(url);
+            return response.ok ? parseCompositionPins(await response.json()) : null;
+        } catch (_) {
+            return null;
+        }
+    }
+
+    function sameCompositionPins(a, b) {
+        const keys = Object.keys(a);
+        return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key]);
+    }
+
+    // 配信された構成が記録された版の構成と食い違うかどうか。
+    // 食い違う場合は古いキャッシュが混ざっている。
+    let compositionState = null;
     let compositionPinsPromise = null;
     function loadCompositionPins() {
         if (!compositionPinsPromise) {
-            compositionPinsPromise = fetch(new URL('nap.json', pageBaseUrl).href)
-                .then((res) => (res.ok ? res.json() : null))
-                .then((data) => {
-                    const pins = {};
-                    for (const entry of data?.composition || []) {
-                        if (entry && typeof entry === 'object' && entry.name && entry.version) {
-                            pins[String(entry.name)] = String(entry.version);
-                        }
-                    }
-                    return pins;
-                })
-                .catch(() => ({}));
+            compositionPinsPromise = (async () => {
+                const versionId = await readRecordedVersionId();
+                const source = String(config.clientNap || '').trim().toLowerCase();
+                const declarationUrl = versionId && source
+                    ? `${NAP_CDN_BASE}/${source}/${versionId}/nap.json`
+                    : null;
+                const [served, declared] = await Promise.all([
+                    fetchCompositionPins(new URL('nap.json', pageBaseUrl).href),
+                    declarationUrl
+                        ? raceWithTimeout(fetchCompositionPins(declarationUrl), DECLARATION_TIMEOUT_MS)
+                        : null,
+                ]);
+                compositionState = {
+                    stale: !!(served && declared && !sameCompositionPins(served, declared)),
+                    versionId: versionId || '',
+                };
+                // 版の構成が取れた場合はそちらを使う。取れない場合は配信された構成で起動する。
+                return declared || served || {};
+            })();
         }
         return compositionPinsPromise;
+    }
+
+    // Service Worker の更新を確認する。新しい sw.js があれば取り込む。
+    async function requestServiceWorkerUpdate() {
+        if (!('serviceWorker' in navigator)) return;
+        try {
+            const registration = await raceWithTimeout(
+                navigator.serviceWorker.register(new URL('sw.js', pageBaseUrl).href, { scope: pageBaseUrl })
+                    .catch(() => null),
+                DECLARATION_TIMEOUT_MS,
+            );
+            if (registration?.update) {
+                await raceWithTimeout(registration.update().catch(() => null), DECLARATION_TIMEOUT_MS);
+            }
+        } catch (_) {}
+    }
+
+    // 古いキャッシュが混ざっている場合は、版に依らないキャッシュを捨てて
+    // 読み直す。同じ版で繰り返さないよう印を付ける。
+    async function recoverStaleComposition() {
+        if (!compositionState?.stale) return false;
+        if (guardGet(RECOVERY_GUARD_KEY) === compositionState.versionId) return false;
+        guardSet(RECOVERY_GUARD_KEY, compositionState.versionId);
+        try {
+            await caches.delete(ASSET_CACHE_NAME);
+        } catch (_) {}
+        await requestServiceWorkerUpdate();
+        return true;
     }
 
     async function libraryUrls(name, path) {
@@ -422,6 +487,7 @@
                 await registerShellServiceWorker();
                 return 'reloading';
             }
+            void requestServiceWorkerUpdate();
             return 'ready';
         }
         await registerShellServiceWorker();
@@ -482,8 +548,12 @@
             new Promise((resolve) => window.setTimeout(resolve, 3000)),
         ]))
         .then(() => ensureStoredVersion())
-        .then((mode) => {
+        .then(async (mode) => {
             if (mode === 'fetched' || mode === 'reloading') {
+                window.location.reload();
+                return new Promise(() => {});
+            }
+            if (await recoverStaleComposition()) {
                 window.location.reload();
                 return new Promise(() => {});
             }
