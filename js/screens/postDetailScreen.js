@@ -136,9 +136,12 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
                 const ancestorEl = await renderPost(ancestorPost, author, {
                     userCache: getAllUsersCache(),
                     metricsPromise,
-                    isThreadAncestor: true,
+                    // 直前のポストが返信先なら、線でつながりが分かるのでラベルは出さない。
+                    isDirectReply: i > 0,
                 });
                 if (ancestorEl) {
+                    ancestorEl.classList.add('thread-line-down');
+                    if (i > 0) ancestorEl.classList.add('thread-line-up');
                     const itemContainer = document.createElement('div');
                     itemContainer.className = 'parent-post-container';
                     itemContainer.appendChild(ancestorEl);
@@ -167,11 +170,12 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
         const mainPostEl = await renderPost(mainPost, mainPost.author, {
             userCache: getAllUsersCache(),
             metricsPromise,
-            isMainPost: true,
+            isDirectReply: ancestorsList.length > 0,
         });
         if (mainPostEl) {
+            mainPostEl.classList.add('post-detail-main');
             if (ancestorsList.length > 0) {
-                mainPostEl.classList.add('main-post-reply-focus');
+                mainPostEl.classList.add('thread-line-up');
             }
             contentDiv.appendChild(mainPostEl);
             finalizePostSizes(mainPostEl);
@@ -206,7 +210,8 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
                 }
                 ancestorsList = realAncestors;
                 if (mainPostEl && ancestorsList.length > 0) {
-                    mainPostEl.classList.add('main-post-reply-focus');
+                    mainPostEl.classList.add('thread-line-up');
+                    mainPostEl.querySelector(':scope > .post-main > .replying-to')?.remove();
                 }
             }
         }
@@ -447,7 +452,7 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             });
         }
 
-        async function renderThreadReplyNode(reply) {
+        async function renderThreadReplyNode(reply, prevDisplayedId = null) {
             const replyDepth = Math.max(0, Number(reply.thread_depth) || 0);
             const postForRender = { ...reply };
             if (replyDepth > 0) {
@@ -468,14 +473,14 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
                 userCache: getAllUsersCache(),
                 metricsPromise,
                 clampHeight: true,
-                isDirectReply: replyDepth === 0,
+                // 直前のポストが返信先なら、線でつながりが分かるのでラベルは出さない。
+                isDirectReply: replyDepth === 0 || Number(reply.reply_id) === Number(prevDisplayedId),
             });
             if (!postEl) return null;
             if (replyDepth > 0) {
+                postEl.classList.add('thread-line-up');
                 const nestedWrapper = document.createElement('div');
                 nestedWrapper.className = 'thread-nested-reply';
-                // インデントは深さによらず1段分で固定する。
-                nestedWrapper.style.setProperty('--reply-indent', '2rem');
                 nestedWrapper.dataset.replyDepth = String(replyDepth);
                 nestedWrapper.appendChild(postEl);
                 return nestedWrapper;
@@ -497,33 +502,58 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             return showMoreBtn;
         }
 
+        // 枝の中の線を引き直す。直接返信から最後の子孫まで、アバター間を縦線でつなぐ。
+        function refreshBranchLines(branch, directId) {
+            const directEl = listContainer.querySelector(`.post[data-post-id="${directId}"]`);
+            const nodes = branch.nodes || [];
+            directEl?.classList.toggle('thread-line-down', nodes.length > 0);
+            nodes.forEach((node, index) => {
+                const postEl = node.querySelector(':scope > .post') || node;
+                postEl.classList.toggle('thread-line-down', index < nodes.length - 1);
+            });
+            branch.showMoreBtn?.classList.toggle('thread-line-through', nodes.length > 1);
+        }
+
         async function appendReplyBranch(directReply, generation) {
-            const branch = { firstNode: null, showMoreBtn: null, collapsedContainer: null, generation };
+            const branch = { firstNode: null, showMoreBtn: null, collapsedContainer: null, nodes: [], generation };
             if (generation === listGeneration) {
                 branchDomByDirectId.set(Number(directReply?.id), branch);
             }
             const descendants = collectBranchDescendants(directReply);
             if (descendants.length === 0) return;
-            const firstNode = await renderThreadReplyNode(descendants[0]);
+            const firstNode = await renderThreadReplyNode(descendants[0], directReply.id);
             if (firstNode && generation === listGeneration) {
                 listContainer.appendChild(firstNode);
                 finalizePostSizes(firstNode);
                 branch.firstNode = firstNode;
+                branch.nodes.push(firstNode);
             }
-            if (descendants.length === 1) return;
+            if (descendants.length === 1) {
+                refreshBranchLines(branch, Number(directReply.id));
+                return;
+            }
             const remaining = descendants.slice(1);
             const collapsedContainer = document.createElement('div');
             collapsedContainer.className = 'thread-collapsed-replies hidden';
+            let prevDisplayedId = descendants[0].id;
             for (const restReply of remaining) {
-                const node = await renderThreadReplyNode(restReply);
-                if (node) collapsedContainer.appendChild(node);
+                const node = await renderThreadReplyNode(restReply, prevDisplayedId);
+                if (node) {
+                    collapsedContainer.appendChild(node);
+                    branch.nodes.push(node);
+                }
+                prevDisplayedId = restReply.id;
             }
             if (generation !== listGeneration) return;
             branch.collapsedContainer = collapsedContainer;
-            branch.showMoreBtn = createBranchFold(collapsedContainer, () => { branch.showMoreBtn = null; });
+            branch.showMoreBtn = createBranchFold(collapsedContainer, () => {
+                branch.showMoreBtn = null;
+                refreshBranchLines(branch, Number(directReply.id));
+            });
             listContainer.appendChild(branch.showMoreBtn);
             listContainer.appendChild(collapsedContainer);
             finalizePostSizes(collapsedContainer);
+            refreshBranchLines(branch, Number(directReply.id));
         }
 
         function updateTriggerText() {
@@ -722,15 +752,22 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             if (!directEl) return;
             let branch = branchDomByDirectId.get(directId);
             if (!branch || branch.generation !== listGeneration) {
-                branch = { firstNode: null, showMoreBtn: null, collapsedContainer: null, generation: listGeneration };
+                branch = { firstNode: null, showMoreBtn: null, collapsedContainer: null, nodes: [], generation: listGeneration };
                 branchDomByDirectId.set(directId, branch);
             }
-            const node = await renderThreadReplyNode({ ...reply, thread_depth: path.length - 1 });
+            if (!Array.isArray(branch.nodes)) branch.nodes = branch.firstNode ? [branch.firstNode] : [];
+            const prevNode = branch.nodes[branch.nodes.length - 1];
+            const prevDisplayedId = prevNode
+                ? Number(prevNode.querySelector('[data-post-id]')?.dataset.postId)
+                : directId;
+            const node = await renderThreadReplyNode({ ...reply, thread_depth: path.length - 1 }, prevDisplayedId);
             if (!node || generation !== listGeneration) return;
             node.classList.add('post-realtime-enter');
             if (!branch.firstNode) {
                 insertNodeKeepingScroll(node, () => directEl.after(node));
                 branch.firstNode = node;
+                branch.nodes.push(node);
+                refreshBranchLines(branch, directId);
                 return;
             }
             if (!branch.collapsedContainer) {
@@ -738,17 +775,24 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
                 collapsedContainer.className = 'thread-collapsed-replies hidden';
                 collapsedContainer.appendChild(node);
                 branch.collapsedContainer = collapsedContainer;
-                branch.showMoreBtn = createBranchFold(collapsedContainer, () => { branch.showMoreBtn = null; });
+                branch.nodes.push(node);
+                branch.showMoreBtn = createBranchFold(collapsedContainer, () => {
+                    branch.showMoreBtn = null;
+                    refreshBranchLines(branch, directId);
+                });
                 insertNodeKeepingScroll(branch.showMoreBtn, () => branch.firstNode.after(branch.showMoreBtn));
                 branch.showMoreBtn.after(collapsedContainer);
                 finalizePostSizes(collapsedContainer);
+                refreshBranchLines(branch, directId);
                 return;
             }
             branch.collapsedContainer.appendChild(node);
+            branch.nodes.push(node);
             finalizePostSizes(node);
             if (branch.showMoreBtn) {
                 branch.showMoreBtn.textContent = t('postdetail.show_more_replies', { count: branch.collapsedContainer.childElementCount });
             }
+            refreshBranchLines(branch, directId);
         }
 
         async function insertLiveReply(event) {

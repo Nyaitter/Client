@@ -8,14 +8,6 @@
     }
 }
 
-@media (max-width: 544px) {
-.thread-nested-reply {
-        margin-left: min(var(--reply-indent, 2rem), 2.5rem) !important;
-        width: calc(100% - min(var(--reply-indent, 2rem), 2.5rem)) !important;
-        padding-left: 1rem;
-    }
-}
-
 @media (max-width: 384px) {
 .app-dialog-overlay {
         padding: 0.5rem;
