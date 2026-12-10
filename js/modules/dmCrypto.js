@@ -1,4 +1,5 @@
 import { getCurrentUser } from '../state.js';
+import '../../dm-key-code-store.js';
 
 // キーコードで包んだ秘密鍵をサーバーに置き、端末ではコードを保持する。
 // 会話鍵はチャンネルごとに版を持ち、メンバーごとに包んでサーバーに置く。
@@ -136,6 +137,21 @@ function storeCode(userId, code, version = 0) {
             localStorage.removeItem(`${CODE_STORAGE_PREFIX}${userId}`);
         }
     } catch (_) {}
+    // 通知の復号は Service Worker が行うため、同じコードをそちらから読める場所にも置く。
+    const store = globalThis.NyaitterDmKeyCodeStore;
+    const sync = code
+        ? store?.saveCode(userId, code, version)
+        : store?.removeCode(userId);
+    sync?.catch(() => {});
+}
+
+// ログアウトしたアカウントのコードと復号用キャッシュを消す。
+export async function clearDmKeyCode(userId) {
+    identityKeys.delete(Number(userId));
+    try {
+        localStorage.removeItem(`${CODE_STORAGE_PREFIX}${userId}`);
+    } catch (_) {}
+    await globalThis.NyaitterDmKeyCodeStore?.removeCode(userId).catch(() => {});
 }
 
 async function deriveCodeKeys(code, saltBytes, kdfParams) {
@@ -328,6 +344,11 @@ async function dmKeyState(userId) {
     if (stored && stored.version !== version) {
         // 別の端末で変更された保存コードは使わず、失敗にも数えない
         storeCode(userId, null);
+    } else if (stored) {
+        // 通知側の保存先へも揃える。
+        globalThis.NyaitterDmKeyCodeStore
+            ?.saveCode(userId, stored.code, version)
+            .catch(() => {});
     }
     if (material.proved) {
         if (identityKeys.has(Number(userId))) return 'ready';

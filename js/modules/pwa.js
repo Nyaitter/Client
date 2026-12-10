@@ -32,7 +32,36 @@ export function base64UrlToUint8Array(base64UrlData) {
     return outputArray;
 }
 
+let notificationOpenListenerReady = false;
+
+// 通知を押したとき、開いているタブでは再読み込みせず画面だけ切り替える。
+function listenNotificationOpen() {
+    if (notificationOpenListenerReady || !('serviceWorker' in navigator)) return;
+    notificationOpenListenerReady = true;
+    navigator.serviceWorker.addEventListener('message', (event) => {
+        if (event.data?.type !== 'nyaitter:notification-open') return;
+        let target;
+        try {
+            target = new URL(event.data.url, window.location.origin);
+        } catch (_) {
+            return;
+        }
+        if (target.origin !== window.location.origin) return;
+        if (target.pathname !== window.location.pathname
+            || target.search !== window.location.search) {
+            window.location.assign(target.href);
+            return;
+        }
+        if (target.hash && target.hash !== window.location.hash) {
+            window.location.hash = target.hash;
+        } else if (target.hash) {
+            window.dispatchEvent(new HashChangeEvent('hashchange'));
+        }
+    });
+}
+
 export function registerPwaServiceWorker() {
+    listenNotificationOpen();
     if (!('serviceWorker' in navigator)) return Promise.resolve(null);
     if (!getPwaRegistrationPromise()) {
         // プロキシ配下のパス接頭辞を保つため、このモジュール (js/modules/pwa.js) からの

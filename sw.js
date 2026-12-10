@@ -1,5 +1,6 @@
 const STATIC_ASSET_PATTERN = /\.(?:html|css|js|mjs|json|webmanifest|png|jpe?g|gif|svg|ico|webp|avif|woff2?|ttf|otf)$/i;
 importScripts('./config.js');
+importScripts('./dm-key-code-store.js');
 
 const { apiUrl } = self.NyaitterClientConfig;
 // configReady解決前は未設定。fetchハンドラはnullを許容する。
@@ -595,6 +596,147 @@ self.addEventListener('fetch', (event) => {
   return;
 });
 
+// 暗号化メッセージの通知本文は、端末に置いたキーコードでここで復号する。
+// 素材の取得は証明済みセッションでないと通らないため、未証明やロック中は
+// 復号に進まず到着文言のままになる。
+function dmPushBytes(base64url) {
+  const base64 = String(base64url).replace(/-/g, '+').replace(/_/g, '/');
+  const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
+  const binary = atob(padded);
+  return Uint8Array.from(binary, (character) => character.charCodeAt(0));
+}
+
+async function dmPushApi(path) {
+  await configReady;
+  const response = await fetch(apiUrl(path), {
+    credentials: 'include',
+    cache: 'no-store',
+    headers: { Accept: 'application/json' },
+  });
+  if (!response.ok) throw new Error(`dm push api ${response.status}`);
+  return response.json();
+}
+
+async function dmPushOpen(key, bytes) {
+  return crypto.subtle.decrypt(
+    { name: 'AES-GCM', iv: bytes.slice(0, 12) },
+    key,
+    bytes.slice(12),
+  );
+}
+
+async function dmPushDeriveWrapKey(code, material) {
+  const baseKey = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(code),
+    'PBKDF2',
+    false,
+    ['deriveBits'],
+  );
+  if (material.kdf_params?.algorithm !== 'PBKDF2-HMAC-SHA256'
+    || !Number.isInteger(material.kdf_params.iterations)) {
+    throw new Error('unsupported key derivation');
+  }
+  const bits = new Uint8Array(await crypto.subtle.deriveBits(
+    {
+      name: 'PBKDF2',
+      hash: 'SHA-256',
+      salt: dmPushBytes(material.salt),
+      iterations: material.kdf_params.iterations,
+    },
+    baseKey,
+    512,
+  ));
+  return crypto.subtle.importKey(
+    'raw',
+    bits.slice(0, 32),
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt', 'decrypt'],
+  );
+}
+
+async function decryptDmPushBody(payload) {
+  const envelope = payload?.dm_e2e;
+  const userId = Number(payload?.user_id);
+  if (!envelope || envelope.v !== 2 || !Number.isInteger(userId) || userId < 0
+    || envelope.dm_id == null || !Number.isInteger(envelope.kv)) {
+    return null;
+  }
+  const store = self.NyaitterDmKeyCodeStore;
+  if (!store || !crypto?.subtle) return null;
+  const saved = await store.readCode(userId);
+  if (!saved) return null;
+
+  const material = await dmPushApi('/dm/keys/material');
+  if (!material?.configured || !material.proved || material.locked
+    || Number(material.user_id) !== userId
+    || !material.wrapped_private_key) {
+    return null;
+  }
+  const version = Number(material.version || 0);
+  if (saved.version && saved.version !== version) {
+    // 別の端末で変更された古いコードでは試み続けない。
+    await store.removeCode(userId).catch(() => {});
+    return null;
+  }
+
+  let conversationKey = await store.readConversationKey(
+    userId, version, envelope.dm_id, envelope.kv,
+  ).catch(() => null);
+  if (!conversationKey) {
+    let wrapKey = await store.readDerivedKey(userId, version).catch(() => null);
+    if (!wrapKey) {
+      wrapKey = await dmPushDeriveWrapKey(saved.code, material);
+      await store.saveDerivedKey(userId, version, wrapKey).catch(() => {});
+    }
+    const pkcs8 = await dmPushOpen(wrapKey, dmPushBytes(material.wrapped_private_key));
+    const privateKey = await crypto.subtle.importKey(
+      'pkcs8',
+      pkcs8,
+      { name: 'ECDH', namedCurve: 'P-256' },
+      false,
+      ['deriveKey'],
+    );
+    const entry = await dmPushApi(
+      `/dm/${encodeURIComponent(String(envelope.dm_id))}/keys/${encodeURIComponent(String(envelope.kv))}`,
+    );
+    const wrapperPublicKey = await crypto.subtle.importKey(
+      'spki',
+      dmPushBytes(entry.wrapper_public_key),
+      { name: 'ECDH', namedCurve: 'P-256' },
+      false,
+      [],
+    );
+    const entryWrapKey = await crypto.subtle.deriveKey(
+      { name: 'ECDH', public: wrapperPublicKey },
+      privateKey,
+      { name: 'AES-GCM', length: 256 },
+      false,
+      ['decrypt'],
+    );
+    const rawKey = await dmPushOpen(entryWrapKey, dmPushBytes(entry.wrapped_key));
+    conversationKey = await crypto.subtle.importKey(
+      'raw',
+      rawKey,
+      { name: 'AES-GCM', length: 256 },
+      false,
+      ['decrypt'],
+    );
+    await store.saveConversationKey(
+      userId, version, envelope.dm_id, envelope.kv, conversationKey,
+    ).catch(() => {});
+  }
+
+  const plaintext = await crypto.subtle.decrypt(
+    { name: 'AES-GCM', iv: dmPushBytes(envelope.iv) },
+    conversationKey,
+    dmPushBytes(envelope.data),
+  );
+  const text = new TextDecoder().decode(plaintext).replace(/\s+/g, ' ').trim();
+  return text || null;
+}
+
 self.addEventListener('push', (event) => {
   let payload = {};
   try {
@@ -606,8 +748,16 @@ self.addEventListener('push', (event) => {
   event.waitUntil((async () => {
     const title = String(payload.title || 'Nyaitter').slice(0, 80);
     const iconUrl = await resolvePushIconUrl(payload.icon);
+    let body = String(payload.body || '');
+    if (payload.dm_e2e) {
+      const decrypted = await Promise.race([
+        decryptDmPushBody(payload).catch(() => null),
+        new Promise((resolve) => { setTimeout(() => resolve(null), 10000); }),
+      ]);
+      if (decrypted) body = decrypted;
+    }
     const options = {
-      body: String(payload.body || '').slice(0, 240),
+      body: body.slice(0, 240),
       icon: iconUrl,
       badge: getPushBadgeUrl(),
       tag: String(payload.tag || 'nyaitter-notification').slice(0, 64),
@@ -633,16 +783,29 @@ self.addEventListener('notificationclick', (event) => {
   );
 
   // ウィンドウを開く処理は SDK の読み込みに依存させず、先に行う。
+  // 開いているタブは前面化して画面だけ切り替える。再読み込みを挟むと
+  // 起動が遅くなり、前面化にも失敗しやすい。
   event.waitUntil((async () => {
     const windows = await clients.matchAll({ type: 'window', includeUncontrolled: true });
-    const existing = windows.find((client) => new URL(client.url).origin === self.location.origin);
+    const sameOrigin = windows.filter((client) => {
+      try {
+        return new URL(client.url).origin === self.location.origin;
+      } catch (_) {
+        return false;
+      }
+    });
+    const existing = sameOrigin.find((client) => client.focused)
+      || sameOrigin.find((client) => client.visibilityState === 'visible')
+      || sameOrigin[0];
     if (existing) {
       try {
-        if ('navigate' in existing) await existing.navigate(targetUrl);
+        existing.postMessage({ type: 'nyaitter:notification-open', url: targetUrl });
+        await existing.focus();
+        return;
       } catch (_) {
-        return clients.openWindow(targetUrl);
+        // 見えているタブなら遷移は届いている。前面化できないときだけ新しく開く。
+        if (existing.visibilityState === 'visible') return;
       }
-      return existing.focus();
     }
     return clients.openWindow(targetUrl);
   })());

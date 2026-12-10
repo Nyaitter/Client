@@ -34,9 +34,8 @@
     const VERSION_RECORD_CACHE = 'nyaitter-version-record';
     const VERSION_RECORD_KEY = 'https://version.record/current';
     const SW_READY_TIMEOUT_MS = 10000;
-    const VERSION_CHECK_TIMEOUT_MS = 4000;
 
-    // 時間内に終わらなければ null を返す。保存済みの版で起動する判断に使う。
+    // 時間内に終わらなければ null を返す。
     function raceWithTimeout(promise, ms) {
         return Promise.race([
             promise,
@@ -375,34 +374,21 @@
         }
         if (stored.length) {
             if (alwaysUseLatest()) {
-                let latestFormal = null;
-                try {
-                    latestFormal = await raceWithTimeout(page.latest().catch(() => null), VERSION_CHECK_TIMEOUT_MS);
-                } catch (_) {
-                    latestFormal = null;
+                // 起動は保存済みの版で即行う。確認済みの最新版が格納済みなら
+                // それを有効化し、最新版の確認と格納は裏で進めて次回に回す。
+                const knownLatest = readKnownLatestFormal();
+                if (knownLatest && stored.length > 1 && stored.includes(knownLatest)) {
+                    await page.activate(knownLatest);
+                    rememberCurrentVersion(knownLatest);
                 }
-                if (latestFormal) {
+                void (async () => {
+                    const latestFormal = await page.latest().catch(() => null);
+                    if (!latestFormal) return;
                     rememberLatestFormal(latestFormal.id);
-                    if (stored.length > 1 && stored.includes(latestFormal.id)) {
-                        await page.activate(latestFormal.id);
-                        rememberCurrentVersion(latestFormal.id);
-                    } else if (!stored.includes(latestFormal.id)) {
-                        // 起動は保存済みの版で行い、新しい正式版は裏で格納する。
-                        // 格納した版は次回の起動時に有効化される。
+                    if (!stored.includes(latestFormal.id)) {
                         storeLatestInBackground(page);
                     }
-                } else {
-                    // 版の確認が時間内に終わらないときも、保存済みの版で起動する。
-                    // 確認済みの最新版が格納済みなら、確認を待たずに有効化する。
-                    // 既に格納済みの版は、裏で取得し直さない。
-                    const knownLatest = readKnownLatestFormal();
-                    if (knownLatest && stored.length > 1 && stored.includes(knownLatest)) {
-                        await page.activate(knownLatest);
-                        rememberCurrentVersion(knownLatest);
-                    } else if (!knownLatest || !stored.includes(knownLatest)) {
-                        storeLatestInBackground(page);
-                    }
-                }
+                })();
             }
             // 格納済みの版があっても、このページが Service Worker に制御されていないと
             // 版からは配信されない。登録して一度だけ読み直す。

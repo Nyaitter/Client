@@ -87,6 +87,10 @@ export async function handleLogout(onLogoutComplete) {
     }
     try {
         await globalThis.NyaitterClientInstance.auth.logout();
+        if (currentUser?.id != null) {
+            const { clearDmKeyCode } = await import('./dmCrypto.js');
+            await clearDmKeyCode(currentUser.id);
+        }
         setCurrentUser(null);
         applyInterfaceTheme();
         invalidateTimelinePageCache();
