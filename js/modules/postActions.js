@@ -89,17 +89,6 @@ const REALTIME_METRIC_BUTTON_CLASSES = {
     star_count: 'star-button',
 };
 
-function animateActionCountChange(span) {
-    span.classList.remove('post-action-count-changed');
-    void span.offsetWidth;
-    span.classList.add('post-action-count-changed');
-    span.addEventListener(
-        'animationend',
-        () => span.classList.remove('post-action-count-changed'),
-        { once: true },
-    );
-}
-
 export function applyRealtimePostMetrics(event) {
     const postId = Number(event?.post_id);
     if (!Number.isInteger(postId) || postId <= 0) return;
@@ -120,11 +109,7 @@ export function applyRealtimePostMetrics(event) {
             if (!(key in patch)) continue;
             const span = element.querySelector(`.${className}`)?.closest('.post-action')?.querySelector('.post-action-count');
             if (!span) continue;
-            const previousCount = D.getActionCount(span);
-            D.setActionCount(span, patch[key]);
-            if (Number.isFinite(previousCount) && previousCount !== patch[key]) {
-                animateActionCountChange(span);
-            }
+            D.setActionCountAnimated(span, patch[key]);
         }
     }
 }

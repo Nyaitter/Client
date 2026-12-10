@@ -229,7 +229,7 @@
     font-variant-numeric: tabular-nums;
 }
 
-/* リアルタイムで数値が変わったときは、新しい数値が下から滑り込む。 */
+/* 数値が変わったときは、新しい数値が下から滑り込む。 */
 @keyframes post-action-count-change {
     from {
         opacity: 0.25;
