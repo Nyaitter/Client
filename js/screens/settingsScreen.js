@@ -1387,11 +1387,11 @@ export async function showSettingsScreen(
         });
     };
     document.getElementById('setting-dm-key-code-change-btn')?.addEventListener('click', async () => {
-        const state = await getDmKeyState(getCurrentUser().id).catch(() => 'unavailable');
+        const state = await getDmKeyState(getCurrentUser().id).catch(() => 'unlock');
         if (state === 'ready') {
             openDmKeyCodeModal('change', t('settings.dm_key_code.changed'));
-        } else if (state === 'setup' || state === 'unlock') {
-            openDmKeyCodeModal(state, t('settings.dm_key_code.changed'), 'change');
+        } else if (state === 'setup' || state === 'unlock' || state === 'unavailable') {
+            openDmKeyCodeModal(state === 'unavailable' ? 'unlock' : state, t('settings.dm_key_code.changed'), 'change');
         } else if (state === 'locked') {
             openDmKeyCodeModal('locked', t('settings.dm_key_code.reset_done'));
         }

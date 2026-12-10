@@ -12,6 +12,7 @@ import {
 export function renderDmKeyCode(container, { mode, onDone, onCancel = null }) {
     const userId = getCurrentUser()?.id;
     let currentMode = mode;
+    let pendingChange = false;
     let step = 'first';
     let firstCode = '';
     let busy = false;
@@ -81,6 +82,18 @@ export function renderDmKeyCode(container, { mode, onDone, onCancel = null }) {
             render();
             try {
                 await unlockDmKeyCode(userId, code);
+                if (pendingChange) {
+                    pendingChange = false;
+                    currentMode = 'change';
+                    step = 'first';
+                    firstCode = '';
+                    inputEl.value = '';
+                    errorEl.textContent = '';
+                    busy = false;
+                    render();
+                    focusInput();
+                    return;
+                }
                 onDone();
             } catch (error) {
                 busy = false;
@@ -93,8 +106,10 @@ export function renderDmKeyCode(container, { mode, onDone, onCancel = null }) {
                     currentMode = 'setup';
                     step = 'first';
                     fail('');
-                } else {
+                } else if (error?.status === 403) {
                     fail(t('dm.key_code.wrong'));
+                } else {
+                    fail(t('dm.key_code.failed'));
                 }
             }
             return;
@@ -126,6 +141,11 @@ export function renderDmKeyCode(container, { mode, onDone, onCancel = null }) {
             step = 'first';
             firstCode = '';
             if (currentMode === 'setup' && error?.status === 409) {
+                currentMode = 'unlock';
+                fail('');
+            } else if (error?.data?.code === 'dm-key-proof-required') {
+                // 未確認のまま変更へ進んだ場合は、先に入力へ誘導する
+                pendingChange = currentMode === 'change';
                 currentMode = 'unlock';
                 fail('');
             } else {

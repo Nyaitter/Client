@@ -236,8 +236,10 @@ export async function showDmScreen(dmId = null, showScreenFn = null) {
     const contentDiv = DOM.dmContent;
 
     const keyState = await getDmKeyState(getCurrentUser().id).catch((error) => {
+        // 状態が分からないまま一覧を出すと、再入力の導線が無いまま伏せられた
+        // プレビューだけが残る。入力画面へ倒し、そこで改めて確認させる。
         console.error('dm key state check failed', error);
-        return 'unavailable';
+        return 'unlock';
     });
     if (keyState === 'setup' || keyState === 'unlock' || keyState === 'locked') {
         renderListHeader();
