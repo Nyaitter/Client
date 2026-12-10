@@ -66,11 +66,26 @@ function emojiButtonHtml(value, url, name, format) {
     return `<button type="button" class="emoji-panel-item" data-value="${escapeHTML(value)}" title="${escapeHTML(name)}" aria-label="${escapeHTML(name)}"><img src="${escapeHTML(url)}" alt="${escapeHTML(name)}"${svgEmojiAttr(format)} loading="lazy"></button>`;
 }
 
+// 生成したピッカーの document リスナーと監視の登録控え。
+// ピッカーが破棄されたまま登録が残ると要素ごと保持され続けるため、
+// 次の生成時に破棄済みの登録をまとめて解除する。
+const pickerRegistrations = new Set();
+
+function sweepPickerRegistrations() {
+    for (const registration of pickerRegistrations) {
+        if (!registration.picker.isConnected) {
+            registration.cleanup();
+            pickerRegistrations.delete(registration);
+        }
+    }
+}
+
 export async function emoji_picker_create({
     onEmojiSelect = () => {},
     onClickOutside = () => {},
     triggerButton = null,
 } = {}) {
+    sweepPickerRegistrations();
     const recentSetIds = getRecentEmojiValues()
         .map((value) => /^_([A-Za-z0-9_-]{1,40}):/.exec(value)?.[1])
         .filter(Boolean);
@@ -315,9 +330,18 @@ export async function emoji_picker_create({
         }
     });
 
+    let classObserver = null;
+    const registration = {
+        picker,
+        cleanup: () => {
+            document.removeEventListener('pointerdown', handleOutsidePointer, true);
+            classObserver?.disconnect();
+        },
+    };
     const handleOutsidePointer = (event) => {
         if (!picker.isConnected) {
-            document.removeEventListener('pointerdown', handleOutsidePointer, true);
+            registration.cleanup();
+            pickerRegistrations.delete(registration);
             return;
         }
         if (picker.classList.contains('hidden')) return;
@@ -327,6 +351,7 @@ export async function emoji_picker_create({
         onClickOutside(event);
     };
     document.addEventListener('pointerdown', handleOutsidePointer, true);
+    pickerRegistrations.add(registration);
 
     if (triggerButton) {
         const reposition = () => {
@@ -334,7 +359,8 @@ export async function emoji_picker_create({
             positionElementRelativeToAnchor(picker, triggerButton, { placement: 'top-start', gap: 6, useFixed: true });
         };
         requestAnimationFrame(reposition);
-        new MutationObserver(reposition).observe(picker, { attributes: true, attributeFilter: ['class'] });
+        classObserver = new MutationObserver(reposition);
+        classObserver.observe(picker, { attributes: true, attributeFilter: ['class'] });
     }
 
     return picker;
