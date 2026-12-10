@@ -235,7 +235,10 @@ export async function showDmScreen(dmId = null, showScreenFn = null) {
 
     const contentDiv = DOM.dmContent;
 
-    const keyState = await getDmKeyState(getCurrentUser().id).catch(() => 'unavailable');
+    const keyState = await getDmKeyState(getCurrentUser().id).catch((error) => {
+        console.error('dm key state check failed', error);
+        return 'unavailable';
+    });
     if (keyState === 'setup' || keyState === 'unlock' || keyState === 'locked') {
         renderListHeader();
         renderDmKeyCode(contentDiv, {

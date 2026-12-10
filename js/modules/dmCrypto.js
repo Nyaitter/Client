@@ -275,6 +275,9 @@ async function proveWithCode(userId, code) {
 export async function getDmKeyState(userId) {
     if (!supportsDmE2E() || userId == null) return 'unavailable';
     if (identityKeys.has(Number(userId))) return 'ready';
+    if (typeof dmApi()?.getKeyMaterial !== 'function') {
+        throw new Error('dm key api is not available');
+    }
     let material;
     try {
         material = await dmApi().getKeyMaterial();
