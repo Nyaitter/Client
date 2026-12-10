@@ -2,7 +2,7 @@ import { t } from '../modules/i18n.js';
 import { DOM } from '../dom.js';
 import { ICONS } from '../icons.js';
 import { getCurrentUser } from '../state.js';
-import { refreshAccountList, checkSession } from '../modules/auth.js';
+import { refreshAccountList, checkSession, openLoginModal } from '../modules/auth.js';
 
 import { escapeHTML, showLoading, getSafeHttpUrl, getUserIconUrl, getUserDisplayId } from '../utils/helpers.js';
 import { showScreenCompat } from '../screenManager.js';
@@ -104,9 +104,7 @@ export async function showNyaitterAuthScreen(showScreenFn) {
                 </div>
             `;
             document.getElementById('nyauth-login-btn')?.addEventListener('click', () => {
-                if (typeof window.openNyaitterLoginModal === 'function') {
-                    window.openNyaitterLoginModal();
-                }
+                void openLoginModal();
             });
             return;
         }
@@ -270,9 +268,7 @@ export async function showNyaitterAuthScreen(showScreenFn) {
 
         // Add Account Button Handler
         document.getElementById('nyauth-add-account-btn')?.addEventListener('click', () => {
-            if (typeof window.openNyaitterLoginModal === 'function') {
-                window.openNyaitterLoginModal();
-            }
+            void openLoginModal();
         });
 
         const approveBtn = document.getElementById('nyauth-approve-btn');

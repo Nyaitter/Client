@@ -43,6 +43,7 @@ import {
     refreshAccountList,
     lookupDeviceLoginRequest,
     openDeviceLoginApprovalModal,
+    openLoginModal,
 } from '../modules/auth.js';
 import { updateNavAndSidebars } from '../modules/sidebar.js';
 import { applyDataSaverRealtimePreference, applyDataSaverButtonState, unsubscribeFromChanges } from '../modules/realtime.js';
@@ -1320,16 +1321,13 @@ export async function showSettingsScreen(
                 linkBtn.type = 'button';
                 linkBtn.className = 'settings-session-link-button';
                 linkBtn.textContent = t('settings.providers.link');
-                linkBtn.addEventListener('click', () => {
-                    if (typeof window.openNyaitterLoginModal !== 'function') {
-                        showAppAlert(t('settings.providers.modal_unavailable'));
-                        return;
-                    }
-                    window.openNyaitterLoginModal({
+                linkBtn.addEventListener('click', async () => {
+                    const opened = await openLoginModal({
                         mode: 'link',
                         provider: provider.name,
                         onSuccess: loadAuthProvidersSettings,
                     });
+                    if (!opened) showAppAlert(t('settings.providers.modal_unavailable'));
                 });
                 actions.appendChild(linkBtn);
             }

@@ -443,14 +443,26 @@
         }
     }
 
+    // ログインのコールバックやログイン指定で開かれた場合だけ、login.js を先に読み込む。
+    // 通常の起動ではログイン画面を開く時点で読み込む。
+    function needsLoginScript() {
+        const url = new URL(window.location.href);
+        const keys = ['oauth', 'state', 'token', 'code', 'provider', 'server_url', 'login', 'device_login', 'error'];
+        if (keys.some((key) => url.searchParams.has(key))) return true;
+        return url.hash.includes('login-callback')
+            || url.hash.includes('token=')
+            || url.hash.includes('code=');
+    }
+
     async function startApp() {
         loadAppStylesheets();
         // SDK と依存しない読み込みは並行して始める。
         const uiReady = loadNyaitterUi();
         const nyarkdownCssReady = loadNyarkdownCss();
-        // login.js は並行して読み込み、main の起動は待たない。
-        const loginReady = loadScript('./login.js');
-        loginReady.catch(() => {});
+        if (needsLoginScript()) {
+            const loginReady = loadScript('./login.js');
+            loginReady.catch(() => {});
+        }
         return loadNyaitterJs()
             .then(() => {
                 const endpoint = new URL(config.apiEndpoint, window.location.href);
