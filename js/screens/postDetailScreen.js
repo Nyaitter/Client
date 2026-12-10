@@ -37,6 +37,8 @@ import { showScreenCompat, onScreenCleanup } from '../screenManager.js';
 
 // リアルタイムの返信イベントは、表示中の詳細画面のクロージャへ渡す。
 let activePostReplyHandler = null;
+// 詳細から詳細への遷移では前回の描画処理が残るため、世代で打ち切る。
+let detailGeneration = 0;
 export function handleRealtimePostReply(event) {
     if (activePostReplyHandler) activePostReplyHandler(event);
 }
@@ -64,7 +66,17 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
 
     showScreenCompat('post-detail-screen', showScreenFn);
 
+    const generation = ++detailGeneration;
+    const isCurrent = () => generation === detailGeneration;
     const contentDiv = DOM.postDetailContent;
+    // 前画面を残さず、新しい詳細は切り離した容器で組み立てて一度に差し替える。
+    // 途中の状態が見えると、位置の跳ねと前画面の残像になる。
+    const staging = document.createElement('div');
+    // 実寸を測れるよう画面内には置くが、差し替えまでは見せない。
+    staging.style.cssText = 'visibility:hidden;height:0;overflow:hidden';
+    contentDiv.innerHTML = '<div class="spinner"></div>';
+    contentDiv.appendChild(staging);
+    let swapped = false;
 
     try {
         // 引用数の取得はスレッド取得と並行して始め、ヘッダー判定までに間に合わせる。
@@ -99,8 +111,8 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             }
         }
         if (!mainPost && threadPromise) {
-            contentDiv.innerHTML = '<div class="spinner"></div>';
             threadPayload = await threadPromise;
+            if (!isCurrent()) return;
             mainPost = threadPayload?.post || null;
         }
         if (threadError || !mainPost) {
@@ -113,7 +125,6 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
         }
 
         const metricsPromise = Promise.resolve();
-        contentDiv.innerHTML = '';
 
         // ── 祖先の解決とツリー描画 (無条件で表示) ──────────
         let ancestorsList = Array.isArray(threadPayload?.ancestors) ? [...threadPayload.ancestors] : [];
@@ -163,7 +174,7 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             const rendered = await renderAncestors(ancestorsList);
             ancestorsContainerEl = rendered.container;
             immediateParentEl = rendered.parentEl;
-            if (ancestorsContainerEl) contentDiv.appendChild(ancestorsContainerEl);
+            if (ancestorsContainerEl) staging.appendChild(ancestorsContainerEl);
         }
 
         // ── メインポストの描画 ───────────────────────
@@ -177,7 +188,7 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             if (ancestorsList.length > 0) {
                 mainPostEl.classList.add('thread-line-up');
             }
-            contentDiv.appendChild(mainPostEl);
+            staging.appendChild(mainPostEl);
             finalizePostSizes(mainPostEl);
         }
 
@@ -186,6 +197,7 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
         // まま使い、以降の更新は Realtime の購読に任せる。
         if (provisional) {
             const realPayload = await threadPromise;
+            if (!isCurrent()) return;
             if (threadError || !realPayload?.post) {
                 throw threadError || new Error(t('postdetail.fetch_failed'));
             }
@@ -199,7 +211,7 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
                     if (ancestorsContainerEl) {
                         ancestorsContainerEl.replaceWith(rendered.container);
                     } else if (mainPostEl) {
-                        contentDiv.insertBefore(rendered.container, mainPostEl);
+                        staging.insertBefore(rendered.container, mainPostEl);
                     }
                     ancestorsContainerEl = rendered.container;
                     immediateParentEl = rendered.parentEl;
@@ -276,7 +288,7 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
         });
         tabBar.appendChild(modeButton);
         tabBar.appendChild(quotesButton);
-        contentDiv.appendChild(tabBar);
+        staging.appendChild(tabBar);
 
         // ヘッダーは、並び替えが意味を持つ返信数があり、引用があるときだけ出す。
         // 引用数が分かるまでは引用ボタンとヘッダー行を出さない。
@@ -375,10 +387,10 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
 
         const listContainer = document.createElement('div');
         listContainer.className = 'nui-list';
-        contentDiv.appendChild(listContainer);
+        staging.appendChild(listContainer);
         const trigger = document.createElement('div');
         trigger.className = 'load-more-trigger nui-help-text';
-        contentDiv.appendChild(trigger);
+        staging.appendChild(trigger);
 
         const LIST_PER_PAGE = 20;
         const freshListState = () => ({
@@ -637,7 +649,7 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             }
             updateTriggerText();
             syncTabBarReplyCount();
-            if (listState.repliesHasMore || listState.relatedHasMore) {
+            if (swapped && (listState.repliesHasMore || listState.relatedHasMore)) {
                 requestAnimationFrame(() => {
                     if (generation !== listGeneration || isLoadingList) return;
                     const rect = trigger.getBoundingClientRect();
@@ -663,7 +675,7 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
 
         const listObserver = createViewportObserver(
             (entries) => {
-                if (entries[0].isIntersecting) {
+                if (swapped && entries[0].isIntersecting) {
                     void loadMoreList();
                 }
             },
@@ -859,6 +871,7 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
         const handleLiveReplyEvent = (event) => {
             liveReplyQueue = liveReplyQueue.then(() => insertLiveReply(event)).catch(() => {});
         };
+        if (!isCurrent()) return;
         activePostReplyHandler = handleLiveReplyEvent;
         onScreenCleanup(() => {
             if (activePostReplyHandler === handleLiveReplyEvent) activePostReplyHandler = null;
@@ -1110,27 +1123,41 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
         const restoreTargetY = hasSavedScroll ? savedDetailY : 0;
 
         await loadMoreList();
+        if (!isCurrent()) return;
+        // 復元位置まで届く分は、差し替え前に読み切る。
+        // 切り離した容器の高さで判定し、表示後に押し出されないようにする。
         while (
             (listState.repliesHasMore || listState.relatedHasMore) &&
-            document.documentElement.scrollHeight < restoreTargetY + window.innerHeight
+            staging.scrollHeight < restoreTargetY + window.innerHeight
         ) {
             await loadMoreList();
+            if (!isCurrent()) return;
         }
 
-        // ── スクロール位置の初期設定 ─────────────────────────────────────
+        // 組み立てた詳細を一度に差し替え、同じ処理の中でスクロール位置も合わせる。
+        // 差し替えと位置合わせの間に描画が挟まると、位置が跳ねて見える。
+        contentDiv.replaceChildren(...staging.childNodes);
+        swapped = true;
+        listObserver.observe(trigger);
+        finalizePostSizes(contentDiv);
+        const replyContainerEl = contentDiv.querySelector('.post-form-container-detail');
+        if (replyContainerEl) {
+            updatePostToolsOverflow(replyContainerEl);
+            const replyEditorEl = replyContainerEl.querySelector('#post-content');
+            if (replyEditorEl) autoResizeMarkdownEditor(replyEditorEl);
+        }
         // 過去のスクロール復元位置がない場合、返信の親の頭が画面上側に来るように位置を合わせる
         if (!hasSavedScroll && immediateParentEl) {
-            requestAnimationFrame(() => {
-                const headerEl = DOM.pageHeader;
-                const headerOffset = headerEl ? headerEl.offsetHeight : 60;
-                const rect = immediateParentEl.getBoundingClientRect();
-                const targetTop = window.scrollY + rect.top - headerOffset;
-                if (targetTop > 0) {
-                    scrollWindowTo(Math.max(0, targetTop));
-                }
-            });
+            const headerEl = DOM.pageHeader;
+            const headerOffset = headerEl ? headerEl.offsetHeight : 60;
+            const rect = immediateParentEl.getBoundingClientRect();
+            const targetTop = window.scrollY + rect.top - headerOffset;
+            if (targetTop > 0) {
+                scrollWindowTo(Math.max(0, targetTop));
+            }
         }
     } catch (e) {
+        if (!isCurrent()) return;
         console.error('ポスト詳細表示エラー:', e);
         contentDiv.innerHTML = `<p class="error-message nui-empty-text">${t('pagination.post_load_failed')}</p>`;
     } finally {
