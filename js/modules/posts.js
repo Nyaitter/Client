@@ -222,7 +222,8 @@ export function setActionCount(span, value) {
     if (Number.isFinite(num)) {
         const count = Math.max(0, num);
         span.setAttribute('data-count', count);
-        span.textContent = count > 0 ? formatActionCount(count) : '';
+        if (count > 0) span.textContent = formatActionCount(count);
+        else if (span.firstChild) span.textContent = '';
     } else {
         span.removeAttribute('data-count');
         span.textContent = value == null ? '' : String(value);
@@ -676,8 +677,8 @@ function clonePostSkeleton() {
     const starLabel = t('nav.stars');
     const repostLabel = t('post.repost');
     const impressionLabel = t('post.average_engagement');
-    const key = [menuLabel, replyLabel, likeLabel, starLabel, repostLabel, impressionLabel].join('\n');
-    if (!postSkeleton || postSkeletonKey !== key) {
+    const key = [menuLabel, replyLabel, likeLabel, starLabel, repostLabel, impressionLabel];
+    if (!postSkeleton || key.some((label, index) => postSkeletonKey[index] !== label)) {
         const action = (className, label, title) =>
             `<span class="post-action"><button class="${className} nui-button-secondary"${title ? ` title="${escapeHTML(title)}"` : ''} aria-label="${escapeHTML(label)}"></button><span class="post-action-count"></span></span>`;
         const holder = document.createElement('template');
@@ -849,11 +850,11 @@ export async function renderPost(post, author, options = {}) {
     postEl._displayAuthor = displayAuthor;
 
     const userIconLink = postEl.children[0];
-    userIconLink.href = `#profile/${displayAuthor.id}`;
+    userIconLink.setAttribute('href', `#profile/${displayAuthor.id}`);
     const userIcon = userIconLink.children[0];
-    userIcon.src = getUserIconUrl(displayAuthor);
+    userIcon.setAttribute('src', getUserIconUrl(displayAuthor));
     registerRankAvatar(userIcon, displayAuthor);
-    userIcon.alt = `${displayAuthor.name}'s icon`;
+    userIcon.setAttribute('alt', `${displayAuthor.name}'s icon`);
 
     const postMain = postEl.children[1];
     const postHeader = postMain.children[0];
@@ -892,9 +893,14 @@ export async function renderPost(post, author, options = {}) {
 
     const authorBlock = postHeader.children[0];
     const authorLink = authorBlock.children[0];
-    authorLink.href = `#profile/${displayAuthor.id}`;
+    authorLink.setAttribute('href', `#profile/${displayAuthor.id}`);
     const authorName = authorLink.children[0];
-    authorName.innerHTML = getEmoji(escapeHTML(displayAuthor.name || t('dm.unknown_name')));
+    const authorNameHtml = getEmoji(escapeHTML(displayAuthor.name || t('dm.unknown_name')));
+    if (authorNameHtml.includes('<') || authorNameHtml.includes('&')) {
+        authorName.innerHTML = authorNameHtml;
+    } else {
+        authorName.textContent = authorNameHtml;
+    }
 
     if (displayAuthor.admin) {
         const adminBadge = document.createElement('img');
@@ -4469,17 +4475,17 @@ export function openReplyControlModal(...args) {
     );
 }
 
-export async function renderCommunityNoteCard(...args) {
+export function renderCommunityNoteCard(...args) {
     // ノートを非表示にしている場合はモジュール自体を読み込まない。
-    if (getCurrentUser()?.settings?.show_community_notes === false) return;
-    let module;
-    try {
-        module = await loadPostActions();
-    } catch (error) {
-        console.error('renderCommunityNoteCard error:', error);
-        return;
-    }
-    return module.renderCommunityNoteCard(...args);
+    if (getCurrentUser()?.settings?.show_community_notes === false) return undefined;
+    if (postActionsModule) return postActionsModule.renderCommunityNoteCard(...args);
+    return loadPostActions().then(
+        (module) => module.renderCommunityNoteCard(...args),
+        (error) => {
+            console.error('renderCommunityNoteCard error:', error);
+            return undefined;
+        },
+    );
 }
 
 export function openCommunityNoteModal(...args) {

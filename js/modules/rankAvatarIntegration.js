@@ -11,6 +11,8 @@ const users = new Map();
 // 同期が要る画像だけを集める。配置の変化では表示中のものだけを同期し、
 // 画面外のものは表示領域へ入ったときに同期する。
 const dirtyImages = new Set();
+// ユーザーごとに最後に適用したランク。同じ値の再適用で表示中の全画像を走査しない。
+const appliedRankSignatures = new Map();
 const visibleImages = new Set();
 let layoutDirty = false;
 let started = false;
@@ -40,6 +42,10 @@ function ranksOf(source) {
 
 function publicRanks(user) {
     return ranksOf(publicRankSource(user));
+}
+
+function rankSignature(ranks) {
+    return RANK_TYPES.map(type => ranks?.[type] ?? '').join('\n');
 }
 
 function ranksFromImage(image) {
@@ -75,6 +81,7 @@ function syncImage(image, record) {
         old?.delete(image);
         if (!old?.size) users.delete(record.userId);
         record.userId = id;
+        appliedRankSignatures.delete(id);
         if (!users.has(id)) users.set(id, new Set());
         users.get(id).add(image);
     }
@@ -158,8 +165,11 @@ function discover(root) {
         if (image.closest('.profile-morph-anchor')) return;
         const id = userId(image.dataset.rankUserId);
         const cached = getAllUsersCache().get(id);
-        if (image.getAttribute('data-rank-avatar') === 'pending' && publicRankSource(cached)) {
-            writeRanks(image, publicRanks(cached));
+        if (image.getAttribute('data-rank-avatar') === 'pending') {
+            appliedRankSignatures.delete(id);
+            if (publicRankSource(cached)) {
+                writeRanks(image, publicRanks(cached));
+            }
         }
         const record = { handle: null, signature: null, visible: !intersections, userId: id, unsubscribe: null, presenceFor: null };
         records.set(image, record);
@@ -261,14 +271,17 @@ function start() {
 export function syncRankAvatarSession({ resetPreference = false } = {}) {
     start();
     const nextId = userId(getCurrentUser()?.id);
-    if (nextId !== viewerId || resetPreference) {
+    const viewerChanged = nextId !== viewerId || resetPreference;
+    if (viewerChanged) {
         viewerId = nextId;
         preference = undefined;
     }
-    if (started) {
-        layoutDirty = true;
-        flush();
-    }
+    if (!started) return;
+    layoutDirty = true;
+    // 同じ利用者のままの再同期は次の描画にまとめる。ポストごとの著者登録で
+    // 表示中の全画像を同期し直さない。
+    if (viewerChanged) flush();
+    else schedule();
 }
 
 export function updateRankAvatarUser(user) {
@@ -276,6 +289,9 @@ export function updateRankAvatarUser(user) {
     if (!id || !Object.hasOwn(user, 'display_ranks')) return;
     const images = users.get(id);
     if (!images || images.size === 0) return;
+    const signature = rankSignature(user.display_ranks);
+    if (appliedRankSignatures.get(id) === signature) return;
+    appliedRankSignatures.set(id, signature);
     const ranks = ranksOf(user);
     let changed = false;
     for (const image of images) {
@@ -322,7 +338,12 @@ export function registerRankAvatar(image, user) {
     }
     image.setAttribute('data-rank-user-id', id);
     const source = publicRankSource(user);
-    writeRanks(image, ranksOf(source), Boolean(source));
+    const ranks = ranksOf(source);
+    // 未解決の画像や適用済みと違うランクの画像がある間は、次回の更新で全画像へ適用する。
+    if (!source || appliedRankSignatures.get(id) !== rankSignature(ranks)) {
+        appliedRankSignatures.delete(id);
+    }
+    writeRanks(image, ranks, Boolean(source));
     if (image.isConnected) {
         discover(image);
         schedule();

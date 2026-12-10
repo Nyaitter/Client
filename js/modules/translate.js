@@ -79,11 +79,17 @@ export function whenVisible(element, callback) {
                 visibilityObserver.unobserve(entry.target);
                 const waiter = visibilityWaiters.get(entry.target);
                 visibilityWaiters.delete(entry.target);
-                if (waiter) waiter.callback();
+                if (waiter) {
+                    for (const callback of waiter.callbacks) callback();
+                }
             }
-        }, { rootMargin: '200px 0px' });
+        }, { rootMargin: '200px' });
     }
-    if (visibilityWaiters.has(element)) return;
+    const existingWaiter = visibilityWaiters.get(element);
+    if (existingWaiter) {
+        existingWaiter.callbacks.push(callback);
+        return;
+    }
     // 画面から外れたまま戻らない要素の控えを残し続けない。
     // 構築直後で未挿入の要素を消さないよう、古いものだけを対象にする。
     // 控えが多い間は登録のたびに全件を走査しない。件数が増えたときか、
@@ -100,7 +106,7 @@ export function whenVisible(element, callback) {
         }
         visibilityCleanupAtSize = Math.max(300, visibilityWaiters.size + 300);
     }
-    visibilityWaiters.set(element, { callback, registeredAt: Date.now() });
+    visibilityWaiters.set(element, { callbacks: [callback], registeredAt: Date.now() });
     visibilityObserver.observe(element);
 }
 

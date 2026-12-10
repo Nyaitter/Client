@@ -12,6 +12,7 @@ import {
     getDisplayedPostElementsByAuthor,
 } from './cache.js';
 import { router } from '../router.js';
+import { whenVisible } from './translate.js';
 import {
     escapeHTML,
     copyTextToClipboard,
@@ -414,10 +415,7 @@ export function openReplyControlModal(post, onUpdated = null) {
 const communityNoteCache = new Map();
 const communityNoteRequests = new Map();
 const COMMUNITY_NOTE_CACHE_TTL_MS = 60_000;
-const communityNoteLazyPending = new Map();
-let communityNoteLazyObserver = null;
-let communityNoteCleanupAtSize = 300;
-let communityNoteCleanupAtTime = 0;
+const communityNoteLazyPending = new WeakMap();
 
 // コミュニティノートの理由タグは全画面で共通のマスタデータなので、
 // モジュール内で一度だけ取得して使い回す。
@@ -491,36 +489,13 @@ function fetchCommunityNotes(postId, { force = false } = {}) {
 
 function deferCommunityNoteCard(post, postBody, postId) {
     if (postBody.querySelector?.('.community-note-card')) return;
-    const pending = communityNoteLazyPending.get(postBody);
-    if (pending && pending.postId === postId) return;
-    // 画面から外れたまま戻らない要素の控えを残し続けない。
-    // 控えが多い間は登録のたびに全件を走査しない。件数が増えたときか、
-    // 前回の掃除から時間が経ったときだけ掃除する。
-    if (communityNoteLazyPending.size >= communityNoteCleanupAtSize
-        || (communityNoteLazyPending.size >= 300 && Date.now() - communityNoteCleanupAtTime > 30000)) {
-        const now = Date.now();
-        communityNoteCleanupAtTime = now;
-        for (const [target, item] of communityNoteLazyPending) {
-            if (!target.isConnected && now - item.registeredAt > 30000) {
-                communityNoteLazyPending.delete(target);
-                communityNoteLazyObserver?.unobserve(target);
-            }
-        }
-        communityNoteCleanupAtSize = Math.max(300, communityNoteLazyPending.size + 300);
-    }
-    communityNoteLazyPending.set(postBody, { post, postId, registeredAt: Date.now() });
-    if (!communityNoteLazyObserver) {
-        communityNoteLazyObserver = new IntersectionObserver((entries) => {
-            for (const entry of entries) {
-                if (!entry.isIntersecting) continue;
-                const item = communityNoteLazyPending.get(entry.target);
-                communityNoteLazyPending.delete(entry.target);
-                communityNoteLazyObserver.unobserve(entry.target);
-                if (item) void renderCommunityNoteCard(item.post, entry.target, { immediate: true });
-            }
-        }, { rootMargin: '200px' });
-    }
-    communityNoteLazyObserver.observe(postBody);
+    if (communityNoteLazyPending.get(postBody) === postId) return;
+    communityNoteLazyPending.set(postBody, postId);
+    whenVisible(postBody, () => {
+        if (communityNoteLazyPending.get(postBody) !== postId) return;
+        communityNoteLazyPending.delete(postBody);
+        void renderCommunityNoteCard(post, postBody, { immediate: true });
+    });
 }
 
 export async function renderCommunityNoteCard(post, postBody, { immediate = false, force = false } = {}) {
