@@ -598,7 +598,7 @@
 }
 
 #post-detail-content .post.thread-line-down {
-    border-bottom-color: transparent;
+    border-bottom: none;
 }
 
 #post-detail-content .post.thread-line-up::before,
@@ -613,12 +613,12 @@
 
 #post-detail-content .post.thread-line-up::before {
     top: 0;
-    height: calc(1rem - 0.25rem);
+    height: 1rem;
 }
 
 #post-detail-content .post.thread-line-down::after {
-    top: calc(1rem + 48px + 0.25rem);
-    bottom: -1px;
+    top: calc(1rem + 48px);
+    bottom: 0;
 }
 
 /* 注目ポストはヘッダー行の下から本文を全幅にする */
@@ -626,6 +626,7 @@
     display: grid;
     grid-template-columns: 48px minmax(0, 1fr);
     column-gap: 0.5rem;
+    row-gap: 0;
 }
 
 #post-detail-content .post-detail-main > .user-icon-link {
@@ -657,7 +658,7 @@
 #post-detail-content .post-detail-main .post-content {
     font-size: 1.15rem;
     line-height: 1.55;
-    margin-top: 0.75rem;
+    margin-top: 0.5rem;
 }
 
 #post-detail-content .post-detail-main .post-actions {
@@ -690,7 +691,7 @@
     position: absolute;
     left: calc(1rem + 23px);
     top: 0;
-    bottom: -1px;
+    bottom: 0;
     width: 2px;
     background: var(--nui-border-strong, var(--border-color));
     pointer-events: none;
@@ -1851,7 +1852,7 @@
 [data-nyaitter-ui='nui'] .thread-show-more-btn.nui-button-secondary {
     justify-content: flex-start;
     min-height: 0;
-    padding: 0.65rem 1rem;
+    padding: 0.65rem 1rem 0.65rem calc(1rem + 48px + 0.5rem);
     border: 0;
     border-bottom: 1px solid var(--border-color);
     border-radius: 0;
