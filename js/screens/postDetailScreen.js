@@ -509,9 +509,9 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             directEl?.classList.toggle('thread-line-down', nodes.length > 0);
             nodes.forEach((node, index) => {
                 const postEl = node.querySelector(':scope > .post') || node;
-                postEl.classList.toggle('thread-line-down', index < nodes.length - 1);
+                postEl.classList.toggle('thread-line-down', index < nodes.length - 1 || Boolean(branch.showMoreBtn));
             });
-            branch.showMoreBtn?.classList.toggle('thread-line-through', nodes.length > 1);
+            branch.showMoreBtn?.classList.toggle('thread-line-through', nodes.length > 0);
         }
 
         async function appendReplyBranch(directReply, generation) {
