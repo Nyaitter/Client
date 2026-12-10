@@ -109,6 +109,7 @@ function setupLoginModal() {
   let telegramPendingAuth = null;
   let devicePollGeneration = 0;
   let scratchCode = '';
+  let scratchCodeRequestSeq = 0;
   let currentAttenId = '';
   let activeApprovalWait = null;
   let loginModalReturnFocus = null;
@@ -648,6 +649,7 @@ function setupLoginModal() {
   }
 
   function hideAllPanels() {
+    scratchCodeRequestSeq += 1;
     stopDeviceLoginPolling();
     authProviderSelect?.classList.add('hidden');
     authScratchPanel?.classList.add('hidden');
@@ -712,7 +714,7 @@ function setupLoginModal() {
     authDevicePanel?.classList.add('hidden');
 
     authStep2?.classList.add('hidden');
-    authStep1?.classList.remove('hidden');
+    authStep1?.classList.add('hidden');
     authEmailStep3?.classList.add('hidden');
     authEmailStep2?.classList.add('hidden');
     authEmailStep1?.classList.remove('hidden');
@@ -741,8 +743,9 @@ function setupLoginModal() {
     if (name === 'scratch') {
       if (loginTitle) loginTitle.textContent = lt('login.title.scratch');
       authScratchPanel?.classList.remove('hidden');
-      authStep1?.classList.remove('hidden');
+      authStep1?.classList.add('hidden');
       authStep2?.classList.add('hidden');
+      void requestScratchCode();
     } else if (name === 'email') {
       if (loginTitle) loginTitle.textContent = lt('login.title.email');
       authEmailPanel?.classList.remove('hidden');
@@ -1037,9 +1040,21 @@ function setupLoginModal() {
   }
 
   // --- Scratch Flow Handlers ---
-  getCodeBtn?.addEventListener('click', async () => {
-    showLoading(true);
+  async function requestScratchCode() {
+    const seq = ++scratchCodeRequestSeq;
     hideMessages();
+    authStep1?.classList.add('hidden');
+    authStep2?.classList.add('hidden');
+
+    if (turnstileEnabled && !isTurnstileResolved()) {
+      resetTurnstile();
+      showTurnstileInline(authScratchPanel, () => {
+        if (seq === scratchCodeRequestSeq) void requestScratchCode();
+      });
+      return;
+    }
+
+    showLoading(true);
     try {
       let data;
       if (loginModalMode === 'link') {
@@ -1056,16 +1071,23 @@ function setupLoginModal() {
         data = initRes.data;
       }
 
+      if (seq !== scratchCodeRequestSeq) return;
       scratchCode = data.code || '';
       if (verificationCodeElem) verificationCodeElem.textContent = scratchCode;
       if (projLink && data.projectUrl) projLink.href = data.projectUrl;
       authStep1?.classList.add('hidden');
       authStep2?.classList.remove('hidden');
     } catch (error) {
+      if (seq !== scratchCodeRequestSeq) return;
+      authStep1?.classList.remove('hidden');
       showError(error.message);
     } finally {
-      showLoading(false);
+      if (seq === scratchCodeRequestSeq) showLoading(false);
     }
+  }
+
+  getCodeBtn?.addEventListener('click', () => {
+    void requestScratchCode();
   });
 
   verificationCodeElem?.addEventListener('click', () => {

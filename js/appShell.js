@@ -139,7 +139,7 @@ export function renderAppShellHTML() {
 
                 <!-- Scratch Flow -->
                 <div id="auth-scratch-panel" class="hidden">
-                    <div id="auth-step1">
+                    <div id="auth-step1" class="hidden">
                         <p id="login-instruction" class="settings-help-text nui-help-text">${t('login.scratch.instruction')}</p>
                         <button type="button" id="get-code-btn" class="settings-primary-button login-auth-action nui-button">${t('login.scratch.get_code')}</button>
                     </div>
