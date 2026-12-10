@@ -46,11 +46,11 @@ import { getEmoji } from '../modules/format.js';
 import { renderNyarkDown } from '../modules/nyarkdown.js';
 import {
     loadPostsWithPagination,
-    loadUsersWithPagination,
     bindPaginationOptionsToRoute,
     isActivePaginationLoader,
     incrementRouterGeneration,
 } from '../modules/pagination.js';
+import { loadUsersWithPagination } from '../modules/userPagination.js';
 import {
     getScrollRouteKey,
     saveScrollPosition,
