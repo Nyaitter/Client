@@ -32,10 +32,14 @@ function publicRankSource(user) {
     return cached && Object.hasOwn(cached, 'display_ranks') ? cached : null;
 }
 
-function publicRanks(user) {
-    const value = publicRankSource(user)?.display_ranks;
+function ranksOf(source) {
+    const value = source?.display_ranks;
     if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
     return Object.fromEntries(RANK_TYPES.filter(type => getRankAppearance(type, value[type])).map(type => [type, value[type]]));
+}
+
+function publicRanks(user) {
+    return ranksOf(publicRankSource(user));
 }
 
 function ranksFromImage(image) {
@@ -270,25 +274,44 @@ export function syncRankAvatarSession({ resetPreference = false } = {}) {
 export function updateRankAvatarUser(user) {
     const id = userId(user?.id);
     if (!id || !Object.hasOwn(user, 'display_ranks')) return;
-    const ranks = publicRanks(user);
-    for (const image of users.get(id) || []) {
-        writeRanks(image, ranks);
-        dirtyImages.add(image);
+    const images = users.get(id);
+    if (!images || images.size === 0) return;
+    const ranks = ranksOf(user);
+    let changed = false;
+    for (const image of images) {
+        // 表示が変わらない画像は同期し直さない。
+        if (writeRanks(image, ranks)) {
+            dirtyImages.add(image);
+            changed = true;
+        }
     }
-    schedule();
+    if (changed) schedule();
 }
 
 function writeRanks(image, ranks, resolved = true) {
     const status = resolved ? '' : 'pending';
-    if (image.getAttribute('data-rank-avatar') !== status) image.setAttribute('data-rank-avatar', status);
+    let changed = false;
+    if (image.getAttribute('data-rank-avatar') !== status) {
+        image.setAttribute('data-rank-avatar', status);
+        changed = true;
+    }
     for (const type of RANK_TYPES) {
         const value = ranks[type];
         const attribute = `data-rank-${type}`;
+        const current = image.getAttribute(attribute);
         if (value === undefined) {
-            if (image.hasAttribute(attribute)) image.removeAttribute(attribute);
-        } else if (image.getAttribute(attribute) !== String(value)) image.setAttribute(attribute, String(value));
+            if (current !== null) {
+                image.removeAttribute(attribute);
+                changed = true;
+            }
+        } else if (current !== String(value)) {
+            image.setAttribute(attribute, String(value));
+            changed = true;
+        }
     }
+    return changed;
 }
+
 
 export function registerRankAvatar(image, user) {
     start();
@@ -297,8 +320,9 @@ export function registerRankAvatar(image, user) {
         image.removeAttribute('data-rank-avatar');
         return;
     }
-    image.dataset.rankUserId = String(id);
-    writeRanks(image, publicRanks(user), Boolean(publicRankSource(user)));
+    image.setAttribute('data-rank-user-id', id);
+    const source = publicRankSource(user);
+    writeRanks(image, ranksOf(source), Boolean(source));
     if (image.isConnected) {
         discover(image);
         schedule();
@@ -309,6 +333,7 @@ export function rankAvatarAttributes(user) {
     start();
     const id = userId(user?.id ?? user?.user_id);
     if (!id) return '';
-    const ranks = publicRanks(user);
-    return `data-rank-avatar="${publicRankSource(user) ? '' : 'pending'}" data-rank-user-id="${id}" ${Object.entries(ranks).map(([type, rank]) => `data-rank-${type}="${rank}"`).join(' ')}`;
+    const source = publicRankSource(user);
+    const ranks = ranksOf(source);
+    return `data-rank-avatar="${source ? '' : 'pending'}" data-rank-user-id="${id}" ${Object.entries(ranks).map(([type, rank]) => `data-rank-${type}="${rank}"`).join(' ')}`;
 }

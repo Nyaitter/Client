@@ -237,7 +237,7 @@ addHubEmojiResolvedListener(() => {
 // 開始時に画面全体を走査するので、既に表示済みの分も対象になる。
 let svgEmojiStarted = false;
 function ensureSvgEmoji(html) {
-    if (svgEmojiStarted || !html) return;
+    if (svgEmojiStarted || !html || !html.includes('emoji')) return;
     if (!html.includes('nyaitter-emoji') && !html.includes('data-svg-emoji')) return;
     svgEmojiStarted = true;
     void import('./svgEmoji.js').catch(() => { svgEmojiStarted = false; });
