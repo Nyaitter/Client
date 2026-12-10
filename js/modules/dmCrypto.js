@@ -66,6 +66,15 @@ export async function dmE2EGenerateKeyPair() {
 
 const DM_E2E_KEY_STORAGE_PREFIX = 'nyaitter_dm_e2e_key_';
 const memoryKeyPairs = new Map();
+const MAX_PUBLIC_KEY_CACHE = 500;
+
+// 落ちたキーは dmE2EGetPublicKeys が取り直す。
+function setPublicKeyCache(cache, userId, key) {
+    cache.set(userId, key);
+    while (cache.size > MAX_PUBLIC_KEY_CACHE) {
+        cache.delete(cache.keys().next().value);
+    }
+}
 
 export async function dmE2ELoadStoredKey(userId) {
     if (!supportsDmE2E()) return null;
@@ -98,7 +107,7 @@ export async function dmE2EEnsureKeyPairRegistered(userId) {
         const pubKeyBase64url = await dmE2EExportPublicKey(keyPair.publicKey);
         await globalThis.NyaitterClientInstance.dm.setKey(pubKeyBase64url);
         registeredUsers.add(userId);
-        getDmE2EPublicKeyCache().set(userId, keyPair.publicKey);
+        setPublicKeyCache(getDmE2EPublicKeyCache(), userId, keyPair.publicKey);
     } catch (_) {}
     return keyPair;
 }
@@ -106,6 +115,7 @@ export async function dmE2EEnsureKeyPairRegistered(userId) {
 export async function dmE2EGetPublicKeys(memberUserIds) {
     const cache = getDmE2EPublicKeyCache();
     const missingIds = memberUserIds.filter((id) => !cache.has(id));
+    const fetched = new Map();
 
     if (missingIds.length > 0) {
         try {
@@ -113,16 +123,16 @@ export async function dmE2EGetPublicKeys(memberUserIds) {
             if (data?.keys && typeof data.keys === 'object') {
                 for (const [userIdStr, pubKeyBase64url] of Object.entries(data.keys)) {
                     const uid = Number(userIdStr);
+                    let key = null;
                     if (pubKeyBase64url) {
                         try {
-                            const cryptoKey = await dmE2EImportPublicKey(pubKeyBase64url);
-                            cache.set(uid, cryptoKey);
+                            key = await dmE2EImportPublicKey(pubKeyBase64url);
                         } catch (_) {
-                            cache.set(uid, null);
+                            key = null;
                         }
-                    } else {
-                        cache.set(uid, null);
                     }
+                    fetched.set(uid, key);
+                    setPublicKeyCache(cache, uid, key);
                 }
             }
         } catch (_) {}
@@ -130,7 +140,7 @@ export async function dmE2EGetPublicKeys(memberUserIds) {
 
     const result = new Map();
     for (const uid of memberUserIds) {
-        result.set(uid, cache.get(uid) || null);
+        result.set(uid, fetched.has(uid) ? fetched.get(uid) : (cache.get(uid) || null));
     }
     return result;
 }

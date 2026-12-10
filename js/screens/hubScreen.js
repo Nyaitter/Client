@@ -14,6 +14,7 @@ import {
     copyTextToClipboard,
 } from '../utils/helpers.js';
 import {
+    ensureAdvancedThemeStyles,
     importAdvancedThemeData,
     loadAdvancedThemeBody,
     loadAdvancedThemeIndex,
@@ -1265,6 +1266,7 @@ async function downloadHubPackage(set) {
 }
 
 export async function showHubScreen(params = {}, showScreenFn = null) {
+    ensureAdvancedThemeStyles();
     DOM.pageHeaderMain.innerHTML = '';
     showScreenCompat('hub-screen', showScreenFn);
     getActiveScreenContext()?.addCleanup(destroyHubSortController);

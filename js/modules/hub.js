@@ -37,6 +37,7 @@ function client() {
 
 const HUB_SET_ID_PATTERN = /^[A-Za-z0-9_-]{1,40}$/;
 const MAX_EMOJI_SETS_CACHE = 300;
+const MAX_THEMES_CACHE = 300;
 const MAX_MISSING_EMOJI_SET_IDS = 1000;
 const requestedEmojiSetIds = new Set();
 const missingEmojiSetIds = new Set();
@@ -195,6 +196,12 @@ export function mergeHubEmojiSets(sets) {
     rebuildEmojiRegistry();
 }
 
+function trimThemesCache() {
+    if (themesCache && themesCache.length > MAX_THEMES_CACHE) {
+        themesCache.splice(0, themesCache.length - MAX_THEMES_CACHE);
+    }
+}
+
 export function mergeHubThemes(themes) {
     if (!Array.isArray(themes) || themes.length === 0) return;
     if (!themesCache) themesCache = [];
@@ -203,6 +210,7 @@ export function mergeHubThemes(themes) {
         if (index >= 0) themesCache[index] = theme;
         else themesCache.push(theme);
     }
+    trimThemesCache();
 }
 
 export async function toggleHubEmojiSetLike(setId) {
@@ -257,6 +265,7 @@ export async function createHubTheme(payload) {
     const data = await client().request('POST', '/hub/themes', { body: payload });
     if (data?.theme) {
         themesCache = [...(themesCache || []), data.theme];
+        trimThemesCache();
     }
     return data?.theme || null;
 }

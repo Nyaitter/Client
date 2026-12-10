@@ -21,7 +21,6 @@
         'css/social.css',
         'css/callFeature.css',
         'css/settings.css',
-        'css/advancedTheme.css',
         'css/misc.css',
         'css/adaptive.css',
         'css/rankAvatar.css',
@@ -449,6 +448,7 @@
         // SDK と依存しない読み込みは並行して始める。
         const uiReady = loadNyaitterUi();
         const nyarkdownCssReady = loadNyarkdownCss();
+        // login.js は並行して読み込み、main の起動は待たない。
         const loginReady = loadScript('./login.js');
         loginReady.catch(() => {});
         return loadNyaitterJs()
@@ -459,7 +459,7 @@
                 });
                 globalThis.NyaitterClientInstance = client;
             })
-            .then(() => Promise.all([uiReady, nyarkdownCssReady, loginReady]))
+            .then(() => Promise.all([uiReady, nyarkdownCssReady]))
             .then(() => import('./js/main.js'));
     }
 

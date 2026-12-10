@@ -430,7 +430,7 @@
     .call-footer-devices { order: 1; }
     .call-tools { order: 2; }
     .call-footer-utility { order: 3; }
-    .call-footer-actions { order: 4; flex: 1 1 100%; justify-content: center; }
+    .call-footer-actions { order: 4; flex: 1 1 100%; flex-wrap: wrap; justify-content: center; }
     .call-footer-devices .call-device-toggle { width: 48px; min-height: 48px; }
     .call-tool-button { min-height: 48px; padding: 0 12px; }
     .call-tool-button[data-call-action="transcribe"], .call-tool-button[data-call-action="manage-stage"], .call-tool-button[data-call-action="settings"] { width: 48px; padding: 0; }
@@ -522,6 +522,12 @@ body[data-active-screen='call-screen'] #right-sidebar {
 @media (max-width: 544px) {
     body[data-active-screen='call-screen'] #left-nav {
         display: none;
+    }
+
+    /* The bottom bar is hidden here, so the clearance kept for it under the
+       container would push the full-height call screen past the viewport. */
+    body[data-active-screen='call-screen'] .app-container {
+        padding-bottom: 0;
     }
 }
 
