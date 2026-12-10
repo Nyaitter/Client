@@ -1482,7 +1482,7 @@
   "pwa.settings_fetch_failed": "Failed to load notification settings.",
   "pwa.action_retry": "Try again",
   "pwa.unsubscribe_failed": "Failed to unsubscribe in the browser.",
-  "pwa.update_failed": "Failed to update notification settings: {error}",
+  "pwa.update_failed": "Failed to update notification settings.",
   "dmscreen.send_title": "Send (Ctrl+Enter)",
   "dmscreen.content_too_long": "DM content must be 2000 characters or fewer.",
   "dmscreen.load_failed_retry": "Failed to load (retry)",

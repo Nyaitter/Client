@@ -1482,7 +1482,7 @@
   "pwa.settings_fetch_failed": "通知設定を取得できませんでした。",
   "pwa.action_retry": "もう一度試す",
   "pwa.unsubscribe_failed": "ブラウザ側の購読解除に失敗しました。",
-  "pwa.update_failed": "通知設定を更新できませんでした: {error}",
+  "pwa.update_failed": "通知設定を更新できませんでした。",
   "dmscreen.send_title": "送信 (Ctrl+Enter)",
   "dmscreen.content_too_long": "DMの内容は2000文字以下にしてください。",
   "dmscreen.load_failed_retry": "読み込みに失敗しました (再試行)",

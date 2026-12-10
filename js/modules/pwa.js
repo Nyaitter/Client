@@ -188,7 +188,7 @@ export async function togglePushSubscription() {
     } catch (error) {
         console.error('Failed to toggle push notifications:', error);
         setPushSettingsUi({
-            status: t('pwa.update_failed', { error: error.message || t('post.unknown_error') }),
+            status: t('pwa.update_failed'),
             actionLabel: t('pwa.action_retry'),
             actionDisabled: false,
         });
