@@ -190,6 +190,25 @@ let indexKey = null;
 let activeThemeState = null;
 let sessionLoadPromise = null;
 const themeBodyCache = new Map();
+const MAX_THEME_BODY_CACHE = 50;
+
+function setThemeBodyCache(id, theme) {
+    themeBodyCache.set(id, theme);
+    while (themeBodyCache.size > MAX_THEME_BODY_CACHE) {
+        themeBodyCache.delete(themeBodyCache.keys().next().value);
+    }
+}
+
+// 高度なテーマの画面でのみ使うスタイルは、必要になった時点で読み込む。
+export function ensureAdvancedThemeStyles() {
+    if (typeof document === 'undefined') return;
+    if (document.querySelector('link[data-advanced-theme-styles]')) return;
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = new URL('../../css/advancedTheme.css', import.meta.url).href;
+    link.setAttribute('data-advanced-theme-styles', '');
+    document.head.appendChild(link);
+}
 
 async function listStorageFiles() {
     const files = [];
@@ -318,7 +337,7 @@ export async function loadAdvancedThemeBody(id) {
     const parsed = JSON.parse(await readStorageText(entry.key));
     const validated = validateAdvancedThemeData(parsed);
     const theme = { id, title: validated.title || entry.title, rules: validated.rules };
-    themeBodyCache.set(id, theme);
+    setThemeBodyCache(id, theme);
     return theme;
 }
 
@@ -337,7 +356,7 @@ export async function saveAdvancedTheme({ id = null, title, rules }) {
         await replaceStorageFile(entry.key, themeFileName(id), JSON.stringify(body, null, 2));
         entry.title = themeTitle;
         entry.updated_at = now;
-        themeBodyCache.set(id, { id, title: themeTitle, rules: body.rules });
+        setThemeBodyCache(id, { id, title: themeTitle, rules: body.rules });
         await persistIndex();
         if (index.activeId === id) {
             activeThemeState = { id, title: themeTitle, rules: body.rules };
@@ -350,7 +369,7 @@ export async function saveAdvancedTheme({ id = null, title, rules }) {
     const key = await createStorageFile(themeFileName(themeId), JSON.stringify(body, null, 2));
     const entry = { id: themeId, title: themeTitle, created_at: now, updated_at: now, key };
     index.themes.push(entry);
-    themeBodyCache.set(themeId, { id: themeId, title: themeTitle, rules: body.rules });
+    setThemeBodyCache(themeId, { id: themeId, title: themeTitle, rules: body.rules });
     await persistIndex();
     notifyAdvancedThemesChanged();
     return entry;
@@ -464,6 +483,7 @@ function downloadNyth(entry, theme) {
 }
 
 function openEditor(options) {
+    ensureAdvancedThemeStyles();
     import('./advancedThemeEditor.js')
         .then(({ openAdvancedThemeEditor }) => openAdvancedThemeEditor(options))
         .catch(() => {
@@ -475,6 +495,7 @@ let settingsChangedListenerBound = false;
 let activeSettingsRender = null;
 
 export function initAdvancedThemeSettings(root) {
+    ensureAdvancedThemeStyles();
     const container = root.querySelector('#settings-advanced-themes');
     if (!container || container.dataset.bound === 'true') return;
     container.dataset.bound = 'true';
