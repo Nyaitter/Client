@@ -1376,6 +1376,7 @@ export async function showSettingsScreen(
         renderDmKeyCode(overlay.querySelector('.modal-content'), {
             mode,
             onDone: async () => {
+                invalidateDmCaches();
                 close();
                 if (nextMode) {
                     openDmKeyCodeModal(nextMode, doneMessage);
