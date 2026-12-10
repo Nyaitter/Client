@@ -13,8 +13,8 @@
 import { DOM } from './dom.js';
 import { setupGlobalEventListeners } from './events.js';
 import { router } from './router.js';
-import { registerPwaServiceWorker } from './modules/pwa.js';
 import { checkSession } from './modules/auth.js';
+import { getCurrentUser } from './state.js';
 import { restorePageCaches } from './modules/cache.js';
 import { applyInterfaceTheme, applyColorTheme } from './modules/theme.js';
 import {
@@ -49,23 +49,26 @@ export function initApp() {
     DOM.connectionErrorOverlay?.classList.add('hidden');
 
     // ── Service Worker registration (non-blocking) ───────────────────────────
-    void registerPwaServiceWorker();
+    void import('./modules/pwa.js')
+        .then((module) => module.registerPwaServiceWorker())
+        .catch(() => {});
 
     // ── Primary startup sequence ─────────────────────────────────────────────
     void (async () => {
         try {
-            // 1. Confirm server is reachable and load input limits.
-            const ok = await loadServerClientLimits();
+            // サーバー状態とセッション確認は並行に進め、両方そろってから描画する。
+            // プッシュ通知からのディープリンク(push_open_type など)は router() 内で
+            // セッション確定後に処理する。ここで先に処理すると getCurrentUser() が
+            // まだ null のため、コール通知が通話参加前画面ではなくDMへ飛んでしまう。
+            const [ok] = await Promise.all([
+                loadServerClientLimits(),
+                checkSession({ route: false }),
+            ]);
             if (!ok) {
                 DOM.loadingOverlay?.classList.add('hidden');
                 return;
             }
-
-            // 2. セッションを確認してルーティングする。
-            //    プッシュ通知からのディープリンク(push_open_type など)は router() 内で
-            //    セッション確定後に処理する。ここで先に処理すると getCurrentUser() が
-            //    まだ null のため、コール通知が通話参加前画面ではなくDMへ飛んでしまう。
-            await checkSession();
+            if (!getCurrentUser()?.freeze) await router();
         } catch (err) {
             console.error('[startup] app initialization failed:', err);
             DOM.loadingOverlay?.classList.add('hidden');

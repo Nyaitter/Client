@@ -415,15 +415,41 @@ export async function showMainScreen(showScreenFn) {
 
 let realtimeInsertTimer = null;
 let realtimeInsertInFlight = false;
+let realtimeInsertLastRunAt = 0;
+const REALTIME_INSERT_BATCH_MS = 400;
+
+function scheduleRealtimeInsert(waitMs) {
+    if (realtimeInsertTimer) return;
+    realtimeInsertTimer = setTimeout(() => {
+        realtimeInsertTimer = null;
+        void runRealtimeInsert();
+    }, waitMs);
+}
+
+async function runRealtimeInsert() {
+    realtimeInsertLastRunAt = Date.now();
+    const stream = timelineStreamForTab(getCurrentTimelineTab());
+    const done = await insertPendingRealtimeTimelinePosts();
+    // 取得中に届いた分は、まとめる間隔を空けて続けて取り込む。
+    if (
+        done
+        && stream
+        && stream === timelineStreamForTab(getCurrentTimelineTab())
+        && (window.location.hash || '#') === '#'
+        && getPendingRealtimeTimelinePostIds(stream).length > 0
+    ) {
+        scheduleRealtimeInsert(REALTIME_INSERT_BATCH_MS);
+    }
+}
 
 export function handleRealtimeTimelinePost(stream) {
     if (stream !== timelineStreamForTab(getCurrentTimelineTab())) return;
     if ((window.location.hash || '#') !== '#') return;
     if (realtimeInsertTimer) return;
-    realtimeInsertTimer = setTimeout(() => {
-        realtimeInsertTimer = null;
-        void insertPendingRealtimeTimelinePosts();
-    }, 400);
+    // 単発の新着は待たずに反映し、続けて届く分だけまとめる。
+    const waitMs = REALTIME_INSERT_BATCH_MS - (Date.now() - realtimeInsertLastRunAt);
+    if (waitMs <= 0) void runRealtimeInsert();
+    else scheduleRealtimeInsert(waitMs);
 }
 
 // インジケーターの役割は先頭へ戻すことだけ。新しいポストの取り込みは
@@ -491,22 +517,21 @@ async function insertPostsAtTimelineTop(posts, { tab = null, isCurrent = null } 
     if (!container || !Array.isArray(posts) || posts.length === 0) return 0;
     if (!container._renderedPostIds) container._renderedPostIds = new Set();
     const renderedIds = container._renderedPostIds;
-    const freshPosts = posts.filter((post) => {
-        const id = Number(post.id);
-        return !renderedIds.has(id) && !container.querySelector(`.post[data-post-id="${id}"]`);
-    });
+    const candidates = posts.filter((post) => !renderedIds.has(Number(post.id)));
+    // 表示済みかどうかは1回の走査でまとめて確かめる。
+    const displayedIds = candidates.length > 0
+        ? new Set([...container.querySelectorAll('.post[data-post-id]')]
+            .map((element) => Number(element.dataset.postId)))
+        : new Set();
+    const freshPosts = candidates.filter((post) => !displayedIds.has(Number(post.id)));
     if (freshPosts.length === 0) return 0;
 
     await ensureMentionedUsersCached(freshPosts.map((post) => post.content));
-    const elements = [];
-    for (const post of freshPosts) {
-        const element = await renderPost(post, post.author, {
-            userCache: getAllUsersCache(),
-            metricsPromise: Promise.resolve(),
-            clampHeight: true,
-        });
-        if (element) elements.push(element);
-    }
+    const rendered = await Promise.all(freshPosts.map((post) => renderPost(post, post.author, {
+        userCache: getAllUsersCache(),
+        clampHeight: true,
+    })));
+    const elements = rendered.filter(Boolean);
     if (elements.length === 0) return 0;
     if (typeof isCurrent === 'function' && !isCurrent()) return 0;
 
@@ -537,7 +562,7 @@ async function insertPostsAtTimelineTop(posts, { tab = null, isCurrent = null } 
     if (firstPost) container.insertBefore(fragment, firstPost);
     else if (trigger) container.insertBefore(fragment, trigger);
     else container.appendChild(fragment);
-    for (const element of elements) finalizePostSizes(element);
+    finalizePostSizes(elements);
     freshPosts.forEach((post) => renderedIds.add(Number(post.id)));
     prependPostsToTimelinePageCache(freshPosts, tab);
     if (anchor) {

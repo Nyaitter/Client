@@ -14,10 +14,6 @@ const MAX_SVG_CACHE_ENTRIES = 200;
 
 const svgCache = new Map();
 
-export function svgEmojiAttr(format) {
-    return String(format || '').toLowerCase() === 'svg' ? ' data-svg-emoji' : '';
-}
-
 function isSafeStyleValue(value) {
     return !/url\s*\(|image-set\s*\(|cross-fade\s*\(|expression\s*\(|javascript:|-moz-binding/i.test(value);
 }

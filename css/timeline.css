@@ -586,11 +586,15 @@
     overflow: clip;
 }
 
-.thread-nested-reply {
-    box-sizing: border-box;
-    margin-left: var(--reply-indent, 2rem) !important;
-    width: calc(100% - var(--reply-indent, 2rem)) !important;
-    padding-left: 1rem;
+/* 一覧の画面外のポストは描画を省く。高さは一度表示した分を覚える。 */
+.post-list > .post {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 180px;
+}
+
+/* メニューを開いているポストは、メニューが隣の要素の下に隠れないよう描画を省かない。 */
+.post-list > .post:has(.post-menu.is-visible) {
+    content-visibility: visible;
 }
 
 .thread-nested-reply > .post {
@@ -598,12 +602,125 @@
     box-sizing: border-box;
 }
 
+/* スレッドのつながりはインデントではなくアバター間の縦線で示す。
+   返信リストに隙間があるとカード間で線が切れるため、詳細画面では詰める。 */
+#post-detail-content .nui-list {
+    gap: 0;
+}
+
+/* 祖先がある詳細は、注目ポストを画面上部へ寄せられるよう下に余白を持つ。 */
+#post-detail-content.has-ancestors {
+    padding-bottom: var(--app-dvh);
+}
+
+/* 親ツリーの差し込み位置合わせは画面側で行う。 */
+#post-detail-content {
+    overflow-anchor: none;
+}
+
+#post-detail-content .post.thread-line-up,
+#post-detail-content .post.thread-line-down {
+    position: relative;
+}
+
+#post-detail-content .post.thread-line-down {
+    border-bottom: none;
+}
+
+#post-detail-content .post.thread-line-up::before,
+#post-detail-content .post.thread-line-down::after {
+    content: '';
+    position: absolute;
+    left: calc(1rem + 23px);
+    width: 2px;
+    background: var(--nui-border-strong, var(--border-color));
+    pointer-events: none;
+}
+
+/* 線はアバターの中心まで通し、アバターの背後に回す。縁で止めると丸みで切れて見える。 */
+#post-detail-content .post.thread-line-up::before {
+    top: 0;
+    height: calc(1rem + 24px);
+}
+
+#post-detail-content .post.thread-line-down::after {
+    top: calc(1rem + 24px);
+    bottom: 0;
+}
+
+#post-detail-content .post.thread-line-up > .user-icon-link,
+#post-detail-content .post.thread-line-down > .user-icon-link {
+    position: relative;
+    z-index: 1;
+}
+
+#post-detail-content .post.thread-line-up .user-icon,
+#post-detail-content .post.thread-line-down .user-icon {
+    background: var(--main-bg-color);
+}
+
+/* 注目ポストはヘッダー行の下から本文を全幅にする */
+#post-detail-content .post-detail-main {
+    display: grid;
+    grid-template-columns: 48px minmax(0, 1fr);
+    column-gap: 0.5rem;
+    row-gap: 0;
+}
+
+#post-detail-content .post-detail-main > .user-icon-link {
+    grid-column: 1;
+    grid-row: 1;
+}
+
+#post-detail-content .post-detail-main > .post-main {
+    display: contents;
+}
+
+#post-detail-content .post-detail-main .post-header {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: center;
+    min-height: 48px;
+}
+
+/* 注目ポストはユーザー名の下の行に ID を出す */
+#post-detail-content .post-detail-main .post-author-block {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+}
+
+#post-detail-content .post-detail-main .post-author-extra {
+    flex: none;
+    max-width: 100%;
+}
+
+#post-detail-content .post-detail-main .post-main > :not(.post-header) {
+    grid-column: 1 / -1;
+    min-width: 0;
+}
+
+#post-detail-content .post-detail-main:has(> .post-main > .replying-to) > .user-icon-link,
+#post-detail-content .post-detail-main:has(> .post-main > .replying-to) .post-header {
+    grid-row: 2;
+}
+
+#post-detail-content .post-detail-main .post-content {
+    font-size: 1.15rem;
+    line-height: 1.55;
+    margin-top: 0.5rem;
+}
+
+#post-detail-content .post-detail-main .post-actions {
+    max-width: none;
+}
+
 .thread-show-more-btn {
+    position: relative;
     display: block;
-    margin-left: var(--reply-indent, 2rem);
-    width: calc(100% - var(--reply-indent, 2rem));
+    width: 100%;
     box-sizing: border-box;
-    padding: 0.65rem 1rem;
+    padding: 0.65rem 1rem 0.65rem calc(1rem + 48px + 0.5rem);
     background: none;
     border: none;
     border-bottom: 1px solid var(--border-color);
@@ -617,6 +734,17 @@
 
 .thread-show-more-btn:hover {
     background-color: var(--bg-color);
+}
+
+.thread-show-more-btn.thread-line-through::before {
+    content: '';
+    position: absolute;
+    left: calc(1rem + 23px);
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: var(--nui-border-strong, var(--border-color));
+    pointer-events: none;
 }
 
 .thread-collapsed-replies.hidden {
@@ -998,11 +1126,9 @@
     color: var(--secondary-text-color);
 }
 
-.parent-post-container {
-    padding-left: 0.9rem;
-    border-left: 2px solid var(--border-color);
-    margin-left: 24px;
-    margin-bottom: 1rem;
+.parent-post-container > .post {
+    width: 100%;
+    box-sizing: border-box;
 }
 
 .attachments-container {
@@ -1776,7 +1902,7 @@
 [data-nyaitter-ui='nui'] .thread-show-more-btn.nui-button-secondary {
     justify-content: flex-start;
     min-height: 0;
-    padding: 0.65rem 1rem;
+    padding: 0.65rem 1rem 0.65rem calc(1rem + 48px + 0.5rem);
     border: 0;
     border-bottom: 1px solid var(--border-color);
     border-radius: 0;

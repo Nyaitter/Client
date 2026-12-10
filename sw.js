@@ -1,5 +1,6 @@
 const STATIC_ASSET_PATTERN = /\.(?:html|css|js|mjs|json|webmanifest|png|jpe?g|gif|svg|ico|webp|avif|woff2?|ttf|otf)$/i;
 importScripts('./config.js');
+importScripts('./dm-key-code-store.js');
 
 const { apiUrl } = self.NyaitterClientConfig;
 // configReady解決前は未設定。fetchハンドラはnullを許容する。
@@ -13,10 +14,52 @@ const configReady = self.NyaitterClientConfig.ready.then(() => {
 const NAP_CDN_BASE = 'https://cdn.nyaitter.jp';
 
 let nyaitterJsPinPromise = null;
+
+// 対象版の宣言だけを取得する。版に依らない場所のものは読まない。
+async function fetchDeclaration(source, versionId) {
+  const response = await fetch(`${NAP_CDN_BASE}/${source}/${versionId}/nap.json`).catch(() => null);
+  return response && response.ok ? response : null;
+}
+
+function networkUnavailable() {
+  return new Response('Network unavailable', {
+    status: 503,
+    headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+  });
+}
+
+// SDK の固定は、記録された版の nap.json からだけ読む。版に依らない
+// 場所の nap.json を読むと、別版の固定が混ざり得る。
+async function loadDeclaration() {
+  try {
+    await Promise.race([
+      self.NyaitterClientConfig?.ready,
+      new Promise((resolve) => setTimeout(resolve, 1000)),
+    ]);
+    const source = String(self.NyaitterClientConfig?.clientNap || '').trim().toLowerCase();
+    const recorded = await readRecordedVersionId();
+    if (!recorded) return null;
+    const keys = await caches.keys();
+    const exactName = source ? `nap-page:${source}:${recorded}` : '';
+    const cacheName = keys.includes(exactName)
+      ? exactName
+      : keys.find((key) => key.startsWith('nap-page:') && key.endsWith(`:${recorded}`));
+    if (cacheName) {
+      const cache = await caches.open(cacheName);
+      const stored = await cache.match('nap.json');
+      if (stored) return stored.json().catch(() => null);
+    }
+    if (!source) return null;
+    const response = await fetchDeclaration(source, recorded);
+    return response ? response.json().catch(() => null) : null;
+  } catch (_) {
+    return null;
+  }
+}
+
 function loadNyaitterJsPin() {
   if (!nyaitterJsPinPromise) {
-    nyaitterJsPinPromise = fetch('./nap.json')
-      .then((res) => (res.ok ? res.json() : null))
+    nyaitterJsPinPromise = loadDeclaration()
       .then((data) => {
         const entry = (data?.composition || []).find(
           (item) => item && typeof item === 'object' && item.name === 'nyaitter/nyaitter.js' && item.version,
@@ -398,14 +441,6 @@ async function matchNapVersionResponse(url, isNavigate) {
     let relative = url.pathname.startsWith(scopePath) ? url.pathname.slice(scopePath.length) : '';
     if (isNavigate || relative === '') relative = 'index.html';
     const member = MEMBER_PATH_PATTERN.exec(relative);
-    if (member) {
-      const memberCacheName = keys.find((key) => key.startsWith(`nap-page:${member[1]}:`));
-      if (memberCacheName) {
-        const memberCache = await caches.open(memberCacheName);
-        const memberResponse = await memberCache.match(member[2]);
-        if (memberResponse) return memberResponse;
-      }
-    }
     let source = '';
     try {
       // 設定の解決が遅い回線で終わらなくても、キャッシュから返せる応答を止めない。
@@ -464,10 +499,37 @@ async function matchNapVersionResponse(url, isNavigate) {
     }
     if (!targetName) return null;
     const cache = await caches.open(targetName);
+    // nap.json は版のファイルとして格納される。格納に無い古い版では、
+    // 対象版のものを CDN から取得して版キャッシュへ入れる。
+    // 版に依らないキャッシュからは決して返さない。
+    if (relative === 'nap.json') {
+      const stored = await cache.match('nap.json');
+      if (stored) return stored;
+      const versionSource = source || targetName.slice('nap-page:'.length, targetName.length - targetId.length - 1);
+      if (!versionSource || !targetId) return null;
+      const declaration = await fetchDeclaration(versionSource, targetId);
+      if (!declaration) return null;
+      const filled = new Response(await declaration.text(), {
+        headers: { 'Content-Type': 'application/json; charset=utf-8' },
+      });
+      await cache.put('nap.json', filled.clone());
+      if (targetId !== recorded) await recordVersionId(targetId);
+      return filled;
+    }
     const response = await matchStoredVersionFile(cache, targetName, source, targetId, relative);
     if (response) {
       if (targetId && targetId !== recorded) await recordVersionId(targetId);
       return response;
+    }
+    // 版に埋め込まれていない外部の構成員だけ、構成員自身の版キャッシュから返す。
+    // 埋め込み済みの構成員は上の対象版キャッシュが正であり、こちらへは来ない。
+    if (member) {
+      const memberCacheName = keys.find((key) => key.startsWith(`nap-page:${member[1]}:`));
+      if (memberCacheName) {
+        const memberCache = await caches.open(memberCacheName);
+        const memberResponse = await memberCache.match(member[2]);
+        if (memberResponse) return memberResponse;
+      }
     }
     // 対象版のキャッシュに無いファイルは、対象版のものを CDN から取得して補う。
     if (!source || !targetId) return null;
@@ -500,8 +562,20 @@ self.addEventListener('fetch', (event) => {
   if (request.mode === 'navigate' || isStaticAsset || isMemberAsset) {
     const cacheKey = request.mode === 'navigate' ? INDEX_CACHE_KEY : request;
     event.respondWith(
-      matchNapVersionResponse(url, request.mode === 'navigate').then((napResponse) => {
+      matchNapVersionResponse(url, request.mode === 'navigate').then(async (napResponse) => {
         if (napResponse) return napResponse;
+        // 記録された版があるとき、コードと設定はその版のものだけを返す。
+        // 版の外のキャッシュや配信元で補うと、別版のコードが混ざる。
+        const isCodeAsset = request.mode === 'navigate' || isMemberAsset
+          || /\.(?:html|css|js|mjs|json|webmanifest)$/i.test(url.pathname);
+        if (isCodeAsset && await readRecordedVersionId()) {
+          return networkUnavailable();
+        }
+        // nap.json は版ごとの構成固定なので、版に依らないキャッシュでは扱わない。
+        if (relativePath === 'nap.json') {
+          return fetch(request).catch(() =>
+            networkUnavailable());
+        }
         return openAssetCache().then((cache) => cache?.match(cacheKey)).catch(() => null).then((cachedResponse) => {
           if (cachedResponse) {
             if (Date.now() - (revalidatedAt.get(request.url) || 0) >= REVALIDATE_INTERVAL) {
@@ -510,7 +584,7 @@ self.addEventListener('fetch', (event) => {
             return cachedResponse;
           }
           return fetchAsset(request, cacheKey, event).catch(() =>
-            new Response('Network unavailable', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } }));
+            networkUnavailable());
         });
       }),
     );
@@ -521,6 +595,147 @@ self.addEventListener('fetch', (event) => {
   // apiEndpoint が / の場合でも、動的レスポンスをService Workerのキャッシュへ混入させない。
   return;
 });
+
+// 暗号化メッセージの通知本文は、端末に置いたキーコードでここで復号する。
+// 素材の取得は証明済みセッションでないと通らないため、未証明やロック中は
+// 復号に進まず到着文言のままになる。
+function dmPushBytes(base64url) {
+  const base64 = String(base64url).replace(/-/g, '+').replace(/_/g, '/');
+  const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
+  const binary = atob(padded);
+  return Uint8Array.from(binary, (character) => character.charCodeAt(0));
+}
+
+async function dmPushApi(path) {
+  await configReady;
+  const response = await fetch(apiUrl(path), {
+    credentials: 'include',
+    cache: 'no-store',
+    headers: { Accept: 'application/json' },
+  });
+  if (!response.ok) throw new Error(`dm push api ${response.status}`);
+  return response.json();
+}
+
+async function dmPushOpen(key, bytes) {
+  return crypto.subtle.decrypt(
+    { name: 'AES-GCM', iv: bytes.slice(0, 12) },
+    key,
+    bytes.slice(12),
+  );
+}
+
+async function dmPushDeriveWrapKey(code, material) {
+  const baseKey = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(code),
+    'PBKDF2',
+    false,
+    ['deriveBits'],
+  );
+  if (material.kdf_params?.algorithm !== 'PBKDF2-HMAC-SHA256'
+    || !Number.isInteger(material.kdf_params.iterations)) {
+    throw new Error('unsupported key derivation');
+  }
+  const bits = new Uint8Array(await crypto.subtle.deriveBits(
+    {
+      name: 'PBKDF2',
+      hash: 'SHA-256',
+      salt: dmPushBytes(material.salt),
+      iterations: material.kdf_params.iterations,
+    },
+    baseKey,
+    512,
+  ));
+  return crypto.subtle.importKey(
+    'raw',
+    bits.slice(0, 32),
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt', 'decrypt'],
+  );
+}
+
+async function decryptDmPushBody(payload) {
+  const envelope = payload?.dm_e2e;
+  const userId = Number(payload?.user_id);
+  if (!envelope || envelope.v !== 2 || !Number.isInteger(userId) || userId < 0
+    || envelope.dm_id == null || !Number.isInteger(envelope.kv)) {
+    return null;
+  }
+  const store = self.NyaitterDmKeyCodeStore;
+  if (!store || !crypto?.subtle) return null;
+  const saved = await store.readCode(userId);
+  if (!saved) return null;
+
+  const material = await dmPushApi('/dm/keys/material');
+  if (!material?.configured || !material.proved || material.locked
+    || Number(material.user_id) !== userId
+    || !material.wrapped_private_key) {
+    return null;
+  }
+  const version = Number(material.version || 0);
+  if (saved.version && saved.version !== version) {
+    // 別の端末で変更された古いコードでは試み続けない。
+    await store.removeCode(userId).catch(() => {});
+    return null;
+  }
+
+  let conversationKey = await store.readConversationKey(
+    userId, version, envelope.dm_id, envelope.kv,
+  ).catch(() => null);
+  if (!conversationKey) {
+    let wrapKey = await store.readDerivedKey(userId, version).catch(() => null);
+    if (!wrapKey) {
+      wrapKey = await dmPushDeriveWrapKey(saved.code, material);
+      await store.saveDerivedKey(userId, version, wrapKey).catch(() => {});
+    }
+    const pkcs8 = await dmPushOpen(wrapKey, dmPushBytes(material.wrapped_private_key));
+    const privateKey = await crypto.subtle.importKey(
+      'pkcs8',
+      pkcs8,
+      { name: 'ECDH', namedCurve: 'P-256' },
+      false,
+      ['deriveKey'],
+    );
+    const entry = await dmPushApi(
+      `/dm/${encodeURIComponent(String(envelope.dm_id))}/keys/${encodeURIComponent(String(envelope.kv))}`,
+    );
+    const wrapperPublicKey = await crypto.subtle.importKey(
+      'spki',
+      dmPushBytes(entry.wrapper_public_key),
+      { name: 'ECDH', namedCurve: 'P-256' },
+      false,
+      [],
+    );
+    const entryWrapKey = await crypto.subtle.deriveKey(
+      { name: 'ECDH', public: wrapperPublicKey },
+      privateKey,
+      { name: 'AES-GCM', length: 256 },
+      false,
+      ['decrypt'],
+    );
+    const rawKey = await dmPushOpen(entryWrapKey, dmPushBytes(entry.wrapped_key));
+    conversationKey = await crypto.subtle.importKey(
+      'raw',
+      rawKey,
+      { name: 'AES-GCM', length: 256 },
+      false,
+      ['decrypt'],
+    );
+    await store.saveConversationKey(
+      userId, version, envelope.dm_id, envelope.kv, conversationKey,
+    ).catch(() => {});
+  }
+
+  const plaintext = await crypto.subtle.decrypt(
+    { name: 'AES-GCM', iv: dmPushBytes(envelope.iv) },
+    conversationKey,
+    dmPushBytes(envelope.data),
+  );
+  const text = new TextDecoder().decode(plaintext).replace(/\s+/g, ' ').trim();
+  return text || null;
+}
 
 self.addEventListener('push', (event) => {
   let payload = {};
@@ -533,8 +748,16 @@ self.addEventListener('push', (event) => {
   event.waitUntil((async () => {
     const title = String(payload.title || 'Nyaitter').slice(0, 80);
     const iconUrl = await resolvePushIconUrl(payload.icon);
+    let body = String(payload.body || '');
+    if (payload.dm_e2e) {
+      const decrypted = await Promise.race([
+        decryptDmPushBody(payload).catch(() => null),
+        new Promise((resolve) => { setTimeout(() => resolve(null), 10000); }),
+      ]);
+      if (decrypted) body = decrypted;
+    }
     const options = {
-      body: String(payload.body || '').slice(0, 240),
+      body: body.slice(0, 240),
       icon: iconUrl,
       badge: getPushBadgeUrl(),
       tag: String(payload.tag || 'nyaitter-notification').slice(0, 64),
@@ -560,16 +783,29 @@ self.addEventListener('notificationclick', (event) => {
   );
 
   // ウィンドウを開く処理は SDK の読み込みに依存させず、先に行う。
+  // 開いているタブは前面化して画面だけ切り替える。再読み込みを挟むと
+  // 起動が遅くなり、前面化にも失敗しやすい。
   event.waitUntil((async () => {
     const windows = await clients.matchAll({ type: 'window', includeUncontrolled: true });
-    const existing = windows.find((client) => new URL(client.url).origin === self.location.origin);
+    const sameOrigin = windows.filter((client) => {
+      try {
+        return new URL(client.url).origin === self.location.origin;
+      } catch (_) {
+        return false;
+      }
+    });
+    const existing = sameOrigin.find((client) => client.focused)
+      || sameOrigin.find((client) => client.visibilityState === 'visible')
+      || sameOrigin[0];
     if (existing) {
       try {
-        if ('navigate' in existing) await existing.navigate(targetUrl);
+        existing.postMessage({ type: 'nyaitter:notification-open', url: targetUrl });
+        await existing.focus();
+        return;
       } catch (_) {
-        return clients.openWindow(targetUrl);
+        // 見えているタブなら遷移は届いている。前面化できないときだけ新しく開く。
+        if (existing.visibilityState === 'visible') return;
       }
-      return existing.focus();
     }
     return clients.openWindow(targetUrl);
   })());

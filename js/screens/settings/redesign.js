@@ -40,6 +40,7 @@ export function rebuildSettings(root) {
     const displayRanksNode = form.querySelector('#settings-display-ranks');
     if (displayRanksNode) panel('status').append(displayRanksNode);
     move('.settings-dm-privacy', 'dm');
+    move('.settings-dm-key-code', 'dm');
     move('.settings-login-security', 'login');
     move('.settings-auth-providers', 'login');
     move('.settings-device-login', 'login');
@@ -47,6 +48,8 @@ export function rebuildSettings(root) {
     move('.settings-blocked-ips', 'sessions');
     move('.settings-danger-zone', 'account');
     move('.settings-ng-words', 'filters');
+    move('.settings-muted-users', 'filters');
+    move('.settings-blocked-users', 'filters');
     move('.settings-community-notes', 'filters');
     move('.settings-data-saver', 'datasaver');
     const usage = document.createElement('section');

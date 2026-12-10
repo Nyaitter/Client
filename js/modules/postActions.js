@@ -8,6 +8,7 @@ import {
     invalidateUserProfilePageCaches,
     updateCachedPost,
     deleteCachedPost,
+    getDisplayedPostElements,
 } from './cache.js';
 import { router } from '../router.js';
 import {
@@ -89,6 +90,44 @@ const REALTIME_METRIC_BUTTON_CLASSES = {
     star_count: 'star-button',
 };
 
+const pendingMetricPatches = new WeakMap();
+const metricElementNear = new WeakMap();
+let metricObserver = null;
+
+const metricSpanCache = new WeakMap();
+function applyMetricPatchToElement(element, patch) {
+    let spans = metricSpanCache.get(element);
+    if (!spans) {
+        spans = {};
+        metricSpanCache.set(element, spans);
+    }
+    for (const [key, className] of Object.entries(REALTIME_METRIC_BUTTON_CLASSES)) {
+        if (!(key in patch)) continue;
+        if (!(key in spans)) {
+            spans[key] = element.querySelector(`.${className}`)?.closest('.post-action')?.querySelector('.post-action-count') || null;
+        }
+        const span = spans[key];
+        if (!span) continue;
+        D.setActionCountAnimated(span, patch[key]);
+    }
+}
+
+function ensureMetricObserver() {
+    if (metricObserver || typeof IntersectionObserver === 'undefined') return metricObserver;
+    metricObserver = new IntersectionObserver((entries) => {
+        for (const entry of entries) {
+            metricElementNear.set(entry.target, entry.isIntersecting);
+            if (!entry.isIntersecting) continue;
+            const pending = pendingMetricPatches.get(entry.target);
+            if (pending) {
+                pendingMetricPatches.delete(entry.target);
+                if (entry.target.isConnected) applyMetricPatchToElement(entry.target, pending);
+            }
+        }
+    }, { rootMargin: '600px 0px' });
+    return metricObserver;
+}
+
 export function applyRealtimePostMetrics(event) {
     const postId = Number(event?.post_id);
     if (!Number.isInteger(postId) || postId <= 0) return;
@@ -101,16 +140,22 @@ export function applyRealtimePostMetrics(event) {
     if (Object.keys(patch).length === 0) return;
 
     updateCachedPost(postId, patch);
-    for (const element of document.querySelectorAll(`.post[data-post-id="${postId}"]`)) {
+    const displayed = getDisplayedPostElements(postId)
+        ?? document.querySelectorAll(`.post[data-post-id="${postId}"]`);
+    for (const element of displayed) {
         if (element._nyaitterPost && Number(element._nyaitterPost.id) === postId) {
             Object.assign(element._nyaitterPost, patch);
         }
-        for (const [key, className] of Object.entries(REALTIME_METRIC_BUTTON_CLASSES)) {
-            if (!(key in patch)) continue;
-            const span = element.querySelector(`.${className}`)?.closest('.post-action')?.querySelector('.post-action-count');
-            if (!span) continue;
-            D.setActionCountAnimated(span, patch[key]);
+        // 画面から離れたポストへ触れると描画を強制するため、近づくまで遅らせる。
+        if (!metricElementNear.has(element)) {
+            metricElementNear.set(element, true);
+            ensureMetricObserver()?.observe(element);
         }
+        if (metricElementNear.get(element) === false) {
+            pendingMetricPatches.set(element, { ...pendingMetricPatches.get(element), ...patch });
+            continue;
+        }
+        applyMetricPatchToElement(element, patch);
     }
 }
 
@@ -242,6 +287,46 @@ export async function handleBlockMenuToggle(author, menu = null) {
     }
 }
 
+export async function handleMuteMenuToggle(author, menu = null) {
+    const currentUser = getCurrentUser();
+    if (!currentUser || !author?.id) return showAppAlert(t('common.login_required'));
+    menu?.classList.remove('is-visible');
+    const targetUserId = Number(author.id);
+    const isMuted = author.is_muted === true
+        || (Array.isArray(currentUser.mute) && currentUser.mute.some((id) => Number(id) === targetUserId));
+
+    if (!isMuted) {
+        if (!(await showAppConfirm(t('post.mute_confirm', { name: `@${author.name || t('post.user_fallback')}` })))) {
+            return;
+        }
+    }
+
+    try {
+        const client = globalThis.NyaitterClientInstance;
+        const res = await client.users.toggleMute(targetUserId);
+        const nowMuted = Boolean(res?.muted);
+        currentUser.mute = Array.isArray(res?.mute)
+            ? res.mute
+            : (nowMuted
+                ? [...(currentUser.mute || []).filter((id) => Number(id) !== targetUserId), targetUserId]
+                : (currentUser.mute || []).filter((id) => Number(id) !== targetUserId));
+        invalidateTimelinePageCache();
+        invalidateUserProfilePageCaches(targetUserId);
+        showAppAlert(nowMuted ? t('post.muted', { name: author.name || t('post.user_fallback') }) : t('post.unmuted', { name: author.name || t('post.user_fallback') }));
+        if (nowMuted) {
+            document.querySelectorAll('.post[data-action-target-id]').forEach((el) => {
+                const shownAuthorId = Number(el._displayAuthor?.id ?? el._nyaitterPost?.userid ?? el._nyaitterPost?.userId);
+                if (shownAuthorId === targetUserId) {
+                    el.remove();
+                }
+            });
+        }
+    } catch (e) {
+        console.error('ミュート切り替えエラー:', e);
+        showAppAlert(t('post.mute_failed'));
+    }
+}
+
 export function openReplyControlModal(post, onUpdated = null) {
     const existing = document.getElementById('reply-control-modal');
     if (existing) existing.remove();
@@ -321,6 +406,8 @@ const communityNoteRequests = new Map();
 const COMMUNITY_NOTE_CACHE_TTL_MS = 60_000;
 const communityNoteLazyPending = new Map();
 let communityNoteLazyObserver = null;
+let communityNoteCleanupAtSize = 300;
+let communityNoteCleanupAtTime = 0;
 
 // コミュニティノートの理由タグは全画面で共通のマスタデータなので、
 // モジュール内で一度だけ取得して使い回す。
@@ -396,7 +483,22 @@ function deferCommunityNoteCard(post, postBody, postId) {
     if (postBody.querySelector?.('.community-note-card')) return;
     const pending = communityNoteLazyPending.get(postBody);
     if (pending && pending.postId === postId) return;
-    communityNoteLazyPending.set(postBody, { post, postId });
+    // 画面から外れたまま戻らない要素の控えを残し続けない。
+    // 控えが多い間は登録のたびに全件を走査しない。件数が増えたときか、
+    // 前回の掃除から時間が経ったときだけ掃除する。
+    if (communityNoteLazyPending.size >= communityNoteCleanupAtSize
+        || (communityNoteLazyPending.size >= 300 && Date.now() - communityNoteCleanupAtTime > 30000)) {
+        const now = Date.now();
+        communityNoteCleanupAtTime = now;
+        for (const [target, item] of communityNoteLazyPending) {
+            if (!target.isConnected && now - item.registeredAt > 30000) {
+                communityNoteLazyPending.delete(target);
+                communityNoteLazyObserver?.unobserve(target);
+            }
+        }
+        communityNoteCleanupAtSize = Math.max(300, communityNoteLazyPending.size + 300);
+    }
+    communityNoteLazyPending.set(postBody, { post, postId, registeredAt: Date.now() });
     if (!communityNoteLazyObserver) {
         communityNoteLazyObserver = new IntersectionObserver((entries) => {
             for (const entry of entries) {

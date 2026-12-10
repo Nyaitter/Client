@@ -2,7 +2,7 @@ import { DOM, openImageModal } from '../dom.js';
 import { t, getLanguage } from './i18n.js';
 import { autoTranslateEnabled, languageDisplayName, sameLanguage, translateText, whenVisible } from './translate.js';
 import { registerRankAvatar } from './rankAvatarIntegration.js';
-import { ICONS, decorateMenuButtons } from '../icons.js';
+import { ICONS, createIconElement, decorateMenuButtons } from '../icons.js';
 import {
     getCurrentUser,
     getCurrentTimelineTab,
@@ -73,7 +73,7 @@ function normalizeMarkdownEditorValue(value) {
     return String(value ?? '').replace(/\r\n?/g, '\n');
 }
 
-function getMarkdownEditorValue(editor) {
+export function getMarkdownEditorValue(editor) {
     if (markdownEditorModule) return markdownEditorModule.getMarkdownEditorValue(editor);
     if (editor instanceof HTMLTextAreaElement) return normalizeMarkdownEditorValue(editor.value);
     if (editor instanceof HTMLElement) {
@@ -83,7 +83,7 @@ function getMarkdownEditorValue(editor) {
     return '';
 }
 
-function setMarkdownEditorValue(editor, value, options = {}) {
+export function setMarkdownEditorValue(editor, value, options = {}) {
     if (markdownEditorModule) {
         markdownEditorModule.setMarkdownEditorValue(editor, value, options);
         return;
@@ -119,7 +119,7 @@ function attachMarkdownContentEditor(editor) {
     return markdownEditorModule ? markdownEditorModule.attachMarkdownContentEditor(editor) : editor;
 }
 
-function autoResizeMarkdownEditor(editor) {
+export function autoResizeMarkdownEditor(editor) {
     if (markdownEditorModule) markdownEditorModule.autoResizeMarkdownEditor(editor);
 }
 
@@ -170,7 +170,8 @@ function cancelMarkdownAttachDrop(editor) {
     if (markdownEditorModule) markdownEditorModule.cancelMarkdownAttachDrop(editor);
 }
 import { getAccountList, refreshAccountList } from './auth.js';
-import { markNotificationsReadForPost } from './notifications.js';
+const markNotificationsReadForPost = async (...args) =>
+    (await import('./notifications.js')).markNotificationsReadForPost(...args);
 import {
     escapeHTML,
     getUserIconUrl,
@@ -180,7 +181,6 @@ import {
     formatScheduledTimestamp,
     configureAttachmentImage,
     appendUrlCard,
-    compressImage,
     showLoading,
     showAppAlert,
     downloadUserFile,
@@ -227,14 +227,18 @@ export function getActionCount(span) {
     return Number.parseInt(span.dataset.count ?? span.textContent, 10);
 }
 
+const actionCountAnimatedAt = new WeakMap();
 function animateActionCountChange(span) {
-    span.classList.remove('post-action-count-changed');
-    void span.offsetWidth;
-    span.classList.add('post-action-count-changed');
-    span.addEventListener(
-        'animationend',
-        () => span.classList.remove('post-action-count-changed'),
-        { once: true },
+    // 連続で変わる間はアニメーションを作り直さない。数値自体は毎回更新する。
+    const now = performance.now();
+    if (now - (actionCountAnimatedAt.get(span) || 0) < 250) return;
+    actionCountAnimatedAt.set(span, now);
+    span.animate(
+        [
+            { opacity: 0.25, transform: 'translateY(4px)' },
+            { opacity: 1, transform: 'translateY(0)' },
+        ],
+        { duration: 250, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' },
     );
 }
 
@@ -360,30 +364,113 @@ export async function deleteFilesViaEdgeFunction(fileIds, { asUserId = null } = 
     }
 }
 
+let blockedIdsCacheSource = null;
+let mutedIdsCacheSource = null;
+let blockedIdsCache = null;
+function blockedIdsFor(currentUser) {
+    const block = currentUser.block || [];
+    const mute = currentUser.mute || [];
+    if (blockedIdsCacheSource !== block || mutedIdsCacheSource !== mute) {
+        blockedIdsCacheSource = block;
+        mutedIdsCacheSource = mute;
+        blockedIdsCache = new Set([...block, ...mute].map((id) => Number(id)));
+    }
+    return blockedIdsCache;
+}
+
 export function filterBlockedPosts(posts) {
     const currentUser = getCurrentUser();
     if (!currentUser || !Array.isArray(posts)) return posts || [];
-    const blockedIds = new Set(
-        (currentUser.block || []).map((id) => Number(id)),
-    );
+    const blockedIds = blockedIdsFor(currentUser);
     return posts.filter((post) => {
         const authorId = Number(post?.author?.id ?? post?.userid);
         return !blockedIds.has(authorId);
     });
 }
 
-// 同時描画で同じハンドルを重ねて取得しないよう、進行中の取得を共有する。
+// 同時描画で同じ言及先を重ねて取得しないよう、進行中の取得を共有する。
+// 解決できなかった言及先はしばらく再取得しない。存在しないIDや
+// メールアドレスのような文字列が、描画のたびに取得待ちを起こすため。
 const handleFetchInFlight = new Map();
+const userIdFetchInFlight = new Map();
+const unresolvedMentionUntil = new Map();
+const UNRESOLVED_MENTION_TTL_MS = 60000;
+let unresolvedCleanupAtSize = 1000;
+let unresolvedCleanupAtTime = 0;
+
+function isMentionUnresolved(key) {
+    const until = unresolvedMentionUntil.get(key);
+    if (until === undefined) return false;
+    if (until > Date.now()) return true;
+    unresolvedMentionUntil.delete(key);
+    return false;
+}
+
+function markMentionUnresolved(key) {
+    // 控えが多い間は登録のたびに全件を走査しない。件数が増えたときか、
+    // 前回の掃除から時間が経ったときだけ期限切れを掃除する。
+    if (unresolvedMentionUntil.size >= unresolvedCleanupAtSize
+        || (unresolvedMentionUntil.size > 1000 && Date.now() - unresolvedCleanupAtTime > UNRESOLVED_MENTION_TTL_MS)) {
+        const now = Date.now();
+        unresolvedCleanupAtTime = now;
+        for (const [entryKey, until] of unresolvedMentionUntil) {
+            if (until <= now) unresolvedMentionUntil.delete(entryKey);
+        }
+        unresolvedCleanupAtSize = Math.max(1000, unresolvedMentionUntil.size + 1000);
+    }
+    unresolvedMentionUntil.set(key, Date.now() + UNRESOLVED_MENTION_TTL_MS);
+}
+
 function fetchUserByHandle(handle) {
-    let inFlight = handleFetchInFlight.get(handle);
+    const key = handle.toLowerCase();
+    let inFlight = handleFetchInFlight.get(key);
     if (!inFlight) {
         inFlight = globalThis.NyaitterClientInstance.users.get(`@${handle}`).catch(() => null);
-        handleFetchInFlight.set(handle, inFlight);
-        inFlight.then(() => {
-            if (handleFetchInFlight.get(handle) === inFlight) handleFetchInFlight.delete(handle);
+        handleFetchInFlight.set(key, inFlight);
+        inFlight.then((data) => {
+            if (handleFetchInFlight.get(key) === inFlight) handleFetchInFlight.delete(key);
+            const user = data?.user || data;
+            if (user && Number.isInteger(Number(user.id))) cacheUsers([user]);
+            if (!getCachedUserByHandleId(handle)) {
+                markMentionUnresolved(`handle:${key}`);
+            }
         });
     }
     return inFlight;
+}
+
+function fetchUsersByIds(userIds) {
+    const waits = [];
+    const newIds = [];
+    for (const userId of userIds) {
+        const inFlight = userIdFetchInFlight.get(userId);
+        if (inFlight) waits.push(inFlight);
+        else newIds.push(userId);
+    }
+    if (newIds.length > 0) {
+        const batch = globalThis.NyaitterClientInstance.users
+            .getBatch(newIds)
+            .catch(() => null)
+            .then((data) => {
+                const users = Array.isArray(data?.users) ? data.users : [];
+                for (const user of users) {
+                    if (user && Number.isInteger(Number(user.id))) cacheUser(user);
+                }
+                for (const userId of newIds) {
+                    if (!getCachedUser(userId)) markMentionUnresolved(`id:${userId}`);
+                }
+            });
+        for (const userId of newIds) {
+            userIdFetchInFlight.set(userId, batch);
+            batch.then(() => {
+                if (userIdFetchInFlight.get(userId) === batch) {
+                    userIdFetchInFlight.delete(userId);
+                }
+            });
+            waits.push(batch);
+        }
+    }
+    return Promise.all(waits);
 }
 
 export async function ensureMentionedUsersCached(contents = []) {
@@ -395,46 +482,59 @@ export async function ensureMentionedUsersCached(contents = []) {
 
     contents.forEach((content) => {
         if (!content || typeof content !== 'string') return;
+        const hasAt = content.includes('@');
+        const hasHash = content.includes('#');
+        if (!hasAt && !hasHash) return;
         for (const regex of [mentionRegex, numericHashtagRegex]) {
+            if (regex === mentionRegex && !hasAt) continue;
+            if (regex === numericHashtagRegex && !hasHash) continue;
             regex.lastIndex = 0;
             let match;
             while ((match = regex.exec(content)) !== null) {
                 const userId = parseInt(match[1], 10);
-                if (Number.isInteger(userId) && !getCachedUser(userId)) {
+                if (
+                    Number.isInteger(userId)
+                    && !getCachedUser(userId)
+                    && !isMentionUnresolved(`id:${userId}`)
+                ) {
                     missingUserIds.add(userId);
                 }
             }
         }
+        if (!hasAt) return;
         handleMentionRegex.lastIndex = 0;
         let handleMatch;
         while ((handleMatch = handleMentionRegex.exec(content)) !== null) {
             const token = handleMatch[1];
             if (/^\d+$/.test(token)) continue;
-            if (!getCachedUserByHandleId(token)) missingHandles.add(token);
+            if (
+                !getCachedUserByHandleId(token)
+                && !isMentionUnresolved(`handle:${token.toLowerCase()}`)
+            ) {
+                missingHandles.add(token);
+            }
         }
     });
 
     if (missingUserIds.size === 0 && missingHandles.size === 0) return;
 
     try {
+        // IDとハンドルは互いに待たず、並列に取得する。
+        const waits = [];
         if (missingUserIds.size > 0) {
-            const data = await globalThis.NyaitterClientInstance.users.getBatch(Array.from(missingUserIds)).catch(() => null);
-            const users = Array.isArray(data?.users) ? data.users : [];
-            for (const u of users) {
-                if (u && Number.isInteger(Number(u.id))) cacheUser(u);
-            }
-            if (users.length > 0) cacheUsers(users);
+            waits.push(fetchUsersByIds([...missingUserIds]));
         }
-        // 言及の多いページの初回描画が件数分の往復だけ遅れないよう並列に取得する。
         if (missingHandles.size > 0) {
-            const resolved = await Promise.all(
+            waits.push(Promise.all(
                 [...missingHandles].map((handle) => fetchUserByHandle(handle)),
-            );
-            for (const data of resolved) {
-                const user = data?.user || data;
-                if (user && Number.isInteger(Number(user.id))) cacheUsers([user]);
-            }
+            ).then((resolved) => {
+                for (const data of resolved) {
+                    const user = data?.user || data;
+                    if (user && Number.isInteger(Number(user.id))) cacheUsers([user]);
+                }
+            }));
         }
+        await Promise.all(waits);
     } catch (_) {}
 }
 
@@ -563,19 +663,22 @@ export async function renderPost(post, author, options = {}) {
     if (!post) return null;
     if (post.unknown) return renderUnknownPostReference(post);
     if (filterBlockedPosts([post]).length === 0) return null;
+    if (Array.isArray(post.attachments) && post.attachments.some((attachment) => attachment?.type === 'poll' && attachment.poll)) {
+        await loadPollView().catch(() => null);
+    }
     await ensureMentionedUsersCached([post.content]);
 
     const {
         isNested = false,
         isDirectReply = false,
         userCache = new Map(),
-        metricsPromise,
         isPinned = false,
         clampHeight = false,
         quoteDepth = 0,
         onReportClick,
         hideGroupIndicator = false,
         forceDetailedDate = false,
+        readOnly = false,
     } = options;
 
     const baseAuthor = author || post.author || post.user;
@@ -592,14 +695,14 @@ export async function renderPost(post, author, options = {}) {
             const deletedPostWrapper = document.createElement('div');
             deletedPostWrapper.className = 'post nui-card';
             deletedPostWrapper.dataset.nui = 'card';
-            deletedPostWrapper.dataset.postId = post.id;
+            if (!readOnly) deletedPostWrapper.dataset.postId = post.id;
 
             const deletedPostMain = document.createElement('div');
             deletedPostMain.className = 'post-main';
 
             const repostIndicator = document.createElement('div');
             repostIndicator.className = 'repost-indicator nui-help-text';
-            repostIndicator.innerHTML = `${ICONS.repost} <a href="#profile/${authorOfRepost.id}">${getEmoji(escapeHTML(authorOfRepost.name))}</a><span>${t('post.reposted_by_suffix')}</span>`;
+            repostIndicator.innerHTML = `${ICONS.repost} <a href="#profile/${encodeURIComponent(authorOfRepost.id)}">${getEmoji(escapeHTML(authorOfRepost.name))}</a><span>${t('post.reposted_by_suffix')}</span>`;
             deletedPostMain.appendChild(repostIndicator);
 
             const deletedContainer = document.createElement('div');
@@ -614,18 +717,19 @@ export async function renderPost(post, author, options = {}) {
         const postEl = await renderPost(originalPost, originalPost.author, {
             ...options,
             isNested: false,
-            metricsPromise,
         });
         if (!postEl) return null;
 
-        postEl.dataset.postId = post.id;
-        postEl.dataset.actionTargetId = originalPost.id;
+        if (!readOnly) {
+            postEl.dataset.postId = post.id;
+            postEl.dataset.actionTargetId = originalPost.id;
+        }
 
         const repostedPostMain = postEl.querySelector('.post-main');
         if (repostedPostMain) {
             const repostIndicator = document.createElement('div');
             repostIndicator.className = 'repost-indicator nui-help-text';
-            repostIndicator.innerHTML = `${ICONS.repost} <a href="#profile/${authorOfRepost.id}">${getEmoji(escapeHTML(authorOfRepost.name))}</a><span>${t('post.reposted_by_suffix')}</span>`;
+            repostIndicator.innerHTML = `${ICONS.repost} <a href="#profile/${encodeURIComponent(authorOfRepost.id)}">${getEmoji(escapeHTML(authorOfRepost.name))}</a><span>${t('post.reposted_by_suffix')}</span>`;
             repostedPostMain.prepend(repostIndicator);
 
             const postHeader = repostedPostMain.querySelector('.post-header');
@@ -636,6 +740,7 @@ export async function renderPost(post, author, options = {}) {
 
                 if (
                     getCurrentUser() &&
+                    !readOnly &&
                     !isNested &&
                     (Number(getCurrentUser().id) === Number(post.userid) || getCurrentUser().admin)
                 ) {
@@ -645,7 +750,7 @@ export async function renderPost(post, author, options = {}) {
                     menuBtn.className = 'post-menu-btn';
                     menuBtn.title = t('post.menu');
                     menuBtn.setAttribute('aria-label', t('post.menu'));
-                    menuBtn.innerHTML = ICONS.more;
+                    menuBtn.appendChild(createIconElement('more'));
                     const menu = document.createElement('div');
                     menu.className = 'post-menu';
                     let repostMenuBuilt = false;
@@ -680,8 +785,10 @@ export async function renderPost(post, author, options = {}) {
     const postEl = document.createElement('div');
     postEl.className = 'post nui-card';
     postEl.dataset.nui = 'card';
-    postEl.dataset.postId = post.id;
-    postEl.dataset.actionTargetId = post.id;
+    if (!readOnly) {
+        postEl.dataset.postId = post.id;
+        postEl.dataset.actionTargetId = post.id;
+    }
     postEl._nyaitterPost = post;
     postEl._displayAuthor = displayAuthor;
 
@@ -708,12 +815,12 @@ export async function renderPost(post, author, options = {}) {
         if (post.reply_to_post && post.reply_to_post.author) {
             const replyDiv = document.createElement('div');
             replyDiv.className = 'replying-to nui-help-text';
-            replyDiv.innerHTML = `<span>${t('post.replying_to_prefix')}</span><a href="#profile/${post.reply_to_post.author.id}">@${getEmoji(escapeHTML(post.reply_to_post.author.name))}</a><span>${t('post.replying_to_suffix')}</span>`;
+            replyDiv.innerHTML = `<span>${t('post.replying_to_prefix')}</span><a href="#profile/${encodeURIComponent(post.reply_to_post.author.id)}">@${getEmoji(escapeHTML(post.reply_to_post.author.name))}</a><span>${t('post.replying_to_suffix')}</span>`;
             postMain.appendChild(replyDiv);
         } else if (post.reply_to_user_id && post.reply_to_user_name) {
             const replyDiv = document.createElement('div');
             replyDiv.className = 'replying-to nui-help-text';
-            replyDiv.innerHTML = `<span>${t('post.replying_to_prefix')}</span><a href="#profile/${post.reply_to_user_id}">@${getEmoji(escapeHTML(post.reply_to_user_name))}</a><span>${t('post.replying_to_suffix')}</span>`;
+            replyDiv.innerHTML = `<span>${t('post.replying_to_prefix')}</span><a href="#profile/${encodeURIComponent(post.reply_to_user_id)}">@${getEmoji(escapeHTML(post.reply_to_user_name))}</a><span>${t('post.replying_to_suffix')}</span>`;
             postMain.appendChild(replyDiv);
         } else if (post.reply_to_post?.unknown) {
             const replyDiv = document.createElement('div');
@@ -803,7 +910,7 @@ export async function renderPost(post, author, options = {}) {
         lockIndicator.className = 'post-lock-indicator';
         lockIndicator.title = t('post.private');
         lockIndicator.setAttribute('aria-label', t('post.private'));
-        lockIndicator.innerHTML = ICONS.lock;
+        lockIndicator.appendChild(createIconElement('lock'));
         postHeader.appendChild(lockIndicator);
     }
 
@@ -831,7 +938,7 @@ export async function renderPost(post, author, options = {}) {
         postHeader.appendChild(indicator);
     }
 
-    if (getCurrentUser()) {
+    if (getCurrentUser() && !readOnly) {
         const currentUser = getCurrentUser();
         const isPostOwner = Number(currentUser.id) === Number(post.userid || post.userId);
         const postGroupId = post.groupId ?? post.group_id ?? null;
@@ -845,7 +952,7 @@ export async function renderPost(post, author, options = {}) {
         menuBtn.className = 'post-menu-btn';
         menuBtn.title = t('post.menu');
         menuBtn.setAttribute('aria-label', t('post.menu'));
-        menuBtn.innerHTML = ICONS.more;
+        menuBtn.appendChild(createIconElement('more'));
         const menu = document.createElement('div');
         menu.className = 'post-menu';
         let postMenuBuilt = false;
@@ -905,6 +1012,16 @@ export async function renderPost(post, author, options = {}) {
                     ? t('post.unfollow', { name: authorShortName })
                     : t('post.follow', { name: authorShortName });
                 menu.appendChild(followBtn);
+
+                const isMuted = displayAuthor.is_muted === true
+                    || (Array.isArray(currentUser.mute) && currentUser.mute.some((id) => Number(id) === Number(displayAuthor.id)));
+                const muteBtn = document.createElement('button');
+                muteBtn.className = 'mute-menu-btn';
+                muteBtn.title = isMuted ? t('post.unmute', { name: authorRawName }) : t('post.mute', { name: authorRawName });
+                muteBtn.textContent = isMuted
+                    ? t('post.unmute', { name: authorShortName })
+                    : t('post.mute', { name: authorShortName });
+                menu.appendChild(muteBtn);
 
                 const isBlocked = Array.isArray(currentUser.block) && currentUser.block.some((id) => Number(id) === Number(displayAuthor.id));
                 const blockBtn = document.createElement('button');
@@ -996,7 +1113,6 @@ export async function renderPost(post, author, options = {}) {
         };
         postHeader.appendChild(menuBtn);
         postHeader.appendChild(menu);
-        decorateMenuButtons(menu);
     }
     postMain.appendChild(postHeader);
 
@@ -1005,35 +1121,32 @@ export async function renderPost(post, author, options = {}) {
 
     // 本文中のアタッチメント要素が参照する添付は、本文の位置に表示し、下部には出さない。
     const postAttachments = Array.isArray(post.attachments) ? post.attachments : [];
-    const attachmentsById = new Map(
-        postAttachments.map((attachment) => [String(attachment.id), attachment]),
-    );
-    const referencedAttachIds = new Set(
-        findAttachReferences(post.content || '').filter((id) => attachmentsById.has(id)),
-    );
-    const remainingAttachments = postAttachments.filter(
-        (attachment) => !referencedAttachIds.has(String(attachment.id)),
-    );
-    const allImageUrls = postAttachments
-        .filter((attachment) => attachment.type === 'image')
-        .map((attachment) => getSafeHttpUrl(globalThis.NyaitterClientConfig.userFileUrl(attachment.key)))
-        .filter(Boolean);
+    const attachmentsById = new Map();
+    const allImageUrls = [];
     const imageIndexById = new Map();
-    {
-        let nextImageIndex = 0;
-        for (const attachment of postAttachments) {
-            if (attachment.type !== 'image') continue;
-            if (!getSafeHttpUrl(globalThis.NyaitterClientConfig.userFileUrl(attachment.key))) continue;
-            imageIndexById.set(String(attachment.id), nextImageIndex);
-            nextImageIndex += 1;
-        }
+    for (const attachment of postAttachments) {
+        attachmentsById.set(String(attachment.id), attachment);
+        if (attachment.type !== 'image') continue;
+        const imageUrl = getSafeHttpUrl(globalThis.NyaitterClientConfig.userFileUrl(attachment.key));
+        if (!imageUrl) continue;
+        imageIndexById.set(String(attachment.id), allImageUrls.length);
+        allImageUrls.push(imageUrl);
     }
+    const referencedAttachIds = postAttachments.length > 0
+        ? new Set(findAttachReferences(post.content || '').filter((id) => attachmentsById.has(id)))
+        : new Set();
+    const remainingAttachments = referencedAttachIds.size > 0
+        ? postAttachments.filter((attachment) => !referencedAttachIds.has(String(attachment.id)))
+        : postAttachments;
     const buildPostAttachmentItem = (attachment) => {
         if (attachment.type === 'poll') {
             if (!attachment.poll) return null;
             const itemDiv = document.createElement('div');
             itemDiv.className = 'attachment-item';
             renderPostPoll(itemDiv, attachment.poll, post, attachment);
+            if (readOnly) {
+                itemDiv.querySelectorAll('button, input, select, textarea').forEach((control) => { control.disabled = true; });
+            }
             return itemDiv;
         }
         const publicURL = getSafeHttpUrl(globalThis.NyaitterClientConfig.userFileUrl(attachment.key));
@@ -1091,7 +1204,7 @@ export async function renderPost(post, author, options = {}) {
             revealButton.className = 'attachment-mask-reveal';
             revealButton.title = t('post.mask_title');
             revealButton.setAttribute('aria-label', t('post.mask_title'));
-            revealButton.innerHTML = ICONS.eyeOff;
+            revealButton.appendChild(createIconElement('eyeOff'));
             revealButton.onclick = (e) => {
                 e.stopPropagation();
                 itemDiv.classList.remove('attachment-item-masked');
@@ -1127,12 +1240,14 @@ export async function renderPost(post, author, options = {}) {
                 { allowMarkdown: true, allowContentDecorations: true, allowAnimations: true, renderAttachment: renderInlineAttachment },
             );
         }
-        postContent.querySelectorAll('.markdown-attach-slot').forEach((slot) => {
-            const attachment = attachmentsById.get(slot.dataset.attachId || '');
-            const item = attachment ? buildPostAttachmentItem(attachment) : null;
-            if (item) slot.replaceWith(item);
-            else slot.remove();
-        });
+        if (referencedAttachIds.size > 0) {
+            postContent.querySelectorAll('.markdown-attach-slot').forEach((slot) => {
+                const attachment = attachmentsById.get(slot.dataset.attachId || '');
+                const item = attachment ? buildPostAttachmentItem(attachment) : null;
+                if (item) slot.replaceWith(item);
+                else slot.remove();
+            });
+        }
         connectPostAnimation(postContent);
         postBody.appendChild(postContent);
         if (!post.mask) {
@@ -1150,7 +1265,7 @@ export async function renderPost(post, author, options = {}) {
         const maskReason = typeof post.mask_reason === 'string' ? post.mask_reason.trim() : '';
         const maskIcon = document.createElement('span');
         maskIcon.className = 'post-mask-alert-icon';
-        maskIcon.innerHTML = ICONS.eyeOff;
+        maskIcon.appendChild(createIconElement('eyeOff'));
         const maskText = document.createElement('span');
         maskText.className = 'post-mask-alert-text';
         maskText.textContent = maskReason || t('post.cushion_attached');
@@ -1193,7 +1308,7 @@ export async function renderPost(post, author, options = {}) {
         postBody.appendChild(attachmentsContainer);
     }
 
-    renderCommunityNoteCard(post, postBody);
+    if (!readOnly) renderCommunityNoteCard(post, postBody);
 
     if ((post.repost_to || post.reposted_post) && post.content && quoteDepth < 2) {
         const nestedContainer = document.createElement('div');
@@ -1216,7 +1331,7 @@ export async function renderPost(post, author, options = {}) {
         postBody.appendChild(nestedContainer);
     }
 
-    setupPostTranslation(post, postBody, userCache);
+    if (!readOnly) setupPostTranslation(post, postBody, userCache);
     postMain.appendChild(postBody);
 
     if (!isNested) {
@@ -1226,13 +1341,12 @@ export async function renderPost(post, author, options = {}) {
 
         if (actionTargetPost) {
             // ボタンはアイコンだけを持ち、件数はボタンの外の表示専用要素にする。
-            const createAction = (btn, icon) => {
-                btn.innerHTML = icon;
+            const createAction = (btn, iconName) => {
+                btn.appendChild(createIconElement(iconName));
                 const wrap = document.createElement('span');
                 wrap.className = 'post-action';
                 const count = document.createElement('span');
                 count.className = 'post-action-count';
-                count.textContent = '---';
                 wrap.append(btn, count);
                 return { wrap, count };
             };
@@ -1271,30 +1385,30 @@ export async function renderPost(post, author, options = {}) {
                 replyBtn.setAttribute('aria-disabled', 'true');
             }
 
-            const replyAction = createAction(replyBtn, ICONS.reply);
+            const replyAction = createAction(replyBtn, 'reply');
 
             const likeBtn = document.createElement('button');
             likeBtn.className = `like-button nui-button-secondary ${isPostReactionActive(actionTargetPost, 'liked_by_me', 'like') ? 'liked' : ''}`;
             likeBtn.setAttribute('aria-label', t('nav.likes'));
-            const likeAction = createAction(likeBtn, ICONS.likes);
+            const likeAction = createAction(likeBtn, 'likes');
 
             const starBtn = document.createElement('button');
             starBtn.className = `star-button nui-button-secondary ${isPostReactionActive(actionTargetPost, 'starred_by_me', 'star') ? 'starred' : ''}`;
             starBtn.setAttribute('aria-label', t('nav.stars'));
-            const starAction = createAction(starBtn, ICONS.stars);
+            const starAction = createAction(starBtn, 'stars');
 
             const repostBtn = document.createElement('button');
             repostBtn.className = 'repost-button nui-button-secondary';
             repostBtn.setAttribute('aria-label', t('post.repost'));
             repostBtn._nyaitterPost = actionTargetPost;
-            const repostAction = createAction(repostBtn, ICONS.repost);
+            const repostAction = createAction(repostBtn, 'repost');
 
             const impressionBtn = document.createElement('button');
             impressionBtn.className = 'impression-button nui-button-secondary';
             impressionBtn.title = t('post.average_engagement');
             impressionBtn.setAttribute('aria-label', t('post.average_engagement'));
             impressionBtn._nyaitterPost = actionTargetPost;
-            const impressionAction = createAction(impressionBtn, ICONS.impressions);
+            const impressionAction = createAction(impressionBtn, 'impressions');
 
             const useLegacyLayout = getCurrentUser()?.settings?.post_action_layout === 'legacy';
             if (useLegacyLayout) {
@@ -1303,20 +1417,17 @@ export async function renderPost(post, author, options = {}) {
                 actionsDiv.append(replyAction.wrap, repostAction.wrap, likeAction.wrap, impressionAction.wrap, starAction.wrap);
             }
 
-            (async () => {
-                await metricsPromise;
-                const replyCount = actionTargetPost.reply_count ?? METRICS_FALLBACK;
-                const likeCount = actionTargetPost.like_count ?? METRICS_FALLBACK;
-                const starCount = actionTargetPost.star_count ?? METRICS_FALLBACK;
-                const repostCount = actionTargetPost.repost_count ?? METRICS_FALLBACK;
-                const impressionCount = Math.round(Number(actionTargetPost.impression_count) || 0);
+            if (readOnly) {
+                for (const button of [replyBtn, likeBtn, starBtn, repostBtn, impressionBtn]) {
+                    button.disabled = true;
+                }
+            }
 
-                setActionCount(replyAction.count, replyCount);
-                setActionCount(likeAction.count, likeCount);
-                setActionCount(starAction.count, starCount);
-                setActionCount(repostAction.count, repostCount);
-                setActionCount(impressionAction.count, impressionCount);
-            })();
+            setActionCount(replyAction.count, actionTargetPost.reply_count ?? METRICS_FALLBACK);
+            setActionCount(likeAction.count, actionTargetPost.like_count ?? METRICS_FALLBACK);
+            setActionCount(starAction.count, actionTargetPost.star_count ?? METRICS_FALLBACK);
+            setActionCount(repostAction.count, actionTargetPost.repost_count ?? METRICS_FALLBACK);
+            setActionCount(impressionAction.count, Math.round(Number(actionTargetPost.impression_count) || 0));
         }
 
         postMain.appendChild(actionsDiv);
@@ -1334,6 +1445,7 @@ export async function renderPost(post, author, options = {}) {
 
             if (useShrink) {
                 postEl.dataset.shrinkContent = '1';
+                postEl.__finalizeImagesRoot = targetEl;
                 postEl.__finalizeSize = () => {
                     let inner = targetEl.querySelector(':scope > .post-scale-inner');
                     if (!inner) {
@@ -1394,6 +1506,7 @@ export async function renderPost(post, author, options = {}) {
                 });
                 targetEl.after(toggleBtn);
 
+                postEl.__finalizeImagesRoot = targetEl;
                 postEl.__finalizeSize = () => {
                     if (targetEl.classList.contains('post-content-expanded')) {
                         toggleBtn.classList.add('is-visible');
@@ -1424,8 +1537,13 @@ let postSizeObserver = null;
 
 function postSizeMeasurable(postEl) {
     if (!postEl.isConnected) return false;
-    if (postEl.getClientRects().length === 0) return false;
-    return true;
+    const rect = postEl.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) return false;
+    // 画面から離れたポストの計測は近づくまで遅らせる。計測が画面外の
+    // 描画を強制すると、一覧へまとめて差し込むときの負荷になる。
+    const margin = 600;
+    const viewportHeight = window.innerHeight || document.documentElement.clientHeight || 0;
+    return rect.bottom >= -margin && rect.top <= viewportHeight + margin;
 }
 
 function stopWatchingPostSize(postEl) {
@@ -1455,7 +1573,8 @@ function watchPostSize(postEl) {
         );
     }
     postSizeObserver.observe(postEl);
-    postEl.querySelectorAll('img').forEach((img) => {
+    // 高さに効くのは本文内の画像だけ。アイコン等の読み込みでは測り直さない。
+    (postEl.__finalizeImagesRoot || postEl).querySelectorAll('img').forEach((img) => {
         if (img.complete) return;
         const retry = () => retryPostSize(postEl);
         img.addEventListener('load', retry, { once: true });
@@ -1464,28 +1583,39 @@ function watchPostSize(postEl) {
 }
 
 export function finalizePostSizes(root) {
-    if (!root || typeof root.querySelectorAll !== 'function') return;
+    const roots = Array.isArray(root) ? root : [root];
     const targets = [];
-    if (typeof root.__finalizeSize === 'function') targets.push(root);
-    root.querySelectorAll('.post').forEach((el) => {
-        if (typeof el.__finalizeSize === 'function') targets.push(el);
-    });
-    if (targets.length === 0) return;
-    // 画像の完了状態はこの処理の間は変わらないため、未完了の画像を含む対象を先にまとめて求める。
-    const targetSet = new Set(targets);
-    const unsettledTargets = new Set();
-    root.querySelectorAll('img').forEach((img) => {
-        if (img.complete) return;
-        let node = img.parentElement;
-        while (node) {
-            if (targetSet.has(node)) unsettledTargets.add(node);
-            if (node === root) break;
-            node = node.parentElement;
+    const seen = new Set();
+    for (const entry of roots) {
+        if (!entry || typeof entry.querySelectorAll !== 'function') continue;
+        if (typeof entry.__finalizeSize === 'function' && !seen.has(entry)) {
+            seen.add(entry);
+            targets.push(entry);
         }
-    });
+        entry.querySelectorAll('.post').forEach((el) => {
+            if (typeof el.__finalizeSize === 'function' && !seen.has(el)) {
+                seen.add(el);
+                targets.push(el);
+            }
+        });
+    }
+    if (targets.length === 0) return;
+    // 位置の読み取りを先にまとめ、書き換えと交錯させない。
+    const measurable = targets.map((postEl) => postSizeMeasurable(postEl));
+    // 本文内の画像が未完了の対象は、読み込み後に測り直す。
+    const unsettledTargets = new Set();
+    for (const postEl of targets) {
+        const imagesRoot = postEl.__finalizeImagesRoot || postEl;
+        for (const img of imagesRoot.querySelectorAll('img')) {
+            if (!img.complete) {
+                unsettledTargets.add(postEl);
+                break;
+            }
+        }
+    }
     for (let i = targets.length - 1; i >= 0; i--) {
         const postEl = targets[i];
-        if (!postSizeMeasurable(postEl)) {
+        if (!measurable[i]) {
             watchPostSize(postEl);
             continue;
         }
@@ -1493,6 +1623,7 @@ export function finalizePostSizes(root) {
         finalize();
         if (!unsettledTargets.has(postEl)) {
             delete postEl.__finalizeSize;
+            delete postEl.__finalizeImagesRoot;
             stopWatchingPostSize(postEl);
         } else {
             watchPostSize(postEl);
@@ -1560,69 +1691,135 @@ function setPostingAccount(container, account) {
     }
 }
 
-async function openPostAccountMenu(container) {
-    const menu = container.querySelector('.post-account-menu');
-    const selector = container.querySelector('.post-account-selector');
-    const form = container.querySelector('.post-form');
-    if (!menu || !selector || !form) return;
-    if (!menu.classList.contains('hidden')) {
-        closePostAccountMenu(container);
+function renderPostGroupMenuIcon(group) {
+    const iconUrl = getGroupIconUrl(group);
+    if (iconUrl) {
+        return `<img src="${escapeHTML(iconUrl)}" alt="" class="post-group-menu-icon">`;
+    }
+    return `<span class="post-group-menu-icon post-group-menu-icon-fallback" aria-hidden="true">${ICONS.group}</span>`;
+}
+
+let composerMenusModule = null;
+let composerMenusPromise = null;
+let attachSettingsGeneration = 0;
+function loadComposerMenus() {
+    if (!composerMenusPromise) {
+        composerMenusPromise = import('./composerMenus.js').then(
+            (module) => {
+                module.registerComposerMenusDeps({
+                    closePostAccountMenu,
+                    getPostingAccountId,
+                    setPostingAccount,
+                    closePostScheduleMenu,
+                    updatePostScheduleButton,
+                    closePostGroupMenu,
+                    closePostReplyControlMenu,
+                    closePostMaskMenu,
+                    closePostAttachPill,
+                    bindPostMaskMenuOutsideHandler,
+                    bindPostReplyControlMenuOutsideHandler,
+                    bindPostGroupMenuOutsideHandler,
+                    getPostingReplyControl,
+                    setPostingReplyControl,
+                    REPLY_CONTROL_OPTIONS,
+                    getMaskReason,
+                    setPostMaskActive,
+                    getPostingGroup,
+                    setPostingGroup,
+                    getPostingAccountGroups,
+                    applyPostGroupSelection,
+                    getPageZoom,
+                    renderPostGroupMenuIcon,
+                });
+                composerMenusModule = module;
+                return module;
+            },
+            (error) => {
+                composerMenusPromise = null;
+                throw error;
+            },
+        );
+    }
+    return composerMenusPromise;
+}
+
+function openPostAccountMenu(container) {
+    if (composerMenusModule) return composerMenusModule.openPostAccountMenu(container);
+    return loadComposerMenus().then(
+        (module) => module.openPostAccountMenu(container),
+        (error) => console.error(error),
+    );
+}
+
+function togglePostScheduleMenu(container) {
+    if (composerMenusModule) {
+        composerMenusModule.togglePostScheduleMenu(container);
         return;
     }
+    void loadComposerMenus().then(
+        (module) => module.togglePostScheduleMenu(container),
+        (error) => console.error(error),
+    );
+}
 
-    menu.classList.remove('hidden');
-    menu.innerHTML = '<div class="post-account-menu-loading"><span class="spinner" aria-label="' + t('composer.loading_accounts') + '"></span></div>';
-    selector.setAttribute('aria-expanded', 'true');
-    const outsideHandler = (event) => {
-        if (!form.contains(event.target)) closePostAccountMenu(container);
-    };
-    container._postAccountMenuOutsideHandler = outsideHandler;
-    document.addEventListener('pointerdown', outsideHandler, true);
-
-    try {
-        let accounts = getAccountList();
-        if (accounts.length === 0) {
-            accounts = await refreshAccountList();
-            if (menu.classList.contains('hidden')) return;
-        }
-        if (accounts.length === 0 && getCurrentUser()) {
-            accounts = [getCurrentUser()];
-        }
-        const selectedId = getPostingAccountId(container);
-        if (accounts.length === 0) {
-            menu.innerHTML = `<p class="post-account-menu-empty">${t('post.no_accounts_available')}</p>`;
-            return;
-        }
-
-        menu.innerHTML = '';
-        accounts.forEach((account) => {
-            const accountId = Number(account.id);
-            if (!Number.isInteger(accountId) || accountId <= 0) return;
-            const item = document.createElement('button');
-            item.type = 'button';
-            item.className = 'post-account-menu-item';
-            item.classList.toggle('active', accountId === selectedId);
-            item.setAttribute('aria-pressed', String(accountId === selectedId));
-            item.innerHTML = `
-                <img src="${escapeHTML(getUserIconUrl(account))}" alt="" class="post-account-menu-icon">
-                <span class="post-account-menu-user">
-                    <strong>${getEmoji(escapeHTML(account.name || t('composer.account_unknown')))}</strong>
-                    <small>${escapeHTML(getUserDisplayId(account))}</small>
-                </span>
-                ${account.is_imposter ? `<span class="settings-session-current">${t('post.imposter_badge')}</span>` : ''}
-                ${accountId === selectedId ? `<span class="post-menu-check" aria-hidden="true">${ICONS.check}</span>` : ''}
-            `;
-            item.addEventListener('click', () => {
-                setPostingAccount(container, account);
-                closePostAccountMenu(container);
-            });
-            menu.appendChild(item);
-        });
-    } catch (error) {
-        if (!menu.classList.contains('hidden')) {
-            menu.innerHTML = `<p class="post-account-menu-empty">${t('post.accounts_load_failed')}</p>`;
-        }
+function togglePostMaskMenu(container) {
+    if (composerMenusModule) {
+        composerMenusModule.togglePostMaskMenu(container);
+        return;
     }
+    void loadComposerMenus().then(
+        (module) => module.togglePostMaskMenu(container),
+        (error) => console.error(error),
+    );
+}
+
+function togglePostReplyControlMenu(container) {
+    if (composerMenusModule) {
+        composerMenusModule.togglePostReplyControlMenu(container);
+        return;
+    }
+    void loadComposerMenus().then(
+        (module) => module.togglePostReplyControlMenu(container),
+        (error) => console.error(error),
+    );
+}
+
+function renderPostGroupMenu(container, groups) {
+    if (composerMenusModule) {
+        composerMenusModule.renderPostGroupMenu(container, groups);
+        return;
+    }
+    void loadComposerMenus().then(
+        (module) => module.renderPostGroupMenu(container, groups),
+        (error) => console.error(error),
+    );
+}
+
+function openPostGroupMenu(container) {
+    if (composerMenusModule) return composerMenusModule.openPostGroupMenu(container);
+    return loadComposerMenus().then(
+        (module) => module.openPostGroupMenu(container),
+        (error) => console.error(error),
+    );
+}
+
+function closeAttachSettings() {
+    attachSettingsGeneration += 1;
+    composerMenusModule?.closeAttachSettings();
+}
+
+function openAttachSettings(anchor, options) {
+    if (composerMenusModule) {
+        composerMenusModule.openAttachSettings(anchor, options);
+        return;
+    }
+    const generation = attachSettingsGeneration;
+    void loadComposerMenus().then(
+        (module) => {
+            if (generation === attachSettingsGeneration) module.openAttachSettings(anchor, options);
+        },
+        (error) => console.error(error),
+    );
 }
 
 export function createPostFormHTML(isModal = false) {
@@ -1744,130 +1941,6 @@ export function updateEditPostLimitIndicator(container) {
     );
 }
 
-function renderPostScheduleMenu(container) {
-    const menu = container?.querySelector('.post-schedule-menu');
-    if (!menu) return;
-    const now = new Date();
-    const defaultAbsolute = new Date(Math.ceil((now.getTime() + 10 * 60 * 1000) / 60000) * 60000);
-    const localAbsolute = new Date(defaultAbsolute.getTime() - defaultAbsolute.getTimezoneOffset() * 60000)
-        .toISOString().slice(0, 16);
-    const currentSchedule = container?._scheduledAt
-        ? formatScheduledTimestamp(container._scheduledAt)
-        : null;
-    menu.innerHTML = `
-        <div class="post-schedule-header">
-            <div class="post-schedule-heading">
-                <span class="post-schedule-heading-icon" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                        <rect x="3" y="5" width="18" height="16" rx="2"></rect>
-                        <path d="M7 2v6m10-6v6M3 10h18"></path>
-                        <path d="M12 13v4l3 1"></path>
-                    </svg>
-                </span>
-                <span>
-                    <strong>${t('composer.schedule')}</strong>
-                    <small>${t('post.schedule_hint')}</small>
-                </span>
-            </div>
-            ${currentSchedule ? `<div class="post-schedule-current">${t('post.schedule_set')} <strong>${escapeHTML(currentSchedule)}</strong></div>` : ''}
-        </div>
-
-        <div class="post-schedule-tabs" role="tablist" aria-label="${t('post.schedule_method_label')}">
-            <button type="button" class="active" data-schedule-mode="relative" role="tab" aria-selected="true">${t('post.schedule_relative')}</button>
-            <button type="button" data-schedule-mode="absolute" role="tab" aria-selected="false">${t('post.schedule_absolute')}</button>
-        </div>
-
-        <div class="post-schedule-panel" data-schedule-panel="relative">
-            <label class="post-schedule-field">
-                <span class="post-schedule-field-label">${t('post.schedule_until')}</span>
-                <span class="post-schedule-relative-control">
-                    <input type="number" min="1" step="1" value="10" data-schedule-relative-value>
-                    <select data-schedule-relative-unit>
-                        <option value="minute">${t('post.schedule_unit_minute')}</option>
-                        <option value="hour">${t('post.schedule_unit_hour')}</option>
-                        <option value="day">${t('post.schedule_unit_day')}</option>
-                    </select>
-                </span>
-            </label>
-        </div>
-        <div class="post-schedule-panel hidden" data-schedule-panel="absolute">
-            <label class="post-schedule-field">
-                <span class="post-schedule-field-label">${t('post.schedule_datetime')}</span>
-                <input type="datetime-local" value="${localAbsolute}" data-schedule-absolute>
-            </label>
-        </div>
-        <div class="post-schedule-actions">
-            <button type="button" class="post-schedule-clear">${t('post.schedule_clear')}</button>
-            <button type="button" class="post-schedule-apply">${t('post.schedule_apply')}</button>
-        </div>`;
-
-    let mode = 'relative';
-    const setMode = (nextMode) => {
-        mode = nextMode === 'absolute' ? 'absolute' : 'relative';
-        menu.querySelectorAll('[data-schedule-mode]').forEach((button) => {
-            const selected = button.dataset.scheduleMode === mode;
-            button.classList.toggle('active', selected);
-            button.setAttribute('aria-selected', String(selected));
-        });
-        menu.querySelectorAll('[data-schedule-panel]').forEach((panel) => {
-            panel.classList.toggle('hidden', panel.dataset.schedulePanel !== mode);
-        });
-    };
-    menu.querySelectorAll('[data-schedule-mode]').forEach((button) => {
-        button.addEventListener('click', () => setMode(button.dataset.scheduleMode));
-    });
-    menu.querySelector('.post-schedule-clear')?.addEventListener('click', () => {
-        container._scheduledAt = null;
-        updatePostScheduleButton(container);
-        closePostScheduleMenu(container);
-    });
-    menu.querySelector('.post-schedule-apply')?.addEventListener('click', () => {
-        let targetTime = null;
-        if (mode === 'absolute') {
-            const value = menu.querySelector('[data-schedule-absolute]')?.value;
-            targetTime = value ? new Date(value).getTime() : NaN;
-        } else {
-            const amount = Number(menu.querySelector('[data-schedule-relative-value]')?.value);
-            const unit = menu.querySelector('[data-schedule-relative-unit]')?.value || 'minute';
-            const unitMs = unit === 'day' ? 86400000 : unit === 'hour' ? 3600000 : 60000;
-            targetTime = Date.now() + amount * unitMs;
-        }
-        if (!Number.isFinite(targetTime) || targetTime <= Date.now()) {
-            showAppAlert(t('post.schedule_future_required'));
-            return;
-        }
-        container._scheduledAt = new Date(targetTime).toISOString();
-        updatePostScheduleButton(container);
-        closePostScheduleMenu(container);
-    });
-}
-
-function togglePostScheduleMenu(container) {
-    const menu = container?.querySelector('.post-schedule-menu');
-    const button = container?.querySelector('.post-schedule-button');
-    if (!menu || !button) return;
-    closePostGroupMenu(container);
-    closePostReplyControlMenu(container);
-    closePostMaskMenu(container);
-    closePostAccountMenu(container);
-    closePostAttachPill(container);
-    const willOpen = menu.classList.contains('hidden');
-    if (!willOpen) {
-        closePostScheduleMenu(container);
-        return;
-    }
-    renderPostScheduleMenu(container);
-    menu.classList.remove('hidden');
-    button.setAttribute('aria-expanded', 'true');
-    positionElementRelativeToAnchor(menu, button, { placement: 'top-start', gap: 6, useFixed: true });
-    const handler = (event) => {
-        if (menu.contains(event.target) || button.contains(event.target)) return;
-        closePostScheduleMenu(container);
-    };
-    container._postScheduleOutsideHandler = handler;
-    document.addEventListener('pointerdown', handler, true);
-}
-
 export function updatePostToolsOverflow(container) {
     if (!container) return;
     const actions = container.querySelector('.post-form-actions');
@@ -1900,16 +1973,31 @@ export function updatePostToolsOverflow(container) {
 const postToolsOverflowContainers = new Set();
 let postToolsResizeListenerBound = false;
 
+function prunePostToolsOverflowContainers(except = null) {
+    for (const container of [...postToolsOverflowContainers]) {
+        if (container === except || container.isConnected) continue;
+        container._postToolsResizeObserver?.disconnect();
+        container._postToolsResizeObserver = null;
+        postToolsOverflowContainers.delete(container);
+    }
+}
+
+function schedulePostToolsOverflowUpdate(container) {
+    if (container._postToolsUpdateScheduled) return;
+    container._postToolsUpdateScheduled = true;
+    window.requestAnimationFrame(() => {
+        container._postToolsUpdateScheduled = false;
+        updatePostToolsOverflow(container);
+    });
+}
+
 function ensurePostToolsResizeListener() {
     if (postToolsResizeListenerBound) return;
     postToolsResizeListenerBound = true;
     window.addEventListener('resize', () => {
-        for (const container of [...postToolsOverflowContainers]) {
-            if (!container.isConnected) {
-                postToolsOverflowContainers.delete(container);
-                continue;
-            }
-            window.requestAnimationFrame(() => updatePostToolsOverflow(container));
+        prunePostToolsOverflowContainers();
+        for (const container of postToolsOverflowContainers) {
+            schedulePostToolsOverflowUpdate(container);
         }
     });
 }
@@ -1918,9 +2006,10 @@ export function setupPostToolsOverflowObserver(container) {
     if (!container || container._postToolsResizeObserver) return;
     const actions = container.querySelector('.post-form-actions');
     if (!actions) return;
+    prunePostToolsOverflowContainers(container);
 
     const runUpdate = () => {
-        window.requestAnimationFrame(() => updatePostToolsOverflow(container));
+        schedulePostToolsOverflowUpdate(container);
     };
 
     if (typeof ResizeObserver !== 'undefined') {
@@ -1994,6 +2083,10 @@ function closePostReplyControlMenu(container) {
 function bindPostReplyControlMenuOutsideHandler(container) {
     if (!container || container._postReplyControlMenuOutsideHandler) return;
     const handler = (event) => {
+        if (!container.isConnected) {
+            closePostReplyControlMenu(container);
+            return;
+        }
         const menu = container.querySelector('.post-reply-control-menu');
         const button = container.querySelector('.post-reply-control-button');
         if (!menu || menu.classList.contains('hidden') || menu.contains(event.target) || button?.contains(event.target)) return;
@@ -2003,28 +2096,6 @@ function bindPostReplyControlMenuOutsideHandler(container) {
     };
     container._postReplyControlMenuOutsideHandler = handler;
     document.addEventListener('pointerdown', handler, true);
-}
-
-function renderPostReplyControlMenu(container) {
-    const menu = container?.querySelector('.post-reply-control-menu');
-    if (!menu) return;
-    const current = getPostingReplyControl(container);
-    menu.innerHTML = REPLY_CONTROL_OPTIONS.map((opt) => {
-        const selected = opt.id === current;
-        return `<button type="button" class="post-reply-control-menu-item ${selected ? 'active' : ''}" data-reply-control="${opt.id}" aria-pressed="${String(selected)}">
-            <span class="post-reply-control-menu-icon" aria-hidden="true">${opt.icon}</span>
-            <span class="post-reply-control-menu-copy">
-                <strong>${escapeHTML(opt.title)}</strong>
-                <small>${escapeHTML(opt.description)}</small>
-            </span>
-            ${selected ? `<span class="post-menu-check" aria-hidden="true">${ICONS.check}</span>` : ''}
-        </button>`;
-    }).join('');
-    menu.querySelectorAll('[data-reply-control]').forEach((item) => item.addEventListener('click', () => {
-        const control = item.dataset.replyControl;
-        setPostingReplyControl(container, control);
-        closePostReplyControlMenu(container);
-    }));
 }
 
 function getMaskReason(container) {
@@ -2052,6 +2123,10 @@ function closePostMaskMenu(container) {
 function bindPostMaskMenuOutsideHandler(container) {
     if (!container || container._postMaskMenuOutsideHandler) return;
     const handler = (event) => {
+        if (!container.isConnected) {
+            closePostMaskMenu(container);
+            return;
+        }
         const menu = container.querySelector('.post-mask-menu');
         const button = container.querySelector('.post-mask-button');
         if (!menu || menu.classList.contains('hidden') || menu.contains(event.target) || button?.contains(event.target)) return;
@@ -2061,92 +2136,6 @@ function bindPostMaskMenuOutsideHandler(container) {
     };
     container._postMaskMenuOutsideHandler = handler;
     document.addEventListener('pointerdown', handler, true);
-}
-
-function renderPostMaskMenu(container) {
-    const menu = container?.querySelector('.post-mask-menu');
-    if (!menu) return;
-    const active = container.querySelector('.post-mask-button')?.classList.contains('active') || false;
-    menu.innerHTML = `
-        <div class="post-mask-menu-row">
-            <span class="post-mask-menu-label">${t('composer.mask')}</span>
-            <label class="nui-toggle">
-                <input type="checkbox" class="nui-toggle-input post-mask-toggle" role="switch" ${active ? 'checked' : ''}>
-                <span class="nui-toggle-track" aria-hidden="true"><span class="nui-toggle-thumb"></span></span>
-            </label>
-        </div>
-        <input type="text" class="post-mask-reason-input" maxlength="100" placeholder="${t('composer.mask_reason')}" value="${escapeHTML(getMaskReason(container))}" ${active ? '' : 'disabled'}>
-    `;
-    const toggle = menu.querySelector('.post-mask-toggle');
-    const input = menu.querySelector('.post-mask-reason-input');
-    toggle?.addEventListener('change', () => {
-        setPostMaskActive(container, toggle.checked);
-        if (input) {
-            input.disabled = !toggle.checked;
-            if (toggle.checked) input.focus();
-        }
-    });
-    input?.addEventListener('input', () => {
-        container._maskReason = input.value;
-    });
-}
-
-function togglePostMaskMenu(container) {
-    const menu = container?.querySelector('.post-mask-menu');
-    const button = container?.querySelector('.post-mask-button');
-    if (!menu || !button) return;
-    closePostGroupMenu(container);
-    closePostReplyControlMenu(container);
-    closePostAccountMenu(container);
-    closePostAttachPill(container);
-    const willOpen = menu.classList.contains('hidden');
-    if (willOpen) {
-        renderPostMaskMenu(container);
-        menu.classList.remove('hidden');
-        button.setAttribute('aria-expanded', 'true');
-        bindPostMaskMenuOutsideHandler(container);
-        positionElementRelativeToAnchor(menu, button, { placement: 'top-start', gap: 6, useFixed: true });
-        window.requestAnimationFrame(() => {
-            positionElementRelativeToAnchor(menu, button, { placement: 'top-start', gap: 6, useFixed: true });
-        });
-    } else {
-        closePostMaskMenu(container);
-    }
-}
-
-function togglePostReplyControlMenu(container) {
-    const menu = container?.querySelector('.post-reply-control-menu');
-    const button = container?.querySelector('.post-reply-control-button');
-    if (!menu || !button) return;
-    closePostGroupMenu(container);
-    closePostMaskMenu(container);
-    closePostAccountMenu(container);
-    closePostAttachPill(container);
-    const willOpen = menu.classList.contains('hidden');
-    if (willOpen) {
-        renderPostReplyControlMenu(container);
-        menu.classList.remove('hidden');
-        button.setAttribute('aria-expanded', 'true');
-        bindPostReplyControlMenuOutsideHandler(container);
-        positionElementRelativeToAnchor(menu, button, { placement: 'top-start', gap: 6, useFixed: true });
-        window.requestAnimationFrame(() => {
-            positionElementRelativeToAnchor(menu, button, { placement: 'top-start', gap: 6, useFixed: true });
-        });
-    } else {
-        closePostReplyControlMenu(container);
-    }
-}
-
-function renderPostGroupMenuIcon(group) {
-    const iconUrl = getGroupIconUrl(group);
-    if (iconUrl) {
-        return `<img src="${escapeHTML(iconUrl)}" alt="" class="post-group-menu-icon">`;
-    }
-    return `<span class="post-group-menu-icon post-group-menu-icon-fallback" aria-hidden="true">${ICONS.group}</span>`;
-}
-
-function renderNyaitterPostMenuIcon() {
-    return '<img src="logo.png" alt="" class="post-group-menu-icon post-group-menu-nyaitter-logo">';
 }
 
 function getPostingGroup(container) {
@@ -2207,6 +2196,10 @@ function closePostGroupMenu(container) {
 function bindPostGroupMenuOutsideHandler(container) {
     if (!container || container._postGroupMenuOutsideHandler) return;
     const handler = (event) => {
+        if (!container.isConnected) {
+            closePostGroupMenu(container);
+            return;
+        }
         const menu = container.querySelector('.post-group-menu');
         const button = container.querySelector('.post-group-button');
         if (!menu || menu.classList.contains('hidden') || menu.contains(event.target) || button?.contains(event.target)) return;
@@ -2248,28 +2241,6 @@ async function applyPostGroupSelection(container, groupId, { timelineSyncVersion
             || permissions.includes('admin')
             || permissions.includes('announce'),
     }, { locked: Boolean(container?._postGroupLocked) });
-}
-
-function renderPostGroupMenu(container, groups) {
-    const menu = container?.querySelector('.post-group-menu');
-    if (!menu) return;
-    const nyaitterItem = `<button type="button" class="post-group-menu-item ${!getPostingGroup(container) ? 'active' : ''}" data-group-id="" aria-pressed="${String(!getPostingGroup(container))}">${renderNyaitterPostMenuIcon()}<span class="post-group-menu-copy"><strong>Nyaitter</strong><small>${t('post.group_menu_normal')}</small></span>${!getPostingGroup(container) ? `<span class="post-menu-check" aria-hidden="true">${ICONS.check}</span>` : ''}</button>`;
-    const groupItems = groups.map((group) => {
-        const selected = String(group.id) === String(getPostingGroup(container)?.id);
-        return `<button type="button" class="post-group-menu-item ${selected ? 'active' : ''}" data-group-id="${escapeHTML(String(group.id))}" aria-pressed="${String(selected)}">${renderPostGroupMenuIcon(group)}<span class="post-group-menu-copy"><strong>${escapeHTML(group.name || t('post.group_untitled'))}</strong><small>${t('post.group_menu_group_post')}</small></span>${selected ? `<span class="post-menu-check" aria-hidden="true">${ICONS.check}</span>` : ''}</button>`;
-    }).join('');
-    menu.innerHTML = `${nyaitterItem}${groupItems || `<p class="post-group-menu-empty">${t('post.no_groups_joined')}</p>`}`;
-    menu.querySelectorAll('[data-group-id]').forEach((item) => item.addEventListener('click', async () => {
-        try {
-            container._timelinePostingDestinationVersion = Number(container._timelinePostingDestinationVersion || 0) + 1;
-            const groupId = item.dataset.groupId;
-            if (groupId) await applyPostGroupSelection(container, groupId);
-            else setPostingGroup(container, null);
-            closePostGroupMenu(container);
-        } catch (error) {
-            showAppAlert(error.message || t('post.group_select_failed'));
-        }
-    }));
 }
 
 async function syncPostGroupDestinationsForPostingAccount(container, postingAccountVersion) {
@@ -2333,270 +2304,34 @@ export function syncPostFormDestinationWithTimeline(container, groupId = null, g
     });
 }
 
-async function openPostGroupMenu(container) {
-    const menu = container?.querySelector('.post-group-menu');
-    const button = container?.querySelector('.post-group-button');
-    if (!menu || !button || container?._postGroupLocked) return;
-    if (!menu.classList.contains('hidden')) {
-        closePostGroupMenu(container);
+let pollViewModule = null;
+let pollViewPromise = null;
+function loadPollView() {
+    if (!pollViewPromise) {
+        pollViewPromise = import('./pollView.js').then(
+            (module) => {
+                pollViewModule = module;
+                return module;
+            },
+            (error) => {
+                pollViewPromise = null;
+                throw error;
+            },
+        );
+    }
+    return pollViewPromise;
+}
+
+export function renderPostPoll(...args) {
+    if (pollViewModule) {
+        pollViewModule.renderPostPoll(...args);
         return;
     }
-    closePostReplyControlMenu(container);
-    closePostMaskMenu(container);
-    closePostAccountMenu(container);
-    closePostAttachPill(container);
-    const postingAccountVersion = Number(container._postingAccountVersion || 0);
-    menu.classList.remove('hidden');
-    button.setAttribute('aria-expanded', 'true');
-    bindPostGroupMenuOutsideHandler(container);
-    menu.innerHTML = '<div class="post-group-menu-loading"><div class="spinner"></div></div>';
-    positionElementRelativeToAnchor(menu, button, { placement: 'top-start', gap: 6, useFixed: true });
-    try {
-        const groups = await getPostingAccountGroups(container);
-        if (container._postingAccountVersion !== postingAccountVersion || menu.classList.contains('hidden')) return;
-        container._postingAccountGroups = groups;
-        renderPostGroupMenu(container, groups);
-        positionElementRelativeToAnchor(menu, button, { placement: 'top-start', gap: 6, useFixed: true });
-        window.requestAnimationFrame(() => {
-            positionElementRelativeToAnchor(menu, button, { placement: 'top-start', gap: 6, useFixed: true });
-        });
-    } catch (_) {
-        if (container._postingAccountVersion === postingAccountVersion) {
-            menu.innerHTML = `<p class="post-group-menu-empty">${t('post.groups_load_failed')}</p>`;
-            positionElementRelativeToAnchor(menu, button, { placement: 'top-start', gap: 6, useFixed: true });
-            window.requestAnimationFrame(() => {
-                positionElementRelativeToAnchor(menu, button, { placement: 'top-start', gap: 6, useFixed: true });
-            });
-        }
-    }
+    void loadPollView().then(
+        (module) => module.renderPostPoll(...args),
+        (error) => console.error(error),
+    );
 }
-
-export function formatPollRemainingTime(expiresAt) {
-    if (!expiresAt) return t('post.poll_no_expiry');
-    const diff = new Date(expiresAt).getTime() - Date.now();
-    if (diff <= 0) return t('post.poll_ended');
-    const minutes = Math.floor(diff / 60000);
-    const hours = Math.floor(diff / 3600000);
-    const days = Math.floor(diff / 86400000);
-    if (days > 0) return t('post.duration_days', { days });
-    if (hours > 0) return t('post.duration_hours', { hours });
-    return t('post.duration_minutes', { minutes: Math.max(1, minutes) });
-}
-
-export function renderPostPoll(parentContainer, poll, post = null, attachment = null) {
-    if (!poll || !parentContainer) return;
-
-    let pollContainer = parentContainer.querySelector(`.post-poll-container[data-poll-id="${poll.id}"]`);
-    if (!pollContainer) {
-        pollContainer = document.createElement('div');
-        pollContainer.className = 'post-poll-container nui-card';
-        pollContainer.dataset.nui = 'card';
-        pollContainer.dataset.pollId = String(poll.id);
-        pollContainer.addEventListener('click', (e) => {
-            e.stopPropagation();
-        });
-        parentContainer.appendChild(pollContainer);
-    }
-
-    const currentUser = getCurrentUser();
-    const isExpired = Boolean(poll.is_expired);
-    const hasVoted = Boolean(poll.has_voted);
-    const showResultsBeforeVoting = Boolean(poll.show_results_before_voting);
-    const isViewingResults = Boolean(pollContainer._isViewingResults);
-
-    // 結果表示モード条件:
-    // 1. 期限終了
-    // 2. 投票済み
-    // 3. 未ログイン
-    // 4. 結果閲覧可能 かつ 閲覧ボタンを押下
-    const showResults = isExpired || hasVoted || !currentUser || isViewingResults;
-
-    let html = `<div class="post-poll-title">${escapeHTML(poll.title || t('post.poll_fallback'))}</div>`;
-
-    if (!showResults) {
-        const inputType = poll.allow_multiple ? 'checkbox' : 'radio';
-        const inputName = `poll_choice_${poll.id}_${Math.random().toString(36).slice(2, 7)}`;
-
-        html += `<form class="post-poll-form">`;
-        for (const opt of (poll.options || [])) {
-            html += `
-                <label class="post-poll-option-label">
-                    <input type="${inputType}" name="${inputName}" value="${opt.id}" class="poll-option-input">
-                    <span>${escapeHTML(opt.text)}</span>
-                </label>
-            `;
-        }
-
-        if (poll.allow_other) {
-            html += `
-                <div class="post-poll-other-wrapper">
-                    <label class="post-poll-option-label">
-                        <input type="${inputType}" name="${inputName}" value="-1" class="poll-option-input poll-other-radio">
-                        <span>${t('post.poll_other')}</span>
-                    </label>
-                    <input type="text" class="post-poll-other-input nui-input hidden" placeholder="${t('post.poll_other_placeholder')}" maxlength="200">
-                </div>
-            `;
-        }
-
-        html += `
-            <div class="post-poll-actions">
-                <button type="submit" class="post-poll-vote-btn nui-button" data-nui="button" disabled>${t('post.poll_vote')}</button>
-                ${showResultsBeforeVoting ? `<button type="button" class="post-poll-view-results-btn nui-button-secondary" data-nui="button-secondary">${t('post.poll_view_results')}</button>` : ''}
-            </div>
-        </form>`;
-    } else {
-        html += `<div class="post-poll-results">`;
-        const myVotes = new Set((poll.my_votes || []).map(Number));
-
-        for (const opt of (poll.options || [])) {
-            const isMyVote = myVotes.has(Number(opt.id));
-            const percent = Number(opt.percentage || 0);
-            html += `
-                <div class="post-poll-result-row ${isMyVote ? 'voted' : ''}">
-                    <div class="post-poll-progress-fill" style="width: ${percent}%;"></div>
-                    <div class="post-poll-result-content">
-                        <div class="post-poll-result-text">
-                            ${isMyVote ? '<span class="post-poll-result-badge"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg></span>' : ''}
-                            <span>${escapeHTML(opt.text)}</span>
-                        </div>
-                        <div class="post-poll-result-percent">
-                            ${percent}% <span style="font-size: 0.8rem; font-weight: normal; color: var(--secondary-text-color);">${t('post.poll_votes', { count: opt.votes_count || 0 })}</span>
-                        </div>
-                    </div>
-                </div>
-            `;
-        }
-
-        if (poll.allow_other && (poll.other_count > 0 || poll.other_votes?.length > 0)) {
-            const isMyVote = myVotes.has(-1);
-            const percent = Number(poll.other_percentage || 0);
-            html += `
-                <div class="post-poll-result-row ${isMyVote ? 'voted' : ''}">
-                    <div class="post-poll-progress-fill" style="width: ${percent}%;"></div>
-                    <div class="post-poll-result-content">
-                        <div class="post-poll-result-text">
-                            ${isMyVote ? '<span class="post-poll-result-badge"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg></span>' : ''}
-                            <span>${t('post.poll_other')}</span>
-                        </div>
-                        <div class="post-poll-result-percent">
-                            ${percent}% <span style="font-size: 0.8rem; font-weight: normal; color: var(--secondary-text-color);">${t('post.poll_votes', { count: poll.other_count || 0 })}</span>
-                        </div>
-                    </div>
-                </div>
-            `;
-
-            if (poll.other_votes && poll.other_votes.length > 0) {
-                html += `
-                    <div class="post-poll-other-list">
-                        <div class="post-poll-other-list-title">${t('post.poll_other_answers')}</div>
-                        <div class="post-poll-other-items">
-                            ${poll.other_votes.map((v) => `<div class="post-poll-other-item">${escapeHTML(v.text)}</div>`).join('')}
-                        </div>
-                    </div>
-                `;
-            }
-        }
-
-        html += `</div>`;
-    }
-
-    const totalVotes = poll.total_votes || 0;
-    const totalVoters = poll.total_voters || 0;
-    let expiryText = '';
-    if (isExpired) {
-        expiryText = t('post.poll_final_results');
-    } else if (poll.expires_at) {
-        expiryText = t('post.poll_time_left', { time: formatPollRemainingTime(poll.expires_at) });
-    } else {
-        expiryText = t('post.poll_no_expiry_suffix');
-    }
-
-    html += `
-        <div class="post-poll-footer">
-            <span>${t('post.poll_voters', { voters: totalVoters, votes: totalVotes })} ${expiryText}</span>
-            ${showResults && !isExpired && !hasVoted && currentUser && isViewingResults ? `<button type="button" class="post-poll-back-to-vote-btn nui-button-secondary" data-nui="button-secondary">${t('post.poll_vote')}</button>` : ''}
-        </div>
-    `;
-
-    pollContainer.innerHTML = html;
-
-    // イベント設定
-    if (!showResults) {
-        const form = pollContainer.querySelector('.post-poll-form');
-        const voteBtn = form?.querySelector('.post-poll-vote-btn');
-        const otherRadio = form?.querySelector('.poll-other-radio');
-        const otherInput = form?.querySelector('.post-poll-other-input');
-        const viewResultsBtn = form?.querySelector('.post-poll-view-results-btn');
-
-        const updateVoteButtonState = () => {
-            const checkedInputs = Array.from(form.querySelectorAll('.poll-option-input:checked'));
-            const isOtherChecked = otherRadio?.checked;
-            const otherVal = otherInput?.value.trim() || '';
-
-            if (isOtherChecked) {
-                otherInput.classList.remove('hidden');
-                voteBtn.disabled = checkedInputs.length === 0 || (checkedInputs.length === 1 && !otherVal);
-            } else {
-                if (otherInput) otherInput.classList.add('hidden');
-                voteBtn.disabled = checkedInputs.length === 0;
-            }
-        };
-
-        form.querySelectorAll('.poll-option-input').forEach((input) => {
-            input.addEventListener('change', updateVoteButtonState);
-        });
-        otherInput?.addEventListener('input', updateVoteButtonState);
-
-        viewResultsBtn?.addEventListener('click', (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            pollContainer._isViewingResults = true;
-            renderPostPoll(parentContainer, poll, post, attachment);
-        });
-
-        form.addEventListener('submit', async (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            if (!currentUser) return showAppAlert(t('post.poll_login_required'));
-
-            const checkedInputs = Array.from(form.querySelectorAll('.poll-option-input:checked'));
-            const selectedOptionIds = checkedInputs.map((i) => Number(i.value));
-            const otherText = otherRadio?.checked ? otherInput?.value.trim() : null;
-
-            if (selectedOptionIds.length === 0) return;
-
-            voteBtn.disabled = true;
-            voteBtn.textContent = t('post.sending');
-
-            try {
-                const data = await globalThis.NyaitterClientInstance.polls.vote(poll.id, {
-                    optionIds: selectedOptionIds,
-                    otherText,
-                });
-                const updatedPoll = data?.poll;
-                if (updatedPoll) {
-                    if (attachment) attachment.poll = updatedPoll;
-                    pollContainer._isViewingResults = false;
-                    renderPostPoll(parentContainer, updatedPoll, post, attachment);
-                }
-            } catch (err) {
-                showAppAlert(t('post.poll_vote_failed', { message: err.message || t('post.unknown_error') }));
-                voteBtn.disabled = false;
-                voteBtn.textContent = t('post.poll_vote');
-            }
-        });
-    } else {
-        const backToVoteBtn = pollContainer.querySelector('.post-poll-back-to-vote-btn');
-        backToVoteBtn?.addEventListener('click', (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            pollContainer._isViewingResults = false;
-            renderPostPoll(parentContainer, poll, post, attachment);
-        });
-    }
-}
-
 // 投票アタッチメントの表示は、トレイでも本文への挿入でも同じ形にする。
 function pollAttachmentCardHtml(poll) {
     let durationLabel = t('post.poll_no_expiry');
@@ -3856,98 +3591,6 @@ function removeAttachElements(editor, id) {
     setMarkdownEditorValue(editor, next);
 }
 
-let attachSettingsPopover = null;
-let attachSettingsDismiss = null;
-
-function closeAttachSettings() {
-    attachSettingsPopover?.remove();
-    attachSettingsPopover = null;
-    if (attachSettingsDismiss) {
-        document.removeEventListener('pointerdown', attachSettingsDismiss, true);
-        document.removeEventListener('keydown', attachSettingsDismiss, true);
-        attachSettingsDismiss = null;
-    }
-}
-
-window.addEventListener('hashchange', () => closeAttachSettings());
-
-// アタッチメントの設定を、押して直接開く。本文中のものもトレイのものも同じ形にする。
-// マスク切替はファイルのアタッチメントだけにあり、onToggleMask がある場合だけ出す。
-// 編集は投票のトレイ表示だけにあり、onEdit がある場合だけ出す。
-function openAttachSettings(anchor, { masked, onToggleMask, onEdit, onRemove }) {
-    closeAttachSettings();
-    const popover = document.createElement('div');
-    popover.className = 'attach-settings-popover';
-    if (typeof onToggleMask === 'function') {
-        const maskButton = document.createElement('button');
-        maskButton.type = 'button';
-        maskButton.className = `attach-settings-item attach-settings-mask${masked ? ' active' : ''}`;
-        maskButton.setAttribute('aria-pressed', String(Boolean(masked)));
-        const maskIcon = document.createElement('span');
-        maskIcon.className = 'attach-settings-icon';
-        maskIcon.innerHTML = ICONS.eyeOff;
-        const maskLabel = document.createElement('span');
-        maskLabel.textContent = t('composer.mask');
-        maskButton.append(maskIcon, maskLabel);
-        maskButton.addEventListener('click', () => {
-            closeAttachSettings();
-            onToggleMask();
-        });
-        popover.appendChild(maskButton);
-    }
-    if (typeof onEdit === 'function') {
-        const editButton = document.createElement('button');
-        editButton.type = 'button';
-        editButton.className = 'attach-settings-item attach-settings-edit';
-        const editIcon = document.createElement('span');
-        editIcon.className = 'attach-settings-icon';
-        editIcon.innerHTML = ICONS.edit;
-        const editLabel = document.createElement('span');
-        editLabel.textContent = t('post.edit');
-        editButton.append(editIcon, editLabel);
-        editButton.addEventListener('click', () => {
-            closeAttachSettings();
-            onEdit();
-        });
-        popover.appendChild(editButton);
-    }
-    const removeButton = document.createElement('button');
-    removeButton.type = 'button';
-    removeButton.className = 'attach-settings-item attach-settings-remove';
-    const removeIcon = document.createElement('span');
-    removeIcon.className = 'attach-settings-icon';
-    removeIcon.innerHTML = ICONS.trash;
-    const removeLabel = document.createElement('span');
-    removeLabel.textContent = t('post.delete');
-    removeButton.append(removeIcon, removeLabel);
-    removeButton.addEventListener('click', () => {
-        closeAttachSettings();
-        onRemove();
-    });
-    popover.append(removeButton);
-    document.body.appendChild(popover);
-    const zoom = getPageZoom();
-    const rect = anchor.getBoundingClientRect();
-    const layoutRect = {
-        left: rect.left / zoom,
-        top: rect.top / zoom,
-        bottom: rect.bottom / zoom,
-    };
-    popover.style.left = `${Math.max(8, Math.min(layoutRect.left, window.innerWidth - popover.offsetWidth - 8))}px`;
-    const below = layoutRect.bottom + 8;
-    popover.style.top = below + popover.offsetHeight <= window.innerHeight
-        ? `${below}px`
-        : `${Math.max(8, layoutRect.top - popover.offsetHeight - 8)}px`;
-    attachSettingsPopover = popover;
-    attachSettingsDismiss = (event) => {
-        if (event.type === 'keydown' && event.key !== 'Escape') return;
-        if (event.type === 'pointerdown' && popover.contains(event.target)) return;
-        closeAttachSettings();
-    };
-    document.addEventListener('pointerdown', attachSettingsDismiss, true);
-    document.addEventListener('keydown', attachSettingsDismiss, true);
-}
-
 export async function handleFileSelection(event, container) {
     const previewContainer = container.querySelector('.file-preview-container');
     if (!previewContainer) return;
@@ -3955,10 +3598,14 @@ export async function handleFileSelection(event, container) {
 
     const files = Array.from(event.target.files);
     const compressedFiles = [];
+    let compressImage = null;
+    try {
+        ({ compressImage } = await import('../utils/imageFile.js'));
+    } catch (_) {}
 
     for (const file of files) {
         try {
-            const compressed = await compressImage(file);
+            const compressed = compressImage ? await compressImage(file) : file;
             compressedFiles.push(compressed);
         } catch (error) {
             console.error('ファイル処理エラー:', error);
@@ -4202,7 +3849,6 @@ async function insertOwnPostAtTimelineTop(content, postingAccountId, toastEntry 
         if (!isMainAllTimelineShown()) return;
         const postEl = await renderPost(mine, mine.author, {
             userCache: getAllUsersCache(),
-            metricsPromise: Promise.resolve(),
             clampHeight: true,
         });
         if (!postEl || !isMainAllTimelineShown()) return;
@@ -4802,6 +4448,11 @@ export async function handleFollowMenuToggle(...args) {
 export async function handleBlockMenuToggle(...args) {
     const module = await loadPostActions();
     return module.handleBlockMenuToggle(...args);
+}
+
+export async function handleMuteMenuToggle(...args) {
+    const module = await loadPostActions();
+    return module.handleMuteMenuToggle(...args);
 }
 
 export function openReplyControlModal(...args) {

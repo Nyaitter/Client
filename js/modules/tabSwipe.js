@@ -10,7 +10,7 @@
 
 import { clearRealtimeTimelineUpdate } from './cache.js';
 import { switchTimelineTab } from '../screens/timelineScreen.js';
-import { openMobileSidebar } from './sidebar.js';
+import { openMobileSidebar } from './sidebarMobile.js';
 import { registerDynamicPtrHandler, unregisterDynamicPtrHandler } from './theme.js';
 import { matchesMedia } from '../utils/helpers.js';
 

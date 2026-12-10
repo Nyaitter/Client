@@ -293,6 +293,15 @@ async function switchToVersion(entry) {
         await recordCurrentVersionId(version.versionId);
         writeCurrentVersionMirror(version.versionId);
         writeSelectedVersionCode(entry.code || '');
+        try {
+            const registration = await navigator.serviceWorker?.getRegistration();
+            if (registration?.update) {
+                await Promise.race([
+                    registration.update().catch(() => null),
+                    new Promise((resolve) => window.setTimeout(resolve, 2000)),
+                ]);
+            }
+        } catch (_) {}
         setStatus(t('settings.client.switched'));
         window.setTimeout(() => window.location.reload(), RELOAD_DELAY_MS);
     } catch (_) {

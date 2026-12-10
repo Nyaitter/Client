@@ -6,7 +6,7 @@
 
 import { t } from './i18n.js';
 import { renderPost, finalizePostSizes } from './posts.js';
-import { renderUserCard } from './pagination.js';
+import { renderUserCard } from './userPagination.js';
 import { initTabGroup } from './tabSwipe.js';
 import { registerDynamicPtrHandler, unregisterDynamicPtrHandler } from './theme.js';
 import {
@@ -51,7 +51,7 @@ export async function renderPostList(container, posts = [], options = {}) {
     }
 
     const listWrapper = document.createElement('div');
-    listWrapper.className = listClassName;
+    listWrapper.className = `${listClassName} post-list`;
 
     const postElements = await Promise.all(list.map((post) => (
         renderPost(post, post.author || post.user)
@@ -61,7 +61,7 @@ export async function renderPostList(container, posts = [], options = {}) {
     }
 
     container.appendChild(listWrapper);
-    for (const postElement of postElements) finalizePostSizes(postElement);
+    finalizePostSizes(postElements.filter(Boolean));
     return listWrapper;
 }
 
@@ -226,7 +226,7 @@ export async function setupTabbedListView(container, options = {}) {
                                     for (const element of elements) {
                                         if (element) wrapper.appendChild(element);
                                     }
-                                    for (const element of elements) finalizePostSizes(element);
+                                    finalizePostSizes(elements);
                                 }
                             } else {
                                 const wrapper = bodyContainer.querySelector('.tab-users-list');

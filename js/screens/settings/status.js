@@ -140,7 +140,7 @@ export function bindSettingsStatus(root, context) {
         message.hidden = false;
         message.textContent = t('status.loading');
         try {
-            const data = await globalThis.NyaitterClientInstance.users.getStatus({ signal: controller.signal, cache: 'no-store' });
+            const data = await globalThis.NyaitterClientInstance.users.getStatus({ signal: controller.signal });
             if (controller.signal.aborted || !group.isConnected) return;
             const status = data?.trust;
             if (!validRank(status) || (status.ranks !== undefined &&

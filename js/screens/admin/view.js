@@ -284,7 +284,7 @@ export function renderReportList(content, reports, options = {}) {
             ${filterDefs.length > 1 ? `
             <div class="admin-requests-filters nui-tabs" role="tablist" aria-label="${t('admin.filters_label')}" data-nui="tabs">
                 ${filterDefs.map((def) => `
-                    <button type="button" role="tab" aria-selected="${def.key === activeFilter}" class="admin-requests-filter nui-tab${def.key === activeFilter ? ' is-active' : ''}" data-request-filter="${def.key}">
+                    <button type="button" role="tab" aria-selected="${def.key === activeFilter}" class="admin-requests-filter nui-tab${def.key === activeFilter ? ' is-active' : ''}" data-request-filter="${escapeHTML(def.key)}">
                         ${escapeHTML(def.label)}<span class="admin-requests-filter__count">${def.count}</span>
                     </button>`).join('')}
             </div>` : ''}

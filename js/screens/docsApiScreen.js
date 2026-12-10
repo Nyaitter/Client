@@ -62,7 +62,7 @@ function renderEndpointsList(endpoints) {
             <article class="docs-api-item nui-list-item" data-index="${idx}" data-nui="list-item">
                 <div class="docs-api-item-header" role="button" tabindex="0" aria-expanded="false">
                     <div class="docs-api-item-left">
-                        <span class="docs-api-method-badge docs-api-method-${methodUpper} nui-badge">${methodUpper}</span>
+                        <span class="docs-api-method-badge docs-api-method-${escapeHTML(methodUpper)} nui-badge">${escapeHTML(methodUpper)}</span>
                         <span class="docs-api-path">${escapeHTML(ep.fullPath)}</span>
                         ${ep.summary ? `<span class="docs-api-summary" title="${escapeHTML(ep.summary)}">${escapeHTML(ep.summary)}</span>` : ''}
                     </div>

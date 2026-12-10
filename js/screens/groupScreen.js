@@ -11,7 +11,7 @@ let groupManageTabGroupController = null;
 import { createUserInvitePicker } from '../modules/userInvite.js';
 import { escapeHTML, getUserDisplayId, getSafeConfiguredFileUrl, getUserIconUrl, showAppAlert, showAppConfirm, showLoading } from '../utils/helpers.js';
 import { rankAvatarAttributes } from '../modules/rankAvatarIntegration.js';
-import { showScreenCompat } from '../screenManager.js';
+import { showScreenCompat, onScreenCleanup } from '../screenManager.js';
 import { copyEntityUrl } from '../modules/share.js';
 
 const VISIBILITY_LABELS = {
@@ -461,6 +461,7 @@ export async function showGroupsScreen(showScreenFn = null) {
         window.location.hash = '#';
         return;
     }
+    stopGroupMembersScroll();
     document.getElementById('page-header-main').innerHTML = `<h2 id="page-title">${t('nav.groups')}</h2>`;
     showScreen(showScreenFn);
     const content = groupsContent();
@@ -1370,6 +1371,7 @@ function bindGroupManageEvents(group) {
                 if (membersSentinel.getBoundingClientRect().top < window.innerHeight + 400) void loadMoreMembers();
             };
             window.addEventListener('scroll', groupMembersScrollHandler, { passive: true, capture: true });
+            onScreenCleanup(stopGroupMembersScroll);
             groupMembersScrollHandler();
         }
     }
@@ -1391,7 +1393,7 @@ function bindGroupManageEvents(group) {
         button.addEventListener('click', () => {
             const roleId = button.dataset.cancelRole;
             const editor = document.getElementById(`role-editor-${roleId}`);
-            const toggleBtn = document.querySelector(`[data-toggle-role="${roleId}"]`);
+            const toggleBtn = document.querySelector(`[data-toggle-role="${CSS.escape(roleId)}"]`);
             if (editor) editor.classList.add('hidden');
             if (toggleBtn) {
                 toggleBtn.textContent = t('post.edit');
@@ -1448,13 +1450,13 @@ function bindGroupManageEvents(group) {
                 }
 
                 // サマリータイトルと権限プレビューのリアルタイム更新
-                const titleEl = document.querySelector(`[data-role-title="${roleId}"]`);
+                const titleEl = document.querySelector(`[data-role-title="${CSS.escape(roleId)}"]`);
                 if (titleEl) titleEl.textContent = newName;
-                const previewEl = document.querySelector(`[data-role-preview="${roleId}"]`);
+                const previewEl = document.querySelector(`[data-role-preview="${CSS.escape(roleId)}"]`);
                 if (previewEl) previewEl.innerHTML = renderRoleChips(existingRole || { permissions: newPermissions });
 
                 // メンバー一覧のロール選択肢更新
-                document.querySelectorAll(`select.group-ui-role-select option[value="${roleId}"]`).forEach((opt) => {
+                document.querySelectorAll(`select.group-ui-role-select option[value="${CSS.escape(roleId)}"]`).forEach((opt) => {
                     opt.textContent = newName;
                 });
 

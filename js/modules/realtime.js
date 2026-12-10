@@ -85,15 +85,47 @@ import {
     getDmUnreadCounts,
     getActiveDmId,
 } from '../state.js';
-import { normalizeStructuredNotification, getNotificationDisplayText, getNotificationTargetHash, markNotificationItemAsReadSilently } from './notifications.js';
 import { showToast, showAppAlert } from '../utils/helpers.js';
 import { isDataSaverEnabled } from './theme.js';
 import {
     invalidateDmCaches,
     queueRealtimeTimelineUpdate,
     markRealtimeForyouNewArrival,
+    activateDisplayedPostIndex,
+    registerDisplayedPostElement,
+    unregisterDisplayedPostElement,
 } from './cache.js';
-import { appendRealtimeDmMessage, updateRealtimeDmMessage } from './dm.js';
+// DM の表示反映はその会話を開いているときだけ行うため、
+// 開いていない間は読み込まない。開いているかの判定は dm.js 側でも行う。
+const appendRealtimeDmMessage = async (dmId, message, sender = null) => {
+    if (!message?.id) return;
+    if (String(getActiveDmId() || '') !== String(dmId || '')) return;
+    if (window.location.hash !== `#dm/${encodeURIComponent(String(dmId))}`) return;
+    const module = await import('./dm.js');
+    return module.appendRealtimeDmMessage(dmId, message, sender);
+};
+const updateRealtimeDmMessage = async (dmId, message) => {
+    if (!message?.id) return;
+    if (window.location.hash !== `#dm/${encodeURIComponent(String(dmId))}`) return;
+    const module = await import('./dm.js');
+    return module.updateRealtimeDmMessage(dmId, message);
+};
+// 一覧が表示中なら、届いたメッセージでプレビューを更新する。
+// 暗号化メッセージは復号できた本文を出し、できなければ到着文言のままにする。
+const updateDmListPreview = async (dmId, message, currentUserId) => {
+    if (!message?.id || dmId == null) return;
+    const preview = document.querySelector(
+        `.dm-list-item[data-dm-id="${CSS.escape(String(dmId))}"] .dm-list-item-preview`,
+    );
+    if (!preview) return;
+    let text = typeof message.content === 'string' ? message.content : '';
+    if (message.e2e && typeof message.e2e === 'object') {
+        const { dmE2EDecryptMessage } = await import('./dmCrypto.js');
+        text = await dmE2EDecryptMessage(dmId, message, currentUserId).catch(() => null) || '';
+    }
+    const normalized = String(text).replace(/\s+/g, ' ').trim();
+    preview.textContent = normalized || t('dm.new_message_received');
+};
 import { updateNavAndSidebars } from './sidebar.js';
 
 const { apiWebSocketUrl } = globalThis.NyaitterClientConfig || {};
@@ -173,8 +205,12 @@ function ensurePostVisibilityTracking() {
         }
         if (changed) schedulePostSubscriptionUpdate();
     });
+    activateDisplayedPostIndex();
     const observePostElement = (element) => {
-        if (element?.dataset?.postId) postVisibilityObserver.observe(element);
+        if (element?.dataset?.postId) {
+            postVisibilityObserver.observe(element);
+            registerDisplayedPostElement(element);
+        }
     };
     document.querySelectorAll('.post[data-post-id]').forEach(observePostElement);
     postDomObserver = new MutationObserver((mutations) => {
@@ -192,6 +228,7 @@ function ensurePostVisibilityTracking() {
                 let changed = false;
                 for (const element of removed) {
                     postVisibilityObserver.unobserve(element);
+                    unregisterDisplayedPostElement(element);
                     const postId = Number(element.dataset.postId);
                     if (Number.isInteger(postId) && visiblePostIds.delete(postId)) changed = true;
                 }
@@ -286,6 +323,120 @@ export function scheduleRealtimeReconnect() {
     );
 }
 
+// 通知の表示まわりは通知が届くまで不要なため、最初の通知で読み込む。
+// 読み込み中に届いた通知と未読数の更新は到着順に処理し、順序を入れ替えない。
+let notificationsModule = null;
+let notificationsModulePromise = null;
+let notificationEventChain = null;
+function loadNotificationsModule() {
+    if (!notificationsModulePromise) {
+        notificationsModulePromise = import('./notifications.js').then(
+            (module) => {
+                notificationsModule = module;
+                return module;
+            },
+            (error) => {
+                notificationsModulePromise = null;
+                throw error;
+            },
+        );
+    }
+    return notificationsModulePromise;
+}
+function enqueueNotificationEvent(run, runOnLoadFailure = false) {
+    const base = notificationEventChain || loadNotificationsModule();
+    const chain = base
+        .then(
+            () => run(notificationsModule),
+            runOnLoadFailure ? () => run(null) : undefined,
+        )
+        .catch(() => {});
+    notificationEventChain = chain;
+    void chain.then(() => {
+        if (notificationEventChain === chain) notificationEventChain = null;
+    });
+}
+
+function handleNotificationNewEvent(event, user, notifications) {
+    const normalized = notifications.normalizeStructuredNotification(event.notification);
+    let changed = false;
+    let wasKnown = false;
+    if (normalized) {
+        const notificationId = Number(normalized.id);
+        wasKnown = Array.isArray(user.notice)
+            ? user.notice.some((entry) => Number(entry.id) === notificationId)
+            : toastedNotificationIds.has(notificationId);
+        if (Array.isArray(user.notice) && !wasKnown) {
+            user.notice.unshift(normalized);
+            changed = true;
+        }
+    }
+    if (normalized && !wasKnown && !window.location.hash.startsWith('#notifications')) {
+        const notificationId = Number(normalized.id);
+        if (Number.isInteger(notificationId)) {
+            toastedNotificationIds.add(notificationId);
+            if (toastedNotificationIds.size > 200) {
+                toastedNotificationIds.delete(toastedNotificationIds.values().next().value);
+            }
+        }
+        const preview = typeof normalized.targetPost?.content === 'string'
+            ? normalized.targetPost.content.replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim()
+            : '';
+        if (normalized.type === 'dm_call' || normalized.type === 'group_call') {
+            const targetId = normalized.target?.kind === 'dm' || normalized.target?.kind === 'stage' ? normalized.target.id : null;
+            const callKind = normalized.target?.kind === 'stage' ? 'stage' : 'dm';
+            const callHash = targetId != null ? `#call/${callKind}/${encodeURIComponent(String(targetId))}` : null;
+            if (callHash && window.location.hash !== callHash) {
+                showToast(null, {
+                    title: notifications.getNotificationDisplayText(normalized),
+                    duration: 45000,
+                    onInteract: () => { void notifications.markNotificationItemAsReadSilently(notificationId); },
+                    onClick: () => {
+                        void loadCallsModule()
+                            .then((module) => module.openCall(callKind, targetId, { requireActive: true, autoJoin: true }))
+                            .catch((error) => showAppAlert(error.message));
+                    },
+                });
+            } else if (!callHash) {
+                showToast(null, {
+                    title: notifications.getNotificationDisplayText(normalized),
+                    body: preview || undefined,
+                    onInteract: () => { void notifications.markNotificationItemAsReadSilently(notificationId); },
+                    onClick: () => {
+                        window.location.hash = notifications.getNotificationTargetHash(normalized);
+                    },
+                });
+            }
+        } else {
+            showToast(null, {
+                title: notifications.getNotificationDisplayText(normalized),
+                body: preview || undefined,
+                onInteract: () => { void notifications.markNotificationItemAsReadSilently(notificationId); },
+                onClick: () => {
+                    window.location.hash = notifications.getNotificationTargetHash(normalized);
+                },
+            });
+        }
+    }
+    const nextUnreadCount = Number(
+        event.unread_count || user.notification_unread_count || 0,
+    );
+    if (Number(user.notification_unread_count || 0) !== nextUnreadCount) {
+        user.notification_unread_count = nextUnreadCount;
+        changed = true;
+    }
+    markRealtimeSummaryFresh();
+    if (changed) void updateNavAndSidebars();
+}
+
+function handleNotificationUnreadCountEvent(event, user) {
+    const nextUnreadCount = Number(event.unread_count || 0);
+    const changed = Number(user.notification_unread_count || 0) !== nextUnreadCount;
+    user.notification_unread_count = nextUnreadCount;
+    markRealtimeSummaryFresh();
+    if (changed) void updateNavAndSidebars();
+}
+
 export function handleRealtimeEvent(event) {
     const user = getCurrentUser();
     if (!event || typeof event.type !== 'string') return;
@@ -296,84 +447,25 @@ export function handleRealtimeEvent(event) {
     if (!user) return;
 
     if (event.type === 'notification_new') {
-        const normalized = normalizeStructuredNotification(event.notification);
-        let changed = false;
-        let wasKnown = false;
-        if (normalized) {
-            const notificationId = Number(normalized.id);
-            wasKnown = Array.isArray(user.notice)
-                ? user.notice.some((entry) => Number(entry.id) === notificationId)
-                : toastedNotificationIds.has(notificationId);
-            if (Array.isArray(user.notice) && !wasKnown) {
-                user.notice.unshift(normalized);
-                changed = true;
-            }
+        if (notificationsModule && !notificationEventChain) {
+            handleNotificationNewEvent(event, user, notificationsModule);
+        } else {
+            enqueueNotificationEvent((notifications) =>
+                handleNotificationNewEvent(event, user, notifications),
+            );
         }
-        if (normalized && !wasKnown && !window.location.hash.startsWith('#notifications')) {
-            const notificationId = Number(normalized.id);
-            if (Number.isInteger(notificationId)) {
-                toastedNotificationIds.add(notificationId);
-                if (toastedNotificationIds.size > 200) {
-                    toastedNotificationIds.delete(toastedNotificationIds.values().next().value);
-                }
-            }
-            const preview = typeof normalized.targetPost?.content === 'string'
-                ? normalized.targetPost.content.replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim()
-                : '';
-            if (normalized.type === 'dm_call' || normalized.type === 'group_call') {
-                const targetId = normalized.target?.kind === 'dm' || normalized.target?.kind === 'stage' ? normalized.target.id : null;
-                const callKind = normalized.target?.kind === 'stage' ? 'stage' : 'dm';
-                const callHash = targetId != null ? `#call/${callKind}/${encodeURIComponent(String(targetId))}` : null;
-                if (callHash && window.location.hash !== callHash) {
-                    showToast(null, {
-                        title: getNotificationDisplayText(normalized),
-                        duration: 45000,
-                        onInteract: () => { void markNotificationItemAsReadSilently(notificationId); },
-                        onClick: () => {
-                            void loadCallsModule()
-                                .then((module) => module.openCall(callKind, targetId, { requireActive: true, autoJoin: true }))
-                                .catch((error) => showAppAlert(error.message));
-                        },
-                    });
-                } else if (!callHash) {
-                    showToast(null, {
-                        title: getNotificationDisplayText(normalized),
-                        body: preview || undefined,
-                        onInteract: () => { void markNotificationItemAsReadSilently(notificationId); },
-                        onClick: () => {
-                            window.location.hash = getNotificationTargetHash(normalized);
-                        },
-                    });
-                }
-            } else {
-                showToast(null, {
-                    title: getNotificationDisplayText(normalized),
-                    body: preview || undefined,
-                    onInteract: () => { void markNotificationItemAsReadSilently(notificationId); },
-                    onClick: () => {
-                        window.location.hash = getNotificationTargetHash(normalized);
-                    },
-                });
-            }
-        }
-        const nextUnreadCount = Number(
-            event.unread_count || user.notification_unread_count || 0,
-        );
-        if (Number(user.notification_unread_count || 0) !== nextUnreadCount) {
-            user.notification_unread_count = nextUnreadCount;
-            changed = true;
-        }
-        markRealtimeSummaryFresh();
-        if (changed) void updateNavAndSidebars();
         return;
     }
 
     if (event.type === 'notification_unread_count') {
-        const nextUnreadCount = Number(event.unread_count || 0);
-        const changed = Number(user.notification_unread_count || 0) !== nextUnreadCount;
-        user.notification_unread_count = nextUnreadCount;
-        markRealtimeSummaryFresh();
-        if (changed) void updateNavAndSidebars();
+        if (!notificationEventChain) {
+            handleNotificationUnreadCountEvent(event, user);
+        } else {
+            enqueueNotificationEvent(
+                () => handleNotificationUnreadCountEvent(event, user),
+                true,
+            );
+        }
         return;
     }
 
@@ -426,6 +518,7 @@ export function handleRealtimeEvent(event) {
     if (event.type === 'dm_message') {
         if (Number(event.message?.userid) === Number(user.id)) return;
         invalidateDmCaches(event.dm_id);
+        void updateDmListPreview(event.dm_id, event.message, user.id);
         void appendRealtimeDmMessage(
             event.dm_id,
             event.message,

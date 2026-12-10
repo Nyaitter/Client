@@ -9,6 +9,7 @@ import {
     getDmUnreadCounts,
     setActiveDmId,
     setActiveDmMemberIds,
+    getActiveDmMemberIds,
     setLastRenderedMessageId,
 } from '../state.js';
 import {
@@ -41,8 +42,10 @@ import {
     createDmRequestId,
     getDmRoomAvatarHtml,
     fetchDmRoomPage,
+    uploadDmAttachments,
+    ensureDmConversationKey,
 } from '../modules/dm.js';
-import { filterBlockedPosts, uploadFileViaEdgeFunction, deleteFilesViaEdgeFunction } from '../modules/posts.js';
+import { filterBlockedPosts, deleteFilesViaEdgeFunction } from '../modules/posts.js';
 import { getEmoji } from '../modules/format.js';
 import { attachMarkdownContentEditor, getMarkdownEditorValue, setMarkdownEditorValue, setupMarkdownEditorPreviewButton } from '../modules/editor.js';
 import { updateNavAndSidebars } from '../modules/sidebar.js';
@@ -103,6 +106,8 @@ function ensureDmConversationDelegates(container) {
     });
 }
 import { sendNotification } from '../modules/notifications.js';
+import { getDmKeyState, ensureConversationKey, dmE2EEncryptContent, dmE2EDecryptMessage } from '../modules/dmCrypto.js';
+import { renderDmKeyCode } from '../modules/dmKeyCode.js';
 import { createViewportObserver } from '../utils/viewport.js';
 import {
     getScrollRouteKey,
@@ -156,16 +161,50 @@ function isDmPending(dm) {
     return Boolean(dm?.is_pending);
 }
 
-function getDmLatestPreview(dm) {
-    const latest = dm?.latest_message;
-    if (!latest) return '';
-    if (latest.e2e) return t('dm.new_message_received');
-    const text = String(latest.content || '').replace(/\s+/g, ' ').trim();
+function formatDmPreviewText(content) {
+    const text = String(content || '').replace(/\s+/g, ' ').trim();
     if (!text) return t('dm.new_message_received');
     return text.replace(/@(\d+)/g, (match, id) => {
         const user = getAllUsersCache().get(Number(id));
         return user?.name ? `@${user.name}` : match;
     });
+}
+
+// message.id -> 復号済みプレビュー
+const decryptedPreviewCache = new Map();
+
+function getDmLatestPreview(dm) {
+    const latest = dm?.latest_message;
+    if (!latest) return '';
+    if (latest.e2e) {
+        const decrypted = decryptedPreviewCache.get(String(latest.id));
+        return decrypted ? formatDmPreviewText(decrypted) : t('dm.new_message_received');
+    }
+    return formatDmPreviewText(latest.content);
+}
+
+// 暗号化メッセージのプレビューを復号して一覧へ反映する。
+// 会話鍵は dmCrypto 側でキャッシュされるため、同じ会話で取得を繰り返さない。
+async function fillEncryptedDmPreviews(dms, listItemsWrapper) {
+    const currentUserId = getCurrentUser()?.id;
+    if (currentUserId == null) return;
+    const targets = dms.filter((dm) => (
+        dm?.latest_message?.e2e
+        && typeof dm.latest_message.e2e === 'object'
+        && !decryptedPreviewCache.has(String(dm.latest_message.id))
+    ));
+    await Promise.all(targets.map(async (dm) => {
+        const latest = dm.latest_message;
+        const decrypted = await dmE2EDecryptMessage(dm.id, latest, currentUserId)
+            .catch(() => null);
+        if (decrypted == null) return;
+        if (decryptedPreviewCache.size >= 500) decryptedPreviewCache.clear();
+        decryptedPreviewCache.set(String(latest.id), decrypted);
+        const item = listItemsWrapper.querySelector(
+            `.dm-list-item[data-dm-id="${CSS.escape(String(dm.id))}"] .dm-list-item-preview`,
+        );
+        if (item) item.textContent = formatDmPreviewText(decrypted);
+    }));
 }
 
 function renderDmListItem(dm, unreadCount, currentUserId) {
@@ -229,6 +268,17 @@ export async function showDmScreen(dmId = null, showScreenFn = null) {
     showScreenCompat('dm-screen', showScreenFn);
 
     const contentDiv = DOM.dmContent;
+
+    const keyState = await getDmKeyState(getCurrentUser().id);
+    if (keyState === 'setup' || keyState === 'unlock' || keyState === 'locked') {
+        renderListHeader();
+        renderDmKeyCode(contentDiv, {
+            mode: keyState,
+            onDone: () => { invalidateDmCaches(); void showDmScreen(dmId, showScreenFn); },
+        });
+        showLoading(false);
+        return;
+    }
 
     if (dmId) {
         renderConversationShell(contentDiv);
@@ -327,6 +377,7 @@ export async function showDmScreen(dmId = null, showScreenFn = null) {
                     } else {
                         listItemsWrapper.insertAdjacentHTML('beforeend', chunkHtml);
                     }
+                    void fillEncryptedDmPreviews(freshDms, listItemsWrapper);
                 }
                 ensureLoadMoreTrigger();
             };
@@ -354,14 +405,20 @@ export async function showDmScreen(dmId = null, showScreenFn = null) {
                 }
             };
 
-            let firstPayload = getScreenDataCache(dmListCacheKey);
+            // 未確認の間はプレビューが伏せられた一覧が返るため、
+            // 証明済みのときだけキャッシュを使い、保存もする。
+            // 印の無い旧形式のエントリは使わない。
+            const cachedList = keyState === 'ready' ? getScreenDataCache(dmListCacheKey) : null;
+            let firstPayload = cachedList?.proved === true ? cachedList.payload : null;
             if (!firstPayload) {
                 const data = await globalThis.NyaitterClientInstance.dm.list({
                     limit: DM_LIST_PAGE_SIZE,
                     offset: 0,
                 });
                 firstPayload = data || {};
-                setScreenDataCache(dmListCacheKey, firstPayload);
+                if (keyState === 'ready') {
+                    setScreenDataCache(dmListCacheKey, { proved: true, payload: firstPayload });
+                }
             }
             applyDmPage(firstPayload);
             void updateNavAndSidebars();
@@ -538,6 +595,7 @@ export async function showDmConversation(dmId, { unreadBefore = null, refreshAtt
         }
         const memberList = Array.isArray(dm?.member) ? dm.member.map(Number) : [];
         setActiveDmMemberIds(memberList);
+        if (dm) void ensureConversationKey(dm.id, memberList).catch(() => {});
         if (!usedCachedPayload) {
             getCurrentUser().unreadDmTotal = Number(dmPayload?.unread_total || 0);
         }
@@ -553,7 +611,6 @@ export async function showDmConversation(dmId, { unreadBefore = null, refreshAtt
         if (error || !dm || !dm.member.includes(getCurrentUser().id)) {
             DOM.pageHeaderMain.innerHTML = `
                 <div class="header-with-back-button">
-                    <button class="header-back-btn" data-action="history-back">${ICONS.back}</button>
                     <h2 id="page-title">${t('common.error')}</h2>
                 </div>`;
             container.innerHTML =
@@ -593,7 +650,6 @@ export async function showDmConversation(dmId, { unreadBefore = null, refreshAtt
 
         DOM.pageHeaderMain.innerHTML = `
             <div class="header-with-back-button dm-header-container">
-                <button class="header-back-btn" data-action="history-back" aria-label="${t('common.back')}">${ICONS.back}</button>
                 <div class="dm-header-titles">
                     <h2 id="page-title" class="dm-header-title">${getEmoji(escapeHTML(headerTitle))}</h2>
                     <span class="dm-header-subtitle">${escapeHTML(headerSubtitle)}</span>
@@ -1007,23 +1063,17 @@ async function sendDirectMessage(dmId, conversationTitle, files = [], replyTo = 
     let optimisticEl = null;
     let sendStarted = false;
 
+    let ensured = null;
     try {
-        for (const file of files) {
-            const fileId = await uploadFileViaEdgeFunction(file);
-            uploadedFileIds.push(fileId);
-            const fileType = file.type.startsWith('image/')
-                ? 'image'
-                : file.type.startsWith('video/')
-                  ? 'video'
-                  : file.type.startsWith('audio/')
-                    ? 'audio'
-                    : 'file';
-            attachmentsData.push({
-                type: fileType,
-                id: fileId,
-                name: file.name,
+        const memberIds = getActiveDmMemberIds() || [];
+        ensured = await ensureDmConversationKey(dmId, memberIds);
+        const uploaded = await uploadDmAttachments(dmId, files, memberIds, ensured)
+            .catch((error) => {
+                uploadedFileIds = error.uploadedFileIds || [];
+                throw error;
             });
-        }
+        attachmentsData = uploaded.attachmentsData;
+        uploadedFileIds = uploaded.uploadedFileIds;
 
         const messageObject = {
             id: `msg_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
@@ -1066,9 +1116,16 @@ async function sendDirectMessage(dmId, conversationTitle, files = [], replyTo = 
             setScreenDataCache(dmConversationCacheKey, cachedPayload);
         }
 
+        const e2e = ensured
+            ? await dmE2EEncryptContent(dmId, content, getActiveDmMemberIds() || [], ensured)
+            : null;
+        const wireMessage = e2e
+            ? { ...messageObject, content: '', message: '', e2e }
+            : messageObject;
+
         sendStarted = true;
         const data = await globalThis.NyaitterClientInstance.dm.sendMessage(String(dmId), {
-            message: messageObject,
+            message: wireMessage,
             requestId: createDmRequestId(),
         });
 
@@ -1103,9 +1160,11 @@ async function sendDirectMessage(dmId, conversationTitle, files = [], replyTo = 
             setMarkdownEditorValue(input, content);
         }
         const conversation = t('dmscreen.conversation_label', { title: conversationTitle, id: dmId });
-        showAppAlert(sendStarted
-            ? t('dmscreen.send_unconfirmed_body', { conversation })
-            : t('dmscreen.send_failed_body', { conversation, error: e.message || t('post.unknown_error') }));
+        showAppAlert(e.code === 'dm-key-blocked'
+            ? t('dm.key_code.send_blocked')
+            : sendStarted
+                ? t('dmscreen.send_unconfirmed_body', { conversation })
+                : t('dmscreen.send_failed_body', { conversation, error: e.message || t('post.unknown_error') }));
         return sendStarted ? 'unknown' : 'not-sent';
     } finally {
         if (input) input.disabled = false;

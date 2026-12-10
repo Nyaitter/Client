@@ -32,25 +32,26 @@ import {
     renderPost,
     finalizePostSizes,
 } from '../modules/posts.js';
-import { handleDmButtonClick } from '../modules/dm.js';
-import {
-    adminToggleVerify,
-    adminSendNotice,
-    adminToggleShadow,
-    adminFreezeAccount,
-    adminUnfreezeAccount,
-    openReportModal,
-    openModerationModal,
-} from './adminScreen.js';
+// DMと管理者向けの操作は、押された時点で読み込む。
+const handleDmButtonClick = async (...args) =>
+    (await import('../modules/dm.js')).handleDmButtonClick(...args);
+const loadAdminScreen = () => import('./adminScreen.js');
+const adminToggleVerify = async (...args) => (await loadAdminScreen()).adminToggleVerify(...args);
+const adminSendNotice = async (...args) => (await loadAdminScreen()).adminSendNotice(...args);
+const adminToggleShadow = async (...args) => (await loadAdminScreen()).adminToggleShadow(...args);
+const adminFreezeAccount = async (...args) => (await loadAdminScreen()).adminFreezeAccount(...args);
+const adminUnfreezeAccount = async (...args) => (await loadAdminScreen()).adminUnfreezeAccount(...args);
+const openReportModal = async (...args) => (await loadAdminScreen()).openReportModal(...args);
+const openModerationModal = async (...args) => (await loadAdminScreen()).openModerationModal(...args);
 import { getEmoji } from '../modules/format.js';
 import { renderNyarkDown } from '../modules/nyarkdown.js';
 import {
     loadPostsWithPagination,
-    loadUsersWithPagination,
     bindPaginationOptionsToRoute,
     isActivePaginationLoader,
     incrementRouterGeneration,
 } from '../modules/pagination.js';
+import { loadUsersWithPagination } from '../modules/userPagination.js';
 import {
     getScrollRouteKey,
     saveScrollPosition,
@@ -300,13 +301,23 @@ const profilePostOrders = new Map();
 const profileGroupOrders = new Map();
 const profileMediaModes = new Map();
 
+const PROFILE_MODE_CACHE_LIMIT = 200;
+
+function setProfileMode(map, key, value) {
+    map.delete(key);
+    map.set(key, value);
+    while (map.size > PROFILE_MODE_CACHE_LIMIT) {
+        map.delete(map.keys().next().value);
+    }
+}
+
 function getProfileTimelineMode(userId, tab) {
     return profileTimelineModes.get(`${Number(userId)}:${String(tab)}`) || 'posts_only';
 }
 
 function setProfileTimelineMode(userId, tab, mode) {
     if (!['posts_only', 'replies_only'].includes(mode)) return;
-    profileTimelineModes.set(`${Number(userId)}:${String(tab)}`, mode);
+    setProfileMode(profileTimelineModes, `${Number(userId)}:${String(tab)}`, mode);
 }
 
 function getProfileGroupOrder(userId, groupId) {
@@ -315,7 +326,7 @@ function getProfileGroupOrder(userId, groupId) {
 
 function setProfileGroupOrder(userId, groupId, order) {
     if (!['latest', 'oldest', 'recommended'].includes(order)) return;
-    profileGroupOrders.set(`${Number(userId)}:${String(groupId)}`, order);
+    setProfileMode(profileGroupOrders, `${Number(userId)}:${String(groupId)}`, order);
 }
 
 function getProfileMediaMode(userId) {
@@ -324,7 +335,7 @@ function getProfileMediaMode(userId) {
 
 function setProfileMediaMode(userId, mode) {
     if (!['all', 'image', 'video'].includes(mode)) return;
-    profileMediaModes.set(Number(userId), mode);
+    setProfileMode(profileMediaModes, Number(userId), mode);
 }
 
 function closeProfileTimelineModeMenu() {
@@ -354,7 +365,7 @@ function openProfileTimelineModeMenu(button, user, tab) {
     document.body.appendChild(menu);
     positionElementRelativeToAnchor(menu, button, { placement: 'bottom-start', gap: 6 });
     menu.querySelectorAll('[data-profile-timeline-mode]').forEach((item) => item.addEventListener('click', () => {
-        if (tab === 'posts') profilePostOrders.set(Number(user.id), item.dataset.profileTimelineMode);
+        if (tab === 'posts') setProfileMode(profilePostOrders, Number(user.id), item.dataset.profileTimelineMode);
         else if (isGroupTab) setProfileGroupOrder(user.id, groupId, item.dataset.profileTimelineMode);
         else setProfileTimelineMode(user.id, tab, item.dataset.profileTimelineMode);
         closeProfileTimelineModeMenu();
@@ -605,6 +616,9 @@ export async function showProfileScreen(userId, subpage = 'posts', showScreenFn 
         if (getCurrentUser() && !isCurrentUserProfile(user)) {
             if (userIdListIncludes(getCurrentUser().block, user.id)) {
                 blockNoticeHtml += `<div class="freeze-notice">${t('profile.blocking_notice')}</div>`;
+            }
+            if (user.is_muted === true || userIdListIncludes(getCurrentUser().mute, user.id)) {
+                blockNoticeHtml += `<div class="freeze-notice">${t('profile.muting_notice')}</div>`;
             }
             if (user.relationship?.profile_blocks_viewer) {
                 blockNoticeHtml += `<div class="freeze-notice">${t('profile.blocked_by_notice')}</div>`;
@@ -1161,6 +1175,46 @@ export function openProfileMenu(targetUser, triggerElement) {
     }
 
     if (!isCurrentUserProfile(targetUser)) {
+        const isMuted = targetUser.is_muted === true
+            || userIdListIncludes(getCurrentUser()?.mute, targetUser.id);
+        const muteBtn = document.createElement('button');
+        muteBtn.className = 'mute-menu-btn';
+        muteBtn.textContent = isMuted ? t('profile.unmute') : t('profile.mute');
+        muteBtn.onclick = async () => {
+            const actionLabel = isMuted ? t('profile.unmute_action') : t('profile.mute_action');
+            if (!(await showAppConfirm(t('profile.mute_confirm', { action: actionLabel })))) return;
+
+            muteBtn.disabled = true;
+            const currentUser = getCurrentUser();
+            try {
+                const client = globalThis.NyaitterClientInstance;
+                const res = await client.users.toggleMute(targetUser.id);
+                const nowMuted = Boolean(res?.muted);
+                const updatedMute = Array.isArray(res?.mute)
+                    ? res.mute
+                    : (nowMuted
+                        ? [...(currentUser?.mute || []).filter((id) => Number(id) !== Number(targetUser.id)), Number(targetUser.id)]
+                        : (currentUser?.mute || []).filter((id) => Number(id) !== Number(targetUser.id)));
+                setCurrentUser({
+                    ...currentUser,
+                    mute: updatedMute,
+                });
+                updateAccountData(getCurrentUser());
+                invalidateTimelinePageCache();
+                invalidateUserProfilePageCaches(targetUser.id);
+                invalidateDmCaches();
+                getPublicProfileCache().clear();
+                menu.remove();
+                const { router } = await import('../router.js');
+                await router();
+            } catch (e) {
+                console.error('ミュート操作失敗:', e);
+                showAppAlert(t('profile.mute_failed'));
+                muteBtn.disabled = false;
+            }
+        };
+        menu.appendChild(muteBtn);
+
         const isBlocked =
             Array.isArray(getCurrentUser()?.block) &&
             userIdListIncludes(getCurrentUser().block, targetUser.id);

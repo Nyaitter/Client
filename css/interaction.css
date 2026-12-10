@@ -1066,6 +1066,17 @@ body:has(#dm-screen:not(.hidden)) #content-area {
     border-bottom-left-radius: 4px;
 }
 
+.attachment-media-load {
+    display: block;
+    width: 100%;
+    padding: 1.5rem 2rem;
+    border: 0;
+    background: var(--bg-color);
+    color: var(--primary-color);
+    font: inherit;
+    cursor: pointer;
+}
+
 /* 返信先リファレンス（バブル内の引用表示） */
 .dm-reply-reference {
     display: flex;
@@ -2294,3 +2305,74 @@ button.dm-reply-reference:focus-visible {
     color: var(--nui-danger, var(--like-color));
 }
 
+
+.dm-key-code {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    padding: 4rem 1.5rem 2rem;
+}
+
+.dm-key-code-title {
+    margin: 0 0 2rem;
+    font-size: 1.1rem;
+    font-weight: 700;
+    line-height: 1.5;
+}
+
+.dm-key-code-cells {
+    display: flex;
+    gap: 0.9rem;
+    padding: 0.5rem;
+    cursor: pointer;
+}
+
+.dm-key-code-cell {
+    width: 1.1rem;
+    height: 1.1rem;
+    border: 2px solid var(--secondary-text-color);
+    border-radius: 50%;
+    box-sizing: border-box;
+}
+
+.dm-key-code-cell.is-filled {
+    background-color: var(--text-color);
+    border-color: var(--text-color);
+}
+
+.dm-key-code-cells.is-locked {
+    opacity: 0.4;
+    cursor: default;
+}
+
+.dm-key-code-cells.is-error {
+    animation: dm-key-code-shake 0.3s ease;
+}
+
+@keyframes dm-key-code-shake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-0.4rem); }
+    75% { transform: translateX(0.4rem); }
+}
+
+.dm-key-code-input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.dm-key-code-error {
+    min-height: 1.5em;
+    margin: 1rem 0 0;
+    color: var(--like-color);
+    line-height: 1.5;
+}
+
+.dm-key-code-actions {
+    display: flex;
+    gap: 0.75rem;
+    margin-top: 2rem;
+}

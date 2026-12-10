@@ -43,11 +43,14 @@ import {
     refreshAccountList,
     lookupDeviceLoginRequest,
     openDeviceLoginApprovalModal,
+    openLoginModal,
 } from '../modules/auth.js';
 import { updateNavAndSidebars } from '../modules/sidebar.js';
 import { applyDataSaverRealtimePreference, applyDataSaverButtonState, unsubscribeFromChanges } from '../modules/realtime.js';
 import { refreshMarkdownContentEditors } from '../modules/editor.js';
 import { renderNyarkDown } from '../modules/nyarkdown.js';
+import { getDmKeyState } from '../modules/dmCrypto.js';
+import { renderDmKeyCode } from '../modules/dmKeyCode.js';
 import { router } from '../router.js';
 import {
     getSettingsGroupFromHash,
@@ -587,6 +590,14 @@ export async function showSettingsScreen(
                         <textarea id="setting-ng-words" class="nui-input" placeholder="${t('settings.privacy.ng_words_placeholder')}">${escapeHTML(Array.isArray(getCurrentUser().settings?.ng_words) ? getCurrentUser().settings.ng_words.join('\n') : (getCurrentUser().settings?.ng_words || ''))}</textarea>
                         <p class="settings-help-text nui-help-text">${t('settings.privacy.ng_words_hint')}</p>
                     </fieldset>
+                    <section class="nui-section settings-muted-users" aria-labelledby="settings-muted-users-title">
+                        <h4 class="nui-section-title" id="settings-muted-users-title">${t('settings.privacy.muted_users')}</h4>
+                        <div id="settings-muted-users-list" class="settings-sessions-list nui-list nui-list--flush" aria-live="polite"></div>
+                    </section>
+                    <section class="nui-section settings-blocked-users" aria-labelledby="settings-blocked-users-title">
+                        <h4 class="nui-section-title" id="settings-blocked-users-title">${t('settings.privacy.blocked_users')}</h4>
+                        <div id="settings-blocked-users-list" class="settings-sessions-list nui-list nui-list--flush" aria-live="polite"></div>
+                    </section>
                     <fieldset class="nui-card settings-dm-privacy"><legend>${t('settings.privacy.dm')}</legend>
                         <label for="setting-dm-invitation">${t('settings.apps.scope.dm_invite')}</label>
                         <select id="setting-dm-invitation" class="settings-select nui-input">
@@ -595,6 +606,10 @@ export async function showSettingsScreen(
                             <option value="deny" ${(getCurrentUser().settings?.dm_invitation === 'deny' || getCurrentUser().settings?.dm_invitation === 'reject') ? 'selected' : ''}>${t('settings.privacy.dm_always_reject')}</option>
                         </select>
                         <p class="settings-help-text nui-help-text">${t('settings.privacy.dm_invitation_hint')}</p>
+                    </fieldset>
+                    <fieldset class="nui-card settings-dm-key-code"><legend>${t('settings.dm_key_code.title')}</legend>
+                        <button type="button" id="setting-dm-key-code-change-btn" class="settings-bot-secondary-button nui-button-secondary">${t('settings.dm_key_code.change')}</button>
+                        <button type="button" id="setting-dm-key-code-reset-btn" class="settings-bot-secondary-button nui-button-secondary">${t('settings.dm_key_code.reset')}</button>
                     </fieldset>
                     ${Boolean(getCurrentUser()?.is_imposter || getCurrentUser()?.auth_provider === 'imposter' || getCurrentUser()?.settings?.imposter?.parent_id) ? '' : `
                     <fieldset class="nui-card settings-login-security"><legend>${t('settings.security.login_safety')}</legend>
@@ -1184,17 +1199,183 @@ export async function showSettingsScreen(
         });
     };
 
+    const mutedUsersList = document.getElementById('settings-muted-users-list');
+    const loadMutedUsers = async () => {
+        if (!mutedUsersList) return;
+        const { data, error } = await globalThis.NyaitterClientInstance.users.getMutes().then(
+            (data) => ({ data, error: null }),
+            (error) => ({ data: null, error }),
+        );
+        mutedUsersList.replaceChildren();
+        if (error) return;
+        const entries = Array.isArray(data?.mutes) ? data.mutes : [];
+        const mutedUsers = await Promise.all(entries.map(async (entry) => {
+            if (entry && typeof entry === 'object' && entry.name) return entry;
+            const userId = Number(entry?.id ?? entry?.user_id ?? entry);
+            if (!Number.isInteger(userId) || userId <= 0) return null;
+            const fetched = await globalThis.NyaitterClientInstance.users.get(userId).catch(() => null);
+            return fetched?.user || { id: userId };
+        }));
+        const visibleUsers = mutedUsers.filter(Boolean);
+        const currentUser = getCurrentUser();
+        if (currentUser) {
+            currentUser.mute = visibleUsers.map((user) => Number(user.id ?? user.user_id));
+        }
+        if (visibleUsers.length === 0) {
+            const empty = document.createElement('p');
+            empty.className = 'settings-help-text nui-help-text';
+            empty.textContent = t('settings.privacy.no_muted_users');
+            mutedUsersList.appendChild(empty);
+            return;
+        }
+        visibleUsers.forEach((user) => {
+            const userId = Number(user.id ?? user.user_id);
+            const name = user.name || t('post.user_fallback');
+            const item = document.createElement('article');
+            item.className = 'settings-session-item nui-list-item';
+            const details = document.createElement('div');
+            details.className = 'settings-session-details nui-list-copy';
+            const title = document.createElement('div');
+            title.className = 'settings-session-title nui-list-title';
+            const icon = document.createElement('img');
+            icon.className = 'nui-avatar';
+            icon.src = getUserIconUrl(user);
+            icon.alt = '';
+            icon.width = 32;
+            icon.height = 32;
+            const nameText = document.createElement('span');
+            nameText.textContent = name;
+            title.append(icon, nameText);
+            details.append(title);
+
+            const actions = document.createElement('div');
+            actions.className = 'settings-session-actions nui-actions';
+            const unmuteButton = document.createElement('button');
+            unmuteButton.type = 'button';
+            unmuteButton.className = 'settings-muted-user-unmute-button';
+            unmuteButton.textContent = t('settings.privacy.unmute');
+            unmuteButton.addEventListener('click', async () => {
+                if (!(await showAppConfirm(t('settings.privacy.unmute_confirm', { name })))) return;
+                unmuteButton.disabled = true;
+                const { data: result, error: unmuteError } = await globalThis.NyaitterClientInstance.users.unmute(userId).then(
+                    (data) => ({ data, error: null }),
+                    (error) => ({ data: null, error }),
+                );
+                if (unmuteError) {
+                    showAppAlert(t('settings.privacy.unmute_failed'));
+                    unmuteButton.disabled = false;
+                    return;
+                }
+                const latestUser = getCurrentUser();
+                if (latestUser) {
+                    latestUser.mute = Array.isArray(result?.mute)
+                        ? result.mute
+                        : (latestUser.mute || []).filter((id) => Number(id) !== userId);
+                }
+                invalidateTimelinePageCache();
+                await loadMutedUsers();
+            });
+            actions.appendChild(unmuteButton);
+
+            item.append(details, actions);
+            mutedUsersList.appendChild(item);
+        });
+    };
+
+    const blockedUsersList = document.getElementById('settings-blocked-users-list');
+    const loadBlockedUsers = async () => {
+        if (!blockedUsersList) return;
+        const { data, error } = await globalThis.NyaitterClientInstance.users.getBlocks().then(
+            (data) => ({ data, error: null }),
+            (error) => ({ data: null, error }),
+        );
+        blockedUsersList.replaceChildren();
+        if (error) return;
+        const entries = Array.isArray(data?.blocks) ? data.blocks : [];
+        const blockedUsers = await Promise.all(entries.map(async (entry) => {
+            if (entry && typeof entry === 'object' && entry.name) return entry;
+            const userId = Number(entry?.id ?? entry?.user_id ?? entry);
+            if (!Number.isInteger(userId) || userId <= 0) return null;
+            const fetched = await globalThis.NyaitterClientInstance.users.get(userId).catch(() => null);
+            return fetched?.user || { id: userId };
+        }));
+        const visibleUsers = blockedUsers.filter(Boolean);
+        const currentUser = getCurrentUser();
+        if (currentUser) {
+            currentUser.block = visibleUsers.map((user) => Number(user.id ?? user.user_id));
+        }
+        if (visibleUsers.length === 0) {
+            const empty = document.createElement('p');
+            empty.className = 'settings-help-text nui-help-text';
+            empty.textContent = t('settings.privacy.no_blocked_users');
+            blockedUsersList.appendChild(empty);
+            return;
+        }
+        visibleUsers.forEach((user) => {
+            const userId = Number(user.id ?? user.user_id);
+            const name = user.name || t('post.user_fallback');
+            const item = document.createElement('article');
+            item.className = 'settings-session-item nui-list-item';
+            const details = document.createElement('div');
+            details.className = 'settings-session-details nui-list-copy';
+            const title = document.createElement('div');
+            title.className = 'settings-session-title nui-list-title';
+            const icon = document.createElement('img');
+            icon.className = 'nui-avatar';
+            icon.src = getUserIconUrl(user);
+            icon.alt = '';
+            icon.width = 32;
+            icon.height = 32;
+            const nameText = document.createElement('span');
+            nameText.textContent = name;
+            title.append(icon, nameText);
+            details.append(title);
+
+            const actions = document.createElement('div');
+            actions.className = 'settings-session-actions nui-actions';
+            const unblockButton = document.createElement('button');
+            unblockButton.type = 'button';
+            unblockButton.className = 'settings-blocked-user-unblock-button';
+            unblockButton.textContent = t('settings.privacy.unblock');
+            unblockButton.addEventListener('click', async () => {
+                if (!(await showAppConfirm(t('settings.privacy.unblock_confirm', { name })))) return;
+                unblockButton.disabled = true;
+                const { data: result, error: unblockError } = await globalThis.NyaitterClientInstance.users.unblock(userId).then(
+                    (data) => ({ data, error: null }),
+                    (error) => ({ data: null, error }),
+                );
+                if (unblockError) {
+                    showAppAlert(t('settings.privacy.unblock_failed'));
+                    unblockButton.disabled = false;
+                    return;
+                }
+                const latestUser = getCurrentUser();
+                if (latestUser) {
+                    latestUser.block = Array.isArray(result?.block)
+                        ? result.block
+                        : (latestUser.block || []).filter((id) => Number(id) !== userId);
+                }
+                invalidateTimelinePageCache();
+                await loadBlockedUsers();
+            });
+            actions.appendChild(unblockButton);
+
+            item.append(details, actions);
+            blockedUsersList.appendChild(item);
+        });
+    };
+
     const authProvidersList = document.getElementById('settings-auth-providers-list');
     const loadAuthProvidersSettings = async () => {
         if (!authProvidersList) return;
         authProvidersList.replaceChildren();
 
         const [serverResult, linkedResult] = await Promise.all([
-            globalThis.NyaitterClientInstance.auth.getProviders({ cache: 'no-store' }).then(
+            globalThis.NyaitterClientInstance.auth.getProviders().then(
                 (data) => ({ data, error: null }),
                 (error) => ({ data: null, error }),
             ),
-            globalThis.NyaitterClientInstance.auth.getLinkedProviders({ cache: 'no-store' }).then(
+            globalThis.NyaitterClientInstance.auth.getLinkedProviders().then(
                 (data) => ({ data, error: null }),
                 (error) => ({ data: null, error }),
             ),
@@ -1285,6 +1466,10 @@ export async function showSettingsScreen(
                 unlinkBtn.type = 'button';
                 unlinkBtn.className = 'settings-session-revoke-button nui-button-danger';
                 unlinkBtn.textContent = t('settings.providers.unlink');
+                const creatorCount = linkedProviders.filter((p) => p.canCreateAccount).length;
+                if (linkedInfo?.canCreateAccount && creatorCount <= 1) {
+                    unlinkBtn.disabled = true;
+                }
                 unlinkBtn.addEventListener('click', async () => {
                     if (linkedProviders.length <= 1) {
                         return showAppAlert(t('settings.providers.last_method'));
@@ -1310,16 +1495,13 @@ export async function showSettingsScreen(
                 linkBtn.type = 'button';
                 linkBtn.className = 'settings-session-link-button';
                 linkBtn.textContent = t('settings.providers.link');
-                linkBtn.addEventListener('click', () => {
-                    if (typeof window.openNyaitterLoginModal !== 'function') {
-                        showAppAlert(t('settings.providers.modal_unavailable'));
-                        return;
-                    }
-                    window.openNyaitterLoginModal({
+                linkBtn.addEventListener('click', async () => {
+                    const opened = await openLoginModal({
                         mode: 'link',
                         provider: provider.name,
                         onSuccess: loadAuthProvidersSettings,
                     });
+                    if (!opened) showAppAlert(t('settings.providers.modal_unavailable'));
                 });
                 actions.appendChild(linkBtn);
             }
@@ -1354,6 +1536,47 @@ export async function showSettingsScreen(
         } finally {
             showLoading(false);
         }
+    });
+
+    const openDmKeyCodeModal = (mode, doneMessage, nextMode = null) => {
+        const overlay = document.createElement('div');
+        overlay.className = 'modal-overlay';
+        overlay.innerHTML = '<div class="modal-content"></div>';
+        document.body.appendChild(overlay);
+        const close = () => overlay.remove();
+        overlay.addEventListener('click', (event) => {
+            if (event.target === overlay) close();
+        });
+        renderDmKeyCode(overlay.querySelector('.modal-content'), {
+            mode,
+            onDone: async () => {
+                invalidateDmCaches();
+                close();
+                if (nextMode) {
+                    openDmKeyCodeModal(nextMode, doneMessage);
+                    return;
+                }
+                await showAppAlert(doneMessage);
+            },
+            onCancel: close,
+        });
+    };
+    document.getElementById('setting-dm-key-code-change-btn')?.addEventListener('click', async () => {
+        const state = await getDmKeyState(getCurrentUser().id);
+        const flows = {
+            ready: { mode: 'change', done: 'settings.dm_key_code.changed' },
+            setup: { mode: 'setup', done: 'settings.dm_key_code.changed', nextMode: 'change' },
+            unlock: { mode: 'unlock', done: 'settings.dm_key_code.changed', nextMode: 'change' },
+            unavailable: { mode: 'unlock', done: 'settings.dm_key_code.changed', nextMode: 'change' },
+            locked: { mode: 'locked', done: 'settings.dm_key_code.reset_done' },
+        };
+        const flow = flows[state];
+        if (flow) openDmKeyCodeModal(flow.mode, t(flow.done), flow.nextMode ?? null);
+    });
+    document.getElementById('setting-dm-key-code-reset-btn')?.addEventListener('click', async () => {
+        const confirmed = await showAppConfirm(t('dm.key_code.reset_confirm'));
+        if (!confirmed) return;
+        openDmKeyCodeModal('reset', t('settings.dm_key_code.reset_done'));
     });
 
     const botTokensList = document.getElementById('settings-bot-tokens-list');
@@ -2623,6 +2846,10 @@ export async function showSettingsScreen(
         }
         if (activeGroup === 'login') {
             void loadAuthProvidersSettings();
+        }
+        if (activeGroup === 'filters') {
+            void loadMutedUsers();
+            void loadBlockedUsers();
         }
         if (activeGroup === 'notifications') void loadPushSettingsState();
         if (activeGroup === 'storage') void loadUserStorage();

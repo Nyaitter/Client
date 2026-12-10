@@ -27,16 +27,15 @@
     ];
 
     const RELOAD_GUARD_KEY = 'nyaitter-client-boot-reloaded';
+    const SW_UPDATE_TIMEOUT_MS = 2000;
     const ALWAYS_LATEST_KEY = 'nyaitter-always-latest';
     const LATEST_FORMAL_KEY = 'nyaitter-latest-formal-version';
     const CURRENT_VERSION_KEY = 'nyaitter-current-version';
     const VERSION_RECORD_CACHE = 'nyaitter-version-record';
     const VERSION_RECORD_KEY = 'https://version.record/current';
     const SW_READY_TIMEOUT_MS = 10000;
-    const VERSION_CHECK_TIMEOUT_MS = 4000;
-    const NAP_CDN_BASE = 'https://cdn.nyaitter.jp';
 
-    // 時間内に終わらなければ null を返す。保存済みの版で起動する判断に使う。
+    // 時間内に終わらなければ null を返す。
     function raceWithTimeout(promise, ms) {
         return Promise.race([
             promise,
@@ -44,42 +43,33 @@
         ]);
     }
 
-    let compositionPinsPromise = null;
-    function loadCompositionPins() {
-        if (!compositionPinsPromise) {
-            compositionPinsPromise = fetch(new URL('nap.json', pageBaseUrl).href)
-                .then((res) => (res.ok ? res.json() : null))
-                .then((data) => {
-                    const pins = {};
-                    for (const entry of data?.composition || []) {
-                        if (entry && typeof entry === 'object' && entry.name && entry.version) {
-                            pins[String(entry.name)] = String(entry.version);
-                        }
-                    }
-                    return pins;
-                })
-                .catch(() => ({}));
-        }
-        return compositionPinsPromise;
+    // 構成員は版の中に埋め込まれている。版の外から固定を引いて
+    // 取得すると、版のコードと別の版のライブラリが組み合わさり得るため、
+    // 常にこの版の中の実物を指す。
+    function memberUrl(ref, path) {
+        return new URL(`nap_modules/${ref}/${path}`, pageBaseUrl).href;
     }
 
-    async function libraryUrls(name, path) {
-        const pins = await loadCompositionPins();
-        if (!pins[name]) return [];
-        return [`${NAP_CDN_BASE}/${name}/${pins[name]}/${path}`];
+    // Service Worker の更新を確認する。新しい sw.js があれば取り込む。
+    async function requestServiceWorkerUpdate() {
+        if (!('serviceWorker' in navigator)) return;
+        try {
+            const registration = await raceWithTimeout(
+                navigator.serviceWorker.register(new URL('sw.js', pageBaseUrl).href, { scope: pageBaseUrl })
+                    .catch(() => null),
+                SW_UPDATE_TIMEOUT_MS,
+            );
+            if (registration?.update) {
+                await raceWithTimeout(registration.update().catch(() => null), SW_UPDATE_TIMEOUT_MS);
+            }
+        } catch (_) {}
     }
 
     async function loadNyaitterJs() {
-        const urls = await libraryUrls('nyaitter/nyaitter.js', 'dist/nyaitter.js');
-        for (const url of urls) {
-            try {
-                await loadScript(url);
-            } catch (_) {
-                continue;
-            }
-            if (globalThis.Nyaitter?.NyaitterClient) return;
+        await loadScript(memberUrl('nyaitter/nyaitter.js', 'dist/nyaitter.js'));
+        if (!globalThis.Nyaitter?.NyaitterClient) {
+            throw new Error(lt('bootstrap.no_url'));
         }
-        throw new Error(lt('bootstrap.no_url'));
     }
 
     async function importFirst(urls) {
@@ -136,9 +126,9 @@
 
     // CSS は実際に読み込めた JS と同じ配布元/版から選ぶ。CSS失敗はアプリ起動を妨げない。
     async function loadNyaitterUi() {
-        const scriptUrls = await libraryUrls('nyaitter/nyaitterui', 'dist/nyaitter-ui.js');
-        return loadFirst(scriptUrls)
-            .then((scriptUrl) => loadStylesheet(getNyaitterUiCssUrls([scriptUrl])[0]))
+        const scriptUrl = memberUrl('nyaitter/nyaitterui', 'dist/nyaitter-ui.js');
+        return loadFirst([scriptUrl])
+            .then((loadedUrl) => loadStylesheet(getNyaitterUiCssUrls([loadedUrl])[0]))
             .catch((error) => {
                 console.warn('[nyaitter-ui]', error.message);
             });
@@ -146,12 +136,10 @@
 
     // CSS失敗はアプリ起動を妨げない。
     async function loadNyarkdownCss() {
-        const urls = await libraryUrls('nyaitter/nyarkdown', 'dist/nyarkdown.css');
-        if (!urls.length) return;
         return new Promise((resolve) => {
             const link = document.createElement('link');
             link.rel = 'stylesheet';
-            link.href = urls[0];
+            link.href = memberUrl('nyaitter/nyarkdown', 'dist/nyarkdown.css');
             link.onload = () => resolve();
             link.onerror = () => {
                 link.remove();
@@ -372,7 +360,7 @@
         if (typeof caches === 'undefined') return 'failed';
         let page;
         try {
-            const mod = await importFirst(await libraryUrls('nyaitter/nap', 'client/nap-page.js'));
+            const mod = await importFirst([memberUrl('nyaitter/nap', 'client/nap-page.js')]);
             page = mod.createNapPage({ source });
             await mod.ensurePersistentStorage?.();
         } catch (_) {
@@ -386,34 +374,21 @@
         }
         if (stored.length) {
             if (alwaysUseLatest()) {
-                let latestFormal = null;
-                try {
-                    latestFormal = await raceWithTimeout(page.latest().catch(() => null), VERSION_CHECK_TIMEOUT_MS);
-                } catch (_) {
-                    latestFormal = null;
+                // 起動は保存済みの版で即行う。確認済みの最新版が格納済みなら
+                // それを有効化し、最新版の確認と格納は裏で進めて次回に回す。
+                const knownLatest = readKnownLatestFormal();
+                if (knownLatest && stored.length > 1 && stored.includes(knownLatest)) {
+                    await page.activate(knownLatest);
+                    rememberCurrentVersion(knownLatest);
                 }
-                if (latestFormal) {
+                void (async () => {
+                    const latestFormal = await page.latest().catch(() => null);
+                    if (!latestFormal) return;
                     rememberLatestFormal(latestFormal.id);
-                    if (stored.length > 1 && stored.includes(latestFormal.id)) {
-                        await page.activate(latestFormal.id);
-                        rememberCurrentVersion(latestFormal.id);
-                    } else if (!stored.includes(latestFormal.id)) {
-                        // 起動は保存済みの版で行い、新しい正式版は裏で格納する。
-                        // 格納した版は次回の起動時に有効化される。
+                    if (!stored.includes(latestFormal.id)) {
                         storeLatestInBackground(page);
                     }
-                } else {
-                    // 版の確認が時間内に終わらないときも、保存済みの版で起動する。
-                    // 確認済みの最新版が格納済みなら、確認を待たずに有効化する。
-                    // 既に格納済みの版は、裏で取得し直さない。
-                    const knownLatest = readKnownLatestFormal();
-                    if (knownLatest && stored.length > 1 && stored.includes(knownLatest)) {
-                        await page.activate(knownLatest);
-                        rememberCurrentVersion(knownLatest);
-                    } else if (!knownLatest || !stored.includes(knownLatest)) {
-                        storeLatestInBackground(page);
-                    }
-                }
+                })();
             }
             // 格納済みの版があっても、このページが Service Worker に制御されていないと
             // 版からは配信されない。登録して一度だけ読み直す。
@@ -422,6 +397,7 @@
                 await registerShellServiceWorker();
                 return 'reloading';
             }
+            void requestServiceWorkerUpdate();
             return 'ready';
         }
         await registerShellServiceWorker();
@@ -443,14 +419,26 @@
         }
     }
 
+    // ログインのコールバックやログイン指定で開かれた場合だけ、login.js を先に読み込む。
+    // 通常の起動ではログイン画面を開く時点で読み込む。
+    function needsLoginScript() {
+        const url = new URL(window.location.href);
+        const keys = ['oauth', 'state', 'token', 'code', 'provider', 'server_url', 'login', 'device_login', 'error'];
+        if (keys.some((key) => url.searchParams.has(key))) return true;
+        return url.hash.includes('login-callback')
+            || url.hash.includes('token=')
+            || url.hash.includes('code=');
+    }
+
     async function startApp() {
         loadAppStylesheets();
         // SDK と依存しない読み込みは並行して始める。
         const uiReady = loadNyaitterUi();
         const nyarkdownCssReady = loadNyarkdownCss();
-        // login.js は並行して読み込み、main の起動は待たない。
-        const loginReady = loadScript('./login.js');
-        loginReady.catch(() => {});
+        if (needsLoginScript()) {
+            const loginReady = loadScript('./login.js');
+            loginReady.catch(() => {});
+        }
         return loadNyaitterJs()
             .then(() => {
                 const endpoint = new URL(config.apiEndpoint, window.location.href);
@@ -470,7 +458,7 @@
             new Promise((resolve) => window.setTimeout(resolve, 3000)),
         ]))
         .then(() => ensureStoredVersion())
-        .then((mode) => {
+        .then(async (mode) => {
             if (mode === 'fetched' || mode === 'reloading') {
                 window.location.reload();
                 return new Promise(() => {});

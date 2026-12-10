@@ -29,7 +29,7 @@ import {
 // getBoundingClientRect() は zoom 後の視覚座標を返す一方、position: fixed の
 // top/left は layout 座標として扱われ、描画時に再度 zoom される。
 // 視覚座標をそのまま入れないよう、座標を scale で割り戻す。
-function getAppScale() {
+export function getAppScale() {
     if (typeof document === 'undefined') return 1;
     const scale = Number.parseFloat(
         getComputedStyle(document.documentElement).getPropertyValue('--app-scale'),
@@ -49,31 +49,37 @@ let recommendedUsersRequest = null;
 let sidebarOverflowResizeHandler = null;
 let sidebarOverflowResizeTimer = null;
 let sidebarOverflowAbortController = null;
-let mobileSidebarOpen = false;
-let mobileSidebarHistoryEntry = false;
 let lastNavStructureKey = null;
 let lastActiveNavHref = null;
 let lastRightSidebarLinksHTML = null;
 let lastRecommendationsHTML = null;
-let mobileSidebarAbortController = null;
-let isMobileSidebarClosing = false;
 
-function isMobileSidebarViewport() {
+export function isMobileSidebarViewport() {
     return matchesMedia('(max-width: 544px)');
 }
 
 let accountButtonMediaBound = false;
 
 // モバイルではアカウントボタンをヘッダーの先頭に置き、場所を取らせる。
+// DM会話画面でアカウントボタンの代わりに出す戻るボタンも同じ位置へ置く。
 function placeAccountButton() {
-    const button = document.getElementById('account-button');
-    if (!button) return;
+    const buttons = [
+        document.getElementById('dm-conversation-back-button'),
+        document.getElementById('account-button'),
+    ].filter(Boolean);
+    if (buttons.length === 0) return;
     if (isMobileSidebarViewport()) {
-        if (button.parentElement !== DOM.pageHeader) {
-            DOM.pageHeader?.insertBefore(button, DOM.pageHeaderMain);
-        }
-    } else if (button.parentElement !== DOM.navMenuBottom) {
-        DOM.navMenuBottom?.appendChild(button);
+        buttons.forEach((button) => {
+            if (button.parentElement !== DOM.pageHeader) {
+                DOM.pageHeader?.insertBefore(button, DOM.pageHeaderMain);
+            }
+        });
+    } else {
+        buttons.forEach((button) => {
+            if (button.parentElement !== DOM.navMenuBottom) {
+                DOM.navMenuBottom?.appendChild(button);
+            }
+        });
     }
     if (!accountButtonMediaBound) {
         accountButtonMediaBound = true;
@@ -81,144 +87,6 @@ function placeAccountButton() {
             .matchMedia('(max-width: 544px)')
             .addEventListener('change', placeAccountButton);
     }
-}
-
-export function closeMobileSidebar({ fromHistory = false } = {}) {
-    const overlay = document.getElementById('mobile-sidebar-overlay');
-    if (!mobileSidebarOpen && !overlay) return;
-    if (isMobileSidebarClosing) return;
-
-    isMobileSidebarClosing = true;
-    mobileSidebarOpen = false;
-    document.body.classList.remove('mobile-sidebar-open');
-    mobileSidebarAbortController?.abort();
-    mobileSidebarAbortController = null;
-
-    if (overlay) {
-        overlay.classList.add('is-closing');
-        const finishClose = () => {
-            overlay.remove();
-            isMobileSidebarClosing = false;
-        };
-        const timer = setTimeout(finishClose, 210);
-        overlay.addEventListener('animationend', () => {
-            clearTimeout(timer);
-            finishClose();
-        }, { once: true });
-    } else {
-        isMobileSidebarClosing = false;
-    }
-
-    if (mobileSidebarHistoryEntry && !fromHistory) {
-        mobileSidebarHistoryEntry = false;
-        window.history.back();
-    } else {
-        mobileSidebarHistoryEntry = false;
-    }
-}
-
-function setupMobileSidebarOverflow(overlay, signal) {
-    const menu = overlay.querySelector('.mobile-sidebar-menu');
-    const postButton = menu?.querySelector('.nav-item-post');
-    const menuLinks = menu
-        ? [...menu.querySelectorAll(':scope > a.nav-item')]
-        : [];
-    if (!menu || menuLinks.length === 0) return () => false;
-
-    // PCと同じ基準: 固定格納はPCの「その他」ゾーンの項目だけに適用する
-    const pinnedLinks = menuLinks.filter((item) =>
-        item.hasAttribute('data-menu-overflow'),
-    );
-    const flexLinks = menuLinks.filter((item) =>
-        !item.hasAttribute('data-menu-overflow'),
-    );
-
-    const overflow = document.createElement('div');
-    overflow.className = 'nav-overflow-menu mobile-nav-overflow-menu nui-nav';
-    overflow.innerHTML = `
-        <button type="button" class="nav-item nav-overflow-toggle nui-nav-item" aria-expanded="false" aria-controls="mobile-nav-overflow-panel">
-            <span class="nav-item-icon-container">${ICONS.more}</span>
-            <span class="nav-item-text">${t('nav.more')}</span>
-        </button>
-        <div id="mobile-nav-overflow-panel" class="nav-overflow-panel hidden" role="menu"></div>`;
-    const toggle = overflow.querySelector('.nav-overflow-toggle');
-    const panel = overflow.querySelector('.nav-overflow-panel');
-    let scheduled = false;
-
-    const closeOverflow = () => {
-        const wasOpen = overflow.classList.contains('is-open');
-        overflow.classList.remove('is-open');
-        panel.classList.add('hidden');
-        toggle?.setAttribute('aria-expanded', 'false');
-        return wasOpen;
-    };
-    const positionOverflowPanel = () => {
-        if (!toggle || panel.classList.contains('hidden')) return;
-        const edgeMargin = 8;
-        const gap = 6;
-        const scale = getAppScale();
-        const toggleRect = toggle.getBoundingClientRect();
-        const panelWidth = Math.min(240, Math.max(0, window.innerWidth - edgeMargin * 2));
-        panel.style.width = `${panelWidth}px`;
-        panel.style.maxHeight = `${Math.max(0, window.innerHeight - edgeMargin * 2)}px`;
-
-        // rect / innerWidth は視覚座標、offsetHeight / offsetWidth は layout 座標。
-        // 判定は視覚座標に揃え、style.top/left へ入れるときに scale で割り戻す。
-        const panelHeight = panel.offsetHeight * scale;
-        const panelWidthAfterLayout = panel.offsetWidth * scale;
-        let top = toggleRect.bottom + gap;
-        if (top + panelHeight > window.innerHeight - edgeMargin) {
-            top = toggleRect.top - panelHeight - gap;
-        }
-        top = Math.max(edgeMargin, Math.min(top, window.innerHeight - panelHeight - edgeMargin));
-        const left = Math.max(
-            edgeMargin,
-            Math.min(toggleRect.left, window.innerWidth - panelWidthAfterLayout - edgeMargin),
-        );
-        panel.style.top = `${top / scale}px`;
-        panel.style.left = `${left / scale}px`;
-    };
-    const toggleOverflow = () => {
-        const isOpen = overflow.classList.toggle('is-open');
-        panel.classList.toggle('hidden', !isOpen);
-        toggle?.setAttribute('aria-expanded', String(isOpen));
-        if (isOpen) positionOverflowPanel();
-    };
-    const applyOverflow = () => {
-        scheduled = false;
-        if (!menu.isConnected) return;
-        menuLinks.forEach((item) => menu.insertBefore(item, postButton || null));
-        panel.replaceChildren();
-        closeOverflow();
-        overflow.remove();
-        // 切り替えボタンを除いて収まるなら、項目は隠さない
-        if (!pinnedLinks.length && menu.scrollHeight <= menu.clientHeight) return;
-        menu.insertBefore(overflow, postButton || null);
-        // replaceChildren() で panel から外れるため、固定項目を必ず戻す
-        pinnedLinks.forEach((item) => panel.append(item));
-        let visibleCount = flexLinks.length;
-        while (menu.scrollHeight > menu.clientHeight && visibleCount > 0) {
-            visibleCount -= 1;
-            panel.prepend(flexLinks[visibleCount]);
-        }
-        if (!pinnedLinks.length && visibleCount === flexLinks.length) overflow.remove();
-    };
-    const scheduleOverflow = () => {
-        if (scheduled) return;
-        scheduled = true;
-        window.requestAnimationFrame(applyOverflow);
-    };
-
-    scheduleOverflow();
-    window.addEventListener('resize', scheduleOverflow, { passive: true, signal });
-    toggle?.addEventListener('click', (event) => {
-        event.stopPropagation();
-        toggleOverflow();
-    }, { signal });
-    document.addEventListener('click', (event) => {
-        if (!overflow.contains(event.target)) closeOverflow();
-    }, { signal });
-    return closeOverflow;
 }
 
 // メニュー内の現在の項目を示すピルの位置を、メニュー基準のレイアウト座標で返す
@@ -258,7 +126,7 @@ function placeNavIndicator(menu, rect) {
 }
 
 // 現在の項目へピルを合わせる。slideFromRect があればその位置から滑らせる
-function syncNavIndicator(menu, slideFromRect = null) {
+export function syncNavIndicator(menu, slideFromRect = null) {
     if (!menu) return;
     const activeItem = menu.querySelector(':scope > a.nav-item.active');
     if (!activeItem || activeItem.offsetParent === null) {
@@ -284,156 +152,6 @@ function captureNavIndicatorState(menu) {
     if (!indicator || !activeItem) return null;
     return { key: activeItem.getAttribute('href') || '', rect: navRectInMenu(menu, indicator) };
 }
-
-export function openMobileSidebar() {
-    if (!isMobileSidebarViewport()) return;
-    if (mobileSidebarOpen || isMobileSidebarClosing) return;
-
-    const overlay = document.createElement('div');
-    overlay.id = 'mobile-sidebar-overlay';
-    overlay.className = 'mobile-sidebar-overlay';
-    const accountButton = document.getElementById('account-button');
-    const mobileAccountMarkup = (accountButton?.outerHTML || '')
-        .replace(
-            'id="account-button" class="nav-item account-button nui-nav-item"',
-            'class="nav-item account-button nui-nav-item mobile-sidebar-account-button"',
-        );
-    overlay.innerHTML = `
-        <aside class="mobile-sidebar-panel" aria-label="${t('nav.menu')}" role="dialog" aria-modal="true">
-            <div class="mobile-sidebar-content">
-                <div class="mobile-sidebar-logo">${DOM.navLogo.innerHTML}</div>
-                <nav class="mobile-sidebar-menu">${DOM.navMenuTop.dataset.mobileMenuMarkup || DOM.navMenuTop.innerHTML}</nav>
-                <div class="mobile-sidebar-bottom">${mobileAccountMarkup}</div>
-            </div>
-        </aside>`;
-    document.body.appendChild(overlay);
-    mobileSidebarOpen = true;
-    document.body.classList.add('mobile-sidebar-open');
-    mobileSidebarAbortController = new AbortController();
-    const { signal } = mobileSidebarAbortController;
-
-    mobileSidebarHistoryEntry = true;
-    const sidebarState = { ...(window.history.state || {}) };
-    delete sidebarState.nyaitterModal;
-    delete sidebarState.nyaitterModalToken;
-    window.history.pushState(
-        { ...sidebarState, nyaitterMobileSidebar: true },
-        '',
-        window.location.href,
-    );
-
-    // サイドバーの履歴は back() で戻さず、その場で消費済みにして次へ渡す。
-    const consumeSidebarHistoryEntry = () => {
-        closeMobileSidebar({ fromHistory: true });
-        window.history.replaceState(
-            { ...(window.history.state || {}), nyaitterMobileSidebar: false },
-            '',
-            window.location.href,
-        );
-    };
-
-    overlay.addEventListener('click', (event) => {
-        const target = event.target;
-        if (!(target instanceof Element)) return;
-        if (target === overlay) {
-            closeMobileSidebar();
-            return;
-        }
-
-        if (target.closest('.nav-item-post')) {
-            event.preventDefault();
-            consumeSidebarHistoryEntry();
-            openPostModal();
-            return;
-        }
-        if (target.closest('.mobile-sidebar-account-button')) {
-            event.preventDefault();
-            consumeSidebarHistoryEntry();
-            void openAccountSwitcherModal();
-            return;
-        }
-        const navigationItem = target.closest('a.nav-item');
-        if (navigationItem) {
-            event.preventDefault();
-            event.stopPropagation();
-            const destinationHash = navigationItem.getAttribute('href') || '#';
-            consumeSidebarHistoryEntry();
-            if (destinationHash !== (window.location.hash || '#')) {
-                window.location.hash = destinationHash;
-            }
-        }
-    }, { signal });
-    const closeMobileSidebarOverflow = setupMobileSidebarOverflow(overlay, signal);
-    const sidebarMenu = overlay.querySelector('.mobile-sidebar-menu');
-    // 開くときは滑らせず、現在の項目へ即時に合わせる
-    syncNavIndicator(sidebarMenu);
-    document.addEventListener('keydown', (event) => {
-        if (event.key !== 'Escape') return;
-        if (!closeMobileSidebarOverflow()) closeMobileSidebar();
-    }, { signal });
-
-    // ポインタ側のキャンセルがタッチ側の追跡を消さないよう、入力の種類ごとに分けて扱う
-    let startX = null;
-    let startY = null;
-    let startTime = 0;
-    let swipeInput = null;
-    const beginSwipe = (x, y, input) => {
-        startX = x;
-        startY = y;
-        startTime = Date.now();
-        swipeInput = input;
-    };
-    const finishSwipe = (x, y, input) => {
-        if (startX === null || startY === null || swipeInput !== input) return;
-        const horizontalDistance = x - startX;
-        const verticalDistance = y - startY;
-        const elapsed = Date.now() - startTime;
-        startX = null;
-        startY = null;
-        swipeInput = null;
-        // 左スワイプ時にサイドバーを閉じる
-        if (horizontalDistance <= -40 && (Math.abs(horizontalDistance) > Math.abs(verticalDistance) * 1.1 || elapsed < 500)) {
-            closeMobileSidebar();
-        }
-    };
-    const cancelSwipe = (input) => {
-        if (swipeInput !== input) return;
-        startX = null;
-        startY = null;
-        swipeInput = null;
-    };
-
-    // オーバーレイおよびサイドバーパネル内のどこからでも左スワイプで閉じられるようdocument全体で監視
-    document.addEventListener('pointerdown', (event) => {
-        if (!mobileSidebarOpen) return;
-        beginSwipe(event.clientX, event.clientY, 'pointer');
-    }, { signal });
-    document.addEventListener('pointerup', (event) => {
-        if (!mobileSidebarOpen) return;
-        finishSwipe(event.clientX, event.clientY, 'pointer');
-    }, { signal });
-    document.addEventListener('pointercancel', () => {
-        cancelSwipe('pointer');
-    }, { signal });
-
-    document.addEventListener('touchstart', (event) => {
-        if (!mobileSidebarOpen) return;
-        const touch = event.touches[0];
-        if (touch) beginSwipe(touch.clientX, touch.clientY, 'touch');
-    }, { passive: true, signal });
-    document.addEventListener('touchend', (event) => {
-        if (!mobileSidebarOpen) return;
-        const touch = event.changedTouches[0];
-        if (touch) finishSwipe(touch.clientX, touch.clientY, 'touch');
-    }, { passive: true, signal });
-    document.addEventListener('touchcancel', () => {
-        cancelSwipe('touch');
-    }, { passive: true, signal });
-}
-
-window.addEventListener('popstate', () => {
-    if (mobileSidebarOpen) closeMobileSidebar({ fromHistory: true });
-});
 
 window.addEventListener('resize', () => {
     syncNavIndicator(DOM.navMenuTop);
@@ -936,6 +654,12 @@ export async function updateNavAndSidebars() {
     // ドロワーはPCのサイドメニューと同じ項目・並び・格納で描く
     const mobileMenuMarkup = renderMenuMarkup(drawerEntries);
     const user = getCurrentUser();
+    const dmConversationBackButtonMarkup = user
+        ? `<button id="dm-conversation-back-button" class="nav-item dm-conversation-back-button nui-nav-item" data-action="history-back" aria-label="${t('common.back')}">
+            <span class="nav-item-icon-container">${ICONS.back}</span>
+            <span class="nav-item-text">${t('common.back')}</span>
+        </button>`
+        : '';
     const accountButtonMarkup = user
         ? `<button id="account-button" class="nav-item account-button nui-nav-item">
             <img ${rankAvatarAttributes(user)} src="${getUserIconUrl(user)}" class="user-icon" alt="${escapeHTML(user.name)}'s icon">
@@ -949,6 +673,7 @@ export async function updateNavAndSidebars() {
     const navStructureKey = JSON.stringify([
         ...pcEntries.map(navEntryStructureKey),
         ...drawerEntries.map(navEntryStructureKey),
+        dmConversationBackButtonMarkup,
         accountButtonMarkup,
     ]);
     const prevNavIndicator = captureNavIndicatorState(DOM.navMenuTop);
@@ -981,12 +706,18 @@ export async function updateNavAndSidebars() {
         DOM.navMenuTop.dataset.mobileMenuMarkup = mobileMenuMarkup;
 
         // ヘッダーへ移した旧ボタンが残っていると ID が重複するため、先に取り除く。
+        DOM.pageHeader?.querySelector(':scope > #dm-conversation-back-button')?.remove();
         DOM.pageHeader?.querySelector(':scope > #account-button')?.remove();
-        DOM.navMenuBottom.innerHTML = accountButtonMarkup;
+        DOM.navMenuBottom.innerHTML =
+            dmConversationBackButtonMarkup + accountButtonMarkup;
         DOM.navMenuBottom
             .querySelector('#account-button')
             ?.addEventListener('click', () => {
-                if (isMobileSidebarViewport()) openMobileSidebar();
+                if (isMobileSidebarViewport()) {
+                    void import('./sidebarMobile.js').then(
+                        ({ openMobileSidebar }) => openMobileSidebar(),
+                    );
+                }
                 else void openAccountSwitcherModal();
             });
         DOM.navMenuTop
@@ -1006,7 +737,6 @@ export async function updateNavAndSidebars() {
             matchesMedia('(max-width: 544px)') && location.hash.startsWith('#dm'),
         );
     }
-    // アカウント切替はDMでも常に使えるようにする（以前はDMで隠していた）。
 
     const activeNavKey = DOM.navMenuTop
         .querySelector(':scope > a.nav-item.active')
@@ -1019,7 +749,8 @@ export async function updateNavAndSidebars() {
     );
 
     scheduleNextFrame(setupSidebarOverflowMenu);
-    await loadRightSidebar();
+    // おすすめユーザーの取得は画面遷移を止めない。届いた時点で右側へ出す。
+    void loadRightSidebar();
 }
 
 // リクエストはサイト管理者とグループのモデレーターが担当分を見るための項目。

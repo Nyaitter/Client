@@ -3,8 +3,8 @@ import { getCurrentUser } from '../state.js';
 
 const translationCache = new Map();
 
-const PERSISTENT_CACHE_KEY = 'nyaitter-translation-cache-v2';
-const LEGACY_CACHE_KEY = 'nyaitter-translation-cache';
+const PERSISTENT_CACHE_KEY = 'nyaitter-translation-cache-v3';
+const LEGACY_CACHE_KEYS = ['nyaitter-translation-cache', 'nyaitter-translation-cache-v2'];
 const PERSISTENT_CACHE_LIMIT = 300;
 let persistentEntries = null;
 
@@ -20,7 +20,7 @@ function setTranslationCache(cacheKey, promise) {
 
 function loadPersistentEntries() {
     if (persistentEntries) return persistentEntries;
-    try { localStorage.removeItem(LEGACY_CACHE_KEY); } catch (_) {}
+    for (const key of LEGACY_CACHE_KEYS) { try { localStorage.removeItem(key); } catch (_) {} }
     try {
         const parsed = JSON.parse(localStorage.getItem(PERSISTENT_CACHE_KEY) || '{}');
         persistentEntries = parsed && typeof parsed === 'object' ? parsed : {};
@@ -62,6 +62,8 @@ function storePersistent(cacheKey, result) {
 
 let visibilityObserver = null;
 const visibilityWaiters = new Map();
+let visibilityCleanupAtSize = 300;
+let visibilityCleanupAtTime = 0;
 
 // 要素が画面に表示されたら一度だけ実行する。表示されていないコンテンツは対象にしない。
 export function whenVisible(element, callback) {
@@ -77,12 +79,28 @@ export function whenVisible(element, callback) {
                 visibilityObserver.unobserve(entry.target);
                 const waiter = visibilityWaiters.get(entry.target);
                 visibilityWaiters.delete(entry.target);
-                if (waiter) waiter();
+                if (waiter) waiter.callback();
             }
         }, { rootMargin: '200px 0px' });
     }
     if (visibilityWaiters.has(element)) return;
-    visibilityWaiters.set(element, callback);
+    // 画面から外れたまま戻らない要素の控えを残し続けない。
+    // 構築直後で未挿入の要素を消さないよう、古いものだけを対象にする。
+    // 控えが多い間は登録のたびに全件を走査しない。件数が増えたときか、
+    // 前回の掃除から時間が経ったときだけ掃除する。
+    if (visibilityWaiters.size >= visibilityCleanupAtSize
+        || (visibilityWaiters.size >= 300 && Date.now() - visibilityCleanupAtTime > 30000)) {
+        const now = Date.now();
+        visibilityCleanupAtTime = now;
+        for (const [target, waiter] of visibilityWaiters) {
+            if (!target.isConnected && now - waiter.registeredAt > 30000) {
+                visibilityWaiters.delete(target);
+                visibilityObserver.unobserve(target);
+            }
+        }
+        visibilityCleanupAtSize = Math.max(300, visibilityWaiters.size + 300);
+    }
+    visibilityWaiters.set(element, { callback, registeredAt: Date.now() });
     visibilityObserver.observe(element);
 }
 

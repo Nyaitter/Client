@@ -24,6 +24,50 @@ export const auxiliaryPostPageCaches = new Map();
 export const userPageCaches = new Map();
 export const screenDataCaches = new Map();
 
+// 表示中のポスト要素の索引。反応の反映のたびに文書全体を走査しないため、
+// 表示要素の増減を見ている側が登録と解除を行う。索引が無い間は null を返す。
+const displayedPostElements = new Map();
+let displayedPostIndexActive = false;
+
+export function activateDisplayedPostIndex() {
+    displayedPostIndexActive = true;
+}
+
+export function registerDisplayedPostElement(element) {
+    const postId = Number(element?.dataset?.postId);
+    if (!Number.isInteger(postId) || postId <= 0) return;
+    let elements = displayedPostElements.get(postId);
+    if (!elements) {
+        elements = new Set();
+        displayedPostElements.set(postId, elements);
+    }
+    elements.add(element);
+}
+
+export function unregisterDisplayedPostElement(element) {
+    const postId = Number(element?.dataset?.postId);
+    const elements = displayedPostElements.get(postId);
+    if (!elements) return;
+    elements.delete(element);
+    if (elements.size === 0) displayedPostElements.delete(postId);
+}
+
+export function getDisplayedPostElements(postId) {
+    if (!displayedPostIndexActive) return null;
+    const elements = displayedPostElements.get(Number(postId));
+    if (!elements) return [];
+    const connected = [];
+    for (const element of elements) {
+        if (element.isConnected && Number(element.dataset.postId) === Number(postId)) {
+            connected.push(element);
+        } else {
+            elements.delete(element);
+        }
+    }
+    if (elements.size === 0) displayedPostElements.delete(Number(postId));
+    return connected;
+}
+
 // リアルタイム挿入の対象は、所属が客観的に決まるストリームだけ。
 // おすすめは並び全体を入れ替えず、先頭の新しい分だけを差し込む。
 export const pendingRealtimeTimelineUpdates = new Map();
@@ -302,6 +346,18 @@ export function isPinnedPost(pinId, postId) {
     );
 }
 
+// ハンドルから引くための索引。ユーザーキャッシュ全体を毎回走査しない。
+const handleIdIndex = new Map();
+
+function indexCachedUserHandle(cachedUser, previousHandleId) {
+    const previous = String(previousHandleId || '').trim().toLowerCase();
+    if (previous && handleIdIndex.get(previous) === cachedUser.id) {
+        handleIdIndex.delete(previous);
+    }
+    const handle = String(cachedUser.handle_id || '').trim().toLowerCase();
+    if (handle) handleIdIndex.set(handle, cachedUser.id);
+}
+
 export function cacheUser(user) {
     const userId = Number(user?.id);
     if (!Number.isInteger(userId) || userId < 0) return null;
@@ -323,13 +379,21 @@ export function cacheUser(user) {
     };
     cache.set(userId, cachedUser);
     cache.delete(String(userId));
+    indexCachedUserHandle(cachedUser, existing.handle_id);
     updateRankAvatarUser(user);
     if (Number(getCurrentUser()?.id) === userId) syncRankAvatarSession();
 
     // Bounded LRU cache eviction to prevent unbounded memory growth
     if (cache.size > MAX_USER_CACHE_LIMIT) {
         const oldestId = cache.keys().next().value;
-        if (oldestId !== undefined) cache.delete(oldestId);
+        if (oldestId !== undefined) {
+            const oldest = cache.get(oldestId);
+            cache.delete(oldestId);
+            const oldestHandle = String(oldest?.handle_id || '').trim().toLowerCase();
+            if (oldestHandle && handleIdIndex.get(oldestHandle) === Number(oldestId)) {
+                handleIdIndex.delete(oldestHandle);
+            }
+        }
     }
     return cachedUser;
 }
@@ -341,11 +405,17 @@ export function cacheUsers(users) {
 export function getCachedUserByHandleId(handleId, userCache = null) {
     const normalized = String(handleId || '').trim().toLowerCase();
     if (!normalized) return null;
-    for (const cache of [userCache, getAllUsersCache()]) {
-        if (!cache) continue;
-        for (const user of cache.values()) {
+    const allUsers = getAllUsersCache();
+    if (userCache && userCache !== allUsers) {
+        for (const user of userCache.values()) {
             if (user?.handle_id && String(user.handle_id).toLowerCase() === normalized) return user;
         }
+    }
+    const indexedId = handleIdIndex.get(normalized);
+    if (indexedId !== undefined) {
+        const user = allUsers.get(indexedId);
+        if (user && String(user.handle_id || '').trim().toLowerCase() === normalized) return user;
+        handleIdIndex.delete(normalized);
     }
     return null;
 }
@@ -564,21 +634,18 @@ export function getDmCacheKey(...parts) {
 }
 
 export function invalidateDmCaches(dmId = null) {
+    // キーは `${userScope}:dm:...` の形。セグメント単位で正確に判定する。
+    const targetDmId = dmId ? String(dmId).trim() : null;
     let changed = false;
-    if (dmId) {
-        const targetDmId = String(dmId).trim();
-        for (const key of screenDataCaches.keys()) {
-            if (key.includes(`:dm:conversation:${targetDmId}`) || key.includes(`:dm:${targetDmId}`) || key.includes(':dm:list')) {
-                screenDataCaches.delete(key);
-                changed = true;
-            }
-        }
-    } else {
-        for (const key of screenDataCaches.keys()) {
-            if (key.includes(':dm:')) {
-                screenDataCaches.delete(key);
-                changed = true;
-            }
+    for (const key of screenDataCaches.keys()) {
+        const parts = key.split(':');
+        if (parts[1] !== 'dm') continue;
+        const isList = parts[2] === 'list';
+        const isConversation = parts[2] === 'conversation' && parts[3] === targetDmId;
+        const isLegacyConversation = parts[2] === targetDmId;
+        if (!targetDmId || isList || isConversation || isLegacyConversation) {
+            screenDataCaches.delete(key);
+            changed = true;
         }
     }
     if (changed) {
@@ -962,11 +1029,13 @@ export function updateCachedUser(userId, updater) {
     const cache = getAllUsersCache();
     const existing = cache.get(targetUserId);
     if (existing) {
+        const previousHandleId = existing.handle_id;
         if (typeof updater === 'function') {
             updater(existing);
         } else if (updater && typeof updater === 'object') {
             Object.assign(existing, updater);
         }
+        indexCachedUserHandle(existing, previousHandleId);
         changed = true;
         updateRankAvatarUser(existing);
     }
