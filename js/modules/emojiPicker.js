@@ -15,10 +15,12 @@ import {
     getPickerSetIds,
     loadPickerSets,
     removePickerSet,
+} from './hub.js';
+import {
     lookupHubEmojiSets,
     getCachedHubEmojiSets,
     hubEmojiFileUrl,
-} from './hub.js';
+} from './hubEmoji.js';
 import { svgEmojiAttr } from './svgEmoji.js';
 
 // ルート直下絶対パスではなく、このモジュール (js/modules/) からの相対で解決する。

@@ -33,10 +33,7 @@ import {
     loadLikedHubThemes,
     loadPocketedHubEmojiSets,
     loadPickerSets,
-    lookupHubEmojiSets,
-    getCachedHubEmojiSets,
     getCachedHubThemes,
-    mergeHubEmojiSets,
     mergeHubThemes,
     toggleHubEmojiSetLike,
     toggleHubThemeLike,
@@ -46,12 +43,17 @@ import {
     createHubTheme,
     updateHubTheme,
     deleteHubTheme,
-    hubEmojiFileUrl,
     isPickerSetAdded,
     addPickerSet,
     removePickerSet,
     getPickerSetIds,
 } from '../modules/hub.js';
+import {
+    lookupHubEmojiSets,
+    getCachedHubEmojiSets,
+    mergeHubEmojiSets,
+    hubEmojiFileUrl,
+} from '../modules/hubEmoji.js';
 
 const openReportModal = async (...args) => (await import('./adminScreen.js')).openReportModal(...args);
 import { createZipBlob, readZipEntries } from '../utils/zip.js';
