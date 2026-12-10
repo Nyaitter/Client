@@ -592,6 +592,11 @@
     contain-intrinsic-size: auto 180px;
 }
 
+/* メニューを開いているポストは、メニューが隣の要素の下に隠れないよう描画を省かない。 */
+.post-list > .post:has(.post-menu.is-visible) {
+    content-visibility: visible;
+}
+
 .thread-nested-reply > .post {
     width: 100%;
     box-sizing: border-box;
