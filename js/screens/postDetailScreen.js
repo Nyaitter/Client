@@ -20,7 +20,7 @@ import {
     setPostingGroup,
     updatePostLockButton,
     updatePostToolsOverflow,
-    setActionCount,
+    setActionCountAnimated,
 } from '../modules/posts.js';
 import { getMarkdownEditorValue, autoResizeMarkdownEditor } from '../modules/editor.js';
 import {
@@ -1000,7 +1000,7 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
                     const countSpan = mainPostEl?.querySelector('.reply-button')?.closest('.post-action')?.querySelector('.post-action-count');
                     const freshReplyCount = Number(payload?.post?.reply_count ?? payload?.post?.replyCount);
                     if (countSpan && Number.isFinite(freshReplyCount) && freshReplyCount >= 0) {
-                        setActionCount(countSpan, Math.trunc(freshReplyCount));
+                        setActionCountAnimated(countSpan, Math.trunc(freshReplyCount));
                     }
                     updateTriggerText();
                     syncTabBarReplyCount();

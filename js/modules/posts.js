@@ -19,6 +19,7 @@ import {
     getCachedUser,
     getCachedUserByHandleId,
     cacheUsers,
+    findCachedPost,
     isPinnedPost,
     invalidateTimelinePageCache,
     invalidateProfileTabPageCache,
@@ -224,6 +225,27 @@ export function setActionCount(span, value) {
 export function getActionCount(span) {
     if (!span) return NaN;
     return Number.parseInt(span.dataset.count ?? span.textContent, 10);
+}
+
+function animateActionCountChange(span) {
+    span.classList.remove('post-action-count-changed');
+    void span.offsetWidth;
+    span.classList.add('post-action-count-changed');
+    span.addEventListener(
+        'animationend',
+        () => span.classList.remove('post-action-count-changed'),
+        { once: true },
+    );
+}
+
+export function setActionCountAnimated(span, value) {
+    if (!span) return;
+    const previousCount = getActionCount(span);
+    setActionCount(span, value);
+    const nextCount = getActionCount(span);
+    if (Number.isFinite(previousCount) && Number.isFinite(nextCount) && previousCount !== nextCount) {
+        animateActionCountChange(span);
+    }
 }
 
 let postModalReturnFocus = null;
@@ -4555,6 +4577,8 @@ export function openRepostModal(post, triggerButton) {
 
 export async function handleSimpleRepost(postId, onComplete = null) {
     if (!getCurrentUser()) return showAppAlert(t('common.login_required'));
+    const cachedBefore = findCachedPost(postId);
+    const beforeRepostCount = Number(cachedBefore?.repost_count ?? cachedBefore?.reposts);
     showLoading(true);
     try {
         await globalThis.NyaitterClientInstance.posts.create({
@@ -4566,9 +4590,24 @@ export async function handleSimpleRepost(postId, onComplete = null) {
         }, { signal: AbortSignal.timeout(POST_CREATE_TIMEOUT_MS) });
 
         updateCachedPost(postId, (p) => {
-            p.repost_count = (Number(p.repost_count ?? p.reposts) || 0) + 1;
-            p.reposts = p.repost_count;
+            const current = Number(p.repost_count ?? p.reposts) || 0;
+            const next = Number.isFinite(beforeRepostCount)
+                ? Math.max(current, beforeRepostCount + 1)
+                : current + 1;
+            p.repost_count = next;
+            p.reposts = next;
         });
+        const updatedRepostCount = Number(findCachedPost(postId)?.repost_count);
+        if (Number.isFinite(updatedRepostCount)) {
+            for (const element of document.querySelectorAll(`.post[data-post-id="${Number(postId)}"]`)) {
+                if (element._nyaitterPost && Number(element._nyaitterPost.id) === Number(postId)) {
+                    element._nyaitterPost.repost_count = updatedRepostCount;
+                    element._nyaitterPost.reposts = updatedRepostCount;
+                }
+                const span = element.querySelector('.repost-button')?.closest('.post-action')?.querySelector('.post-action-count');
+                if (span) setActionCountAnimated(span, updatedRepostCount);
+            }
+        }
         invalidateTimelinePageCache();
         void markNotificationsReadForPost(postId);
         if (typeof onComplete === 'function') {
@@ -4605,7 +4644,7 @@ export function applyOptimisticPostToggle(button, postId, { activeClass, account
 
     button.classList.toggle(activeClass, isActive);
     if (countSpan && Number.isFinite(originalCount)) {
-        setActionCount(countSpan, originalCount + (isActive ? 1 : -1));
+        setActionCountAnimated(countSpan, originalCount + (isActive ? 1 : -1));
     }
     if (currentUser) currentUser[accountField] = [...nextIds];
 
@@ -4614,14 +4653,14 @@ export function applyOptimisticPostToggle(button, postId, { activeClass, account
         restore() {
             button.classList.toggle(activeClass, wasActive);
             if (countSpan && Number.isFinite(originalCount)) {
-                setActionCount(countSpan, originalCount);
+                setActionCountAnimated(countSpan, originalCount);
             }
             if (currentUser) currentUser[accountField] = originalIds;
         },
         applyServerState(serverIsActive, serverIds, serverCount) {
             button.classList.toggle(activeClass, Boolean(serverIsActive));
             if (countSpan && Number.isFinite(Number(serverCount))) {
-                setActionCount(countSpan, serverCount);
+                setActionCountAnimated(countSpan, serverCount);
             }
             if (currentUser && Array.isArray(serverIds)) currentUser[accountField] = serverIds;
         },
@@ -4703,10 +4742,9 @@ function loadPostActions() {
                 module.registerPostActionsDeps({
                     REPLY_CONTROL_OPTIONS,
                     finalizePostSizes,
-                    getActionCount,
                     removePostFromTimeline,
                     renderPost,
-                    setActionCount,
+                    setActionCountAnimated,
                 });
                 postActionsModule = module;
                 return module;

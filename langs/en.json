@@ -109,10 +109,10 @@
   "login.recovery.waiting": "Waiting",
   "login.scratch.copy_title": "Click to copy",
   "login.scratch.get_code": "Get verification code",
-  "login.scratch.instruction": "Enter your Scratch ID.",
+  "login.scratch.instruction": "Get a verification code.",
   "login.scratch.open_profile": "Open profile",
   "login.scratch.open_project": "Open the verification project",
-  "login.scratch.step2": "Copy this code and post it as a comment on one of the following.",
+  "login.scratch.step2": "Copy this code and post it as a comment on the verification project.",
   "login.scratch.verify": "Verify comment",
   "login.select_provider": "Choose a sign-in method.",
   "login.signup": "Join",
@@ -1923,5 +1923,10 @@
   "hub.form.advanced_mine": "From my themes",
   "hub.form.advanced_not_selected": "No advanced theme is selected",
   "hub.import_advanced": "Import as advanced theme",
-  "hub.advanced_imported": "Imported as an advanced theme"
+  "hub.advanced_imported": "Imported as an advanced theme",
+  "login.title.atten": "Log in with Atten",
+  "login.atten.instruction": "Enter your Atten ID.",
+  "login.atten.id": "Atten ID",
+  "login.atten.id_required": "Enter your Atten ID.",
+  "login.atten.step2": "Enter the verification code sent to you by Atten DM."
 }
