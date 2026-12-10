@@ -162,7 +162,9 @@ export function applyRealtimePostMetrics(event) {
 export async function refreshDisplayedPost(postId) {
     const normalizedPostId = Number(postId);
     if (!Number.isInteger(normalizedPostId) || normalizedPostId <= 0) return;
-    if (!document.querySelector(`.post[data-post-id="${normalizedPostId}"]`)) return;
+    const displayed = getDisplayedPostElements(normalizedPostId)
+        ?? document.querySelectorAll(`.post[data-post-id="${normalizedPostId}"]`);
+    if (displayed.length === 0) return;
     let freshPost = null;
     try {
         const data = await globalThis.NyaitterClientInstance.posts.get(String(normalizedPostId));
@@ -173,7 +175,10 @@ export async function refreshDisplayedPost(postId) {
     if (!freshPost || Number(freshPost.id) !== normalizedPostId) return;
 
     updateCachedPost(normalizedPostId, freshPost);
-    for (const element of document.querySelectorAll(`.post[data-post-id="${normalizedPostId}"]`)) {
+    // 取得の間に表示要素が入れ替わっていることがあるため、反映の直前に引き直す。
+    const current = getDisplayedPostElements(normalizedPostId)
+        ?? document.querySelectorAll(`.post[data-post-id="${normalizedPostId}"]`);
+    for (const element of current) {
         if (!element.isConnected) continue;
         const renderedPost = element._nyaitterPost && Number(element._nyaitterPost.id) === normalizedPostId
             ? Object.assign(element._nyaitterPost, freshPost)
@@ -539,11 +544,11 @@ export async function renderCommunityNoteCard(post, postBody, { immediate = fals
     if (!container) {
         container = document.createElement('div');
         container.className = 'attachments-container';
-        if (typeof postBody.prepend === 'function') {
-            postBody.prepend(container);
-        } else {
-            postBody.appendChild(container);
-        }
+        const nested = typeof postBody.querySelector === 'function'
+            ? postBody.querySelector(':scope > .nested-repost-container')
+            : null;
+        if (nested) postBody.insertBefore(container, nested);
+        else postBody.appendChild(container);
     }
 
     try {

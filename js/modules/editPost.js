@@ -7,7 +7,7 @@ import {
     attachTrayClickSuppressed,
 } from './attachDragState.js';
 import { getCurrentUser } from '../state.js';
-import { invalidateTimelinePageCache, updateCachedPost } from './cache.js';
+import { getDisplayedPostElements, invalidateTimelinePageCache, updateCachedPost } from './cache.js';
 import { emoji_picker_create } from './format.js';
 import { ICONS } from '../icons.js';
 import { trackModalOpen, trackModalClose } from './modalHistory.js';
@@ -538,7 +538,9 @@ export async function handleUpdatePost(postId, originalAttachments, filesToAdd, 
                 p.replyControl = replyControlValue;
             }
         });
-        for (const element of document.querySelectorAll(`.post[data-post-id="${Number(postId)}"]`)) {
+        const displayed = getDisplayedPostElements(postId)
+            ?? document.querySelectorAll(`.post[data-post-id="${Number(postId)}"]`);
+        for (const element of displayed) {
             const renderedPost = element._nyaitterPost;
             if (!renderedPost || Number(renderedPost.id) !== Number(postId)) continue;
             const replacement = await D.renderPost(renderedPost, renderedPost.author || renderedPost.user || null, {});

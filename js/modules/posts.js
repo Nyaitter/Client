@@ -26,6 +26,7 @@ import {
     invalidateUserProfilePageCaches,
     updateCachedPost,
     deleteCachedPost,
+    getDisplayedPostElements,
 } from './cache.js';
 import { getEmoji, emoji_picker_create } from './format.js';
 import { renderNyarkDown, attachNyarkDownAnimation, observeNyarkDownVisibility } from './nyarkdown.js';
@@ -1099,7 +1100,9 @@ export async function renderPost(post, author, options = {}) {
                             const data = await globalThis.NyaitterClientInstance.posts.get(String(post.id)).catch(() => null);
                             const freshPost = data?.post || data;
                             if (freshPost && Number(freshPost.id) === Number(post.id)) {
-                                for (const element of document.querySelectorAll(`.post[data-post-id="${Number(post.id)}"]`)) {
+                                const displayed = getDisplayedPostElements(post.id)
+                                    ?? document.querySelectorAll(`.post[data-post-id="${Number(post.id)}"]`);
+                                for (const element of displayed) {
                                     const replacement = await renderPost(freshPost, author, options);
                                     if (replacement) element.replaceWith(replacement);
                                 }
@@ -1301,10 +1304,6 @@ export async function renderPost(post, author, options = {}) {
                 e.stopPropagation();
             }
         });
-        postBody.appendChild(attachmentsContainer);
-    } else {
-        const attachmentsContainer = document.createElement('div');
-        attachmentsContainer.className = 'attachments-container';
         postBody.appendChild(attachmentsContainer);
     }
 
@@ -4245,7 +4244,9 @@ export async function handleSimpleRepost(postId, onComplete = null) {
         });
         const updatedRepostCount = Number(findCachedPost(postId)?.repost_count);
         if (Number.isFinite(updatedRepostCount)) {
-            for (const element of document.querySelectorAll(`.post[data-post-id="${Number(postId)}"]`)) {
+            const displayed = getDisplayedPostElements(postId)
+                ?? document.querySelectorAll(`.post[data-post-id="${Number(postId)}"]`);
+            for (const element of displayed) {
                 if (element._nyaitterPost && Number(element._nyaitterPost.id) === Number(postId)) {
                     element._nyaitterPost.repost_count = updatedRepostCount;
                     element._nyaitterPost.reposts = updatedRepostCount;
@@ -4494,9 +4495,9 @@ export function removePostFromTimeline(postId) {
     const normalizedPostId = Number(postId);
     if (!Number.isInteger(normalizedPostId) || normalizedPostId <= 0) return;
 
-    document
-        .querySelectorAll(`.post[data-post-id="${normalizedPostId}"]`)
-        .forEach((postElement) => postElement.remove());
+    const displayed = getDisplayedPostElements(normalizedPostId)
+        ?? document.querySelectorAll(`.post[data-post-id="${normalizedPostId}"]`);
+    displayed.forEach((postElement) => postElement.remove());
 }
 
 export function handleReplyClick(postId, username, isPrivate = false) {
