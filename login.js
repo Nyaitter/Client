@@ -111,6 +111,10 @@ function setupLoginModal() {
   let scratchCode = '';
   let scratchCodeRequestSeq = 0;
   let currentAttenId = '';
+  let scratchSessionToken = '';
+  let emailSessionToken = '';
+  let whatsappSessionToken = '';
+  let attenSessionToken = '';
   let activeApprovalWait = null;
   let loginModalReturnFocus = null;
   let loginModalOpening = false;
@@ -682,6 +686,10 @@ function setupLoginModal() {
 
   function resetLoginModal() {
     scratchCode = '';
+    scratchSessionToken = '';
+    emailSessionToken = '';
+    whatsappSessionToken = '';
+    attenSessionToken = '';
     currentAttenId = '';
     currentEmail = '';
     currentWhatsappPhone = '';
@@ -1073,6 +1081,7 @@ function setupLoginModal() {
 
       if (seq !== scratchCodeRequestSeq) return;
       scratchCode = data.code || '';
+      scratchSessionToken = data.session_token || '';
       if (verificationCodeElem) verificationCodeElem.textContent = scratchCode;
       if (projLink && data.projectUrl) projLink.href = data.projectUrl;
       authStep1?.classList.add('hidden');
@@ -1106,6 +1115,7 @@ function setupLoginModal() {
         if (loginModalMode === 'link') {
           const { response, data } = await postAuthJson('/link/scratch/verify', {
             code: scratchCode,
+            session_token: scratchSessionToken,
             turnstile_token: turnstileEnabled ? turnstileToken : undefined,
           });
           if (!response.ok || data.error) {
@@ -1123,6 +1133,7 @@ function setupLoginModal() {
         }
         const { response, data: verifyData } = await postAuthJson('/scratch/verify', {
             code: scratchCode,
+            session_token: scratchSessionToken,
             turnstile_token: turnstileEnabled ? turnstileToken : undefined,
         });
         let data = verifyData;
@@ -1164,12 +1175,14 @@ function setupLoginModal() {
         if (!response.ok || data.error) {
           throw new Error(data.error || lt('login.code_send_failed'));
         }
+        emailSessionToken = data.session_token || '';
       } else {
         const response = await globalThis.NyaitterClientInstance.auth.initiateEmailResponse(currentEmail);
         const data = await response.json().catch(() => ({}));
         if (!response.ok || data.error) {
           throw new Error(data.error || lt('login.code_send_failed'));
         }
+        emailSessionToken = data.session_token || '';
       }
 
       authEmailStep1?.classList.add('hidden');
@@ -1207,6 +1220,7 @@ function setupLoginModal() {
           const { response, data } = await postAuthJson('/link/email/verify', {
             email: currentEmail,
             code,
+            session_token: emailSessionToken,
             turnstile_token: turnstileEnabled ? turnstileToken : undefined,
           });
           if (!response.ok || data.error) {
@@ -1225,6 +1239,7 @@ function setupLoginModal() {
         const response = await globalThis.NyaitterClientInstance.auth.verifyEmailResponse({
             email: currentEmail,
             code,
+            session_token: emailSessionToken,
             turnstile_token: turnstileEnabled ? turnstileToken : undefined,
         });
         let data = await response.json().catch(() => ({}));
@@ -1275,6 +1290,7 @@ function setupLoginModal() {
             email: currentEmail,
             code,
             name,
+            session_token: emailSessionToken,
             turnstile_token: turnstileEnabled ? turnstileToken : undefined,
         });
         let data = await response.json().catch(() => ({}));
@@ -1339,6 +1355,7 @@ function setupLoginModal() {
         }
         throw new Error(data.error || lt('login.code_send_failed'));
       }
+      whatsappSessionToken = data.session_token || '';
       resetTurnstile();
 
       authWhatsappStep1?.classList.add('hidden');
@@ -1376,6 +1393,7 @@ function setupLoginModal() {
           const { response, data } = await postAuthJson('/link/whatsapp/verify', {
             phone: currentWhatsappPhone,
             code,
+            session_token: whatsappSessionToken,
             turnstile_token: turnstileEnabled ? turnstileToken : undefined,
           });
           if (!response.ok || data.error) {
@@ -1394,6 +1412,7 @@ function setupLoginModal() {
         const { response, data } = await postAuthJson('/whatsapp/verify', {
           phone: currentWhatsappPhone,
           code,
+          session_token: whatsappSessionToken,
           turnstile_token: turnstileEnabled ? turnstileToken : undefined,
         });
         let result = data;
@@ -1443,6 +1462,7 @@ function setupLoginModal() {
         const { response, data } = await postAuthJson('/whatsapp/verify', {
           phone: currentWhatsappPhone,
           code,
+          session_token: whatsappSessionToken,
           name,
           turnstile_token: turnstileEnabled ? turnstileToken : undefined,
         });
@@ -1508,6 +1528,7 @@ function setupLoginModal() {
         }
         throw new Error(data.error || lt('login.code_send_failed'));
       }
+      attenSessionToken = data.session_token || '';
       resetTurnstile();
 
       authAttenStep1?.classList.add('hidden');
@@ -1545,6 +1566,7 @@ function setupLoginModal() {
           const { response, data } = await postAuthJson('/link/atten/verify', {
             attenId: currentAttenId,
             code,
+            session_token: attenSessionToken,
             turnstile_token: turnstileEnabled ? turnstileToken : undefined,
           });
           if (!response.ok || data.error) {
@@ -1563,6 +1585,7 @@ function setupLoginModal() {
         const { response, data } = await postAuthJson('/atten/verify', {
           attenId: currentAttenId,
           code,
+          session_token: attenSessionToken,
           turnstile_token: turnstileEnabled ? turnstileToken : undefined,
         });
         let result = data;
@@ -1578,6 +1601,7 @@ function setupLoginModal() {
             authAttenStep2?.classList.add('hidden');
             authAttenStep3?.classList.remove('hidden');
             hideTurnstile();
+            if (data.error) showError(data.error);
             window.setTimeout(() => loginAttenNameInput?.focus(), 0);
             return;
           }
@@ -1612,6 +1636,7 @@ function setupLoginModal() {
         const { response, data } = await postAuthJson('/atten/verify', {
           attenId: currentAttenId,
           code,
+          session_token: attenSessionToken,
           name,
           turnstile_token: turnstileEnabled ? turnstileToken : undefined,
         });
