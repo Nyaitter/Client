@@ -1916,16 +1916,31 @@ export function updatePostToolsOverflow(container) {
 const postToolsOverflowContainers = new Set();
 let postToolsResizeListenerBound = false;
 
+function prunePostToolsOverflowContainers(except = null) {
+    for (const container of [...postToolsOverflowContainers]) {
+        if (container === except || container.isConnected) continue;
+        container._postToolsResizeObserver?.disconnect();
+        container._postToolsResizeObserver = null;
+        postToolsOverflowContainers.delete(container);
+    }
+}
+
+function schedulePostToolsOverflowUpdate(container) {
+    if (container._postToolsUpdateScheduled) return;
+    container._postToolsUpdateScheduled = true;
+    window.requestAnimationFrame(() => {
+        container._postToolsUpdateScheduled = false;
+        updatePostToolsOverflow(container);
+    });
+}
+
 function ensurePostToolsResizeListener() {
     if (postToolsResizeListenerBound) return;
     postToolsResizeListenerBound = true;
     window.addEventListener('resize', () => {
-        for (const container of [...postToolsOverflowContainers]) {
-            if (!container.isConnected) {
-                postToolsOverflowContainers.delete(container);
-                continue;
-            }
-            window.requestAnimationFrame(() => updatePostToolsOverflow(container));
+        prunePostToolsOverflowContainers();
+        for (const container of postToolsOverflowContainers) {
+            schedulePostToolsOverflowUpdate(container);
         }
     });
 }
@@ -1934,9 +1949,10 @@ export function setupPostToolsOverflowObserver(container) {
     if (!container || container._postToolsResizeObserver) return;
     const actions = container.querySelector('.post-form-actions');
     if (!actions) return;
+    prunePostToolsOverflowContainers(container);
 
     const runUpdate = () => {
-        window.requestAnimationFrame(() => updatePostToolsOverflow(container));
+        schedulePostToolsOverflowUpdate(container);
     };
 
     if (typeof ResizeObserver !== 'undefined') {
