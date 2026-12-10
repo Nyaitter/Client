@@ -233,6 +233,9 @@ export function renderAppShellHTML() {
                         <div class="login-modal-links">
                             <button type="button" id="resend-atten-code-btn" class="login-secondary-button nui-button-secondary">${t('login.email.resend')}</button>
                         </div>
+                        <div class="login-modal-links">
+                            <a class="login-secondary-button nui-button-secondary" href="https://atten.win/messages/" target="_blank" rel="noopener noreferrer">${t('login.atten.open')}</a>
+                        </div>
                     </div>
                     <div id="auth-atten-step3" class="hidden">
                         <p class="settings-help-text nui-help-text">${t('login.email.name_instruction')}</p>

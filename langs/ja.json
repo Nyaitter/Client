@@ -1928,5 +1928,6 @@
   "login.atten.instruction": "AttenのIDを入力してください。",
   "login.atten.id": "Atten ID",
   "login.atten.id_required": "AttenのIDを入力してください。",
-  "login.atten.step2": "AttenのDMに届いた認証コードを入力してください。"
+  "login.atten.step2": "AttenのDMに届いた認証コードを入力してください。",
+  "login.atten.open": "Attenを開く"
 }
