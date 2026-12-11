@@ -379,6 +379,19 @@
                 const knownLatest = readKnownLatestFormal();
                 if (knownLatest && stored.length > 1 && stored.includes(knownLatest)) {
                     await page.activate(knownLatest);
+                    await recordServedVersion(knownLatest);
+                    // このページの配信版も切り替え先へ移す。他のページは起動した版のまま。
+                    // 移し終わる前に読み込みが始まると旧版と混ざるため、応答を待つ。
+                    await raceWithTimeout(new Promise((resolve) => {
+                        const controller = navigator.serviceWorker?.controller;
+                        if (!controller) return resolve(null);
+                        const channel = new MessageChannel();
+                        channel.port1.onmessage = () => resolve(null);
+                        controller.postMessage(
+                            { type: 'nyaitter:pin-version', versionId: knownLatest },
+                            [channel.port2],
+                        );
+                    }), SW_UPDATE_TIMEOUT_MS);
                     rememberCurrentVersion(knownLatest);
                 }
                 void (async () => {

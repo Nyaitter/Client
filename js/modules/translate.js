@@ -62,8 +62,7 @@ function storePersistent(cacheKey, result) {
 
 let visibilityObserver = null;
 const visibilityWaiters = new Map();
-let visibilityCleanupAtSize = 300;
-let visibilityCleanupAtTime = 0;
+let visibilityCleanupAtTime = Date.now();
 
 // 要素が画面に表示されたら一度だけ実行する。表示されていないコンテンツは対象にしない。
 export function whenVisible(element, callback) {
@@ -92,11 +91,9 @@ export function whenVisible(element, callback) {
     }
     // 画面から外れたまま戻らない要素の控えを残し続けない。
     // 構築直後で未挿入の要素を消さないよう、古いものだけを対象にする。
-    // 控えが多い間は登録のたびに全件を走査しない。件数が増えたときか、
-    // 前回の掃除から時間が経ったときだけ掃除する。
-    if (visibilityWaiters.size >= visibilityCleanupAtSize
-        || (visibilityWaiters.size >= 300 && Date.now() - visibilityCleanupAtTime > 30000)) {
-        const now = Date.now();
+    // 消せるのは古い控えだけなので、走査は時間間隔を空けて行う。
+    const now = Date.now();
+    if (visibilityWaiters.size >= 300 && now - visibilityCleanupAtTime > 30000) {
         visibilityCleanupAtTime = now;
         for (const [target, waiter] of visibilityWaiters) {
             if (!target.isConnected && now - waiter.registeredAt > 30000) {
@@ -104,9 +101,8 @@ export function whenVisible(element, callback) {
                 visibilityObserver.unobserve(target);
             }
         }
-        visibilityCleanupAtSize = Math.max(300, visibilityWaiters.size + 300);
     }
-    visibilityWaiters.set(element, { callbacks: [callback], registeredAt: Date.now() });
+    visibilityWaiters.set(element, { callbacks: [callback], registeredAt: now });
     visibilityObserver.observe(element);
 }
 
