@@ -70,10 +70,6 @@ export function getPostsPerPage() {
     return isDataSaverEnabled() ? DATA_SAVER_POSTS_PER_PAGE : POSTS_PER_PAGE;
 }
 
-export function getUsersPerPage() {
-    return isDataSaverEnabled() ? DATA_SAVER_USERS_PER_PAGE : 20;
-}
-
 export function getMediaPerPage() {
     return isDataSaverEnabled() ? DATA_SAVER_MEDIA_PER_PAGE : 12;
 }
@@ -165,108 +161,8 @@ export function isPullToRefreshTouchCapable() {
         || matchesMedia('(any-pointer: coarse)');
 }
 
-export function getActivePullToRefreshContext() {
-    // Check if there is an active screen or tab with a dynamic handler
-    for (const [key, handler] of dynamicPtrHandlers.entries()) {
-        const elem = document.getElementById(key) || document.querySelector(key);
-        if (elem && !elem.classList.contains('hidden') && elem.offsetParent !== null) {
-            return { type: 'dynamic', key, handler };
-        }
-    }
-
-    const currentHash = window.location.hash || '#';
-    if (currentHash === '#' || currentHash === '') {
-        const mainScreen = document.getElementById('main-screen');
-        if (mainScreen && !mainScreen.classList.contains('hidden')) {
-            return { type: 'timeline', key: 'main' };
-        }
-    }
-    if (currentHash === '#notifications') {
-        const notificationsScreen = document.getElementById('notifications-screen');
-        if (notificationsScreen && !notificationsScreen.classList.contains('hidden')) {
-            return { type: 'notifications' };
-        }
-    }
-    if (currentHash === '#dm' || currentHash.startsWith('#dm/')) {
-        const dmScreen = document.getElementById('dm-screen');
-        if (dmScreen && !dmScreen.classList.contains('hidden')) {
-            return { type: 'dm' };
-        }
-    }
-    if (currentHash === '#explore') {
-        const exploreScreen = document.getElementById('explore-screen');
-        if (exploreScreen && !exploreScreen.classList.contains('hidden')) {
-            return { type: 'explore' };
-        }
-    }
-    if (currentHash === '#groups' || currentHash.startsWith('#group/')) {
-        const groupScreen = document.getElementById('group-screen') || document.getElementById('groups-screen');
-        if (groupScreen && !groupScreen.classList.contains('hidden')) {
-            return { type: 'group' };
-        }
-    }
-    const postActivityMatch = currentHash.match(/^#\/?post\/(\d+)\/activity(?:\/([^/]+))?/i);
-    if (postActivityMatch) {
-        const postActivityScreen = document.getElementById('post-activity-screen');
-        if (postActivityScreen && !postActivityScreen.classList.contains('hidden')) {
-            return {
-                type: 'post-activity',
-                postId: Number(postActivityMatch[1]),
-                tab: postActivityMatch[2] || '',
-            };
-        }
-    }
-    const postDetailMatch = currentHash.match(/^#\/?post\/(\d+)/i);
-    if (postDetailMatch) {
-        const postDetailScreen = document.getElementById('post-detail-screen');
-        if (postDetailScreen && !postDetailScreen.classList.contains('hidden')) {
-            return { type: 'post-detail', postId: Number(postDetailMatch[1]) };
-        }
-    }
-    const profileMatch = currentHash.match(/^#profile\/(\d+)(?:\/([^/]+))?$/);
-    if (profileMatch) {
-        const profileScreen = document.getElementById('profile-screen');
-        if (profileScreen && !profileScreen.classList.contains('hidden')) {
-            return {
-                type: 'profile',
-                userId: Number(profileMatch[1]),
-                subpage: profileMatch[2] || '',
-            };
-        }
-    }
-    if (currentHash === '#likes') {
-        const likesScreen = document.getElementById('likes-screen');
-        if (likesScreen && !likesScreen.classList.contains('hidden')) {
-            return { type: 'likes' };
-        }
-    }
-    if (currentHash === '#stars') {
-        const starsScreen = document.getElementById('stars-screen');
-        if (starsScreen && !starsScreen.classList.contains('hidden')) {
-            return { type: 'stars' };
-        }
-    }
-    const searchMatch = currentHash.match(/^#search\/(.+)$/);
-    if (searchMatch) {
-        const searchScreen = document.getElementById('search-results-screen');
-        if (searchScreen && !searchScreen.classList.contains('hidden')) {
-            return { type: 'search', query: decodeURIComponent(searchMatch[1]) };
-        }
-    }
-    if (currentHash === '#admin/reports' || currentHash.startsWith('#admin/reports/')) {
-        const reportDetailMatch = currentHash.match(/^#admin\/reports\/(.+)$/);
-        return {
-            type: 'admin-reports',
-            reportId: reportDetailMatch ? reportDetailMatch[1] : null,
-        };
-    }
-    if (currentHash === '#admin/logs') {
-        const adminLogsScreen = document.getElementById('admin-logs-screen');
-        if (adminLogsScreen && !adminLogsScreen.classList.contains('hidden')) {
-            return { type: 'admin-logs' };
-        }
-    }
-    return null;
+export function getDynamicPtrHandlers() {
+    return dynamicPtrHandlers;
 }
 
 let pullToRefreshModule = null;
@@ -317,8 +213,6 @@ function handlePullToRefreshKeyboard(event) {
     const isRKey = event.code === 'KeyR'
         || String(event.key || '').toLowerCase() === 'r';
     if (event.repeat || !event.altKey || event.ctrlKey || event.metaKey || !isRKey) return;
-    if (!getActivePullToRefreshContext()) return;
-    event.preventDefault();
     void loadPullToRefresh().then(
         (module) => {
             module.setupTimelinePullToRefresh(pullToRefreshOnRefresh);

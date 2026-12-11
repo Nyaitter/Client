@@ -2,7 +2,32 @@ function lt(key, params) {
   return globalThis.NyaitterI18n?.t(key, params) ?? String(key || '');
 }
 
+let loginModalSetupPromise = null;
+let openLoginModalImpl = null;
+
+// ログイン画面の要素は開く時点で差し込まれるため、そろってから初期化する。
 function setupLoginModal() {
+  if (!loginModalSetupPromise) {
+    loginModalSetupPromise = (async () => {
+      try {
+        const shell = await import('./js/appShell.js');
+        await shell.ensureLoginShell();
+      } catch (_) {}
+      setupLoginModalNow();
+      if (!openLoginModalImpl) loginModalSetupPromise = null;
+      return Boolean(openLoginModalImpl);
+    })();
+  }
+  return loginModalSetupPromise;
+}
+
+window.openNyaitterLoginModal = async (options) => {
+  await setupLoginModal();
+  if (!openLoginModalImpl) return false;
+  return openLoginModalImpl(options);
+};
+
+function setupLoginModalNow() {
   const { apiUrl } = globalThis.NyaitterClientConfig || {};
   if (!apiUrl) return;
   const AUTH_API = apiUrl('/server/auth');
@@ -941,7 +966,7 @@ function setupLoginModal() {
     if (new URL(window.location.href).searchParams.get('login') === '1') clearLoginQuery();
   }
 
-  window.openNyaitterLoginModal = openLoginModal;
+  openLoginModalImpl = openLoginModal;
   loginApprovalWaitCancelBtn?.addEventListener('click', cancelApprovalWait);
   accountRecoveryStartBtn?.addEventListener('click', async () => {
     const waitState = activeApprovalWait;

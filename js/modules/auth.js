@@ -6,6 +6,7 @@ import { applyInterfaceTheme } from './theme.js';
 import { router } from '../router.js';
 import { subscribeToChanges, unsubscribeFromChanges } from './realtimeClient.js';
 import { showAppAlert, showLoading } from '../utils/helpers.js';
+import { ensureLoginShell } from '../appShell.js';
 
 export const ACCOUNT_LIST_STORAGE_KEY = 'nyaitter_accounts';
 
@@ -32,6 +33,7 @@ function syncAdvancedThemeSession() {
 let loginScriptPromise = null;
 
 function loadLoginScript() {
+    void ensureLoginShell().catch(() => {});
     if (typeof window.openNyaitterLoginModal === 'function') return Promise.resolve(true);
     if (!loginScriptPromise) {
         loginScriptPromise = new Promise((resolve) => {
@@ -55,8 +57,7 @@ function loadLoginScript() {
 
 export async function openLoginModal(options = {}) {
     if (!await loadLoginScript()) return false;
-    window.openNyaitterLoginModal(options);
-    return true;
+    return (await window.openNyaitterLoginModal(options)) !== false;
 }
 
 export function goToLoginPage() {

@@ -1545,6 +1545,3 @@ export function renderNyarkDown(text, userCache = new Map(), options = {}) {
     return replaced;
 }
 
-export function validateNyarkDown(source) {
-    return renderer ? renderer.validateNyarkDown(source) : [];
-}

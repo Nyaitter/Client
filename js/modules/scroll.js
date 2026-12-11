@@ -187,36 +187,6 @@ export function restoreElementScrollPosition(element, key) {
     }
 }
 
-export async function restoreCachedPagesUntilScrollPosition(
-    fetchFn,
-    targetY,
-    { maxPages = 20, checkInterval = 32 } = {},
-) {
-    if (typeof fetchFn !== 'function') return;
-    if (!Number.isFinite(targetY) || targetY <= 0) return;
-
-    let pageNumber = 0;
-    while (pageNumber < maxPages) {
-        const currentDocHeight = document.documentElement.scrollHeight || 0;
-        const viewportHeight = window.innerHeight || 0;
-        if (currentDocHeight >= targetY + viewportHeight * 0.5) {
-            break;
-        }
-
-        const result = await fetchFn(pageNumber, { fromCacheOnly: true });
-        if (!result || !result.hasMore || result.count === 0) {
-            break;
-        }
-        pageNumber += 1;
-        await new Promise((resolve) => setTimeout(resolve, checkInterval));
-    }
-
-    // スクロール位置までページを読みだした後、追加で1ページを読み込む
-    try {
-        await fetchFn(pageNumber, { fromCacheOnly: true });
-    } catch (_) {}
-}
-
 export function clearSavedScrollPosition(routeKey = getScrollRouteKey()) {
     const positions = getSavedScrollPositions();
     if (!positions.has(routeKey)) return;
@@ -270,15 +240,6 @@ export function beginScrollRouteTransition() {
         clearTimeout(pendingScrollSaveTimer);
         pendingScrollSaveTimer = null;
     }
-}
-
-export function setSavedScrollPosition(routeKey = getScrollRouteKey(), positionY = 0) {
-    if (!routeKey) return;
-    const targetY = Math.max(0, Math.floor(Number(positionY) || 0));
-    const positions = getSavedScrollPositions();
-    positions.set(routeKey, targetY);
-    savedScrollMemory.set(routeKey, targetY);
-    writeSavedScrollPositions(positions);
 }
 
 let scrollRestoreVersion = 0;
