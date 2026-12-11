@@ -1,0 +1,237 @@
+import { DOM } from '../dom.js';
+import { t } from './i18n.js';
+import { registerRankAvatar } from './rankAvatarIntegration.js';
+import { decorateMenuButtons } from '../icons.js';
+import { getCurrentUser, setReplyingTo, setQuotingPost } from '../state.js';
+import { getCachedUser } from './cache.js';
+import { getEmoji } from './format.js';
+import { renderNyarkDown } from './nyarkdown.js';
+import { trackModalOpen, trackModalClose } from './modalHistory.js';
+import { escapeHTML, getUserIconUrl, showLoginGuidance } from '../utils/helpers.js';
+import { positionElementRelativeToAnchor } from '../utils/viewport.js';
+
+let D = {};
+
+export function registerPostModalDeps(nextDeps) {
+    D = nextDeps;
+}
+
+let postModalReturnFocus = null;
+
+/* モーダル表示中は背面（タイムライン）をスクロールさせないためのロック。
+   グレーアウト部分へのスワイプも含め、背面側へスクロールを伝播させない */
+let postModalScrollLock = null;
+
+function lockPostModalScroll() {
+    if (postModalScrollLock) return;
+    const root = document.documentElement;
+    const body = document.body;
+    postModalScrollLock = {
+        rootOverflow: root.style.overflow,
+        bodyOverflow: body ? body.style.overflow : '',
+    };
+    root.style.overflow = 'hidden';
+    if (body) body.style.overflow = 'hidden';
+}
+
+function unlockPostModalScroll() {
+    if (!postModalScrollLock) return;
+    document.documentElement.style.overflow = postModalScrollLock.rootOverflow;
+    if (document.body) document.body.style.overflow = postModalScrollLock.bodyOverflow;
+    postModalScrollLock = null;
+}
+
+function handlePostModalKeydown(event) {
+    const modal = DOM.postModal;
+    if (!modal || modal.classList.contains('hidden')) return;
+    if (event.key === 'Escape') {
+        event.preventDefault();
+        closePostModal();
+        return;
+    }
+    if (event.key !== 'Tab') return;
+    const focusable = [...modal.querySelectorAll('button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [href], [tabindex]:not([tabindex="-1"])')]
+        .filter(element => !element.closest('[hidden], .hidden'));
+    if (!focusable.length) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && (document.activeElement === first || !modal.contains(document.activeElement))) {
+        event.preventDefault();
+        last.focus();
+    } else if (!event.shiftKey && (document.activeElement === last || !modal.contains(document.activeElement))) {
+        event.preventDefault();
+        first.focus();
+    }
+}
+
+function renderQuotingPostPreview(container, quotingPost) {
+    const previewContainer = container.querySelector('#quoting-preview-container');
+    if (!previewContainer || !quotingPost) return;
+
+    const author = quotingPost.author
+        || quotingPost.user
+        || getCachedUser(quotingPost.userid)
+        || { name: t('composer.account_unknown') };
+    const nestedPost = document.createElement('div');
+    nestedPost.className = 'nested-repost-container quoting-post-preview nui-card';
+
+    const header = document.createElement('div');
+    header.className = 'post-header';
+    const icon = document.createElement('img');
+    icon.className = 'user-icon nui-avatar';
+    icon.src = getUserIconUrl(author);
+    registerRankAvatar(icon, author);
+    icon.alt = t('composer.account_icon_alt', { name: author.name || t('composer.account_unknown') });
+    header.appendChild(icon);
+
+    const authorName = document.createElement('span');
+    authorName.className = 'post-author';
+    authorName.innerHTML = getEmoji(escapeHTML(author.name || t('composer.account_unknown')));
+    header.appendChild(authorName);
+    nestedPost.appendChild(header);
+
+    const content = document.createElement('div');
+    content.className = 'post-content';
+    content.innerHTML = renderNyarkDown(
+        String(quotingPost.content || ''),
+        new Map(),
+        { allowMarkdown: true, allowContentDecorations: true, allowAnimations: true },
+    );
+    nestedPost.appendChild(content);
+
+    if (Array.isArray(quotingPost.attachments) && quotingPost.attachments.length > 0) {
+        const attachmentInfo = document.createElement('div');
+        attachmentInfo.className = 'attachment-fileinfo';
+        attachmentInfo.textContent = t('post.attachments_count', { count: quotingPost.attachments.length });
+        nestedPost.appendChild(attachmentInfo);
+    }
+
+    previewContainer.replaceChildren(nestedPost);
+}
+
+export function openPostModal(replyTo = null, quotingPost = null) {
+    setReplyingTo(replyTo);
+    setQuotingPost(quotingPost);
+
+    const postModal = DOM.postModal;
+    const modalFormContainer = postModal?.querySelector('.post-form-container-modal');
+    if (!postModal || !modalFormContainer) return;
+    postModalReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+
+    modalFormContainer.innerHTML = D.createPostFormHTML(true);
+    const ensureMarkdownEditor = D.attachPostFormListeners(modalFormContainer);
+
+    if (replyTo) {
+        const replyGroupId = replyTo?.groupId || replyTo?.group_id || null;
+        if (replyGroupId) {
+            D.setPostingGroup(modalFormContainer, {
+                id: replyGroupId,
+                name: replyTo?.group_name || t('nav.groups'),
+                canAnnounce: false,
+            }, { locked: true });
+            void D.applyPostGroupSelection(modalFormContainer, replyGroupId).catch(() => {});
+        } else {
+            D.setPostingGroup(modalFormContainer, null, { locked: true });
+        }
+        modalFormContainer.querySelector('.post-reply-control-button')?.classList.add('hidden');
+    }
+
+    if (replyTo?.isPrivate || replyTo?.lock) {
+        const lockButton = modalFormContainer.querySelector('.post-lock-button');
+        lockButton?.classList.add('active');
+        D.updatePostLockButton(lockButton);
+    }
+
+    const replyInfo = modalFormContainer.querySelector('#reply-info');
+    if (replyTo && replyInfo) {
+        replyInfo.innerHTML = `${t('post.replying_to_label')}<strong>@${escapeHTML(replyTo.username || replyTo.name || '')}</strong>`;
+        replyInfo.classList.remove('hidden');
+    } else if (quotingPost && replyInfo) {
+        replyInfo.classList.add('hidden');
+        renderQuotingPostPreview(modalFormContainer, quotingPost);
+    } else if (replyInfo) {
+        replyInfo.classList.add('hidden');
+    }
+
+    modalFormContainer.querySelector('.modal-close-btn')?.addEventListener('click', closePostModal);
+    lockPostModalScroll();
+    postModal.classList.remove('hidden');
+    trackModalOpen('post', closePostModal);
+    document.addEventListener('keydown', handlePostModalKeydown);
+    postModal.onclick = event => {
+        if (event.target === postModal) closePostModal();
+    };
+    D.updatePostToolsOverflow(modalFormContainer);
+    const editorReady = ensureMarkdownEditor ? ensureMarkdownEditor() : Promise.resolve();
+    void editorReady.catch(() => null).then(() => {
+        if (postModal.classList.contains('hidden')) return;
+        const postEditor = modalFormContainer.querySelector('#post-content');
+        if (!postEditor) return;
+        D.autoResizeMarkdownEditor(postEditor);
+        postEditor.focus();
+    });
+}
+
+export function closePostModal() {
+    const postModal = DOM.postModal;
+    if (!postModal || postModal.classList.contains('hidden')) return;
+    postModal.classList.add('hidden');
+    trackModalClose('post');
+    unlockPostModalScroll();
+    postModal.onclick = null;
+    document.removeEventListener('keydown', handlePostModalKeydown);
+    setReplyingTo(null);
+    setQuotingPost(null);
+    if (postModalReturnFocus?.isConnected) postModalReturnFocus.focus();
+    postModalReturnFocus = null;
+}
+
+export function openRepostModal(post, triggerButton) {
+    if (!getCurrentUser()) return void showLoginGuidance();
+    D.preloadComposerSubmit();
+    closePostModal();
+    const modalId = `repost-menu-${post.id}`;
+    if (document.getElementById(modalId)) return;
+
+    const menu = document.createElement('div');
+    menu.id = modalId;
+    menu.className = 'post-menu is-visible';
+    menu.setAttribute('role', 'menu');
+
+    const simpleRepostBtn = document.createElement('button');
+    simpleRepostBtn.className = 'repost-btn';
+    simpleRepostBtn.setAttribute('role', 'menuitem');
+    simpleRepostBtn.textContent = t('post.repost');
+    simpleRepostBtn.onclick = (e) => {
+        e.stopPropagation();
+        D.handleSimpleRepost(post.id);
+        menu.remove();
+    };
+
+    const quotePostBtn = document.createElement('button');
+    quotePostBtn.className = 'quote-btn';
+    quotePostBtn.setAttribute('role', 'menuitem');
+    quotePostBtn.textContent = t('post.quote');
+    quotePostBtn.onclick = (e) => {
+        e.stopPropagation();
+        openPostModal(null, post);
+        menu.remove();
+    };
+
+    menu.appendChild(simpleRepostBtn);
+    menu.appendChild(quotePostBtn);
+    decorateMenuButtons(menu);
+
+    if (triggerButton) {
+        document.body.appendChild(menu);
+        positionElementRelativeToAnchor(menu, triggerButton, {
+            placement: 'top-start',
+            gap: 6,
+            useFixed: true,
+        });
+    }
+
+    setTimeout(() => {
+        document.addEventListener('click', () => menu.remove(), { once: true });
+    }, 0);
+}
