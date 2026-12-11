@@ -21,6 +21,7 @@ import {
     showLoginGuidance,
     showToast,
 } from '../utils/helpers.js';
+import { REPLY_CONTROL_OPTIONS } from './replyControlOptions.js';
 
 const markNotificationsReadForPost = async (...args) =>
     (await import('./notifications.js')).markNotificationsReadForPost(...args);
@@ -361,7 +362,7 @@ export function openReplyControlModal(post, onUpdated = null) {
                 </p>
             </div>
             <div class="reply-control-modal-options" style="display: flex; flex-direction: column; gap: 0.5rem; margin-bottom: 0.5rem;">
-                ${D.REPLY_CONTROL_OPTIONS.map((opt) => `
+                ${REPLY_CONTROL_OPTIONS.map((opt) => `
                     <button type="button" class="post-reply-control-menu-item ${opt.id === currentControl ? 'active' : ''}" data-control="${opt.id}" style="padding: 0.75rem; border: 1px solid var(--border-color); border-radius: 10px; width: 100%; text-align: left;">
                         <span class="post-reply-control-menu-icon" aria-hidden="true" style="margin-right: 0.5rem;">${opt.icon}</span>
                         <span class="post-reply-control-menu-copy">

@@ -61,13 +61,13 @@ import {
     getUserDisplayId,
     getUserIconUrl,
     getSafeHttpUrl,
-    getAttachmentImagePreviewUrl,
     formatPostTimestamp,
     showAppAlert,
     showAppConfirm,
     showAppPrompt,
     showLoading,
 } from '../utils/helpers.js';
+import { getAttachmentImagePreviewUrl } from '../utils/deferredHelpers.js';
 import { trackModalOpen, trackModalClose, trackModalForget } from './modalHistory.js';
 
 function hideDmManageModal() {

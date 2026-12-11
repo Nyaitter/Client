@@ -102,7 +102,6 @@ export const getLastRenderedMessageId = () => state.lastRenderedMessageId;
 export const setLastRenderedMessageId = (val) => { state.lastRenderedMessageId = val; return val; };
 
 export const getPendingRealtimeDmMessages = () => state.pendingRealtimeDmMessages;
-export const setPendingRealtimeDmMessages = (val) => { state.pendingRealtimeDmMessages = val; return val; };
 
 export const getActiveDmMemberIds = () => state.activeDmMemberIds;
 export const setActiveDmMemberIds = (val) => { state.activeDmMemberIds = val; return val; };
@@ -111,10 +110,8 @@ export const getRecommendedUsersCache = () => state.recommendedUsersCache;
 export const setRecommendedUsersCache = (val) => { state.recommendedUsersCache = val; return val; };
 
 export const getPublicProfileCache = () => state.publicProfileCache;
-export const setPublicProfileCache = (val) => { state.publicProfileCache = val; return val; };
 
 export const getAllUsersCache = () => state.allUsersCache;
-export const setAllUsersCache = (val) => { state.allUsersCache = val; return val; };
 
 export const getPwaRegistrationPromise = () => state.pwaRegistrationPromise;
 export const setPwaRegistrationPromise = (val) => { state.pwaRegistrationPromise = val; return val; };
@@ -135,7 +132,6 @@ export const getIsDarkmode = () => state.isDarkmode;
 export const setIsDarkmode = (val) => { state.isDarkmode = val; return val; };
 
 export const getDmUnreadCounts = () => state.dmUnreadCounts;
-export const setDmUnreadCounts = (val) => { state.dmUnreadCounts = val; return val; };
 
 export const getServerClientLimits = () => state.serverClientLimits;
 export const setServerClientLimits = (val) => { state.serverClientLimits = val; return val; };

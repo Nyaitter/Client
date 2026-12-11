@@ -99,12 +99,3 @@ export function subscribePresence(userId, callback) {
 export function getPresenceSnapshot(userId) {
     return snapshot(userId);
 }
-
-export function invalidatePresence(userId) {
-    const id = Number(userId);
-    cache.delete(id);
-    if (subscribers.has(id)) {
-        pendingIds.add(id);
-        scheduleFlush();
-    }
-}

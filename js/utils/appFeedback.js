@@ -1,7 +1,8 @@
 import { t } from '../modules/i18n.js';
 import { trackModalOpen, trackModalClose } from '../modules/modalHistory.js';
 import { ICONS } from '../icons.js';
-import { applyServerInputLimits, getToastDurationMs, matchesMedia } from './helpers.js';
+import { getToastDurationMs, matchesMedia } from './helpers.js';
+import { applyServerInputLimits } from './inputLimits.js';
 import { ensureModalsShell } from '../appShell.js';
 
 export async function copyTextToClipboard(text) {

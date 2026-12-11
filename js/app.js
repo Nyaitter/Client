@@ -16,7 +16,6 @@ import { router } from './router.js';
 import { checkSession } from './modules/auth.js';
 import { ensureNyarkDownReady } from './modules/nyarkdown.js';
 import { getCurrentUser } from './state.js';
-import { restorePageCaches } from './modules/cache.js';
 import { applyInterfaceTheme, applyColorTheme } from './modules/theme.js';
 import {
     showAppAlert,
@@ -36,9 +35,6 @@ export { loadServerClientLimits, applyServerInputLimits, getServerClientLimits, 
  * Main entry-point called by main.js after the DOM is ready.
  */
 export function initApp() {
-    // ── Restore cached data immediately for instant initial display ────────
-    restorePageCaches();
-
     // ── Initial theme (prevents flash before user prefs are loaded) ─────────
     applyInterfaceTheme('auto');
 

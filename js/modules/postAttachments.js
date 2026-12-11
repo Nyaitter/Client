@@ -3,9 +3,9 @@ import { t } from './i18n.js';
 import { createIconElement } from '../icons.js';
 import {
     getSafeHttpUrl,
-    configureAttachmentImage,
     downloadUserFile,
 } from '../utils/helpers.js';
+import { configureAttachmentImage } from '../utils/deferredHelpers.js';
 
 export function buildPostAttachmentItem(attachment, context) {
     const { post, readOnly, imageIndexById, allImageUrls, renderPostPoll } = context;

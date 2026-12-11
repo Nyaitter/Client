@@ -65,18 +65,16 @@ import { createViewportObserver, positionElementRelativeToAnchor } from '../util
 import {
     escapeHTML,
     getUserIconUrl,
-    getUserHeaderImageUrl,
     getNyaitterId,
     getUserDisplayId,
     getSafeHttpUrl,
-    configureAttachmentImage,
     showLoading,
     showAppAlert,
     showAppConfirm,
     showLoginGuidance,
-    getGroupBadgesHtml,
     matchesMedia,
 } from '../utils/helpers.js';
+import { configureAttachmentImage, getGroupBadgesHtml, getUserHeaderImageUrl } from '../utils/deferredHelpers.js';
 
 import {
     getActiveScreenContext,

@@ -11,6 +11,7 @@ import {
     showAppAlert,
 } from '../utils/helpers.js';
 import { positionElementRelativeToAnchor } from '../utils/viewport.js';
+import { REPLY_CONTROL_OPTIONS } from './replyControlOptions.js';
 
 let D = {};
 
@@ -211,7 +212,7 @@ export function renderPostReplyControlMenu(container) {
     const menu = container?.querySelector('.post-reply-control-menu');
     if (!menu) return;
     const current = D.getPostingReplyControl(container);
-    menu.innerHTML = D.REPLY_CONTROL_OPTIONS.map((opt) => {
+    menu.innerHTML = REPLY_CONTROL_OPTIONS.map((opt) => {
         const selected = opt.id === current;
         return `<button type="button" class="post-reply-control-menu-item ${selected ? 'active' : ''}" data-reply-control="${opt.id}" aria-pressed="${String(selected)}">
             <span class="post-reply-control-menu-icon" aria-hidden="true">${opt.icon}</span>

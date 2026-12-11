@@ -23,161 +23,37 @@ export function matchesMedia(query) {
     );
 }
 
-export function normalizeClientInputRange(range) {
-    if (!range || typeof range !== 'object') return null;
-    const min = Number.isInteger(range.min) && range.min >= 0 ? range.min : null;
-    const max = Number.isInteger(range.max) && range.max >= 0 ? range.max : null;
-    if (min === null && max === null) return null;
-    if (min !== null && max !== null && min > max) return null;
-    return { min, max };
-}
+// 入力欄の制限は、サーバー状態の取得と並行して読み込む。
+let inputLimitsModule = null;
+let inputLimitsPromise = null;
 
-/**
- * 要素の属性やクラス・IDから、対応するサーバー制限キーを自動判定します。
- * @param {HTMLInputElement|HTMLTextAreaElement} element
- * @returns {string|null}
- */
-export function inferServerInputLimitKey(element) {
-    if (!element) return null;
-    if (element.dataset?.serverInputLimit) {
-        return element.dataset.serverInputLimit;
-    }
-
-    const id = (element.id || '').toLowerCase();
-    const name = (element.name || '').toLowerCase();
-
-    // ポスト本文
-    if (
-        id === 'post-content' ||
-        id === 'edit-post-textarea' ||
-        element.classList.contains('post-content-editor') ||
-        element.closest?.('.post-content-editor') ||
-        element.closest?.('.post-form-textarea')
-    ) {
-        return 'post_content_length';
-    }
-
-    // DMメッセージ本文
-    if (
-        id === 'dm-message-input' ||
-        id === 'edit-dm-textarea' ||
-        element.classList.contains('dm-edit-textarea') ||
-        element.classList.contains('dm-message-input')
-    ) {
-        return 'dm_content_length';
-    }
-
-    // ユーザー名・表示名
-    if (
-        id === 'setting-username' ||
-        id === 'login-email-name-input' ||
-        id === 'settings-imposter-name' ||
-        name === 'username' ||
-        name === 'display_name' ||
-        name === 'user_name'
-    ) {
-        return 'user_name_length';
-    }
-
-    // プロフィール自己紹介文
-    if (
-        id === 'setting-me' ||
-        name === 'me' ||
-        name === 'bio' ||
-        name === 'profile_bio'
-    ) {
-        return 'profile_bio_length';
-    }
-
-    // Scratch ユーザー名
-    if (
-        id === 'username-input' ||
-        name === 'scratch_id' ||
-        name === 'scratch_username' ||
-        name === 'scid'
-    ) {
-        return 'scratch_username_length';
-    }
-
-    return null;
-}
-
-/**
- * サーバーから取得した制限情報に基づいて、DOM内のすべてのinput/textareaに
- * 自動で minlength / maxlength 制限を設定します。
- * @param {Element|Document} [root=document]
- */
-export function applyServerInputLimits(root = document) {
-    const limits = getServerClientLimits()?.input;
-    if (!limits) return;
-
-    const elements = [];
-    if (
-        root instanceof HTMLInputElement ||
-        root instanceof HTMLTextAreaElement
-    ) {
-        elements.push(root);
-    }
-    if (root?.querySelectorAll) {
-        elements.push(
-            ...root.querySelectorAll(
-                'input:not([type="file"]):not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]):not([type="hidden"]), textarea, [data-server-input-limit]',
-            ),
+function loadInputLimits() {
+    if (!inputLimitsPromise) {
+        inputLimitsPromise = import('./inputLimits.js').then(
+            (module) => {
+                inputLimitsModule = module;
+                return module;
+            },
+            (error) => {
+                inputLimitsPromise = null;
+                throw error;
+            },
         );
     }
-
-    elements.forEach((element) => {
-        if (
-            !(element instanceof HTMLInputElement) &&
-            !(element instanceof HTMLTextAreaElement)
-        ) {
-            return;
-        }
-
-        const limitKey = inferServerInputLimitKey(element);
-        if (!limitKey) return;
-
-        const range = normalizeClientInputRange(limits[limitKey]);
-        if (!range) return;
-
-        if (range.min === null) {
-            element.removeAttribute('minlength');
-        } else {
-            element.minLength = range.min;
-        }
-
-        if (range.max === null) {
-            element.removeAttribute('maxlength');
-        } else {
-            element.maxLength = range.max;
-        }
-    });
+    return inputLimitsPromise;
 }
 
-let serverLimitsObserver = null;
-
-export function initServerInputLimitsObserver() {
-    if (serverLimitsObserver || typeof MutationObserver === 'undefined') return;
-    serverLimitsObserver = new MutationObserver((mutations) => {
-        for (const mutation of mutations) {
-            for (const node of mutation.addedNodes) {
-                if (node.nodeType !== 1) continue;
-                // ポストの中には制限対象の入力欄が入らない。編集画面などは
-                // ポストの外で差し込まれるため、その差し込みで走査される。
-                if (node.classList.contains('post')) continue;
-                applyServerInputLimits(node);
-            }
-        }
-    });
-    if (document.body) {
-        serverLimitsObserver.observe(document.body, {
-            childList: true,
-            subtree: true,
-        });
-    }
+export function applyServerInputLimits(root = document) {
+    if (inputLimitsModule) return inputLimitsModule.applyServerInputLimits(root);
+    void loadInputLimits().then(
+        (module) => module.applyServerInputLimits(root),
+        (error) => console.error(error),
+    );
+    return undefined;
 }
 
 export async function loadServerClientLimits() {
+    const inputLimitsLoad = loadInputLimits().catch(() => null);
     try {
         if (!globalThis.__nyaitterStatusPromise) {
             globalThis.__nyaitterStatusPromise = globalThis.NyaitterClientInstance.system
@@ -199,8 +75,11 @@ export async function loadServerClientLimits() {
         globalThis.NyaitterUI?.resetConfig?.();
         globalThis.NyaitterUI?.configure?.(data?.client_config?.ui);
         setServerClientLimits(data.client_limits);
-        applyServerInputLimits(document);
-        initServerInputLimitsObserver();
+        const inputLimits = await inputLimitsLoad;
+        if (inputLimits) {
+            inputLimits.applyServerInputLimits(document);
+            inputLimits.initServerInputLimitsObserver();
+        }
         return true;
     } catch (err) {
         globalThis.__nyaitterStatusPromise = null;
@@ -414,24 +293,6 @@ export function formatScheduledTimestamp(value, format = getPostTimestampFormat(
     return formatDurationUntil(value);
 }
 
-export function formatSecurityTimestamp(value) {
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return t('helpers.unknown_datetime');
-    const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, '0');
-    const day = String(date.getDate()).padStart(2, '0');
-    const hours = String(date.getHours()).padStart(2, '0');
-    const minutes = String(date.getMinutes()).padStart(2, '0');
-    const seconds = String(date.getSeconds()).padStart(2, '0');
-    return `${year}/${month}/${day} ${hours}:${minutes}:${seconds}`;
-}
-
-export function formatModerationDate(value) {
-    if (!value) return t('settings.common.unknown_date');
-    const date = new Date(value);
-    return Number.isNaN(date.getTime()) ? t('settings.common.unknown_date') : date.toLocaleString();
-}
-
 const HTML_ESCAPES = {
     '&': '&amp;',
     '<': '&lt;',
@@ -503,32 +364,6 @@ export function getSafeConfiguredFileUrl(value) {
         return normalized;
     }
     return '';
-}
-
-export function getAttachmentImagePreviewUrl(url) {
-    const safeUrl = getSafeHttpUrl(url);
-    if (!safeUrl) return '';
-    return safeUrl;
-}
-
-export function configureAttachmentImage(img, previewUrl, originalUrl) {
-    if (!img) return;
-    const safeOriginal = getSafeHttpUrl(originalUrl);
-    const safePreview = getSafeHttpUrl(previewUrl) || safeOriginal;
-    if (!safeOriginal && !safePreview) return;
-
-    img.loading = 'lazy';
-    img.decoding = 'async';
-    img.src = safePreview || safeOriginal;
-    if (safeOriginal && safePreview && safeOriginal !== safePreview) {
-        img.addEventListener(
-            'error',
-            () => {
-                if (img.src !== safeOriginal) img.src = safeOriginal;
-            },
-            { once: true },
-        );
-    }
 }
 
 let urlCardModule = null;
@@ -607,24 +442,6 @@ export function getUserIconUrl(user) {
     return NEKO_EMOJI_URL;
 }
 
-export function getUserHeaderImageUrl(user) {
-    const headerData =
-        typeof user?.header_image === 'string' ? user.header_image.trim() : '';
-    if (headerData) {
-        const imageDataUrl = getSafeImageDataUrl(headerData);
-        if (imageDataUrl) return imageDataUrl;
-        if (/^https?:\/\//i.test(headerData)) {
-            return getSafeHttpUrl(headerData) || '';
-        }
-        const configuredUrl = /^data:/i.test(headerData)
-            ? null
-            : globalThis.NyaitterClientConfig?.userFileUrl?.(headerData);
-        const safeConfiguredUrl = getSafeConfiguredFileUrl(configuredUrl);
-        if (safeConfiguredUrl) return safeConfiguredUrl;
-    }
-    return '';
-}
-
 let loadingScreenHoldCount = 0;
 
 export function holdLoadingScreen() {
@@ -668,7 +485,7 @@ export function getGroupIconUrl(value) {
     return '';
 }
 
-function groupBadgesFor(user, all) {
+export function groupBadgesFor(user, all) {
     if (all) {
         return Array.isArray(user.group_badges)
             ? user.group_badges
@@ -679,18 +496,6 @@ function groupBadgesFor(user, all) {
     const badges = Array.isArray(user.group_badges) ? user.group_badges
         : (Array.isArray(user.groupBadges) ? user.groupBadges : []);
     return badges.length <= 5 ? badges : badges.slice(0, 5);
-}
-
-export function getGroupBadgesHtml(user, { maxCount = 5, all = false } = {}) {
-    if (!user) return '';
-    const badges = groupBadgesFor(user, all);
-    const validBadges = badges
-        .filter((b) => b && (maxCount === Infinity || getGroupIconUrl(b)))
-        .slice(0, maxCount);
-    if (validBadges.length === 0) return '';
-    return `<span class="user-group-badges">${validBadges
-        .map((b) => `<a href="#group/${encodeURIComponent(b.id)}" class="user-group-badge-link" title="${escapeHTML(b.name || t('helpers.joined_group'))}" onclick="event.stopPropagation();">${getGroupIconUrl(b) ? `<img src="${escapeHTML(getGroupIconUrl(b))}" class="user-group-badge" alt="${escapeHTML(b.name || t('nav.groups'))}">` : `<span class="user-group-badge user-group-badge-default" aria-label="${escapeHTML(b.name || t('nav.groups'))}">${ICONS.group}</span>`}</a>`)
-        .join('')}</span>`;
 }
 
 export function renderGroupBadgesElement(user, { maxCount = 5, all = false } = {}) {
