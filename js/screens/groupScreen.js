@@ -3,7 +3,7 @@ import { t } from '../modules/i18n.js';
 import { ICONS } from '../icons.js';
 import { getCurrentUser } from '../state.js';
 import { loadPostsWithPagination } from '../modules/pagination.js';
-import { uploadFileViaEdgeFunction, deleteFilesViaEdgeFunction } from '../modules/posts.js';
+import { uploadFileViaEdgeFunction, deleteFilesViaEdgeFunction } from '../modules/uploads.js';
 import { initTabGroup } from '../modules/tabSwipe.js';
 
 let groupPostsTabGroupController = null;

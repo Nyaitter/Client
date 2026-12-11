@@ -5,13 +5,9 @@ import { registerRankAvatar } from './rankAvatarIntegration.js';
 import { ICONS, createIconElement, decorateMenuButtons } from '../icons.js';
 import {
     getCurrentUser,
-    getCurrentTimelineTab,
-    getAllUsersCache,
     getSelectedFiles,
     setSelectedFiles,
-    getReplyingTo,
     setReplyingTo,
-    getQuotingPost,
     setQuotingPost,
 } from '../state.js';
 import {
@@ -19,11 +15,8 @@ import {
     getCachedUser,
     getCachedUserByHandleId,
     cacheUsers,
-    findCachedPost,
     isPinnedPost,
     invalidateTimelinePageCache,
-    invalidateProfileTabPageCache,
-    invalidateUserProfilePageCaches,
     updateCachedPost,
     deleteCachedPost,
     getDisplayedPostElements,
@@ -182,10 +175,8 @@ import {
     formatScheduledTimestamp,
     configureAttachmentImage,
     appendUrlCard,
-    showLoading,
     showAppAlert,
     downloadUserFile,
-    showToast,
     showLoginGuidance,
     renderGroupBadgesElement,
     getGroupIconUrl,
@@ -228,6 +219,11 @@ export function setActionCount(span, value) {
     const num = Number(value);
     if (Number.isFinite(num)) {
         const count = Math.max(0, num);
+        if (count === 0) {
+            span.setAttribute('data-count', count);
+            if (span.firstChild) span.textContent = '';
+            return;
+        }
         ensureActionCountFormatter();
         if (count > 0 && Number.isInteger(count) && count < actionCountPlainLimit) {
             if (span.hasAttribute('data-count')) span.removeAttribute('data-count');
@@ -321,68 +317,13 @@ function handlePostModalKeydown(event) {
     }
 }
 
-const POST_CREATE_TIMEOUT_MS = 30000;
-const UPLOAD_PREPARE_TIMEOUT_MS = 30000;
-
-// アップロード本体の制限時間。細い回線でも送れるよう、ファイルサイズに応じて伸ばす。
-function uploadPartTimeoutMs(file) {
-    const size = Number(file?.size) || 0;
-    return 60000 + Math.ceil(size / (100 * 1024)) * 1000;
+// アップロードはファイルを選んだ時点で読み込む。
+export async function uploadFileViaEdgeFunction(...args) {
+    return (await import('./uploads.js')).uploadFileViaEdgeFunction(...args);
 }
 
-export async function uploadFileViaEdgeFunction(file, { asUserId = null, replaceId = null } = {}) {
-    const normalizedAsUserId = Number(asUserId);
-    let prepareData = null;
-    try {
-        prepareData = await globalThis.NyaitterClientInstance.uploads.prepare({
-            fileName: file.name,
-            contentType: file.type,
-            ...(replaceId ? { replaceId } : {}),
-            ...(Number.isInteger(normalizedAsUserId) && normalizedAsUserId > 0
-                ? { asUserId: normalizedAsUserId }
-                : {}),
-        }, { signal: AbortSignal.timeout(UPLOAD_PREPARE_TIMEOUT_MS) });
-    } catch (prepareError) {
-        if (prepareError?.name === 'AbortError' || prepareError?.name === 'TimeoutError') throw prepareError;
-        throw new Error(t('post.upload_prepare_failed', { message: prepareError.message }));
-    }
-
-    const uploadId = prepareData?.id || prepareData?.data?.id;
-    if (!uploadId) {
-        throw new Error(t('post.upload_id_failed'));
-    }
-
-    const response = await globalThis.NyaitterClientInstance.uploads.uploadPartResponse(uploadId, file, {
-        contentType: file.type || 'application/octet-stream',
-        asUserId: normalizedAsUserId,
-        signal: AbortSignal.timeout(uploadPartTimeoutMs(file)),
-    });
-    const responseData = await response.json().catch(() => ({}));
-    if (!response.ok || responseData.error) {
-        throw new Error(t('post.upload_failed', { message: responseData.error || `HTTP ${response.status}` }));
-    }
-    if (Number.isInteger(responseData.width) && responseData.width > 0
-        && Number.isInteger(responseData.height) && responseData.height > 0) {
-        file._attachWidth = responseData.width;
-        file._attachHeight = responseData.height;
-    }
-    // 戻り値はファイルの保存先キー。アタッチメントIDとは別に保持する。
-    return prepareData?.key || prepareData?.data?.key || uploadId;
-}
-
-export async function deleteFilesViaEdgeFunction(fileIds, { asUserId = null } = {}) {
-    if (!fileIds || fileIds.length === 0) return;
-    const normalizedAsUserId = Number(asUserId);
-    try {
-        await globalThis.NyaitterClientInstance.uploads.delete({
-            fileIds,
-            ...(Number.isInteger(normalizedAsUserId) && normalizedAsUserId > 0
-                ? { asUserId: normalizedAsUserId }
-                : {}),
-        });
-    } catch (error) {
-        console.error('ファイルの削除に失敗しました:', error.message);
-    }
+export async function deleteFilesViaEdgeFunction(...args) {
+    return (await import('./uploads.js')).deleteFilesViaEdgeFunction(...args);
 }
 
 let blockedIdsCacheSource = null;
@@ -699,8 +640,13 @@ function clonePostSkeleton() {
     const starLabel = t('nav.stars');
     const repostLabel = t('post.repost');
     const impressionLabel = t('post.average_engagement');
-    const key = [menuLabel, replyLabel, likeLabel, starLabel, repostLabel, impressionLabel];
-    if (!postSkeleton || key.some((label, index) => postSkeletonKey[index] !== label)) {
+    if (!postSkeleton
+        || postSkeletonKey[0] !== menuLabel
+        || postSkeletonKey[1] !== replyLabel
+        || postSkeletonKey[2] !== likeLabel
+        || postSkeletonKey[3] !== starLabel
+        || postSkeletonKey[4] !== repostLabel
+        || postSkeletonKey[5] !== impressionLabel) {
         const action = (className, label, title) =>
             `<span class="post-action"><button class="${className} nui-button-secondary"${title ? ` title="${escapeHTML(title)}"` : ''} aria-label="${escapeHTML(label)}"></button><span class="post-action-count"></span></span>`;
         const holder = document.createElement('template');
@@ -726,7 +672,7 @@ function clonePostSkeleton() {
             '</div>' +
             '</div></div>';
         postSkeleton = holder.content.firstChild;
-        postSkeletonKey = key;
+        postSkeletonKey = [menuLabel, replyLabel, likeLabel, starLabel, repostLabel, impressionLabel];
     }
     return postSkeleton.cloneNode(true);
 }
@@ -2727,8 +2673,11 @@ export function attachPostFormListeners(container, onPostSuccess = null) {
         togglePostScheduleMenu(container);
     });
     setupPostToolsOverflowObserver(container);
+    container.querySelector('#post-submit-button')?.addEventListener('pointerdown', () => {
+        preloadComposerSubmit();
+    });
     container.querySelector('#post-submit-button')?.addEventListener('click', () => {
-        handlePostSubmit(container, onPostSuccess);
+        void handlePostSubmit(container, onPostSuccess);
     });
     setupPostDraftButton(container);
 
@@ -2823,10 +2772,12 @@ export function attachPostFormListeners(container, onPostSuccess = null) {
             editor.closest('.markdown-textarea-editor')?.classList.add('is-plain-textarea');
             editor.addEventListener('focus', () => {
                 editorWantsFocus = true;
+                preloadComposerSubmit();
                 void ensureMarkdownEditor();
             });
             editor.addEventListener('pointerdown', () => {
                 editorWantsFocus = true;
+                preloadComposerSubmit();
                 void ensureMarkdownEditor();
             });
             // 一覧の表示と競合しないよう、読み込みは手が空いてから始める。
@@ -3665,250 +3616,58 @@ export function handlePostAnnouncement(container) {
     button.setAttribute('aria-pressed', String(button.classList.contains('active')));
 }
 
-function isMainAllTimelineShown() {
-    return (
-        document.body.dataset.activeScreen === 'main-screen' &&
-        getCurrentTimelineTab() === 'all' &&
-        Boolean(DOM.timeline?.isConnected)
-    );
-}
-
-// 投稿はキューで非同期に作成されるため、実体化した自分のポストを
-// 「すべて」タブの先頭へ差し込み、トーストのクリック先にも設定する。
-async function insertOwnPostAtTimelineTop(content, postingAccountId, toastEntry = null) {
-    if (!content) return;
-    const timelineEl = DOM.timeline;
-    if (!timelineEl) return;
-    for (let attempt = 0; attempt < 6; attempt++) {
-        if (attempt > 0) {
-            await new Promise((resolve) => setTimeout(resolve, 800));
-        }
-        let pageData = null;
-        try {
-            pageData = await globalThis.NyaitterClientInstance.posts.getPage({
-                limit: 10,
-                offset: 0,
-                mode: 'timeline',
-                tab: 'all',
-            });
-        } catch (_) {
-            continue;
-        }
-        const renderedIds = timelineEl._renderedPostIds;
-        const mine = (Array.isArray(pageData?.posts) ? pageData.posts : []).find((post) => {
-            if (!post || String(post.content ?? '') !== content) return false;
-            if (post.reply_to ?? post.reply_id ?? post.replyTo) return false;
-            const authorId = Number(post.author?.id ?? post.user_id ?? post.userid);
-            if (authorId !== Number(postingAccountId)) return false;
-            const id = Number(post.id);
-            return !Number.isInteger(id) || !renderedIds?.has(id);
-        });
-        if (!mine) continue;
-        toastEntry?.setOnClick(() => {
-            window.location.hash = `#post/${mine.id}`;
-        });
-        if (!isMainAllTimelineShown()) return;
-        const postEl = await renderPost(mine, mine.author, {
-            userCache: getAllUsersCache(),
-            clampHeight: true,
-        });
-        if (!postEl || !isMainAllTimelineShown()) return;
-        const postId = Number(mine.id);
-        if (Number.isInteger(postId)) {
-            if (renderedIds?.has(postId)) return;
-            renderedIds?.add(postId);
-        }
-        const trigger = timelineEl.querySelector('.load-more-trigger');
-        if (!timelineEl.querySelector('.post') && trigger) {
-            trigger.textContent = '';
-        }
-        const anchor = [...timelineEl.children].find((el) => el !== trigger) || trigger;
-        if (anchor) timelineEl.insertBefore(postEl, anchor);
-        else timelineEl.appendChild(postEl);
-        finalizePostSizes(postEl);
-        return;
-    }
-}
-
-function createPostNonce() {
-    if (typeof crypto?.randomUUID === 'function') return crypto.randomUUID();
-    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
-        const r = (Math.random() * 16) | 0;
-        return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
-    });
-}
-
-export async function handlePostSubmit(container, onPostSuccess = null) {
-    if (!getCurrentUser()) return showAppAlert(t('common.login_required'));
-    const postingAccountId = getPostingAccountId(container);
-    if (!postingAccountId) return showAppAlert(t('post.posting_account_unknown'));
-    const contentEl = container.querySelector('#post-content');
-    const content = getMarkdownEditorValue(contentEl).trim();
-    const hasAttachments = getSelectedFiles().length > 0 || (container._attachedPolls || []).length > 0;
-    if (!content && !hasAttachments && !getQuotingPost()) {
-        return showAppAlert(t('post.content_required'));
-    }
-
-    const maskActive = container.querySelector('.post-mask-button')?.classList.contains('active') || false;
-    const lockActive = container.querySelector('.post-lock-button')?.classList.contains('active') || false;
-    const announcementActive = container.querySelector('.post-announcement-button')?.classList.contains('active') || false;
-    const postingGroup = getPostingGroup(container);
-    const scheduledGroupId = postingGroup?.id || null;
-    const groupAnnouncementActive = Boolean(postingGroup && announcementActive);
-
-    const button = container.querySelector('#post-submit-button');
-    if (button) {
-        button.disabled = true;
-        button.textContent = t('post.sending');
-    }
-    showLoading(true);
-
-    let attachmentsData = [];
-    let uploadedFileKeys = [];
-    let createAttempted = false;
-
-    try {
-        for (const file of getSelectedFiles()) {
-            const key = await ensureFileAttachKey(file, postingAccountId);
-            uploadedFileKeys.push(key);
-            const fileType = file.type.startsWith('image/')
-                ? 'image'
-                : file.type.startsWith('video/')
-                  ? 'video'
-                  : file.type.startsWith('audio/')
-                    ? 'audio'
-                    : 'file';
-            attachmentsData.push({
-                type: fileType,
-                id: file._attachId,
-                key,
-                name: file.name,
-                ...(fileType === 'image' && Number.isInteger(file._attachWidth) && file._attachWidth > 0
-                    && Number.isInteger(file._attachHeight) && file._attachHeight > 0
-                    ? { width: file._attachWidth, height: file._attachHeight }
-                    : {}),
-                ...(file._nyaitterMask ? { mask: true } : {}),
-            });
-        }
-
-        for (const poll of container._attachedPolls || []) {
-            attachmentsData.push({
-                type: 'poll',
-                ...poll,
-            });
-        }
-
-        const quoteTargetId = getQuotingPost()?.id || null;
-        const createParams = {
-            content,
-            replyToId: getReplyingTo()?.id || null,
-            quoteId: quoteTargetId,
-            attachments: attachmentsData,
-            mask: maskActive,
-            maskReason: maskActive ? getMaskReason(container).trim() : '',
-            lock: lockActive,
-            announcement: Boolean(!postingGroup && announcementActive),
-            groupId: postingGroup?.id || null,
-            scheduledAt: container._scheduledAt || null,
-            groupAnnouncement: groupAnnouncementActive,
-            replyControl: getPostingReplyControl(container),
-            postAsUserId: postingAccountId,
-        };
-        // 同じ内容の再送では同じ nonce を使い、受理状態が不明なまま再送しても二重投稿にしない。
-        const submitSignature = JSON.stringify(createParams);
-        if (container._submitNonce && container._submitSignature === submitSignature) {
-            createParams.clientNonce = container._submitNonce;
-        } else {
-            createParams.clientNonce = createPostNonce();
-            container._submitNonce = createParams.clientNonce;
-            container._submitSignature = submitSignature;
-        }
-        createAttempted = true;
-        const newPost = await globalThis.NyaitterClientInstance.posts.create(createParams, {
-            signal: AbortSignal.timeout(POST_CREATE_TIMEOUT_MS),
-        });
-
-        const wasScheduled = Boolean(container._scheduledAt);
-        const replyTargetId = getReplyingTo()?.id || null;
-        if (!wasScheduled) {
-            if (replyTargetId) void markNotificationsReadForPost(replyTargetId);
-            if (quoteTargetId) void markNotificationsReadForPost(quoteTargetId);
-        }
-        if (replyTargetId && !container._scheduledAt) {
-            updateCachedPost(replyTargetId, (p) => {
-                const currentCount = Number(p.reply_count ?? p.replyCount) || 0;
-                p.reply_count = currentCount + 1;
-                p.replyCount = currentCount + 1;
-            });
-        }
-        invalidateTimelinePageCache();
-        invalidateProfileTabPageCache(postingAccountId, 'posts');
-        if (scheduledGroupId) {
-            invalidateProfileTabPageCache(postingAccountId, `group:${scheduledGroupId}`);
-        }
-        for (const file of getSelectedFiles()) revokeFilePreviewUrl(file);
-        clearComposerDraft(container);
-        container._submitNonce = null;
-        container._submitSignature = null;
-        setSelectedFiles([]);
-        container._attachedPolls = [];
-        container._scheduledAt = null;
-        updatePostScheduleButton(container);
-        setMarkdownEditorValue(contentEl, '');
-        setPostingGroup(container, null);
-        setPostingReplyControl(container, 'everyone');
-        setPostMaskActive(container, false);
-        container._maskReason = '';
-        closePostMaskMenu(container);
-        const previewContainer = container.querySelector('.file-preview-container');
-        if (previewContainer) previewContainer.innerHTML = '';
-
-        if (container.closest('.modal-overlay')) {
-            closePostModal();
-        }
-
-        const toastEntry = showToast(t(wasScheduled ? 'post.scheduled_posted' : 'post.posted'));
-        if (!replyTargetId && !wasScheduled && !scheduledGroupId) {
-            void insertOwnPostAtTimelineTop(content, postingAccountId, toastEntry);
-        }
-
-        if (typeof onPostSuccess === 'function') {
-            await onPostSuccess({ replyTargetId, newPost });
-        } else if (replyTargetId) {
-            window.location.hash = `#post/${replyTargetId}`;
-        }
-    } catch (e) {
-        console.error('ポスト送信に失敗しました:', e);
-        const timedOut = e?.name === 'AbortError' || e?.name === 'TimeoutError';
-        // 作成リクエストのタイムアウトは受理状態が不明なため、添付ファイルは消さずに残す。
-        // 再送は同じ nonce で送られ、サーバー側が重複を弾く。
-        if (uploadedFileKeys.length > 0 && !(createAttempted && timedOut)) {
-            const keysToDelete = uploadedFileKeys.filter((key) => !isFileKeyInPostDrafts(key, postingAccountId));
-            if (keysToDelete.length > 0) {
-                await deleteFilesViaEdgeFunction(keysToDelete, {
-                    asUserId: postingAccountId,
+let composerSubmitPromise = null;
+function loadComposerSubmit() {
+    if (!composerSubmitPromise) {
+        composerSubmitPromise = import('./composerSubmit.js').then(
+            (module) => {
+                module.registerComposerSubmitDeps({
+                    clearComposerDraft,
+                    closePostMaskMenu,
+                    closePostModal,
+                    deleteFilesViaEdgeFunction,
+                    ensureFileAttachKey,
+                    finalizePostSizes,
+                    getMarkdownEditorValue,
+                    getMaskReason,
+                    getPostingAccountId,
+                    getPostingGroup,
+                    getPostingReplyControl,
+                    isFileKeyInPostDrafts,
+                    markNotificationsReadForPost,
+                    renderPost,
+                    revokeFilePreviewUrl,
+                    setActionCountAnimated,
+                    setMarkdownEditorValue,
+                    setPostMaskActive,
+                    setPostingGroup,
+                    setPostingReplyControl,
+                    updatePostLimitIndicator,
+                    updatePostScheduleButton,
                 });
-            }
-            for (const file of getSelectedFiles()) {
-                if (file._attachKey && keysToDelete.includes(file._attachKey)) {
-                    file._attachKey = null;
-                    file._attachUserId = null;
-                }
-            }
-        }
-        if (timedOut) {
-            showAppAlert(t('post.post_timeout'));
-        } else {
-            showAppAlert(t('post.post_failed', { message: e.message || t('post.unknown_error') }));
-        }
-    } finally {
-        if (button) {
-            button.disabled = false;
-            button.textContent = t('composer.submit');
-        }
-        updatePostLimitIndicator(container);
-        showLoading(false);
+                return module;
+            },
+            (error) => {
+                composerSubmitPromise = null;
+                throw error;
+            },
+        );
     }
+    return composerSubmitPromise;
+}
+
+function preloadComposerSubmit() {
+    void loadComposerSubmit().catch(() => {});
+}
+
+export async function handlePostSubmit(...args) {
+    const module = await loadComposerSubmit();
+    return module.handlePostSubmit(...args);
+}
+
+export async function handleSimpleRepost(...args) {
+    const module = await loadComposerSubmit();
+    return module.handleSimpleRepost(...args);
 }
 
 function renderQuotingPostPreview(container, quotingPost) {
@@ -4035,6 +3794,7 @@ export function closePostModal() {
 
 export function openRepostModal(post, triggerButton) {
     if (!getCurrentUser()) return void showLoginGuidance();
+    preloadComposerSubmit();
     closePostModal();
     const modalId = `repost-menu-${post.id}`;
     if (document.getElementById(modalId)) return;
@@ -4082,98 +3842,11 @@ export function openRepostModal(post, triggerButton) {
     }, 0);
 }
 
-export async function handleSimpleRepost(postId, onComplete = null) {
-    if (!getCurrentUser()) return showAppAlert(t('common.login_required'));
-    const cachedBefore = findCachedPost(postId);
-    const beforeRepostCount = Number(cachedBefore?.repost_count ?? cachedBefore?.reposts);
-    showLoading(true);
-    try {
-        await globalThis.NyaitterClientInstance.posts.create({
-            content: null,
-            replyToId: null,
-            quoteId: postId,
-            attachments: [],
-            mask: false,
-        }, { signal: AbortSignal.timeout(POST_CREATE_TIMEOUT_MS) });
-
-        updateCachedPost(postId, (p) => {
-            const current = Number(p.repost_count ?? p.reposts) || 0;
-            const next = Number.isFinite(beforeRepostCount)
-                ? Math.max(current, beforeRepostCount + 1)
-                : current + 1;
-            p.repost_count = next;
-            p.reposts = next;
-        });
-        const updatedRepostCount = Number(findCachedPost(postId)?.repost_count);
-        if (Number.isFinite(updatedRepostCount)) {
-            const displayed = getDisplayedPostElements(postId)
-                ?? document.querySelectorAll(`.post[data-post-id="${Number(postId)}"]`);
-            for (const element of displayed) {
-                if (element._nyaitterPost && Number(element._nyaitterPost.id) === Number(postId)) {
-                    element._nyaitterPost.repost_count = updatedRepostCount;
-                    element._nyaitterPost.reposts = updatedRepostCount;
-                }
-                const span = element.querySelector('.repost-button')?.closest('.post-action')?.querySelector('.post-action-count');
-                if (span) setActionCountAnimated(span, updatedRepostCount);
-            }
-        }
-        invalidateTimelinePageCache();
-        void markNotificationsReadForPost(postId);
-        if (typeof onComplete === 'function') {
-            await onComplete();
-        }
-    } catch (e) {
-        console.error(e);
-        const friendlyMessage = e.message.replace(/^Error: /, '');
-        showAppAlert(t('post.repost_failed', { message: friendlyMessage }));
-    } finally {
-        showLoading(false);
-    }
-}
-
 export function updateFollowButtonState(button, isFollowing, isLock = false) {
     if (!button) return;
     button.classList.toggle('follow-button-following', isFollowing);
     button.classList.toggle('follow-button-not-following', !isFollowing);
     button.textContent = isFollowing ? t('timeline.tab.following') : isLock ? t('post.follow_request') : t('nav.follow');
-}
-
-export function applyOptimisticPostToggle(button, postId, { activeClass, accountField }) {
-    const countSpan = button.closest('.post-action')?.querySelector('.post-action-count') ?? null;
-    const originalCount = getActionCount(countSpan);
-    const wasActive = button.classList.contains(activeClass);
-    const isActive = !wasActive;
-    const currentUser = getCurrentUser();
-    const originalIds = Array.isArray(currentUser?.[accountField])
-        ? [...currentUser[accountField]]
-        : [];
-    const nextIds = new Set(originalIds.map(Number));
-    if (isActive) nextIds.add(Number(postId));
-    else nextIds.delete(Number(postId));
-
-    button.classList.toggle(activeClass, isActive);
-    if (countSpan && Number.isFinite(originalCount)) {
-        setActionCountAnimated(countSpan, originalCount + (isActive ? 1 : -1));
-    }
-    if (currentUser) currentUser[accountField] = [...nextIds];
-
-    return {
-        isActive,
-        restore() {
-            button.classList.toggle(activeClass, wasActive);
-            if (countSpan && Number.isFinite(originalCount)) {
-                setActionCountAnimated(countSpan, originalCount);
-            }
-            if (currentUser) currentUser[accountField] = originalIds;
-        },
-        applyServerState(serverIsActive, serverIds, serverCount) {
-            button.classList.toggle(activeClass, Boolean(serverIsActive));
-            if (countSpan && Number.isFinite(Number(serverCount))) {
-                setActionCountAnimated(countSpan, serverCount);
-            }
-            if (currentUser && Array.isArray(serverIds)) currentUser[accountField] = serverIds;
-        },
-    };
 }
 
 let editPostModule = null;
@@ -4251,9 +3924,11 @@ function loadPostActions() {
                 module.registerPostActionsDeps({
                     REPLY_CONTROL_OPTIONS,
                     finalizePostSizes,
+                    getActionCount,
                     removePostFromTimeline,
                     renderPost,
                     setActionCountAnimated,
+                    updateFollowButtonState,
                 });
                 postActionsModule = module;
                 return module;
@@ -4367,108 +4042,19 @@ export function handleReplyClick(postId, username, isPrivate = false) {
     openPostModal({ id: postId, name: username, isPrivate });
 }
 
-export async function handleLike(button, postId) {
-    if (!getCurrentUser()) return void showLoginGuidance();
-    if (button.disabled) return;
-    const optimistic = applyOptimisticPostToggle(button, postId, {
-        activeClass: 'liked',
-        accountField: 'like',
-    });
-    button.disabled = true;
-
-    // 楽観的にキャッシュのいいね状態とカウントを更新
-    updateCachedPost(postId, (p) => {
-        p.liked_by_me = optimistic.isActive;
-        p.liked = optimistic.isActive;
-        const currentCount = Number(p.like_count ?? p.likes) || 0;
-        const newCount = Math.max(0, currentCount + (optimistic.isActive ? 1 : -1));
-        p.like_count = newCount;
-        p.likes = newCount;
-    });
-
-    try {
-        const data = await globalThis.NyaitterClientInstance.posts.like(postId);
-
-        optimistic.applyServerState(data.liked, data.updated_likes, data.count);
-        // サーバー確定値でキャッシュを更新
-        updateCachedPost(postId, (p) => {
-            p.liked_by_me = Boolean(data.liked);
-            p.liked = Boolean(data.liked);
-            p.like_count = Number(data.count) || 0;
-            p.likes = Number(data.count) || 0;
-        });
-        // いいね一覧は所属自体が変わるため、ページキャッシュは丸ごと捨てる
-        invalidateProfileTabPageCache(getCurrentUser()?.id, 'likes');
-        invalidateTimelinePageCache();
-        void markNotificationsReadForPost(postId);
-    } catch (e) {
-        optimistic.restore();
-        // 失敗時は元に戻す
-        updateCachedPost(postId, (p) => {
-            p.liked_by_me = !optimistic.isActive;
-            p.liked = !optimistic.isActive;
-            const currentCount = Number(p.like_count ?? p.likes) || 0;
-            const restoredCount = Math.max(0, currentCount + (!optimistic.isActive ? 1 : -1));
-            p.like_count = restoredCount;
-            p.likes = restoredCount;
-        });
-        console.error('いいね更新エラー:', e);
-        showAppAlert(t('post.like_failed'));
-    } finally {
-        button.disabled = false;
-    }
+export async function handleLike(...args) {
+    const module = await loadPostActions();
+    return module.handleLike(...args);
 }
 
-export async function handleStar(button, postId) {
-    if (!getCurrentUser()) return void showLoginGuidance();
-    if (button.disabled) return;
-    const optimistic = applyOptimisticPostToggle(button, postId, {
-        activeClass: 'starred',
-        accountField: 'star',
-    });
-    button.disabled = true;
+export async function handleStar(...args) {
+    const module = await loadPostActions();
+    return module.handleStar(...args);
+}
 
-    // 楽観的にキャッシュのお気に入り状態とカウントを更新
-    updateCachedPost(postId, (p) => {
-        p.starred_by_me = optimistic.isActive;
-        p.starred = optimistic.isActive;
-        const currentCount = Number(p.star_count ?? p.stars) || 0;
-        const newCount = Math.max(0, currentCount + (optimistic.isActive ? 1 : -1));
-        p.star_count = newCount;
-        p.stars = newCount;
-    });
-
-    try {
-        const data = await globalThis.NyaitterClientInstance.posts.star(postId);
-
-        optimistic.applyServerState(data.starred, data.updated_stars, data.count);
-        // サーバー確定値でキャッシュを更新
-        updateCachedPost(postId, (p) => {
-            p.starred_by_me = Boolean(data.starred);
-            p.starred = Boolean(data.starred);
-            p.star_count = Number(data.count) || 0;
-            p.stars = Number(data.count) || 0;
-        });
-        // スター一覧は所属自体が変わるため、ページキャッシュは丸ごと捨てる
-        invalidateProfileTabPageCache(getCurrentUser()?.id, 'stars');
-        invalidateTimelinePageCache();
-        void markNotificationsReadForPost(postId);
-    } catch (e) {
-        optimistic.restore();
-        // 失敗時は元に戻す
-        updateCachedPost(postId, (p) => {
-            p.starred_by_me = !optimistic.isActive;
-            p.starred = !optimistic.isActive;
-            const currentCount = Number(p.star_count ?? p.stars) || 0;
-            const restoredCount = Math.max(0, currentCount + (!optimistic.isActive ? 1 : -1));
-            p.star_count = restoredCount;
-            p.stars = restoredCount;
-        });
-        console.error('お気に入り更新エラー:', e);
-        showAppAlert(t('post.star_failed'));
-    } finally {
-        button.disabled = false;
-    }
+export async function handleFollowToggle(...args) {
+    const module = await loadPostActions();
+    return module.handleFollowToggle(...args);
 }
 
 export function handleShowMaskedPost(button) {
@@ -4485,55 +4071,6 @@ export function handleShowMaskedPost(button) {
 
     }
     if (postContent) postContent.classList.remove('hidden');
-}
-
-export async function handleFollowToggle(targetUserId, button, isLock = false) {
-    if (!getCurrentUser()) return void showLoginGuidance();
-    if (button.disabled) return;
-
-    const currentUser = getCurrentUser();
-    const originalFollows = Array.isArray(currentUser.follow) ? [...currentUser.follow] : [];
-    const wasFollowing = button.classList.contains('follow-button-following');
-    const optimisticFollowing = !wasFollowing;
-    const followerCountSpan = document.querySelector('#follower-count strong');
-    const originalFollowerCount = Number.parseInt(followerCountSpan?.textContent, 10);
-
-    button.disabled = true;
-    updateFollowButtonState(button, optimisticFollowing, isLock);
-
-    const nextFollows = new Set(originalFollows.map(Number));
-    if (optimisticFollowing) nextFollows.add(Number(targetUserId));
-    else nextFollows.delete(Number(targetUserId));
-    currentUser.follow = [...nextFollows];
-
-    if (followerCountSpan && Number.isFinite(originalFollowerCount)) {
-        followerCountSpan.textContent = String(Math.max(0, originalFollowerCount + (optimisticFollowing ? 1 : -1)));
-    }
-
-    try {
-        const data = await globalThis.NyaitterClientInstance.users.follow(targetUserId);
-
-        const serverFollowing = Boolean(data?.following);
-        updateFollowButtonState(button, serverFollowing, isLock);
-        if (Array.isArray(data?.updated_follows)) {
-            currentUser.follow = data.updated_follows;
-        }
-        if (followerCountSpan && Number.isFinite(Number(data?.follower_count))) {
-            followerCountSpan.textContent = String(data.follower_count);
-        }
-        invalidateTimelinePageCache();
-        invalidateUserProfilePageCaches(targetUserId);
-    } catch (e) {
-        updateFollowButtonState(button, wasFollowing, isLock);
-        currentUser.follow = originalFollows;
-        if (followerCountSpan && Number.isFinite(originalFollowerCount)) {
-            followerCountSpan.textContent = String(originalFollowerCount);
-        }
-        console.error('フォロー切り替えエラー:', e);
-        showAppAlert(t('post.follow_update_failed'));
-    } finally {
-        button.disabled = false;
-    }
 }
 
 // サイドバー/プロフィールが動的ハンドラから window 経由で参照する。

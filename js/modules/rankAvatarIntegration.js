@@ -1,7 +1,6 @@
 import { t } from './i18n.js';
 import { getCurrentUser, getAllUsersCache } from '../state.js';
-import { attachRankAvatar } from './rankAvatar.js';
-import { getRankAppearance, RANK_TYPES } from './rankAvatar.js';
+import { getRankAppearance, RANK_TYPES } from './rankTypes.js';
 import { subscribePresence, getPresenceSnapshot } from './presence.js';
 
 const SELECTOR = 'img[data-rank-avatar]';
@@ -23,6 +22,26 @@ let resize;
 let frame = 0;
 let viewerId = null;
 let preference;
+
+// アイコンの重ね表示は、表示するアイコンが出てきた時点で読み込む。
+let rankAvatarModule = null;
+let rankAvatarPromise = null;
+function loadRankAvatar() {
+    if (!rankAvatarPromise) {
+        rankAvatarPromise = import('./rankAvatar.js').then(
+            (module) => {
+                rankAvatarModule = module;
+                return true;
+            },
+            (error) => {
+                rankAvatarPromise = null;
+                console.error(error);
+                return false;
+            },
+        );
+    }
+    return rankAvatarPromise;
+}
 
 const userId = value => {
     const id = Number(value);
@@ -135,8 +154,17 @@ function syncImage(image, record) {
             label: t('rankavatarintegration.user_rank_label', { id }),
             presence: getPresenceSnapshot(id),
         };
+        if (!rankAvatarModule) {
+            void loadRankAvatar().then((loaded) => {
+                if (loaded && records.get(image) === record) {
+                    dirtyImages.add(image);
+                    schedule();
+                }
+            });
+            return;
+        }
         if (record.handle) record.handle.update(options);
-        else record.handle = attachRankAvatar(image, options);
+        else record.handle = rankAvatarModule.attachRankAvatar(image, options);
         record.signature = signature;
     } else record.handle.refresh();
 }
@@ -355,6 +383,7 @@ export function registerRankAvatar(image, user) {
         appliedRankSignatures.delete(id);
     }
     writeRanks(image, ranks, Boolean(source));
+    void loadRankAvatar();
     if (image.isConnected) {
         discover(image);
         schedule();

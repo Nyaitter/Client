@@ -70,7 +70,7 @@ import { ALL_HOME_TABS, DEFAULT_HOME_TABS, getSavedHomeTabs, getSavedHomeGroupTa
 import { ALL_SIDEBAR_ITEMS, SIDEBAR_ITEM_KEYS, DEFAULT_SIDEBAR, getSavedSideMenu, writeSideMenuMirror, isSidebarItemAvailable } from '../modules/sidebar.js';
 import { getActiveScreenContext, showScreenCompat } from '../screenManager.js';
 import { initAdvancedThemeSettings } from '../modules/advancedTheme.js';
-import { uploadFileViaEdgeFunction, deleteFilesViaEdgeFunction } from '../modules/posts.js';
+import { uploadFileViaEdgeFunction, deleteFilesViaEdgeFunction } from '../modules/uploads.js';
 import {
     escapeHTML,
     getUserIconUrl,

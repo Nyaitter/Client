@@ -40,8 +40,8 @@ import {
 } from './dmCrypto.js';
 import {
     ensureMentionedUsersCached,
-    uploadFileViaEdgeFunction,
 } from './posts.js';
+import { uploadFileViaEdgeFunction } from './uploads.js';
 import {
     getEmoji,
     emoji_picker_create,
