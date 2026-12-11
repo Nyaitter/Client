@@ -157,6 +157,8 @@
 }
 
 .profile-card {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 84px;
     display: flex;
     align-items: flex-start;
     gap: 0.8rem;
@@ -2589,6 +2591,8 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #groups-
 }
 
 .group-member-item {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 68px;
     display: flex;
     align-items: center;
     justify-content: space-between;
