@@ -18,7 +18,7 @@ const HUB_SET_ID_PATTERN = /^[A-Za-z0-9_-]{1,40}$/;
 const MAX_THEMES_CACHE = 300;
 
 export async function loadHubTheme(themeId) {
-    const data = await client().request('GET', `/hub/themes/${encodeURIComponent(themeId)}`);
+    const data = await client().hub.getTheme(themeId);
     const theme = data?.theme || null;
     if (theme) mergeHubThemes([theme]);
     return theme;
@@ -26,13 +26,11 @@ export async function loadHubTheme(themeId) {
 
 const HUB_LIST_PAGE_SIZE = 100;
 
-export async function fetchAllHubList(path, params, key) {
+export async function fetchAllHubList(fetchPage, params, key) {
     const items = [];
     let offset = 0;
     for (;;) {
-        const data = await client().request('GET', path, {
-            query: { ...params, limit: HUB_LIST_PAGE_SIZE, offset },
-        });
+        const data = await fetchPage({ ...params, limit: HUB_LIST_PAGE_SIZE, offset });
         const page = Array.isArray(data?.[key]) ? data[key] : [];
         items.push(...page);
         if (!data?.has_more || page.length === 0) break;
@@ -45,7 +43,7 @@ export async function loadMyHubEmojiSets({ query = '' } = {}) {
     const params = {};
     const q = String(query || '').trim();
     if (q) params.q = q;
-    const sets = await fetchAllHubList('/hub/me/emoji', params, 'sets');
+    const sets = await fetchAllHubList((page) => client().hub.listMyEmojiSets(page), params, 'sets');
     mergeHubEmojiSets(sets);
     return sets;
 }
@@ -54,7 +52,7 @@ export async function loadMyHubThemes({ query = '' } = {}) {
     const params = {};
     const q = String(query || '').trim();
     if (q) params.q = q;
-    const themes = await fetchAllHubList('/hub/me/theme', params, 'themes');
+    const themes = await fetchAllHubList((page) => client().hub.listMyThemes(page), params, 'themes');
     mergeHubThemes(themes);
     return themes;
 }
@@ -63,7 +61,7 @@ export async function loadLikedHubEmojiSets({ query = '' } = {}) {
     const params = {};
     const q = String(query || '').trim();
     if (q) params.q = q;
-    const sets = await fetchAllHubList('/hub/me/emoji/liked', params, 'sets');
+    const sets = await fetchAllHubList((page) => client().hub.listLikedEmojiSets(page), params, 'sets');
     mergeHubEmojiSets(sets);
     return sets;
 }
@@ -72,7 +70,7 @@ export async function loadLikedHubThemes({ query = '' } = {}) {
     const params = {};
     const q = String(query || '').trim();
     if (q) params.q = q;
-    const themes = await fetchAllHubList('/hub/me/theme/liked', params, 'themes');
+    const themes = await fetchAllHubList((page) => client().hub.listLikedThemes(page), params, 'themes');
     mergeHubThemes(themes);
     return themes;
 }
@@ -81,7 +79,7 @@ export async function loadPocketedHubEmojiSets({ query = '' } = {}) {
     const params = { sort: 'latest' };
     const q = String(query || '').trim();
     if (q) params.q = q;
-    const sets = await fetchAllHubList('/hub/me/pocket/emoji', params, 'sets');
+    const sets = await fetchAllHubList((page) => client().hub.listPocketEmojiSets(page), params, 'sets');
     mergeHubEmojiSets(sets);
     return sets;
 }
@@ -108,13 +106,13 @@ export function mergeHubThemes(themes) {
 }
 
 export async function toggleHubEmojiSetLike(setId) {
-    const data = await client().request('POST', `/hub/emoji-sets/${encodeURIComponent(setId)}/like`);
+    const data = await client().hub.toggleEmojiSetLike(setId);
     if (data?.set) replaceCachedHubEmojiSet(setId, data.set);
     return data?.set || null;
 }
 
 export async function toggleHubThemeLike(themeId) {
-    const data = await client().request('POST', `/hub/themes/${encodeURIComponent(themeId)}/like`);
+    const data = await client().hub.toggleThemeLike(themeId);
     if (data?.theme && themesCache) {
         const index = themesCache.findIndex((theme) => theme.id === themeId);
         if (index >= 0) themesCache[index] = data.theme;
@@ -123,25 +121,25 @@ export async function toggleHubThemeLike(themeId) {
 }
 
 export async function createHubEmojiSet(payload) {
-    const data = await client().request('POST', '/hub/emoji-sets', { body: payload });
+    const data = await client().hub.createEmojiSet(payload);
     if (data?.set) appendCachedHubEmojiSet(data.set);
     return data?.set || null;
 }
 
 export async function updateHubEmojiSet(setId, payload) {
-    const data = await client().request('PUT', `/hub/emoji-sets/${encodeURIComponent(setId)}`, { body: payload });
+    const data = await client().hub.updateEmojiSet(setId, payload);
     if (data?.set) replaceCachedHubEmojiSet(setId, data.set, { rebuild: true });
     return data?.set || null;
 }
 
 export async function deleteHubEmojiSet(setId) {
-    await client().request('DELETE', `/hub/emoji-sets/${encodeURIComponent(setId)}`);
+    await client().hub.deleteEmojiSet(setId);
     removeCachedHubEmojiSet(setId);
     removePickerSet(setId);
 }
 
 export async function createHubTheme(payload) {
-    const data = await client().request('POST', '/hub/themes', { body: payload });
+    const data = await client().hub.createTheme(payload);
     if (data?.theme) {
         themesCache = [...(themesCache || []), data.theme];
         trimThemesCache();
@@ -150,7 +148,7 @@ export async function createHubTheme(payload) {
 }
 
 export async function updateHubTheme(themeId, payload) {
-    const data = await client().request('PUT', `/hub/themes/${encodeURIComponent(themeId)}`, { body: payload });
+    const data = await client().hub.updateTheme(themeId, payload);
     if (data?.theme && themesCache) {
         const index = themesCache.findIndex((theme) => theme.id === themeId);
         if (index >= 0) themesCache[index] = data.theme;
@@ -159,7 +157,7 @@ export async function updateHubTheme(themeId, payload) {
 }
 
 export async function deleteHubTheme(themeId) {
-    await client().request('DELETE', `/hub/themes/${encodeURIComponent(themeId)}`);
+    await client().hub.deleteTheme(themeId);
     if (themesCache) {
         themesCache = themesCache.filter((theme) => theme.id !== themeId);
     }
@@ -243,7 +241,7 @@ function notifyPocketChanged() {
 }
 
 async function postPocketSetIds(setIds) {
-    const data = await client().request('POST', '/hub/me/pocket', { body: { set_ids: setIds } });
+    const data = await client().hub.addPocket(setIds);
     return Array.isArray(data?.set_ids) ? data.set_ids : null;
 }
 
@@ -300,7 +298,7 @@ export function loadPickerSets() {
     if (pocketLoadPromise) return pocketLoadPromise;
     pocketLoadPromise = (async () => {
         try {
-            const data = await client().request('GET', '/hub/me/pocket');
+            const data = await client().hub.getPocket();
             if (pocketUserId !== userId) return [];
             const serverIds = Array.isArray(data?.set_ids)
                 ? data.set_ids.filter((value) => typeof value === 'string')
@@ -365,7 +363,7 @@ function applyRemovePickerSet(userId, setId) {
     queuePocketSave(
         userId,
         async () => {
-            const data = await client().request('DELETE', `/hub/me/pocket/${encodeURIComponent(setId)}`);
+            const data = await client().hub.removePocket(setId);
             return Array.isArray(data?.set_ids) ? data.set_ids : null;
         },
         () => {

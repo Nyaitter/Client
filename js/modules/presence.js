@@ -23,9 +23,9 @@ function notify(userId) {
 
 async function fetchBatch(ids) {
     const client = globalThis.NyaitterClientInstance;
-    if (!client || typeof client.request !== 'function' || ids.length === 0) return;
+    if (!client || typeof client.users?.getPresence !== 'function' || ids.length === 0) return;
     try {
-        const data = await client.request('POST', '/users/presence', { body: { user_ids: ids } });
+        const data = await client.users.getPresence(ids);
         const fetchedAt = Date.now();
         for (const id of ids) {
             const entry = data?.presence?.[String(id)] ?? null;

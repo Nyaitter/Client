@@ -530,11 +530,15 @@ const BLOCK_OL_PATTERN = /^\d{1,3}[.)][ \t]+(.*)$/;
 const BLOCK_HR_PATTERN = /^([-*_])\1{2,}[ \t]*$/;
 const BLOCK_TABLE_SEPARATOR_CELL = /^:?-{2,}:?$/;
 
-function renderBlockInline(text, userCache) {
+function renderBlockInline(text, userCache, allowDecorations = false) {
     if (text === '') return '';
     if (hasCustomEmojiToken(text)) return null;
     const plain = renderPlainInline(text, userCache);
     if (plain !== null) return plain;
+    if (allowDecorations) {
+        const decorated = renderDecoratedInline(text, userCache, true);
+        if (decorated !== null) return decorated;
+    }
     return renderSimpleInlineInner(text, userCache);
 }
 
@@ -571,7 +575,233 @@ function isBlockStart(lines, index) {
         || line.startsWith('> ') || isTableStart(lines, index);
 }
 
-function renderBlockText(text, userCache) {
+// 装飾タグと平文・メンション・ハッシュタグ・URL・ルビ・tip だけから
+// なる本文は、装飾の状態を追いながら区間ごとに組み立てる。
+// 判定に合わないタグや値、太字などの記法が混ざる場合は通常の解釈へ回す。
+const DECO_COLOR_NAMES = new Set([
+    'black', 'silver', 'gray', 'grey', 'white', 'maroon', 'red', 'purple',
+    'fuchsia', 'green', 'lime', 'olive', 'yellow', 'navy', 'blue', 'teal',
+    'aqua', 'orange', 'pink', 'brown', 'magenta', 'cyan',
+]);
+const DECO_FONT_FAMILIES = {
+    serif: 'font-family:&quot;Hiragino Mincho ProN&quot;,&quot;Yu Mincho&quot;,&quot;MS PMincho&quot;,serif',
+    sans: 'font-family:&quot;Hiragino Kaku Gothic ProN&quot;,&quot;Yu Gothic&quot;,&quot;MS PGothic&quot;,sans-serif',
+    mono: 'font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace',
+};
+const DECO_FLAG_NAMES = new Set(['u', 'wave', 'double', 'dot', 'vertical']);
+const DECO_TAG_PATTERN = /\[(\/?)([A-Za-z]+)?(?:=([^\]]*))?\]/y;
+
+function decoColor(value) {
+    const color = value.trim().toLowerCase();
+    return DECO_COLOR_NAMES.has(color) || /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/.test(color)
+        ? color
+        : null;
+}
+
+function decoNumber(value) {
+    const text = value.trim();
+    return /^-?(?:\d+(?:\.\d+)?|\.\d+)$/.test(text) ? Number(text) : null;
+}
+
+function decoClamped(value, min, max) {
+    return Math.round(Math.min(max, Math.max(min, value)) * 1000) / 1000;
+}
+
+function applyDecoTag(state, name, value) {
+    if (DECO_FLAG_NAMES.has(name)) {
+        if (value !== undefined) return false;
+        state[name] = true;
+        return true;
+    }
+    if (value === undefined) return false;
+    if (name === 'color' || name === 'bg' || name === 'shadow' || name === 'glow' || name === 'frame') {
+        const color = decoColor(value);
+        if (color === null) return false;
+        state[name] = color;
+        return true;
+    }
+    if (name === 'font') {
+        const family = DECO_FONT_FAMILIES[value.trim().toLowerCase()];
+        if (!family) return false;
+        state.font = family;
+        return true;
+    }
+    if (name === 'outline') {
+        const parts = value.trim().split(/\s+/);
+        if (parts.length !== 2) return false;
+        const width = decoNumber(parts[0]);
+        const color = decoColor(parts[1]);
+        if (width === null || color === null) return false;
+        state.outline = `${decoClamped(width, 0, 10)}px ${color}`;
+        return true;
+    }
+    if (name === 'z') {
+        const text = value.trim();
+        if (!/^-?\d+$/.test(text)) return false;
+        state.z = Math.min(100, Math.max(-100, Number(text)));
+        return true;
+    }
+    const number = decoNumber(value);
+    if (number === null) return false;
+    if (name === 'size') {
+        const size = decoClamped(number, 0, 10);
+        state.size = size === 1 ? null : size;
+    } else if (name === 'weight') {
+        const weight = Math.min(1000, Math.max(40, Math.round(number * 400)));
+        state.weight = Math.round(number * 1000) / 1000 === 1 ? null : weight;
+    } else if (name === 'leading') {
+        state.leading = decoClamped(number, 0, 4);
+    } else if (name === 'spacing') {
+        const spacing = decoClamped(number, -0.5, 2);
+        state.spacing = spacing === 0 ? null : spacing;
+    } else if (name === 'opacity') {
+        const opacity = decoClamped(number, 0, 1);
+        state.opacity = opacity === 1 ? null : opacity;
+    } else if (name === 'blur') {
+        const blur = decoClamped(number, 0, 30);
+        state.blur = blur === 0 ? null : blur;
+    } else {
+        return false;
+    }
+    return true;
+}
+
+function decoStyle(state) {
+    const declarations = [];
+    if (state.color) declarations.push(`color:${state.color}`);
+    if (state.size != null) declarations.push(`font-size:${state.size}em`);
+    if (state.weight != null) declarations.push(`font-weight:${state.weight}`);
+    if (state.font) declarations.push(state.font);
+    if (state.leading != null) declarations.push(`line-height:${state.leading}`);
+    if (state.spacing != null) declarations.push(`letter-spacing:${state.spacing}em`);
+    if (state.opacity != null) declarations.push(`opacity:${state.opacity}`);
+    if (state.bg) declarations.push(`background-color:${state.bg}`);
+    if (state.blur != null) declarations.push(`filter:blur(${state.blur}px)`);
+    const shadows = [];
+    if (state.shadow) shadows.push(`0.08em 0.08em 0.15em ${state.shadow}`);
+    if (state.glow) shadows.push(`0 0 0.35em ${state.glow}`, `0 0 0.7em ${state.glow}`);
+    if (shadows.length) declarations.push(`text-shadow:${shadows.join(',')}`);
+    if (state.outline) declarations.push(`-webkit-text-stroke:${state.outline}`);
+    if (state.dot) declarations.push('text-emphasis:filled dot');
+    if (state.u || state.wave || state.double) {
+        declarations.push('text-decoration-line:underline');
+        if (state.wave) declarations.push('text-decoration-style:wavy');
+        else if (state.double) declarations.push('text-decoration-style:double');
+    }
+    if (state.frame) {
+        declarations.push(`border:2px solid ${state.frame}`, 'border-radius:6px', 'padding:0.05em 0.3em');
+    }
+    if (state.z != null) declarations.push('position:relative', `z-index:${state.z}`);
+    if (state.vertical) declarations.push('display:inline-block', 'writing-mode:vertical-rl');
+    return declarations.join(';');
+}
+
+function renderDecoSegment(segment, userCache) {
+    if (segment === '') return '';
+    if (/[\x00-\x09\x0b-\x1f\x7f*~`^\\]/.test(segment)
+        || segment.includes('==') || segment.includes('++') || segment.includes('||')
+        || /&(?:#\d+|#[xX][0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]*);/.test(segment)
+        || hasCustomEmojiToken(segment) || HUB_EMOJI_HEAD_PATTERN.test(segment)) return null;
+    if (!/@|#[^\s#]|https?:\/\//i.test(segment)) return escapePlainText(segment);
+    if (segment.includes('<') && segment.includes('://')) return null;
+    const plain = renderPlainInline(segment, userCache);
+    if (plain !== null) return plain;
+    return renderSimpleInlineInner(segment, userCache);
+}
+
+function renderDecoratedInline(text, userCache, requireClosed = false) {
+    if (!text.includes('[') || /[\r\t\uE000\uE001]/.test(text)
+        || text.startsWith('\n') || text.endsWith('\n') || /\n[ \t]*\n/.test(text)
+        || hasCustomEmojiToken(text) || HUB_EMOJI_HEAD_PATTERN.test(text)) return null;
+    const lines = text.split('\n');
+    for (let index = 0; index < lines.length; index++) {
+        if (lines[index].trim() === '' || isBlockStart(lines, index)) return null;
+    }
+    const state = {};
+    const parts = [];
+    let style = '';
+    let styleDirty = true;
+    let opens = 0;
+    let rubyTipCount = 0;
+    let sawDeco = false;
+    const styled = (html) => {
+        if (styleDirty) {
+            style = decoStyle(state);
+            styleDirty = false;
+        }
+        return style ? `<span class="nyarkdown-decoration" style="${style}">${html}</span>` : html;
+    };
+    const emitSegment = (segment) => {
+        const html = renderDecoSegment(segment, userCache);
+        if (html === null) return false;
+        if (html !== '') parts.push(styled(html));
+        return true;
+    };
+    let cursor = 0;
+    while (cursor < text.length) {
+        const index = text.indexOf('[', cursor);
+        if (index === -1) break;
+        if (!emitSegment(text.slice(cursor, index))) return null;
+        DECO_TAG_PATTERN.lastIndex = index;
+        const match = DECO_TAG_PATTERN.exec(text);
+        if (!match) return null;
+        const [, slash, rawName, value] = match;
+        let name = rawName ? rawName.toLowerCase() : null;
+        if (name === 'underline') name = 'u';
+        const after = index + match[0].length;
+        if (slash) {
+            if (value !== undefined) return null;
+            if (name === null) {
+                for (const key of Object.keys(state)) delete state[key];
+            } else if (DECO_FLAG_NAMES.has(name)
+                || ['color', 'size', 'weight', 'font', 'leading', 'spacing', 'opacity',
+                    'bg', 'blur', 'shadow', 'glow', 'outline', 'frame', 'z'].includes(name)) {
+                delete state[name];
+            } else {
+                return null;
+            }
+            styleDirty = true;
+            cursor = after;
+            continue;
+        }
+        if (name === 'ruby' || name === 'tip') {
+            if (value === undefined || value.trim() === '' || value.includes('\n')) return null;
+            const closeIndex = text.indexOf('[', after);
+            if (closeIndex === -1) return null;
+            const inner = text.slice(after, closeIndex);
+            if (inner === '' || inner.includes('\n')) return null;
+            const closePattern = new RegExp(`\\[\\/(?:${name})?\\]`, 'iy');
+            closePattern.lastIndex = closeIndex;
+            const close = closePattern.exec(text);
+            if (!close) return null;
+            if (name === 'ruby' && /@|#[^\s#]|https?:\/\//i.test(inner)) return null;
+            const innerHtml = renderDecoSegment(inner, userCache);
+            if (innerHtml === null) return null;
+            const label = escapePlainText(value);
+            parts.push(name === 'ruby'
+                ? `<ruby class="markdown-ruby">${styled(innerHtml)}<rp contenteditable="false">(</rp><rt class="markdown-rt" contenteditable="false">${label}</rt><rp contenteditable="false">)</rp></ruby>`
+                : `<span class="markdown-tip" tabindex="0">${styled(innerHtml)}<span class="markdown-tip-bubble" contenteditable="false">${label}</span></span>`);
+            rubyTipCount++;
+            if (rubyTipCount > 24) return null;
+            sawDeco = true;
+            cursor = closeIndex + close[0].length;
+            continue;
+        }
+        if (name === null || !applyDecoTag(state, name, value)) return null;
+        opens++;
+        if (opens > 24) return null;
+        sawDeco = true;
+        styleDirty = true;
+        cursor = after;
+    }
+    if (!emitSegment(text.slice(cursor))) return null;
+    if (!sawDeco || parts.length === 0) return null;
+    // ブロック要素の中では、閉じていない装飾が次の要素へ続くため除く。
+    if (requireClosed && decoStyle(state) !== '') return null;
+    return parts.join('');
+}
+
+function renderBlockText(text, userCache, allowDecorations = false) {
     if (text.includes('\r') || text.includes('\uE000') || text.includes('\uE001')) return null;
     const lines = text.split('\n');
     const parts = [];
@@ -587,7 +817,7 @@ function renderBlockText(text, userCache) {
         }
         const heading = BLOCK_HEADING_PATTERN.exec(line);
         if (heading && heading[2].trim() !== '') {
-            const inner = renderBlockInline(heading[2], userCache);
+            const inner = renderBlockInline(heading[2], userCache, allowDecorations);
             if (inner === null) return null;
             parts.push(`<h${heading[1].length}>${inner}</h${heading[1].length}>`);
             structural = true;
@@ -609,7 +839,7 @@ function renderBlockText(text, userCache) {
                 const item = pattern.exec(lines[index]);
                 if (!item || item[1] === '') break;
                 if (/^\[[ xX]\](?:[ \t]|$)/.test(item[1])) return null;
-                const inner = renderBlockInline(item[1], userCache);
+                const inner = renderBlockInline(item[1], userCache, allowDecorations);
                 if (inner === null) return null;
                 items.push(`<li>${inner}</li>`);
                 index++;
@@ -624,7 +854,7 @@ function renderBlockText(text, userCache) {
             while (index < lines.length && lines[index].startsWith('> ')) {
                 const content = lines[index].slice(2);
                 if (content.startsWith('[!')) return null;
-                const inner = renderBlockInline(content, userCache);
+                const inner = renderBlockInline(content, userCache, allowDecorations);
                 if (inner === null) return null;
                 quoted.push(inner);
                 index++;
@@ -639,7 +869,7 @@ function renderBlockText(text, userCache) {
             const style = (column) => aligns[column] ? ` style="text-align:${aligns[column]}"` : '';
             const header = [];
             for (let column = 0; column < headerCells.length; column++) {
-                const inner = renderBlockInline(headerCells[column], userCache);
+                const inner = renderBlockInline(headerCells[column], userCache, allowDecorations);
                 if (inner === null) return null;
                 header.push(`<th${style(column)}>${inner}</th>`);
             }
@@ -651,7 +881,7 @@ function renderBlockText(text, userCache) {
                 const cells = splitTableRow(rowLine);
                 const row = [];
                 for (let column = 0; column < headerCells.length; column++) {
-                    const inner = renderBlockInline(cells[column] ?? '', userCache);
+                    const inner = renderBlockInline(cells[column] ?? '', userCache, allowDecorations);
                     if (inner === null) return null;
                     row.push(`<td${style(column)}>${inner}</td>`);
                 }
@@ -662,32 +892,56 @@ function renderBlockText(text, userCache) {
             structural = true;
             continue;
         }
+        if (/^```[^`\r\n]*$/.test(line)) {
+            const fence = renderFenceBlock(lines, index);
+            if (fence === null) return null;
+            parts.push(fence.html);
+            structural = true;
+            index = fence.nextIndex;
+            continue;
+        }
         const paragraph = [line];
         index++;
-        while (index < lines.length && lines[index].trim() !== '' && !isBlockStart(lines, index)) {
+        while (index < lines.length && lines[index].trim() !== '' && !isBlockStart(lines, index)
+            && !/^```[^`\r\n]*$/.test(lines[index])) {
             paragraph.push(lines[index]);
             index++;
         }
-        const inner = renderBlockInline(paragraph.join('\n'), userCache);
+        const inner = renderBlockInline(paragraph.join('\n'), userCache, allowDecorations);
         if (inner === null) return null;
         parts.push(`<p>${inner}</p>`);
     }
     return structural ? parts.join('') : null;
 }
 
-// コードブロックと平文の段落だけからなる本文は、フェンスの範囲を
-// そのまま組み立てる。言語指定が無いものは中身から推定する。
-// 空行を含むフェンスや、見出し・リスト等の構造を含む本文は
-// 従来の解釈へ回す。
+// コードブロックはフェンスの範囲をそのまま組み立てる。
+// 言語指定が無いものは中身から推定する。
+// 閉じフェンスが無いものは従来の解釈へ回す。
 function codeLanguageName(info, code) {
     const token = info.trim().split(/\s+/)[0] || '';
     const normalized = token.replace(/^\.+/, '').toLowerCase();
-    if (normalized === 'md' || normalized === 'markdown') return null;
     if (!normalized) return detectCodeLanguage(code).name;
     return normalizeCodeLanguage(info).name;
 }
 
-function renderFencedText(text, userCache) {
+function renderFenceBlock(lines, index) {
+    const open = /^```([^`\r\n]*)$/.exec(lines[index]);
+    let close = index + 1;
+    while (close < lines.length && !/^```\s*$/.test(lines[close])) close++;
+    if (close >= lines.length) return null;
+    const code = lines.slice(index + 1, close).join('\n');
+    if (hasCustomEmojiToken(code)) return null;
+    const name = codeLanguageName(open[1], code);
+    if (/&(?:#\d+|#[xX][0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]+);/.test(code)) return null;
+    const label = escapeHTML(t('common.copy'));
+    const html = '<div class="markdown-code-block"><div class="markdown-code-header" contenteditable="false">'
+        + `<span class="markdown-code-language">${escapeHTML(name)}</span>`
+        + `<button type="button" class="markdown-code-copy" aria-label="${label}" title="${label}">${ICONS.copy}</button></div>`
+        + `<pre><code>${code.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;')}</code></pre></div>`;
+    return { html, nextIndex: close + 1 };
+}
+
+function renderFencedText(text, userCache, allowDecorations = false) {
     if (!text.includes('```') || text.includes('\r')
         || text.includes('\uE000') || text.includes('\uE001')
         || hasCustomEmojiToken(text)) return null;
@@ -702,27 +956,12 @@ function renderFencedText(text, userCache) {
             index++;
             continue;
         }
-        const open = /^```([^`\r\n]*)$/.exec(line);
-        if (open) {
-            let close = index + 1;
-            while (close < lines.length && !/^```\s*$/.test(lines[close])) {
-                if (lines[close].trim() === '' || isBlockStart(lines, close)) return null;
-                close++;
-            }
-            if (close >= lines.length) return null;
-            const code = lines.slice(index + 1, close).join('\n');
-            const name = codeLanguageName(open[1], code);
-            if (name === null) return null;
-            if (/&(?:#\d+|#[xX][0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]+);/.test(code)) return null;
-            const label = escapeHTML(t('common.copy'));
-            parts.push(
-                '<div class="markdown-code-block"><div class="markdown-code-header" contenteditable="false">'
-                + `<span class="markdown-code-language">${escapeHTML(name)}</span>`
-                + `<button type="button" class="markdown-code-copy" aria-label="${label}" title="${label}">${ICONS.copy}</button></div>`
-                + `<pre><code>${code.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;')}</code></pre></div>`,
-            );
+        if (/^```[^`\r\n]*$/.test(line)) {
+            const fence = renderFenceBlock(lines, index);
+            if (fence === null) return null;
+            parts.push(fence.html);
             fenced = true;
-            index = close + 1;
+            index = fence.nextIndex;
             continue;
         }
         if (isBlockStart(lines, index)) return null;
@@ -733,7 +972,7 @@ function renderFencedText(text, userCache) {
             paragraph.push(lines[index]);
             index++;
         }
-        const inner = renderBlockInline(paragraph.join('\n'), userCache);
+        const inner = renderBlockInline(paragraph.join('\n'), userCache, allowDecorations);
         if (inner === null) return null;
         parts.push(`<p>${inner}</p>`);
     }
@@ -752,15 +991,20 @@ export function renderNyarkDown(text, userCache = new Map(), options = {}) {
     if (options.allowMarkdown && !options.editorSyntax && typeof text === 'string') {
         const plain = renderPlainText(text, userCache);
         if (plain !== null) return plain;
-        const fenced = renderFencedText(text, userCache);
+        const allowDecorations = Boolean(options.allowContentDecorations);
+        const fenced = renderFencedText(text, userCache, allowDecorations);
         if (fenced !== null) {
             const replaced = replaceHubEmojiTokens(fenced);
             ensureSvgEmoji(replaced);
             return replaced;
         }
+        if (allowDecorations) {
+            const decorated = renderDecoratedInline(text, userCache);
+            if (decorated !== null) return `<p>${decorated}</p>`;
+        }
         const simple = renderSimpleInline(text, userCache);
         if (simple !== null) return simple;
-        const block = renderBlockText(text, userCache);
+        const block = renderBlockText(text, userCache, allowDecorations);
         if (block !== null) return block;
     }
     const html = renderer.renderNyarkDown(text, { ...options, userCache });

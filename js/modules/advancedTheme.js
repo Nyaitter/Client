@@ -214,9 +214,7 @@ async function listStorageFiles() {
     const files = [];
     let offset = 0;
     for (;;) {
-        const data = await client().request('GET', '/uploads/storage', {
-            query: { limit: 1000, offset },
-        });
+        const data = await client().uploads.getStorage({ limit: 1000, offset });
         const payload = data?.data || data || {};
         const page = Array.isArray(payload.files) ? payload.files : [];
         files.push(...page);

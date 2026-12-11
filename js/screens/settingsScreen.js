@@ -2133,9 +2133,7 @@ export async function showSettingsScreen(
     };
 
     const STORAGE_PAGE_SIZE = 100;
-    const fetchStoragePage = (offset) => globalThis.NyaitterClientInstance.request('GET', '/uploads/storage', {
-        query: { limit: STORAGE_PAGE_SIZE, offset },
-    });
+    const fetchStoragePage = (offset) => globalThis.NyaitterClientInstance.uploads.getStorage({ limit: STORAGE_PAGE_SIZE, offset });
 
     const loadUserStorage = async () => {
         const summary = document.getElementById('settings-storage-summary');

@@ -369,33 +369,10 @@ export async function openLoginApprovalModal(approvalRequest) {
     modal.classList.remove('hidden');
 }
 
-async function postAuthApiJson(path, payload) {
-    const response = await fetch(globalThis.NyaitterClientConfig.apiUrl(`/server/auth${path}`), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        cache: 'no-store',
-        body: JSON.stringify(payload),
-    });
-    const data = await response.json().catch(() => ({}));
-    return { response, data };
-}
-
-async function getAuthApiJson(path) {
-    const response = await fetch(globalThis.NyaitterClientConfig.apiUrl(`/server/auth${path}`), {
-        method: 'GET',
-        credentials: 'include',
-        cache: 'no-store',
-    });
-    const data = await response.json().catch(() => ({}));
-    return { response, data };
-}
-
 export async function lookupDeviceLoginRequest(code) {
-    const { response, data } = await getAuthApiJson(`/device/requests/lookup?code=${encodeURIComponent(code)}`);
-    if (!response.ok || data.error) {
-        throw new Error(data.error || t('settings.device_login.not_found'));
-    }
+    const data = await globalThis.NyaitterClientInstance.auth.lookupDeviceLoginRequest(code).catch((error) => {
+        throw new Error(error?.message || t('settings.device_login.not_found'));
+    });
     const request = data.request;
     if (!request?.id) {
         throw new Error(t('settings.device_login.not_found'));
@@ -433,13 +410,7 @@ export async function openDeviceLoginApprovalModal(requestData) {
     const decide = async (action) => {
         showLoading(true);
         try {
-            const { response, data } = await postAuthApiJson(
-                `/device/requests/${encodeURIComponent(requestData.id)}/decision`,
-                { decision: action },
-            );
-            if (!response.ok || data.error) {
-                throw new Error(data.error || t('auth.process_failed'));
-            }
+            await globalThis.NyaitterClientInstance.auth.decideDeviceLoginRequest(requestData.id, action);
             closeModal();
         } catch (error) {
             await showAppAlert(error?.message || t('auth.process_failed'));
