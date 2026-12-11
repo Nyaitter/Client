@@ -909,11 +909,10 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
     pointer-events: none;
 }
 
-.post-menu-btn .post-icon {
+.post-menu-btn::before {
     display: block;
     width: 18px;
     height: 18px;
-    pointer-events: none;
 }
 
 .dm-message-menu-btn:focus-visible {

@@ -249,15 +249,45 @@ export function getEmoji(str) {
     return html;
 }
 
-// 記法のきっかけになる文字を含まない本文は、段落としてそのまま出せる。
-// 空行と行頭の箇条書き・区切り線だけは段落の形が変わるため除く。
-const PLAIN_TEXT_PATTERN = /^[^\x00-\x09\x0b-\x1f\x7f*_~`[\]{}<>|\\#@^&]+$/;
-const PLAIN_TEXT_BLOCK_PATTERN = /(^|\n)(?:[-+] |\d{1,3}[.)] |---)|\n[ \t]*\n|==|\+\+|https?:\/\//i;
+// 記法として解釈されない本文は、段落としてそのまま出せる。
+// 対になる記号や行頭の記法、リンクやタグになる形は除く。
+const PLAIN_TEXT_PATTERN = /^[^\x00-\x09\x0b-\x1f\x7f@]+$/;
+const PLAIN_TEXT_SIMPLE_PATTERN = /^[^\x00-\x09\x0b-\x1f\x7f*_~`[\]{}<>|\\#@^&]+$/;
+const PLAIN_TEXT_SIMPLE_BLOCK_PATTERN = /(^|\n)(?:[-+] |\d{1,3}[.)] )|\n[ \t]*\n|(^|\n)---[ ]*($|\n)|==[^=]+==|\+\+[^+]+\+\+|https?:\/\//i;
+const PLAIN_TEXT_MARKUP_PATTERN = new RegExp([
+    '\\n[ \\t]*\\n',
+    '(^|\\n)(?:[-+*] |\\d{1,3}[.)] |#{1,6}[ \\t]|> )',
+    '(^|\\n)(?:---+|\\*\\*\\*+|___+)[ ]*($|\\n)',
+    '(^|\\n)\\s*\\|?[\\s:|-]*---[\\s:|-]*($|\\n)',
+    '#[^\\s#]',
+    '_[A-Za-z0-9_-]{1,40}:',
+    '&(?:#|[a-zA-Z][a-zA-Z0-9]+|[a-zA-Z][a-zA-Z0-9]*;)',
+    '\\\\[!-/:-@\\[-`{-~]',
+    '\\*[^*]+\\*',
+    '~[^~]+~',
+    '\\^[^^]+\\^',
+    '`[^`]+`',
+    '==[^=]+==',
+    '\\+\\+[^+]+\\+\\+',
+    '\\|\\|[^|]+\\|\\|',
+    'https?:\\/\\/',
+].join('|'), 'i');
 
 function renderPlainText(text) {
     if (!text || text.trim() === '' || text.startsWith('\n') || text.endsWith('\n')) return null;
-    if (!PLAIN_TEXT_PATTERN.test(text) || PLAIN_TEXT_BLOCK_PATTERN.test(text)) return null;
-    return `<p>${text.replaceAll('"', '&quot;').replaceAll('\n', '<br>')}</p>`;
+    if (PLAIN_TEXT_SIMPLE_PATTERN.test(text)) {
+        if (PLAIN_TEXT_SIMPLE_BLOCK_PATTERN.test(text)) return null;
+        return `<p>${text.replaceAll('"', '&quot;').replaceAll('\n', '<br>')}</p>`;
+    }
+    if (!PLAIN_TEXT_PATTERN.test(text) || PLAIN_TEXT_MARKUP_PATTERN.test(text)) return null;
+    if (text.includes('[') && text.includes(']')) return null;
+    const escaped = text
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll('\n', '<br>');
+    return `<p>${escaped}</p>`;
 }
 
 /**
