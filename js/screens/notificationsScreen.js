@@ -124,14 +124,15 @@ export async function showNotificationsScreen(showScreenFn = null) {
         contentDiv.appendChild(trigger);
 
         const appendNotifications = (notifications) => {
+            const fragment = document.createDocumentFragment();
             notifications.forEach((notification) => {
                 const notificationId = String(notification.id);
                 if (renderedNotificationIds.has(notificationId)) return;
                 renderedNotificationIds.add(notificationId);
 
-                const noticeEl = createNotificationElement(notification);
-                contentDiv.insertBefore(noticeEl, trigger);
+                fragment.appendChild(createNotificationElement(notification));
             });
+            contentDiv.insertBefore(fragment, trigger);
         };
 
         let preloadNotificationsPromise = null;

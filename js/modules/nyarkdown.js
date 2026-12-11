@@ -575,9 +575,9 @@ function isBlockStart(lines, index) {
         || line.startsWith('> ') || isTableStart(lines, index);
 }
 
-// 装飾タグと平文・メンション・ハッシュタグ・URL・ルビ・tip だけから
-// なる本文は、装飾の状態を追いながら区間ごとに組み立てる。
-// 判定に合わないタグや値、太字などの記法が混ざる場合は通常の解釈へ回す。
+// 装飾タグと平文・メンション・ハッシュタグ・URL・ルビ・tip と
+// 単純なインライン記法だけからなる本文は、装飾の状態を追いながら
+// 区間ごとに組み立てる。判定に合わない形は通常の解釈へ回す。
 const DECO_COLOR_NAMES = new Set([
     'black', 'silver', 'gray', 'grey', 'white', 'maroon', 'red', 'purple',
     'fuchsia', 'green', 'lime', 'olive', 'yellow', 'navy', 'blue', 'teal',
@@ -589,7 +589,15 @@ const DECO_FONT_FAMILIES = {
     mono: 'font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace',
 };
 const DECO_FLAG_NAMES = new Set(['u', 'wave', 'double', 'dot', 'vertical']);
+const DECO_ORIGINS = new Set([
+    'center', 'left', 'right', 'top', 'bottom',
+    'left-top', 'left-bottom', 'right-top', 'right-bottom',
+]);
+const DECO_FLIPS = new Set(['x', 'y', 'xy', 'none']);
+const DECO_SHAPES = new Set(['none', 'circle', 'round']);
 const DECO_TAG_PATTERN = /\[(\/?)([A-Za-z]+)?(?:=([^\]]*))?\]/y;
+// 移動量の単位は、区間に全角文字を含むかどうかで変わる。
+const DECO_WIDE_PATTERN = /[\u1100-\u115f\u2329\u232a\u2e80-\u303e\u3041-\u33ff\u3400-\u4dbf\u4e00-\u9fff\ua000-\ua4c6\ua960-\ua97c\uac00-\ud7a3\uf900-\ufaff\ufe10-\ufe19\ufe30-\ufe52\ufe54-\ufe66\ufe68-\ufe6b\uff00-\uff60\uffe0-\uffe6\u{16fe0}-\u{16fe4}\u{17000}-\u{1884f}\u{18b00}-\u{18cd5}\u{1b000}-\u{1b152}\u{1b164}-\u{1b167}\u{1b170}-\u{1b2fb}\u{1f004}\u{1f0cf}\u{1f18e}\u{1f191}-\u{1f19a}\u{1f200}-\u{1f202}\u{1f210}-\u{1f23b}\u{1f240}-\u{1f248}\u{1f250}-\u{1f251}\u{1f260}-\u{1f265}\u{1f300}-\u{1f320}\u{1f32d}-\u{1f335}\u{1f337}-\u{1f37c}\u{1f37e}-\u{1f393}\u{1f3a0}-\u{1f3ca}\u{1f3cf}-\u{1f3d3}\u{1f3e0}-\u{1f3f0}\u{1f3f4}\u{1f3f8}-\u{1f43e}\u{1f440}\u{1f442}-\u{1f4fc}\u{1f4ff}-\u{1f53d}\u{1f54b}-\u{1f54e}\u{1f550}-\u{1f567}\u{1f57a}\u{1f595}-\u{1f596}\u{1f5a4}\u{1f5fb}-\u{1f64f}\u{1f680}-\u{1f6c5}\u{1f6cc}\u{1f6d0}-\u{1f6d2}\u{1f6d5}-\u{1f6d7}\u{1f6dc}-\u{1f6df}\u{1f6eb}-\u{1f6ec}\u{1f6f4}-\u{1f6fc}\u{1f7e0}-\u{1f7eb}\u{1f7f0}\u{1f900}-\u{1faff}\u{20000}-\u{2a6df}\u{2a700}-\u{2b73f}\u{2b740}-\u{2b81f}\u{2b820}-\u{2ceaf}\u{2ceb0}-\u{2ebe0}\u{2ebf0}-\u{2f73f}\u{2f800}-\u{2fa1f}\u{30000}-\u{3134f}\u{31350}-\u{323af}]/u;
 
 function decoColor(value) {
     const color = value.trim().toLowerCase();
@@ -600,7 +608,9 @@ function decoColor(value) {
 
 function decoNumber(value) {
     const text = value.trim();
-    return /^-?(?:\d+(?:\.\d+)?|\.\d+)$/.test(text) ? Number(text) : null;
+    if (!/^-?(?:\d+(?:\.\d+)?|\.\d+)$/.test(text)) return null;
+    const rounded = Math.round(Number(text) * 1000) / 1000;
+    return Object.is(rounded, -0) ? 0 : rounded;
 }
 
 function decoClamped(value, min, max) {
@@ -614,10 +624,27 @@ function applyDecoTag(state, name, value) {
         return true;
     }
     if (value === undefined) return false;
-    if (name === 'color' || name === 'bg' || name === 'shadow' || name === 'glow' || name === 'frame') {
+    if (name === 'color' || name === 'bg' || name === 'shadow' || name === 'glow'
+        || name === 'frame' || name === 'highlight') {
         const color = decoColor(value);
         if (color === null) return false;
         state[name] = color;
+        return true;
+    }
+    if (name === 'grad') {
+        const parts = value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+        if (parts.length !== 2) return false;
+        const from = decoColor(parts[0]);
+        const to = decoColor(parts[1]);
+        if (from === null || to === null) return false;
+        state.grad = [from, to];
+        return true;
+    }
+    if (name === 'origin' || name === 'flip' || name === 'shape') {
+        const text = value.trim().toLowerCase();
+        const allowed = name === 'origin' ? DECO_ORIGINS : name === 'flip' ? DECO_FLIPS : DECO_SHAPES;
+        if (!allowed.has(text)) return false;
+        state[name] = text;
         return true;
     }
     if (name === 'font') {
@@ -658,15 +685,31 @@ function applyDecoTag(state, name, value) {
         const opacity = decoClamped(number, 0, 1);
         state.opacity = opacity === 1 ? null : opacity;
     } else if (name === 'blur') {
+        if (number < 0) return false;
         const blur = decoClamped(number, 0, 30);
         state.blur = blur === 0 ? null : blur;
+    } else if (name === 'rotate' || name === 'skew') {
+        state[name] = number === 0 ? null : number;
+    } else if (name === 'x' || name === 'y') {
+        const offset = decoClamped(number, -30, 30);
+        state[name] = offset === 0 ? null : offset;
+    } else if (name === 'scale') {
+        if (number <= 0) return false;
+        const scale = Math.min(number, 5);
+        state.scale = scale === 1 ? null : scale;
+    } else if (name === 'width') {
+        const width = decoClamped(number, -5, 5);
+        state.width = width === 1 ? null : width;
+    } else if (name === 'blink') {
+        if (number <= 0) return false;
+        state.blink = Math.max(number, 0.5);
     } else {
         return false;
     }
     return true;
 }
 
-function decoStyle(state) {
+function decoStyle(state, wide = false) {
     const declarations = [];
     if (state.color) declarations.push(`color:${state.color}`);
     if (state.size != null) declarations.push(`font-size:${state.size}em`);
@@ -676,6 +719,13 @@ function decoStyle(state) {
     if (state.spacing != null) declarations.push(`letter-spacing:${state.spacing}em`);
     if (state.opacity != null) declarations.push(`opacity:${state.opacity}`);
     if (state.bg) declarations.push(`background-color:${state.bg}`);
+    if (state.highlight) declarations.push(`background-color:${state.highlight}`);
+    if (state.grad) {
+        declarations.push(
+            `background-image:linear-gradient(90deg,${state.grad[0]},${state.grad[1]})`,
+            '-webkit-background-clip:text', 'background-clip:text', 'color:transparent',
+        );
+    }
     if (state.blur != null) declarations.push(`filter:blur(${state.blur}px)`);
     const shadows = [];
     if (state.shadow) shadows.push(`0.08em 0.08em 0.15em ${state.shadow}`);
@@ -691,23 +741,122 @@ function decoStyle(state) {
     if (state.frame) {
         declarations.push(`border:2px solid ${state.frame}`, 'border-radius:6px', 'padding:0.05em 0.3em');
     }
+    if (state.shape === 'circle') declarations.push('clip-path:circle(50%)');
+    else if (state.shape === 'round') declarations.push('border-radius:6px');
     if (state.z != null) declarations.push('position:relative', `z-index:${state.z}`);
+    if (state.blink != null) declarations.push(`animation:nyarkdown-blink ${state.blink}s linear infinite`);
     if (state.vertical) declarations.push('display:inline-block', 'writing-mode:vertical-rl');
+    const transforms = [];
+    if (state.x != null || state.y != null || state.rotate != null) {
+        transforms.push(
+            `translate(${state.x ?? 0}${wide ? 'em' : 'ch'},${-(state.y ?? 0)}em) rotate(${state.rotate ?? 0}deg)`,
+        );
+    }
+    if (state.skew != null) transforms.push(`skewX(${state.skew}deg)`);
+    const scaleX = (state.scale ?? 1) * (state.width ?? 1)
+        * (state.flip === 'x' || state.flip === 'xy' ? -1 : 1);
+    const scaleY = (state.scale ?? 1) * (state.flip === 'y' || state.flip === 'xy' ? -1 : 1);
+    if (scaleX !== 1 || scaleY !== 1) transforms.push(`scale(${scaleX},${scaleY})`);
+    if (transforms.length) {
+        if (!state.vertical) declarations.push('display:inline-block');
+        declarations.push(`transform:${transforms.join(' ')}`);
+        declarations.push(`transform-origin:${(state.origin || 'center').replace('-', ' ')}`);
+    }
     return declarations.join(';');
 }
 
-function renderDecoSegment(segment, userCache) {
-    if (segment === '') return '';
-    if (/[\x00-\x09\x0b-\x1f\x7f*~`^\\]/.test(segment)
-        || segment.includes('==') || segment.includes('++') || segment.includes('||')
-        || /&(?:#\d+|#[xX][0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]*);/.test(segment)
-        || hasCustomEmojiToken(segment) || HUB_EMOJI_HEAD_PATTERN.test(segment)) return null;
-    if (!/@|#[^\s#]|https?:\/\//i.test(segment)) return escapePlainText(segment);
-    if (segment.includes('<') && segment.includes('://')) return null;
-    const plain = renderPlainInline(segment, userCache);
+function renderDecoPlainRun(run, userCache) {
+    if (run === '') return '';
+    if (/[\x00-\x09\x0b-\x1f\x7f*~`^\\]/.test(run)
+        || run.includes('==') || run.includes('++') || run.includes('||')
+        || /&(?:#\d+|#[xX][0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]*);/.test(run)
+        || hasCustomEmojiToken(run) || HUB_EMOJI_HEAD_PATTERN.test(run)) return null;
+    if (!/@|#[^\s#]|https?:\/\//i.test(run)) return escapePlainText(run);
+    if (run.includes('<') && run.includes('://')) return null;
+    const plain = renderPlainInline(run, userCache);
     if (plain !== null) return plain;
-    return renderSimpleInlineInner(segment, userCache);
+    return renderSimpleInlineInner(run, userCache);
 }
+
+const DECO_INLINE_CANDIDATE_PATTERN = /\*|~|`|\^|==|\+\+|\|\|/g;
+
+// 装飾の区間は、平文の部分と太字などの部分に分けて組み立てる。
+// 装飾は各部分の文字へ付き、コードには付かない。
+function renderDecoSegment(segment, userCache, wrap, plainOnly = false) {
+    if (segment === '') return '';
+    if (plainOnly || (!/[*~`^]/.test(segment)
+        && !segment.includes('==') && !segment.includes('++') && !segment.includes('||'))) {
+        const html = renderDecoPlainRun(segment, userCache);
+        return html === null ? null : wrap(html, segment);
+    }
+    const parts = [];
+    let runStart = 0;
+    DECO_INLINE_CANDIDATE_PATTERN.lastIndex = 0;
+    let candidate;
+    while ((candidate = DECO_INLINE_CANDIDATE_PATTERN.exec(segment)) !== null) {
+        const index = candidate.index;
+        const char = segment[index];
+        let kind = null;
+        let match = null;
+        for (const [candidateKind, pattern] of INLINE_TOKEN_PATTERNS[char]) {
+            pattern.lastIndex = index;
+            match = pattern.exec(segment);
+            if (match) {
+                kind = candidateKind;
+                break;
+            }
+        }
+        if (!match) return null;
+        const before = segment[index - 1];
+        const after = segment[index + match[0].length];
+        if (before === char || after === char) return null;
+        const run = segment.slice(runStart, index);
+        const runHtml = renderDecoPlainRun(run, userCache);
+        if (runHtml === null) return null;
+        if (runHtml !== '') parts.push(wrap(runHtml, run));
+        if (kind === 'code') {
+            if (/&(?:#\d+|#[xX][0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]*);/.test(match[0])
+                || hasCustomEmojiToken(match[0])) return null;
+            parts.push(`<code>${escapePlainText(match[0].slice(1, -1))}</code>`);
+        } else {
+            const innerHtml = renderDecoPlainRun(match[1], userCache);
+            if (innerHtml === null) return null;
+            const wrapped = wrap(innerHtml, match[1]);
+            if (kind === 'strong') parts.push(`<strong>${wrapped}</strong>`);
+            else if (kind === 'em') parts.push(`<em>${wrapped}</em>`);
+            else if (kind === 'del') parts.push(`<del>${wrapped}</del>`);
+            else if (kind === 'sub') parts.push(`<sub>${wrapped}</sub>`);
+            else if (kind === 'mark') parts.push(`<mark class="markdown-mark">${wrapped}</mark>`);
+            else if (kind === 'ins') parts.push(`<ins>${wrapped}</ins>`);
+            else if (kind === 'sup') parts.push(`<sup>${wrapped}</sup>`);
+            else {
+                const label = escapePlainText(t('nyarkdown.spoiler_label'));
+                parts.push(`<span class="markdown-spoiler" role="button" tabindex="0" aria-expanded="false" aria-label="${label}"><span class="markdown-spoiler-content" aria-hidden="true">${wrapped}</span></span>`);
+            }
+        }
+        runStart = index + match[0].length;
+        DECO_INLINE_CANDIDATE_PATTERN.lastIndex = runStart;
+    }
+    const run = segment.slice(runStart);
+    const runHtml = renderDecoPlainRun(run, userCache);
+    if (runHtml === null) return null;
+    if (runHtml !== '') parts.push(wrap(runHtml, run));
+    return parts.join('');
+}
+
+const DECO_KNOWN_NAMES = new Set([
+    'color', 'size', 'rotate', 'x', 'y', 'ruby', 'tip', 'opacity', 'scale',
+    'blur', 'spacing', 'bg', 'origin', 'z', 'flip', 'shape', 'shadow',
+    'blink', 'weight', 'width', 'outline', 'leading', 'font', 'dot',
+    'grad', 'wave', 'double', 'glow', 'skew', 'vertical', 'frame',
+    'highlight', 'underline', 'u',
+]);
+const DECO_CLOSABLE_NAMES = [
+    'color', 'size', 'weight', 'font', 'leading', 'spacing', 'opacity',
+    'bg', 'blur', 'shadow', 'glow', 'outline', 'frame', 'z',
+    'rotate', 'x', 'y', 'scale', 'skew', 'flip', 'origin', 'grad',
+    'highlight', 'shape', 'blink', 'width',
+];
 
 function renderDecoratedInline(text, userCache, requireClosed = false) {
     if (!text.includes('[') || /[\r\t\uE000\uE001]/.test(text)
@@ -719,22 +868,25 @@ function renderDecoratedInline(text, userCache, requireClosed = false) {
     }
     const state = {};
     const parts = [];
-    let style = '';
-    let styleDirty = true;
+    let styleByWide = {};
     let opens = 0;
     let rubyTipCount = 0;
     let sawDeco = false;
-    const styled = (html) => {
-        if (styleDirty) {
-            style = decoStyle(state);
-            styleDirty = false;
+    const wrap = (html, source) => {
+        if (html === '') return html;
+        const wide = (state.x != null || state.y != null || state.rotate != null)
+            && DECO_WIDE_PATTERN.test(source);
+        let style = styleByWide[wide];
+        if (style === undefined) {
+            style = decoStyle(state, wide);
+            styleByWide[wide] = style;
         }
         return style ? `<span class="nyarkdown-decoration" style="${style}">${html}</span>` : html;
     };
     const emitSegment = (segment) => {
-        const html = renderDecoSegment(segment, userCache);
+        const html = renderDecoSegment(segment, userCache, wrap);
         if (html === null) return false;
-        if (html !== '') parts.push(styled(html));
+        if (html !== '') parts.push(html);
         return true;
     };
     let cursor = 0;
@@ -742,25 +894,41 @@ function renderDecoratedInline(text, userCache, requireClosed = false) {
         const index = text.indexOf('[', cursor);
         if (index === -1) break;
         if (!emitSegment(text.slice(cursor, index))) return null;
+        // リンクの形は装飾タグより先に解釈される。
+        const linkPattern = INLINE_TOKEN_PATTERNS['['][0][1];
+        linkPattern.lastIndex = index;
+        const linkMatch = text.includes('](', index) ? linkPattern.exec(text) : null;
+        if (linkMatch) {
+            const afterLink = text[index + linkMatch[0].length];
+            if (afterLink === '(' || /[A-Za-z0-9]/.test(afterLink || '')
+                || text.includes('](', index + linkMatch[0].length)) return null;
+            const linkHtml = inlineTokenHtml('link', linkMatch, userCache);
+            if (linkHtml === null) return null;
+            parts.push(linkHtml);
+            cursor = index + linkMatch[0].length;
+            continue;
+        }
         DECO_TAG_PATTERN.lastIndex = index;
         const match = DECO_TAG_PATTERN.exec(text);
         if (!match) return null;
         const [, slash, rawName, value] = match;
-        let name = rawName ? rawName.toLowerCase() : null;
+        const lowerName = rawName ? rawName.toLowerCase() : null;
+        let name = lowerName === null ? null
+            : DECO_KNOWN_NAMES.has(lowerName) ? lowerName
+            : resolveBracketTagName(rawName);
+        if (rawName && name === null) return null;
         if (name === 'underline') name = 'u';
         const after = index + match[0].length;
         if (slash) {
             if (value !== undefined) return null;
             if (name === null) {
                 for (const key of Object.keys(state)) delete state[key];
-            } else if (DECO_FLAG_NAMES.has(name)
-                || ['color', 'size', 'weight', 'font', 'leading', 'spacing', 'opacity',
-                    'bg', 'blur', 'shadow', 'glow', 'outline', 'frame', 'z'].includes(name)) {
+            } else if (DECO_FLAG_NAMES.has(name) || DECO_CLOSABLE_NAMES.includes(name)) {
                 delete state[name];
             } else {
                 return null;
             }
-            styleDirty = true;
+            styleByWide = {};
             cursor = after;
             continue;
         }
@@ -775,12 +943,12 @@ function renderDecoratedInline(text, userCache, requireClosed = false) {
             const close = closePattern.exec(text);
             if (!close) return null;
             if (name === 'ruby' && /@|#[^\s#]|https?:\/\//i.test(inner)) return null;
-            const innerHtml = renderDecoSegment(inner, userCache);
+            const innerHtml = renderDecoSegment(inner, userCache, wrap, name === 'ruby');
             if (innerHtml === null) return null;
             const label = escapePlainText(value);
             parts.push(name === 'ruby'
-                ? `<ruby class="markdown-ruby">${styled(innerHtml)}<rp contenteditable="false">(</rp><rt class="markdown-rt" contenteditable="false">${label}</rt><rp contenteditable="false">)</rp></ruby>`
-                : `<span class="markdown-tip" tabindex="0">${styled(innerHtml)}<span class="markdown-tip-bubble" contenteditable="false">${label}</span></span>`);
+                ? `<ruby class="markdown-ruby">${innerHtml}<rp contenteditable="false">(</rp><rt class="markdown-rt" contenteditable="false">${label}</rt><rp contenteditable="false">)</rp></ruby>`
+                : `<span class="markdown-tip" tabindex="0">${innerHtml}<span class="markdown-tip-bubble" contenteditable="false">${label}</span></span>`);
             rubyTipCount++;
             if (rubyTipCount > 24) return null;
             sawDeco = true;
@@ -791,13 +959,15 @@ function renderDecoratedInline(text, userCache, requireClosed = false) {
         opens++;
         if (opens > 24) return null;
         sawDeco = true;
-        styleDirty = true;
+        styleByWide = {};
         cursor = after;
     }
     if (!emitSegment(text.slice(cursor))) return null;
     if (!sawDeco || parts.length === 0) return null;
     // ブロック要素の中では、閉じていない装飾が次の要素へ続くため除く。
-    if (requireClosed && decoStyle(state) !== '') return null;
+    if (requireClosed && Object.values(state).some(
+        (value) => value != null && value !== false && value !== 'none',
+    )) return null;
     return parts.join('');
 }
 
