@@ -15,7 +15,7 @@ import { getCachedUser, getCachedUserByHandleId } from './cache.js';
 import { t } from './i18n.js';
 import { getCachedHubEmojiSets, getHubEmojiImage, requestHubEmojiSets, addHubEmojiResolvedListener } from './hubEmoji.js';
 import { escapeHTML, svgEmojiAttr } from '../utils/helpers.js';
-import { detectCodeLanguage, normalizeCodeLanguage } from './codeLanguage.js';
+import { normalizeCodeLanguage } from './codeLanguage.js';
 
 // ルート直下絶対パス (/emoji/...) ではなく、このモジュール (js/modules/) からの
 // 相対で解決する。プロキシ配下のパス接頭辞を保つ。
@@ -1197,12 +1197,29 @@ function renderBlockText(text, userCache, allowDecorations = false) {
 }
 
 // コードブロックはフェンスの範囲をそのまま組み立てる。
-// 言語指定が無いものは中身から推定する。
+// 言語指定が無いものは中身から推定する。推定の規則は必要な本文が
+// 出てきた時点で読み込み、それまでは通常の解釈で表示する。
 // 閉じフェンスが無いものは従来の解釈へ回す。
+let detectCodeLanguage = null;
+let detectCodeLanguageLoading = false;
+
 function codeLanguageName(info, code) {
     const token = info.trim().split(/\s+/)[0] || '';
     const normalized = token.replace(/^\.+/, '').toLowerCase();
-    if (!normalized) return detectCodeLanguage(code).name;
+    if (!normalized) {
+        if (!detectCodeLanguage) {
+            if (!detectCodeLanguageLoading) {
+                detectCodeLanguageLoading = true;
+                import('./codeLanguageDetect.js').then((module) => {
+                    detectCodeLanguage = module.detectCodeLanguage;
+                }).catch(() => {
+                    detectCodeLanguageLoading = false;
+                });
+            }
+            return null;
+        }
+        return detectCodeLanguage(code).name;
+    }
     return normalizeCodeLanguage(info).name;
 }
 
@@ -1214,6 +1231,7 @@ function renderFenceBlock(lines, index) {
     const code = lines.slice(index + 1, close).join('\n');
     if (hasCustomEmojiToken(code)) return null;
     const name = codeLanguageName(open[1], code);
+    if (name === null) return null;
     if (/&(?:#\d+|#[xX][0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]+);/.test(code)) return null;
     const label = escapeHTML(t('common.copy'));
     const html = '<div class="markdown-code-block"><div class="markdown-code-header" contenteditable="false">'
@@ -1304,6 +1322,96 @@ function loadSpecialRenderer() {
     });
 }
 
+// アタッチメント要素は段落を区切るブロックとして出る。本文の残りが
+// 段落だけなら、要素の前後を分けて組み立てられる。リストや見出しの
+// 中の要素は行の内側に出るため、通常の解釈へ回す。
+const ATTACH_TOKEN_PATTERN = /\[attach=([^\s\]]+)\]/g;
+const EMPTY_LINE_HTML = '<p class="markdown-empty-line"><br></p>';
+
+function renderAttachSegment(segment, userCache, allowDecorations) {
+    const plain = renderPlainText(segment, userCache);
+    if (plain !== null) return plain;
+    if (allowDecorations) {
+        const blockStyle = {};
+        const decorated = renderDecoratedInline(segment, userCache, false, blockStyle);
+        if (decorated !== null) return `<p${blockStyleAttr(blockStyle)}>${decorated}</p>`;
+    }
+    const simple = renderSimpleInline(segment, userCache);
+    if (simple !== null) return simple;
+    return renderBlockText(segment, userCache, allowDecorations);
+}
+
+function renderAttachText(text, userCache, allowDecorations, renderAttachment) {
+    if (text.includes('\\') || text.includes('\r')
+        || text.includes('\uE000') || text.includes('\uE001')
+        || text.includes('```')
+        || text.includes('[align=') || text.includes('[indent=')) return null;
+    const ids = [];
+    const segments = [];
+    let lastIndex = 0;
+    for (const match of text.matchAll(ATTACH_TOKEN_PATTERN)) {
+        ids.push(match[1]);
+        segments.push(text.slice(lastIndex, match.index));
+        lastIndex = match.index + match[0].length;
+    }
+    if (ids.length === 0) return null;
+    segments.push(text.slice(lastIndex));
+    if (text.includes('`')) {
+        // コードの中の要素は文字として出る。コードの外にある分だけ扱う。
+        const withoutCode = text.replace(/`[^`\n]+`/g, '');
+        if (withoutCode.includes('`')
+            || (withoutCode.match(ATTACH_TOKEN_PATTERN) || []).length !== ids.length) return null;
+    }
+    const lines = text.split('\n');
+    for (let index = 0; index < lines.length; index++) {
+        const line = lines[index];
+        if (isBlockStart(lines, index) || /^(?: {4}|\t)/.test(line)
+            || /^=+[ \t]*$/.test(line)) return null;
+    }
+    const rendered = [];
+    for (let index = 0; index < segments.length; index++) {
+        const segment = segments[index];
+        const opens = segment.split('[').length - 1;
+        if (opens !== segment.split(']').length - 1) return null;
+        const closings = segment.split('[/').length - 1;
+        if (closings > (segment.match(/\[[A-Za-z][^\]]*\]/g) || []).length) return null;
+        // 閉じていない装飾は要素の先まで効くため、区間内で閉じた分だけ扱う。
+        let decoOpens = 0;
+        let decoCloses = 0;
+        for (const tag of segment.matchAll(/\[(\/?)([A-Za-z]+)(?:=[^\]]*)?\]/g)) {
+            if (!resolveBracketTagName(tag[2])) continue;
+            if (tag[1]) decoCloses++;
+            else decoOpens++;
+        }
+        if (decoOpens !== decoCloses) return null;
+        if ((segment.split('||').length - 1) % 2 !== 0) return null;
+        if (!/[^ \t\n]/.test(segment)) {
+            const newlines = segment.split('\n').length - 1;
+            const edge = index === 0 || index === segments.length - 1;
+            rendered.push(EMPTY_LINE_HTML.repeat(edge ? newlines : Math.max(0, newlines - 1)));
+            continue;
+        }
+        if (segment.trim() === '') return null;
+        // 空白だけの行は空行とは違う出方をするため、通常の解釈へ回す。
+        if (segment.split('\n').some((line) => line !== '' && line.trim() === '')) return null;
+        // 要素に接する改行は段落の区切りとして消費される。
+        let core = segment;
+        if (index > 0 && core.startsWith('\n')) core = core.slice(1);
+        if (index < segments.length - 1 && core.endsWith('\n')) core = core.slice(0, -1);
+        const coreLines = core.split('\n');
+        if (isBlockStart(coreLines, 0) || /^(?: {4}|\t)/.test(coreLines[0])) return null;
+        const html = renderAttachSegment(core, userCache, allowDecorations);
+        if (html === null) return null;
+        rendered.push(html);
+    }
+    const parts = [rendered[0]];
+    for (let index = 0; index < ids.length; index++) {
+        parts.push(renderAttachment(ids[index]) ?? '');
+        parts.push(rendered[index + 1]);
+    }
+    return parts.join('');
+}
+
 const EDITOR_EMOJI_PATTERN = /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE00}-\u{FE0F}\u{200D}]/u;
 const EDITOR_EMOJI_SHORTCODE_PATTERN = /:[a-zA-Z0-9_+]+:/;
 
@@ -1340,6 +1448,10 @@ export function renderNyarkDown(text, userCache = new Map(), options = {}) {
                 ensureSvgEmoji(replaced);
                 return replaced;
             }
+        }
+        if (text.includes('[attach=') && typeof options.renderAttachment === 'function') {
+            const attached = renderAttachText(text, userCache, allowDecorations, options.renderAttachment);
+            if (attached !== null) return attached;
         }
         const plain = renderPlainText(text, userCache);
         if (plain !== null) return plain;
