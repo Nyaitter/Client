@@ -19,8 +19,12 @@ import {
     showAppAlert,
     showAppConfirm,
     showLoading,
+    showLoginGuidance,
     showToast,
 } from '../utils/helpers.js';
+
+const markNotificationsReadForPost = async (...args) =>
+    (await import('./notifications.js')).markNotificationsReadForPost(...args);
 
 let D = {};
 
@@ -1148,4 +1152,195 @@ export function openCommunityNoteModal(postId, post, postBody) {
             showLoading(false);
         }
     });
+}
+
+function applyOptimisticPostToggle(button, postId, { activeClass, accountField }) {
+    const countSpan = button.closest('.post-action')?.querySelector('.post-action-count') ?? null;
+    const originalCount = D.getActionCount(countSpan);
+    const wasActive = button.classList.contains(activeClass);
+    const isActive = !wasActive;
+    const currentUser = getCurrentUser();
+    const originalIds = Array.isArray(currentUser?.[accountField])
+        ? [...currentUser[accountField]]
+        : [];
+    const nextIds = new Set(originalIds.map(Number));
+    if (isActive) nextIds.add(Number(postId));
+    else nextIds.delete(Number(postId));
+
+    button.classList.toggle(activeClass, isActive);
+    if (countSpan && Number.isFinite(originalCount)) {
+        D.setActionCountAnimated(countSpan, originalCount + (isActive ? 1 : -1));
+    }
+    if (currentUser) currentUser[accountField] = [...nextIds];
+
+    return {
+        isActive,
+        restore() {
+            button.classList.toggle(activeClass, wasActive);
+            if (countSpan && Number.isFinite(originalCount)) {
+                D.setActionCountAnimated(countSpan, originalCount);
+            }
+            if (currentUser) currentUser[accountField] = originalIds;
+        },
+        applyServerState(serverIsActive, serverIds, serverCount) {
+            button.classList.toggle(activeClass, Boolean(serverIsActive));
+            if (countSpan && Number.isFinite(Number(serverCount))) {
+                D.setActionCountAnimated(countSpan, serverCount);
+            }
+            if (currentUser && Array.isArray(serverIds)) currentUser[accountField] = serverIds;
+        },
+    };
+}
+
+export async function handleLike(button, postId) {
+    if (!getCurrentUser()) return void showLoginGuidance();
+    if (button.disabled) return;
+    const optimistic = applyOptimisticPostToggle(button, postId, {
+        activeClass: 'liked',
+        accountField: 'like',
+    });
+    button.disabled = true;
+
+    // 楽観的にキャッシュのいいね状態とカウントを更新
+    updateCachedPost(postId, (p) => {
+        p.liked_by_me = optimistic.isActive;
+        p.liked = optimistic.isActive;
+        const currentCount = Number(p.like_count ?? p.likes) || 0;
+        const newCount = Math.max(0, currentCount + (optimistic.isActive ? 1 : -1));
+        p.like_count = newCount;
+        p.likes = newCount;
+    });
+
+    try {
+        const data = await globalThis.NyaitterClientInstance.posts.like(postId);
+
+        optimistic.applyServerState(data.liked, data.updated_likes, data.count);
+        // サーバー確定値でキャッシュを更新
+        updateCachedPost(postId, (p) => {
+            p.liked_by_me = Boolean(data.liked);
+            p.liked = Boolean(data.liked);
+            p.like_count = Number(data.count) || 0;
+            p.likes = Number(data.count) || 0;
+        });
+        // いいね一覧は所属自体が変わるため、ページキャッシュは丸ごと捨てる
+        invalidateProfileTabPageCache(getCurrentUser()?.id, 'likes');
+        invalidateTimelinePageCache();
+        void markNotificationsReadForPost(postId);
+    } catch (e) {
+        optimistic.restore();
+        // 失敗時は元に戻す
+        updateCachedPost(postId, (p) => {
+            p.liked_by_me = !optimistic.isActive;
+            p.liked = !optimistic.isActive;
+            const currentCount = Number(p.like_count ?? p.likes) || 0;
+            const restoredCount = Math.max(0, currentCount + (!optimistic.isActive ? 1 : -1));
+            p.like_count = restoredCount;
+            p.likes = restoredCount;
+        });
+        console.error('いいね更新エラー:', e);
+        showAppAlert(t('post.like_failed'));
+    } finally {
+        button.disabled = false;
+    }
+}
+
+export async function handleStar(button, postId) {
+    if (!getCurrentUser()) return void showLoginGuidance();
+    if (button.disabled) return;
+    const optimistic = applyOptimisticPostToggle(button, postId, {
+        activeClass: 'starred',
+        accountField: 'star',
+    });
+    button.disabled = true;
+
+    // 楽観的にキャッシュのお気に入り状態とカウントを更新
+    updateCachedPost(postId, (p) => {
+        p.starred_by_me = optimistic.isActive;
+        p.starred = optimistic.isActive;
+        const currentCount = Number(p.star_count ?? p.stars) || 0;
+        const newCount = Math.max(0, currentCount + (optimistic.isActive ? 1 : -1));
+        p.star_count = newCount;
+        p.stars = newCount;
+    });
+
+    try {
+        const data = await globalThis.NyaitterClientInstance.posts.star(postId);
+
+        optimistic.applyServerState(data.starred, data.updated_stars, data.count);
+        // サーバー確定値でキャッシュを更新
+        updateCachedPost(postId, (p) => {
+            p.starred_by_me = Boolean(data.starred);
+            p.starred = Boolean(data.starred);
+            p.star_count = Number(data.count) || 0;
+            p.stars = Number(data.count) || 0;
+        });
+        // スター一覧は所属自体が変わるため、ページキャッシュは丸ごと捨てる
+        invalidateProfileTabPageCache(getCurrentUser()?.id, 'stars');
+        invalidateTimelinePageCache();
+        void markNotificationsReadForPost(postId);
+    } catch (e) {
+        optimistic.restore();
+        // 失敗時は元に戻す
+        updateCachedPost(postId, (p) => {
+            p.starred_by_me = !optimistic.isActive;
+            p.starred = !optimistic.isActive;
+            const currentCount = Number(p.star_count ?? p.stars) || 0;
+            const restoredCount = Math.max(0, currentCount + (!optimistic.isActive ? 1 : -1));
+            p.star_count = restoredCount;
+            p.stars = restoredCount;
+        });
+        console.error('お気に入り更新エラー:', e);
+        showAppAlert(t('post.star_failed'));
+    } finally {
+        button.disabled = false;
+    }
+}
+
+export async function handleFollowToggle(targetUserId, button, isLock = false) {
+    if (!getCurrentUser()) return void showLoginGuidance();
+    if (button.disabled) return;
+
+    const currentUser = getCurrentUser();
+    const originalFollows = Array.isArray(currentUser.follow) ? [...currentUser.follow] : [];
+    const wasFollowing = button.classList.contains('follow-button-following');
+    const optimisticFollowing = !wasFollowing;
+    const followerCountSpan = document.querySelector('#follower-count strong');
+    const originalFollowerCount = Number.parseInt(followerCountSpan?.textContent, 10);
+
+    button.disabled = true;
+    D.updateFollowButtonState(button, optimisticFollowing, isLock);
+
+    const nextFollows = new Set(originalFollows.map(Number));
+    if (optimisticFollowing) nextFollows.add(Number(targetUserId));
+    else nextFollows.delete(Number(targetUserId));
+    currentUser.follow = [...nextFollows];
+
+    if (followerCountSpan && Number.isFinite(originalFollowerCount)) {
+        followerCountSpan.textContent = String(Math.max(0, originalFollowerCount + (optimisticFollowing ? 1 : -1)));
+    }
+
+    try {
+        const data = await globalThis.NyaitterClientInstance.users.follow(targetUserId);
+
+        const serverFollowing = Boolean(data?.following);
+        D.updateFollowButtonState(button, serverFollowing, isLock);
+        if (Array.isArray(data?.updated_follows)) {
+            currentUser.follow = data.updated_follows;
+        }
+        if (followerCountSpan && Number.isFinite(Number(data?.follower_count))) {
+            followerCountSpan.textContent = String(data.follower_count);
+        }
+        invalidateTimelinePageCache();
+        invalidateUserProfilePageCaches(targetUserId);
+    } catch (e) {
+        D.updateFollowButtonState(button, wasFollowing, isLock);
+        currentUser.follow = originalFollows;
+        if (followerCountSpan && Number.isFinite(originalFollowerCount)) {
+            followerCountSpan.textContent = String(originalFollowerCount);
+        }
+        console.error('フォロー切り替えエラー:', e);
+        showAppAlert(t('post.follow_update_failed'));
+    } finally {
+        button.disabled = false;
+    }
 }

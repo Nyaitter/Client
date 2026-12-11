@@ -45,7 +45,8 @@ import {
     uploadDmAttachments,
     ensureDmConversationKey,
 } from '../modules/dm.js';
-import { filterBlockedPosts, deleteFilesViaEdgeFunction } from '../modules/posts.js';
+import { filterBlockedPosts } from '../modules/posts.js';
+import { deleteFilesViaEdgeFunction } from '../modules/uploads.js';
 import { getEmoji } from '../modules/format.js';
 import { attachMarkdownContentEditor, getMarkdownEditorValue, setMarkdownEditorValue, setupMarkdownEditorPreviewButton } from '../modules/editor.js';
 import { updateNavAndSidebars } from '../modules/sidebar.js';

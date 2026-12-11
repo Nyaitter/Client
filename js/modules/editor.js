@@ -1,11 +1,46 @@
 import { t } from './i18n.js';
 import { getCurrentUser } from '../state.js';
 import { customEmojiPromise, renderNyarkDown } from './nyarkdown.js';
-import { detectCodeLanguage, isLikelyCode } from './codeLanguageDetect.js';
 import { getCachedUser, getCachedUserByHandleId } from './cache.js';
 import { applyServerInputLimits, scheduleNextFrame, showToast } from '../utils/helpers.js';
 import { ICONS } from '../icons.js';
 import { createAttachElementRegex, resolveBracketTagName, resolveStandaloneTagName } from './nyarkdown.js';
+
+// コードの言語推定は、コードらしい貼り付けが出てきた時点で読み込む。
+let codeLanguageDetectModule = null;
+let codeLanguageDetectPromise = null;
+function loadCodeLanguageDetect() {
+    if (!codeLanguageDetectPromise) {
+        codeLanguageDetectPromise = import('./codeLanguageDetect.js').then(
+            (module) => {
+                codeLanguageDetectModule = module;
+                return module;
+            },
+            (error) => {
+                codeLanguageDetectPromise = null;
+                throw error;
+            },
+        );
+    }
+    return codeLanguageDetectPromise;
+}
+
+// 言語推定が要る貼り付けだけを先に絞る。1行の通常文は推定なしで通常の貼り付けになる。
+function couldBePastedCode(text) {
+    const trimmed = String(text || '').trim();
+    if (!trimmed) return false;
+    if (/^```/.test(trimmed) || /^#!/.test(trimmed) || /^<\?php/.test(trimmed)) return true;
+    if (!trimmed.includes('\n')) {
+        if (!/^[{[]/.test(trimmed)) return false;
+        try {
+            JSON.parse(trimmed);
+            return true;
+        } catch (_) {
+            return false;
+        }
+    }
+    return true;
+}
 
 let nyaitterImeReadyPromise = null;
 let nyaitterIme = null;
@@ -3023,10 +3058,22 @@ export function attachMarkdownContentEditor(editor) {
                 const text = clipboardData?.getData('text/plain');
                 if (typeof text === 'string' && text) {
                     event.preventDefault();
-                    if (isLikelyCode(text)) {
-                        insertPastedCodeBlock(editor, text);
-                    } else {
+                    if (!couldBePastedCode(text)) {
                         insertMarkdownEditorText(editor, text);
+                    } else if (codeLanguageDetectModule) {
+                        if (codeLanguageDetectModule.isLikelyCode(text)) {
+                            insertPastedCodeBlock(editor, text);
+                        } else {
+                            insertMarkdownEditorText(editor, text);
+                        }
+                    } else {
+                        void loadCodeLanguageDetect().then(
+                            (module) => {
+                                if (module.isLikelyCode(text)) insertPastedCodeBlock(editor, text);
+                                else insertMarkdownEditorText(editor, text);
+                            },
+                            () => insertMarkdownEditorText(editor, text),
+                        );
                     }
                 }
             });
@@ -3344,9 +3391,20 @@ function handleMarkdownEditorPaste(editor, event) {
         || (clipboardData?.files?.length || 0) > 0;
     if (hasFiles) return;
     const text = clipboardData?.getData('text/plain');
-    if (typeof text === 'string' && text && isLikelyCode(text)) {
+    if (typeof text === 'string' && text && couldBePastedCode(text)) {
+        if (codeLanguageDetectModule && !codeLanguageDetectModule.isLikelyCode(text)) return;
         event.preventDefault();
-        insertPastedCodeBlock(editor, text);
+        if (codeLanguageDetectModule) {
+            insertPastedCodeBlock(editor, text);
+        } else {
+            void loadCodeLanguageDetect().then(
+                (module) => {
+                    if (module.isLikelyCode(text)) insertPastedCodeBlock(editor, text);
+                    else insertMarkdownEditorText(editor, text);
+                },
+                () => insertMarkdownEditorText(editor, text),
+            );
+        }
     }
 }
 
@@ -3358,7 +3416,14 @@ export function insertPastedCodeBlock(editor, text) {
         insertMarkdownEditorText(editor, pasted);
         return;
     }
-    const language = detectCodeLanguage(pasted);
+    if (!codeLanguageDetectModule) {
+        void loadCodeLanguageDetect().then(
+            () => insertPastedCodeBlock(editor, text),
+            () => insertMarkdownEditorText(editor, pasted),
+        );
+        return;
+    }
+    const language = codeLanguageDetectModule.detectCodeLanguage(pasted);
     const code = pasted.replace(/^\n+/, '').replace(/\n+$/, '');
     const fence = language.id === 'text' ? '' : language.id;
     const block = `\`\`\`${fence}\n${code}\n\`\`\``;
@@ -4640,8 +4705,6 @@ function commitTableColumnDrag(g) {
     g.editor.dispatchEvent(new Event('input', { bubbles: true }));
     autoResizeMarkdownEditor(g.editor);
 }
-
-
 
 export function toggleMarkdownSpoiler(editor) {
     if (!(editor instanceof HTMLElement)) return;
