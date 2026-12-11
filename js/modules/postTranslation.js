@@ -1,5 +1,5 @@
 import { t, getLanguage } from './i18n.js';
-import { languageDisplayName, sameLanguage, translateText } from './translate.js';
+import { languageDisplayName, sameLanguage, translateText } from './translateText.js';
 import { renderNyarkDown } from './nyarkdown.js';
 
 let D = {};

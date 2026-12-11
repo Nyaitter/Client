@@ -18,6 +18,7 @@ import {
     finalizePostSizes,
     filterBlockedPosts,
     ensureMentionedUsersCached,
+    preloadPostAttachments,
 } from './posts.js';
 import { getSavedScrollTargetY, scrollWindowTo } from './scroll.js';
 import { createViewportObserver } from '../utils/viewport.js';
@@ -238,6 +239,8 @@ function insertRenderedPosts(trigger, posts, state) {
 }
 
 export async function loadPostsWithPagination(container, type, options = {}) {
+    // 添付の表示はページ取得と並行して読み込む。
+    preloadPostAttachments();
     await globalThis.NyaitterClientConfig?.ready;
     options = bindPaginationOptionsToRoute(options);
     const pageSize = getPostsPerPage();

@@ -1,5 +1,6 @@
 import { getLanguage, t } from './i18n.js';
-import { autoTranslateEnabled, languageDisplayName, sameLanguage, translateText, whenVisible } from './translate.js';
+import { autoTranslateEnabled, whenVisible } from './translate.js';
+import { languageDisplayName, sameLanguage, translateText } from './translateText.js';
 import { DOM } from '../dom.js';
 import { ICONS } from '../icons.js';
 export async function fetchDmRoomPage(dmId, { limit = 30, before = null, markRead = false } = {}) {

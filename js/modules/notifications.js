@@ -1,6 +1,7 @@
 import { t, getLanguage } from './i18n.js';
 import { ICONS } from '../icons.js';
-import { autoTranslateEnabled, languageDisplayName, sameLanguage, translateText, whenVisible } from './translate.js';
+import { autoTranslateEnabled, whenVisible } from './translate.js';
+import { languageDisplayName, sameLanguage, translateText } from './translateText.js';
 
 import { getCurrentUser } from '../state.js';
 import { formatPostTimestamp, showAppAlert } from '../utils/helpers.js';
