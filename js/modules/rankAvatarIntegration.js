@@ -5,6 +5,7 @@ import { getRankAppearance, RANK_TYPES } from './rankAvatar.js';
 import { subscribePresence, getPresenceSnapshot } from './presence.js';
 
 const SELECTOR = 'img[data-rank-avatar]';
+const RANK_ATTRIBUTES = RANK_TYPES.map(type => `data-rank-${type}`);
 const PORTAL = '.rank-avatar-layer';
 const records = new Map();
 const users = new Map();
@@ -34,10 +35,20 @@ function publicRankSource(user) {
     return cached && Object.hasOwn(cached, 'display_ranks') ? cached : null;
 }
 
+// 表示ランクは差し替えで更新されるため、元のオブジェクトを鍵に
+// 変換結果を控え、アイコンごとに作り直さない。
+const ranksCache = new WeakMap();
+const EMPTY_RANKS = Object.freeze({});
+
 function ranksOf(source) {
     const value = source?.display_ranks;
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
-    return Object.fromEntries(RANK_TYPES.filter(type => getRankAppearance(type, value[type])).map(type => [type, value[type]]));
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return EMPTY_RANKS;
+    let ranks = ranksCache.get(value);
+    if (!ranks) {
+        ranks = Object.fromEntries(RANK_TYPES.filter(type => getRankAppearance(type, value[type])).map(type => [type, value[type]]));
+        ranksCache.set(value, ranks);
+    }
+    return ranks;
 }
 
 function publicRanks(user) {
@@ -311,9 +322,9 @@ function writeRanks(image, ranks, resolved = true) {
         image.setAttribute('data-rank-avatar', status);
         changed = true;
     }
-    for (const type of RANK_TYPES) {
-        const value = ranks[type];
-        const attribute = `data-rank-${type}`;
+    for (let index = 0; index < RANK_TYPES.length; index++) {
+        const value = ranks[RANK_TYPES[index]];
+        const attribute = RANK_ATTRIBUTES[index];
         const current = image.getAttribute(attribute);
         if (value === undefined) {
             if (current !== null) {

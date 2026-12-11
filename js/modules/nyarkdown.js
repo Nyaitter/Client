@@ -340,11 +340,11 @@ function hasCustomEmojiToken(text) {
     return false;
 }
 
-function renderPlainText(text, userCache) {
+function renderPlainInline(text, userCache) {
     if (!text || text.trim() === '' || text.startsWith('\n') || text.endsWith('\n')) return null;
     if (PLAIN_TEXT_SIMPLE_PATTERN.test(text)) {
         if (PLAIN_TEXT_SIMPLE_BLOCK_PATTERN.test(text)) return null;
-        return `<p>${text.replaceAll('"', '&quot;').replaceAll('\n', '<br>')}</p>`;
+        return text.replaceAll('"', '&quot;').replaceAll('\n', '<br>');
     }
     if (!PLAIN_TEXT_PATTERN.test(text) || PLAIN_TEXT_MARKUP_PATTERN.test(text)) return null;
     if (text.includes('"') && (text.includes('@') || (text.includes('[') && text.includes(']')))) return null;
@@ -354,7 +354,12 @@ function renderPlainText(text, userCache) {
         && hasCustomEmojiToken(text)) return null;
     if (!plainBracketsOk(text)) return null;
     if (text.includes('@') && !plainMentionsOk(text, userCache)) return null;
-    return `<p>${escapePlainText(text)}</p>`;
+    return escapePlainText(text);
+}
+
+function renderPlainText(text, userCache) {
+    const inner = renderPlainInline(text, userCache);
+    return inner === null ? null : `<p>${inner}</p>`;
 }
 
 // 単純な形のインライン記法だけを含む本文は、記法の部分を置き換えて
@@ -436,7 +441,7 @@ function inlineTokenHtml(kind, match, userCache) {
 
 const INLINE_CANDIDATE_PATTERN = /@|\*|~|==|\+\+|\|\||\^|`|\[|#|https?:\/\//g;
 
-function renderSimpleInline(text, userCache) {
+function renderSimpleInlineInner(text, userCache) {
     if (text.includes('\uE000') || text.includes('\uE001')) return null;
     if (text.includes('"') || hasCustomEmojiToken(text)) return null;
     if (/(^|\n)[ \t]+($|\n)/.test(text)) return null;
@@ -505,9 +510,168 @@ function renderSimpleInline(text, userCache) {
     }
     if (tokens.length === 0) return null;
     parts.push(text.slice(segmentStart));
-    const plain = renderPlainText(parts.join(''), userCache);
+    const plain = renderPlainInline(parts.join(''), userCache);
     if (plain === null) return null;
     return plain.replace(/\uE000(\d+)\uE001/g, (whole, tokenIndex) => tokens[Number(tokenIndex)]);
+}
+
+function renderSimpleInline(text, userCache) {
+    const inner = renderSimpleInlineInner(text, userCache);
+    return inner === null ? null : `<p>${inner}</p>`;
+}
+
+// 見出し・リスト・引用・表・区切り・段落の区切りだけからなる本文は、
+// 行単位で分けて各部分を平文・単純インラインと同じ判定で組み立てる。
+// 判定に合わない部分があれば本文全体を通常の解釈へ回す。
+const BLOCK_HEADING_PATTERN = /^(#{1,6})[ \t]+(.*)$/;
+const BLOCK_UL_PATTERN = /^[-+*][ \t]+(.*)$/;
+const BLOCK_OL_PATTERN = /^\d{1,3}[.)][ \t]+(.*)$/;
+const BLOCK_HR_PATTERN = /^([-*_])\1{2,}[ \t]*$/;
+const BLOCK_TABLE_SEPARATOR_CELL = /^:?-{2,}:?$/;
+
+function renderBlockInline(text, userCache) {
+    if (text === '') return '';
+    if (hasCustomEmojiToken(text)) return null;
+    const plain = renderPlainInline(text, userCache);
+    if (plain !== null) return plain;
+    return renderSimpleInlineInner(text, userCache);
+}
+
+function splitTableRow(line) {
+    let row = line;
+    if (row.startsWith('|')) row = row.slice(1);
+    if (row.endsWith('|')) row = row.slice(0, -1);
+    return row.split('|').map((cell) => cell.trim());
+}
+
+function tableSeparatorAligns(line) {
+    if (!line.includes('|') || line !== line.trim() || line.includes('\\')) return null;
+    const cells = splitTableRow(line);
+    const aligns = [];
+    for (const cell of cells) {
+        if (!BLOCK_TABLE_SEPARATOR_CELL.test(cell)) return null;
+        aligns.push(cell.startsWith(':') && cell.endsWith(':') ? 'center'
+            : cell.endsWith(':') ? 'right'
+            : cell.startsWith(':') ? 'left' : null);
+    }
+    return aligns;
+}
+
+function isTableStart(lines, index) {
+    const line = lines[index];
+    return line.includes('|') && line === line.trim() && !line.includes('\\')
+        && index + 1 < lines.length && tableSeparatorAligns(lines[index + 1]) !== null;
+}
+
+function isBlockStart(lines, index) {
+    const line = lines[index];
+    return BLOCK_HEADING_PATTERN.test(line) || BLOCK_HR_PATTERN.test(line)
+        || BLOCK_UL_PATTERN.test(line) || BLOCK_OL_PATTERN.test(line)
+        || line.startsWith('> ') || isTableStart(lines, index);
+}
+
+function renderBlockText(text, userCache) {
+    if (text.includes('\r') || text.includes('\uE000') || text.includes('\uE001')) return null;
+    const lines = text.split('\n');
+    const parts = [];
+    let structural = false;
+    let index = 0;
+    while (index < lines.length) {
+        const line = lines[index];
+        if (line.trim() === '') {
+            parts.push('<p class="markdown-empty-line"><br></p>');
+            structural = true;
+            index++;
+            continue;
+        }
+        const heading = BLOCK_HEADING_PATTERN.exec(line);
+        if (heading && heading[2].trim() !== '') {
+            const inner = renderBlockInline(heading[2], userCache);
+            if (inner === null) return null;
+            parts.push(`<h${heading[1].length}>${inner}</h${heading[1].length}>`);
+            structural = true;
+            index++;
+            continue;
+        }
+        if (BLOCK_HR_PATTERN.test(line)) {
+            parts.push('<hr class="markdown-hr">');
+            structural = true;
+            index++;
+            continue;
+        }
+        const ul = BLOCK_UL_PATTERN.exec(line);
+        const ol = ul ? null : BLOCK_OL_PATTERN.exec(line);
+        if ((ul || ol) && (ul || ol)[1] !== '') {
+            const pattern = ul ? BLOCK_UL_PATTERN : BLOCK_OL_PATTERN;
+            const items = [];
+            while (index < lines.length) {
+                const item = pattern.exec(lines[index]);
+                if (!item || item[1] === '') break;
+                if (/^\[[ xX]\](?:[ \t]|$)/.test(item[1])) return null;
+                const inner = renderBlockInline(item[1], userCache);
+                if (inner === null) return null;
+                items.push(`<li>${inner}</li>`);
+                index++;
+            }
+            const tag = ul ? 'ul' : 'ol';
+            parts.push(`<${tag}>${items.join('')}</${tag}>`);
+            structural = true;
+            continue;
+        }
+        if (line.startsWith('> ')) {
+            const quoted = [];
+            while (index < lines.length && lines[index].startsWith('> ')) {
+                const content = lines[index].slice(2);
+                if (content.startsWith('[!')) return null;
+                const inner = renderBlockInline(content, userCache);
+                if (inner === null) return null;
+                quoted.push(inner);
+                index++;
+            }
+            parts.push(`<blockquote>${quoted.join('<br>')}</blockquote>`);
+            structural = true;
+            continue;
+        }
+        if (isTableStart(lines, index)) {
+            const headerCells = splitTableRow(line);
+            const aligns = tableSeparatorAligns(lines[index + 1]);
+            const style = (column) => aligns[column] ? ` style="text-align:${aligns[column]}"` : '';
+            const header = [];
+            for (let column = 0; column < headerCells.length; column++) {
+                const inner = renderBlockInline(headerCells[column], userCache);
+                if (inner === null) return null;
+                header.push(`<th${style(column)}>${inner}</th>`);
+            }
+            index += 2;
+            const rows = [];
+            while (index < lines.length && lines[index].includes('|')) {
+                const rowLine = lines[index];
+                if (rowLine !== rowLine.trim() || rowLine.includes('\\')) return null;
+                const cells = splitTableRow(rowLine);
+                const row = [];
+                for (let column = 0; column < headerCells.length; column++) {
+                    const inner = renderBlockInline(cells[column] ?? '', userCache);
+                    if (inner === null) return null;
+                    row.push(`<td${style(column)}>${inner}</td>`);
+                }
+                rows.push(`<tr>${row.join('')}</tr>`);
+                index++;
+            }
+            parts.push(`<div class="markdown-table-wrapper"><table class="markdown-table"><thead><tr>${header.join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`);
+            structural = true;
+            continue;
+        }
+        const paragraph = [line];
+        index++;
+        while (index < lines.length && lines[index].trim() !== '' && !isBlockStart(lines, index)) {
+            paragraph.push(lines[index]);
+            index++;
+        }
+        const inner = renderBlockInline(paragraph.join('\n'), userCache);
+        if (inner === null) return null;
+        parts.push(`<p>${inner}</p>`);
+    }
+    return structural ? parts.join('') : null;
 }
 
 /**
@@ -524,6 +688,8 @@ export function renderNyarkDown(text, userCache = new Map(), options = {}) {
         if (plain !== null) return plain;
         const simple = renderSimpleInline(text, userCache);
         if (simple !== null) return simple;
+        const block = renderBlockText(text, userCache);
+        if (block !== null) return block;
     }
     const html = renderer.renderNyarkDown(text, { ...options, userCache });
     const replaced = replaceHubEmojiTokens(html, { editorSyntax: Boolean(options.editorSyntax) });

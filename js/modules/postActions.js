@@ -512,25 +512,6 @@ export async function renderCommunityNoteCard(post, postBody, { immediate = fals
         return;
     }
 
-    let container = null;
-    try {
-        container =
-            (typeof postBody.querySelector === 'function' &&
-                postBody.querySelector('.attachments-container')) ||
-            null;
-    } catch (e) {
-        container = null;
-    }
-    if (!container) {
-        container = document.createElement('div');
-        container.className = 'attachments-container';
-        const nested = typeof postBody.querySelector === 'function'
-            ? postBody.querySelector(':scope > .nested-repost-container')
-            : null;
-        if (nested) postBody.insertBefore(container, nested);
-        else postBody.appendChild(container);
-    }
-
     try {
         // posts レスポンスに集約済みのノートがあれば個別取得しない。
         // force 時 (ノート作成・評価直後の再描画) は最新を取り直す。
@@ -549,6 +530,25 @@ export async function renderCommunityNoteCard(post, postBody, { immediate = fals
         const note =
             notes.find((n) => String(n?.status) === 'public') || notes[0];
         if (!note) return;
+
+        let container = null;
+        try {
+            container =
+                (typeof postBody.querySelector === 'function' &&
+                    postBody.querySelector('.attachments-container')) ||
+                null;
+        } catch (e) {
+            container = null;
+        }
+        if (!container) {
+            container = document.createElement('div');
+            container.className = 'attachments-container';
+            const nested = typeof postBody.querySelector === 'function'
+                ? postBody.querySelector(':scope > .nested-repost-container')
+                : null;
+            if (nested) postBody.insertBefore(container, nested);
+            else postBody.appendChild(container);
+        }
 
         // 既存のノートカードを除去
         container

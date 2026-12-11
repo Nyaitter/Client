@@ -89,9 +89,36 @@
         return apiUrl('/uploads');
     }
 
-    function userFileUrl(key = '') {
+    // エンドポイントの解決結果は設定値が変わらない間控える。
+    // アイコンや添付のURL生成のたびにURLを解釈し直さない。
+    let userFileEndpointCacheKey = null;
+    let userFileEndpointCache = null;
+
+    function resolvedUserFileEndpoint() {
+        const key = [
+            manifestConfig?.user_file_endpoint ?? '',
+            getConfig('user_file_endpoint', null) ?? '',
+            getConfig('api_endpoint') ?? '',
+        ].join('\n');
+        if (userFileEndpointCacheKey === key) return userFileEndpointCache;
         const configuredEndpoint = getUserFileEndpoint();
         const endpoint = normalizeUserFileEndpoint(configuredEndpoint);
+        let resolved = null;
+        if (endpoint) {
+            const suffix = `${endpoint.pathname}${endpoint.search}${endpoint.hash}`;
+            resolved = {
+                basePath: endpoint.pathname.replace(/\/+$/, ''),
+                hrefPrefix: endpoint.href.slice(0, endpoint.href.length - suffix.length),
+                absolute: /^https?:\/\//i.test(configuredEndpoint),
+            };
+        }
+        userFileEndpointCacheKey = key;
+        userFileEndpointCache = resolved;
+        return resolved;
+    }
+
+    function userFileUrl(key = '') {
+        const endpoint = resolvedUserFileEndpoint();
         if (!endpoint) return null;
         const encodedKey = String(key || '')
             .split('/')
@@ -100,13 +127,8 @@
             .join('/');
         if (!encodedKey) return null;
 
-        const basePath = endpoint.pathname.replace(/\/+$/, '');
-        endpoint.pathname = `${basePath}/${encodedKey}`.replace(/\/{2,}/g, '/');
-        endpoint.search = '';
-        endpoint.hash = '';
-
-        if (/^https?:\/\//i.test(configuredEndpoint)) return endpoint.href;
-        return endpoint.pathname;
+        const pathname = `${endpoint.basePath}/${encodedKey}`.replace(/\/{2,}/g, '/');
+        return endpoint.absolute ? `${endpoint.hrefPrefix}${pathname}` : pathname;
     }
 
     function userFileDownloadUrl(key = '') {
@@ -118,11 +140,46 @@
         return apiUrl(`/uploads/download?file_id=${encodeURIComponent(normalizedKey)}`);
     }
 
+    let apiEndpointCacheKey = null;
+    let apiEndpointCache = null;
+
+    function resolvedApiEndpoint() {
+        const configured = getConfig('api_endpoint');
+        const key = String(configured ?? '');
+        if (apiEndpointCacheKey === key) return apiEndpointCache;
+        const endpoint = normalizeEndpoint(configured);
+        const suffix = `${endpoint.pathname}${endpoint.search}${endpoint.hash}`;
+        const hrefPrefix = endpoint.href.slice(0, endpoint.href.length - suffix.length);
+        const resolved = {
+            origin: endpoint.origin,
+            basePath: endpoint.pathname.replace(/\/+$/, ''),
+            hrefPrefix,
+            wsPrefix: hrefPrefix.replace(/^https?:/, endpoint.protocol === 'https:' ? 'wss:' : 'ws:'),
+            absolute: /^https?:\/\//i.test(String(configured || '').trim()),
+        };
+        apiEndpointCacheKey = key;
+        apiEndpointCache = resolved;
+        return resolved;
+    }
+
     function apiUrl(path = '') {
-        const endpoint = normalizeEndpoint(getConfig('api_endpoint'));
-        const request = new URL(String(path || '/'), endpoint.origin);
-        const basePath = endpoint.pathname.replace(/\/+$/, '');
-        let normalizedPath = request.pathname;
+        const endpoint = resolvedApiEndpoint();
+        const rawPath = String(path || '/');
+        let pathname;
+        let search = '';
+        let hash = '';
+        // 通常の絶対パスはURL解釈なしでそのまま使える形だけに限る。
+        if (/^\/(?!\/)[A-Za-z0-9\-._~!$&'()*+,;=:@%\/]*$/.test(rawPath)
+            && !/(?:^|\/)\.\.?\//.test(rawPath) && !/(?:^|\/)\.\.?$/.test(rawPath)) {
+            pathname = rawPath;
+        } else {
+            const request = new URL(rawPath, endpoint.origin);
+            pathname = request.pathname;
+            search = request.search;
+            hash = request.hash;
+        }
+        const basePath = endpoint.basePath;
+        let normalizedPath = pathname;
         for (const prefix of ['/server', basePath]) {
             if (prefix && (normalizedPath === prefix || normalizedPath.startsWith(`${prefix}/`))) {
                 normalizedPath = normalizedPath.slice(prefix.length) || '/';
@@ -131,28 +188,25 @@
         const targetPath = `${basePath}/${normalizedPath.replace(/^\/+/, '')}`.replace(
             /\/{2,}/g,
             '/',
-        );
+        ) || '/';
 
-        endpoint.pathname = targetPath || '/';
-        endpoint.search = request.search;
-        endpoint.hash = request.hash;
-
-        const configured = String(getConfig('api_endpoint') || '').trim();
-        if (/^https?:\/\//i.test(configured)) return endpoint.href;
-        return `${endpoint.pathname}${endpoint.search}${endpoint.hash}`;
+        return endpoint.absolute
+            ? `${endpoint.hrefPrefix}${targetPath}${search}${hash}`
+            : `${targetPath}${search}${hash}`;
     }
 
     function apiWebSocketUrl(path = '/realtime') {
-        const endpoint = normalizeEndpoint(getConfig('api_endpoint'));
-        endpoint.protocol = endpoint.protocol === 'https:' ? 'wss:' : 'ws:';
-        const basePath = endpoint.pathname.replace(/\/+$/, '');
-        endpoint.pathname = `${basePath}/${String(path).replace(/^\/+/, '')}`.replace(
+        const endpoint = resolvedApiEndpoint();
+        const targetPath = `${endpoint.basePath}/${String(path).replace(/^\/+/, '')}`.replace(
             /\/{2,}/g,
             '/',
         );
-        endpoint.search = '';
-        endpoint.hash = '';
-        return endpoint.href;
+        if (/^[A-Za-z0-9\-._~!$&'()*+,;=:@%\/]*$/.test(targetPath)) {
+            return `${endpoint.wsPrefix}${targetPath}`;
+        }
+        const url = new URL(`${endpoint.wsPrefix}/`);
+        url.pathname = targetPath;
+        return url.href;
     }
 
     const clientConfig = {
