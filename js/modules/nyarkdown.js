@@ -343,6 +343,9 @@ function hasCustomEmojiToken(text) {
 
 function renderPlainInline(text, userCache) {
     if (!text || text.trim() === '' || text.startsWith('\n') || text.endsWith('\n')) return null;
+    if ((text[0] === ' ' || text[0] === '\t') && /^[ \t]+\n/.test(text)) return null;
+    const lastChar = text[text.length - 1];
+    if ((lastChar === ' ' || lastChar === '\t') && /\n[ \t]+$/.test(text)) return null;
     if (PLAIN_TEXT_SIMPLE_PATTERN.test(text)) {
         if (PLAIN_TEXT_SIMPLE_BLOCK_PATTERN.test(text)) return null;
         return text.replaceAll('"', '&quot;').replaceAll('\n', '<br>');
@@ -774,8 +777,28 @@ function decoStyle(state, wide = false) {
     return declarations.join(';');
 }
 
+// 数式・図・脚注・対象の置き換え印。装飾や非表示の対象にはならない。
+const SPECIAL_PLACEHOLDER_PATTERN = /\uE002([MDFO])(\d+)\uE003/g;
+
 function renderDecoPlainRun(run, userCache, hide = false, reveal = null) {
     if (run === '') return '';
+    if (run.includes('\uE002')) {
+        const parts = [];
+        let lastIndex = 0;
+        const pattern = new RegExp(SPECIAL_PLACEHOLDER_PATTERN.source, 'g');
+        let placeholder;
+        while ((placeholder = pattern.exec(run)) !== null) {
+            const before = renderDecoPlainRun(run.slice(lastIndex, placeholder.index), userCache, hide, reveal);
+            if (before === null) return null;
+            parts.push(before);
+            if (!(hide && placeholder[1] === 'O')) parts.push(placeholder[0]);
+            lastIndex = placeholder.index + placeholder[0].length;
+        }
+        const after = renderDecoPlainRun(run.slice(lastIndex), userCache, hide, reveal);
+        if (after === null) return null;
+        parts.push(after);
+        return parts.join('');
+    }
     if (/[\x00-\x09\x0b-\x1f\x7f*~`^\\]/.test(run)
         || run.includes('==') || run.includes('++') || run.includes('||')
         || /&(?:#\d+|#[xX][0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]*);/.test(run)
@@ -907,7 +930,28 @@ function renderDecoratedInline(text, userCache, requireClosed = false, blockStyl
             style = decoStyle(state, wide);
             styleByWide[wide] = style;
         }
-        return style ? `<span class="nyarkdown-decoration" style="${style}">${html}</span>` : html;
+        if (!style) return html;
+        if (!html.includes('\uE002')) {
+            return `<span class="nyarkdown-decoration" style="${style}">${html}</span>`;
+        }
+        const parts = [];
+        let lastIndex = 0;
+        const pattern = new RegExp(SPECIAL_PLACEHOLDER_PATTERN.source, 'g');
+        let placeholder;
+        while ((placeholder = pattern.exec(html)) !== null) {
+            if (placeholder[1] === 'O') continue;
+            const before = html.slice(lastIndex, placeholder.index);
+            if (before !== '') {
+                parts.push(`<span class="nyarkdown-decoration" style="${style}">${before}</span>`);
+            }
+            parts.push(placeholder[0]);
+            lastIndex = placeholder.index + placeholder[0].length;
+        }
+        const after = html.slice(lastIndex);
+        if (after !== '') {
+            parts.push(`<span class="nyarkdown-decoration" style="${style}">${after}</span>`);
+        }
+        return parts.join('');
     };
     const emitSegment = (segment) => {
         const html = renderDecoSegment(segment, userCache, wrap, false, hide, reveal);
@@ -1219,6 +1263,48 @@ function renderFencedText(text, userCache, allowDecorations = false) {
     return fenced ? parts.join('') : null;
 }
 
+const SPECIAL_MARKER_PATTERN = /\[(?:math|m|draw)\]|\[\^[A-Za-z0-9_-]{1,32}\]|\[(?:object|obj|animate|anim)=/;
+
+// 数式・図・脚注・対象・アニメーションの組み立ては、必要な本文が
+// 出てきた時点で読み込む。それまでは通常の解釈で表示する。
+let specialRenderer = null;
+let specialLoading = false;
+
+function loadSpecialRenderer() {
+    if (specialLoading) return;
+    specialLoading = true;
+    import('./nyarkdownSpecial.js').then((module) => {
+        specialRenderer = module.createSpecialRenderer({
+            escapeHTML,
+            resolveBracketTagName,
+            decoColor,
+            decoNumber,
+            decoClamped,
+            DECO_FLAG_NAMES,
+            DECO_ORIGINS,
+            DECO_FLIPS,
+            DECO_SHAPES,
+            DECO_FONT_FAMILIES,
+            DECO_WIDE_PATTERN,
+            hasCustomEmojiToken,
+            HUB_EMOJI_HEAD_PATTERN,
+            SPECIAL_PLACEHOLDER_PATTERN,
+            SPECIAL_MARKER_PATTERN,
+            renderPlainText,
+            renderPlainInline,
+            renderDecoratedInline,
+            renderSimpleInline,
+            renderSimpleInlineInner,
+            renderBlockText,
+            renderBlockInline,
+            blockStyleAttr,
+            isBlockStart,
+        });
+    }).catch(() => {
+        specialLoading = false;
+    });
+}
+
 /**
  * NyarkDown本文を安全なHTMLへ変換します。
  *
@@ -1229,9 +1315,24 @@ function renderFencedText(text, userCache, allowDecorations = false) {
  */
 export function renderNyarkDown(text, userCache = new Map(), options = {}) {
     if (options.allowMarkdown && !options.editorSyntax && typeof text === 'string') {
+        const allowDecorations = Boolean(options.allowContentDecorations);
+        if (text.includes('[') && SPECIAL_MARKER_PATTERN.test(text)) {
+            if (!specialRenderer) loadSpecialRenderer();
+            const special = specialRenderer && specialRenderer(
+                text,
+                userCache,
+                allowDecorations,
+                Boolean(options.allowAnimations),
+                typeof options.renderAttachment === 'function',
+            );
+            if (special) {
+                const replaced = replaceHubEmojiTokens(special);
+                ensureSvgEmoji(replaced);
+                return replaced;
+            }
+        }
         const plain = renderPlainText(text, userCache);
         if (plain !== null) return plain;
-        const allowDecorations = Boolean(options.allowContentDecorations);
         const fenced = renderFencedText(text, userCache, allowDecorations);
         if (fenced !== null) {
             const replaced = replaceHubEmojiTokens(fenced);
