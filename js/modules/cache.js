@@ -934,14 +934,45 @@ function buildCacheIndex() {
 }
 
 function ensureCacheIndex() {
-    if (!cacheIndexDirty) {
-        const sequence = currentPayloadSequence();
-        const same =
-            sequence.length === indexedPayloadSequence.length &&
-            sequence.every((payload, i) => payload === indexedPayloadSequence[i]);
-        if (same) return;
-    }
+    if (!cacheIndexDirty && payloadSequenceMatchesIndex()) return;
     buildCacheIndex();
+}
+
+// 索引を作ったときのペイロードの並びと今の並びが同じか、配列を作らずに比べる。
+function payloadSequenceMatchesIndex() {
+    let index = 0;
+    const matches = (payload) =>
+        index < indexedPayloadSequence.length &&
+        indexedPayloadSequence[index++] === payload;
+    for (const pageCache of timelinePageCaches.values()) {
+        if (pageCache?.timelines) {
+            for (const tabCache of pageCache.timelines.values()) {
+                if (tabCache?.pages) {
+                    for (const payload of tabCache.pages.values()) {
+                        if (!matches(payload)) return false;
+                    }
+                }
+            }
+        }
+    }
+    for (const pageCache of profilePostPageCaches.values()) {
+        if (pageCache?.pages) {
+            for (const payload of pageCache.pages.values()) {
+                if (!matches(payload)) return false;
+            }
+        }
+    }
+    for (const pageCache of auxiliaryPostPageCaches.values()) {
+        if (pageCache?.pages) {
+            for (const payload of pageCache.pages.values()) {
+                if (!matches(payload)) return false;
+            }
+        }
+    }
+    for (const data of screenDataCaches.values()) {
+        if (!matches(data)) return false;
+    }
+    return index === indexedPayloadSequence.length;
 }
 
 export function findCachedPost(postId) {
