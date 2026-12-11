@@ -101,7 +101,7 @@ async function flushHubEmojiSetRequests() {
 }
 
 export async function lookupHubEmojiSets(ids) {
-    const data = await client().request('POST', '/hub/emoji-sets/lookup', { body: { ids } });
+    const data = await client().hub.lookupEmojiSets(ids);
     const sets = Array.isArray(data?.sets) ? data.sets : [];
     mergeHubEmojiSets(sets);
     return sets;

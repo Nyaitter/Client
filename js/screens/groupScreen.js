@@ -437,9 +437,7 @@ function setupGroupInvitesLoadMore(content, initialCount) {
         loading = true;
         moreBtn.disabled = true;
         try {
-            const data = await globalThis.NyaitterClientInstance.request('GET', '/groups/invites/mine', {
-                query: { limit: GROUP_INVITES_PAGE_SIZE, offset },
-            });
+            const data = await globalThis.NyaitterClientInstance.groups.getInvitesMine({ limit: GROUP_INVITES_PAGE_SIZE, offset });
             const more = Array.isArray(data?.invites) ? data.invites : [];
             offset += more.length;
             if (more.length) {
@@ -471,9 +469,7 @@ export async function showGroupsScreen(showScreenFn = null) {
         const [mineData, publicData, inviteData] = await Promise.all([
             globalThis.NyaitterClientInstance.groups.listMine({ limit: 200 }),
             globalThis.NyaitterClientInstance.groups.list({ limit: PUBLIC_GROUP_PAGE_SIZE, offset: 0 }),
-            globalThis.NyaitterClientInstance.request('GET', '/groups/invites/mine', {
-                query: { limit: GROUP_INVITES_PAGE_SIZE, offset: 0 },
-            }),
+            globalThis.NyaitterClientInstance.groups.getInvitesMine({ limit: GROUP_INVITES_PAGE_SIZE, offset: 0 }),
         ]);
         const joinedGroups = Array.isArray(mineData.groups) ? mineData.groups : [];
         const publicGroups = Array.isArray(publicData.groups) ? publicData.groups : [];
@@ -903,7 +899,7 @@ async function renderGroupManage(content, group, initialTab = 'profile') {
     const canTransfer = isGroupOwner(group);
     const [memberData, requestData] = await Promise.all([
         canMembers ? globalThis.NyaitterClientInstance.groups.getMembers(group.id, { status: 'active', limit: MEMBER_PAGE_SIZE, offset: 0 }) : Promise.resolve({ members: [] }),
-        canInvite ? globalThis.NyaitterClientInstance.request('GET', `/groups/${encodeURIComponent(String(group.id))}/join-requests`, { query: { status: 'pending', limit: JOIN_REQUESTS_PAGE_SIZE, offset: 0 } }) : Promise.resolve({ join_requests: [] }),
+        canInvite ? globalThis.NyaitterClientInstance.groups.getJoinRequests(group.id, { status: 'pending', limit: JOIN_REQUESTS_PAGE_SIZE, offset: 0 }) : Promise.resolve({ join_requests: [] }),
     ]);
     const members = Array.isArray(memberData.members) ? memberData.members : [];
     const roles = Array.isArray(group.roles) ? group.roles : [];
@@ -1285,9 +1281,7 @@ function bindGroupManageEvents(group) {
             joinRequestsLoading = true;
             joinRequestsMoreBtn.disabled = true;
             try {
-                const data = await globalThis.NyaitterClientInstance.request('GET', `/groups/${encodeURIComponent(String(group.id))}/join-requests`, {
-                    query: { status: 'pending', limit: JOIN_REQUESTS_PAGE_SIZE, offset: joinRequestsOffset },
-                });
+                const data = await globalThis.NyaitterClientInstance.groups.getJoinRequests(group.id, { status: 'pending', limit: JOIN_REQUESTS_PAGE_SIZE, offset: joinRequestsOffset });
                 const more = Array.isArray(data?.join_requests) ? data.join_requests : [];
                 joinRequestsOffset += more.length;
                 if (more.length) {

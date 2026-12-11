@@ -60,9 +60,13 @@ export async function showPostActivityScreen(postId, initialTab = 'quotes', opti
     const ACTIVITY_PAGE_SIZE = 50;
     const fetchActivityPage = async (kind, offset, shouldForce = false) => {
         const data = await fetchTabItems(
-            () => globalThis.NyaitterClientInstance.request('GET', `/posts/${normalizedPostId}/${kind}`, {
-                query: { limit: ACTIVITY_PAGE_SIZE, offset },
-            }),
+            () => {
+                const posts = globalThis.NyaitterClientInstance.posts;
+                const page = { limit: ACTIVITY_PAGE_SIZE, offset };
+                if (kind === 'quotes') return posts.getQuotes(normalizedPostId, page);
+                if (kind === 'reposts') return posts.getReposts(normalizedPostId, page);
+                return posts.getLikes(normalizedPostId, page);
+            },
             `${baseCacheKey}_${kind}_p${offset}`,
             shouldForce,
         );
