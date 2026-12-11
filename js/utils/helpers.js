@@ -644,6 +644,15 @@ export function getUserDisplayId(user) {
     return user.handle_id ? `@${user.handle_id}${getNyaitterId(user)}` : getNyaitterId(user);
 }
 
+const POST_TIMESTAMP_UNITS = [
+    ['helpers.unit_years', 365 * 24 * 60 * 60],
+    ['helpers.unit_months', 30 * 24 * 60 * 60],
+    ['helpers.unit_days', 24 * 60 * 60],
+    ['helpers.unit_hours', 60 * 60],
+    ['helpers.unit_minutes', 60],
+    ['helpers.unit_seconds', 1],
+];
+
 const POST_TIMESTAMP_FORMATS = new Set([
     'relative',
     'relative_detailed',
@@ -698,16 +707,8 @@ export function formatPostTimestamp(post, format = getPostTimestampFormat()) {
         Math.floor((Date.now() - date.getTime()) / 1000),
     );
     let remaining = elapsedSeconds;
-    const units = [
-        ['helpers.unit_years', 365 * 24 * 60 * 60],
-        ['helpers.unit_months', 30 * 24 * 60 * 60],
-        ['helpers.unit_days', 24 * 60 * 60],
-        ['helpers.unit_hours', 60 * 60],
-        ['helpers.unit_minutes', 60],
-        ['helpers.unit_seconds', 1],
-    ];
     const parts = [];
-    for (const [labelKey, seconds] of units) {
+    for (const [labelKey, seconds] of POST_TIMESTAMP_UNITS) {
         const amount = Math.floor(remaining / seconds);
         remaining %= seconds;
         if (amount > 0) {
@@ -766,13 +767,19 @@ export function formatModerationDate(value) {
     return Number.isNaN(date.getTime()) ? t('settings.common.unknown_date') : date.toLocaleString();
 }
 
+const HTML_ESCAPES = {
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+};
+
 export function escapeHTML(str) {
-    return String(str ?? '')
-        .replaceAll('&', '&amp;')
-        .replaceAll('<', '&lt;')
-        .replaceAll('>', '&gt;')
-        .replaceAll('"', '&quot;')
-        .replaceAll("'", '&#39;');
+    const text = String(str ?? '');
+    return /[&<>"']/.test(text)
+        ? text.replace(/[&<>"']/g, (char) => HTML_ESCAPES[char])
+        : text;
 }
 
 // SVG 絵文字の画像に、文字色を効かせるための印を付ける。

@@ -497,7 +497,7 @@ function renderSimpleInlineInner(text, userCache) {
             if (kind === 'link'
                 && (after === '(' || /[A-Za-z0-9]/.test(after || '')
                     || text.includes('](', index + match[0].length)
-                    || text.lastIndexOf('[', index - 1) > text.lastIndexOf(']', index - 1))) return null;
+                    || (index > 0 && text.lastIndexOf('[', index - 1) > text.lastIndexOf(']', index - 1)))) return null;
             const delimiter = match[0][0];
             if (before === delimiter || after === delimiter) return null;
             if (kind === 'bareUrl' && after !== undefined
@@ -607,6 +607,7 @@ const DECO_ORIGINS = new Set([
 const DECO_FLIPS = new Set(['x', 'y', 'xy', 'none']);
 const DECO_SHAPES = new Set(['none', 'circle', 'round']);
 const DECO_TAG_PATTERN = /\[(\/?)([A-Za-z]+)?(?:=([^\]]*))?\]/y;
+const DECO_TAG_SCAN_PATTERN = /\[\/?([A-Za-z]+)(?:=[^\]]*)?\]/g;
 // 移動量の単位は、区間に全角文字を含むかどうかで変わる。
 const DECO_WIDE_PATTERN = /[\u1100-\u115f\u2329\u232a\u2e80-\u303e\u3041-\u33ff\u3400-\u4dbf\u4e00-\u9fff\ua000-\ua4c6\ua960-\ua97c\uac00-\ud7a3\uf900-\ufaff\ufe10-\ufe19\ufe30-\ufe52\ufe54-\ufe66\ufe68-\ufe6b\uff00-\uff60\uffe0-\uffe6\u{16fe0}-\u{16fe4}\u{17000}-\u{1884f}\u{18b00}-\u{18cd5}\u{1b000}-\u{1b152}\u{1b164}-\u{1b167}\u{1b170}-\u{1b2fb}\u{1f004}\u{1f0cf}\u{1f18e}\u{1f191}-\u{1f19a}\u{1f200}-\u{1f202}\u{1f210}-\u{1f23b}\u{1f240}-\u{1f248}\u{1f250}-\u{1f251}\u{1f260}-\u{1f265}\u{1f300}-\u{1f320}\u{1f32d}-\u{1f335}\u{1f337}-\u{1f37c}\u{1f37e}-\u{1f393}\u{1f3a0}-\u{1f3ca}\u{1f3cf}-\u{1f3d3}\u{1f3e0}-\u{1f3f0}\u{1f3f4}\u{1f3f8}-\u{1f43e}\u{1f440}\u{1f442}-\u{1f4fc}\u{1f4ff}-\u{1f53d}\u{1f54b}-\u{1f54e}\u{1f550}-\u{1f567}\u{1f57a}\u{1f595}-\u{1f596}\u{1f5a4}\u{1f5fb}-\u{1f64f}\u{1f680}-\u{1f6c5}\u{1f6cc}\u{1f6d0}-\u{1f6d2}\u{1f6d5}-\u{1f6d7}\u{1f6dc}-\u{1f6df}\u{1f6eb}-\u{1f6ec}\u{1f6f4}-\u{1f6fc}\u{1f7e0}-\u{1f7eb}\u{1f7f0}\u{1f900}-\u{1faff}\u{20000}-\u{2a6df}\u{2a700}-\u{2b73f}\u{2b740}-\u{2b81f}\u{2b820}-\u{2ceaf}\u{2ceb0}-\u{2ebe0}\u{2ebf0}-\u{2f73f}\u{2f800}-\u{2fa1f}\u{30000}-\u{3134f}\u{31350}-\u{323af}]/u;
 
@@ -905,6 +906,19 @@ function renderDecoratedInline(text, userCache, requireClosed = false, blockStyl
     if (!text.includes('[') || /[\r\t\uE000\uE001]/.test(text)
         || text.startsWith('\n') || text.endsWith('\n') || /\n[ \t]*\n/.test(text)
         || hasCustomEmojiToken(text) || HUB_EMOJI_HEAD_PATTERN.test(text)) return null;
+    // 装飾タグが無い本文は最後まで組み立てても採用されない。リンクだけの
+    // 本文などで区間の組み立てを繰り返さないよう、先に確かめる。
+    let sawDecoTag = false;
+    DECO_TAG_SCAN_PATTERN.lastIndex = 0;
+    let tagMatch;
+    while ((tagMatch = DECO_TAG_SCAN_PATTERN.exec(text)) !== null) {
+        if (DECO_KNOWN_NAMES.has(tagMatch[1].toLowerCase())
+            || resolveBracketTagName(tagMatch[1])) {
+            sawDecoTag = true;
+            break;
+        }
+    }
+    if (!sawDecoTag) return null;
     const lines = text.split('\n');
     for (let index = 0; index < lines.length; index++) {
         if (lines[index].trim() === '' || isBlockStart(lines, index)) return null;
