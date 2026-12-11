@@ -1,14 +1,3 @@
-import { createNyarkDownRenderer, resolveBracketTagName, resolveStandaloneTagName } from '../../nap_modules/nyaitter/nyarkdown/dist/index.js';
-
-export { resolveBracketTagName, resolveStandaloneTagName };
-
-export {
-    findAttachReferences,
-    createAttachElementRegex,
-    attachNyarkDownAnimation,
-    observeNyarkDownVisibility,
-    countEffectiveCharacters,
-} from '../../nap_modules/nyaitter/nyarkdown/dist/index.js';
 import { getAllUsersCache, getCurrentUser } from '../state.js';
 import { ICONS } from '../icons.js';
 import { getCachedUser, getCachedUserByHandleId } from './cache.js';
@@ -103,24 +92,85 @@ export const customEmojiPromise = (async () => {
     }
 })();
 
-const renderer = createNyarkDownRenderer({
-    resolveUserById: (id, userCache) => getCachedUser(id, userCache),
-    resolveUserByHandleId: (handleId, userCache) => getCachedUserByHandleId(handleId, userCache),
-    getEmojiSetting: () => getCurrentUser()?.settings?.emoji || 'twemoji',
-    getCustomEmojiSet: () => customEmojiSet,
-    getCustomEmojiFormats: () => customEmojiFormats,
-    customEmojiBaseUrl: EMOJI_BASE_URL.href,
-    spoilerLabel: () => t('nyarkdown.spoiler_label'),
-    alertLabels: () => ({
-        note: t('nyarkdown.alert_note'),
-        tip: t('nyarkdown.alert_tip'),
-        important: t('nyarkdown.alert_important'),
-        warning: t('nyarkdown.alert_warning'),
-        caution: t('nyarkdown.alert_caution'),
-    }),
-    copyLabel: () => t('common.copy'),
-    copyIcon: ICONS.copy,
-});
+// 本文の解釈は起動直後から並行して読み込む。画面の描画は読み込み完了後に
+// 始まるため、描画側の同期の呼び出しは完了済みの状態で使われる。
+let nyarkdownLib = null;
+let renderer = null;
+let nyarkdownPromise = null;
+
+export function ensureNyarkDownReady() {
+    if (!nyarkdownPromise) {
+        nyarkdownPromise = import('../../nap_modules/nyaitter/nyarkdown/dist/index.js').then(
+            (lib) => {
+                nyarkdownLib = lib;
+                renderer = lib.createNyarkDownRenderer({
+                    resolveUserById: (id, userCache) => getCachedUser(id, userCache),
+                    resolveUserByHandleId: (handleId, userCache) => getCachedUserByHandleId(handleId, userCache),
+                    getEmojiSetting: () => getCurrentUser()?.settings?.emoji || 'twemoji',
+                    getCustomEmojiSet: () => customEmojiSet,
+                    getCustomEmojiFormats: () => customEmojiFormats,
+                    customEmojiBaseUrl: EMOJI_BASE_URL.href,
+                    spoilerLabel: () => t('nyarkdown.spoiler_label'),
+                    alertLabels: () => ({
+                        note: t('nyarkdown.alert_note'),
+                        tip: t('nyarkdown.alert_tip'),
+                        important: t('nyarkdown.alert_important'),
+                        warning: t('nyarkdown.alert_warning'),
+                        caution: t('nyarkdown.alert_caution'),
+                    }),
+                    copyLabel: () => t('common.copy'),
+                    copyIcon: ICONS.copy,
+                });
+                return lib;
+            },
+            (error) => {
+                nyarkdownPromise = null;
+                throw error;
+            },
+        );
+    }
+    return nyarkdownPromise;
+}
+
+void ensureNyarkDownReady().catch(() => {});
+
+export function resolveBracketTagName(name) {
+    return nyarkdownLib ? nyarkdownLib.resolveBracketTagName(name) : null;
+}
+
+export function resolveStandaloneTagName(name) {
+    return nyarkdownLib ? nyarkdownLib.resolveStandaloneTagName(name) : null;
+}
+
+export function findAttachReferences(text) {
+    return nyarkdownLib ? nyarkdownLib.findAttachReferences(text) : [];
+}
+
+export function createAttachElementRegex() {
+    return nyarkdownLib ? nyarkdownLib.createAttachElementRegex() : /$^/g;
+}
+
+export function countEffectiveCharacters(text) {
+    return nyarkdownLib
+        ? nyarkdownLib.countEffectiveCharacters(text)
+        : [...String(text ?? '')].length;
+}
+
+export function attachNyarkDownAnimation(...args) {
+    if (nyarkdownLib) return nyarkdownLib.attachNyarkDownAnimation(...args);
+    return {
+        start() {},
+        pause() {},
+        resume() {},
+        stop() {},
+        destroy() {},
+        setReducedMotion() {},
+    };
+}
+
+export function observeNyarkDownVisibility(...args) {
+    return nyarkdownLib ? nyarkdownLib.observeNyarkDownVisibility(...args) : () => {};
+}
 
 const HUB_EMOJI_SET_PATTERN = /^_([A-Za-z0-9_-]{1,40}):/;
 
@@ -245,7 +295,7 @@ function ensureSvgEmoji(html) {
 }
 
 export function getEmoji(str) {
-    const html = replaceHubEmojiTokens(renderer.getEmoji(str));
+    const html = replaceHubEmojiTokens(renderer ? renderer.getEmoji(str) : str);
     ensureSvgEmoji(html);
     return html;
 }
@@ -1485,6 +1535,10 @@ export function renderNyarkDown(text, userCache = new Map(), options = {}) {
         const block = renderBlockText(text, userCache, allowDecorations);
         if (block !== null) return block;
     }
+    if (!renderer) {
+        void ensureNyarkDownReady().catch(() => {});
+        return `<p>${escapePlainText(String(text ?? ''))}</p>`;
+    }
     const html = renderer.renderNyarkDown(text, { ...options, userCache });
     const replaced = replaceHubEmojiTokens(html, { editorSyntax: Boolean(options.editorSyntax) });
     ensureSvgEmoji(replaced);
@@ -1492,5 +1546,5 @@ export function renderNyarkDown(text, userCache = new Map(), options = {}) {
 }
 
 export function validateNyarkDown(source) {
-    return renderer.validateNyarkDown(source);
+    return renderer ? renderer.validateNyarkDown(source) : [];
 }

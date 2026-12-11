@@ -448,6 +448,8 @@
         // SDK と依存しない読み込みは並行して始める。
         const uiReady = loadNyaitterUi();
         const nyarkdownCssReady = loadNyarkdownCss();
+        // 本文の解釈は画面の描画で必要になるため、取得だけ先に始める。
+        void import(memberUrl('nyaitter/nyarkdown', 'dist/index.js')).catch(() => {});
         if (needsLoginScript()) {
             const loginReady = loadScript('./login.js');
             loginReady.catch(() => {});
