@@ -258,7 +258,7 @@ export async function renderDmMessage(msg, dmId = null, visibleMessages = []) {
                 <div class="dm-message-bubble-row">
                     <button type="button" class="dm-message-menu-btn" title="${t('dm.message_menu')}" aria-label="${t('dm.message_menu')}">${ICONS.more}</button>
                     <div class="post-menu">
-                        ${msg.type === 'user' && !msg.e2e && !msg.deleted && !msg.deleted_at ? `<button class="edit-dm-msg-btn">${t('post.edit')}</button>` : ''}
+                        ${msg.type === 'user' && !msg.deleted && !msg.deleted_at ? `<button class="edit-dm-msg-btn">${t('post.edit')}</button>` : ''}
                         <button class="delete-dm-msg-btn delete-btn">${t('post.delete')}</button>
                     </div>
                     <div class="dm-message">${replyHtml}<div class="dm-message-content">${formattedContent}</div>${attachmentsHTML}</div>
@@ -547,7 +547,7 @@ export const STALE_OVERFLOW = 2;
 const staleDmConversations = new Map();
 
 function isDmEditMessage(message) {
-    return message?.type === 'user' && !message.e2e && !message.deleted && !message.deleted_at;
+    return message?.type === 'user' && !message.deleted && !message.deleted_at;
 }
 
 let dmEditLoad = null;
@@ -762,7 +762,14 @@ export async function updateRealtimeDmMessage(dmId, message, record = true) {
     if (!content) return;
     const revision = (container._dmEditRevision || 0) + 1;
     container._dmEditRevision = revision;
-    const text = message.content || message.message || '';
+    const decrypted = message.e2e
+        ? await dmE2EDecryptMessage(dmId, message, getCurrentUser()?.id)
+        : null;
+    if (!isActiveDmConversation(dmId) || !container.isConnected || container._dmEditRevision !== revision ||
+        (load && load.edits.get(String(message.id)) !== message)) return;
+    const text = decrypted ?? (message.e2e
+        ? t('dm.key_code.encrypted_unavailable')
+        : (message.content || message.message || ''));
     await ensureMentionedUsersCached([text]);
     if (!isActiveDmConversation(dmId) || !container.isConnected || container._dmEditRevision !== revision ||
         (load && load.edits.get(String(message.id)) !== message)) return;
@@ -1067,10 +1074,32 @@ export async function openDmEditModal(...args) {
     return module.openDmEditModal(...args);
 }
 
-export async function handleUpdateDmMessage(dmId, messageId, newText, onComplete = null) {
+export async function handleUpdateDmMessage(dmId, messageId, newText, onComplete = null, originalMessage = null) {
     showLoading(true);
     try {
-        const data = await globalThis.NyaitterClientInstance.dm.editMessage(String(dmId), String(messageId), { content: newText });
+        let payload = { content: newText };
+        if (originalMessage?.e2e) {
+            // 暗号化メッセージの編集は再暗号化して送る。平文へ格下げしない。
+            let memberIds = getActiveDmMemberIds() || [];
+            if (memberIds.length === 0) {
+                const dm = await fetchDmRoom(dmId, { limit: 1 }).catch(() => null);
+                memberIds = (dm?.member || []).map(Number);
+            }
+            const ensured = await ensureDmConversationKey(dmId, memberIds);
+            if (!ensured) {
+                const error = new Error('conversation key is not available');
+                error.code = 'dm-key-blocked';
+                throw error;
+            }
+            const e2e = await dmE2EEncryptContent(dmId, newText, memberIds, ensured);
+            if (!e2e) {
+                const error = new Error('conversation key is not available');
+                error.code = 'dm-key-blocked';
+                throw error;
+            }
+            payload = { e2e };
+        }
+        const data = await globalThis.NyaitterClientInstance.dm.editMessage(String(dmId), String(messageId), payload);
 
         invalidateDmCaches(dmId);
         await updateRealtimeDmMessage(dmId, data?.message);
@@ -1079,7 +1108,9 @@ export async function handleUpdateDmMessage(dmId, messageId, newText, onComplete
         }
     } catch (e) {
         console.error('DM更新エラー:', e);
-        showAppAlert(e.message || t('dm.message_update_failed'));
+        showAppAlert(e.code === 'dm-key-blocked'
+            ? t('dm.key_code.send_blocked')
+            : (e.message || t('dm.message_update_failed')));
     } finally {
         showLoading(false);
     }

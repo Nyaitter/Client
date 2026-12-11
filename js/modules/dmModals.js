@@ -23,6 +23,7 @@ import {
     showLoading,
 } from '../utils/helpers.js';
 import { trackModalOpen, trackModalClose } from './modalHistory.js';
+import { dmE2EDecryptMessage } from './dmCrypto.js';
 
 let D = {};
 
@@ -365,8 +366,14 @@ export async function openDmEditModal(dmId, messageId, onComplete = null) {
         }
 
         if (!message) throw new Error(t('dm.message_not_found'));
-        if (Number(message.userid) !== Number(getCurrentUser()?.id) || message.type !== 'user' || message.e2e || message.deleted || message.deleted_at) {
+        if (Number(message.userid) !== Number(getCurrentUser()?.id) || message.type !== 'user' || message.deleted || message.deleted_at) {
             throw new Error(t('dm.message_not_editable'));
+        }
+        let initialText = message.content || message.message || '';
+        if (message.e2e) {
+            const decrypted = await dmE2EDecryptMessage(dmId, message, getCurrentUser()?.id);
+            if (decrypted === null) throw new Error(t('dm.message_not_editable'));
+            initialText = decrypted;
         }
 
         content.innerHTML = `
@@ -376,7 +383,7 @@ export async function openDmEditModal(dmId, messageId, onComplete = null) {
                 </div>
                 <div class="dm-edit-content">
                     <div class="markdown-textarea-editor dm-edit-editor">
-                        <textarea id="edit-dm-textarea" class="markdown-content-editor dm-edit-textarea" rows="4" spellcheck="true" data-markdown-content-editor data-server-input-limit="dm_content_length">${escapeHTML(message.content || message.message || '')}</textarea>
+                        <textarea id="edit-dm-textarea" class="markdown-content-editor dm-edit-textarea" rows="4" spellcheck="true" data-markdown-content-editor data-server-input-limit="dm_content_length">${escapeHTML(initialText)}</textarea>
                         <div class="markdown-editor-paint" aria-hidden="true">
                             <div class="markdown-editor-placeholder"></div>
                             <div class="markdown-editor-preview hidden"></div>
@@ -456,9 +463,10 @@ export async function openDmEditModal(dmId, messageId, onComplete = null) {
 
         content.querySelector('#update-dm-btn')?.addEventListener('click', async () => {
             const updatedText = getMarkdownEditorValue(content.querySelector('#edit-dm-textarea')).trim();
-            if (!updatedText) return showAppAlert(t('dm.message_required'));
+            const hasAttachments = Array.isArray(message.attachments) && message.attachments.length > 0;
+            if (!updatedText && !(message.e2e && hasAttachments)) return showAppAlert(t('dm.message_required'));
             closeEditDmModal();
-            await D.handleUpdateDmMessage(dmId, messageId, updatedText, onComplete);
+            await D.handleUpdateDmMessage(dmId, messageId, updatedText, onComplete, message);
         });
 
         content.querySelector('.dm-edit-cancel-btn')?.addEventListener('click', () => {

@@ -339,6 +339,8 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
 }
 
 .dm-list-item {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 63px;
     padding: 0.85rem 1rem;
     border-bottom: 1px solid var(--border-color);
     cursor: pointer;
