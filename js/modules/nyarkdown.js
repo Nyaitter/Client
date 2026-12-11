@@ -674,6 +674,90 @@ function renderBlockText(text, userCache) {
     return structural ? parts.join('') : null;
 }
 
+// 言語指定のあるコードブロックと平文の段落だけからなる本文は、
+// フェンスの範囲をそのまま組み立てる。言語指定が無いものは言語の
+// 推定が要るため除く。空行を含むフェンスや、見出し・リスト等の
+// 構造を含む本文も従来の解釈へ回す。
+const CODE_LANGUAGE_NAMES = {
+    javascript: 'JavaScript', typescript: 'TypeScript', python: 'Python',
+    rust: 'Rust', go: 'Go', java: 'Java', c: 'C', cpp: 'C++', csharp: 'C#',
+    ruby: 'Ruby', php: 'PHP', html: 'HTML', css: 'CSS', json: 'JSON',
+    yaml: 'YAML', sql: 'SQL', shell: 'Shell', markdown: 'Markdown', text: 'Text',
+};
+const CODE_LANGUAGE_ALIASES = {
+    js: 'javascript', jsx: 'javascript', mjs: 'javascript', cjs: 'javascript',
+    node: 'javascript', ts: 'typescript', tsx: 'typescript', py: 'python',
+    python3: 'python', rb: 'ruby', rs: 'rust', golang: 'go', sh: 'shell',
+    bash: 'shell', zsh: 'shell', console: 'shell', shellscript: 'shell',
+    yml: 'yaml', h: 'c', hpp: 'cpp', cc: 'cpp', cxx: 'cpp', 'c++': 'cpp',
+    cplusplus: 'cpp', cs: 'csharp', 'c#': 'csharp', html5: 'html',
+    json5: 'json', jsonc: 'json', mysql: 'sql', postgres: 'sql',
+    postgresql: 'sql', sqlserver: 'sql', text: 'text', txt: 'text', plain: 'text',
+};
+
+function codeLanguageName(info) {
+    const token = info.trim().split(/\s+/)[0] || '';
+    const normalized = token.replace(/^\.+/, '').toLowerCase();
+    if (!normalized || normalized === 'md' || normalized === 'markdown') return null;
+    const id = CODE_LANGUAGE_ALIASES[normalized]
+        || (CODE_LANGUAGE_NAMES[normalized] ? normalized : null);
+    if (id) return CODE_LANGUAGE_NAMES[id];
+    return /^[a-z0-9+#-]{1,24}$/.test(normalized) ? token.slice(0, 24) : 'Text';
+}
+
+function renderFencedText(text, userCache) {
+    if (!text.includes('```') || text.includes('\r')
+        || text.includes('\uE000') || text.includes('\uE001')
+        || hasCustomEmojiToken(text)) return null;
+    const lines = text.split('\n');
+    const parts = [];
+    let fenced = false;
+    let index = 0;
+    while (index < lines.length) {
+        const line = lines[index];
+        if (line.trim() === '') {
+            parts.push('<p class="markdown-empty-line"><br></p>');
+            index++;
+            continue;
+        }
+        const open = /^```([^`\r\n]*)$/.exec(line);
+        if (open) {
+            const name = codeLanguageName(open[1]);
+            if (name === null) return null;
+            let close = index + 1;
+            while (close < lines.length && !/^```\s*$/.test(lines[close])) {
+                if (lines[close].trim() === '' || isBlockStart(lines, close)) return null;
+                close++;
+            }
+            if (close >= lines.length) return null;
+            const code = lines.slice(index + 1, close).join('\n');
+            if (/&(?:#\d+|#[xX][0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]+);/.test(code)) return null;
+            const label = escapeHTML(t('common.copy'));
+            parts.push(
+                '<div class="markdown-code-block"><div class="markdown-code-header" contenteditable="false">'
+                + `<span class="markdown-code-language">${escapeHTML(name)}</span>`
+                + `<button type="button" class="markdown-code-copy" aria-label="${label}" title="${label}">${ICONS.copy}</button></div>`
+                + `<pre><code>${code.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;')}</code></pre></div>`,
+            );
+            fenced = true;
+            index = close + 1;
+            continue;
+        }
+        if (isBlockStart(lines, index)) return null;
+        const paragraph = [line];
+        index++;
+        while (index < lines.length && lines[index].trim() !== ''
+            && !/^```[^`\r\n]*$/.test(lines[index]) && !isBlockStart(lines, index)) {
+            paragraph.push(lines[index]);
+            index++;
+        }
+        const inner = renderBlockInline(paragraph.join('\n'), userCache);
+        if (inner === null) return null;
+        parts.push(`<p>${inner}</p>`);
+    }
+    return fenced ? parts.join('') : null;
+}
+
 /**
  * NyarkDown本文を安全なHTMLへ変換します。
  *
@@ -686,6 +770,12 @@ export function renderNyarkDown(text, userCache = new Map(), options = {}) {
     if (options.allowMarkdown && !options.editorSyntax && typeof text === 'string') {
         const plain = renderPlainText(text, userCache);
         if (plain !== null) return plain;
+        const fenced = renderFencedText(text, userCache);
+        if (fenced !== null) {
+            const replaced = replaceHubEmojiTokens(fenced);
+            ensureSvgEmoji(replaced);
+            return replaced;
+        }
         const simple = renderSimpleInline(text, userCache);
         if (simple !== null) return simple;
         const block = renderBlockText(text, userCache);

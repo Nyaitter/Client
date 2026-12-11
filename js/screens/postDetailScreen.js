@@ -14,6 +14,7 @@ import {
 } from '../modules/cache.js';
 import {
     renderPost,
+    ensureMentionedUsersCached,
     finalizePostSizes,
     createPostFormHTML,
     attachPostFormListeners,
@@ -202,23 +203,25 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             if (!Array.isArray(list) || list.length === 0) return null;
             const container = document.createElement('div');
             container.className = 'parent-posts-tree';
-            for (let i = 0; i < list.length; i++) {
-                const ancestorPost = list[i];
-                const author = ancestorPost.author || ancestorPost.user || null;
-                const ancestorEl = await renderPost(ancestorPost, author, {
+            await ensureMentionedUsersCached(list.map((ancestorPost) => ancestorPost?.content));
+            const ancestorEls = await Promise.all(list.map((ancestorPost, i) => renderPost(
+                ancestorPost,
+                ancestorPost.author || ancestorPost.user || null,
+                {
                     userCache: getAllUsersCache(),
                     // 直前のポストが返信先なら、線でつながりが分かるのでラベルは出さない。
                     isDirectReply: i > 0,
-                });
-                if (ancestorEl) {
-                    ancestorEl.classList.add('thread-line-down');
-                    if (i > 0) ancestorEl.classList.add('thread-line-up');
-                    const itemContainer = document.createElement('div');
-                    itemContainer.className = 'parent-post-container';
-                    itemContainer.appendChild(ancestorEl);
-                    container.appendChild(itemContainer);
-                }
-            }
+                },
+            )));
+            ancestorEls.forEach((ancestorEl, i) => {
+                if (!ancestorEl) return;
+                ancestorEl.classList.add('thread-line-down');
+                if (i > 0) ancestorEl.classList.add('thread-line-up');
+                const itemContainer = document.createElement('div');
+                itemContainer.className = 'parent-post-container';
+                itemContainer.appendChild(ancestorEl);
+                container.appendChild(itemContainer);
+            });
             finalizePostSizes(container);
             return container;
         };
@@ -550,46 +553,39 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             branch.showMoreBtn?.classList.toggle('thread-line-through', nodes.length > 0);
         }
 
-        async function appendReplyBranch(directReply, generation) {
+        // 枝の要素は組み立てだけを行い、差し込みと計測は呼び出し側でまとめる。
+        async function buildReplyBranch(directReply, generation) {
             const branch = { firstNode: null, showMoreBtn: null, collapsedContainer: null, nodes: [], generation };
             if (generation === listGeneration) {
                 branchDomByDirectId.set(Number(directReply?.id), branch);
             }
             const descendants = collectBranchDescendants(directReply);
-            if (descendants.length === 0) return;
-            const firstNode = await renderThreadReplyNode(descendants[0], directReply.id);
-            if (firstNode && generation === listGeneration) {
-                listContainer.appendChild(firstNode);
-                finalizePostSizes(firstNode);
-                branch.firstNode = firstNode;
-                branch.nodes.push(firstNode);
+            if (descendants.length === 0) return { branch, elements: [] };
+            const nodes = await Promise.all(descendants.map((descendant, i) => renderThreadReplyNode(
+                descendant,
+                i === 0 ? directReply.id : descendants[i - 1].id,
+            )));
+            const elements = [];
+            if (nodes[0]) {
+                branch.firstNode = nodes[0];
+                branch.nodes.push(nodes[0]);
+                elements.push(nodes[0]);
             }
-            if (descendants.length === 1) {
-                refreshBranchLines(branch, Number(directReply.id));
-                return;
-            }
-            const remaining = descendants.slice(1);
+            if (descendants.length === 1) return { branch, elements };
             const collapsedContainer = document.createElement('div');
             collapsedContainer.className = 'thread-collapsed-replies hidden';
-            let prevDisplayedId = descendants[0].id;
-            for (const restReply of remaining) {
-                const node = await renderThreadReplyNode(restReply, prevDisplayedId);
-                if (node) {
-                    collapsedContainer.appendChild(node);
-                    branch.nodes.push(node);
-                }
-                prevDisplayedId = restReply.id;
+            for (const node of nodes.slice(1)) {
+                if (!node) continue;
+                collapsedContainer.appendChild(node);
+                branch.nodes.push(node);
             }
-            if (generation !== listGeneration) return;
             branch.collapsedContainer = collapsedContainer;
             branch.showMoreBtn = createBranchFold(collapsedContainer, () => {
                 branch.showMoreBtn = null;
                 refreshBranchLines(branch, Number(directReply.id));
             });
-            listContainer.appendChild(branch.showMoreBtn);
-            listContainer.appendChild(collapsedContainer);
-            finalizePostSizes(collapsedContainer);
-            refreshBranchLines(branch, Number(directReply.id));
+            elements.push(branch.showMoreBtn, collapsedContainer);
+            return { branch, elements };
         }
 
         function updateTriggerText() {
@@ -614,54 +610,71 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             try {
                 if (listState.repliesHasMore) {
                     const { posts, hasMore } = await fetchRepliesPage(listState.repliesOffset);
+                    if (generation !== listGeneration) return;
+                    const freshPosts = [];
                     for (const post of posts) {
-                        if (generation !== listGeneration) return;
                         const id = Number(post?.id);
                         if (Number.isInteger(id) && id > 0) {
-                            if (listState.replyIds.has(id)) {
-                                listState.repliesOffset += 1;
-                                continue;
-                            }
+                            if (listState.replyIds.has(id)) continue;
                             listState.replyIds.add(id);
                         }
-                        const el = await renderListPost(post, true);
-                        if (el) {
-                            listContainer.appendChild(el);
-                            finalizePostSizes(el);
-                        }
-                        await appendReplyBranch(post, generation);
-                        if (generation !== listGeneration) return;
-                        listState.repliesOffset += 1;
+                        freshPosts.push(post);
                     }
+                    listState.repliesOffset += posts.length;
+                    await ensureMentionedUsersCached(freshPosts.map((post) => post?.content));
+                    const rendered = await Promise.all(freshPosts.map(async (post) => ({
+                        post,
+                        el: await renderListPost(post, true),
+                        built: await buildReplyBranch(post, generation),
+                    })));
                     if (generation !== listGeneration) return;
+                    const fragment = document.createDocumentFragment();
+                    const inserted = [];
+                    for (const { el, built } of rendered) {
+                        if (el) {
+                            fragment.appendChild(el);
+                            inserted.push(el);
+                        }
+                        for (const element of built.elements) {
+                            fragment.appendChild(element);
+                            inserted.push(element);
+                        }
+                    }
+                    listContainer.appendChild(fragment);
+                    finalizePostSizes(inserted);
+                    for (const { post, built } of rendered) {
+                        if (built.elements.length > 0) refreshBranchLines(built.branch, Number(post.id));
+                    }
                     listState.repliesHasMore = hasMore && posts.length > 0;
                 } else {
                     const { posts, hasMore } = await fetchRelatedPage(listState.relatedOffset);
+                    if (generation !== listGeneration) return;
+                    const freshPosts = [];
                     for (const post of posts) {
-                        if (generation !== listGeneration) return;
                         const id = Number(post?.id);
                         if (Number.isInteger(id) && id > 0) {
-                            if (listState.relatedIds.has(id) || listState.replyIds.has(id)) {
-                                listState.relatedOffset += 1;
-                                continue;
-                            }
+                            if (listState.relatedIds.has(id) || listState.replyIds.has(id)) continue;
                             listState.relatedIds.add(id);
                         }
-                        const el = await renderListPost(post, false);
-                        if (el) {
-                            if (!listState.relatedHeadingShown) {
-                                const heading = document.createElement('h3');
-                                heading.className = 'post-detail-related-heading';
-                                heading.textContent = t('postdetail.related_heading');
-                                listContainer.appendChild(heading);
-                                listState.relatedHeadingShown = true;
-                            }
-                            listContainer.appendChild(el);
-                            finalizePostSizes(el);
-                        }
-                        listState.relatedOffset += 1;
+                        freshPosts.push(post);
                     }
+                    listState.relatedOffset += posts.length;
+                    await ensureMentionedUsersCached(freshPosts.map((post) => post?.content));
+                    const elements = (await Promise.all(
+                        freshPosts.map((post) => renderListPost(post, false)),
+                    )).filter(Boolean);
                     if (generation !== listGeneration) return;
+                    const fragment = document.createDocumentFragment();
+                    if (elements.length > 0 && !listState.relatedHeadingShown) {
+                        const heading = document.createElement('h3');
+                        heading.className = 'post-detail-related-heading';
+                        heading.textContent = t('postdetail.related_heading');
+                        fragment.appendChild(heading);
+                        listState.relatedHeadingShown = true;
+                    }
+                    for (const el of elements) fragment.appendChild(el);
+                    listContainer.appendChild(fragment);
+                    finalizePostSizes(elements);
                     listState.relatedHasMore = hasMore && posts.length > 0;
                 }
             } catch (_) {
@@ -776,7 +789,12 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
                 });
             }
             detailReplyCount += 1;
-            await appendReplyBranch(reply, generation);
+            const built = await buildReplyBranch(reply, generation);
+            if (generation === listGeneration) {
+                for (const element of built.elements) listContainer.appendChild(element);
+                finalizePostSizes(built.elements);
+                if (built.elements.length > 0) refreshBranchLines(built.branch, Number(reply.id));
+            }
             clearListPageCaches();
         }
 
