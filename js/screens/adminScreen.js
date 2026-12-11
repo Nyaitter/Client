@@ -259,16 +259,16 @@ export async function showAdminReportsScreen(showScreenFn = null) {
     const groupNames = {};
 
     const fetchAssignedPage = async (offset) => {
-        const query = { limit: REPORTS_PAGE_SIZE, offset };
-        if (statusTab === 'completed') query.status = 'resolved';
-        if (filter !== 'all') query.target_kind = filter;
-        if (groupFilter !== 'all') query.group_id = groupFilter === 'site' ? '' : groupFilter;
-        return globalThis.NyaitterClientInstance.request('GET', '/reports/assigned', { query });
+        const params = { limit: REPORTS_PAGE_SIZE, offset };
+        if (statusTab === 'completed') params.status = 'resolved';
+        if (filter !== 'all') params.targetKind = filter;
+        if (groupFilter !== 'all') params.groupId = groupFilter === 'site' ? '' : groupFilter;
+        return globalThis.NyaitterClientInstance.reports.listAssigned(params);
     };
 
     const fetchAssignedSummary = async () => {
-        const data = await globalThis.NyaitterClientInstance.request('GET', '/reports/assigned/summary', {
-            query: { status: statusTab === 'completed' ? 'resolved' : 'assigned' },
+        const data = await globalThis.NyaitterClientInstance.reports.getAssignedSummary({
+            status: statusTab === 'completed' ? 'resolved' : 'assigned',
         });
         return data?.summary && typeof data.summary === 'object'
             ? data.summary

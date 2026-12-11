@@ -279,8 +279,8 @@ async function loadHubViewItems() {
     const q = hubQuery.trim();
     if (q) query.q = q;
     const items = hubTab === 'emoji'
-        ? await fetchAllHubList('/hub/emoji-sets', query, 'sets')
-        : await fetchAllHubList('/hub/themes', query, 'themes');
+        ? await fetchAllHubList((page) => globalThis.NyaitterClientInstance.hub.listEmojiSets(page), query, 'sets')
+        : await fetchAllHubList((page) => globalThis.NyaitterClientInstance.hub.listThemes(page), query, 'themes');
     if (hubTab === 'emoji') mergeHubEmojiSets(items);
     else mergeHubThemes(items);
     return items;
@@ -1197,12 +1197,10 @@ async function submitPublish(form) {
             }
             const isSvg = imageExtension(row.fileName) === 'svg' || row.blob.type === 'image/svg+xml';
             const base64 = await fileToBase64(row.blob);
-            const data = await globalThis.NyaitterClientInstance.request('POST', '/uploads', {
-                body: {
-                    file: base64,
-                    fileName: row.fileName,
-                    contentType: isSvg ? 'image/svg+xml' : (row.blob.type || 'application/octet-stream'),
-                },
+            const data = await globalThis.NyaitterClientInstance.uploads.upload({
+                file: base64,
+                fileName: row.fileName,
+                contentType: isSvg ? 'image/svg+xml' : (row.blob.type || 'application/octet-stream'),
             });
             const key = data?.key || data?.id;
             if (!key) throw new Error(t('common.error'));

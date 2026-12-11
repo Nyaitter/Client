@@ -1,11 +1,11 @@
 {
   "files": {
-    "dist/nyaitter.js": "79d06a11ca8509d7b880fb1b523b2152fc83b103256df395b7335fe86e8bdbf7",
+    "dist/nyaitter.js": "0c46b384440c3b6577c60ddf32f01af60c0908f382a1011003810bf708c490c5",
     "nap.json": "7f197eb0f860b8b66d9a415e59ea44bdd7cc02081ade9bceffd3cc17ea3460a1"
   },
   "libraries": {},
   "sizes": {
-    "dist/nyaitter.js": 47479,
+    "dist/nyaitter.js": 50144,
     "nap.json": 63
   },
   "externals": {}

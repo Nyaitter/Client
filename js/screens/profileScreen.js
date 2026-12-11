@@ -1549,9 +1549,7 @@ async function fetchNextProfileGroupsPage(user) {
     state.loading = true;
     try {
         const offset = Array.isArray(user.groups) ? user.groups.length : 0;
-        const data = await globalThis.NyaitterClientInstance.request('GET', `/users/${user.id}/groups`, {
-            query: { limit: PROFILE_GROUPS_PAGE_SIZE, offset },
-        });
+        const data = await globalThis.NyaitterClientInstance.users.getGroups(user.id, { limit: PROFILE_GROUPS_PAGE_SIZE, offset });
         const page = Array.isArray(data?.groups) ? data.groups : [];
         const known = new Set((user.groups || []).map((group) => String(group.id)));
         const fresh = page.filter((group) => !known.has(String(group.id)));

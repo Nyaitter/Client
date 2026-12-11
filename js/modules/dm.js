@@ -3,10 +3,11 @@ import { autoTranslateEnabled, languageDisplayName, sameLanguage, translateText,
 import { DOM } from '../dom.js';
 import { ICONS } from '../icons.js';
 export async function fetchDmRoomPage(dmId, { limit = 30, before = null, markRead = false } = {}) {
-    const query = { limit };
-    if (before != null && before !== '') query.before = before;
-    if (markRead) query.mark_read = '1';
-    return globalThis.NyaitterClientInstance.request('GET', `/dm/${encodeURIComponent(String(dmId))}`, { query });
+    return globalThis.NyaitterClientInstance.dm.get(String(dmId), {
+        limit,
+        before: before != null && before !== '' ? before : undefined,
+        markRead: markRead ? true : undefined,
+    });
 }
 
 async function fetchDmRoom(dmId, options = {}) {
