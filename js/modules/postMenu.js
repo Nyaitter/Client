@@ -3,10 +3,9 @@ import { decorateMenuButtons } from '../icons.js';
 import {
     isPinnedPost,
     invalidateTimelinePageCache,
-    updateCachedPost,
-    deleteCachedPost,
     getDisplayedPostElements,
 } from './cache.js';
+import { updateCachedPost, deleteCachedPost } from './cacheIndex.js';
 
 let D = {};
 

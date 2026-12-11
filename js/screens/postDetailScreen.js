@@ -9,9 +9,9 @@ import {
     getScreenDataCache,
     setScreenDataCache,
     deleteScreenDataCache,
-    findCachedPost,
     screenDataCaches,
 } from '../modules/cache.js';
+import { findCachedPost } from '../modules/cacheIndex.js';
 import {
     renderPost,
     ensureMentionedUsersCached,

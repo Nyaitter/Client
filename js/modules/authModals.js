@@ -6,7 +6,7 @@ import {
 } from '../state.js';
 import { invalidateTimelinePageCache, invalidateDmCaches } from './cache.js';
 import { router } from '../router.js';
-import { unsubscribeFromChanges } from './realtime.js';
+import { unsubscribeFromChanges } from './realtimeClient.js';
 import {
     showAppAlert,
     showAppConfirm,

@@ -4,7 +4,7 @@ import { getCurrentUser, setCurrentUser } from '../state.js';
 import { cacheUser, invalidateTimelinePageCache, invalidateDmCaches } from './cache.js';
 import { applyInterfaceTheme } from './theme.js';
 import { router } from '../router.js';
-import { subscribeToChanges, unsubscribeFromChanges } from './realtime.js';
+import { subscribeToChanges, unsubscribeFromChanges } from './realtimeClient.js';
 import { showAppAlert, showLoading } from '../utils/helpers.js';
 
 export const ACCOUNT_LIST_STORAGE_KEY = 'nyaitter_accounts';

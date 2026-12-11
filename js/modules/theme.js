@@ -49,6 +49,23 @@ export function isDataSaverEnabled() {
     return Boolean(getCurrentUser()?.settings?.data_saver);
 }
 
+export function applyDataSaverButtonState(enabled = isDataSaverEnabled()) {
+    const isDisabled = Boolean(enabled);
+    const targets = [
+        document.getElementById('settings-reset-network-usage'),
+        document.querySelector('[data-action="refresh-realtime-timeline"]'),
+    ];
+    for (const target of targets) {
+        if (!target) continue;
+        target.disabled = isDisabled;
+        target.toggleAttribute('disabled', isDisabled);
+        target.setAttribute('aria-disabled', String(isDisabled));
+        target.style.opacity = isDisabled ? '0.5' : '';
+        target.style.cursor = isDisabled ? 'not-allowed' : '';
+        target.classList.toggle('is-disabled-by-data-saver', isDisabled);
+    }
+}
+
 export function getPostsPerPage() {
     return isDataSaverEnabled() ? DATA_SAVER_POSTS_PER_PAGE : POSTS_PER_PAGE;
 }

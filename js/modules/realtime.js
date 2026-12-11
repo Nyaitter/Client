@@ -127,6 +127,11 @@ const updateDmListPreview = async (dmId, message, currentUserId) => {
     preview.textContent = normalized || t('dm.new_message_received');
 };
 import { updateNavAndSidebars } from './sidebar.js';
+import {
+    getDesiredTimelineStream,
+    onRealtimeTimelineStreamChange,
+    registerRealtimeModule,
+} from './realtimeClient.js';
 
 const { apiWebSocketUrl } = globalThis.NyaitterClientConfig || {};
 let guestRealtime = false;
@@ -134,8 +139,6 @@ let guestRealtime = false;
 // ── リアルタイム反映の購読 ──────────────────────────────────────────────
 // 配信は「見ているもの」だけに絞る。タイムラインは開いているストリーム、
 // エンゲージメントは画面に表示中のポスト集合を、まとめて登録する。
-let desiredTimelineStream = null;
-let timelineStreamHashListenerBound = false;
 
 function sendRealtimeJson(payload) {
     const socket = getRealtimeChannel();
@@ -148,26 +151,17 @@ function sendRealtimeJson(payload) {
     }
 }
 
-export function setRealtimeTimelineStream(stream) {
-    const next = stream || null;
-    if (desiredTimelineStream === next) return;
-    const previous = desiredTimelineStream;
-    desiredTimelineStream = next;
-    if (!timelineStreamHashListenerBound) {
-        timelineStreamHashListenerBound = true;
-        window.addEventListener('hashchange', () => {
-            if ((window.location.hash || '#') !== '#') setRealtimeTimelineStream(null);
-        });
+function resendTimelineSubscription() {
+    const stream = getDesiredTimelineStream();
+    if (stream) {
+        sendRealtimeJson({ type: 'timeline:subscribe', stream });
     }
-    if (previous) sendRealtimeJson({ type: 'timeline:unsubscribe', stream: previous });
-    if (next) sendRealtimeJson({ type: 'timeline:subscribe', stream: next });
 }
 
-function resendTimelineSubscription() {
-    if (desiredTimelineStream) {
-        sendRealtimeJson({ type: 'timeline:subscribe', stream: desiredTimelineStream });
-    }
-}
+onRealtimeTimelineStreamChange((previous, next) => {
+    if (previous) sendRealtimeJson({ type: 'timeline:unsubscribe', stream: previous });
+    if (next) sendRealtimeJson({ type: 'timeline:subscribe', stream: next });
+});
 
 const visiblePostIds = new Set();
 let postVisibilityObserver = null;
@@ -763,19 +757,4 @@ export function applyDataSaverRealtimePreference() {
     else subscribeToChanges();
 }
 
-export function applyDataSaverButtonState(enabled = isDataSaverEnabled()) {
-    const isDisabled = Boolean(enabled);
-    const targets = [
-        document.getElementById('settings-reset-network-usage'),
-        document.querySelector('[data-action="refresh-realtime-timeline"]'),
-    ];
-    for (const target of targets) {
-        if (!target) continue;
-        target.disabled = isDisabled;
-        target.toggleAttribute('disabled', isDisabled);
-        target.setAttribute('aria-disabled', String(isDisabled));
-        target.style.opacity = isDisabled ? '0.5' : '';
-        target.style.cursor = isDisabled ? 'not-allowed' : '';
-        target.classList.toggle('is-disabled-by-data-saver', isDisabled);
-    }
-}
+registerRealtimeModule({ subscribeToChanges, unsubscribeFromChanges, applyDataSaverRealtimePreference });
