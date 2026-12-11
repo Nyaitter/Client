@@ -249,6 +249,17 @@ export function getEmoji(str) {
     return html;
 }
 
+// 記法のきっかけになる文字を含まない本文は、段落としてそのまま出せる。
+// 空行と行頭の箇条書き・区切り線だけは段落の形が変わるため除く。
+const PLAIN_TEXT_PATTERN = /^[^\x00-\x09\x0b-\x1f\x7f*_~`[\]{}<>|\\#@^&]+$/;
+const PLAIN_TEXT_BLOCK_PATTERN = /(^|\n)(?:[-+] |\d{1,3}[.)] |---)|\n[ \t]*\n|==|\+\+|https?:\/\//i;
+
+function renderPlainText(text) {
+    if (!text || text.trim() === '' || text.startsWith('\n') || text.endsWith('\n')) return null;
+    if (!PLAIN_TEXT_PATTERN.test(text) || PLAIN_TEXT_BLOCK_PATTERN.test(text)) return null;
+    return `<p>${text.replaceAll('"', '&quot;').replaceAll('\n', '<br>')}</p>`;
+}
+
 /**
  * NyarkDown本文を安全なHTMLへ変換します。
  *
@@ -258,6 +269,10 @@ export function getEmoji(str) {
  * @returns {string} サニタイズ済みHTML
  */
 export function renderNyarkDown(text, userCache = new Map(), options = {}) {
+    if (options.allowMarkdown && !options.editorSyntax && typeof text === 'string') {
+        const plain = renderPlainText(text);
+        if (plain !== null) return plain;
+    }
     const html = renderer.renderNyarkDown(text, { ...options, userCache });
     const replaced = replaceHubEmojiTokens(html, { editorSyntax: Boolean(options.editorSyntax) });
     ensureSvgEmoji(replaced);
