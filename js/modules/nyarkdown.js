@@ -530,16 +530,25 @@ const BLOCK_OL_PATTERN = /^\d{1,3}[.)][ \t]+(.*)$/;
 const BLOCK_HR_PATTERN = /^([-*_])\1{2,}[ \t]*$/;
 const BLOCK_TABLE_SEPARATOR_CELL = /^:?-{2,}:?$/;
 
-function renderBlockInline(text, userCache, allowDecorations = false) {
+function renderBlockInline(text, userCache, allowDecorations = false, blockStyle = null) {
     if (text === '') return '';
     if (hasCustomEmojiToken(text)) return null;
     const plain = renderPlainInline(text, userCache);
     if (plain !== null) return plain;
     if (allowDecorations) {
-        const decorated = renderDecoratedInline(text, userCache, true);
+        const decorated = renderDecoratedInline(text, userCache, true, blockStyle);
         if (decorated !== null) return decorated;
     }
     return renderSimpleInlineInner(text, userCache);
+}
+
+// align と indent は要素自体の配置になる。最初に現れた値が残る。
+function blockStyleAttr(blockStyle) {
+    if (!blockStyle || (blockStyle.align == null && blockStyle.indent == null)) return '';
+    const declarations = [];
+    if (blockStyle.align != null) declarations.push(`text-align:${blockStyle.align}`);
+    if (blockStyle.indent != null) declarations.push(`text-indent:${blockStyle.indent}em`);
+    return ` style="${declarations.join(';')}"`;
 }
 
 function splitTableRow(line) {
@@ -765,28 +774,40 @@ function decoStyle(state, wide = false) {
     return declarations.join(';');
 }
 
-function renderDecoPlainRun(run, userCache) {
+function renderDecoPlainRun(run, userCache, hide = false, reveal = null) {
     if (run === '') return '';
     if (/[\x00-\x09\x0b-\x1f\x7f*~`^\\]/.test(run)
         || run.includes('==') || run.includes('++') || run.includes('||')
         || /&(?:#\d+|#[xX][0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]*);/.test(run)
         || hasCustomEmojiToken(run) || HUB_EMOJI_HEAD_PATTERN.test(run)) return null;
-    if (!/@|#[^\s#]|https?:\/\//i.test(run)) return escapePlainText(run);
+    if (!/@|#[^\s#]|https?:\/\//i.test(run)) {
+        if (hide) return '';
+        if (reveal !== null && reveal < 1) {
+            const units = [...run];
+            const visible = Math.max(0, Math.round(reveal * units.length));
+            return units.map((unit, index) => (index < visible
+                ? `<span class="nd-unit">${escapePlainText(unit)}</span>`
+                : `<span class="nd-unit" style="visibility:hidden">${escapePlainText(unit)}</span>`)).join('');
+        }
+        return escapePlainText(run);
+    }
+    if (reveal !== null && reveal < 1) return null;
     if (run.includes('<') && run.includes('://')) return null;
     const plain = renderPlainInline(run, userCache);
-    if (plain !== null) return plain;
-    return renderSimpleInlineInner(run, userCache);
+    if (plain !== null) return hide ? '' : plain;
+    const simple = renderSimpleInlineInner(run, userCache);
+    return simple === null || !hide ? simple : '';
 }
 
 const DECO_INLINE_CANDIDATE_PATTERN = /\*|~|`|\^|==|\+\+|\|\|/g;
 
 // 装飾の区間は、平文の部分と太字などの部分に分けて組み立てる。
 // 装飾は各部分の文字へ付き、コードには付かない。
-function renderDecoSegment(segment, userCache, wrap, plainOnly = false) {
+function renderDecoSegment(segment, userCache, wrap, plainOnly = false, hide = false, reveal = null) {
     if (segment === '') return '';
     if (plainOnly || (!/[*~`^]/.test(segment)
         && !segment.includes('==') && !segment.includes('++') && !segment.includes('||'))) {
-        const html = renderDecoPlainRun(segment, userCache);
+        const html = renderDecoPlainRun(segment, userCache, hide, reveal);
         return html === null ? null : wrap(html, segment);
     }
     const parts = [];
@@ -811,7 +832,7 @@ function renderDecoSegment(segment, userCache, wrap, plainOnly = false) {
         const after = segment[index + match[0].length];
         if (before === char || after === char) return null;
         const run = segment.slice(runStart, index);
-        const runHtml = renderDecoPlainRun(run, userCache);
+        const runHtml = renderDecoPlainRun(run, userCache, hide, reveal);
         if (runHtml === null) return null;
         if (runHtml !== '') parts.push(wrap(runHtml, run));
         if (kind === 'code') {
@@ -819,7 +840,7 @@ function renderDecoSegment(segment, userCache, wrap, plainOnly = false) {
                 || hasCustomEmojiToken(match[0])) return null;
             parts.push(`<code>${escapePlainText(match[0].slice(1, -1))}</code>`);
         } else {
-            const innerHtml = renderDecoPlainRun(match[1], userCache);
+            const innerHtml = renderDecoPlainRun(match[1], userCache, hide, reveal);
             if (innerHtml === null) return null;
             const wrapped = wrap(innerHtml, match[1]);
             if (kind === 'strong') parts.push(`<strong>${wrapped}</strong>`);
@@ -838,7 +859,7 @@ function renderDecoSegment(segment, userCache, wrap, plainOnly = false) {
         DECO_INLINE_CANDIDATE_PATTERN.lastIndex = runStart;
     }
     const run = segment.slice(runStart);
-    const runHtml = renderDecoPlainRun(run, userCache);
+    const runHtml = renderDecoPlainRun(run, userCache, hide, reveal);
     if (runHtml === null) return null;
     if (runHtml !== '') parts.push(wrap(runHtml, run));
     return parts.join('');
@@ -849,7 +870,7 @@ const DECO_KNOWN_NAMES = new Set([
     'blur', 'spacing', 'bg', 'origin', 'z', 'flip', 'shape', 'shadow',
     'blink', 'weight', 'width', 'outline', 'leading', 'font', 'dot',
     'grad', 'wave', 'double', 'glow', 'skew', 'vertical', 'frame',
-    'highlight', 'underline', 'u',
+    'highlight', 'underline', 'u', 'align', 'indent', 'hide', 'reveal',
 ]);
 const DECO_CLOSABLE_NAMES = [
     'color', 'size', 'weight', 'font', 'leading', 'spacing', 'opacity',
@@ -858,7 +879,7 @@ const DECO_CLOSABLE_NAMES = [
     'highlight', 'shape', 'blink', 'width',
 ];
 
-function renderDecoratedInline(text, userCache, requireClosed = false) {
+function renderDecoratedInline(text, userCache, requireClosed = false, blockStyle = null) {
     if (!text.includes('[') || /[\r\t\uE000\uE001]/.test(text)
         || text.startsWith('\n') || text.endsWith('\n') || /\n[ \t]*\n/.test(text)
         || hasCustomEmojiToken(text) || HUB_EMOJI_HEAD_PATTERN.test(text)) return null;
@@ -872,6 +893,11 @@ function renderDecoratedInline(text, userCache, requireClosed = false) {
     let opens = 0;
     let rubyTipCount = 0;
     let sawDeco = false;
+    let sawBlockTag = false;
+    let hide = false;
+    let reveal = null;
+    let align = null;
+    let indent = null;
     const wrap = (html, source) => {
         if (html === '') return html;
         const wide = (state.x != null || state.y != null || state.rotate != null)
@@ -884,7 +910,7 @@ function renderDecoratedInline(text, userCache, requireClosed = false) {
         return style ? `<span class="nyarkdown-decoration" style="${style}">${html}</span>` : html;
     };
     const emitSegment = (segment) => {
-        const html = renderDecoSegment(segment, userCache, wrap);
+        const html = renderDecoSegment(segment, userCache, wrap, false, hide, reveal);
         if (html === null) return false;
         if (html !== '') parts.push(html);
         return true;
@@ -923,6 +949,14 @@ function renderDecoratedInline(text, userCache, requireClosed = false) {
             if (value !== undefined) return null;
             if (name === null) {
                 for (const key of Object.keys(state)) delete state[key];
+                hide = false;
+                reveal = null;
+            } else if (name === 'hide') {
+                hide = false;
+            } else if (name === 'reveal') {
+                reveal = null;
+            } else if (name === 'align' || name === 'indent') {
+                // 配置は要素に付いたまま残る。
             } else if (DECO_FLAG_NAMES.has(name) || DECO_CLOSABLE_NAMES.includes(name)) {
                 delete state[name];
             } else {
@@ -943,7 +977,7 @@ function renderDecoratedInline(text, userCache, requireClosed = false) {
             const close = closePattern.exec(text);
             if (!close) return null;
             if (name === 'ruby' && /@|#[^\s#]|https?:\/\//i.test(inner)) return null;
-            const innerHtml = renderDecoSegment(inner, userCache, wrap, name === 'ruby');
+            const innerHtml = renderDecoSegment(inner, userCache, wrap, name === 'ruby', hide, reveal);
             if (innerHtml === null) return null;
             const label = escapePlainText(value);
             parts.push(name === 'ruby'
@@ -955,6 +989,30 @@ function renderDecoratedInline(text, userCache, requireClosed = false) {
             cursor = closeIndex + close[0].length;
             continue;
         }
+        if (name === 'align' || name === 'indent' || name === 'hide' || name === 'reveal') {
+            if (name === 'align') {
+                const parsed = value === undefined ? '' : value.trim().toLowerCase();
+                if (parsed !== 'left' && parsed !== 'center' && parsed !== 'right') return null;
+                if (align === null) align = parsed;
+            } else if (name === 'indent') {
+                const number = value === undefined ? null : decoNumber(value);
+                if (number === null) return null;
+                if (indent === null) indent = decoClamped(number, -5, 20);
+            } else if (name === 'hide') {
+                if (value !== undefined) return null;
+                hide = true;
+            } else {
+                const number = value === undefined ? null : decoNumber(value);
+                if (number === null) return null;
+                reveal = number;
+            }
+            opens++;
+            if (opens > 24) return null;
+            sawDeco = true;
+            sawBlockTag = true;
+            cursor = after;
+            continue;
+        }
         if (name === null || !applyDecoTag(state, name, value)) return null;
         opens++;
         if (opens > 24) return null;
@@ -963,11 +1021,15 @@ function renderDecoratedInline(text, userCache, requireClosed = false) {
         cursor = after;
     }
     if (!emitSegment(text.slice(cursor))) return null;
-    if (!sawDeco || parts.length === 0) return null;
+    if (!sawDeco || (parts.length === 0 && !sawBlockTag)) return null;
     // ブロック要素の中では、閉じていない装飾が次の要素へ続くため除く。
-    if (requireClosed && Object.values(state).some(
+    if (requireClosed && (hide || reveal !== null || Object.values(state).some(
         (value) => value != null && value !== false && value !== 'none',
-    )) return null;
+    ))) return null;
+    if (blockStyle) {
+        if (blockStyle.align == null && align !== null) blockStyle.align = align;
+        if (blockStyle.indent == null && indent !== null) blockStyle.indent = indent;
+    }
     return parts.join('');
 }
 
@@ -987,9 +1049,10 @@ function renderBlockText(text, userCache, allowDecorations = false) {
         }
         const heading = BLOCK_HEADING_PATTERN.exec(line);
         if (heading && heading[2].trim() !== '') {
-            const inner = renderBlockInline(heading[2], userCache, allowDecorations);
+            const blockStyle = {};
+            const inner = renderBlockInline(heading[2], userCache, allowDecorations, blockStyle);
             if (inner === null) return null;
-            parts.push(`<h${heading[1].length}>${inner}</h${heading[1].length}>`);
+            parts.push(`<h${heading[1].length}${blockStyleAttr(blockStyle)}>${inner}</h${heading[1].length}>`);
             structural = true;
             index++;
             continue;
@@ -1009,9 +1072,10 @@ function renderBlockText(text, userCache, allowDecorations = false) {
                 const item = pattern.exec(lines[index]);
                 if (!item || item[1] === '') break;
                 if (/^\[[ xX]\](?:[ \t]|$)/.test(item[1])) return null;
-                const inner = renderBlockInline(item[1], userCache, allowDecorations);
+                const blockStyle = {};
+                const inner = renderBlockInline(item[1], userCache, allowDecorations, blockStyle);
                 if (inner === null) return null;
-                items.push(`<li>${inner}</li>`);
+                items.push(`<li${blockStyleAttr(blockStyle)}>${inner}</li>`);
                 index++;
             }
             const tag = ul ? 'ul' : 'ol';
@@ -1021,15 +1085,19 @@ function renderBlockText(text, userCache, allowDecorations = false) {
         }
         if (line.startsWith('> ')) {
             const quoted = [];
+            const blockStyle = {};
             while (index < lines.length && lines[index].startsWith('> ')) {
                 const content = lines[index].slice(2);
                 if (content.startsWith('[!')) return null;
-                const inner = renderBlockInline(content, userCache, allowDecorations);
+                const lineStyle = {};
+                const inner = renderBlockInline(content, userCache, allowDecorations, lineStyle);
                 if (inner === null) return null;
+                if (blockStyle.align == null && lineStyle.align != null) blockStyle.align = lineStyle.align;
+                if (blockStyle.indent == null && lineStyle.indent != null) blockStyle.indent = lineStyle.indent;
                 quoted.push(inner);
                 index++;
             }
-            parts.push(`<blockquote>${quoted.join('<br>')}</blockquote>`);
+            parts.push(`<blockquote${blockStyleAttr(blockStyle)}>${quoted.join('<br>')}</blockquote>`);
             structural = true;
             continue;
         }
@@ -1077,9 +1145,10 @@ function renderBlockText(text, userCache, allowDecorations = false) {
             paragraph.push(lines[index]);
             index++;
         }
-        const inner = renderBlockInline(paragraph.join('\n'), userCache, allowDecorations);
+        const blockStyle = {};
+        const inner = renderBlockInline(paragraph.join('\n'), userCache, allowDecorations, blockStyle);
         if (inner === null) return null;
-        parts.push(`<p>${inner}</p>`);
+        parts.push(`<p${blockStyleAttr(blockStyle)}>${inner}</p>`);
     }
     return structural ? parts.join('') : null;
 }
@@ -1142,9 +1211,10 @@ function renderFencedText(text, userCache, allowDecorations = false) {
             paragraph.push(lines[index]);
             index++;
         }
-        const inner = renderBlockInline(paragraph.join('\n'), userCache, allowDecorations);
+        const blockStyle = {};
+        const inner = renderBlockInline(paragraph.join('\n'), userCache, allowDecorations, blockStyle);
         if (inner === null) return null;
-        parts.push(`<p>${inner}</p>`);
+        parts.push(`<p${blockStyleAttr(blockStyle)}>${inner}</p>`);
     }
     return fenced ? parts.join('') : null;
 }
@@ -1169,8 +1239,9 @@ export function renderNyarkDown(text, userCache = new Map(), options = {}) {
             return replaced;
         }
         if (allowDecorations) {
-            const decorated = renderDecoratedInline(text, userCache);
-            if (decorated !== null) return `<p>${decorated}</p>`;
+            const blockStyle = {};
+            const decorated = renderDecoratedInline(text, userCache, false, blockStyle);
+            if (decorated !== null) return `<p${blockStyleAttr(blockStyle)}>${decorated}</p>`;
         }
         const simple = renderSimpleInline(text, userCache);
         if (simple !== null) return simple;
