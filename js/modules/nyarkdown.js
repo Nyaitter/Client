@@ -1,15 +1,15 @@
-import { createNyarkDownRenderer } from '../../nap_modules/nyaitter/nyarkdown/dist/index.js';
+import { createNyarkDownRenderer, resolveBracketTagName, resolveStandaloneTagName } from '../../nap_modules/nyaitter/nyarkdown/dist/index.js';
+
+export { resolveBracketTagName, resolveStandaloneTagName };
 
 export {
     findAttachReferences,
-    resolveBracketTagName,
-    resolveStandaloneTagName,
     createAttachElementRegex,
     attachNyarkDownAnimation,
     observeNyarkDownVisibility,
     countEffectiveCharacters,
 } from '../../nap_modules/nyaitter/nyarkdown/dist/index.js';
-import { getCurrentUser } from '../state.js';
+import { getAllUsersCache, getCurrentUser } from '../state.js';
 import { ICONS } from '../icons.js';
 import { getCachedUser, getCachedUserByHandleId } from './cache.js';
 import { t } from './i18n.js';
@@ -251,7 +251,7 @@ export function getEmoji(str) {
 
 // 記法として解釈されない本文は、段落としてそのまま出せる。
 // 対になる記号や行頭の記法、リンクやタグになる形は除く。
-const PLAIN_TEXT_PATTERN = /^[^\x00-\x09\x0b-\x1f\x7f@]+$/;
+const PLAIN_TEXT_PATTERN = /^[^\x00-\x09\x0b-\x1f\x7f]+$/;
 const PLAIN_TEXT_SIMPLE_PATTERN = /^[^\x00-\x09\x0b-\x1f\x7f*_~`[\]{}<>|\\#@^&]+$/;
 const PLAIN_TEXT_SIMPLE_BLOCK_PATTERN = /(^|\n)(?:[-+] |\d{1,3}[.)] )|\n[ \t]*\n|(^|\n)---[ ]*($|\n)|==[^=]+==|\+\+[^+]+\+\+|https?:\/\//i;
 const PLAIN_TEXT_MARKUP_PATTERN = new RegExp([
@@ -273,21 +273,241 @@ const PLAIN_TEXT_MARKUP_PATTERN = new RegExp([
     'https?:\\/\\/',
 ].join('|'), 'i');
 
-function renderPlainText(text) {
+const PLAIN_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\n': '<br>' };
+
+function escapePlainText(text) {
+    if (!/[&<>"\n]/.test(text)) return text;
+    return text.replace(/[&<>"\n]/g, (char) => PLAIN_ESCAPES[char]);
+}
+
+// メンションとして解決できる @ の形を調べる。解決できればその長さと
+// 利用者を返し、判定を避けるべき形では blocked を返す。
+function mentionAt(text, index, userCache) {
+    if (userCache && userCache.size > 0 && userCache !== getAllUsersCache()) {
+        return { blocked: true };
+    }
+    const rest = text.slice(index + 1, index + 80);
+    const digits = /^\d+/.exec(rest);
+    if (digits) {
+        if (digits[0].length > 10) return { blocked: true };
+        const user = getCachedUser(Number(digits[0]), userCache);
+        if (user) return { length: 1 + digits[0].length, user };
+        return null;
+    }
+    const handle = /^[A-Za-z0-9._!$(),-]+/.exec(rest);
+    if (!handle) return null;
+    const run = handle[0];
+    if (run.length <= 32) {
+        const user = getCachedUserByHandleId(run, userCache);
+        return user ? { length: 1 + run.length, user } : null;
+    }
+    const user = getCachedUserByHandleId(run.slice(0, 32), userCache);
+    if (user) return { length: 33, user };
+    for (let length = 1; length < 32; length++) {
+        if (getCachedUserByHandleId(run.slice(0, length), userCache)) return { blocked: true };
+    }
+    return null;
+}
+
+function plainMentionsOk(text, userCache) {
+    let index = text.indexOf('@');
+    while (index !== -1) {
+        if (mentionAt(text, index, userCache)) return false;
+        index = text.indexOf('@', index + 1);
+    }
+    return true;
+}
+
+// 装飾タグやリンク、添付、脚注になる括弧は除く。
+function plainBracketsOk(text) {
+    if (/\[\[.*\]\]/s.test(text) || /\[.*\]\(/s.test(text)) return false;
+    for (const match of text.matchAll(/\[([^\]]*)\]/g)) {
+        const inner = match[1];
+        if (inner.includes('=') || inner.startsWith('/') || inner.startsWith('^')) return false;
+        if (resolveBracketTagName(inner) || resolveStandaloneTagName(inner)) return false;
+    }
+    return true;
+}
+
+function hasCustomEmojiToken(text) {
+    for (let index = text.indexOf('_'); index !== -1; index = text.indexOf('_', index + 1)) {
+        const run = /^[A-Za-z0-9_-]+/.exec(text.slice(index + 1, index + 82));
+        if (!run) continue;
+        for (let length = 1; length < run[0].length; length++) {
+            if (run[0][length] === '_' && customEmojiSet.has(run[0].slice(0, length))) return true;
+        }
+    }
+    return false;
+}
+
+function renderPlainText(text, userCache) {
     if (!text || text.trim() === '' || text.startsWith('\n') || text.endsWith('\n')) return null;
     if (PLAIN_TEXT_SIMPLE_PATTERN.test(text)) {
         if (PLAIN_TEXT_SIMPLE_BLOCK_PATTERN.test(text)) return null;
         return `<p>${text.replaceAll('"', '&quot;').replaceAll('\n', '<br>')}</p>`;
     }
     if (!PLAIN_TEXT_PATTERN.test(text) || PLAIN_TEXT_MARKUP_PATTERN.test(text)) return null;
-    if (text.includes('[') && text.includes(']')) return null;
-    const escaped = text
-        .replaceAll('&', '&amp;')
-        .replaceAll('<', '&lt;')
-        .replaceAll('>', '&gt;')
-        .replaceAll('"', '&quot;')
-        .replaceAll('\n', '<br>');
-    return `<p>${escaped}</p>`;
+    if (text.includes('"') && (text.includes('@') || (text.includes('[') && text.includes(']')))) return null;
+    if (/(^|\n)[ \t]+($|\n)/.test(text)
+        && (text.includes('@') || (text.includes('[') && text.includes(']')))) return null;
+    if ((text.includes('@') || (text.includes('[') && text.includes(']')))
+        && hasCustomEmojiToken(text)) return null;
+    if (!plainBracketsOk(text)) return null;
+    if (text.includes('@') && !plainMentionsOk(text, userCache)) return null;
+    return `<p>${escapePlainText(text)}</p>`;
+}
+
+// 単純な形のインライン記法だけを含む本文は、記法の部分を置き換えて
+// 残りが平文として出せる場合に限り、そのまま組み立てる。
+const INLINE_TOKEN_PATTERNS = {
+    '*': [
+        ['strong', /\*\*([^*\n]+)\*\*/y],
+        ['em', /\*([^*\n]+)\*/y],
+    ],
+    '~': [
+        ['del', /~~([^~\n]+)~~/y],
+        ['sub', /~([^~\n]+)~/y],
+    ],
+    '=': [['mark', /==([^=\n]+)==/y]],
+    '+': [['ins', /\+\+([^+\n]+)\+\+/y]],
+    '|': [['spoiler', /\|\|([^|\n]+)\|\|/y]],
+    '^': [['sup', /\^([^^\n]+)\^/y]],
+    '`': [['code', /`[^`\n]+`/y]],
+    '[': [['link', /\[([^\[\]\n]+)\]\((https?:\/\/[^\s()]+(?:\([^\s()]*\)[^\s()]*)*)\)/y]],
+    '#': [['hashtag', /#([A-Za-z0-9_-]+)(?=[ \n]|$)/y]],
+    h: [['bareUrl', /https?:\/\/(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}(?::\d+)?(?:\/[A-Za-z0-9\-._!$&'()+;:%@\/]*)?(?:\?[A-Za-z0-9\-._!$&'()+;=%@]*)?(?:#[A-Za-z0-9\-._!$&'()+;:%@]*)?/y]],
+};
+
+const INLINE_CONTENT_PATTERN = /^[^\x00-\x09\x0b-\x1f\x7f*@#[\]`~^|\\<>&{}]+$/;
+const INLINE_URL_PATTERN = /^[A-Za-z0-9\-._~:\/?#!$&'()*+,;=%]+$/;
+
+function inlineContentOk(content) {
+    return INLINE_CONTENT_PATTERN.test(content)
+        && !content.includes('://')
+        && !content.includes('==')
+        && !content.includes('++')
+        && !(content.includes('_') && HUB_EMOJI_HEAD_PATTERN.test(content));
+}
+
+function inlineLinkHtml(url, labelHtml) {
+    let href;
+    try {
+        href = new URL(url).href;
+    } catch {
+        return null;
+    }
+    return `<a href="${escapePlainText(href)}" target="_blank" rel="noopener noreferrer">${labelHtml}</a>`;
+}
+
+function inlineTokenHtml(kind, match, userCache) {
+    const content = match[1];
+    if (kind === 'code') {
+        return `<code>${escapePlainText(match[0].slice(1, -1))}</code>`;
+    }
+    if (kind === 'link') {
+        if (!inlineContentOk(content) || !INLINE_URL_PATTERN.test(match[2])
+            || match[2].includes('@')) return null;
+        return inlineLinkHtml(match[2], escapePlainText(content));
+    }
+    if (kind === 'bareUrl') {
+        const url = match[0];
+        const host = url.split('/')[2] || '';
+        if (!host.includes('.') || url.includes('==') || url.includes('++')
+            || /&[A-Za-z][A-Za-z0-9]*;/.test(url)
+            || /[.,!?)\]}'";:]$/.test(url)) return null;
+        return inlineLinkHtml(url, escapePlainText(url));
+    }
+    if (kind === 'hashtag') {
+        if (/^\d+$/.test(content) && getCachedUser(Number(content), userCache)) return null;
+        return `<a href="#search/${encodeURIComponent(content)}">#${content}</a>`;
+    }
+    if (!inlineContentOk(content)) return null;
+    const escaped = escapePlainText(content);
+    if (kind === 'strong') return `<strong>${escaped}</strong>`;
+    if (kind === 'em') return `<em>${escaped}</em>`;
+    if (kind === 'del') return `<del>${escaped}</del>`;
+    if (kind === 'sub') return `<sub>${escaped}</sub>`;
+    if (kind === 'mark') return `<mark class="markdown-mark">${escaped}</mark>`;
+    if (kind === 'ins') return `<ins>${escaped}</ins>`;
+    if (kind === 'sup') return `<sup>${escaped}</sup>`;
+    const label = escapePlainText(t('nyarkdown.spoiler_label'));
+    return `<span class="markdown-spoiler" role="button" tabindex="0" aria-expanded="false" aria-label="${label}"><span class="markdown-spoiler-content" aria-hidden="true">${escaped}</span></span>`;
+}
+
+const INLINE_CANDIDATE_PATTERN = /@|\*|~|==|\+\+|\|\||\^|`|\[|#|https?:\/\//g;
+
+function renderSimpleInline(text, userCache) {
+    if (text.includes('\uE000') || text.includes('\uE001')) return null;
+    if (text.includes('"') || hasCustomEmojiToken(text)) return null;
+    if (/(^|\n)[ \t]+($|\n)/.test(text)) return null;
+    if (/(^|\n)(?:[-+*] |\d{1,3}[.)] |#{1,6}[ \t]|> )|\n[ \t]*\n/.test(text)) return null;
+    const tokens = [];
+    const parts = [];
+    let segmentStart = 0;
+    INLINE_CANDIDATE_PATTERN.lastIndex = 0;
+    let candidate;
+    while ((candidate = INLINE_CANDIDATE_PATTERN.exec(text)) !== null) {
+        const index = candidate.index;
+        const char = text[index];
+        let length = 0;
+        let html = null;
+        if (char === '@') {
+            const mention = mentionAt(text, index, userCache);
+            if (mention?.blocked) return null;
+            if (!mention?.user) continue;
+            if (text[index - 1] === '\\') return null;
+            const name = mention.user.name;
+            const id = Number(mention.user.id);
+            if (typeof name !== 'string' || !name || !Number.isInteger(id)
+                || /[\x00-\x1f\x7f]/.test(name) || HUB_EMOJI_HEAD_PATTERN.test(name)) return null;
+            const label = name
+                .replaceAll('&', '&amp;')
+                .replaceAll('<', '&lt;')
+                .replaceAll('>', '&gt;');
+            html = `<a href="#profile/${id}">@${label}</a>`;
+            length = mention.length;
+        } else {
+            let kind = null;
+            let match = null;
+            for (const [candidateKind, pattern] of INLINE_TOKEN_PATTERNS[char]) {
+                pattern.lastIndex = index;
+                match = pattern.exec(text);
+                if (match) {
+                    kind = candidateKind;
+                    break;
+                }
+            }
+            if (!match) {
+                // 対にならない記号が残る形は、解釈が変わりうるため除く。
+                if (char === '*' || char === '`' || char === '~' || char === '^'
+                    || char === '=' || char === '+' || char === '|') return null;
+                continue;
+            }
+            const before = text[index - 1];
+            const after = text[index + match[0].length];
+            if (before === '\\') return null;
+            if (kind === 'link'
+                && (after === '(' || /[A-Za-z0-9]/.test(after || '')
+                    || text.includes('](', index + match[0].length)
+                    || text.lastIndexOf('[', index - 1) > text.lastIndexOf(']', index - 1))) return null;
+            const delimiter = match[0][0];
+            if (before === delimiter || after === delimiter) return null;
+            if (kind === 'bareUrl' && after !== undefined
+                && after.charCodeAt(0) < 128 && !/\s/.test(after)) return null;
+            html = inlineTokenHtml(kind, match, userCache);
+            if (html === null) return null;
+            length = match[0].length;
+        }
+        parts.push(text.slice(segmentStart, index), `\uE000${tokens.length}\uE001`);
+        tokens.push(html);
+        segmentStart = index + length;
+        INLINE_CANDIDATE_PATTERN.lastIndex = segmentStart;
+    }
+    if (tokens.length === 0) return null;
+    parts.push(text.slice(segmentStart));
+    const plain = renderPlainText(parts.join(''), userCache);
+    if (plain === null) return null;
+    return plain.replace(/\uE000(\d+)\uE001/g, (whole, tokenIndex) => tokens[Number(tokenIndex)]);
 }
 
 /**
@@ -300,8 +520,10 @@ function renderPlainText(text) {
  */
 export function renderNyarkDown(text, userCache = new Map(), options = {}) {
     if (options.allowMarkdown && !options.editorSyntax && typeof text === 'string') {
-        const plain = renderPlainText(text);
+        const plain = renderPlainText(text, userCache);
         if (plain !== null) return plain;
+        const simple = renderSimpleInline(text, userCache);
+        if (simple !== null) return simple;
     }
     const html = renderer.renderNyarkDown(text, { ...options, userCache });
     const replaced = replaceHubEmojiTokens(html, { editorSyntax: Boolean(options.editorSyntax) });
