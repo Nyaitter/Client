@@ -1001,9 +1001,10 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
                 });
             };
             const collapseComposer = () => {
+                // 送信中のフォーカス外れで先に畳まれている場合も、文言は現在の内容へ合わせる。
+                updateCollapsedLabel();
                 if (!composerExpanded) return;
                 composerExpanded = false;
-                updateCollapsedLabel();
                 const fromHeight = replyContainer.offsetHeight;
                 collapsedBar.classList.remove('hidden');
                 collapsedBar.classList.add('post-detail-reply-morph-out');
