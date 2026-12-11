@@ -250,6 +250,11 @@ async function cacheAppShell() {
 self.addEventListener('message', (event) => {
   const data = event.data || {};
   const port = event.ports && event.ports[0];
+  if (data.type === 'nyaitter:pin-version' && event.source?.id && data.versionId) {
+    event.waitUntil(pinClientVersion(event.source.id, String(data.versionId))
+      .then(() => port?.postMessage({ ok: true })));
+    return;
+  }
   if (data.type === 'nyaitter:client-update') {
     event.waitUntil((async () => {
       let ok = true;
@@ -331,6 +336,58 @@ async function recordVersionId(versionId) {
       headers: { 'Content-Type': 'text/plain; charset=utf-8' },
     }));
   } catch (_) {}
+}
+
+// ページごとに、起動した版を固定する。版の切り替えは開いているページへ
+// 波及させない。遅延読み込みが新版から来ると、読み込み済みの旧版の
+// モジュールと組み合わさって壊れるため。
+const CLIENT_PINS_KEY = 'https://version.record/clients';
+let clientPinsPromise = null;
+
+function loadClientPins() {
+  if (!clientPinsPromise) {
+    clientPinsPromise = (async () => {
+      try {
+        const cache = await caches.open(VERSION_RECORD_CACHE);
+        const stored = await cache.match(CLIENT_PINS_KEY);
+        if (stored) {
+          const parsed = await stored.json().catch(() => null);
+          if (parsed && typeof parsed === 'object') return new Map(Object.entries(parsed));
+        }
+      } catch (_) {}
+      return new Map();
+    })();
+  }
+  return clientPinsPromise;
+}
+
+async function saveClientPins(pins) {
+  try {
+    if (pins.size > 32 && self.clients?.matchAll) {
+      const alive = new Set((await self.clients.matchAll({ type: 'window' })).map((c) => c.id));
+      for (const id of [...pins.keys()]) {
+        if (!alive.has(id)) pins.delete(id);
+      }
+    }
+    const cache = await caches.open(VERSION_RECORD_CACHE);
+    await cache.put(CLIENT_PINS_KEY, new Response(JSON.stringify(Object.fromEntries(pins)), {
+      headers: { 'Content-Type': 'application/json; charset=utf-8' },
+    }));
+  } catch (_) {}
+}
+
+async function pinClientVersion(clientId, versionId) {
+  if (!clientId || !versionId) return;
+  const pins = await loadClientPins();
+  if (pins.get(clientId) === versionId) return;
+  pins.set(clientId, versionId);
+  await saveClientPins(pins);
+}
+
+async function pinnedVersionFor(clientId) {
+  if (!clientId) return '';
+  const pins = await loadClientPins();
+  return pins.get(clientId) || '';
 }
 
 // 対象版のファイルを CDN から取得して対象版のキャッシュへ入れる。
@@ -434,7 +491,7 @@ async function matchStoredVersionFile(cache, cacheName, source, versionId, relat
   return response;
 }
 
-async function matchNapVersionResponse(url, isNavigate) {
+async function matchNapVersionResponse(url, isNavigate, pinnedId = '') {
   try {
     const keys = await caches.keys();
     const scopePath = new URL(self.registration.scope).pathname;
@@ -453,9 +510,19 @@ async function matchNapVersionResponse(url, isNavigate) {
     const recorded = await readRecordedVersionId();
     // 配信対象は、記録された版か、有効化済みの版が1つだけ残っている場合のその版。
     // それ以外で別版のキャッシュは配信せず、記録も書き換えない。
+    // ページに固定された版があるときは、その版だけが対象になる。
     let targetName = null;
     let targetId = '';
-    if (recorded && source) {
+    if (pinnedId && !isNavigate) {
+      targetId = pinnedId;
+      if (source) {
+        targetName = `nap-page:${source}:${pinnedId}`;
+      } else {
+        targetName = keys.find((key) => key.startsWith('nap-page:') && key.endsWith(`:${pinnedId}`)) || null;
+        if (!targetName) return null;
+      }
+    }
+    if (!targetName && recorded && source) {
       const exactName = `nap-page:${source}:${recorded}`;
       if (keys.includes(exactName)) {
         targetName = exactName;
@@ -504,7 +571,7 @@ async function matchNapVersionResponse(url, isNavigate) {
     // 版に依らないキャッシュからは決して返さない。
     if (relative === 'nap.json') {
       const stored = await cache.match('nap.json');
-      if (stored) return stored;
+      if (stored) return { response: stored, versionId: targetId };
       const versionSource = source || targetName.slice('nap-page:'.length, targetName.length - targetId.length - 1);
       if (!versionSource || !targetId) return null;
       const declaration = await fetchDeclaration(versionSource, targetId);
@@ -513,13 +580,13 @@ async function matchNapVersionResponse(url, isNavigate) {
         headers: { 'Content-Type': 'application/json; charset=utf-8' },
       });
       await cache.put('nap.json', filled.clone());
-      if (targetId !== recorded) await recordVersionId(targetId);
-      return filled;
+      if (!pinnedId && targetId !== recorded) await recordVersionId(targetId);
+      return { response: filled, versionId: targetId };
     }
     const response = await matchStoredVersionFile(cache, targetName, source, targetId, relative);
     if (response) {
-      if (targetId && targetId !== recorded) await recordVersionId(targetId);
-      return response;
+      if (!pinnedId && targetId && targetId !== recorded) await recordVersionId(targetId);
+      return { response, versionId: targetId };
     }
     // 版に埋め込まれていない外部の構成員だけ、構成員自身の版キャッシュから返す。
     // 埋め込み済みの構成員は上の対象版キャッシュが正であり、こちらへは来ない。
@@ -528,14 +595,15 @@ async function matchNapVersionResponse(url, isNavigate) {
       if (memberCacheName) {
         const memberCache = await caches.open(memberCacheName);
         const memberResponse = await memberCache.match(member[2]);
-        if (memberResponse) return memberResponse;
+        if (memberResponse) return { response: memberResponse, versionId: targetId };
       }
     }
     // 対象版のキャッシュに無いファイルは、対象版のものを CDN から取得して補う。
     if (!source || !targetId) return null;
     const filled = await fetchVersionFile(source, targetId, targetName, relative);
-    if (filled && targetId !== recorded) await recordVersionId(targetId);
-    return filled;
+    if (!filled) return null;
+    if (!pinnedId && targetId !== recorded) await recordVersionId(targetId);
+    return { response: filled, versionId: targetId };
   } catch (_) {
     return null;
   }
@@ -561,14 +629,24 @@ self.addEventListener('fetch', (event) => {
   const isMemberAsset = MEMBER_PATH_PATTERN.test(relativePath);
   if (request.mode === 'navigate' || isStaticAsset || isMemberAsset) {
     const cacheKey = request.mode === 'navigate' ? INDEX_CACHE_KEY : request;
+    const isNavigate = request.mode === 'navigate';
+    let pinnedId = '';
     event.respondWith(
-      matchNapVersionResponse(url, request.mode === 'navigate').then(async (napResponse) => {
-        if (napResponse) return napResponse;
+      (async () => {
+        pinnedId = isNavigate ? '' : await pinnedVersionFor(event.clientId);
+        return matchNapVersionResponse(url, isNavigate, pinnedId);
+      })().then(async (napResult) => {
+        if (napResult) {
+          if (isNavigate && event.resultingClientId && napResult.versionId) {
+            event.waitUntil(pinClientVersion(event.resultingClientId, napResult.versionId));
+          }
+          return napResult.response;
+        }
         // 記録された版があるとき、コードと設定はその版のものだけを返す。
         // 版の外のキャッシュや配信元で補うと、別版のコードが混ざる。
         const isCodeAsset = request.mode === 'navigate' || isMemberAsset
           || /\.(?:html|css|js|mjs|json|webmanifest)$/i.test(url.pathname);
-        if (isCodeAsset && await readRecordedVersionId()) {
+        if (isCodeAsset && (pinnedId || await readRecordedVersionId())) {
           return networkUnavailable();
         }
         // nap.json は版ごとの構成固定なので、版に依らないキャッシュでは扱わない。
