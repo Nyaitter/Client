@@ -559,17 +559,24 @@ export async function ensureMentionedUsersCached(contents = []) {
     } catch (_) {}
 }
 
+// いいね・スターのID一覧は差し替えで更新されるため、一覧そのものを
+// 鍵に集合を控え、ポストごとに一覧を走査しない。
+const reactionIdSets = new WeakMap();
+
 export function isPostReactionActive(post, serverField, accountField) {
     const serverState = post?.[serverField];
     if (typeof serverState === 'boolean') return serverState;
 
     const currentUser = getCurrentUser();
     const postId = Number(post?.id);
-    return (
-        Number.isFinite(postId) &&
-        Array.isArray(currentUser?.[accountField]) &&
-        currentUser[accountField].some((id) => Number(id) === postId)
-    );
+    const ids = currentUser?.[accountField];
+    if (!Number.isFinite(postId) || !Array.isArray(ids)) return false;
+    let idSet = reactionIdSets.get(ids);
+    if (!idSet) {
+        idSet = new Set(ids.map((id) => Number(id)));
+        reactionIdSets.set(ids, idSet);
+    }
+    return idSet.has(postId);
 }
 
 export function renderUnknownPostReference(post) {
@@ -602,6 +609,8 @@ export function renderUnknownPostReference(post) {
 
 function setupPostTranslation(post, postBody, userCache) {
     if (!autoTranslateEnabled()) return;
+    const maskReason = typeof post.mask_reason === 'string' ? post.mask_reason.trim() : '';
+    if (!post.content && !maskReason) return;
     whenVisible(postBody, () => setupPostTranslationNow(post, postBody, userCache));
 }
 
@@ -1341,7 +1350,10 @@ export async function renderPost(post, author, options = {}) {
         postBody.appendChild(attachmentsContainer);
     }
 
-    if (!readOnly) renderCommunityNoteCard(post, postBody);
+    // 集約済みでノートが無いポストは、可視監視も取得も要らない。
+    if (!readOnly && !(Array.isArray(post.community_notes) && post.community_notes.length === 0)) {
+        renderCommunityNoteCard(post, postBody);
+    }
 
     if ((post.repost_to || post.reposted_post) && post.content && quoteDepth < 2) {
         const nestedContainer = document.createElement('div');
@@ -1585,12 +1597,12 @@ function watchPostSize(postEl) {
     }
     postSizeObserver.observe(postEl);
     // 高さに効くのは本文内の画像だけ。アイコン等の読み込みでは測り直さない。
-    (postEl.__finalizeImagesRoot || postEl).querySelectorAll('img').forEach((img) => {
-        if (img.complete) return;
+    for (const img of (postEl.__finalizeImagesRoot || postEl).getElementsByTagName('img')) {
+        if (img.complete) continue;
         const retry = () => retryPostSize(postEl);
         img.addEventListener('load', retry, { once: true });
         img.addEventListener('error', retry, { once: true });
-    });
+    }
 }
 
 export function finalizePostSizes(root, force = false) {
@@ -1603,12 +1615,12 @@ export function finalizePostSizes(root, force = false) {
             seen.add(entry);
             targets.push(entry);
         }
-        entry.querySelectorAll('.post').forEach((el) => {
+        for (const el of entry.getElementsByClassName('post')) {
             if (typeof el.__finalizeSize === 'function' && !seen.has(el)) {
                 seen.add(el);
                 targets.push(el);
             }
-        });
+        }
     }
     if (targets.length === 0) return;
     // 位置の読み取りを先にまとめ、書き換えと交錯させない。
@@ -1619,7 +1631,7 @@ export function finalizePostSizes(root, force = false) {
     const unsettledTargets = new Set();
     for (const postEl of targets) {
         const imagesRoot = postEl.__finalizeImagesRoot || postEl;
-        for (const img of imagesRoot.querySelectorAll('img')) {
+        for (const img of imagesRoot.getElementsByTagName('img')) {
             if (!img.complete) {
                 unsettledTargets.add(postEl);
                 break;
