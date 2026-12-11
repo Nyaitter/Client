@@ -1,7 +1,7 @@
 import { t } from './i18n.js';
 import { getCurrentUser } from '../state.js';
 import { customEmojiPromise, renderNyarkDown } from './nyarkdown.js';
-import { detectCodeLanguage, isLikelyCode } from './codeLanguage.js';
+import { detectCodeLanguage, isLikelyCode } from './codeLanguageDetect.js';
 import { getCachedUser, getCachedUserByHandleId } from './cache.js';
 import { applyServerInputLimits, scheduleNextFrame, showToast } from '../utils/helpers.js';
 import { ICONS } from '../icons.js';
