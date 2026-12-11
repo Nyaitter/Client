@@ -330,12 +330,50 @@ export function createSpecialRenderer(deps) {
         return String(Math.round(value * 1000) / 1000);
     }
 
-    // 図の描画。グラデーションと矢印は全体の番号が要るため除く。
+    // 図の描画。定義のIDは通常の解釈と重ならない番号を付ける。
+    let drawInstanceCount = 0;
+
     function renderDrawSpan(source) {
         const text = String(source || '');
         if (!text.trim() || text.length > 8000) return null;
-        if (text.includes('grad:') || /(?:^|\s)(?:->|<-|<->)(?:\s|$)/m.test(text)) return null;
         const shapes = [];
+        const defs = [];
+        let prefix = null;
+        let gradientCount = 0;
+        let markerCount = 0;
+        const ensurePrefix = () => {
+            if (!prefix) {
+                drawInstanceCount += 1;
+                prefix = `nd-draw-f${drawInstanceCount}`;
+            }
+            return prefix;
+        };
+        const paint = (value) => {
+            if (!value.startsWith('grad:')) return decoColor(value);
+            const parts = value.slice(5).split(':');
+            if (parts.length !== 2) return null;
+            const from = decoColor(parts[0]);
+            const to = decoColor(parts[1]);
+            if (!from || !to) return null;
+            gradientCount += 1;
+            const id = `${ensurePrefix()}-g${gradientCount}`;
+            defs.push(`<linearGradient id="${id}" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${from}"/><stop offset="1" stop-color="${to}"/></linearGradient>`);
+            return `url(#${id})`;
+        };
+        const arrowAttributes = (arrows, stroke) => {
+            const marker = () => {
+                markerCount += 1;
+                const id = `${ensurePrefix()}-m${markerCount}`;
+                const fill = stroke && !stroke.startsWith('url(') && stroke !== 'none'
+                    ? stroke : 'currentColor';
+                defs.push(`<marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${fill}"/></marker>`);
+                return `url(#${id})`;
+            };
+            const parts = [];
+            if (arrows.start) parts.push(`marker-start="${marker()}"`);
+            if (arrows.end) parts.push(`marker-end="${marker()}"`);
+            return parts.length ? ` ${parts.join(' ')}` : '';
+        };
         let minX = Infinity;
         let minY = Infinity;
         let maxX = -Infinity;
@@ -348,13 +386,17 @@ export function createSpecialRenderer(deps) {
         };
         const readAttributes = (tokens) => {
             const attrs = {};
+            const arrows = { start: false, end: false };
             for (const token of tokens) {
+                if (token === '->') { arrows.end = true; continue; }
+                if (token === '<-') { arrows.start = true; continue; }
+                if (token === '<->') { arrows.start = true; arrows.end = true; continue; }
                 const eq = token.indexOf('=');
                 if (eq <= 0) continue;
                 const name = token.slice(0, eq);
                 const value = token.slice(eq + 1);
                 if (name === 'fill' || name === 'stroke') {
-                    const color = decoColor(value);
+                    const color = paint(value);
                     if (!color) return null;
                     attrs[name] = color;
                 } else if (name === 'w') {
@@ -382,7 +424,7 @@ export function createSpecialRenderer(deps) {
                     attrs.size = size;
                 }
             }
-            return attrs;
+            return { attrs, arrows };
         };
         const styleAttributes = (attrs, closed) => {
             const fill = attrs.fill ?? 'none';
@@ -395,7 +437,7 @@ export function createSpecialRenderer(deps) {
                 parts.push(closed ? 'stroke-linejoin="round"' : 'stroke-linecap="round"');
             }
             if (attrs.opacity !== undefined) parts.push(`opacity="${drawFormat(attrs.opacity)}"`);
-            return parts.join(' ');
+            return { text: parts.join(' '), stroke };
         };
         const transformAttribute = (attrs, cx, cy) => {
             if (attrs.rotate === undefined && attrs.scale === undefined) return '';
@@ -444,15 +486,16 @@ export function createSpecialRenderer(deps) {
                 const count = command === 'circle' ? 3 : 4;
                 const { numbers, rest: attrTokens } = numbersAndRest(rest);
                 if (numbers.length !== count) return null;
-                const attrs = readAttributes(attrTokens);
-                if (!attrs) return null;
+                const parsed = readAttributes(attrTokens);
+                if (!parsed) return null;
+                const { attrs, arrows } = parsed;
                 const style = styleAttributes(attrs, command !== 'line');
                 if (command === 'rect') {
                     const [x, y, width, height] = numbers;
                     if (width <= 0 || height <= 0) return null;
                     const transform = transformAttribute(attrs, x + width / 2, y + height / 2);
                     addShape(
-                        `<rect x="${drawFormat(x)}" y="${drawFormat(y)}" width="${drawFormat(width)}" height="${drawFormat(height)}" ${style}${transform}/>`,
+                        `<rect x="${drawFormat(x)}" y="${drawFormat(y)}" width="${drawFormat(width)}" height="${drawFormat(height)}" ${style.text}${transform}/>`,
                         x, y, x + width, y + height, attrs,
                     );
                 } else if (command === 'circle') {
@@ -460,7 +503,7 @@ export function createSpecialRenderer(deps) {
                     if (radius <= 0) return null;
                     const transform = transformAttribute(attrs, cx, cy);
                     addShape(
-                        `<circle cx="${drawFormat(cx)}" cy="${drawFormat(cy)}" r="${drawFormat(radius)}" ${style}${transform}/>`,
+                        `<circle cx="${drawFormat(cx)}" cy="${drawFormat(cy)}" r="${drawFormat(radius)}" ${style.text}${transform}/>`,
                         cx - radius, cy - radius, cx + radius, cy + radius, attrs,
                     );
                 } else if (command === 'ellipse') {
@@ -468,14 +511,15 @@ export function createSpecialRenderer(deps) {
                     if (rx <= 0 || ry <= 0) return null;
                     const transform = transformAttribute(attrs, cx, cy);
                     addShape(
-                        `<ellipse cx="${drawFormat(cx)}" cy="${drawFormat(cy)}" rx="${drawFormat(rx)}" ry="${drawFormat(ry)}" ${style}${transform}/>`,
+                        `<ellipse cx="${drawFormat(cx)}" cy="${drawFormat(cy)}" rx="${drawFormat(rx)}" ry="${drawFormat(ry)}" ${style.text}${transform}/>`,
                         cx - rx, cy - ry, cx + rx, cy + ry, attrs,
                     );
                 } else {
                     const [x1, y1, x2, y2] = numbers;
                     const transform = transformAttribute(attrs, (x1 + x2) / 2, (y1 + y2) / 2);
+                    const markers = arrowAttributes(arrows, style.stroke);
                     addShape(
-                        `<line x1="${drawFormat(x1)}" y1="${drawFormat(y1)}" x2="${drawFormat(x2)}" y2="${drawFormat(y2)}" ${style}${transform}/>`,
+                        `<line x1="${drawFormat(x1)}" y1="${drawFormat(y1)}" x2="${drawFormat(x2)}" y2="${drawFormat(y2)}" ${style.text}${markers}${transform}/>`,
                         Math.min(x1, x2), Math.min(y1, y2), Math.max(x1, x2), Math.max(y1, y2), attrs,
                     );
                 }
@@ -485,8 +529,9 @@ export function createSpecialRenderer(deps) {
                 const { numbers, rest: attrTokens } = numbersAndRest(rest);
                 const minPoints = command === 'polygon' ? 3 : 2;
                 if (numbers.length < minPoints * 2 || numbers.length % 2 !== 0) return null;
-                const attrs = readAttributes(attrTokens);
-                if (!attrs) return null;
+                const parsed = readAttributes(attrTokens);
+                if (!parsed) return null;
+                const { attrs, arrows } = parsed;
                 const closed = command === 'polygon';
                 const style = styleAttributes(attrs, closed);
                 const points = [];
@@ -502,8 +547,9 @@ export function createSpecialRenderer(deps) {
                     y2 = Math.max(y2, numbers[index + 1]);
                 }
                 const transform = transformAttribute(attrs, (x1 + x2) / 2, (y1 + y2) / 2);
+                const markers = closed ? '' : arrowAttributes(arrows, style.stroke);
                 addShape(
-                    `<${command} points="${points.join(' ')}" ${style}${transform}/>`,
+                    `<${command} points="${points.join(' ')}" ${style.text}${markers}${transform}/>`,
                     x1, y1, x2, y2, attrs,
                 );
                 continue;
@@ -511,21 +557,23 @@ export function createSpecialRenderer(deps) {
             if (command === 'path') {
                 const pathTokens = [];
                 let index = 0;
-                while (index < rest.length && !rest[index].includes('=')) {
+                while (index < rest.length && !rest[index].includes('=')
+                    && rest[index] !== '->' && rest[index] !== '<-' && rest[index] !== '<->') {
                     pathTokens.push(rest[index]);
                     index++;
                 }
                 const pathData = pathTokens.join(' ');
                 const bounds = drawPathBounds(pathData);
                 if (!bounds) return null;
-                const attrs = readAttributes(rest.slice(index));
-                if (!attrs) return null;
+                const parsed = readAttributes(rest.slice(index));
+                if (!parsed) return null;
+                const { attrs, arrows } = parsed;
                 const style = styleAttributes(attrs, false);
                 const transform = transformAttribute(
                     attrs, (bounds.minX + bounds.maxX) / 2, (bounds.minY + bounds.maxY) / 2,
                 );
                 addShape(
-                    `<path d="${pathData}" ${style}${transform}/>`,
+                    `<path d="${pathData}" ${style.text}${arrowAttributes(arrows, style.stroke)}${transform}/>`,
                     bounds.minX, bounds.minY, bounds.maxX, bounds.maxY, attrs,
                 );
                 continue;
@@ -550,8 +598,9 @@ export function createSpecialRenderer(deps) {
                 }
                 const content = tail.trim();
                 if (!content) return null;
-                const attrs = readAttributes(attrTokens);
-                if (!attrs) return null;
+                const parsed = readAttributes(attrTokens);
+                if (!parsed) return null;
+                const { attrs } = parsed;
                 const size = attrs.size ?? 14;
                 const parts = [`fill="${attrs.fill ?? 'currentColor'}"`, `font-size="${drawFormat(size)}"`];
                 if (attrs.stroke) {
@@ -574,7 +623,8 @@ export function createSpecialRenderer(deps) {
         const viewY = Math.floor(minY - 8);
         const viewWidth = Math.max(1, Math.ceil(maxX + 8) - viewX);
         const viewHeight = Math.max(1, Math.ceil(maxY + 8) - viewY);
-        return `<svg class="nd-draw" viewBox="${viewX} ${viewY} ${viewWidth} ${viewHeight}" width="${viewWidth}" height="${viewHeight}" role="img">${shapes.join('')}</svg>`;
+        const defsHtml = defs.length ? `<defs>${defs.join('')}</defs>` : '';
+        return `<svg class="nd-draw" viewBox="${viewX} ${viewY} ${viewWidth} ${viewHeight}" width="${viewWidth}" height="${viewHeight}" role="img">${defsHtml}${shapes.join('')}</svg>`;
     }
 
     function isDrawAttributeToken(token) {
