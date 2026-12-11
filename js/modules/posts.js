@@ -1551,11 +1551,10 @@ function postSizeMeasurable(postEl) {
     if (!postEl.isConnected) return false;
     const rect = postEl.getBoundingClientRect();
     if (rect.width === 0 && rect.height === 0) return false;
-    // 画面から離れたポストの計測は近づくまで遅らせる。計測が画面外の
+    // 画面外のポストの計測は近づくまで遅らせる。計測が画面外の
     // 描画を強制すると、一覧へまとめて差し込むときの負荷になる。
-    const margin = 600;
     const viewportHeight = window.innerHeight || document.documentElement.clientHeight || 0;
-    return rect.bottom >= -margin && rect.top <= viewportHeight + margin;
+    return rect.bottom >= 0 && rect.top <= viewportHeight;
 }
 
 function stopWatchingPostSize(postEl) {
@@ -1563,12 +1562,12 @@ function stopWatchingPostSize(postEl) {
     postSizeObserver?.unobserve(postEl);
 }
 
-function retryPostSize(postEl) {
+function retryPostSize(postEl, force = false) {
     if (!postEl.isConnected) {
         stopWatchingPostSize(postEl);
         return;
     }
-    finalizePostSizes(postEl);
+    finalizePostSizes(postEl, force);
 }
 
 function watchPostSize(postEl) {
@@ -1578,7 +1577,7 @@ function watchPostSize(postEl) {
         postSizeObserver = new IntersectionObserver(
             (entries) => {
                 for (const entry of entries) {
-                    if (entry.isIntersecting) retryPostSize(entry.target);
+                    if (entry.isIntersecting) retryPostSize(entry.target, true);
                 }
             },
             { rootMargin: '600px 0px' },
@@ -1594,7 +1593,7 @@ function watchPostSize(postEl) {
     });
 }
 
-export function finalizePostSizes(root) {
+export function finalizePostSizes(root, force = false) {
     const roots = Array.isArray(root) ? root : [root];
     const targets = [];
     const seen = new Set();
@@ -1613,7 +1612,9 @@ export function finalizePostSizes(root) {
     }
     if (targets.length === 0) return;
     // 位置の読み取りを先にまとめ、書き換えと交錯させない。
-    const measurable = targets.map((postEl) => postSizeMeasurable(postEl));
+    const measurable = targets.map((postEl) => force
+        ? postEl.isConnected && postEl.getBoundingClientRect().height > 0
+        : postSizeMeasurable(postEl));
     // 本文内の画像が未完了の対象は、読み込み後に測り直す。
     const unsettledTargets = new Set();
     for (const postEl of targets) {
