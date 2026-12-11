@@ -983,13 +983,15 @@ export async function loadProfileTabContent(user, subpage, options = {}) {
                         `<p class="nui-empty-text" style="padding: 2rem; text-align:center;">${t('profile.no_scheduled_posts')}</p>`;
                     break;
                 }
-                for (const post of scheduledPosts) {
-                    const postEl = await renderPost(post, post.author, { forceDetailedDate: true });
-                    if (postEl) {
-                        contentDiv.appendChild(postEl);
-                        finalizePostSizes(postEl);
-                    }
-                }
+                await ensureMentionedUsersCached(scheduledPosts.map((post) => post.content));
+                const scheduledEls = (await Promise.all(
+                    scheduledPosts.map((post) => renderPost(post, post.author, { forceDetailedDate: true })),
+                )).filter(Boolean);
+                const scheduledList = document.createElement('div');
+                scheduledList.className = 'post-list';
+                scheduledList.append(...scheduledEls);
+                contentDiv.appendChild(scheduledList);
+                finalizePostSizes(scheduledEls);
                 break;
             }
             default:

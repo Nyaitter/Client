@@ -679,8 +679,8 @@ function clonePostSkeleton() {
     const impressionLabel = t('post.average_engagement');
     const key = [menuLabel, replyLabel, likeLabel, starLabel, repostLabel, impressionLabel];
     if (!postSkeleton || key.some((label, index) => postSkeletonKey[index] !== label)) {
-        const action = (className, label, title) =>
-            `<span class="post-action"><button class="${className} nui-button-secondary"${title ? ` title="${escapeHTML(title)}"` : ''} aria-label="${escapeHTML(label)}"></button><span class="post-action-count"></span></span>`;
+        const action = (className, label, icon, title) =>
+            `<span class="post-action"><button class="${className} nui-button-secondary"${title ? ` title="${escapeHTML(title)}"` : ''} aria-label="${escapeHTML(label)}"><span class="post-icon post-icon-${icon}" aria-hidden="true"></span></button><span class="post-action-count"></span></span>`;
         const holder = document.createElement('template');
         holder.innerHTML =
             '<div class="post nui-card" data-nui="card">' +
@@ -692,25 +692,18 @@ function clonePostSkeleton() {
             '<span class="post-author-extra"><span class="post-author-id nui-list-meta"></span></span>' +
             '</div>' +
             '<span class="post-time nui-list-meta"></span>' +
-            `<button type="button" class="post-menu-btn" title="${escapeHTML(menuLabel)}" aria-label="${escapeHTML(menuLabel)}"></button>` +
+            `<button type="button" class="post-menu-btn" title="${escapeHTML(menuLabel)}" aria-label="${escapeHTML(menuLabel)}"><span class="post-icon post-icon-more" aria-hidden="true"></span></button>` +
             '</div>' +
             '<div class="post-body"><div class="post-content"></div></div>' +
             '<div class="post-actions nui-actions">' +
-            action('reply-button', replyLabel) +
-            action('repost-button', repostLabel) +
-            action('like-button', likeLabel) +
-            action('impression-button', impressionLabel, impressionLabel) +
-            action('star-button', starLabel) +
+            action('reply-button', replyLabel, 'reply') +
+            action('repost-button', repostLabel, 'repost') +
+            action('like-button', likeLabel, 'likes') +
+            action('impression-button', impressionLabel, 'impressions', impressionLabel) +
+            action('star-button', starLabel, 'stars') +
             '</div>' +
             '</div></div>';
         postSkeleton = holder.content.firstChild;
-        const header = postSkeleton.children[1].children[0];
-        header.children[2].appendChild(createIconElement('more'));
-        const actions = postSkeleton.children[1].children[2];
-        const icons = ['reply', 'repost', 'likes', 'impressions', 'stars'];
-        for (let i = 0; i < icons.length; i++) {
-            actions.children[i].children[0].appendChild(createIconElement(icons[i]));
-        }
         postSkeletonKey = key;
     }
     return postSkeleton.cloneNode(true);
@@ -809,7 +802,10 @@ export async function renderPost(post, author, options = {}) {
                     menuBtn.className = 'post-menu-btn';
                     menuBtn.title = t('post.menu');
                     menuBtn.setAttribute('aria-label', t('post.menu'));
-                    menuBtn.appendChild(createIconElement('more'));
+                    const menuIcon = document.createElement('span');
+                    menuIcon.className = 'post-icon post-icon-more';
+                    menuIcon.setAttribute('aria-hidden', 'true');
+                    menuBtn.appendChild(menuIcon);
                     let menu = null;
                     menuBtn._ensurePostMenu = () => {
                         if (menu) return menu;
