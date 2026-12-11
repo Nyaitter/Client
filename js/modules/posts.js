@@ -1530,6 +1530,8 @@ export async function renderPost(post, author, options = {}) {
                 };
 
                 postEl.__finalizeImagesRoot = targetEl;
+                postEl.__clampTargetEl = targetEl;
+                postEl.__hideClampToggle = () => toggleBtn?.classList.remove('is-visible');
                 postEl.__finalizeSize = () => {
                     if (targetEl.classList.contains('post-content-expanded')) {
                         ensureToggleBtn().classList.add('is-visible');
@@ -1579,7 +1581,7 @@ function retryPostSize(postEl, force = false) {
         stopWatchingPostSize(postEl);
         return;
     }
-    finalizePostSizes(postEl, force);
+    finalizePostSizes(postEl, force, true);
 }
 
 function watchPostSize(postEl) {
@@ -1605,7 +1607,70 @@ function watchPostSize(postEl) {
     }
 }
 
-export function finalizePostSizes(root, force = false) {
+let clampSizeObserver = null;
+const clampSizeTargets = new Set();
+
+function settlePostSize(postEl) {
+    delete postEl.__finalizeSize;
+    delete postEl.__finalizeImagesRoot;
+    if (postEl.__clampTargetEl) {
+        clampSizeObserver?.unobserve(postEl.__clampTargetEl);
+        delete postEl.__clampTargetEl.__clampPostEl;
+        clampSizeTargets.delete(postEl);
+        delete postEl.__clampTargetEl;
+        delete postEl.__hideClampToggle;
+    }
+    stopWatchingPostSize(postEl);
+}
+
+function hasUnsettledPostImages(postEl) {
+    const imagesRoot = postEl.__finalizeImagesRoot || postEl;
+    for (const img of imagesRoot.getElementsByTagName('img')) {
+        if (!img.complete) return true;
+    }
+    return false;
+}
+
+// 高さ制限のあるポストは、差し込み直後に測ると一覧の描画を止めるため、
+// レイアウトが済んだ時点で届く大きさで判定する。制限に届いていない
+// ポストは溢れていないことが分かり、届いたポストだけ中身の高さを測る。
+function watchClampPostSize(postEl) {
+    if (typeof ResizeObserver === 'undefined' || !postEl.__clampTargetEl) return false;
+    if (clampSizeTargets.has(postEl)) return true;
+    if (!clampSizeObserver) {
+        clampSizeObserver = new ResizeObserver((entries) => {
+            for (const entry of entries) {
+                const target = entry.target.__clampPostEl;
+                if (!target || typeof target.__finalizeSize !== 'function') {
+                    clampSizeObserver.unobserve(entry.target);
+                    if (target) clampSizeTargets.delete(target);
+                    continue;
+                }
+                if (!target.isConnected) {
+                    clampSizeObserver.unobserve(entry.target);
+                    clampSizeTargets.delete(target);
+                    continue;
+                }
+                // 非表示の間は大きさが取れない。表示された時点で届く分で判定する。
+                if (entry.contentRect.width === 0 || entry.contentRect.height === 0) continue;
+                const clampLimit = Number.parseFloat(window.getComputedStyle(entry.target).maxHeight);
+                if (Number.isFinite(clampLimit) && entry.contentRect.height < clampLimit - 1) {
+                    target.__hideClampToggle?.();
+                } else {
+                    target.__finalizeSize();
+                }
+                if (!hasUnsettledPostImages(target)) settlePostSize(target);
+                else watchPostSize(target);
+            }
+        });
+    }
+    clampSizeTargets.add(postEl);
+    postEl.__clampTargetEl.__clampPostEl = postEl;
+    clampSizeObserver.observe(postEl.__clampTargetEl);
+    return true;
+}
+
+export function finalizePostSizes(root, force = false, fromRetry = false) {
     const roots = Array.isArray(root) ? root : [root];
     const targets = [];
     const seen = new Set();
@@ -1623,6 +1688,14 @@ export function finalizePostSizes(root, force = false) {
         }
     }
     if (targets.length === 0) return;
+    if (!fromRetry) {
+        for (let i = targets.length - 1; i >= 0; i--) {
+            if (targets[i].dataset.clampContent === '1' && watchClampPostSize(targets[i])) {
+                targets.splice(i, 1);
+            }
+        }
+        if (targets.length === 0) return;
+    }
     // 位置の読み取りを先にまとめ、書き換えと交錯させない。
     const measurable = targets.map((postEl) => force
         ? postEl.isConnected && postEl.getBoundingClientRect().height > 0
@@ -1647,9 +1720,7 @@ export function finalizePostSizes(root, force = false) {
         const finalize = postEl.__finalizeSize;
         finalize();
         if (!unsettledTargets.has(postEl)) {
-            delete postEl.__finalizeSize;
-            delete postEl.__finalizeImagesRoot;
-            stopWatchingPostSize(postEl);
+            settlePostSize(postEl);
         } else {
             watchPostSize(postEl);
         }
@@ -2270,6 +2341,10 @@ async function applyPostGroupSelection(container, groupId, { timelineSyncVersion
 
 async function syncPostGroupDestinationsForPostingAccount(container, postingAccountVersion) {
     if (!container || container._postGroupLocked) return;
+    // 選択中のグループも開いているメニューもなければ、取得しても表示は
+    // 変わらない。メニューを開く時点で改めて取得する。
+    const menu = container.querySelector('.post-group-menu');
+    if (!getPostingGroup(container) && (!menu || menu.classList.contains('hidden'))) return;
     try {
         const groups = await getPostingAccountGroups(container);
         if (container._postingAccountVersion !== postingAccountVersion) return;
@@ -2748,13 +2823,25 @@ export function attachPostFormListeners(container, onPostSuccess = null) {
             editor.closest('.markdown-textarea-editor')?.classList.add('is-plain-textarea');
             editor.addEventListener('focus', () => {
                 editorWantsFocus = true;
+                void ensureMarkdownEditor();
             });
             editor.addEventListener('pointerdown', () => {
                 editorWantsFocus = true;
+                void ensureMarkdownEditor();
             });
+            // 一覧の表示と競合しないよう、読み込みは手が空いてから始める。
+            // 投稿欄への操作が先なら、その時点で読み込む。
+            const loadWhenIdle = () => {
+                if (editor.isConnected) void ensureMarkdownEditor();
+            };
+            if (typeof window.requestIdleCallback === 'function') {
+                window.requestIdleCallback(loadWhenIdle, { timeout: 2000 });
+            } else {
+                window.setTimeout(loadWhenIdle, 1000);
+            }
+        } else {
+            void ensureMarkdownEditor();
         }
-        // モジュールの読み込みは操作を待たずに始める。
-        void ensureMarkdownEditor();
     }
 
     const emojiButton = container.querySelector('.emoji-pic-button');
@@ -2873,6 +2960,19 @@ function scheduleComposerDraftSave(container) {
             .then((module) => module.saveComposerDraft(container))
             .catch(() => {});
     }, 300);
+}
+
+function composerDraftSnapshot(container) {
+    return composerDraftsModule ? composerDraftsModule.composerDraftSnapshot(container) : null;
+}
+
+function saveComposerDraft(container, accountId = getPostingAccountId(container), snapshot = null) {
+    if (composerDraftsModule) {
+        return composerDraftsModule.saveComposerDraft(container, accountId, snapshot);
+    }
+    return loadComposerDrafts()
+        .then((module) => module.saveComposerDraft(container, accountId, snapshot))
+        .catch(() => {});
 }
 
 async function restoreComposerDraft(container, { clearWhenMissing = false } = {}) {

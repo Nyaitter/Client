@@ -19,7 +19,7 @@ export function scheduleComposerDraftSave(container) {
     }, 300);
 }
 
-function composerDraftSnapshot(container) {
+export function composerDraftSnapshot(container) {
     const editor = container.querySelector('#post-content');
     return {
         content: editor ? D.getMarkdownEditorValue(editor) : '',
