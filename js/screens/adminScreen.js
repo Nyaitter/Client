@@ -29,6 +29,7 @@ import {
 import { showScreenCompat } from '../screenManager.js';
 import { trackModalOpen, trackModalClose } from '../modules/modalHistory.js';
 import { renderPost } from '../modules/posts.js';
+import { ensureModalsShell } from '../appShell.js';
 
 export function formatModerationDate(value) {
     if (!value) return t('settings.common.unknown_date');
@@ -913,11 +914,12 @@ export async function adminUnfreezeAccount(targetUserId) {
     window.location.reload();
 }
 
-export function openReportModal({ targetKind, targetId, targetLabel }) {
+export async function openReportModal({ targetKind, targetId, targetLabel }) {
     if (!getCurrentUser()) {
         openLoginModal();
         return;
     }
+    await ensureModalsShell().catch(() => {});
     const modal = document.getElementById('report-modal');
     const form = document.getElementById('report-form');
     const description = document.getElementById('report-description');
@@ -970,10 +972,11 @@ export function closeReportModal() {
     trackModalClose('report');
 }
 
-export function openModerationModal({ post, user, onDone } = {}) {
+export async function openModerationModal({ post, user, onDone } = {}) {
     const currentUser = getCurrentUser();
     if (!currentUser || (!post && !user)) return;
     if (user && !currentUser.admin) return;
+    await ensureModalsShell().catch(() => {});
     const modal = document.getElementById('moderation-modal');
     const form = document.getElementById('moderation-direct-form');
     const fields = document.getElementById('moderation-direct-fields');

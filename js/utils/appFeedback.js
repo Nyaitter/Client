@@ -2,6 +2,7 @@ import { t } from '../modules/i18n.js';
 import { trackModalOpen, trackModalClose } from '../modules/modalHistory.js';
 import { ICONS } from '../icons.js';
 import { applyServerInputLimits, getToastDurationMs, matchesMedia } from './helpers.js';
+import { ensureModalsShell } from '../appShell.js';
 
 export async function copyTextToClipboard(text) {
     if (navigator.clipboard?.writeText) {
@@ -142,7 +143,13 @@ function showNextAppDialog() {
 export function openAppDialog(type, message, defaultValue = '') {
     return new Promise((resolve) => {
         appDialogQueue.push({ type, message, defaultValue, resolve });
-        if (!isAppDialogActive) showNextAppDialog();
+        if (isAppDialogActive) return;
+        if (document.getElementById('app-dialog-modal')) {
+            showNextAppDialog();
+            return;
+        }
+        isAppDialogActive = true;
+        void ensureModalsShell().then(showNextAppDialog, showNextAppDialog);
     });
 }
 

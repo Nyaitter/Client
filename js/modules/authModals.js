@@ -18,6 +18,7 @@ import {
 } from '../utils/helpers.js';
 import { getEmoji } from './format.js';
 import { trackModalOpen, trackModalClose } from './modalHistory.js';
+import { ensureModalsShell } from '../appShell.js';
 import {
     goToLoginPage,
     getAccountList,
@@ -75,9 +76,10 @@ export function closeFreezeAppealModal() {
 }
 
 let freezeAppealInitialized = false;
-export function setupFreezeAppealUi() {
+export async function setupFreezeAppealUi() {
     if (freezeAppealInitialized) return;
     freezeAppealInitialized = true;
+    await ensureModalsShell().catch(() => {});
 
     const modal = document.getElementById('freeze-appeal-modal');
     const openBtn = document.getElementById('open-freeze-appeal-btn');
@@ -123,6 +125,7 @@ export function setupFreezeAppealUi() {
 }
 
 export async function openAccountSwitcherModal() {
+    await ensureModalsShell().catch(() => {});
     const modal = document.getElementById('account-switcher-modal');
     const content = document.getElementById('account-switcher-modal-content');
     if (!modal || !content) return;
@@ -303,6 +306,7 @@ export async function openAccountSwitcherModal() {
 }
 
 export async function openLoginApprovalModal(approvalRequest) {
+    await ensureModalsShell().catch(() => {});
     const modal = document.getElementById('login-approval-modal');
     const body = document.getElementById('login-approval-modal-body');
     if (!modal || !body) return;
@@ -381,6 +385,7 @@ export async function lookupDeviceLoginRequest(code) {
 }
 
 export async function openDeviceLoginApprovalModal(requestData) {
+    await ensureModalsShell().catch(() => {});
     const modal = document.getElementById('login-approval-modal');
     const body = document.getElementById('login-approval-modal-body');
     if (!modal || !body || !requestData) return;
@@ -435,6 +440,7 @@ function accountRecoveryStatusLabel(status) {
 }
 
 export async function openAccountRecoveryModal(recoveryRequest) {
+    await ensureModalsShell().catch(() => {});
     const modal = document.getElementById('account-recovery-modal');
     const body = document.getElementById('account-recovery-modal-body');
     if (!modal || !body) return;
