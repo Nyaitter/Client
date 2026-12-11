@@ -354,8 +354,7 @@ function renderPlainInline(text, userCache) {
     if (text.includes('"') && (text.includes('@') || (text.includes('[') && text.includes(']')))) return null;
     if (/(^|\n)[ \t]+($|\n)/.test(text)
         && (text.includes('@') || (text.includes('[') && text.includes(']')))) return null;
-    if ((text.includes('@') || (text.includes('[') && text.includes(']')))
-        && hasCustomEmojiToken(text)) return null;
+    if (hasCustomEmojiToken(text)) return null;
     if (!plainBracketsOk(text)) return null;
     if (text.includes('@') && !plainMentionsOk(text, userCache)) return null;
     return escapePlainText(text);
@@ -1305,6 +1304,9 @@ function loadSpecialRenderer() {
     });
 }
 
+const EDITOR_EMOJI_PATTERN = /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE00}-\u{FE0F}\u{200D}]/u;
+const EDITOR_EMOJI_SHORTCODE_PATTERN = /:[a-zA-Z0-9_+]+:/;
+
 /**
  * NyarkDown本文を安全なHTMLへ変換します。
  *
@@ -1314,6 +1316,14 @@ function loadSpecialRenderer() {
  * @returns {string} サニタイズ済みHTML
  */
 export function renderNyarkDown(text, userCache = new Map(), options = {}) {
+    if (options.allowMarkdown && options.editorSyntax && typeof text === 'string'
+        && !EDITOR_EMOJI_PATTERN.test(text)
+        && !text.includes('||') && !text.includes('[/')
+        && !(text.includes(':') && EDITOR_EMOJI_SHORTCODE_PATTERN.test(text))) {
+        // 記法を含まない本文は、編集画面でも段落としてそのまま出せる。
+        const plain = renderPlainText(text, userCache);
+        if (plain !== null) return plain;
+    }
     if (options.allowMarkdown && !options.editorSyntax && typeof text === 'string') {
         const allowDecorations = Boolean(options.allowContentDecorations);
         if (text.includes('[') && SPECIAL_MARKER_PATTERN.test(text)) {
