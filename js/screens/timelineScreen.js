@@ -20,6 +20,7 @@ import {
     removePendingRealtimeTimelinePostIds,
     savePostPageCache,
     cacheUser,
+    getDisplayedPostElements,
 } from '../modules/cache.js';
 import { applyDataSaverButtonState, setRealtimeTimelineStream } from '../modules/realtime.js';
 import {
@@ -518,12 +519,17 @@ async function insertPostsAtTimelineTop(posts, { tab = null, isCurrent = null } 
     if (!container._renderedPostIds) container._renderedPostIds = new Set();
     const renderedIds = container._renderedPostIds;
     const candidates = posts.filter((post) => !renderedIds.has(Number(post.id)));
-    // 表示済みかどうかは1回の走査でまとめて確かめる。
-    const displayedIds = candidates.length > 0
-        ? new Set([...container.querySelectorAll('.post[data-post-id]')]
-            .map((element) => Number(element.dataset.postId)))
-        : new Set();
-    const freshPosts = candidates.filter((post) => !displayedIds.has(Number(post.id)));
+    // 表示済みかどうかは候補ごとに表示要素の索引で確かめ、一覧全体は走査しない。
+    let displayedIds = null;
+    const freshPosts = candidates.filter((post) => {
+        const displayed = getDisplayedPostElements(post.id);
+        if (displayed) return !displayed.some((element) => container.contains(element));
+        if (!displayedIds) {
+            displayedIds = new Set([...container.querySelectorAll('.post[data-post-id]')]
+                .map((element) => Number(element.dataset.postId)));
+        }
+        return !displayedIds.has(Number(post.id));
+    });
     if (freshPosts.length === 0) return 0;
 
     await ensureMentionedUsersCached(freshPosts.map((post) => post.content));
@@ -542,23 +548,27 @@ async function insertPostsAtTimelineTop(posts, { tab = null, isCurrent = null } 
 
     const scrollYBefore = window.scrollY;
     // 差し込み前に、画面の上端にかかっているポストをアンカーとして記録する。
+    // 一覧の直下だけを見れば足りるため、子要素を1回だけ辿る。
     let anchor = null;
     let anchorTop = 0;
-    if (scrollYBefore > 0) {
-        for (const postEl of container.querySelectorAll('.post')) {
-            const rect = postEl.getBoundingClientRect();
+    let firstPost = null;
+    let trigger = null;
+    for (const child of container.children) {
+        if (!trigger && child.classList.contains('load-more-trigger')) trigger = child;
+        if (!child.classList.contains('post')) continue;
+        if (!firstPost) firstPost = child;
+        if (scrollYBefore > 0 && !anchor) {
+            const rect = child.getBoundingClientRect();
             if (rect.bottom > 0) {
-                anchor = postEl;
+                anchor = child;
                 anchorTop = rect.top;
-                break;
             }
         }
+        if (firstPost && (scrollYBefore <= 0 || anchor)) break;
     }
     const fragment = document.createDocumentFragment();
     // 逆順に先頭へ入れていくと、元の順序のまま先頭に並ぶ。
     for (const element of [...elements].reverse()) fragment.prepend(element);
-    const firstPost = container.querySelector('.post');
-    const trigger = container.querySelector('.load-more-trigger');
     if (firstPost) container.insertBefore(fragment, firstPost);
     else if (trigger) container.insertBefore(fragment, trigger);
     else container.appendChild(fragment);

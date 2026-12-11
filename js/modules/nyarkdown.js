@@ -15,6 +15,7 @@ import { getCachedUser, getCachedUserByHandleId } from './cache.js';
 import { t } from './i18n.js';
 import { getCachedHubEmojiSets, getHubEmojiImage, requestHubEmojiSets, addHubEmojiResolvedListener } from './hubEmoji.js';
 import { escapeHTML, svgEmojiAttr } from '../utils/helpers.js';
+import { detectCodeLanguage, normalizeCodeLanguage } from './codeLanguage.js';
 
 // ルート直下絶対パス (/emoji/...) ではなく、このモジュール (js/modules/) からの
 // 相対で解決する。プロキシ配下のパス接頭辞を保つ。
@@ -674,35 +675,16 @@ function renderBlockText(text, userCache) {
     return structural ? parts.join('') : null;
 }
 
-// 言語指定のあるコードブロックと平文の段落だけからなる本文は、
-// フェンスの範囲をそのまま組み立てる。言語指定が無いものは言語の
-// 推定が要るため除く。空行を含むフェンスや、見出し・リスト等の
-// 構造を含む本文も従来の解釈へ回す。
-const CODE_LANGUAGE_NAMES = {
-    javascript: 'JavaScript', typescript: 'TypeScript', python: 'Python',
-    rust: 'Rust', go: 'Go', java: 'Java', c: 'C', cpp: 'C++', csharp: 'C#',
-    ruby: 'Ruby', php: 'PHP', html: 'HTML', css: 'CSS', json: 'JSON',
-    yaml: 'YAML', sql: 'SQL', shell: 'Shell', markdown: 'Markdown', text: 'Text',
-};
-const CODE_LANGUAGE_ALIASES = {
-    js: 'javascript', jsx: 'javascript', mjs: 'javascript', cjs: 'javascript',
-    node: 'javascript', ts: 'typescript', tsx: 'typescript', py: 'python',
-    python3: 'python', rb: 'ruby', rs: 'rust', golang: 'go', sh: 'shell',
-    bash: 'shell', zsh: 'shell', console: 'shell', shellscript: 'shell',
-    yml: 'yaml', h: 'c', hpp: 'cpp', cc: 'cpp', cxx: 'cpp', 'c++': 'cpp',
-    cplusplus: 'cpp', cs: 'csharp', 'c#': 'csharp', html5: 'html',
-    json5: 'json', jsonc: 'json', mysql: 'sql', postgres: 'sql',
-    postgresql: 'sql', sqlserver: 'sql', text: 'text', txt: 'text', plain: 'text',
-};
-
-function codeLanguageName(info) {
+// コードブロックと平文の段落だけからなる本文は、フェンスの範囲を
+// そのまま組み立てる。言語指定が無いものは中身から推定する。
+// 空行を含むフェンスや、見出し・リスト等の構造を含む本文は
+// 従来の解釈へ回す。
+function codeLanguageName(info, code) {
     const token = info.trim().split(/\s+/)[0] || '';
     const normalized = token.replace(/^\.+/, '').toLowerCase();
-    if (!normalized || normalized === 'md' || normalized === 'markdown') return null;
-    const id = CODE_LANGUAGE_ALIASES[normalized]
-        || (CODE_LANGUAGE_NAMES[normalized] ? normalized : null);
-    if (id) return CODE_LANGUAGE_NAMES[id];
-    return /^[a-z0-9+#-]{1,24}$/.test(normalized) ? token.slice(0, 24) : 'Text';
+    if (normalized === 'md' || normalized === 'markdown') return null;
+    if (!normalized) return detectCodeLanguage(code).name;
+    return normalizeCodeLanguage(info).name;
 }
 
 function renderFencedText(text, userCache) {
@@ -722,8 +704,6 @@ function renderFencedText(text, userCache) {
         }
         const open = /^```([^`\r\n]*)$/.exec(line);
         if (open) {
-            const name = codeLanguageName(open[1]);
-            if (name === null) return null;
             let close = index + 1;
             while (close < lines.length && !/^```\s*$/.test(lines[close])) {
                 if (lines[close].trim() === '' || isBlockStart(lines, close)) return null;
@@ -731,6 +711,8 @@ function renderFencedText(text, userCache) {
             }
             if (close >= lines.length) return null;
             const code = lines.slice(index + 1, close).join('\n');
+            const name = codeLanguageName(open[1], code);
+            if (name === null) return null;
             if (/&(?:#\d+|#[xX][0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]+);/.test(code)) return null;
             const label = escapeHTML(t('common.copy'));
             parts.push(
