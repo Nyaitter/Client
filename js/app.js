@@ -14,6 +14,7 @@ import { DOM } from './dom.js';
 import { setupGlobalEventListeners } from './events.js';
 import { router } from './router.js';
 import { checkSession } from './modules/auth.js';
+import { ensureNyarkDownReady } from './modules/nyarkdown.js';
 import { getCurrentUser } from './state.js';
 import { restorePageCaches } from './modules/cache.js';
 import { applyInterfaceTheme, applyColorTheme } from './modules/theme.js';
@@ -63,6 +64,7 @@ export function initApp() {
             const [ok] = await Promise.all([
                 loadServerClientLimits(),
                 checkSession({ route: false }),
+                ensureNyarkDownReady(),
             ]);
             if (!ok) {
                 DOM.loadingOverlay?.classList.add('hidden');
