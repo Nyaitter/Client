@@ -1,8 +1,7 @@
-import { openImageModal } from '../dom.js';
 import { t, getLanguage } from './i18n.js';
 import { autoTranslateEnabled, whenVisible } from './translate.js';
 import { registerRankAvatar } from './rankAvatarIntegration.js';
-import { ICONS, createIconElement, decorateMenuButtons } from '../icons.js';
+import { ICONS, createIconElement } from '../icons.js';
 import {
     getCurrentUser,
     getSelectedFiles,
@@ -12,10 +11,6 @@ import {
     getCachedUser,
     getCachedUserByHandleId,
     cacheUsers,
-    isPinnedPost,
-    invalidateTimelinePageCache,
-    updateCachedPost,
-    deleteCachedPost,
     getDisplayedPostElements,
 } from './cache.js';
 import { getEmoji, emoji_picker_create } from './format.js';
@@ -159,9 +154,7 @@ import {
     getUserDisplayId,
     formatPostTimestamp,
     formatScheduledTimestamp,
-    configureAttachmentImage,
     appendUrlCard,
-    downloadUserFile,
     showLoginGuidance,
     renderGroupBadgesElement,
     getGroupIconUrl,
@@ -545,6 +538,61 @@ function connectPostAnimation(contentEl) {
     controller.start();
 }
 
+// ポストメニューは開く操作が起きてから読み込む。
+let postMenuModule = null;
+let postMenuPromise = null;
+function loadPostMenu() {
+    if (!postMenuPromise) {
+        postMenuPromise = import('./postMenu.js').then(
+            (module) => {
+                module.registerPostMenuDeps({
+                    openReportModal,
+                    openModerationModal,
+                    openCommunityNoteModal,
+                    removePostFromTimeline,
+                    renderPost,
+                });
+                postMenuModule = module;
+                return module;
+            },
+            (error) => {
+                postMenuPromise = null;
+                throw error;
+            },
+        );
+    }
+    return postMenuPromise;
+}
+
+// 添付の表示は添付のあるポストを描くときに読み込む。
+let postAttachmentsModule = null;
+let postAttachmentsPromise = null;
+function loadPostAttachments() {
+    if (!postAttachmentsPromise) {
+        postAttachmentsPromise = import('./postAttachments.js').then(
+            (module) => {
+                postAttachmentsModule = module;
+                return module;
+            },
+            (error) => {
+                postAttachmentsPromise = null;
+                throw error;
+            },
+        );
+    }
+    return postAttachmentsPromise;
+}
+
+export function preloadPostAttachments() {
+    void loadPostAttachments().catch(() => {});
+}
+
+// いいねやメニューなどの操作が始まる前に、必要な分を先に読み込む。
+export function preloadPostInteractions() {
+    void loadPostMenu().catch(() => {});
+    void loadPostActions().catch(() => {});
+}
+
 // ポストの骨格は表示言語の文言が変わらない間、解釈済みの要素を複製して使う。
 let postSkeleton = null;
 let postSkeletonKey = null;
@@ -596,6 +644,9 @@ export async function renderPost(post, author, options = {}) {
     if (!post) return null;
     if (post.unknown) return renderUnknownPostReference(post);
     if (filterBlockedPosts([post]).length === 0) return null;
+    const postAttachmentsLoad = Array.isArray(post.attachments) && post.attachments.length > 0
+        ? loadPostAttachments().catch(() => null)
+        : null;
     if (Array.isArray(post.attachments) && post.attachments.some((attachment) => attachment?.type === 'poll' && attachment.poll)) {
         await loadPollView().catch(() => null);
     }
@@ -688,24 +739,14 @@ export async function renderPost(post, author, options = {}) {
                     let menu = null;
                     menuBtn._ensurePostMenu = () => {
                         if (menu) return menu;
-                        menu = document.createElement('div');
-                        menu.className = 'post-menu';
-                        const activityBtn = document.createElement('button');
-                        activityBtn.className = 'activity-btn';
-                        activityBtn.textContent = t('post.show_activity');
-                        activityBtn.onclick = (e) => {
-                            e.stopPropagation();
-                            menu.classList.remove('is-visible');
-                            const targetId = post.repost_to || post.repostTo || post.id;
-                            window.location.hash = `#post/${targetId}/activity`;
-                        };
-                        menu.appendChild(activityBtn);
-                        const deleteBtn = document.createElement('button');
-                        deleteBtn.className = 'delete-btn';
-                        deleteBtn.textContent = t('post.delete_repost');
-                        menu.appendChild(deleteBtn);
-                        postHeader.appendChild(menu);
-                        return menu;
+                        if (postMenuModule) {
+                            menu = postMenuModule.buildRepostMenu(postHeader, post);
+                            return menu;
+                        }
+                        return loadPostMenu().then((module) => {
+                            if (!menu) menu = module.buildRepostMenu(postHeader, post);
+                            return menu;
+                        });
                     };
                     postHeader.appendChild(menuBtn);
                 }
@@ -870,163 +911,27 @@ export async function renderPost(post, author, options = {}) {
         let menu = null;
         menuBtn._ensurePostMenu = () => {
             if (menu) return menu;
-            menu = document.createElement('div');
-            menu.className = 'post-menu';
-
-            const shareBtn = document.createElement('button');
-            shareBtn.className = 'share-btn';
-            shareBtn.textContent = t('post.copy_url');
-            menu.appendChild(shareBtn);
-
-            const activityBtn = document.createElement('button');
-            activityBtn.className = 'activity-btn';
-            activityBtn.textContent = t('post.show_activity');
-            activityBtn.onclick = (e) => {
-                e.stopPropagation();
-                menu.classList.remove('is-visible');
-                const targetId = Number(post?.id ?? post?.postId ?? post?.post_id);
-                if (targetId) {
-                    window.location.hash = `#post/${targetId}/activity`;
-                }
+            const context = {
+                post,
+                displayAuthor,
+                currentUser,
+                isPostOwner,
+                canModeratePost,
+                isSimpleRepost,
+                onReportClick,
+                author,
+                options,
+                postEl,
+                postHeader,
             };
-            menu.appendChild(activityBtn);
-
-            const communityNoteMenuBtn = document.createElement('button');
-            communityNoteMenuBtn.type = 'button';
-            communityNoteMenuBtn.className = 'community-note-menu-btn';
-            communityNoteMenuBtn.textContent = t('post.note_add');
-            communityNoteMenuBtn.addEventListener('click', (e) => {
-                e.stopPropagation();
-                menu.classList.remove('is-visible');
-                const target = isSimpleRepost && post.reposted_post ? post.reposted_post : post;
-                const targetBody = postEl.querySelector('.post-body');
-                openCommunityNoteModal(
-                    Number(target?.id ?? target?.postId ?? target?.post_id ?? post?.id),
-                    target || post,
-                    targetBody,
-                );
+            if (postMenuModule) {
+                menu = postMenuModule.buildPostMenu(context);
+                return menu;
+            }
+            return loadPostMenu().then((module) => {
+                if (!menu) menu = module.buildPostMenu(context);
+                return menu;
             });
-            menu.appendChild(communityNoteMenuBtn);
-
-            if (!isPostOwner) {
-                const dislikeBtn = document.createElement('button');
-                dislikeBtn.className = 'dislike-btn';
-                dislikeBtn.textContent = t('post.rate_low_relevance');
-                menu.appendChild(dislikeBtn);
-
-                const authorRawName = String(displayAuthor.name || t('post.user_fallback')).trim();
-                const authorShortName = authorRawName.length > 12 ? authorRawName.slice(0, 12) : authorRawName;
-
-                const isFollowing = Array.isArray(currentUser.follow) && currentUser.follow.some((id) => Number(id) === Number(displayAuthor.id));
-                const followBtn = document.createElement('button');
-                followBtn.className = 'follow-menu-btn';
-                followBtn.title = isFollowing ? t('post.unfollow', { name: authorRawName }) : t('post.follow', { name: authorRawName });
-                followBtn.textContent = isFollowing
-                    ? t('post.unfollow', { name: authorShortName })
-                    : t('post.follow', { name: authorShortName });
-                menu.appendChild(followBtn);
-
-                const isMuted = displayAuthor.is_muted === true
-                    || (Array.isArray(currentUser.mute) && currentUser.mute.some((id) => Number(id) === Number(displayAuthor.id)));
-                const muteBtn = document.createElement('button');
-                muteBtn.className = 'mute-menu-btn';
-                muteBtn.title = isMuted ? t('post.unmute', { name: authorRawName }) : t('post.mute', { name: authorRawName });
-                muteBtn.textContent = isMuted
-                    ? t('post.unmute', { name: authorShortName })
-                    : t('post.mute', { name: authorShortName });
-                menu.appendChild(muteBtn);
-
-                const isBlocked = Array.isArray(currentUser.block) && currentUser.block.some((id) => Number(id) === Number(displayAuthor.id));
-                const blockBtn = document.createElement('button');
-                blockBtn.className = 'block-menu-btn';
-                blockBtn.title = isBlocked ? t('post.unblock', { name: authorRawName }) : t('post.block', { name: authorRawName });
-                blockBtn.textContent = isBlocked
-                    ? t('post.unblock', { name: authorShortName })
-                    : t('post.block', { name: authorShortName });
-                menu.appendChild(blockBtn);
-
-                const reportBtn = document.createElement('button');
-                reportBtn.className = 'report-btn';
-                reportBtn.textContent = t('report.title');
-                reportBtn.onclick = (event) => {
-                    event.stopPropagation();
-                    if (typeof onReportClick === 'function') {
-                        onReportClick(post);
-                    } else {
-                        openReportModal({
-                            targetKind: 'post',
-                            targetId: post.id,
-                            targetLabel: t('post.this_post'),
-                        });
-                    }
-                    menu.classList.remove('is-visible');
-                };
-                menu.appendChild(reportBtn);
-            } else {
-                const pinBtn = document.createElement('button');
-                pinBtn.className = 'pin-btn';
-                pinBtn.textContent = isPinnedPost(post.id) ? t('post.unpin') : t('post.pin');
-                menu.appendChild(pinBtn);
-
-                if (!post.repost_to || post.content) {
-                    const editBtn = document.createElement('button');
-                    editBtn.className = 'edit-btn';
-                    editBtn.textContent = t('post.edit');
-                    menu.appendChild(editBtn);
-
-                    const isReply = Boolean(post.reply_id || post.replyTo || post.reply_to || post.reply_to_post);
-                    if (!isReply) {
-                        const replyControlBtn = document.createElement('button');
-                        replyControlBtn.className = 'reply-control-menu-btn';
-                        replyControlBtn.textContent = t('post.reply_control_change');
-                        menu.appendChild(replyControlBtn);
-                    }
-                }
-            }
-
-            if (isPostOwner) {
-                const deleteBtn = document.createElement('button');
-                deleteBtn.className = 'delete-btn';
-                deleteBtn.textContent = t('post.delete');
-                menu.appendChild(deleteBtn);
-            } else if (canModeratePost) {
-                const moderateBtn = document.createElement('button');
-                moderateBtn.className = 'moderate-btn';
-                moderateBtn.textContent = t('admin.start_moderation');
-                moderateBtn.onclick = (event) => {
-                    event.stopPropagation();
-                    menu.classList.remove('is-visible');
-                    openModerationModal({
-                        post,
-                        onDone: async (applied) => {
-                            invalidateTimelinePageCache();
-                            if (applied?.deletePost) {
-                                deleteCachedPost(post.id);
-                                removePostFromTimeline(post.id);
-                                return;
-                            }
-                            updateCachedPost(post.id, (cached) => {
-                                if (applied?.maskPost) cached.mask = true;
-                                if (applied?.makePrivate) cached.lock = true;
-                            });
-                            const data = await globalThis.NyaitterClientInstance.posts.get(String(post.id)).catch(() => null);
-                            const freshPost = data?.post || data;
-                            if (freshPost && Number(freshPost.id) === Number(post.id)) {
-                                const displayed = getDisplayedPostElements(post.id)
-                                    ?? document.querySelectorAll(`.post[data-post-id="${Number(post.id)}"]`);
-                                for (const element of displayed) {
-                                    const replacement = await renderPost(freshPost, author, options);
-                                    if (replacement) element.replaceWith(replacement);
-                                }
-                            }
-                        },
-                    });
-                };
-                menu.appendChild(moderateBtn);
-            }
-            decorateMenuButtons(menu);
-            postHeader.appendChild(menu);
-            return menu;
         };
     } else {
         postHeader.classList.remove('has-post-menu');
@@ -1052,82 +957,18 @@ export async function renderPost(post, author, options = {}) {
     const remainingAttachments = referencedAttachIds && referencedAttachIds.size > 0
         ? postAttachments.filter((attachment) => !referencedAttachIds.has(String(attachment.id)))
         : postAttachments;
-    const buildPostAttachmentItem = postAttachments.length > 0 ? (attachment) => {
-        if (attachment.type === 'poll') {
-            if (!attachment.poll) return null;
-            const itemDiv = document.createElement('div');
-            itemDiv.className = 'attachment-item';
-            renderPostPoll(itemDiv, attachment.poll, post, attachment);
-            if (readOnly) {
-                itemDiv.querySelectorAll('button, input, select, textarea').forEach((control) => { control.disabled = true; });
-            }
-            return itemDiv;
+    let buildPostAttachmentItem = null;
+    if ((referencedAttachIds && referencedAttachIds.size > 0)
+        || (!isNested && remainingAttachments.length > 0)) {
+        const attachmentsModule = postAttachmentsModule
+            || (await postAttachmentsLoad);
+        if (attachmentsModule) {
+            buildPostAttachmentItem = (attachment) => attachmentsModule.buildPostAttachmentItem(
+                attachment,
+                { post, readOnly, imageIndexById, allImageUrls, renderPostPoll },
+            );
         }
-        const publicURL = getSafeHttpUrl(globalThis.NyaitterClientConfig.userFileUrl(attachment.key));
-        if (!publicURL) return null;
-        const attachmentName = String(attachment.name || t('post.attachment_fallback')).slice(0, 255);
-        const itemDiv = document.createElement('div');
-        itemDiv.className = 'attachment-item';
-        if (attachment.type === 'image') {
-            const img = document.createElement('img');
-            configureAttachmentImage(img, attachment, publicURL);
-            img.alt = attachmentName;
-            img.className = 'attachment-image';
-            // 寸法が分かる画像は、読み込み前に最終表示と同じ大きさで枠を予約する。
-            if (Number.isInteger(attachment.width) && attachment.width > 0
-                && Number.isInteger(attachment.height) && attachment.height > 0) {
-                itemDiv.classList.add('attachment-item-sized');
-                itemDiv.style.setProperty('--attachment-width', attachment.width);
-                itemDiv.style.setProperty('--attachment-height', attachment.height);
-            }
-            const targetIndex = imageIndexById.get(String(attachment.id)) ?? 0;
-            img.onclick = (e) => {
-                e.stopPropagation();
-                openImageModal(publicURL, { images: allImageUrls, index: targetIndex });
-            };
-            itemDiv.appendChild(img);
-        } else if (attachment.type === 'video') {
-            const video = document.createElement('video');
-            video.src = publicURL;
-            video.controls = true;
-            video.preload = 'metadata';
-            video.onclick = (e) => e.stopPropagation();
-            itemDiv.appendChild(video);
-        } else if (attachment.type === 'audio') {
-            const audio = document.createElement('audio');
-            audio.src = publicURL;
-            audio.controls = true;
-            audio.onclick = (e) => e.stopPropagation();
-            itemDiv.appendChild(audio);
-        } else {
-            const downloadLink = document.createElement('a');
-            downloadLink.href = '#';
-            downloadLink.className = 'attachment-download-link';
-            downloadLink.textContent = `📄 ${attachmentName}`;
-            downloadLink.onclick = (e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                downloadUserFile(attachment.key, attachmentName);
-            };
-            itemDiv.appendChild(downloadLink);
-        }
-        if (attachment.mask && (attachment.type === 'image' || attachment.type === 'video')) {
-            itemDiv.classList.add('attachment-item-masked');
-            const revealButton = document.createElement('button');
-            revealButton.type = 'button';
-            revealButton.className = 'attachment-mask-reveal';
-            revealButton.title = t('post.mask_title');
-            revealButton.setAttribute('aria-label', t('post.mask_title'));
-            revealButton.appendChild(createIconElement('eyeOff'));
-            revealButton.onclick = (e) => {
-                e.stopPropagation();
-                itemDiv.classList.remove('attachment-item-masked');
-                revealButton.remove();
-            };
-            itemDiv.appendChild(revealButton);
-        }
-        return itemDiv;
-    } : null;
+    }
     let inlineAttachUsed = null;
     const renderInlineAttachment = attachmentsById ? (id) => {
         if (!attachmentsById.has(id)) return null;
@@ -1149,7 +990,7 @@ export async function renderPost(post, author, options = {}) {
         if (referencedAttachIds && referencedAttachIds.size > 0) {
             postContent.querySelectorAll('.markdown-attach-slot').forEach((slot) => {
                 const attachment = attachmentsById.get(slot.dataset.attachId || '');
-                const item = attachment ? buildPostAttachmentItem(attachment) : null;
+                const item = attachment && buildPostAttachmentItem ? buildPostAttachmentItem(attachment) : null;
                 if (item) slot.replaceWith(item);
                 else slot.remove();
             });
@@ -1198,7 +1039,7 @@ export async function renderPost(post, author, options = {}) {
             attachmentsContainer.appendChild(itemDiv);
         } else {
             for (const attachment of remainingAttachments) {
-                const itemDiv = buildPostAttachmentItem(attachment);
+                const itemDiv = buildPostAttachmentItem ? buildPostAttachmentItem(attachment) : null;
                 if (itemDiv) attachmentsContainer.appendChild(itemDiv);
             }
         }

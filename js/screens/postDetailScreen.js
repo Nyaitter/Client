@@ -24,6 +24,7 @@ import {
     setActionCountAnimated,
     getMarkdownEditorValue,
     autoResizeMarkdownEditor,
+    preloadPostAttachments,
 } from '../modules/posts.js';
 import {
     getScrollRouteKey,
@@ -46,6 +47,7 @@ export function handleRealtimePostReply(event) {
 }
 
 export async function showPostDetail(postId, options = {}, maybeShowScreenFn = null) {
+    preloadPostAttachments();
     const normalizedPostId = Number(postId);
     if (!Number.isInteger(normalizedPostId) || normalizedPostId <= 0) {
         throw new Error(t('activity.invalid_post_id'));

@@ -35,6 +35,7 @@ import {
     handleBlockMenuToggle,
     handleMuteMenuToggle,
     openReplyControlModal,
+    preloadPostInteractions,
 } from './modules/posts.js';
 // DM の操作は DM 画面でだけ必要なため、使う時点で読み込む。
 // 表示中の DM メニューは positionDmMessageMenu でだけ開くので、
@@ -115,6 +116,26 @@ function adjustPostMenuPosition(menu, menuButton) {
     menu.style.bottom = 'auto';
 }
 
+function togglePostMenu(menuToToggle, menuButton) {
+    if (!menuToToggle) return;
+    decorateMenuButtons(menuToToggle);
+    const isCurrentlyVisible = menuToToggle.classList.contains('is-visible');
+    document.querySelectorAll('.post-menu.is-visible').forEach((m) => {
+        m.classList.remove('is-visible', 'post-menu-popover');
+        m.style.top = '';
+        m.style.bottom = '';
+        m.style.left = '';
+        m.style.right = '';
+    });
+    if (!isCurrentlyVisible) {
+        if (menuButton.classList.contains('dm-message-menu-btn')) {
+            void positionDmMessageMenu(menuToToggle, menuButton);
+        } else {
+            adjustPostMenuPosition(menuToToggle, menuButton);
+        }
+    }
+}
+
 export function setupGlobalEventListeners() {
     // ---- Page Header Height Observer ----
     const updatePageHeaderHeight = () => {
@@ -142,6 +163,11 @@ export function setupGlobalEventListeners() {
 
     // ---- Pointerdown / mousedown handler to track click start target ----
     document.addEventListener('pointerdown', (e) => {
+        // クリックで開くメニューや反応の処理は、押した時点で読み始める。
+        if (e.target instanceof Element
+            && e.target.closest('.post-menu-btn, .post-actions')) {
+            preloadPostInteractions();
+        }
         lastPointerDownTarget = e.target;
         lastPointerDownTime = Date.now();
         lastPointerDownPos = { x: e.clientX, y: e.clientY };
@@ -562,23 +588,16 @@ function handleGlobalClick(e) {
                 ?.querySelector('.post-menu')
                 ?? menuButton._ensurePostMenu?.();
         }
-        if (menuToToggle) {
-            decorateMenuButtons(menuToToggle);
-            const isCurrentlyVisible = menuToToggle.classList.contains('is-visible');
-            document.querySelectorAll('.post-menu.is-visible').forEach((m) => {
-                m.classList.remove('is-visible', 'post-menu-popover');
-                m.style.top = '';
-                m.style.bottom = '';
-                m.style.left = '';
-                m.style.right = '';
-            });
-            if (!isCurrentlyVisible) {
-                if (menuButton.classList.contains('dm-message-menu-btn')) {
-                    void positionDmMessageMenu(menuToToggle, menuButton);
-                } else {
-                    adjustPostMenuPosition(menuToToggle, menuButton);
-                }
-            }
+        if (menuToToggle instanceof Promise) {
+            // メニューの読み込みが終わってから開く。
+            void menuToToggle.then(
+                (menu) => {
+                    if (menuButton.isConnected) togglePostMenu(menu, menuButton);
+                },
+                (error) => console.error(error),
+            );
+        } else {
+            togglePostMenu(menuToToggle, menuButton);
         }
         return;
     }
