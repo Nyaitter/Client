@@ -10,12 +10,11 @@ import {
     getQuotingPost,
 } from '../state.js';
 import {
-    findCachedPost,
     getDisplayedPostElements,
     invalidateProfileTabPageCache,
     invalidateTimelinePageCache,
-    updateCachedPost,
 } from './cache.js';
+import { findCachedPost, updateCachedPost } from './cacheIndex.js';
 import { showAppAlert, showLoading, showToast } from '../utils/helpers.js';
 
 let D = {};

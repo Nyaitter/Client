@@ -22,7 +22,7 @@ import {
     cacheUser,
     getDisplayedPostElements,
 } from '../modules/cache.js';
-import { applyDataSaverButtonState, setRealtimeTimelineStream } from '../modules/realtime.js';
+import { setRealtimeTimelineStream } from '../modules/realtimeClient.js';
 import {
     createPostFormHTML,
     attachPostFormListeners,
@@ -32,7 +32,7 @@ import {
     filterBlockedPosts,
     ensureMentionedUsersCached,
 } from '../modules/posts.js';
-import { setupTimelinePullToRefresh, getPostsPerPage } from '../modules/theme.js';
+import { setupTimelinePullToRefresh, getPostsPerPage, applyDataSaverButtonState } from '../modules/theme.js';
 import { loadPostsWithPagination } from '../modules/pagination.js';
 import { showLoading } from '../utils/helpers.js';
 import { positionElementRelativeToAnchor } from '../utils/viewport.js';

@@ -23,6 +23,8 @@ export const profilePostPageCaches = new Map();
 export const auxiliaryPostPageCaches = new Map();
 export const userPageCaches = new Map();
 export const screenDataCaches = new Map();
+// 索引側と共有する汚れ印。索引本体は cacheIndex.js にある。
+export const cacheIndexState = { dirty: true };
 
 // 表示中のポスト要素の索引。反応の反映のたびに文書全体を走査しないため、
 // 表示要素の増減を見ている側が登録と解除を行う。索引が無い間は null を返す。
@@ -177,7 +179,7 @@ const lastPersistedByType = { timeline: null, profile: null, auxiliary: null, us
 const dirtyPersistTypes = new Set();
 const pageCacheType = new WeakMap();
 
-function flagPersistType(type) {
+export function flagPersistType(type) {
     if (PERSIST_TYPES.includes(type)) dirtyPersistTypes.add(type);
 }
 
@@ -392,7 +394,7 @@ export function isPinnedPost(pinId, postId) {
 // ハンドルから引くための索引。ユーザーキャッシュ全体を毎回走査しない。
 const handleIdIndex = new Map();
 
-function indexCachedUserHandle(cachedUser, previousHandleId) {
+export function indexCachedUserHandle(cachedUser, previousHandleId) {
     const handle = String(cachedUser.handle_id || '').trim().toLowerCase();
     if (previousHandleId === cachedUser.handle_id) {
         if (handle && handleIdIndex.get(handle) !== cachedUser.id) {
@@ -521,7 +523,7 @@ export function getTimelinePageCache(tab, { forceRefresh = false } = {}) {
 const MAX_CACHED_PAGES_PER_CACHE = 50;
 
 export function savePostPageCache(pageCache, pageNumber, payload) {
-    cacheIndexDirty = true;
+    cacheIndexState.dirty = true;
     const knownType = pageCacheType.get(pageCache);
     if (knownType) flagPersistType(knownType);
     pageCache.pages.set(pageNumber, payload);
@@ -652,7 +654,7 @@ export function getScreenDataCache(key) {
 }
 
 export function setScreenDataCache(key, value) {
-    cacheIndexDirty = true;
+    cacheIndexState.dirty = true;
     flagPersistType('screen');
     screenDataCaches.set(key, value);
     trimPageCacheMap(screenDataCaches, MAX_SCREEN_DATA_CACHES);
@@ -794,360 +796,6 @@ export function invalidateScreenCachesForRoute(hash) {
     }
     if (changed) {
         flagPersistAllTypes();
-        persistPageCaches();
-    }
-}
-
-// ポストと投稿者の所在索引。ペイロード単位の並びは検証できるため、
-// 索引が古くなっていたら作り直し、通常は対象のペイロードだけを触る。
-let cacheIndexDirty = true;
-let postIndex = new Map();
-let userPostIndex = new Map();
-let indexedPayloadSequence = [];
-
-function currentPayloadSequence() {
-    const sequence = [];
-    for (const pageCache of timelinePageCaches.values()) {
-        if (pageCache?.timelines) {
-            for (const tabCache of pageCache.timelines.values()) {
-                if (tabCache?.pages) {
-                    for (const payload of tabCache.pages.values()) sequence.push(payload);
-                }
-            }
-        }
-    }
-    for (const pageCache of profilePostPageCaches.values()) {
-        if (pageCache?.pages) {
-            for (const payload of pageCache.pages.values()) sequence.push(payload);
-        }
-    }
-    for (const pageCache of auxiliaryPostPageCaches.values()) {
-        if (pageCache?.pages) {
-            for (const payload of pageCache.pages.values()) sequence.push(payload);
-        }
-    }
-    for (const data of screenDataCaches.values()) sequence.push(data);
-    return sequence;
-}
-
-function buildCacheIndex() {
-    postIndex = new Map();
-    userPostIndex = new Map();
-    const visited = new WeakSet();
-
-    const visitPost = (post, depth, payload, type) => {
-        if (!post || typeof post !== 'object' || depth > 4 || visited.has(post)) return;
-        visited.add(post);
-        const id = Number(post.id);
-        if (Number.isInteger(id) && id > 0) {
-            let entry = postIndex.get(id);
-            if (!entry) {
-                entry = { records: [], pagePayloads: new Set(), types: new Set() };
-                postIndex.set(id, entry);
-            }
-            entry.records.push({ post, depth });
-            if (type !== 'screen') entry.pagePayloads.add(payload);
-            entry.types.add(type);
-        }
-        visitPost(post.reply_to_post, depth + 1, payload, type);
-        visitPost(post.reposted_post, depth + 1, payload, type);
-        visitPost(post.quoted_post, depth + 1, payload, type);
-    };
-
-    const scanList = (posts, payload, type) => {
-        if (!Array.isArray(posts)) return;
-        for (const post of posts) visitPost(post, 0, payload, type);
-    };
-
-    const scanPayload = (payload, type) => {
-        if (!payload || typeof payload !== 'object') return;
-        if (Array.isArray(payload)) {
-            scanList(payload, payload, type);
-            return;
-        }
-        if (payload.post) visitPost(payload.post, 0, payload, type);
-        scanList(payload.posts, payload, type);
-        scanList(payload.items, payload, type);
-        scanList(payload.quotes, payload, type);
-        scanList(payload.replies, payload, type);
-        scanList(payload.ancestors, payload, type);
-    };
-
-    const addUserCarrier = (post, type) => {
-        if (!post || typeof post !== 'object') return;
-        const authorId = Number(post.userId ?? post.user_id ?? post.author?.id ?? post.user?.id);
-        if (!Number.isInteger(authorId) || authorId <= 0) return;
-        let carriers = userPostIndex.get(authorId);
-        if (!carriers) {
-            carriers = [];
-            userPostIndex.set(authorId, carriers);
-        }
-        carriers.push({ post, type });
-    };
-
-    const scanUserPayload = (payload, type) => {
-        if (!payload || typeof payload !== 'object') return;
-        const posts = payload?.posts || payload?.items;
-        if (!Array.isArray(posts)) return;
-        for (const post of posts) {
-            addUserCarrier(post, type);
-            if (post?.quoted_post) addUserCarrier(post.quoted_post, type);
-            if (post?.reposted_post) addUserCarrier(post.reposted_post, type);
-        }
-    };
-
-    for (const pageCache of timelinePageCaches.values()) {
-        if (pageCache?.timelines) {
-            for (const tabCache of pageCache.timelines.values()) {
-                if (tabCache?.pages) {
-                    for (const payload of tabCache.pages.values()) {
-                        scanPayload(payload, 'timeline');
-                        scanUserPayload(payload, 'timeline');
-                    }
-                }
-            }
-        }
-    }
-    for (const pageCache of profilePostPageCaches.values()) {
-        if (pageCache?.pages) {
-            for (const payload of pageCache.pages.values()) {
-                scanPayload(payload, 'profile');
-                scanUserPayload(payload, 'profile');
-            }
-        }
-    }
-    for (const pageCache of auxiliaryPostPageCaches.values()) {
-        if (pageCache?.pages) {
-            for (const payload of pageCache.pages.values()) scanPayload(payload, 'auxiliary');
-        }
-    }
-    for (const [key, data] of screenDataCaches.entries()) {
-        if (!data || typeof data !== 'object') continue;
-        if (key.includes(':post_detail:') || key.includes(':post_activity:')) {
-            visitPost(data, 0, data, 'screen');
-        }
-        scanPayload(data, 'screen');
-    }
-
-    indexedPayloadSequence = currentPayloadSequence();
-    cacheIndexDirty = false;
-}
-
-function ensureCacheIndex() {
-    if (!cacheIndexDirty && payloadSequenceMatchesIndex()) return;
-    buildCacheIndex();
-}
-
-// 索引を作ったときのペイロードの並びと今の並びが同じか、配列を作らずに比べる。
-function payloadSequenceMatchesIndex() {
-    let index = 0;
-    const matches = (payload) =>
-        index < indexedPayloadSequence.length &&
-        indexedPayloadSequence[index++] === payload;
-    for (const pageCache of timelinePageCaches.values()) {
-        if (pageCache?.timelines) {
-            for (const tabCache of pageCache.timelines.values()) {
-                if (tabCache?.pages) {
-                    for (const payload of tabCache.pages.values()) {
-                        if (!matches(payload)) return false;
-                    }
-                }
-            }
-        }
-    }
-    for (const pageCache of profilePostPageCaches.values()) {
-        if (pageCache?.pages) {
-            for (const payload of pageCache.pages.values()) {
-                if (!matches(payload)) return false;
-            }
-        }
-    }
-    for (const pageCache of auxiliaryPostPageCaches.values()) {
-        if (pageCache?.pages) {
-            for (const payload of pageCache.pages.values()) {
-                if (!matches(payload)) return false;
-            }
-        }
-    }
-    for (const data of screenDataCaches.values()) {
-        if (!matches(data)) return false;
-    }
-    return index === indexedPayloadSequence.length;
-}
-
-export function findCachedPost(postId) {
-    const targetId = Number(postId);
-    if (!Number.isInteger(targetId) || targetId <= 0) return null;
-
-    ensureCacheIndex();
-    const entry = postIndex.get(targetId);
-    if (!entry || entry.records.length === 0) return null;
-    const topLevelMatch = entry.records.find((record) => record.depth === 0)?.post || null;
-    const nestedMatch = entry.records[0].post;
-    const found = topLevelMatch || nestedMatch;
-    if (!found) return null;
-    try {
-        return structuredClone(found);
-    } catch (_) {
-        try {
-            return JSON.parse(JSON.stringify(found));
-        } catch (_) {
-            return found;
-        }
-    }
-}
-
-/**
- * Update a post's data or reaction metrics across all in-memory and persistent caches.
- * @param {number|string} postId
- * @param {Function|Object} updater - Updater function (post) => void or partial patch object
- */
-export function updateCachedPost(postId, updater) {
-    const targetId = Number(postId);
-    if (!Number.isInteger(targetId) || targetId <= 0) return;
-
-    ensureCacheIndex();
-    const entry = postIndex.get(targetId);
-    if (!entry || entry.records.length === 0) return;
-
-    const pointersBefore = entry.records.map(({ post }) => [
-        post.reply_to_post,
-        post.reposted_post,
-        post.quoted_post,
-    ]);
-    let changed = false;
-    entry.records.forEach(({ post }) => {
-        if (typeof updater === 'function') {
-            updater(post);
-        } else if (updater && typeof updater === 'object') {
-            Object.assign(post, updater);
-        }
-        changed = true;
-    });
-
-    // 入れ子への参照が差し替わっていたら索引を作り直す
-    entry.records.forEach(({ post }, i) => {
-        const [replyTo, reposted, quoted] = pointersBefore[i];
-        if (
-            post.reply_to_post !== replyTo ||
-            post.reposted_post !== reposted ||
-            post.quoted_post !== quoted ||
-            Number(post.id) !== targetId
-        ) {
-            cacheIndexDirty = true;
-        }
-    });
-
-    if (changed) {
-        for (const type of entry.types) flagPersistType(type);
-        persistPageCaches();
-    }
-}
-
-export function deleteCachedPost(postId) {
-    const targetId = Number(postId);
-    if (!Number.isInteger(targetId) || targetId <= 0) return;
-
-    let changed = false;
-
-    const filterPostList = (posts) => {
-        if (!Array.isArray(posts)) return posts;
-        const initialLen = posts.length;
-        const filtered = posts.filter((post) => Number(post?.id) !== targetId);
-        if (filtered.length !== initialLen) changed = true;
-        return filtered;
-    };
-
-    ensureCacheIndex();
-    const entry = postIndex.get(targetId);
-    const touchedTypes = new Set(entry?.types || []);
-    if (entry) {
-        for (const payload of entry.pagePayloads) {
-            if (payload?.posts) {
-                payload.posts = filterPostList(payload.posts);
-            } else if (payload?.items) {
-                payload.items = filterPostList(payload.items);
-            }
-        }
-    }
-
-    for (const [key, data] of screenDataCaches.entries()) {
-        if (key.includes(`:post_detail:${targetId}`) || key.includes(`:post_activity:${targetId}`)) {
-            screenDataCaches.delete(key);
-            changed = true;
-            touchedTypes.add('screen');
-            continue;
-        }
-        if (!data || typeof data !== 'object' || Array.isArray(data)) continue;
-        for (const field of ['posts', 'items', 'replies', 'ancestors']) {
-            if (Array.isArray(data[field])) {
-                const before = changed;
-                data[field] = filterPostList(data[field]);
-                if (changed !== before) touchedTypes.add('screen');
-            }
-        }
-        if (data.post && Number(data.post.id) === targetId) {
-            screenDataCaches.delete(key);
-            changed = true;
-            touchedTypes.add('screen');
-        }
-    }
-
-    if (changed) {
-        cacheIndexDirty = true;
-        for (const type of touchedTypes) flagPersistType(type);
-        persistPageCaches();
-    }
-}
-
-export function updateCachedUser(userId, updater) {
-    const targetUserId = Number(userId);
-    if (!Number.isInteger(targetUserId) || targetUserId <= 0) return;
-
-    let changed = false;
-
-    const cache = getAllUsersCache();
-    const existing = cache.get(targetUserId);
-    if (existing) {
-        const previousHandleId = existing.handle_id;
-        if (typeof updater === 'function') {
-            updater(existing);
-        } else if (updater && typeof updater === 'object') {
-            Object.assign(existing, updater);
-        }
-        indexCachedUserHandle(existing, previousHandleId);
-        changed = true;
-        updateRankAvatarUser(existing);
-    }
-
-    ensureCacheIndex();
-    const carriers = userPostIndex.get(targetUserId) || [];
-    const touchedTypes = new Set();
-    for (const { post, type } of carriers) {
-        if (!post) continue;
-        const authorId = Number(post.userId ?? post.user_id ?? post.author?.id ?? post.user?.id);
-        if (authorId !== targetUserId) continue;
-        let applied = false;
-        if (post.author) {
-            if (typeof updater === 'function') updater(post.author);
-            else Object.assign(post.author, updater);
-            applied = true;
-        }
-        if (post.user) {
-            if (typeof updater === 'function') updater(post.user);
-            else Object.assign(post.user, updater);
-            applied = true;
-        }
-        if (applied) {
-            changed = true;
-            touchedTypes.add(type);
-        }
-        const nextAuthorId = Number(post.userId ?? post.user_id ?? post.author?.id ?? post.user?.id);
-        if (nextAuthorId !== targetUserId) cacheIndexDirty = true;
-    }
-
-    if (changed) {
-        for (const type of touchedTypes) flagPersistType(type);
         persistPageCaches();
     }
 }

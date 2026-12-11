@@ -30,6 +30,7 @@ import {
     getSafeColorPalette,
     getCustomColorsFromInputs,
     HEX_COLOR_PATTERN,
+    applyDataSaverButtonState,
 } from '../modules/theme.js';
 import {
     togglePushSubscription,
@@ -46,7 +47,7 @@ import {
     openLoginModal,
 } from '../modules/auth.js';
 import { updateNavAndSidebars } from '../modules/sidebar.js';
-import { applyDataSaverRealtimePreference, applyDataSaverButtonState, unsubscribeFromChanges } from '../modules/realtime.js';
+import { applyDataSaverRealtimePreference, unsubscribeFromChanges } from '../modules/realtimeClient.js';
 import { refreshMarkdownContentEditors } from '../modules/editor.js';
 import { renderNyarkDown } from '../modules/nyarkdown.js';
 import { getDmKeyState } from '../modules/dmCrypto.js';

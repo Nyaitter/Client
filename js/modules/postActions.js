@@ -6,11 +6,10 @@ import {
     invalidateTimelinePageCache,
     invalidateProfileTabPageCache,
     invalidateUserProfilePageCaches,
-    updateCachedPost,
-    deleteCachedPost,
     getDisplayedPostElements,
     getDisplayedPostElementsByAuthor,
 } from './cache.js';
+import { updateCachedPost, deleteCachedPost } from './cacheIndex.js';
 import { router } from '../router.js';
 import { whenVisible } from './translate.js';
 import {

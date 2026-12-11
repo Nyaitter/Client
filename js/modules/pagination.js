@@ -247,7 +247,8 @@ export async function loadPostsWithPagination(container, type, options = {}) {
     let localPostLoadObserver;
     const postPageCache = options.pageCache || { pages: new Map() };
     const preloadPromises = new Map();
-    const advertisingState = await loadAdvertisingState();
+    // 広告の読み込みはポスト取得と並行し、差し込む時点で待つ。
+    const advertisingStatePromise = loadAdvertisingState();
     // 同じコンテナ要素で再入される（タイムラインのタブ切替・プロフィールのタブ切替・forceRefresh）ため、
     // 描画済みIDはここで必ずリセットする。残すと既出IDが無言に落ち続けて投稿が消える。
     container._renderedPostIds = new Set();
@@ -369,7 +370,13 @@ export async function loadPostsWithPagination(container, type, options = {}) {
                         if (!isActivePaginationLoader(container, currentTrigger, options)) {
                             return false;
                         }
-                        if (postEl) insertRenderedPosts(currentTrigger, [postEl], advertisingState);
+                        if (postEl) {
+                            const advertisingState = await advertisingStatePromise;
+                            if (!isActivePaginationLoader(container, currentTrigger, options)) {
+                                return false;
+                            }
+                            insertRenderedPosts(currentTrigger, [postEl], advertisingState);
+                        }
                         if (Number.isInteger(Number(pinPost.id))) renderedPostIds.add(Number(pinPost.id));
                     }
                 }
@@ -391,6 +398,10 @@ export async function loadPostsWithPagination(container, type, options = {}) {
                     hideGroupIndicator: Boolean(options.hideGroupIndicator),
                     groupModerator: Boolean(options.groupModerator),
                 })));
+                if (!isActivePaginationLoader(container, currentTrigger, options)) {
+                    return false;
+                }
+                const advertisingState = await advertisingStatePromise;
                 if (!isActivePaginationLoader(container, currentTrigger, options)) {
                     return false;
                 }

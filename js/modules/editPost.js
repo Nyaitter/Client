@@ -7,7 +7,8 @@ import {
     attachTrayClickSuppressed,
 } from './attachDragState.js';
 import { getCurrentUser } from '../state.js';
-import { getDisplayedPostElements, invalidateTimelinePageCache, updateCachedPost } from './cache.js';
+import { getDisplayedPostElements, invalidateTimelinePageCache } from './cache.js';
+import { updateCachedPost } from './cacheIndex.js';
 import { emoji_picker_create } from './format.js';
 import { ICONS } from '../icons.js';
 import { trackModalOpen, trackModalClose } from './modalHistory.js';
