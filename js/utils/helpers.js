@@ -1,6 +1,5 @@
 import { t } from '../modules/i18n.js';
 import { DOM } from '../dom.js';
-import { ICONS } from '../icons.js';
 import { getCurrentUser, getServerClientLimits, setServerClientLimits } from '../state.js';
 
 // ルート直下絶対パス (/emoji/neko.svg) ではなく、このモジュール (js/utils/) からの

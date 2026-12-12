@@ -4,6 +4,7 @@ import { ICONS } from '../icons.js';
 import { getToastDurationMs, matchesMedia } from './helpers.js';
 import { applyServerInputLimits } from './inputLimits.js';
 import { ensureModalsShell } from '../appShell.js';
+import '../iconsExtra.js';
 
 export async function copyTextToClipboard(text) {
     if (navigator.clipboard?.writeText) {

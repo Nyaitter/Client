@@ -7,7 +7,6 @@ import {
     customEmojiIds,
     customEmojiPromise,
     customEmojiSet,
-    nEmojiIdSet,
 } from './nyarkdown.js';
 import {
     getRecentEmojiValues,
@@ -22,6 +21,54 @@ import {
     hubEmojiFileUrl,
 } from './hubEmoji.js';
 import './svgEmoji.js';
+import '../iconsExtra.js';
+
+// NEmoji のID一覧。ビルトインのうち、ここに無いものは NXEmoji として扱う
+const nEmojiIds = [
+    'neko',
+    'smile',
+    'he-',
+    'huh',
+    'angry',
+    'good',
+    'bad',
+    'right',
+    'left',
+    'sinu',
+    'what',
+    'paper',
+    'x',
+    'write',
+    'semicolon',
+    'star',
+    'reply',
+    'nyaitterteam-bug',
+    'nyaitterteam',
+    'repost',
+    'like',
+    'explosion',
+    'veryx2-long-cat',
+    'exclamation',
+    'tmt',
+    'vrc',
+    'emoji',
+    'question',
+    'nemui',
+    'kirakira',
+    'danger',
+    'dame',
+    'nyax',
+    'nyaitter',
+    'crew',
+    'nekochat',
+    'sitai',
+    'ecb',
+    'srb',
+    'onigiri',
+    'sushi',
+];
+const nEmojiIdSet = new Set(nEmojiIds);
+
 
 // ルート直下絶対パスではなく、このモジュール (js/modules/) からの相対で解決する。
 // 配信ベース配下 (任意のリバースプロキシ接頭辞) でも壊れない。

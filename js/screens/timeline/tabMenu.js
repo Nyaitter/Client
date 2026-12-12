@@ -3,6 +3,7 @@ import { t } from '../../modules/i18n.js';
 import { getCurrentUser, setCurrentUser } from '../../state.js';
 import { positionElementRelativeToAnchor } from '../../utils/viewport.js';
 import { getSavedHomeGroupTabs } from '../settings/homeTabs.js';
+import '../../iconsExtra.js';
 
 function closeFollowingTimelineMenu() {
     document.querySelector('.following-timeline-mode-menu')?.remove();

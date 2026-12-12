@@ -8,6 +8,7 @@ import { escapeHTML, getUserDisplayId, getUserIconUrl, showAppAlert } from '../u
 import { registerRankAvatar } from './rankAvatarIntegration.js';
 import { connectGuestRealtime, stopGuestRealtime, waitForRealtimeOpen } from './realtime.js';
 import { endStage, openStageManageModal } from './stageManage.js';
+import '../iconsExtra.js';
 
 // 複数の通話/ステージへ同時参加できるよう、状態はルームキー単位の record で持つ。
 // record = { key, session, panel, window, pending }

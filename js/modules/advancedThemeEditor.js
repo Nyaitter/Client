@@ -10,6 +10,7 @@ import {
     setActiveAdvancedTheme,
     validateAdvancedThemeProps,
 } from './advancedTheme.js';
+import '../iconsExtra.js';
 
 const PANEL_ID = 'advanced-theme-editor';
 const HANDLE_ID = 'advtheme-rotate-handle';

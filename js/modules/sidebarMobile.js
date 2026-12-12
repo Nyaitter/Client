@@ -8,6 +8,7 @@ import {
     isMobileSidebarViewport,
     syncNavIndicator,
 } from './sidebar.js';
+import '../iconsExtra.js';
 
 let mobileSidebarOpen = false;
 let mobileSidebarHistoryEntry = false;

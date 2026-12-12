@@ -59,6 +59,7 @@ import {
 const openReportModal = async (...args) => (await import('./adminScreen.js')).openReportModal(...args);
 import { createZipBlob, readZipEntries } from '../utils/zip.js';
 import '../modules/svgEmoji.js';
+import '../iconsExtra.js';
 
 const THEME_COLOR_FIELDS = [
     ['primary_color', 'settings.color.primary'],

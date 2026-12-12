@@ -16,9 +16,8 @@ import { router } from './router.js';
 import { checkSession } from './modules/auth.js';
 import { ensureNyarkDownReady } from './modules/nyarkdown.js';
 import { getCurrentUser } from './state.js';
-import { applyInterfaceTheme, applyColorTheme } from './modules/theme.js';
+import { applyInterfaceTheme } from './modules/theme.js';
 import {
-    showAppAlert,
     loadServerClientLimits,
     applyServerInputLimits,
     getServerClientLimits,

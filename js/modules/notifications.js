@@ -6,6 +6,7 @@ import { languageDisplayName, sameLanguage, translateText } from './translateTex
 import { getCurrentUser } from '../state.js';
 import { formatPostTimestamp, showAppAlert } from '../utils/helpers.js';
 import { updateNavAndSidebars } from './sidebar.js';
+import '../iconsExtra.js';
 
 export async function sendNotification(
     to,

@@ -69,6 +69,7 @@ import {
 } from '../utils/helpers.js';
 import { getAttachmentImagePreviewUrl } from '../utils/deferredHelpers.js';
 import { trackModalOpen, trackModalClose, trackModalForget } from './modalHistory.js';
+import '../iconsExtra.js';
 
 function hideDmManageModal() {
     DOM.dmManageModal?.classList.add('hidden');

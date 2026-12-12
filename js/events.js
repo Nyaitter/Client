@@ -57,7 +57,6 @@ const deleteNotificationItem = async (...args) =>
 const getNotificationTargetHash = async (...args) =>
     (await import('./modules/notifications.js')).getNotificationTargetHash(...args);
 import { ROUTES } from './routeTable.js';
-import { updateNavAndSidebars } from './modules/sidebar.js';
 import { beginScrollRouteTransition, saveScrollPosition, scrollActiveScreenToTop } from './modules/scroll.js';
 import { goToLoginPage } from './modules/auth.js';
 import {
@@ -67,7 +66,6 @@ import {
     downloadUserFile,
 } from './utils/helpers.js';
 
-import { positionElementRelativeToAnchor } from './utils/viewport.js';
 
 // ルート直下絶対パス (/emoji/neko.svg) ではなく、このモジュール (js/) からの
 // 相対で解決する。プロキシ配下のパス接頭辞を保つ。

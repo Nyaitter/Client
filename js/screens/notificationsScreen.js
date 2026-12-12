@@ -15,6 +15,7 @@ import { getActiveScreenContext, showScreenCompat } from '../screenManager.js';
 import { ICONS } from '../icons.js';
 import { createUserInvitePicker } from '../modules/userInvite.js';
 import { trackModalOpen, trackModalClose } from '../modules/modalHistory.js';
+import '../iconsExtra.js';
 
 const NOTIFICATION_FILTER_TYPE_GROUPS = [
     { id: 'like', types: ['like'] },

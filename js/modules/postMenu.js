@@ -6,6 +6,7 @@ import {
     getDisplayedPostElements,
 } from './cache.js';
 import { updateCachedPost, deleteCachedPost } from './cacheIndex.js';
+import '../iconsExtra.js';
 
 let D = {};
 

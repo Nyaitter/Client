@@ -13,6 +13,7 @@ import { escapeHTML, getUserDisplayId, getSafeConfiguredFileUrl, getUserIconUrl,
 import { rankAvatarAttributes } from '../modules/rankAvatarIntegration.js';
 import { showScreenCompat, onScreenCleanup } from '../screenManager.js';
 import { copyEntityUrl } from '../modules/share.js';
+import '../iconsExtra.js';
 
 const VISIBILITY_LABELS = {
     open: t('group.visibility.open'),

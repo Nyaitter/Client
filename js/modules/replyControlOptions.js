@@ -1,5 +1,6 @@
 import { t } from './i18n.js';
 import { ICONS } from '../icons.js';
+import '../iconsExtra.js';
 
 export const REPLY_CONTROL_OPTIONS = [
     {

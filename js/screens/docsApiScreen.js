@@ -3,6 +3,7 @@ import { DOM } from '../dom.js';
 import { ICONS } from '../icons.js';
 import { escapeHTML, showLoading } from '../utils/helpers.js';
 import { showScreenCompat } from '../screenManager.js';
+import '../iconsExtra.js';
 
 let cachedEndpoints = null;
 let cachedTagLabels = {};

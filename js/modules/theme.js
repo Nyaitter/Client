@@ -1,6 +1,4 @@
-import { t } from './i18n.js';
-import { DOM } from '../dom.js';
-import { getCurrentUser, getIsDarkmode, setIsDarkmode } from '../state.js';
+import { getCurrentUser, setIsDarkmode } from '../state.js';
 import { matchesMedia } from '../utils/helpers.js';
 
 export const POSTS_PER_PAGE = 30;

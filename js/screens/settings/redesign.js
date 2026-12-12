@@ -3,6 +3,7 @@ import { t } from '../../modules/i18n.js';
 import { ICONS } from '../../icons.js';
 import { getNetworkUsage, subscribeNetworkUsage, resetNetworkUsage } from '../../modules/networkUsage.js';
 import { isDataSaverEnabled } from '../../modules/theme.js';
+import '../../iconsExtra.js';
 
 function setSettingsMenuSection(section, open) {
     const groups = section.querySelector('.settings-menu-groups');

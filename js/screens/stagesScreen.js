@@ -10,6 +10,7 @@ import { copyEntityUrl } from '../modules/share.js';
 import { openStageManageModal } from '../modules/stageManage.js';
 import { createUserInvitePicker } from '../modules/userInvite.js';
 import { guardSearchFormComposition, trackSearchComposition } from '../utils/searchIme.js';
+import '../iconsExtra.js';
 
 function visibilityLabel(stage) {
     if (stage.visibility === 'group') return t('stage.visibility_group_only');
