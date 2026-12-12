@@ -1565,52 +1565,6 @@ export function updatePostToolsOverflow(...args) {
     return composerCall('updatePostToolsOverflow', args);
 }
 
-export function updateEditPostLimitIndicator(...args) {
-    return composerCall('updateEditPostLimitIndicator', args);
-}
-
-export function setupPostToolsOverflowObserver(...args) {
-    return composerCall('setupPostToolsOverflowObserver', args);
-}
-
-export function openCreatePollModal(...args) {
-    return composerCall('openCreatePollModal', args);
-}
-
-export function handleCtrlEnter(...args) {
-    return composerCall('handleCtrlEnter', args);
-}
-
-export function handleFileSelection(...args) {
-    return composerCall('handleFileSelection', args);
-}
-
-export function renderPollAttachmentPreviews(...args) {
-    return composerCall('renderPollAttachmentPreviews', args);
-}
-
-export function handlePostMask(...args) {
-    return composerCall('handlePostMask', args);
-}
-
-export function handlePostLock(...args) {
-    return composerCall('handlePostLock', args);
-}
-
-export function handlePostAnnouncement(...args) {
-    return composerCall('handlePostAnnouncement', args);
-}
-
-export async function handlePostSubmit(...args) {
-    const module = composerModule || await loadComposer();
-    return module.handlePostSubmit(...args);
-}
-
-export async function handleSimpleRepost(...args) {
-    const module = composerModule || await loadComposer();
-    return module.handleSimpleRepost(...args);
-}
-
 // 投稿モーダルは開く操作が起きてから読み込む。
 let postModalModule = null;
 let postModalPromise = null;
@@ -1734,11 +1688,6 @@ function loadEditPost() {
 export async function openEditPostModal(...args) {
     const module = await loadEditPost();
     return module.openEditPostModal(...args);
-}
-
-export async function handleUpdatePost(...args) {
-    const module = await loadEditPost();
-    return module.handleUpdatePost(...args);
 }
 
 let postActionsModule = null;

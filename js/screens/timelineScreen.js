@@ -1,9 +1,7 @@
 import { DOM } from '../dom.js';
 import { t } from '../modules/i18n.js';
-import { ICONS } from '../icons.js';
 import {
     getCurrentUser,
-    setCurrentUser,
     getCurrentTimelineTab,
     setCurrentTimelineTab,
     setIsLoadingMore,
@@ -35,7 +33,6 @@ import {
 import { setupTimelinePullToRefresh, getPostsPerPage, applyDataSaverButtonState } from '../modules/theme.js';
 import { loadPostsWithPagination } from '../modules/pagination.js';
 import { showLoading } from '../utils/helpers.js';
-import { positionElementRelativeToAnchor } from '../utils/viewport.js';
 
 import {
     saveScrollPosition,
@@ -44,7 +41,7 @@ import {
     getScrollRouteKey,
     clearSavedScrollPosition,
 } from '../modules/scroll.js';
-import { getSavedHomeTabs, getSavedHomeGroupTabs } from './settings/homeTabs.js';
+import { getSavedHomeTabs } from './settings/homeTabs.js';
 import { renderHeader, renderTabs } from './timeline/view.js';
 import { getActiveScreenContext, showScreenCompat } from '../screenManager.js';
 
@@ -100,29 +97,39 @@ function updateFollowingTabLabel() {
     }
 }
 
-function closeFollowingTimelineMenu() {
-    document.querySelector('.following-timeline-mode-menu')?.remove();
+// タブの長押しメニューは開く操作が起きてから読み込む。
+function openFollowingTimelineMenu(button) {
+    void import('./timeline/tabMenu.js').then(
+        (module) => {
+            if (!button.isConnected) return;
+            module.openFollowingTimelineMenu(button, {
+                mode: getFollowingTimelineMode(),
+                onSelect: (mode) => {
+                    setFollowingTimelineMode(mode);
+                    updateFollowingTabLabel();
+                    void switchTimelineTab('following', { forceRefresh: true });
+                },
+            });
+        },
+        (error) => console.error(error),
+    );
 }
 
-function openFollowingTimelineMenu(button) {
-    closeFollowingTimelineMenu();
-    const menu = document.createElement('div');
-    menu.className = 'group-timeline-mode-menu following-timeline-mode-menu';
-    const mode = getFollowingTimelineMode();
-    const options = [
-        { value: 'following', label: t('timeline.tab.following'), icon: 'group' },
-        { value: 'friends', label: t('timeline.tab.friends'), icon: 'user_check' },
-    ];
-    menu.innerHTML = options.map((option) => `<button type="button" class="${option.value === mode ? 'active' : ''}" data-following-mode="${option.value}"><span class="menu-item-icon" aria-hidden="true">${ICONS[option.icon]}</span><span class="menu-item-label">${option.label}</span></button>`).join('');
-    document.body.appendChild(menu);
-    positionElementRelativeToAnchor(menu, button, { placement: 'bottom-start', gap: 6 });
-    menu.querySelectorAll('[data-following-mode]').forEach((item) => item.addEventListener('click', () => {
-        setFollowingTimelineMode(item.dataset.followingMode);
-        updateFollowingTabLabel();
-        closeFollowingTimelineMenu();
-        void switchTimelineTab('following', { forceRefresh: true });
-    }));
-    setTimeout(() => document.addEventListener('click', closeFollowingTimelineMenu, { once: true }), 0);
+function openGroupTimelineMenu(button, groupId) {
+    void import('./timeline/tabMenu.js').then(
+        (module) => {
+            if (!button.isConnected) return;
+            module.openGroupTimelineMenu(button, groupId, {
+                mode: getGroupTimelineMode(groupId),
+                onSelect: (mode) => {
+                    setGroupTimelineMode(groupId, mode);
+                    void switchTimelineTab(`group:${groupId}`, { forceRefresh: true });
+                },
+                onHide: () => switchTimelineTab('all'),
+            });
+        },
+        (error) => console.error(error),
+    );
 }
 
 function attachFollowingTabMenu() {
@@ -162,64 +169,6 @@ function attachFollowingTabMenu() {
         event.preventDefault();
         event.stopPropagation();
     }, true);
-}
-
-function closeGroupTimelineMenu() {
-    document.querySelector('.group-timeline-mode-menu')?.remove();
-}
-
-function openGroupTimelineMenu(button, groupId) {
-    closeGroupTimelineMenu();
-    const menu = document.createElement('div');
-    menu.className = 'group-timeline-mode-menu';
-    const mode = getGroupTimelineMode(groupId);
-    const options = [
-        { value: 'all', label: t('timeline.tab.all'), icon: 'home_outline' },
-        { value: 'recommended', label: t('timeline.tab.recommended'), icon: 'stars' },
-        { value: 'announcements', label: t('timeline.tab.announcements'), icon: 'megaphone' },
-    ];
-    menu.innerHTML = options.map((option) => `<button type="button" class="${option.value === mode ? 'active' : ''}" data-group-mode="${option.value}"><span class="menu-item-icon" aria-hidden="true">${ICONS[option.icon]}</span><span class="menu-item-label">${option.label}</span></button>`).join('')
-        + `<button type="button" class="group-tab-hide-button" data-group-hide><span class="menu-item-icon" aria-hidden="true">${ICONS.trash}</span><span class="menu-item-label">${t('settings.home_tabs.hidden_state')}</span></button>`;
-    document.body.appendChild(menu);
-    positionElementRelativeToAnchor(menu, button, { placement: 'bottom-start', gap: 6 });
-    menu.querySelectorAll('[data-group-mode]').forEach((item) => item.addEventListener('click', () => {
-        setGroupTimelineMode(groupId, item.dataset.groupMode);
-        closeGroupTimelineMenu();
-        void switchTimelineTab(`group:${groupId}`, { forceRefresh: true });
-    }));
-    menu.querySelector('[data-group-hide]')?.addEventListener('click', () => {
-        closeGroupTimelineMenu();
-        void hideGroupTimelineTab(groupId);
-    });
-    setTimeout(() => document.addEventListener('click', closeGroupTimelineMenu, { once: true }), 0);
-}
-
-async function hideGroupTimelineTab(groupId) {
-    const user = getCurrentUser();
-    if (!user) return;
-    const prefs = getSavedHomeGroupTabs();
-    const hidden = prefs.hidden.includes(String(groupId))
-        ? prefs.hidden
-        : [...prefs.hidden, String(groupId)];
-    const sanitized = { order: prefs.order, hidden };
-    try {
-        localStorage.setItem(`nyaitter_home_group_tabs_${user.id ?? 'guest'}`, JSON.stringify(sanitized));
-    } catch (_) {}
-    if (!user.settings) user.settings = {};
-    user.settings.home_group_tabs = sanitized;
-    try {
-        const data = await globalThis.NyaitterClientInstance.users.updateProfile({
-            settings: { ...user.settings, home_group_tabs: sanitized },
-        });
-        setCurrentUser({
-            ...user,
-            settings: { ...(user.settings || {}), ...(data?.settings || {}), home_group_tabs: sanitized },
-        });
-    } catch (_) {}
-    document
-        .querySelector(`.group-timeline-tab[data-group-id="${CSS.escape(String(groupId))}"]`)
-        ?.remove();
-    await switchTimelineTab('all');
 }
 
 export function getLastTimelineTab() {

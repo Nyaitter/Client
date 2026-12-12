@@ -214,9 +214,7 @@ export function updateAccountData(user, previousId = null) {
 // 凍結の異議申し立て・アカウント切り替え・ログイン承認・復旧のモーダルは
 // 使う時点で読み込む。凍結中・承認リンク・切り替え操作のときだけ必要になる。
 const loadAuthModals = () => import('./authModals.js');
-export const updateFreezeAppealStatus = async (...args) => (await loadAuthModals()).updateFreezeAppealStatus(...args);
 export const refreshFreezeAppealStatus = async (...args) => (await loadAuthModals()).refreshFreezeAppealStatus(...args);
-export const closeFreezeAppealModal = async (...args) => (await loadAuthModals()).closeFreezeAppealModal(...args);
 export const setupFreezeAppealUi = async (...args) => (await loadAuthModals()).setupFreezeAppealUi(...args);
 export const openAccountSwitcherModal = async (...args) => (await loadAuthModals()).openAccountSwitcherModal(...args);
 export const openLoginApprovalModal = async (...args) => (await loadAuthModals()).openLoginApprovalModal(...args);

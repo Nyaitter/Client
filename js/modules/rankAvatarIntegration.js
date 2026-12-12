@@ -54,6 +54,19 @@ function loadRuntime() {
     return runtimePromise;
 }
 
+// 読み込みの開始は初回だけ行う。ポストごとに import を呼ぶと、
+// 読み込みが終わるまでの描画がその分だけ遅くなる。
+let runtimeLoadStarted = false;
+function ensureRuntimeLoading() {
+    if (runtimeLoadStarted) return;
+    runtimeLoadStarted = true;
+    // 重ね表示の本体も並行して読み、表示までの待ちを増やさない。
+    void import('./rankAvatar.js').catch(() => {});
+    void loadRuntime().then((module) => {
+        if (!module) runtimeLoadStarted = false;
+    });
+}
+
 export function registerRankAvatar(image, user) {
     if (runtime) {
         runtime.registerRankAvatar(image, user);
@@ -69,9 +82,7 @@ export function registerRankAvatar(image, user) {
     image.setAttribute('data-rank-user-id', id);
     const source = publicRankSource(user);
     writeRankAttributes(image, ranksOf(source), Boolean(source));
-    // 重ね表示の本体も並行して読み、表示までの待ちを増やさない。
-    void import('./rankAvatar.js').catch(() => {});
-    void loadRuntime();
+    ensureRuntimeLoading();
 }
 
 export function rankAvatarAttributes(user) {
@@ -80,7 +91,7 @@ export function rankAvatarAttributes(user) {
     if (text === null) return '';
     iconsSeen = true;
     pendingUsers.delete(rankUserId(user?.id ?? user?.user_id));
-    void loadRuntime();
+    ensureRuntimeLoading();
     return text;
 }
 
