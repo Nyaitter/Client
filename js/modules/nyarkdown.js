@@ -186,7 +186,12 @@ function replaceHubEmojiInTextNode(node, { editorSyntax = false } = {}) {
         if (!match || !markup) {
             // 未取得のセットらしい形なら、ID 指定で取りに行く。
             const head = HUB_EMOJI_SET_PATTERN.exec(text.slice(open, open + 42));
-            if (head) requestHubEmojiSets([head[1]]);
+            if (head) {
+                requestHubEmojiSets([head[1]]);
+                if (!getCachedHubEmojiSets().some((set) => set.id === head[1])) {
+                    markHubEmojiPending(node);
+                }
+            }
             searchFrom = open + 1;
             continue;
         }
@@ -218,24 +223,73 @@ function replaceHubEmojiTokens(html, { editorSyntax = false } = {}) {
         if (node.parentElement?.closest('code, pre, a, textarea, script, style')) continue;
         replaceHubEmojiInTextNode(node, { editorSyntax });
     }
+    // 直下のテキストは親要素が無いため、印を付けた要素で包んで残す。
+    for (const node of Array.from(template.content.childNodes)) {
+        if (node.nodeType !== Node.TEXT_NODE) continue;
+        if (!HUB_EMOJI_HEAD_PATTERN.test(node.nodeValue || '')) continue;
+        if (hasUnresolvedHubEmojiTokenText(node.nodeValue)) {
+            const holder = document.createElement('span');
+            holder.setAttribute(HUB_EMOJI_PENDING_ATTRIBUTE, '1');
+            node.replaceWith(holder);
+            holder.append(node);
+        }
+    }
     return template.innerHTML;
 }
 
+const HUB_EMOJI_PENDING_ATTRIBUTE = 'data-hub-emoji-pending';
+const HUB_EMOJI_HEAD_GLOBAL_PATTERN = /_[A-Za-z0-9_-]{1,40}:/g;
+
+function hasUnresolvedHubEmojiTokenText(text) {
+    if (!text || !text.includes('_')) return false;
+    HUB_EMOJI_HEAD_GLOBAL_PATTERN.lastIndex = 0;
+    let found;
+    while ((found = HUB_EMOJI_HEAD_GLOBAL_PATTERN.exec(text)) !== null) {
+        const setId = found[0].slice(1, -1);
+        if (!getCachedHubEmojiSets().some((set) => set.id === setId)) return true;
+    }
+    return false;
+}
+
+function hasUnresolvedHubEmojiToken(element) {
+    return hasUnresolvedHubEmojiTokenText(element.textContent || '');
+}
+
+function markHubEmojiPending(node) {
+    const parent = node.parentElement;
+    if (!parent) return;
+    if (parent.closest('code, pre, a, textarea, script, style, [contenteditable]')) return;
+    parent.setAttribute(HUB_EMOJI_PENDING_ATTRIBUTE, '1');
+}
+
 // 取得が終わったセットのトークンを、表示済みの本文へ反映する。
+// 未解決トークンの残る要素だけを走査する。
 function refreshHubEmojiTokensInDocument() {
     if (!document.body) return;
-    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-    const textNodes = [];
-    while (walker.nextNode()) textNodes.push(walker.currentNode);
-    for (const node of textNodes) {
-        if (node.parentElement?.closest('code, pre, a, textarea, script, style, [contenteditable]')) continue;
-        replaceHubEmojiInTextNode(node);
+    const pending = document.querySelectorAll(`[${HUB_EMOJI_PENDING_ATTRIBUTE}]`);
+    for (const element of pending) {
+        if (!element.isConnected) continue;
+        const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+        const textNodes = [];
+        while (walker.nextNode()) textNodes.push(walker.currentNode);
+        for (const node of textNodes) {
+            if (node.parentElement?.closest('code, pre, a, textarea, script, style, [contenteditable]')) continue;
+            replaceHubEmojiInTextNode(node);
+        }
+        if (!hasUnresolvedHubEmojiToken(element)) {
+            element.removeAttribute(HUB_EMOJI_PENDING_ATTRIBUTE);
+        }
     }
     ensureSvgEmoji('nyaitter-emoji');
 }
 
+let hubEmojiRefreshTimer = null;
 addHubEmojiResolvedListener(() => {
-    refreshHubEmojiTokensInDocument();
+    if (hubEmojiRefreshTimer !== null) return;
+    hubEmojiRefreshTimer = setTimeout(() => {
+        hubEmojiRefreshTimer = null;
+        refreshHubEmojiTokensInDocument();
+    }, 0);
 });
 
 // SVG 絵文字の取り込みは、絵文字を含む本文が出てきた時点で始める。

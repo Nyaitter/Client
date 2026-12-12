@@ -134,6 +134,7 @@ img.emoji {
 
 svg.svg-emoji-inline {
     filter: none;
+    overflow: hidden;
 }
 
 .attachment-button,
