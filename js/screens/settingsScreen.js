@@ -20,6 +20,7 @@ import {
 } from '../state.js';
 import {
     cacheUser,
+    clearAccountLocalState,
     invalidateTimelinePageCache,
     invalidateDmCaches,
 } from '../modules/cache.js';
@@ -48,6 +49,7 @@ import { updateNavAndSidebars } from '../modules/sidebar.js';
 import { applyDataSaverRealtimePreference, unsubscribeFromChanges } from '../modules/realtimeClient.js';
 import { refreshMarkdownContentEditors } from '../modules/editor.js';
 import { renderNyarkDown } from '../modules/nyarkdown.js';
+import { isSafeWebUrl } from '../modules/safeUrl.js';
 import { getDmKeyState } from '../modules/dmCrypto.js';
 import { renderDmKeyCode } from '../modules/dmKeyCode.js';
 import { router } from '../router.js';
@@ -2284,15 +2286,22 @@ export async function showSettingsScreen(
             }
             const item = document.createElement('article');
             item.className = 'settings-session-item nui-list-item';
-            const link = document.createElement('a');
-            link.className = 'settings-session-title nui-list-title';
-            link.textContent = resource.name;
-            link.href = resource.url;
-            if (/^https:\/\//i.test(resource.url)) {
-                link.target = '_blank';
-                link.rel = 'noopener noreferrer';
+            if (isSafeWebUrl(resource.url)) {
+                const link = document.createElement('a');
+                link.className = 'settings-session-title nui-list-title';
+                link.textContent = resource.name;
+                link.href = resource.url;
+                if (/^https:\/\//i.test(resource.url)) {
+                    link.target = '_blank';
+                    link.rel = 'noopener noreferrer';
+                }
+                item.appendChild(link);
+            } else {
+                const label = document.createElement('span');
+                label.className = 'settings-session-title nui-list-title';
+                label.textContent = resource.name;
+                item.appendChild(label);
             }
-            item.appendChild(link);
             resourceLinksList.appendChild(item);
         });
     };
@@ -3073,6 +3082,8 @@ export async function showSettingsScreen(
             return;
         }
         await globalThis.NyaitterClientInstance.auth.logout().catch(() => {});
+        const deletedUserId = getCurrentUser()?.id;
+        if (deletedUserId != null) await clearAccountLocalState(deletedUserId);
         setCurrentUser(null);
         unsubscribeFromChanges();
         window.location.hash = '#';

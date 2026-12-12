@@ -364,6 +364,27 @@ function internalLinkDestination(url) {
 function handleGlobalClick(e) {
     const target = e.target;
 
+    // ── Footnote link ─────────────────────────────────────────────────────
+    // 脚注は同一ポスト内の移動で、ハッシュを変えずに対象へスクロールする。
+    const footnoteLink = target.closest('a[href^="#ndfn-"], a[href^="#ndfnref-"]');
+    const isPlainFootnoteClick =
+        footnoteLink &&
+        e.button === 0 &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.shiftKey &&
+        !e.altKey;
+    if (isPlainFootnoteClick) {
+        const footnoteTarget = document.getElementById(
+            (footnoteLink.getAttribute('href') || '#').slice(1),
+        );
+        if (footnoteTarget) {
+            e.preventDefault();
+            footnoteTarget.scrollIntoView({ block: 'nearest' });
+            return;
+        }
+    }
+
     // ── Hash link navigation ──────────────────────────────────────────────
     const hashLink = target.closest('a[href^="#"]');
     const isPlainHashNavigation =

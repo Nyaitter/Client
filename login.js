@@ -1120,6 +1120,14 @@ function setupLoginModalNow() {
   }
 
   // --- Scratch Flow Handlers ---
+  let safeUrlModulePromise = null;
+  function loadSafeUrl() {
+    if (!safeUrlModulePromise) {
+      safeUrlModulePromise = import('./js/modules/safeUrl.js').catch(() => null);
+    }
+    return safeUrlModulePromise;
+  }
+
   async function requestScratchCode(username) {
     const seq = ++scratchCodeRequestSeq;
     scratchUsername = username;
@@ -1156,8 +1164,15 @@ function setupLoginModalNow() {
       scratchCode = data.code || '';
       scratchSessionToken = data.session_token || '';
       if (verificationCodeElem) verificationCodeElem.textContent = scratchCode;
-      if (profileLink) profileLink.href = data.profileUrl ? `${data.profileUrl}#comments` : `https://scratch.mit.edu/users/${encodeURIComponent(scratchUsername)}/#comments`;
-      if (projLink && data.projectUrl) projLink.href = data.projectUrl;
+      const safeUrl = await loadSafeUrl();
+      if (profileLink) {
+        profileLink.href = data.profileUrl && safeUrl?.isSafeWebUrl(data.profileUrl)
+          ? `${data.profileUrl}#comments`
+          : `https://scratch.mit.edu/users/${encodeURIComponent(scratchUsername)}/#comments`;
+      }
+      if (projLink && data.projectUrl && safeUrl?.isSafeWebUrl(data.projectUrl)) {
+        projLink.href = data.projectUrl;
+      }
       authStep1?.classList.add('hidden');
       authStep2?.classList.remove('hidden');
     } catch (error) {

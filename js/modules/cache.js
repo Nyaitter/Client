@@ -151,7 +151,8 @@ export function trimPageCacheMap(cacheMap, limit) {
 }
 
 export function serializePostPageCache(pageCache) {
-    return { pages: Array.from(pageCache?.pages?.entries?.() || []) };
+    // 永続化は直近 5 ページまで。スクロール復元もその範囲になる。
+    return { pages: Array.from(pageCache?.pages?.entries?.() || []).slice(-PERSIST_PAGE_LIMIT) };
 }
 
 export function restorePostPageCache(serializedCache) {
@@ -175,9 +176,15 @@ let persistScheduled = false;
 let persistTimer = null;
 
 const PERSIST_TYPES = ['timeline', 'profile', 'auxiliary', 'user', 'screen'];
+const PERSIST_PAGE_LIMIT = 5;
 const lastPersistedByType = { timeline: null, profile: null, auxiliary: null, user: null, screen: null };
 const dirtyPersistTypes = new Set();
+const persistDisabledTypes = new Set();
 export const pageCacheType = new WeakMap();
+
+export function isDmScreenCacheKey(key) {
+    return typeof key === 'string' && key.split(':')[1] === 'dm';
+}
 
 export function flagPersistType(type) {
     if (PERSIST_TYPES.includes(type)) dirtyPersistTypes.add(type);
@@ -221,7 +228,9 @@ function serializePersistType(type) {
             serializePostPageCache(pageCache),
         ]);
     }
-    return Array.from(screenDataCaches.entries());
+    return Array.from(screenDataCaches.entries()).filter(
+        ([key]) => !isDmScreenCacheKey(key),
+    );
 }
 
 function doPersistPageCaches() {
@@ -230,12 +239,16 @@ function doPersistPageCaches() {
         const types = dirtyPersistTypes.size > 0 ? [...dirtyPersistTypes] : PERSIST_TYPES;
         dirtyPersistTypes.clear();
         for (const type of types) {
+            if (persistDisabledTypes.has(type)) continue;
             const serialized = JSON.stringify(serializePersistType(type));
             if (serialized === lastPersistedByType[type]) continue;
             try {
                 sessionStorage.setItem(persistStorageKey(type), serialized);
                 lastPersistedByType[type] = serialized;
-            } catch (_) {}
+            } catch (_) {
+                // 容量超過などで書けなくなった種別は、以後この画面では再試行しない。
+                persistDisabledTypes.add(type);
+            }
         }
         // 旧形式の単一キーが残っていれば移行済みとして削除
         try {
@@ -345,7 +358,7 @@ export function restorePageCaches() {
         const screenData = readType('screen', 'screenData');
         if (screenData) {
             screenData.forEach(([key, value]) => {
-                if (typeof key === 'string' && value) {
+                if (typeof key === 'string' && value && !isDmScreenCacheKey(key)) {
                     screenDataCaches.set(key, value);
                 }
             });
@@ -582,6 +595,56 @@ export function invalidateDmCaches(dmId = null) {
         flagPersistType('screen');
         persistPageCaches();
     }
+}
+
+const COMPOSER_DRAFT_KEY_PREFIXES = [
+    'nyaitter-composer-draft:',
+    'nyaitter-composer-drafts:',
+];
+
+// ログアウト・アカウント削除・セッション失効で、対象アカウントの残置を消す。
+export async function clearAccountLocalState(userId) {
+    const id = Number(userId);
+    if (!Number.isInteger(id) || id < 0) return;
+    const prefix = `${id}:`;
+    const deletePrefixed = (cacheMap) => {
+        for (const key of [...cacheMap.keys()]) {
+            if (typeof key === 'string' && key.startsWith(prefix)) cacheMap.delete(key);
+        }
+    };
+    deletePrefixed(timelinePageCaches);
+    deletePrefixed(profilePostPageCaches);
+    deletePrefixed(auxiliaryPostPageCaches);
+    deletePrefixed(userPageCaches);
+    deletePrefixed(screenDataCaches);
+    try {
+        for (const type of PERSIST_TYPES) {
+            const raw = sessionStorage.getItem(persistStorageKey(type));
+            if (!raw) continue;
+            let entries;
+            try {
+                entries = JSON.parse(raw);
+            } catch (_) {
+                continue;
+            }
+            if (!Array.isArray(entries)) continue;
+            const kept = entries.filter(
+                ([key]) => !(typeof key === 'string' && key.startsWith(prefix)),
+            );
+            if (kept.length === entries.length) continue;
+            if (kept.length === 0) sessionStorage.removeItem(persistStorageKey(type));
+            else sessionStorage.setItem(persistStorageKey(type), JSON.stringify(kept));
+        }
+        for (const keyPrefix of COMPOSER_DRAFT_KEY_PREFIXES) {
+            localStorage.removeItem(`${keyPrefix}${id}`);
+        }
+    } catch (_) {}
+    try {
+        const { clearDmKeyCode } = await import('./dmCrypto.js');
+        await clearDmKeyCode(id);
+    } catch (_) {}
+    flagPersistAllTypes();
+    persistPageCaches();
 }
 
 export function invalidateTimelinePageCache() {

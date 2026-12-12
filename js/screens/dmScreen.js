@@ -1125,15 +1125,6 @@ async function sendDirectMessage(dmId, conversationTitle, files = [], replyTo = 
 
         if (input?.isConnected) setLastRenderedMessageId(messageObject.id);
 
-        // キャッシュ内のdm会話データにも追加
-        if (cachedPayload && Array.isArray(cachedPayload.dm) && cachedPayload.dm[0]) {
-            if (!Array.isArray(cachedPayload.dm[0].post)) {
-                cachedPayload.dm[0].post = [];
-            }
-            cachedPayload.dm[0].post.push(messageObject);
-            setScreenDataCache(dmConversationCacheKey, cachedPayload);
-        }
-
         const e2e = ensured
             ? await dmE2EEncryptContent(dmId, content, getActiveDmMemberIds() || [], ensured)
             : null;
@@ -1149,13 +1140,6 @@ async function sendDirectMessage(dmId, conversationTitle, files = [], replyTo = 
 
         if (data?.message?.id != null) {
             if (optimisticEl?.isConnected) optimisticEl.dataset.messageId = String(data.message.id);
-            const currentPayload = getScreenDataCache(dmConversationCacheKey);
-            const posts = currentPayload?.dm?.[0]?.post;
-            const index = Array.isArray(posts) ? posts.findIndex((post) => post.id === messageObject.id) : -1;
-            if (index !== -1) {
-                posts[index] = data.message;
-                setScreenDataCache(dmConversationCacheKey, currentPayload);
-            }
         } else {
             deleteScreenDataCache(dmConversationCacheKey);
         }
