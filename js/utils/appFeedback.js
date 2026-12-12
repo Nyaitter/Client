@@ -1,10 +1,15 @@
 import { t } from '../modules/i18n.js';
 import { trackModalOpen, trackModalClose } from '../modules/modalHistory.js';
 import { ICONS } from '../icons.js';
-import { getToastDurationMs, matchesMedia } from './helpers.js';
+import { matchesMedia, normalizeToastDurationSeconds } from './helpers.js';
+import { getCurrentUser } from '../state.js';
 import { applyServerInputLimits } from './inputLimits.js';
 import { ensureModalsShell } from '../appShell.js';
 import '../iconsExtra.js';
+
+export function getToastDurationMs() {
+    return Math.round(normalizeToastDurationSeconds(getCurrentUser()?.settings?.toast_duration) * 1000);
+}
 
 export async function copyTextToClipboard(text) {
     if (navigator.clipboard?.writeText) {

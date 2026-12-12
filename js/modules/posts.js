@@ -12,8 +12,7 @@ import {
     cacheUsers,
     getDisplayedPostElements,
 } from './cache.js';
-import { getEmoji } from './format.js';
-import { renderNyarkDown, attachNyarkDownAnimation, observeNyarkDownVisibility } from './nyarkdown.js';
+import { renderNyarkDown, attachNyarkDownAnimation, observeNyarkDownVisibility, getEmoji } from './nyarkdown.js';
 import { findAttachReferences } from './nyarkdown.js';
 // The report modal lives in the admin screen bundle, which is loaded on
 // navigation; import it on first use so the timeline does not pay for it.
@@ -1497,13 +1496,6 @@ export function openRepostModal(post, triggerButton) {
     );
 }
 
-export function updateFollowButtonState(button, isFollowing, isLock = false) {
-    if (!button) return;
-    button.classList.toggle('follow-button-following', isFollowing);
-    button.classList.toggle('follow-button-not-following', !isFollowing);
-    button.textContent = isFollowing ? t('timeline.tab.following') : isLock ? t('post.follow_request') : t('nav.follow');
-}
-
 let editPostModule = null;
 let editPostPromise = null;
 function loadEditPost() {
@@ -1578,7 +1570,6 @@ function loadPostActions() {
                     removePostFromTimeline,
                     renderPost,
                     setActionCountAnimated,
-                    updateFollowButtonState,
                 });
                 postActionsModule = module;
                 return module;

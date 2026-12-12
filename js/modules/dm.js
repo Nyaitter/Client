@@ -53,9 +53,9 @@ import {
     getCachedUser,
     cacheUsers,
     invalidateDmCaches,
-    getScreenDataCache,
     getDmCacheKey,
 } from './cache.js';
+import { getScreenDataCache } from './auxiliaryCaches.js';
 import {
     escapeHTML,
     getUserDisplayId,

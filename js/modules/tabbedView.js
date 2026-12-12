@@ -10,10 +10,9 @@ import { renderUserCard } from './userPagination.js';
 import { initTabGroup } from './tabSwipe.js';
 import { registerDynamicPtrHandler, unregisterDynamicPtrHandler } from './theme.js';
 import {
-    getScreenDataCache,
-    setScreenDataCache,
     deleteScreenDataCache,
 } from './cache.js';
+import { getScreenDataCache, setScreenDataCache } from './auxiliaryCaches.js';
 import {
     getScrollRouteKey,
     saveScrollPosition,

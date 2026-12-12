@@ -159,10 +159,7 @@ export function getSavedScrollTargetY(routeKey = getScrollRouteKey()) {
     return Math.max(0, Math.floor(value));
 }
 
-export function saveElementScrollPosition(element, key) {
-    if (!element || !key) return;
-    const routeKey = `el:${key}`;
-    const currentY = Math.max(0, Math.floor(Math.abs(element.scrollTop || 0)));
+export function updateSavedScrollPosition(routeKey, currentY) {
     const positions = getSavedScrollPositions();
     if (currentY <= 0) {
         positions.delete(routeKey);
@@ -172,19 +169,6 @@ export function saveElementScrollPosition(element, key) {
         savedScrollMemory.set(routeKey, currentY);
     }
     writeSavedScrollPositions(positions);
-}
-
-export function restoreElementScrollPosition(element, key) {
-    if (!element || !key) return;
-    const routeKey = `el:${key}`;
-    const targetY = getSavedScrollTargetY(routeKey);
-    if (targetY > 0) {
-        scheduleNextFrame(() => {
-            if (element && element.isConnected) {
-                element.scrollTop = targetY;
-            }
-        });
-    }
 }
 
 export function clearSavedScrollPosition(routeKey = getScrollRouteKey()) {
@@ -200,17 +184,7 @@ export function saveScrollPosition(targetRouteKey = null) {
     const routeKey = targetRouteKey || activeScrollRouteKey;
     if (!routeKey) return;
     const currentY = Math.max(0, Math.floor(window.scrollY || 0));
-    const positions = getSavedScrollPositions();
-
-    if (currentY <= 0) {
-        positions.delete(routeKey);
-        savedScrollMemory.delete(routeKey);
-    } else {
-        positions.set(routeKey, currentY);
-        savedScrollMemory.set(routeKey, currentY);
-    }
-
-    writeSavedScrollPositions(positions);
+    updateSavedScrollPosition(routeKey, currentY);
 }
 
 export function scheduleScrollPositionSave() {

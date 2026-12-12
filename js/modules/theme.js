@@ -109,14 +109,6 @@ export function applyColorTheme(settings = {}) {
     return { colorTheme, palette };
 }
 
-export function getCustomColorsFromInputs(root = document) {
-    const requestedColors = {};
-    root.querySelectorAll('.settings-color-code[data-color-key]').forEach((input) => {
-        requestedColors[input.dataset.colorKey] = input.value.trim();
-    });
-    return getSafeColorPalette('custom', requestedColors);
-}
-
 export function applyInterfaceTheme(themePreference = null) {
     const preference = themePreference || getCurrentUser()?.settings?.theme || 'auto';
     const darkThemeMq = window.matchMedia('(prefers-color-scheme: dark)');

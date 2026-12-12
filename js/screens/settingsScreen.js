@@ -28,7 +28,6 @@ import {
     applyColorTheme,
     normalizeColorTheme,
     getSafeColorPalette,
-    getCustomColorsFromInputs,
     HEX_COLOR_PATTERN,
     applyDataSaverButtonState,
 } from '../modules/theme.js';
@@ -60,7 +59,7 @@ import {
     SETTINGS_GROUP_DETAILS,
     SETTINGS_CATEGORY_DETAILS,
 } from './settings/config.js';
-import { readSettingsForm } from './settings/formModel.js';
+import { readSettingsForm, getCustomColorsFromInputs } from './settings/formModel.js';
 import { t, getLanguage, getAvailableLanguages, languageName, setLanguage } from '../modules/i18n.js';
 import { rebuildSettings, bindSettingsDiscovery, bindSettingsNetworkUsage, syncSettingsMenu } from './settings/redesign.js';
 import { bindSettingsStatus } from './settings/status.js';

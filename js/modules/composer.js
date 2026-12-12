@@ -1,6 +1,6 @@
 import { t } from './i18n.js';
 import { ICONS } from '../icons.js';
-import { getCurrentUser, getSelectedFiles } from '../state.js';
+import { getCurrentUser, getSelectedFiles, getServerClientLimits } from '../state.js';
 import { emoji_picker_create } from './format.js';
 import { countEffectiveCharacters } from './nyarkdown.js';
 import {
@@ -8,7 +8,6 @@ import {
     getUserIconUrl,
     formatScheduledTimestamp,
     getGroupIconUrl,
-    getServerClientLimits,
 } from '../utils/helpers.js';
 import { normalizeClientInputRange } from '../utils/inputLimits.js';
 import { positionElementRelativeToAnchor } from '../utils/anchorPosition.js';

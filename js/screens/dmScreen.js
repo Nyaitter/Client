@@ -14,13 +14,12 @@ import {
 } from '../state.js';
 import {
     getDmCacheKey,
-    getScreenDataCache,
-    setScreenDataCache,
     deleteScreenDataCache,
     invalidateDmCaches,
     cacheUser,
     cacheUsers,
 } from '../modules/cache.js';
+import { getScreenDataCache, setScreenDataCache } from '../modules/auxiliaryCaches.js';
 import {
     renderDmMessage,
     attachDmMessageClamp,
@@ -115,10 +114,27 @@ import {
     getScrollRouteKey,
     saveScrollPosition,
     restoreScrollPosition,
-    saveElementScrollPosition,
-    restoreElementScrollPosition,
+    updateSavedScrollPosition,
     getSavedScrollTargetY,
 } from '../modules/scroll.js';
+
+function saveElementScrollPosition(element, key) {
+    if (!element || !key) return;
+    const currentY = Math.max(0, Math.floor(Math.abs(element.scrollTop || 0)));
+    updateSavedScrollPosition(`el:${key}`, currentY);
+}
+
+function restoreElementScrollPosition(element, key) {
+    if (!element || !key) return;
+    const targetY = getSavedScrollTargetY(`el:${key}`);
+    if (targetY > 0) {
+        scheduleNextFrame(() => {
+            if (element && element.isConnected) {
+                element.scrollTop = targetY;
+            }
+        });
+    }
+}
 import {
     escapeHTML,
     formatPostTimestamp,

@@ -3,7 +3,7 @@ import { ICONS } from '../icons.js';
 
 import { rankAvatarAttributes } from './rankAvatarIntegration.js';
 import { getCurrentUser } from '../state.js';
-import { getEmoji } from './format.js';
+import { getEmoji } from './nyarkdown.js';
 
 import { t } from './i18n.js';
 import { openPostModal } from './posts.js';

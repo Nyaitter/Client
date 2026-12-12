@@ -30,14 +30,6 @@ export function ranksOf(source) {
     return ranks;
 }
 
-export function publicRanks(user) {
-    return ranksOf(publicRankSource(user));
-}
-
-export function rankSignature(ranks) {
-    return RANK_TYPES.map(type => ranks?.[type] ?? '').join('\n');
-}
-
 export function writeRankAttributes(image, ranks, resolved = true) {
     const status = resolved ? '' : 'pending';
     let changed = false;

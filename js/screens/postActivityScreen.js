@@ -7,9 +7,8 @@ import { showScreenCompat } from '../screenManager.js';
 import { setupTabbedListView } from '../modules/tabbedView.js';
 import {
     getPostActivityCacheKey,
-    getScreenDataCache,
-    setScreenDataCache,
 } from '../modules/cache.js';
+import { getScreenDataCache, setScreenDataCache } from '../modules/auxiliaryCaches.js';
 
 export async function showPostActivityScreen(postId, initialTab = 'quotes', options = {}, maybeShowScreenFn = null) {
     const normalizedPostId = Number(postId);

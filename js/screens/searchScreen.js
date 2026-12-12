@@ -10,9 +10,8 @@ import {
     getPostLoadObserver,
 } from '../state.js';
 import {
-    getUserPageCache,
-    getAuxiliaryPostPageCache,
 } from '../modules/cache.js';
+import { getAuxiliaryPostPageCache, getUserPageCache } from '../modules/auxiliaryCaches.js';
 import { openPostModal } from '../modules/posts.js';
 import { setMarkdownEditorValue } from '../modules/markdownEditorShim.js';
 import { goToLoginPage } from '../modules/auth.js';

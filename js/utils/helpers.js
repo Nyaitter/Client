@@ -1,12 +1,10 @@
 import { t } from '../modules/i18n.js';
 import { DOM } from '../dom.js';
-import { getCurrentUser, getServerClientLimits, setServerClientLimits } from '../state.js';
+import { getCurrentUser, setServerClientLimits } from '../state.js';
 
 // ルート直下絶対パス (/emoji/neko.svg) ではなく、このモジュール (js/utils/) からの
 // 相対で解決する。プロキシ配下のパス接頭辞を保つ。
 const NEKO_EMOJI_URL = new URL('../../emoji/neko.svg', import.meta.url).href;
-
-export { getServerClientLimits, setServerClientLimits };
 
 export function scheduleNextFrame(callback) {
     if (typeof window.requestAnimationFrame === 'function') {
@@ -208,10 +206,6 @@ export function normalizeToastDurationSeconds(value, fallback) {
     if (Number.isFinite(seconds) && seconds > 0) return seconds;
     const fallbackSeconds = Number(fallback);
     return Number.isFinite(fallbackSeconds) && fallbackSeconds > 0 ? fallbackSeconds : 5;
-}
-
-export function getToastDurationMs() {
-    return Math.round(normalizeToastDurationSeconds(getCurrentUser()?.settings?.toast_duration) * 1000);
 }
 
 export function normalizePostTimestampFormat(value) {
@@ -443,17 +437,9 @@ export function getUserIconUrl(user) {
 
 let loadingScreenHoldCount = 0;
 
-export function holdLoadingScreen() {
-    loadingScreenHoldCount += 1;
-    showLoading(true);
-    let released = false;
-
-    return () => {
-        if (released) return;
-        released = true;
-        loadingScreenHoldCount = Math.max(0, loadingScreenHoldCount - 1);
-        if (loadingScreenHoldCount === 0) showLoading(false);
-    };
+export function adjustLoadingScreenHold(delta) {
+    loadingScreenHoldCount = Math.max(0, loadingScreenHoldCount + delta);
+    return loadingScreenHoldCount;
 }
 
 export function showLoading(show) {

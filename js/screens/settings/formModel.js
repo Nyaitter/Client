@@ -1,4 +1,4 @@
-import { getCustomColorsFromInputs, normalizeColorTheme } from '../../modules/theme.js';
+import { getSafeColorPalette, normalizeColorTheme } from '../../modules/theme.js';
 import { normalizePostTimestampFormat, normalizeToastDurationSeconds } from '../../utils/helpers.js';
 import { normalizeDmInvitation, normalizeLargePostDisplay, normalizePostActionLayout } from './config.js';
 
@@ -57,3 +57,12 @@ export function readSettingsForm(form, currentSettings = {}) {
         },
     };
 }
+
+export function getCustomColorsFromInputs(root = document) {
+    const requestedColors = {};
+    root.querySelectorAll('.settings-color-code[data-color-key]').forEach((input) => {
+        requestedColors[input.dataset.colorKey] = input.value.trim();
+    });
+    return getSafeColorPalette('custom', requestedColors);
+}
+

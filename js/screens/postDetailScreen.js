@@ -6,11 +6,10 @@ import { getAllUsersCache, getCurrentUser, getReplyingTo, setReplyingTo } from '
 import {
     getPostDetailCacheKey,
     getPostActivityCacheKey,
-    getScreenDataCache,
-    setScreenDataCache,
     deleteScreenDataCache,
     screenDataCaches,
 } from '../modules/cache.js';
+import { getScreenDataCache, setScreenDataCache } from '../modules/auxiliaryCaches.js';
 import { findCachedPost } from '../modules/cacheIndex.js';
 import {
     renderPost,

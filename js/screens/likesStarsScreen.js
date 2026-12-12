@@ -1,7 +1,7 @@
 import { t } from '../modules/i18n.js';
 import { DOM } from '../dom.js';
 import { getCurrentUser } from '../state.js';
-import { getAuxiliaryPostPageCache } from '../modules/cache.js';
+import { getAuxiliaryPostPageCache } from '../modules/auxiliaryCaches.js';
 import { loadPostsWithPagination } from '../modules/pagination.js';
 import { showLoading, escapeHTML } from '../utils/helpers.js';
 
