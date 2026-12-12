@@ -144,10 +144,15 @@ function setupLoginModalNow() {
   let loginModalReturnFocus = null;
   let loginModalOpening = false;
 
-  // 連携モード（mode: 'link'）用の状態。通常ログイン時は常に 'login'。
+  // 連携と本人確認のモード用の状態。通常ログイン時は常に 'login'。
   let loginModalMode = 'login';
   let linkProvider = null; // { name, displayName? }
-  let linkOnSuccess = null;
+  let modeOnSuccess = null;
+  let modeOnCancel = null;
+
+  const isModeAction = () => loginModalMode === 'link' || loginModalMode === 'reauth';
+  const modePath = (name, action) => `/${loginModalMode}/${name}/${action}`;
+  const modeFailedMessage = (mode = loginModalMode) => lt(mode === 'reauth' ? 'login.reauth_failed' : 'login.link_failed');
   let providerListCache = [];
 
   const NYAITTER_LINK_INTENT_KEY = 'nyaitter_link_intent';
@@ -696,7 +701,7 @@ function setupLoginModalNow() {
     hideTurnstile();
     authProviderSelect?.classList.remove('hidden');
     loginBackBtn?.classList.add('hidden');
-    if (loginTitle) loginTitle.textContent = lt('login.title.select');
+    if (loginTitle) loginTitle.textContent = lt(loginModalMode === 'reauth' ? 'login.title.reauth_select' : 'login.title.select');
     hideMessages();
   }
 
@@ -723,7 +728,8 @@ function setupLoginModalNow() {
     turnstileRequiredForModal = false;
     loginModalMode = 'login';
     linkProvider = null;
-    linkOnSuccess = null;
+    modeOnSuccess = null;
+    modeOnCancel = null;
     if (loginEmailInput) loginEmailInput.value = '';
     if (loginEmailCodeInput) loginEmailCodeInput.value = '';
     if (loginEmailNameInput) loginEmailNameInput.value = '';
@@ -824,11 +830,15 @@ function setupLoginModalNow() {
       if (loginTitle) loginTitle.textContent = lt('login.title.provider', { name: provider?.displayName || name });
     }
 
-    if (loginModalMode === 'link') {
+    if (isModeAction()) {
       const displayName = provider?.displayName || resolveProviderDisplayName(name) || name;
-      if (loginTitle) loginTitle.textContent = lt('login.title.link', { name: displayName });
+      if (loginTitle) {
+        loginTitle.textContent = loginModalMode === 'reauth'
+          ? lt('login.title.reauth', { name: displayName })
+          : lt('login.title.link', { name: displayName });
+      }
       loginBackBtn?.classList.remove('hidden');
-      loginBackBtn?.setAttribute('aria-label', lt('login.link_cancel'));
+      loginBackBtn?.setAttribute('aria-label', lt(loginModalMode === 'reauth' ? 'login.back_to_methods' : 'login.link_cancel'));
     }
   }
 
@@ -839,9 +849,9 @@ function setupLoginModalNow() {
     showLoading(true);
     hideMessages();
     try {
-      const isLink = loginModalMode === 'link';
-      const path = isLink
-        ? `/link/${encodeURIComponent(name)}/initiate`
+      const isMode = isModeAction();
+      const path = isMode
+        ? `/${loginModalMode}/${encodeURIComponent(name)}/initiate`
         : `/${encodeURIComponent(name)}/initiate`;
       const { response, data } = await postAuthJson(path, {
         turnstile_token: turnstileEnabled ? turnstileToken : undefined,
@@ -855,9 +865,10 @@ function setupLoginModalNow() {
         }
         throw new Error(data.error || lt('login.auth_start_failed'));
       }
-      if (isLink) {
+      if (isMode) {
         writeLinkIntent({
           provider: name,
+          mode: loginModalMode,
           displayName: provider?.displayName || resolveProviderDisplayName(name),
         });
       }
@@ -903,6 +914,26 @@ function setupLoginModalNow() {
 
     providerListCache = providers;
 
+    if (loginModalMode === 'reauth') {
+      let linked = [];
+      try {
+        const data = await globalThis.NyaitterClientInstance.auth.getLinkedProviders();
+        linked = Array.isArray(data?.linked_providers) ? data.linked_providers : [];
+      } catch (_) {
+        linked = [];
+      }
+      const usable = new Set(linked
+        .filter((entry) => entry.canCreateAccount)
+        .map((entry) => String(entry.provider).toLowerCase()));
+      providers = providers.filter((provider) => usable.has(String(provider.name).toLowerCase()));
+      if (providers.length === 0) {
+        const message = document.createElement('p');
+        message.textContent = lt('login.reauth_unavailable');
+        loginProviderButtons.appendChild(message);
+        return;
+      }
+    }
+
     providers.forEach((provider) => {
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -917,7 +948,7 @@ function setupLoginModalNow() {
     });
   }
 
-  async function openLoginModal({ reset = true, mode = 'login', provider = null, onSuccess = null } = {}) {
+  async function openLoginModal({ reset = true, mode = 'login', provider = null, onSuccess = null, onCancel = null } = {}) {
     if (!loginModal || loginModalOpening) return;
     loginModalOpening = true;
     if (loginModal.classList.contains('hidden')) loginModalReturnFocus = document.activeElement;
@@ -926,9 +957,10 @@ function setupLoginModalNow() {
       else hideMessages();
 
       // resetLoginModal が連携状態を初期化するため、モード確定は reset の後に行う。
-      loginModalMode = mode === 'link' ? 'link' : 'login';
+      loginModalMode = mode === 'link' || mode === 'reauth' ? mode : 'login';
       linkProvider = loginModalMode === 'link' ? normalizeLinkProvider(provider) : null;
-      linkOnSuccess = loginModalMode === 'link' && typeof onSuccess === 'function' ? onSuccess : null;
+      modeOnSuccess = isModeAction() && typeof onSuccess === 'function' ? onSuccess : null;
+      modeOnCancel = isModeAction() && typeof onCancel === 'function' ? onCancel : null;
 
       // Turnstileの要件を検出してスクリプトを先行ロード
       await detectTurnstileRequirement();
@@ -958,7 +990,9 @@ function setupLoginModalNow() {
 
   function closeLoginModal() {
     if (!loginModal) return;
+    const onCancel = modeOnCancel;
     resetLoginModal();
+    try { onCancel?.(); } catch (_) {}
     loginModal.classList.add('hidden');
     loginModal.setAttribute('aria-hidden', 'true');
     if (loginModalReturnFocus?.isConnected) loginModalReturnFocus.focus();
@@ -1046,9 +1080,10 @@ function setupLoginModalNow() {
     return undefined;
   }
 
-  function finishLink(providerOverride = null) {
+  function finishModeAction(providerOverride = null, modeOverride = null) {
     const provider = providerOverride || linkProvider;
-    const onSuccess = linkOnSuccess;
+    const mode = modeOverride || loginModalMode;
+    const onSuccess = modeOnSuccess;
     const name = provider?.name || provider?.provider || '';
     const key = String(name || '').toLowerCase();
     const displayName = provider?.displayName || resolveProviderDisplayName(name) || name || lt('login.provider_fallback');
@@ -1063,13 +1098,19 @@ function setupLoginModalNow() {
     }
     loginModalReturnFocus = null;
 
-    void showLinkCompletionAlert(lt('login.link_completed', { name: displayName }));
+    if (mode === 'reauth') {
+      if (!onSuccess) void showLinkCompletionAlert(lt('login.reauth_completed'));
+    } else {
+      void showLinkCompletionAlert(lt('login.link_completed', { name: displayName }));
+    }
     try {
       onSuccess?.();
     } catch (_) {}
-    try {
-      window.dispatchEvent(new CustomEvent('nyaitter:link-success', { detail: { provider: key } }));
-    } catch (_) {}
+    if (mode === 'link') {
+      try {
+        window.dispatchEvent(new CustomEvent('nyaitter:link-success', { detail: { provider: key } }));
+      } catch (_) {}
+    }
   }
 
   // --- Scratch Flow Handlers ---
@@ -1090,8 +1131,8 @@ function setupLoginModalNow() {
     showLoading(true);
     try {
       let data;
-      if (loginModalMode === 'link') {
-        const initRes = await postAuthJson('/link/scratch/initiate', {});
+      if (isModeAction()) {
+        const initRes = await postAuthJson(modePath('scratch', 'initiate'), {});
         if (!initRes.response.ok || initRes.data.error) {
           throw new Error(initRes.data.error || lt('login.code_generate_failed'));
         }
@@ -1137,8 +1178,8 @@ function setupLoginModalNow() {
       showLoading(true);
       hideMessages();
       try {
-        if (loginModalMode === 'link') {
-          const { response, data } = await postAuthJson('/link/scratch/verify', {
+        if (isModeAction()) {
+          const { response, data } = await postAuthJson(modePath('scratch', 'verify'), {
             code: scratchCode,
             session_token: scratchSessionToken,
             turnstile_token: turnstileEnabled ? turnstileToken : undefined,
@@ -1149,11 +1190,11 @@ function setupLoginModalNow() {
               showTurnstileInline(verifyCommentBtn, attemptVerify);
               return;
             }
-            throw new Error(data.error || lt('login.link_failed'));
+            throw new Error(data.error || modeFailedMessage());
           }
           resetTurnstile();
-          if (!data.success) throw new Error(lt('login.link_failed'));
-          finishLink();
+          if (!data.success) throw new Error(modeFailedMessage());
+          finishModeAction();
           return;
         }
         const { response, data: verifyData } = await postAuthJson('/scratch/verify', {
@@ -1195,8 +1236,8 @@ function setupLoginModalNow() {
     hideMessages();
     try {
       currentEmail = email;
-      if (loginModalMode === 'link') {
-        const { response, data } = await postAuthJson('/link/email/initiate', { email });
+      if (isModeAction()) {
+        const { response, data } = await postAuthJson(modePath('email', 'initiate'), { email });
         if (!response.ok || data.error) {
           throw new Error(data.error || lt('login.code_send_failed'));
         }
@@ -1241,8 +1282,8 @@ function setupLoginModalNow() {
       showLoading(true);
       hideMessages();
       try {
-        if (loginModalMode === 'link') {
-          const { response, data } = await postAuthJson('/link/email/verify', {
+        if (isModeAction()) {
+          const { response, data } = await postAuthJson(modePath('email', 'verify'), {
             email: currentEmail,
             code,
             session_token: emailSessionToken,
@@ -1254,11 +1295,11 @@ function setupLoginModalNow() {
               showTurnstileInline(verifyEmailCodeBtn, attemptVerify);
               return;
             }
-            throw new Error(data.error || lt('login.link_failed'));
+            throw new Error(data.error || modeFailedMessage());
           }
           resetTurnstile();
-          if (!data.success) throw new Error(lt('login.link_failed'));
-          finishLink();
+          if (!data.success) throw new Error(modeFailedMessage());
+          finishModeAction();
           return;
         }
         const response = await globalThis.NyaitterClientInstance.auth.verifyEmailResponse({
@@ -1367,7 +1408,7 @@ function setupLoginModalNow() {
     hideMessages();
     try {
       currentWhatsappPhone = phone;
-      const path = loginModalMode === 'link' ? '/link/whatsapp/initiate' : '/whatsapp/initiate';
+      const path = isModeAction() ? modePath('whatsapp', 'initiate') : '/whatsapp/initiate';
       const { response, data } = await postAuthJson(path, {
         phone,
         turnstile_token: turnstileEnabled ? turnstileToken : undefined,
@@ -1414,8 +1455,8 @@ function setupLoginModalNow() {
       showLoading(true);
       hideMessages();
       try {
-        if (loginModalMode === 'link') {
-          const { response, data } = await postAuthJson('/link/whatsapp/verify', {
+        if (isModeAction()) {
+          const { response, data } = await postAuthJson(modePath('whatsapp', 'verify'), {
             phone: currentWhatsappPhone,
             code,
             session_token: whatsappSessionToken,
@@ -1427,11 +1468,11 @@ function setupLoginModalNow() {
               showTurnstileInline(verifyWhatsappCodeBtn, attemptVerify);
               return;
             }
-            throw new Error(data.error || lt('login.link_failed'));
+            throw new Error(data.error || modeFailedMessage());
           }
           resetTurnstile();
-          if (!data.success) throw new Error(lt('login.link_failed'));
-          finishLink();
+          if (!data.success) throw new Error(modeFailedMessage());
+          finishModeAction();
           return;
         }
         const { response, data } = await postAuthJson('/whatsapp/verify', {
@@ -1540,7 +1581,7 @@ function setupLoginModalNow() {
     hideMessages();
     try {
       currentAttenId = attenId;
-      const path = loginModalMode === 'link' ? '/link/atten/initiate' : '/atten/initiate';
+      const path = isModeAction() ? modePath('atten', 'initiate') : '/atten/initiate';
       const { response, data } = await postAuthJson(path, {
         attenId,
         turnstile_token: turnstileEnabled ? turnstileToken : undefined,
@@ -1587,8 +1628,8 @@ function setupLoginModalNow() {
       showLoading(true);
       hideMessages();
       try {
-        if (loginModalMode === 'link') {
-          const { response, data } = await postAuthJson('/link/atten/verify', {
+        if (isModeAction()) {
+          const { response, data } = await postAuthJson(modePath('atten', 'verify'), {
             attenId: currentAttenId,
             code,
             session_token: attenSessionToken,
@@ -1600,11 +1641,11 @@ function setupLoginModalNow() {
               showTurnstileInline(verifyAttenCodeBtn, attemptVerify);
               return;
             }
-            throw new Error(data.error || lt('login.link_failed'));
+            throw new Error(data.error || modeFailedMessage());
           }
           resetTurnstile();
-          if (!data.success) throw new Error(lt('login.link_failed'));
-          finishLink();
+          if (!data.success) throw new Error(modeFailedMessage());
+          finishModeAction();
           return;
         }
         const { response, data } = await postAuthJson('/atten/verify', {
@@ -1756,13 +1797,13 @@ function setupLoginModalNow() {
     showLoading(true);
     hideMessages();
     try {
-      if (loginModalMode === 'link') {
-        const { response, data } = await postAuthJson('/link/telegram/verify', { ...user });
+      if (isModeAction()) {
+        const { response, data } = await postAuthJson(modePath('telegram', 'verify'), { ...user });
         if (!response.ok || data.error) {
-          throw new Error(data.error || lt('login.link_failed'));
+          throw new Error(data.error || modeFailedMessage());
         }
-        if (!data.success) throw new Error(lt('login.link_failed'));
-        finishLink();
+        if (!data.success) throw new Error(modeFailedMessage());
+        finishModeAction();
         return;
       }
       const { response, data } = await postAuthJson('/telegram/verify', {
@@ -2073,7 +2114,7 @@ function setupLoginModalNow() {
           }
           resetTurnstile();
           if (!verifyRes.data.success) throw new Error(lt('login.passkey_link_failed'));
-          finishLink();
+          finishModeAction();
           return;
         }
 
@@ -2241,6 +2282,7 @@ function setupLoginModalNow() {
     const oauthError = fullUrl.searchParams.get('error');
     const linkIntent = readLinkIntent();
     const isLink = Boolean(linkIntent && String(linkIntent.provider || '').toLowerCase() === provider);
+    const intentMode = linkIntent?.mode === 'reauth' ? 'reauth' : 'link';
 
     if (!code || oauthError) {
       const message = oauthError
@@ -2257,17 +2299,17 @@ function setupLoginModalNow() {
     showLoading(true);
     try {
       if (isLink) {
-        const { response, data } = await postAuthJson(`/link/${encodeURIComponent(provider)}/verify`, { code, state });
+        const { response, data } = await postAuthJson(`/${intentMode}/${encodeURIComponent(provider)}/verify`, { code, state });
         if (!response.ok || data.error) {
-          throw new Error(data.error || lt('login.link_failed'));
+          throw new Error(data.error || modeFailedMessage(intentMode));
         }
-        if (!data.success) throw new Error(lt('login.link_failed'));
+        if (!data.success) throw new Error(modeFailedMessage(intentMode));
         clearOAuthCallbackQuery();
         window.location.hash = '#';
-        finishLink({
+        finishModeAction({
           name: provider,
           displayName: linkIntent.displayName || resolveProviderDisplayName(provider),
-        });
+        }, intentMode);
         return true;
       }
 
@@ -2351,12 +2393,12 @@ function setupLoginModalNow() {
           serverUrl: targetServerUrl || undefined,
         });
         if (!response.ok || data.error) {
-          throw new Error(data.error || lt('login.link_failed'));
+          throw new Error(data.error || modeFailedMessage());
         }
-        if (!data.success) throw new Error(lt('login.link_failed'));
+        if (!data.success) throw new Error(modeFailedMessage());
 
         window.location.hash = '#';
-        finishLink({
+        finishModeAction({
           name: linkIntent.provider || 'nyaitter',
           displayName: linkIntent.displayName || resolveProviderDisplayName('nyaitter'),
         });

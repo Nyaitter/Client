@@ -385,6 +385,12 @@ async function dmKeyState(userId) {
     return 'unlock';
 }
 
+// 初回設定とリセットをこのセッションで行える状態かどうか。
+export async function dmKeySaveAllowed() {
+    const material = await dmApi().getKeyMaterial();
+    return Boolean(material?.proved || material?.reauthenticated);
+}
+
 export async function setupDmKeyCode(userId, code) {
     const keyPair = await generateIdentityKeyPair();
     const { answer } = await dmApi().issueKeyAnswer();

@@ -114,6 +114,8 @@ const NOTIFICATION_TYPE_ICONS = {
     admin_notice: 'notice',
     scheduled_post: 'schedule',
     login_approval: 'key',
+    dm_key_code_setup: 'key',
+    dm_key_code_reset: 'key',
     account_recovery: 'key',
     moderation_assignment: 'shield',
     moderation_action_taken: 'shield',
@@ -214,6 +216,12 @@ export function getNotificationDisplayText(notification) {
     if (structured.message?.trim()) return structured.message.trim();
     if (structured.type === 'login_approval') {
         return t('notification.login_approval_needed');
+    }
+    if (structured.type === 'dm_key_code_setup') {
+        return t('notification.dm_key_code_setup');
+    }
+    if (structured.type === 'dm_key_code_reset') {
+        return t('notification.dm_key_code_reset');
     }
     if (structured.type === 'account_recovery') {
         return t('notification.recovery_request');
