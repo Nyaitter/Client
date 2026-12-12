@@ -1752,7 +1752,7 @@ function convertTextareaToDirectEditor(textarea) {
     return editor;
 }
 
-function replaceMarkdownEditorRange(editor, replacement, start, end, selectionMode = 'end') {
+export function replaceMarkdownEditorRange(editor, replacement, start, end, selectionMode = 'end') {
     delete editor._directEditorBeforeInput;
     const value = getMarkdownEditorValue(editor);
     const next = `${value.slice(0, start)}${replacement}${value.slice(end)}`;
