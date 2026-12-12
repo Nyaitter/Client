@@ -54,9 +54,15 @@ export async function copyPost(postId, button) {
         postUrl = `${window.location.origin}${window.location.pathname}#post/${postId}`;
     }
     await copyTextToClipboard(postUrl);
-    if (button) {
-        button.innerText = t('post.link_copied');
+    const menu = button?.closest('.post-menu');
+    if (menu) {
+        menu.classList.remove('is-visible', 'post-menu-popover');
+        menu.style.top = '';
+        menu.style.bottom = '';
+        menu.style.left = '';
+        menu.style.right = '';
     }
+    showToast(t('post.link_copied'));
 }
 
 export async function pinPost(postId) {
