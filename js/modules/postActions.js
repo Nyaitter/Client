@@ -4,11 +4,13 @@ import {
     isPinnedPost,
     normalizePostId,
     invalidateTimelinePageCache,
-    invalidateProfileTabPageCache,
-    invalidateUserProfilePageCaches,
     getDisplayedPostElements,
     getDisplayedPostElementsByAuthor,
 } from './cache.js';
+import {
+    invalidateProfileTabPageCache,
+    invalidateUserProfilePageCaches,
+} from './profilePageCache.js';
 import { updateCachedPost, deleteCachedPost } from './cacheIndex.js';
 import { router } from '../router.js';
 import { whenVisible } from './translate.js';

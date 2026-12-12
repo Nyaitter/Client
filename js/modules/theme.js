@@ -1,4 +1,4 @@
-import { getCurrentUser, setIsDarkmode } from '../state.js';
+import { getCurrentUser } from '../state.js';
 import { matchesMedia } from '../utils/helpers.js';
 
 export const POSTS_PER_PAGE = 30;
@@ -122,7 +122,6 @@ export function applyInterfaceTheme(themePreference = null) {
     const darkThemeMq = window.matchMedia('(prefers-color-scheme: dark)');
     const isDark =
         preference === 'dark' || (preference === 'auto' && darkThemeMq.matches);
-    setIsDarkmode(isDark);
     document.documentElement.setAttribute(
         'data-theme',
         isDark ? 'dark' : 'light',

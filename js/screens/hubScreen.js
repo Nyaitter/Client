@@ -24,7 +24,7 @@ import {
 } from '../modules/advancedTheme.js';
 import { cacheUser } from '../modules/cache.js';
 import { applyColorTheme, getSafeColorPalette } from '../modules/theme.js';
-import { positionElementRelativeToAnchor } from '../utils/viewport.js';
+import { positionElementRelativeToAnchor } from '../utils/anchorPosition.js';
 import {
     fetchAllHubList,
     loadHubTheme,

@@ -29,9 +29,6 @@ export const state = {
     postLoadObserver: undefined,
     currentSearchTab: 'posts',
     currentPagination: { page: 0, hasMore: true, type: null, options: {} },
-    isDarkmode:
-        typeof window.matchMedia === 'function' &&
-        window.matchMedia('(prefers-color-scheme: dark)').matches,
     dmUnreadCounts: new Map(),
     serverClientLimits: null,
 };
@@ -127,9 +124,6 @@ export const setCurrentSearchTab = (val) => { state.currentSearchTab = val; retu
 
 export const getCurrentPagination = () => state.currentPagination;
 export const setCurrentPagination = (val) => { state.currentPagination = val; return val; };
-
-export const getIsDarkmode = () => state.isDarkmode;
-export const setIsDarkmode = (val) => { state.isDarkmode = val; return val; };
 
 export const getDmUnreadCounts = () => state.dmUnreadCounts;
 

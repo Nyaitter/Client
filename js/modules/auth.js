@@ -5,7 +5,7 @@ import { cacheUser, invalidateTimelinePageCache, invalidateDmCaches } from './ca
 import { applyInterfaceTheme } from './theme.js';
 import { router } from '../router.js';
 import { subscribeToChanges, unsubscribeFromChanges } from './realtimeClient.js';
-import { showAppAlert, showLoading } from '../utils/helpers.js';
+import { showLoading } from '../utils/helpers.js';
 import { ensureLoginShell } from '../appShell.js';
 
 export const ACCOUNT_LIST_STORAGE_KEY = 'nyaitter_accounts';
@@ -79,33 +79,6 @@ window.addEventListener('nyaitter:login-success', () => {
     void handleLoginSuccess();
 });
 
-export async function handleLogout(onLogoutComplete) {
-    const currentUser = getCurrentUser();
-    if (currentUser?.is_imposter || currentUser?.auth_provider === 'imposter' || currentUser?.settings?.imposter?.parent_id) {
-        await showAppAlert(t('auth.imposter_logout_forbidden'));
-        await openAccountSwitcherModal();
-        return;
-    }
-    try {
-        await globalThis.NyaitterClientInstance.auth.logout();
-        if (currentUser?.id != null) {
-            const { clearDmKeyCode } = await import('./dmCrypto.js');
-            await clearDmKeyCode(currentUser.id);
-        }
-        setCurrentUser(null);
-        applyInterfaceTheme();
-        invalidateTimelinePageCache();
-        invalidateDmCaches();
-        if (typeof onLogoutComplete === 'function') {
-            await onLogoutComplete();
-        }
-        await checkSession({ route: true, refreshAccounts: true });
-    } catch (error) {
-        console.error('ログアウト処理エラー:', error);
-        await checkSession({ route: true, refreshAccounts: true });
-    }
-}
-
 export function ensureAccountListStorage() {
     const raw = localStorage.getItem(ACCOUNT_LIST_STORAGE_KEY);
     if (!raw) {
@@ -169,46 +142,6 @@ export function addAccountToList(user) {
         auth_provider: user.auth_provider || null,
     });
     setAccountList(list);
-}
-
-export function removeAccountFromList(id) {
-    const list = getAccountList().filter(
-        (acc) => Number(acc.id) !== Number(id),
-    );
-    setAccountList(list);
-}
-
-export function updateAccountData(user, previousId = null) {
-    if (!user || !Number.isInteger(Number(user.id))) return;
-    const targetPreviousId = Number.isInteger(Number(previousId)) ? Number(previousId) : null;
-    const list = getAccountList();
-    const index = list.findIndex((acc) => (
-        (targetPreviousId != null && Number(acc.id) === targetPreviousId)
-        || Number(acc.id) === Number(user.id)
-        || (user.scid && acc.scid === user.scid)
-        || (user.uuid && acc.uuid === user.uuid)
-    ));
-    if (index !== -1) {
-        const isImposter = Boolean(
-            user.is_imposter ||
-            user.auth_provider === 'imposter' ||
-            user.account_provider === 'imposter' ||
-            user.settings?.imposter?.parent_id ||
-            list[index].is_imposter
-        );
-        list[index] = {
-            ...list[index],
-            id: Number(user.id),
-            name: String(user.name || list[index].name),
-            handle: user.handle || list[index].handle,
-            icon_data: user.icon_data !== undefined ? user.icon_data : list[index].icon_data,
-            nyaitter_id: user.nyaitter_id ?? list[index].nyaitter_id ?? Number(user.id),
-            handle_id: user.handle_id !== undefined ? user.handle_id : (list[index].handle_id || null),
-            is_imposter: isImposter,
-            auth_provider: user.auth_provider || list[index].auth_provider,
-        };
-        setAccountList(list);
-    }
 }
 
 // 凍結の異議申し立て・アカウント切り替え・ログイン承認・復旧のモーダルは

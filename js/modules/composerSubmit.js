@@ -11,9 +11,9 @@ import {
 } from '../state.js';
 import {
     getDisplayedPostElements,
-    invalidateProfileTabPageCache,
     invalidateTimelinePageCache,
 } from './cache.js';
+import { invalidateProfileTabPageCache } from './profilePageCache.js';
 import { findCachedPost, updateCachedPost } from './cacheIndex.js';
 import { showAppAlert, showLoading, showToast } from '../utils/helpers.js';
 

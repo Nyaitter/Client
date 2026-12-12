@@ -11,7 +11,7 @@ import {
     getServerClientLimits,
 } from '../utils/helpers.js';
 import { normalizeClientInputRange } from '../utils/inputLimits.js';
-import { positionElementRelativeToAnchor } from '../utils/viewport.js';
+import { positionElementRelativeToAnchor } from '../utils/anchorPosition.js';
 import {
     MARKDOWN_ATTACH_DND_TYPE,
     attachMarkdownContentEditor,
