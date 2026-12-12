@@ -39,6 +39,7 @@ import {
     setupMarkdownEditorPreviewButton,
 } from './markdownEditorShim.js';
 import { REPLY_CONTROL_OPTIONS } from './replyControlOptions.js';
+import { setupHashtagSuggest } from './hashtagSuggest.js';
 
 function getPostingAccountId(container) {
     const selectedId = Number(container?.dataset.postAsUserId);
@@ -940,6 +941,7 @@ export function attachPostFormListeners(container, onPostSuccess = null) {
             }
         };
         bindEditorEvents(editor);
+        setupHashtagSuggest(container);
         updatePostLimitIndicator(container);
         if (draftTarget) {
             if (!container._composerPagehideHooked) {
