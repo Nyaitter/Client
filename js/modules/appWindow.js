@@ -1,5 +1,6 @@
 import { t } from './i18n.js';
 import { ICONS } from '../icons.js';
+import '../iconsExtra.js';
 
 // Tab-compatible replacement for the original floating AppWindow. The original
 // call panel (callsCore.js / callView.js) stays unchanged and keeps using this

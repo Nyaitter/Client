@@ -4,6 +4,7 @@ import { ICONS } from '../icons.js';
 import { escapeHTML, getUserIconUrl, showAppConfirm } from '../utils/helpers.js';
 import { rankAvatarAttributes } from './rankAvatarIntegration.js';
 import { createUserInvitePicker } from './userInvite.js';
+import '../iconsExtra.js';
 
 const endingStages = new Map();
 export function endStage(stageId, { signal } = {}) {

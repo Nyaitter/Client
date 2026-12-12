@@ -3,6 +3,7 @@ import { DOM } from '../dom.js';
 import { ICONS } from '../icons.js';
 import { escapeHTML, getSafeConfiguredFileUrl, showLoading } from '../utils/helpers.js';
 import { showScreenCompat } from '../screenManager.js';
+import '../iconsExtra.js';
 
 let cachedDocuments = null;
 let activeCategory = 'all';

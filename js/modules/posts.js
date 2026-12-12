@@ -4,7 +4,6 @@ import { registerRankAvatar } from './rankAvatarIntegration.js';
 import { ICONS, createIconElement } from '../icons.js';
 import {
     getCurrentUser,
-    getSelectedFiles,
 } from '../state.js';
 import {
     cacheUser,
@@ -13,9 +12,9 @@ import {
     cacheUsers,
     getDisplayedPostElements,
 } from './cache.js';
-import { getEmoji, emoji_picker_create } from './format.js';
+import { getEmoji } from './format.js';
 import { renderNyarkDown, attachNyarkDownAnimation, observeNyarkDownVisibility } from './nyarkdown.js';
-import { findAttachReferences, countEffectiveCharacters } from './nyarkdown.js';
+import { findAttachReferences } from './nyarkdown.js';
 // The report modal lives in the admin screen bundle, which is loaded on
 // navigation; import it on first use so the timeline does not pay for it.
 const openReportModal = async (...args) => (await import('../screens/adminScreen.js')).openReportModal(...args);
@@ -159,7 +158,6 @@ import {
     renderGroupBadgesElement,
     getGroupIconUrl,
 } from '../utils/helpers.js';
-import { positionElementRelativeToAnchor } from '../utils/viewport.js';
 
 export const METRICS_FALLBACK = '?';
 

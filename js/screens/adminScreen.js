@@ -30,6 +30,7 @@ import { showScreenCompat } from '../screenManager.js';
 import { trackModalOpen, trackModalClose } from '../modules/modalHistory.js';
 import { renderPost } from '../modules/posts.js';
 import { ensureModalsShell } from '../appShell.js';
+import '../iconsExtra.js';
 
 export function formatModerationDate(value) {
     if (!value) return t('settings.common.unknown_date');

@@ -37,6 +37,7 @@ import {
 import { createViewportObserver, positionElementRelativeToAnchor } from '../utils/viewport.js';
 import { showLoading, escapeHTML, getUserIconUrl } from '../utils/helpers.js';
 import { showScreenCompat, onScreenCleanup } from '../screenManager.js';
+import '../iconsExtra.js';
 
 // リアルタイムの返信イベントは、表示中の詳細画面のクロージャへ渡す。
 let activePostReplyHandler = null;

@@ -2,6 +2,7 @@ import { t } from './i18n.js';
 import { ICONS } from '../icons.js';
 import { rankAvatarAttributes } from './rankAvatarIntegration.js';
 import { escapeHTML, getUserDisplayId, getUserIconUrl } from '../utils/helpers.js';
+import '../iconsExtra.js';
 
 export const roleName = role => ({ host: t('dm.host_badge'), speaker: t('callview.role_speaker'), audience: t('callview.role_audience'), member: t('call.participant_fallback') })[role] || t('call.participant_fallback');
 const initial = name => escapeHTML(Array.from(name || '?')[0]);

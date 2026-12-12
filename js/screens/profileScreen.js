@@ -75,6 +75,7 @@ import {
     matchesMedia,
 } from '../utils/helpers.js';
 import { configureAttachmentImage, getGroupBadgesHtml, getUserHeaderImageUrl } from '../utils/deferredHelpers.js';
+import '../iconsExtra.js';
 
 import {
     getActiveScreenContext,

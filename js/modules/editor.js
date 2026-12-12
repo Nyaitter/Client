@@ -6,6 +6,7 @@ import { scheduleNextFrame, showToast } from '../utils/helpers.js';
 import { applyServerInputLimits } from '../utils/inputLimits.js';
 import { ICONS } from '../icons.js';
 import { createAttachElementRegex, resolveBracketTagName, resolveStandaloneTagName } from './nyarkdown.js';
+import '../iconsExtra.js';
 
 // コードの言語推定は、コードらしい貼り付けが出てきた時点で読み込む。
 let codeLanguageDetectModule = null;

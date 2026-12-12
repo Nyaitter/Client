@@ -51,6 +51,7 @@ import { getEmoji } from '../modules/format.js';
 import { attachMarkdownContentEditor, getMarkdownEditorValue, setMarkdownEditorValue, setupMarkdownEditorPreviewButton } from '../modules/editor.js';
 import { updateNavAndSidebars } from '../modules/sidebar.js';
 import { initTabGroup } from '../modules/tabSwipe.js';
+import '../iconsExtra.js';
 
 let dmListTabGroupController = null;
 let activeDmReplySetter = null;

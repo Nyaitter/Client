@@ -213,86 +213,26 @@ function updateNavItemBadge(itemEl, badge) {
 
 export async function updateNavAndSidebars() {
     const hash = window.location.hash || '#';
-    const menuItems = [
-        { key: 'home', name: t('nav.home'), hash: '#', icon: ICONS.home },
-        { key: 'explore', name: t('nav.explore'), hash: '#explore', icon: ICONS.explore },
-    ];
-    let totalUnreadDmCount = 0;
-    if (getCurrentUser()) {
-        totalUnreadDmCount = Number(
-            getCurrentUser().unreadDmTotal ??
-                getCurrentUser().dm_unread_count ??
-                0,
-        );
-
-        menuItems.push(
-            {
-                key: 'notifications',
-                name: t('nav.notifications'),
-                hash: '#notifications',
-                icon: ICONS.notifications,
-                badge: getCurrentUser().notification_unread_count,
-            },
-            {
-                key: 'likes',
-                name: t('nav.likes'),
-                hash: '#likes',
-                icon: ICONS.likes,
-            },
-            {
-                key: 'stars',
-                name: t('nav.stars'),
-                hash: '#stars',
-                icon: ICONS.stars,
-            },
-            {
-                key: 'dm',
-                name: t('nav.dm'),
-                hash: '#dm',
-                icon: ICONS.dm,
-                badge: totalUnreadDmCount,
-            },
-            {
-                key: 'profile',
-                name: t('nav.profile'),
-                hash: '#profile/',
-                dynamicHash: true,
-                icon: ICONS.profile,
-            },
-            {
-                key: 'settings',
-                name: t('nav.settings'),
-                hash: '#settings',
-                icon: ICONS.settings,
-            },
-            {
-                key: 'spaces',
-                name: t('nav.spaces'),
-                hash: '#stages',
-                icon: ICONS.megaphone,
-            },
-            {
-                key: 'groups',
-                name: t('nav.groups'),
-                hash: '#groups',
-                icon: ICONS.group,
-            },
-            {
-                key: 'hub',
-                name: t('nav.hub'),
-                hash: '#hub',
-                icon: ICONS.hub,
-            },
-        );
-        if (canAccessAdminReports()) {
-            menuItems.push({
-                key: 'admin_reports',
-                name: t('nav.admin_reports'),
-                hash: '#admin/reports',
-                icon: ICONS.inbox,
-            });
-        }
-    }
+    const currentUser = getCurrentUser();
+    const totalUnreadDmCount = currentUser
+        ? Number(currentUser.unreadDmTotal ?? currentUser.dm_unread_count ?? 0)
+        : 0;
+    // 項目の定義は ALL_SIDEBAR_ITEMS に一元化し、ここでは表示可否とバッジだけを付ける。
+    const menuItems = ALL_SIDEBAR_ITEMS
+        .filter((item) => (!item.auth || currentUser)
+            && (item.key !== 'admin_reports' || canAccessAdminReports()))
+        .map((item) => ({
+            key: item.key,
+            name: t(item.labelKey),
+            hash: item.hash,
+            ...(item.dynamicHash ? { dynamicHash: true } : {}),
+            icon: item.icon,
+            ...(item.key === 'notifications'
+                ? { badge: currentUser.notification_unread_count }
+                : item.key === 'dm'
+                    ? { badge: totalUnreadDmCount }
+                    : {}),
+        }));
 
     const sideMenu = getSavedSideMenu();
     const pcZones = applySideMenuZones(menuItems, sideMenu.pc);

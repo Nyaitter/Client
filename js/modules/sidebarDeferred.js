@@ -18,6 +18,7 @@ import {
     matchesMedia,
 } from '../utils/helpers.js';
 import { getAppScale, syncNavIndicator } from './sidebar.js';
+import '../iconsExtra.js';
 
 function getSafeWidgetUrl(value) {
     const raw = String(value || '').trim();
