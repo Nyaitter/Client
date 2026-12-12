@@ -22,6 +22,8 @@ export function renderLoginShellHTML() {
                 <div id="auth-scratch-panel" class="hidden">
                     <div id="auth-step1" class="hidden">
                         <p id="login-instruction" class="settings-help-text nui-help-text">${t('login.scratch.instruction')}</p>
+                        <label class="login-modal-field" for="username-input">ScratchID</label>
+                        <input type="text" id="username-input" class="nui-input" placeholder="ScratchID" autocomplete="username" />
                         <button type="button" id="get-code-btn" class="settings-primary-button login-auth-action nui-button">${t('login.scratch.get_code')}</button>
                     </div>
                     <div id="auth-step2" class="hidden">
@@ -29,6 +31,7 @@ export function renderLoginShellHTML() {
                         <button type="button" id="verification-code" class="login-verification-code" title="${t('login.scratch.copy_title')}"></button>
                         <div class="login-modal-links">
                             <a class="login-secondary-button nui-button-secondary" href="https://scratch.mit.edu/projects/1239738451/" target="_blank" rel="noopener noreferrer" id="projlink">${t('login.scratch.open_project')}</a>
+                            <a class="login-secondary-button nui-button-secondary" href="https://scratch.mit.edu/" target="_blank" rel="noopener noreferrer" id="pflink">${t('login.scratch.open_profile')}</a>
                         </div>
                         <button type="button" id="verify-comment-btn" class="settings-primary-button login-auth-action nui-button">${t('login.scratch.verify')}</button>
                     </div>

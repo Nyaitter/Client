@@ -42,7 +42,9 @@ function setupLoginModalNow() {
   const authScratchPanel = document.getElementById('auth-scratch-panel');
   const authStep1 = document.getElementById('auth-step1');
   const authStep2 = document.getElementById('auth-step2');
+  const profileLink = document.getElementById('pflink');
   const projLink = document.getElementById('projlink');
+  const usernameInput = document.getElementById('username-input');
   const getCodeBtn = document.getElementById('get-code-btn');
   const verificationCodeElem = document.getElementById('verification-code');
   const verifyCommentBtn = document.getElementById('verify-comment-btn');
@@ -133,6 +135,7 @@ function setupLoginModalNow() {
   let currentWhatsappPhone = '';
   let telegramPendingAuth = null;
   let devicePollGeneration = 0;
+  let scratchUsername = '';
   let scratchCode = '';
   let scratchCodeRequestSeq = 0;
   let currentAttenId = '';
@@ -715,6 +718,7 @@ function setupLoginModalNow() {
   }
 
   function resetLoginModal() {
+    scratchUsername = '';
     scratchCode = '';
     scratchSessionToken = '';
     emailSessionToken = '';
@@ -730,6 +734,7 @@ function setupLoginModalNow() {
     linkProvider = null;
     modeOnSuccess = null;
     modeOnCancel = null;
+    if (usernameInput) usernameInput.value = '';
     if (loginEmailInput) loginEmailInput.value = '';
     if (loginEmailCodeInput) loginEmailCodeInput.value = '';
     if (loginEmailNameInput) loginEmailNameInput.value = '';
@@ -742,6 +747,7 @@ function setupLoginModalNow() {
     if (loginAttenCodeInput) loginAttenCodeInput.value = '';
     if (loginAttenNameInput) loginAttenNameInput.value = '';
     if (verificationCodeElem) verificationCodeElem.textContent = '';
+    if (profileLink) profileLink.href = 'https://scratch.mit.edu/';
 
     authScratchPanel?.classList.add('hidden');
     authEmailPanel?.classList.add('hidden');
@@ -782,9 +788,9 @@ function setupLoginModalNow() {
     if (name === 'scratch') {
       if (loginTitle) loginTitle.textContent = lt('login.title.scratch');
       authScratchPanel?.classList.remove('hidden');
-      authStep1?.classList.add('hidden');
+      authStep1?.classList.remove('hidden');
       authStep2?.classList.add('hidden');
-      void requestScratchCode();
+      window.setTimeout(() => usernameInput?.focus(), 0);
     } else if (name === 'email') {
       if (loginTitle) loginTitle.textContent = lt('login.title.email');
       authEmailPanel?.classList.remove('hidden');
@@ -1114,8 +1120,9 @@ function setupLoginModalNow() {
   }
 
   // --- Scratch Flow Handlers ---
-  async function requestScratchCode() {
+  async function requestScratchCode(username) {
     const seq = ++scratchCodeRequestSeq;
+    scratchUsername = username;
     hideMessages();
     authStep1?.classList.add('hidden');
     authStep2?.classList.add('hidden');
@@ -1123,7 +1130,7 @@ function setupLoginModalNow() {
     if (turnstileEnabled && !isTurnstileResolved()) {
       resetTurnstile();
       showTurnstileInline(authScratchPanel, () => {
-        if (seq === scratchCodeRequestSeq) void requestScratchCode();
+        if (seq === scratchCodeRequestSeq) void requestScratchCode(scratchUsername);
       });
       return;
     }
@@ -1132,13 +1139,13 @@ function setupLoginModalNow() {
     try {
       let data;
       if (isModeAction()) {
-        const initRes = await postAuthJson(modePath('scratch', 'initiate'), {});
+        const initRes = await postAuthJson(modePath('scratch', 'initiate'), { username: scratchUsername });
         if (!initRes.response.ok || initRes.data.error) {
           throw new Error(initRes.data.error || lt('login.code_generate_failed'));
         }
         data = initRes.data;
       } else {
-        const initRes = await postAuthJson('/scratch/generate', {});
+        const initRes = await postAuthJson('/scratch/generate', { username: scratchUsername });
         if (!initRes.response.ok || initRes.data.error) {
           throw new Error(initRes.data.error || lt('login.code_generate_failed'));
         }
@@ -1149,6 +1156,7 @@ function setupLoginModalNow() {
       scratchCode = data.code || '';
       scratchSessionToken = data.session_token || '';
       if (verificationCodeElem) verificationCodeElem.textContent = scratchCode;
+      if (profileLink) profileLink.href = data.profileUrl ? `${data.profileUrl}#comments` : `https://scratch.mit.edu/users/${encodeURIComponent(scratchUsername)}/#comments`;
       if (projLink && data.projectUrl) projLink.href = data.projectUrl;
       authStep1?.classList.add('hidden');
       authStep2?.classList.remove('hidden');
@@ -1162,7 +1170,19 @@ function setupLoginModalNow() {
   }
 
   getCodeBtn?.addEventListener('click', () => {
-    void requestScratchCode();
+    const loginInput = usernameInput?.value.trim();
+    if (!loginInput) {
+      showError(lt('login.scratch_username_required'));
+      return;
+    }
+    void requestScratchCode(loginInput);
+  });
+
+  usernameInput?.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      getCodeBtn?.click();
+    }
   });
 
   verificationCodeElem?.addEventListener('click', () => {
@@ -1180,6 +1200,7 @@ function setupLoginModalNow() {
       try {
         if (isModeAction()) {
           const { response, data } = await postAuthJson(modePath('scratch', 'verify'), {
+            username: scratchUsername,
             code: scratchCode,
             session_token: scratchSessionToken,
             turnstile_token: turnstileEnabled ? turnstileToken : undefined,
@@ -1198,6 +1219,7 @@ function setupLoginModalNow() {
           return;
         }
         const { response, data: verifyData } = await postAuthJson('/scratch/verify', {
+            username: scratchUsername,
             code: scratchCode,
             session_token: scratchSessionToken,
             turnstile_token: turnstileEnabled ? turnstileToken : undefined,
