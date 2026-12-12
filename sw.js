@@ -207,7 +207,24 @@ function getSafePushIconUrl(value) {
 }
 
 async function resolvePushIconUrl(value) {
-  return getSafePushIconUrl(value);
+  const iconUrl = getSafePushIconUrl(value);
+  const fallbackUrl = getPushFallbackIconUrl();
+  if (iconUrl === fallbackUrl) return iconUrl;
+  // 送信者のアイコンが同一オリジンなら、読み込めることを確かめてから使う。
+  // 読み込めないときは既定のアイコンに倒し、OS 既定の表示にしない。
+  // 別オリジンのときは読み込み確認が CORS に左右されるため、そのまま使う。
+  if (new URL(iconUrl).origin !== self.location.origin) return iconUrl;
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    try {
+      const response = await fetch(iconUrl, { signal: controller.signal });
+      if (response.ok) return iconUrl;
+    } finally {
+      clearTimeout(timer);
+    }
+  } catch (_) {}
+  return fallbackUrl;
 }
 
 function parsePushIdentifier(value, minimum) {
