@@ -6,11 +6,17 @@ import {
     rankUserId,
     publicRankSource,
     ranksOf,
-    publicRanks,
-    rankSignature,
     writeRankAttributes,
     rankAvatarAttributeText,
 } from './rankAvatarAttributes.js';
+
+export function publicRanks(user) {
+    return ranksOf(publicRankSource(user));
+}
+
+export function rankSignature(ranks) {
+    return RANK_TYPES.map(type => ranks?.[type] ?? '').join('\n');
+}
 
 const SELECTOR = 'img[data-rank-avatar]';
 const PORTAL = '.rank-avatar-layer';

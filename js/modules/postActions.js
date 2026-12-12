@@ -30,6 +30,14 @@ const markNotificationsReadForPost = async (...args) =>
 
 let D = {};
 
+export function updateFollowButtonState(button, isFollowing, isLock = false) {
+    if (!button) return;
+    button.classList.toggle('follow-button-following', isFollowing);
+    button.classList.toggle('follow-button-not-following', !isFollowing);
+    button.textContent = isFollowing ? t('timeline.tab.following') : isLock ? t('post.follow_request') : t('nav.follow');
+}
+
+
 export function registerPostActionsDeps(nextDeps) {
     D = nextDeps;
 }
@@ -1310,7 +1318,7 @@ export async function handleFollowToggle(targetUserId, button, isLock = false) {
     const originalFollowerCount = Number.parseInt(followerCountSpan?.textContent, 10);
 
     button.disabled = true;
-    D.updateFollowButtonState(button, optimisticFollowing, isLock);
+    updateFollowButtonState(button, optimisticFollowing, isLock);
 
     const nextFollows = new Set(originalFollows.map(Number));
     if (optimisticFollowing) nextFollows.add(Number(targetUserId));
@@ -1325,7 +1333,7 @@ export async function handleFollowToggle(targetUserId, button, isLock = false) {
         const data = await globalThis.NyaitterClientInstance.users.follow(targetUserId);
 
         const serverFollowing = Boolean(data?.following);
-        D.updateFollowButtonState(button, serverFollowing, isLock);
+        updateFollowButtonState(button, serverFollowing, isLock);
         if (Array.isArray(data?.updated_follows)) {
             currentUser.follow = data.updated_follows;
         }
@@ -1335,7 +1343,7 @@ export async function handleFollowToggle(targetUserId, button, isLock = false) {
         invalidateTimelinePageCache();
         invalidateUserProfilePageCaches(targetUserId);
     } catch (e) {
-        D.updateFollowButtonState(button, wasFollowing, isLock);
+        updateFollowButtonState(button, wasFollowing, isLock);
         currentUser.follow = originalFollows;
         if (followerCountSpan && Number.isFinite(originalFollowerCount)) {
             followerCountSpan.textContent = String(originalFollowerCount);

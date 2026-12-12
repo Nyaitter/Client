@@ -12,7 +12,8 @@ import {
     isCurrentUserProfile,
     userIdListIncludes,
 } from './cache.js';
-import { updateFollowButtonState, handleFollowToggle } from './posts.js';
+import { handleFollowToggle } from './posts.js';
+import { updateFollowButtonState } from './postActions.js';
 import { getSavedScrollTargetY } from './scroll.js';
 import { createViewportObserver } from '../utils/viewport.js';
 import { isDataSaverEnabled } from './theme.js';

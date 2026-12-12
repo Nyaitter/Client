@@ -13,10 +13,10 @@ import {
     escapeHTML,
     getUserIconUrl,
     getUserDisplayId,
-    holdLoadingScreen,
     showLoading,
 } from '../utils/helpers.js';
 import { getEmoji } from './format.js';
+import { holdLoadingScreen } from '../utils/deferredHelpers.js';
 import { trackModalOpen, trackModalClose } from './modalHistory.js';
 import { ensureModalsShell } from '../appShell.js';
 import {

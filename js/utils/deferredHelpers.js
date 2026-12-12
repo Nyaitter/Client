@@ -7,6 +7,8 @@ import {
     getSafeHttpUrl,
     getSafeImageDataUrl,
     groupBadgesFor,
+    showLoading,
+    adjustLoadingScreenHold,
 } from './helpers.js';
 
 // 初期表示では使わない補助処理。使う画面や操作の時点で読み込む。
@@ -78,5 +80,17 @@ export function getGroupBadgesHtml(user, { maxCount = 5, all = false } = {}) {
     return `<span class="user-group-badges">${validBadges
         .map(([b, iconUrl]) => `<a href="#group/${encodeURIComponent(b.id)}" class="user-group-badge-link" title="${escapeHTML(b.name || t('helpers.joined_group'))}" onclick="event.stopPropagation();">${iconUrl ? `<img src="${escapeHTML(iconUrl)}" class="user-group-badge" alt="${escapeHTML(b.name || t('nav.groups'))}">` : `<span class="user-group-badge user-group-badge-default" aria-label="${escapeHTML(b.name || t('nav.groups'))}">${ICONS.group}</span>`}</a>`)
         .join('')}</span>`;
+}
+
+export function holdLoadingScreen() {
+    adjustLoadingScreenHold(1);
+    showLoading(true);
+    let released = false;
+
+    return () => {
+        if (released) return;
+        released = true;
+        if (adjustLoadingScreenHold(-1) === 0) showLoading(false);
+    };
 }
 
