@@ -718,6 +718,12 @@
     margin-top: 0.5rem;
 }
 
+/* 詳細の注目ポストと親ポストは本文を全幅にし、コードブロックや表もカラムいっぱいに広げる。 */
+#post-detail-content .post-detail-main .post-content,
+#post-detail-content .parent-posts-tree .post-content {
+    width: 100%;
+}
+
 #post-detail-content .post-detail-main .post-actions {
     max-width: none;
 }
