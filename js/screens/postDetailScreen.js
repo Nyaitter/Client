@@ -187,6 +187,7 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
         const mainPostEl = await renderPost(mainPost, mainPost.author, {
             userCache: getAllUsersCache(),
             isDirectReply: hasParent,
+            detailTimestamp: true,
         });
         if (!isCurrent()) return;
         if (mainPostEl) {

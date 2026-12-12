@@ -26,6 +26,7 @@ import {
     getSafeHttpUrl,
     getUserDisplayId,
     formatPostTimestamp,
+    formatDetailedPostTimestamp,
     formatScheduledTimestamp,
     appendUrlCard,
     showLoginGuidance,
@@ -528,6 +529,7 @@ export async function renderPost(post, author, options = {}) {
         onReportClick,
         hideGroupIndicator = false,
         forceDetailedDate = false,
+        detailTimestamp = false,
         readOnly = false,
     } = options;
 
@@ -707,9 +709,16 @@ export async function renderPost(post, author, options = {}) {
 
     const postTime = postHeader.children[1];
     const postScheduledAt = post.scheduled_at || post.scheduledAt || null;
-    postTime.textContent = postScheduledAt
-        ? formatScheduledTimestamp(postScheduledAt, forceDetailedDate ? 'absolute_24' : undefined)
-        : formatPostTimestamp(post, forceDetailedDate ? 'absolute_24' : undefined);
+    if (detailTimestamp && !isNested) {
+        // 詳細の注目ポストは時刻をヘッダーから本文左下へ移し、詳細表記にする。
+        postTime.textContent = formatDetailedPostTimestamp(postScheduledAt || post.created_at);
+        postTime.classList.add('post-detail-time');
+        postMain.insertBefore(postTime, actionsDiv);
+    } else {
+        postTime.textContent = postScheduledAt
+            ? formatScheduledTimestamp(postScheduledAt, forceDetailedDate ? 'absolute_24' : undefined)
+            : formatPostTimestamp(post, forceDetailedDate ? 'absolute_24' : undefined);
+    }
 
     if (!hideGroupIndicator && (post.groupId || post.group_id)) {
         const groupIndicator = document.createElement('a');
@@ -929,7 +938,7 @@ export async function renderPost(post, author, options = {}) {
             const nestedPostEl = await renderPost(
                 post.reposted_post,
                 post.reposted_post.author,
-                { ...options, mentionsCached: false, isNested: true, clampHeight: true, quoteDepth: quoteDepth + 1 },
+                { ...options, mentionsCached: false, isNested: true, clampHeight: true, quoteDepth: quoteDepth + 1, detailTimestamp: false },
             );
             if (nestedPostEl) {
                 nestedContainer.appendChild(nestedPostEl);

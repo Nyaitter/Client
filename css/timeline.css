@@ -728,6 +728,13 @@
     max-width: none;
 }
 
+/* 注目ポストの時刻は本文左下に置く */
+#post-detail-content .post-detail-main .post-detail-time {
+    display: block;
+    margin-top: 0.6rem;
+    text-align: left;
+}
+
 .thread-show-more-btn {
     position: relative;
     display: block;
