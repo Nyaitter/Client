@@ -1,6 +1,6 @@
 import { t } from './i18n.js';
 import { getCurrentUser, setCurrentUser } from '../state.js';
-import { invalidateTimelinePageCache, invalidateDmCaches } from './cache.js';
+import { clearAccountLocalState, invalidateTimelinePageCache, invalidateDmCaches } from './cache.js';
 import { applyInterfaceTheme } from './theme.js';
 import { showAppAlert } from '../utils/helpers.js';
 import { checkSession, getAccountList, setAccountList, openAccountSwitcherModal } from './auth.js';
@@ -12,24 +12,22 @@ export async function handleLogout(onLogoutComplete) {
         await openAccountSwitcherModal();
         return;
     }
+    const userId = currentUser?.id ?? null;
     try {
         await globalThis.NyaitterClientInstance.auth.logout();
-        if (currentUser?.id != null) {
-            const { clearDmKeyCode } = await import('./dmCrypto.js');
-            await clearDmKeyCode(currentUser.id);
-        }
-        setCurrentUser(null);
-        applyInterfaceTheme();
-        invalidateTimelinePageCache();
-        invalidateDmCaches();
-        if (typeof onLogoutComplete === 'function') {
-            await onLogoutComplete();
-        }
-        await checkSession({ route: true, refreshAccounts: true });
     } catch (error) {
         console.error('ログアウト処理エラー:', error);
-        await checkSession({ route: true, refreshAccounts: true });
     }
+    // ログアウトの成否にかかわらず、対象アカウントの残置を消す。
+    if (userId != null) await clearAccountLocalState(userId);
+    setCurrentUser(null);
+    applyInterfaceTheme();
+    invalidateTimelinePageCache();
+    invalidateDmCaches();
+    if (typeof onLogoutComplete === 'function') {
+        await onLogoutComplete();
+    }
+    await checkSession({ route: true, refreshAccounts: true });
 }
 
 export function removeAccountFromList(id) {

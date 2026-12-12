@@ -4,6 +4,7 @@ import { autoTranslateEnabled, whenVisible } from './translate.js';
 import { languageDisplayName, sameLanguage, translateText } from './translateText.js';
 
 import { getCurrentUser } from '../state.js';
+import { resolveRoute } from '../routeTable.js';
 import { formatPostTimestamp, showAppAlert } from '../utils/helpers.js';
 import { updateNavAndSidebars } from './sidebar.js';
 import '../iconsExtra.js';
@@ -389,6 +390,30 @@ const notificationTypeTargetResolvers = {
     },
 };
 
+const NOTIFICATION_ROUTE_NAMES = new Set([
+    'post-detail',
+    'post-activity',
+    'profile',
+    'group-detail',
+    'groups',
+    'dm',
+    'stage',
+    'stages',
+    'call-dm',
+    'call-stage',
+    'notifications',
+    'settings',
+    'explore',
+    'hub',
+    'search',
+    'likes',
+    'stars',
+    'rule',
+    'docs-portal',
+    'doc-detail',
+    'docs-api',
+]);
+
 export function getNotificationTargetHash(notification) {
     const structured = normalizeStructuredNotification(notification);
     if (!structured) return '#notifications';
@@ -409,7 +434,11 @@ export function getNotificationTargetHash(notification) {
     if (target?.kind === 'user' && Number.isInteger(Number(target.id))) {
         return `#profile/${target.id}`;
     }
-    if (target?.kind === 'stage' && typeof target.id === 'string' && target.id) {
+    if (
+        target?.kind === 'stage' &&
+        typeof target.id === 'string' &&
+        /^[a-f0-9-]+$/i.test(target.id)
+    ) {
         return `#stage/${target.id}`;
     }
     if (
@@ -417,7 +446,10 @@ export function getNotificationTargetHash(notification) {
         typeof target.value === 'string' &&
         target.value.startsWith('#')
     ) {
-        return target.value;
+        const route = resolveRoute(target.value, getCurrentUser());
+        if (route && NOTIFICATION_ROUTE_NAMES.has(route.name)) {
+            return target.value;
+        }
     }
     if (Number.isInteger(Number(structured.from?.id))) {
         return `#profile/${structured.from.id}`;

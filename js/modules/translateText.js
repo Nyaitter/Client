@@ -2,8 +2,8 @@ import { getLanguage, languageName } from './i18n.js';
 
 const translationCache = new Map();
 
-const PERSISTENT_CACHE_KEY = 'nyaitter-translation-cache-v3';
-const LEGACY_CACHE_KEYS = ['nyaitter-translation-cache', 'nyaitter-translation-cache-v2'];
+const PERSISTENT_CACHE_KEY = 'nyaitter-translation-cache-v4';
+const LEGACY_CACHE_KEYS = ['nyaitter-translation-cache', 'nyaitter-translation-cache-v2', 'nyaitter-translation-cache-v3'];
 const PERSISTENT_CACHE_LIMIT = 300;
 let persistentEntries = null;
 
@@ -79,13 +79,14 @@ export function languageDisplayName(code) {
 }
 
 // サーバーへ翻訳を依頼する。失敗時は null。
-export async function translateText(text, { sourceLanguage } = {}) {
+// persist: false のときは永続キャッシュへ書かず、メモリだけを使う。
+export async function translateText(text, { sourceLanguage, persist = true } = {}) {
     const source = String(text || '');
     if (!source.trim()) return null;
     const targetLanguage = getLanguage();
     const cacheKey = `${targetLanguage}\n${sourceLanguage || ''}\n${source}`;
     if (translationCache.has(cacheKey)) return translationCache.get(cacheKey);
-    const cached = lookupPersistent(cacheKey);
+    const cached = persist ? lookupPersistent(cacheKey) : null;
     if (cached) {
         const promise = Promise.resolve(cached);
         setTranslationCache(cacheKey, promise);
@@ -107,7 +108,7 @@ export async function translateText(text, { sourceLanguage } = {}) {
             translatedText: data.translated_text,
             sourceLanguage: data.source_language || sourceLanguage || null,
         };
-        storePersistent(cacheKey, result);
+        if (persist) storePersistent(cacheKey, result);
         return result;
     })();
     setTranslationCache(cacheKey, promise);
