@@ -616,6 +616,25 @@ export function invalidateTimelinePageCache() {
     persistPageCaches();
 }
 
+export function invalidateUserProfilePageCaches(userId) {
+    const normalizedUserId = Number(userId);
+    if (!Number.isInteger(normalizedUserId) || normalizedUserId < 0)
+        return;
+
+    let changed = false;
+    for (const key of profilePostPageCaches.keys()) {
+        if (key.includes(`:profile:${normalizedUserId}:`)) {
+            profilePostPageCaches.delete(key);
+            changed = true;
+        }
+    }
+
+    if (changed) {
+        flagPersistType('profile');
+        persistPageCaches();
+    }
+}
+
 // 戻る・進む以外の画面移動では、移動先の画面のキャッシュを破棄して
 // 読み直させる。タブ切り替えは画面移動を通らないため保持される。
 export function invalidateScreenCachesForRoute(hash) {

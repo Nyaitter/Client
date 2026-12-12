@@ -21,12 +21,12 @@ import {
     userIdListIncludes,
     isCurrentUserProfile,
     normalizePostId,
+    invalidateUserProfilePageCaches,
 } from '../modules/cache.js';
 import { getUserPageCache } from '../modules/auxiliaryCaches.js';
 import {
     getProfilePostPageCache,
     invalidateProfileTabPageCache,
-    invalidateUserProfilePageCaches,
 } from '../modules/profilePageCache.js';
 import {
     ensureMentionedUsersCached,
