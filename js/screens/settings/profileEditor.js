@@ -1,6 +1,7 @@
 import { t } from '../../modules/i18n.js';
 import { getCurrentUser } from '../../state.js';
-import { getGroupBadgesHtml, getGroupIconUrl, getUserDisplayId, getUserIconUrl } from '../../utils/helpers.js';
+import { getGroupIconUrl, getUserDisplayId, getUserIconUrl } from '../../utils/helpers.js';
+import { getGroupBadgesHtml } from '../../utils/deferredHelpers.js';
 
 export function selectedPostBadges(user) {
     const badges = Array.isArray(user?.group_badges)

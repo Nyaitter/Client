@@ -38,9 +38,6 @@ export function incrementRouterGeneration() {
     currentRouterGeneration += 1;
     return currentRouterGeneration;
 }
-export function getRouterGeneration() {
-    return currentRouterGeneration;
-}
 
 export async function fetchOptimizedPostPage(
     type,

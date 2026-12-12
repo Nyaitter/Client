@@ -2,7 +2,8 @@ import { t } from './i18n.js';
 import { getCurrentUser } from '../state.js';
 import { customEmojiPromise, renderNyarkDown } from './nyarkdown.js';
 import { getCachedUser, getCachedUserByHandleId } from './cache.js';
-import { applyServerInputLimits, scheduleNextFrame, showToast } from '../utils/helpers.js';
+import { scheduleNextFrame, showToast } from '../utils/helpers.js';
+import { applyServerInputLimits } from '../utils/inputLimits.js';
 import { ICONS } from '../icons.js';
 import { createAttachElementRegex, resolveBracketTagName, resolveStandaloneTagName } from './nyarkdown.js';
 

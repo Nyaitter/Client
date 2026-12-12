@@ -22,8 +22,8 @@ import {
     escapeHTML,
     getUserDisplayId,
     getUserIconUrl,
-    getGroupBadgesHtml,
 } from '../utils/helpers.js';
+import { getGroupBadgesHtml } from '../utils/deferredHelpers.js';
 import {
     bindPaginationOptionsToRoute,
     isActivePaginationLoader,

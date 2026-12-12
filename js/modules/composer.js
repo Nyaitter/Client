@@ -9,12 +9,11 @@ import {
     formatScheduledTimestamp,
     getGroupIconUrl,
     getServerClientLimits,
-    normalizeClientInputRange,
 } from '../utils/helpers.js';
+import { normalizeClientInputRange } from '../utils/inputLimits.js';
 import { positionElementRelativeToAnchor } from '../utils/viewport.js';
 import {
     MARKDOWN_ATTACH_DND_TYPE,
-    REPLY_CONTROL_OPTIONS,
     attachMarkdownContentEditor,
     cancelMarkdownAttachDrop,
     closePostModal,
@@ -38,6 +37,7 @@ import {
     setupMarkdownEditorPreviewButton,
     uploadFileViaEdgeFunction,
 } from './posts.js';
+import { REPLY_CONTROL_OPTIONS } from './replyControlOptions.js';
 
 function getPostingAccountId(container) {
     const selectedId = Number(container?.dataset.postAsUserId);
@@ -121,7 +121,6 @@ function loadComposerMenus() {
                     bindPostGroupMenuOutsideHandler,
                     getPostingReplyControl,
                     setPostingReplyControl,
-                    REPLY_CONTROL_OPTIONS,
                     getMaskReason,
                     setPostMaskActive,
                     getPostingGroup,

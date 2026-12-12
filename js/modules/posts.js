@@ -158,8 +158,6 @@ import {
     showLoginGuidance,
     renderGroupBadgesElement,
     getGroupIconUrl,
-    getServerClientLimits,
-    normalizeClientInputRange,
 } from '../utils/helpers.js';
 import { positionElementRelativeToAnchor } from '../utils/viewport.js';
 
@@ -182,14 +180,6 @@ function ensureActionCountFormatter() {
             ? 10000
             : actionCountFormatter.format(999) === '999' ? 1000 : 0;
     }
-}
-
-export function formatActionCount(count) {
-    ensureActionCountFormatter();
-    if (Number.isInteger(count) && count >= 0 && count < actionCountPlainLimit) {
-        return String(count);
-    }
-    return actionCountFormatter.format(count);
 }
 
 export function setActionCount(span, value) {
@@ -1437,30 +1427,6 @@ export function renderPostGroupMenuIcon(group) {
     return `<span class="post-group-menu-icon post-group-menu-icon-fallback" aria-hidden="true">${ICONS.group}</span>`;
 }
 
-export const REPLY_CONTROL_OPTIONS = [
-    {
-        id: 'everyone',
-        title: t('post.reply_all_title'),
-        description: t('post.reply_all_desc'),
-        icon: ICONS.globe,
-        buttonTitle: t('composer.reply_control.everyone'),
-    },
-    {
-        id: 'following',
-        title: t('post.reply_follow_mention_title'),
-        description: t('post.reply_follow_mention_desc'),
-        icon: ICONS.user_check,
-        buttonTitle: t('post.reply_follow_mention_button'),
-    },
-    {
-        id: 'mentioned',
-        title: t('post.reply_mention_title'),
-        description: t('post.reply_mention_desc'),
-        icon: ICONS.mention,
-        buttonTitle: t('post.reply_mention_button'),
-    },
-];
-
 let pollViewModule = null;
 let pollViewPromise = null;
 function loadPollView() {
@@ -1782,7 +1748,6 @@ function loadPostActions() {
         postActionsPromise = import('./postActions.js').then(
             (module) => {
                 module.registerPostActionsDeps({
-                    REPLY_CONTROL_OPTIONS,
                     finalizePostSizes,
                     getActionCount,
                     removePostFromTimeline,

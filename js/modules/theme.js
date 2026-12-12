@@ -5,7 +5,6 @@ import { matchesMedia } from '../utils/helpers.js';
 
 export const POSTS_PER_PAGE = 30;
 export const DATA_SAVER_POSTS_PER_PAGE = 12;
-export const DATA_SAVER_USERS_PER_PAGE = 10;
 export const DATA_SAVER_MEDIA_PER_PAGE = 6;
 export const DATA_SAVER_NOTIFICATIONS_PER_PAGE = 12;
 

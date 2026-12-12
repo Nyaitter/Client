@@ -75,20 +75,19 @@ import { uploadFileViaEdgeFunction, deleteFilesViaEdgeFunction } from '../module
 import {
     escapeHTML,
     getUserIconUrl,
-    getUserHeaderImageUrl,
     getNyaitterId,
     getSafeHttpUrl,
     copyTextToClipboard,
-    formatSecurityTimestamp,
     formatNyaitterId,
     normalizePostTimestampFormat,
     normalizeToastDurationSeconds,
-    applyServerInputLimits,
     showLoading,
     showAppAlert,
     showAppConfirm,
     showToast,
 } from '../utils/helpers.js';
+import { formatSecurityTimestamp, getUserHeaderImageUrl } from '../utils/deferredHelpers.js';
+import { applyServerInputLimits } from '../utils/inputLimits.js';
 import { loadClientSettings } from '../modules/clientVersion.js';
 
 // login.js（クラシックスクリプト）からもアプリ共通ダイアログを利用できるように橋渡しする。

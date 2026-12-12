@@ -54,20 +54,10 @@ export function showScreenCompat(screenId, showScreenFn) {
     return activateScreen(screenId);
 }
 
-export function getActiveScreenId() {
-    return activeScreenId;
-}
-
 export function getActiveScreenContext() {
     return activeContext;
 }
 
 export function onScreenCleanup(cleanup) {
     return activeContext?.addCleanup(cleanup) || (() => {});
-}
-
-export function resetScreenManager() {
-    activeContext?.abort();
-    activeContext = null;
-    activeScreenId = null;
 }
