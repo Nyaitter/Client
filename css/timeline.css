@@ -729,10 +729,21 @@
 }
 
 /* 注目ポストの時刻は本文左下に置く */
+#post-detail-content .post-detail-main > .post-main > .post-body > .post-content {
+    margin-bottom: 0;
+}
+
 #post-detail-content .post-detail-main .post-detail-time {
     display: block;
-    margin-top: 0.6rem;
+    margin-top: 0.5rem;
     text-align: left;
+}
+
+#post-detail-content .post-detail-main .post-detail-follow-button {
+    flex-shrink: 0;
+    margin-left: auto;
+    padding: 0.35rem 0.9rem;
+    font-size: 0.9rem;
 }
 
 .thread-show-more-btn {

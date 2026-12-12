@@ -11,6 +11,7 @@ import {
     getCachedUserByHandleId,
     cacheUsers,
     getDisplayedPostElements,
+    userIdListIncludes,
 } from './cache.js';
 import { renderNyarkDown, attachNyarkDownAnimation, observeNyarkDownVisibility, getEmoji } from './nyarkdown.js';
 import { findAttachReferences } from './nyarkdown.js';
@@ -32,6 +33,7 @@ import {
     showLoginGuidance,
     renderGroupBadgesElement,
     getGroupIconUrl,
+    updateFollowButtonState,
 } from '../utils/helpers.js';
 
 export const METRICS_FALLBACK = '?';
@@ -810,6 +812,25 @@ export async function renderPost(post, author, options = {}) {
     } else {
         postHeader.classList.remove('has-post-menu');
         menuBtn.remove();
+    }
+
+    if (detailTimestamp && !isNested && !readOnly && menuCurrentUser
+        && Number(menuCurrentUser.id) !== Number(displayAuthor.id)) {
+        const authorLock = displayAuthor.lock === true
+            || displayAuthor.visibility?.posts === 'followers_only';
+        const followButton = document.createElement('button');
+        followButton.type = 'button';
+        followButton.className = 'profile-follow-button post-detail-follow-button';
+        updateFollowButtonState(
+            followButton,
+            userIdListIncludes(menuCurrentUser.follow, displayAuthor.id),
+            authorLock,
+        );
+        followButton.addEventListener('click', (event) => {
+            event.stopPropagation();
+            void handleFollowToggle(displayAuthor.id, followButton, authorLock);
+        });
+        postHeader.insertBefore(followButton, menuBtn);
     }
 
     // 本文中のアタッチメント要素が参照する添付は、本文の位置に表示し、下部には出さない。

@@ -134,6 +134,13 @@ export async function downloadUserFile(key, fileName) {
     return module.downloadUserFile(key, fileName);
 }
 
+export function updateFollowButtonState(button, isFollowing, isLock = false) {
+    if (!button) return;
+    button.classList.toggle('follow-button-following', isFollowing);
+    button.classList.toggle('follow-button-not-following', !isFollowing);
+    button.textContent = isFollowing ? t('timeline.tab.following') : isLock ? t('post.follow_request') : t('nav.follow');
+}
+
 export function showToast(message, options = {}) {
     if (appFeedbackModule) return appFeedbackModule.showToast(message, options);
     if (typeof document === 'undefined') return undefined;

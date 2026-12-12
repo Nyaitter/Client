@@ -13,7 +13,6 @@ import {
     userIdListIncludes,
 } from './cache.js';
 import { handleFollowToggle } from './posts.js';
-import { updateFollowButtonState } from './postActions.js';
 import { getSavedScrollTargetY } from './scroll.js';
 import { createViewportObserver } from '../utils/viewport.js';
 import { isDataSaverEnabled } from './theme.js';
@@ -23,6 +22,7 @@ import {
     escapeHTML,
     getUserDisplayId,
     getUserIconUrl,
+    updateFollowButtonState,
 } from '../utils/helpers.js';
 import { getGroupBadgesHtml } from '../utils/deferredHelpers.js';
 import {

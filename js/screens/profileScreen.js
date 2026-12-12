@@ -33,7 +33,6 @@ import {
     renderPost,
     finalizePostSizes,
 } from '../modules/posts.js';
-import { updateFollowButtonState } from '../modules/postActions.js';
 // DMと管理者向けの操作は、押された時点で読み込む。
 const handleDmButtonClick = async (...args) =>
     (await import('../modules/dm.js')).handleDmButtonClick(...args);
@@ -76,6 +75,7 @@ import {
     showAppConfirm,
     showLoginGuidance,
     matchesMedia,
+    updateFollowButtonState,
 } from '../utils/helpers.js';
 import { configureAttachmentImage, getGroupBadgesHtml, getUserHeaderImageUrl } from '../utils/deferredHelpers.js';
 import '../iconsExtra.js';

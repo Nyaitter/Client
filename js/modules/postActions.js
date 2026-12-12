@@ -20,6 +20,7 @@ import {
     showLoading,
     showLoginGuidance,
     showToast,
+    updateFollowButtonState,
 } from '../utils/helpers.js';
 import { REPLY_CONTROL_OPTIONS } from './replyControlOptions.js';
 
@@ -27,14 +28,6 @@ const markNotificationsReadForPost = async (...args) =>
     (await import('./notifications.js')).markNotificationsReadForPost(...args);
 
 let D = {};
-
-export function updateFollowButtonState(button, isFollowing, isLock = false) {
-    if (!button) return;
-    button.classList.toggle('follow-button-following', isFollowing);
-    button.classList.toggle('follow-button-not-following', !isFollowing);
-    button.textContent = isFollowing ? t('timeline.tab.following') : isLock ? t('post.follow_request') : t('nav.follow');
-}
-
 
 export function registerPostActionsDeps(nextDeps) {
     D = nextDeps;
