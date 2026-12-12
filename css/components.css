@@ -212,6 +212,7 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
     justify-content: center;
     flex-shrink: 0;
     cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
 }
 
 /* ボタンはアイコンだけを包み、件数は隣の表示専用要素に置く。 */
@@ -319,8 +320,24 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
     mask-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27black%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpolygon%20points%3D%2712%202%2015.09%208.26%2022%209.27%2017%2014.14%2018.18%2021.02%2012%2017.77%205.82%2021.02%207%2014.14%202%209.27%208.91%208.26%2012%202%27%2F%3E%3C%2Fsvg%3E");
 }
 
-.reply-button:hover {
-    color: var(--primary-color);
+/* ホバー表示はマウス操作のときだけ出す。タッチではタップ後に残る。 */
+@media (hover: hover) {
+    .reply-button:hover {
+        color: var(--primary-color);
+    }
+
+    .like-button:hover {
+        color: var(--like-color);
+    }
+
+    .star-button:hover {
+        color: var(--star-color);
+    }
+
+    .post-menu-btn:hover {
+        border: none;
+        color: var(--text-color);
+    }
 }
 
 .reply-button:disabled,
@@ -335,10 +352,6 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
     color: inherit !important;
 }
 
-.like-button:hover {
-    color: var(--like-color);
-}
-
 .like-button.liked {
     color: var(--like-color);
 }
@@ -350,10 +363,6 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
 
 .like-button.liked svg {
     fill: currentColor; /* いいね済みのアイコンを塗りつぶす */
-}
-
-.star-button:hover {
-    color: var(--star-color);
 }
 
 .star-button.starred {
@@ -387,11 +396,6 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
     right: 0;
     z-index: 5;
     border: none !important;
-}
-
-.post-menu-btn:hover {
-    border: none;
-    color: var(--text-color);
 }
 
 .post-menu button {

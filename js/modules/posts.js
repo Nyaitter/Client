@@ -87,19 +87,22 @@ export function getActionCount(span) {
     return Number.parseInt(span.getAttribute('data-count') ?? span.textContent, 10);
 }
 
-const actionCountAnimatedAt = new WeakMap();
+const actionCountAnimations = new WeakMap();
 function animateActionCountChange(span) {
-    // 連続で変わる間はアニメーションを作り直さない。数値自体は毎回更新する。
-    const now = performance.now();
-    if (now - (actionCountAnimatedAt.get(span) || 0) < 250) return;
-    actionCountAnimatedAt.set(span, now);
-    span.animate(
+    // 進行中のアニメーションは破棄して作り直す。
+    actionCountAnimations.get(span)?.cancel();
+    // 中央寄せの translateY(-50%) を保ったまま動かす。
+    const animation = span.animate(
         [
-            { opacity: 0.25, transform: 'translateY(4px)' },
-            { opacity: 1, transform: 'translateY(0)' },
+            { opacity: 0.25, transform: 'translateY(calc(-50% + 4px))' },
+            { opacity: 1, transform: 'translateY(-50%)' },
         ],
         { duration: 250, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' },
     );
+    actionCountAnimations.set(span, animation);
+    animation.onfinish = () => {
+        if (actionCountAnimations.get(span) === animation) actionCountAnimations.delete(span);
+    };
 }
 
 export function setActionCountAnimated(span, value) {

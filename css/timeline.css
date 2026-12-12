@@ -1922,6 +1922,11 @@
     line-height: inherit;
 }
 
+/* 後から読まれる NyaitterUI のホバー背景に負けないよう、ホバー時も背景なしにする */
+[data-nyaitter-ui='nui'] .post-actions .nui-button-secondary:hover:not(:disabled) {
+    background: none;
+}
+
 /* ただし指で操作する画面では、画面上24px（表示倍率0.8で30px）を下回らない。 */
 @media (max-width: 544px) {
     [data-nyaitter-ui='nui'] .post-actions .nui-button-secondary {
