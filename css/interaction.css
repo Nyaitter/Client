@@ -1573,14 +1573,12 @@ button.dm-reply-reference:focus-visible {
 
 .post-content pre code,
 .dm-message pre code {
-    font-family: 'Consolas', 'Courier New', monospace;
     font-size: 0.9em;
     white-space: pre-wrap; /* コード内の折り返しを強制 */
 }
 
 .post-content .inline-code-wrapper code,
 .dm-message .inline-code-wrapper code {
-    font-family: 'Consolas', 'Courier New', monospace;
     font-size: 0.85em;
     padding: 0;
     background: none;

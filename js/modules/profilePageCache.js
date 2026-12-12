@@ -71,23 +71,3 @@ export function invalidateProfileTabPageCache(userId, subpage) {
         persistPageCaches();
     }
 }
-
-export function invalidateUserProfilePageCaches(userId) {
-    const normalizedUserId = Number(userId);
-    if (!Number.isInteger(normalizedUserId) || normalizedUserId < 0)
-        return;
-
-    let changed = false;
-    for (const key of profilePostPageCaches.keys()) {
-        if (key.includes(`:profile:${normalizedUserId}:`)) {
-            profilePostPageCaches.delete(key);
-            changed = true;
-        }
-    }
-
-    if (changed) {
-        flagPersistType('profile');
-        persistPageCaches();
-    }
-}
-

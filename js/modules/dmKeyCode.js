@@ -2,6 +2,7 @@ import { t } from './i18n.js';
 import { getCurrentUser } from '../state.js';
 import { showAppConfirm } from '../utils/helpers.js';
 import {
+    dmKeySaveAllowed,
     setupDmKeyCode,
     unlockDmKeyCode,
     changeDmKeyCode,
@@ -16,6 +17,7 @@ export function renderDmKeyCode(container, { mode, onDone, onCancel = null }) {
     let step = 'first';
     let firstCode = '';
     let busy = false;
+    let reauthPending = false;
 
     container.innerHTML = `
         <div class="dm-key-code">
@@ -58,12 +60,44 @@ export function renderDmKeyCode(container, { mode, onDone, onCancel = null }) {
         });
         const locked = currentMode === 'locked';
         cellsEl.classList.toggle('is-locked', locked);
-        inputEl.disabled = locked || busy;
+        inputEl.disabled = locked || busy || reauthPending;
         resetBtn.classList.toggle('hidden', currentMode === 'setup' || currentMode === 'reset');
     };
 
     const focusInput = () => {
         if (currentMode !== 'locked') inputEl.focus({ preventScroll: true });
+    };
+
+    // 初回設定とリセットの前に、ログイン手段での本人確認を通す。
+    const ensureReauth = async () => {
+        try {
+            if (await dmKeySaveAllowed()) return true;
+        } catch (_) {
+            // 状態が取れない場合は本人確認へ進む。
+        }
+        const { openLoginModal } = await import('./auth.js');
+        return new Promise((resolve) => {
+            void openLoginModal({
+                mode: 'reauth',
+                onSuccess: () => resolve(true),
+                onCancel: () => resolve(false),
+            }).then((opened) => {
+                if (!opened) resolve(false);
+            });
+        });
+    };
+
+    const gateReauth = async () => {
+        if (currentMode !== 'setup' && currentMode !== 'reset') return;
+        reauthPending = true;
+        busy = true;
+        render();
+        const ok = await ensureReauth();
+        busy = false;
+        reauthPending = !ok;
+        if (!ok) errorEl.textContent = t('dm.key_code.reauth_required');
+        render();
+        if (ok) focusInput();
     };
 
     const fail = (message) => {
@@ -89,6 +123,7 @@ export function renderDmKeyCode(container, { mode, onDone, onCancel = null }) {
         errorEl.textContent = '';
         render();
         focusInput();
+        void gateReauth();
     };
 
     const failInMode = (mode, message) => {
@@ -146,6 +181,13 @@ export function renderDmKeyCode(container, { mode, onDone, onCancel = null }) {
             busy = false;
             if (currentMode === 'setup' && error?.status === 409) {
                 failInMode('unlock', '');
+            } else if (error?.data?.code === 'dm-key-reauth-required') {
+                busy = false;
+                reauthPending = true;
+                render();
+                void gateReauth().then(() => {
+                    if (!reauthPending) void submitNewCode(code);
+                });
             } else if (error?.data?.code === 'dm-key-proof-required') {
                 // 未確認のまま変更へ進んだ場合は、先に入力へ誘導する
                 pendingChange = currentMode === 'change';
@@ -168,7 +210,10 @@ export function renderDmKeyCode(container, { mode, onDone, onCancel = null }) {
             void submit(inputEl.value);
         }
     });
-    cellsEl.addEventListener('click', focusInput);
+    cellsEl.addEventListener('click', () => {
+        if (reauthPending && !busy) void gateReauth();
+        else focusInput();
+    });
     cellsEl.addEventListener('keydown', (event) => {
         if (event.key === 'Enter' || event.key === ' ') {
             event.preventDefault();
@@ -184,4 +229,5 @@ export function renderDmKeyCode(container, { mode, onDone, onCancel = null }) {
 
     render();
     focusInput();
+    void gateReauth();
 }

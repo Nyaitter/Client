@@ -11,6 +11,7 @@ import {
     getCachedUserByHandleId,
     cacheUsers,
     getDisplayedPostElements,
+    userIdListIncludes,
 } from './cache.js';
 import { renderNyarkDown, attachNyarkDownAnimation, observeNyarkDownVisibility, getEmoji } from './nyarkdown.js';
 import { findAttachReferences } from './nyarkdown.js';
@@ -26,11 +27,13 @@ import {
     getSafeHttpUrl,
     getUserDisplayId,
     formatPostTimestamp,
+    formatDetailedPostTimestamp,
     formatScheduledTimestamp,
     appendUrlCard,
     showLoginGuidance,
     renderGroupBadgesElement,
     getGroupIconUrl,
+    updateFollowButtonState,
 } from '../utils/helpers.js';
 
 export const METRICS_FALLBACK = '?';
@@ -84,19 +87,22 @@ export function getActionCount(span) {
     return Number.parseInt(span.getAttribute('data-count') ?? span.textContent, 10);
 }
 
-const actionCountAnimatedAt = new WeakMap();
+const actionCountAnimations = new WeakMap();
 function animateActionCountChange(span) {
-    // 連続で変わる間はアニメーションを作り直さない。数値自体は毎回更新する。
-    const now = performance.now();
-    if (now - (actionCountAnimatedAt.get(span) || 0) < 250) return;
-    actionCountAnimatedAt.set(span, now);
-    span.animate(
+    // 進行中のアニメーションは破棄して作り直す。
+    actionCountAnimations.get(span)?.cancel();
+    // 中央寄せの translateY(-50%) を保ったまま動かす。
+    const animation = span.animate(
         [
-            { opacity: 0.25, transform: 'translateY(4px)' },
-            { opacity: 1, transform: 'translateY(0)' },
+            { opacity: 0.25, transform: 'translateY(calc(-50% + 4px))' },
+            { opacity: 1, transform: 'translateY(-50%)' },
         ],
         { duration: 250, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' },
     );
+    actionCountAnimations.set(span, animation);
+    animation.onfinish = () => {
+        if (actionCountAnimations.get(span) === animation) actionCountAnimations.delete(span);
+    };
 }
 
 export function setActionCountAnimated(span, value) {
@@ -528,6 +534,7 @@ export async function renderPost(post, author, options = {}) {
         onReportClick,
         hideGroupIndicator = false,
         forceDetailedDate = false,
+        detailTimestamp = false,
         readOnly = false,
     } = options;
 
@@ -707,9 +714,16 @@ export async function renderPost(post, author, options = {}) {
 
     const postTime = postHeader.children[1];
     const postScheduledAt = post.scheduled_at || post.scheduledAt || null;
-    postTime.textContent = postScheduledAt
-        ? formatScheduledTimestamp(postScheduledAt, forceDetailedDate ? 'absolute_24' : undefined)
-        : formatPostTimestamp(post, forceDetailedDate ? 'absolute_24' : undefined);
+    if (detailTimestamp && !isNested) {
+        // 詳細の注目ポストは時刻をヘッダーから本文左下へ移し、詳細表記にする。
+        postTime.textContent = formatDetailedPostTimestamp(postScheduledAt || post.created_at);
+        postTime.classList.add('post-detail-time');
+        postMain.insertBefore(postTime, actionsDiv);
+    } else {
+        postTime.textContent = postScheduledAt
+            ? formatScheduledTimestamp(postScheduledAt, forceDetailedDate ? 'absolute_24' : undefined)
+            : formatPostTimestamp(post, forceDetailedDate ? 'absolute_24' : undefined);
+    }
 
     if (!hideGroupIndicator && (post.groupId || post.group_id)) {
         const groupIndicator = document.createElement('a');
@@ -801,6 +815,25 @@ export async function renderPost(post, author, options = {}) {
     } else {
         postHeader.classList.remove('has-post-menu');
         menuBtn.remove();
+    }
+
+    if (detailTimestamp && !isNested && !readOnly && menuCurrentUser
+        && Number(menuCurrentUser.id) !== Number(displayAuthor.id)) {
+        const authorLock = displayAuthor.lock === true
+            || displayAuthor.visibility?.posts === 'followers_only';
+        const followButton = document.createElement('button');
+        followButton.type = 'button';
+        followButton.className = 'profile-follow-button post-detail-follow-button';
+        updateFollowButtonState(
+            followButton,
+            userIdListIncludes(menuCurrentUser.follow, displayAuthor.id),
+            authorLock,
+        );
+        followButton.addEventListener('click', (event) => {
+            event.stopPropagation();
+            void handleFollowToggle(displayAuthor.id, followButton, authorLock);
+        });
+        postHeader.insertBefore(followButton, menuBtn);
     }
 
     // 本文中のアタッチメント要素が参照する添付は、本文の位置に表示し、下部には出さない。
@@ -929,7 +962,7 @@ export async function renderPost(post, author, options = {}) {
             const nestedPostEl = await renderPost(
                 post.reposted_post,
                 post.reposted_post.author,
-                { ...options, mentionsCached: false, isNested: true, clampHeight: true, quoteDepth: quoteDepth + 1 },
+                { ...options, mentionsCached: false, isNested: true, clampHeight: true, quoteDepth: quoteDepth + 1, detailTimestamp: false },
             );
             if (nestedPostEl) {
                 nestedContainer.appendChild(nestedPostEl);

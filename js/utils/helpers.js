@@ -1,4 +1,4 @@
-import { t } from '../modules/i18n.js';
+import { t, getLanguage } from '../modules/i18n.js';
 import { DOM } from '../dom.js';
 import { getCurrentUser, setServerClientLimits } from '../state.js';
 
@@ -134,6 +134,13 @@ export async function downloadUserFile(key, fileName) {
     return module.downloadUserFile(key, fileName);
 }
 
+export function updateFollowButtonState(button, isFollowing, isLock = false) {
+    if (!button) return;
+    button.classList.toggle('follow-button-following', isFollowing);
+    button.classList.toggle('follow-button-not-following', !isFollowing);
+    button.textContent = isFollowing ? t('timeline.tab.following') : isLock ? t('post.follow_request') : t('nav.follow');
+}
+
 export function showToast(message, options = {}) {
     if (appFeedbackModule) return appFeedbackModule.showToast(message, options);
     if (typeof document === 'undefined') return undefined;
@@ -254,6 +261,24 @@ export function formatPostTimestamp(post, format = getPostTimestampFormat()) {
         }
     }
     return t('helpers.time_ago', { duration: parts.length > 0 ? parts.join('') : t('helpers.zero_seconds') });
+}
+
+// 詳細表示の注目ポスト用。12時間表記の時刻と日付を出す。
+export function formatDetailedPostTimestamp(value) {
+    const date = value ? new Date(value) : null;
+    if (!date || Number.isNaN(date.getTime())) return t('settings.common.unknown_date');
+    const language = getLanguage();
+    const time = new Intl.DateTimeFormat(language, {
+        hour: 'numeric',
+        minute: '2-digit',
+        hour12: true,
+    }).format(date);
+    const day = new Intl.DateTimeFormat(language, {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+    }).format(date);
+    return `${time} · ${day}`;
 }
 
 export function formatDurationUntil(value) {

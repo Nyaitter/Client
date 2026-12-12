@@ -6,11 +6,9 @@ import {
     invalidateTimelinePageCache,
     getDisplayedPostElements,
     getDisplayedPostElementsByAuthor,
-} from './cache.js';
-import {
-    invalidateProfileTabPageCache,
     invalidateUserProfilePageCaches,
-} from './profilePageCache.js';
+} from './cache.js';
+import { invalidateProfileTabPageCache } from './profilePageCache.js';
 import { updateCachedPost, deleteCachedPost } from './cacheIndex.js';
 import { router } from '../router.js';
 import { whenVisible } from './translate.js';
@@ -22,6 +20,7 @@ import {
     showLoading,
     showLoginGuidance,
     showToast,
+    updateFollowButtonState,
 } from '../utils/helpers.js';
 import { REPLY_CONTROL_OPTIONS } from './replyControlOptions.js';
 
@@ -29,14 +28,6 @@ const markNotificationsReadForPost = async (...args) =>
     (await import('./notifications.js')).markNotificationsReadForPost(...args);
 
 let D = {};
-
-export function updateFollowButtonState(button, isFollowing, isLock = false) {
-    if (!button) return;
-    button.classList.toggle('follow-button-following', isFollowing);
-    button.classList.toggle('follow-button-not-following', !isFollowing);
-    button.textContent = isFollowing ? t('timeline.tab.following') : isLock ? t('post.follow_request') : t('nav.follow');
-}
-
 
 export function registerPostActionsDeps(nextDeps) {
     D = nextDeps;
@@ -56,9 +47,15 @@ export async function copyPost(postId, button) {
         postUrl = `${window.location.origin}${window.location.pathname}#post/${postId}`;
     }
     await copyTextToClipboard(postUrl);
-    if (button) {
-        button.innerText = t('post.link_copied');
+    const menu = button?.closest('.post-menu');
+    if (menu) {
+        menu.classList.remove('is-visible', 'post-menu-popover');
+        menu.style.top = '';
+        menu.style.bottom = '';
+        menu.style.left = '';
+        menu.style.right = '';
     }
+    showToast(t('post.link_copied'));
 }
 
 export async function pinPost(postId) {

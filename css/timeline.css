@@ -718,8 +718,32 @@
     margin-top: 0.5rem;
 }
 
+/* 詳細の注目ポストと親ポストは本文を全幅にし、コードブロックや表もカラムいっぱいに広げる。 */
+#post-detail-content .post-detail-main .post-content,
+#post-detail-content .parent-posts-tree .post-content {
+    width: 100%;
+}
+
 #post-detail-content .post-detail-main .post-actions {
     max-width: none;
+}
+
+/* 注目ポストの時刻は本文左下に置く */
+#post-detail-content .post-detail-main > .post-main > .post-body > .post-content {
+    margin-bottom: 0;
+}
+
+#post-detail-content .post-detail-main .post-detail-time {
+    display: block;
+    margin-top: 0.5rem;
+    text-align: left;
+}
+
+#post-detail-content .post-detail-main .post-detail-follow-button {
+    flex-shrink: 0;
+    margin-left: auto;
+    padding: 0.35rem 0.9rem;
+    font-size: 0.9rem;
 }
 
 .thread-show-more-btn {
@@ -1080,7 +1104,7 @@
 
 .post-actions {
     display: flex;
-    justify-content: space-around;
+    justify-content: space-between;
     align-items: center;
     max-width: 425px;
 }
@@ -1865,10 +1889,10 @@
     margin: 0;
 }
 
-/* アクション行は既存の等間隔配置・折り返しなしを維持する。 */
+/* アクション行は両端まで等間隔の配置と折り返しなしを維持する。 */
 [data-nyaitter-ui='nui'] .post-actions.nui-actions {
     flex-wrap: nowrap;
-    justify-content: space-around;
+    justify-content: space-between;
     gap: 0;
 }
 
@@ -1896,6 +1920,11 @@
     background: none;
     font-weight: inherit;
     line-height: inherit;
+}
+
+/* 後から読まれる NyaitterUI のホバー背景に負けないよう、ホバー時も背景なしにする */
+[data-nyaitter-ui='nui'] .post-actions .nui-button-secondary:hover:not(:disabled) {
+    background: none;
 }
 
 /* ただし指で操作する画面では、画面上24px（表示倍率0.8で30px）を下回らない。 */
