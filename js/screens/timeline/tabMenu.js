@@ -1,7 +1,7 @@
 import { ICONS } from '../../icons.js';
 import { t } from '../../modules/i18n.js';
 import { getCurrentUser, setCurrentUser } from '../../state.js';
-import { positionElementRelativeToAnchor } from '../../utils/viewport.js';
+import { positionElementRelativeToAnchor } from '../../utils/anchorPosition.js';
 import { getSavedHomeGroupTabs } from '../settings/homeTabs.js';
 import '../../iconsExtra.js';
 

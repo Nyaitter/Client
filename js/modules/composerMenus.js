@@ -10,7 +10,7 @@ import {
     formatScheduledTimestamp,
     showAppAlert,
 } from '../utils/helpers.js';
-import { positionElementRelativeToAnchor } from '../utils/viewport.js';
+import { positionElementRelativeToAnchor } from '../utils/anchorPosition.js';
 import { REPLY_CONTROL_OPTIONS } from './replyControlOptions.js';
 import '../iconsExtra.js';
 

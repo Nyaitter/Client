@@ -34,7 +34,8 @@ import {
     clearSavedScrollPosition,
     isHistoryTraversalNavigation,
 } from '../modules/scroll.js';
-import { createViewportObserver, positionElementRelativeToAnchor } from '../utils/viewport.js';
+import { createViewportObserver } from '../utils/viewport.js';
+import { positionElementRelativeToAnchor } from '../utils/anchorPosition.js';
 import { showLoading, escapeHTML, getUserIconUrl } from '../utils/helpers.js';
 import { showScreenCompat, onScreenCleanup } from '../screenManager.js';
 import '../iconsExtra.js';
@@ -211,6 +212,7 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
                 ancestorPost,
                 ancestorPost.author || ancestorPost.user || null,
                 {
+                    mentionsCached: true,
                     userCache: getAllUsersCache(),
                     // 直前のポストが返信先なら、線でつながりが分かるのでラベルは出さない。
                     isDirectReply: i > 0,
@@ -487,8 +489,9 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             return page;
         }
 
-        async function renderListPost(post, isReply) {
+        async function renderListPost(post, isReply, mentionsCached = false) {
             return renderPost(post, post.author || post.user || null, {
+                mentionsCached,
                 userCache: getAllUsersCache(),
                 clampHeight: true,
                 ...(isReply ? { isDirectReply: true } : {}),
@@ -627,7 +630,7 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
                     await ensureMentionedUsersCached(freshPosts.map((post) => post?.content));
                     const rendered = await Promise.all(freshPosts.map(async (post) => ({
                         post,
-                        el: await renderListPost(post, true),
+                        el: await renderListPost(post, true, true),
                         built: await buildReplyBranch(post, generation),
                     })));
                     if (generation !== listGeneration) return;
@@ -664,7 +667,7 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
                     listState.relatedOffset += posts.length;
                     await ensureMentionedUsersCached(freshPosts.map((post) => post?.content));
                     const elements = (await Promise.all(
-                        freshPosts.map((post) => renderListPost(post, false)),
+                        freshPosts.map((post) => renderListPost(post, false, true)),
                     )).filter(Boolean);
                     if (generation !== listGeneration) return;
                     const fragment = document.createDocumentFragment();

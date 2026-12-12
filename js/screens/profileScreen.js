@@ -16,16 +16,18 @@ import {
 } from '../state.js';
 import {
     cacheUser,
-    getProfilePostPageCache,
     getUserPageCache,
-    invalidateProfileTabPageCache,
-    invalidateUserProfilePageCaches,
     invalidateTimelinePageCache,
     invalidateDmCaches,
     userIdListIncludes,
     isCurrentUserProfile,
     normalizePostId,
 } from '../modules/cache.js';
+import {
+    getProfilePostPageCache,
+    invalidateProfileTabPageCache,
+    invalidateUserProfilePageCaches,
+} from '../modules/profilePageCache.js';
 import {
     ensureMentionedUsersCached,
     updateFollowButtonState,
@@ -60,8 +62,9 @@ import {
     clearSavedScrollPosition,
 } from '../modules/scroll.js';
 import { getMediaPerPage } from '../modules/theme.js';
-import { updateAccountData } from '../modules/auth.js';
-import { createViewportObserver, positionElementRelativeToAnchor } from '../utils/viewport.js';
+import { updateAccountData } from '../modules/accountActions.js';
+import { createViewportObserver } from '../utils/viewport.js';
+import { positionElementRelativeToAnchor } from '../utils/anchorPosition.js';
 import {
     escapeHTML,
     getUserIconUrl,
@@ -984,7 +987,7 @@ export async function loadProfileTabContent(user, subpage, options = {}) {
                 }
                 await ensureMentionedUsersCached(scheduledPosts.map((post) => post.content));
                 const scheduledEls = (await Promise.all(
-                    scheduledPosts.map((post) => renderPost(post, post.author, { forceDetailedDate: true })),
+                    scheduledPosts.map((post) => renderPost(post, post.author, { mentionsCached: true, forceDetailedDate: true })),
                 )).filter(Boolean);
                 const scheduledList = document.createElement('div');
                 scheduledList.className = 'post-list';

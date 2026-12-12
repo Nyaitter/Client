@@ -23,10 +23,10 @@ import {
     goToLoginPage,
     getAccountList,
     refreshAccountList,
-    removeAccountFromList,
     checkSession,
     invalidateSessionCheck,
 } from './auth.js';
+import { removeAccountFromList } from './accountActions.js';
 
 let accountSwitchInFlight = null;
 

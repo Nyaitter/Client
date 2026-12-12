@@ -483,6 +483,7 @@ async function insertPostsAtTimelineTop(posts, { tab = null, isCurrent = null } 
 
     await ensureMentionedUsersCached(freshPosts.map((post) => post.content));
     const rendered = await Promise.all(freshPosts.map((post) => renderPost(post, post.author, {
+        mentionsCached: true,
         userCache: getAllUsersCache(),
         clampHeight: true,
     })));

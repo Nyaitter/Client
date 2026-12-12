@@ -36,10 +36,9 @@ import {
     togglePushSubscription,
     loadPushSettingsState,
 } from '../modules/pwa.js';
+import { updateAccountData, handleLogout } from '../modules/accountActions.js';
 import {
-    updateAccountData,
     openAccountSwitcherModal,
-    handleLogout,
     checkSession,
     refreshAccountList,
     lookupDeviceLoginRequest,

@@ -1,6 +1,6 @@
 import { ICONS } from '../icons.js';
 import { escapeHTML, showAppConfirm, svgEmojiAttr } from '../utils/helpers.js';
-import { positionElementRelativeToAnchor } from '../utils/viewport.js';
+import { positionElementRelativeToAnchor } from '../utils/anchorPosition.js';
 import { t } from './i18n.js';
 import {
     customEmojiFormats,

@@ -8,7 +8,7 @@ import { getEmoji } from './format.js';
 import { renderNyarkDown } from './nyarkdown.js';
 import { trackModalOpen, trackModalClose } from './modalHistory.js';
 import { escapeHTML, getUserIconUrl, showLoginGuidance } from '../utils/helpers.js';
-import { positionElementRelativeToAnchor } from '../utils/viewport.js';
+import { positionElementRelativeToAnchor } from '../utils/anchorPosition.js';
 import '../iconsExtra.js';
 
 let D = {};

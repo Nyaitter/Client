@@ -638,7 +638,9 @@ export async function renderPost(post, author, options = {}) {
     if (Array.isArray(post.attachments) && post.attachments.some((attachment) => attachment?.type === 'poll' && attachment.poll)) {
         await loadPollView().catch(() => null);
     }
-    if (typeof post.content === 'string' && (post.content.includes('@') || post.content.includes('#'))) {
+    // 呼び出し側で本文一式の言及先を確保済みのときは、同じ走査を繰り返さない。
+    if (!options.mentionsCached
+        && typeof post.content === 'string' && (post.content.includes('@') || post.content.includes('#'))) {
         await ensureMentionedUsersCached([post.content]);
     }
 
@@ -690,6 +692,7 @@ export async function renderPost(post, author, options = {}) {
 
         const postEl = await renderPost(originalPost, originalPost.author, {
             ...options,
+            mentionsCached: false,
             isNested: false,
         });
         if (!postEl) return null;
@@ -1052,7 +1055,7 @@ export async function renderPost(post, author, options = {}) {
             const nestedPostEl = await renderPost(
                 post.reposted_post,
                 post.reposted_post.author,
-                { ...options, isNested: true, clampHeight: true, quoteDepth: quoteDepth + 1 },
+                { ...options, mentionsCached: false, isNested: true, clampHeight: true, quoteDepth: quoteDepth + 1 },
             );
             if (nestedPostEl) {
                 nestedContainer.appendChild(nestedPostEl);

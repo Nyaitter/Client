@@ -358,6 +358,7 @@ export async function loadPostsWithPagination(container, type, options = {}) {
                     const pinPost = posts.find((p) => isPinnedPost(p.id, options.pinId));
                     if (pinPost) {
                         const postEl = await renderPost(pinPost, pinPost.author, {
+                            mentionsCached: true,
                             userCache: getAllUsersCache(),
                             isPinned: true,
                             clampHeight: true,
@@ -390,6 +391,7 @@ export async function loadPostsWithPagination(container, type, options = {}) {
                     });
 
                 const renderedPosts = await Promise.all(regularPosts.map((post) => renderPost(post, post.author, {
+                    mentionsCached: true,
                     userCache: getAllUsersCache(),
                     clampHeight: true,
                     hideGroupIndicator: Boolean(options.hideGroupIndicator),
