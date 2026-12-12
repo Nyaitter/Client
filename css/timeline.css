@@ -1104,6 +1104,7 @@
 
 .post-actions {
     display: flex;
+    justify-content: space-between;
     align-items: center;
     max-width: 425px;
 }
@@ -1888,9 +1889,10 @@
     margin: 0;
 }
 
-/* アクション行は等幅カラムの配置と折り返しなしを維持する。 */
+/* アクション行は両端まで等間隔の配置と折り返しなしを維持する。 */
 [data-nyaitter-ui='nui'] .post-actions.nui-actions {
     flex-wrap: nowrap;
+    justify-content: space-between;
     gap: 0;
 }
 

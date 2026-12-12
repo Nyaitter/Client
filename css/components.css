@@ -215,11 +215,11 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
 }
 
 /* ボタンはアイコンだけを包み、件数は隣の表示専用要素に置く。 */
-/* 各アクションは等幅のカラムを持ち、アイコンはその中央に置く。 */
+/* アクションは行の両端まで等間隔に並べる。 */
 .post-action {
     position: relative;
     display: flex;
-    flex: 1 1 0;
+    flex: 0 0 auto;
     align-items: center;
     justify-content: center;
     min-width: 0;
@@ -236,7 +236,7 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
 /* 件数はアイコンの右に固定し、数値の有無や桁数でアイコンの位置を変えない。 */
 .post-action-count {
     position: absolute;
-    left: calc(50% + 1.375rem);
+    left: calc(100% + 0.5rem);
     top: 50%;
     transform: translateY(-50%);
     width: 3.6em;
@@ -245,6 +245,13 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
     font-size: 0.9rem;
     color: var(--secondary-text-color);
     font-variant-numeric: tabular-nums;
+}
+
+/* 最後の件数は行の右端からはみ出さないようアイコンの左に置く。 */
+.post-action:last-child .post-action-count {
+    left: auto;
+    right: calc(100% + 0.25rem);
+    text-align: right;
 }
 
 .post-actions button svg {
