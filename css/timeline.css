@@ -215,6 +215,46 @@
     outline: none;
 }
 
+.hashtag-suggest {
+    border-top: 1px solid var(--border-color);
+    max-height: 260px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.hashtag-suggest-item {
+    display: block;
+    width: 100%;
+    padding: 12px 4px;
+    border: 0;
+    background: transparent;
+    color: var(--text-color);
+    text-align: left;
+    font: inherit;
+    cursor: pointer;
+}
+
+.hashtag-suggest-item:hover,
+.hashtag-suggest-item.is-selected {
+    background: var(--main-bg-color);
+    outline: none;
+}
+
+.hashtag-suggest-tag {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 700;
+}
+
+.hashtag-suggest-label {
+    display: block;
+    margin-top: 2px;
+    color: var(--secondary-text-color);
+    font-size: .85rem;
+}
+
 .post-form-container-detail {
     border-bottom: 1px solid var(--border-color);
 }

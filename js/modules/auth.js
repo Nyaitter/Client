@@ -1,7 +1,7 @@
 import { t } from './i18n.js';
 import { DOM } from '../dom.js';
 import { getCurrentUser, setCurrentUser } from '../state.js';
-import { cacheUser, invalidateTimelinePageCache, invalidateDmCaches } from './cache.js';
+import { cacheUser, clearAccountLocalState, invalidateTimelinePageCache, invalidateDmCaches } from './cache.js';
 import { applyInterfaceTheme } from './theme.js';
 import { router } from '../router.js';
 import { subscribeToChanges, unsubscribeFromChanges } from './realtimeClient.js';
@@ -175,6 +175,10 @@ export async function checkSession({
         const session = sessionData?.session;
 
         if (sessionError || !session || !session.user) {
+            const previousUser = getCurrentUser();
+            if (previousUser?.id != null) {
+                await clearAccountLocalState(previousUser.id);
+            }
             setCurrentUser(null);
             DOM.loginBanner?.classList.remove('hidden');
             applyInterfaceTheme();

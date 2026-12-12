@@ -592,6 +592,35 @@
         flex-wrap: wrap;
     }
 
+    /* バナーがあるときだけ、モバイルでは操作ボタンをバナー右上へ移す。
+       バナー画像の上に載せるため、ボタンに背景と影を付ける。 */
+    body[data-active-screen='profile-screen'] #profile-header.has-profile-banner {
+        position: relative;
+    }
+
+    /* 操作ボタンの基準をヒーロー本体からヘッダーへ変える。ヒーロー本体が
+       基準だと、絶対配置の子はグリッド行を基準にしてしまうため。 */
+    body[data-active-screen='profile-screen'] #profile-header.has-profile-banner .profile-hero-main {
+        position: static;
+    }
+
+    body[data-active-screen='profile-screen'] #profile-header.has-profile-banner .profile-hero-actions {
+        position: absolute;
+        top: 0.75rem;
+        right: 0.75rem;
+        z-index: 2;
+        flex-wrap: nowrap;
+    }
+
+    body[data-active-screen='profile-screen'] #profile-header.has-profile-banner .profile-hero-actions .dm-button {
+        background: var(--main-bg-color);
+        box-shadow: 0 2px 10px #0002;
+    }
+
+    body[data-active-screen='profile-screen'] #profile-header.has-profile-banner .profile-hero-actions .profile-follow-button {
+        box-shadow: 0 2px 10px #0002;
+    }
+
 }
 /* ==========================================================================
    Nyaitter - search.css

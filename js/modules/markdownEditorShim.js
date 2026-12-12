@@ -77,6 +77,32 @@ export function autoResizeMarkdownEditor(editor) {
     if (markdownEditorModule) markdownEditorModule.autoResizeMarkdownEditor(editor);
 }
 
+export function getMarkdownEditorSelectionSnapshot(editor) {
+    if (markdownEditorModule) return markdownEditorModule.getMarkdownEditorSelectionSnapshot(editor);
+    if (editor instanceof HTMLTextAreaElement) {
+        return {
+            start: editor.selectionStart ?? 0,
+            end: editor.selectionEnd ?? 0,
+            direction: editor.selectionDirection ?? 'none',
+        };
+    }
+    return { start: 0, end: 0, direction: 'none' };
+}
+
+export function replaceMarkdownEditorRange(editor, replacement, start, end, selectionMode = 'end') {
+    if (editor instanceof HTMLTextAreaElement) {
+        editor.focus();
+        editor.setRangeText(replacement, start, end, 'end');
+        editor.dispatchEvent(new Event('input', { bubbles: true }));
+        return;
+    }
+    if (markdownEditorModule) {
+        markdownEditorModule.replaceMarkdownEditorRange(editor, replacement, start, end, selectionMode);
+        return;
+    }
+    void loadMarkdownEditor().then((module) => module.replaceMarkdownEditorRange(editor, replacement, start, end, selectionMode));
+}
+
 export function setupMarkdownEditorPreviewButton(container, editor) {
     if (markdownEditorModule) {
         markdownEditorModule.setupMarkdownEditorPreviewButton(container, editor);

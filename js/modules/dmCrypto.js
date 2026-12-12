@@ -148,6 +148,7 @@ function storeCode(userId, code, version = 0) {
 // ログアウトしたアカウントのコードと復号用キャッシュを消す。
 export async function clearDmKeyCode(userId) {
     identityKeys.delete(Number(userId));
+    conversationKeys.clear();
     try {
         localStorage.removeItem(`${CODE_STORAGE_PREFIX}${userId}`);
     } catch (_) {}

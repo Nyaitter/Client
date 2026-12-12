@@ -366,7 +366,7 @@ function setupDmMessageTranslation(messageEl, msg) {
     if (!plaintext.trim()) return;
     messageEl.dataset.translationSetup = '1';
     whenVisible(messageEl, () => {
-    translateText(plaintext).then((result) => {
+    translateText(plaintext, { persist: false }).then((result) => {
         if (!result || !contentEl.isConnected) return;
         if (!result.sourceLanguage || sameLanguage(result.sourceLanguage, getLanguage())) return;
         if (result.translatedText === plaintext) return;

@@ -330,6 +330,23 @@ export function createSpecialRenderer(deps) {
         return String(Math.round(value * 1000) / 1000);
     }
 
+    const DRAW_MAX_COORDINATE = 10000;
+    const DRAW_MAX_DIMENSION = 10000;
+    const DRAW_MAX_SCALE = 10;
+    const DRAW_MAX_LINE_WIDTH = 100;
+    const DRAW_MAX_FONT_SIZE = 200;
+    const DRAW_MAX_ASPECT_RATIO = 100;
+
+    const clampDrawCoordinate = (value) => Math.max(-DRAW_MAX_COORDINATE, Math.min(DRAW_MAX_COORDINATE, value));
+    const clampDrawDimension = (value) => Math.max(0, Math.min(DRAW_MAX_DIMENSION, value));
+    const clampDrawAspect = (width, height) => {
+        if (width > 0 && height > 0) {
+            if (width / height > DRAW_MAX_ASPECT_RATIO) width = height * DRAW_MAX_ASPECT_RATIO;
+            else if (height / width > DRAW_MAX_ASPECT_RATIO) height = width * DRAW_MAX_ASPECT_RATIO;
+        }
+        return [width, height];
+    };
+
     // 図の描画。定義のIDは通常の解釈と重ならない番号を付ける。
     let drawInstanceCount = 0;
 
@@ -402,7 +419,7 @@ export function createSpecialRenderer(deps) {
                 } else if (name === 'w') {
                     const width = drawNumber(value);
                     if (width === null || width <= 0) return null;
-                    attrs.width = width;
+                    attrs.width = Math.min(width, DRAW_MAX_LINE_WIDTH);
                 } else if (name === 'dash') {
                     if (!/^\d+(?:\.\d+)?(?:,\d+(?:\.\d+)?)*$/.test(value)) return null;
                     attrs.dash = value;
@@ -417,11 +434,11 @@ export function createSpecialRenderer(deps) {
                 } else if (name === 'scale') {
                     const scale = drawNumber(value);
                     if (scale === null || scale <= 0) return null;
-                    attrs.scale = scale;
+                    attrs.scale = Math.min(scale, DRAW_MAX_SCALE);
                 } else if (name === 'size') {
                     const size = drawNumber(value);
                     if (size === null || size <= 0) return null;
-                    attrs.size = size;
+                    attrs.size = Math.min(size, DRAW_MAX_FONT_SIZE);
                 }
             }
             return { attrs, arrows };
@@ -491,31 +508,44 @@ export function createSpecialRenderer(deps) {
                 const { attrs, arrows } = parsed;
                 const style = styleAttributes(attrs, command !== 'line');
                 if (command === 'rect') {
-                    const [x, y, width, height] = numbers;
+                    let [x, y, width, height] = numbers;
                     if (width <= 0 || height <= 0) return null;
+                    x = clampDrawCoordinate(x);
+                    y = clampDrawCoordinate(y);
+                    [width, height] = clampDrawAspect(clampDrawDimension(width), clampDrawDimension(height));
                     const transform = transformAttribute(attrs, x + width / 2, y + height / 2);
                     addShape(
                         `<rect x="${drawFormat(x)}" y="${drawFormat(y)}" width="${drawFormat(width)}" height="${drawFormat(height)}" ${style.text}${transform}/>`,
                         x, y, x + width, y + height, attrs,
                     );
                 } else if (command === 'circle') {
-                    const [cx, cy, radius] = numbers;
+                    let [cx, cy, radius] = numbers;
                     if (radius <= 0) return null;
+                    cx = clampDrawCoordinate(cx);
+                    cy = clampDrawCoordinate(cy);
+                    radius = clampDrawDimension(radius);
                     const transform = transformAttribute(attrs, cx, cy);
                     addShape(
                         `<circle cx="${drawFormat(cx)}" cy="${drawFormat(cy)}" r="${drawFormat(radius)}" ${style.text}${transform}/>`,
                         cx - radius, cy - radius, cx + radius, cy + radius, attrs,
                     );
                 } else if (command === 'ellipse') {
-                    const [cx, cy, rx, ry] = numbers;
+                    let [cx, cy, rx, ry] = numbers;
                     if (rx <= 0 || ry <= 0) return null;
+                    cx = clampDrawCoordinate(cx);
+                    cy = clampDrawCoordinate(cy);
+                    [rx, ry] = clampDrawAspect(clampDrawDimension(rx), clampDrawDimension(ry));
                     const transform = transformAttribute(attrs, cx, cy);
                     addShape(
                         `<ellipse cx="${drawFormat(cx)}" cy="${drawFormat(cy)}" rx="${drawFormat(rx)}" ry="${drawFormat(ry)}" ${style.text}${transform}/>`,
                         cx - rx, cy - ry, cx + rx, cy + ry, attrs,
                     );
                 } else {
-                    const [x1, y1, x2, y2] = numbers;
+                    let [x1, y1, x2, y2] = numbers;
+                    x1 = clampDrawCoordinate(x1);
+                    y1 = clampDrawCoordinate(y1);
+                    x2 = clampDrawCoordinate(x2);
+                    y2 = clampDrawCoordinate(y2);
                     const transform = transformAttribute(attrs, (x1 + x2) / 2, (y1 + y2) / 2);
                     const markers = arrowAttributes(arrows, style.stroke);
                     addShape(
@@ -540,11 +570,13 @@ export function createSpecialRenderer(deps) {
                 let x2 = -Infinity;
                 let y2 = -Infinity;
                 for (let index = 0; index < numbers.length; index += 2) {
-                    points.push(`${drawFormat(numbers[index])},${drawFormat(numbers[index + 1])}`);
-                    x1 = Math.min(x1, numbers[index]);
-                    x2 = Math.max(x2, numbers[index]);
-                    y1 = Math.min(y1, numbers[index + 1]);
-                    y2 = Math.max(y2, numbers[index + 1]);
+                    const px = clampDrawCoordinate(numbers[index]);
+                    const py = clampDrawCoordinate(numbers[index + 1]);
+                    points.push(`${drawFormat(px)},${drawFormat(py)}`);
+                    x1 = Math.min(x1, px);
+                    x2 = Math.max(x2, px);
+                    y1 = Math.min(y1, py);
+                    y2 = Math.max(y2, py);
                 }
                 const transform = transformAttribute(attrs, (x1 + x2) / 2, (y1 + y2) / 2);
                 const markers = closed ? '' : arrowAttributes(arrows, style.stroke);
@@ -563,8 +595,14 @@ export function createSpecialRenderer(deps) {
                     index++;
                 }
                 const pathData = pathTokens.join(' ');
-                const bounds = drawPathBounds(pathData);
-                if (!bounds) return null;
+                const rawBounds = drawPathBounds(pathData);
+                if (!rawBounds) return null;
+                const bounds = {
+                    minX: clampDrawCoordinate(rawBounds.minX),
+                    minY: clampDrawCoordinate(rawBounds.minY),
+                    maxX: clampDrawCoordinate(rawBounds.maxX),
+                    maxY: clampDrawCoordinate(rawBounds.maxY),
+                };
                 const parsed = readAttributes(rest.slice(index));
                 if (!parsed) return null;
                 const { attrs, arrows } = parsed;
@@ -581,9 +619,11 @@ export function createSpecialRenderer(deps) {
             if (command === 'text') {
                 const match = /^text\s+(\S+)\s+(\S+)\s*(.*)$/.exec(line);
                 if (!match) return null;
-                const x = drawNumber(match[1]);
-                const y = drawNumber(match[2]);
-                if (x === null || y === null) return null;
+                const rawX = drawNumber(match[1]);
+                const rawY = drawNumber(match[2]);
+                if (rawX === null || rawY === null) return null;
+                const x = clampDrawCoordinate(rawX);
+                const y = clampDrawCoordinate(rawY);
                 let tail = match[3];
                 const attrTokens = [];
                 for (;;) {
@@ -610,6 +650,7 @@ export function createSpecialRenderer(deps) {
                 const transform = transformAttribute(attrs, x, y);
                 let width = 0;
                 for (const char of content) width += (DECO_WIDE_PATTERN.test(char) ? 1 : 0.6) * size;
+                width = Math.min(width, DRAW_MAX_DIMENSION);
                 addShape(
                     `<text x="${drawFormat(x)}" y="${drawFormat(y)}" ${parts.join(' ')}${transform}>${escapeHTML(content)}</text>`,
                     x, y - size, x + width, y + size * 0.3, attrs, x, y,
@@ -621,8 +662,10 @@ export function createSpecialRenderer(deps) {
         if (shapes.length === 0) return null;
         const viewX = Math.floor(minX - 8);
         const viewY = Math.floor(minY - 8);
-        const viewWidth = Math.max(1, Math.ceil(maxX + 8) - viewX);
-        const viewHeight = Math.max(1, Math.ceil(maxY + 8) - viewY);
+        let viewWidth = Math.max(1, Math.ceil(maxX + 8) - viewX);
+        let viewHeight = Math.max(1, Math.ceil(maxY + 8) - viewY);
+        if (viewWidth / viewHeight > DRAW_MAX_ASPECT_RATIO) viewHeight = Math.ceil(viewWidth / DRAW_MAX_ASPECT_RATIO);
+        else if (viewHeight / viewWidth > DRAW_MAX_ASPECT_RATIO) viewWidth = Math.ceil(viewHeight / DRAW_MAX_ASPECT_RATIO);
         const defsHtml = defs.length ? `<defs>${defs.join('')}</defs>` : '';
         return `<svg class="nd-draw" viewBox="${viewX} ${viewY} ${viewWidth} ${viewHeight}" width="${viewWidth}" height="${viewHeight}" role="img">${defsHtml}${shapes.join('')}</svg>`;
     }

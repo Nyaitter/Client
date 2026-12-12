@@ -18,6 +18,17 @@ function isSafeStyleValue(value) {
     return !/url\s*\(|image-set\s*\(|cross-fade\s*\(|expression\s*\(|javascript:|-moz-binding/i.test(value);
 }
 
+const ALLOWED_STYLE_PROPERTIES = new Set([
+    'fill', 'fill-opacity', 'fill-rule', 'clip-rule',
+    'stroke', 'stroke-width', 'stroke-opacity', 'stroke-linecap',
+    'stroke-linejoin', 'stroke-dasharray', 'stroke-dashoffset',
+    'stroke-miterlimit',
+    'opacity', 'color',
+    'font-family', 'font-size', 'font-weight', 'font-style',
+    'text-anchor', 'letter-spacing', 'word-spacing', 'line-height',
+    'visibility', 'display',
+]);
+
 function sanitizeStyleAttribute(value) {
     const kept = [];
     for (const declaration of String(value).split(';')) {
@@ -26,14 +37,61 @@ function sanitizeStyleAttribute(value) {
         const property = declaration.slice(0, colon).trim().toLowerCase();
         const declValue = declaration.slice(colon + 1).trim();
         if (!property || !declValue) continue;
-        if (property === 'behavior') continue;
+        if (!ALLOWED_STYLE_PROPERTIES.has(property)) continue;
         if (!isSafeStyleValue(declValue)) continue;
         kept.push(`${property}:${declValue}`);
     }
     return kept.join(';');
 }
 
-function cleanSvgElement(element) {
+const MAX_TRANSFORM_SCALE = 2;
+
+function clampTransformScale(value) {
+    const clamp = (number) => Math.max(-MAX_TRANSFORM_SCALE, Math.min(MAX_TRANSFORM_SCALE, number));
+    return String(value)
+        .replace(/scale\(\s*(-?[\d.]+)(?:\s*[, ]\s*(-?[\d.]+))?\s*\)/g, (whole, sx, sy) => {
+            const x = clamp(Number(sx));
+            return sy === undefined ? `scale(${x})` : `scale(${x} ${clamp(Number(sy))})`;
+        })
+        .replace(/matrix\(\s*([^)]*)\)/g, (whole, args) => {
+            const parts = args.split(/[\s,]+/).filter(Boolean);
+            if (parts.length !== 6) return whole;
+            const clamped = parts.map((part, index) => (
+                index < 4 ? String(clamp(Number(part) || 0)) : part
+            ));
+            return `matrix(${clamped.join(' ')})`;
+        });
+}
+
+function svgIdPrefix(text) {
+    let hash = 5381;
+    for (let index = 0; index < text.length; index++) {
+        hash = ((hash << 5) + hash + text.charCodeAt(index)) >>> 0;
+    }
+    return `se-${hash.toString(36)}-`;
+}
+
+function collectSvgIds(root) {
+    const ids = new Map();
+    const walker = (element) => {
+        for (const attr of Array.from(element.attributes || [])) {
+            if (attr.name.toLowerCase() === 'id' && attr.value) ids.set(attr.value, true);
+        }
+        for (const child of Array.from(element.childNodes || [])) {
+            if (child.nodeType === Node.ELEMENT_NODE) walker(child);
+        }
+    };
+    walker(root);
+    return ids;
+}
+
+function rewriteSvgFragmentReferences(value, prefix, knownIds) {
+    return String(value).replace(/url\(\s*['"]?#([^)'"]+)['"]?\s*\)/gi, (whole, id) => (
+        knownIds.has(id) ? `url(#${prefix}${id})` : 'none'
+    ));
+}
+
+function cleanSvgElement(element, prefix, knownIds) {
     for (const attr of Array.from(element.attributes || [])) {
         const name = attr.name.toLowerCase();
         const value = attr.value || '';
@@ -41,8 +99,23 @@ function cleanSvgElement(element) {
             element.removeAttribute(attr.name);
             continue;
         }
+        if (name === 'id') {
+            if (value && knownIds.has(value)) element.setAttribute(attr.name, `${prefix}${value}`);
+            else element.removeAttribute(attr.name);
+            continue;
+        }
+        if (name === 'overflow') {
+            element.removeAttribute(attr.name);
+            continue;
+        }
         if (name === 'href' || name.endsWith(':href')) {
-            if (!value.trim().startsWith('#')) element.removeAttribute(attr.name);
+            if (!value.trim().startsWith('#')) {
+                element.removeAttribute(attr.name);
+            } else {
+                const id = value.trim().slice(1);
+                if (knownIds.has(id)) element.setAttribute(attr.name, `#${prefix}${id}`);
+                else element.removeAttribute(attr.name);
+            }
             continue;
         }
         if (name === 'style') {
@@ -51,8 +124,16 @@ function cleanSvgElement(element) {
             else element.removeAttribute(attr.name);
             continue;
         }
-        if (/url\s*\(/i.test(value) && !/url\(\s*['"]?#/i.test(value)) {
-            element.removeAttribute(attr.name);
+        if (name === 'transform') {
+            element.setAttribute(attr.name, clampTransformScale(value));
+            continue;
+        }
+        if (/url\s*\(/i.test(value)) {
+            if (/url\(\s*['"]?#/i.test(value)) {
+                element.setAttribute(attr.name, rewriteSvgFragmentReferences(value, prefix, knownIds));
+            } else {
+                element.removeAttribute(attr.name);
+            }
         }
     }
     for (const child of Array.from(element.childNodes)) {
@@ -65,7 +146,7 @@ function cleanSvgElement(element) {
             child.remove();
             continue;
         }
-        cleanSvgElement(child);
+        cleanSvgElement(child, prefix, knownIds);
     }
 }
 
@@ -75,7 +156,8 @@ function sanitizeSvg(text) {
     if (doc.getElementsByTagName('parsererror').length > 0) return null;
     const root = doc.documentElement;
     if (!root || root.tagName.toLowerCase() !== 'svg') return null;
-    cleanSvgElement(root);
+    const prefix = svgIdPrefix(text);
+    cleanSvgElement(root, prefix, collectSvgIds(root));
     return new XMLSerializer().serializeToString(root);
 }
 
