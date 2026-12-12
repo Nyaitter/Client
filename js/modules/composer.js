@@ -13,30 +13,32 @@ import {
 import { normalizeClientInputRange } from '../utils/inputLimits.js';
 import { positionElementRelativeToAnchor } from '../utils/anchorPosition.js';
 import {
+    closePostModal,
+    deleteFilesViaEdgeFunction,
+    finalizePostSizes,
+    markNotificationsReadForPost,
+    renderPost,
+    renderPostGroupMenuIcon,
+    setActionCountAnimated,
+    uploadFileViaEdgeFunction,
+} from './posts.js';
+import {
     MARKDOWN_ATTACH_DND_TYPE,
     attachMarkdownContentEditor,
     cancelMarkdownAttachDrop,
-    closePostModal,
     commitMarkdownAttachDrop,
-    deleteFilesViaEdgeFunction,
-    finalizePostSizes,
     getMarkdownEditorValue,
     getPageZoom,
     insertMarkdownEditorBlockText,
     insertMarkdownEditorText,
     loadMarkdownEditor,
     markdownEditorModule,
-    markNotificationsReadForPost,
     previewMarkdownAttachDrop,
-    renderPost,
-    renderPostGroupMenuIcon,
-    setActionCountAnimated,
     setMarkdownEditorAttachDropHandler,
     setMarkdownEditorAttachmentProvider,
     setMarkdownEditorValue,
     setupMarkdownEditorPreviewButton,
-    uploadFileViaEdgeFunction,
-} from './posts.js';
+} from './markdownEditorShim.js';
 import { REPLY_CONTROL_OPTIONS } from './replyControlOptions.js';
 
 function getPostingAccountId(container) {
