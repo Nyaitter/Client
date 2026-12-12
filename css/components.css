@@ -215,10 +215,13 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
 }
 
 /* ボタンはアイコンだけを包み、件数は隣の表示専用要素に置く。 */
+/* 各アクションは等幅のカラムを持ち、アイコンはその中央に置く。 */
 .post-action {
-    display: inline-flex;
+    position: relative;
+    display: flex;
+    flex: 1 1 0;
     align-items: center;
-    gap: 0.5rem;
+    justify-content: center;
     min-width: 0;
 }
 
@@ -230,13 +233,13 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
     }
 }
 
-/* 数値の有無や桁数でボタンの幅が変わらないよう、数値表示エリアは固定幅にする。 */
-/* 画面が狭く収まらないときだけ数値側を縮め、アイコンの大きさは変えない。 */
+/* 件数はアイコンの右に固定し、数値の有無や桁数でアイコンの位置を変えない。 */
 .post-action-count {
-    display: inline-block;
+    position: absolute;
+    left: calc(50% + 1.375rem);
+    top: 50%;
+    transform: translateY(-50%);
     width: 3.6em;
-    min-width: 0;
-    flex-shrink: 1;
     overflow: hidden;
     text-align: left;
     font-size: 0.9rem;
