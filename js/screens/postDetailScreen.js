@@ -22,10 +22,9 @@ import {
     updatePostLockButton,
     updatePostToolsOverflow,
     setActionCountAnimated,
-    getMarkdownEditorValue,
-    autoResizeMarkdownEditor,
     preloadPostAttachments,
 } from '../modules/posts.js';
+import { getMarkdownEditorValue, autoResizeMarkdownEditor } from '../modules/markdownEditorShim.js';
 import {
     getScrollRouteKey,
     getSavedScrollPositions,
