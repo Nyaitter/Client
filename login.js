@@ -147,15 +147,15 @@ function setupLoginModalNow() {
   let loginModalReturnFocus = null;
   let loginModalOpening = false;
 
-  // 連携と本人確認のモード用の状態。通常ログイン時は常に 'login'。
+  // 連携のモード用の状態。通常ログイン時は常に 'login'。
   let loginModalMode = 'login';
   let linkProvider = null; // { name, displayName? }
   let modeOnSuccess = null;
   let modeOnCancel = null;
 
-  const isModeAction = () => loginModalMode === 'link' || loginModalMode === 'reauth';
+  const isModeAction = () => loginModalMode === 'link';
   const modePath = (name, action) => `/${loginModalMode}/${name}/${action}`;
-  const modeFailedMessage = (mode = loginModalMode) => lt(mode === 'reauth' ? 'login.reauth_failed' : 'login.link_failed');
+  const modeFailedMessage = () => lt('login.link_failed');
   let providerListCache = [];
 
   const NYAITTER_LINK_INTENT_KEY = 'nyaitter_link_intent';
@@ -704,7 +704,7 @@ function setupLoginModalNow() {
     hideTurnstile();
     authProviderSelect?.classList.remove('hidden');
     loginBackBtn?.classList.add('hidden');
-    if (loginTitle) loginTitle.textContent = lt(loginModalMode === 'reauth' ? 'login.title.reauth_select' : 'login.title.select');
+    if (loginTitle) loginTitle.textContent = lt('login.title.select');
     hideMessages();
   }
 
@@ -839,12 +839,10 @@ function setupLoginModalNow() {
     if (isModeAction()) {
       const displayName = provider?.displayName || resolveProviderDisplayName(name) || name;
       if (loginTitle) {
-        loginTitle.textContent = loginModalMode === 'reauth'
-          ? lt('login.title.reauth', { name: displayName })
-          : lt('login.title.link', { name: displayName });
+        loginTitle.textContent = lt('login.title.link', { name: displayName });
       }
       loginBackBtn?.classList.remove('hidden');
-      loginBackBtn?.setAttribute('aria-label', lt(loginModalMode === 'reauth' ? 'login.back_to_methods' : 'login.link_cancel'));
+      loginBackBtn?.setAttribute('aria-label', lt('login.link_cancel'));
     }
   }
 
@@ -857,7 +855,7 @@ function setupLoginModalNow() {
     try {
       const isMode = isModeAction();
       const path = isMode
-        ? `/${loginModalMode}/${encodeURIComponent(name)}/initiate`
+        ? `/link/${encodeURIComponent(name)}/initiate`
         : `/${encodeURIComponent(name)}/initiate`;
       const { response, data } = await postAuthJson(path, {
         turnstile_token: turnstileEnabled ? turnstileToken : undefined,
@@ -874,7 +872,6 @@ function setupLoginModalNow() {
       if (isMode) {
         writeLinkIntent({
           provider: name,
-          mode: loginModalMode,
           displayName: provider?.displayName || resolveProviderDisplayName(name),
         });
       }
@@ -920,26 +917,6 @@ function setupLoginModalNow() {
 
     providerListCache = providers;
 
-    if (loginModalMode === 'reauth') {
-      let linked = [];
-      try {
-        const data = await globalThis.NyaitterClientInstance.auth.getLinkedProviders();
-        linked = Array.isArray(data?.linked_providers) ? data.linked_providers : [];
-      } catch (_) {
-        linked = [];
-      }
-      const usable = new Set(linked
-        .filter((entry) => entry.canCreateAccount)
-        .map((entry) => String(entry.provider).toLowerCase()));
-      providers = providers.filter((provider) => usable.has(String(provider.name).toLowerCase()));
-      if (providers.length === 0) {
-        const message = document.createElement('p');
-        message.textContent = lt('login.reauth_unavailable');
-        loginProviderButtons.appendChild(message);
-        return;
-      }
-    }
-
     providers.forEach((provider) => {
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -963,7 +940,7 @@ function setupLoginModalNow() {
       else hideMessages();
 
       // resetLoginModal が連携状態を初期化するため、モード確定は reset の後に行う。
-      loginModalMode = mode === 'link' || mode === 'reauth' ? mode : 'login';
+      loginModalMode = mode === 'link' ? mode : 'login';
       linkProvider = loginModalMode === 'link' ? normalizeLinkProvider(provider) : null;
       modeOnSuccess = isModeAction() && typeof onSuccess === 'function' ? onSuccess : null;
       modeOnCancel = isModeAction() && typeof onCancel === 'function' ? onCancel : null;
@@ -1104,11 +1081,7 @@ function setupLoginModalNow() {
     }
     loginModalReturnFocus = null;
 
-    if (mode === 'reauth') {
-      if (!onSuccess) void showLinkCompletionAlert(lt('login.reauth_completed'));
-    } else {
-      void showLinkCompletionAlert(lt('login.link_completed', { name: displayName }));
-    }
+    void showLinkCompletionAlert(lt('login.link_completed', { name: displayName }));
     try {
       onSuccess?.();
     } catch (_) {}
@@ -2319,7 +2292,6 @@ function setupLoginModalNow() {
     const oauthError = fullUrl.searchParams.get('error');
     const linkIntent = readLinkIntent();
     const isLink = Boolean(linkIntent && String(linkIntent.provider || '').toLowerCase() === provider);
-    const intentMode = linkIntent?.mode === 'reauth' ? 'reauth' : 'link';
 
     if (!code || oauthError) {
       const message = oauthError
@@ -2336,17 +2308,17 @@ function setupLoginModalNow() {
     showLoading(true);
     try {
       if (isLink) {
-        const { response, data } = await postAuthJson(`/${intentMode}/${encodeURIComponent(provider)}/verify`, { code, state });
+        const { response, data } = await postAuthJson(`/link/${encodeURIComponent(provider)}/verify`, { code, state });
         if (!response.ok || data.error) {
-          throw new Error(data.error || modeFailedMessage(intentMode));
+          throw new Error(data.error || modeFailedMessage());
         }
-        if (!data.success) throw new Error(modeFailedMessage(intentMode));
+        if (!data.success) throw new Error(modeFailedMessage());
         clearOAuthCallbackQuery();
         window.location.hash = '#';
         finishModeAction({
           name: provider,
           displayName: linkIntent.displayName || resolveProviderDisplayName(provider),
-        }, intentMode);
+        }, 'link');
         return true;
       }
 
