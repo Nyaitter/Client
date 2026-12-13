@@ -1,0 +1,29 @@
+{
+  "name": "nyaitter-client",
+  "include": [
+    "**"
+  ],
+  "composition": [
+    {
+      "name": "nyaitter/nyaitter.js",
+      "version": "696e8151b1552babdd8df7930fc7d1075dca8b791fbd2569feb74406ff08386d"
+    },
+    {
+      "name": "nyaitter/nyaitterui",
+      "version": "40d5b1ead77608edd0ae8b8aa4e51bf6280cc759c852af0cbe6b99f92e34d14d"
+    },
+    {
+      "name": "nyaitter/nyaitterime",
+      "version": "b6e45bdfc06d0f647044da4a2b35ac994a8ac68e9202a99a022da414cf885e67",
+      "external": true
+    },
+    {
+      "name": "nyaitter/nap",
+      "version": "a24e6cc24eb2e23470bd7f8deec5f5c50e2f0f6fcdf2b6b6ddd5fbfd5f67d99b"
+    },
+    {
+      "name": "nyaitter/nyarkdown",
+      "version": "0bba67bc864d5ad58d002c40969b81a23b453d049901721f300352f9fb05e1ef"
+    }
+  ]
+}
