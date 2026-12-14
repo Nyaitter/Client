@@ -572,7 +572,6 @@
   "post.original_post": "📝 {language}",
   "post.show_original": "📄👀",
   "post.show_translation": "🌐👀",
-  "post.files_count": "📄 {count}",
   "post.attachment_fallback": "📎",
   "post.attachment_download_failed": "⚠️",
   "post.attachments_count": "📎 {count}",

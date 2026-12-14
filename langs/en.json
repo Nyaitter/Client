@@ -622,7 +622,6 @@
   "post.original_post": "Post in {language}",
   "post.show_original": "Show original",
   "post.show_translation": "Show translation",
-  "post.files_count": "📄 {count} files",
   "post.attachment_fallback": "Attachment",
   "post.attachment_download_failed": "Failed to download the file.",
   "post.attachments_count": "Attachments: {count}",

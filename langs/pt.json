@@ -606,7 +606,6 @@
   "post.original_post": "Publicação em {language}",
   "post.show_original": "Mostrar original",
   "post.show_translation": "Mostrar tradução",
-  "post.files_count": "📄 {count} arquivos",
   "post.attachment_fallback": "Anexo",
   "post.attachment_download_failed": "Falha ao baixar o arquivo.",
   "post.attachments_count": "Anexos: {count}",

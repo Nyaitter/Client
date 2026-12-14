@@ -622,7 +622,6 @@
   "post.original_post": "{language} のポスト",
   "post.show_original": "原文を表示",
   "post.show_translation": "翻訳を表示",
-  "post.files_count": "📄 {count}件のファイル",
   "post.attachment_fallback": "添付ファイル",
   "post.attachment_download_failed": "ファイルのダウンロードに失敗しました。",
   "post.attachments_count": "添付ファイル {count}件",
