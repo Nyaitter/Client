@@ -56,8 +56,8 @@ export const ROUTES = [
     route('group-detail', (hash) => hash.startsWith('#group/'), {
         requiresAuth: true,
         parse: (hash) => {
-            const [groupId, section = 'overview'] = hash.substring('#group/'.length).split('/');
-            return { groupId, section };
+            const [groupId, section = 'overview', manageTab = null] = hash.substring('#group/'.length).split('/');
+            return { groupId, section, manageTab };
         },
     }),
     route('dm', '#dm', { requiresAuth: true }),
