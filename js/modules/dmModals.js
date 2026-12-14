@@ -131,11 +131,8 @@ export async function openDmManageModal(dmId, onComplete = null) {
                 <div class="dm-manage-section">
                     <h4 class="nui-section-title">${t('dm.icon_heading')}</h4>
                     <div class="dm-manage-icon-row">
-                        <div class="dm-manage-icon-preview">${D.getDmRoomAvatarHtml(dm, previewUsers, getCurrentUser())}</div>
-                        <div class="dm-manage-icon-actions">
-                            <button type="button" id="dm-manage-icon-pick-btn" class="nui-button-secondary" data-nui="button-secondary">${t('dm.icon_change')}</button>
-                            ${dm.icon_data ? `<button type="button" id="dm-manage-icon-remove-btn" class="nui-button-secondary" data-nui="button-secondary">${t('dm.icon_remove')}</button>` : ''}
-                        </div>
+                        <button type="button" class="dm-manage-icon-preview" id="dm-manage-icon-pick-btn" title="${t('group.icon_select_title')}" aria-label="${t('group.icon_select_title')}">${D.getDmRoomAvatarHtml(dm, previewUsers, getCurrentUser())}</button>
+                        ${dm.icon_data ? `<div class="dm-manage-icon-actions"><button type="button" id="dm-manage-icon-remove-btn" class="nui-button-secondary" data-nui="button-secondary">${t('dm.icon_remove')}</button></div>` : ''}
                         <input type="file" id="dm-manage-icon-input" accept="image/*" hidden>
                     </div>
                 </div>` : ''}

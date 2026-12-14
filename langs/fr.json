@@ -1438,7 +1438,6 @@
   "dm.title_unset_placeholder": "Non défini",
   "dm.title_update_failed": "Échec de la mise à jour du titre",
   "dm.icon_heading": "Icône",
-  "dm.icon_change": "Modifier",
   "dm.icon_remove": "Supprimer",
   "dm.icon_update_failed": "Échec de la mise à jour de l’icône",
   "dm.add_member_label": "Ajouter un membre",

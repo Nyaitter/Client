@@ -1108,7 +1108,6 @@
   "dm.title_unset_placeholder": "Not set",
   "dm.title_update_failed": "Failed to update the title",
   "dm.icon_heading": "Icon",
-  "dm.icon_change": "Change",
   "dm.icon_remove": "Remove",
   "dm.icon_update_failed": "Failed to update the icon",
   "dm.add_member_label": "Add a member",

@@ -1254,7 +1254,6 @@
   "dm.title_unset_placeholder": "Sin definir",
   "dm.title_update_failed": "No se pudo actualizar el título",
   "dm.icon_heading": "Icono",
-  "dm.icon_change": "Cambiar",
   "dm.icon_remove": "Eliminar",
   "dm.icon_update_failed": "No se pudo actualizar el icono",
   "dm.add_member_label": "Añadir un miembro",
