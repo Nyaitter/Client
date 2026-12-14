@@ -957,6 +957,10 @@
     width: 42px;
     height: 42px;
     flex-shrink: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
 }
 
 .dm-manage-icon-actions {

@@ -44,6 +44,7 @@ import {
     uploadDmAttachments,
     ensureDmConversationKey,
 } from '../modules/dm.js';
+import { prepareDmText } from '../modules/dmText.js';
 import { filterBlockedPosts } from '../modules/posts.js';
 import { deleteFilesViaEdgeFunction } from '../modules/uploads.js';
 import { getEmoji } from '../modules/format.js';
@@ -1062,12 +1063,13 @@ export async function showDmConversation(dmId, { unreadBefore = null, refreshAtt
 
 async function sendDirectMessage(dmId, conversationTitle, files = [], replyTo = null) {
     const input = document.getElementById('dm-message-input');
-    const content = getMarkdownEditorValue(input).trim();
+    let content = getMarkdownEditorValue(input).trim();
     if (!content && files.length === 0) return;
     if (content.length > 2000) {
         showAppAlert(t('dmscreen.content_too_long'));
         return;
     }
+    content = await prepareDmText(content);
 
     const sendButton = document.getElementById('send-dm-btn');
     if (input) input.disabled = true;
