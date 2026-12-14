@@ -64,7 +64,7 @@ const screenHandlers = {
             window.location.hash = '#groups';
             return undefined;
         }
-        return showGroupDetailScreen(params.groupId, params.section, showScreenFn);
+        return showGroupDetailScreen(params.groupId, params.section, showScreenFn, params.manageTab || null);
     },
     dm: (params, showScreenFn) => showDmScreen(params.dmId, showScreenFn),
     'debug-versions': (_, showScreenFn) => showClientVersionsScreen(showScreenFn),
