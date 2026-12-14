@@ -221,6 +221,18 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
     cursor: pointer;
 }
 
+.dm-translation-toggle:hover {
+    text-decoration: underline;
+}
+
+.dm-message-container.sent .dm-translation-bar {
+    color: white;
+}
+
+.dm-message-container.sent .dm-translation-toggle {
+    color: white;
+}
+
 .dm-message[data-clamp-content]
     .dm-message-content.dm-message-content-expanded {
     max-height: none;
