@@ -86,7 +86,6 @@ export async function pinPost(postId) {
             getPublicProfileCache().delete(currentUserId);
             invalidateProfileTabPageCache(currentUserId, 'posts');
         }
-        invalidateTimelinePageCache();
         await router();
     } catch (e) {
         console.error(e);
@@ -232,7 +231,6 @@ export async function handleDislikePost(postId, menu = null) {
     menu?.classList.remove('is-visible');
     try {
         await globalThis.NyaitterClientInstance.posts.dislike(String(postId));
-        invalidateTimelinePageCache();
         showToast(t('post.low_relevance_toast'));
     } catch (e) {
         console.error('Dislike error:', e);
@@ -408,7 +406,23 @@ export function openReplyControlModal(post, onUpdated = null) {
                 });
                 post.reply_control = nextControl;
                 post.replyControl = nextControl;
-                invalidateTimelinePageCache();
+                updateCachedPost(post.id, (p) => {
+                    p.reply_control = nextControl;
+                    p.replyControl = nextControl;
+                });
+                const displayed = getDisplayedPostElements(post.id)
+                    ?? document.querySelectorAll(`.post[data-post-id="${Number(post.id)}"]`);
+                for (const element of displayed) {
+                    const renderedPost = element._nyaitterPost;
+                    if (!renderedPost || Number(renderedPost.id) !== Number(post.id)) continue;
+                    renderedPost.reply_control = nextControl;
+                    renderedPost.replyControl = nextControl;
+                    const replacement = await D.renderPost(renderedPost, renderedPost.author || renderedPost.user || null, {});
+                    if (replacement) {
+                        element.replaceWith(replacement);
+                        D.finalizePostSizes(replacement);
+                    }
+                }
                 closeModal();
                 showAppAlert(t('post.reply_control_updated'));
                 if (typeof onUpdated === 'function') {
@@ -1231,7 +1245,6 @@ export async function handleLike(button, postId) {
         });
         // いいね一覧は所属自体が変わるため、ページキャッシュは丸ごと捨てる
         invalidateProfileTabPageCache(getCurrentUser()?.id, 'likes');
-        invalidateTimelinePageCache();
         void markNotificationsReadForPost(postId);
     } catch (e) {
         optimistic.restore();
@@ -1283,7 +1296,6 @@ export async function handleStar(button, postId) {
         });
         // スター一覧は所属自体が変わるため、ページキャッシュは丸ごと捨てる
         invalidateProfileTabPageCache(getCurrentUser()?.id, 'stars');
-        invalidateTimelinePageCache();
         void markNotificationsReadForPost(postId);
     } catch (e) {
         optimistic.restore();
