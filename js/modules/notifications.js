@@ -388,6 +388,17 @@ const notificationTypeTargetResolvers = {
         const fromId = Number(notification.from?.id);
         return Number.isInteger(fromId) ? `#profile/${fromId}` : null;
     },
+    group_join_request: (notification) => {
+        const value =
+            notification.target?.kind === 'route'
+                ? notification.target.value
+                : null;
+        const match =
+            typeof value === 'string'
+                ? value.match(/^#group\/([^/]+)/)
+                : null;
+        return match ? `#group/${match[1]}/manage/invites` : null;
+    },
 };
 
 const NOTIFICATION_ROUTE_NAMES = new Set([

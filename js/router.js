@@ -110,9 +110,9 @@ async function refreshPullToRefreshContext(context) {
         return;
     }
     if (context?.type === 'group') {
-        const groupMatch = (window.location.hash || '').match(/^#group\/(\d+)(?:\/([^/]+))?$/);
+        const groupMatch = (window.location.hash || '').match(/^#group\/([^/]+)(?:\/([^/]+))?$/);
         if (groupMatch) {
-            await showGroupDetailScreen(Number(groupMatch[1]), groupMatch[2] || '', showScreen);
+            await showGroupDetailScreen(groupMatch[1], groupMatch[2] || '', showScreen);
         } else {
             await showGroupsScreen(showScreen);
         }
