@@ -1438,7 +1438,6 @@
   "dm.title_unset_placeholder": "설정 안 됨",
   "dm.title_update_failed": "제목 업데이트에 실패했습니다",
   "dm.icon_heading": "아이콘",
-  "dm.icon_change": "변경",
   "dm.icon_remove": "삭제",
   "dm.icon_update_failed": "아이콘을 업데이트하지 못했습니다",
   "dm.add_member_label": "멤버 추가",

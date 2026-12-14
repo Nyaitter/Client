@@ -1108,7 +1108,6 @@
   "dm.title_unset_placeholder": "未設定",
   "dm.title_update_failed": "タイトルの更新に失敗しました",
   "dm.icon_heading": "アイコン",
-  "dm.icon_change": "変更",
   "dm.icon_remove": "削除",
   "dm.icon_update_failed": "アイコンの更新に失敗しました",
   "dm.add_member_label": "メンバーを追加",

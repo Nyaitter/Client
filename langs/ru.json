@@ -1438,7 +1438,6 @@
   "dm.title_unset_placeholder": "Не задано",
   "dm.title_update_failed": "Не удалось обновить заголовок",
   "dm.icon_heading": "Значок",
-  "dm.icon_change": "Изменить",
   "dm.icon_remove": "Удалить",
   "dm.icon_update_failed": "Не удалось обновить значок",
   "dm.add_member_label": "Добавить участника",

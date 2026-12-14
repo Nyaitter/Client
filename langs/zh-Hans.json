@@ -1438,7 +1438,6 @@
   "dm.title_unset_placeholder": "未设置",
   "dm.title_update_failed": "更新标题失败",
   "dm.icon_heading": "图标",
-  "dm.icon_change": "更换",
   "dm.icon_remove": "删除",
   "dm.icon_update_failed": "更新图标失败",
   "dm.add_member_label": "添加成员",
