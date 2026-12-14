@@ -1019,17 +1019,18 @@ export function getDmRoomAvatarHtml(dm, otherUsers, currentUser) {
         ? dm.icon_member_ids
         : users.map((u) => u.id);
     const picked = orderedIds.map((id) => usersById.get(Number(id))).filter(Boolean).slice(0, 3);
+    // グループの合成アイコンには重ね表示を付けない。
     if (picked.length <= 1) {
         const user = picked[0] || users[0];
-        return `<img ${rankAvatarAttributes(user)} src="${getUserIconUrl(user)}" class="dm-list-item-avatar nui-avatar" alt="">`;
+        return `<img src="${getUserIconUrl(user)}" class="dm-list-item-avatar nui-avatar" alt="">`;
     }
     const subs = picked.slice(1);
     const subHtml = subs.length === 1
-        ? `<img ${rankAvatarAttributes(subs[0])} src="${getUserIconUrl(subs[0])}" class="dm-composite-sub dm-composite-sub-right" alt="">`
-        : `<img ${rankAvatarAttributes(subs[0])} src="${getUserIconUrl(subs[0])}" class="dm-composite-sub dm-composite-sub-center" alt="">
-            <img ${rankAvatarAttributes(subs[1])} src="${getUserIconUrl(subs[1])}" class="dm-composite-sub dm-composite-sub-right" alt="">`;
+        ? `<img src="${getUserIconUrl(subs[0])}" class="dm-composite-sub dm-composite-sub-right" alt="">`
+        : `<img src="${getUserIconUrl(subs[0])}" class="dm-composite-sub dm-composite-sub-center" alt="">
+            <img src="${getUserIconUrl(subs[1])}" class="dm-composite-sub dm-composite-sub-right" alt="">`;
     return `<div class="dm-group-avatar-composite">
-            <img ${rankAvatarAttributes(picked[0])} src="${getUserIconUrl(picked[0])}" class="dm-composite-main" alt="">
+            <img src="${getUserIconUrl(picked[0])}" class="dm-composite-main" alt="">
             ${subHtml}
         </div>`;
 }
