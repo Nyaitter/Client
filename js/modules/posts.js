@@ -857,7 +857,7 @@ export async function renderPost(post, author, options = {}) {
         : postAttachments;
     let buildPostAttachmentItem = null;
     if ((referencedAttachIds && referencedAttachIds.size > 0)
-        || (!isNested && remainingAttachments.length > 0)) {
+        || remainingAttachments.length > 0) {
         const attachmentsModule = postAttachmentsModule
             || (await postAttachmentsLoad);
         if (attachmentsModule) {
@@ -927,19 +927,9 @@ export async function renderPost(post, author, options = {}) {
             attachmentsContainer.classList.add('hidden');
         }
 
-        if (isNested) {
-            const itemDiv = document.createElement('div');
-            itemDiv.className = 'attachment-item';
-            const fileinfo = document.createElement('p');
-            fileinfo.className = 'attachment-fileinfo';
-            fileinfo.textContent = t('post.files_count', { count: remainingAttachments.length });
-            itemDiv.appendChild(fileinfo);
-            attachmentsContainer.appendChild(itemDiv);
-        } else {
-            for (const attachment of remainingAttachments) {
-                const itemDiv = buildPostAttachmentItem ? buildPostAttachmentItem(attachment) : null;
-                if (itemDiv) attachmentsContainer.appendChild(itemDiv);
-            }
+        for (const attachment of remainingAttachments) {
+            const itemDiv = buildPostAttachmentItem ? buildPostAttachmentItem(attachment) : null;
+            if (itemDiv) attachmentsContainer.appendChild(itemDiv);
         }
         // 伝播を止めるのはアタッチメント本体の範囲だけ。横の空白はポスト自体のタップとして扱う。
         attachmentsContainer.addEventListener('click', (e) => {
