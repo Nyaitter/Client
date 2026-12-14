@@ -659,6 +659,7 @@ function handleGlobalClick(e) {
         if (dmId && container?.dataset.messageId) {
             handleDeleteDmMessage(dmId, container.dataset.messageId, () => {
                 container.remove();
+                void loadDmModule().then((module) => module.applyDmMessageGrouping());
             });
         }
         return;

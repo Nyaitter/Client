@@ -1175,6 +1175,46 @@ button.dm-reply-reference:focus-visible {
     }
 }
 
+/* 同じ送信者の連続メッセージは1つの塊として表示する。 */
+.dm-message-container.dm-message-grouped + .dm-message-container {
+    margin-bottom: 0.25rem;
+}
+
+.dm-message-container.received.dm-message-grouped > .dm-user-link {
+    display: none;
+}
+
+.dm-message-container.received.dm-message-grouped .dm-message-wrapper {
+    margin-left: calc(32px + 0.8rem);
+}
+
+.dm-message-container.dm-message-grouped .dm-message-meta {
+    max-height: 0;
+    opacity: 0;
+    visibility: hidden;
+    overflow: hidden;
+    margin-bottom: 0;
+    transition: max-height 0.2s ease, opacity 0.2s ease, margin-bottom 0.2s ease, visibility 0s 0.2s;
+}
+
+.dm-message-container.dm-message-grouped.dm-message-meta-shown .dm-message-meta {
+    max-height: 2.5rem;
+    opacity: 1;
+    visibility: visible;
+    margin-bottom: 0.25rem;
+    transition: max-height 0.2s ease, opacity 0.2s ease, margin-bottom 0.2s ease, visibility 0s 0s;
+}
+
+@media (hover: hover) {
+    .dm-message-container.dm-message-grouped:hover .dm-message-meta {
+        max-height: 2.5rem;
+        opacity: 1;
+        visibility: visible;
+        margin-bottom: 0.25rem;
+        transition: max-height 0.2s ease, opacity 0.2s ease, margin-bottom 0.2s ease, visibility 0s 0s;
+    }
+}
+
 /* コンポーザーの返信中バー */
 .dm-reply-mode {
     align-items: center;
