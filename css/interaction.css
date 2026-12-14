@@ -725,21 +725,32 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
 }
 
 .dm-manage-member-list {
-    max-height: 240px;
+    max-height: 380px;
     overflow-y: auto;
 }
 
-.dm-manage-member-item {
+.dm-manage-member-item.nui-list-item {
+    flex-wrap: wrap;
     gap: 0.5rem;
+}
+
+.dm-manage-member-item .nui-list-copy {
+    flex: 1 1 8rem;
+    min-width: 8rem;
+}
+
+.dm-manage-member-item .nui-badge {
+    flex-shrink: 0;
 }
 
 .dm-manage-member-actions {
     display: flex;
     gap: 0.35rem;
     flex-shrink: 0;
+    margin-left: auto;
 }
 
-.dm-manage-member-actions button {
+#dm-manage-modal-content .dm-manage-member-actions button {
     padding: 0.25rem 0.55rem;
     font-size: 0.78rem;
 }
