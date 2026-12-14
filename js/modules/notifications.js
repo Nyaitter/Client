@@ -401,28 +401,10 @@ const notificationTypeTargetResolvers = {
     },
 };
 
-const NOTIFICATION_ROUTE_NAMES = new Set([
-    'post-detail',
-    'post-activity',
-    'profile',
-    'group-detail',
-    'groups',
-    'dm',
-    'stage',
-    'stages',
-    'call-dm',
-    'call-stage',
-    'notifications',
-    'settings',
-    'explore',
-    'hub',
-    'search',
-    'likes',
-    'stars',
-    'rule',
-    'docs-portal',
-    'doc-detail',
-    'docs-api',
+// 通知から開かない画面。ほかは routeTable で検証できれば遷移先として通す。
+const NOTIFICATION_BLOCKED_ROUTE_NAMES = new Set([
+    'debug-versions',
+    'nyaitter-auth',
 ]);
 
 export function getNotificationTargetHash(notification) {
@@ -458,7 +440,7 @@ export function getNotificationTargetHash(notification) {
         target.value.startsWith('#')
     ) {
         const route = resolveRoute(target.value, getCurrentUser());
-        if (route && NOTIFICATION_ROUTE_NAMES.has(route.name)) {
+        if (route && !NOTIFICATION_BLOCKED_ROUTE_NAMES.has(route.name)) {
             return target.value;
         }
     }
