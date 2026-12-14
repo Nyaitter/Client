@@ -187,7 +187,7 @@
     "js/modules/markdownEditorShim.js": "a56fccc43c2b17c3b7741d20209dcd7d637b24066435fa83bbae12dca2365b1a",
     "js/modules/modalHistory.js": "713851a8f4968147622d862c42a56f8a1e5c077979c6a8d2085b23490d0b141c",
     "js/modules/networkUsage.js": "3775a7dca2fcad458d77a53a74007142303376647bf9fc60589b054728aefd58",
-    "js/modules/notifications.js": "6dca99a52391b25351223278d82e07aa37a38d98f71e3d99e38cc633a226e912",
+    "js/modules/notifications.js": "18554b58190abfefa10e1cc73c2c286e1a296156893c53801babf01cd2f63934",
     "js/modules/nyarkdown.js": "85f0e6953af4d2e696443a60025f8ac284956b4d1626ef0a182bf23595408595",
     "js/modules/nyarkdownSpecial.js": "30ac90b0d6e181a9c5f92f3b73a1cceb9a31bebacf121c1ea65a1bc51ba44f35",
     "js/modules/pagination.js": "c546e868aa5b1cedfa11f2546fb6aff745f836a423dcaf7f6653cda2074d3525",
