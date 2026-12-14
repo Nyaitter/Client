@@ -42,6 +42,7 @@ import {
 import {
     ensureMentionedUsersCached,
 } from './posts.js';
+import { prepareDmText } from './dmText.js';
 import { uploadFileViaEdgeFunction } from './uploads.js';
 import {
     getEmoji,
@@ -829,7 +830,7 @@ export async function handleDmButtonClick(targetUserId, onOpenConversation = nul
 
 export async function sendDmMessage(dmId, messageText, attachments = [], onComplete = null) {
     if (!getCurrentUser()) return showAppAlert(t('common.login_required'));
-    const text = messageText.trim();
+    const text = await prepareDmText(messageText.trim());
     if (!text && attachments.length === 0) return;
 
     showLoading(true);
@@ -1080,7 +1081,8 @@ export async function openDmEditModal(...args) {
 export async function handleUpdateDmMessage(dmId, messageId, newText, onComplete = null, originalMessage = null) {
     showLoading(true);
     try {
-        let payload = { content: newText };
+        const preparedText = await prepareDmText(newText);
+        let payload = { content: preparedText };
         if (originalMessage?.e2e) {
             // 暗号化メッセージの編集は再暗号化して送る。平文へ格下げしない。
             let memberIds = getActiveDmMemberIds() || [];
@@ -1094,7 +1096,7 @@ export async function handleUpdateDmMessage(dmId, messageId, newText, onComplete
                 error.code = 'dm-key-blocked';
                 throw error;
             }
-            const e2e = await dmE2EEncryptContent(dmId, newText, memberIds, ensured);
+            const e2e = await dmE2EEncryptContent(dmId, preparedText, memberIds, ensured);
             if (!e2e) {
                 const error = new Error('conversation key is not available');
                 error.code = 'dm-key-blocked';
