@@ -110,6 +110,12 @@ export function countEffectiveCharacters(text) {
         : [...String(text ?? '')].length;
 }
 
+export function expandAbbreviatedTags(text) {
+    return nyarkdownLib
+        ? nyarkdownLib.expandAbbreviatedTags(text)
+        : String(text ?? '');
+}
+
 export function attachNyarkDownAnimation(...args) {
     if (nyarkdownLib) return nyarkdownLib.attachNyarkDownAnimation(...args);
     return {
