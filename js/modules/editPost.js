@@ -7,7 +7,7 @@ import {
     attachTrayClickSuppressed,
 } from './attachDragState.js';
 import { getCurrentUser } from '../state.js';
-import { getDisplayedPostElements, invalidateTimelinePageCache } from './cache.js';
+import { getDisplayedPostElements } from './cache.js';
 import { updateCachedPost } from './cacheIndex.js';
 import { emoji_picker_create } from './format.js';
 import { ICONS } from '../icons.js';
@@ -552,7 +552,6 @@ export async function handleUpdatePost(postId, originalAttachments, filesToAdd, 
         }
 
         closeEditPostModal();
-        invalidateTimelinePageCache();
         if (typeof onSaved === 'function') {
             await onSaved();
         }
