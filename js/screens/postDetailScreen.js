@@ -427,7 +427,7 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
 
         const LIST_PER_PAGE = 20;
         const freshListState = () => ({
-            repliesOffset: 0,
+            repliesCursor: null,
             repliesHasMore: true,
             replyIds: new Set(),
             relatedOffset: 0,
@@ -440,10 +440,10 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
         let listGeneration = 0;
 
         // 取得済みのページはキャッシュに残し、画面を開き直しても読み直さない。
-        const listPageCacheKey = (kind, offset) =>
+        const listPageCacheKey = (kind, position) =>
             kind === 'replies'
-                ? `${postDetailCacheKey}:list:replies:${activeMode}:${offset}`
-                : `${postDetailCacheKey}:list:related:${offset}`;
+                ? `${postDetailCacheKey}:list:replies:${activeMode}:${position ?? 'start'}`
+                : `${postDetailCacheKey}:list:related:${position}`;
         const clearListPageCaches = () => {
             const prefix = `${postDetailCacheKey}:list:`;
             for (const key of [...screenDataCaches.keys()]) {
@@ -451,20 +451,23 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             }
         };
 
-        async function fetchRepliesPage(offset) {
-            const cacheKey = listPageCacheKey('replies', offset);
+        async function fetchRepliesPage(cursor) {
+            const cacheKey = listPageCacheKey('replies', cursor);
             if (!forceRefresh) {
                 const cachedPage = getScreenDataCache(cacheKey);
                 if (cachedPage) return cachedPage;
             }
             const payload = await globalThis.NyaitterClientInstance.posts.getReplies(normalizedPostId, {
                 limit: LIST_PER_PAGE,
-                offset,
+                ...(cursor ? { cursor } : {}),
                 order: activeMode,
             });
             const page = {
                 posts: Array.isArray(payload?.replies) ? payload.replies : [],
                 hasMore: Boolean(payload?.has_more),
+                nextCursor: typeof payload?.next_cursor === 'string' && payload.next_cursor
+                    ? payload.next_cursor
+                    : null,
             };
             setScreenDataCache(cacheKey, page);
             return page;
@@ -614,7 +617,7 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             trigger.innerHTML = '<div class="spinner"></div>';
             try {
                 if (listState.repliesHasMore) {
-                    const { posts, hasMore } = await fetchRepliesPage(listState.repliesOffset);
+                    const { posts, hasMore, nextCursor } = await fetchRepliesPage(listState.repliesCursor);
                     if (generation !== listGeneration) return;
                     const freshPosts = [];
                     for (const post of posts) {
@@ -625,7 +628,7 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
                         }
                         freshPosts.push(post);
                     }
-                    listState.repliesOffset += posts.length;
+                    listState.repliesCursor = nextCursor ?? null;
                     await ensureMentionedUsersCached(freshPosts.map((post) => post?.content));
                     const rendered = await Promise.all(freshPosts.map(async (post) => ({
                         post,
@@ -784,7 +787,6 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             listState.replyIds.add(reply.id);
             if (activeMode === 'latest') {
                 insertNodeKeepingScroll(el, () => listContainer.prepend(el));
-                listState.repliesOffset += 1;
             } else {
                 // 関連・好評は順位を付け直せないため、表示済みの返信の末尾へ足す。
                 insertNodeKeepingScroll(el, () => {
@@ -1095,7 +1097,6 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
                             listContainer.prepend(node);
                             finalizePostSizes(node);
                             listState.replyIds.add(normalized.id);
-                            listState.repliesOffset += 1;
                         }
                     }
                     const cachedPayload = getScreenDataCache(postDetailCacheKey);

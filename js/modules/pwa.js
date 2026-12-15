@@ -230,8 +230,26 @@ export function getPendingPushNotificationOpen() {
     const pushUserId = currentUrl.searchParams.get('push_user_id');
     const openType = currentUrl.searchParams.get('push_open_type');
     const openTarget = currentUrl.searchParams.get('push_open_target');
+    const pushHandoffSignature = currentUrl.searchParams.get('push_handoff_signature');
+    const pushHandoffExp = currentUrl.searchParams.get('push_handoff_exp');
     if (!pushNotificationId && !pushUserId && !openType && !openTarget) return null;
-    return { pushNotificationId, pushUserId, openType, openTarget, currentUrl };
+    return { pushNotificationId, pushUserId, openType, openTarget, pushHandoffSignature, pushHandoffExp, currentUrl };
+}
+
+async function verifyPushHandoff({ pushUserId, pushNotificationId, openType, openTarget, pushHandoffSignature, pushHandoffExp }) {
+    try {
+        const result = await globalThis.NyaitterClientInstance.push.verifyHandoff({
+            userId: pushUserId,
+            notificationId: pushNotificationId,
+            type: openType,
+            targetId: openTarget,
+            exp: pushHandoffExp,
+            signature: pushHandoffSignature,
+        });
+        return result?.valid === true;
+    } catch (_) {
+        return false;
+    }
 }
 
 export function replaceCurrentLocation(url) {
@@ -242,13 +260,15 @@ export function replaceCurrentLocation(url) {
 export async function handlePendingPushNotificationOpen() {
     const pending = getPendingPushNotificationOpen();
     if (!pending) return false;
-    const { pushNotificationId, pushUserId, openType, openTarget, currentUrl } = pending;
+    const { pushNotificationId, pushUserId, openType, openTarget, pushHandoffSignature, pushHandoffExp, currentUrl } = pending;
 
     // クエリパラメータをクリーンアップ
     currentUrl.searchParams.delete('push_notification_id');
     currentUrl.searchParams.delete('push_user_id');
     currentUrl.searchParams.delete('push_open_type');
     currentUrl.searchParams.delete('push_open_target');
+    currentUrl.searchParams.delete('push_handoff_signature');
+    currentUrl.searchParams.delete('push_handoff_exp');
 
     // Service Worker が付けた引き継ぎ情報が、ログイン中の本人宛である場合だけ
     // プッシュ通知からの起動として扱う。
@@ -260,6 +280,34 @@ export async function handlePendingPushNotificationOpen() {
         Number(pushUserId) === Number(currentUser.id),
     );
 
+    if (openType === 'dm_call') {
+        const dmId = String(openTarget || '').trim();
+        if (dmId) {
+            // 通話の参加前画面へ行く前に、引き継ぎの署名をサーバーで確かめる。
+            // 通らなければ DM 画面へ回す。
+            const verified = isPushHandoff
+                && await verifyPushHandoff({ pushUserId, pushNotificationId, openType, openTarget, pushHandoffSignature, pushHandoffExp });
+            if (verified) {
+                // プッシュ通知を開いたときは自動でその通知を既読(clicked)にする。記録は遷移を待たせない。
+                void globalThis.NyaitterClientInstance.notifications.markAsClicked(String(pushNotificationId))
+                    .catch((error) => {
+                        console.warn('[pwa] Failed to auto-mark push notification as clicked:', error);
+                    });
+                // コール通知を開いたら、DM画面ではなく通話の参加前画面へ直接移動する。
+                // openCall はハッシュを #call/dm/:id に切り替えるため、後段の
+                // replaceState も同じハッシュに合わせる。ここで #dm/:id のまま
+                // 上書きすると参加前画面に到達できない。
+                currentUrl.hash = `#call/dm/${encodeURIComponent(dmId)}`;
+                void openCall('dm', dmId, { requireActive: true }).catch(error => showAppAlert(error.message));
+            } else {
+                // 未ログイン時や署名が通らないときはDMへハッシュ遷移してログインへ誘導し、通話参加はログイン後に任せる
+                currentUrl.hash = `#dm/${encodeURIComponent(dmId)}`;
+            }
+        }
+        replaceCurrentLocation(currentUrl);
+        return false;
+    }
+
     // プッシュ通知を開いたときは自動でその通知を既読(clicked)にする。記録は遷移を待たせない。
     if (isPushHandoff) {
         void globalThis.NyaitterClientInstance.notifications.markAsClicked(String(pushNotificationId))
@@ -268,24 +316,6 @@ export async function handlePendingPushNotificationOpen() {
             });
     }
 
-    if (openType === 'dm_call') {
-        const dmId = String(openTarget || '').trim();
-        if (dmId) {
-            if (isPushHandoff) {
-                // コール通知を開いたら、DM画面ではなく通話の参加前画面へ直接移動する。
-                // openCall はハッシュを #call/dm/:id に切り替えるため、後段の
-                // replaceState も同じハッシュに合わせる。ここで #dm/:id のまま
-                // 上書きすると参加前画面に到達できない。
-                currentUrl.hash = `#call/dm/${encodeURIComponent(dmId)}`;
-                void openCall('dm', dmId, { requireActive: true }).catch(error => showAppAlert(error.message));
-            } else {
-                // 未ログイン時はDMへハッシュ遷移してログインへ誘導し、通話参加はログイン後に任せる
-                currentUrl.hash = `#dm/${encodeURIComponent(dmId)}`;
-            }
-        }
-        replaceCurrentLocation(currentUrl);
-        return false;
-    }
     if (openType === 'dm') {
         const dmId = String(openTarget || '').trim();
         if (dmId) currentUrl.hash = `#dm/${encodeURIComponent(dmId)}`;
