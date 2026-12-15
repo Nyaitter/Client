@@ -1,9 +1,10 @@
 import { getLanguage, languageName } from './i18n.js';
+import { getCurrentUser } from '../state.js';
 
 const translationCache = new Map();
 
-const PERSISTENT_CACHE_KEY = 'nyaitter-translation-cache-v4';
-const LEGACY_CACHE_KEYS = ['nyaitter-translation-cache', 'nyaitter-translation-cache-v2', 'nyaitter-translation-cache-v3'];
+const PERSISTENT_CACHE_KEY = 'nyaitter-translation-cache-v5';
+const LEGACY_CACHE_KEYS = ['nyaitter-translation-cache', 'nyaitter-translation-cache-v2', 'nyaitter-translation-cache-v3', 'nyaitter-translation-cache-v4'];
 const PERSISTENT_CACHE_LIMIT = 300;
 let persistentEntries = null;
 
@@ -59,6 +60,63 @@ function storePersistent(cacheKey, result) {
     savePersistentEntries();
 }
 
+// 原文そのものをキーに置かないため、原文のハッシュをキーにする。
+const sourceHashPromises = new Map();
+
+async function computeSourceHash(source) {
+    try {
+        const digest = await globalThis.crypto?.subtle?.digest(
+            'SHA-256',
+            new TextEncoder().encode(source),
+        );
+        if (digest) {
+            return [...new Uint8Array(digest)]
+                .map((byte) => byte.toString(16).padStart(2, '0'))
+                .join('');
+        }
+    } catch (_) {}
+    let h1 = 0xdeadbeef;
+    let h2 = 0x41c6ce57;
+    for (let i = 0; i < source.length; i += 1) {
+        const ch = source.charCodeAt(i);
+        h1 = Math.imul(h1 ^ ch, 2654435761);
+        h2 = Math.imul(h2 ^ ch, 1597334677);
+    }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    return `${(h2 >>> 0).toString(16).padStart(8, '0')}${(h1 >>> 0).toString(16).padStart(8, '0')}`;
+}
+
+function hashSourceText(source) {
+    let pending = sourceHashPromises.get(source);
+    if (!pending) {
+        pending = computeSourceHash(source);
+        sourceHashPromises.set(source, pending);
+        while (sourceHashPromises.size > PERSISTENT_CACHE_LIMIT) {
+            const oldestKey = sourceHashPromises.keys().next().value;
+            if (oldestKey === undefined) break;
+            sourceHashPromises.delete(oldestKey);
+        }
+    }
+    return pending;
+}
+
+async function buildTranslationCacheKey(source, sourceLanguage) {
+    const viewerId = Number(getCurrentUser()?.id);
+    const viewer = Number.isInteger(viewerId) && viewerId > 0 ? String(viewerId) : 'guest';
+    const hash = await hashSourceText(source);
+    return `${viewer}\n${getLanguage()}\n${sourceLanguage || ''}\n${hash}`;
+}
+
+// ログアウト・アカウント切替時に翻訳キャッシュを消す。
+export function clearTranslationCache() {
+    translationCache.clear();
+    persistentEntries = null;
+    for (const key of [PERSISTENT_CACHE_KEY, ...LEGACY_CACHE_KEYS]) {
+        try { localStorage.removeItem(key); } catch (_) {}
+    }
+}
+
 export function sameLanguage(a, b) {
     const left = String(a || '').trim().toLowerCase();
     const right = String(b || '').trim().toLowerCase();
@@ -84,7 +142,7 @@ export async function translateText(text, { sourceLanguage, persist = true } = {
     const source = String(text || '');
     if (!source.trim()) return null;
     const targetLanguage = getLanguage();
-    const cacheKey = `${targetLanguage}\n${sourceLanguage || ''}\n${source}`;
+    const cacheKey = await buildTranslationCacheKey(source, sourceLanguage);
     if (translationCache.has(cacheKey)) return translationCache.get(cacheKey);
     const cached = persist ? lookupPersistent(cacheKey) : null;
     if (cached) {
@@ -114,4 +172,3 @@ export async function translateText(text, { sourceLanguage, persist = true } = {
     setTranslationCache(cacheKey, promise);
     return promise;
 }
-
