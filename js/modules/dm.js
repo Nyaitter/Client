@@ -256,7 +256,7 @@ export async function renderDmMessage(msg, dmId = null, visibleMessages = []) {
             ? `<span class="dm-message-read-status">${t('dm.read_status')}${readCount > 1 ? ` ${readCount}` : ''}</span>`
             : '';
 
-        return `<div class="dm-message-container sent" data-message-id="${escapeHTML(msg.id)}">
+        return `<div class="dm-message-container sent" data-message-id="${escapeHTML(msg.id)}" data-message-userid="${escapeHTML(String(msg.userid ?? ''))}" data-message-created-at="${escapeHTML(String(msg.created_at || ''))}">
             <div class="dm-message-wrapper">
                 <div class="dm-message-bubble-row">
                     <button type="button" class="dm-message-menu-btn" title="${t('dm.message_menu')}" aria-label="${t('dm.message_menu')}">${ICONS.more}</button>
@@ -274,7 +274,7 @@ export async function renderDmMessage(msg, dmId = null, visibleMessages = []) {
         </div>`;
     } else {
         const user = getAllUsersCache().get(msg.userid) || {};
-        return `<div class="dm-message-container received" data-message-id="${escapeHTML(msg.id)}" data-reply-preview-safe="${msg.type === 'user' && !msg.e2e && !msg.deleted && !msg.deleted_at ? 'true' : 'false'}">
+        return `<div class="dm-message-container received" data-message-id="${escapeHTML(msg.id)}" data-message-userid="${escapeHTML(String(msg.userid ?? ''))}" data-message-created-at="${escapeHTML(String(msg.created_at || ''))}" data-reply-preview-safe="${msg.type === 'user' && !msg.e2e && !msg.deleted && !msg.deleted_at ? 'true' : 'false'}">
             <a href="#profile/${user.id}" class="dm-user-link" tabindex="-1" aria-hidden="true">
                 <img ${rankAvatarAttributes(user)} src="${getUserIconUrl(user)}" class="dm-message-icon" alt="">
             </a>
@@ -356,6 +356,66 @@ export function initializeDmMessageClamps(root = document) {
 
 export function refreshDmMessageClamp(messageEl) {
     if (messageEl?._dmClampMeasure) messageEl._dmClampMeasure();
+}
+
+// 同じ送信者の連続メッセージを1つの塊として表示する間隔。
+const DM_MESSAGE_GROUP_INTERVAL_MS = 5 * 60 * 1000;
+// タップで表示したステータスを隠すまでの時間。
+const DM_MESSAGE_META_SHOW_MS = 4000;
+
+function isDmMessageGroupPair(earlier, later) {
+    const earlierUser = earlier.dataset.messageUserid;
+    const laterUser = later.dataset.messageUserid;
+    if (!earlierUser || earlierUser !== laterUser) return false;
+    const earlierTime = Date.parse(earlier.dataset.messageCreatedAt || '');
+    const laterTime = Date.parse(later.dataset.messageCreatedAt || '');
+    if (!Number.isFinite(earlierTime) || !Number.isFinite(laterTime)) return false;
+    const gap = laterTime - earlierTime;
+    return gap >= 0 && gap <= DM_MESSAGE_GROUP_INTERVAL_MS;
+}
+
+export function applyDmMessageGrouping(root = document) {
+    const view = root instanceof Element && root.classList.contains('dm-conversation-view')
+        ? root
+        : root.querySelector?.('.dm-conversation-view');
+    if (!view) return;
+    // DOM は新しい順、表示は古い順のため逆向きにたどる。
+    const children = [...view.children].reverse();
+    let previous = null;
+    for (const child of children) {
+        if (!child.classList?.contains('dm-message-container')) {
+            previous = null;
+            continue;
+        }
+        const grouped = Boolean(previous && isDmMessageGroupPair(previous, child));
+        child.classList.toggle('dm-message-grouped', grouped);
+        if (!grouped) child.classList.remove('dm-message-meta-shown');
+        previous = child;
+    }
+}
+
+export function initializeDmMessageGrouping(root = document) {
+    const view = root instanceof Element && root.classList.contains('dm-conversation-view')
+        ? root
+        : root.querySelector?.('.dm-conversation-view');
+    if (!view) return;
+    applyDmMessageGrouping(view);
+    if (view.dataset.groupingInitialized === 'true') return;
+    view.dataset.groupingInitialized = 'true';
+    view.addEventListener('click', (event) => {
+        const target = event.target;
+        if (!(target instanceof Element)) return;
+        if (target.closest('a, button, input, textarea, select, video, audio, [contenteditable], [data-action]')) return;
+        const container = target.closest('.dm-message-container.dm-message-grouped');
+        if (!container) return;
+        const shown = container.classList.toggle('dm-message-meta-shown');
+        if (container._dmMetaHideTimer) clearTimeout(container._dmMetaHideTimer);
+        if (shown) {
+            container._dmMetaHideTimer = setTimeout(() => {
+                container.classList.remove('dm-message-meta-shown');
+            }, DM_MESSAGE_META_SHOW_MS);
+        }
+    });
 }
 
 function setupDmMessageTranslation(messageEl, msg) {
@@ -538,6 +598,7 @@ export async function appendRealtimeDmMessage(dmId, message, sender = null) {
     view.insertAdjacentHTML('afterbegin', messageHtml);
     if (followsNewest) view.scrollTop = 0;
     initializeDmMessageClamps(view);
+    initializeDmMessageGrouping(view);
     initializeDmMessageTranslations(view, [message]);
     setLastRenderedMessageId(message.id);
     await markOpenDmMessageRead(dmId, message);

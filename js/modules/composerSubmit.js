@@ -37,6 +37,8 @@ function isMainAllTimelineShown() {
 // 「すべて」タブの先頭へ差し込み、トーストのクリック先にも設定する。
 async function insertOwnPostAtTimelineTop(content, postingAccountId, toastEntry = null) {
     if (!content) return;
+    // 「すべて」タブを表示していないときはポーリングしない。
+    if (!isMainAllTimelineShown()) return;
     const timelineEl = DOM.timeline;
     if (!timelineEl) return;
     for (let attempt = 0; attempt < 6; attempt++) {
@@ -228,7 +230,7 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
         }
 
         const toastEntry = showToast(t(wasScheduled ? 'post.scheduled_posted' : 'post.posted'));
-        if (!replyTargetId && !wasScheduled && !scheduledGroupId) {
+        if (!replyTargetId && !wasScheduled && !scheduledGroupId && isMainAllTimelineShown()) {
             void insertOwnPostAtTimelineTop(content, postingAccountId, toastEntry);
         }
 

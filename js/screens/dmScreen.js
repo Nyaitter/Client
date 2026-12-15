@@ -24,6 +24,7 @@ import {
     renderDmMessage,
     attachDmMessageClamp,
     initializeDmMessageClamps,
+    initializeDmMessageGrouping,
     initializeDmMessageTranslations,
     flushRealtimeDmMessages,
     beginDmEditLoad,
@@ -748,6 +749,7 @@ export async function showDmConversation(dmId, { unreadBefore = null, refreshAtt
             void updateNavAndSidebars();
             if (await applyPendingEdits(editLoad) === null) return;
             initializeDmMessageClamps(container);
+            initializeDmMessageGrouping(container);
             initializeDmMessageTranslations(container, posts);
 
             document.getElementById('dm-accept-request-btn')?.addEventListener('click', async () => {
@@ -802,6 +804,7 @@ export async function showDmConversation(dmId, { unreadBefore = null, refreshAtt
             void updateNavAndSidebars();
             if (await applyPendingEdits(editLoad) === null) return;
             initializeDmMessageClamps(container);
+            initializeDmMessageGrouping(container);
             initializeDmMessageTranslations(container, posts);
 
             let messageInput = document.getElementById('dm-message-input');
@@ -987,6 +990,7 @@ export async function showDmConversation(dmId, { unreadBefore = null, refreshAtt
                             }
                             loadedCount += nextSlice.length;
                             initializeDmMessageClamps(conversationView);
+                            initializeDmMessageGrouping(conversationView);
                             initializeDmMessageTranslations(conversationView, posts);
                         }
                         if (!hasMoreHistory || nextSlice.length === 0) {
@@ -1120,6 +1124,7 @@ async function sendDirectMessage(dmId, conversationTitle, files = [], replyTo = 
                 view.insertAdjacentHTML('afterbegin', messageHtml);
                 if (followsNewest) view.scrollTop = 0;
                 initializeDmMessageClamps(view);
+                initializeDmMessageGrouping(view);
                 initializeDmMessageTranslations(view, [messageObject]);
                 optimisticEl = view.querySelector(`[data-message-id="${messageObject.id}"]`);
             }

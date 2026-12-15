@@ -643,6 +643,10 @@ export async function clearAccountLocalState(userId) {
         const { clearDmKeyCode } = await import('./dmCrypto.js');
         await clearDmKeyCode(id);
     } catch (_) {}
+    try {
+        const { clearTranslationCache } = await import('./translateText.js');
+        clearTranslationCache();
+    } catch (_) {}
     flagPersistAllTypes();
     persistPageCaches();
 }

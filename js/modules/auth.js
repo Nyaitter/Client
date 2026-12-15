@@ -193,6 +193,15 @@ export async function checkSession({
 
         const userData = session.user;
 
+        const previousUser = getCurrentUser();
+        if (previousUser?.id != null && Number(previousUser.id) !== Number(userData.id)) {
+            // アカウント切替時は前の利用者の翻訳キャッシュを消す。
+            try {
+                const { clearTranslationCache } = await import('./translateText.js');
+                clearTranslationCache();
+            } catch (_) {}
+        }
+
         setCurrentUser(userData);
         cacheUser(userData);
         if (userData.freeze) {
