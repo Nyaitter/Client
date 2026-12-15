@@ -544,24 +544,33 @@ async function insertPendingRealtimeTimelinePosts() {
 
     realtimeInsertInFlight = true;
     try {
-        let data;
-        try {
-            data = await globalThis.NyaitterClientInstance.posts.getPage({
-                mode: 'ids',
-                ids: pendingIds,
-                limit: pendingIds.length,
-                offset: 0,
-            });
-        } catch (_) {
-            return false;
+        // サーバーは limit を100で頭打ちにするため、保留が100件を超えると
+        // 101件目以降が取得できないままキューから消える。100件ずつ分けて取る。
+        // 途中で取得に失敗したときはキューを残し、次回に取り直す。
+        const fetched = [];
+        const contextUsers = [];
+        for (let start = 0; start < pendingIds.length; start += 100) {
+            const chunk = pendingIds.slice(start, start + 100);
+            let data;
+            try {
+                data = await globalThis.NyaitterClientInstance.posts.getPage({
+                    mode: 'ids',
+                    ids: chunk,
+                    limit: chunk.length,
+                    offset: 0,
+                });
+            } catch (_) {
+                return false;
+            }
+            if (Array.isArray(data?.posts)) fetched.push(...data.posts);
+            if (Array.isArray(data?.context?.users)) contextUsers.push(...data.context.users);
         }
         // 取得中にタブや画面が切り替わっていたら、このストリームのポストを
         // 切り替え先へ差し込まない。保留キューはこのストリーム側に残す。
         if (getCurrentTimelineTab() !== tabAtStart || (window.location.hash || '#') !== '#') {
             return true;
         }
-        const fetched = Array.isArray(data?.posts) ? data.posts : [];
-        for (const user of data?.context?.users || []) cacheUser(user);
+        for (const user of contextUsers) cacheUser(user);
         if (fetched.length === 0) {
             removePendingRealtimeTimelinePostIds(stream, pendingIds);
             return true;
