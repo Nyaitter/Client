@@ -470,7 +470,7 @@ function clonePostSkeleton() {
     const likeLabel = t('nav.likes');
     const starLabel = t('nav.stars');
     const repostLabel = t('post.repost');
-    const impressionLabel = t('post.average_engagement');
+    const impressionLabel = t('activity.impressions');
     if (!postSkeleton
         || postSkeletonKey[0] !== menuLabel
         || postSkeletonKey[1] !== replyLabel
@@ -1036,7 +1036,7 @@ export async function renderPost(post, author, options = {}) {
             setActionCount(likeWrap.children[1], actionTargetPost.like_count ?? METRICS_FALLBACK);
             setActionCount(starWrap.children[1], actionTargetPost.star_count ?? METRICS_FALLBACK);
             setActionCount(repostWrap.children[1], actionTargetPost.repost_count ?? METRICS_FALLBACK);
-            setActionCount(impressionWrap.children[1], Math.round(Number(actionTargetPost.impression_count) || 0));
+            setActionCount(impressionWrap.children[1], Math.max(0, Math.trunc(Number(actionTargetPost.impression_raw_count) || 0)));
         } else {
             actionsDiv.replaceChildren();
         }
