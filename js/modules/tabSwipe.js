@@ -32,6 +32,66 @@ export function triggerTabSwipeAnimation(container, direction) {
     }, 250);
 }
 
+// タイムラインのタブ切替は、画面の押し出しと同じ2層の動きにする。
+// 切替前の投稿一覧をコピーして重ね、新しい一覧が入る画面と
+// 反対側へ流す。単層の小さい移動では、スクロールに見えない。
+const tabScrollTokens = new WeakMap();
+
+export function beginTabScroll(container, direction) {
+    const el = typeof container === 'string' ? document.querySelector(container) : container;
+    if (
+        !el ||
+        !el.parentElement ||
+        document.documentElement.dataset.uiStyle !== 'modern' ||
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+        return null;
+    }
+    const parent = el.parentElement;
+    parent.querySelector(':scope > .modern-tab-leaving-layer')?.remove();
+    const layer = el.cloneNode(true);
+    layer.classList.remove('tab-swipe-left', 'tab-swipe-right', 'modern-tab-push-enter');
+    layer.classList.add('modern-tab-leaving-layer');
+    layer.removeAttribute('id');
+    layer.setAttribute('aria-hidden', 'true');
+    layer.style.pointerEvents = 'none';
+    layer.style.top = `${el.offsetTop}px`;
+    layer.style.left = `${el.offsetLeft}px`;
+    layer.style.width = `${el.offsetWidth}px`;
+    for (const node of layer.querySelectorAll('[id]')) node.removeAttribute('id');
+    for (const node of layer.querySelectorAll('iframe, video, audio')) node.remove();
+    parent.insertBefore(layer, el);
+    const token = (tabScrollTokens.get(el) || 0) + 1;
+    tabScrollTokens.set(el, token);
+    return { container: el, layer, direction, token };
+}
+
+export function endTabScroll(container, direction, handle) {
+    const el = typeof container === 'string' ? document.querySelector(container) : container;
+    if (!el || !handle || handle.container !== el) return;
+    if (tabScrollTokens.get(el) !== handle.token) {
+        handle.layer.remove();
+        return;
+    }
+    const layer = handle.layer;
+    if (!layer.isConnected) return;
+    el.style.setProperty('--modern-tab-enter', direction > 0 ? '100%' : '-100%');
+    layer.style.setProperty('--modern-tab-exit', direction > 0 ? '-100%' : '100%');
+    el.classList.remove('modern-tab-push-enter');
+    void el.offsetWidth;
+    el.classList.add('modern-tab-push-enter');
+    layer.classList.add('modern-tab-push-leave');
+    const clear = () => {
+        layer.remove();
+        if (tabScrollTokens.get(el) === handle.token) {
+            el.classList.remove('modern-tab-push-enter');
+            el.style.removeProperty('--modern-tab-enter');
+        }
+    };
+    layer.addEventListener('animationend', clear, { once: true });
+    window.setTimeout(clear, 400);
+}
+
 /**
  * Helper to get the tab identifier from a button element
  * @param {Element} button
@@ -405,12 +465,14 @@ export function setupTabSwipeNavigation() {
         if (targetIndex >= 0 && targetIndex < tabs.length) {
             const targetBtn = tabs[targetIndex];
             clearRealtimeTimelineUpdate();
+            const timeline = document.getElementById('timeline');
+            const tabScroll = beginTabScroll(timeline, direction);
+            if (!tabScroll) triggerTabSwipeAnimation(timeline, direction);
             void switchTimelineTab(targetBtn.dataset.tab, {
                 forceRefresh: false,
                 resetScroll: false,
-            });
+            }).finally(() => endTabScroll(timeline, direction, tabScroll));
             scrollTabIntoCenter(targetBtn);
-            triggerTabSwipeAnimation(document.getElementById('timeline'), direction);
         }
     }
 

@@ -447,6 +447,7 @@ export async function showSettingsScreen(
     document.body.classList.remove('client-versions-screen');
     DOM.pageHeaderMain.innerHTML = `
         <h2 id="page-title">${t('settings.group.overview.title')}</h2>`;
+    const wasSettingsActive = document.body.dataset.activeScreen === 'settings-screen';
     showScreenCompat('settings-screen', showScreenFn);
     const settingsScreenContext = getActiveScreenContext();
 
@@ -2913,6 +2914,23 @@ export async function showSettingsScreen(
     bindSettingsDiscovery(settingsRoot, selectSettingsGroup);
     initAdvancedThemeSettings(settingsRoot);
     selectSettingsGroup(initialGroup);
+    // 項目の切替では画面は動かさず、右の表示だけが入る。
+    if (
+        wasSettingsActive &&
+        document.documentElement.dataset.uiStyle === 'modern' &&
+        window.matchMedia('(min-width: 609px)').matches &&
+        !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+        const form = document.getElementById('settings-form');
+        if (form) {
+            form.classList.remove('settings-detail-enter');
+            void form.offsetWidth;
+            form.classList.add('settings-detail-enter');
+            const clearDetailEnter = () => form.classList.remove('settings-detail-enter');
+            form.addEventListener('animationend', clearDetailEnter, { once: true });
+            window.setTimeout(clearDetailEnter, 400);
+        }
+    }
 
     // Profile icons & header
     const iconInput = document.getElementById('setting-icon-input');

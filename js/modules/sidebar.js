@@ -112,9 +112,8 @@ function setNavIndicatorRect(indicator, rect) {
 
 const liquidTimers = new WeakMap();
 const liquidTargets = new WeakMap();
-const LIQUID_STRETCH_MS = 180;
-const LIQUID_SETTLE_MS = 280;
-const LIQUID_MAX_SPAN = 2.4;
+const LIQUID_MOVE_MS = 360;
+const LIQUID_BULGE = 1.1;
 
 function prefersReducedMotion() {
     return (
@@ -132,29 +131,6 @@ function clearLiquidTimers(indicator) {
     if (timers) for (const id of timers) clearTimeout(id);
     liquidTimers.delete(indicator);
     liquidTargets.delete(indicator);
-}
-
-// 旧位置と新位置の和集合。目標の倍率までに絞る。
-function liquidStretchRect(from, to, maxSpan = LIQUID_MAX_SPAN) {
-    const fromRight = from.left + from.width;
-    const toRight = to.left + to.width;
-    const fromBottom = from.top + from.height;
-    const toBottom = to.top + to.height;
-    let left = Math.min(from.left, to.left);
-    let top = Math.min(from.top, to.top);
-    let width = Math.max(fromRight, toRight) - left;
-    let height = Math.max(fromBottom, toBottom) - top;
-    const maxWidth = maxSpan * to.width;
-    if (width > maxWidth) {
-        width = maxWidth;
-        left = to.left >= from.left ? from.left : fromRight - maxWidth;
-    }
-    const maxHeight = maxSpan * to.height;
-    if (height > maxHeight) {
-        height = maxHeight;
-        top = to.top >= from.top ? from.top : fromBottom - maxHeight;
-    }
-    return { left, top, width, height };
 }
 
 function liquidScales(base, rect, bulgeScale, horizontal) {
@@ -246,7 +222,8 @@ function samplePillOver(indicator, ms) {
     pillOverFrames.set(indicator, requestAnimationFrame(step));
 }
 
-// ピルは伸びてから収まる。伸びる段階で移動方向と直交する向きに 10% 膨らむ。
+// ピルは1段階で動く。旧位置から目標へ、直交方向に少し膨らんだまま
+// 1回のスプリングで収まる。
 // 位置と大きさは目標の形に置いたまま、見た目だけ transform で動かす。
 // left/top/width/height を毎フレーム変えると配置計算が走ってカクつくため。
 // 角丸も変形と同じ時間で補間する。角丸だけ先に目標値へ跳ぶと、伸びの
@@ -254,39 +231,32 @@ function samplePillOver(indicator, ms) {
 function animateLiquidIndicator(indicator, from, to) {
     clearLiquidTimers(indicator);
     const horizontal = Math.abs(to.left - from.left) >= Math.abs(to.top - from.top);
-    const stretch = liquidStretchRect(from, to);
-    const stretchTransition =
-        'transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), border-radius 0.18s cubic-bezier(0.22, 1, 0.36, 1)';
-    const settleTransition =
-        'transform 0.28s cubic-bezier(0.05, 0.7, 0.1, 1), border-radius 0.28s cubic-bezier(0.05, 0.7, 0.1, 1)';
+    const moveTransition =
+        `transform ${LIQUID_MOVE_MS}ms cubic-bezier(0.05, 0.7, 0.1, 1), border-radius ${LIQUID_MOVE_MS}ms cubic-bezier(0.05, 0.7, 0.1, 1)`;
     indicator.style.transition = 'none';
     setNavIndicatorRect(indicator, to);
-    setLiquidTransform(indicator, to, from, 1, horizontal);
+    setLiquidTransform(indicator, to, from, LIQUID_BULGE, horizontal);
     void indicator.offsetWidth;
-    indicator.style.transition = stretchTransition;
-    setLiquidTransform(indicator, to, stretch, 1.1, horizontal);
+    indicator.style.transition = moveTransition;
+    clearLiquidTransform(indicator);
     const timers = [];
-    timers.push(setTimeout(() => {
-        if (!indicator.isConnected) return;
-        indicator.style.transition = settleTransition;
-        clearLiquidTransform(indicator);
-    }, LIQUID_STRETCH_MS));
     timers.push(setTimeout(() => {
         if (!indicator.isConnected) return;
         indicator.style.transition = '';
         clearLiquidTransform(indicator);
         liquidTargets.delete(indicator);
-    }, LIQUID_STRETCH_MS + LIQUID_SETTLE_MS + 50));
+    }, LIQUID_MOVE_MS + 50));
     liquidTimers.set(indicator, timers);
     liquidTargets.set(indicator, { ...to });
-    samplePillOver(indicator, LIQUID_STRETCH_MS + LIQUID_SETTLE_MS + 60);
+    samplePillOver(indicator, LIQUID_MOVE_MS + 60);
 }
 
 const HOLD_DRAG_PX = 10;
-const HOLD_BULGE = 1.1;
+const HOLD_GROW = 1.35;
 
-// ピルを持って引っ張る。指に吸い付くように伸び、離すと一番近い項目へ
-// スプリングで収まる。動かなければタップとしてそのまま通す。
+// ピルを持って引っ張る。掴むとピルが大きくなって指の位置へ付き、
+// 離すと一番近い項目へスプリングで収まる。動かなければタップとして
+// そのまま通す。
 export function bindHoldableNav(menu) {
     if (!menu || menu.dataset.holdableBound) return;
     menu.dataset.holdableBound = 'true';
@@ -363,16 +333,15 @@ export function bindHoldableNav(menu) {
         const fy = (event.clientY - menuRect.top) / scale;
         const horizontal = menuRect.width >= menuRect.height;
         const from = drag.from;
-        const finger = horizontal
-            ? { left: fx - from.width / 2, top: from.top, width: from.width, height: from.height }
-            : { left: from.left, top: fy - from.height / 2, width: from.width, height: from.height };
-        // 引っ張るときの伸びは、メニューの端から端まで届く長さにする。
-        // 4 倍では端まで届かず、指から置き去りになる。端は角丸補正で半円に保つ。
-        const span = horizontal
-            ? menuRect.width / scale / from.width
-            : menuRect.height / scale / from.height;
-        const stretch = liquidStretchRect(from, finger, Math.max(4, span));
-        setLiquidTransform(indicator, from, stretch, HOLD_BULGE, horizontal);
+        // 掴んだピルは、指を中心に大きくなる。大きくなったピルが
+        // 指に付いて動く。
+        const grown = {
+            left: (horizontal ? fx : from.left + from.width / 2) - (from.width * HOLD_GROW) / 2,
+            top: (horizontal ? from.top + from.height / 2 : fy) - (from.height * HOLD_GROW) / 2,
+            width: from.width * HOLD_GROW,
+            height: from.height * HOLD_GROW,
+        };
+        setLiquidTransform(indicator, from, grown, 1, horizontal);
         updatePillOverHighlight(menu, indicator);
     });
 
@@ -464,49 +433,6 @@ export function bindHoldableNav(menu) {
             ({ openMobileSidebar }) => openMobileSidebar(),
         );
     });
-}
-
-// モバイルのクイックポストボタンは、ドックの上に浮いている。垂れは
-// ボタン下端からドック上端まで届く長さにし、ドックへ 6px 食い込ませる。
-// ドックの中まで入ると、真下の設定アイコンを覆う。
-let postDripObserver = null;
-let postDripObserved = new Set();
-let postDripResizeBound = false;
-
-function syncPostDrip() {
-    const button = document.querySelector('#nav-menu-top > .nav-item-post');
-    const dock = document.getElementById('left-nav');
-    if (!button || !dock) return;
-    const gap = dock.getBoundingClientRect().top - button.getBoundingClientRect().bottom;
-    // 垂れはボタンの下端から 4px 上から始まり、ドックへ 6px 入る。
-    button.style.setProperty('--modern-post-drip', `${Math.max(0, Math.round(gap) + 10)}px`);
-}
-
-function bindPostDrip() {
-    const dock = document.getElementById('left-nav');
-    const button = document.querySelector('#nav-menu-top > .nav-item-post');
-    if (typeof ResizeObserver !== 'undefined') {
-        if (!postDripObserver) {
-            postDripObserver = new ResizeObserver(() => syncPostDrip());
-        }
-        for (const element of [...postDripObserved]) {
-            if (!element.isConnected || (element !== dock && element !== button)) {
-                postDripObserver.unobserve(element);
-                postDripObserved.delete(element);
-            }
-        }
-        for (const element of [dock, button]) {
-            if (element && !postDripObserved.has(element)) {
-                postDripObserver.observe(element);
-                postDripObserved.add(element);
-            }
-        }
-    }
-    if (!postDripResizeBound) {
-        postDripResizeBound = true;
-        window.addEventListener('resize', syncPostDrip);
-    }
-    syncPostDrip();
 }
 
 // backdrop-filter を持つ祖先があると、position:fixed の基準が
@@ -941,7 +867,6 @@ export async function updateNavAndSidebars() {
             : null,
     );
     bindHoldableNav(DOM.navMenuTop);
-    bindPostDrip();
 
     scheduleNextFrame(setupSidebarOverflowMenu);
     // おすすめユーザーの取得は画面遷移を止めない。届いた時点で右側へ出す。

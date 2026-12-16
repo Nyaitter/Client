@@ -3,12 +3,13 @@
 // backdrop-filter に url() が使えないブラウザでは何もしない。
 // その場合は CSS のぼかしだけの足場が残る。
 
-const SELECTOR = '#page-header, #left-nav, .post-form, .nui-modal, .modal-content, .mobile-sidebar-menu, .timeline-tabs-sticky-container, #profile-tabs, #profile-sub-tabs-container, .settings-group-list, .group-ui-page-heading, #nav-menu-top > .nav-item-post';
+const SELECTOR = '#page-header, #left-nav, .post-form, .mobile-sidebar-menu, .timeline-tabs-sticky-container, #profile-tabs, #profile-sub-tabs-container, .settings-group-list, .group-ui-page-heading, #nav-menu-top > .nav-item-post';
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 let svg = null;
 let mutationObserver = null;
 let resizeObserver = null;
+let profileObserver = null;
 let pending = null;
 let enabled = false;
 let counter = 0;
@@ -93,6 +94,10 @@ function readRadius(element) {
 
 function attach(element) {
     if (element.dataset.modernGlass) return;
+    if (element.id === 'page-header' && !profileHeaderGlassReady()) {
+        pending?.add(element);
+        return;
+    }
     const rect = element.getBoundingClientRect();
     if (rect.width < 8 || rect.height < 8) {
         pending?.add(element);
@@ -120,7 +125,7 @@ function attach(element) {
     const displace = document.createElementNS(SVG_NS, 'feDisplacementMap');
     displace.setAttribute('in', 'SourceGraphic');
     displace.setAttribute('in2', 'map');
-    displace.setAttribute('scale', '40');
+    displace.setAttribute('scale', '16');
     displace.setAttribute('xChannelSelector', 'R');
     displace.setAttribute('yChannelSelector', 'G');
     filter.appendChild(image);
@@ -129,7 +134,7 @@ function attach(element) {
     element.dataset.modernGlass = id;
     element.dataset.modernGlassSize = `${Math.round(rect.width)}x${Math.round(rect.height)}`;
     element.style.backdropFilter =
-        `url(#${id}) blur(2px) saturate(190%) brightness(1.05)`;
+        `url(#${id}) blur(2px) saturate(150%)`;
     element.style.webkitBackdropFilter = element.style.backdropFilter;
     resizeObserver?.observe(element);
 }
@@ -149,6 +154,26 @@ function detach(element) {
 function scan(root = document) {
     for (const element of root.querySelectorAll(SELECTOR)) attach(element);
     if (root instanceof Element && root.matches?.(SELECTOR)) attach(root);
+}
+
+// プロフィールのヘッダーは、ヘッダーになってから屈折を付ける。
+// 上の段階では CSS のぼかしだけが reveal に従って付く。
+function profileHeaderGlassReady() {
+    if (document.body.dataset.activeScreen !== 'profile-screen') return true;
+    const reveal = Number.parseFloat(
+        document.documentElement.style.getPropertyValue('--profile-header-reveal'),
+    );
+    return Number.isFinite(reveal) && reveal >= 1;
+}
+
+function syncProfileHeaderGlass() {
+    const header = document.getElementById('page-header');
+    if (!header) return;
+    if (profileHeaderGlassReady()) {
+        if (!header.dataset.modernGlass) attach(header);
+    } else if (header.dataset.modernGlass) {
+        detach(header);
+    }
 }
 
 function onResize(entries) {
@@ -201,6 +226,8 @@ export function setModernGlassEnabled(on) {
     if (!on) {
         mutationObserver?.disconnect();
         mutationObserver = null;
+        profileObserver?.disconnect();
+        profileObserver = null;
         resizeObserver?.disconnect();
         resizeObserver = null;
         pending?.clear();
@@ -216,6 +243,16 @@ export function setModernGlassEnabled(on) {
     pending = new Set();
     resizeObserver = new ResizeObserver(onResize);
     scan();
+    profileObserver = new MutationObserver(() => syncProfileHeaderGlass());
+    profileObserver.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ['style'],
+    });
+    profileObserver.observe(document.body, {
+        attributes: true,
+        attributeFilter: ['data-active-screen'],
+    });
+    syncProfileHeaderGlass();
     mutationObserver = new MutationObserver((records) => {
         for (const record of records) {
             for (const node of record.addedNodes) {
