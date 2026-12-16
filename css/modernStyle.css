@@ -704,6 +704,19 @@ html[data-ui-style="modern"] .post-actions .nui-button-secondary:active {
     transition: none;
 }
 
+/* いいね済み・お気に入り済みの色は、副ボタンの文字色より優先する。
+   数字はボタンの外にあるので元の色のまま残り、アイコンだけが
+   黒くなっていた。 */
+html[data-ui-style="modern"] .post-actions .like-button.liked,
+html[data-ui-style="modern"] .post-actions .like-button.liked:active {
+    color: var(--like-color);
+}
+
+html[data-ui-style="modern"] .post-actions .star-button.starred,
+html[data-ui-style="modern"] .post-actions .star-button.starred:active {
+    color: var(--star-color);
+}
+
 html[data-ui-style="modern"] .nui-badge-accent,
 html[data-ui-style="modern"] .nui-badge-primary,
 html[data-ui-style="modern"] .nui-nav-item.is-active,
@@ -790,8 +803,7 @@ html[data-ui-style="modern"] .nui-toggle-input:focus-visible + .nui-toggle-track
         width: auto;
         height: auto;
         margin: 0;
-        /* 上端のグラブバーのぶんだけ中身を下げる。 */
-        padding: 13px 6px 6px;
+        padding: 6px;
         /* ドックの上では、ページのスクロールも引っ張り更新も起こさない。
            ジェスチャはすべて JS が受ける。 */
         touch-action: none;
@@ -813,14 +825,150 @@ html[data-ui-style="modern"] .nui-toggle-input:focus-visible + .nui-toggle-track
         touch-action: none;
     }
 
+    /* 長押ししても、リンクのメニューや文字の選択を出さない。
+       入力欄の中だけは文字を選べるように残す。 */
+    html[data-ui-style="modern"] #left-nav,
+    html[data-ui-style="modern"] #left-nav * {
+        -webkit-touch-callout: none;
+        -webkit-user-select: none;
+        user-select: none;
+    }
+
+    html[data-ui-style="modern"] #left-nav textarea,
+    html[data-ui-style="modern"] #left-nav input,
+    html[data-ui-style="modern"] #left-nav [contenteditable="true"] {
+        -webkit-user-select: text;
+        user-select: text;
+    }
+
     /* クイックポストの浮いたボタンは廃止した。投稿はドックの上スワイプ
        から開く。 */
     html[data-ui-style="modern"] #nav-menu-top > .nav-item-post {
         display: none;
     }
 
-    /* ポストエディタに変わる面の上端にも、同じグラブバーを置く。 */
-    html[data-ui-style="modern"] .modern-sheet-grab {
+}
+
+/* 下部メニューの中に置く投稿エディタは、広げている間だけ出す。 */
+html[data-ui-style="modern"] .modern-dock-composer {
+    display: none;
+}
+
+/* モバイルのモーダルは、画面幅いっぱいに近い幅で開く。zoom 0.8 の
+   ぶんを補正した --app-vw から左右の余白だけを引く。 */
+@media (max-width: 544px) {
+    html[data-ui-style="modern"] .modal-overlay > .modal-content {
+        width: min(29rem, calc(var(--app-vw, 100vw) - 2.5rem)) !important;
+        max-width: none !important;
+    }
+}
+
+/* ログインのモーダルは、出入りの動きを modalAnimate に任せる。CSS の
+   アニメーションが残っていると、閉じる途中の縮みや薄れ方を上書きして
+   しまう。 */
+html[data-ui-style="modern"] .login-modal-content {
+    animation: none;
+}
+
+/* 投稿欄のツールボタンは、押したときに少し縮む。 */
+html[data-ui-style="modern"] .post-form-tools-row button,
+html[data-ui-style="modern"] .post-account-selector,
+html[data-ui-style="modern"] .post-attach-pill .attachment-button {
+    transition:
+        transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1),
+        background-color 0.15s ease,
+        color 0.15s ease;
+}
+
+html[data-ui-style="modern"] .post-form-tools-row button:active,
+html[data-ui-style="modern"] .post-account-selector:active,
+html[data-ui-style="modern"] .post-attach-pill .attachment-button:active {
+    transform: scale(0.88);
+}
+
+/* 投稿欄のツールから開くメニューやポップオーバーも、ふっと出てふっと
+   戻る。display も遷移させて、閉じる途中で消えないようにする。 */
+@media (prefers-reduced-motion: no-preference) {
+    html[data-ui-style="modern"] .post-account-menu,
+    html[data-ui-style="modern"] .post-group-menu,
+    html[data-ui-style="modern"] .post-reply-control-menu,
+    html[data-ui-style="modern"] .post-mask-menu,
+    html[data-ui-style="modern"] .post-schedule-menu,
+    html[data-ui-style="modern"] .post-drafts-menu,
+    html[data-ui-style="modern"] .attach-settings-popover,
+    html[data-ui-style="modern"] #emoji-picker,
+    html[data-ui-style="modern"] .emoji-picker-container {
+        opacity: 0;
+        transform: translateY(-4px) scale(0.96);
+        transform-origin: top left;
+        transition:
+            display 0.18s allow-discrete,
+            opacity 0.16s ease,
+            transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    html[data-ui-style="modern"] .post-account-menu:not(.hidden),
+    html[data-ui-style="modern"] .post-group-menu:not(.hidden),
+    html[data-ui-style="modern"] .post-reply-control-menu:not(.hidden),
+    html[data-ui-style="modern"] .post-mask-menu:not(.hidden),
+    html[data-ui-style="modern"] .post-schedule-menu:not(.hidden),
+    html[data-ui-style="modern"] .post-drafts-menu:not(.hidden),
+    html[data-ui-style="modern"] .attach-settings-popover:not(.hidden),
+    html[data-ui-style="modern"] #emoji-picker:not(.hidden),
+    html[data-ui-style="modern"] .emoji-picker-container:not(.hidden) {
+        opacity: 1;
+        transform: none;
+    }
+
+    @starting-style {
+        html[data-ui-style="modern"] .post-account-menu:not(.hidden),
+        html[data-ui-style="modern"] .post-group-menu:not(.hidden),
+        html[data-ui-style="modern"] .post-reply-control-menu:not(.hidden),
+        html[data-ui-style="modern"] .post-mask-menu:not(.hidden),
+        html[data-ui-style="modern"] .post-schedule-menu:not(.hidden),
+        html[data-ui-style="modern"] .post-drafts-menu:not(.hidden),
+        html[data-ui-style="modern"] .attach-settings-popover:not(.hidden),
+        html[data-ui-style="modern"] #emoji-picker:not(.hidden),
+        html[data-ui-style="modern"] .emoji-picker-container:not(.hidden) {
+            opacity: 0;
+            transform: translateY(-4px) scale(0.96);
+        }
+    }
+}
+
+/* 投稿エディタを開いている間、ドックは画面の下に居座ったまま縦に
+   広がり、中に投稿欄を持つ。背景は塞がない。文字を書く面なので、
+   広げたときは背景をぼかすだけのガラスよりもしっかりした面にする。 */
+@media (max-width: 544px) {
+    html[data-ui-style="modern"].modern-dock-composer-open #left-nav {
+        flex-direction: column;
+        align-items: stretch;
+        justify-content: flex-start;
+        border-radius: 24px;
+        padding: 4px 10px calc(8px + env(safe-area-inset-bottom, 0px));
+        max-height: calc(var(--app-dvh, 100dvh) - 2rem);
+        overflow: hidden;
+        z-index: 300;
+        background: color-mix(in srgb, var(--nui-surface) 96%, transparent);
+    }
+
+    /* 広がっている間は、ドックの項目とつまみを隠す。 */
+    html[data-ui-style="modern"].modern-dock-composer-open #left-nav > :not(.modern-dock-composer) {
+        display: none;
+    }
+
+    html[data-ui-style="modern"] .modern-dock-composer {
+        display: none;
+        flex-direction: column;
+        width: 100%;
+        min-height: 0;
+    }
+
+    html[data-ui-style="modern"].modern-dock-composer-open .modern-dock-composer {
+        display: flex;
+    }
+
+    html[data-ui-style="modern"] .modern-dock-composer-grab {
         flex: 0 0 auto;
         display: flex;
         align-items: center;
@@ -836,49 +984,60 @@ html[data-ui-style="modern"] .nui-toggle-input:focus-visible + .nui-toggle-track
         touch-action: none;
     }
 
-    html[data-ui-style="modern"] .modern-sheet-grab > span {
+    html[data-ui-style="modern"] .modern-dock-composer-grab > span {
         display: block;
         width: 40px;
         height: 4px;
         border-radius: var(--nui-radius-pill);
         background: color-mix(in srgb, var(--nui-text) 20%, transparent);
     }
-}
 
-/* ドックの上端にある、控えめなスワイプハンドル。上へ引くと投稿の
-   エディタが開き、下へ引くとサイドメニューが開く。 */
-@media (max-width: 544px) {
-    html[data-ui-style="modern"] .modern-dock-grab {
-        position: absolute;
-        top: 3px;
-        left: 50%;
-        width: 48px;
-        height: 12px;
+    html[data-ui-style="modern"] .modern-dock-composer .post-form-container-modal {
+        display: flex;
+        flex-direction: column;
+        flex: 1 1 auto;
+        min-height: 0;
+    }
+
+    html[data-ui-style="modern"] .modern-dock-composer .post-form {
+        flex: 1 1 auto;
+        min-height: 0;
         margin: 0;
-        padding: 4px 0;
+        padding: 0.35rem 0.35rem 0.25rem;
         border: none;
-        border-radius: var(--nui-radius-pill);
+        border-radius: 0;
         background: transparent;
-        transform: translateX(-50%);
-        cursor: grab;
-        -webkit-tap-highlight-color: transparent;
-        touch-action: none;
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+        box-shadow: none;
     }
 
-    html[data-ui-style="modern"] .modern-dock-grab > span {
-        display: block;
-        width: 100%;
-        height: 4px;
-        border-radius: var(--nui-radius-pill);
-        background: color-mix(in srgb, var(--nui-text) 22%, transparent);
+    html[data-ui-style="modern"] .modern-dock-composer .form-content {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
     }
-}
 
-/* エディタが開いている間、ドックは画面の下へ沈めておく。 */
-html[data-ui-style="modern"].modern-dock-composer-open #left-nav {
-    opacity: 0;
-    transform: translateY(26px) scale(0.96);
-    pointer-events: none;
+    html[data-ui-style="modern"] .modern-dock-composer .markdown-textarea-editor {
+        flex: 1 1 auto;
+        min-height: 60px;
+        max-height: 34dvh;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+
+    html[data-ui-style="modern"] .modern-dock-composer .file-preview-container,
+    html[data-ui-style="modern"] .modern-dock-composer #quoting-preview-container {
+        flex: 0 1 auto;
+        min-height: 0;
+        max-height: 26dvh;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+
+    html[data-ui-style="modern"] .modern-dock-composer .post-form-actions {
+        flex: 0 0 auto;
+    }
 }
 
 @media (prefers-reduced-transparency: reduce) {

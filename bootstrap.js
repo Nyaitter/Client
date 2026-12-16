@@ -158,12 +158,18 @@
         } catch (_) {
             document.documentElement.dataset.uiStyle = 'nyax';
         }
-        for (const path of APP_STYLESHEETS) {
+        const loads = APP_STYLESHEETS.map((path) => new Promise((resolve) => {
             const link = document.createElement('link');
             link.rel = 'stylesheet';
             link.href = new URL(path, pageBaseUrl).href;
+            const done = () => resolve();
+            link.addEventListener('load', done, { once: true });
+            link.addEventListener('error', done, { once: true });
+            // 読み込みが止まっても起動を止めない。
+            window.setTimeout(done, 5000);
             document.head.appendChild(link);
-        }
+        }));
+        return Promise.all(loads);
     }
 
     function setBootStatus(text) {
@@ -451,7 +457,7 @@
     }
 
     async function startApp() {
-        loadAppStylesheets();
+        const appStylesReady = loadAppStylesheets();
         // SDK と依存しない読み込みは並行して始める。
         const uiReady = loadNyaitterUi();
         const nyarkdownCssReady = loadNyarkdownCss();
@@ -469,7 +475,7 @@
                 });
                 globalThis.NyaitterClientInstance = client;
             })
-            .then(() => Promise.all([uiReady, nyarkdownCssReady]))
+            .then(() => Promise.all([uiReady, nyarkdownCssReady, appStylesReady]))
             .then(() => import('./js/main.js'));
     }
 

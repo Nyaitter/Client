@@ -175,6 +175,12 @@ function modalContentOf(overlay) {
     return overlay.querySelector('.modal-content') || overlay;
 }
 
+// 画像の拡大表示はモーダルの面を持たない全画面の表示なので、
+// ぼかしや広がる動きを付けない。付けると画像の上にぼかしが被る。
+function isAnimatedOverlay(overlay) {
+    return overlay.id !== 'image-preview-modal';
+}
+
 function flipRects(origin, target) {
     const scale = getAppScale();
     const dx = (origin.left + origin.width / 2 - (target.left + target.width / 2)) / scale;
@@ -199,12 +205,15 @@ function runFlip(content, from, to, onDone) {
     const state = flipState.get(content) || {};
     if (state.flipTimer) window.clearTimeout(state.flipTimer);
     if (state.flipEnd) content.removeEventListener('transitionend', state.flipEnd);
-    const prev = {
+    // 途中で閉じるときも、最後は動きを付ける前の見た目へ戻す。
+    // 途中の値を控えてしまうと、その場で止まった見た目が後へ残る。
+    const prev = state.base || {
         transform: content.style.transform,
         transition: content.style.transition,
         opacity: content.style.opacity,
         borderRadius: content.style.borderRadius,
     };
+    state.base = prev;
     content.style.transition = 'none';
     content.style.transform =
         `translate(${from.dx.toFixed(2)}px, ${from.dy.toFixed(2)}px) ` +
@@ -222,7 +231,9 @@ function runFlip(content, from, to, onDone) {
     content.style.opacity = String(to.opacity);
     content.style.borderRadius = `${to.radius}px`;
     let done = false;
-    const finish = () => {
+    const finish = (event) => {
+        // 中身のボタンなどの遷移が先に終わっても、モーダルの動きは止めない。
+        if (event && event.target !== content) return;
         if (done) return;
         done = true;
         content.removeEventListener('transitionend', finish);
@@ -284,7 +295,7 @@ function animateClose(overlay, finish) {
 }
 
 function handleOverlayShown(overlay) {
-    if (!enabled || prefersReducedMotion()) return;
+    if (!enabled || prefersReducedMotion() || !isAnimatedOverlay(overlay)) return;
     animateOpen(overlay);
 }
 
@@ -297,7 +308,7 @@ function clearClosingGuard(overlay) {
 }
 
 function handleOverlayHidden(overlay) {
-    if (!enabled || prefersReducedMotion()) return;
+    if (!enabled || prefersReducedMotion() || !isAnimatedOverlay(overlay)) return;
     const state = overlayState.get(overlay) || {};
     if (state.closing) return;
     state.closing = true;
@@ -311,7 +322,7 @@ function handleOverlayHidden(overlay) {
 }
 
 function handleOverlayRemoved(overlay) {
-    if (!enabled || prefersReducedMotion()) return;
+    if (!enabled || prefersReducedMotion() || !isAnimatedOverlay(overlay)) return;
     if (overlay.classList.contains('hidden')) return;
     const state = overlayState.get(overlay) || {};
     if (state.closing) return;

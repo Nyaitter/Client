@@ -280,6 +280,7 @@ export function bindHoldableNav(menu) {
         // 新しい指の動きが始まるときは、前のドラッグの抑制は終わりである。
         // ドラッグ直後のクリックは、pointerdown より先に届くため消えない。
         clearSuppress();
+        menu.classList.remove('nav-pill-holding');
         if (!isModernStyle() || prefersReducedMotion() || event.button !== 0) return;
         const item = event.target.closest('a.nav-item');
         if (!item || item.classList.contains('nav-item-post')) return;
@@ -303,6 +304,8 @@ export function bindHoldableNav(menu) {
         drag.timer = window.setTimeout(() => {
             if (drag !== current || current.moved) return;
             current.armed = true;
+            // 掴んでいる間は、ドックのスワイプを始めない。
+            menu.classList.add('nav-pill-holding');
             const indicator = menu.querySelector(':scope > .nav-active-indicator');
             if (!indicator) return;
             const menuRect = menu.getBoundingClientRect();
@@ -328,6 +331,7 @@ export function bindHoldableNav(menu) {
 
     // 掴んだ見た目（少し持ち上がったピル）を元へ戻す。
     const resetArmedVisual = () => {
+        menu.classList.remove('nav-pill-holding');
         const indicator = menu.querySelector(':scope > .nav-active-indicator');
         if (!indicator) return;
         indicator.style.transition = 'transform 0.16s ease-out, border-radius 0.16s ease-out';
@@ -394,6 +398,7 @@ export function bindHoldableNav(menu) {
         const fingerX = drag.fingerX;
         const fingerY = drag.fingerY;
         drag = null;
+        menu.classList.remove('nav-pill-holding');
         if (!wasDrag) {
             // 長押ししたまま離した。掴んだ見た目だけ戻す。
             resetArmedVisual();
@@ -444,6 +449,7 @@ export function bindHoldableNav(menu) {
         const from = drag.from;
         if (drag.timer) clearTimeout(drag.timer);
         drag = null;
+        menu.classList.remove('nav-pill-holding');
         if (!wasDrag) {
             resetArmedVisual();
             return;
@@ -474,7 +480,8 @@ export function bindHoldableNav(menu) {
     );
 
     // 下部メニューの項目を押し直しても、サイドメニューは開かない。
-    // サイドメニューは画面の右スワイプ（tabSwipe）から開く。
+    // サイドメニューは画面や下部メニューの右スワイプ、下部メニューの
+    // 下スワイプから開く。
 }
 
 // あふれパネルは body 直下へ移して画面基準で置く。ガラスの祖先が

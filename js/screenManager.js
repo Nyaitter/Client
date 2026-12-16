@@ -258,6 +258,18 @@ export function setZoomOrigin(rect) {
     };
 }
 
+// animationend は子要素の動きの終わりにも伝わる。画面そのものの
+// 動きが終わったときだけ片付ける。
+function onScreenAnimationEnd(element, handler) {
+    const listener = (event) => {
+        if (event.target !== element) return;
+        element.removeEventListener('animationend', listener);
+        handler();
+    };
+    element.addEventListener('animationend', listener);
+    return listener;
+}
+
 let enterGeneration = 0;
 
 // ズームの起点を、押した要素の画面上の枠から決める。起点がなければ
@@ -326,7 +338,7 @@ export function playScreenZoom(screenId, originRect = null) {
     next.classList.remove(...SCREEN_ENTER_CLASSES);
     void next.offsetWidth;
     next.classList.add('screen-enter', 'screen-enter-zoom');
-    next.addEventListener('animationend', clearEnter, { once: true });
+    onScreenAnimationEnd(next, clearEnter);
     window.setTimeout(clearEnter, 400);
 }
 
@@ -466,7 +478,7 @@ export function activateScreen(screenId, { restart = false, transition = 'peer' 
                     const nextRect = next.getBoundingClientRect();
                     outgoing.style.top = `${Math.max(0, nextRect.top - areaRect.top)}px`;
                 }
-                outgoing.addEventListener('animationend', clearZoomLeaving, { once: true });
+                onScreenAnimationEnd(outgoing, clearZoomLeaving);
                 zoomOrigin = null;
             } else if (kind === 'zoom' || kind === 'zoom-out') {
                 applyZoomOrigin(next, kind, outgoingRect);
@@ -493,7 +505,7 @@ export function activateScreen(screenId, { restart = false, transition = 'peer' 
                         const nextRect = next.getBoundingClientRect();
                         outgoing.style.top = `${Math.max(0, nextRect.top - areaRect.top)}px`;
                     }
-                    outgoing.addEventListener('animationend', clearLeaving, { once: true });
+                    onScreenAnimationEnd(outgoing, clearLeaving);
                 }
                 next.classList.remove(...SCREEN_ENTER_CLASSES);
                 void next.offsetWidth;
@@ -501,7 +513,7 @@ export function activateScreen(screenId, { restart = false, transition = 'peer' 
                 // 詳細から戻るときは、入る一覧に動きを付けない。縮むのは出る詳細だけ。
                 if (kind !== 'settings-group' && !zoomOutLeaving) {
                     next.classList.add('screen-enter', enterClass);
-                    next.addEventListener('animationend', clearEnter, { once: true });
+                    onScreenAnimationEnd(next, clearEnter);
                 }
             };
             const holdForPaint = push && isModernStyle() && !prefersReducedMotion();

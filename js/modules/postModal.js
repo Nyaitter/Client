@@ -19,6 +19,103 @@ export function registerPostModalDeps(nextDeps) {
 
 let postModalReturnFocus = null;
 
+// 下部メニューを広げて使う投稿エディタの状態。
+let dockComposerOpen = false;
+let dockComposerRequestClose = null;
+let dockComposerReturnFocus = null;
+let dockComposerScrollLock = null;
+
+function lockDockComposerScroll() {
+    if (dockComposerScrollLock) return;
+    const root = document.documentElement;
+    const body = document.body;
+    dockComposerScrollLock = {
+        rootOverflow: root.style.overflow,
+        bodyOverflow: body ? body.style.overflow : '',
+    };
+    root.style.overflow = 'hidden';
+    if (body) body.style.overflow = 'hidden';
+}
+
+function unlockDockComposerScroll() {
+    if (!dockComposerScrollLock) return;
+    document.documentElement.style.overflow = dockComposerScrollLock.rootOverflow;
+    if (document.body) document.body.style.overflow = dockComposerScrollLock.bodyOverflow;
+    dockComposerScrollLock = null;
+}
+
+function handleDockComposerKeydown(event) {
+    if (!dockComposerOpen || event.key !== 'Escape' || event.defaultPrevented) return;
+    event.preventDefault();
+    dockComposerRequestClose?.();
+}
+
+function getDockComposerHost() {
+    const nav = document.getElementById('left-nav');
+    if (!nav) return null;
+    let host = nav.querySelector(':scope > .modern-dock-composer');
+    if (!host) {
+        host = document.createElement('div');
+        host.className = 'modern-dock-composer';
+        host.innerHTML =
+            '<div class="modern-dock-composer-grab" aria-hidden="true"><span></span></div>' +
+            '<div class="post-form-container-modal"></div>';
+        nav.appendChild(host);
+    }
+    return host;
+}
+
+export function openDockComposer(options = {}) {
+    const host = getDockComposerHost();
+    if (!host || dockComposerOpen) return;
+    if (DOM.postModal && !DOM.postModal.classList.contains('hidden')) closePostModal();
+
+    setReplyingTo(null);
+    setQuotingPost(null);
+    dockComposerRequestClose = typeof options.requestClose === 'function' ? options.requestClose : null;
+    dockComposerReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    dockComposerOpen = true;
+
+    const container = host.querySelector('.post-form-container-modal');
+    container.innerHTML = D.createPostFormHTML(true);
+    container.querySelector('#reply-info')?.classList.add('hidden');
+
+    const ensureMarkdownEditor = D.attachPostFormListeners(container, () => {
+        dockComposerRequestClose?.();
+    });
+    container.querySelector('.modal-close-btn')?.addEventListener('click', () => {
+        dockComposerRequestClose?.();
+    });
+
+    lockDockComposerScroll();
+    document.addEventListener('keydown', handleDockComposerKeydown);
+    D.updatePostToolsOverflow(container);
+    const editorReady = ensureMarkdownEditor ? ensureMarkdownEditor() : Promise.resolve();
+    void editorReady.catch(() => null).then(() => {
+        if (!dockComposerOpen) return;
+        const postEditor = container.querySelector('#post-content');
+        if (!postEditor) return;
+        D.autoResizeMarkdownEditor(postEditor);
+        postEditor.focus({ preventScroll: true });
+    });
+}
+
+export function closeDockComposer() {
+    if (!dockComposerOpen) return;
+    dockComposerOpen = false;
+    dockComposerRequestClose = null;
+    document.removeEventListener('keydown', handleDockComposerKeydown);
+    unlockDockComposerScroll();
+    const host = document.querySelector('#left-nav > .modern-dock-composer');
+    host?.querySelector('.post-form-container-modal')?.replaceChildren();
+    setReplyingTo(null);
+    setQuotingPost(null);
+    if (dockComposerReturnFocus?.isConnected) {
+        dockComposerReturnFocus.focus({ preventScroll: true });
+    }
+    dockComposerReturnFocus = null;
+}
+
 /* モーダル表示中は背面（タイムライン）をスクロールさせないためのロック。
    グレーアウト部分へのスワイプも含め、背面側へスクロールを伝播させない */
 let postModalScrollLock = null;
@@ -111,6 +208,8 @@ function renderQuotingPostPreview(container, quotingPost) {
 }
 
 export function openPostModal(replyTo = null, quotingPost = null) {
+    // 下部メニューのエディタが開いていれば閉じてから、モーダルを開く。
+    if (dockComposerOpen) dockComposerRequestClose?.();
     setReplyingTo(replyTo);
     setQuotingPost(quotingPost);
 

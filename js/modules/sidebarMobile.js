@@ -151,6 +151,8 @@ function setupMobileSidebarOverflow(overlay, signal, navigate) {
 export function openMobileSidebar() {
     if (!isMobileSidebarViewport()) return;
     if (mobileSidebarOpen || isMobileSidebarClosing) return;
+    // 下部メニューが投稿エディタになっているときは、ドックへ戻す。
+    document.dispatchEvent(new CustomEvent('nyaitter:close-dock-composer'));
 
     const overlay = document.createElement('div');
     overlay.id = 'mobile-sidebar-overlay';
