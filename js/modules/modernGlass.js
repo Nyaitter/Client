@@ -6,7 +6,7 @@
 const SELECTOR = '#left-nav, .modal-overlay .post-form, .mobile-sidebar-menu, .nui-modal, .modal-content';
 const SVG_NS = 'http://www.w3.org/2000/svg';
 // 変位の強さの既定値。面ごとに CSS の --modern-glass-scale で変える。
-const DEFAULT_SCALE = 16;
+const DEFAULT_SCALE = 18;
 
 let svg = null;
 let mutationObserver = null;
@@ -37,7 +37,7 @@ function buildMapDataUrl(width, height, radius) {
     const image = ctx.createImageData(w, h);
     const data = image.data;
     const r = Math.min(radius, width / 2, height / 2);
-    const band = Math.max(6, Math.min(20, 0.6 * r));
+    const band = Math.max(5, Math.min(14, 0.44 * r));
     const sx = w / width;
     const sy = h / height;
     const eps = 1;
@@ -50,9 +50,9 @@ function buildMapDataUrl(width, height, radius) {
             let dy = 0;
             if (d < 0 && d > -band) {
                 const t = (d + band) / band;
-                // 帯の両端で 0 になり、真ん中で一番曲がる。両端では
-                // 傾きも 0 にして、屈折の境目に線が出ないようにする。
-                const m = Math.sin(t * Math.PI) ** 2;
+                // 縁で一番曲がり、内側へ向かってなめらかに弱まる。
+                // 屈折の帯は細く、縁に寄せる。
+                const m = (1 - t) ** 1.7;
                 const gx =
                     roundedRectSdf(px + eps, py, width / 2, height / 2, width / 2, height / 2, r) -
                     roundedRectSdf(px - eps, py, width / 2, height / 2, width / 2, height / 2, r);
@@ -273,9 +273,10 @@ let liquidPointer = null;
 const LIQUID_TARGETS = '.nui-button, .nui-button-secondary, .nav-item-post';
 // ボタンの周りこの距離まで近づくと引き寄せられる。
 const LIQUID_RADIUS = 64;
-// 一番近いときの寄り幅と膨らみ。
-const LIQUID_MAX_PULL = 12;
-const LIQUID_MAX_SWELL = 0.06;
+// 一番近いときの寄り幅と膨らみ。隣のボタンに重ならない範囲に
+// とどめる。
+const LIQUID_MAX_PULL = 4.5;
+const LIQUID_MAX_SWELL = 0.025;
 // ボタンごとの引きの目標と現在値。目標へばねで寄せて、離すと戻る。
 const liquidPulls = new Map();
 

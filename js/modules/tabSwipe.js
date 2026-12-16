@@ -64,6 +64,9 @@ export function beginTabScroll(container, direction) {
     for (const node of oldPane.querySelectorAll('iframe, video, audio')) node.remove();
     const strip = document.createElement('div');
     strip.className = 'modern-tab-scroll-strip';
+    // 面の幅を実寸で固定する。親の幅から計算させると、囲みの余白や
+    // 端数で1画面分ずれ、滑らせた先に白い帯が残る。
+    strip.style.width = `${width * 2}px`;
     parent.insertBefore(strip, el);
     if (direction > 0) strip.append(oldPane, el);
     else strip.append(el, oldPane);
@@ -117,9 +120,16 @@ export function animateTabContentSwitch(container, direction, change) {
         endTabScroll(el, direction, handle);
         throw error;
     }
-    return Promise.resolve(result).finally(() => {
-        endTabScroll(el, direction, handle);
-    });
+    // 中身の入れ替えが終わっても、新しい面がまだ描かれていないことがある。
+    // 描かれる前に滑らせると、行き先が白いまま流れて見える。2フレーム
+    // 待ってから滑らせる。
+    return Promise.resolve(result)
+        .then(() => new Promise((resolve) => {
+            requestAnimationFrame(() => requestAnimationFrame(resolve));
+        }))
+        .finally(() => {
+            endTabScroll(el, direction, handle);
+        });
 }
 
 export function endTabScroll(container, direction, handle) {
@@ -138,6 +148,7 @@ export function endTabScroll(container, direction, handle) {
         if (tabScrollTokens.get(el) !== handle.token) return;
         const parent = strip.parentElement;
         if (parent) parent.insertBefore(el, strip);
+        strip.style.width = '';
         strip.remove();
         el.style.transition = '';
         el.style.transform = '';
