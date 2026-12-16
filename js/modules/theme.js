@@ -117,7 +117,12 @@ export function normalizeUiStyle(value) {
     return value === 'modern' ? 'modern' : 'nyax';
 }
 
-export function getUiStyle() {
+// 保存済みの設定があればそれを、無ければこの端末に残した値を使う。
+// 端末の値は、設定を読む前の初回描画に使う控え。
+export function getUiStyle(settingsValue) {
+    if (settingsValue !== undefined && settingsValue !== null) {
+        return normalizeUiStyle(settingsValue);
+    }
     try {
         return normalizeUiStyle(window.localStorage.getItem(UI_STYLE_KEY));
     } catch (_) {
@@ -154,7 +159,7 @@ export function applyInterfaceTheme(themePreference = null) {
     );
     document.body.classList.toggle('dark', isDark);
     document.body.classList.toggle('light', !isDark);
-    applyUiStyle();
+    applyUiStyle(getCurrentUser()?.settings?.ui_style);
     applyColorTheme(getCurrentUser()?.settings || {});
 }
 

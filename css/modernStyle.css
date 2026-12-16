@@ -305,16 +305,20 @@ html[data-ui-style="modern"] .modern-tab-scroll-strip > * {
     overflow: clip;
 }
 
-/* In the split settings layout, only the right pane moves when the
-   group changes. The screen itself stays still. */
+/* In the settings hierarchy only the right pane moves. Opening a row grows
+   the pane out of that row; going back pulls it back from the row of the
+   group left behind, so the two directions read differently. */
 html[data-ui-style="modern"] #settings-form.settings-detail-enter {
-    animation: modern-settings-detail 0.3s cubic-bezier(0.05, 0.7, 0.1, 1) both;
+    animation: modern-settings-detail 0.24s cubic-bezier(0.05, 0.7, 0.1, 1) both;
     will-change: transform, opacity;
 }
 
 @keyframes modern-settings-detail {
-    from { opacity: 0; transform: translateY(8px); }
-    to { opacity: 1; transform: translateY(0); }
+    from {
+        opacity: var(--settings-detail-from-opacity, 0.55);
+        transform: scale(var(--settings-detail-from-scale, 0.86));
+    }
+    to { opacity: 1; transform: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

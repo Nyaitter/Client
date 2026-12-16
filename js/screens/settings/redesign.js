@@ -3,7 +3,6 @@ import { t } from '../../modules/i18n.js';
 import { ICONS } from '../../icons.js';
 import { getNetworkUsage, subscribeNetworkUsage, resetNetworkUsage } from '../../modules/networkUsage.js';
 import { isDataSaverEnabled } from '../../modules/theme.js';
-import { playScreenZoom } from '../../screenManager.js';
 import '../../iconsExtra.js';
 
 function setSettingsMenuSection(section, open) {
@@ -182,10 +181,7 @@ export function bindSettingsDiscovery(root, selectGroup) {
     const results = root.querySelector('#settings-search-results');
     const navigate = (group, targetId = null, originRect = null) => {
         const from = getSettingsGroupFromHash();
-        selectGroup(group);
-        // 項目を開くときは、押した項目を起点にズームで入る。戻るときの
-        // ズームと同じ向きにする。
-        if (from !== group) playScreenZoom('settings-screen', originRect);
+        selectGroup(group, originRect);
         const targetHash = `#settings/${group}`;
         if (window.location.hash !== targetHash) {
             // トップと大分類からは履歴を積み、戻る操作でたどった階層へ戻れるようにする。

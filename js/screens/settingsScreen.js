@@ -58,6 +58,7 @@ import { renderDmKeyCode } from '../modules/dmKeyCode.js';
 import { router } from '../router.js';
 import {
     getSettingsGroupFromHash,
+    getSettingsCategoryOfGroup,
     normalizeDmInvitation,
     normalizeLargePostDisplay,
     normalizePostActionLayout,
@@ -392,6 +393,7 @@ export async function saveSettings(form, context = getActiveScreenContext()) {
         updateAccountData(updatedUser);
         applyInterfaceTheme(updatedUser.settings?.theme || 'light');
         applyColorTheme(updatedUser.settings || {});
+        applyUiStyle(updatedUser.settings?.ui_style);
         applyDataSaverRealtimePreference();
         applyDataSaverButtonState();
         refreshMarkdownContentEditors();
@@ -430,6 +432,50 @@ function reconcileRankDisplaySettings(form, settings, submitted, failed = false)
     form.dispatchEvent(new CustomEvent('settings-rank-display-save', {
         detail: { settings, submitted, failed },
     }));
+}
+
+// 表示中の設定の階層。次の表示が上へ戻るのか下へ進むのかを決める。
+let currentSettingsGroup = null;
+
+function parentSettingsGroup(group) {
+    if (!group || group === 'overview') return null;
+    return getSettingsCategoryOfGroup(group)?.key ?? 'overview';
+}
+
+// 階層を移るとき、右の表示だけを動かす。進むときは押した行から広がり、
+// 戻るときは戻る行へ引いて、向きが見て分かるようにする。
+function playSettingsDetailEnter(form, previousGroup, activeGroup, originRect = null) {
+    if (!form) return;
+    if (document.documentElement.dataset.uiStyle !== 'modern') return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const back = parentSettingsGroup(previousGroup) === activeGroup;
+    const row = back
+        ? document.querySelector(
+              `.settings-menu-row[data-settings-destination="${previousGroup}"]`,
+          )
+        : null;
+    const origin = (back ? row?.getBoundingClientRect() : originRect) ?? null;
+    const box = form.getBoundingClientRect();
+    if (origin && origin.width > 0 && box.width > 0 && box.height > 0) {
+        const x = ((origin.left + origin.width / 2 - box.left) / box.width) * 100;
+        const y = ((origin.top + origin.height / 2 - box.top) / box.height) * 100;
+        form.style.transformOrigin = `${x.toFixed(1)}% ${y.toFixed(1)}%`;
+    } else {
+        form.style.transformOrigin = '50% 40%';
+    }
+    form.style.setProperty('--settings-detail-from-scale', back ? '1.12' : '0.86');
+    form.style.setProperty('--settings-detail-from-opacity', back ? '0' : '0.55');
+    form.classList.remove('settings-detail-enter');
+    void form.offsetWidth;
+    form.classList.add('settings-detail-enter');
+    const clear = () => {
+        form.classList.remove('settings-detail-enter');
+        form.style.transformOrigin = '';
+        form.style.removeProperty('--settings-detail-from-scale');
+        form.style.removeProperty('--settings-detail-from-opacity');
+    };
+    form.addEventListener('animationend', clear, { once: true });
+    window.setTimeout(clear, 400);
 }
 
 export async function showSettingsScreen(
@@ -918,7 +964,9 @@ export async function showSettingsScreen(
         getCurrentUser().settings?.content_editor === 'textarea' ? 'textarea' : 'nyaitter';
     document.getElementById('setting-theme').value =
         getCurrentUser().settings?.theme || 'light';
-    document.getElementById('setting-ui-style').value = getUiStyle();
+    document.getElementById('setting-ui-style').value = getUiStyle(
+        getCurrentUser().settings?.ui_style,
+    );
     const languageSelect = document.getElementById('setting-language');
     if (languageSelect) {
         languageSelect.replaceChildren(
@@ -2825,10 +2873,12 @@ export async function showSettingsScreen(
         }
     }
 
-    const selectSettingsGroup = (group) => {
+    const selectSettingsGroup = (group, originRect = null) => {
         const resolved = group === 'connection' ? 'usage' : group;
         const isCategory = Boolean(SETTINGS_CATEGORY_DETAILS[resolved]);
         const activeGroup = (SETTINGS_GROUP_DETAILS[resolved] || isCategory) ? resolved : 'overview';
+        const previousGroup = currentSettingsGroup;
+        currentSettingsGroup = activeGroup;
         const details = SETTINGS_GROUP_DETAILS[activeGroup] || SETTINGS_CATEGORY_DETAILS[activeGroup];
         const title = document.getElementById('settings-group-title');
         if (title) {
@@ -2854,6 +2904,14 @@ export async function showSettingsScreen(
         document.querySelectorAll('.settings-group-panel').forEach((panel) => {
             panel.hidden = panel.dataset.settingsPanel !== activeGroup;
         });
+        if (previousGroup && previousGroup !== activeGroup) {
+            playSettingsDetailEnter(
+                document.getElementById('settings-form'),
+                previousGroup,
+                activeGroup,
+                originRect,
+            );
+        }
         if (activeGroup === 'home') {
             setupHomeTabsCustomizer();
         }
@@ -2917,24 +2975,9 @@ export async function showSettingsScreen(
     settingsScreenContext?.addCleanup(stopUsageUpdates);
     bindSettingsDiscovery(settingsRoot, selectSettingsGroup);
     initAdvancedThemeSettings(settingsRoot);
+    // 別の画面から入ったときは、前回の階層を引きずらない。
+    if (!wasSettingsActive) currentSettingsGroup = null;
     selectSettingsGroup(initialGroup);
-    // 項目の切替では画面は動かさず、右の表示だけが入る。
-    if (
-        wasSettingsActive &&
-        document.documentElement.dataset.uiStyle === 'modern' &&
-        window.matchMedia('(min-width: 609px)').matches &&
-        !window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    ) {
-        const form = document.getElementById('settings-form');
-        if (form) {
-            form.classList.remove('settings-detail-enter');
-            void form.offsetWidth;
-            form.classList.add('settings-detail-enter');
-            const clearDetailEnter = () => form.classList.remove('settings-detail-enter');
-            form.addEventListener('animationend', clearDetailEnter, { once: true });
-            window.setTimeout(clearDetailEnter, 400);
-        }
-    }
 
     // Profile icons & header
     const iconInput = document.getElementById('setting-icon-input');
