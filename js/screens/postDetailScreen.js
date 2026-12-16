@@ -128,8 +128,12 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
 
     try {
         // 引用数の取得はスレッド取得と並行して始め、ヘッダー判定までに間に合わせる。
-        const activitySummaryPromise = globalThis.NyaitterClientInstance.posts.getActivity(normalizedPostId)
-            .catch(() => null);
+        // サマリーが手元にあれば取得せずに使う。
+        const activitySummaryCacheKey = `${getPostActivityCacheKey(normalizedPostId)}_summary`;
+        const cachedActivitySummary = forceRefresh ? null : getScreenDataCache(activitySummaryCacheKey);
+        const activitySummaryPromise = cachedActivitySummary
+            ? Promise.resolve(cachedActivitySummary)
+            : globalThis.NyaitterClientInstance.posts.getActivity(normalizedPostId).catch(() => null);
 
         let threadPayload = forceRefresh ? null : getScreenDataCache(postDetailCacheKey);
         let threadError = null;
@@ -345,7 +349,6 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             updateTabBarVisibility();
         };
         updateTabBarVisibility();
-        const activitySummaryCacheKey = `${getPostActivityCacheKey(normalizedPostId)}_summary`;
         const applyActivitySummary = (summary) => {
             const quotes = Number(summary?.counts?.quotes);
             if (!Number.isFinite(quotes)) return;
