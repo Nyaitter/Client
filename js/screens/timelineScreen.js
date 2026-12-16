@@ -44,6 +44,7 @@ import {
 import { getSavedHomeTabs } from './settings/homeTabs.js';
 import { renderHeader, renderTabs } from './timeline/view.js';
 import { getActiveScreenContext, showScreenCompat } from '../screenManager.js';
+import { getJoinedGroups } from '../modules/joinedGroups.js';
 
 export const LAST_TIMELINE_TAB_KEY = 'nyaitter_last_timeline_tab';
 
@@ -298,10 +299,7 @@ export async function showMainScreen(showScreenFn) {
             // 描画し、一覧は後から取得してタブを描き直す。
             if (getLastTimelineTab().startsWith('group:')) {
                 try {
-                    const data = await globalThis.NyaitterClientInstance.groups.listMine(
-                        { limit: 200 },
-                        { signal: screenSignal },
-                    );
+                    const data = await getJoinedGroups();
                     joinedGroups = Array.isArray(data?.groups) ? data.groups : [];
                     homeTabLimit = Math.max(0, Number(data?.home_tab_limit) || 0);
                 } catch (_) {}
@@ -310,10 +308,7 @@ export async function showMainScreen(showScreenFn) {
                 renderTabs(tabsContainer, savedTabs, { joinedGroups, homeTabLimit });
                 void (async () => {
                     try {
-                        const data = await globalThis.NyaitterClientInstance.groups.listMine(
-                            { limit: 200 },
-                            { signal: screenSignal },
-                        );
+                        const data = await getJoinedGroups();
                         if (screenSignal?.aborted || !tabsContainer.isConnected) return;
                         joinedGroups = Array.isArray(data?.groups) ? data.groups : [];
                         homeTabLimit = Math.max(0, Number(data?.home_tab_limit) || 0);

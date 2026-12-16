@@ -4,6 +4,7 @@ import {
     getCurrentUser,
     getCurrentTimelineTab,
     getPublicProfileCache,
+    getPublicProfileCacheKey,
     getRealtimeChannel,
 } from '../state.js';
 import { resolveRoute } from '../routeTable.js';
@@ -422,6 +423,9 @@ export function indexCachedUserHandle(cachedUser, previousHandleId) {
     if (handle) handleIdIndex.set(handle, cachedUser.id);
 }
 
+// 閲覧者ごとに違うプロフィール項目。共有のユーザー索引へは入れない。
+const VIEWER_DEPENDENT_USER_FIELDS = ['follows_viewer', 'is_muted', 'relationship', 'visibility'];
+
 export function cacheUser(user) {
     const userId = Number(user?.id);
     if (!Number.isInteger(userId) || userId < 0) return null;
@@ -441,6 +445,9 @@ export function cacheUser(user) {
             ? user.post_group_badges
             : existing.post_group_badges,
     };
+    // 閲覧者ごとに違う項目は共有のユーザー索引へ入れない。別アカウントの
+    // 視点の値が残ると、切替後に誤表示になる。
+    for (const field of VIEWER_DEPENDENT_USER_FIELDS) delete cachedUser[field];
     cache.set(userId, cachedUser);
     cache.delete(String(userId));
     indexCachedUserHandle(cachedUser, existing.handle_id);
@@ -753,7 +760,7 @@ export function invalidateScreenCachesForRoute(hash) {
         if (Number.isInteger(userId) && userId >= 0) {
             invalidateUserProfilePageCaches(userId);
             deleteMatching(userPageCaches, `:profile-users:${userId}:`);
-            getPublicProfileCache().delete(userId);
+            getPublicProfileCache().delete(getPublicProfileCacheKey(userId));
         }
     } else if (normalizedHash === '#dm') {
         invalidateDmConversationCaches();
