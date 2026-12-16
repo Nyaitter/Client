@@ -17,7 +17,7 @@ import {
     getUserDisplayId,
     matchesMedia,
 } from '../utils/helpers.js';
-import { getAppScale, syncNavIndicator } from './sidebar.js';
+import { fixedPanelOrigin, getAppScale, syncNavIndicator } from './sidebar.js';
 import '../iconsExtra.js';
 
 function getSafeWidgetUrl(value) {
@@ -282,10 +282,15 @@ export function setupSidebarOverflowMenu() {
         panel.style.width = `${panelWidth}px`;
         panel.style.maxHeight = `${Math.max(0, window.innerHeight - edgeMargin * 2)}px`;
 
-        // rect / innerWidth は視覚座標、offsetHeight / offsetWidth は layout 座標。
-        // 判定は視覚座標に揃え、style.top/left へ入れるときに scale で割り戻す。
-        const panelHeight = panel.offsetHeight * scale;
-        const panelWidthAfterLayout = panel.offsetWidth * scale;
+        // rect / innerWidth は視覚座標。判定は視覚座標に揃える。
+        // ガラスのナビ内では position:fixed の基準がナビになるため、
+        // style.top/left へ入れるときはナビの位置を差し引いてから scale で割り戻す。
+        const panelRect = panel.getBoundingClientRect();
+        const panelHeight = panelRect.height;
+        const panelWidthAfterLayout = panelRect.width;
+        const origin = fixedPanelOrigin(panel);
+        const originTop = origin ? origin.top : 0;
+        const originLeft = origin ? origin.left : 0;
         let top = toggleRect.bottom + gap;
         if (top + panelHeight > window.innerHeight - edgeMargin) {
             top = toggleRect.top - panelHeight - gap;
@@ -301,8 +306,8 @@ export function setupSidebarOverflowMenu() {
                 window.innerWidth - panelWidthAfterLayout - edgeMargin,
             ),
         );
-        panel.style.top = `${top / scale}px`;
-        panel.style.left = `${left / scale}px`;
+        panel.style.top = `${(top - originTop) / scale}px`;
+        panel.style.left = `${(left - originLeft) / scale}px`;
     };
 
     const toggleOverflow = () => {

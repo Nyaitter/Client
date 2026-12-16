@@ -4,6 +4,7 @@ import { t } from './i18n.js';
 import { openPostModal } from './posts.js';
 import { openAccountSwitcherModal } from './auth.js';
 import {
+    fixedPanelOrigin,
     getAppScale,
     isMobileSidebarViewport,
     syncNavIndicator,
@@ -94,10 +95,15 @@ function setupMobileSidebarOverflow(overlay, signal) {
         panel.style.width = `${panelWidth}px`;
         panel.style.maxHeight = `${Math.max(0, window.innerHeight - edgeMargin * 2)}px`;
 
-        // rect / innerWidth は視覚座標、offsetHeight / offsetWidth は layout 座標。
-        // 判定は視覚座標に揃え、style.top/left へ入れるときに scale で割り戻す。
-        const panelHeight = panel.offsetHeight * scale;
-        const panelWidthAfterLayout = panel.offsetWidth * scale;
+        // rect / innerWidth は視覚座標。判定は視覚座標に揃える。
+        // ガラスのメニュー内では position:fixed の基準がメニューになるため、
+        // style.top/left へ入れるときはメニューの位置を差し引いてから scale で割り戻す。
+        const panelRect = panel.getBoundingClientRect();
+        const panelHeight = panelRect.height;
+        const panelWidthAfterLayout = panelRect.width;
+        const origin = fixedPanelOrigin(panel);
+        const originTop = origin ? origin.top : 0;
+        const originLeft = origin ? origin.left : 0;
         let top = toggleRect.bottom + gap;
         if (top + panelHeight > window.innerHeight - edgeMargin) {
             top = toggleRect.top - panelHeight - gap;
@@ -107,8 +113,8 @@ function setupMobileSidebarOverflow(overlay, signal) {
             edgeMargin,
             Math.min(toggleRect.left, window.innerWidth - panelWidthAfterLayout - edgeMargin),
         );
-        panel.style.top = `${top / scale}px`;
-        panel.style.left = `${left / scale}px`;
+        panel.style.top = `${(top - originTop) / scale}px`;
+        panel.style.left = `${(left - originLeft) / scale}px`;
     };
     const toggleOverflow = () => {
         const isOpen = overflow.classList.toggle('is-open');
@@ -134,6 +140,8 @@ function setupMobileSidebarOverflow(overlay, signal) {
             panel.prepend(flexLinks[visibleCount]);
         }
         if (!pinnedLinks.length && visibleCount === flexLinks.length) overflow.remove();
+        // 項目の移動で Active の位置が変わるため、ピルを合わせ直す
+        syncNavIndicator(menu);
     };
     const scheduleOverflow = () => {
         if (scheduled) return;
