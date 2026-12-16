@@ -100,6 +100,7 @@ const REALTIME_METRIC_BUTTON_CLASSES = {
     repost_count: 'repost-button',
     like_count: 'like-button',
     star_count: 'star-button',
+    impression_count: 'impression-button',
 };
 
 const pendingMetricPatches = new WeakMap();
@@ -147,7 +148,11 @@ export function applyRealtimePostMetrics(event) {
     for (const key of Object.keys(REALTIME_METRIC_BUTTON_CLASSES)) {
         if (event[key] === undefined) continue;
         const value = Number(event[key]);
-        if (Number.isFinite(value)) patch[key] = Math.max(0, Math.trunc(value));
+        if (!Number.isFinite(value)) continue;
+        // インプレッションは平均値のため、描画と同じ丸めにする。
+        patch[key] = key === 'impression_count'
+            ? Math.round(Math.max(0, value))
+            : Math.max(0, Math.trunc(value));
     }
     if (Object.keys(patch).length === 0) return;
 

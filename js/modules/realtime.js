@@ -56,6 +56,13 @@ function loadPostDetailScreenModule() {
     }
     return postDetailScreenModulePromise;
 }
+let postActivityScreenModulePromise = null;
+function loadPostActivityScreenModule() {
+    if (!postActivityScreenModulePromise) {
+        postActivityScreenModulePromise = import('../screens/postActivityScreen.js');
+    }
+    return postActivityScreenModulePromise;
+}
 // 切断を挟んだ再接続かどうか。明示的な停止では復帰扱いにしない。
 let realtimeInterrupted = false;
 let presenceActivityDirty = false;
@@ -164,13 +171,28 @@ onRealtimeTimelineStreamChange((previous, next) => {
 });
 
 const visiblePostIds = new Set();
+const pinnedPostIds = new Set();
 let postVisibilityObserver = null;
 let postDomObserver = null;
 let postSubscriptionTimer = null;
 
 function sendPostSubscriptions() {
     if (!getCurrentUser()) return;
-    sendRealtimeJson({ type: 'posts:subscribe', post_ids: [...visiblePostIds].slice(0, 300) });
+    sendRealtimeJson({ type: 'posts:subscribe', post_ids: [...visiblePostIds, ...pinnedPostIds].slice(0, 300) });
+}
+
+// 画面にポスト要素が無くても購読を保つ。画面を閉じたら外すこと。
+export function pinPostSubscription(postId) {
+    const id = Number(postId);
+    if (!Number.isInteger(id) || id <= 0 || pinnedPostIds.has(id)) return;
+    pinnedPostIds.add(id);
+    schedulePostSubscriptionUpdate();
+}
+
+export function unpinPostSubscription(postId) {
+    const id = Number(postId);
+    if (!Number.isInteger(id) || id <= 0) return;
+    if (pinnedPostIds.delete(id)) schedulePostSubscriptionUpdate();
 }
 
 function schedulePostSubscriptionUpdate() {
@@ -466,6 +488,9 @@ export function handleRealtimeEvent(event) {
     if (event.type === 'post_metrics') {
         void loadPostsModule()
             .then((module) => module.applyRealtimePostMetrics?.(event))
+            .catch(() => {});
+        void loadPostActivityScreenModule()
+            .then((module) => module.applyRealtimePostMetricsToActivity?.(event))
             .catch(() => {});
         return;
     }
