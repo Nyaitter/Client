@@ -3,12 +3,13 @@
 // backdrop-filter に url() が使えないブラウザでは何もしない。
 // その場合は CSS のぼかしだけの足場が残る。
 
-const SELECTOR = '#left-nav, .modal-overlay .post-form, .mobile-sidebar-menu, .nui-modal, .modal-content';
+const SELECTOR = '#page-header, #left-nav, .modal-overlay .post-form, .mobile-sidebar-menu, .timeline-tabs-sticky-container, #profile-tabs, #profile-sub-tabs-container, .settings-group-list, .group-ui-page-heading, #nav-menu-top > .nav-item-post';
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 let svg = null;
 let mutationObserver = null;
 let resizeObserver = null;
+let profileObserver = null;
 let pending = null;
 let enabled = false;
 let counter = 0;
@@ -93,9 +94,10 @@ function readRadius(element) {
 
 function attach(element) {
     if (element.dataset.modernGlass) return;
-    // ガラスの内側のガラスは付けない。外側の屈折だけで見る。
-    // 付け直しの順番で内側が先に付いていたら、ここで外す。
-    if (element.parentElement?.closest('[data-modern-glass]')) return;
+    if (element.id === 'page-header' && !profileHeaderGlassReady()) {
+        pending?.add(element);
+        return;
+    }
     const rect = element.getBoundingClientRect();
     if (rect.width < 8 || rect.height < 8) {
         pending?.add(element);
@@ -134,9 +136,6 @@ function attach(element) {
     element.style.backdropFilter =
         `url(#${id}) blur(2px) saturate(150%)`;
     element.style.webkitBackdropFilter = element.style.backdropFilter;
-    for (const child of element.querySelectorAll('[data-modern-glass]')) {
-        detach(child);
-    }
     resizeObserver?.observe(element);
 }
 
@@ -155,6 +154,26 @@ function detach(element) {
 function scan(root = document) {
     for (const element of root.querySelectorAll(SELECTOR)) attach(element);
     if (root instanceof Element && root.matches?.(SELECTOR)) attach(root);
+}
+
+// プロフィールのヘッダーは、ヘッダーになってから屈折を付ける。
+// 上の段階では CSS のぼかしだけが reveal に従って付く。
+function profileHeaderGlassReady() {
+    if (document.body.dataset.activeScreen !== 'profile-screen') return true;
+    const reveal = Number.parseFloat(
+        document.documentElement.style.getPropertyValue('--profile-header-reveal'),
+    );
+    return Number.isFinite(reveal) && reveal >= 1;
+}
+
+function syncProfileHeaderGlass() {
+    const header = document.getElementById('page-header');
+    if (!header) return;
+    if (profileHeaderGlassReady()) {
+        if (!header.dataset.modernGlass) attach(header);
+    } else if (header.dataset.modernGlass) {
+        detach(header);
+    }
 }
 
 function onResize(entries) {
@@ -207,6 +226,8 @@ export function setModernGlassEnabled(on) {
     if (!on) {
         mutationObserver?.disconnect();
         mutationObserver = null;
+        profileObserver?.disconnect();
+        profileObserver = null;
         resizeObserver?.disconnect();
         resizeObserver = null;
         pending?.clear();
@@ -222,6 +243,16 @@ export function setModernGlassEnabled(on) {
     pending = new Set();
     resizeObserver = new ResizeObserver(onResize);
     scan();
+    profileObserver = new MutationObserver(() => syncProfileHeaderGlass());
+    profileObserver.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ['style'],
+    });
+    profileObserver.observe(document.body, {
+        attributes: true,
+        attributeFilter: ['data-active-screen'],
+    });
+    syncProfileHeaderGlass();
     mutationObserver = new MutationObserver((records) => {
         for (const record of records) {
             for (const node of record.addedNodes) {
@@ -246,9 +277,9 @@ function updateLiquidButtons() {
     liquidButtonsFrame = null;
     const pointer = liquidButtonsPointer;
     if (!pointer) return;
-    const RADIUS = 200;
-    const MAX_PULL = 10;
-    for (const button of document.querySelectorAll('.nui-button, .nui-button-secondary, .nav-item-post')) {
+    const RADIUS = 120;
+    const MAX_PULL = 5;
+    for (const button of document.querySelectorAll('.nui-button')) {
         if (button.disabled || button.offsetParent === null) {
             button.style.removeProperty('--liquid-x');
             button.style.removeProperty('--liquid-y');
@@ -296,7 +327,7 @@ export function setLiquidButtonsEnabled(on) {
             liquidButtonsFrame = null;
         }
         liquidButtonsPointer = null;
-        for (const button of document.querySelectorAll('.nui-button, .nui-button-secondary, .nav-item-post')) {
+        for (const button of document.querySelectorAll('.nui-button')) {
             button.style.removeProperty('--liquid-x');
             button.style.removeProperty('--liquid-y');
             button.style.removeProperty('--liquid-pull-x');
