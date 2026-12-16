@@ -24,6 +24,7 @@
         'css/misc.css',
         'css/adaptive.css',
         'css/rankAvatar.css',
+        'css/modernStyle.css',
     ];
 
     const RELOAD_GUARD_KEY = 'nyaitter-client-boot-reloaded';
@@ -151,6 +152,15 @@
     }
 
     function loadAppStylesheets() {
+        try {
+            document.documentElement.dataset.uiStyle =
+                window.localStorage.getItem('nyaitter-ui-style') === 'modern' ? 'modern' : 'nyax';
+            document.documentElement.dataset.accentText =
+                window.localStorage.getItem('nyaitter-modern-accent-text') === 'legacy' ? 'legacy' : 'gemini';
+        } catch (_) {
+            document.documentElement.dataset.uiStyle = 'nyax';
+            document.documentElement.dataset.accentText = 'gemini';
+        }
         for (const path of APP_STYLESHEETS) {
             const link = document.createElement('link');
             link.rel = 'stylesheet';

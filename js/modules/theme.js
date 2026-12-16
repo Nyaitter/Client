@@ -109,6 +109,53 @@ export function applyColorTheme(settings = {}) {
     return { colorTheme, palette };
 }
 
+export const UI_STYLE_KEY = 'nyaitter-ui-style';
+
+export function normalizeUiStyle(value) {
+    return value === 'modern' ? 'modern' : 'nyax';
+}
+
+export function getUiStyle() {
+    try {
+        return normalizeUiStyle(window.localStorage.getItem(UI_STYLE_KEY));
+    } catch (_) {
+        return 'nyax';
+    }
+}
+
+export function applyUiStyle(style = getUiStyle()) {
+    const normalized = normalizeUiStyle(style);
+    try {
+        window.localStorage.setItem(UI_STYLE_KEY, normalized);
+    } catch (_) {}
+    document.documentElement.dataset.uiStyle = normalized;
+    applyModernAccentText();
+    return normalized;
+}
+
+export const MODERN_ACCENT_TEXT_KEY = 'nyaitter-modern-accent-text';
+
+export function normalizeModernAccentText(value) {
+    return value === 'legacy' ? 'legacy' : 'gemini';
+}
+
+export function getModernAccentText() {
+    try {
+        return normalizeModernAccentText(window.localStorage.getItem(MODERN_ACCENT_TEXT_KEY));
+    } catch (_) {
+        return 'gemini';
+    }
+}
+
+export function applyModernAccentText(value = getModernAccentText()) {
+    const normalized = normalizeModernAccentText(value);
+    try {
+        window.localStorage.setItem(MODERN_ACCENT_TEXT_KEY, normalized);
+    } catch (_) {}
+    document.documentElement.dataset.accentText = normalized;
+    return normalized;
+}
+
 export function applyInterfaceTheme(themePreference = null) {
     const preference = themePreference || getCurrentUser()?.settings?.theme || 'auto';
     const darkThemeMq = window.matchMedia('(prefers-color-scheme: dark)');
@@ -126,6 +173,7 @@ export function applyInterfaceTheme(themePreference = null) {
     );
     document.body.classList.toggle('dark', isDark);
     document.body.classList.toggle('light', !isDark);
+    applyUiStyle();
     applyColorTheme(getCurrentUser()?.settings || {});
 }
 
