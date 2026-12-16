@@ -243,7 +243,10 @@ if (typeof window !== 'undefined') {
 
 // 押した投稿の画面上の枠。詳細へズームするときの起点にする。
 // 戻るときも同じ起点へ縮む。投稿以外からの詳細表示では空のまま。
+// 詳細の上にさらに詳細を開いたときは、前の段の起点を積んでおき、
+// 戻るたびに一つずつ戻す。
 let zoomOrigin = null;
+const zoomOriginStack = [];
 
 export function setZoomOrigin(rect) {
     if (!rect || !(rect.width > 0 && rect.height > 0)) {
@@ -376,8 +379,11 @@ export function activateScreen(screenId, { restart = false, transition = 'peer' 
 
     // forward は残していない。詳細への潜り込みは zoom にする。
     let kind = transition === 'forward' ? 'zoom' : transition;
-    if (kind === 'zoom-out' || (kind === 'back' && zoomOrigin)) kind = 'zoom-out';
-    if (kind === 'peer') zoomOrigin = null;
+    if (kind === 'zoom-out' || (kind === 'back' && (zoomOrigin || zoomOriginStack.length > 0))) kind = 'zoom-out';
+    if (kind === 'peer') {
+        zoomOrigin = null;
+        zoomOriginStack.length = 0;
+    }
     // 並列の行き先と履歴の戻りは、左右のスクロールにする。両画面が
     // 見える押し出しで、入る画面と出る画面が同じ向きに同じ速さで
     // 流れる。スライドやフェードは使わない。並び順が分からない
@@ -412,6 +418,11 @@ export function activateScreen(screenId, { restart = false, transition = 'peer' 
         outgoing !== incoming &&
         isModernStyle() &&
         !prefersReducedMotion();
+
+    // 潜り込みで画面を進めるたびに、その段へ入る起点を積む。
+    if (changed && kind === 'zoom') {
+        zoomOriginStack.push(zoomOrigin ? { ...zoomOrigin } : null);
+    }
 
     document.querySelectorAll('.screen').forEach((screen) => {
         if ((push || zoomOutLeaving) && screen === outgoing) return;
@@ -468,10 +479,12 @@ export function activateScreen(screenId, { restart = false, transition = 'peer' 
             if (zoomOutLeaving) {
                 // 戻るときは、詳細の画面が元のポストの枠へ縮む。動きは
                 // 出る画面だけが持ち、入る一覧はそのまま現れる。
+                // 入る一覧を表示すると出る画面の位置がずれるので、先に
+                // 画面から外してから起点を測る。
                 document.body.classList.add('modern-zoom-leaving');
                 outgoing.classList.remove(...SCREEN_ENTER_CLASSES);
-                applyZoomOrigin(outgoing, 'zoom', outgoingRect);
                 outgoing.classList.add('screen-leaving-zoom');
+                applyZoomOrigin(outgoing, 'zoom', outgoingRect);
                 const contentArea = document.getElementById('content-area');
                 if (contentArea) {
                     const areaRect = contentArea.getBoundingClientRect();
@@ -479,10 +492,14 @@ export function activateScreen(screenId, { restart = false, transition = 'peer' 
                     outgoing.style.top = `${Math.max(0, nextRect.top - areaRect.top)}px`;
                 }
                 onScreenAnimationEnd(outgoing, clearZoomLeaving);
-                zoomOrigin = null;
+                zoomOriginStack.pop();
+                zoomOrigin = zoomOriginStack.length ? zoomOriginStack[zoomOriginStack.length - 1] : null;
             } else if (kind === 'zoom' || kind === 'zoom-out') {
                 applyZoomOrigin(next, kind, outgoingRect);
-                if (kind === 'zoom-out') zoomOrigin = null;
+                if (kind === 'zoom-out') {
+                    zoomOriginStack.pop();
+                    zoomOrigin = zoomOriginStack.length ? zoomOriginStack[zoomOriginStack.length - 1] : null;
+                }
             }
             // 移動先が一度描かれてから動かす。同じタスクのうちに動かすと、
             // まだ中身の無い層がそのまま滑り、着いてから中身が出る。
@@ -511,7 +528,8 @@ export function activateScreen(screenId, { restart = false, transition = 'peer' 
                 void next.offsetWidth;
                 // 設定の項目の切替は画面の動きなし。右の表示だけが切り替わる。
                 // 詳細から戻るときは、入る一覧に動きを付けない。縮むのは出る詳細だけ。
-                if (kind !== 'settings-group' && !zoomOutLeaving) {
+                // 起動直後の最初の画面は、出る画面がないので動きを付けない。
+                if (kind !== 'settings-group' && !zoomOutLeaving && outgoing) {
                     next.classList.add('screen-enter', enterClass);
                     onScreenAnimationEnd(next, clearEnter);
                 }

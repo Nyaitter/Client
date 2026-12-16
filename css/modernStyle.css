@@ -305,6 +305,8 @@ html[data-ui-style="modern"] .tab-swipe-right {
 html[data-ui-style="modern"] .modern-tab-scroll-strip {
     display: flex;
     width: 200%;
+    flex-shrink: 0;
+    max-width: none;
     background: var(--nui-bg);
     will-change: transform;
 }

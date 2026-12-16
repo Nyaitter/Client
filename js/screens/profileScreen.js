@@ -155,6 +155,17 @@ function updateProfileScrollProgress() {
         root.style.setProperty('--profile-header-reveal', '1');
         return;
     }
+    // 先頭では名前もアイコンも元の位置のまま。スクロールし始めてから
+    // ヘッダーへ移し、先頭へ戻ったら元に戻す。
+    if ((window.scrollY || 0) <= 2) {
+        if (profileMorph) {
+            restoreProfileIdentity();
+            document.body.classList.remove('profile-morph-active');
+        }
+        root.style.setProperty('--profile-collapse', '0');
+        root.style.setProperty('--profile-header-reveal', '1');
+        return;
+    }
     if (!profileMorph) {
         const avatar = card.querySelector('.user-icon-large');
         const identity = card.querySelector('.profile-identity');

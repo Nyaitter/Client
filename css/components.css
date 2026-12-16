@@ -868,11 +868,11 @@ body:has(> .modal-overlay:not(.hidden), > #app-root > .modal-overlay:not(.hidden
     left: 0;
     width: 100%;
     height: 100%;
-    background: var(--loading-color);
+    background: var(--main-bg-color, #fff);
     display: flex;
     justify-content: center;
     align-items: center;
-    z-index: 1000;
+    z-index: 99999;
 }
 
 .spinner {

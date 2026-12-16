@@ -239,9 +239,11 @@ export function setupGlobalEventListeners() {
         .then(({ setupTabSwipeNavigation }) => setupTabSwipeNavigation())
         .catch(() => {});
 
-    // ---- 「再試行」ボタン ----
-    DOM.retryConnectionBtn?.addEventListener('click', async () => {
-        DOM.connectionErrorOverlay?.classList.add('hidden');
+    // ---- 「再試行」ボタン（接続エラー画面は必要になった時だけ作る） ----
+    document.addEventListener('click', async (event) => {
+        if (!(event.target instanceof Element) || !event.target.closest('#retry-connection-btn')) return;
+        const { hideConnectionErrorOverlay } = await import('./appShell.js');
+        hideConnectionErrorOverlay();
         globalThis.__nyaitterStatusPromise = null;
         const { loadServerClientLimits } = await import('./app.js');
         if (!(await loadServerClientLimits())) return;

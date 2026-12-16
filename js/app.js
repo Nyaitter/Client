@@ -18,6 +18,7 @@ import { ensureNyarkDownReady } from './modules/nyarkdown.js';
 import { getCurrentUser } from './state.js';
 import { applyInterfaceTheme } from './modules/theme.js';
 import { loadServerClientLimits } from './utils/helpers.js';
+import { showConnectionErrorOverlay } from './appShell.js';
 
 export { loadServerClientLimits };
 
@@ -34,10 +35,6 @@ export function initApp() {
 
     // ── Global event listeners (delegated — attached only once) ─────────────
     setupGlobalEventListeners();
-
-    // ── Hide overlays that are shown during preload ──────────────────────────
-    DOM.freezeOverlay?.classList.add('hidden');
-    DOM.connectionErrorOverlay?.classList.add('hidden');
 
     // ── Service Worker registration (non-blocking) ───────────────────────────
     void import('./modules/pwa.js')
@@ -64,8 +61,7 @@ export function initApp() {
         } catch (err) {
             console.error('[startup] app initialization failed:', err);
             DOM.loadingOverlay?.classList.add('hidden');
-            DOM.freezeOverlay?.classList.add('hidden');
-            DOM.connectionErrorOverlay?.classList.remove('hidden');
+            showConnectionErrorOverlay();
         }
     })();
 }

@@ -46,8 +46,10 @@ function isPillHolding() {
 // アプリ側の関数は必要になったときだけ読み込む。ハーネスからは
 // 差し替えを渡して、同じ動きを単体で確かめられるようにする。
 const defaultHooks = () => ({
-    openComposer: (options) => import('./postModal.js').then((module) => module.openDockComposer(options)),
-    closeComposer: () => import('./postModal.js').then((module) => module.closeDockComposer()),
+    // 投稿フォームの部品は posts.js が読み込まれると登録される。
+    // postModal.js を直接呼ぶと、起動直後の初回だけで中身が空になる。
+    openComposer: (options) => import('./posts.js').then((module) => module.openDockComposer(options)),
+    closeComposer: () => import('./posts.js').then((module) => module.closeDockComposer()),
     openSidebar: () => import('./sidebarMobile.js').then((module) => module.openMobileSidebar()),
     closeSidebar: () => import('./sidebarMobile.js').then((module) => module.closeMobileSidebar()),
 });

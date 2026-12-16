@@ -47,12 +47,17 @@ export function beginTabScroll(container, direction) {
     ) {
         return null;
     }
-    const parent = el.parentElement;
-    const stale = parent.querySelector(':scope > .modern-tab-scroll-strip');
-    if (stale) {
-        if (stale.contains(el)) parent.insertBefore(el, stale);
-        stale.remove();
+    // 前の切替の帯が残っていることがある。中に入っている要素は外へ
+    // 戻してから、帯を片付ける。中に残したまま測ると幅が半分になり、
+    // 一覧が細い列のまま崩れる。
+    const enclosing = el.parentElement.closest('.modern-tab-scroll-strip');
+    if (enclosing) {
+        const outer = enclosing.parentElement;
+        if (outer) outer.insertBefore(el, enclosing);
+        enclosing.remove();
     }
+    const parent = el.parentElement;
+    parent.querySelectorAll(':scope > .modern-tab-scroll-strip').forEach((stale) => stale.remove());
     const width = el.offsetWidth;
     if (!(width > 0)) return null;
     const oldPane = el.cloneNode(true);
@@ -123,7 +128,18 @@ export function endTabScroll(container, direction, handle) {
     if (!el || !handle || handle.container !== el) return;
     const strip = handle.strip;
     if (!strip.isConnected) return;
+    // 要素を帯の外へ戻す。帯がまだ他の帯の中にあるときは、外側の
+    // 帯のさらに外へ出す。
+    const releaseElement = () => {
+        if (!strip.contains(el)) return;
+        let outer = strip;
+        while (outer.parentElement?.closest('.modern-tab-scroll-strip')) {
+            outer = outer.parentElement.closest('.modern-tab-scroll-strip');
+        }
+        outer.parentElement?.insertBefore(el, outer);
+    };
     if (tabScrollTokens.get(el) !== handle.token) {
+        releaseElement();
         strip.remove();
         return;
     }
@@ -131,13 +147,14 @@ export function endTabScroll(container, direction, handle) {
     strip.style.transition = 'transform 0.3s cubic-bezier(0.05, 0.7, 0.1, 1)';
     strip.style.transform = `translateX(${direction > 0 ? -width : 0}px)`;
     const clear = () => {
-        if (tabScrollTokens.get(el) !== handle.token) return;
-        const parent = strip.parentElement;
-        if (parent) parent.insertBefore(el, strip);
-        strip.style.width = '';
+        const current = tabScrollTokens.get(el) === handle.token;
+        releaseElement();
+        if (current) {
+            strip.style.width = '';
+            el.style.transition = '';
+            el.style.transform = '';
+        }
         strip.remove();
-        el.style.transition = '';
-        el.style.transform = '';
     };
     strip.addEventListener('transitionend', clear, { once: true });
     window.setTimeout(clear, 400);

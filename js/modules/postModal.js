@@ -66,38 +66,53 @@ function getDockComposerHost() {
 }
 
 export function openDockComposer(options = {}) {
-    const host = getDockComposerHost();
-    if (!host || dockComposerOpen) return;
+    const nav = document.getElementById('left-nav');
+    if (!nav || dockComposerOpen) return;
+    if (typeof D.createPostFormHTML !== 'function' || typeof D.attachPostFormListeners !== 'function') {
+        throw new Error('post composer dependencies are not ready');
+    }
     if (DOM.postModal && !DOM.postModal.classList.contains('hidden')) closePostModal();
+
+    const host = getDockComposerHost();
+    const container = host?.querySelector('.post-form-container-modal');
+    if (!container) return;
 
     setReplyingTo(null);
     setQuotingPost(null);
-    dockComposerRequestClose = typeof options.requestClose === 'function' ? options.requestClose : null;
-    dockComposerReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    dockComposerOpen = true;
-
-    const container = host.querySelector('.post-form-container-modal');
-    container.innerHTML = D.createPostFormHTML(true);
-    container.querySelector('#reply-info')?.classList.add('hidden');
-
-    const ensureMarkdownEditor = D.attachPostFormListeners(container, () => {
-        dockComposerRequestClose?.();
-    });
-    container.querySelector('.modal-close-btn')?.addEventListener('click', () => {
-        dockComposerRequestClose?.();
-    });
-
-    lockDockComposerScroll();
-    document.addEventListener('keydown', handleDockComposerKeydown);
-    D.updatePostToolsOverflow(container);
-    const editorReady = ensureMarkdownEditor ? ensureMarkdownEditor() : Promise.resolve();
-    void editorReady.catch(() => null).then(() => {
-        if (!dockComposerOpen) return;
-        const postEditor = container.querySelector('#post-content');
-        if (!postEditor) return;
-        D.autoResizeMarkdownEditor(postEditor);
-        postEditor.focus({ preventScroll: true });
-    });
+    try {
+        container.innerHTML = D.createPostFormHTML(true);
+        container.querySelector('#reply-info')?.classList.add('hidden');
+        const ensureMarkdownEditor = D.attachPostFormListeners(container, () => {
+            dockComposerRequestClose?.();
+        });
+        container.querySelector('.modal-close-btn')?.addEventListener('click', () => {
+            dockComposerRequestClose?.();
+        });
+        dockComposerRequestClose = typeof options.requestClose === 'function' ? options.requestClose : null;
+        dockComposerReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        dockComposerOpen = true;
+        lockDockComposerScroll();
+        document.addEventListener('keydown', handleDockComposerKeydown);
+        D.updatePostToolsOverflow(container);
+        const editorReady = ensureMarkdownEditor ? ensureMarkdownEditor() : Promise.resolve();
+        void editorReady.catch(() => null).then(() => {
+            if (!dockComposerOpen) return;
+            const postEditor = container.querySelector('#post-content');
+            if (!postEditor) return;
+            D.autoResizeMarkdownEditor(postEditor);
+            postEditor.focus({ preventScroll: true });
+        });
+    } catch (error) {
+        // 途中で失敗したときは、空のままの投稿欄を残さない。
+        dockComposerOpen = false;
+        dockComposerRequestClose = null;
+        dockComposerReturnFocus = null;
+        container.replaceChildren();
+        host.remove();
+        setReplyingTo(null);
+        setQuotingPost(null);
+        throw error;
+    }
 }
 
 export function closeDockComposer() {
@@ -108,6 +123,7 @@ export function closeDockComposer() {
     unlockDockComposerScroll();
     const host = document.querySelector('#left-nav > .modern-dock-composer');
     host?.querySelector('.post-form-container-modal')?.replaceChildren();
+    host?.remove();
     setReplyingTo(null);
     setQuotingPost(null);
     if (dockComposerReturnFocus?.isConnected) {

@@ -1508,6 +1508,20 @@ export function closePostModal() {
     postModalModule?.closePostModal();
 }
 
+// 下部メニューを広げて使う投稿エディタ。通常の投稿モーダルと同じ依存を
+// 先に読み込んでから開く。
+export function openDockComposer(options = {}) {
+    return loadPostModal().then((module) => module.openDockComposer(options));
+}
+
+export function closeDockComposer() {
+    if (postModalModule) {
+        postModalModule.closeDockComposer();
+        return Promise.resolve();
+    }
+    return Promise.resolve();
+}
+
 export function openRepostModal(post, triggerButton) {
     if (postModalModule) {
         postModalModule.openRepostModal(post, triggerButton);

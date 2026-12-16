@@ -6,7 +6,7 @@ import { applyInterfaceTheme } from './theme.js';
 import { router } from '../router.js';
 import { subscribeToChanges, unsubscribeFromChanges } from './realtimeClient.js';
 import { showLoading } from '../utils/helpers.js';
-import { ensureLoginShell } from '../appShell.js';
+import { ensureLoginShell, ensureFreezeOverlay, hideFreezeOverlay } from '../appShell.js';
 
 export const ACCOUNT_LIST_STORAGE_KEY = 'nyaitter_accounts';
 
@@ -205,10 +205,11 @@ export async function checkSession({
         setCurrentUser(userData);
         cacheUser(userData);
         if (userData.freeze) {
-            if (DOM.freezeReason) {
-                DOM.freezeReason.textContent = userData.freeze_reason || (typeof userData.freeze === 'string' ? userData.freeze : t('auth.freeze_reason_default'));
+            ensureFreezeOverlay();
+            const freezeReason = document.getElementById('freeze-reason');
+            if (freezeReason) {
+                freezeReason.textContent = userData.freeze_reason || (typeof userData.freeze === 'string' ? userData.freeze : t('auth.freeze_reason_default'));
             }
-            DOM.freezeOverlay?.classList.remove('hidden');
             try {
                 await setupFreezeAppealUi();
                 await refreshFreezeAppealStatus();
@@ -216,7 +217,7 @@ export async function checkSession({
             showLoading(false);
             return null;
         } else {
-            DOM.freezeOverlay?.classList.add('hidden');
+            hideFreezeOverlay();
         }
 
         DOM.loginBanner?.classList.add('hidden');
