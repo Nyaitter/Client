@@ -24,7 +24,7 @@ function roundedRectSdf(px, py, cx, cy, hx, hy, r) {
 }
 
 function buildMapDataUrl(width, height, radius) {
-    const maxSide = 480;
+    const maxSide = 320;
     const scale = Math.min(1, maxSide / Math.max(width, height));
     const w = Math.max(32, Math.round(width * scale));
     const h = Math.max(32, Math.round(height * scale));
@@ -34,7 +34,7 @@ function buildMapDataUrl(width, height, radius) {
     const ctx = canvas.getContext('2d');
     const image = ctx.createImageData(w, h);
     const data = image.data;
-    const r = Math.min(radius, width / 2, height / 2);
+    const r = Math.min(radius, w / 2, h / 2);
     const band = Math.max(6, Math.min(20, 0.6 * r));
     const sx = w / width;
     const sy = h / height;
@@ -48,9 +48,9 @@ function buildMapDataUrl(width, height, radius) {
             let dy = 0;
             if (d < 0 && d > -band) {
                 const t = (d + band) / band;
-                // 帯の両端で 0 になり、真ん中で一番曲がる。両端では
-                // 傾きも 0 にして、屈折の境目に線が出ないようにする。
-                const m = Math.sin(t * Math.PI) ** 2;
+                // 帯の両端で 0 になり、真ん中で一番曲がる。縁で急に
+                // 0 へ落ちると、屈折の境目が不自然に見える。
+                const m = Math.sin(t * Math.PI);
                 const gx =
                     roundedRectSdf(px + eps, py, width / 2, height / 2, width / 2, height / 2, r) -
                     roundedRectSdf(px - eps, py, width / 2, height / 2, width / 2, height / 2, r);
@@ -107,8 +107,6 @@ function attach(element) {
     const defs = ensureSvg().querySelector('defs');
     const filter = document.createElementNS(SVG_NS, 'filter');
     filter.setAttribute('id', id);
-    filter.setAttribute('filterUnits', 'userSpaceOnUse');
-    filter.setAttribute('primitiveUnits', 'userSpaceOnUse');
     filter.setAttribute('x', '0');
     filter.setAttribute('y', '0');
     filter.setAttribute('width', String(rect.width));

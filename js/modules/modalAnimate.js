@@ -10,84 +10,9 @@ let observer = null;
 let originRect = null;
 let originAt = 0;
 
-// 背景のぼかしを広げる層。開いているモーダルの数を数え、
-// 最後のモーダルが閉じたときにだけ片付ける。
-let blurLayer = null;
-let blurOpenCount = 0;
-let blurRemoveTimer = null;
-
 const overlayState = new WeakMap();
 const overlayOrigin = new WeakMap();
 const flipState = new WeakMap();
-
-function blurCoverRadius(cx, cy) {
-    return (
-        Math.hypot(
-            Math.max(cx, window.innerWidth - cx),
-            Math.max(cy, window.innerHeight - cy),
-        ) + 1
-    );
-}
-
-function ensureBlurLayer() {
-    if (blurLayer) return blurLayer;
-    blurLayer = document.createElement('div');
-    blurLayer.className = 'modern-blur-spread';
-    blurLayer.setAttribute('aria-hidden', 'true');
-    document.body.appendChild(blurLayer);
-    return blurLayer;
-}
-
-function spreadBlurOpen(origin) {
-    if (!origin) return;
-    const alreadyCovering = blurOpenCount > 0 && blurLayer;
-    blurOpenCount++;
-    if (alreadyCovering) return;
-    if (blurRemoveTimer !== null) {
-        window.clearTimeout(blurRemoveTimer);
-        blurRemoveTimer = null;
-    }
-    const layer = ensureBlurLayer();
-    const cx = origin.left + origin.width / 2;
-    const cy = origin.top + origin.height / 2;
-    const cover =
-        `circle(${blurCoverRadius(cx, cy).toFixed(1)}px at ` +
-        `${cx.toFixed(1)}px ${cy.toFixed(1)}px)`;
-    if (!layer.style.clipPath) {
-        layer.style.clipPath = `circle(0px at ${cx.toFixed(1)}px ${cy.toFixed(1)}px)`;
-        void layer.offsetWidth;
-    }
-    layer.style.clipPath = cover;
-}
-
-function spreadBlurClose(origin) {
-    if (blurOpenCount > 0) blurOpenCount--;
-    const layer = blurLayer;
-    if (!layer || blurOpenCount > 0) return;
-    if (origin) {
-        const cx = origin.left + origin.width / 2;
-        const cy = origin.top + origin.height / 2;
-        layer.style.clipPath = `circle(0px at ${cx.toFixed(1)}px ${cy.toFixed(1)}px)`;
-    }
-    if (blurRemoveTimer !== null) window.clearTimeout(blurRemoveTimer);
-    blurRemoveTimer = window.setTimeout(() => {
-        blurRemoveTimer = null;
-        if (blurOpenCount <= 0 && blurLayer) {
-            blurLayer.remove();
-            blurLayer = null;
-        }
-    }, ENTER_MS + 80);
-}
-
-function removeBlurLayer() {
-    if (blurRemoveTimer !== null) {
-        window.clearTimeout(blurRemoveTimer);
-        blurRemoveTimer = null;
-    }
-    blurLayer?.remove();
-    blurLayer = null;
-    blurOpenCount = 0;
-}
 
 function getAppScale() {
     if (typeof document === 'undefined') return 1;
@@ -235,7 +160,6 @@ function animateOpen(overlay) {
     state.opened = true;
     overlayState.set(overlay, state);
     overlay.classList.add('modal-animate-enter');
-    spreadBlurOpen(origin);
     const flip = flipRects(origin, target);
     runFlip(
         content,
@@ -249,7 +173,6 @@ function animateClose(overlay, finish) {
     const content = modalContentOf(overlay);
     const target = content.getBoundingClientRect();
     const origin = overlayOrigin.get(overlay) || takeOrigin() || centerOrigin(target);
-    spreadBlurClose(origin);
     if (!(target.width > 0 && target.height > 0)) {
         finish();
         return;
@@ -346,7 +269,6 @@ export function setModalAnimateEnabled(on) {
         observer = null;
         document.removeEventListener('pointerdown', onPointerDown, true);
         document.removeEventListener('keydown', onKeyDown, true);
-        removeBlurLayer();
         return;
     }
     if (prefersReducedMotion()) return;
