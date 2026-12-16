@@ -5,6 +5,8 @@
 
 const SELECTOR = '#left-nav, .modal-overlay .post-form, .mobile-sidebar-menu, .nui-modal, .modal-content';
 const SVG_NS = 'http://www.w3.org/2000/svg';
+// 変位の強さの既定値。面ごとに CSS の --modern-glass-scale で変える。
+const DEFAULT_SCALE = 16;
 
 let svg = null;
 let mutationObserver = null;
@@ -91,6 +93,15 @@ function readRadius(element) {
     return Number.isFinite(value) ? value : 0;
 }
 
+// 面ごとの屈折の強さ。縁の帯の幅は面の大きさで決まるので、同じ数値でも
+// 広い面では弱く、狭い面では強く見える。強い面は CSS 側で数値を上げる。
+function readScale(element) {
+    const raw = getComputedStyle(element).getPropertyValue('--modern-glass-scale').trim();
+    const value = Number.parseFloat(raw);
+    if (!Number.isFinite(value)) return DEFAULT_SCALE;
+    return Math.min(60, Math.max(0, value));
+}
+
 function attach(element) {
     if (element.dataset.modernGlass) return;
     // ガラスの内側のガラスは付けない。外側の屈折だけで見る。
@@ -125,7 +136,7 @@ function attach(element) {
     const displace = document.createElementNS(SVG_NS, 'feDisplacementMap');
     displace.setAttribute('in', 'SourceGraphic');
     displace.setAttribute('in2', 'map');
-    displace.setAttribute('scale', '16');
+    displace.setAttribute('scale', String(readScale(element)));
     displace.setAttribute('xChannelSelector', 'R');
     displace.setAttribute('yChannelSelector', 'G');
     filter.appendChild(image);
@@ -238,11 +249,21 @@ export function setModernGlassEnabled(on) {
 }
 
 // ボタンの液体効果：カーソルが近づくとボタンが引力で引っ張られた
-// ように寄り、色が背景色からボタンの色へ滑らかに移る。ホバーできる
+// ように寄る。塗りは平らなガラスなので、寄りだけを渡す。ホバーできる
 // ポインタのときだけ付ける。
 let liquidButtonsOn = false;
 let liquidButtonsFrame = null;
 let liquidButtonsPointer = null;
+
+const LIQUID_TARGETS = '.nui-button, .nui-button-secondary, .nav-item-post';
+
+function clearLiquidPull(button) {
+    button.style.removeProperty('--liquid-pull-x');
+    button.style.removeProperty('--liquid-pull-y');
+    // 以前の版が付けた、位置依存の塗りのための値も外しておく。
+    button.style.removeProperty('--liquid-x');
+    button.style.removeProperty('--liquid-y');
+}
 
 function updateLiquidButtons() {
     liquidButtonsFrame = null;
@@ -250,12 +271,9 @@ function updateLiquidButtons() {
     if (!pointer) return;
     const RADIUS = 200;
     const MAX_PULL = 10;
-    for (const button of document.querySelectorAll('.nui-button, .nui-button-secondary, .nav-item-post')) {
+    for (const button of document.querySelectorAll(LIQUID_TARGETS)) {
         if (button.disabled || button.offsetParent === null) {
-            button.style.removeProperty('--liquid-x');
-            button.style.removeProperty('--liquid-y');
-            button.style.removeProperty('--liquid-pull-x');
-            button.style.removeProperty('--liquid-pull-y');
+            clearLiquidPull(button);
             continue;
         }
         const rect = button.getBoundingClientRect();
@@ -266,15 +284,10 @@ function updateLiquidButtons() {
         const distance = Math.hypot(dx, dy);
         const near = Math.max(0, rect.width / 2 + RADIUS - distance);
         if (near <= 0) {
-            button.style.removeProperty('--liquid-x');
-            button.style.removeProperty('--liquid-y');
-            button.style.removeProperty('--liquid-pull-x');
-            button.style.removeProperty('--liquid-pull-y');
+            clearLiquidPull(button);
             continue;
         }
         const k = near / RADIUS;
-        button.style.setProperty('--liquid-x', `${((pointer.x - rect.left) / rect.width * 100).toFixed(1)}%`);
-        button.style.setProperty('--liquid-y', `${((pointer.y - rect.top) / rect.height * 100).toFixed(1)}%`);
         button.style.setProperty('--liquid-pull-x', `${(dx / (distance || 1) * MAX_PULL * k).toFixed(2)}px`);
         button.style.setProperty('--liquid-pull-y', `${(dy / (distance || 1) * MAX_PULL * k).toFixed(2)}px`);
     }
@@ -298,11 +311,8 @@ export function setLiquidButtonsEnabled(on) {
             liquidButtonsFrame = null;
         }
         liquidButtonsPointer = null;
-        for (const button of document.querySelectorAll('.nui-button, .nui-button-secondary, .nav-item-post')) {
-            button.style.removeProperty('--liquid-x');
-            button.style.removeProperty('--liquid-y');
-            button.style.removeProperty('--liquid-pull-x');
-            button.style.removeProperty('--liquid-pull-y');
+        for (const button of document.querySelectorAll(LIQUID_TARGETS)) {
+            clearLiquidPull(button);
         }
         return;
     }

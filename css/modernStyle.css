@@ -61,6 +61,9 @@ html[data-ui-style="modern"] .modal-content {
 
 html[data-ui-style="modern"] #left-nav {
     border-radius: var(--nui-radius-lg);
+    /* ドックは縁の帯が狭いので、屈折の強さを上げても形は崩れない。
+       均一に弱めると屈折が消えて見えるため、この面だけ強くする。 */
+    --modern-glass-scale: 30;
     /* 画面の押し出し中もドックの層を保ち、描画が落ちないようにする。 */
     will-change: transform;
 }
@@ -305,20 +308,16 @@ html[data-ui-style="modern"] .modern-tab-scroll-strip > * {
     overflow: clip;
 }
 
-/* In the settings hierarchy only the right pane moves. Opening a row grows
-   the pane out of that row; going back pulls it back from the row of the
-   group left behind, so the two directions read differently. */
+/* In the split settings layout, only the right pane moves when the
+   group changes. The screen itself stays still. */
 html[data-ui-style="modern"] #settings-form.settings-detail-enter {
-    animation: modern-settings-detail 0.24s cubic-bezier(0.05, 0.7, 0.1, 1) both;
+    animation: modern-settings-detail 0.3s cubic-bezier(0.05, 0.7, 0.1, 1) both;
     will-change: transform, opacity;
 }
 
 @keyframes modern-settings-detail {
-    from {
-        opacity: var(--settings-detail-from-opacity, 0.55);
-        transform: scale(var(--settings-detail-from-scale, 0.86));
-    }
-    to { opacity: 1; transform: none; }
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -431,11 +430,13 @@ html[data-ui-style="modern"] .modal-overlay.nui-modal-backdrop.modal-animate-lea
 }
 
 /* 背景のぼかしは、モーダルを開いた場所から円で広がって全体を覆い、
-   閉じるときはその場所へ円で縮んで戻る。円の中心と大きさは JS が渡す。 */
-html[data-ui-style="modern"] .modern-blur-spread {
-    position: fixed;
+   閉じるときはその場所へ円で縮んで戻る。円の中心と大きさは JS が渡す。
+   層はオーバーレイの子で、モーダルの面より先に描かれる。モーダルの
+   上に出て本体までぼけることがない。 */
+html[data-ui-style="modern"] .modal-overlay > .modern-blur-spread {
+    position: absolute;
     inset: 0;
-    z-index: 1000;
+    z-index: 0;
     pointer-events: none;
     -webkit-backdrop-filter: blur(12px) saturate(140%);
     backdrop-filter: blur(12px) saturate(140%);
@@ -570,17 +571,12 @@ html[data-ui-style="modern"] .group-post-tab-button:focus-visible {
     background-color: color-mix(in srgb, var(--nui-text) 6%, transparent);
 }
 
-/* サイドメニューのポストボタンは、アクセント色のガラスボタン。
-   色はカーソルのある場所に集まり、縁で透明へ溶ける。 */
+/* サイドメニューのポストボタンは、アクセント色の平らなガラス。
+   中心だけ濃いムラを作らず、面全体を同じ濃さで塗る。縁のリムと、
+   カーソルに寄る引き（--liquid-pull）で触った手応えを出す。 */
 html[data-ui-style="modern"] #nav-menu-top > .nav-item-post,
 html[data-ui-style="modern"] .mobile-sidebar-menu .nav-item-post {
-    background:
-        radial-gradient(
-            ellipse 70% 70% at var(--liquid-x, 50%) var(--liquid-y, 50%),
-            var(--nui-accent) 0%,
-            var(--nui-accent) 55%,
-            transparent 80%
-        );
+    background: color-mix(in srgb, var(--nui-accent) 88%, transparent);
     color: #fff;
     border-color: transparent;
     box-shadow:
@@ -588,18 +584,12 @@ html[data-ui-style="modern"] .mobile-sidebar-menu .nav-item-post {
         inset 0 -1px 0 var(--nui-rim-bottom);
     transform:
         translate(var(--liquid-pull-x, 0px), var(--liquid-pull-y, 0px));
-    transition: transform 0.25s ease-out, background 0.2s ease;
+    transition: transform 0.25s ease-out, background-color 0.2s ease;
 }
 
 html[data-ui-style="modern"] #nav-menu-top > .nav-item-post:hover:not(:disabled),
 html[data-ui-style="modern"] .mobile-sidebar-menu .nav-item-post:hover:not(:disabled) {
-    background:
-        radial-gradient(
-            ellipse 70% 70% at var(--liquid-x, 50%) var(--liquid-y, 50%),
-            var(--nui-accent-hover) 0%,
-            var(--nui-accent-hover) 55%,
-            transparent 80%
-        );
+    background: color-mix(in srgb, var(--nui-accent-hover) 90%, transparent);
 }
 
 html[data-ui-style="modern"] .group-ui-page-heading > .settings-primary-button {
@@ -614,26 +604,20 @@ html[data-ui-style="modern"] .nui-link {
     color: var(--nui-accent-text);
 }
 
-/* Primary buttons are liquid: the color pools where the cursor is
-   and melts to clear at the edge in every direction. The button leans
-   toward the cursor when it comes near. The cursor position and the
-   pull come from --liquid-x / --liquid-y / --liquid-pull-x /
-   --liquid-pull-y, which JS updates on pointer move. */
+/* Primary buttons are a flat accent glass: one even tint over the whole
+   face, a rim on the top and bottom edge, and a lean toward the cursor.
+   The button leans by --liquid-pull-x / --liquid-pull-y, which JS
+   updates on pointer move. No hotspot that follows the cursor: the
+   tint stays the same everywhere on the face. */
 html[data-ui-style="modern"] .nui-button {
     border-color: transparent;
-    background:
-        radial-gradient(
-            ellipse 70% 70% at var(--liquid-x, 50%) var(--liquid-y, 50%),
-            var(--nui-accent) 0%,
-            var(--nui-accent) 55%,
-            transparent 80%
-        );
+    background: color-mix(in srgb, var(--nui-accent) 86%, transparent);
     box-shadow:
         inset 0 1px 0 var(--nui-rim-top),
         inset 0 -1px 0 var(--nui-rim-bottom);
     transform:
         translate(var(--liquid-pull-x, 0px), var(--liquid-pull-y, 0px));
-    transition: transform 0.25s ease-out, background 0.2s ease;
+    transition: transform 0.25s ease-out, background-color 0.2s ease;
 }
 
 html[data-ui-style="modern"] .nui-button:active:not(:disabled) {
@@ -642,30 +626,22 @@ html[data-ui-style="modern"] .nui-button:active:not(:disabled) {
 }
 
 html[data-ui-style="modern"] .nui-button:hover:not(:disabled) {
-    background:
-        radial-gradient(
-            ellipse 70% 70% at var(--liquid-x, 50%) var(--liquid-y, 50%),
-            var(--nui-accent-hover) 0%,
-            var(--nui-accent-hover) 55%,
-            transparent 80%
-        );
+    background: color-mix(in srgb, var(--nui-accent-hover) 90%, transparent);
 }
 
 /* Secondary buttons are the same glass in the surface color. */
 html[data-ui-style="modern"] .nui-button-secondary {
-    background:
-        radial-gradient(
-            ellipse 70% 70% at var(--liquid-x, 50%) var(--liquid-y, 50%),
-            var(--nui-surface) 0%,
-            var(--nui-surface) 55%,
-            transparent 80%
-        );
+    background: color-mix(in srgb, var(--nui-surface) 90%, transparent);
     box-shadow:
         inset 0 1px 0 var(--nui-rim-top),
         inset 0 -1px 0 var(--nui-rim-bottom);
     transform:
         translate(var(--liquid-pull-x, 0px), var(--liquid-pull-y, 0px));
-    transition: transform 0.25s ease-out, background 0.2s ease;
+    transition: transform 0.25s ease-out, background-color 0.2s ease;
+}
+
+html[data-ui-style="modern"] .nui-button-secondary:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--nui-surface) 90%, var(--nui-text));
 }
 
 /* Post actions are mainly a status display, with the button as a
@@ -790,13 +766,7 @@ html[data-ui-style="modern"] .nui-toggle-input:focus-visible + .nui-toggle-track
         height: 56px;
         padding: 0 0 16px;
         bottom: 3.1rem;
-        background:
-            radial-gradient(
-                ellipse 70% 70% at var(--liquid-x, 50%) var(--liquid-y, 50%),
-                color-mix(in srgb, var(--primary-color) 88%, transparent) 0%,
-                color-mix(in srgb, var(--primary-color) 88%, transparent) 55%,
-                transparent 80%
-            );
+        background: color-mix(in srgb, var(--primary-color) 88%, transparent);
         border: none;
         border-radius: 50% 50% 8px 8px / 46% 46% 8px 8px;
         -webkit-backdrop-filter: none;

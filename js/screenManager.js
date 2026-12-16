@@ -262,6 +262,44 @@ function applyZoomOrigin(next, kind, outgoingRect) {
     }
 }
 
+// 同じ画面の中で項目を開くときのズーム。画面の切り替えではないため、
+// 画面のライフサイクルには触れず、入場の動きだけを付ける。
+export function playScreenZoom(screenId, originRect = null) {
+    if (!isModernStyle() || prefersReducedMotion()) return;
+    const next = document.getElementById(screenId);
+    if (!next || next.classList.contains('hidden')) return;
+    setZoomOrigin(originRect);
+    const generation = ++enterGeneration;
+    // 進行中のプッシュで出ていく途中の画面が残っていたら、ここで隠す。
+    document.querySelectorAll('.screen.screen-leaving, .screen.screen-leaving-v, .screen.screen-leaving-zoom').forEach((screen) => {
+        if (screen.id !== screenId) {
+            screen.classList.add('hidden');
+            screen.classList.remove('screen-leaving', 'screen-leaving-v', 'screen-leaving-zoom');
+            screen.style.top = '';
+            screen.style.removeProperty('--modern-peer-exit');
+            screen.style.transformOrigin = '';
+            screen.style.removeProperty('--modern-zoom-scale');
+        }
+    });
+    document.body.classList.remove('modern-peer-scrolling');
+    document.body.classList.remove('modern-zoom-leaving');
+    const clearEnter = () => {
+        if (generation !== enterGeneration) return;
+        next.classList.remove(...SCREEN_ENTER_CLASSES);
+        next.classList.remove('screen-leaving', 'screen-leaving-v');
+        next.style.top = '';
+        next.style.removeProperty('--modern-peer-exit');
+        next.style.transformOrigin = '';
+        next.style.removeProperty('--modern-zoom-scale');
+    };
+    applyZoomOrigin(next, 'zoom', null);
+    next.classList.remove(...SCREEN_ENTER_CLASSES);
+    void next.offsetWidth;
+    next.classList.add('screen-enter', 'screen-enter-zoom');
+    next.addEventListener('animationend', clearEnter, { once: true });
+    window.setTimeout(clearEnter, 400);
+}
+
 // 画面の種類で動きを分ける。peer は並列の行き先、zoom は詳細への
 // 潜り込み、zoom-out は詳細からの戻り、back はそれ以外の戻る動き。
 // 種類はルーターが決めて渡す。
