@@ -126,6 +126,10 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
         claimInitialScrollPosition(detailRouteKey);
     };
 
+    // 返信一覧の初期並びは関連順。一覧の先頭ページはスレッド取得に含めてもらう。
+    const INITIAL_REPLY_ORDER = 'related';
+    const LIST_PER_PAGE = 20;
+
     try {
         // 引用数の取得はスレッド取得と並行して始め、ヘッダー判定までに間に合わせる。
         // サマリーが手元にあれば取得せずに使う。
@@ -139,7 +143,10 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
         let threadError = null;
         let threadPromise = null;
         if (!threadPayload) {
-            threadPromise = globalThis.NyaitterClientInstance.posts.getThread(normalizedPostId)
+            threadPromise = globalThis.NyaitterClientInstance.posts.getThread(normalizedPostId, {
+                order: INITIAL_REPLY_ORDER,
+                list_limit: LIST_PER_PAGE,
+            })
                 .then((payload) => {
                     if (payload) setScreenDataCache(postDetailCacheKey, payload);
                     return payload;
@@ -273,7 +280,7 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             { key: 'latest', label: t('postdetail.tab_latest') },
             { key: 'popular', label: t('postdetail.tab_popular') },
         ];
-        let activeMode = 'related';
+        let activeMode = INITIAL_REPLY_ORDER;
         const modeButton = document.createElement('button');
         modeButton.type = 'button';
         modeButton.className = 'nui-button-secondary post-detail-mode-button';
@@ -368,10 +375,15 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
         // ── 返信ツリーの索引（スレッドの全返信から子孫を引けるようにする） ──
         const threadRepliesById = new Map();
         const threadChildrenByParentId = new Map();
-        for (const rawReply of Array.isArray(threadPayload?.replies) ? threadPayload.replies : []) {
+        const branchReplies = [
+            ...(Array.isArray(threadPayload?.replies) ? threadPayload.replies : []),
+            ...(Array.isArray(threadPayload?.list_page?.posts) ? threadPayload.list_page.posts : []),
+        ];
+        for (const rawReply of branchReplies) {
             const replyId = Number(rawReply?.id);
             const parentId = Number(rawReply?.reply_id ?? rawReply?.replyTo);
             if (!Number.isInteger(replyId) || replyId <= 0 || !Number.isInteger(parentId)) continue;
+            if (threadRepliesById.has(replyId)) continue;
             const normalizedReply = {
                 ...rawReply,
                 id: replyId,
@@ -428,7 +440,6 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
         trigger.className = 'load-more-trigger nui-help-text';
         staging.appendChild(trigger);
 
-        const LIST_PER_PAGE = 20;
         const freshListState = () => ({
             repliesCursor: null,
             repliesHasMore: true,
@@ -492,6 +503,20 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             };
             setScreenDataCache(cacheKey, page);
             return page;
+        }
+
+        // スレッド取得に一覧の先頭ページが付いていれば、返信一覧の先頭として使う。
+        // 付いていないときは従来どおり返信一覧を取りに行く。
+        if (threadPayload?.list_page?.order === INITIAL_REPLY_ORDER
+            && Array.isArray(threadPayload.list_page.posts)) {
+            setScreenDataCache(listPageCacheKey('replies', null), {
+                posts: threadPayload.list_page.posts,
+                hasMore: Boolean(threadPayload.list_page.has_more),
+                nextCursor: typeof threadPayload.list_page.next_cursor === 'string'
+                    && threadPayload.list_page.next_cursor
+                    ? threadPayload.list_page.next_cursor
+                    : null,
+            });
         }
 
         async function renderListPost(post, isReply, mentionsCached = false) {
