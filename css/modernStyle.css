@@ -49,15 +49,10 @@ html[data-ui-style="modern"] .mobile-sidebar-menu {
 
 html[data-ui-style="modern"] .nui-modal,
 html[data-ui-style="modern"] .modal-content {
-    background:
-        radial-gradient(
-            circle closest-side at 50% 50%,
-            color-mix(in srgb, var(--nui-surface) 94%, transparent) 72%,
-            transparent 100%
-        );
+    background: var(--nui-surface);
     border: 1px solid var(--nui-glass-border);
-    -webkit-backdrop-filter: blur(6px) saturate(140%);
-    backdrop-filter: blur(6px) saturate(140%);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
     box-shadow:
         inset 0 1px 0 var(--nui-rim-top),
         inset 0 -1px 0 var(--nui-rim-bottom),
@@ -66,6 +61,8 @@ html[data-ui-style="modern"] .modal-content {
 
 html[data-ui-style="modern"] #left-nav {
     border-radius: var(--nui-radius-lg);
+    /* 画面の押し出し中もドックの層を保ち、描画が落ちないようにする。 */
+    will-change: transform;
 }
 
 /* The pill is glass, not a solid fill. The Active item takes the
@@ -208,11 +205,11 @@ html[data-ui-style="modern"] .screen.screen-leaving-v {
     to { transform: translateY(var(--modern-peer-exit, -100%)); }
 }
 
-/* 画面の押し出し中、ドックは屈折のついたぼかしをやめ、ふつうの
-   ぼかしにする。屈折の層が遷移中に消えることがあるため。 */
+/* 画面の押し出し中、ドックは背景のぼかしを外す。ぼかしの層が
+   遷移中に消えることがあるため、面だけで見せる。 */
 html[data-ui-style="modern"] body.modern-peer-scrolling #left-nav {
-    -webkit-backdrop-filter: blur(8px) saturate(140%) !important;
-    backdrop-filter: blur(8px) saturate(140%) !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
 }
 
 /* 詳細から戻るときは、詳細の画面が元のポストの枠へ縮む。出る画面は
@@ -293,38 +290,19 @@ html[data-ui-style="modern"] .tab-swipe-right {
     to { transform: none; }
 }
 
-/* Timeline tabs push like screens: the old list slides out while the
-   new list slides in. The old list is a copy JS puts over the same
-   place, so both layers stay visible through the move. */
-html[data-ui-style="modern"] .modern-tab-leaving-layer {
-    position: absolute;
-    z-index: 0;
+/* タブの切替は、旧一覧と新一覧を横に並べた一枚の面を滑らせる。
+   二層に重ねて押し出すと、移動先が別々に滑り込むスライドに見える。 */
+html[data-ui-style="modern"] .modern-tab-scroll-strip {
+    display: flex;
+    width: 200%;
+    background: var(--nui-bg);
+    will-change: transform;
+}
+
+html[data-ui-style="modern"] .modern-tab-scroll-strip > * {
+    flex: 0 0 50%;
+    min-width: 0;
     overflow: clip;
-    pointer-events: none;
-    background: var(--nui-bg);
-}
-
-html[data-ui-style="modern"] #timeline.modern-tab-push-enter {
-    position: relative;
-    z-index: 1;
-    background: var(--nui-bg);
-    animation: modern-tab-push 0.3s cubic-bezier(0.05, 0.7, 0.1, 1) both;
-    will-change: transform;
-}
-
-html[data-ui-style="modern"] .modern-tab-leaving-layer.modern-tab-push-leave {
-    animation: modern-tab-push-leave 0.3s cubic-bezier(0.05, 0.7, 0.1, 1) both;
-    will-change: transform;
-}
-
-@keyframes modern-tab-push {
-    from { transform: translateX(var(--modern-tab-enter, 100%)); }
-    to { transform: translateX(0); }
-}
-
-@keyframes modern-tab-push-leave {
-    from { transform: translateX(0); }
-    to { transform: translateX(var(--modern-tab-exit, -100%)); }
 }
 
 /* In the split settings layout, only the right pane moves when the
@@ -403,9 +381,11 @@ html[data-ui-style="modern"] #post-modal .modal-content .post-form {
     margin: 0;
 }
 
-/* モーダル内のコンポーザーは、モーダルの屈折に載せる。自分のぼかしは付けない。 */
+/* モーダル内のコンポーザーは、モーダルの面と同じ不透明色にする。
+   半透明の面がモーダルの上に浮かないようにする。 */
 html[data-ui-style="modern"] .nui-modal .post-form,
 html[data-ui-style="modern"] .modal-content .post-form {
+    background: var(--nui-surface);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
 }
@@ -422,8 +402,8 @@ html[data-ui-style="modern"] .mobile-sidebar-bottom {
 
 html[data-ui-style="modern"] .nui-modal-backdrop {
     background: var(--nui-scrim);
-    -webkit-backdrop-filter: blur(8px);
-    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
 }
 
 /* モーダルは、押したボタンの枠から広がって現れ、閉じるときはその枠へ
@@ -444,6 +424,48 @@ html[data-ui-style="modern"] .modal-overlay.nui-modal-backdrop.modal-animate-lea
 @keyframes modern-modal-backdrop-out {
     from { background-color: var(--nui-scrim); }
     to { background-color: transparent; }
+}
+
+/* 背景のぼかしは、モーダルを開いた場所から円で広がって全体を覆い、
+   閉じるときはその場所へ円で縮んで戻る。円の中心と大きさは JS が渡す。 */
+html[data-ui-style="modern"] .modern-blur-spread {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    pointer-events: none;
+    -webkit-backdrop-filter: blur(12px) saturate(140%);
+    backdrop-filter: blur(12px) saturate(140%);
+    transition: clip-path 0.3s cubic-bezier(0.05, 0.7, 0.1, 1);
+}
+
+/* Translation and color theme switches change inside a circle
+   growing from the pressed spot. The center and the duration
+   come from JS as --vt-x / --vt-y / --vt-duration. The root
+   scope wipes the whole page, the element scope only the one
+   post. JS sets the scope class for the transition. */
+html[data-ui-style="modern"].modern-vt-root::view-transition-old(root),
+html[data-ui-style="modern"].modern-vt-root::view-transition-new(root) {
+    animation: none;
+}
+
+html[data-ui-style="modern"].modern-vt-root::view-transition-new(root) {
+    clip-path: circle(0px at var(--vt-x, 50%) var(--vt-y, 50%));
+    animation: modern-vt-circle var(--vt-duration, 0.5s) cubic-bezier(0.05, 0.7, 0.1, 1) both;
+}
+
+html[data-ui-style="modern"].modern-vt-element::view-transition-group(*),
+html[data-ui-style="modern"].modern-vt-element::view-transition-old(*),
+html[data-ui-style="modern"].modern-vt-element::view-transition-new(*) {
+    animation: none;
+}
+
+html[data-ui-style="modern"].modern-vt-element::view-transition-new(*) {
+    clip-path: circle(0px at var(--vt-x, 50%) var(--vt-y, 50%));
+    animation: modern-vt-circle var(--vt-duration, 0.5s) cubic-bezier(0.05, 0.7, 0.1, 1) both;
+}
+
+@keyframes modern-vt-circle {
+    to { clip-path: circle(150vmax at var(--vt-x, 50%) var(--vt-y, 50%)); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -550,7 +572,7 @@ html[data-ui-style="modern"] #nav-menu-top > .nav-item-post,
 html[data-ui-style="modern"] .mobile-sidebar-menu .nav-item-post {
     background:
         radial-gradient(
-            circle 160px at var(--liquid-x, 50%) var(--liquid-y, 50%),
+            ellipse 70% 70% at var(--liquid-x, 50%) var(--liquid-y, 50%),
             var(--nui-accent) 0%,
             var(--nui-accent) 55%,
             transparent 80%
@@ -569,7 +591,7 @@ html[data-ui-style="modern"] #nav-menu-top > .nav-item-post:hover:not(:disabled)
 html[data-ui-style="modern"] .mobile-sidebar-menu .nav-item-post:hover:not(:disabled) {
     background:
         radial-gradient(
-            circle 160px at var(--liquid-x, 50%) var(--liquid-y, 50%),
+            ellipse 70% 70% at var(--liquid-x, 50%) var(--liquid-y, 50%),
             var(--nui-accent-hover) 0%,
             var(--nui-accent-hover) 55%,
             transparent 80%
@@ -589,8 +611,7 @@ html[data-ui-style="modern"] .nui-link {
 }
 
 /* Primary buttons are liquid: the color pools where the cursor is
-   and melts to clear at a fixed distance, so the gradient always
-   completes instead of cutting off at the edge. The button leans
+   and melts to clear at the edge in every direction. The button leans
    toward the cursor when it comes near. The cursor position and the
    pull come from --liquid-x / --liquid-y / --liquid-pull-x /
    --liquid-pull-y, which JS updates on pointer move. */
@@ -598,7 +619,7 @@ html[data-ui-style="modern"] .nui-button {
     border-color: transparent;
     background:
         radial-gradient(
-            circle 160px at var(--liquid-x, 50%) var(--liquid-y, 50%),
+            ellipse 70% 70% at var(--liquid-x, 50%) var(--liquid-y, 50%),
             var(--nui-accent) 0%,
             var(--nui-accent) 55%,
             transparent 80%
@@ -619,7 +640,7 @@ html[data-ui-style="modern"] .nui-button:active:not(:disabled) {
 html[data-ui-style="modern"] .nui-button:hover:not(:disabled) {
     background:
         radial-gradient(
-            circle 160px at var(--liquid-x, 50%) var(--liquid-y, 50%),
+            ellipse 70% 70% at var(--liquid-x, 50%) var(--liquid-y, 50%),
             var(--nui-accent-hover) 0%,
             var(--nui-accent-hover) 55%,
             transparent 80%
@@ -630,7 +651,7 @@ html[data-ui-style="modern"] .nui-button:hover:not(:disabled) {
 html[data-ui-style="modern"] .nui-button-secondary {
     background:
         radial-gradient(
-            circle 160px at var(--liquid-x, 50%) var(--liquid-y, 50%),
+            ellipse 70% 70% at var(--liquid-x, 50%) var(--liquid-y, 50%),
             var(--nui-surface) 0%,
             var(--nui-surface) 55%,
             transparent 80%
@@ -641,6 +662,21 @@ html[data-ui-style="modern"] .nui-button-secondary {
     transform:
         translate(var(--liquid-pull-x, 0px), var(--liquid-pull-y, 0px));
     transition: transform 0.25s ease-out, background 0.2s ease;
+}
+
+/* Post actions are mainly a status display, with the button as a
+   secondary element. No pill, border, shadow or glass button look:
+   only the icon and the number sit on the post. Tapping still works. */
+html[data-ui-style="modern"] .post-actions button,
+html[data-ui-style="modern"] .post-actions .nui-button-secondary,
+html[data-ui-style="modern"] .post-actions button:active,
+html[data-ui-style="modern"] .post-actions .nui-button-secondary:active {
+    background: none;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    transform: none;
+    transition: none;
 }
 
 html[data-ui-style="modern"] .nui-badge-accent,
@@ -741,7 +777,9 @@ html[data-ui-style="modern"] .nui-toggle-input:focus-visible + .nui-toggle-track
        out of the top of the dock: its foot sits on the dock's top
        edge and its rounded top rises above it. It stays a fixed
        button whose box is the dock itself, so bottom is measured
-       from the dock. It rides on the dock's glass, so it takes no
+       from the dock. The foot has no border or shadow of its own
+       and melts into the dock, so the dome and the dock read as
+       one mass. It rides on the dock's glass, so it takes no
        blur of its own. */
     html[data-ui-style="modern"] #nav-menu-top > .nav-item-post {
         width: 56px;
@@ -750,19 +788,19 @@ html[data-ui-style="modern"] .nui-toggle-input:focus-visible + .nui-toggle-track
         bottom: 3.1rem;
         background:
             radial-gradient(
-                circle 160px at var(--liquid-x, 50%) var(--liquid-y, 50%),
+                ellipse 70% 70% at var(--liquid-x, 50%) var(--liquid-y, 50%),
                 color-mix(in srgb, var(--primary-color) 88%, transparent) 0%,
                 color-mix(in srgb, var(--primary-color) 88%, transparent) 55%,
                 transparent 80%
             );
-        border: 1px solid var(--nui-glass-border);
-        border-radius: 50% 50% 18px 18px / 46% 46% 18px 18px;
+        border: none;
+        border-radius: 50% 50% 8px 8px / 46% 46% 8px 8px;
         -webkit-backdrop-filter: none;
         backdrop-filter: none;
         box-shadow:
-            inset 0 1px 0 rgb(255 255 255 / 0.45),
-            inset 0 -1px 0 rgb(0 0 0 / 0.06),
-            0 6px 18px rgb(15 20 25 / 0.18);
+            inset 0 1px 0 rgb(255 255 255 / 0.45);
+        -webkit-mask-image: linear-gradient(to bottom, #000 72%, transparent 100%);
+        mask-image: linear-gradient(to bottom, #000 72%, transparent 100%);
         transition: transform 160ms cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.2s ease;
     }
 
