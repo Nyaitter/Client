@@ -1,5 +1,6 @@
 import { getCurrentUser } from '../state.js';
 import { matchesMedia } from '../utils/helpers.js';
+import { setModernGlassEnabled } from './modernGlass.js';
 
 export const POSTS_PER_PAGE = 30;
 export const DATA_SAVER_POSTS_PER_PAGE = 12;
@@ -129,30 +130,7 @@ export function applyUiStyle(style = getUiStyle()) {
         window.localStorage.setItem(UI_STYLE_KEY, normalized);
     } catch (_) {}
     document.documentElement.dataset.uiStyle = normalized;
-    applyModernAccentText();
-    return normalized;
-}
-
-export const MODERN_ACCENT_TEXT_KEY = 'nyaitter-modern-accent-text';
-
-export function normalizeModernAccentText(value) {
-    return value === 'legacy' ? 'legacy' : 'gemini';
-}
-
-export function getModernAccentText() {
-    try {
-        return normalizeModernAccentText(window.localStorage.getItem(MODERN_ACCENT_TEXT_KEY));
-    } catch (_) {
-        return 'gemini';
-    }
-}
-
-export function applyModernAccentText(value = getModernAccentText()) {
-    const normalized = normalizeModernAccentText(value);
-    try {
-        window.localStorage.setItem(MODERN_ACCENT_TEXT_KEY, normalized);
-    } catch (_) {}
-    document.documentElement.dataset.accentText = normalized;
+    setModernGlassEnabled(normalized === 'modern');
     return normalized;
 }
 

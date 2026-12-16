@@ -155,11 +155,8 @@
         try {
             document.documentElement.dataset.uiStyle =
                 window.localStorage.getItem('nyaitter-ui-style') === 'modern' ? 'modern' : 'nyax';
-            document.documentElement.dataset.accentText =
-                window.localStorage.getItem('nyaitter-modern-accent-text') === 'legacy' ? 'legacy' : 'gemini';
         } catch (_) {
             document.documentElement.dataset.uiStyle = 'nyax';
-            document.documentElement.dataset.accentText = 'gemini';
         }
         for (const path of APP_STYLESHEETS) {
             const link = document.createElement('link');

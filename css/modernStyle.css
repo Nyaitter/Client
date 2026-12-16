@@ -1,354 +1,62 @@
-/* Modern Style. Values are from the Gemini 4 design
-   (~/workspace/nyaitter/modern-style-gemini4.md), adjusted to the
-   aesthetics guide (~/workspace/nyaitter/modern-style-aesthetics.md):
-   warm-only mesh, specular on the floating layer only, blur capped on mobile.
-   Every rule stays scoped to html[data-ui-style="modern"],
-   so NyaX Style stays exactly as it is.
-   Accent text has two variants for comparison only:
-   data-accent-text="gemini" is #ba3f00, "legacy" is #ff9900.
-   Remove the variant once one is picked. */
+/* Modern Style: glass on the floating faces only. Every rule stays
+   scoped to html[data-ui-style="modern"], so NyaX Style stays as it is.
+   Colors come from the theme variables; no hue is written here. */
 
 html[data-ui-style="modern"] {
     color-scheme: light;
 
-    --nui-accent: #ff9900;
-    --nui-accent-hover: #e88b00;
+    --nui-accent-text: color-mix(in oklch, var(--primary-color) 68%, black);
+    --nui-on-accent: oklch(from var(--primary-color) calc((0.6 - l) * 1000) 0 0);
 
-    --nui-radius-sm: 12px;
-    --nui-radius: 20px;
-    --nui-radius-lg: 28px;
-    --nui-radius-pill: 9999px;
-
-    --nui-bg: #e9eff7;
-    --nui-surface: rgba(255, 255, 255, 0.62);
-    --nui-border: rgba(255, 255, 255, 0.78);
-    --nui-text: #0f1419;
-    --nui-muted: #4b5563;
-    --nui-danger: #d92d20;
-
-    --nui-shadow:
-        0 8px 24px -4px rgba(15, 23, 42, 0.08),
-        0 1px 2px rgba(15, 23, 42, 0.04),
-        inset 0 1px 0 rgba(255, 255, 255, 0.92),
-        inset 0 -1px 0 rgba(15, 20, 25, 0.06);
-    --nui-shadow-md:
-        0 20px 48px -8px rgba(15, 23, 42, 0.16),
-        0 4px 12px rgba(15, 23, 42, 0.06),
-        inset 0 1px 0 rgba(255, 255, 255, 0.96),
-        inset 0 -1px 0 rgba(15, 20, 25, 0.08);
-
-    --nui-bg-noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
-
-    /* Warm-only mesh: hues stay within 32 degrees, each blob fades
-       to the same colour at zero opacity. */
-    --nui-bg-mesh:
-        radial-gradient(900px 600px at 12% -8%, rgba(255, 153, 0, 0.20), rgba(255, 153, 0, 0) 62%),
-        radial-gradient(800px 620px at 92% 10%, rgba(255, 178, 64, 0.16), rgba(255, 178, 64, 0) 60%),
-        radial-gradient(700px 560px at 50% 105%, rgba(255, 122, 89, 0.13), rgba(255, 122, 89, 0) 65%),
-        radial-gradient(640px 480px at 88% 48%, rgba(255, 178, 64, 0.10), rgba(255, 178, 64, 0) 60%);
-
-    --nui-surface-hover: rgba(255, 255, 255, 0.76);
-    --nui-surface-active: rgba(255, 255, 255, 0.84);
-    --nui-surface-elevated: rgba(255, 255, 255, 0.72);
-    --nui-surface-modal: rgba(255, 255, 255, 0.80);
-    --nui-surface-well: rgba(232, 238, 248, 0.70);
-    --nui-surface-well-hover: rgba(240, 245, 252, 0.82);
-    --nui-surface-well-focus: rgba(255, 255, 255, 0.90);
-    --nui-scrim: rgba(15, 20, 25, 0.28);
-
-    --nui-border-hover: rgba(255, 255, 255, 0.94);
-    --nui-border-subtle: rgba(15, 20, 25, 0.08);
-    --nui-border-well: rgba(15, 20, 25, 0.12);
-    --nui-rim-top: rgba(255, 255, 255, 0.92);
-    --nui-rim-bottom: rgba(15, 20, 25, 0.06);
-
-    --nui-shadow-hover:
-        0 14px 32px -6px rgba(15, 23, 42, 0.12),
-        0 2px 6px rgba(15, 23, 42, 0.05),
-        inset 0 1px 0 rgba(255, 255, 255, 0.96),
-        inset 0 -1px 0 rgba(15, 20, 25, 0.06);
-    --nui-shadow-well:
-        inset 0 1.5px 3px rgba(15, 20, 25, 0.08),
-        inset 0 0 0 1px rgba(15, 20, 25, 0.06);
-
-    --nui-blur-sm: 12px;
-    --nui-blur: 24px;
-    --nui-blur-lg: 32px;
-    --nui-blur-xl: 40px;
-    --nui-saturate-sm: 140%;
-    --nui-saturate: 185%;
-    --nui-saturate-lg: 205%;
-
-    /* Specular stays on the floating layer only, never on scrolling content. */
-    --nui-specular: linear-gradient(
-        to bottom right,
-        rgba(255, 255, 255, 0.46) 0%,
-        rgba(255, 255, 255, 0.10) 42%,
-        rgba(255, 255, 255, 0) 68%
-    );
-    --nui-btn-specular: linear-gradient(
-        to bottom,
-        rgba(255, 255, 255, 0.30) 0%,
-        rgba(255, 255, 255, 0) 58%
-    );
-
-    --modern-accent-text: #ba3f00;
-    --nui-accent-text: var(--modern-accent-text);
-    --nui-on-accent: #0f1419;
-    --nui-accent-surface: rgba(255, 153, 0, 0.16);
-    --nui-accent-border: rgba(255, 153, 0, 0.38);
-    --nui-accent-glow: 0 6px 20px -2px rgba(255, 153, 0, 0.38);
-
-    --nui-danger-hover: #b42318;
-    --nui-on-danger: #ffffff;
-    --nui-danger-surface: rgba(217, 45, 32, 0.14);
-    --nui-danger-glow: 0 6px 20px -2px rgba(217, 45, 32, 0.36);
-
-    --nui-focus-ring-shadow:
-        0 0 0 3px rgba(255, 153, 0, 0.42),
-        0 0 0 1px var(--nui-accent);
-    --nui-focus-ring-danger-shadow:
-        0 0 0 3px rgba(217, 45, 32, 0.38),
-        0 0 0 1px var(--nui-danger);
-
-    --nui-ease-liquid: cubic-bezier(0.22, 1, 0.36, 1);
-    --nui-duration-fast: 160ms;
-    --nui-duration-normal: 240ms;
-    --nui-card-gap: 10px;
-
-    /* Client bridge variables, so the main UI uses the same glass. */
-    --bg-color: rgba(255, 255, 255, 0.72);
-    --main-bg-color: var(--nui-surface);
-    --text-color: var(--nui-text);
-    --secondary-text-color: var(--nui-muted);
-    --border-color: var(--nui-border);
-    --light-primary-color: var(--nui-accent-surface);
-    --danger-color: var(--nui-danger-surface);
-    --pg-bg-color: rgba(255, 255, 255, 0.72);
-}
-
-html[data-ui-style="modern"][data-accent-text="legacy"] {
-    --modern-accent-text: #ff9900;
+    --nui-glass: color-mix(in srgb, var(--nui-surface) 78%, transparent);
+    --nui-glass-border: color-mix(in srgb, var(--nui-text) 14%, transparent);
+    --nui-rim-top: rgb(255 255 255 / 0.55);
+    --nui-rim-bottom: rgb(0 0 0 / 0.06);
+    --nui-scrim: rgb(15 20 25 / 0.32);
 }
 
 html[data-ui-style="modern"][data-theme="dark"] {
     color-scheme: dark;
 
-    --nui-accent-hover: #ffaa26;
-
-    --nui-bg: #090c12;
-    --nui-surface: rgba(24, 29, 40, 0.60);
-    --nui-border: rgba(255, 255, 255, 0.14);
-    --nui-text: #f4f7fb;
-    --nui-muted: #9aa4b2;
-    --nui-danger: #ff5a4f;
-
-    --nui-shadow:
-        0 12px 32px -4px rgba(0, 0, 0, 0.52),
-        0 1px 2px rgba(0, 0, 0, 0.36),
-        inset 0 1px 0 rgba(255, 255, 255, 0.22),
-        inset 0 -1px 0 rgba(0, 0, 0, 0.40);
-    --nui-shadow-md:
-        0 28px 64px -8px rgba(0, 0, 0, 0.72),
-        0 6px 18px rgba(0, 0, 0, 0.48),
-        inset 0 1px 0 rgba(255, 255, 255, 0.26),
-        inset 0 -1px 0 rgba(0, 0, 0, 0.50);
-
-    --nui-bg-mesh:
-        radial-gradient(900px 600px at 14% -10%, rgba(255, 153, 0, 0.20), rgba(255, 153, 0, 0) 60%),
-        radial-gradient(820px 620px at 90% 12%, rgba(255, 170, 60, 0.16), rgba(255, 170, 60, 0) 58%),
-        radial-gradient(760px 560px at 48% 108%, rgba(255, 110, 80, 0.13), rgba(255, 110, 80, 0) 64%),
-        radial-gradient(640px 480px at 88% 48%, rgba(255, 170, 60, 0.10), rgba(255, 170, 60, 0) 60%);
-
-    --nui-surface-hover: rgba(34, 41, 56, 0.72);
-    --nui-surface-active: rgba(40, 48, 66, 0.80);
-    --nui-surface-elevated: rgba(20, 25, 36, 0.72);
-    --nui-surface-modal: rgba(26, 31, 44, 0.82);
-    --nui-surface-well: rgba(10, 13, 20, 0.68);
-    --nui-surface-well-hover: rgba(16, 20, 30, 0.76);
-    --nui-surface-well-focus: rgba(18, 23, 34, 0.86);
-    --nui-scrim: rgba(4, 6, 10, 0.58);
-
-    --nui-border-hover: rgba(255, 255, 255, 0.24);
-    --nui-border-subtle: rgba(255, 255, 255, 0.08);
-    --nui-border-well: rgba(255, 255, 255, 0.12);
-    --nui-rim-top: rgba(255, 255, 255, 0.22);
-    --nui-rim-bottom: rgba(0, 0, 0, 0.40);
-
-    --nui-shadow-hover:
-        0 18px 40px -6px rgba(0, 0, 0, 0.64),
-        0 2px 8px rgba(0, 0, 0, 0.42),
-        inset 0 1px 0 rgba(255, 255, 255, 0.28),
-        inset 0 -1px 0 rgba(0, 0, 0, 0.45);
-    --nui-shadow-well:
-        inset 0 2px 5px rgba(0, 0, 0, 0.48),
-        inset 0 0 0 1px rgba(255, 255, 255, 0.07);
-
-    --nui-blur: 28px;
-    --nui-blur-lg: 36px;
-    --nui-blur-xl: 44px;
-    --nui-saturate: 195%;
-    --nui-saturate-lg: 215%;
-
-    --nui-specular: linear-gradient(
-        to bottom right,
-        rgba(255, 255, 255, 0.13) 0%,
-        rgba(255, 255, 255, 0.03) 40%,
-        rgba(255, 255, 255, 0) 66%
-    );
-    --nui-btn-specular: linear-gradient(
-        to bottom,
-        rgba(255, 255, 255, 0.24) 0%,
-        rgba(255, 255, 255, 0) 58%
-    );
-
-    --modern-accent-text: #ff9900;
-    --nui-accent-surface: rgba(255, 153, 0, 0.20);
-    --nui-accent-border: rgba(255, 153, 0, 0.40);
-    --nui-accent-glow: 0 6px 24px -2px rgba(255, 153, 0, 0.42);
-
-    --nui-danger-hover: #ff746b;
-    --nui-on-danger: #0f1419;
-    --nui-danger-surface: rgba(255, 90, 79, 0.20);
-    --nui-danger-glow: 0 6px 22px -2px rgba(255, 90, 79, 0.42);
-
-    --nui-focus-ring-shadow:
-        0 0 0 3px rgba(255, 153, 0, 0.46),
-        0 0 0 1px var(--nui-accent);
-    --nui-focus-ring-danger-shadow:
-        0 0 0 3px rgba(255, 90, 79, 0.45),
-        0 0 0 1px var(--nui-danger);
-
-    --bg-color: rgba(20, 25, 36, 0.72);
-    --main-bg-color: var(--nui-surface);
-    --text-color: var(--nui-text);
-    --secondary-text-color: var(--nui-muted);
-    --border-color: var(--nui-border);
-    --light-primary-color: var(--nui-accent-surface);
-    --danger-color: var(--nui-danger-surface);
-    --pg-bg-color: rgba(20, 25, 36, 0.72);
+    --nui-accent-text: color-mix(in oklch, var(--primary-color) 74%, white);
+    --nui-rim-top: rgb(255 255 255 / 0.14);
+    --nui-rim-bottom: rgb(0 0 0 / 0.35);
+    --nui-scrim: rgb(0 0 0 / 0.6);
 }
 
-/* Canvas: the mesh is the refraction source for the glass above it. */
+/* Canvas: the theme background, flat. */
 html[data-ui-style="modern"] {
     background-color: var(--nui-bg);
-    background-image: var(--nui-bg-noise), var(--nui-bg-mesh);
-    background-size: 160px 160px, auto;
-    background-attachment: fixed;
 }
 
 html[data-ui-style="modern"] body {
     background-color: transparent;
 }
 
-html[data-ui-style="modern"] .post,
-html[data-ui-style="modern"] .nui-card,
-html[data-ui-style="modern"] .nui-list-item {
-    transition:
-        background-color var(--nui-duration-fast) var(--nui-ease-liquid),
-        border-color var(--nui-duration-fast) var(--nui-ease-liquid),
-        box-shadow 220ms var(--nui-ease-liquid),
-        transform var(--nui-duration-fast) var(--nui-ease-liquid);
+/* Floating glass faces. The refraction itself comes from modernGlass.js,
+   which replaces the backdrop-filter below when the browser supports it. */
+html[data-ui-style="modern"] #left-nav,
+html[data-ui-style="modern"] .post-form,
+html[data-ui-style="modern"] .nui-modal,
+html[data-ui-style="modern"] .modal-content,
+html[data-ui-style="modern"] .mobile-sidebar-menu {
+    background: var(--nui-glass);
+    -webkit-backdrop-filter: blur(16px) saturate(170%);
+    backdrop-filter: blur(16px) saturate(170%);
+    border: 1px solid var(--nui-glass-border);
+    box-shadow:
+        inset 0 1px 0 var(--nui-rim-top),
+        inset 0 -1px 0 var(--nui-rim-bottom),
+        var(--nui-shadow-md);
 }
 
-html[data-ui-style="modern"] .nui-card,
-html[data-ui-style="modern"] .nui-list-item {
-    background: var(--nui-surface);
-    -webkit-backdrop-filter: blur(var(--nui-blur)) saturate(var(--nui-saturate));
-    backdrop-filter: blur(var(--nui-blur)) saturate(var(--nui-saturate));
-    border: 1px solid var(--nui-border);
-    box-shadow: var(--nui-shadow);
-}
-
-html[data-ui-style="modern"] .nui-list--flush {
-    background: var(--nui-surface);
-    -webkit-backdrop-filter: blur(var(--nui-blur)) saturate(var(--nui-saturate));
-    backdrop-filter: blur(var(--nui-blur)) saturate(var(--nui-saturate));
-}
-
-html[data-ui-style="modern"] .nui-list--flush > .nui-list-item {
-    background: transparent;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-    border: none;
-    box-shadow: none;
-}
-
-/* Post cards: independent glass capsules with a 10px gap.
-   .post.nui-card beats the flat timeline rule for the same element. */
-html[data-ui-style="modern"] .post.nui-card {
-    background: var(--nui-surface);
-    -webkit-backdrop-filter: blur(var(--nui-blur)) saturate(var(--nui-saturate));
-    backdrop-filter: blur(var(--nui-blur)) saturate(var(--nui-saturate));
-    border: 1px solid var(--nui-border);
-    border-radius: var(--nui-radius);
-    box-shadow: var(--nui-shadow);
-    padding: 1rem 1.125rem;
-}
-
-html[data-ui-style="modern"] .post-list > .post {
-    margin-bottom: var(--nui-card-gap);
-    border-bottom: none;
-}
-
-html[data-ui-style="modern"] .post.nui-card:hover {
-    background: var(--nui-surface-hover);
-    border-color: var(--nui-border-hover);
-    box-shadow: var(--nui-shadow-hover);
-    transform: translateY(-1px);
-}
-
-html[data-ui-style="modern"] .post.nui-card:active {
-    background: var(--nui-surface-active);
-    box-shadow: var(--nui-shadow);
-    transform: scale(0.992);
-}
-
-html[data-ui-style="modern"] .post.nui-card:focus-visible {
-    box-shadow: var(--nui-focus-ring-shadow), var(--nui-shadow);
-    outline: none;
-}
-
-html[data-ui-style="modern"] #post-detail-content .post.nui-card {
-    border-radius: 0;
-    border-left: none;
-    border-right: none;
-    border-top: none;
-}
-
-html[data-ui-style="modern"] .post-actions .nui-button-secondary {
-    min-height: 34px;
-    min-width: 34px;
-    border-radius: var(--nui-radius-pill);
-}
-
-html[data-ui-style="modern"] .post-actions .nui-button-secondary:hover:not(:disabled) {
-    background: var(--nui-surface-hover);
-}
-
-html[data-ui-style="modern"] .post-content a {
-    color: var(--nui-accent-text);
-}
-
-/* Composer: floating glass. */
-html[data-ui-style="modern"] .post-form-sticky-container {
-    background: transparent;
-    border-bottom: none;
+html[data-ui-style="modern"] #left-nav {
+    border-radius: var(--nui-radius-lg);
 }
 
 html[data-ui-style="modern"] .post-form {
-    background: var(--nui-specular), var(--nui-surface-elevated);
-    -webkit-backdrop-filter: blur(var(--nui-blur-lg)) saturate(var(--nui-saturate-lg));
-    backdrop-filter: blur(var(--nui-blur-lg)) saturate(var(--nui-saturate-lg));
-    border: 1px solid var(--nui-border);
-    border-radius: var(--nui-radius);
-    box-shadow: var(--nui-shadow);
+    border-radius: var(--nui-radius-lg);
     margin: 10px;
-}
-
-html[data-ui-style="modern"] .post-form:focus-within {
-    border-color: rgba(255, 153, 0, 0.65);
-    box-shadow: 0 0 0 3px rgba(255, 153, 0, 0.24), var(--nui-shadow-md);
 }
 
 html[data-ui-style="modern"] .post-form textarea {
@@ -356,212 +64,52 @@ html[data-ui-style="modern"] .post-form textarea {
     border-color: transparent;
 }
 
-/* Tabs: a sunken track with a sliding glass pill. */
-html[data-ui-style="modern"] .timeline-tabs-sticky-container {
-    background: var(--nui-surface-well);
-    -webkit-backdrop-filter: blur(var(--nui-blur-sm)) saturate(var(--nui-saturate-sm));
-    backdrop-filter: blur(var(--nui-blur-sm)) saturate(var(--nui-saturate-sm));
-    border: 1px solid var(--nui-border-subtle);
-    border-radius: var(--nui-radius-pill);
-    box-shadow: var(--nui-shadow-well);
-    margin: 10px 10px 0;
+html[data-ui-style="modern"] .post-form-sticky-container {
+    background: transparent;
     border-bottom: none;
 }
 
-html[data-ui-style="modern"] .timeline-tab-button {
-    border-radius: var(--nui-radius-pill);
+html[data-ui-style="modern"] .post-form:focus-within {
+    outline: 2px solid color-mix(in srgb, var(--nui-text) 60%, transparent);
+    outline-offset: 2px;
 }
 
-html[data-ui-style="modern"] .timeline-tab-button:hover:not(.active) {
-    background: rgba(255, 255, 255, 0.42);
-    color: var(--nui-text);
-}
-
-html[data-ui-style="modern"] .timeline-tab-button.active {
-    background: var(--nui-specular), var(--nui-surface-elevated);
-    color: var(--nui-accent-text);
-    box-shadow:
-        0 4px 12px rgba(15, 23, 42, 0.10),
-        inset 0 1px 0 var(--nui-rim-top);
-}
-
-html[data-ui-style="modern"] .timeline-tab-button.active::after {
-    width: 16px;
-    height: 2.5px;
-    background: var(--nui-accent);
-    bottom: 6px;
-}
-
-html[data-ui-style="modern"] .timeline-tab-button:active {
-    transform: scale(0.96);
-}
-
-/* Nav: a floating glass bar on desktop. On mobile it is a bottom dock. */
-@media (min-width: 545px) {
-    html[data-ui-style="modern"] #left-nav {
-        background: var(--nui-specular), var(--nui-surface-elevated);
-        -webkit-backdrop-filter: blur(var(--nui-blur-lg)) saturate(var(--nui-saturate-lg));
-        backdrop-filter: blur(var(--nui-blur-lg)) saturate(var(--nui-saturate-lg));
-        border: 1px solid var(--nui-border);
-        border-radius: 24px;
-        box-shadow: var(--nui-shadow-md);
-        margin: 12px 0 12px 12px;
-        height: calc(100vh - 24px);
-        top: 12px;
-    }
+html[data-ui-style="modern"] .nui-modal,
+html[data-ui-style="modern"] .modal-content {
+    border-radius: 20px;
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    backdrop-filter: blur(20px) saturate(180%);
 }
 
 html[data-ui-style="modern"] .mobile-sidebar-menu {
-    background: var(--nui-specular), var(--nui-surface-elevated);
-    -webkit-backdrop-filter: blur(var(--nui-blur-lg)) saturate(var(--nui-saturate-lg));
-    backdrop-filter: blur(var(--nui-blur-lg)) saturate(var(--nui-saturate-lg));
-    border: 1px solid var(--nui-border);
-    border-radius: 24px;
-    box-shadow: var(--nui-shadow-md);
+    border-radius: 20px;
 }
 
-html[data-ui-style="modern"] .nav-item:hover:not(.active) {
-    background: rgba(255, 255, 255, 0.56);
-}
-
-html[data-ui-style="modern"] .nav-item.active {
-    background: var(--nui-accent-surface);
-    color: var(--nui-accent-text);
-    border: 1px solid rgba(255, 153, 0, 0.36);
-    box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.45),
-        0 4px 14px rgba(255, 153, 0, 0.18);
-}
-
-html[data-ui-style="modern"] .nav-item:active {
-    transform: scale(0.96);
-}
-
-/* Primary buttons: accent fill with dark text on top. */
-html[data-ui-style="modern"] .nui-button,
-html[data-ui-style="modern"] .nav-item-post,
-html[data-ui-style="modern"] #post-submit-button,
-html[data-ui-style="modern"] #update-post-button,
-html[data-ui-style="modern"] .nui-root button[type="submit"] {
-    background: var(--nui-btn-specular), var(--nui-accent);
-    color: var(--nui-on-accent);
-    border: 1px solid rgba(255, 255, 255, 0.55);
-    border-radius: var(--nui-radius-pill);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55);
-}
-
-html[data-ui-style="modern"] .nui-button:hover:not(:disabled),
-html[data-ui-style="modern"] .nav-item-post:hover,
-html[data-ui-style="modern"] #post-submit-button:hover,
-html[data-ui-style="modern"] #update-post-button:hover {
-    background: var(--nui-btn-specular), var(--nui-accent-hover);
-    transform: translateY(-1px);
-}
-
-html[data-ui-style="modern"] .nui-button:active:not(:disabled),
-html[data-ui-style="modern"] .nav-item-post:active {
-    transform: scale(0.96);
-    box-shadow: 0 2px 10px rgba(255, 153, 0, 0.30), inset 0 2px 4px rgba(15, 20, 25, 0.18);
-}
-
-html[data-ui-style="modern"] .nui-button:disabled {
-    background: rgba(255, 153, 0, 0.28);
-    color: rgba(15, 20, 25, 0.42);
-    box-shadow: none;
-}
-
-html[data-ui-style="modern"] .nui-button-secondary {
-    background: var(--nui-surface);
-    -webkit-backdrop-filter: blur(18px) saturate(180%);
-    backdrop-filter: blur(18px) saturate(180%);
-    color: var(--nui-text);
-    border: 1px solid var(--nui-border);
-    border-radius: var(--nui-radius-pill);
-    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06), inset 0 1px 0 var(--nui-rim-top);
-}
-
-html[data-ui-style="modern"] .nui-button-secondary:hover:not(:disabled) {
-    background: var(--nui-surface-hover);
-    border-color: var(--nui-border-hover);
-    transform: translateY(-1px);
-}
-
-html[data-ui-style="modern"] .nui-button-secondary:active:not(:disabled) {
-    background: var(--nui-surface-well);
-    box-shadow: var(--nui-shadow-well);
-    transform: scale(0.96);
-}
-
-html[data-ui-style="modern"] .nui-button-danger {
-    background: var(--nui-btn-specular), var(--nui-danger);
-    color: var(--nui-on-danger);
-    border-radius: var(--nui-radius-pill);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.36);
-}
-
-html[data-ui-style="modern"] .nui-button-danger:hover:not(:disabled) {
-    background: var(--nui-btn-specular), var(--nui-danger-hover);
-    transform: translateY(-1px);
-}
-
-/* Modal: frontmost glass over a blurred scrim. */
 html[data-ui-style="modern"] .nui-modal-backdrop {
     background: var(--nui-scrim);
     -webkit-backdrop-filter: blur(8px);
     backdrop-filter: blur(8px);
 }
 
-html[data-ui-style="modern"] .nui-modal {
-    background: var(--nui-specular), var(--nui-surface-modal);
-    -webkit-backdrop-filter: blur(var(--nui-blur-xl)) saturate(var(--nui-saturate-lg));
-    backdrop-filter: blur(var(--nui-blur-xl)) saturate(var(--nui-saturate-lg));
-    border: 1px solid var(--nui-border);
-    border-radius: var(--nui-radius-lg);
-    box-shadow: var(--nui-shadow-md);
+/* Tab bar: a glass strip, same width and place as before. */
+html[data-ui-style="modern"] .timeline-tabs-sticky-container {
+    background: var(--nui-glass);
+    -webkit-backdrop-filter: blur(12px) saturate(160%);
+    backdrop-filter: blur(12px) saturate(160%);
+    border-bottom: 1px solid var(--nui-glass-border);
 }
 
-/* Inputs: sunken glass. */
-html[data-ui-style="modern"] .nui-input,
-html[data-ui-style="modern"] .nui-form input,
-html[data-ui-style="modern"] .nui-form textarea,
-html[data-ui-style="modern"] .nui-form select {
-    background: var(--nui-surface-well);
-    -webkit-backdrop-filter: blur(var(--nui-blur-sm)) saturate(var(--nui-saturate-sm));
-    backdrop-filter: blur(var(--nui-blur-sm)) saturate(var(--nui-saturate-sm));
-    border: 1px solid var(--nui-border-well);
-    box-shadow: var(--nui-shadow-well);
+html[data-ui-style="modern"] .timeline-tab-button.active {
+    color: var(--nui-accent-text);
 }
 
-html[data-ui-style="modern"] .nui-input:hover:not(:focus-visible):not(:disabled),
-html[data-ui-style="modern"] .nui-form input:hover:not(:focus-visible):not(:disabled) {
-    background: var(--nui-surface-well-hover);
-    border-color: var(--nui-border-well);
-}
-
-html[data-ui-style="modern"] .nui-input:focus-visible,
-html[data-ui-style="modern"] .nui-form input:focus-visible,
-html[data-ui-style="modern"] .nui-form textarea:focus-visible,
-html[data-ui-style="modern"] .nui-form select:focus-visible {
-    background: var(--nui-surface-well-focus);
-    border-color: var(--nui-accent);
-    box-shadow: var(--nui-focus-ring-shadow), var(--nui-shadow-well);
-    outline: none;
-}
-
-/* Toggle: accent when on. */
-html[data-ui-style="modern"] .nui-toggle-track {
-    background: var(--nui-surface-well);
-    box-shadow: var(--nui-shadow-well);
-}
-
-html[data-ui-style="modern"] .nui-toggle-input:checked + .nui-toggle-track {
-    background: var(--nui-accent);
-    box-shadow: var(--nui-accent-glow);
-}
-
-/* Accent text surfaces. */
+/* Accent is for emphasis only: links, current place, primary buttons. */
 html[data-ui-style="modern"] .nui-root a,
-html[data-ui-style="modern"] .nui-link,
+html[data-ui-style="modern"] .post-content a,
+html[data-ui-style="modern"] .nui-link {
+    color: var(--nui-accent-text);
+}
+
 html[data-ui-style="modern"] .nui-badge-accent,
 html[data-ui-style="modern"] .nui-badge-primary,
 html[data-ui-style="modern"] .nui-nav-item.is-active,
@@ -573,55 +121,41 @@ html[data-ui-style="modern"] .nui-stat b {
     color: var(--nui-accent-text);
 }
 
-/* Dark-only hover and disabled values. */
-html[data-ui-style="modern"][data-theme="dark"] .timeline-tab-button:hover:not(.active) {
-    background: rgba(255, 255, 255, 0.08);
+html[data-ui-style="modern"] .nav-item.active {
+    background: var(--light-primary-color);
+    color: var(--nui-accent-text);
 }
 
-html[data-ui-style="modern"][data-theme="dark"] .nav-item:hover:not(.active) {
-    background: rgba(255, 255, 255, 0.09);
+html[data-ui-style="modern"] .nui-button,
+html[data-ui-style="modern"] .nav-item-post,
+html[data-ui-style="modern"] #post-submit-button,
+html[data-ui-style="modern"] #update-post-button,
+html[data-ui-style="modern"] #banner-login-button,
+html[data-ui-style="modern"] .nui-root button[type="submit"] {
+    color: var(--nui-on-accent);
 }
 
-html[data-ui-style="modern"][data-theme="dark"] .nui-button,
-html[data-ui-style="modern"][data-theme="dark"] .nav-item-post,
-html[data-ui-style="modern"][data-theme="dark"] #post-submit-button,
-html[data-ui-style="modern"][data-theme="dark"] #update-post-button {
-    border: 1px solid rgba(255, 224, 178, 0.45);
+/* Focus rings stay neutral. */
+html[data-ui-style="modern"] .nui-root :where(input, select, textarea):focus-visible,
+html[data-ui-style="modern"] .nui-input:focus-visible,
+html[data-ui-style="modern"] .nui-form input:focus-visible,
+html[data-ui-style="modern"] .nui-form textarea:focus-visible,
+html[data-ui-style="modern"] .nui-form select:focus-visible,
+html[data-ui-style="modern"] .nui-button:focus-visible,
+html[data-ui-style="modern"] .nui-button-secondary:focus-visible,
+html[data-ui-style="modern"] .nui-button-danger:focus-visible,
+html[data-ui-style="modern"] .nui-list-link:focus-visible,
+html[data-ui-style="modern"] .nui-tab:focus-visible,
+html[data-ui-style="modern"] .nui-nav-item:focus-visible,
+html[data-ui-style="modern"] .nui-toggle-input:focus-visible + .nui-toggle-track {
+    outline: 2px solid color-mix(in srgb, var(--nui-text) 60%, transparent);
+    outline-offset: 2px;
+    box-shadow: none;
 }
 
-html[data-ui-style="modern"][data-theme="dark"] .nui-button:disabled {
-    background: rgba(255, 153, 0, 0.22);
-    color: rgba(244, 247, 251, 0.38);
-}
-
-/* Mobile: cap the blur radius and keep the look with brightness and
-   saturate instead. The bottom bar is a floating dock, not a full-height bar. */
+/* Mobile: the nav becomes a bottom dock. */
 @media (max-width: 544px) {
-    html[data-ui-style="modern"] {
-        --nui-blur-sm: 8px;
-        --nui-blur: 12px;
-        --nui-blur-lg: 16px;
-        --nui-blur-xl: 20px;
-        background-attachment: scroll;
-        /* Content faces are thin so the mesh refracts through them;
-           floating faces stay dense so text on them stays readable. */
-        --nui-surface: rgba(255, 255, 255, 0.50);
-    }
-
-    /* Same caps for dark: its own rule sets larger blur values. */
-    html[data-ui-style="modern"][data-theme="dark"] {
-        --nui-blur-sm: 8px;
-        --nui-blur: 12px;
-        --nui-blur-lg: 16px;
-        --nui-blur-xl: 20px;
-        --nui-surface: rgba(24, 29, 40, 0.50);
-    }
-
     html[data-ui-style="modern"] #left-nav {
-        background: var(--nui-specular), var(--nui-surface-elevated);
-        -webkit-backdrop-filter: blur(var(--nui-blur-lg)) saturate(var(--nui-saturate-lg)) brightness(1.08);
-        backdrop-filter: blur(var(--nui-blur-lg)) saturate(var(--nui-saturate-lg)) brightness(1.08);
-        border: 1px solid var(--nui-border);
         border-radius: var(--nui-radius-pill);
         top: auto;
         bottom: calc(10px + env(safe-area-inset-bottom, 0px));
@@ -632,54 +166,26 @@ html[data-ui-style="modern"][data-theme="dark"] .nui-button:disabled {
         margin: 0;
         padding: 4px 6px;
     }
-
-    html[data-ui-style="modern"] .post.nui-card,
-    html[data-ui-style="modern"] .nui-card,
-    html[data-ui-style="modern"] .nui-list-item,
-    html[data-ui-style="modern"] .nui-list--flush {
-        -webkit-backdrop-filter: blur(var(--nui-blur)) saturate(var(--nui-saturate)) brightness(1.08);
-        backdrop-filter: blur(var(--nui-blur)) saturate(var(--nui-saturate)) brightness(1.08);
-    }
-
-    html[data-ui-style="modern"] .post-form,
-    html[data-ui-style="modern"] .nui-modal {
-        -webkit-backdrop-filter: blur(var(--nui-blur-lg)) saturate(var(--nui-saturate-lg)) brightness(1.08);
-        backdrop-filter: blur(var(--nui-blur-lg)) saturate(var(--nui-saturate-lg)) brightness(1.08);
-    }
 }
 
 @media (prefers-reduced-transparency: reduce) {
     html[data-ui-style="modern"] {
-        --nui-surface: #f7f9fc;
-        --nui-surface-hover: #ffffff;
-        --nui-surface-elevated: #ffffff;
-        --nui-surface-modal: #ffffff;
-        --nui-surface-well: #e6ecf5;
-        --nui-blur-sm: 0px;
-        --nui-blur: 0px;
-        --nui-blur-lg: 0px;
-        --nui-blur-xl: 0px;
+        --nui-glass: var(--nui-surface);
     }
 
-    html[data-ui-style="modern"][data-theme="dark"] {
-        --nui-surface: #141821;
-        --nui-surface-hover: #1b202c;
-        --nui-surface-elevated: #171c26;
-        --nui-surface-modal: #1a202c;
-        --nui-surface-well: #0d1017;
+    html[data-ui-style="modern"] #left-nav,
+    html[data-ui-style="modern"] .post-form,
+    html[data-ui-style="modern"] .nui-modal,
+    html[data-ui-style="modern"] .modal-content,
+    html[data-ui-style="modern"] .mobile-sidebar-menu,
+    html[data-ui-style="modern"] .timeline-tabs-sticky-container {
+        -webkit-backdrop-filter: none !important;
+        backdrop-filter: none !important;
     }
 }
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
     html[data-ui-style="modern"] {
-        --nui-surface: rgba(255, 255, 255, 0.92);
-        --nui-surface-elevated: rgba(255, 255, 255, 0.96);
-        --nui-surface-modal: rgba(255, 255, 255, 0.98);
-    }
-
-    html[data-ui-style="modern"][data-theme="dark"] {
-        --nui-surface: rgba(24, 29, 40, 0.94);
-        --nui-surface-elevated: rgba(20, 25, 36, 0.96);
-        --nui-surface-modal: rgba(26, 31, 44, 0.98);
+        --nui-glass: var(--nui-surface);
     }
 }
