@@ -1036,7 +1036,7 @@ export function openCommunityNoteModal(postId, post, postBody) {
     modal.setAttribute('aria-modal', 'true');
 
     modal.innerHTML = `
-        <div class="community-note-modal-content nui-modal" style="width: min(560px, calc(100vw - 2rem)); padding: 1.5rem;">
+        <div class="community-note-modal-content nui-modal" style="width: min(560px, calc(100% - 2rem)); padding: 1.5rem;">
             <button type="button" class="modal-close-btn" id="community-note-modal-close" aria-label="${t('common.close')}">×</button>
             <div class="community-note-modal-title nui-modal-title">${t('post.note_create_title')}</div>
 

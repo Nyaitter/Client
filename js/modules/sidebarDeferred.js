@@ -17,7 +17,7 @@ import {
     getUserDisplayId,
     matchesMedia,
 } from '../utils/helpers.js';
-import { fixedPanelOrigin, getAppScale, syncNavIndicator } from './sidebar.js';
+import { fixedPanelOrigin, getAppScale, getVisualViewportSize, syncNavIndicator } from './sidebar.js';
 import '../iconsExtra.js';
 
 function getSafeWidgetUrl(value) {
@@ -274,15 +274,16 @@ export function setupSidebarOverflowMenu() {
         const edgeMargin = 8;
         const gap = 6;
         const scale = getAppScale();
+        const viewport = getVisualViewportSize();
         const toggleRect = toggle.getBoundingClientRect();
         const panelWidth = Math.min(
             240,
-            Math.max(0, window.innerWidth - edgeMargin * 2),
+            Math.max(0, viewport.width - edgeMargin * 2),
         );
-        panel.style.width = `${panelWidth}px`;
-        panel.style.maxHeight = `${Math.max(0, window.innerHeight - edgeMargin * 2)}px`;
+        panel.style.width = `${panelWidth / scale}px`;
+        panel.style.maxHeight = `${Math.max(0, viewport.height - edgeMargin * 2) / scale}px`;
 
-        // rect / innerWidth は視覚座標。判定は視覚座標に揃える。
+        // rect は視覚座標。判定は視覚座標に揃える。
         // ガラスのナビ内では position:fixed の基準がナビになるため、
         // style.top/left へ入れるときはナビの位置を差し引いてから scale で割り戻す。
         const panelRect = panel.getBoundingClientRect();
@@ -292,18 +293,18 @@ export function setupSidebarOverflowMenu() {
         const originTop = origin ? origin.top : 0;
         const originLeft = origin ? origin.left : 0;
         let top = toggleRect.bottom + gap;
-        if (top + panelHeight > window.innerHeight - edgeMargin) {
+        if (top + panelHeight > viewport.height - edgeMargin) {
             top = toggleRect.top - panelHeight - gap;
         }
         top = Math.max(
             edgeMargin,
-            Math.min(top, window.innerHeight - panelHeight - edgeMargin),
+            Math.min(top, viewport.height - panelHeight - edgeMargin),
         );
         const left = Math.max(
             edgeMargin,
             Math.min(
                 toggleRect.left,
-                window.innerWidth - panelWidthAfterLayout - edgeMargin,
+                viewport.width - panelWidthAfterLayout - edgeMargin,
             ),
         );
         panel.style.top = `${(top - originTop) / scale}px`;

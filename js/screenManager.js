@@ -53,6 +53,53 @@ const PEER_SCREEN_ORDER = [
     'admin-reports-screen',
 ];
 
+// 画面とドックの項目の対応。プロフィールは ID 付きの href になるため、
+// 前方一致で探す。
+const SCREEN_HASH = {
+    'main-screen': '#',
+    'explore-screen': '#explore',
+    'notifications-screen': '#notifications',
+    'likes-screen': '#likes',
+    'stars-screen': '#stars',
+    'dm-screen': '#dm',
+    'profile-screen': '#profile/',
+    'settings-screen': '#settings',
+    'stages-screen': '#stages',
+    'groups-screen': '#groups',
+    'hub-screen': '#hub',
+    'admin-reports-screen': '#admin/reports',
+};
+
+// ドックに並んでいる見た目の順で、画面の移動の向きを決める。並び順が
+// 変わっても、ピルの動きと画面の流れが同じ向きになる。縦メニューや
+// 項目が見えていないときは 0 を返し、並び順の既定に任せる。
+function navVisualDirection(fromId, toId) {
+    const menu = document.getElementById('nav-menu-top');
+    if (!menu) return 0;
+    const menuRect = menu.getBoundingClientRect();
+    if (menuRect.width < menuRect.height) return 0;
+    const findItem = (screenId) => {
+        const hash = SCREEN_HASH[screenId];
+        if (!hash) return null;
+        const exact = menu.querySelector(`:scope > a.nav-item[href="${hash}"]`);
+        if (exact) return exact;
+        if (hash.endsWith('/')) {
+            return menu.querySelector(`:scope > a.nav-item[href^="${hash}"]`);
+        }
+        return null;
+    };
+    const fromEl = findItem(fromId);
+    const toEl = findItem(toId);
+    if (!fromEl || !toEl) return 0;
+    const fromRect = fromEl.getBoundingClientRect();
+    const toRect = toEl.getBoundingClientRect();
+    if (fromRect.width === 0 || toRect.width === 0) return 0;
+    const diff =
+        (toRect.left + toRect.width / 2) - (fromRect.left + fromRect.width / 2);
+    if (Math.abs(diff) < 4) return 0;
+    return diff > 0 ? 1 : -1;
+}
+
 function isModernStyle() {
     return document.documentElement.dataset.uiStyle === 'modern';
 }
@@ -82,6 +129,73 @@ export function setZoomOrigin(rect) {
 }
 
 let enterGeneration = 0;
+
+// ズームの起点を、押した要素の画面上の枠から決める。起点がなければ
+// 画面の中心から広がる。
+function applyZoomOrigin(next, kind, outgoingRect) {
+    if (!zoomOrigin) return;
+    const screenRect = next.getBoundingClientRect();
+    const ref =
+        screenRect.width > 0 && screenRect.height > 0
+            ? screenRect
+            : outgoingRect && outgoingRect.width > 0 && outgoingRect.height > 0
+                ? outgoingRect
+                : {
+                      left: 0,
+                      top: 0,
+                      width: window.innerWidth || 1,
+                      height: window.innerHeight || 1,
+                  };
+    const cx =
+        ((zoomOrigin.left + zoomOrigin.width / 2 - ref.left) / ref.width) *
+        100;
+    const cy =
+        ((zoomOrigin.top + zoomOrigin.height / 2 - ref.top) / ref.height) *
+        100;
+    next.style.transformOrigin = `${cx.toFixed(1)}% ${cy.toFixed(1)}%`;
+    if (kind === 'zoom') {
+        const scale = Math.min(
+            0.95,
+            Math.max(0.6, zoomOrigin.width / ref.width),
+        );
+        next.style.setProperty('--modern-zoom-scale', scale.toFixed(2));
+    }
+}
+
+// 同じ画面の中で項目を開くときのズーム。画面の切り替えではないため、
+// 画面のライフサイクルには触れず、入場の動きだけを付ける。
+export function playScreenZoom(screenId, originRect = null) {
+    if (!isModernStyle() || prefersReducedMotion()) return;
+    const next = document.getElementById(screenId);
+    if (!next || next.classList.contains('hidden')) return;
+    setZoomOrigin(originRect);
+    const generation = ++enterGeneration;
+    // 進行中のプッシュで出ていく途中の画面が残っていたら、ここで隠す。
+    document.querySelectorAll('.screen.screen-leaving').forEach((screen) => {
+        if (screen.id !== screenId) {
+            screen.classList.add('hidden');
+            screen.classList.remove('screen-leaving');
+            screen.style.top = '';
+            screen.style.removeProperty('--modern-peer-exit');
+        }
+    });
+    document.body.classList.remove('modern-peer-scrolling');
+    const clearEnter = () => {
+        if (generation !== enterGeneration) return;
+        next.classList.remove(...SCREEN_ENTER_CLASSES);
+        next.classList.remove('screen-leaving');
+        next.style.top = '';
+        next.style.removeProperty('--modern-peer-exit');
+        next.style.transformOrigin = '';
+        next.style.removeProperty('--modern-zoom-scale');
+    };
+    applyZoomOrigin(next, 'zoom', null);
+    next.classList.remove(...SCREEN_ENTER_CLASSES);
+    void next.offsetWidth;
+    next.classList.add('screen-enter', 'screen-enter-zoom');
+    next.addEventListener('animationend', clearEnter, { once: true });
+    window.setTimeout(clearEnter, 400);
+}
 
 // 画面の種類で動きを分ける。peer は並列の行き先、zoom は詳細への
 // 潜り込み、zoom-out は詳細からの戻り、back はそれ以外の戻る動き。
@@ -132,7 +246,8 @@ export function activateScreen(screenId, { restart = false, transition = 'peer' 
         fromIndex >= 0 &&
         toIndex >= 0 &&
         fromIndex !== toIndex;
-    const pushDir = push ? (toIndex > fromIndex ? 1 : -1) : 0;
+    const visualDir = push ? navVisualDirection(outgoing.id, screenId) : 0;
+    const pushDir = push ? (visualDir !== 0 ? visualDir : (toIndex > fromIndex ? 1 : -1)) : 0;
 
     document.querySelectorAll('.screen').forEach((screen) => {
         if (push && screen === outgoing) return;
@@ -143,6 +258,11 @@ export function activateScreen(screenId, { restart = false, transition = 'peer' 
     if (changed) {
         const next = document.getElementById(screenId);
         if (next) {
+            // 入る画面に前の退出の名残が残っていると、退出のアニメーションが
+            // 入場より勝って画面が透けたり止まったりする。入場の前に剥がす。
+            next.classList.remove('screen-leaving');
+            next.style.top = '';
+            next.style.removeProperty('--modern-peer-exit');
             const enterClass =
                 kind === 'zoom'
                     ? 'screen-enter-zoom'
@@ -157,6 +277,9 @@ export function activateScreen(screenId, { restart = false, transition = 'peer' 
             const clearEnter = () => {
                 if (generation !== enterGeneration) return;
                 next.classList.remove(...SCREEN_ENTER_CLASSES);
+                next.classList.remove('screen-leaving');
+                next.style.top = '';
+                next.style.removeProperty('--modern-peer-exit');
                 next.style.transformOrigin = '';
                 next.style.removeProperty('--modern-zoom-scale');
                 next.style.removeProperty('--modern-peer-enter');
@@ -170,36 +293,7 @@ export function activateScreen(screenId, { restart = false, transition = 'peer' 
                 document.body.classList.remove('modern-peer-scrolling');
             };
             if (kind === 'zoom' || kind === 'zoom-out') {
-                const screenRect = next.getBoundingClientRect();
-                const ref =
-                    screenRect.width > 0 && screenRect.height > 0
-                        ? screenRect
-                        : outgoingRect && outgoingRect.width > 0 && outgoingRect.height > 0
-                            ? outgoingRect
-                            : {
-                                  left: 0,
-                                  top: 0,
-                                  width: window.innerWidth || 1,
-                                  height: window.innerHeight || 1,
-                              };
-                if (zoomOrigin) {
-                    const cx =
-                        ((zoomOrigin.left + zoomOrigin.width / 2 - ref.left) /
-                            ref.width) *
-                        100;
-                    const cy =
-                        ((zoomOrigin.top + zoomOrigin.height / 2 - ref.top) /
-                            ref.height) *
-                        100;
-                    next.style.transformOrigin = `${cx.toFixed(1)}% ${cy.toFixed(1)}%`;
-                    if (kind === 'zoom') {
-                        const scale = Math.min(
-                            0.95,
-                            Math.max(0.6, zoomOrigin.width / ref.width),
-                        );
-                        next.style.setProperty('--modern-zoom-scale', scale.toFixed(2));
-                    }
-                }
+                applyZoomOrigin(next, kind, outgoingRect);
                 if (kind === 'zoom-out') zoomOrigin = null;
             }
             if (push) {

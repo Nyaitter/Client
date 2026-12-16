@@ -3,6 +3,7 @@ import { t } from '../../modules/i18n.js';
 import { ICONS } from '../../icons.js';
 import { getNetworkUsage, subscribeNetworkUsage, resetNetworkUsage } from '../../modules/networkUsage.js';
 import { isDataSaverEnabled } from '../../modules/theme.js';
+import { playScreenZoom } from '../../screenManager.js';
 import '../../iconsExtra.js';
 
 function setSettingsMenuSection(section, open) {
@@ -179,13 +180,16 @@ export function rebuildSettings(root) {
 export function bindSettingsDiscovery(root, selectGroup) {
     const search = root.querySelector('#settings-search-input');
     const results = root.querySelector('#settings-search-results');
-    const navigate = (group, targetId = null) => {
+    const navigate = (group, targetId = null, originRect = null) => {
+        const from = getSettingsGroupFromHash();
         selectGroup(group);
+        // 項目を開くときは、押した項目を起点にズームで入る。戻るときの
+        // ズームと同じ向きにする。
+        if (from !== group) playScreenZoom('settings-screen', originRect);
         const targetHash = `#settings/${group}`;
         if (window.location.hash !== targetHash) {
             // トップと大分類からは履歴を積み、戻る操作でたどった階層へ戻れるようにする。
             // 中分類どうしの移動では履歴を増やさない。
-            const from = getSettingsGroupFromHash();
             if (from === 'overview' || SETTINGS_CATEGORY_DETAILS[from]) {
                 history.pushState(history.state, '', targetHash);
             } else {
@@ -205,7 +209,7 @@ export function bindSettingsDiscovery(root, selectGroup) {
         const link = event.target.closest('[data-settings-group], [data-settings-destination]');
         if (!link) return;
         event.preventDefault();
-        navigate(link.dataset.settingsGroup || link.dataset.settingsDestination, link.dataset.settingsTarget);
+        navigate(link.dataset.settingsGroup || link.dataset.settingsDestination, link.dataset.settingsTarget, link.getBoundingClientRect());
     });
     search.addEventListener('input', () => {
         const query = search.value.trim().normalize('NFKC').toLowerCase();

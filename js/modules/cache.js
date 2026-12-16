@@ -597,6 +597,23 @@ export function invalidateDmCaches(dmId = null) {
     }
 }
 
+// 会話のキャッシュだけを破棄し、一覧のキャッシュは残す。DM 画面へ
+// 入るたびに一覧を破棄すると、毎回読み込み直しになる。
+export function invalidateDmConversationCaches() {
+    let changed = false;
+    for (const key of screenDataCaches.keys()) {
+        const parts = key.split(':');
+        if (parts[1] !== 'dm') continue;
+        if (parts[2] === 'list') continue;
+        screenDataCaches.delete(key);
+        changed = true;
+    }
+    if (changed) {
+        flagPersistType('screen');
+        persistPageCaches();
+    }
+}
+
 const COMPOSER_DRAFT_KEY_PREFIXES = [
     'nyaitter-composer-draft:',
     'nyaitter-composer-drafts:',
@@ -739,7 +756,7 @@ export function invalidateScreenCachesForRoute(hash) {
             getPublicProfileCache().delete(userId);
         }
     } else if (normalizedHash === '#dm') {
-        invalidateDmCaches();
+        invalidateDmConversationCaches();
     } else if (normalizedHash.startsWith('#dm/')) {
         const dmId = decodeURIComponent(normalizedHash.substring(4));
         const conversationKey = dmId ? getDmCacheKey('conversation', dmId) : null;

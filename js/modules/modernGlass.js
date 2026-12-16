@@ -3,7 +3,7 @@
 // backdrop-filter に url() が使えないブラウザでは何もしない。
 // その場合は CSS のぼかしだけの足場が残る。
 
-const SELECTOR = '#page-header, #left-nav, .post-form, .nui-modal, .modal-content, .mobile-sidebar-menu, .timeline-tabs-sticky-container, #nav-menu-top > .nav-item-post';
+const SELECTOR = '#page-header, #left-nav, .post-form, .nui-modal, .modal-content, .mobile-sidebar-menu, .timeline-tabs-sticky-container, #profile-tabs, #profile-sub-tabs-container, .settings-group-list, .group-ui-page-heading, #nav-menu-top > .nav-item-post';
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 let svg = null;
@@ -48,7 +48,9 @@ function buildMapDataUrl(width, height, radius) {
             let dy = 0;
             if (d < 0 && d > -band) {
                 const t = (d + band) / band;
-                const m = Math.sin((t * Math.PI) / 2);
+                // 帯の両端で 0 になり、真ん中で一番曲がる。縁で急に
+                // 0 へ落ちると、屈折の境目が不自然に見える。
+                const m = Math.sin(t * Math.PI);
                 const gx =
                     roundedRectSdf(px + eps, py, width / 2, height / 2, width / 2, height / 2, r) -
                     roundedRectSdf(px - eps, py, width / 2, height / 2, width / 2, height / 2, r);
@@ -91,9 +93,6 @@ function readRadius(element) {
 
 function attach(element) {
     if (element.dataset.modernGlass) return;
-    // プロフィール画面のヘッダーはバナーの上に透ける仕組みのため、
-    // ガラスを付けない。
-    if (element.id === 'page-header' && document.body.dataset.activeScreen === 'profile-screen') return;
     const rect = element.getBoundingClientRect();
     if (rect.width < 8 || rect.height < 8) {
         pending?.add(element);
@@ -121,7 +120,7 @@ function attach(element) {
     const displace = document.createElementNS(SVG_NS, 'feDisplacementMap');
     displace.setAttribute('in', 'SourceGraphic');
     displace.setAttribute('in2', 'map');
-    displace.setAttribute('scale', '34');
+    displace.setAttribute('scale', '40');
     displace.setAttribute('xChannelSelector', 'R');
     displace.setAttribute('yChannelSelector', 'G');
     filter.appendChild(image);
@@ -219,18 +218,6 @@ export function setModernGlassEnabled(on) {
     scan();
     mutationObserver = new MutationObserver((records) => {
         for (const record of records) {
-            if (record.type === 'attributes') {
-                // プロフィール画面に入ったらヘッダーのガラスを外し、
-                // 出たら付け直す。
-                const header = document.getElementById('page-header');
-                if (!header) continue;
-                if (document.body.dataset.activeScreen === 'profile-screen') {
-                    detach(header);
-                } else {
-                    attach(header);
-                }
-                continue;
-            }
             for (const node of record.addedNodes) {
                 if (node instanceof Element) scan(node);
             }
@@ -239,7 +226,84 @@ export function setModernGlassEnabled(on) {
     mutationObserver.observe(document.body, {
         childList: true,
         subtree: true,
-        attributes: true,
-        attributeFilter: ['data-active-screen'],
     });
+}
+
+// ボタンの液体効果：カーソルが近づくとボタンが引力で引っ張られた
+// ように寄り、色が背景色からボタンの色へ滑らかに移る。ホバーできる
+// ポインタのときだけ付ける。
+let liquidButtonsOn = false;
+let liquidButtonsFrame = null;
+let liquidButtonsPointer = null;
+
+function updateLiquidButtons() {
+    liquidButtonsFrame = null;
+    const pointer = liquidButtonsPointer;
+    if (!pointer) return;
+    const RADIUS = 120;
+    const MAX_PULL = 5;
+    for (const button of document.querySelectorAll('.nui-button')) {
+        if (button.disabled || button.offsetParent === null) {
+            button.style.removeProperty('--liquid-x');
+            button.style.removeProperty('--liquid-y');
+            button.style.removeProperty('--liquid-pull-x');
+            button.style.removeProperty('--liquid-pull-y');
+            continue;
+        }
+        const rect = button.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        const dx = pointer.x - cx;
+        const dy = pointer.y - cy;
+        const distance = Math.hypot(dx, dy);
+        const near = Math.max(0, rect.width / 2 + RADIUS - distance);
+        if (near <= 0) {
+            button.style.removeProperty('--liquid-x');
+            button.style.removeProperty('--liquid-y');
+            button.style.removeProperty('--liquid-pull-x');
+            button.style.removeProperty('--liquid-pull-y');
+            continue;
+        }
+        const k = near / RADIUS;
+        button.style.setProperty('--liquid-x', `${((pointer.x - rect.left) / rect.width * 100).toFixed(1)}%`);
+        button.style.setProperty('--liquid-y', `${((pointer.y - rect.top) / rect.height * 100).toFixed(1)}%`);
+        button.style.setProperty('--liquid-pull-x', `${(dx / (distance || 1) * MAX_PULL * k).toFixed(2)}px`);
+        button.style.setProperty('--liquid-pull-y', `${(dy / (distance || 1) * MAX_PULL * k).toFixed(2)}px`);
+    }
+}
+
+function onLiquidButtonsPointerMove(event) {
+    if (event.pointerType !== 'mouse' && event.pointerType !== 'pen') return;
+    liquidButtonsPointer = { x: event.clientX, y: event.clientY };
+    if (liquidButtonsFrame === null) {
+        liquidButtonsFrame = requestAnimationFrame(updateLiquidButtons);
+    }
+}
+
+export function setLiquidButtonsEnabled(on) {
+    if (on === liquidButtonsOn) return;
+    liquidButtonsOn = on;
+    if (!on) {
+        document.removeEventListener('pointermove', onLiquidButtonsPointerMove);
+        if (liquidButtonsFrame !== null) {
+            cancelAnimationFrame(liquidButtonsFrame);
+            liquidButtonsFrame = null;
+        }
+        liquidButtonsPointer = null;
+        for (const button of document.querySelectorAll('.nui-button')) {
+            button.style.removeProperty('--liquid-x');
+            button.style.removeProperty('--liquid-y');
+            button.style.removeProperty('--liquid-pull-x');
+            button.style.removeProperty('--liquid-pull-y');
+        }
+        return;
+    }
+    if (
+        typeof window === 'undefined' ||
+        !window.matchMedia('(hover: hover)').matches ||
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+        return;
+    }
+    document.addEventListener('pointermove', onLiquidButtonsPointerMove, { passive: true });
 }

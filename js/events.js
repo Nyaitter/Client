@@ -15,6 +15,7 @@ import { getCurrentUser, getCurrentTimelineTab, getActiveDmId } from './state.js
 import { router } from './router.js';
 import { clearRealtimeTimelineUpdate } from './modules/cache.js';
 import { switchTimelineTab, scrollToTimelineTop } from './screens/timelineScreen.js';
+import { triggerTabSwipeAnimation } from './modules/tabSwipe.js';
 // DM/admin screens load on navigation (see screenRegistry.js); the modal
 // entry points used here follow the same on-demand loading.
 const openCreateDmModal = async (...args) => (await import('./screens/dmScreen.js')).openCreateDmModal(...args);
@@ -903,6 +904,20 @@ function handleGlobalClick(e) {
     if (timelineTab) {
         const isCurrentActive = timelineTab.classList.contains('active') || timelineTab.dataset.tab === getCurrentTimelineTab();
         clearRealtimeTimelineUpdate();
+        // タップでの切り替えも、スワイプと同じ向きにスクロールで動く。
+        if (
+            !isCurrentActive &&
+            document.documentElement.dataset.uiStyle === 'modern' &&
+            !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        ) {
+            const tabs = [...document.querySelectorAll('.timeline-tab-button')]
+                .filter((btn) => !btn.classList.contains('hidden') && btn.offsetParent !== null);
+            const prevIndex = tabs.findIndex((btn) => btn.classList.contains('active'));
+            const nextIndex = tabs.indexOf(timelineTab);
+            if (prevIndex >= 0 && nextIndex >= 0 && prevIndex !== nextIndex) {
+                triggerTabSwipeAnimation(DOM.timeline, nextIndex > prevIndex ? 1 : -1);
+            }
+        }
         void switchTimelineTab(timelineTab.dataset.tab, {
             forceRefresh: isCurrentActive,
             resetScroll: isCurrentActive,

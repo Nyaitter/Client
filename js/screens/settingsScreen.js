@@ -151,7 +151,7 @@ async function requestTurnstileTokenModal() {
         modal.setAttribute('role', 'dialog');
         modal.setAttribute('aria-modal', 'true');
         modal.innerHTML = `
-            <div class="modal-content nui-modal" style="max-width: 360px; width: min(360px, calc(100vw - 2rem)); padding: 1.5rem; text-align: center;">
+            <div class="modal-content nui-modal" style="max-width: 360px; width: min(360px, calc(100% - 2rem)); padding: 1.5rem; text-align: center;">
                 <button type="button" class="modal-close-btn" aria-label="${t('common.close')}">×</button>
                 <h3 style="margin-top: 0; margin-bottom: 0.5rem; font-size: 1.1rem;">${t('settings.security.check_title')}</h3>
                 <p class="settings-help-text nui-help-text" style="margin-bottom: 1.25rem;">${t('settings.security.complete_auth')}</p>
@@ -881,7 +881,7 @@ export async function showSettingsScreen(
                 </section>
             </div>
             <div id="edit-app-scopes-modal" class="modal-overlay nui-modal-backdrop hidden" role="dialog" aria-modal="true">
-                <section class="modal-content nui-modal" data-nui="modal" style="max-width: 520px; width: min(480px, calc(100vw - 2rem));">
+                <section class="modal-content nui-modal" data-nui="modal" style="max-width: 520px; width: min(480px, calc(100% - 2rem));">
                     <button type="button" class="modal-close-btn">×</button>
                     <h3 id="edit-app-scopes-title" class="nui-modal-title">${t('settings.apps.change_permissions')}</h3>
                     <p class="settings-help-text nui-help-text">${t('settings.apps.select_permissions')}</p>
