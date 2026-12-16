@@ -34,7 +34,7 @@ function createContext(screenId) {
     };
 }
 
-const SCREEN_ENTER_CLASSES = ['screen-enter', 'screen-enter-peer', 'screen-enter-peer-push', 'screen-enter-zoom', 'screen-enter-zoom-out', 'screen-enter-back'];
+const SCREEN_ENTER_CLASSES = ['screen-enter', 'screen-enter-peer', 'screen-enter-peer-push', 'screen-enter-peer-push-v', 'screen-enter-zoom', 'screen-enter-zoom-out', 'screen-enter-back'];
 
 // 並列の行き先の並び順。ALL_SIDEBAR_ITEMS の並びと同じにする。
 // 左右のスクロールは、この順で進む向きに流れる。
@@ -70,14 +70,30 @@ const SCREEN_HASH = {
     'admin-reports-screen': '#admin/reports',
 };
 
+// 押したナビ項目の入ったメニューの向き。サイドメニューは縦に並び、
+// 下部メニューは横に並ぶ。画面の流れの向きは、押したメニューの向きに従う。
+let lastNavClick = null;
+
+function recordNavClick(event) {
+    const item = event.target instanceof Element ? event.target.closest('a.nav-item') : null;
+    if (!item) return;
+    const menu = item.closest('#nav-menu-top, .mobile-sidebar-menu');
+    if (!menu) return;
+    const rect = menu.getBoundingClientRect();
+    lastNavClick = {
+        axis: rect.height > rect.width ? 'y' : 'x',
+        at: Date.now(),
+    };
+}
+
+document.addEventListener('click', recordNavClick, true);
+
 // ドックに並んでいる見た目の順で、画面の移動の向きを決める。並び順が
-// 変わっても、ピルの動きと画面の流れが同じ向きになる。縦メニューや
-// 項目が見えていないときは 0 を返し、並び順の既定に任せる。
-function navVisualDirection(fromId, toId) {
+// 変わっても、ピルの動きと画面の流れが同じ向きになる。項目が見えて
+// いないときは null を返し、並び順の既定に任せる。
+function navVisualMove(fromId, toId) {
     const menu = document.getElementById('nav-menu-top');
-    if (!menu) return 0;
-    const menuRect = menu.getBoundingClientRect();
-    if (menuRect.width < menuRect.height) return 0;
+    if (!menu) return null;
     const findItem = (screenId) => {
         const hash = SCREEN_HASH[screenId];
         if (!hash) return null;
@@ -90,14 +106,21 @@ function navVisualDirection(fromId, toId) {
     };
     const fromEl = findItem(fromId);
     const toEl = findItem(toId);
-    if (!fromEl || !toEl) return 0;
+    if (!fromEl || !toEl) return null;
+    const menuRect = menu.getBoundingClientRect();
+    const horizontal = menuRect.width >= menuRect.height;
     const fromRect = fromEl.getBoundingClientRect();
     const toRect = toEl.getBoundingClientRect();
-    if (fromRect.width === 0 || toRect.width === 0) return 0;
-    const diff =
-        (toRect.left + toRect.width / 2) - (fromRect.left + fromRect.width / 2);
-    if (Math.abs(diff) < 4) return 0;
-    return diff > 0 ? 1 : -1;
+    if (fromRect.width === 0 || toRect.width === 0) return null;
+    const fromCenter = horizontal
+        ? fromRect.left + fromRect.width / 2
+        : fromRect.top + fromRect.height / 2;
+    const toCenter = horizontal
+        ? toRect.left + toRect.width / 2
+        : toRect.top + toRect.height / 2;
+    const diff = toCenter - fromCenter;
+    if (Math.abs(diff) < 4) return null;
+    return { axis: horizontal ? 'x' : 'y', dir: diff > 0 ? 1 : -1 };
 }
 
 function isModernStyle() {
@@ -109,6 +132,81 @@ function prefersReducedMotion() {
         typeof window !== 'undefined' &&
         window.matchMedia('(prefers-reduced-motion: reduce)').matches
     );
+}
+
+// ドック分の余白は、ドックに隠れる内容があるときだけ取る。内容が
+// 短い画面では余白を取らず、画面の下に空きを作らない。余白を付けた
+// まま測ると、余白分だけ常にスクロールできてしまうため、測るときは
+// 一度外す。
+let dockSpaceFrame = null;
+let dockSpaceObserver = null;
+
+function syncDockSpace() {
+    const root = document.documentElement;
+    const area = document.getElementById('content-area');
+    const dock = document.getElementById('left-nav');
+    if (
+        !isModernStyle() ||
+        !window.matchMedia('(max-width: 544px)').matches ||
+        !area ||
+        !dock ||
+        dock.getBoundingClientRect().height === 0
+    ) {
+        root.classList.remove('modern-dock-space');
+        return;
+    }
+    const dockTop = dock.getBoundingClientRect().top;
+    root.classList.remove('modern-dock-space');
+    const hiddenByDock = (element) => {
+        if (element.scrollHeight <= element.clientHeight + 1) return false;
+        if (element.getBoundingClientRect().bottom <= dockTop + 1) return false;
+        const overflowY = getComputedStyle(element).overflowY;
+        return overflowY === 'auto' || overflowY === 'scroll';
+    };
+    let needs = hiddenByDock(area);
+    if (!needs) {
+        // 文書ごとスクロールする画面では、文書がスクロールできて
+        // 内容の下端がドックの下に入るときに余白が要る。
+        needs =
+            document.documentElement.scrollHeight > window.innerHeight + 1 &&
+            area.getBoundingClientRect().bottom > dockTop + 1;
+    }
+    if (!needs) {
+        const screen = area.querySelector('.screen:not(.hidden)');
+        if (screen) {
+            // 画面の中でスクロールする要素も見る。DM の一覧のように、
+            // 中でスクロールする画面ではそちらがドックに隠れる。
+            const walker = document.createTreeWalker(screen, NodeFilter.SHOW_ELEMENT);
+            let checked = 0;
+            let node = walker.nextNode();
+            while (node && checked < 800) {
+                checked++;
+                if (node !== screen && hiddenByDock(node)) {
+                    needs = true;
+                    break;
+                }
+                node = walker.nextNode();
+            }
+        }
+    }
+    root.classList.toggle('modern-dock-space', needs);
+}
+
+function scheduleDockSpaceSync() {
+    if (dockSpaceFrame !== null) return;
+    dockSpaceFrame = requestAnimationFrame(() => {
+        dockSpaceFrame = null;
+        syncDockSpace();
+    });
+    const area = document.getElementById('content-area');
+    if (area && !dockSpaceObserver) {
+        dockSpaceObserver = new MutationObserver(scheduleDockSpaceSync);
+        dockSpaceObserver.observe(area, { childList: true, subtree: true });
+    }
+}
+
+if (typeof window !== 'undefined') {
+    window.addEventListener('resize', scheduleDockSpaceSync, { passive: true });
 }
 
 // 押した投稿の画面上の枠。詳細へズームするときの起点にする。
@@ -171,10 +269,10 @@ export function playScreenZoom(screenId, originRect = null) {
     setZoomOrigin(originRect);
     const generation = ++enterGeneration;
     // 進行中のプッシュで出ていく途中の画面が残っていたら、ここで隠す。
-    document.querySelectorAll('.screen.screen-leaving').forEach((screen) => {
+    document.querySelectorAll('.screen.screen-leaving, .screen.screen-leaving-v').forEach((screen) => {
         if (screen.id !== screenId) {
             screen.classList.add('hidden');
-            screen.classList.remove('screen-leaving');
+            screen.classList.remove('screen-leaving', 'screen-leaving-v');
             screen.style.top = '';
             screen.style.removeProperty('--modern-peer-exit');
         }
@@ -183,7 +281,7 @@ export function playScreenZoom(screenId, originRect = null) {
     const clearEnter = () => {
         if (generation !== enterGeneration) return;
         next.classList.remove(...SCREEN_ENTER_CLASSES);
-        next.classList.remove('screen-leaving');
+        next.classList.remove('screen-leaving', 'screen-leaving-v');
         next.style.top = '';
         next.style.removeProperty('--modern-peer-exit');
         next.style.transformOrigin = '';
@@ -211,10 +309,10 @@ export function activateScreen(screenId, { restart = false, transition = 'peer' 
             ? (document.getElementById(activeScreenId)?.getBoundingClientRect() ?? null)
             : null;
     // 前の遷移で出ていく途中の画面が残っていたら、ここで隠す。
-    document.querySelectorAll('.screen.screen-leaving').forEach((screen) => {
+    document.querySelectorAll('.screen.screen-leaving, .screen.screen-leaving-v').forEach((screen) => {
         if (screen.id !== screenId) {
             screen.classList.add('hidden');
-            screen.classList.remove('screen-leaving');
+            screen.classList.remove('screen-leaving', 'screen-leaving-v');
             screen.style.top = '';
             screen.style.removeProperty('--modern-peer-exit');
         }
@@ -246,8 +344,13 @@ export function activateScreen(screenId, { restart = false, transition = 'peer' 
         fromIndex >= 0 &&
         toIndex >= 0 &&
         fromIndex !== toIndex;
-    const visualDir = push ? navVisualDirection(outgoing.id, screenId) : 0;
-    const pushDir = push ? (visualDir !== 0 ? visualDir : (toIndex > fromIndex ? 1 : -1)) : 0;
+    const visualMove = push ? navVisualMove(outgoing.id, screenId) : null;
+    const pushAxis = push
+        ? (visualMove?.axis ||
+            (lastNavClick && Date.now() - lastNavClick.at < 1500 ? lastNavClick.axis : null) ||
+            'x')
+        : 'x';
+    const pushDir = push ? (visualMove?.dir ?? (toIndex > fromIndex ? 1 : -1)) : 0;
 
     document.querySelectorAll('.screen').forEach((screen) => {
         if (push && screen === outgoing) return;
@@ -260,7 +363,7 @@ export function activateScreen(screenId, { restart = false, transition = 'peer' 
         if (next) {
             // 入る画面に前の退出の名残が残っていると、退出のアニメーションが
             // 入場より勝って画面が透けたり止まったりする。入場の前に剥がす。
-            next.classList.remove('screen-leaving');
+            next.classList.remove('screen-leaving', 'screen-leaving-v');
             next.style.top = '';
             next.style.removeProperty('--modern-peer-exit');
             const enterClass =
@@ -271,13 +374,13 @@ export function activateScreen(screenId, { restart = false, transition = 'peer' 
                         : kind === 'back' && !push
                             ? 'screen-enter-back'
                             : push
-                                ? 'screen-enter-peer-push'
+                                ? (pushAxis === 'y' ? 'screen-enter-peer-push-v' : 'screen-enter-peer-push')
                                 : 'screen-enter-peer';
             const generation = ++enterGeneration;
             const clearEnter = () => {
                 if (generation !== enterGeneration) return;
                 next.classList.remove(...SCREEN_ENTER_CLASSES);
-                next.classList.remove('screen-leaving');
+                next.classList.remove('screen-leaving', 'screen-leaving-v');
                 next.style.top = '';
                 next.style.removeProperty('--modern-peer-exit');
                 next.style.transformOrigin = '';
@@ -287,7 +390,7 @@ export function activateScreen(screenId, { restart = false, transition = 'peer' 
             const clearLeaving = () => {
                 if (generation !== enterGeneration) return;
                 outgoing.classList.add('hidden');
-                outgoing.classList.remove('screen-leaving');
+                outgoing.classList.remove('screen-leaving', 'screen-leaving-v');
                 outgoing.style.top = '';
                 outgoing.style.removeProperty('--modern-peer-exit');
                 document.body.classList.remove('modern-peer-scrolling');
@@ -302,7 +405,7 @@ export function activateScreen(screenId, { restart = false, transition = 'peer' 
                 document.body.classList.add('modern-peer-scrolling');
                 next.style.setProperty('--modern-peer-enter', pushDir > 0 ? '100%' : '-100%');
                 outgoing.classList.remove(...SCREEN_ENTER_CLASSES);
-                outgoing.classList.add('screen-leaving');
+                outgoing.classList.add(pushAxis === 'y' ? 'screen-leaving-v' : 'screen-leaving');
                 outgoing.style.setProperty('--modern-peer-exit', pushDir > 0 ? '-100%' : '100%');
                 const contentArea = document.getElementById('content-area');
                 if (contentArea) {
@@ -314,8 +417,11 @@ export function activateScreen(screenId, { restart = false, transition = 'peer' 
             }
             next.classList.remove(...SCREEN_ENTER_CLASSES);
             void next.offsetWidth;
-            next.classList.add('screen-enter', enterClass);
-            next.addEventListener('animationend', clearEnter, { once: true });
+            // 設定の項目の切替は画面の動きなし。右の表示だけが切り替わる。
+            if (kind !== 'settings-group') {
+                next.classList.add('screen-enter', enterClass);
+                next.addEventListener('animationend', clearEnter, { once: true });
+            }
             // animation がないときは animationend が来ないため、時間でも外す。
             window.setTimeout(() => {
                 clearEnter();
@@ -324,6 +430,7 @@ export function activateScreen(screenId, { restart = false, transition = 'peer' 
         }
     }
 
+    scheduleDockSpaceSync();
     return activeContext;
 }
 
