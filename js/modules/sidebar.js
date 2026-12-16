@@ -132,27 +132,34 @@ function liquidStretchRect(from, to) {
 }
 
 // ピルは伸びてから収まる。伸びる段階で移動方向と直交する向きに 7% 膨らむ。
+// 位置と大きさは目標の形に置いたまま、見た目だけ transform で動かす。
+// left/top/width/height を毎フレーム変えると配置計算が走ってカクつくため。
 function animateLiquidIndicator(indicator, from, to) {
     clearLiquidTimers(indicator);
     const horizontal = Math.abs(to.left - from.left) >= Math.abs(to.top - from.top);
-    const bulge = horizontal ? 'scaleY(1.07)' : 'scaleX(1.07)';
     const stretch = liquidStretchRect(from, to);
+    // 目標の形を中心に、伸びた形へ写す変形。中心基準で計算する。
+    const toTransform = (rect, bulgeScale) => {
+        const scaleX = (rect.width / to.width) * (horizontal ? 1 : bulgeScale);
+        const scaleY = (rect.height / to.height) * (horizontal ? bulgeScale : 1);
+        const dx = rect.left + rect.width / 2 - (to.left + to.width / 2);
+        const dy = rect.top + rect.height / 2 - (to.top + to.height / 2);
+        return `translate(${dx}px, ${dy}px) scale(${scaleX}, ${scaleY})`;
+    };
     const stretchTransition =
-        'left 0.18s cubic-bezier(0.22, 1, 0.36, 1), top 0.18s cubic-bezier(0.22, 1, 0.36, 1), ' +
-        'width 0.18s cubic-bezier(0.22, 1, 0.36, 1), height 0.18s cubic-bezier(0.22, 1, 0.36, 1), ' +
         'transform 0.18s cubic-bezier(0.22, 1, 0.36, 1)';
     const settleTransition =
-        'left 0.28s cubic-bezier(0.34, 1.45, 0.64, 1), top 0.28s cubic-bezier(0.34, 1.45, 0.64, 1), ' +
-        'width 0.28s cubic-bezier(0.34, 1.45, 0.64, 1), height 0.28s cubic-bezier(0.34, 1.45, 0.64, 1), ' +
         'transform 0.28s cubic-bezier(0.34, 1.45, 0.64, 1)';
+    indicator.style.transition = 'none';
+    setNavIndicatorRect(indicator, to);
+    indicator.style.transform = toTransform(from, 1);
+    void indicator.offsetWidth;
     indicator.style.transition = stretchTransition;
-    setNavIndicatorRect(indicator, stretch);
-    indicator.style.transform = bulge;
+    indicator.style.transform = toTransform(stretch, 1.07);
     const timers = [];
     timers.push(setTimeout(() => {
         if (!indicator.isConnected) return;
         indicator.style.transition = settleTransition;
-        setNavIndicatorRect(indicator, to);
         indicator.style.transform = '';
     }, LIQUID_STRETCH_MS));
     timers.push(setTimeout(() => {
@@ -161,6 +168,23 @@ function animateLiquidIndicator(indicator, from, to) {
         indicator.style.transform = '';
     }, LIQUID_STRETCH_MS + LIQUID_SETTLE_MS + 50));
     liquidTimers.set(indicator, timers);
+}
+
+// backdrop-filter を持つ祖先があると、position:fixed の基準が
+// 画面ではなくその祖先になる。パネルの配置は、その祖先の位置を
+// 差し引いた座標で入れる。該当がなければ画面基準で null を返す。
+export function fixedPanelOrigin(panel) {
+    const host = panel.closest('#left-nav, .mobile-sidebar-menu');
+    if (!host) return null;
+    const style = getComputedStyle(host);
+    if (
+        style.backdropFilter !== 'none' ||
+        style.webkitBackdropFilter !== 'none' ||
+        style.filter !== 'none'
+    ) {
+        return host.getBoundingClientRect();
+    }
+    return null;
 }
 
 function placeNavIndicator(menu, rect) {
@@ -172,6 +196,11 @@ function placeNavIndicator(menu, rect) {
         menu.prepend(indicator);
     }
     clearLiquidTimers(indicator);
+    // タイマーだけ消すと、伸びたままの変形が残ってピルが固まる。
+    // あふれメニューの組み直しが液体アニメーションの途中で走ると
+    // そのままになるため、置き直すときは変形も戻す。
+    indicator.style.transform = '';
+    indicator.style.transition = '';
     menu.classList.add('has-nav-indicator');
     indicator.classList.add('is-instant');
     setNavIndicatorRect(indicator, rect);
@@ -183,23 +212,34 @@ function placeNavIndicator(menu, rect) {
 // 現在の項目へピルを合わせる。slideFromRect があればその位置から滑らせる
 export function syncNavIndicator(menu, slideFromRect = null) {
     if (!menu) return;
-    const activeItem = menu.querySelector(':scope > a.nav-item.active');
-    if (!activeItem || activeItem.offsetParent === null) {
+    let targetEl = menu.querySelector(':scope > a.nav-item.active');
+    if (!targetEl) {
+        // Active の項目があふれパネル内にあるときは、切替ボタンの位置に置く
+        const panelActive = menu.querySelector('.nav-overflow-panel a.nav-item.active');
+        const toggle = menu.querySelector('.nav-overflow-toggle');
+        if (panelActive && toggle) targetEl = toggle;
+    }
+    if (!targetEl) {
         const indicator = menu.querySelector(':scope > .nav-active-indicator');
         if (indicator) clearLiquidTimers(indicator);
         indicator?.remove();
         menu.classList.remove('has-nav-indicator');
         return;
     }
-    const target = navRectInMenu(menu, activeItem);
+    if (targetEl.offsetParent === null) {
+        // 隠れている項目が Active のときは、ピルを今の位置に保つ
+        return;
+    }
+    const target = navRectInMenu(menu, targetEl);
     if (slideFromRect) {
-        const indicator = placeNavIndicator(menu, slideFromRect);
-        void indicator.offsetWidth;
-        indicator.classList.remove('is-instant');
         const moved = Math.hypot(target.left - slideFromRect.left, target.top - slideFromRect.top);
         if (!prefersReducedMotion() && isModernStyle() && moved > 4) {
+            const indicator = placeNavIndicator(menu, target);
             animateLiquidIndicator(indicator, slideFromRect, target);
         } else {
+            const indicator = placeNavIndicator(menu, slideFromRect);
+            void indicator.offsetWidth;
+            indicator.classList.remove('is-instant');
             setNavIndicatorRect(indicator, target);
         }
     } else {
@@ -207,12 +247,21 @@ export function syncNavIndicator(menu, slideFromRect = null) {
     }
 }
 
-// 再描画前のピルの位置と現在の項目を控える
+// 再描画前のピルの位置と現在の項目を控える。配置の座標で控え、
+// 変形中の見た目の位置は使わない
 function captureNavIndicatorState(menu) {
     const indicator = menu?.querySelector(':scope > .nav-active-indicator');
     const activeItem = menu?.querySelector(':scope > a.nav-item.active');
     if (!indicator || !activeItem) return null;
-    return { key: activeItem.getAttribute('href') || '', rect: navRectInMenu(menu, indicator) };
+    return {
+        key: activeItem.getAttribute('href') || '',
+        rect: {
+            left: indicator.offsetLeft,
+            top: indicator.offsetTop,
+            width: indicator.offsetWidth,
+            height: indicator.offsetHeight,
+        },
+    };
 }
 
 window.addEventListener('resize', () => {

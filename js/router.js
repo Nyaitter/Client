@@ -144,8 +144,24 @@ async function refreshPullToRefreshContext(context) {
     }
 }
 
-export function showScreen(screenId, { restart = false } = {}) {
-    activateScreen(screenId, { restart });
+// 行き先で画面の動きを分ける。戻る・進むは左から、詳細への潜り込みは
+// 右から、ドック等の並列の行き先はフェードで入る。
+function transitionForHash(hash) {
+    if (isHistoryTraversalNavigation()) return 'back';
+    if (/^#(post|dm)\//.test(hash)) return 'forward';
+    if (/^#settings\//.test(hash)) return 'forward';
+    if (/^#groups\//.test(hash)) return 'forward';
+    if (/^#admin\/reports\//.test(hash)) return 'forward';
+    if (/^#profile\//.test(hash)) {
+        const id = hash.slice('#profile/'.length).split('/')[0];
+        const me = getCurrentUser();
+        if (!me || String(me.id) !== id) return 'forward';
+    }
+    return 'peer';
+}
+
+export function showScreen(screenId, { restart = false, transition = 'peer' } = {}) {
+    activateScreen(screenId, { restart, transition });
     setupTimelinePullToRefresh(refreshPullToRefreshContext);
     updatePullToRefreshAvailability();
     // 画面シェルを表示できた時点で、一覧データの取得完了を待たずに解除する。
@@ -224,7 +240,7 @@ export async function router() {
         }
         const routeShowScreen = (screenId) => {
             if (generation !== routerGeneration) return;
-            showScreen(screenId, { restart: true });
+            showScreen(screenId, { restart: true, transition: transitionForHash(hash) });
         };
         await renderRoute(route || { name: 'main' }, routeShowScreen);
     } catch (error) {

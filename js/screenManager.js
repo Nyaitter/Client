@@ -34,7 +34,11 @@ function createContext(screenId) {
     };
 }
 
-export function activateScreen(screenId, { restart = false } = {}) {
+const SCREEN_ENTER_CLASSES = ['screen-enter', 'screen-enter-peer', 'screen-enter-forward', 'screen-enter-back'];
+
+// 画面の種類で動きを分ける。peer は並列の行き先、forward は詳細への
+// 潜り込み、back は戻る動き。種類はルーターが決めて渡す。
+export function activateScreen(screenId, { restart = false, transition = 'peer' } = {}) {
     const changed = restart || activeScreenId !== screenId;
     if (changed) {
         activeContext?.abort();
@@ -50,10 +54,16 @@ export function activateScreen(screenId, { restart = false } = {}) {
     if (changed) {
         const next = document.getElementById(screenId);
         if (next) {
-            next.classList.remove('screen-enter');
+            const enterClass =
+                transition === 'forward'
+                    ? 'screen-enter-forward'
+                    : transition === 'back'
+                        ? 'screen-enter-back'
+                        : 'screen-enter-peer';
+            next.classList.remove(...SCREEN_ENTER_CLASSES);
             void next.offsetWidth;
-            next.classList.add('screen-enter');
-            next.addEventListener('animationend', () => next.classList.remove('screen-enter'), { once: true });
+            next.classList.add('screen-enter', enterClass);
+            next.addEventListener('animationend', () => next.classList.remove(...SCREEN_ENTER_CLASSES), { once: true });
         }
     }
 

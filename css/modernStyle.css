@@ -5,8 +5,7 @@
 html[data-ui-style="modern"] {
     color-scheme: light;
 
-    --nui-accent-text: color-mix(in oklch, var(--primary-color) 68%, black);
-    --nui-on-accent: oklch(from var(--primary-color) calc((0.6 - l) * 1000) 0 0);
+    --nui-accent-text: var(--primary-color);
 
     --nui-glass: color-mix(in srgb, var(--nui-surface) 78%, transparent);
     --nui-glass-border: color-mix(in srgb, var(--nui-text) 14%, transparent);
@@ -18,7 +17,6 @@ html[data-ui-style="modern"] {
 html[data-ui-style="modern"][data-theme="dark"] {
     color-scheme: dark;
 
-    --nui-accent-text: color-mix(in oklch, var(--primary-color) 74%, white);
     --nui-rim-top: rgb(255 255 255 / 0.14);
     --nui-rim-bottom: rgb(0 0 0 / 0.35);
     --nui-scrim: rgb(0 0 0 / 0.6);
@@ -63,12 +61,9 @@ html[data-ui-style="modern"] .nav-active-indicator {
     box-shadow:
         inset 0 1px 0 var(--nui-rim-top),
         inset 0 -1px 0 var(--nui-rim-bottom);
-    transition:
-        left 0.45s cubic-bezier(0.22, 1, 0.36, 1),
-        top 0.45s cubic-bezier(0.22, 1, 0.36, 1),
-        width 0.45s cubic-bezier(0.22, 1, 0.36, 1),
-        height 0.45s cubic-bezier(0.22, 1, 0.36, 1),
-        transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    /* 位置と大きさは JS が置き、動きは変形だけにする。配置の変化を
+       毎フレーム追うとカクつくため */
+    transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* The pill never paints outside the menu. */
@@ -81,14 +76,48 @@ html[data-ui-style="modern"] .nav-item {
     transition: color 0.3s ease, background-color 0.2s ease;
 }
 
-/* Screens flow in instead of switching at once. */
-html[data-ui-style="modern"] .screen.screen-enter {
-    animation: modern-screen-in 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+/* Screens flow in instead of switching at once. The motion depends on
+   where the screen sits: peers fade through, drilling in slides from
+   the right, going back slides from the left. */
+html[data-ui-style="modern"] .screen.screen-enter-peer {
+    animation: modern-screen-peer 0.3s cubic-bezier(0.05, 0.7, 0.1, 1) both;
+    will-change: transform, opacity;
 }
 
-@keyframes modern-screen-in {
-    from { opacity: 0; transform: translateY(8px); }
-    to { opacity: 1; transform: translateY(0); }
+html[data-ui-style="modern"] .screen.screen-enter-forward {
+    animation: modern-screen-forward 0.3s cubic-bezier(0.05, 0.7, 0.1, 1) both;
+    will-change: transform, opacity;
+}
+
+html[data-ui-style="modern"] .screen.screen-enter-back {
+    animation: modern-screen-back 0.3s cubic-bezier(0.05, 0.7, 0.1, 1) both;
+    will-change: transform, opacity;
+}
+
+@keyframes modern-screen-peer {
+    from { opacity: 0; transform: scale(0.98) translateY(4px); }
+    to { opacity: 1; transform: none; }
+}
+
+@keyframes modern-screen-forward {
+    from { opacity: 0; transform: translateX(40px); }
+    to { opacity: 1; transform: none; }
+}
+
+@keyframes modern-screen-back {
+    from { opacity: 0; transform: translateX(-40px); }
+    to { opacity: 1; transform: none; }
+}
+
+/* While a screen flows in, its glass faces keep their fill but stop
+   sampling the backdrop, so the animation does not repaint the blur
+   every frame. The glass comes back when the class is removed. */
+html[data-ui-style="modern"] .screen.screen-enter .post-form,
+html[data-ui-style="modern"] .screen.screen-enter .timeline-tabs-sticky-container,
+html[data-ui-style="modern"] .screen.screen-enter .nui-modal,
+html[data-ui-style="modern"] .screen.screen-enter .modal-content {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -106,6 +135,7 @@ html[data-ui-style="modern"] .screen.screen-enter {
 }
 
 html[data-ui-style="modern"] .post-form {
+    border: none;
     border-radius: var(--nui-radius-lg);
     margin: 10px;
 }
@@ -120,11 +150,6 @@ html[data-ui-style="modern"] .post-form-sticky-container {
     border-bottom: none;
 }
 
-html[data-ui-style="modern"] .post-form:focus-within {
-    outline: 2px solid color-mix(in srgb, var(--nui-text) 60%, transparent);
-    outline-offset: 2px;
-}
-
 html[data-ui-style="modern"] .nui-modal,
 html[data-ui-style="modern"] .modal-content {
     border-radius: 20px;
@@ -133,7 +158,13 @@ html[data-ui-style="modern"] .modal-content {
 }
 
 html[data-ui-style="modern"] .mobile-sidebar-menu {
+    border: none;
     border-radius: 20px;
+}
+
+/* ドロワーの上下の区切り線もなしにする */
+html[data-ui-style="modern"] .mobile-sidebar-bottom {
+    border-top: none;
 }
 
 html[data-ui-style="modern"] .nui-modal-backdrop {
@@ -177,13 +208,15 @@ html[data-ui-style="modern"] .nav-item.active {
     color: var(--nui-accent-text);
 }
 
-html[data-ui-style="modern"] .nui-button,
-html[data-ui-style="modern"] .nav-item-post,
-html[data-ui-style="modern"] #post-submit-button,
-html[data-ui-style="modern"] #update-post-button,
-html[data-ui-style="modern"] #banner-login-button,
-html[data-ui-style="modern"] .nui-root button[type="submit"] {
-    color: var(--nui-on-accent);
+/* アカウント切替の Active は、くすんだ薄色の塗りではなく、
+   アクセント色そのものの文字で示す。ナビやタブと同じ扱いにする */
+html[data-ui-style="modern"] .account-switcher-item.active {
+    background: transparent;
+}
+
+html[data-ui-style="modern"] .account-switcher-item.active .switcher-user-info > span:first-of-type {
+    color: var(--nui-accent-text);
+    font-weight: 700;
 }
 
 /* Focus rings stay neutral. */
