@@ -28,6 +28,16 @@ export function getAppScale() {
     return Number.isFinite(scale) && scale > 0 ? scale : 1;
 }
 
+// 視覚座標での画面の大きさ。visualViewport がなければ、
+// レイアウト座標の内寸に表示倍率を掛けて求める。
+export function getVisualViewportSize() {
+    if (typeof window === 'undefined') return { width: 0, height: 0 };
+    const viewport = window.visualViewport;
+    if (viewport) return { width: viewport.width, height: viewport.height };
+    const scale = getAppScale();
+    return { width: window.innerWidth * scale, height: window.innerHeight * scale };
+}
+
 let lastNavStructureKey = null;
 let lastActiveNavHref = null;
 
@@ -425,100 +435,21 @@ export function bindHoldableNav(menu) {
     });
 }
 
-// あふれパネルは body 直下へ移して画面基準で置く。ガラスの祖先が
-// あると position:fixed の基準がその祖先になり、倍率の計算が
-// 祖先依存になるため。移した場所を控え、閉じるときに戻す。
-const detachedPanelHomes = new Map();
-
-export function detachPanelToViewport(panel) {
-    if (!panel || detachedPanelHomes.has(panel)) return;
-    detachedPanelHomes.set(panel, {
-        parent: panel.parentNode,
-        nextSibling: panel.nextSibling,
-    });
-    panel.classList.add('nav-overflow-panel-detached');
-    document.body.appendChild(panel);
-}
-
-export function restoreDetachedPanel(panel) {
-    const home = detachedPanelHomes.get(panel);
-    if (!home) return;
-    detachedPanelHomes.delete(panel);
-    panel.classList.remove('nav-overflow-panel-detached');
-    panel.style.top = '';
-    panel.style.left = '';
-    panel.style.width = '';
-    panel.style.maxHeight = '';
-    if (home.parent && home.parent.isConnected) {
-        home.parent.insertBefore(panel, home.nextSibling);
-    } else {
-        panel.remove();
+// backdrop-filter を持つ祖先があると、position:fixed の基準が
+// 画面ではなくその祖先になる。パネルの配置は、その祖先の位置を
+// 差し引いた座標で入れる。該当がなければ画面基準で null を返す。
+export function fixedPanelOrigin(panel) {
+    const host = panel.closest('#left-nav, .mobile-sidebar-menu');
+    if (!host) return null;
+    const style = getComputedStyle(host);
+    if (
+        style.backdropFilter !== 'none' ||
+        style.webkitBackdropFilter !== 'none' ||
+        style.filter !== 'none'
+    ) {
+        return host.getBoundingClientRect();
     }
-}
-
-export function restoreDetachedPanelsIn(root) {
-    if (!root) return;
-    for (const [panel, home] of [...detachedPanelHomes]) {
-        if (!home.parent?.isConnected || root.contains(home.parent)) {
-            restoreDetachedPanel(panel);
-        }
-    }
-}
-
-// パネルを切替ボタンのそばに置き、画面内に収める。配置は一度置いて
-// から実測で確かめ、はみ出しがあれば直す。倍率や座標系の違いに
-// 依存しない。
-export function positionPanelInViewport(panel, toggle) {
-    if (!panel || !toggle || panel.classList.contains('hidden')) return;
-    const edgeMargin = 8;
-    const gap = 6;
-    const scale = getAppScale();
-    const viewport = window.visualViewport;
-    const viewScale = viewport?.scale || 1;
-    const viewWidth = viewport?.width || window.innerWidth;
-    const viewHeight = viewport?.height || window.innerHeight;
-    const toggleRect = toggle.getBoundingClientRect();
-    const panelWidth = Math.min(240, Math.max(0, viewWidth - edgeMargin * 2));
-    panel.style.width = `${panelWidth / scale}px`;
-    panel.style.maxHeight = `${Math.max(0, viewHeight - edgeMargin * 2) / scale}px`;
-    const rect = panel.getBoundingClientRect();
-    let top = toggleRect.bottom + gap;
-    if (top + rect.height > viewHeight - edgeMargin) {
-        top = toggleRect.top - rect.height - gap;
-    }
-    top = Math.max(edgeMargin, Math.min(top, viewHeight - rect.height - edgeMargin));
-    const left = Math.max(
-        edgeMargin,
-        Math.min(toggleRect.left, viewWidth - rect.width - edgeMargin),
-    );
-    panel.style.top = `${top / scale}px`;
-    panel.style.left = `${left / scale}px`;
-    for (let i = 0; i < 2; i++) {
-        const placed = panel.getBoundingClientRect();
-        const overflowRight = placed.right - viewWidth + edgeMargin;
-        const overflowBottom = placed.bottom - viewHeight + edgeMargin;
-        const overflowLeft = edgeMargin - placed.left;
-        const overflowTop = edgeMargin - placed.top;
-        if (
-            overflowRight <= 0 && overflowBottom <= 0 &&
-            overflowLeft <= 0 && overflowTop <= 0
-        ) {
-            break;
-        }
-        const currentTop = Number.parseFloat(panel.style.top) || 0;
-        const currentLeft = Number.parseFloat(panel.style.left) || 0;
-        const shift = scale * viewScale;
-        if (overflowRight > 0) {
-            panel.style.left = `${currentLeft - overflowRight / shift}px`;
-        } else if (overflowLeft > 0) {
-            panel.style.left = `${currentLeft + overflowLeft / shift}px`;
-        }
-        if (overflowBottom > 0) {
-            panel.style.top = `${currentTop - overflowBottom / shift}px`;
-        } else if (overflowTop > 0) {
-            panel.style.top = `${currentTop + overflowTop / shift}px`;
-        }
-    }
+    return null;
 }
 
 function placeNavIndicator(menu, rect) {

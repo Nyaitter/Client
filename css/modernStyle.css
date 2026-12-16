@@ -51,18 +51,11 @@ html[data-ui-style="modern"] .nui-modal,
 html[data-ui-style="modern"] .modal-content {
     background: var(--nui-surface);
     border: 1px solid var(--nui-glass-border);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-    box-shadow:
-        inset 0 1px 0 var(--nui-rim-top),
-        inset 0 -1px 0 var(--nui-rim-bottom),
-        var(--nui-shadow-md);
+    box-shadow: var(--nui-shadow-md);
 }
 
 html[data-ui-style="modern"] #left-nav {
     border-radius: var(--nui-radius-lg);
-    /* 画面の押し出し中もドックの層を保ち、描画が落ちないようにする。 */
-    will-change: transform;
 }
 
 /* The pill is glass, not a solid fill. The Active item takes the
@@ -205,36 +198,6 @@ html[data-ui-style="modern"] .screen.screen-leaving-v {
     to { transform: translateY(var(--modern-peer-exit, -100%)); }
 }
 
-/* 画面の押し出し中、ドックは背景のぼかしを外す。ぼかしの層が
-   遷移中に消えることがあるため、面だけで見せる。 */
-html[data-ui-style="modern"] body.modern-peer-scrolling #left-nav {
-    -webkit-backdrop-filter: none !important;
-    backdrop-filter: none !important;
-}
-
-/* 詳細から戻るときは、詳細の画面が元のポストの枠へ縮む。出る画面は
-   入る画面の上に重ね、縮むあいだは画面の外へはみ出さない。 */
-html[data-ui-style="modern"] body.modern-zoom-leaving #content-area {
-    position: relative;
-    overflow: clip;
-}
-
-html[data-ui-style="modern"] .screen.screen-leaving-zoom {
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    z-index: 1;
-    background-color: var(--nui-bg);
-    animation: modern-screen-zoom-leave 0.3s cubic-bezier(0.05, 0.7, 0.1, 1) both;
-    will-change: transform, opacity;
-}
-
-@keyframes modern-screen-zoom-leave {
-    from { opacity: 1; transform: scale(1); }
-    to { opacity: 0; transform: scale(var(--modern-zoom-scale, 0.9)); }
-}
-
 html[data-ui-style="modern"] .screen.screen-enter-zoom {
     animation: modern-screen-zoom 0.3s cubic-bezier(0.05, 0.7, 0.1, 1) both;
     will-change: transform, opacity;
@@ -290,19 +253,38 @@ html[data-ui-style="modern"] .tab-swipe-right {
     to { transform: none; }
 }
 
-/* タブの切替は、旧一覧と新一覧を横に並べた一枚の面を滑らせる。
-   二層に重ねて押し出すと、移動先が別々に滑り込むスライドに見える。 */
-html[data-ui-style="modern"] .modern-tab-scroll-strip {
-    display: flex;
-    width: 200%;
+/* Timeline tabs push like screens: the old list slides out while the
+   new list slides in. The old list is a copy JS puts over the same
+   place, so both layers stay visible through the move. */
+html[data-ui-style="modern"] .modern-tab-leaving-layer {
+    position: absolute;
+    z-index: 0;
+    overflow: clip;
+    pointer-events: none;
     background: var(--nui-bg);
+}
+
+html[data-ui-style="modern"] #timeline.modern-tab-push-enter {
+    position: relative;
+    z-index: 1;
+    background: var(--nui-bg);
+    animation: modern-tab-push 0.3s cubic-bezier(0.05, 0.7, 0.1, 1) both;
     will-change: transform;
 }
 
-html[data-ui-style="modern"] .modern-tab-scroll-strip > * {
-    flex: 0 0 50%;
-    min-width: 0;
-    overflow: clip;
+html[data-ui-style="modern"] .modern-tab-leaving-layer.modern-tab-push-leave {
+    animation: modern-tab-push-leave 0.3s cubic-bezier(0.05, 0.7, 0.1, 1) both;
+    will-change: transform;
+}
+
+@keyframes modern-tab-push {
+    from { transform: translateX(var(--modern-tab-enter, 100%)); }
+    to { transform: translateX(0); }
+}
+
+@keyframes modern-tab-push-leave {
+    from { transform: translateX(0); }
+    to { transform: translateX(var(--modern-tab-exit, -100%)); }
 }
 
 /* In the split settings layout, only the right pane moves when the
@@ -349,24 +331,14 @@ html[data-ui-style="modern"] .post-form textarea {
 
 html[data-ui-style="modern"] .post-form-sticky-container {
     background: transparent;
-    border-bottom: 1px solid var(--nui-glass-border);
-}
-
-/* ホームのインラインコンポーザーは浮かせない。タイムラインと地続きにする。
-   浮くコンポーザーはモーダルの中のものだけにする。 */
-html[data-ui-style="modern"] .post-form-sticky-container .post-form {
-    background: transparent;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-    border: none;
-    border-radius: 0;
-    box-shadow: none;
-    margin: 0;
+    border-bottom: none;
 }
 
 html[data-ui-style="modern"] .nui-modal,
 html[data-ui-style="modern"] .modal-content {
     border-radius: 20px;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
 }
 
 /* 投稿モーダルはコンポーザーそのものにする。モーダルの縁と
@@ -381,15 +353,6 @@ html[data-ui-style="modern"] #post-modal .modal-content .post-form {
     margin: 0;
 }
 
-/* モーダル内のコンポーザーは、モーダルの面と同じ不透明色にする。
-   半透明の面がモーダルの上に浮かないようにする。 */
-html[data-ui-style="modern"] .nui-modal .post-form,
-html[data-ui-style="modern"] .modal-content .post-form {
-    background: var(--nui-surface);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-}
-
 html[data-ui-style="modern"] .mobile-sidebar-menu {
     border: none;
     border-radius: 20px;
@@ -402,113 +365,8 @@ html[data-ui-style="modern"] .mobile-sidebar-bottom {
 
 html[data-ui-style="modern"] .nui-modal-backdrop {
     background: var(--nui-scrim);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-}
-
-/* モーダルは、押したボタンの枠から広がって現れ、閉じるときはその枠へ
-   縮んで戻る。背景の暗転も同じ速さで出入りする。 */
-html[data-ui-style="modern"] .modal-overlay.nui-modal-backdrop.modal-animate-enter {
-    animation: modern-modal-backdrop-in 0.3s ease-out both;
-}
-
-html[data-ui-style="modern"] .modal-overlay.nui-modal-backdrop.modal-animate-leave {
-    animation: modern-modal-backdrop-out 0.3s ease-out both;
-}
-
-@keyframes modern-modal-backdrop-in {
-    from { background-color: transparent; }
-    to { background-color: var(--nui-scrim); }
-}
-
-@keyframes modern-modal-backdrop-out {
-    from { background-color: var(--nui-scrim); }
-    to { background-color: transparent; }
-}
-
-/* 背景のぼかしは、モーダルを開いた場所から円で広がって全体を覆い、
-   閉じるときはその場所へ円で縮んで戻る。円の中心と大きさは JS が渡す。 */
-html[data-ui-style="modern"] .modern-blur-spread {
-    position: fixed;
-    inset: 0;
-    z-index: 1000;
-    pointer-events: none;
-    -webkit-backdrop-filter: blur(12px) saturate(140%);
-    backdrop-filter: blur(12px) saturate(140%);
-    transition: clip-path 0.3s cubic-bezier(0.05, 0.7, 0.1, 1);
-}
-
-/* Translation and color theme switches change inside a circle
-   growing from the pressed spot. The center and the duration
-   come from JS as --vt-x / --vt-y / --vt-duration. The root
-   scope wipes the whole page, the element scope only the one
-   post. JS sets the scope class for the transition. */
-html[data-ui-style="modern"].modern-vt-root::view-transition-old(root),
-html[data-ui-style="modern"].modern-vt-root::view-transition-new(root) {
-    animation: none;
-}
-
-html[data-ui-style="modern"].modern-vt-root::view-transition-new(root) {
-    clip-path: circle(0px at var(--vt-x, 50%) var(--vt-y, 50%));
-    animation: modern-vt-circle var(--vt-duration, 0.5s) cubic-bezier(0.05, 0.7, 0.1, 1) both;
-}
-
-html[data-ui-style="modern"].modern-vt-element::view-transition-group(*),
-html[data-ui-style="modern"].modern-vt-element::view-transition-old(*),
-html[data-ui-style="modern"].modern-vt-element::view-transition-new(*) {
-    animation: none;
-}
-
-html[data-ui-style="modern"].modern-vt-element::view-transition-new(*) {
-    clip-path: circle(0px at var(--vt-x, 50%) var(--vt-y, 50%));
-    animation: modern-vt-circle var(--vt-duration, 0.5s) cubic-bezier(0.05, 0.7, 0.1, 1) both;
-}
-
-@keyframes modern-vt-circle {
-    to { clip-path: circle(150vmax at var(--vt-x, 50%) var(--vt-y, 50%)); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-    html[data-ui-style="modern"] .modal-overlay.modal-animate-enter,
-    html[data-ui-style="modern"] .modal-overlay.modal-animate-leave {
-        animation: none;
-    }
-}
-
-/* 画面上に浮く面は、ただの不透明色では置かない。半液体ガラスにする。
-   面はほぼ不透明に保ち、縁だけが背景へ溶ける。 */
-html[data-ui-style="modern"] .post-menu,
-html[data-ui-style="modern"] .post-reply-control-menu,
-html[data-ui-style="modern"] .post-mask-menu,
-html[data-ui-style="modern"] .post-group-menu,
-html[data-ui-style="modern"] .post-account-menu,
-html[data-ui-style="modern"] .post-schedule-menu,
-html[data-ui-style="modern"] .post-drafts-menu,
-html[data-ui-style="modern"] .attach-settings-popover,
-html[data-ui-style="modern"] .group-timeline-mode-menu,
-html[data-ui-style="modern"] .profile-timeline-mode-menu,
-html[data-ui-style="modern"] .profile-notify-menu,
-html[data-ui-style="modern"] .dm-message-menu-popover,
-html[data-ui-style="modern"] .user-menu-popover,
-html[data-ui-style="modern"] .nav-overflow-panel,
-html[data-ui-style="modern"] .sidebar-overflow-panel,
-html[data-ui-style="modern"] #emoji-picker,
-html[data-ui-style="modern"] .emoji-picker-container,
-html[data-ui-style="modern"] .nyaitter-toast {
-    background: color-mix(in srgb, var(--nui-surface) 92%, transparent);
-    -webkit-backdrop-filter: blur(6px) saturate(140%);
-    backdrop-filter: blur(6px) saturate(140%);
-    box-shadow:
-        inset 0 1px 0 var(--nui-rim-top),
-        inset 0 -1px 0 var(--nui-rim-bottom),
-        var(--nui-shadow-md);
-}
-
-/* コンポーザーの中の浮くメニューは、タイムラインの下に潜らない。
-   コンポーザーごとタイムラインより手前に置く。 */
-html[data-ui-style="modern"] .post-form-sticky-container {
-    position: relative;
-    z-index: 30;
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
 }
 
 /* 添付ボタンだけ白い丸い背景が付くのは、他のツールボタンと色が
@@ -566,36 +424,9 @@ html[data-ui-style="modern"] .group-post-tab-button:focus-visible {
     background-color: color-mix(in srgb, var(--nui-text) 6%, transparent);
 }
 
-/* サイドメニューのポストボタンは、アクセント色のガラスボタン。
-   色はカーソルのある場所に集まり、縁で透明へ溶ける。 */
-html[data-ui-style="modern"] #nav-menu-top > .nav-item-post,
 html[data-ui-style="modern"] .mobile-sidebar-menu .nav-item-post {
-    background:
-        radial-gradient(
-            ellipse 70% 70% at var(--liquid-x, 50%) var(--liquid-y, 50%),
-            var(--nui-accent) 0%,
-            var(--nui-accent) 55%,
-            transparent 80%
-        );
-    color: #fff;
-    border-color: transparent;
-    box-shadow:
-        inset 0 1px 0 var(--nui-rim-top),
-        inset 0 -1px 0 var(--nui-rim-bottom);
-    transform:
-        translate(var(--liquid-pull-x, 0px), var(--liquid-pull-y, 0px));
-    transition: transform 0.25s ease-out, background 0.2s ease;
-}
-
-html[data-ui-style="modern"] #nav-menu-top > .nav-item-post:hover:not(:disabled),
-html[data-ui-style="modern"] .mobile-sidebar-menu .nav-item-post:hover:not(:disabled) {
-    background:
-        radial-gradient(
-            ellipse 70% 70% at var(--liquid-x, 50%) var(--liquid-y, 50%),
-            var(--nui-accent-hover) 0%,
-            var(--nui-accent-hover) 55%,
-            transparent 80%
-        );
+    background: transparent;
+    color: var(--nui-accent-text);
 }
 
 html[data-ui-style="modern"] .group-ui-page-heading > .settings-primary-button {
@@ -610,23 +441,18 @@ html[data-ui-style="modern"] .nui-link {
     color: var(--nui-accent-text);
 }
 
-/* Primary buttons are liquid: the color pools where the cursor is
-   and melts to clear at the edge in every direction. The button leans
-   toward the cursor when it comes near. The cursor position and the
-   pull come from --liquid-x / --liquid-y / --liquid-pull-x /
-   --liquid-pull-y, which JS updates on pointer move. */
+/* Primary buttons are liquid: the face melts from the page background
+   at the edge into the button color, and the button leans toward the
+   cursor when it comes near. The cursor position and the pull come
+   from --liquid-x / --liquid-y / --liquid-pull-x / --liquid-pull-y,
+   which JS updates on pointer move. */
 html[data-ui-style="modern"] .nui-button {
-    border-color: transparent;
     background:
         radial-gradient(
-            ellipse 70% 70% at var(--liquid-x, 50%) var(--liquid-y, 50%),
+            circle at var(--liquid-x, 50%) var(--liquid-y, 50%),
             var(--nui-accent) 0%,
-            var(--nui-accent) 55%,
-            transparent 80%
+            color-mix(in srgb, var(--nui-accent) 55%, var(--nui-bg)) 100%
         );
-    box-shadow:
-        inset 0 1px 0 var(--nui-rim-top),
-        inset 0 -1px 0 var(--nui-rim-bottom);
     transform:
         translate(var(--liquid-pull-x, 0px), var(--liquid-pull-y, 0px));
     transition: transform 0.25s ease-out, background 0.2s ease;
@@ -640,43 +466,10 @@ html[data-ui-style="modern"] .nui-button:active:not(:disabled) {
 html[data-ui-style="modern"] .nui-button:hover:not(:disabled) {
     background:
         radial-gradient(
-            ellipse 70% 70% at var(--liquid-x, 50%) var(--liquid-y, 50%),
+            circle at var(--liquid-x, 50%) var(--liquid-y, 50%),
             var(--nui-accent-hover) 0%,
-            var(--nui-accent-hover) 55%,
-            transparent 80%
+            color-mix(in srgb, var(--nui-accent-hover) 55%, var(--nui-bg)) 100%
         );
-}
-
-/* Secondary buttons are the same glass in the surface color. */
-html[data-ui-style="modern"] .nui-button-secondary {
-    background:
-        radial-gradient(
-            ellipse 70% 70% at var(--liquid-x, 50%) var(--liquid-y, 50%),
-            var(--nui-surface) 0%,
-            var(--nui-surface) 55%,
-            transparent 80%
-        );
-    box-shadow:
-        inset 0 1px 0 var(--nui-rim-top),
-        inset 0 -1px 0 var(--nui-rim-bottom);
-    transform:
-        translate(var(--liquid-pull-x, 0px), var(--liquid-pull-y, 0px));
-    transition: transform 0.25s ease-out, background 0.2s ease;
-}
-
-/* Post actions are mainly a status display, with the button as a
-   secondary element. No pill, border, shadow or glass button look:
-   only the icon and the number sit on the post. Tapping still works. */
-html[data-ui-style="modern"] .post-actions button,
-html[data-ui-style="modern"] .post-actions .nui-button-secondary,
-html[data-ui-style="modern"] .post-actions button:active,
-html[data-ui-style="modern"] .post-actions .nui-button-secondary:active {
-    background: none;
-    border: none;
-    border-radius: 0;
-    box-shadow: none;
-    transform: none;
-    transition: none;
 }
 
 html[data-ui-style="modern"] .nui-badge-accent,
@@ -773,34 +566,17 @@ html[data-ui-style="modern"] .nui-toggle-input:focus-visible + .nui-toggle-track
         touch-action: pan-y;
     }
 
-    /* The quick post button is a dome of half-liquid glass growing
-       out of the top of the dock: its foot sits on the dock's top
-       edge and its rounded top rises above it. It stays a fixed
-       button whose box is the dock itself, so bottom is measured
-       from the dock. The foot has no border or shadow of its own
-       and melts into the dock, so the dome and the dock read as
-       one mass. It rides on the dock's glass, so it takes no
-       blur of its own. */
+    /* The quick post button is a slime droplet above the dock: an
+       organic blob, and a squish when poked. */
     html[data-ui-style="modern"] #nav-menu-top > .nav-item-post {
-        width: 56px;
-        height: 56px;
-        padding: 0 0 16px;
-        bottom: 3.1rem;
-        background:
-            radial-gradient(
-                ellipse 70% 70% at var(--liquid-x, 50%) var(--liquid-y, 50%),
-                color-mix(in srgb, var(--primary-color) 88%, transparent) 0%,
-                color-mix(in srgb, var(--primary-color) 88%, transparent) 55%,
-                transparent 80%
-            );
-        border: none;
-        border-radius: 50% 50% 8px 8px / 46% 46% 8px 8px;
-        -webkit-backdrop-filter: none;
-        backdrop-filter: none;
+        background: color-mix(in srgb, var(--primary-color) 88%, transparent);
+        border-radius: 48% 52% 55% 45% / 52% 48% 52% 48%;
+        -webkit-backdrop-filter: blur(12px) saturate(170%);
+        backdrop-filter: blur(12px) saturate(170%);
         box-shadow:
-            inset 0 1px 0 rgb(255 255 255 / 0.45);
-        -webkit-mask-image: linear-gradient(to bottom, #000 72%, transparent 100%);
-        mask-image: linear-gradient(to bottom, #000 72%, transparent 100%);
+            inset 0 1px 0 rgb(255 255 255 / 0.45),
+            inset 0 -1px 0 rgb(0 0 0 / 0.06),
+            0 6px 18px rgb(15 20 25 / 0.18);
         transition: transform 160ms cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.2s ease;
     }
 

@@ -1,7 +1,6 @@
 import { t, getLanguage } from './i18n.js';
 import { languageDisplayName, sameLanguage, translateText } from './translateText.js';
 import { renderNyarkDown } from './nyarkdown.js';
-import { centerOf, circularViewTransition } from './viewTransition.js';
 
 let D = {};
 
@@ -57,30 +56,7 @@ export function setupPostTranslationNow(post, postBody, userCache) {
         toggle.addEventListener('click', (event) => {
             event.stopPropagation();
             showingTranslation = !showingTranslation;
-            const rawId = post.id ?? postBody.closest('[data-post-id]')?.dataset.postId;
-            const postId = rawId === undefined || rawId === null
-                ? ''
-                : String(rawId).replace(/[^a-zA-Z0-9_-]/g, '');
-            if (!postId) {
-                apply();
-                return;
-            }
-            contentEl.style.viewTransitionName = `post-translation-${postId}`;
-            const contentRect = contentEl.getBoundingClientRect();
-            const toggleCenter = centerOf(toggle);
-            const transition = circularViewTransition(
-                {
-                    x: toggleCenter.x - contentRect.left,
-                    y: toggleCenter.y - contentRect.top,
-                },
-                apply,
-                { scope: 'element', durationMs: 350 },
-            );
-            const clearName = () => {
-                contentEl.style.viewTransitionName = '';
-            };
-            if (transition) transition.finished.then(clearName, clearName);
-            else clearName();
+            apply();
         });
         bar.append(label, toggle);
         postBody.insertBefore(bar, postBody.firstChild);
