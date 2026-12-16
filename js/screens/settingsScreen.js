@@ -34,6 +34,7 @@ import {
     getUiStyle,
     applyUiStyle,
 } from '../modules/theme.js';
+import { centerOf, circularViewTransition } from '../modules/viewTransition.js';
 import {
     togglePushSubscription,
     loadPushSettingsState,
@@ -975,7 +976,10 @@ export async function showSettingsScreen(
             }
         });
     });
-    colorThemeSelect.addEventListener('change', updateColorThemeSettingsUi);
+    colorThemeSelect.addEventListener('change', () => {
+        // カラーテーマの切替は、選んだ場所を中心に円が広がって変わる。
+        circularViewTransition(centerOf(colorThemeSelect), updateColorThemeSettingsUi);
+    });
     updateColorThemeSettingsUi();
 
     const verificationApplicationButton = document.getElementById('open-verification-application-btn');
