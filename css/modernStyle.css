@@ -52,23 +52,39 @@ html[data-ui-style="modern"] #left-nav {
     border-radius: var(--nui-radius-lg);
 }
 
-/* Current place is the sliding pill, not a painted cell. The pill is
-   colorless glass; only the icon and label carry the accent. */
+/* The pill is the bright Active: accent fill, white icon. Inactive items
+   are greyed out, so Active reads as on and the rest as off. */
 html[data-ui-style="modern"] .nav-active-indicator {
     border-radius: var(--nui-radius-pill);
-    border-color: color-mix(in srgb, var(--nui-text) 12%, transparent);
-    background: color-mix(in srgb, var(--nui-text) 9%, var(--nui-glass));
-    box-shadow:
-        inset 0 1px 0 var(--nui-rim-top),
-        inset 0 -1px 0 var(--nui-rim-bottom);
+    border-color: transparent;
+    background: var(--primary-color);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.35);
     /* 位置と大きさは JS が置き、動きは変形だけにする。配置の変化を
        毎フレーム追うとカクつくため */
     transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+html[data-ui-style="modern"] .has-nav-indicator > a.nav-item.active {
+    color: #fff;
+}
+
+html[data-ui-style="modern"] .has-nav-indicator > a.nav-item[href='#'].active svg rect {
+    fill: var(--primary-color);
+}
+
+html[data-ui-style="modern"] .nav-item:not(.active):not(.nav-item-post):not(.nav-overflow-toggle) {
+    color: color-mix(in srgb, var(--nui-text) 45%, transparent);
+}
+
+html[data-ui-style="modern"] .timeline-tab-button:not(.active) {
+    color: color-mix(in srgb, var(--nui-text) 50%, transparent);
+}
+
 /* The pill never paints outside the menu. */
 html[data-ui-style="modern"] #nav-menu-top {
     overflow: clip;
+    /* ピルを持って縦に引っ張るため、横へのスクロールだけ残す。 */
+    touch-action: pan-x;
 }
 
 /* The icon takes the accent as the pill wraps it. */
@@ -84,8 +100,13 @@ html[data-ui-style="modern"] .screen.screen-enter-peer {
     will-change: transform, opacity;
 }
 
-html[data-ui-style="modern"] .screen.screen-enter-forward {
-    animation: modern-screen-forward 0.3s cubic-bezier(0.05, 0.7, 0.1, 1) both;
+html[data-ui-style="modern"] .screen.screen-enter-zoom {
+    animation: modern-screen-zoom 0.3s cubic-bezier(0.05, 0.7, 0.1, 1) both;
+    will-change: transform, opacity;
+}
+
+html[data-ui-style="modern"] .screen.screen-enter-zoom-out {
+    animation: modern-screen-zoom-out 0.3s cubic-bezier(0.05, 0.7, 0.1, 1) both;
     will-change: transform, opacity;
 }
 
@@ -99,8 +120,13 @@ html[data-ui-style="modern"] .screen.screen-enter-back {
     to { opacity: 1; transform: none; }
 }
 
-@keyframes modern-screen-forward {
-    from { opacity: 0; transform: translateX(40px); }
+@keyframes modern-screen-zoom {
+    from { opacity: 0; transform: scale(var(--modern-zoom-scale, 0.9)); }
+    to { opacity: 1; transform: none; }
+}
+
+@keyframes modern-screen-zoom-out {
+    from { opacity: 0; transform: scale(1.06); }
     to { opacity: 1; transform: none; }
 }
 
@@ -116,6 +142,16 @@ html[data-ui-style="modern"] .screen.screen-enter .post-form,
 html[data-ui-style="modern"] .screen.screen-enter .timeline-tabs-sticky-container,
 html[data-ui-style="modern"] .screen.screen-enter .nui-modal,
 html[data-ui-style="modern"] .screen.screen-enter .modal-content {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+}
+
+/* While a screen flows in, the dock, tab bar and header keep their fill
+   but stop sampling the backdrop, so the animation does not repaint the
+   blur every frame. The glass comes back when the class is removed. */
+html[data-ui-style="modern"] body.modern-screen-entering #left-nav,
+html[data-ui-style="modern"] body.modern-screen-entering .timeline-tabs-sticky-container,
+html[data-ui-style="modern"] body.modern-screen-entering #page-header {
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
 }
@@ -138,6 +174,11 @@ html[data-ui-style="modern"] .post-form {
     border: none;
     border-radius: var(--nui-radius-lg);
     margin: 10px;
+    /* Drop shadow under the composer reads as a grey band over the
+       timeline, so the composer keeps only its inner rim light. */
+    box-shadow:
+        inset 0 1px 0 var(--nui-rim-top),
+        inset 0 -1px 0 var(--nui-rim-bottom);
 }
 
 html[data-ui-style="modern"] .post-form textarea {
@@ -173,7 +214,10 @@ html[data-ui-style="modern"] .nui-modal-backdrop {
     backdrop-filter: blur(8px);
 }
 
-/* Tab bar: a glass strip, same width and place as before. */
+/* Header and tab bar are one bar of glass: same fill, same blur, same
+   edge. Before this the header was 92% white at blur 20px and the tab
+   bar was 78% surface at blur 12px, so the white stepped at the seam. */
+html[data-ui-style="modern"][data-nyaitter-ui="nui"] body:not([data-active-screen='profile-screen']) #page-header,
 html[data-ui-style="modern"] .timeline-tabs-sticky-container {
     background: var(--nui-glass);
     -webkit-backdrop-filter: blur(12px) saturate(160%);
@@ -249,6 +293,11 @@ html[data-ui-style="modern"] .nui-toggle-input:focus-visible + .nui-toggle-track
         height: auto;
         margin: 0;
         padding: 4px 6px;
+    }
+
+    /* ドックではピルを横に引っ張るため、縦のスクロールだけ残す。 */
+    html[data-ui-style="modern"] #nav-menu-top {
+        touch-action: pan-y;
     }
 }
 

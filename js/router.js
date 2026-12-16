@@ -144,18 +144,19 @@ async function refreshPullToRefreshContext(context) {
     }
 }
 
-// 行き先で画面の動きを分ける。戻る・進むは左から、詳細への潜り込みは
-// 右から、ドック等の並列の行き先はフェードで入る。
+// 行き先で画面の動きを分ける。戻る・進むは back、詳細への潜り込みは
+// ズーム、ドック等の並列の行き先はフェードで入る。詳細からの戻りは
+// screenManager が起点を覚えていればズームの逆にする。
 function transitionForHash(hash) {
     if (isHistoryTraversalNavigation()) return 'back';
-    if (/^#(post|dm)\//.test(hash)) return 'forward';
-    if (/^#settings\//.test(hash)) return 'forward';
-    if (/^#groups\//.test(hash)) return 'forward';
-    if (/^#admin\/reports\//.test(hash)) return 'forward';
+    if (/^#(post|dm)\//.test(hash)) return 'zoom';
+    if (/^#settings\//.test(hash)) return 'zoom';
+    if (/^#groups\//.test(hash)) return 'zoom';
+    if (/^#admin\/reports\//.test(hash)) return 'zoom';
     if (/^#profile\//.test(hash)) {
         const id = hash.slice('#profile/'.length).split('/')[0];
         const me = getCurrentUser();
-        if (!me || String(me.id) !== id) return 'forward';
+        if (!me || String(me.id) !== id) return 'zoom';
     }
     return 'peer';
 }

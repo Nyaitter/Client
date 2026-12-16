@@ -4,6 +4,7 @@ import { t } from './i18n.js';
 import { openPostModal } from './posts.js';
 import { openAccountSwitcherModal } from './auth.js';
 import {
+    bindHoldableNav,
     fixedPanelOrigin,
     getAppScale,
     isMobileSidebarViewport,
@@ -243,6 +244,7 @@ export function openMobileSidebar() {
     const sidebarMenu = overlay.querySelector('.mobile-sidebar-menu');
     // 開くときは滑らせず、現在の項目へ即時に合わせる
     syncNavIndicator(sidebarMenu);
+    bindHoldableNav(sidebarMenu);
     document.addEventListener('keydown', (event) => {
         if (event.key !== 'Escape') return;
         if (!closeMobileSidebarOverflow()) closeMobileSidebar();
