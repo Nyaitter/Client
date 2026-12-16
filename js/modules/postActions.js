@@ -1,5 +1,5 @@
 import { t } from './i18n.js';
-import { getCurrentUser, getPublicProfileCache } from '../state.js';
+import { getCurrentUser, getPublicProfileCache, getPublicProfileCacheKey } from '../state.js';
 import {
     isPinnedPost,
     normalizePostId,
@@ -83,7 +83,7 @@ export async function pinPost(postId) {
         getCurrentUser().pin = normalizedPinId;
         const currentUserId = Number(getCurrentUser().id);
         if (Number.isInteger(currentUserId)) {
-            getPublicProfileCache().delete(currentUserId);
+            getPublicProfileCache().delete(getPublicProfileCacheKey(currentUserId));
             invalidateProfileTabPageCache(currentUserId, 'posts');
         }
         await router();

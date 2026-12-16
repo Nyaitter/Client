@@ -108,6 +108,11 @@ export const setRecommendedUsersCache = (val) => { state.recommendedUsersCache =
 
 export const getPublicProfileCache = () => state.publicProfileCache;
 
+// 公開プロフィールは閲覧者ごとに違う項目を含むため、閲覧者ID入りの鍵で引く。
+export function getPublicProfileCacheKey(userId, viewerId = getCurrentUser()?.id ?? 'guest') {
+    return `${viewerId ?? 'guest'}:${Number(userId)}`;
+}
+
 export const getAllUsersCache = () => state.allUsersCache;
 
 export const getPwaRegistrationPromise = () => state.pwaRegistrationPromise;

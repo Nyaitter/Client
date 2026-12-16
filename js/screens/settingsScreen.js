@@ -16,6 +16,7 @@ import {
     getSettingsSaveQueued,
     setSettingsSaveQueued,
     getPublicProfileCache,
+    getPublicProfileCacheKey,
     getAllUsersCache,
 } from '../state.js';
 import {
@@ -388,7 +389,7 @@ export async function saveSettings(form, context = getActiveScreenContext()) {
         setCurrentUser(updatedUser);
         reconcileRankDisplaySettings(form, updatedUser.settings, submittedSettings);
         cacheUser(updatedUser);
-        getPublicProfileCache().delete(Number(updatedUser.id));
+        getPublicProfileCache().delete(getPublicProfileCacheKey(Number(updatedUser.id)));
         updateAccountData(updatedUser);
         applyInterfaceTheme(updatedUser.settings?.theme || 'light');
         applyColorTheme(updatedUser.settings || {});
