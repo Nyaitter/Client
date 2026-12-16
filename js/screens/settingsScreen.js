@@ -31,6 +31,10 @@ import {
     getSafeColorPalette,
     HEX_COLOR_PATTERN,
     applyDataSaverButtonState,
+    getUiStyle,
+    applyUiStyle,
+    getModernAccentText,
+    applyModernAccentText,
 } from '../modules/theme.js';
 import {
     togglePushSubscription,
@@ -703,6 +707,18 @@ export async function showSettingsScreen(
                         <option value="light">${t('settings.theme.light')}</option>
                         <option value="dark">${t('settings.theme.dark')}</option>
                     </select>
+                    <label for="setting-ui-style">UI Style</label>
+                    <select id="setting-ui-style" class="settings-select nui-input">
+                        <option value="nyax">NyaX Style</option>
+                        <option value="modern">Modern Style</option>
+                    </select>
+                    <div id="setting-accent-text-row">
+                        <label for="setting-accent-text">アクセント文字色</label>
+                        <select id="setting-accent-text" class="settings-select nui-input">
+                            <option value="gemini">#ba3f00</option>
+                            <option value="legacy">#ff9900</option>
+                        </select>
+                    </div>
                     <label for="setting-language">${t('settings.language')}</label>
                     <select id="setting-language" class="settings-select nui-input"></select>
                     <p class="settings-help-text nui-help-text">${t('settings.language_help')}</p>
@@ -909,6 +925,9 @@ export async function showSettingsScreen(
         getCurrentUser().settings?.content_editor === 'textarea' ? 'textarea' : 'nyaitter';
     document.getElementById('setting-theme').value =
         getCurrentUser().settings?.theme || 'light';
+    document.getElementById('setting-ui-style').value = getUiStyle();
+    document.getElementById('setting-accent-text').value = getModernAccentText();
+    document.getElementById('setting-accent-text-row').hidden = getUiStyle() !== 'modern';
     const languageSelect = document.getElementById('setting-language');
     if (languageSelect) {
         languageSelect.replaceChildren(
@@ -3014,6 +3033,15 @@ export async function showSettingsScreen(
                 return;
             }
             if (control.id === 'setting-theme') applyInterfaceTheme(control.value);
+            if (control.id === 'setting-ui-style') {
+                applyUiStyle(control.value);
+                document.getElementById('setting-accent-text-row').hidden = control.value !== 'modern';
+                return;
+            }
+            if (control.id === 'setting-accent-text') {
+                applyModernAccentText(control.value);
+                return;
+            }
             if (control.id === 'setting-data-saver') applyDataSaverButtonState(control.checked);
             if (control.id === 'setting-show-ranks') {
                 document.dispatchEvent(new CustomEvent('rank-display-preference-change', {
