@@ -1,5 +1,5 @@
 import { t } from './i18n.js';
-import { getCurrentUser, getPublicProfileCache } from '../state.js';
+import { getCurrentUser, getPublicProfileCache, getPublicProfileCacheKey } from '../state.js';
 import {
     isPinnedPost,
     normalizePostId,
@@ -83,7 +83,7 @@ export async function pinPost(postId) {
         getCurrentUser().pin = normalizedPinId;
         const currentUserId = Number(getCurrentUser().id);
         if (Number.isInteger(currentUserId)) {
-            getPublicProfileCache().delete(currentUserId);
+            getPublicProfileCache().delete(getPublicProfileCacheKey(currentUserId));
             invalidateProfileTabPageCache(currentUserId, 'posts');
         }
         await router();
@@ -100,6 +100,7 @@ const REALTIME_METRIC_BUTTON_CLASSES = {
     repost_count: 'repost-button',
     like_count: 'like-button',
     star_count: 'star-button',
+    impression_raw_count: 'impression-button',
 };
 
 const pendingMetricPatches = new WeakMap();
@@ -147,7 +148,8 @@ export function applyRealtimePostMetrics(event) {
     for (const key of Object.keys(REALTIME_METRIC_BUTTON_CLASSES)) {
         if (event[key] === undefined) continue;
         const value = Number(event[key]);
-        if (Number.isFinite(value)) patch[key] = Math.max(0, Math.trunc(value));
+        if (!Number.isFinite(value)) continue;
+        patch[key] = Math.max(0, Math.trunc(value));
     }
     if (Object.keys(patch).length === 0) return;
 
@@ -1036,7 +1038,7 @@ export function openCommunityNoteModal(postId, post, postBody) {
     modal.setAttribute('aria-modal', 'true');
 
     modal.innerHTML = `
-        <div class="community-note-modal-content nui-modal" style="width: min(560px, calc(100vw - 2rem)); padding: 1.5rem;">
+        <div class="community-note-modal-content nui-modal" style="width: min(560px, calc(100% - 2rem)); padding: 1.5rem;">
             <button type="button" class="modal-close-btn" id="community-note-modal-close" aria-label="${t('common.close')}">×</button>
             <div class="community-note-modal-title nui-modal-title">${t('post.note_create_title')}</div>
 

@@ -11,6 +11,7 @@ import {
 } from '../state.js';
 import { sendNotification } from '../modules/notifications.js';
 import { openLoginModal } from '../modules/auth.js';
+import { getJoinedGroups } from '../modules/joinedGroups.js';
 import { createViewportObserver } from '../utils/viewport.js';
 import {
     escapeHTML,
@@ -284,7 +285,7 @@ export async function showAdminReportsScreen(showScreenFn = null) {
         ].filter(Boolean))];
         const missingIds = groupIds.filter((groupId) => !groupNames[groupId]);
         if (missingIds.length === 0) return;
-        const mineData = await globalThis.NyaitterClientInstance.groups.listMine({ limit: 200 }).catch(() => null);
+        const mineData = await getJoinedGroups().catch(() => null);
         for (const group of Array.isArray(mineData?.groups) ? mineData.groups : []) {
             if (group?.id && group?.name) groupNames[group.id] = group.name;
         }

@@ -10,6 +10,95 @@ import {
 } from '../modules/cache.js';
 import { getScreenDataCache, setScreenDataCache } from '../modules/auxiliaryCaches.js';
 
+// 開いている画面のポストと表示要素。閉じたら更新しない。
+let activeActivityPostId = null;
+let activeActivitySummary = null;
+let activeActivityTabs = null;
+let activeActivityCacheKey = null;
+let activityRealtimeModulePromise = null;
+
+function loadActivityRealtimeModule() {
+    if (!activityRealtimeModulePromise) {
+        activityRealtimeModulePromise = import('../modules/realtime.js');
+    }
+    return activityRealtimeModulePromise;
+}
+
+function setActiveActivityPost(postId) {
+    const previous = activeActivityPostId;
+    activeActivityPostId = postId;
+    if (previous != null && previous !== postId) {
+        void loadActivityRealtimeModule()
+            .then((module) => module.unpinPostSubscription?.(previous))
+            .catch(() => {});
+    }
+    if (postId != null) {
+        void loadActivityRealtimeModule()
+            .then((module) => module.pinPostSubscription?.(postId))
+            .catch(() => {});
+    }
+}
+
+window.addEventListener('hashchange', () => {
+    if (activeActivityPostId == null) return;
+    if ((window.location.hash || '').startsWith(`#post/${activeActivityPostId}/activity`)) return;
+    setActiveActivityPost(null);
+});
+
+export function applyRealtimePostMetricsToActivity(event) {
+    const postId = Number(event?.post_id);
+    if (!Number.isInteger(postId) || postId <= 0 || postId !== activeActivityPostId) return;
+    const screen = document.getElementById('post-activity-screen');
+    if (!screen || screen.classList.contains('hidden')) {
+        setActiveActivityPost(null);
+        return;
+    }
+    const summaryDiv = activeActivitySummary;
+    const tabsDiv = activeActivityTabs;
+    if (!summaryDiv?.isConnected || !tabsDiv?.isConnected) return;
+
+    const mainValue = summaryDiv.querySelector('.post-activity-impressions-main .post-activity-impressions-value');
+    if (event.impression_count !== undefined && mainValue) {
+        const average = Number(event.impression_count);
+        if (Number.isFinite(average)) mainValue.textContent = String(Math.round(Math.max(0, average)));
+    }
+    const breakdownValues = summaryDiv.querySelectorAll('.post-activity-impressions-item .post-activity-impressions-value');
+    const breakdown = [event.impression_view_count, event.impression_reaction_count, event.impression_detail_count, event.impression_raw_count];
+    breakdown.forEach((value, index) => {
+        if (value === undefined || !breakdownValues[index]) return;
+        const count = Number(value);
+        if (Number.isFinite(count)) breakdownValues[index].textContent = String(Math.max(0, Math.trunc(count)));
+    });
+    const setTabCount = (key, count) => {
+        if (count === undefined || count === null) return;
+        const button = tabsDiv.querySelector(`[data-tab="${key}"]`);
+        if (!button) return;
+        const label = key === 'quotes' ? t('advsearch.kind_quote') : key === 'reposts' ? t('post.repost') : t('nav.likes');
+        button.textContent = `${label} (${count})`;
+    };
+    setTabCount('quotes', event.quote_count);
+    setTabCount('reposts', event.repost_count);
+    setTabCount('likes', event.like_count);
+
+    // 開き直したときに古い数値が出ないよう、画面のキャッシュも揃える。
+    const cached = activeActivityCacheKey ? getScreenDataCache(`${activeActivityCacheKey}_summary`) : null;
+    if (cached) {
+        if (event.impression_count !== undefined) {
+            cached.impressions = { ...(cached.impressions || {}), average: Number(event.impression_count) };
+        }
+        const breakdownKeys = ['view', 'reaction', 'detail', 'raw'];
+        breakdown.forEach((value, index) => {
+            if (value === undefined) return;
+            cached.impressions = { ...(cached.impressions || {}), [breakdownKeys[index]]: Number(value) };
+        });
+        const counts = { ...(cached.counts || {}) };
+        if (event.repost_count !== undefined) counts.reposts = event.repost_count;
+        if (event.quote_count !== undefined) counts.quotes = event.quote_count;
+        if (event.like_count !== undefined) counts.likes = event.like_count;
+        cached.counts = counts;
+    }
+}
+
 export async function showPostActivityScreen(postId, initialTab = 'quotes', options = {}, maybeShowScreenFn = null) {
     const normalizedPostId = Number(postId);
     if (!Number.isInteger(normalizedPostId) || normalizedPostId <= 0) {
@@ -111,6 +200,10 @@ export async function showPostActivityScreen(postId, initialTab = 'quotes', opti
                         <span class="post-activity-impressions-label">${escapeHTML(label)}</span>
                     </div>`).join('')}
             </div>`;
+        setActiveActivityPost(normalizedPostId);
+        activeActivitySummary = summaryDiv;
+        activeActivityTabs = tabsDiv;
+        activeActivityCacheKey = baseCacheKey;
 
         const tabs = [
             {
@@ -162,6 +255,7 @@ export async function showPostActivityScreen(postId, initialTab = 'quotes', opti
             },
         });
     } catch (err) {
+        setActiveActivityPost(null);
         console.error('[postActivityScreen] error:', err);
         contentDiv.innerHTML = `<div class="tab-empty-state nui-empty-text" style="padding: 3rem 1rem; text-align: center; color: var(--secondary-text-color);"><p>${escapeHTML(err?.message || t('activity.load_failed'))}</p></div>`;
     } finally {

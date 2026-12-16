@@ -145,7 +145,7 @@
 
 .login-modal-content {
     box-sizing: border-box;
-    width: min(520px, calc(100vw - 2rem));
+    width: min(520px, calc(100% - 2rem));
     max-width: 520px;
     max-height: min(760px, calc(100dvh - 2rem));
     padding: clamp(1.25rem, 4vw, 2rem);

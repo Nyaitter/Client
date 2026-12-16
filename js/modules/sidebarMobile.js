@@ -4,8 +4,12 @@ import { t } from './i18n.js';
 import { openPostModal } from './posts.js';
 import { openAccountSwitcherModal } from './auth.js';
 import {
-    getAppScale,
+    bindHoldableNav,
+    detachPanelToViewport,
     isMobileSidebarViewport,
+    positionPanelInViewport,
+    restoreDetachedPanel,
+    restoreDetachedPanelsIn,
     syncNavIndicator,
 } from './sidebar.js';
 import '../iconsExtra.js';
@@ -25,6 +29,7 @@ export function closeMobileSidebar({ fromHistory = false } = {}) {
     document.body.classList.remove('mobile-sidebar-open');
     mobileSidebarAbortController?.abort();
     mobileSidebarAbortController = null;
+    restoreDetachedPanelsIn(overlay);
 
     if (overlay) {
         overlay.classList.add('is-closing');
@@ -49,7 +54,7 @@ export function closeMobileSidebar({ fromHistory = false } = {}) {
     }
 }
 
-function setupMobileSidebarOverflow(overlay, signal) {
+function setupMobileSidebarOverflow(overlay, signal, navigate) {
     const menu = overlay.querySelector('.mobile-sidebar-menu');
     const postButton = menu?.querySelector('.nav-item-post');
     const menuLinks = menu
@@ -81,34 +86,14 @@ function setupMobileSidebarOverflow(overlay, signal) {
         const wasOpen = overflow.classList.contains('is-open');
         overflow.classList.remove('is-open');
         panel.classList.add('hidden');
+        restoreDetachedPanel(panel);
         toggle?.setAttribute('aria-expanded', 'false');
         return wasOpen;
     };
     const positionOverflowPanel = () => {
         if (!toggle || panel.classList.contains('hidden')) return;
-        const edgeMargin = 8;
-        const gap = 6;
-        const scale = getAppScale();
-        const toggleRect = toggle.getBoundingClientRect();
-        const panelWidth = Math.min(240, Math.max(0, window.innerWidth - edgeMargin * 2));
-        panel.style.width = `${panelWidth}px`;
-        panel.style.maxHeight = `${Math.max(0, window.innerHeight - edgeMargin * 2)}px`;
-
-        // rect / innerWidth は視覚座標、offsetHeight / offsetWidth は layout 座標。
-        // 判定は視覚座標に揃え、style.top/left へ入れるときに scale で割り戻す。
-        const panelHeight = panel.offsetHeight * scale;
-        const panelWidthAfterLayout = panel.offsetWidth * scale;
-        let top = toggleRect.bottom + gap;
-        if (top + panelHeight > window.innerHeight - edgeMargin) {
-            top = toggleRect.top - panelHeight - gap;
-        }
-        top = Math.max(edgeMargin, Math.min(top, window.innerHeight - panelHeight - edgeMargin));
-        const left = Math.max(
-            edgeMargin,
-            Math.min(toggleRect.left, window.innerWidth - panelWidthAfterLayout - edgeMargin),
-        );
-        panel.style.top = `${top / scale}px`;
-        panel.style.left = `${left / scale}px`;
+        detachPanelToViewport(panel);
+        positionPanelInViewport(panel, toggle);
     };
     const toggleOverflow = () => {
         const isOpen = overflow.classList.toggle('is-open');
@@ -134,6 +119,8 @@ function setupMobileSidebarOverflow(overlay, signal) {
             panel.prepend(flexLinks[visibleCount]);
         }
         if (!pinnedLinks.length && visibleCount === flexLinks.length) overflow.remove();
+        // 項目の移動で Active の位置が変わるため、ピルを合わせ直す
+        syncNavIndicator(menu);
     };
     const scheduleOverflow = () => {
         if (scheduled) return;
@@ -146,6 +133,14 @@ function setupMobileSidebarOverflow(overlay, signal) {
     toggle?.addEventListener('click', (event) => {
         event.stopPropagation();
         toggleOverflow();
+    }, { signal });
+    // パネルは body 直下へ移すため、項目のタップはここで受ける。
+    panel.addEventListener('click', (event) => {
+        const navigationItem = event.target.closest('a.nav-item');
+        if (!navigationItem) return;
+        event.preventDefault();
+        event.stopPropagation();
+        navigate?.(navigationItem.getAttribute('href') || '#');
     }, { signal });
     document.addEventListener('click', (event) => {
         if (!overflow.contains(event.target)) closeOverflow();
@@ -231,10 +226,17 @@ export function openMobileSidebar() {
             }
         }
     }, { signal });
-    const closeMobileSidebarOverflow = setupMobileSidebarOverflow(overlay, signal);
+    const closeMobileSidebarOverflow = setupMobileSidebarOverflow(overlay, signal, (destinationHash) => {
+        closeMobileSidebarOverflow();
+        consumeSidebarHistoryEntry();
+        if (destinationHash !== (window.location.hash || '#')) {
+            window.location.hash = destinationHash;
+        }
+    });
     const sidebarMenu = overlay.querySelector('.mobile-sidebar-menu');
     // 開くときは滑らせず、現在の項目へ即時に合わせる
     syncNavIndicator(sidebarMenu);
+    bindHoldableNav(sidebarMenu);
     document.addEventListener('keydown', (event) => {
         if (event.key !== 'Escape') return;
         if (!closeMobileSidebarOverflow()) closeMobileSidebar();

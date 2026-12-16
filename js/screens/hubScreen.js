@@ -1,6 +1,6 @@
 import { DOM } from '../dom.js';
 import { showScreenCompat, getActiveScreenContext } from '../screenManager.js';
-import { initTabGroup } from '../modules/tabSwipe.js';
+import { animateTabContentSwitch, initTabGroup } from '../modules/tabSwipe.js';
 import { getCurrentUser, setCurrentUser } from '../state.js';
 import { ICONS } from '../icons.js';
 import { t } from '../modules/i18n.js';
@@ -718,12 +718,19 @@ function attachHubListeners(content) {
                 void refreshHubList();
                 return;
             }
+            const order = ['emoji', 'theme'];
+            const direction =
+                order.indexOf(button.dataset.hubTab) > order.indexOf(hubTab) ? 1 : -1;
             hubTab = button.dataset.hubTab;
             hubDetail = null;
             if (hubTab === 'theme' && hubSort === 'my' && hubMyMode === 'pocketed') hubMyMode = 'my';
             syncHubTabButtons(content);
             syncHubSortButtons(content);
-            void fetchHubView();
+            void animateTabContentSwitch(
+                document.getElementById('hub-cards'),
+                direction,
+                () => fetchHubView(),
+            );
         });
     });
     const hubSortTabsContainer = content.querySelector('.hub-sort-tabs');

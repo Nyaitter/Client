@@ -5,7 +5,7 @@ export function renderLoginShellHTML() {
     return `
         <!-- ログインモーダル -->
         <div id="login-modal" class="modal-overlay nui-modal-backdrop hidden" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="login-title" tabindex="-1">
-            <div class="modal-content login-modal-content nui-modal" style="width: min(520px, calc(100vw - 2rem)); max-height: min(760px, calc(100dvh - 2rem)); padding: clamp(1.25rem, 4vw, 2rem); border-radius: 20px;">
+            <div class="modal-content login-modal-content nui-modal" style="width: min(520px, calc(100% - 2rem)); max-height: min(760px, calc(100dvh - 2rem)); padding: clamp(1.25rem, 4vw, 2rem); border-radius: 20px;">
                 <button type="button" class="modal-close-btn" aria-label="${t('common.close')}">×</button>
                 <div class="login-modal-heading">
                     <button type="button" id="login-back-btn" class="login-modal-back-btn hidden" aria-label="${t('login.back_to_methods')}">←</button>
@@ -165,7 +165,7 @@ export function renderLoginShellHTML() {
         </div>
 
         <div id="login-approval-wait-modal" class="modal-overlay nui-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="login-approval-wait-title">
-            <section class="modal-content login-approval-modal-content login-approval-wait-content nui-modal" style="width: min(480px, calc(100vw - 2rem)); padding: 1.7rem 1.25rem 1.25rem;">
+            <section class="modal-content login-approval-modal-content login-approval-wait-content nui-modal" style="width: min(480px, calc(100% - 2rem)); padding: 1.7rem 1.25rem 1.25rem;">
                 <div class="login-modal-heading">
                     <h3 id="login-approval-wait-title">${t('login.approval.title')}</h3>
                 </div>

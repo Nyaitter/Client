@@ -16,6 +16,7 @@ import {
     getSettingsSaveQueued,
     setSettingsSaveQueued,
     getPublicProfileCache,
+    getPublicProfileCacheKey,
     getAllUsersCache,
 } from '../state.js';
 import {
@@ -24,6 +25,7 @@ import {
     invalidateTimelinePageCache,
     invalidateDmCaches,
 } from '../modules/cache.js';
+import { getJoinedGroups } from '../modules/joinedGroups.js';
 import {
     applyInterfaceTheme,
     applyColorTheme,
@@ -31,7 +33,10 @@ import {
     getSafeColorPalette,
     HEX_COLOR_PATTERN,
     applyDataSaverButtonState,
+    getUiStyle,
+    applyUiStyle,
 } from '../modules/theme.js';
+import { centerOf, circularViewTransition } from '../modules/viewTransition.js';
 import {
     togglePushSubscription,
     loadPushSettingsState,
@@ -149,7 +154,7 @@ async function requestTurnstileTokenModal() {
         modal.setAttribute('role', 'dialog');
         modal.setAttribute('aria-modal', 'true');
         modal.innerHTML = `
-            <div class="modal-content nui-modal" style="max-width: 360px; width: min(360px, calc(100vw - 2rem)); padding: 1.5rem; text-align: center;">
+            <div class="modal-content nui-modal" style="max-width: 360px; width: min(360px, calc(100% - 2rem)); padding: 1.5rem; text-align: center;">
                 <button type="button" class="modal-close-btn" aria-label="${t('common.close')}">×</button>
                 <h3 style="margin-top: 0; margin-bottom: 0.5rem; font-size: 1.1rem;">${t('settings.security.check_title')}</h3>
                 <p class="settings-help-text nui-help-text" style="margin-bottom: 1.25rem;">${t('settings.security.complete_auth')}</p>
@@ -385,7 +390,7 @@ export async function saveSettings(form, context = getActiveScreenContext()) {
         setCurrentUser(updatedUser);
         reconcileRankDisplaySettings(form, updatedUser.settings, submittedSettings);
         cacheUser(updatedUser);
-        getPublicProfileCache().delete(Number(updatedUser.id));
+        getPublicProfileCache().delete(getPublicProfileCacheKey(Number(updatedUser.id)));
         updateAccountData(updatedUser);
         applyInterfaceTheme(updatedUser.settings?.theme || 'light');
         applyColorTheme(updatedUser.settings || {});
@@ -445,6 +450,7 @@ export async function showSettingsScreen(
     document.body.classList.remove('client-versions-screen');
     DOM.pageHeaderMain.innerHTML = `
         <h2 id="page-title">${t('settings.group.overview.title')}</h2>`;
+    const wasSettingsActive = document.body.dataset.activeScreen === 'settings-screen';
     showScreenCompat('settings-screen', showScreenFn);
     const settingsScreenContext = getActiveScreenContext();
 
@@ -703,6 +709,11 @@ export async function showSettingsScreen(
                         <option value="light">${t('settings.theme.light')}</option>
                         <option value="dark">${t('settings.theme.dark')}</option>
                     </select>
+                    <label for="setting-ui-style">UI Style</label>
+                    <select id="setting-ui-style" class="settings-select nui-input">
+                        <option value="nyax">NyaX Style</option>
+                        <option value="modern">Modern Style</option>
+                    </select>
                     <label for="setting-language">${t('settings.language')}</label>
                     <select id="setting-language" class="settings-select nui-input"></select>
                     <p class="settings-help-text nui-help-text">${t('settings.language_help')}</p>
@@ -874,7 +885,7 @@ export async function showSettingsScreen(
                 </section>
             </div>
             <div id="edit-app-scopes-modal" class="modal-overlay nui-modal-backdrop hidden" role="dialog" aria-modal="true">
-                <section class="modal-content nui-modal" data-nui="modal" style="max-width: 520px; width: min(480px, calc(100vw - 2rem));">
+                <section class="modal-content nui-modal" data-nui="modal" style="max-width: 520px; width: min(480px, calc(100% - 2rem));">
                     <button type="button" class="modal-close-btn">×</button>
                     <h3 id="edit-app-scopes-title" class="nui-modal-title">${t('settings.apps.change_permissions')}</h3>
                     <p class="settings-help-text nui-help-text">${t('settings.apps.select_permissions')}</p>
@@ -909,6 +920,7 @@ export async function showSettingsScreen(
         getCurrentUser().settings?.content_editor === 'textarea' ? 'textarea' : 'nyaitter';
     document.getElementById('setting-theme').value =
         getCurrentUser().settings?.theme || 'light';
+    document.getElementById('setting-ui-style').value = getUiStyle();
     const languageSelect = document.getElementById('setting-language');
     if (languageSelect) {
         languageSelect.replaceChildren(
@@ -966,7 +978,10 @@ export async function showSettingsScreen(
             }
         });
     });
-    colorThemeSelect.addEventListener('change', updateColorThemeSettingsUi);
+    colorThemeSelect.addEventListener('change', () => {
+        // カラーテーマの切替は、選んだ場所を中心に円が広がって変わる。
+        circularViewTransition(centerOf(colorThemeSelect), updateColorThemeSettingsUi);
+    });
     updateColorThemeSettingsUi();
 
     const verificationApplicationButton = document.getElementById('open-verification-application-btn');
@@ -2521,7 +2536,7 @@ export async function showSettingsScreen(
         if (!getCurrentUser()) return;
         let groups = [];
         try {
-            const data = await globalThis.NyaitterClientInstance.groups.listMine({ limit: 200 });
+            const data = await getJoinedGroups();
             groups = Array.isArray(data?.groups) ? data.groups : [];
         } catch (_) {}
         if (!document.getElementById('home-group-tabs-list')) return;
@@ -2905,6 +2920,23 @@ export async function showSettingsScreen(
     bindSettingsDiscovery(settingsRoot, selectSettingsGroup);
     initAdvancedThemeSettings(settingsRoot);
     selectSettingsGroup(initialGroup);
+    // 項目の切替では画面は動かさず、右の表示だけが入る。
+    if (
+        wasSettingsActive &&
+        document.documentElement.dataset.uiStyle === 'modern' &&
+        window.matchMedia('(min-width: 609px)').matches &&
+        !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+        const form = document.getElementById('settings-form');
+        if (form) {
+            form.classList.remove('settings-detail-enter');
+            void form.offsetWidth;
+            form.classList.add('settings-detail-enter');
+            const clearDetailEnter = () => form.classList.remove('settings-detail-enter');
+            form.addEventListener('animationend', clearDetailEnter, { once: true });
+            window.setTimeout(clearDetailEnter, 400);
+        }
+    }
 
     // Profile icons & header
     const iconInput = document.getElementById('setting-icon-input');
@@ -3014,6 +3046,10 @@ export async function showSettingsScreen(
                 return;
             }
             if (control.id === 'setting-theme') applyInterfaceTheme(control.value);
+            if (control.id === 'setting-ui-style') {
+                applyUiStyle(control.value);
+                return;
+            }
             if (control.id === 'setting-data-saver') applyDataSaverButtonState(control.checked);
             if (control.id === 'setting-show-ranks') {
                 document.dispatchEvent(new CustomEvent('rank-display-preference-change', {

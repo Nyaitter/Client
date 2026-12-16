@@ -1,7 +1,12 @@
 {
   "files": {
-    "dist/nyaitter.js": "76e86f772e207036434b77747d404f6defcc4c720e13b28e6c441061335c2273"
+    "dist/nyaitter.js": "56f5a0d3280b9fd1473c26ca24399bffa2035ef1423001902346793d9bd301d8",
+    "nap.json": "7f197eb0f860b8b66d9a415e59ea44bdd7cc02081ade9bceffd3cc17ea3460a1"
   },
   "libraries": {},
+  "sizes": {
+    "dist/nyaitter.js": 50567,
+    "nap.json": 63
+  },
   "externals": {}
 }

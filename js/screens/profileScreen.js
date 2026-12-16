@@ -8,6 +8,7 @@ import {
     setCurrentUser,
     getAllUsersCache,
     getPublicProfileCache,
+    getPublicProfileCacheKey,
     setIsLoadingMore,
     getPostLoadObserver,
 } from '../state.js';
@@ -53,6 +54,7 @@ import {
     incrementRouterGeneration,
 } from '../modules/pagination.js';
 import { loadUsersWithPagination } from '../modules/userPagination.js';
+import { animateTabContentSwitch } from '../modules/tabSwipe.js';
 import {
     getScrollRouteKey,
     saveScrollPosition,
@@ -210,10 +212,24 @@ function updateProfileScrollProgress() {
     const identityScale = 1 - progress * 0.25;
     const targetIdentityX = metrics.targetX;
     const targetIdentityY = metrics.targetIdentityY;
+    const identityWidthValue = identityRect.width * (1 - progress) + Math.max(0, metrics.availableWidth / identityScale) * progress;
 
-    for (const [part, rect, targetLeft, targetTop, shrink] of [
-        [avatarPart, avatarRect, 0, 0, avatarScale],
-        [identityPart, identityRect, targetIdentityX, targetIdentityY, identityScale],
+    // 名前と ID の大きさは、書き込みの前に読む。前のフレームの配置で
+    // 読むため 1 フレームの遅れはあるが、書き込みの直後の読み取りで
+    // 配置計算が走るのを避ける。
+    const identity = identityPart[0];
+    const name = identity.querySelector("h2");
+    const id = identity.querySelector(".user-id");
+    const nameRect = name.getBoundingClientRect();
+    const idRect = id.getBoundingClientRect();
+    const nameWidth = nameRect.width / (scale * identityScale);
+    const nameHeight = nameRect.height / (scale * identityScale);
+    const idHeight = idRect.height / (scale * identityScale);
+    const identityWidth = identityWidthValue / scale;
+
+    for (const [part, rect, targetLeft, targetTop, shrink, width] of [
+        [avatarPart, avatarRect, 0, 0, avatarScale, avatarRect.width],
+        [identityPart, identityRect, targetIdentityX, targetIdentityY, identityScale, identityWidthValue],
     ]) {
         const element = part === avatarPart ? avatarEl : part[0];
         const isAvatar = part === avatarPart;
@@ -223,28 +239,17 @@ function updateProfileScrollProgress() {
         const top = isAvatar
             ? rect.top - headerTop + rect.height * (1 - shrink) / 2
             : (rect.top + scroll - headerTop) * (1 - progress) + targetTop * progress;
-        const width = part === identityPart
-            ? rect.width * (1 - progress) + Math.max(0, metrics.availableWidth / shrink) * progress
-            : rect.width;
         element.style.width = (width / scale) + "px";
         element.style.height = (rect.height / scale) + "px";
         element.style.transform = "translate(" + (left / scale) + "px, " + (top / scale) + "px) scale(" + shrink + ")";
     }
-    const identity = identityPart[0];
-    const name = identity.querySelector("h2");
-    const id = identity.querySelector(".user-id");
-    const identityWidth = parseFloat(identity.style.width);
     name.style.maxWidth = `${identityWidth * (1 - progress * 0.45)}px`;
-    const nameRect = name.getBoundingClientRect();
-    const idRect = id.getBoundingClientRect();
-    const nameWidth = nameRect.width / (scale * identityScale);
-    const nameHeight = nameRect.height / (scale * identityScale);
-    const idHeight = idRect.height / (scale * identityScale);
     const idLeft = (nameWidth + 8) * progress;
     id.style.left = `${idLeft}px`;
     id.style.top = `${nameHeight * (1 - progress) + (nameHeight - idHeight) / 2 * progress}px`;
     id.style.width = `${Math.max(0, identityWidth - idLeft)}px`;
-    profileMorph.count.textContent = document.getElementById('page-title-sub')?.textContent || '';
+    const countText = document.getElementById('page-title-sub')?.textContent || '';
+    if (profileMorph.count.textContent !== countText) profileMorph.count.textContent = countText;
     profileMorph.count.style.top = `${nameHeight + 4}px`;
     refreshRankAvatars();
     profileMorph.count.style.opacity = progress.toFixed(3);
@@ -266,15 +271,17 @@ function teardownProfileScrollTracking() {
 function setupProfileScrollTracking() {
     teardownProfileScrollTracking();
     let frame = null;
-    const scheduleUpdate = () => {
-        if (profileMorph) profileMorph.stale = true;
+    // スクロールでは計測値を取り直さない。計測は配置が変わるときだけ
+    // 行い、スクロールは次のフレームにまとめて描く。
+    const scheduleUpdate = (markStale = true) => {
+        if (markStale && profileMorph) profileMorph.stale = true;
         if (frame !== null) return;
         frame = window.requestAnimationFrame(() => {
             frame = null;
             updateProfileScrollProgress();
         });
     };
-    const handleScroll = () => updateProfileScrollProgress();
+    const handleScroll = () => scheduleUpdate(false);
     window.addEventListener('scroll', handleScroll, { passive: true });
     window.addEventListener('resize', scheduleUpdate, { passive: true });
     const observer = new ResizeObserver(scheduleUpdate);
@@ -424,8 +431,9 @@ export async function getPublicProfile(userId, { forceRefresh = false } = {}) {
     if (!Number.isInteger(normalizedId) || normalizedId < 0) {
         return { data: null, error: new Error('Invalid user id') };
     }
-    if (!forceRefresh && getPublicProfileCache().has(normalizedId)) {
-        const cached = getPublicProfileCache().get(normalizedId);
+    const cacheKey = getPublicProfileCacheKey(normalizedId);
+    if (!forceRefresh && getPublicProfileCache().has(cacheKey)) {
+        const cached = getPublicProfileCache().get(cacheKey);
         if (isFullUserProfile(cached)) {
             return {
                 data: cached,
@@ -439,10 +447,10 @@ export async function getPublicProfile(userId, { forceRefresh = false } = {}) {
     );
     if (!result.error && result.data?.user) {
         const publicProfileCache = getPublicProfileCache();
-        if (publicProfileCache.size >= 200 && !publicProfileCache.has(normalizedId)) {
+        if (publicProfileCache.size >= 200 && !publicProfileCache.has(cacheKey)) {
             publicProfileCache.delete(publicProfileCache.keys().next().value);
         }
-        publicProfileCache.set(normalizedId, result.data.user);
+        publicProfileCache.set(cacheKey, result.data.user);
         cacheUser(result.data.user);
     }
     return { data: result.data?.user || null, error: result.error };
@@ -495,7 +503,26 @@ export async function switchProfileTab(
         window.history.replaceState(window.history.state, '', targetHash);
     }
 
-    await loadProfileTabContent(user, normalizedTab);
+    // タブの切替は、ホームのタイムラインと同じスクロールで動く。
+    // 向きは画面のタブの並びから決める。同じ列にない切替は動かさない。
+    const tabOrders = [
+        [...document.querySelectorAll('#profile-tabs .tab-button')].map((btn) => btn.dataset.tab),
+        [...document.querySelectorAll('#profile-sub-tabs-container .tab-button')].map((btn) => btn.dataset.subTab),
+    ];
+    let direction = 0;
+    for (const order of tabOrders) {
+        const prevIndex = order.indexOf(previousTab);
+        const nextIndex = order.indexOf(normalizedTab);
+        if (prevIndex >= 0 && nextIndex >= 0 && prevIndex !== nextIndex) {
+            direction = nextIndex > prevIndex ? 1 : -1;
+            break;
+        }
+    }
+    await animateTabContentSwitch(
+        document.getElementById('profile-content'),
+        direction,
+        () => loadProfileTabContent(user, normalizedTab),
+    );
 
     if (!resetScroll) {
         restoreScrollPosition(targetRouteKey);

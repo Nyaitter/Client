@@ -13,6 +13,7 @@ import { escapeHTML, getUserDisplayId, getSafeConfiguredFileUrl, getUserIconUrl,
 import { rankAvatarAttributes } from '../modules/rankAvatarIntegration.js';
 import { showScreenCompat, onScreenCleanup } from '../screenManager.js';
 import { copyEntityUrl } from '../modules/share.js';
+import { getJoinedGroups, invalidateJoinedGroups } from '../modules/joinedGroups.js';
 import '../iconsExtra.js';
 
 const VISIBILITY_LABELS = {
@@ -214,7 +215,7 @@ function openGroupModal(group = null) {
     modal.setAttribute('role', 'dialog');
     modal.setAttribute('aria-modal', 'true');
     modal.setAttribute('aria-labelledby', 'group-modal-title');
-    modal.innerHTML = `<div class="modal-content group-modal-content nui-modal" style="width: min(680px, calc(100vw - 2rem)); padding: 0;">
+    modal.innerHTML = `<div class="modal-content group-modal-content nui-modal" style="width: min(680px, calc(100% - 2rem)); padding: 0;">
         <button type="button" class="modal-close-btn" aria-label="${t('common.close')}">×</button>
         <form id="group-modal-form" class="nui-form group-modal-form">
             <header class="group-modal-heading"><h3 id="group-modal-title" class="nui-modal-title">${editing ? t('group.edit_title') : t('group.create_title')}</h3><p class="nui-help-text">${editing ? t('group.modal_help_edit') : t('group.modal_help_create')}</p></header>
@@ -340,6 +341,7 @@ function openGroupModal(group = null) {
             const data = editing
                 ? await globalThis.NyaitterClientInstance.groups.update(group.id, groupFields)
                 : await globalThis.NyaitterClientInstance.groups.create(groupFields);
+            if (!editing) invalidateJoinedGroups();
             const savedGroup = data.group;
             closeModal();
             if (previousFileIds.size > 0) {
@@ -416,6 +418,7 @@ function bindGroupInviteButtons(scope = document) {
             try {
                 showLoading(true);
                 await globalThis.NyaitterClientInstance.groups.respondInvite(button.dataset.groupInvite, button.dataset.decision);
+                if (button.dataset.decision === 'accept') invalidateJoinedGroups();
                 await showGroupsScreen();
             } catch (error) {
                 showAppAlert(error.message || t('group.invite_process_failed'));
@@ -468,7 +471,7 @@ export async function showGroupsScreen(showScreenFn = null) {
     content.innerHTML = '<div class="group-screen-loading"><div class="spinner"></div></div>';
     try {
         const [mineData, publicData, inviteData] = await Promise.all([
-            globalThis.NyaitterClientInstance.groups.listMine({ limit: 200 }),
+            getJoinedGroups(),
             globalThis.NyaitterClientInstance.groups.list({ limit: PUBLIC_GROUP_PAGE_SIZE, offset: 0 }),
             globalThis.NyaitterClientInstance.groups.getInvitesMine({ limit: GROUP_INVITES_PAGE_SIZE, offset: 0 }),
         ]);
@@ -599,6 +602,7 @@ async function joinGroup(group) {
         showLoading(true);
         const data = await globalThis.NyaitterClientInstance.groups.join(group.id);
         if (data.pending) await showAppAlert(t('group.join_request_sent'));
+        invalidateJoinedGroups();
         await showGroupDetailScreen(group.id);
     } catch (error) {
         showAppAlert(error.message || t('group.join_failed'));
@@ -612,6 +616,7 @@ async function leaveGroup(group) {
     try {
         showLoading(true);
         await globalThis.NyaitterClientInstance.groups.leave(group.id);
+        invalidateJoinedGroups();
         await showGroupDetailScreen(group.id);
     } catch (error) {
         showAppAlert(error.message || t('group.leave_failed'));

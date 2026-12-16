@@ -1,5 +1,7 @@
 import { getCurrentUser } from '../state.js';
 import { matchesMedia } from '../utils/helpers.js';
+import { setLiquidButtonsEnabled, setModernGlassEnabled } from './modernGlass.js';
+import { setModalAnimateEnabled } from './modalAnimate.js';
 
 export const POSTS_PER_PAGE = 30;
 export const DATA_SAVER_POSTS_PER_PAGE = 12;
@@ -109,6 +111,32 @@ export function applyColorTheme(settings = {}) {
     return { colorTheme, palette };
 }
 
+export const UI_STYLE_KEY = 'nyaitter-ui-style';
+
+export function normalizeUiStyle(value) {
+    return value === 'modern' ? 'modern' : 'nyax';
+}
+
+export function getUiStyle() {
+    try {
+        return normalizeUiStyle(window.localStorage.getItem(UI_STYLE_KEY));
+    } catch (_) {
+        return 'nyax';
+    }
+}
+
+export function applyUiStyle(style = getUiStyle()) {
+    const normalized = normalizeUiStyle(style);
+    try {
+        window.localStorage.setItem(UI_STYLE_KEY, normalized);
+    } catch (_) {}
+    document.documentElement.dataset.uiStyle = normalized;
+    setModernGlassEnabled(normalized === 'modern');
+    setLiquidButtonsEnabled(normalized === 'modern');
+    setModalAnimateEnabled(normalized === 'modern');
+    return normalized;
+}
+
 export function applyInterfaceTheme(themePreference = null) {
     const preference = themePreference || getCurrentUser()?.settings?.theme || 'auto';
     const darkThemeMq = window.matchMedia('(prefers-color-scheme: dark)');
@@ -126,6 +154,7 @@ export function applyInterfaceTheme(themePreference = null) {
     );
     document.body.classList.toggle('dark', isDark);
     document.body.classList.toggle('light', !isDark);
+    applyUiStyle();
     applyColorTheme(getCurrentUser()?.settings || {});
 }
 

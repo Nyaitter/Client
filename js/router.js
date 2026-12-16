@@ -18,7 +18,6 @@ import {
     getScrollRouteKey,
     beginScrollRouteTransition,
     restoreScrollPosition,
-    clearSavedScrollPosition,
     isHistoryTraversalNavigation,
 } from './modules/scroll.js';
 import { invalidateScreenCachesForRoute } from './modules/cache.js';
@@ -144,8 +143,35 @@ async function refreshPullToRefreshContext(context) {
     }
 }
 
-export function showScreen(screenId, { restart = false } = {}) {
-    activateScreen(screenId, { restart });
+// 行き先で画面の動きを分ける。戻る・進むは back、詳細への潜り込みは
+// ズーム、ドック等の並列の行き先はフェードで入る。詳細からの戻りは
+// screenManager が起点を覚えていればズームの逆にする。
+// 設定の項目の切替は、設定画面が開いていて左右に分かれる幅のときだけ
+// 画面の動きなし。右の表示だけが切り替わる。
+function transitionForHash(hash) {
+    if (isHistoryTraversalNavigation()) return 'back';
+    if (/^#(post|dm)\//.test(hash)) return 'zoom';
+    if (/^#settings\//.test(hash)) {
+        if (
+            document.body.dataset.activeScreen === 'settings-screen' &&
+            window.matchMedia('(min-width: 609px)').matches
+        ) {
+            return 'settings-group';
+        }
+        return 'zoom';
+    }
+    if (/^#groups\//.test(hash)) return 'zoom';
+    if (/^#admin\/reports\//.test(hash)) return 'zoom';
+    if (/^#profile\//.test(hash)) {
+        const id = hash.slice('#profile/'.length).split('/')[0];
+        const me = getCurrentUser();
+        if (!me || String(me.id) !== id) return 'zoom';
+    }
+    return 'peer';
+}
+
+export function showScreen(screenId, { restart = false, transition = 'peer' } = {}) {
+    activateScreen(screenId, { restart, transition });
     setupTimelinePullToRefresh(refreshPullToRefreshContext);
     updatePullToRefreshAvailability();
     // 画面シェルを表示できた時点で、一覧データの取得完了を待たずに解除する。
@@ -224,7 +250,7 @@ export async function router() {
         }
         const routeShowScreen = (screenId) => {
             if (generation !== routerGeneration) return;
-            showScreen(screenId, { restart: true });
+            showScreen(screenId, { restart: true, transition: transitionForHash(hash) });
         };
         await renderRoute(route || { name: 'main' }, routeShowScreen);
     } catch (error) {
@@ -237,9 +263,8 @@ export async function router() {
         if (generation !== routerGeneration) return;
         // 復元キーは描画後の状態で確定させる（タイムラインのタブは描画中に
         // 決まるため、遷移開始時点のキーでは別のタブの位置を復元しうる）。
-        if (!isTraversalNavigation) {
-            clearSavedScrollPosition(getScrollRouteKey(hash));
-        }
+        // メニューで行き来しても、行き先のスクロール位置は残す。戻ったときに
+        // 前の位置へ戻る。タブの切替では、タブ側が自分の位置を消す。
         restoreScrollPosition(getScrollRouteKey(hash));
     }
 }

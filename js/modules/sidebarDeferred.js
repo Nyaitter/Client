@@ -17,7 +17,7 @@ import {
     getUserDisplayId,
     matchesMedia,
 } from '../utils/helpers.js';
-import { getAppScale, syncNavIndicator } from './sidebar.js';
+import { detachPanelToViewport, positionPanelInViewport, restoreDetachedPanel, restoreDetachedPanelsIn, syncNavIndicator } from './sidebar.js';
 import '../iconsExtra.js';
 
 function getSafeWidgetUrl(value) {
@@ -182,6 +182,7 @@ export function setupSidebarOverflowMenu() {
     const menu = DOM.navMenuTop;
     const existingOverflow = menu?.querySelector('.nav-overflow-menu');
     if (existingOverflow && menu) {
+        restoreDetachedPanelsIn(existingOverflow);
         existingOverflow
             .querySelectorAll(':scope > .nav-overflow-panel > a.nav-item')
             .forEach((item) => menu.insertBefore(item, existingOverflow));
@@ -266,43 +267,14 @@ export function setupSidebarOverflowMenu() {
         overflow.classList.remove('is-open');
         sidebar?.classList.remove('sidebar-overflow-open');
         panel.classList.add('hidden');
+        restoreDetachedPanel(panel);
         toggle?.setAttribute('aria-expanded', 'false');
     };
 
     const positionOverflowPanel = () => {
         if (!toggle || panel.classList.contains('hidden')) return;
-        const edgeMargin = 8;
-        const gap = 6;
-        const scale = getAppScale();
-        const toggleRect = toggle.getBoundingClientRect();
-        const panelWidth = Math.min(
-            240,
-            Math.max(0, window.innerWidth - edgeMargin * 2),
-        );
-        panel.style.width = `${panelWidth}px`;
-        panel.style.maxHeight = `${Math.max(0, window.innerHeight - edgeMargin * 2)}px`;
-
-        // rect / innerWidth は視覚座標、offsetHeight / offsetWidth は layout 座標。
-        // 判定は視覚座標に揃え、style.top/left へ入れるときに scale で割り戻す。
-        const panelHeight = panel.offsetHeight * scale;
-        const panelWidthAfterLayout = panel.offsetWidth * scale;
-        let top = toggleRect.bottom + gap;
-        if (top + panelHeight > window.innerHeight - edgeMargin) {
-            top = toggleRect.top - panelHeight - gap;
-        }
-        top = Math.max(
-            edgeMargin,
-            Math.min(top, window.innerHeight - panelHeight - edgeMargin),
-        );
-        const left = Math.max(
-            edgeMargin,
-            Math.min(
-                toggleRect.left,
-                window.innerWidth - panelWidthAfterLayout - edgeMargin,
-            ),
-        );
-        panel.style.top = `${top / scale}px`;
-        panel.style.left = `${left / scale}px`;
+        detachPanelToViewport(panel);
+        positionPanelInViewport(panel, toggle);
     };
 
     const toggleOverflow = () => {

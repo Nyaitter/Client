@@ -125,7 +125,7 @@ export function renderAppShellHTML() {
         <template data-shell-slot="login"></template>
 
         <div id="post-modal" class="modal-overlay nui-modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="${t('composer.create')}">
-            <div class="modal-content" style="width: min(600px, calc(100vw - 2rem));">
+            <div class="modal-content" style="width: min(600px, calc(100% - 2rem));">
                 <div class="post-form-container-modal"></div>
             </div>
         </div>
@@ -145,20 +145,20 @@ export function renderAppShellHTML() {
         </div>
 
         <div id="edit-post-modal" class="modal-overlay nui-modal-backdrop hidden">
-            <div class="modal-content" style="width: min(600px, calc(100vw - 2rem));">
+            <div class="modal-content" style="width: min(600px, calc(100% - 2rem));">
                 <div id="edit-post-modal-content"></div>
             </div>
         </div>
 
         <div id="create-dm-modal" class="modal-overlay nui-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="create-dm-modal-title">
-            <div class="modal-content dm-modal-content nui-modal" style="width: min(520px, calc(100vw - 2rem)); padding: 1.5rem;">
+            <div class="modal-content dm-modal-content nui-modal" style="width: min(520px, calc(100% - 2rem)); padding: 1.5rem;">
                 <button type="button" class="modal-close-btn" aria-label="${t('common.close')}">×</button>
                 <div id="create-dm-modal-content"></div>
             </div>
         </div>
 
         <div id="dm-manage-modal" class="modal-overlay nui-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="dm-manage-modal-title">
-            <div class="modal-content dm-modal-content nui-modal" style="width: min(520px, calc(100vw - 2rem)); padding: 1.5rem;">
+            <div class="modal-content dm-modal-content nui-modal" style="width: min(520px, calc(100% - 2rem)); padding: 1.5rem;">
                 <button type="button" class="modal-close-btn" aria-label="${t('common.close')}">×</button>
                 <div id="dm-manage-modal-content"></div>
             </div>
@@ -185,7 +185,7 @@ export function renderAppShellHTML() {
         <template data-shell-slot="freeze-appeal"></template>
 
         <div id="edit-dm-message-modal" class="modal-overlay nui-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="edit-dm-modal-title">
-            <div class="modal-content dm-modal-content nui-modal" style="width: min(520px, calc(100vw - 2rem)); padding: 1.5rem;">
+            <div class="modal-content dm-modal-content nui-modal" style="width: min(520px, calc(100% - 2rem)); padding: 1.5rem;">
                 <button type="button" class="modal-close-btn" aria-label="${t('common.close')}">×</button>
                 <div id="edit-dm-message-modal-content"></div>
             </div>
