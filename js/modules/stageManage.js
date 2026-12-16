@@ -4,6 +4,7 @@ import { ICONS } from '../icons.js';
 import { escapeHTML, getUserIconUrl, showAppConfirm } from '../utils/helpers.js';
 import { rankAvatarAttributes } from './rankAvatarIntegration.js';
 import { createUserInvitePicker } from './userInvite.js';
+import { getJoinedGroups } from './joinedGroups.js';
 import '../iconsExtra.js';
 
 const endingStages = new Map();
@@ -115,7 +116,7 @@ function bindStageManage(root, stage, stageId, { signal, onUpdated } = {}) {
             groupsLoaded = true;
             groupSelect.innerHTML = `<option value="">${t('post.loading_ellipsis')}</option>`;
             try {
-                const data = await globalThis.NyaitterClientInstance.groups.listMine({ limit: 200 }, { signal });
+                const data = await getJoinedGroups();
                 const groups = Array.isArray(data?.groups) ? data.groups : [];
                 groupSelect.innerHTML = groups.length
                     ? groups.map(group => `<option value="${escapeHTML(String(group.id))}" ${String(group.id) === String(stage.group_id ?? '') ? 'selected' : ''}>${escapeHTML(group.name || t('nav.groups'))}</option>`).join('')

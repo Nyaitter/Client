@@ -8,6 +8,7 @@ import {
     setCurrentUser,
     getAllUsersCache,
     getPublicProfileCache,
+    getPublicProfileCacheKey,
     setIsLoadingMore,
     getPostLoadObserver,
 } from '../state.js';
@@ -429,8 +430,9 @@ export async function getPublicProfile(userId, { forceRefresh = false } = {}) {
     if (!Number.isInteger(normalizedId) || normalizedId < 0) {
         return { data: null, error: new Error('Invalid user id') };
     }
-    if (!forceRefresh && getPublicProfileCache().has(normalizedId)) {
-        const cached = getPublicProfileCache().get(normalizedId);
+    const cacheKey = getPublicProfileCacheKey(normalizedId);
+    if (!forceRefresh && getPublicProfileCache().has(cacheKey)) {
+        const cached = getPublicProfileCache().get(cacheKey);
         if (isFullUserProfile(cached)) {
             return {
                 data: cached,
@@ -444,10 +446,10 @@ export async function getPublicProfile(userId, { forceRefresh = false } = {}) {
     );
     if (!result.error && result.data?.user) {
         const publicProfileCache = getPublicProfileCache();
-        if (publicProfileCache.size >= 200 && !publicProfileCache.has(normalizedId)) {
+        if (publicProfileCache.size >= 200 && !publicProfileCache.has(cacheKey)) {
             publicProfileCache.delete(publicProfileCache.keys().next().value);
         }
-        publicProfileCache.set(normalizedId, result.data.user);
+        publicProfileCache.set(cacheKey, result.data.user);
         cacheUser(result.data.user);
     }
     return { data: result.data?.user || null, error: result.error };
