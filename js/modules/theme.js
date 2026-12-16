@@ -1,7 +1,6 @@
 import { getCurrentUser } from '../state.js';
 import { matchesMedia } from '../utils/helpers.js';
 import { setLiquidButtonsEnabled, setModernGlassEnabled } from './modernGlass.js';
-import { setModalAnimateEnabled } from './modalAnimate.js';
 
 export const POSTS_PER_PAGE = 30;
 export const DATA_SAVER_POSTS_PER_PAGE = 12;
@@ -133,7 +132,6 @@ export function applyUiStyle(style = getUiStyle()) {
     document.documentElement.dataset.uiStyle = normalized;
     setModernGlassEnabled(normalized === 'modern');
     setLiquidButtonsEnabled(normalized === 'modern');
-    setModalAnimateEnabled(normalized === 'modern');
     return normalized;
 }
 

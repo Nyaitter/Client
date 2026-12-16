@@ -5,11 +5,10 @@ import { openPostModal } from './posts.js';
 import { openAccountSwitcherModal } from './auth.js';
 import {
     bindHoldableNav,
-    detachPanelToViewport,
+    fixedPanelOrigin,
+    getAppScale,
+    getVisualViewportSize,
     isMobileSidebarViewport,
-    positionPanelInViewport,
-    restoreDetachedPanel,
-    restoreDetachedPanelsIn,
     syncNavIndicator,
 } from './sidebar.js';
 import '../iconsExtra.js';
@@ -29,7 +28,6 @@ export function closeMobileSidebar({ fromHistory = false } = {}) {
     document.body.classList.remove('mobile-sidebar-open');
     mobileSidebarAbortController?.abort();
     mobileSidebarAbortController = null;
-    restoreDetachedPanelsIn(overlay);
 
     if (overlay) {
         overlay.classList.add('is-closing');
@@ -54,7 +52,7 @@ export function closeMobileSidebar({ fromHistory = false } = {}) {
     }
 }
 
-function setupMobileSidebarOverflow(overlay, signal, navigate) {
+function setupMobileSidebarOverflow(overlay, signal) {
     const menu = overlay.querySelector('.mobile-sidebar-menu');
     const postButton = menu?.querySelector('.nav-item-post');
     const menuLinks = menu
@@ -86,14 +84,40 @@ function setupMobileSidebarOverflow(overlay, signal, navigate) {
         const wasOpen = overflow.classList.contains('is-open');
         overflow.classList.remove('is-open');
         panel.classList.add('hidden');
-        restoreDetachedPanel(panel);
         toggle?.setAttribute('aria-expanded', 'false');
         return wasOpen;
     };
     const positionOverflowPanel = () => {
         if (!toggle || panel.classList.contains('hidden')) return;
-        detachPanelToViewport(panel);
-        positionPanelInViewport(panel, toggle);
+        const edgeMargin = 8;
+        const gap = 6;
+        const scale = getAppScale();
+        const viewport = getVisualViewportSize();
+        const toggleRect = toggle.getBoundingClientRect();
+        const panelWidth = Math.min(240, Math.max(0, viewport.width - edgeMargin * 2));
+        panel.style.width = `${panelWidth / scale}px`;
+        panel.style.maxHeight = `${Math.max(0, viewport.height - edgeMargin * 2) / scale}px`;
+
+        // rect は視覚座標。判定は視覚座標に揃える。
+        // ガラスのメニュー内では position:fixed の基準がメニューになるため、
+        // style.top/left へ入れるときはメニューの位置を差し引いてから scale で割り戻す。
+        const panelRect = panel.getBoundingClientRect();
+        const panelHeight = panelRect.height;
+        const panelWidthAfterLayout = panelRect.width;
+        const origin = fixedPanelOrigin(panel);
+        const originTop = origin ? origin.top : 0;
+        const originLeft = origin ? origin.left : 0;
+        let top = toggleRect.bottom + gap;
+        if (top + panelHeight > viewport.height - edgeMargin) {
+            top = toggleRect.top - panelHeight - gap;
+        }
+        top = Math.max(edgeMargin, Math.min(top, viewport.height - panelHeight - edgeMargin));
+        const left = Math.max(
+            edgeMargin,
+            Math.min(toggleRect.left, viewport.width - panelWidthAfterLayout - edgeMargin),
+        );
+        panel.style.top = `${(top - originTop) / scale}px`;
+        panel.style.left = `${(left - originLeft) / scale}px`;
     };
     const toggleOverflow = () => {
         const isOpen = overflow.classList.toggle('is-open');
@@ -133,14 +157,6 @@ function setupMobileSidebarOverflow(overlay, signal, navigate) {
     toggle?.addEventListener('click', (event) => {
         event.stopPropagation();
         toggleOverflow();
-    }, { signal });
-    // パネルは body 直下へ移すため、項目のタップはここで受ける。
-    panel.addEventListener('click', (event) => {
-        const navigationItem = event.target.closest('a.nav-item');
-        if (!navigationItem) return;
-        event.preventDefault();
-        event.stopPropagation();
-        navigate?.(navigationItem.getAttribute('href') || '#');
     }, { signal });
     document.addEventListener('click', (event) => {
         if (!overflow.contains(event.target)) closeOverflow();
@@ -226,13 +242,7 @@ export function openMobileSidebar() {
             }
         }
     }, { signal });
-    const closeMobileSidebarOverflow = setupMobileSidebarOverflow(overlay, signal, (destinationHash) => {
-        closeMobileSidebarOverflow();
-        consumeSidebarHistoryEntry();
-        if (destinationHash !== (window.location.hash || '#')) {
-            window.location.hash = destinationHash;
-        }
-    });
+    const closeMobileSidebarOverflow = setupMobileSidebarOverflow(overlay, signal);
     const sidebarMenu = overlay.querySelector('.mobile-sidebar-menu');
     // 開くときは滑らせず、現在の項目へ即時に合わせる
     syncNavIndicator(sidebarMenu);
