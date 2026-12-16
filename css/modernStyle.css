@@ -868,7 +868,6 @@ html[data-ui-style="modern"] .nui-toggle-input:focus-visible + .nui-toggle-track
        ようにする。 */
     html[data-ui-style="modern"] #nav-menu-top {
         touch-action: pan-y;
-        overflow-clip-margin: 84px;
     }
 
     /* クイックポストは、ドックの面から盛り上がる液体のしずく。
@@ -877,9 +876,10 @@ html[data-ui-style="modern"] .nui-toggle-input:focus-visible + .nui-toggle-track
        作らず、ドックの上辺の線をこの形が受け持つ。位置は項目の
        並びから測るので、ドックの高さが変わっても縁に付いたまま。 */
     html[data-ui-style="modern"] #nav-menu-top > .nav-item-post {
-        position: absolute;
-        right: 2.4rem;
-        bottom: calc(100% - 4px);
+        /* 外へ描ける余白を使えないブラウザでは、ドックの位置から測る。 */
+        position: fixed;
+        right: 1rem;
+        bottom: calc(66px + env(safe-area-inset-bottom, 0px));
         width: 70px;
         height: 78px;
         padding: 0 0 16px;
@@ -909,6 +909,20 @@ html[data-ui-style="modern"] .nui-toggle-input:focus-visible + .nui-toggle-track
         -webkit-mask-image: linear-gradient(to bottom, #000 61px, #000 64px, transparent 78px);
         mask-image: linear-gradient(to bottom, #000 61px, #000 64px, transparent 78px);
         transition: transform 160ms cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.2s ease;
+    }
+
+    /* しずくはドックの項目の並びから測れるときだけ、絶対位置で
+       ドックの上辺に付ける。ドックの高さが変わっても縁に付いたまま。 */
+    @supports (overflow-clip-margin: 1px) {
+        html[data-ui-style="modern"] #nav-menu-top {
+            overflow-clip-margin: 84px;
+        }
+
+        html[data-ui-style="modern"] #nav-menu-top > .nav-item-post {
+            position: absolute;
+            right: 2.4rem;
+            bottom: calc(100% - 4px);
+        }
     }
 
     /* 頭の内側に、ガラスの縁の光を細く入れる。 */
