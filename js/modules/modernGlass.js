@@ -268,6 +268,7 @@ export function setModernGlassEnabled(on) {
 // ときだけ付ける。
 let liquidButtonsOn = false;
 let liquidButtonsFrame = null;
+let liquidPointer = null;
 
 const LIQUID_TARGETS = '.nui-button, .nui-button-secondary, .nav-item-post';
 // ボタンの周りこの距離まで近づくと引き寄せられる。
@@ -321,6 +322,9 @@ function writeLiquidPull(button, record) {
 
 function stepLiquidButtons() {
     liquidButtonsFrame = null;
+    // 目標はきまれたフレームで一度だけ測る。ポインタの移動ごとに
+    // 計ると、ボタンの多い画面で重くなる。
+    if (liquidPointer) updateLiquidTargets(liquidPointer);
     let moving = false;
     for (const [button, record] of liquidPulls) {
         if (!button.isConnected) {
@@ -360,6 +364,11 @@ function resetLiquidPull(button) {
 
 function onLiquidButtonsPointerMove(event) {
     if (event.pointerType !== 'mouse' && event.pointerType !== 'pen') return;
+    liquidPointer = { x: event.clientX, y: event.clientY };
+    requestLiquidStep();
+}
+
+function updateLiquidTargets(pointer) {
     for (const button of document.querySelectorAll(LIQUID_TARGETS)) {
         const record = liquidRecord(button);
         record.targetX = 0;
@@ -369,8 +378,8 @@ function onLiquidButtonsPointerMove(event) {
         const rect = button.getBoundingClientRect();
         const cx = rect.left + rect.width / 2;
         const cy = rect.top + rect.height / 2;
-        const dx = event.clientX - cx;
-        const dy = event.clientY - cy;
+        const dx = pointer.x - cx;
+        const dy = pointer.y - cy;
         const distance = Math.hypot(dx, dy);
         // 面の縁から LIQUID_RADIUS までを反応の範囲にする。
         const near = Math.max(0, rect.width / 2 + LIQUID_RADIUS - distance);
@@ -380,10 +389,10 @@ function onLiquidButtonsPointerMove(event) {
         record.targetY = (dy / (distance || 1)) * LIQUID_MAX_PULL * k;
         record.targetScale = 1 + LIQUID_MAX_SWELL * k;
     }
-    requestLiquidStep();
 }
 
 function onLiquidButtonsPointerLeave() {
+    liquidPointer = null;
     for (const button of liquidPulls.keys()) resetLiquidPull(button);
     requestLiquidStep();
 }
@@ -404,6 +413,7 @@ export function setLiquidButtonsEnabled(on) {
             button.style.removeProperty('--liquid-pull-scale');
         }
         liquidPulls.clear();
+        liquidPointer = null;
         return;
     }
     if (
