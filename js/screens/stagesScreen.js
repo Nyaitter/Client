@@ -8,6 +8,7 @@ import { showScreenCompat, getActiveScreenContext } from '../screenManager.js';
 import { openCall } from '../modules/calls.js';
 import { copyEntityUrl } from '../modules/share.js';
 import { openStageManageModal } from '../modules/stageManage.js';
+import { getJoinedGroups } from '../modules/joinedGroups.js';
 import { createUserInvitePicker } from '../modules/userInvite.js';
 import { guardSearchFormComposition, trackSearchComposition } from '../utils/searchIme.js';
 import '../iconsExtra.js';
@@ -100,7 +101,7 @@ function createStageDialog(context) {
         groupsLoaded = true;
         groupSelect.innerHTML = `<option value="">${t('post.loading_ellipsis')}</option>`;
         try {
-            const data = await globalThis.NyaitterClientInstance.groups.listMine({ limit: 200 }, { signal: context.signal });
+            const data = await getJoinedGroups();
             const groups = Array.isArray(data?.groups) ? data.groups : [];
             groupSelect.innerHTML = groups.length
                 ? groups.map(group => `<option value="${escapeHTML(String(group.id))}">${escapeHTML(group.name || t('nav.groups'))}</option>`).join('')

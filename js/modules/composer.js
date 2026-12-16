@@ -40,6 +40,7 @@ import {
 } from './markdownEditorShim.js';
 import { REPLY_CONTROL_OPTIONS } from './replyControlOptions.js';
 import { setupHashtagSuggest } from './hashtagSuggest.js';
+import { getJoinedGroups } from './joinedGroups.js';
 
 function getPostingAccountId(container) {
     const selectedId = Number(container?.dataset.postAsUserId);
@@ -532,7 +533,7 @@ function bindPostGroupMenuOutsideHandler(container) {
 }
 
 async function getPostingAccountGroups(container) {
-    const data = await globalThis.NyaitterClientInstance.groups.listMine({ limit: 200 });
+    const data = await getJoinedGroups();
     return Array.isArray(data?.groups) ? data.groups : [];
 }
 

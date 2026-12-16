@@ -25,6 +25,7 @@ import {
     invalidateTimelinePageCache,
     invalidateDmCaches,
 } from '../modules/cache.js';
+import { getJoinedGroups } from '../modules/joinedGroups.js';
 import {
     applyInterfaceTheme,
     applyColorTheme,
@@ -2535,7 +2536,7 @@ export async function showSettingsScreen(
         if (!getCurrentUser()) return;
         let groups = [];
         try {
-            const data = await globalThis.NyaitterClientInstance.groups.listMine({ limit: 200 });
+            const data = await getJoinedGroups();
             groups = Array.isArray(data?.groups) ? data.groups : [];
         } catch (_) {}
         if (!document.getElementById('home-group-tabs-list')) return;
