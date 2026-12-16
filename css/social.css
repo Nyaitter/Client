@@ -503,6 +503,10 @@
     body.profile-morph-active #page-title {
         visibility: hidden;
     }
+    /* 先頭では見出しを出さず、スクロールしてヘッダーが現れてから見せる。 */
+    body[data-active-screen='profile-screen'] #page-title {
+        opacity: var(--profile-header-reveal, 0);
+    }
     body[data-active-screen='profile-screen'] .header-back-btn {
         pointer-events: auto;
         position: relative;

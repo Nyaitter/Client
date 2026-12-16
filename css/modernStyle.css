@@ -49,8 +49,8 @@ html[data-ui-style="modern"] #left-nav,
 html[data-ui-style="modern"] .post-form,
 html[data-ui-style="modern"] .mobile-sidebar-menu {
     background: var(--nui-glass);
-    -webkit-backdrop-filter: blur(8px) saturate(140%);
-    backdrop-filter: blur(8px) saturate(140%);
+    -webkit-backdrop-filter: blur(3px) saturate(160%);
+    backdrop-filter: blur(3px) saturate(160%);
     border: 1px solid var(--nui-glass-border);
     box-shadow:
         inset 0 1px 0 var(--nui-rim-top),
@@ -74,7 +74,7 @@ html[data-ui-style="modern"] #left-nav {
     border-radius: var(--nui-radius-lg);
     /* ドックは縁の帯が狭いので、屈折の強さを上げても形は崩れない。
        屈折は縁に寄せるほど強く見えるので、この面は強めにする。 */
-    --modern-glass-scale: 60;
+    --modern-glass-scale: 92;
     /* 画面の押し出し中もドックの層を保ち、描画が落ちないようにする。 */
     will-change: transform;
 }
@@ -303,6 +303,7 @@ html[data-ui-style="modern"] .tab-swipe-right {
 /* タブの切替は、旧一覧と新一覧を横に並べた一枚の面を滑らせる。
    二層に重ねて押し出すと、移動先が別々に滑り込むスライドに見える。 */
 html[data-ui-style="modern"] .modern-tab-scroll-strip {
+    position: relative;
     display: flex;
     width: 200%;
     flex-shrink: 0;
@@ -311,10 +312,72 @@ html[data-ui-style="modern"] .modern-tab-scroll-strip {
     will-change: transform;
 }
 
-html[data-ui-style="modern"] .modern-tab-scroll-strip > * {
+html[data-ui-style="modern"] .modern-tab-scroll-strip > :not(.modern-tab-loading-pane) {
     flex: 0 0 50%;
     min-width: 0;
     overflow: clip;
+}
+
+/* 行き先の中身が描かれるまで、見えている側に読み込み中の面を置く。 */
+html[data-ui-style="modern"] .modern-tab-loading-pane {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 50%;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    padding-top: 24px;
+    background: var(--nui-bg);
+    pointer-events: none;
+}
+
+html[data-ui-style="modern"] .modern-tab-loading-pane[data-side="right"] {
+    left: 50%;
+    justify-content: flex-start;
+    padding-left: 24px;
+}
+
+html[data-ui-style="modern"] .modern-tab-loading-pane[data-side="left"] {
+    left: 0;
+    justify-content: flex-end;
+    padding-right: 24px;
+}
+
+html[data-ui-style="modern"] .modern-tab-loading-pane .spinner {
+    margin: 0;
+}
+
+/* 指で引いている間、一覧の下に見える面。 */
+html[data-ui-style="modern"] .modern-tab-swipe-peek {
+    position: fixed;
+    z-index: 0;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    box-sizing: border-box;
+    padding-top: 24px;
+    background: var(--nui-bg);
+    pointer-events: none;
+}
+
+html[data-ui-style="modern"] .modern-tab-swipe-peek .spinner {
+    margin: 0;
+}
+
+html[data-ui-style="modern"] .modern-tab-swipe-peek[data-side="right"] {
+    justify-content: flex-end;
+    padding-right: 24px;
+}
+
+html[data-ui-style="modern"] .modern-tab-swipe-peek[data-side="left"] {
+    justify-content: flex-start;
+    padding-left: 24px;
+}
+
+html[data-ui-style="modern"] .modern-tab-following {
+    position: relative;
+    z-index: 1;
 }
 
 /* In the split settings layout, only the right pane moves when the
@@ -447,8 +510,8 @@ html[data-ui-style="modern"] .modal-overlay > .modern-blur-spread {
     inset: 0;
     z-index: 0;
     pointer-events: none;
-    -webkit-backdrop-filter: blur(12px) saturate(140%);
-    backdrop-filter: blur(12px) saturate(140%);
+    -webkit-backdrop-filter: blur(8px) saturate(150%);
+    backdrop-filter: blur(8px) saturate(150%);
     transition: clip-path 0.3s cubic-bezier(0.05, 0.7, 0.1, 1);
 }
 
@@ -509,9 +572,9 @@ html[data-ui-style="modern"] .sidebar-overflow-panel,
 html[data-ui-style="modern"] #emoji-picker,
 html[data-ui-style="modern"] .emoji-picker-container,
 html[data-ui-style="modern"] .nyaitter-toast {
-    background: color-mix(in srgb, var(--nui-surface) 92%, transparent);
-    -webkit-backdrop-filter: blur(6px) saturate(140%);
-    backdrop-filter: blur(6px) saturate(140%);
+    background: color-mix(in srgb, var(--nui-surface) 76%, transparent);
+    -webkit-backdrop-filter: blur(2.5px) saturate(150%);
+    backdrop-filter: blur(2.5px) saturate(150%);
     box-shadow:
         inset 0 1px 0 var(--nui-rim-top),
         inset 0 -1px 0 var(--nui-rim-bottom),
@@ -569,8 +632,8 @@ html[data-ui-style="modern"] #profile-sub-tabs-container,
 html[data-ui-style="modern"] .settings-group-list,
 html[data-ui-style="modern"] .group-ui-page-heading {
     background: var(--nui-glass);
-    -webkit-backdrop-filter: blur(8px) saturate(140%);
-    backdrop-filter: blur(8px) saturate(140%);
+    -webkit-backdrop-filter: blur(3px) saturate(160%);
+    backdrop-filter: blur(3px) saturate(160%);
     border-bottom: 1px solid var(--nui-glass-border);
 }
 
@@ -952,6 +1015,16 @@ html[data-ui-style="modern"] .post-attach-pill .attachment-button:active {
         overflow: hidden;
         z-index: 300;
         background: color-mix(in srgb, var(--nui-surface) 96%, transparent);
+    }
+
+    /* 開閉の途中は、エディタを下揃えのまま縮めずに切り取る。下にある
+       ツール列と投稿ボタンが見えたまま、上へ伸び縮みする。 */
+    html[data-ui-style="modern"].modern-dock-composer-animating #left-nav {
+        justify-content: flex-end;
+    }
+
+    html[data-ui-style="modern"].modern-dock-composer-animating .modern-dock-composer {
+        flex: 0 0 auto;
     }
 
     /* 広がっている間は、ドックの項目とつまみを隠す。 */

@@ -186,7 +186,6 @@ export async function router() {
     // 進行中の古い復元処理を無効化する。
     scrollRestoreVersion += 1;
     let routeKey = getScrollRouteKey();
-    showLoading(true);
     setIsLoadingMore(false);
 
     applyInterfaceTheme(getCurrentUser()?.settings?.theme || 'light');

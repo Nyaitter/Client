@@ -163,7 +163,7 @@ function updateProfileScrollProgress() {
             document.body.classList.remove('profile-morph-active');
         }
         root.style.setProperty('--profile-collapse', '0');
-        root.style.setProperty('--profile-header-reveal', '1');
+        root.style.setProperty('--profile-header-reveal', '0');
         return;
     }
     if (!profileMorph) {

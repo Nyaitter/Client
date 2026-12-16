@@ -6,7 +6,7 @@
 const SELECTOR = '#left-nav, .modal-overlay .post-form, .mobile-sidebar-menu, .nui-modal, .modal-content';
 const SVG_NS = 'http://www.w3.org/2000/svg';
 // 変位の強さの既定値。面ごとに CSS の --modern-glass-scale で変える。
-const DEFAULT_SCALE = 40;
+const DEFAULT_SCALE = 56;
 
 let svg = null;
 let mutationObserver = null;
@@ -37,7 +37,7 @@ function buildMapDataUrl(width, height, radius) {
     const image = ctx.createImageData(w, h);
     const data = image.data;
     const r = Math.min(radius, width / 2, height / 2);
-    const band = Math.max(6, Math.min(18, 0.42 * r));
+    const band = Math.max(7, Math.min(26, 0.56 * r));
     const sx = w / width;
     const sy = h / height;
     const eps = 1;
@@ -109,7 +109,7 @@ function readScale(element) {
     const raw = getComputedStyle(element).getPropertyValue('--modern-glass-scale').trim();
     const value = Number.parseFloat(raw);
     if (!Number.isFinite(value)) return DEFAULT_SCALE;
-    return Math.min(120, Math.max(0, value));
+    return Math.min(150, Math.max(0, value));
 }
 
 function attach(element) {
@@ -160,7 +160,7 @@ function attach(element) {
     element.dataset.modernGlass = id;
     element.dataset.modernGlassSize = `${Math.round(rect.width)}x${Math.round(rect.height)}`;
     element.style.backdropFilter =
-        `url(#${id}) blur(3px) saturate(165%)`;
+        `url(#${id}) blur(0.75px) saturate(170%)`;
     element.style.webkitBackdropFilter = element.style.backdropFilter;
     for (const child of element.querySelectorAll('[data-modern-glass]')) {
         detach(child);
