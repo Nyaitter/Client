@@ -7,7 +7,7 @@ html[data-ui-style="modern"] {
 
     --nui-accent-text: var(--primary-color);
 
-    --nui-glass: color-mix(in srgb, var(--nui-surface) 78%, transparent);
+    --nui-glass: color-mix(in srgb, var(--nui-surface) 70%, transparent);
     --nui-glass-border: color-mix(in srgb, var(--nui-text) 14%, transparent);
     --nui-rim-top: rgb(255 255 255 / 0.55);
     --nui-rim-bottom: rgb(0 0 0 / 0.06);
@@ -37,8 +37,7 @@ html[data-ui-style="modern"] #left-nav,
 html[data-ui-style="modern"] .post-form,
 html[data-ui-style="modern"] .nui-modal,
 html[data-ui-style="modern"] .modal-content,
-html[data-ui-style="modern"] .mobile-sidebar-menu,
-html[data-ui-style="modern"] .nav-active-indicator {
+html[data-ui-style="modern"] .mobile-sidebar-menu {
     background: var(--nui-glass);
     -webkit-backdrop-filter: blur(16px) saturate(170%);
     backdrop-filter: blur(16px) saturate(170%);
@@ -54,12 +53,28 @@ html[data-ui-style="modern"] #left-nav {
 }
 
 /* The pill is glass, not a solid fill. The Active item takes the
-   accent itself, so Active reads as on and the rest as off. */
+   accent itself, so Active reads as on and the rest as off.
+   The pill has no backdrop-filter of its own: it rides on the dock's
+   glass, so moving it costs only a transform. A filter here would
+   resample the backdrop every frame and make the pill catch. */
 html[data-ui-style="modern"] .nav-active-indicator {
+    background: color-mix(in srgb, var(--nui-surface) 55%, transparent);
+    border: 1px solid var(--nui-glass-border);
     border-radius: var(--nui-radius-pill);
-    /* 位置と大きさは JS が置き、動きは変形だけにする。配置の変化を
-       毎フレーム追うとカクつくため */
-    transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    box-shadow:
+        inset 0 1px 0 var(--nui-rim-top),
+        inset 0 -1px 0 var(--nui-rim-bottom),
+        var(--nui-shadow-md);
+    /* 動きは JS が変形で付ける。CSS の変形の遷移が残ると、置き直しの
+       たびに 0.45 秒かけて漂って引っかかる。 */
+}
+
+/* 長押しで引っ張ると、素のタップ色が項目の上に四角く出る。ピルだけが合図になる。 */
+html[data-ui-style="modern"] #nav-menu-top > a.nav-item,
+html[data-ui-style="modern"] .mobile-sidebar-menu > a.nav-item {
+    -webkit-tap-highlight-color: transparent;
+    -webkit-user-select: none;
+    user-select: none;
 }
 
 /* Active があふれパネル内にあるときは、ピルが切替ボタンに付く。
@@ -68,12 +83,13 @@ html[data-ui-style="modern"] .has-nav-indicator-on-overflow .nav-overflow-toggle
     color: var(--nui-accent-text);
 }
 
-html[data-ui-style="modern"] .nav-item:not(.active):not(.nav-item-post):not(.nav-overflow-toggle) {
+/* 有効な項目はくすませない。Active でないことは、無効であることと
+   違う。無効な項目だけ、グレーアウトの暗い色にする。 */
+html[data-ui-style="modern"] .nav-item:disabled,
+html[data-ui-style="modern"] .nav-item[aria-disabled="true"],
+html[data-ui-style="modern"] .timeline-tab-button:disabled,
+html[data-ui-style="modern"] .timeline-tab-button[aria-disabled="true"] {
     color: color-mix(in srgb, var(--nui-text) 45%, transparent);
-}
-
-html[data-ui-style="modern"] .timeline-tab-button:not(.active) {
-    color: color-mix(in srgb, var(--nui-text) 50%, transparent);
 }
 
 /* The pill never paints outside the menu. */
@@ -89,11 +105,43 @@ html[data-ui-style="modern"] .nav-item {
 }
 
 /* Screens flow in instead of switching at once. The motion depends on
-   where the screen sits: peers fade through, drilling in slides from
-   the right, going back slides from the left. */
+   where the screen sits: peers scroll sideways, drilling in zooms,
+   going back from a detail zooms back out. */
 html[data-ui-style="modern"] .screen.screen-enter-peer {
     animation: modern-screen-peer 0.3s cubic-bezier(0.05, 0.7, 0.1, 1) both;
     will-change: transform, opacity;
+}
+
+/* 左右のスクロール。両画面が見える押し出しで、入る画面と出る画面が
+   同じ向きに同じ速さで流れる。フェードや拡大は付けない。 */
+html[data-ui-style="modern"] body.modern-peer-scrolling #content-area {
+    position: relative;
+    overflow: clip;
+}
+
+html[data-ui-style="modern"] .screen.screen-enter-peer-push {
+    animation: modern-screen-peer-push 0.3s cubic-bezier(0.05, 0.7, 0.1, 1) both;
+    will-change: transform;
+}
+
+html[data-ui-style="modern"] .screen.screen-leaving {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 1;
+    animation: modern-screen-leaving 0.3s cubic-bezier(0.05, 0.7, 0.1, 1) both;
+    will-change: transform;
+}
+
+@keyframes modern-screen-peer-push {
+    from { transform: translateX(var(--modern-peer-enter, 100%)); }
+    to { transform: translateX(0); }
+}
+
+@keyframes modern-screen-leaving {
+    from { transform: translateX(0); }
+    to { transform: translateX(var(--modern-peer-exit, -100%)); }
 }
 
 html[data-ui-style="modern"] .screen.screen-enter-zoom {
@@ -129,28 +177,6 @@ html[data-ui-style="modern"] .screen.screen-enter-back {
 @keyframes modern-screen-back {
     from { opacity: 0; transform: translateX(-40px); }
     to { opacity: 1; transform: none; }
-}
-
-/* While a screen flows in, its glass faces keep their fill but stop
-   sampling the backdrop, so the animation does not repaint the blur
-   every frame. The glass comes back when the class is removed. */
-html[data-ui-style="modern"] .screen.screen-enter .post-form,
-html[data-ui-style="modern"] .screen.screen-enter .timeline-tabs-sticky-container,
-html[data-ui-style="modern"] .screen.screen-enter .nui-modal,
-html[data-ui-style="modern"] .screen.screen-enter .modal-content {
-    -webkit-backdrop-filter: none !important;
-    backdrop-filter: none !important;
-}
-
-/* While a screen flows in, the dock, tab bar and header keep their fill
-   but stop sampling the backdrop, so the animation does not repaint the
-   blur every frame. The glass comes back when the class is removed. */
-html[data-ui-style="modern"] body.modern-screen-entering #left-nav,
-html[data-ui-style="modern"] body.modern-screen-entering .timeline-tabs-sticky-container,
-html[data-ui-style="modern"] body.modern-screen-entering #page-header,
-html[data-ui-style="modern"] body.modern-screen-entering #nav-menu-top > .nav-item-post {
-    -webkit-backdrop-filter: none !important;
-    backdrop-filter: none !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -209,6 +235,12 @@ html[data-ui-style="modern"] .nui-modal-backdrop {
     background: var(--nui-scrim);
     -webkit-backdrop-filter: blur(8px);
     backdrop-filter: blur(8px);
+}
+
+/* 添付ボタンだけ白い丸い背景が付くのは、他のツールボタンと色が
+   合わない。閉じたピルでは裏に何もないため、背景は透明にする。 */
+html[data-ui-style="modern"] .post-attach-pill .attachment-button {
+    background: transparent;
 }
 
 /* Header and tab bar are one bar of glass: same fill, same blur, same
@@ -337,7 +369,9 @@ html[data-ui-style="modern"] .nui-toggle-input:focus-visible + .nui-toggle-track
         left: 50%;
         transform: translateX(-50%);
         width: 20px;
-        height: 15px;
+        /* 長さは JS が測る。ボタン下端からドック上端まで届き、
+           ドックの縁で止まる。 */
+        height: var(--modern-post-drip, 15px);
         background: color-mix(in srgb, var(--primary-color) 88%, transparent);
         border-radius: 0 0 50% 50% / 0 0 100% 100%;
     }
@@ -367,8 +401,7 @@ html[data-ui-style="modern"] .nui-toggle-input:focus-visible + .nui-toggle-track
     html[data-ui-style="modern"] .nui-modal,
     html[data-ui-style="modern"] .modal-content,
     html[data-ui-style="modern"] .mobile-sidebar-menu,
-    html[data-ui-style="modern"] .timeline-tabs-sticky-container,
-    html[data-ui-style="modern"] .nav-active-indicator {
+    html[data-ui-style="modern"] .timeline-tabs-sticky-container {
         -webkit-backdrop-filter: none !important;
         backdrop-filter: none !important;
     }

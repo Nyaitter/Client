@@ -121,7 +121,7 @@ function attach(element) {
     const displace = document.createElementNS(SVG_NS, 'feDisplacementMap');
     displace.setAttribute('in', 'SourceGraphic');
     displace.setAttribute('in2', 'map');
-    displace.setAttribute('scale', '28');
+    displace.setAttribute('scale', '34');
     displace.setAttribute('xChannelSelector', 'R');
     displace.setAttribute('yChannelSelector', 'G');
     filter.appendChild(image);
@@ -130,7 +130,7 @@ function attach(element) {
     element.dataset.modernGlass = id;
     element.dataset.modernGlassSize = `${Math.round(rect.width)}x${Math.round(rect.height)}`;
     element.style.backdropFilter =
-        `url(#${id}) blur(2px) saturate(190%) brightness(1.1)`;
+        `url(#${id}) blur(2px) saturate(190%) brightness(1.05)`;
     element.style.webkitBackdropFilter = element.style.backdropFilter;
     resizeObserver?.observe(element);
 }
