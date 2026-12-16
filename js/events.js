@@ -58,6 +58,7 @@ const getNotificationTargetHash = async (...args) =>
     (await import('./modules/notifications.js')).getNotificationTargetHash(...args);
 import { ROUTES } from './routeTable.js';
 import { beginScrollRouteTransition, saveScrollPosition, scrollActiveScreenToTop } from './modules/scroll.js';
+import { setZoomOrigin } from './screenManager.js';
 import { goToLoginPage } from './modules/auth.js';
 import {
     getSafeHttpUrl,
@@ -846,6 +847,8 @@ function handleGlobalClick(e) {
             const targetId = Number(actionTargetPostId || timelinePostId);
             if (targetId) {
                 saveScrollPosition();
+                // 押した投稿の枠をズームの起点にする。
+                setZoomOrigin(postElement.getBoundingClientRect());
                 window.location.hash = `#post/${targetId}`;
                 return;
             }

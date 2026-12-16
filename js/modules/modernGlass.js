@@ -3,7 +3,7 @@
 // backdrop-filter に url() が使えないブラウザでは何もしない。
 // その場合は CSS のぼかしだけの足場が残る。
 
-const SELECTOR = '#left-nav, .post-form, .nui-modal, .modal-content, .mobile-sidebar-menu, .timeline-tabs-sticky-container';
+const SELECTOR = '#page-header, #left-nav, .post-form, .nui-modal, .modal-content, .mobile-sidebar-menu, .timeline-tabs-sticky-container';
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 let svg = null;
@@ -91,6 +91,9 @@ function readRadius(element) {
 
 function attach(element) {
     if (element.dataset.modernGlass) return;
+    // プロフィール画面のヘッダーはバナーの上に透ける仕組みのため、
+    // ガラスを付けない。
+    if (element.id === 'page-header' && document.body.dataset.activeScreen === 'profile-screen') return;
     const rect = element.getBoundingClientRect();
     if (rect.width < 8 || rect.height < 8) {
         pending?.add(element);
@@ -163,7 +166,17 @@ function onResize(entries) {
         }
         const rect = element.getBoundingClientRect();
         const key = `${Math.round(rect.width)}x${Math.round(rect.height)}`;
-        if (element.dataset.modernGlassSize === key) continue;
+        const old = element.dataset.modernGlassSize?.split('x').map(Number) || [];
+        // 1px の揺れで変位マップを作り直すと遷移中に詰まるため、
+        // 4px を超える変化のときだけ作り直す。
+        if (
+            element.dataset.modernGlassSize === key ||
+            (old.length === 2 &&
+                Math.abs(old[0] - Math.round(rect.width)) <= 4 &&
+                Math.abs(old[1] - Math.round(rect.height)) <= 4)
+        ) {
+            continue;
+        }
         detach(element);
         attach(element);
     }
@@ -206,10 +219,27 @@ export function setModernGlassEnabled(on) {
     scan();
     mutationObserver = new MutationObserver((records) => {
         for (const record of records) {
+            if (record.type === 'attributes') {
+                // プロフィール画面に入ったらヘッダーのガラスを外し、
+                // 出たら付け直す。
+                const header = document.getElementById('page-header');
+                if (!header) continue;
+                if (document.body.dataset.activeScreen === 'profile-screen') {
+                    detach(header);
+                } else {
+                    attach(header);
+                }
+                continue;
+            }
             for (const node of record.addedNodes) {
                 if (node instanceof Element) scan(node);
             }
         }
     });
-    mutationObserver.observe(document.body, { childList: true, subtree: true });
+    mutationObserver.observe(document.body, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['data-active-screen'],
+    });
 }
