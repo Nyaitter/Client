@@ -74,17 +74,47 @@ const SCREEN_HASH = {
 // 下部メニューは横に並ぶ。画面の流れの向きは、押したメニューの向きに従う。
 let lastNavClick = null;
 
+// あふれパネルは body 直下へ移してあるため、項目はメニューの子ではない。
+// パネルの項目を押したときも、持ち主のメニューの向きで測れるようにする。
+function owningNavMenu(item) {
+    const menu = item.closest('#nav-menu-top, .mobile-sidebar-menu');
+    if (menu) return menu;
+    const panel = item.closest('#nav-overflow-panel, #mobile-nav-overflow-panel');
+    if (!panel) return null;
+    return panel.id === 'nav-overflow-panel'
+        ? document.getElementById('nav-menu-top')
+        : document.querySelector('.mobile-sidebar-menu');
+}
+
 function recordNavClick(event) {
     const item = event.target instanceof Element ? event.target.closest('a.nav-item') : null;
     if (!item) return;
-    const menu = item.closest('#nav-menu-top, .mobile-sidebar-menu');
+    const menu = owningNavMenu(item);
     if (!menu) return;
     const rect = menu.getBoundingClientRect();
     lastNavClick = {
         axis: rect.height > rect.width ? 'y' : 'x',
-        menu,
+        menu: item.closest('#nav-menu-top, .mobile-sidebar-menu, #nav-overflow-panel, #mobile-nav-overflow-panel'),
+        href: item.getAttribute('href') || '',
         at: Date.now(),
     };
+}
+
+// 行き先の項目を押した記録を取り出す。取り出した記録は消す。
+// 行き先が違う記録は使わない。読み込みが遅れても向きが変わらないよう、
+// 時間切れは短くしない。
+function takeNavClick(screenId) {
+    const click = lastNavClick;
+    lastNavClick = null;
+    if (!click) return null;
+    const hash = SCREEN_HASH[screenId];
+    if (hash && click.href) {
+        const matches = hash.endsWith('/')
+            ? click.href.startsWith(hash)
+            : click.href === hash;
+        if (!matches) return null;
+    }
+    return Date.now() - click.at < 8000 ? click : null;
 }
 
 document.addEventListener('click', recordNavClick, true);
@@ -352,7 +382,7 @@ export function activateScreen(screenId, { restart = false, transition = 'peer' 
         fromIndex >= 0 &&
         toIndex >= 0 &&
         fromIndex !== toIndex;
-    const freshNavClick = lastNavClick && Date.now() - lastNavClick.at < 1500 ? lastNavClick : null;
+    const freshNavClick = push ? takeNavClick(screenId) : null;
     const visualMove = push ? navVisualMove(outgoing.id, screenId, freshNavClick?.menu) : null;
     const pushAxis = push
         ? (visualMove?.axis || freshNavClick?.axis || 'x')
@@ -434,29 +464,45 @@ export function activateScreen(screenId, { restart = false, transition = 'peer' 
                 applyZoomOrigin(next, kind, outgoingRect);
                 if (kind === 'zoom-out') zoomOrigin = null;
             }
-            if (push) {
-                // 出る画面は、入る画面の上に重ねて置き、同じ速さで
-                // 反対側へ流す。出る画面の上端は、入る画面の上端に揃える。
-                document.body.classList.add('modern-peer-scrolling');
-                next.style.setProperty('--modern-peer-enter', pushDir > 0 ? '100%' : '-100%');
-                outgoing.classList.remove(...SCREEN_ENTER_CLASSES);
-                outgoing.classList.add(pushAxis === 'y' ? 'screen-leaving-v' : 'screen-leaving');
-                outgoing.style.setProperty('--modern-peer-exit', pushDir > 0 ? '-100%' : '100%');
-                const contentArea = document.getElementById('content-area');
-                if (contentArea) {
-                    const areaRect = contentArea.getBoundingClientRect();
-                    const nextRect = next.getBoundingClientRect();
-                    outgoing.style.top = `${Math.max(0, nextRect.top - areaRect.top)}px`;
+            // 移動先が一度描かれてから動かす。同じタスクのうちに動かすと、
+            // まだ中身の無い層がそのまま滑り、着いてから中身が出る。
+            let motionStarted = false;
+            const startMotion = () => {
+                if (motionStarted) return;
+                motionStarted = true;
+                next.style.visibility = '';
+                if (push) {
+                    // 出る画面は、入る画面の上に重ねて置き、同じ速さで
+                    // 反対側へ流す。出る画面の上端は、入る画面の上端に揃える。
+                    document.body.classList.add('modern-peer-scrolling');
+                    next.style.setProperty('--modern-peer-enter', pushDir > 0 ? '100%' : '-100%');
+                    outgoing.classList.remove(...SCREEN_ENTER_CLASSES);
+                    outgoing.classList.add(pushAxis === 'y' ? 'screen-leaving-v' : 'screen-leaving');
+                    outgoing.style.setProperty('--modern-peer-exit', pushDir > 0 ? '-100%' : '100%');
+                    const contentArea = document.getElementById('content-area');
+                    if (contentArea) {
+                        const areaRect = contentArea.getBoundingClientRect();
+                        const nextRect = next.getBoundingClientRect();
+                        outgoing.style.top = `${Math.max(0, nextRect.top - areaRect.top)}px`;
+                    }
+                    outgoing.addEventListener('animationend', clearLeaving, { once: true });
                 }
-                outgoing.addEventListener('animationend', clearLeaving, { once: true });
-            }
-            next.classList.remove(...SCREEN_ENTER_CLASSES);
-            void next.offsetWidth;
-            // 設定の項目の切替は画面の動きなし。右の表示だけが切り替わる。
-            // 詳細から戻るときは、入る一覧に動きを付けない。縮むのは出る詳細だけ。
-            if (kind !== 'settings-group' && !zoomOutLeaving) {
-                next.classList.add('screen-enter', enterClass);
-                next.addEventListener('animationend', clearEnter, { once: true });
+                next.classList.remove(...SCREEN_ENTER_CLASSES);
+                void next.offsetWidth;
+                // 設定の項目の切替は画面の動きなし。右の表示だけが切り替わる。
+                // 詳細から戻るときは、入る一覧に動きを付けない。縮むのは出る詳細だけ。
+                if (kind !== 'settings-group' && !zoomOutLeaving) {
+                    next.classList.add('screen-enter', enterClass);
+                    next.addEventListener('animationend', clearEnter, { once: true });
+                }
+            };
+            const holdForPaint = push && isModernStyle() && !prefersReducedMotion();
+            if (holdForPaint) {
+                next.style.visibility = 'hidden';
+                requestAnimationFrame(() => requestAnimationFrame(startMotion));
+                window.setTimeout(startMotion, 120);
+            } else {
+                startMotion();
             }
             // animation がないときは animationend が来ないため、時間でも外す。
             window.setTimeout(() => {

@@ -9,6 +9,10 @@ html[data-ui-style="modern"] {
 
     --nui-glass: transparent;
     --nui-glass-border: color-mix(in srgb, var(--nui-text) 14%, transparent);
+    /* 雫のボタンの足元の色。ドックの上のコブとフィレットもこの色でつなぐ。 */
+    --nui-drop-foot: color-mix(in srgb, var(--nui-accent) 88%, black);
+    --nui-glass-specular: rgb(255 255 255 / 0.55);
+    --nui-glass-foot: rgb(0 0 0 / 0.10);
     --nui-rim-top: rgb(255 255 255 / 0.35);
     --nui-rim-bottom: rgb(0 0 0 / 0.06);
     --nui-scrim: rgb(15 20 25 / 0.32);
@@ -206,13 +210,6 @@ html[data-ui-style="modern"] .screen.screen-leaving-v {
 @keyframes modern-screen-leaving-v {
     from { transform: translateY(0); }
     to { transform: translateY(var(--modern-peer-exit, -100%)); }
-}
-
-/* 画面の押し出し中、ドックは背景のぼかしを外す。ぼかしの層が
-   遷移中に消えることがあるため、面だけで見せる。 */
-html[data-ui-style="modern"] body.modern-peer-scrolling #left-nav {
-    -webkit-backdrop-filter: none !important;
-    backdrop-filter: none !important;
 }
 
 /* 詳細から戻るときは、詳細の画面が元のポストの枠へ縮む。出る画面は
@@ -509,6 +506,32 @@ html[data-ui-style="modern"] .nyaitter-toast {
         var(--nui-shadow-md);
 }
 
+/* ポストの「…」メニューは、押したボタンの角から開き、閉じるときは
+   同じ角へ戻る。display も遷移させて、閉じる途中で消えないようにする。 */
+@media (prefers-reduced-motion: no-preference) {
+    html[data-ui-style="modern"] .post-menu {
+        opacity: 0;
+        transform: translateY(-6px) scale(0.94);
+        transform-origin: top right;
+        transition:
+            display 0.2s allow-discrete,
+            opacity 0.16s ease,
+            transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    html[data-ui-style="modern"] .post-menu.is-visible {
+        opacity: 1;
+        transform: none;
+    }
+
+    @starting-style {
+        html[data-ui-style="modern"] .post-menu.is-visible {
+            opacity: 0;
+            transform: translateY(-6px) scale(0.94);
+        }
+    }
+}
+
 /* コンポーザーの中の浮くメニューは、タイムラインの下に潜らない。
    コンポーザーごとタイムラインより手前に置く。 */
 html[data-ui-style="modern"] .post-form-sticky-container {
@@ -571,25 +594,49 @@ html[data-ui-style="modern"] .group-post-tab-button:focus-visible {
     background-color: color-mix(in srgb, var(--nui-text) 6%, transparent);
 }
 
-/* サイドメニューのポストボタンは、アクセント色の平らなガラス。
-   中心だけ濃いムラを作らず、面全体を同じ濃さで塗る。縁のリムと、
-   カーソルに寄る引き（--liquid-pull）で触った手応えを出す。 */
+/* サイドメニューのポストボタンは、アクセント色の雫。中心だけ濃い
+   ムラを作らず、上端の光の線と足元の陰で面の丸みを出し、
+   カーソルに寄る引き（--liquid-pull）で手応えを出す。 */
 html[data-ui-style="modern"] #nav-menu-top > .nav-item-post,
 html[data-ui-style="modern"] .mobile-sidebar-menu .nav-item-post {
-    background: color-mix(in srgb, var(--nui-accent) 88%, transparent);
+    background:
+        radial-gradient(
+            120% 90% at 50% -18%,
+            rgb(255 255 255 / 0.5),
+            rgb(255 255 255 / 0) 58%
+        ),
+        linear-gradient(
+            to bottom,
+            color-mix(in srgb, var(--nui-accent) 90%, white),
+            var(--nui-accent) 52%,
+            color-mix(in srgb, var(--nui-accent) 88%, black)
+        );
     color: #fff;
-    border-color: transparent;
+    border: none;
     box-shadow:
-        inset 0 1px 0 var(--nui-rim-top),
-        inset 0 -1px 0 var(--nui-rim-bottom);
+        inset 0 1px 0 rgb(255 255 255 / 0.62),
+        inset 0 -3px 6px -3px rgb(255 255 255 / 0.42),
+        0 10px 18px -10px color-mix(in srgb, var(--nui-accent) 90%, transparent);
     transform:
-        translate(var(--liquid-pull-x, 0px), var(--liquid-pull-y, 0px));
-    transition: transform 0.25s ease-out, background-color 0.2s ease;
+        translate(var(--liquid-pull-x, 0px), var(--liquid-pull-y, 0px))
+        scale(var(--liquid-pull-scale, 1));
+    transition: background-color 0.2s ease;
 }
 
 html[data-ui-style="modern"] #nav-menu-top > .nav-item-post:hover:not(:disabled),
 html[data-ui-style="modern"] .mobile-sidebar-menu .nav-item-post:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--nui-accent-hover) 90%, transparent);
+    background:
+        radial-gradient(
+            120% 90% at 50% -18%,
+            rgb(255 255 255 / 0.56),
+            rgb(255 255 255 / 0) 58%
+        ),
+        linear-gradient(
+            to bottom,
+            color-mix(in srgb, var(--nui-accent-hover) 88%, white),
+            var(--nui-accent-hover) 52%,
+            color-mix(in srgb, var(--nui-accent-hover) 86%, black)
+        );
 }
 
 html[data-ui-style="modern"] .group-ui-page-heading > .settings-primary-button {
@@ -604,44 +651,105 @@ html[data-ui-style="modern"] .nui-link {
     color: var(--nui-accent-text);
 }
 
-/* Primary buttons are a flat accent glass: one even tint over the whole
-   face, a rim on the top and bottom edge, and a lean toward the cursor.
-   The button leans by --liquid-pull-x / --liquid-pull-y, which JS
-   updates on pointer move. No hotspot that follows the cursor: the
-   tint stays the same everywhere on the face. */
+/* Primary buttons are a drop of liquid accent, not glass: no blur and no
+   refraction behind them. A bright line on the top edge, a sheen across
+   the upper face, a soft reflection along the foot and a contact shadow
+   under it make the face read as a domed drop. The drop leans toward the
+   cursor by --liquid-pull-x / --liquid-pull-y and swells by
+   --liquid-pull-scale, both of which JS updates on pointer move. */
 html[data-ui-style="modern"] .nui-button {
-    border-color: transparent;
-    background: color-mix(in srgb, var(--nui-accent) 86%, transparent);
+    border: none;
+    border-radius: var(--nui-radius-pill);
+    background:
+        radial-gradient(
+            120% 90% at 50% -18%,
+            rgb(255 255 255 / 0.5),
+            rgb(255 255 255 / 0) 58%
+        ),
+        linear-gradient(
+            to bottom,
+            color-mix(in srgb, var(--nui-accent) 90%, white),
+            var(--nui-accent) 52%,
+            color-mix(in srgb, var(--nui-accent) 88%, black)
+        );
     box-shadow:
-        inset 0 1px 0 var(--nui-rim-top),
-        inset 0 -1px 0 var(--nui-rim-bottom);
+        inset 0 1px 0 rgb(255 255 255 / 0.72),
+        inset 0 2px 3px -2px rgb(255 255 255 / 0.9),
+        inset 0 -2px 4px -2px rgb(255 255 255 / 0.5),
+        inset 0 -10px 16px -12px rgb(0 0 0 / 0.5),
+        0 2px 3px rgb(15 20 25 / 0.14),
+        0 10px 18px -10px color-mix(in srgb, var(--nui-accent) 90%, transparent);
+    text-shadow: 0 1px 1px rgb(0 0 0 / 0.18);
     transform:
-        translate(var(--liquid-pull-x, 0px), var(--liquid-pull-y, 0px));
-    transition: transform 0.25s ease-out, background-color 0.2s ease;
+        translate(var(--liquid-pull-x, 0px), var(--liquid-pull-y, 0px))
+        scale(var(--liquid-pull-scale, 1));
+    transition: background-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 html[data-ui-style="modern"] .nui-button:active:not(:disabled) {
     transform:
-        translate(var(--liquid-pull-x, 0px), calc(var(--liquid-pull-y, 0px) + 1px));
+        translate(var(--liquid-pull-x, 0px), calc(var(--liquid-pull-y, 0px) + 1px))
+        scale(calc(var(--liquid-pull-scale, 1) * 0.985));
 }
 
 html[data-ui-style="modern"] .nui-button:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--nui-accent-hover) 90%, transparent);
+    background:
+        radial-gradient(
+            120% 90% at 50% -18%,
+            rgb(255 255 255 / 0.56),
+            rgb(255 255 255 / 0) 58%
+        ),
+        linear-gradient(
+            to bottom,
+            color-mix(in srgb, var(--nui-accent-hover) 88%, white),
+            var(--nui-accent-hover) 52%,
+            color-mix(in srgb, var(--nui-accent-hover) 86%, black)
+        );
 }
 
-/* Secondary buttons are the same glass in the surface color. */
+/* Secondary buttons are the same drop in the surface colour: a clear drop
+   of water on the page, still no blur behind it. */
 html[data-ui-style="modern"] .nui-button-secondary {
-    background: color-mix(in srgb, var(--nui-surface) 90%, transparent);
+    border: none;
+    border-radius: var(--nui-radius-pill);
+    background:
+        radial-gradient(
+            120% 90% at 50% -18%,
+            rgb(255 255 255 / 0.95),
+            rgb(255 255 255 / 0) 60%
+        ),
+        linear-gradient(
+            to bottom,
+            color-mix(in srgb, var(--nui-surface) 88%, white),
+            var(--nui-surface) 60%,
+            color-mix(in srgb, var(--nui-surface) 92%, var(--nui-text))
+        );
     box-shadow:
-        inset 0 1px 0 var(--nui-rim-top),
-        inset 0 -1px 0 var(--nui-rim-bottom);
+        inset 0 1px 0 rgb(255 255 255 / 0.95),
+        inset 0 2px 3px -2px rgb(255 255 255 / 0.95),
+        inset 0 -2px 4px -2px rgb(255 255 255 / 0.75),
+        inset 0 -10px 16px -12px rgb(0 0 0 / 0.32),
+        0 2px 3px rgb(15 20 25 / 0.12),
+        0 8px 16px -10px rgb(15 20 25 / 0.3);
     transform:
-        translate(var(--liquid-pull-x, 0px), var(--liquid-pull-y, 0px));
-    transition: transform 0.25s ease-out, background-color 0.2s ease;
+        translate(var(--liquid-pull-x, 0px), var(--liquid-pull-y, 0px))
+        scale(var(--liquid-pull-scale, 1));
+    transition: background-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 html[data-ui-style="modern"] .nui-button-secondary:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--nui-surface) 90%, var(--nui-text));
+    background:
+        radial-gradient(
+            120% 90% at 50% -18%,
+            #fff,
+            rgb(255 255 255 / 0) 60%
+        ),
+        linear-gradient(
+            to bottom,
+            color-mix(in srgb, var(--nui-surface) 84%, white),
+            color-mix(in srgb, var(--nui-surface) 96%, var(--nui-text)) 60%,
+            color-mix(in srgb, var(--nui-surface) 88%, var(--nui-text))
+        );
 }
 
 /* Post actions are mainly a status display, with the button as a
@@ -764,18 +872,55 @@ html[data-ui-style="modern"] .nui-toggle-input:focus-visible + .nui-toggle-track
     html[data-ui-style="modern"] #nav-menu-top > .nav-item-post {
         width: 56px;
         height: 56px;
-        padding: 0 0 16px;
-        bottom: 3.1rem;
-        background: color-mix(in srgb, var(--primary-color) 88%, transparent);
+        padding: 0 0 14px;
+        bottom: 3.05rem;
+        background:
+            radial-gradient(
+                120% 80% at 50% -12%,
+                rgb(255 255 255 / 0.55),
+                rgb(255 255 255 / 0) 62%
+            ),
+            linear-gradient(
+                to bottom,
+                color-mix(in srgb, var(--nui-accent) 90%, white),
+                var(--nui-accent) 46%,
+                var(--nui-drop-foot) 78%
+            );
+        color: #fff;
         border: none;
-        border-radius: 50% 50% 8px 8px / 46% 46% 8px 8px;
+        border-radius: 28px 28px 4px 4px;
         -webkit-backdrop-filter: none;
         backdrop-filter: none;
         box-shadow:
-            inset 0 1px 0 rgb(255 255 255 / 0.45);
-        -webkit-mask-image: linear-gradient(to bottom, #000 72%, transparent 100%);
-        mask-image: linear-gradient(to bottom, #000 72%, transparent 100%);
+            inset 0 1px 0 rgb(255 255 255 / 0.72),
+            inset 0 2px 3px -2px rgb(255 255 255 / 0.85);
         transition: transform 160ms cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.2s ease;
+    }
+
+    /* ドックの上面とコブの左右の足元をつなぐ凹のフィレット。箱の内側を
+       円で抜くと、縦の側面にも横の上面にも接する曲線だけが残る。色は
+       コブの足元と同じにして、ひとつの液体として繋がって見せる。 */
+    html[data-ui-style="modern"] #nav-menu-top > .nav-item-post::before,
+    html[data-ui-style="modern"] #nav-menu-top > .nav-item-post::after {
+        content: '';
+        position: absolute;
+        bottom: 0;
+        width: 14px;
+        height: 14px;
+        background: var(--nui-drop-foot);
+        pointer-events: none;
+    }
+
+    html[data-ui-style="modern"] #nav-menu-top > .nav-item-post::before {
+        right: 100%;
+        -webkit-mask-image: radial-gradient(circle 14px at 0 0, transparent 13.4px, #000 14px);
+        mask-image: radial-gradient(circle 14px at 0 0, transparent 13.4px, #000 14px);
+    }
+
+    html[data-ui-style="modern"] #nav-menu-top > .nav-item-post::after {
+        left: 100%;
+        -webkit-mask-image: radial-gradient(circle 14px at 100% 0, transparent 13.4px, #000 14px);
+        mask-image: radial-gradient(circle 14px at 100% 0, transparent 13.4px, #000 14px);
     }
 
     html[data-ui-style="modern"] #nav-menu-top > .nav-item-post:active {
