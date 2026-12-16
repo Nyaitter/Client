@@ -35,7 +35,8 @@ function createContext(screenId) {
 }
 
 export function activateScreen(screenId, { restart = false } = {}) {
-    if (restart || activeScreenId !== screenId) {
+    const changed = restart || activeScreenId !== screenId;
+    if (changed) {
         activeContext?.abort();
         activeContext = createContext(screenId);
         activeScreenId = screenId;
@@ -45,6 +46,16 @@ export function activateScreen(screenId, { restart = false } = {}) {
         screen.classList.toggle('hidden', screen.id !== screenId);
     });
     document.body.dataset.activeScreen = screenId;
+
+    if (changed) {
+        const next = document.getElementById(screenId);
+        if (next) {
+            next.classList.remove('screen-enter');
+            void next.offsetWidth;
+            next.classList.add('screen-enter');
+            next.addEventListener('animationend', () => next.classList.remove('screen-enter'), { once: true });
+        }
+    }
 
     return activeContext;
 }
