@@ -342,19 +342,25 @@ function placeNavIndicator(menu, rect) {
 export function syncNavIndicator(menu, slideFromRect = null) {
     if (!menu) return;
     let targetEl = menu.querySelector(':scope > a.nav-item.active');
+    let onToggle = false;
     if (!targetEl) {
         // Active の項目があふれパネル内にあるときは、切替ボタンの位置に置く
         const panelActive = menu.querySelector('.nav-overflow-panel a.nav-item.active');
         const toggle = menu.querySelector('.nav-overflow-toggle');
-        if (panelActive && toggle) targetEl = toggle;
+        if (panelActive && toggle) {
+            targetEl = toggle;
+            onToggle = true;
+        }
     }
     if (!targetEl) {
         const indicator = menu.querySelector(':scope > .nav-active-indicator');
         if (indicator) clearLiquidTimers(indicator);
         indicator?.remove();
         menu.classList.remove('has-nav-indicator');
+        menu.classList.remove('has-nav-indicator-on-overflow');
         return;
     }
+    menu.classList.toggle('has-nav-indicator-on-overflow', onToggle);
     if (targetEl.offsetParent === null) {
         // 隠れている項目が Active のときは、ピルを今の位置に保つ
         return;

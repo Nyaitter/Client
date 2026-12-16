@@ -37,7 +37,8 @@ html[data-ui-style="modern"] #left-nav,
 html[data-ui-style="modern"] .post-form,
 html[data-ui-style="modern"] .nui-modal,
 html[data-ui-style="modern"] .modal-content,
-html[data-ui-style="modern"] .mobile-sidebar-menu {
+html[data-ui-style="modern"] .mobile-sidebar-menu,
+html[data-ui-style="modern"] .nav-active-indicator {
     background: var(--nui-glass);
     -webkit-backdrop-filter: blur(16px) saturate(170%);
     backdrop-filter: blur(16px) saturate(170%);
@@ -52,24 +53,19 @@ html[data-ui-style="modern"] #left-nav {
     border-radius: var(--nui-radius-lg);
 }
 
-/* The pill is the bright Active: accent fill, white icon. Inactive items
-   are greyed out, so Active reads as on and the rest as off. */
+/* The pill is glass, not a solid fill. The Active item takes the
+   accent itself, so Active reads as on and the rest as off. */
 html[data-ui-style="modern"] .nav-active-indicator {
     border-radius: var(--nui-radius-pill);
-    border-color: transparent;
-    background: var(--primary-color);
-    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.35);
     /* 位置と大きさは JS が置き、動きは変形だけにする。配置の変化を
        毎フレーム追うとカクつくため */
     transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-html[data-ui-style="modern"] .has-nav-indicator > a.nav-item.active {
-    color: #fff;
-}
-
-html[data-ui-style="modern"] .has-nav-indicator > a.nav-item[href='#'].active svg rect {
-    fill: var(--primary-color);
+/* Active があふれパネル内にあるときは、ピルが切替ボタンに付く。
+   そのときだけ切替ボタンもアクセント色にする。 */
+html[data-ui-style="modern"] .has-nav-indicator-on-overflow .nav-overflow-toggle {
+    color: var(--nui-accent-text);
 }
 
 html[data-ui-style="modern"] .nav-item:not(.active):not(.nav-item-post):not(.nav-overflow-toggle) {
@@ -151,7 +147,8 @@ html[data-ui-style="modern"] .screen.screen-enter .modal-content {
    blur every frame. The glass comes back when the class is removed. */
 html[data-ui-style="modern"] body.modern-screen-entering #left-nav,
 html[data-ui-style="modern"] body.modern-screen-entering .timeline-tabs-sticky-container,
-html[data-ui-style="modern"] body.modern-screen-entering #page-header {
+html[data-ui-style="modern"] body.modern-screen-entering #page-header,
+html[data-ui-style="modern"] body.modern-screen-entering #nav-menu-top > .nav-item-post {
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
 }
@@ -281,6 +278,24 @@ html[data-ui-style="modern"] .nui-toggle-input:focus-visible + .nui-toggle-track
     box-shadow: none;
 }
 
+/* The quick post button shows only its icon in the narrow view. The
+   icon sits on the text baseline inside its span, so it renders a few
+   pixels above the button centre. Grid centring puts it back. */
+@media (max-width: 800px) {
+    html[data-ui-style="modern"] #nav-menu-top > .nav-item-post .nav-item-icon {
+        display: grid;
+        place-items: center;
+        width: 1.5rem;
+        height: 1.5rem;
+    }
+
+    html[data-ui-style="modern"] #nav-menu-top > .nav-item-post .nav-item-icon svg {
+        display: block;
+        width: 100%;
+        height: 100%;
+    }
+}
+
 /* Mobile: the nav becomes a bottom dock. */
 @media (max-width: 544px) {
     html[data-ui-style="modern"] #left-nav {
@@ -299,6 +314,47 @@ html[data-ui-style="modern"] .nui-toggle-input:focus-visible + .nui-toggle-track
     html[data-ui-style="modern"] #nav-menu-top {
         touch-action: pan-y;
     }
+
+    /* The quick post button is a slime droplet growing out of the
+       dock: an organic blob, a drip reaching down toward the dock,
+       and a squish when poked. */
+    html[data-ui-style="modern"] #nav-menu-top > .nav-item-post {
+        background: color-mix(in srgb, var(--primary-color) 88%, transparent);
+        border-radius: 48% 52% 55% 45% / 52% 48% 52% 48%;
+        -webkit-backdrop-filter: blur(12px) saturate(170%);
+        backdrop-filter: blur(12px) saturate(170%);
+        box-shadow:
+            inset 0 1px 0 rgb(255 255 255 / 0.45),
+            inset 0 -1px 0 rgb(0 0 0 / 0.06),
+            0 6px 18px rgb(15 20 25 / 0.18);
+        transition: transform 160ms cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.2s ease;
+    }
+
+    html[data-ui-style="modern"] #nav-menu-top > .nav-item-post::before {
+        content: "";
+        position: absolute;
+        top: calc(100% - 4px);
+        left: 50%;
+        transform: translateX(-50%);
+        width: 20px;
+        height: 15px;
+        background: color-mix(in srgb, var(--primary-color) 88%, transparent);
+        border-radius: 0 0 50% 50% / 0 0 100% 100%;
+    }
+
+    html[data-ui-style="modern"] #nav-menu-top > .nav-item-post:active {
+        transform: scale(1.07, 0.93);
+    }
+}
+
+@media (max-width: 544px) and (prefers-reduced-motion: reduce) {
+    html[data-ui-style="modern"] #nav-menu-top > .nav-item-post {
+        transition: none;
+    }
+
+    html[data-ui-style="modern"] #nav-menu-top > .nav-item-post:active {
+        transform: none;
+    }
 }
 
 @media (prefers-reduced-transparency: reduce) {
@@ -311,7 +367,8 @@ html[data-ui-style="modern"] .nui-toggle-input:focus-visible + .nui-toggle-track
     html[data-ui-style="modern"] .nui-modal,
     html[data-ui-style="modern"] .modal-content,
     html[data-ui-style="modern"] .mobile-sidebar-menu,
-    html[data-ui-style="modern"] .timeline-tabs-sticky-container {
+    html[data-ui-style="modern"] .timeline-tabs-sticky-container,
+    html[data-ui-style="modern"] .nav-active-indicator {
         -webkit-backdrop-filter: none !important;
         backdrop-filter: none !important;
     }
