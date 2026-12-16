@@ -298,6 +298,26 @@ textarea.markdown-content-editor::placeholder {
     box-sizing: border-box;
 }
 
+/* あふれパネルは body 直下へ移して画面基準で置く。移した先でも
+   項目の並びと文字は、メニュー内にあったときと同じにする。 */
+.nav-overflow-panel-detached {
+    z-index: 500;
+}
+
+.nav-overflow-panel-detached .nav-item {
+    justify-content: flex-start;
+}
+
+.nav-overflow-panel-detached .nav-item .nav-item-text {
+    display: inline;
+}
+
+@media (max-width: 544px) {
+    .nav-overflow-panel-detached {
+        z-index: 1201;
+    }
+}
+
 .nav-item {
     display: flex;
     align-items: center;

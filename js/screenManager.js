@@ -82,17 +82,19 @@ function recordNavClick(event) {
     const rect = menu.getBoundingClientRect();
     lastNavClick = {
         axis: rect.height > rect.width ? 'y' : 'x',
+        menu,
         at: Date.now(),
     };
 }
 
 document.addEventListener('click', recordNavClick, true);
 
-// ドックに並んでいる見た目の順で、画面の移動の向きを決める。並び順が
-// 変わっても、ピルの動きと画面の流れが同じ向きになる。項目が見えて
-// いないときは null を返し、並び順の既定に任せる。
-function navVisualMove(fromId, toId) {
-    const menu = document.getElementById('nav-menu-top');
+// 押したメニューに並んでいる見た目の順で、画面の移動の向きを決める。
+// 押したのがドロワーなら縦の並びで測り、下部メニューなら横の並びで測る。
+// 並び順が変わっても、ピルの動きと画面の流れが同じ向きになる。項目が
+// 見えていないときは null を返し、並び順の既定に任せる。
+function navVisualMove(fromId, toId, menuEl) {
+    const menu = menuEl || document.getElementById('nav-menu-top');
     if (!menu) return null;
     const findItem = (screenId) => {
         const hash = SCREEN_HASH[screenId];
@@ -269,15 +271,18 @@ export function playScreenZoom(screenId, originRect = null) {
     setZoomOrigin(originRect);
     const generation = ++enterGeneration;
     // 進行中のプッシュで出ていく途中の画面が残っていたら、ここで隠す。
-    document.querySelectorAll('.screen.screen-leaving, .screen.screen-leaving-v').forEach((screen) => {
+    document.querySelectorAll('.screen.screen-leaving, .screen.screen-leaving-v, .screen.screen-leaving-zoom').forEach((screen) => {
         if (screen.id !== screenId) {
             screen.classList.add('hidden');
-            screen.classList.remove('screen-leaving', 'screen-leaving-v');
+            screen.classList.remove('screen-leaving', 'screen-leaving-v', 'screen-leaving-zoom');
             screen.style.top = '';
             screen.style.removeProperty('--modern-peer-exit');
+            screen.style.transformOrigin = '';
+            screen.style.removeProperty('--modern-zoom-scale');
         }
     });
     document.body.classList.remove('modern-peer-scrolling');
+    document.body.classList.remove('modern-zoom-leaving');
     const clearEnter = () => {
         if (generation !== enterGeneration) return;
         next.classList.remove(...SCREEN_ENTER_CLASSES);
@@ -309,15 +314,18 @@ export function activateScreen(screenId, { restart = false, transition = 'peer' 
             ? (document.getElementById(activeScreenId)?.getBoundingClientRect() ?? null)
             : null;
     // 前の遷移で出ていく途中の画面が残っていたら、ここで隠す。
-    document.querySelectorAll('.screen.screen-leaving, .screen.screen-leaving-v').forEach((screen) => {
+    document.querySelectorAll('.screen.screen-leaving, .screen.screen-leaving-v, .screen.screen-leaving-zoom').forEach((screen) => {
         if (screen.id !== screenId) {
             screen.classList.add('hidden');
-            screen.classList.remove('screen-leaving', 'screen-leaving-v');
+            screen.classList.remove('screen-leaving', 'screen-leaving-v', 'screen-leaving-zoom');
             screen.style.top = '';
             screen.style.removeProperty('--modern-peer-exit');
+            screen.style.transformOrigin = '';
+            screen.style.removeProperty('--modern-zoom-scale');
         }
     });
     document.body.classList.remove('modern-peer-scrolling');
+    document.body.classList.remove('modern-zoom-leaving');
     if (changed) {
         activeContext?.abort();
         activeContext = createContext(screenId);
@@ -344,16 +352,19 @@ export function activateScreen(screenId, { restart = false, transition = 'peer' 
         fromIndex >= 0 &&
         toIndex >= 0 &&
         fromIndex !== toIndex;
-    const visualMove = push ? navVisualMove(outgoing.id, screenId) : null;
+    const freshNavClick = lastNavClick && Date.now() - lastNavClick.at < 1500 ? lastNavClick : null;
+    const visualMove = push ? navVisualMove(outgoing.id, screenId, freshNavClick?.menu) : null;
     const pushAxis = push
-        ? (visualMove?.axis ||
-            (lastNavClick && Date.now() - lastNavClick.at < 1500 ? lastNavClick.axis : null) ||
-            'x')
+        ? (visualMove?.axis || freshNavClick?.axis || 'x')
         : 'x';
     const pushDir = push ? (visualMove?.dir ?? (toIndex > fromIndex ? 1 : -1)) : 0;
+    // 詳細からの戻りで起点が残っているときは、詳細の画面がその起点へ
+    // 縮む。入る一覧はそのまま現れる。
+    const zoomOutLeaving =
+        kind === 'zoom-out' && zoomOrigin && outgoing && isModernStyle() && !prefersReducedMotion();
 
     document.querySelectorAll('.screen').forEach((screen) => {
-        if (push && screen === outgoing) return;
+        if ((push || zoomOutLeaving) && screen === outgoing) return;
         screen.classList.toggle('hidden', screen.id !== screenId);
     });
     document.body.dataset.activeScreen = screenId;
@@ -363,7 +374,7 @@ export function activateScreen(screenId, { restart = false, transition = 'peer' 
         if (next) {
             // 入る画面に前の退出の名残が残っていると、退出のアニメーションが
             // 入場より勝って画面が透けたり止まったりする。入場の前に剥がす。
-            next.classList.remove('screen-leaving', 'screen-leaving-v');
+            next.classList.remove('screen-leaving', 'screen-leaving-v', 'screen-leaving-zoom');
             next.style.top = '';
             next.style.removeProperty('--modern-peer-exit');
             const enterClass =
@@ -380,7 +391,7 @@ export function activateScreen(screenId, { restart = false, transition = 'peer' 
             const clearEnter = () => {
                 if (generation !== enterGeneration) return;
                 next.classList.remove(...SCREEN_ENTER_CLASSES);
-                next.classList.remove('screen-leaving', 'screen-leaving-v');
+                next.classList.remove('screen-leaving', 'screen-leaving-v', 'screen-leaving-zoom');
                 next.style.top = '';
                 next.style.removeProperty('--modern-peer-exit');
                 next.style.transformOrigin = '';
@@ -395,7 +406,31 @@ export function activateScreen(screenId, { restart = false, transition = 'peer' 
                 outgoing.style.removeProperty('--modern-peer-exit');
                 document.body.classList.remove('modern-peer-scrolling');
             };
-            if (kind === 'zoom' || kind === 'zoom-out') {
+            const clearZoomLeaving = () => {
+                if (generation !== enterGeneration) return;
+                outgoing.classList.add('hidden');
+                outgoing.classList.remove('screen-leaving-zoom');
+                outgoing.style.top = '';
+                outgoing.style.transformOrigin = '';
+                outgoing.style.removeProperty('--modern-zoom-scale');
+                document.body.classList.remove('modern-zoom-leaving');
+            };
+            if (zoomOutLeaving) {
+                // 戻るときは、詳細の画面が元のポストの枠へ縮む。動きは
+                // 出る画面だけが持ち、入る一覧はそのまま現れる。
+                document.body.classList.add('modern-zoom-leaving');
+                outgoing.classList.remove(...SCREEN_ENTER_CLASSES);
+                applyZoomOrigin(outgoing, 'zoom', outgoingRect);
+                outgoing.classList.add('screen-leaving-zoom');
+                const contentArea = document.getElementById('content-area');
+                if (contentArea) {
+                    const areaRect = contentArea.getBoundingClientRect();
+                    const nextRect = next.getBoundingClientRect();
+                    outgoing.style.top = `${Math.max(0, nextRect.top - areaRect.top)}px`;
+                }
+                outgoing.addEventListener('animationend', clearZoomLeaving, { once: true });
+                zoomOrigin = null;
+            } else if (kind === 'zoom' || kind === 'zoom-out') {
                 applyZoomOrigin(next, kind, outgoingRect);
                 if (kind === 'zoom-out') zoomOrigin = null;
             }
@@ -418,7 +453,8 @@ export function activateScreen(screenId, { restart = false, transition = 'peer' 
             next.classList.remove(...SCREEN_ENTER_CLASSES);
             void next.offsetWidth;
             // 設定の項目の切替は画面の動きなし。右の表示だけが切り替わる。
-            if (kind !== 'settings-group') {
+            // 詳細から戻るときは、入る一覧に動きを付けない。縮むのは出る詳細だけ。
+            if (kind !== 'settings-group' && !zoomOutLeaving) {
                 next.classList.add('screen-enter', enterClass);
                 next.addEventListener('animationend', clearEnter, { once: true });
             }
@@ -426,6 +462,7 @@ export function activateScreen(screenId, { restart = false, transition = 'peer' 
             window.setTimeout(() => {
                 clearEnter();
                 if (push) clearLeaving();
+                if (zoomOutLeaving) clearZoomLeaving();
             }, 400);
         }
     }
