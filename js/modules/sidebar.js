@@ -79,6 +79,20 @@ function navRectInMenu(menu, el) {
     };
 }
 
+// ピルの見た目の枠。変形中の位置で控え、飛んでいる最中の行き先変更で
+// 置き直して跳ぶのを防ぐ。
+function visualRectInMenu(menu, indicator) {
+    const scale = getAppScale();
+    const menuRect = menu.getBoundingClientRect();
+    const rect = indicator.getBoundingClientRect();
+    return {
+        left: (rect.left - menuRect.left) / scale,
+        top: (rect.top - menuRect.top) / scale,
+        width: rect.width / scale,
+        height: rect.height / scale,
+    };
+}
+
 function setNavIndicatorRect(indicator, rect) {
     indicator.style.left = `${rect.left}px`;
     indicator.style.top = `${rect.top}px`;
@@ -110,8 +124,8 @@ function clearLiquidTimers(indicator) {
     liquidTargets.delete(indicator);
 }
 
-// 旧位置と新位置の和集合。目標の 2.4 倍までに絞る。
-function liquidStretchRect(from, to) {
+// 旧位置と新位置の和集合。目標の倍率までに絞る。
+function liquidStretchRect(from, to, maxSpan = LIQUID_MAX_SPAN) {
     const fromRight = from.left + from.width;
     const toRight = to.left + to.width;
     const fromBottom = from.top + from.height;
@@ -120,12 +134,12 @@ function liquidStretchRect(from, to) {
     let top = Math.min(from.top, to.top);
     let width = Math.max(fromRight, toRight) - left;
     let height = Math.max(fromBottom, toBottom) - top;
-    const maxWidth = LIQUID_MAX_SPAN * to.width;
+    const maxWidth = maxSpan * to.width;
     if (width > maxWidth) {
         width = maxWidth;
         left = to.left >= from.left ? from.left : toRight - maxWidth;
     }
-    const maxHeight = LIQUID_MAX_SPAN * to.height;
+    const maxHeight = maxSpan * to.height;
     if (height > maxHeight) {
         height = maxHeight;
         top = to.top >= from.top ? from.top : toBottom - maxHeight;
@@ -133,42 +147,72 @@ function liquidStretchRect(from, to) {
     return { left, top, width, height };
 }
 
+function liquidScales(base, rect, bulgeScale, horizontal) {
+    return {
+        scaleX: (rect.width / base.width) * (horizontal ? 1 : bulgeScale),
+        scaleY: (rect.height / base.height) * (horizontal ? bulgeScale : 1),
+    };
+}
+
 // 目標の形を中心に、伸びた形へ写す変形。中心基準で計算する。
 function liquidTransform(base, rect, bulgeScale, horizontal) {
-    const scaleX = (rect.width / base.width) * (horizontal ? 1 : bulgeScale);
-    const scaleY = (rect.height / base.height) * (horizontal ? bulgeScale : 1);
+    const { scaleX, scaleY } = liquidScales(base, rect, bulgeScale, horizontal);
     const dx = rect.left + rect.width / 2 - (base.left + base.width / 2);
     const dy = rect.top + rect.height / 2 - (base.top + base.height / 2);
     return `translate(${dx}px, ${dy}px) scale(${scaleX}, ${scaleY})`;
 }
 
+// 伸ばしたピルの端は、角丸も一緒に伸びて直線に見える。変形分だけ
+// 角丸を戻し、端を半円に保つ。
+function liquidBorderRadius(base, scaleX, scaleY, horizontal) {
+    if (horizontal) {
+        const rx = Math.max(2, (base.height * scaleY) / (2 * scaleX));
+        return `${rx.toFixed(1)}px / ${(base.height / 2).toFixed(1)}px`;
+    }
+    const ry = Math.max(2, (base.width * scaleX) / (2 * scaleY));
+    return `${(base.width / 2).toFixed(1)}px / ${ry.toFixed(1)}px`;
+}
+
+function setLiquidTransform(indicator, base, rect, bulgeScale, horizontal) {
+    const { scaleX, scaleY } = liquidScales(base, rect, bulgeScale, horizontal);
+    indicator.style.transform = liquidTransform(base, rect, bulgeScale, horizontal);
+    indicator.style.borderRadius = liquidBorderRadius(base, scaleX, scaleY, horizontal);
+}
+
+function clearLiquidTransform(indicator) {
+    indicator.style.transform = '';
+    indicator.style.borderRadius = '';
+}
+
 // ピルは伸びてから収まる。伸びる段階で移動方向と直交する向きに 10% 膨らむ。
 // 位置と大きさは目標の形に置いたまま、見た目だけ transform で動かす。
 // left/top/width/height を毎フレーム変えると配置計算が走ってカクつくため。
+// 角丸も変形と同じ時間で補間する。角丸だけ先に目標値へ跳ぶと、伸びの
+// 途中で端が尖ったり平たくなったりして、半円から外れて見える。
 function animateLiquidIndicator(indicator, from, to) {
     clearLiquidTimers(indicator);
     const horizontal = Math.abs(to.left - from.left) >= Math.abs(to.top - from.top);
     const stretch = liquidStretchRect(from, to);
     const stretchTransition =
-        'transform 0.18s cubic-bezier(0.22, 1, 0.36, 1)';
+        'transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), border-radius 0.18s cubic-bezier(0.22, 1, 0.36, 1)';
     const settleTransition =
-        'transform 0.28s cubic-bezier(0.34, 1.45, 0.64, 1)';
+        'transform 0.28s cubic-bezier(0.34, 1.45, 0.64, 1), border-radius 0.28s cubic-bezier(0.34, 1.45, 0.64, 1)';
     indicator.style.transition = 'none';
     setNavIndicatorRect(indicator, to);
-    indicator.style.transform = liquidTransform(to, from, 1, horizontal);
+    setLiquidTransform(indicator, to, from, 1, horizontal);
     void indicator.offsetWidth;
     indicator.style.transition = stretchTransition;
-    indicator.style.transform = liquidTransform(to, stretch, 1.1, horizontal);
+    setLiquidTransform(indicator, to, stretch, 1.1, horizontal);
     const timers = [];
     timers.push(setTimeout(() => {
         if (!indicator.isConnected) return;
         indicator.style.transition = settleTransition;
-        indicator.style.transform = '';
+        clearLiquidTransform(indicator);
     }, LIQUID_STRETCH_MS));
     timers.push(setTimeout(() => {
         if (!indicator.isConnected) return;
         indicator.style.transition = '';
-        indicator.style.transform = '';
+        clearLiquidTransform(indicator);
         liquidTargets.delete(indicator);
     }, LIQUID_STRETCH_MS + LIQUID_SETTLE_MS + 50));
     liquidTimers.set(indicator, timers);
@@ -185,8 +229,29 @@ export function bindHoldableNav(menu) {
     menu.dataset.holdableBound = 'true';
     let drag = null;
     let suppressNextClick = false;
+    let suppressTimer = null;
+    const clearSuppress = () => {
+        suppressNextClick = false;
+        if (suppressTimer) {
+            clearTimeout(suppressTimer);
+            suppressTimer = null;
+        }
+    };
+    // タッチのドラッグは、離した後にクリックを生まない。次のクリック
+    // だけではフラグが消えず、次のタップを 1 回分食うため、時間でも消す。
+    const armSuppress = () => {
+        suppressNextClick = true;
+        if (suppressTimer) clearTimeout(suppressTimer);
+        suppressTimer = window.setTimeout(() => {
+            suppressNextClick = false;
+            suppressTimer = null;
+        }, 500);
+    };
 
     menu.addEventListener('pointerdown', (event) => {
+        // 新しい指の動きが始まるときは、前のドラッグの抑制は終わりである。
+        // ドラッグ直後のクリックは、pointerdown より先に届くため消えない。
+        clearSuppress();
         if (!isModernStyle() || prefersReducedMotion() || event.button !== 0) return;
         const item = event.target.closest('a.nav-item');
         if (!item || item.classList.contains('nav-item-post')) return;
@@ -238,8 +303,13 @@ export function bindHoldableNav(menu) {
         const finger = horizontal
             ? { left: fx - from.width / 2, top: from.top, width: from.width, height: from.height }
             : { left: from.left, top: fy - from.height / 2, width: from.width, height: from.height };
-        const stretch = liquidStretchRect(from, finger);
-        indicator.style.transform = liquidTransform(from, stretch, HOLD_BULGE, horizontal);
+        // 引っ張るときの伸びは、メニューの端から端まで届く長さにする。
+        // 4 倍では端まで届かず、指から置き去りになる。端は角丸補正で半円に保つ。
+        const span = horizontal
+            ? menuRect.width / scale / from.width
+            : menuRect.height / scale / from.height;
+        const stretch = liquidStretchRect(from, finger, Math.max(4, span));
+        setLiquidTransform(indicator, from, stretch, HOLD_BULGE, horizontal);
     });
 
     const finishDrag = (event) => {
@@ -271,32 +341,79 @@ export function bindHoldableNav(menu) {
         const active = menu.querySelector(':scope > a.nav-item.active');
         if (nearest && nearest !== active) {
             nearest.click();
-            suppressNextClick = true;
+            armSuppress();
         } else if (indicator) {
             indicator.style.transition =
-                'transform 0.28s cubic-bezier(0.34, 1.45, 0.64, 1)';
-            indicator.style.transform = '';
+                'transform 0.28s cubic-bezier(0.34, 1.45, 0.64, 1), border-radius 0.28s cubic-bezier(0.34, 1.45, 0.64, 1)';
+            clearLiquidTransform(indicator);
             window.setTimeout(() => {
                 if (indicator.isConnected) indicator.style.transition = '';
             }, 350);
-            suppressNextClick = true;
+            armSuppress();
         } else {
-            suppressNextClick = true;
+            armSuppress();
         }
     };
 
+    // キャンセルは移動の取り消しで、項目を開かない。スクロールに
+    // 取られた指で画面が変わると、持ったつもりのない移動になる。
+    const cancelDrag = (event) => {
+        if (!drag || event.pointerId !== drag.pointerId) return;
+        const wasDrag = drag.moved;
+        const from = drag.from;
+        drag = null;
+        if (!wasDrag) return;
+        const indicator = menu.querySelector(':scope > .nav-active-indicator');
+        if (!indicator) return;
+        indicator.style.transition =
+            'transform 0.28s cubic-bezier(0.34, 1.45, 0.64, 1), border-radius 0.28s cubic-bezier(0.34, 1.45, 0.64, 1)';
+        setNavIndicatorRect(indicator, from);
+        clearLiquidTransform(indicator);
+        window.setTimeout(() => {
+            if (indicator.isConnected) indicator.style.transition = '';
+        }, 350);
+    };
+
     menu.addEventListener('pointerup', finishDrag);
-    menu.addEventListener('pointercancel', finishDrag);
+    menu.addEventListener('pointercancel', cancelDrag);
     menu.addEventListener(
         'click',
         (event) => {
             if (!suppressNextClick) return;
-            suppressNextClick = false;
+            clearSuppress();
             event.stopPropagation();
             event.preventDefault();
         },
         true,
     );
+}
+
+// モバイルのクイックポストボタンは、ドックの上に浮いている。垂れは
+// ボタン下端からドック上端まで届く長さにし、ドックの縁で止める。
+// ドックの中まで入ると、真下の設定アイコンを覆う。
+let postDripBound = false;
+
+function syncPostDrip() {
+    const button = document.querySelector('#nav-menu-top > .nav-item-post');
+    const dock = document.getElementById('left-nav');
+    if (!button || !dock) return;
+    const gap = dock.getBoundingClientRect().top - button.getBoundingClientRect().bottom;
+    // 垂れはボタンの下端から 4px 上から始まるため、その分だけ足す。
+    button.style.setProperty('--modern-post-drip', `${Math.max(0, Math.round(gap) + 4)}px`);
+}
+
+function bindPostDrip() {
+    if (postDripBound) return;
+    postDripBound = true;
+    const dock = document.getElementById('left-nav');
+    const button = document.querySelector('#nav-menu-top > .nav-item-post');
+    if (typeof ResizeObserver !== 'undefined') {
+        const observer = new ResizeObserver(() => syncPostDrip());
+        if (dock) observer.observe(dock);
+        if (button) observer.observe(button);
+    }
+    window.addEventListener('resize', syncPostDrip);
+    syncPostDrip();
 }
 
 // backdrop-filter を持つ祖先があると、position:fixed の基準が
@@ -329,6 +446,7 @@ function placeNavIndicator(menu, rect) {
     // あふれメニューの組み直しが液体アニメーションの途中で走ると
     // そのままになるため、置き直すときは変形も戻す。
     indicator.style.transform = '';
+    indicator.style.borderRadius = '';
     indicator.style.transition = '';
     menu.classList.add('has-nav-indicator');
     indicator.classList.add('is-instant');
@@ -379,11 +497,23 @@ export function syncNavIndicator(menu, slideFromRect = null) {
         // アニメーションを切らない。
         return;
     }
+    if (indicator && flyingTo) {
+        // 飛んでいる最中の行き先変更は、見た目の位置から滑らせる。
+        // 置き直すとピルが跳んで引っかかる。
+        animateLiquidIndicator(indicator, visualRectInMenu(menu, indicator), target);
+        return;
+    }
     if (slideFromRect) {
-        const moved = Math.hypot(target.left - slideFromRect.left, target.top - slideFromRect.top);
+        // 変形中の見た目の位置を起点にする。配置の座標から始めると
+        // ピルが前の項目へ跳び戻って引っかかる。
+        const from =
+            indicator && indicator.style.transform
+                ? visualRectInMenu(menu, indicator)
+                : slideFromRect;
+        const moved = Math.hypot(target.left - from.left, target.top - from.top);
         if (!prefersReducedMotion() && isModernStyle() && moved > 4) {
             const indicator = placeNavIndicator(menu, target);
-            animateLiquidIndicator(indicator, slideFromRect, target);
+            animateLiquidIndicator(indicator, from, target);
         } else {
             const indicator = placeNavIndicator(menu, slideFromRect);
             void indicator.offsetWidth;
@@ -689,6 +819,7 @@ export async function updateNavAndSidebars() {
             : null,
     );
     bindHoldableNav(DOM.navMenuTop);
+    bindPostDrip();
 
     scheduleNextFrame(setupSidebarOverflowMenu);
     // おすすめユーザーの取得は画面遷移を止めない。届いた時点で右側へ出す。
