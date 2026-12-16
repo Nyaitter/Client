@@ -444,7 +444,9 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             repliesCursor: null,
             repliesHasMore: true,
             replyIds: new Set(),
+            relatedCursor: null,
             relatedOffset: 0,
+            relatedUseOffset: false,
             relatedHasMore: true,
             relatedIds: new Set(),
             relatedHeadingShown: false,
@@ -487,19 +489,28 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             return page;
         }
 
-        async function fetchRelatedPage(offset) {
-            const cacheKey = listPageCacheKey('related', offset);
+        async function fetchRelatedPage() {
+            const useOffset = listState.relatedUseOffset;
+            const position = useOffset
+                ? listState.relatedOffset
+                : (listState.relatedCursor ?? 'start');
+            const cacheKey = listPageCacheKey('related', position);
             if (!forceRefresh) {
                 const cachedPage = getScreenDataCache(cacheKey);
                 if (cachedPage) return cachedPage;
             }
             const payload = await globalThis.NyaitterClientInstance.posts.getRelated(normalizedPostId, {
                 limit: LIST_PER_PAGE,
-                offset,
+                ...(useOffset
+                    ? { offset: listState.relatedOffset }
+                    : (listState.relatedCursor ? { cursor: listState.relatedCursor } : {})),
             });
             const page = {
                 posts: Array.isArray(payload?.posts) ? payload.posts : [],
                 hasMore: Boolean(payload?.has_more),
+                nextCursor: typeof payload?.next_cursor === 'string' && payload.next_cursor
+                    ? payload.next_cursor
+                    : null,
             };
             setScreenDataCache(cacheKey, page);
             return page;
@@ -683,7 +694,7 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
                     }
                     listState.repliesHasMore = hasMore && posts.length > 0;
                 } else {
-                    const { posts, hasMore } = await fetchRelatedPage(listState.relatedOffset);
+                    const { posts, hasMore, nextCursor } = await fetchRelatedPage();
                     if (generation !== listGeneration) return;
                     const freshPosts = [];
                     for (const post of posts) {
@@ -694,6 +705,12 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
                         }
                         freshPosts.push(post);
                     }
+                    // 続きのカーソルが返らない古い応答では、取得済みの件数を
+                    // 位置として使い、次からは位置指定で取りに行く。
+                    if (!listState.relatedUseOffset && hasMore && !nextCursor) {
+                        listState.relatedUseOffset = true;
+                    }
+                    listState.relatedCursor = nextCursor ?? null;
                     listState.relatedOffset += posts.length;
                     await ensureMentionedUsersCached(freshPosts.map((post) => post?.content));
                     const elements = (await Promise.all(
