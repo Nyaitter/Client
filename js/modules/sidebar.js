@@ -243,10 +243,15 @@ function animateLiquidIndicator(indicator, from, to) {
 
 const HOLD_DRAG_PX = 10;
 const HOLD_GROW = 1.35;
+// 掴むまで押し続ける時間。これより先に指が動いたら掴まず、スライドと
+// してそのまま流す。滑っただけでピルが付いてくるのを防ぐ。
+const HOLD_PRESS_MS = 320;
+// 掴んだことが分かるように、ピルを少し持ち上げる倍率。
+const HOLD_ARM_GROW = 1.1;
 
-// ピルを持って引っ張る。掴むとピルが大きくなって指の位置へ付き、
-// 離すと一番近い項目へスプリングで収まる。動かなければタップとして
-// そのまま通す。
+// ピルを持って引っ張る。長押しで掴むとピルが持ち上がって指の位置へ付き、
+// 離すと一番近い項目へスプリングで収まる。掴む前に動いた指と、
+// 動かなかったタップはそのまま通す。
 export function bindHoldableNav(menu) {
     if (!menu || menu.dataset.holdableBound) return;
     menu.dataset.holdableBound = 'true';
@@ -281,15 +286,38 @@ export function bindHoldableNav(menu) {
         const indicator = menu.querySelector(':scope > .nav-active-indicator');
         const active = menu.querySelector(':scope > a.nav-item.active');
         if (!indicator || !active) return;
+        const from = navRectInMenu(menu, active);
         drag = {
             pointerId: event.pointerId,
             startX: event.clientX,
             startY: event.clientY,
             fingerX: event.clientX,
             fingerY: event.clientY,
-            from: navRectInMenu(menu, active),
+            from,
             moved: false,
+            armed: false,
+            timer: null,
         };
+        // 長押しが成立したら掴む。指が動いたら下の pointermove で外す。
+        const current = drag;
+        drag.timer = window.setTimeout(() => {
+            if (drag !== current || current.moved) return;
+            current.armed = true;
+            const indicator = menu.querySelector(':scope > .nav-active-indicator');
+            if (!indicator) return;
+            const menuRect = menu.getBoundingClientRect();
+            const horizontal = menuRect.width >= menuRect.height;
+            const grown = {
+                left: from.left + from.width / 2 - (from.width * HOLD_ARM_GROW) / 2,
+                top: from.top + from.height / 2 - (from.height * HOLD_ARM_GROW) / 2,
+                width: from.width * HOLD_ARM_GROW,
+                height: from.height * HOLD_ARM_GROW,
+            };
+            clearLiquidTimers(indicator);
+            indicator.style.transition =
+                'transform 0.16s ease-out, border-radius 0.16s ease-out';
+            setLiquidTransform(indicator, from, grown, 1, horizontal);
+        }, HOLD_PRESS_MS);
     });
 
     // リンクの素のドラッグが始まるとポインタの移動が届かなくなるため止める。
@@ -298,10 +326,35 @@ export function bindHoldableNav(menu) {
         event.preventDefault();
     });
 
+    // 掴んだ見た目（少し持ち上がったピル）を元へ戻す。
+    const resetArmedVisual = () => {
+        const indicator = menu.querySelector(':scope > .nav-active-indicator');
+        if (!indicator) return;
+        indicator.style.transition = 'transform 0.16s ease-out, border-radius 0.16s ease-out';
+        clearLiquidTransform(indicator);
+        window.setTimeout(() => {
+            if (indicator.isConnected) indicator.style.transition = '';
+        }, 180);
+    };
+
+    const releaseHold = () => {
+        if (!drag) return;
+        if (drag.timer) clearTimeout(drag.timer);
+        drag = null;
+        resetArmedVisual();
+    };
+
     menu.addEventListener('pointermove', (event) => {
         if (!drag || event.pointerId !== drag.pointerId) return;
         drag.fingerX = event.clientX;
         drag.fingerY = event.clientY;
+        if (!drag.armed) {
+            // 掴む前に指が動いた。これはスライドなので、掴まない。
+            if (Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) >= HOLD_DRAG_PX) {
+                releaseHold();
+            }
+            return;
+        }
         if (!drag.moved && Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) < HOLD_DRAG_PX) return;
         const indicator = menu.querySelector(':scope > .nav-active-indicator');
         if (!indicator) {
@@ -341,7 +394,11 @@ export function bindHoldableNav(menu) {
         const fingerX = drag.fingerX;
         const fingerY = drag.fingerY;
         drag = null;
-        if (!wasDrag) return;
+        if (!wasDrag) {
+            // 長押ししたまま離した。掴んだ見た目だけ戻す。
+            resetArmedVisual();
+            return;
+        }
         const indicator = menu.querySelector(':scope > .nav-active-indicator');
         const menuRect = menu.getBoundingClientRect();
         const scale = getAppScale();
@@ -385,8 +442,12 @@ export function bindHoldableNav(menu) {
         if (!drag || event.pointerId !== drag.pointerId) return;
         const wasDrag = drag.moved;
         const from = drag.from;
+        if (drag.timer) clearTimeout(drag.timer);
         drag = null;
-        if (!wasDrag) return;
+        if (!wasDrag) {
+            resetArmedVisual();
+            return;
+        }
         const indicator = menu.querySelector(':scope > .nav-active-indicator');
         if (!indicator) return;
         indicator.style.transition =
@@ -412,17 +473,8 @@ export function bindHoldableNav(menu) {
         true,
     );
 
-    // Active の項目を単押しすると、サイドメニューを開く。下部メニュー
-    // のスワイプで開く代わりの操作にする。
-    menu.addEventListener('click', (event) => {
-        const item = event.target.closest('a.nav-item');
-        if (!item || !item.classList.contains('active')) return;
-        if (!isMobileSidebarViewport()) return;
-        event.preventDefault();
-        void import('./sidebarMobile.js').then(
-            ({ openMobileSidebar }) => openMobileSidebar(),
-        );
-    });
+    // 下部メニューの項目を押し直しても、サイドメニューは開かない。
+    // サイドメニューは画面の右スワイプ（tabSwipe）から開く。
 }
 
 // あふれパネルは body 直下へ移して画面基準で置く。ガラスの祖先が

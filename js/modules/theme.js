@@ -1,6 +1,6 @@
 import { getCurrentUser } from '../state.js';
 import { matchesMedia } from '../utils/helpers.js';
-import { setLiquidButtonsEnabled, setModernGlassEnabled } from './modernGlass.js';
+import { setModernGlassEnabled } from './modernGlass.js';
 import { setModalAnimateEnabled } from './modalAnimate.js';
 
 export const POSTS_PER_PAGE = 30;
@@ -137,7 +137,6 @@ export function applyUiStyle(style = getUiStyle()) {
     } catch (_) {}
     document.documentElement.dataset.uiStyle = normalized;
     setModernGlassEnabled(normalized === 'modern');
-    setLiquidButtonsEnabled(normalized === 'modern');
     setModalAnimateEnabled(normalized === 'modern');
     return normalized;
 }

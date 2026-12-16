@@ -363,6 +363,14 @@ function internalLinkDestination(url) {
     return null;
 }
 
+// 詳細・プロフィールなど、ズームで開く行き先のリンクから、押した枠を控える。
+function rememberZoomOriginFor(link) {
+    const href = link.getAttribute('href') || '';
+    if (!/^#(post\/|profile\/|groups\/|admin\/reports\/)/.test(href)) return;
+    const rect = link.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) setZoomOrigin(rect);
+}
+
 function handleGlobalClick(e) {
     const target = e.target;
 
@@ -389,6 +397,9 @@ function handleGlobalClick(e) {
 
     // ── Hash link navigation ──────────────────────────────────────────────
     const hashLink = target.closest('a[href^="#"]');
+    // 詳細やプロフィールを開くリンクは、押した枠をズームの起点にする。
+    // 戻ったときに、その枠へ縮んで戻れるようにするため。
+    if (hashLink) rememberZoomOriginFor(hashLink);
     const isPlainHashNavigation =
         hashLink &&
         !hashLink.hasAttribute('data-action') &&

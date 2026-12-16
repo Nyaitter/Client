@@ -24,6 +24,15 @@ html[data-ui-style="modern"][data-theme="dark"] {
     --nui-scrim: rgb(0 0 0 / 0.6);
 }
 
+/* 起動中の幕は、Modern では不透明にする。ガラスの面は背景が透ける
+   作りなので、半透明の幕のままだと、その下のドックやモーダルが
+   起動中にちらりと見えてしまう。 */
+html[data-ui-style="modern"] #loading-overlay {
+    background: var(--nui-bg);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
+
 /* Canvas: the theme background, flat. */
 html[data-ui-style="modern"] {
     background-color: var(--nui-bg);
@@ -65,7 +74,7 @@ html[data-ui-style="modern"] #left-nav {
     border-radius: var(--nui-radius-lg);
     /* ドックは縁の帯が狭いので、屈折の強さを上げても形は崩れない。
        屈折は縁に寄せるほど強く見えるので、この面は強めにする。 */
-    --modern-glass-scale: 46;
+    --modern-glass-scale: 60;
     /* 画面の押し出し中もドックの層を保ち、描画が落ちないようにする。 */
     will-change: transform;
 }
@@ -597,52 +606,28 @@ html[data-ui-style="modern"] .group-post-tab-button:focus-visible {
     background-color: color-mix(in srgb, var(--nui-text) 6%, transparent);
 }
 
-/* サイドメニューのポストボタンは、アクセント色のしずく。古いグロス
-   ボタンのような強い白の照りや濃い内側の影は使わない。面の色をほぼ
-   一定に保ち、縁の細い光と足元の薄い接地だけで丸みを出す。カーソルの
-   近くでは雫がわずかに寄り、少しだけ膨らむ（--liquid-pull）。 */
+/* サイドメニューのポストボタンは、アクセント色をそのまま塗る普通の
+   ボタン。照りも影も付けず、形は他のボタンと同じ角丸に揃える。 */
 html[data-ui-style="modern"] #nav-menu-top > .nav-item-post,
 html[data-ui-style="modern"] .mobile-sidebar-menu .nav-item-post {
-    background:
-        radial-gradient(
-            100% 70% at 50% -6%,
-            rgb(255 255 255 / 0.18),
-            rgb(255 255 255 / 0) 55%
-        ),
-        linear-gradient(
-            to bottom,
-            color-mix(in srgb, var(--nui-accent) 93%, white),
-            var(--nui-accent) 46%,
-            color-mix(in srgb, var(--nui-accent) 94%, black)
-        );
+    background: var(--nui-accent);
     color: #fff;
     border: none;
-    box-shadow:
-        inset 0 1px 0 rgb(255 255 255 / 0.38),
-        inset 0 -1px 0 rgb(0 0 0 / 0.08),
-        0 1px 2px rgb(15 20 25 / 0.10),
-        0 10px 18px -12px color-mix(in srgb, var(--nui-accent) 70%, transparent);
+    border-radius: var(--nui-radius);
+    box-shadow: none;
     text-shadow: none;
-    transform:
-        translate(var(--liquid-pull-x, 0px), var(--liquid-pull-y, 0px))
-        scale(var(--liquid-pull-scale, 1));
-    transition: background-color 0.2s ease, box-shadow 0.2s ease;
+    transform: none;
+    transition: background-color 0.15s ease;
 }
 
 html[data-ui-style="modern"] #nav-menu-top > .nav-item-post:hover:not(:disabled),
 html[data-ui-style="modern"] .mobile-sidebar-menu .nav-item-post:hover:not(:disabled) {
-    background:
-        radial-gradient(
-            100% 70% at 50% -6%,
-            rgb(255 255 255 / 0.22),
-            rgb(255 255 255 / 0) 55%
-        ),
-        linear-gradient(
-            to bottom,
-            color-mix(in srgb, var(--nui-accent-hover) 93%, white),
-            var(--nui-accent-hover) 46%,
-            color-mix(in srgb, var(--nui-accent-hover) 94%, black)
-        );
+    background: var(--nui-accent-hover);
+}
+
+html[data-ui-style="modern"] #nav-menu-top > .nav-item-post:active:not(:disabled),
+html[data-ui-style="modern"] .mobile-sidebar-menu .nav-item-post:active:not(:disabled) {
+    background: color-mix(in srgb, var(--nui-accent) 88%, black);
 }
 
 html[data-ui-style="modern"] .group-ui-page-heading > .settings-primary-button {
@@ -657,106 +642,51 @@ html[data-ui-style="modern"] .nui-link {
     color: var(--nui-accent-text);
 }
 
-/* 主ボタンは、アクセント色の澄んだしずく。背景をぼかすガラスでは
-   なく、色そのものを持つ面にする。強い白の照りや濃い内側の影は
-   使わず、縁の細い光・上面のごく淡い照り・足元の薄い接地で立体を
-   出す。カーソルの近くでは雫がわずかに寄り、少しだけ膨らむ
-   （--liquid-pull-x / -y / -scale を JS が更新する）。 */
+/* 主ボタンは、アクセント色をそのまま塗る普通のボタン。照りや影は
+   付けず、ホバーと押下で色だけが素直に変わる。 */
 html[data-ui-style="modern"] .nui-button {
     border: none;
-    border-radius: var(--nui-radius-pill);
-    background:
-        radial-gradient(
-            100% 70% at 50% -6%,
-            rgb(255 255 255 / 0.18),
-            rgb(255 255 255 / 0) 55%
-        ),
-        linear-gradient(
-            to bottom,
-            color-mix(in srgb, var(--nui-accent) 93%, white),
-            var(--nui-accent) 46%,
-            color-mix(in srgb, var(--nui-accent) 94%, black)
-        );
-    box-shadow:
-        inset 0 1px 0 rgb(255 255 255 / 0.38),
-        inset 0 -1px 0 rgb(0 0 0 / 0.08),
-        0 1px 2px rgb(15 20 25 / 0.10),
-        0 10px 18px -12px color-mix(in srgb, var(--nui-accent) 70%, transparent);
+    border-radius: var(--nui-radius);
+    background: var(--nui-accent);
+    color: #fff;
+    box-shadow: none;
     text-shadow: none;
-    transform:
-        translate(var(--liquid-pull-x, 0px), var(--liquid-pull-y, 0px))
-        scale(var(--liquid-pull-scale, 1));
-    transition: background-color 0.2s ease, box-shadow 0.2s ease;
-}
-
-html[data-ui-style="modern"] .nui-button:active:not(:disabled) {
-    transform:
-        translate(var(--liquid-pull-x, 0px), calc(var(--liquid-pull-y, 0px) + 1px))
-        scale(calc(var(--liquid-pull-scale, 1) * 0.985));
-    box-shadow:
-        inset 0 1px 0 rgb(255 255 255 / 0.3),
-        inset 0 -1px 0 rgb(0 0 0 / 0.1),
-        0 1px 1px rgb(15 20 25 / 0.10),
-        0 4px 10px -8px color-mix(in srgb, var(--nui-accent) 70%, transparent);
+    transform: none;
+    transition: background-color 0.15s ease;
 }
 
 html[data-ui-style="modern"] .nui-button:hover:not(:disabled) {
-    background:
-        radial-gradient(
-            100% 70% at 50% -6%,
-            rgb(255 255 255 / 0.22),
-            rgb(255 255 255 / 0) 55%
-        ),
-        linear-gradient(
-            to bottom,
-            color-mix(in srgb, var(--nui-accent-hover) 93%, white),
-            var(--nui-accent-hover) 46%,
-            color-mix(in srgb, var(--nui-accent-hover) 94%, black)
-        );
+    background: var(--nui-accent-hover);
 }
 
-/* 副ボタンは、面の色をまとった澄んだしずく。主ボタンと同じく、
-   照りや内側の影は最小限にして、縁と接地だけで形を見せる。 */
+html[data-ui-style="modern"] .nui-button:active:not(:disabled) {
+    background: color-mix(in srgb, var(--nui-accent) 88%, black);
+}
+
+html[data-ui-style="modern"] .nui-button:disabled,
+html[data-ui-style="modern"] .nui-button-secondary:disabled {
+    opacity: 0.55;
+    cursor: default;
+}
+
+/* 副ボタンは、面の色に細い線を引いた普通のボタン。 */
 html[data-ui-style="modern"] .nui-button-secondary {
-    border: none;
-    border-radius: var(--nui-radius-pill);
-    background:
-        radial-gradient(
-            100% 70% at 50% -6%,
-            rgb(255 255 255 / 0.5),
-            rgb(255 255 255 / 0) 55%
-        ),
-        linear-gradient(
-            to bottom,
-            color-mix(in srgb, var(--nui-surface) 96%, white),
-            var(--nui-surface) 50%,
-            color-mix(in srgb, var(--nui-surface) 94%, var(--nui-text))
-        );
-    box-shadow:
-        inset 0 1px 0 rgb(255 255 255 / 0.7),
-        inset 0 -1px 0 rgb(0 0 0 / 0.05),
-        0 1px 2px rgb(15 20 25 / 0.08),
-        0 8px 16px -12px rgb(15 20 25 / 0.28);
+    border: 1px solid var(--nui-border);
+    border-radius: var(--nui-radius);
+    background: var(--nui-surface);
+    color: var(--nui-text);
+    box-shadow: none;
     text-shadow: none;
-    transform:
-        translate(var(--liquid-pull-x, 0px), var(--liquid-pull-y, 0px))
-        scale(var(--liquid-pull-scale, 1));
-    transition: background-color 0.2s ease, box-shadow 0.2s ease;
+    transform: none;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
 html[data-ui-style="modern"] .nui-button-secondary:hover:not(:disabled) {
-    background:
-        radial-gradient(
-            100% 70% at 50% -6%,
-            rgb(255 255 255 / 0.62),
-            rgb(255 255 255 / 0) 55%
-        ),
-        linear-gradient(
-            to bottom,
-            color-mix(in srgb, var(--nui-surface) 92%, white),
-            color-mix(in srgb, var(--nui-surface) 97%, var(--nui-text)) 50%,
-            color-mix(in srgb, var(--nui-surface) 92%, var(--nui-text))
-        );
+    background: color-mix(in srgb, var(--nui-text) 6%, var(--nui-surface));
+}
+
+html[data-ui-style="modern"] .nui-button-secondary:active:not(:disabled) {
+    background: color-mix(in srgb, var(--nui-text) 10%, var(--nui-surface));
 }
 
 /* Post actions are mainly a status display, with the button as a
@@ -854,101 +784,101 @@ html[data-ui-style="modern"] .nui-toggle-input:focus-visible + .nui-toggle-track
     html[data-ui-style="modern"] #left-nav {
         border-radius: var(--nui-radius-pill);
         top: auto;
-        bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+        bottom: calc(8px + env(safe-area-inset-bottom, 0px));
         left: 10px;
         right: 10px;
         width: auto;
         height: auto;
         margin: 0;
-        padding: 4px 6px;
+        /* 上端のグラブバーのぶんだけ中身を下げる。 */
+        padding: 13px 6px 6px;
+        /* ドックの上では、ページのスクロールも引っ張り更新も起こさない。
+           ジェスチャはすべて JS が受ける。 */
+        touch-action: none;
+        overscroll-behavior: contain;
+        transform: translateY(var(--dock-drag, 0px));
+        transition:
+            transform 0.24s cubic-bezier(0.05, 0.7, 0.1, 1),
+            opacity 0.2s ease;
     }
 
-    /* ドックではピルを横に引っ張るため、縦のスクロールだけ残す。
-       クイックポストはドックの上へ出るので、その分だけ外を描ける
-       ようにする。 */
-    html[data-ui-style="modern"] #nav-menu-top {
-        touch-action: pan-y;
-    }
-
-    /* クイックポストは、ドックの面から盛り上がる液体のしずく。
-       形はひとつの輪郭で描く。ドックの上辺から凹の曲線で立ち上がり、
-       丸い頭へ続き、反対側も同じ曲線で上辺へ戻る。足元は切り口を
-       作らず、ドックの上辺の線をこの形が受け持つ。位置は項目の
-       並びから測るので、ドックの高さが変わっても縁に付いたまま。 */
-    html[data-ui-style="modern"] #nav-menu-top > .nav-item-post {
-        /* 外へ描ける余白を使えないブラウザでは、ドックの位置から測る。 */
-        position: fixed;
-        right: 1rem;
-        bottom: calc(66px + env(safe-area-inset-bottom, 0px));
-        width: 70px;
-        height: 78px;
-        padding: 0 0 16px;
-        background:
-            radial-gradient(
-                96% 62% at 50% -8%,
-                rgb(255 255 255 / 0.26),
-                rgb(255 255 255 / 0) 62%
-            ),
-            linear-gradient(
-                to bottom,
-                color-mix(in srgb, var(--nui-accent) 86%, white) 0%,
-                color-mix(in srgb, var(--nui-accent) 96%, white) 32%,
-                var(--nui-accent) 72%,
-                color-mix(in srgb, var(--nui-accent) 94%, black) 80%
-            );
-        color: #fff;
-        border: none;
-        border-radius: 0;
-        -webkit-backdrop-filter: none;
-        backdrop-filter: none;
-        box-shadow: none;
-        /* 上辺の丸みは半径28の半円。左右の足元は半径7の凹の曲線で、
-           横の面にも縦の側面にも接する。足元から下は塗りをほどいて
-           ドックのガラスに沈める。 */
-        clip-path: path('M0 62 A7 7 0 0 0 7 55 L7 28 A28 28 0 0 1 63 28 L63 55 A7 7 0 0 0 70 62 C70 71 63 78 55 78 L15 78 C7 78 0 71 0 62 Z');
-        -webkit-mask-image: linear-gradient(to bottom, #000 61px, #000 64px, transparent 78px);
-        mask-image: linear-gradient(to bottom, #000 61px, #000 64px, transparent 78px);
-        transition: transform 160ms cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.2s ease;
-    }
-
-    /* しずくはドックの項目の並びから測れるときだけ、絶対位置で
-       ドックの上辺に付ける。ドックの高さが変わっても縁に付いたまま。 */
-    @supports (overflow-clip-margin: 1px) {
-        html[data-ui-style="modern"] #nav-menu-top {
-            overflow-clip-margin: 84px;
-        }
-
-        html[data-ui-style="modern"] #nav-menu-top > .nav-item-post {
-            position: absolute;
-            right: 2.4rem;
-            bottom: calc(100% - 4px);
-        }
-    }
-
-    /* 頭の内側に、ガラスの縁の光を細く入れる。 */
-    html[data-ui-style="modern"] #nav-menu-top > .nav-item-post::before {
-        content: '';
-        position: absolute;
-        inset: 1px 8px auto;
-        height: 40px;
-        border-radius: 26px 26px 0 0;
-        box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5);
-        pointer-events: none;
-    }
-
-    html[data-ui-style="modern"] #nav-menu-top > .nav-item-post:active {
-        transform: scale(1.03, 0.98);
-    }
-}
-
-@media (max-width: 544px) and (prefers-reduced-motion: reduce) {
-    html[data-ui-style="modern"] #nav-menu-top > .nav-item-post {
+    /* 引いている間は、指に付いてくる。戻るときだけ緩める。 */
+    html[data-ui-style="modern"].modern-dock-dragging #left-nav {
         transition: none;
     }
 
-    html[data-ui-style="modern"] #nav-menu-top > .nav-item-post:active {
-        transform: none;
+    /* ドックの上の指は、ページのスクロールも引っ張り更新も動かさない。
+       縦も横もジェスチャは JS が受け取る。 */
+    html[data-ui-style="modern"] #nav-menu-top {
+        touch-action: none;
     }
+
+    /* クイックポストの浮いたボタンは廃止した。投稿はドックの上スワイプ
+       から開く。 */
+    html[data-ui-style="modern"] #nav-menu-top > .nav-item-post {
+        display: none;
+    }
+
+    /* ポストエディタに変わる面の上端にも、同じグラブバーを置く。 */
+    html[data-ui-style="modern"] .modern-sheet-grab {
+        flex: 0 0 auto;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 100%;
+        height: 22px;
+        margin: 0;
+        padding: 0;
+        border: none;
+        background: transparent;
+        cursor: grab;
+        -webkit-tap-highlight-color: transparent;
+        touch-action: none;
+    }
+
+    html[data-ui-style="modern"] .modern-sheet-grab > span {
+        display: block;
+        width: 40px;
+        height: 4px;
+        border-radius: var(--nui-radius-pill);
+        background: color-mix(in srgb, var(--nui-text) 20%, transparent);
+    }
+}
+
+/* ドックの上端にある、控えめなスワイプハンドル。上へ引くと投稿の
+   エディタが開き、下へ引くとサイドメニューが開く。 */
+@media (max-width: 544px) {
+    html[data-ui-style="modern"] .modern-dock-grab {
+        position: absolute;
+        top: 3px;
+        left: 50%;
+        width: 48px;
+        height: 12px;
+        margin: 0;
+        padding: 4px 0;
+        border: none;
+        border-radius: var(--nui-radius-pill);
+        background: transparent;
+        transform: translateX(-50%);
+        cursor: grab;
+        -webkit-tap-highlight-color: transparent;
+        touch-action: none;
+    }
+
+    html[data-ui-style="modern"] .modern-dock-grab > span {
+        display: block;
+        width: 100%;
+        height: 4px;
+        border-radius: var(--nui-radius-pill);
+        background: color-mix(in srgb, var(--nui-text) 22%, transparent);
+    }
+}
+
+/* エディタが開いている間、ドックは画面の下へ沈めておく。 */
+html[data-ui-style="modern"].modern-dock-composer-open #left-nav {
+    opacity: 0;
+    transform: translateY(26px) scale(0.96);
+    pointer-events: none;
 }
 
 @media (prefers-reduced-transparency: reduce) {

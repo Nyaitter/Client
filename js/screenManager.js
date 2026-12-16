@@ -388,10 +388,18 @@ export function activateScreen(screenId, { restart = false, transition = 'peer' 
         ? (visualMove?.axis || freshNavClick?.axis || 'x')
         : 'x';
     const pushDir = push ? (visualMove?.dir ?? (toIndex > fromIndex ? 1 : -1)) : 0;
+    const incoming = document.getElementById(screenId);
     // 詳細からの戻りで起点が残っているときは、詳細の画面がその起点へ
-    // 縮む。入る一覧はそのまま現れる。
+    // 縮む。入る一覧はそのまま現れる。詳細から詳細へ戻るときは、出る
+    // 画面と入る画面が同じ要素なので縮めない（縮めると自分の画面が
+    // 消えて、中身が届くまで白いままになる）。
     const zoomOutLeaving =
-        kind === 'zoom-out' && zoomOrigin && outgoing && isModernStyle() && !prefersReducedMotion();
+        kind === 'zoom-out' &&
+        zoomOrigin &&
+        outgoing &&
+        outgoing !== incoming &&
+        isModernStyle() &&
+        !prefersReducedMotion();
 
     document.querySelectorAll('.screen').forEach((screen) => {
         if ((push || zoomOutLeaving) && screen === outgoing) return;
@@ -400,7 +408,7 @@ export function activateScreen(screenId, { restart = false, transition = 'peer' 
     document.body.dataset.activeScreen = screenId;
 
     if (changed) {
-        const next = document.getElementById(screenId);
+        const next = incoming;
         if (next) {
             // 入る画面に前の退出の名残が残っていると、退出のアニメーションが
             // 入場より勝って画面が透けたり止まったりする。入場の前に剥がす。

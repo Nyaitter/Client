@@ -64,6 +64,7 @@ export function initApp() {
         } catch (err) {
             console.error('[startup] app initialization failed:', err);
             DOM.loadingOverlay?.classList.add('hidden');
+            DOM.freezeOverlay?.classList.add('hidden');
             DOM.connectionErrorOverlay?.classList.remove('hidden');
         }
     })();

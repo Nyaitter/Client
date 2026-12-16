@@ -266,5 +266,14 @@ export async function router() {
         // メニューで行き来しても、行き先のスクロール位置は残す。戻ったときに
         // 前の位置へ戻る。タブの切替では、タブ側が自分の位置を消す。
         restoreScrollPosition(getScrollRouteKey(hash));
+        // 戻る・進むでは、画面の切替の後片付け（絶対配置や変形の解除）で
+        // 高さが変わった瞬間にブラウザがスクロール位置を丸めることがある。
+        // 動きが終わったころに一度だけ合わせ直す。
+        if (isTraversalNavigation) {
+            window.setTimeout(() => {
+                if (generation !== routerGeneration) return;
+                restoreScrollPosition(getScrollRouteKey());
+            }, 420);
+        }
     }
 }

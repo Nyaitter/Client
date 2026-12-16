@@ -64,6 +64,8 @@ export async function loadServerClientLimits() {
         if (error || !data?.client_limits) {
             globalThis.__nyaitterStatusPromise = null;
             DOM.loadingOverlay?.classList.add('hidden');
+            // 接続できないときは、凍結画面など他の面を出したままにしない。
+            DOM.freezeOverlay?.classList.add('hidden');
             DOM.connectionErrorOverlay?.classList.remove('hidden');
             return false;
         }
@@ -82,6 +84,7 @@ export async function loadServerClientLimits() {
         globalThis.__nyaitterStatusPromise = null;
         console.error('[startup] status request failed:', err);
         DOM.loadingOverlay?.classList.add('hidden');
+        DOM.freezeOverlay?.classList.add('hidden');
         DOM.connectionErrorOverlay?.classList.remove('hidden');
         return false;
     }

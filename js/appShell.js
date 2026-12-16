@@ -278,4 +278,9 @@ export function mountAppShell() {
     if (typeof globalThis.initNyaitterLoginModal === 'function') {
         globalThis.initNyaitterLoginModal();
     }
+    // 下部メニューのジェスチャ（上スワイプで投稿エディタ）を、ドックが
+    // できたこの時点で付ける。読めなくても起動は止めない。
+    void import('./modules/dockGestures.js')
+        .then((module) => module.setupDockGestures())
+        .catch(() => {});
 }

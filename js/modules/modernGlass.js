@@ -6,7 +6,7 @@
 const SELECTOR = '#left-nav, .modal-overlay .post-form, .mobile-sidebar-menu, .nui-modal, .modal-content';
 const SVG_NS = 'http://www.w3.org/2000/svg';
 // 変位の強さの既定値。面ごとに CSS の --modern-glass-scale で変える。
-const DEFAULT_SCALE = 18;
+const DEFAULT_SCALE = 40;
 
 let svg = null;
 let mutationObserver = null;
@@ -37,7 +37,7 @@ function buildMapDataUrl(width, height, radius) {
     const image = ctx.createImageData(w, h);
     const data = image.data;
     const r = Math.min(radius, width / 2, height / 2);
-    const band = Math.max(5, Math.min(14, 0.44 * r));
+    const band = Math.max(6, Math.min(18, 0.42 * r));
     const sx = w / width;
     const sy = h / height;
     const eps = 1;
@@ -51,8 +51,8 @@ function buildMapDataUrl(width, height, radius) {
             if (d < 0 && d > -band) {
                 const t = (d + band) / band;
                 // 縁で一番曲がり、内側へ向かってなめらかに弱まる。
-                // 屈折の帯は細く、縁に寄せる。
-                const m = (1 - t) ** 1.7;
+                // 帯の中でできるだけ広く曲げて、縁のレンズらしく見せる。
+                const m = (1 - t) ** 1.6;
                 const gx =
                     roundedRectSdf(px + eps, py, width / 2, height / 2, width / 2, height / 2, r) -
                     roundedRectSdf(px - eps, py, width / 2, height / 2, width / 2, height / 2, r);
@@ -109,7 +109,7 @@ function readScale(element) {
     const raw = getComputedStyle(element).getPropertyValue('--modern-glass-scale').trim();
     const value = Number.parseFloat(raw);
     if (!Number.isFinite(value)) return DEFAULT_SCALE;
-    return Math.min(60, Math.max(0, value));
+    return Math.min(120, Math.max(0, value));
 }
 
 function attach(element) {
@@ -160,7 +160,7 @@ function attach(element) {
     element.dataset.modernGlass = id;
     element.dataset.modernGlassSize = `${Math.round(rect.width)}x${Math.round(rect.height)}`;
     element.style.backdropFilter =
-        `url(#${id}) blur(2px) saturate(150%)`;
+        `url(#${id}) blur(3px) saturate(165%)`;
     element.style.webkitBackdropFilter = element.style.backdropFilter;
     for (const child of element.querySelectorAll('[data-modern-glass]')) {
         detach(child);
@@ -261,169 +261,4 @@ export function setModernGlassEnabled(on) {
         childList: true,
         subtree: true,
     });
-}
-
-// ボタンの液体効果：カーソルが近づくとボタンが引力で引っ張られた
-// ように寄る。雫なので、寄るほど少し膨らむ。ホバーできるポインタの
-// ときだけ付ける。
-let liquidButtonsOn = false;
-let liquidButtonsFrame = null;
-let liquidPointer = null;
-
-const LIQUID_TARGETS = '.nui-button, .nui-button-secondary, .nav-item-post';
-// ボタンの周りこの距離まで近づくと引き寄せられる。
-const LIQUID_RADIUS = 64;
-// 一番近いときの寄り幅と膨らみ。隣のボタンに重ならない範囲に
-// とどめる。
-const LIQUID_MAX_PULL = 4.5;
-const LIQUID_MAX_SWELL = 0.025;
-// ボタンごとの引きの目標と現在値。目標へばねで寄せて、離すと戻る。
-const liquidPulls = new Map();
-
-function liquidRecord(button) {
-    let record = liquidPulls.get(button);
-    if (!record) {
-        record = { targetX: 0, targetY: 0, targetScale: 1, x: 0, y: 0, scale: 1, vx: 0, vy: 0, vs: 0 };
-        liquidPulls.set(button, record);
-    }
-    return record;
-}
-
-// display:none の要素だけでなく、position: fixed の要素でも正しく
-// 判定する。offsetParent は fixed の要素で null になる。
-function isLiquidShown(button) {
-    return !button.disabled && button.getClientRects().length > 0;
-}
-
-const LIQUID_SETTLED_PULL = 0.08;
-const LIQUID_SETTLED_SCALE = 0.001;
-
-function writeLiquidPull(button, record) {
-    if (
-        Math.abs(record.x) < LIQUID_SETTLED_PULL &&
-        Math.abs(record.y) < LIQUID_SETTLED_PULL &&
-        Math.abs(record.scale - 1) < LIQUID_SETTLED_SCALE
-    ) {
-        button.style.removeProperty('--liquid-pull-x');
-        button.style.removeProperty('--liquid-pull-y');
-        button.style.removeProperty('--liquid-pull-scale');
-        record.x = 0;
-        record.y = 0;
-        record.scale = 1;
-        record.vx = 0;
-        record.vy = 0;
-        record.vs = 0;
-        return true;
-    }
-    button.style.setProperty('--liquid-pull-x', `${record.x.toFixed(2)}px`);
-    button.style.setProperty('--liquid-pull-y', `${record.y.toFixed(2)}px`);
-    button.style.setProperty('--liquid-pull-scale', record.scale.toFixed(4));
-    return false;
-}
-
-function stepLiquidButtons() {
-    liquidButtonsFrame = null;
-    // 目標はきまれたフレームで一度だけ測る。ポインタの移動ごとに
-    // 計ると、ボタンの多い画面で重くなる。
-    if (liquidPointer) updateLiquidTargets(liquidPointer);
-    let moving = false;
-    for (const [button, record] of liquidPulls) {
-        if (!button.isConnected) {
-            liquidPulls.delete(button);
-            continue;
-        }
-        // ばねで目標へ寄せる。行き過ぎて戻るので、離したときも
-        // ぷるんと戻る。
-        record.vx += (record.targetX - record.x) * 0.22 - record.vx * 0.62;
-        record.vy += (record.targetY - record.y) * 0.22 - record.vy * 0.62;
-        record.vs += (record.targetScale - record.scale) * 0.22 - record.vs * 0.62;
-        record.x += record.vx;
-        record.y += record.vy;
-        record.scale += record.vs;
-        const settled = writeLiquidPull(button, record);
-        const targetSettled =
-            Math.abs(record.targetX) < LIQUID_SETTLED_PULL &&
-            Math.abs(record.targetY) < LIQUID_SETTLED_PULL &&
-            Math.abs(record.targetScale - 1) < LIQUID_SETTLED_SCALE;
-        if (!settled || !targetSettled) moving = true;
-    }
-    if (moving) liquidButtonsFrame = requestAnimationFrame(stepLiquidButtons);
-}
-
-function requestLiquidStep() {
-    if (liquidButtonsFrame === null) {
-        liquidButtonsFrame = requestAnimationFrame(stepLiquidButtons);
-    }
-}
-
-function resetLiquidPull(button) {
-    const record = liquidRecord(button);
-    record.targetX = 0;
-    record.targetY = 0;
-    record.targetScale = 1;
-}
-
-function onLiquidButtonsPointerMove(event) {
-    if (event.pointerType !== 'mouse' && event.pointerType !== 'pen') return;
-    liquidPointer = { x: event.clientX, y: event.clientY };
-    requestLiquidStep();
-}
-
-function updateLiquidTargets(pointer) {
-    for (const button of document.querySelectorAll(LIQUID_TARGETS)) {
-        const record = liquidRecord(button);
-        record.targetX = 0;
-        record.targetY = 0;
-        record.targetScale = 1;
-        if (!isLiquidShown(button)) continue;
-        const rect = button.getBoundingClientRect();
-        const cx = rect.left + rect.width / 2;
-        const cy = rect.top + rect.height / 2;
-        const dx = pointer.x - cx;
-        const dy = pointer.y - cy;
-        const distance = Math.hypot(dx, dy);
-        // 面の縁から LIQUID_RADIUS までを反応の範囲にする。
-        const near = Math.max(0, rect.width / 2 + LIQUID_RADIUS - distance);
-        if (near <= 0) continue;
-        const k = Math.min(1, near / LIQUID_RADIUS);
-        record.targetX = (dx / (distance || 1)) * LIQUID_MAX_PULL * k;
-        record.targetY = (dy / (distance || 1)) * LIQUID_MAX_PULL * k;
-        record.targetScale = 1 + LIQUID_MAX_SWELL * k;
-    }
-}
-
-function onLiquidButtonsPointerLeave() {
-    liquidPointer = null;
-    for (const button of liquidPulls.keys()) resetLiquidPull(button);
-    requestLiquidStep();
-}
-
-export function setLiquidButtonsEnabled(on) {
-    if (on === liquidButtonsOn) return;
-    liquidButtonsOn = on;
-    if (!on) {
-        document.removeEventListener('pointermove', onLiquidButtonsPointerMove);
-        document.removeEventListener('pointerleave', onLiquidButtonsPointerLeave);
-        if (liquidButtonsFrame !== null) {
-            cancelAnimationFrame(liquidButtonsFrame);
-            liquidButtonsFrame = null;
-        }
-        for (const button of liquidPulls.keys()) {
-            button.style.removeProperty('--liquid-pull-x');
-            button.style.removeProperty('--liquid-pull-y');
-            button.style.removeProperty('--liquid-pull-scale');
-        }
-        liquidPulls.clear();
-        liquidPointer = null;
-        return;
-    }
-    if (
-        typeof window === 'undefined' ||
-        !window.matchMedia('(hover: hover)').matches ||
-        window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    ) {
-        return;
-    }
-    document.addEventListener('pointermove', onLiquidButtonsPointerMove, { passive: true });
-    document.addEventListener('pointerleave', onLiquidButtonsPointerLeave, { passive: true });
 }
