@@ -49,9 +49,19 @@ html[data-ui-style="modern"] .mobile-sidebar-menu {
 
 html[data-ui-style="modern"] .nui-modal,
 html[data-ui-style="modern"] .modal-content {
-    background: var(--nui-surface);
+    background:
+        radial-gradient(
+            circle closest-side at 50% 50%,
+            color-mix(in srgb, var(--nui-surface) 94%, transparent) 72%,
+            transparent 100%
+        );
     border: 1px solid var(--nui-glass-border);
-    box-shadow: var(--nui-shadow-md);
+    -webkit-backdrop-filter: blur(6px) saturate(140%);
+    backdrop-filter: blur(6px) saturate(140%);
+    box-shadow:
+        inset 0 1px 0 var(--nui-rim-top),
+        inset 0 -1px 0 var(--nui-rim-bottom),
+        var(--nui-shadow-md);
 }
 
 html[data-ui-style="modern"] #left-nav {
@@ -379,8 +389,6 @@ html[data-ui-style="modern"] .post-form-sticky-container .post-form {
 html[data-ui-style="modern"] .nui-modal,
 html[data-ui-style="modern"] .modal-content {
     border-radius: 20px;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
 }
 
 /* 投稿モーダルはコンポーザーそのものにする。モーダルの縁と
@@ -393,6 +401,13 @@ html[data-ui-style="modern"] #post-modal .modal-content {
 
 html[data-ui-style="modern"] #post-modal .modal-content .post-form {
     margin: 0;
+}
+
+/* モーダル内のコンポーザーは、モーダルの屈折に載せる。自分のぼかしは付けない。 */
+html[data-ui-style="modern"] .nui-modal .post-form,
+html[data-ui-style="modern"] .modal-content .post-form {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
 }
 
 html[data-ui-style="modern"] .mobile-sidebar-menu {
@@ -573,18 +588,24 @@ html[data-ui-style="modern"] .nui-link {
     color: var(--nui-accent-text);
 }
 
-/* Primary buttons are liquid: the face melts from the page background
-   at the edge into the button color, and the button leans toward the
-   cursor when it comes near. The cursor position and the pull come
-   from --liquid-x / --liquid-y / --liquid-pull-x / --liquid-pull-y,
-   which JS updates on pointer move. */
+/* Primary buttons are liquid: the color pools where the cursor is
+   and melts to clear at a fixed distance, so the gradient always
+   completes instead of cutting off at the edge. The button leans
+   toward the cursor when it comes near. The cursor position and the
+   pull come from --liquid-x / --liquid-y / --liquid-pull-x /
+   --liquid-pull-y, which JS updates on pointer move. */
 html[data-ui-style="modern"] .nui-button {
+    border-color: transparent;
     background:
         radial-gradient(
-            circle at var(--liquid-x, 50%) var(--liquid-y, 50%),
+            circle 160px at var(--liquid-x, 50%) var(--liquid-y, 50%),
             var(--nui-accent) 0%,
-            color-mix(in srgb, var(--nui-accent) 55%, var(--nui-bg)) 100%
+            var(--nui-accent) 55%,
+            transparent 80%
         );
+    box-shadow:
+        inset 0 1px 0 var(--nui-rim-top),
+        inset 0 -1px 0 var(--nui-rim-bottom);
     transform:
         translate(var(--liquid-pull-x, 0px), var(--liquid-pull-y, 0px));
     transition: transform 0.25s ease-out, background 0.2s ease;
@@ -598,10 +619,28 @@ html[data-ui-style="modern"] .nui-button:active:not(:disabled) {
 html[data-ui-style="modern"] .nui-button:hover:not(:disabled) {
     background:
         radial-gradient(
-            circle at var(--liquid-x, 50%) var(--liquid-y, 50%),
+            circle 160px at var(--liquid-x, 50%) var(--liquid-y, 50%),
             var(--nui-accent-hover) 0%,
-            color-mix(in srgb, var(--nui-accent-hover) 55%, var(--nui-bg)) 100%
+            var(--nui-accent-hover) 55%,
+            transparent 80%
         );
+}
+
+/* Secondary buttons are the same glass in the surface color. */
+html[data-ui-style="modern"] .nui-button-secondary {
+    background:
+        radial-gradient(
+            circle 160px at var(--liquid-x, 50%) var(--liquid-y, 50%),
+            var(--nui-surface) 0%,
+            var(--nui-surface) 55%,
+            transparent 80%
+        );
+    box-shadow:
+        inset 0 1px 0 var(--nui-rim-top),
+        inset 0 -1px 0 var(--nui-rim-bottom);
+    transform:
+        translate(var(--liquid-pull-x, 0px), var(--liquid-pull-y, 0px));
+    transition: transform 0.25s ease-out, background 0.2s ease;
 }
 
 html[data-ui-style="modern"] .nui-badge-accent,
@@ -698,13 +737,28 @@ html[data-ui-style="modern"] .nui-toggle-input:focus-visible + .nui-toggle-track
         touch-action: pan-y;
     }
 
-    /* The quick post button is a slime droplet above the dock: an
-       organic blob, and a squish when poked. */
+    /* The quick post button is a dome of half-liquid glass growing
+       out of the top of the dock: its foot sits on the dock's top
+       edge and its rounded top rises above it. It stays a fixed
+       button whose box is the dock itself, so bottom is measured
+       from the dock. It rides on the dock's glass, so it takes no
+       blur of its own. */
     html[data-ui-style="modern"] #nav-menu-top > .nav-item-post {
-        background: color-mix(in srgb, var(--primary-color) 88%, transparent);
-        border-radius: 48% 52% 55% 45% / 52% 48% 52% 48%;
-        -webkit-backdrop-filter: blur(12px) saturate(170%);
-        backdrop-filter: blur(12px) saturate(170%);
+        width: 56px;
+        height: 56px;
+        padding: 0 0 16px;
+        bottom: 3.1rem;
+        background:
+            radial-gradient(
+                circle 160px at var(--liquid-x, 50%) var(--liquid-y, 50%),
+                color-mix(in srgb, var(--primary-color) 88%, transparent) 0%,
+                color-mix(in srgb, var(--primary-color) 88%, transparent) 55%,
+                transparent 80%
+            );
+        border: 1px solid var(--nui-glass-border);
+        border-radius: 50% 50% 18px 18px / 46% 46% 18px 18px;
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
         box-shadow:
             inset 0 1px 0 rgb(255 255 255 / 0.45),
             inset 0 -1px 0 rgb(0 0 0 / 0.06),

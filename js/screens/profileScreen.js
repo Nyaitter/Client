@@ -53,6 +53,7 @@ import {
     incrementRouterGeneration,
 } from '../modules/pagination.js';
 import { loadUsersWithPagination } from '../modules/userPagination.js';
+import { animateTabContentSwitch } from '../modules/tabSwipe.js';
 import {
     getScrollRouteKey,
     saveScrollPosition,
@@ -500,7 +501,26 @@ export async function switchProfileTab(
         window.history.replaceState(window.history.state, '', targetHash);
     }
 
-    await loadProfileTabContent(user, normalizedTab);
+    // タブの切替は、ホームのタイムラインと同じスクロールで動く。
+    // 向きは画面のタブの並びから決める。同じ列にない切替は動かさない。
+    const tabOrders = [
+        [...document.querySelectorAll('#profile-tabs .tab-button')].map((btn) => btn.dataset.tab),
+        [...document.querySelectorAll('#profile-sub-tabs-container .tab-button')].map((btn) => btn.dataset.subTab),
+    ];
+    let direction = 0;
+    for (const order of tabOrders) {
+        const prevIndex = order.indexOf(previousTab);
+        const nextIndex = order.indexOf(normalizedTab);
+        if (prevIndex >= 0 && nextIndex >= 0 && prevIndex !== nextIndex) {
+            direction = nextIndex > prevIndex ? 1 : -1;
+            break;
+        }
+    }
+    await animateTabContentSwitch(
+        document.getElementById('profile-content'),
+        direction,
+        () => loadProfileTabContent(user, normalizedTab),
+    );
 
     if (!resetScroll) {
         restoreScrollPosition(targetRouteKey);

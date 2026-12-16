@@ -15,7 +15,7 @@ import { getCurrentUser, getCurrentTimelineTab, getActiveDmId } from './state.js
 import { router } from './router.js';
 import { clearRealtimeTimelineUpdate } from './modules/cache.js';
 import { switchTimelineTab, scrollToTimelineTop } from './screens/timelineScreen.js';
-import { beginTabScroll, endTabScroll } from './modules/tabSwipe.js';
+import { animateTabContentSwitch } from './modules/tabSwipe.js';
 // DM/admin screens load on navigation (see screenRegistry.js); the modal
 // entry points used here follow the same on-demand loading.
 const openCreateDmModal = async (...args) => (await import('./screens/dmScreen.js')).openCreateDmModal(...args);
@@ -916,11 +916,12 @@ function handleGlobalClick(e) {
             const nextIndex = tabs.indexOf(timelineTab);
             if (prevIndex >= 0 && nextIndex >= 0 && prevIndex !== nextIndex) {
                 const direction = nextIndex > prevIndex ? 1 : -1;
-                const tabScroll = beginTabScroll(DOM.timeline, direction);
-                void switchTimelineTab(timelineTab.dataset.tab, {
-                    forceRefresh: isCurrentActive,
-                    resetScroll: isCurrentActive,
-                }).finally(() => endTabScroll(DOM.timeline, direction, tabScroll));
+                void animateTabContentSwitch(DOM.timeline, direction, () =>
+                    switchTimelineTab(timelineTab.dataset.tab, {
+                        forceRefresh: isCurrentActive,
+                        resetScroll: isCurrentActive,
+                    }),
+                );
                 return;
             }
         }
