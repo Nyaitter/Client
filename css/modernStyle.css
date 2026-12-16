@@ -1,5 +1,7 @@
 /* Modern Style. Values are from the Gemini 4 design
-   (~/workspace/nyaitter/modern-style-gemini4.md).
+   (~/workspace/nyaitter/modern-style-gemini4.md), adjusted to the
+   aesthetics guide (~/workspace/nyaitter/modern-style-aesthetics.md):
+   warm-only mesh, specular on the floating layer only, blur capped on mobile.
    Every rule stays scoped to html[data-ui-style="modern"],
    so NyaX Style stays exactly as it is.
    Accent text has two variants for comparison only:
@@ -35,10 +37,15 @@ html[data-ui-style="modern"] {
         inset 0 1px 0 rgba(255, 255, 255, 0.96),
         inset 0 -1px 0 rgba(15, 20, 25, 0.08);
 
+    --nui-bg-noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+
+    /* Warm-only mesh: hues stay within 32 degrees, each blob fades
+       to the same colour at zero opacity. */
     --nui-bg-mesh:
-        radial-gradient(900px 600px at 12% -8%, rgba(255, 153, 0, 0.14), transparent 62%),
-        radial-gradient(800px 620px at 92% 10%, rgba(96, 165, 250, 0.16), transparent 60%),
-        radial-gradient(700px 560px at 50% 105%, rgba(167, 139, 250, 0.10), transparent 65%);
+        radial-gradient(900px 600px at 12% -8%, rgba(255, 153, 0, 0.20), rgba(255, 153, 0, 0) 62%),
+        radial-gradient(800px 620px at 92% 10%, rgba(255, 178, 64, 0.16), rgba(255, 178, 64, 0) 60%),
+        radial-gradient(700px 560px at 50% 105%, rgba(255, 122, 89, 0.13), rgba(255, 122, 89, 0) 65%),
+        radial-gradient(640px 480px at 88% 48%, rgba(255, 178, 64, 0.10), rgba(255, 178, 64, 0) 60%);
 
     --nui-surface-hover: rgba(255, 255, 255, 0.76);
     --nui-surface-active: rgba(255, 255, 255, 0.84);
@@ -72,14 +79,15 @@ html[data-ui-style="modern"] {
     --nui-saturate: 185%;
     --nui-saturate-lg: 205%;
 
+    /* Specular stays on the floating layer only, never on scrolling content. */
     --nui-specular: linear-gradient(
-        135deg,
+        to bottom right,
         rgba(255, 255, 255, 0.46) 0%,
         rgba(255, 255, 255, 0.10) 42%,
         rgba(255, 255, 255, 0) 68%
     );
     --nui-btn-specular: linear-gradient(
-        180deg,
+        to bottom,
         rgba(255, 255, 255, 0.30) 0%,
         rgba(255, 255, 255, 0) 58%
     );
@@ -147,9 +155,10 @@ html[data-ui-style="modern"][data-theme="dark"] {
         inset 0 -1px 0 rgba(0, 0, 0, 0.50);
 
     --nui-bg-mesh:
-        radial-gradient(900px 600px at 14% -10%, rgba(255, 153, 0, 0.15), transparent 60%),
-        radial-gradient(820px 620px at 90% 12%, rgba(56, 189, 248, 0.12), transparent 58%),
-        radial-gradient(760px 560px at 48% 108%, rgba(129, 140, 248, 0.10), transparent 64%);
+        radial-gradient(900px 600px at 14% -10%, rgba(255, 153, 0, 0.20), rgba(255, 153, 0, 0) 60%),
+        radial-gradient(820px 620px at 90% 12%, rgba(255, 170, 60, 0.16), rgba(255, 170, 60, 0) 58%),
+        radial-gradient(760px 560px at 48% 108%, rgba(255, 110, 80, 0.13), rgba(255, 110, 80, 0) 64%),
+        radial-gradient(640px 480px at 88% 48%, rgba(255, 170, 60, 0.10), rgba(255, 170, 60, 0) 60%);
 
     --nui-surface-hover: rgba(34, 41, 56, 0.72);
     --nui-surface-active: rgba(40, 48, 66, 0.80);
@@ -182,13 +191,13 @@ html[data-ui-style="modern"][data-theme="dark"] {
     --nui-saturate-lg: 215%;
 
     --nui-specular: linear-gradient(
-        135deg,
+        to bottom right,
         rgba(255, 255, 255, 0.13) 0%,
         rgba(255, 255, 255, 0.03) 40%,
         rgba(255, 255, 255, 0) 66%
     );
     --nui-btn-specular: linear-gradient(
-        180deg,
+        to bottom,
         rgba(255, 255, 255, 0.24) 0%,
         rgba(255, 255, 255, 0) 58%
     );
@@ -223,7 +232,8 @@ html[data-ui-style="modern"][data-theme="dark"] {
 /* Canvas: the mesh is the refraction source for the glass above it. */
 html[data-ui-style="modern"] {
     background-color: var(--nui-bg);
-    background-image: var(--nui-bg-mesh);
+    background-image: var(--nui-bg-noise), var(--nui-bg-mesh);
+    background-size: 160px 160px, auto;
     background-attachment: fixed;
 }
 
@@ -243,7 +253,7 @@ html[data-ui-style="modern"] .nui-list-item {
 
 html[data-ui-style="modern"] .nui-card,
 html[data-ui-style="modern"] .nui-list-item {
-    background: var(--nui-specular), var(--nui-surface);
+    background: var(--nui-surface);
     -webkit-backdrop-filter: blur(var(--nui-blur)) saturate(var(--nui-saturate));
     backdrop-filter: blur(var(--nui-blur)) saturate(var(--nui-saturate));
     border: 1px solid var(--nui-border);
@@ -251,7 +261,7 @@ html[data-ui-style="modern"] .nui-list-item {
 }
 
 html[data-ui-style="modern"] .nui-list--flush {
-    background: var(--nui-specular), var(--nui-surface);
+    background: var(--nui-surface);
     -webkit-backdrop-filter: blur(var(--nui-blur)) saturate(var(--nui-saturate));
     backdrop-filter: blur(var(--nui-blur)) saturate(var(--nui-saturate));
 }
@@ -267,7 +277,7 @@ html[data-ui-style="modern"] .nui-list--flush > .nui-list-item {
 /* Post cards: independent glass capsules with a 10px gap.
    .post.nui-card beats the flat timeline rule for the same element. */
 html[data-ui-style="modern"] .post.nui-card {
-    background: var(--nui-specular), var(--nui-surface);
+    background: var(--nui-surface);
     -webkit-backdrop-filter: blur(var(--nui-blur)) saturate(var(--nui-saturate));
     backdrop-filter: blur(var(--nui-blur)) saturate(var(--nui-saturate));
     border: 1px solid var(--nui-border);
@@ -282,7 +292,7 @@ html[data-ui-style="modern"] .post-list > .post {
 }
 
 html[data-ui-style="modern"] .post.nui-card:hover {
-    background: var(--nui-specular), var(--nui-surface-hover);
+    background: var(--nui-surface-hover);
     border-color: var(--nui-border-hover);
     box-shadow: var(--nui-shadow-hover);
     transform: translateY(-1px);
@@ -386,17 +396,19 @@ html[data-ui-style="modern"] .timeline-tab-button:active {
     transform: scale(0.96);
 }
 
-/* Nav: a floating glass bar. */
-html[data-ui-style="modern"] #left-nav {
-    background: var(--nui-specular), var(--nui-surface-elevated);
-    -webkit-backdrop-filter: blur(var(--nui-blur-lg)) saturate(var(--nui-saturate-lg));
-    backdrop-filter: blur(var(--nui-blur-lg)) saturate(var(--nui-saturate-lg));
-    border: 1px solid var(--nui-border);
-    border-radius: 24px;
-    box-shadow: var(--nui-shadow-md);
-    margin: 12px 0 12px 12px;
-    height: calc(100vh - 24px);
-    top: 12px;
+/* Nav: a floating glass bar on desktop. On mobile it is a bottom dock. */
+@media (min-width: 545px) {
+    html[data-ui-style="modern"] #left-nav {
+        background: var(--nui-specular), var(--nui-surface-elevated);
+        -webkit-backdrop-filter: blur(var(--nui-blur-lg)) saturate(var(--nui-saturate-lg));
+        backdrop-filter: blur(var(--nui-blur-lg)) saturate(var(--nui-saturate-lg));
+        border: 1px solid var(--nui-border);
+        border-radius: 24px;
+        box-shadow: var(--nui-shadow-md);
+        margin: 12px 0 12px 12px;
+        height: calc(100vh - 24px);
+        top: 12px;
+    }
 }
 
 html[data-ui-style="modern"] .mobile-sidebar-menu {
@@ -435,7 +447,7 @@ html[data-ui-style="modern"] .nui-root button[type="submit"] {
     color: var(--nui-on-accent);
     border: 1px solid rgba(255, 255, 255, 0.55);
     border-radius: var(--nui-radius-pill);
-    box-shadow: var(--nui-accent-glow), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55);
 }
 
 html[data-ui-style="modern"] .nui-button:hover:not(:disabled),
@@ -459,7 +471,7 @@ html[data-ui-style="modern"] .nui-button:disabled {
 }
 
 html[data-ui-style="modern"] .nui-button-secondary {
-    background: var(--nui-specular), var(--nui-surface);
+    background: var(--nui-surface);
     -webkit-backdrop-filter: blur(18px) saturate(180%);
     backdrop-filter: blur(18px) saturate(180%);
     color: var(--nui-text);
@@ -469,7 +481,7 @@ html[data-ui-style="modern"] .nui-button-secondary {
 }
 
 html[data-ui-style="modern"] .nui-button-secondary:hover:not(:disabled) {
-    background: var(--nui-specular), var(--nui-surface-hover);
+    background: var(--nui-surface-hover);
     border-color: var(--nui-border-hover);
     transform: translateY(-1px);
 }
@@ -484,7 +496,7 @@ html[data-ui-style="modern"] .nui-button-danger {
     background: var(--nui-btn-specular), var(--nui-danger);
     color: var(--nui-on-danger);
     border-radius: var(--nui-radius-pill);
-    box-shadow: var(--nui-danger-glow), inset 0 1px 0 rgba(255, 255, 255, 0.36);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.36);
 }
 
 html[data-ui-style="modern"] .nui-button-danger:hover:not(:disabled) {
@@ -580,6 +592,60 @@ html[data-ui-style="modern"][data-theme="dark"] #update-post-button {
 html[data-ui-style="modern"][data-theme="dark"] .nui-button:disabled {
     background: rgba(255, 153, 0, 0.22);
     color: rgba(244, 247, 251, 0.38);
+}
+
+/* Mobile: cap the blur radius and keep the look with brightness and
+   saturate instead. The bottom bar is a floating dock, not a full-height bar. */
+@media (max-width: 544px) {
+    html[data-ui-style="modern"] {
+        --nui-blur-sm: 8px;
+        --nui-blur: 12px;
+        --nui-blur-lg: 16px;
+        --nui-blur-xl: 20px;
+        background-attachment: scroll;
+        /* Content faces are thin so the mesh refracts through them;
+           floating faces stay dense so text on them stays readable. */
+        --nui-surface: rgba(255, 255, 255, 0.50);
+    }
+
+    /* Same caps for dark: its own rule sets larger blur values. */
+    html[data-ui-style="modern"][data-theme="dark"] {
+        --nui-blur-sm: 8px;
+        --nui-blur: 12px;
+        --nui-blur-lg: 16px;
+        --nui-blur-xl: 20px;
+        --nui-surface: rgba(24, 29, 40, 0.50);
+    }
+
+    html[data-ui-style="modern"] #left-nav {
+        background: var(--nui-specular), var(--nui-surface-elevated);
+        -webkit-backdrop-filter: blur(var(--nui-blur-lg)) saturate(var(--nui-saturate-lg)) brightness(1.08);
+        backdrop-filter: blur(var(--nui-blur-lg)) saturate(var(--nui-saturate-lg)) brightness(1.08);
+        border: 1px solid var(--nui-border);
+        border-radius: var(--nui-radius-pill);
+        top: auto;
+        bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+        left: 10px;
+        right: 10px;
+        width: auto;
+        height: auto;
+        margin: 0;
+        padding: 4px 6px;
+    }
+
+    html[data-ui-style="modern"] .post.nui-card,
+    html[data-ui-style="modern"] .nui-card,
+    html[data-ui-style="modern"] .nui-list-item,
+    html[data-ui-style="modern"] .nui-list--flush {
+        -webkit-backdrop-filter: blur(var(--nui-blur)) saturate(var(--nui-saturate)) brightness(1.08);
+        backdrop-filter: blur(var(--nui-blur)) saturate(var(--nui-saturate)) brightness(1.08);
+    }
+
+    html[data-ui-style="modern"] .post-form,
+    html[data-ui-style="modern"] .nui-modal {
+        -webkit-backdrop-filter: blur(var(--nui-blur-lg)) saturate(var(--nui-saturate-lg)) brightness(1.08);
+        backdrop-filter: blur(var(--nui-blur-lg)) saturate(var(--nui-saturate-lg)) brightness(1.08);
+    }
 }
 
 @media (prefers-reduced-transparency: reduce) {
