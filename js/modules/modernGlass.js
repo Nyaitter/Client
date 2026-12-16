@@ -127,7 +127,7 @@ function attach(element) {
     element.dataset.modernGlass = id;
     element.dataset.modernGlassSize = `${Math.round(rect.width)}x${Math.round(rect.height)}`;
     element.style.backdropFilter =
-        `url(#${id}) blur(2px) saturate(180%) brightness(1.08)`;
+        `url(#${id}) blur(2px) saturate(190%) brightness(1.1)`;
     element.style.webkitBackdropFilter = element.style.backdropFilter;
     resizeObserver?.observe(element);
 }

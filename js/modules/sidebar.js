@@ -86,6 +86,83 @@ function setNavIndicatorRect(indicator, rect) {
     indicator.style.height = `${rect.height}px`;
 }
 
+const liquidTimers = new WeakMap();
+const LIQUID_STRETCH_MS = 180;
+const LIQUID_SETTLE_MS = 280;
+const LIQUID_MAX_SPAN = 2.4;
+
+function prefersReducedMotion() {
+    return (
+        typeof window !== 'undefined' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    );
+}
+
+function isModernStyle() {
+    return document.documentElement.dataset.uiStyle === 'modern';
+}
+
+function clearLiquidTimers(indicator) {
+    const timers = liquidTimers.get(indicator);
+    if (timers) for (const id of timers) clearTimeout(id);
+    liquidTimers.delete(indicator);
+}
+
+// 旧位置と新位置の和集合。目標の 2.4 倍までに絞る。
+function liquidStretchRect(from, to) {
+    const fromRight = from.left + from.width;
+    const toRight = to.left + to.width;
+    const fromBottom = from.top + from.height;
+    const toBottom = to.top + to.height;
+    let left = Math.min(from.left, to.left);
+    let top = Math.min(from.top, to.top);
+    let width = Math.max(fromRight, toRight) - left;
+    let height = Math.max(fromBottom, toBottom) - top;
+    const maxWidth = LIQUID_MAX_SPAN * to.width;
+    if (width > maxWidth) {
+        width = maxWidth;
+        left = to.left >= from.left ? from.left : toRight - maxWidth;
+    }
+    const maxHeight = LIQUID_MAX_SPAN * to.height;
+    if (height > maxHeight) {
+        height = maxHeight;
+        top = to.top >= from.top ? from.top : toBottom - maxHeight;
+    }
+    return { left, top, width, height };
+}
+
+// ピルは伸びてから収まる。伸びる段階で移動方向と直交する向きに 7% 膨らむ。
+function animateLiquidIndicator(indicator, from, to) {
+    clearLiquidTimers(indicator);
+    const horizontal = Math.abs(to.left - from.left) >= Math.abs(to.top - from.top);
+    const bulge = horizontal ? 'scaleY(1.07)' : 'scaleX(1.07)';
+    const stretch = liquidStretchRect(from, to);
+    const stretchTransition =
+        'left 0.18s cubic-bezier(0.22, 1, 0.36, 1), top 0.18s cubic-bezier(0.22, 1, 0.36, 1), ' +
+        'width 0.18s cubic-bezier(0.22, 1, 0.36, 1), height 0.18s cubic-bezier(0.22, 1, 0.36, 1), ' +
+        'transform 0.18s cubic-bezier(0.22, 1, 0.36, 1)';
+    const settleTransition =
+        'left 0.28s cubic-bezier(0.34, 1.45, 0.64, 1), top 0.28s cubic-bezier(0.34, 1.45, 0.64, 1), ' +
+        'width 0.28s cubic-bezier(0.34, 1.45, 0.64, 1), height 0.28s cubic-bezier(0.34, 1.45, 0.64, 1), ' +
+        'transform 0.28s cubic-bezier(0.34, 1.45, 0.64, 1)';
+    indicator.style.transition = stretchTransition;
+    setNavIndicatorRect(indicator, stretch);
+    indicator.style.transform = bulge;
+    const timers = [];
+    timers.push(setTimeout(() => {
+        if (!indicator.isConnected) return;
+        indicator.style.transition = settleTransition;
+        setNavIndicatorRect(indicator, to);
+        indicator.style.transform = '';
+    }, LIQUID_STRETCH_MS));
+    timers.push(setTimeout(() => {
+        if (!indicator.isConnected) return;
+        indicator.style.transition = '';
+        indicator.style.transform = '';
+    }, LIQUID_STRETCH_MS + LIQUID_SETTLE_MS + 50));
+    liquidTimers.set(indicator, timers);
+}
+
 function placeNavIndicator(menu, rect) {
     let indicator = menu.querySelector(':scope > .nav-active-indicator');
     if (!indicator) {
@@ -94,6 +171,7 @@ function placeNavIndicator(menu, rect) {
         indicator.setAttribute('aria-hidden', 'true');
         menu.prepend(indicator);
     }
+    clearLiquidTimers(indicator);
     menu.classList.add('has-nav-indicator');
     indicator.classList.add('is-instant');
     setNavIndicatorRect(indicator, rect);
@@ -107,7 +185,9 @@ export function syncNavIndicator(menu, slideFromRect = null) {
     if (!menu) return;
     const activeItem = menu.querySelector(':scope > a.nav-item.active');
     if (!activeItem || activeItem.offsetParent === null) {
-        menu.querySelector(':scope > .nav-active-indicator')?.remove();
+        const indicator = menu.querySelector(':scope > .nav-active-indicator');
+        if (indicator) clearLiquidTimers(indicator);
+        indicator?.remove();
         menu.classList.remove('has-nav-indicator');
         return;
     }
@@ -116,7 +196,12 @@ export function syncNavIndicator(menu, slideFromRect = null) {
         const indicator = placeNavIndicator(menu, slideFromRect);
         void indicator.offsetWidth;
         indicator.classList.remove('is-instant');
-        setNavIndicatorRect(indicator, target);
+        const moved = Math.hypot(target.left - slideFromRect.left, target.top - slideFromRect.top);
+        if (!prefersReducedMotion() && isModernStyle() && moved > 4) {
+            animateLiquidIndicator(indicator, slideFromRect, target);
+        } else {
+            setNavIndicatorRect(indicator, target);
+        }
     } else {
         placeNavIndicator(menu, target);
     }

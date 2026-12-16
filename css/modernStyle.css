@@ -54,6 +54,57 @@ html[data-ui-style="modern"] #left-nav {
     border-radius: var(--nui-radius-lg);
 }
 
+/* Current place is the sliding pill, not a painted cell. The pill is
+   colorless glass; only the icon and label carry the accent. */
+html[data-ui-style="modern"] .nav-active-indicator {
+    border-radius: var(--nui-radius-pill);
+    border-color: color-mix(in srgb, var(--nui-text) 12%, transparent);
+    background: color-mix(in srgb, var(--nui-text) 9%, var(--nui-glass));
+    box-shadow:
+        inset 0 1px 0 var(--nui-rim-top),
+        inset 0 -1px 0 var(--nui-rim-bottom);
+    transition:
+        left 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+        top 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+        width 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+        height 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+        transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* The pill never paints outside the menu. */
+html[data-ui-style="modern"] #nav-menu-top {
+    overflow: clip;
+}
+
+/* The icon takes the accent as the pill wraps it. */
+html[data-ui-style="modern"] .nav-item {
+    transition: color 0.3s ease, background-color 0.2s ease;
+}
+
+/* Screens flow in instead of switching at once. */
+html[data-ui-style="modern"] .screen.screen-enter {
+    animation: modern-screen-in 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes modern-screen-in {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    html[data-ui-style="modern"] .nav-active-indicator {
+        transition: none;
+    }
+
+    html[data-ui-style="modern"] .nav-item {
+        transition: none;
+    }
+
+    html[data-ui-style="modern"] .screen.screen-enter {
+        animation: none;
+    }
+}
+
 html[data-ui-style="modern"] .post-form {
     border-radius: var(--nui-radius-lg);
     margin: 10px;
@@ -122,7 +173,7 @@ html[data-ui-style="modern"] .nui-stat b {
 }
 
 html[data-ui-style="modern"] .nav-item.active {
-    background: var(--light-primary-color);
+    background: transparent;
     color: var(--nui-accent-text);
 }
 
