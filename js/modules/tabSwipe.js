@@ -348,6 +348,12 @@ export function setupTabSwipeNavigation() {
 
     function isInteractiveOrScrollable(target) {
         if (!target || !(target instanceof Element)) return false;
+        // 下部メニューやサイドメニューから始まるスワイプは、タブ切替や
+        // サイドメニューを開くきっかけにしない。タイムライン本体の
+        // スワイプ切替は残す。
+        if (target.closest('#left-nav, .mobile-sidebar-menu')) {
+            return true;
+        }
         // Ignore text inputs/areas while typing, active modal dialogs and toasts
         if (target.closest('textarea, input[type="text"], input[type="search"], input[type="password"], [contenteditable="true"], .modal-overlay:not(.hidden), #image-preview-modal:not(.hidden), .nyaitter-toast, #advanced-theme-editor, #advtheme-rotate-handle')) {
             return true;

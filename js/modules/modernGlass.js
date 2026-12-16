@@ -3,7 +3,7 @@
 // backdrop-filter に url() が使えないブラウザでは何もしない。
 // その場合は CSS のぼかしだけの足場が残る。
 
-const SELECTOR = '#page-header, #left-nav, .post-form, .mobile-sidebar-menu, .timeline-tabs-sticky-container, #profile-tabs, #profile-sub-tabs-container, .settings-group-list, .group-ui-page-heading, #nav-menu-top > .nav-item-post';
+const SELECTOR = '#page-header, #left-nav, .modal-overlay .post-form, .mobile-sidebar-menu, .timeline-tabs-sticky-container, #profile-tabs, #profile-sub-tabs-container, .settings-group-list, .group-ui-page-heading, #nav-menu-top > .nav-item-post';
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 let svg = null;
