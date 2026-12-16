@@ -7,7 +7,7 @@ html[data-ui-style="modern"] {
 
     --nui-accent-text: var(--primary-color);
 
-    --nui-glass: color-mix(in srgb, var(--nui-surface) 70%, transparent);
+    --nui-glass: transparent;
     --nui-glass-border: color-mix(in srgb, var(--nui-text) 14%, transparent);
     --nui-rim-top: rgb(255 255 255 / 0.55);
     --nui-rim-bottom: rgb(0 0 0 / 0.06);
@@ -58,7 +58,7 @@ html[data-ui-style="modern"] #left-nav {
    glass, so moving it costs only a transform. A filter here would
    resample the backdrop every frame and make the pill catch. */
 html[data-ui-style="modern"] .nav-active-indicator {
-    background: color-mix(in srgb, var(--nui-surface) 55%, transparent);
+    background: transparent;
     border: 1px solid var(--nui-glass-border);
     border-radius: var(--nui-radius-pill);
     box-shadow:
@@ -104,6 +104,19 @@ html[data-ui-style="modern"] .nav-item {
     transition: color 0.3s ease, background-color 0.2s ease;
 }
 
+/* ピルが重なっている最中の項目も、Active と同じ色で光らせる。 */
+html[data-ui-style="modern"] .nav-item.nav-item-pill-over {
+    color: var(--nui-accent-text);
+}
+
+/* アイコンの液体の歪み。枠の中心では弱く、縁に近いほど強い。
+   ずれと拡大率は JS が --liquid-dx / --liquid-dy / --liquid-s に入れる。 */
+html[data-ui-style="modern"] .nav-item-icon-container {
+    transform:
+        translate(var(--liquid-dx, 0px), var(--liquid-dy, 0px))
+        scale(var(--liquid-s, 1));
+}
+
 /* Screens flow in instead of switching at once. The motion depends on
    where the screen sits: peers scroll sideways, drilling in zooms,
    going back from a detail zooms back out. */
@@ -120,6 +133,9 @@ html[data-ui-style="modern"] body.modern-peer-scrolling #content-area {
 }
 
 html[data-ui-style="modern"] .screen.screen-enter-peer-push {
+    position: relative;
+    z-index: 1;
+    background-color: var(--nui-bg);
     animation: modern-screen-peer-push 0.3s cubic-bezier(0.05, 0.7, 0.1, 1) both;
     will-change: transform;
 }
@@ -129,7 +145,8 @@ html[data-ui-style="modern"] .screen.screen-leaving {
     top: 0;
     left: 0;
     right: 0;
-    z-index: 1;
+    z-index: 0;
+    background-color: var(--nui-bg);
     animation: modern-screen-leaving 0.3s cubic-bezier(0.05, 0.7, 0.1, 1) both;
     will-change: transform;
 }
@@ -179,6 +196,26 @@ html[data-ui-style="modern"] .screen.screen-enter-back {
     to { opacity: 1; transform: none; }
 }
 
+/* Tab switches scroll instead of sliding in: the content moves
+   sideways without fading, at the same ease as the screen push. */
+html[data-ui-style="modern"] .tab-swipe-left {
+    animation: modern-tab-scroll-right 0.3s cubic-bezier(0.05, 0.7, 0.1, 1);
+}
+
+html[data-ui-style="modern"] .tab-swipe-right {
+    animation: modern-tab-scroll-left 0.3s cubic-bezier(0.05, 0.7, 0.1, 1);
+}
+
+@keyframes modern-tab-scroll-right {
+    from { transform: translateX(64px); }
+    to { transform: none; }
+}
+
+@keyframes modern-tab-scroll-left {
+    from { transform: translateX(-64px); }
+    to { transform: none; }
+}
+
 @media (prefers-reduced-motion: reduce) {
     html[data-ui-style="modern"] .nav-active-indicator {
         transition: none;
@@ -221,6 +258,18 @@ html[data-ui-style="modern"] .modal-content {
     backdrop-filter: blur(20px) saturate(180%);
 }
 
+/* 投稿モーダルはコンポーザーそのものにする。モーダルの縁と
+   コンポーザーの余白が重なると、周りに枠線が見える。 */
+html[data-ui-style="modern"] #post-modal .modal-content {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+}
+
+html[data-ui-style="modern"] #post-modal .modal-content .post-form {
+    margin: 0;
+}
+
 html[data-ui-style="modern"] .mobile-sidebar-menu {
     border: none;
     border-radius: 20px;
@@ -246,8 +295,12 @@ html[data-ui-style="modern"] .post-attach-pill .attachment-button {
 /* Header and tab bar are one bar of glass: same fill, same blur, same
    edge. Before this the header was 92% white at blur 20px and the tab
    bar was 78% surface at blur 12px, so the white stepped at the seam. */
-html[data-ui-style="modern"][data-nyaitter-ui="nui"] body:not([data-active-screen='profile-screen']) #page-header,
-html[data-ui-style="modern"] .timeline-tabs-sticky-container {
+html[data-ui-style="modern"][data-nyaitter-ui="nui"] #page-header,
+html[data-ui-style="modern"] .timeline-tabs-sticky-container,
+html[data-ui-style="modern"] #profile-tabs,
+html[data-ui-style="modern"] #profile-sub-tabs-container,
+html[data-ui-style="modern"] .settings-group-list,
+html[data-ui-style="modern"] .group-ui-page-heading {
     background: var(--nui-glass);
     -webkit-backdrop-filter: blur(12px) saturate(160%);
     backdrop-filter: blur(12px) saturate(160%);
@@ -263,6 +316,37 @@ html[data-ui-style="modern"] .nui-root a,
 html[data-ui-style="modern"] .post-content a,
 html[data-ui-style="modern"] .nui-link {
     color: var(--nui-accent-text);
+}
+
+/* Primary buttons are liquid: the face melts from the page background
+   at the edge into the button color, and the button leans toward the
+   cursor when it comes near. The cursor position and the pull come
+   from --liquid-x / --liquid-y / --liquid-pull-x / --liquid-pull-y,
+   which JS updates on pointer move. */
+html[data-ui-style="modern"] .nui-button {
+    background:
+        radial-gradient(
+            circle at var(--liquid-x, 50%) var(--liquid-y, 50%),
+            var(--nui-accent) 0%,
+            color-mix(in srgb, var(--nui-accent) 55%, var(--nui-bg)) 100%
+        );
+    transform:
+        translate(var(--liquid-pull-x, 0px), var(--liquid-pull-y, 0px));
+    transition: transform 0.25s ease-out, background 0.2s ease;
+}
+
+html[data-ui-style="modern"] .nui-button:active:not(:disabled) {
+    transform:
+        translate(var(--liquid-pull-x, 0px), calc(var(--liquid-pull-y, 0px) + 1px));
+}
+
+html[data-ui-style="modern"] .nui-button:hover:not(:disabled) {
+    background:
+        radial-gradient(
+            circle at var(--liquid-x, 50%) var(--liquid-y, 50%),
+            var(--nui-accent-hover) 0%,
+            color-mix(in srgb, var(--nui-accent-hover) 55%, var(--nui-bg)) 100%
+        );
 }
 
 html[data-ui-style="modern"] .nui-badge-accent,
@@ -330,6 +414,12 @@ html[data-ui-style="modern"] .nui-toggle-input:focus-visible + .nui-toggle-track
 
 /* Mobile: the nav becomes a bottom dock. */
 @media (max-width: 544px) {
+    /* 一番下までスクロールしたとき、ドックに隠れる分の高さだけ
+       余分にスクロールできるようにする。 */
+    html[data-ui-style="modern"] #content-area {
+        padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+    }
+
     html[data-ui-style="modern"] #left-nav {
         border-radius: var(--nui-radius-pill);
         top: auto;
@@ -368,9 +458,8 @@ html[data-ui-style="modern"] .nui-toggle-input:focus-visible + .nui-toggle-track
         top: calc(100% - 4px);
         left: 50%;
         transform: translateX(-50%);
-        width: 20px;
-        /* 長さは JS が測る。ボタン下端からドック上端まで届き、
-           ドックの縁で止まる。 */
+        width: 30px;
+        /* 長さは JS が測る。ボタン下端からドックへ 6px 入る。 */
         height: var(--modern-post-drip, 15px);
         background: color-mix(in srgb, var(--primary-color) 88%, transparent);
         border-radius: 0 0 50% 50% / 0 0 100% 100%;

@@ -1859,7 +1859,6 @@
 }
 
 .group-ui-post-tabs {
-    position: static;
     margin: 0 -1rem;
     background: var(--main-bg-color);
 }
