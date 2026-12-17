@@ -50,14 +50,12 @@ const showPostDetail = lazyScreen(() => import('./screens/postDetailScreen.js'),
 const showPostActivityScreen = lazyScreen(() => import('./screens/postActivityScreen.js'), 'showPostActivityScreen');
 const showDmScreen = lazyScreen(() => import('./screens/dmScreen.js'), 'showDmScreen');
 const refreshActiveProfileTab = lazyScreen(() => import('./screens/profileScreen.js'), 'refreshActiveProfileTab');
-const showGroupsScreen = lazyScreen(() => import('./screens/groupScreen.js'), 'showGroupsScreen');
-const showGroupDetailScreen = lazyScreen(() => import('./screens/groupScreen.js'), 'showGroupDetailScreen');
 const showAdminReportsScreen = lazyScreen(() => import('./screens/adminScreen.js'), 'showAdminReportsScreen');
 const showAdminReportDetailScreen = lazyScreen(() => import('./screens/adminScreen.js'), 'showAdminReportDetailScreen');
 const showAdminLogsScreen = lazyScreen(() => import('./screens/adminScreen.js'), 'showAdminLogsScreen');
 import { showLoading, showLoginGuidance as showLoginGuidanceToast } from './utils/helpers.js';
 import { resolveRoute, findRouteDefinition } from './routeTable.js';
-import { activateScreen } from './screenManager.js';
+import { activateScreen, getActiveScreenContext } from './screenManager.js';
 import { renderRoute } from './screenRegistry.js';
 import { incrementRouterGeneration } from './modules/pagination.js';
 
@@ -109,11 +107,10 @@ async function refreshPullToRefreshContext(context) {
         return;
     }
     if (context?.type === 'group') {
-        const groupMatch = (window.location.hash || '').match(/^#group\/([^/]+)(?:\/([^/]+))?$/);
-        if (groupMatch) {
-            await showGroupDetailScreen(groupMatch[1], groupMatch[2] || '', showScreen);
-        } else {
-            await showGroupsScreen(showScreen);
+        if (getActiveScreenContext()?.screenId !== 'groups-screen') return;
+        const route = resolveRoute(window.location.hash, getCurrentUser());
+        if (route?.name === 'groups' || route?.name === 'group-detail') {
+            await renderRoute(route, showScreen);
         }
         return;
     }
