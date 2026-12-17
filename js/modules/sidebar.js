@@ -420,24 +420,23 @@ export function bindHoldableNav(menu) {
         if (!isMobileSidebarViewport()) return;
         event.preventDefault();
         void import('./sidebarMobile.js').then(
-            ({ openMobileSidebar }) => openMobileSidebar(),
+            ({ openMobileSidebar }) => openMobileSidebar({ opener: item }),
         );
     });
 }
 
-// あふれパネルは body 直下へ移して画面基準で置く。ガラスの祖先が
-// あると position:fixed の基準がその祖先になり、倍率の計算が
-// 祖先依存になるため。移した場所を控え、閉じるときに戻す。
+// ガラスの内側にあると position:fixed の座標がずれるため、一時的に外へ移す。
+// 閉じたときは元の位置へ戻す。
 const detachedPanelHomes = new Map();
 
-export function detachPanelToViewport(panel) {
+export function detachPanelToViewport(panel, container = document.body) {
     if (!panel || detachedPanelHomes.has(panel)) return;
     detachedPanelHomes.set(panel, {
         parent: panel.parentNode,
         nextSibling: panel.nextSibling,
     });
     panel.classList.add('nav-overflow-panel-detached');
-    document.body.appendChild(panel);
+    container.appendChild(panel);
 }
 
 export function restoreDetachedPanel(panel) {
@@ -900,10 +899,11 @@ export async function updateNavAndSidebars() {
             dmConversationBackButtonMarkup + accountButtonMarkup;
         DOM.navMenuBottom
             .querySelector('#account-button')
-            ?.addEventListener('click', () => {
+            ?.addEventListener('click', (event) => {
                 if (isMobileSidebarViewport()) {
+                    const opener = event.currentTarget;
                     void import('./sidebarMobile.js').then(
-                        ({ openMobileSidebar }) => openMobileSidebar(),
+                        ({ openMobileSidebar }) => openMobileSidebar({ opener }),
                     );
                 }
                 else void openAccountSwitcherModal();

@@ -43,17 +43,8 @@ async function fetchUserPageData(type, options, pageNumber, pageSize, cursor) {
     }
 
     if (type === 'search') {
-        const filterText = String(options.filters || '');
-        const entries = filterText.split(',').map((entry) => entry.trim());
-        const nameFilter = entries.find((entry) => entry.startsWith('name.ilike.'));
-        const idFilter = entries.find((entry) => entry.startsWith('id.eq.'));
-        const searchQuery = nameFilter
-            ? nameFilter.replace(/.*ilike\.%|%.*/g, '')
-            : idFilter
-              ? `#${idFilter.replace('id.eq.', '')}`
-              : '';
         const result = await api.search({
-            query: searchQuery,
+            query: options.query,
             limit: pageSize + 1,
             offset: from,
         });
