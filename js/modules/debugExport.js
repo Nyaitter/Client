@@ -56,8 +56,11 @@ function version() {
     try {
         const id = localStorage.getItem('nyaitter-current-version');
         const code = localStorage.getItem('nyaitter-current-version-code');
-        return { idPrefix: /^[a-f0-9]{64}$/.test(id || '') ? id.slice(0, 12) : undefined,
-            code: /^[a-z0-9]{3}$/.test(code || '') ? code : undefined };
+        const validId = /^[a-f0-9]{64}$/.test(id || '');
+        // NAP extends its base-36 prefix when shorter version codes collide.
+        const validCode = validId && /^[a-z0-9]{3,50}$/.test(code || '')
+            && BigInt('0x' + id).toString(36).startsWith(code);
+        return { idPrefix: validId ? id.slice(0, 12) : undefined, code: validCode ? code : undefined };
     } catch { return null; }
 }
 
