@@ -104,12 +104,34 @@ export function scrollWindowTo(visualY) {
     return window.scrollY || 0;
 }
 
+const SEARCH_TABS = new Set(['posts', 'users', 'groups']);
+
+export function getSearchHistoryTab(hash = window.location.hash) {
+    const saved = window.history.state?.__nyaitterSearchTab;
+    return saved?.hash === hash && SEARCH_TABS.has(saved.tab) ? saved.tab : 'posts';
+}
+
+export function replaceSearchHistoryTab(tab) {
+    // 検索の URL と履歴の件数を変えず、同じ履歴項目に選択を控える。
+    const hash = window.location.hash;
+    if (!hash.startsWith('#search/') || !SEARCH_TABS.has(tab)) return;
+    window.history.replaceState({
+        ...window.history.state,
+        __nyaitterSearchTab: { hash, tab },
+    }, '');
+}
+
 export function getScrollRouteKey(hash = window.location.hash || '#', tab = null) {
     const userScope = getCurrentUser()?.id ?? 'guest';
     const normalizedHash = (!hash || hash === '#') ? '#' : hash;
     if (normalizedHash === '#') {
         const timelineTab = tab || getCurrentTimelineTab() || 'foryou';
         return `${userScope}:#:${timelineTab}`;
+    }
+    if (normalizedHash.startsWith('#search/')) {
+        const searchTab = tab ?? getSearchHistoryTab(normalizedHash);
+        const entry = normalizedHash === window.location.hash ? window.history.state?.__nyaitterNavSeq : null;
+        return `${userScope}:${normalizedHash}:${searchTab}:${entry ?? ''}`;
     }
     if (normalizedHash === '#dm' && tab) {
         return `${userScope}:#dm:${tab}`;
@@ -197,6 +219,7 @@ export function scheduleScrollPositionSave() {
 }
 
 export function beginScrollRouteTransition() {
+    const wasRestoring = scrollRestoreInProgress;
     scrollRestoreVersion += 1;
     scrollRestoreInProgress = false;
     updateNavigationKind();
@@ -204,7 +227,12 @@ export function beginScrollRouteTransition() {
     // that navigation reset erase the outgoing route's previously saved position.
     if (activeScrollRouteKey) {
         const currentY = window.scrollY || 0;
-        if (currentY > 0 || (currentY === 0 && lastObservedScrollY === 0)) {
+        if (activeScrollHash?.startsWith('#search/') && activeScrollHash !== window.location.hash) {
+            // 戻る・進むでブラウザーが移動先の位置を適用しても、検索の旧位置は上書きしない。
+            if (!wasRestoring && lastObservedScrollY !== null) {
+                updateSavedScrollPosition(activeScrollRouteKey, Math.floor(lastObservedScrollY));
+            }
+        } else if (currentY > 0 || (currentY === 0 && lastObservedScrollY === 0)) {
             saveScrollPosition(activeScrollRouteKey);
         }
     }
