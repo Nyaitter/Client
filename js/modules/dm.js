@@ -496,8 +496,6 @@ export function closeDmMessageMenusOnScroll(scrollTarget) {
 export function positionDmMessageMenu(menu, menuButton) {
     const edgeMargin = 8;
     const gap = 6;
-    const scaleValue = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--app-scale'));
-    const scale = Number.isFinite(scaleValue) && scaleValue > 0 ? scaleValue : 1;
     const buttonRect = menuButton.getBoundingClientRect();
     const opensRightPreferred = menuButton
         .closest('.dm-message-container')
@@ -505,7 +503,7 @@ export function positionDmMessageMenu(menu, menuButton) {
 
     menu.classList.add('dm-message-menu-popover', 'is-visible');
     visibleDmMessageMenus.add(menu);
-    menu.style.maxWidth = `${Math.max(0, window.innerWidth - edgeMargin * 2) / scale}px`;
+    menu.style.maxWidth = `${Math.max(0, window.innerWidth - edgeMargin * 2)}px`;
 
     const menuRect = menu.getBoundingClientRect();
     const menuWidth = menuRect.width;
@@ -532,8 +530,8 @@ export function positionDmMessageMenu(menu, menuButton) {
     top = Math.max(edgeMargin, Math.min(top, window.innerHeight - menuHeight - edgeMargin));
 
     menu.classList.toggle('dm-message-menu-opens-right', opensRight);
-    menu.style.left = `${left / scale}px`;
-    menu.style.top = `${top / scale}px`;
+    menu.style.left = `${left}px`;
+    menu.style.top = `${top}px`;
     menu.style.right = 'auto';
     menu.style.bottom = 'auto';
 }

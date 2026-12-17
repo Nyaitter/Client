@@ -27,7 +27,6 @@ import {
     cancelMarkdownAttachDrop,
     commitMarkdownAttachDrop,
     getMarkdownEditorValue,
-    getPageZoom,
     insertMarkdownEditorBlockText,
     insertMarkdownEditorText,
     loadMarkdownEditor,
@@ -130,7 +129,6 @@ function loadComposerMenus() {
                     setPostingGroup,
                     getPostingAccountGroups,
                     applyPostGroupSelection,
-                    getPageZoom,
                     renderPostGroupMenuIcon,
                 });
                 composerMenusModule = module;
@@ -689,7 +687,6 @@ export function loadComposerAttach() {
                     deleteFilesViaEdgeFunction,
                     generateComposerAttachmentId,
                     getMarkdownEditorValue,
-                    getPageZoom,
                     insertMarkdownEditorBlockText,
                     isFileKeyInPostDrafts,
                     loadMarkdownEditor,
@@ -1086,7 +1083,6 @@ function loadComposerDrafts() {
                     ensureFileAttachKey,
                     createAttachmentId,
                     revokeFilePreviewUrl,
-                    getPageZoom,
                     closePostGroupMenu,
                     closePostReplyControlMenu,
                     closePostMaskMenu,

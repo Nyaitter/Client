@@ -137,7 +137,7 @@ function ensureMetricObserver() {
                 if (entry.target.isConnected) applyMetricPatchToElement(entry.target, pending);
             }
         }
-    }, { rootMargin: '600px 0px' });
+    }, { rootMargin: '480px 0px' });
     return metricObserver;
 }
 
@@ -360,7 +360,7 @@ export function openReplyControlModal(post, onUpdated = null) {
     modal.setAttribute('role', 'dialog');
     modal.setAttribute('aria-modal', 'true');
     modal.innerHTML = `
-        <div class="modal-content nui-modal" style="max-width: 440px; padding: 1.25rem;">
+        <div class="modal-content nui-modal" style="max-width: 352px; padding: 1.25rem;">
             <button type="button" class="modal-close-btn" aria-label="${t('common.close')}">×</button>
             <div style="margin-bottom: 1rem;">
                 <h3 style="margin: 0 0 0.4rem 0; font-size: 1.15rem;">${t('post.reply_control_title')}</h3>
@@ -1038,7 +1038,7 @@ export function openCommunityNoteModal(postId, post, postBody) {
     modal.setAttribute('aria-modal', 'true');
 
     modal.innerHTML = `
-        <div class="community-note-modal-content nui-modal" style="width: min(560px, calc(100% - 2rem)); padding: 1.5rem;">
+        <div class="community-note-modal-content nui-modal" style="width: min(448px, calc(100% - 2rem)); padding: 1.5rem;">
             <button type="button" class="modal-close-btn" id="community-note-modal-close" aria-label="${t('common.close')}">×</button>
             <div class="community-note-modal-title nui-modal-title">${t('post.note_create_title')}</div>
 

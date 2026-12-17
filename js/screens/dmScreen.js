@@ -856,7 +856,7 @@ export async function showDmConversation(dmId, { unreadBefore = null, refreshAtt
                     } else if (file.type.startsWith('video/')) {
                         const reader = new FileReader();
                         reader.onload = (e) => {
-                            previewItem.innerHTML = `<video src="${e.target.result}" style="width:100px; height:100px; object-fit:cover;" controls></video><button class="file-preview-remove" data-index="${index}">×</button>`;
+                            previewItem.innerHTML = `<video src="${e.target.result}" style="width:80px; height:80px; object-fit:cover;" controls></video><button class="file-preview-remove" data-index="${index}">×</button>`;
                         };
                         reader.readAsDataURL(file);
                     } else if (file.type.startsWith('audio/')) {

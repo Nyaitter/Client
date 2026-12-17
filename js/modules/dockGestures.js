@@ -143,21 +143,26 @@ function cancelDockHeightAnimation() {
         dockHeightAnimation.cancel();
     } catch (_) {}
     dockHeightAnimation = null;
+    if (nav) nav.style.clipPath = '';
 }
 
-// 高さのアニメーション中も中身は縮めない。ナビを下揃えにしているので、
+// 開閉の途中も中身は縮めない。ナビを下揃えにしているので、
 // 画面に入っている範囲が下（ツール列）から順に増え、減るときも最後まで
-// ツール列が見えたまま縮む。
-function animateDockHeight(fromHeight, toHeight, duration) {
+// ツール列が見えたまま縮む。高さそのものを動かすと毎フレーム組み直しに
+// なるため、広げた高さの箱を上から切り取って見せる（切り取り量だけを動かす）。
+function animateDockReveal(fromHidden, toHidden, duration) {
     if (!nav || typeof nav.animate !== 'function' || prefersReducedMotion()) {
         return Promise.resolve();
     }
-    if (!(fromHeight > 0) || !(toHeight > 0)) return Promise.resolve();
-    if (Math.abs(fromHeight - toHeight) < 1) return Promise.resolve();
+    if (!(fromHidden >= 0) || !(toHidden >= 0)) return Promise.resolve();
+    if (Math.abs(fromHidden - toHidden) < 1) return Promise.resolve();
     let animation;
     try {
         animation = nav.animate(
-            [{ height: `${fromHeight}px` }, { height: `${toHeight}px` }],
+            [
+                { clipPath: `inset(${fromHidden}px 0 0 0)` },
+                { clipPath: `inset(${toHidden}px 0 0 0)` },
+            ],
             { duration, easing: 'cubic-bezier(0.16, 0.9, 0.2, 1)' },
         );
     } catch (_) {
@@ -199,17 +204,19 @@ async function openComposerFromDock() {
     }
     const token = ++dockTransitionToken;
     cancelDockHeightAnimation();
-    // 広げた高さで一瞬描かれないよう、まずドックの高さに留めてから
-    // 広げたあとの高さを測る。
-    nav.style.height = `${fromHeight}px`;
+    // 広げた高さで一度組んでから、ドックの高さの分だけ上を切り取った
+    // 状態を起点にする。箱の高さは最初から広げたままなので、動かすのは
+    // 切り取り量だけになる。
     root.classList.add('modern-dock-composer-animating');
     root.classList.add('modern-dock-composer-open');
     nav.style.height = '';
     const toHeight = nav.offsetHeight;
-    nav.style.height = `${fromHeight}px`;
+    const hidden = Math.max(0, toHeight - fromHeight);
+    nav.style.clipPath = `inset(${hidden}px 0 0 0)`;
     void nav.offsetWidth;
-    await animateDockHeight(fromHeight, toHeight, 300);
+    await animateDockReveal(hidden, 0, 300);
     if (token !== dockTransitionToken) return;
+    nav.style.clipPath = '';
     nav.style.height = '';
     root.classList.remove('modern-dock-composer-animating');
 }
@@ -239,12 +246,14 @@ async function closeComposerFromDock() {
     const collapsed = nav.offsetHeight;
     root.classList.add('modern-dock-composer-open');
     root.classList.add('modern-dock-composer-animating');
-    if (collapsed > 0) {
-        nav.style.height = `${fromHeight}px`;
+    const hidden = Math.max(0, fromHeight - collapsed);
+    if (collapsed > 0 && hidden > 0.5) {
+        nav.style.clipPath = 'inset(0px 0 0 0)';
         void nav.offsetWidth;
-        await animateDockHeight(fromHeight, collapsed, 240);
+        await animateDockReveal(0, hidden, 240);
         if (token !== dockTransitionToken) return;
     }
+    nav.style.clipPath = '';
     nav.style.height = '';
     root.classList.remove('modern-dock-composer-animating', 'modern-dock-composer-open');
     // 縮みきったドックの項目を、その場で浮かび上がらせる。

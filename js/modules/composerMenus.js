@@ -439,18 +439,12 @@ export function openAttachSettings(anchor, { masked, onToggleMask, onEdit, onRem
     });
     popover.append(removeButton);
     document.body.appendChild(popover);
-    const zoom = D.getPageZoom();
     const rect = anchor.getBoundingClientRect();
-    const layoutRect = {
-        left: rect.left / zoom,
-        top: rect.top / zoom,
-        bottom: rect.bottom / zoom,
-    };
-    popover.style.left = `${Math.max(8, Math.min(layoutRect.left, window.innerWidth - popover.offsetWidth - 8))}px`;
-    const below = layoutRect.bottom + 8;
+    popover.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - popover.offsetWidth - 8))}px`;
+    const below = rect.bottom + 8;
     popover.style.top = below + popover.offsetHeight <= window.innerHeight
         ? `${below}px`
-        : `${Math.max(8, layoutRect.top - popover.offsetHeight - 8)}px`;
+        : `${Math.max(8, rect.top - popover.offsetHeight - 8)}px`;
     attachSettingsPopover = popover;
     attachSettingsDismiss = (event) => {
         if (event.type === 'keydown' && event.key !== 'Escape') return;

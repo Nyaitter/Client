@@ -280,28 +280,18 @@ let enterGeneration = 0;
 function applyZoomOrigin(next, kind, outgoingRect) {
     if (!zoomOrigin) return;
     const screenRect = next.getBoundingClientRect();
-    const ref =
-        screenRect.width > 0 && screenRect.height > 0
-            ? screenRect
-            : outgoingRect && outgoingRect.width > 0 && outgoingRect.height > 0
-                ? outgoingRect
-                : {
-                      left: 0,
-                      top: 0,
-                      width: window.innerWidth || 1,
-                      height: window.innerHeight || 1,
-                  };
-    const cx =
-        ((zoomOrigin.left + zoomOrigin.width / 2 - ref.left) / ref.width) *
-        100;
-    const cy =
-        ((zoomOrigin.top + zoomOrigin.height / 2 - ref.top) / ref.height) *
-        100;
-    next.style.transformOrigin = `${cx.toFixed(1)}% ${cy.toFixed(1)}%`;
+    // 画面がまだ組まれていないときは、ビューポートを基準にする。
+    const baseLeft = screenRect.width > 0 ? screenRect.left : 0;
+    const baseTop = screenRect.height > 0 ? screenRect.top : 0;
+    // 長い画面（スクロールする一覧・プロフィール）でも押した位置から広がる
+    // ように、割合ではなくこの画面の中の px で指定する。
+    const cx = zoomOrigin.left + zoomOrigin.width / 2 - baseLeft;
+    const cy = zoomOrigin.top + zoomOrigin.height / 2 - baseTop;
+    next.style.transformOrigin = `${cx.toFixed(1)}px ${cy.toFixed(1)}px`;
     if (kind === 'zoom') {
         const scale = Math.min(
             0.95,
-            Math.max(0.6, zoomOrigin.width / ref.width),
+            Math.max(0.6, zoomOrigin.width / (screenRect.width || outgoingRect?.width || window.innerWidth || 1)),
         );
         next.style.setProperty('--modern-zoom-scale', scale.toFixed(2));
     }
@@ -413,7 +403,6 @@ export function activateScreen(screenId, { restart = false, transition = 'peer' 
     // 消えて、中身が届くまで白いままになる）。
     const zoomOutLeaving =
         kind === 'zoom-out' &&
-        zoomOrigin &&
         outgoing &&
         outgoing !== incoming &&
         isModernStyle() &&

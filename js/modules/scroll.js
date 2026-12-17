@@ -16,6 +16,11 @@ let navSeqCounter = 0;
 try {
     navSeqCounter = Number(sessionStorage.getItem('nyaitter_nav_seq')) || 0;
 } catch (_) {}
+// 戻る・進むの位置はこのアプリが合わせる。ブラウザにも任せると、
+// 移動先の位置が先に適用されて、出ていく画面の位置として保存されてしまう。
+try {
+    if ('scrollRestoration' in window.history) window.history.scrollRestoration = 'manual';
+} catch (_) {}
 
 // 履歴エントリに連番を付け、今いるエントリと違うエントリへ移ったときだけ
 // 「戻る・進むで戻ってきた」とみなす。ハッシュの代入でも popstate が発火する

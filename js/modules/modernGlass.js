@@ -111,25 +111,12 @@ function ensureSvg() {
     return svg;
 }
 
-// アプリは html を --app-scale で zoom している。SVG フィルタの
-// userSpaceOnUse は zoom 前の px で測られるので、見た目の px をこの倍率で
-// 割って渡す。渡さないとフィルタの範囲が要素の左 80% で切れ、右端と下端だけ
-// 屈折もぼかしも掛からない面になる。
-function userUnitsPerPixel(element, rect) {
-    const layoutWidth = element.offsetWidth;
-    if (!layoutWidth || !rect.width) return 1;
-    return layoutWidth / rect.width;
-}
-
 function readRadius(element, rect) {
     const raw = getComputedStyle(element).borderRadius.split(' ')[0] || '0';
     const value = parseFloat(raw);
     if (!Number.isFinite(value)) return 0;
-    // CSS の px は zoom 前のレイアウト px。見た目の px に直す。
     // ピル型の 9999px のように実際の角丸より大きい指定は、短辺の半分に抑える。
-    const layoutWidth = element.offsetWidth;
-    const visual = rect.width && layoutWidth ? value * (rect.width / layoutWidth) : value;
-    return Math.min(visual, rect.width / 2, rect.height / 2);
+    return Math.min(value, rect.width / 2, rect.height / 2);
 }
 
 // 面ごとの屈折の強さ（0〜100）。100 で、帯の縁で像が折り返さない上限
@@ -154,13 +141,12 @@ function attach(element) {
     }
     pending?.delete(element);
     const id = `modern-glass-${++counter}`;
-    const unit = userUnitsPerPixel(element, rect);
-    const width = rect.width * unit;
-    const height = rect.height * unit;
+    const width = rect.width;
+    const height = rect.height;
     const radius = readRadius(element, rect);
     const { band, amount } = glassParams(radius, readScale(element));
     // 領域は要素より数px広く取る。ぴったりにすると端の1pxで切れる。
-    const pad = 4 * unit;
+    const pad = 4;
     const defs = ensureSvg().querySelector('defs');
     const filter = document.createElementNS(SVG_NS, 'filter');
     filter.setAttribute('id', id);
@@ -181,7 +167,7 @@ function attach(element) {
     image.setAttribute('result', 'map');
     // マップは 128 + 127・m で m（縁で1）を入れる。feDisplacementMap の変位は
     // scale × (チャンネル - 0.5) なので、縁でちょうど amount px になる scale。
-    const scale = (amount * unit * 255) / 127;
+    const scale = (amount * 255) / 127;
     filter.appendChild(image);
     if (DISPERSION > 0) {
         // 縁で赤・緑・青の曲がり方をわずかに変える。赤は弱く、青は強く曲がり、

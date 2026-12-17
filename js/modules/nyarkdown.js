@@ -815,10 +815,10 @@ function decoStyle(state, wide = false) {
         else if (state.double) declarations.push('text-decoration-style:double');
     }
     if (state.frame) {
-        declarations.push(`border:2px solid ${state.frame}`, 'border-radius:6px', 'padding:0.05em 0.3em');
+        declarations.push(`border:2px solid ${state.frame}`, 'border-radius:4.8px', 'padding:0.05em 0.3em');
     }
     if (state.shape === 'circle') declarations.push('clip-path:circle(50%)');
-    else if (state.shape === 'round') declarations.push('border-radius:6px');
+    else if (state.shape === 'round') declarations.push('border-radius:4.8px');
     if (state.z != null) declarations.push('position:relative', `z-index:${state.z}`);
     if (state.blink != null) declarations.push(`animation:nyarkdown-blink ${state.blink}s linear infinite`);
     if (state.vertical) declarations.push('display:inline-block', 'writing-mode:vertical-rl');

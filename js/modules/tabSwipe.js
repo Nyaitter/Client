@@ -552,13 +552,6 @@ function getActiveSwipeTarget(screen) {
     return null;
 }
 
-function getAppScale() {
-    const scale = Number.parseFloat(
-        getComputedStyle(document.documentElement).getPropertyValue('--app-scale'),
-    );
-    return Number.isFinite(scale) && scale > 0 ? scale : 1;
-}
-
 function startFollow(target) {
     if (activeFollow) cancelActiveFollow();
     const el = target?.el;
@@ -622,15 +615,14 @@ function ensureFollowPeek(follow) {
     if (follow.peek) return follow.peek;
     const rect = follow.el.getBoundingClientRect();
     if (!(rect.width > 0 && rect.height > 0)) return null;
-    const scale = getAppScale();
     // 指で引いている分だけ一覧は横にずれている。下に敷く面は元の位置に置く。
-    const dragged = (follow.dx || 0) * scale;
+    const dragged = follow.dx || 0;
     const peek = document.createElement('div');
     peek.className = 'modern-tab-swipe-peek';
-    peek.style.top = `${rect.top / scale}px`;
-    peek.style.left = `${(rect.left - dragged) / scale}px`;
-    peek.style.width = `${rect.width / scale}px`;
-    peek.style.height = `${rect.height / scale}px`;
+    peek.style.top = `${rect.top}px`;
+    peek.style.left = `${rect.left - dragged}px`;
+    peek.style.width = `${rect.width}px`;
+    peek.style.height = `${rect.height}px`;
     peek.innerHTML = '<div class="spinner" aria-hidden="true"></div>';
     document.body.appendChild(peek);
     follow.peek = peek;
@@ -668,7 +660,7 @@ function applyFollowPeekContent(follow, peek, index, offset, width, direction) {
         follow.peekContent = holder;
     }
     if (follow.peekContent) {
-        // 一覧と同じ座標系 (zoom の内側) で、行き先の位置へずらす。
+        // 一覧と同じ座標系で、行き先の位置へずらす。
         const shift = direction > 0 ? offset + width : offset - width;
         follow.peekContent.style.transform = `translateX(${shift}px)`;
     }
@@ -695,12 +687,9 @@ function updateFollow(dx) {
     const targetIndex = follow.activeIndex + direction;
     const canStep = targetIndex >= 0 && targetIndex < follow.count;
     follow.canStep = canStep;
-    const scale = getAppScale();
     const width = el.offsetWidth || 1;
     const max = width * 0.66;
-    // 指の移動は画面の px、一覧の座標は zoom の内側の px なので、直してから
-    // 入れる。そのままだと、一覧が指よりゆっくり動いて見える。
-    const raw = (canStep ? dx : dx * 0.25) / scale;
+    const raw = canStep ? dx : dx * 0.25;
     const offset = Math.max(-max, Math.min(max, raw));
     follow.dx = offset;
     el.style.transition = 'none';

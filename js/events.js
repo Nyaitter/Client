@@ -94,8 +94,6 @@ function adjustPostMenuPosition(menu, menuButton) {
 
     const edgeMargin = 8;
     const gap = 4;
-    const scaleValue = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--app-scale'));
-    const scale = Number.isFinite(scaleValue) && scaleValue > 0 ? scaleValue : 1;
     const buttonRect = menuButton.getBoundingClientRect();
     const menuRect = menu.getBoundingClientRect();
     const menuWidth = menuRect.width;
@@ -110,8 +108,8 @@ function adjustPostMenuPosition(menu, menuButton) {
     }
     top = Math.max(edgeMargin, Math.min(top, window.innerHeight - menuHeight - edgeMargin));
 
-    menu.style.left = `${left / scale}px`;
-    menu.style.top = `${top / scale}px`;
+    menu.style.left = `${left}px`;
+    menu.style.top = `${top}px`;
     menu.style.right = 'auto';
     menu.style.bottom = 'auto';
 }
@@ -141,7 +139,7 @@ export function setupGlobalEventListeners() {
     const updatePageHeaderHeight = () => {
         const header = DOM.pageHeader || document.getElementById('page-header');
         if (header) {
-            const h = header.offsetHeight || header.getBoundingClientRect().height || 62;
+            const h = header.offsetHeight || header.getBoundingClientRect().height || 49.6;
             document.documentElement.style.setProperty('--page-header-height', `${h}px`);
         }
     };

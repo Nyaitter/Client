@@ -237,7 +237,7 @@ export async function showNotificationsScreen(showScreenFn = null) {
                         void loadMoreNotifications();
                     }
                 },
-                { rootMargin: '300px' },
+                { rootMargin: '240px' },
             ),
         );
         const notificationObserver = getPostLoadObserver();
@@ -299,7 +299,7 @@ function openNotificationFilterModal(screenContext, showScreenFn) {
     modal.setAttribute('aria-modal', 'true');
     modal.setAttribute('aria-labelledby', 'notification-filter-title');
     modal.innerHTML = `
-    <section class="modal-content nui-modal notification-filter-modal" data-nui="modal" style="width: min(520px, calc(100% - 2rem));">
+    <section class="modal-content nui-modal notification-filter-modal" data-nui="modal" style="width: min(416px, calc(100% - 2rem));">
         <header class="notification-filter-heading">
             <h2 id="notification-filter-title" class="nui-modal-title">${t('notifview.filter')}</h2>
             <button type="button" class="notification-filter-close" aria-label="${t('common.close')}">×</button>

@@ -215,7 +215,7 @@ function openGroupModal(group = null) {
     modal.setAttribute('role', 'dialog');
     modal.setAttribute('aria-modal', 'true');
     modal.setAttribute('aria-labelledby', 'group-modal-title');
-    modal.innerHTML = `<div class="modal-content group-modal-content nui-modal" style="width: min(680px, calc(100% - 2rem)); padding: 0;">
+    modal.innerHTML = `<div class="modal-content group-modal-content nui-modal" style="width: min(544px, calc(100% - 2rem)); padding: 0;">
         <button type="button" class="modal-close-btn" aria-label="${t('common.close')}">×</button>
         <form id="group-modal-form" class="nui-form group-modal-form">
             <header class="group-modal-heading"><h3 id="group-modal-title" class="nui-modal-title">${editing ? t('group.edit_title') : t('group.create_title')}</h3><p class="nui-help-text">${editing ? t('group.modal_help_edit') : t('group.modal_help_create')}</p></header>
@@ -1364,7 +1364,7 @@ function bindGroupManageEvents(group) {
         if (!done) {
             groupMembersObserver = new IntersectionObserver((entries) => {
                 if (entries.some((entry) => entry.isIntersecting)) void loadMoreMembers();
-            }, { rootMargin: '400px 0px' });
+            }, { rootMargin: '320px 0px' });
             groupMembersObserver.observe(membersSentinel);
             groupMembersScrollHandler = () => {
                 if (!membersSentinel.getClientRects().length) return;

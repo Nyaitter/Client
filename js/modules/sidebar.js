@@ -16,18 +16,6 @@ import {
     scheduleNextFrame,
 } from '../utils/helpers.js';
 
-// html には zoom: var(--app-scale) が掛かっている。
-// getBoundingClientRect() は zoom 後の視覚座標を返す一方、position: fixed の
-// top/left は layout 座標として扱われ、描画時に再度 zoom される。
-// 視覚座標をそのまま入れないよう、座標を scale で割り戻す。
-export function getAppScale() {
-    if (typeof document === 'undefined') return 1;
-    const scale = Number.parseFloat(
-        getComputedStyle(document.documentElement).getPropertyValue('--app-scale'),
-    );
-    return Number.isFinite(scale) && scale > 0 ? scale : 1;
-}
-
 let lastNavStructureKey = null;
 let lastActiveNavHref = null;
 
@@ -68,28 +56,26 @@ function placeAccountButton() {
 
 // メニュー内の現在の項目を示すピルの位置を、メニュー基準のレイアウト座標で返す
 function navRectInMenu(menu, el) {
-    const scale = getAppScale();
     const menuRect = menu.getBoundingClientRect();
     const rect = el.getBoundingClientRect();
     return {
-        left: (rect.left - menuRect.left) / scale,
-        top: (rect.top - menuRect.top) / scale,
-        width: rect.width / scale,
-        height: rect.height / scale,
+        left: rect.left - menuRect.left,
+        top: rect.top - menuRect.top,
+        width: rect.width,
+        height: rect.height,
     };
 }
 
 // ピルの見た目の枠。変形中の位置で控え、飛んでいる最中の行き先変更で
 // 置き直して跳ぶのを防ぐ。
 function visualRectInMenu(menu, indicator) {
-    const scale = getAppScale();
     const menuRect = menu.getBoundingClientRect();
     const rect = indicator.getBoundingClientRect();
     return {
-        left: (rect.left - menuRect.left) / scale,
-        top: (rect.top - menuRect.top) / scale,
-        width: rect.width / scale,
-        height: rect.height / scale,
+        left: rect.left - menuRect.left,
+        top: rect.top - menuRect.top,
+        width: rect.width,
+        height: rect.height,
     };
 }
 
@@ -375,9 +361,8 @@ export function bindHoldableNav(menu) {
             setNavIndicatorRect(indicator, drag.from);
         }
         const menuRect = menu.getBoundingClientRect();
-        const scale = getAppScale();
-        const fx = (event.clientX - menuRect.left) / scale;
-        const fy = (event.clientY - menuRect.top) / scale;
+        const fx = event.clientX - menuRect.left;
+        const fy = event.clientY - menuRect.top;
         const horizontal = menuRect.width >= menuRect.height;
         const from = drag.from;
         // 掴んだピルは、指を中心に大きくなる。大きくなったピルが
@@ -406,11 +391,10 @@ export function bindHoldableNav(menu) {
         }
         const indicator = menu.querySelector(':scope > .nav-active-indicator');
         const menuRect = menu.getBoundingClientRect();
-        const scale = getAppScale();
         const horizontal = menuRect.width >= menuRect.height;
         const finger = horizontal
-            ? (fingerX - menuRect.left) / scale
-            : (fingerY - menuRect.top) / scale;
+            ? fingerX - menuRect.left
+            : fingerY - menuRect.top;
         let nearest = null;
         let nearestDistance = Infinity;
         for (const item of menu.querySelectorAll(':scope > a.nav-item:not(.nav-item-post)')) {
@@ -531,15 +515,14 @@ export function positionPanelInViewport(panel, toggle) {
     if (!panel || !toggle || panel.classList.contains('hidden')) return;
     const edgeMargin = 8;
     const gap = 6;
-    const scale = getAppScale();
     const viewport = window.visualViewport;
     const viewScale = viewport?.scale || 1;
     const viewWidth = viewport?.width || window.innerWidth;
     const viewHeight = viewport?.height || window.innerHeight;
     const toggleRect = toggle.getBoundingClientRect();
     const panelWidth = Math.min(240, Math.max(0, viewWidth - edgeMargin * 2));
-    panel.style.width = `${panelWidth / scale}px`;
-    panel.style.maxHeight = `${Math.max(0, viewHeight - edgeMargin * 2) / scale}px`;
+    panel.style.width = `${panelWidth}px`;
+    panel.style.maxHeight = `${Math.max(0, viewHeight - edgeMargin * 2)}px`;
     const rect = panel.getBoundingClientRect();
     let top = toggleRect.bottom + gap;
     if (top + rect.height > viewHeight - edgeMargin) {
@@ -550,8 +533,8 @@ export function positionPanelInViewport(panel, toggle) {
         edgeMargin,
         Math.min(toggleRect.left, viewWidth - rect.width - edgeMargin),
     );
-    panel.style.top = `${top / scale}px`;
-    panel.style.left = `${left / scale}px`;
+    panel.style.top = `${top}px`;
+    panel.style.left = `${left}px`;
     for (let i = 0; i < 2; i++) {
         const placed = panel.getBoundingClientRect();
         const overflowRight = placed.right - viewWidth + edgeMargin;
@@ -566,7 +549,7 @@ export function positionPanelInViewport(panel, toggle) {
         }
         const currentTop = Number.parseFloat(panel.style.top) || 0;
         const currentLeft = Number.parseFloat(panel.style.left) || 0;
-        const shift = scale * viewScale;
+        const shift = viewScale;
         if (overflowRight > 0) {
             panel.style.left = `${currentLeft - overflowRight / shift}px`;
         } else if (overflowLeft > 0) {

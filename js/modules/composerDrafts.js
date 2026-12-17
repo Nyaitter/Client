@@ -291,7 +291,6 @@ function renderPostDraftsMenu(container, drafts) {
 }
 
 function positionPostDraftsMenu(menu, x, y) {
-    const zoom = D.getPageZoom() || 1;
     const rect = menu.getBoundingClientRect();
     const menuWidth = rect.width || 0;
     const menuHeight = rect.height || 0;
@@ -306,8 +305,8 @@ function positionPostDraftsMenu(menu, x, y) {
     if (top < headerBottom) top = y + 18;
     left = Math.max(8, Math.min(left, window.innerWidth - menuWidth - 8));
     top = Math.max(8, Math.min(top, window.innerHeight - menuHeight - 8));
-    menu.style.left = `${left / zoom}px`;
-    menu.style.top = `${top / zoom}px`;
+    menu.style.left = `${left}px`;
+    menu.style.top = `${top}px`;
 }
 
 export function openPostDraftsMenu(container, x, y) {

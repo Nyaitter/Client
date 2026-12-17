@@ -49,24 +49,24 @@ html[data-ui-style="modern"] #left-nav,
 html[data-ui-style="modern"] .post-form,
 html[data-ui-style="modern"] .mobile-sidebar-menu {
     background: var(--nui-glass);
-    -webkit-backdrop-filter: blur(1.4px) saturate(175%);
-    backdrop-filter: blur(1.4px) saturate(175%);
-    border: 1px solid var(--nui-glass-border);
+    -webkit-backdrop-filter: blur(1.12px) saturate(175%);
+    backdrop-filter: blur(1.12px) saturate(175%);
+    border: 0.8px solid var(--nui-glass-border);
     box-shadow:
-        inset 0 1px 0 var(--nui-rim-top),
-        inset 0 -1px 0 var(--nui-rim-bottom),
+        inset 0 0.8px 0 var(--nui-rim-top),
+        inset 0 -0.8px 0 var(--nui-rim-bottom),
         var(--nui-shadow-md);
 }
 
 html[data-ui-style="modern"] .nui-modal,
 html[data-ui-style="modern"] .modal-content {
     background: var(--nui-surface);
-    border: 1px solid var(--nui-glass-border);
+    border: 0.8px solid var(--nui-glass-border);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
     box-shadow:
-        inset 0 1px 0 var(--nui-rim-top),
-        inset 0 -1px 0 var(--nui-rim-bottom),
+        inset 0 0.8px 0 var(--nui-rim-top),
+        inset 0 -0.8px 0 var(--nui-rim-bottom),
         var(--nui-shadow-md);
 }
 
@@ -87,11 +87,11 @@ html[data-ui-style="modern"] #left-nav {
    resample the backdrop every frame and make the pill catch. */
 html[data-ui-style="modern"] .nav-active-indicator {
     background: transparent;
-    border: 1px solid var(--nui-glass-border);
+    border: 0.8px solid var(--nui-glass-border);
     border-radius: var(--nui-radius-pill);
     box-shadow:
-        inset 0 1px 0 var(--nui-rim-top),
-        inset 0 -1px 0 var(--nui-rim-bottom),
+        inset 0 0.8px 0 var(--nui-rim-top),
+        inset 0 -0.8px 0 var(--nui-rim-bottom),
         var(--nui-shadow-md);
     /* 動きは JS が変形で付ける。CSS の変形の遷移が残ると、置き直しの
        たびに 0.45 秒かけて漂って引っかかる。 */
@@ -262,7 +262,7 @@ html[data-ui-style="modern"] .screen.screen-enter-back {
 }
 
 @keyframes modern-screen-peer {
-    from { opacity: 0; transform: scale(0.98) translateY(4px); }
+    from { opacity: 0; transform: scale(0.98) translateY(3.2px); }
     to { opacity: 1; transform: none; }
 }
 
@@ -277,7 +277,7 @@ html[data-ui-style="modern"] .screen.screen-enter-back {
 }
 
 @keyframes modern-screen-back {
-    from { opacity: 0; transform: translateX(-40px); }
+    from { opacity: 0; transform: translateX(-32px); }
     to { opacity: 1; transform: none; }
 }
 
@@ -292,12 +292,12 @@ html[data-ui-style="modern"] .tab-swipe-right {
 }
 
 @keyframes modern-tab-scroll-right {
-    from { transform: translateX(64px); }
+    from { transform: translateX(51.2px); }
     to { transform: none; }
 }
 
 @keyframes modern-tab-scroll-left {
-    from { transform: translateX(-64px); }
+    from { transform: translateX(-51.2px); }
     to { transform: none; }
 }
 
@@ -328,7 +328,7 @@ html[data-ui-style="modern"] .modern-tab-loading-pane {
     display: flex;
     justify-content: center;
     align-items: flex-start;
-    padding-top: 24px;
+    padding-top: 19.2px;
     background: var(--nui-bg);
     pointer-events: none;
 }
@@ -336,13 +336,13 @@ html[data-ui-style="modern"] .modern-tab-loading-pane {
 html[data-ui-style="modern"] .modern-tab-loading-pane[data-side="right"] {
     left: 50%;
     justify-content: flex-start;
-    padding-left: 24px;
+    padding-left: 19.2px;
 }
 
 html[data-ui-style="modern"] .modern-tab-loading-pane[data-side="left"] {
     left: 0;
     justify-content: flex-end;
-    padding-right: 24px;
+    padding-right: 19.2px;
 }
 
 html[data-ui-style="modern"] .modern-tab-loading-pane .spinner {
@@ -357,7 +357,7 @@ html[data-ui-style="modern"] .modern-tab-swipe-peek {
     justify-content: center;
     align-items: flex-start;
     box-sizing: border-box;
-    padding-top: 24px;
+    padding-top: 19.2px;
     background: var(--nui-bg);
     pointer-events: none;
 }
@@ -368,12 +368,12 @@ html[data-ui-style="modern"] .modern-tab-swipe-peek .spinner {
 
 html[data-ui-style="modern"] .modern-tab-swipe-peek[data-side="right"] {
     justify-content: flex-end;
-    padding-right: 24px;
+    padding-right: 19.2px;
 }
 
 html[data-ui-style="modern"] .modern-tab-swipe-peek[data-side="left"] {
     justify-content: flex-start;
-    padding-left: 24px;
+    padding-left: 19.2px;
 }
 
 /* 読み込み済みの一覧を見せるときは、スピナーの面ではなく一覧を、
@@ -406,7 +406,7 @@ html[data-ui-style="modern"] #settings-form.settings-detail-enter {
 }
 
 @keyframes modern-settings-detail {
-    from { opacity: 0; transform: translateY(8px); }
+    from { opacity: 0; transform: translateY(6.4px); }
     to { opacity: 1; transform: translateY(0); }
 }
 
@@ -427,12 +427,12 @@ html[data-ui-style="modern"] #settings-form.settings-detail-enter {
 html[data-ui-style="modern"] .post-form {
     border: none;
     border-radius: var(--nui-radius-lg);
-    margin: 10px;
+    margin: 8px;
     /* Drop shadow under the composer reads as a grey band over the
        timeline, so the composer keeps only its inner rim light. */
     box-shadow:
-        inset 0 1px 0 var(--nui-rim-top),
-        inset 0 -1px 0 var(--nui-rim-bottom);
+        inset 0 0.8px 0 var(--nui-rim-top),
+        inset 0 -0.8px 0 var(--nui-rim-bottom);
 }
 
 html[data-ui-style="modern"] .post-form textarea {
@@ -442,7 +442,7 @@ html[data-ui-style="modern"] .post-form textarea {
 
 html[data-ui-style="modern"] .post-form-sticky-container {
     background: transparent;
-    border-bottom: 1px solid var(--nui-glass-border);
+    border-bottom: 0.8px solid var(--nui-glass-border);
 }
 
 /* ホームのインラインコンポーザーは浮かせない。タイムラインと地続きにする。
@@ -459,7 +459,7 @@ html[data-ui-style="modern"] .post-form-sticky-container .post-form {
 
 html[data-ui-style="modern"] .nui-modal,
 html[data-ui-style="modern"] .modal-content {
-    border-radius: 20px;
+    border-radius: 16px;
 }
 
 /* 投稿モーダルはコンポーザーそのものにする。モーダルの縁と
@@ -485,7 +485,7 @@ html[data-ui-style="modern"] .modal-content .post-form {
 
 html[data-ui-style="modern"] .mobile-sidebar-menu {
     border: none;
-    border-radius: 20px;
+    border-radius: 16px;
 }
 
 /* ドロワーの上下の区切り線もなしにする */
@@ -528,8 +528,8 @@ html[data-ui-style="modern"] .modal-overlay > .modern-blur-spread {
     inset: 0;
     z-index: 0;
     pointer-events: none;
-    -webkit-backdrop-filter: blur(8px) saturate(150%);
-    backdrop-filter: blur(8px) saturate(150%);
+    -webkit-backdrop-filter: blur(6.4px) saturate(150%);
+    backdrop-filter: blur(6.4px) saturate(150%);
     transition: clip-path 0.3s cubic-bezier(0.05, 0.7, 0.1, 1);
 }
 
@@ -591,11 +591,11 @@ html[data-ui-style="modern"] #emoji-picker,
 html[data-ui-style="modern"] .emoji-picker-container,
 html[data-ui-style="modern"] .nyaitter-toast {
     background: color-mix(in srgb, var(--nui-surface) 76%, transparent);
-    -webkit-backdrop-filter: blur(2.5px) saturate(150%);
-    backdrop-filter: blur(2.5px) saturate(150%);
+    -webkit-backdrop-filter: blur(2px) saturate(150%);
+    backdrop-filter: blur(2px) saturate(150%);
     box-shadow:
-        inset 0 1px 0 var(--nui-rim-top),
-        inset 0 -1px 0 var(--nui-rim-bottom),
+        inset 0 0.8px 0 var(--nui-rim-top),
+        inset 0 -0.8px 0 var(--nui-rim-bottom),
         var(--nui-shadow-md);
 }
 
@@ -604,7 +604,7 @@ html[data-ui-style="modern"] .nyaitter-toast {
 @media (prefers-reduced-motion: no-preference) {
     html[data-ui-style="modern"] .post-menu {
         opacity: 0;
-        transform: translateY(-6px) scale(0.94);
+        transform: translateY(-4.8px) scale(0.94);
         transform-origin: top right;
         transition:
             display 0.2s allow-discrete,
@@ -620,7 +620,7 @@ html[data-ui-style="modern"] .nyaitter-toast {
     @starting-style {
         html[data-ui-style="modern"] .post-menu.is-visible {
             opacity: 0;
-            transform: translateY(-6px) scale(0.94);
+            transform: translateY(-4.8px) scale(0.94);
         }
     }
 }
@@ -650,17 +650,17 @@ html[data-ui-style="modern"] #profile-sub-tabs-container,
 html[data-ui-style="modern"] .settings-group-list,
 html[data-ui-style="modern"] .group-ui-page-heading {
     background: var(--nui-glass);
-    -webkit-backdrop-filter: blur(3px) saturate(160%);
-    backdrop-filter: blur(3px) saturate(160%);
-    border-bottom: 1px solid var(--nui-glass-border);
+    -webkit-backdrop-filter: blur(2.4px) saturate(160%);
+    backdrop-filter: blur(2.4px) saturate(160%);
+    border-bottom: 0.8px solid var(--nui-glass-border);
 }
 
 /* The profile header is not a header yet at the top of the profile:
    the name still sits in the card below. Its glass follows the reveal,
    so the banner stays clear until the header has formed. */
 html[data-ui-style="modern"][data-nyaitter-ui="nui"] body[data-active-screen="profile-screen"] #page-header {
-    -webkit-backdrop-filter: blur(calc(var(--profile-header-reveal, 0) * 2px)) saturate(calc(100% + var(--profile-header-reveal, 0) * 50%));
-    backdrop-filter: blur(calc(var(--profile-header-reveal, 0) * 2px)) saturate(calc(100% + var(--profile-header-reveal, 0) * 50%));
+    -webkit-backdrop-filter: blur(calc(var(--profile-header-reveal, 0) * 1.6px)) saturate(calc(100% + var(--profile-header-reveal, 0) * 50%));
+    backdrop-filter: blur(calc(var(--profile-header-reveal, 0) * 1.6px)) saturate(calc(100% + var(--profile-header-reveal, 0) * 50%));
     border-bottom-color: color-mix(in srgb, var(--nui-glass-border) calc(var(--profile-header-reveal, 0) * 100%), transparent);
 }
 
@@ -754,7 +754,7 @@ html[data-ui-style="modern"] .nui-button-secondary:disabled {
 
 /* 副ボタンは、面の色に細い線を引いた普通のボタン。 */
 html[data-ui-style="modern"] .nui-button-secondary {
-    border: 1px solid var(--nui-border);
+    border: 0.8px solid var(--nui-border);
     border-radius: var(--nui-radius);
     background: var(--nui-surface);
     color: var(--nui-text);
@@ -840,8 +840,8 @@ html[data-ui-style="modern"] .nui-list-link:focus-visible,
 html[data-ui-style="modern"] .nui-tab:focus-visible,
 html[data-ui-style="modern"] .nui-nav-item:focus-visible,
 html[data-ui-style="modern"] .nui-toggle-input:focus-visible + .nui-toggle-track {
-    outline: 2px solid color-mix(in srgb, var(--nui-text) 60%, transparent);
-    outline-offset: 2px;
+    outline: 1.6px solid color-mix(in srgb, var(--nui-text) 60%, transparent);
+    outline-offset: 1.6px;
     box-shadow: none;
 }
 
@@ -868,7 +868,7 @@ html[data-ui-style="modern"] .nui-toggle-input:focus-visible + .nui-toggle-track
     /* ドックに隠れる内容があるときだけ、下にドック分の余白を取る。
        内容が短い画面では余白を取らない。 */
     html[data-ui-style="modern"].modern-dock-space #content-area {
-        padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+        padding-bottom: calc(60.8px + env(safe-area-inset-bottom, 0px));
     }
 
     /* ドックの分の余白は #content-area の 76px だけ。下の余白は
@@ -880,13 +880,13 @@ html[data-ui-style="modern"] .nui-toggle-input:focus-visible + .nui-toggle-track
     html[data-ui-style="modern"] #left-nav {
         border-radius: var(--nui-radius-pill);
         top: auto;
-        bottom: calc(8px + env(safe-area-inset-bottom, 0px) + var(--dock-keyboard-inset, 0px));
-        left: 10px;
-        right: 10px;
+        bottom: calc(6.4px + env(safe-area-inset-bottom, 0px) + var(--dock-keyboard-inset, 0px));
+        left: 8px;
+        right: 8px;
         width: auto;
         height: auto;
         margin: 0;
-        padding: 6px;
+        padding: 4.8px;
         /* ドックの上では、ページのスクロールも引っ張り更新も起こさない。
            ジェスチャはすべて JS が受ける。 */
         touch-action: none;
@@ -937,11 +937,10 @@ html[data-ui-style="modern"] .modern-dock-composer {
     display: none;
 }
 
-/* モバイルのモーダルは、画面幅いっぱいに近い幅で開く。zoom 0.8 の
-   ぶんを補正した --app-vw から左右の余白だけを引く。 */
+/* モバイルのモーダルは、画面幅いっぱいに近い幅で開く。 */
 @media (max-width: 544px) {
     html[data-ui-style="modern"] .modal-overlay > .modal-content {
-        width: min(29rem, calc(var(--app-vw, 100vw) - 2.5rem)) !important;
+        width: min(29rem, calc(100vw - 2.5rem)) !important;
         max-width: none !important;
     }
 }
@@ -982,7 +981,7 @@ html[data-ui-style="modern"] .post-attach-pill .attachment-button:active {
     html[data-ui-style="modern"] #emoji-picker,
     html[data-ui-style="modern"] .emoji-picker-container {
         opacity: 0;
-        transform: translateY(-4px) scale(0.96);
+        transform: translateY(-3.2px) scale(0.96);
         transform-origin: top left;
         transition:
             display 0.18s allow-discrete,
@@ -1014,7 +1013,7 @@ html[data-ui-style="modern"] .post-attach-pill .attachment-button:active {
         html[data-ui-style="modern"] #emoji-picker:not(.hidden),
         html[data-ui-style="modern"] .emoji-picker-container:not(.hidden) {
             opacity: 0;
-            transform: translateY(-4px) scale(0.96);
+            transform: translateY(-3.2px) scale(0.96);
         }
     }
 }
@@ -1027,9 +1026,9 @@ html[data-ui-style="modern"] .post-attach-pill .attachment-button:active {
         flex-direction: column;
         align-items: stretch;
         justify-content: flex-start;
-        border-radius: 24px;
-        padding: 4px 10px calc(8px + env(safe-area-inset-bottom, 0px));
-        max-height: calc(var(--app-dvh, 100dvh) - 2rem - var(--dock-keyboard-inset, 0px));
+        border-radius: 19.2px;
+        padding: 3.2px 8px calc(6.4px + env(safe-area-inset-bottom, 0px));
+        max-height: calc(100dvh - 2rem - var(--dock-keyboard-inset, 0px));
         overflow: hidden;
         z-index: 300;
         background: color-mix(in srgb, var(--nui-surface) 96%, transparent);
@@ -1057,8 +1056,8 @@ html[data-ui-style="modern"] .post-attach-pill .attachment-button:active {
         overflow: visible;
     }
 
-    /* エディタを開いている間は、ドックの層を固定しない。zoom とガラスの
-       面が重なった状態で高さを動かすと、端末によって古い描画が別の場所に
+    /* エディタを開いている間は、ドックの層を固定しない。ガラスの面が
+       重なった状態で高さを動かすと、端末によって古い描画が別の場所に
        残ることがある。開閉の途中はガラスも外す（面は不透明なので見えない）。 */
     html[data-ui-style="modern"].modern-dock-composer-open #left-nav,
     html[data-ui-style="modern"].modern-dock-composer-animating #left-nav,
@@ -1084,7 +1083,7 @@ html[data-ui-style="modern"] .post-attach-pill .attachment-button:active {
        少し下へずらして、閉じる向きに合わせる。 */
     html[data-ui-style="modern"].modern-dock-composer-closing .modern-dock-composer {
         opacity: 0;
-        transform: translateY(16px);
+        transform: translateY(12.8px);
         transition:
             opacity 0.12s ease-out,
             transform 0.16s ease-out;
@@ -1108,7 +1107,7 @@ html[data-ui-style="modern"] .post-attach-pill .attachment-button:active {
         align-items: center;
         justify-content: center;
         width: 100%;
-        height: 22px;
+        height: 17.6px;
         margin: 0;
         padding: 0;
         border: none;
@@ -1120,8 +1119,8 @@ html[data-ui-style="modern"] .post-attach-pill .attachment-button:active {
 
     html[data-ui-style="modern"] .modern-dock-composer-grab > span {
         display: block;
-        width: 40px;
-        height: 4px;
+        width: 32px;
+        height: 3.2px;
         border-radius: var(--nui-radius-pill);
         background: color-mix(in srgb, var(--nui-text) 20%, transparent);
     }
@@ -1168,7 +1167,7 @@ html[data-ui-style="modern"] .post-attach-pill .attachment-button:active {
 
     html[data-ui-style="modern"] .modern-dock-composer .markdown-textarea-editor {
         flex: 1 1 auto;
-        min-height: 60px;
+        min-height: 48px;
         max-height: 34dvh;
         overflow-y: auto;
         overscroll-behavior: contain;

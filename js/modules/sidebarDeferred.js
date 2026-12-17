@@ -118,7 +118,7 @@ export async function loadRightSidebar() {
     recHTML += recommendedUsers
         .map((user) => `<div class="widget-item recommend-user">
                 <a href="#profile/${user.id}" class="profile-link" style="text-decoration:none; color:inherit; display:flex; align-items:center; gap:0.5rem;">
-                    <img ${rankAvatarAttributes(user)} src="${getUserIconUrl(user)}" class="user-icon" style="width:40px;height:40px;" alt="${escapeHTML(user.name)}'s icon">
+                    <img ${rankAvatarAttributes(user)} src="${getUserIconUrl(user)}" class="user-icon" style="width:32px;height:32px;" alt="${escapeHTML(user.name)}'s icon">
                     <div>
                         <span>${getEmoji(escapeHTML(user.name))}</span>
                         <small style="color:var(--secondary-text-color); display:block;">${escapeHTML(getUserDisplayId(user))}</small>

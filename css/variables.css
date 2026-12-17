@@ -4,7 +4,7 @@
 
 :root {
     /* ヘッダーの高さ基準値 */
-    --page-header-height: 62px;
+    --page-header-height: 49.6px;
 
     /* 共通色設定 */
     --primary-color: #ff9900;
@@ -74,13 +74,13 @@
     --nui-muted: var(--secondary-text-color);
     --nui-danger: var(--like-color);
     --nui-danger-bg: var(--danger-color);
-    --nui-radius-sm: 8px;
-    --nui-radius: 12px;
-    --nui-radius-lg: 16px;
+    --nui-radius-sm: 6.4px;
+    --nui-radius: 9.6px;
+    --nui-radius-lg: 12.8px;
     --nui-radius-pill: 9999px;
-    --nui-shadow: 0 1px 2px rgb(15 20 25 / 5%);
-    --nui-shadow-md: 0 8px 24px rgb(15 20 25 / 10%);
-    --nui-focus-ring: 2px;
+    --nui-shadow: 0 0.8px 1.6px rgb(15 20 25 / 5%);
+    --nui-shadow-md: 0 6.4px 19.2px rgb(15 20 25 / 10%);
+    --nui-focus-ring: 1.6px;
     --nui-font:
         'Noto Sans JP',
         -apple-system,
@@ -90,6 +90,17 @@
         Helvetica,
         Arial,
         sans-serif;
+}
+
+/* NyaitterUI に付いてくる CSS は px 指定の寸法を持っている。トークンで
+   差し替えられないものだけ、こちらの寸法に合わせる。 */
+.nui-avatar {
+    width: 33.6px;
+    height: 33.6px;
+}
+
+.nui-split {
+    grid-template-columns: minmax(116px, 152px) minmax(0, 1fr);
 }
 
 /* ライトモード変数指定 */

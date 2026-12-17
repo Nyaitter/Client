@@ -486,7 +486,7 @@ export async function loadPostsWithPagination(container, type, options = {}) {
                 void loadMore();
             }
         },
-        { rootMargin: '300px' },
+        { rootMargin: '240px' },
     );
     localPostLoadObserver.observe(trigger);
 

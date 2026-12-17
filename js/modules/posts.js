@@ -94,7 +94,7 @@ function animateActionCountChange(span) {
     // 中央寄せの translateY(-50%) を保ったまま動かす。
     const animation = span.animate(
         [
-            { opacity: 0.25, transform: 'translateY(calc(-50% + 4px))' },
+            { opacity: 0.25, transform: 'translateY(calc(-50% + 3.2px))' },
             { opacity: 1, transform: 'translateY(-50%)' },
         ],
         { duration: 250, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' },
@@ -1184,7 +1184,7 @@ function watchPostSize(postEl) {
                     if (entry.isIntersecting) retryPostSize(entry.target, true);
                 }
             },
-            { rootMargin: '600px 0px' },
+            { rootMargin: '480px 0px' },
         );
     }
     postSizeObserver.observe(postEl);

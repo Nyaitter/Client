@@ -22,15 +22,13 @@ const overlayState = new WeakMap();
 const overlayOrigin = new WeakMap();
 const flipState = new WeakMap();
 
-// circle() はオーバーレイの内側の座標で渡す。html の zoom の分だけ
-// getBoundingClientRect の値が大きくなるので、その倍率で割って戻す。
+// circle() はオーバーレイの内側の座標で渡す。
 function blurCircle(overlay, origin) {
-    const scale = getAppScale();
     const box = overlay.getBoundingClientRect();
-    const width = box.width / scale;
-    const height = box.height / scale;
-    const cx = (origin.left + origin.width / 2 - box.left) / scale;
-    const cy = (origin.top + origin.height / 2 - box.top) / scale;
+    const width = box.width;
+    const height = box.height;
+    const cx = origin.left + origin.width / 2 - box.left;
+    const cy = origin.top + origin.height / 2 - box.top;
     const radius =
         Math.hypot(Math.max(cx, width - cx), Math.max(cy, height - cy)) + 1;
     return { cx, cy, radius };
@@ -104,14 +102,6 @@ function removeAllBlurLayers() {
     }
 }
 
-function getAppScale() {
-    if (typeof document === 'undefined') return 1;
-    const scale = Number.parseFloat(
-        getComputedStyle(document.documentElement).getPropertyValue('--app-scale'),
-    );
-    return Number.isFinite(scale) && scale > 0 ? scale : 1;
-}
-
 function prefersReducedMotion() {
     return (
         typeof window !== 'undefined' &&
@@ -182,9 +172,8 @@ function isAnimatedOverlay(overlay) {
 }
 
 function flipRects(origin, target) {
-    const scale = getAppScale();
-    const dx = (origin.left + origin.width / 2 - (target.left + target.width / 2)) / scale;
-    const dy = (origin.top + origin.height / 2 - (target.top + target.height / 2)) / scale;
+    const dx = origin.left + origin.width / 2 - (target.left + target.width / 2);
+    const dy = origin.top + origin.height / 2 - (target.top + target.height / 2);
     const sx = Math.min(1, Math.max(0.05, origin.width / target.width));
     const sy = Math.min(1, Math.max(0.05, origin.height / target.height));
     return { dx, dy, sx, sy };

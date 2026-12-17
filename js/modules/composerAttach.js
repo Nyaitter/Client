@@ -242,9 +242,8 @@ export function setupAttachTrayDrag(containerEl, { getEditor, resolveDragItem, c
     }
     function positionGhost(x, y) {
         if (!watch?.ghost) return;
-        const zoom = D.getPageZoom();
-        watch.ghost.style.left = `${x / zoom}px`;
-        watch.ghost.style.top = `${y / zoom}px`;
+        watch.ghost.style.left = `${x}px`;
+        watch.ghost.style.top = `${y}px`;
     }
     function activateWatch() {
         if (!watch) return;
@@ -254,7 +253,7 @@ export function setupAttachTrayDrag(containerEl, { getEditor, resolveDragItem, c
         const ghost = watch.itemEl.cloneNode(true);
         ghost.classList.add('attach-drag-ghost');
         const rect = watch.itemEl.getBoundingClientRect();
-        ghost.style.width = `${rect.width / D.getPageZoom()}px`;
+        ghost.style.width = `${rect.width}px`;
         document.body.appendChild(ghost);
         watch.ghost = ghost;
         positionGhost(watch.startX, watch.startY);

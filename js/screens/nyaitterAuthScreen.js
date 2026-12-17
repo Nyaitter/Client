@@ -96,7 +96,7 @@ export async function showNyaitterAuthScreen(showScreenFn) {
                                 <h3 class="nyauth-app-title">${escapeHTML(authReq.name)}</h3>
                             </div>
                         </div>
-                        <div class="nyauth-login-notice" style="margin: 1.5rem 0; padding: 1rem; background: color-mix(in srgb, var(--primary-color) 10%, transparent); border-radius: 8px;">
+                        <div class="nyauth-login-notice" style="margin: 1.5rem 0; padding: 1rem; background: color-mix(in srgb, var(--primary-color) 10%, transparent); border-radius: 6.4px;">
                             <p style="margin: 0 0 0.75rem 0;">${t('nyauth.login_to_connect')}</p>
                             <button type="button" id="nyauth-login-btn" class="settings-primary-button nui-button" style="width: 100%;">${t('nyauth.login_button')}</button>
                         </div>

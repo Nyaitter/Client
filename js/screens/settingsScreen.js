@@ -154,11 +154,11 @@ async function requestTurnstileTokenModal() {
         modal.setAttribute('role', 'dialog');
         modal.setAttribute('aria-modal', 'true');
         modal.innerHTML = `
-            <div class="modal-content nui-modal" style="max-width: 360px; width: min(360px, calc(100% - 2rem)); padding: 1.5rem; text-align: center;">
+            <div class="modal-content nui-modal" style="max-width: 288px; width: min(288px, calc(100% - 2rem)); padding: 1.5rem; text-align: center;">
                 <button type="button" class="modal-close-btn" aria-label="${t('common.close')}">×</button>
                 <h3 style="margin-top: 0; margin-bottom: 0.5rem; font-size: 1.1rem;">${t('settings.security.check_title')}</h3>
                 <p class="settings-help-text nui-help-text" style="margin-bottom: 1.25rem;">${t('settings.security.complete_auth')}</p>
-                <div id="settings-turnstile-container" style="display: flex; justify-content: center; min-height: 65px;"></div>
+                <div id="settings-turnstile-container" style="display: flex; justify-content: center; min-height: 52px;"></div>
             </div>
         `;
         document.body.appendChild(modal);
@@ -887,11 +887,11 @@ export async function showSettingsScreen(
                 </section>
             </div>
             <div id="edit-app-scopes-modal" class="modal-overlay nui-modal-backdrop hidden" role="dialog" aria-modal="true">
-                <section class="modal-content nui-modal" data-nui="modal" style="max-width: 520px; width: min(480px, calc(100% - 2rem));">
+                <section class="modal-content nui-modal" data-nui="modal" style="max-width: 416px; width: min(384px, calc(100% - 2rem));">
                     <button type="button" class="modal-close-btn">×</button>
                     <h3 id="edit-app-scopes-title" class="nui-modal-title">${t('settings.apps.change_permissions')}</h3>
                     <p class="settings-help-text nui-help-text">${t('settings.apps.select_permissions')}</p>
-                    <div id="edit-app-scopes-container" style="margin: 1.25rem 0; max-height: 340px; overflow-y: auto;"></div>
+                    <div id="edit-app-scopes-container" style="margin: 1.25rem 0; max-height: 272px; overflow-y: auto;"></div>
                     <div class="nui-actions" style="margin-top: 1.25rem; display: flex; gap: 0.5rem; justify-content: flex-end;">
                         <button type="button" id="edit-app-scopes-cancel-btn" class="login-secondary-button nui-button-secondary">${t('common.cancel')}</button>
                         <button type="button" id="edit-app-scopes-save-btn" class="settings-primary-button nui-button">${t('common.save')}</button>
@@ -1841,10 +1841,10 @@ export async function showSettingsScreen(
                 const img = document.createElement('img');
                 img.src = escapeHTML(getSafeHttpUrl(app.app_icon_url));
                 img.alt = app.app_name;
-                img.style.cssText = 'width: 44px; height: 44px; border-radius: 10px; object-fit: cover;';
+                img.style.cssText = 'width: 35.2px; height: 35.2px; border-radius: 8px; object-fit: cover;';
                 iconDiv.appendChild(img);
             } else {
-                iconDiv.innerHTML = `<div style="width: 44px; height: 44px; border-radius: 10px; background: color-mix(in srgb, var(--primary-color) 15%, transparent); display: flex; align-items: center; justify-content: center; font-size: 1.4rem;">📱</div>`;
+                iconDiv.innerHTML = `<div style="width: 35.2px; height: 35.2px; border-radius: 8px; background: color-mix(in srgb, var(--primary-color) 15%, transparent); display: flex; align-items: center; justify-content: center; font-size: 1.4rem;">📱</div>`;
             }
 
             const details = document.createElement('div');
