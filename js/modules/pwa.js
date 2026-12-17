@@ -93,7 +93,17 @@ export function setPushSettingsUi({
     }
 }
 
+// WebKit ではタップから直接 subscribe するため、表示中の操作に必要な情報を先に揃える。
+const pushActions = new WeakMap();
+
 export async function loadPushSettingsState() {
+    const button = document.getElementById('push-notification-action');
+    if (!button || pushActions.get(button)?.pending) return null;
+    const action = { userId: getCurrentUser()?.id };
+    pushActions.set(button, action);
+    const isCurrent = () => pushActions.get(button) === action
+        && button.isConnected && action.userId === getCurrentUser()?.id;
+
     if (!supportsWebPush()) {
         setPushSettingsUi({
             status: t('pwa.push_unsupported'),
@@ -113,11 +123,17 @@ export async function loadPushSettingsState() {
                 (error) => ({ data: null, error }),
             ),
         ]);
+        if (!isCurrent()) return null;
         if (!registration) {
             setPushSettingsUi({
                 status: t('pwa.sw_failed'),
                 actionLabel: t('pwa.action_unavailable'),
             });
+            return null;
+        }
+        if (typeof registration.pushManager?.getSubscription !== 'function'
+            || typeof registration.pushManager?.subscribe !== 'function') {
+            setPushSettingsUi({ status: t('pwa.push_unsupported') });
             return null;
         }
         if (
@@ -133,20 +149,18 @@ export async function loadPushSettingsState() {
         }
 
         const subscription = await registration.pushManager.getSubscription();
+        if (!isCurrent()) return null;
         const permission = Notification.permission;
+        const state = { registration, config: configResult.data, subscription, permission };
         if (permission === 'denied') {
             setPushSettingsUi({
                 status: t('pwa.permission_denied'),
                 actionLabel: t('pwa.action_denied'),
             });
-            return {
-                registration,
-                config: configResult.data,
-                subscription,
-                permission,
-            };
+            return state;
         }
 
+        action.state = state;
         setPushSettingsUi({
             status: subscription
                 ? t('pwa.subscribed')
@@ -156,17 +170,13 @@ export async function loadPushSettingsState() {
                 : t('pwa.action_subscribe'),
             actionDisabled: false,
         });
-        return {
-            registration,
-            config: configResult.data,
-            subscription,
-            permission,
-        };
+        return state;
     } catch (error) {
+        if (!isCurrent()) return null;
         console.error('Failed to load push notification state:', error);
         setPushSettingsUi({
             status: t('pwa.settings_fetch_failed'),
-            actionLabel: t('pwa.action_retry'),
+            actionLabel: t('common.reload'),
             actionDisabled: false,
         });
         return null;
@@ -175,53 +185,58 @@ export async function loadPushSettingsState() {
 
 export async function togglePushSubscription() {
     const button = document.getElementById('push-notification-action');
-    if (button) button.disabled = true;
+    if (!button || button.disabled) return;
+    button.disabled = true;
+    const action = pushActions.get(button);
+    const state = action?.state;
+    if (!state || action.userId !== getCurrentUser()?.id
+        || !supportsWebPush() || Notification.permission === 'denied') {
+        await loadPushSettingsState();
+        return;
+    }
 
+    action.pending = true;
     try {
-        const state = await loadPushSettingsState();
-        if (!state) return;
-
         if (state.subscription) {
             const endpoint = state.subscription.endpoint;
             const unsubscribed = await state.subscription.unsubscribe();
-            if (!unsubscribed) {
-                throw new Error(t('pwa.unsubscribe_failed'));
+            if (!unsubscribed) throw new Error(t('pwa.unsubscribe_failed'));
+            if (action.userId === getCurrentUser()?.id) {
+                await globalThis.NyaitterClientInstance.push.unsubscribe(endpoint);
             }
-            await globalThis.NyaitterClientInstance.push.unsubscribe(endpoint);
-            await loadPushSettingsState();
-            return;
+        } else {
+            const subscription = await state.registration.pushManager.subscribe({
+                userVisibleOnly: true,
+                applicationServerKey: base64UrlToUint8Array(state.config.vapid_public_key),
+            });
+            if (action.userId !== getCurrentUser()?.id) {
+                await subscription.unsubscribe();
+            } else {
+                try {
+                    await globalThis.NyaitterClientInstance.push.subscribe({ subscription });
+                } catch (error) {
+                    await subscription.unsubscribe();
+                    throw error;
+                }
+            }
         }
-
-        const permission =
-            Notification.permission === 'default'
-                ? await Notification.requestPermission()
-                : Notification.permission;
-        if (permission !== 'granted') {
-            await loadPushSettingsState();
-            return;
-        }
-
-        const subscription = await state.registration.pushManager.subscribe({
-            userVisibleOnly: true,
-            applicationServerKey: base64UrlToUint8Array(
-                state.config.vapid_public_key,
-            ),
-        });
-        try {
-            await globalThis.NyaitterClientInstance.push.subscribe({ subscription });
-        } catch (error) {
-            await subscription.unsubscribe();
-            throw error;
-        }
-        await loadPushSettingsState();
     } catch (error) {
-        console.error('Failed to toggle push notifications:', error);
-        setPushSettingsUi({
-            status: t('pwa.update_failed'),
-            actionLabel: t('pwa.action_retry'),
-            actionDisabled: false,
-        });
+        const permissionDismissed = !state.subscription && error?.name === 'NotAllowedError'
+            && Notification.permission !== 'granted';
+        if (!permissionDismissed && button.isConnected) {
+            console.error('Failed to toggle push notifications:', error);
+            pushActions.delete(button);
+            setPushSettingsUi({
+                status: t('pwa.update_failed'),
+                actionLabel: t('common.reload'),
+                actionDisabled: false,
+            });
+            return;
+        }
+    } finally {
+        action.pending = false;
     }
+    if (button.isConnected) await loadPushSettingsState();
 }
 
 export function getPendingPushNotificationOpen() {
