@@ -413,9 +413,11 @@ export function createNotificationElement(notification) {
     appendNotificationDisplay(content, notification);
 
     const deleteButton = document.createElement('button');
+    deleteButton.type = 'button';
     deleteButton.className = 'notification-delete-btn nui-button-danger';
     deleteButton.textContent = '×';
     deleteButton.title = t('notifview.delete_title');
+    deleteButton.setAttribute('aria-label', deleteButton.title);
     main.append(avatar, content, deleteButton);
     notice.append(readBg, deleteBg, main);
     bindNotificationSwipe(notice, main);
@@ -425,74 +427,82 @@ export function createNotificationElement(notification) {
 const NOTIFICATION_SWIPE_THRESHOLD = 72;
 
 function bindNotificationSwipe(notice, main) {
-    let startX = 0;
-    let startY = 0;
-    let dx = 0;
-    let dragging = false;
-    let horizontal = false;
-    let swiped = false;
+    let gesture = null;
+    let ignoreClickUntil = 0;
+    let settleTimer;
 
-    main.addEventListener('pointerdown', (event) => {
-        if (event.button !== undefined && event.button !== 0) return;
-        if (event.target.closest('.notification-delete-btn')) return;
-        dragging = true;
-        horizontal = false;
-        dx = 0;
-        startX = event.clientX;
-        startY = event.clientY;
-    });
-
-    main.addEventListener('pointermove', (event) => {
-        if (!dragging) return;
-        const moveX = event.clientX - startX;
-        const moveY = event.clientY - startY;
-        if (!horizontal) {
-            if (Math.abs(moveX) < 8 && Math.abs(moveY) < 8) return;
-            if (Math.abs(moveX) <= Math.abs(moveY)) {
-                // 縦方向の移動が勝ったらスワイプをやめてスクロールに任せる
-                dragging = false;
-                return;
-            }
-            horizontal = true;
-            main.setPointerCapture?.(event.pointerId);
-            notice.classList.add('notification-swiping');
-        }
-        dx = moveX;
-        main.style.transform = `translateX(${dx}px)`;
-        notice.classList.toggle('notification-swipe-right', dx > 0);
-        notice.classList.toggle('notification-swipe-left', dx < 0);
-    });
-
-    const finish = () => {
-        if (!dragging) return;
-        dragging = false;
-        if (!horizontal) return;
-        horizontal = false;
-        swiped = true;
-        setTimeout(() => { swiped = false; }, 350);
-        notice.classList.remove(
-            'notification-swiping',
-            'notification-swipe-right',
-            'notification-swipe-left',
-        );
+    function endGesture(pointerId, release = null) {
+        if (!gesture || pointerId !== gesture.id) return;
+        const { axis, x, y } = gesture;
+        gesture = null;
+        if (!axis) return;
+        ignoreClickUntil = performance.now() + 350;
+        if (axis !== 'horizontal') return;
+        notice.classList.remove('notification-swiping', 'notification-swipe-right', 'notification-swipe-left');
         main.classList.add('notification-item-settling');
         main.style.transform = '';
-        setTimeout(() => main.classList.remove('notification-item-settling'), 250);
+        settleTimer = setTimeout(() => main.classList.remove('notification-item-settling'), 250);
+        if (!release || !main.isConnected) return;
+        const dx = release.clientX - x;
+        const dy = release.clientY - y;
+        if (Math.abs(dx) <= Math.abs(dy)) return;
         const notificationId = notice.dataset.notificationId;
         if (dx >= NOTIFICATION_SWIPE_THRESHOLD) {
             void markNotificationItemAsRead(notificationId, notice);
         } else if (dx <= -NOTIFICATION_SWIPE_THRESHOLD) {
             void deleteNotificationItem(notificationId, notice);
         }
-        dx = 0;
-    };
-    main.addEventListener('pointerup', finish);
-    main.addEventListener('pointercancel', finish);
+    }
 
-    // スワイプ直後のクリックで詳細へ遷移しないようにする
+    main.addEventListener('pointerdown', (event) => {
+        if (!event.isPrimary) {
+            if (event.pointerType === 'touch' && gesture?.type === 'touch') {
+                endGesture(gesture.id);
+            }
+            return;
+        }
+        if (event.button !== 0 || (gesture && gesture.id !== event.pointerId)) return;
+        endGesture(event.pointerId);
+        ignoreClickUntil = 0;
+        if (event.target.closest('button, a[href], input, select, textarea, [role="button"]')) return;
+        clearTimeout(settleTimer);
+        main.classList.remove('notification-item-settling');
+        gesture = { id: event.pointerId, type: event.pointerType, x: event.clientX, y: event.clientY, axis: null };
+    });
+
+    main.addEventListener('pointermove', (event) => {
+        if (!gesture || event.pointerId !== gesture.id) return;
+        const dx = event.clientX - gesture.x;
+        const dy = event.clientY - gesture.y;
+        if (!gesture.axis) {
+            if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+            gesture.axis = Math.abs(dx) > Math.abs(dy) ? 'horizontal' : 'vertical';
+            if (gesture.axis === 'horizontal') {
+                try {
+                    main.setPointerCapture?.(event.pointerId);
+                } catch (_) {}
+                notice.classList.add('notification-swiping');
+            }
+        }
+        if (gesture.axis !== 'horizontal') return;
+        main.style.transform = `translateX(${dx}px)`;
+        notice.classList.toggle('notification-swipe-right', dx > 0);
+        notice.classList.toggle('notification-swipe-left', dx < 0);
+    });
+
+    main.addEventListener('pointerup', (event) => {
+        endGesture(event.pointerId, event.button === 0 ? event : null);
+    });
+    main.addEventListener('pointercancel', (event) => endGesture(event.pointerId));
+    main.addEventListener('lostpointercapture', (event) => endGesture(event.pointerId));
+    main.addEventListener('pointerleave', (event) => {
+        if (!main.hasPointerCapture?.(event.pointerId)) endGesture(event.pointerId);
+    });
+
+    // スワイプ直後のポインタークリックだけを抑え、キーボード操作は通す。
     main.addEventListener('click', (event) => {
-        if (!swiped) return;
-        swiped = false;
+        if (event.detail === 0 || performance.now() > ignoreClickUntil) return;
+        ignoreClickUntil = 0;
         event.stopPropagation();
         event.preventDefault();
     }, true);
