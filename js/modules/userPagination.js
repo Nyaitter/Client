@@ -1,9 +1,6 @@
 import { t } from './i18n.js';
 import {
     getCurrentUser,
-    getIsLoadingMore,
-    setIsLoadingMore,
-    getCurrentPagination,
     setCurrentPagination,
 } from '../state.js';
 import {
@@ -14,7 +11,6 @@ import {
 } from './cache.js';
 import { handleFollowToggle } from './posts.js';
 import { getSavedScrollTargetY } from './scroll.js';
-import { createViewportObserver } from '../utils/viewport.js';
 import { isDataSaverEnabled } from './theme.js';
 import { getEmoji } from './format.js';
 import { rankAvatarAttributes } from './rankAvatarIntegration.js';
@@ -27,97 +23,26 @@ import {
 import { getGroupBadgesHtml } from '../utils/deferredHelpers.js';
 import {
     bindPaginationOptionsToRoute,
-    isActivePaginationLoader,
+    createPaginationControls,
     isPrivateSectionError,
     privateSectionNoticeHtml,
 } from './pagination.js';
 
-async function fetchUserPageData(type, options, pageNumber, pageSize) {
+async function fetchUserPageData(type, options, pageNumber, pageSize, cursor) {
     const from = pageNumber * pageSize;
-    const to = from + pageSize - 1 + (type === 'search' ? 1 : 0);
+    const api = globalThis.NyaitterClientInstance.users;
+    if (type === 'follows' && !options.userId) {
+        const ids = (options.ids || []).slice(from, from + pageSize);
+        if (!ids.length) return { users: [], hasMore: false };
+        const data = await api.getBatch(ids, { signal: options.signal });
+        const users = Array.isArray(data?.users) ? data.users : [];
+        for (const user of users) {
+            if (user && Number.isInteger(Number(user.id))) cacheUser(user);
+        }
+        return { users, hasMore: from + pageSize < options.ids.length };
+    }
 
-    let users = [];
-    let error = null;
-    let hasMoreForPage = true;
-
-    if (type === 'follows') {
-        if (options.userId) {
-            let result = null;
-            try {
-                result = await globalThis.NyaitterClientInstance.users.getFollowing(
-                    options.userId,
-                    {
-                        limit: pageSize,
-                        offset: options.nextCursor ? 0 : from,
-                        cursor: options.nextCursor || null,
-                    },
-                    { signal: options.signal },
-                );
-            } catch (e) {
-                error = e;
-            }
-            users = Array.isArray(result?.following)
-                ? result.following
-                : [];
-            options.nextCursor = result?.next_cursor || null;
-            hasMoreForPage = result?.has_more ?? users.length >= pageSize;
-        } else {
-            const idsToFetch = (options.ids || []).slice(from, to + 1);
-            if (idsToFetch.length > 0) {
-                try {
-                    const data = await globalThis.NyaitterClientInstance.users.getBatch(idsToFetch, { signal: options.signal });
-                    const fetched = Array.isArray(data?.users) ? data.users : [];
-                    for (const u of fetched) {
-                        if (u && Number.isInteger(Number(u.id))) cacheUser(u);
-                    }
-                    users = fetched;
-                } catch (e) {
-                    error = e;
-                    users = null;
-                }
-            }
-        }
-    } else if (type === 'followers') {
-        let result = null;
-        try {
-            result = await globalThis.NyaitterClientInstance.users.getFollowers(
-                options.userId,
-                {
-                    limit: pageSize,
-                    offset: options.nextCursor ? 0 : from,
-                    cursor: options.nextCursor || null,
-                },
-                { signal: options.signal },
-            );
-        } catch (e) {
-            error = e;
-        }
-        users = Array.isArray(result?.followers)
-            ? result.followers
-            : [];
-        options.nextCursor = result?.next_cursor || null;
-        hasMoreForPage = result?.has_more ?? users.length >= pageSize;
-    } else if (type === 'friends') {
-        let result = null;
-        try {
-            result = await globalThis.NyaitterClientInstance.users.getFriends(
-                options.userId,
-                {
-                    limit: pageSize,
-                    offset: options.nextCursor ? 0 : from,
-                    cursor: options.nextCursor || null,
-                },
-                { signal: options.signal },
-            );
-        } catch (e) {
-            error = e;
-        }
-        users = Array.isArray(result?.friends)
-            ? result.friends
-            : [];
-        options.nextCursor = result?.next_cursor || null;
-        hasMoreForPage = result?.has_more ?? users.length >= pageSize;
-    } else if (type === 'search') {
+    if (type === 'search') {
         const filterText = String(options.filters || '');
         const entries = filterText.split(',').map((entry) => entry.trim());
         const nameFilter = entries.find((entry) => entry.startsWith('name.ilike.'));
@@ -127,28 +52,30 @@ async function fetchUserPageData(type, options, pageNumber, pageSize) {
             : idFilter
               ? `#${idFilter.replace('id.eq.', '')}`
               : '';
-        let result = null;
-        try {
-            result = await globalThis.NyaitterClientInstance.users.search({
-                query: searchQuery,
-                limit: to - from + 1,
-                offset: from,
-            });
-        } catch (e) {
-            error = e;
-        }
-        users = Array.isArray(result?.users) ? result.users : [];
-        hasMoreForPage = users.length > pageSize;
-        users = users.slice(0, pageSize);
-        if (typeof options.sortResults === 'function') {
-            users.sort(options.sortResults);
-        }
+        const result = await api.search({
+            query: searchQuery,
+            limit: pageSize + 1,
+            offset: from,
+        });
+        const rows = Array.isArray(result?.users) ? result.users : [];
+        const users = rows.slice(0, pageSize);
+        if (typeof options.sortResults === 'function') users.sort(options.sortResults);
+        return { users, hasMore: rows.length > pageSize };
     }
-    if (type !== 'search') {
-        hasMoreForPage = users.length >= pageSize;
-    }
-    if (error) throw error;
-    return { users, hasMore: hasMoreForPage };
+
+    const params = { limit: pageSize, offset: cursor ? 0 : from, cursor };
+    const request = { signal: options.signal };
+    let result;
+    if (type === 'follows') result = await api.getFollowing(options.userId, params, request);
+    else if (type === 'followers') result = await api.getFollowers(options.userId, params, request);
+    else if (type === 'friends') result = await api.getFriends(options.userId, params, request);
+    const rows = result?.[type === 'follows' ? 'following' : type];
+    const users = Array.isArray(rows) ? rows : [];
+    return {
+        users,
+        hasMore: result?.has_more ?? users.length >= pageSize,
+        nextCursor: result?.next_cursor || null,
+    };
 }
 
 export function renderUserCard(u) {
@@ -223,173 +150,105 @@ export function renderUserCard(u) {
 
 export async function loadUsersWithPagination(container, type, options = {}) {
     options = bindPaginationOptionsToRoute(options);
+    if (!container.isConnected || !options.isCurrent()) return;
     const userPageCache = options.pageCache || { pages: new Map() };
     const preloadPromises = new Map();
     const requestedPageSize = Number(options.pageSize) || 20;
     const pageSize = isDataSaverEnabled()
         ? Math.min(requestedPageSize, 10)
         : requestedPageSize;
-    setCurrentPagination({ page: 0, hasMore: true, type, options });
-
-    let trigger = container.querySelector('.load-more-trigger');
-    if (trigger) trigger.remove();
-
-    trigger = document.createElement('div');
-    trigger.className = 'load-more-trigger';
-    container.appendChild(trigger);
+    const pagination = setCurrentPagination({ page: 0, hasMore: true, type, options });
+    const { trigger, isActive, loadMore, showLoadError, disconnect } =
+        createPaginationControls(container, pagination, loadPage);
+    let nextCursor = null;
 
     const triggerPreloadNext = (nextPage) => {
-        if (!getCurrentPagination().hasMore) return;
         if (userPageCache.pages.has(nextPage) || preloadPromises.has(nextPage)) return;
-
-        const promise = fetchUserPageData(type, options, nextPage, pageSize)
+        const promise = fetchUserPageData(type, options, nextPage, pageSize, nextCursor)
             .then((result) => {
-                if (result) {
-                    savePostPageCache(userPageCache, nextPage, result);
-                }
+                if (isActive()) savePostPageCache(userPageCache, nextPage, result);
                 return result;
             })
             .catch(() => null)
             .finally(() => {
                 preloadPromises.delete(nextPage);
             });
-
         preloadPromises.set(nextPage, promise);
     };
 
-    const checkAndTriggerNextIfVisible = () => {
-        if (!getCurrentPagination().hasMore || getIsLoadingMore()) return;
-        const currentTrigger = container.querySelector('.load-more-trigger');
-        if (!isActivePaginationLoader(container, currentTrigger, options)) return;
-        const rect = currentTrigger.getBoundingClientRect();
-        const vh = window.innerHeight || document.documentElement.clientHeight || 0;
-        if (rect.top <= vh + 300 && rect.bottom >= -300) {
-            void loadMore();
+    async function loadPage(cachedOnly) {
+        const pageNumber = pagination.page;
+        let result = userPageCache.pages.get(pageNumber);
+        if (!result && preloadPromises.has(pageNumber)) {
+            result = await preloadPromises.get(pageNumber);
+            if (!isActive()) return false;
         }
-    };
-
-    const loadMore = async ({ cachedOnly = false } = {}) => {
-        if (
-            !isActivePaginationLoader(container, trigger, options) ||
-            getIsLoadingMore() ||
-            !getCurrentPagination().hasMore
-        )
-            return false;
-        setIsLoadingMore(true);
-        trigger.innerHTML = '<div class="spinner"></div>';
-
-        let users = [];
-        let error = null;
-        let hasMoreForPage = true;
-        const pageNumber = getCurrentPagination().page;
-        let cachedPage = userPageCache?.pages.get(pageNumber);
-        if (!cachedPage && preloadPromises.has(pageNumber)) {
-            cachedPage = await preloadPromises.get(pageNumber);
-        }
-
-        try {
-            if (cachedPage) {
-                users = Array.isArray(cachedPage.users) ? cachedPage.users : [];
-                hasMoreForPage = Boolean(cachedPage.hasMore);
-            } else {
-                if (cachedOnly) {
-                    if (isActivePaginationLoader(container, trigger, options)) {
-                        trigger.innerHTML = '';
-                    }
-                    return false;
-                }
-                try {
-                    const result = await fetchUserPageData(type, options, pageNumber, pageSize);
-                    users = result.users;
-                    hasMoreForPage = result.hasMore;
-                    if (userPageCache) {
-                        savePostPageCache(userPageCache, pageNumber, {
-                            users,
-                            hasMore: hasMoreForPage,
-                        });
-                    }
-                } catch (err) {
-                    error = err;
-                }
-            }
-
-            if (!isActivePaginationLoader(container, trigger, options)) return false;
-
-            if (error) {
+        if (!result) {
+            if (cachedOnly) return false;
+            try {
+                result = await fetchUserPageData(type, options, pageNumber, pageSize, nextCursor);
+            } catch (error) {
+                if (!isActive()) return false;
                 const userPrivateMessageKeys = {
                     follows: 'profile.following_private',
                     followers: 'profile.followers_private',
                     friends: 'profile.friends_private',
                 };
                 if (isPrivateSectionError(error) && userPrivateMessageKeys[type]) {
-                    getCurrentPagination().hasMore = false;
-                    userObserver.disconnect();
+                    pagination.hasMore = false;
                     container.innerHTML = privateSectionNoticeHtml(userPrivateMessageKeys[type]);
                 } else {
                     console.error(`${type}のユーザー読み込みに失敗:`, error);
-                    trigger.innerHTML = t('profile.load_failed_short');
+                    showLoadError(error, 'profile.load_failed_short');
                 }
-            } else {
-                if (users && users.length > 0) {
-                    users.forEach((u) => container.insertBefore(renderUserCard(u), trigger));
-                    getCurrentPagination().page++;
-                    if (!hasMoreForPage) {
-                        getCurrentPagination().hasMore = false;
-                    } else if (isActivePaginationLoader(container, trigger, options)) {
-                        triggerPreloadNext(getCurrentPagination().page);
-                    }
-                } else {
-                    getCurrentPagination().hasMore = false;
-                }
-
-                if (!getCurrentPagination().hasMore) {
-                    const emptyMessages = {
-                        follows: t('pagination.empty_follows'),
-                        followers: t('pagination.empty_followers'),
-                        friends: t('pagination.empty_friends'),
-                        search: t('pagination.empty_user_search'),
-                    };
-                    trigger.innerHTML =
-                        container.querySelectorAll('.profile-card').length === 0
-                            ? emptyMessages[type] || ''
-                            : t('pagination.all_users_loaded');
-                } else {
-                    trigger.innerHTML = '';
-                    requestAnimationFrame(checkAndTriggerNextIfVisible);
-                }
+                return false;
             }
-            return !error;
-        } finally {
-            setIsLoadingMore(false);
+            if (!isActive()) return false;
+            savePostPageCache(userPageCache, pageNumber, result);
         }
-    };
 
-    const userObserver = createViewportObserver(
-        (entries) => {
-            if (
-                entries[0].isIntersecting &&
-                isActivePaginationLoader(container, trigger, options) &&
-                !getIsLoadingMore()
-            ) {
-                loadMore();
-            }
-        },
-        { rootMargin: '300px' },
-    );
-    userObserver.observe(trigger);
+        const users = Array.isArray(result.users) ? result.users : [];
+        try {
+            trigger.before(...users.map(renderUserCard));
+        } catch (error) {
+            console.error(`${type}のユーザー表示に失敗:`, error);
+            trigger.textContent = t('profile.load_failed_short');
+            pagination.hasMore = false;
+            return false;
+        }
+        // 先読みでは進めず、表示したページの続きから取得する。
+        const hasNextCursor = result.nextCursor && result.nextCursor !== nextCursor;
+        nextCursor = result.nextCursor ?? null;
+        pagination.page++;
+        pagination.hasMore = Boolean(result.hasMore && (users.length || hasNextCursor));
+        if (pagination.hasMore) {
+            triggerPreloadNext(pagination.page);
+        } else {
+            const emptyMessages = {
+                follows: 'pagination.empty_follows',
+                followers: 'pagination.empty_followers',
+                friends: 'pagination.empty_friends',
+                search: 'pagination.empty_user_search',
+            };
+            trigger.textContent = container.querySelector('.profile-card')
+                ? t('pagination.all_users_loaded')
+                : t(emptyMessages[type]);
+        }
+        return true;
+    }
 
-    await loadMore();
+    const loadedFirstPage = await loadMore();
 
     const targetScrollY = getSavedScrollTargetY();
-    if (userPageCache?.pages && targetScrollY > 0) {
+    if (loadedFirstPage && isActive() && targetScrollY > 0) {
         const MAX_AUTO_RESTORE_PAGES = 30;
         let iteration = 0;
         while (
             iteration < MAX_AUTO_RESTORE_PAGES &&
-            getCurrentPagination().hasMore &&
-            isActivePaginationLoader(container, trigger, options)
+            pagination.hasMore &&
+            isActive()
         ) {
-            const nextPageNum = getCurrentPagination().page;
+            const nextPageNum = pagination.page;
             if (!userPageCache.pages.has(nextPageNum)) {
                 break;
             }
@@ -405,15 +264,13 @@ export async function loadUsersWithPagination(container, type, options = {}) {
 
         // スクロール位置までページを読みだした後、追加で1ページを読み込む
         if (
-            getCurrentPagination().hasMore &&
-            isActivePaginationLoader(container, trigger, options)
+            pagination.hasMore &&
+            isActive() &&
+            userPageCache.pages.has(pagination.page)
         ) {
             await loadMore({ cachedOnly: true });
         }
     }
 
-    return {
-        loadMore,
-        disconnect: () => userObserver?.disconnect(),
-    };
+    return { loadMore, isActive, disconnect };
 }
