@@ -473,6 +473,7 @@
   "settings.sessions.unknown_ip": "不明なIPアドレス",
   "settings.security.reject_unknown_location": "不明な場所からのログインを拒否",
   "settings.sessions.unknown_device": "不明な端末",
+  "settings.dm.show_mobile_dock": "メッセージの会話中も下部メニューを表示する（この端末のみ）",
   "settings.privacy.dm_invitation_hint": "DMに招待されたときの動作を設定します。",
   "common.create": "作成",
   "settings.client.description": "使うクライアントの版を選べます。",

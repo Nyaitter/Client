@@ -10,8 +10,7 @@ const MIN_KEYBOARD_HEIGHT = 60;
 const MAX_KEYBOARD_RATIO = 0.5;
 const INSET_PROPERTY = '--dock-keyboard-inset';
 
-let cleanup = null;
-let frame = null;
+let dockController = null;
 
 function measureKeyboardHeight() {
     const viewport = window.visualViewport;
@@ -24,54 +23,41 @@ function measureKeyboardHeight() {
     return Math.min(hidden, layoutHeight * MAX_KEYBOARD_RATIO);
 }
 
-function updateInset() {
-    const nav = document.getElementById('left-nav');
-    if (!nav) return;
-    const keyboardHeight = measureKeyboardHeight();
-    if (keyboardHeight > 0) {
-        nav.style.setProperty(
-            INSET_PROPERTY,
-            `${keyboardHeight.toFixed(1)}px`,
-        );
-    } else {
-        nav.style.removeProperty(INSET_PROPERTY);
-    }
-}
-
-function scheduleUpdate() {
-    if (frame !== null) return;
-    frame = window.requestAnimationFrame(() => {
+// ドックと会話は別々に開閉する。監視と未処理のフレームを表示先ごとに破棄する。
+export function observeKeyboardInset(target, property, signal) {
+    if (!target || signal.aborted) return;
+    let frame = null;
+    function updateInset() {
         frame = null;
-        updateInset();
-    });
+        const height = measureKeyboardHeight();
+        if (height > 0) target.style.setProperty(property, `${height.toFixed(1)}px`);
+        else target.style.removeProperty(property);
+    }
+    function scheduleUpdate() {
+        if (frame === null) frame = window.requestAnimationFrame(updateInset);
+    }
+
+    const viewport = window.visualViewport;
+    viewport?.addEventListener('resize', scheduleUpdate, { signal });
+    viewport?.addEventListener('scroll', scheduleUpdate, { signal });
+    window.addEventListener('resize', scheduleUpdate, { signal });
+    window.addEventListener('orientationchange', scheduleUpdate, { signal });
+    document.addEventListener('focusin', scheduleUpdate, { signal, capture: true });
+    document.addEventListener('focusout', scheduleUpdate, { signal, capture: true });
+    signal.addEventListener('abort', () => {
+        if (frame !== null) window.cancelAnimationFrame(frame);
+        target.style.removeProperty(property);
+    }, { once: true });
+    updateInset();
 }
 
 export function attachDockKeyboardInset() {
     detachDockKeyboardInset();
-    const viewport = window.visualViewport;
-    viewport?.addEventListener('resize', scheduleUpdate);
-    viewport?.addEventListener('scroll', scheduleUpdate);
-    window.addEventListener('resize', scheduleUpdate);
-    window.addEventListener('orientationchange', scheduleUpdate);
-    document.addEventListener('focusin', scheduleUpdate, true);
-    document.addEventListener('focusout', scheduleUpdate, true);
-    updateInset();
-    cleanup = () => {
-        viewport?.removeEventListener('resize', scheduleUpdate);
-        viewport?.removeEventListener('scroll', scheduleUpdate);
-        window.removeEventListener('resize', scheduleUpdate);
-        window.removeEventListener('orientationchange', scheduleUpdate);
-        document.removeEventListener('focusin', scheduleUpdate, true);
-        document.removeEventListener('focusout', scheduleUpdate, true);
-        if (frame !== null) {
-            window.cancelAnimationFrame(frame);
-            frame = null;
-        }
-    };
+    dockController = new AbortController();
+    observeKeyboardInset(document.getElementById('left-nav'), INSET_PROPERTY, dockController.signal);
 }
 
 export function detachDockKeyboardInset() {
-    cleanup?.();
-    cleanup = null;
-    document.getElementById('left-nav')?.style.removeProperty(INSET_PROPERTY);
+    dockController?.abort();
+    dockController = null;
 }

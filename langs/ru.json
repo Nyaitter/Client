@@ -455,6 +455,7 @@
   "settings.sessions.unknown_ip": "Неизвестный IP-адрес",
   "settings.security.reject_unknown_location": "Отклонять входы из неизвестных местоположений",
   "settings.sessions.unknown_device": "Неизвестное устройство",
+  "settings.dm.show_mobile_dock": "Показывать нижнее меню в личных сообщениях на этом устройстве",
   "settings.privacy.dm_invitation_hint": "Настройте, что происходит при приглашении в ЛС.",
   "common.create": "Создать",
   "settings.client.description": "Выберите, какую версию клиента использовать.",

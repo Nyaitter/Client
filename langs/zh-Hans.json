@@ -455,6 +455,7 @@
   "settings.sessions.unknown_ip": "未知 IP 地址",
   "settings.security.reject_unknown_location": "拒绝来自未知位置的登录",
   "settings.sessions.unknown_device": "未知设备",
+  "settings.dm.show_mobile_dock": "在此设备上查看私信对话时仍显示底部菜单",
   "settings.privacy.dm_invitation_hint": "设置被邀请加入私信时的处理方式。",
   "common.create": "创建",
   "settings.client.description": "选择要使用的客户端版本。",

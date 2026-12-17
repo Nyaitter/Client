@@ -455,6 +455,7 @@
   "settings.sessions.unknown_ip": "未知 IP 位址",
   "settings.security.reject_unknown_location": "拒絕來自未知位置的登入",
   "settings.sessions.unknown_device": "未知裝置",
+  "settings.dm.show_mobile_dock": "在此裝置上查看私訊對話時仍顯示底部選單",
   "settings.privacy.dm_invitation_hint": "設定被邀請加入私訊時的處理方式。",
   "common.create": "建立",
   "settings.client.description": "選擇要使用的用戶端版本。",

@@ -46,6 +46,8 @@ import { updateNavAndSidebars } from '../modules/sidebar.js';
 import { describeDmRoom, isDmPending } from '../modules/dmRooms.js';
 import { dmUnreadRevision, recordDmOpen } from '../modules/dmUnread.js';
 import { renderListHeader, showDmList } from './dmList.js';
+import { showMobileDmDock } from '../modules/dmDock.js';
+import { observeKeyboardInset } from '../modules/dockKeyboard.js';
 import { getDmKeyState, ensureConversationKey, dmE2EEncryptContent } from '../modules/dmCrypto.js';
 import { renderDmKeyCode } from '../modules/dmKeyCode.js';
 import { createDmPager } from '../modules/dmPaging.js';
@@ -143,23 +145,31 @@ export async function showDmScreen(dmId = null, showScreenFn = null) {
     showScreenCompat('dm-screen', showScreenFn);
     const scope = beginDmView();
     const contentDiv = DOM.dmContent;
+    // 一覧と会話は同じ画面を使う。鍵の確認を待つ間も、前の内容ではなく
+    // 遷移先のシェルにだけ入場アニメーションを掛ける。
+    if (dmId) {
+        renderConversationShell(contentDiv);
+    } else {
+        renderListHeader();
+        contentDiv.innerHTML = '<div class="spinner"></div>';
+    }
     const keyState = await getDmKeyState(getCurrentUser().id);
     if (!scope.isCurrent()) return;
     if (keyState === 'setup' || keyState === 'unlock' || keyState === 'locked') {
-        renderListHeader();
+        if (dmId) renderListHeader();
         renderDmKeyCode(contentDiv, {
             mode: keyState,
             onDone: () => {
                 if (!scope.isCurrent()) return;
                 invalidateDmCaches();
-                void showDmScreen(dmId, showScreenFn);
+                // 同じルートの続きなので、router の入場処理は再実行しない。
+                void showDmScreen(dmId);
             },
         });
         showLoading(false);
         return;
     }
     if (dmId) {
-        renderConversationShell(contentDiv);
         await showDmConversation(dmId, { scope });
         return;
     }
@@ -177,7 +187,8 @@ export async function showDmConversation(dmId, { unreadBefore = null, refreshAtt
         useCached: Boolean(getScreenDataCache(dmConversationCacheKey)),
     });
     const isCurrent = () => isActive() && isCurrentDmEditLoad(editLoad);
-    container.innerHTML = '<div class="spinner"></div>';
+    if (!scope) container.innerHTML = '<div class="spinner"></div>';
+    observeKeyboardInset(container, '--dm-keyboard-inset', signal);
 
     let dmSelectedFiles = [];
     let carriedUnreadBefore = unreadBefore;
@@ -817,5 +828,7 @@ export function openCreateDmModal() {
 }
 
 export function renderConversationShell(content) {
-    if (content) content.innerHTML = '<div id="dm-conversation-container"></div>';
+    DOM.pageHeaderMain.innerHTML = `<div class="header-with-back-button"><h2 id="page-title">${t('nav.dm')}</h2></div>`;
+    content.innerHTML = '<div id="dm-conversation-container"><div class="spinner"></div></div>';
+    content.firstElementChild.toggleAttribute('data-show-dock', showMobileDmDock());
 }

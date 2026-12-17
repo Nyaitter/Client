@@ -455,6 +455,7 @@
   "settings.sessions.unknown_ip": "Unbekannte IP-Adresse",
   "settings.security.reject_unknown_location": "Anmeldungen von unbekannten Standorten ablehnen",
   "settings.sessions.unknown_device": "Unbekanntes Gerät",
+  "settings.dm.show_mobile_dock": "Unteres Menü in Direktnachrichten auf diesem Gerät anzeigen",
   "settings.privacy.dm_invitation_hint": "Lege fest, was passiert, wenn du zu einer DM eingeladen wirst.",
   "common.create": "Erstellen",
   "settings.client.description": "Wähle, welche Client-Version verwendet werden soll.",

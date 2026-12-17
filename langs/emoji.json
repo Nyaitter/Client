@@ -431,6 +431,7 @@
   "settings.sessions.unknown_ip": "IP ❓",
   "settings.security.reject_unknown_location": "🚫 🔓 📍 ❓",
   "settings.sessions.unknown_device": "📱 ❓",
+  "settings.dm.show_mobile_dock": "📱 💬 ⬇️ 📋 👁️",
   "settings.privacy.dm_invitation_hint": "👆 👤 📩 ✉️ ❓",
   "common.create": "➕ 🆕",
   "settings.client.description": "👆 📦 💻",

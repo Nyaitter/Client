@@ -455,6 +455,7 @@
   "settings.sessions.unknown_ip": "Adresse IP inconnue",
   "settings.security.reject_unknown_location": "Refuser les connexions depuis des emplacements inconnus",
   "settings.sessions.unknown_device": "Appareil inconnu",
+  "settings.dm.show_mobile_dock": "Afficher le menu du bas dans les conversations privées sur cet appareil",
   "settings.privacy.dm_invitation_hint": "Définissez ce qui se passe lorsque vous êtes invité en MP.",
   "common.create": "Créer",
   "settings.client.description": "Choisissez la version du client à utiliser.",

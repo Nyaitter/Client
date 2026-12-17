@@ -122,7 +122,6 @@ function renderListShell(content, activeTab) {
 export async function showDmList(content, keyState, { signal, isCurrent }, refresh) {
     if (tabOwnerId !== getCurrentUser().id) activeDmListTab = 'inbox';
     tabOwnerId = getCurrentUser().id;
-    renderListHeader();
     renderListShell(content, activeDmListTab);
     const tabs = content.querySelector('.dm-tabs-container');
     const badge = content.querySelector('#dm-request-tab-badge');

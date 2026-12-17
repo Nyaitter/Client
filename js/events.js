@@ -477,6 +477,12 @@ function handleGlobalClick(e) {
 
     if (action === 'history-back') {
         e.preventDefault();
+        // 通知などで会話を直接開いた場合も、一覧へ戻れるようにする。
+        if (actionTarget.id === 'dm-conversation-back-button' &&
+            (window.history.length === 1 || window.navigation?.canGoBack === false)) {
+            window.location.replace('#dm');
+            return;
+        }
         window.history.back();
         return;
     }

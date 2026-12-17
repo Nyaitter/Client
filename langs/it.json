@@ -455,6 +455,7 @@
   "settings.sessions.unknown_ip": "Indirizzo IP sconosciuto",
   "settings.security.reject_unknown_location": "Rifiuta gli accessi da luoghi sconosciuti",
   "settings.sessions.unknown_device": "Dispositivo sconosciuto",
+  "settings.dm.show_mobile_dock": "Mostra il menu in basso nelle conversazioni private su questo dispositivo",
   "settings.privacy.dm_invitation_hint": "Imposta cosa succede quando vieni invitato a un messaggio diretto.",
   "common.create": "Crea",
   "settings.client.description": "Scegli la versione del client che vuoi usare.",

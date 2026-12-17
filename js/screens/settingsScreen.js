@@ -1,4 +1,5 @@
 import { DOM } from '../dom.js';
+import { showMobileDmDock, setShowMobileDmDock } from '../modules/dmDock.js';
 import { ICONS } from '../icons.js';
 import {
     getCurrentUser,
@@ -616,6 +617,7 @@ export async function showSettingsScreen(
                             <option value="deny" ${(getCurrentUser().settings?.dm_invitation === 'deny' || getCurrentUser().settings?.dm_invitation === 'reject') ? 'selected' : ''}>${t('settings.privacy.dm_always_reject')}</option>
                         </select>
                         <p class="settings-help-text nui-help-text">${t('settings.privacy.dm_invitation_hint')}</p>
+                        <label><input type="checkbox" id="setting-show-mobile-dm-dock" ${showMobileDmDock() ? 'checked' : ''}> ${t('settings.dm.show_mobile_dock')}</label>
                     </fieldset>
                     <fieldset class="nui-card settings-dm-key-code"><legend>${t('settings.dm_key_code.title')}</legend>
                         <button type="button" id="setting-dm-key-code-change-btn" class="settings-bot-secondary-button nui-button-secondary">${t('settings.dm_key_code.change')}</button>
@@ -3044,6 +3046,13 @@ export async function showSettingsScreen(
     settingsForm?.querySelectorAll('select, input[type="checkbox"]').forEach((control) => {
         control.addEventListener('change', async () => {
             if (control.dataset.imposterControl === 'true') return;
+            if (control.id === 'setting-show-mobile-dm-dock') {
+                if (!setShowMobileDmDock(control.checked)) {
+                    control.checked = showMobileDmDock();
+                    showAppAlert(t('usage.save_failed_retry'));
+                }
+                return;
+            }
             if (control.id === 'setting-language') {
                 if (await setLanguage(control.value)) window.location.reload();
                 else control.value = getLanguage();

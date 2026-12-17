@@ -455,6 +455,7 @@
   "settings.sessions.unknown_ip": "عنوان IP غير معروف",
   "settings.security.reject_unknown_location": "رفض تسجيلات الدخول من مواقع غير معروفة",
   "settings.sessions.unknown_device": "جهاز غير معروف",
+  "settings.dm.show_mobile_dock": "إبقاء القائمة السفلية ظاهرة في المحادثات الخاصة على هذا الجهاز",
   "settings.privacy.dm_invitation_hint": "ضبط ما يحدث عند دعوتك إلى رسالة مباشرة.",
   "common.create": "إنشاء",
   "settings.client.description": "اختر إصدار العميل الذي تريد استخدامه.",
