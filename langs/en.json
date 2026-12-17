@@ -715,6 +715,7 @@
   "post.content_required": "Enter some content, or attach a file or a poll.",
   "post.post_failed": "Failed to post: {message}",
   "post.post_timeout": "Sending timed out. Please send again.",
+  "post.post_unconfirmed": "Couldn't confirm whether it was sent. Check before sending again.",
   "post.posted": "Posted",
   "post.follow_request": "Request to follow",
   "post.fetch_failed": "Failed to get the post.",

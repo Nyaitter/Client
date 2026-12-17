@@ -715,6 +715,7 @@
   "post.content_required": "内容を入力するか、ファイルまたは投票を添付してください。",
   "post.post_failed": "投稿に失敗しました: {message}",
   "post.post_timeout": "送信がタイムアウトしました。もう一度送信してください",
+  "post.post_unconfirmed": "送信結果を確認できませんでした。再送する前に反映されたか確認してください。",
   "post.posted": "ポストしました",
   "post.follow_request": "フォロー申請",
   "post.fetch_failed": "ポスト情報の取得に失敗しました。",

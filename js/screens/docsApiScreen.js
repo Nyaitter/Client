@@ -1,7 +1,7 @@
 import { t } from '../modules/i18n.js';
 import { DOM } from '../dom.js';
 import { ICONS } from '../icons.js';
-import { escapeHTML, showLoading } from '../utils/helpers.js';
+import { copyTextToClipboard, escapeHTML, showAppAlert, showLoading } from '../utils/helpers.js';
 import { showScreenCompat } from '../screenManager.js';
 import '../iconsExtra.js';
 
@@ -112,17 +112,18 @@ function renderEndpointsList(endpoints) {
     });
 
     listContainer.querySelectorAll('.docs-api-copy-btn').forEach((btn) => {
+        let copiedTimer;
         btn.addEventListener('click', async (e) => {
             e.stopPropagation();
             const text = btn.getAttribute('data-copy');
             if (!text) return;
             try {
-                await navigator.clipboard.writeText(text);
-                const originalText = btn.textContent;
+                await copyTextToClipboard(text);
+                clearTimeout(copiedTimer);
                 btn.textContent = t('docsapi.copied');
-                setTimeout(() => { btn.textContent = originalText; }, 1500);
-            } catch (err) {
-                console.error('Copy failed:', err);
+                copiedTimer = setTimeout(() => { btn.textContent = t('docsapi.copy'); }, 1500);
+            } catch (_) {
+                await showAppAlert(t('common.copy_failed'));
             }
         });
     });
