@@ -424,7 +424,7 @@ export function indexCachedUserHandle(cachedUser, previousHandleId) {
 }
 
 // 閲覧者ごとに違うプロフィール項目。共有のユーザー索引へは入れない。
-const VIEWER_DEPENDENT_USER_FIELDS = ['follows_viewer', 'is_muted', 'relationship', 'visibility'];
+const VIEWER_DEPENDENT_USER_FIELDS = ['follows_viewer', 'is_muted', 'relationship', 'visibility', 'available_badges', 'default_badges'];
 
 export function cacheUser(user) {
     const userId = Number(user?.id);

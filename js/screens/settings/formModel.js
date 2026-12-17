@@ -9,25 +9,24 @@ export function readSettingsForm(form, currentSettings = {}) {
         displayRanks[control.dataset.displayRankSetting] = JSON.parse(control.value);
     });
     const badgeShownList = form.querySelector('[data-badge-shown-list]');
-    const badgeMode = badgeShownList?.dataset.badgeMode;
-    const displayGroupBadges = !badgeShownList || !badgeMode
-        ? currentSettings.display_group_badges
-        : badgeMode === 'custom'
-            ? [...badgeShownList.querySelectorAll(':scope > [data-badge-id]')].map(item => JSON.parse(item.dataset.badgeId))
-            : null;
+    const settings = { ...currentSettings };
+    if (badgeShownList?.dataset.selection) {
+        const { badgeShownList: key, selection } = badgeShownList.dataset;
+        if (key === 'display_badges') delete settings.display_group_badges;
+        settings[key] = JSON.parse(selection);
+    }
     return {
         name: form.querySelector('#setting-username')?.value.trim(),
         me: form.querySelector('#setting-me')?.value.trim(),
         handle_id: form.querySelector('#setting-handle-id')?.value.trim(),
         settings: {
-            ...currentSettings,
+            ...settings,
             show_ranks: form.querySelector('#setting-show-ranks')?.checked ?? (currentSettings.show_ranks !== false),
             presence_status: ['online', 'afk', 'dnd', 'private'].includes(form.querySelector('#setting-presence-status')?.value)
                 ? form.querySelector('#setting-presence-status').value
                 : (currentSettings.presence_status || 'online'),
             presence_text: form.querySelector('#setting-presence-text')?.value ?? (currentSettings.presence_text || ''),
             display_ranks: displayRanks,
-            display_group_badges: displayGroupBadges,
             lock: form.querySelector('#setting-lock')?.checked || false,
             show_like: form.querySelector('#setting-show-like')?.checked || false,
             show_follow: form.querySelector('#setting-show-follow')?.checked || false,

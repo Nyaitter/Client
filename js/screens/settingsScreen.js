@@ -24,6 +24,7 @@ import {
     cacheUser,
     clearAccountLocalState,
     invalidateTimelinePageCache,
+    invalidateUserProfilePageCaches,
     invalidateDmCaches,
 } from '../modules/cache.js';
 import { getJoinedGroups } from '../modules/joinedGroups.js';
@@ -388,8 +389,13 @@ export async function saveSettings(form, context = getActiveScreenContext()) {
                 ...(data.settings || {}),
             },
         };
+        const badgeIds = user => user.badges?.map(badge => badge.id);
+        if (JSON.stringify(badgeIds(updatedUser)) !== JSON.stringify(badgeIds(getCurrentUser()))) {
+            invalidateTimelinePageCache();
+            invalidateUserProfilePageCaches(updatedUser.id);
+        }
         setCurrentUser(updatedUser);
-        reconcileRankDisplaySettings(form, updatedUser.settings, submittedSettings);
+        reconcileDisplaySettings(form, updatedUser.settings, submittedSettings);
         cacheUser(updatedUser);
         getPublicProfileCache().delete(getPublicProfileCacheKey(Number(updatedUser.id)));
         updateAccountData(updatedUser);
@@ -412,7 +418,7 @@ export async function saveSettings(form, context = getActiveScreenContext()) {
             ? error.data.errors.map((entry) => String(entry))
             : [error?.message || t('toast.save_failed_title')];
         showToast(null, { title: t('toast.save_failed_title'), items: errorItems });
-        if (submittedSettings) reconcileRankDisplaySettings(form, getCurrentUser()?.settings || {}, submittedSettings, true);
+        if (submittedSettings) reconcileDisplaySettings(form, getCurrentUser()?.settings || {}, submittedSettings, true);
     } finally {
         setSettingsSaveInFlight(false);
         if (getSettingsSaveQueued() && !context?.signal?.aborted) {
@@ -424,7 +430,7 @@ export async function saveSettings(form, context = getActiveScreenContext()) {
     }
 }
 
-function reconcileRankDisplaySettings(form, settings, submitted, failed = false) {
+function reconcileDisplaySettings(form, settings, submitted, failed = false) {
     const checkbox = form.querySelector('#setting-show-ranks');
     if (checkbox && checkbox.checked === submitted.show_ranks) {
         checkbox.checked = settings.show_ranks !== false;
@@ -432,6 +438,9 @@ function reconcileRankDisplaySettings(form, settings, submitted, failed = false)
             detail: { enabled: checkbox.checked },
         }));
     }
+    form.dispatchEvent(new CustomEvent('settings-badges-save', {
+        detail: { user: getCurrentUser(), submitted, failed },
+    }));
     form.dispatchEvent(new CustomEvent('settings-rank-display-save', {
         detail: { settings, submitted, failed },
     }));
@@ -558,7 +567,6 @@ export async function showSettingsScreen(
                                 <div class="profile-identity">
                                     <div class="profile-edit-name-row">
                                         <input type="text" id="setting-username" class="profile-edit-name" required data-server-input-limit="user_name_length" value="${escapeHTML(getCurrentUser().name)}" aria-label="${t('login.email.username')}">
-                                        ${getCurrentUser().admin ? `<img src="icons/admin.png" class="admin-badge" title="NyaitterTeam">` : getCurrentUser().verify ? `<img src="icons/verify.png" class="verify-badge" title="${t('settings.verification.verified')}">` : ''}
                                         ${getCurrentUser().is_imposter ? `<span class="imposter-badge" title="${t('profile.imposter_title')}">${t('post.imposter_badge')}</span>` : ''}
                                     </div>
                                     <div class="user-id profile-edit-id" title="Nyaitter ID"><span class="profile-edit-id__display"></span><input type="hidden" id="setting-handle-id" value="${escapeHTML(getCurrentUser().handle_id || '')}"></div>
@@ -2862,6 +2870,7 @@ export async function showSettingsScreen(
         document.querySelectorAll('.settings-group-panel').forEach((panel) => {
             panel.hidden = panel.dataset.settingsPanel !== activeGroup;
         });
+        if (activeGroup === 'profile') void loadProfileBadges?.();
         if (activeGroup === 'home') {
             setupHomeTabsCustomizer();
         }
@@ -2919,13 +2928,24 @@ export async function showSettingsScreen(
     rebuildSettings(settingsRoot);
     const loadSettingsStatus = bindSettingsStatus(settingsRoot, settingsScreenContext);
     const loadSettingsDisplayRanks = bindSettingsDisplayRanks(settingsRoot, settingsScreenContext, () => requestSettingsSave(document.getElementById('settings-form')));
-    bindSettingsProfileEditor(settingsRoot, () => requestSettingsSave(document.getElementById('settings-form')));
+    const loadProfileBadges = bindSettingsProfileEditor(settingsRoot, () => requestSettingsSave(document.getElementById('settings-form')));
     bindSettingsHandleEditor(settingsRoot, () => requestSettingsSave(document.getElementById('settings-form')));
     const stopUsageUpdates = bindSettingsNetworkUsage(settingsRoot);
     settingsScreenContext?.addCleanup(stopUsageUpdates);
     bindSettingsDiscovery(settingsRoot, selectSettingsGroup);
     initAdvancedThemeSettings(settingsRoot);
     selectSettingsGroup(initialGroup);
+    if (location.hash === '#settings/profile/badges') {
+        const picker = settingsRoot.querySelector('#settings-post-badges');
+        picker.tabIndex = -1;
+        requestAnimationFrame(() => {
+            if (!picker.isConnected || location.hash !== '#settings/profile/badges') return;
+            const heading = settingsRoot.querySelector('.settings-detail-heading');
+            picker.style.scrollMarginBlockStart = (heading?.offsetHeight || 0) + 'px';
+            picker.scrollIntoView({ block: 'start' });
+            picker.focus({ preventScroll: true });
+        });
+    }
     // 項目の切替では画面は動かさず、右の表示だけが入る。
     if (
         wasSettingsActive &&

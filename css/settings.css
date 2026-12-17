@@ -2077,3 +2077,27 @@ body[data-active-screen="settings-screen"] #content-area { flex: 1; min-height: 
 .side-menu-zone[data-zone='hidden'] .side-menu-list:empty::after {
     content: attr(data-empty-text);
 }
+
+#settings-post-badges .side-menu-name small {
+    display: block;
+    color: var(--secondary-text-color);
+    font-weight: normal;
+}
+
+#settings-post-badges .side-menu-item {
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+#settings-post-badges .side-menu-item-main {
+    flex-basis: 10rem;
+    gap: 0.5rem;
+}
+
+#settings-post-badges .side-menu-actions {
+    margin-inline-start: auto;
+}
+
+#settings-post-badges .side-menu-action-btn {
+    min-height: 2.75rem;
+}

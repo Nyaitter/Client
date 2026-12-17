@@ -10,19 +10,24 @@
     font-weight: 700;
 }
 
-.post-author .admin-badge,
-.post-author .verify-badge {
-    flex: 0 0 auto;
-}
-
-.admin-badge,
-.verify-badge {
+.user-badge {
+    display: inline-flex;
+    flex: none;
     width: 1.2em;
     height: 1.2em;
     vertical-align: text-bottom;
 }
 
-.user-group-badges {
+.user-badge > * {
+    width: 100%;
+    height: 100%;
+}
+
+.user-badge--reward {
+    color: #bf7400;
+}
+
+.user-badges {
     display: inline-flex;
     align-items: center;
     gap: 2.4px;

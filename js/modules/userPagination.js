@@ -20,7 +20,7 @@ import {
     getUserIconUrl,
     updateFollowButtonState,
 } from '../utils/helpers.js';
-import { getGroupBadgesHtml } from '../utils/deferredHelpers.js';
+import { renderUserBadges } from '../utils/userBadges.js';
 import {
     bindPaginationOptionsToRoute,
     createPaginationControls,
@@ -80,12 +80,6 @@ export function renderUserCard(u) {
     userLink.style.cssText =
         'display:flex; align-items:center; gap:0.8rem; text-decoration:none; color:inherit;';
 
-    const badgeHTML = (u.admin
-        ? ` <img src="icons/admin.png" class="admin-badge" title="NyaitterTeam">`
-        : u.verify
-          ? ` <img src="icons/verify.png" class="verify-badge" title="${t('settings.verification.verified')}">`
-          : '') + getGroupBadgesHtml(u, { maxCount: Infinity });
-
     const bioText = u.me || u.bio || '';
 
     userLink.innerHTML = `
@@ -93,7 +87,6 @@ export function renderUserCard(u) {
         <div>
             <span style="display:flex; align-items:center; gap:0.25rem; min-width:0;">
                 <span class="name" style="font-weight:700; flex:0 1 auto; min-width:0;">${getEmoji(escapeHTML(u.name || t('pagination.unknown')))}</span>
-                <span style="display:inline-flex; align-items:center; flex:0 0 auto;">${badgeHTML}</span>
             </span>
             <span class="user-id-row">
                 <span class="id" style="color:var(--secondary-text-color); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHTML(getUserDisplayId(u))}</span>
@@ -102,6 +95,8 @@ export function renderUserCard(u) {
             ${bioText ? `<p class="me" style="margin:0.2rem 0 0; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;">${getEmoji(escapeHTML(bioText))}</p>` : ''}
         </div>`;
 
+    const badges = renderUserBadges(u);
+    if (badges) userLink.querySelector('.name').after(badges);
     userCard.appendChild(userLink);
 
     const currentUser = getCurrentUser();

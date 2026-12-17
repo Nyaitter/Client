@@ -31,10 +31,11 @@ import {
     formatScheduledTimestamp,
     appendUrlCard,
     showLoginGuidance,
-    renderGroupBadgesElement,
     getGroupIconUrl,
     updateFollowButtonState,
 } from '../utils/helpers.js';
+
+import { renderUserBadges } from '../utils/userBadges.js';
 
 export const METRICS_FALLBACK = '?';
 
@@ -690,26 +691,10 @@ export async function renderPost(post, author, options = {}) {
         authorName.textContent = authorNameHtml;
     }
 
-    if (displayAuthor.admin) {
-        const adminBadge = document.createElement('img');
-        adminBadge.src = 'icons/admin.png';
-        adminBadge.className = 'admin-badge';
-        adminBadge.title = 'NyaitterTeam';
-        authorLink.appendChild(adminBadge);
-    } else if (displayAuthor.verify) {
-        const verifyBadge = document.createElement('img');
-        verifyBadge.src = 'icons/verify.png';
-        verifyBadge.className = 'verify-badge';
-        verifyBadge.title = t('settings.verification.verified');
-        authorLink.appendChild(verifyBadge);
-    }
-
     const authorExtra = authorBlock.children[1];
     const authorId = authorExtra.children[0];
-    const groupBadgesEl = renderGroupBadgesElement(displayAuthor, { maxCount: Infinity });
-    if (groupBadgesEl) {
-        authorExtra.insertBefore(groupBadgesEl, authorId);
-    }
+    const badges = renderUserBadges(displayAuthor);
+    if (badges) authorExtra.prepend(badges);
     authorId.textContent = getUserDisplayId(displayAuthor);
 
     const postTime = postHeader.children[1];

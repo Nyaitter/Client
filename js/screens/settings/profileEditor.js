@@ -1,17 +1,7 @@
 import { t } from '../../modules/i18n.js';
 import { getCurrentUser } from '../../state.js';
 import { getGroupIconUrl, getUserDisplayId, getUserIconUrl } from '../../utils/helpers.js';
-import { getGroupBadgesHtml } from '../../utils/deferredHelpers.js';
-
-export function selectedPostBadges(user) {
-    const badges = Array.isArray(user?.group_badges)
-        ? user.group_badges.filter((b) => b && b.id != null)
-        : [];
-    const saved = user?.settings?.display_group_badges;
-    if (!Array.isArray(saved)) return badges.slice(0, 5);
-    const byId = new Map(badges.map((b) => [String(b.id), b]));
-    return saved.map((id) => byId.get(String(id))).filter(Boolean);
-}
+import { badgeName, legacyGroupRoles, orderBadges, renderBadge, renderUserBadges } from '../../utils/userBadges.js';
 
 function getDragAfterElement(container, y, selector) {
     const draggableElements = [...container.querySelectorAll(`${selector}:not(.dragging)`)];
@@ -117,24 +107,75 @@ export function bindSettingsProfileEditor(root, requestSave) {
     const heroRow = root.querySelector('#settings-profile-badges');
     const picker = root.querySelector('#settings-post-badges');
     if (!heroRow || !picker) return;
-    const user = getCurrentUser();
-    const badges = Array.isArray(user?.group_badges)
-        ? user.group_badges.filter((b) => b && b.id != null)
-        : [];
+    const form = picker.closest('form');
+    let revision = 0;
+    let savedUser = getCurrentUser();
 
-    heroRow.innerHTML = getGroupBadgesHtml(user, { maxCount: Infinity, all: true });
-
-    const displayable = badges.filter((b) => getGroupIconUrl(b));
-    if (!displayable.length) return;
-
-    const byId = new Map(displayable.map((b) => [String(b.id), b]));
-    let customized = Array.isArray(user?.settings?.display_group_badges);
-    let zones = {
-        shown: selectedPostBadges(user).filter((b) => byId.has(String(b.id))),
-        hidden: displayable.filter(
-            (b) => !selectedPostBadges(user).some((s) => String(s.id) === String(b.id)),
-        ),
+    const draw = (user) => {
+        revision++;
+        savedUser = user;
+        picker.replaceChildren();
+        renderBadgeEditor(user, heroRow, picker, () => {
+            revision++;
+            requestSave();
+        });
     };
+
+    draw(savedUser);
+    form.addEventListener('settings-badges-save', ({ detail }) => {
+        const { submitted, user, failed } = detail;
+        const list = picker.querySelector('[data-badge-shown-list]');
+        if (!list?.dataset.selection) return;
+        if (!failed) savedUser = user;
+        const key = list.dataset.badgeShownList;
+        // 保存待ちの間に次の変更が行われていたら上書きしない。
+        if (list.dataset.selection === JSON.stringify(submitted[key])) draw(savedUser);
+    });
+
+    // 初ポストやグループ参加の直後も、ログインし直さずに選択できるようにする。
+    return async () => {
+        if (picker.querySelector('[data-selection]')) return;
+        const request = ++revision;
+        const me = getCurrentUser();
+        try {
+            const { user } = await globalThis.NyaitterClientInstance.auth.getMe();
+            if (request !== revision || !picker.isConnected || getCurrentUser()?.id !== me.id) return;
+            if (user?.id === me.id && Array.isArray(user.available_badges)) draw(user);
+        } catch (error) {
+            console.warn('バッジを更新できませんでした', error);
+        }
+    };
+}
+
+function renderBadgeEditor(user, heroRow, picker, requestSave) {
+    const unified = Array.isArray(user.available_badges);
+    const key = unified ? 'display_badges' : 'display_group_badges';
+    const available = unified ? orderBadges(user.available_badges)
+        : legacyGroupRoles(user.group_badges).filter(b => getGroupIconUrl(b));
+    const byId = new Map(available.map(b => [String(b.id), b]));
+    const defaults = unified ? user.default_badges : available.slice(0, 5).map(b => b.id);
+    const selected = user.settings?.[key];
+    const split = ids => {
+        const shown = orderBadges(ids.map(id => byId.get(String(id))).filter(Boolean));
+        const picked = new Set(shown);
+        return { shown, hidden: available.filter(b => !picked.has(b)) };
+    };
+    let customized = Array.isArray(selected) || (unified && Array.isArray(user.settings?.display_group_badges));
+    let zones = split(unified ? user.badges.map(b => b.id) : selected ?? defaults);
+    const renderHero = () => {
+        const row = renderUserBadges(unified ? { badges: zones.shown } : user, { profile: true });
+        heroRow.replaceChildren(...(row ? [row] : []));
+    };
+    if (!available.length) {
+        renderHero();
+        if (unified) {
+            const empty = document.createElement('p');
+            empty.className = 'settings-help-text nui-help-text';
+            empty.textContent = t('badges.empty');
+            picker.append(empty);
+        }
+        return;
+    }
 
     const createItemElement = (badge, zone) => {
         const item = document.createElement('div');
@@ -149,14 +190,13 @@ export function bindSettingsProfileEditor(root, requestSave) {
         handle.className = 'side-menu-handle';
         handle.title = t('settings.menu.drag');
         handle.textContent = '⠿';
-        const img = document.createElement('img');
-        img.className = 'user-group-badge';
-        img.src = getGroupIconUrl(badge);
-        img.alt = '';
-        const name = document.createElement('span');
-        name.className = 'side-menu-name nui-list-title';
-        name.textContent = badge.name || '';
-        main.append(handle, img, name);
+        const label = document.createElement('span');
+        label.className = 'side-menu-name nui-list-title';
+        label.textContent = badgeName(badge);
+        const type = document.createElement('small');
+        type.textContent = t('badges.' + badge.type);
+        label.append(type);
+        main.append(handle, renderBadge(badge, { link: false }), label);
 
         const actions = document.createElement('div');
         actions.className = 'side-menu-actions nui-actions';
@@ -177,14 +217,18 @@ export function bindSettingsProfileEditor(root, requestSave) {
         zoneBtn.className = 'side-menu-action-btn nui-button-secondary';
         if (zone === 'shown') {
             zoneBtn.dataset.action = 'to-hidden';
-            zoneBtn.title = t('settings.profile.post_badge_hide_title');
             zoneBtn.textContent = t('settings.profile.post_badge_hide');
         } else {
             zoneBtn.dataset.action = 'to-shown';
-            zoneBtn.title = t('settings.profile.post_badge_show_title');
             zoneBtn.textContent = t('settings.profile.post_badge_show');
         }
-        actions.append(up, down, zoneBtn);
+        zoneBtn.setAttribute('aria-label', zoneBtn.textContent + ': ' + badgeName(badge));
+        const items = zones[zone];
+        const index = items.indexOf(badge);
+        up.disabled = items[index - 1]?.type !== badge.type;
+        down.disabled = items[index + 1]?.type !== badge.type;
+        if (!up.disabled || !down.disabled) actions.append(up, down);
+        actions.append(zoneBtn);
 
         item.append(main, actions);
         return item;
@@ -202,7 +246,7 @@ export function bindSettingsProfileEditor(root, requestSave) {
         list.dataset.nui = 'list';
         list.dataset.zone = zone;
         list.dataset.emptyText = t(emptyKey);
-        if (zone === 'shown') list.dataset.badgeShownList = '';
+        if (zone === 'shown') list.dataset.badgeShownList = key;
         zoneEl.append(title, list);
         return { zoneEl, list };
     };
@@ -244,7 +288,6 @@ export function bindSettingsProfileEditor(root, requestSave) {
     previewName.className = 'post-author-name';
     previewName.textContent = user?.name || '';
     previewAuthor.appendChild(previewName);
-    const previewBadges = document.createElement('span');
     const previewBlock = document.createElement('div');
     previewBlock.className = 'post-author-block';
     const previewExtra = document.createElement('span');
@@ -252,7 +295,7 @@ export function bindSettingsProfileEditor(root, requestSave) {
     const previewId = document.createElement('span');
     previewId.className = 'post-author-id nui-list-meta';
     previewId.textContent = user ? getUserDisplayId(user) : '';
-    previewExtra.append(previewBadges, previewId);
+    previewExtra.append(previewId);
     previewBlock.append(previewAuthor, previewExtra);
     previewHeader.appendChild(previewBlock);
     const previewBody = document.createElement('div');
@@ -267,10 +310,9 @@ export function bindSettingsProfileEditor(root, requestSave) {
     picker.append(preview, customizer, resetRow);
 
     const renderPreview = () => {
-        previewBadges.innerHTML = getGroupBadgesHtml(
-            { post_group_badges: zones.shown },
-            { maxCount: Infinity },
-        );
+        renderHero();
+        const badges = renderUserBadges(unified ? { badges: zones.shown } : { ...user, post_group_badges: zones.shown });
+        previewExtra.replaceChildren(...(badges ? [badges] : []), previewId);
     };
 
     const render = () => {
@@ -278,14 +320,14 @@ export function bindSettingsProfileEditor(root, requestSave) {
             list.innerHTML = '';
             zones[zone].forEach((badge) => list.appendChild(createItemElement(badge, zone)));
         }
-        shownZone.list.dataset.badgeMode = customized ? 'custom' : 'default';
         resetRow.hidden = !customized;
         renderPreview();
     };
 
     resetBtn.addEventListener('click', () => {
         customized = false;
-        zones = { shown: displayable.slice(0, 5), hidden: displayable.slice(5) };
+        zones = split(defaults);
+        shownZone.list.dataset.selection = 'null';
         render();
         requestSave?.();
     });
@@ -299,7 +341,8 @@ export function bindSettingsProfileEditor(root, requestSave) {
 
     const commit = (next) => {
         customized = true;
-        zones = next;
+        zones = { shown: orderBadges(next.shown), hidden: orderBadges(next.hidden) };
+        shownZone.list.dataset.selection = JSON.stringify(zones.shown.map(b => b.id));
         render();
         requestSave?.();
     };

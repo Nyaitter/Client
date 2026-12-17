@@ -79,7 +79,8 @@ import {
     matchesMedia,
     updateFollowButtonState,
 } from '../utils/helpers.js';
-import { configureAttachmentImage, getGroupBadgesHtml, getUserHeaderImageUrl } from '../utils/deferredHelpers.js';
+import { renderUserBadges } from '../utils/userBadges.js';
+import { configureAttachmentImage, getUserHeaderImageUrl } from '../utils/deferredHelpers.js';
 import '../iconsExtra.js';
 
 import {
@@ -695,12 +696,10 @@ export async function showProfileScreen(userId, subpage = 'posts', showScreenFn 
                 <div class="profile-info profile-hero-copy">
                     <div class="profile-identity"><h2>
                         ${getEmoji(escapeHTML(user.name))}
-                        ${user.admin ? `<img src="icons/admin.png" class="admin-badge" title="NyaitterTeam">` : user.verify ? `<img src="icons/verify.png" class="verify-badge" title="${t('settings.verification.verified')}">` : ''}
                         ${user.is_imposter ? `<span class="imposter-badge" title="${t('profile.imposter_title')}">${t('post.imposter_badge')}</span>` : ''}
                     </h2>
                     <div class="user-id" title="Nyaitter ID">${escapeHTML(getUserDisplayId(user))} <span class="user-relation-label" hidden></span></div>
                     </div>
-                    ${getGroupBadgesHtml(user, { maxCount: Infinity, all: true })}
                     <div class="user-me">${userMeHtml}</div>
                     <div class="profile-joined" aria-label="${t('profile.joined_label')}">
                         <svg class="calendar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" focusable="false">
@@ -732,6 +731,9 @@ export async function showProfileScreen(userId, subpage = 'posts', showScreenFn 
                 </div>
                 <div id="profile-actions" class="profile-actions profile-hero-actions"></div>
             </div>`;
+
+        const badges = renderUserBadges(user, { profile: true });
+        if (badges) profileHeader.querySelector('.user-me').before(badges);
 
         if (getCurrentUser() && !isCurrentUserProfile(user)) {
             const actionsContainer = profileHeader.querySelector('#profile-actions');
@@ -779,6 +781,13 @@ export async function showProfileScreen(userId, subpage = 'posts', showScreenFn 
         } else if (getCurrentUser() && isCurrentUserProfile(user)) {
             const actionsContainer = profileHeader.querySelector('#profile-actions');
             if (actionsContainer) {
+                if (Array.isArray(user.badges)) {
+                    const editBadges = document.createElement('a');
+                    editBadges.className = 'profile-edit-badges-link nui-button-secondary';
+                    editBadges.href = '#settings/profile/badges';
+                    editBadges.textContent = t('badges.edit');
+                    actionsContainer.append(editBadges);
+                }
                 const menuButton = document.createElement('button');
                 menuButton.type = 'button';
                 menuButton.className = 'profile-menu-button dm-button';

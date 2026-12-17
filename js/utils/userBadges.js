@@ -1,0 +1,76 @@
+import { ICONS, svgIcon } from '../icons.js';
+import { t } from '../modules/i18n.js';
+import { getGroupIconUrl } from './helpers.js';
+
+const medal = svgIcon('<path d="m4 2 5 9m11-9-5 9M9 2l3 6 3-6"/><circle cx="12" cy="15" r="7"/><path d="m12 11 1.1 2.4 2.5.4-1.8 1.8.4 2.5-2.2-1.2-2.2 1.2.4-2.5-1.8-1.8 2.5-.4Z" fill="currentColor" stroke="none"/>', 2, true);
+const shield = svgIcon('<path d="M12 2 3 6v5q0 7 9 11 9-4 9-11V6Z"/>', 2, true);
+
+export function orderBadges(badges) {
+    return [...badges.filter(b => b.type === 'role'), ...badges.filter(b => b.type === 'reward')];
+}
+
+export function badgeName(badge) {
+    if (badge.id === 'role:verified') return t('settings.verification.verified');
+    if (badge.id === 'role:admin') return 'NyaitterTeam';
+    if (badge.id === 'reward:first_post') return t('badges.first_post');
+    return badge.name || t(badge.scope === 'group' ? 'helpers.joined_group' : 'badges.' + badge.type);
+}
+
+export function legacyGroupRoles(groups) {
+    return (groups || []).filter(b => b?.id != null).map(b => ({
+        id: b.id, type: 'role', scope: 'group', group_id: b.id, name: b.name, icon_data: b.icon_data || b.iconData,
+    }));
+}
+
+function displayedBadges(user, profile) {
+    // 空の配列はすべて外した状態。旧形式の応答にのみ従来の表示を使う。
+    if (Array.isArray(user.badges)) return orderBadges(user.badges);
+    const all = user.group_badges || user.groupBadges || [];
+    const groups = profile ? all : user.post_group_badges || user.postGroupBadges || all.slice(0, 5);
+    const badges = legacyGroupRoles(groups);
+    if (user.admin || user.verify) {
+        badges.unshift({ id: user.admin ? 'role:admin' : 'role:verified', type: 'role' });
+    }
+    return badges;
+}
+
+export function renderBadge(badge, { link = true } = {}) {
+    const group = badge.scope === 'group' && badge.group_id != null;
+    const el = document.createElement(group && link ? 'a' : 'span');
+    el.className = 'user-badge user-badge--' + badge.type;
+    el.title = t('badges.' + badge.type) + ': ' + badgeName(badge);
+    el.setAttribute('aria-label', el.title);
+    if (group && link) {
+        el.classList.add('user-group-badge-link');
+        el.href = '#group/' + encodeURIComponent(badge.group_id);
+        el.addEventListener('click', e => e.stopPropagation());
+    } else {
+        el.setAttribute('role', 'img');
+    }
+    if (group || badge.id === 'role:admin' || badge.id === 'role:verified') {
+        const admin = badge.id === 'role:admin';
+        const src = group ? getGroupIconUrl(badge) : (admin ? 'icons/admin.png' : 'icons/verify.png');
+        if (src) {
+            const img = document.createElement('img');
+            img.alt = '';
+            img.src = src;
+            img.className = group ? 'user-group-badge' : (admin ? 'admin-badge' : 'verify-badge');
+            el.append(img);
+        } else {
+            el.classList.add('user-group-badge', 'user-group-badge-default');
+            el.innerHTML = ICONS.group;
+        }
+    } else {
+        el.innerHTML = badge.type === 'reward' ? medal : shield;
+    }
+    return el;
+}
+
+export function renderUserBadges(user, { profile = false } = {}) {
+    const badges = displayedBadges(user, profile);
+    if (!badges.length) return null;
+    const row = document.createElement('span');
+    row.className = 'user-badges';
+    for (const badge of badges) row.append(renderBadge(badge));
+    return row;
+}

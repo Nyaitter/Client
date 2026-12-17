@@ -52,7 +52,7 @@
     `);
     registerScripts('js/utils', `
         anchorPosition appFeedback clipboard debugScreenshot deferredHelpers helpers imageFile inputLimits
-        requestTimeout searchIme viewport zip
+        requestTimeout searchIme userBadges viewport zip
     `);
 
     const limit = 16384;
