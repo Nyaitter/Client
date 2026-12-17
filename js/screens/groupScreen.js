@@ -213,8 +213,27 @@ async function resizeImageToDataUrl(file, maxWidth, maxHeight) {
     return canvas.toDataURL(outputType);
 }
 
-function isStoredImageId(value) {
-    return typeof value === 'string' && value.trim() !== '' && !/^data:image\//i.test(value) && !/^https?:\/\//i.test(value);
+async function saveGroupFields(groupId, fields, imageDrafts) {
+    const uploads = [];
+    let submitted = false;
+    try {
+        for (const [field, draft] of Object.entries(imageDrafts)) {
+            if (!draft) continue;
+            // グループの編集権限と元ファイルの所有権は別。新しい画像を保存して参照を更新する。
+            const key = draft.source ? await uploadFileViaEdgeFunction(imageDataUrlToFile(draft.source)) : null;
+            if (key) uploads.push(key);
+            fields[field] = key;
+        }
+        const groups = globalThis.NyaitterClientInstance.groups;
+        submitted = true;
+        return await (groupId ? groups.update(groupId, fields) : groups.create(fields));
+    } catch (error) {
+        // 保存リクエスト送信後の通信切断は成否不明。参照されている可能性のあるファイルは残す。
+        if (!submitted || [400, 401, 403, 404].includes(error?.status)) {
+            await deleteFilesViaEdgeFunction(uploads);
+        }
+        throw error;
+    }
 }
 
 function setModalIconPreview(container, source = '') {
@@ -230,14 +249,11 @@ function setModalHeaderPreview(container, source = '') {
     container.classList.toggle('is-empty', !source);
 }
 
-function openGroupModal(group = null) {
+function openGroupModal() {
     document.getElementById('group-edit-modal')?.remove();
 
-    const editing = Boolean(group?.id);
     let newIconDataUrl = null;
     let newHeaderDataUrl = null;
-    let resetIcon = false;
-    let resetHeader = false;
     const modal = document.createElement('div');
     modal.id = 'group-edit-modal';
     modal.className = 'modal-overlay nui-modal-backdrop group-modal-overlay';
@@ -247,21 +263,20 @@ function openGroupModal(group = null) {
     modal.innerHTML = `<div class="modal-content group-modal-content nui-modal" style="width: min(544px, calc(100% - 2rem)); padding: 0;">
         <button type="button" class="modal-close-btn" aria-label="${t('common.close')}">×</button>
         <form id="group-modal-form" class="nui-form group-modal-form">
-            <header class="group-modal-heading"><h3 id="group-modal-title" class="nui-modal-title">${editing ? t('group.edit_title') : t('group.create_title')}</h3><p class="nui-help-text">${editing ? t('group.modal_help_edit') : t('group.modal_help_create')}</p></header>
+            <header class="group-modal-heading"><h3 id="group-modal-title" class="nui-modal-title">${t('group.create_title')}</h3><p class="nui-help-text">${t('group.modal_help_create')}</p></header>
             <div class="group-edit-hero">
                 <button type="button" class="group-edit-banner" id="group-header-picker" title="${t('group.header_select_title')}"></button>
                 <input type="file" id="group-header-input" accept="image/*" class="hidden">
                 <div class="group-edit-main">
                     <button type="button" class="group-edit-avatar" id="group-icon-picker" title="${t('group.icon_select_title')}"></button>
                     <input type="file" id="group-icon-input" accept="image/*" class="hidden">
-                    <input name="name" class="group-edit-name" maxlength="100" required value="${escapeHTML(group?.name || '')}" placeholder="${t('group.name_label')}" aria-label="${t('group.name_label')}">
+                    <input name="name" class="group-edit-name" maxlength="100" required placeholder="${t('group.name_label')}" aria-label="${t('group.name_label')}">
                 </div>
             </div>
-            ${editing ? `<div class="group-edit-actions"><button type="button" class="nui-button-secondary group-ui-secondary-button" data-nui="button-secondary" id="reset-group-icon">${t('group.icon_delete')}</button><button type="button" class="nui-button-secondary group-ui-secondary-button" data-nui="button-secondary" id="reset-group-header">${t('group.header_delete')}</button></div>` : ''}
-            <label>${t('report.description_label')}<textarea name="description" class="nui-input" maxlength="2000" rows="4" placeholder="${t('group.description_placeholder')}">${escapeHTML(group?.description || '')}</textarea></label>
+            <label>${t('report.description_label')}<textarea name="description" class="nui-input" maxlength="2000" rows="4" placeholder="${t('group.description_placeholder')}"></textarea></label>
             <label>${t('group.visibility_label')}</label>
-            ${renderVisibilityCards(group?.visibility || 'open')}
-            <div class="settings-save-row"><button type="button" class="nui-button-secondary group-ui-secondary-button group-modal-cancel-button" data-nui="button-secondary" data-close-group-modal>${t('common.cancel')}</button><button type="submit" class="nui-button settings-primary-button" data-nui="button">${editing ? t('group.role_save') : t('common.create')}</button></div>
+            ${renderVisibilityCards()}
+            <div class="settings-save-row"><button type="button" class="nui-button-secondary group-ui-secondary-button group-modal-cancel-button" data-nui="button-secondary" data-close-group-modal>${t('common.cancel')}</button><button type="submit" class="nui-button settings-primary-button" data-nui="button">${t('common.create')}</button></div>
         </form>
     </div>`;
     document.body.append(modal);
@@ -271,8 +286,8 @@ function openGroupModal(group = null) {
     const headerInput = modal.querySelector('#group-header-input');
     const iconPreview = modal.querySelector('#group-icon-picker');
     const headerPreview = modal.querySelector('#group-header-picker');
-    setModalIconPreview(iconPreview, getGroupImageUrl(group?.icon_data));
-    setModalHeaderPreview(headerPreview, getGroupImageUrl(group?.header_image));
+    setModalIconPreview(iconPreview);
+    setModalHeaderPreview(headerPreview);
 
     const closeModal = () => {
         document.removeEventListener('keydown', handleKeydown);
@@ -295,7 +310,6 @@ function openGroupModal(group = null) {
             const file = event.target.files?.[0];
             if (!file) return;
             newIconDataUrl = await resizeImageToDataUrl(file, 300, 300);
-            resetIcon = false;
             setModalIconPreview(iconPreview, newIconDataUrl);
         } catch (error) {
             showAppAlert(error.message || t('group.icon_select_failed'));
@@ -306,7 +320,6 @@ function openGroupModal(group = null) {
             const file = event.target.files?.[0];
             if (!file) return;
             newHeaderDataUrl = await resizeImageToDataUrl(file, 1500, 600);
-            resetHeader = false;
             setModalHeaderPreview(headerPreview, newHeaderDataUrl);
         } catch (error) {
             showAppAlert(error.message || t('group.header_select_failed'));
@@ -319,19 +332,6 @@ function openGroupModal(group = null) {
             });
         });
     });
-    modal.querySelector('#reset-group-icon')?.addEventListener('click', () => {
-        resetIcon = true;
-        newIconDataUrl = null;
-        if (iconInput) iconInput.value = '';
-        setModalIconPreview(iconPreview);
-    });
-    modal.querySelector('#reset-group-header')?.addEventListener('click', () => {
-        resetHeader = true;
-        newHeaderDataUrl = null;
-        if (headerInput) headerInput.value = '';
-        setModalHeaderPreview(headerPreview);
-    });
-
     form?.addEventListener('submit', async (event) => {
         event.preventDefault();
         if (!form.reportValidity()) return;
@@ -341,54 +341,19 @@ function openGroupModal(group = null) {
             description: values.get('description'),
             visibility: values.get('visibility'),
         };
-        const uploadedFileIds = [];
-        const previousFileIds = new Set();
         try {
             showLoading(true);
-            if (resetIcon) {
-                body.icon_data = null;
-            } else if (newIconDataUrl) {
-                const fileId = await uploadFileViaEdgeFunction(imageDataUrlToFile(newIconDataUrl), {
-                    replaceId: editing && isStoredImageId(group?.icon_data) ? group.icon_data : null,
-                });
-                if (!editing || !isStoredImageId(group?.icon_data)) uploadedFileIds.push(fileId);
-                body.icon_data = fileId;
-            }
-            if (resetHeader) {
-                body.header_image = null;
-            } else if (newHeaderDataUrl) {
-                const fileId = await uploadFileViaEdgeFunction(imageDataUrlToFile(newHeaderDataUrl), {
-                    replaceId: editing && isStoredImageId(group?.header_image) ? group.header_image : null,
-                });
-                if (!editing || !isStoredImageId(group?.header_image)) uploadedFileIds.push(fileId);
-                body.header_image = fileId;
-            }
-            if (resetIcon && isStoredImageId(group?.icon_data)) previousFileIds.add(group.icon_data);
-            if (resetHeader && isStoredImageId(group?.header_image)) previousFileIds.add(group.header_image);
-
-            const groupFields = { name: body.name, description: body.description, visibility: body.visibility, iconData: body.icon_data, headerImage: body.header_image };
-            const data = editing
-                ? await globalThis.NyaitterClientInstance.groups.update(group.id, groupFields)
-                : await globalThis.NyaitterClientInstance.groups.create(groupFields);
-            if (!editing) invalidateJoinedGroups();
+            const data = await saveGroupFields(null, body, {
+                iconData: newIconDataUrl ? { source: newIconDataUrl } : null,
+                headerImage: newHeaderDataUrl ? { source: newHeaderDataUrl } : null,
+            });
+            invalidateJoinedGroups();
             const savedGroup = data.group;
             closeModal();
-            if (previousFileIds.size > 0) {
-                void deleteFilesViaEdgeFunction([...previousFileIds]).catch((error) => {
-                    console.warn('グループの古い画像を削除できませんでした。', error);
-                });
-            }
             if (!savedGroup?.id) throw new Error(t('group.updated_fetch_failed'));
-            if (editing) {
-                await showGroupDetailScreen(savedGroup.id, 'manage');
-            } else {
-                window.location.hash = `#group/${savedGroup.id}`;
-            }
+            window.location.hash = `#group/${savedGroup.id}`;
         } catch (error) {
-            if (uploadedFileIds.length > 0) {
-                await deleteFilesViaEdgeFunction(uploadedFileIds).catch(() => {});
-            }
-            showAppAlert(error.message || (editing ? t('group.update_failed') : t('group.create_failed')));
+            showAppAlert(error.message || t('group.create_failed'));
         } finally {
             showLoading(false);
         }
@@ -1016,7 +981,7 @@ function refreshGroupManage(group, defaultTab = null) {
     return showGroupDetailScreen(group.id, 'manage', null, activeTab);
 }
 
-function bindGroupProfileForm(group) {
+function bindGroupProfileForm(group, view) {
     const form = document.getElementById('group-profile-form');
     if (!form) return;
 
@@ -1038,25 +1003,13 @@ function bindGroupProfileForm(group) {
             }, 2500);
         }
     };
-    let newIconDataUrl = null;
-    let newHeaderDataUrl = null;
-    let resetIcon = false;
-    let resetHeader = false;
+    const imageDrafts = { iconData: null, headerImage: null };
+    const isCurrent = () => view.isCurrent() && form.isConnected;
     let saveInFlight = false;
     let saveQueued = false;
     let savedName = String(group?.name || '');
     let savedDescription = String(group?.description || '');
     let savedVisibility = String(group?.visibility || 'open');
-
-    const hasPendingChanges = () => (
-        String(nameInput?.value || '') !== savedName
-        || String(descriptionInput?.value || '') !== savedDescription
-        || String(form.querySelector('input[name="visibility"]:checked')?.value || savedVisibility) !== savedVisibility
-        || resetIcon
-        || resetHeader
-        || Boolean(newIconDataUrl)
-        || Boolean(newHeaderDataUrl)
-    );
 
     const updateSavedGroup = (updatedGroup = {}) => {
         Object.assign(group, updatedGroup);
@@ -1070,69 +1023,30 @@ function bindGroupProfileForm(group) {
     };
 
     const saveProfile = async () => {
+        if (!isCurrent()) return;
         if (saveInFlight) {
             saveQueued = true;
             return;
         }
-        if (!hasPendingChanges() || !form.reportValidity()) return;
+        const values = new FormData(form);
+        const fields = {};
+        if (values.get('name') !== savedName) fields.name = values.get('name');
+        if (values.get('description') !== savedDescription) fields.description = values.get('description');
+        if (values.get('visibility') !== savedVisibility) fields.visibility = values.get('visibility');
+        const drafts = { ...imageDrafts };
+        if ((!Object.keys(fields).length && !drafts.iconData && !drafts.headerImage) || !form.reportValidity()) return;
         saveInFlight = true;
         setSaveStatus(t('group.saving_ellipsis'));
-        const values = new FormData(form);
-        const body = {
-            name: values.get('name'),
-            description: values.get('description'),
-            visibility: values.get('visibility'),
-        };
-        const uploadedFileIds = [];
-        const previousFileIds = new Set();
-        const shouldReplaceIcon = resetIcon || Boolean(newIconDataUrl);
-        const shouldReplaceHeader = resetHeader || Boolean(newHeaderDataUrl);
         try {
-            if (resetIcon) {
-                body.icon_data = null;
-            } else if (newIconDataUrl) {
-                const existingIconId = isStoredImageId(group?.icon_data) ? group.icon_data : null;
-                const fileId = await uploadFileViaEdgeFunction(imageDataUrlToFile(newIconDataUrl), {
-                    replaceId: existingIconId,
-                });
-                if (!existingIconId) uploadedFileIds.push(fileId);
-                body.icon_data = fileId;
-            }
-            if (resetHeader) {
-                body.header_image = null;
-            } else if (newHeaderDataUrl) {
-                const existingHeaderId = isStoredImageId(group?.header_image) ? group.header_image : null;
-                const fileId = await uploadFileViaEdgeFunction(imageDataUrlToFile(newHeaderDataUrl), {
-                    replaceId: existingHeaderId,
-                });
-                if (!existingHeaderId) uploadedFileIds.push(fileId);
-                body.header_image = fileId;
-            }
-            if (resetIcon && isStoredImageId(group?.icon_data)) previousFileIds.add(group.icon_data);
-            if (resetHeader && isStoredImageId(group?.header_image)) previousFileIds.add(group.header_image);
-
-            const data = await globalThis.NyaitterClientInstance.groups.update(group.id, { name: body.name, description: body.description, visibility: body.visibility, iconData: body.icon_data, headerImage: body.header_image });
-            if (shouldReplaceIcon) {
-                group.icon_data = body.icon_data;
-                newIconDataUrl = null;
-                resetIcon = false;
-            }
-            if (shouldReplaceHeader) {
-                group.header_image = body.header_image;
-                newHeaderDataUrl = null;
-                resetHeader = false;
+            const data = await saveGroupFields(group.id, fields, drafts);
+            if (!isCurrent()) return;
+            for (const field of Object.keys(drafts)) {
+                if (imageDrafts[field] === drafts[field]) imageDrafts[field] = null;
             }
             updateSavedGroup(data.group || {});
             setSaveStatus(t('group.saved_status'), true);
-            if (previousFileIds.size > 0) {
-                void deleteFilesViaEdgeFunction([...previousFileIds]).catch((error) => {
-                    console.warn('グループの古い画像を削除できませんでした。', error);
-                });
-            }
         } catch (error) {
-            if (uploadedFileIds.length > 0) {
-                await deleteFilesViaEdgeFunction(uploadedFileIds).catch(() => {});
-            }
+            if (!isCurrent()) return;
             setSaveStatus(t('group.save_failed_status'));
             showAppAlert(error.message || t('group.update_failed'));
         } finally {
@@ -1144,46 +1058,34 @@ function bindGroupProfileForm(group) {
         }
     };
 
-    iconPreview?.addEventListener('click', () => iconInput?.click());
-    headerPreview?.addEventListener('click', () => headerInput?.click());
-    iconInput?.addEventListener('change', async (event) => {
-        try {
-            const file = event.target.files?.[0];
-            if (!file) return;
-            newIconDataUrl = await resizeImageToDataUrl(file, 300, 300);
-            resetIcon = false;
-            setModalIconPreview(iconPreview, newIconDataUrl);
+    const bindImageField = (field, input, preview, reset, render, [width, height], errorMessage) => {
+        let revision = 0;
+        const apply = (source) => {
+            imageDrafts[field] = { source };
+            render(preview, source);
             void saveProfile();
-        } catch (error) {
-            showAppAlert(error.message || t('group.icon_select_failed'));
-        }
-    });
-    headerInput?.addEventListener('change', async (event) => {
-        try {
-            const file = event.target.files?.[0];
+        };
+        preview.addEventListener('click', () => input.click());
+        input.addEventListener('change', async () => {
+            const file = input.files?.[0];
             if (!file) return;
-            newHeaderDataUrl = await resizeImageToDataUrl(file, 1500, 600);
-            resetHeader = false;
-            setModalHeaderPreview(headerPreview, newHeaderDataUrl);
-            void saveProfile();
-        } catch (error) {
-            showAppAlert(error.message || t('group.header_select_failed'));
-        }
-    });
-    document.getElementById('reset-group-profile-icon')?.addEventListener('click', () => {
-        resetIcon = true;
-        newIconDataUrl = null;
-        if (iconInput) iconInput.value = '';
-        setModalIconPreview(iconPreview);
-        void saveProfile();
-    });
-    document.getElementById('reset-group-profile-header')?.addEventListener('click', () => {
-        resetHeader = true;
-        newHeaderDataUrl = null;
-        if (headerInput) headerInput.value = '';
-        setModalHeaderPreview(headerPreview);
-        void saveProfile();
-    });
+            const current = ++revision;
+            try {
+                const source = await resizeImageToDataUrl(file, width, height);
+                if (isCurrent() && current === revision) apply(source);
+            } catch (error) {
+                if (isCurrent() && current === revision) showAppAlert(error.message || errorMessage);
+            }
+        });
+        reset.addEventListener('click', () => {
+            revision++;
+            input.value = '';
+            apply(null);
+        });
+    };
+
+    bindImageField('iconData', iconInput, iconPreview, document.getElementById('reset-group-profile-icon'), setModalIconPreview, [300, 300], t('group.icon_select_failed'));
+    bindImageField('headerImage', headerInput, headerPreview, document.getElementById('reset-group-profile-header'), setModalHeaderPreview, [1500, 600], t('group.header_select_failed'));
     nameInput?.addEventListener('blur', () => { void saveProfile(); });
     descriptionInput?.addEventListener('blur', () => { void saveProfile(); });
     form.querySelectorAll('input[name="visibility"]').forEach((radio) => {
@@ -1231,7 +1133,7 @@ function bindGroupManageEvents(group, view) {
         });
         view.signal.addEventListener('abort', manageTabs.destroy, { once: true });
     }
-    bindGroupProfileForm(group);
+    bindGroupProfileForm(group, view);
 
     // メンバーのインクリメンタル検索
     const memberSearchInput = document.getElementById('group-member-search');
