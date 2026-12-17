@@ -2,7 +2,7 @@ import { t } from '../../modules/i18n.js';
 import { getCurrentUser } from '../../state.js';
 import { trackModalOpen, trackModalClose, trackModalForget } from '../../modules/modalHistory.js';
 import { getGroupIconUrl, getUserDisplayId, getUserIconUrl } from '../../utils/helpers.js';
-import { badgeSummary, badgeTitle, legacyGroupRoles, orderBadges, renderBadge, renderUserBadges } from '../../utils/userBadges.js';
+import { badgeSummary, badgeTitle, displayableBadges, legacyGroupRoles, renderBadge, renderUserBadges } from '../../utils/userBadges.js';
 
 function getDragAfterElement(container, y, selector) {
     const draggableElements = [...container.querySelectorAll(`${selector}:not(.dragging)`)];
@@ -107,7 +107,7 @@ export function bindSettingsHandleEditor(root, requestSave) {
 const detailModalPrefix = 'profile-badge:';
 
 function profileBadgeInventory(user) {
-    return Array.isArray(user?.available_badges) ? orderBadges(user.available_badges)
+    return Array.isArray(user?.available_badges) ? displayableBadges(user.available_badges)
         : legacyGroupRoles(user?.group_badges).filter(b => getGroupIconUrl(b));
 }
 
@@ -147,6 +147,19 @@ function createBadgeDetailDialog(badge) {
     close.textContent = t('common.close');
     dialog.append(hero, summary, close);
     return { dialog, close };
+}
+
+function keepBadgeMoveFocus(picker, draw) {
+    const button = document.activeElement;
+    const action = button?.dataset.action;
+    const row = button?.closest('[data-badge-id]');
+    const remember = row && picker.contains(row) && (action === 'move-up' || action === 'move-down');
+    draw();
+    if (!remember) return;
+    const next = [...picker.querySelectorAll('[data-badge-id]')].find(item => item.dataset.badgeId === row.dataset.badgeId);
+    const same = next?.querySelector(`[data-action="${action}"]:enabled`);
+    const other = next?.querySelector('[data-action^="move-"]:enabled');
+    (same || other || next?.querySelector('[data-badge-detail]'))?.focus({ preventScroll: true });
 }
 
 export function bindSettingsProfileEditor(root, requestSave, syncBadges, context) {
@@ -201,7 +214,7 @@ export function bindSettingsProfileEditor(root, requestSave, syncBadges, context
     window.addEventListener('popstate', restoreDetail, { signal: context?.signal });
     context?.addCleanup(() => detail?.finish('navigate'));
 
-    const draw = (user) => {
+    const draw = user => keepBadgeMoveFocus(picker, () => {
         revision++;
         savedUser = user;
         picker.replaceChildren();
@@ -210,7 +223,7 @@ export function bindSettingsProfileEditor(root, requestSave, syncBadges, context
             requestSave();
         }, openDetails);
         if (detail && !findBadge(detail.id)) detail.finish('button');
-    };
+    });
 
     draw(savedUser);
     form.addEventListener('settings-badges-save', ({ detail }) => {
@@ -265,7 +278,7 @@ function renderBadgeEditor(user, heroRow, picker, requestSave, openDetails) {
     const defaults = unified ? user.default_badges : available.slice(0, 5).map(b => b.id);
     const selected = user.settings?.[key];
     const split = ids => {
-        const shown = orderBadges(ids.map(id => byId.get(String(id))).filter(Boolean));
+        const shown = ids.map(id => byId.get(String(id))).filter(Boolean);
         const picked = new Set(shown);
         return { shown, hidden: available.filter(b => !picked.has(b)) };
     };
@@ -325,12 +338,14 @@ function renderBadgeEditor(user, heroRow, picker, requestSave, openDetails) {
         up.className = 'side-menu-action-btn nui-button-secondary';
         up.dataset.action = 'move-up';
         up.title = t('settings.menu.up');
+        up.setAttribute('aria-label', up.title + ': ' + badgeTitle(badge));
         up.textContent = '↑';
         const down = document.createElement('button');
         down.type = 'button';
         down.className = 'side-menu-action-btn nui-button-secondary';
         down.dataset.action = 'move-down';
         down.title = t('settings.menu.down');
+        down.setAttribute('aria-label', down.title + ': ' + badgeTitle(badge));
         down.textContent = '↓';
         const zoneBtn = document.createElement('button');
         zoneBtn.type = 'button';
@@ -345,8 +360,8 @@ function renderBadgeEditor(user, heroRow, picker, requestSave, openDetails) {
         zoneBtn.setAttribute('aria-label', zoneBtn.textContent + ': ' + badgeTitle(badge));
         const items = zones[zone];
         const index = items.indexOf(badge);
-        up.disabled = items[index - 1]?.type !== badge.type;
-        down.disabled = items[index + 1]?.type !== badge.type;
+        up.disabled = index === 0;
+        down.disabled = index === items.length - 1;
         if (!up.disabled || !down.disabled) actions.append(up, down);
         actions.append(zoneBtn);
 
@@ -435,14 +450,14 @@ function renderBadgeEditor(user, heroRow, picker, requestSave, openDetails) {
         previewExtra.replaceChildren(...(badges ? [badges] : []), previewId);
     };
 
-    const render = () => {
+    const render = () => keepBadgeMoveFocus(picker, () => {
         for (const [zone, list] of [['shown', shownZone.list], ['hidden', hiddenZone.list]]) {
             list.innerHTML = '';
             zones[zone].forEach((badge) => list.appendChild(createItemElement(badge, zone)));
         }
         resetRow.hidden = !customized;
         renderPreview();
-    };
+    });
 
     resetBtn.addEventListener('click', () => {
         customized = false;
@@ -461,7 +476,7 @@ function renderBadgeEditor(user, heroRow, picker, requestSave, openDetails) {
 
     const commit = (next) => {
         customized = true;
-        zones = { shown: orderBadges(next.shown), hidden: orderBadges(next.hidden) };
+        zones = next;
         shownZone.list.dataset.selection = JSON.stringify(zones.shown.map(b => b.id));
         render();
         requestSave?.();

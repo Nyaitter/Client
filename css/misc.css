@@ -27,6 +27,10 @@
     color: #bf7400;
 }
 
+.badge-icon--nyax-user {
+    fill: var(--text-color);
+}
+
 .user-badge:has(> .badge-icon--tenure) {
     width: 1.6em;
 }

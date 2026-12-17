@@ -10,6 +10,12 @@ M8.99 14.64 C8.80 14.56 8.75 14.40 8.79 14.00 C8.82 13.82 8.85 13.23 8.87 12.69 
 M14.68 12.28 C14.68 11.95 14.82 9.68 14.85 9.53 C14.86 9.47 14.88 9.06 14.90 8.61 C14.92 8.15 14.95 7.61 14.96 7.40 L14.98 7.02 14.74 7.27 C14.02 8.04 13.33 8.97 12.92 9.72 L12.77 10.01 12.92 10.41 C13.16 11.06 13.25 11.24 13.35 11.27 C13.40 11.28 13.49 11.37 13.56 11.47 C13.64 11.56 13.84 11.80 14.02 12.00 C14.71 12.77 14.68 12.75 14.68 12.28 Z"/>
 </svg>`;
 
+// NyaX の公開絵文字を輪郭パスにしたもの。出典は icons/nyax-user.NOTICE。
+const nyaxUserIcon = `<svg class="badge-icon--nyax-user" viewBox="0 0 80 92" aria-hidden="true" focusable="false">
+    <path fill-rule="evenodd"
+        d="M1.7 0H18.9L40.4 35.1 61.5 0H77V90.3L78.3 92H60.6L37.5 56.9 15.6 92H.8L1.7 90.4Z M13.1 18.2L31.4 45.6 14.2 70.4Z M65 18.8L47.7 44.7 65 71.9Z"/>
+</svg>`;
+
 function tenureIcon(months) {
     if (!Number.isSafeInteger(months) || months < 1) return null;
     const years = Math.floor(months / 12);
@@ -34,6 +40,7 @@ function tenureIcon(months) {
 export function rewardBadgeIcon(badge) {
     if (badge.type !== 'reward') return null;
     if (badge.id === 'reward:first_post') return firstPostIcon;
+    if (badge.id === 'reward:nyax_user') return nyaxUserIcon;
     if (badge.id === 'reward:months_with_nyaitter') return tenureIcon(badge.months);
     return null;
 }

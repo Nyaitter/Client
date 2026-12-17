@@ -12,8 +12,8 @@ const roleIcons = new Map([
 ]);
 const shield = svgIcon('<path d="M12 2 3 6v5q0 7 9 11 9-4 9-11V6Z"/>', 2, true);
 
-export function orderBadges(badges) {
-    return [...badges.filter(b => b.type === 'role'), ...badges.filter(b => b.type === 'reward')];
+export function displayableBadges(badges) {
+    return badges.filter(badge => badge?.type === 'role' || badge?.type === 'reward');
 }
 
 export function badgeName(badge) {
@@ -43,7 +43,7 @@ export function legacyGroupRoles(groups) {
 
 function displayedBadges(user, profile) {
     // 空の配列はすべて外した状態。旧形式の応答にのみ従来の表示を使う。
-    if (Array.isArray(user.badges)) return orderBadges(user.badges);
+    if (Array.isArray(user.badges)) return displayableBadges(user.badges);
     const all = user.group_badges || user.groupBadges || [];
     const groups = profile ? all : user.post_group_badges || user.postGroupBadges || all.slice(0, 5);
     const badges = legacyGroupRoles(groups);
