@@ -237,7 +237,6 @@ export async function switchTimelineTab(
     { forceRefresh = false, resetScroll = false, returningToTimeline = false } = {},
 ) {
     if (tab === 'following' && !getCurrentUser()) return;
-    const version = ++timelineLoadVersion;
     const signal = getActiveScreenContext()?.signal;
     const previousTab = getCurrentTimelineTab();
     const previousRouteKey = getScrollRouteKey('#', previousTab);

@@ -101,6 +101,16 @@ function createPostNonce() {
     });
 }
 
+function isCreateOutcomeUnknown(error) {
+    const status = Number(error?.status);
+    // SDK はサーバーが返したエラーにだけ HTTP ステータスを付ける。
+    return !(status >= 400 && status < 500 && status !== 408);
+}
+
+function reportPostUiError(error) {
+    console.warn('受付後のポスト表示を更新できませんでした:', error);
+}
+
 export async function handlePostSubmit(container, onPostSuccess = null) {
     if (!getCurrentUser()) return showAppAlert(t('common.login_required'));
     const postingAccountId = D.getPostingAccountId(container);
@@ -129,6 +139,7 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
     let attachmentsData = [];
     let uploadedFileKeys = [];
     let createAttempted = false;
+    let accepted = false;
 
     try {
         for (const file of getSelectedFiles()) {
@@ -190,14 +201,16 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
         const newPost = await withRequestTimeout(POST_CREATE_TIMEOUT_MS, (signal) =>
             globalThis.NyaitterClientInstance.posts.create(createParams, { signal }),
         );
+        accepted = true;
 
-        const wasScheduled = Boolean(container._scheduledAt);
-        const replyTargetId = getReplyingTo()?.id || null;
+        const wasScheduled = Boolean(createParams.scheduledAt);
+        const replyTargetId = createParams.replyToId;
+        const toastEntry = showToast(t(wasScheduled ? 'post.scheduled_posted' : 'post.posted'));
         if (!wasScheduled) {
-            if (replyTargetId) void D.markNotificationsReadForPost(replyTargetId);
-            if (quoteTargetId) void D.markNotificationsReadForPost(quoteTargetId);
+            if (replyTargetId) void D.markNotificationsReadForPost(replyTargetId).catch(reportPostUiError);
+            if (quoteTargetId) void D.markNotificationsReadForPost(quoteTargetId).catch(reportPostUiError);
         }
-        if (replyTargetId && !container._scheduledAt) {
+        if (replyTargetId && !wasScheduled) {
             updateCachedPost(replyTargetId, (p) => {
                 const currentCount = Number(p.reply_count ?? p.replyCount) || 0;
                 p.reply_count = currentCount + 1;
@@ -210,14 +223,18 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
             invalidateProfileTabPageCache(postingAccountId, `group:${scheduledGroupId}`);
         }
         for (const file of getSelectedFiles()) D.revokeFilePreviewUrl(file);
-        D.clearComposerDraft(container);
-        container._submitNonce = null;
-        container._submitSignature = null;
+        try {
+            D.clearComposerDraft(container);
+        } catch (error) {
+            console.warn('投稿済みの下書きを消せませんでした:', error);
+        }
         setSelectedFiles([]);
         container._attachedPolls = [];
         container._scheduledAt = null;
-        D.updatePostScheduleButton(container);
         D.setMarkdownEditorValue(contentEl, '');
+        container._submitNonce = null;
+        container._submitSignature = null;
+        D.updatePostScheduleButton(container);
         D.setPostingGroup(container, null);
         D.setPostingReplyControl(container, 'everyone');
         D.setPostMaskActive(container, false);
@@ -230,9 +247,8 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
             D.closePostModal();
         }
 
-        const toastEntry = showToast(t(wasScheduled ? 'post.scheduled_posted' : 'post.posted'));
         if (!replyTargetId && !wasScheduled && !scheduledGroupId && isMainAllTimelineShown()) {
-            void insertOwnPostAtTimelineTop(content, postingAccountId, toastEntry);
+            void insertOwnPostAtTimelineTop(content, postingAccountId, toastEntry).catch(reportPostUiError);
         }
 
         if (typeof onPostSuccess === 'function') {
@@ -241,11 +257,15 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
             window.location.hash = `#post/${replyTargetId}`;
         }
     } catch (e) {
+        if (accepted) {
+            reportPostUiError(e);
+            return;
+        }
         console.error('ポスト送信に失敗しました:', e);
         const timedOut = e?.name === 'AbortError' || e?.name === 'TimeoutError';
-        // 作成リクエストのタイムアウトは受理状態が不明なため、添付ファイルは消さずに残す。
-        // 再送は同じ nonce で送られ、サーバー側が重複を弾く。
-        if (uploadedFileKeys.length > 0 && !(createAttempted && timedOut)) {
+        // 受付を確認できないときは、同じ nonce で再送できるように添付を残す。
+        const unconfirmed = createAttempted && isCreateOutcomeUnknown(e);
+        if (uploadedFileKeys.length > 0 && !unconfirmed) {
             const keysToDelete = uploadedFileKeys.filter((key) => !D.isFileKeyInPostDrafts(key, postingAccountId));
             if (keysToDelete.length > 0) {
                 await D.deleteFilesViaEdgeFunction(keysToDelete, {
@@ -259,18 +279,20 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
                 }
             }
         }
-        if (timedOut) {
+        if (unconfirmed) {
+            showAppAlert(t('post.post_unconfirmed'));
+        } else if (timedOut) {
             showAppAlert(t('post.post_timeout'));
         } else {
-            showAppAlert(t('post.post_failed', { message: e.message || t('post.unknown_error') }));
+            showAppAlert(t('post.post_failed', { message: e?.message || t('post.unknown_error') }));
         }
     } finally {
         if (button) {
             button.disabled = false;
             button.textContent = t('composer.submit');
         }
-        D.updatePostLimitIndicator(container);
         showLoading(false);
+        D.updatePostLimitIndicator(container);
     }
 }
 
@@ -279,6 +301,7 @@ export async function handleSimpleRepost(postId, onComplete = null) {
     const cachedBefore = findCachedPost(postId);
     const beforeRepostCount = Number(cachedBefore?.repost_count ?? cachedBefore?.reposts);
     showLoading(true);
+    let accepted = false;
     try {
         await withRequestTimeout(POST_CREATE_TIMEOUT_MS, (signal) =>
             globalThis.NyaitterClientInstance.posts.create({
@@ -289,6 +312,7 @@ export async function handleSimpleRepost(postId, onComplete = null) {
                 mask: false,
             }, { signal }),
         );
+        accepted = true;
 
         updateCachedPost(postId, (p) => {
             const current = Number(p.repost_count ?? p.reposts) || 0;
@@ -312,14 +336,22 @@ export async function handleSimpleRepost(postId, onComplete = null) {
             }
         }
         invalidateTimelinePageCache();
-        void D.markNotificationsReadForPost(postId);
+        void D.markNotificationsReadForPost(postId).catch(reportPostUiError);
         if (typeof onComplete === 'function') {
             await onComplete();
         }
     } catch (e) {
+        if (accepted) {
+            reportPostUiError(e);
+            return;
+        }
         console.error(e);
-        const friendlyMessage = e.message.replace(/^Error: /, '');
-        showAppAlert(t('post.repost_failed', { message: friendlyMessage }));
+        if (isCreateOutcomeUnknown(e)) {
+            showAppAlert(t('post.post_unconfirmed'));
+        } else {
+            const friendlyMessage = String(e?.message || t('post.unknown_error')).replace(/^Error: /, '');
+            showAppAlert(t('post.repost_failed', { message: friendlyMessage }));
+        }
     } finally {
         showLoading(false);
     }

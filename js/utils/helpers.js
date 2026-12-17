@@ -2,6 +2,7 @@ import { t, getLanguage } from '../modules/i18n.js';
 import { DOM } from '../dom.js';
 import { showConnectionErrorOverlay } from '../appShell.js';
 import { getCurrentUser, setServerClientLimits } from '../state.js';
+export { copyTextToClipboard } from './clipboard.js';
 
 // ルート直下絶対パス (/emoji/neko.svg) ではなく、このモジュール (js/utils/) からの
 // 相対で解決する。プロキシ配下のパス接頭辞を保つ。
@@ -88,7 +89,7 @@ export async function loadServerClientLimits() {
     }
 }
 
-// ダイアログ・トースト・コピー・ダウンロードは操作のときにだけ読み込む。
+// ダイアログ・トースト・ダウンロードは操作のときにだけ読み込む。
 let appFeedbackModule = null;
 let appFeedbackPromise = null;
 
@@ -106,11 +107,6 @@ function loadAppFeedback() {
         );
     }
     return appFeedbackPromise;
-}
-
-export async function copyTextToClipboard(text) {
-    const module = appFeedbackModule || (await loadAppFeedback());
-    return module.copyTextToClipboard(text);
 }
 
 export async function openAppDialog(type, message, defaultValue = '') {
