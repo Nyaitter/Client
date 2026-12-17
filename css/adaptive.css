@@ -765,12 +765,6 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
     max-height: 100dvh;
 }
 
-/* 画像プレビュー等の全画面オーバーレイ。 */
-#image-preview-modal {
-    width: 100vw;
-    height: 100dvh;
-}
-
 /* モバイルのサイドバーパネル。 */
 @media (max-width: 544px) {
     .mobile-sidebar-panel {

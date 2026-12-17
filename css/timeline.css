@@ -1399,8 +1399,9 @@
 
 #image-preview-modal {
     box-sizing: border-box;
-    width: 100vw;
-    height: 100dvh;
+    inset: 0;
+    width: auto;
+    height: auto;
     padding: 0;
     align-items: center;
     justify-content: center;
@@ -1411,19 +1412,12 @@
     z-index: 2100;
 }
 
-/* 暗幕は画像とは別の層に置く。画像は濃さを変えず、暗幕だけを出入りさせる。 */
-#image-preview-modal::before {
-    content: '';
+.image-preview-scrim {
     position: absolute;
     inset: 0;
-    /* 暗幕は画像より下に置く。画像は濃さを変えずに済む。 */
     z-index: -1;
-    background: rgba(0, 0, 0, 0.72);
-    -webkit-backdrop-filter: blur(6.4px);
-    backdrop-filter: blur(6.4px);
+    background: rgba(0, 0, 0, 0.78);
     pointer-events: none;
-    opacity: var(--image-preview-scrim, 1);
-    transition: opacity var(--image-preview-scrim-ms, 0ms) cubic-bezier(0.25, 0.8, 0.3, 1);
 }
 
 .scidlink {

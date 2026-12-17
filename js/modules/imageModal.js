@@ -4,6 +4,7 @@ import { trackModalOpen, trackModalClose } from './modalHistory.js';
 import {
     animatePreviewOpen,
     animatePreviewClose,
+    cancelPreviewImageMotion,
     resetPreviewAnimation,
 } from './imageModalTransition.js';
 
@@ -14,6 +15,7 @@ let currentImageModalIndex = 0;
 let imageModalListenersAttached = false;
 let originElement = null;
 let originIndex = 0;
+let originSrc = '';
 let opener = null;
 let touchStart = null;
 
@@ -33,7 +35,7 @@ function findOriginElement(url) {
         'img.attachment-image, img[data-action="open-image"]',
     );
     for (const candidate of candidates) {
-        if (showsUrl(candidate, url) || candidate.dataset?.url === url) {
+        if (candidate.getClientRects().length && (showsUrl(candidate, url) || candidate.dataset?.url === url)) {
             return candidate;
         }
     }
@@ -44,10 +46,16 @@ function visibleControls() {
     return [...DOM.imagePreviewModal.querySelectorAll('button:not(.hidden):not([disabled])')];
 }
 
+function showOrigin(active) {
+    originElement?.classList.toggle('image-preview-origin-hidden', !active);
+}
+
 function renderImageModalCurrent() {
     if (!DOM.imagePreviewModalContent || currentImageModalList.length === 0) return;
     const url = currentImageModalList[currentImageModalIndex];
-    DOM.imagePreviewModalContent.src = url;
+    if (DOM.imagePreviewModalContent.getAttribute('src') !== url) {
+        DOM.imagePreviewModalContent.src = url;
+    }
 
     if (DOM.imagePreviewModal) {
         const prevBtn = DOM.imagePreviewModal.querySelector('.image-modal-prev-btn');
@@ -79,15 +87,19 @@ function renderImageModalCurrent() {
 }
 
 export function showPrevModalImage() {
-    if (currentImageModalIndex > 0) {
+    if (!imageModalClosing && currentImageModalIndex > 0) {
+        cancelPreviewImageMotion(DOM.imagePreviewModalContent);
         currentImageModalIndex--;
+        showOrigin(currentImageModalIndex !== originIndex);
         renderImageModalCurrent();
     }
 }
 
 export function showNextModalImage() {
-    if (currentImageModalIndex < currentImageModalList.length - 1) {
+    if (!imageModalClosing && currentImageModalIndex < currentImageModalList.length - 1) {
+        cancelPreviewImageMotion(DOM.imagePreviewModalContent);
         currentImageModalIndex++;
+        showOrigin(currentImageModalIndex !== originIndex);
         renderImageModalCurrent();
     }
 }
@@ -214,6 +226,7 @@ export function openImageModal(sourceUrl, options = {}) {
         return false;
     }
 
+    const previousUrl = currentImageModalList[currentImageModalIndex];
     currentImageModalList = images;
     currentImageModalIndex = Math.max(0, Math.min(initialIndex, images.length - 1));
 
@@ -221,17 +234,19 @@ export function openImageModal(sourceUrl, options = {}) {
     renderImageModalCurrent();
     DOM.imagePreviewModal.classList.remove('hidden');
 
-    const resume = imageModalClosing;
+    const reopen = imageModalClosing;
     imageModalClosing = false;
+    showOrigin(true);
     originElement = options.origin instanceof Element
         ? options.origin
         : findOriginElement(images[currentImageModalIndex]);
     originIndex = currentImageModalIndex;
+    originSrc = originElement?.getAttribute('src') || '';
     animatePreviewOpen(
         DOM.imagePreviewModal,
         DOM.imagePreviewModalContent,
         originElement,
-        resume,
+        { reopen, sameImage: previousUrl === images[currentImageModalIndex] },
     );
 
     if (!imageModalOpen) {
@@ -261,15 +276,19 @@ export function closeImageModal({ fromHistory = false } = {}) {
     }
 
     // 別の画像へ切り替えてから閉じたときは、元のサムネへは戻さない。
-    const back = currentImageModalIndex === originIndex ? originElement : null;
+    const back = currentImageModalIndex === originIndex && originElement?.getAttribute('src') === originSrc
+        ? originElement : null;
+    if (!back) showOrigin(true);
     animatePreviewClose(overlay, img, back, () => {
         resetPreviewAnimation(overlay, img);
         overlay.classList.add('hidden');
         img.removeAttribute('src');
         currentImageModalList = [];
         currentImageModalIndex = 0;
+        showOrigin(true);
         originElement = null;
         originIndex = 0;
+        originSrc = '';
         imageModalClosing = false;
     });
 }

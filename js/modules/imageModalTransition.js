@@ -1,241 +1,225 @@
-// 拡大表示は押したサムネの枠から広がり、閉じるとその枠へ縮んで戻る。
-// 動かすのは画像の transform と暗幕の濃さだけで、画像そのものには手を加えない。
+// 枠と絵を別々に補間し、サムネイルの切り抜きから全体へ広げる。
+const OPEN_MS = 220;
+const CLOSE_MS = 185;
+const FADE_MS = 125;
+const OPEN_EASE = 'cubic-bezier(0.2, 0.75, 0.25, 1)';
+const CLOSE_EASE = 'cubic-bezier(0.36, 0, 0.42, 1)';
 
-const OPEN_MS = 340;
-const CLOSE_MS = 300;
-// 暗幕は画像より先に暗くする。広がる途中の画像が透けて見えないように。
-const SCRIM_OPEN_MS = 170;
-const SETTLE_MS = 80;
-const EASE_OPEN = 'cubic-bezier(0.16, 0.86, 0.24, 1.02)';
-const EASE_CLOSE = 'cubic-bezier(0.4, 0, 0.7, 1)';
-const CENTER_SCALE = 0.88;
-const MIN_SCALE = 0.02;
-// 起点が画面の端で切れているときは、この割合より見えていれば戻り先に使う。
-const MIN_VISIBLE_RATIO = 0.3;
+let generation = 0;
+let pictureAnimations = [];
+let scrimAnimation = null;
 
-let step = 0;
-let openTimer = 0;
-let closeTimer = 0;
-let closeDone = null;
-
-function prefersReducedMotion() {
-    return (
-        typeof window !== 'undefined' &&
-        window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    );
+function canAnimate(element) {
+    return typeof element?.animate === 'function'
+        && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-function hasSize(rect) {
-    return Boolean(rect) && rect.width > 0 && rect.height > 0;
+// getBoundingClientRect は viewport 座標。アプリの zoom を除いて枠の座標へ戻す。
+function frameCoordinates(overlay) {
+    const rect = overlay.getBoundingClientRect();
+    const style = getComputedStyle(overlay);
+    const sx = rect.width / parseFloat(style.width) || 1;
+    const sy = rect.height / parseFloat(style.height) || 1;
+    return (box) => ({
+        x: (box.left - rect.left) / sx,
+        y: (box.top - rect.top) / sy,
+        width: box.width / sx,
+        height: box.height / sy,
+    });
 }
 
-// 要素の枠のうち、画面内に見えている割合を返す。
-function visibleRatio(rect) {
-    const left = Math.max(rect.left, 0);
-    const top = Math.max(rect.top, 0);
-    const right = Math.min(rect.right, window.innerWidth);
-    const bottom = Math.min(rect.bottom, window.innerHeight);
-    if (right <= left || bottom <= top) return 0;
-    return ((right - left) * (bottom - top)) / (rect.width * rect.height);
-}
-
-function visibleRect(element) {
-    if (!element || !element.isConnected) return null;
+function viewportBox(element) {
     const rect = element.getBoundingClientRect();
-    if (!hasSize(rect) || visibleRatio(rect) < MIN_VISIBLE_RATIO) return null;
-    return rect;
+    return rect.width > 0 && rect.height > 0 ? rect : null;
 }
 
-// 画像は object-fit: contain で枠の中央に収まる。表示上の絵の範囲を出す。
-function pictureRect(img, aspect) {
-    const box = img.getBoundingClientRect();
-    if (!(aspect > 0) || !hasSize(box)) return box;
-    const boxRatio = box.width / box.height;
-    if (boxRatio > aspect) {
-        const height = box.height;
-        const width = height * aspect;
-        return {
-            left: box.left + (box.width - width) / 2,
-            top: box.top,
-            right: box.left + (box.width + width) / 2,
-            bottom: box.bottom,
-            width,
-            height,
-        };
-    }
-    const width = box.width;
-    const height = width / aspect;
+function usableOrigin(element) {
+    if (element?.tagName !== 'IMG' || !element.isConnected) return null;
+    const box = viewportBox(element);
+    if (!box) return null;
+    const width = Math.min(box.right, window.innerWidth) - Math.max(box.left, 0);
+    const height = Math.min(box.bottom, window.innerHeight) - Math.max(box.top, 0);
+    if (width <= 0 || height <= 0 || width * height < box.width * box.height * 0.3) return null;
+    return box;
+}
+
+function positionOffset(value, spare) {
+    if (value?.endsWith('%')) return spare * parseFloat(value) / 100;
+    if (value?.endsWith('px')) return parseFloat(value);
+    return spare / 2;
+}
+
+function displayedPhoto(box, img, fit, position = '50% 50%') {
+    const contain = Math.min(box.width / img.naturalWidth, box.height / img.naturalHeight);
+    const scale = ({
+        cover: Math.max(box.width / img.naturalWidth, box.height / img.naturalHeight),
+        contain,
+        'scale-down': Math.min(1, contain),
+        none: 1,
+    })[fit];
+    const width = scale == null ? box.width : img.naturalWidth * scale;
+    const height = scale == null ? box.height : img.naturalHeight * scale;
+    const [x, y] = position.split(/\s+/);
     return {
-        left: box.left,
-        top: box.top + (box.height - height) / 2,
-        right: box.right,
-        bottom: box.top + (box.height + height) / 2,
+        x: positionOffset(x, box.width - width),
+        y: positionOffset(y, box.height - height),
         width,
         height,
     };
 }
 
-// 変形の付いていない状態の枠を測り、元の見た目へ戻す。
-function measurePictureRect(img, aspect) {
-    const transform = img.style.transform;
-    const transition = img.style.transition;
-    img.style.transition = 'none';
-    img.style.transform = 'none';
-    const rect = pictureRect(img, aspect);
-    img.style.transform = transform;
-    img.style.transition = transition;
-    return rect;
-}
-
-function currentTransform(img) {
-    const value = getComputedStyle(img).transform;
-    return value && value !== 'none' ? value : '';
-}
-
-function currentNumber(element, property) {
-    const value = Number(getComputedStyle(element)[property]);
-    return Number.isFinite(value) ? value : 1;
-}
-
-function setScrim(overlay, opacity, ms) {
-    overlay.style.setProperty('--image-preview-scrim-ms', `${ms}ms`);
-    overlay.style.setProperty('--image-preview-scrim', String(opacity));
-}
-
-function aspectOf(img, originElement) {
-    if (img?.naturalWidth > 0 && img?.naturalHeight > 0) {
-        return img.naturalWidth / img.naturalHeight;
-    }
-    if (originElement?.naturalWidth > 0 && originElement?.naturalHeight > 0) {
-        return originElement.naturalWidth / originElement.naturalHeight;
-    }
-    return 0;
-}
-
-// 表示位置 target から起点 origin へ移るための translate と scale。
-// 画像の縦横比は変えない。
-function flipTo(origin, target) {
-    const scale = Math.min(origin.width / target.width, origin.height / target.height);
+function originPose(overlay, img, origin) {
+    const rect = usableOrigin(origin);
+    if (!rect) return null;
+    const box = frameCoordinates(overlay)(rect);
+    const style = getComputedStyle(origin);
+    if (style.visibility !== 'visible') return null;
     return {
-        dx: origin.left + origin.width / 2 - (target.left + target.width / 2),
-        dy: origin.top + origin.height / 2 - (target.top + target.height / 2),
-        scale,
+        box,
+        photo: displayedPhoto(box, img, style.objectFit, style.objectPosition),
+        radius: style.borderRadius,
     };
 }
 
-function transformOf({ dx, dy, scale }) {
-    const x = Math.round(dx * 100) / 100;
-    const y = Math.round(dy * 100) / 100;
-    const s = Math.min(1.6, Math.max(MIN_SCALE, scale));
-    return `translate(${x}px, ${y}px) scale(${s.toFixed(3)})`;
+function expandedPose(overlay, img) {
+    const rect = viewportBox(img);
+    if (!rect) return null;
+    const area = frameCoordinates(overlay)(rect);
+    const photo = displayedPhoto(area, img, 'contain');
+    return {
+        box: { ...photo, x: area.x + photo.x, y: area.y + photo.y },
+        photo: { ...photo, x: 0, y: 0 },
+        radius: '0px',
+    };
 }
 
-function clearTimers() {
-    if (openTimer) window.clearTimeout(openTimer);
-    if (closeTimer) window.clearTimeout(closeTimer);
-    openTimer = 0;
-    closeTimer = 0;
+function currentPose(overlay, frame, img) {
+    if (!frame.classList.contains('is-moving')) return null;
+    const coordinates = frameCoordinates(overlay);
+    const box = coordinates(frame.getBoundingClientRect());
+    const photo = coordinates(img.getBoundingClientRect());
+    return {
+        box,
+        photo: { ...photo, x: photo.x - box.x, y: photo.y - box.y },
+        radius: getComputedStyle(frame).borderRadius,
+    };
+}
+
+function geometry({ x, y, width, height }) {
+    return { left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px` };
+}
+
+function opacity(element) {
+    return Number(getComputedStyle(element).opacity);
+}
+
+export function cancelPreviewImageMotion(img) {
+    generation++;
+    for (const animation of pictureAnimations) animation.cancel();
+    pictureAnimations = [];
+    img?.parentElement?.classList.remove('is-moving', 'is-waiting');
 }
 
 export function resetPreviewAnimation(overlay, img) {
-    clearTimers();
-    closeDone = null;
-    if (img) {
-        img.style.removeProperty('transform');
-        img.style.removeProperty('transition');
-        img.style.removeProperty('will-change');
-        img.style.removeProperty('opacity');
+    cancelPreviewImageMotion(img);
+    scrimAnimation?.cancel();
+    scrimAnimation = null;
+    overlay?.style.removeProperty('pointer-events');
+}
+
+function animateScrim(overlay, from, to) {
+    const scrim = overlay.querySelector('.image-preview-scrim');
+    scrimAnimation?.cancel();
+    const animation = scrim.animate([{ opacity: from }, { opacity: to }], {
+        duration: 150,
+        easing: 'ease-out',
+        fill: 'both',
+    });
+    scrimAnimation = animation;
+    animation.finished.then(() => {
+        if (to === 1 && scrimAnimation === animation) {
+            scrimAnimation = null;
+            animation.cancel();
+        }
+    }, () => {});
+    return animation.finished;
+}
+
+function playPicture(frame, img, from, to, fromOpacity, toOpacity, duration, easing) {
+    const timing = { duration, easing, fill: 'both' };
+    if (from && to) {
+        frame.classList.add('is-moving');
+        pictureAnimations.push(frame.animate([
+            { ...geometry(from.box), borderRadius: from.radius },
+            { ...geometry(to.box), borderRadius: to.radius },
+        ], timing));
     }
-    if (overlay) {
-        overlay.style.removeProperty('--image-preview-scrim');
-        overlay.style.removeProperty('--image-preview-scrim-ms');
-        overlay.style.removeProperty('pointer-events');
+    const frames = from && to
+        ? [{ ...geometry(from.photo), opacity: fromOpacity },
+            { ...geometry(to.photo), opacity: toOpacity }]
+        : [{ opacity: fromOpacity }, { opacity: toOpacity }];
+    pictureAnimations.push(img.animate(frames, timing));
+    return Promise.allSettled(pictureAnimations.map((animation) => animation.finished));
+}
+
+export function animatePreviewOpen(overlay, img, origin, { reopen = false, sameImage = false } = {}) {
+    const frame = img.parentElement;
+    const scrim = overlay.querySelector('.image-preview-scrim');
+    const resumePicture = reopen && sameImage;
+    const heldPose = resumePicture ? currentPose(overlay, frame, img) : null;
+    const heldOpacity = resumePicture ? opacity(img) : null;
+    const scrimFrom = reopen ? opacity(scrim) : 0;
+    resetPreviewAnimation(overlay, img);
+    if (!canAnimate(img)) return;
+
+    const ticket = generation;
+    animateScrim(overlay, scrimFrom, 1);
+    const begin = () => {
+        if (ticket !== generation) return;
+        frame.classList.remove('is-waiting');
+        if (!img.naturalWidth || !img.naturalHeight) return;
+
+        const from = resumePicture ? heldPose : originPose(overlay, img, origin);
+        const to = from ? expandedPose(overlay, img) : null;
+        const move = Boolean(from && to);
+        if (move) origin?.classList.add('image-preview-origin-hidden');
+        void playPicture(frame, img, from, to, heldOpacity ?? (move ? 1 : 0), 1,
+            move ? OPEN_MS : FADE_MS, OPEN_EASE).then(() => {
+            if (ticket === generation) cancelPreviewImageMotion(img);
+        });
+    };
+    if (img.complete || typeof img.decode !== 'function') {
+        begin();
+    } else {
+        frame.classList.add('is-waiting');
+        void img.decode().then(begin, begin);
     }
 }
 
-function settle(overlay, img) {
-    img.style.removeProperty('transition');
-    img.style.removeProperty('transform');
-    img.style.removeProperty('will-change');
-    img.style.removeProperty('opacity');
-    overlay.style.removeProperty('--image-preview-scrim');
-    overlay.style.removeProperty('--image-preview-scrim-ms');
-}
-
-// resume は閉じる途中から開き直したとき。今の見た目からそのまま広げる。
-export function animatePreviewOpen(overlay, img, originElement, resume = false) {
-    clearTimers();
-    if (!overlay || !img || prefersReducedMotion()) {
-        resetPreviewAnimation(overlay, img);
-        return;
-    }
-
-    const current = ++step;
-    const origin = visibleRect(originElement);
-    const target = measurePictureRect(img, aspectOf(img, originElement));
-    // 起点が分かるときは画像を濃さで隠さない。暗幕だけを重ねる。
-    const fade = !origin || resume;
-    const fadeFrom = resume ? currentNumber(img, 'opacity') : 0;
-    const start = (resume && currentTransform(img))
-        || transformOf(origin ? flipTo(origin, target) : { dx: 0, dy: 0, scale: CENTER_SCALE });
-
-    img.style.willChange = 'transform';
-    img.style.transition = 'none';
-    img.style.transform = start;
-    img.style.opacity = String(fade ? fadeFrom : 1);
-    setScrim(overlay, 0, 0);
-    void img.offsetWidth;
-
-    img.style.transition = fade
-        ? `transform ${OPEN_MS}ms ${EASE_OPEN}, opacity ${SCRIM_OPEN_MS}ms ease-out`
-        : `transform ${OPEN_MS}ms ${EASE_OPEN}`;
-    img.style.transform = 'none';
-    img.style.opacity = '1';
-    setScrim(overlay, 1, SCRIM_OPEN_MS);
-
-    openTimer = window.setTimeout(() => {
-        openTimer = 0;
-        if (current !== step) return;
-        settle(overlay, img);
-    }, OPEN_MS + SETTLE_MS);
-}
-
-// 縮んで消えるまでを始め、終わったら done を呼ぶ。
-export function animatePreviewClose(overlay, img, originElement, done) {
-    clearTimers();
-    if (!overlay || !img || prefersReducedMotion()) {
+export function animatePreviewClose(overlay, img, origin, done) {
+    if (!canAnimate(img)) {
         resetPreviewAnimation(overlay, img);
         done();
         return;
     }
 
-    const current = ++step;
-    const from = currentTransform(img);
-    const origin = visibleRect(originElement);
-    const target = measurePictureRect(img, aspectOf(img, originElement));
-    // 戻り先が分からないときは、その場で縮みながら消える。
-    const fade = !origin;
-    const to = origin ? flipTo(origin, target) : { dx: 0, dy: 0, scale: CENTER_SCALE };
-
-    closeDone = done;
+    const frame = img.parentElement;
+    const scrim = overlay.querySelector('.image-preview-scrim');
+    const heldPose = currentPose(overlay, frame, img);
+    const fromOpacity = frame.classList.contains('is-waiting') ? 0 : opacity(img);
+    const scrimFrom = opacity(scrim);
+    resetPreviewAnimation(overlay, img);
+    const ticket = generation;
     overlay.style.pointerEvents = 'none';
-    img.style.willChange = 'transform';
-    img.style.transition = 'none';
-    if (from) img.style.transform = from;
-    void img.offsetWidth;
 
-    img.style.transition = fade
-        ? `transform ${CLOSE_MS}ms ${EASE_CLOSE}, opacity ${CLOSE_MS}ms ease-in`
-        : `transform ${CLOSE_MS}ms ${EASE_CLOSE}`;
-    img.style.transform = transformOf(to);
-    if (fade) img.style.opacity = '0';
-    setScrim(overlay, 0, CLOSE_MS);
-
-    closeTimer = window.setTimeout(() => {
-        closeTimer = 0;
-        if (current !== step) return;
-        const finish = closeDone;
-        closeDone = null;
-        finish?.();
-    }, CLOSE_MS + SETTLE_MS);
+    const to = img.naturalWidth && img.naturalHeight ? originPose(overlay, img, origin) : null;
+    const from = heldPose ?? (to ? expandedPose(overlay, img) : null);
+    const move = Boolean(from && to);
+    if (move) origin.classList.add('image-preview-origin-hidden');
+    const picture = playPicture(frame, img, from, to ?? heldPose, fromOpacity, move ? 1 : 0,
+        move ? CLOSE_MS : FADE_MS, CLOSE_EASE);
+    const backdrop = animateScrim(overlay, scrimFrom, 0);
+    void Promise.allSettled([picture, backdrop]).then(() => {
+        if (ticket === generation) done();
+    });
 }

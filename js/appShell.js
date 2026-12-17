@@ -129,12 +129,15 @@ export function renderAppShellHTML() {
         </div>
 
         <div id="image-preview-modal" class="modal-overlay nui-modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="${t('image.preview')}">
+            <div class="image-preview-scrim" aria-hidden="true"></div>
             <button type="button" class="modal-close-btn" aria-label="${t('common.close')}">×</button>
             <button type="button" class="image-modal-nav-btn image-modal-prev-btn hidden" aria-label="${t('image.prev')}">
                 <svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </button>
             <div class="image-preview-wrapper">
-                <img id="image-preview-modal-content" alt="${t('image.enlarged')}" />
+                <div class="image-preview-frame">
+                    <img id="image-preview-modal-content" alt="${t('image.enlarged')}" />
+                </div>
             </div>
             <button type="button" class="image-modal-nav-btn image-modal-next-btn hidden" aria-label="${t('image.next')}">
                 <svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
