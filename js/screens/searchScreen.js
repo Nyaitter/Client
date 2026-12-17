@@ -28,7 +28,6 @@ import {
     getScrollRouteKey,
     replaceSearchHistoryTab,
     restoreScrollPosition,
-    saveScrollPosition,
 } from '../modules/scroll.js';
 
 
@@ -82,7 +81,6 @@ async function switchSearchTab(tab) {
         getScrollRouteKey(hash, 'posts') !== activeSearchEntry
     ) return;
     const previousTab = getCurrentSearchTab();
-    saveScrollPosition(getScrollRouteKey(hash, previousTab));
     beginScrollRouteTransition();
     if (tab !== previousTab) replaceSearchHistoryTab(tab);
     activeSearchEntry = getScrollRouteKey(hash, 'posts');

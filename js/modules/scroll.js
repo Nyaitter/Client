@@ -12,6 +12,7 @@ let lastObservedScrollY = null;
 let activeScrollHash = null;
 let navigationIsTraversal = false;
 let currentEntrySeq = null;
+let currentEntryHash = null;
 let navSeqCounter = 0;
 try {
     navSeqCounter = Number(sessionStorage.getItem('nyaitter_nav_seq')) || 0;
@@ -21,6 +22,7 @@ try {
 // 「戻る・進むで戻ってきた」とみなす。ハッシュの代入でも popstate が発火する
 // 環境があるため、popstate では判定しない。
 function updateNavigationKind() {
+    currentEntryHash = window.location.hash;
     let entrySeq = null;
     try {
         const state = window.history.state;
@@ -111,14 +113,25 @@ export function getSearchHistoryTab(hash = window.location.hash) {
     return saved?.hash === hash && SEARCH_TABS.has(saved.tab) ? saved.tab : 'posts';
 }
 
+export function isSameSearchHashHistoryTraversal() {
+    const hash = window.location.hash;
+    if (hash !== currentEntryHash || !hash.startsWith('#search/')) return false;
+    const entry = window.history.state?.__nyaitterNavSeq;
+    return Number.isInteger(entry) && entry !== currentEntrySeq;
+}
+
 export function replaceSearchHistoryTab(tab) {
     // 検索の URL と履歴の件数を変えず、同じ履歴項目に選択を控える。
     const hash = window.location.hash;
     if (!hash.startsWith('#search/') || !SEARCH_TABS.has(tab)) return;
-    window.history.replaceState({
-        ...window.history.state,
-        __nyaitterSearchTab: { hash, tab },
-    }, '');
+    try {
+        window.history.replaceState({
+            ...window.history.state,
+            __nyaitterSearchTab: { hash, tab },
+        }, '');
+    } catch (_) {
+        // 履歴を更新できない場合もタブの切替は続ける。
+    }
 }
 
 export function getScrollRouteKey(hash = window.location.hash || '#', tab = null) {
@@ -220,6 +233,7 @@ export function scheduleScrollPositionSave() {
 
 export function beginScrollRouteTransition() {
     const wasRestoring = scrollRestoreInProgress;
+    const isSameHashTraversal = isSameSearchHashHistoryTraversal();
     scrollRestoreVersion += 1;
     scrollRestoreInProgress = false;
     updateNavigationKind();
@@ -227,10 +241,17 @@ export function beginScrollRouteTransition() {
     // that navigation reset erase the outgoing route's previously saved position.
     if (activeScrollRouteKey) {
         const currentY = window.scrollY || 0;
-        if (activeScrollHash?.startsWith('#search/') && activeScrollHash !== window.location.hash) {
-            // 戻る・進むでブラウザーが移動先の位置を適用しても、検索の旧位置は上書きしない。
-            if (!wasRestoring && lastObservedScrollY !== null) {
-                updateSavedScrollPosition(activeScrollRouteKey, Math.floor(lastObservedScrollY));
+        if (activeScrollHash?.startsWith('#search/')) {
+            // 復元途中で離れる場合は、元の位置を残す。
+            if (!wasRestoring) {
+                if (activeScrollHash !== window.location.hash || isSameHashTraversal) {
+                    // ブラウザーがすでに移動先の位置を適用した場合も、旧位置を使う。
+                    if (lastObservedScrollY !== null) {
+                        updateSavedScrollPosition(activeScrollRouteKey, Math.floor(lastObservedScrollY));
+                    }
+                } else {
+                    saveScrollPosition(activeScrollRouteKey);
+                }
             }
         } else if (currentY > 0 || (currentY === 0 && lastObservedScrollY === 0)) {
             saveScrollPosition(activeScrollRouteKey);
@@ -374,7 +395,10 @@ if (typeof window !== 'undefined') {
         () => {
             // A hash navigation can reset scroll before the router runs.
             // That event belongs to neither the outgoing route nor its save timer.
-            if (!activeScrollRouteKey || window.location.hash !== activeScrollHash) return;
+            if (
+                !activeScrollRouteKey || window.location.hash !== activeScrollHash ||
+                isSameSearchHashHistoryTraversal()
+            ) return;
             lastObservedScrollY = window.scrollY || 0;
             scheduleScrollPositionSave();
         },

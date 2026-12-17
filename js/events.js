@@ -58,7 +58,12 @@ const deleteNotificationItem = async (...args) =>
 const getNotificationTargetHash = async (...args) =>
     (await import('./modules/notifications.js')).getNotificationTargetHash(...args);
 import { ROUTES } from './routeTable.js';
-import { beginScrollRouteTransition, saveScrollPosition, scrollActiveScreenToTop } from './modules/scroll.js';
+import {
+    beginScrollRouteTransition,
+    isSameSearchHashHistoryTraversal,
+    saveScrollPosition,
+    scrollActiveScreenToTop,
+} from './modules/scroll.js';
 import { setZoomOrigin } from './screenManager.js';
 import { goToLoginPage } from './modules/auth.js';
 import {
@@ -254,6 +259,11 @@ export function setupGlobalEventListeners() {
     window.addEventListener('hashchange', () => {
         if (!globalThis.NyaitterServerStatus) return;
         router();
+    });
+
+    // 同じ検索語の別履歴にまとめて移動した場合だけ、hashchange の代わりに描画する。
+    window.addEventListener('popstate', () => {
+        if (globalThis.NyaitterServerStatus && isSameSearchHashHistoryTraversal()) router();
     });
 
     // ---- Image modal close & spoiler keyboard toggle ----
