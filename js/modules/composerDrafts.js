@@ -135,19 +135,11 @@ async function applyComposerDraft(container, draft, accountId = D.getPostingAcco
         for (const entry of draft.files || []) {
             if (!entry?.key || !entry?.id) continue;
             try {
-                // ファイル配信先は別オリジンで読めないことがあるため、API 経由を先に試す。
-                const config = globalThis.NyaitterClientConfig;
-                let blob = null;
-                for (const url of [config?.userFileDownloadUrl?.(entry.key), config?.userFileUrl?.(entry.key)]) {
-                    if (!url) continue;
-                    try {
-                        const response = await fetch(url);
-                        if (!response.ok) continue;
-                        blob = await response.blob();
-                        break;
-                    } catch (_) {}
-                }
-                if (!blob) continue;
+                const url = globalThis.NyaitterClientConfig?.userFileDownloadUrl?.(entry.key);
+                if (!url) continue;
+                const response = await fetch(url, { credentials: 'include', cache: 'no-store' });
+                if (!response.ok) continue;
+                const blob = await response.blob();
                 const file = new File([blob], entry.name || 'file', { type: entry.type || blob.type });
                 file._attachId = entry.id;
                 file._attachKey = entry.key;

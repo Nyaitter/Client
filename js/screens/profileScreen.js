@@ -1120,20 +1120,16 @@ export async function loadMediaGrid(container, options = {}) {
                         itemLink.href = `#post/${item.post_id}`;
                         itemLink.className = 'media-grid-item';
 
-                        const publicUrl = getSafeHttpUrl(globalThis.NyaitterClientConfig.userFileUrl(item.file_id));
-                        if (!publicUrl) continue;
+                        const fileUrl = getSafeHttpUrl(globalThis.NyaitterClientConfig.attachmentFileUrl(item.file_id));
+                        if (!fileUrl) continue;
                         if (item.file_type === 'image') {
                             const image = document.createElement('img');
-                            configureAttachmentImage(
-                                image,
-                                { id: item.file_id },
-                                publicUrl,
-                            );
+                            configureAttachmentImage(image, fileUrl);
                             image.alt = t('profile.post_media_alt');
                             itemLink.appendChild(image);
                         } else if (item.file_type === 'video') {
                             const video = document.createElement('video');
-                            video.src = publicUrl;
+                            video.src = fileUrl;
                             video.muted = true;
                             video.playsInline = true;
                             video.preload = 'metadata';
