@@ -1337,8 +1337,12 @@
     text-overflow: ellipsis; /* はみ出た部分を省略表示 */
 }
 
-.app-dialog-overlay {
+/* 後から読み込む NyaitterUI の通常のモーダル層より上に置く。 */
+.modal-overlay.app-dialog-overlay {
     z-index: 3000;
+}
+
+.app-dialog-overlay {
     padding: 1rem;
     box-sizing: border-box;
 }

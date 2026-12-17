@@ -99,6 +99,21 @@ html[data-ui-style="modern"] #left-nav {
     will-change: transform;
 }
 
+/* SVG で背面を曲げられないときは、アイコンの下にだけ面の色を残す。
+   縁は背後の色を通し、同じぼかしの上に光と陰を重ねる。 */
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+    html[data-ui-style="modern"]:not(.modern-dock-composer-open, .modern-dock-composer-animating, .modern-dock-composer-closing)
+    #left-nav:not([data-modern-glass]) {
+        background-clip: var(--nui-dock-glass-clip, padding-box);
+        box-shadow:
+            inset 1px 1px 1px var(--nui-glass-specular),
+            inset -1px -1px 1px var(--nui-rim-bottom),
+            inset 0 -3px 3px var(--nui-rim-top),
+            inset 0 0 5px 2px var(--nui-rim-bottom),
+            var(--nui-shadow-md);
+    }
+}
+
 /* The pill is glass, not a solid fill. The Active item takes the
    accent itself, so Active reads as on and the rest as off.
    The pill has no backdrop-filter of its own: it rides on the dock's
@@ -577,28 +592,18 @@ html[data-ui-style="modern"] .modal-overlay > .modern-blur-spread {
     transition: clip-path 0.3s cubic-bezier(0.05, 0.7, 0.1, 1);
 }
 
-/* Translation and color theme switches change inside a circle
-   growing from the pressed spot. The center and the duration
-   come from JS as --vt-x / --vt-y / --vt-duration. The root
-   scope wipes the whole page, the element scope only the one
-   post. JS sets the scope class for the transition. */
+/* position が static のモーダル本体も、背面フィルターより手前に固定する。 */
+html[data-ui-style="modern"] .modal-overlay > .modern-blur-spread + :is(.modal-content, .nui-modal) {
+    z-index: 1;
+}
+
+/* カラーテーマの切り替えは押した位置から広げる。 */
 html[data-ui-style="modern"].modern-vt-root::view-transition-old(root),
 html[data-ui-style="modern"].modern-vt-root::view-transition-new(root) {
     animation: none;
 }
 
 html[data-ui-style="modern"].modern-vt-root::view-transition-new(root) {
-    clip-path: circle(0px at var(--vt-x, 50%) var(--vt-y, 50%));
-    animation: modern-vt-circle var(--vt-duration, 0.5s) cubic-bezier(0.05, 0.7, 0.1, 1) both;
-}
-
-html[data-ui-style="modern"].modern-vt-element::view-transition-group(*),
-html[data-ui-style="modern"].modern-vt-element::view-transition-old(*),
-html[data-ui-style="modern"].modern-vt-element::view-transition-new(*) {
-    animation: none;
-}
-
-html[data-ui-style="modern"].modern-vt-element::view-transition-new(*) {
     clip-path: circle(0px at var(--vt-x, 50%) var(--vt-y, 50%));
     animation: modern-vt-circle var(--vt-duration, 0.5s) cubic-bezier(0.05, 0.7, 0.1, 1) both;
 }
@@ -927,6 +932,10 @@ html[data-ui-style="modern"] .nui-toggle-input:focus-visible + .nui-toggle-track
         padding-bottom: 0;
     }
 
+    html[data-ui-style="modern"] {
+        --nui-dock-glass-clip: content-box;
+    }
+
     html[data-ui-style="modern"] #left-nav {
         border-radius: var(--nui-radius-pill);
         top: auto;
@@ -1082,6 +1091,7 @@ html[data-ui-style="modern"] .post-attach-pill .attachment-button:active {
         padding: 3.2px 8px calc(6.4px + env(safe-area-inset-bottom, 0px));
         max-height: calc(100dvh - 2rem - var(--dock-keyboard-inset, 0px));
         overflow: hidden;
+        touch-action: auto;
         z-index: 300;
         background: color-mix(in srgb, var(--nui-surface) 96%, transparent);
     }
@@ -1246,6 +1256,7 @@ html[data-ui-style="modern"] .post-attach-pill .attachment-button:active {
 
 @media (prefers-reduced-transparency: reduce) {
     html[data-ui-style="modern"] {
+        --nui-dock-glass-clip: border-box;
         --nui-glass: var(--nui-surface);
         --nui-popover-bg: var(--nui-surface);
         --nui-popover-filter: none;
@@ -1371,8 +1382,7 @@ html[data-ui-style="modern"] .call-prejoin-actions {
         transition: none;
     }
 
-    html[data-ui-style="modern"].modern-vt-root::view-transition-new(root),
-    html[data-ui-style="modern"].modern-vt-element::view-transition-new(*) {
+    html[data-ui-style="modern"].modern-vt-root::view-transition-new(root) {
         animation: none;
         clip-path: none;
     }

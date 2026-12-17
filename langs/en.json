@@ -16,6 +16,7 @@
   "composer.attach": "Attach a file",
   "composer.create": "Create post",
   "composer.destination": "Post to: {name}",
+  "composer.draft_save": "Save as draft",
   "composer.draft_save_failed": "Couldn't save the draft",
   "composer.draft_saved": "Saved as a draft",
   "composer.drafts": "Drafts",

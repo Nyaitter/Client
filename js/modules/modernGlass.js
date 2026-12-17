@@ -1,9 +1,7 @@
-// Modern Style の液体ガラス：要素ごとに SVG 変位マップを作り、
-// 浮遊する面の背後を縁の帯だけ曲げる。中心は曲げない。
-// backdrop-filter に url() が使えないブラウザでは何もしない。
-// その場合は CSS のぼかしだけの足場が残る。
+// ドックの縁だけ SVG で背面を曲げる。未対応環境の縁は CSS で描く。
+// 不透明なモーダルとその中の投稿欄には背面フィルターを付けない。
 
-const SELECTOR = '#left-nav, .modal-overlay .post-form, .nui-modal, .modal-content';
+const SELECTOR = '#left-nav';
 const SVG_NS = 'http://www.w3.org/2000/svg';
 // 変位の強さの既定値（0〜100）。面ごとに CSS の --modern-glass-scale で変える。
 const DEFAULT_SCALE = 56;

@@ -16,6 +16,7 @@
   "composer.attach": "ファイルを添付",
   "composer.create": "投稿を作成",
   "composer.destination": "投稿先: {name}",
+  "composer.draft_save": "下書きに保存",
   "composer.draft_save_failed": "下書きを保存できませんでした",
   "composer.draft_saved": "下書きに保存しました",
   "composer.drafts": "下書き",

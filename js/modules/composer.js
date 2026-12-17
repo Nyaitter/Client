@@ -1094,6 +1094,7 @@ function loadComposerDrafts() {
                     readPostDrafts,
                     postDraftsKey,
                     clearComposerDraft,
+                    hasComposerDraftInput,
                 });
                 composerDraftsModule = module;
                 return module;
@@ -1187,15 +1188,33 @@ function isFileKeyInPostDrafts(key, accountId) {
     return readPostDrafts(accountId).some((draft) => (draft.files || []).some((file) => file.key === key));
 }
 
+function hasComposerDraftInput(container) {
+    const editor = container?.querySelector('#post-content');
+    return Boolean(editor && getMarkdownEditorValue(editor))
+        || getSelectedFiles().length > 0
+        || (container?._attachedPolls || []).length > 0;
+}
+
+export function closeComposerDrafts(container) {
+    composerDraftsModule?.closePostDraftsMenu(container);
+}
+
 function setupPostDraftButton(container) {
     const button = container?.querySelector('#post-submit-button');
-    if (!button || !isPostDraftListTarget(container)) return;
+    if (!button) return;
+    const draftToggle = container.querySelector('.post-drafts-toggle');
+    if (draftToggle) {
+        draftToggle.addEventListener('click', () => {
+            void loadComposerDrafts().then((module) => {
+                if (draftToggle.isConnected && !draftToggle.closest('[inert]')) module.openPostDraftsMenu(container);
+            }).catch(console.error);
+        });
+        return;
+    }
+    if (!isPostDraftListTarget(container)) return;
     const runAction = (x, y) => {
         container._postDraftActionAt = Date.now();
-        const editor = container.querySelector('#post-content');
-        const hasInput = Boolean(editor && getMarkdownEditorValue(editor))
-            || getSelectedFiles().length > 0
-            || (container._attachedPolls || []).length > 0;
+        const hasInput = hasComposerDraftInput(container);
         void loadComposerDrafts().then((module) => {
             if (hasInput) void module.savePostDraftFromComposer(container);
             else module.openPostDraftsMenu(container, x, y);

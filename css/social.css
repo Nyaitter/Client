@@ -1647,6 +1647,24 @@
     overscroll-behavior: contain;
 }
 
+.post-drafts-menu-inline {
+    position: static;
+    min-width: 0;
+    max-width: none;
+    max-height: min(12rem, 27dvh);
+    margin-top: 0.25rem;
+    box-shadow: none;
+}
+
+.post-drafts-toggle {
+    white-space: nowrap;
+}
+
+.post-drafts-menu-item:disabled {
+    cursor: default;
+    opacity: 0.65;
+}
+
 .post-drafts-menu-item {
     display: flex;
     flex-direction: column;

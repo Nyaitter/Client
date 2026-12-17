@@ -1360,7 +1360,7 @@ export function renderPostPoll(...args) {
     );
 }
 
-export function createPostFormHTML(isModal = false) {
+export function createPostFormHTML(isModal = false, { draftScope = null } = {}) {
     const currentUser = getCurrentUser();
     return `
         <div class="post-form">
@@ -1403,6 +1403,7 @@ export function createPostFormHTML(isModal = false) {
                         </div>
                     </div>
                     <div class="post-form-submit-row">
+                        ${draftScope ? `<button type="button" class="post-drafts-toggle nui-button-secondary" aria-expanded="false" aria-controls="${draftScope}-post-drafts">${t('composer.drafts')}</button>` : ''}
                         <button id="post-submit-button" class="nui-button" data-nui="button">${t('composer.submit')}</button>
                     </div>
                     <input type="file" id="file-input" class="hidden" multiple>
@@ -1411,8 +1412,9 @@ export function createPostFormHTML(isModal = false) {
                     <div class="post-reply-control-menu hidden" role="menu"></div>
                     <div class="post-mask-menu hidden" role="menu"></div>
                     <div class="post-schedule-menu hidden" role="dialog" aria-label="${t('composer.schedule.dialog')}"></div>
-                    <div class="post-drafts-menu hidden" role="menu" aria-label="${t('composer.drafts')}"></div>
+                    ${draftScope ? '' : `<div class="post-drafts-menu hidden" role="menu" aria-label="${t('composer.drafts')}"></div>`}
                 </div>
+                ${draftScope ? `<div id="${draftScope}-post-drafts" class="post-drafts-menu post-drafts-menu-inline hidden" role="group" aria-label="${t('composer.drafts')}"></div>` : ''}
             </div>
         </div>`;
 }
@@ -1480,6 +1482,7 @@ function loadPostModal() {
                     applyPostGroupSelection: composer.applyPostGroupSelection,
                     attachPostFormListeners: composer.attachPostFormListeners,
                     autoResizeMarkdownEditor: editor.autoResizeMarkdownEditor,
+                    closeComposerDrafts: composer.closeComposerDrafts,
                     createPostFormHTML,
                     handleSimpleRepost: composer.handleSimpleRepost,
                     preloadComposerSubmit: composer.preloadComposerSubmit,

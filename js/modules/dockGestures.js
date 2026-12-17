@@ -126,6 +126,8 @@ function endDockGesture() {
 
 function onDockClickCapture(event) {
     if (performance.now() > suppressClickUntil) return;
+    // スワイプは元のナビ項目から始まる。展開した投稿欄への次のタップは通す。
+    if (event.target.closest?.('.modern-dock-composer')) return;
     event.preventDefault();
     event.stopPropagation();
 }

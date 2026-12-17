@@ -9,10 +9,10 @@ export function registerComposerDraftsDeps(nextDeps) {
     D = nextDeps;
 }
 
-let composerDraftRestoring = false;
+const restoringComposers = new WeakSet();
 
 export function scheduleComposerDraftSave(container) {
-    if (composerDraftRestoring || !D.isComposerDraftTarget(container)) return;
+    if (restoringComposers.has(container) || !D.isComposerDraftTarget(container)) return;
     clearTimeout(container._composerDraftTimer);
     container._composerDraftTimer = setTimeout(() => {
         void saveComposerDraft(container);
@@ -111,7 +111,7 @@ export async function restoreComposerDraft(container, { clearWhenMissing = false
     }
     if (!draft) {
         if (clearWhenMissing) {
-            composerDraftRestoring = true;
+            restoringComposers.add(container);
             try {
                 const editor = container.querySelector('#post-content');
                 setSelectedFiles([]);
@@ -119,7 +119,7 @@ export async function restoreComposerDraft(container, { clearWhenMissing = false
                 if (editor) D.setMarkdownEditorValue(editor, '');
                 D.renderSelectedFilePreviews(container);
             } finally {
-                composerDraftRestoring = false;
+                restoringComposers.delete(container);
             }
         }
         return;
@@ -128,40 +128,49 @@ export async function restoreComposerDraft(container, { clearWhenMissing = false
 }
 
 // 保存済みの下書きデータ（本文・添付・投票）をコンポーザーへ戻す。
-async function applyComposerDraft(container, draft, accountId = D.getPostingAccountId(container)) {
-    composerDraftRestoring = true;
-    try {
-        const restoredFiles = [];
-        for (const entry of draft.files || []) {
-            if (!entry?.key || !entry?.id) continue;
-            try {
-                const url = globalThis.NyaitterClientConfig?.userFileDownloadUrl?.(entry.key);
-                if (!url) continue;
-                const response = await fetch(url, { credentials: 'include', cache: 'no-store' });
-                if (!response.ok) continue;
-                const blob = await response.blob();
-                const file = new File([blob], entry.name || 'file', { type: entry.type || blob.type });
-                file._attachId = entry.id;
-                file._attachKey = entry.key;
-                file._attachUserId = accountId;
-                if (Number.isInteger(entry.width) && entry.width > 0) file._attachWidth = entry.width;
-                if (Number.isInteger(entry.height) && entry.height > 0) file._attachHeight = entry.height;
-                file._nyaitterMask = Boolean(entry.mask);
-                if (file.type.startsWith('image/')) {
-                    file._previewDataUrl = await blobToDataUrl(blob);
-                }
-                restoredFiles.push(file);
-            } catch (_) {
-                continue;
+function canApplyTo(container, form, accountId) {
+    return form?.isConnected && !container.closest('[inert]') && D.getPostingAccountId(container) === accountId;
+}
+
+async function applyComposerDraft(container, draft, accountId = D.getPostingAccountId(container), { requireEmpty = false } = {}) {
+    const form = container.querySelector('.post-form');
+
+    const restoredFiles = [];
+    for (const entry of draft.files || []) {
+        if (!entry?.key || !entry?.id) continue;
+        try {
+            const url = globalThis.NyaitterClientConfig?.userFileDownloadUrl?.(entry.key);
+            if (!url) continue;
+            const response = await fetch(url, { credentials: 'include', cache: 'no-store' });
+            if (!response.ok) continue;
+            const blob = await response.blob();
+            const file = new File([blob], entry.name || 'file', { type: entry.type || blob.type });
+            file._attachId = entry.id;
+            file._attachKey = entry.key;
+            file._attachUserId = accountId;
+            if (Number.isInteger(entry.width) && entry.width > 0) file._attachWidth = entry.width;
+            if (Number.isInteger(entry.height) && entry.height > 0) file._attachHeight = entry.height;
+            file._nyaitterMask = Boolean(entry.mask);
+            if (file.type.startsWith('image/')) {
+                file._previewDataUrl = await blobToDataUrl(blob);
             }
+            restoredFiles.push(file);
+        } catch (_) {
+            continue;
         }
-        const restoredPolls = Array.isArray(draft.polls)
-            ? draft.polls.filter((poll) => poll && poll.id)
-            : [];
-        const validIds = new Set([
-            ...restoredFiles.map((file) => file._attachId),
-            ...restoredPolls.map((poll) => poll.id),
-        ]);
+    }
+    const restoredPolls = Array.isArray(draft.polls)
+        ? draft.polls.filter((poll) => poll && poll.id)
+        : [];
+    const validIds = new Set([
+        ...restoredFiles.map((file) => file._attachId),
+        ...restoredPolls.map((poll) => poll.id),
+    ]);
+    if (!canApplyTo(container, form, accountId) || (requireEmpty && D.hasComposerDraftInput(container))) {
+        return false;
+    }
+    restoringComposers.add(container);
+    try {
         // 参照できなかったアタッチメントの要素は本文に残さない。
         const content = stripUnresolvedAttachElements(String(draft.content || ''), validIds);
         setSelectedFiles(restoredFiles);
@@ -175,8 +184,9 @@ async function applyComposerDraft(container, draft, accountId = D.getPostingAcco
             fileInput.files = list.files;
         }
         D.renderSelectedFilePreviews(container);
+        return true;
     } finally {
-        composerDraftRestoring = false;
+        restoringComposers.delete(container);
     }
 }
 
@@ -191,7 +201,7 @@ function writePostDrafts(accountId, drafts) {
 
 function clearComposerAfterPostDraftSave(container) {
     const editor = container.querySelector('#post-content');
-    composerDraftRestoring = true;
+    restoringComposers.add(container);
     try {
         for (const file of getSelectedFiles()) D.revokeFilePreviewUrl(file);
         setSelectedFiles([]);
@@ -203,7 +213,7 @@ function clearComposerAfterPostDraftSave(container) {
         }
         D.renderSelectedFilePreviews(container);
     } finally {
-        composerDraftRestoring = false;
+        restoringComposers.delete(container);
     }
     D.clearComposerDraft(container);
     D.updatePostLimitIndicator(container);
@@ -212,6 +222,7 @@ function clearComposerAfterPostDraftSave(container) {
 export async function savePostDraftFromComposer(container) {
     const accountId = D.getPostingAccountId(container);
     if (!accountId) return;
+    const form = container.querySelector('.post-form');
     const state = composerDraftSnapshot(container);
     if (!state.content && state.files.length === 0 && state.polls.length === 0) return;
     const { files, skipped } = await serializeComposerDraftFiles(state, accountId, { retryFailed: true });
@@ -231,8 +242,18 @@ export async function savePostDraftFromComposer(container) {
         showAppAlert(t('composer.draft_save_failed'));
         return;
     }
-    clearComposerAfterPostDraftSave(container);
+    if (canApplyTo(container, form, accountId)) {
+        const current = composerDraftSnapshot(container);
+        // 添付の準備を待っている間に書き足した内容は消さない。
+        if (current.content === state.content
+            && current.files.length === state.files.length
+            && current.files.every((file, index) => file === state.files[index])
+            && JSON.stringify(current.polls) === JSON.stringify(state.polls)) {
+            clearComposerAfterPostDraftSave(container);
+        }
+    }
     showToast(t('composer.draft_saved'));
+    return true;
 }
 
 function formatPostDraftDate(savedAt) {
@@ -250,11 +271,15 @@ function postDraftSummary(draft) {
     return draft.files?.[0]?.name || '';
 }
 
-function closePostDraftsMenu(container) {
+function getDraftMenuButton(container) {
+    return container?.querySelector('.post-drafts-toggle') || container?.querySelector('#post-submit-button');
+}
+
+export function closePostDraftsMenu(container) {
     const menu = container?.querySelector('.post-drafts-menu');
     if (!menu) return;
     menu.classList.add('hidden');
-    container?.querySelector('#post-submit-button')?.setAttribute('aria-expanded', 'false');
+    getDraftMenuButton(container)?.setAttribute('aria-expanded', 'false');
     if (container?._postDraftsOutsideHandler) {
         document.removeEventListener('pointerdown', container._postDraftsOutsideHandler, true);
         container._postDraftsOutsideHandler = null;
@@ -264,20 +289,32 @@ function closePostDraftsMenu(container) {
 function renderPostDraftsMenu(container, drafts) {
     const menu = container?.querySelector('.post-drafts-menu');
     if (!menu) return;
-    if (drafts.length === 0) {
-        menu.innerHTML = `<p class="post-drafts-menu-empty">${t('composer.drafts_empty')}</p>`;
-        return;
-    }
-    menu.innerHTML = drafts.map((draft) => {
+    const inline = getDraftMenuButton(container)?.classList.contains('post-drafts-toggle');
+    const hasInput = inline && D.hasComposerDraftInput(container);
+    const save = hasInput ? `<button type="button" class="post-drafts-menu-item" data-save-draft>${t('composer.draft_save')}</button>` : '';
+    const empty = `<p class="post-drafts-menu-empty">${t('composer.drafts_empty')}</p>`;
+    menu.innerHTML = save + (drafts.length ? drafts.map((draft) => {
         const summary = postDraftSummary(draft);
-        return `<button type="button" class="post-drafts-menu-item" data-draft-id="${escapeHTML(draft.id)}">
+        return `<button type="button" class="post-drafts-menu-item" data-draft-id="${escapeHTML(draft.id)}"${hasInput ? ' disabled' : ''}>
             <span class="post-drafts-menu-date">${escapeHTML(formatPostDraftDate(draft.savedAt))}</span>
             ${summary ? `<span class="post-drafts-menu-summary">${escapeHTML(summary)}</span>` : ''}
         </button>`;
-    }).join('');
+    }).join('') : empty);
+    menu.querySelector('[data-save-draft]')?.addEventListener('click', async (event) => {
+        const button = event.currentTarget;
+        button.disabled = true;
+        try {
+            if (await savePostDraftFromComposer(container) && button.isConnected) closePostDraftsMenu(container);
+        } catch (error) {
+            console.error(error);
+            if (button.isConnected) showAppAlert(t('composer.draft_save_failed'));
+        } finally {
+            button.disabled = false;
+        }
+    });
     menu.querySelectorAll('[data-draft-id]').forEach((item) => {
         item.addEventListener('click', () => {
-            void restorePostDraft(container, item.dataset.draftId);
+            void restorePostDraft(container, item.dataset.draftId).catch((error) => console.error(error));
         });
     });
 }
@@ -303,7 +340,7 @@ function positionPostDraftsMenu(menu, x, y) {
 
 export function openPostDraftsMenu(container, x, y) {
     const menu = container?.querySelector('.post-drafts-menu');
-    const button = container?.querySelector('#post-submit-button');
+    const button = getDraftMenuButton(container);
     if (!menu) return;
     if (!menu.classList.contains('hidden')) {
         closePostDraftsMenu(container);
@@ -319,7 +356,7 @@ export function openPostDraftsMenu(container, x, y) {
     renderPostDraftsMenu(container, accountId ? D.readPostDrafts(accountId) : []);
     menu.classList.remove('hidden');
     button?.setAttribute('aria-expanded', 'true');
-    positionPostDraftsMenu(menu, x, y);
+    if (Number.isFinite(x) && Number.isFinite(y)) positionPostDraftsMenu(menu, x, y);
     const handler = (event) => {
         if (menu.contains(event.target) || button?.contains(event.target)) return;
         closePostDraftsMenu(container);
@@ -330,13 +367,18 @@ export function openPostDraftsMenu(container, x, y) {
 
 async function restorePostDraft(container, draftId) {
     const accountId = D.getPostingAccountId(container);
-    if (!accountId) return;
+    const inline = getDraftMenuButton(container)?.classList.contains('post-drafts-toggle');
+    if (!accountId || (inline && D.hasComposerDraftInput(container))) return;
     const drafts = D.readPostDrafts(accountId);
     const draft = drafts.find((entry) => entry.id === draftId);
     closePostDraftsMenu(container);
     if (!draft) return;
-    writePostDrafts(accountId, drafts.filter((entry) => entry.id !== draftId));
-    await applyComposerDraft(container, draft, accountId);
+    if (!await applyComposerDraft(container, draft, accountId, { requireEmpty: inline })) return;
     D.updatePostLimitIndicator(container);
-    void saveComposerDraft(container);
+    // モーダルやドックは作業中の内容を自動保存しない。閉じただけで保存した下書きが
+    // 消えないよう、明示的に保存した元の項目は残しておく。
+    if (!inline) {
+        writePostDrafts(accountId, D.readPostDrafts(accountId).filter((entry) => entry.id !== draftId));
+        void saveComposerDraft(container);
+    }
 }
