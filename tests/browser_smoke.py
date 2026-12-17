@@ -102,6 +102,59 @@ def modern_style(page, url):
     )
 
 
+def modern_style_with_glass(page, url):
+    modern_style(page, url)
+    appearance = page.locator("html")
+    settings = page.get_by_label("UI Style", exact=True)
+    dock = page.locator("#left-nav")
+    engine = page.context.browser.browser_type.name
+    for scheme in ("light", "dark"):
+        for width in (390, 1100):
+            page.set_viewport_size({"width": width, "height": 844})
+            page.evaluate(
+                """async scheme => {
+                    const { applyInterfaceTheme } = await import('./js/modules/theme.js');
+                    applyInterfaceTheme(scheme);
+                }""",
+                scheme,
+            )
+            expect(appearance).to_have_attribute("data-theme", scheme)
+            if engine == "chromium":
+                expect(dock).to_have_attribute("data-modern-glass", re.compile("^modern-glass-"))
+                assert "url(" in dock.evaluate("node => getComputedStyle(node).backdropFilter")
+            else:
+                # A working fallback must not rely on a compositor painting the blur.
+                panels = page.locator("#left-nav, #page-header, .settings-group-list")
+                details = panels.evaluate_all(
+                    """nodes => {
+                        const canvas = document.createElement("canvas");
+                        canvas.width = canvas.height = 1;
+                        const ctx = canvas.getContext("2d", {willReadFrequently: true});
+                        return nodes.map(node => {
+                            const style = getComputedStyle(node);
+                            ctx.clearRect(0, 0, 1, 1);
+                            ctx.fillStyle = style.backgroundColor;
+                            ctx.fillRect(0, 0, 1, 1);
+                            return {
+                                color: Array.from(ctx.getImageData(0, 0, 1, 1).data),
+                                blur: style.backdropFilter || style.webkitBackdropFilter,
+                                reference: node.hasAttribute("data-modern-glass"),
+                            };
+                        });
+                    }"""
+                )
+                assert len(details) >= 2
+                for panel in details:
+                    r, g, b, alpha = panel["color"]
+                    assert 204 <= alpha <= 242, panel
+                    assert (max(r, g, b) < 100) == (scheme == "dark"), panel
+                    assert not panel["reference"] and "url(" not in panel["blur"], panel
+                    assert "blur(" in panel["blur"], panel
+    settings.select_option("nyax")
+    expect(appearance).to_have_attribute("data-ui-style", "nyax")
+    expect(page.locator("[data-modern-glass]")).to_have_count(0)
+
+
 def run_smoke(browser, sdk, check, *, fixtures=None, required=BOOT_API_CALLS):
     responses = JSON_FIXTURES | (fixtures or {})
     problems = []
@@ -178,6 +231,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--browser", choices=["both", "chromium", "webkit"], default="both")
     parser.add_argument("--sdk", type=Path, default=ROOT / SDK_FILE, help="Local Nyaitter.js browser bundle")
+    parser.add_argument(
+        "--check-modern-glass", action="store_true",
+        help="Check glass rendering in a checkout that includes the Modern Style WebKit fix",
+    )
     args = parser.parse_args()
     sdk = args.sdk.resolve()
     if not sdk.is_file():
@@ -195,8 +252,11 @@ def main():
             with getattr(playwright, engine).launch(**options) as browser:
                 run_smoke(browser, sdk, guest_timeline, required=BOOT_API_CALLS | {"server/posts/page"})
                 print(f"{engine} {browser.version}: guest timeline OK", flush=True)
-                run_smoke(browser, sdk, modern_style, fixtures=SIGNED_IN_FIXTURES)
+                style_check = modern_style_with_glass if args.check_modern_glass else modern_style
+                run_smoke(browser, sdk, style_check, fixtures=SIGNED_IN_FIXTURES)
                 print(f"{engine} {browser.version}: Modern Style settings and narrow dock OK", flush=True)
+                if args.check_modern_glass:
+                    print(f"{engine} {browser.version}: Modern Style glass OK", flush=True)
 
 
 if __name__ == "__main__":
