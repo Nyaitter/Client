@@ -4,9 +4,9 @@ import { trackSearchComposition } from '../utils/searchIme.js';
 import { rankAvatarAttributes } from './rankAvatarIntegration.js';
 import {
     getCurrentUser,
-    getRecommendedUsersCache,
     setRecommendedUsersCache,
 } from '../state.js';
+import { loadRecommendedUsers } from './recommendedUsers.js';
 import { userIdListIncludes } from './cache.js';
 import { getEmoji } from './format.js';
 import { t } from './i18n.js';
@@ -28,12 +28,12 @@ function getSafeWidgetUrl(value) {
     return '#';
 }
 
-let recommendedUsersRequest = null;
 let sidebarOverflowResizeHandler = null;
 let sidebarOverflowResizeTimer = null;
 let sidebarOverflowAbortController = null;
 let lastRightSidebarLinksHTML = null;
 let lastRecommendationsHTML = null;
+let lastRecommendationsViewer = null;
 
 export async function loadRightSidebar() {
     if (DOM.rightSidebar.searchWidget) {
@@ -60,32 +60,14 @@ export async function loadRightSidebar() {
         }
     }
 
-    let error = null;
-    if (getRecommendedUsersCache() === null) {
-        if (!recommendedUsersRequest) {
-            recommendedUsersRequest = globalThis.NyaitterClientInstance.users
-                .getRecommended({ limit: 3 })
-                .then(
-                    (data) => ({ data, error: null }),
-                    (error) => ({ data: null, error }),
-                )
-                .then((result) => {
-                    if (!result.error) {
-                        setRecommendedUsersCache(
-                            Array.isArray(result.data?.users) ? result.data.users : [],
-                        );
-                    }
-                    return result;
-                })
-                .finally(() => {
-                    recommendedUsersRequest = null;
-                });
-        }
-        const result = await recommendedUsersRequest;
-        error = result.error;
+    const viewer = getCurrentUser()?.id ?? null;
+    if (viewer !== lastRecommendationsViewer) {
+        lastRecommendationsViewer = viewer;
+        lastRecommendationsHTML = null;
+        DOM.rightSidebar.recommendations?.replaceChildren();
     }
-
-    const data = getRecommendedUsersCache() || [];
+    const data = await loadRecommendedUsers().catch(() => []);
+    if (data === null || viewer !== (getCurrentUser()?.id ?? null)) return;
     const widgetLinks = globalThis.NyaitterClientConfig?.widgetLinks;
     const linkItems = Array.isArray(widgetLinks) ? widgetLinks : [];
     if (DOM.rightSidebar.links) {
@@ -106,7 +88,7 @@ export async function loadRightSidebar() {
 
     const currentUser = getCurrentUser();
     const recommendedUsers = Array.isArray(data) ? data : [];
-    if (error || recommendedUsers.length === 0) {
+    if (recommendedUsers.length === 0) {
         if (DOM.rightSidebar.recommendations && lastRecommendationsHTML !== '') {
             lastRecommendationsHTML = '';
             DOM.rightSidebar.recommendations.innerHTML = '';
