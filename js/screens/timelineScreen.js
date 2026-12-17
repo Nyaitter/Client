@@ -278,15 +278,16 @@ export async function switchTimelineTab(
         // 描き直しが終わるまでの間、空の面やスピナーではなく中身が見える。
         DOM.timeline.innerHTML = forceRefresh ? '' : (timelineSnapshots.get(timelineSnapshotKey(tab)) || '');
     }
+    let loader;
     if (groupId) {
-        await loadPostsWithPagination(DOM.timeline, 'group_posts', {
+        loader = await loadPostsWithPagination(DOM.timeline, 'group_posts', {
             groupId,
             mode: getGroupTimelineMode(groupId),
             pageCache,
             signal: getActiveScreenContext()?.signal,
         });
     } else {
-        await loadPostsWithPagination(DOM.timeline, 'timeline', {
+        loader = await loadPostsWithPagination(DOM.timeline, 'timeline', {
             tab,
             followingMode: tab === 'following' ? getFollowingTimelineMode() : undefined,
             pageCache,
@@ -294,7 +295,7 @@ export async function switchTimelineTab(
         });
     }
 
-    if (!resetScroll) {
+    if (!resetScroll && loader?.isActive()) {
         restoreScrollPosition(targetRouteKey);
     }
 }

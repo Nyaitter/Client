@@ -366,7 +366,7 @@ function attachMediaHtml({ type, name, url }, forEditor) {
     if (type === 'video') {
         return forEditor
             ? `<video class="markdown-attach-media" src="${safeUrl}" preload="metadata"></video>`
-            : `<video src="${safeUrl}" controls preload="metadata"></video>`;
+            : `<video src="${safeUrl}" controls playsinline preload="metadata"></video>`;
     }
     if (type === 'audio') {
         return forEditor

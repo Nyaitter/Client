@@ -134,6 +134,7 @@ export async function loadDmEncryptedMedia(element) {
     const media = document.createElement(element.dataset.kind === 'audio' ? 'audio' : 'video');
     media.src = decrypted.url;
     media.controls = true;
+    if (media.tagName === 'VIDEO') media.playsInline = true;
     media.preload = 'metadata';
     element.replaceWith(media);
     media.play?.().catch(() => {});
@@ -221,7 +222,7 @@ export async function renderDmMessage(msg, dmId = null, visibleMessages = []) {
             if (attachment.type === 'image') {
                 itemHTML += `<img src="${previewURL}" alt="${attachmentName}" class="attachment-image" loading="lazy" decoding="async" data-action="open-image" data-url="${publicURL}">`;
             } else if (attachment.type === 'video') {
-                itemHTML += `<video src="${publicURL}" controls preload="metadata"></video>`;
+                itemHTML += `<video src="${publicURL}" controls playsinline preload="metadata"></video>`;
             } else if (attachment.type === 'audio') {
                 itemHTML += `<audio src="${publicURL}" controls></audio>`;
             }

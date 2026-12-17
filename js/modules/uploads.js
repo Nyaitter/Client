@@ -1,4 +1,5 @@
 import { t } from './i18n.js';
+import { withRequestTimeout } from '../utils/requestTimeout.js';
 
 const UPLOAD_PREPARE_TIMEOUT_MS = 30000;
 
@@ -12,14 +13,16 @@ export async function uploadFileViaEdgeFunction(file, { asUserId = null, replace
     const normalizedAsUserId = Number(asUserId);
     let prepareData = null;
     try {
-        prepareData = await globalThis.NyaitterClientInstance.uploads.prepare({
-            fileName: file.name,
-            contentType: file.type,
-            ...(replaceId ? { replaceId } : {}),
-            ...(Number.isInteger(normalizedAsUserId) && normalizedAsUserId > 0
-                ? { asUserId: normalizedAsUserId }
-                : {}),
-        }, { signal: AbortSignal.timeout(UPLOAD_PREPARE_TIMEOUT_MS) });
+        prepareData = await withRequestTimeout(UPLOAD_PREPARE_TIMEOUT_MS, (signal) =>
+            globalThis.NyaitterClientInstance.uploads.prepare({
+                fileName: file.name,
+                contentType: file.type,
+                ...(replaceId ? { replaceId } : {}),
+                ...(Number.isInteger(normalizedAsUserId) && normalizedAsUserId > 0
+                    ? { asUserId: normalizedAsUserId }
+                    : {}),
+            }, { signal }),
+        );
     } catch (prepareError) {
         if (prepareError?.name === 'AbortError' || prepareError?.name === 'TimeoutError') throw prepareError;
         throw new Error(t('post.upload_prepare_failed', { message: prepareError.message }));
@@ -30,15 +33,21 @@ export async function uploadFileViaEdgeFunction(file, { asUserId = null, replace
         throw new Error(t('post.upload_id_failed'));
     }
 
-    const response = await globalThis.NyaitterClientInstance.uploads.uploadPartResponse(uploadId, file, {
-        contentType: file.type || 'application/octet-stream',
-        asUserId: normalizedAsUserId,
-        signal: AbortSignal.timeout(uploadPartTimeoutMs(file)),
+    const responseData = await withRequestTimeout(uploadPartTimeoutMs(file), async (signal) => {
+        const response = await globalThis.NyaitterClientInstance.uploads.uploadPartResponse(uploadId, file, {
+            contentType: file.type || 'application/octet-stream',
+            asUserId: normalizedAsUserId,
+            signal,
+        });
+        const data = await response.json().catch((error) => {
+            if (signal.aborted) throw signal.reason || error;
+            return {};
+        });
+        if (!response.ok || data.error) {
+            throw new Error(t('post.upload_failed', { message: data.error || `HTTP ${response.status}` }));
+        }
+        return data;
     });
-    const responseData = await response.json().catch(() => ({}));
-    if (!response.ok || responseData.error) {
-        throw new Error(t('post.upload_failed', { message: responseData.error || `HTTP ${response.status}` }));
-    }
     if (Number.isInteger(responseData.width) && responseData.width > 0
         && Number.isInteger(responseData.height) && responseData.height > 0) {
         file._attachWidth = responseData.width;

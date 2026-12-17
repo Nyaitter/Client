@@ -46,6 +46,7 @@ export function buildPostAttachmentItem(attachment, context) {
         const video = document.createElement('video');
         video.src = publicURL;
         video.controls = true;
+        video.playsInline = true;
         video.preload = 'metadata';
         video.onclick = (e) => e.stopPropagation();
         itemDiv.appendChild(video);
