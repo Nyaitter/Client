@@ -762,14 +762,13 @@ html[data-ui-style="modern"] .nui-toggle-input:focus-visible + .nui-toggle-track
 
 /* Mobile: the nav becomes a bottom dock. */
 @media (max-width: 544px) {
-    /* ドックに隠れる内容があるときだけ、下にドック分の余白を取る。
-       内容が短い画面では余白を取らない。 */
-    html[data-ui-style="modern"].modern-dock-space #content-area {
-        padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+    /* ゲスト案内も含め、ドックに隠れる内容の下で余白を一度だけ取る。 */
+    html[data-ui-style="modern"].modern-dock-space #content-area,
+    html[data-ui-style="modern"] #login-banner:not(.hidden) + #content-area {
+        padding-bottom: calc(max(76px, 4.75rem) + var(--mobile-dock-inset));
     }
 
-    /* ドックの分の余白は #content-area の 76px だけ。下の余白は
-       ここでは取らない。 */
+    /* ドックの余白は #content-area だけに取る。 */
     html[data-ui-style="modern"] .app-container {
         padding-bottom: 0;
     }
@@ -777,7 +776,7 @@ html[data-ui-style="modern"] .nui-toggle-input:focus-visible + .nui-toggle-track
     html[data-ui-style="modern"] #left-nav {
         border-radius: var(--nui-radius-pill);
         top: auto;
-        bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+        bottom: calc(10px + var(--mobile-dock-inset));
         left: 10px;
         right: 10px;
         width: auto;
