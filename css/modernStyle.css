@@ -1259,11 +1259,6 @@ html[data-ui-style="modern"] #settings-form h3:focus-visible {
     border-radius: var(--nui-radius-sm);
 }
 
-/* 角丸の枠を持つ囲みでは、legend の下でも枠線が通ってしまう。見出しの
-   後ろを面の色で塗り、枠線が見出しを横切らないようにする。 */
-html[data-ui-style="modern"] #settings-form fieldset > legend {
-    background: var(--nui-surface);
-}
 html[data-ui-style="modern"] .settings-search input:focus-visible,
 html[data-ui-style="modern"] .settings-switch-row input:focus-visible + .settings-toggle-track,
 html[data-ui-style="modern"] #settings-form button:focus-visible,
