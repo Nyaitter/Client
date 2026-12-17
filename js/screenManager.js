@@ -36,6 +36,26 @@ function createContext(screenId) {
 
 const SCREEN_ENTER_CLASSES = ['screen-enter', 'screen-enter-peer', 'screen-enter-peer-push', 'screen-enter-peer-push-v', 'screen-enter-zoom', 'screen-enter-zoom-out', 'screen-enter-back'];
 
+function clearPeerExit(screen) {
+    screen.style.top = '';
+    for (const prop of ['exit', 'exit-left', 'exit-width', 'exit-height', 'exit-tabs-top', 'clip-left', 'clip-right']) {
+        screen.style.removeProperty(`--modern-peer-${prop}`);
+    }
+}
+
+function positionPeerExitInViewport(screen, rect, left, direction, tabsTop) {
+    // getBoundingClientRect() は拡大率の適用後、fixed の座標は適用前。
+    const scale = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--app-scale')) || 1;
+    screen.style.top = `${rect.top / scale}px`;
+    screen.style.setProperty('--modern-peer-exit-left', `${left / scale}px`);
+    screen.style.setProperty('--modern-peer-exit-width', `${rect.width / scale}px`);
+    screen.style.setProperty('--modern-peer-exit-height', `${rect.height / scale}px`);
+    if (Number.isFinite(tabsTop)) {
+        screen.style.setProperty('--modern-peer-exit-tabs-top', `${(tabsTop - rect.top) / scale}px`);
+    }
+    screen.style.setProperty(direction > 0 ? '--modern-peer-clip-left' : '--modern-peer-clip-right', '100%');
+}
+
 // 並列の行き先の並び順。ALL_SIDEBAR_ITEMS の並びと同じにする。
 // 左右のスクロールは、この順で進む向きに流れる。
 const PEER_SCREEN_ORDER = [
@@ -275,8 +295,7 @@ export function playScreenZoom(screenId, originRect = null) {
         if (screen.id !== screenId) {
             screen.classList.add('hidden');
             screen.classList.remove('screen-leaving', 'screen-leaving-v', 'screen-leaving-zoom');
-            screen.style.top = '';
-            screen.style.removeProperty('--modern-peer-exit');
+            clearPeerExit(screen);
             screen.style.transformOrigin = '';
             screen.style.removeProperty('--modern-zoom-scale');
         }
@@ -287,8 +306,7 @@ export function playScreenZoom(screenId, originRect = null) {
         if (generation !== enterGeneration) return;
         next.classList.remove(...SCREEN_ENTER_CLASSES);
         next.classList.remove('screen-leaving', 'screen-leaving-v');
-        next.style.top = '';
-        next.style.removeProperty('--modern-peer-exit');
+        clearPeerExit(next);
         next.style.transformOrigin = '';
         next.style.removeProperty('--modern-zoom-scale');
     };
@@ -318,8 +336,7 @@ export function activateScreen(screenId, { restart = false, transition = 'peer' 
         if (screen.id !== screenId) {
             screen.classList.add('hidden');
             screen.classList.remove('screen-leaving', 'screen-leaving-v', 'screen-leaving-zoom');
-            screen.style.top = '';
-            screen.style.removeProperty('--modern-peer-exit');
+            clearPeerExit(screen);
             screen.style.transformOrigin = '';
             screen.style.removeProperty('--modern-zoom-scale');
         }
@@ -358,6 +375,12 @@ export function activateScreen(screenId, { restart = false, transition = 'peer' 
         ? (visualMove?.axis || freshNavClick?.axis || 'x')
         : 'x';
     const pushDir = push ? (visualMove?.dir ?? (toIndex > fromIndex ? 1 : -1)) : 0;
+    const peerLeft = push && pushAxis === 'x'
+        ? outgoing.parentElement.getBoundingClientRect().left
+        : 0;
+    const peerTabsTop = push && pushAxis === 'x' && outgoing.id === 'main-screen'
+        ? outgoing.querySelector(':scope > .timeline-tabs-sticky-container')?.getBoundingClientRect().top
+        : null;
     // 詳細からの戻りで起点が残っているときは、詳細の画面がその起点へ
     // 縮む。入る一覧はそのまま現れる。
     const zoomOutLeaving =
@@ -375,8 +398,7 @@ export function activateScreen(screenId, { restart = false, transition = 'peer' 
             // 入る画面に前の退出の名残が残っていると、退出のアニメーションが
             // 入場より勝って画面が透けたり止まったりする。入場の前に剥がす。
             next.classList.remove('screen-leaving', 'screen-leaving-v', 'screen-leaving-zoom');
-            next.style.top = '';
-            next.style.removeProperty('--modern-peer-exit');
+            clearPeerExit(next);
             const enterClass =
                 kind === 'zoom'
                     ? 'screen-enter-zoom'
@@ -392,8 +414,7 @@ export function activateScreen(screenId, { restart = false, transition = 'peer' 
                 if (generation !== enterGeneration) return;
                 next.classList.remove(...SCREEN_ENTER_CLASSES);
                 next.classList.remove('screen-leaving', 'screen-leaving-v', 'screen-leaving-zoom');
-                next.style.top = '';
-                next.style.removeProperty('--modern-peer-exit');
+                clearPeerExit(next);
                 next.style.transformOrigin = '';
                 next.style.removeProperty('--modern-zoom-scale');
                 next.style.removeProperty('--modern-peer-enter');
@@ -402,8 +423,7 @@ export function activateScreen(screenId, { restart = false, transition = 'peer' 
                 if (generation !== enterGeneration) return;
                 outgoing.classList.add('hidden');
                 outgoing.classList.remove('screen-leaving', 'screen-leaving-v');
-                outgoing.style.top = '';
-                outgoing.style.removeProperty('--modern-peer-exit');
+                clearPeerExit(outgoing);
                 document.body.classList.remove('modern-peer-scrolling');
             };
             const clearZoomLeaving = () => {
@@ -435,15 +455,17 @@ export function activateScreen(screenId, { restart = false, transition = 'peer' 
                 if (kind === 'zoom-out') zoomOrigin = null;
             }
             if (push) {
-                // 出る画面は、入る画面の上に重ねて置き、同じ速さで
-                // 反対側へ流す。出る画面の上端は、入る画面の上端に揃える。
+                // 横に流すときは、出る画面を切替前の位置に固定する。
+                // 入る画面でスクロール位置やヘッダーが変わっても追随させない。
                 document.body.classList.add('modern-peer-scrolling');
                 next.style.setProperty('--modern-peer-enter', pushDir > 0 ? '100%' : '-100%');
                 outgoing.classList.remove(...SCREEN_ENTER_CLASSES);
                 outgoing.classList.add(pushAxis === 'y' ? 'screen-leaving-v' : 'screen-leaving');
                 outgoing.style.setProperty('--modern-peer-exit', pushDir > 0 ? '-100%' : '100%');
                 const contentArea = document.getElementById('content-area');
-                if (contentArea) {
+                if (pushAxis === 'x' && outgoingRect) {
+                    positionPeerExitInViewport(outgoing, outgoingRect, peerLeft, pushDir, peerTabsTop);
+                } else if (contentArea) {
                     const areaRect = contentArea.getBoundingClientRect();
                     const nextRect = next.getBoundingClientRect();
                     outgoing.style.top = `${Math.max(0, nextRect.top - areaRect.top)}px`;

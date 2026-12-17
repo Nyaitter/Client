@@ -134,6 +134,7 @@ export async function loadDmEncryptedMedia(element) {
     const media = document.createElement(element.dataset.kind === 'audio' ? 'audio' : 'video');
     media.src = decrypted.url;
     media.controls = true;
+    if (media.tagName === 'VIDEO') media.playsInline = true;
     media.preload = 'metadata';
     element.replaceWith(media);
     media.play?.().catch(() => {});
@@ -143,14 +144,16 @@ export async function loadDmEncryptedMedia(element) {
 export async function uploadDmAttachments(dmId, files, memberIds, ensured) {
     const attachmentsData = [];
     const uploadedFileIds = [];
+    const viewerId = getCurrentUser()?.id;
     try {
         for (const file of files) {
             if (ensured) {
                 const { file: containerFile, meta } = await encryptDmAttachment(file, ensured);
                 const fileId = await uploadFileViaEdgeFunction(containerFile);
                 uploadedFileIds.push(fileId);
-                seedDmAttachment(fileId, meta, file);
-                attachmentsData.push({ id: fileId, e2e: { v: 1, kv: ensured.version } });
+                const attachment = { id: fileId, e2e: { v: 1, kv: ensured.version } };
+                if (viewerId === getCurrentUser()?.id) seedDmAttachment(dmId, attachment, meta, file);
+                attachmentsData.push(attachment);
             } else {
                 const fileId = await uploadFileViaEdgeFunction(file);
                 uploadedFileIds.push(fileId);
@@ -207,9 +210,9 @@ export async function renderDmMessage(msg, dmId = null, visibleMessages = []) {
                 attachmentsHTML += await renderEncryptedDmAttachment(dmId, attachment);
                 continue;
             }
-            const safeAttachmentUrl = getSafeHttpUrl(globalThis.NyaitterClientConfig.userFileUrl(attachment.id));
+            const safeAttachmentUrl = getSafeHttpUrl(globalThis.NyaitterClientConfig.attachmentFileUrl(attachment.id));
             if (!safeAttachmentUrl) continue;
-            const publicURL = escapeHTML(safeAttachmentUrl);
+            const fileUrl = escapeHTML(safeAttachmentUrl);
             const previewURL = escapeHTML(
                 getAttachmentImagePreviewUrl(safeAttachmentUrl),
             );
@@ -219,14 +222,14 @@ export async function renderDmMessage(msg, dmId = null, visibleMessages = []) {
 
             let itemHTML = '<div class="attachment-item">';
             if (attachment.type === 'image') {
-                itemHTML += `<img src="${previewURL}" alt="${attachmentName}" class="attachment-image" loading="lazy" decoding="async" data-action="open-image" data-url="${publicURL}">`;
+                itemHTML += `<img src="${previewURL}" alt="${attachmentName}" class="attachment-image" loading="lazy" decoding="async" data-action="open-image" data-url="${fileUrl}">`;
             } else if (attachment.type === 'video') {
-                itemHTML += `<video src="${publicURL}" controls preload="metadata"></video>`;
+                itemHTML += `<video src="${fileUrl}" controls playsinline preload="metadata"></video>`;
             } else if (attachment.type === 'audio') {
-                itemHTML += `<audio src="${publicURL}" controls></audio>`;
+                itemHTML += `<audio src="${fileUrl}" controls></audio>`;
             }
 
-            itemHTML += `<a href="${publicURL}" class="attachment-download-link" data-action="download-attachment" data-url="${publicURL}" data-key="${escapeHTML(String(attachment.id))}" data-name="${attachmentName}">${getEmoji('📄')} ${attachmentName}</a>`;
+            itemHTML += `<a href="${fileUrl}" class="attachment-download-link" data-action="download-attachment" data-key="${escapeHTML(String(attachment.id))}" data-name="${attachmentName}">${getEmoji('📄')} ${attachmentName}</a>`;
             itemHTML += '</div>';
             attachmentsHTML += itemHTML;
         }
@@ -642,6 +645,14 @@ export function beginDmEditLoad(dmId, { useCached = false } = {}) {
 
 export function isCurrentDmEditLoad(load) {
     return dmEditLoad === load && window.location.hash === `#dm/${encodeURIComponent(load.dmId)}`;
+}
+
+// 表示中の会話で読み込み済みのメッセージを返す。編集モーダルが
+// 対象を渡されたときは、取得し直さずにこれを使う。
+export function findLoadedDmMessage(dmId, messageId) {
+    if (!dmEditLoad || String(dmEditLoad.dmId) !== String(dmId)) return null;
+    if (!Array.isArray(dmEditLoad.posts)) return null;
+    return dmEditLoad.posts.find((item) => String(item?.id) === String(messageId)) || null;
 }
 
 /**

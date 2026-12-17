@@ -136,12 +136,12 @@ export function renderAppShellHTML() {
                 <svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </button>
             <div class="image-preview-wrapper">
-                <img id="image-preview-modal-content" src="" alt="${t('image.enlarged')}" />
+                <img id="image-preview-modal-content" alt="${t('image.enlarged')}" />
             </div>
             <button type="button" class="image-modal-nav-btn image-modal-next-btn hidden" aria-label="${t('image.next')}">
                 <svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </button>
-            <div class="image-modal-counter hidden"></div>
+            <div class="image-modal-counter hidden" role="status" aria-atomic="true"></div>
         </div>
 
         <div id="edit-post-modal" class="modal-overlay nui-modal-backdrop hidden">

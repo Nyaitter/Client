@@ -1,7 +1,7 @@
 import { t } from './i18n.js';
 import { DOM } from '../dom.js';
-import { getCurrentUser, setCurrentUser } from '../state.js';
-import { cacheUser, clearAccountLocalState, invalidateTimelinePageCache, invalidateDmCaches } from './cache.js';
+import { getCurrentUser, setCurrentUser, setRecommendedUsersCache, getDmUnreadCounts } from '../state.js';
+import { cacheUser, clearAccountLocalState, clearAccountPageCaches, invalidateTimelinePageCache, invalidateDmCaches } from './cache.js';
 import { applyInterfaceTheme } from './theme.js';
 import { router } from '../router.js';
 import { subscribeToChanges, unsubscribeFromChanges } from './realtimeClient.js';
@@ -180,6 +180,16 @@ export async function checkSession({
                 await clearAccountLocalState(previousUser.id);
             }
             setCurrentUser(null);
+            setRecommendedUsersCache(null);
+            getDmUnreadCounts().clear();
+            try {
+                const { clearPresenceCache } = await import('./presence.js');
+                clearPresenceCache();
+            } catch (_) {}
+            try {
+                const { setPushCurrentUser } = await import('./dmCrypto.js');
+                await setPushCurrentUser(null);
+            } catch (_) {}
             DOM.loginBanner?.classList.remove('hidden');
             applyInterfaceTheme();
             syncAdvancedThemeSession();
@@ -200,9 +210,25 @@ export async function checkSession({
                 const { clearTranslationCache } = await import('./translateText.js');
                 clearTranslationCache();
             } catch (_) {}
+            // 前の利用者のページキャッシュは消し、下書きは残す。
+            clearAccountPageCaches(previousUser.id);
+            setRecommendedUsersCache(null);
+            getDmUnreadCounts().clear();
+            try {
+                const { clearPresenceCache } = await import('./presence.js');
+                clearPresenceCache();
+            } catch (_) {}
+            try {
+                const { clearDmKeyMemory } = await import('./dmCrypto.js');
+                clearDmKeyMemory(previousUser.id);
+            } catch (_) {}
         }
 
         setCurrentUser(userData);
+        try {
+            const { setPushCurrentUser } = await import('./dmCrypto.js');
+            await setPushCurrentUser(userData.id);
+        } catch (_) {}
         cacheUser(userData);
         if (userData.freeze) {
             if (DOM.freezeReason) {

@@ -11,30 +11,6 @@ export function getToastDurationMs() {
     return Math.round(normalizeToastDurationSeconds(getCurrentUser()?.settings?.toast_duration) * 1000);
 }
 
-export async function copyTextToClipboard(text) {
-    if (navigator.clipboard?.writeText) {
-        try {
-            await navigator.clipboard.writeText(text);
-            return;
-        } catch (_) {
-            // Fall through to the execCommand path below.
-        }
-    }
-
-    const textArea = document.createElement('textarea');
-    textArea.value = String(text);
-    textArea.setAttribute('readonly', '');
-    textArea.style.cssText =
-        'position:fixed;top:0;left:0;opacity:0;pointer-events:none;';
-    document.body.appendChild(textArea);
-    textArea.select();
-    const copied =
-        typeof document.execCommand === 'function' &&
-        document.execCommand('copy');
-    textArea.remove();
-    if (!copied) throw new Error('Clipboard API is not available');
-}
-
 // App Dialog System
 const appDialog = {
     get modal() { return document.getElementById('app-dialog-modal'); },
@@ -179,7 +155,7 @@ export async function downloadUserFile(key, fileName) {
         return;
     }
     try {
-        const response = await fetch(downloadUrl);
+        const response = await fetch(downloadUrl, { credentials: 'include', cache: 'no-store' });
         if (!response.ok) throw new Error(`Download failed: ${response.status}`);
         const blob = await response.blob();
         const url = window.URL.createObjectURL(blob);

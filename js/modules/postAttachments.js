@@ -19,16 +19,21 @@ export function buildPostAttachmentItem(attachment, context) {
         }
         return itemDiv;
     }
-    const publicURL = getSafeHttpUrl(globalThis.NyaitterClientConfig.userFileUrl(attachment.key));
-    if (!publicURL) return null;
+    const fileUrl = getSafeHttpUrl(globalThis.NyaitterClientConfig.attachmentFileUrl(attachment.key));
+    if (!fileUrl) return null;
     const attachmentName = String(attachment.name || t('post.attachment_fallback')).slice(0, 255);
     const itemDiv = document.createElement('div');
     itemDiv.className = 'attachment-item';
+    let previewImage = null;
     if (attachment.type === 'image') {
         const img = document.createElement('img');
-        configureAttachmentImage(img, attachment, publicURL);
+        configureAttachmentImage(img, fileUrl);
         img.alt = attachmentName;
         img.className = 'attachment-image';
+        if (!attachment.mask) img.tabIndex = 0;
+        img.setAttribute('role', 'button');
+        if (attachment.mask) img.setAttribute('aria-hidden', 'true');
+        previewImage = img;
         // 寸法が分かる画像は、読み込み前に最終表示と同じ大きさで枠を予約する。
         if (Number.isInteger(attachment.width) && attachment.width > 0
             && Number.isInteger(attachment.height) && attachment.height > 0) {
@@ -39,19 +44,27 @@ export function buildPostAttachmentItem(attachment, context) {
         const targetIndex = imageIndexById.get(String(attachment.id)) ?? 0;
         img.onclick = (e) => {
             e.stopPropagation();
-            openImageModal(publicURL, { images: allImageUrls, index: targetIndex });
+            if (itemDiv.classList.contains('attachment-item-masked')) return;
+            openImageModal(fileUrl, { images: allImageUrls, index: targetIndex, opener: img });
         };
+        img.addEventListener('keydown', (event) => {
+            if (event.key !== 'Enter' && event.key !== ' ') return;
+            event.preventDefault();
+            event.stopPropagation();
+            if (!event.repeat) img.click();
+        });
         itemDiv.appendChild(img);
     } else if (attachment.type === 'video') {
         const video = document.createElement('video');
-        video.src = publicURL;
+        video.src = fileUrl;
         video.controls = true;
+        video.playsInline = true;
         video.preload = 'metadata';
         video.onclick = (e) => e.stopPropagation();
         itemDiv.appendChild(video);
     } else if (attachment.type === 'audio') {
         const audio = document.createElement('audio');
-        audio.src = publicURL;
+        audio.src = fileUrl;
         audio.controls = true;
         audio.onclick = (e) => e.stopPropagation();
         itemDiv.appendChild(audio);
@@ -78,6 +91,11 @@ export function buildPostAttachmentItem(attachment, context) {
         revealButton.onclick = (e) => {
             e.stopPropagation();
             itemDiv.classList.remove('attachment-item-masked');
+            if (previewImage) {
+                previewImage.tabIndex = 0;
+                previewImage.removeAttribute('aria-hidden');
+                if (document.activeElement === revealButton) previewImage.focus({ preventScroll: true });
+            }
             revealButton.remove();
         };
         itemDiv.appendChild(revealButton);

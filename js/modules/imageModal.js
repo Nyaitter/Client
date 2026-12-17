@@ -6,6 +6,12 @@ let imageModalOpen = false;
 let currentImageModalList = [];
 let currentImageModalIndex = 0;
 let imageModalListenersAttached = false;
+let opener = null;
+let touchStart = null;
+
+function visibleControls() {
+    return [...DOM.imagePreviewModal.querySelectorAll('button:not(.hidden):not([disabled])')];
+}
 
 function renderImageModalCurrent() {
     if (!DOM.imagePreviewModalContent || currentImageModalList.length === 0) return;
@@ -17,6 +23,7 @@ function renderImageModalCurrent() {
         const nextBtn = DOM.imagePreviewModal.querySelector('.image-modal-next-btn');
         const counter = DOM.imagePreviewModal.querySelector('.image-modal-counter');
         const hasMultiple = currentImageModalList.length > 1;
+        const active = document.activeElement;
 
         if (prevBtn) {
             prevBtn.classList.toggle('hidden', !hasMultiple || currentImageModalIndex <= 0);
@@ -31,6 +38,11 @@ function renderImageModalCurrent() {
             } else {
                 counter.classList.add('hidden');
             }
+        }
+        if ((active === prevBtn || active === nextBtn) && active?.classList.contains('hidden')) {
+            const other = active === prevBtn ? nextBtn : prevBtn;
+            const target = other && !other.classList.contains('hidden') ? other : visibleControls()[0];
+            target?.focus({ preventScroll: true });
         }
     }
 }
@@ -102,49 +114,54 @@ function attachImageModalListeners() {
         showNextModalImage();
     });
 
-    // スワイプ操作 (タッチ)
-    let touchStartX = 0;
-    let touchStartY = 0;
-    let touchStartTime = 0;
-
-    DOM.imagePreviewModal.addEventListener('touchstart', (e) => {
-        if (e.touches.length === 1) {
-            touchStartX = e.touches[0].clientX;
-            touchStartY = e.touches[0].clientY;
-            touchStartTime = Date.now();
-        }
+    const modal = DOM.imagePreviewModal;
+    modal.addEventListener('touchstart', (event) => {
+        touchStart = null;
+        if (event.touches.length !== 1 || event.target.closest('button')) return;
+        const touch = event.touches[0];
+        touchStart = { id: touch.identifier, x: touch.clientX, y: touch.clientY, time: event.timeStamp };
     }, { passive: true });
 
-    DOM.imagePreviewModal.addEventListener('touchend', (e) => {
-        if (e.changedTouches.length === 1 && currentImageModalList.length > 1) {
-            const deltaX = e.changedTouches[0].clientX - touchStartX;
-            const deltaY = e.changedTouches[0].clientY - touchStartY;
-            const deltaTime = Date.now() - touchStartTime;
+    modal.addEventListener('touchcancel', () => { touchStart = null; }, { passive: true });
+    modal.addEventListener('touchend', (event) => {
+        const start = touchStart;
+        touchStart = null;
+        if (!start || event.touches.length !== 0 || event.changedTouches.length !== 1
+            || currentImageModalList.length <= 1) return;
+        const touch = event.changedTouches[0];
+        if (touch.identifier !== start.id) return;
+        const deltaX = touch.clientX - start.x;
+        const deltaY = touch.clientY - start.y;
+        if (event.timeStamp - start.time >= 500 || Math.abs(deltaX) <= 40
+            || Math.abs(deltaX) <= Math.abs(deltaY) * 1.3) return;
 
-            if (deltaTime < 500 && Math.abs(deltaX) > 40 && Math.abs(deltaX) > Math.abs(deltaY) * 1.3) {
-                if (deltaX > 0) {
-                    showPrevModalImage();
-                } else {
-                    showNextModalImage();
-                }
-            }
-        }
-    }, { passive: true });
+        // スワイプの終点を背景タップとして扱わない。
+        if (event.cancelable) event.preventDefault();
+        if (deltaX > 0) showPrevModalImage();
+        else showNextModalImage();
+    }, { passive: false });
 
-    // キーボード操作
-    window.addEventListener('keydown', (e) => {
-        if (!imageModalOpen) return;
-        if (e.key === 'ArrowLeft') {
-            e.preventDefault();
+    window.addEventListener('keydown', (event) => {
+        if (!imageModalOpen || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
+        if (!['Tab', 'ArrowLeft', 'ArrowRight', 'Escape'].includes(event.key)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (event.key === 'Tab') {
+            const controls = visibleControls();
+            if (!controls.length) return;
+            const index = controls.indexOf(document.activeElement);
+            const next = index < 0
+                ? (event.shiftKey ? controls.length - 1 : 0)
+                : (index + controls.length + (event.shiftKey ? -1 : 1)) % controls.length;
+            controls[next].focus({ preventScroll: true });
+        } else if (event.key === 'ArrowLeft') {
             showPrevModalImage();
-        } else if (e.key === 'ArrowRight') {
-            e.preventDefault();
+        } else if (event.key === 'ArrowRight') {
             showNextModalImage();
-        } else if (e.key === 'Escape') {
-            e.preventDefault();
+        } else {
             closeImageModal();
         }
-    });
+    }, true);
 }
 
 export function openImageModal(sourceUrl, options = {}) {
@@ -175,6 +192,8 @@ export function openImageModal(sourceUrl, options = {}) {
 
     if (!imageModalOpen) {
         imageModalOpen = true;
+        opener = options.opener || document.activeElement;
+        visibleControls()[0]?.focus({ preventScroll: true });
         trackModalOpen('image-preview', () => closeImageModal({ fromHistory: true }));
     }
     return true;
@@ -186,9 +205,12 @@ export function closeImageModal({ fromHistory = false } = {}) {
     DOM.imagePreviewModalContent.removeAttribute('src');
     currentImageModalList = [];
     currentImageModalIndex = 0;
+    touchStart = null;
 
     if (imageModalOpen) {
         imageModalOpen = false;
+        if (opener?.isConnected) opener.focus({ preventScroll: true });
+        opener = null;
         if (!fromHistory) trackModalClose('image-preview');
     }
 }

@@ -348,11 +348,12 @@ body.mobile-sidebar-open {
         position: fixed;
         z-index: 1200;
         inset: 0;
-        background: color-mix(in srgb, #000 42%, transparent);
+        background: rgba(0, 0, 0, 0.42);
         animation: mobile-sidebar-overlay-enter 220ms ease-out;
     }
 
     .mobile-sidebar-overlay.is-closing {
+        pointer-events: none;
         animation: mobile-sidebar-overlay-exit 200ms ease-in forwards;
     }
 
@@ -373,6 +374,13 @@ body.mobile-sidebar-open {
         animation: mobile-sidebar-leave 200ms cubic-bezier(0.4, 0, 1, 1) forwards;
     }
 
+    @media (prefers-reduced-motion: reduce) {
+        .mobile-sidebar-overlay,
+        .mobile-sidebar-panel {
+            animation: none;
+        }
+    }
+
     .mobile-sidebar-content {
         display: flex;
         min-height: 100%;
@@ -383,8 +391,24 @@ body.mobile-sidebar-open {
     .mobile-sidebar-logo {
         display: flex;
         align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
         min-height: 4.2rem;
         padding: max(0.8rem, env(safe-area-inset-top)) 1rem 0.65rem;
+    }
+
+    .mobile-sidebar-close {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex: 0 0 auto;
+        min-width: calc(44px / var(--app-scale, 1));
+        min-height: calc(44px / var(--app-scale, 1));
+    }
+
+    .mobile-sidebar-close svg {
+        width: 1.5rem;
+        height: 1.5rem;
     }
 
     .mobile-sidebar-logo .nav-logo-img {
@@ -703,12 +727,12 @@ html {
 
 /* DM 画面も画面高固定。 */
 body[data-active-screen='dm-screen'],
-body:has(> #app-root > .app-container > #main-content > #content-area > #dm-screen:not(.hidden)) {
+body:has(> #app-root > .app-container > #main-content > #content-area > #dm-screen:not(.hidden, .screen-leaving, .screen-leaving-v, .screen-leaving-zoom)) {
     height: var(--app-dvh);
 }
 
 body[data-active-screen='dm-screen'] .app-container,
-body:has(> #app-root > .app-container > #main-content > #content-area > #dm-screen:not(.hidden)) .app-container {
+body:has(> #app-root > .app-container > #main-content > #content-area > #dm-screen:not(.hidden, .screen-leaving, .screen-leaving-v, .screen-leaving-zoom)) .app-container {
     height: var(--app-dvh);
     min-height: var(--app-dvh);
     max-height: var(--app-dvh);

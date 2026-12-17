@@ -2272,7 +2272,7 @@ function setupLoginModalNow() {
   // Handle OAuth redirect callbacks.
   function clearOAuthCallbackQuery() {
     const url = new URL(window.location.href);
-    ['oauth', 'code', 'state', 'error', 'error_description', 'error_uri', 'session_state'].forEach((key) => {
+    ['oauth', 'code', 'state', 'error', 'error_description', 'error_uri', 'session_state', 'token', 'provider', 'server_url'].forEach((key) => {
       url.searchParams.delete(key);
     });
     window.history.replaceState({}, document.title, `${url.pathname}${url.search}${url.hash}`);
@@ -2389,6 +2389,7 @@ function setupLoginModalNow() {
     if (!token) {
       // コード無しでログインコールバックへ戻った場合は連携が中断されたとみなし、意図を破棄する。
       if (hash.includes('login-callback') && readLinkIntent()) clearLinkIntent();
+      if (hash.includes('login-callback') || fullUrl.searchParams.has('error')) clearOAuthCallbackQuery();
       return false;
     }
 
@@ -2406,6 +2407,7 @@ function setupLoginModalNow() {
         }
         if (!data.success) throw new Error(modeFailedMessage());
 
+        clearOAuthCallbackQuery();
         window.location.hash = '#';
         finishModeAction({
           name: linkIntent.provider || 'nyaitter',
@@ -2414,6 +2416,7 @@ function setupLoginModalNow() {
         return true;
       } catch (error) {
         showLoading(false);
+        clearOAuthCallbackQuery();
         clearLinkIntent();
         await openLoginModal();
         showError(error.message || lt('login.link_process_failed'));
@@ -2435,11 +2438,13 @@ function setupLoginModalNow() {
       if (!data.success) throw new Error(lt('login.session_failed'));
 
       // Clear callback url params
+      clearOAuthCallbackQuery();
       window.location.hash = '#';
       finishLogin();
       return true;
     } catch (error) {
       showLoading(false);
+      clearOAuthCallbackQuery();
       await openLoginModal();
       showError(error.message || lt('login.process_failed'));
       return true;

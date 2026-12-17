@@ -70,6 +70,10 @@ export async function showSearchResults(query, tab = 'posts', showScreenFn = nul
 export async function loadSearchTabContent(query, tab) {
     const searchRequestVersion = ++activeSearchRequestVersion;
     const signal = getActiveScreenContext()?.signal;
+    const isCurrent = () =>
+        !signal?.aborted &&
+        searchRequestVersion === activeSearchRequestVersion &&
+        getCurrentSearchTab() === tab;
     setCurrentSearchTab(tab);
     setActiveTab(document.getElementById('search-tabs-container'), tab, {
         getKey: (button) => button.dataset.searchTab || '',
@@ -82,6 +86,7 @@ export async function loadSearchTabContent(query, tab) {
     contentDiv.innerHTML = '';
 
     if (tab === 'groups') {
+        contentDiv.innerHTML = `<div class="spinner" role="status" aria-label="${t('common.loading')}"></div>`;
         let data = null;
         let error = null;
         try {
@@ -92,31 +97,21 @@ export async function loadSearchTabContent(query, tab) {
         } catch (e) {
             error = e;
         }
-        if (searchRequestVersion !== activeSearchRequestVersion || getCurrentSearchTab() !== 'groups') return;
-        if (signal?.aborted) return;
+        if (!isCurrent()) return;
         if (error) {
-            renderSearchError(contentDiv, error.message || '');
+            renderSearchError(contentDiv, error.message || '', () => {
+                if (isCurrent()) void loadSearchTabContent(query, tab);
+            });
         } else {
             const groups = Array.isArray(data?.groups) ? data.groups : [];
             renderGroupResults(contentDiv, groups);
         }
-        showLoading(false);
     } else if (tab === 'users') {
         const normalizedQuery = String(query || '')
             .normalize('NFKC')
             .trim()
             .replace(/\s+/g, ' ');
-        const filterQuery = normalizedQuery.replace(/[%,()]/g, ' ');
-        const filters = [
-            `name.ilike.%${filterQuery}%`,
-            `nyaitter_id.ilike.%${filterQuery}%`,
-            `handle_id.ilike.%${filterQuery.replace(/^@/, '')}%`,
-            `me.ilike.%${filterQuery}%`,
-        ];
         const normalizedIdQuery = normalizedQuery.replace(/^#/, '');
-        if (/^\d+$/.test(normalizedIdQuery)) {
-            filters.unshift(`id.eq.${Number(normalizedIdQuery)}`);
-        }
 
         const userScope = getCurrentUser()?.id ?? 'guest';
         const searchUsersCacheKey = `${userScope}:search:users:${normalizedQuery.toLocaleLowerCase('ja-JP')}`;
@@ -133,23 +128,15 @@ export async function loadSearchTabContent(query, tab) {
         };
 
         await loadUsersWithPagination(contentDiv, 'search', {
-            filters: filters.join(','),
+            query: normalizedQuery,
             pageSize: 15,
             pageCache: getUserPageCache(searchUsersCacheKey),
             signal,
             sortResults: (left, right) =>
                 scoreUser(left) - scoreUser(right) ||
                 Number(left.id) - Number(right.id),
-            isCurrent: () =>
-                searchRequestVersion === activeSearchRequestVersion &&
-                getCurrentSearchTab() === 'users',
+            isCurrent,
         });
-        if (
-            searchRequestVersion === activeSearchRequestVersion &&
-            getCurrentSearchTab() === 'users'
-        ) {
-            showLoading(false);
-        }
     } else {
         if (getCurrentUser() && !/(?:^|\s)-?(?:from|at|since|until|has|is):/i.test(query)) {
             const tagPostButton = document.createElement('button');
@@ -175,10 +162,11 @@ export async function loadSearchTabContent(query, tab) {
             pageCache: getAuxiliaryPostPageCache(
                 `${userScope}:search:posts:${query}`,
             ),
-            signal: getActiveScreenContext()?.signal,
+            signal,
+            isCurrent,
         });
-        showLoading(false);
     }
+    if (isCurrent()) showLoading(false);
 }
 
 const quote = value => `"${String(value).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
@@ -269,7 +257,7 @@ export function bindAdvancedSearch(header, context) {
         </section>`;
         const previousOverflow = document.body.style.overflow;
         const form = modal.querySelector('form');
-        guardSearchFormComposition(form);
+        const isComposing = guardSearchFormComposition(form);
         for (const [name, value] of Object.entries(initial)) {
             const input = form.elements.namedItem(name);
             if (input.type === 'checkbox') input.checked = value;
@@ -278,7 +266,10 @@ export function bindAdvancedSearch(header, context) {
         const readValues = () => Object.fromEntries([...form.elements].filter(input => input.name).map(input => [input.name, input.type === 'checkbox' ? input.checked : input.value]));
         const updateDates = () => {
             form.elements.at.required = form.elements.dateMode.value === 'day';
-            for (const row of modal.querySelectorAll('[data-search-date]')) row.hidden = row.dataset.searchDate !== form.elements.dateMode.value;
+            for (const row of modal.querySelectorAll('[data-search-date]')) {
+                row.hidden = row.dataset.searchDate !== form.elements.dateMode.value;
+                for (const input of row.querySelectorAll('input')) input.disabled = row.hidden;
+            }
         };
         updateDates();
         form.elements.dateMode.addEventListener('change', updateDates);
@@ -291,6 +282,7 @@ export function bindAdvancedSearch(header, context) {
             if (button.isConnected) button.focus({ preventScroll: true });
         };
         const onKeyDown = event => {
+            if (isComposing(event)) return;
             if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); }
             if (event.key !== 'Tab') return;
             const controls = [...modal.querySelectorAll('button,input,select')].filter(input => !input.disabled && !input.closest('[hidden]'));
@@ -383,10 +375,17 @@ export function renderGroupResults(container, groups) {
         : `<p class="settings-help-text nui-empty-text">${t('searchview.no_groups')}</p>`;
 }
 
-export function renderSearchError(container, message = '') {
-    if (container) {
-        container.innerHTML = `<p class="error-message">${t('searchview.group_search_failed')}${escapeHTML(message)}</p>`;
-    }
+export function renderSearchError(container, message = '', onRetry) {
+    if (!container) return;
+    container.innerHTML = `<p class="error-message" role="alert">${t('searchview.group_search_failed')}${escapeHTML(message)}</p>`;
+    if (!onRetry) return;
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.className = 'nui-button-secondary';
+    retry.dataset.nui = 'button-secondary';
+    retry.textContent = t('common.retry');
+    retry.addEventListener('click', onRetry, { once: true });
+    container.append(retry);
 }
 
 export function renderAdvancedSearchButton() {

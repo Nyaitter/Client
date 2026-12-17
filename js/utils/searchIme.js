@@ -24,12 +24,12 @@ export function guardSearchFormComposition(form) {
     const isComposing = trackSearchComposition(form);
     let imeEnterAt = 0;
     let imeEnterPending = false;
+    // 確定時に submit が届かなかった場合でも、次の明示操作は止めない。
+    form.addEventListener('pointerdown', () => { imeEnterPending = false; });
     form.addEventListener('keydown', (event) => {
-        if (event.key !== 'Enter') {
-            if (!isImeEvent(event, false)) imeEnterPending = false;
-            return;
-        }
-        if (isComposing(event)) {
+        if (!isComposing(event)) {
+            imeEnterPending = false;
+        } else if (event.key === 'Enter') {
             imeEnterPending = true;
             imeEnterAt = Date.now();
         }
@@ -42,4 +42,5 @@ export function guardSearchFormComposition(form) {
         event.preventDefault();
         event.stopImmediatePropagation();
     });
+    return isComposing;
 }

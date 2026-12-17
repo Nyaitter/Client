@@ -1,19 +1,24 @@
-// キーコードと復号用キャッシュの保存先。ページと Service Worker の両方から使う。
-// コードはユーザーごとに分け、導出鍵と会話鍵は素材の版が合うときだけ使う。
+// DM 復号用キャッシュの保存先。ページと Service Worker の両方から使う。
+// 残すのは非抽出可能の導出鍵と会話鍵だけ。6桁のコードはここに置かない。
+// プッシュ通知の宛先照合に使う現アカウントの記録も同じ DB に置く。
 (function () {
     const DB_NAME = 'nyaitter-dm-key-code';
-    const STORES = ['codes', 'derived', 'conversationKeys'];
+    const DB_VERSION = 2;
+    const STORES = ['derived', 'conversationKeys', 'meta'];
     let dbPromise = null;
 
     function openDb() {
         if (!dbPromise) {
             dbPromise = new Promise((resolve, reject) => {
-                const request = indexedDB.open(DB_NAME, 1);
+                const request = indexedDB.open(DB_NAME, DB_VERSION);
                 request.onupgradeneeded = () => {
                     for (const name of STORES) {
                         if (!request.result.objectStoreNames.contains(name)) {
                             request.result.createObjectStore(name);
                         }
+                    }
+                    if (request.result.objectStoreNames.contains('codes')) {
+                        request.result.deleteObjectStore('codes');
                     }
                 };
                 request.onsuccess = () => resolve(request.result);
@@ -66,26 +71,13 @@
     }
 
     globalThis.NyaitterDmKeyCodeStore = {
-        async saveCode(userId, code, version) {
-            if (!/^[0-9]{6}$/.test(code || '')) return;
-            const previous = await get('codes', userKey(userId)).catch(() => null);
-            await put('codes', userKey(userId), { code, version: Number(version || 0) });
-            // コードが変わったら、古いコードで作ったキャッシュは使わない。
-            if (previous && (previous.code !== code
-                || Number(previous.version || 0) !== Number(version || 0))) {
-                await clearCaches(userId);
-            }
-        },
-        async readCode(userId) {
-            const record = await get('codes', userKey(userId)).catch(() => null);
-            if (!/^[0-9]{6}$/.test(record?.code || '')) return null;
-            return { code: record.code, version: Number(record.version || 0) };
-        },
-        async removeCode(userId) {
-            await Promise.all([remove('codes', userKey(userId)), clearCaches(userId)]);
-        },
         async saveDerivedKey(userId, version, key) {
+            const previous = await get('derived', userKey(userId)).catch(() => null);
             await put('derived', userKey(userId), { version: Number(version || 0), key });
+            // 版が変わったら、古い版で作った会話鍵は使わない。
+            if (previous && Number(previous.version || 0) !== Number(version || 0)) {
+                await removeByPrefix('conversationKeys', `${userKey(userId)}:`).catch(() => {});
+            }
         },
         async readDerivedKey(userId, version) {
             const record = await get('derived', userKey(userId)).catch(() => null);
@@ -109,5 +101,28 @@
                 : null;
         },
         clearCaches,
+        // プッシュ通知の宛先照合用の現アカウント。未記録は undefined、
+        // ログアウト済みは null、利用中は利用者 ID を返す。
+        async setCurrentUserId(userId) {
+            await put('meta', 'currentUserId', {
+                value: userId == null ? null : Number(userId),
+            });
+        },
+        async getCurrentUserId() {
+            const record = await get('meta', 'currentUserId').catch(() => null);
+            if (!record || !Object.hasOwn(record, 'value')) return undefined;
+            return record.value;
+        },
+        // 表示しなかったプッシュ通知の直近1件。照合の結果だけを残す。
+        async recordDroppedPush(entry) {
+            await put('meta', 'lastDroppedPush', {
+                reason: String(entry?.reason || 'unknown'),
+                userId: entry?.userId == null ? null : Number(entry.userId),
+                at: Date.now(),
+            });
+        },
+        async getLastDroppedPush() {
+            return get('meta', 'lastDroppedPush').catch(() => null);
+        },
     };
 })();
