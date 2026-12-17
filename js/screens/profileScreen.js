@@ -726,13 +726,6 @@ export async function showProfileScreen(userId, subpage = 'posts', showScreenFn 
         } else if (getCurrentUser() && isCurrentUserProfile(user)) {
             const actionsContainer = profileHeader.querySelector('#profile-actions');
             if (actionsContainer) {
-                if (Array.isArray(user.badges)) {
-                    const editBadges = document.createElement('a');
-                    editBadges.className = 'profile-edit-badges-link nui-button-secondary';
-                    editBadges.href = '#settings/profile/badges';
-                    editBadges.textContent = t('badges.edit');
-                    actionsContainer.append(editBadges);
-                }
                 const menuButton = document.createElement('button');
                 menuButton.type = 'button';
                 menuButton.className = 'profile-menu-button dm-button';

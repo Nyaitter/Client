@@ -2739,16 +2739,3 @@
     line-height: 1.5;
     color: var(--secondary-text-color);
 }
-
-.profile-edit-badges-link {
-    display: inline-flex;
-    align-items: center;
-    min-height: 2.75rem;
-    padding-inline: 0.85rem;
-    border-radius: 999px;
-    color: var(--text-color);
-    background: var(--main-bg-color);
-    border: 1px solid var(--border-color);
-    text-decoration: none;
-    font-weight: 600;
-}
