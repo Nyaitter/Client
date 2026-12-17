@@ -25,25 +25,64 @@ let dockComposerOpen = false;
 let dockComposerRequestClose = null;
 // 開くときに予約した遅延の focus を、閉じたあとに実行させないための番号。
 let dockComposerFocusToken = 0;
-let dockComposerScrollLock = null;
+let dockTouchStartY = null;
 
-function lockDockComposerScroll() {
-    if (dockComposerScrollLock) return;
-    const root = document.documentElement;
-    const body = document.body;
-    dockComposerScrollLock = {
-        rootOverflow: root.style.overflow,
-        bodyOverflow: body ? body.style.overflow : '',
-    };
-    root.style.overflow = 'hidden';
-    if (body) body.style.overflow = 'hidden';
+// ドックを開いている間は背面のタイムラインを動かさない。html/body の
+// overflow を変えると、スクロールした位置では sticky なヘッダーとタブが
+// 画面外へ飛ぶため、指とホイールの既定動作だけを止める。
+function findDockScroller(target, root) {
+    let node = target instanceof Element ? target : null;
+    while (node && node !== root) {
+        const style = getComputedStyle(node);
+        if (/(auto|scroll)/.test(style.overflowY) && node.scrollHeight > node.clientHeight + 1) return node;
+        node = node.parentElement;
+    }
+    return null;
 }
 
-function unlockDockComposerScroll() {
-    if (!dockComposerScrollLock) return;
-    document.documentElement.style.overflow = dockComposerScrollLock.rootOverflow;
-    if (document.body) document.body.style.overflow = dockComposerScrollLock.bodyOverflow;
-    dockComposerScrollLock = null;
+// ドック内のスクロール領域が、その向きにまだ動けるか。
+function dockScrollerMoves(scroller, deltaY) {
+    if (!scroller) return false;
+    if (deltaY < 0) return scroller.scrollTop > 0;
+    if (deltaY > 0) return scroller.scrollTop + scroller.clientHeight < scroller.scrollHeight - 1;
+    return false;
+}
+
+function handleDockScrollGuard(event) {
+    if (!dockComposerOpen || event.defaultPrevented) return;
+    const nav = document.getElementById('left-nav');
+    const insideDock = nav && event.target instanceof Node && nav.contains(event.target);
+    const scroller = insideDock ? findDockScroller(event.target, nav) : null;
+    const deltaY = event.type === 'wheel'
+        ? event.deltaY
+        : dockTouchStartY === null ? 0 : dockTouchStartY - (event.touches[0]?.clientY ?? dockTouchStartY);
+    if (dockScrollerMoves(scroller, deltaY)) return;
+    event.preventDefault();
+}
+
+function handleDockTouchStart(event) {
+    dockTouchStartY = event.touches[0]?.clientY ?? null;
+}
+
+function handleDockTouchEnd() {
+    dockTouchStartY = null;
+}
+
+function attachDockScrollGuard() {
+    window.addEventListener('wheel', handleDockScrollGuard, { passive: false, capture: true });
+    window.addEventListener('touchstart', handleDockTouchStart, { passive: true, capture: true });
+    window.addEventListener('touchmove', handleDockScrollGuard, { passive: false, capture: true });
+    window.addEventListener('touchend', handleDockTouchEnd, { passive: true, capture: true });
+    window.addEventListener('touchcancel', handleDockTouchEnd, { passive: true, capture: true });
+}
+
+function detachDockScrollGuard() {
+    window.removeEventListener('wheel', handleDockScrollGuard, { capture: true });
+    window.removeEventListener('touchstart', handleDockTouchStart, { capture: true });
+    window.removeEventListener('touchmove', handleDockScrollGuard, { capture: true });
+    window.removeEventListener('touchend', handleDockTouchEnd, { capture: true });
+    window.removeEventListener('touchcancel', handleDockTouchEnd, { capture: true });
+    dockTouchStartY = null;
 }
 
 function handleDockComposerKeydown(event) {
@@ -106,7 +145,7 @@ export function openDockComposer(options = {}) {
         });
         dockComposerRequestClose = typeof options.requestClose === 'function' ? options.requestClose : null;
         dockComposerOpen = true;
-        lockDockComposerScroll();
+        attachDockScrollGuard();
         attachDockKeyboardInset();
         document.addEventListener('keydown', handleDockComposerKeydown);
         document.addEventListener('nyaitter:dock-composer-closing', handleDockComposerClosing);
@@ -126,6 +165,7 @@ export function openDockComposer(options = {}) {
         dockComposerOpen = false;
         dockComposerRequestClose = null;
         detachDockKeyboardInset();
+        detachDockScrollGuard();
         container.replaceChildren();
         host.remove();
         setReplyingTo(null);
@@ -149,7 +189,7 @@ export function closeDockComposer() {
         active.blur();
     }
     detachDockKeyboardInset();
-    unlockDockComposerScroll();
+    detachDockScrollGuard();
     const host = document.querySelector('#left-nav > .modern-dock-composer');
     host?.querySelector('.post-form-container-modal')?.replaceChildren();
     host?.remove();
