@@ -12,6 +12,13 @@ import {
 import {
 } from '../modules/cache.js';
 import { getAuxiliaryPostPageCache, getUserPageCache } from '../modules/auxiliaryCaches.js';
+import {
+    navigateFromModal,
+    restoreModalOnNavigation,
+    trackModalClose,
+    trackModalForget,
+    trackModalOpen,
+} from '../modules/modalHistory.js';
 import { openPostModal } from '../modules/posts.js';
 import { setMarkdownEditorValue } from '../modules/markdownEditorShim.js';
 import { goToLoginPage } from '../modules/auth.js';
@@ -252,9 +259,10 @@ export function buildAdvancedSearch(values) {
 export function bindAdvancedSearch(header, context) {
     const button = header?.querySelector('.advanced-search-button');
     if (!button) return;
+    const modalId = 'advanced-search';
     let closeModal = null;
     const open = () => {
-        if (closeModal) return;
+        if (closeModal || !button.isConnected) return;
         const initial = readAdvancedSearch(header.querySelector('#search-input')?.value || '');
         const modal = document.createElement('div');
         modal.className = 'modal-overlay nui-modal-backdrop advanced-search-overlay';
@@ -302,6 +310,7 @@ export function bindAdvancedSearch(header, context) {
         form.elements.dateMode.addEventListener('change', updateDates);
         const close = () => {
             if (!closeModal) return;
+            trackModalClose(modalId);
             document.removeEventListener('keydown', onKeyDown, true);
             document.body.style.overflow = previousOverflow;
             modal.remove();
@@ -318,6 +327,7 @@ export function bindAdvancedSearch(header, context) {
             else if (!event.shiftKey && (document.activeElement === last || !modal.contains(document.activeElement))) { event.preventDefault(); first?.focus(); }
         };
         closeModal = close;
+        trackModalOpen(modalId, close, { reuse: true });
         document.addEventListener('keydown', onKeyDown, true);
         modal.querySelector('.advanced-search-close').addEventListener('click', close);
         modal.querySelector('[data-search-cancel]').addEventListener('click', close);
@@ -330,17 +340,22 @@ export function bindAdvancedSearch(header, context) {
             const message = !query ? t('advsearch.no_criteria') : values.dateMode === 'range' && values.since && values.until && values.since >= values.until ? t('advsearch.invalid_range') : '';
             error.hidden = !message; error.textContent = message;
             if (message) { form.elements[!query ? 'keywords' : 'until'].focus(); return; }
-            close();
             const searchInput = header.querySelector('#search-input');
             if (searchInput) searchInput.value = query;
-            window.location.hash = `#search/${encodeURIComponent(query)}`;
+            navigateFromModal(modalId, `#search/${encodeURIComponent(query)}`);
+            close();
         });
         document.body.append(modal);
         document.body.style.overflow = 'hidden';
         form.elements.keywords.focus({ preventScroll: true });
     };
     button.addEventListener('click', open);
-    context?.addCleanup(() => { closeModal?.(); button.removeEventListener('click', open); });
+    restoreModalOnNavigation(modalId, open, context?.signal);
+    context?.addCleanup(() => {
+        trackModalForget(modalId);
+        closeModal?.();
+        button.removeEventListener('click', open);
+    });
 }
 
 const GROUP_VISIBILITY_LABELS = {

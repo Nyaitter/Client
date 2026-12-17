@@ -26,8 +26,26 @@ window.addEventListener('popstate', () => {
     }
 });
 
-export function trackModalOpen(id, close) {
+// 進む・再表示で同じ画面のモーダルに戻ったときだけ、履歴を積み直さずに開く。
+export function restoreModalOnNavigation(id, open, signal) {
+    const href = location.href;
+    const restore = () => {
+        if (location.href === href && currentModalState().id === id) open();
+    };
+    window.addEventListener('popstate', restore, { signal });
+    restore();
+}
+
+export function trackModalOpen(id, close, { reuse = false } = {}) {
     if (openModalStack.some((entry) => entry.id === id)) return;
+    const current = currentModalState();
+    if (reuse && current.id === id && Number.isSafeInteger(current.token)) {
+        // 閉じてすぐ開き直した場合、前回の back() を取り消す。
+        navigationEpoch += 1;
+        modalTokenCounter = Math.max(modalTokenCounter, current.token);
+        openModalStack.push({ id, token: current.token, close });
+        return;
+    }
     const token = ++modalTokenCounter;
     openModalStack.push({ id, token, close });
     try {
@@ -58,6 +76,25 @@ export function trackModalClose(id) {
             history.back();
         } catch (_) {}
     }, 100);
+}
+
+// モーダルからの遷移先でその履歴を置き換え、戻ると元の画面に戻れるようにする。
+export function navigateFromModal(id, hash) {
+    if (hash === location.hash) return;
+    const top = openModalStack.at(-1);
+    const replace = top?.id === id && currentModalState().token === top.token;
+    trackModalForget(id);
+    if (replace) {
+        // WebKit の location.replace はハッシュだけの変更で元の state を引き継ぐ。
+        try {
+            history.replaceState(null, '');
+            location.replace(hash);
+            return;
+        } catch (_) {
+            // 履歴を置き換えられない場合も、通常の画面遷移は行う。
+        }
+    }
+    location.hash = hash;
 }
 
 // 画面遷移に伴って閉じるときに呼ぶ。履歴は遷移側に任せ、登録だけを外す。

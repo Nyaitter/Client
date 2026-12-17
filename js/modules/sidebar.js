@@ -886,7 +886,7 @@ export async function updateNavAndSidebars() {
     const mobileMenuMarkup = renderMenuMarkup(drawerEntries);
     const user = getCurrentUser();
     const dmConversationBackButtonMarkup = user
-        ? `<button id="dm-conversation-back-button" class="nav-item dm-conversation-back-button nui-nav-item" data-action="history-back" aria-label="${t('common.back')}">
+        ? `<button id="dm-conversation-back-button" class="nav-item dm-conversation-back-button nui-nav-item" data-action="history-back" data-back-fallback="#dm" aria-label="${t('common.back')}">
             <span class="nav-item-icon-container">${ICONS.back}</span>
             <span class="nav-item-text">${t('common.back')}</span>
         </button>`

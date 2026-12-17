@@ -160,6 +160,9 @@
     body[data-active-screen='post-detail-screen'] .header-back-btn,
     body[data-active-screen='profile-screen'] .header-back-btn,
     body[data-active-screen='groups-screen'] .header-back-btn,
+    body[data-active-screen='docs-portal-screen'] .header-back-btn,
+    body[data-active-screen='docs-api-screen'] .header-back-btn,
+    body[data-active-screen='doc-detail-screen'] .header-back-btn,
     body[data-active-screen='settings-screen'] .header-back-btn {
         display: flex;
     }

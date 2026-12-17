@@ -36,7 +36,7 @@
         settingsScreen stagesScreen timelineScreen
     `);
     registerScripts('js/screens/docs', `
-        detailController detailView
+        detailController detailView header
     `);
     registerScripts('js/screens/explore', `
         controller

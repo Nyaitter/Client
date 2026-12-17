@@ -477,10 +477,11 @@ function handleGlobalClick(e) {
 
     if (action === 'history-back') {
         e.preventDefault();
-        // 通知などで会話を直接開いた場合も、一覧へ戻れるようにする。
-        if (actionTarget.id === 'dm-conversation-back-button' &&
+        // 直リンクでアプリ内の履歴がないときは、戻る先を履歴に積み直さない。
+        const fallback = actionTarget.dataset.backFallback;
+        if (fallback?.startsWith('#') &&
             (window.history.length === 1 || window.navigation?.canGoBack === false)) {
-            window.location.replace('#dm');
+            window.location.replace(fallback);
             return;
         }
         window.history.back();
