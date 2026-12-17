@@ -503,7 +503,7 @@ function handleGlobalClick(e) {
                 imageIndex = 0;
             }
 
-            openImageModal(imageUrl, { images: allImages, index: imageIndex });
+            openImageModal(imageUrl, { images: allImages, index: imageIndex, origin: actionTarget });
         }
         return;
     }

@@ -1,11 +1,42 @@
 import { DOM } from '../dom.js';
 import { getSafeHttpUrl } from '../utils/helpers.js';
 import { trackModalOpen, trackModalClose } from './modalHistory.js';
+import {
+    animatePreviewOpen,
+    animatePreviewClose,
+    resetPreviewAnimation,
+} from './imageModalTransition.js';
 
 let imageModalOpen = false;
+let imageModalClosing = false;
 let currentImageModalList = [];
 let currentImageModalIndex = 0;
 let imageModalListenersAttached = false;
+let originElement = null;
+let originIndex = 0;
+
+function showsUrl(element, url) {
+    if (!(element instanceof Element)) return false;
+    if (element.tagName === 'IMG') {
+        return element.currentSrc === url || element.getAttribute('src') === url;
+    }
+    return false;
+}
+
+// 拡大元の要素が渡されなかったときは、同じ画像を出している要素を画面から探す。
+function findOriginElement(url) {
+    const active = document.activeElement;
+    if (showsUrl(active, url)) return active;
+    const candidates = document.querySelectorAll(
+        'img.attachment-image, img[data-action="open-image"]',
+    );
+    for (const candidate of candidates) {
+        if (showsUrl(candidate, url) || candidate.dataset?.url === url) {
+            return candidate;
+        }
+    }
+    return null;
+}
 
 function renderImageModalCurrent() {
     if (!DOM.imagePreviewModalContent || currentImageModalList.length === 0) return;
@@ -173,6 +204,19 @@ export function openImageModal(sourceUrl, options = {}) {
     renderImageModalCurrent();
     DOM.imagePreviewModal.classList.remove('hidden');
 
+    const resume = imageModalClosing;
+    imageModalClosing = false;
+    originElement = options.origin instanceof Element
+        ? options.origin
+        : findOriginElement(images[currentImageModalIndex]);
+    originIndex = currentImageModalIndex;
+    animatePreviewOpen(
+        DOM.imagePreviewModal,
+        DOM.imagePreviewModalContent,
+        originElement,
+        resume,
+    );
+
     if (!imageModalOpen) {
         imageModalOpen = true;
         trackModalOpen('image-preview', () => closeImageModal({ fromHistory: true }));
@@ -182,14 +226,29 @@ export function openImageModal(sourceUrl, options = {}) {
 
 export function closeImageModal({ fromHistory = false } = {}) {
     if (!DOM.imagePreviewModal || !DOM.imagePreviewModalContent) return;
-    DOM.imagePreviewModal.classList.add('hidden');
-    DOM.imagePreviewModalContent.removeAttribute('src');
-    currentImageModalList = [];
-    currentImageModalIndex = 0;
+    if (imageModalClosing) return;
+    if (DOM.imagePreviewModal.classList.contains('hidden')) return;
+
+    const overlay = DOM.imagePreviewModal;
+    const img = DOM.imagePreviewModalContent;
+    imageModalClosing = true;
 
     if (imageModalOpen) {
         imageModalOpen = false;
         if (!fromHistory) trackModalClose('image-preview');
     }
+
+    // 別の画像へ切り替えてから閉じたときは、元のサムネへは戻さない。
+    const back = currentImageModalIndex === originIndex ? originElement : null;
+    animatePreviewClose(overlay, img, back, () => {
+        resetPreviewAnimation(overlay, img);
+        overlay.classList.add('hidden');
+        img.removeAttribute('src');
+        currentImageModalList = [];
+        currentImageModalIndex = 0;
+        originElement = null;
+        originIndex = 0;
+        imageModalClosing = false;
+    });
 }
 

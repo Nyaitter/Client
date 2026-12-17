@@ -39,7 +39,7 @@ export function buildPostAttachmentItem(attachment, context) {
         const targetIndex = imageIndexById.get(String(attachment.id)) ?? 0;
         img.onclick = (e) => {
             e.stopPropagation();
-            openImageModal(publicURL, { images: allImageUrls, index: targetIndex });
+            openImageModal(publicURL, { images: allImageUrls, index: targetIndex, origin: img });
         };
         itemDiv.appendChild(img);
     } else if (attachment.type === 'video') {
