@@ -20,6 +20,16 @@ export function renderAppShellHTML() {
                         <!-- ヘッダー内容はJSで動的に生成されます -->
                     </div>
                 </header>
+                <div id="login-banner" class="hidden">
+                    <div class="login-banner-content">
+                        <h2>${t('login.banner.title')}</h2>
+                        <h4>${t('login.banner.subtitle')}</h4>
+                    </div>
+                    <div class="login-banner-actions">
+                        <button id="banner-login-button" class="nui-button">${t('login.login')}</button>
+                        <button id="banner-signup-button" class="nui-button-secondary">${t('login.signup')}</button>
+                    </div>
+                </div>
                 <div id="content-area">
                     <div id="pull-to-refresh-indicator" class="pull-to-refresh-indicator" role="status" aria-live="polite" aria-hidden="true">
                         <svg class="pull-to-refresh-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 4v15M6 13l6 6 6-6" /></svg>
@@ -108,18 +118,6 @@ export function renderAppShellHTML() {
                 <div id="recommendations-widget-container"></div>
                 <div id="right-sidebar-links-container"></div>
             </aside>
-        </div>
-
-        <!-- ログインバナー -->
-        <div id="login-banner" class="hidden">
-            <div class="login-banner-content">
-                <h2>${t('login.banner.title')}</h2>
-                <h4>${t('login.banner.subtitle')}</h4>
-            </div>
-            <div class="login-banner-actions">
-                <button id="banner-login-button" class="nui-button">${t('login.login')}</button>
-                <button id="banner-signup-button" class="nui-button-secondary">${t('login.signup')}</button>
-            </div>
         </div>
 
         <template data-shell-slot="login"></template>

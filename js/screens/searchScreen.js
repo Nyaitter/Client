@@ -23,13 +23,21 @@ import { escapeHTML, showLoading, getSafeConfiguredFileUrl } from '../utils/help
 import { getActiveScreenContext, showScreenCompat } from '../screenManager.js';
 import { trackSearchComposition, guardSearchFormComposition } from '../utils/searchIme.js';
 import { ICONS } from '../icons.js';
+import {
+    beginScrollRouteTransition,
+    getScrollRouteKey,
+    replaceSearchHistoryTab,
+    restoreScrollPosition,
+} from '../modules/scroll.js';
 
 
 let activeSearchRequestVersion = 0;
 let activeSearchQuery = '';
+let activeSearchEntry = '';
 
 export async function showSearchResults(query, tab = 'posts', showScreenFn = null) {
     activeSearchQuery = query;
+    activeSearchEntry = getScrollRouteKey(window.location.hash, 'posts');
     renderSearchHeader(query, tab, getEmoji(escapeHTML(query)));
 
     const searchInput = document.getElementById('search-input');
@@ -55,9 +63,7 @@ export async function showSearchResults(query, tab = 'posts', showScreenFn = nul
     bindTabBar(DOM.pageHeader, {
         containerSelector: '#search-tabs-container',
         getKey: (button) => button.dataset.searchTab || '',
-        onChange: (tabKey) => {
-            void loadSearchTabContent(activeSearchQuery, tabKey);
-        },
+        onChange: switchSearchTab,
     });
 
     showScreenCompat('search-results-screen', showScreenFn);
@@ -65,6 +71,27 @@ export async function showSearchResults(query, tab = 'posts', showScreenFn = nul
 
     bindAdvancedSearch(DOM.pageHeader, getActiveScreenContext());
     await loadSearchTabContent(query, tab);
+}
+
+async function switchSearchTab(tab) {
+    const context = getActiveScreenContext();
+    const hash = window.location.hash;
+    if (
+        context?.screenId !== 'search-results-screen' ||
+        getScrollRouteKey(hash, 'posts') !== activeSearchEntry
+    ) return;
+    const previousTab = getCurrentSearchTab();
+    beginScrollRouteTransition();
+    if (tab !== previousTab) replaceSearchHistoryTab(tab);
+    activeSearchEntry = getScrollRouteKey(hash, 'posts');
+
+    const routeKey = getScrollRouteKey(hash, tab);
+    const loading = loadSearchTabContent(activeSearchQuery, tab);
+    const version = activeSearchRequestVersion;
+    await loading;
+    if (!context.signal.aborted && version === activeSearchRequestVersion && window.location.hash === hash) {
+        restoreScrollPosition(routeKey);
+    }
 }
 
 export async function loadSearchTabContent(query, tab) {

@@ -58,7 +58,12 @@ const deleteNotificationItem = async (...args) =>
 const getNotificationTargetHash = async (...args) =>
     (await import('./modules/notifications.js')).getNotificationTargetHash(...args);
 import { ROUTES } from './routeTable.js';
-import { beginScrollRouteTransition, saveScrollPosition, scrollActiveScreenToTop } from './modules/scroll.js';
+import {
+    beginScrollRouteTransition,
+    isSameSearchHashHistoryTraversal,
+    saveScrollPosition,
+    scrollActiveScreenToTop,
+} from './modules/scroll.js';
 import { setZoomOrigin } from './screenManager.js';
 import { goToLoginPage } from './modules/auth.js';
 import {
@@ -256,6 +261,11 @@ export function setupGlobalEventListeners() {
         router();
     });
 
+    // 同じ検索語の別履歴にまとめて移動した場合だけ、hashchange の代わりに描画する。
+    window.addEventListener('popstate', () => {
+        if (globalThis.NyaitterServerStatus && isSameSearchHashHistoryTraversal()) router();
+    });
+
     // ---- Image modal close & spoiler keyboard toggle ----
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
@@ -414,6 +424,10 @@ function handleGlobalClick(e) {
         const currentHash = window.location.hash || '#';
         if (destinationHash !== currentHash) {
             beginScrollRouteTransition();
+            if (hashLink.classList.contains('post-time')) {
+                const post = hashLink.closest('.post');
+                if (post) setZoomOrigin(post.getBoundingClientRect());
+            }
             window.location.hash = destinationHash;
         }
         return;

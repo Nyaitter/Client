@@ -913,6 +913,14 @@
     color: var(--secondary-text-color);
 }
 
+.post-time[href]:not(:hover, :focus-visible) {
+    text-decoration: none;
+}
+
+.post-time[href]:is(:hover, :focus-visible) {
+    text-decoration: underline;
+}
+
 .post-lock-indicator {
     display: inline-flex;
     flex: 0 0 auto;

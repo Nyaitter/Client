@@ -31,6 +31,7 @@ const NOTIFICATION_FILTER_TYPE_GROUPS = [
 ];
 
 let notificationFilter = { typeIds: new Set(), users: [] };
+let disposeNotificationView = null;
 
 function isNotificationFilterActive() {
     return notificationFilter.typeIds.size > 0 || notificationFilter.users.length > 0;
@@ -50,7 +51,9 @@ function buildNotificationListParams(limit, offset) {
 
 
 export async function showNotificationsScreen(showScreenFn = null) {
-    if (!getCurrentUser()) {
+    disposeNotificationView?.();
+    const user = getCurrentUser();
+    if (!user) {
         DOM.pageHeaderMain.innerHTML = `<h2 id="page-title">${t('notifications.title')}</h2>`;
         showScreenCompat('notifications-screen', showScreenFn);
         renderLoggedOut();
@@ -63,7 +66,22 @@ export async function showNotificationsScreen(showScreenFn = null) {
     showScreenCompat('notifications-screen', showScreenFn);
 
     const screenContext = getActiveScreenContext();
-    const signal = screenContext?.signal;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const isCurrent = () => !signal.aborted && getCurrentUser() === user;
+    let observer = null;
+    const dispose = () => {
+        controller.abort();
+        observer?.disconnect();
+        if (getPostLoadObserver() === observer) setPostLoadObserver(null);
+        unregisterCleanup?.();
+        if (disposeNotificationView === dispose) disposeNotificationView = null;
+    };
+    const unregisterCleanup = screenContext?.addCleanup(dispose);
+    disposeNotificationView = dispose;
+    document.addEventListener('current-user-change', () => {
+        if (!isCurrent()) dispose();
+    }, { signal });
 
     if (getPostLoadObserver()) {
         getPostLoadObserver().disconnect();
@@ -72,7 +90,6 @@ export async function showNotificationsScreen(showScreenFn = null) {
     const contentDiv = DOM.notificationsContent;
     contentDiv.classList.add('nui-list', 'nui-list--flush');
     contentDiv.setAttribute('data-nui', 'list');
-    renderLoading(contentDiv);
 
     setupTimelinePullToRefresh(async (context) => {
         if (context?.type !== 'notifications') return;
@@ -82,201 +99,170 @@ export async function showNotificationsScreen(showScreenFn = null) {
     document
         .getElementById('mark-all-read-btn')
         ?.addEventListener('click', async () => {
-            if (!(await showAppConfirm(t('notifications.mark_all_confirm')))) return;
+            if (!isCurrent() || !(await showAppConfirm(t('notifications.mark_all_confirm')))) return;
+            if (!isCurrent()) return;
 
             showLoading(true);
             try {
                 const data = await globalThis.NyaitterClientInstance.notifications.markAllAsClicked();
+                if (!isCurrent()) return;
 
-                if (getCurrentUser().notice) {
-                    getCurrentUser().notice.forEach((n) => {
+                if (user.notice) {
+                    user.notice.forEach((n) => {
                         n.read = true;
                         n.clicked = true;
                     });
                 }
-                getCurrentUser().notification_unread_count = Number(
+                user.notification_unread_count = Number(
                     data?.notification_unread_count || 0,
                 );
                 await showNotificationsScreen(showScreenFn);
                 await updateNavAndSidebars();
             } catch (e) {
-                console.error('すべて既読処理でエラー:', e);
-                showAppAlert(t('notifications.error'));
+                if (isCurrent()) {
+                    console.error('すべて既読処理でエラー:', e);
+                    showAppAlert(t('notifications.error'));
+                }
             } finally {
-                showLoading(false);
+                if (isCurrent()) showLoading(false);
             }
-        });
+        }, { signal });
 
     document
         .getElementById('notification-filter-btn')
         ?.addEventListener('click', () => {
             openNotificationFilterModal(screenContext, showScreenFn);
-        });
+        }, { signal });
 
     try {
-        const NOTIFICATIONS_PER_PAGE = getNotificationsPerPage();
-        let notificationOffset = 0;
-        let hasMoreNotifications = true;
-        let isLoadingMoreNotifications = false;
-        const renderedNotificationIds = new Set();
+        const pageSize = getNotificationsPerPage();
+        let offset = 0;
+        let hasMore = true;
+        let loading = false;
+        let waitingForRetry = false;
+        let resumePending = false;
+        let firstPageLoaded = false;
+        let preloadedPage = null;
+        const renderedIds = new Set();
         const trigger = document.createElement('div');
         trigger.className = 'load-more-trigger';
-        contentDiv.innerHTML = '';
-        contentDiv.appendChild(trigger);
+        trigger.tabIndex = -1;
+        contentDiv.replaceChildren(trigger);
 
-        const appendNotifications = (notifications) => {
-            const fragment = document.createDocumentFragment();
-            notifications.forEach((notification) => {
-                const notificationId = String(notification.id);
-                if (renderedNotificationIds.has(notificationId)) return;
-                renderedNotificationIds.add(notificationId);
-
-                fragment.appendChild(createNotificationElement(notification));
-            });
-            contentDiv.insertBefore(fragment, trigger);
+        const fetchPage = async (pageOffset) => {
+            const payload = await globalThis.NyaitterClientInstance.notifications
+                .list(buildNotificationListParams(pageSize, pageOffset), { signal });
+            if (!Array.isArray(payload?.notifications)) throw new Error(t('notifview.load_failed'));
+            return payload;
         };
 
-        let preloadNotificationsPromise = null;
-        const triggerPreloadNextNotifications = (nextOffset) => {
-            if (!hasMoreNotifications || !getCurrentUser()) return;
-            preloadNotificationsPromise = globalThis.NyaitterClientInstance.notifications
-                .list(buildNotificationListParams(NOTIFICATIONS_PER_PAGE, nextOffset), { signal })
-                .then(
-                    (data) => ({ data, error: null }),
-                    (error) => ({ data: null, error }),
-                )
-                .catch(() => null);
-        };
-
-        const loadMoreNotifications = async () => {
-            if (signal?.aborted || isLoadingMoreNotifications || !hasMoreNotifications || !getCurrentUser()) {
-                return;
-            }
-
-            isLoadingMoreNotifications = true;
-            trigger.innerHTML = '<div class="spinner"></div>';
+        const markListOpened = async () => {
             try {
-                let notificationPayload;
-                let error;
-                if (preloadNotificationsPromise) {
-                    const res = await preloadNotificationsPromise;
-                    preloadNotificationsPromise = null;
-                    notificationPayload = res?.data;
-                    error = res?.error;
-                } else {
-                    const res = await globalThis.NyaitterClientInstance.notifications
-                        .list(buildNotificationListParams(NOTIFICATIONS_PER_PAGE, notificationOffset), { signal })
-                        .then(
-                            (data) => ({ data, error: null }),
-                            (error) => ({ data: null, error }),
-                        );
-                    notificationPayload = res?.data;
-                    error = res?.error;
-                }
-                if (error) throw error;
-                if (signal?.aborted) return;
+                const data = await globalThis.NyaitterClientInstance.notifications.markAllAsRead({ signal });
+                if (!isCurrent()) return;
+                (user.notice || []).forEach((notification) => { notification.read = true; });
+                user.notification_unread_count = Number(data?.notification_unread_count || 0);
+                user.nav_summary_fetched_recently = false;
+                void updateNavAndSidebars();
+            } catch (error) {
+                if (isCurrent()) console.error('通知一覧表示後の既読化に失敗しました:', error);
+            }
+        };
 
-                const notifications = (
-                    notificationPayload?.notifications || []
-                )
-                    .map(normalizeStructuredNotification)
-                    .filter(Boolean);
-                const currentNotifications = Array.isArray(getCurrentUser().notice)
-                    ? getCurrentUser().notice
-                    : [];
-                if (notificationOffset === 0) {
-                    getCurrentUser().notice = notifications;
-                } else {
-                    const existingIds = new Set(
-                        currentNotifications.map((n) => String(n.id)),
-                    );
-                    notifications.forEach((n) => {
-                        if (existingIds.has(String(n.id))) return;
-                        existingIds.add(String(n.id));
-                        currentNotifications.push(n);
-                    });
-                    getCurrentUser().notice = currentNotifications;
-                }
-                getCurrentUser().notification_unread_count = Number(
-                    notificationPayload?.notification_unread_count || 0,
-                );
-                getCurrentUser().nav_summary_fetched_recently = false;
+        const loadPage = async ({ retry = false } = {}) => {
+            if (!isCurrent() || loading || !hasMore || (waitingForRetry && !retry)) return;
 
-                appendNotifications(notifications);
-                notificationOffset += notifications.length;
-                if (notifications.length < NOTIFICATIONS_PER_PAGE) {
-                    hasMoreNotifications = false;
-                    renderEmptyState(trigger, notificationOffset > 0);
-                    if (getPostLoadObserver()) getPostLoadObserver().disconnect();
+            loading = true;
+            waitingForRetry = false;
+            if (trigger.contains(document.activeElement) && document.activeElement !== trigger) {
+                trigger.focus({ preventScroll: true });
+            }
+            trigger.setAttribute('aria-busy', 'true');
+            renderLoading(trigger);
+            try {
+                const preload = preloadedPage;
+                preloadedPage = null;
+                const preloaded = await preload;
+                if (!isCurrent()) return;
+                // 画面外での先読みは、失敗しても表示時に同じページを取り直す。
+                const payload = preloaded || await fetchPage(offset);
+                if (!isCurrent()) return;
+                const notifications = payload.notifications.map(normalizeStructuredNotification).filter(Boolean);
+                const currentNotifications = offset === 0 || !Array.isArray(user.notice) ? [] : user.notice;
+                const knownIds = new Set(currentNotifications.map((notification) => String(notification.id)));
+                const fragment = document.createDocumentFragment();
+                for (const notification of notifications) {
+                    const id = String(notification.id);
+                    if (!knownIds.has(id)) {
+                        knownIds.add(id);
+                        currentNotifications.push(notification);
+                    }
+                    if (!renderedIds.has(id)) {
+                        renderedIds.add(id);
+                        fragment.append(createNotificationElement(notification));
+                    }
+                }
+                user.notice = currentNotifications;
+                user.notification_unread_count = Number(payload.notification_unread_count || 0);
+                user.nav_summary_fetched_recently = false;
+
+                contentDiv.insertBefore(fragment, trigger);
+                offset += payload.notifications.length;
+                if (!firstPageLoaded) {
+                    firstPageLoaded = true;
+                    void markListOpened();
+                }
+
+                hasMore = payload.notifications.length >= pageSize;
+                if (!hasMore) {
+                    renderEmptyState(trigger, renderedIds.size > 0);
+                    observer?.disconnect();
                 } else {
                     trigger.textContent = '';
-                    triggerPreloadNextNotifications(notificationOffset);
+                    preloadedPage = fetchPage(offset).catch(() => null);
                     requestAnimationFrame(() => {
-                        if (signal?.aborted || !hasMoreNotifications || isLoadingMoreNotifications || !getCurrentUser()) return;
+                        if (!isCurrent() || waitingForRetry) return;
                         const rect = trigger.getBoundingClientRect();
                         const vh = window.innerHeight || document.documentElement.clientHeight || 0;
-                        if (rect.top <= vh + 300 && rect.bottom >= -300) {
-                            void loadMoreNotifications();
-                        }
+                        if (rect.top <= vh + 300 && rect.bottom >= -300) void loadPage();
                     });
                 }
             } catch (error) {
+                if (!isCurrent()) return;
                 console.error('通知の取得に失敗しました:', error);
-                hasMoreNotifications = false;
-                renderLoadError(trigger, notificationOffset > 0);
-                if (getPostLoadObserver()) getPostLoadObserver().disconnect();
+                waitingForRetry = true;
+                renderLoadError(trigger, renderedIds.size > 0, () => void loadPage({ retry: true }));
             } finally {
-                isLoadingMoreNotifications = false;
+                loading = false;
+                const resume = resumePending;
+                resumePending = false;
+                if (isCurrent()) {
+                    trigger.removeAttribute('aria-busy');
+                    if (waitingForRetry && resume) recover();
+                }
             }
         };
 
-        setPostLoadObserver(
-            createViewportObserver(
-                (entries) => {
-                    if (entries[0].isIntersecting) {
-                        void loadMoreNotifications();
-                    }
-                },
-                { rootMargin: '240px' },
-            ),
-        );
-        const notificationObserver = getPostLoadObserver();
-        notificationObserver.observe(trigger);
-        screenContext?.addCleanup(() => notificationObserver.disconnect());
-        await loadMoreNotifications();
+        const recover = () => {
+            if (!navigator.onLine || document.visibilityState !== 'visible') return;
+            if (loading) resumePending = true;
+            else if (waitingForRetry) void loadPage({ retry: true });
+        };
+        window.addEventListener('online', recover, { signal });
+        window.addEventListener('pageshow', (event) => { if (event.persisted) recover(); }, { signal });
+        document.addEventListener('visibilitychange', recover, { signal });
 
-        try {
-            let readAllOnOpenData = null;
-            let readAllOnOpenError = null;
-            try {
-                readAllOnOpenData = await globalThis.NyaitterClientInstance.notifications.markAllAsRead({ signal });
-            } catch (error) {
-                readAllOnOpenError = error;
-            }
-            if (readAllOnOpenError) {
-                console.error('通知一覧表示後の既読化に失敗しました:', readAllOnOpenError);
-            } else {
-                if (getCurrentUser()?.notice) {
-                    getCurrentUser().notice.forEach((notification) => {
-                        notification.read = true;
-                    });
-                }
-                if (getCurrentUser()) {
-                    getCurrentUser().notification_unread_count = Number(
-                        readAllOnOpenData?.notification_unread_count || 0,
-                    );
-                    getCurrentUser().nav_summary_fetched_recently = false;
-                }
-                void updateNavAndSidebars();
-            }
-        } catch (readErr) {
-            console.error('通知一覧既読化エラー:', readErr);
-        }
+        observer = createViewportObserver((entries) => {
+            if (entries[0]?.isIntersecting) void loadPage();
+        }, { rootMargin: '240px' });
+        setPostLoadObserver(observer);
+        observer.observe(trigger);
+        await loadPage();
     } catch (e) {
         console.error('通知画面エラー:', e);
-        if (!signal?.aborted) renderError(contentDiv);
+        if (isCurrent()) renderError(contentDiv);
     } finally {
-        if (!signal?.aborted) showLoading(false);
+        if (isCurrent()) showLoading(false);
     }
 }
 
@@ -427,9 +413,11 @@ export function createNotificationElement(notification) {
     appendNotificationDisplay(content, notification);
 
     const deleteButton = document.createElement('button');
+    deleteButton.type = 'button';
     deleteButton.className = 'notification-delete-btn nui-button-danger';
     deleteButton.textContent = '×';
     deleteButton.title = t('notifview.delete_title');
+    deleteButton.setAttribute('aria-label', deleteButton.title);
     main.append(avatar, content, deleteButton);
     notice.append(readBg, deleteBg, main);
     bindNotificationSwipe(notice, main);
@@ -439,74 +427,82 @@ export function createNotificationElement(notification) {
 const NOTIFICATION_SWIPE_THRESHOLD = 72;
 
 function bindNotificationSwipe(notice, main) {
-    let startX = 0;
-    let startY = 0;
-    let dx = 0;
-    let dragging = false;
-    let horizontal = false;
-    let swiped = false;
+    let gesture = null;
+    let ignoreClickUntil = 0;
+    let settleTimer;
 
-    main.addEventListener('pointerdown', (event) => {
-        if (event.button !== undefined && event.button !== 0) return;
-        if (event.target.closest('.notification-delete-btn')) return;
-        dragging = true;
-        horizontal = false;
-        dx = 0;
-        startX = event.clientX;
-        startY = event.clientY;
-    });
-
-    main.addEventListener('pointermove', (event) => {
-        if (!dragging) return;
-        const moveX = event.clientX - startX;
-        const moveY = event.clientY - startY;
-        if (!horizontal) {
-            if (Math.abs(moveX) < 8 && Math.abs(moveY) < 8) return;
-            if (Math.abs(moveX) <= Math.abs(moveY)) {
-                // 縦方向の移動が勝ったらスワイプをやめてスクロールに任せる
-                dragging = false;
-                return;
-            }
-            horizontal = true;
-            main.setPointerCapture?.(event.pointerId);
-            notice.classList.add('notification-swiping');
-        }
-        dx = moveX;
-        main.style.transform = `translateX(${dx}px)`;
-        notice.classList.toggle('notification-swipe-right', dx > 0);
-        notice.classList.toggle('notification-swipe-left', dx < 0);
-    });
-
-    const finish = () => {
-        if (!dragging) return;
-        dragging = false;
-        if (!horizontal) return;
-        horizontal = false;
-        swiped = true;
-        setTimeout(() => { swiped = false; }, 350);
-        notice.classList.remove(
-            'notification-swiping',
-            'notification-swipe-right',
-            'notification-swipe-left',
-        );
+    function endGesture(pointerId, release = null) {
+        if (!gesture || pointerId !== gesture.id) return;
+        const { axis, x, y } = gesture;
+        gesture = null;
+        if (!axis) return;
+        ignoreClickUntil = performance.now() + 350;
+        if (axis !== 'horizontal') return;
+        notice.classList.remove('notification-swiping', 'notification-swipe-right', 'notification-swipe-left');
         main.classList.add('notification-item-settling');
         main.style.transform = '';
-        setTimeout(() => main.classList.remove('notification-item-settling'), 250);
+        settleTimer = setTimeout(() => main.classList.remove('notification-item-settling'), 250);
+        if (!release || !main.isConnected) return;
+        const dx = release.clientX - x;
+        const dy = release.clientY - y;
+        if (Math.abs(dx) <= Math.abs(dy)) return;
         const notificationId = notice.dataset.notificationId;
         if (dx >= NOTIFICATION_SWIPE_THRESHOLD) {
             void markNotificationItemAsRead(notificationId, notice);
         } else if (dx <= -NOTIFICATION_SWIPE_THRESHOLD) {
             void deleteNotificationItem(notificationId, notice);
         }
-        dx = 0;
-    };
-    main.addEventListener('pointerup', finish);
-    main.addEventListener('pointercancel', finish);
+    }
 
-    // スワイプ直後のクリックで詳細へ遷移しないようにする
+    main.addEventListener('pointerdown', (event) => {
+        if (!event.isPrimary) {
+            if (event.pointerType === 'touch' && gesture?.type === 'touch') {
+                endGesture(gesture.id);
+            }
+            return;
+        }
+        if (event.button !== 0 || (gesture && gesture.id !== event.pointerId)) return;
+        endGesture(event.pointerId);
+        ignoreClickUntil = 0;
+        if (event.target.closest('button, a[href], input, select, textarea, [role="button"]')) return;
+        clearTimeout(settleTimer);
+        main.classList.remove('notification-item-settling');
+        gesture = { id: event.pointerId, type: event.pointerType, x: event.clientX, y: event.clientY, axis: null };
+    });
+
+    main.addEventListener('pointermove', (event) => {
+        if (!gesture || event.pointerId !== gesture.id) return;
+        const dx = event.clientX - gesture.x;
+        const dy = event.clientY - gesture.y;
+        if (!gesture.axis) {
+            if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+            gesture.axis = Math.abs(dx) > Math.abs(dy) ? 'horizontal' : 'vertical';
+            if (gesture.axis === 'horizontal') {
+                try {
+                    main.setPointerCapture?.(event.pointerId);
+                } catch (_) {}
+                notice.classList.add('notification-swiping');
+            }
+        }
+        if (gesture.axis !== 'horizontal') return;
+        main.style.transform = `translateX(${dx}px)`;
+        notice.classList.toggle('notification-swipe-right', dx > 0);
+        notice.classList.toggle('notification-swipe-left', dx < 0);
+    });
+
+    main.addEventListener('pointerup', (event) => {
+        endGesture(event.pointerId, event.button === 0 ? event : null);
+    });
+    main.addEventListener('pointercancel', (event) => endGesture(event.pointerId));
+    main.addEventListener('lostpointercapture', (event) => endGesture(event.pointerId));
+    main.addEventListener('pointerleave', (event) => {
+        if (!main.hasPointerCapture?.(event.pointerId)) endGesture(event.pointerId);
+    });
+
+    // スワイプ直後のポインタークリックだけを抑え、キーボード操作は通す。
     main.addEventListener('click', (event) => {
-        if (!swiped) return;
-        swiped = false;
+        if (event.detail === 0 || performance.now() > ignoreClickUntil) return;
+        ignoreClickUntil = 0;
         event.stopPropagation();
         event.preventDefault();
     }, true);
@@ -541,12 +537,16 @@ export function renderEmptyState(trigger, hasNotifications) {
     }
 }
 
-export function renderLoadError(trigger, hasNotifications) {
-    if (trigger) {
-        trigger.textContent = hasNotifications
-            ? t('notifview.load_more_failed')
-            : t('notifview.load_failed');
-    }
+function renderLoadError(trigger, hasNotifications, retry) {
+    const message = document.createElement('p');
+    message.setAttribute('role', 'status');
+    message.textContent = t(hasNotifications ? 'notifview.load_more_failed' : 'notifview.load_failed');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'nui-button-secondary';
+    button.textContent = t('common.retry');
+    button.addEventListener('click', retry, { once: true });
+    trigger.replaceChildren(message, button);
 }
 
 export function renderError(content) {

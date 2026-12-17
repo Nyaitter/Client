@@ -109,6 +109,7 @@ function ensureSvg() {
     const defs = document.createElementNS(SVG_NS, 'defs');
     svg.appendChild(defs);
     document.body.appendChild(svg);
+    document.documentElement.setAttribute('data-modern-glass-refraction', '');
     return svg;
 }
 
@@ -279,7 +280,15 @@ function onResize(entries) {
     }
 }
 
+function supportsRefraction() {
+    const url = 'url(#modern-glass-probe)';
+    // WebKit は構文を受理しても SVG の背面フィルターを描画しない（WebKit #245510）。
+    return globalThis.CSS?.supports?.('backdrop-filter', url)
+        && !globalThis.CSS.supports('-webkit-backdrop-filter', url);
+}
+
 function stopRefraction() {
+    document.documentElement.removeAttribute('data-modern-glass-refraction');
     mutationObserver?.disconnect();
     mutationObserver = null;
     resizeObserver?.disconnect();
@@ -323,8 +332,7 @@ export function setModernGlassEnabled(on) {
         return;
     }
 
-    if (!globalThis.CSS?.supports('backdrop-filter', 'url(#modern-glass-probe)')
-        || typeof ResizeObserver !== 'function' || typeof MutationObserver !== 'function') return;
+    if (!supportsRefraction() || typeof ResizeObserver !== 'function' || typeof MutationObserver !== 'function') return;
     transparencyPreference = window.matchMedia('(prefers-reduced-transparency: reduce)');
     transparencyPreference.addEventListener?.('change', syncRefraction);
     syncRefraction();

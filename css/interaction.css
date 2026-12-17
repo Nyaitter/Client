@@ -2103,6 +2103,7 @@ button.dm-reply-reference:focus-visible {
     padding: 0.85rem 1rem;
     background-color: var(--nui-bg, var(--main-bg-color));
     touch-action: pan-y;
+    touch-action: pan-y pinch-zoom;
 }
 
 .notification-item:hover .notification-item-main {
