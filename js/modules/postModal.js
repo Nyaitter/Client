@@ -9,6 +9,7 @@ import { renderNyarkDown } from './nyarkdown.js';
 import { trackModalOpen, trackModalClose } from './modalHistory.js';
 import { escapeHTML, getUserIconUrl, showLoginGuidance } from '../utils/helpers.js';
 import { positionElementRelativeToAnchor } from '../utils/anchorPosition.js';
+import { attachDockKeyboardInset, detachDockKeyboardInset } from './dockKeyboard.js';
 import '../iconsExtra.js';
 
 let D = {};
@@ -92,6 +93,7 @@ export function openDockComposer(options = {}) {
         dockComposerReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         dockComposerOpen = true;
         lockDockComposerScroll();
+        attachDockKeyboardInset();
         document.addEventListener('keydown', handleDockComposerKeydown);
         D.updatePostToolsOverflow(container);
         const editorReady = ensureMarkdownEditor ? ensureMarkdownEditor() : Promise.resolve();
@@ -107,6 +109,7 @@ export function openDockComposer(options = {}) {
         dockComposerOpen = false;
         dockComposerRequestClose = null;
         dockComposerReturnFocus = null;
+        detachDockKeyboardInset();
         container.replaceChildren();
         host.remove();
         setReplyingTo(null);
@@ -120,6 +123,7 @@ export function closeDockComposer() {
     dockComposerOpen = false;
     dockComposerRequestClose = null;
     document.removeEventListener('keydown', handleDockComposerKeydown);
+    detachDockKeyboardInset();
     unlockDockComposerScroll();
     const host = document.querySelector('#left-nav > .modern-dock-composer');
     host?.querySelector('.post-form-container-modal')?.replaceChildren();

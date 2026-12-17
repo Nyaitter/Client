@@ -862,7 +862,7 @@ html[data-ui-style="modern"] .nui-toggle-input:focus-visible + .nui-toggle-track
     html[data-ui-style="modern"] #left-nav {
         border-radius: var(--nui-radius-pill);
         top: auto;
-        bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+        bottom: calc(8px + env(safe-area-inset-bottom, 0px) + var(--dock-keyboard-inset, 0px));
         left: 10px;
         right: 10px;
         width: auto;
@@ -1011,7 +1011,7 @@ html[data-ui-style="modern"] .post-attach-pill .attachment-button:active {
         justify-content: flex-start;
         border-radius: 24px;
         padding: 4px 10px calc(8px + env(safe-area-inset-bottom, 0px));
-        max-height: calc(var(--app-dvh, 100dvh) - 2rem);
+        max-height: calc(var(--app-dvh, 100dvh) - 2rem - var(--dock-keyboard-inset, 0px));
         overflow: hidden;
         z-index: 300;
         background: color-mix(in srgb, var(--nui-surface) 96%, transparent);
