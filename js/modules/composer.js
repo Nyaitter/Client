@@ -1167,11 +1167,6 @@ function postDraftsKey(accountId) {
     return `${POST_DRAFTS_KEY_PREFIX}${accountId}`;
 }
 
-function isPostDraftListTarget(container) {
-    if (!container || container.closest('.modal-overlay')) return false;
-    return Boolean(container.querySelector('#post-content') && container.querySelector('#post-submit-button'));
-}
-
 function readPostDrafts(accountId) {
     try {
         const parsed = JSON.parse(localStorage.getItem(postDraftsKey(accountId)) || 'null');
@@ -1201,64 +1196,96 @@ export function closeComposerDrafts(container) {
 
 function setupPostDraftButton(container) {
     const button = container?.querySelector('#post-submit-button');
-    if (!button) return;
-    const draftToggle = container.querySelector('.post-drafts-toggle');
-    if (draftToggle) {
-        draftToggle.addEventListener('click', () => {
-            void loadComposerDrafts().then((module) => {
-                if (draftToggle.isConnected && !draftToggle.closest('[inert]')) module.openPostDraftsMenu(container);
-            }).catch(console.error);
-        });
-        return;
-    }
-    if (!isPostDraftListTarget(container)) return;
-    const runAction = (x, y) => {
-        container._postDraftActionAt = Date.now();
-        const hasInput = hasComposerDraftInput(container);
-        void loadComposerDrafts().then((module) => {
-            if (hasInput) void module.savePostDraftFromComposer(container);
-            else module.openPostDraftsMenu(container, x, y);
-        }).catch(() => {});
+    const menu = container?.querySelector('.post-drafts-menu');
+    if (!button || !menu) return;
+    button.setAttribute('aria-expanded', 'false');
+    if (menu.id) button.setAttribute('aria-controls', menu.id);
+    button.setAttribute('aria-keyshortcuts', 'Shift+F10');
+    button.setAttribute('aria-description', `${t('composer.drafts')} / ${t('composer.draft_save')} (Shift+F10)`);
+
+    let pending = false;
+    const runAction = async (x, y, keyboard = false) => {
+        if (pending || button.disabled) return;
+        const accountId = getPostingAccountId(container);
+        pending = true;
+        try {
+            const module = await loadComposerDrafts();
+            if (!button.isConnected || button.closest('[inert]') || button.disabled
+                || accountId !== getPostingAccountId(container)) return;
+            if (hasComposerDraftInput(container)) {
+                module.closePostDraftsMenu(container);
+                await module.savePostDraftFromComposer(container);
+            } else {
+                module.openPostDraftsMenu(container, x, y);
+                if (keyboard && !menu.classList.contains('hidden')) menu.querySelector('button')?.focus();
+            }
+        } catch (error) {
+            console.error(error);
+        } finally {
+            pending = false;
+        }
     };
+
+    button.addEventListener('keydown', (event) => {
+        if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
+        event.preventDefault();
+        if (event.repeat) return;
+        const rect = button.getBoundingClientRect();
+        void runAction(rect.left, rect.bottom, true);
+    });
+    button.closest('.post-form').addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape' || menu.classList.contains('hidden')) return;
+        event.preventDefault();
+        event.stopPropagation();
+        closeComposerDrafts(container);
+        button.focus({ preventScroll: true });
+    });
+
+    // 長押しと端末の contextmenu を同じ押下につき一度だけ扱う。
+    let cancelPress = null;
+    let held = false;
     button.addEventListener('contextmenu', (event) => {
         event.preventDefault();
-        // 長押しと右クリックが重なった場合は、先に動いた方だけを扱う。
-        if (Date.now() - (container._postDraftActionAt || 0) < 500) return;
-        runAction(event.clientX, event.clientY);
+        if (held) return;
+        if (cancelPress) {
+            cancelPress();
+            held = true;
+        }
+        void runAction(event.clientX, event.clientY);
     });
     button.addEventListener('pointerdown', (event) => {
-        if (event.button !== undefined && event.button !== 0) return;
-        const startX = event.clientX;
-        const startY = event.clientY;
+        cancelPress?.();
+        held = false;
+        if (event.button !== 0 || event.isPrimary === false) return;
+        const { pointerId, clientX, clientY } = event;
         const cleanup = () => {
             clearTimeout(timer);
             document.removeEventListener('pointermove', onMove, true);
             document.removeEventListener('pointerup', onUp, true);
             document.removeEventListener('pointercancel', onUp, true);
+            cancelPress = null;
         };
         const onMove = (moveEvent) => {
-            if (Math.hypot(moveEvent.clientX - startX, moveEvent.clientY - startY) > 10) cleanup();
+            if (moveEvent.pointerId === pointerId && Math.hypot(moveEvent.clientX - clientX, moveEvent.clientY - clientY) > 10) cleanup();
         };
-        const onUp = () => cleanup();
+        const onUp = (upEvent) => {
+            if (upEvent.pointerId === pointerId) cleanup();
+        };
         const timer = setTimeout(() => {
             cleanup();
-            if (Date.now() - (container._postDraftActionAt || 0) < 500) return;
-            container._postDraftSuppressClickUntil = Date.now() + 600;
-            runAction(startX, startY);
+            held = true;
+            void runAction(clientX, clientY);
         }, 380);
+        cancelPress = cleanup;
         document.addEventListener('pointermove', onMove, true);
         document.addEventListener('pointerup', onUp, true);
         document.addEventListener('pointercancel', onUp, true);
     });
-    // 長押しの直後に届くクリックは投稿として扱わない。
-    if (container._postDraftClickHooked) return;
-    container._postDraftClickHooked = true;
-    container.addEventListener('click', (event) => {
-        const submitButton = container.querySelector('#post-submit-button');
-        if (Date.now() < (container._postDraftSuppressClickUntil || 0) && submitButton?.contains(event.target)) {
-            event.preventDefault();
-            event.stopPropagation();
-        }
+    // 長押しの指を離したときだけ投稿を止める。次のタップやキー操作は通す。
+    button.addEventListener('click', (event) => {
+        if (!held || event.detail === 0) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
     }, true);
 }
 

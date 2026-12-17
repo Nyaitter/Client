@@ -253,7 +253,6 @@ export async function savePostDraftFromComposer(container) {
         }
     }
     showToast(t('composer.draft_saved'));
-    return true;
 }
 
 function formatPostDraftDate(savedAt) {
@@ -271,15 +270,11 @@ function postDraftSummary(draft) {
     return draft.files?.[0]?.name || '';
 }
 
-function getDraftMenuButton(container) {
-    return container?.querySelector('.post-drafts-toggle') || container?.querySelector('#post-submit-button');
-}
-
 export function closePostDraftsMenu(container) {
     const menu = container?.querySelector('.post-drafts-menu');
     if (!menu) return;
     menu.classList.add('hidden');
-    getDraftMenuButton(container)?.setAttribute('aria-expanded', 'false');
+    container?.querySelector('#post-submit-button')?.setAttribute('aria-expanded', 'false');
     if (container?._postDraftsOutsideHandler) {
         document.removeEventListener('pointerdown', container._postDraftsOutsideHandler, true);
         container._postDraftsOutsideHandler = null;
@@ -289,29 +284,17 @@ export function closePostDraftsMenu(container) {
 function renderPostDraftsMenu(container, drafts) {
     const menu = container?.querySelector('.post-drafts-menu');
     if (!menu) return;
-    const inline = getDraftMenuButton(container)?.classList.contains('post-drafts-toggle');
-    const hasInput = inline && D.hasComposerDraftInput(container);
-    const save = hasInput ? `<button type="button" class="post-drafts-menu-item" data-save-draft>${t('composer.draft_save')}</button>` : '';
-    const empty = `<p class="post-drafts-menu-empty">${t('composer.drafts_empty')}</p>`;
-    menu.innerHTML = save + (drafts.length ? drafts.map((draft) => {
+    if (!drafts.length) {
+        menu.innerHTML = `<p class="post-drafts-menu-empty">${t('composer.drafts_empty')}</p>`;
+        return;
+    }
+    menu.innerHTML = drafts.map((draft) => {
         const summary = postDraftSummary(draft);
-        return `<button type="button" class="post-drafts-menu-item" data-draft-id="${escapeHTML(draft.id)}"${hasInput ? ' disabled' : ''}>
+        return `<button type="button" class="post-drafts-menu-item" data-draft-id="${escapeHTML(draft.id)}">
             <span class="post-drafts-menu-date">${escapeHTML(formatPostDraftDate(draft.savedAt))}</span>
             ${summary ? `<span class="post-drafts-menu-summary">${escapeHTML(summary)}</span>` : ''}
         </button>`;
-    }).join('') : empty);
-    menu.querySelector('[data-save-draft]')?.addEventListener('click', async (event) => {
-        const button = event.currentTarget;
-        button.disabled = true;
-        try {
-            if (await savePostDraftFromComposer(container) && button.isConnected) closePostDraftsMenu(container);
-        } catch (error) {
-            console.error(error);
-            if (button.isConnected) showAppAlert(t('composer.draft_save_failed'));
-        } finally {
-            button.disabled = false;
-        }
-    });
+    }).join('');
     menu.querySelectorAll('[data-draft-id]').forEach((item) => {
         item.addEventListener('click', () => {
             void restorePostDraft(container, item.dataset.draftId).catch((error) => console.error(error));
@@ -340,7 +323,7 @@ function positionPostDraftsMenu(menu, x, y) {
 
 export function openPostDraftsMenu(container, x, y) {
     const menu = container?.querySelector('.post-drafts-menu');
-    const button = getDraftMenuButton(container);
+    const button = container?.querySelector('#post-submit-button');
     if (!menu) return;
     if (!menu.classList.contains('hidden')) {
         closePostDraftsMenu(container);
@@ -356,7 +339,7 @@ export function openPostDraftsMenu(container, x, y) {
     renderPostDraftsMenu(container, accountId ? D.readPostDrafts(accountId) : []);
     menu.classList.remove('hidden');
     button?.setAttribute('aria-expanded', 'true');
-    if (Number.isFinite(x) && Number.isFinite(y)) positionPostDraftsMenu(menu, x, y);
+    if (!menu.dataset.draftScope) positionPostDraftsMenu(menu, x, y);
     const handler = (event) => {
         if (menu.contains(event.target) || button?.contains(event.target)) return;
         closePostDraftsMenu(container);
@@ -367,17 +350,17 @@ export function openPostDraftsMenu(container, x, y) {
 
 async function restorePostDraft(container, draftId) {
     const accountId = D.getPostingAccountId(container);
-    const inline = getDraftMenuButton(container)?.classList.contains('post-drafts-toggle');
-    if (!accountId || (inline && D.hasComposerDraftInput(container))) return;
+    const quick = Boolean(container.querySelector('.post-drafts-menu')?.dataset.draftScope);
+    if (!accountId || (quick && D.hasComposerDraftInput(container))) return;
     const drafts = D.readPostDrafts(accountId);
     const draft = drafts.find((entry) => entry.id === draftId);
     closePostDraftsMenu(container);
     if (!draft) return;
-    if (!await applyComposerDraft(container, draft, accountId, { requireEmpty: inline })) return;
+    if (!await applyComposerDraft(container, draft, accountId, { requireEmpty: quick })) return;
     D.updatePostLimitIndicator(container);
     // モーダルやドックは作業中の内容を自動保存しない。閉じただけで保存した下書きが
     // 消えないよう、明示的に保存した元の項目は残しておく。
-    if (!inline) {
+    if (!quick) {
         writePostDrafts(accountId, D.readPostDrafts(accountId).filter((entry) => entry.id !== draftId));
         void saveComposerDraft(container);
     }
