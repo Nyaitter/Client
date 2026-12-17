@@ -725,7 +725,8 @@ export function setupTabSwipeNavigation() {
         // 下部メニューやサイドメニューから始まるスワイプは、タブ切替や
         // サイドメニューを開くきっかけにしない。タイムライン本体の
         // スワイプ切替は残す。
-        if (target.closest('#left-nav, .mobile-sidebar-menu')) {
+        // 通知行で始まった横スワイプは行側が既読・削除に使う。
+        if (target.closest('#left-nav, .mobile-sidebar-menu, .notification-item')) {
             return true;
         }
         // Ignore text inputs/areas while typing, active modal dialogs and toasts

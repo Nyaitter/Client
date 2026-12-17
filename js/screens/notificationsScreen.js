@@ -464,7 +464,9 @@ function bindNotificationSwipe(notice, main) {
         if (event.button !== 0 || (gesture && gesture.id !== event.pointerId)) return;
         endGesture(event.pointerId);
         ignoreClickUntil = 0;
-        if (event.target.closest('button, a[href], input, select, textarea, [role="button"]')) return;
+        // 名前やバッジのリンクも通知行の一部。タップはリンクに届き、横移動したときだけ行が取る。
+        const control = event.target.closest('button, a[href], input, select, textarea, [role="button"]');
+        if (control && !control.matches('.notification-actor-link, .notification-badge-link')) return;
         clearTimeout(settleTimer);
         main.classList.remove('notification-item-settling');
         gesture = { id: event.pointerId, type: event.pointerType, x: event.clientX, y: event.clientY, axis: null };
@@ -494,7 +496,11 @@ function bindNotificationSwipe(notice, main) {
         endGesture(event.pointerId, event.button === 0 ? event : null);
     });
     main.addEventListener('pointercancel', (event) => endGesture(event.pointerId));
-    main.addEventListener('lostpointercapture', (event) => endGesture(event.pointerId));
+    main.addEventListener('lostpointercapture', (event) => {
+        // タッチ開始要素から行へキャプチャを移すと、子要素の lostpointercapture が伝播する。
+        // それで行自身のスワイプを取り消さない。
+        if (event.target === main) endGesture(event.pointerId);
+    });
     main.addEventListener('pointerleave', (event) => {
         if (!main.hasPointerCapture?.(event.pointerId)) endGesture(event.pointerId);
     });
