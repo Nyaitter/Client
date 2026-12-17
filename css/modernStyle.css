@@ -49,8 +49,8 @@ html[data-ui-style="modern"] #left-nav,
 html[data-ui-style="modern"] .post-form,
 html[data-ui-style="modern"] .mobile-sidebar-menu {
     background: var(--nui-glass);
-    -webkit-backdrop-filter: blur(3px) saturate(160%);
-    backdrop-filter: blur(3px) saturate(160%);
+    -webkit-backdrop-filter: blur(1.5px) saturate(175%);
+    backdrop-filter: blur(1.5px) saturate(175%);
     border: 1px solid var(--nui-glass-border);
     box-shadow:
         inset 0 1px 0 var(--nui-rim-top),
@@ -72,9 +72,10 @@ html[data-ui-style="modern"] .modal-content {
 
 html[data-ui-style="modern"] #left-nav {
     border-radius: var(--nui-radius-lg);
-    /* ドックは縁の帯が狭いので、屈折の強さを上げても形は崩れない。
-       屈折は縁に寄せるほど強く見えるので、この面は強めにする。 */
-    --modern-glass-scale: 92;
+    /* 屈折の強さは 0〜100。100 で、縁の帯の縁まで像が折り返さない
+       （二重に写らない）上限いっぱいまで背景を引き寄せる。
+       帯の幅は角丸の半径の6割（上限16px）で、内側の平坦部は変位0のまま。 */
+    --modern-glass-scale: 100;
     /* 画面の押し出し中もドックの層を保ち、描画が落ちないようにする。 */
     will-change: transform;
 }

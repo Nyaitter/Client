@@ -5,8 +5,30 @@
 
 const SELECTOR = '#left-nav, .modal-overlay .post-form, .mobile-sidebar-menu, .nui-modal, .modal-content';
 const SVG_NS = 'http://www.w3.org/2000/svg';
-// 変位の強さの既定値。面ごとに CSS の --modern-glass-scale で変える。
+// 変位の強さの既定値（0〜100）。面ごとに CSS の --modern-glass-scale で変える。
 const DEFAULT_SCALE = 56;
+
+// 縁の帯幅。角丸の半径に対する割合で、帯の外（内側の平坦部）は変位0のまま。
+const BAND_RATIO = 0.60;
+const BAND_MIN = 6;
+const BAND_MAX = 16;
+// 帯の中の変位のカーブ。(1 - v)^PROFILE_POWER（v は縁で0、平坦部との境界で1）。
+// 縁で一番強く曲がり、内側へ向かって弱まって、平坦部との境界では傾き0でつながる。
+const PROFILE_POWER = 1.45;
+// 像が折り返して二重に映らない上限。変位の傾きが 1 を超えると、
+// 同じ背景が帯の中と平坦部の両方に写り込む。
+// 帯の縁での傾きは (A/B) * PROFILE_POWER なので、A/B は 1 より十分小さく保つ。
+const MAX_SLOPE = 0.90;   // 帯の縁で残る像の伸びの下限 (1 - MAX_SLOPE)
+const MAX_AMOUNT = (MAX_SLOPE * 0.99) / PROFILE_POWER; // 帯幅に対する変位の最大比
+// 縁の色分散。赤と青で曲がり方をこれだけ変える（0 で無効）。
+const DISPERSION = 0.05;
+
+// 帯幅と、縁で背景を引き寄せる量（px）を面の大きさと強さから決める。
+function glassParams(radius, strength) {
+    const band = Math.max(BAND_MIN, Math.min(BAND_MAX, BAND_RATIO * radius));
+    const amount = band * MAX_AMOUNT * (Math.min(100, Math.max(0, strength)) / 100);
+    return { band, amount };
+}
 
 let svg = null;
 let mutationObserver = null;
@@ -25,9 +47,11 @@ function roundedRectSdf(px, py, cx, cy, hx, hy, r) {
     return Math.hypot(ax, ay) + Math.min(Math.max(qx, qy), 0) - r;
 }
 
-function buildMapDataUrl(width, height, radius) {
-    const maxSide = 480;
-    const scale = Math.min(1, maxSide / Math.max(width, height));
+function buildMapDataUrl(width, height, radius, band) {
+    // 変位マップは表示の 2 倍まで細かく作る。拡大表示（高解像度の画面）でも
+    // 帯の中のカーブが階段状にならない。
+    const maxSide = 640;
+    const scale = Math.min(2, maxSide / Math.max(width, height));
     const w = Math.max(32, Math.round(width * scale));
     const h = Math.max(32, Math.round(height * scale));
     const canvas = document.createElement('canvas');
@@ -37,7 +61,6 @@ function buildMapDataUrl(width, height, radius) {
     const image = ctx.createImageData(w, h);
     const data = image.data;
     const r = Math.min(radius, width / 2, height / 2);
-    const band = Math.max(7, Math.min(26, 0.56 * r));
     const sx = w / width;
     const sy = h / height;
     const eps = 1;
@@ -49,10 +72,11 @@ function buildMapDataUrl(width, height, radius) {
             let dx = 0;
             let dy = 0;
             if (d < 0 && d > -band) {
-                const t = (d + band) / band;
-                // 縁で一番曲がり、内側へ向かってなめらかに弱まる。
-                // 帯の中でできるだけ広く曲げて、縁のレンズらしく見せる。
-                const m = (1 - t) ** 1.6;
+                // v: 縁で0、内側の平坦部との境界で1。
+                // 変位は縁で一番大きく、内側へ向かって滑らかに 0 へ戻る。
+                // 内側の平坦部は変位0（歪みなし）で、帯の中とも連続的につながる。
+                const v = -d / band;
+                const m = (1 - v) ** PROFILE_POWER;
                 const gx =
                     roundedRectSdf(px + eps, py, width / 2, height / 2, width / 2, height / 2, r) -
                     roundedRectSdf(px - eps, py, width / 2, height / 2, width / 2, height / 2, r);
@@ -97,19 +121,24 @@ function userUnitsPerPixel(element, rect) {
     return layoutWidth / rect.width;
 }
 
-function readRadius(element) {
+function readRadius(element, rect) {
     const raw = getComputedStyle(element).borderRadius.split(' ')[0] || '0';
     const value = parseFloat(raw);
-    return Number.isFinite(value) ? value : 0;
+    if (!Number.isFinite(value)) return 0;
+    // CSS の px は zoom 前のレイアウト px。見た目の px に直す。
+    // ピル型の 9999px のように実際の角丸より大きい指定は、短辺の半分に抑える。
+    const layoutWidth = element.offsetWidth;
+    const visual = rect.width && layoutWidth ? value * (rect.width / layoutWidth) : value;
+    return Math.min(visual, rect.width / 2, rect.height / 2);
 }
 
-// 面ごとの屈折の強さ。縁の帯の幅は面の大きさで決まるので、同じ数値でも
-// 広い面では弱く、狭い面では強く見える。強い面は CSS 側で数値を上げる。
+// 面ごとの屈折の強さ（0〜100）。100 で、帯の縁で像が折り返さない上限
+// （傾き MAX_SLOPE）いっぱいまで背景を引き寄せる。
 function readScale(element) {
     const raw = getComputedStyle(element).getPropertyValue('--modern-glass-scale').trim();
     const value = Number.parseFloat(raw);
     if (!Number.isFinite(value)) return DEFAULT_SCALE;
-    return Math.min(150, Math.max(0, value));
+    return Math.min(100, Math.max(0, value));
 }
 
 function attach(element) {
@@ -128,6 +157,8 @@ function attach(element) {
     const unit = userUnitsPerPixel(element, rect);
     const width = rect.width * unit;
     const height = rect.height * unit;
+    const radius = readRadius(element, rect);
+    const { band, amount } = glassParams(radius, readScale(element));
     // 領域は要素より数px広く取る。ぴったりにすると端の1pxで切れる。
     const pad = 4 * unit;
     const defs = ensureSvg().querySelector('defs');
@@ -141,26 +172,67 @@ function attach(element) {
     filter.setAttribute('height', String(height + pad * 2));
     filter.setAttribute('color-interpolation-filters', 'sRGB');
     const image = document.createElementNS(SVG_NS, 'feImage');
-    image.setAttribute('href', buildMapDataUrl(rect.width, rect.height, readRadius(element)));
+    image.setAttribute('href', buildMapDataUrl(rect.width, rect.height, radius, band));
     image.setAttribute('x', '0');
     image.setAttribute('y', '0');
     image.setAttribute('width', String(width));
     image.setAttribute('height', String(height));
     image.setAttribute('preserveAspectRatio', 'none');
     image.setAttribute('result', 'map');
-    const displace = document.createElementNS(SVG_NS, 'feDisplacementMap');
-    displace.setAttribute('in', 'SourceGraphic');
-    displace.setAttribute('in2', 'map');
-    displace.setAttribute('scale', String(readScale(element) * unit));
-    displace.setAttribute('xChannelSelector', 'R');
-    displace.setAttribute('yChannelSelector', 'G');
+    // マップは 128 + 127・m で m（縁で1）を入れる。feDisplacementMap の変位は
+    // scale × (チャンネル - 0.5) なので、縁でちょうど amount px になる scale。
+    const scale = (amount * unit * 255) / 127;
     filter.appendChild(image);
-    filter.appendChild(displace);
+    if (DISPERSION > 0) {
+        // 縁で赤・緑・青の曲がり方をわずかに変える。赤は弱く、青は強く曲がり、
+        // 縁のコントラストにうっすら虹色のフリンジが出て、プリズムらしく見える。
+        const channels = [
+            ['R', 1 - DISPERSION, '1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0'],
+            ['G', 1, '0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0'],
+            ['B', 1 + DISPERSION, '0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0'],
+        ];
+        let previous = null;
+        for (const [key, factor, matrix] of channels) {
+            const d = document.createElementNS(SVG_NS, 'feDisplacementMap');
+            d.setAttribute('in', 'SourceGraphic');
+            d.setAttribute('in2', 'map');
+            d.setAttribute('scale', String(scale * factor));
+            d.setAttribute('xChannelSelector', 'R');
+            d.setAttribute('yChannelSelector', 'G');
+            d.setAttribute('result', `displaced-${key}`);
+            const c = document.createElementNS(SVG_NS, 'feColorMatrix');
+            c.setAttribute('in', `displaced-${key}`);
+            c.setAttribute('type', 'matrix');
+            c.setAttribute('values', matrix);
+            c.setAttribute('result', `only-${key}`);
+            filter.appendChild(d);
+            filter.appendChild(c);
+            if (previous) {
+                const blend = document.createElementNS(SVG_NS, 'feBlend');
+                blend.setAttribute('in', previous);
+                blend.setAttribute('in2', `only-${key}`);
+                blend.setAttribute('mode', 'screen');
+                blend.setAttribute('result', `mixed-${key}`);
+                filter.appendChild(blend);
+                previous = `mixed-${key}`;
+            } else {
+                previous = `only-${key}`;
+            }
+        }
+    } else {
+        const displace = document.createElementNS(SVG_NS, 'feDisplacementMap');
+        displace.setAttribute('in', 'SourceGraphic');
+        displace.setAttribute('in2', 'map');
+        displace.setAttribute('scale', String(scale));
+        displace.setAttribute('xChannelSelector', 'R');
+        displace.setAttribute('yChannelSelector', 'G');
+        filter.appendChild(displace);
+    }
     defs.appendChild(filter);
     element.dataset.modernGlass = id;
     element.dataset.modernGlassSize = `${Math.round(rect.width)}x${Math.round(rect.height)}`;
     element.style.backdropFilter =
-        `url(#${id}) blur(0.75px) saturate(170%)`;
+        `url(#${id}) blur(0.4px) saturate(185%)`;
     element.style.webkitBackdropFilter = element.style.backdropFilter;
     for (const child of element.querySelectorAll('[data-modern-glass]')) {
         detach(child);
