@@ -647,6 +647,14 @@ export function isCurrentDmEditLoad(load) {
     return dmEditLoad === load && window.location.hash === `#dm/${encodeURIComponent(load.dmId)}`;
 }
 
+// 表示中の会話で読み込み済みのメッセージを返す。編集モーダルが
+// 対象を渡されたときは、取得し直さずにこれを使う。
+export function findLoadedDmMessage(dmId, messageId) {
+    if (!dmEditLoad || String(dmEditLoad.dmId) !== String(dmId)) return null;
+    if (!Array.isArray(dmEditLoad.posts)) return null;
+    return dmEditLoad.posts.find((item) => String(item?.id) === String(messageId)) || null;
+}
+
 /**
  * 会話データを対象の読み込みへ紐付ける。
  *

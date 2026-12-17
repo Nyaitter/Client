@@ -644,11 +644,15 @@ function handleGlobalClick(e) {
         const activeHash = window.location.hash || '';
         const dmId = activeHash.startsWith('#dm/') ? decodeURIComponent(activeHash.substring(4)) : getActiveDmId();
         if (dmId && container?.dataset.messageId) {
-            import('./screens/dmScreen.js').then(({ showDmConversation }) => {
+            import('./screens/dmScreen.js').then(async ({ showDmConversation }) => {
                 if (!container.isConnected || window.location.hash !== activeHash) return;
+                const dm = await loadDmModule();
+                const loadedMessage = typeof dm.findLoadedDmMessage === 'function'
+                    ? dm.findLoadedDmMessage(dmId, container.dataset.messageId)
+                    : null;
                 openDmEditModal(dmId, container.dataset.messageId, async () => {
                     if (window.location.hash === activeHash) await showDmConversation(dmId);
-                });
+                }, loadedMessage);
             });
         }
         return;

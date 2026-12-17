@@ -890,6 +890,19 @@ export async function showSettingsScreen(
                     <h3 id="edit-app-scopes-title" class="nui-modal-title">${t('settings.apps.change_permissions')}</h3>
                     <p class="settings-help-text nui-help-text">${t('settings.apps.select_permissions')}</p>
                     <div id="edit-app-scopes-container" style="margin: 1.25rem 0; max-height: 340px; overflow-y: auto;"></div>
+                    <div id="edit-app-scopes-new-token-box" class="settings-bot-new-key-box" hidden>
+                        <div class="settings-bot-new-key-header">
+                            <strong>${t('settings.api.created')}</strong>
+                            <p class="settings-bot-new-key-warning">${t('settings.api.key_once')}</p>
+                        </div>
+                        <div class="settings-bot-new-key-display">
+                            <input type="text" id="edit-app-scopes-new-token-value" class="nui-input" readonly spellcheck="false" autocomplete="off">
+                            <button type="button" id="edit-app-scopes-copy-token-btn" class="settings-bot-copy-button nui-button">${t('common.copy')}</button>
+                        </div>
+                        <div style="margin-top: 0.5rem; text-align: right;">
+                            <button type="button" id="edit-app-scopes-close-token-btn" class="settings-bot-secondary-button nui-button-secondary">${t('common.done')}</button>
+                        </div>
+                    </div>
                     <div class="nui-actions" style="margin-top: 1.25rem; display: flex; gap: 0.5rem; justify-content: flex-end;">
                         <button type="button" id="edit-app-scopes-cancel-btn" class="login-secondary-button nui-button-secondary">${t('common.cancel')}</button>
                         <button type="button" id="edit-app-scopes-save-btn" class="settings-primary-button nui-button">${t('common.save')}</button>
@@ -1739,6 +1752,13 @@ export async function showSettingsScreen(
         const saveBtn = document.getElementById('edit-app-scopes-save-btn');
         const cancelBtn = document.getElementById('edit-app-scopes-cancel-btn');
         const closeBtn = modal.querySelector('.modal-close-btn');
+        const newTokenBox = document.getElementById('edit-app-scopes-new-token-box');
+        const newTokenValue = document.getElementById('edit-app-scopes-new-token-value');
+        const copyTokenBtn = document.getElementById('edit-app-scopes-copy-token-btn');
+        const closeTokenBtn = document.getElementById('edit-app-scopes-close-token-btn');
+        if (newTokenBox) newTokenBox.hidden = true;
+        if (newTokenValue) newTokenValue.value = '';
+        if (copyTokenBtn) copyTokenBtn.textContent = t('common.copy');
 
         if (appTitle) appTitle.textContent = t('settings.apps.permissions_title', { name: app.app_name || t('settings.apps.app') });
 
@@ -1769,6 +1789,8 @@ export async function showSettingsScreen(
 
         const closeModal = () => {
             modal.classList.add('hidden');
+            if (newTokenBox) newTokenBox.hidden = true;
+            if (newTokenValue) newTokenValue.value = '';
         };
 
         const handleSave = async () => {
@@ -1782,15 +1804,24 @@ export async function showSettingsScreen(
             });
 
             try {
-                const { error } = await globalThis.NyaitterClientInstance.nyaitterAuth.updateAuthorizedApp(app.id, selectedScopes).then(
-                    () => ({ error: null }),
-                    (error) => ({ error }),
+                const { data, error } = await globalThis.NyaitterClientInstance.nyaitterAuth.updateAuthorizedApp(app.id, selectedScopes).then(
+                    (data) => ({ data, error: null }),
+                    (error) => ({ data: null, error }),
                 );
                 if (error) {
                     showAppAlert(t('settings.apps.permissions_update_failed', { message: error.message }));
                     return;
                 }
-                closeModal();
+                const accessToken = typeof data?.app?.access_token === 'string' ? data.app.access_token : '';
+                if (accessToken) {
+                    if (newTokenValue) newTokenValue.value = accessToken;
+                    if (newTokenBox) {
+                        newTokenBox.hidden = false;
+                        newTokenBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                    }
+                } else {
+                    closeModal();
+                }
                 if (typeof onUpdated === 'function') await onUpdated();
             } finally {
                 saveBtn.disabled = false;
@@ -1801,6 +1832,26 @@ export async function showSettingsScreen(
         if (closeBtn) closeBtn.onclick = closeModal;
         if (cancelBtn) cancelBtn.onclick = closeModal;
         if (saveBtn) saveBtn.onclick = handleSave;
+        if (copyTokenBtn) {
+            copyTokenBtn.onclick = async () => {
+                if (!newTokenValue?.value) return;
+                try {
+                    await copyTextToClipboard(newTokenValue.value);
+                    copyTokenBtn.textContent = t('common.copied');
+                    setTimeout(() => {
+                        if (copyTokenBtn) copyTokenBtn.textContent = t('common.copy');
+                    }, 2000);
+                } catch (_) {
+                    newTokenValue.select();
+                    document.execCommand('copy');
+                    copyTokenBtn.textContent = t('common.copied');
+                    setTimeout(() => {
+                        if (copyTokenBtn) copyTokenBtn.textContent = t('common.copy');
+                    }, 2000);
+                }
+            };
+        }
+        if (closeTokenBtn) closeTokenBtn.onclick = closeModal;
         modal.classList.remove('hidden');
     };
 
@@ -1835,7 +1886,7 @@ export async function showSettingsScreen(
             iconDiv.className = 'nyauth-settings-app-icon';
             if (app.app_icon_url) {
                 const img = document.createElement('img');
-                img.src = escapeHTML(getSafeHttpUrl(app.app_icon_url));
+                img.src = getSafeHttpUrl(app.app_icon_url);
                 img.alt = app.app_name;
                 img.style.cssText = 'width: 44px; height: 44px; border-radius: 10px; object-fit: cover;';
                 iconDiv.appendChild(img);

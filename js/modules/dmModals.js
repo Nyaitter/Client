@@ -334,23 +334,25 @@ export async function openDmManageModal(dmId, onComplete = null) {
     }
 }
 
-export async function openDmEditModal(dmId, messageId, onComplete = null) {
+export async function openDmEditModal(dmId, messageId, onComplete = null, messageArg = null) {
     const modal = DOM.editDmMessageModal;
     const content = DOM.editDmMessageModalContent;
     if (!modal || !content) return;
     showLoading(true);
 
     try {
-        let message = null;
+        let message = messageArg && String(messageArg.id) === String(messageId) ? messageArg : null;
         const dmConversationCacheKey = getDmCacheKey('conversation', String(dmId));
-        const cachedPayload = getScreenDataCache(dmConversationCacheKey);
-        const cachedDm = Array.isArray(cachedPayload?.dm) ? cachedPayload.dm[0] : cachedPayload?.dm;
-        const cachedPosts = Array.isArray(cachedDm?.post) ? cachedDm.post : (Array.isArray(cachedDm?.messages) ? cachedDm.messages : []);
-        message = cachedPosts.find((m) => String(m.id) === String(messageId));
+        if (!message) {
+            const cachedPayload = getScreenDataCache(dmConversationCacheKey);
+            const cachedDm = Array.isArray(cachedPayload?.dm) ? cachedPayload.dm[0] : cachedPayload?.dm;
+            const cachedPosts = Array.isArray(cachedDm?.post) ? cachedDm.post : (Array.isArray(cachedDm?.messages) ? cachedDm.messages : []);
+            message = cachedPosts.find((m) => String(m.id) === String(messageId));
+        }
 
         if (!message) {
             let before = null;
-            for (let page = 0; page < 100 && !message; page += 1) {
+            for (let page = 0; page < 10 && !message; page += 1) {
                 const pageData = await D.fetchDmRoomPage(dmId, { limit: 100, before }).catch(() => null);
                 if (!D.isActiveDmConversation(dmId)) return;
                 if (!pageData) throw new Error(t('dm.messages_fetch_failed'));
