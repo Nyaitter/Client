@@ -155,7 +155,7 @@ export async function downloadUserFile(key, fileName) {
         return;
     }
     try {
-        const response = await fetch(downloadUrl);
+        const response = await fetch(downloadUrl, { credentials: 'include', cache: 'no-store' });
         if (!response.ok) throw new Error(`Download failed: ${response.status}`);
         const blob = await response.blob();
         const url = window.URL.createObjectURL(blob);

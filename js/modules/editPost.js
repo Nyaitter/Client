@@ -60,15 +60,14 @@ export async function openEditPostModal(postId, onSaved = null) {
                 const attachment = currentAttachments.find((entry) => String(entry.id) === id);
                 if (attachment) {
                     if (filesToDelete.has(String(attachment.id))) continue;
-                    const publicUrlData = { publicUrl: globalThis.NyaitterClientConfig.userFileUrl(attachment.key) };
-                    const publicURL = getSafeHttpUrl(publicUrlData?.publicUrl);
+                    const fileUrl = getSafeHttpUrl(globalThis.NyaitterClientConfig.attachmentFileUrl(attachment.key));
                     let mediaHTML;
                     if (attachment.type === 'poll') {
                         mediaHTML = `<span class="poll-attachment-preview nui-card markdown-attach-poll-card">${D.pollAttachmentCardHtml(attachment.poll || { title: attachment.name || '' })}</span>`;
-                    } else if (attachment.type === 'image' && publicURL) {
-                        mediaHTML = `<img src="${escapeHTML(publicURL)}" alt="${escapeHTML(attachment.name || '')}">`;
-                    } else if (attachment.type === 'video' && publicURL) {
-                        mediaHTML = `<video src="${escapeHTML(publicURL)}" preload="metadata"></video>`;
+                    } else if (attachment.type === 'image' && fileUrl) {
+                        mediaHTML = `<img src="${escapeHTML(fileUrl)}" alt="${escapeHTML(attachment.name || '')}">`;
+                    } else if (attachment.type === 'video' && fileUrl) {
+                        mediaHTML = `<video src="${escapeHTML(fileUrl)}" preload="metadata"></video>`;
                     } else {
                         mediaHTML = `<span>${attachment.type === 'audio' ? '🎵' : '📄'} ${escapeHTML(attachment.name)}</span>`;
                     }
@@ -224,7 +223,7 @@ export async function openEditPostModal(postId, onSaved = null) {
                     return {
                         type: attachment.type,
                         name: attachment.name || '',
-                        url: getSafeHttpUrl(globalThis.NyaitterClientConfig.userFileUrl(attachment.key)),
+                        url: getSafeHttpUrl(globalThis.NyaitterClientConfig.attachmentFileUrl(attachment.key)),
                         mask: Boolean(attachment.mask),
                     };
                 }

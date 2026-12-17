@@ -844,7 +844,7 @@ export async function renderPost(post, author, options = {}) {
     for (const attachment of postAttachments) {
         attachmentsById.set(String(attachment.id), attachment);
         if (attachment.type !== 'image') continue;
-        const imageUrl = getSafeHttpUrl(globalThis.NyaitterClientConfig.userFileUrl(attachment.key));
+        const imageUrl = getSafeHttpUrl(globalThis.NyaitterClientConfig.attachmentFileUrl(attachment.key));
         if (!imageUrl) continue;
         imageIndexById.set(String(attachment.id), allImageUrls.length);
         allImageUrls.push(imageUrl);

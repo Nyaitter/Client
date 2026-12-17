@@ -11,7 +11,7 @@ const CODE_STORAGE_PREFIX = 'nyaitter_dm_key_code_';
 
 // userId -> { privateKey, publicKey }
 const identityKeys = new Map();
-// `${dmId}:${version}` -> CryptoKey
+// [userId, dmId, version] -> CryptoKey
 const conversationKeys = new Map();
 const conversationKeyRequests = new Map();
 const MAX_CONVERSATION_KEYS = 200;
@@ -29,6 +29,10 @@ function cachedConversationKey(cacheKey) {
     const key = conversationKeys.get(cacheKey);
     if (key) rememberConversationKey(cacheKey, key);
     return key;
+}
+
+function conversationCacheKey(userId, dmId, version) {
+    return JSON.stringify([String(userId), String(dmId), Number(version)]);
 }
 
 export function supportsDmE2E() {
@@ -149,6 +153,7 @@ function storeCode(userId, code, version = 0) {
 export async function clearDmKeyCode(userId) {
     identityKeys.delete(Number(userId));
     conversationKeys.clear();
+    if (String(userId) === nyeViewerId) clearNyeCaches();
     try {
         localStorage.removeItem(`${CODE_STORAGE_PREFIX}${userId}`);
     } catch (_) {}
@@ -583,7 +588,7 @@ export async function ensureConversationKey(dmId, memberIds) {
         if (backfilled) continue;
 
         if (!state.mine) return { blocked: true };
-        const cacheKey = `${dmId}:${currentVersion}`;
+        const cacheKey = conversationCacheKey(currentUser.id, dmId, currentVersion);
         let key = cachedConversationKey(cacheKey);
         if (!key) {
             const rawKey = await unwrapConversationKey(state.mine, identity).catch(() => null);
@@ -616,7 +621,7 @@ async function conversationKeyByVersion(dmId, version) {
     const currentUser = getCurrentUser();
     const identity = currentUser ? identityKeys.get(Number(currentUser.id)) : null;
     if (!identity || dmId == null) return null;
-    const cacheKey = `${dmId}:${version}`;
+    const cacheKey = conversationCacheKey(currentUser.id, dmId, version);
     const cached = cachedConversationKey(cacheKey);
     if (cached) return cached;
     return dedupeRequest(conversationKeyRequests, cacheKey, async () => {
@@ -651,9 +656,7 @@ export async function dmE2EDecryptMessage(dmId, message, currentUserId) {
 
 const NYE_VERSION = 1;
 const NYE_HEAD_BYTES = 8192;
-// attachment.id -> { meta, buffer }
 const nyeMetaCache = new Map();
-// attachment.id -> { blob, meta, url }
 const nyeBlobCache = new Map();
 const nyeMetaRequests = new Map();
 const nyeBlobRequests = new Map();
@@ -661,6 +664,30 @@ const MAX_NYE_META_ENTRIES = 200;
 const MAX_NYE_BLOB_ENTRIES = 30;
 const MAX_NYE_BUFFER_BYTES = 32 * 1024 * 1024;
 const MAX_NYE_BLOB_BYTES = 64 * 1024 * 1024;
+let nyeViewerId = String(getCurrentUser()?.id ?? '');
+let nyeController = new AbortController();
+
+function clearNyeCaches() {
+    nyeController.abort();
+    nyeController = new AbortController();
+    for (const entry of nyeBlobCache.values()) URL.revokeObjectURL(entry.url);
+    nyeMetaCache.clear();
+    nyeBlobCache.clear();
+    nyeMetaRequests.clear();
+    nyeBlobRequests.clear();
+}
+
+globalThis.document?.addEventListener('current-user-change', () => {
+    const viewer = String(getCurrentUser()?.id ?? '');
+    if (nyeViewerId === viewer) return;
+    nyeViewerId = viewer;
+    clearNyeCaches();
+});
+
+function nyeCacheKey(dmId, attachment) {
+    if (!nyeViewerId || dmId == null || !attachment?.id || !attachment.e2e) return null;
+    return JSON.stringify([String(dmId), String(attachment.id), Number(attachment.e2e.kv)]);
+}
 
 function attachmentKind(mime) {
     if (mime.startsWith('image/')) return 'image';
@@ -744,37 +771,31 @@ function parseNyeHeader(bytes) {
     };
 }
 
-async function fetchNyeRange(attachmentId, end) {
-    const url = globalThis.NyaitterClientConfig?.userFileUrl?.(attachmentId);
+function fetchNyeFile(attachmentId, signal, headers) {
+    const url = globalThis.NyaitterClientConfig?.attachmentFileUrl?.(attachmentId);
     if (!url) return null;
-    try {
-        const response = await fetch(url, { headers: { Range: `bytes=0-${end}` } });
-        if (response.status !== 206 && response.status !== 200) return null;
-        return {
-            bytes: new Uint8Array(await response.arrayBuffer()),
-            partial: response.status === 206,
-        };
-    } catch (_) {
-        return null;
-    }
+    return fetch(url, { headers, signal, credentials: 'include', cache: 'no-store' });
 }
 
-async function fetchNyeFull(attachmentId) {
-    const cached = nyeMetaCache.get(attachmentId);
+async function fetchNyeRange(attachmentId, end, signal) {
+    const response = await fetchNyeFile(attachmentId, signal, { Range: `bytes=0-${end}` });
+    if (!response || response.status === 416) return null;
+    if (response.status !== 206 && response.status !== 200) throw new Error('Encrypted attachment unavailable');
+    return {
+        bytes: new Uint8Array(await response.arrayBuffer()),
+        partial: response.status === 206,
+    };
+}
+
+async function fetchNyeFull(attachmentId, cacheKey, signal) {
+    const cached = nyeMetaCache.get(cacheKey);
     if (cached?.buffer) return cached.buffer;
-    const downloadUrl = globalThis.NyaitterClientConfig?.userFileDownloadUrl?.(attachmentId);
-    const fileUrl = globalThis.NyaitterClientConfig?.userFileUrl?.(attachmentId);
-    for (const url of [downloadUrl, fileUrl]) {
-        if (!url) continue;
-        try {
-            const response = await fetch(url);
-            if (!response.ok) continue;
-            const bytes = new Uint8Array(await response.arrayBuffer());
-            storeNyeBuffer(attachmentId, bytes);
-            return bytes;
-        } catch (_) {}
-    }
-    return null;
+    const response = await fetchNyeFile(attachmentId, signal);
+    if (response?.status !== 200) return null;
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (signal.aborted) return null;
+    storeNyeBuffer(cacheKey, bytes);
+    return bytes;
 }
 
 // 件数だけでなく保持するバイト数にも上限を置く。落ちた分は必要時に取り直す。
@@ -802,11 +823,11 @@ function trimNyeCaches() {
     }
 }
 
-function storeNyeBuffer(attachmentId, bytes) {
-    const entry = nyeMetaCache.get(attachmentId) || {};
+function storeNyeBuffer(cacheKey, bytes) {
+    const entry = nyeMetaCache.get(cacheKey) || {};
     entry.buffer = bytes;
-    nyeMetaCache.delete(attachmentId);
-    nyeMetaCache.set(attachmentId, entry);
+    nyeMetaCache.delete(cacheKey);
+    nyeMetaCache.set(cacheKey, entry);
     trimNyeCaches();
 }
 
@@ -823,16 +844,17 @@ function sanitizeAttachmentMeta(meta) {
     };
 }
 
-export function seedDmAttachment(attachmentId, meta, originalFile) {
-    if (!attachmentId) return;
+export function seedDmAttachment(dmId, attachment, meta, originalFile) {
+    const cacheKey = nyeCacheKey(dmId, attachment);
+    if (!cacheKey) return;
     const cleanMeta = sanitizeAttachmentMeta(meta);
-    nyeMetaCache.delete(attachmentId);
-    nyeMetaCache.set(attachmentId, { meta: cleanMeta });
+    nyeMetaCache.delete(cacheKey);
+    nyeMetaCache.set(cacheKey, { meta: cleanMeta });
     if (originalFile) {
-        const replaced = nyeBlobCache.get(attachmentId);
+        const replaced = nyeBlobCache.get(cacheKey);
         if (replaced?.url) URL.revokeObjectURL(replaced.url);
-        nyeBlobCache.delete(attachmentId);
-        nyeBlobCache.set(attachmentId, {
+        nyeBlobCache.delete(cacheKey);
+        nyeBlobCache.set(cacheKey, {
             blob: originalFile,
             meta: cleanMeta,
             url: URL.createObjectURL(originalFile),
@@ -841,36 +863,37 @@ export function seedDmAttachment(attachmentId, meta, originalFile) {
     trimNyeCaches();
 }
 
-async function decryptDmAttachmentMetaOnce(dmId, attachment) {
-    const attachmentId = attachment?.id;
-    if (!attachmentId || !attachment.e2e) return null;
-    const cached = nyeMetaCache.get(attachmentId);
-    if (cached?.meta) return cached.meta;
+async function decryptDmAttachmentMetaOnce(dmId, attachment, cacheKey, signal) {
+    const attachmentId = attachment.id;
     try {
-        let fetched = await fetchNyeRange(attachmentId, NYE_HEAD_BYTES - 1);
-        if (fetched && !fetched.partial) storeNyeBuffer(attachmentId, fetched.bytes);
-        let bytes = fetched?.bytes || await fetchNyeFull(attachmentId);
-        if (!bytes) return null;
+        let bytes = nyeMetaCache.get(cacheKey)?.buffer;
+        if (!bytes) {
+            const fetched = await fetchNyeRange(attachmentId, NYE_HEAD_BYTES - 1, signal);
+            if (signal.aborted) return null;
+            if (fetched && !fetched.partial) storeNyeBuffer(cacheKey, fetched.bytes);
+            bytes = fetched?.bytes || await fetchNyeFull(attachmentId, cacheKey, signal);
+        }
+        if (!bytes || signal.aborted) return null;
         let header = parseNyeHeader(bytes);
         if (!header) return null;
         if (bytes.length < header.metaEnd) {
-            fetched = await fetchNyeRange(attachmentId, header.metaEnd - 1);
+            const fetched = await fetchNyeRange(attachmentId, header.metaEnd - 1, signal);
             bytes = fetched && fetched.bytes.length >= header.metaEnd
                 ? fetched.bytes
-                : await fetchNyeFull(attachmentId);
+                : await fetchNyeFull(attachmentId, cacheKey, signal);
             if (!bytes) return null;
             header = parseNyeHeader(bytes);
             if (!header || bytes.length < header.metaEnd) return null;
         }
-        if (header.kv !== attachment.e2e.kv) return null;
+        if (header.kv !== attachment.e2e.kv || signal.aborted) return null;
         const conversationKey = await conversationKeyByVersion(dmId, header.kv);
         if (!conversationKey) return null;
         const plain = await openParts(conversationKey, header.metaIv, header.metaCipher);
         const meta = sanitizeAttachmentMeta(JSON.parse(new TextDecoder().decode(plain)));
-        if (!meta) return null;
-        const entry = nyeMetaCache.get(attachmentId) || {};
+        if (!meta || signal.aborted) return null;
+        const entry = nyeMetaCache.get(cacheKey) || {};
         entry.meta = meta;
-        nyeMetaCache.set(attachmentId, entry);
+        nyeMetaCache.set(cacheKey, entry);
         trimNyeCaches();
         return meta;
     } catch (_) {
@@ -879,30 +902,27 @@ async function decryptDmAttachmentMetaOnce(dmId, attachment) {
 }
 
 export async function decryptDmAttachmentMeta(dmId, attachment) {
-    const attachmentId = attachment?.id;
-    if (!attachmentId || !attachment.e2e) return null;
-    const cached = nyeMetaCache.get(attachmentId);
+    const cacheKey = nyeCacheKey(dmId, attachment);
+    if (!cacheKey) return null;
+    const cached = nyeMetaCache.get(cacheKey);
     if (cached?.meta) return cached.meta;
+    const signal = nyeController.signal;
     return dedupeRequest(
         nyeMetaRequests,
-        attachmentId,
-        () => decryptDmAttachmentMetaOnce(dmId, attachment),
+        cacheKey,
+        () => decryptDmAttachmentMetaOnce(dmId, attachment, cacheKey, signal),
     );
 }
 
-async function decryptDmAttachmentOnce(dmId, attachment) {
-    const attachmentId = attachment?.id;
-    if (!attachmentId || !attachment.e2e) return null;
-    const cached = nyeBlobCache.get(attachmentId);
-    if (cached) return cached;
+async function decryptDmAttachmentOnce(dmId, attachment, cacheKey, signal) {
     try {
-        const bytes = await fetchNyeFull(attachmentId);
-        if (!bytes) return null;
+        const bytes = await fetchNyeFull(attachment.id, cacheKey, signal);
+        if (!bytes || signal.aborted) return null;
         const header = parseNyeHeader(bytes);
         if (!header || header.kv !== attachment.e2e.kv) return null;
         if (bytes.length < header.contentStart + 16) return null;
         const meta = await decryptDmAttachmentMeta(dmId, attachment);
-        if (!meta) return null;
+        if (!meta || signal.aborted) return null;
         const conversationKey = await conversationKeyByVersion(dmId, header.kv);
         if (!conversationKey) return null;
         const rawFileKey = await open(
@@ -917,12 +937,13 @@ async function decryptDmAttachmentOnce(dmId, attachment) {
             ['decrypt'],
         );
         const plain = await open(fileKey, bytes.slice(header.metaEnd + 60));
+        if (signal.aborted) return null;
         const blob = new Blob([plain], { type: meta.mime });
         const result = { blob, meta, url: URL.createObjectURL(blob) };
-        nyeBlobCache.delete(attachmentId);
-        nyeBlobCache.set(attachmentId, result);
+        nyeBlobCache.delete(cacheKey);
+        nyeBlobCache.set(cacheKey, result);
         // 開けた内容を持つので、暗号化したままの控えは残さない。
-        const metaEntry = nyeMetaCache.get(attachmentId);
+        const metaEntry = nyeMetaCache.get(cacheKey);
         if (metaEntry) delete metaEntry.buffer;
         trimNyeCaches();
         return result;
@@ -932,14 +953,15 @@ async function decryptDmAttachmentOnce(dmId, attachment) {
 }
 
 export async function decryptDmAttachment(dmId, attachment) {
-    const attachmentId = attachment?.id;
-    if (!attachmentId || !attachment.e2e) return null;
-    const cached = nyeBlobCache.get(attachmentId);
+    const cacheKey = nyeCacheKey(dmId, attachment);
+    if (!cacheKey) return null;
+    const cached = nyeBlobCache.get(cacheKey);
     if (cached) return cached;
+    const signal = nyeController.signal;
     return dedupeRequest(
         nyeBlobRequests,
-        attachmentId,
-        () => decryptDmAttachmentOnce(dmId, attachment),
+        cacheKey,
+        () => decryptDmAttachmentOnce(dmId, attachment, cacheKey, signal),
     );
 }
 

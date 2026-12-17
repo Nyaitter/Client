@@ -633,6 +633,8 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (
     url.origin !== self.location.origin ||
+    /\/uploads\/(?:file|preview|download)\/?$/.test(url.pathname) ||
+    /\/uploads\/attachments\//.test(url.pathname) ||
     matchesEndpointPath(url, apiEndpointPath) ||
     matchesEndpointPath(url, userFileEndpointPath)
   ) {

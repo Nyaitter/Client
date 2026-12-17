@@ -19,15 +19,15 @@ export function buildPostAttachmentItem(attachment, context) {
         }
         return itemDiv;
     }
-    const publicURL = getSafeHttpUrl(globalThis.NyaitterClientConfig.userFileUrl(attachment.key));
-    if (!publicURL) return null;
+    const fileUrl = getSafeHttpUrl(globalThis.NyaitterClientConfig.attachmentFileUrl(attachment.key));
+    if (!fileUrl) return null;
     const attachmentName = String(attachment.name || t('post.attachment_fallback')).slice(0, 255);
     const itemDiv = document.createElement('div');
     itemDiv.className = 'attachment-item';
     let previewImage = null;
     if (attachment.type === 'image') {
         const img = document.createElement('img');
-        configureAttachmentImage(img, attachment, publicURL);
+        configureAttachmentImage(img, fileUrl);
         img.alt = attachmentName;
         img.className = 'attachment-image';
         if (!attachment.mask) img.tabIndex = 0;
@@ -45,7 +45,7 @@ export function buildPostAttachmentItem(attachment, context) {
         img.onclick = (e) => {
             e.stopPropagation();
             if (itemDiv.classList.contains('attachment-item-masked')) return;
-            openImageModal(publicUrl, { images: allImageUrls, index: targetIndex, origin: img, opener: img });
+            openImageModal(fileUrl, { images: allImageUrls, index: targetIndex, origin: img, opener: img });
         };
         img.addEventListener('keydown', (event) => {
             if (event.key !== 'Enter' && event.key !== ' ') return;
@@ -56,7 +56,7 @@ export function buildPostAttachmentItem(attachment, context) {
         itemDiv.appendChild(img);
     } else if (attachment.type === 'video') {
         const video = document.createElement('video');
-        video.src = publicURL;
+        video.src = fileUrl;
         video.controls = true;
         video.playsInline = true;
         video.preload = 'metadata';
@@ -64,7 +64,7 @@ export function buildPostAttachmentItem(attachment, context) {
         itemDiv.appendChild(video);
     } else if (attachment.type === 'audio') {
         const audio = document.createElement('audio');
-        audio.src = publicURL;
+        audio.src = fileUrl;
         audio.controls = true;
         audio.onclick = (e) => e.stopPropagation();
         itemDiv.appendChild(audio);
