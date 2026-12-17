@@ -95,6 +95,10 @@ export const ROUTES = [
         parse: (hash) => ({ docId: hash.substring('#docs/'.length).split('/')[0] }),
     }),
     route('docs-portal', (hash) => hash === '#docs' || hash === '#docs/'),
+    route('link-request', (hash) => hash === '#link-request' || hash.startsWith('#link-request?'), {
+        requiresAuth: true,
+        parse: (hash) => ({ requestId: new URLSearchParams(hash.split('?')[1]).get('request_id') }),
+    }),
     route('nyaitter-auth', (hash) => (
         hash.startsWith('#nyaitter-auth') ||
         hash.startsWith('#auth/authorize') ||

@@ -103,7 +103,7 @@ export function bindSettingsHandleEditor(root, requestSave) {
     render();
 }
 
-export function bindSettingsProfileEditor(root, requestSave) {
+export function bindSettingsProfileEditor(root, requestSave, syncBadges) {
     const heroRow = root.querySelector('#settings-profile-badges');
     const picker = root.querySelector('#settings-post-badges');
     if (!heroRow || !picker) return;
@@ -140,7 +140,10 @@ export function bindSettingsProfileEditor(root, requestSave) {
         try {
             const { user } = await globalThis.NyaitterClientInstance.auth.getMe();
             if (request !== revision || !picker.isConnected || getCurrentUser()?.id !== me.id) return;
-            if (user?.id === me.id && Array.isArray(user.available_badges)) draw(user);
+            if (user?.id === me.id && Array.isArray(user.available_badges)) {
+                syncBadges(user);
+                draw(user);
+            }
         } catch (error) {
             console.warn('バッジを更新できませんでした', error);
         }

@@ -152,6 +152,31 @@ function setupLoginModalNow() {
   let linkProvider = null; // { name, displayName? }
   let modeOnSuccess = null;
   let modeOnCancel = null;
+  let extensionLink = null;
+  const LINK_RETURN_KEY = 'nyaitter_link_request_return';
+
+  function clearLinkReturn() {
+    try { sessionStorage.removeItem(LINK_RETURN_KEY); } catch (_) {}
+  }
+
+  function saveLinkReturn() {
+    const hash = location.hash;
+    if (!/^#link-request\?request_id=[a-f0-9-]{36}$/.test(hash)) return;
+    try {
+      sessionStorage.setItem(LINK_RETURN_KEY, JSON.stringify({ hash, expires: Date.now() + 10 * 60 * 1000 }));
+    } catch (_) {}
+  }
+
+  function takeLinkReturn() {
+    try {
+      const value = JSON.parse(sessionStorage.getItem(LINK_RETURN_KEY));
+      clearLinkReturn();
+      if (value?.expires > Date.now() && /^#link-request\?request_id=[a-f0-9-]{36}$/.test(value.hash)) {
+        return value.hash;
+      }
+    } catch (_) {}
+    return '';
+  }
 
   const isModeAction = () => loginModalMode === 'link';
   const modePath = (name, action) => `/${loginModalMode}/${name}/${action}`;
@@ -492,13 +517,34 @@ function setupLoginModalNow() {
   }
 
   async function postAuthJson(path, payload) {
+    const handoff = path.startsWith('/link/') ? extensionLink : null;
+    const initPath = handoff ? `/link/${encodeURIComponent(linkProvider.name)}/initiate` : null;
+    const useRequest = path === initPath && !handoff.started;
+    if (handoff && (location.hash !== handoff.hash || ![
+      initPath, `/link/${encodeURIComponent(linkProvider.name)}/verify`
+    ].includes(path))) {
+      throw new Error(lt('nyauth.request_not_found'));
+    }
     const response = await fetch(`${AUTH_API}${path}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
-      body: JSON.stringify(payload),
+      body: JSON.stringify(useRequest ? {
+        ...payload,
+        extension_request_id: handoff.id,
+        confirmed_sensitive_scopes: ['login-methods:request'],
+      } : payload),
     });
     const data = await response.json().catch(() => ({}));
+    if (handoff && (extensionLink !== handoff || location.hash !== handoff.hash)) {
+      throw new Error(lt('nyauth.request_not_found'));
+    }
+    if (useRequest && response.ok && !data.error) handoff.started = true;
+    if (useRequest && response.status === 403 && data.code === 'recent_login_required') {
+      closeLoginModal();
+      handoff.onRecentLoginRequired?.();
+      throw new Error(lt('nyauth.recent_login_required'));
+    }
     return { response, data };
   }
 
@@ -734,6 +780,7 @@ function setupLoginModalNow() {
     linkProvider = null;
     modeOnSuccess = null;
     modeOnCancel = null;
+    extensionLink = null;
     if (usernameInput) usernameInput.value = '';
     if (loginEmailInput) loginEmailInput.value = '';
     if (loginEmailCodeInput) loginEmailCodeInput.value = '';
@@ -872,6 +919,7 @@ function setupLoginModalNow() {
       if (isMode) {
         writeLinkIntent({
           provider: name,
+          fromLoginSettings: window.location.hash === '#settings/login',
           displayName: provider?.displayName || resolveProviderDisplayName(name),
         });
       }
@@ -931,7 +979,10 @@ function setupLoginModalNow() {
     });
   }
 
-  async function openLoginModal({ reset = true, mode = 'login', provider = null, onSuccess = null, onCancel = null } = {}) {
+  async function openLoginModal({
+    reset = true, mode = 'login', provider = null, onSuccess = null, onCancel = null,
+    extensionRequestId = null, onRecentLoginRequired = null,
+  } = {}) {
     if (!loginModal || loginModalOpening) return;
     loginModalOpening = true;
     if (loginModal.classList.contains('hidden')) loginModalReturnFocus = document.activeElement;
@@ -944,6 +995,11 @@ function setupLoginModalNow() {
       linkProvider = loginModalMode === 'link' ? normalizeLinkProvider(provider) : null;
       modeOnSuccess = isModeAction() && typeof onSuccess === 'function' ? onSuccess : null;
       modeOnCancel = isModeAction() && typeof onCancel === 'function' ? onCancel : null;
+      if (isModeAction() && extensionRequestId && linkProvider?.name) {
+        extensionLink = { id: extensionRequestId, hash: location.hash, onRecentLoginRequired, started: false };
+      }
+      clearLinkReturn();
+      if (!isModeAction()) saveLinkReturn();
 
       // Turnstileの要件を検出してスクリプトを先行ロード
       await detectTurnstileRequirement();
@@ -974,6 +1030,7 @@ function setupLoginModalNow() {
   function closeLoginModal() {
     if (!loginModal) return;
     const onCancel = modeOnCancel;
+    clearLinkReturn();
     resetLoginModal();
     try { onCancel?.(); } catch (_) {}
     loginModal.classList.add('hidden');
@@ -1027,6 +1084,8 @@ function setupLoginModalNow() {
 
     const url = new URL(window.location.href);
     url.searchParams.delete('login');
+    const resumeLink = takeLinkReturn();
+    if (resumeLink) url.hash = resumeLink;
     const pathname = url.pathname === '/login' ? '/' : url.pathname;
     const destination = `${pathname}${url.search}${url.hash}`;
 
@@ -2314,7 +2373,7 @@ function setupLoginModalNow() {
         }
         if (!data.success) throw new Error(modeFailedMessage());
         clearOAuthCallbackQuery();
-        window.location.hash = '#';
+        window.location.hash = provider === 'github' && linkIntent.fromLoginSettings ? '#settings/login' : '#';
         finishModeAction({
           name: provider,
           displayName: linkIntent.displayName || resolveProviderDisplayName(provider),

@@ -72,6 +72,7 @@ import { readSettingsForm, getCustomColorsFromInputs } from './settings/formMode
 import { t, getLanguage, getAvailableLanguages, languageName, setLanguage } from '../modules/i18n.js';
 import { rebuildSettings, bindSettingsDiscovery, bindSettingsNetworkUsage, syncSettingsMenu } from './settings/redesign.js';
 import { bindSettingsStatus } from './settings/status.js';
+import { bindContributorBadge } from './settings/contributorBadge.js';
 import { bindSettingsDisplayRanks } from './settings/displayRanks.js';
 import { bindSettingsHandleEditor, bindSettingsProfileEditor } from './settings/profileEditor.js';
 import { DEFAULT_HOME_TABS, getSavedHomeTabs, getSavedHomeGroupTabs, sortHomeGroupsByOrder } from './settings/homeTabs.js';
@@ -103,8 +104,6 @@ import { loadClientSettings } from '../modules/clientVersion.js';
 if (typeof globalThis.showAppAlert !== 'function') {
     globalThis.showAppAlert = showAppAlert;
 }
-
-let linkSuccessListenerBound = false;
 
 const { apiUrl, turnstileSiteKey } = globalThis.NyaitterClientConfig || {};
 
@@ -389,15 +388,8 @@ export async function saveSettings(form, context = getActiveScreenContext()) {
                 ...(data.settings || {}),
             },
         };
-        const badgeIds = user => user.badges?.map(badge => badge.id);
-        if (JSON.stringify(badgeIds(updatedUser)) !== JSON.stringify(badgeIds(getCurrentUser()))) {
-            invalidateTimelinePageCache();
-            invalidateUserProfilePageCaches(updatedUser.id);
-        }
-        setCurrentUser(updatedUser);
+        applySettingsUser(updatedUser);
         reconcileDisplaySettings(form, updatedUser.settings, submittedSettings);
-        cacheUser(updatedUser);
-        getPublicProfileCache().delete(getPublicProfileCacheKey(Number(updatedUser.id)));
         updateAccountData(updatedUser);
         applyInterfaceTheme(updatedUser.settings?.theme || 'light');
         applyColorTheme(updatedUser.settings || {});
@@ -428,6 +420,17 @@ export async function saveSettings(form, context = getActiveScreenContext()) {
             setSettingsSaveQueued(false);
         }
     }
+}
+
+function applySettingsUser(user) {
+    const badgeIds = u => u.badges?.map(badge => badge.id);
+    if (JSON.stringify(badgeIds(user)) !== JSON.stringify(badgeIds(getCurrentUser()))) {
+        invalidateTimelinePageCache();
+        invalidateUserProfilePageCaches(user.id);
+    }
+    setCurrentUser(user);
+    cacheUser(user);
+    getPublicProfileCache().delete(getPublicProfileCacheKey(Number(user.id)));
 }
 
 function reconcileDisplaySettings(form, settings, submitted, failed = false) {
@@ -1397,21 +1400,28 @@ export async function showSettingsScreen(
     };
 
     const authProvidersList = document.getElementById('settings-auth-providers-list');
+    let providerRequest;
+    settingsScreenContext?.addCleanup(() => providerRequest?.abort());
     const loadAuthProvidersSettings = async () => {
-        if (!authProvidersList) return;
+        if (!authProvidersList?.isConnected || authProvidersList.closest('[data-settings-panel]')?.hidden) return;
+        providerRequest?.abort();
+        providerRequest = new AbortController();
+        const { signal } = providerRequest;
+        const userId = getCurrentUser()?.id;
         authProvidersList.replaceChildren();
 
         const [serverResult, linkedResult] = await Promise.all([
-            globalThis.NyaitterClientInstance.auth.getProviders().then(
+            globalThis.NyaitterClientInstance.auth.getProviders({ signal }).then(
                 (data) => ({ data, error: null }),
                 (error) => ({ data: null, error }),
             ),
-            globalThis.NyaitterClientInstance.auth.getLinkedProviders().then(
+            globalThis.NyaitterClientInstance.auth.getLinkedProviders({ signal }).then(
                 (data) => ({ data, error: null }),
                 (error) => ({ data: null, error }),
             ),
         ]);
 
+        if (signal.aborted || !authProvidersList.isConnected || getCurrentUser()?.id !== userId) return;
         if (serverResult.error && linkedResult.error) {
             const errorP = document.createElement('p');
             errorP.className = 'settings-help-text nui-help-text';
@@ -1517,6 +1527,9 @@ export async function showSettingsScreen(
                     if (unlinkError) {
                         return showAppAlert(t('settings.providers.unlink_failed', { message: unlinkError.message }));
                     }
+                    if (signal.aborted || getCurrentUser()?.id !== userId) return;
+                    providerRequest.abort();
+                    if (provider.name === 'github') void loadProfileBadges?.();
                     await showAppAlert(t('settings.providers.unlinked', { name: provider.displayName || provider.name }));
                     await loadAuthProvidersSettings();
                 });
@@ -1530,7 +1543,6 @@ export async function showSettingsScreen(
                     const opened = await openLoginModal({
                         mode: 'link',
                         provider: provider.name,
-                        onSuccess: loadAuthProvidersSettings,
                     });
                     if (!opened) showAppAlert(t('settings.providers.modal_unavailable'));
                 });
@@ -1539,16 +1551,12 @@ export async function showSettingsScreen(
 
             item.append(details, actions);
             authProvidersList.appendChild(item);
+            if (provider.name === 'github') bindContributorBadge(item, signal, loadProfileBadges);
         });
     };
 
-    // リダイレクトを跨ぐ NyaitterAuth 連携の完了後、一覧を再読込する。
-    if (!linkSuccessListenerBound) {
-        linkSuccessListenerBound = true;
-        window.addEventListener('nyaitter:link-success', () => {
-            void loadAuthProvidersSettings();
-        });
-    }
+    // モーダルとリダイレクトのどちらでも、現在の画面だけを一度更新する。
+    window.addEventListener('nyaitter:link-success', loadAuthProvidersSettings, { signal: settingsScreenContext?.signal });
 
     const deviceLoginCodeInput = document.getElementById('setting-device-login-code');
     const deviceLoginCheckBtn = document.getElementById('setting-device-login-check-btn');
@@ -2881,9 +2889,8 @@ export async function showSettingsScreen(
             void loadLoginSecuritySessions();
             void loadBlockedLoginIps();
         }
-        if (activeGroup === 'login') {
-            void loadAuthProvidersSettings();
-        }
+        if (activeGroup === 'login') void loadAuthProvidersSettings();
+        else providerRequest?.abort();
         if (activeGroup === 'filters') {
             void loadMutedUsers();
             void loadBlockedUsers();
@@ -2928,7 +2935,12 @@ export async function showSettingsScreen(
     rebuildSettings(settingsRoot);
     const loadSettingsStatus = bindSettingsStatus(settingsRoot, settingsScreenContext);
     const loadSettingsDisplayRanks = bindSettingsDisplayRanks(settingsRoot, settingsScreenContext, () => requestSettingsSave(document.getElementById('settings-form')));
-    const loadProfileBadges = bindSettingsProfileEditor(settingsRoot, () => requestSettingsSave(document.getElementById('settings-form')));
+    const loadProfileBadges = bindSettingsProfileEditor(settingsRoot,
+        () => requestSettingsSave(document.getElementById('settings-form')),
+        ({ badges, available_badges, default_badges }) => {
+            applySettingsUser({ ...getCurrentUser(), badges, available_badges, default_badges });
+        },
+    );
     bindSettingsHandleEditor(settingsRoot, () => requestSettingsSave(document.getElementById('settings-form')));
     const stopUsageUpdates = bindSettingsNetworkUsage(settingsRoot);
     settingsScreenContext?.addCleanup(stopUsageUpdates);

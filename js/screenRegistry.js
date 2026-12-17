@@ -30,6 +30,7 @@ const showAdminReportDetailScreen = lazyScreen(() => import('./screens/adminScre
 const showAdminLogsScreen = lazyScreen(() => import('./screens/adminScreen.js'), 'showAdminLogsScreen');
 const showRuleScreen = lazyScreen(() => import('./screens/ruleScreen.js'), 'showRuleScreen');
 const showNyaitterAuthScreen = lazyScreen(() => import('./screens/nyaitterAuthScreen.js'), 'showNyaitterAuthScreen');
+const showLinkRequestScreen = lazyScreen(() => import('./screens/nyaitterAuthScreen.js'), 'showLinkRequestScreen');
 const showDocsPortalScreen = lazyScreen(() => import('./screens/docsPortalScreen.js'), 'showDocsPortalScreen');
 const showDocsApiScreen = lazyScreen(() => import('./screens/docsApiScreen.js'), 'showDocsApiScreen');
 const showClientVersionsScreen = lazyScreen(() => import('./screens/clientVersionsScreen.js'), 'showClientVersionsScreen');
@@ -96,6 +97,7 @@ const screenHandlers = {
     'docs-api': (_, showScreenFn) => showDocsApiScreen(showScreenFn),
     'doc-detail': (params, showScreenFn) => showDocDetailScreen(params.docId, showScreenFn),
     'docs-portal': (_, showScreenFn) => showDocsPortalScreen(showScreenFn),
+    'link-request': (params, showScreenFn) => showLinkRequestScreen(params.requestId, showScreenFn),
     'nyaitter-auth': (_, showScreenFn) => showNyaitterAuthScreen(showScreenFn),
 };
 

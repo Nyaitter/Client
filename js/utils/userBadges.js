@@ -3,6 +3,11 @@ import { t } from '../modules/i18n.js';
 import { getGroupIconUrl } from './helpers.js';
 
 const medal = svgIcon('<path d="m4 2 5 9m11-9-5 9M9 2l3 6 3-6"/><circle cx="12" cy="15" r="7"/><path d="m12 11 1.1 2.4 2.5.4-1.8 1.8.4 2.5-2.2-1.2-2.2 1.2.4-2.5-1.8-1.8 2.5-.4Z" fill="currentColor" stroke="none"/>', 2, true);
+const roleIcons = new Map([
+    ['role:admin', 'admin'],
+    ['role:verified', 'verify'],
+    ['role:contributor', 'contributor'],
+]);
 const shield = svgIcon('<path d="M12 2 3 6v5q0 7 9 11 9-4 9-11V6Z"/>', 2, true);
 
 export function orderBadges(badges) {
@@ -12,6 +17,7 @@ export function orderBadges(badges) {
 export function badgeName(badge) {
     if (badge.id === 'role:verified') return t('settings.verification.verified');
     if (badge.id === 'role:admin') return 'NyaitterTeam';
+    if (badge.id === 'role:contributor') return 'Contributor';
     if (badge.id === 'reward:first_post') return t('badges.first_post');
     return badge.name || t(badge.scope === 'group' ? 'helpers.joined_group' : 'badges.' + badge.type);
 }
@@ -39,6 +45,7 @@ export function renderBadge(badge, { link = true } = {}) {
     const el = document.createElement(group && link ? 'a' : 'span');
     el.className = 'user-badge user-badge--' + badge.type;
     el.title = t('badges.' + badge.type) + ': ' + badgeName(badge);
+    if (badge.id === 'role:contributor') el.title += ': ' + t('badges.contributor');
     el.setAttribute('aria-label', el.title);
     if (group && link) {
         el.classList.add('user-group-badge-link');
@@ -47,14 +54,14 @@ export function renderBadge(badge, { link = true } = {}) {
     } else {
         el.setAttribute('role', 'img');
     }
-    if (group || badge.id === 'role:admin' || badge.id === 'role:verified') {
-        const admin = badge.id === 'role:admin';
-        const src = group ? getGroupIconUrl(badge) : (admin ? 'icons/admin.png' : 'icons/verify.png');
+    const icon = roleIcons.get(badge.id);
+    if (group || icon) {
+        const src = group ? getGroupIconUrl(badge) : `icons/${icon}.png`;
         if (src) {
             const img = document.createElement('img');
             img.alt = '';
             img.src = src;
-            img.className = group ? 'user-group-badge' : (admin ? 'admin-badge' : 'verify-badge');
+            img.className = group ? 'user-group-badge' : `${icon}-badge`;
             el.append(img);
         } else {
             el.classList.add('user-group-badge', 'user-group-badge-default');

@@ -620,6 +620,30 @@ body[data-active-screen="settings-screen"] #content-area { flex: 1; min-height: 
     background: transparent;
 }
 
+@media (min-width: 561px) {
+    .settings-provider-github {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        row-gap: 0.7rem;
+    }
+}
+
+.settings-contributor-badge {
+    grid-column: 1 / -1;
+    padding-top: 0.7rem;
+    border-top: 1px solid var(--border-color);
+}
+
+.settings-contributor-badge .settings-session-actions {
+    justify-content: flex-start;
+    margin-top: 0.5rem;
+}
+
+.settings-contributor-badge .settings-session-actions > * {
+    min-height: 2.5rem;
+    font-size: 0.85rem;
+}
+
 .settings-session-item:first-child {
     border-top: 0.8px solid var(--border-color);
 }
