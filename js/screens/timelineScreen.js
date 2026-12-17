@@ -39,6 +39,8 @@ import {
     beginScrollRouteTransition,
     restoreScrollPosition,
     getScrollRouteKey,
+    getSavedScrollTargetY,
+    scrollWindowTo,
     clearSavedScrollPosition,
 } from '../modules/scroll.js';
 import { getSavedHomeTabs } from './settings/homeTabs.js';
@@ -191,11 +193,16 @@ export function saveLastTimelineTab(tab) {
     } catch (_) {}
 }
 
+let renderedTimelineKey = null;
+let timelineLoadVersion = 0;
+
 export async function switchTimelineTab(
     tab,
-    { forceRefresh = false, resetScroll = false } = {},
+    { forceRefresh = false, resetScroll = false, returningToTimeline = false } = {},
 ) {
     if (tab === 'following' && !getCurrentUser()) return;
+    const version = ++timelineLoadVersion;
+    const signal = getActiveScreenContext()?.signal;
     const previousTab = getCurrentTimelineTab();
     const previousRouteKey = getScrollRouteKey('#', previousTab);
     const targetRouteKey = getScrollRouteKey('#', tab);
@@ -228,30 +235,40 @@ export async function switchTimelineTab(
     clearRealtimeTimelineUpdate(tab);
 
     if (getPostLoadObserver()) getPostLoadObserver().disconnect();
-    const pageCache = getTimelinePageCache(
-        tab === 'following' ? `following:${getFollowingTimelineMode()}` : tab,
-        { forceRefresh },
-    );
-    // 同じタブへ戻る場合、キャッシュがあれば古い投稿を残したまま読み直す。
-    // 先に空にすると描画完了までタイムラインが空に見える。
-    const keepPreviousPosts = !forceRefresh && previousTab === tab && pageCache.pages.has(0);
-    if (!keepPreviousPosts) DOM.timeline.innerHTML = '';
+    const followingMode = tab === 'following' ? getFollowingTimelineMode() : undefined;
+    const groupMode = groupId ? getGroupTimelineMode(groupId) : undefined;
+    const pageCache = getTimelinePageCache(followingMode ? `following:${followingMode}` : tab, { forceRefresh });
+    const renderKey = JSON.stringify([targetRouteKey, followingMode, groupMode]);
+    const savedY = returningToTimeline && !forceRefresh && !resetScroll
+        ? getSavedScrollTargetY(targetRouteKey)
+        : 0;
+    // 同じ一覧が残っていれば、戻る位置を再取得の完了まで待たず反映する。
+    const keepPreviousView = savedY > 0 && renderKey === renderedTimelineKey && DOM.timeline.querySelector('.post');
+    const keepCachedPosts = !forceRefresh && previousTab === tab && pageCache.pages.has(0);
+    if (keepPreviousView) {
+        scrollWindowTo(savedY);
+    } else if (!keepCachedPosts) {
+        renderedTimelineKey = null;
+        DOM.timeline.replaceChildren();
+    }
     if (groupId) {
         await loadPostsWithPagination(DOM.timeline, 'group_posts', {
             groupId,
-            mode: getGroupTimelineMode(groupId),
+            mode: groupMode,
             pageCache,
-            signal: getActiveScreenContext()?.signal,
+            signal,
         });
     } else {
         await loadPostsWithPagination(DOM.timeline, 'timeline', {
             tab,
-            followingMode: tab === 'following' ? getFollowingTimelineMode() : undefined,
+            followingMode,
             pageCache,
-            signal: getActiveScreenContext()?.signal,
+            signal,
         });
     }
 
+    if (version !== timelineLoadVersion || signal?.aborted) return;
+    renderedTimelineKey = renderKey;
     if (!resetScroll) {
         restoreScrollPosition(targetRouteKey);
     }
@@ -260,6 +277,7 @@ export async function switchTimelineTab(
 export async function showMainScreen(showScreenFn) {
     renderHeader();
     showScreenCompat('main-screen', showScreenFn);
+    const returningToTimeline = document.getElementById('main-screen')?.classList.contains('screen-enter-peer-push');
 
     const screenSignal = getActiveScreenContext()?.signal;
 
@@ -349,7 +367,7 @@ export async function showMainScreen(showScreenFn) {
     }
 
     if (!screenSignal?.aborted) {
-        await switchTimelineTab(getCurrentTimelineTab());
+        await switchTimelineTab(getCurrentTimelineTab(), { returningToTimeline });
         showLoading(false);
     }
 }
