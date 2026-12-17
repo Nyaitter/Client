@@ -9,6 +9,9 @@ html[data-ui-style="modern"] {
 
     --nui-glass: var(--pg-bg-color);
     --nui-glass-border: var(--nui-border);
+    --nui-glass-floating-filter: blur(1.12px) saturate(175%);
+    --nui-glass-overlay-filter: blur(6.4px) saturate(150%);
+    --nui-glass-bar-filter: blur(2.4px) saturate(160%);
     --nui-glass-specular: rgb(255 255 255 / 0.55);
     --nui-glass-foot: rgb(0 0 0 / 0.10);
     --nui-rim-top: rgb(255 255 255 / 0.35);
@@ -16,13 +19,14 @@ html[data-ui-style="modern"] {
     --nui-scrim: rgb(15 20 25 / 0.32);
     /* 浮く面（メニュー・ポップオーバー）は、後ろの文字が読めてしまうと
        項目の文字と混ざる。面はほぼ不透明にし、ぼかしで背景を沈める。 */
-    --nui-popover-bg: color-mix(in srgb, var(--nui-surface) 94%, transparent);
+    --nui-popover-bg: var(--nui-surface);
     --nui-popover-filter: blur(14px) saturate(150%);
 }
 
 @supports (color: color-mix(in srgb, white, transparent)) {
     html[data-ui-style="modern"] {
         --nui-glass: color-mix(in srgb, var(--nui-surface) 85%, transparent);
+        --nui-popover-bg: color-mix(in srgb, var(--nui-surface) 94%, transparent);
         --nui-glass-border: color-mix(in srgb, var(--nui-text) 14%, transparent);
     }
 }
@@ -64,8 +68,8 @@ html[data-ui-style="modern"] body {
 html[data-ui-style="modern"] #left-nav,
 html[data-ui-style="modern"] .post-form {
     background: var(--nui-glass);
-    -webkit-backdrop-filter: blur(1.12px) saturate(175%);
-    backdrop-filter: blur(1.12px) saturate(175%);
+    -webkit-backdrop-filter: var(--nui-glass-floating-filter);
+    backdrop-filter: var(--nui-glass-floating-filter);
     border: 0.8px solid var(--nui-glass-border);
     box-shadow:
         inset 0 0.8px 0 var(--nui-rim-top),
@@ -562,8 +566,8 @@ html[data-ui-style="modern"] .modal-overlay > .modern-blur-spread {
     inset: 0;
     z-index: 0;
     pointer-events: none;
-    -webkit-backdrop-filter: blur(6.4px) saturate(150%);
-    backdrop-filter: blur(6.4px) saturate(150%);
+    -webkit-backdrop-filter: var(--nui-glass-overlay-filter);
+    backdrop-filter: var(--nui-glass-overlay-filter);
     transition: clip-path 0.3s cubic-bezier(0.05, 0.7, 0.1, 1);
 }
 
@@ -684,8 +688,8 @@ html[data-ui-style="modern"] #profile-sub-tabs-container,
 html[data-ui-style="modern"] .settings-group-list,
 html[data-ui-style="modern"] .group-ui-page-heading {
     background: var(--nui-glass);
-    -webkit-backdrop-filter: blur(2.4px) saturate(160%);
-    backdrop-filter: blur(2.4px) saturate(160%);
+    -webkit-backdrop-filter: var(--nui-glass-bar-filter);
+    backdrop-filter: var(--nui-glass-bar-filter);
     border-bottom: 0.8px solid var(--nui-glass-border);
 }
 
@@ -693,8 +697,9 @@ html[data-ui-style="modern"] .group-ui-page-heading {
    the name still sits in the card below. Its glass follows the reveal,
    so the banner stays clear until the header has formed. */
 html[data-ui-style="modern"][data-nyaitter-ui="nui"] body[data-active-screen="profile-screen"] #page-header {
-    -webkit-backdrop-filter: blur(calc(var(--profile-header-reveal, 0) * 1.6px)) saturate(calc(100% + var(--profile-header-reveal, 0) * 50%));
-    backdrop-filter: blur(calc(var(--profile-header-reveal, 0) * 1.6px)) saturate(calc(100% + var(--profile-header-reveal, 0) * 50%));
+    --nui-glass-profile-effect: blur(calc(var(--profile-header-reveal, 0) * 1.6px)) saturate(calc(100% + var(--profile-header-reveal, 0) * 50%));
+    -webkit-backdrop-filter: var(--nui-glass-profile-filter, var(--nui-glass-profile-effect));
+    backdrop-filter: var(--nui-glass-profile-filter, var(--nui-glass-profile-effect));
     border-bottom-color: color-mix(in srgb, var(--nui-glass-border) calc(var(--profile-header-reveal, 0) * 100%), transparent);
 }
 
@@ -1236,21 +1241,19 @@ html[data-ui-style="modern"] .post-attach-pill .attachment-button:active {
 @media (prefers-reduced-transparency: reduce) {
     html[data-ui-style="modern"] {
         --nui-glass: var(--nui-surface);
-    }
-
-    html[data-ui-style="modern"] #left-nav,
-    html[data-ui-style="modern"] .post-form,
-    html[data-ui-style="modern"] .nui-modal,
-    html[data-ui-style="modern"] .modal-content,
-    html[data-ui-style="modern"] .timeline-tabs-sticky-container {
-        -webkit-backdrop-filter: none !important;
-        backdrop-filter: none !important;
+        --nui-popover-bg: var(--nui-surface);
+        --nui-popover-filter: none;
+        --nui-glass-floating-filter: none;
+        --nui-glass-overlay-filter: none;
+        --nui-glass-bar-filter: none;
+        --nui-glass-profile-filter: none;
     }
 }
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
     html[data-ui-style="modern"] {
         --nui-glass: var(--nui-surface);
+        --nui-popover-bg: var(--nui-surface);
     }
 }
 
