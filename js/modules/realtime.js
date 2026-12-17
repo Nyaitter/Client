@@ -73,6 +73,7 @@ const toastedNotificationIds = new Set();
 import { t } from './i18n.js';
 
 import { trackRealtimeUsage } from './networkUsage.js';
+import { applyDmUnreadEvent } from './dmUnread.js';
 import {
     getCurrentUser,
     getRealtimeChannel,
@@ -89,7 +90,6 @@ import {
     setRealtimeAuthKey,
     getRealtimeSummaryFreshTimer,
     setRealtimeSummaryFreshTimer,
-    getDmUnreadCounts,
     getActiveDmId,
 } from '../state.js';
 import { showToast, showAppAlert } from '../utils/helpers.js';
@@ -556,47 +556,7 @@ export function handleRealtimeEvent(event) {
         invalidateDmCaches(
             event.dm_id !== undefined && event.dm_id !== null ? event.dm_id : null,
         );
-        let changed = false;
-        if (event.dm_id !== undefined && event.dm_id !== null) {
-            const key = String(event.dm_id);
-            const newCount = String(getActiveDmId() || '') === key
-                ? 0
-                : Number(event.unread_count || 0);
-            const prevCount = getDmUnreadCounts().get(key) || 0;
-            changed = prevCount !== newCount;
-            getDmUnreadCounts().set(key, newCount);
-            const prevTotal = Number(user.unreadDmTotal || 0);
-            user.unreadDmTotal = Math.max(0, prevTotal - prevCount + newCount);
-
-            const listItem = document.querySelector(
-                `.dm-list-item[data-dm-id="${CSS.escape(key)}"]`,
-            );
-            if (listItem) {
-                if (newCount > 0) {
-                    listItem.classList.add('is-unread');
-                } else {
-                    listItem.classList.remove('is-unread');
-                }
-                const avatarWrap = listItem.querySelector('.dm-list-item-avatar-wrap');
-                if (avatarWrap) {
-                    let avatarBadge = avatarWrap.querySelector('.dm-avatar-unread-badge');
-                    if (newCount > 0) {
-                        if (!avatarBadge) {
-                            avatarBadge = document.createElement('span');
-                            avatarBadge.className = 'dm-avatar-unread-badge';
-                            avatarWrap.appendChild(avatarBadge);
-                        }
-                        avatarBadge.textContent = String(newCount);
-                    } else if (avatarBadge) {
-                        avatarBadge.remove();
-                    }
-                }
-            }
-        } else {
-            const nextTotal = Number(event.unread_count || 0);
-            changed = Number(user.unreadDmTotal || 0) !== nextTotal;
-            user.unreadDmTotal = nextTotal;
-        }
+        const changed = applyDmUnreadEvent(event);
         markRealtimeSummaryFresh();
         if (changed) void updateNavAndSidebars();
         return;

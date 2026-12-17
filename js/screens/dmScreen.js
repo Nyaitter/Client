@@ -6,7 +6,6 @@ import { rankAvatarAttributes } from '../modules/rankAvatarIntegration.js';
 import {
     getCurrentUser,
     getAllUsersCache,
-    getDmUnreadCounts,
     setActiveDmId,
     setActiveDmMemberIds,
     getActiveDmMemberIds,
@@ -22,7 +21,6 @@ import {
 import { getScreenDataCache, setScreenDataCache } from '../modules/auxiliaryCaches.js';
 import {
     renderDmMessage,
-    attachDmMessageClamp,
     initializeDmMessageClamps,
     initializeDmMessageGrouping,
     initializeDmMessageTranslations,
@@ -32,15 +30,9 @@ import {
     setDmEditLoadPosts,
     flushDmEdits,
     handleDmButtonClick,
-    handleRemoveDmMember,
-    handleSetHostDmMember,
-    handleAddDmMember,
-    handleLeaveDm,
-    handleDisbandDm,
     handleAcceptDmRequest,
     handleDeclineDmRequest,
     createDmRequestId,
-    getDmRoomAvatarHtml,
     fetchDmRoomPage,
     uploadDmAttachments,
     ensureDmConversationKey,
@@ -51,33 +43,44 @@ import { deleteFilesViaEdgeFunction } from '../modules/uploads.js';
 import { getEmoji } from '../modules/format.js';
 import { attachMarkdownContentEditor, getMarkdownEditorValue, setMarkdownEditorValue, setupMarkdownEditorPreviewButton } from '../modules/editor.js';
 import { updateNavAndSidebars } from '../modules/sidebar.js';
-import { initTabGroup } from '../modules/tabSwipe.js';
+import { describeDmRoom, isDmPending } from '../modules/dmRooms.js';
+import { dmUnreadRevision, recordDmOpen } from '../modules/dmUnread.js';
+import { renderListHeader, showDmList } from './dmList.js';
+import { getDmKeyState, ensureConversationKey, dmE2EEncryptContent } from '../modules/dmCrypto.js';
+import { renderDmKeyCode } from '../modules/dmKeyCode.js';
+import { createDmPager } from '../modules/dmPaging.js';
+import {
+    updateSavedScrollPosition,
+    getSavedScrollTargetY,
+} from '../modules/scroll.js';
+
+import {
+    escapeHTML,
+    getUserDisplayId,
+    getUserIconUrl,
+    showLoading,
+    showAppAlert,
+    scheduleNextFrame,
+} from '../utils/helpers.js';
+
+import { onScreenCleanup, showScreenCompat } from '../screenManager.js';
+import { trackModalOpen, trackModalClose, trackModalForget } from '../modules/modalHistory.js';
+
 import '../iconsExtra.js';
 
-let dmListTabGroupController = null;
-let activeDmReplySetter = null;
+const DM_CONVERSATION_PAGE_SIZE = 30;
 
-// The conversation container is a persistent shell element whose contents
-// are re-rendered per conversation. Bind the reply delegates once and
-// dispatch to the current conversation's setReply, so opening a
-// conversation no longer stacks another anonymous handler pair on the
-// container every time.
-
-// Scroll the conversation to the message a reply points at, loading older
-// history pages until it appears (or history stops growing), then flash it.
-async function jumpToDmMessage(container, messageId) {
+async function jumpToDmMessage(container, messageId, loadMore, isCurrent) {
     const view = container.querySelector('.dm-conversation-view');
     if (!view || !messageId) return;
     const selector = `.dm-message-container[data-message-id="${CSS.escape(String(messageId))}"]`;
     let target = view.querySelector(selector);
     for (let attempt = 0; !target && attempt < 40; attempt += 1) {
-        const loadMore = container._dmLoadMoreHistory;
         if (typeof loadMore !== 'function') break;
-        const before = view.querySelectorAll('.dm-message-container').length;
-        await loadMore();
-        if (!view.isConnected) return;
+        const hasMore = await loadMore();
+        if (!isCurrent() || !view.isConnected) return;
         target = view.querySelector(selector);
-        if (view.querySelectorAll('.dm-message-container').length === before) break;
+        if (!hasMore) break;
     }
     if (!target) return;
     target.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -87,197 +90,47 @@ async function jumpToDmMessage(container, messageId) {
     setTimeout(() => target.classList.remove('dm-message-highlight'), 2000);
 }
 
-function ensureDmConversationDelegates(container) {
-    if (container.dataset.dmReplyDelegatesBound === '1') return;
-    container.dataset.dmReplyDelegatesBound = '1';
+function bindDmReplies(container, setReply, jumpToReply, signal) {
     container.addEventListener('click', (event) => {
         const reference = event.target.closest('.dm-reply-reference');
         if (reference?.dataset.replyTargetId) {
-            void jumpToDmMessage(container, reference.dataset.replyTargetId);
+            void jumpToReply(reference.dataset.replyTargetId);
             return;
         }
         const button = event.target.closest('.reply-dm-msg-btn');
         const message = button?.closest('.dm-message-container.received');
         if (!message?.dataset.messageId) return;
         button.closest('.post-menu')?.classList.remove('is-visible');
-        activeDmReplySetter?.(message);
-    });
+        setReply(message);
+    }, { signal });
     container.addEventListener('dblclick', (event) => {
         if (event.target.closest('button, a, video, audio, .post-menu')) return;
         const message = event.target.closest('.dm-message')?.closest('.dm-message-container.received');
-        if (message?.querySelector('.reply-dm-msg-btn')) activeDmReplySetter?.(message);
-    });
-}
-import { sendNotification } from '../modules/notifications.js';
-import { getDmKeyState, ensureConversationKey, dmE2EEncryptContent, dmE2EDecryptMessage } from '../modules/dmCrypto.js';
-import { renderDmKeyCode } from '../modules/dmKeyCode.js';
-import { createViewportObserver } from '../utils/viewport.js';
-import {
-    getScrollRouteKey,
-    saveScrollPosition,
-    restoreScrollPosition,
-    updateSavedScrollPosition,
-    getSavedScrollTargetY,
-} from '../modules/scroll.js';
-
-function saveElementScrollPosition(element, key) {
-    if (!element || !key) return;
-    const currentY = Math.max(0, Math.floor(Math.abs(element.scrollTop || 0)));
-    updateSavedScrollPosition(`el:${key}`, currentY);
+        if (message?.querySelector('.reply-dm-msg-btn')) setReply(message);
+    }, { signal });
 }
 
-function restoreElementScrollPosition(element, key) {
-    if (!element || !key) return;
-    const targetY = getSavedScrollTargetY(`el:${key}`);
-    if (targetY > 0) {
-        scheduleNextFrame(() => {
-            if (element && element.isConnected) {
-                element.scrollTop = targetY;
-            }
-        });
-    }
-}
-import {
-    escapeHTML,
-    formatPostTimestamp,
-    getUserDisplayId,
-    getUserIconUrl,
-    showLoading,
-    showAppAlert,
-    showAppConfirm,
-    scheduleNextFrame,
-} from '../utils/helpers.js';
+let disposeDmView = null;
 
-import { showScreenCompat } from '../screenManager.js';
-import { trackModalOpen, trackModalClose, trackModalForget } from '../modules/modalHistory.js';
-
-let activeDmListTab = 'inbox';
-
-function getAcceptedDmMemberIds(dm) {
-    let accepted = dm?.accepted ?? dm?.unread?._accepted;
-    if (typeof accepted === 'string') {
-        try {
-            accepted = JSON.parse(accepted);
-        } catch (_) {
-            accepted = null;
-        }
-    }
-    if (!Array.isArray(accepted)) return null;
-    return accepted
-        .map((member) => member && typeof member === 'object'
-            ? (member.id ?? member.user_id ?? member.userId)
-            : member)
-        .map(Number)
-        .filter((id) => Number.isInteger(id) && id >= 0);
-}
-
-function isDmPending(dm) {
-    const currentUserId = getCurrentUser()?.id;
-    if (typeof dm?.is_accepted === 'boolean') return !dm.is_accepted;
-    const accepted = getAcceptedDmMemberIds(dm);
-    if (accepted && currentUserId != null) {
-        return !accepted.includes(Number(currentUserId));
-    }
-    return Boolean(dm?.is_pending);
-}
-
-function formatDmPreviewText(content) {
-    const text = String(content || '').replace(/\s+/g, ' ').trim();
-    if (!text) return t('dm.new_message_received');
-    return text.replace(/@(\d+)/g, (match, id) => {
-        const user = getAllUsersCache().get(Number(id));
-        return user?.name ? `@${user.name}` : match;
-    });
-}
-
-// message.id -> 復号済みプレビュー
-const decryptedPreviewCache = new Map();
-
-function getDmLatestPreview(dm) {
-    const latest = dm?.latest_message;
-    if (!latest) return '';
-    if (latest.e2e) {
-        const decrypted = decryptedPreviewCache.get(String(latest.id));
-        return decrypted ? formatDmPreviewText(decrypted) : t('dm.new_message_received');
-    }
-    return formatDmPreviewText(latest.content);
-}
-
-// 暗号化メッセージのプレビューを復号して一覧へ反映する。
-// 会話鍵は dmCrypto 側でキャッシュされるため、同じ会話で取得を繰り返さない。
-async function fillEncryptedDmPreviews(dms, listItemsWrapper) {
-    const currentUserId = getCurrentUser()?.id;
-    if (currentUserId == null) return;
-    const targets = dms.filter((dm) => (
-        dm?.latest_message?.e2e
-        && typeof dm.latest_message.e2e === 'object'
-        && !decryptedPreviewCache.has(String(dm.latest_message.id))
-    ));
-    await Promise.all(targets.map(async (dm) => {
-        const latest = dm.latest_message;
-        const decrypted = await dmE2EDecryptMessage(dm.id, latest, currentUserId)
-            .catch(() => null);
-        if (decrypted == null) return;
-        if (decryptedPreviewCache.size >= 500) decryptedPreviewCache.clear();
-        decryptedPreviewCache.set(String(latest.id), decrypted);
-        const item = listItemsWrapper.querySelector(
-            `.dm-list-item[data-dm-id="${CSS.escape(String(dm.id))}"] .dm-list-item-preview`,
-        );
-        if (item) item.textContent = formatDmPreviewText(decrypted);
-    }));
-}
-
-function renderDmListItem(dm, unreadCount, currentUserId) {
-    const members = Array.isArray(dm.member) ? dm.member : [];
-    const otherMemberIds = members.filter((id) => Number(id) !== Number(currentUserId));
-    const otherUsers = otherMemberIds.map((id) => getAllUsersCache().get(id)).filter(Boolean);
-
-    let title = dm.title;
-    let subtitle = '';
-
-    if (otherUsers.length === 1) {
-        const otherUser = otherUsers[0];
-        if (!title) title = otherUser.name || t('dm.user_number', { id: otherUser.id });
-        subtitle = getUserDisplayId(otherUser);
-    } else if (otherUsers.length > 1) {
-        if (!title) {
-            title = otherUsers.map((u) => u.name || `#${u.id}`).join(', ');
-        }
-        subtitle = t('dm.members', { count: members.length });
-    } else {
-        if (!title) title = t('dm.only_self');
-        subtitle = t('dm.private_memo');
-    }
-    const avatarHtml = getDmRoomAvatarHtml(dm, otherUsers, getCurrentUser());
-
-    if (isDmPending(dm)) {
-        subtitle = subtitle ? `${subtitle} · ${t('dm.request_suffix')}` : t('dm.request');
-    }
-
-    const dmIdStr = escapeHTML(String(dm.id));
-    const titleEscaped = getEmoji(escapeHTML(title || t('dm.fallback_title')));
-    const latestPreview = getDmLatestPreview(dm);
-    const latestTime = dm?.latest_message?.created_at
-        ? formatPostTimestamp({ created_at: dm.latest_message.created_at })
-        : '';
-
-    return `
-        <article class="dm-list-item nui-list-item ${unreadCount > 0 ? 'is-unread' : ''}" data-nui="list-item" data-action="open-dm" data-dm-id="${dmIdStr}">
-            <div class="dm-list-item-avatar-wrap">
-                ${avatarHtml}
-                ${unreadCount > 0 ? `<span class="dm-avatar-unread-badge">${unreadCount}</span>` : ''}
-            </div>
-            <div class="dm-list-item-main nui-list-copy">
-                <div class="dm-list-item-header">
-                    <span class="dm-list-item-title nui-list-title">${titleEscaped}</span>
-                    ${latestTime ? `<span class="dm-list-item-time nui-list-meta">${escapeHTML(latestTime)}</span>` : ''}
-                </div>
-                ${subtitle ? `<div class="dm-list-item-sub nui-list-meta">${escapeHTML(subtitle)}</div>` : ''}
-                ${latestPreview ? `<div class="dm-list-item-preview nui-list-meta">${escapeHTML(latestPreview)}</div>` : ''}
-            </div>
-            <button type="button" class="dm-manage-btn" title="${t('dm.manage')}" aria-label="${t('dm.manage')}" data-action="open-dm-manage" data-dm-id="${dmIdStr}">${ICONS.more}</button>
-        </article>
-    `;
+function beginDmView() {
+    disposeDmView?.();
+    const userId = getCurrentUser().id;
+    const hash = location.hash;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const isCurrent = () => !signal.aborted && location.hash === hash && getCurrentUser()?.id === userId;
+    const dispose = () => {
+        controller.abort();
+        unregister();
+        setActiveDmId(null);
+        disposeDmView = null;
+    };
+    const unregister = onScreenCleanup(dispose);
+    disposeDmView = dispose;
+    document.addEventListener('current-user-change', () => {
+        if (getCurrentUser()?.id !== userId) dispose();
+    }, { signal });
+    return { signal, isCurrent };
 }
 
 export async function showDmScreen(dmId = null, showScreenFn = null) {
@@ -285,239 +138,63 @@ export async function showDmScreen(dmId = null, showScreenFn = null) {
         window.location.hash = '#';
         return;
     }
+    const route = dmId ? `#dm/${encodeURIComponent(dmId)}` : '#dm';
+    if (location.hash !== route) return;
     showScreenCompat('dm-screen', showScreenFn);
-
+    const scope = beginDmView();
     const contentDiv = DOM.dmContent;
-
     const keyState = await getDmKeyState(getCurrentUser().id);
+    if (!scope.isCurrent()) return;
     if (keyState === 'setup' || keyState === 'unlock' || keyState === 'locked') {
         renderListHeader();
         renderDmKeyCode(contentDiv, {
             mode: keyState,
-            onDone: () => { invalidateDmCaches(); void showDmScreen(dmId, showScreenFn); },
+            onDone: () => {
+                if (!scope.isCurrent()) return;
+                invalidateDmCaches();
+                void showDmScreen(dmId, showScreenFn);
+            },
         });
         showLoading(false);
         return;
     }
-
     if (dmId) {
         renderConversationShell(contentDiv);
-        await showDmConversation(dmId);
-    } else {
-        renderListHeader();
-        renderListShell(contentDiv, activeDmListTab);
-        const tabsContainer = contentDiv.querySelector('.dm-tabs-container');
-        const badgeEl = document.getElementById('dm-request-tab-badge');
-        const listItemsWrapper = document.getElementById('dm-list-items-wrapper');
-
-        try {
-            const dmListCacheKey = getDmCacheKey('list');
-            const DM_LIST_PAGE_SIZE = 50;
-            const unreadCountsMap = getDmUnreadCounts();
-            unreadCountsMap.clear();
-
-            const loadedDms = [];
-            const loadedDmIds = new Set();
-            let nextOffset = 0;
-            let hasMoreDms = false;
-            let loadingDmPage = false;
-            let listObserver = null;
-            let renderedDmIds = new Set();
-
-            const updateRequestBadge = () => {
-                if (!badgeEl) return;
-                const requestCount = loadedDms.filter((d) => isDmPending(d)).length;
-                if (requestCount > 0) {
-                    badgeEl.textContent = String(requestCount);
-                    badgeEl.classList.remove('hidden');
-                } else {
-                    badgeEl.classList.add('hidden');
-                }
-            };
-
-            const applyDmPage = (dmPayload) => {
-                const pageDms = Array.isArray(dmPayload?.dm) ? dmPayload.dm : [];
-                for (const member of dmPayload?.members || []) {
-                    cacheUser(member);
-                }
-                for (const dm of pageDms) {
-                    unreadCountsMap.set(String(dm.id), Number(dm.unread_count || 0));
-                    if (loadedDmIds.has(String(dm.id))) continue;
-                    loadedDmIds.add(String(dm.id));
-                    loadedDms.push(dm);
-                }
-                getCurrentUser().unreadDmTotal = Number(dmPayload?.unread_total || 0);
-                hasMoreDms = pageDms.length >= DM_LIST_PAGE_SIZE;
-                nextOffset += pageDms.length;
-                updateRequestBadge();
-                return pageDms.length;
-            };
-
-            const currentTabDms = () => loadedDms.filter((d) => (
-                activeDmListTab === 'requests' ? isDmPending(d) : !isDmPending(d)
-            ));
-
-            const ensureLoadMoreTrigger = () => {
-                let trigger = listItemsWrapper.querySelector('.dm-list-load-more');
-                if (!hasMoreDms) {
-                    if (trigger) trigger.remove();
-                    if (listObserver) {
-                        listObserver.disconnect();
-                        listObserver = null;
-                    }
-                    return;
-                }
-                if (!trigger) {
-                    trigger = document.createElement('div');
-                    trigger.className = 'dm-list-load-more';
-                    listItemsWrapper.appendChild(trigger);
-                    listObserver = createViewportObserver((entries) => {
-                        if (entries[0].isIntersecting) {
-                            void loadNextDmPage();
-                        }
-                    });
-                    listObserver.observe(trigger);
-                }
-            };
-
-            const appendRenderedDms = () => {
-                const currentUserId = getCurrentUser().id;
-                const freshDms = currentTabDms().filter((dm) => !renderedDmIds.has(String(dm.id)));
-                if (freshDms.length > 0) {
-                    const chunkHtml = freshDms
-                        .map((dm) => {
-                            renderedDmIds.add(String(dm.id));
-                            const unreadCount = unreadCountsMap.get(String(dm.id)) || 0;
-                            return renderDmListItem(dm, unreadCount, currentUserId);
-                        })
-                        .join('');
-                    const trigger = listItemsWrapper.querySelector('.dm-list-load-more');
-                    if (trigger) {
-                        trigger.insertAdjacentHTML('beforebegin', chunkHtml);
-                    } else {
-                        listItemsWrapper.insertAdjacentHTML('beforeend', chunkHtml);
-                    }
-                    void fillEncryptedDmPreviews(freshDms, listItemsWrapper);
-                }
-                ensureLoadMoreTrigger();
-            };
-
-            const loadNextDmPage = async () => {
-                if (loadingDmPage || !hasMoreDms) return;
-                loadingDmPage = true;
-                try {
-                    const data = await globalThis.NyaitterClientInstance.dm.list({
-                        limit: DM_LIST_PAGE_SIZE,
-                        offset: nextOffset,
-                    });
-                    applyDmPage(data || {});
-                    void updateNavAndSidebars();
-                    if (listItemsWrapper.isConnected) {
-                        appendRenderedDms();
-                        if (renderedDmIds.size === 0 && hasMoreDms) {
-                            void loadNextDmPage();
-                        }
-                    }
-                } catch (e) {
-                    console.error('DMリストの追加読み込みに失敗:', e);
-                } finally {
-                    loadingDmPage = false;
-                }
-            };
-
-            // 未確認の間はプレビューが伏せられた一覧が返るため、
-            // 証明済みのときだけキャッシュを使い、保存もする。
-            // 印の無い旧形式のエントリは使わない。
-            const cachedList = keyState === 'ready' ? getScreenDataCache(dmListCacheKey) : null;
-            let firstPayload = cachedList?.proved === true ? cachedList.payload : null;
-            if (!firstPayload) {
-                const data = await globalThis.NyaitterClientInstance.dm.list({
-                    limit: DM_LIST_PAGE_SIZE,
-                    offset: 0,
-                });
-                firstPayload = data || {};
-                if (keyState === 'ready') {
-                    setScreenDataCache(dmListCacheKey, { proved: true, payload: firstPayload });
-                }
-            }
-            applyDmPage(firstPayload);
-            void updateNavAndSidebars();
-
-            const renderListForTab = (tab) => {
-                if (listObserver) {
-                    listObserver.disconnect();
-                    listObserver = null;
-                }
-                activeDmListTab = tab;
-                renderedDmIds = new Set();
-                listItemsWrapper.innerHTML = '';
-                if (currentTabDms().length === 0 && !hasMoreDms) {
-                    listItemsWrapper.innerHTML = tab === 'requests'
-                        ? `
-                            <div class="dm-empty-state nui-empty-text">
-                                <p class="settings-help-text nui-help-text">${t('dm.no_requests')}</p>
-                            </div>
-                        `
-                        : `
-                            <div class="dm-empty-state nui-empty-text">
-                                <p class="settings-help-text nui-help-text">${t('dm.empty')}</p>
-                                <button type="button" class="settings-primary-button dm-empty-create-btn nui-button" data-nui="button" data-action="open-create-dm">${t('dm.new')}</button>
-                            </div>
-                        `;
-                } else {
-                    appendRenderedDms();
-                }
-
-                restoreScrollPosition(getScrollRouteKey('#dm', tab));
-            };
-
-            dmListTabGroupController?.destroy();
-            dmListTabGroupController = initTabGroup({
-                container: tabsContainer,
-                tabSelector: '.dm-tab-button',
-                contentContainer: listItemsWrapper,
-                getTabKey: (btn) => btn.dataset.dmTab,
-                onTabChange: (tab) => {
-                    saveScrollPosition(getScrollRouteKey('#dm', activeDmListTab));
-                    tabsContainer.querySelectorAll('.dm-tab-button').forEach((btn) => {
-                        const isActive = btn.dataset.dmTab === tab;
-                        btn.classList.toggle('active', isActive);
-                        btn.classList.toggle('is-active', isActive);
-                    });
-                    renderListForTab(tab);
-                },
-                onRefresh: async () => {
-                    deleteScreenDataCache(dmListCacheKey);
-                    await showDmScreen();
-                },
-            });
-
-            renderListForTab(activeDmListTab);
-            listItemsWrapper.classList.remove('spinner');
-        } catch (e) {
-            console.error('DMリストの読み込みに失敗:', e);
-            listItemsWrapper.innerHTML =
-                '<p class="error-message">' + t('dm.load_failed') + '</p>';
-            listItemsWrapper.classList.remove('spinner');
-        } finally {
-            showLoading(false);
-        }
+        await showDmConversation(dmId, { scope });
+        return;
     }
+
+    await showDmList(contentDiv, keyState, scope, () => showDmScreen());
+    if (scope.isCurrent()) showLoading(false);
 }
 
-export async function showDmConversation(dmId, { unreadBefore = null, refreshAttempt = 0 } = {}) {
+export async function showDmConversation(dmId, { unreadBefore = null, refreshAttempt = 0, scope = null } = {}) {
     const container = document.getElementById('dm-conversation-container');
-    if (!container) return;
+    if (!container || !getCurrentUser() || location.hash !== `#dm/${encodeURIComponent(dmId)}`) return;
+    const { signal, isCurrent: isActive } = scope || beginDmView();
     const dmConversationCacheKey = getDmCacheKey('conversation', String(dmId));
     const editLoad = beginDmEditLoad(dmId, {
         useCached: Boolean(getScreenDataCache(dmConversationCacheKey)),
     });
+    const isCurrent = () => isActive() && isCurrentDmEditLoad(editLoad);
     container.innerHTML = '<div class="spinner"></div>';
 
     let dmSelectedFiles = [];
     let carriedUnreadBefore = unreadBefore;
     let refreshPromise = null;
 
+    const renderFailure = (message, retry = true) => {
+        setActiveDmId(null);
+        DOM.pageHeaderMain.innerHTML = `<div class="header-with-back-button"><h2 id="page-title">${t('common.error')}</h2></div>`;
+        container.innerHTML = `
+            <div class="error-message dm-load-error" role="alert">
+                ${t(message)}
+                ${retry ? `<button type="button" class="dm-load-more-btn dm-refresh-retry-btn">${t('common.retry')}</button>` : ''}
+            </div>`;
+        container.querySelector('.dm-refresh-retry-btn')?.addEventListener('click', () => {
+            if (isCurrent()) void showDmConversation(dmId, { unreadBefore: carriedUnreadBefore });
+        }, { once: true, signal });
+    };
     const reloadConversation = () => {
         if (refreshPromise) return refreshPromise;
         deleteScreenDataCache(dmConversationCacheKey);
@@ -528,21 +205,12 @@ export async function showDmConversation(dmId, { unreadBefore = null, refreshAtt
             });
             return refreshPromise;
         }
-        if (isCurrentDmEditLoad(editLoad)) {
-            container.innerHTML = `
-                <div class="error-message" role="alert" style="margin:2rem;">
-                    ${t('dm.refresh_failed')}
-                    <button type="button" class="dm-refresh-retry-btn">${t('common.retry')}</button>
-                </div>`;
-            container.querySelector('.dm-refresh-retry-btn')?.addEventListener('click', () => {
-                void showDmConversation(dmId, { unreadBefore: carriedUnreadBefore });
-            }, { once: true });
-        }
+        if (isCurrent()) renderFailure('dm.refresh_failed');
         return Promise.resolve();
     };
     editLoad.onStale = () => {
         queueMicrotask(() => {
-            if (isCurrentDmEditLoad(editLoad) && editLoad.awaitingFresh) void reloadConversation();
+            if (isCurrent() && editLoad.awaitingFresh) void reloadConversation();
         });
     };
 
@@ -553,114 +221,64 @@ export async function showDmConversation(dmId, { unreadBefore = null, refreshAtt
         const applyPendingEdits = async (load) => {
             const applied = await flushDmEdits(load, {
                 discardIfStale: true,
-                isRenderActive: () => isCurrentDmEditLoad(load),
+                isRenderActive: isCurrent,
             });
-            if (!isCurrentDmEditLoad(load)) return null;
+            if (!isCurrent()) return null;
             if (!applied && load.awaitingFresh) {
                 await reloadConversation();
                 return null;
             }
             await flushRealtimeDmMessages(dm.id);
-            if (!isCurrentDmEditLoad(load)) return null;
+            if (!isCurrent()) return null;
             if (!applied && load.awaitingFresh) {
                 await reloadConversation();
                 return null;
             }
             return true;
         };
-        let error = null;
         const usedCachedPayload = Boolean(dmPayload);
-        let cachedUnreadBefore = carriedUnreadBefore ?? 0;
-        let readSucceeded = !usedCachedPayload;
-
+        const startedAt = dmUnreadRevision();
         if (!dmPayload) {
-            const result = await fetchDmRoomPage(dmId, { limit: 30, markRead: true }).then(
-                (data) => ({ data, error: null }),
-                (e) => ({ data: null, error: e }),
-            );
-            dmPayload = result.data || {};
-            error = result.error;
-            // 再取得待ちの初回レスポンスを、古い内容のままキャッシュへ戻さない。
-            if (!error && !editLoad.awaitingFresh && !editLoad.refreshing) {
-                setScreenDataCache(dmConversationCacheKey, dmPayload);
+            try {
+                dmPayload = await fetchDmRoomPage(dmId, { limit: DM_CONVERSATION_PAGE_SIZE, markRead: true });
+            } catch (error) {
+                if (!isCurrent()) return;
+                if (error?.status === 403 || error?.status === 404) {
+                    renderFailure('dm.not_found', false);
+                    return;
+                }
+                if (editLoad.awaitingFresh || editLoad.refreshing) {
+                    await reloadConversation();
+                    return;
+                }
+                throw error;
             }
-        } else {
-            const key = String(dmId);
-            cachedUnreadBefore = Number(getDmUnreadCounts().get(key) || carriedUnreadBefore || 0);
-            // 再取得前のキャッシュは編集を破棄している可能性があるため既読扱いにしない。
-            const keepUnread = editLoad.refreshing;
-            if (cachedUnreadBefore > 0 && !keepUnread) {
-                getDmUnreadCounts().set(key, 0);
-                getCurrentUser().unreadDmTotal = Math.max(
-                    0,
-                    Number(getCurrentUser().unreadDmTotal || 0) - cachedUnreadBefore,
-                );
-                deleteScreenDataCache(getDmCacheKey('list'));
-                void updateNavAndSidebars();
-            }
-            if (cachedUnreadBefore > 0) {
-                // /read の完了を待たずにバックグラウンドで非同期送信
-                void globalThis.NyaitterClientInstance.dm.markAsRead(dmId).catch((readErr) => {
-                    console.warn('DM既読化バックグラウンド送信失敗:', readErr);
-                });
-            }
+        }
+        if (!isCurrent()) return;
+        if (!Array.isArray(dmPayload?.dm)) throw new Error('Invalid DM response');
+        const dm = dmPayload.dm[0];
+        if (!dm || String(dm.id) !== String(dmId) || !dm.member?.includes(getCurrentUser().id)) {
+            renderFailure('dm.not_found', false);
+            return;
         }
 
-        if (!isCurrentDmEditLoad(editLoad)) return;
-        const dm = Array.isArray(dmPayload?.dm) ? dmPayload.dm[0] : null;
-        // 再取得ではキャッシュ経由の既読処理が無いため、前回の未読数を引き継ぐ。
-        carriedUnreadBefore = cachedUnreadBefore;
-        for (const member of dmPayload?.members || []) {
-            cacheUser(member);
-        }
-        const memberList = Array.isArray(dm?.member) ? dm.member.map(Number) : [];
+        const isPending = isDmPending(dm);
+        carriedUnreadBefore = recordDmOpen(dm, {
+            fromCache: usedCachedPayload, refreshing: editLoad.refreshing, unreadBefore: carriedUnreadBefore,
+            pending: isPending, startedAt, isCurrent,
+        });
+        for (const member of dmPayload.members || []) cacheUser(member);
+        const memberList = dm.member.map(Number);
         setActiveDmMemberIds(memberList);
-        if (dm) void ensureConversationKey(dm.id, memberList).catch(() => {});
-        if (!usedCachedPayload) {
-            getCurrentUser().unreadDmTotal = Number(dmPayload?.unread_total || 0);
-        }
-        if (dm) {
-            if (!editLoad.refreshing) getDmUnreadCounts().set(String(dm.id), 0);
-            deleteScreenDataCache(getDmCacheKey('list'));
-            if (!error) void updateNavAndSidebars();
-        }
-        if (error && (editLoad.awaitingFresh || editLoad.refreshing)) {
-            await reloadConversation();
-            return;
-        }
-        if (error || !dm || !dm.member.includes(getCurrentUser().id)) {
-            DOM.pageHeaderMain.innerHTML = `
-                <div class="header-with-back-button">
-                    <h2 id="page-title">${t('common.error')}</h2>
-                </div>`;
-            container.innerHTML =
-                '<p class="error-message" style="margin:2rem;">' + t('dm.not_found') + '</p>';
-            showLoading(false);
-            return;
-        }
+        void ensureConversationKey(dm.id, memberList).catch(() => {});
 
-        // 会話ヘッダーのタイトルとサブタイトル生成
-        const otherMemberIds = memberList.filter((id) => id !== Number(getCurrentUser().id));
-        const otherUsers = otherMemberIds.map((id) => getAllUsersCache().get(id)).filter(Boolean);
-        let headerTitle = dm.title;
-        let headerSubtitle = '';
-        if (otherUsers.length === 1) {
-            if (!headerTitle) headerTitle = otherUsers[0].name || t('dm.user_number', { id: otherUsers[0].id });
-            headerSubtitle = getUserDisplayId(otherUsers[0]);
-        } else if (otherUsers.length > 1) {
-            if (!headerTitle) headerTitle = otherUsers.map((u) => u.name || `#${u.id}`).join(', ');
-            headerSubtitle = t('dm.members', { count: memberList.length });
-        } else {
-            if (!headerTitle) headerTitle = t('dm.only_self');
-            headerSubtitle = t('dm.private_memo');
-        }
-
+        const { title: headerTitle, subtitle: headerSubtitle } = describeDmRoom(dm);
         let dmCallActive = false;
         try {
             const callInfo = await globalThis.NyaitterClientInstance.calls.getDmCall(dmId);
             dmCallActive = Boolean(callInfo?.active);
         } catch (_) {}
-        if (!isCurrentDmEditLoad(editLoad)) return;
+        if (!isCurrent()) return;
         const callButtonLabel = dmCallActive ? t('dm.join_call') : t('dm.start_call');
         const dmCallBarHtml = dmCallActive ? `
                 <div class="dm-call-active-bar">
@@ -680,18 +298,14 @@ export async function showDmConversation(dmId, { unreadBefore = null, refreshAtt
         `;
 
         setActiveDmId(String(dm.id));
-        let posts = dm.post || [];
-        posts = filterBlockedPosts(posts);
-        setDmEditLoadPosts(editLoad, posts, {
-            fromCache: usedCachedPayload,
-            mergeErrors: Boolean(error),
-        });
+        const posts = filterBlockedPosts(dm.post || []);
+        setDmEditLoadPosts(editLoad, posts, { fromCache: usedCachedPayload });
         // 再取得は同じ表示を継続できるよう、読み込み用の変数ではなく記録した状態で判定する。
         if (editLoad.awaitingFresh || editLoad.refreshing) {
             await reloadConversation();
             return;
         }
-        if (!error && !usedCachedPayload) setScreenDataCache(dmConversationCacheKey, dmPayload);
+        if (!usedCachedPayload) setScreenDataCache(dmConversationCacheKey, dmPayload);
         const allUserIdsInDm = new Set(dm.member);
 
         posts.forEach((msg) => {
@@ -713,22 +327,27 @@ export async function showDmConversation(dmId, { unreadBefore = null, refreshAtt
             } catch (_) {
                 users = null;
             }
-            if (users) cacheUsers(users);
+            if (users && isCurrent()) cacheUsers(users);
         }
-        if (!isCurrentDmEditLoad(editLoad)) return;
-
-        const DM_CONVERSATION_PAGE_SIZE = 30;
-        const initialSlice = posts;
-        let loadedCount = initialSlice.length;
-        let hasMoreHistory = Boolean(dm.has_more_messages);
+        if (!isCurrent()) return;
 
         const messagesHTMLArray = await Promise.all(
-            initialSlice.slice().reverse().map((msg) => renderDmMessage(msg, dm.id, posts)),
+            posts.slice().reverse().map((msg) => renderDmMessage(msg, dm.id, posts)),
         );
         const messagesHTML = messagesHTMLArray.join('');
-        if (!isCurrentDmEditLoad(editLoad)) return;
+        if (!isCurrent()) return;
 
-        const isPending = isDmPending(dm);
+        let loadHistory = null;
+        const jumpToReply = (id) => jumpToDmMessage(container, id, loadHistory, isCurrent);
+        const initializeTimeline = async () => {
+            // 初回の寸法計測より先に連投をまとめ、復元後に高さが変わらないようにする。
+            initializeDmMessageGrouping(container);
+            void updateNavAndSidebars();
+            if (await applyPendingEdits(editLoad) === null) return false;
+            initializeDmMessageClamps(container);
+            initializeDmMessageTranslations(container, posts);
+            return true;
+        };
 
         if (isPending) {
             container.innerHTML = `
@@ -746,11 +365,7 @@ export async function showDmConversation(dmId, { unreadBefore = null, refreshAtt
                 </div>
             `;
 
-            void updateNavAndSidebars();
-            if (await applyPendingEdits(editLoad) === null) return;
-            initializeDmMessageClamps(container);
-            initializeDmMessageGrouping(container);
-            initializeDmMessageTranslations(container, posts);
+            if (!(await initializeTimeline())) return;
 
             document.getElementById('dm-accept-request-btn')?.addEventListener('click', async () => {
                 await handleAcceptDmRequest(dm.id, async () => {
@@ -801,11 +416,7 @@ export async function showDmConversation(dmId, { unreadBefore = null, refreshAtt
                 </div>
             `;
 
-            void updateNavAndSidebars();
-            if (await applyPendingEdits(editLoad) === null) return;
-            initializeDmMessageClamps(container);
-            initializeDmMessageGrouping(container);
-            initializeDmMessageTranslations(container, posts);
+            if (!(await initializeTimeline())) return;
 
             let messageInput = document.getElementById('dm-message-input');
             messageInput = attachMarkdownContentEditor(messageInput) || messageInput;
@@ -832,10 +443,9 @@ export async function showDmConversation(dmId, { unreadBefore = null, refreshAtt
             replyMode.addEventListener('click', (event) => {
                 if (event.target.closest('.dm-reply-cancel')) return;
                 const targetId = replyMode.dataset.replyTargetId;
-                if (targetId) void jumpToDmMessage(container, targetId);
+                if (targetId) void jumpToReply(targetId);
             });
-            activeDmReplySetter = setReply;
-            ensureDmConversationDelegates(container);
+            bindDmReplies(container, setReply, jumpToReply, signal);
 
             document.getElementById('dm-attachment-btn')?.addEventListener('click', () => {
                 fileInput?.click();
@@ -938,130 +548,74 @@ export async function showDmConversation(dmId, { unreadBefore = null, refreshAtt
 
         const conversationView = container.querySelector('.dm-conversation-view');
         if (conversationView) {
-            container._dmLoadMoreHistory = null;
-            // 過去メッセージのページネーションローダー
-            if (hasMoreHistory) {
-                const loadMoreContainer = document.createElement('div');
-                loadMoreContainer.className = 'dm-load-more-container';
-                const loadMoreBtn = document.createElement('button');
-                loadMoreBtn.type = 'button';
-                loadMoreBtn.className = 'dm-load-more-btn';
-                loadMoreBtn.textContent = t('dm.load_older');
-                loadMoreContainer.appendChild(loadMoreBtn);
-                conversationView.appendChild(loadMoreContainer);
-
-                let isLoadingMoreHistory = false;
-                const loadMoreHistory = async () => {
-                    if (isLoadingMoreHistory || !hasMoreHistory) return;
-                    isLoadingMoreHistory = true;
-            loadMoreBtn.textContent = t('common.loading');
-
+            // カーソルは表示件数ではなく、サーバーが返したページの先頭を使う。
+            let before = dm.post?.[0]?.id;
+            if (!isPending && dm.has_more_messages && before != null) {
+                const messageIds = new Set(posts.map((msg) => String(msg.id)));
+                const cursors = new Set();
+                const load = async (marker) => {
+                    let data;
                     try {
-                        const oldestLoaded = posts[0];
-                        if (!oldestLoaded) {
-                            hasMoreHistory = false;
-                            loadMoreContainer.remove();
-                            return;
+                        data = await fetchDmRoomPage(dmId, { limit: DM_CONVERSATION_PAGE_SIZE, before });
+                    } catch (error) {
+                        if (isCurrent() && editLoad.awaitingFresh) {
+                            await reloadConversation();
+                            return 'done';
                         }
-                        const olderPayload = await fetchDmRoomPage(dmId, {
-                            limit: DM_CONVERSATION_PAGE_SIZE,
-                            before: oldestLoaded.id,
-                        });
-                        if (!isCurrentDmEditLoad(editLoad) || !loadMoreContainer.isConnected) return;
-                        const olderDm = Array.isArray(olderPayload?.dm) ? olderPayload.dm[0] : null;
-                        const nextSlice = filterBlockedPosts(Array.isArray(olderDm?.post) ? olderDm.post : []);
-                        for (const member of olderPayload?.members || []) {
-                            cacheUser(member);
-                        }
-                        hasMoreHistory = Boolean(olderDm?.has_more_messages);
-                        if (nextSlice.length > 0) {
-                            posts.unshift(...nextSlice);
-                            const nextHtmlArray = await Promise.all(
-                                nextSlice.slice().reverse().map((msg) => renderDmMessage(msg, dm.id, posts)),
-                            );
-                            if (!isCurrentDmEditLoad(editLoad) || !loadMoreContainer.isConnected) return;
-                            loadMoreContainer.insertAdjacentHTML('beforebegin', nextHtmlArray.join(''));
-                            if (await applyPendingEdits(editLoad) === null) return;
-                            if (editLoad.awaitingFresh) {
-                                // 追加ぶんに古い内容が含まれるため、取得し直して表示する。
-                                invalidateDmCaches(dmId);
-                                await reloadConversation();
-                                return;
-                            }
-                            loadedCount += nextSlice.length;
-                            initializeDmMessageClamps(conversationView);
-                            initializeDmMessageGrouping(conversationView);
-                            initializeDmMessageTranslations(conversationView, posts);
-                        }
-                        if (!hasMoreHistory || nextSlice.length === 0) {
-                            hasMoreHistory = false;
-                            loadMoreContainer.remove();
-                        } else {
-                            loadMoreBtn.textContent = t('dm.load_older');
-                        }
-                    } catch (err) {
-                        if (!isCurrentDmEditLoad(editLoad)) return;
+                        throw error;
+                    }
+                    if (!isCurrent()) return 'done';
+                    const older = data?.dm?.[0];
+                    if (!older || String(older.id) !== String(dm.id) || !Array.isArray(older.post)) {
+                        throw new Error('Invalid DM history');
+                    }
+                    if (isDmPending(older)) return 'done';
+                    for (const member of data.members || []) cacheUser(member);
+                    const slice = filterBlockedPosts(older.post).filter((msg) => !messageIds.has(String(msg.id)));
+                    if (slice.length) {
+                        const visible = [...slice, ...posts];
+                        const html = await Promise.all(slice.slice().reverse().map((msg) => renderDmMessage(msg, dm.id, visible)));
+                        if (!isCurrent()) return 'done';
+                        marker.insertAdjacentHTML('beforebegin', html.join(''));
+                        initializeDmMessageGrouping(conversationView);
+                        posts.unshift(...slice);
+                        for (const msg of slice) messageIds.add(String(msg.id));
+                        if (await applyPendingEdits(editLoad) === null) return 'done';
                         if (editLoad.awaitingFresh) {
                             invalidateDmCaches(dmId);
                             await reloadConversation();
-                            return;
+                            return 'done';
                         }
-                        console.error('過去メッセージの読み込みエラー:', err);
-                        loadMoreBtn.textContent = t('dmscreen.load_failed_retry');
-                    } finally {
-                        isLoadingMoreHistory = false;
+                        initializeDmMessageClamps(conversationView);
+                        initializeDmMessageTranslations(conversationView, posts);
                     }
+                    cursors.add(String(before));
+                    before = older.post[0]?.id;
+                    return older.has_more_messages && before != null && !cursors.has(String(before)) ? 'ready' : 'done';
                 };
-
-                loadMoreBtn.addEventListener('click', () => void loadMoreHistory());
-                container._dmLoadMoreHistory = loadMoreHistory;
-
-                container._dmHistoryObserver?.disconnect();
-                const historyObserver = createViewportObserver((entries) => {
-                    if (entries[0].isIntersecting) {
-                        void loadMoreHistory();
-                    }
-                });
-                historyObserver.observe(loadMoreContainer);
-                container._dmHistoryObserver = historyObserver;
+                const pager = createDmPager(conversationView, { signal, isCurrent, label: t('dm.load_older'), load });
+                loadHistory = pager.next;
             }
 
-            // スクロール位置の保存と復元
+            // column-reverse の下端は0、上に遡ると負になる。
+            const scrollKey = getDmCacheKey('scroll', dm.id);
+            const savedY = getSavedScrollTargetY(scrollKey);
+            if (savedY > 0) scheduleNextFrame(() => {
+                if (isCurrent()) conversationView.scrollTop = -savedY;
+            });
             conversationView.addEventListener('scroll', () => {
-                saveElementScrollPosition(conversationView, `dm_${dm.id}`);
-            }, { passive: true });
-
-            const savedY = getSavedScrollTargetY(`el:dm_${dm.id}`);
-            if (savedY > 0) {
-                restoreElementScrollPosition(conversationView, `dm_${dm.id}`);
-            } else {
-                scheduleNextFrame(() => {
-                    if (conversationView && conversationView.isConnected) {
-                        conversationView.scrollTop = conversationView.scrollHeight;
-                    }
-                });
-            }
+                updateSavedScrollPosition(scrollKey, Math.max(0, -conversationView.scrollTop));
+            }, { passive: true, signal });
         }
 
         setLastRenderedMessageId(posts.length > 0 ? posts[posts.length - 1].id : null);
     } catch (e) {
-        if (!isCurrentDmEditLoad(editLoad)) return;
+        if (!isCurrent()) return;
         console.error('DM会話の読み込みに失敗:', e);
-        if (editLoad.awaitingFresh || editLoad.refreshing) {
-            deleteScreenDataCache(getDmCacheKey('conversation', String(dmId)));
-            container.innerHTML = `
-                <div class="error-message" role="alert" style="margin:2rem;">
-                    ${t('dm.refresh_failed')}
-                    <button type="button" class="dm-refresh-retry-btn">${t('common.retry')}</button>
-                </div>`;
-            container.querySelector('.dm-refresh-retry-btn')?.addEventListener('click', () => {
-                void showDmConversation(dmId, { unreadBefore: carriedUnreadBefore });
-            }, { once: true });
-            return;
-        }
-        container.innerHTML = `<p class="error-message">${t('dmscreen.messages_load_failed')}</p>`;
+        deleteScreenDataCache(dmConversationCacheKey);
+        renderFailure(editLoad.awaitingFresh || editLoad.refreshing ? 'dm.refresh_failed' : 'dmscreen.messages_load_failed');
     } finally {
-        if (isCurrentDmEditLoad(editLoad)) showLoading(false);
+        if (isCurrent()) showLoading(false);
     }
 }
 
@@ -1262,31 +816,6 @@ export function openCreateDmModal() {
     });
 }
 
-export function renderListHeader() {
-    DOM.pageHeaderMain.innerHTML = `
-        <div class="header-with-action-button">
-            <h2 id="page-title">${t('nav.dm')}</h2>
-            <button type="button" class="header-action-btn nui-button-secondary" data-nui="button-secondary" data-action="open-create-dm">${t('dm.new_short')}</button>
-        </div>`;
-}
-
 export function renderConversationShell(content) {
     if (content) content.innerHTML = '<div id="dm-conversation-container"></div>';
-}
-
-export function renderListShell(content, activeTab) {
-    if (!content) return;
-    content.innerHTML = `
-        <div class="dm-tabs-container nui-tabs" data-nui="tabs">
-            <button type="button" class="dm-tab-button nui-tab ${activeTab === 'inbox' ? 'active is-active' : ''}" data-dm-tab="inbox">
-                <span>${t('nav.dm')}</span>
-            </button>
-            <button type="button" class="dm-tab-button nui-tab ${activeTab === 'requests' ? 'active is-active' : ''}" data-dm-tab="requests">
-                <span>${t('dm.tab_requests')}</span>
-                <span class="dm-tab-badge hidden" id="dm-request-tab-badge">0</span>
-            </button>
-        </div>
-        <div id="dm-list-container" class="dm-list-container">
-            <div id="dm-list-items-wrapper" class="dm-list-items-wrapper nui-list nui-list--flush spinner" data-nui="list" aria-label="${t('common.loading')}"></div>
-        </div>`;
 }

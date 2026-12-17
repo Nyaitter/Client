@@ -559,12 +559,6 @@ function handleGlobalClick(e) {
         return;
     }
 
-    if (action === 'open-dm') {
-        const dmId = String(actionTarget.dataset.dmId || '').trim();
-        if (dmId && dmId.length <= 128) window.location.hash = `#dm/${encodeURIComponent(dmId)}`;
-        return;
-    }
-
     if (action === 'join-dm-call') {
         e.preventDefault();
         void openCall('dm', actionTarget.dataset.dmId).catch(error => showAppAlert(error.message));
