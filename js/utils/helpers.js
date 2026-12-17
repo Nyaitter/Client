@@ -1,5 +1,6 @@
 import { t, getLanguage } from '../modules/i18n.js';
 import { DOM } from '../dom.js';
+import { showConnectionErrorOverlay } from '../appShell.js';
 import { getCurrentUser, setServerClientLimits } from '../state.js';
 
 // ルート直下絶対パス (/emoji/neko.svg) ではなく、このモジュール (js/utils/) からの
@@ -64,7 +65,7 @@ export async function loadServerClientLimits() {
         if (error || !data?.client_limits) {
             globalThis.__nyaitterStatusPromise = null;
             DOM.loadingOverlay?.classList.add('hidden');
-            DOM.connectionErrorOverlay?.classList.remove('hidden');
+            showConnectionErrorOverlay();
             return false;
         }
         globalThis.NyaitterServerStatus = data;
@@ -82,7 +83,7 @@ export async function loadServerClientLimits() {
         globalThis.__nyaitterStatusPromise = null;
         console.error('[startup] status request failed:', err);
         DOM.loadingOverlay?.classList.add('hidden');
-        DOM.connectionErrorOverlay?.classList.remove('hidden');
+        showConnectionErrorOverlay();
         return false;
     }
 }

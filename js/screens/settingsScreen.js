@@ -36,6 +36,7 @@ import {
     getUiStyle,
     applyUiStyle,
 } from '../modules/theme.js';
+import { centerOf, circularViewTransition } from '../modules/viewTransition.js';
 import {
     togglePushSubscription,
     loadPushSettingsState,
@@ -393,6 +394,8 @@ export async function saveSettings(form, context = getActiveScreenContext()) {
         updateAccountData(updatedUser);
         applyInterfaceTheme(updatedUser.settings?.theme || 'light');
         applyColorTheme(updatedUser.settings || {});
+        // 表示スタイルはアカウントの設定。保存した値で描き直す。
+        applyUiStyle(updatedUser.settings?.ui_style);
         applyDataSaverRealtimePreference();
         applyDataSaverButtonState();
         refreshMarkdownContentEditors();
@@ -919,7 +922,9 @@ export async function showSettingsScreen(
         getCurrentUser().settings?.content_editor === 'textarea' ? 'textarea' : 'nyaitter';
     document.getElementById('setting-theme').value =
         getCurrentUser().settings?.theme || 'light';
-    document.getElementById('setting-ui-style').value = getUiStyle();
+    document.getElementById('setting-ui-style').value = getUiStyle(
+        getCurrentUser().settings?.ui_style,
+    );
     const languageSelect = document.getElementById('setting-language');
     if (languageSelect) {
         languageSelect.replaceChildren(
@@ -977,7 +982,10 @@ export async function showSettingsScreen(
             }
         });
     });
-    colorThemeSelect.addEventListener('change', updateColorThemeSettingsUi);
+    colorThemeSelect.addEventListener('change', () => {
+        // カラーテーマの切替は、選んだ場所を中心に円が広がって変わる。
+        circularViewTransition(centerOf(colorThemeSelect), updateColorThemeSettingsUi);
+    });
     updateColorThemeSettingsUi();
 
     const verificationApplicationButton = document.getElementById('open-verification-application-btn');
@@ -3042,10 +3050,7 @@ export async function showSettingsScreen(
                 return;
             }
             if (control.id === 'setting-theme') applyInterfaceTheme(control.value);
-            if (control.id === 'setting-ui-style') {
-                applyUiStyle(control.value);
-                return;
-            }
+            if (control.id === 'setting-ui-style') applyUiStyle(control.value);
             if (control.id === 'setting-data-saver') applyDataSaverButtonState(control.checked);
             if (control.id === 'setting-show-ranks') {
                 document.dispatchEvent(new CustomEvent('rank-display-preference-change', {

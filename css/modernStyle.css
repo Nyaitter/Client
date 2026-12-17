@@ -9,6 +9,8 @@ html[data-ui-style="modern"] {
 
     --nui-glass: transparent;
     --nui-glass-border: color-mix(in srgb, var(--nui-text) 14%, transparent);
+    --nui-glass-specular: rgb(255 255 255 / 0.55);
+    --nui-glass-foot: rgb(0 0 0 / 0.10);
     --nui-rim-top: rgb(255 255 255 / 0.35);
     --nui-rim-bottom: rgb(0 0 0 / 0.06);
     --nui-scrim: rgb(15 20 25 / 0.32);
@@ -20,6 +22,15 @@ html[data-ui-style="modern"][data-theme="dark"] {
     --nui-rim-top: rgb(255 255 255 / 0.14);
     --nui-rim-bottom: rgb(0 0 0 / 0.35);
     --nui-scrim: rgb(0 0 0 / 0.6);
+}
+
+/* 起動中の幕は、Modern では不透明にする。ガラスの面は背景が透ける
+   作りなので、半透明の幕のままだと、その下のドックやモーダルが
+   起動中にちらりと見えてしまう。 */
+html[data-ui-style="modern"] #loading-overlay {
+    background: var(--nui-bg);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
 }
 
 /* Canvas: the theme background, flat. */
@@ -38,8 +49,8 @@ html[data-ui-style="modern"] #left-nav,
 html[data-ui-style="modern"] .post-form,
 html[data-ui-style="modern"] .mobile-sidebar-menu {
     background: var(--nui-glass);
-    -webkit-backdrop-filter: blur(8px) saturate(140%);
-    backdrop-filter: blur(8px) saturate(140%);
+    -webkit-backdrop-filter: blur(1.4px) saturate(175%);
+    backdrop-filter: blur(1.4px) saturate(175%);
     border: 1px solid var(--nui-glass-border);
     box-shadow:
         inset 0 1px 0 var(--nui-rim-top),
@@ -51,11 +62,22 @@ html[data-ui-style="modern"] .nui-modal,
 html[data-ui-style="modern"] .modal-content {
     background: var(--nui-surface);
     border: 1px solid var(--nui-glass-border);
-    box-shadow: var(--nui-shadow-md);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow:
+        inset 0 1px 0 var(--nui-rim-top),
+        inset 0 -1px 0 var(--nui-rim-bottom),
+        var(--nui-shadow-md);
 }
 
 html[data-ui-style="modern"] #left-nav {
     border-radius: var(--nui-radius-lg);
+    /* 屈折の強さは 0〜100。100 で、縁の帯の縁まで像が折り返さない
+       （二重に写らない）上限いっぱいまで背景を引き寄せる。
+       帯の幅は角丸の半径の6割（上限16px）で、内側の平坦部は変位0のまま。 */
+    --modern-glass-scale: 100;
+    /* 画面の押し出し中もドックの層を保ち、描画が落ちないようにする。 */
+    will-change: transform;
 }
 
 /* The pill is glass, not a solid fill. The Active item takes the
@@ -135,7 +157,10 @@ html[data-ui-style="modern"] .screen.screen-enter-peer {
    同じ向きに同じ速さで流れる。フェードや拡大は付けない。 */
 html[data-ui-style="modern"] body.modern-peer-scrolling #content-area {
     position: relative;
-    overflow: clip;
+    /* はみ出しは横だけ切る。overflow: clip を両軸に掛けると、中の
+       追従するタブの帯が画面に貼り付かなくなり、遷移中に沈む。 */
+    overflow-x: clip;
+    overflow-y: visible;
 }
 
 html[data-ui-style="modern"] .screen.screen-enter-peer-push {
@@ -198,6 +223,29 @@ html[data-ui-style="modern"] .screen.screen-leaving-v {
     to { transform: translateY(var(--modern-peer-exit, -100%)); }
 }
 
+/* 詳細から戻るときは、詳細の画面が元のポストの枠へ縮む。出る画面は
+   入る画面の上に重ね、縮むあいだは画面の外へはみ出さない。 */
+html[data-ui-style="modern"] body.modern-zoom-leaving #content-area {
+    position: relative;
+    overflow: clip;
+}
+
+html[data-ui-style="modern"] .screen.screen-leaving-zoom {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 1;
+    background-color: var(--nui-bg);
+    animation: modern-screen-zoom-leave 0.3s cubic-bezier(0.05, 0.7, 0.1, 1) both;
+    will-change: transform, opacity;
+}
+
+@keyframes modern-screen-zoom-leave {
+    from { opacity: 1; transform: scale(1); }
+    to { opacity: 0; transform: scale(var(--modern-zoom-scale, 0.9)); }
+}
+
 html[data-ui-style="modern"] .screen.screen-enter-zoom {
     animation: modern-screen-zoom 0.3s cubic-bezier(0.05, 0.7, 0.1, 1) both;
     will-change: transform, opacity;
@@ -253,38 +301,101 @@ html[data-ui-style="modern"] .tab-swipe-right {
     to { transform: none; }
 }
 
-/* Timeline tabs push like screens: the old list slides out while the
-   new list slides in. The old list is a copy JS puts over the same
-   place, so both layers stay visible through the move. */
-html[data-ui-style="modern"] .modern-tab-leaving-layer {
-    position: absolute;
-    z-index: 0;
-    overflow: clip;
-    pointer-events: none;
+/* タブの切替は、旧一覧と新一覧を横に並べた一枚の面を滑らせる。
+   二層に重ねて押し出すと、移動先が別々に滑り込むスライドに見える。 */
+html[data-ui-style="modern"] .modern-tab-scroll-strip {
+    position: relative;
+    display: flex;
+    width: 200%;
+    flex-shrink: 0;
+    max-width: none;
     background: var(--nui-bg);
+    will-change: transform;
 }
 
-html[data-ui-style="modern"] #timeline.modern-tab-push-enter {
+html[data-ui-style="modern"] .modern-tab-scroll-strip > :not(.modern-tab-loading-pane) {
+    flex: 0 0 50%;
+    min-width: 0;
+    overflow: clip;
+}
+
+/* 行き先の中身が描かれるまで、見えている側に読み込み中の面を置く。 */
+html[data-ui-style="modern"] .modern-tab-loading-pane {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 50%;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    padding-top: 24px;
+    background: var(--nui-bg);
+    pointer-events: none;
+}
+
+html[data-ui-style="modern"] .modern-tab-loading-pane[data-side="right"] {
+    left: 50%;
+    justify-content: flex-start;
+    padding-left: 24px;
+}
+
+html[data-ui-style="modern"] .modern-tab-loading-pane[data-side="left"] {
+    left: 0;
+    justify-content: flex-end;
+    padding-right: 24px;
+}
+
+html[data-ui-style="modern"] .modern-tab-loading-pane .spinner {
+    margin: 0;
+}
+
+/* 指で引いている間、一覧の下に見える面。 */
+html[data-ui-style="modern"] .modern-tab-swipe-peek {
+    position: fixed;
+    z-index: 0;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    box-sizing: border-box;
+    padding-top: 24px;
+    background: var(--nui-bg);
+    pointer-events: none;
+}
+
+html[data-ui-style="modern"] .modern-tab-swipe-peek .spinner {
+    margin: 0;
+}
+
+html[data-ui-style="modern"] .modern-tab-swipe-peek[data-side="right"] {
+    justify-content: flex-end;
+    padding-right: 24px;
+}
+
+html[data-ui-style="modern"] .modern-tab-swipe-peek[data-side="left"] {
+    justify-content: flex-start;
+    padding-left: 24px;
+}
+
+/* 読み込み済みの一覧を見せるときは、スピナーの面ではなく一覧を、
+   行き先の位置に置いて切り取る。 */
+html[data-ui-style="modern"] .modern-tab-swipe-peek.has-content {
+    display: block;
+    padding: 0;
+    overflow: hidden;
+}
+
+html[data-ui-style="modern"] .modern-tab-swipe-content {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    pointer-events: none;
+    will-change: transform;
+}
+
+html[data-ui-style="modern"] .modern-tab-following {
     position: relative;
     z-index: 1;
-    background: var(--nui-bg);
-    animation: modern-tab-push 0.3s cubic-bezier(0.05, 0.7, 0.1, 1) both;
-    will-change: transform;
-}
-
-html[data-ui-style="modern"] .modern-tab-leaving-layer.modern-tab-push-leave {
-    animation: modern-tab-push-leave 0.3s cubic-bezier(0.05, 0.7, 0.1, 1) both;
-    will-change: transform;
-}
-
-@keyframes modern-tab-push {
-    from { transform: translateX(var(--modern-tab-enter, 100%)); }
-    to { transform: translateX(0); }
-}
-
-@keyframes modern-tab-push-leave {
-    from { transform: translateX(0); }
-    to { transform: translateX(var(--modern-tab-exit, -100%)); }
 }
 
 /* In the split settings layout, only the right pane moves when the
@@ -331,14 +442,24 @@ html[data-ui-style="modern"] .post-form textarea {
 
 html[data-ui-style="modern"] .post-form-sticky-container {
     background: transparent;
-    border-bottom: none;
+    border-bottom: 1px solid var(--nui-glass-border);
+}
+
+/* ホームのインラインコンポーザーは浮かせない。タイムラインと地続きにする。
+   浮くコンポーザーはモーダルの中のものだけにする。 */
+html[data-ui-style="modern"] .post-form-sticky-container .post-form {
+    background: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    margin: 0;
 }
 
 html[data-ui-style="modern"] .nui-modal,
 html[data-ui-style="modern"] .modal-content {
     border-radius: 20px;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
 }
 
 /* 投稿モーダルはコンポーザーそのものにする。モーダルの縁と
@@ -353,6 +474,15 @@ html[data-ui-style="modern"] #post-modal .modal-content .post-form {
     margin: 0;
 }
 
+/* モーダル内のコンポーザーは、モーダルの面と同じ不透明色にする。
+   半透明の面がモーダルの上に浮かないようにする。 */
+html[data-ui-style="modern"] .nui-modal .post-form,
+html[data-ui-style="modern"] .modal-content .post-form {
+    background: var(--nui-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
+
 html[data-ui-style="modern"] .mobile-sidebar-menu {
     border: none;
     border-radius: 20px;
@@ -365,8 +495,141 @@ html[data-ui-style="modern"] .mobile-sidebar-bottom {
 
 html[data-ui-style="modern"] .nui-modal-backdrop {
     background: var(--nui-scrim);
-    -webkit-backdrop-filter: blur(8px);
-    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
+
+/* モーダルは、押したボタンの枠から広がって現れ、閉じるときはその枠へ
+   縮んで戻る。背景の暗転も同じ速さで出入りする。 */
+html[data-ui-style="modern"] .modal-overlay.nui-modal-backdrop.modal-animate-enter {
+    animation: modern-modal-backdrop-in 0.3s ease-out both;
+}
+
+html[data-ui-style="modern"] .modal-overlay.nui-modal-backdrop.modal-animate-leave {
+    animation: modern-modal-backdrop-out 0.3s ease-out both;
+}
+
+@keyframes modern-modal-backdrop-in {
+    from { background-color: transparent; }
+    to { background-color: var(--nui-scrim); }
+}
+
+@keyframes modern-modal-backdrop-out {
+    from { background-color: var(--nui-scrim); }
+    to { background-color: transparent; }
+}
+
+/* 背景のぼかしは、モーダルを開いた場所から円で広がって全体を覆い、
+   閉じるときはその場所へ円で縮んで戻る。円の中心と大きさは JS が渡す。
+   層はオーバーレイの子で、モーダルの面より先に描かれる。モーダルの
+   上に出て本体までぼけることがない。 */
+html[data-ui-style="modern"] .modal-overlay > .modern-blur-spread {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    -webkit-backdrop-filter: blur(8px) saturate(150%);
+    backdrop-filter: blur(8px) saturate(150%);
+    transition: clip-path 0.3s cubic-bezier(0.05, 0.7, 0.1, 1);
+}
+
+/* Translation and color theme switches change inside a circle
+   growing from the pressed spot. The center and the duration
+   come from JS as --vt-x / --vt-y / --vt-duration. The root
+   scope wipes the whole page, the element scope only the one
+   post. JS sets the scope class for the transition. */
+html[data-ui-style="modern"].modern-vt-root::view-transition-old(root),
+html[data-ui-style="modern"].modern-vt-root::view-transition-new(root) {
+    animation: none;
+}
+
+html[data-ui-style="modern"].modern-vt-root::view-transition-new(root) {
+    clip-path: circle(0px at var(--vt-x, 50%) var(--vt-y, 50%));
+    animation: modern-vt-circle var(--vt-duration, 0.5s) cubic-bezier(0.05, 0.7, 0.1, 1) both;
+}
+
+html[data-ui-style="modern"].modern-vt-element::view-transition-group(*),
+html[data-ui-style="modern"].modern-vt-element::view-transition-old(*),
+html[data-ui-style="modern"].modern-vt-element::view-transition-new(*) {
+    animation: none;
+}
+
+html[data-ui-style="modern"].modern-vt-element::view-transition-new(*) {
+    clip-path: circle(0px at var(--vt-x, 50%) var(--vt-y, 50%));
+    animation: modern-vt-circle var(--vt-duration, 0.5s) cubic-bezier(0.05, 0.7, 0.1, 1) both;
+}
+
+@keyframes modern-vt-circle {
+    to { clip-path: circle(150vmax at var(--vt-x, 50%) var(--vt-y, 50%)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    html[data-ui-style="modern"] .modal-overlay.modal-animate-enter,
+    html[data-ui-style="modern"] .modal-overlay.modal-animate-leave {
+        animation: none;
+    }
+}
+
+/* 画面上に浮く面は、ただの不透明色では置かない。半液体ガラスにする。
+   面はほぼ不透明に保ち、縁だけが背景へ溶ける。 */
+html[data-ui-style="modern"] .post-menu,
+html[data-ui-style="modern"] .post-reply-control-menu,
+html[data-ui-style="modern"] .post-mask-menu,
+html[data-ui-style="modern"] .post-group-menu,
+html[data-ui-style="modern"] .post-account-menu,
+html[data-ui-style="modern"] .post-schedule-menu,
+html[data-ui-style="modern"] .post-drafts-menu,
+html[data-ui-style="modern"] .attach-settings-popover,
+html[data-ui-style="modern"] .group-timeline-mode-menu,
+html[data-ui-style="modern"] .profile-timeline-mode-menu,
+html[data-ui-style="modern"] .profile-notify-menu,
+html[data-ui-style="modern"] .dm-message-menu-popover,
+html[data-ui-style="modern"] .user-menu-popover,
+html[data-ui-style="modern"] .nav-overflow-panel,
+html[data-ui-style="modern"] .sidebar-overflow-panel,
+html[data-ui-style="modern"] #emoji-picker,
+html[data-ui-style="modern"] .emoji-picker-container,
+html[data-ui-style="modern"] .nyaitter-toast {
+    background: color-mix(in srgb, var(--nui-surface) 76%, transparent);
+    -webkit-backdrop-filter: blur(2.5px) saturate(150%);
+    backdrop-filter: blur(2.5px) saturate(150%);
+    box-shadow:
+        inset 0 1px 0 var(--nui-rim-top),
+        inset 0 -1px 0 var(--nui-rim-bottom),
+        var(--nui-shadow-md);
+}
+
+/* ポストの「…」メニューは、押したボタンの角から開き、閉じるときは
+   同じ角へ戻る。display も遷移させて、閉じる途中で消えないようにする。 */
+@media (prefers-reduced-motion: no-preference) {
+    html[data-ui-style="modern"] .post-menu {
+        opacity: 0;
+        transform: translateY(-6px) scale(0.94);
+        transform-origin: top right;
+        transition:
+            display 0.2s allow-discrete,
+            opacity 0.16s ease,
+            transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    html[data-ui-style="modern"] .post-menu.is-visible {
+        opacity: 1;
+        transform: none;
+    }
+
+    @starting-style {
+        html[data-ui-style="modern"] .post-menu.is-visible {
+            opacity: 0;
+            transform: translateY(-6px) scale(0.94);
+        }
+    }
+}
+
+/* コンポーザーの中の浮くメニューは、タイムラインの下に潜らない。
+   コンポーザーごとタイムラインより手前に置く。 */
+html[data-ui-style="modern"] .post-form-sticky-container {
+    position: relative;
+    z-index: 30;
 }
 
 /* 添付ボタンだけ白い丸い背景が付くのは、他のツールボタンと色が
@@ -376,8 +639,10 @@ html[data-ui-style="modern"] .post-attach-pill .attachment-button {
 }
 
 /* Header and tab bar are one bar of glass: same fill, same blur, same
-   edge. Before this the header was 92% white at blur 20px and the tab
-   bar was 78% surface at blur 12px, so the white stepped at the seam. */
+   edge. 見出しの面は nui 既定の白い帯（不透明度 92%・ぼかし 20px）を
+   misc.css が当てていたため、下のタブの帯と質感がずれて継ぎ目が
+   見えていた。同じ詳細度で上書きし、同じガラスに揃える。 */
+html[data-ui-style="modern"][data-nyaitter-ui="nui"] body:not([data-active-screen="profile-screen"]) #page-header,
 html[data-ui-style="modern"][data-nyaitter-ui="nui"] #page-header,
 html[data-ui-style="modern"] .timeline-tabs-sticky-container,
 html[data-ui-style="modern"] #profile-tabs,
@@ -385,8 +650,8 @@ html[data-ui-style="modern"] #profile-sub-tabs-container,
 html[data-ui-style="modern"] .settings-group-list,
 html[data-ui-style="modern"] .group-ui-page-heading {
     background: var(--nui-glass);
-    -webkit-backdrop-filter: blur(8px) saturate(140%);
-    backdrop-filter: blur(8px) saturate(140%);
+    -webkit-backdrop-filter: blur(3px) saturate(160%);
+    backdrop-filter: blur(3px) saturate(160%);
     border-bottom: 1px solid var(--nui-glass-border);
 }
 
@@ -424,9 +689,28 @@ html[data-ui-style="modern"] .group-post-tab-button:focus-visible {
     background-color: color-mix(in srgb, var(--nui-text) 6%, transparent);
 }
 
+/* サイドメニューのポストボタンは、アクセント色をそのまま塗る普通の
+   ボタン。照りも影も付けず、形は他のボタンと同じ角丸に揃える。 */
+html[data-ui-style="modern"] #nav-menu-top > .nav-item-post,
 html[data-ui-style="modern"] .mobile-sidebar-menu .nav-item-post {
-    background: transparent;
-    color: var(--nui-accent-text);
+    background: var(--nui-accent);
+    color: #fff;
+    border: none;
+    border-radius: var(--nui-radius);
+    box-shadow: none;
+    text-shadow: none;
+    transform: none;
+    transition: background-color 0.15s ease;
+}
+
+html[data-ui-style="modern"] #nav-menu-top > .nav-item-post:hover:not(:disabled),
+html[data-ui-style="modern"] .mobile-sidebar-menu .nav-item-post:hover:not(:disabled) {
+    background: var(--nui-accent-hover);
+}
+
+html[data-ui-style="modern"] #nav-menu-top > .nav-item-post:active:not(:disabled),
+html[data-ui-style="modern"] .mobile-sidebar-menu .nav-item-post:active:not(:disabled) {
+    background: color-mix(in srgb, var(--nui-accent) 88%, black);
 }
 
 html[data-ui-style="modern"] .group-ui-page-heading > .settings-primary-button {
@@ -441,35 +725,79 @@ html[data-ui-style="modern"] .nui-link {
     color: var(--nui-accent-text);
 }
 
-/* Primary buttons are liquid: the face melts from the page background
-   at the edge into the button color, and the button leans toward the
-   cursor when it comes near. The cursor position and the pull come
-   from --liquid-x / --liquid-y / --liquid-pull-x / --liquid-pull-y,
-   which JS updates on pointer move. */
+/* 主ボタンは、アクセント色をそのまま塗る普通のボタン。照りや影は
+   付けず、ホバーと押下で色だけが素直に変わる。 */
 html[data-ui-style="modern"] .nui-button {
-    background:
-        radial-gradient(
-            circle at var(--liquid-x, 50%) var(--liquid-y, 50%),
-            var(--nui-accent) 0%,
-            color-mix(in srgb, var(--nui-accent) 55%, var(--nui-bg)) 100%
-        );
-    transform:
-        translate(var(--liquid-pull-x, 0px), var(--liquid-pull-y, 0px));
-    transition: transform 0.25s ease-out, background 0.2s ease;
-}
-
-html[data-ui-style="modern"] .nui-button:active:not(:disabled) {
-    transform:
-        translate(var(--liquid-pull-x, 0px), calc(var(--liquid-pull-y, 0px) + 1px));
+    border: none;
+    border-radius: var(--nui-radius);
+    background: var(--nui-accent);
+    color: #fff;
+    box-shadow: none;
+    text-shadow: none;
+    transform: none;
+    transition: background-color 0.15s ease;
 }
 
 html[data-ui-style="modern"] .nui-button:hover:not(:disabled) {
-    background:
-        radial-gradient(
-            circle at var(--liquid-x, 50%) var(--liquid-y, 50%),
-            var(--nui-accent-hover) 0%,
-            color-mix(in srgb, var(--nui-accent-hover) 55%, var(--nui-bg)) 100%
-        );
+    background: var(--nui-accent-hover);
+}
+
+html[data-ui-style="modern"] .nui-button:active:not(:disabled) {
+    background: color-mix(in srgb, var(--nui-accent) 88%, black);
+}
+
+html[data-ui-style="modern"] .nui-button:disabled,
+html[data-ui-style="modern"] .nui-button-secondary:disabled {
+    opacity: 0.55;
+    cursor: default;
+}
+
+/* 副ボタンは、面の色に細い線を引いた普通のボタン。 */
+html[data-ui-style="modern"] .nui-button-secondary {
+    border: 1px solid var(--nui-border);
+    border-radius: var(--nui-radius);
+    background: var(--nui-surface);
+    color: var(--nui-text);
+    box-shadow: none;
+    text-shadow: none;
+    transform: none;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+html[data-ui-style="modern"] .nui-button-secondary:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--nui-text) 6%, var(--nui-surface));
+}
+
+html[data-ui-style="modern"] .nui-button-secondary:active:not(:disabled) {
+    background: color-mix(in srgb, var(--nui-text) 10%, var(--nui-surface));
+}
+
+/* Post actions are mainly a status display, with the button as a
+   secondary element. No pill, border, shadow or glass button look:
+   only the icon and the number sit on the post. Tapping still works. */
+html[data-ui-style="modern"] .post-actions button,
+html[data-ui-style="modern"] .post-actions .nui-button-secondary,
+html[data-ui-style="modern"] .post-actions button:active,
+html[data-ui-style="modern"] .post-actions .nui-button-secondary:active {
+    background: none;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    transform: none;
+    transition: none;
+}
+
+/* いいね済み・お気に入り済みの色は、副ボタンの文字色より優先する。
+   数字はボタンの外にあるので元の色のまま残り、アイコンだけが
+   黒くなっていた。 */
+html[data-ui-style="modern"] .post-actions .like-button.liked,
+html[data-ui-style="modern"] .post-actions .like-button.liked:active {
+    color: var(--like-color);
+}
+
+html[data-ui-style="modern"] .post-actions .star-button.starred,
+html[data-ui-style="modern"] .post-actions .star-button.starred:active {
+    color: var(--star-color);
 }
 
 html[data-ui-style="modern"] .nui-badge-accent,
@@ -552,47 +880,317 @@ html[data-ui-style="modern"] .nui-toggle-input:focus-visible + .nui-toggle-track
     html[data-ui-style="modern"] #left-nav {
         border-radius: var(--nui-radius-pill);
         top: auto;
-        bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+        bottom: calc(8px + env(safe-area-inset-bottom, 0px) + var(--dock-keyboard-inset, 0px));
         left: 10px;
         right: 10px;
         width: auto;
         height: auto;
         margin: 0;
-        padding: 4px 6px;
+        padding: 6px;
+        /* ドックの上では、ページのスクロールも引っ張り更新も起こさない。
+           ジェスチャはすべて JS が受ける。 */
+        touch-action: none;
+        overscroll-behavior: contain;
+        transform: translateY(var(--dock-drag, 0px));
+        transition:
+            transform 0.24s cubic-bezier(0.05, 0.7, 0.1, 1),
+            opacity 0.2s ease;
     }
 
-    /* ドックではピルを横に引っ張るため、縦のスクロールだけ残す。 */
-    html[data-ui-style="modern"] #nav-menu-top {
-        touch-action: pan-y;
-    }
-
-    /* The quick post button is a slime droplet above the dock: an
-       organic blob, and a squish when poked. */
-    html[data-ui-style="modern"] #nav-menu-top > .nav-item-post {
-        background: color-mix(in srgb, var(--primary-color) 88%, transparent);
-        border-radius: 48% 52% 55% 45% / 52% 48% 52% 48%;
-        -webkit-backdrop-filter: blur(12px) saturate(170%);
-        backdrop-filter: blur(12px) saturate(170%);
-        box-shadow:
-            inset 0 1px 0 rgb(255 255 255 / 0.45),
-            inset 0 -1px 0 rgb(0 0 0 / 0.06),
-            0 6px 18px rgb(15 20 25 / 0.18);
-        transition: transform 160ms cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.2s ease;
-    }
-
-    html[data-ui-style="modern"] #nav-menu-top > .nav-item-post:active {
-        transform: scale(1.07, 0.93);
-    }
-}
-
-@media (max-width: 544px) and (prefers-reduced-motion: reduce) {
-    html[data-ui-style="modern"] #nav-menu-top > .nav-item-post {
+    /* 引いている間は、指に付いてくる。戻るときだけ緩める。 */
+    html[data-ui-style="modern"].modern-dock-dragging #left-nav {
         transition: none;
     }
 
-    html[data-ui-style="modern"] #nav-menu-top > .nav-item-post:active {
+    /* ドックの上の指は、ページのスクロールも引っ張り更新も動かさない。
+       縦も横もジェスチャは JS が受け取る。 */
+    html[data-ui-style="modern"] #nav-menu-top {
+        touch-action: none;
+    }
+
+    /* 長押ししても、リンクのメニューや文字の選択を出さない。
+       入力欄の中だけは文字を選べるように残す。 */
+    html[data-ui-style="modern"] #left-nav,
+    html[data-ui-style="modern"] #left-nav * {
+        -webkit-touch-callout: none;
+        -webkit-user-select: none;
+        user-select: none;
+    }
+
+    html[data-ui-style="modern"] #left-nav textarea,
+    html[data-ui-style="modern"] #left-nav input,
+    html[data-ui-style="modern"] #left-nav [contenteditable="true"] {
+        -webkit-user-select: text;
+        user-select: text;
+    }
+
+    /* クイックポストの浮いたボタンは廃止した。投稿はドックの上スワイプ
+       から開く。 */
+    html[data-ui-style="modern"] #nav-menu-top > .nav-item-post {
+        display: none;
+    }
+
+}
+
+/* 下部メニューの中に置く投稿エディタは、広げている間だけ出す。 */
+html[data-ui-style="modern"] .modern-dock-composer {
+    display: none;
+}
+
+/* モバイルのモーダルは、画面幅いっぱいに近い幅で開く。zoom 0.8 の
+   ぶんを補正した --app-vw から左右の余白だけを引く。 */
+@media (max-width: 544px) {
+    html[data-ui-style="modern"] .modal-overlay > .modal-content {
+        width: min(29rem, calc(var(--app-vw, 100vw) - 2.5rem)) !important;
+        max-width: none !important;
+    }
+}
+
+/* ログインのモーダルは、出入りの動きを modalAnimate に任せる。CSS の
+   アニメーションが残っていると、閉じる途中の縮みや薄れ方を上書きして
+   しまう。 */
+html[data-ui-style="modern"] .login-modal-content {
+    animation: none;
+}
+
+/* 投稿欄のツールボタンは、押したときに少し縮む。 */
+html[data-ui-style="modern"] .post-form-tools-row button,
+html[data-ui-style="modern"] .post-account-selector,
+html[data-ui-style="modern"] .post-attach-pill .attachment-button {
+    transition:
+        transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1),
+        background-color 0.15s ease,
+        color 0.15s ease;
+}
+
+html[data-ui-style="modern"] .post-form-tools-row button:active,
+html[data-ui-style="modern"] .post-account-selector:active,
+html[data-ui-style="modern"] .post-attach-pill .attachment-button:active {
+    transform: scale(0.88);
+}
+
+/* 投稿欄のツールから開くメニューやポップオーバーも、ふっと出てふっと
+   戻る。display も遷移させて、閉じる途中で消えないようにする。 */
+@media (prefers-reduced-motion: no-preference) {
+    html[data-ui-style="modern"] .post-account-menu,
+    html[data-ui-style="modern"] .post-group-menu,
+    html[data-ui-style="modern"] .post-reply-control-menu,
+    html[data-ui-style="modern"] .post-mask-menu,
+    html[data-ui-style="modern"] .post-schedule-menu,
+    html[data-ui-style="modern"] .post-drafts-menu,
+    html[data-ui-style="modern"] .attach-settings-popover,
+    html[data-ui-style="modern"] #emoji-picker,
+    html[data-ui-style="modern"] .emoji-picker-container {
+        opacity: 0;
+        transform: translateY(-4px) scale(0.96);
+        transform-origin: top left;
+        transition:
+            display 0.18s allow-discrete,
+            opacity 0.16s ease,
+            transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    html[data-ui-style="modern"] .post-account-menu:not(.hidden),
+    html[data-ui-style="modern"] .post-group-menu:not(.hidden),
+    html[data-ui-style="modern"] .post-reply-control-menu:not(.hidden),
+    html[data-ui-style="modern"] .post-mask-menu:not(.hidden),
+    html[data-ui-style="modern"] .post-schedule-menu:not(.hidden),
+    html[data-ui-style="modern"] .post-drafts-menu:not(.hidden),
+    html[data-ui-style="modern"] .attach-settings-popover:not(.hidden),
+    html[data-ui-style="modern"] #emoji-picker:not(.hidden),
+    html[data-ui-style="modern"] .emoji-picker-container:not(.hidden) {
+        opacity: 1;
         transform: none;
     }
+
+    @starting-style {
+        html[data-ui-style="modern"] .post-account-menu:not(.hidden),
+        html[data-ui-style="modern"] .post-group-menu:not(.hidden),
+        html[data-ui-style="modern"] .post-reply-control-menu:not(.hidden),
+        html[data-ui-style="modern"] .post-mask-menu:not(.hidden),
+        html[data-ui-style="modern"] .post-schedule-menu:not(.hidden),
+        html[data-ui-style="modern"] .post-drafts-menu:not(.hidden),
+        html[data-ui-style="modern"] .attach-settings-popover:not(.hidden),
+        html[data-ui-style="modern"] #emoji-picker:not(.hidden),
+        html[data-ui-style="modern"] .emoji-picker-container:not(.hidden) {
+            opacity: 0;
+            transform: translateY(-4px) scale(0.96);
+        }
+    }
+}
+
+/* 投稿エディタを開いている間、ドックは画面の下に居座ったまま縦に
+   広がり、中に投稿欄を持つ。背景は塞がない。文字を書く面なので、
+   広げたときは背景をぼかすだけのガラスよりもしっかりした面にする。 */
+@media (max-width: 544px) {
+    html[data-ui-style="modern"].modern-dock-composer-open #left-nav {
+        flex-direction: column;
+        align-items: stretch;
+        justify-content: flex-start;
+        border-radius: 24px;
+        padding: 4px 10px calc(8px + env(safe-area-inset-bottom, 0px));
+        max-height: calc(var(--app-dvh, 100dvh) - 2rem - var(--dock-keyboard-inset, 0px));
+        overflow: hidden;
+        z-index: 300;
+        background: color-mix(in srgb, var(--nui-surface) 96%, transparent);
+    }
+
+    /* 開閉の途中は、エディタを下揃えのまま縮めずに切り取る。下にある
+       ツール列と投稿ボタンが見えたまま、上へ伸び縮みする。 */
+    html[data-ui-style="modern"].modern-dock-composer-animating #left-nav {
+        justify-content: flex-end;
+    }
+
+    html[data-ui-style="modern"].modern-dock-composer-animating .modern-dock-composer {
+        flex: 0 0 auto;
+    }
+
+    /* 広がっている間は、ドックの項目とつまみを隠す。 */
+    html[data-ui-style="modern"].modern-dock-composer-open #left-nav > :not(.modern-dock-composer) {
+        display: none;
+    }
+
+    /* 開ききったあとは、中から出すポップオーバー（予約・絵文字・返信制限）が
+       ドックの枠に切り取られないようにする。切り取られると、ツール列に
+       重なって見える。開閉の途中だけは、はみ出した中身を切る。 */
+    html[data-ui-style="modern"].modern-dock-composer-open:not(.modern-dock-composer-animating) #left-nav {
+        overflow: visible;
+    }
+
+    /* エディタを開いている間は、ドックの層を固定しない。zoom とガラスの
+       面が重なった状態で高さを動かすと、端末によって古い描画が別の場所に
+       残ることがある。開閉の途中はガラスも外す（面は不透明なので見えない）。 */
+    html[data-ui-style="modern"].modern-dock-composer-open #left-nav,
+    html[data-ui-style="modern"].modern-dock-composer-animating #left-nav,
+    html[data-ui-style="modern"].modern-dock-composer-closing #left-nav {
+        will-change: auto;
+    }
+
+    html[data-ui-style="modern"].modern-dock-composer-animating #left-nav,
+    html[data-ui-style="modern"].modern-dock-composer-closing #left-nav {
+        -webkit-backdrop-filter: none !important;
+        backdrop-filter: none !important;
+    }
+
+    html[data-ui-style="modern"] .modern-dock-composer {
+        display: none;
+        flex-direction: column;
+        width: 100%;
+        min-height: 0;
+    }
+
+    /* 閉じる間は、中身を先に薄く消してから高さを縮める。縮む窓が
+       ツールボタンの途中で切れて、段差のように見えないようにする。
+       少し下へずらして、閉じる向きに合わせる。 */
+    html[data-ui-style="modern"].modern-dock-composer-closing .modern-dock-composer {
+        opacity: 0;
+        transform: translateY(16px);
+        transition:
+            opacity 0.12s ease-out,
+            transform 0.16s ease-out;
+    }
+
+    /* 縮みきったドックの項目は、同じ位置でふっと浮かび上がらせる。
+       パッと入れ替わって見えないようにする。 */
+    @media (prefers-reduced-motion: no-preference) {
+        html[data-ui-style="modern"].modern-dock-composer-restoring #left-nav > :not(.modern-dock-composer) {
+            animation: modern-dock-items-in 0.18s ease-out both;
+        }
+    }
+
+    html[data-ui-style="modern"].modern-dock-composer-open .modern-dock-composer {
+        display: flex;
+    }
+
+    html[data-ui-style="modern"] .modern-dock-composer-grab {
+        flex: 0 0 auto;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 100%;
+        height: 22px;
+        margin: 0;
+        padding: 0;
+        border: none;
+        background: transparent;
+        cursor: grab;
+        -webkit-tap-highlight-color: transparent;
+        touch-action: none;
+    }
+
+    html[data-ui-style="modern"] .modern-dock-composer-grab > span {
+        display: block;
+        width: 40px;
+        height: 4px;
+        border-radius: var(--nui-radius-pill);
+        background: color-mix(in srgb, var(--nui-text) 20%, transparent);
+    }
+
+    html[data-ui-style="modern"] .modern-dock-composer .post-form-container-modal {
+        display: flex;
+        flex-direction: column;
+        flex: 1 1 auto;
+        min-height: 0;
+    }
+
+    html[data-ui-style="modern"] .modern-dock-composer .post-form {
+        flex: 1 1 auto;
+        min-height: 0;
+        margin: 0;
+        padding: 0.35rem 0.35rem 0.25rem;
+        border: none;
+        border-radius: 0;
+        background: transparent;
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+        box-shadow: none;
+    }
+
+    /* 入力欄は文字を重ねて描くため、透明な textarea が投稿欄の全体を覆う
+       （z-index: 2）。右上の × はその下に潜ってタップできなくなるので、
+       × を入力欄より手前に出し、1行目が × の下へ回り込まないよう右に
+       余白を取る。余白は文字を描く面と textarea で同じ値にする。 */
+    html[data-ui-style="modern"] .modern-dock-composer .modal-close-btn {
+        z-index: 3;
+    }
+
+    html[data-ui-style="modern"] .modern-dock-composer .post-form .markdown-content-editor,
+    html[data-ui-style="modern"] .modern-dock-composer .post-form .markdown-editor-placeholder,
+    html[data-ui-style="modern"] .modern-dock-composer .post-form .markdown-editor-preview {
+        padding-right: 2rem;
+    }
+
+    html[data-ui-style="modern"] .modern-dock-composer .form-content {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+    }
+
+    html[data-ui-style="modern"] .modern-dock-composer .markdown-textarea-editor {
+        flex: 1 1 auto;
+        min-height: 60px;
+        max-height: 34dvh;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+
+    html[data-ui-style="modern"] .modern-dock-composer .file-preview-container,
+    html[data-ui-style="modern"] .modern-dock-composer #quoting-preview-container {
+        flex: 0 1 auto;
+        min-height: 0;
+        max-height: 26dvh;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+
+    html[data-ui-style="modern"] .modern-dock-composer .post-form-actions {
+        flex: 0 0 auto;
+    }
+}
+
+@keyframes modern-dock-items-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
 }
 
 @media (prefers-reduced-transparency: reduce) {

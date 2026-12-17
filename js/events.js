@@ -15,7 +15,7 @@ import { getCurrentUser, getCurrentTimelineTab, getActiveDmId } from './state.js
 import { router } from './router.js';
 import { clearRealtimeTimelineUpdate } from './modules/cache.js';
 import { switchTimelineTab, scrollToTimelineTop } from './screens/timelineScreen.js';
-import { beginTabScroll, endTabScroll } from './modules/tabSwipe.js';
+import { animateTabContentSwitch } from './modules/tabSwipe.js';
 // DM/admin screens load on navigation (see screenRegistry.js); the modal
 // entry points used here follow the same on-demand loading.
 const openCreateDmModal = async (...args) => (await import('./screens/dmScreen.js')).openCreateDmModal(...args);
@@ -239,9 +239,11 @@ export function setupGlobalEventListeners() {
         .then(({ setupTabSwipeNavigation }) => setupTabSwipeNavigation())
         .catch(() => {});
 
-    // ---- 「再試行」ボタン ----
-    DOM.retryConnectionBtn?.addEventListener('click', async () => {
-        DOM.connectionErrorOverlay?.classList.add('hidden');
+    // ---- 「再試行」ボタン（接続エラー画面は必要になった時だけ作る） ----
+    document.addEventListener('click', async (event) => {
+        if (!(event.target instanceof Element) || !event.target.closest('#retry-connection-btn')) return;
+        const { hideConnectionErrorOverlay } = await import('./appShell.js');
+        hideConnectionErrorOverlay();
         globalThis.__nyaitterStatusPromise = null;
         const { loadServerClientLimits } = await import('./app.js');
         if (!(await loadServerClientLimits())) return;
@@ -363,6 +365,14 @@ function internalLinkDestination(url) {
     return null;
 }
 
+// 詳細・プロフィールなど、ズームで開く行き先のリンクから、押した枠を控える。
+function rememberZoomOriginFor(link) {
+    const href = link.getAttribute('href') || '';
+    if (!/^#(post\/|profile\/|groups\/|admin\/reports\/)/.test(href)) return;
+    const rect = link.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) setZoomOrigin(rect);
+}
+
 function handleGlobalClick(e) {
     const target = e.target;
 
@@ -389,6 +399,9 @@ function handleGlobalClick(e) {
 
     // ── Hash link navigation ──────────────────────────────────────────────
     const hashLink = target.closest('a[href^="#"]');
+    // 詳細やプロフィールを開くリンクは、押した枠をズームの起点にする。
+    // 戻ったときに、その枠へ縮んで戻れるようにするため。
+    if (hashLink) rememberZoomOriginFor(hashLink);
     const isPlainHashNavigation =
         hashLink &&
         !hashLink.hasAttribute('data-action') &&
@@ -916,11 +929,12 @@ function handleGlobalClick(e) {
             const nextIndex = tabs.indexOf(timelineTab);
             if (prevIndex >= 0 && nextIndex >= 0 && prevIndex !== nextIndex) {
                 const direction = nextIndex > prevIndex ? 1 : -1;
-                const tabScroll = beginTabScroll(DOM.timeline, direction);
-                void switchTimelineTab(timelineTab.dataset.tab, {
-                    forceRefresh: isCurrentActive,
-                    resetScroll: isCurrentActive,
-                }).finally(() => endTabScroll(DOM.timeline, direction, tabScroll));
+                void animateTabContentSwitch(DOM.timeline, direction, () =>
+                    switchTimelineTab(timelineTab.dataset.tab, {
+                        forceRefresh: isCurrentActive,
+                        resetScroll: isCurrentActive,
+                    }),
+                );
                 return;
             }
         }

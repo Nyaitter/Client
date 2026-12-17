@@ -3,13 +3,36 @@
 // backdrop-filter に url() が使えないブラウザでは何もしない。
 // その場合は CSS のぼかしだけの足場が残る。
 
-const SELECTOR = '#page-header, #left-nav, .post-form, .mobile-sidebar-menu, .timeline-tabs-sticky-container, #profile-tabs, #profile-sub-tabs-container, .settings-group-list, .group-ui-page-heading, #nav-menu-top > .nav-item-post';
+const SELECTOR = '#left-nav, .modal-overlay .post-form, .mobile-sidebar-menu, .nui-modal, .modal-content';
 const SVG_NS = 'http://www.w3.org/2000/svg';
+// 変位の強さの既定値（0〜100）。面ごとに CSS の --modern-glass-scale で変える。
+const DEFAULT_SCALE = 56;
+
+// 縁の帯幅。角丸の半径に対する割合で、帯の外（内側の平坦部）は変位0のまま。
+const BAND_RATIO = 0.60;
+const BAND_MIN = 6;
+const BAND_MAX = 16;
+// 帯の中の変位のカーブ。(1 - v)^PROFILE_POWER（v は縁で0、平坦部との境界で1）。
+// 縁で一番強く曲がり、内側へ向かって弱まって、平坦部との境界では傾き0でつながる。
+const PROFILE_POWER = 1.45;
+// 像が折り返して二重に映らない上限。変位の傾きが 1 を超えると、
+// 同じ背景が帯の中と平坦部の両方に写り込む。
+// 帯の縁での傾きは (A/B) * PROFILE_POWER なので、A/B は 1 より十分小さく保つ。
+const MAX_SLOPE = 0.90;   // 帯の縁で残る像の伸びの下限 (1 - MAX_SLOPE)
+const MAX_AMOUNT = (MAX_SLOPE * 0.99) / PROFILE_POWER; // 帯幅に対する変位の最大比
+// 縁の色分散。赤と青で曲がり方をこれだけ変える（0 で無効）。
+const DISPERSION = 0.05;
+
+// 帯幅と、縁で背景を引き寄せる量（px）を面の大きさと強さから決める。
+function glassParams(radius, strength) {
+    const band = Math.max(BAND_MIN, Math.min(BAND_MAX, BAND_RATIO * radius));
+    const amount = band * MAX_AMOUNT * (Math.min(100, Math.max(0, strength)) / 100);
+    return { band, amount };
+}
 
 let svg = null;
 let mutationObserver = null;
 let resizeObserver = null;
-let profileObserver = null;
 let pending = null;
 let enabled = false;
 let counter = 0;
@@ -24,9 +47,11 @@ function roundedRectSdf(px, py, cx, cy, hx, hy, r) {
     return Math.hypot(ax, ay) + Math.min(Math.max(qx, qy), 0) - r;
 }
 
-function buildMapDataUrl(width, height, radius) {
-    const maxSide = 320;
-    const scale = Math.min(1, maxSide / Math.max(width, height));
+function buildMapDataUrl(width, height, radius, band) {
+    // 変位マップは表示の 2 倍まで細かく作る。拡大表示（高解像度の画面）でも
+    // 帯の中のカーブが階段状にならない。
+    const maxSide = 640;
+    const scale = Math.min(2, maxSide / Math.max(width, height));
     const w = Math.max(32, Math.round(width * scale));
     const h = Math.max(32, Math.round(height * scale));
     const canvas = document.createElement('canvas');
@@ -35,8 +60,7 @@ function buildMapDataUrl(width, height, radius) {
     const ctx = canvas.getContext('2d');
     const image = ctx.createImageData(w, h);
     const data = image.data;
-    const r = Math.min(radius, w / 2, h / 2);
-    const band = Math.max(6, Math.min(20, 0.6 * r));
+    const r = Math.min(radius, width / 2, height / 2);
     const sx = w / width;
     const sy = h / height;
     const eps = 1;
@@ -48,10 +72,11 @@ function buildMapDataUrl(width, height, radius) {
             let dx = 0;
             let dy = 0;
             if (d < 0 && d > -band) {
-                const t = (d + band) / band;
-                // 帯の両端で 0 になり、真ん中で一番曲がる。縁で急に
-                // 0 へ落ちると、屈折の境目が不自然に見える。
-                const m = Math.sin(t * Math.PI);
+                // v: 縁で0、内側の平坦部との境界で1。
+                // 変位は縁で一番大きく、内側へ向かって滑らかに 0 へ戻る。
+                // 内側の平坦部は変位0（歪みなし）で、帯の中とも連続的につながる。
+                const v = -d / band;
+                const m = (1 - v) ** PROFILE_POWER;
                 const gx =
                     roundedRectSdf(px + eps, py, width / 2, height / 2, width / 2, height / 2, r) -
                     roundedRectSdf(px - eps, py, width / 2, height / 2, width / 2, height / 2, r);
@@ -86,18 +111,41 @@ function ensureSvg() {
     return svg;
 }
 
-function readRadius(element) {
+// アプリは html を --app-scale で zoom している。SVG フィルタの
+// userSpaceOnUse は zoom 前の px で測られるので、見た目の px をこの倍率で
+// 割って渡す。渡さないとフィルタの範囲が要素の左 80% で切れ、右端と下端だけ
+// 屈折もぼかしも掛からない面になる。
+function userUnitsPerPixel(element, rect) {
+    const layoutWidth = element.offsetWidth;
+    if (!layoutWidth || !rect.width) return 1;
+    return layoutWidth / rect.width;
+}
+
+function readRadius(element, rect) {
     const raw = getComputedStyle(element).borderRadius.split(' ')[0] || '0';
     const value = parseFloat(raw);
-    return Number.isFinite(value) ? value : 0;
+    if (!Number.isFinite(value)) return 0;
+    // CSS の px は zoom 前のレイアウト px。見た目の px に直す。
+    // ピル型の 9999px のように実際の角丸より大きい指定は、短辺の半分に抑える。
+    const layoutWidth = element.offsetWidth;
+    const visual = rect.width && layoutWidth ? value * (rect.width / layoutWidth) : value;
+    return Math.min(visual, rect.width / 2, rect.height / 2);
+}
+
+// 面ごとの屈折の強さ（0〜100）。100 で、帯の縁で像が折り返さない上限
+// （傾き MAX_SLOPE）いっぱいまで背景を引き寄せる。
+function readScale(element) {
+    const raw = getComputedStyle(element).getPropertyValue('--modern-glass-scale').trim();
+    const value = Number.parseFloat(raw);
+    if (!Number.isFinite(value)) return DEFAULT_SCALE;
+    return Math.min(100, Math.max(0, value));
 }
 
 function attach(element) {
     if (element.dataset.modernGlass) return;
-    if (element.id === 'page-header' && !profileHeaderGlassReady()) {
-        pending?.add(element);
-        return;
-    }
+    // ガラスの内側のガラスは付けない。外側の屈折だけで見る。
+    // 付け直しの順番で内側が先に付いていたら、ここで外す。
+    if (element.parentElement?.closest('[data-modern-glass]')) return;
     const rect = element.getBoundingClientRect();
     if (rect.width < 8 || rect.height < 8) {
         pending?.add(element);
@@ -106,36 +154,89 @@ function attach(element) {
     }
     pending?.delete(element);
     const id = `modern-glass-${++counter}`;
+    const unit = userUnitsPerPixel(element, rect);
+    const width = rect.width * unit;
+    const height = rect.height * unit;
+    const radius = readRadius(element, rect);
+    const { band, amount } = glassParams(radius, readScale(element));
+    // 領域は要素より数px広く取る。ぴったりにすると端の1pxで切れる。
+    const pad = 4 * unit;
     const defs = ensureSvg().querySelector('defs');
     const filter = document.createElementNS(SVG_NS, 'filter');
     filter.setAttribute('id', id);
-    filter.setAttribute('x', '0');
-    filter.setAttribute('y', '0');
-    filter.setAttribute('width', String(rect.width));
-    filter.setAttribute('height', String(rect.height));
+    filter.setAttribute('filterUnits', 'userSpaceOnUse');
+    filter.setAttribute('primitiveUnits', 'userSpaceOnUse');
+    filter.setAttribute('x', String(-pad));
+    filter.setAttribute('y', String(-pad));
+    filter.setAttribute('width', String(width + pad * 2));
+    filter.setAttribute('height', String(height + pad * 2));
     filter.setAttribute('color-interpolation-filters', 'sRGB');
     const image = document.createElementNS(SVG_NS, 'feImage');
-    image.setAttribute('href', buildMapDataUrl(rect.width, rect.height, readRadius(element)));
+    image.setAttribute('href', buildMapDataUrl(rect.width, rect.height, radius, band));
     image.setAttribute('x', '0');
     image.setAttribute('y', '0');
-    image.setAttribute('width', String(rect.width));
-    image.setAttribute('height', String(rect.height));
+    image.setAttribute('width', String(width));
+    image.setAttribute('height', String(height));
     image.setAttribute('preserveAspectRatio', 'none');
     image.setAttribute('result', 'map');
-    const displace = document.createElementNS(SVG_NS, 'feDisplacementMap');
-    displace.setAttribute('in', 'SourceGraphic');
-    displace.setAttribute('in2', 'map');
-    displace.setAttribute('scale', '16');
-    displace.setAttribute('xChannelSelector', 'R');
-    displace.setAttribute('yChannelSelector', 'G');
+    // マップは 128 + 127・m で m（縁で1）を入れる。feDisplacementMap の変位は
+    // scale × (チャンネル - 0.5) なので、縁でちょうど amount px になる scale。
+    const scale = (amount * unit * 255) / 127;
     filter.appendChild(image);
-    filter.appendChild(displace);
+    if (DISPERSION > 0) {
+        // 縁で赤・緑・青の曲がり方をわずかに変える。赤は弱く、青は強く曲がり、
+        // 縁のコントラストにうっすら虹色のフリンジが出て、プリズムらしく見える。
+        const channels = [
+            ['R', 1 - DISPERSION, '1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0'],
+            ['G', 1, '0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0'],
+            ['B', 1 + DISPERSION, '0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0'],
+        ];
+        let previous = null;
+        for (const [key, factor, matrix] of channels) {
+            const d = document.createElementNS(SVG_NS, 'feDisplacementMap');
+            d.setAttribute('in', 'SourceGraphic');
+            d.setAttribute('in2', 'map');
+            d.setAttribute('scale', String(scale * factor));
+            d.setAttribute('xChannelSelector', 'R');
+            d.setAttribute('yChannelSelector', 'G');
+            d.setAttribute('result', `displaced-${key}`);
+            const c = document.createElementNS(SVG_NS, 'feColorMatrix');
+            c.setAttribute('in', `displaced-${key}`);
+            c.setAttribute('type', 'matrix');
+            c.setAttribute('values', matrix);
+            c.setAttribute('result', `only-${key}`);
+            filter.appendChild(d);
+            filter.appendChild(c);
+            if (previous) {
+                const blend = document.createElementNS(SVG_NS, 'feBlend');
+                blend.setAttribute('in', previous);
+                blend.setAttribute('in2', `only-${key}`);
+                blend.setAttribute('mode', 'screen');
+                blend.setAttribute('result', `mixed-${key}`);
+                filter.appendChild(blend);
+                previous = `mixed-${key}`;
+            } else {
+                previous = `only-${key}`;
+            }
+        }
+    } else {
+        const displace = document.createElementNS(SVG_NS, 'feDisplacementMap');
+        displace.setAttribute('in', 'SourceGraphic');
+        displace.setAttribute('in2', 'map');
+        displace.setAttribute('scale', String(scale));
+        displace.setAttribute('xChannelSelector', 'R');
+        displace.setAttribute('yChannelSelector', 'G');
+        filter.appendChild(displace);
+    }
     defs.appendChild(filter);
     element.dataset.modernGlass = id;
     element.dataset.modernGlassSize = `${Math.round(rect.width)}x${Math.round(rect.height)}`;
     element.style.backdropFilter =
-        `url(#${id}) blur(2px) saturate(150%)`;
+        `url(#${id}) blur(1.4px) saturate(175%)`;
     element.style.webkitBackdropFilter = element.style.backdropFilter;
+    for (const child of element.querySelectorAll('[data-modern-glass]')) {
+        detach(child);
+    }
     resizeObserver?.observe(element);
 }
 
@@ -154,26 +255,6 @@ function detach(element) {
 function scan(root = document) {
     for (const element of root.querySelectorAll(SELECTOR)) attach(element);
     if (root instanceof Element && root.matches?.(SELECTOR)) attach(root);
-}
-
-// プロフィールのヘッダーは、ヘッダーになってから屈折を付ける。
-// 上の段階では CSS のぼかしだけが reveal に従って付く。
-function profileHeaderGlassReady() {
-    if (document.body.dataset.activeScreen !== 'profile-screen') return true;
-    const reveal = Number.parseFloat(
-        document.documentElement.style.getPropertyValue('--profile-header-reveal'),
-    );
-    return Number.isFinite(reveal) && reveal >= 1;
-}
-
-function syncProfileHeaderGlass() {
-    const header = document.getElementById('page-header');
-    if (!header) return;
-    if (profileHeaderGlassReady()) {
-        if (!header.dataset.modernGlass) attach(header);
-    } else if (header.dataset.modernGlass) {
-        detach(header);
-    }
 }
 
 function onResize(entries) {
@@ -226,8 +307,6 @@ export function setModernGlassEnabled(on) {
     if (!on) {
         mutationObserver?.disconnect();
         mutationObserver = null;
-        profileObserver?.disconnect();
-        profileObserver = null;
         resizeObserver?.disconnect();
         resizeObserver = null;
         pending?.clear();
@@ -243,16 +322,6 @@ export function setModernGlassEnabled(on) {
     pending = new Set();
     resizeObserver = new ResizeObserver(onResize);
     scan();
-    profileObserver = new MutationObserver(() => syncProfileHeaderGlass());
-    profileObserver.observe(document.documentElement, {
-        attributes: true,
-        attributeFilter: ['style'],
-    });
-    profileObserver.observe(document.body, {
-        attributes: true,
-        attributeFilter: ['data-active-screen'],
-    });
-    syncProfileHeaderGlass();
     mutationObserver = new MutationObserver((records) => {
         for (const record of records) {
             for (const node of record.addedNodes) {
@@ -264,83 +333,4 @@ export function setModernGlassEnabled(on) {
         childList: true,
         subtree: true,
     });
-}
-
-// ボタンの液体効果：カーソルが近づくとボタンが引力で引っ張られた
-// ように寄り、色が背景色からボタンの色へ滑らかに移る。ホバーできる
-// ポインタのときだけ付ける。
-let liquidButtonsOn = false;
-let liquidButtonsFrame = null;
-let liquidButtonsPointer = null;
-
-function updateLiquidButtons() {
-    liquidButtonsFrame = null;
-    const pointer = liquidButtonsPointer;
-    if (!pointer) return;
-    const RADIUS = 120;
-    const MAX_PULL = 5;
-    for (const button of document.querySelectorAll('.nui-button')) {
-        if (button.disabled || button.offsetParent === null) {
-            button.style.removeProperty('--liquid-x');
-            button.style.removeProperty('--liquid-y');
-            button.style.removeProperty('--liquid-pull-x');
-            button.style.removeProperty('--liquid-pull-y');
-            continue;
-        }
-        const rect = button.getBoundingClientRect();
-        const cx = rect.left + rect.width / 2;
-        const cy = rect.top + rect.height / 2;
-        const dx = pointer.x - cx;
-        const dy = pointer.y - cy;
-        const distance = Math.hypot(dx, dy);
-        const near = Math.max(0, rect.width / 2 + RADIUS - distance);
-        if (near <= 0) {
-            button.style.removeProperty('--liquid-x');
-            button.style.removeProperty('--liquid-y');
-            button.style.removeProperty('--liquid-pull-x');
-            button.style.removeProperty('--liquid-pull-y');
-            continue;
-        }
-        const k = near / RADIUS;
-        button.style.setProperty('--liquid-x', `${((pointer.x - rect.left) / rect.width * 100).toFixed(1)}%`);
-        button.style.setProperty('--liquid-y', `${((pointer.y - rect.top) / rect.height * 100).toFixed(1)}%`);
-        button.style.setProperty('--liquid-pull-x', `${(dx / (distance || 1) * MAX_PULL * k).toFixed(2)}px`);
-        button.style.setProperty('--liquid-pull-y', `${(dy / (distance || 1) * MAX_PULL * k).toFixed(2)}px`);
-    }
-}
-
-function onLiquidButtonsPointerMove(event) {
-    if (event.pointerType !== 'mouse' && event.pointerType !== 'pen') return;
-    liquidButtonsPointer = { x: event.clientX, y: event.clientY };
-    if (liquidButtonsFrame === null) {
-        liquidButtonsFrame = requestAnimationFrame(updateLiquidButtons);
-    }
-}
-
-export function setLiquidButtonsEnabled(on) {
-    if (on === liquidButtonsOn) return;
-    liquidButtonsOn = on;
-    if (!on) {
-        document.removeEventListener('pointermove', onLiquidButtonsPointerMove);
-        if (liquidButtonsFrame !== null) {
-            cancelAnimationFrame(liquidButtonsFrame);
-            liquidButtonsFrame = null;
-        }
-        liquidButtonsPointer = null;
-        for (const button of document.querySelectorAll('.nui-button')) {
-            button.style.removeProperty('--liquid-x');
-            button.style.removeProperty('--liquid-y');
-            button.style.removeProperty('--liquid-pull-x');
-            button.style.removeProperty('--liquid-pull-y');
-        }
-        return;
-    }
-    if (
-        typeof window === 'undefined' ||
-        !window.matchMedia('(hover: hover)').matches ||
-        window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    ) {
-        return;
-    }
-    document.addEventListener('pointermove', onLiquidButtonsPointerMove, { passive: true });
 }

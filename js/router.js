@@ -18,7 +18,6 @@ import {
     getScrollRouteKey,
     beginScrollRouteTransition,
     restoreScrollPosition,
-    clearSavedScrollPosition,
     isHistoryTraversalNavigation,
 } from './modules/scroll.js';
 import { invalidateScreenCachesForRoute } from './modules/cache.js';
@@ -187,7 +186,6 @@ export async function router() {
     // 進行中の古い復元処理を無効化する。
     scrollRestoreVersion += 1;
     let routeKey = getScrollRouteKey();
-    showLoading(true);
     setIsLoadingMore(false);
 
     applyInterfaceTheme(getCurrentUser()?.settings?.theme || 'light');
@@ -264,9 +262,17 @@ export async function router() {
         if (generation !== routerGeneration) return;
         // 復元キーは描画後の状態で確定させる（タイムラインのタブは描画中に
         // 決まるため、遷移開始時点のキーでは別のタブの位置を復元しうる）。
-        if (!isTraversalNavigation) {
-            clearSavedScrollPosition(getScrollRouteKey(hash));
-        }
+        // メニューで行き来しても、行き先のスクロール位置は残す。戻ったときに
+        // 前の位置へ戻る。タブの切替では、タブ側が自分の位置を消す。
         restoreScrollPosition(getScrollRouteKey(hash));
+        // 戻る・進むでは、画面の切替の後片付け（絶対配置や変形の解除）で
+        // 高さが変わった瞬間にブラウザがスクロール位置を丸めることがある。
+        // 動きが終わったころに一度だけ合わせ直す。
+        if (isTraversalNavigation) {
+            window.setTimeout(() => {
+                if (generation !== routerGeneration) return;
+                restoreScrollPosition(getScrollRouteKey());
+            }, 420);
+        }
     }
 }

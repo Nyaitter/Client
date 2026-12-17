@@ -9,6 +9,7 @@ import { renderNyarkDown } from './nyarkdown.js';
 import { trackModalOpen, trackModalClose } from './modalHistory.js';
 import { escapeHTML, getUserIconUrl, showLoginGuidance } from '../utils/helpers.js';
 import { positionElementRelativeToAnchor } from '../utils/anchorPosition.js';
+import { attachDockKeyboardInset, detachDockKeyboardInset } from './dockKeyboard.js';
 import '../iconsExtra.js';
 
 let D = {};
@@ -18,6 +19,143 @@ export function registerPostModalDeps(nextDeps) {
 }
 
 let postModalReturnFocus = null;
+
+// 下部メニューを広げて使う投稿エディタの状態。
+let dockComposerOpen = false;
+let dockComposerRequestClose = null;
+// 開くときに予約した遅延の focus を、閉じたあとに実行させないための番号。
+let dockComposerFocusToken = 0;
+let dockComposerScrollLock = null;
+
+function lockDockComposerScroll() {
+    if (dockComposerScrollLock) return;
+    const root = document.documentElement;
+    const body = document.body;
+    dockComposerScrollLock = {
+        rootOverflow: root.style.overflow,
+        bodyOverflow: body ? body.style.overflow : '',
+    };
+    root.style.overflow = 'hidden';
+    if (body) body.style.overflow = 'hidden';
+}
+
+function unlockDockComposerScroll() {
+    if (!dockComposerScrollLock) return;
+    document.documentElement.style.overflow = dockComposerScrollLock.rootOverflow;
+    if (document.body) document.body.style.overflow = dockComposerScrollLock.bodyOverflow;
+    dockComposerScrollLock = null;
+}
+
+function handleDockComposerKeydown(event) {
+    if (!dockComposerOpen || event.key !== 'Escape' || event.defaultPrevented) return;
+    event.preventDefault();
+    dockComposerRequestClose?.();
+}
+
+// 閉じる動きが始まったら、入力中の面からフォーカスを外す。閉じる途中で
+// 入力欄に戻ったままだと、ドックが縮んでもキーボードが出たままになる。
+function handleDockComposerClosing() {
+    dockComposerFocusToken += 1;
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && typeof active.blur === 'function') {
+        active.blur();
+    }
+    const host = document.querySelector('#left-nav > .modern-dock-composer');
+    for (const field of host?.querySelectorAll('textarea, input, [contenteditable="true"]') || []) {
+        if (typeof field.blur === 'function') field.blur();
+    }
+}
+
+function getDockComposerHost() {
+    const nav = document.getElementById('left-nav');
+    if (!nav) return null;
+    let host = nav.querySelector(':scope > .modern-dock-composer');
+    if (!host) {
+        host = document.createElement('div');
+        host.className = 'modern-dock-composer';
+        host.innerHTML =
+            '<div class="modern-dock-composer-grab" aria-hidden="true"><span></span></div>' +
+            '<div class="post-form-container-modal"></div>';
+        nav.appendChild(host);
+    }
+    return host;
+}
+
+export function openDockComposer(options = {}) {
+    const nav = document.getElementById('left-nav');
+    if (!nav || dockComposerOpen) return;
+    if (typeof D.createPostFormHTML !== 'function' || typeof D.attachPostFormListeners !== 'function') {
+        throw new Error('post composer dependencies are not ready');
+    }
+    if (DOM.postModal && !DOM.postModal.classList.contains('hidden')) closePostModal();
+
+    const host = getDockComposerHost();
+    const container = host?.querySelector('.post-form-container-modal');
+    if (!container) return;
+
+    setReplyingTo(null);
+    setQuotingPost(null);
+    try {
+        container.innerHTML = D.createPostFormHTML(true);
+        container.querySelector('#reply-info')?.classList.add('hidden');
+        const ensureMarkdownEditor = D.attachPostFormListeners(container, () => {
+            dockComposerRequestClose?.();
+        });
+        container.querySelector('.modal-close-btn')?.addEventListener('click', () => {
+            dockComposerRequestClose?.();
+        });
+        dockComposerRequestClose = typeof options.requestClose === 'function' ? options.requestClose : null;
+        dockComposerOpen = true;
+        lockDockComposerScroll();
+        attachDockKeyboardInset();
+        document.addEventListener('keydown', handleDockComposerKeydown);
+        document.addEventListener('nyaitter:dock-composer-closing', handleDockComposerClosing);
+        D.updatePostToolsOverflow(container);
+        const editorReady = ensureMarkdownEditor ? ensureMarkdownEditor() : Promise.resolve();
+        const focusToken = ++dockComposerFocusToken;
+        void editorReady.catch(() => null).then(() => {
+            // 閉じたあとや、閉じて開き直したあとの古い予約は実行しない。
+            if (!dockComposerOpen || focusToken !== dockComposerFocusToken) return;
+            const postEditor = container.querySelector('#post-content');
+            if (!postEditor) return;
+            D.autoResizeMarkdownEditor(postEditor);
+            postEditor.focus({ preventScroll: true });
+        });
+    } catch (error) {
+        // 途中で失敗したときは、空のままの投稿欄を残さない。
+        dockComposerOpen = false;
+        dockComposerRequestClose = null;
+        detachDockKeyboardInset();
+        container.replaceChildren();
+        host.remove();
+        setReplyingTo(null);
+        setQuotingPost(null);
+        throw error;
+    }
+}
+
+export function closeDockComposer() {
+    if (!dockComposerOpen) return;
+    dockComposerOpen = false;
+    dockComposerRequestClose = null;
+    // 開くときに予約した遅延 focus を、閉じたあとに実行させない。
+    dockComposerFocusToken += 1;
+    document.removeEventListener('keydown', handleDockComposerKeydown);
+    document.removeEventListener('nyaitter:dock-composer-closing', handleDockComposerClosing);
+    // 閉じるときは、どこへもフォーカスを戻さない。投稿しない操作で
+    // 入力欄へ戻すと、閉じたとたんキーボードが出てしまう。
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && typeof active.blur === 'function') {
+        active.blur();
+    }
+    detachDockKeyboardInset();
+    unlockDockComposerScroll();
+    const host = document.querySelector('#left-nav > .modern-dock-composer');
+    host?.querySelector('.post-form-container-modal')?.replaceChildren();
+    host?.remove();
+    setReplyingTo(null);
+    setQuotingPost(null);
+}
 
 /* モーダル表示中は背面（タイムライン）をスクロールさせないためのロック。
    グレーアウト部分へのスワイプも含め、背面側へスクロールを伝播させない */
@@ -111,6 +249,8 @@ function renderQuotingPostPreview(container, quotingPost) {
 }
 
 export function openPostModal(replyTo = null, quotingPost = null) {
+    // 下部メニューのエディタが開いていれば閉じてから、モーダルを開く。
+    if (dockComposerOpen) dockComposerRequestClose?.();
     setReplyingTo(replyTo);
     setQuotingPost(quotingPost);
 

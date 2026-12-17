@@ -9,7 +9,7 @@
  */
 
 import { clearRealtimeTimelineUpdate } from './cache.js';
-import { switchTimelineTab } from '../screens/timelineScreen.js';
+import { switchTimelineTab, getTimelineSnapshot } from '../screens/timelineScreen.js';
 import { openMobileSidebar } from './sidebarMobile.js';
 import { registerDynamicPtrHandler, unregisterDynamicPtrHandler } from './theme.js';
 
@@ -32,12 +32,61 @@ export function triggerTabSwipeAnimation(container, direction) {
     }, 250);
 }
 
-// タイムラインのタブ切替は、画面の押し出しと同じ2層の動きにする。
-// 切替前の投稿一覧をコピーして重ね、新しい一覧が入る画面と
-// 反対側へ流す。単層の小さい移動では、スクロールに見えない。
+// タブの切替は、旧一覧と新一覧を横に並べた一枚の面を滑らせる。
+// 指の動きにもそのまま付いて動く。重ねた二層の押し出しでは、
+// 移動先が別々に滑り込んでスライドに見える。
 const tabScrollTokens = new WeakMap();
 
-export function beginTabScroll(container, direction) {
+// 指で引いていた一覧の移動分。離したときの切替にそのまま引き継ぐ。
+const pendingTabSwitchOffsets = new WeakMap();
+let activeFollow = null;
+
+function resetFollowElement(el) {
+    if (!el) return;
+    if (el._tabFollowResetTimer) {
+        window.clearTimeout(el._tabFollowResetTimer);
+        el._tabFollowResetTimer = null;
+    }
+    el.style.transition = '';
+    el.style.transform = '';
+    el.classList.remove('modern-tab-following');
+}
+
+function finishFollowForSwitch(el) {
+    if (!pendingTabSwitchOffsets.has(el)) return null;
+    const offset = pendingTabSwitchOffsets.get(el);
+    pendingTabSwitchOffsets.delete(el);
+    if (activeFollow && activeFollow.el === el) {
+        activeFollow.peek?.remove();
+        activeFollow = null;
+    }
+    resetFollowElement(el);
+    return offset;
+}
+
+function cancelActiveFollow() {
+    if (!activeFollow) return;
+    const follow = activeFollow;
+    activeFollow = null;
+    follow.peek?.remove();
+    const el = follow.el;
+    if (!el) return;
+    if (Math.abs(follow.dx) > 1) {
+        el.style.transition = 'transform 0.2s ease-out';
+        el.style.transform = 'translateX(0px)';
+        if (el._tabFollowResetTimer) window.clearTimeout(el._tabFollowResetTimer);
+        el._tabFollowResetTimer = window.setTimeout(() => {
+            el._tabFollowResetTimer = null;
+            el.style.transition = '';
+            el.style.transform = '';
+            el.classList.remove('modern-tab-following');
+        }, 220);
+    } else {
+        resetFollowElement(el);
+    }
+}
+
+export function beginTabScroll(container, direction, fromOffset = null) {
     const el = typeof container === 'string' ? document.querySelector(container) : container;
     if (
         !el ||
@@ -47,48 +96,141 @@ export function beginTabScroll(container, direction) {
     ) {
         return null;
     }
+    // 引いていた変形は面の位置へ写すので、面に入れる前に本体から外す。
+    if (fromOffset !== null || el.style.transform) resetFollowElement(el);
+    // 前の切替の帯が残っていることがある。中に入っている要素は外へ
+    // 戻してから、帯を片付ける。中に残したまま測ると幅が半分になり、
+    // 一覧が細い列のまま崩れる。
+    const enclosing = el.parentElement.closest('.modern-tab-scroll-strip');
+    if (enclosing) {
+        const outer = enclosing.parentElement;
+        if (outer) outer.insertBefore(el, enclosing);
+        enclosing.remove();
+    }
     const parent = el.parentElement;
-    parent.querySelector(':scope > .modern-tab-leaving-layer')?.remove();
-    const layer = el.cloneNode(true);
-    layer.classList.remove('tab-swipe-left', 'tab-swipe-right', 'modern-tab-push-enter');
-    layer.classList.add('modern-tab-leaving-layer');
-    layer.removeAttribute('id');
-    layer.setAttribute('aria-hidden', 'true');
-    layer.style.pointerEvents = 'none';
-    layer.style.top = `${el.offsetTop}px`;
-    layer.style.left = `${el.offsetLeft}px`;
-    layer.style.width = `${el.offsetWidth}px`;
-    for (const node of layer.querySelectorAll('[id]')) node.removeAttribute('id');
-    for (const node of layer.querySelectorAll('iframe, video, audio')) node.remove();
-    parent.insertBefore(layer, el);
+    parent.querySelectorAll(':scope > .modern-tab-scroll-strip').forEach((stale) => stale.remove());
+    const width = el.offsetWidth;
+    if (!(width > 0)) return null;
+    const oldPane = el.cloneNode(true);
+    oldPane.classList.remove('tab-swipe-left', 'tab-swipe-right');
+    oldPane.removeAttribute('id');
+    oldPane.setAttribute('aria-hidden', 'true');
+    oldPane.style.pointerEvents = 'none';
+    for (const node of oldPane.querySelectorAll('[id]')) node.removeAttribute('id');
+    for (const node of oldPane.querySelectorAll('iframe, video, audio')) node.remove();
+    const strip = document.createElement('div');
+    strip.className = 'modern-tab-scroll-strip';
+    // 面の幅を実寸で固定する。親の幅から計算させると、囲みの余白や
+    // 端数で1画面分ずれ、滑らせた先に白い帯が残る。
+    strip.style.width = `${width * 2}px`;
+    parent.insertBefore(strip, el);
+    if (direction > 0) strip.append(oldPane, el);
+    else strip.append(el, oldPane);
+    // 指で引いていた分の変形は、面の位置へ写したので本体からは外す。
+    el.style.transition = '';
+    el.style.transform = '';
+    const startOffset = fromOffset || 0;
+    strip.style.transition = 'none';
+    strip.style.transform = direction > 0
+        ? `translateX(${startOffset}px)`
+        : `translateX(${-width + startOffset}px)`;
     const token = (tabScrollTokens.get(el) || 0) + 1;
     tabScrollTokens.set(el, token);
-    return { container: el, layer, direction, token };
+    return { container: el, strip, token, width };
+}
+
+// タブの中身の切替は、ここを通す。Modern は新旧を並べた一枚の面の
+// スクロール、それ以外は従来の小さな動きになる。change は中身の
+// 入れ替えで、Promise を返してもよい。終わったら面を片付ける。
+export function animateTabContentSwitch(container, direction, change) {
+    const el = typeof container === 'string' ? document.querySelector(container) : container;
+    if (!el || !direction) {
+        return Promise.resolve(change?.());
+    }
+    // 指で引いていた一覧なら、その位置から続ける。
+    const fromOffset = finishFollowForSwitch(el);
+    const handle = beginTabScroll(el, direction, fromOffset);
+    if (!handle) {
+        triggerTabSwipeAnimation(el, direction);
+        return Promise.resolve(change?.());
+    }
+    const width = handle.width;
+    const startOffset = fromOffset || 0;
+    // 行き先の一覧が描かれるまでは、今の一覧の面を見せたままにする。
+    // 描かれる前の空の面を指の位置へ動かすと、画面の半分が白くなる。
+    handle.strip.style.transition = 'none';
+    handle.strip.style.transform = `translateX(${direction > 0 ? startOffset : -width + startOffset}px)`;
+    void handle.strip.offsetWidth;
+    // 行き先の面には、中身が描かれるまで読み込み中の目印を重ねる。
+    // ただし、切替と同時に読み込み済みの中身が置かれた場合は、その中身を
+    // 目印で隠さない。
+    const childrenBefore = el.childElementCount;
+    let result;
+    try {
+        result = change?.();
+    } catch (error) {
+        endTabScroll(el, direction, handle);
+        throw error;
+    }
+    const childrenAfter = el.childElementCount;
+    const hasPreviewContent = childrenAfter > 1 && childrenAfter !== childrenBefore;
+    const loadingPane = hasPreviewContent ? null : document.createElement('div');
+    if (loadingPane) {
+        loadingPane.className = 'modern-tab-loading-pane';
+        loadingPane.dataset.side = direction > 0 ? 'right' : 'left';
+        loadingPane.innerHTML = '<div class="spinner" aria-hidden="true"></div>';
+        handle.strip.appendChild(loadingPane);
+    }
+    // 中身の入れ替えが終わっても、新しい面がまだ描かれていないことがある。
+    // 描かれる前に滑らせると、行き先が白いまま流れて見える。2フレーム
+    // 待ってから滑らせる。
+    return Promise.resolve(result)
+        .then(() => {
+            loadingPane?.remove();
+            return new Promise((resolve) => {
+                requestAnimationFrame(() => requestAnimationFrame(resolve));
+            });
+        })
+        .finally(() => {
+            loadingPane?.remove();
+            endTabScroll(el, direction, handle);
+        });
 }
 
 export function endTabScroll(container, direction, handle) {
     const el = typeof container === 'string' ? document.querySelector(container) : container;
     if (!el || !handle || handle.container !== el) return;
+    const strip = handle.strip;
+    if (!strip.isConnected) return;
+    // 要素を帯の外へ戻す。帯がまだ他の帯の中にあるときは、外側の
+    // 帯のさらに外へ出す。
+    const releaseElement = () => {
+        if (!strip.contains(el)) return;
+        let outer = strip;
+        while (outer.parentElement?.closest('.modern-tab-scroll-strip')) {
+            outer = outer.parentElement.closest('.modern-tab-scroll-strip');
+        }
+        outer.parentElement?.insertBefore(el, outer);
+    };
     if (tabScrollTokens.get(el) !== handle.token) {
-        handle.layer.remove();
+        releaseElement();
+        strip.remove();
         return;
     }
-    const layer = handle.layer;
-    if (!layer.isConnected) return;
-    el.style.setProperty('--modern-tab-enter', direction > 0 ? '100%' : '-100%');
-    layer.style.setProperty('--modern-tab-exit', direction > 0 ? '-100%' : '100%');
-    el.classList.remove('modern-tab-push-enter');
-    void el.offsetWidth;
-    el.classList.add('modern-tab-push-enter');
-    layer.classList.add('modern-tab-push-leave');
+    const width = handle.width;
+    strip.style.transition = 'transform 0.3s cubic-bezier(0.05, 0.7, 0.1, 1)';
+    strip.style.transform = `translateX(${direction > 0 ? -width : 0}px)`;
     const clear = () => {
-        layer.remove();
-        if (tabScrollTokens.get(el) === handle.token) {
-            el.classList.remove('modern-tab-push-enter');
-            el.style.removeProperty('--modern-tab-enter');
+        const current = tabScrollTokens.get(el) === handle.token;
+        releaseElement();
+        if (current) {
+            strip.style.width = '';
+            el.style.transition = '';
+            el.style.transform = '';
         }
+        strip.remove();
     };
-    layer.addEventListener('animationend', clear, { once: true });
+    strip.addEventListener('transitionend', clear, { once: true });
     window.setTimeout(clear, 400);
 }
 
@@ -242,13 +384,26 @@ export function initTabGroup(options = {}) {
         // Smooth scroll tab into view horizontally inside its own tab bar
         scrollTabIntoCenter(targetBtn);
 
-        // Trigger swipe visual feedback on content container if supplied
-        if (direction !== 0 && contentContainer) {
-            triggerTabSwipeAnimation(contentContainer, direction);
+        // 向きが渡されていないときは、タブの並びから決める。
+        if (direction === 0 && prevBtn) {
+            const prevIndex = tabs.indexOf(prevBtn);
+            const nextIndex = tabs.indexOf(targetBtn);
+            if (prevIndex >= 0 && nextIndex >= 0 && prevIndex !== nextIndex) {
+                direction = nextIndex > prevIndex ? 1 : -1;
+            }
         }
 
         if (triggerCallback && typeof onTabChange === 'function') {
-            onTabChange(newKey, targetBtn, prevKey);
+            // 中身の切替は、ホームのタイムラインと同じ一枚の面の
+            // スクロールで動かす。Modern でないときは、従来の
+            // 小さい動きにフォールバックする。
+            if (direction !== 0 && contentContainer) {
+                void animateTabContentSwitch(contentContainer, direction, () =>
+                    onTabChange(newKey, targetBtn, prevKey),
+                );
+            } else {
+                onTabChange(newKey, targetBtn, prevKey);
+            }
         }
 
         return targetBtn;
@@ -328,6 +483,236 @@ export function initTabGroup(options = {}) {
 
 let isListening = false;
 
+function canFollowFinger() {
+    return (
+        document.documentElement.dataset.uiStyle === 'modern' &&
+        !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    );
+}
+
+function getVisibleTabButtons(selector) {
+    return Array.from(document.querySelectorAll(selector))
+        .filter((btn) => !btn.classList.contains('hidden') && btn.offsetParent !== null);
+}
+
+// スワイプで切り替わる一覧とタブを、今の画面から探す。
+// keys はタブの識別子で、スワイプ中に見せる読み込み済みの中身を引くのに使う。
+function getActiveSwipeTarget(screen) {
+    for (const controller of activeTabGroups.values()) {
+        if (!controller.enableSwipe) continue;
+        if (!controller.container || !document.body.contains(controller.container) || controller.container.offsetParent === null) continue;
+        const tabs = controller.getTabs();
+        if (tabs.length === 0) continue;
+        const activeIndex = tabs.findIndex((btn) => btn.classList.contains('active'));
+        if (activeIndex === -1) continue;
+        const el = controller.contentContainer;
+        if (!el || !el.isConnected) continue;
+        return { el, count: tabs.length, activeIndex, keys: tabs.map(getTabKeyFromButton) };
+    }
+    if (screen === 'home') {
+        const tabs = getVisibleTabButtons('.timeline-tabs .timeline-tab-button');
+        const activeIndex = tabs.findIndex((btn) => btn.classList.contains('active'));
+        const el = document.getElementById('timeline');
+        if (tabs.length && activeIndex !== -1 && el) {
+            return {
+                el,
+                count: tabs.length,
+                activeIndex,
+                keys: tabs.map(getTabKeyFromButton),
+                // ホームはタブごとに、最後に描かれていた一覧を覚えている。
+                snapshotFor: (index) => getTimelineSnapshot(getTabKeyFromButton(tabs[index])),
+            };
+        }
+        return null;
+    }
+    if (screen === 'profile') {
+        const subTabs = getVisibleTabButtons('#profile-sub-tabs-container .tab-button');
+        const tabs = subTabs.length ? subTabs : getVisibleTabButtons('#profile-tabs .tab-button');
+        const activeIndex = tabs.findIndex((btn) => btn.classList.contains('active'));
+        const el = document.getElementById('profile-content');
+        if (tabs.length && activeIndex !== -1 && el) return { el, count: tabs.length, activeIndex, keys: tabs.map(getTabKeyFromButton) };
+        return null;
+    }
+    if (screen === 'dm') {
+        const tabs = getVisibleTabButtons('.dm-tabs-container .dm-tab-button');
+        const activeIndex = tabs.findIndex((btn) => btn.classList.contains('active'));
+        const el = document.getElementById('dm-list-container');
+        if (tabs.length && activeIndex !== -1 && el) return { el, count: tabs.length, activeIndex, keys: tabs.map(getTabKeyFromButton) };
+        return null;
+    }
+    if (screen === 'group') {
+        const tabs = getVisibleTabButtons('.group-ui-post-tabs .tab-button, .group-ui-manage-tabs .settings-group-button');
+        const activeIndex = tabs.findIndex((btn) => btn.classList.contains('active'));
+        const el = document.querySelector('#group-detail-posts')
+            || document.getElementById('group-content')
+            || document.getElementById('groups-content');
+        if (tabs.length && activeIndex !== -1 && el) return { el, count: tabs.length, activeIndex, keys: tabs.map(getTabKeyFromButton) };
+        return null;
+    }
+    return null;
+}
+
+function getAppScale() {
+    const scale = Number.parseFloat(
+        getComputedStyle(document.documentElement).getPropertyValue('--app-scale'),
+    );
+    return Number.isFinite(scale) && scale > 0 ? scale : 1;
+}
+
+function startFollow(target) {
+    if (activeFollow) cancelActiveFollow();
+    const el = target?.el;
+    if (!el || !el.isConnected) return;
+    resetFollowElement(el);
+    el.style.transition = 'none';
+    el.classList.add('modern-tab-following');
+    // いま見えている一覧を、このタブの中身として覚えておく。戻ってきた
+    // ときに、スピナーではなくこの中身を見せる。
+    rememberPeekSnapshot(target);
+    activeFollow = {
+        el,
+        count: target.count,
+        activeIndex: target.activeIndex,
+        keys: target.keys || [],
+        snapshotFor: target.snapshotFor || null,
+        dx: 0,
+        direction: 0,
+        canStep: false,
+        peek: null,
+        peekKey: null,
+        peekContent: null,
+    };
+}
+
+// 要素ごと・タブごとに、最後に描かれていた一覧の中身。
+const peekSnapshots = new WeakMap();
+const PEEK_SNAPSHOT_LIMIT = 8;
+const PEEK_SNAPSHOT_MAX_LENGTH = 600000;
+
+function peekKeyFor(target, index) {
+    return target?.keys?.[index] || String(index);
+}
+
+function rememberPeekSnapshot(target) {
+    const el = target?.el;
+    if (!el || !(el instanceof HTMLElement)) return;
+    const html = el.innerHTML;
+    if (!html || html.length > PEEK_SNAPSHOT_MAX_LENGTH) return;
+    let map = peekSnapshots.get(el);
+    if (!map) {
+        map = new Map();
+        peekSnapshots.set(el, map);
+    }
+    const key = peekKeyFor(target, target.activeIndex);
+    map.delete(key);
+    map.set(key, html);
+    while (map.size > PEEK_SNAPSHOT_LIMIT) {
+        map.delete(map.keys().next().value);
+    }
+}
+
+function getPeekHtml(follow, index) {
+    const fromScreen = follow.snapshotFor?.(index);
+    if (fromScreen) return fromScreen;
+    const map = peekSnapshots.get(follow.el);
+    return map?.get(peekKeyFor(follow, index)) || null;
+}
+
+function ensureFollowPeek(follow) {
+    if (follow.peek) return follow.peek;
+    const rect = follow.el.getBoundingClientRect();
+    if (!(rect.width > 0 && rect.height > 0)) return null;
+    const scale = getAppScale();
+    // 指で引いている分だけ一覧は横にずれている。下に敷く面は元の位置に置く。
+    const dragged = (follow.dx || 0) * scale;
+    const peek = document.createElement('div');
+    peek.className = 'modern-tab-swipe-peek';
+    peek.style.top = `${rect.top / scale}px`;
+    peek.style.left = `${(rect.left - dragged) / scale}px`;
+    peek.style.width = `${rect.width / scale}px`;
+    peek.style.height = `${rect.height / scale}px`;
+    peek.innerHTML = '<div class="spinner" aria-hidden="true"></div>';
+    document.body.appendChild(peek);
+    follow.peek = peek;
+    return peek;
+}
+
+// 引いている一覧の、行き先の面に何を置くかを決める。読み込み済みなら
+// その中身を、まだならスピナーを置く。中身は行き先の一覧と同じ位置に
+// 来るよう、指の移動分だけ横へずらす。
+function applyFollowPeekContent(follow, peek, index, offset, width, direction) {
+    const html = follow.canStep ? getPeekHtml(follow, index) : null;
+    const key = html ? peekKeyFor(follow, index) : null;
+    if (!html) {
+        if (follow.peekKey !== null) {
+            follow.peekKey = null;
+            follow.peekContent = null;
+            peek.classList.remove('has-content');
+            peek.innerHTML = '<div class="spinner" aria-hidden="true"></div>';
+        }
+        return;
+    }
+    if (follow.peekKey !== key) {
+        const holder = document.createElement('div');
+        holder.className = 'modern-tab-swipe-content';
+        holder.setAttribute('aria-hidden', 'true');
+        holder.innerHTML = html;
+        // 同じ id が二重に存在すると、要素の取得が混ざる。中身は見せる
+        // だけなので、id を外して複製する。
+        for (const node of holder.querySelectorAll('[id]')) node.removeAttribute('id');
+        for (const node of holder.querySelectorAll('iframe, video, audio')) node.remove();
+        peek.innerHTML = '';
+        peek.classList.add('has-content');
+        peek.appendChild(holder);
+        follow.peekKey = key;
+        follow.peekContent = holder;
+    }
+    if (follow.peekContent) {
+        // 一覧と同じ座標系 (zoom の内側) で、行き先の位置へずらす。
+        const shift = direction > 0 ? offset + width : offset - width;
+        follow.peekContent.style.transform = `translateX(${shift}px)`;
+    }
+}
+
+function updateFollow(dx) {
+    const follow = activeFollow;
+    if (!follow) return;
+    const el = follow.el;
+    if (!el.isConnected) {
+        cancelActiveFollow();
+        return;
+    }
+    const direction = dx < 0 ? 1 : -1;
+    follow.direction = direction;
+    // 左端で右へ引く動きはサイドメニューを開く。中身は動かさない。
+    if (direction === -1 && follow.activeIndex === 0) {
+        follow.canStep = false;
+        follow.dx = 0;
+        el.style.transform = '';
+        if (follow.peek) follow.peek.style.display = 'none';
+        return;
+    }
+    const targetIndex = follow.activeIndex + direction;
+    const canStep = targetIndex >= 0 && targetIndex < follow.count;
+    follow.canStep = canStep;
+    const scale = getAppScale();
+    const width = el.offsetWidth || 1;
+    const max = width * 0.66;
+    // 指の移動は画面の px、一覧の座標は zoom の内側の px なので、直してから
+    // 入れる。そのままだと、一覧が指よりゆっくり動いて見える。
+    const raw = (canStep ? dx : dx * 0.25) / scale;
+    const offset = Math.max(-max, Math.min(max, raw));
+    follow.dx = offset;
+    el.style.transition = 'none';
+    el.style.transform = `translateX(${offset}px)`;
+    const peek = ensureFollowPeek(follow);
+    if (peek) {
+        peek.style.display = offset === 0 ? 'none' : '';
+        peek.dataset.side = direction > 0 ? 'right' : 'left';
+        applyFollowPeekContent(follow, peek, targetIndex, offset, width, direction);
+    }
+}
+
 /**
  * Setup global swipe gestures for tabs and mobile sidebar
  */
@@ -348,6 +733,12 @@ export function setupTabSwipeNavigation() {
 
     function isInteractiveOrScrollable(target) {
         if (!target || !(target instanceof Element)) return false;
+        // 下部メニューやサイドメニューから始まるスワイプは、タブ切替や
+        // サイドメニューを開くきっかけにしない。タイムライン本体の
+        // スワイプ切替は残す。
+        if (target.closest('#left-nav, .mobile-sidebar-menu')) {
+            return true;
+        }
         // Ignore text inputs/areas while typing, active modal dialogs and toasts
         if (target.closest('textarea, input[type="text"], input[type="search"], input[type="password"], [contenteditable="true"], .modal-overlay:not(.hidden), #image-preview-modal:not(.hidden), .nyaitter-toast, #advanced-theme-editor, #advtheme-rotate-handle')) {
             return true;
@@ -465,13 +856,12 @@ export function setupTabSwipeNavigation() {
         if (targetIndex >= 0 && targetIndex < tabs.length) {
             const targetBtn = tabs[targetIndex];
             clearRealtimeTimelineUpdate();
-            const timeline = document.getElementById('timeline');
-            const tabScroll = beginTabScroll(timeline, direction);
-            if (!tabScroll) triggerTabSwipeAnimation(timeline, direction);
-            void switchTimelineTab(targetBtn.dataset.tab, {
-                forceRefresh: false,
-                resetScroll: false,
-            }).finally(() => endTabScroll(timeline, direction, tabScroll));
+            void animateTabContentSwitch(document.getElementById('timeline'), direction, () =>
+                switchTimelineTab(targetBtn.dataset.tab, {
+                    forceRefresh: false,
+                    resetScroll: false,
+                }),
+            );
             scrollTabIntoCenter(targetBtn);
         }
     }
@@ -490,7 +880,6 @@ export function setupTabSwipeNavigation() {
                 const targetIndex = activeIndex + direction;
                 if (targetIndex >= 0 && targetIndex < subTabs.length) {
                     subTabs[targetIndex].click();
-                    triggerTabSwipeAnimation(document.getElementById('profile-content'), direction);
                     return;
                 }
             }
@@ -518,7 +907,6 @@ export function setupTabSwipeNavigation() {
             const targetBtn = mainTabs[targetIndex];
             targetBtn.click();
             scrollTabIntoCenter(targetBtn);
-            triggerTabSwipeAnimation(document.getElementById('profile-content'), direction);
         }
     }
 
@@ -535,7 +923,6 @@ export function setupTabSwipeNavigation() {
                 const targetIndex = activeIndex + direction;
                 if (targetIndex >= 0 && targetIndex < dmTabs.length) {
                     dmTabs[targetIndex].click();
-                    triggerTabSwipeAnimation(document.getElementById('dm-list-container'), direction);
                     return;
                 }
             }
@@ -556,7 +943,6 @@ export function setupTabSwipeNavigation() {
                 const targetIndex = activeIndex + direction;
                 if (targetIndex >= 0 && targetIndex < groupTabs.length) {
                     groupTabs[targetIndex].click();
-                    triggerTabSwipeAnimation(document.getElementById('group-content') || document.getElementById('groups-container'), direction);
                     return;
                 }
             }
@@ -568,6 +954,7 @@ export function setupTabSwipeNavigation() {
         if (e.touches.length !== 1) {
             tracking = false;
             fromHeader = false;
+            cancelActiveFollow();
             return;
         }
         const screen = getActiveScreenContext();
@@ -600,6 +987,7 @@ export function setupTabSwipeNavigation() {
     document.addEventListener('touchmove', (e) => {
         if (!tracking) return;
         const touch = e.touches[0];
+        if (!touch) return;
         const dx = touch.clientX - startX;
         const dy = touch.clientY - startY;
 
@@ -607,32 +995,48 @@ export function setupTabSwipeNavigation() {
             if (Math.abs(dx) > 8 || Math.abs(dy) > 8) {
                 if (Math.abs(dx) > Math.abs(dy) * 1.15) {
                     isHorizontalGesture = true;
+                    if (!fromHeader && canFollowFinger()) {
+                        const screen = getActiveScreenContext();
+                        const target = screen ? getActiveSwipeTarget(screen) : null;
+                        if (target) startFollow(target);
+                    }
                 } else {
                     tracking = false;
+                    cancelActiveFollow();
                 }
             }
         }
-    }, { passive: true });
+        if (isHorizontalGesture && activeFollow) {
+            updateFollow(dx);
+            if (e.cancelable) e.preventDefault();
+        }
+    }, { passive: false });
 
     document.addEventListener('touchend', (e) => {
         if (!tracking) return;
         tracking = false;
         const wasFromHeader = fromHeader;
         fromHeader = false;
-
         const touch = e.changedTouches[0];
-        if (!touch) return;
+        if (!touch) {
+            cancelActiveFollow();
+            return;
+        }
 
         const dx = touch.clientX - startX;
         const dy = touch.clientY - startY;
         const elapsed = Date.now() - startTime;
 
-        if (elapsed > MAX_TIME) return;
-        if (Math.abs(dx) < MIN_DISTANCE) return;
-        if (Math.abs(dx) < Math.abs(dy) * RATIO) return;
+        if (elapsed > MAX_TIME || Math.abs(dx) < MIN_DISTANCE || Math.abs(dx) < Math.abs(dy) * RATIO) {
+            cancelActiveFollow();
+            return;
+        }
 
         const screen = getActiveScreenContext();
-        if (!screen) return;
+        if (!screen) {
+            cancelActiveFollow();
+            return;
+        }
 
         // dx < 0: finger swiped left -> next tab (direction = +1)
         // dx > 0: finger swiped right -> prev tab / open sidebar (direction = -1)
@@ -640,14 +1044,37 @@ export function setupTabSwipeNavigation() {
 
         // ヘッダーからの右スワイプはサイドメニューを開く
         if (wasFromHeader) {
+            cancelActiveFollow();
             if (direction === -1) openMobileSidebar();
             return;
         }
 
-        // First attempt dynamically registered tab controller swipe
-        if (handleDynamicTabGroupSwipe(direction)) {
+        // 指に付いて動かした一覧は、その位置から切替へ続ける。
+        const follow = activeFollow;
+        if (follow && follow.canStep && Math.abs(follow.dx) > 1) {
+            pendingTabSwitchOffsets.set(follow.el, follow.dx);
+            if (!handleDynamicTabGroupSwipe(direction)) {
+                if (screen === 'home') {
+                    handleHomeSwipe(direction);
+                } else if (screen === 'profile') {
+                    handleProfileSwipe(direction);
+                } else if (screen === 'dm') {
+                    handleDmSwipe(direction);
+                } else if (screen === 'group') {
+                    handleGroupSwipe(direction);
+                }
+            }
+            if (pendingTabSwitchOffsets.has(follow.el)) {
+                // 切替が起きなかった。指の位置から元へ戻す。
+                pendingTabSwitchOffsets.delete(follow.el);
+                cancelActiveFollow();
+            }
             return;
         }
+        cancelActiveFollow();
+
+        // First attempt dynamically registered tab controller swipe
+        if (handleDynamicTabGroupSwipe(direction)) return;
 
         if (screen === 'home') {
             handleHomeSwipe(direction);
@@ -667,5 +1094,6 @@ export function setupTabSwipeNavigation() {
     document.addEventListener('touchcancel', () => {
         tracking = false;
         fromHeader = false;
+        cancelActiveFollow();
     }, { passive: true });
 }
