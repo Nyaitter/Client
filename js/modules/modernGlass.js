@@ -3,7 +3,7 @@
 // backdrop-filter に url() が使えないブラウザでは何もしない。
 // その場合は CSS のぼかしだけの足場が残る。
 
-const SELECTOR = '#left-nav, .modal-overlay .post-form, .mobile-sidebar-menu, .nui-modal, .modal-content';
+const SELECTOR = '#left-nav, .modal-overlay .post-form, .nui-modal, .modal-content';
 const SVG_NS = 'http://www.w3.org/2000/svg';
 // 変位の強さの既定値（0〜100）。面ごとに CSS の --modern-glass-scale で変える。
 const DEFAULT_SCALE = 56;

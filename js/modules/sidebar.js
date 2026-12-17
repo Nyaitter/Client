@@ -702,8 +702,6 @@ function captureNavIndicatorState(menu) {
 
 window.addEventListener('resize', () => {
     syncNavIndicator(DOM.navMenuTop);
-    const drawerMenu = document.querySelector('.mobile-sidebar-menu');
-    if (drawerMenu) syncNavIndicator(drawerMenu);
 }, { passive: true });
 
 // 右サイドバーとあふれメニューはナビ表示のあとに読み込む。

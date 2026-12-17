@@ -609,26 +609,6 @@ textarea.markdown-content-editor::placeholder {
     margin-top: -4rem;
 }
 
-@keyframes mobile-sidebar-enter {
-    from { transform: translateX(-100%); }
-    to { transform: translateX(0); }
-}
-
-@keyframes mobile-sidebar-leave {
-    from { transform: translateX(0); }
-    to { transform: translateX(-100%); }
-}
-
-@keyframes mobile-sidebar-overlay-enter {
-    from { opacity: 0; }
-    to { opacity: 1; }
-}
-
-@keyframes mobile-sidebar-overlay-exit {
-    from { opacity: 1; }
-    to { opacity: 0; }
-}
-
 /* ==========================================================================
    NyaitterUI シェル補助
    左ナビは NyaitterUI の nav (nui-nav / nui-nav-item) を使い、色・角丸・
