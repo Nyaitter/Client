@@ -154,9 +154,9 @@
     function loadAppStylesheets() {
         try {
             document.documentElement.dataset.uiStyle =
-                window.localStorage.getItem('nyaitter-ui-style') === 'modern' ? 'modern' : 'nyax';
+                window.localStorage.getItem('nyaitter-ui-style') === 'nyax' ? 'nyax' : 'modern';
         } catch (_) {
-            document.documentElement.dataset.uiStyle = 'nyax';
+            document.documentElement.dataset.uiStyle = 'modern';
         }
         const loads = APP_STYLESHEETS.map((path) => new Promise((resolve) => {
             const link = document.createElement('link');

@@ -113,8 +113,10 @@ export function applyColorTheme(settings = {}) {
 
 export const UI_STYLE_KEY = 'nyaitter-ui-style';
 
+// 未設定のときは Modern Style を既定にする。NyaX Style は選んだ人が
+// 'nyax' を保存しているときだけ使う。
 export function normalizeUiStyle(value) {
-    return value === 'modern' ? 'modern' : 'nyax';
+    return value === 'nyax' ? 'nyax' : 'modern';
 }
 
 // 保存済みの設定があればそれを、無ければこの端末に残した値を使う。
@@ -126,7 +128,7 @@ export function getUiStyle(settingsValue) {
     try {
         return normalizeUiStyle(window.localStorage.getItem(UI_STYLE_KEY));
     } catch (_) {
-        return 'nyax';
+        return 'modern';
     }
 }
 
