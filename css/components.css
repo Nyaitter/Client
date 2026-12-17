@@ -400,7 +400,7 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
     top: 0;
     right: 0;
     z-index: 5;
-    border: none !important;
+    border: 0.8px solid transparent;
 }
 
 .post-menu button {

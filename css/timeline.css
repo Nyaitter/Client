@@ -1264,12 +1264,12 @@
 
 .link {
     text-decoration: none;
-    color: #808090;
+    color: var(--secondary-text-color);
     padding: 0.8px 6.4px 0.8px 6.4px;
 }
 
 .link:not(:last-child) {
-    border-right: #808090 1.2px solid;
+    border-right: 1.2px solid color-mix(in srgb, var(--secondary-text-color) 45%, transparent);
 }
 
 .link:hover {
