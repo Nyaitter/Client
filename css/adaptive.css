@@ -693,12 +693,12 @@ html {
 
 /* DM 画面も画面高固定。 */
 body[data-active-screen='dm-screen'],
-body:has(> #app-root > .app-container > #main-content > #content-area > #dm-screen:not(.hidden)) {
+body:has(> #app-root > .app-container > #main-content > #content-area > #dm-screen:not(.hidden, .screen-leaving, .screen-leaving-v, .screen-leaving-zoom)) {
     height: 100dvh;
 }
 
 body[data-active-screen='dm-screen'] .app-container,
-body:has(> #app-root > .app-container > #main-content > #content-area > #dm-screen:not(.hidden)) .app-container {
+body:has(> #app-root > .app-container > #main-content > #content-area > #dm-screen:not(.hidden, .screen-leaving, .screen-leaving-v, .screen-leaving-zoom)) .app-container {
     height: 100dvh;
     min-height: 100dvh;
     max-height: 100dvh;

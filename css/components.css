@@ -21,12 +21,12 @@
     width: 100%;
 }
 
-body:has(> #app-root > .app-container > #main-content > #content-area > #dm-screen:not(.hidden) > #dm-content > #dm-conversation-container) #account-button,
-body:has(> #app-root > .app-container > #main-content > #content-area > #dm-screen:not(.hidden) > #dm-content > #dm-conversation-container) .mobile-sidebar-account-button {
+body:has(> #app-root > .app-container > #main-content > #content-area > #dm-screen:not(.hidden, .screen-leaving, .screen-leaving-v, .screen-leaving-zoom) > #dm-content > #dm-conversation-container) #account-button,
+body:has(> #app-root > .app-container > #main-content > #content-area > #dm-screen:not(.hidden, .screen-leaving, .screen-leaving-v, .screen-leaving-zoom) > #dm-content > #dm-conversation-container) .mobile-sidebar-account-button {
     display: none;
 }
 
-body:has(> #app-root > .app-container > #main-content > #content-area > #dm-screen:not(.hidden) > #dm-content > #dm-conversation-container) #dm-conversation-back-button {
+body:has(> #app-root > .app-container > #main-content > #content-area > #dm-screen:not(.hidden, .screen-leaving, .screen-leaving-v, .screen-leaving-zoom) > #dm-content > #dm-conversation-container) #dm-conversation-back-button {
     display: flex;
 }
 

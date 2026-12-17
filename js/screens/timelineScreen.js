@@ -39,6 +39,8 @@ import {
     beginScrollRouteTransition,
     restoreScrollPosition,
     getScrollRouteKey,
+    getSavedScrollTargetY,
+    scrollWindowTo,
     clearSavedScrollPosition,
 } from '../modules/scroll.js';
 import { getSavedHomeTabs } from './settings/homeTabs.js';
@@ -226,11 +228,17 @@ export function getTimelineSnapshot(tab) {
     return key ? (timelineSnapshots.get(key) || null) : null;
 }
 
+// どの一覧を描き終えているかを覚えておく。詳細から戻ったときに、
+// 同じ一覧が残っていれば戻る位置をすぐに反映するために使う。
+let renderedTimelineKey = null;
+
 export async function switchTimelineTab(
     tab,
-    { forceRefresh = false, resetScroll = false } = {},
+    { forceRefresh = false, resetScroll = false, returningToTimeline = false } = {},
 ) {
     if (tab === 'following' && !getCurrentUser()) return;
+    const version = ++timelineLoadVersion;
+    const signal = getActiveScreenContext()?.signal;
     const previousTab = getCurrentTimelineTab();
     const previousRouteKey = getScrollRouteKey('#', previousTab);
     const targetRouteKey = getScrollRouteKey('#', tab);
@@ -263,17 +271,25 @@ export async function switchTimelineTab(
     clearRealtimeTimelineUpdate(tab);
 
     if (getPostLoadObserver()) getPostLoadObserver().disconnect();
-    const pageCache = getTimelinePageCache(
-        tab === 'following' ? `following:${getFollowingTimelineMode()}` : tab,
-        { forceRefresh },
-    );
+    const followingMode = tab === 'following' ? getFollowingTimelineMode() : undefined;
+    const groupMode = groupId ? getGroupTimelineMode(groupId) : undefined;
+    const pageCache = getTimelinePageCache(followingMode ? `following:${followingMode}` : tab, { forceRefresh });
+    const renderKey = JSON.stringify([targetRouteKey, followingMode, groupMode]);
+    const savedY = returningToTimeline && !forceRefresh && !resetScroll
+        ? getSavedScrollTargetY(targetRouteKey)
+        : 0;
+    // 同じ一覧が残っていれば、戻る位置を再取得の完了まで待たず反映する。
+    const keepPreviousView = savedY > 0 && renderKey === renderedTimelineKey && DOM.timeline.querySelector('.post');
     // 同じタブへ戻る場合、キャッシュがあれば古い投稿を残したまま読み直す。
     // 先に空にすると描画完了までタイムラインが空に見える。
-    const keepPreviousPosts = !forceRefresh && previousTab === tab && pageCache.pages.has(0);
+    const keepCachedPosts = !forceRefresh && previousTab === tab && pageCache.pages.has(0);
     if (previousTab && previousTab !== tab && DOM.timeline?.childElementCount) {
         rememberTimelineSnapshot(previousTab, DOM.timeline.innerHTML);
     }
-    if (!keepPreviousPosts) {
+    if (keepPreviousView) {
+        scrollWindowTo(savedY);
+    } else if (!keepCachedPosts) {
+        renderedTimelineKey = null;
         // このタブを前に開いていれば、そのときの一覧を先に置いておく。
         // 描き直しが終わるまでの間、空の面やスピナーではなく中身が見える。
         DOM.timeline.innerHTML = forceRefresh ? '' : (timelineSnapshots.get(timelineSnapshotKey(tab)) || '');
@@ -282,20 +298,22 @@ export async function switchTimelineTab(
     if (groupId) {
         loader = await loadPostsWithPagination(DOM.timeline, 'group_posts', {
             groupId,
-            mode: getGroupTimelineMode(groupId),
+            mode: groupMode,
             pageCache,
-            signal: getActiveScreenContext()?.signal,
+            signal,
         });
     } else {
         loader = await loadPostsWithPagination(DOM.timeline, 'timeline', {
             tab,
-            followingMode: tab === 'following' ? getFollowingTimelineMode() : undefined,
+            followingMode,
             pageCache,
-            signal: getActiveScreenContext()?.signal,
+            signal,
         });
     }
 
-    if (!resetScroll && loader?.isActive()) {
+    if (!loader?.isActive()) return;
+    renderedTimelineKey = renderKey;
+    if (!resetScroll) {
         restoreScrollPosition(targetRouteKey);
     }
 }
@@ -303,6 +321,7 @@ export async function switchTimelineTab(
 export async function showMainScreen(showScreenFn) {
     renderHeader();
     showScreenCompat('main-screen', showScreenFn);
+    const returningToTimeline = document.getElementById('main-screen')?.classList.contains('screen-enter-peer-push');
 
     const screenSignal = getActiveScreenContext()?.signal;
 
@@ -392,7 +411,7 @@ export async function showMainScreen(showScreenFn) {
     }
 
     if (!screenSignal?.aborted) {
-        await switchTimelineTab(getCurrentTimelineTab());
+        await switchTimelineTab(getCurrentTimelineTab(), { returningToTimeline });
         showLoading(false);
     }
 }
