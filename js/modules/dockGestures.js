@@ -178,6 +178,9 @@ async function openComposerFromDock() {
     if (composerOpen || !nav) return;
     const fromHeight = nav.offsetHeight;
     composerOpen = true;
+    const root = document.documentElement;
+    // 前回の閉じる途中の状態が残っていたら戻す。
+    root.classList.remove('modern-dock-composer-closing', 'modern-dock-composer-restoring');
     try {
         await hooks.openComposer({
             requestClose: () => {
@@ -194,7 +197,6 @@ async function openComposerFromDock() {
         } catch (_) {}
         return;
     }
-    const root = document.documentElement;
     const token = ++dockTransitionToken;
     cancelDockHeightAnimation();
     // 広げた高さで一瞬描かれないよう、まずドックの高さに留めてから
@@ -218,11 +220,16 @@ async function closeComposerFromDock() {
     const root = document.documentElement;
     const token = ++dockTransitionToken;
     cancelDockHeightAnimation();
+    // 縮み始める前に入力欄からフォーカスを外す。閉じる途中でキーボードが
+    // 出たままになったり、縮んだあとにまた出たりしないようにする。
+    document.dispatchEvent(new CustomEvent('nyaitter:dock-composer-closing'));
+    root.classList.add('modern-dock-composer-closing');
     if (!nav) {
         root.classList.remove('modern-dock-composer-animating', 'modern-dock-composer-open');
         try {
             await hooks.closeComposer();
         } catch (_) {}
+        root.classList.remove('modern-dock-composer-closing');
         return;
     }
     // 縮みきるまではエディタを見せたままにする。閉じたときの高さは、
@@ -240,9 +247,13 @@ async function closeComposerFromDock() {
     }
     nav.style.height = '';
     root.classList.remove('modern-dock-composer-animating', 'modern-dock-composer-open');
+    // 縮みきったドックの項目を、その場で浮かび上がらせる。
+    root.classList.add('modern-dock-composer-restoring');
     try {
         await hooks.closeComposer();
     } catch (_) {}
+    root.classList.remove('modern-dock-composer-closing');
+    window.setTimeout(() => root.classList.remove('modern-dock-composer-restoring'), 220);
 }
 
 // ---------------------------------------------------------------------------

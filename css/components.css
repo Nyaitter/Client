@@ -549,6 +549,16 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
     z-index: 1001;
 }
 
+/* NyaitterUI の部品 CSS（nap 合成で後から読み込まれる）は .nui-modal-backdrop
+   を display:grid; place-items:center にしている。モーダルの面は幅 100% 前提
+   なので、グリッドの自動列の中で最小幅まで潰れてしまう。詳細度で勝たせて
+   flex の中央寄せに戻す。Modern / NyaX のどちらの見た目でも同じ。 */
+html .modal-overlay.nui-modal-backdrop {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+
 .modal-content {
     background: var(--main-bg-color);
     border-radius: 16px;

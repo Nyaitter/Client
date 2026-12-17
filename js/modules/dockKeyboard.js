@@ -6,6 +6,9 @@
 // 0 になり、余分な余白は付かない。
 
 const MIN_KEYBOARD_HEIGHT = 60;
+// 画面の半分より大きい値は、キーボードではなく測定の途中経過とみなす。
+// そのまま使うと、ドックが画面の外へ飛んで、古い描画が残ることがある。
+const MAX_KEYBOARD_RATIO = 0.5;
 const INSET_PROPERTY = '--dock-keyboard-inset';
 
 let cleanup = null;
@@ -26,7 +29,7 @@ function measureKeyboardHeight() {
     const layoutHeight = window.innerHeight || document.documentElement.clientHeight || 0;
     const hidden = layoutHeight - (viewport.offsetTop || 0) - viewport.height;
     if (!(hidden >= MIN_KEYBOARD_HEIGHT)) return 0;
-    return hidden;
+    return Math.min(hidden, layoutHeight * MAX_KEYBOARD_RATIO);
 }
 
 function updateInset() {

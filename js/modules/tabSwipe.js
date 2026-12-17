@@ -9,7 +9,7 @@
  */
 
 import { clearRealtimeTimelineUpdate } from './cache.js';
-import { switchTimelineTab } from '../screens/timelineScreen.js';
+import { switchTimelineTab, getTimelineSnapshot } from '../screens/timelineScreen.js';
 import { openMobileSidebar } from './sidebarMobile.js';
 import { registerDynamicPtrHandler, unregisterDynamicPtrHandler } from './theme.js';
 
@@ -162,31 +162,37 @@ export function animateTabContentSwitch(container, direction, change) {
     handle.strip.style.transform = `translateX(${direction > 0 ? startOffset : -width + startOffset}px)`;
     void handle.strip.offsetWidth;
     // 行き先の面には、中身が描かれるまで読み込み中の目印を重ねる。
-    const loadingPane = document.createElement('div');
-    loadingPane.className = 'modern-tab-loading-pane';
-    loadingPane.dataset.side = direction > 0 ? 'right' : 'left';
-    loadingPane.innerHTML = '<div class="spinner" aria-hidden="true"></div>';
-    handle.strip.appendChild(loadingPane);
+    // ただし、切替と同時に読み込み済みの中身が置かれた場合は、その中身を
+    // 目印で隠さない。
+    const childrenBefore = el.childElementCount;
     let result;
     try {
         result = change?.();
     } catch (error) {
-        loadingPane.remove();
         endTabScroll(el, direction, handle);
         throw error;
+    }
+    const childrenAfter = el.childElementCount;
+    const hasPreviewContent = childrenAfter > 1 && childrenAfter !== childrenBefore;
+    const loadingPane = hasPreviewContent ? null : document.createElement('div');
+    if (loadingPane) {
+        loadingPane.className = 'modern-tab-loading-pane';
+        loadingPane.dataset.side = direction > 0 ? 'right' : 'left';
+        loadingPane.innerHTML = '<div class="spinner" aria-hidden="true"></div>';
+        handle.strip.appendChild(loadingPane);
     }
     // 中身の入れ替えが終わっても、新しい面がまだ描かれていないことがある。
     // 描かれる前に滑らせると、行き先が白いまま流れて見える。2フレーム
     // 待ってから滑らせる。
     return Promise.resolve(result)
         .then(() => {
-            loadingPane.remove();
+            loadingPane?.remove();
             return new Promise((resolve) => {
                 requestAnimationFrame(() => requestAnimationFrame(resolve));
             });
         })
         .finally(() => {
-            loadingPane.remove();
+            loadingPane?.remove();
             endTabScroll(el, direction, handle);
         });
 }
@@ -490,6 +496,7 @@ function getVisibleTabButtons(selector) {
 }
 
 // スワイプで切り替わる一覧とタブを、今の画面から探す。
+// keys はタブの識別子で、スワイプ中に見せる読み込み済みの中身を引くのに使う。
 function getActiveSwipeTarget(screen) {
     for (const controller of activeTabGroups.values()) {
         if (!controller.enableSwipe) continue;
@@ -500,13 +507,22 @@ function getActiveSwipeTarget(screen) {
         if (activeIndex === -1) continue;
         const el = controller.contentContainer;
         if (!el || !el.isConnected) continue;
-        return { el, count: tabs.length, activeIndex };
+        return { el, count: tabs.length, activeIndex, keys: tabs.map(getTabKeyFromButton) };
     }
     if (screen === 'home') {
         const tabs = getVisibleTabButtons('.timeline-tabs .timeline-tab-button');
         const activeIndex = tabs.findIndex((btn) => btn.classList.contains('active'));
         const el = document.getElementById('timeline');
-        if (tabs.length && activeIndex !== -1 && el) return { el, count: tabs.length, activeIndex };
+        if (tabs.length && activeIndex !== -1 && el) {
+            return {
+                el,
+                count: tabs.length,
+                activeIndex,
+                keys: tabs.map(getTabKeyFromButton),
+                // ホームはタブごとに、最後に描かれていた一覧を覚えている。
+                snapshotFor: (index) => getTimelineSnapshot(getTabKeyFromButton(tabs[index])),
+            };
+        }
         return null;
     }
     if (screen === 'profile') {
@@ -514,14 +530,14 @@ function getActiveSwipeTarget(screen) {
         const tabs = subTabs.length ? subTabs : getVisibleTabButtons('#profile-tabs .tab-button');
         const activeIndex = tabs.findIndex((btn) => btn.classList.contains('active'));
         const el = document.getElementById('profile-content');
-        if (tabs.length && activeIndex !== -1 && el) return { el, count: tabs.length, activeIndex };
+        if (tabs.length && activeIndex !== -1 && el) return { el, count: tabs.length, activeIndex, keys: tabs.map(getTabKeyFromButton) };
         return null;
     }
     if (screen === 'dm') {
         const tabs = getVisibleTabButtons('.dm-tabs-container .dm-tab-button');
         const activeIndex = tabs.findIndex((btn) => btn.classList.contains('active'));
         const el = document.getElementById('dm-list-container');
-        if (tabs.length && activeIndex !== -1 && el) return { el, count: tabs.length, activeIndex };
+        if (tabs.length && activeIndex !== -1 && el) return { el, count: tabs.length, activeIndex, keys: tabs.map(getTabKeyFromButton) };
         return null;
     }
     if (screen === 'group') {
@@ -530,7 +546,7 @@ function getActiveSwipeTarget(screen) {
         const el = document.querySelector('#group-detail-posts')
             || document.getElementById('group-content')
             || document.getElementById('groups-content');
-        if (tabs.length && activeIndex !== -1 && el) return { el, count: tabs.length, activeIndex };
+        if (tabs.length && activeIndex !== -1 && el) return { el, count: tabs.length, activeIndex, keys: tabs.map(getTabKeyFromButton) };
         return null;
     }
     return null;
@@ -550,15 +566,56 @@ function startFollow(target) {
     resetFollowElement(el);
     el.style.transition = 'none';
     el.classList.add('modern-tab-following');
+    // いま見えている一覧を、このタブの中身として覚えておく。戻ってきた
+    // ときに、スピナーではなくこの中身を見せる。
+    rememberPeekSnapshot(target);
     activeFollow = {
         el,
         count: target.count,
         activeIndex: target.activeIndex,
+        keys: target.keys || [],
+        snapshotFor: target.snapshotFor || null,
         dx: 0,
         direction: 0,
         canStep: false,
         peek: null,
+        peekKey: null,
+        peekContent: null,
     };
+}
+
+// 要素ごと・タブごとに、最後に描かれていた一覧の中身。
+const peekSnapshots = new WeakMap();
+const PEEK_SNAPSHOT_LIMIT = 8;
+const PEEK_SNAPSHOT_MAX_LENGTH = 600000;
+
+function peekKeyFor(target, index) {
+    return target?.keys?.[index] || String(index);
+}
+
+function rememberPeekSnapshot(target) {
+    const el = target?.el;
+    if (!el || !(el instanceof HTMLElement)) return;
+    const html = el.innerHTML;
+    if (!html || html.length > PEEK_SNAPSHOT_MAX_LENGTH) return;
+    let map = peekSnapshots.get(el);
+    if (!map) {
+        map = new Map();
+        peekSnapshots.set(el, map);
+    }
+    const key = peekKeyFor(target, target.activeIndex);
+    map.delete(key);
+    map.set(key, html);
+    while (map.size > PEEK_SNAPSHOT_LIMIT) {
+        map.delete(map.keys().next().value);
+    }
+}
+
+function getPeekHtml(follow, index) {
+    const fromScreen = follow.snapshotFor?.(index);
+    if (fromScreen) return fromScreen;
+    const map = peekSnapshots.get(follow.el);
+    return map?.get(peekKeyFor(follow, index)) || null;
 }
 
 function ensureFollowPeek(follow) {
@@ -566,16 +623,55 @@ function ensureFollowPeek(follow) {
     const rect = follow.el.getBoundingClientRect();
     if (!(rect.width > 0 && rect.height > 0)) return null;
     const scale = getAppScale();
+    // 指で引いている分だけ一覧は横にずれている。下に敷く面は元の位置に置く。
+    const dragged = (follow.dx || 0) * scale;
     const peek = document.createElement('div');
     peek.className = 'modern-tab-swipe-peek';
     peek.style.top = `${rect.top / scale}px`;
-    peek.style.left = `${rect.left / scale}px`;
+    peek.style.left = `${(rect.left - dragged) / scale}px`;
     peek.style.width = `${rect.width / scale}px`;
     peek.style.height = `${rect.height / scale}px`;
     peek.innerHTML = '<div class="spinner" aria-hidden="true"></div>';
     document.body.appendChild(peek);
     follow.peek = peek;
     return peek;
+}
+
+// 引いている一覧の、行き先の面に何を置くかを決める。読み込み済みなら
+// その中身を、まだならスピナーを置く。中身は行き先の一覧と同じ位置に
+// 来るよう、指の移動分だけ横へずらす。
+function applyFollowPeekContent(follow, peek, index, offset, width, direction) {
+    const html = follow.canStep ? getPeekHtml(follow, index) : null;
+    const key = html ? peekKeyFor(follow, index) : null;
+    if (!html) {
+        if (follow.peekKey !== null) {
+            follow.peekKey = null;
+            follow.peekContent = null;
+            peek.classList.remove('has-content');
+            peek.innerHTML = '<div class="spinner" aria-hidden="true"></div>';
+        }
+        return;
+    }
+    if (follow.peekKey !== key) {
+        const holder = document.createElement('div');
+        holder.className = 'modern-tab-swipe-content';
+        holder.setAttribute('aria-hidden', 'true');
+        holder.innerHTML = html;
+        // 同じ id が二重に存在すると、要素の取得が混ざる。中身は見せる
+        // だけなので、id を外して複製する。
+        for (const node of holder.querySelectorAll('[id]')) node.removeAttribute('id');
+        for (const node of holder.querySelectorAll('iframe, video, audio')) node.remove();
+        peek.innerHTML = '';
+        peek.classList.add('has-content');
+        peek.appendChild(holder);
+        follow.peekKey = key;
+        follow.peekContent = holder;
+    }
+    if (follow.peekContent) {
+        // 一覧と同じ座標系 (zoom の内側) で、行き先の位置へずらす。
+        const shift = direction > 0 ? offset + width : offset - width;
+        follow.peekContent.style.transform = `translateX(${shift}px)`;
+    }
 }
 
 function updateFollow(dx) {
@@ -599,9 +695,13 @@ function updateFollow(dx) {
     const targetIndex = follow.activeIndex + direction;
     const canStep = targetIndex >= 0 && targetIndex < follow.count;
     follow.canStep = canStep;
+    const scale = getAppScale();
     const width = el.offsetWidth || 1;
     const max = width * 0.66;
-    const offset = Math.max(-max, Math.min(max, canStep ? dx : dx * 0.25));
+    // 指の移動は画面の px、一覧の座標は zoom の内側の px なので、直してから
+    // 入れる。そのままだと、一覧が指よりゆっくり動いて見える。
+    const raw = (canStep ? dx : dx * 0.25) / scale;
+    const offset = Math.max(-max, Math.min(max, raw));
     follow.dx = offset;
     el.style.transition = 'none';
     el.style.transform = `translateX(${offset}px)`;
@@ -609,6 +709,7 @@ function updateFollow(dx) {
     if (peek) {
         peek.style.display = offset === 0 ? 'none' : '';
         peek.dataset.side = direction > 0 ? 'right' : 'left';
+        applyFollowPeekContent(follow, peek, targetIndex, offset, width, direction);
     }
 }
 

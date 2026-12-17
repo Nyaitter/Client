@@ -190,6 +190,41 @@ export function saveLastTimelineTab(tab) {
     } catch (_) {}
 }
 
+// タブごとに、最後に描かれていた一覧の中身を覚えておく。タブを指で
+// 引いている間や切替の途中に、読み込み済みの一覧をスピナーの代わりに
+// 見せるために使う。
+const timelineSnapshots = new Map();
+const TIMELINE_SNAPSHOT_LIMIT = 6;
+const TIMELINE_SNAPSHOT_MAX_LENGTH = 600000;
+
+function timelineSnapshotKey(tab) {
+    const value = String(tab || '');
+    if (!value) return '';
+    if (value.startsWith('following:')) return value;
+    return value === 'following' ? `following:${getFollowingTimelineMode()}` : value;
+}
+
+function rememberTimelineSnapshot(tab, html) {
+    const key = timelineSnapshotKey(tab);
+    if (!key) return;
+    if (!html || html.length > TIMELINE_SNAPSHOT_MAX_LENGTH) {
+        timelineSnapshots.delete(key);
+        return;
+    }
+    timelineSnapshots.delete(key);
+    timelineSnapshots.set(key, html);
+    while (timelineSnapshots.size > TIMELINE_SNAPSHOT_LIMIT) {
+        const oldest = timelineSnapshots.keys().next().value;
+        timelineSnapshots.delete(oldest);
+    }
+}
+
+/** タブの、最後に描かれていた一覧の中身。まだ一度も描かれていなければ null。 */
+export function getTimelineSnapshot(tab) {
+    const key = timelineSnapshotKey(tab);
+    return key ? (timelineSnapshots.get(key) || null) : null;
+}
+
 export async function switchTimelineTab(
     tab,
     { forceRefresh = false, resetScroll = false } = {},
@@ -234,7 +269,14 @@ export async function switchTimelineTab(
     // 同じタブへ戻る場合、キャッシュがあれば古い投稿を残したまま読み直す。
     // 先に空にすると描画完了までタイムラインが空に見える。
     const keepPreviousPosts = !forceRefresh && previousTab === tab && pageCache.pages.has(0);
-    if (!keepPreviousPosts) DOM.timeline.innerHTML = '';
+    if (previousTab && previousTab !== tab && DOM.timeline?.childElementCount) {
+        rememberTimelineSnapshot(previousTab, DOM.timeline.innerHTML);
+    }
+    if (!keepPreviousPosts) {
+        // このタブを前に開いていれば、そのときの一覧を先に置いておく。
+        // 描き直しが終わるまでの間、空の面やスピナーではなく中身が見える。
+        DOM.timeline.innerHTML = forceRefresh ? '' : (timelineSnapshots.get(timelineSnapshotKey(tab)) || '');
+    }
     if (groupId) {
         await loadPostsWithPagination(DOM.timeline, 'group_posts', {
             groupId,

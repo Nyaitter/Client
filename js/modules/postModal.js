@@ -23,7 +23,8 @@ let postModalReturnFocus = null;
 // 下部メニューを広げて使う投稿エディタの状態。
 let dockComposerOpen = false;
 let dockComposerRequestClose = null;
-let dockComposerReturnFocus = null;
+// 開くときに予約した遅延の focus を、閉じたあとに実行させないための番号。
+let dockComposerFocusToken = 0;
 let dockComposerScrollLock = null;
 
 function lockDockComposerScroll() {
@@ -49,6 +50,20 @@ function handleDockComposerKeydown(event) {
     if (!dockComposerOpen || event.key !== 'Escape' || event.defaultPrevented) return;
     event.preventDefault();
     dockComposerRequestClose?.();
+}
+
+// 閉じる動きが始まったら、入力中の面からフォーカスを外す。閉じる途中で
+// 入力欄に戻ったままだと、ドックが縮んでもキーボードが出たままになる。
+function handleDockComposerClosing() {
+    dockComposerFocusToken += 1;
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && typeof active.blur === 'function') {
+        active.blur();
+    }
+    const host = document.querySelector('#left-nav > .modern-dock-composer');
+    for (const field of host?.querySelectorAll('textarea, input, [contenteditable="true"]') || []) {
+        if (typeof field.blur === 'function') field.blur();
+    }
 }
 
 function getDockComposerHost() {
@@ -90,15 +105,17 @@ export function openDockComposer(options = {}) {
             dockComposerRequestClose?.();
         });
         dockComposerRequestClose = typeof options.requestClose === 'function' ? options.requestClose : null;
-        dockComposerReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
         dockComposerOpen = true;
         lockDockComposerScroll();
         attachDockKeyboardInset();
         document.addEventListener('keydown', handleDockComposerKeydown);
+        document.addEventListener('nyaitter:dock-composer-closing', handleDockComposerClosing);
         D.updatePostToolsOverflow(container);
         const editorReady = ensureMarkdownEditor ? ensureMarkdownEditor() : Promise.resolve();
+        const focusToken = ++dockComposerFocusToken;
         void editorReady.catch(() => null).then(() => {
-            if (!dockComposerOpen) return;
+            // 閉じたあとや、閉じて開き直したあとの古い予約は実行しない。
+            if (!dockComposerOpen || focusToken !== dockComposerFocusToken) return;
             const postEditor = container.querySelector('#post-content');
             if (!postEditor) return;
             D.autoResizeMarkdownEditor(postEditor);
@@ -108,7 +125,6 @@ export function openDockComposer(options = {}) {
         // 途中で失敗したときは、空のままの投稿欄を残さない。
         dockComposerOpen = false;
         dockComposerRequestClose = null;
-        dockComposerReturnFocus = null;
         detachDockKeyboardInset();
         container.replaceChildren();
         host.remove();
@@ -122,7 +138,16 @@ export function closeDockComposer() {
     if (!dockComposerOpen) return;
     dockComposerOpen = false;
     dockComposerRequestClose = null;
+    // 開くときに予約した遅延 focus を、閉じたあとに実行させない。
+    dockComposerFocusToken += 1;
     document.removeEventListener('keydown', handleDockComposerKeydown);
+    document.removeEventListener('nyaitter:dock-composer-closing', handleDockComposerClosing);
+    // 閉じるときは、どこへもフォーカスを戻さない。投稿しない操作で
+    // 入力欄へ戻すと、閉じたとたんキーボードが出てしまう。
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && typeof active.blur === 'function') {
+        active.blur();
+    }
     detachDockKeyboardInset();
     unlockDockComposerScroll();
     const host = document.querySelector('#left-nav > .modern-dock-composer');
@@ -130,10 +155,6 @@ export function closeDockComposer() {
     host?.remove();
     setReplyingTo(null);
     setQuotingPost(null);
-    if (dockComposerReturnFocus?.isConnected) {
-        dockComposerReturnFocus.focus({ preventScroll: true });
-    }
-    dockComposerReturnFocus = null;
 }
 
 /* モーダル表示中は背面（タイムライン）をスクロールさせないためのロック。
