@@ -218,6 +218,12 @@ export function openMobileSidebar({ opener = document.activeElement } = {}) {
     document.body.classList.add('mobile-sidebar-open');
     mobileSidebarAbortController = new AbortController();
     const { signal } = mobileSidebarAbortController;
+    // 履歴からフォームのフォーカスが戻っても、背面のアプリには移さない。
+    const app = document.getElementById('app-root');
+    if (app && !app.inert) {
+        app.inert = true;
+        signal.addEventListener('abort', () => { app.inert = false; }, { once: true });
+    }
 
     mobileSidebarHistoryEntry = true;
     const sidebarState = { ...(window.history.state || {}) };
