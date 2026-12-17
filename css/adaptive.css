@@ -153,12 +153,13 @@
     #page-header > #dm-conversation-back-button .nav-item-text {
         display: none;
     }
-    /* 戻るボタンはモバイルでは基本非表示。ポスト詳細とプロフィール、設定のみ表示する。 */
+    /* モバイルは詳細画面や設定でのみ戻るボタンを表示する。 */
     .header-back-btn {
         display: none;
     }
     body[data-active-screen='post-detail-screen'] .header-back-btn,
     body[data-active-screen='profile-screen'] .header-back-btn,
+    body[data-active-screen='groups-screen'] .header-back-btn,
     body[data-active-screen='settings-screen'] .header-back-btn {
         display: flex;
     }

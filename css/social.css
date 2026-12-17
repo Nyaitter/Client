@@ -2276,79 +2276,38 @@
     text-align: center;
 }
 
-body:has(> #app-root > .app-container > #main-content > #content-area > #groups-screen:not(.hidden) > #groups-content > .group-ui-index-page) #main-content {
+/* 招待や参加中の件数で公開一覧の表示域がなくならないように、ページ自体は通常のスクロールにする。 */
+.group-ui-index-page .group-invites-list,
+.group-ui-index-page .group-joined-list {
+    max-height: clamp(10rem, 32dvh, 24rem);
+    overflow-y: auto;
+}
+
+.group-ui-index-page .group-public-list {
+    overflow: visible;
+}
+
+.group-list-feedback {
     display: flex;
-    flex-direction: column;
-    height: 100dvh;
-    overflow: hidden;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+    padding: 0.75rem;
+    text-align: center;
 }
 
-body:has(> #app-root > .app-container > #main-content > #content-area > #groups-screen:not(.hidden) > #groups-content > .group-ui-index-page) .app-container {
-    height: 100dvh;
-    min-height: 0;
-    box-sizing: border-box;
-    overflow: hidden;
+.group-list-feedback button[hidden] {
+    display: none;
 }
 
-body:has(> #app-root > .app-container > #main-content > #content-area > #groups-screen:not(.hidden) > #groups-content > .group-ui-index-page) #page-header {
-    flex-shrink: 0;
+.group-list-feedback button {
+    min-height: 44px;
 }
 
-body:has(> #app-root > .app-container > #main-content > #content-area > #groups-screen:not(.hidden) > #groups-content > .group-ui-index-page) #content-area {
-    flex: 1;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-}
-
-body:has(> #app-root > .app-container > #main-content > #content-area > #groups-screen:not(.hidden) > #groups-content > .group-ui-index-page) #groups-screen {
-    display: flex;
-    flex-direction: column;
-    flex: 1 1 auto;
-    min-height: 0;
-}
-
-body:has(> #app-root > .app-container > #main-content > #content-area > #groups-screen:not(.hidden) > #groups-content > .group-ui-index-page) #groups-content {
-    display: flex;
-    flex-direction: column;
-    flex: 1 1 auto;
-    min-height: 0;
-}
-
-.group-ui-index-page {
-    flex: 1 1 auto;
-    min-height: 0;
-}
-
-.group-ui-index-page > .nui-page-heading,
-.group-invites-section {
-    flex: 0 0 auto;
-}
-
-.group-joined-section {
-    display: flex;
-    flex-direction: column;
-    flex: 0 1 auto;
-    min-height: 0;
-    max-height: 45%;
-}
-
-.group-public-section {
-    display: flex;
-    flex-direction: column;
-    flex: 1 1 0;
-    min-height: 0;
-}
-
-.group-joined-section > .nui-section-heading,
-.group-public-section > .nui-section-heading {
-    flex: 0 0 auto;
-}
-
-.group-joined-section > .nui-list,
-.group-public-section > .nui-list {
-    flex: 1 1 auto;
+.group-list-feedback button[aria-disabled="true"] {
+    cursor: progress;
+    opacity: 0.6;
 }
 
 .group-ui-manage-page > .group-ui-page-heading {

@@ -30,8 +30,11 @@ export function getJoinedGroups() {
     const promise = globalThis.NyaitterClientInstance.groups.listMine({ limit: 200 })
         .then((data) => {
             const normalized = normalize(data);
-            cachedEntry = { viewerId, fetchedAt: Date.now(), data: normalized };
-            if (inflight?.promise === promise) inflight = null;
+            // 参加・退出で無効になった応答をキャッシュへ戻さない。
+            if (inflight?.promise === promise) {
+                cachedEntry = { viewerId, fetchedAt: Date.now(), data: normalized };
+                inflight = null;
+            }
             return { ...normalized, groups: [...normalized.groups] };
         })
         .catch((error) => {

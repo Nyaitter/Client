@@ -6,12 +6,10 @@ import { loadPostsWithPagination } from '../modules/pagination.js';
 import { uploadFileViaEdgeFunction, deleteFilesViaEdgeFunction } from '../modules/uploads.js';
 import { initTabGroup } from '../modules/tabSwipe.js';
 
-let groupPostsTabGroupController = null;
-let groupManageTabGroupController = null;
 import { createUserInvitePicker } from '../modules/userInvite.js';
 import { escapeHTML, getUserDisplayId, getSafeConfiguredFileUrl, getUserIconUrl, showAppAlert, showAppConfirm, showLoading } from '../utils/helpers.js';
 import { rankAvatarAttributes } from '../modules/rankAvatarIntegration.js';
-import { showScreenCompat, onScreenCleanup } from '../screenManager.js';
+import { getActiveScreenContext, showScreenCompat } from '../screenManager.js';
 import { copyEntityUrl } from '../modules/share.js';
 import { getJoinedGroups, invalidateJoinedGroups } from '../modules/joinedGroups.js';
 import '../iconsExtra.js';
@@ -118,33 +116,64 @@ function groupMeta(group) {
     return t('group.meta_line', { visibility, count: Number(group?.member_count || 0) });
 }
 
+function joinedBadge() {
+    return `<span class="nui-badge nui-badge-accent">${t('group.joined_badge')}</span>`;
+}
+
 function renderGroupCard(group, { joined = false } = {}) {
     const groupId = escapeHTML(String(group.id));
     const name = escapeHTML(group.name || t('post.group_untitled'));
     const description = escapeHTML(group.description || t('group.no_description'));
-    return `<article class="nui-list-item" data-nui="list-item">
+    return `<article class="nui-list-item" data-nui="list-item" data-group-id="${groupId}">
         <a class="nui-list-link" href="#group/${groupId}">
             ${groupAvatar(group)}
             <div class="nui-list-copy">
-                <span class="nui-list-title"><span class="nui-list-title-text">${name}</span>${joined ? `<span class="nui-badge nui-badge-accent">${t('group.joined_badge')}</span>` : ''}</span>
+                <span class="nui-list-title"><span class="nui-list-title-text">${name}</span>${joined ? joinedBadge() : ''}</span>
                 <p class="nui-list-meta">${groupMeta(group)}<br>${description}</p>
             </div>
         </a>
     </article>`;
 }
 
-function showScreen(showScreenFn) {
+// 一覧・詳細・設定は同じ画面を使う。再読み込みでも前の表示を破棄する。
+let disposeGroupView = null;
+
+function beginGroupView(showScreenFn) {
+    const viewerId = getCurrentUser()?.id;
+    if (viewerId == null) {
+        window.location.hash = '#';
+        return null;
+    }
     showScreenCompat('groups-screen', showScreenFn);
+    const content = groupsContent();
+    const context = getActiveScreenContext();
+    if (!content || context?.screenId !== 'groups-screen') return null;
+    disposeGroupView?.();
+    const controller = new AbortController();
+    const dispose = () => {
+        controller.abort();
+        unregister();
+        disposeGroupView = null;
+    };
+    const unregister = context.addCleanup(dispose);
+    disposeGroupView = dispose;
+    const { signal } = controller;
+    const isCurrent = () => !signal.aborted && getCurrentUser()?.id === viewerId;
+    document.addEventListener('current-user-change', () => {
+        if (!isCurrent()) dispose();
+    }, { signal });
+    return { content, signal, isCurrent };
 }
 
-function renderGroupSection(title, content, description = '', options = {}) {
-    const feature = options.feature ? ` data-nui-feature="${escapeHTML(options.feature)}"` : '';
-    const className = options.className ? ` ${escapeHTML(options.className)}` : '';
-    return `<section class="nui-section${className}" data-nui="section"${feature}>
-        <div class="nui-section-heading">
-            <div><h4 class="nui-section-title">${escapeHTML(title)}</h4>${description ? `<p class="nui-help-text">${escapeHTML(description)}</p>` : ''}</div>
+function renderGroupSection(key, title, feature = '') {
+    return `<section class="nui-section group-${key}-section" data-nui="section"${feature ? ` data-nui-feature="${feature}"` : ''}>
+        <div class="nui-section-heading"><h4 class="nui-section-title" id="group-${key}-title">${escapeHTML(title)}</h4></div>
+        <div class="nui-list group-${key}-list" id="group-${key}-list" role="region" aria-labelledby="group-${key}-title">
+            <div class="group-list-feedback">
+                <span class="nui-help-text" role="status"></span>
+                <button type="button" class="nui-button-secondary group-ui-secondary-button" data-nui="button-secondary" hidden></button>
+            </div>
         </div>
-        ${content}
     </section>`;
 }
 
@@ -369,42 +398,77 @@ function openGroupModal(group = null) {
 }
 
 const PUBLIC_GROUP_PAGE_SIZE = 30;
-
-function setupPublicGroupScroll(content, joinedIds, initialCount) {
-    if (initialCount < PUBLIC_GROUP_PAGE_SIZE) return;
-    const list = content.querySelector('#group-public-list');
-    if (!list) return;
-    let offset = initialCount;
-    let loading = false;
-    let done = false;
-    const nearBottom = () => list.scrollHeight - list.scrollTop - list.clientHeight < 120;
-    const loadMore = async () => {
-        if (loading || done || !list.isConnected) return;
-        loading = true;
-        try {
-            const data = await globalThis.NyaitterClientInstance.groups.list({ limit: PUBLIC_GROUP_PAGE_SIZE, offset });
-            const more = Array.isArray(data.groups) ? data.groups : [];
-            offset += more.length;
-            if (more.length) {
-                list.insertAdjacentHTML('beforeend', more.map((group) => renderGroupCard(group, { joined: joinedIds.has(String(group.id)) })).join(''));
-            }
-            done = more.length < PUBLIC_GROUP_PAGE_SIZE;
-        } catch {
-            // 失敗したページは、次に末尾へ寄ったときに取り直す
-        } finally {
-            loading = false;
-        }
-        // リストに余白が残っている間は続けて読み込む
-        if (!done && nearBottom()) void loadMore();
-    };
-    list.addEventListener('scroll', () => {
-        if (nearBottom()) void loadMore();
-    }, { passive: true });
-    if (nearBottom()) void loadMore();
-}
-
 const GROUP_INVITES_PAGE_SIZE = 30;
 const JOIN_REQUESTS_PAGE_SIZE = 50;
+
+// 次のページへ進むのは描画に成功したときだけ。失敗後は明示的な再試行を待つ。
+function loadGroupList(view, key, { fetchPage, renderItem, pageSize = Infinity, emptyText, onPage }) {
+    const list = view.content.querySelector(`#group-${key}-list`);
+    const feedback = list.querySelector('.group-list-feedback');
+    const status = feedback.querySelector('[role="status"]');
+    const button = feedback.querySelector('button');
+    let offset = 0;
+    let state = 'idle';
+    let observer = null;
+
+    const load = async () => {
+        if (!view.isCurrent() || state === 'loading' || state === 'done') return;
+        state = 'loading';
+        observer?.unobserve(feedback);
+        button.setAttribute('aria-disabled', 'true');
+        status.textContent = t('common.loading');
+        list.setAttribute('aria-busy', 'true');
+        try {
+            const items = await fetchPage(offset);
+            if (!view.isCurrent()) return;
+            if (!Array.isArray(items)) throw new Error(t('group.load_failed'));
+            const previous = feedback.previousElementSibling;
+            feedback.insertAdjacentHTML('beforebegin', items.map((item) => renderItem(item)).join(''));
+            onPage?.(items, list);
+            offset += items.length;
+            if (document.activeElement === button && items.length) {
+                const first = previous ? previous.nextElementSibling : list.firstElementChild;
+                first.querySelector('a,button')?.focus();
+            }
+            if (items.length < pageSize) {
+                state = 'done';
+                if (offset) feedback.remove();
+                else if (!emptyText) list.closest('section').remove();
+                else {
+                    status.textContent = emptyText;
+                    button.remove();
+                }
+                return;
+            }
+            state = 'more';
+            status.textContent = '';
+            button.textContent = t('stage.more_button');
+            button.removeAttribute('data-group-retry');
+            if (key === 'invites') button.dataset.groupInvitesMore = '';
+            button.hidden = false;
+            observer?.observe(feedback);
+        } catch (error) {
+            if (!view.isCurrent()) return;
+            state = 'failed';
+            console.warn('グループ一覧を読み込めませんでした。', error);
+            status.textContent = t('group.load_failed');
+            button.textContent = t('common.retry');
+            button.dataset.groupRetry = '';
+            button.hidden = false;
+        } finally {
+            list.removeAttribute('aria-busy');
+            button.removeAttribute('aria-disabled');
+        }
+    };
+    button.addEventListener('click', load);
+    if (key === 'public' && 'IntersectionObserver' in window) {
+        observer = new IntersectionObserver((entries) => {
+            if (state === 'more' && entries.some((entry) => entry.isIntersecting)) void load();
+        }, { rootMargin: '120px 0px' });
+        view.signal.addEventListener('abort', () => observer.disconnect(), { once: true });
+    }
+    return load();
+}
 
 function renderGroupInviteItem(invite) {
     return `<article class="nui-list-item nui-row" data-nui="list-item"><div class="nui-list-copy"><span class="nui-list-title"><span class="nui-list-title-text">${escapeHTML(invite.group?.name || t('nav.groups'))}</span></span><p class="nui-list-meta">${t('group.invite_received_text')}</p></div><div class="nui-actions"><button type="button" class="nui-button settings-primary-button" data-nui="button" data-group-invite="${escapeHTML(String(invite.id))}" data-decision="accept">${t('group.join_short')}</button><button type="button" class="nui-button-secondary group-ui-secondary-button" data-nui="button-secondary" data-group-invite="${escapeHTML(String(invite.id))}" data-decision="decline">${t('group.decline')}</button></div></article>`;
@@ -429,102 +493,77 @@ function bindGroupInviteButtons(scope = document) {
     });
 }
 
-function setupGroupInvitesLoadMore(content, initialCount) {
-    if (initialCount < GROUP_INVITES_PAGE_SIZE) return;
-    const list = content.querySelector('.group-invites-list');
-    const moreBtn = content.querySelector('[data-group-invites-more]');
-    if (!list || !moreBtn) return;
-    let offset = initialCount;
-    let loading = false;
-    moreBtn.addEventListener('click', async () => {
-        if (loading) return;
-        loading = true;
-        moreBtn.disabled = true;
-        try {
-            const data = await globalThis.NyaitterClientInstance.groups.getInvitesMine({ limit: GROUP_INVITES_PAGE_SIZE, offset });
-            const more = Array.isArray(data?.invites) ? data.invites : [];
-            offset += more.length;
-            if (more.length) {
-                list.insertAdjacentHTML('beforeend', more.map((invite) => renderGroupInviteItem(invite)).join(''));
-                bindGroupInviteButtons(list);
-            }
-            if (more.length < GROUP_INVITES_PAGE_SIZE) moreBtn.closest('.group-invites-footer')?.remove();
-        } catch (error) {
-            showAppAlert(error.message || t('group.load_failed'));
-        } finally {
-            loading = false;
-            moreBtn.disabled = false;
-        }
-    });
-}
-
 export async function showGroupsScreen(showScreenFn = null) {
-    if (!getCurrentUser()) {
-        window.location.hash = '#';
-        return;
-    }
-    stopGroupMembersScroll();
+    const view = beginGroupView(showScreenFn);
+    if (!view) return;
+    const { content, signal } = view;
     document.getElementById('page-header-main').innerHTML = `<h2 id="page-title">${t('nav.groups')}</h2>`;
-    showScreen(showScreenFn);
-    const content = groupsContent();
-    if (!content) return;
-    content.innerHTML = '<div class="group-screen-loading"><div class="spinner"></div></div>';
-    try {
-        const [mineData, publicData, inviteData] = await Promise.all([
-            getJoinedGroups(),
-            globalThis.NyaitterClientInstance.groups.list({ limit: PUBLIC_GROUP_PAGE_SIZE, offset: 0 }),
-            globalThis.NyaitterClientInstance.groups.getInvitesMine({ limit: GROUP_INVITES_PAGE_SIZE, offset: 0 }),
-        ]);
-        const joinedGroups = Array.isArray(mineData.groups) ? mineData.groups : [];
-        const publicGroups = Array.isArray(publicData.groups) ? publicData.groups : [];
-        const invites = Array.isArray(inviteData.invites) ? inviteData.invites : [];
-        const joinedIds = new Set(joinedGroups.map((group) => String(group.id)));
-        content.innerHTML = `<main class="nui-page group-ui-page group-ui-index-page" data-nui="page">
-            <header class="nui-page-heading settings-detail-heading group-ui-page-heading" data-nui="page-heading">
-                <div><h3>${t('nav.groups')}</h3><p class="nui-help-text settings-group-description">${t('group.list_description')}</p></div>
-                <button type="button" class="nui-button settings-primary-button" data-nui="button" id="open-create-group" data-nui-feature="groupCreate">${t('group.create_title')}</button>
-            </header>
-            ${invites.length ? renderGroupSection(t('group.invites_section'), `<div class="nui-list group-invites-list">${invites.map((invite) => renderGroupInviteItem(invite)).join('')}</div>${invites.length >= GROUP_INVITES_PAGE_SIZE ? `<div class="group-invites-footer"><button type="button" class="nui-button-secondary group-ui-secondary-button" data-nui="button-secondary" data-group-invites-more>${t('stage.more_button')}</button></div>` : ''}`, '', { feature: 'groupInvites', className: 'group-invites-section' }) : ''}
-            ${renderGroupSection(t('group.joined_section'), joinedGroups.length ? `<div class="nui-list">${joinedGroups.map((group) => renderGroupCard(group, { joined: true })).join('')}</div>` : `<p class="nui-empty-text">${t('group.no_joined_groups')}</p>`, '', { className: 'group-joined-section' })}
-            ${renderGroupSection(t('group.public_section'), publicGroups.length ? `<div class="nui-list group-public-list" id="group-public-list">${publicGroups.map((group) => renderGroupCard(group, { joined: joinedIds.has(String(group.id)) })).join('')}</div>` : `<p class="nui-empty-text">${t('group.no_public_groups')}</p>`, '', { feature: 'groupDiscovery', className: 'group-public-section' })}
-        </main>`;
-        bindGroupsIndexEvents();
-        setupGroupInvitesLoadMore(content, invites.length);
-        setupPublicGroupScroll(content, joinedIds, publicGroups.length);
-    } catch (error) {
-        content.innerHTML = `<p class="nui-empty-text">${t('group.load_failed')}${escapeHTML(error.message || '')}</p>`;
-    } finally {
-        showLoading(false);
-    }
-}
-
-function bindGroupsIndexEvents() {
-    document.getElementById('open-create-group')?.addEventListener('click', () => openGroupModal());
-    bindGroupInviteButtons(document);
+    content.innerHTML = `<main class="nui-page group-ui-page group-ui-index-page" data-nui="page">
+        <header class="nui-page-heading settings-detail-heading group-ui-page-heading" data-nui="page-heading">
+            <div><h3>${t('nav.groups')}</h3><p class="nui-help-text settings-group-description">${t('group.list_description')}</p></div>
+            <button type="button" class="nui-button settings-primary-button" data-nui="button" id="open-create-group" data-nui-feature="groupCreate">${t('group.create_title')}</button>
+        </header>
+        ${renderGroupSection('invites', t('group.invites_section'), 'groupInvites')}
+        ${renderGroupSection('joined', t('group.joined_section'))}
+        ${renderGroupSection('public', t('group.public_section'), 'groupDiscovery')}
+    </main>`;
+    content.querySelector('#open-create-group').addEventListener('click', () => openGroupModal());
+    const groups = globalThis.NyaitterClientInstance.groups;
+    const joinedIds = new Set();
+    await Promise.all([
+        loadGroupList(view, 'joined', {
+            fetchPage: async () => (await getJoinedGroups()).groups,
+            renderItem: (group) => renderGroupCard(group, { joined: true }),
+            emptyText: t('group.no_joined_groups'),
+            onPage: (items) => {
+                items.forEach((group) => joinedIds.add(String(group.id)));
+                // 公開一覧が先に表示された場合も、スクロールやフォーカスを保つ。
+                for (const card of content.querySelectorAll('#group-public-list [data-group-id]')) {
+                    if (joinedIds.has(card.dataset.groupId)) {
+                        card.querySelector('.nui-list-title').insertAdjacentHTML('beforeend', joinedBadge());
+                    }
+                }
+            },
+        }),
+        loadGroupList(view, 'public', {
+            pageSize: PUBLIC_GROUP_PAGE_SIZE,
+            fetchPage: async (offset) => (await groups.list({ limit: PUBLIC_GROUP_PAGE_SIZE, offset }, { signal })).groups,
+            renderItem: (group) => renderGroupCard(group, { joined: joinedIds.has(String(group.id)) }),
+            emptyText: t('group.no_public_groups'),
+        }),
+        loadGroupList(view, 'invites', {
+            pageSize: GROUP_INVITES_PAGE_SIZE,
+            fetchPage: async (offset) => (await groups.getInvitesMine({ limit: GROUP_INVITES_PAGE_SIZE, offset })).invites,
+            renderItem: renderGroupInviteItem,
+            onPage: (_, list) => bindGroupInviteButtons(list),
+        }),
+    ]);
 }
 
 export async function showGroupDetailScreen(groupId, section = 'overview', showScreenFn = null, initialManageTab = null) {
-    if (!getCurrentUser()) {
-        window.location.hash = '#';
-        return;
-    }
-    stopGroupMembersScroll();
-    showScreen(showScreenFn);
-    const content = groupsContent();
-    if (!content) return;
-    content.innerHTML = '<div class="group-screen-loading"><div class="spinner"></div></div>';
+    const view = beginGroupView(showScreenFn);
+    if (!view) return;
+    const { content, isCurrent } = view;
+    document.getElementById('page-header-main').innerHTML = `<div class="header-with-back-button"><button class="header-back-btn" type="button" id="group-back-btn" aria-label="${escapeHTML(t('common.back'))}">${ICONS.back}</button><h2 id="page-title">${t('nav.groups')}</h2></div>`;
+    document.getElementById('group-back-btn').addEventListener('click', () => { window.location.hash = '#groups'; });
+    content.innerHTML = `<div class="group-screen-loading" role="status" aria-label="${escapeHTML(t('common.loading'))}"><div class="spinner"></div></div>`;
     try {
         const data = await globalThis.NyaitterClientInstance.groups.get(groupId);
+        if (!isCurrent()) return;
         const group = data.group;
         if (!group) throw new Error(t('group.not_found'));
-        document.getElementById('page-header-main').innerHTML = `<div class="header-with-back-button"><button class="header-back-btn" type="button" id="group-back-btn">${ICONS.back}</button><h2 id="page-title">${escapeHTML(group.name || t('nav.groups'))}</h2></div>`;
-        document.getElementById('group-back-btn')?.addEventListener('click', () => { window.location.hash = '#groups'; });
-        if (section === 'manage') await renderGroupManage(content, group, initialManageTab || 'profile');
-        else renderGroupOverview(content, group, data.join_request || null);
+        document.getElementById('page-title').textContent = group.name || t('nav.groups');
+        if (section === 'manage') await renderGroupManage(view, group, initialManageTab || 'profile');
+        else renderGroupOverview(view, group, data.join_request || null);
     } catch (error) {
-        content.innerHTML = `<p class="nui-empty-text">${t('group.detail_load_failed')}${escapeHTML(error.message || '')}</p>`;
-    } finally {
-        showLoading(false);
+        if (!isCurrent()) return;
+        content.innerHTML = `<div class="group-list-feedback">
+            <p class="nui-empty-text" role="status">${t('group.detail_load_failed')}${escapeHTML(error.message || '')}</p>
+            <button type="button" class="nui-button-secondary group-ui-secondary-button" data-nui="button-secondary" data-group-retry>${t('common.retry')}</button>
+        </div>`;
+        content.querySelector('[data-group-retry]').addEventListener('click', () => {
+            if (isCurrent()) void showGroupDetailScreen(groupId, section, null, initialManageTab);
+        });
     }
 }
 
@@ -540,7 +579,8 @@ function groupPanelHeading(title) {
     return `<div class="nui-section-heading"><h4 class="nui-section-title">${escapeHTML(title)}</h4></div>`;
 }
 
-function renderGroupOverview(content, group, pendingJoinRequest = null) {
+function renderGroupOverview(view, group, pendingJoinRequest = null) {
+    const { content } = view;
     const membership = group.membership;
     const isActive = membership?.status === 'active';
     const myRole = isActive ? getRole(group) : null;
@@ -578,14 +618,14 @@ function renderGroupOverview(content, group, pendingJoinRequest = null) {
             void loadPostsWithPagination(postContainer, 'group_posts', { groupId: group.id, mode, groupModerator: isGroupAdmin(group) });
         };
         if (tabsEl) {
-            groupPostsTabGroupController?.destroy();
-            groupPostsTabGroupController = initTabGroup({
+            const postsTabs = initTabGroup({
                 container: tabsEl,
                 tabSelector: '[data-group-post-mode]',
                 contentContainer: postContainer,
                 getTabKey: (btn) => btn.dataset.groupPostMode || 'all',
                 onTabChange: (mode) => loadGroupPosts(mode),
             });
+            view.signal.addEventListener('abort', postsTabs.destroy, { once: true });
         }
         loadGroupPosts('all');
     }
@@ -822,17 +862,6 @@ function renderRolesPanel(group) {
 }
 
 const MEMBER_PAGE_SIZE = 50;
-let groupMembersObserver = null;
-let groupMembersScrollHandler = null;
-
-function stopGroupMembersScroll() {
-    groupMembersObserver?.disconnect();
-    groupMembersObserver = null;
-    if (groupMembersScrollHandler) {
-        window.removeEventListener('scroll', groupMembersScrollHandler, { capture: true });
-        groupMembersScrollHandler = null;
-    }
-}
 
 function renderGroupMemberRow(entry, group) {
     const roles = Array.isArray(group.roles) ? group.roles : [];
@@ -892,7 +921,8 @@ function renderJoinRequestItem(item) {
     </article>`;
 }
 
-async function renderGroupManage(content, group, initialTab = 'profile') {
+async function renderGroupManage(view, group, initialTab = 'profile') {
+    const { content } = view;
     if (!isGroupAdmin(group) && !hasGroupPermission(group, 'profile') && !hasGroupPermission(group, 'invite') && !hasGroupPermission(group, 'ban')) {
         content.innerHTML = `<p class="nui-empty-text">${t('group.no_manage_permission')}</p>`;
         return;
@@ -907,6 +937,7 @@ async function renderGroupManage(content, group, initialTab = 'profile') {
         canMembers ? globalThis.NyaitterClientInstance.groups.getMembers(group.id, { status: 'active', limit: MEMBER_PAGE_SIZE, offset: 0 }) : Promise.resolve({ members: [] }),
         canInvite ? globalThis.NyaitterClientInstance.groups.getJoinRequests(group.id, { status: 'pending', limit: JOIN_REQUESTS_PAGE_SIZE, offset: 0 }) : Promise.resolve({ join_requests: [] }),
     ]);
+    if (!view.isCurrent()) return;
     const members = Array.isArray(memberData.members) ? memberData.members : [];
     const roles = Array.isArray(group.roles) ? group.roles : [];
     const joinRequests = Array.isArray(requestData.join_requests) ? requestData.join_requests : [];
@@ -977,7 +1008,7 @@ async function renderGroupManage(content, group, initialTab = 'profile') {
             </div>
         </div>
     </main>`;
-    bindGroupManageEvents(group);
+    bindGroupManageEvents(group, view);
 }
 
 function refreshGroupManage(group, defaultTab = null) {
@@ -1176,7 +1207,7 @@ function syncManageHeadingHeight() {
     page.style.setProperty('--manage-heading-h', `${heading.offsetHeight}px`);
 }
 
-function bindGroupManageEvents(group) {
+function bindGroupManageEvents(group, view) {
     const headingTitle = document.querySelector('.group-ui-page-heading h3');
     const headingDescription = document.querySelector('.group-ui-page-heading .settings-group-description');
     const tabsContainer = document.querySelector('.settings-group-list');
@@ -1184,8 +1215,7 @@ function bindGroupManageEvents(group) {
     syncManageHeadingHeight();
 
     if (tabsContainer) {
-        groupManageTabGroupController?.destroy();
-        groupManageTabGroupController = initTabGroup({
+        const manageTabs = initTabGroup({
             container: tabsContainer,
             tabSelector: '[data-group-manage-tab]',
             contentContainer: manageDetail,
@@ -1199,6 +1229,7 @@ function bindGroupManageEvents(group) {
                 syncManageHeadingHeight();
             },
         });
+        view.signal.addEventListener('abort', manageTabs.destroy, { once: true });
     }
     bindGroupProfileForm(group);
 
@@ -1335,15 +1366,24 @@ function bindGroupManageEvents(group) {
     // メンバー一覧の続きをスクロールで読み込む
     const membersSentinel = document.getElementById('group-members-sentinel');
     if (membersListEl && membersSentinel) {
-        stopGroupMembersScroll();
         let offset = membersListEl.querySelectorAll('.group-member-item').length;
         let loading = false;
         let done = offset < MEMBER_PAGE_SIZE;
+        let observer;
+        const onScroll = () => {
+            if (!membersSentinel.getClientRects().length) return;
+            if (membersSentinel.getBoundingClientRect().top < window.innerHeight + 400) void loadMoreMembers();
+        };
+        const stop = () => {
+            observer?.disconnect();
+            window.removeEventListener('scroll', onScroll, { capture: true });
+        };
         const loadMoreMembers = async () => {
-            if (loading || done || !membersListEl.isConnected) return;
+            if (loading || done || !view.isCurrent()) return;
             loading = true;
             try {
                 const data = await globalThis.NyaitterClientInstance.groups.getMembers(group.id, { status: 'active', limit: MEMBER_PAGE_SIZE, offset });
+                if (!view.isCurrent()) return;
                 const more = Array.isArray(data.members) ? data.members : [];
                 offset += more.length;
                 if (more.length) {
@@ -1352,7 +1392,7 @@ function bindGroupManageEvents(group) {
                 }
                 done = more.length < MEMBER_PAGE_SIZE;
                 if (done) {
-                    stopGroupMembersScroll();
+                    stop();
                     membersSentinel.remove();
                 }
             } catch {
@@ -1362,17 +1402,13 @@ function bindGroupManageEvents(group) {
             }
         };
         if (!done) {
-            groupMembersObserver = new IntersectionObserver((entries) => {
+            observer = new IntersectionObserver((entries) => {
                 if (entries.some((entry) => entry.isIntersecting)) void loadMoreMembers();
             }, { rootMargin: '320px 0px' });
-            groupMembersObserver.observe(membersSentinel);
-            groupMembersScrollHandler = () => {
-                if (!membersSentinel.getClientRects().length) return;
-                if (membersSentinel.getBoundingClientRect().top < window.innerHeight + 400) void loadMoreMembers();
-            };
-            window.addEventListener('scroll', groupMembersScrollHandler, { passive: true, capture: true });
-            onScreenCleanup(stopGroupMembersScroll);
-            groupMembersScrollHandler();
+            observer.observe(membersSentinel);
+            window.addEventListener('scroll', onScroll, { passive: true, capture: true });
+            view.signal.addEventListener('abort', stop, { once: true });
+            onScroll();
         }
     }
 
