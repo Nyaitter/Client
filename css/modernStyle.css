@@ -7,11 +7,23 @@ html[data-ui-style="modern"] {
 
     --nui-accent-text: var(--primary-color);
 
-    --nui-glass: transparent;
-    --nui-glass-border: color-mix(in srgb, var(--nui-text) 14%, transparent);
+    --nui-glass: var(--pg-bg-color);
+    --nui-glass-border: var(--nui-border);
     --nui-rim-top: rgb(255 255 255 / 0.35);
     --nui-rim-bottom: rgb(0 0 0 / 0.06);
     --nui-scrim: rgb(15 20 25 / 0.32);
+}
+
+@supports (color: color-mix(in srgb, white, transparent)) {
+    html[data-ui-style="modern"] {
+        --nui-glass: color-mix(in srgb, var(--nui-surface) 85%, transparent);
+        --nui-glass-border: color-mix(in srgb, var(--nui-text) 14%, transparent);
+    }
+}
+
+/* 屈折が使える環境では、面に色を重ねず背面を見せる。 */
+html[data-ui-style="modern"]:where([data-modern-glass-refraction]) {
+    --nui-glass: transparent;
 }
 
 html[data-ui-style="modern"][data-theme="dark"] {
@@ -539,6 +551,12 @@ html[data-ui-style="modern"][data-nyaitter-ui="nui"] body[data-active-screen="pr
     -webkit-backdrop-filter: blur(calc(var(--profile-header-reveal, 0) * 2px)) saturate(calc(100% + var(--profile-header-reveal, 0) * 50%));
     backdrop-filter: blur(calc(var(--profile-header-reveal, 0) * 2px)) saturate(calc(100% + var(--profile-header-reveal, 0) * 50%));
     border-bottom-color: color-mix(in srgb, var(--nui-glass-border) calc(var(--profile-header-reveal, 0) * 100%), transparent);
+}
+
+@media (max-width: 544px) {
+    html[data-ui-style="modern"][data-nyaitter-ui="nui"] body[data-active-screen="profile-screen"] #page-header {
+        background-color: color-mix(in srgb, var(--nui-glass) calc(var(--profile-header-reveal, 0) * 100%), transparent);
+    }
 }
 
 html[data-ui-style="modern"] .timeline-tab-button.active {

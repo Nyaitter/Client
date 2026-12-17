@@ -1,7 +1,6 @@
 // Modern Style の液体ガラス：要素ごとに SVG 変位マップを作り、
 // 浮遊する面の背後を縁の帯だけ曲げる。中心は曲げない。
-// backdrop-filter に url() が使えないブラウザでは何もしない。
-// その場合は CSS のぼかしだけの足場が残る。
+// SVG の屈折が描画できないときは、CSS のぼかしと面の色を使う。
 
 const SELECTOR = '#left-nav, .modal-overlay .post-form, .mobile-sidebar-menu, .nui-modal, .modal-content';
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -12,7 +11,7 @@ let resizeObserver = null;
 let pending = null;
 let enabled = false;
 let counter = 0;
-let supported = null;
+let transparencyPreference = null;
 
 // 角丸四角形の符号付き距離。内側が負。
 function roundedRectSdf(px, py, cx, cy, hx, hy, r) {
@@ -32,6 +31,7 @@ function buildMapDataUrl(width, height, radius) {
     canvas.width = w;
     canvas.height = h;
     const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
     const image = ctx.createImageData(w, h);
     const data = image.data;
     const r = Math.min(radius, width / 2, height / 2);
@@ -82,6 +82,7 @@ function ensureSvg() {
     const defs = document.createElementNS(SVG_NS, 'defs');
     svg.appendChild(defs);
     document.body.appendChild(svg);
+    document.documentElement.setAttribute('data-modern-glass-refraction', '');
     return svg;
 }
 
@@ -103,6 +104,11 @@ function attach(element) {
         return;
     }
     pending?.delete(element);
+    const dataUrl = buildMapDataUrl(rect.width, rect.height, readRadius(element));
+    if (!dataUrl) {
+        resizeObserver?.unobserve(element);
+        return;
+    }
     const id = `modern-glass-${++counter}`;
     const defs = ensureSvg().querySelector('defs');
     const filter = document.createElementNS(SVG_NS, 'filter');
@@ -115,7 +121,7 @@ function attach(element) {
     filter.setAttribute('height', String(rect.height));
     filter.setAttribute('color-interpolation-filters', 'sRGB');
     const image = document.createElementNS(SVG_NS, 'feImage');
-    image.setAttribute('href', buildMapDataUrl(rect.width, rect.height, readRadius(element)));
+    image.setAttribute('href', dataUrl);
     image.setAttribute('x', '0');
     image.setAttribute('y', '0');
     image.setAttribute('width', String(rect.width));
@@ -190,37 +196,31 @@ function onResize(entries) {
 }
 
 function supportsRefraction() {
-    if (supported === null) {
-        try {
-            supported =
-                typeof CSS !== 'undefined' &&
-                CSS.supports('backdrop-filter', 'url(#modern-glass-probe)') &&
-                !window.matchMedia('(prefers-reduced-transparency: reduce)').matches;
-        } catch (_) {
-            supported = false;
-        }
-    }
-    return supported;
+    const url = 'url(#modern-glass-probe)';
+    // WebKit は構文を受理しても SVG の背面フィルターを描画しない（WebKit #245510）。
+    return globalThis.CSS?.supports?.('backdrop-filter', url)
+        && !globalThis.CSS.supports('-webkit-backdrop-filter', url);
 }
 
-export function setModernGlassEnabled(on) {
-    if (on === enabled) return;
-    enabled = on;
-    if (!on) {
-        mutationObserver?.disconnect();
-        mutationObserver = null;
-        resizeObserver?.disconnect();
-        resizeObserver = null;
-        pending?.clear();
-        pending = null;
-        for (const element of document.querySelectorAll('[data-modern-glass]')) {
-            detach(element);
-        }
-        svg?.remove();
-        svg = null;
+function stopRefraction() {
+    document.documentElement.removeAttribute('data-modern-glass-refraction');
+    mutationObserver?.disconnect();
+    mutationObserver = null;
+    resizeObserver?.disconnect();
+    resizeObserver = null;
+    pending = null;
+    for (const element of document.querySelectorAll('[data-modern-glass]')) detach(element);
+    svg?.remove();
+    svg = null;
+}
+
+function syncRefraction() {
+    if (!enabled) return;
+    if (transparencyPreference?.matches) {
+        stopRefraction();
         return;
     }
-    if (!supportsRefraction()) return;
+    if (resizeObserver) return;
     pending = new Set();
     resizeObserver = new ResizeObserver(onResize);
     scan();
@@ -235,6 +235,21 @@ export function setModernGlassEnabled(on) {
         childList: true,
         subtree: true,
     });
+}
+
+export function setModernGlassEnabled(on) {
+    if (on === enabled) return;
+    enabled = on;
+    if (!on) {
+        transparencyPreference?.removeEventListener?.('change', syncRefraction);
+        transparencyPreference = null;
+        stopRefraction();
+        return;
+    }
+    if (!supportsRefraction() || typeof ResizeObserver !== 'function' || typeof MutationObserver !== 'function') return;
+    transparencyPreference = window.matchMedia('(prefers-reduced-transparency: reduce)');
+    transparencyPreference.addEventListener?.('change', syncRefraction);
+    syncRefraction();
 }
 
 // ボタンの液体効果：カーソルが近づくとボタンが引力で引っ張られた
