@@ -1,4 +1,9 @@
 {
+  "debug.title": "Salva diagnostica",
+  "debug.privacy": "I registri dall’apertura di questa pagina, le impostazioni, la schermata, la struttura e l’ambiente saranno salvati sul dispositivo. Testi, campi e immagini sono oscurati. Controlla il file prima di condividerlo.",
+  "debug.save": "Salva ZIP",
+  "debug.failed": "Impossibile creare il file diagnostico.",
+  "debug.logs_only": "Diagnostica non disponibile. Salvare solo i registri oscurati?",
   "common.back": "Indietro",
   "common.cancel": "Annulla",
   "common.close": "Chiudi",

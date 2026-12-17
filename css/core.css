@@ -634,3 +634,75 @@ textarea.markdown-content-editor::placeholder {
 [data-nyaitter-ui='nui'] #left-nav .nav-overflow-panel .nav-item.nui-nav-item {
     width: 100%;
 }
+
+#nav-logo .nav-logo-img,
+.mobile-sidebar-logo .nav-logo-img,
+#page-header .home-header-logo {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+#debug-export {
+    width: min(26rem, calc(100vw - 2rem));
+    max-height: calc(100dvh - 2rem);
+    margin: auto;
+    padding: 1.25rem;
+    border: 1px solid var(--border-color);
+    border-radius: 1.25rem;
+    color: var(--text-color);
+    background: var(--main-bg-color);
+    box-shadow: 0 12px 56px rgb(0 0 0 / 18%);
+    overflow-wrap: anywhere;
+}
+
+#debug-export::backdrop {
+    background: rgb(0 0 0 / 40%);
+}
+
+#debug-export h2 {
+    margin: 0;
+    font-size: 1.2rem;
+}
+
+#debug-export p {
+    margin: 0.875rem 0;
+    line-height: 1.6;
+    font-size: 0.94rem;
+}
+
+#debug-export [role="status"] {
+    padding: 0.75rem;
+    border-radius: 0.75rem;
+    background: var(--bg-color);
+    color: var(--secondary-text-color);
+    font: 0.82rem/1.6 monospace;
+}
+
+#debug-export > div {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 0.5rem;
+}
+
+#debug-export :is(button, a) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 0.5rem 1rem;
+    background: var(--main-bg-color);
+    border: 1px solid var(--border-color);
+    border-radius: 2rem;
+    color: var(--text-color);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    text-decoration: none;
+}
+
+#debug-export a {
+    background: var(--text-color);
+    color: var(--main-bg-color);
+}

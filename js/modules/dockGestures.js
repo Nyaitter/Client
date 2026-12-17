@@ -1,4 +1,5 @@
 // モバイルの下部メニュー（ドック）のジェスチャ。
+//   左スワイプ: 診断ファイルを保存（NyaX でも利用可）
 //   上スワイプ: ドックがその場で縦に広がり、ポストエディタになる
 //   下スワイプ・右スワイプ: サイドメニューを開く
 //   エディタが開いている間の下スワイプ: ドックへ戻す
@@ -50,6 +51,7 @@ const defaultHooks = () => ({
     // postModal.js を直接呼ぶと、起動直後の初回だけで中身が空になる。
     openComposer: (options) => import('./posts.js').then((module) => module.openDockComposer(options)),
     closeComposer: () => import('./posts.js').then((module) => module.closeDockComposer()),
+    openDebug: () => window.dispatchEvent(new Event('nyaitter:request-debug')),
     openSidebar: () => import('./sidebarMobile.js').then((module) => module.openMobileSidebar()),
     closeSidebar: () => import('./sidebarMobile.js').then((module) => module.closeMobileSidebar()),
 });
@@ -68,23 +70,23 @@ function resolveNav() {
 // ---------------------------------------------------------------------------
 
 function onDockTouchStart(event) {
-    if (!isEnabled() || !nav) return;
-    if (event.touches.length !== 1) return;
+    if (gesture) cancelDockGesture();
+    if (!isMobile() || !nav || event.touches.length !== 1) return;
+    if (event.target.closest?.('.nav-item-post, .modern-dock-composer')) return;
     if (composerOpen) return;
     if (document.body.classList.contains('mobile-sidebar-open')) return;
     if (isPillHolding()) return;
     const touch = event.touches[0];
-    gesture = { x: touch.clientX, y: touch.clientY, dx: 0, dy: 0, axis: null, locked: false };
+    gesture = { id: touch.identifier, x: touch.clientX, y: touch.clientY, dx: 0, dy: 0, axis: null, locked: false };
 }
 
 function onDockTouchMove(event) {
     if (!gesture) return;
-    if (isPillHolding()) {
-        gesture = null;
+    const touch = event.touches[0];
+    if (isPillHolding() || event.touches.length !== 1 || touch.identifier !== gesture.id) {
+        cancelDockGesture();
         return;
     }
-    const touch = event.touches[0];
-    if (!touch) return;
     const dx = touch.clientX - gesture.x;
     const dy = touch.clientY - gesture.y;
     gesture.dx = dx;
@@ -93,7 +95,11 @@ function onDockTouchMove(event) {
         if (Math.hypot(dx, dy) < 8) return;
         gesture.locked = true;
         gesture.axis = Math.abs(dx) > Math.abs(dy) * 1.2 ? 'x' : 'y';
-        document.documentElement.classList.add('modern-dock-dragging');
+        if (!isModern() && (gesture.axis !== 'x' || dx >= 0)) {
+            gesture = null;
+            return;
+        }
+        if (isModern()) document.documentElement.classList.add('modern-dock-dragging');
     }
     // 背後のページは動かさない。スクロールも引っ張り更新もここで止める。
     if (event.cancelable) event.preventDefault();
@@ -104,15 +110,25 @@ function onDockTouchMove(event) {
     }
 }
 
-function endDockGesture() {
-    if (!gesture) return;
-    const { dx, dy, axis, locked } = gesture;
+function cancelDockGesture() {
     gesture = null;
     document.documentElement.classList.remove('modern-dock-dragging');
-    nav?.style.setProperty('--dock-drag', '0px');
-    if (!locked) return;
+    nav?.style.removeProperty('--dock-drag');
+}
+
+function endDockGesture(event) {
+    if (!gesture) return;
+    const { dx, dy, axis, locked, id } = gesture;
+    cancelDockGesture();
+    if (!locked || event.touches.length || event.changedTouches[0]?.identifier !== id || isPillHolding()) return;
     // スワイプのあとに続くタップで、項目を開かない。
     suppressClickUntil = performance.now() + 400;
+    if (axis === 'x' && dx <= -SWIPE_DISTANCE && -dx > Math.abs(dy) * 1.2) {
+        if (event.cancelable) event.preventDefault();
+        void hooks.openDebug?.();
+        return;
+    }
+    if (!isEnabled()) return;
     if (axis === 'x') {
         if (dx >= SWIPE_DISTANCE) void hooks.openSidebar?.();
         return;
@@ -390,8 +406,8 @@ export function setupDockGestures(overrides = {}) {
     // ドックの上の指は、スワイプだけで使う。ページへは渡さない。
     nav.addEventListener('touchstart', onDockTouchStart, { passive: true });
     nav.addEventListener('touchmove', onDockTouchMove, { passive: false });
-    nav.addEventListener('touchend', endDockGesture);
-    nav.addEventListener('touchcancel', endDockGesture);
+    nav.addEventListener('touchend', endDockGesture, { passive: false });
+    nav.addEventListener('touchcancel', cancelDockGesture);
     nav.addEventListener('click', onDockClickCapture, true);
     nav.addEventListener('contextmenu', (event) => {
         if (isEnabled()) event.preventDefault();
@@ -416,7 +432,7 @@ export function setupDockGestures(overrides = {}) {
 
     window.matchMedia(MOBILE_QUERY).addEventListener('change', () => {
         // 幅をまたいだら、引いたままの状態を戻す。
-        endDockGesture();
+        cancelDockGesture();
         endSheetGesture();
         endSidebarGesture();
         nav?.style.setProperty('--dock-drag', '0px');

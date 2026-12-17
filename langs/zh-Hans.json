@@ -1,4 +1,9 @@
 {
+  "debug.title": "保存诊断文件",
+  "debug.privacy": "将本页打开以来的日志、设置、屏幕截图、页面结构和运行环境保存到此设备。正文、输入内容和图像将被遮盖。请在分享前检查内容。",
+  "debug.save": "保存 ZIP",
+  "debug.failed": "无法创建诊断文件。",
+  "debug.logs_only": "无法加载诊断功能。是否仅保存已脱敏的日志？",
   "common.back": "返回",
   "common.cancel": "取消",
   "common.close": "关闭",

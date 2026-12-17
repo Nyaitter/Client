@@ -1,4 +1,9 @@
 {
+  "debug.title": "Enregistrer le diagnostic",
+  "debug.privacy": "Les journaux depuis l’ouverture de cette page, les réglages, la capture, la structure et l’environnement seront enregistrés sur cet appareil. Textes, saisies et images sont masqués. Vérifiez le fichier avant de le partager.",
+  "debug.save": "Enregistrer le ZIP",
+  "debug.failed": "Impossible de créer le fichier de diagnostic.",
+  "debug.logs_only": "Diagnostic indisponible. Enregistrer uniquement les journaux expurgés ?",
   "common.back": "Retour",
   "common.cancel": "Annuler",
   "common.close": "Fermer",

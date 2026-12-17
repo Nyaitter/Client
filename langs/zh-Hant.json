@@ -1,4 +1,9 @@
 {
+  "debug.title": "儲存診斷檔案",
+  "debug.privacy": "將本頁開啟以來的記錄、設定、螢幕截圖、頁面結構和執行環境儲存到此裝置。內文、輸入內容和圖片會被遮蔽。請在分享前檢查內容。",
+  "debug.save": "儲存 ZIP",
+  "debug.failed": "無法建立診斷檔案。",
+  "debug.logs_only": "無法載入診斷功能。是否僅儲存已遮蔽的記錄？",
   "common.back": "返回",
   "common.cancel": "取消",
   "common.close": "關閉",

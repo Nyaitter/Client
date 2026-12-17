@@ -1,4 +1,9 @@
 {
+  "debug.title": "Diagnosedatei speichern",
+  "debug.privacy": "Protokolle seit dem Öffnen dieser Seite, Einstellungen, Bildschirmfoto, Seitenstruktur und Umgebung werden auf diesem Gerät gespeichert. Texte, Eingaben und Bilder werden verdeckt. Vor dem Teilen bitte prüfen.",
+  "debug.save": "ZIP speichern",
+  "debug.failed": "Die Diagnosedatei konnte nicht erstellt werden.",
+  "debug.logs_only": "Diagnose nicht verfügbar. Nur die bereinigten Protokolle speichern?",
   "common.back": "Zurück",
   "common.cancel": "Abbrechen",
   "common.close": "Schließen",

@@ -1,4 +1,9 @@
 {
+  "debug.title": "Guardar diagnóstico",
+  "debug.privacy": "Os registos desde a abertura desta página, as definições, a captura de ecrã, a estrutura e o ambiente serão guardados neste dispositivo. O texto, os campos e as imagens são ocultados. Verifique o ficheiro antes de partilhar.",
+  "debug.save": "Guardar ZIP",
+  "debug.failed": "Não foi possível criar o ficheiro de diagnóstico.",
+  "debug.logs_only": "Diagnóstico indisponível. Guardar apenas os registos com dados ocultos?",
   "common.back": "Voltar",
   "common.cancel": "Cancelar",
   "common.close": "Fechar",
