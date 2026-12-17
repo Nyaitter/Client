@@ -1362,6 +1362,9 @@ export function renderPostPoll(...args) {
 
 export function createPostFormHTML(isModal = false, { draftScope = null } = {}) {
     const currentUser = getCurrentUser();
+    const draftMenu = !isModal || draftScope
+        ? `<div ${draftScope ? `id="${draftScope}-post-drafts" data-draft-scope="${draftScope}"` : ''} class="post-drafts-menu hidden" role="group" aria-label="${t('composer.drafts')}"></div>`
+        : '';
     return `
         <div class="post-form">
             <button type="button" class="post-account-selector" title="${t('composer.account', { name: escapeHTML(currentUser?.name || t('composer.account_unknown')) })}" aria-label="${t('composer.account', { name: escapeHTML(currentUser?.name || t('composer.account_unknown')) })}" aria-haspopup="menu" aria-expanded="false">
@@ -1411,9 +1414,8 @@ export function createPostFormHTML(isModal = false, { draftScope = null } = {}) 
                     <div class="post-reply-control-menu hidden" role="menu"></div>
                     <div class="post-mask-menu hidden" role="menu"></div>
                     <div class="post-schedule-menu hidden" role="dialog" aria-label="${t('composer.schedule.dialog')}"></div>
-                    ${isModal ? '' : `<div class="post-drafts-menu hidden" role="menu" aria-label="${t('composer.drafts')}"></div>`}
+                    ${draftMenu}
                 </div>
-                ${draftScope ? `<div id="${draftScope}-post-drafts" data-draft-scope="${draftScope}" class="post-drafts-menu post-drafts-menu-inline hidden" role="group" aria-label="${t('composer.drafts')}"></div>` : ''}
             </div>
         </div>`;
 }

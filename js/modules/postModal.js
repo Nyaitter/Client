@@ -52,8 +52,11 @@ function dockScrollerMoves(scroller, deltaY) {
 function handleDockScrollGuard(event) {
     if (!dockComposerOpen || event.defaultPrevented) return;
     const nav = document.getElementById('left-nav');
-    const insideDock = nav && event.target instanceof Node && nav.contains(event.target);
-    const scroller = insideDock ? findDockScroller(event.target, nav) : null;
+    const target = event.target;
+    const insideDock = target instanceof Node && nav?.contains(target);
+    const draftsMenu = target?.closest?.('.post-drafts-menu[data-draft-scope="dock"]');
+    const scroller = insideDock ? findDockScroller(target, nav)
+        : draftsMenu ? findDockScroller(target, draftsMenu.parentElement) : null;
     const deltaY = event.type === 'wheel'
         ? event.deltaY
         : dockTouchStartY === null ? 0 : dockTouchStartY - (event.touches[0]?.clientY ?? dockTouchStartY);
@@ -373,7 +376,7 @@ export function openPostModal(replyTo = null, quotingPost = null) {
     trackModalOpen('post', closePostModal);
     document.addEventListener('keydown', handlePostModalKeydown);
     postModal.onclick = event => {
-        if (event.target === postModal) closePostModal();
+        if (event.target === postModal && !D.closeComposerDrafts(modalFormContainer)) closePostModal();
     };
     D.updatePostToolsOverflow(modalFormContainer);
     const editorReady = ensureMarkdownEditor ? ensureMarkdownEditor() : Promise.resolve();

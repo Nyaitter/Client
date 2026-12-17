@@ -1191,7 +1191,7 @@ function hasComposerDraftInput(container) {
 }
 
 export function closeComposerDrafts(container) {
-    composerDraftsModule?.closePostDraftsMenu(container);
+    return composerDraftsModule?.closePostDraftsMenu(container) ?? false;
 }
 
 function setupPostDraftButton(container) {
@@ -1204,7 +1204,7 @@ function setupPostDraftButton(container) {
     button.setAttribute('aria-description', `${t('composer.drafts')} / ${t('composer.draft_save')} (Shift+F10)`);
 
     let pending = false;
-    const runAction = async (x, y, keyboard = false) => {
+    const runAction = async (keyboard = false) => {
         if (pending || button.disabled) return;
         const accountId = getPostingAccountId(container);
         pending = true;
@@ -1216,8 +1216,7 @@ function setupPostDraftButton(container) {
                 module.closePostDraftsMenu(container);
                 await module.savePostDraftFromComposer(container);
             } else {
-                module.openPostDraftsMenu(container, x, y);
-                if (keyboard && !menu.classList.contains('hidden')) menu.querySelector('button')?.focus();
+                module.openPostDraftsMenu(container, { keyboard });
             }
         } catch (error) {
             console.error(error);
@@ -1230,15 +1229,7 @@ function setupPostDraftButton(container) {
         if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
         event.preventDefault();
         if (event.repeat) return;
-        const rect = button.getBoundingClientRect();
-        void runAction(rect.left, rect.bottom, true);
-    });
-    button.closest('.post-form').addEventListener('keydown', (event) => {
-        if (event.key !== 'Escape' || menu.classList.contains('hidden')) return;
-        event.preventDefault();
-        event.stopPropagation();
-        closeComposerDrafts(container);
-        button.focus({ preventScroll: true });
+        void runAction(true);
     });
 
     // 長押しと端末の contextmenu を同じ押下につき一度だけ扱う。
@@ -1251,7 +1242,7 @@ function setupPostDraftButton(container) {
             cancelPress();
             held = true;
         }
-        void runAction(event.clientX, event.clientY);
+        void runAction();
     });
     button.addEventListener('pointerdown', (event) => {
         cancelPress?.();
@@ -1274,7 +1265,7 @@ function setupPostDraftButton(container) {
         const timer = setTimeout(() => {
             cleanup();
             held = true;
-            void runAction(clientX, clientY);
+            void runAction();
         }, 380);
         cancelPress = cleanup;
         document.addEventListener('pointermove', onMove, true);

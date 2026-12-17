@@ -270,15 +270,18 @@ function postDraftSummary(draft) {
     return draft.files?.[0]?.name || '';
 }
 
-export function closePostDraftsMenu(container) {
-    const menu = container?.querySelector('.post-drafts-menu');
-    if (!menu) return;
+let activeDraftMenu = null;
+
+export function closePostDraftsMenu(container, { restoreFocus = false } = {}) {
+    if (activeDraftMenu?.container !== container) return false;
+    const { menu, button, parent, controller } = activeDraftMenu;
+    activeDraftMenu = null;
+    controller.abort();
+    button.setAttribute('aria-expanded', 'false');
     menu.classList.add('hidden');
-    container?.querySelector('#post-submit-button')?.setAttribute('aria-expanded', 'false');
-    if (container?._postDraftsOutsideHandler) {
-        document.removeEventListener('pointerdown', container._postDraftsOutsideHandler, true);
-        container._postDraftsOutsideHandler = null;
-    }
+    parent.append(menu);
+    if (restoreFocus && button.isConnected) button.focus({ preventScroll: true });
+    return true;
 }
 
 function renderPostDraftsMenu(container, drafts) {
@@ -302,33 +305,39 @@ function renderPostDraftsMenu(container, drafts) {
     });
 }
 
-function positionPostDraftsMenu(menu, x, y) {
-    const rect = menu.getBoundingClientRect();
-    const menuWidth = rect.width || 0;
-    const menuHeight = rect.height || 0;
-    // 固定ヘッダーの裏に回らないよう、上に開くとヘッダーへ食い込む場合は下に開く。
-    let headerBottom = 8;
-    for (const headerEl of document.querySelectorAll('#page-header, .timeline-tabs-sticky-container')) {
-        const headerRect = headerEl.getBoundingClientRect();
-        if (headerRect.height > 0) headerBottom = Math.max(headerBottom, headerRect.bottom);
-    }
-    let left = x - 12;
-    let top = y - menuHeight - 10;
-    if (top < headerBottom) top = y + 18;
-    left = Math.max(8, Math.min(left, window.innerWidth - menuWidth - 8));
-    top = Math.max(8, Math.min(top, window.innerHeight - menuHeight - 8));
-    menu.style.left = `${left}px`;
-    menu.style.top = `${top}px`;
+function positionPostDraftsMenu(menu, button) {
+    const viewport = window.visualViewport;
+    const margin = 8;
+    const gap = 6;
+    const left = (viewport?.offsetLeft ?? 0) + margin;
+    const top = (viewport?.offsetTop ?? 0) + margin;
+    const right = left + (viewport?.width || window.innerWidth) - margin * 2;
+    const bottom = top + (viewport?.height || window.innerHeight) - margin * 2;
+    const anchor = button.getBoundingClientRect();
+    if (anchor.bottom <= top - margin || anchor.top >= bottom + margin
+        || anchor.right <= left - margin || anchor.left >= right + margin) return false;
+    const above = Math.max(0, anchor.top - gap - top);
+    const below = Math.max(0, bottom - anchor.bottom - gap);
+    menu.style.setProperty('--draft-menu-width', `${Math.max(0, right - left)}px`);
+    menu.style.setProperty('--draft-menu-height', `${Math.max(0, bottom - top)}px`);
+    const placeAbove = above >= Math.min(menu.offsetHeight, 96) || above >= below;
+    const space = placeAbove ? above : below;
+    if (space >= 44) menu.style.setProperty('--draft-menu-height', `${space}px`);
+    const y = placeAbove ? anchor.top - gap - menu.offsetHeight : anchor.bottom + gap;
+    menu.style.top = `${Math.max(top, Math.min(y, bottom - menu.offsetHeight))}px`;
+    menu.style.left = `${Math.max(left, Math.min(anchor.right - menu.offsetWidth, right - menu.offsetWidth))}px`;
+    return true;
 }
 
-export function openPostDraftsMenu(container, x, y) {
-    const menu = container?.querySelector('.post-drafts-menu');
-    const button = container?.querySelector('#post-submit-button');
-    if (!menu) return;
-    if (!menu.classList.contains('hidden')) {
-        closePostDraftsMenu(container);
-        return;
+export function openPostDraftsMenu(container, { keyboard = false } = {}) {
+    if (activeDraftMenu) {
+        const sameComposer = activeDraftMenu.container === container;
+        closePostDraftsMenu(activeDraftMenu.container);
+        if (sameComposer) return;
     }
+    const menu = container.querySelector('.post-drafts-menu');
+    const button = container.querySelector('#post-submit-button');
+    if (!menu || !button) return;
     D.closePostGroupMenu(container);
     D.closePostReplyControlMenu(container);
     D.closePostMaskMenu(container);
@@ -337,24 +346,84 @@ export function openPostDraftsMenu(container, x, y) {
     D.closePostAttachPill(container);
     const accountId = D.getPostingAccountId(container);
     renderPostDraftsMenu(container, accountId ? D.readPostDrafts(accountId) : []);
+
+    // 投稿欄の transform やクリップから外し、モーダル内ではフォーカスの範囲を保つ。
+    const parent = menu.parentElement;
+    const layer = container.closest('.modal-overlay') || document.body;
+    const controller = new AbortController();
+    const { signal } = controller;
+    activeDraftMenu = { container, menu, button, parent, controller };
+    layer.append(menu);
     menu.classList.remove('hidden');
-    button?.setAttribute('aria-expanded', 'true');
-    if (!menu.dataset.draftScope) positionPostDraftsMenu(menu, x, y);
-    const handler = (event) => {
-        if (menu.contains(event.target) || button?.contains(event.target)) return;
-        closePostDraftsMenu(container);
+    button.setAttribute('aria-expanded', 'true');
+
+    let frame = null;
+    let anchorWasOutside = false;
+    const update = () => {
+        frame = null;
+        if (!button.isConnected || button.closest('[inert]') || !button.getClientRects().length) {
+            closePostDraftsMenu(container);
+            return;
+        }
+        if (positionPostDraftsMenu(menu, button)) {
+            anchorWasOutside = false;
+        } else if (anchorWasOutside) {
+            closePostDraftsMenu(container);
+        } else {
+            // キーボードのビューポートとドックの位置は同じフレームに変わるとは限らない。
+            anchorWasOutside = true;
+            schedule();
+        }
     };
-    container._postDraftsOutsideHandler = handler;
-    document.addEventListener('pointerdown', handler, true);
+    const schedule = () => {
+        if (frame === null) frame = requestAnimationFrame(update);
+    };
+    const dismiss = () => closePostDraftsMenu(container);
+    document.addEventListener('pointerdown', (event) => {
+        // モーダルの背景は click で一覧だけを閉じる。
+        if (layer !== document.body && event.target === layer) return;
+        if (!menu.contains(event.target) && !button.contains(event.target)) dismiss();
+    }, { capture: true, signal });
+    document.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape' || event.isComposing) return;
+        event.preventDefault();
+        event.stopPropagation();
+        closePostDraftsMenu(container, { restoreFocus: true });
+    }, { capture: true, signal });
+    window.addEventListener('hashchange', dismiss, { signal });
+    window.addEventListener('resize', schedule, { signal });
+    const formSurface = button.closest('.modal-content, #left-nav, #main-screen');
+    formSurface?.addEventListener('transitionend', schedule, { signal });
+    formSurface?.addEventListener('animationend', schedule, { signal });
+    document.addEventListener('scroll', (event) => {
+        if (event.target !== menu) schedule();
+    }, { capture: true, passive: true, signal });
+    window.visualViewport?.addEventListener('resize', schedule, { signal });
+    window.visualViewport?.addEventListener('scroll', schedule, { signal });
+    const observer = new ResizeObserver(schedule);
+    observer.observe(button);
+    observer.observe(container.querySelector('.post-form'));
+    const dock = menu.dataset.draftScope === 'dock' ? button.closest('#left-nav') : null;
+    const dockOffsetObserver = dock ? new MutationObserver(schedule) : null;
+    dockOffsetObserver?.observe(dock, { attributes: true, attributeFilter: ['style'] });
+    signal.addEventListener('abort', () => {
+        if (frame !== null) cancelAnimationFrame(frame);
+        observer.disconnect();
+        dockOffsetObserver?.disconnect();
+    }, { once: true });
+    update();
+    if (keyboard && activeDraftMenu?.container === container) menu.querySelector('button')?.focus({ preventScroll: true });
 }
 
 async function restorePostDraft(container, draftId) {
     const accountId = D.getPostingAccountId(container);
-    const quick = Boolean(container.querySelector('.post-drafts-menu')?.dataset.draftScope);
+    if (activeDraftMenu?.container !== container) return;
+    const { menu } = activeDraftMenu;
+    const quick = Boolean(menu.dataset.draftScope);
     if (!accountId || (quick && D.hasComposerDraftInput(container))) return;
     const drafts = D.readPostDrafts(accountId);
     const draft = drafts.find((entry) => entry.id === draftId);
-    closePostDraftsMenu(container);
+    closePostDraftsMenu(container, { restoreFocus: menu.contains(document.activeElement) });
     if (!draft) return;
     if (!await applyComposerDraft(container, draft, accountId, { requireEmpty: quick })) return;
     D.updatePostLimitIndicator(container);
