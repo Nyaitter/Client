@@ -1666,7 +1666,6 @@
   "activity.load_failed": "Failed to load activity",
   "postdetail.fetch_failed": "Failed to load the post.",
   "postdetail.show_more_replies": "Show more ({count} more replies)",
-  "postdetail.open_reply_thread": "Open the rest of this thread",
   "postdetail.all_replies_loaded": "All replies loaded",
   "postdetail.all_related_loaded": "All related posts shown",
   "postdetail.tab_related": "Related",

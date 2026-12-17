@@ -1666,7 +1666,6 @@
   "activity.load_failed": "アクティビティの取得に失敗しました",
   "postdetail.fetch_failed": "ポストの取得に失敗しました。",
   "postdetail.show_more_replies": "続きを表示 (他 {count} 件の返信)",
-  "postdetail.open_reply_thread": "返信の続きを見る",
   "postdetail.all_replies_loaded": "すべての返信を読み込みました",
   "postdetail.all_related_loaded": "すべての関連ポストを表示しました",
   "postdetail.tab_related": "関連",

@@ -13,7 +13,6 @@ import { getScreenDataCache, setScreenDataCache } from '../modules/auxiliaryCach
 import { findCachedPost } from '../modules/cacheIndex.js';
 import {
     renderPost,
-    filterBlockedPosts,
     ensureMentionedUsersCached,
     finalizePostSizes,
     createPostFormHTML,
@@ -376,44 +375,39 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
         // ── 返信ツリーの索引（スレッドの全返信から子孫を引けるようにする） ──
         const threadRepliesById = new Map();
         const threadChildrenByParentId = new Map();
-        function indexThreadReplies(replies) {
-            const touched = new Set();
-            for (const rawReply of replies) {
-                const replyId = Number(rawReply?.id);
-                const parentId = Number(rawReply?.reply_id ?? rawReply?.replyTo ?? rawReply?.reply_to);
-                if (!Number.isInteger(replyId) || replyId <= 0 || replyId === normalizedPostId
-                    || !Number.isInteger(parentId) || parentId <= 0 || replyId === parentId) continue;
-                if (threadRepliesById.has(replyId)) continue;
-                const normalizedReply = {
-                    ...rawReply,
-                    id: replyId,
-                    reply_id: parentId,
-                    author: rawReply.author || rawReply.user || null,
-                };
-                threadRepliesById.set(replyId, normalizedReply);
-                if (!threadChildrenByParentId.has(parentId)) threadChildrenByParentId.set(parentId, []);
-                threadChildrenByParentId.get(parentId).push(normalizedReply);
-                touched.add(parentId);
-            }
-            for (const parentId of touched) {
-                threadChildrenByParentId.get(parentId).sort((a, b) =>
-                    new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
-            }
-        }
-        indexThreadReplies([
+        const branchReplies = [
             ...(Array.isArray(threadPayload?.replies) ? threadPayload.replies : []),
             ...(Array.isArray(threadPayload?.list_page?.posts) ? threadPayload.list_page.posts : []),
-        ]);
+        ];
+        for (const rawReply of branchReplies) {
+            const replyId = Number(rawReply?.id);
+            const parentId = Number(rawReply?.reply_id ?? rawReply?.replyTo);
+            if (!Number.isInteger(replyId) || replyId <= 0 || !Number.isInteger(parentId)) continue;
+            if (threadRepliesById.has(replyId)) continue;
+            const normalizedReply = {
+                ...rawReply,
+                id: replyId,
+                reply_id: parentId,
+                author: rawReply.author || rawReply.user || null,
+            };
+            threadRepliesById.set(replyId, normalizedReply);
+            if (!threadChildrenByParentId.has(parentId)) {
+                threadChildrenByParentId.set(parentId, []);
+            }
+            threadChildrenByParentId.get(parentId).push(normalizedReply);
+        }
+        for (const siblings of threadChildrenByParentId.values()) {
+            siblings.sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+        }
         // 描画済みの枝のDOM対応。ライブ差し込みで使う。
         const branchDomByDirectId = new Map();
-        const replyAuthorId = (post) => Number(post?.author?.id ?? post?.user?.id
-            ?? post?.author_id ?? post?.userId ?? post?.user_id ?? post?.userid);
-        const mainPostAuthorId = replyAuthorId(threadPayload?.post ?? mainPost);
+        const mainPostAuthorId = Number(mainPost?.userId ?? mainPost?.user_id ?? mainPost?.author?.id);
+        const replyAuthorId = (reply) => Number(reply?.author?.id ?? reply?.author_id ?? reply?.userId ?? reply?.user_id);
 
         // 返信への返信は、ポスト主か会話チェーンの参加者によるものだけを枝として集める。
         const collectBranchDescendants = (directReply) => {
             const descendants = [];
-            const visited = new Set([Number(directReply?.id)]);
+            const visited = new Set();
             const walk = (parentId, depth, chainAuthorIds) => {
                 for (const child of threadChildrenByParentId.get(Number(parentId)) || []) {
                     if (visited.has(child.id)) continue;
@@ -421,7 +415,6 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
                     const isMainAuthor = Number.isInteger(mainPostAuthorId) && childAuthorId === mainPostAuthorId;
                     const isChainParticipant = Number.isInteger(childAuthorId) && chainAuthorIds.has(childAuthorId);
                     if (!isMainAuthor && !isChainParticipant) continue;
-                    if ((!child.author && !child.unknown) || filterBlockedPosts([child]).length === 0) continue;
                     visited.add(child.id);
                     descendants.push({ ...child, thread_depth: depth });
                     const nextChainAuthorIds = new Set(chainAuthorIds);
@@ -607,17 +600,14 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             branch.showMoreBtn?.classList.toggle('thread-line-through', nodes.length > 0);
         }
 
-        const branchReplyCount = (post) => Number(post?.reply_count ?? post?.replyCount);
-        const knownBranchChildren = (post) => threadChildrenByParentId.get(Number(post?.id))?.length ?? 0;
-        const hasUnloadedBranchChildren = (post) => branchReplyCount(post) > knownBranchChildren(post);
-
         // 枝の要素は組み立てだけを行い、差し込みと計測は呼び出し側でまとめる。
-        async function buildReplyBranch(directReply, generation, { register = true } = {}) {
+        async function buildReplyBranch(directReply, generation) {
             const branch = { firstNode: null, showMoreBtn: null, collapsedContainer: null, nodes: [], generation };
-            if (register && generation === listGeneration) {
+            if (generation === listGeneration) {
                 branchDomByDirectId.set(Number(directReply?.id), branch);
             }
             const descendants = collectBranchDescendants(directReply);
+            if (descendants.length === 0) return { branch, elements: [] };
             const nodes = await Promise.all(descendants.map((descendant, i) => renderThreadReplyNode(
                 descendant,
                 i === 0 ? directReply.id : descendants[i - 1].id,
@@ -628,62 +618,21 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
                 branch.nodes.push(nodes[0]);
                 elements.push(nodes[0]);
             }
-            const hiddenNodes = nodes.slice(1).filter(Boolean);
-            if (hiddenNodes.length > 0) {
-                const collapsedContainer = document.createElement('div');
-                collapsedContainer.className = 'thread-collapsed-replies hidden';
-                collapsedContainer.append(...hiddenNodes);
-                branch.nodes.push(...hiddenNodes);
-                branch.collapsedContainer = collapsedContainer;
-                branch.showMoreBtn = createBranchFold(collapsedContainer, () => {
-                    branch.showMoreBtn = null;
-                    refreshBranchLines(branch, Number(directReply.id));
-                });
-                elements.push(branch.showMoreBtn, collapsedContainer);
+            if (descendants.length === 1) return { branch, elements };
+            const collapsedContainer = document.createElement('div');
+            collapsedContainer.className = 'thread-collapsed-replies hidden';
+            for (const node of nodes.slice(1)) {
+                if (!node) continue;
+                collapsedContainer.appendChild(node);
+                branch.nodes.push(node);
             }
-            const directId = Number(directReply?.id);
-            if (Number.isSafeInteger(directId) && directId > 0
-                && (hasUnloadedBranchChildren(directReply) || descendants.some(hasUnloadedBranchChildren))) {
-                branch.continueLink = document.createElement('a');
-                branch.continueLink.href = `#post/${directId}`;
-                branch.continueLink.className = 'thread-show-more-btn nui-button-secondary';
-                branch.continueLink.textContent = t('postdetail.open_reply_thread');
-                elements.push(branch.continueLink);
-            }
+            branch.collapsedContainer = collapsedContainer;
+            branch.showMoreBtn = createBranchFold(collapsedContainer, () => {
+                branch.showMoreBtn = null;
+                refreshBranchLines(branch, Number(directReply.id));
+            });
+            elements.push(branch.showMoreBtn, collapsedContainer);
             return { branch, elements };
-        }
-
-        // 順位付き一覧に枝が載っていない場合、子が1件の会話を少数だけ補う。
-        const branchLookups = new Map();
-        const MAX_BRANCH_LOOKUPS = 2;
-        async function completeShortBranch(directReply, branch, generation) {
-            const directId = Number(directReply.id);
-            const link = branch.continueLink;
-            const current = () => isCurrent() && generation === listGeneration && link?.isConnected
-                && getPostDetailCacheKey(normalizedPostId) === postDetailCacheKey
-                && branchDomByDirectId.get(directId) === branch;
-            if (!current() || branchReplyCount(directReply) !== 1 || knownBranchChildren(directReply) !== 0) return;
-            if (!branchLookups.has(directId)) {
-                if (branchLookups.size >= MAX_BRANCH_LOOKUPS) return;
-                branchLookups.set(directId, Promise.resolve().then(() =>
-                    globalThis.NyaitterClientInstance.posts.getThread(directId, { limit: LIST_PER_PAGE })));
-            }
-            link.setAttribute('aria-busy', 'true');
-            try {
-                const result = await branchLookups.get(directId);
-                if (!current() || branch.firstNode || Number(result?.post?.id) !== directId) return;
-                indexThreadReplies(Array.isArray(result.replies) ? result.replies : []);
-                const built = await buildReplyBranch(directReply, generation, { register: false });
-                if (!current() || branch.firstNode || document.activeElement === link) return;
-                branchDomByDirectId.set(directId, built.branch);
-                link.replaceWith(...built.elements);
-                finalizePostSizes(built.elements);
-                refreshBranchLines(built.branch, directId);
-            } catch (_) {
-                // 枝だけ取得できない場合は、直接返信と詳細への導線を残す。
-            } finally {
-                link.removeAttribute('aria-busy');
-            }
         }
 
         function updateTriggerText() {
@@ -718,13 +667,13 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
                         }
                         freshPosts.push(post);
                     }
-                    indexThreadReplies(freshPosts);
                     listState.repliesCursor = nextCursor ?? null;
                     await ensureMentionedUsersCached(freshPosts.map((post) => post?.content));
-                    const rendered = (await Promise.all(freshPosts.map(async (post) => {
-                        const el = await renderListPost(post, true, true);
-                        return el ? { post, el, built: await buildReplyBranch(post, generation) } : null;
-                    }))).filter(Boolean);
+                    const rendered = await Promise.all(freshPosts.map(async (post) => ({
+                        post,
+                        el: await renderListPost(post, true, true),
+                        built: await buildReplyBranch(post, generation),
+                    })));
                     if (generation !== listGeneration) return;
                     const fragment = document.createDocumentFragment();
                     const inserted = [];
@@ -742,7 +691,6 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
                     finalizePostSizes(inserted);
                     for (const { post, built } of rendered) {
                         if (built.elements.length > 0) refreshBranchLines(built.branch, Number(post.id));
-                        void completeShortBranch(post, built.branch, generation);
                     }
                     listState.repliesHasMore = hasMore && posts.length > 0;
                 } else {
@@ -895,10 +843,9 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             detailReplyCount += 1;
             const built = await buildReplyBranch(reply, generation);
             if (generation === listGeneration) {
-                el.after(...built.elements);
+                for (const element of built.elements) listContainer.appendChild(element);
                 finalizePostSizes(built.elements);
                 if (built.elements.length > 0) refreshBranchLines(built.branch, Number(reply.id));
-                void completeShortBranch(reply, built.branch, generation);
             }
             clearListPageCaches();
         }
