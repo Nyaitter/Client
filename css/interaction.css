@@ -542,6 +542,32 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
     color: var(--text-color);
 }
 
+@media (max-width: 544px) {
+    /* 行の余白はリンクに集約し、NyaitterUI のリストと二重にしない。 */
+    .dm-list-item.nui-list-item {
+        padding: 0 0.25rem 0 0;
+    }
+
+    .dm-list-item-link {
+        padding: 0.625rem 0.5rem 0.625rem 1rem;
+    }
+
+    .dm-list-item-avatar-wrap {
+        display: grid;
+        place-items: center;
+        width: 42px;
+        height: 42px;
+    }
+
+    .dm-list-item > .dm-manage-btn {
+        min-width: 44px;
+        height: 44px;
+        flex-basis: 44px;
+        border-color: transparent;
+        background: transparent;
+    }
+}
+
 .dm-header-container {
     display: flex;
     align-items: center;
