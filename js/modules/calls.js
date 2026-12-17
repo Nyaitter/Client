@@ -1,48 +1,70 @@
 import { t } from './i18n.js';
-import {
-    openCall as openCallCore,
-    handleCallEvent,
-    leaveCall,
-    backgroundCall,
-    foregroundCall,
-    callConnectionClosed,
-    callConnectionInterrupted,
-    callConnectionRestored,
-} from './callsCore.js';
+import { getCurrentUser } from '../state.js';
+import { findRouteDefinition } from '../routeTable.js';
+import { openCall as openCallCore, backgroundCall } from './callsCore.js';
 
-// The original call panel implementation lives in callsCore.js unchanged from
-// the first window UI. This wrapper keeps the tab route contract while letting
-// the original markup and logic render inside #call-content.
-export { handleCallEvent, leaveCall, callConnectionClosed, callConnectionInterrupted, callConnectionRestored };
+export { handleCallEvent, leaveCall, callConnectionClosed, callConnectionInterrupted, callConnectionRestored } from './callsCore.js';
 
-const callHash = (kind, id) => `#call/${kind === 'stage' ? 'stage' : 'dm'}/${encodeURIComponent(String(id))}`;
-let mountedKey = null;
-const pendingAutoJoin = new Set();
+let nextCall = null;
+let mounted = null;
+
+const callHash = (kind, id) => `#call/${kind}/${encodeURIComponent(id)}`;
+
+// 通話中に別の画面を開いていた場合、退出でその画面を奪わない。
+export function currentCallRoute(kind, id) {
+    const hash = location.hash;
+    const route = findRouteDefinition(hash);
+    if (route?.name !== `call-${kind}` || route.params[`${kind}Id`] !== id) return null;
+    const room = `#${kind}/${encodeURIComponent(id)}`;
+    return {
+        kind, id, hash, room,
+        show() { location.hash = hash; },
+        back() { if (location.hash === hash) location.hash = room; },
+    };
+}
+
+// 通知からの参加条件は次の遷移だけに渡す。履歴から戻ったときには使わない。
+window.addEventListener('hashchange', () => {
+    if (nextCall?.hash !== location.hash) nextCall = null;
+});
+
+async function showCall(screen, options) {
+    if (screen.opening) {
+        Object.assign(screen.opening, options);
+        return;
+    }
+    screen.opening = { ...options };
+    try {
+        await openCallCore(screen, screen.opening);
+    } finally {
+        screen.opening = null;
+    }
+}
 
 export async function openCall(kind, id, options = {}) {
     if (kind !== 'stage' && kind !== 'dm') throw new Error(t('calls.invalid_kind'));
     if (id === undefined || id === null || id === '') throw new Error(t('calls.invalid_id'));
-    if (options.autoJoin) pendingAutoJoin.add(`${kind}:${id}`);
-    const hash = callHash(kind, id);
-    if (window.location.hash !== hash) {
-        window.location.hash = hash;
-        return;
-    }
-    // Already on this call route; make sure the original core mounted it.
-    pendingAutoJoin.delete(`${kind}:${id}`);
-    await openCallCore(kind, id, options);
+    const hash = callHash(kind, String(id));
+    if (mounted?.route.hash === hash && mounted.isCurrent()) return showCall(mounted, options);
+    nextCall = { hash, options, userId: getCurrentUser()?.id };
+    if (location.hash !== hash) location.hash = hash;
 }
 
-export async function mountCallScreen(kind, id, container, context) {
-    const key = `${kind}:${id}`;
-    mountedKey = key;
-    const cleanup = () => {
-        if (mountedKey !== key) return;
-        mountedKey = null;
-        backgroundCall(kind, id);
+export async function mountCallScreen(route, container, context) {
+    const { kind, id, hash } = route;
+    const userId = getCurrentUser()?.id;
+    const options = nextCall?.hash === hash && nextCall.userId === userId ? nextCall.options : {};
+    nextCall = null;
+    const screen = {
+        route, container,
+        isCurrent: () => mounted === screen && !context.signal.aborted
+            && location.hash === hash && getCurrentUser()?.id === userId,
     };
-    context?.signal?.addEventListener('abort', cleanup, { once: true });
-    const autoJoin = pendingAutoJoin.delete(key);
-    await openCallCore(kind, id, autoJoin ? { autoJoin: true } : {});
-    foregroundCall(kind, id);
+    mounted = screen;
+    context.addCleanup(() => {
+        if (mounted !== screen) return;
+        mounted = null;
+        backgroundCall(kind, id);
+    });
+    await showCall(screen, options);
 }
