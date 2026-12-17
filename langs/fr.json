@@ -1277,6 +1277,8 @@
   "stage.empty_none": "Aucune scène pour le moment",
   "stage.empty_joined": "Aucune scène rejointe",
   "stage.join_ended": "Terminée",
+  "stage.membership_loading": "Vérification de votre participation…",
+  "stage.membership_failed": "Impossible de vérifier votre participation.",
   "stage.leave_confirm": "Quitter cette scène ?",
   "stage.join_wait": "En attente du début",
   "stage.join_open": "Ouvrir la scène",

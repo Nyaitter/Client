@@ -1277,6 +1277,8 @@
   "stage.empty_none": "还没有舞台",
   "stage.empty_joined": "没有参加的舞台",
   "stage.join_ended": "已结束",
+  "stage.membership_loading": "正在确认参与状态…",
+  "stage.membership_failed": "无法确认参与状态。",
   "stage.leave_confirm": "退出此舞台？",
   "stage.join_wait": "等待开始",
   "stage.join_open": "打开舞台",

@@ -1209,6 +1209,8 @@
   "stage.empty_none": "🎭🚫",
   "stage.empty_joined": "🎭👥🚫",
   "stage.join_ended": "🏁",
+  "stage.membership_loading": "🎭👥⏳",
+  "stage.membership_failed": "🎭👥⚠️",
   "stage.leave_confirm": "🎭🚪⬅️❓",
   "stage.join_wait": "⏳▶️",
   "stage.join_open": "🎭🚪",

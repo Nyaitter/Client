@@ -1277,6 +1277,8 @@
   "stage.empty_none": "Ancora nessun palco",
   "stage.empty_joined": "Non partecipi a nessun palco",
   "stage.join_ended": "Terminato",
+  "stage.membership_loading": "Verifica della partecipazione…",
+  "stage.membership_failed": "Impossibile verificare la tua partecipazione.",
   "stage.leave_confirm": "Abbandonare questo palco?",
   "stage.join_wait": "In attesa dell'inizio",
   "stage.join_open": "Apri palco",

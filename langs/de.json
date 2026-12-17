@@ -1277,6 +1277,8 @@
   "stage.empty_none": "Noch keine Bühnen",
   "stage.empty_joined": "Keine beigetretenen Bühnen",
   "stage.join_ended": "Beendet",
+  "stage.membership_loading": "Mitgliedschaft wird geprüft…",
+  "stage.membership_failed": "Deine Mitgliedschaft konnte nicht geprüft werden.",
   "stage.leave_confirm": "Diese Bühne verlassen?",
   "stage.join_wait": "Warten auf den Start",
   "stage.join_open": "Bühne öffnen",

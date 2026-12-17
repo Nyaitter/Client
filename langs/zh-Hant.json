@@ -1334,6 +1334,8 @@
   "stage.empty_none": "還沒有舞臺",
   "stage.empty_joined": "沒有參加的舞臺",
   "stage.join_ended": "已結束",
+  "stage.membership_loading": "正在確認參與狀態…",
+  "stage.membership_failed": "無法確認參與狀態。",
   "stage.leave_confirm": "退出此舞臺？",
   "stage.join_wait": "等待開始",
   "stage.join_open": "開啟舞臺",

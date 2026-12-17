@@ -1277,6 +1277,8 @@
   "stage.empty_none": "아직 스테이지가 없습니다",
   "stage.empty_joined": "참여 중인 스테이지가 없습니다",
   "stage.join_ended": "종료됨",
+  "stage.membership_loading": "참여 상태 확인 중…",
+  "stage.membership_failed": "참여 상태를 확인하지 못했습니다.",
   "stage.leave_confirm": "이 스테이지에서 나갈까요?",
   "stage.join_wait": "시작 대기 중",
   "stage.join_open": "스테이지 열기",

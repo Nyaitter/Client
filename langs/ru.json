@@ -1277,6 +1277,8 @@
   "stage.empty_none": "Сцен пока нет",
   "stage.empty_joined": "Нет присоединённых сцен",
   "stage.join_ended": "Завершена",
+  "stage.membership_loading": "Проверяем ваше участие…",
+  "stage.membership_failed": "Не удалось проверить ваше участие.",
   "stage.leave_confirm": "Покинуть эту сцену?",
   "stage.join_wait": "Ожидание начала",
   "stage.join_open": "Открыть сцену",

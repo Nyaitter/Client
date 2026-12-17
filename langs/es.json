@@ -1093,6 +1093,8 @@
   "stage.empty_none": "Aún no hay escenarios",
   "stage.empty_joined": "No participas en ningún escenario",
   "stage.join_ended": "Terminado",
+  "stage.membership_loading": "Comprobando tu participación…",
+  "stage.membership_failed": "No se pudo comprobar tu participación.",
   "stage.leave_confirm": "¿Salir de este escenario?",
   "stage.join_wait": "Esperando a que empiece",
   "stage.join_open": "Abrir escenario",

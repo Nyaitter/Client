@@ -1359,6 +1359,8 @@
   "stage.empty_none": "ステージはまだありません",
   "stage.empty_joined": "参加中のステージはありません",
   "stage.join_ended": "終了しました",
+  "stage.membership_loading": "参加状態を確認中…",
+  "stage.membership_failed": "参加状態を確認できませんでした。",
   "stage.leave_confirm": "このステージから退出しますか？",
   "stage.join_wait": "開始を待つ",
   "stage.join_open": "ステージを開く",

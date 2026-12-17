@@ -7,12 +7,39 @@ import { createUserInvitePicker } from './userInvite.js';
 import { getJoinedGroups } from './joinedGroups.js';
 import '../iconsExtra.js';
 
+// showModal() の外にある共通の確認画面は操作できないので、管理中は確認もダイアログで開く。
+function confirmEndInManager(message, signal) {
+    const dialog = document.createElement('dialog');
+    dialog.className = 'stage-manage-dialog';
+    dialog.setAttribute('role', 'alertdialog');
+    dialog.setAttribute('aria-label', t('stagemanage.end_heading'));
+    dialog.setAttribute('aria-describedby', 'stage-end-message');
+    dialog.innerHTML = `<form method="dialog" class="stage-manage-body">
+        <p id="stage-end-message">${escapeHTML(message)}</p>
+        <div class="stage-dialog-actions">
+            <button value="cancel" class="settings-secondary-button nui-button-secondary" autofocus>${t('common.cancel')}</button>
+            <button value="end" class="settings-secondary-button nui-button-secondary stage-end-button" data-stage-confirm-end>${t('stagemanage.end_button')}</button>
+        </div>
+    </form>`;
+    return new Promise(resolve => {
+        const cancel = () => dialog.close();
+        signal.addEventListener('abort', cancel, { once: true });
+        dialog.addEventListener('close', () => {
+            signal.removeEventListener('abort', cancel);
+            dialog.remove();
+            resolve(dialog.returnValue === 'end');
+        }, { once: true });
+        document.body.append(dialog);
+        dialog.showModal();
+    });
+}
+
 const endingStages = new Map();
-export function endStage(stageId, { signal } = {}) {
+export function endStage(stageId, { signal, confirm = showAppConfirm } = {}) {
     const id = String(stageId);
     if (endingStages.has(id)) return endingStages.get(id);
     const ending = (async () => {
-        if (!await showAppConfirm(t('stagemanage.end_confirm'))) return null;
+        if (signal?.aborted || !await confirm(t('stagemanage.end_confirm'), signal)) return null;
         if (signal?.aborted) return null;
         return globalThis.NyaitterClientInstance.calls.updateStage(id, { status: 'ended' }, { signal });
     })();
@@ -28,7 +55,11 @@ const inviteFields = (prefix, { buttonLabel = t('stage.invite_button_default'), 
     <div class="user-invite-selected" data-invite-selected aria-live="polite"></div>
     <div class="user-invite-actions"><p class="stage-field-help nui-help-text">${escapeHTML(note)}</p><button class="settings-secondary-button nui-button-secondary" type="submit" data-invite-submit>${escapeHTML(buttonLabel)}</button></div>`;
 
-function participantRoleLabel(participant) {
+export function canManageStage({ stage, role }) {
+    return role === 'host' && !stage.host_absent_since && stage.status !== 'ended';
+}
+
+export function participantRoleLabel(participant) {
     if (participant.guest) return t('stage.role_guest');
     if (participant.role === 'host') return t('dm.host_badge');
     if (participant.role === 'speaker') return t('callview.role_speaker');
@@ -47,9 +78,9 @@ function speakerRow(participant) {
 function stageManageMarkup(stage, participants = []) {
     return `<section class="stage-manage-section">
         <h3 class="stage-manage-heading">${ICONS.activity}<span>${t('stagemanage.status_heading')}</span></h3>
-        <div class="stage-manage-row"><p>${stage.status === 'live' ? t('stage.status_live') : stage.status === 'ended' ? t('post.poll_ended') : t('stagemanage.status_upcoming')}</p>${stage.status === 'scheduled' ? `<button type="button" class="settings-primary-button nui-button" data-stage-status="live">${t('stage.submit_start')}</button>` : ''}</div>
+        <div class="stage-manage-row"><p>${stage.status === 'live' ? t('stage.status_live') : stage.status === 'ended' ? t('stage.join_ended') : t('stagemanage.status_upcoming')}</p>${stage.status === 'scheduled' ? `<button type="button" class="settings-primary-button nui-button" data-stage-status="live">${t('stage.submit_start')}</button>` : ''}</div>
     </section>
-    <label class="stage-guest-toggle nui-toggle"><span class="stage-guest-toggle-copy">${t('stage.guest_toggle_label')}<span class="stage-field-help nui-help-text">${t('stage.guest_toggle_help')}</span></span><input type="checkbox" class="nui-toggle-input" role="switch" data-stage-guest-toggle ${stage.allow_guest_join ? 'checked' : ''}><span class="nui-toggle-track" aria-hidden="true"><span class="nui-toggle-thumb"></span></span></label>
+    ${stage.visibility === 'public' ? `<label class="stage-guest-toggle nui-toggle"><span class="stage-guest-toggle-copy">${t('stage.guest_toggle_label')}<span class="stage-field-help nui-help-text">${t('stage.guest_toggle_help')}</span></span><input type="checkbox" class="nui-toggle-input" role="switch" data-stage-guest-toggle ${stage.allow_guest_join ? 'checked' : ''}><span class="nui-toggle-track" aria-hidden="true"><span class="nui-toggle-thumb"></span></span></label>` : ''}
     <form class="stage-manage-section" data-stage-manage-visibility>
         <h3 class="stage-manage-heading">${ICONS.globe}<span>${t('group.visibility_label')}</span></h3>
         <label for="stage-manage-visibility">${t('group.visibility_label')}<select id="stage-manage-visibility" class="nui-input" data-stage-visibility><option value="public" ${stage.visibility === 'public' ? 'selected' : ''}>${t('group.visibility.open')}</option><option value="private" ${stage.visibility === 'private' ? 'selected' : ''}>${t('stage.visibility_invited')}</option><option value="group" ${stage.visibility === 'group' ? 'selected' : ''}>${t('nav.groups')}</option></select></label>
@@ -89,7 +120,7 @@ function bindStageManage(root, stage, stageId, { signal, onUpdated } = {}) {
         busy = true;
         try {
             const data = payload.status === 'ended'
-                ? await endStage(stageId, { signal })
+                ? await endStage(stageId, { signal, confirm: confirmEndInManager })
                 : await globalThis.NyaitterClientInstance.calls.updateStage(stageId, payload, { signal });
             if (!data) return false;
             if (!signal?.aborted) await onUpdated?.(data.stage);
@@ -230,7 +261,7 @@ function bindStageManage(root, stage, stageId, { signal, onUpdated } = {}) {
     }
 }
 
-export async function openStageManageModal(stageId, { onUpdated } = {}) {
+export async function openStageManageModal(stageId, { onUpdated, signal } = {}) {
     const dialog = document.createElement('dialog');
     dialog.className = 'stage-manage-dialog';
     dialog.setAttribute('aria-labelledby', 'stage-manage-title');
@@ -254,6 +285,7 @@ export async function openStageManageModal(stageId, { onUpdated } = {}) {
         dialog.close();
         dialog.remove();
     };
+    signal?.addEventListener('abort', close, { signal: controller.signal, once: true });
     dialog.querySelector('.stage-manage-close').onclick = close;
     dialog.addEventListener('cancel', event => { event.preventDefault(); close(); });
     dialog.addEventListener('click', event => { if (event.target === dialog) close(); });
@@ -267,6 +299,11 @@ export async function openStageManageModal(stageId, { onUpdated } = {}) {
             return;
         }
         if (controller.signal.aborted) return;
+        if (!canManageStage(data)) {
+            close();
+            onUpdated?.(data.stage);
+            return;
+        }
         body.innerHTML = stageManageMarkup(data.stage, Array.isArray(data.participants) ? data.participants : []);
         bindStageManage(body, data.stage, stageId, {
             signal: controller.signal,

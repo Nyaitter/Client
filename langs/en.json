@@ -1359,6 +1359,8 @@
   "stage.empty_none": "No stages yet",
   "stage.empty_joined": "No joined stages",
   "stage.join_ended": "Ended",
+  "stage.membership_loading": "Checking your membership…",
+  "stage.membership_failed": "Couldn’t check your membership.",
   "stage.leave_confirm": "Leave this stage?",
   "stage.join_wait": "Waiting to start",
   "stage.join_open": "Open stage",

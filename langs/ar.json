@@ -1277,6 +1277,8 @@
   "stage.empty_none": "لا منصات بعد",
   "stage.empty_joined": "لا منصات تشارك فيها",
   "stage.join_ended": "انتهت",
+  "stage.membership_loading": "جارٍ التحقق من عضويتك…",
+  "stage.membership_failed": "تعذّر التحقق من عضويتك.",
   "stage.leave_confirm": "مغادرة هذه المنصة؟",
   "stage.join_wait": "بانتظار البدء",
   "stage.join_open": "فتح المنصة",

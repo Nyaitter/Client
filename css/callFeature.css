@@ -61,6 +61,9 @@
 .stage-host-link small { display: block; margin-top: 3.2px; color: var(--secondary-text-color); font-size: .72rem; line-height: 1.4; }
 .stage-host-link:hover { color: var(--primary-color); }
 .stage-join-row { display: flex; align-items: center; flex-wrap: wrap; gap: 9.6px; margin-top: 19.2px; }
+.stage-membership { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--secondary-text-color); font-size: .85rem; }
+.stage-membership:empty { display: none; }
+.stage-membership button { min-height: 40px; }
 .stage-join-row > span { color: var(--secondary-text-color); font-size: .8rem; }
 .stage-join-row [data-stage-share] { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; gap: 6.4px; min-width: 13em; white-space: nowrap; }
 .stage-join-row [data-stage-share] svg { flex: 0 0 14.4px; width: 14.4px; height: 14.4px; }
@@ -109,7 +112,9 @@
 .user-invite-chip button { width: 17.6px; height: 17.6px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--secondary-text-color); font-size: 1.1rem; cursor: pointer; }
 .user-invite-actions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
 .user-invite-actions p { margin: 0; }
-.stage-end-button { color: var(--like-color); }
+.stage-manage-dialog .stage-end-button { background: var(--danger-color); color: var(--text-color); }
+.stage-manage-dialog .stage-dialog-actions { flex-wrap: wrap; }
+.stage-manage-dialog .stage-dialog-actions button { min-height: 44px; }
 .stage-create-dialog { border: 0.8px solid var(--border-color); border-radius: 12.8px; padding: 0; color: var(--text-color); background: var(--main-bg-color); max-height: calc(100dvh - 32px); overflow: hidden; }
 .stage-create-dialog[open] { display: flex; flex-direction: column; }
 .stage-create-dialog { width: min(416px, calc(100vw - 25.6px)); }
@@ -182,7 +187,7 @@
     .stage-dialog-header { padding: 12.8px; }
     .stage-dialog-body { padding: 12.8px; gap: 16px; }
     .stage-dialog-footer { padding: 9.6px 12.8px; }
-    .stage-join-row [data-stage-join] { flex: 1 1 100%; min-height: 41.6px; font-size: 1rem; }
+    .stage-join-row :is([data-stage-join], [data-stage-login]) { flex: 1 1 100%; min-height: 41.6px; font-size: 1rem; }
     .stage-join-row [data-stage-share] { flex: 1 1 auto; min-width: 0; min-height: 38.4px; }
     .stage-manage-open { min-height: 38.4px; }
     .stage-list-link { padding: 14.4px 12.8px; }
