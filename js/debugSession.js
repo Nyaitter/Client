@@ -15,7 +15,7 @@
     registerScripts('js/modules', `
         accountActions advancedTheme advancedThemeEditor advertising appWindow attachDragState auth authModals
         auxiliaryCaches cache cacheIndex callMembership callView calls callsCore clientVersion codeLanguage
-        codeLanguageDetect composer composerAttach composerDrafts composerMenus composerSubmit debugExport dm
+        codeLanguageDetect composer composerAttach composerDrafts composerFiles composerMenus composerSubmit debugExport dm
         dmCrypto dmDock dmKeyCode dmModals dmPaging dmRooms dmText dmUnread dockGestures dockKeyboard editPost
         editor emojiPicker exploreTrendsState format hashtagSuggest hub hubEmoji i18n imageModal
         imageModalTransition joinedGroups markdownEditorShim mentionText modalAnimate modalHistory modernGlass
@@ -51,7 +51,7 @@
         tabMenu view
     `);
     registerScripts('js/utils', `
-        anchorPosition appFeedback clipboard debugScreenshot deferredHelpers helpers imageFile inputLimits
+        anchorPosition appFeedback badgeTip clipboard debugScreenshot deferredHelpers helpers imageFile inputLimits
         requestTimeout rewardBadgeIcons searchIme userBadges viewport zip
     `);
 

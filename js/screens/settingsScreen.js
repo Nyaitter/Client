@@ -72,7 +72,7 @@ import { readSettingsForm, getCustomColorsFromInputs } from './settings/formMode
 import { t, getLanguage, getAvailableLanguages, languageName, setLanguage } from '../modules/i18n.js';
 import { rebuildSettings, bindSettingsDiscovery, bindSettingsNetworkUsage, syncSettingsMenu } from './settings/redesign.js';
 import { bindSettingsStatus } from './settings/status.js';
-import { bindContributorBadge } from './settings/contributorBadge.js';
+import { bindContributorBadge, requestContributorStatus } from './settings/contributorBadge.js';
 import { bindSettingsDisplayRanks } from './settings/displayRanks.js';
 import { bindSettingsHandleEditor, bindSettingsProfileEditor } from './settings/profileEditor.js';
 import { DEFAULT_HOME_TABS, getSavedHomeTabs, getSavedHomeGroupTabs, sortHomeGroupsByOrder } from './settings/homeTabs.js';
@@ -1403,14 +1403,15 @@ export async function showSettingsScreen(
     let providerRequest;
     settingsScreenContext?.addCleanup(() => providerRequest?.abort());
     const loadAuthProvidersSettings = async () => {
-        if (!authProvidersList?.isConnected || authProvidersList.closest('[data-settings-panel]')?.hidden) return;
+        const user = getCurrentUser();
+        if (!user || !authProvidersList?.isConnected || authProvidersList.closest('[data-settings-panel]')?.hidden) return;
         providerRequest?.abort();
         providerRequest = new AbortController();
         const { signal } = providerRequest;
-        const userId = getCurrentUser()?.id;
+        const userId = user.id;
         authProvidersList.replaceChildren();
 
-        const [serverResult, linkedResult] = await Promise.all([
+        const [serverResult, linkedResult, contributorResult] = await Promise.all([
             globalThis.NyaitterClientInstance.auth.getProviders({ signal }).then(
                 (data) => ({ data, error: null }),
                 (error) => ({ data: null, error }),
@@ -1419,10 +1420,15 @@ export async function showSettingsScreen(
                 (data) => ({ data, error: null }),
                 (error) => ({ data: null, error }),
             ),
+            user.is_imposter ? null : requestContributorStatus(signal).then(
+                (data) => ({ data, error: null }),
+                (error) => ({ data: null, error }),
+            ),
         ]);
 
         if (signal.aborted || !authProvidersList.isConnected || getCurrentUser()?.id !== userId) return;
-        if (serverResult.error && linkedResult.error) {
+        const contributorEnabled = contributorResult?.data?.enabled === true;
+        if (serverResult.error && linkedResult.error && !contributorEnabled) {
             const errorP = document.createElement('p');
             errorP.className = 'settings-help-text nui-help-text';
             errorP.textContent = t('settings.providers.load_failed');
@@ -1440,6 +1446,15 @@ export async function showSettingsScreen(
         const serverProviders = (Array.isArray(serverResult.data?.providers) ? serverResult.data.providers : [])
             .filter((provider) => String(provider.name).toLowerCase() !== 'device');
         const linkedProviders = Array.isArray(linkedResult.data?.linked_providers) ? linkedResult.data.linked_providers : [];
+        const isGitHubProvider = provider => String(provider.name).toLowerCase() === 'github';
+        // 連携専用の GitHub は公開ログイン方式の一覧へ出さない。
+        const linkOnlyGitHub = contributorEnabled && !serverProviders.some(isGitHubProvider)
+            ? { name: 'github', displayName: 'GitHub', type: 'redirect' }
+            : null;
+        if (linkOnlyGitHub) serverProviders.push(linkOnlyGitHub);
+        const canCreateAccount = link => link?.canCreateAccount
+            && !(linkOnlyGitHub && String(link.provider).toLowerCase() === 'github');
+        const creatorCount = linkedProviders.filter(canCreateAccount).length;
 
         if (serverProviders.length === 0) {
             const empty = document.createElement('p');
@@ -1450,12 +1465,12 @@ export async function showSettingsScreen(
         }
 
         serverProviders.forEach((provider) => {
-            const isLinked = linkedProviders.some(
-                (p) => String(p.provider).toLowerCase() === String(provider.name).toLowerCase()
-            );
+            const linkOnly = provider === linkOnlyGitHub;
+            const isGitHub = isGitHubProvider(provider);
             const linkedInfo = linkedProviders.find(
                 (p) => String(p.provider).toLowerCase() === String(provider.name).toLowerCase()
             );
+            const isLinked = Boolean(linkedInfo) || (isGitHub && contributorResult?.data?.linked === true);
 
             const item = document.createElement('article');
             item.className = 'settings-session-item settings-auth-provider-item nui-list-item';
@@ -1485,8 +1500,8 @@ export async function showSettingsScreen(
                 desc.textContent = t('settings.providers.signin_google');
             } else if (provider.name === 'microsoft') {
                 desc.textContent = t('settings.providers.signin_microsoft');
-            } else if (provider.name === 'github') {
-                desc.textContent = t('settings.providers.signin_github');
+            } else if (isGitHub) {
+                if (!linkOnly) desc.textContent = t('settings.providers.signin_github');
             } else if (provider.name === 'telegram') {
                 desc.textContent = t('settings.providers.signin_telegram');
             } else if (provider.name === 'whatsapp') {
@@ -1497,7 +1512,8 @@ export async function showSettingsScreen(
                 desc.textContent = t('settings.providers.signin_with', { name: provider.displayName || provider.name });
             }
 
-            details.append(title, desc);
+            details.append(title);
+            if (desc.textContent) details.append(desc);
 
             const actions = document.createElement('div');
             actions.className = 'settings-session-actions nui-actions';
@@ -1507,8 +1523,7 @@ export async function showSettingsScreen(
                 unlinkBtn.type = 'button';
                 unlinkBtn.className = 'settings-session-revoke-button nui-button-danger';
                 unlinkBtn.textContent = t('settings.providers.unlink');
-                const creatorCount = linkedProviders.filter((p) => p.canCreateAccount).length;
-                if (linkedInfo?.canCreateAccount && creatorCount <= 1) {
+                if (!linkedInfo || (canCreateAccount(linkedInfo) && creatorCount <= 1)) {
                     unlinkBtn.disabled = true;
                 }
                 unlinkBtn.addEventListener('click', async () => {
@@ -1529,7 +1544,7 @@ export async function showSettingsScreen(
                     }
                     if (signal.aborted || getCurrentUser()?.id !== userId) return;
                     providerRequest.abort();
-                    if (provider.name === 'github') void loadProfileBadges?.();
+                    if (isGitHub) void loadProfileBadges?.();
                     await showAppAlert(t('settings.providers.unlinked', { name: provider.displayName || provider.name }));
                     await loadAuthProvidersSettings();
                 });
@@ -1542,7 +1557,7 @@ export async function showSettingsScreen(
                 linkBtn.addEventListener('click', async () => {
                     const opened = await openLoginModal({
                         mode: 'link',
-                        provider: provider.name,
+                        provider: linkOnly ? provider : provider.name,
                     });
                     if (!opened) showAppAlert(t('settings.providers.modal_unavailable'));
                 });
@@ -1551,7 +1566,9 @@ export async function showSettingsScreen(
 
             item.append(details, actions);
             authProvidersList.appendChild(item);
-            if (provider.name === 'github') bindContributorBadge(item, signal, loadProfileBadges);
+            if (isGitHub && contributorResult) {
+                bindContributorBadge(item, signal, loadProfileBadges, { initial: contributorResult, linkOnly });
+            }
         });
     };
 
@@ -2849,7 +2866,7 @@ export async function showSettingsScreen(
         }
     }
 
-    const selectSettingsGroup = (group) => {
+    const selectSettingsGroup = (group, requestedBadge = null) => {
         const resolved = group === 'connection' ? 'usage' : group;
         const isCategory = Boolean(SETTINGS_CATEGORY_DETAILS[resolved]);
         const activeGroup = (SETTINGS_GROUP_DETAILS[resolved] || isCategory) ? resolved : 'overview';
@@ -2878,7 +2895,7 @@ export async function showSettingsScreen(
         document.querySelectorAll('.settings-group-panel').forEach((panel) => {
             panel.hidden = panel.dataset.settingsPanel !== activeGroup;
         });
-        if (activeGroup === 'profile') void loadProfileBadges?.();
+        if (activeGroup === 'profile') void loadProfileBadges?.(requestedBadge);
         if (activeGroup === 'home') {
             setupHomeTabsCustomizer();
         }
@@ -2940,14 +2957,18 @@ export async function showSettingsScreen(
         ({ badges, available_badges, default_badges }) => {
             applySettingsUser({ ...getCurrentUser(), badges, available_badges, default_badges });
         },
+        settingsScreenContext,
     );
     bindSettingsHandleEditor(settingsRoot, () => requestSettingsSave(document.getElementById('settings-form')));
     const stopUsageUpdates = bindSettingsNetworkUsage(settingsRoot);
     settingsScreenContext?.addCleanup(stopUsageUpdates);
     bindSettingsDiscovery(settingsRoot, selectSettingsGroup);
     initAdvancedThemeSettings(settingsRoot);
-    selectSettingsGroup(initialGroup);
-    if (location.hash === '#settings/profile/badges') {
+    const badgeRoute = /^#settings\/profile\/badges(?:\?([^#]*))?$/.exec(location.hash);
+    const requestedBadge = badgeRoute && new URLSearchParams(badgeRoute[1]).get('badge');
+    if (badgeRoute?.[1]) history.replaceState(history.state, '', '#settings/profile/badges');
+    selectSettingsGroup(initialGroup, requestedBadge);
+    if (badgeRoute) {
         const picker = settingsRoot.querySelector('#settings-post-badges');
         picker.tabIndex = -1;
         requestAnimationFrame(() => {

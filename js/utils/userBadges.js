@@ -2,6 +2,7 @@ import { ICONS, svgIcon } from '../icons.js';
 import { t } from '../modules/i18n.js';
 import { getGroupIconUrl } from './helpers.js';
 import { rewardBadgeIcon } from './rewardBadgeIcons.js';
+import { bindBadgeTip } from './badgeTip.js';
 
 const medal = svgIcon('<path d="m4 2 5 9m11-9-5 9M9 2l3 6 3-6"/><circle cx="12" cy="15" r="7"/><path d="m12 11 1.1 2.4 2.5.4-1.8 1.8.4 2.5-2.2-1.2-2.2 1.2.4-2.5-1.8-1.8 2.5-.4Z" fill="currentColor" stroke="none"/>', 2, true);
 const roleIcons = new Map([
@@ -16,11 +17,22 @@ export function orderBadges(badges) {
 }
 
 export function badgeName(badge) {
-    if (badge.id === 'role:verified') return t('settings.verification.verified');
+    if (badge.id === 'role:verified') return 'Verified';
     if (badge.id === 'role:admin') return 'NyaitterTeam';
     if (badge.id === 'role:contributor') return 'Contributor';
     if (badge.id === 'reward:first_post') return t('badges.first_post');
     return badge.name || t(badge.scope === 'group' ? 'helpers.joined_group' : 'badges.' + badge.type);
+}
+
+export function badgeTitle(badge) {
+    return typeof badge.title === 'string' && badge.title.trim() ? badge.title : badgeName(badge);
+}
+
+export function badgeSummary(badge) {
+    if (typeof badge.summary === 'string' && badge.summary.trim()) return badge.summary;
+    if (badge.id === 'role:contributor') return t('badges.contributor');
+    if (badge.id === 'reward:first_post') return t('badges.first_post_summary');
+    return t(badge.type === 'reward' ? 'badges.reward_summary' : 'badges.role_summary');
 }
 
 export function legacyGroupRoles(groups) {
@@ -45,7 +57,7 @@ export function renderBadge(badge, { link = true } = {}) {
     const group = badge.scope === 'group' && badge.group_id != null;
     const el = document.createElement(group && link ? 'a' : 'span');
     el.className = 'user-badge user-badge--' + badge.type;
-    el.title = t('badges.' + badge.type) + ': ' + badgeName(badge);
+    el.title = t('badges.' + badge.type) + ': ' + badgeTitle(badge);
     if (badge.id === 'role:contributor') el.title += ': ' + t('badges.contributor');
     el.setAttribute('aria-label', el.title);
     if (group && link) {
@@ -75,11 +87,29 @@ export function renderBadge(badge, { link = true } = {}) {
     return el;
 }
 
-export function renderUserBadges(user, { profile = false } = {}) {
+export function renderUserBadges(user, { profile = false, tips = true } = {}) {
     const badges = displayedBadges(user, profile);
     if (!badges.length) return null;
     const row = document.createElement('span');
     row.className = 'user-badges';
-    for (const badge of badges) row.append(renderBadge(badge));
+    for (const badge of badges) {
+        const icon = renderBadge(badge);
+        if (!tips) {
+            row.append(icon);
+            continue;
+        }
+        const isGroup = icon.tagName === 'A';
+        const trigger = isGroup ? icon : document.createElement('button');
+        if (!isGroup) {
+            trigger.type = 'button';
+            trigger.className = 'user-badge-tip-trigger';
+            icon.setAttribute('aria-hidden', 'true');
+            trigger.append(icon);
+        }
+        icon.removeAttribute('title');
+        if (!isGroup) trigger.setAttribute('aria-label', t('badges.details_for', { name: badgeTitle(badge) }));
+        bindBadgeTip(trigger, { title: badgeTitle(badge), summary: badgeSummary(badge), flavor: badge.flavor }, { tap: !isGroup });
+        row.append(trigger);
+    }
     return row;
 }

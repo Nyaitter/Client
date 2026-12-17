@@ -1,6 +1,6 @@
 import { t } from './i18n.js';
 import { escapeHTML, showAppAlert, showToast } from '../utils/helpers.js';
-import { getSelectedFiles, setSelectedFiles } from '../state.js';
+import { getComposerFiles, setComposerFiles } from './composerFiles.js';
 import { findAttachReferences, createAttachElementRegex, resolveStandaloneTagName } from './nyarkdown.js';
 
 let D = {};
@@ -23,7 +23,7 @@ export function composerDraftSnapshot(container) {
     const editor = container.querySelector('#post-content');
     return {
         content: editor ? D.getMarkdownEditorValue(editor) : '',
-        files: [...getSelectedFiles()],
+        files: [...getComposerFiles(container)],
         polls: (container._attachedPolls || []).map((poll) => ({ ...poll })),
     };
 }
@@ -64,8 +64,13 @@ async function serializeComposerDraftFiles(state, accountId, { retryFailed = fal
 
 export async function saveComposerDraft(container, accountId = D.getPostingAccountId(container), snapshot = null) {
     if (!D.isComposerDraftTarget(container) || !accountId) return;
+    const form = container.querySelector('.post-form');
+    if (!snapshot && (!form || form.inert)) return;
+    const draftVersion = container._composerDraftSnapshotVersion;
     const state = snapshot || composerDraftSnapshot(container);
     const { files } = await serializeComposerDraftFiles(state, accountId);
+    if (!snapshot && (!canApplyTo(container, form, accountId)
+        || container._composerDraftSnapshotVersion !== draftVersion)) return;
     if (!state.content && files.length === 0 && state.polls.length === 0) {
         localStorage.removeItem(D.composerDraftKey(accountId));
         return;
@@ -114,7 +119,7 @@ export async function restoreComposerDraft(container, { clearWhenMissing = false
             restoringComposers.add(container);
             try {
                 const editor = container.querySelector('#post-content');
-                setSelectedFiles([]);
+                setComposerFiles(container, []);
                 container._attachedPolls = [];
                 if (editor) D.setMarkdownEditorValue(editor, '');
                 D.renderSelectedFilePreviews(container);
@@ -129,7 +134,7 @@ export async function restoreComposerDraft(container, { clearWhenMissing = false
 
 // 保存済みの下書きデータ（本文・添付・投票）をコンポーザーへ戻す。
 function canApplyTo(container, form, accountId) {
-    return form?.isConnected && !container.closest('[inert]') && D.getPostingAccountId(container) === accountId;
+    return form?.isConnected && !form.closest('[inert]') && D.getPostingAccountId(container) === accountId;
 }
 
 async function applyComposerDraft(container, draft, accountId = D.getPostingAccountId(container), { requireEmpty = false } = {}) {
@@ -173,7 +178,7 @@ async function applyComposerDraft(container, draft, accountId = D.getPostingAcco
     try {
         // 参照できなかったアタッチメントの要素は本文に残さない。
         const content = stripUnresolvedAttachElements(String(draft.content || ''), validIds);
-        setSelectedFiles(restoredFiles);
+        setComposerFiles(container, restoredFiles);
         container._attachedPolls = restoredPolls;
         const editor = container.querySelector('#post-content');
         if (editor) D.setMarkdownEditorValue(editor, content);
@@ -203,8 +208,8 @@ function clearComposerAfterPostDraftSave(container) {
     const editor = container.querySelector('#post-content');
     restoringComposers.add(container);
     try {
-        for (const file of getSelectedFiles()) D.revokeFilePreviewUrl(file);
-        setSelectedFiles([]);
+        for (const file of getComposerFiles(container)) D.revokeFilePreviewUrl(file);
+        setComposerFiles(container, []);
         container._attachedPolls = [];
         if (editor) D.setMarkdownEditorValue(editor, '');
         const fileInput = container.querySelector('#file-input');

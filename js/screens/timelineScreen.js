@@ -402,11 +402,19 @@ export async function showMainScreen(showScreenFn) {
         }
     }
 
-    if (getCurrentUser()) {
-        DOM.postFormContainer.innerHTML = createPostFormHTML(false);
-        attachPostFormListeners(DOM.postFormContainer);
+    const composer = DOM.postFormContainer;
+    const composerViewer = getCurrentUser()?.id;
+    if (composerViewer) {
+        // 画面を離れて戻っても、送信中の同じ投稿欄には新しい下書きを重ねない。
+        const sending = composer.querySelector('.post-form[aria-busy="true"]');
+        if (!sending || composer.dataset.viewerId !== String(composerViewer)) {
+            composer.innerHTML = createPostFormHTML(false);
+            composer.dataset.viewerId = String(composerViewer);
+            attachPostFormListeners(composer);
+        }
     } else {
-        DOM.postFormContainer.innerHTML = '';
+        composer.innerHTML = '';
+        delete composer.dataset.viewerId;
     }
 
     if (!screenSignal?.aborted) {

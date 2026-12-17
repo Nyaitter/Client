@@ -95,7 +95,7 @@ export function renderUserCard(u) {
             ${bioText ? `<p class="me" style="margin:0.2rem 0 0; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;">${getEmoji(escapeHTML(bioText))}</p>` : ''}
         </div>`;
 
-    const badges = renderUserBadges(u);
+    const badges = renderUserBadges(u, { tips: false });
     if (badges) userLink.querySelector('.name').after(badges);
     userCard.appendChild(userLink);
 

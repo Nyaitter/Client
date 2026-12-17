@@ -1,6 +1,6 @@
 import { t } from './i18n.js';
 import { ICONS } from '../icons.js';
-import { getCurrentUser, getSelectedFiles, getServerClientLimits } from '../state.js';
+import { getCurrentUser, getServerClientLimits } from '../state.js';
 import { emoji_picker_create } from './format.js';
 import { countEffectiveCharacters } from './nyarkdown.js';
 import {
@@ -37,6 +37,7 @@ import {
     setMarkdownEditorValue,
     setupMarkdownEditorPreviewButton,
 } from './markdownEditorShim.js';
+import { getComposerFiles } from './composerFiles.js';
 import { REPLY_CONTROL_OPTIONS } from './replyControlOptions.js';
 import { setupHashtagSuggest } from './hashtagSuggest.js';
 import { getJoinedGroups } from './joinedGroups.js';
@@ -1150,11 +1151,17 @@ async function restoreComposerDraft(container, { clearWhenMissing = false } = {}
     if (module) await module.restoreComposerDraft(container, { clearWhenMissing });
 }
 
-function clearComposerDraft(container) {
+function readComposerDraftStorage(container, accountId) {
+    if (!isComposerDraftTarget(container)) return null;
+    return localStorage.getItem(composerDraftKey(accountId));
+}
+
+function clearComposerDraft(container, expected) {
     if (!isComposerDraftTarget(container)) return;
     const accountId = getPostingAccountId(container);
     if (!accountId) return;
     clearTimeout(container._composerDraftTimer);
+    if (expected !== undefined && readComposerDraftStorage(container, accountId) !== expected) return;
     localStorage.removeItem(composerDraftKey(accountId));
 }
 
@@ -1186,7 +1193,7 @@ function isFileKeyInPostDrafts(key, accountId) {
 function hasComposerDraftInput(container) {
     const editor = container?.querySelector('#post-content');
     return Boolean(editor && getMarkdownEditorValue(editor))
-        || getSelectedFiles().length > 0
+        || getComposerFiles(container).length > 0
         || (container?._attachedPolls || []).length > 0;
 }
 
@@ -1292,7 +1299,7 @@ export function createAttachmentId(usedIds = new Set()) {
 
 function composerUsedAttachmentIds(container) {
     const used = new Set();
-    for (const file of getSelectedFiles()) {
+    for (const file of getComposerFiles(container)) {
         if (file._attachId) used.add(file._attachId);
     }
     for (const poll of container?._attachedPolls || []) {
@@ -1342,6 +1349,8 @@ function loadComposerSubmit() {
             ([module]) => {
                 module.registerComposerSubmitDeps({
                     clearComposerDraft,
+                    closeAttachSettings,
+                    closeComposerDrafts,
                     closePostMaskMenu,
                     closePostModal,
                     deleteFilesViaEdgeFunction,
@@ -1354,8 +1363,10 @@ function loadComposerSubmit() {
                     getPostingReplyControl,
                     isFileKeyInPostDrafts,
                     markNotificationsReadForPost,
+                    readComposerDraftStorage,
                     renderPost,
                     revokeFilePreviewUrl,
+                    scheduleComposerDraftSave,
                     setActionCountAnimated,
                     setMarkdownEditorValue,
                     setPostMaskActive,

@@ -2,7 +2,7 @@ import { DOM } from '../dom.js';
 import { t } from './i18n.js';
 import { registerRankAvatar } from './rankAvatarIntegration.js';
 import { decorateMenuButtons } from '../icons.js';
-import { getCurrentUser, getSelectedFiles, setSelectedFiles, setReplyingTo, setQuotingPost } from '../state.js';
+import { getCurrentUser, setReplyingTo, setQuotingPost } from '../state.js';
 import { getCachedUser } from './cache.js';
 import { getEmoji } from './format.js';
 import { renderNyarkDown } from './nyarkdown.js';
@@ -113,24 +113,6 @@ function handleDockComposerClosing() {
     }
 }
 
-// ポスト編集欄の添付は共通の状態を使う。独立した投稿欄を開く間は
-// 背面の一覧から添付を借りず、閉じたら元に戻す。
-// ドックを閉じる動作の途中でモーダルが開いても、裏の状態は失わない。
-const composerFileScopes = [];
-function enterComposerFiles(owner) {
-    if (composerFileScopes.some((scope) => scope.owner === owner)) return;
-    composerFileScopes.push({ owner, previous: getSelectedFiles() });
-    setSelectedFiles([]);
-}
-
-function exitComposerFiles(owner) {
-    const index = composerFileScopes.findIndex((scope) => scope.owner === owner);
-    if (index < 0) return;
-    const [{ previous }] = composerFileScopes.splice(index, 1);
-    if (index < composerFileScopes.length) composerFileScopes[index].previous = previous;
-    else setSelectedFiles(previous);
-}
-
 function getDockComposerHost() {
     const nav = document.getElementById('left-nav');
     if (!nav) return null;
@@ -161,7 +143,6 @@ export function openDockComposer(options = {}) {
     setReplyingTo(null);
     setQuotingPost(null);
     try {
-        enterComposerFiles('dock');
         container.innerHTML = D.createPostFormHTML(true, { draftScope: 'dock' });
         container.querySelector('#reply-info')?.classList.add('hidden');
         const ensureMarkdownEditor = D.attachPostFormListeners(container, () => {
@@ -193,7 +174,6 @@ export function openDockComposer(options = {}) {
         dockComposerRequestClose = null;
         detachDockKeyboardInset();
         detachDockScrollGuard();
-        exitComposerFiles('dock');
         container.replaceChildren();
         host.remove();
         setReplyingTo(null);
@@ -222,7 +202,6 @@ export function closeDockComposer() {
     const container = host?.querySelector('.post-form-container-modal');
     D.closeComposerDrafts(container);
     container?.replaceChildren();
-    exitComposerFiles('dock');
     host?.remove();
     setReplyingTo(null);
     setQuotingPost(null);
@@ -332,8 +311,6 @@ export function openPostModal(replyTo = null, quotingPost = null) {
 
     D.closeComposerDrafts(modalFormContainer);
     const draftScope = replyTo || quotingPost ? null : 'modal';
-    if (draftScope) enterComposerFiles('modal');
-    else exitComposerFiles('modal');
     modalFormContainer.inert = false;
     modalFormContainer.innerHTML = D.createPostFormHTML(true, { draftScope });
     const ensureMarkdownEditor = D.attachPostFormListeners(modalFormContainer);
@@ -398,7 +375,6 @@ export function closePostModal() {
         container.inert = true;
         D.closeComposerDrafts(container);
     }
-    exitComposerFiles('modal');
     trackModalClose('post');
     unlockPostModalScroll();
     postModal.onclick = null;

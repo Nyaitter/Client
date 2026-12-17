@@ -3442,3 +3442,66 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #hub-scr
     margin: 0 0 0.75rem;
     font-weight: 600;
 }
+
+.notification-badge-link,
+.user-badge-tip-trigger {
+    border: 0;
+    background: transparent;
+    margin: 0;
+    padding: 0;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+}
+
+.notification-badge-link {
+    text-align: start;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+}
+
+.user-badge-tip-trigger {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    min-height: 24px;
+    border-radius: 0.25rem;
+}
+
+.profile-badge-tip {
+    position: fixed;
+    z-index: 9999;
+    box-sizing: border-box;
+    width: max-content;
+    max-inline-size: min(18rem, calc(100vw - 1rem));
+    overflow: auto;
+    padding: 0.55rem 0.7rem;
+    border-radius: 0.55rem;
+    border: 1px solid var(--border-color);
+    color: var(--text-color);
+    background: var(--main-bg-color);
+    box-shadow: 0 4px 16px rgb(0 0 0 / 18%);
+    font-size: 0.83rem;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+
+.profile-badge-tip > * {
+    display: block;
+    margin: 0;
+}
+
+.profile-badge-tip > :not(strong) {
+    margin-block-start: 0.25rem;
+    color: var(--secondary-text-color);
+}
+
+.post-submit-status {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}

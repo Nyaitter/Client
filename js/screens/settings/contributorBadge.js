@@ -4,7 +4,18 @@ import { badgeName, renderBadge } from '../../utils/userBadges.js';
 
 const contributor = { id: 'role:contributor', type: 'role' };
 
-export function bindContributorBadge(item, signal, reloadBadges) {
+export async function requestContributorStatus(signal, refresh = false) {
+    const client = globalThis.NyaitterClientInstance;
+    const data = refresh
+        ? await client.request('POST', '/auth/contributor-badge/refresh', { body: {}, signal })
+        : await client.request('GET', '/auth/contributor-badge', { signal });
+    if (!['enabled', 'linked', 'eligible', 'stale'].every(key => typeof data?.[key] === 'boolean')) {
+        throw new Error('Invalid Contributor status');
+    }
+    return data;
+}
+
+export function bindContributorBadge(item, signal, reloadBadges, { initial, linkOnly }) {
     const user = getCurrentUser();
     if (!user || user.is_imposter) return;
     const active = () => !signal.aborted && item.isConnected && getCurrentUser()?.id === user.id;
@@ -29,25 +40,23 @@ export function bindContributorBadge(item, signal, reloadBadges) {
     signal.addEventListener('abort', () => clearTimeout(timer), { once: true });
 
     const hide = () => {
-        section.remove();
-        item.classList.remove('settings-provider-github');
+        if (linkOnly) item.remove();
+        else {
+            section.remove();
+            item.classList.remove('settings-provider-github');
+        }
     };
 
-    const load = async (refresh = false, attempts = 0) => {
+    const load = async ({ refresh = false, attempts = 0, result } = {}) => {
         if (!active()) return;
         clearTimeout(timer);
         check.disabled = true;
         check.textContent = t('login.approval.checking');
         try {
-            const client = globalThis.NyaitterClientInstance;
-            const data = refresh
-                ? await client.request('POST', '/auth/contributor-badge/refresh', { body: {}, signal })
-                : await client.request('GET', '/auth/contributor-badge', { signal });
+            if (result?.error) throw result.error;
+            const data = result ? result.data : await requestContributorStatus(signal, refresh);
             if (!active()) return;
-            if (data?.enabled === false) return hide();
-            if (!data?.enabled || !['linked', 'eligible', 'stale'].every(key => typeof data[key] === 'boolean')) {
-                throw new Error('Invalid Contributor status');
-            }
+            if (!data.enabled) return hide();
             linked = data.linked;
             const earned = linked && data.eligible;
             const owned = getCurrentUser().available_badges?.some(b => b.id === contributor.id);
@@ -69,13 +78,13 @@ export function bindContributorBadge(item, signal, reloadBadges) {
                     check.disabled = false;
                     // 連携直後の照合を待つ。手動での再確認は本人の操作だけで行う。
                     if (data.stale && !refresh && attempts < 2) {
-                        timer = setTimeout(() => load(false, attempts + 1), 2500 * (attempts + 1));
+                        timer = setTimeout(() => load({ attempts: attempts + 1 }), 2500 * (attempts + 1));
                     }
                 }
             }
         } catch (error) {
             if (!active()) return;
-            if (error.status === 404 || error.status === 403) return hide();
+            if ([401, 403, 404].includes(error?.status)) return hide();
             status.textContent = t('badges.contributor_failed');
             check.textContent = t('common.retry');
             check.disabled = false;
@@ -86,6 +95,6 @@ export function bindContributorBadge(item, signal, reloadBadges) {
         item.classList.add('settings-provider-github');
         item.append(section);
     };
-    check.addEventListener('click', () => load(linked));
-    void load();
+    check.addEventListener('click', () => load({ refresh: linked }));
+    void load({ result: initial });
 }

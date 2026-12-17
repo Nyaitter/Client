@@ -1,5 +1,5 @@
 import { t } from './i18n.js';
-import { getSelectedFiles, setSelectedFiles } from '../state.js';
+import { getComposerFiles, setComposerFiles } from './composerFiles.js';
 import {
     getAttachDragItem,
     setAttachDragItem,
@@ -78,7 +78,7 @@ export function renderPollAttachmentPreviews(container) {
 
 export function setupComposerAttach(container, editor) {
     D.setMarkdownEditorAttachmentProvider(editor, createAttachProvider((id) => {
-        const file = getSelectedFiles().find((entry) => entry._attachId === id);
+        const file = getComposerFiles(container).find((entry) => entry._attachId === id);
         if (file) {
             return {
                 type: attachFileType(file),
@@ -99,7 +99,7 @@ export function setupComposerAttach(container, editor) {
         clearAttachDragItem();
         // ドラッグ元のフォームが違うものや、既に外されたものは挿入しない。
         if (dragItem.source && dragItem.source !== container) return;
-        if (dragItem.kind === 'new' && !getSelectedFiles().includes(dragItem.file)) return;
+        if (dragItem.kind === 'new' && !getComposerFiles(container).includes(dragItem.file)) return;
         if (dragItem.kind === 'poll' && !(container._attachedPolls || []).includes(dragItem.poll)) return;
         void insertAttachItem(container, editor, dragItem, {
             onInserted: () => renderSelectedFilePreviews(container),
@@ -126,7 +126,7 @@ export function setupComposerAttach(container, editor) {
         const id = event.detail?.id || '';
         const block = event.detail?.block;
         if (!block) return;
-        const file = getSelectedFiles().find((entry) => entry._attachId === id);
+        const file = getComposerFiles(container).find((entry) => entry._attachId === id);
         if (file) {
             D.openAttachSettings(block, {
                 masked: Boolean(file._nyaitterMask),
@@ -501,8 +501,9 @@ export function removeAttachElements(editor, id) {
 }
 
 export async function handleFileSelection(event, container) {
-    const previewContainer = container.querySelector('.file-preview-container');
-    if (!previewContainer) return;
+    const form = container.querySelector('.post-form');
+    const previewContainer = form?.querySelector('.file-preview-container');
+    if (!previewContainer || form.closest('[inert]')) return;
     previewContainer.innerHTML = '<div class="spinner" style="margin: 1rem;"></div>';
 
     const files = Array.from(event.target.files);
@@ -522,17 +523,18 @@ export async function handleFileSelection(event, container) {
         }
     }
 
-    setSelectedFiles([...getSelectedFiles(), ...compressedFiles]);
+    if (!form.isConnected || form.closest('[inert]')) return;
+    setComposerFiles(container, [...getComposerFiles(container), ...compressedFiles]);
 
     // アタッチメントIDは追加した時点で採番する。アップロードは送信時に行う。
-    for (const file of getSelectedFiles()) {
+    for (const file of getComposerFiles(container)) {
         if (!file._attachId) file._attachId = D.generateComposerAttachmentId(container);
     }
 
     const fileInput = container.querySelector('#file-input');
     if (fileInput && typeof DataTransfer !== 'undefined') {
         const selectedFileList = new DataTransfer();
-        getSelectedFiles().forEach((file) => selectedFileList.items.add(file));
+        getComposerFiles(container).forEach((file) => selectedFileList.items.add(file));
         fileInput.files = selectedFileList.files;
     }
 
@@ -540,9 +542,9 @@ export async function handleFileSelection(event, container) {
 }
 
 function removeComposerFile(container, file) {
-    const index = getSelectedFiles().indexOf(file);
+    const index = getComposerFiles(container).indexOf(file);
     if (index < 0) return;
-    getSelectedFiles().splice(index, 1);
+    getComposerFiles(container).splice(index, 1);
     revokeFilePreviewUrl(file);
     if (file._attachKey) {
         if (!D.isFileKeyInPostDrafts(file._attachKey, file._attachUserId)) {
@@ -555,7 +557,7 @@ function removeComposerFile(container, file) {
     const fileInput = container.querySelector('#file-input');
     if (fileInput && typeof DataTransfer !== 'undefined') {
         const newFiles = new DataTransfer();
-        getSelectedFiles().forEach((entry) => newFiles.items.add(entry));
+        getComposerFiles(container).forEach((entry) => newFiles.items.add(entry));
         fileInput.files = newFiles.files;
     }
 }
@@ -575,7 +577,7 @@ function wireComposerTrayHandlers(container, previewContainer) {
         }
         const item = e.target.closest?.('.file-preview-item');
         if (!item) return;
-        const file = getSelectedFiles().find((entry) => entry._attachId === item.dataset.attachId);
+        const file = getComposerFiles(container).find((entry) => entry._attachId === item.dataset.attachId);
         if (!file) return;
         setAttachDragItem({ kind: 'new', file, source: container });
         e.dataTransfer?.setData(D.MARKDOWN_ATTACH_DND_TYPE, 'attach');
@@ -587,7 +589,7 @@ function wireComposerTrayHandlers(container, previewContainer) {
         if (attachTrayClickSuppressed()) return;
         const item = e.target.closest?.('.file-preview-item');
         if (!item || !previewContainer.contains(item)) return;
-        const file = getSelectedFiles().find((entry) => entry._attachId === item.dataset.attachId);
+        const file = getComposerFiles(container).find((entry) => entry._attachId === item.dataset.attachId);
         if (!file) return;
         const maskable = file.type.startsWith('image/') || file.type.startsWith('video/');
         D.openAttachSettings(item, {
@@ -609,12 +611,12 @@ function setupComposerTrayDrag(container, previewContainer) {
                 const poll = (container._attachedPolls || []).find((entry) => entry.id === itemEl.dataset.attachId);
                 return poll ? { kind: 'poll', poll, source: container } : null;
             }
-            const file = getSelectedFiles().find((entry) => entry._attachId === itemEl.dataset.attachId);
+            const file = getComposerFiles(container).find((entry) => entry._attachId === itemEl.dataset.attachId);
             return file ? { kind: 'new', file, source: container } : null;
         },
         commitOrder: (orderedIds) => {
             const byId = new Map();
-            for (const file of getSelectedFiles()) byId.set(file._attachId, { kind: 'file', file });
+            for (const file of getComposerFiles(container)) byId.set(file._attachId, { kind: 'file', file });
             for (const poll of container._attachedPolls || []) byId.set(poll.id, { kind: 'poll', poll });
             const seen = new Set(orderedIds);
             const nextFiles = [];
@@ -625,9 +627,9 @@ function setupComposerTrayDrag(container, previewContainer) {
                 if (entry.kind === 'file') nextFiles.push(entry.file);
                 else nextPolls.push(entry.poll);
             }
-            for (const file of getSelectedFiles()) if (!seen.has(file._attachId)) nextFiles.push(file);
+            for (const file of getComposerFiles(container)) if (!seen.has(file._attachId)) nextFiles.push(file);
             for (const poll of container._attachedPolls || []) if (!seen.has(poll.id)) nextPolls.push(poll);
-            setSelectedFiles(nextFiles);
+            setComposerFiles(container, nextFiles);
             container._attachedPolls = nextPolls;
             renderSelectedFilePreviews(container);
         },
@@ -643,7 +645,7 @@ export function renderSelectedFilePreviews(container) {
         if (editor) syncAttachTray(container, editor);
     };
     previewContainer.innerHTML = '';
-    getSelectedFiles().forEach((file) => {
+    getComposerFiles(container).forEach((file) => {
         const previewItem = document.createElement('div');
         previewItem.className = 'file-preview-item';
         if (file._attachId) previewItem.dataset.attachId = file._attachId;
@@ -653,6 +655,7 @@ export function renderSelectedFilePreviews(container) {
         if (file.type.startsWith('image/')) {
             const reader = new FileReader();
             reader.onload = (e) => {
+                if (!getComposerFiles(container).includes(file)) return;
                 file._previewDataUrl = e.target.result;
                 previewItem.innerHTML = `<img src="${e.target.result}" alt="${escapeHTML(file.name)}">`;
                 previewContainer.appendChild(previewItem);
@@ -662,6 +665,7 @@ export function renderSelectedFilePreviews(container) {
         } else if (file.type.startsWith('video/')) {
             const reader = new FileReader();
             reader.onload = (e) => {
+                if (!getComposerFiles(container).includes(file)) return;
                 previewItem.innerHTML = `<video src="${e.target.result}" preload="metadata"></video>`;
                 previewContainer.appendChild(previewItem);
                 syncTray();
