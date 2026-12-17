@@ -333,7 +333,7 @@ export function playScreenZoom(screenId, originRect = null) {
             screen.style.removeProperty('--modern-zoom-scale');
         }
     });
-    document.body.classList.remove('modern-peer-scrolling');
+    document.body.classList.remove('modern-peer-scrolling', 'modern-peer-pending');
     document.body.classList.remove('modern-zoom-leaving');
     const clearEnter = () => {
         if (generation !== enterGeneration) return;
@@ -374,7 +374,7 @@ export function activateScreen(screenId, { restart = false, transition = 'peer' 
             screen.style.removeProperty('--modern-zoom-scale');
         }
     });
-    document.body.classList.remove('modern-peer-scrolling');
+    document.body.classList.remove('modern-peer-scrolling', 'modern-peer-pending');
     document.body.classList.remove('modern-zoom-leaving');
     if (changed) {
         activeContext?.abort();
@@ -472,7 +472,7 @@ export function activateScreen(screenId, { restart = false, transition = 'peer' 
                 outgoing.classList.add('hidden');
                 outgoing.classList.remove('screen-leaving', 'screen-leaving-v');
                 clearPeerExit(outgoing);
-                document.body.classList.remove('modern-peer-scrolling');
+                document.body.classList.remove('modern-peer-scrolling', 'modern-peer-pending');
             };
             const clearZoomLeaving = () => {
                 if (generation !== enterGeneration) return;
@@ -508,49 +508,44 @@ export function activateScreen(screenId, { restart = false, transition = 'peer' 
                     zoomOrigin = zoomOriginStack.length ? zoomOriginStack[zoomOriginStack.length - 1] : null;
                 }
             }
-            // 移動先が一度描かれてから動かす。同じタスクのうちに動かすと、
-            // まだ中身の無い層がそのまま滑り、着いてから中身が出る。
-            let motionStarted = false;
-            const startMotion = () => {
-                if (motionStarted) return;
-                motionStarted = true;
-                next.style.visibility = '';
-                if (push) {
-                    // 出る画面は、入る画面の上に重ねて置き、同じ速さで
-                    // 反対側へ流す。横に流すときは切替前の位置に固定し、
-                    // 入る画面でスクロール位置やヘッダーが変わっても追随させない。
-                    document.body.classList.add('modern-peer-scrolling');
-                    next.style.setProperty('--modern-peer-enter', pushDir > 0 ? '100%' : '-100%');
-                    outgoing.classList.remove(...SCREEN_ENTER_CLASSES);
-                    outgoing.classList.add(pushAxis === 'y' ? 'screen-leaving-v' : 'screen-leaving');
-                    outgoing.style.setProperty('--modern-peer-exit', pushDir > 0 ? '-100%' : '100%');
-                    const contentArea = document.getElementById('content-area');
-                    if (pushAxis === 'x' && outgoingRect) {
-                        positionPeerExitInViewport(outgoing, outgoingRect, peerLeft, pushDir, peerTabsTop);
-                    } else if (contentArea) {
-                        const areaRect = contentArea.getBoundingClientRect();
-                        const nextRect = next.getBoundingClientRect();
-                        outgoing.style.top = `${Math.max(0, nextRect.top - areaRect.top)}px`;
-                    }
-                    onScreenAnimationEnd(outgoing, clearLeaving);
+            // 退出画面をすぐにレイアウトから外す。DM の高さ制限が残ると、
+            // ホームがこの直後にスクロール位置を復元できない。
+            if (push) {
+                // 出る画面は、入る画面の上に重ねて置き、同じ速さで
+                // 反対側へ流す。横に流すときは切替前の位置に固定し、
+                // 入る画面でスクロール位置やヘッダーが変わっても追随させない。
+                document.body.classList.add('modern-peer-scrolling', 'modern-peer-pending');
+                next.style.setProperty('--modern-peer-enter', pushDir > 0 ? '100%' : '-100%');
+                outgoing.classList.remove(...SCREEN_ENTER_CLASSES);
+                outgoing.classList.add(pushAxis === 'y' ? 'screen-leaving-v' : 'screen-leaving');
+                outgoing.style.setProperty('--modern-peer-exit', pushDir > 0 ? '-100%' : '100%');
+                const contentArea = document.getElementById('content-area');
+                if (pushAxis === 'x' && outgoingRect) {
+                    positionPeerExitInViewport(outgoing, outgoingRect, peerLeft, pushDir, peerTabsTop);
+                } else if (contentArea) {
+                    const areaRect = contentArea.getBoundingClientRect();
+                    const nextRect = next.getBoundingClientRect();
+                    outgoing.style.top = `${Math.max(0, nextRect.top - areaRect.top)}px`;
                 }
-                next.classList.remove(...SCREEN_ENTER_CLASSES);
-                void next.offsetWidth;
-                // 設定の項目の切替は画面の動きなし。右の表示だけが切り替わる。
-                // 詳細から戻るときは、入る一覧に動きを付けない。縮むのは出る詳細だけ。
-                // 起動直後の最初の画面は、出る画面がないので動きを付けない。
-                if (kind !== 'settings-group' && !zoomOutLeaving && outgoing) {
-                    next.classList.add('screen-enter', enterClass);
-                    onScreenAnimationEnd(next, clearEnter);
-                }
-            };
-            const holdForPaint = push && isModernStyle() && !prefersReducedMotion();
-            if (holdForPaint) {
-                next.style.visibility = 'hidden';
+                onScreenAnimationEnd(outgoing, clearLeaving);
+            }
+            next.classList.remove(...SCREEN_ENTER_CLASSES);
+            void next.offsetWidth;
+            // 設定の項目の切替は画面の動きなし。右の表示だけが切り替わる。
+            // 詳細から戻るときは、入る一覧に動きを付けない。縮むのは出る詳細だけ。
+            // 起動直後の最初の画面は、出る画面がないので動きを付けない。
+            if (kind !== 'settings-group' && !zoomOutLeaving && outgoing) {
+                next.classList.add('screen-enter', enterClass);
+                onScreenAnimationEnd(next, clearEnter);
+            }
+            if (push) {
+                // 移動先の初回描画までは、両画面のアニメーションだけを止める。
+                const startMotion = () => {
+                    if (generation !== enterGeneration) return;
+                    document.body.classList.remove('modern-peer-pending');
+                };
                 requestAnimationFrame(() => requestAnimationFrame(startMotion));
                 window.setTimeout(startMotion, 120);
-            } else {
-                startMotion();
             }
             // animation がないときは animationend が来ないため、時間でも外す。
             window.setTimeout(() => {
