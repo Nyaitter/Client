@@ -118,13 +118,13 @@
     }
 
     function userFileUrl(key = '') {
+        const parts = String(key || '').split('/').filter(Boolean);
+        if (parts.length === 3 && parts[0] === 'attachments' && /^\d+$/.test(parts[1])) {
+            return attachmentFileUrl(parts.join('/'));
+        }
         const endpoint = resolvedUserFileEndpoint();
         if (!endpoint) return null;
-        const encodedKey = String(key || '')
-            .split('/')
-            .filter(Boolean)
-            .map((segment) => encodeURIComponent(segment))
-            .join('/');
+        const encodedKey = parts.map((segment) => encodeURIComponent(segment)).join('/');
         if (!encodedKey) return null;
 
         const pathname = `${endpoint.basePath}/${encodedKey}`.replace(/\/{2,}/g, '/');
@@ -138,6 +138,12 @@
             .join('/');
         if (!normalizedKey) return null;
         return apiUrl(`/uploads/download?file_id=${encodeURIComponent(normalizedKey)}`);
+    }
+
+    function attachmentFileUrl(key = '') {
+        const fileId = String(key || '').trim();
+        if (!fileId) return null;
+        return new URL(apiUrl(`/uploads/file?file_id=${encodeURIComponent(fileId)}`), globalThis.location.href).href;
     }
 
     let apiEndpointCacheKey = null;
@@ -214,6 +220,7 @@
         apiUrl,
         userFileUrl,
         userFileDownloadUrl,
+        attachmentFileUrl,
         apiWebSocketUrl,
     };
     Object.defineProperties(clientConfig, {
