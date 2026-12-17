@@ -1,4 +1,4 @@
-"""Run the guest landing page against local data, without an API server."""
+"""Check startup and Modern Style against local data, without an API server."""
 
 import argparse
 import json
@@ -24,16 +24,26 @@ NAP_FIXTURES = {
     "nap_modules/nyaitter/nyaitterui/dist/nyaitter-ui.js": "",
     "nap_modules/nyaitter/nyaitterui/dist/nyaitter-ui.css": "",
     "nap_modules/nyaitter/nyarkdown/dist/index.js": (
-        "export const createNyarkDownRenderer = () => ({});"
+        "export const createNyarkDownRenderer = () => ({getEmoji: value => value});"
     ),
     "nap_modules/nyaitter/nyarkdown/dist/nyarkdown.css": "",
 }
-REQUIRED_API_CALLS = {"server/status", "server/auth/me", "server/posts/page"}
+BOOT_API_CALLS = {"server/status", "server/auth/me"}
 JSON_FIXTURES = {
     "server/status": (200, {"client_limits": {}}),
     "server/auth/me": (401, {"error": "Authentication required"}),
     "server/posts/page": (200, {"posts": [], "has_more": False}),
     "server/users/recommended": (200, {"users": []}),
+}
+TEST_USER = {
+    "id": 1, "name": "Browser smoke", "handle_id": "browser-smoke",
+    "settings": {"data_saver": True},
+}
+SIGNED_IN_FIXTURES = {
+    "server/auth/me": (200, {"user": TEST_USER}),
+    "server/auth/accounts": (200, {"accounts": [TEST_USER]}),
+    "server/uploads/storage": (200, {"files": []}),
+    "server/verification-applications/me": (200, {"application": None}),
 }
 ASSETS = {"css", "emoji", "icons", "js", "langs"}
 ROOT_FILES = {
@@ -43,7 +53,57 @@ ROOT_FILES = {
 }
 
 
-def run_smoke(browser, sdk):
+def guest_timeline(page, url):
+    page.goto(url, wait_until="domcontentloaded", timeout=10000)
+    expect(page.locator("#main-screen")).to_be_visible(timeout=12000)
+    expect(page.locator("#login-banner")).to_be_visible()
+    empty_text = json.loads((ROOT / "langs/ja.json").read_text(encoding="utf-8"))
+    expect(page.locator("#timeline .load-more-trigger")).to_have_text(
+        empty_text["pagination.empty_timeline"]
+    )
+
+
+def modern_style(page, url):
+    page.goto(f"{url}#settings/ui", wait_until="domcontentloaded", timeout=10000)
+    settings = page.get_by_label("UI Style", exact=True)
+    appearance = page.locator("html")
+    expect(settings).to_be_visible(timeout=12000)
+    expect(settings).to_have_value("nyax")
+    expect(appearance).to_have_attribute("data-ui-style", "nyax")
+    body = page.locator("body")
+    expect(body).not_to_have_css("background-color", "rgba(0, 0, 0, 0)")
+
+    settings.select_option("modern")
+    expect(appearance).to_have_attribute("data-ui-style", "modern")
+    page.wait_for_function(
+        "() => localStorage.getItem('nyaitter-ui-style') === 'modern'", timeout=5000
+    )
+    # Modern places the theme canvas on html rather than in the scrolling body.
+    expect(body).to_have_css("background-color", "rgba(0, 0, 0, 0)")
+
+    page.reload(wait_until="domcontentloaded", timeout=10000)
+    expect(settings).to_be_visible(timeout=12000)
+    expect(settings).to_have_value("modern")
+    expect(appearance).to_have_attribute("data-ui-style", "modern")
+    expect(body).to_have_css("background-color", "rgba(0, 0, 0, 0)")
+
+    # A narrow viewport should show a dock inside the viewport, not a sidebar.
+    page.set_viewport_size({"width": 390, "height": 844})
+    dock = page.locator("#left-nav")
+    expect(dock.locator('#nav-menu-top > a[href="#"]')).to_be_visible()
+    page.wait_for_function(
+        """() => {
+            const { left, right, top, bottom, width, height } = document
+                .getElementById('left-nav').getBoundingClientRect();
+            return left > 0 && right < innerWidth && top > innerHeight / 2 &&
+                bottom <= innerHeight && width > height;
+        }""",
+        timeout=5000,
+    )
+
+
+def run_smoke(browser, sdk, check, *, fixtures=None, required=BOOT_API_CALLS):
+    responses = JSON_FIXTURES | (fixtures or {})
     problems = []
     api_calls = set()
     with browser.new_context(service_workers="block", locale="ja-JP") as context:
@@ -69,8 +129,10 @@ def run_smoke(browser, sdk):
             elif filename in NAP_FIXTURES:
                 content_type = "text/css" if filename.endswith(".css") else "application/javascript"
                 route.fulfill(content_type=content_type, body=NAP_FIXTURES[filename])
-            elif filename in JSON_FIXTURES:
-                status, data = JSON_FIXTURES[filename]
+            elif fixtures and filename == f"server/api/users/{TEST_USER['id']}/icon":
+                route.fulfill(path=ROOT / "favicon.png", content_type="image/png")
+            elif filename in responses:
+                status, data = responses[filename]
                 api_calls.add(filename)
                 route.fulfill(status=status, json=data)
             else:
@@ -89,27 +151,27 @@ def run_smoke(browser, sdk):
         context.route_web_socket("**/*", lambda ws: ws.close())
         context.add_init_script(
             "addEventListener('nyaitter-bootstrap-error', event => {"
-            "window.smokeBootError = String(event.detail); });"
+            "console.error('[smoke bootstrap]', event.detail); });"
         )
         page = context.new_page()
         page.on("pageerror", lambda error: problems.append(f"Uncaught page error: {error}"))
+        def record_console(message):
+            if message.type == "error" and message.text.startswith(
+                ("[smoke bootstrap]", "[startup]", "Routing error:")
+            ):
+                problems.append(message.text)
+
+        page.on("console", record_console)
         try:
-            page.goto(f"{ORIGIN}{PREFIX}", wait_until="domcontentloaded", timeout=10000)
-            expect(page.locator("#main-screen")).to_be_visible(timeout=12000)
-            expect(page.locator("#login-banner")).to_be_visible()
+            check(page, f"{ORIGIN}{PREFIX}")
             expect(page.locator("#loading-overlay")).to_be_hidden()
-            empty_text = json.loads((ROOT / "langs/ja.json").read_text(encoding="utf-8"))
-            expect(page.locator("#timeline .load-more-trigger")).to_have_text(
-                empty_text["pagination.empty_timeline"]
-            )
             expect(page.locator("#connection-error-overlay")).to_be_hidden()
-            if missing := REQUIRED_API_CALLS - api_calls:
+            if missing := required - api_calls:
                 problems.append(f"Missing API requests: {sorted(missing)}")
             if problems:
                 raise AssertionError("Unexpected browser behavior")
         except Exception as error:
-            boot_error = page.evaluate("window.smokeBootError")
-            raise RuntimeError(f"{error}\nBootstrap error: {boot_error}\nProblems: {problems}") from error
+            raise RuntimeError(f"{check.__name__}: {error}\nProblems: {problems}") from error
 
 
 def main():
@@ -131,8 +193,10 @@ def main():
             if executable := os.environ.get(f"{engine.upper()}_PATH"):
                 options["executable_path"] = executable
             with getattr(playwright, engine).launch(**options) as browser:
-                run_smoke(browser, sdk)
+                run_smoke(browser, sdk, guest_timeline, required=BOOT_API_CALLS | {"server/posts/page"})
                 print(f"{engine} {browser.version}: guest timeline OK", flush=True)
+                run_smoke(browser, sdk, modern_style, fixtures=SIGNED_IN_FIXTURES)
+                print(f"{engine} {browser.version}: Modern Style settings and narrow dock OK", flush=True)
 
 
 if __name__ == "__main__":
