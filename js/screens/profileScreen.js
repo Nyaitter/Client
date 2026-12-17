@@ -2,7 +2,7 @@ import { t } from '../modules/i18n.js';
 import { DOM } from '../dom.js';
 import { ICONS, decorateMenuButtons } from '../icons.js';
 
-import { rankAvatarAttributes, refreshRankAvatars } from '../modules/rankAvatarIntegration.js';
+import { rankAvatarAttributes } from '../modules/rankAvatarIntegration.js';
 import {
     getCurrentUser,
     setCurrentUser,
@@ -100,28 +100,24 @@ function clampProgress(value) {
 
 function restoreProfileIdentity() {
     if (!profileMorph) return;
-    for (const [element, anchor] of profileMorph.parts) {
-        element.classList.remove('profile-morph-avatar', 'profile-morph-identity');
-        element.querySelector('.profile-morph-count')?.remove();
-        element.querySelectorAll('h2, .user-id').forEach(child => child.removeAttribute('style'));
-        element.removeAttribute('style');
-        anchor.replaceWith(element);
-    }
+    const { identity, anchor, count } = profileMorph;
+    identity.classList.remove('profile-morph-identity');
+    count.remove();
+    identity.querySelectorAll('h2, .user-id').forEach(child => child.removeAttribute('style'));
+    identity.removeAttribute('style');
+    anchor.replaceWith(identity);
     profileMorph = null;
     document.body.classList.remove('profile-morph-active');
-    refreshRankAvatars();
 }
 
 // スクロール中にレイアウトを読まないよう、アンカーとヘッダーの形状はここで測って保持する。
 function measureProfileMorph() {
     const header = document.getElementById("page-header");
     if (!header || !profileMorph) return;
-    const [avatarAnchorPart, identityAnchorPart] = profileMorph.parts;
     const headerRect = header.getBoundingClientRect();
     const scale = headerRect.width / header.offsetWidth || 1;
     const backRect = header.querySelector(".header-back-btn").getBoundingClientRect();
-    const avatarRect = avatarAnchorPart[1].getBoundingClientRect();
-    const identityRect = identityAnchorPart[1].getBoundingClientRect();
+    const identityRect = profileMorph.anchor.getBoundingClientRect();
     const scroll = window.scrollY || 0;
     const targetX = backRect.right - headerRect.left + 12 * scale;
     // ヘッダーは固定表示で文書と一緒に動かないため、文書上の位置はレイアウト位置から取る。
@@ -135,10 +131,6 @@ function measureProfileMorph() {
         targetX,
         targetIdentityY: (headerRect.height - identityRect.height * 0.75) / 2,
         availableWidth: headerRect.width - targetX - 16 * scale,
-        avatarLeft: avatarRect.left,
-        avatarDocTop: avatarRect.top + scroll,
-        avatarWidth: avatarRect.width,
-        avatarHeight: avatarRect.height,
         identityLeft: identityRect.left,
         identityDocTop: identityRect.top + scroll,
         identityWidth: identityRect.width,
@@ -157,79 +149,44 @@ function updateProfileScrollProgress() {
         root.style.setProperty('--profile-header-reveal', '1');
         return;
     }
-    // 先頭では名前もアイコンも元の位置のまま。スクロールし始めてから
-    // ヘッダーへ移し、先頭へ戻ったら元に戻す。
+    // アイコンは本文に残し、名前と ID だけをヘッダーへ移す。
     if ((window.scrollY || 0) <= 2) {
-        if (profileMorph) {
-            restoreProfileIdentity();
-            document.body.classList.remove('profile-morph-active');
-        }
+        restoreProfileIdentity();
         root.style.setProperty('--profile-collapse', '0');
         root.style.setProperty('--profile-header-reveal', '0');
         return;
     }
     if (!profileMorph) {
-        const avatar = card.querySelector('.user-icon-large');
         const identity = card.querySelector('.profile-identity');
-        if (!avatar || !identity) return;
-        const avatarElement = avatar.closest(".rank-avatar-wrap") || avatar;
-        const parts = [avatarElement, identity].map((element, index) => {
-            // 元の配置を残すことで、変形中も本文とスクロール位置を動かさない。
-            const anchor = element.cloneNode(true);
-            anchor.setAttribute('aria-hidden', 'true');
-            anchor.classList.add('profile-morph-anchor');
-            anchor.querySelectorAll('a').forEach(link => link.tabIndex = -1);
-            element.replaceWith(anchor);
-            element.classList.add(index === 0 ? 'profile-morph-avatar' : 'profile-morph-identity');
-            (index === 0 ? document.body : header).appendChild(element);
-            return [element, anchor];
-        });
+        if (!identity) return;
+        // 元の配置を残すことで、変形中も本文とスクロール位置を動かさない。
+        const anchor = identity.cloneNode(true);
+        anchor.setAttribute('aria-hidden', 'true');
+        anchor.classList.add('profile-morph-anchor');
+        anchor.querySelectorAll('a').forEach(link => link.tabIndex = -1);
+        identity.replaceWith(anchor);
+        identity.classList.add('profile-morph-identity');
+        header.appendChild(identity);
         const count = document.createElement('div');
         count.className = 'profile-morph-count';
         identity.appendChild(count);
-        profileMorph = { parts, count, metrics: null, stale: false, avatarTarget: null };
+        profileMorph = { identity, anchor, count, metrics: null, stale: false };
         document.body.classList.add('profile-morph-active');
     }
 
     if (!profileMorph.metrics || profileMorph.stale) measureProfileMorph();
-    // ランク用ラッパーがある間はラッパーを変形させ、リングも一緒に動かす。
-    const rawAvatar = profileMorph.parts[0][0];
-    let avatarEl = rawAvatar;
-    if (rawAvatar.tagName === "IMG") {
-        const wrap = rawAvatar.closest(".rank-avatar-wrap");
-        if (wrap) {
-            wrap.classList.add("profile-morph-avatar");
-            avatarEl = wrap;
-        }
-    }
-    if (profileMorph.avatarTarget !== avatarEl) {
-        if (avatarEl !== rawAvatar) {
-            rawAvatar.style.width = "";
-            rawAvatar.style.height = "";
-            rawAvatar.style.transform = "";
-        }
-        profileMorph.avatarTarget = avatarEl;
-    }
-
-    const metrics = profileMorph.metrics;
+    const { identity, count, metrics } = profileMorph;
     const scale = metrics.scale;
     const scroll = window.scrollY || 0;
     const headerLeft = metrics.headerLeft;
     const headerTop = Math.max(metrics.headerDocTop - scroll, 0);
-    const [avatarPart, identityPart] = profileMorph.parts;
-    const avatarRect = { left: metrics.avatarLeft, top: metrics.avatarDocTop - scroll, width: metrics.avatarWidth, height: metrics.avatarHeight };
-    const identityRect = { left: metrics.identityLeft, top: metrics.identityDocTop - scroll, width: metrics.identityWidth, height: metrics.identityHeight };
     const progress = clampProgress(scroll / metrics.distance);
-    const avatarScale = 1 - progress * 0.5;
     const identityScale = 1 - progress * 0.25;
-    const targetIdentityX = metrics.targetX;
-    const targetIdentityY = metrics.targetIdentityY;
-    const identityWidthValue = identityRect.width * (1 - progress) + Math.max(0, metrics.availableWidth / identityScale) * progress;
+    const identityWidthValue = metrics.identityWidth * (1 - progress) + Math.max(0, metrics.availableWidth / identityScale) * progress;
 
     // 名前と ID の大きさは、書き込みの前に読む。前のフレームの配置で
     // 読むため 1 フレームの遅れはあるが、書き込みの直後の読み取りで
     // 配置計算が走るのを避ける。
-    const identity = identityPart[0];
     const name = identity.querySelector("h2");
     const id = identity.querySelector(".user-id");
     const nameRect = name.getBoundingClientRect();
@@ -239,35 +196,23 @@ function updateProfileScrollProgress() {
     const idHeight = idRect.height / (scale * identityScale);
     const identityWidth = identityWidthValue / scale;
 
-    for (const [part, rect, targetLeft, targetTop, shrink, width] of [
-        [avatarPart, avatarRect, 0, 0, avatarScale, avatarRect.width],
-        [identityPart, identityRect, targetIdentityX, targetIdentityY, identityScale, identityWidthValue],
-    ]) {
-        const element = part === avatarPart ? avatarEl : part[0];
-        const isAvatar = part === avatarPart;
-        const left = isAvatar
-            ? rect.left - headerLeft + rect.width * (1 - shrink) / 2
-            : (rect.left - headerLeft) * (1 - progress) + targetLeft * progress;
-        const top = isAvatar
-            ? rect.top - headerTop + rect.height * (1 - shrink) / 2
-            : (rect.top + scroll - headerTop) * (1 - progress) + targetTop * progress;
-        element.style.width = (width / scale) + "px";
-        element.style.height = (rect.height / scale) + "px";
-        element.style.transform = "translate(" + (left / scale) + "px, " + (top / scale) + "px) scale(" + shrink + ")";
-    }
+    const left = (metrics.identityLeft - headerLeft) * (1 - progress) + metrics.targetX * progress;
+    const top = (metrics.identityDocTop - headerTop) * (1 - progress) + metrics.targetIdentityY * progress;
+    identity.style.width = identityWidth + "px";
+    identity.style.height = (metrics.identityHeight / scale) + "px";
+    identity.style.transform = "translate(" + (left / scale) + "px, " + (top / scale) + "px) scale(" + identityScale + ")";
     name.style.maxWidth = `${identityWidth * (1 - progress * 0.45)}px`;
     const idLeft = (nameWidth + 8) * progress;
     id.style.left = `${idLeft}px`;
     id.style.top = `${nameHeight * (1 - progress) + (nameHeight - idHeight) / 2 * progress}px`;
     id.style.width = `${Math.max(0, identityWidth - idLeft)}px`;
     const countText = document.getElementById('page-title-sub')?.textContent || '';
-    if (profileMorph.count.textContent !== countText) profileMorph.count.textContent = countText;
-    profileMorph.count.style.top = `${nameHeight + 4}px`;
-    refreshRankAvatars();
-    profileMorph.count.style.opacity = progress.toFixed(3);
-    profileMorph.count.setAttribute('aria-hidden', progress === 0 ? 'true' : 'false');
+    if (count.textContent !== countText) count.textContent = countText;
+    count.style.top = `${nameHeight + 4}px`;
+    count.style.opacity = progress.toFixed(3);
+    count.setAttribute('aria-hidden', progress === 0 ? 'true' : 'false');
     root.style.setProperty('--profile-collapse', progress.toFixed(3));
-    const reveal = clampProgress((-identityRect.top + identityRect.height * 0.25) / (96 * scale));
+    const reveal = clampProgress((scroll - metrics.identityDocTop + metrics.identityHeight * 0.25) / (96 * scale));
     root.style.setProperty('--profile-header-reveal', (reveal * reveal * (3 - 2 * reveal)).toFixed(3));
 }
 

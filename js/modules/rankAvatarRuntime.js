@@ -119,8 +119,7 @@ function syncImage(image, record) {
         record.unsubscribe = subscribePresence(id, presence => record.handle?.setPresence(presence));
     }
     const ranks = ranksEnabled ? ranksFromImage(image) : {};
-    // プロフィール画面のヒーローアイコンは常時拡張にする。モーフ中は要素が
-    // ヘッダーの外へ移動するため、置き場所ではなくヒーロー用の印で判定する。
+    // プロフィール画面のヒーローアイコンは常時拡張にする。
     const alwaysExpanded = image.classList.contains('profile-hero-avatar');
     const signature = JSON.stringify([id, ranks, ranksEnabled, alwaysExpanded]);
     if (!record.handle || record.signature !== signature) {

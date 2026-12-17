@@ -520,7 +520,12 @@
         visibility: hidden;
         pointer-events: none;
     }
-    body[data-active-screen='profile-screen'] > .profile-morph-avatar,
+    /* バナーに重ねる余白はグリッド内だけで適用する。ランク・ステータスの
+       ラッパーが後から付いても、直下の要素を中心に一度だけ縮める。 */
+    body.profile-morph-active #profile-header .profile-hero-main > :is(.user-icon-large, .rank-avatar-wrap) {
+        transform: scale(calc(1 - var(--profile-collapse, 0) * 0.5));
+        transform-origin: center;
+    }
     #page-header .profile-morph-identity {
         position: absolute;
         left: 0;
@@ -528,29 +533,6 @@
         margin: 0;
         transform-origin: left top;
         pointer-events: auto;
-    }
-    body[data-active-screen='profile-screen'] > .profile-morph-avatar {
-        position: fixed;
-        z-index: 8;
-        object-fit: cover;
-        border-radius: 50%;
-        border: 3.2px solid var(--pg-bg-color);
-        box-sizing: border-box;
-        background: var(--pg-bg-color);
-    }
-    body[data-active-screen=profile-screen] > .rank-avatar-wrap.profile-morph-avatar {
-        position: fixed;
-        z-index: 8;
-    }
-    body[data-active-screen=profile-screen] > .rank-avatar-wrap.profile-morph-avatar > img {
-        display: block;
-        width: 100%;
-        height: 100%;
-        object-fit: cover;
-        border-radius: 50%;
-        border: 3.2px solid var(--pg-bg-color);
-        box-sizing: border-box;
-        background: var(--pg-bg-color);
     }
     .profile-identity h2,
     #page-header .profile-morph-identity h2 {
