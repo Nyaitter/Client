@@ -413,6 +413,10 @@ function handleGlobalClick(e) {
         const currentHash = window.location.hash || '#';
         if (destinationHash !== currentHash) {
             beginScrollRouteTransition();
+            if (hashLink.classList.contains('post-time')) {
+                const post = hashLink.closest('.post');
+                if (post) setZoomOrigin(post.getBoundingClientRect());
+            }
             window.location.hash = destinationHash;
         }
         return;

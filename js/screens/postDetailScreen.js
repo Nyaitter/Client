@@ -64,7 +64,7 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
     const postDetailCacheKey = getPostDetailCacheKey(normalizedPostId);
     DOM.pageHeaderMain.innerHTML = `
         <div class="header-with-back-button">
-            <button class="header-back-btn" data-action="history-back">${ICONS.back}</button>
+            <button type="button" class="header-back-btn" data-action="history-back" aria-label="${escapeHTML(t('common.back'))}">${ICONS.back}</button>
             <h2 id="page-title">${t('composer.submit')}</h2>
         </div>`;
 

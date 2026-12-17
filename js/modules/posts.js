@@ -490,7 +490,7 @@ function clonePostSkeleton() {
             '<a class="post-author"><span class="post-author-name"></span></a>' +
             '<span class="post-author-extra"><span class="post-author-id nui-list-meta"></span></span>' +
             '</div>' +
-            '<span class="post-time nui-list-meta"></span>' +
+            '<a class="post-time nui-list-meta"></a>' +
             `<button type="button" class="post-menu-btn" title="${escapeHTML(menuLabel)}" aria-label="${escapeHTML(menuLabel)}"></button>` +
             '</div>' +
             '<div class="post-body"><div class="post-content"></div></div>' +
@@ -723,6 +723,12 @@ export async function renderPost(post, author, options = {}) {
         postTime.textContent = postScheduledAt
             ? formatScheduledTimestamp(postScheduledAt, forceDetailedDate ? 'absolute_24' : undefined)
             : formatPostTimestamp(post, forceDetailedDate ? 'absolute_24' : undefined);
+        const postId = Number(post.id);
+        if (!readOnly && Number.isInteger(postId) && postId > 0) {
+            // 通常カードからは日時を投稿へのリンクにする。簡易リポストは原文のIDを使う。
+            postTime.href = `#post/${postId}`;
+            postTime.setAttribute('aria-label', t('post.open_detail', { time: postTime.textContent }));
+        }
     }
 
     if (!hideGroupIndicator && (post.groupId || post.group_id)) {

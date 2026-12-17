@@ -179,6 +179,7 @@
   "post.follow": "@{name} をフォロー",
   "post.like_failed": "いいねの更新に失敗しました。",
   "post.menu": "ポストメニュー",
+  "post.open_detail": "{time} のポストを開く",
   "post.pin": "ピン留め",
   "post.pinned": "ピン留めされたポスト",
   "post.private": "プライベート",

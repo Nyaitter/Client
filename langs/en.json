@@ -179,6 +179,7 @@
   "post.follow": "Follow @{name}",
   "post.like_failed": "Couldn't update your like.",
   "post.menu": "Post menu",
+  "post.open_detail": "Open post: {time}",
   "post.pin": "Pin",
   "post.pinned": "Pinned post",
   "post.private": "Private",
