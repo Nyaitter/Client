@@ -1,6 +1,7 @@
 import { ICONS, svgIcon } from '../icons.js';
 import { t } from '../modules/i18n.js';
 import { getGroupIconUrl } from './helpers.js';
+import { rewardBadgeIcon } from './rewardBadgeIcons.js';
 
 const medal = svgIcon('<path d="m4 2 5 9m11-9-5 9M9 2l3 6 3-6"/><circle cx="12" cy="15" r="7"/><path d="m12 11 1.1 2.4 2.5.4-1.8 1.8.4 2.5-2.2-1.2-2.2 1.2.4-2.5-1.8-1.8 2.5-.4Z" fill="currentColor" stroke="none"/>', 2, true);
 const roleIcons = new Map([
@@ -68,7 +69,8 @@ export function renderBadge(badge, { link = true } = {}) {
             el.innerHTML = ICONS.group;
         }
     } else {
-        el.innerHTML = badge.type === 'reward' ? medal : shield;
+        const rewardIcon = rewardBadgeIcon(badge);
+        el.innerHTML = rewardIcon || (badge.type === 'reward' ? medal : shield);
     }
     return el;
 }

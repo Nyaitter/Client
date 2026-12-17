@@ -27,6 +27,10 @@
     color: #bf7400;
 }
 
+.user-badge:has(> .badge-icon--tenure) {
+    width: 1.6em;
+}
+
 .user-badges {
     display: inline-flex;
     align-items: center;
