@@ -591,6 +591,7 @@
   "settings.providers.unlink": "Remove",
   "settings.providers.linked": "Added",
   "settings.apps.linked_apps": "Linked applications",
+  "settings.apps.community": "Community",
   "settings.apps.none_linked": "No linked applications.",
   "settings.apps.unlink": "Disconnect",
   "settings.home_tabs.tabs": "Tabs",

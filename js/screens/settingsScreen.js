@@ -72,7 +72,7 @@ import { readSettingsForm, getCustomColorsFromInputs } from './settings/formMode
 import { t, getLanguage, getAvailableLanguages, languageName, setLanguage } from '../modules/i18n.js';
 import { rebuildSettings, bindSettingsDiscovery, bindSettingsNetworkUsage, syncSettingsMenu } from './settings/redesign.js';
 import { bindSettingsStatus } from './settings/status.js';
-import { bindContributorBadge, requestContributorStatus } from './settings/contributorBadge.js';
+import { bindGithubApplication, requestContributorStatus } from './settings/contributorBadge.js';
 import { bindSettingsDisplayRanks } from './settings/displayRanks.js';
 import { bindSettingsHandleEditor, bindSettingsProfileEditor } from './settings/profileEditor.js';
 import { DEFAULT_HOME_TABS, getSavedHomeTabs, getSavedHomeGroupTabs, sortHomeGroupsByOrder } from './settings/homeTabs.js';
@@ -852,8 +852,9 @@ export async function showSettingsScreen(
                     </div>
                 </section>
                 <section class="nui-section settings-group-panel" data-settings-panel="apps" hidden>
+                    <div id="settings-integrated-apps-list" class="settings-sessions-list nui-list nui-list--flush" aria-live="polite"></div>
                     <section class="nui-section settings-authorized-apps" aria-labelledby="settings-authorized-apps-title">
-                        <h4 class="nui-section-title" id="settings-authorized-apps-title">${t('settings.apps.linked_apps')}</h4>
+                        <h4 class="nui-section-title" id="settings-authorized-apps-title">${t('settings.apps.community')}</h4>
                         <p class="settings-help-text nui-help-text">${t('settings.apps.description')}</p>
                         <div id="settings-authorized-apps-list" class="settings-sessions-list nui-list nui-list--flush" aria-live="polite"></div>
                     </section>
@@ -1411,7 +1412,7 @@ export async function showSettingsScreen(
         const userId = user.id;
         authProvidersList.replaceChildren();
 
-        const [serverResult, linkedResult, contributorResult] = await Promise.all([
+        const [serverResult, linkedResult] = await Promise.all([
             globalThis.NyaitterClientInstance.auth.getProviders({ signal }).then(
                 (data) => ({ data, error: null }),
                 (error) => ({ data: null, error }),
@@ -1420,15 +1421,10 @@ export async function showSettingsScreen(
                 (data) => ({ data, error: null }),
                 (error) => ({ data: null, error }),
             ),
-            user.is_imposter ? null : requestContributorStatus(signal).then(
-                (data) => ({ data, error: null }),
-                (error) => ({ data: null, error }),
-            ),
         ]);
 
         if (signal.aborted || !authProvidersList.isConnected || getCurrentUser()?.id !== userId) return;
-        const contributorEnabled = contributorResult?.data?.enabled === true;
-        if (serverResult.error && linkedResult.error && !contributorEnabled) {
+        if (serverResult.error && linkedResult.error) {
             const errorP = document.createElement('p');
             errorP.className = 'settings-help-text nui-help-text';
             errorP.textContent = t('settings.providers.load_failed');
@@ -1447,13 +1443,7 @@ export async function showSettingsScreen(
             .filter((provider) => String(provider.name).toLowerCase() !== 'device');
         const linkedProviders = Array.isArray(linkedResult.data?.linked_providers) ? linkedResult.data.linked_providers : [];
         const isGitHubProvider = provider => String(provider.name).toLowerCase() === 'github';
-        // 連携専用の GitHub は公開ログイン方式の一覧へ出さない。
-        const linkOnlyGitHub = contributorEnabled && !serverProviders.some(isGitHubProvider)
-            ? { name: 'github', displayName: 'GitHub', type: 'redirect' }
-            : null;
-        if (linkOnlyGitHub) serverProviders.push(linkOnlyGitHub);
-        const canCreateAccount = link => link?.canCreateAccount
-            && !(linkOnlyGitHub && String(link.provider).toLowerCase() === 'github');
+        const canCreateAccount = link => link?.canCreateAccount;
         const creatorCount = linkedProviders.filter(canCreateAccount).length;
 
         if (serverProviders.length === 0) {
@@ -1465,12 +1455,12 @@ export async function showSettingsScreen(
         }
 
         serverProviders.forEach((provider) => {
-            const linkOnly = provider === linkOnlyGitHub;
             const isGitHub = isGitHubProvider(provider);
             const linkedInfo = linkedProviders.find(
                 (p) => String(p.provider).toLowerCase() === String(provider.name).toLowerCase()
+                    && (!isGitHub || p.canSignIn === true)
             );
-            const isLinked = Boolean(linkedInfo) || (isGitHub && contributorResult?.data?.linked === true);
+            const isLinked = Boolean(linkedInfo);
 
             const item = document.createElement('article');
             item.className = 'settings-session-item settings-auth-provider-item nui-list-item';
@@ -1501,7 +1491,7 @@ export async function showSettingsScreen(
             } else if (provider.name === 'microsoft') {
                 desc.textContent = t('settings.providers.signin_microsoft');
             } else if (isGitHub) {
-                if (!linkOnly) desc.textContent = t('settings.providers.signin_github');
+                desc.textContent = t('settings.providers.signin_github');
             } else if (provider.name === 'telegram') {
                 desc.textContent = t('settings.providers.signin_telegram');
             } else if (provider.name === 'whatsapp') {
@@ -1533,7 +1523,11 @@ export async function showSettingsScreen(
                     if (!(await showAppConfirm(t('settings.providers.unlink_confirm', { name: provider.displayName || provider.name })))) return;
 
                     showLoading(true);
-                    const { error: unlinkError } = await globalThis.NyaitterClientInstance.auth.unlinkProvider(provider.name, linkedInfo?.providerUserId).then(
+                    const client = globalThis.NyaitterClientInstance;
+                    const request = isGitHub
+                        ? client.request('DELETE', '/auth/link/github', { body: { purpose: 'login', provider_user_id: linkedInfo?.providerUserId }, signal })
+                        : client.auth.unlinkProvider(provider.name, linkedInfo?.providerUserId);
+                    const { error: unlinkError } = await request.then(
                         () => ({ error: null }),
                         (error) => ({ error }),
                     );
@@ -1557,7 +1551,7 @@ export async function showSettingsScreen(
                 linkBtn.addEventListener('click', async () => {
                     const opened = await openLoginModal({
                         mode: 'link',
-                        provider: linkOnly ? provider : provider.name,
+                        provider: isGitHub ? { ...provider, linkPurpose: 'login' } : provider.name,
                     });
                     if (!opened) showAppAlert(t('settings.providers.modal_unavailable'));
                 });
@@ -1566,9 +1560,6 @@ export async function showSettingsScreen(
 
             item.append(details, actions);
             authProvidersList.appendChild(item);
-            if (isGitHub && contributorResult) {
-                bindContributorBadge(item, signal, loadProfileBadges, { initial: contributorResult, linkOnly });
-            }
         });
     };
 
@@ -1842,6 +1833,41 @@ export async function showSettingsScreen(
         if (saveBtn) saveBtn.onclick = handleSave;
         modal.classList.remove('hidden');
     };
+
+    const githubAppsList = document.getElementById('settings-integrated-apps-list');
+    let githubAppsRequest;
+    settingsScreenContext?.addCleanup(() => githubAppsRequest?.abort());
+    const loadGithubApplication = async () => {
+        const user = getCurrentUser();
+        if (!user || user.is_imposter || user.auth_provider === 'imposter' || !githubAppsList || githubAppsList.closest('[data-settings-panel]')?.hidden) return;
+        githubAppsRequest?.abort();
+        githubAppsRequest = new AbortController();
+        const { signal } = githubAppsRequest;
+        const active = () => !signal.aborted && githubAppsList.isConnected && getCurrentUser()?.id === user.id;
+        try {
+            const status = await requestContributorStatus(signal);
+            if (!active()) return;
+            githubAppsList.replaceChildren();
+            if (!status.enabled) return;
+            bindGithubApplication(githubAppsList, status, {
+                signal,
+                openLoginModal,
+                showAppConfirm,
+                showAppAlert,
+                reload: loadGithubApplication,
+                reloadBadges: () => { void loadProfileBadges?.(); },
+            });
+        } catch (error) {
+            if (!active() || [401, 403, 404].includes(error?.status)) return;
+            const retry = document.createElement('button');
+            retry.type = 'button';
+            retry.className = 'nui-button-secondary';
+            retry.textContent = t('common.retry');
+            retry.addEventListener('click', loadGithubApplication, { once: true });
+            githubAppsList.replaceChildren(retry);
+        }
+    };
+    window.addEventListener('nyaitter:link-success', loadGithubApplication, { signal: settingsScreenContext?.signal });
 
     const loadAuthorizedApps = async () => {
         if (!authorizedAppsList) return;
@@ -2914,7 +2940,10 @@ export async function showSettingsScreen(
         }
         if (activeGroup === 'notifications') void loadPushSettingsState();
         if (activeGroup === 'storage') void loadUserStorage();
-        if (activeGroup === 'apps') void loadAuthorizedApps();
+        if (activeGroup === 'apps') {
+            void loadGithubApplication();
+            void loadAuthorizedApps();
+        }
         if (activeGroup === 'api') void loadUserBotTokens();
         if (activeGroup === 'imposter') void loadImposters();
         if (activeGroup === 'resources') {

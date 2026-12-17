@@ -1,8 +1,5 @@
 import { getCurrentUser } from '../../state.js';
 import { t } from '../../modules/i18n.js';
-import { badgeName, renderBadge } from '../../utils/userBadges.js';
-
-const contributor = { id: 'role:contributor', type: 'role' };
 
 export async function requestContributorStatus(signal, refresh = false) {
     const client = globalThis.NyaitterClientInstance;
@@ -15,86 +12,61 @@ export async function requestContributorStatus(signal, refresh = false) {
     return data;
 }
 
-export function bindContributorBadge(item, signal, reloadBadges, { initial, linkOnly }) {
-    const user = getCurrentUser();
-    if (!user || user.is_imposter) return;
-    const active = () => !signal.aborted && item.isConnected && getCurrentUser()?.id === user.id;
-    const section = document.createElement('section');
-    section.className = 'settings-contributor-badge';
-    const title = document.createElement('strong');
-    title.append(renderBadge(contributor), ' ', badgeName(contributor), ': ', t('badges.contributor'));
-    const status = document.createElement('p');
-    status.setAttribute('role', 'status');
-    const actions = document.createElement('div');
-    actions.className = 'settings-session-actions nui-actions';
-    const edit = document.createElement('a');
-    edit.href = '#settings/profile/badges';
-    edit.className = 'nui-button-secondary';
-    edit.textContent = t('badges.edit');
-    const check = document.createElement('button');
-    check.type = 'button';
-    check.className = 'nui-button-secondary';
-    section.append(title, status);
-    let timer;
-    let linked = false;
-    signal.addEventListener('abort', () => clearTimeout(timer), { once: true });
-
-    const hide = () => {
-        if (linkOnly) item.remove();
-        else {
-            section.remove();
-            item.classList.remove('settings-provider-github');
-        }
-    };
-
-    const load = async ({ refresh = false, attempts = 0, result } = {}) => {
+export function bindGithubApplication(list, status, { signal, openLoginModal, showAppConfirm, showAppAlert, reload, reloadBadges }) {
+    const userId = getCurrentUser()?.id;
+    const active = () => !signal.aborted && list.isConnected && getCurrentUser()?.id === userId;
+    const make = (tag, className) => Object.assign(document.createElement(tag), { className });
+    const item = make('article', 'settings-session-item settings-auth-provider-item nui-list-item');
+    const details = make('div', 'settings-session-details nui-list-copy');
+    const title = make('div', 'settings-session-title nui-list-title');
+    const state = make('span', status.linked ? 'settings-session-current' : 'settings-provider-unlinked');
+    state.textContent = t(status.linked ? 'settings.providers.linked' : 'settings.providers.not_linked');
+    title.append('GitHub', state);
+    details.append(title);
+    const actions = make('div', 'settings-session-actions nui-actions');
+    const button = make('button', status.linked ? 'settings-session-revoke-button nui-button-danger' : 'settings-session-link-button');
+    button.type = 'button';
+    button.textContent = t(status.linked ? 'settings.providers.unlink' : 'settings.providers.link');
+    button.addEventListener('click', async () => {
+        if (!active() || button.disabled) return;
+        if (status.linked && !await showAppConfirm(t('settings.providers.unlink_confirm', { name: 'GitHub' }))) return;
         if (!active()) return;
-        clearTimeout(timer);
-        check.disabled = true;
-        check.textContent = t('login.approval.checking');
+        button.disabled = true;
         try {
-            if (result?.error) throw result.error;
-            const data = result ? result.data : await requestContributorStatus(signal, refresh);
-            if (!active()) return;
-            if (!data.enabled) return hide();
-            linked = data.linked;
-            const earned = linked && data.eligible;
-            const owned = getCurrentUser().available_badges?.some(b => b.id === contributor.id);
-            if (earned !== Boolean(owned)) void reloadBadges();
-
-            status.textContent = t(!linked ? 'badges.contributor_link' : earned ? 'badges.contributor_earned'
-                : data.stale ? 'badges.contributor_pending' : 'badges.contributor_missing');
-            actions.replaceChildren();
-            if (earned) actions.append(edit);
-            if (linked && (!earned || data.stale)) {
-                actions.append(check);
-                const wait = Number(data.retry_after);
-                if (wait > 0 && Number.isSafeInteger(wait)) {
-                    const time = new Date(Date.now() + wait * 1000).toLocaleTimeString();
-                    check.textContent = t('badges.contributor_wait', { time });
-                    timer = setTimeout(() => load(), wait * 1000);
-                } else {
-                    check.textContent = t('badges.contributor_check');
-                    check.disabled = false;
-                    // 連携直後の照合を待つ。手動での再確認は本人の操作だけで行う。
-                    if (data.stale && !refresh && attempts < 2) {
-                        timer = setTimeout(() => load({ attempts: attempts + 1 }), 2500 * (attempts + 1));
-                    }
-                }
+            if (status.linked) {
+                await globalThis.NyaitterClientInstance.request('DELETE', '/auth/link/github', { body: { purpose: 'application' }, signal });
+                if (active()) { reloadBadges(); void reload(); }
+            } else {
+                const opened = await openLoginModal({ mode: 'link', provider: { name: 'github', displayName: 'GitHub', type: 'redirect', linkPurpose: 'application' } });
+                if (!opened && active()) showAppAlert(t('settings.providers.modal_unavailable'));
             }
         } catch (error) {
-            if (!active()) return;
-            if ([401, 403, 404].includes(error?.status)) return hide();
-            status.textContent = t('badges.contributor_failed');
-            check.textContent = t('common.retry');
-            check.disabled = false;
-            actions.append(check);
+            if (active()) showAppAlert(t('settings.providers.unlink_failed', { message: error.message }));
+        } finally {
+            if (active()) button.disabled = false;
         }
-        if (actions.childElementCount) section.append(actions);
-        else actions.remove();
-        item.classList.add('settings-provider-github');
-        item.append(section);
-    };
-    check.addEventListener('click', () => load({ refresh: linked }));
-    void load({ result: initial });
+    });
+    actions.append(button);
+    if (status.linked && (!status.eligible || status.stale)) {
+        const check = make('button', 'nui-button-secondary');
+        check.type = 'button';
+        check.textContent = t('badges.contributor_check');
+        check.disabled = Number(status.retry_after) > 0;
+        let timer;
+        if (check.disabled) timer = setTimeout(() => { if (active()) check.disabled = false; }, Math.min(86400, Number(status.retry_after)) * 1000);
+        signal.addEventListener('abort', () => clearTimeout(timer), { once: true });
+        check.addEventListener('click', async () => {
+            if (!active() || check.disabled) return;
+            check.disabled = true;
+            try {
+                await requestContributorStatus(signal, true);
+                if (active()) { reloadBadges(); void reload(); }
+            } catch (_) {
+                if (active()) check.disabled = false;
+            }
+        });
+        actions.prepend(check);
+    }
+    item.append(details, actions);
+    list.append(item);
 }

@@ -904,8 +904,11 @@ function setupLoginModalNow() {
       const path = isMode
         ? `/link/${encodeURIComponent(name)}/initiate`
         : `/${encodeURIComponent(name)}/initiate`;
+      const linkPurpose = isMode && name === 'github' && (provider.linkPurpose === 'login' || extensionLink)
+        ? 'login' : undefined;
       const { response, data } = await postAuthJson(path, {
         turnstile_token: turnstileEnabled ? turnstileToken : undefined,
+        purpose: linkPurpose,
       });
       if (!response.ok || data.error || !data.auth_url) {
         if (response.status === 403 || data.code === 'turnstile_required') {
@@ -919,7 +922,9 @@ function setupLoginModalNow() {
       if (isMode) {
         writeLinkIntent({
           provider: name,
-          fromLoginSettings: window.location.hash === '#settings/login',
+          githubReturn: name === 'github' && !extensionLink
+            ? (linkPurpose === 'login' ? '#settings/login' : '#settings/apps') : undefined,
+          linkPurpose,
           displayName: provider?.displayName || resolveProviderDisplayName(name),
         });
       }
@@ -2367,13 +2372,14 @@ function setupLoginModalNow() {
     showLoading(true);
     try {
       if (isLink) {
-        const { response, data } = await postAuthJson(`/link/${encodeURIComponent(provider)}/verify`, { code, state });
+        const { response, data } = await postAuthJson(`/link/${encodeURIComponent(provider)}/verify`, { code, state, purpose: provider === 'github' ? linkIntent.linkPurpose : undefined });
         if (!response.ok || data.error) {
           throw new Error(data.error || modeFailedMessage());
         }
         if (!data.success) throw new Error(modeFailedMessage());
         clearOAuthCallbackQuery();
-        window.location.hash = provider === 'github' && linkIntent.fromLoginSettings ? '#settings/login' : '#';
+        const githubReturn = ['#settings/login', '#settings/apps'].includes(linkIntent.githubReturn) ? linkIntent.githubReturn : '#';
+        window.location.hash = provider === 'github' ? githubReturn : '#';
         finishModeAction({
           name: provider,
           displayName: linkIntent.displayName || resolveProviderDisplayName(provider),

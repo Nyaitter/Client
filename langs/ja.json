@@ -591,6 +591,7 @@
   "settings.providers.unlink": "削除する",
   "settings.providers.linked": "追加済み",
   "settings.apps.linked_apps": "連携中のアプリケーション",
+  "settings.apps.community": "コミュニティ",
   "settings.apps.none_linked": "連携中のアプリケーションはありません。",
   "settings.apps.unlink": "連携解除",
   "settings.home_tabs.tabs": "タブ",
