@@ -835,7 +835,11 @@ export async function updateNavAndSidebars() {
     const matchedEntry = allEntries.find((entry) =>
         isNavItemActive(navItemHref(entry.item), hash),
     );
+    // ドックに項目のない画面（ステージ・Hub・ルール・ドキュメント・管理）は、
+    // 前の画面の項目を点けたままにしない。
+    const standaloneScreen = /^#(?:stages|stage\/|hub|rule|docs|admin)/.test(hash);
     if (matchedEntry) lastActiveNavHref = navItemHref(matchedEntry.item);
+    else if (standaloneScreen) lastActiveNavHref = null;
     const entryHrefs = new Set(
         allEntries.map((entry) => navItemHref(entry.item)),
     );

@@ -5,8 +5,6 @@
 html[data-ui-style="modern"] {
     color-scheme: light;
 
-    --nui-accent-text: var(--primary-color);
-
     --nui-glass: transparent;
     --nui-glass-border: color-mix(in srgb, var(--nui-text) 14%, transparent);
     --nui-glass-specular: rgb(255 255 255 / 0.55);
@@ -14,6 +12,26 @@ html[data-ui-style="modern"] {
     --nui-rim-top: rgb(255 255 255 / 0.35);
     --nui-rim-bottom: rgb(0 0 0 / 0.06);
     --nui-scrim: rgb(15 20 25 / 0.32);
+    /* 浮く面（メニュー・ポップオーバー）は、後ろの文字が読めてしまうと
+       項目の文字と混ざる。面はほぼ不透明にし、ぼかしで背景を沈める。 */
+    --nui-popover-bg: color-mix(in srgb, var(--nui-surface) 94%, transparent);
+    --nui-popover-filter: blur(14px) saturate(150%);
+    /* アクセント色を塗ったボタンの文字。白は #ff9900 の上で 2.1:1 しか
+       出ないため、面の色に寄せた暗い色を使う。 */
+    --nui-on-accent: #20150a;
+}
+
+/* テキストと薄いアクセント面は、体の側で決める。ダークでは本文色が
+   body で切り替わるため、html に置くと明るい側の値のままになる。 */
+html[data-ui-style="modern"] body {
+    /* アクセント色の文字は、白地で 4.5:1 を満たす濃さまで落とす。 */
+    --nui-accent-text: color-mix(in srgb, var(--nui-accent) 55%, var(--nui-text));
+    --light-primary-color: color-mix(in srgb, var(--nui-accent) 12%, var(--nui-surface));
+}
+
+html[data-ui-style="modern"] body.dark {
+    --nui-accent-text: var(--nui-accent);
+    --light-primary-color: color-mix(in srgb, var(--nui-accent) 10%, var(--nui-surface));
 }
 
 html[data-ui-style="modern"][data-theme="dark"] {
@@ -590,9 +608,9 @@ html[data-ui-style="modern"] .sidebar-overflow-panel,
 html[data-ui-style="modern"] #emoji-picker,
 html[data-ui-style="modern"] .emoji-picker-container,
 html[data-ui-style="modern"] .nyaitter-toast {
-    background: color-mix(in srgb, var(--nui-surface) 76%, transparent);
-    -webkit-backdrop-filter: blur(2px) saturate(150%);
-    backdrop-filter: blur(2px) saturate(150%);
+    background: var(--nui-popover-bg);
+    -webkit-backdrop-filter: var(--nui-popover-filter);
+    backdrop-filter: var(--nui-popover-filter);
     box-shadow:
         inset 0 0.8px 0 var(--nui-rim-top),
         inset 0 -0.8px 0 var(--nui-rim-bottom),
@@ -694,7 +712,7 @@ html[data-ui-style="modern"] .group-post-tab-button:focus-visible {
 html[data-ui-style="modern"] #nav-menu-top > .nav-item-post,
 html[data-ui-style="modern"] .mobile-sidebar-menu .nav-item-post {
     background: var(--nui-accent);
-    color: #fff;
+    color: var(--nui-on-accent);
     border: none;
     border-radius: var(--nui-radius);
     box-shadow: none;
@@ -715,7 +733,7 @@ html[data-ui-style="modern"] .mobile-sidebar-menu .nav-item-post:active:not(:dis
 
 html[data-ui-style="modern"] .group-ui-page-heading > .settings-primary-button {
     background-color: color-mix(in srgb, var(--primary-color) 12%, transparent);
-    color: var(--primary-color);
+    color: var(--nui-accent-text);
 }
 
 /* Accent is for emphasis only: links, current place, primary buttons. */
@@ -731,7 +749,7 @@ html[data-ui-style="modern"] .nui-button {
     border: none;
     border-radius: var(--nui-radius);
     background: var(--nui-accent);
-    color: #fff;
+    color: var(--nui-on-accent);
     box-shadow: none;
     text-shadow: none;
     transform: none;
@@ -940,6 +958,8 @@ html[data-ui-style="modern"] .modern-dock-composer {
 /* モバイルのモーダルは、画面幅いっぱいに近い幅で開く。 */
 @media (max-width: 544px) {
     html[data-ui-style="modern"] .modal-overlay > .modal-content {
+        /* モーダルごとの幅指定（#post-modal .modal-content など ID 付き）より
+           広く取るため、ここだけは important が要る。 */
         width: min(29rem, calc(100vw - 2.5rem)) !important;
         max-width: none !important;
     }
@@ -1211,5 +1231,155 @@ html[data-ui-style="modern"] .post-attach-pill .attachment-button:active {
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
     html[data-ui-style="modern"] {
         --nui-glass: var(--nui-surface);
+    }
+}
+
+/* -------------------------------------------------------------------------
+   文字と色の読みやすさ（WCAG AA）
+   アクセント色 #ff9900 の上に白、白地にアクセント色はどちらも 2.1:1 しか
+   出ない。塗りの上は面に寄せた暗い文字、アクセント色の文字は濃い側の
+   アクセントにする。どちらも Modern のときだけ切り替える。
+   ------------------------------------------------------------------------- */
+
+html[data-ui-style="modern"] .notification-badge,
+html[data-ui-style="modern"] .nui-button,
+html[data-ui-style="modern"] .settings-primary-button,
+html[data-ui-style="modern"] .follow-button-not-following,
+html[data-ui-style="modern"] .emoji-panel-add,
+html[data-ui-style="modern"] .call-send-button,
+html[data-ui-style="modern"] .post-form-actions #post-submit-button,
+html[data-ui-style="modern"] .post-form-actions #update-post-button {
+    color: var(--nui-on-accent);
+}
+
+/* 現在地のタブ・項目・設定の見出しは、白地でも読める濃さのアクセント。 */
+html[data-ui-style="modern"] .settings-group-button.active,
+html[data-ui-style="modern"] .group-post-indicator,
+html[data-ui-style="modern"] .stage-live-label,
+html[data-ui-style="modern"] .call-window-icon,
+html[data-ui-style="modern"] .notification-actor-link,
+html[data-ui-style="modern"] .follow-button-following,
+html[data-ui-style="modern"] .settings-group-button.active:hover,
+html[data-ui-style="modern"] .settings-group-button.active:focus-visible {
+    color: var(--nui-accent-text);
+}
+
+/* 設定の中のフォーカスリングは、他の画面と同じ無彩色に揃える。 */
+html[data-ui-style="modern"] .nui-section-title:focus-visible,
+html[data-ui-style="modern"] #settings-form h2:focus-visible,
+html[data-ui-style="modern"] #settings-form h3:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--nui-text) 55%, transparent);
+    outline-offset: 3px;
+    border-radius: var(--nui-radius-sm);
+}
+
+/* 角丸の枠を持つ囲みでは、legend の下でも枠線が通ってしまう。見出しの
+   後ろを面の色で塗り、枠線が見出しを横切らないようにする。 */
+html[data-ui-style="modern"] #settings-form fieldset > legend {
+    background: var(--nui-surface);
+}
+html[data-ui-style="modern"] .settings-search input:focus-visible,
+html[data-ui-style="modern"] .settings-switch-row input:focus-visible + .settings-toggle-track,
+html[data-ui-style="modern"] #settings-form button:focus-visible,
+html[data-ui-style="modern"] #settings-form a:focus-visible,
+html[data-ui-style="modern"] #settings-form input:focus-visible,
+html[data-ui-style="modern"] #settings-form textarea:focus-visible,
+html[data-ui-style="modern"] #settings-form select:focus-visible,
+html[data-ui-style="modern"] .settings-group-button:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--nui-text) 60%, transparent);
+    outline-offset: 2px;
+    box-shadow: none;
+}
+
+/* -------------------------------------------------------------------------
+   通話パネルとステージ
+   通話の面はどれも不透明のまま（コンテンツ層にガラスは使わない）。
+   角丸と文字の太さだけを Modern の寸法に揃える。
+   ------------------------------------------------------------------------- */
+
+html[data-ui-style="modern"] .call-panel-header {
+    gap: 12.8px;
+    padding: 12.8px 17.6px;
+    min-height: 60.8px;
+    border-bottom: 0.8px solid var(--nui-glass-border);
+}
+
+html[data-ui-style="modern"] .call-window-icon {
+    border-radius: var(--nui-radius);
+    background: var(--light-primary-color);
+}
+
+html[data-ui-style="modern"] .call-panel-header h2 {
+    font-size: 1rem;
+    letter-spacing: -0.01em;
+}
+
+html[data-ui-style="modern"] .call-panel-body {
+    background: var(--nui-bg);
+}
+
+html[data-ui-style="modern"] .call-status {
+    background: var(--nui-surface);
+    border-bottom: 0.8px solid var(--nui-glass-border);
+    color: var(--nui-muted);
+}
+
+html[data-ui-style="modern"] .call-media-tile,
+html[data-ui-style="modern"] .call-sheet-card,
+html[data-ui-style="modern"] .call-settings-card {
+    border-radius: var(--nui-radius-lg);
+}
+
+html[data-ui-style="modern"] .call-prejoin-devices button,
+html[data-ui-style="modern"] .call-device-toggle,
+html[data-ui-style="modern"] .call-device-select select,
+html[data-ui-style="modern"] .call-prejoin-actions .nui-button,
+html[data-ui-style="modern"] .call-prejoin-actions .nui-button-secondary {
+    border-radius: var(--nui-radius);
+}
+
+html[data-ui-style="modern"] .call-prejoin-actions {
+    gap: 9.6px;
+}
+
+/* -------------------------------------------------------------------------
+   動きを減らす設定
+   画面遷移・タブの切り替え・ドックの開閉・モーダルの広がりは、どれも
+   位置や大きさを動かす。まとめて止める。
+   ------------------------------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+    html[data-ui-style="modern"] .screen.screen-enter-peer,
+    html[data-ui-style="modern"] .screen.screen-enter-peer-push,
+    html[data-ui-style="modern"] .screen.screen-enter-peer-push-v,
+    html[data-ui-style="modern"] .screen.screen-leaving,
+    html[data-ui-style="modern"] .screen.screen-leaving-v,
+    html[data-ui-style="modern"] .screen.screen-leaving-zoom,
+    html[data-ui-style="modern"] .screen.screen-enter-zoom,
+    html[data-ui-style="modern"] .screen.screen-enter-zoom-out,
+    html[data-ui-style="modern"] .screen.screen-enter-back,
+    html[data-ui-style="modern"] .tab-swipe-left,
+    html[data-ui-style="modern"] .tab-swipe-right,
+    html[data-ui-style="modern"] #settings-form.settings-detail-enter {
+        animation: none;
+        will-change: auto;
+    }
+
+    html[data-ui-style="modern"] #left-nav,
+    html[data-ui-style="modern"] .modern-tab-scroll-strip,
+    html[data-ui-style="modern"] .modal-overlay > .modern-blur-spread {
+        transition: none;
+    }
+
+    html[data-ui-style="modern"] .post-form-tools-row button,
+    html[data-ui-style="modern"] .post-account-selector,
+    html[data-ui-style="modern"] .post-attach-pill .attachment-button {
+        transition: none;
+    }
+
+    html[data-ui-style="modern"].modern-vt-root::view-transition-new(root),
+    html[data-ui-style="modern"].modern-vt-element::view-transition-new(*) {
+        animation: none;
+        clip-path: none;
     }
 }

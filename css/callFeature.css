@@ -58,7 +58,7 @@
 .stage-host-avatar { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--light-primary-color); font-weight: 700; }
 .stage-host-avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
 .stage-host-link > span:last-child { display: grid; gap: 3.2px; }
-.stage-host-link small { color: var(--secondary-text-color); font-size: .72rem; }
+.stage-host-link small { display: block; margin-top: 3.2px; color: var(--secondary-text-color); font-size: .72rem; line-height: 1.4; }
 .stage-host-link:hover { color: var(--primary-color); }
 .stage-join-row { display: flex; align-items: center; flex-wrap: wrap; gap: 9.6px; margin-top: 19.2px; }
 .stage-join-row > span { color: var(--secondary-text-color); font-size: .8rem; }
