@@ -99,3 +99,14 @@ export function subscribePresence(userId, callback) {
 export function getPresenceSnapshot(userId) {
     return snapshot(userId);
 }
+
+// アカウント切替・ログアウトで、前の利用者向けに取った表示を消す。
+// 購読は残し、次回の取得は新しい利用者の権限で行う。
+export function clearPresenceCache() {
+    cache.clear();
+    pendingIds.clear();
+    if (flushTimer) {
+        clearTimeout(flushTimer);
+        flushTimer = null;
+    }
+}

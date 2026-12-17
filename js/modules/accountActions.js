@@ -1,5 +1,5 @@
 import { t } from './i18n.js';
-import { getCurrentUser, setCurrentUser } from '../state.js';
+import { getCurrentUser, setCurrentUser, setRecommendedUsersCache, getDmUnreadCounts } from '../state.js';
 import { clearAccountLocalState, invalidateTimelinePageCache, invalidateDmCaches } from './cache.js';
 import { applyInterfaceTheme } from './theme.js';
 import { showAppAlert } from '../utils/helpers.js';
@@ -21,6 +21,16 @@ export async function handleLogout(onLogoutComplete) {
     // ログアウトの成否にかかわらず、対象アカウントの残置を消す。
     if (userId != null) await clearAccountLocalState(userId);
     setCurrentUser(null);
+    setRecommendedUsersCache(null);
+    getDmUnreadCounts().clear();
+    try {
+        const { clearPresenceCache } = await import('./presence.js');
+        clearPresenceCache();
+    } catch (_) {}
+    try {
+        const { setPushCurrentUser } = await import('./dmCrypto.js');
+        await setPushCurrentUser(null);
+    } catch (_) {}
     applyInterfaceTheme();
     invalidateTimelinePageCache();
     invalidateDmCaches();
