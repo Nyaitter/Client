@@ -1,6 +1,11 @@
 {
   "debug.title": "Salva diagnostica",
-  "debug.privacy": "I registri dall’apertura di questa pagina, le impostazioni, la schermata, la struttura e l’ambiente saranno salvati sul dispositivo. Testi, campi e immagini sono oscurati. Controlla il file prima di condividerlo.",
+  "debug.privacy": "Salva su questo dispositivo registri della sessione, impostazioni, schermata, struttura e ambiente. Non viene inviato nulla automaticamente.",
+  "debug.include_content": "Includi i contenuti visibili nella schermata",
+  "debug.masked_note": "Post, messaggi diretti e immagini vengono nascosti.",
+  "debug.unmasked_warning": "La schermata può mostrare post, messaggi diretti e immagini visibili. Sono esclusi i dati dei moduli, le credenziali e le immagini inaccessibili. Controlla l’anteprima prima di condividere.",
+  "debug.preview": "Anteprima della schermata",
+  "debug.unmasked_failed": "Impossibile creare l’immagine con i contenuti visibili. Disattiva l’opzione per salvare la versione con i contenuti nascosti.",
   "debug.save": "Salva ZIP",
   "debug.failed": "Impossibile creare il file diagnostico.",
   "debug.logs_only": "Diagnostica non disponibile. Salvare solo i registri oscurati?",

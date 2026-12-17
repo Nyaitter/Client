@@ -1,6 +1,11 @@
 {
   "debug.title": "Diagnosedatei speichern",
-  "debug.privacy": "Protokolle seit dem Öffnen dieser Seite, Einstellungen, Bildschirmfoto, Seitenstruktur und Umgebung werden auf diesem Gerät gespeichert. Texte, Eingaben und Bilder werden verdeckt. Vor dem Teilen bitte prüfen.",
+  "debug.privacy": "Protokoll dieser Sitzung, Einstellungen, Bildschirmaufnahme, Seitenstruktur und Umgebung werden auf diesem Gerät gespeichert. Nichts wird automatisch gesendet.",
+  "debug.include_content": "Sichtbare Inhalte in die Aufnahme einbeziehen",
+  "debug.masked_note": "Beiträge, Direktnachrichten und Bilder werden verdeckt.",
+  "debug.unmasked_warning": "Sichtbare Beiträge, Direktnachrichten und Bilder können enthalten sein. Formulareingaben, Zugangsdaten und nicht lesbare Bilder bleiben ausgeschlossen. Vor der Weitergabe die Vorschau prüfen.",
+  "debug.preview": "Vorschau der Bildschirmaufnahme",
+  "debug.unmasked_failed": "Sichtbare Inhalte konnten nicht als Bild erstellt werden. Schalte die Option aus, um eine verdeckte Version zu speichern.",
   "debug.save": "ZIP speichern",
   "debug.failed": "Die Diagnosedatei konnte nicht erstellt werden.",
   "debug.logs_only": "Diagnose nicht verfügbar. Nur die bereinigten Protokolle speichern?",

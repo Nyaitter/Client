@@ -1,6 +1,11 @@
 {
   "debug.title": "Enregistrer le diagnostic",
-  "debug.privacy": "Les journaux depuis l’ouverture de cette page, les réglages, la capture, la structure et l’environnement seront enregistrés sur cet appareil. Textes, saisies et images sont masqués. Vérifiez le fichier avant de le partager.",
+  "debug.privacy": "Enregistre sur cet appareil les journaux de cette session, les réglages, la capture, la structure et l’environnement. Aucun envoi automatique.",
+  "debug.include_content": "Inclure le contenu visible dans la capture",
+  "debug.masked_note": "Les publications, les messages privés et les images sont masqués.",
+  "debug.unmasked_warning": "Les publications, messages privés et images visibles peuvent apparaître. Les valeurs de formulaires, les identifiants et les images inaccessibles sont exclus. Vérifiez l’aperçu avant le partage.",
+  "debug.preview": "Aperçu de la capture",
+  "debug.unmasked_failed": "Impossible de créer une image du contenu visible. Désactivez cette option pour enregistrer une version masquée.",
   "debug.save": "Enregistrer le ZIP",
   "debug.failed": "Impossible de créer le fichier de diagnostic.",
   "debug.logs_only": "Diagnostic indisponible. Enregistrer uniquement les journaux expurgés ?",

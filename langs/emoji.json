@@ -1,6 +1,11 @@
 {
   "debug.title": "Save diagnostics",
-  "debug.privacy": "Save logs since this page opened, preferences, a screen capture, page structure and environment to this device. Text, inputs and images are masked. Review before sharing.",
+  "debug.privacy": "📋 ⚙️ 📸 🌐 → 📱 · 📤❌",
+  "debug.include_content": "📸 + 💬 🖼️",
+  "debug.masked_note": "💬 🔒 🖼️ 🙈",
+  "debug.unmasked_warning": "⚠️ 💬 🔒 🖼️ 👀 · 🔑🚫 · 👀 ➜ 📤",
+  "debug.preview": "📸 👀",
+  "debug.unmasked_failed": "📸 ❌ · 🔘🙈 ✅",
   "debug.save": "Save ZIP",
   "debug.failed": "Could not create the diagnostic file.",
   "debug.logs_only": "Diagnostics failed to load. Save just the redacted logs to this device?",

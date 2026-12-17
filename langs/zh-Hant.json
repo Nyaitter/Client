@@ -1,6 +1,11 @@
 {
   "debug.title": "儲存診斷檔案",
-  "debug.privacy": "將本頁開啟以來的記錄、設定、螢幕截圖、頁面結構和執行環境儲存到此裝置。內文、輸入內容和圖片會被遮蔽。請在分享前檢查內容。",
+  "debug.privacy": "將本頁工作階段的記錄、設定、截圖、頁面結構和環境儲存到此裝置。不會自動傳送。",
+  "debug.include_content": "在截圖中包含可見內容",
+  "debug.masked_note": "貼文、私訊和圖片將被遮蓋。",
+  "debug.unmasked_warning": "截圖可能包含可見的貼文、私訊和圖片。不包括表單值、憑證和無法存取的圖片。分享前請查看預覽。",
+  "debug.preview": "截圖預覽",
+  "debug.unmasked_failed": "無法將可見內容轉成圖片。關閉此選項可儲存遮蓋版。",
   "debug.save": "儲存 ZIP",
   "debug.failed": "無法建立診斷檔案。",
   "debug.logs_only": "無法載入診斷功能。是否僅儲存已遮蔽的記錄？",

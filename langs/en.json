@@ -1,6 +1,11 @@
 {
   "debug.title": "Save diagnostics",
-  "debug.privacy": "Save logs since this page opened, preferences, a screen capture, page structure and environment to this device. Text, inputs and images are masked. Review before sharing.",
+  "debug.privacy": "Save this page session’s logs, preferences, screen capture, structure, and environment on this device. Nothing is sent automatically.",
+  "debug.include_content": "Include visible content in the screenshot",
+  "debug.masked_note": "Posts, DMs, and images are masked.",
+  "debug.unmasked_warning": "Visible posts, DMs, and images may appear. Form values, credentials, and inaccessible images are excluded. Review the preview before sharing.",
+  "debug.preview": "Screenshot preview",
+  "debug.unmasked_failed": "Could not render visible content as an image. Turn off this option to save with masking.",
   "debug.save": "Save ZIP",
   "debug.failed": "Could not create the diagnostic file.",
   "debug.logs_only": "Diagnostics failed to load. Save just the redacted logs to this device?",

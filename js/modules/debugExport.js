@@ -115,21 +115,51 @@ function entry(name, value) {
     return { name: name + '.json', data: JSON.stringify(value, null, 2) };
 }
 
-async function bundle(time, snapshot) {
-    const report = diagnostics(time);
-    const files = [entry('console', snapshot), entry('settings', settingsSnapshot())];
-    try {
-        const screen = captureViewport();
-        files.push(entry('dom', screen.dom));
-        const png = await toPng(screen).catch(() => null);
-        report.capture = 'masked XHTML / SVG foreignObject';
-        report.screenshot = png ? 'screenshot.png' : 'screenshot.svg';
-        files.push({ name: report.screenshot, data: png || screen.svg });
-    } catch {
-        report.screenshot = null;
+async function bundle(report, fixedFiles, screen, includeContent) {
+    const screenshot = { mask: includeContent ? 'visible-content' : 'masked' };
+    const files = [...fixedFiles];
+    let preview = null;
+    if (screen) {
+        const frame = screen.render(includeContent);
+        const png = await toPng(frame).catch(() => null);
+        // SVG には覆われた文字も残る。画面内容を含む選択では PNG 以外を保存しない。
+        if (includeContent && !png) throw new Error('PNG required for visible-content capture');
+        screenshot.file = png ? 'screenshot.png' : 'screenshot.svg';
+        screenshot.format = 'XHTML / SVG foreignObject';
+        files.push({ name: screenshot.file, data: png || frame.svg });
+        preview = png || new Blob([frame.svg], { type: 'image/svg+xml' });
+    } else if (includeContent) {
+        throw new Error('Viewport capture unavailable');
     }
-    files.push(entry('diagnostics', report));
-    return { blob: await createZipBlob(files), names: files.map(file => file.name) };
+    files.push(entry('diagnostics', {
+        ...report,
+        screenshot: screenshot.file || null, screenshotMask: screenshot.mask, capture: screenshot.format,
+        redactions: {
+            logs: ['untrusted log arguments'], settings: ['free text', 'account identifiers'],
+            dom: ['text', 'attributes', 'account identifiers'],
+            screenshot: includeContent ? ['form values', 'credential surfaces', 'unreadable media'] :
+                ['untrusted text', 'untrusted media', 'form values', 'credential surfaces'],
+        },
+    }));
+    return { blob: await createZipBlob(files), names: files.map(file => file.name), preview };
+}
+
+// WebKit の一部は Blob URL の画像を読み込めない。プレビューは同じローカル画像を
+// data URL として表示し、PNG を確認できない時は非マスク ZIP へのリンクを作らない。
+async function previewSource(blob) {
+    const url = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(blob);
+    });
+    const probe = new Image();
+    await new Promise((resolve, reject) => {
+        probe.onload = resolve;
+        probe.onerror = reject;
+        probe.src = url;
+    });
+    return url;
 }
 
 function element(tag, text) {
@@ -138,57 +168,122 @@ function element(tag, text) {
     return node;
 }
 
-async function openExport(snapshot) {
+function openExport(snapshot) {
     if (document.getElementById('debug-export')) return;
-    // フォーカス移動でキーボードやメニューが閉じる前の状態を採取する。
+    // フォーカス移動でキーボードやメニューが閉じる前の位置と構造を固定する。
     const time = new Date();
-    const result = bundle(time, snapshot);
+    const report = diagnostics(time);
+    const fixedFiles = [entry('console', snapshot), entry('settings', settingsSnapshot())];
+    let screen;
+    try {
+        screen = captureViewport();
+        fixedFiles.push(entry('dom', screen.dom));
+    } catch { /* ログと設定は、画面の取得に失敗しても保存できる。 */ }
+
     const dialog = document.createElement('dialog');
     dialog.id = 'debug-export';
     dialog.setAttribute('aria-labelledby', 'debug-export-title');
     const heading = element('h2', t('debug.title'));
     heading.id = 'debug-export-title';
+    const info = element('p', t('debug.privacy'));
+    const toggle = document.createElement('input');
+    toggle.type = 'checkbox';
+    toggle.disabled = !screen;
+    toggle.setAttribute('aria-describedby', 'debug-export-mode');
+    const option = document.createElement('label');
+    option.append(toggle, document.createTextNode(t('debug.include_content')));
+    const mode = element('p', t('debug.masked_note'));
+    mode.id = 'debug-export-mode';
+    mode.setAttribute('aria-live', 'polite');
+    const preview = document.createElement('details');
+    preview.hidden = true;
+    const image = document.createElement('img');
+    image.alt = t('debug.preview');
+    preview.append(element('summary', t('debug.preview')), image);
     const status = element('p', t('common.loading'));
     status.setAttribute('role', 'status');
     const cancel = element('button', t('common.cancel'));
     cancel.type = 'button';
     cancel.autofocus = true;
     cancel.addEventListener('click', () => dialog.close());
+    const save = element('a', t('debug.save'));
+    save.hidden = true;
+    save.download = 'Nyaitter_Debug_' + time.toISOString().replace(/:/g, '-') + '.zip';
     const actions = document.createElement('div');
-    actions.append(cancel);
-    dialog.append(heading, element('p', t('debug.privacy')), status, actions);
+    actions.append(cancel, save);
+    dialog.append(heading, info, option, mode, preview, status, actions);
     dialog.addEventListener('click', event => event.stopPropagation());
-    let url, saved = false;
+    let url, revision = 0, saved = false;
+
+    function clearResult() {
+        save.hidden = true;
+        save.removeAttribute('href');
+        preview.hidden = true;
+        image.removeAttribute('src');
+        if (url) URL.revokeObjectURL(url);
+        url = null;
+    }
+
+    save.addEventListener('click', event => {
+        if (!url || !save.hasAttribute('href')) { event.preventDefault(); return; }
+        saved = true;
+        setTimeout(() => dialog.close(), 0);
+    });
     dialog.addEventListener('close', () => {
+        ++revision;
+        if (saved && url) {
+            const used = url;
+            setTimeout(() => URL.revokeObjectURL(used), 30000);
+            url = null;
+        }
+        clearResult();
         dialog.remove();
-        if (url) setTimeout(() => URL.revokeObjectURL(url), saved ? 30000 : 0);
+        screen?.release();
+        screen = null;
     }, { once: true });
+
+    async function update() {
+        const ticket = ++revision;
+        const includeContent = toggle.checked;
+        clearResult();
+        mode.textContent = t(includeContent ? 'debug.unmasked_warning' : 'debug.masked_note');
+        mode.classList.toggle('debug-export-warning', includeContent);
+        // 明示的に非マスクへ切り替えた時はプレビューを開いて差を見られるようにする。
+        preview.open = includeContent;
+        status.textContent = t('common.loading');
+        try {
+            const { blob, names, preview: picture } = await bundle(report, fixedFiles, screen, includeContent);
+            if (!dialog.open || revision !== ticket) return;
+            const src = picture ? await previewSource(picture).catch(() => null) : null;
+            if (!dialog.open || revision !== ticket) return;
+            if (includeContent && !src) throw new Error('Preview unavailable');
+            if (src) {
+                image.src = src;
+                preview.hidden = false;
+            }
+            status.textContent = names.join(' · ');
+            url = URL.createObjectURL(blob);
+            save.href = url;
+            save.hidden = false;
+        } catch {
+            if (dialog.open && revision === ticket) {
+                status.textContent = t(includeContent ? 'debug.unmasked_failed' : 'debug.failed');
+            }
+        }
+    }
+    toggle.addEventListener('change', () => void update());
     document.body.append(dialog);
     dialog.showModal();
-    try {
-        const { blob, names } = await result;
-        if (!dialog.open) return;
-        status.textContent = names.join(' · ');
-        const save = element('a', t('debug.save'));
-        url = URL.createObjectURL(blob);
-        save.href = url;
-        save.download = 'Nyaitter_Debug_' + time.toISOString().replace(/:/g, '-') + '.zip';
-        save.addEventListener('click', () => {
-            saved = true;
-            setTimeout(() => dialog.close(), 0);
-        }, { once: true });
-        actions.append(save);
-    } catch {
-        status.textContent = t('debug.failed');
-    }
+    void update();
 }
 
 export function setupDebugExport() {
     window.addEventListener('nyaitter:debug-export', event => {
         event.preventDefault();
-        void openExport(window.NyaitterDebugSession?.() ?? { unavailable: true }).catch(() => {
+        try { openExport(window.NyaitterDebugSession?.() ?? { unavailable: true }); }
+        catch {
             document.getElementById('debug-export')?.remove();
             window.alert(t('debug.failed'));
-        });
+        }
     });
 }

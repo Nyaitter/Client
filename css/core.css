@@ -679,7 +679,52 @@ textarea.markdown-content-editor::placeholder {
     font: 0.82rem/1.6 monospace;
 }
 
+#debug-export > label {
+    display: flex;
+    gap: 0.55em;
+    align-items: center;
+    width: fit-content;
+    min-height: 44px;
+    cursor: pointer;
+    font-weight: 600;
+}
+
+#debug-export > label input {
+    flex: none;
+    margin: 0;
+    inline-size: 1.15rem;
+    block-size: 1.15rem;
+}
+
+#debug-export .debug-export-warning {
+    border-inline-start: 3px solid currentColor;
+    padding-inline-start: 0.7rem;
+    font-weight: 600;
+}
+
+#debug-export details {
+    padding: 0.6rem;
+    border: 1px solid var(--border-color);
+    border-radius: 0.75rem;
+    max-height: min(31dvh, 17rem);
+    overflow: auto;
+}
+
+#debug-export summary {
+    cursor: pointer;
+}
+
+#debug-export details img {
+    display: block;
+    inline-size: 100%;
+    height: auto;
+    margin-block-start: 0.5rem;
+}
+
 #debug-export > div {
+    position: sticky;
+    bottom: 0;
+    background: var(--main-bg-color);
     display: flex;
     flex-wrap: wrap;
     justify-content: flex-end;
@@ -700,6 +745,10 @@ textarea.markdown-content-editor::placeholder {
     font-weight: 600;
     cursor: pointer;
     text-decoration: none;
+}
+
+#debug-export [hidden] {
+    display: none;
 }
 
 #debug-export a {

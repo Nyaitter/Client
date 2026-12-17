@@ -1,6 +1,11 @@
 {
   "debug.title": "Guardar diagnóstico",
-  "debug.privacy": "Se guardarán en este dispositivo los registros desde que se abrió esta página, los ajustes, una captura, la estructura y el entorno. Se ocultan textos, entradas e imágenes. Revísalo antes de compartirlo.",
+  "debug.privacy": "Guarda en este dispositivo los registros de esta sesión, los ajustes, la captura, la estructura y el entorno. No se envía nada automáticamente.",
+  "debug.include_content": "Incluir el contenido visible en la captura",
+  "debug.masked_note": "Las publicaciones, los mensajes directos y las imágenes se ocultan.",
+  "debug.unmasked_warning": "Pueden aparecer publicaciones, mensajes directos e imágenes visibles. Se excluyen los valores de formularios, las credenciales y las imágenes inaccesibles. Revisa la vista previa antes de compartir.",
+  "debug.preview": "Vista previa de la captura",
+  "debug.unmasked_failed": "No se pudo crear la imagen con el contenido visible. Desactiva esta opción para guardarla con el contenido oculto.",
   "debug.save": "Guardar ZIP",
   "debug.failed": "No se pudo crear el archivo de diagnóstico.",
   "debug.logs_only": "No se pudo cargar el diagnóstico. ¿Guardar solo los registros con datos ocultos?",

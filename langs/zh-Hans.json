@@ -1,6 +1,11 @@
 {
   "debug.title": "保存诊断文件",
-  "debug.privacy": "将本页打开以来的日志、设置、屏幕截图、页面结构和运行环境保存到此设备。正文、输入内容和图像将被遮盖。请在分享前检查内容。",
+  "debug.privacy": "将本页会话的日志、设置、截图、页面结构和环境保存到此设备。不会自动发送。",
+  "debug.include_content": "在截图中包含可见内容",
+  "debug.masked_note": "帖子、私信和图片将被遮盖。",
+  "debug.unmasked_warning": "截图可能包含可见的帖子、私信和图片。不包括表单值、凭据和无法访问的图片。分享前请查看预览。",
+  "debug.preview": "截图预览",
+  "debug.unmasked_failed": "无法将可见内容渲染为图片。关闭此选项可保存遮盖版。",
   "debug.save": "保存 ZIP",
   "debug.failed": "无法创建诊断文件。",
   "debug.logs_only": "无法加载诊断功能。是否仅保存已脱敏的日志？",
