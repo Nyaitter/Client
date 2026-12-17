@@ -1,4 +1,5 @@
 import { DOM } from '../dom.js';
+import { withRequestTimeout } from '../utils/requestTimeout.js';
 import { t } from './i18n.js';
 import {
     getCurrentUser,
@@ -186,9 +187,9 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
             container._submitSignature = submitSignature;
         }
         createAttempted = true;
-        const newPost = await globalThis.NyaitterClientInstance.posts.create(createParams, {
-            signal: AbortSignal.timeout(POST_CREATE_TIMEOUT_MS),
-        });
+        const newPost = await withRequestTimeout(POST_CREATE_TIMEOUT_MS, (signal) =>
+            globalThis.NyaitterClientInstance.posts.create(createParams, { signal }),
+        );
 
         const wasScheduled = Boolean(container._scheduledAt);
         const replyTargetId = getReplyingTo()?.id || null;
@@ -279,13 +280,15 @@ export async function handleSimpleRepost(postId, onComplete = null) {
     const beforeRepostCount = Number(cachedBefore?.repost_count ?? cachedBefore?.reposts);
     showLoading(true);
     try {
-        await globalThis.NyaitterClientInstance.posts.create({
-            content: null,
-            replyToId: null,
-            quoteId: postId,
-            attachments: [],
-            mask: false,
-        }, { signal: AbortSignal.timeout(POST_CREATE_TIMEOUT_MS) });
+        await withRequestTimeout(POST_CREATE_TIMEOUT_MS, (signal) =>
+            globalThis.NyaitterClientInstance.posts.create({
+                content: null,
+                replyToId: null,
+                quoteId: postId,
+                attachments: [],
+                mask: false,
+            }, { signal }),
+        );
 
         updateCachedPost(postId, (p) => {
             const current = Number(p.repost_count ?? p.reposts) || 0;

@@ -194,14 +194,12 @@ export function saveLastTimelineTab(tab) {
 }
 
 let renderedTimelineKey = null;
-let timelineLoadVersion = 0;
 
 export async function switchTimelineTab(
     tab,
     { forceRefresh = false, resetScroll = false, returningToTimeline = false } = {},
 ) {
     if (tab === 'following' && !getCurrentUser()) return;
-    const version = ++timelineLoadVersion;
     const signal = getActiveScreenContext()?.signal;
     const previousTab = getCurrentTimelineTab();
     const previousRouteKey = getScrollRouteKey('#', previousTab);
@@ -251,15 +249,16 @@ export async function switchTimelineTab(
         renderedTimelineKey = null;
         DOM.timeline.replaceChildren();
     }
+    let loader;
     if (groupId) {
-        await loadPostsWithPagination(DOM.timeline, 'group_posts', {
+        loader = await loadPostsWithPagination(DOM.timeline, 'group_posts', {
             groupId,
             mode: groupMode,
             pageCache,
             signal,
         });
     } else {
-        await loadPostsWithPagination(DOM.timeline, 'timeline', {
+        loader = await loadPostsWithPagination(DOM.timeline, 'timeline', {
             tab,
             followingMode,
             pageCache,
@@ -267,7 +266,7 @@ export async function switchTimelineTab(
         });
     }
 
-    if (version !== timelineLoadVersion || signal?.aborted) return;
+    if (!loader?.isActive()) return;
     renderedTimelineKey = renderKey;
     if (!resetScroll) {
         restoreScrollPosition(targetRouteKey);

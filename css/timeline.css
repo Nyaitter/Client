@@ -1256,10 +1256,15 @@
 }
 
 .load-more-trigger {
-    height: 100px;
+    min-height: 100px;
     text-align: center;
     padding: 2rem;
     color: var(--secondary-text-color);
+}
+
+.load-more-trigger > button {
+    display: block;
+    margin: 0.75rem auto 0;
 }
 
 .link {
