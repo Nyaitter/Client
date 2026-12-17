@@ -1053,14 +1053,14 @@ export async function renderPost(post, author, options = {}) {
                         targetEl.appendChild(inner);
                     }
 
-                    const isNested = Boolean(postEl.closest('.nested-repost-container'));
-                    const heightLimit = isNested ? 180 : 240;
+                    // CSS が実際に切り取る高さを使い、テーマや入れ子で上限がずれないようにする。
+                    const heightLimit = Number.parseFloat(getComputedStyle(targetEl).maxHeight);
                     // 画像の読み込みなどで測り直すときは、前回の縮小を戻してから測る。
                     inner.style.width = '';
                     inner.style.transform = '';
                     targetEl.style.height = '';
                     const naturalHeight = inner.scrollHeight || 0;
-                    if (naturalHeight <= heightLimit) return;
+                    if (!Number.isFinite(heightLimit) || heightLimit <= 0 || naturalHeight <= heightLimit) return;
 
                     let scale = heightLimit / naturalHeight;
                     let laidOutHeight = naturalHeight;
