@@ -111,6 +111,13 @@ export function getCachedHubEmojiSets() {
     return emojiSetsCache || [];
 }
 
+export function clearCachedHubEmojiSets() {
+    emojiSetsCache = null;
+    imageByToken.clear();
+    requestedEmojiSetIds.clear();
+    pendingEmojiSetIds.clear();
+}
+
 function trimEmojiSetsCache() {
     if (emojiSetsCache && emojiSetsCache.length > MAX_EMOJI_SETS_CACHE) {
         emojiSetsCache.splice(0, emojiSetsCache.length - MAX_EMOJI_SETS_CACHE);

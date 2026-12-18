@@ -2417,6 +2417,7 @@ function setupLoginModalNow() {
       } catch (error) {
         showLoading(false);
         clearOAuthCallbackQuery();
+        window.location.hash = '#';
         clearLinkIntent();
         await openLoginModal();
         showError(error.message || lt('login.link_process_failed'));
@@ -2445,6 +2446,7 @@ function setupLoginModalNow() {
     } catch (error) {
       showLoading(false);
       clearOAuthCallbackQuery();
+      window.location.hash = '#';
       await openLoginModal();
       showError(error.message || lt('login.process_failed'));
       return true;

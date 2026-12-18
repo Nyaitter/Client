@@ -25,15 +25,28 @@ export async function loadHubTheme(themeId) {
 }
 
 const HUB_LIST_PAGE_SIZE = 100;
+const HUB_LIST_MAX_PAGES = 50;
+const HUB_LIST_MAX_ITEMS = 5000;
 
 export async function fetchAllHubList(fetchPage, params, key) {
     const items = [];
     let offset = 0;
-    for (;;) {
+    let previousPageIds = null;
+    for (let pageCount = 0; pageCount < HUB_LIST_MAX_PAGES; pageCount += 1) {
         const data = await fetchPage({ ...params, limit: HUB_LIST_PAGE_SIZE, offset });
         const page = Array.isArray(data?.[key]) ? data[key] : [];
+        if (page.length === 0) break;
+        const pageIds = page.map((entry) => entry?.id);
+        if (
+            pageIds.every((id) => id != null)
+            && previousPageIds
+            && pageIds.length === previousPageIds.length
+            && pageIds.every((id, index) => id === previousPageIds[index])
+        ) break;
+        previousPageIds = pageIds;
         items.push(...page);
-        if (!data?.has_more || page.length === 0) break;
+        if (!data?.has_more) break;
+        if (items.length >= HUB_LIST_MAX_ITEMS) break;
         offset += page.length;
     }
     return items;
@@ -86,6 +99,10 @@ export async function loadPocketedHubEmojiSets({ query = '' } = {}) {
 
 export function getCachedHubThemes() {
     return themesCache || [];
+}
+
+export function clearHubThemesCache() {
+    themesCache = null;
 }
 
 function trimThemesCache() {
@@ -188,7 +205,7 @@ export function pushRecentEmojiValue(value) {
 }
 
 // Pocket はアカウントに保存し、どの端末でも同じ内容が見える。
-// 旧 localStorage の分は初回読み込みでアカウント側へ移す。
+// 利用者スコープのない共有キーは読まず、残っていれば消す。
 const LEGACY_PICKER_SETS_KEY = 'nyaitter_picker_sets';
 
 let pocketUserId = null;
@@ -196,20 +213,7 @@ let pocketSetIds = null;
 let pocketLoadPromise = null;
 let pocketSaveChain = Promise.resolve();
 let pocketVersion = 0;
-let pocketLegacyIds = [];
-let pocketLegacyFlushQueued = false;
 const pocketPendingOps = [];
-
-function readLegacyPickerSetIds() {
-    try {
-        const parsed = JSON.parse(localStorage.getItem(LEGACY_PICKER_SETS_KEY) || '[]');
-        return Array.isArray(parsed)
-            ? [...new Set(parsed.filter((value) => typeof value === 'string' && HUB_SET_ID_PATTERN.test(value)))]
-            : [];
-    } catch (_) {
-        return [];
-    }
-}
 
 function clearLegacyPickerSetIds() {
     try {
@@ -222,8 +226,6 @@ function resetPocketState(userId) {
     pocketSetIds = null;
     pocketLoadPromise = null;
     pocketVersion += 1;
-    pocketLegacyIds = [];
-    pocketLegacyFlushQueued = false;
     pocketPendingOps.length = 0;
 }
 
@@ -245,25 +247,11 @@ async function postPocketSetIds(setIds) {
     return Array.isArray(data?.set_ids) ? data.set_ids : null;
 }
 
-// 移行が済んでいない旧 localStorage の分を先に送る。
-async function flushLegacyPocket(userId) {
-    if (pocketLegacyIds.length === 0) return;
-    const legacyIds = pocketLegacyIds;
-    for (let offset = 0; offset < legacyIds.length; offset += 1000) {
-        await postPocketSetIds(legacyIds.slice(offset, offset + 1000));
-    }
-    if (pocketUserId === userId && pocketLegacyIds === legacyIds) {
-        pocketLegacyIds = [];
-        clearLegacyPickerSetIds();
-    }
-}
-
 function queuePocketSave(userId, send, rollback, { silent = false } = {}) {
     const version = pocketVersion;
     pocketSaveChain = pocketSaveChain.then(async () => {
         if (getCurrentUser()?.id !== userId || pocketUserId !== userId) return;
         try {
-            await flushLegacyPocket(userId);
             const savedIds = await send();
             // 後続の操作が入っていたら、その保存結果で合わせる。
             if (savedIds && pocketUserId === userId && pocketVersion === version) {
@@ -281,18 +269,10 @@ function queuePocketSave(userId, send, rollback, { silent = false } = {}) {
     return pocketSaveChain;
 }
 
-function queueLegacyPocketFlush(userId) {
-    if (pocketLegacyFlushQueued) return;
-    pocketLegacyFlushQueued = true;
-    queuePocketSave(userId, async () => null, () => {}, { silent: true })
-        .finally(() => { pocketLegacyFlushQueued = false; });
-}
-
 export function loadPickerSets() {
     const userId = syncPocketSession();
     if (userId == null) return Promise.resolve([]);
     if (pocketSetIds) {
-        if (pocketLegacyIds.length > 0) queueLegacyPocketFlush(userId);
         return Promise.resolve(pocketSetIds);
     }
     if (pocketLoadPromise) return pocketLoadPromise;
@@ -303,15 +283,13 @@ export function loadPickerSets() {
             const serverIds = Array.isArray(data?.set_ids)
                 ? data.set_ids.filter((value) => typeof value === 'string')
                 : [];
-            pocketLegacyIds = readLegacyPickerSetIds().filter((id) => !serverIds.includes(id));
-            pocketSetIds = [...serverIds, ...pocketLegacyIds];
-            if (pocketLegacyIds.length === 0) clearLegacyPickerSetIds();
+            pocketSetIds = serverIds;
+            clearLegacyPickerSetIds();
             const ops = pocketPendingOps.splice(0);
             for (const op of ops) {
                 if (op.type === 'add') applyAddPickerSet(userId, op.setId);
                 else applyRemovePickerSet(userId, op.setId);
             }
-            if (pocketLegacyIds.length > 0 && ops.length === 0) queueLegacyPocketFlush(userId);
             notifyPocketChanged();
             return pocketSetIds;
         } catch (_) {

@@ -78,6 +78,11 @@ let hubMyMode = 'my';
 let hubQuery = '';
 const hubViewCache = new Map();
 const HUB_VIEW_CACHE_LIMIT = 20;
+
+export function clearHubViewCache() {
+    hubViewCache.clear();
+}
+
 let hubViewLoading = false;
 let hubFetchSeq = 0;
 let hubDetail = null;
@@ -251,9 +256,9 @@ function themeCardHtml(theme) {
 }
 
 function hubViewKey() {
-    let key = `${hubTab}|${hubSort}|${hubQuery}`;
+    let key = `${hubTab}|${hubSort}|${hubQuery}|${getCurrentUser()?.id ?? ''}`;
     if (hubSort === 'my') {
-        key += `|${hubMyMode}|${getCurrentUser()?.id ?? ''}`;
+        key += `|${hubMyMode}`;
         if (hubMyMode === 'pocketed') key += `|${getPickerSetIds().join(',')}`;
     }
     return key;

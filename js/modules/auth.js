@@ -1,7 +1,7 @@
 import { t } from './i18n.js';
 import { DOM } from '../dom.js';
 import { getCurrentUser, setCurrentUser, setRecommendedUsersCache, getDmUnreadCounts } from '../state.js';
-import { cacheUser, clearAccountLocalState, clearAccountPageCaches, invalidateTimelinePageCache, invalidateDmCaches } from './cache.js';
+import { cacheUser, clearAccountLocalState, clearAccountPageCaches, clearAccountViewerCaches, invalidateTimelinePageCache, invalidateDmCaches } from './cache.js';
 import { applyInterfaceTheme } from './theme.js';
 import { router } from '../router.js';
 import { subscribeToChanges, unsubscribeFromChanges } from './realtimeClient.js';
@@ -212,6 +212,7 @@ export async function checkSession({
             } catch (_) {}
             // 前の利用者のページキャッシュは消し、下書きは残す。
             clearAccountPageCaches(previousUser.id);
+            await clearAccountViewerCaches();
             setRecommendedUsersCache(null);
             getDmUnreadCounts().clear();
             try {

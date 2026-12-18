@@ -671,11 +671,34 @@ export function clearAccountPageCaches(userId) {
     persistPageCaches();
 }
 
+// アカウント切替・ログアウトで、閲覧者依存の画面キャッシュを消す。
+// 対象は画面側のモジュールのため動的 import で読む。未読込なら消すものがない。
+export async function clearAccountViewerCaches() {
+    clearRealtimeTimelineUpdate();
+    try {
+        const { clearDecryptedDmPreviews } = await import('../screens/dmScreen.js');
+        clearDecryptedDmPreviews();
+    } catch (_) {}
+    try {
+        const { clearHubViewCache } = await import('../screens/hubScreen.js');
+        clearHubViewCache();
+    } catch (_) {}
+    try {
+        const { clearCachedHubEmojiSets } = await import('./hubEmoji.js');
+        clearCachedHubEmojiSets();
+    } catch (_) {}
+    try {
+        const { clearHubThemesCache } = await import('./hub.js');
+        clearHubThemesCache();
+    } catch (_) {}
+}
+
 // ログアウト・アカウント削除・セッション失効で、対象アカウントの残置を消す。
 export async function clearAccountLocalState(userId) {
     const id = Number(userId);
     if (!Number.isInteger(id) || id < 0) return;
     deleteAccountPageCaches(id);
+    await clearAccountViewerCaches();
     try {
         for (const keyPrefix of COMPOSER_DRAFT_KEY_PREFIXES) {
             localStorage.removeItem(`${keyPrefix}${id}`);
