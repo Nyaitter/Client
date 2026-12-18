@@ -199,6 +199,7 @@ export function setupGlobalEventListeners() {
             if (target instanceof HTMLImageElement) {
                 const isUserAvatar =
                     target.classList.contains('user-icon') ||
+                    target.classList.contains('notification-avatar') ||
                     target.classList.contains('user-icon-large') ||
                     target.classList.contains('dm-list-item-avatar') ||
                     target.classList.contains('dm-message-icon') ||
