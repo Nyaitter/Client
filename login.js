@@ -11,12 +11,19 @@ function setupLoginModal() {
   if (!loginModalSetupPromise) {
     loginModalSetupPromise = (async () => {
       let getCurrentUser;
+      let createProviderIcon;
       try {
         const shell = await import('./js/appShell.js');
         ({ getCurrentUser } = await import('./js/state.js'));
         await shell.ensureLoginShell();
       } catch (_) {}
-      setupLoginModalNow(getCurrentUser);
+      if (document.documentElement.dataset.guestAccess !== 'ready') {
+        try {
+          await import('./js/iconsExtra.js');
+          ({ createIconElement: createProviderIcon } = await import('./js/icons.js'));
+        } catch (_) {}
+      }
+      setupLoginModalNow(getCurrentUser, createProviderIcon);
       if (!openLoginModalImpl) loginModalSetupPromise = null;
       return Boolean(openLoginModalImpl);
     })();
@@ -38,7 +45,7 @@ window.openNyaitterLoginModal = async (options) => {
   return openLoginModalImpl(options);
 };
 
-function setupLoginModalNow(getCurrentUser) {
+function setupLoginModalNow(getCurrentUser, createProviderIcon) {
   const { apiUrl } = globalThis.NyaitterClientConfig || {};
   if (!apiUrl) return;
   const AUTH_API = apiUrl('/server/auth');
@@ -1106,6 +1113,12 @@ function setupLoginModalNow(getCurrentUser) {
     selectProvider(linkProvider);
   }
 
+  const providerIcons = new Map([
+    ['scratch', 'code'], ['passkey', 'key'], ['github', 'external_link'],
+    ['atten', 'mention'], ['device', 'client'], ['email', 'dm'],
+    ['nyaitter', 'hub'], ['whatsapp', 'reply'], ['telegram', 'send'],
+  ]);
+
   async function renderProviderButtons(advertised) {
     loginProviderButtons.replaceChildren();
     let providers = advertised;
@@ -1122,7 +1135,6 @@ function setupLoginModalNow(getCurrentUser) {
     }
 
     providerListCache = providers;
-
     providers.forEach((provider) => {
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -1131,6 +1143,13 @@ function setupLoginModalNow(getCurrentUser) {
       const labelSpan = document.createElement('span');
       labelSpan.textContent = lt('login.provider_button', { name: provider.displayName || provider.name });
 
+      if (createProviderIcon && loginModal.hasAttribute('data-guest-landing')) {
+        const icon = document.createElement('span');
+        icon.className = 'login-provider-icon';
+        icon.setAttribute('aria-hidden', 'true');
+        icon.append(createProviderIcon(providerIcons.get(String(provider.name).toLowerCase()) || 'profile_outline'));
+        btn.append(icon);
+      }
       btn.appendChild(labelSpan);
       btn.addEventListener('click', () => selectProvider(provider));
       loginProviderButtons.appendChild(btn);

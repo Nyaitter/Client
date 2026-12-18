@@ -2184,6 +2184,7 @@ html[data-guest-access="blocked"][data-login-prompt="username"] #app-dialog-moda
     justify-self: end;
     border-radius: 1rem;
     background: #fff var(--guest-illustration, url("../icons/auth/guest-home.png")) center/contain no-repeat;
+    background-color: color-mix(in srgb, var(--primary-color) 13%, white);
     pointer-events: none;
 }
 #login-modal:has(:is(#auth-email-panel, #auth-whatsapp-panel, #auth-atten-panel):not(.hidden) [id$="-step3"]:not(.hidden)),
@@ -2191,24 +2192,67 @@ html[data-guest-access="blocked"][data-login-prompt="username"] #app-dialog-moda
 #app-dialog-modal { --guest-illustration: url("../icons/auth/username.png"); }
 #login-modal:has(#login-signup-retry-panel:not(.hidden)) { --guest-illustration: url("../icons/auth/invite.png"); }
 
+/* One presentation for the restricted auth flow; only the image source changes by step. */
+html[data-guest-access="blocked"] #login-modal[data-guest-landing]:has(#auth-provider-select:not(.hidden)) #login-title {
+    font-size: clamp(1.65rem, 5.5vw, 2.45rem);
+    font-weight: 800;
+    letter-spacing: -.035em;
+}
+html[data-guest-access="blocked"] [data-guest-landing] .login-provider-list {
+    gap: 0;
+    border-block: 1px solid var(--border-color);
+}
+html[data-guest-access="blocked"] [data-guest-landing] .login-provider-btn {
+    justify-content: flex-start;
+    gap: .85rem;
+    border: 0;
+    border-radius: 0;
+    padding: .55rem .75rem;
+    background-color: transparent;
+    text-align: start;
+}
+html[data-guest-access="blocked"] [data-guest-landing] .login-provider-btn + .login-provider-btn {
+    border-block-start: 1px solid var(--border-color);
+}
+html[data-guest-access="blocked"] [data-guest-landing] .login-provider-btn:hover {
+    background: var(--light-primary-color);
+    color: var(--text-color);
+}
+html[data-guest-access="blocked"] [data-guest-landing] .login-provider-btn:focus-visible {
+    outline-offset: -2px;
+}
+.login-provider-icon {
+    display: inline-grid;
+    flex: 0 0 2rem;
+    width: 2rem;
+    height: 2rem;
+    place-items: center;
+    border-radius: .5rem;
+    background: var(--light-primary-color);
+    color: color-mix(in srgb, var(--text-color) 72%, var(--primary-color));
+}
+.login-provider-icon svg {
+    width: 1.2rem;
+    height: 1.2rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
 @media (max-width: 38rem) {
     html[data-guest-access="blocked"] #login-modal:not(.hidden),
     html[data-guest-access="blocked"][data-login-prompt="username"] #app-dialog-modal:not(.hidden) {
         grid-template-columns: minmax(0, 27rem);
-        gap: .5rem;
+        align-content: start;
+        gap: clamp(.75rem, 3vw, 1.4rem);
+        padding-block-start: max(clamp(1.25rem, 4svh, 2.5rem), env(safe-area-inset-top));
     }
     html[data-guest-access="blocked"] #login-modal::after,
     html[data-guest-access="blocked"][data-login-prompt="username"] #app-dialog-modal::after {
         grid-row: 1;
-        width: clamp(5rem, 24vmin, 8rem);
-    }
-    html[data-guest-access="blocked"] #login-modal[data-guest-landing]:has(#auth-provider-select:not(.hidden)) {
-        align-content: start;
-        gap: clamp(.75rem, 3vw, 1.4rem);
-        padding-block-start: max(clamp(1.25rem, 4vh, 2.5rem), env(safe-area-inset-top));
-    }
-    html[data-guest-access="blocked"] #login-modal[data-guest-landing]:has(#auth-provider-select:not(.hidden))::after {
         justify-self: center;
-        width: min(70%, 18rem, 33dvh);
+        width: min(70%, 18rem, 33svh);
     }
 }
