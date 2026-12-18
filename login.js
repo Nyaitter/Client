@@ -39,7 +39,6 @@ function setupLoginModalNow(getCurrentUser) {
   const loginBackBtn = document.getElementById('login-back-btn');
   const authProviderSelect = document.getElementById('auth-provider-select');
   const loginProviderButtons = document.getElementById('login-provider-buttons');
-  const signupInviteField = document.getElementById('login-signup-invite');
   const signupInviteInput = document.getElementById('login-signup-invite-input');
   const signupRetryPanel = document.getElementById('login-signup-retry-panel');
   const signupRetryNameFields = document.getElementById('login-signup-retry-name-fields');
@@ -156,17 +155,12 @@ function setupLoginModalNow(getCurrentUser) {
   let loginModalReturnFocus = null;
   let loginModalOpening = false;
   let loginPanelGeneration = 0;
-  let invitesAdvertised = false;
   let existingOnly = false;
   let signupRetry = null;
 
-  const INVITE_REDIRECT_KEY = 'nyaitter_signup_invite_redirect';
-  const INVITE_REDIRECT_TTL_MS = 10 * 60 * 1000;
-  const OTP_FIELDS = [
-    { provider: 'email', step3: authEmailStep3, verify: verifyEmailCodeBtn, signup: submitEmailSignupBtn, name: loginEmailNameInput },
-    { provider: 'whatsapp', step3: authWhatsappStep3, verify: verifyWhatsappCodeBtn, signup: submitWhatsappSignupBtn, name: loginWhatsappNameInput },
-    { provider: 'atten', step3: authAttenStep3, verify: verifyAttenCodeBtn, signup: submitAttenSignupBtn, name: loginAttenNameInput },
-  ];
+  const EXISTING_LOGIN_REDIRECT_KEY = 'nyaitter_existing_login_redirect';
+  const EXISTING_LOGIN_REDIRECT_TTL_MS = 10 * 60 * 1000;
+  try { sessionStorage.removeItem('nyaitter_signup_invite_redirect'); } catch (_) {}
 
   // 連携のモード用の状態。通常ログイン時は常に 'login'。
   let loginModalMode = 'login';
@@ -246,109 +240,88 @@ function setupLoginModalNow(getCurrentUser) {
     return type === 'redirect';
   }
 
-  function providerSupportsSignup(provider) {
-    const name = String(provider?.name || '').toLowerCase();
-    return provider?.allowSignup !== false && (
-      ['scratch', 'email', 'whatsapp', 'atten', 'telegram', 'nyaitter', 'nyaitterauth', 'nyaitter-auth'].includes(name)
-      || isRedirectProvider(provider)
-    );
-  }
-
-  function inviteAvailable() {
-    return invitesAdvertised && !isModeAction() && !existingOnly;
-  }
-
-  function readSignupInvite() {
-    return signupInviteInput && !signupInviteInput.disabled ? signupInviteInput.value.trim() : '';
-  }
-
-  function syncOtpSignupFields() {
-    const showName = Boolean(readSignupInvite());
-    for (const { provider, step3, verify, signup } of OTP_FIELDS) {
-      const group = document.getElementById(`auth-${provider}-name-fields`);
-      if (!group || !verify || !step3) continue;
-      if (showName && step3.classList.contains('hidden')) {
-        if (group.nextElementSibling !== verify) verify.before(group);
-      } else if (group.parentElement !== step3 && signup) {
-        signup.before(group);
-      }
-    }
-  }
-
-  function setInviteVisible(visible) {
-    signupInviteField?.classList.toggle('hidden', !visible);
-    if (signupInviteInput) signupInviteInput.disabled = !visible;
-    syncOtpSignupFields();
-  }
-
-  function clearInvite() {
+  function clearSignupRetry() {
+    signupRetry = null;
+    signupRetryPanel?.classList.add('hidden');
     if (signupInviteInput) {
       signupInviteInput.value = '';
+      signupInviteInput.disabled = true;
       signupInviteInput.removeAttribute('aria-invalid');
     }
-    try { sessionStorage.removeItem(INVITE_REDIRECT_KEY); } catch (_) {}
-    syncOtpSignupFields();
+    if (signupRetryNameInput) signupRetryNameInput.value = '';
+    if (signupRetryBtn) signupRetryBtn.disabled = false;
   }
 
-  function saveRedirectInvite(provider, binding) {
-    const invite = readSignupInvite();
-    if ((!invite && !existingOnly) || !binding) return;
+  function saveExistingLoginRedirect(provider, binding) {
     try {
-      sessionStorage.setItem(INVITE_REDIRECT_KEY, JSON.stringify({
-        provider, binding, invite, existingOnly, expires: Date.now() + INVITE_REDIRECT_TTL_MS,
-      }));
-    } catch (_) {}
-  }
-
-  function takeRedirectInvite(provider, binding) {
-    try {
-      const raw = sessionStorage.getItem(INVITE_REDIRECT_KEY);
-      sessionStorage.removeItem(INVITE_REDIRECT_KEY);
-      if (!raw || !binding) return {};
-      const saved = JSON.parse(raw);
-      if (saved.provider === provider && saved.binding === binding && saved.expires > Date.now()
-        && typeof saved.invite === 'string' && saved.invite.length <= 256) {
-        return { invite: saved.invite, existingAccountOnly: saved.existingOnly === true };
+      sessionStorage.removeItem(EXISTING_LOGIN_REDIRECT_KEY);
+      if (existingOnly && binding) {
+        sessionStorage.setItem(EXISTING_LOGIN_REDIRECT_KEY, JSON.stringify({
+          provider, binding, expires: Date.now() + EXISTING_LOGIN_REDIRECT_TTL_MS,
+        }));
       }
     } catch (_) {}
-    return {};
+  }
+
+  function takeExistingLoginRedirect(provider, binding) {
+    try {
+      const raw = sessionStorage.getItem(EXISTING_LOGIN_REDIRECT_KEY);
+      sessionStorage.removeItem(EXISTING_LOGIN_REDIRECT_KEY);
+      const saved = raw && JSON.parse(raw);
+      return Boolean(binding && saved?.provider === provider && saved.binding === binding && saved.expires > Date.now());
+    } catch (_) {
+      return false;
+    }
   }
 
   function inviteErrorMessage(response, data) {
     if (response.status !== 422) return '';
-    if (existingOnly && ['signup_invite_required', 'signup_invite_invalid'].includes(data.code)) return lt('login.auth_failed');
     if (data.code === 'signup_invite_required') return lt('login.invite.required');
     if (data.code === 'signup_invite_invalid') return lt('login.invite.invalid');
     return '';
   }
 
-  function showInviteError(message, nextStep = '') {
-    showError(nextStep && !existingOnly ? `${message} ${lt(nextStep)}` : message);
-    if (signupInviteInput && !signupInviteInput.disabled) {
-      signupInviteInput.setAttribute('aria-invalid', 'true');
-      signupInviteInput.focus();
-    }
+  function signupPendingToken(data) {
+    return typeof data.signup_pending_token === 'string' ? data.signup_pending_token.trim() : '';
   }
 
-  function promptedOtpName(provider) {
-    if (!readSignupInvite()) return undefined;
-    const nameInput = OTP_FIELDS.find((item) => item.provider === provider)?.name;
-    const name = nameInput?.value.trim();
-    if (!name && provider === 'atten') return undefined;
-    if (!name) {
-      showError(lt('login.username_required'));
-      nameInput?.focus();
-      return null;
-    }
-    return name;
+  function leaveSignupVerification() {
+    turnstileRequiredForModal = Boolean(turnstileEnabled && !isTurnstileResolved());
+    if (turnstileRequiredForModal) showTurnstileOnlyScreen();
+    else showProviderSelect();
   }
 
-  function showOtpRetry({ codeInput, step2, step3 }, message) {
-    if (codeInput) codeInput.value = '';
-    step3?.classList.add('hidden');
-    step2?.classList.remove('hidden');
-    syncOtpSignupFields();
-    showInviteError(message, 'login.invite.resend');
+  function restartSignupVerification() {
+    leaveSignupVerification();
+    showError(lt('login.invite.restart'));
+  }
+
+  function showSignupInvite(provider, response, data, { redirect = false, name = '' } = {}) {
+    const message = inviteErrorMessage(response, data);
+    if (!message) return false;
+    if (existingOnly || isModeAction()) throw new Error(lt('login.auth_failed'));
+    const pendingToken = signupPendingToken(data);
+    if (!pendingToken || typeof data.signup_name_required !== 'boolean') {
+      restartSignupVerification();
+      return true;
+    }
+
+    hideAllPanels();
+    turnstileRequiredForModal = false;
+    resetTurnstile();
+    hideTurnstile();
+    signupRetry = { provider, pendingToken, needsName: data.signup_name_required, redirect };
+    signupRetryPanel?.classList.remove('hidden');
+    signupRetryNameFields?.classList.toggle('hidden', !signupRetry.needsName);
+    if (signupRetryNameInput && signupRetry.needsName) signupRetryNameInput.value = name;
+    if (signupInviteInput) signupInviteInput.disabled = false;
+    loginBackBtn?.classList.remove('hidden');
+    if (loginTitle) loginTitle.textContent = lt('login.invite.signup');
+    showLoading(false);
+    showError(message);
+    if (data.code === 'signup_invite_invalid') signupInviteInput?.setAttribute('aria-invalid', 'true');
+    signupInviteInput?.focus();
+    return true;
   }
 
   // 認証サーバーから返る遷移先をそのまま location に入れない。
@@ -642,12 +615,12 @@ function setupLoginModalNow(getCurrentUser) {
     if (loginApprovalWaitStatus) loginApprovalWaitStatus.textContent = lt('login.recovery.status_short');
   }
 
-  async function postLoginVerification(provider, payload, invite = readSignupInvite()) {
-    if (!invite && provider === 'email') {
+  async function postLoginVerification(provider, payload) {
+    if (provider === 'email') {
       const response = await globalThis.NyaitterClientInstance.auth.verifyEmailResponse(payload);
       return { response, data: await response.json().catch(() => ({})) };
     }
-    return postAuthJson(`/${encodeURIComponent(provider)}/verify`, invite ? { ...payload, invite_code: invite } : payload);
+    return postAuthJson(`/${encodeURIComponent(provider)}/verify`, payload);
   }
 
   async function postAuthJson(path, payload) {
@@ -663,7 +636,7 @@ function setupLoginModalNow(getCurrentUser) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
-      ...(payload.invite_code ? { redirect: 'error' } : {}),
+      ...(payload.signup_pending_token ? { redirect: 'error', cache: 'no-store' } : {}),
       body: JSON.stringify(useRequest ? {
         ...payload,
         extension_request_id: handoff.id,
@@ -869,8 +842,8 @@ function setupLoginModalNow(getCurrentUser) {
   function hideAllPanels() {
     loginPanelGeneration += 1;
     scratchCodeRequestSeq += 1;
-    signupRetry = null;
-    signupRetryPanel?.classList.add('hidden');
+    clearSignupRetry();
+    showLoading(false);
     stopDeviceLoginPolling();
     authProviderSelect?.classList.add('hidden');
     authScratchPanel?.classList.add('hidden');
@@ -887,7 +860,6 @@ function setupLoginModalNow(getCurrentUser) {
     hideAllPanels();
     hideTurnstile();
     authProviderSelect?.classList.remove('hidden');
-    setInviteVisible(inviteAvailable() && providerListCache.some(providerSupportsSignup));
     loginBackBtn?.classList.add('hidden');
     if (loginTitle) loginTitle.textContent = lt('login.title.select');
     hideMessages();
@@ -896,7 +868,6 @@ function setupLoginModalNow(getCurrentUser) {
   function showTurnstileOnlyScreen() {
     hideAllPanels();
     hideTurnstile();
-    setInviteVisible(false);
     loginBackBtn?.classList.add('hidden');
     if (loginTitle) loginTitle.textContent = lt('login.title.challenge');
     hideMessages();
@@ -904,8 +875,6 @@ function setupLoginModalNow(getCurrentUser) {
   }
 
   function resetLoginModal() {
-    clearInvite();
-    if (signupRetryNameInput) signupRetryNameInput.value = '';
     existingOnly = false;
     scratchUsername = '';
     scratchCode = '';
@@ -975,9 +944,6 @@ function setupLoginModalNow(getCurrentUser) {
     hideMessages();
 
     const name = String(provider?.name || '').toLowerCase();
-    const showInvite = inviteAvailable() && providerSupportsSignup(provider);
-    if (!showInvite) clearInvite();
-    setInviteVisible(showInvite);
     if (name === 'scratch') {
       if (loginTitle) loginTitle.textContent = lt('login.title.scratch');
       authScratchPanel?.classList.remove('hidden');
@@ -990,7 +956,6 @@ function setupLoginModalNow(getCurrentUser) {
       authEmailStep1?.classList.remove('hidden');
       authEmailStep2?.classList.add('hidden');
       authEmailStep3?.classList.add('hidden');
-      syncOtpSignupFields();
       window.setTimeout(() => loginEmailInput?.focus(), 0);
     } else if (name === 'passkey') {
       if (loginTitle) loginTitle.textContent = lt('login.title.passkey');
@@ -1005,7 +970,6 @@ function setupLoginModalNow(getCurrentUser) {
       authWhatsappStep1?.classList.remove('hidden');
       authWhatsappStep2?.classList.add('hidden');
       authWhatsappStep3?.classList.add('hidden');
-      syncOtpSignupFields();
       window.setTimeout(() => loginWhatsappPhoneInput?.focus(), 0);
     } else if (name === 'atten') {
       if (loginTitle) loginTitle.textContent = lt('login.title.atten');
@@ -1013,7 +977,6 @@ function setupLoginModalNow(getCurrentUser) {
       authAttenStep1?.classList.remove('hidden');
       authAttenStep2?.classList.add('hidden');
       authAttenStep3?.classList.add('hidden');
-      syncOtpSignupFields();
       window.setTimeout(() => loginAttenIdInput?.focus(), 0);
     } else if (name === 'telegram') {
       if (loginTitle) loginTitle.textContent = lt('login.title.telegram');
@@ -1082,7 +1045,7 @@ function setupLoginModalNow(getCurrentUser) {
       }
       const safeAuthUrl = getSafeAuthUrl(data.auth_url);
       if (!safeAuthUrl) throw new Error(lt('login.auth_start_failed'));
-      if (!isMode) saveRedirectInvite(name, data.state);
+      if (!isMode) saveExistingLoginRedirect(name, data.state);
       window.location.href = safeAuthUrl;
     } catch (error) {
       showLoading(false);
@@ -1108,13 +1071,11 @@ function setupLoginModalNow(getCurrentUser) {
 
   async function renderProviderButtons() {
     loginProviderButtons.replaceChildren();
-    invitesAdvertised = false;
     let providers = [];
     try {
       const response = await globalThis.NyaitterClientInstance.auth.getProvidersResponse();
       const data = await response.json().catch(() => ({}));
       providers = Array.isArray(data?.providers) ? data.providers : [];
-      invitesAdvertised = response.ok && data?.inviteRequired === true;
     } catch (_) {
       providers = [];
     }
@@ -1180,7 +1141,7 @@ function setupLoginModalNow(getCurrentUser) {
       loginModal.classList.remove('hidden');
       loginModal.setAttribute('aria-hidden', 'false');
       requestAnimationFrame(() => {
-        if (loginModal.classList.contains('hidden')) return;
+        if (loginModal.classList.contains('hidden') || signupRetry) return;
         (loginModal.querySelector('.login-provider-btn:not(:disabled)') || loginModal.querySelector('.modal-close-btn'))?.focus();
       });
     } finally {
@@ -1204,22 +1165,15 @@ function setupLoginModalNow(getCurrentUser) {
   openLoginModalImpl = openLoginModal;
   signupInviteInput?.addEventListener('input', () => {
     signupInviteInput.removeAttribute('aria-invalid');
-    syncOtpSignupFields();
   });
   let lastUserId = getCurrentUser?.()?.id ?? null;
   document.addEventListener('current-user-change', () => {
     const id = getCurrentUser?.()?.id ?? null;
-    if (lastUserId != null && id !== lastUserId) {
-      if (signupRetry) closeLoginModal();
-      else clearInvite();
-    }
+    if (signupRetry && id !== lastUserId) closeLoginModal();
     lastUserId = id;
   });
   window.addEventListener('pageshow', (event) => {
-    if (event.persisted) {
-      if (signupRetry || readSignupInvite()) closeLoginModal();
-      else clearInvite();
-    }
+    if (event.persisted && signupRetry) closeLoginModal();
   });
   loginApprovalWaitCancelBtn?.addEventListener('click', cancelApprovalWait);
   accountRecoveryStartBtn?.addEventListener('click', async () => {
@@ -1243,9 +1197,9 @@ function setupLoginModalNow(getCurrentUser) {
       closeLoginModal();
       return;
     }
-    if (signupRetry) clearInvite();
     telegramPendingAuth = null;
-    showProviderSelect();
+    if (signupRetry) leaveSignupVerification();
+    else showProviderSelect();
   });
 
   if (loginModal) {
@@ -1260,8 +1214,8 @@ function setupLoginModalNow(getCurrentUser) {
   }
 
   function finishLogin() {
-    clearInvite();
-    signupRetry = null;
+    clearSignupRetry();
+    loginPanelGeneration += 1;
     try {
       localStorage.removeItem('nyaitter_session_token');
     } catch (_) {}
@@ -1425,7 +1379,9 @@ function setupLoginModalNow(getCurrentUser) {
   });
 
   verifyCommentBtn?.addEventListener('click', async () => {
+    const generation = loginPanelGeneration;
     const attemptVerify = async () => {
+      if (generation !== loginPanelGeneration) return;
       showLoading(true);
       hideMessages();
       try {
@@ -1455,18 +1411,10 @@ function setupLoginModalNow(getCurrentUser) {
             session_token: scratchSessionToken,
             turnstile_token: turnstileEnabled ? turnstileToken : undefined,
         });
+        if (generation !== loginPanelGeneration) return;
+        if (showSignupInvite('scratch', response, verifyData)) return;
         let data = verifyData;
         if (!response.ok || data.error) {
-          const inviteError = inviteErrorMessage(response, data);
-          if (inviteError) {
-            scratchCode = '';
-            scratchSessionToken = '';
-            authStep2?.classList.add('hidden');
-            authStep1?.classList.remove('hidden');
-            resetTurnstile();
-            showInviteError(inviteError, 'login.invite.restart');
-            return;
-          }
           if (response.status === 403 || data.code === 'turnstile_required') {
             resetTurnstile();
             showTurnstileInline(verifyCommentBtn, attemptVerify);
@@ -1479,9 +1427,9 @@ function setupLoginModalNow(getCurrentUser) {
         if (!data.success) throw new Error(lt('login.session_failed'));
         finishLogin();
       } catch (error) {
-        showError(error.message);
+        if (generation === loginPanelGeneration) showError(error.message);
       } finally {
-        showLoading(false);
+        if (generation === loginPanelGeneration) showLoading(false);
       }
     };
     await attemptVerify();
@@ -1516,7 +1464,6 @@ function setupLoginModalNow(getCurrentUser) {
 
       authEmailStep1?.classList.add('hidden');
       authEmailStep2?.classList.remove('hidden');
-      if (readSignupInvite() && turnstileEnabled && !isTurnstileResolved()) mountTurnstile(verifyEmailCodeBtn);
       window.setTimeout(() => loginEmailCodeInput?.focus(), 0);
     } catch (error) {
       showError(error.message);
@@ -1542,14 +1489,9 @@ function setupLoginModalNow(getCurrentUser) {
       return;
     }
 
-    if (inviteAvailable() && !emailSessionToken) {
-      showError(lt('login.invite.resend'));
-      return;
-    }
-    const name = promptedOtpName('email');
-    if (name === null) return;
-
+    const generation = loginPanelGeneration;
     const attemptVerify = async () => {
+      if (generation !== loginPanelGeneration) return;
       showLoading(true);
       hideMessages();
       try {
@@ -1576,31 +1518,20 @@ function setupLoginModalNow(getCurrentUser) {
         const { response, data: verification } = await postLoginVerification('email', {
             email: currentEmail,
             code,
-            name,
             session_token: emailSessionToken,
             turnstile_token: turnstileEnabled ? turnstileToken : undefined,
         });
+        if (generation !== loginPanelGeneration) return;
+        if (showSignupInvite('email', response, verification)) return;
         let data = verification;
         if (!response.ok || data.error) {
-          const inviteError = inviteErrorMessage(response, data);
-          if (inviteError) {
-            emailSessionToken = '';
-            resetTurnstile();
-            showOtpRetry({ codeInput: loginEmailCodeInput, step2: authEmailStep2, step3: authEmailStep3 }, inviteError);
-            return;
-          }
           if (response.status === 403 || data.code === 'turnstile_required') {
             resetTurnstile();
             showTurnstileInline(verifyEmailCodeBtn, attemptVerify);
             return;
           }
           if (data.code === 'username_required') {
-            if (inviteAvailable()) {
-              emailSessionToken = '';
-              resetTurnstile();
-              showOtpRetry({ codeInput: loginEmailCodeInput, step2: authEmailStep2, step3: authEmailStep3 }, lt(readSignupInvite() ? 'login.username_required' : 'login.invite.required'));
-              return;
-            }
+            if (existingOnly) throw new Error(lt('login.auth_failed'));
             hideMessages();
             if (loginTitle) loginTitle.textContent = lt('login.title.username');
             authEmailStep2?.classList.add('hidden');
@@ -1616,9 +1547,9 @@ function setupLoginModalNow(getCurrentUser) {
         if (!data.success) throw new Error(lt('login.session_failed'));
         finishLogin();
       } catch (error) {
-        showError(error.message);
+        if (generation === loginPanelGeneration) showError(error.message);
       } finally {
-        showLoading(false);
+        if (generation === loginPanelGeneration) showLoading(false);
       }
     };
     await attemptVerify();
@@ -1633,7 +1564,9 @@ function setupLoginModalNow(getCurrentUser) {
       return;
     }
 
+    const generation = loginPanelGeneration;
     const attemptSignup = async () => {
+      if (generation !== loginPanelGeneration) return;
       showLoading(true);
       hideMessages();
       try {
@@ -1644,15 +1577,10 @@ function setupLoginModalNow(getCurrentUser) {
             session_token: emailSessionToken,
             turnstile_token: turnstileEnabled ? turnstileToken : undefined,
         });
+        if (generation !== loginPanelGeneration) return;
+        if (showSignupInvite('email', response, verification, { name })) return;
         let data = verification;
         if (!response.ok || data.error) {
-          const inviteError = inviteErrorMessage(response, data);
-          if (inviteError) {
-            emailSessionToken = '';
-            resetTurnstile();
-            showOtpRetry({ codeInput: loginEmailCodeInput, step2: authEmailStep2, step3: authEmailStep3 }, inviteError);
-            return;
-          }
           if (response.status === 403 || data.code === 'turnstile_required') {
             resetTurnstile();
             showTurnstileInline(submitEmailSignupBtn, attemptSignup);
@@ -1664,9 +1592,9 @@ function setupLoginModalNow(getCurrentUser) {
         if (!data.success) throw new Error(lt('login.session_failed'));
         finishLogin();
       } catch (error) {
-        showError(error.message);
+        if (generation === loginPanelGeneration) showError(error.message);
       } finally {
-        showLoading(false);
+        if (generation === loginPanelGeneration) showLoading(false);
       }
     };
     await attemptSignup();
@@ -1684,8 +1612,7 @@ function setupLoginModalNow(getCurrentUser) {
   loginEmailNameInput?.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') {
       event.preventDefault();
-      if (authEmailStep3?.classList.contains('hidden')) verifyEmailCodeBtn?.click();
-      else submitEmailSignup();
+      submitEmailSignup();
     }
   });
 
@@ -1719,7 +1646,6 @@ function setupLoginModalNow(getCurrentUser) {
 
       authWhatsappStep1?.classList.add('hidden');
       authWhatsappStep2?.classList.remove('hidden');
-      if (readSignupInvite() && turnstileEnabled && !isTurnstileResolved()) mountTurnstile(verifyWhatsappCodeBtn);
       window.setTimeout(() => loginWhatsappCodeInput?.focus(), 0);
     } catch (error) {
       showError(error.message);
@@ -1745,14 +1671,9 @@ function setupLoginModalNow(getCurrentUser) {
       return;
     }
 
-    if (inviteAvailable() && !whatsappSessionToken) {
-      showError(lt('login.invite.resend'));
-      return;
-    }
-    const name = promptedOtpName('whatsapp');
-    if (name === null) return;
-
+    const generation = loginPanelGeneration;
     const attemptVerify = async () => {
+      if (generation !== loginPanelGeneration) return;
       showLoading(true);
       hideMessages();
       try {
@@ -1779,31 +1700,20 @@ function setupLoginModalNow(getCurrentUser) {
         const { response, data } = await postLoginVerification('whatsapp', {
           phone: currentWhatsappPhone,
           code,
-          name,
           session_token: whatsappSessionToken,
           turnstile_token: turnstileEnabled ? turnstileToken : undefined,
         });
+        if (generation !== loginPanelGeneration) return;
+        if (showSignupInvite('whatsapp', response, data)) return;
         let result = data;
         if (!response.ok || data.error) {
-          const inviteError = inviteErrorMessage(response, data);
-          if (inviteError) {
-            whatsappSessionToken = '';
-            resetTurnstile();
-            showOtpRetry({ codeInput: loginWhatsappCodeInput, step2: authWhatsappStep2, step3: authWhatsappStep3 }, inviteError);
-            return;
-          }
           if (response.status === 403 || data.code === 'turnstile_required') {
             resetTurnstile();
             showTurnstileInline(verifyWhatsappCodeBtn, attemptVerify);
             return;
           }
           if (data.code === 'username_required') {
-            if (inviteAvailable()) {
-              whatsappSessionToken = '';
-              resetTurnstile();
-              showOtpRetry({ codeInput: loginWhatsappCodeInput, step2: authWhatsappStep2, step3: authWhatsappStep3 }, lt(readSignupInvite() ? 'login.username_required' : 'login.invite.required'));
-              return;
-            }
+            if (existingOnly) throw new Error(lt('login.auth_failed'));
             hideMessages();
             if (loginTitle) loginTitle.textContent = lt('login.title.username');
             authWhatsappStep2?.classList.add('hidden');
@@ -1819,9 +1729,9 @@ function setupLoginModalNow(getCurrentUser) {
         if (!result.success) throw new Error(lt('login.session_failed'));
         finishLogin();
       } catch (error) {
-        showError(error.message);
+        if (generation === loginPanelGeneration) showError(error.message);
       } finally {
-        showLoading(false);
+        if (generation === loginPanelGeneration) showLoading(false);
       }
     };
     await attemptVerify();
@@ -1836,7 +1746,9 @@ function setupLoginModalNow(getCurrentUser) {
       return;
     }
 
+    const generation = loginPanelGeneration;
     const attemptSignup = async () => {
+      if (generation !== loginPanelGeneration) return;
       showLoading(true);
       hideMessages();
       try {
@@ -1847,15 +1759,10 @@ function setupLoginModalNow(getCurrentUser) {
           name,
           turnstile_token: turnstileEnabled ? turnstileToken : undefined,
         });
+        if (generation !== loginPanelGeneration) return;
+        if (showSignupInvite('whatsapp', response, data, { name })) return;
         let result = data;
         if (!response.ok || data.error) {
-          const inviteError = inviteErrorMessage(response, data);
-          if (inviteError) {
-            whatsappSessionToken = '';
-            resetTurnstile();
-            showOtpRetry({ codeInput: loginWhatsappCodeInput, step2: authWhatsappStep2, step3: authWhatsappStep3 }, inviteError);
-            return;
-          }
           if (response.status === 403 || data.code === 'turnstile_required') {
             resetTurnstile();
             showTurnstileInline(submitWhatsappSignupBtn, attemptSignup);
@@ -1867,9 +1774,9 @@ function setupLoginModalNow(getCurrentUser) {
         if (!result.success) throw new Error(lt('login.session_failed'));
         finishLogin();
       } catch (error) {
-        showError(error.message);
+        if (generation === loginPanelGeneration) showError(error.message);
       } finally {
-        showLoading(false);
+        if (generation === loginPanelGeneration) showLoading(false);
       }
     };
     await attemptSignup();
@@ -1887,8 +1794,7 @@ function setupLoginModalNow(getCurrentUser) {
   loginWhatsappNameInput?.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') {
       event.preventDefault();
-      if (authWhatsappStep3?.classList.contains('hidden')) verifyWhatsappCodeBtn?.click();
-      else submitWhatsappSignup();
+      submitWhatsappSignup();
     }
   });
 
@@ -1922,7 +1828,6 @@ function setupLoginModalNow(getCurrentUser) {
 
       authAttenStep1?.classList.add('hidden');
       authAttenStep2?.classList.remove('hidden');
-      if (readSignupInvite() && turnstileEnabled && !isTurnstileResolved()) mountTurnstile(verifyAttenCodeBtn);
       window.setTimeout(() => loginAttenCodeInput?.focus(), 0);
     } catch (error) {
       showError(error.message);
@@ -1948,14 +1853,9 @@ function setupLoginModalNow(getCurrentUser) {
       return;
     }
 
-    if (inviteAvailable() && !attenSessionToken) {
-      showError(lt('login.invite.resend'));
-      return;
-    }
-    const name = promptedOtpName('atten');
-    if (name === null) return;
-
+    const generation = loginPanelGeneration;
     const attemptVerify = async () => {
+      if (generation !== loginPanelGeneration) return;
       showLoading(true);
       hideMessages();
       try {
@@ -1982,31 +1882,20 @@ function setupLoginModalNow(getCurrentUser) {
         const { response, data } = await postLoginVerification('atten', {
           attenId: currentAttenId,
           code,
-          name,
           session_token: attenSessionToken,
           turnstile_token: turnstileEnabled ? turnstileToken : undefined,
         });
+        if (generation !== loginPanelGeneration) return;
+        if (showSignupInvite('atten', response, data)) return;
         let result = data;
         if (!response.ok || data.error) {
-          const inviteError = inviteErrorMessage(response, data);
-          if (inviteError) {
-            attenSessionToken = '';
-            resetTurnstile();
-            showOtpRetry({ codeInput: loginAttenCodeInput, step2: authAttenStep2, step3: authAttenStep3 }, inviteError);
-            return;
-          }
           if (response.status === 403 || data.code === 'turnstile_required') {
             resetTurnstile();
             showTurnstileInline(verifyAttenCodeBtn, attemptVerify);
             return;
           }
           if (data.code === 'username_required') {
-            if (inviteAvailable()) {
-              attenSessionToken = '';
-              resetTurnstile();
-              showOtpRetry({ codeInput: loginAttenCodeInput, step2: authAttenStep2, step3: authAttenStep3 }, lt(readSignupInvite() ? 'login.username_required' : 'login.invite.required'));
-              return;
-            }
+            if (existingOnly) throw new Error(lt('login.auth_failed'));
             hideMessages();
             if (loginTitle) loginTitle.textContent = lt('login.title.username');
             authAttenStep2?.classList.add('hidden');
@@ -2023,9 +1912,9 @@ function setupLoginModalNow(getCurrentUser) {
         if (!result.success) throw new Error(lt('login.session_failed'));
         finishLogin();
       } catch (error) {
-        showError(error.message);
+        if (generation === loginPanelGeneration) showError(error.message);
       } finally {
-        showLoading(false);
+        if (generation === loginPanelGeneration) showLoading(false);
       }
     };
     await attemptVerify();
@@ -2040,7 +1929,9 @@ function setupLoginModalNow(getCurrentUser) {
       return;
     }
 
+    const generation = loginPanelGeneration;
     const attemptSignup = async () => {
+      if (generation !== loginPanelGeneration) return;
       showLoading(true);
       hideMessages();
       try {
@@ -2051,15 +1942,10 @@ function setupLoginModalNow(getCurrentUser) {
           name,
           turnstile_token: turnstileEnabled ? turnstileToken : undefined,
         });
+        if (generation !== loginPanelGeneration) return;
+        if (showSignupInvite('atten', response, data, { name })) return;
         let result = data;
         if (!response.ok || data.error) {
-          const inviteError = inviteErrorMessage(response, data);
-          if (inviteError) {
-            attenSessionToken = '';
-            resetTurnstile();
-            showOtpRetry({ codeInput: loginAttenCodeInput, step2: authAttenStep2, step3: authAttenStep3 }, inviteError);
-            return;
-          }
           if (response.status === 403 || data.code === 'turnstile_required') {
             resetTurnstile();
             showTurnstileInline(submitAttenSignupBtn, attemptSignup);
@@ -2071,9 +1957,9 @@ function setupLoginModalNow(getCurrentUser) {
         if (!result.success) throw new Error(lt('login.session_failed'));
         finishLogin();
       } catch (error) {
-        showError(error.message);
+        if (generation === loginPanelGeneration) showError(error.message);
       } finally {
-        showLoading(false);
+        if (generation === loginPanelGeneration) showLoading(false);
       }
     };
     await attemptSignup();
@@ -2091,8 +1977,7 @@ function setupLoginModalNow(getCurrentUser) {
   loginAttenNameInput?.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') {
       event.preventDefault();
-      if (authAttenStep3?.classList.contains('hidden')) verifyAttenCodeBtn?.click();
-      else submitAttenSignup();
+      submitAttenSignup();
     }
   });
 
@@ -2122,21 +2007,13 @@ function setupLoginModalNow(getCurrentUser) {
 
   async function completeTelegramVerify(response, data, retry) {
     if (!response.ok || data.error) {
-      const inviteError = inviteErrorMessage(response, data);
-      if (inviteError) {
-        if (authTelegramStep2?.classList.contains('hidden')) telegramNameFields?.classList.add('hidden');
-        authTelegramStep1?.classList.add('hidden');
-        authTelegramStep2?.classList.remove('hidden');
-        resetTurnstile();
-        showInviteError(inviteError);
-        return;
-      }
       if (response.status === 403 || data.code === 'turnstile_required') {
         resetTurnstile();
         showTurnstileInline(submitTelegramNameBtn || authTelegramPanel || loginBackBtn, retry);
         return;
       }
       if (data.code === 'username_required') {
+        if (existingOnly) throw new Error(lt('login.auth_failed'));
         hideMessages();
         if (loginTitle) loginTitle.textContent = lt('login.title.username');
         authTelegramStep1?.classList.add('hidden');
@@ -2157,6 +2034,7 @@ function setupLoginModalNow(getCurrentUser) {
 
   async function handleTelegramAuth(user, name) {
     if (!user || typeof user !== 'object') return;
+    const generation = loginPanelGeneration;
     telegramPendingAuth = user;
     const credential = Object.fromEntries(
       ['id', 'first_name', 'last_name', 'username', 'photo_url', 'auth_date', 'hash'].map((key) => [key, user[key]]),
@@ -2178,13 +2056,19 @@ function setupLoginModalNow(getCurrentUser) {
         name,
         turnstile_token: turnstileEnabled ? turnstileToken : undefined,
       });
+      if (generation !== loginPanelGeneration) return;
+      if (inviteErrorMessage(response, data)) {
+        telegramPendingAuth = null;
+        showSignupInvite('telegram', response, data, { name });
+        return;
+      }
       await completeTelegramVerify(response, data, () => {
         if (telegramPendingAuth === user) void handleTelegramAuth(user, name);
       });
     } catch (error) {
-      showError(error.message);
+      if (generation === loginPanelGeneration) showError(error.message);
     } finally {
-      showLoading(false);
+      if (generation === loginPanelGeneration) showLoading(false);
     }
   }
 
@@ -2611,7 +2495,7 @@ function setupLoginModalNow(getCurrentUser) {
         // Redirect to authorization URL
         const safeAuthUrl = getSafeAuthUrl(initiateData.auth_url);
         if (!safeAuthUrl) throw new Error(lt('login.nyaitterauth_auth_start_failed'));
-        saveRedirectInvite('nyaitter', initiateData.server_url);
+        saveExistingLoginRedirect('nyaitter', initiateData.server_url);
         window.location.href = safeAuthUrl;
       } catch (error) {
         showError(error.message);
@@ -2638,85 +2522,88 @@ function setupLoginModalNow(getCurrentUser) {
     return Promise.resolve(window.prompt(message, ''));
   }
 
-  function restoreSignupInvite(invite) {
-    if (signupInviteInput && !signupInviteInput.disabled) {
-      signupInviteInput.value = invite;
-      syncOtpSignupFields();
-    }
-  }
-
-  async function showRedirectSignupRetry(provider, data, invite, message) {
-    await openLoginModal();
-    const method = findProvider(provider);
-    if (!inviteAvailable() || !method || !providerSupportsSignup(method)) return false;
-    hideAllPanels();
-    turnstileRequiredForModal = false;
-    hideTurnstile();
-    setInviteVisible(true);
-    restoreSignupInvite(invite);
-    signupRetry = { provider, pendingToken: data.pending_token, needsName: data.code === 'username_required' };
-    signupRetryPanel?.classList.remove('hidden');
-    signupRetryNameFields?.classList.toggle('hidden', !signupRetry.needsName);
-    loginBackBtn?.classList.remove('hidden');
-    if (loginTitle) loginTitle.textContent = lt('login.invite.signup');
-    if (message) showInviteError(message);
-    else signupRetryNameInput?.focus();
-    return true;
-  }
-
-  signupRetryBtn?.addEventListener('click', async () => {
+  signupRetryPanel?.addEventListener('submit', async (event) => {
+    event.preventDefault();
     const retry = signupRetry;
     if (!retry || signupRetryBtn.disabled) return;
+
+    const inviteCode = signupInviteInput?.value.trim();
+    if (!inviteCode) {
+      showError(lt('login.invite.required'));
+      signupInviteInput?.focus();
+      return;
+    }
     const name = retry.needsName ? signupRetryNameInput?.value.trim() : undefined;
     if (retry.needsName && !name) {
       showError(lt('login.username_required'));
       signupRetryNameInput?.focus();
       return;
     }
+
+    const generation = loginPanelGeneration;
     signupRetryBtn.disabled = true;
     showLoading(true);
     hideMessages();
     try {
-      const { response, data } = await postLoginVerification(retry.provider, { pending_token: retry.pendingToken, name });
+      const { response, data } = await postAuthJson(`/${encodeURIComponent(retry.provider)}/verify`, {
+        signup_pending_token: retry.pendingToken,
+        invite_code: inviteCode,
+        name,
+      });
       if (signupRetry !== retry) return;
+
       const message = inviteErrorMessage(response, data);
-      if (message || data.code === 'username_required') {
-        if (data.pending_token) retry.pendingToken = data.pending_token;
-        if (data.code === 'username_required') {
-          retry.needsName = true;
-          signupRetryNameFields?.classList.remove('hidden');
-          signupRetryNameInput?.focus();
-          if (name) showError(data.error || lt('login.username_required'));
+      const needsName = response.status === 400 && data.code === 'username_required';
+      if (message || needsName) {
+        const pendingToken = signupPendingToken(data);
+        if (!pendingToken) {
+          restartSignupVerification();
+          return;
+        }
+        retry.pendingToken = pendingToken;
+        retry.needsName = needsName || data.signup_name_required === true;
+        signupRetryNameFields?.classList.toggle('hidden', !retry.needsName);
+        showError(message || lt('login.username_required'));
+        if (message) {
+          signupInviteInput?.setAttribute('aria-invalid', 'true');
+          signupInviteInput?.focus();
+          signupInviteInput?.select();
         } else {
-          showInviteError(message);
+          signupRetryNameInput?.focus();
         }
         return;
       }
-      if (!response.ok || data.error) {
-        showProviderSelect();
-        showError(data.error || lt('login.auth_failed'));
+      if ([400, 401, 410].includes(response.status) || data.code === 'signup_pending_invalid' || data.code === 'turnstile_required') {
+        restartSignupVerification();
         return;
       }
+      if (!response.ok || data.error) throw new Error(data.error || lt('login.auth_failed'));
+
+      if (!data.success && !data.approval_required && !data.recovery_waiting) throw new Error(lt('login.session_failed'));
+      clearSignupRetry();
       let result = data;
       if (result.approval_required || result.recovery_waiting) result = await completeApprovedLogin(result);
       if (!result.success) throw new Error(lt('login.session_failed'));
-      window.location.hash = '#';
+      if (retry.redirect) window.location.hash = '#';
       finishLogin();
     } catch (error) {
-      showError(error.message || lt('login.process_failed'));
+      if (signupRetry === retry) showError(error.message || lt('login.process_failed'));
+      else if (loginPanelGeneration === generation && !loginModal.classList.contains('hidden')) {
+        leaveSignupVerification();
+        showError(error.message || lt('login.process_failed'));
+      }
     } finally {
-      signupRetryBtn.disabled = false;
-      showLoading(false);
+      if (signupRetry === retry) {
+        signupRetryBtn.disabled = false;
+        showLoading(false);
+      }
     }
   });
 
-  for (const input of [signupInviteInput, signupRetryNameInput]) {
-    input?.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter' && signupRetry) {
-        event.preventDefault();
-        signupRetryBtn?.click();
-      }
-    });
+  async function showCallbackSignupInvite(provider, response, data, existingAccountOnly, name) {
+    if (existingAccountOnly) throw new Error(lt('login.auth_failed'));
+    await openLoginModal();
+    showSignupInvite(provider, response, data, { redirect: true, name });
   }
 
   async function processOAuthCallback(fullUrl, provider) {
@@ -2725,13 +2612,13 @@ function setupLoginModalNow(getCurrentUser) {
     const oauthError = fullUrl.searchParams.get('error');
     const linkIntent = readLinkIntent();
     const isLink = Boolean(linkIntent && String(linkIntent.provider || '').toLowerCase() === provider);
-    const { invite: storedInvite = '', existingAccountOnly = false } = takeRedirectInvite(provider, isLink ? '' : state);
+    const existingAccountOnly = takeExistingLoginRedirect(provider, isLink ? '' : state);
+    clearOAuthCallbackQuery();
 
     if (!code || oauthError) {
       const message = oauthError
         ? lt('login.auth_cancelled_or_error')
         : lt('login.auth_code_missing');
-      clearOAuthCallbackQuery();
       if (isLink) clearLinkIntent();
       showLoading(false);
       await openLoginModal({ existingAccountOnly });
@@ -2747,7 +2634,6 @@ function setupLoginModalNow(getCurrentUser) {
           throw new Error(data.error || modeFailedMessage());
         }
         if (!data.success) throw new Error(modeFailedMessage());
-        clearOAuthCallbackQuery();
         const githubReturn = ['#settings/login', '#settings/apps'].includes(linkIntent.githubReturn) ? linkIntent.githubReturn : '#';
         window.location.hash = provider === 'github' ? githubReturn : '#';
         finishModeAction({
@@ -2757,41 +2643,26 @@ function setupLoginModalNow(getCurrentUser) {
         return true;
       }
 
-      const { response, data } = await postLoginVerification(provider, { code, state }, storedInvite);
+      const generation = loginPanelGeneration;
+      const { response, data } = await postLoginVerification(provider, { code, state });
+      if (generation !== loginPanelGeneration) return true;
       let result = data;
       let ok = response.ok;
-      const message = inviteErrorMessage(response, data);
-      if (existingAccountOnly && (message || data.code === 'username_required')) throw new Error(lt('login.auth_failed'));
-      if (message || (data.code === 'username_required' && storedInvite)) {
-        clearOAuthCallbackQuery();
-        if (data.pending_token && await showRedirectSignupRetry(provider, data, storedInvite, message)) return true;
-        if (message) {
-          await openLoginModal({ existingAccountOnly });
-          restoreSignupInvite(storedInvite);
-          showInviteError(message, 'login.invite.restart');
-          return true;
-        }
+      if (inviteErrorMessage(response, data)) {
+        await showCallbackSignupInvite(provider, response, data, existingAccountOnly);
+        return true;
       }
+      if (existingAccountOnly && data.code === 'username_required') throw new Error(lt('login.auth_failed'));
       let pendingToken = data?.code === 'username_required' ? data.pending_token : null;
       for (let attempt = 0; pendingToken && attempt < 3; attempt += 1) {
-        const name = await promptOAuthUsername();
-        if (name == null) throw new Error(lt('login.username_setup_cancelled'));
-        const retry = await postLoginVerification(provider, {
-          pending_token: pendingToken,
-          name: String(name).trim(),
-        }, storedInvite);
-        const retryInviteError = inviteErrorMessage(retry.response, retry.data);
-        if (retryInviteError) {
-          clearOAuthCallbackQuery();
-          if (retry.data.pending_token && await showRedirectSignupRetry(provider, retry.data, storedInvite, retryInviteError)) {
-            if (signupRetry) signupRetry.needsName = true;
-            signupRetryNameFields?.classList.remove('hidden');
-            if (signupRetryNameInput) signupRetryNameInput.value = String(name).trim();
-            return true;
-          }
-          await openLoginModal({ existingAccountOnly });
-          restoreSignupInvite(storedInvite);
-          showInviteError(retryInviteError, 'login.invite.restart');
+        const input = await promptOAuthUsername();
+        if (generation !== loginPanelGeneration) return true;
+        if (input == null) throw new Error(lt('login.username_setup_cancelled'));
+        const name = String(input).trim();
+        const retry = await postLoginVerification(provider, { pending_token: pendingToken, name });
+        if (generation !== loginPanelGeneration) return true;
+        if (inviteErrorMessage(retry.response, retry.data)) {
+          await showCallbackSignupInvite(provider, retry.response, retry.data, existingAccountOnly, name);
           return true;
         }
         result = retry.data;
@@ -2804,13 +2675,11 @@ function setupLoginModalNow(getCurrentUser) {
       if (result.approval_required || result.recovery_waiting) result = await completeApprovedLogin(result);
       if (!result.success) throw new Error(lt('login.session_failed'));
 
-      clearOAuthCallbackQuery();
       window.location.hash = '#';
       finishLogin();
       return true;
     } catch (error) {
       showLoading(false);
-      clearOAuthCallbackQuery();
       if (isLink) clearLinkIntent();
       await openLoginModal({ existingAccountOnly });
       showError(error.message || lt('login.process_failed'));
@@ -2855,14 +2724,15 @@ function setupLoginModalNow(getCurrentUser) {
     }
 
     if (!token) {
-      takeRedirectInvite();
+      takeExistingLoginRedirect();
       // コード無しでログインコールバックへ戻った場合は連携が中断されたとみなし、意図を破棄する。
       if (hash.includes('login-callback') && readLinkIntent()) clearLinkIntent();
       return false;
     }
 
     const linkIntent = readLinkIntent();
-    const { invite: storedInvite = '', existingAccountOnly = false } = takeRedirectInvite(provider, linkIntent ? '' : serverUrl);
+    const existingAccountOnly = takeExistingLoginRedirect(provider, linkIntent ? '' : serverUrl);
+    clearNyaitterCallbackUrl();
     if (linkIntent) {
       showLoading(true);
       try {
@@ -2893,25 +2763,13 @@ function setupLoginModalNow(getCurrentUser) {
 
     showLoading(true);
     try {
+      const generation = loginPanelGeneration;
       const payload = { code: token, serverUrl: serverUrl || undefined };
-      const verifyRes = storedInvite
-        ? await postLoginVerification(provider, payload, storedInvite)
-        : null;
-      const response = verifyRes?.response || await globalThis.NyaitterClientInstance.auth.verifyProviderResponse(provider, payload);
-      let data = verifyRes?.data || await response.json().catch(() => ({}));
-      const inviteError = inviteErrorMessage(response, data);
-      if (inviteError) {
-        if (existingAccountOnly) throw new Error(lt('login.auth_failed'));
-        clearNyaitterCallbackUrl();
-        if (data.pending_token && await showRedirectSignupRetry(provider, data, storedInvite, inviteError)) return true;
-        await openLoginModal({ existingAccountOnly });
-        const method = findProvider(provider);
-        if (provider === 'nyaitter' && method && inviteAvailable() && providerSupportsSignup(method)) {
-          selectProvider(method);
-          if (loginNyaitterServerInput) loginNyaitterServerInput.value = serverUrl;
-        }
-        restoreSignupInvite(storedInvite);
-        showInviteError(inviteError, 'login.invite.restart');
+      const response = await globalThis.NyaitterClientInstance.auth.verifyProviderResponse(provider, payload);
+      let data = await response.json().catch(() => ({}));
+      if (generation !== loginPanelGeneration) return true;
+      if (inviteErrorMessage(response, data)) {
+        await showCallbackSignupInvite(provider, response, data, existingAccountOnly);
         return true;
       }
       if (!response.ok || data.error) {
@@ -2920,13 +2778,11 @@ function setupLoginModalNow(getCurrentUser) {
       if (data.approval_required || data.recovery_waiting) data = await completeApprovedLogin(data);
       if (!data.success) throw new Error(lt('login.session_failed'));
 
-      clearNyaitterCallbackUrl();
       window.location.hash = '#';
       finishLogin();
       return true;
     } catch (error) {
       showLoading(false);
-      clearNyaitterCallbackUrl();
       await openLoginModal({ existingAccountOnly });
       showError(error.message || lt('login.process_failed'));
       return true;

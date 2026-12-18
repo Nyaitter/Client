@@ -12,11 +12,6 @@ export function renderLoginShellHTML() {
                     <h3 id="login-title">${t('login.title.select')}</h3>
                 </div>
 
-                <div id="login-signup-invite" class="hidden" style="margin-bottom: 1rem;">
-                    <label class="login-modal-field" for="login-signup-invite-input">${t('login.invite.label')}</label>
-                    <input type="text" id="login-signup-invite-input" class="nui-input" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="256" disabled />
-                </div>
-
                 <!-- Provider Selection Screen -->
                 <div id="auth-provider-select">
                     <p class="settings-help-text nui-help-text">${t('login.select_provider')}</p>
@@ -166,13 +161,17 @@ export function renderLoginShellHTML() {
                     <p id="auth-device-status" class="settings-help-text nui-help-text login-device-status" role="status"></p>
                 </div>
 
-                <div id="login-signup-retry-panel" class="hidden">
+                <form id="login-signup-retry-panel" class="hidden" autocomplete="off">
+                    <div id="login-signup-invite" style="margin-bottom: 1rem;">
+                        <label class="login-modal-field" for="login-signup-invite-input">${t('login.invite.label')}</label>
+                        <input type="text" id="login-signup-invite-input" class="nui-input" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="256" disabled />
+                    </div>
                     <div id="login-signup-retry-name-fields" class="hidden">
                         <label class="login-modal-field" for="login-signup-retry-name-input">${t('login.email.username')}</label>
                         <input type="text" id="login-signup-retry-name-input" class="nui-input" maxlength="50" autocomplete="nickname" />
                     </div>
-                    <button type="button" id="login-signup-retry-btn" class="settings-primary-button login-auth-action nui-button">${t('login.email.finish')}</button>
-                </div>
+                    <button type="submit" id="login-signup-retry-btn" class="settings-primary-button login-auth-action nui-button">${t('login.email.finish')}</button>
+                </form>
 
                 <div id="login-turnstile-container" class="login-turnstile-container hidden">
                     <p class="login-turnstile-hint settings-help-text nui-help-text">${t('login.turnstile.hint')}</p>
