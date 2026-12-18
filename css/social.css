@@ -792,7 +792,8 @@
     gap: 0;
 }
 
-[data-nyaitter-ui='nui'] #search-tabs-container .tab-button.nui-tab.active::after {
+/* NUI の下線を使い、従来の擬似要素は重ねない。 */
+[data-nyaitter-ui='nui'] :is(.search-tabs, .explore-tabs) .tab-button.nui-tab.active::after {
     display: none;
 }
 
@@ -837,35 +838,6 @@
 }
 .advanced-search-button:hover { color: var(--primary-color); background: var(--main-bg-color); }
 .advanced-search-button svg { width: 16px; height: 16px; stroke: currentColor; }
-
-.search-quick-filters {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.4rem;
-    padding-block: 0.35rem;
-}
-
-.search-quick-filters[hidden] {
-    display: none;
-}
-
-.search-quick-filters button {
-    min-height: 2rem;
-    max-width: 100%;
-    padding: 0.2rem 0.65rem;
-    border: 1px solid var(--border-color);
-    border-radius: 999px;
-    background: var(--main-bg-color);
-    color: var(--text-color);
-    overflow-wrap: anywhere;
-    cursor: pointer;
-}
-
-.search-quick-filters button[aria-pressed='true'] {
-    border-color: var(--primary-color);
-    background: var(--light-primary-color);
-    font-weight: 600;
-}
 
 .advanced-search-overlay {
     box-sizing: border-box;

@@ -1,8 +1,6 @@
 import {
     bindAdvancedSearch,
-    bindSearchQuickFilters,
     renderAdvancedSearchButton,
-    renderSearchQuickFilters,
 } from '../searchScreen.js';
 import { DOM } from '../../dom.js';
 import { getCurrentUser } from '../../state.js';
@@ -52,7 +50,6 @@ export async function mountExploreScreen(showScreenFn) {
     bindAdvancedSearch(DOM.pageHeader, context);
     const searchInput = document.getElementById('search-input');
     const isComposing = searchInput && trackSearchComposition(searchInput);
-    bindSearchQuickFilters(DOM.pageHeader, context, isComposing);
     searchInput?.addEventListener('keydown', (event) => {
         if (event.key !== 'Enter' || isComposing(event)) return;
         const query = searchInput.value.trim();
@@ -213,8 +210,7 @@ export function renderHeader() {
         <div class="header-search-bar">
             <input type="search" id="search-input" placeholder="${t('settings.account.search_button')}" aria-label="${t('settings.account.search_button')}">
             ${renderAdvancedSearchButton()}
-        </div>
-        ${renderSearchQuickFilters()}`;
+        </div>`;
 }
 
 export function renderInitial(activeTab) {

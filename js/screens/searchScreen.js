@@ -78,7 +78,6 @@ export async function showSearchResults(query, tab = 'posts', showScreenFn = nul
 
     const context = getActiveScreenContext();
     bindAdvancedSearch(DOM.pageHeader, context);
-    bindSearchQuickFilters(DOM.pageHeader, context, isComposing);
     await loadSearchTabContent(query, tab);
 }
 
@@ -111,8 +110,6 @@ export async function loadSearchTabContent(query, tab) {
         searchRequestVersion === activeSearchRequestVersion &&
         getCurrentSearchTab() === tab;
     setCurrentSearchTab(tab);
-    const filters = DOM.pageHeader.querySelector('.search-quick-filters');
-    if (filters) filters.hidden = tab !== 'posts';
     setActiveTab(document.getElementById('search-tabs-container'), tab, {
         getKey: (button) => button.dataset.searchTab || '',
     });
@@ -123,7 +120,7 @@ export async function loadSearchTabContent(query, tab) {
     const contentDiv = DOM.searchResultsContent;
     contentDiv.innerHTML = '';
 
-    const lookupQuery = tab === 'posts' ? query : removePostQuickFilters(query);
+    const lookupQuery = tab === 'posts' ? query : removePostOnlyFilters(query);
     if (!lookupQuery && query && tab !== 'posts') {
         if (tab === 'groups') renderGroupResults(contentDiv, []);
         else contentDiv.innerHTML = `<p class="settings-help-text nui-empty-text">${escapeHTML(t('pagination.empty_user_search'))}</p>`;
@@ -270,7 +267,7 @@ export function buildAdvancedSearch(values) {
     return parts.filter(Boolean).join(' ');
 }
 
-const quickPostFilters = ['media', 'links'];
+const postOnlyFilters = ['media', 'links'];
 
 function splitSearchBranches(query) {
     const branches = [[]];
@@ -282,63 +279,21 @@ function splitSearchBranches(query) {
     return branches.filter(branch => branch.length);
 }
 
-function quickFilterMatch(token, kind) {
+function matchPostFilter(token, kind) {
     const filter = /^(-?)has:(?:"(media|links?)"|(media|links?))$/i.exec(token);
     if (!filter) return null;
     const type = (filter[2] || filter[3]).toLowerCase();
     return (type === 'link' ? 'links' : type) === kind ? (filter[1] ? 'exclude' : 'include') : null;
 }
 
-function quickFilterState(branches, kind) {
-    return branches.length > 0 && branches.every(branch =>
-        branch.some(token => quickFilterMatch(token, kind) === 'include')
-        && !branch.some(token => quickFilterMatch(token, kind) === 'exclude'),
-    );
-}
-
-function removePostQuickFilters(query) {
+function removePostOnlyFilters(query) {
     let removed = false;
     const branches = splitSearchBranches(query).map(branch => branch.filter(token => {
-        if (!quickPostFilters.some(kind => quickFilterMatch(token, kind))) return true;
+        if (!postOnlyFilters.some(kind => matchPostFilter(token, kind))) return true;
         removed = true;
         return false;
     }).join(' '));
     return removed ? branches.filter(Boolean).join(' OR ') : query;
-}
-
-function toggleSearchQuickFilter(query, kind) {
-    if (!quickPostFilters.includes(kind)) return query;
-    const branches = splitSearchBranches(query);
-    if (branches.length === 0) return `has:${kind}`;
-    const remove = quickFilterState(branches, kind);
-    return branches.map(branch => {
-        const kept = branch.filter(token => !quickFilterMatch(token, kind));
-        if (!remove) kept.push(`has:${kind}`);
-        return kept.join(' ');
-    }).filter(Boolean).join(' OR ');
-}
-
-export function renderSearchQuickFilters(query = '', hidden = false) {
-    const branches = splitSearchBranches(query);
-    return `<div class="search-quick-filters" role="group" aria-label="${escapeHTML(t('advsearch.content_legend'))}"${hidden ? ' hidden' : ''}>
-        ${quickPostFilters.map(kind => `<button type="button" data-quick-search-filter="${kind}" aria-pressed="${quickFilterState(branches, kind)}">${escapeHTML(t(`advsearch.${kind}_include`))}</button>`).join('')}
-    </div>`;
-}
-
-export function bindSearchQuickFilters(header, context, isComposing = () => false) {
-    const filters = header?.querySelector('.search-quick-filters');
-    const input = header?.querySelector('#search-input');
-    if (!filters || !input) return;
-    const click = event => {
-        if (context?.signal.aborted || !filters.isConnected || filters.hidden || isComposing(event)) return;
-        const kind = event.target.closest('button[data-quick-search-filter]')?.dataset.quickSearchFilter;
-        if (!kind) return;
-        const value = toggleSearchQuickFilter(input.value, kind);
-        if (value) window.location.hash = `#search/${encodeURIComponent(value)}`;
-        else window.location.hash = '#explore';
-    };
-    filters.addEventListener('click', click);
-    context?.addCleanup(() => filters.removeEventListener('click', click));
 }
 
 export function bindAdvancedSearch(header, context) {
@@ -466,7 +421,6 @@ export function renderSearchHeader(query, tab, title) {
             ${renderAdvancedSearchButton()}
         </div>
         <h2 id="page-title">${t('searchview.results_title', { query: title })}</h2>
-        ${renderSearchQuickFilters(query, tab !== 'posts')}
         <div class="search-tabs nui-tabs" id="search-tabs-container" data-nui="tabs">
             <button type="button" class="tab-button nui-tab ${tab === 'posts' ? 'active is-active' : ''}" data-search-tab="posts">${t('composer.submit')}</button>
             <button type="button" class="tab-button nui-tab ${tab === 'users' ? 'active is-active' : ''}" data-search-tab="users">${t('post.user_fallback')}</button>
