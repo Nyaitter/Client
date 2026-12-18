@@ -1164,31 +1164,42 @@ function bindGroupManageEvents(group, view) {
     const groupInviteForm = document.getElementById('group-invite-form');
     if (groupInviteForm) {
         const inviteSubmit = groupInviteForm.querySelector('[data-invite-submit]');
+        let inviting = false;
+        const isInviteCurrent = () => view.isCurrent() && groupInviteForm.isConnected;
+        const syncInviteSubmit = (size) => { inviteSubmit.disabled = inviting || size === 0; };
         const invitePicker = createUserInvitePicker({
             input: groupInviteForm.querySelector('[data-invite-input]'),
             suggestions: groupInviteForm.querySelector('[data-invite-suggestions]'),
             selected: groupInviteForm.querySelector('[data-invite-selected]'),
-            onChange: (size) => { inviteSubmit.disabled = size === 0; },
+            signal: view.signal,
+            onChange: syncInviteSubmit,
         });
         groupInviteForm.addEventListener('submit', async (event) => {
             event.preventDefault();
-            if (!invitePicker.size) return;
-            inviteSubmit.disabled = true;
+            if (inviting || !invitePicker.size || !isInviteCurrent()) return;
+            const ids = invitePicker.ids;
+            inviting = true;
+            syncInviteSubmit(invitePicker.size);
+            groupInviteForm.setAttribute('aria-busy', 'true');
             try {
-                showLoading(true);
-                const results = await Promise.allSettled(invitePicker.ids.map((userId) => globalThis.NyaitterClientInstance.groups.invite(group.id, userId)));
+                const results = await Promise.allSettled(ids.map(async (id) =>
+                    globalThis.NyaitterClientInstance.groups.invite(group.id, id)));
+                if (!isInviteCurrent()) return;
+
+                const sent = ids.filter((_, index) => results[index].status === 'fulfilled');
+                if (sent.length) invitePicker.remove(sent);
                 const failed = results.filter((result) => result.status === 'rejected');
-                if (failed.length > 0) {
-                    showAppAlert(failed.map((result) => result.reason?.message || t('group.invite_send_failed')).join('\n'));
+                if (failed.length) {
+                    await showAppAlert(failed.map((result) => result.reason?.message || t('group.invite_send_failed')).join('\n'));
                 } else {
                     await showAppAlert(t('group.invite_sent'));
                 }
-                if (failed.length < invitePicker.size) invitePicker.clear();
-            } catch (error) {
-                showAppAlert(error.message || t('group.invite_send_failed'));
             } finally {
-                showLoading(false);
-                inviteSubmit.disabled = invitePicker.size === 0;
+                inviting = false;
+                if (isInviteCurrent()) {
+                    groupInviteForm.removeAttribute('aria-busy');
+                    syncInviteSubmit(invitePicker.size);
+                }
             }
         });
     }

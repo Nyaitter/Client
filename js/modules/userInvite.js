@@ -83,6 +83,10 @@ export function createUserInvitePicker({ input, suggestions, selected, signal, e
         get ids() { return [...selectedUsers.keys()]; },
         get users() { return [...selectedUsers.values()]; },
         add(user) { if (user) { selectedUsers.set(Number(user.id), user); renderSelected(); } },
+        remove(ids) {
+            for (const id of ids) selectedUsers.delete(Number(id));
+            renderSelected();
+        },
         clear() {
             selectedUsers.clear();
             if (input) input.value = '';
