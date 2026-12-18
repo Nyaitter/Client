@@ -280,6 +280,26 @@ function animateClose(overlay, content, finish) {
     );
 }
 
+// A shared dialog can show its next step before the previous close animation ends.
+// The old animation must not hide that newly opened step.
+export function cancelModalClose(overlay) {
+    const state = overlayState.get(overlay);
+    if (!state?.closing) return;
+    const content = modalContentOf(overlay);
+    if (!content) return;
+    const flip = flipState.get(content);
+    if (flip) {
+        window.clearTimeout(flip.flipTimer);
+        content.removeEventListener('transitionend', flip.flipEnd);
+        Object.assign(content.style, flip.base);
+        flipState.delete(content);
+    }
+    state.closing = false;
+    state.opened = true;
+    overlay.classList.remove('modal-animate-leave', 'modal-animate-enter');
+    spreadBlurOpen(overlay, content, overlayOrigin.get(overlay));
+}
+
 function handleOverlayShown(overlay) {
     if (!enabled || prefersReducedMotion()) return;
     const content = modalContentOf(overlay);

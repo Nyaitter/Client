@@ -464,8 +464,7 @@ export async function loadPostsWithPagination(container, type, options = {}) {
             };
             if (isPrivateSectionError(error) && postPrivateMessageKeys[type]) {
                 pagination.hasMore = false;
-                trigger.innerHTML =
-                    `<p class="nui-empty-text" style="padding: 2rem; text-align:center;">${t(postPrivateMessageKeys[type])}</p>`;
+                container.innerHTML = privateSectionNoticeHtml(postPrivateMessageKeys[type]);
             } else {
                 console.error('ポストの読み込みに失敗:', error);
                 if (fetching) {
