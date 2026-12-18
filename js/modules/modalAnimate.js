@@ -160,6 +160,11 @@ function takeOrigin() {
 }
 
 function modalContentOf(overlay) {
+    // The restricted sign-in screen is a page, not a popover expanding from a button.
+    if (overlay.matches('#login-modal[data-guest-landing]') ||
+        (document.documentElement.dataset.guestAccess === 'blocked' &&
+            (overlay.id === 'login-modal' ||
+             (overlay.id === 'app-dialog-modal' && document.documentElement.dataset.loginPrompt === 'username')))) return null;
     // 本体と幕が分かれているモーダルだけを動かす。エラー画面や画像ビューアで
     // 幕を本体の代わりに使うと、本体の上にぼかしが描かれてしまう。
     return overlay.querySelector(':scope > :is(.modal-content, .nui-modal)');

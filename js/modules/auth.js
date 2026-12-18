@@ -6,7 +6,7 @@ import { applyInterfaceTheme } from './theme.js';
 import { router } from '../router.js';
 import { subscribeToChanges, unsubscribeFromChanges } from './realtimeClient.js';
 import { showLoading } from '../utils/helpers.js';
-import { ensureLoginShell, ensureFreezeOverlay, hideFreezeOverlay } from '../appShell.js';
+import { ensureLoginShell, ensureFreezeOverlay, hideFreezeOverlay, showConnectionErrorOverlay } from '../appShell.js';
 
 export const ACCOUNT_LIST_STORAGE_KEY = 'nyaitter_accounts';
 
@@ -161,6 +161,8 @@ export async function checkSession({
     refreshAccounts = true,
 } = {}) {
     const generation = ++sessionCheckGeneration;
+    const root = document.documentElement;
+    root.dataset.guestAccess = 'pending';
     showLoading(true);
     try {
         let sessionData = { session: null };
@@ -179,11 +181,30 @@ export async function checkSession({
             if (previousUser?.id != null) {
                 await clearAccountLocalState(previousUser.id);
             }
+            if (generation !== sessionCheckGeneration) return getCurrentUser();
             setCurrentUser(null);
-            DOM.loginBanner?.classList.remove('hidden');
+            unsubscribeFromChanges();
+            // No persisted allow decision: a server can turn guest access off at any time.
+            const response = await globalThis.NyaitterClientInstance.auth.getProvidersResponse();
+            if (!response.ok) throw new Error('Guest policy unavailable');
+            const policy = await response.json();
+            if (!Array.isArray(policy?.providers) ||
+                ('guestBrowsingAllowed' in policy && typeof policy.guestBrowsingAllowed !== 'boolean')) {
+                throw new Error('Invalid guest policy');
+            }
+            if (generation !== sessionCheckGeneration) return getCurrentUser();
+            const restricted = policy.guestBrowsingAllowed === false;
+            root.dataset.guestAccess = restricted ? 'blocked' : 'ready';
+            DOM.loginBanner?.classList.toggle('hidden', restricted);
             applyInterfaceTheme();
             syncAdvancedThemeSession();
-            unsubscribeFromChanges();
+            if (restricted) {
+                showLoading(false);
+                if (!await openLoginModal({ guestLanding: true, providers: policy.providers })) {
+                    throw new Error('Guest login screen unavailable');
+                }
+                return null;
+            }
             if (typeof onSessionReady === 'function') {
                 await onSessionReady(null);
             }
@@ -203,6 +224,7 @@ export async function checkSession({
         }
 
         setCurrentUser(userData);
+        root.dataset.guestAccess = 'ready';
         cacheUser(userData);
         if (userData.freeze) {
             ensureFreezeOverlay();
@@ -233,16 +255,14 @@ export async function checkSession({
         if (route) await router();
         return userData;
     } catch (error) {
+        if (generation !== sessionCheckGeneration) return getCurrentUser();
         console.error('Session check failed:', error);
+        root.dataset.guestAccess = 'pending';
         setCurrentUser(null);
-        DOM.loginBanner?.classList.remove('hidden');
-        applyInterfaceTheme();
-        syncAdvancedThemeSession();
-        // セッション確認に失敗した場合は未ログイン扱いにする。
-        if (typeof onSessionReady === 'function') {
-            await onSessionReady(null);
-        }
-        if (route) await router();
+        DOM.loginBanner?.classList.add('hidden');
+        unsubscribeFromChanges();
+        showLoading(false);
+        showConnectionErrorOverlay();
         return null;
     }
 }

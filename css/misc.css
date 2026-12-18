@@ -2139,3 +2139,67 @@
         max-width: 100%;
     }
 }
+
+/* The guest landing is a layout of the real provider flow, not a second login UI. */
+html[data-guest-access="blocked"] #login-modal:not(.hidden),
+html[data-guest-access="blocked"][data-login-prompt="username"] #app-dialog-modal:not(.hidden) {
+    display: grid;
+    grid-template-columns: minmax(15rem, 24rem) minmax(0, 30rem);
+    justify-content: center;
+    align-content: safe center;
+    align-items: center;
+    gap: clamp(1rem, 6vw, 5rem);
+    padding: max(1.25rem, env(safe-area-inset-top)) max(1.25rem, env(safe-area-inset-right))
+        max(1.25rem, env(safe-area-inset-bottom)) max(1.25rem, env(safe-area-inset-left));
+    height: 100%;
+    box-sizing: border-box;
+    overflow-y: auto;
+    background: var(--main-bg-color, #fff);
+    backdrop-filter: none;
+}
+html[data-guest-access="blocked"] #login-modal > .login-modal-content,
+html[data-guest-access="blocked"][data-login-prompt="username"] #app-dialog-modal > .modal-content {
+    position: relative;
+    width: 100% !important;
+    max-width: none;
+    max-height: none !important;
+    padding: 0 !important;
+    margin: 0;
+    border: none;
+    border-radius: 0 !important;
+    overflow: visible;
+    background: transparent;
+    box-shadow: none;
+    backdrop-filter: none;
+    animation: none;
+}
+html[data-guest-access="blocked"] #login-modal .modal-close-btn { display: none; }
+html[data-guest-access="blocked"] #login-modal .login-modal-heading { padding-right: 0; }
+html[data-guest-access="blocked"] #login-modal::after,
+html[data-guest-access="blocked"][data-login-prompt="username"] #app-dialog-modal::after {
+    content: "";
+    display: block;
+    width: 100%;
+    aspect-ratio: 1;
+    justify-self: end;
+    border-radius: 1rem;
+    background: #fff var(--guest-illustration, url("../icons/auth/guest-home.png")) center/contain no-repeat;
+    pointer-events: none;
+}
+#login-modal:has(:is(#auth-email-panel, #auth-whatsapp-panel, #auth-atten-panel):not(.hidden) [id$="-step3"]:not(.hidden)),
+#login-modal:has(#auth-telegram-panel:not(.hidden) #auth-telegram-step2:not(.hidden)),
+#app-dialog-modal { --guest-illustration: url("../icons/auth/username.png"); }
+#login-modal:has(#login-signup-retry-panel:not(.hidden)) { --guest-illustration: url("../icons/auth/invite.png"); }
+
+@media (max-width: 38rem) {
+    html[data-guest-access="blocked"] #login-modal:not(.hidden),
+    html[data-guest-access="blocked"][data-login-prompt="username"] #app-dialog-modal:not(.hidden) {
+        grid-template-columns: minmax(0, 27rem);
+        gap: .5rem;
+    }
+    html[data-guest-access="blocked"] #login-modal::after,
+    html[data-guest-access="blocked"][data-login-prompt="username"] #app-dialog-modal::after {
+        grid-row: 1;
+        width: clamp(5rem, 24vmin, 8rem);
+    }
+}

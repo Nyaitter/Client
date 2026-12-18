@@ -463,10 +463,6 @@
         const nyarkdownCssReady = loadNyarkdownCss();
         // 本文の解釈は画面の描画で必要になるため、取得だけ先に始める。
         void import(memberUrl('nyaitter/nyarkdown', 'dist/index.js')).catch(() => {});
-        if (needsLoginScript()) {
-            const loginReady = loadScript('./login.js');
-            loginReady.catch(() => {});
-        }
         return loadNyaitterJs()
             .then(() => {
                 const endpoint = new URL(config.apiEndpoint, window.location.href);
@@ -474,6 +470,8 @@
                     baseUrl: `${endpoint.origin}${endpoint.pathname.replace(/\/+$/, '')}`,
                 });
                 globalThis.NyaitterClientInstance = client;
+                // Callback verification must not race the SDK installation.
+                if (needsLoginScript()) return loadScript('./login.js');
             })
             .then(() => Promise.all([uiReady, nyarkdownCssReady, appStylesReady]))
             .then(() => import('./js/main.js'));

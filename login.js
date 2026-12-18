@@ -4,6 +4,7 @@ function lt(key, params) {
 
 let loginModalSetupPromise = null;
 let openLoginModalImpl = null;
+let callbackStartup = Promise.resolve();
 
 // ログイン画面の要素は開く時点で差し込まれるため、そろってから初期化する。
 function setupLoginModal() {
@@ -26,6 +27,14 @@ function setupLoginModal() {
 window.openNyaitterLoginModal = async (options) => {
   await setupLoginModal();
   if (!openLoginModalImpl) return false;
+  if (options?.guestLanding) {
+    document.getElementById('login-modal')?.setAttribute('data-guest-landing', '');
+    // A redirect/device callback may already own the name, invitation or approval step.
+    await callbackStartup;
+    if (document.documentElement.dataset.guestAccess !== 'blocked' ||
+        !document.getElementById('login-modal')?.classList.contains('hidden') ||
+        !document.getElementById('login-approval-wait-modal')?.classList.contains('hidden')) return true;
+  }
   return openLoginModalImpl(options);
 };
 
@@ -191,6 +200,30 @@ function setupLoginModalNow(getCurrentUser) {
       }
     } catch (_) {}
     return '';
+  }
+
+  // Keep only an ordinary in-app location across an external identity-provider hop.
+  // Never persist a callback query, verification payload or absolute URL.
+  const guestReturnKey = 'nyaitter_guest_route';
+  function saveGuestReturn() {
+    try {
+      sessionStorage.removeItem(guestReturnKey);
+      if (document.documentElement.dataset.guestAccess !== 'blocked') return;
+      const url = new URL(location.href);
+      const direct = url.pathname.match(/\/posts\/(\d+)\/?$/)?.[1] || url.searchParams.get('post');
+      const hash = url.hash.length > 1 ? url.hash : /^\d+$/.test(direct || '') ? '#post/' + direct : '';
+      if (/^#[\w-]+(?:\/[^?&#=]*)*$/.test(hash) && hash.length <= 2048) {
+        sessionStorage.setItem(guestReturnKey, JSON.stringify({hash, expires:Date.now() + 10 * 60_000}));
+      }
+    } catch (_) {}
+  }
+  function takeGuestReturn() {
+    try {
+      const entry = JSON.parse(sessionStorage.getItem(guestReturnKey));
+      sessionStorage.removeItem(guestReturnKey);
+      if (entry?.expires > Date.now() && /^#[\w-]+(?:\/[^?&#=]*)*$/.test(entry.hash)) return entry.hash;
+    } catch (_) {}
+    return '#';
   }
 
   const isModeAction = () => loginModalMode === 'link';
@@ -1045,7 +1078,7 @@ function setupLoginModalNow(getCurrentUser) {
       }
       const safeAuthUrl = getSafeAuthUrl(data.auth_url);
       if (!safeAuthUrl) throw new Error(lt('login.auth_start_failed'));
-      if (!isMode) saveExistingLoginRedirect(name, data.state);
+      if (!isMode) { saveGuestReturn(); saveExistingLoginRedirect(name, data.state); }
       window.location.href = safeAuthUrl;
     } catch (error) {
       showLoading(false);
@@ -1069,10 +1102,10 @@ function setupLoginModalNow(getCurrentUser) {
     selectProvider(linkProvider);
   }
 
-  async function renderProviderButtons() {
+  async function renderProviderButtons(advertised) {
     loginProviderButtons.replaceChildren();
-    let providers = [];
-    try {
+    let providers = advertised;
+    if (!Array.isArray(providers)) try {
       const response = await globalThis.NyaitterClientInstance.auth.getProvidersResponse();
       const data = await response.json().catch(() => ({}));
       providers = Array.isArray(data?.providers) ? data.providers : [];
@@ -1080,7 +1113,7 @@ function setupLoginModalNow(getCurrentUser) {
       providers = [];
     }
 
-    if (providers.length === 0) {
+    if (!Array.isArray(advertised) && providers.length === 0 && document.documentElement.dataset.guestAccess !== 'blocked') {
       providers = [{ name: 'scratch', displayName: 'Scratch' }];
     }
 
@@ -1102,9 +1135,10 @@ function setupLoginModalNow(getCurrentUser) {
 
   async function openLoginModal({
     reset = true, mode = 'login', provider = null, onSuccess = null, onCancel = null,
-    extensionRequestId = null, onRecentLoginRequired = null, existingAccountOnly = false,
+    extensionRequestId = null, onRecentLoginRequired = null, existingAccountOnly = false, providers = null,
   } = {}) {
     if (!loginModal || loginModalOpening) return;
+    if (document.documentElement.dataset.guestAccess === 'ready') loginModal.removeAttribute('data-guest-landing');
     loginModalOpening = true;
     if (loginModal.classList.contains('hidden')) loginModalReturnFocus = document.activeElement;
     try {
@@ -1126,7 +1160,7 @@ function setupLoginModalNow(getCurrentUser) {
       // Turnstileの要件を検出してスクリプトを先行ロード
       await detectTurnstileRequirement();
 
-      await renderProviderButtons();
+      await renderProviderButtons(providers);
 
       // Turnstileが必要で未解決の場合は先にチャレンジ画面を表示
       turnstileRequiredForModal = Boolean(turnstileEnabled && !isTurnstileResolved());
@@ -1151,6 +1185,7 @@ function setupLoginModalNow(getCurrentUser) {
 
   function closeLoginModal() {
     if (!loginModal) return;
+    if (document.documentElement.dataset.guestAccess === 'blocked' && !getCurrentUser?.()) return;
     const onCancel = modeOnCancel;
     clearLinkReturn();
     resetLoginModal();
@@ -2495,6 +2530,7 @@ function setupLoginModalNow(getCurrentUser) {
         // Redirect to authorization URL
         const safeAuthUrl = getSafeAuthUrl(initiateData.auth_url);
         if (!safeAuthUrl) throw new Error(lt('login.nyaitterauth_auth_start_failed'));
+        saveGuestReturn();
         saveExistingLoginRedirect('nyaitter', initiateData.server_url);
         window.location.href = safeAuthUrl;
       } catch (error) {
@@ -2514,12 +2550,14 @@ function setupLoginModalNow(getCurrentUser) {
     window.history.replaceState({}, document.title, `${url.pathname}${url.search}${url.hash}`);
   }
 
-  function promptOAuthUsername() {
-    const message = lt('login.username_prompt');
-    if (typeof globalThis.showAppPrompt === 'function') {
-      return Promise.resolve(globalThis.showAppPrompt(message, ''));
+  async function promptOAuthUsername() {
+    document.documentElement.dataset.loginPrompt = 'username';
+    try {
+      const { showAppPrompt } = await import('./js/utils/appFeedback.js');
+      return await showAppPrompt(lt('login.username_prompt'), '');
+    } finally {
+      delete document.documentElement.dataset.loginPrompt;
     }
-    return Promise.resolve(window.prompt(message, ''));
   }
 
   signupRetryPanel?.addEventListener('submit', async (event) => {
@@ -2584,7 +2622,7 @@ function setupLoginModalNow(getCurrentUser) {
       let result = data;
       if (result.approval_required || result.recovery_waiting) result = await completeApprovedLogin(result);
       if (!result.success) throw new Error(lt('login.session_failed'));
-      if (retry.redirect) window.location.hash = '#';
+      if (retry.redirect) window.location.hash = takeGuestReturn();
       finishLogin();
     } catch (error) {
       if (signupRetry === retry) showError(error.message || lt('login.process_failed'));
@@ -2675,7 +2713,7 @@ function setupLoginModalNow(getCurrentUser) {
       if (result.approval_required || result.recovery_waiting) result = await completeApprovedLogin(result);
       if (!result.success) throw new Error(lt('login.session_failed'));
 
-      window.location.hash = '#';
+      window.location.hash = takeGuestReturn();
       finishLogin();
       return true;
     } catch (error) {
@@ -2778,7 +2816,7 @@ function setupLoginModalNow(getCurrentUser) {
       if (data.approval_required || data.recovery_waiting) data = await completeApprovedLogin(data);
       if (!data.success) throw new Error(lt('login.session_failed'));
 
-      window.location.hash = '#';
+      window.location.hash = takeGuestReturn();
       finishLogin();
       return true;
     } catch (error) {
@@ -2789,21 +2827,19 @@ function setupLoginModalNow(getCurrentUser) {
     }
   }
 
-  void (async () => {
+  callbackStartup = Promise.all([(async () => {
     const handled = await processLoginCallback();
     if (!handled && new URL(window.location.href).searchParams.get('login') === '1') {
-      openLoginModal();
+      await openLoginModal();
     }
-  })();
-
-  void (async () => {
+  })(), (async () => {
     const url = new URL(window.location.href);
     const deviceCode = url.searchParams.get('device_login');
     if (!deviceCode) return;
     url.searchParams.delete('device_login');
     window.history.replaceState({}, document.title, `${url.pathname}${url.search}${url.hash}`);
     await processDeviceLoginCode(deviceCode.trim());
-  })();
+  })()]);
 }
 
 globalThis.initNyaitterLoginModal = setupLoginModal;

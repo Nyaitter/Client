@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ja" data-nyaitter-ui="nui">
+<html lang="ja" data-nyaitter-ui="nui" data-guest-access="pending">
 	<head>
 		<meta charset="UTF-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -28,6 +28,7 @@
 		/>
 		<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Color+Emoji&family=Noto+Sans+JP:wght@400;500;700&display=swap" />
 		<style>
+			:root[data-guest-access]:not([data-guest-access="ready"]) #app-root > .app-container { display: none !important; }
 			#loading-overlay {
 				position: fixed;
 				inset: 0;
