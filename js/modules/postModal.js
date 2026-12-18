@@ -298,21 +298,26 @@ function renderQuotingPostPreview(container, quotingPost) {
     previewContainer.replaceChildren(nestedPost);
 }
 
-export function openPostModal(replyTo = null, quotingPost = null) {
+export function openPostModal(replyTo = null, quotingPost = null, { initialContent = '' } = {}) {
+    const postModal = DOM.postModal;
+    const modalFormContainer = postModal?.querySelector('.post-form-container-modal');
+    if (!postModal || !modalFormContainer) return;
+    if (initialContent && (dockComposerOpen || !postModal.classList.contains('hidden'))) return;
     // 下部メニューのエディタが開いていれば閉じてから、モーダルを開く。
     if (dockComposerOpen) dockComposerRequestClose?.();
     setReplyingTo(replyTo);
     setQuotingPost(quotingPost);
-
-    const postModal = DOM.postModal;
-    const modalFormContainer = postModal?.querySelector('.post-form-container-modal');
-    if (!postModal || !modalFormContainer) return;
     postModalReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 
     D.closeComposerDrafts(modalFormContainer);
     const draftScope = replyTo || quotingPost ? null : 'modal';
     modalFormContainer.inert = false;
     modalFormContainer.innerHTML = D.createPostFormHTML(true, { draftScope });
+    const form = modalFormContainer.querySelector('.post-form');
+    if (initialContent) {
+        const editor = form?.querySelector('#post-content');
+        if (editor instanceof HTMLTextAreaElement) editor.value = initialContent;
+    }
     const ensureMarkdownEditor = D.attachPostFormListeners(modalFormContainer);
 
     if (replyTo) {
@@ -358,11 +363,19 @@ export function openPostModal(replyTo = null, quotingPost = null) {
     D.updatePostToolsOverflow(modalFormContainer);
     const editorReady = ensureMarkdownEditor ? ensureMarkdownEditor() : Promise.resolve();
     void editorReady.catch(() => null).then(() => {
-        if (postModal.classList.contains('hidden')) return;
-        const postEditor = modalFormContainer.querySelector('#post-content');
+        if (postModal.classList.contains('hidden') || !form?.isConnected) return;
+        const postEditor = form.querySelector('#post-content');
         if (!postEditor) return;
         D.autoResizeMarkdownEditor(postEditor);
+        if (document.activeElement === postEditor) return;
         postEditor.focus();
+        if (!initialContent) return;
+        if (postEditor instanceof HTMLTextAreaElement) {
+            const end = postEditor.value.length;
+            postEditor.setSelectionRange(end, end);
+        } else {
+            window.getSelection()?.collapse(postEditor, postEditor.childNodes.length);
+        }
     });
 }
 

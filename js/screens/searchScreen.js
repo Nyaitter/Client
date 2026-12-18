@@ -20,7 +20,6 @@ import {
     trackModalOpen,
 } from '../modules/modalHistory.js';
 import { openPostModal } from '../modules/posts.js';
-import { setMarkdownEditorValue } from '../modules/markdownEditorShim.js';
 import { goToLoginPage } from '../modules/auth.js';
 import { loadPostsWithPagination } from '../modules/pagination.js';
 import { loadUsersWithPagination } from '../modules/userPagination.js';
@@ -177,13 +176,15 @@ export async function loadSearchTabContent(query, tab) {
             tagPostButton.className = 'tag-post-button nui-button-secondary';
             tagPostButton.setAttribute('data-nui', 'button-secondary');
             tagPostButton.innerHTML = t('search.post_with_tag');
-            tagPostButton.addEventListener('click', async () => {
-                if (!getCurrentUser()) return goToLoginPage();
-                openPostModal();
-                const modalContainer = DOM.postModal.querySelector('.post-form-container-modal');
-                if (!modalContainer) return;
-                const editor = modalContainer.querySelector('#post-content');
-                if (editor) setMarkdownEditorValue(editor, `#${String(query).replace(/^[#＃]+/, '')}`, { focus: true });
+            tagPostButton.addEventListener('click', () => {
+                const user = getCurrentUser();
+                if (!user) return goToLoginPage();
+                const hash = window.location.hash;
+                openPostModal(null, null, {
+                    initialContent: `#${String(query).replace(/^[#＃]+/, '')}`,
+                    isCurrent: () => isCurrent() && tagPostButton.isConnected
+                        && window.location.hash === hash && getCurrentUser()?.id === user.id,
+                });
             });
             contentDiv.appendChild(tagPostButton);
         }

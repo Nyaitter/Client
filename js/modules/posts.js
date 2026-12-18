@@ -1488,13 +1488,16 @@ function loadPostModal() {
     return postModalPromise;
 }
 
-export function openPostModal(replyTo = null, quotingPost = null) {
+export function openPostModal(replyTo = null, quotingPost = null, options = {}) {
+    const open = (module) => {
+        if (!options.isCurrent || options.isCurrent()) module.openPostModal(replyTo, quotingPost, options);
+    };
     if (postModalModule) {
-        postModalModule.openPostModal(replyTo, quotingPost);
+        open(postModalModule);
         return;
     }
     void loadPostModal().then(
-        (module) => module.openPostModal(replyTo, quotingPost),
+        open,
         (error) => console.error(error),
     );
 }
