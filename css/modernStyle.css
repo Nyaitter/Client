@@ -1397,7 +1397,6 @@ html[data-ui-style="modern"] .call-prejoin-actions {
     html[data-ui-style="modern"] .post-actions :is(.like-button.liked, .star-button.starred):is(:disabled, [data-modern-action])::before {
         -webkit-mask-image: var(--post-icon-outline);
         mask-image: var(--post-icon-outline);
-        background: var(--text-color);
         transition: none;
         position: relative;
         z-index: 1;
@@ -1434,7 +1433,6 @@ html[data-ui-style="modern"] .call-prejoin-actions {
     html[data-ui-style="modern"] #profile-header .profile-notify-button[data-modern-action="bell"] svg {
         position: relative;
         z-index: 1;
-        stroke: var(--text-color);
         fill: none;
     }
 
