@@ -1,4 +1,5 @@
 import { t } from './i18n.js';
+import { getActiveScreenContext } from '../screenManager.js';
 import { escapeHTML, showAppAlert, showToast } from '../utils/helpers.js';
 import { getComposerFiles, setComposerFiles } from './composerFiles.js';
 import { findAttachReferences, createAttachElementRegex, resolveStandaloneTagName } from './nyarkdown.js';
@@ -10,6 +11,7 @@ export function registerComposerDraftsDeps(nextDeps) {
 }
 
 const restoringComposers = new WeakSet();
+const latestDraftSelections = new WeakMap();
 
 export function scheduleComposerDraftSave(container) {
     if (restoringComposers.has(container) || !D.isComposerDraftTarget(container)) return;
@@ -137,7 +139,7 @@ function canApplyTo(container, form, accountId) {
     return form?.isConnected && !form.closest('[inert]') && D.getPostingAccountId(container) === accountId;
 }
 
-async function applyComposerDraft(container, draft, accountId = D.getPostingAccountId(container), { requireEmpty = false } = {}) {
+async function applyComposerDraft(container, draft, accountId = D.getPostingAccountId(container), selection = null) {
     const form = container.querySelector('.post-form');
 
     const restoredFiles = [];
@@ -171,8 +173,15 @@ async function applyComposerDraft(container, draft, accountId = D.getPostingAcco
         ...restoredFiles.map((file) => file._attachId),
         ...restoredPolls.map((poll) => poll.id),
     ]);
-    if (!canApplyTo(container, form, accountId) || (requireEmpty && D.hasComposerDraftInput(container))) {
-        return false;
+    if (!canApplyTo(container, form, accountId)) return false;
+    if (selection) {
+        if (latestDraftSelections.get(container) !== selection || selection.signal?.aborted
+            || D.hasComposerDraftInput(container)) return false;
+        // 明示的に選んだ下書きは、すべての添付が揃うまで入力欄にも保存先にも反映しない。
+        if (restoredFiles.length !== (draft.files?.length ?? 0)) {
+            showAppAlert(t('post.attachment_download_failed'));
+            return false;
+        }
     }
     restoringComposers.add(container);
     try {
@@ -425,12 +434,14 @@ async function restorePostDraft(container, draftId) {
     if (activeDraftMenu?.container !== container) return;
     const { menu } = activeDraftMenu;
     const quick = Boolean(menu.dataset.draftScope);
-    if (!accountId || (quick && D.hasComposerDraftInput(container))) return;
+    if (!accountId || D.hasComposerDraftInput(container)) return;
     const drafts = D.readPostDrafts(accountId);
     const draft = drafts.find((entry) => entry.id === draftId);
     closePostDraftsMenu(container, { restoreFocus: menu.contains(document.activeElement) });
     if (!draft) return;
-    if (!await applyComposerDraft(container, draft, accountId, { requireEmpty: quick })) return;
+    const selection = { signal: getActiveScreenContext()?.signal };
+    latestDraftSelections.set(container, selection);
+    if (!await applyComposerDraft(container, draft, accountId, selection)) return;
     D.updatePostLimitIndicator(container);
     // モーダルやドックは作業中の内容を自動保存しない。閉じただけで保存した下書きが
     // 消えないよう、明示的に保存した元の項目は残しておく。
