@@ -2202,4 +2202,13 @@ html[data-guest-access="blocked"][data-login-prompt="username"] #app-dialog-moda
         grid-row: 1;
         width: clamp(5rem, 24vmin, 8rem);
     }
+    html[data-guest-access="blocked"] #login-modal[data-guest-landing]:has(#auth-provider-select:not(.hidden)) {
+        align-content: start;
+        gap: clamp(.75rem, 3vw, 1.4rem);
+        padding-block-start: max(clamp(1.25rem, 4vh, 2.5rem), env(safe-area-inset-top));
+    }
+    html[data-guest-access="blocked"] #login-modal[data-guest-landing]:has(#auth-provider-select:not(.hidden))::after {
+        justify-self: center;
+        width: min(70%, 18rem, 33dvh);
+    }
 }

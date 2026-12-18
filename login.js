@@ -894,7 +894,11 @@ function setupLoginModalNow(getCurrentUser) {
     hideTurnstile();
     authProviderSelect?.classList.remove('hidden');
     loginBackBtn?.classList.add('hidden');
-    if (loginTitle) loginTitle.textContent = lt('login.title.select');
+    if (loginTitle) {
+      const guestHome = loginModal.hasAttribute('data-guest-landing')
+        && document.documentElement.dataset.guestAccess === 'blocked';
+      loginTitle.textContent = guestHome ? 'Welcome to Nyaitter!' : lt('login.title.select');
+    }
     hideMessages();
   }
 
