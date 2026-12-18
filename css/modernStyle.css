@@ -851,6 +851,14 @@ html[data-ui-style="modern"] .post-actions .like-button.liked:active {
     color: var(--like-color);
 }
 
+html[data-ui-style="modern"] .post-actions .star-button {
+    --star-color: #1678d3;
+}
+
+html[data-ui-style="modern"][data-theme="dark"] .post-actions .star-button {
+    --star-color: #69b7ff;
+}
+
 html[data-ui-style="modern"] .post-actions .star-button.starred,
 html[data-ui-style="modern"] .post-actions .star-button.starred:active {
     color: var(--star-color);
@@ -1382,5 +1390,62 @@ html[data-ui-style="modern"] .call-prejoin-actions {
     html[data-ui-style="modern"].modern-vt-root::view-transition-new(root) {
         animation: none;
         clip-path: none;
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    html[data-ui-style="modern"] .post-actions .like-button[data-modern-action="like"]::before {
+        animation: modern-action-like-heart 420ms ease-out both;
+    }
+
+    html[data-ui-style="modern"] .post-actions .like-button[data-modern-action="like"]::after {
+        content: '';
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: 0.5rem;
+        height: 0.5rem;
+        border-radius: 50%;
+        background: var(--like-color);
+        pointer-events: none;
+        animation: modern-action-like 420ms ease-out both;
+    }
+
+    html[data-ui-style="modern"] .post-actions .star-button[data-modern-action="bookmark"]::before {
+        animation: modern-action-bookmark 290ms cubic-bezier(0.19, 0.8, 0.36, 1) both;
+    }
+
+    html[data-ui-style="modern"] .profile-notify-button[data-modern-action="bell"] svg {
+        transform-origin: 50% 20%;
+        animation: modern-action-bell 430ms ease-out both;
+    }
+
+    @keyframes modern-action-like {
+        0%   { transform: translate(-50%, -50%) translate(-0.7rem, 0.2rem); opacity: 1; }
+        30%  { transform: translate(-50%, -50%) translate(-0.25rem, -0.7rem); opacity: 1; animation-timing-function: ease-in; }
+        54%  { transform: translate(-50%, -50%); opacity: 1; animation-timing-function: ease-out; }
+        70%  { transform: translate(-50%, -50%) scale(1.65); opacity: 0.62; }
+        100% { transform: translate(-50%, -50%) scale(3); opacity: 0; }
+    }
+
+    @keyframes modern-action-like-heart {
+        0%, 45% { transform: scale(0.8); opacity: 0; }
+        70%     { transform: scale(1.24); opacity: 1; }
+        100%    { transform: scale(1); opacity: 1; }
+    }
+
+    @keyframes modern-action-bookmark {
+        0%   { transform: translateX(-1.1rem); opacity: 0; }
+        40%  { opacity: 1; }
+        100% { transform: translateX(0); opacity: 1; }
+    }
+
+    @keyframes modern-action-bell {
+        0%, 100% { transform: rotate(0); }
+        19%      { transform: rotate(-20deg); }
+        38%      { transform: rotate(16deg); }
+        56%      { transform: rotate(-10deg); }
+        74%      { transform: rotate(6deg); }
+        88%      { transform: rotate(-3deg); }
     }
 }

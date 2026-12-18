@@ -23,6 +23,7 @@ import {
     updateFollowButtonState,
 } from '../utils/helpers.js';
 import { REPLY_CONTROL_OPTIONS } from './replyControlOptions.js';
+import { playModernActionMotion, stopModernActionMotion } from './modernActionMotion.js';
 
 const markNotificationsReadForPost = async (...args) =>
     (await import('./notifications.js')).markNotificationsReadForPost(...args);
@@ -1218,6 +1219,7 @@ function applyOptimisticPostToggle(button, postId, { activeClass, accountField }
 export async function handleLike(button, postId) {
     if (!getCurrentUser()) return void showLoginGuidance();
     if (button.disabled) return;
+    stopModernActionMotion(button);
     const optimistic = applyOptimisticPostToggle(button, postId, {
         activeClass: 'liked',
         accountField: 'like',
@@ -1238,6 +1240,7 @@ export async function handleLike(button, postId) {
         const data = await globalThis.NyaitterClientInstance.posts.like(postId);
 
         optimistic.applyServerState(data.liked, data.updated_likes, data.count);
+        if (optimistic.isActive && data.liked) playModernActionMotion(button, 'like');
         // サーバー確定値でキャッシュを更新
         updateCachedPost(postId, (p) => {
             p.liked_by_me = Boolean(data.liked);
@@ -1269,6 +1272,7 @@ export async function handleLike(button, postId) {
 export async function handleStar(button, postId) {
     if (!getCurrentUser()) return void showLoginGuidance();
     if (button.disabled) return;
+    stopModernActionMotion(button);
     const optimistic = applyOptimisticPostToggle(button, postId, {
         activeClass: 'starred',
         accountField: 'star',
@@ -1289,6 +1293,7 @@ export async function handleStar(button, postId) {
         const data = await globalThis.NyaitterClientInstance.posts.star(postId);
 
         optimistic.applyServerState(data.starred, data.updated_stars, data.count);
+        if (optimistic.isActive && data.starred) playModernActionMotion(button, 'bookmark');
         // サーバー確定値でキャッシュを更新
         updateCachedPost(postId, (p) => {
             p.starred_by_me = Boolean(data.starred);

@@ -1,4 +1,5 @@
 import { t } from '../modules/i18n.js';
+import { playModernActionMotion, stopModernActionMotion } from '../modules/modernActionMotion.js';
 import { DOM } from '../dom.js';
 import { ICONS, decorateMenuButtons } from '../icons.js';
 
@@ -1448,7 +1449,10 @@ async function setUserNotificationMode(targetUser, mode, trigger) {
             },
         );
         updateAccountData(getCurrentUser());
+        const wasActive = trigger?.classList.contains('is-active');
+        if (trigger) stopModernActionMotion(trigger);
         updateNotifyButtonState(trigger, mode);
+        if (!wasActive && mode !== 'none') playModernActionMotion(trigger, 'bell');
     } else {
         showAppAlert(t('profile.notify_save_failed'));
     }

@@ -114,7 +114,7 @@ const NOTIFICATION_TYPE_ICONS = {
     group_join_request: 'group',
     group_announcement: 'group',
     poll_ended: 'poll',
-    badge_earned: 'stars',
+    badge_earned: 'badge',
     admin_notice: 'notice',
     scheduled_post: 'schedule',
     login_approval: 'key',
