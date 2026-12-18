@@ -70,6 +70,10 @@
 .settings-danger-details { margin-top: 16px; border-top: 0.8px solid var(--border-color); padding-top: 12.8px; }
 .settings-danger-details summary { cursor: pointer; color: var(--secondary-text-color); font-size: .85rem; }
 .settings-danger-details[open] summary { margin-bottom: 14.4px; }
+.settings-signup-invites > button { margin-top: 8px; }
+.settings-signup-invites [data-invite-result]:not([hidden]) { display: grid; gap: 8px; margin-top: 8px; }
+.settings-signup-invites [data-invite-result] button { justify-self: start; }
+.settings-signup-invites [role="status"]:empty { margin: 0; }
 .settings-menu-list {
     display: grid; border: 0.8px solid var(--border-color); border-radius: 11.2px;
     background: var(--main-bg-color); overflow: hidden;

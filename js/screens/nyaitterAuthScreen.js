@@ -573,7 +573,7 @@ export async function showLinkRequestScreen(requestId, showScreenFn) {
         reauth.addEventListener('click', async () => {
             if (!onOwnerScreen() || reauth.disabled) return;
             reauth.disabled = true;
-            if (!await openLoginModal() && onOwnerScreen()) {
+            if (!await openLoginModal({ existingAccountOnly: true }) && onOwnerScreen()) {
                 showStatus(t('settings.providers.modal_unavailable'));
             }
             reauth.disabled = false;

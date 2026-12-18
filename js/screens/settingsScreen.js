@@ -72,6 +72,7 @@ import { readSettingsForm, getCustomColorsFromInputs } from './settings/formMode
 import { t, getLanguage, getAvailableLanguages, languageName, setLanguage } from '../modules/i18n.js';
 import { rebuildSettings, bindSettingsDiscovery, bindSettingsNetworkUsage, syncSettingsMenu } from './settings/redesign.js';
 import { bindSettingsStatus } from './settings/status.js';
+import { bindSettingsSignupInvites } from './settings/signupInvites.js';
 import { bindGithubApplication, requestContributorStatus } from './settings/contributorBadge.js';
 import { bindSettingsDisplayRanks } from './settings/displayRanks.js';
 import { bindSettingsHandleEditor, bindSettingsProfileEditor } from './settings/profileEditor.js';
@@ -449,11 +450,14 @@ function reconcileDisplaySettings(form, settings, submitted, failed = false) {
     }));
 }
 
+let disposeSettingsSignupInvites;
+
 export async function showSettingsScreen(
     initialGroup = getSettingsGroupFromHash(),
     showScreenFn = null,
     context = {},
 ) {
+    disposeSettingsSignupInvites?.();
     // 呼び出し元によっては { group } 形式で渡される。
     if (initialGroup && typeof initialGroup === 'object') {
         initialGroup = initialGroup.group || getSettingsGroupFromHash();
@@ -2921,6 +2925,7 @@ export async function showSettingsScreen(
         document.querySelectorAll('.settings-group-panel').forEach((panel) => {
             panel.hidden = panel.dataset.settingsPanel !== activeGroup;
         });
+        signupInvites.select(activeGroup);
         if (activeGroup === 'profile') void loadProfileBadges?.(requestedBadge);
         if (activeGroup === 'home') {
             setupHomeTabsCustomizer();
@@ -2979,6 +2984,8 @@ export async function showSettingsScreen(
 
     const settingsRoot = document.getElementById('settings-screen');
     rebuildSettings(settingsRoot);
+    const signupInvites = bindSettingsSignupInvites(settingsRoot, settingsScreenContext);
+    disposeSettingsSignupInvites = signupInvites.dispose;
     const loadSettingsStatus = bindSettingsStatus(settingsRoot, settingsScreenContext);
     const loadSettingsDisplayRanks = bindSettingsDisplayRanks(settingsRoot, settingsScreenContext, () => requestSettingsSave(document.getElementById('settings-form')));
     const loadProfileBadges = bindSettingsProfileEditor(settingsRoot,
