@@ -88,6 +88,10 @@ export function getCachedHubThemes() {
     return themesCache || [];
 }
 
+export function clearHubThemesCache() {
+    themesCache = null;
+}
+
 function trimThemesCache() {
     if (themesCache && themesCache.length > MAX_THEMES_CACHE) {
         themesCache.splice(0, themesCache.length - MAX_THEMES_CACHE);

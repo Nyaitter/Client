@@ -190,14 +190,27 @@ function formatDmPreviewText(content) {
     });
 }
 
-// message.id -> 復号済みプレビュー
+// 閲覧者 ID と message.id を鍵にした復号済みプレビュー。
 const decryptedPreviewCache = new Map();
+// 復号できなかった分。会話を開いたときに消す。
+const failedDecryptedPreviewKeys = new Set();
+
+function decryptedPreviewKey(viewerId, messageId) {
+    return `${viewerId}:${messageId}`;
+}
+
+export function clearDecryptedDmPreviews() {
+    decryptedPreviewCache.clear();
+    failedDecryptedPreviewKeys.clear();
+}
 
 function getDmLatestPreview(dm) {
     const latest = dm?.latest_message;
     if (!latest) return '';
     if (latest.e2e) {
-        const decrypted = decryptedPreviewCache.get(String(latest.id));
+        const viewerId = getCurrentUser()?.id;
+        if (viewerId == null) return t('dm.new_message_received');
+        const decrypted = decryptedPreviewCache.get(decryptedPreviewKey(viewerId, latest.id));
         return decrypted ? formatDmPreviewText(decrypted) : t('dm.new_message_received');
     }
     return formatDmPreviewText(latest.content);
@@ -211,15 +224,21 @@ async function fillEncryptedDmPreviews(dms, listItemsWrapper) {
     const targets = dms.filter((dm) => (
         dm?.latest_message?.e2e
         && typeof dm.latest_message.e2e === 'object'
-        && !decryptedPreviewCache.has(String(dm.latest_message.id))
+        && !decryptedPreviewCache.has(decryptedPreviewKey(currentUserId, dm.latest_message.id))
+        && !failedDecryptedPreviewKeys.has(decryptedPreviewKey(currentUserId, dm.latest_message.id))
     ));
     await Promise.all(targets.map(async (dm) => {
         const latest = dm.latest_message;
+        const previewKey = decryptedPreviewKey(currentUserId, latest.id);
         const decrypted = await dmE2EDecryptMessage(dm.id, latest, currentUserId)
             .catch(() => null);
-        if (decrypted == null) return;
+        if (decrypted == null) {
+            if (failedDecryptedPreviewKeys.size >= 500) failedDecryptedPreviewKeys.clear();
+            failedDecryptedPreviewKeys.add(previewKey);
+            return;
+        }
         if (decryptedPreviewCache.size >= 500) decryptedPreviewCache.clear();
-        decryptedPreviewCache.set(String(latest.id), decrypted);
+        decryptedPreviewCache.set(previewKey, decrypted);
         const item = listItemsWrapper.querySelector(
             `.dm-list-item[data-dm-id="${CSS.escape(String(dm.id))}"] .dm-list-item-preview`,
         );
@@ -508,6 +527,7 @@ export async function showDmScreen(dmId = null, showScreenFn = null) {
 export async function showDmConversation(dmId, { unreadBefore = null, refreshAttempt = 0 } = {}) {
     const container = document.getElementById('dm-conversation-container');
     if (!container) return;
+    failedDecryptedPreviewKeys.clear();
     const dmConversationCacheKey = getDmCacheKey('conversation', String(dmId));
     const editLoad = beginDmEditLoad(dmId, {
         useCached: Boolean(getScreenDataCache(dmConversationCacheKey)),
