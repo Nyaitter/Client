@@ -25,15 +25,28 @@ export async function loadHubTheme(themeId) {
 }
 
 const HUB_LIST_PAGE_SIZE = 100;
+const HUB_LIST_MAX_PAGES = 50;
+const HUB_LIST_MAX_ITEMS = 5000;
 
 export async function fetchAllHubList(fetchPage, params, key) {
     const items = [];
     let offset = 0;
-    for (;;) {
+    let previousPageIds = null;
+    for (let pageCount = 0; pageCount < HUB_LIST_MAX_PAGES; pageCount += 1) {
         const data = await fetchPage({ ...params, limit: HUB_LIST_PAGE_SIZE, offset });
         const page = Array.isArray(data?.[key]) ? data[key] : [];
+        if (page.length === 0) break;
+        const pageIds = page.map((entry) => entry?.id);
+        if (
+            pageIds.every((id) => id != null)
+            && previousPageIds
+            && pageIds.length === previousPageIds.length
+            && pageIds.every((id, index) => id === previousPageIds[index])
+        ) break;
+        previousPageIds = pageIds;
         items.push(...page);
-        if (!data?.has_more || page.length === 0) break;
+        if (!data?.has_more) break;
+        if (items.length >= HUB_LIST_MAX_ITEMS) break;
         offset += page.length;
     }
     return items;
