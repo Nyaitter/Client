@@ -56,10 +56,10 @@ import {
     getSavedScrollTargetY,
 } from '../modules/scroll.js';
 
+import { userAvatarAttributes } from '../utils/userAvatar.js';
 import {
     escapeHTML,
     getUserDisplayId,
-    getUserIconUrl,
     showLoading,
     showAppAlert,
     scheduleNextFrame,
@@ -795,7 +795,7 @@ export function openCreateDmModal() {
                         .map(
                             (u) => `
                         <div class="dm-search-user-item nui-list-item" data-nui="list-item" data-user-id="${escapeHTML(String(u.id))}">
-                            <img ${rankAvatarAttributes(u)} src="${getUserIconUrl(u)}" class="user-icon dm-search-user-icon nui-avatar" alt="">
+                            <img ${rankAvatarAttributes(u)} ${userAvatarAttributes(u)} class="user-icon dm-search-user-icon nui-avatar" alt="">
                             <div class="dm-search-user-info nui-list-copy">
                                 <span class="dm-search-user-name nui-list-title">${getEmoji(escapeHTML(u.name))}</span>
                                 <span class="dm-search-user-handle nui-list-meta">${escapeHTML(getUserDisplayId(u))}</span>

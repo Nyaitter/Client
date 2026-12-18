@@ -1,7 +1,8 @@
 import { t } from './i18n.js';
 import { cacheUser } from './cache.js';
 import { ICONS } from '../icons.js';
-import { escapeHTML, getUserIconUrl, showAppConfirm } from '../utils/helpers.js';
+import { userAvatarAttributes } from '../utils/userAvatar.js';
+import { escapeHTML, showAppConfirm } from '../utils/helpers.js';
 import { rankAvatarAttributes } from './rankAvatarIntegration.js';
 import { createUserInvitePicker } from './userInvite.js';
 import { getJoinedGroups } from './joinedGroups.js';
@@ -72,7 +73,7 @@ function speakerRow(participant) {
     const isSpeaker = participant.role === 'speaker';
     const toggle = hasAccount && !participant.guest && participant.role !== 'host'
         ? `<button type="button" class="settings-secondary-button nui-button-secondary" data-stage-speaker-toggle="${userId}">${isSpeaker ? t('call.host_demote') : t('call.host_promote')}</button>` : '';
-    return `<li class="stage-speaker-row">${hasAccount ? `<span class="stage-host-avatar" aria-hidden="true"><img ${rankAvatarAttributes(participant)} src="${escapeHTML(getUserIconUrl({ id: userId }))}" alt=""></span>` : ''}<span class="stage-speaker-row-name">${escapeHTML(participant.name || t('call.participant_fallback'))}</span><span class="nui-badge">${escapeHTML(participantRoleLabel(participant))}</span>${toggle}</li>`;
+    return `<li class="stage-speaker-row">${hasAccount ? `<span class="stage-host-avatar" aria-hidden="true"><img ${rankAvatarAttributes(participant)} ${userAvatarAttributes({ id: userId })} alt=""></span>` : ''}<span class="stage-speaker-row-name">${escapeHTML(participant.name || t('call.participant_fallback'))}</span><span class="nui-badge">${escapeHTML(participantRoleLabel(participant))}</span>${toggle}</li>`;
 }
 
 function stageManageMarkup(stage, participants = []) {

@@ -21,9 +21,9 @@ const openReportModal = async (...args) => (await import('../screens/adminScreen
 const openModerationModal = async (...args) => (await import('../screens/adminScreen.js')).openModerationModal(...args);
 export const markNotificationsReadForPost = async (...args) =>
     (await import('./notifications.js')).markNotificationsReadForPost(...args);
+import { setUserAvatarSource, userAvatarAttributes } from '../utils/userAvatar.js';
 import {
     escapeHTML,
-    getUserIconUrl,
     getSafeHttpUrl,
     getUserDisplayId,
     formatPostTimestamp,
@@ -641,7 +641,7 @@ export async function renderPost(post, author, options = {}) {
     const userIconLink = postEl.children[0];
     userIconLink.setAttribute('href', `#profile/${displayAuthor.id}`);
     const userIcon = userIconLink.children[0];
-    userIcon.setAttribute('src', getUserIconUrl(displayAuthor));
+    setUserAvatarSource(userIcon, displayAuthor);
     registerRankAvatar(userIcon, displayAuthor);
     userIcon.setAttribute('alt', `${displayAuthor.name}'s icon`);
 
@@ -1353,7 +1353,7 @@ export function createPostFormHTML(isModal = false, { draftScope = null } = {}) 
     return `
         <div class="post-form">
             <button type="button" class="post-account-selector" title="${t('composer.account', { name: escapeHTML(currentUser?.name || t('composer.account_unknown')) })}" aria-label="${t('composer.account', { name: escapeHTML(currentUser?.name || t('composer.account_unknown')) })}" aria-haspopup="menu" aria-expanded="false">
-                <img src="${getUserIconUrl(currentUser)}" class="user-icon nui-avatar" alt="${t('composer.account_icon_alt', { name: escapeHTML(currentUser?.name || t('composer.account_fallback')) })}">
+                <img ${userAvatarAttributes(currentUser)} class="user-icon nui-avatar" alt="${t('composer.account_icon_alt', { name: escapeHTML(currentUser?.name || t('composer.account_fallback')) })}">
             </button>
             <div class="post-account-menu hidden" role="menu"></div>
             ${isModal ? '<button type="button" class="modal-close-btn" aria-label="' + t('common.close') + '">×</button>' : ''}

@@ -1,7 +1,8 @@
 import { t } from './i18n.js';
 import { cacheUser } from './cache.js';
 import { getCurrentUser } from '../state.js';
-import { escapeHTML, getUserDisplayId, getUserIconUrl } from '../utils/helpers.js';
+import { userAvatarAttributes } from '../utils/userAvatar.js';
+import { escapeHTML, getUserDisplayId } from '../utils/helpers.js';
 import { rankAvatarAttributes } from './rankAvatarIntegration.js';
 
 const SEARCH_DEBOUNCE_MS = 250;
@@ -11,7 +12,7 @@ function renderChip(user) {
 }
 
 function renderOption(user) {
-    return `<button type="button" class="user-invite-option" role="option" data-invite-user="${Number(user.id)}"><img ${rankAvatarAttributes(user)} src="${escapeHTML(getUserIconUrl(user))}" alt=""><span><strong>${escapeHTML(user.name || `#${user.id}`)}</strong><small>${escapeHTML(getUserDisplayId(user))}</small></span></button>`;
+    return `<button type="button" class="user-invite-option" role="option" data-invite-user="${Number(user.id)}"><img ${rankAvatarAttributes(user)} ${userAvatarAttributes(user)} alt=""><span><strong>${escapeHTML(user.name || `#${user.id}`)}</strong><small>${escapeHTML(getUserDisplayId(user))}</small></span></button>`;
 }
 
 export function createUserInvitePicker({ input, suggestions, selected, signal, excludeIds = [], initialUsers = [], emptyText = t('userinvite.empty_text_default'), onChange } = {}) {

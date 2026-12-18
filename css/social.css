@@ -838,6 +838,35 @@
 .advanced-search-button:hover { color: var(--primary-color); background: var(--main-bg-color); }
 .advanced-search-button svg { width: 16px; height: 16px; stroke: currentColor; }
 
+.search-quick-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    padding-block: 0.35rem;
+}
+
+.search-quick-filters[hidden] {
+    display: none;
+}
+
+.search-quick-filters button {
+    min-height: 2rem;
+    max-width: 100%;
+    padding: 0.2rem 0.65rem;
+    border: 1px solid var(--border-color);
+    border-radius: 999px;
+    background: var(--main-bg-color);
+    color: var(--text-color);
+    overflow-wrap: anywhere;
+    cursor: pointer;
+}
+
+.search-quick-filters button[aria-pressed='true'] {
+    border-color: var(--primary-color);
+    background: var(--light-primary-color);
+    font-weight: 600;
+}
+
 .advanced-search-overlay {
     box-sizing: border-box;
     width: 100vw;
@@ -2738,4 +2767,43 @@
     font-size: 0.88rem;
     line-height: 1.5;
     color: var(--secondary-text-color);
+}
+
+.scoped-list-search {
+    display: flex;
+    justify-content: flex-end;
+    padding: 0.5rem 0.8rem;
+}
+
+.scoped-list-search-toggle,
+.scoped-list-search-form {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.scoped-list-search-toggle[hidden],
+.scoped-list-search-form[hidden] {
+    display: none;
+}
+
+.scoped-list-search-toggle svg {
+    width: 1rem;
+    height: 1rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+}
+
+.scoped-list-search-form {
+    width: 100%;
+}
+
+.scoped-list-search-form input {
+    flex: 1;
+    min-width: 0;
+}
+
+.scoped-list-search-form button {
+    flex-shrink: 0;
 }

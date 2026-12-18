@@ -83,9 +83,9 @@ import { getActiveScreenContext, showScreenCompat } from '../screenManager.js';
 import { initAdvancedThemeSettings } from '../modules/advancedTheme.js';
 import { uploadFileViaEdgeFunction, deleteFilesViaEdgeFunction } from '../modules/uploads.js';
 import '../iconsExtra.js';
+import { setUserAvatarSource, userAvatarAttributes } from '../utils/userAvatar.js';
 import {
     escapeHTML,
-    getUserIconUrl,
     getNyaitterId,
     getSafeHttpUrl,
     copyTextToClipboard,
@@ -568,7 +568,7 @@ export async function showSettingsScreen(
                         </div>
                         <div class="profile-edit-main">
                             <div class="profile-edit-toprow">
-                                <img id="setting-icon-preview" class="nui-avatar" src="${getUserIconUrl(getCurrentUser())}" alt="${t('settings.profile.icon_preview')}" title="${t('settings.profile.click_to_select')}">
+                                <img id="setting-icon-preview" class="nui-avatar" ${userAvatarAttributes(getCurrentUser())} alt="${t('settings.profile.icon_preview')}" title="${t('settings.profile.click_to_select')}">
                             </div>
                             <div class="profile-info profile-hero-copy">
                                 <div class="profile-identity">
@@ -1278,7 +1278,7 @@ export async function showSettingsScreen(
             title.className = 'settings-session-title nui-list-title';
             const icon = document.createElement('img');
             icon.className = 'nui-avatar';
-            icon.src = getUserIconUrl(user);
+            setUserAvatarSource(icon, user);
             icon.alt = '';
             icon.width = 32;
             icon.height = 32;
@@ -1361,7 +1361,7 @@ export async function showSettingsScreen(
             title.className = 'settings-session-title nui-list-title';
             const icon = document.createElement('img');
             icon.className = 'nui-avatar';
-            icon.src = getUserIconUrl(user);
+            setUserAvatarSource(icon, user);
             icon.alt = '';
             icon.width = 32;
             icon.height = 32;
@@ -3074,7 +3074,7 @@ export async function showSettingsScreen(
         setResetIconToDefault(true);
         setNewIconDataUrl(null);
         if (iconInput) iconInput.value = '';
-        if (iconPreview) iconPreview.src = getUserIconUrl({ id: getCurrentUser()?.id });
+        if (iconPreview) setUserAvatarSource(iconPreview, { icon_available: false });
         requestSettingsSave(document.getElementById('settings-form'));
     });
 

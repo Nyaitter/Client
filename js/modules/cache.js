@@ -10,7 +10,7 @@ import {
 import { resolveRoute } from '../routeTable.js';
 import { t } from './i18n.js';
 import { ICONS } from '../icons.js';
-import { getUserIconUrl } from '../utils/helpers.js';
+import { setUserAvatarSource } from '../utils/userAvatar.js';
 
 export const MAX_USER_CACHE_LIMIT = 5000;
 export const MAX_TIMELINE_PAGE_CACHES = 150;
@@ -859,7 +859,7 @@ function renderRealtimeTimelineIndicatorContent(tab) {
     for (const authorId of authorIds) {
         const img = document.createElement('img');
         img.className = 'new-posts-indicator-avatar';
-        img.src = getUserIconUrl(getCachedUser(authorId) || { id: authorId });
+        setUserAvatarSource(img, getCachedUser(authorId) || { id: authorId });
         img.alt = '';
         stack.appendChild(img);
     }

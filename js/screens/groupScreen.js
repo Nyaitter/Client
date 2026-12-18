@@ -7,7 +7,8 @@ import { uploadFileViaEdgeFunction, deleteFilesViaEdgeFunction } from '../module
 import { initTabGroup } from '../modules/tabSwipe.js';
 
 import { createUserInvitePicker } from '../modules/userInvite.js';
-import { escapeHTML, getUserDisplayId, getSafeConfiguredFileUrl, getUserIconUrl, showAppAlert, showAppConfirm, showLoading } from '../utils/helpers.js';
+import { userAvatarAttributes } from '../utils/userAvatar.js';
+import { escapeHTML, getUserDisplayId, getSafeConfiguredFileUrl, showAppAlert, showAppConfirm, showLoading } from '../utils/helpers.js';
 import { rankAvatarAttributes } from '../modules/rankAvatarIntegration.js';
 import { getActiveScreenContext, showScreenCompat } from '../screenManager.js';
 import { copyEntityUrl } from '../modules/share.js';
@@ -837,10 +838,9 @@ function renderGroupMemberRow(entry, group) {
     const owner = Number(member.user_id) === Number(group.owner_id);
     const memberName = escapeHTML(user.name || t('dm.user_number', { id: member.user_id }));
     const handle = escapeHTML(getUserDisplayId(user) || `#${member.user_id}`);
-    const avatarUrl = getUserIconUrl(user);
     return `<article class="nui-list-item nui-row group-member-item" data-nui="list-item" data-member-id="${Number(member.user_id)}" data-member-search-text="${escapeHTML((user.name || '').toLowerCase())} ${String(member.user_id)}">
         <div class="group-member-info">
-            <img ${rankAvatarAttributes(user)} src="${escapeHTML(avatarUrl)}" class="nui-avatar group-member-avatar" alt="">
+            <img ${rankAvatarAttributes(user)} ${userAvatarAttributes(user)} class="nui-avatar group-member-avatar" alt="">
             <div class="group-member-details">
                 <div class="group-member-name-row">
                     <span class="group-member-name">${memberName}</span>
@@ -870,10 +870,9 @@ function renderJoinRequestItem(item) {
     const reqUser = item.user || {};
     const reqUserId = Number(item.userId ?? item.user_id);
     const reqName = escapeHTML(reqUser.name || t('dm.user_number', { id: reqUserId }));
-    const reqAvatar = getUserIconUrl(reqUser);
     return `<article class="nui-list-item nui-row group-request-card" data-nui="list-item">
         <div class="group-member-info">
-            <img ${rankAvatarAttributes(reqUser)} src="${escapeHTML(reqAvatar)}" class="nui-avatar group-member-avatar" alt="">
+            <img ${rankAvatarAttributes(reqUser)} ${userAvatarAttributes(reqUser)} class="nui-avatar group-member-avatar" alt="">
             <div class="group-member-details">
                 <span class="group-member-name">${reqName}</span>
                 <span class="group-member-handle">${escapeHTML(getUserDisplayId(reqUser) || `#${reqUserId}`)}</span>

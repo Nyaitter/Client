@@ -3,9 +3,9 @@ import { ICONS } from '../icons.js';
 import { getCurrentUser } from '../state.js';
 import { getAccountList, refreshAccountList } from './auth.js';
 import { getEmoji } from './format.js';
+import { userAvatarAttributes } from '../utils/userAvatar.js';
 import {
     escapeHTML,
-    getUserIconUrl,
     getUserDisplayId,
     formatScheduledTimestamp,
     showAppAlert,
@@ -64,7 +64,7 @@ export async function openPostAccountMenu(container) {
             item.classList.toggle('active', accountId === selectedId);
             item.setAttribute('aria-pressed', String(accountId === selectedId));
             item.innerHTML = `
-                <img src="${escapeHTML(getUserIconUrl(account))}" alt="" class="post-account-menu-icon">
+                <img ${userAvatarAttributes(account)} alt="" class="post-account-menu-icon">
                 <span class="post-account-menu-user">
                     <strong>${getEmoji(escapeHTML(account.name || t('composer.account_unknown')))}</strong>
                     <small>${escapeHTML(getUserDisplayId(account))}</small>

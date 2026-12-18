@@ -3,9 +3,9 @@ import { ICONS } from '../icons.js';
 import { getCurrentUser, getServerClientLimits } from '../state.js';
 import { emoji_picker_create } from './format.js';
 import { countEffectiveCharacters } from './nyarkdown.js';
+import { setUserAvatarSource } from '../utils/userAvatar.js';
 import {
     escapeHTML,
-    getUserIconUrl,
     formatScheduledTimestamp,
     getGroupIconUrl,
 } from '../utils/helpers.js';
@@ -70,7 +70,7 @@ function setPostingAccount(container, account) {
     const selector = container.querySelector('.post-account-selector');
     const icon = selector?.querySelector('.user-icon');
     if (icon) {
-        icon.src = getUserIconUrl(account);
+        setUserAvatarSource(icon, account);
         icon.alt = t('composer.account_icon_alt', { name: account.name || t('composer.account_fallback') });
     }
     if (selector) {

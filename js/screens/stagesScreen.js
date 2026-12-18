@@ -2,7 +2,8 @@ import { t } from '../modules/i18n.js';
 import { DOM } from '../dom.js';
 import { ICONS } from '../icons.js';
 import { getCurrentUser } from '../state.js';
-import { escapeHTML, getUserIconUrl, showAppConfirm, showLoginGuidance } from '../utils/helpers.js';
+import { userAvatarAttributes } from '../utils/userAvatar.js';
+import { escapeHTML, showAppConfirm, showLoginGuidance } from '../utils/helpers.js';
 import { rankAvatarAttributes } from '../modules/rankAvatarIntegration.js';
 import { showScreenCompat, getActiveScreenContext } from '../screenManager.js';
 import { openCall } from '../modules/calls.js';
@@ -359,7 +360,7 @@ function renderDetail(data, container, signal, manage) {
     container.innerHTML = `<div class="nui-page stage-ui-page stage-detail">
         <section class="stage-detail-main nui-card" data-nui="card">${stageMeta(stage)}
             <h3>${escapeHTML(stage.name)}</h3>${stage.description ? `<p class="stage-description">${escapeHTML(stage.description)}</p>` : ''}
-            <a class="stage-host-link" href="#profile/${escapeHTML(String(stage.owner_id ?? ''))}"><span class="stage-host-avatar" aria-hidden="true"><img class="user-icon" ${rankAvatarAttributes(data.host)} src="${escapeHTML(getUserIconUrl({ ...(data.host || {}), id: stage.owner_id }))}" alt=""></span><span><strong>${escapeHTML(data.host?.name || t('dm.host_badge'))}</strong><small>${t('dm.host_badge')}</small></span></a>
+            <a class="stage-host-link" href="#profile/${escapeHTML(String(stage.owner_id ?? ''))}"><span class="stage-host-avatar" aria-hidden="true"><img class="user-icon" ${rankAvatarAttributes(data.host)} ${userAvatarAttributes({ ...(data.host || {}), id: stage.owner_id })} alt=""></span><span><strong>${escapeHTML(data.host?.name || t('dm.host_badge'))}</strong><small>${t('dm.host_badge')}</small></span></a>
             <div class="stage-join-row">
                 ${entryButton(stage, data)}
                 <button type="button" class="settings-secondary-button nui-button-secondary" data-stage-share title="${t('group.share_title')}">${ICONS.share}<span>${t('group.share_text')}</span></button>
@@ -368,7 +369,7 @@ function renderDetail(data, container, signal, manage) {
             </div>
             <p data-stage-error class="stage-feedback" role="status" aria-live="polite"></p>
         </section>
-        ${participants.length ? `<section class="stage-participants nui-card" data-nui="card"><h3 class="stage-participants-title">${t('stage.participants_heading')}<span class="nui-badge">${escapeHTML(t('callview.count_people', { count: participants.length }))}</span></h3><ul class="stage-participant-list">${participants.map(participant => `<li class="stage-participant">${Number.isInteger(Number(participant.user_id)) && participant.user_id != null ? `<a class="stage-participant-link" href="#profile/${Number(participant.user_id)}"><span class="stage-host-avatar" aria-hidden="true"><img class="user-icon" ${rankAvatarAttributes(participant)} src="${escapeHTML(getUserIconUrl({ ...participant, id: participant.user_id }))}" alt=""></span><span>${escapeHTML(participant.name || t('call.participant_fallback'))}</span></a>` : `<span class="stage-participant-link"><span>${escapeHTML(participant.name || t('call.participant_fallback'))}</span></span>`}<span class="nui-badge">${escapeHTML(participantRoleLabel(participant))}</span></li>`).join('')}</ul></section>` : ''}
+        ${participants.length ? `<section class="stage-participants nui-card" data-nui="card"><h3 class="stage-participants-title">${t('stage.participants_heading')}<span class="nui-badge">${escapeHTML(t('callview.count_people', { count: participants.length }))}</span></h3><ul class="stage-participant-list">${participants.map(participant => `<li class="stage-participant">${Number.isInteger(Number(participant.user_id)) && participant.user_id != null ? `<a class="stage-participant-link" href="#profile/${Number(participant.user_id)}"><span class="stage-host-avatar" aria-hidden="true"><img class="user-icon" ${rankAvatarAttributes(participant)} ${userAvatarAttributes({ ...participant, id: participant.user_id })} alt=""></span><span>${escapeHTML(participant.name || t('call.participant_fallback'))}</span></a>` : `<span class="stage-participant-link"><span>${escapeHTML(participant.name || t('call.participant_fallback'))}</span></span>`}<span class="nui-badge">${escapeHTML(participantRoleLabel(participant))}</span></li>`).join('')}</ul></section>` : ''}
         ${isOwner && canManageStage(data) ? `<section class="stage-host-section"><button type="button" class="stage-manage-open" data-stage-manage-open>${ICONS.sliders}<span>${t('stage.manage_button')}</span></button></section>` : ''}
     </div>`;
     const feedback = container.querySelector('[data-stage-error]');

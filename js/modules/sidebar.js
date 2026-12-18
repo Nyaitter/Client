@@ -8,9 +8,9 @@ import { getEmoji } from './nyarkdown.js';
 import { t } from './i18n.js';
 import { openPostModal } from './posts.js';
 import { openAccountSwitcherModal } from './auth.js';
+import { userAvatarAttributes } from '../utils/userAvatar.js';
 import {
     escapeHTML,
-    getUserIconUrl,
     getUserDisplayId,
     matchesMedia,
     scheduleNextFrame,
@@ -893,7 +893,7 @@ export async function updateNavAndSidebars() {
         : '';
     const accountButtonMarkup = user
         ? `<button id="account-button" class="nav-item account-button nui-nav-item">
-            <img ${rankAvatarAttributes(user)} src="${getUserIconUrl(user)}" class="user-icon" alt="${escapeHTML(user.name)}'s icon">
+            <img ${rankAvatarAttributes(user)} ${userAvatarAttributes(user)} class="user-icon" alt="${escapeHTML(user.name)}'s icon">
             <div class="account-info">
                 <span class="name">${getEmoji(escapeHTML(user.name))}</span>
                 <span class="id">${escapeHTML(getUserDisplayId(user))}</span>

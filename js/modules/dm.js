@@ -57,10 +57,10 @@ import {
     getDmCacheKey,
 } from './cache.js';
 import { getScreenDataCache } from './auxiliaryCaches.js';
+import { avatarImageAttributes, userAvatarAttributes } from '../utils/userAvatar.js';
 import {
     escapeHTML,
     getUserDisplayId,
-    getUserIconUrl,
     getSafeHttpUrl,
     formatPostTimestamp,
     showAppAlert,
@@ -279,7 +279,7 @@ export async function renderDmMessage(msg, dmId = null, visibleMessages = []) {
         const user = getAllUsersCache().get(msg.userid) || {};
         return `<div class="dm-message-container received" data-message-id="${escapeHTML(msg.id)}" data-message-userid="${escapeHTML(String(msg.userid ?? ''))}" data-message-created-at="${escapeHTML(String(msg.created_at || ''))}" data-reply-preview-safe="${msg.type === 'user' && !msg.e2e && !msg.deleted && !msg.deleted_at ? 'true' : 'false'}">
             <a href="#profile/${user.id}" class="dm-user-link" tabindex="-1" aria-hidden="true">
-                <img ${rankAvatarAttributes(user)} src="${getUserIconUrl(user)}" class="dm-message-icon" alt="">
+                <img ${rankAvatarAttributes(user)} ${userAvatarAttributes(user)} class="dm-message-icon" alt="">
             </a>
             <div class="dm-message-wrapper">
                 <div class="dm-message-meta">
@@ -1067,15 +1067,15 @@ export async function handleDisbandDm(dmId, onComplete = null) {
 export function getDmRoomAvatarHtml(dm, otherUsers, currentUser) {
     const roomIcon = typeof dm?.icon_data === 'string' && dm.icon_data.trim() !== '' ? dm.icon_data.trim() : null;
     if (roomIcon) {
-        return `<img src="${escapeHTML(roomIcon)}" class="dm-list-item-avatar nui-avatar" alt="">`;
+        return `<img ${avatarImageAttributes(roomIcon)} class="dm-list-item-avatar nui-avatar" alt="">`;
     }
     const users = Array.isArray(otherUsers) ? otherUsers.filter(Boolean) : [];
     if (users.length === 0) {
         if (!currentUser) return '';
-        return `<img ${rankAvatarAttributes(currentUser)} src="${getUserIconUrl(currentUser)}" class="dm-list-item-avatar nui-avatar" alt="">`;
+        return `<img ${rankAvatarAttributes(currentUser)} ${userAvatarAttributes(currentUser)} class="dm-list-item-avatar nui-avatar" alt="">`;
     }
     if (users.length === 1) {
-        return `<img ${rankAvatarAttributes(users[0])} src="${getUserIconUrl(users[0])}" class="dm-list-item-avatar nui-avatar" alt="">`;
+        return `<img ${rankAvatarAttributes(users[0])} ${userAvatarAttributes(users[0])} class="dm-list-item-avatar nui-avatar" alt="">`;
     }
     const usersById = new Map(users.map((u) => [Number(u.id), u]));
     const orderedIds = Array.isArray(dm?.icon_member_ids) && dm.icon_member_ids.length > 0
@@ -1085,15 +1085,15 @@ export function getDmRoomAvatarHtml(dm, otherUsers, currentUser) {
     // グループの合成アイコンには重ね表示を付けない。
     if (picked.length <= 1) {
         const user = picked[0] || users[0];
-        return `<img src="${getUserIconUrl(user)}" class="dm-list-item-avatar nui-avatar" alt="">`;
+        return `<img ${userAvatarAttributes(user)} class="dm-list-item-avatar nui-avatar" alt="">`;
     }
     const subs = picked.slice(1);
     const subHtml = subs.length === 1
-        ? `<img src="${getUserIconUrl(subs[0])}" class="dm-composite-sub dm-composite-sub-right" alt="">`
-        : `<img src="${getUserIconUrl(subs[0])}" class="dm-composite-sub dm-composite-sub-center" alt="">
-            <img src="${getUserIconUrl(subs[1])}" class="dm-composite-sub dm-composite-sub-right" alt="">`;
+        ? `<img ${userAvatarAttributes(subs[0])} class="dm-composite-sub dm-composite-sub-right" alt="">`
+        : `<img ${userAvatarAttributes(subs[0])} class="dm-composite-sub dm-composite-sub-center" alt="">
+            <img ${userAvatarAttributes(subs[1])} class="dm-composite-sub dm-composite-sub-right" alt="">`;
     return `<div class="dm-group-avatar-composite">
-            <img src="${getUserIconUrl(picked[0])}" class="dm-composite-main" alt="">
+            <img ${userAvatarAttributes(picked[0])} class="dm-composite-main" alt="">
             ${subHtml}
         </div>`;
 }

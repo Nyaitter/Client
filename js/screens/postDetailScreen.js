@@ -34,7 +34,8 @@ import {
 } from '../modules/scroll.js';
 import { createViewportObserver } from '../utils/viewport.js';
 import { positionElementRelativeToAnchor } from '../utils/anchorPosition.js';
-import { showLoading, escapeHTML, getUserIconUrl } from '../utils/helpers.js';
+import { setUserAvatarSource } from '../utils/userAvatar.js';
+import { showLoading, escapeHTML } from '../utils/helpers.js';
 import { showScreenCompat, onScreenCleanup } from '../screenManager.js';
 import '../iconsExtra.js';
 
@@ -986,7 +987,7 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             collapsedBar.type = 'button';
             collapsedBar.className = 'post-detail-reply-collapsed';
             const collapsedIcon = document.createElement('img');
-            collapsedIcon.src = getUserIconUrl(currentUser);
+            setUserAvatarSource(collapsedIcon, currentUser);
             collapsedIcon.className = 'user-icon nui-avatar';
             collapsedIcon.alt = '';
             const collapsedLabel = document.createElement('span');

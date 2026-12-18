@@ -8,6 +8,7 @@ const openCall = async (...args) => (await import('./modules/calls.js')).openCal
  */
 
 import { t } from './modules/i18n.js';
+import { handleUserAvatarError } from './utils/userAvatar.js';
 
 import { DOM, openImageModal, closeImageModal } from './dom.js';
 import { ICONS, decorateMenuButtons } from './icons.js';
@@ -73,10 +74,6 @@ import {
     downloadUserFile,
 } from './utils/helpers.js';
 
-
-// ルート直下絶対パス (/emoji/neko.svg) ではなく、このモジュール (js/) からの
-// 相対で解決する。プロキシ配下のパス接頭辞を保つ。
-const NEKO_EMOJI_URL = new URL('../emoji/neko.svg', import.meta.url).href;
 
 /**
  * Attach all global delegated event listeners.
@@ -191,30 +188,7 @@ export function setupGlobalEventListeners() {
         lastPressDistance = 0;
     }, { passive: true });
 
-    // ---- Global fallback for broken/failed user avatar images ----
-    document.addEventListener(
-        'error',
-        (event) => {
-            const target = event.target;
-            if (target instanceof HTMLImageElement) {
-                const isUserAvatar =
-                    target.classList.contains('user-icon') ||
-                    target.classList.contains('notification-avatar') ||
-                    target.classList.contains('user-icon-large') ||
-                    target.classList.contains('dm-list-item-avatar') ||
-                    target.classList.contains('dm-message-icon') ||
-                    target.classList.contains('dm-search-user-icon') ||
-                    target.classList.contains('switcher-user-icon') ||
-                    target.classList.contains('nyauth-account-avatar') ||
-                    target.classList.contains('post-account-menu-icon') ||
-                    target.id === 'setting-icon-preview';
-                if (isUserAvatar && !target.src.endsWith('/emoji/neko.svg')) {
-                    target.src = NEKO_EMOJI_URL;
-                }
-            }
-        },
-        true,
-    );
+    document.addEventListener('error', handleUserAvatarError, true);
 
     // ---- ヘッダーのボタン以外の領域のタップで、現在の画面を一番上までスクロール ----
     DOM.pageHeader?.addEventListener('click', (event) => {

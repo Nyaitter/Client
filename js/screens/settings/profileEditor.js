@@ -1,7 +1,8 @@
 import { t } from '../../modules/i18n.js';
 import { getCurrentUser } from '../../state.js';
 import { trackModalOpen, trackModalClose, trackModalForget } from '../../modules/modalHistory.js';
-import { getGroupIconUrl, getUserDisplayId, getUserIconUrl } from '../../utils/helpers.js';
+import { setUserAvatarSource } from '../../utils/userAvatar.js';
+import { getGroupIconUrl, getUserDisplayId } from '../../utils/helpers.js';
 import { badgeSummary, badgeTitle, displayableBadges, legacyGroupRoles, renderBadge, renderUserBadges } from '../../utils/userBadges.js';
 
 function getDragAfterElement(container, y, selector) {
@@ -410,7 +411,7 @@ function renderBadgeEditor(user, heroRow, picker, requestSave, openDetails) {
     previewIconLink.className = 'user-icon-link';
     const previewIcon = document.createElement('img');
     previewIcon.className = 'user-icon nui-avatar';
-    previewIcon.src = getUserIconUrl(user);
+    setUserAvatarSource(previewIcon, user);
     previewIcon.alt = '';
     previewIconLink.appendChild(previewIcon);
     const previewMain = document.createElement('div');

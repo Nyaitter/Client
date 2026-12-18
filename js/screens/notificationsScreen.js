@@ -10,7 +10,8 @@ import { normalizeStructuredNotification, appendNotificationDisplay, getNotifica
 import { updateNavAndSidebars } from '../modules/sidebar.js';
 import { createViewportObserver } from '../utils/viewport.js';
 import { getNotificationsPerPage, setupTimelinePullToRefresh } from '../modules/theme.js';
-import { showLoading, showAppAlert, showAppConfirm, escapeHTML, getUserIconUrl } from '../utils/helpers.js';
+import { userAvatarAttributes } from '../utils/userAvatar.js';
+import { showLoading, showAppAlert, showAppConfirm, escapeHTML } from '../utils/helpers.js';
 import { getActiveScreenContext, showScreenCompat } from '../screenManager.js';
 import { ICONS } from '../icons.js';
 import { createUserInvitePicker } from '../modules/userInvite.js';
@@ -524,7 +525,7 @@ function createNotificationAvatar(notification) {
     const icon = getNotificationTypeIcon(notification.type);
     if (from && Number.isInteger(Number(from.id))) {
         wrap.innerHTML = `
-            <img src="${escapeHTML(getUserIconUrl(from))}" class="notification-avatar nui-avatar" alt="">
+            <img ${userAvatarAttributes(from)} class="notification-avatar nui-avatar" alt="">
             <span class="notification-type-badge" data-type="${type}">${icon}</span>
         `;
     } else {

@@ -5,7 +5,8 @@ import { AppWindow } from './appWindow.js';
 import { createCallMembership } from './callMembership.js';
 
 import { getCurrentUser, getRealtimeChannel } from '../state.js';
-import { escapeHTML, getUserDisplayId, getUserIconUrl, showAppAlert } from '../utils/helpers.js';
+import { setUserAvatarSource } from '../utils/userAvatar.js';
+import { escapeHTML, getUserDisplayId, showAppAlert } from '../utils/helpers.js';
 import { registerRankAvatar } from './rankAvatarIntegration.js';
 import { connectGuestRealtime, stopGuestRealtime, waitForRealtimeOpen } from './realtime.js';
 import { endStage, openStageManageModal } from './stageManage.js';
@@ -1400,11 +1401,8 @@ function appendMessage(record, event) {
         const image = document.createElement('img');
         image.alt = '';
         image.loading = 'lazy';
-        image.src = getUserIconUrl({ id: userId });
+        setUserAvatarSource(image, { id: userId });
         registerRankAvatar(image, { id: userId, display_ranks: event.display_ranks });
-        image.addEventListener('error', () => {
-            avatar.textContent = Array.from(name)[0] || '?';
-        }, { once: true });
         avatar.append(image);
     } else {
         avatar.textContent = Array.from(name)[0] || '?';

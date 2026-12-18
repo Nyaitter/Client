@@ -1,4 +1,9 @@
-import { bindAdvancedSearch, renderAdvancedSearchButton } from '../searchScreen.js';
+import {
+    bindAdvancedSearch,
+    bindSearchQuickFilters,
+    renderAdvancedSearchButton,
+    renderSearchQuickFilters,
+} from '../searchScreen.js';
 import { DOM } from '../../dom.js';
 import { getCurrentUser } from '../../state.js';
 
@@ -7,7 +12,8 @@ import { getActiveScreenContext } from '../../screenManager.js';
 
 import { trackSearchComposition } from '../../utils/searchIme.js';
 import { t } from '../../modules/i18n.js';
-import { escapeHTML, getUserDisplayId, getUserIconUrl } from '../../utils/helpers.js';
+import { userAvatarAttributes } from '../../utils/userAvatar.js';
+import { escapeHTML, getUserDisplayId } from '../../utils/helpers.js';
 import { loadRecommendedUsers } from '../../modules/recommendedUsers.js';
 import {
     getExploreTrendsGeneration,
@@ -46,6 +52,7 @@ export async function mountExploreScreen(showScreenFn) {
     bindAdvancedSearch(DOM.pageHeader, context);
     const searchInput = document.getElementById('search-input');
     const isComposing = searchInput && trackSearchComposition(searchInput);
+    bindSearchQuickFilters(DOM.pageHeader, context, isComposing);
     searchInput?.addEventListener('keydown', (event) => {
         if (event.key !== 'Enter' || isComposing(event)) return;
         const query = searchInput.value.trim();
@@ -185,7 +192,7 @@ function renderPeople(container, users, failed) {
         if (!Number.isSafeInteger(id) || id <= 0 || seen.has(id)) return [];
         seen.add(id);
         return `<li><a class="explore-person nui-list-link" href="#profile/${id}">
-            <img class="nui-avatar" alt="" width="40" height="40" loading="lazy" src="${escapeHTML(getUserIconUrl(user))}">
+            <img class="nui-avatar" alt="" width="40" height="40" loading="lazy" ${userAvatarAttributes(user)}>
             <span><strong>${escapeHTML(user.name || t('post.user_fallback'))}</strong>
                 <small>${escapeHTML(getUserDisplayId(user))}</small></span>
         </a></li>`;
@@ -206,7 +213,8 @@ export function renderHeader() {
         <div class="header-search-bar">
             <input type="search" id="search-input" placeholder="${t('settings.account.search_button')}" aria-label="${t('settings.account.search_button')}">
             ${renderAdvancedSearchButton()}
-        </div>`;
+        </div>
+        ${renderSearchQuickFilters()}`;
 }
 
 export function renderInitial(activeTab) {

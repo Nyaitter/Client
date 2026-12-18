@@ -7,11 +7,11 @@ import {
 import { invalidateTimelinePageCache, invalidateDmCaches } from './cache.js';
 import { router } from '../router.js';
 import { unsubscribeFromChanges } from './realtimeClient.js';
+import { userAvatarAttributes } from '../utils/userAvatar.js';
 import {
     showAppAlert,
     showAppConfirm,
     escapeHTML,
-    getUserIconUrl,
     getUserDisplayId,
     showLoading,
 } from '../utils/helpers.js';
@@ -185,7 +185,7 @@ export async function openAccountSwitcherModal() {
                               return `
                     <li class="account-switcher-item${isThisAccCurrent ? ' active' : ''}" data-id="${escapeHTML(String(acc.id))}" data-automatic-imposter="${acc.automatic_imposter ? 'true' : 'false'}" data-imposter="${isAccImposter ? 'true' : 'false'}">
                         <span class="switcher-user-info">
-                            <img class="switcher-user-icon" src="${escapeHTML(getUserIconUrl(acc))}" alt="${escapeHTML(acc.name || '')}">
+                            <img class="switcher-user-icon" ${userAvatarAttributes(acc)} alt="${escapeHTML(acc.name || '')}">
                             <span>${getEmoji(escapeHTML(acc.name || t('composer.account_unknown')))}</span>
                             <span style="color:var(--secondary-text-color); font-size:0.95em;">${escapeHTML(getUserDisplayId(acc))}</span>
                             ${isAccImposter ? `<span class="settings-session-current">${t('post.imposter_badge')}</span>` : ''}

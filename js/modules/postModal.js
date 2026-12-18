@@ -7,7 +7,8 @@ import { getCachedUser } from './cache.js';
 import { getEmoji } from './format.js';
 import { renderNyarkDown } from './nyarkdown.js';
 import { trackModalOpen, trackModalClose } from './modalHistory.js';
-import { escapeHTML, getUserIconUrl, showLoginGuidance } from '../utils/helpers.js';
+import { setUserAvatarSource } from '../utils/userAvatar.js';
+import { escapeHTML, showLoginGuidance } from '../utils/helpers.js';
 import { positionElementRelativeToAnchor } from '../utils/anchorPosition.js';
 import { attachDockKeyboardInset, detachDockKeyboardInset } from './dockKeyboard.js';
 import '../iconsExtra.js';
@@ -268,7 +269,7 @@ function renderQuotingPostPreview(container, quotingPost) {
     header.className = 'post-header';
     const icon = document.createElement('img');
     icon.className = 'user-icon nui-avatar';
-    icon.src = getUserIconUrl(author);
+    setUserAvatarSource(icon, author);
     registerRankAvatar(icon, author);
     icon.alt = t('composer.account_icon_alt', { name: author.name || t('composer.account_unknown') });
     header.appendChild(icon);

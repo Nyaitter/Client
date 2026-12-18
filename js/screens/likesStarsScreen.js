@@ -5,7 +5,8 @@ import { getAuxiliaryPostPageCache } from '../modules/auxiliaryCaches.js';
 import { loadPostsWithPagination } from '../modules/pagination.js';
 import { showLoading, escapeHTML } from '../utils/helpers.js';
 
-import { showScreenCompat } from '../screenManager.js';
+import { getActiveScreenContext, showScreenCompat } from '../screenManager.js';
+import { closeScopedListSearch, loadScopedList } from '../modules/scopedListSearch.js';
 
 export async function showLikesScreen(showScreenFn = null) {
     renderHeader(t('nav.likes'));
@@ -20,7 +21,8 @@ export async function showLikesScreen(showScreenFn = null) {
     }
 
     const userScope = user.id ?? 'guest';
-    await loadPostsWithPagination(DOM.likesContent, 'likes', {
+    await loadScopedList(DOM.likesContent, loadPostsWithPagination, 'likes', {
+        signal: getActiveScreenContext()?.signal,
         ids: user.like || [],
         pageCache: getAuxiliaryPostPageCache(
             `${userScope}:likes:${(user.like || []).join(',')}`,
@@ -42,7 +44,8 @@ export async function showStarsScreen(showScreenFn = null) {
     }
 
     const userScope = user.id ?? 'guest';
-    await loadPostsWithPagination(DOM.starsContent, 'stars', {
+    await loadScopedList(DOM.starsContent, loadPostsWithPagination, 'stars', {
+        signal: getActiveScreenContext()?.signal,
         ids: user.star || [],
         pageCache: getAuxiliaryPostPageCache(
             `${userScope}:stars:${(user.star || []).join(',')}`,
@@ -62,5 +65,6 @@ export function renderLoggedOut(content) {
 }
 
 export function clearContent(content) {
+    closeScopedListSearch(content);
     content?.replaceChildren();
 }

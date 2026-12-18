@@ -22,6 +22,7 @@ import { getSavedScrollTargetY, scrollWindowTo } from './scroll.js';
 import { createViewportObserver } from '../utils/viewport.js';
 import { getPostsPerPage } from './theme.js';
 import { ICONS } from '../icons.js';
+import { matchScopedPost, waitForScopedPage } from './scopedListSearch.js';
 
 export function isPrivateSectionError(error) {
     return error?.status === 403 && error?.data?.visibility === 'private';
@@ -324,7 +325,7 @@ export async function loadPostsWithPagination(container, type, options = {}) {
     let nextCursor = null;
 
     const triggerPreloadNext = (nextPage, cursor) => {
-        if (!pagination.hasMore) return;
+        if (!pagination.hasMore || options.scopedQuery) return;
         if (postPageCache.pages.has(nextPage) || preloadPromises.has(nextPage)) return;
 
         const promise = fetchOptimizedPostPage(type, options, nextPage, cursor)
@@ -353,6 +354,9 @@ export async function loadPostsWithPagination(container, type, options = {}) {
             }
             if (!optimizedPage && cachedOnly) return false;
             if (!optimizedPage) {
+                if (options.scopedQuery && pageNumber > 0) {
+                    if (!(await waitForScopedPage(options.signal)) || !isActive()) return false;
+                }
                 fetching = true;
                 optimizedPage = await fetchOptimizedPostPage(type, options, pageNumber, nextCursor);
                 fetching = false;
@@ -377,6 +381,7 @@ export async function loadPostsWithPagination(container, type, options = {}) {
                     cacheUser(user);
                 }
                 posts = filterBlockedPosts(posts);
+                if (options.scopedQuery) posts = posts.filter((post) => matchScopedPost(post, options.scopedQuery));
                 const renderedPostIds = container._renderedPostIds;
 
                 await ensureMentionedUsersCached(posts.map((p) => p.content));
@@ -448,7 +453,7 @@ export async function loadPostsWithPagination(container, type, options = {}) {
                 const key = options.subType === 'replies_only' ? 'replies' : type;
                 trigger.textContent = container.querySelector('.post')
                     ? t('pagination.all_posts_loaded')
-                    : t(emptyMessages[key]);
+                    : t(options.scopedQuery ? 'pagination.empty_search' : emptyMessages[key]);
             }
             return true;
         } catch (error) {
@@ -479,7 +484,7 @@ export async function loadPostsWithPagination(container, type, options = {}) {
     // スクロール位置が保存されており、かつキャッシュが存在する場合、
     // 目標のスクロール位置を十分にカバーできる高さになるまでキャッシュから連続ロードする
     const targetScrollY = getSavedScrollTargetY();
-    if (loadedFirstPage && isActive() && targetScrollY > 0) {
+    if (loadedFirstPage && !options.scopedQuery && isActive() && targetScrollY > 0) {
         const MAX_AUTO_RESTORE_PAGES = 30;
         let iteration = 0;
         while (

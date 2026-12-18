@@ -55,6 +55,7 @@ import {
     incrementRouterGeneration,
 } from '../modules/pagination.js';
 import { loadUsersWithPagination } from '../modules/userPagination.js';
+import { closeScopedListSearch, loadScopedList } from '../modules/scopedListSearch.js';
 import { animateTabContentSwitch } from '../modules/tabSwipe.js';
 import {
     getScrollRouteKey,
@@ -67,9 +68,9 @@ import { getMediaPerPage } from '../modules/theme.js';
 import { updateAccountData } from '../modules/accountActions.js';
 import { createViewportObserver } from '../utils/viewport.js';
 import { positionElementRelativeToAnchor } from '../utils/anchorPosition.js';
+import { userAvatarAttributes } from '../utils/userAvatar.js';
 import {
     escapeHTML,
-    getUserIconUrl,
     getNyaitterId,
     getUserDisplayId,
     getSafeHttpUrl,
@@ -567,7 +568,7 @@ export async function showProfileScreen(userId, subpage = 'posts', showScreenFn 
             profileHeader.setAttribute('data-nui', 'card');
             profileHeader.innerHTML = `
                 <div class="profile-hero-main">
-                    <img ${rankAvatarAttributes(user)} src="${getUserIconUrl(user)}" class="user-icon-large nui-avatar profile-hero-avatar" alt="${escapeHTML(user.name)}'s icon">
+                    <img ${rankAvatarAttributes(user)} ${userAvatarAttributes(user)} class="user-icon-large nui-avatar profile-hero-avatar" alt="${escapeHTML(user.name)}'s icon">
                     <div class="profile-info profile-hero-copy">
                         <div class="profile-identity"><h2>${getEmoji(escapeHTML(user.name))}</h2>
                         <div class="user-id" title="Nyaitter ID">${escapeHTML(getUserDisplayId(user))} <span class="user-relation-label" hidden></span></div></div>
@@ -638,7 +639,7 @@ export async function showProfileScreen(userId, subpage = 'posts', showScreenFn 
         profileHeader.innerHTML = `
             ${profileBannerHtml}
             <div class="profile-hero-main">
-                <img ${rankAvatarAttributes(user)} src="${getUserIconUrl(user)}" class="user-icon-large nui-avatar profile-hero-avatar" alt="${escapeHTML(user.name)}'s icon">
+                <img ${rankAvatarAttributes(user)} ${userAvatarAttributes(user)} class="user-icon-large nui-avatar profile-hero-avatar" alt="${escapeHTML(user.name)}'s icon">
                 <div class="profile-info profile-hero-copy">
                     <div class="profile-identity"><h2>
                         ${getEmoji(escapeHTML(user.name))}
@@ -806,6 +807,7 @@ export async function loadProfileTabContent(user, subpage, options = {}) {
 
     setIsLoadingMore(false);
     if (getPostLoadObserver()) getPostLoadObserver().disconnect();
+    closeScopedListSearch(contentDiv);
     contentDiv.innerHTML = '';
 
     const isFollowListActive =
@@ -896,7 +898,7 @@ export async function loadProfileTabContent(user, subpage, options = {}) {
                         `<p class="nui-empty-text" style="padding: 2rem; text-align:center;">${t('profile.likes_private')}</p>`;
                     break;
                 }
-                await loadPostsWithPagination(contentDiv, 'likes', {
+                await loadScopedList(contentDiv, loadPostsWithPagination, 'likes', {
                     userId: user.id,
                     pageCache: getProfilePostPageCache(user.id, 'likes'),
                     signal,
@@ -908,7 +910,7 @@ export async function loadProfileTabContent(user, subpage, options = {}) {
                         `<p class="nui-empty-text" style="padding: 2rem; text-align:center;">${t('profile.stars_private')}</p>`;
                     break;
                 }
-                await loadPostsWithPagination(contentDiv, 'stars', {
+                await loadScopedList(contentDiv, loadPostsWithPagination, 'stars', {
                     userId: user.id,
                     pageCache: getProfilePostPageCache(user.id, 'stars'),
                     signal,
@@ -919,7 +921,7 @@ export async function loadProfileTabContent(user, subpage, options = {}) {
                     contentDiv.innerHTML = followListPrivateNoticeHtml('profile.following_private');
                     break;
                 }
-                await loadUsersWithPagination(contentDiv, 'follows', {
+                await loadScopedList(contentDiv, loadUsersWithPagination, 'follows', {
                     userId: user.id,
                     pageCache: getUserPageCache(
                         `${getCurrentUser()?.id ?? 'guest'}:profile-users:${user.id}:following`,
@@ -932,7 +934,7 @@ export async function loadProfileTabContent(user, subpage, options = {}) {
                     contentDiv.innerHTML = followListPrivateNoticeHtml('profile.followers_private');
                     break;
                 }
-                await loadUsersWithPagination(contentDiv, 'followers', {
+                await loadScopedList(contentDiv, loadUsersWithPagination, 'followers', {
                     userId: user.id,
                     pageCache: getUserPageCache(
                         `${getCurrentUser()?.id ?? 'guest'}:profile-users:${user.id}:followers`,
@@ -945,7 +947,7 @@ export async function loadProfileTabContent(user, subpage, options = {}) {
                     contentDiv.innerHTML = followListPrivateNoticeHtml('profile.friends_private');
                     break;
                 }
-                await loadUsersWithPagination(contentDiv, 'friends', {
+                await loadScopedList(contentDiv, loadUsersWithPagination, 'friends', {
                     userId: user.id,
                     pageCache: getUserPageCache(
                         `${getCurrentUser()?.id ?? 'guest'}:profile-users:${user.id}:friends`,

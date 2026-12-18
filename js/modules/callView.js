@@ -1,7 +1,8 @@
 import { t } from './i18n.js';
 import { ICONS } from '../icons.js';
 import { rankAvatarAttributes } from './rankAvatarIntegration.js';
-import { escapeHTML, getUserDisplayId, getUserIconUrl } from '../utils/helpers.js';
+import { userAvatarAttributes } from '../utils/userAvatar.js';
+import { escapeHTML, getUserDisplayId } from '../utils/helpers.js';
 import '../iconsExtra.js';
 
 export const roleName = role => ({ host: t('dm.host_badge'), speaker: t('callview.role_speaker'), audience: t('callview.role_audience'), member: t('call.participant_fallback') })[role] || t('call.participant_fallback');
@@ -9,7 +10,7 @@ const initial = name => escapeHTML(Array.from(name || '?')[0]);
 const avatar = (person, extra = '') => {
     const name = typeof person === 'string' ? person : person?.name;
     const id = person?.id ?? person?.user_id;
-    const image = id && !String(id).startsWith('guest:') ? `<img ${rankAvatarAttributes({ ...person, id })} src="${escapeHTML(getUserIconUrl({ ...person, id }))}" alt="" loading="lazy">` : initial(name);
+    const image = id && !String(id).startsWith('guest:') ? `<img ${rankAvatarAttributes({ ...person, id })} ${userAvatarAttributes({ ...person, id })} alt="" loading="lazy">` : initial(name);
     return `<span class="call-avatar nui-avatar ${extra}" aria-hidden="true">${image}</span>`;
 };
 const tool = (action, icon, label, attributes = '') => `<button type="button" class="call-tool-button" data-call-action="${action}" title="${label}" aria-label="${label}" ${attributes}>${icon}<span>${label}</span></button>`;

@@ -12,10 +12,10 @@ import { updateCachedPost } from './cacheIndex.js';
 import { emoji_picker_create } from './format.js';
 import { ICONS } from '../icons.js';
 import { trackModalOpen, trackModalClose } from './modalHistory.js';
+import { userAvatarAttributes } from '../utils/userAvatar.js';
 import {
     escapeHTML,
     getSafeHttpUrl,
-    getUserIconUrl,
     showAppAlert,
     showLoading,
 } from '../utils/helpers.js';
@@ -129,7 +129,7 @@ export async function openEditPostModal(postId, onSaved = null) {
 
         DOM.editPostModalContent.innerHTML = `
             <div class="post-form" style="padding: 1rem;">
-                <img src="${getUserIconUrl(getCurrentUser())}" class="user-icon nui-avatar" alt="your icon">
+                <img ${userAvatarAttributes(getCurrentUser())} class="user-icon nui-avatar" alt="your icon">
                 <button class="modal-close-btn">×</button>
                 <div class="form-content">
                     <div class="markdown-textarea-editor post-form-textarea"><textarea id="edit-post-textarea" class="markdown-content-editor" rows="5" spellcheck="true" data-markdown-content-editor data-server-input-limit="post_content_length">${escapeHTML(String(post.content || ''))}</textarea><div class="markdown-editor-paint" aria-hidden="true"><div class="markdown-editor-placeholder"></div><div class="markdown-editor-preview hidden"></div><div class="markdown-editor-selection"></div><div class="markdown-editor-composition"></div><div class="markdown-editor-caret"></div></div></div>

@@ -4,7 +4,8 @@ import { ICONS } from '../icons.js';
 import { getCurrentUser } from '../state.js';
 import { refreshAccountList, checkSession, openLoginModal } from '../modules/auth.js';
 
-import { escapeHTML, showLoading, getSafeHttpUrl, getUserIconUrl, getUserDisplayId } from '../utils/helpers.js';
+import { userAvatarAttributes } from '../utils/userAvatar.js';
+import { escapeHTML, showLoading, getSafeHttpUrl, getUserDisplayId } from '../utils/helpers.js';
 import { getActiveScreenContext, showScreenCompat } from '../screenManager.js';
 
 const LOGIN_METHOD_REQUEST_SCOPE = 'login-methods:request';
@@ -223,7 +224,7 @@ export async function showNyaitterAuthScreen(showScreenFn) {
                             const isSelected = Number(acc.id) === Number(currentUser.id);
                             return `
                                 <div class="nyauth-account-option ${isSelected ? 'selected' : ''}" data-account-id="${escapeHTML(String(acc.id))}" data-imposter="${acc.is_imposter ? 'true' : 'false'}">
-                                    <img src="${escapeHTML(getUserIconUrl(acc))}" class="nyauth-account-avatar" alt="${escapeHTML(acc.name || '')}">
+                                    <img ${userAvatarAttributes(acc)} class="nyauth-account-avatar" alt="${escapeHTML(acc.name || '')}">
                                     <div class="nyauth-account-details">
                                         <div class="nyauth-account-name">
                                             <strong>${escapeHTML(acc.name || t('composer.account_unknown'))}</strong>
@@ -248,7 +249,7 @@ export async function showNyaitterAuthScreen(showScreenFn) {
                         <button type="button" id="nyauth-add-account-btn" class="settings-bot-secondary-button nui-button-secondary" style="font-size: 0.8rem; padding: 0.2rem 0.5rem;">${t('nyauth.add_account')}</button>
                     </div>
                     <div class="nyauth-account-option selected" style="cursor: default;">
-                        <img src="${escapeHTML(getUserIconUrl(currentUser))}" class="nyauth-account-avatar" alt="${escapeHTML(currentUser.name || '')}">
+                        <img ${userAvatarAttributes(currentUser)} class="nyauth-account-avatar" alt="${escapeHTML(currentUser.name || '')}">
                         <div class="nyauth-account-details">
                             <div class="nyauth-account-name">
                                 <strong>${escapeHTML(currentUser.name || t('composer.account_unknown'))}</strong>

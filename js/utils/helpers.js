@@ -4,10 +4,6 @@ import { showConnectionErrorOverlay } from '../appShell.js';
 import { getCurrentUser, setServerClientLimits } from '../state.js';
 export { copyTextToClipboard } from './clipboard.js';
 
-// ルート直下絶対パス (/emoji/neko.svg) ではなく、このモジュール (js/utils/) からの
-// 相対で解決する。プロキシ配下のパス接頭辞を保つ。
-const NEKO_EMOJI_URL = new URL('../../emoji/neko.svg', import.meta.url).href;
-
 export function scheduleNextFrame(callback) {
     if (typeof window.requestAnimationFrame === 'function') {
         return window.requestAnimationFrame(callback);
@@ -425,37 +421,6 @@ export function appendUrlCard(container, content, contextOptions = {}) {
     );
 }
 
-export function getUserIconUrl(user) {
-    if (user?.icon_available === false) {
-        return NEKO_EMOJI_URL;
-    }
-
-    const iconData =
-        typeof user?.icon_data === 'string' ? user.icon_data.trim() : '';
-    if (iconData) {
-        const imageDataUrl = getSafeImageDataUrl(iconData);
-        if (imageDataUrl) return imageDataUrl;
-        if (/^https?:\/\//i.test(iconData)) {
-            return getSafeHttpUrl(iconData) || NEKO_EMOJI_URL;
-        }
-        const configuredUrl = /^data:/i.test(iconData)
-            ? null
-            : globalThis.NyaitterClientConfig?.userFileUrl?.(iconData);
-        const safeConfiguredUrl = getSafeConfiguredFileUrl(configuredUrl);
-        if (safeConfiguredUrl) return safeConfiguredUrl;
-    }
-
-    const userId = Number(user?.id);
-    if (Number.isSafeInteger(userId) && userId > 0) {
-        const fallbackUrl = globalThis.NyaitterClientConfig?.apiUrl?.(
-            `/server/api/users/${encodeURIComponent(String(userId))}/icon`,
-        );
-        // apiUrlが解決できない場合は同一オリジンのAPIへ直書きせず、同梱のプレースホルダーを使う。
-        return fallbackUrl || NEKO_EMOJI_URL;
-    }
-
-    return NEKO_EMOJI_URL;
-}
 
 let loadingScreenHoldCount = 0;
 
