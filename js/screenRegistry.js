@@ -17,6 +17,7 @@ const showExploreScreen = lazyScreen(() => import('./screens/exploreScreen.js'),
 const showSearchResults = lazyScreen(() => import('./screens/searchScreen.js'), 'showSearchResults');
 const showNotificationsScreen = lazyScreen(() => import('./screens/notificationsScreen.js'), 'showNotificationsScreen');
 const showLikesScreen = lazyScreen(() => import('./screens/likesStarsScreen.js'), 'showLikesScreen');
+const showRankingScreen = lazyScreen(() => import('./screens/rankingScreen.js'), 'showRankingScreen');
 const showHubScreen = lazyScreen(() => import('./screens/hubScreen.js'), 'showHubScreen');
 const showStarsScreen = lazyScreen(() => import('./screens/likesStarsScreen.js'), 'showStarsScreen');
 const showPostDetail = lazyScreen(() => import('./screens/postDetailScreen.js'), 'showPostDetail');
@@ -90,6 +91,7 @@ const screenHandlers = {
     },
     explore: (_, showScreenFn) => showExploreScreen(showScreenFn),
     notifications: (_, showScreenFn) => showNotificationsScreen(showScreenFn),
+    ranking: (_, showScreenFn) => showRankingScreen(showScreenFn),
     likes: (_, showScreenFn) => showLikesScreen(showScreenFn),
     hub: (params, showScreenFn) => showHubScreen(params, showScreenFn),
     stars: (_, showScreenFn) => showStarsScreen(showScreenFn),

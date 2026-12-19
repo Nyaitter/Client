@@ -89,6 +89,7 @@ export const ROUTES = [
         },
     }),
     route('notifications', '#notifications', { requiresAuth: true }),
+    route('ranking', '#ranking', { requiresAuth: true }),
     route('likes', '#likes', { requiresAuth: true }),
     route('stars', '#stars', { requiresAuth: true }),
     route('rule', (hash) => hash === '#rule' || hash === '#rules'),

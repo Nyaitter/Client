@@ -64,6 +64,7 @@ export function renderAppShellHTML() {
                     <div id="hub-screen" class="screen hidden">
                         <div id="hub-content"></div>
                     </div>
+                    <div id="ranking-screen" class="screen hidden"></div>
                     <div id="stars-screen" class="screen hidden">
                         <div id="stars-content"></div>
                     </div>

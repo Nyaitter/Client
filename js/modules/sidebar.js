@@ -1050,6 +1050,16 @@ export const ALL_SIDEBAR_ITEMS = Object.freeze([
         mobileBarDefault: false,
     }),
     Object.freeze({
+        key: 'ranking',
+        name: t('nav.ranking'),
+        labelKey: 'nav.ranking',
+        hash: '#ranking',
+        icon: ICONS.poll,
+        auth: true,
+        admin: false,
+        mobileBarDefault: false,
+    }),
+    Object.freeze({
         key: 'dm',
         name: t('dm.fallback_title'),
         labelKey: 'nav.dm',

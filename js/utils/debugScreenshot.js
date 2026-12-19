@@ -29,6 +29,7 @@ const chromeText = [
         'main-screen': 'nav.home', 'dm-screen': 'nav.dm', 'settings-screen': 'settings.group.overview.title',
         'notifications-screen': 'nav.notifications', 'explore-screen': 'nav.explore',
         'post-detail-screen': 'composer.submit', 'likes-screen': 'nav.likes', 'stars-screen': 'nav.stars',
+        'ranking-screen': 'nav.ranking',
     }],
 ];
 const chromeIcons = [
