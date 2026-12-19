@@ -425,7 +425,6 @@ export async function showDmConversation(dmId, { unreadBefore = null, refreshAtt
                         <div class="dm-form-actions">
                             <button type="button" id="dm-attachment-btn" class="attachment-button dm-action-btn" title="${t('composer.attach')}" aria-label="${t('composer.attach')}">${ICONS.attachment}</button>
                             <input type="file" id="dm-file-input" class="hidden" multiple>
-                            <span class="dm-typing-sharing-label" hidden>${t('dm.typing_share_visible')}</span>
                             <button type="button" id="send-dm-btn" class="dm-send-action-btn" title="${t('dmscreen.send_title')}" aria-label="${t('dmscreen.send_title')}">${ICONS.send}</button>
                         </div>
                     </div>
@@ -466,12 +465,6 @@ export async function showDmConversation(dmId, { unreadBefore = null, refreshAtt
                         return request.request('POST', `/dm/${encodeURIComponent(String(dmId))}/typing`, { body });
                     },
                 });
-                const sharingLabel = container.querySelector('.dm-typing-sharing-label');
-                const syncSharingLabel = () => {
-                    sharingLabel.hidden = normalizeDmRealtimeSend(getCurrentUser()?.settings?.dm_realtime_send) !== 'content'
-                        || Boolean(container.querySelector('#dm-maximum-protection-tool[aria-pressed="true"]'));
-                };
-                syncSharingLabel();
                 let composing = false;
                 const onInput = event => {
                     if (!composing && !event.isComposing) typingSender.input(getMarkdownEditorValue(messageInput));
@@ -485,12 +478,10 @@ export async function showDmConversation(dmId, { unreadBefore = null, refreshAtt
                 messageInput.addEventListener('blur', typingSender.stop, { signal });
                 document.addEventListener('visibilitychange', () => { if (document.hidden) typingSender.stop(); }, { signal });
                 document.addEventListener('current-user-change', () => {
-                    syncSharingLabel();
                     if (normalizeDmRealtimeSend(getCurrentUser()?.settings?.dm_realtime_send) === 'none') typingSender.stop();
                 }, { signal });
                 container.addEventListener('click', event => {
                     if (!event.target.closest('#dm-maximum-protection-tool')) return;
-                    syncSharingLabel();
                     if (!canSend()) typingSender.stop();
                 }, { signal });
                 signal.addEventListener('abort', typingSender.stop, { once: true });

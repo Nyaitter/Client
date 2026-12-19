@@ -2538,5 +2538,3 @@ button.dm-reply-reference:focus-visible {
 @media (prefers-reduced-motion: reduce) {
     .dm-typing-dots i { animation: none; }
 }
-
-.dm-typing-sharing-label { font-size: .7rem; opacity: .75; }

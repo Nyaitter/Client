@@ -1153,7 +1153,6 @@
   "settings.dm.realtime_send_typing": "Typing only",
   "settings.dm.realtime_send_none": "Off",
   "settings.dm.realtime_send_hint": "Message content briefly shows your draft to others in the conversation before you send it. Typing only shows dots.",
-  "dm.typing_share_visible": "Sharing draft text",
   "dm.typing_status": "{name} is typing",
   "dm.manage_title": "DM settings",
   "dm.group_name_label": "Group name",
