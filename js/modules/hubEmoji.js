@@ -1,5 +1,6 @@
 // 本文中の Hub 絵文字を解決するための控え。Hub 画面や絵文字ピッカーを
 // 開いていなくても本文の表示で必要な分だけをここに置く。
+import { getCurrentUser } from '../state.js';
 
 let emojiSetsCache = null;
 
@@ -101,9 +102,10 @@ async function flushHubEmojiSetRequests() {
 }
 
 export async function lookupHubEmojiSets(ids) {
+    const viewerId = getCurrentUser()?.id ?? null;
     const data = await client().hub.lookupEmojiSets(ids);
     const sets = Array.isArray(data?.sets) ? data.sets : [];
-    mergeHubEmojiSets(sets);
+    mergeHubEmojiSets(sets, viewerId);
     return sets;
 }
 
@@ -124,8 +126,11 @@ function trimEmojiSetsCache() {
     }
 }
 
-export function mergeHubEmojiSets(sets) {
+export function mergeHubEmojiSets(sets, expectedViewerId = undefined) {
     if (!Array.isArray(sets) || sets.length === 0) return;
+    // 取得の開始後に利用者が変わっていたら、前の利用者の分は入れない。
+    if (expectedViewerId !== undefined
+        && Number(expectedViewerId ?? null) !== Number(getCurrentUser()?.id ?? null)) return;
     if (!emojiSetsCache) emojiSetsCache = [];
     for (const set of sets) {
         missingEmojiSetIds.delete(set.id);

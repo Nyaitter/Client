@@ -18,9 +18,10 @@ const HUB_SET_ID_PATTERN = /^[A-Za-z0-9_-]{1,40}$/;
 const MAX_THEMES_CACHE = 300;
 
 export async function loadHubTheme(themeId) {
+    const viewerId = getCurrentUser()?.id ?? null;
     const data = await client().hub.getTheme(themeId);
     const theme = data?.theme || null;
-    if (theme) mergeHubThemes([theme]);
+    if (theme) mergeHubThemes([theme], viewerId);
     return theme;
 }
 
@@ -53,47 +54,52 @@ export async function fetchAllHubList(fetchPage, params, key) {
 }
 
 export async function loadMyHubEmojiSets({ query = '' } = {}) {
+    const viewerId = getCurrentUser()?.id ?? null;
     const params = {};
     const q = String(query || '').trim();
     if (q) params.q = q;
     const sets = await fetchAllHubList((page) => client().hub.listMyEmojiSets(page), params, 'sets');
-    mergeHubEmojiSets(sets);
+    mergeHubEmojiSets(sets, viewerId);
     return sets;
 }
 
 export async function loadMyHubThemes({ query = '' } = {}) {
+    const viewerId = getCurrentUser()?.id ?? null;
     const params = {};
     const q = String(query || '').trim();
     if (q) params.q = q;
     const themes = await fetchAllHubList((page) => client().hub.listMyThemes(page), params, 'themes');
-    mergeHubThemes(themes);
+    mergeHubThemes(themes, viewerId);
     return themes;
 }
 
 export async function loadLikedHubEmojiSets({ query = '' } = {}) {
+    const viewerId = getCurrentUser()?.id ?? null;
     const params = {};
     const q = String(query || '').trim();
     if (q) params.q = q;
     const sets = await fetchAllHubList((page) => client().hub.listLikedEmojiSets(page), params, 'sets');
-    mergeHubEmojiSets(sets);
+    mergeHubEmojiSets(sets, viewerId);
     return sets;
 }
 
 export async function loadLikedHubThemes({ query = '' } = {}) {
+    const viewerId = getCurrentUser()?.id ?? null;
     const params = {};
     const q = String(query || '').trim();
     if (q) params.q = q;
     const themes = await fetchAllHubList((page) => client().hub.listLikedThemes(page), params, 'themes');
-    mergeHubThemes(themes);
+    mergeHubThemes(themes, viewerId);
     return themes;
 }
 
 export async function loadPocketedHubEmojiSets({ query = '' } = {}) {
+    const viewerId = getCurrentUser()?.id ?? null;
     const params = { sort: 'latest' };
     const q = String(query || '').trim();
     if (q) params.q = q;
     const sets = await fetchAllHubList((page) => client().hub.listPocketEmojiSets(page), params, 'sets');
-    mergeHubEmojiSets(sets);
+    mergeHubEmojiSets(sets, viewerId);
     return sets;
 }
 
@@ -111,8 +117,11 @@ function trimThemesCache() {
     }
 }
 
-export function mergeHubThemes(themes) {
+export function mergeHubThemes(themes, expectedViewerId = undefined) {
     if (!Array.isArray(themes) || themes.length === 0) return;
+    // 取得の開始後に利用者が変わっていたら、前の利用者の分は入れない。
+    if (expectedViewerId !== undefined
+        && Number(expectedViewerId ?? null) !== Number(getCurrentUser()?.id ?? null)) return;
     if (!themesCache) themesCache = [];
     for (const theme of themes) {
         const index = themesCache.findIndex((entry) => entry.id === theme.id);

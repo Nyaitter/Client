@@ -284,11 +284,12 @@ async function loadHubViewItems() {
     const query = { sort: hubSort };
     const q = hubQuery.trim();
     if (q) query.q = q;
+    const viewerId = getCurrentUser()?.id ?? null;
     const items = hubTab === 'emoji'
         ? await fetchAllHubList((page) => globalThis.NyaitterClientInstance.hub.listEmojiSets(page), query, 'sets')
         : await fetchAllHubList((page) => globalThis.NyaitterClientInstance.hub.listThemes(page), query, 'themes');
-    if (hubTab === 'emoji') mergeHubEmojiSets(items);
-    else mergeHubThemes(items);
+    if (hubTab === 'emoji') mergeHubEmojiSets(items, viewerId);
+    else mergeHubThemes(items, viewerId);
     return items;
 }
 
