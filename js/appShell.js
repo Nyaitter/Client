@@ -19,6 +19,7 @@ export function renderAppShellHTML() {
                     <div id="page-header-main">
                         <!-- ヘッダー内容はJSで動的に生成されます -->
                     </div>
+                    <div id="route-sync-status" role="status" aria-atomic="true"><span></span></div>
                 </header>
                 <div id="login-banner" class="hidden">
                     <div class="login-banner-content">

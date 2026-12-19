@@ -1345,50 +1345,59 @@ export async function handleStar(button, postId) {
 }
 
 export async function handleFollowToggle(targetUserId, button, isLock = false) {
-    if (!getCurrentUser()) return void showLoginGuidance();
-    if (button.disabled) return;
-
     const currentUser = getCurrentUser();
-    const originalFollows = Array.isArray(currentUser.follow) ? [...currentUser.follow] : [];
+    if (!currentUser) return void showLoginGuidance();
+    if (button.disabled || button.getAttribute('aria-disabled') === 'true') return;
+
+    const userId = Number(targetUserId);
     const wasFollowing = button.classList.contains('follow-button-following');
-    const optimisticFollowing = !wasFollowing;
-    const followerCountSpan = document.querySelector('#follower-count strong');
-    const originalFollowerCount = Number.parseInt(followerCountSpan?.textContent, 10);
-
-    button.disabled = true;
-    updateFollowButtonState(button, optimisticFollowing, isLock);
-
-    const nextFollows = new Set(originalFollows.map(Number));
-    if (optimisticFollowing) nextFollows.add(Number(targetUserId));
-    else nextFollows.delete(Number(targetUserId));
-    currentUser.follow = [...nextFollows];
-
-    if (followerCountSpan && Number.isFinite(originalFollowerCount)) {
-        followerCountSpan.textContent = String(Math.max(0, originalFollowerCount + (optimisticFollowing ? 1 : -1)));
-    }
+    const followerCount = button.closest('#profile-header')?.querySelector('#follower-count strong');
+    const originalCount = Number.parseInt(followerCount?.textContent, 10);
+    const originalAriaLabel = button.getAttribute('aria-label');
+    const label = document.createElement('span');
+    label.className = 'follow-sync-label';
+    label.append(...button.childNodes);
+    const spinner = document.createElement('span');
+    spinner.className = 'spinner follow-sync-spinner';
+    spinner.setAttribute('aria-hidden', 'true');
+    button.append(label, spinner);
+    button.setAttribute('aria-label', `${originalAriaLabel || label.textContent} (${t('common.loading')})`);
+    button.setAttribute('aria-disabled', 'true');
+    button.setAttribute('aria-busy', 'true');
 
     try {
         const data = await globalThis.NyaitterClientInstance.users.follow(targetUserId);
+        if (getCurrentUser() !== currentUser) return;
 
         const serverFollowing = Boolean(data?.following);
         updateFollowButtonState(button, serverFollowing, isLock);
         if (Array.isArray(data?.updated_follows)) {
             currentUser.follow = data.updated_follows;
+        } else {
+            const follows = new Set((currentUser.follow || []).map(Number));
+            if (serverFollowing) follows.add(userId);
+            else follows.delete(userId);
+            currentUser.follow = [...follows];
         }
-        if (followerCountSpan && Number.isFinite(Number(data?.follower_count))) {
-            followerCountSpan.textContent = String(data.follower_count);
+        if (followerCount) {
+            if (Number.isFinite(data?.follower_count)) {
+                followerCount.textContent = String(data.follower_count);
+            } else if (Number.isFinite(originalCount) && serverFollowing !== wasFollowing) {
+                followerCount.textContent = String(Math.max(0, originalCount + (serverFollowing ? 1 : -1)));
+            }
         }
         invalidateTimelinePageCache();
         invalidateUserProfilePageCaches(targetUserId);
     } catch (e) {
-        updateFollowButtonState(button, wasFollowing, isLock);
-        currentUser.follow = originalFollows;
-        if (followerCountSpan && Number.isFinite(originalFollowerCount)) {
-            followerCountSpan.textContent = String(originalFollowerCount);
-        }
+        if (getCurrentUser() !== currentUser) return;
         console.error('フォロー切り替えエラー:', e);
         showAppAlert(t('post.follow_update_failed'));
     } finally {
-        button.disabled = false;
+        if (label.parentNode === button) label.replaceWith(...label.childNodes);
+        spinner.remove();
+        if (originalAriaLabel == null) button.removeAttribute('aria-label');
+        else button.setAttribute('aria-label', originalAriaLabel);
+        button.removeAttribute('aria-disabled');
+        button.removeAttribute('aria-busy');
     }
 }

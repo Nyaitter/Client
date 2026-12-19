@@ -62,6 +62,31 @@ import { incrementRouterGeneration } from './modules/pagination.js';
 let routerGeneration = 0;
 let scrollRestoreVersion = 0;
 let loginGuidanceHash = null;
+let lastRoutedHash = null;
+let finishRouteSync = null;
+
+function trackRouteSync(hash) {
+    const navigation = hash !== lastRoutedHash || Boolean(finishRouteSync);
+    lastRoutedHash = hash;
+    finishRouteSync?.();
+    if (!navigation || !getActiveScreenContext()) return null;
+
+    const status = document.getElementById('route-sync-status');
+    const label = status?.firstElementChild;
+    if (!label) return null;
+    const timer = setTimeout(() => {
+        if (document.documentElement.dataset.guestAccess !== 'ready'
+            || DOM.loadingOverlay?.getAttribute('aria-hidden') === 'false'
+            || (location.hash || '#') !== hash) return;
+        label.textContent = t('common.loading');
+        status.dataset.loading = '';
+    }, 180);
+    return () => {
+        clearTimeout(timer);
+        label.textContent = '';
+        delete status.dataset.loading;
+    };
+}
 
 async function showLoginGuidance(hash) {
     if (loginGuidanceHash === hash) return;
@@ -181,6 +206,19 @@ export async function router() {
     await handlePendingPushNotificationOpen();
     if (document.documentElement.dataset.guestAccess !== 'ready') return;
     const generation = ++routerGeneration;
+    const finishSync = trackRouteSync(location.hash || '#');
+    finishRouteSync = finishSync;
+    try {
+        await navigateRoute(generation);
+    } finally {
+        if (generation === routerGeneration) {
+            finishSync?.();
+            finishRouteSync = null;
+        }
+    }
+}
+
+async function navigateRoute(generation) {
     incrementRouterGeneration();
     beginScrollRouteTransition();
     // 進行中の古い復元処理を無効化する。
