@@ -43,9 +43,11 @@ let activeSearchRequestVersion = 0;
 let activeSearchQuery = '';
 let activeSearchEntry = '';
 let activePostSearch = {};
+let activeReactionPostPages = null;
 
 export async function showSearchResults(query, tab = 'posts', showScreenFn = null, options = {}) {
     activePostSearch = postSearchParams(options);
+    activeReactionPostPages = null;
     activeSearchQuery = query;
     activeSearchEntry = getScrollRouteKey(window.location.hash, 'posts');
     renderSearchHeader(query, tab, getEmoji(escapeHTML(query)));
@@ -107,10 +109,12 @@ async function switchSearchTab(tab) {
 
 export async function loadSearchTabContent(query, tab) {
     const searchRequestVersion = ++activeSearchRequestVersion;
+    const viewerId = getCurrentUser()?.id;
     const signal = getActiveScreenContext()?.signal;
     const isCurrent = () =>
         !signal?.aborted &&
         searchRequestVersion === activeSearchRequestVersion &&
+        getCurrentUser()?.id === viewerId &&
         getCurrentSearchTab() === tab;
     setCurrentSearchTab(tab);
     setActiveTab(document.getElementById('search-tabs-container'), tab, {
@@ -185,7 +189,8 @@ export async function loadSearchTabContent(query, tab) {
             isCurrent,
         });
     } else {
-        if ((activePostSearch.liked || activePostSearch.bookmarked) && !getCurrentUser()) {
+        const reactionOnly = activePostSearch.liked || activePostSearch.bookmarked;
+        if (reactionOnly && viewerId == null) {
             contentDiv.innerHTML = `<p class="nui-empty-text">${escapeHTML(t('common.login_required'))}</p>`;
             if (isCurrent()) showLoading(false);
             return;
@@ -210,11 +215,15 @@ export async function loadSearchTabContent(query, tab) {
 
         const postResultsContainer = document.createElement('div');
         contentDiv.appendChild(postResultsContainer);
-        const userScope = getCurrentUser()?.id ?? 'guest';
+        const userScope = viewerId ?? 'guest';
+        if (reactionOnly && activeReactionPostPages?.viewerId !== viewerId) {
+            activeReactionPostPages = { viewerId, pages: new Map() };
+        }
         await loadPostsWithPagination(postResultsContainer, 'search', {
             query,
             postSearch: hasPostSearch ? activePostSearch : null,
-            pageCache: getAuxiliaryPostPageCache(
+            // 反応の変更後に古い検索結果を復元しないよう、現在の検索画面でだけ保持する。
+            pageCache: reactionOnly ? activeReactionPostPages : getAuxiliaryPostPageCache(
                 hasPostSearch ? `${userScope}:search:filtered:${searchHash(query, activePostSearch)}` : `${userScope}:search:posts:${query}`,
             ),
             signal,
