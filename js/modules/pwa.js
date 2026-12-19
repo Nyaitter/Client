@@ -79,6 +79,57 @@ export function registerPwaServiceWorker() {
     return getPwaRegistrationPromise();
 }
 
+// 端末の購読はブラウザで共有されるため、利用者ごとに endpoint を記録し、
+// 設定画面では今の利用者のものだけを購読中として扱う。
+const PUSH_ENDPOINTS_KEY = 'nyaitter_push_subscription_endpoints';
+
+function readPushEndpoints() {
+    try {
+        const parsed = JSON.parse(localStorage.getItem(PUSH_ENDPOINTS_KEY) || '{}');
+        return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch (_) {
+        return {};
+    }
+}
+
+function writePushEndpoints(endpoints) {
+    try {
+        localStorage.setItem(PUSH_ENDPOINTS_KEY, JSON.stringify(endpoints));
+    } catch (_) {}
+}
+
+function storePushEndpoint(userId, endpoint) {
+    if (userId == null || !endpoint) return;
+    const endpoints = readPushEndpoints();
+    endpoints[String(userId)] = String(endpoint);
+    writePushEndpoints(endpoints);
+}
+
+function clearStoredPushEndpoint(userId) {
+    if (userId == null) return;
+    const endpoints = readPushEndpoints();
+    if (endpoints[String(userId)] === undefined) return;
+    delete endpoints[String(userId)];
+    writePushEndpoints(endpoints);
+}
+
+// ブラウザの購読が今の利用者のものかを見る。記録がない購読は、
+// サーバー側に今の利用者の購読があれば自分のものとして引き継ぐ。
+// 他の利用者のものとして記録がある購読は、引き継がない。
+function isOwnedPushSubscription(subscription, config) {
+    const userId = getCurrentUser()?.id;
+    if (!subscription?.endpoint || userId == null) return false;
+    const endpoint = String(subscription.endpoint);
+    const endpoints = readPushEndpoints();
+    if (endpoints[String(userId)] === endpoint) return true;
+    if (Object.values(endpoints).includes(endpoint)) return false;
+    if (Number(config?.subscription_count || 0) > 0) {
+        storePushEndpoint(userId, endpoint);
+        return true;
+    }
+    return false;
+}
+
 export function setPushSettingsUi({
     status = '',
     actionLabel = t('pwa.unavailable'),
@@ -151,7 +202,8 @@ export async function loadPushSettingsState() {
         const subscription = await registration.pushManager.getSubscription();
         if (!isCurrent()) return null;
         const permission = Notification.permission;
-        const state = { registration, config: configResult.data, subscription, permission };
+        const owned = isOwnedPushSubscription(subscription, configResult.data);
+        const state = { registration, config: configResult.data, subscription, permission, owned };
         if (permission === 'denied') {
             setPushSettingsUi({
                 status: t('pwa.permission_denied'),
@@ -162,10 +214,10 @@ export async function loadPushSettingsState() {
 
         action.state = state;
         setPushSettingsUi({
-            status: subscription
+            status: owned && subscription
                 ? t('pwa.subscribed')
                 : t('pwa.not_subscribed'),
-            actionLabel: subscription
+            actionLabel: owned && subscription
                 ? t('pwa.action_unsubscribe')
                 : t('pwa.action_subscribe'),
             actionDisabled: false,
@@ -197,25 +249,30 @@ export async function togglePushSubscription() {
 
     action.pending = true;
     try {
-        if (state.subscription) {
+        if (state.subscription && state.owned) {
             const endpoint = state.subscription.endpoint;
             const unsubscribed = await state.subscription.unsubscribe();
             if (!unsubscribed) throw new Error(t('pwa.unsubscribe_failed'));
             if (action.userId === getCurrentUser()?.id) {
                 await globalThis.NyaitterClientInstance.push.unsubscribe(endpoint);
+                clearStoredPushEndpoint(action.userId);
             }
         } else {
-            const subscription = await state.registration.pushManager.subscribe({
+            // 他の利用者の購読が残っているときは、ブラウザの購読をそのまま
+            // 今の利用者の分として登録する。解除はしない。
+            const existingSubscription = state.subscription || null;
+            const subscription = existingSubscription || await state.registration.pushManager.subscribe({
                 userVisibleOnly: true,
                 applicationServerKey: base64UrlToUint8Array(state.config.vapid_public_key),
             });
             if (action.userId !== getCurrentUser()?.id) {
-                await subscription.unsubscribe();
+                if (!existingSubscription) await subscription.unsubscribe();
             } else {
                 try {
                     await globalThis.NyaitterClientInstance.push.subscribe({ subscription });
+                    storePushEndpoint(action.userId, subscription.endpoint);
                 } catch (error) {
-                    await subscription.unsubscribe();
+                    if (!existingSubscription) await subscription.unsubscribe();
                     throw error;
                 }
             }

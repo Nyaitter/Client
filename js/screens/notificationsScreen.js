@@ -36,8 +36,10 @@ function isNotificationFilterActive() {
     return notificationFilter.typeIds.size > 0 || notificationFilter.users.length > 0;
 }
 
-function buildNotificationListParams(limit, offset) {
-    const params = { limit, offset };
+function buildNotificationListParams(limit, offset, cursor = null) {
+    // offset は cursor 付きでも一緒に送る。サーバーは cursor があるとき
+    // offset を無視するため、古い SDK が cursor を落としても offset で辿れる。
+    const params = cursor ? { limit, offset, cursor } : { limit, offset };
     const types = NOTIFICATION_FILTER_TYPE_GROUPS
         .filter((group) => notificationFilter.typeIds.has(group.id))
         .flatMap((group) => group.types);
@@ -116,6 +118,8 @@ export async function showNotificationsScreen(showScreenFn = null) {
     try {
         const NOTIFICATIONS_PER_PAGE = getNotificationsPerPage();
         let notificationOffset = 0;
+        let notificationCursor = null;
+        let cursorSupported = true;
         let hasMoreNotifications = true;
         let isLoadingMoreNotifications = false;
         const renderedNotificationIds = new Set();
@@ -136,15 +140,38 @@ export async function showNotificationsScreen(showScreenFn = null) {
             contentDiv.insertBefore(fragment, trigger);
         };
 
-        let preloadNotificationsPromise = null;
-        const triggerPreloadNextNotifications = (nextOffset) => {
-            if (!hasMoreNotifications || !getCurrentUser()) return;
-            preloadNotificationsPromise = globalThis.NyaitterClientInstance.notifications
-                .list(buildNotificationListParams(NOTIFICATIONS_PER_PAGE, nextOffset), { signal })
+        const nextNotificationListParams = () => (
+            cursorSupported && notificationCursor
+                ? buildNotificationListParams(NOTIFICATIONS_PER_PAGE, notificationOffset, notificationCursor)
+                : buildNotificationListParams(NOTIFICATIONS_PER_PAGE, notificationOffset)
+        );
+
+        // カーソルに対応していない構成では 400 が返るため、その場合は
+        // この画面では offset へ戻す。
+        const fetchNotificationPage = async (params) => {
+            const res = await globalThis.NyaitterClientInstance.notifications
+                .list(params, { signal })
                 .then(
                     (data) => ({ data, error: null }),
                     (error) => ({ data: null, error }),
-                )
+                );
+            if (res.error && params.cursor && Number(res.error?.status) === 400) {
+                cursorSupported = false;
+                notificationCursor = null;
+                return globalThis.NyaitterClientInstance.notifications
+                    .list(buildNotificationListParams(NOTIFICATIONS_PER_PAGE, notificationOffset), { signal })
+                    .then(
+                        (data) => ({ data, error: null }),
+                        (error) => ({ data: null, error }),
+                    );
+            }
+            return res;
+        };
+
+        let preloadNotificationsPromise = null;
+        const triggerPreloadNextNotifications = () => {
+            if (!hasMoreNotifications || !getCurrentUser()) return;
+            preloadNotificationsPromise = fetchNotificationPage(nextNotificationListParams())
                 .catch(() => null);
         };
 
@@ -164,12 +191,7 @@ export async function showNotificationsScreen(showScreenFn = null) {
                     notificationPayload = res?.data;
                     error = res?.error;
                 } else {
-                    const res = await globalThis.NyaitterClientInstance.notifications
-                        .list(buildNotificationListParams(NOTIFICATIONS_PER_PAGE, notificationOffset), { signal })
-                        .then(
-                            (data) => ({ data, error: null }),
-                            (error) => ({ data: null, error }),
-                        );
+                    const res = await fetchNotificationPage(nextNotificationListParams());
                     notificationPayload = res?.data;
                     error = res?.error;
                 }
@@ -202,15 +224,23 @@ export async function showNotificationsScreen(showScreenFn = null) {
                 );
                 getCurrentUser().nav_summary_fetched_recently = false;
 
+                notificationCursor = typeof notificationPayload?.next_cursor === 'string'
+                    && notificationPayload.next_cursor
+                    ? notificationPayload.next_cursor
+                    : null;
                 appendNotifications(notifications);
                 notificationOffset += notifications.length;
-                if (notifications.length < NOTIFICATIONS_PER_PAGE) {
-                    hasMoreNotifications = false;
+                if (typeof notificationPayload?.has_more === 'boolean') {
+                    hasMoreNotifications = notificationPayload.has_more;
+                } else {
+                    hasMoreNotifications = notifications.length >= NOTIFICATIONS_PER_PAGE;
+                }
+                if (!hasMoreNotifications) {
                     renderEmptyState(trigger, notificationOffset > 0);
                     if (getPostLoadObserver()) getPostLoadObserver().disconnect();
                 } else {
                     trigger.textContent = '';
-                    triggerPreloadNextNotifications(notificationOffset);
+                    triggerPreloadNextNotifications();
                     requestAnimationFrame(() => {
                         if (signal?.aborted || !hasMoreNotifications || isLoadingMoreNotifications || !getCurrentUser()) return;
                         const rect = trigger.getBoundingClientRect();

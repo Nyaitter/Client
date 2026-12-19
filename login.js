@@ -973,6 +973,8 @@ function setupLoginModalNow() {
 
   function closeLoginModal() {
     if (!loginModal) return;
+    // ログインを中断したら、デバイスコードの承認も持ち越さない。
+    clearPendingDeviceLoginCode();
     const onCancel = modeOnCancel;
     resetLoginModal();
     try { onCancel?.(); } catch (_) {}
@@ -1043,13 +1045,21 @@ function setupLoginModalNow() {
       window.dispatchEvent(new CustomEvent('nyaitter:login-success'));
     }
 
-    let pendingDeviceCode = null;
-    try {
-      pendingDeviceCode = sessionStorage.getItem(DEVICE_LOGIN_CODE_KEY);
-      if (pendingDeviceCode) sessionStorage.removeItem(DEVICE_LOGIN_CODE_KEY);
-    } catch (_) {}
+    const pendingDeviceCode = readPendingDeviceLoginCode();
     if (pendingDeviceCode) {
-      void openDeviceLoginApprovalForCode(pendingDeviceCode);
+      clearPendingDeviceLoginCode();
+      void (async () => {
+        // コードを入れたときにログインしていた利用者と違う場合は、承認を開かない。
+        if (pendingDeviceCode.userId != null) {
+          let currentUserId = null;
+          try {
+            const me = await globalThis.NyaitterClientInstance.auth.getMe();
+            currentUserId = me?.user?.id ?? me?.id ?? null;
+          } catch (_) {}
+          if (Number(currentUserId) !== Number(pendingDeviceCode.userId)) return;
+        }
+        await openDeviceLoginApprovalForCode(pendingDeviceCode.code);
+      })();
     }
   }
 
@@ -1957,6 +1967,38 @@ function setupLoginModalNow() {
   // --- Device Login URL Handling ---
   const DEVICE_LOGIN_CODE_KEY = 'nyaitter_device_login_code';
 
+  // 保存されたデバイスコードと、コードを入れたときの利用者を読む。
+  // 旧形式（コードだけの文字列）も読める。
+  function readPendingDeviceLoginCode() {
+    let raw = null;
+    try {
+      raw = sessionStorage.getItem(DEVICE_LOGIN_CODE_KEY);
+    } catch (_) {}
+    if (!raw) return null;
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed.code === 'string') {
+        return { code: parsed.code, userId: parsed.userId ?? null };
+      }
+    } catch (_) {}
+    return { code: raw, userId: null };
+  }
+
+  function storePendingDeviceLoginCode(code, userId) {
+    try {
+      sessionStorage.setItem(
+        DEVICE_LOGIN_CODE_KEY,
+        JSON.stringify({ code, userId: userId ?? null }),
+      );
+    } catch (_) {}
+  }
+
+  function clearPendingDeviceLoginCode() {
+    try {
+      sessionStorage.removeItem(DEVICE_LOGIN_CODE_KEY);
+    } catch (_) {}
+  }
+
   async function openDeviceLoginApprovalForCode(code) {
     const authModule = await import('./js/modules/auth.js').catch(() => null);
     if (!authModule) return;
@@ -1983,9 +2025,7 @@ function setupLoginModalNow() {
       await openDeviceLoginApprovalForCode(code);
       return;
     }
-    try {
-      sessionStorage.setItem(DEVICE_LOGIN_CODE_KEY, code);
-    } catch (_) {}
+    storePendingDeviceLoginCode(code, user?.id ?? null);
     await openLoginModal();
   }
 

@@ -205,6 +205,8 @@ export async function checkSession({
 
         const previousUser = getCurrentUser();
         if (previousUser?.id != null && Number(previousUser.id) !== Number(userData.id)) {
+            // アカウント切替時は前の利用者のソケットを閉じ、切替後に張り直す。
+            unsubscribeFromChanges();
             // アカウント切替時は前の利用者の翻訳キャッシュを消す。
             try {
                 const { clearTranslationCache } = await import('./translateText.js');
