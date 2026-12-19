@@ -1,6 +1,6 @@
 import { DOM } from '../dom.js';
 import { t, getLanguage } from '../modules/i18n.js';
-import { initTabGroup } from '../modules/tabSwipe.js';
+import { initTabGroup, scrollTabIntoCenter } from '../modules/tabSwipe.js';
 import { getCurrentUser } from '../state.js';
 import { getActiveScreenContext, showScreenCompat } from '../screenManager.js';
 import { escapeHTML, getUserDisplayId } from '../utils/helpers.js';
@@ -38,17 +38,19 @@ function entryLink(entry, posts, rank = '', score = '') {
 }
 
 function ensureRankingStyles() {
-    if (document.getElementById('ranking-styles')) return;
+    const existing = document.getElementById('ranking-styles');
+    if (existing) return existing;
     const link = document.createElement('link');
     link.id = 'ranking-styles';
     link.rel = 'stylesheet';
     link.href = new URL('../../css/ranking.css', import.meta.url).href;
     document.head.append(link);
+    return link;
 }
 
 export async function showRankingScreen(showScreenFn) {
     if (location.hash !== '#ranking') return;
-    ensureRankingStyles();
+    const styles = ensureRankingStyles();
     DOM.pageHeaderMain.innerHTML = `<h2 id="page-title" class="nui-heading">${text('nav.ranking')}</h2>`;
     showScreenCompat('ranking-screen', showScreenFn);
     const screen = document.getElementById('ranking-screen');
@@ -133,6 +135,17 @@ export async function showRankingScreen(showScreenFn) {
         });
     }
     const controllers = [bind(scopeBar, true), bind(metricBar, false)];
+    if (saved?.scope === scope && saved.metric === metric && saved.userId === userId) {
+        const selected = metricBar.querySelector('[aria-selected="true"]');
+        const revealRestoredMetric = () => {
+            if (!current() || !selected.isConnected || selected.getAttribute('aria-selected') !== 'true') return;
+            const tab = selected.getBoundingClientRect();
+            const bar = metricBar.getBoundingClientRect();
+            if (tab.left < bar.left - 1 || tab.right > bar.right + 1) scrollTabIntoCenter(selected);
+        };
+        if (styles.sheet) revealRestoredMetric();
+        else styles.addEventListener('load', revealRestoredMetric, { once: true, signal: context?.signal });
+    }
     context?.addCleanup(() => {
         pending?.abort();
         controllers.forEach(controller => controller.destroy());
