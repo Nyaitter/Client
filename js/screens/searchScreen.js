@@ -26,7 +26,8 @@ import { loadPostsWithPagination } from '../modules/pagination.js';
 import { loadUsersWithPagination } from '../modules/userPagination.js';
 import { getEmoji } from '../modules/format.js';
 import { bindTabBar, setActiveTab } from '../modules/tabs.js';
-import { escapeHTML, showLoading, getSafeConfiguredFileUrl } from '../utils/helpers.js';
+import { getGroupImageUrl, groupAvatarImage } from '../utils/groupAvatar.js';
+import { escapeHTML, showLoading } from '../utils/helpers.js';
 import { getActiveScreenContext, showScreenCompat } from '../screenManager.js';
 import { trackSearchComposition, guardSearchFormComposition } from '../utils/searchIme.js';
 import { ICONS } from '../icons.js';
@@ -434,17 +435,6 @@ const GROUP_VISIBILITY_LABELS = {
     open_invite: 'OpenInvite',
 };
 
-function getGroupImageUrl(value) {
-    const image = typeof value === 'string' ? value.trim() : '';
-    if (!image) return '';
-    if (/^data:image\/(?:jpeg|png|gif|webp);base64,[a-z0-9+/]+=*$/i.test(image)) return image;
-    if (/^https?:\/\/[^\s"'<>]+$/i.test(image)) return getSafeConfiguredFileUrl(image);
-    const configuredUrl = globalThis.NyaitterClientConfig?.userFileUrl?.(image);
-    const safeConfiguredUrl = getSafeConfiguredFileUrl(configuredUrl);
-    if (safeConfiguredUrl) return safeConfiguredUrl;
-    return /^attachments\/[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(image) && !image.includes('..') ? image : '';
-}
-
 export function renderSearchHeader(query, tab, title) {
     DOM.pageHeaderMain.innerHTML = `
         <div class="header-search-bar">
@@ -467,9 +457,7 @@ export function renderGroupSearchResult(group) {
     const visibility = escapeHTML(GROUP_VISIBILITY_LABELS[group?.visibility] || group?.visibility || 'Open');
     const memberCount = Math.max(0, Number(group?.member_count || 0));
     const imageUrl = getGroupImageUrl(group?.icon_data);
-    const avatar = imageUrl
-        ? `<img class="group-ui-avatar nui-avatar" src="${escapeHTML(imageUrl)}" alt="">`
-        : `<div class="group-ui-avatar group-ui-avatar-fallback nui-avatar" data-nui="avatar" aria-hidden="true">${ICONS.group}</div>`;
+    const avatar = groupAvatarImage(imageUrl, 'group-ui-avatar nui-avatar', { fallbackClass: 'group-ui-avatar-fallback' });
     return `<article class="settings-session-item group-ui-list-item nui-list-item" data-nui="list-item">
         <a class="group-ui-list-link nui-list-link" href="#group/${id}">
             ${avatar}

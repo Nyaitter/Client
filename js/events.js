@@ -8,6 +8,7 @@ const openCall = async (...args) => (await import('./modules/calls.js')).openCal
  */
 
 import { t } from './modules/i18n.js';
+import { handleGroupAvatarError } from './utils/groupAvatar.js';
 import { handleUserAvatarError } from './utils/userAvatar.js';
 
 import { DOM, openImageModal, closeImageModal } from './dom.js';
@@ -189,6 +190,7 @@ export function setupGlobalEventListeners() {
     }, { passive: true });
 
     document.addEventListener('error', handleUserAvatarError, true);
+    document.addEventListener('error', handleGroupAvatarError, true);
 
     // ---- ヘッダーのボタン以外の領域のタップで、現在の画面を一番上までスクロール ----
     DOM.pageHeader?.addEventListener('click', (event) => {

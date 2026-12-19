@@ -1,4 +1,5 @@
-import { ICONS, svgIcon } from '../icons.js';
+import { groupAvatarImage } from './groupAvatar.js';
+import { svgIcon } from '../icons.js';
 import { t } from '../modules/i18n.js';
 import { getGroupIconUrl } from './helpers.js';
 import { rewardBadgeIcon } from './rewardBadgeIcons.js';
@@ -68,18 +69,14 @@ export function renderBadge(badge, { link = true } = {}) {
         el.setAttribute('role', 'img');
     }
     const icon = roleIcons.get(badge.id);
-    if (group || icon) {
-        const src = group ? getGroupIconUrl(badge) : `icons/${icon}.png`;
-        if (src) {
-            const img = document.createElement('img');
-            img.alt = '';
-            img.src = src;
-            img.className = group ? 'user-group-badge' : `${icon}-badge`;
-            el.append(img);
-        } else {
-            el.classList.add('user-group-badge', 'user-group-badge-default');
-            el.innerHTML = ICONS.group;
-        }
+    if (group) {
+        el.innerHTML = groupAvatarImage(getGroupIconUrl(badge), 'user-group-badge', { fallbackClass: 'user-group-badge-default' });
+    } else if (icon) {
+        const img = document.createElement('img');
+        img.alt = '';
+        img.src = `icons/${icon}.png`;
+        img.className = `${icon}-badge`;
+        el.append(img);
     } else {
         const rewardIcon = rewardBadgeIcon(badge);
         el.innerHTML = rewardIcon || (badge.type === 'reward' ? medal : shield);

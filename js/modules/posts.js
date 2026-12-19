@@ -1,5 +1,6 @@
 import { t, getLanguage } from './i18n.js';
 import { autoTranslateEnabled, whenVisible } from './translate.js';
+import { groupAvatarImage } from '../utils/groupAvatar.js';
 import { registerRankAvatar } from './rankAvatarIntegration.js';
 import { ICONS, createIconElement } from '../icons.js';
 import {
@@ -1309,11 +1310,7 @@ export function finalizePostSizes(root, force = false, fromRetry = false) {
 }
 
 export function renderPostGroupMenuIcon(group) {
-    const iconUrl = getGroupIconUrl(group);
-    if (iconUrl) {
-        return `<img src="${escapeHTML(iconUrl)}" alt="" class="post-group-menu-icon">`;
-    }
-    return `<span class="post-group-menu-icon post-group-menu-icon-fallback" aria-hidden="true">${ICONS.group}</span>`;
+    return groupAvatarImage(getGroupIconUrl(group), 'post-group-menu-icon', { fallbackClass: 'post-group-menu-icon-fallback' });
 }
 
 let pollViewModule = null;

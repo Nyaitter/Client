@@ -7,8 +7,9 @@ import { uploadFileViaEdgeFunction, deleteFilesViaEdgeFunction } from '../module
 import { initTabGroup } from '../modules/tabSwipe.js';
 
 import { createUserInvitePicker } from '../modules/userInvite.js';
+import { getGroupImageUrl, groupAvatarImage } from '../utils/groupAvatar.js';
 import { userAvatarAttributes } from '../utils/userAvatar.js';
-import { escapeHTML, getUserDisplayId, getSafeConfiguredFileUrl, showAppAlert, showAppConfirm, showLoading } from '../utils/helpers.js';
+import { escapeHTML, getUserDisplayId, showAppAlert, showAppConfirm, showLoading } from '../utils/helpers.js';
 import { rankAvatarAttributes } from '../modules/rankAvatarIntegration.js';
 import { getActiveScreenContext, showScreenCompat } from '../screenManager.js';
 import { copyEntityUrl } from '../modules/share.js';
@@ -87,23 +88,8 @@ function isGroupOwner(group) {
     return Number(group?.owner_id) === Number(getCurrentUser()?.id);
 }
 
-function getGroupImageUrl(value) {
-    const image = typeof value === 'string' ? value.trim() : '';
-    if (!image) return '';
-    if (/^data:image\/(?:jpeg|png|gif|webp);base64,[a-z0-9+/]+=*$/i.test(image)) return image;
-    if (/^https?:\/\/[^\s"'<>]+$/i.test(image)) return getSafeConfiguredFileUrl(image);
-    const configuredUrl = globalThis.NyaitterClientConfig?.userFileUrl?.(image);
-    const safeConfiguredUrl = getSafeConfiguredFileUrl(configuredUrl);
-    if (safeConfiguredUrl) return safeConfiguredUrl;
-    return /^attachments\/[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(image) && !image.includes('..') ? image : '';
-}
-
 function groupAvatar(group, className = 'nui-avatar') {
-    const imageUrl = getGroupImageUrl(group?.icon_data);
-    if (imageUrl) {
-        return `<img class="${className}" src="${escapeHTML(imageUrl)}" alt="">`;
-    }
-    return `<div class="${className}" aria-hidden="true">${ICONS.group}</div>`;
+    return groupAvatarImage(getGroupImageUrl(group?.icon_data), className);
 }
 
 function groupHeader(group) {
@@ -238,9 +224,7 @@ async function saveGroupFields(groupId, fields, imageDrafts) {
 }
 
 function setModalIconPreview(container, source = '') {
-    container.innerHTML = source
-        ? `<img src="${escapeHTML(source)}" alt="${t('group.icon_preview_alt')}">`
-        : `<span aria-hidden="true">${ICONS.group}</span>`;
+    container.innerHTML = groupAvatarImage(source, '', { alt: t('group.icon_preview_alt') });
 }
 
 function setModalHeaderPreview(container, source = '') {
@@ -678,7 +662,7 @@ function renderGroupProfileForm(group) {
             <button type="button" class="group-edit-banner ${headerUrl ? '' : 'is-empty'}" id="group-profile-header-picker" title="${t('group.image_picker_title')}">${headerUrl ? `<img src="${escapeHTML(headerUrl)}" alt="${t('group.header_preview_alt')}">` : `<span>${t('group.header_select')}</span>`}</button>
             <input type="file" id="group-profile-header-input" accept="image/*" class="hidden">
             <div class="group-edit-main">
-                <button type="button" class="group-edit-avatar" id="group-profile-icon-picker" title="${t('group.image_picker_title')}">${iconUrl ? `<img src="${escapeHTML(iconUrl)}" alt="${t('group.icon_preview_alt')}">` : `<span aria-hidden="true">${ICONS.group}</span>`}</button>
+                <button type="button" class="group-edit-avatar" id="group-profile-icon-picker" title="${t('group.image_picker_title')}">${groupAvatarImage(iconUrl, '', { alt: t('group.icon_preview_alt') })}</button>
                 <input type="file" id="group-profile-icon-input" accept="image/*" class="hidden">
                 <input id="group-profile-name" name="name" class="group-edit-name" maxlength="100" required value="${escapeHTML(group?.name || '')}" aria-label="${t('group.name_label')}">
             </div>
