@@ -4,7 +4,7 @@ import { ICONS } from '../icons.js';
 import { engagementRatePercent, formatEngagementRate } from '../utils/engagementRate.js';
 
 import { escapeHTML, showLoading } from '../utils/helpers.js';
-import { showScreenCompat } from '../screenManager.js';
+import { getActiveScreenContext, showScreenCompat } from '../screenManager.js';
 import { setupTabbedListView } from '../modules/tabbedView.js';
 import {
     getPostActivityCacheKey,
@@ -17,6 +17,7 @@ let activeActivitySummary = null;
 let activeActivityTabs = null;
 let activeActivityCacheKey = null;
 let activityRealtimeModulePromise = null;
+let activityLoadGeneration = 0;
 
 function loadActivityRealtimeModule() {
     if (!activityRealtimeModulePromise) {
@@ -136,20 +137,25 @@ export async function showPostActivityScreen(postId, initialTab = 'quotes', opti
 
     const contentDiv = DOM.postActivityContent;
     const baseCacheKey = getPostActivityCacheKey(normalizedPostId);
+    const generation = ++activityLoadGeneration;
+    const hash = window.location.hash;
+    const signal = getActiveScreenContext()?.signal;
+    const isCurrent = () => generation === activityLoadGeneration && !signal?.aborted
+        && window.location.hash === hash && getPostActivityCacheKey(normalizedPostId) === baseCacheKey;
 
     // 画面進入時は要素を一度消してローディングを表示
-    if (!forceRefresh) {
+    if (!forceRefresh || activeActivityPostId !== normalizedPostId || activeActivityCacheKey !== baseCacheKey) {
         contentDiv.innerHTML = '<div class="spinner" style="margin: 3rem auto;"></div>';
     }
 
-    const fetchTabItems = async (fetcher, cacheKey, shouldForce = false) => {
+    const fetchTabItems = async (fetcher, cacheKey, shouldForce = false, canCache = null) => {
         let cached = shouldForce ? null : getScreenDataCache(cacheKey);
         if (cached) return cached;
         const data = await fetcher();
         if (!data) {
             throw new Error(t('activity.fetch_failed'));
         }
-        setScreenDataCache(cacheKey, data);
+        if (!canCache || canCache()) setScreenDataCache(cacheKey, data);
         return data;
     };
 
@@ -176,7 +182,9 @@ export async function showPostActivityScreen(postId, initialTab = 'quotes', opti
             () => globalThis.NyaitterClientInstance.posts.getActivity(normalizedPostId),
             `${baseCacheKey}_summary`,
             forceRefresh,
+            isCurrent,
         );
+        if (!isCurrent()) return;
         const isAuthor = Boolean(summaryData.is_author);
 
         let summaryDiv = contentDiv.querySelector('.post-activity-impressions');
@@ -267,10 +275,11 @@ export async function showPostActivityScreen(postId, initialTab = 'quotes', opti
             },
         });
     } catch (err) {
+        if (!isCurrent()) return;
         setActiveActivityPost(null);
         console.error('[postActivityScreen] error:', err);
         contentDiv.innerHTML = `<div class="tab-empty-state nui-empty-text" style="padding: 3rem 1rem; text-align: center; color: var(--secondary-text-color);"><p>${escapeHTML(err?.message || t('activity.load_failed'))}</p></div>`;
     } finally {
-        showLoading(false);
+        if (isCurrent()) showLoading(false);
     }
 }

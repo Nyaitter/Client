@@ -49,6 +49,7 @@ const openModerationModal = async (...args) => (await loadAdminScreen()).openMod
 import { getEmoji } from '../modules/format.js';
 import { renderNyarkDown } from '../modules/nyarkdown.js';
 import {
+    loadOwnReactionPosts,
     loadPostsWithPagination,
     privateSectionNoticeHtml,
     bindPaginationOptionsToRoute,
@@ -890,27 +891,21 @@ export async function loadProfileTabContent(user, subpage, options = {}) {
                 break;
             }
             case 'likes':
-                if (user.visibility?.likes !== 'public') {
-                    contentDiv.innerHTML = privateSectionNoticeHtml('profile.likes_private');
+            case 'stars': {
+                if (user.visibility?.[subpage] !== 'public') {
+                    contentDiv.innerHTML = privateSectionNoticeHtml(`profile.${subpage}_private`);
                     break;
                 }
-                await loadScopedList(contentDiv, loadPostsWithPagination, 'likes', {
+                const isOwnReactionList = () => getCurrentUser()?.id != null && isCurrentUserProfile(user);
+                const own = isOwnReactionList();
+                await loadScopedList(contentDiv, own ? loadOwnReactionPosts : loadPostsWithPagination, subpage, {
                     userId: user.id,
-                    pageCache: getProfilePostPageCache(user.id, 'likes'),
+                    pageCache: getProfilePostPageCache(user.id, subpage),
+                    isCurrent: own ? isOwnReactionList : undefined,
                     signal,
                 });
                 break;
-            case 'stars':
-                if (user.visibility?.stars !== 'public') {
-                    contentDiv.innerHTML = privateSectionNoticeHtml('profile.stars_private');
-                    break;
-                }
-                await loadScopedList(contentDiv, loadPostsWithPagination, 'stars', {
-                    userId: user.id,
-                    pageCache: getProfilePostPageCache(user.id, 'stars'),
-                    signal,
-                });
-                break;
+            }
             case 'following':
                 if (user.visibility?.following !== 'public') {
                     contentDiv.innerHTML = privateSectionNoticeHtml('profile.following_private');
