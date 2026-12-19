@@ -1153,7 +1153,6 @@
   "settings.dm.realtime_send_typing": "入力中",
   "settings.dm.realtime_send_none": "なし",
   "settings.dm.realtime_send_hint": "「メッセージの内容」では、送信する前の文章を会話相手に一時表示します。「入力中」では点だけ表示されます。",
-  "dm.typing_status": "{name} が入力中",
   "dm.manage_title": "DM管理",
   "dm.group_name_label": "グループ名",
   "dm.members_heading": "参加メンバー ({count})",

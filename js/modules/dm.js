@@ -185,6 +185,62 @@ export async function ensureDmConversationKey(dmId, memberIds) {
     return ensured;
 }
 
+function renderDmBubble(content, { before = '', after = '' } = {}) {
+    return `<div class="dm-message">${before}<div class="dm-message-content">${content}</div>${after}</div>`;
+}
+
+function renderDmSenderAvatar(user, userId = user.id) {
+    return `<a href="#profile/${escapeHTML(String(userId))}" class="dm-user-link" tabindex="-1" aria-hidden="true">
+        <img ${rankAvatarAttributes(user)} ${userAvatarAttributes(user)} class="dm-message-icon" alt="">
+    </a>`;
+}
+
+function renderDmTypingRow(userId) {
+    const user = getAllUsersCache().get(userId) || {};
+    const template = document.createElement('template');
+    template.innerHTML = `<div class="dm-message-container received">
+        ${renderDmSenderAvatar(user, userId)}
+        <div class="dm-message-wrapper">
+            <div class="dm-message-meta"><a href="#profile/${userId}" class="dm-user-link dm-user-name">${getEmoji(escapeHTML(user.name || t('dm.unknown_name')))}</a></div>
+            <div class="dm-message-bubble-row">
+                ${renderDmBubble('<span class="dm-typing-dots" aria-hidden="true"><i></i><i></i><i></i></span>')}
+            </div>
+        </div>
+    </div>`;
+    return template.content.firstElementChild;
+}
+
+export function createDmTypingRenderer(typingPreview) {
+    const typingRows = new Map();
+    return (rows) => {
+        const view = typingPreview.parentElement;
+        const followsNewest = view.scrollTop >= -8;
+        const visible = rows.slice(0, 5);
+        const users = new Set(visible.map(({ userId }) => userId));
+        for (const [userId, { row }] of typingRows) {
+            if (users.has(userId)) continue;
+            row.remove();
+            typingRows.delete(userId);
+        }
+        visible.forEach(({ userId, text }, index) => {
+            let item = typingRows.get(userId);
+            if (!item) {
+                const row = renderDmTypingRow(userId);
+                const content = row.querySelector('.dm-message-content');
+                const draft = document.createTextNode('');
+                content.prepend(draft);
+                item = { row, draft };
+                typingRows.set(userId, item);
+            }
+            if (item.draft.data !== text) item.draft.data = text;
+            const current = typingPreview.children[index];
+            if (current !== item.row) typingPreview.insertBefore(item.row, current || null);
+        });
+        typingPreview.hidden = visible.length === 0;
+        if (followsNewest) view.scrollTop = 0;
+    };
+}
+
 export async function renderDmMessage(msg, dmId = null, visibleMessages = []) {
     const currentUserId = getCurrentUser()?.id;
     const decrypted = msg.e2e ? await dmE2EDecryptMessage(dmId, msg, currentUserId) : null;
@@ -267,7 +323,7 @@ export async function renderDmMessage(msg, dmId = null, visibleMessages = []) {
                         ${msg.type === 'user' && !msg.deleted && !msg.deleted_at ? `<button class="edit-dm-msg-btn">${t('post.edit')}</button>` : ''}
                         <button class="delete-dm-msg-btn delete-btn">${t('post.delete')}</button>
                     </div>
-                    <div class="dm-message">${replyHtml}<div class="dm-message-content">${formattedContent}</div>${attachmentsHTML}</div>
+                    ${renderDmBubble(formattedContent, { before: replyHtml, after: attachmentsHTML })}
                 </div>
                 <div class="dm-message-meta">
                     ${readStatusHtml}
@@ -278,9 +334,7 @@ export async function renderDmMessage(msg, dmId = null, visibleMessages = []) {
     } else {
         const user = getAllUsersCache().get(msg.userid) || {};
         return `<div class="dm-message-container received" data-message-id="${escapeHTML(msg.id)}" data-message-userid="${escapeHTML(String(msg.userid ?? ''))}" data-message-created-at="${escapeHTML(String(msg.created_at || ''))}" data-reply-preview-safe="${msg.type === 'user' && !msg.e2e && !msg.deleted && !msg.deleted_at ? 'true' : 'false'}">
-            <a href="#profile/${user.id}" class="dm-user-link" tabindex="-1" aria-hidden="true">
-                <img ${rankAvatarAttributes(user)} ${userAvatarAttributes(user)} class="dm-message-icon" alt="">
-            </a>
+            ${renderDmSenderAvatar(user, msg.userid)}
             <div class="dm-message-wrapper">
                 <div class="dm-message-meta">
                     <a href="#profile/${user.id}" class="dm-user-link dm-user-name">${getEmoji(escapeHTML(user.name || t('dm.unknown_name')))}</a>
@@ -292,7 +346,7 @@ export async function renderDmMessage(msg, dmId = null, visibleMessages = []) {
                     </div>
                 </div>
                 <div class="dm-message-bubble-row">
-                    <div class="dm-message">${replyHtml}<div class="dm-message-content">${formattedContent}</div>${attachmentsHTML}</div>
+                    ${renderDmBubble(formattedContent, { before: replyHtml, after: attachmentsHTML })}
                 </div>
             </div>
         </div>`;

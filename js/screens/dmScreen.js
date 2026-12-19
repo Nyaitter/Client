@@ -23,6 +23,7 @@ import {
 import { getScreenDataCache, setScreenDataCache } from '../modules/auxiliaryCaches.js';
 import {
     renderDmMessage,
+    createDmTypingRenderer,
     initializeDmMessageClamps,
     initializeDmMessageGrouping,
     initializeDmMessageTranslations,
@@ -43,7 +44,7 @@ import { prepareDmText } from '../modules/dmText.js';
 import { filterBlockedPosts } from '../modules/posts.js';
 import { deleteFilesViaEdgeFunction } from '../modules/uploads.js';
 import { getEmoji } from '../modules/format.js';
-import { attachMarkdownContentEditor, getMarkdownEditorValue, setMarkdownEditorValue, setupMarkdownEditorPreviewButton } from '../modules/editor.js';
+import { attachMarkdownContentEditor, getMarkdownEditorSelectionSnapshot, getMarkdownEditorValue, setMarkdownEditorValue, setupMarkdownEditorPreviewButton } from '../modules/editor.js';
 import { updateNavAndSidebars } from '../modules/sidebar.js';
 import { describeDmRoom, isDmPending } from '../modules/dmRooms.js';
 import { dmUnreadRevision, recordDmOpen } from '../modules/dmUnread.js';
@@ -51,7 +52,7 @@ import { renderListHeader, showDmList } from './dmList.js';
 import { showMobileDmDock } from '../modules/dmDock.js';
 import { observeKeyboardInset } from '../modules/dockKeyboard.js';
 import { getDmKeyState, ensureConversationKey, dmE2EEncryptContent, dmE2EDecryptMessage, prepareDmTypingEncryption } from '../modules/dmCrypto.js';
-import { createDmTypingSender, normalizeDmRealtimeSend, subscribeDmTyping } from '../modules/dmTyping.js';
+import { bindDmTypingInput, createDmTypingSender, normalizeDmRealtimeSend, subscribeDmTyping } from '../modules/dmTyping.js';
 import { renderDmKeyCode } from '../modules/dmKeyCode.js';
 import { createDmPager } from '../modules/dmPaging.js';
 import {
@@ -399,8 +400,7 @@ export async function showDmConversation(dmId, { unreadBefore = null, refreshAtt
         } else {
             container.innerHTML = `
                 ${dmCallBarHtml}
-                <div class="dm-conversation-view">${messagesHTML}</div>
-                <div class="dm-typing-preview" data-debug-private hidden></div>
+                <div class="dm-conversation-view"><div class="dm-typing-preview" data-debug-private hidden></div>${messagesHTML}</div>
                 <div class="dm-message-form">
                     <div class="dm-form-content">
                         <div class="dm-reply-mode" hidden title="${t('dm.reply_jump')}">
@@ -465,17 +465,12 @@ export async function showDmConversation(dmId, { unreadBefore = null, refreshAtt
                         return request.request('POST', `/dm/${encodeURIComponent(String(dmId))}/typing`, { body });
                     },
                 });
-                let composing = false;
-                const onInput = event => {
-                    if (!composing && !event.isComposing) typingSender.input(getMarkdownEditorValue(messageInput));
-                };
-                messageInput.addEventListener('compositionstart', () => { composing = true; typingSender.stop(); }, { signal });
-                messageInput.addEventListener('compositionend', () => {
-                    composing = false;
-                    typingSender.input(getMarkdownEditorValue(messageInput));
-                }, { signal });
-                messageInput.addEventListener('input', onInput, { signal });
-                messageInput.addEventListener('blur', typingSender.stop, { signal });
+                bindDmTypingInput(messageInput, {
+                    sender: typingSender,
+                    read: getMarkdownEditorValue,
+                    selection: getMarkdownEditorSelectionSnapshot,
+                    signal,
+                });
                 document.addEventListener('visibilitychange', () => { if (document.hidden) typingSender.stop(); }, { signal });
                 document.addEventListener('current-user-change', () => {
                     if (normalizeDmRealtimeSend(getCurrentUser()?.settings?.dm_realtime_send) === 'none') typingSender.stop();
@@ -485,33 +480,14 @@ export async function showDmConversation(dmId, { unreadBefore = null, refreshAtt
                     if (!canSend()) typingSender.stop();
                 }, { signal });
                 signal.addEventListener('abort', typingSender.stop, { once: true });
+                const renderTyping = createDmTypingRenderer(typingPreview);
                 subscribeDmTyping(dmId, {
                     signal,
                     allowPlainPreview: dm.typing_preview === 'plaintext',
                     decrypt: (e2e) => dmE2EDecryptMessage(dmId, { e2e }, actor),
                     render(rows) {
                         if (!isCurrent() || !typingPreview?.isConnected) return;
-                        typingPreview.hidden = rows.length === 0;
-                        typingPreview.replaceChildren(...rows.slice(0, 5).map(({ userId, text }) => {
-                            const row = document.createElement('div');
-                            row.className = 'dm-typing-preview-row';
-                            const meta = document.createElement('span');
-                            meta.className = 'dm-typing-preview-meta';
-                            meta.textContent = t('dm.typing_status', {
-                                name: getCachedUser(userId)?.name || t('dm.unknown_name'),
-                            });
-                            const bubble = document.createElement('div');
-                            bubble.className = 'dm-message dm-typing-bubble';
-                            const content = document.createElement('span');
-                            content.textContent = text;
-                            const dots = document.createElement('span');
-                            dots.className = 'dm-typing-dots';
-                            dots.setAttribute('aria-hidden', 'true');
-                            for (let i = 0; i < 3; i++) dots.append(document.createElement('i'));
-                            bubble.append(content, dots);
-                            row.append(meta, bubble);
-                            return row;
-                        }));
+                        renderTyping(rows);
                     },
                 });
             }
@@ -631,7 +607,7 @@ export async function showDmConversation(dmId, { unreadBefore = null, refreshAtt
             };
 
             messageInput?.addEventListener('keydown', (e) => {
-                if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                if (!e.isComposing && e.keyCode !== 229 && (e.ctrlKey || e.metaKey) && e.key === 'Enter') {
                     e.preventDefault();
                     void sendMessageAction();
                 }

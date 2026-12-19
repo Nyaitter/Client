@@ -1,5 +1,7 @@
 export const DM_TYPING_REFRESH_MS = 1400;
-export const DM_TYPING_IDLE_MS = 2800;
+export const DM_TYPING_IDLE_MS = 5000;
+const DM_TYPING_RENEW_MS = 3000;
+const DM_TYPING_LEASE_MS = 4000;
 const KEEP_SEQUENCE_MS = 12000;
 const MAX_STREAMS = 64;
 const activeRoomListeners = new Map();
@@ -18,6 +20,7 @@ export function createDmTypingSender({ streamId, mode, canSend, encodePreview, p
         clear: (id) => globalThis.clearTimeout(id),
     } }) {
     let seq = 0, dirty = '', timer = null, idle = null, generation = 0;
+    let wanted = false, revision = 0;
     let last = -Infinity, active = false, running = false;
 
     const clear = (value) => { if (value !== null) clock.clear(value); };
@@ -26,6 +29,7 @@ export function createDmTypingSender({ streamId, mode, canSend, encodePreview, p
         clear(timer); clear(idle);
         timer = idle = null;
         dirty = '';
+        wanted = false;
         generation++;
         if (active) {
             active = false;
@@ -34,17 +38,18 @@ export function createDmTypingSender({ streamId, mode, canSend, encodePreview, p
     };
     const tick = async () => {
         timer = null;
-        if (running || !dirty) return;
+        if (running || !wanted) return;
         if (!canSend() || mode() === 'none') { stop(); return; }
         const text = dirty;
         const current = generation;
+        const update = revision;
         const selectedMode = mode();
         const chars = Array.from(text).slice(0, 240).join('');
         running = true;
         last = clock.now();
         try {
             let preview;
-            if (selectedMode === 'content') {
+            if (selectedMode === 'content' && text.trim()) {
                 try { preview = await encodePreview(chars); } catch (_) { /* dots only */ }
             }
             if (current !== generation || !canSend() || mode() === 'none') return;
@@ -55,23 +60,56 @@ export function createDmTypingSender({ streamId, mode, canSend, encodePreview, p
             });
         } finally {
             running = false;
-            if (dirty && (dirty !== text || current !== generation)) schedule();
+            if (wanted) schedule(update !== revision || current !== generation
+                ? DM_TYPING_REFRESH_MS : DM_TYPING_RENEW_MS);
         }
     };
-    const schedule = () => {
-        if (timer !== null || running) return;
-        timer = clock.set(() => void tick(), Math.max(0, last + DM_TYPING_REFRESH_MS - clock.now()));
+    const schedule = (interval = DM_TYPING_REFRESH_MS) => {
+        if (running) return;
+        clear(timer);
+        timer = clock.set(() => void tick(), Math.max(0, last + interval - clock.now()));
     };
     return {
-        input(text) {
-            if (!text?.trim() || !canSend() || mode() === 'none') { stop(); return; }
-            dirty = text;
+        input(text, { composing = false } = {}) {
+            if ((!composing && !text?.trim()) || !canSend() || mode() === 'none') { stop(); return; }
+            dirty = String(text ?? '');
+            wanted = true;
+            revision++;
             clear(idle);
             idle = clock.set(stop, DM_TYPING_IDLE_MS);
             schedule();
         },
         stop,
     };
+}
+
+// compositionupdate comes before the native input event in some browsers.
+export function bindDmTypingInput(editor, { sender, read, selection, signal }) {
+    let composition = null;
+    editor.addEventListener('compositionstart', () => {
+        const { start, end } = selection(editor);
+        composition = { source: read(editor), start, end, data: null };
+        sender.input(composition.source, { composing: true });
+    }, { capture: true, signal });
+    editor.addEventListener('compositionupdate', event => {
+        if (!composition || typeof event.data !== 'string') return;
+        const { source, start, end } = composition;
+        composition.data = event.data;
+        sender.input(source.slice(0, start) + event.data + source.slice(end), { composing: true });
+    }, { signal });
+    editor.addEventListener('input', event => {
+        // With no compositionupdate, use the editor's current value instead.
+        if (composition?.data != null) return;
+        sender.input(read(editor), { composing: Boolean(composition || event.isComposing) });
+    }, { signal });
+    editor.addEventListener('compositionend', () => {
+        composition = null;
+        sender.input(read(editor));
+    }, { signal });
+    editor.addEventListener('blur', () => {
+        composition = null;
+        sender.stop();
+    }, { signal });
 }
 
 export function dispatchDmTyping(event) {
@@ -82,7 +120,7 @@ export function clearDmTypingSender(dmId, userId) {
     activeRoomListeners.get(String(dmId))?.clear(userId);
 }
 
-export function subscribeDmTyping(dmId, { render, decrypt, signal, allowPlainPreview = false, now = Date.now }) {
+export function subscribeDmTyping(dmId, { render, decrypt, signal, allowPlainPreview = false, now = () => globalThis.performance.now() }) {
     const room = String(dmId);
     activeRoomListeners.get(room)?.dispose();
     const streams = new Map();
@@ -117,17 +155,21 @@ export function subscribeDmTyping(dmId, { render, decrypt, signal, allowPlainPre
                 || event.stream_id.length > 36 || !Number.isSafeInteger(event.seq)
                 || typeof event.active !== 'boolean' || !Number.isFinite(event.expires_at)) return;
             const time = now();
-            if (event.active && event.expires_at <= time) return;
             const key = JSON.stringify([event.user_id, event.stream_id]);
             if ((streams.get(key)?.seq ?? 0) >= event.seq) return;
             if (streams.size >= MAX_STREAMS && !streams.has(key)) streams.delete(streams.keys().next().value);
+            const previous = streams.get(key);
             const state = { userId: event.user_id, seq: event.seq, active: event.active,
-                at: time, expires: Math.min(event.expires_at, time + 4000), forget: time + KEEP_SEQUENCE_MS,
-                text: allowPlainPreview && event.active && typeof event.preview === 'string' ? event.preview.slice(0, 480) : '' };
+                // This stream is live-only. A server wall-clock timestamp cannot measure
+                // a four-second timeout on a phone with a different clock.
+                at: time, expires: time + DM_TYPING_LEASE_MS, forget: time + KEEP_SEQUENCE_MS,
+                text: !event.active ? ''
+                    : event.e2e && previous?.active && previous.expires > time ? previous.text
+                    : allowPlainPreview && typeof event.preview === 'string' ? event.preview.slice(0, 480) : '' };
             streams.set(key, state);
             update();
             if (event.active && event.e2e) {
-                void Promise.resolve().then(() => decrypt(event.e2e)).then((text) => {
+                void Promise.resolve().then(() => decrypt(event.e2e)).catch(() => '').then((text) => {
                     if (stopped || streams.get(key) !== state || !state.active || state.expires <= now()) return;
                     state.text = typeof text === 'string' ? text.slice(0, 480) : '';
                     update();

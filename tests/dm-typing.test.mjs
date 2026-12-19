@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 const source = await readFile(new URL('../js/modules/dmTyping.js', import.meta.url), 'utf8');
-const { createDmTypingSender, normalizeDmRealtimeSend, subscribeDmTyping, dispatchDmTyping, clearDmTypingSender } =
+const { bindDmTypingInput, createDmTypingSender, normalizeDmRealtimeSend, subscribeDmTyping, dispatchDmTyping, clearDmTypingSender } =
     await import('data:text/javascript;base64,' + Buffer.from(source).toString('base64'));
 
 function fixture() {
@@ -38,8 +38,12 @@ test('defaults to content, coalesces typing, enforces idle stop and never sends 
     await f.tick(1);
     assert.deepEqual(f.sent.map(e => e.e2e?.ciphertextFixture), [3, 14]);
     assert.equal(f.sent.some(e => 'preview' in e), false);
-    await f.tick(1400);
-    assert.deepEqual(f.sent.map(e => e.active), [true, true, false]);
+    await f.tick(2999);
+    assert.deepEqual(f.sent.map(e => e.active), [true, true]);
+    await f.tick(1);
+    assert.deepEqual(f.sent.map(e => e.e2e?.ciphertextFixture), [3, 14, 14]);
+    await f.tick(600);
+    assert.deepEqual(f.sent.map(e => e.active), [true, true, true, false]);
 });
 
 test('typing mode sends dots only, none/protected/offline does not start', async () => {
@@ -112,10 +116,86 @@ test('default clock calls browser-native timers with the global receiver on inpu
         sender.input('テ');
         sender.input('テスト');
         sender.stop();
-        assert.equal(scheduled.length, 3);
-        assert.deepEqual(cleared, [1, 2, 3]);
+        assert.equal(scheduled.length, 4);
+        assert.deepEqual(cleared, [1, 2, 4, 3]);
     } finally {
         globalThis.setTimeout = originalSet;
         globalThis.clearTimeout = originalClear;
     }
+});
+
+test('Japanese composition publishes candidates before commit, preserves the rest of the draft, and stops on blur', async () => {
+    const editor = new EventTarget();
+    const seen = [];
+    const controller = new AbortController();
+    let source = '前old後';
+    bindDmTypingInput(editor, {
+        sender: { input: (text, options) => seen.push([text, Boolean(options?.composing)]), stop: () => seen.push('stop') },
+        read: () => source,
+        selection: () => ({ start: 1, end: 4 }),
+        signal: controller.signal,
+    });
+    const dispatch = (type, data) => editor.dispatchEvent(Object.assign(new Event(type), { data }));
+    dispatch('compositionstart');
+    dispatch('compositionupdate', 'にほん');
+    dispatch('input'); // Native value may still be stale or contain a different rendering.
+    dispatch('compositionupdate', '日本');
+    source = '前日本後';
+    dispatch('compositionend');
+    dispatch('blur');
+    controller.abort();
+    dispatch('input');
+    assert.deepEqual(seen, [
+        ['前old後', true], ['前にほん後', true], ['前日本後', true], ['前日本後', false], 'stop',
+    ]);
+});
+
+test('IME can show dots with no confirmed text and sends nothing in none mode', async () => {
+    const f = fixture();
+    f.sender.input('', { composing: true });
+    await f.tick(0);
+    assert.deepEqual(f.sent, [{ stream_id: 'fixture', seq: 1, active: true }]);
+    f.sender.input('かな', { composing: true });
+    await f.tick(1400);
+    assert.deepEqual(f.sent.at(-1).e2e, { ciphertextFixture: 2 });
+    f.setMode('none');
+    f.sender.input('漢字', { composing: true });
+    await f.tick(2000);
+    assert.deepEqual(f.sent.map(e => e.active), [true, true, false]);
+});
+
+test('encrypted refresh keeps the same preview until decrypt completes, dots-only clears it immediately', async t => {
+    const seen = [];
+    const pending = [];
+    t.after(subscribeDmTyping('encrypted-refresh', {
+        render: rows => seen.push(rows),
+        decrypt: () => new Promise(resolve => pending.push(resolve)),
+    }));
+    const base = { dm_id: 'encrypted-refresh', active: true, user_id: 7, stream_id: 'test', expires_at: Date.now() + 4000 };
+    const settle = async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); };
+    dispatchDmTyping({ ...base, seq: 1, e2e: {} });
+    await settle();
+    pending.shift()('かな');
+    await settle();
+    dispatchDmTyping({ ...base, seq: 2, e2e: {} });
+    assert.deepEqual(seen.at(-1), [{ userId: 7, text: 'かな' }]);
+    await settle();
+    pending.shift()('漢字');
+    await settle();
+    assert.deepEqual(seen.at(-1), [{ userId: 7, text: '漢字' }]);
+    dispatchDmTyping({ ...base, seq: 3 });
+    assert.deepEqual(seen.at(-1), [{ userId: 7, text: '' }]);
+});
+
+test('incoming typing lifetime is not cut short by a fast receiver clock', t => {
+    let show;
+    const receiverNow = Date.now() + 15000;
+    t.after(subscribeDmTyping('clock-skew', {
+        allowPlainPreview: true, now: () => receiverNow, render: rows => { show = rows; },
+    }));
+    dispatchDmTyping({
+        dm_id: 'clock-skew', active: true, user_id: 3, seq: 1, stream_id: 'test',
+        expires_at: Date.now() + 4000, preview: '現時点の入力',
+    });
+    assert.deepEqual(show, [{ userId: 3, text: '現時点の入力' }]);
 });
