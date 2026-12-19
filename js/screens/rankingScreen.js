@@ -18,7 +18,7 @@ const dash = '—';
 function renderTabs(items, selected, group) {
     return Object.entries(items).map(([key, label]) => {
         const active = key === selected;
-        return `<button type="button" id="ranking-${group}-${key}" class="nui-tab${active ? ' active is-active' : ''}" role="tab" data-tab="${key}" aria-controls="ranking-results" aria-selected="${active}" tabindex="${active ? 0 : -1}">${text(label)}${key === 'aneus' ? ' (ANEUs)' : ''}</button>`;
+        return `<button type="button" id="ranking-${group}-${key}" class="nui-tab${active ? ' active is-active' : ''}" role="tab" data-tab="${key}" aria-controls="ranking-results" aria-selected="${active}" tabindex="${active ? 0 : -1}">${text(label)}</button>`;
     }).join('');
 }
 
