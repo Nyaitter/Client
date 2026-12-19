@@ -3,7 +3,7 @@ import { DOM } from '../dom.js';
 import { ICONS } from '../icons.js';
 import { getCurrentUser } from '../state.js';
 import { getAuxiliaryPostPageCache } from '../modules/auxiliaryCaches.js';
-import { loadPostsWithPagination } from '../modules/pagination.js';
+import { loadOwnReactionPosts } from '../modules/pagination.js';
 import { showLoading, escapeHTML } from '../utils/helpers.js';
 
 import { getActiveScreenContext, showScreenCompat } from '../screenManager.js';
@@ -40,7 +40,8 @@ async function showReactionList(type, content, field, showScreenFn) {
     const ids = user[field] || [];
     const saved = window.history.state?.__nyaitterReactionListSearch;
     const matchesSavedScope = saved?.type === type && saved?.userId === user.id;
-    await loadScopedList(content, loadPostsWithPagination, type, {
+    await loadScopedList(content, loadOwnReactionPosts, type, {
+        isCurrent: () => getCurrentUser()?.id === user.id,
         signal: context?.signal,
         ids,
         pageCache: getAuxiliaryPostPageCache(`${user.id}:${type}:${ids.join(',')}`),

@@ -23,6 +23,7 @@ import { createViewportObserver } from '../utils/viewport.js';
 import { getPostsPerPage } from './theme.js';
 import { ICONS } from '../icons.js';
 import { matchScopedPost, waitForScopedPage } from './scopedListSearch.js';
+import { postSearchParams } from '../utils/postSearchOptions.js';
 
 export function isPrivateSectionError(error) {
     return error?.status === 403 && error?.data?.visibility === 'private';
@@ -312,6 +313,24 @@ function insertRenderedPosts(trigger, posts, state) {
     finalizePostSizes(posts.filter(Boolean));
 }
 
+export function loadOwnReactionPosts(container, type, options = {}) {
+    const { scopedQuery, ...listOptions } = options;
+    if (!scopedQuery) return loadPostsWithPagination(container, type, listOptions);
+
+    // 検索結果と未絞り込み一覧はキャッシュを共有しない。
+    return loadPostsWithPagination(container, 'search', {
+        query: scopedQuery,
+        postSearch: postSearchParams({
+            liked: type === 'likes',
+            bookmarked: type === 'stars',
+            order: 'latest',
+        }),
+        signal: listOptions.signal,
+        isCurrent: listOptions.isCurrent,
+        noPagePrefetch: true,
+    });
+}
+
 export async function loadPostsWithPagination(container, type, options = {}) {
     options = bindPaginationOptionsToRoute(options);
     if (!container.isConnected || !options.isCurrent()) return;
@@ -333,7 +352,7 @@ export async function loadPostsWithPagination(container, type, options = {}) {
     let nextCursor = null;
 
     const triggerPreloadNext = (nextPage, cursor) => {
-        if (!pagination.hasMore || options.scopedQuery) return;
+        if (!pagination.hasMore || options.scopedQuery || options.noPagePrefetch) return;
         if (postPageCache.pages.has(nextPage) || preloadPromises.has(nextPage)) return;
 
         const promise = fetchOptimizedPostPage(type, options, nextPage, cursor)
