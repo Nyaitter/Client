@@ -82,26 +82,3 @@ export function renderModalsShellHTML() {
 
     `;
 }
-
-export function renderFreezeAppealShellHTML() {
-    return `
-        <div id="freeze-appeal-modal" class="modal-overlay nui-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="freeze-appeal-title">
-            <section class="modal-content freeze-appeal-modal-content nui-modal" style="width: min(100% - 2rem, 34rem); padding: 0;">
-                <button type="button" class="modal-close-btn" data-action="close-freeze-appeal" aria-label="${t('common.close')}">×</button>
-                <p class="freeze-panel-eyebrow">REVIEW REQUEST</p>
-                <h2 id="freeze-appeal-title">${t('appshell.appeal_title')}</h2>
-                <p>${t('appshell.appeal_lead')}</p>
-                <form id="freeze-appeal-form">
-                    <label for="freeze-appeal-description">${t('report.description_label')} <span aria-hidden="true">*</span></label>
-                    <textarea id="freeze-appeal-description" class="nui-input" maxlength="2000" rows="7" required placeholder="${t('appshell.appeal_placeholder')}"></textarea>
-                    <p id="freeze-appeal-error" class="login-modal-message login-modal-error hidden" role="alert"></p>
-                    <div class="freeze-appeal-modal-actions">
-                        <button type="button" class="cancel-button" data-action="close-freeze-appeal">${t('common.cancel')}</button>
-                        <button type="submit" class="freeze-appeal-button nui-button">${t('appshell.appeal_submit')}</button>
-                    </div>
-                </form>
-            </section>
-        </div>
-
-    `;
-}

@@ -167,8 +167,6 @@ export function renderAppShellHTML() {
 
         <template data-shell-slot="modals"></template>
 
-        <template data-shell-slot="freeze-appeal"></template>
-
         <div id="edit-dm-message-modal" class="modal-overlay nui-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="edit-dm-modal-title">
             <div class="modal-content dm-modal-content nui-modal" style="width: min(416px, calc(100% - 2rem)); padding: 1.5rem;">
                 <button type="button" class="modal-close-btn" aria-label="${t('common.close')}">×</button>
@@ -178,25 +176,8 @@ export function renderAppShellHTML() {
     `;
 }
 
-// 凍結画面・接続エラー・アプリエラーの面は、本当に出る時だけ DOM に置く。
+// 接続エラー・アプリエラーの面は、本当に出る時だけ DOM に置く。
 // 起動時に置いておくと、読み込みの途中で一瞬見えることがある。
-const FREEZE_OVERLAY_HTML = () => `
-    <div id="freeze-overlay" class="modal-overlay freeze-overlay">
-        <section class="freeze-panel" aria-labelledby="freeze-title">
-            <div class="freeze-panel-mark" aria-hidden="true">!</div>
-            <p class="freeze-panel-eyebrow">ACCOUNT RESTRICTED</p>
-            <h2 id="freeze-title">${t('appshell.frozen_title')}</h2>
-            <p class="freeze-panel-lead">${t('appshell.frozen_lead')}</p>
-            <div class="freeze-reason-card">
-                <span>${t('appshell.freeze_reason')}</span>
-                <p id="freeze-reason"></p>
-            </div>
-            <p id="freeze-appeal-status" class="freeze-appeal-status hidden" role="status"></p>
-            <button id="open-freeze-appeal-btn" type="button" class="freeze-appeal-button nui-button">${t('appshell.appeal_button')}</button>
-            <p class="freeze-panel-help">${t('appshell.frozen_help')}</p>
-        </section>
-    </div>`;
-
 const CONNECTION_ERROR_OVERLAY_HTML = () => `
     <div id="connection-error-overlay" class="modal-overlay nui-modal-backdrop" style="z-index: 2000">
         <div class="nui-card" style="background: var(--nui-bg); color: var(--nui-text); padding: 2rem; border-radius: var(--nui-radius); text-align: center;">
@@ -232,14 +213,6 @@ function ensureBodyOverlay(id, html) {
     const element = holder.firstElementChild;
     if (element) document.body.appendChild(element);
     return element;
-}
-
-export function ensureFreezeOverlay() {
-    return ensureBodyOverlay('freeze-overlay', FREEZE_OVERLAY_HTML);
-}
-
-export function hideFreezeOverlay() {
-    document.getElementById('freeze-overlay')?.remove();
 }
 
 export function showConnectionErrorOverlay() {
@@ -294,7 +267,6 @@ export function ensureModalsShell() {
             mountAppShell();
             const module = await import('./appShellModals.js');
             insertShellHTML('modals', module.renderModalsShellHTML());
-            insertShellHTML('freeze-appeal', module.renderFreezeAppealShellHTML());
         })().catch((error) => {
             modalsShellPromise = null;
             throw error;
