@@ -143,7 +143,6 @@ export async function showNotificationsScreen(showScreenFn = null) {
         let waitingForRetry = false;
         let resumePending = false;
         let firstPageLoaded = false;
-        let preloadedPage = null;
         const renderedIds = new Set();
         const trigger = document.createElement('div');
         trigger.className = 'load-more-trigger';
@@ -181,12 +180,7 @@ export async function showNotificationsScreen(showScreenFn = null) {
             trigger.setAttribute('aria-busy', 'true');
             renderLoading(trigger);
             try {
-                const preload = preloadedPage;
-                preloadedPage = null;
-                const preloaded = await preload;
-                if (!isCurrent()) return;
-                // 画面外での先読みは、失敗しても表示時に同じページを取り直す。
-                const payload = preloaded || await fetchPage(offset);
+                const payload = await fetchPage(offset);
                 if (!isCurrent()) return;
                 const notifications = payload.notifications.map(normalizeStructuredNotification).filter(Boolean);
                 const currentNotifications = offset === 0 || !Array.isArray(user.notice) ? [] : user.notice;
@@ -220,7 +214,6 @@ export async function showNotificationsScreen(showScreenFn = null) {
                     observer?.disconnect();
                 } else {
                     trigger.textContent = '';
-                    preloadedPage = fetchPage(offset).catch(() => null);
                     requestAnimationFrame(() => {
                         if (!isCurrent() || waitingForRetry) return;
                         const rect = trigger.getBoundingClientRect();
