@@ -1733,6 +1733,7 @@
   "activity.invalid_post_id": "Invalid post ID.",
   "activity.title": "Post activity",
   "activity.average_engagement": "Average engaged users",
+  "activity.average_engagement_rate": "Average engagement rate",
   "activity.reach": "Reach",
   "activity.reaction_users": "Reacted users",
   "activity.detail_view_users": "Detail viewers",

@@ -1,4 +1,5 @@
 import { getLanguage, t } from '../modules/i18n.js';
+import { formatEngagementRate } from '../utils/engagementRate.js';
 
 const DAY = 86400000;
 const JST_OFFSET = 9 * 3600000;
@@ -52,7 +53,7 @@ function svg(tag, attributes) {
     return node;
 }
 
-function chart(days, series, number, date) {
+function chart(days, series, format, date) {
     const row = html('div', 'ranking-history-chart');
     row.dataset.series = series.key;
     row.append(html('div', 'ranking-history-chart-label', t(series.label)));
@@ -67,8 +68,8 @@ function chart(days, series, number, date) {
     const axes = html('div', 'ranking-history-axis');
     const top = series.key === 'rank' ? low : high;
     const bottom = series.key === 'rank' ? high : low;
-    axes.append(html('span', null, number.format(top)));
-    if (top !== bottom) axes.append(html('span', null, number.format(bottom)));
+    axes.append(html('span', null, format(series.key, top)));
+    if (top !== bottom) axes.append(html('span', null, format(series.key, bottom)));
 
     const plot = svg('svg', { 'aria-hidden': 'true' });
     const xPercent = x => `${100 * x / 280}%`;
@@ -103,7 +104,7 @@ function chart(days, series, number, date) {
     return row;
 }
 
-function dailyValues(days, number, date) {
+function dailyValues(days, format, date) {
     const details = html('details', 'ranking-history-values');
     details.append(html('summary', null, t('ranking.history_values')));
     const table = html('table');
@@ -119,7 +120,7 @@ function dailyValues(days, number, date) {
         const th = html('th', null, date.format(day.date));
         th.scope = 'row';
         row.append(th);
-        for (const { key } of SERIES) row.insertCell().textContent = formatRankingScore(number, day[key]);
+        for (const { key } of SERIES) row.insertCell().textContent = format(key, day[key]);
     }
     details.append(table);
     return details;
@@ -137,10 +138,12 @@ function render(panel, data) {
     }
     const language = getLanguage();
     const number = new Intl.NumberFormat(language, { maximumSignificantDigits: 21 });
+    const format = (key, value) => key === 'score' && data.metric === 'aneus_rate'
+        ? formatEngagementRate(value, language) : formatRankingScore(number, value);
     const date = new Intl.DateTimeFormat(language, {
         timeZone: 'Asia/Tokyo', month: 'numeric', day: 'numeric',
     });
-    panel.replaceChildren(title, ...SERIES.map(series => chart(days, series, number, date)), dailyValues(days, number, date));
+    panel.replaceChildren(title, ...SERIES.map(series => chart(days, series, format, date)), dailyValues(days, format, date));
 }
 
 export function bindRankingHistory(trigger, panel, data, signal) {

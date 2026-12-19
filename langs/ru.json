@@ -800,6 +800,7 @@
   "activity.invalid_post_id": "Недействительный ID поста.",
   "activity.title": "Активность поста",
   "activity.average_engagement": "Average engaged users",
+  "activity.average_engagement_rate": "Средний уровень вовлечённости",
   "activity.reach": "Reach",
   "activity.reaction_users": "Reacted users",
   "activity.detail_view_users": "Detail viewers",

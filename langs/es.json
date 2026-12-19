@@ -800,6 +800,7 @@
   "activity.invalid_post_id": "ID de publicación no válido.",
   "activity.title": "Actividad de la publicación",
   "activity.average_engagement": "Average engaged users",
+  "activity.average_engagement_rate": "Tasa media de interacción",
   "activity.reach": "Reach",
   "activity.reaction_users": "Reacted users",
   "activity.detail_view_users": "Detail viewers",

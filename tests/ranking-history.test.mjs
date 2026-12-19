@@ -42,3 +42,14 @@ test('fractional ANEUs remain distinct from an unavailable score in the rank car
     const asOf = '2026-12-20T00:00:00.000Z';
     assert.equal(getRankingHistoryDays({ asOf, history: [{ asOf, rank: 2, score: 1.67 }] }).at(-1).score, 1.67);
 });
+
+test('reach-based rate excludes reach from the engagement numerator and formats percentages', async () => {
+    const { engagementRatePercent, formatEngagementRate } = await import('../js/utils/engagementRate.js');
+    assert.equal(engagementRatePercent(10, 2, 4), 30);
+    assert.equal(engagementRatePercent(2, 1, 1), 50);
+    assert.equal(engagementRatePercent(10, 0, 0), 0);
+    assert.equal(engagementRatePercent(0, 2, 0), null);
+    assert.equal(engagementRatePercent(1, 3, 2), 250);
+    assert.equal(formatEngagementRate(12.34, 'ja'), '12.34%');
+    assert.equal(formatEngagementRate(null, 'ja'), '—');
+});

@@ -800,6 +800,7 @@
   "activity.invalid_post_id": "帖子 ID 无效。",
   "activity.title": "帖子活动",
   "activity.average_engagement": "Average engaged users",
+  "activity.average_engagement_rate": "平均用户互动率",
   "activity.reach": "Reach",
   "activity.reaction_users": "Reacted users",
   "activity.detail_view_users": "Detail viewers",

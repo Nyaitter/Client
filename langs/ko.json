@@ -800,6 +800,7 @@
   "activity.invalid_post_id": "잘못된 포스트 ID입니다.",
   "activity.title": "포스트 활동",
   "activity.average_engagement": "Average engaged users",
+  "activity.average_engagement_rate": "평균 참여율",
   "activity.reach": "Reach",
   "activity.reaction_users": "Reacted users",
   "activity.detail_view_users": "Detail viewers",

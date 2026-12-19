@@ -5,12 +5,13 @@ import { getCurrentUser } from '../state.js';
 import { getActiveScreenContext, showScreenCompat } from '../screenManager.js';
 import { escapeHTML, getUserDisplayId } from '../utils/helpers.js';
 import { userAvatarAttributes } from '../utils/userAvatar.js';
+import { formatEngagementRate } from '../utils/engagementRate.js';
 import { bindRankingHistory, formatRankingScore } from './rankingHistory.js';
 
 const scopes = { users: 'notifview.filter_users', posts: 'ranking.posts' };
 const metrics = {
-    users: { followers: 'profile.followers_label', posts: 'ranking.posts', likes: 'nav.likes', impressions: 'activity.impressions', aneus: 'activity.average_engagement' },
-    posts: { likes: 'nav.likes', replies: 'notifview.type_reply', impressions: 'activity.impressions', aneus: 'activity.average_engagement' },
+    users: { followers: 'profile.followers_label', posts: 'ranking.posts', likes: 'nav.likes', impressions: 'activity.impressions', aneus: 'activity.average_engagement', aneus_rate: 'activity.average_engagement_rate' },
+    posts: { likes: 'nav.likes', replies: 'notifview.type_reply', impressions: 'activity.impressions', aneus: 'activity.average_engagement', aneus_rate: 'activity.average_engagement_rate' },
 };
 const text = key => escapeHTML(t(key));
 const dash = '—';
@@ -68,7 +69,7 @@ export async function showRankingScreen(showScreenFn) {
     const locale = getLanguage();
     const number = new Intl.NumberFormat(locale === 'emoji' ? 'ja' : locale);
     const value = n => Number.isSafeInteger(n) && n >= 0 ? number.format(n) : dash;
-    const score = n => formatRankingScore(number, n);
+    const score = n => metric === 'aneus_rate' ? formatEngagementRate(n, locale) : formatRankingScore(number, n);
     let pending;
     const current = () => !context?.signal.aborted && location.hash === '#ranking' && getCurrentUser()?.id === userId && results.isConnected;
 

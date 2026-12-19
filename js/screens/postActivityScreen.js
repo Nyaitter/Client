@@ -1,6 +1,7 @@
-import { t } from '../modules/i18n.js';
+import { t, getLanguage } from '../modules/i18n.js';
 import { DOM } from '../dom.js';
 import { ICONS } from '../icons.js';
+import { engagementRatePercent, formatEngagementRate } from '../utils/engagementRate.js';
 
 import { escapeHTML, showLoading } from '../utils/helpers.js';
 import { showScreenCompat } from '../screenManager.js';
@@ -69,6 +70,13 @@ export function applyRealtimePostMetricsToActivity(event) {
         const count = Number(value);
         if (Number.isFinite(count)) breakdownValues[index].textContent = String(Math.max(0, Math.trunc(count)));
     });
+    if (breakdown.slice(0, 3).some(value => value !== undefined)) {
+        const rateValue = summaryDiv.querySelector('[data-engagement-rate]');
+        if (rateValue) {
+            const [reach, reaction, detail] = Array.from(breakdownValues, node => Number(node.textContent));
+            rateValue.textContent = formatEngagementRate(engagementRatePercent(reach, reaction, detail), getLanguage());
+        }
+    }
     const setTabCount = (key, count) => {
         if (count === undefined || count === null) return;
         const button = tabsDiv.querySelector(`[data-tab="${key}"]`);
@@ -199,6 +207,10 @@ export async function showPostActivityScreen(postId, initialTab = 'quotes', opti
                         <span class="post-activity-impressions-value">${value}</span>
                         <span class="post-activity-impressions-label">${escapeHTML(label)}</span>
                     </div>`).join('')}
+                <div class="post-activity-impressions-item">
+                    <span class="post-activity-impressions-value" data-engagement-rate>${escapeHTML(formatEngagementRate(engagementRatePercent(impressions.view, impressions.reaction, impressions.detail), getLanguage()))}</span>
+                    <span class="post-activity-impressions-label">${escapeHTML(t('activity.average_engagement_rate'))}</span>
+                </div>
             </div>`;
         setActiveActivityPost(normalizedPostId);
         activeActivitySummary = summaryDiv;

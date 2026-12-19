@@ -1733,6 +1733,7 @@
   "activity.invalid_post_id": "無効なポストIDです。",
   "activity.title": "ポストアクティビティ",
   "activity.average_engagement": "平均関与ユーザー数",
+  "activity.average_engagement_rate": "平均関与ユーザー率",
   "activity.reach": "リーチ",
   "activity.reaction_users": "反応ユーザー数",
   "activity.detail_view_users": "詳細閲覧ユーザー数",
