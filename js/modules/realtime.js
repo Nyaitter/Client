@@ -309,6 +309,13 @@ export function stopRealtimeConnection() {
     const socket = getRealtimeChannel();
     setRealtimeChannel(null);
     setRealtimeAuthKey(null);
+    if (socket) {
+        // 閉じる途中に届いた分を適用しないよう、受け口を先に外す。
+        socket.onmessage = null;
+        socket.onopen = null;
+        socket.onerror = null;
+        socket.onclose = null;
+    }
     if (
         socket &&
         (socket.readyState === WebSocket.OPEN ||
@@ -374,6 +381,8 @@ function enqueueNotificationEvent(run, runOnLoadFailure = false) {
 }
 
 function handleNotificationNewEvent(event, user, notifications) {
+    // 切替前に積まれた通知は、切替先の利用者には出さない。
+    if (Number(user?.id) !== Number(getCurrentUser()?.id)) return;
     const normalized = notifications.normalizeStructuredNotification(event.notification);
     let changed = false;
     let wasKnown = false;
@@ -446,6 +455,8 @@ function handleNotificationNewEvent(event, user, notifications) {
 }
 
 function handleNotificationUnreadCountEvent(event, user) {
+    // 切替前に積まれた未読数は、切替先の利用者には入れない。
+    if (Number(user?.id) !== Number(getCurrentUser()?.id)) return;
     const nextUnreadCount = Number(event.unread_count || 0);
     const changed = Number(user.notification_unread_count || 0) !== nextUnreadCount;
     user.notification_unread_count = nextUnreadCount;

@@ -218,6 +218,8 @@ async function listStorageFiles() {
         const payload = data?.data || data || {};
         const page = Array.isArray(payload.files) ? payload.files : [];
         files.push(...page);
+        // 索引ファイルが見つかった時点で止める。後ろのページは要らない。
+        if (page.some((file) => file?.name === INDEX_FILE_NAME)) break;
         if (page.length < 1000) break;
         offset += page.length;
     }
