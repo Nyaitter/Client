@@ -22,7 +22,6 @@ import { getSavedScrollTargetY, scrollWindowTo } from './scroll.js';
 import { createViewportObserver } from '../utils/viewport.js';
 import { getPostsPerPage } from './theme.js';
 import { ICONS } from '../icons.js';
-import { matchScopedPost, waitForScopedPage } from './scopedListSearch.js';
 import { postSearchParams } from '../utils/postSearchOptions.js';
 
 export function isPrivateSectionError(error) {
@@ -121,7 +120,31 @@ export async function fetchOptimizedPostPage(
         };
     } else if (type === 'likes' || type === 'stars') {
         const from = page * pageSize;
-        if (options.userId) {
+        if (options.userId != null) {
+            if (options.scopedQuery) {
+                const data = await globalThis.NyaitterClientInstance.request('GET', `/users/${encodeURIComponent(options.userId)}/${type}`, {
+                    query: {
+                        q: options.scopedQuery,
+                        limit: pageSize,
+                        ...(beforeCursor == null ? { offset: 0 } : { cursor: beforeCursor }),
+                    },
+                    signal: options.signal,
+                });
+                // 検索に対応していない応答を絞り込み済みとして表示しない。
+                if (!Array.isArray(data?.posts) || typeof data.has_more !== 'boolean' ||
+                    (data.has_more
+                        ? typeof data.next_cursor !== 'string' || !data.next_cursor || data.next_cursor === beforeCursor
+                        : data.next_cursor !== null)) {
+                    throw new Error('Invalid reaction search page');
+                }
+                return {
+                    posts: data.posts,
+                    hasMore: data.has_more,
+                    nextCursor: data.next_cursor,
+                    showPinPost: false,
+                    context: null,
+                };
+            }
             const data = type === 'likes'
                 ? await globalThis.NyaitterClientInstance.users.getLikes(options.userId, { limit: pageSize, offset: from }, { signal: options.signal })
                 : await globalThis.NyaitterClientInstance.users.getStars(options.userId, { limit: pageSize, offset: from }, { signal: options.signal });
@@ -341,7 +364,7 @@ export async function loadPostsWithPagination(container, type, options = {}) {
     if (getCurrentPagination() !== pagination || !container.isConnected || !options.isCurrent()) return;
     const { trigger, isActive, loadMore, showLoadError, disconnect } =
         createPaginationControls(container, pagination, loadPage);
-    const postPageCache = options.pageCache || { pages: new Map() };
+    const postPageCache = (!options.scopedQuery && options.pageCache) || { pages: new Map() };
     const preloadPromises = new Map();
     // 広告の読み込みはポスト取得と並行し、差し込む時点で待つ。
     const advertisingStatePromise = loadAdvertisingState();
@@ -381,9 +404,6 @@ export async function loadPostsWithPagination(container, type, options = {}) {
             }
             if (!optimizedPage && cachedOnly) return false;
             if (!optimizedPage) {
-                if (options.scopedQuery && pageNumber > 0) {
-                    if (!(await waitForScopedPage(options.signal)) || !isActive()) return false;
-                }
                 fetching = true;
                 optimizedPage = await fetchOptimizedPostPage(type, options, pageNumber, nextCursor);
                 fetching = false;
@@ -408,7 +428,6 @@ export async function loadPostsWithPagination(container, type, options = {}) {
                     cacheUser(user);
                 }
                 posts = filterBlockedPosts(posts);
-                if (options.scopedQuery) posts = posts.filter((post) => matchScopedPost(post, options.scopedQuery));
                 const renderedPostIds = container._renderedPostIds;
 
                 await ensureMentionedUsersCached(posts.map((p) => p.content));

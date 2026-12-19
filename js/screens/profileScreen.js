@@ -896,13 +896,15 @@ export async function loadProfileTabContent(user, subpage, options = {}) {
                     contentDiv.innerHTML = privateSectionNoticeHtml(`profile.${subpage}_private`);
                     break;
                 }
-                const isOwnReactionList = () => getCurrentUser()?.id != null && isCurrentUserProfile(user);
-                const own = isOwnReactionList();
+                const viewerId = getCurrentUser()?.id;
+                const own = viewerId != null && isCurrentUserProfile(user);
                 await loadScopedList(contentDiv, own ? loadOwnReactionPosts : loadPostsWithPagination, subpage, {
                     userId: user.id,
                     pageCache: getProfilePostPageCache(user.id, subpage),
-                    isCurrent: own ? isOwnReactionList : undefined,
+                    isCurrent: () => getCurrentUser()?.id === viewerId,
                     signal,
+                }, {
+                    prepareQuery: own ? undefined : value => value.normalize('NFKC').trim(),
                 });
                 break;
             }

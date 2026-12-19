@@ -23,10 +23,6 @@ export function matchScopedUser(user, query) {
     return matches([...userFields(user), user?.me || user?.bio], query);
 }
 
-export function matchScopedPost(post, query) {
-    return matches([post.content, ...userFields(post.author)], query);
-}
-
 export function waitForScopedPage(signal) {
     if (signal?.aborted) return Promise.resolve(false);
     return new Promise((resolve) => {
@@ -44,7 +40,7 @@ export function closeScopedListSearch(container) {
     activeSearches.get(container)?.();
 }
 
-export function loadScopedList(container, load, type, options = {}, { trigger, initialState, saveState } = {}) {
+export function loadScopedList(container, load, type, options = {}, { trigger, initialState, saveState, prepareQuery = normalize } = {}) {
     if (!container?.isConnected || options.signal?.aborted) return;
     closeScopedListSearch(container);
 
@@ -126,7 +122,7 @@ export function loadScopedList(container, load, type, options = {}, { trigger, i
     form.addEventListener('submit', (e) => {
         e.preventDefault();
         saveState?.({ open: true, query: input.value.trim() });
-        void run(normalize(input.value));
+        void run(prepareQuery(input.value));
     });
     const dismiss = () => {
         setOpen(false);
@@ -152,5 +148,5 @@ export function loadScopedList(container, load, type, options = {}, { trigger, i
     button.addEventListener('click', toggle);
     if (initialState?.open) input.value = initialState.query || '';
     setOpen(Boolean(initialState?.open));
-    return run(normalize(input.value));
+    return run(prepareQuery(input.value));
 }
