@@ -957,8 +957,11 @@ function addTrack(peer, track, stream) {
     if (!peer.pc.getSenders().some(sender => sender.track === track)) peer.pc.addTrack(track, stream);
 }
 
+// Camera and shared-screen tiles keep independent local viewing preferences.
+const personPanelId = (userId, screen = false) => screen ? `screen:${userId}` : String(userId);
+
 function findPersonCard(record, userId, screen = false) {
-    const expectedId = screen ? `screen:${userId}` : String(userId);
+    const expectedId = personPanelId(userId, screen);
     return [...(record.panel?.querySelectorAll('.call-person[data-transcript-user]') || [])]
         .find(card => card.dataset.transcriptUser === expectedId);
 }
@@ -967,8 +970,9 @@ function placeVideoInCard(record, remote, current) {
     const share = current.screenShares.get(String(remote.userId));
     const isScreen = remote.screenStream || share?.streamId === remote.streamId;
     if (share?.streamId === remote.streamId) remote.screenStream = true;
-    remote.tile.dataset.panelId = isScreen ? `screen:${remote.userId}` : String(remote.userId);
-    const cameraHidden = Boolean(current.preferences[String(remote.userId)]?.cameraHidden);
+    const panelId = personPanelId(remote.userId, isScreen);
+    remote.tile.dataset.panelId = panelId;
+    const cameraHidden = Boolean(current.preferences[panelId]?.cameraHidden);
     const cameraAllowed = !cameraHidden && (isScreen || current.roster.find(person => String(person.user_id) === String(remote.userId))?.camera === true);
     if (!cameraAllowed || remote.tile.dataset.video !== 'true') {
         const card = findPersonCard(record, remote.userId, isScreen);
@@ -1127,7 +1131,7 @@ function createPeer(record, userId) {
             // 際のビットレート／劣化方針を画面共有向けに最適化する。
             const hint = isScreen ? 'detail' : 'motion';
             for (const track of stream.getVideoTracks()) if (track.contentHint !== hint) track.contentHint = hint;
-            const cameraHidden = Boolean(current.preferences[String(userId)]?.cameraHidden);
+            const cameraHidden = Boolean(current.preferences[personPanelId(userId, isScreen)]?.cameraHidden);
             const peerCameraEnabled = !cameraHidden && (isScreen || current.roster.find(person => String(person.user_id) === String(userId))?.camera === true);
             const activeVideo = peerCameraEnabled && remote.receivedFrame && video.videoWidth > 0 && video.videoHeight > 0 && stream.getVideoTracks().some(track => track.readyState === 'live' && !track.muted);
             remote.tile.dataset.video = String(activeVideo);
