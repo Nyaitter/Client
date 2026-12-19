@@ -2499,3 +2499,44 @@ button.dm-reply-reference:focus-visible {
     gap: 0.75rem;
     margin-top: 2rem;
 }
+
+.dm-typing-preview {
+    padding: .25rem .75rem;
+    display: flex;
+    flex: none;
+    gap: .35rem;
+    flex-wrap: wrap;
+    max-height: min(22vh, 10rem);
+    overflow: auto;
+}
+
+.dm-typing-preview[hidden] { display: none; }
+.dm-typing-preview-meta { display: block; font-size: .75rem; color: var(--text-secondary-color, var(--text-color)); }
+.dm-typing-preview .dm-typing-bubble {
+    opacity: .7;
+    padding: .32rem .65rem;
+    background: var(--bg-color);
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+
+.dm-typing-dots { display: inline-flex; gap: .19rem; margin-inline-start: .28em; vertical-align: middle; }
+.dm-typing-dots i {
+    width: .28rem;
+    height: .28rem;
+    border-radius: 50%;
+    background: currentColor;
+    animation: dm-typing-bob 1.15s ease-in-out infinite;
+}
+.dm-typing-dots i:nth-child(2) { animation-delay: .13s; }
+.dm-typing-dots i:nth-child(3) { animation-delay: .26s; }
+
+@keyframes dm-typing-bob {
+    0%, 65%, 100% { transform: translateY(0); opacity: .65; }
+    32% { transform: translateY(-.22rem); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .dm-typing-dots i { animation: none; }
+}
+
+.dm-typing-sharing-label { font-size: .7rem; opacity: .75; }

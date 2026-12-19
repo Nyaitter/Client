@@ -74,6 +74,7 @@ import { t } from './i18n.js';
 
 import { trackRealtimeUsage } from './networkUsage.js';
 import { applyDmUnreadEvent } from './dmUnread.js';
+import { clearDmTypingSender, dispatchDmTyping } from './dmTyping.js';
 import {
     getCurrentUser,
     getRealtimeChannel,
@@ -534,7 +535,13 @@ export function handleRealtimeEvent(event) {
         return;
     }
 
+    if (event.type === 'dm_typing') {
+        if (Number(event.user_id) !== Number(user.id)) dispatchDmTyping(event);
+        return;
+    }
+
     if (event.type === 'dm_message') {
+        clearDmTypingSender(event.dm_id, event.message?.userid);
         if (Number(event.message?.userid) === Number(user.id)) return;
         invalidateDmCaches(event.dm_id);
         void updateDmListPreview(event.dm_id, event.message, user.id);

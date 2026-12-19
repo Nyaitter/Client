@@ -5,6 +5,7 @@ import { ICONS } from '../icons.js';
 import { rankAvatarAttributes } from '../modules/rankAvatarIntegration.js';
 import {
     getCurrentUser,
+    getRealtimeChannel,
     getAllUsersCache,
     setActiveDmId,
     setActiveDmMemberIds,
@@ -13,6 +14,7 @@ import {
 } from '../state.js';
 import {
     getDmCacheKey,
+    getCachedUser,
     deleteScreenDataCache,
     invalidateDmCaches,
     cacheUser,
@@ -48,7 +50,8 @@ import { dmUnreadRevision, recordDmOpen } from '../modules/dmUnread.js';
 import { renderListHeader, showDmList } from './dmList.js';
 import { showMobileDmDock } from '../modules/dmDock.js';
 import { observeKeyboardInset } from '../modules/dockKeyboard.js';
-import { getDmKeyState, ensureConversationKey, dmE2EEncryptContent } from '../modules/dmCrypto.js';
+import { getDmKeyState, ensureConversationKey, dmE2EEncryptContent, dmE2EDecryptMessage, prepareDmTypingEncryption } from '../modules/dmCrypto.js';
+import { createDmTypingSender, normalizeDmRealtimeSend, subscribeDmTyping } from '../modules/dmTyping.js';
 import { renderDmKeyCode } from '../modules/dmKeyCode.js';
 import { createDmPager } from '../modules/dmPaging.js';
 import {
@@ -397,6 +400,7 @@ export async function showDmConversation(dmId, { unreadBefore = null, refreshAtt
             container.innerHTML = `
                 ${dmCallBarHtml}
                 <div class="dm-conversation-view">${messagesHTML}</div>
+                <div class="dm-typing-preview" data-debug-private hidden></div>
                 <div class="dm-message-form">
                     <div class="dm-form-content">
                         <div class="dm-reply-mode" hidden title="${t('dm.reply_jump')}">
@@ -421,6 +425,7 @@ export async function showDmConversation(dmId, { unreadBefore = null, refreshAtt
                         <div class="dm-form-actions">
                             <button type="button" id="dm-attachment-btn" class="attachment-button dm-action-btn" title="${t('composer.attach')}" aria-label="${t('composer.attach')}">${ICONS.attachment}</button>
                             <input type="file" id="dm-file-input" class="hidden" multiple>
+                            <span class="dm-typing-sharing-label" hidden>${t('dm.typing_share_visible')}</span>
                             <button type="button" id="send-dm-btn" class="dm-send-action-btn" title="${t('dmscreen.send_title')}" aria-label="${t('dmscreen.send_title')}">${ICONS.send}</button>
                         </div>
                     </div>
@@ -432,6 +437,93 @@ export async function showDmConversation(dmId, { unreadBefore = null, refreshAtt
             let messageInput = document.getElementById('dm-message-input');
             messageInput = attachMarkdownContentEditor(messageInput) || messageInput;
             setupMarkdownEditorPreviewButton(container, messageInput);
+            const typingPreview = container.querySelector('.dm-typing-preview');
+            let typingSender = null;
+            if (['plaintext', 'encrypted'].includes(dm.typing_preview) && dm.maximum_protection_enabled !== true) {
+                const actor = Number(getCurrentUser()?.id);
+                const canSend = () => isCurrent() && document.visibilityState !== 'hidden'
+                    && getRealtimeChannel()?.readyState === 1
+                    && !container.querySelector('#dm-maximum-protection-tool[aria-pressed="true"]');
+                let localKey = null;
+                let keyCheckedAt = 0;
+                const request = globalThis.NyaitterClientInstance;
+                typingSender = createDmTypingSender({
+                    streamId: createDmRequestId(),
+                    mode: () => normalizeDmRealtimeSend(getCurrentUser()?.settings?.dm_realtime_send),
+                    canSend,
+                    async encodePreview(text) {
+                        if (dm.typing_preview === 'plaintext') return { preview: text };
+                        if (Date.now() - keyCheckedAt >= 30000) {
+                            keyCheckedAt = Date.now();
+                            localKey = await prepareDmTypingEncryption(dmId).catch(() => null);
+                        }
+                        if (!localKey) return null;
+                        const e2e = await dmE2EEncryptContent(dmId, text, [], localKey);
+                        return e2e ? { e2e } : null;
+                    },
+                    publish(body) {
+                        if ((body.active && !canSend()) || Number(getCurrentUser()?.id) !== actor) return;
+                        return request.request('POST', `/dm/${encodeURIComponent(String(dmId))}/typing`, { body });
+                    },
+                });
+                const sharingLabel = container.querySelector('.dm-typing-sharing-label');
+                const syncSharingLabel = () => {
+                    sharingLabel.hidden = normalizeDmRealtimeSend(getCurrentUser()?.settings?.dm_realtime_send) !== 'content'
+                        || Boolean(container.querySelector('#dm-maximum-protection-tool[aria-pressed="true"]'));
+                };
+                syncSharingLabel();
+                let composing = false;
+                const onInput = event => {
+                    if (!composing && !event.isComposing) typingSender.input(getMarkdownEditorValue(messageInput));
+                };
+                messageInput.addEventListener('compositionstart', () => { composing = true; typingSender.stop(); }, { signal });
+                messageInput.addEventListener('compositionend', () => {
+                    composing = false;
+                    typingSender.input(getMarkdownEditorValue(messageInput));
+                }, { signal });
+                messageInput.addEventListener('input', onInput, { signal });
+                messageInput.addEventListener('blur', typingSender.stop, { signal });
+                document.addEventListener('visibilitychange', () => { if (document.hidden) typingSender.stop(); }, { signal });
+                document.addEventListener('current-user-change', () => {
+                    syncSharingLabel();
+                    if (normalizeDmRealtimeSend(getCurrentUser()?.settings?.dm_realtime_send) === 'none') typingSender.stop();
+                }, { signal });
+                container.addEventListener('click', event => {
+                    if (!event.target.closest('#dm-maximum-protection-tool')) return;
+                    syncSharingLabel();
+                    if (!canSend()) typingSender.stop();
+                }, { signal });
+                signal.addEventListener('abort', typingSender.stop, { once: true });
+                subscribeDmTyping(dmId, {
+                    signal,
+                    allowPlainPreview: dm.typing_preview === 'plaintext',
+                    decrypt: (e2e) => dmE2EDecryptMessage(dmId, { e2e }, actor),
+                    render(rows) {
+                        if (!isCurrent() || !typingPreview?.isConnected) return;
+                        typingPreview.hidden = rows.length === 0;
+                        typingPreview.replaceChildren(...rows.slice(0, 5).map(({ userId, text }) => {
+                            const row = document.createElement('div');
+                            row.className = 'dm-typing-preview-row';
+                            const meta = document.createElement('span');
+                            meta.className = 'dm-typing-preview-meta';
+                            meta.textContent = t('dm.typing_status', {
+                                name: getCachedUser(userId)?.name || t('dm.unknown_name'),
+                            });
+                            const bubble = document.createElement('div');
+                            bubble.className = 'dm-message dm-typing-bubble';
+                            const content = document.createElement('span');
+                            content.textContent = text;
+                            const dots = document.createElement('span');
+                            dots.className = 'dm-typing-dots';
+                            dots.setAttribute('aria-hidden', 'true');
+                            for (let i = 0; i < 3; i++) dots.append(document.createElement('i'));
+                            bubble.append(content, dots);
+                            row.append(meta, bubble);
+                            return row;
+                        }));
+                    },
+                });
+            }
             const fileInput = document.getElementById('dm-file-input');
             const previewContainer = container.querySelector('.file-preview-container');
             const replyMode = container.querySelector('.dm-reply-mode');
@@ -538,6 +630,7 @@ export async function showDmConversation(dmId, { unreadBefore = null, refreshAtt
                 dmSelectedFiles = [];
                 if (fileInput) fileInput.value = '';
                 if (previewContainer) previewContainer.innerHTML = '';
+                typingSender?.stop();
                 const result = await sendDirectMessage(dmId, headerTitle, filesToSend, replyTo);
                 if (result === 'sent') setReply(null);
                 if (result === 'not-sent' && messageInput?.isConnected) {

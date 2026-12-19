@@ -1,3 +1,4 @@
+import { normalizeDmRealtimeSend } from '../modules/dmTyping.js';
 import { DOM } from '../dom.js';
 import { showMobileDmDock, setShowMobileDmDock } from '../modules/dmDock.js';
 import { ICONS } from '../icons.js';
@@ -632,6 +633,13 @@ export async function showSettingsScreen(
                             <option value="deny" ${(getCurrentUser().settings?.dm_invitation === 'deny' || getCurrentUser().settings?.dm_invitation === 'reject') ? 'selected' : ''}>${t('settings.privacy.dm_always_reject')}</option>
                         </select>
                         <p class="settings-help-text nui-help-text">${t('settings.privacy.dm_invitation_hint')}</p>
+                        <label for="setting-dm-realtime-send">${t('settings.dm.realtime_send')}</label>
+                        <select id="setting-dm-realtime-send" class="settings-select nui-input" aria-describedby="setting-dm-realtime-hint">
+                            <option value="content">${t('settings.dm.realtime_send_content')}</option>
+                            <option value="typing">${t('settings.dm.realtime_send_typing')}</option>
+                            <option value="none">${t('settings.dm.realtime_send_none')}</option>
+                        </select>
+                        <p id="setting-dm-realtime-hint" class="settings-help-text nui-help-text">${t('settings.dm.realtime_send_hint')}</p>
                         <label><input type="checkbox" id="setting-show-mobile-dm-dock" ${showMobileDmDock() ? 'checked' : ''}> ${t('settings.dm.show_mobile_dock')}</label>
                     </fieldset>
                     <fieldset class="nui-card settings-dm-key-code"><legend>${t('settings.dm_key_code.title')}</legend>
@@ -919,6 +927,7 @@ export async function showSettingsScreen(
         </div>
     `;
 
+    document.getElementById('setting-dm-realtime-send').value = normalizeDmRealtimeSend(getCurrentUser().settings?.dm_realtime_send);
     const dmInvitationSelect = document.getElementById('setting-dm-invitation');
     if (dmInvitationSelect) {
         dmInvitationSelect.value = normalizeDmInvitation(getCurrentUser().settings?.dm_invitation);

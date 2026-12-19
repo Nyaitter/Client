@@ -1,3 +1,4 @@
+import { normalizeDmRealtimeSend } from '../../modules/dmTyping.js';
 import { getSafeColorPalette, normalizeColorTheme, normalizeUiStyle } from '../../modules/theme.js';
 import { normalizePostTimestampFormat, normalizeToastDurationSeconds } from '../../utils/helpers.js';
 import { normalizeDmInvitation, normalizeLargePostDisplay, normalizePostActionLayout } from './config.js';
@@ -34,6 +35,7 @@ export function readSettingsForm(form, currentSettings = {}) {
             show_star: form.querySelector('#setting-show-star')?.checked || false,
             reject_unknown_login: form.querySelector('#setting-reject-unknown-login')?.checked ?? false,
             dm_invitation: normalizeDmInvitation(form.querySelector('#setting-dm-invitation')?.value),
+            dm_realtime_send: normalizeDmRealtimeSend(form.querySelector('#setting-dm-realtime-send')?.value ?? currentSettings.dm_realtime_send),
             large_post_display: normalizeLargePostDisplay(form.querySelector('#setting-large-post-display')?.value),
             post_action_layout: normalizePostActionLayout(form.querySelector('#setting-post-action-layout')?.value),
             toast_duration: normalizeToastDurationSeconds(form.querySelector('#setting-toast-duration')?.value, currentSettings.toast_duration),
