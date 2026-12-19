@@ -11,7 +11,12 @@ export function normalizeDmRealtimeSend(value) {
 
 // One stream per open composer; no networking while idle or a draft is protected.
 export function createDmTypingSender({ streamId, mode, canSend, encodePreview, publish,
-    clock = { now: Date.now, set: setTimeout, clear: clearTimeout } }) {
+    clock = {
+        now: () => Date.now(),
+        // Some browsers reject Window timer methods called with a clock object as their receiver.
+        set: (fn, ms) => globalThis.setTimeout(fn, ms),
+        clear: (id) => globalThis.clearTimeout(id),
+    } }) {
     let seq = 0, dirty = '', timer = null, idle = null, generation = 0;
     let last = -Infinity, active = false, running = false;
 

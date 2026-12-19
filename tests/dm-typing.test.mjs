@@ -89,3 +89,33 @@ test('an encrypted room never displays an unencrypted preview', (t) => {
     dispatchDmTyping({ dm_id: 'e2e', active: true, user_id: 4, stream_id: 'abc', seq: 1, expires_at: Date.now() + 4000, preview: 'fake plaintext' });
     assert.deepEqual(rows, [{ userId: 4, text: '' }]);
 });
+
+test('default clock calls browser-native timers with the global receiver on input and cleanup', () => {
+    const originalSet = globalThis.setTimeout;
+    const originalClear = globalThis.clearTimeout;
+    const scheduled = [];
+    const cleared = [];
+    globalThis.setTimeout = function (fn, delay) {
+        if (this !== globalThis) throw new TypeError('Illegal invocation');
+        scheduled.push({ fn, delay });
+        return scheduled.length;
+    };
+    globalThis.clearTimeout = function (id) {
+        if (this !== globalThis) throw new TypeError('Illegal invocation');
+        cleared.push(id);
+    };
+    try {
+        const sender = createDmTypingSender({
+            streamId: 'native-clock', mode: () => 'content', canSend: () => true,
+            encodePreview: async text => ({ preview: text }), publish: async () => {},
+        });
+        sender.input('テ');
+        sender.input('テスト');
+        sender.stop();
+        assert.equal(scheduled.length, 3);
+        assert.deepEqual(cleared, [1, 2, 3]);
+    } finally {
+        globalThis.setTimeout = originalSet;
+        globalThis.clearTimeout = originalClear;
+    }
+});
