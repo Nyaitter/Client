@@ -56,7 +56,7 @@ const screenHandlers = {
         }
         return showProfileScreen(params.userId, params.subpage, showScreenFn);
     },
-    search: (params, showScreenFn) => showSearchResults(params.query, getSearchHistoryTab(), showScreenFn),
+    search: (params, showScreenFn) => showSearchResults(params.query, getSearchHistoryTab(), showScreenFn, params),
     'admin-report-detail': (params, showScreenFn) => showAdminReportDetailScreen(params.reportId, showScreenFn),
     'admin-reports': (_, showScreenFn) => showAdminReportsScreen(showScreenFn),
     'admin-logs': (_, showScreenFn) => showAdminLogsScreen(showScreenFn),

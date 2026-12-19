@@ -1,4 +1,5 @@
 
+import { postSearchParams, searchHash } from '../utils/postSearchOptions.js';
 import { t } from '../modules/i18n.js';
 
 import { DOM } from '../dom.js';
@@ -41,8 +42,10 @@ import {
 let activeSearchRequestVersion = 0;
 let activeSearchQuery = '';
 let activeSearchEntry = '';
+let activePostSearch = {};
 
-export async function showSearchResults(query, tab = 'posts', showScreenFn = null) {
+export async function showSearchResults(query, tab = 'posts', showScreenFn = null, options = {}) {
+    activePostSearch = postSearchParams(options);
     activeSearchQuery = query;
     activeSearchEntry = getScrollRouteKey(window.location.hash, 'posts');
     renderSearchHeader(query, tab, getEmoji(escapeHTML(query)));
@@ -52,8 +55,8 @@ export async function showSearchResults(query, tab = 'posts', showScreenFn = nul
     const performSearch = () => {
         if (!searchInput?.isConnected || document.activeElement !== searchInput || isComposing({})) return;
         const newQuery = searchInput?.value.trim();
-        if (newQuery) {
-            window.location.hash = `#search/${encodeURIComponent(newQuery)}`;
+        if (newQuery || Object.keys(activePostSearch).length) {
+            window.location.hash = searchHash(newQuery, activePostSearch);
         }
     };
     if (searchInput) {
@@ -77,7 +80,7 @@ export async function showSearchResults(query, tab = 'posts', showScreenFn = nul
 
 
     const context = getActiveScreenContext();
-    bindAdvancedSearch(DOM.pageHeader, context);
+    bindAdvancedSearch(DOM.pageHeader, context, activePostSearch);
     await loadSearchTabContent(query, tab);
 }
 
@@ -121,7 +124,8 @@ export async function loadSearchTabContent(query, tab) {
     contentDiv.innerHTML = '';
 
     const lookupQuery = tab === 'posts' ? query : removePostOnlyFilters(query);
-    if (!lookupQuery && query && tab !== 'posts') {
+    const hasPostSearch = Object.keys(activePostSearch).length > 0;
+    if (!lookupQuery && (query || hasPostSearch) && tab !== 'posts') {
         if (tab === 'groups') renderGroupResults(contentDiv, []);
         else contentDiv.innerHTML = `<p class="settings-help-text nui-empty-text">${escapeHTML(t('pagination.empty_user_search'))}</p>`;
         if (isCurrent()) showLoading(false);
@@ -181,7 +185,12 @@ export async function loadSearchTabContent(query, tab) {
             isCurrent,
         });
     } else {
-        if (getCurrentUser() && !/(?:^|\s)-?(?:from|at|since|until|has|is):/i.test(query)) {
+        if ((activePostSearch.liked || activePostSearch.bookmarked) && !getCurrentUser()) {
+            contentDiv.innerHTML = `<p class="nui-empty-text">${escapeHTML(t('common.login_required'))}</p>`;
+            if (isCurrent()) showLoading(false);
+            return;
+        }
+        if (query && !hasPostSearch && getCurrentUser() && !/(?:^|\s)-?(?:from|at|since|until|has|is):/i.test(query)) {
             const tagPostButton = document.createElement('button');
             tagPostButton.className = 'tag-post-button nui-button-secondary';
             tagPostButton.setAttribute('data-nui', 'button-secondary');
@@ -204,8 +213,9 @@ export async function loadSearchTabContent(query, tab) {
         const userScope = getCurrentUser()?.id ?? 'guest';
         await loadPostsWithPagination(postResultsContainer, 'search', {
             query,
+            postSearch: hasPostSearch ? activePostSearch : null,
             pageCache: getAuxiliaryPostPageCache(
-                `${userScope}:search:posts:${query}`,
+                hasPostSearch ? `${userScope}:search:filtered:${searchHash(query, activePostSearch)}` : `${userScope}:search:posts:${query}`,
             ),
             signal,
             isCurrent,
@@ -296,7 +306,7 @@ function removePostOnlyFilters(query) {
     return removed ? branches.filter(Boolean).join(' OR ') : query;
 }
 
-export function bindAdvancedSearch(header, context) {
+export function bindAdvancedSearch(header, context, options = {}) {
     const button = header?.querySelector('.advanced-search-button');
     if (!button) return;
     const modalId = 'advanced-search';
@@ -323,8 +333,11 @@ export function bindAdvancedSearch(header, context) {
                     <fieldset class="advanced-search-filters"><legend>${t('advsearch.content_legend')}</legend>
                         <label>${t('advsearch.media_label')}<select name="media" class="nui-input"><option value="">${t('advsearch.date_any')}</option><option value="include">${t('advsearch.media_include')}</option><option value="exclude">${t('advsearch.media_exclude')}</option></select></label>
                         <label>${t('advsearch.links_label')}<select name="links" class="nui-input"><option value="">${t('advsearch.date_any')}</option><option value="include">${t('advsearch.links_include')}</option><option value="exclude">${t('advsearch.links_exclude')}</option></select></label>
+                        ${getCurrentUser() ? `<label class="advanced-search-checkbox"><input name="liked" type="checkbox"><span>${t('advsearch.liked')}</span></label>
+                        <label class="advanced-search-checkbox"><input name="bookmarked" type="checkbox"><span>${t('advsearch.bookmarked')}</span></label>` : ''}
                         <label class="advanced-search-kind">${t('advsearch.kind_label')}<select name="kind" class="nui-input"><option value="">${t('timeline.tab.all')}</option><option value="reply">${t('advsearch.kind_reply')}</option><option value="quote">${t('advsearch.kind_quote')}</option><option value="repost">${t('advsearch.kind_repost')}</option><option value="-reply">${t('advsearch.kind_exclude_reply')}</option><option value="-quote">${t('advsearch.kind_exclude_quote')}</option><option value="-repost">${t('advsearch.kind_exclude_repost')}</option></select></label>
                     </fieldset>
+                    <label>${t('advsearch.order')}<select name="order" class="nui-input"><option value="latest">${t('profile.sort_latest')}</option><option value="oldest">${t('profile.sort_oldest')}</option><option value="recommended">${t('timeline.tab.recommended')}</option></select></label>
                     <p class="advanced-search-error" role="alert" hidden></p>
                 </div>
                 <footer class="advanced-search-actions"><button type="button" class="nui-button-secondary" data-search-cancel>${t('common.cancel')}</button><button type="submit" class="nui-button settings-primary-button">${t('settings.account.search_button')}</button></footer>
@@ -333,11 +346,14 @@ export function bindAdvancedSearch(header, context) {
         const previousOverflow = document.body.style.overflow;
         const form = modal.querySelector('form');
         const isComposing = guardSearchFormComposition(form);
-        for (const [name, value] of Object.entries(initial)) {
+        for (const [name, value] of Object.entries({ ...initial, ...options })) {
             const input = form.elements.namedItem(name);
-            if (input.type === 'checkbox') input.checked = value;
+            if (!input) continue;
+            if (input.type === 'checkbox') input.checked = Boolean(value);
             else input.value = value;
         }
+        let explicitOrder = Boolean(options.order);
+        form.elements.order.addEventListener('change', () => { explicitOrder = true; });
         const readValues = () => Object.fromEntries([...form.elements].filter(input => input.name).map(input => [input.name, input.type === 'checkbox' ? input.checked : input.value]));
         const updateDates = () => {
             form.elements.at.required = form.elements.dateMode.value === 'day';
@@ -377,12 +393,18 @@ export function bindAdvancedSearch(header, context) {
             const values = readValues();
             const query = buildAdvancedSearch(values);
             const error = modal.querySelector('.advanced-search-error');
-            const message = !query ? t('advsearch.no_criteria') : values.dateMode === 'range' && values.since && values.until && values.since >= values.until ? t('advsearch.invalid_range') : '';
+            const filters = postSearchParams({
+                liked: values.liked,
+                bookmarked: values.bookmarked,
+                order: explicitOrder || values.liked || values.bookmarked ? values.order : null,
+            });
+            const missing = !query && !Object.keys(filters).length;
+            const message = missing ? t('advsearch.no_criteria') : values.dateMode === 'range' && values.since && values.until && values.since >= values.until ? t('advsearch.invalid_range') : '';
             error.hidden = !message; error.textContent = message;
-            if (message) { form.elements[!query ? 'keywords' : 'until'].focus(); return; }
+            if (message) { form.elements[missing ? 'keywords' : 'until'].focus(); return; }
             const searchInput = header.querySelector('#search-input');
             if (searchInput) searchInput.value = query;
-            navigateFromModal(modalId, `#search/${encodeURIComponent(query)}`);
+            navigateFromModal(modalId, searchHash(query, filters));
             close();
         });
         document.body.append(modal);
@@ -420,7 +442,7 @@ export function renderSearchHeader(query, tab, title) {
             <input type="search" id="search-input" class="nui-input" placeholder="${t('settings.account.search_button')}" aria-label="${t('settings.account.search_button')}">
             ${renderAdvancedSearchButton()}
         </div>
-        <h2 id="page-title">${t('searchview.results_title', { query: title })}</h2>
+        <h2 id="page-title">${title ? t('searchview.results_title', { query: title }) : t('settings.search.results')}</h2>
         <div class="search-tabs nui-tabs" id="search-tabs-container" data-nui="tabs">
             <button type="button" class="tab-button nui-tab ${tab === 'posts' ? 'active is-active' : ''}" data-search-tab="posts">${t('composer.submit')}</button>
             <button type="button" class="tab-button nui-tab ${tab === 'users' ? 'active is-active' : ''}" data-search-tab="users">${t('post.user_fallback')}</button>

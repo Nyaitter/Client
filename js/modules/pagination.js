@@ -156,11 +156,19 @@ export async function fetchOptimizedPostPage(
         return null;
     }
 
-    const data = await globalThis.NyaitterClientInstance.posts.getPage(pageQuery, { signal: options.signal });
+    const client = globalThis.NyaitterClientInstance;
+    const advanced = type === 'search' && options.postSearch;
+    const data = advanced
+        ? await client.request('GET', '/posts/page', {
+            query: { mode: 'search', q: pageQuery.query, limit: pageSize, ...advanced,
+                ...(pageQuery.cursor ? { cursor: pageQuery.cursor } : { offset: pageQuery.offset }) },
+            signal: options.signal,
+        })
+        : await client.posts.getPage(pageQuery, { signal: options.signal });
     const posts = data.posts || [];
     const hasMore = !!(data.has_more ?? data.has_next);
     const nextCursor = usesOffsetOrder ? null : (data.next_cursor ?? (
-        hasMore && posts.length > 0 ? String(posts[posts.length - 1].id) : null
+        !advanced && hasMore && posts.length > 0 ? String(posts[posts.length - 1].id) : null
     ));
     return {
         posts,

@@ -148,7 +148,7 @@ async function refreshPullToRefreshContext(context) {
         return;
     }
     if (context?.type === 'search') {
-        await showSearchResults(context.query, getCurrentSearchTab() || 'posts', showScreen);
+        await showSearchResults(context.query, getCurrentSearchTab() || 'posts', showScreen, context);
         return;
     }
     if (context?.type === 'admin-reports') {

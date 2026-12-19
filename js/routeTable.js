@@ -5,6 +5,8 @@
  * transition. Screen modules remain responsible for rendering and data work.
  */
 
+import { parseSearchHash } from './utils/postSearchOptions.js';
+
 const route = (name, match, options = {}) => ({
     name,
     match,
@@ -44,7 +46,7 @@ export const ROUTES = [
         },
     }),
     route('search', (hash) => hash.startsWith('#search/'), {
-        parse: (hash) => ({ query: decodeURIComponent(hash.substring(8)) }),
+        parse: parseSearchHash,
     }),
     route('admin-report-detail', (hash) => hash.startsWith('#admin/reports/'), {
         requiresAuth: true,
