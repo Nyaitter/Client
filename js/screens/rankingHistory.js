@@ -12,6 +12,10 @@ const SERIES = [
     { key: 'score', label: 'ranking.score', valid: value => Number.isFinite(value) },
 ];
 
+export function formatRankingScore(number, value) {
+    return Number.isFinite(value) && value >= 0 ? number.format(value) : '—';
+}
+
 function dayInJapan(value) {
     if (typeof value !== 'string' || !value.trim()) return NaN;
     return Math.floor((Date.parse(value) + JST_OFFSET) / DAY);
@@ -115,7 +119,7 @@ function dailyValues(days, number, date) {
         const th = html('th', null, date.format(day.date));
         th.scope = 'row';
         row.append(th);
-        for (const { key } of SERIES) row.insertCell().textContent = day[key] === null ? '—' : number.format(day[key]);
+        for (const { key } of SERIES) row.insertCell().textContent = formatRankingScore(number, day[key]);
     }
     details.append(table);
     return details;

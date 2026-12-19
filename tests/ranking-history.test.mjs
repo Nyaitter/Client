@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { getRankingHistoryDays } from '../js/screens/rankingHistory.js';
+import { formatRankingScore, getRankingHistoryDays } from '../js/screens/rankingHistory.js';
 
 test('keeps all seven JST calendar dates, separately preserving missing rank and score', () => {
     const days = getRankingHistoryDays({
@@ -31,4 +31,14 @@ test('rejects missing asOf and leaves unsupported values empty', () => {
     });
     assert.equal(days[0].date.toISOString(), '2026-12-27T15:00:00.000Z');
     assert.deepEqual(days.map(({ rank, score }) => [rank, score]), Array.from({ length: 7 }, () => [null, null]));
+});
+
+test('fractional ANEUs remain distinct from an unavailable score in the rank card and history', () => {
+    const number = new Intl.NumberFormat('ja-JP');
+    assert.equal(formatRankingScore(number, 1.67), '1.67');
+    assert.equal(formatRankingScore(number, 0), '0');
+    assert.equal(formatRankingScore(number, null), '—');
+    assert.equal(formatRankingScore(number, -1), '—');
+    const asOf = '2026-12-20T00:00:00.000Z';
+    assert.equal(getRankingHistoryDays({ asOf, history: [{ asOf, rank: 2, score: 1.67 }] }).at(-1).score, 1.67);
 });

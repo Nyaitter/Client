@@ -5,12 +5,12 @@ import { getCurrentUser } from '../state.js';
 import { getActiveScreenContext, showScreenCompat } from '../screenManager.js';
 import { escapeHTML, getUserDisplayId } from '../utils/helpers.js';
 import { userAvatarAttributes } from '../utils/userAvatar.js';
-import { bindRankingHistory } from './rankingHistory.js';
+import { bindRankingHistory, formatRankingScore } from './rankingHistory.js';
 
 const scopes = { users: 'notifview.filter_users', posts: 'ranking.posts' };
 const metrics = {
-    users: { followers: 'profile.followers_label', posts: 'ranking.posts', likes: 'nav.likes', impressions: 'activity.impressions' },
-    posts: { likes: 'nav.likes', replies: 'notifview.type_reply', impressions: 'activity.impressions' },
+    users: { followers: 'profile.followers_label', posts: 'ranking.posts', likes: 'nav.likes', impressions: 'activity.impressions', aneus: 'activity.average_engagement' },
+    posts: { likes: 'nav.likes', replies: 'notifview.type_reply', impressions: 'activity.impressions', aneus: 'activity.average_engagement' },
 };
 const text = key => escapeHTML(t(key));
 const dash = '—';
@@ -18,7 +18,7 @@ const dash = '—';
 function renderTabs(items, selected, group) {
     return Object.entries(items).map(([key, label]) => {
         const active = key === selected;
-        return `<button type="button" id="ranking-${group}-${key}" class="nui-tab${active ? ' active is-active' : ''}" role="tab" data-tab="${key}" aria-controls="ranking-results" aria-selected="${active}" tabindex="${active ? 0 : -1}">${text(label)}</button>`;
+        return `<button type="button" id="ranking-${group}-${key}" class="nui-tab${active ? ' active is-active' : ''}" role="tab" data-tab="${key}" aria-controls="ranking-results" aria-selected="${active}" tabindex="${active ? 0 : -1}">${text(label)}${key === 'aneus' ? ' (ANEUs)' : ''}</button>`;
     }).join('');
 }
 
@@ -66,6 +66,7 @@ export async function showRankingScreen(showScreenFn) {
     const locale = getLanguage();
     const number = new Intl.NumberFormat(locale === 'emoji' ? 'ja' : locale);
     const value = n => Number.isSafeInteger(n) && n >= 0 ? number.format(n) : dash;
+    const score = n => formatRankingScore(number, n);
     let pending;
     const current = () => !context?.signal.aborted && location.hash === '#ranking' && getCurrentUser()?.id === userId && results.isConnected;
 
@@ -75,12 +76,12 @@ export async function showRankingScreen(showScreenFn) {
         results.innerHTML = `<section class="ranking-own"><h3>${text('ranking.mine')}</h3>
             <button type="button" class="ranking-own-values" aria-controls="ranking-history" aria-expanded="false">
             <span><small>${text('ranking.rank')}</small><strong>${value(me?.rank)}</strong></span>
-            <span><small>${text('ranking.score')}</small><strong>${value(me?.score)}</strong></span></button>
+            <span><small>${text('ranking.score')}</small><strong>${score(me?.score)}</strong></span></button>
             <div id="ranking-history" hidden></div>
             ${me ? entryLink(me, posts) : ''}</section>
             ${top.length ? `<ol class="ranking-leaders nui-list">${top.slice(0, 10).map(entry => `<li>${entryLink(entry, posts,
                 `<b class="ranking-position" aria-label="${text('ranking.rank')}: ${value(entry.rank)}">${value(entry.rank)}</b>`,
-                `<b class="ranking-score" aria-label="${text('ranking.score')}: ${value(entry.score)}">${value(entry.score)}</b>`)}
+                `<b class="ranking-score" aria-label="${text('ranking.score')}: ${score(entry.score)}">${score(entry.score)}</b>`)}
                 </li>`).join('')}</ol>`
                 : `<p class="list-empty-message nui-empty-text">${text(posts ? 'tabbed.empty_posts' : 'tabbed.empty_users')}</p>`}`;
         bindRankingHistory(results.querySelector('.ranking-own-values'), results.querySelector('#ranking-history'), data, signal);
