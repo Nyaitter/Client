@@ -1,5 +1,6 @@
 import { t } from '../modules/i18n.js';
 import { DOM } from '../dom.js';
+import { ICONS } from '../icons.js';
 import { getCurrentUser } from '../state.js';
 import { getAuxiliaryPostPageCache } from '../modules/auxiliaryCaches.js';
 import { loadPostsWithPagination } from '../modules/pagination.js';
@@ -9,53 +10,56 @@ import { getActiveScreenContext, showScreenCompat } from '../screenManager.js';
 import { closeScopedListSearch, loadScopedList } from '../modules/scopedListSearch.js';
 
 export async function showLikesScreen(showScreenFn = null) {
-    renderHeader(t('nav.likes'));
-    showScreenCompat('likes-screen', showScreenFn);
-
-    clearContent(DOM.likesContent);
-    const user = getCurrentUser();
-    if (!user) {
-        renderLoggedOut(DOM.likesContent);
-        showLoading(false);
-        return;
-    }
-
-    const userScope = user.id ?? 'guest';
-    await loadScopedList(DOM.likesContent, loadPostsWithPagination, 'likes', {
-        signal: getActiveScreenContext()?.signal,
-        ids: user.like || [],
-        pageCache: getAuxiliaryPostPageCache(
-            `${userScope}:likes:${(user.like || []).join(',')}`,
-        ),
-    });
-    showLoading(false);
+    return showReactionList('likes', DOM.likesContent, 'like', showScreenFn);
 }
 
 export async function showStarsScreen(showScreenFn = null) {
-    renderHeader(t('nav.stars'));
-    showScreenCompat('stars-screen', showScreenFn);
+    return showReactionList('stars', DOM.starsContent, 'star', showScreenFn);
+}
 
-    clearContent(DOM.starsContent);
+async function showReactionList(type, content, field, showScreenFn) {
     const user = getCurrentUser();
+    const title = escapeHTML(t(`nav.${type}`));
+    const search = escapeHTML(t('nav.search_placeholder'));
+    DOM.pageHeaderMain.innerHTML = `<div class="header-with-action-button">
+        <h2 id="page-title" class="nui-heading">${title}</h2>
+        ${user ? `<button type="button" class="reaction-list-search-button scoped-list-search-toggle" aria-label="${search}" title="${search}">${ICONS.explore}</button>` : ''}
+    </div>`;
+    const trigger = DOM.pageHeaderMain.querySelector('.reaction-list-search-button');
+    trigger?.firstElementChild?.setAttribute('aria-hidden', 'true');
+    showScreenCompat(`${type}-screen`, showScreenFn);
+
+    clearContent(content);
     if (!user) {
-        renderLoggedOut(DOM.starsContent);
+        renderLoggedOut(content);
         showLoading(false);
         return;
     }
 
-    const userScope = user.id ?? 'guest';
-    await loadScopedList(DOM.starsContent, loadPostsWithPagination, 'stars', {
-        signal: getActiveScreenContext()?.signal,
-        ids: user.star || [],
-        pageCache: getAuxiliaryPostPageCache(
-            `${userScope}:stars:${(user.star || []).join(',')}`,
-        ),
+    const context = getActiveScreenContext();
+    const ids = user[field] || [];
+    const saved = window.history.state?.__nyaitterReactionListSearch;
+    const matchesSavedScope = saved?.type === type && saved?.userId === user.id;
+    await loadScopedList(content, loadPostsWithPagination, type, {
+        signal: context?.signal,
+        ids,
+        pageCache: getAuxiliaryPostPageCache(`${user.id}:${type}:${ids.join(',')}`),
+    }, {
+        trigger,
+        initialState: matchesSavedScope ? saved : null,
+        saveState(state) {
+            if (context?.signal.aborted || getCurrentUser()?.id !== user.id) return;
+            try {
+                const entry = { ...window.history.state };
+                if (state) entry.__nyaitterReactionListSearch = { ...state, userId: user.id, type };
+                else delete entry.__nyaitterReactionListSearch;
+                window.history.replaceState(entry, '');
+            } catch {
+                // 履歴を保存できなくても検索は続ける。
+            }
+        },
     });
-    showLoading(false);
-}
-
-export function renderHeader(title) {
-    DOM.pageHeaderMain.innerHTML = `<h2 id="page-title" class="nui-heading">${escapeHTML(title)}</h2>`;
+    if (!context?.signal.aborted) showLoading(false);
 }
 
 export function renderLoggedOut(content) {

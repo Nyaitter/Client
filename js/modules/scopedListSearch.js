@@ -44,27 +44,28 @@ export function closeScopedListSearch(container) {
     activeSearches.get(container)?.();
 }
 
-export function loadScopedList(container, load, type, options = {}) {
+export function loadScopedList(container, load, type, options = {}, { trigger, initialState, saveState } = {}) {
     if (!container?.isConnected || options.signal?.aborted) return;
     closeScopedListSearch(container);
 
     const toolbar = document.createElement('div');
     toolbar.className = 'scoped-list-search';
     const searchLabel = t('nav.search_placeholder');
-    const button = document.createElement('button');
-    button.className = 'nui-button-secondary scoped-list-search-toggle';
-    button.type = 'button';
-    button.setAttribute('aria-expanded', 'false');
-    button.innerHTML = ICONS.explore;
-    button.firstElementChild?.setAttribute('aria-hidden', 'true');
-    button.append(searchLabel);
+    const button = trigger || document.createElement('button');
+    if (!trigger) {
+        button.className = 'nui-button-secondary scoped-list-search-toggle';
+        button.type = 'button';
+        button.innerHTML = ICONS.explore;
+        button.firstElementChild?.setAttribute('aria-hidden', 'true');
+        button.append(searchLabel);
+        toolbar.append(button);
+    }
 
     const form = document.createElement('form');
     form.className = 'scoped-list-search-form';
     form.id = `scoped-list-search-${++nextFormId}`;
     form.setAttribute('role', 'search');
     button.setAttribute('aria-controls', form.id);
-    form.hidden = true;
 
     const input = document.createElement('input');
     input.className = 'nui-input';
@@ -83,7 +84,7 @@ export function loadScopedList(container, load, type, options = {}) {
     close.textContent = t('common.close');
 
     form.append(input, submit, close);
-    toolbar.append(button, form);
+    toolbar.append(form);
 
     const results = document.createElement('div');
     results.className = 'scoped-list-results';
@@ -93,6 +94,7 @@ export function loadScopedList(container, load, type, options = {}) {
     let currentRequest;
     const abort = () => {
         currentRequest?.abort();
+        button.removeEventListener('click', toggle);
         options.signal?.removeEventListener('abort', abort);
         activeSearches.delete(container);
     };
@@ -113,16 +115,23 @@ export function loadScopedList(container, load, type, options = {}) {
         });
     }
 
+    function setOpen(open) {
+        form.hidden = !open;
+        if (trigger) toolbar.hidden = !open;
+        else button.hidden = open;
+        button.setAttribute('aria-expanded', String(open));
+    }
+
     const isIme = guardSearchFormComposition(form);
     form.addEventListener('submit', (e) => {
         e.preventDefault();
+        saveState?.({ open: true, query: input.value.trim() });
         void run(normalize(input.value));
     });
     const dismiss = () => {
-        form.hidden = true;
-        button.hidden = false;
-        button.setAttribute('aria-expanded', 'false');
+        setOpen(false);
         input.value = '';
+        saveState?.(null);
         button.focus();
         void run('');
     };
@@ -133,12 +142,15 @@ export function loadScopedList(container, load, type, options = {}) {
         dismiss();
     });
     close.addEventListener('click', dismiss);
-    button.addEventListener('click', () => {
-        button.setAttribute('aria-expanded', 'true');
-        button.hidden = true;
-        form.hidden = false;
-        input.focus();
-    });
 
-    return run('');
+    function toggle() {
+        if (!form.hidden) return dismiss();
+        setOpen(true);
+        saveState?.({ open: true, query: input.value });
+        input.focus();
+    }
+    button.addEventListener('click', toggle);
+    if (initialState?.open) input.value = initialState.query || '';
+    setOpen(Boolean(initialState?.open));
+    return run(normalize(input.value));
 }
