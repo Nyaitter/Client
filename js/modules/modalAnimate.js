@@ -10,95 +10,9 @@ let observer = null;
 let originRect = null;
 let originAt = 0;
 
-// 背景のぼかしを広げる層。モーダルごとに一つ、そのオーバーレイの子として
-// 持つ。body 直下に置くと、transform や will-change を持つ祖先（画面・
-// ドック）のスタッキング文脈の外に出てしまい、内側のモーダルより手前に
-// 描かれてモーダル本体までぼける。オーバーレイの子なら同じ文脈で必ず
-// モーダルの下に描かれる。
-const blurLayers = new WeakMap();
-const blurTimers = new WeakMap();
-
 const overlayState = new WeakMap();
 const overlayOrigin = new WeakMap();
 const flipState = new WeakMap();
-
-// circle() はオーバーレイの内側の座標で渡す。
-function blurCircle(overlay, origin) {
-    const box = overlay.getBoundingClientRect();
-    const width = box.width;
-    const height = box.height;
-    const cx = origin.left + origin.width / 2 - box.left;
-    const cy = origin.top + origin.height / 2 - box.top;
-    const radius =
-        Math.hypot(Math.max(cx, width - cx), Math.max(cy, height - cy)) + 1;
-    return { cx, cy, radius };
-}
-
-function clearBlurTimer(overlay) {
-    const timer = blurTimers.get(overlay);
-    if (timer === undefined) return;
-    window.clearTimeout(timer);
-    blurTimers.delete(overlay);
-}
-
-function ensureBlurLayer(overlay, content) {
-    const existing = blurLayers.get(overlay);
-    if (existing && existing.isConnected) return existing;
-    const layer = document.createElement('div');
-    layer.className = 'modern-blur-spread';
-    layer.setAttribute('aria-hidden', 'true');
-    // 面の直前に置き、CSS でぼかしと面の描画順を指定する。
-    overlay.insertBefore(layer, content);
-    blurLayers.set(overlay, layer);
-    return layer;
-}
-
-function spreadBlurOpen(overlay, content, origin) {
-    if (!origin) return;
-    clearBlurTimer(overlay);
-    const layer = ensureBlurLayer(overlay, content);
-    const { cx, cy, radius } = blurCircle(overlay, origin);
-    if (!layer.style.clipPath) {
-        layer.style.clipPath = `circle(0px at ${cx.toFixed(1)}px ${cy.toFixed(1)}px)`;
-        void layer.offsetWidth;
-    }
-    layer.style.clipPath = `circle(${radius.toFixed(1)}px at ${cx.toFixed(1)}px ${cy.toFixed(1)}px)`;
-}
-
-function spreadBlurClose(overlay, origin) {
-    const layer = blurLayers.get(overlay);
-    if (!layer) return;
-    clearBlurTimer(overlay);
-    if (origin) {
-        const { cx, cy } = blurCircle(overlay, origin);
-        layer.style.clipPath = `circle(0px at ${cx.toFixed(1)}px ${cy.toFixed(1)}px)`;
-    } else {
-        layer.style.clipPath = 'circle(0px at 50% 50%)';
-    }
-    blurTimers.set(
-        overlay,
-        window.setTimeout(() => {
-            blurTimers.delete(overlay);
-            if (blurLayers.get(overlay) !== layer) return;
-            layer.remove();
-            blurLayers.delete(overlay);
-        }, ENTER_MS + 80),
-    );
-}
-
-// モーダルごと消えるときは層も一緒に消える。残っているタイマーだけ止める。
-function removeBlurLayer(overlay) {
-    clearBlurTimer(overlay);
-    const layer = blurLayers.get(overlay);
-    blurLayers.delete(overlay);
-    layer?.remove();
-}
-
-function removeAllBlurLayers() {
-    for (const layer of document.querySelectorAll('.modern-blur-spread')) {
-        layer.remove();
-    }
-}
 
 function prefersReducedMotion() {
     return (
@@ -248,7 +162,6 @@ function animateOpen(overlay, content) {
     state.opened = true;
     overlayState.set(overlay, state);
     overlay.classList.add('modal-animate-enter');
-    spreadBlurOpen(overlay, content, origin);
     const flip = flipRects(origin, target);
     runFlip(
         content,
@@ -261,7 +174,6 @@ function animateOpen(overlay, content) {
 function animateClose(overlay, content, finish) {
     const target = content.getBoundingClientRect();
     const origin = overlayOrigin.get(overlay) || takeOrigin() || centerOrigin(target);
-    spreadBlurClose(overlay, origin);
     if (!(target.width > 0 && target.height > 0)) {
         finish();
         return;
@@ -297,7 +209,6 @@ export function cancelModalClose(overlay) {
     state.closing = false;
     state.opened = true;
     overlay.classList.remove('modal-animate-leave', 'modal-animate-enter');
-    spreadBlurOpen(overlay, content, overlayOrigin.get(overlay));
 }
 
 function handleOverlayShown(overlay) {
@@ -382,10 +293,6 @@ export function setModalAnimateEnabled(on) {
         observer = null;
         document.removeEventListener('pointerdown', onPointerDown, true);
         document.removeEventListener('keydown', onKeyDown, true);
-        for (const overlay of document.querySelectorAll('.modal-overlay')) {
-            removeBlurLayer(overlay);
-        }
-        removeAllBlurLayers();
         return;
     }
     if (prefersReducedMotion()) return;

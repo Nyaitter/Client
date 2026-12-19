@@ -2256,3 +2256,18 @@ html[data-guest-access="blocked"] [data-guest-landing] .login-provider-btn:focus
         width: min(70%, 18rem, 33svh);
     }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+    html[data-guest-access="blocked"] #login-modal[data-guest-intro]::after {
+        animation: guest-home-arrive 300ms cubic-bezier(.2, .75, .25, 1);
+    }
+    html[data-guest-access="blocked"] #login-modal[data-guest-intro] > .login-modal-content {
+        animation: guest-home-greet 220ms ease-out;
+    }
+    @keyframes guest-home-arrive {
+        from { opacity: .35; transform: translateY(7px); }
+    }
+    @keyframes guest-home-greet {
+        from { opacity: .65; }
+    }
+}

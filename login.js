@@ -170,6 +170,7 @@ function setupLoginModalNow(getCurrentUser, createProviderIcon) {
   let activeApprovalWait = null;
   let loginModalReturnFocus = null;
   let loginModalOpening = false;
+  let guestHomePresented = false;
   let loginPanelGeneration = 0;
   let existingOnly = false;
   let signupRetry = null;
@@ -880,6 +881,7 @@ function setupLoginModalNow(getCurrentUser, createProviderIcon) {
   }
 
   function hideAllPanels() {
+    loginModal.removeAttribute('data-guest-intro');
     loginPanelGeneration += 1;
     scratchCodeRequestSeq += 1;
     clearSignupRetry();
@@ -896,6 +898,16 @@ function setupLoginModalNow(getCurrentUser, createProviderIcon) {
     authDevicePanel?.classList.add('hidden');
   }
 
+  function presentGuestHome() {
+    if (guestHomePresented || document.documentElement.dataset.guestAccess !== 'blocked' ||
+        !loginModal.hasAttribute('data-guest-landing') || loginModal.classList.contains('hidden') ||
+        !authProviderSelect || authProviderSelect.classList.contains('hidden')) return;
+    guestHomePresented = true;
+    if (window.matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+      loginModal.setAttribute('data-guest-intro', '');
+    }
+  }
+
   function showProviderSelect() {
     hideAllPanels();
     hideTurnstile();
@@ -907,6 +919,7 @@ function setupLoginModalNow(getCurrentUser, createProviderIcon) {
       loginTitle.textContent = guestHome ? 'Welcome to Nyaitter!' : lt('login.title.select');
     }
     hideMessages();
+    presentGuestHome();
   }
 
   function showTurnstileOnlyScreen() {
@@ -1197,6 +1210,7 @@ function setupLoginModalNow(getCurrentUser, createProviderIcon) {
 
       loginModal.classList.remove('hidden');
       loginModal.setAttribute('aria-hidden', 'false');
+      presentGuestHome();
       requestAnimationFrame(() => {
         if (loginModal.classList.contains('hidden') || signupRetry) return;
         (loginModal.querySelector('.login-provider-btn:not(:disabled)') || loginModal.querySelector('.modal-close-btn'))?.focus();

@@ -578,23 +578,10 @@ html[data-ui-style="modern"] .modal-overlay.nui-modal-backdrop.modal-animate-lea
     to { background-color: transparent; }
 }
 
-/* 背景のぼかしは、モーダルを開いた場所から円で広がって全体を覆い、
-   閉じるときはその場所へ円で縮んで戻る。円の中心と大きさは JS が渡す。
-   層はオーバーレイの子で、モーダルの面より先に描かれる。モーダルの
-   上に出て本体までぼけることがない。 */
-html[data-ui-style="modern"] .modal-overlay > .modern-blur-spread {
-    position: absolute;
-    inset: 0;
-    z-index: 0;
-    pointer-events: none;
+/* 幕全体を均一にぼかす。画像ビューアのように面を持たない画面は除く。 */
+html[data-ui-style="modern"] .modal-overlay:has(> :where(.modal-content, .nui-modal)) {
     -webkit-backdrop-filter: var(--nui-glass-overlay-filter);
     backdrop-filter: var(--nui-glass-overlay-filter);
-    transition: clip-path 0.3s cubic-bezier(0.05, 0.7, 0.1, 1);
-}
-
-/* position が static のモーダル本体も、背面フィルターより手前に固定する。 */
-html[data-ui-style="modern"] .modal-overlay > .modern-blur-spread + :is(.modal-content, .nui-modal) {
-    z-index: 1;
 }
 
 /* カラーテーマの切り替えは押した位置から広げる。 */
@@ -1376,8 +1363,7 @@ html[data-ui-style="modern"] .call-prejoin-actions {
     }
 
     html[data-ui-style="modern"] #left-nav,
-    html[data-ui-style="modern"] .modern-tab-scroll-strip,
-    html[data-ui-style="modern"] .modal-overlay > .modern-blur-spread {
+    html[data-ui-style="modern"] .modern-tab-scroll-strip {
         transition: none;
     }
 
