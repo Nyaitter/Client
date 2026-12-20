@@ -23,9 +23,9 @@ async function showReactionList(type, content, field, showScreenFn) {
     const search = escapeHTML(t('nav.search_placeholder'));
     DOM.pageHeaderMain.innerHTML = `<div class="header-with-action-button">
         <h2 id="page-title" class="nui-heading">${title}</h2>
-        ${user ? `<button type="button" class="reaction-list-search-button scoped-list-search-toggle" aria-label="${search}" title="${search}">${ICONS.explore}</button>` : ''}
+        ${user ? `<button type="button" class="scoped-list-header-search-button scoped-list-search-toggle" aria-label="${search}" title="${search}">${ICONS.explore}</button>` : ''}
     </div>`;
-    const trigger = DOM.pageHeaderMain.querySelector('.reaction-list-search-button');
+    const trigger = DOM.pageHeaderMain.querySelector('.scoped-list-header-search-button');
     trigger?.firstElementChild?.setAttribute('aria-hidden', 'true');
     showScreenCompat(`${type}-screen`, showScreenFn);
 

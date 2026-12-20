@@ -810,6 +810,9 @@ export async function loadProfileTabContent(user, subpage, options = {}) {
 
     const isFollowListActive =
         subpage === 'following' || subpage === 'followers' || subpage === 'friends';
+    const followSearchTrigger = DOM.pageHeaderMain.querySelector('.profile-follow-search-button');
+    const canSearchFollowList = isFollowListActive && user.visibility?.[subpage] === 'public';
+    if (followSearchTrigger) followSearchTrigger.hidden = !canSearchFollowList;
 
     profileHeader.classList.toggle('hidden', isFollowListActive);
     profileTabs.classList.toggle('hidden', isFollowListActive);
@@ -921,7 +924,7 @@ export async function loadProfileTabContent(user, subpage, options = {}) {
                     pageCache: getUserPageCache(`${viewerId ?? 'guest'}:profile-users:${user.id}:${subpage}`),
                     isCurrent: () => getCurrentUser()?.id === viewerId,
                     signal,
-                });
+                }, { trigger: followSearchTrigger });
                 break;
             }
             case 'media': {
@@ -1430,14 +1433,17 @@ async function setUserNotificationMode(targetUser, mode, trigger) {
 }
 
 export function renderHeader() {
+    const search = escapeHTML(t('nav.search_placeholder'));
     DOM.pageHeaderMain.innerHTML = `
         <div class="header-with-back-button">
             <button class="header-back-btn" data-action="history-back" aria-label="${t('admin.back_label')}">${ICONS.back}</button>
+            <button type="button" class="profile-follow-search-button scoped-list-header-search-button scoped-list-search-toggle" aria-label="${search}" title="${search}" hidden>${ICONS.explore}</button>
             <h2 id="page-title">
                 <div id="page-title-main">${t('nav.profile')}</div>
                 <small id="page-title-sub"></small>
             </h2>
         </div>`;
+    DOM.pageHeaderMain.querySelector('.profile-follow-search-button').firstElementChild?.setAttribute('aria-hidden', 'true');
 }
 
 function bindProfileTabButtons(container, user) {
