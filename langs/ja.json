@@ -774,6 +774,7 @@
   "post.mask_title": "ワンクッション",
   "post.edit_load_failed": "編集モーダルの読み込みに失敗しました",
   "post.edit_content_required": "内容を入力するか、ファイルを添付してください。",
+  "post.edit_save_unconfirmed": "保存結果を確認できませんでした。",
   "post.update_failed": "ポストの更新に失敗しました。",
   "post.link_copied": "コピーしました!",
   "post.pin_confirm": "このポストをピン留めしますか?",

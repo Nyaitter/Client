@@ -774,6 +774,7 @@
   "post.mask_title": "Cushion",
   "post.edit_load_failed": "Failed to load the edit dialog.",
   "post.edit_content_required": "Enter some content or attach a file.",
+  "post.edit_save_unconfirmed": "Could not confirm the save.",
   "post.update_failed": "Failed to update the post.",
   "post.link_copied": "Copied!",
   "post.pin_confirm": "Pin this post?",

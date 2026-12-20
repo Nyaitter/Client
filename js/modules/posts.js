@@ -1548,9 +1548,8 @@ function loadEditPost() {
                     closeAttachSettings: composer.closeAttachSettings,
                     createAttachProvider: attach.createAttachProvider,
                     createAttachmentId: composer.createAttachmentId,
-                    deleteFilesViaEdgeFunction,
                     ensureAttachPreviewDataUrl: attach.ensureAttachPreviewDataUrl,
-                    finalizePostSizes,
+                    applySavedPostEdit,
                     getAttachFilePreviewUrl: attach.getAttachFilePreviewUrl,
                     getMarkdownEditorValue: editor.getMarkdownEditorValue,
                     getMaskReason: composer.getMaskReason,
@@ -1564,7 +1563,6 @@ function loadEditPost() {
                     openAttachSettings: composer.openAttachSettings,
                     pollAttachmentCardHtml: attach.pollAttachmentCardHtml,
                     removeAttachElements: attach.removeAttachElements,
-                    renderPost,
                     revokeFilePreviewUrl: attach.revokeFilePreviewUrl,
                     setMarkdownEditorAttachDropHandler: editor.setMarkdownEditorAttachDropHandler,
                     setMarkdownEditorAttachmentProvider: editor.setMarkdownEditorAttachmentProvider,
@@ -1639,6 +1637,11 @@ export function applyRealtimePostMetrics(...args) {
         (module) => module.applyRealtimePostMetrics(...args),
         (error) => console.error(error),
     );
+}
+
+async function applySavedPostEdit(...args) {
+    const module = await loadPostActions();
+    return module.applySavedPostEdit(...args);
 }
 
 export async function refreshDisplayedPost(...args) {

@@ -200,6 +200,51 @@ function cardsForPostRefresh(postId) {
     return new Set([...own, ...actionCards(postId)]);
 }
 
+const displayedPostWrites = new WeakMap();
+
+async function applyPostChange(id, mergePost, isCurrent) {
+    if (!isCurrent()) return;
+    updateCachedPost(id, post => Object.assign(post, mergePost(post)));
+    const write = {};
+    const cards = cardsForPostRefresh(id);
+    for (const element of cards) displayedPostWrites.set(element, write);
+    for (const element of cards) {
+        if (!isCurrent()) return;
+        const context = element._postRenderContext;
+        if (!context || !element.isConnected || displayedPostWrites.get(element) !== write) continue;
+        const ownId = Number(element.dataset.postId);
+        const post = ownId === id
+            ? mergePost(context.post)
+            : { ...context.post, reposted_post: mergePost(context.post.reposted_post) };
+        const replacement = await D.renderPost(post, post.author || post.user || context.author, {
+            ...context.options,
+            mentionsCached: false,
+        });
+        if (!isCurrent()) return;
+        if (!replacement || !element.isConnected || displayedPostWrites.get(element) !== write) continue;
+        for (const name of postLayoutClasses) {
+            replacement.classList.toggle(name, element.classList.contains(name));
+        }
+        element.replaceWith(replacement);
+        D.finalizePostSizes(replacement);
+    }
+}
+
+export function applySavedPostEdit(post, isCurrent) {
+    const id = Number(post.id);
+    if (!Number.isInteger(id) || id <= 0) return;
+    return applyPostChange(id, existing => ({
+        ...existing,
+        ...post,
+        attachments: post.attachments.map(attachment => {
+            if (attachment?.type !== 'poll') return attachment;
+            const previous = Array.isArray(existing.attachments) && existing.attachments.find(item =>
+                item?.type === 'poll' && String(item.poll_id) === String(attachment.poll_id));
+            return previous?.poll ? { ...attachment, poll: previous.poll } : attachment;
+        }),
+    }), isCurrent);
+}
+
 export async function refreshDisplayedPost(postId) {
     const id = Number(postId);
     if (!Number.isInteger(id) || id <= 0 || cardsForPostRefresh(id).size === 0) return;
@@ -231,30 +276,7 @@ export async function refreshDisplayedPost(postId) {
             if (!isCurrent()) return;
             if (pending.dirty || Number(freshPost?.id) !== id) continue;
 
-            updateCachedPost(id, freshPost);
-            for (const element of cardsForPostRefresh(id)) {
-                const context = element._postRenderContext;
-                if (!context || !element.isConnected) continue;
-                const ownId = Number(element.dataset.postId);
-                const post = ownId === id
-                    ? { ...context.post, ...freshPost }
-                    : {
-                        ...context.post,
-                        reposted_post: { ...context.post.reposted_post, ...freshPost },
-                    };
-                const replacement = await D.renderPost(post, post.author || post.user || context.author, {
-                    ...context.options,
-                    mentionsCached: false,
-                });
-                if (!isCurrent()) return;
-                if (pending.dirty) break;
-                if (!replacement || !element.isConnected) continue;
-                for (const name of postLayoutClasses) {
-                    replacement.classList.toggle(name, element.classList.contains(name));
-                }
-                element.replaceWith(replacement);
-                D.finalizePostSizes(replacement);
-            }
+            await applyPostChange(id, post => ({ ...post, ...freshPost }), () => isCurrent() && !pending.dirty);
         } while (pending.dirty && isCurrent() && cardsForPostRefresh(id).size > 0);
     } finally {
         if (pendingPostRefreshes.get(id) === pending) pendingPostRefreshes.delete(id);
