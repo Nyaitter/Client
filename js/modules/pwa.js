@@ -101,7 +101,12 @@ function writePushEndpoints(endpoints) {
 function storePushEndpoint(userId, endpoint) {
     if (userId == null || !endpoint) return;
     const endpoints = readPushEndpoints();
-    endpoints[String(userId)] = String(endpoint);
+    const key = String(userId);
+    const value = String(endpoint);
+    for (const other of Object.keys(endpoints)) {
+        if (other !== key && endpoints[other] === value) delete endpoints[other];
+    }
+    endpoints[key] = value;
     writePushEndpoints(endpoints);
 }
 
@@ -113,21 +118,15 @@ function clearStoredPushEndpoint(userId) {
     writePushEndpoints(endpoints);
 }
 
-// ブラウザの購読が今の利用者のものかを見る。記録がない購読は、
-// サーバー側に今の利用者の購読があれば自分のものとして引き継ぐ。
-// 他の利用者のものとして記録がある購読は、引き継がない。
-function isOwnedPushSubscription(subscription, config) {
+// ブラウザの購読が今の利用者のものかを見る。記録のある購読だけを自分の
+// ものとして扱う。記録のない購読は未購読と表示し、購読ボタンの明示操作で
+// 引き継ぐ。サーバー側の件数だけでの推定はしない。
+function isOwnedPushSubscription(subscription) {
     const userId = getCurrentUser()?.id;
     if (!subscription?.endpoint || userId == null) return false;
     const endpoint = String(subscription.endpoint);
     const endpoints = readPushEndpoints();
-    if (endpoints[String(userId)] === endpoint) return true;
-    if (Object.values(endpoints).includes(endpoint)) return false;
-    if (Number(config?.subscription_count || 0) > 0) {
-        storePushEndpoint(userId, endpoint);
-        return true;
-    }
-    return false;
+    return endpoints[String(userId)] === endpoint;
 }
 
 export function setPushSettingsUi({
@@ -202,7 +201,7 @@ export async function loadPushSettingsState() {
         const subscription = await registration.pushManager.getSubscription();
         if (!isCurrent()) return null;
         const permission = Notification.permission;
-        const owned = isOwnedPushSubscription(subscription, configResult.data);
+        const owned = isOwnedPushSubscription(subscription);
         const state = { registration, config: configResult.data, subscription, permission, owned };
         if (permission === 'denied') {
             setPushSettingsUi({
