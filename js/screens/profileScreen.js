@@ -1436,8 +1436,8 @@ export function renderHeader() {
     const search = escapeHTML(t('nav.search_placeholder'));
     DOM.pageHeaderMain.innerHTML = `
         <div class="header-with-back-button">
-            <button class="header-back-btn" data-action="history-back" aria-label="${t('admin.back_label')}">${ICONS.back}</button>
             <button type="button" class="profile-follow-search-button scoped-list-header-search-button scoped-list-search-toggle" aria-label="${search}" title="${search}" hidden>${ICONS.explore}</button>
+            <button class="header-back-btn" data-action="history-back" aria-label="${t('admin.back_label')}">${ICONS.back}</button>
             <h2 id="page-title">
                 <div id="page-title-main">${t('nav.profile')}</div>
                 <small id="page-title-sub"></small>
