@@ -193,11 +193,12 @@ function transitionForHash(hash) {
 }
 
 export function showScreen(screenId, { restart = false, transition = 'peer' } = {}) {
-    activateScreen(screenId, { restart, transition });
+    const context = activateScreen(screenId, { restart, transition });
     setupTimelinePullToRefresh(refreshPullToRefreshContext);
     updatePullToRefreshAvailability();
     // 画面シェルを表示できた時点で、一覧データの取得完了を待たずに解除する。
     showLoading(false);
+    return context;
 }
 
 export async function router() {
@@ -287,7 +288,7 @@ async function navigateRoute(generation) {
         }
         const routeShowScreen = (screenId) => {
             if (generation !== routerGeneration) return;
-            showScreen(screenId, { restart: true, transition: transitionForHash(hash) });
+            return showScreen(screenId, { restart: true, transition: transitionForHash(hash) });
         };
         await renderRoute(route || { name: 'main' }, routeShowScreen);
     } catch (error) {
