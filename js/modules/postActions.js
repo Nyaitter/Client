@@ -9,6 +9,7 @@ import {
     invalidateUserProfilePageCaches,
 } from './cache.js';
 import { invalidateProfileTabPageCache } from './profilePageCache.js';
+import { confirmReactionId, restoreReactionId } from './postReactionIds.js';
 import { beginReactionSearchMutation } from './reactionSearchCache.js';
 import { updateCachedPost, deleteCachedPost } from './cacheIndex.js';
 import { router } from '../router.js';
@@ -1179,25 +1180,6 @@ export function openCommunityNoteModal(postId, post, postBody) {
     });
 }
 
-// 並行中の別の投稿は巻き戻さず、この投稿の所属と並びだけを復元する。
-function restoreReactionId(ids, originalIds, postId) {
-    const id = Number(postId);
-    const originalIndex = originalIds.findIndex((value) => Number(value) === id);
-    const hasId = ids.some((value) => Number(value) === id);
-    if (originalIndex < 0) return hasId ? ids.filter((value) => Number(value) !== id) : ids;
-    if (hasId) return ids;
-
-    const previous = new Set(originalIds.slice(0, originalIndex).map(Number));
-    const following = new Set(originalIds.slice(originalIndex + 1).map(Number));
-    let at = 0;
-    for (let i = 0; i < ids.length; i++) {
-        const other = Number(ids[i]);
-        if (following.has(other)) { at = i; break; }
-        if (previous.has(other)) at = i + 1;
-    }
-    return [...ids.slice(0, at), originalIds[originalIndex], ...ids.slice(at)];
-}
-
 function applyOptimisticPostToggle(button, postId, { activeClass, accountField }) {
     const countSpan = button.closest('.post-action')?.querySelector('.post-action-count') ?? null;
     const originalCount = D.getActionCount(countSpan);
@@ -1229,12 +1211,15 @@ function applyOptimisticPostToggle(button, postId, { activeClass, accountField }
                 currentUser[accountField] = restoreReactionId(ids, originalIds, postId);
             }
         },
-        applyServerState(serverIsActive, serverIds, serverCount) {
+        applyServerState(serverIsActive, serverCount) {
             button.classList.toggle(activeClass, Boolean(serverIsActive));
             if (countSpan && Number.isFinite(Number(serverCount))) {
                 D.setActionCountAnimated(countSpan, serverCount);
             }
-            if (currentUser && Array.isArray(serverIds)) currentUser[accountField] = serverIds;
+            if (currentUser) {
+                const ids = Array.isArray(currentUser[accountField]) ? currentUser[accountField] : [];
+                currentUser[accountField] = confirmReactionId(ids, originalIds, postId, Boolean(serverIsActive));
+            }
         },
     };
 }
@@ -1264,7 +1249,7 @@ export async function handleLike(button, postId) {
     try {
         const data = await globalThis.NyaitterClientInstance.posts.like(postId);
 
-        optimistic.applyServerState(data.liked, data.updated_likes, data.count);
+        optimistic.applyServerState(data.liked, data.count);
         if (optimistic.isActive && data.liked) playModernActionMotion(button, 'like');
         // サーバー確定値でキャッシュを更新
         updateCachedPost(postId, (p) => {
@@ -1320,7 +1305,7 @@ export async function handleStar(button, postId) {
     try {
         const data = await globalThis.NyaitterClientInstance.posts.star(postId);
 
-        optimistic.applyServerState(data.starred, data.updated_stars, data.count);
+        optimistic.applyServerState(data.starred, data.count);
         if (optimistic.isActive && data.starred) playModernActionMotion(button, 'bookmark');
         // サーバー確定値でキャッシュを更新
         updateCachedPost(postId, (p) => {
