@@ -1,3 +1,4 @@
+import { postEditEchoes } from './postEditEcho.js';
 // The call stack (callsCore) is only needed while a call is active. Call
 // events are always consumed by the call handler (events for rooms without
 // an open call panel are dropped there), so dispatch can safely go through
@@ -495,6 +496,7 @@ export function handleRealtimeEvent(event) {
     }
 
     if (event.type === 'post_updated') {
+        if (postEditEchoes.receive(event, user, globalThis.NyaitterClientInstance)) return;
         void loadPostsModule()
             .then((module) => getCurrentUser() === user && module.refreshDisplayedPost?.(event.post_id))
             .catch(() => {});

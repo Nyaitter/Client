@@ -8,6 +8,7 @@ import {
 } from './attachDragState.js';
 import { getCurrentUser } from '../state.js';
 import { withRequestTimeout } from '../utils/requestTimeout.js';
+import { postEditEchoes } from './postEditEcho.js';
 import { emoji_picker_create } from './format.js';
 import { ICONS } from '../icons.js';
 import { trackModalOpen, trackModalClose } from './modalHistory.js';
@@ -461,6 +462,8 @@ export async function handleUpdatePost(postId, originalAttachments, filesToAdd, 
     showLoading(true);
 
     let confirmed = false;
+    let echo;
+    let echoHandled = false;
     try {
         let newUploadedAttachments = [];
         if (filesToAdd.length > 0) {
@@ -509,6 +512,7 @@ export async function handleUpdatePost(postId, originalAttachments, filesToAdd, 
 
         const maskReasonValue = maskActive ? D.getMaskReason(DOM.editPostModalContent).trim() || null : null;
         if (!isCurrent()) return;
+        echo = postEditEchoes.begin(postId, viewer, client);
         const result = await withRequestTimeout(12000, signal => client.request(
             'PUT', `/posts/${encodeURIComponent(postId)}`, {
                 signal,
@@ -520,6 +524,7 @@ export async function handleUpdatePost(postId, originalAttachments, filesToAdd, 
                     lock: lockActive,
                     reply_control: replyControlValue,
                     wait_for_save: true,
+                    edit_request_id: echo?.id,
                 },
             },
         ));
@@ -536,7 +541,10 @@ export async function handleUpdatePost(postId, originalAttachments, filesToAdd, 
         }
         confirmed = true;
         try {
-            await D.applySavedPostEdit(saved, isCurrent);
+            if (!echo || echo.canApply()) {
+                await D.applySavedPostEdit(saved, () => isCurrent() && (!echo || echo.canApply()));
+            }
+            echoHandled = true;
         } catch (error) {
             console.error('Saved post could not be redrawn', error);
         }
@@ -555,6 +563,9 @@ export async function handleUpdatePost(postId, originalAttachments, filesToAdd, 
             showAppAlert(t('post.update_failed'));
         }
     } finally {
+        if (echo?.finish(echoHandled) && isCurrent()) {
+            void D.refreshDisplayedPost(postId).catch(error => console.error(error));
+        }
         if (button) {
             button.disabled = false;
             button.textContent = t('common.save');

@@ -1550,6 +1550,7 @@ function loadEditPost() {
                     createAttachmentId: composer.createAttachmentId,
                     ensureAttachPreviewDataUrl: attach.ensureAttachPreviewDataUrl,
                     applySavedPostEdit,
+                    refreshDisplayedPost,
                     getAttachFilePreviewUrl: attach.getAttachFilePreviewUrl,
                     getMarkdownEditorValue: editor.getMarkdownEditorValue,
                     getMaskReason: composer.getMaskReason,
