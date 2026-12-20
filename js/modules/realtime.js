@@ -496,7 +496,7 @@ export function handleRealtimeEvent(event) {
 
     if (event.type === 'post_updated') {
         void loadPostsModule()
-            .then((module) => module.refreshDisplayedPost?.(event.post_id))
+            .then((module) => getCurrentUser() === user && module.refreshDisplayedPost?.(event.post_id))
             .catch(() => {});
         return;
     }

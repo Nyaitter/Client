@@ -191,35 +191,73 @@ export function applyRealtimePostMetrics(event) {
     }
 }
 
+const pendingPostRefreshes = new Map();
+const postLayoutClasses = ['post-detail-main', 'thread-line-up', 'thread-line-down'];
+
+function cardsForPostRefresh(postId) {
+    const own = getDisplayedPostElements(postId)
+        ?? document.querySelectorAll(`.post[data-post-id="${postId}"]`);
+    return new Set([...own, ...actionCards(postId)]);
+}
+
 export async function refreshDisplayedPost(postId) {
-    const normalizedPostId = Number(postId);
-    if (!Number.isInteger(normalizedPostId) || normalizedPostId <= 0) return;
-    const displayed = getDisplayedPostElements(normalizedPostId)
-        ?? document.querySelectorAll(`.post[data-post-id="${normalizedPostId}"]`);
-    if (displayed.length === 0) return;
-    let freshPost = null;
-    try {
-        const data = await globalThis.NyaitterClientInstance.posts.get(String(normalizedPostId));
-        freshPost = data?.post || data;
-    } catch (_) {
+    const id = Number(postId);
+    if (!Number.isInteger(id) || id <= 0 || cardsForPostRefresh(id).size === 0) return;
+
+    const viewer = getCurrentUser();
+    const client = globalThis.NyaitterClientInstance;
+    const existing = pendingPostRefreshes.get(id);
+    if (existing && existing.viewer === viewer && existing.client === client) {
+        existing.dirty = true;
         return;
     }
-    if (!freshPost || Number(freshPost.id) !== normalizedPostId) return;
 
-    updateCachedPost(normalizedPostId, freshPost);
-    // 取得の間に表示要素が入れ替わっていることがあるため、反映の直前に引き直す。
-    const current = getDisplayedPostElements(normalizedPostId)
-        ?? document.querySelectorAll(`.post[data-post-id="${normalizedPostId}"]`);
-    for (const element of current) {
-        if (!element.isConnected) continue;
-        const renderedPost = element._nyaitterPost && Number(element._nyaitterPost.id) === normalizedPostId
-            ? Object.assign(element._nyaitterPost, freshPost)
-            : freshPost;
-        const replacement = await D.renderPost(renderedPost, renderedPost.author || renderedPost.user || null, {});
-        if (replacement) {
-            element.replaceWith(replacement);
-            D.finalizePostSizes(replacement);
-        }
+    const pending = { viewer, client, dirty: false };
+    pendingPostRefreshes.set(id, pending);
+    const isCurrent = () => pendingPostRefreshes.get(id) === pending
+        && getCurrentUser() === viewer
+        && globalThis.NyaitterClientInstance === client;
+
+    try {
+        do {
+            pending.dirty = false;
+            let freshPost;
+            try {
+                const data = await client.posts.get(String(id));
+                freshPost = data?.post || data;
+            } catch (_) {
+                // 取得失敗時は表示中の内容を保つ。
+            }
+            if (!isCurrent()) return;
+            if (pending.dirty || Number(freshPost?.id) !== id) continue;
+
+            updateCachedPost(id, freshPost);
+            for (const element of cardsForPostRefresh(id)) {
+                const context = element._postRenderContext;
+                if (!context || !element.isConnected) continue;
+                const ownId = Number(element.dataset.postId);
+                const post = ownId === id
+                    ? { ...context.post, ...freshPost }
+                    : {
+                        ...context.post,
+                        reposted_post: { ...context.post.reposted_post, ...freshPost },
+                    };
+                const replacement = await D.renderPost(post, post.author || post.user || context.author, {
+                    ...context.options,
+                    mentionsCached: false,
+                });
+                if (!isCurrent()) return;
+                if (pending.dirty) break;
+                if (!replacement || !element.isConnected) continue;
+                for (const name of postLayoutClasses) {
+                    replacement.classList.toggle(name, element.classList.contains(name));
+                }
+                element.replaceWith(replacement);
+                D.finalizePostSizes(replacement);
+            }
+        } while (pending.dirty && isCurrent() && cardsForPostRefresh(id).size > 0);
+    } finally {
+        if (pendingPostRefreshes.get(id) === pending) pendingPostRefreshes.delete(id);
     }
 }
 

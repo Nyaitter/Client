@@ -554,7 +554,10 @@ export async function renderPost(post, author, options = {}) {
             const deletedPostWrapper = document.createElement('div');
             deletedPostWrapper.className = 'post nui-card';
             deletedPostWrapper.dataset.nui = 'card';
-            if (!readOnly) deletedPostWrapper.dataset.postId = post.id;
+            if (!readOnly) {
+                deletedPostWrapper.dataset.postId = post.id;
+                deletedPostWrapper._postRenderContext = { post, author: displayAuthor, options };
+            }
 
             const deletedPostMain = document.createElement('div');
             deletedPostMain.className = 'post-main';
@@ -583,6 +586,7 @@ export async function renderPost(post, author, options = {}) {
         if (!readOnly) {
             postEl.dataset.postId = post.id;
             postEl.dataset.actionTargetId = originalPost.id;
+            postEl._postRenderContext = { post, author: displayAuthor, options };
         }
 
         const repostedPostMain = postEl.querySelector('.post-main');
@@ -635,6 +639,7 @@ export async function renderPost(post, author, options = {}) {
     if (!readOnly) {
         postEl.setAttribute('data-post-id', post.id);
         postEl.setAttribute('data-action-target-id', post.id);
+        postEl._postRenderContext = { post, author: displayAuthor, options };
     }
     postEl._nyaitterPost = post;
     postEl._displayAuthor = displayAuthor;
