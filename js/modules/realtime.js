@@ -135,6 +135,7 @@ const updateDmListPreview = async (dmId, message, currentUserId) => {
     preview.textContent = normalized || t('dm.new_message_received');
 };
 import { updateNavAndSidebars } from './sidebar.js';
+import { createVisiblePostSubscriptions } from './visiblePostSubscriptions.js';
 import {
     getDesiredTimelineStream,
     onRealtimeTimelineStreamChange,
@@ -171,15 +172,22 @@ onRealtimeTimelineStreamChange((previous, next) => {
     if (next) sendRealtimeJson({ type: 'timeline:subscribe', stream: next });
 });
 
-const visiblePostIds = new Set();
+const visiblePostSubscriptions = createVisiblePostSubscriptions();
+const sentPostSubscriptions = new WeakMap();
 const pinnedPostIds = new Set();
 let postVisibilityObserver = null;
 let postDomObserver = null;
 let postSubscriptionTimer = null;
 
 function sendPostSubscriptions() {
-    if (!getCurrentUser()) return;
-    sendRealtimeJson({ type: 'posts:subscribe', post_ids: [...visiblePostIds, ...pinnedPostIds].slice(0, 300) });
+    const socket = getRealtimeChannel();
+    if (!getCurrentUser() || !socket || getRealtimeAuthKey() !== 'cookie') return;
+    const ids = visiblePostSubscriptions.idsWithPins(pinnedPostIds);
+    const previous = sentPostSubscriptions.get(socket);
+    if (previous?.size === ids.size && [...ids].every((id) => previous.has(id))) return;
+    if (sendRealtimeJson({ type: 'posts:subscribe', post_ids: [...ids] })) {
+        sentPostSubscriptions.set(socket, ids);
+    }
 }
 
 // 画面にポスト要素が無くても購読を保つ。画面を閉じたら外すこと。
@@ -206,52 +214,42 @@ function schedulePostSubscriptionUpdate() {
 
 function ensurePostVisibilityTracking() {
     if (postVisibilityObserver || typeof IntersectionObserver === 'undefined' || !document.body) return;
+    const observed = new WeakSet();
     postVisibilityObserver = new IntersectionObserver((entries) => {
         let changed = false;
         for (const entry of entries) {
-            const postId = Number(entry.target?.dataset?.postId);
-            if (!Number.isInteger(postId) || postId <= 0) continue;
-            if (entry.isIntersecting) {
-                if (!visiblePostIds.has(postId)) {
-                    visiblePostIds.add(postId);
-                    changed = true;
-                }
-            } else if (visiblePostIds.delete(postId)) {
-                changed = true;
-            }
+            if (!observed.has(entry.target) || !entry.target.isConnected) continue;
+            if (visiblePostSubscriptions.setVisible(entry.target, entry.isIntersecting)) changed = true;
         }
         if (changed) schedulePostSubscriptionUpdate();
     });
     activateDisplayedPostIndex();
     const observePostElement = (element) => {
-        if (element?.dataset?.postId) {
-            postVisibilityObserver.observe(element);
-            registerDisplayedPostElement(element);
-        }
+        if (!document.body.contains(element) || observed.has(element)) return;
+        observed.add(element);
+        postVisibilityObserver.observe(element);
+        registerDisplayedPostElement(element);
     };
-    document.querySelectorAll('.post[data-post-id]').forEach(observePostElement);
+    const postSelector = '.post[data-post-id]';
+    const forEachPost = (node, visit) => {
+        if (node.nodeType !== 1) return;
+        if (node.matches(postSelector)) visit(node);
+        node.querySelectorAll(postSelector).forEach(visit);
+    };
+    document.querySelectorAll(postSelector).forEach(observePostElement);
     postDomObserver = new MutationObserver((mutations) => {
+        let changed = false;
+        const removePostElement = (element) => {
+            if (document.body.contains(element) || !observed.delete(element)) return;
+            postVisibilityObserver.unobserve(element);
+            unregisterDisplayedPostElement(element);
+            if (visiblePostSubscriptions.setVisible(element, false)) changed = true;
+        };
         for (const mutation of mutations) {
-            mutation.addedNodes.forEach((node) => {
-                if (node.nodeType !== 1) return;
-                if (node.matches?.('.post[data-post-id]')) observePostElement(node);
-                node.querySelectorAll?.('.post[data-post-id]').forEach(observePostElement);
-            });
-            mutation.removedNodes.forEach((node) => {
-                if (node.nodeType !== 1) return;
-                const removed = [];
-                if (node.matches?.('.post[data-post-id]')) removed.push(node);
-                node.querySelectorAll?.('.post[data-post-id]').forEach((element) => removed.push(element));
-                let changed = false;
-                for (const element of removed) {
-                    postVisibilityObserver.unobserve(element);
-                    unregisterDisplayedPostElement(element);
-                    const postId = Number(element.dataset.postId);
-                    if (Number.isInteger(postId) && visiblePostIds.delete(postId)) changed = true;
-                }
-                if (changed) schedulePostSubscriptionUpdate();
-            });
+            mutation.addedNodes.forEach((node) => forEachPost(node, observePostElement));
+            mutation.removedNodes.forEach((node) => forEachPost(node, removePostElement));
         }
+        if (changed) schedulePostSubscriptionUpdate();
     });
     postDomObserver.observe(document.body, { childList: true, subtree: true });
 }
