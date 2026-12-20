@@ -4,5 +4,9 @@
     "nap.json": "7f197eb0f860b8b66d9a415e59ea44bdd7cc02081ade9bceffd3cc17ea3460a1"
   },
   "libraries": {},
+  "sizes": {
+    "dist/nyaitter.js": 50585,
+    "nap.json": 63
+  },
   "externals": {}
 }
