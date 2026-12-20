@@ -9,6 +9,7 @@ import {
     invalidateUserProfilePageCaches,
 } from './cache.js';
 import { invalidateProfileTabPageCache } from './profilePageCache.js';
+import { beginReactionSearchMutation } from './reactionSearchCache.js';
 import { updateCachedPost, deleteCachedPost } from './cacheIndex.js';
 import { router } from '../router.js';
 import { whenVisible } from './translate.js';
@@ -1239,7 +1240,8 @@ function applyOptimisticPostToggle(button, postId, { activeClass, accountField }
 }
 
 export async function handleLike(button, postId) {
-    if (!getCurrentUser()) return void showLoginGuidance();
+    const viewerId = getCurrentUser()?.id;
+    if (viewerId == null) return void showLoginGuidance();
     if (button.disabled) return;
     stopModernActionMotion(button);
     const optimistic = applyOptimisticPostToggle(button, postId, {
@@ -1258,6 +1260,7 @@ export async function handleLike(button, postId) {
         p.likes = newCount;
     });
 
+    const finishReactionMutation = beginReactionSearchMutation(viewerId);
     try {
         const data = await globalThis.NyaitterClientInstance.posts.like(postId);
 
@@ -1271,7 +1274,7 @@ export async function handleLike(button, postId) {
             p.likes = Number(data.count) || 0;
         });
         // いいね一覧は所属自体が変わるため、ページキャッシュは丸ごと捨てる
-        invalidateProfileTabPageCache(getCurrentUser()?.id, 'likes');
+        invalidateProfileTabPageCache(viewerId, 'likes');
         void markNotificationsReadForPost(postId);
     } catch (e) {
         optimistic.restore();
@@ -1287,12 +1290,14 @@ export async function handleLike(button, postId) {
         console.error('いいね更新エラー:', e);
         showAppAlert(t('post.like_failed'));
     } finally {
+        finishReactionMutation();
         button.disabled = false;
     }
 }
 
 export async function handleStar(button, postId) {
-    if (!getCurrentUser()) return void showLoginGuidance();
+    const viewerId = getCurrentUser()?.id;
+    if (viewerId == null) return void showLoginGuidance();
     if (button.disabled) return;
     stopModernActionMotion(button);
     const optimistic = applyOptimisticPostToggle(button, postId, {
@@ -1311,6 +1316,7 @@ export async function handleStar(button, postId) {
         p.stars = newCount;
     });
 
+    const finishReactionMutation = beginReactionSearchMutation(viewerId);
     try {
         const data = await globalThis.NyaitterClientInstance.posts.star(postId);
 
@@ -1324,7 +1330,7 @@ export async function handleStar(button, postId) {
             p.stars = Number(data.count) || 0;
         });
         // スター一覧は所属自体が変わるため、ページキャッシュは丸ごと捨てる
-        invalidateProfileTabPageCache(getCurrentUser()?.id, 'stars');
+        invalidateProfileTabPageCache(viewerId, 'stars');
         void markNotificationsReadForPost(postId);
     } catch (e) {
         optimistic.restore();
@@ -1340,6 +1346,7 @@ export async function handleStar(button, postId) {
         console.error('お気に入り更新エラー:', e);
         showAppAlert(t('post.star_failed'));
     } finally {
+        finishReactionMutation();
         button.disabled = false;
     }
 }

@@ -10,9 +10,13 @@ import {
     setIsLoadingMore,
     getPostLoadObserver,
 } from '../state.js';
-import {
-} from '../modules/cache.js';
 import { getAuxiliaryPostPageCache, getUserPageCache } from '../modules/auxiliaryCaches.js';
+import {
+    clearReactionSearchPageCache,
+    getReactionSearchPageCache,
+    retireReactionSearchPageCache,
+    waitForReactionSearchMutation,
+} from '../modules/reactionSearchCache.js';
 import {
     navigateFromModal,
     restoreModalOnNavigation,
@@ -44,11 +48,9 @@ let activeSearchRequestVersion = 0;
 let activeSearchQuery = '';
 let activeSearchEntry = '';
 let activePostSearch = {};
-let activeReactionPostPages = null;
 
-export async function showSearchResults(query, tab = 'posts', showScreenFn = null, options = {}) {
+export async function showSearchResults(query, tab = 'posts', showScreenFn = null, options = {}, { restoreHistory = false } = {}) {
     activePostSearch = postSearchParams(options);
-    activeReactionPostPages = null;
     activeSearchQuery = query;
     activeSearchEntry = getScrollRouteKey(window.location.hash, 'posts');
     renderSearchHeader(query, tab, getEmoji(escapeHTML(query)));
@@ -83,6 +85,12 @@ export async function showSearchResults(query, tab = 'posts', showScreenFn = nul
 
 
     const context = getActiveScreenContext();
+    const viewerId = getCurrentUser()?.id;
+    if ((activePostSearch.liked || activePostSearch.bookmarked) && viewerId != null) {
+        const entry = activeSearchEntry;
+        if (!restoreHistory) clearReactionSearchPageCache(viewerId, entry);
+        context?.addCleanup(() => retireReactionSearchPageCache(viewerId, entry));
+    }
     bindAdvancedSearch(DOM.pageHeader, context, activePostSearch);
     await loadSearchTabContent(query, tab);
 }
@@ -196,6 +204,13 @@ export async function loadSearchTabContent(query, tab) {
             if (isCurrent()) showLoading(false);
             return;
         }
+        const pendingReaction = reactionOnly && waitForReactionSearchMutation(viewerId, signal);
+        if (pendingReaction) {
+            contentDiv.innerHTML = `<div class="spinner" role="status" aria-label="${t('common.loading')}"></div>`;
+            await pendingReaction;
+            if (!isCurrent()) return;
+            contentDiv.replaceChildren();
+        }
         if (query && !hasPostSearch && getCurrentUser() && !/(?:^|\s)-?(?:from|at|since|until|has|is):/i.test(query)) {
             const tagPostButton = document.createElement('button');
             tagPostButton.className = 'tag-post-button nui-button-secondary';
@@ -217,14 +232,10 @@ export async function loadSearchTabContent(query, tab) {
         const postResultsContainer = document.createElement('div');
         contentDiv.appendChild(postResultsContainer);
         const userScope = viewerId ?? 'guest';
-        if (reactionOnly && activeReactionPostPages?.viewerId !== viewerId) {
-            activeReactionPostPages = { viewerId, pages: new Map() };
-        }
         await loadPostsWithPagination(postResultsContainer, 'search', {
             query,
             postSearch: hasPostSearch ? activePostSearch : null,
-            // 反応の変更後に古い検索結果を復元しないよう、現在の検索画面でだけ保持する。
-            pageCache: reactionOnly ? activeReactionPostPages : getAuxiliaryPostPageCache(
+            pageCache: reactionOnly ? getReactionSearchPageCache(viewerId, activeSearchEntry) : getAuxiliaryPostPageCache(
                 hasPostSearch ? `${userScope}:search:filtered:${searchHash(query, activePostSearch)}` : `${userScope}:search:posts:${query}`,
             ),
             signal,
