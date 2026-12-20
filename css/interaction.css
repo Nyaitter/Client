@@ -1800,6 +1800,17 @@ button.dm-reply-reference:focus-visible {
     border-radius: 9999px;
 }
 
+#dm-call-button[aria-busy='true'] {
+    cursor: progress;
+}
+
+#dm-call-button > .spinner {
+    box-sizing: border-box;
+    width: 1em;
+    height: 1em;
+    border-width: 2px;
+}
+
 .dm-call-active-bar {
     flex-shrink: 0;
     display: flex;

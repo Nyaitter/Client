@@ -61,6 +61,7 @@ import {
 } from '../modules/scroll.js';
 
 import { userAvatarAttributes } from '../utils/userAvatar.js';
+import { withRequestTimeout } from '../utils/requestTimeout.js';
 import {
     escapeHTML,
     getUserDisplayId,
@@ -75,6 +76,7 @@ import { trackModalOpen, trackModalClose, trackModalForget } from '../modules/mo
 import '../iconsExtra.js';
 
 const DM_CONVERSATION_PAGE_SIZE = 30;
+const DM_CALL_STATUS_TIMEOUT_MS = 4_000;
 
 async function jumpToDmMessage(container, messageId, loadMore, isCurrent) {
     const view = container.querySelector('.dm-conversation-view');
@@ -288,18 +290,16 @@ export async function showDmConversation(dmId, { unreadBefore = null, refreshAtt
         void ensureConversationKey(dm.id, memberList).catch(() => {});
 
         const { title: headerTitle, subtitle: headerSubtitle } = describeDmRoom(dm);
-        let dmCallActive = false;
-        try {
-            const callInfo = await globalThis.NyaitterClientInstance.calls.getDmCall(dmId);
-            dmCallActive = Boolean(callInfo?.active);
-        } catch (_) {}
-        if (!isCurrent()) return;
-        const callButtonLabel = dmCallActive ? t('dm.join_call') : t('dm.start_call');
-        const dmCallBarHtml = dmCallActive ? `
-                <div class="dm-call-active-bar">
-                    <span>${t('dm.call_active')}</span>
-                    <button type="button" class="dm-call-active-join nui-button-secondary" data-nui="button-secondary" data-action="join-dm-call" data-dm-id="${escapeHTML(String(dm.id))}">${t('dm.join_call')}</button>
-                </div>` : '';
+        const callStatus = (async () => {
+            try {
+                const info = await withRequestTimeout(DM_CALL_STATUS_TIMEOUT_MS, signal =>
+                    globalThis.NyaitterClientInstance.request('GET', `/calls/dm/${encodeURIComponent(String(dmId))}`, { signal }));
+                return typeof info?.active === 'boolean' ? info.active : null;
+            } catch (_) {
+                return null;
+            }
+        })();
+        const callPendingLabel = t('common.loading');
 
         DOM.pageHeaderMain.innerHTML = `
             <div class="header-with-back-button dm-header-container">
@@ -307,11 +307,22 @@ export async function showDmConversation(dmId, { unreadBefore = null, refreshAtt
                     <h2 id="page-title" class="dm-header-title">${getEmoji(escapeHTML(headerTitle))}</h2>
                     <span class="dm-header-subtitle">${escapeHTML(headerSubtitle)}</span>
                 </div>
-                <button type="button" class="dm-manage-btn" title="${callButtonLabel}" aria-label="${callButtonLabel}" data-action="join-dm-call" data-dm-id="${escapeHTML(String(dm.id))}">${ICONS.phone}</button>
+                <button type="button" id="dm-call-button" class="dm-manage-btn" title="${callPendingLabel}" aria-label="${callPendingLabel}" aria-busy="true" disabled data-dm-id="${escapeHTML(String(dm.id))}"><span class="spinner" aria-hidden="true"></span></button>
                 <button type="button" class="dm-manage-btn" title="${t('dm.manage')}" aria-label="${t('dm.manage')}" data-action="open-dm-manage" data-dm-id="${escapeHTML(String(dm.id))}">${ICONS.more}</button>
             </div>
         `;
 
+        const callButton = DOM.pageHeaderMain.querySelector('#dm-call-button');
+        void callStatus.then((active) => {
+            if (!isCurrent() || !callButton?.isConnected) return;
+            const label = t(active === null ? 'call.title_fallback' : active ? 'dm.join_call' : 'dm.start_call');
+            callButton.title = label;
+            callButton.setAttribute('aria-label', label);
+            callButton.removeAttribute('aria-busy');
+            callButton.innerHTML = ICONS.phone;
+            callButton.dataset.action = 'join-dm-call';
+            callButton.disabled = false;
+        });
         setActiveDmId(String(dm.id));
         const posts = filterBlockedPosts(dm.post || []);
         setDmEditLoadPosts(editLoad, posts, { fromCache: usedCachedPayload });
@@ -366,7 +377,6 @@ export async function showDmConversation(dmId, { unreadBefore = null, refreshAtt
 
         if (isPending) {
             container.innerHTML = `
-                ${dmCallBarHtml}
                 <div class="dm-conversation-view">${messagesHTML}</div>
                 <div class="dm-request-approval-banner">
                     <div class="dm-request-approval-info">
@@ -399,7 +409,6 @@ export async function showDmConversation(dmId, { unreadBefore = null, refreshAtt
             });
         } else {
             container.innerHTML = `
-                ${dmCallBarHtml}
                 <div class="dm-conversation-view"><div class="dm-typing-preview" data-debug-private hidden></div>${messagesHTML}</div>
                 <div class="dm-message-form">
                     <div class="dm-form-content">
@@ -680,6 +689,16 @@ export async function showDmConversation(dmId, { unreadBefore = null, refreshAtt
         }
 
         setLastRenderedMessageId(posts.length > 0 ? posts[posts.length - 1].id : null);
+        void callStatus.then((active) => {
+            if (!active || !isCurrent() || !conversationView?.isConnected) return;
+            const scrollTop = conversationView.scrollTop;
+            container.insertAdjacentHTML('afterbegin', `
+                <div class="dm-call-active-bar">
+                    <span>${t('dm.call_active')}</span>
+                    <button type="button" class="dm-call-active-join nui-button-secondary" data-nui="button-secondary" data-action="join-dm-call" data-dm-id="${escapeHTML(String(dm.id))}">${t('dm.join_call')}</button>
+                </div>`);
+            if (conversationView.scrollTop !== scrollTop) conversationView.scrollTop = scrollTop;
+        });
     } catch (e) {
         if (!isCurrent()) return;
         console.error('DM会話の読み込みに失敗:', e);
