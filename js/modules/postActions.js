@@ -5,6 +5,7 @@ import {
     normalizePostId,
     invalidateTimelinePageCache,
     getDisplayedPostElements,
+    getDisplayedPostActionElements,
     getDisplayedPostElementsByAuthor,
     invalidateUserProfilePageCaches,
 } from './cache.js';
@@ -110,6 +111,22 @@ const pendingMetricPatches = new WeakMap();
 const metricElementNear = new WeakMap();
 let metricObserver = null;
 
+function actionCards(postId) {
+    return getDisplayedPostActionElements(postId)
+        ?? document.querySelectorAll(`.post[data-action-target-id="${postId}"]`);
+}
+
+function ownedActionButton(element, className) {
+    for (const button of element.querySelectorAll(`.${className}`)) {
+        if (button.closest('.post') === element) return button;
+    }
+    return null;
+}
+
+function actionCountSpan(button) {
+    return button?.closest('.post-action')?.querySelector('.post-action-count') ?? null;
+}
+
 const metricSpanCache = new WeakMap();
 function applyMetricPatchToElement(element, patch) {
     let spans = metricSpanCache.get(element);
@@ -120,7 +137,7 @@ function applyMetricPatchToElement(element, patch) {
     for (const [key, className] of Object.entries(REALTIME_METRIC_BUTTON_CLASSES)) {
         if (!(key in patch)) continue;
         if (!(key in spans)) {
-            spans[key] = element.querySelector(`.${className}`)?.closest('.post-action')?.querySelector('.post-action-count') || null;
+            spans[key] = actionCountSpan(ownedActionButton(element, className));
         }
         const span = spans[key];
         if (!span) continue;
@@ -157,9 +174,7 @@ export function applyRealtimePostMetrics(event) {
     if (Object.keys(patch).length === 0) return;
 
     updateCachedPost(postId, patch);
-    const displayed = getDisplayedPostElements(postId)
-        ?? document.querySelectorAll(`.post[data-post-id="${postId}"]`);
-    for (const element of displayed) {
+    for (const element of actionCards(postId)) {
         if (element._nyaitterPost && Number(element._nyaitterPost.id) === postId) {
             Object.assign(element._nyaitterPost, patch);
         }
@@ -1180,46 +1195,56 @@ export function openCommunityNoteModal(postId, post, postBody) {
     });
 }
 
-function applyOptimisticPostToggle(button, postId, { activeClass, accountField }) {
-    const countSpan = button.closest('.post-action')?.querySelector('.post-action-count') ?? null;
-    const originalCount = D.getActionCount(countSpan);
+const pendingReactionToggles = new Set();
+
+function applyOptimisticPostToggle(button, postId, { activeClass, accountField, buttonClass }) {
+    const currentUser = getCurrentUser();
+    const targetId = Number(postId);
+    const key = `${currentUser.id}:${accountField}:${targetId}`;
+    if (button.disabled || !Number.isInteger(targetId) || targetId <= 0 || pendingReactionToggles.has(key)) return null;
+    pendingReactionToggles.add(key);
+    stopModernActionMotion(button);
+
+    const originalCount = D.getActionCount(actionCountSpan(button));
     const wasActive = button.classList.contains(activeClass);
     const isActive = !wasActive;
-    const currentUser = getCurrentUser();
-    const originalIds = Array.isArray(currentUser?.[accountField])
-        ? [...currentUser[accountField]]
-        : [];
-    const nextIds = new Set(originalIds.map(Number));
-    if (isActive) nextIds.add(Number(postId));
-    else nextIds.delete(Number(postId));
-
-    button.classList.toggle(activeClass, isActive);
-    if (countSpan && Number.isFinite(originalCount)) {
-        D.setActionCountAnimated(countSpan, originalCount + (isActive ? 1 : -1));
+    const originalIds = Array.isArray(currentUser[accountField]) ? currentUser[accountField] : [];
+    const controlled = new Set();
+    function paint(active, count, lock = false) {
+        const buttons = new Set([button]);
+        for (const card of actionCards(targetId)) {
+            const peer = ownedActionButton(card, buttonClass);
+            if (peer) buttons.add(peer);
+        }
+        for (const target of buttons) {
+            target.classList.toggle(activeClass, active);
+            if (Number.isFinite(count)) D.setActionCountAnimated(actionCountSpan(target), Math.max(0, count));
+            if (lock && !target.disabled) {
+                target.disabled = true;
+                controlled.add(target);
+            }
+        }
     }
-    if (currentUser) currentUser[accountField] = [...nextIds];
+    const optimisticCount = originalCount + (isActive ? 1 : -1);
+    paint(isActive, optimisticCount, true);
+    currentUser[accountField] = confirmReactionId(originalIds, originalIds, targetId, isActive);
 
     return {
         isActive,
         restore() {
-            button.classList.toggle(activeClass, wasActive);
-            if (countSpan && Number.isFinite(originalCount)) {
-                D.setActionCountAnimated(countSpan, originalCount);
-            }
-            if (currentUser) {
-                const ids = Array.isArray(currentUser[accountField]) ? currentUser[accountField] : [];
-                currentUser[accountField] = restoreReactionId(ids, originalIds, postId);
-            }
+            paint(wasActive, originalCount);
+            const ids = Array.isArray(currentUser[accountField]) ? currentUser[accountField] : [];
+            currentUser[accountField] = restoreReactionId(ids, originalIds, targetId);
         },
         applyServerState(serverIsActive, serverCount) {
-            button.classList.toggle(activeClass, Boolean(serverIsActive));
-            if (countSpan && Number.isFinite(Number(serverCount))) {
-                D.setActionCountAnimated(countSpan, serverCount);
-            }
-            if (currentUser) {
-                const ids = Array.isArray(currentUser[accountField]) ? currentUser[accountField] : [];
-                currentUser[accountField] = confirmReactionId(ids, originalIds, postId, Boolean(serverIsActive));
-            }
+            const active = Boolean(serverIsActive);
+            paint(active, serverCount == null ? NaN : Number(serverCount));
+            const ids = Array.isArray(currentUser[accountField]) ? currentUser[accountField] : [];
+            currentUser[accountField] = confirmReactionId(ids, originalIds, targetId, active);
+        },
+        finish() {
+            pendingReactionToggles.delete(key);
+            for (const target of controlled) target.disabled = false;
         },
     };
 }
@@ -1227,13 +1252,12 @@ function applyOptimisticPostToggle(button, postId, { activeClass, accountField }
 export async function handleLike(button, postId) {
     const viewerId = getCurrentUser()?.id;
     if (viewerId == null) return void showLoginGuidance();
-    if (button.disabled) return;
-    stopModernActionMotion(button);
     const optimistic = applyOptimisticPostToggle(button, postId, {
         activeClass: 'liked',
         accountField: 'like',
+        buttonClass: 'like-button',
     });
-    button.disabled = true;
+    if (!optimistic) return;
 
     // 楽観的にキャッシュのいいね状態とカウントを更新
     updateCachedPost(postId, (p) => {
@@ -1249,6 +1273,7 @@ export async function handleLike(button, postId) {
     try {
         const data = await globalThis.NyaitterClientInstance.posts.like(postId);
 
+        if (getCurrentUser()?.id !== viewerId) return;
         optimistic.applyServerState(data.liked, data.count);
         if (optimistic.isActive && data.liked) playModernActionMotion(button, 'like');
         // サーバー確定値でキャッシュを更新
@@ -1262,6 +1287,7 @@ export async function handleLike(button, postId) {
         invalidateProfileTabPageCache(viewerId, 'likes');
         void markNotificationsReadForPost(postId);
     } catch (e) {
+        if (getCurrentUser()?.id !== viewerId) return;
         optimistic.restore();
         // 失敗時は元に戻す
         updateCachedPost(postId, (p) => {
@@ -1276,20 +1302,19 @@ export async function handleLike(button, postId) {
         showAppAlert(t('post.like_failed'));
     } finally {
         finishReactionMutation();
-        button.disabled = false;
+        optimistic.finish();
     }
 }
 
 export async function handleStar(button, postId) {
     const viewerId = getCurrentUser()?.id;
     if (viewerId == null) return void showLoginGuidance();
-    if (button.disabled) return;
-    stopModernActionMotion(button);
     const optimistic = applyOptimisticPostToggle(button, postId, {
         activeClass: 'starred',
         accountField: 'star',
+        buttonClass: 'star-button',
     });
-    button.disabled = true;
+    if (!optimistic) return;
 
     // 楽観的にキャッシュのお気に入り状態とカウントを更新
     updateCachedPost(postId, (p) => {
@@ -1305,6 +1330,7 @@ export async function handleStar(button, postId) {
     try {
         const data = await globalThis.NyaitterClientInstance.posts.star(postId);
 
+        if (getCurrentUser()?.id !== viewerId) return;
         optimistic.applyServerState(data.starred, data.count);
         if (optimistic.isActive && data.starred) playModernActionMotion(button, 'bookmark');
         // サーバー確定値でキャッシュを更新
@@ -1318,6 +1344,7 @@ export async function handleStar(button, postId) {
         invalidateProfileTabPageCache(viewerId, 'stars');
         void markNotificationsReadForPost(postId);
     } catch (e) {
+        if (getCurrentUser()?.id !== viewerId) return;
         optimistic.restore();
         // 失敗時は元に戻す
         updateCachedPost(postId, (p) => {
@@ -1332,7 +1359,7 @@ export async function handleStar(button, postId) {
         showAppAlert(t('post.star_failed'));
     } finally {
         finishReactionMutation();
-        button.disabled = false;
+        optimistic.finish();
     }
 }
 
