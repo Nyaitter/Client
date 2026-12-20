@@ -1,5 +1,5 @@
 import { t } from './i18n.js';
-import { matchScopedUser, waitForScopedPage } from './scopedListSearch.js';
+import { fetchProfileSearchPage } from './scopedListSearch.js';
 import {
     getCurrentUser,
     setCurrentPagination,
@@ -32,7 +32,13 @@ import {
 async function fetchUserPageData(type, options, pageNumber, pageSize, cursor) {
     const from = pageNumber * pageSize;
     const api = globalThis.NyaitterClientInstance.users;
-    if (type === 'follows' && !options.userId) {
+    if (options.scopedQuery) {
+        if (options.userId == null) throw new Error('Missing profile search target');
+        const section = type === 'follows' ? 'following' : type;
+        const { rows: users, hasMore, nextCursor } = await fetchProfileSearchPage(section, options, pageSize, cursor);
+        return { users, hasMore, nextCursor };
+    }
+    if (type === 'follows' && options.userId == null) {
         const ids = (options.ids || []).slice(from, from + pageSize);
         if (!ids.length) return { users: [], hasMore: false };
         const data = await api.getBatch(ids, { signal: options.signal });
@@ -74,7 +80,7 @@ export function renderUserCard(u) {
     const userCard = document.createElement('div');
     userCard.className = 'profile-card widget-item';
 
-    const userId = u.id || u.user_id;
+    const userId = u.id ?? u.user_id;
     const userLink = document.createElement('a');
     userLink.href = `#profile/${userId}`;
     userLink.className = 'profile-link';
@@ -138,7 +144,7 @@ export function renderUserCard(u) {
 export async function loadUsersWithPagination(container, type, options = {}) {
     options = bindPaginationOptionsToRoute(options);
     if (!container.isConnected || !options.isCurrent()) return;
-    const userPageCache = options.pageCache || { pages: new Map() };
+    const userPageCache = options.scopedQuery ? null : options.pageCache || { pages: new Map() };
     const preloadPromises = new Map();
     const requestedPageSize = Number(options.pageSize) || 20;
     const pageSize = isDataSaverEnabled()
@@ -165,7 +171,7 @@ export async function loadUsersWithPagination(container, type, options = {}) {
 
     async function loadPage(cachedOnly) {
         const pageNumber = pagination.page;
-        let result = userPageCache.pages.get(pageNumber);
+        let result = userPageCache?.pages.get(pageNumber);
         if (!result && preloadPromises.has(pageNumber)) {
             result = await preloadPromises.get(pageNumber);
             if (!isActive()) return false;
@@ -173,9 +179,6 @@ export async function loadUsersWithPagination(container, type, options = {}) {
         if (!result) {
             if (cachedOnly) return false;
             try {
-                if (options.scopedQuery && pageNumber > 0) {
-                    if (!(await waitForScopedPage(options.signal)) || !isActive()) return false;
-                }
                 result = await fetchUserPageData(type, options, pageNumber, pageSize, nextCursor);
             } catch (error) {
                 if (!isActive()) return false;
@@ -194,13 +197,12 @@ export async function loadUsersWithPagination(container, type, options = {}) {
                 return false;
             }
             if (!isActive()) return false;
-            savePostPageCache(userPageCache, pageNumber, result);
+            if (userPageCache) savePostPageCache(userPageCache, pageNumber, result);
         }
 
         const users = Array.isArray(result.users) ? result.users : [];
         try {
-            const visibleUsers = options.scopedQuery ? users.filter((user) => matchScopedUser(user, options.scopedQuery)) : users;
-            trigger.before(...visibleUsers.map(renderUserCard));
+            trigger.before(...users.map(renderUserCard));
         } catch (error) {
             console.error(`${type}のユーザー表示に失敗:`, error);
             trigger.textContent = t('profile.load_failed_short');

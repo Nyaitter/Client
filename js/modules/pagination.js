@@ -23,6 +23,7 @@ import { createViewportObserver } from '../utils/viewport.js';
 import { getPostsPerPage } from './theme.js';
 import { ICONS } from '../icons.js';
 import { postSearchParams } from '../utils/postSearchOptions.js';
+import { fetchProfileSearchPage } from './scopedListSearch.js';
 
 export function isPrivateSectionError(error) {
     return error?.status === 403 && error?.data?.visibility === 'private';
@@ -122,28 +123,8 @@ export async function fetchOptimizedPostPage(
         const from = page * pageSize;
         if (options.userId != null) {
             if (options.scopedQuery) {
-                const data = await globalThis.NyaitterClientInstance.request('GET', `/users/${encodeURIComponent(options.userId)}/${type}`, {
-                    query: {
-                        q: options.scopedQuery,
-                        limit: pageSize,
-                        ...(beforeCursor == null ? { offset: 0 } : { cursor: beforeCursor }),
-                    },
-                    signal: options.signal,
-                });
-                // 検索に対応していない応答を絞り込み済みとして表示しない。
-                if (!Array.isArray(data?.posts) || typeof data.has_more !== 'boolean' ||
-                    (data.has_more
-                        ? typeof data.next_cursor !== 'string' || !data.next_cursor || data.next_cursor === beforeCursor
-                        : data.next_cursor !== null)) {
-                    throw new Error('Invalid reaction search page');
-                }
-                return {
-                    posts: data.posts,
-                    hasMore: data.has_more,
-                    nextCursor: data.next_cursor,
-                    showPinPost: false,
-                    context: null,
-                };
+                const { rows: posts, hasMore, nextCursor } = await fetchProfileSearchPage(type, options, pageSize, beforeCursor);
+                return { posts, hasMore, nextCursor, showPinPost: false, context: null };
             }
             const data = type === 'likes'
                 ? await globalThis.NyaitterClientInstance.users.getLikes(options.userId, { limit: pageSize, offset: from }, { signal: options.signal })

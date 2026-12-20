@@ -1,6 +1,5 @@
 import { ICONS } from '../icons.js';
 import { guardSearchFormComposition } from '../utils/searchIme.js';
-import { getUserDisplayId } from '../utils/helpers.js';
 import { t } from './i18n.js';
 
 const activeSearches = new WeakMap();
@@ -10,30 +9,21 @@ function normalize(value) {
     return String(value ?? '').normalize('NFKC').toLowerCase().trim();
 }
 
-function userFields(user) {
-    return user ? [user.name, user.handle_id, getUserDisplayId(user)] : [];
-}
-
-function matches(fields, query) {
-    const text = fields.map(normalize).join(' ');
-    return query.split(/\s+/).every((word) => text.includes(word));
-}
-
-export function matchScopedUser(user, query) {
-    return matches([...userFields(user), user?.me || user?.bio], query);
-}
-
-export function waitForScopedPage(signal) {
-    if (signal?.aborted) return Promise.resolve(false);
-    return new Promise((resolve) => {
-        const finish = () => {
-            window.clearTimeout(timer);
-            signal?.removeEventListener('abort', finish);
-            resolve(!signal?.aborted);
-        };
-        const timer = window.setTimeout(finish, 160);
-        signal?.addEventListener('abort', finish, { once: true });
+export async function fetchProfileSearchPage(section, { userId, scopedQuery, signal }, limit, cursor) {
+    const reactions = section === 'likes' || section === 'stars';
+    const data = await globalThis.NyaitterClientInstance.request('GET', `/users/${encodeURIComponent(userId)}/${section}`, {
+        query: { q: scopedQuery, limit, ...(cursor == null ? { offset: 0 } : { cursor }) },
+        signal,
     });
+    const rows = data?.[reactions ? 'posts' : section];
+    // 古いフォロー一覧は検索語を無視して同じ形式のページを返す。
+    if ((!reactions && data?.search_applied !== true) || !Array.isArray(rows) ||
+        typeof data.has_more !== 'boolean' || (data.has_more
+            ? typeof data.next_cursor !== 'string' || !data.next_cursor || data.next_cursor === cursor
+            : data.next_cursor !== null)) {
+        throw new Error('Invalid profile search page');
+    }
+    return { rows, hasMore: data.has_more, nextCursor: data.next_cursor };
 }
 
 export function closeScopedListSearch(container) {

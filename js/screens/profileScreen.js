@@ -909,44 +909,21 @@ export async function loadProfileTabContent(user, subpage, options = {}) {
                 break;
             }
             case 'following':
-                if (user.visibility?.following !== 'public') {
-                    contentDiv.innerHTML = privateSectionNoticeHtml('profile.following_private');
-                    break;
-                }
-                await loadScopedList(contentDiv, loadUsersWithPagination, 'follows', {
-                    userId: user.id,
-                    pageCache: getUserPageCache(
-                        `${getCurrentUser()?.id ?? 'guest'}:profile-users:${user.id}:following`,
-                    ),
-                    signal,
-                });
-                break;
             case 'followers':
-                if (user.visibility?.followers !== 'public') {
-                    contentDiv.innerHTML = privateSectionNoticeHtml('profile.followers_private');
+            case 'friends': {
+                if (user.visibility?.[subpage] !== 'public') {
+                    contentDiv.innerHTML = privateSectionNoticeHtml(`profile.${subpage}_private`);
                     break;
                 }
-                await loadScopedList(contentDiv, loadUsersWithPagination, 'followers', {
+                const viewerId = getCurrentUser()?.id;
+                await loadScopedList(contentDiv, loadUsersWithPagination, subpage === 'following' ? 'follows' : subpage, {
                     userId: user.id,
-                    pageCache: getUserPageCache(
-                        `${getCurrentUser()?.id ?? 'guest'}:profile-users:${user.id}:followers`,
-                    ),
+                    pageCache: getUserPageCache(`${viewerId ?? 'guest'}:profile-users:${user.id}:${subpage}`),
+                    isCurrent: () => getCurrentUser()?.id === viewerId,
                     signal,
                 });
                 break;
-            case 'friends':
-                if (user.visibility?.friends !== 'public') {
-                    contentDiv.innerHTML = privateSectionNoticeHtml('profile.friends_private');
-                    break;
-                }
-                await loadScopedList(contentDiv, loadUsersWithPagination, 'friends', {
-                    userId: user.id,
-                    pageCache: getUserPageCache(
-                        `${getCurrentUser()?.id ?? 'guest'}:profile-users:${user.id}:friends`,
-                    ),
-                    signal,
-                });
-                break;
+            }
             case 'media': {
                 const mediaSubType = getProfileMediaMode(user.id);
                 await loadMediaGrid(contentDiv, { userId: user.id, type: mediaSubType === 'all' ? null : mediaSubType });
