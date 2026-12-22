@@ -1,6 +1,7 @@
 import { getSafeColorPalette, normalizeColorTheme } from '../../modules/theme.js';
 import { normalizePostTimestampFormat, normalizeToastDurationSeconds } from '../../utils/helpers.js';
 import { normalizeDmInvitation, normalizeLargePostDisplay, normalizePostActionLayout } from './config.js';
+import { normalizeRingtoneId } from '../../modules/ringtones.js';
 
 export function readSettingsForm(form, currentSettings = {}) {
     const ngWordsInput = form.querySelector('#setting-ng-words');
@@ -15,12 +16,17 @@ export function readSettingsForm(form, currentSettings = {}) {
         : badgeMode === 'custom'
             ? [...badgeShownList.querySelectorAll(':scope > [data-badge-id]')].map(item => JSON.parse(item.dataset.badgeId))
             : null;
+    const ringtoneSelect = form.querySelector('#setting-ringtone');
+    const ringtoneValue = ringtoneSelect?.value || '';
     return {
         name: form.querySelector('#setting-username')?.value.trim(),
         me: form.querySelector('#setting-me')?.value.trim(),
         handle_id: form.querySelector('#setting-handle-id')?.value.trim(),
         settings: {
             ...currentSettings,
+            ringtone: ringtoneValue
+                ? normalizeRingtoneId(ringtoneValue)
+                : normalizeRingtoneId(currentSettings.ringtone),
             show_ranks: form.querySelector('#setting-show-ranks')?.checked ?? (currentSettings.show_ranks !== false),
             presence_status: ['online', 'afk', 'dnd', 'private'].includes(form.querySelector('#setting-presence-status')?.value)
                 ? form.querySelector('#setting-presence-status').value
