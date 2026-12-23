@@ -15,6 +15,13 @@ function dispatchCallEvent(event) {
         .then((module) => module.handleCallEvent(event))
         .catch(() => {});
 }
+let ringtonesModulePromise = null;
+function loadRingtonesModule() {
+    if (!ringtonesModulePromise) {
+        ringtonesModulePromise = import('./ringtones.js');
+    }
+    return ringtonesModulePromise;
+}
 function notifyCallConnectionClosed() {
     if (!callsModulePromise) return;
     void callsModulePromise
@@ -412,15 +419,32 @@ function handleNotificationNewEvent(event, user, notifications) {
             const callKind = normalized.target?.kind === 'stage' ? 'stage' : 'dm';
             const callHash = targetId != null ? `#call/${callKind}/${encodeURIComponent(String(targetId))}` : null;
             if (callHash && window.location.hash !== callHash) {
+                const joinCall = () => {
+                    void loadCallsModule()
+                        .then((module) => module.openCall(callKind, targetId, { requireActive: true, autoJoin: true }))
+                        .catch((error) => showAppAlert(error.message));
+                };
+                const stopRingtone = () => {
+                    void loadRingtonesModule()
+                        .then((module) => module.stopRingtone())
+                        .catch(() => {});
+                };
+                void loadRingtonesModule()
+                    .then((module) => module.playRingtone(getCurrentUser()?.settings?.ringtone))
+                    .catch(() => {});
                 showToast(null, {
                     title: notifications.getNotificationDisplayText(normalized),
                     duration: 45000,
+                    actions: [
+                        { label: t('call.answer'), primary: true, onClick: joinCall },
+                        {
+                            label: t('call.decline'),
+                            onClick: () => { void notifications.markNotificationItemAsReadSilently(notificationId); },
+                        },
+                    ],
                     onInteract: () => { void notifications.markNotificationItemAsReadSilently(notificationId); },
-                    onClick: () => {
-                        void loadCallsModule()
-                            .then((module) => module.openCall(callKind, targetId, { requireActive: true, autoJoin: true }))
-                            .catch((error) => showAppAlert(error.message));
-                    },
+                    onClick: joinCall,
+                    onDismiss: stopRingtone,
                 });
             } else if (!callHash) {
                 showToast(null, {

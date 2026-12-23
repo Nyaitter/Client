@@ -6,11 +6,5 @@
     "nap.json": "967cc0d009174c99a86fc5309c59d690496966bb980fa81a62db417d6c2c10d3"
   },
   "libraries": {},
-  "sizes": {
-    "dist/index.cjs": 227435,
-    "dist/index.js": 127573,
-    "dist/nyarkdown.css": 6290,
-    "nap.json": 113
-  },
   "externals": {}
 }

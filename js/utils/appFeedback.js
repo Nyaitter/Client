@@ -228,6 +228,9 @@ function dismissToast(entry) {
     entry.leaving = true;
     activeToasts.delete(entry);
     entry.el.classList.add('is-leaving');
+    if (typeof entry.onDismiss === 'function') {
+        try { entry.onDismiss(); } catch (_) {}
+    }
     setTimeout(() => {
         entry.el.remove();
         layoutToasts();
@@ -268,7 +271,7 @@ function bindToastSwipe(entry) {
     let startY = 0;
     el.addEventListener('pointerdown', (event) => {
         if (!isToastDeckMode() || !el.classList.contains('is-front')) return;
-        if (event.target.closest('.nyaitter-toast-close')) return;
+        if (event.target.closest('.nyaitter-toast-close, .nyaitter-toast-actions button')) return;
         entry.dragging = true;
         entry.dragMoved = false;
         entry.markInteracted?.();
@@ -301,7 +304,7 @@ function bindToastSwipe(entry) {
  * 画面右上（モバイルでは上部）に表示するトースト通知。
  * タイトルと本文のほか、項目のリストも渡せる。
  */
-export function showToast(message, { title, body, items, duration, onClick, onInteract } = {}) {
+export function showToast(message, { title, body, items, actions, duration, onClick, onInteract, onDismiss } = {}) {
     if (typeof document === 'undefined') return;
     const effectiveDuration = duration ?? getToastDurationMs();
     const container = ensureToastContainer();
@@ -350,6 +353,26 @@ export function showToast(message, { title, body, items, duration, onClick, onIn
     row.appendChild(content);
     row.appendChild(closeButton);
     el.appendChild(row);
+    if (Array.isArray(actions) && actions.length > 0) {
+        const actionsEl = document.createElement('div');
+        actionsEl.className = 'nyaitter-toast-actions';
+        for (const action of actions) {
+            if (!action || typeof action.label !== 'string' || !action.label) continue;
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = action.primary ? 'nui-button' : 'nui-button-secondary';
+            button.textContent = action.label;
+            button.addEventListener('click', (event) => {
+                event.stopPropagation();
+                dismissToast(entry);
+                if (typeof action.onClick === 'function') {
+                    try { action.onClick(); } catch (_) {}
+                }
+            });
+            actionsEl.appendChild(button);
+        }
+        if (actionsEl.childElementCount > 0) el.appendChild(actionsEl);
+    }
     container.appendChild(el);
 
     const entry = {
@@ -370,6 +393,7 @@ export function showToast(message, { title, body, items, duration, onClick, onIn
             }
         },
         onClick: typeof onClick === 'function' ? onClick : null,
+        onDismiss: typeof onDismiss === 'function' ? onDismiss : null,
         setOnClick(handler) {
             entry.onClick = typeof handler === 'function' ? handler : null;
             el.classList.toggle('is-clickable', entry.onClick !== null);

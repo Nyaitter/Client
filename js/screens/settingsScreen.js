@@ -52,6 +52,14 @@ import {
 } from '../modules/auth.js';
 import { updateNavAndSidebars } from '../modules/sidebar.js';
 import { applyDataSaverRealtimePreference, unsubscribeFromChanges } from '../modules/realtimeClient.js';
+import {
+    CUSTOM_RINGTONE_ID,
+    DEFAULT_RINGTONE_ID,
+    getCustomRingtone,
+    loadSounds,
+    normalizeRingtoneId,
+    saveCustomRingtone,
+} from '../modules/ringtones.js';
 import { refreshMarkdownContentEditors } from '../modules/editor.js';
 import { renderNyarkDown } from '../modules/nyarkdown.js';
 import { isSafeWebUrl } from '../modules/safeUrl.js';
@@ -434,6 +442,53 @@ function reconcileRankDisplaySettings(form, settings, submitted, failed = false)
     }));
 }
 
+async function bindRingtoneSetting() {
+    const select = document.getElementById('setting-ringtone');
+    if (!select) return;
+    const customRow = document.getElementById('setting-ringtone-custom');
+    const fileInput = document.getElementById('setting-ringtone-file');
+    const customName = document.getElementById('setting-ringtone-custom-name');
+    const saved = normalizeRingtoneId(getCurrentUser().settings?.ringtone);
+    const showCustomRow = () => {
+        if (customRow) customRow.hidden = select.value !== CUSTOM_RINGTONE_ID;
+        if (customName) customName.textContent = getCustomRingtone()?.name || '';
+    };
+    select.addEventListener('change', showCustomRow);
+    fileInput?.addEventListener('change', async () => {
+        const file = fileInput.files?.[0];
+        if (!file) return;
+        try {
+            await saveCustomRingtone(file);
+            if (customName) customName.textContent = file.name || '';
+        } catch (error) {
+            fileInput.value = '';
+            void showAppAlert(error.message);
+        }
+    });
+    const { tracks } = await loadSounds();
+    const effective = tracks.some((track) => track.id === saved) || saved === CUSTOM_RINGTONE_ID
+        ? saved
+        : DEFAULT_RINGTONE_ID;
+    select.replaceChildren(...tracks.map((track) => {
+        const option = document.createElement('option');
+        option.value = track.id;
+        option.textContent = track.name;
+        return option;
+    }));
+    if (tracks.length === 0) {
+        const fallback = document.createElement('option');
+        fallback.value = effective;
+        fallback.textContent = effective;
+        select.appendChild(fallback);
+    }
+    const customOption = document.createElement('option');
+    customOption.value = CUSTOM_RINGTONE_ID;
+    customOption.textContent = t('settings.ringtone.custom');
+    select.appendChild(customOption);
+    select.value = effective;
+    showCustomRow();
+}
+
 export async function showSettingsScreen(
     initialGroup = getSettingsGroupFromHash(),
     showScreenFn = null,
@@ -777,6 +832,13 @@ export async function showSettingsScreen(
                         <input type="number" id="setting-toast-duration" class="nui-input" step="any">
                         <span>${t('helpers.unit_seconds')}</span>
                     </div>
+                    <label for="setting-ringtone">${t('settings.ringtone')}</label>
+                    <select id="setting-ringtone" class="settings-select nui-input"></select>
+                    <div id="setting-ringtone-custom" hidden>
+                        <label for="setting-ringtone-file">${t('settings.ringtone.custom_file')}</label>
+                        <input type="file" id="setting-ringtone-file" class="nui-input" accept="audio/*">
+                        <p id="setting-ringtone-custom-name" class="settings-help-text nui-help-text"></p>
+                    </div>
                 </section>
                 <section class="nui-section settings-group-panel" data-settings-panel="imposter" hidden>
                     <section class="nui-section settings-imposter" aria-labelledby="settings-imposter-title">
@@ -927,6 +989,7 @@ export async function showSettingsScreen(
         toastDurationInput.value =
             normalizeToastDurationSeconds(getCurrentUser().settings?.toast_duration);
     }
+    void bindRingtoneSetting();
     document.getElementById('setting-emoji-kind').value =
         getCurrentUser().settings?.emoji || 'twemoji';
     document.getElementById('setting-content-editor').value =

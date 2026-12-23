@@ -227,6 +227,7 @@
         apiEndpoint: { get: () => getConfig('api_endpoint') },
         clientNap: { get: () => String(getConfig('client_nap', '') || '').trim() },
         userFileEndpoint: { get: () => getUserFileEndpoint() },
+        soundUrl: { get: () => String(getConfig('sound_url', '') || '').trim() || null },
         shareUrl: { get: () => getConfig('share_url', null) },
         postShareUrl: { get: () => getConfig('post_share_url', null) },
         advertising: {
