@@ -18,6 +18,7 @@
         'css/timeline.css',
         'css/markdownFeature.css',
         'css/interaction.css',
+        'css/dmModern.css',
         'css/social.css',
         'css/callFeature.css',
         'css/settings.css',
