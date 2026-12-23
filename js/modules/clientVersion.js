@@ -1,0 +1,505 @@
+import { t } from './i18n.js';
+import { showAppConfirm } from '../utils/helpers.js';
+import { createNapPage, ensurePersistentStorage } from '../../nap_modules/nyaitter/nap/client/nap-page.js';
+
+const RELOAD_DELAY_MS = 400;
+const PAGE_SIZE = 20;
+let bound = false;
+let boundToggle = null;
+let boundCheckButton = null;
+let boundVersionTabs = null;
+let versionTab = 'stable';
+let loadInFlight = null;
+let napPage = null;
+let switching = false;
+let listView = null;
+
+const ALWAYS_LATEST_KEY = 'nyaitter-always-latest';
+const CURRENT_VERSION_KEY = 'nyaitter-current-version';
+const SELECTED_VERSION_CODE_KEY = 'nyaitter-current-version-code';
+
+// 使用中の版の控え。Cache Storage 側の記録が消えても版を特定できるよう、
+// こちらにも残す。
+function readCurrentVersionMirror() {
+    try {
+        return window.localStorage.getItem(CURRENT_VERSION_KEY) || '';
+    } catch (_) {
+        return '';
+    }
+}
+
+function writeCurrentVersionMirror(versionId) {
+    try {
+        if (versionId) window.localStorage.setItem(CURRENT_VERSION_KEY, String(versionId));
+    } catch (_) {}
+}
+
+// 切り替えで選ばれた版のコード。版IDが同じ版が複数あるとき、
+// 使用中を実際に選ばれた版へ付けるために使う。
+function readSelectedVersionCode() {
+    try {
+        return window.localStorage.getItem(SELECTED_VERSION_CODE_KEY) || '';
+    } catch (_) {
+        return '';
+    }
+}
+
+function writeSelectedVersionCode(code) {
+    try {
+        if (code) window.localStorage.setItem(SELECTED_VERSION_CODE_KEY, String(code));
+        else window.localStorage.removeItem(SELECTED_VERSION_CODE_KEY);
+    } catch (_) {}
+}
+
+function readAlwaysLatest() {
+    try {
+        return window.localStorage.getItem(ALWAYS_LATEST_KEY) !== '0';
+    } catch (_) {
+        return true;
+    }
+}
+
+function writeAlwaysLatest(enabled) {
+    try {
+        window.localStorage.setItem(ALWAYS_LATEST_KEY, enabled ? '1' : '0');
+    } catch (_) {}
+}
+
+function serviceWorkerApiAvailable() {
+    return typeof navigator !== 'undefined' && 'serviceWorker' in navigator && !!navigator.serviceWorker;
+}
+
+async function isClientUpdateSupported() {
+    if (!serviceWorkerApiAvailable()) return false;
+    if (navigator.serviceWorker.controller) return true;
+    try {
+        return !!(await navigator.serviceWorker.getRegistration());
+    } catch (_) {
+        return false;
+    }
+}
+
+function getNapPage() {
+    if (napPage) return napPage;
+    const source = String(globalThis.NyaitterClientConfig?.clientNap || '').trim();
+    if (!source) return null;
+    napPage = createNapPage({ source });
+    void ensurePersistentStorage();
+    return napPage;
+}
+
+const VERSION_RECORD_CACHE = 'nyaitter-version-record';
+const VERSION_RECORD_KEY = 'https://version.record/current';
+
+// Service Worker が配信版を決める記録。有効化した版と記録がずれると、
+// 切り替えたはずの版と違う版が配信され続けるため、有効化と同時に書く。
+async function recordCurrentVersionId(versionId) {
+    if (!versionId || typeof caches === 'undefined') return;
+    try {
+        const recordCache = await caches.open(VERSION_RECORD_CACHE);
+        await recordCache.put(VERSION_RECORD_KEY, new Response(String(versionId), {
+            headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+        }));
+    } catch (_) {}
+}
+
+async function getCurrentVersionCandidates() {
+    const page = getNapPage();
+    if (!page || typeof caches === 'undefined') return [];
+    const candidates = [];
+    try {
+        const recordCache = await caches.open(VERSION_RECORD_CACHE);
+        const record = await recordCache.match(VERSION_RECORD_KEY);
+        if (record) {
+            const recorded = (await record.text()).trim();
+            if (recorded) candidates.push(recorded);
+        }
+    } catch (_) {}
+    let stored = [];
+    try {
+        const prefix = page.cacheName('');
+        const keys = await caches.keys();
+        for (const key of keys) {
+            if (!key.startsWith(prefix)) continue;
+            const id = key.slice(prefix.length);
+            if (id) stored.push(id);
+        }
+    } catch (_) {}
+    // 控えは、保存済みの中にある版を指すときだけ列挙より前に置く。
+    const mirrored = readCurrentVersionMirror();
+    if (mirrored && !candidates.includes(mirrored) && (stored.includes(mirrored) || !stored.length)) {
+        candidates.push(mirrored);
+    }
+    for (const id of stored) {
+        if (!candidates.includes(id)) candidates.push(id);
+    }
+    return candidates;
+}
+
+function setStatus(text) {
+    const element = document.getElementById('settings-client-status');
+    if (element) element.textContent = text || '';
+}
+
+function formatDate(value) {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '';
+    return `${date.getFullYear()}/${date.getMonth() + 1}/${date.getDate()}`;
+}
+
+function buildVersionRow({ versionId, versionCode, title, sub, label, latest, deprecated, description, date, current, disabled, onSelect }) {
+    const item = document.createElement('li');
+    item.className = 'settings-client-version-row nui-list-item' + (current ? ' settings-client-version-row--current' : '');
+    item.setAttribute('data-nui', 'list-item');
+    item.dataset.versionId = versionId || '';
+    item.dataset.versionCode = versionCode || '';
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'settings-client-version-select';
+    button.disabled = !!disabled;
+    const body = document.createElement('span');
+    body.className = 'settings-client-version-body';
+    const main = document.createElement('span');
+    main.className = 'settings-client-version-main';
+    const titleElement = document.createElement('span');
+    titleElement.className = 'settings-client-version-code';
+    titleElement.textContent = title;
+    main.appendChild(titleElement);
+    if (sub) {
+        const subElement = document.createElement('span');
+        subElement.className = 'settings-client-version-id';
+        subElement.textContent = sub;
+        main.appendChild(subElement);
+    }
+    body.appendChild(main);
+    if (description) {
+        const descriptionElement = document.createElement('span');
+        descriptionElement.className = 'settings-client-version-description';
+        descriptionElement.textContent = description;
+        body.appendChild(descriptionElement);
+    }
+    button.appendChild(body);
+    const side = document.createElement('span');
+    side.className = 'settings-client-version-side';
+    if (label) {
+        const chip = document.createElement('span');
+        chip.className = 'settings-client-version-label';
+        chip.textContent = label;
+        side.appendChild(chip);
+    }
+    if (deprecated) {
+        const chip = document.createElement('span');
+        chip.className = 'settings-client-version-label settings-client-version-label--deprecated';
+        chip.textContent = t('settings.client.deprecated');
+        side.appendChild(chip);
+    }
+    if (latest) {
+        const chip = document.createElement('span');
+        chip.className = 'settings-client-version-label';
+        chip.textContent = t('settings.client.latest_version');
+        side.appendChild(chip);
+    }
+    if (date) {
+        const dateElement = document.createElement('span');
+        dateElement.className = 'settings-client-version-date';
+        dateElement.textContent = date;
+        side.appendChild(dateElement);
+    }
+    if (current) {
+        const marker = document.createElement('span');
+        marker.className = 'settings-client-version-current';
+        marker.textContent = t('settings.client.in_use');
+        side.appendChild(marker);
+    }
+    button.appendChild(side);
+    if (onSelect) button.addEventListener('click', onSelect);
+    item.appendChild(button);
+    return item;
+}
+
+async function selectVersion(entry) {
+    if (entry.deprecated && !(await showAppConfirm(t('settings.client.deprecated_confirm')))) return;
+    await switchToVersion(entry);
+}
+
+async function switchToVersion(entry) {
+    if (switching || !entry) return;
+    switching = true;
+    const page = getNapPage();
+    const list = document.getElementById('settings-client-versions');
+    if (list) {
+        list.querySelectorAll('button').forEach((button) => { button.disabled = true; });
+    }
+    let row = null;
+    if (list) {
+        const rows = [...list.children];
+        row = rows.find((item) => item.dataset.versionId === entry.id && item.dataset.versionCode === (entry.code || ''))
+            || rows.find((item) => item.dataset.versionId === entry.id)
+            || null;
+    }
+    try {
+        setStatus(t('settings.client.downloading'));
+        if (row) {
+            row.classList.add('settings-client-version-row--downloading');
+            row.style.setProperty('--version-progress', '0%');
+        }
+        const ref = entry.tag ? `${entry.id}-${entry.tag}` : entry.id;
+        const PHASE_COUNT = 3;
+        let phaseIndex = 0;
+        const setOverallProgress = (fraction) => {
+            if (!row) return;
+            const clamped = Math.min(1, Math.max(0, fraction || 0));
+            const percent = Math.min(100, Math.round(((phaseIndex + clamped) / PHASE_COUNT) * 100));
+            row.style.setProperty('--version-progress', `${percent}%`);
+        };
+        let lastSizeLabel = '';
+        const version = await page.fetchVersion(ref, {
+            onProgress: (progress) => {
+                if (progress.phase === 'unpack') {
+                    phaseIndex = 1;
+                    setStatus(t('settings.client.unpacking'));
+                    setOverallProgress(progress.total ? progress.fetched / progress.total : 0);
+                    return;
+                }
+                phaseIndex = 0;
+                if (progress.bytesTotal) {
+                    const label = `${(progress.bytes / 1048576).toFixed(1)} MB / ${(progress.bytesTotal / 1048576).toFixed(1)} MB`;
+                    if (label !== lastSizeLabel) {
+                        lastSizeLabel = label;
+                        setStatus(t('settings.client.downloading_size', { size: label }));
+                    }
+                    setOverallProgress(progress.bytes / progress.bytesTotal);
+                } else if (progress.bytes) {
+                    const label = `${(progress.bytes / 1048576).toFixed(1)} MB`;
+                    if (label !== lastSizeLabel) {
+                        lastSizeLabel = label;
+                        setStatus(t('settings.client.downloading_size', { size: label }));
+                    }
+                } else if (progress.total) {
+                    setStatus(t('settings.client.downloading'));
+                    setOverallProgress((progress.fetched + progress.cached) / progress.total);
+                }
+            },
+        });
+        phaseIndex = 2;
+        setStatus(t('settings.client.saving'));
+        await page.store(version, {
+            onProgress: ({ done, total }) => {
+                if (total) setOverallProgress(done / total);
+            },
+        });
+        if (row) row.style.setProperty('--version-progress', '100%');
+        await page.activate(version.versionId);
+        await recordCurrentVersionId(version.versionId);
+        writeCurrentVersionMirror(version.versionId);
+        writeSelectedVersionCode(entry.code || '');
+        try {
+            const registration = await navigator.serviceWorker?.getRegistration();
+            if (registration?.update) {
+                await Promise.race([
+                    registration.update().catch(() => null),
+                    new Promise((resolve) => window.setTimeout(resolve, 2000)),
+                ]);
+            }
+        } catch (_) {}
+        setStatus(t('settings.client.switched'));
+        window.setTimeout(() => window.location.reload(), RELOAD_DELAY_MS);
+    } catch (_) {
+        switching = false;
+        setStatus(t('settings.client.switch_failed'));
+        void loadClientVersionList();
+    }
+}
+
+function versionTabEntries(entries) {
+    if (versionTab === 'stable') return entries.filter((entry) => !entry.tag && !entry.deprecated);
+    if (versionTab === 'unstable') return entries.filter((entry) => !!entry.tag && !entry.deprecated);
+    return [...entries];
+}
+
+function syncVersionTabButtons() {
+    document.querySelectorAll('[data-client-version-tab]').forEach((button) => {
+        const active = button.dataset.clientVersionTab === versionTab;
+        button.classList.toggle('active', active);
+        button.classList.toggle('is-active', active);
+        button.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+}
+
+function refreshVersionList() {
+    const list = document.getElementById('settings-client-versions');
+    if (!list || !listView) return;
+    listView.ordered = versionTabEntries(listView.entries);
+    listView.rendered = 0;
+    list.textContent = '';
+    appendVersionRows();
+    const currentIndex = listView.ordered.findIndex((entry) => entry === listView.currentEntry);
+    while (currentIndex >= listView.rendered) appendVersionRows();
+    fillVersionList();
+}
+
+function showListLoading(list) {
+    list.textContent = '';
+    const item = document.createElement('li');
+    item.className = 'settings-client-version-loading';
+    const spinner = document.createElement('span');
+    spinner.className = 'spinner';
+    item.appendChild(spinner);
+    list.appendChild(item);
+}
+
+function appendVersionRows() {
+    const list = document.getElementById('settings-client-versions');
+    if (!list || !listView) return;
+    const { ordered, latestEntry, currentEntry, supported } = listView;
+    const start = listView.rendered;
+    const end = Math.min(start + PAGE_SIZE, ordered.length);
+    for (let i = start; i < end; i++) {
+        const entry = ordered[i];
+        const isCurrent = entry === currentEntry;
+        list.appendChild(buildVersionRow({
+            versionId: entry.id,
+            versionCode: entry.code || '',
+            title: entry.code || entry.id.slice(0, 12),
+            sub: entry.code ? entry.id.slice(0, 12) : '',
+            label: entry.tag || '',
+            latest: entry === latestEntry,
+            deprecated: !!entry.deprecated,
+            description: entry.description || '',
+            date: formatDate(entry.at),
+            current: isCurrent,
+            disabled: !supported || switching || isCurrent,
+            onSelect: () => void selectVersion(entry),
+        }));
+    }
+    listView.rendered = end;
+}
+
+// 最下部近くまで表示されたら、次の分を自動で読み込む。
+function fillVersionList() {
+    const list = document.getElementById('settings-client-versions');
+    if (!list || !listView || !list.clientHeight) return;
+    let guard = 0;
+    while (
+        listView.rendered < listView.ordered.length &&
+        list.scrollHeight - list.scrollTop - list.clientHeight < 80 &&
+        guard++ < 100
+    ) {
+        appendVersionRows();
+    }
+}
+
+// 使用中の版は1件だけに定める。版IDが同じ版が複数あるときは、
+// 切り替えで選ばれたコードの版を優先し、無ければ正式版を採る。
+function pickCurrentEntry(entries, currentId) {
+    if (!currentId) return null;
+    const same = entries.filter((entry) => entry.id === currentId);
+    if (!same.length) return null;
+    const code = readSelectedVersionCode();
+    return same.find((entry) => code && entry.code === code) || same.find((entry) => !entry.tag) || same[0];
+}
+
+async function runLoad({ announce = false } = {}) {
+    const list = document.getElementById('settings-client-versions');
+    if (!list) return;
+    const page = getNapPage();
+    if (!page) {
+        setStatus(t('settings.client.no_source'));
+        return;
+    }
+    if (announce) setStatus(t('settings.client.checking'));
+    showListLoading(list);
+    let entries = [];
+    try {
+        entries = await page.versions();
+    } catch (_) {
+        list.textContent = '';
+        setStatus(t('settings.client.offline'));
+        return;
+    }
+    const supported = await isClientUpdateSupported();
+    const candidates = await getCurrentVersionCandidates();
+    const pickCurrent = () => candidates.find((id) => entries.some((entry) => entry.id === id)) || '';
+    let currentId = pickCurrent();
+    if (!currentId && candidates.length) {
+        try {
+            entries = await page.versions({ fresh: true });
+        } catch (_) {}
+        currentId = pickCurrent() || candidates[0];
+    }
+    if (currentId) writeCurrentVersionMirror(currentId);
+    const formal = entries.filter((entry) => !entry.tag && !entry.deprecated);
+    const latestEntry = formal.length ? formal[formal.length - 1] : null;
+    listView = {
+        entries: [...entries].reverse(),
+        ordered: [],
+        latestEntry,
+        currentEntry: pickCurrentEntry(entries, currentId),
+        supported,
+        rendered: 0,
+    };
+    syncVersionTabButtons();
+    refreshVersionList();
+    if (!list.dataset.autoloadBound) {
+        list.dataset.autoloadBound = '1';
+        list.addEventListener('scroll', fillVersionList, { passive: true });
+    }
+    fillVersionList();
+    if (!supported) {
+        setStatus(t('settings.client.unsupported'));
+    } else if (announce) {
+        setStatus('');
+    }
+}
+
+function loadClientVersionList(options) {
+    if (loadInFlight) return loadInFlight;
+    loadInFlight = runLoad(options).finally(() => {
+        loadInFlight = null;
+    });
+    return loadInFlight;
+}
+
+export function bindClientSettings() {
+    const versionTabs = document.querySelector('.settings-client-tabs');
+    if (versionTabs && versionTabs !== boundVersionTabs) {
+        boundVersionTabs = versionTabs;
+        syncVersionTabButtons();
+        versionTabs.addEventListener('click', (event) => {
+            const button = event.target instanceof Element
+                ? event.target.closest('[data-client-version-tab]')
+                : null;
+            if (!button || button.dataset.clientVersionTab === versionTab) return;
+            versionTab = button.dataset.clientVersionTab;
+            syncVersionTabButtons();
+            refreshVersionList();
+        });
+    }
+    const checkButton = document.getElementById('settings-client-check');
+    if (checkButton && checkButton !== boundCheckButton) {
+        boundCheckButton = checkButton;
+        checkButton.addEventListener('click', () => {
+            void loadClientVersionList({ announce: true });
+        });
+    }
+    const alwaysLatestToggle = document.getElementById('settings-client-always-latest');
+    if (alwaysLatestToggle && alwaysLatestToggle !== boundToggle) {
+        boundToggle = alwaysLatestToggle;
+        alwaysLatestToggle.checked = readAlwaysLatest();
+        alwaysLatestToggle.addEventListener('change', () => {
+            writeAlwaysLatest(alwaysLatestToggle.checked);
+        });
+    }
+    if (!bound) {
+        bound = true;
+        navigator.serviceWorker?.addEventListener('controllerchange', () => {
+            void loadClientVersionList();
+        });
+    }
+}
+
+export async function loadClientSettings() {
+    bindClientSettings();
+    await globalThis.NyaitterClientConfig?.ready;
+    await loadClientVersionList();
+}

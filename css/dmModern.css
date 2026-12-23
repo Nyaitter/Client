@@ -1,0 +1,149 @@
+/* ==========================================================================
+   Nyaitter Message (DM) - Modern UI Layer (NyaitterUI integrated)
+   ========================================================================== */
+
+.dm-tabs-container {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    background: var(--pg-bg-color, var(--main-bg-color));
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border-color);
+}
+.dm-tab-button { font-weight: 600; }
+
+.dm-list-items-wrapper {
+    display: grid;
+    gap: 6px;
+    padding: 10px 12px 24px;
+}
+.dm-list-item {
+    border: 1px solid transparent;
+    border-radius: 16px;
+    padding: 12px 14px;
+    background: transparent;
+    transition: background 0.14s ease, border-color 0.14s ease;
+}
+.dm-list-item:hover {
+    background: var(--bg-color);
+    border-color: var(--border-color);
+}
+.dm-list-item.is-unread {
+    background: color-mix(in srgb, var(--primary-color) 7%, var(--main-bg-color));
+    border-color: color-mix(in srgb, var(--primary-color) 28%, var(--border-color));
+}
+.dm-list-item-title { font-weight: 700; font-size: .95rem; }
+.dm-list-item-preview { color: var(--secondary-text-color); font-size: .84rem; margin-top: 2px; }
+.dm-avatar-unread-badge {
+    min-width: 20px;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: var(--primary-color);
+    color: white;
+    font-size: .7rem;
+    font-weight: 700;
+    box-shadow: 0 2px 6px rgb(0 0 0 / 20%);
+}
+
+/* Header & Active Call Banner */
+.dm-header-container { gap: 10px; }
+.dm-header-title { font-size: 1.02rem; font-weight: 800; letter-spacing: -0.01em; }
+.dm-header-subtitle { font-size: .75rem; color: var(--secondary-text-color); }
+.dm-call-active-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 10px 14px 4px;
+    padding: 10px 14px;
+    border-radius: 16px;
+    border: 1px solid color-mix(in srgb, var(--primary-color) 45%, var(--border-color));
+    background: color-mix(in srgb, var(--primary-color) 11%, var(--main-bg-color));
+    font-size: .85rem;
+    font-weight: 600;
+}
+.dm-call-active-join {
+    border-radius: 999px;
+    padding: 0 16px;
+    min-height: 34px;
+    font-weight: 700;
+}
+
+/* Conversation Bubbles */
+.dm-conversation-view {
+    padding: 14px 14px 20px;
+    gap: 10px;
+}
+.dm-message {
+    border-radius: 18px;
+    padding: 10px 14px;
+    line-height: 1.55;
+    box-shadow: 0 1px 2px rgb(0 0 0 / 5%);
+}
+.dm-message-container.sent .dm-message {
+    border-bottom-right-radius: 6px;
+}
+.dm-message-container.received .dm-message {
+    border-bottom-left-radius: 6px;
+}
+.dm-message-highlight .dm-message {
+    box-shadow: 0 0 0 2px var(--primary-color), 0 0 0 6px color-mix(in srgb, var(--primary-color) 20%, transparent);
+    transition: box-shadow 0.2s ease;
+}
+
+/* Floating Pill Composer */
+.dm-message-form {
+    padding: 10px 14px calc(12px + env(safe-area-inset-bottom));
+    background: var(--pg-bg-color, var(--main-bg-color));
+    backdrop-filter: blur(12px);
+    border-top: 1px solid var(--border-color);
+}
+.dm-form-content {
+    border-radius: 22px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-color);
+    padding: 8px 10px 8px 14px;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.dm-form-content:focus-within {
+    border-color: var(--primary-color);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary-color) 15%, transparent);
+}
+.dm-reply-mode {
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--primary-color) 9%, var(--main-bg-color));
+    padding: 6px 10px;
+    margin-bottom: 6px;
+}
+.dm-send-action-btn {
+    border-radius: 50%;
+    background: var(--primary-color);
+    color: white;
+    width: 36px;
+    height: 36px;
+    display: grid;
+    place-items: center;
+    transition: transform 0.12s ease, background 0.15s ease;
+}
+.dm-send-action-btn:hover:not(:disabled) {
+    background: var(--primary-hover-color);
+    transform: scale(1.04);
+}
+.dm-send-action-btn:disabled { opacity: .45; }
+
+/* Request Banner */
+.dm-request-approval-banner {
+    margin: 12px 14px calc(14px + env(safe-area-inset-bottom));
+    padding: 16px;
+    border-radius: 18px;
+    border: 1px solid var(--border-color);
+    background: var(--main-bg-color);
+    box-shadow: 0 8px 24px rgb(0 0 0 / 8%);
+}
+.dm-request-btn { border-radius: 999px; font-weight: 700; }
+
+/* Create DM Modal */
+.dm-modal-search-input { border-radius: 999px; }
+.dm-search-user-item { border-radius: 14px; padding: 10px 12px; }
+.dm-search-user-item:hover { background: var(--bg-color); }
