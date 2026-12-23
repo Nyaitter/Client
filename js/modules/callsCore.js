@@ -10,6 +10,16 @@ import { escapeHTML, getUserDisplayId, showAppAlert } from '../utils/helpers.js'
 import { registerRankAvatar } from './rankAvatarIntegration.js';
 import { connectGuestRealtime, stopGuestRealtime, waitForRealtimeOpen } from './realtime.js';
 import { endStage, openStageManageModal } from './stageManage.js';
+import {
+    AUDIO_PROFILES,
+    getAudioProfile,
+    getAudioCaptureConstraints,
+    getVideoCaptureConstraints,
+    tuneOpusSdp,
+    applyJitterBufferTarget,
+    createAdaptiveQualityController,
+    createMicLevelMonitor,
+} from './callAudioEngine.js';
 import '../iconsExtra.js';
 
 // 複数の通話/ステージへ同時参加できるよう、状態はルームキー単位の record で持つ。
@@ -34,13 +44,48 @@ const keyFor = (kind, id) => `${kind}:${id}`;
 // カメラは動き優先、画面共有は解像度（文字）優先で符号化する。contentHint を
 // 取得時にトラックへ付け、送信パラメータ側で maxBitrate 等を決める目印にする。
 const isScreenTrack = track => track?.kind === 'video' && (track.contentHint === 'detail' || track.contentHint === 'text');
-const QUALITY_PROFILES = {
-    low: { audio: 32000, video: 500000, screen: 1000000, framerate: 20 },
-    middle: { audio: 64000, video: 1500000, screen: 2500000, framerate: 30 },
-    high: { audio: 96000, video: 3000000, screen: 4000000, framerate: 30 },
-};
-const qualityProfile = current => QUALITY_PROFILES[current?.quality] || QUALITY_PROFILES.middle;
-const qualityLabel = level => t(`callview.quality_${QUALITY_PROFILES[level] ? level : 'middle'}`);
+const effectiveTier = current => current?.qualityMode === 'auto'
+    ? (current?.autoController?.getTier?.() || 'high')
+    : (AUDIO_PROFILES[current?.qualityMode] ? current.qualityMode : 'high');
+const qualityProfile = current => getAudioProfile(effectiveTier(current));
+const qualityLabel = level => level === 'auto' ? '自動' : (AUDIO_PROFILES[level]?.badge || '標準');
+
+function updateQualityUi(record, snapshot = null) {
+    const panel = record?.panel;
+    const current = record?.session;
+    if (!panel || !current) return;
+    const tier = snapshot?.tier || effectiveTier(current);
+    const profile = getAudioProfile(tier);
+    const isAuto = current.qualityMode === 'auto';
+    const kbps = snapshot?.audioBitrateKbps ?? Math.round(profile.audioBitrate / 1000);
+    const pill = panel.querySelector('[data-call-quality-pill]');
+    if (pill) {
+        pill.hidden = !current.joined;
+        pill.dataset.tier = tier;
+        const text = pill.querySelector('[data-call-quality-pill-text]');
+        if (text) text.textContent = `${isAuto ? '自動・' : ''}${profile.badge} ${kbps}k`;
+    }
+    const out = panel.querySelector('[data-call-quality-value]');
+    if (out) out.textContent = isAuto ? `自動 (${profile.badge})` : profile.badge;
+    for (const btn of panel.querySelectorAll('[data-quality-preset]')) {
+        const active = btn.dataset.qualityPreset === current.qualityMode;
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-pressed', String(active));
+    }
+    for (const btn of panel.querySelectorAll('[data-audio-mode]')) {
+        const active = btn.dataset.audioMode === (current.audioMode || 'voice');
+        btn.classList.toggle('is-active', active);
+        btn.setAttribute('aria-pressed', String(active));
+    }
+    if (snapshot) {
+        const setText = (sel, val) => { const el = panel.querySelector(sel); if (el) el.textContent = val; };
+        setText('[data-metric-bitrate]', `${snapshot.audioBitrateKbps} kbps`);
+        setText('[data-metric-jitter]', `${snapshot.jitterBufferMs} ms`);
+        setText('[data-metric-rtt]', `${snapshot.rttMs} ms`);
+        setText('[data-metric-loss]', `${snapshot.lossPct}%`);
+    }
+}
+
 function tuneSender(sender, current, videoBitrateCap = Infinity) {
     const track = sender?.track;
     if (!track || typeof sender.getParameters !== 'function' || typeof sender.setParameters !== 'function') return;
@@ -50,29 +95,25 @@ function tuneSender(sender, current, videoBitrateCap = Infinity) {
         const encoding = params.encodings[0];
         const profile = qualityProfile(current);
         if (track.kind === 'audio') {
-            encoding.maxBitrate = profile.audio;
+            encoding.maxBitrate = profile.audioBitrate;
             encoding.networkPriority = 'high';
             encoding.priority = 'high';
         } else {
             const screen = isScreenTrack(track);
-            const profileBitrate = screen ? profile.screen : profile.video;
+            const profileBitrate = screen ? profile.screenBitrate : profile.videoBitrate;
             encoding.maxBitrate = Math.max(120000, Math.min(profileBitrate, videoBitrateCap));
             encoding.maxFramerate = screen
                 ? Math.min(profile.framerate, 15)
                 : videoBitrateCap < 500000 ? Math.min(profile.framerate, 15) : profile.framerate;
             encoding.networkPriority = 'high';
             encoding.priority = 'high';
-            // 帯域が逼迫したカメラ映像は動き(フレームレート)を優先し、
-            // 静止画のように固まって見えるのを防ぐ。画面共有は文字優先で解像度を守る。
             params.degradationPreference = screen
                 ? 'maintain-resolution'
                 : videoBitrateCap < 500000 ? 'maintain-framerate' : 'balanced';
         }
-        // 交渉前は encodings が空で setParameters が失敗しうるため握りつぶす。
-        // 交渉後に再適用することで確実に反映される。
         const result = sender.setParameters(params);
         if (result && typeof result.catch === 'function') result.catch(() => {});
-    } catch (_) { /* 未対応ブラウザでは既定パラメータのまま動かす。 */ }
+    } catch (_) {}
 }
 function tunePeerSenders(peer, current) {
     for (const sender of peer?.pc?.getSenders?.() || []) {
@@ -80,7 +121,7 @@ function tunePeerSenders(peer, current) {
     }
 }
 
-async function adaptPeerSenders(peer, current) {
+async function adaptPeerSenders(peer, current, record) {
     if (peer.closed || peer.statsInFlight || peer.pc.connectionState !== 'connected' || !peer.pc.getStats) return;
     peer.statsInFlight = true;
     try {
@@ -90,6 +131,8 @@ async function adaptPeerSenders(peer, current) {
         let availableBitrate = Infinity;
         let packetLoss = 0;
         let roundTripTime = 0;
+        let jitter = 0;
+        let remoteSpeaking = false;
         for (const report of stats.values()) {
             if (report.type === 'candidate-pair'
                 && (report.selected || (report.nominated && report.state === 'succeeded'))
@@ -99,8 +142,29 @@ async function adaptPeerSenders(peer, current) {
             if (report.type === 'remote-inbound-rtp') {
                 packetLoss = Math.max(packetLoss, Number(report.fractionLost) || 0);
                 roundTripTime = Math.max(roundTripTime, Number(report.roundTripTime) || 0);
+                jitter = Math.max(jitter, Number(report.jitter) || 0);
+            }
+            if (report.type === 'inbound-rtp' && report.kind === 'audio') {
+                jitter = Math.max(jitter, Number(report.jitter) || 0);
+                if (Number(report.audioLevel) > 0.04) remoteSpeaking = true;
             }
         }
+        const remoteCard = findPersonCard(record, peer.id);
+        if (remoteCard) remoteCard.dataset.speaking = String(remoteSpeaking);
+
+        const snapshot = current.autoController?.update(
+            { rtt: roundTripTime, loss: packetLoss, jitter, availableOutgoingBitrate: availableBitrate },
+            { audioMode: current.audioMode || 'voice', manualLevel: current.qualityMode || 'auto' },
+        );
+        if (snapshot) {
+            for (const receiver of peer.pc.getReceivers?.() || []) {
+                if (receiver.track?.kind === 'audio') {
+                    applyJitterBufferTarget(receiver, snapshot.jitterBufferMs);
+                }
+            }
+            if (record) updateQualityUi(record, snapshot);
+        }
+
         const videoSenderCount = (peer.pc.getSenders() || [])
             .filter(sender => sender.track?.kind === 'video').length;
         const connectedVideoPeers = [...current.peers.values()].filter(candidate =>
@@ -121,7 +185,8 @@ async function adaptPeerSenders(peer, current) {
 
         const previousCap = peer.videoBitrateCap ?? Infinity;
         if (Number.isFinite(nextCap) !== Number.isFinite(previousCap)
-            || (Number.isFinite(nextCap) && Math.abs(nextCap - previousCap) / Math.max(previousCap, 1) >= 0.15)) {
+            || (Number.isFinite(nextCap) && Math.abs(nextCap - previousCap) / Math.max(previousCap, 1) >= 0.15)
+            || snapshot) {
             peer.videoBitrateCap = nextCap;
             tunePeerSenders(peer, current);
         }
@@ -135,27 +200,8 @@ async function adaptPeerSenders(peer, current) {
     }
 }
 
-function videoCaptureConstraints(deviceId = '') {
-    return {
-        ...(deviceId ? { deviceId: { exact: deviceId } } : {}),
-        width: { ideal: 1280, max: 1920 },
-        height: { ideal: 720, max: 1080 },
-        frameRate: { ideal: 30, max: 30 },
-    };
-}
-
-// 通話音声は通話向けの前処理を明示的に有効化する。未指定だとブラウザ既定に
-// 依存し、端末によってはエコー・雑音・音量が不安定になる。
-function audioCaptureConstraints(deviceId = '') {
-    return {
-        ...(deviceId ? { deviceId: { exact: deviceId } } : {}),
-        echoCancellation: true,
-        noiseSuppression: true,
-        autoGainControl: true,
-        channelCount: { ideal: 1 },
-        sampleRate: { ideal: 48000 },
-    };
-}
+const videoCaptureConstraints = (deviceId = '') => getVideoCaptureConstraints(deviceId);
+const audioCaptureConstraints = (deviceId = '', mode = 'voice') => getAudioCaptureConstraints(deviceId, mode);
 
 function send(record, type, data = {}) {
     const socket = getRealtimeChannel();
@@ -381,6 +427,30 @@ function createPanel(record) {
             return;
         }
         const action = event.target.closest('[data-call-action]')?.dataset.callAction;
+        if (event.target.closest('[data-quality-preset]')) {
+            const preset = event.target.closest('[data-quality-preset]').dataset.qualityPreset;
+            applyQuality(record, preset);
+            return;
+        }
+        if (event.target.closest('[data-audio-mode]')) {
+            const mode = event.target.closest('[data-audio-mode]').dataset.audioMode;
+            void applyAudioMode(record, mode).catch(error => status(record, error.message));
+            return;
+        }
+        const ringBtn = event.target.closest('[data-ringtone-select]');
+        if (ringBtn) {
+            const id = setSelectedRingtone(ringBtn.dataset.ringtoneSelect);
+            for (const item of panel.querySelectorAll('[data-call-ringtone-list] .call-ringtone-item')) {
+                const btn = item.querySelector('[data-ringtone-select]');
+                const selected = btn?.dataset.ringtoneSelect === id;
+                item.classList.toggle('is-selected', selected);
+                if (btn) btn.setAttribute('aria-checked', String(selected));
+                const ind = item.querySelector('.call-ringtone-indicator');
+                if (ind) ind.textContent = selected ? '適用中' : '試聴';
+            }
+            previewRingtone(id);
+            return;
+        }
         if (!action) return;
         void perform(record, action).catch(error => {
             if (action === 'share') console.error(error);
@@ -600,7 +670,8 @@ export async function openCall(screen, options) {
     const canCapture = canPublish && captureSupported();
     const session = { kind, id: String(id), key, role, owner: info.stage?.owner_id, guest: Boolean(guestId), guestId, localUserId: guestId || getCurrentUser()?.id, preferences: Object.create(null),
         ice: info.ice_servers || [], iceTransportPolicy: info.ice_transport_policy || 'all', bundlePolicy: info.bundle_policy || 'max-bundle', rtcpMuxPolicy: info.rtcp_mux_policy || 'require', peers: new Map(), roster: [], streams: new Map(),
-        quality: 'middle', waitingForOther: false, inputDevices: { audio: '', video: '' },
+        qualityMode: 'auto', audioMode: 'voice', autoController: null, stopMicMeter: null,
+        waitingForOther: false, inputDevices: { audio: '', video: '' },
         local: typeof globalThis.MediaStream === 'function' ? new globalThis.MediaStream() : null, screen: null, recognition: null, transcriptionEnabled: false, transcriptByUser: new Map(), screenShares: new Map(), captureVersion: 0 };
     const record = { key, route, uid: ++panelSequence, session, panel: null, window: null, bar: null, backgrounded: false };
     session.membership = createCallMembership({
@@ -613,6 +684,13 @@ export async function openCall(screen, options) {
         onChange: message => syncJoinControls(record, message),
         onRejoin: () => { for (const peerId of [...session.peers.keys()]) closePeer(record, peerId); },
         onJoined: (event, recovered) => showJoinedCall(record, event, recovered),
+    });
+    session.autoController = createAdaptiveQualityController({
+        onChange: (snapshot) => {
+            if (record.session !== session) return;
+            for (const peer of session.peers.values()) tunePeerSenders(peer, session);
+            updateQualityUi(record, snapshot);
+        },
     });
     calls.set(key, record);
     const node = createPanel(record);
@@ -745,7 +823,7 @@ async function switchInputDevice(record, kind, deviceId) {
     let replacement = null;
     try {
         const constraints = kind === 'audio'
-            ? { audio: audioCaptureConstraints(deviceId) }
+            ? { audio: audioCaptureConstraints(deviceId, current.audioMode || 'voice') }
             : { video: videoCaptureConstraints(deviceId) };
         const stream = await navigator.mediaDevices.getUserMedia(constraints);
         replacement = stream;
@@ -780,13 +858,31 @@ async function switchInputDevice(record, kind, deviceId) {
 
 function applyQuality(record, level) {
     const current = record.session;
-    if (!current || !QUALITY_PROFILES[level]) return;
-    current.quality = level;
+    if (!current) return;
+    if (level !== 'auto' && !AUDIO_PROFILES[level]) return;
+    current.qualityMode = level;
+    for (const peer of current.peers.values()) {
+        tunePeerSenders(peer, current);
+        if (peer.pc.connectionState === 'connected') {
+            void adaptPeerSenders(peer, current, record);
+        }
+    }
+    updateQualityUi(record);
+}
+
+async function applyAudioMode(record, mode) {
+    const current = record.session;
+    if (!current || (mode !== 'voice' && mode !== 'music')) return;
+    if (current.audioMode === mode) return;
+    current.audioMode = mode;
+    updateQualityUi(record);
+    const previous = localTracks(current, 'audio').find(track => track.readyState === 'live');
+    if (previous && captureSupported()) {
+        await switchInputDevice(record, 'audio', current.inputDevices?.audio || '');
+    }
     for (const peer of current.peers.values()) {
         tunePeerSenders(peer, current);
     }
-    const output = record.panel?.querySelector('[data-call-quality-value]');
-    if (output) output.textContent = qualityLabel(current.quality);
 }
 
 function setSettingsOpen(record, open) {
@@ -795,13 +891,8 @@ function setSettingsOpen(record, open) {
     if (!modal) return;
     modal.hidden = !open;
     if (open) {
-        const level = record.session?.quality || 'middle';
-        const slider = modal.querySelector('[data-call-quality]');
-        if (slider) slider.value = String(['low', 'middle', 'high'].indexOf(level));
-        const output = modal.querySelector('[data-call-quality-value]');
-        if (output) output.textContent = qualityLabel(level);
+        updateQualityUi(record);
         void refreshDeviceOptions(record);
-        slider?.focus();
     } else {
         const section = record.session.membership.retained ? '.call-panel-footer' : '[data-call-prejoin]';
         panel.querySelector(`${section} [data-call-action="settings"]`)?.focus();
@@ -841,15 +932,25 @@ async function updateDevices(record, requested) {
         const wantVideo = wanted('video') && !localTracks(current, 'video').length;
         if (wantAudio || wantVideo) {
             const stream = await navigator.mediaDevices.getUserMedia({
-                audio: wantAudio ? audioCaptureConstraints(current.inputDevices?.audio || '') : false,
+                audio: wantAudio ? audioCaptureConstraints(current.inputDevices?.audio || '', current.audioMode || 'voice') : false,
                 video: wantVideo ? videoCaptureConstraints(current.inputDevices?.video || '') : false,
             });
-            for (const track of stream.getTracks()) track.contentHint = track.kind === 'audio' ? 'speech' : 'motion';
+            for (const track of stream.getTracks()) track.contentHint = track.kind === 'audio' ? (current.audioMode === 'music' ? 'music' : 'speech') : 'motion';
             if (record.session !== current || current.captureVersion !== version) { stream.getTracks().forEach(t => t.stop()); return; }
             for (const track of stream.getTracks()) {
                 if (!wanted(track.kind)) { track.stop(); continue; }
                 current.local.addTrack(track);
                 for (const peer of current.peers.values()) peer.pc.addTrack(track, current.local);
+            }
+            if (wantAudio && localTracks(current, 'audio').length) {
+                current.stopMicMeter?.();
+                const audioStream = new globalThis.MediaStream(localTracks(current, 'audio'));
+                current.stopMicMeter = createMicLevelMonitor(audioStream, (level) => {
+                    const meter = record.panel?.querySelector('[data-call-mic-meter]');
+                    if (meter) meter.style.transform = `scaleX(${Math.max(0.02, level).toFixed(3)})`;
+                    const localCard = findPersonCard(record, current.localUserId);
+                    if (localCard) localCard.dataset.speaking = String(level > 0.14 && hasActiveMicrophone(current));
+                });
             }
         }
         if (wanted('audio') && !current.forceMuted) {
@@ -1068,7 +1169,7 @@ function createPeer(record, userId) {
     const peer = { pc, id: userId, makingOffer: false, ignoreOffer: false, settingAnswer: false,
         polite: String(current.localUserId).localeCompare(String(userId)) > 0, candidates: [], current };
     current.peers.set(userId, peer);
-    peer.statsTimer = setInterval(() => { void adaptPeerSenders(peer, current); }, 5000);
+    peer.statsTimer = setInterval(() => { void adaptPeerSenders(peer, current, record); }, 2500);
     pc.onicecandidate = ({ candidate }) => {
         if (candidate && record.session === current && current.membership.joined) send(record, 'call:signal', { to: userId, data: { candidate: candidate.toJSON() } });
     };
@@ -1085,7 +1186,10 @@ function createPeer(record, userId) {
         if (record.session !== current || !current.membership.joined) return;
         try {
             peer.makingOffer = true;
-            await pc.setLocalDescription();
+            const offer = await pc.createOffer();
+            const tier = effectiveTier(current);
+            const tunedOffer = { type: offer.type, sdp: tuneOpusSdp(offer.sdp, tier, current.audioMode || 'voice') };
+            await pc.setLocalDescription(tunedOffer);
             tunePeerSenders(peer, current);
             if (record.session === current && current.membership.joined) send(record, 'call:signal', { to: userId, data: { description: pc.localDescription.toJSON() } });
         } catch (error) { if (record.session === current) status(record, t('call.connect_failed', { message: error.message })); }
@@ -1094,16 +1198,8 @@ function createPeer(record, userId) {
     pc.ontrack = event => {
         if (record.session !== current) return;
         if (current.kind === 'stage' && current.role === 'host' && current.roster.find(r => r.user_id === userId)?.role !== 'speaker') return;
-        // ジッターによる音切れを避けつつ遅延も抑えるため、音声の待ち幅を短く固定する。
         if (event.track.kind === 'audio' && event.receiver) {
-            // Chrome 系: jitterBufferTarget (ミリ秒)
-            if ('jitterBufferTarget' in event.receiver) {
-                try { event.receiver.jitterBufferTarget = 40; } catch (_) {}
-            }
-            // Firefox 系: playoutDelayHint (秒)。jitterBufferTarget 非対応環境の補完。
-            if ('playoutDelayHint' in event.receiver) {
-                try { event.receiver.playoutDelayHint = 0.06; } catch (_) {}
-            }
+            applyJitterBufferTarget(event.receiver, qualityProfile(current).baseJitterMs);
         }
         const stream = event.streams[0] || new globalThis.MediaStream([event.track]);
         const streamKey = `${userId}:${stream.id}`;
@@ -1379,7 +1475,10 @@ async function signal(record, event) {
         peer.settingAnswer = false;
         for (const queued of peer.candidates.splice(0)) await pc.addIceCandidate(queued);
         if (description.type === 'offer') {
-            await pc.setLocalDescription();
+            const answer = await pc.createAnswer();
+            const tier = effectiveTier(current);
+            const tunedAnswer = { type: answer.type, sdp: tuneOpusSdp(answer.sdp, tier, current.audioMode || 'voice') };
+            await pc.setLocalDescription(tunedAnswer);
             tunePeerSenders(peer, current);
             if (record.session === current) send(record, 'call:signal', { to: event.from, data: { description: pc.localDescription.toJSON() } });
         }
@@ -1519,6 +1618,8 @@ export function handleCallEvent(event) {
         }
     } else if (event.type === 'call:joined') {
         session.membership.accept(event);
+        stopIncomingRingtone();
+        updateQualityUi(record);
     } else if (event.type === 'call:roster') applyRoster(record, event.roster);
     else if (event.type === 'call:moderated') {
         if (event.action === 'mute') {
@@ -1701,6 +1802,8 @@ function closeRecord(record, navigateBack = true) {
     record.stageManage?.close(); record.stageManage = null;
     session.membership.close();
     clearTimeout(session.localPreviewTimer);
+    session.stopMicMeter?.(); session.stopMicMeter = null;
+    stopIncomingRingtone();
     ++session.captureVersion;
     stopLocalTranscription(session);
     stopSharing(record, false);
