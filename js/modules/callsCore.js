@@ -20,6 +20,11 @@ import {
     createAdaptiveQualityController,
     createMicLevelMonitor,
 } from './callAudioEngine.js';
+import {
+    setSelectedRingtone,
+    previewRingtone,
+    stopIncomingRingtone,
+} from './callRingtone.js';
 import '../iconsExtra.js';
 
 // 複数の通話/ステージへ同時参加できるよう、状態はルームキー単位の record で持つ。
@@ -60,7 +65,7 @@ function updateQualityUi(record, snapshot = null) {
     const kbps = snapshot?.audioBitrateKbps ?? Math.round(profile.audioBitrate / 1000);
     const pill = panel.querySelector('[data-call-quality-pill]');
     if (pill) {
-        pill.hidden = !current.joined;
+        pill.hidden = panel.dataset.joined !== 'true';
         pill.dataset.tier = tier;
         const text = pill.querySelector('[data-call-quality-pill-text]');
         if (text) text.textContent = `${isAuto ? '自動・' : ''}${profile.badge} ${kbps}k`;
