@@ -18,6 +18,11 @@ import {
     createAdaptiveQualityController,
     createMicLevelMonitor,
 } from './callAudioEngine.js';
+import {
+    setSelectedRingtone,
+    previewRingtone,
+    stopIncomingRingtone,
+} from './callRingtone.js';
 import '../iconsExtra.js';
 
 // 複数の通話/ステージへ同時参加できるよう、状態はルームキー単位の record で持つ。
