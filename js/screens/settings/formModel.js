@@ -1,4 +1,5 @@
-import { getSafeColorPalette, normalizeColorTheme } from '../../modules/theme.js';
+import { normalizeDmRealtimeSend } from '../../modules/dmTyping.js';
+import { getSafeColorPalette, normalizeColorTheme, normalizeUiStyle } from '../../modules/theme.js';
 import { normalizePostTimestampFormat, normalizeToastDurationSeconds } from '../../utils/helpers.js';
 import { normalizeDmInvitation, normalizeLargePostDisplay, normalizePostActionLayout } from './config.js';
 
@@ -9,25 +10,24 @@ export function readSettingsForm(form, currentSettings = {}) {
         displayRanks[control.dataset.displayRankSetting] = JSON.parse(control.value);
     });
     const badgeShownList = form.querySelector('[data-badge-shown-list]');
-    const badgeMode = badgeShownList?.dataset.badgeMode;
-    const displayGroupBadges = !badgeShownList || !badgeMode
-        ? currentSettings.display_group_badges
-        : badgeMode === 'custom'
-            ? [...badgeShownList.querySelectorAll(':scope > [data-badge-id]')].map(item => JSON.parse(item.dataset.badgeId))
-            : null;
+    const settings = { ...currentSettings };
+    if (badgeShownList?.dataset.selection) {
+        const { badgeShownList: key, selection } = badgeShownList.dataset;
+        if (key === 'display_badges') delete settings.display_group_badges;
+        settings[key] = JSON.parse(selection);
+    }
     return {
         name: form.querySelector('#setting-username')?.value.trim(),
         me: form.querySelector('#setting-me')?.value.trim(),
         handle_id: form.querySelector('#setting-handle-id')?.value.trim(),
         settings: {
-            ...currentSettings,
+            ...settings,
             show_ranks: form.querySelector('#setting-show-ranks')?.checked ?? (currentSettings.show_ranks !== false),
             presence_status: ['online', 'afk', 'dnd', 'private'].includes(form.querySelector('#setting-presence-status')?.value)
                 ? form.querySelector('#setting-presence-status').value
                 : (currentSettings.presence_status || 'online'),
             presence_text: form.querySelector('#setting-presence-text')?.value ?? (currentSettings.presence_text || ''),
             display_ranks: displayRanks,
-            display_group_badges: displayGroupBadges,
             lock: form.querySelector('#setting-lock')?.checked || false,
             show_like: form.querySelector('#setting-show-like')?.checked || false,
             show_follow: form.querySelector('#setting-show-follow')?.checked || false,
@@ -35,6 +35,7 @@ export function readSettingsForm(form, currentSettings = {}) {
             show_star: form.querySelector('#setting-show-star')?.checked || false,
             reject_unknown_login: form.querySelector('#setting-reject-unknown-login')?.checked ?? false,
             dm_invitation: normalizeDmInvitation(form.querySelector('#setting-dm-invitation')?.value),
+            dm_realtime_send: normalizeDmRealtimeSend(form.querySelector('#setting-dm-realtime-send')?.value ?? currentSettings.dm_realtime_send),
             large_post_display: normalizeLargePostDisplay(form.querySelector('#setting-large-post-display')?.value),
             post_action_layout: normalizePostActionLayout(form.querySelector('#setting-post-action-layout')?.value),
             toast_duration: normalizeToastDurationSeconds(form.querySelector('#setting-toast-duration')?.value, currentSettings.toast_duration),
@@ -49,6 +50,9 @@ export function readSettingsForm(form, currentSettings = {}) {
                 form.querySelector('#setting-show-community-notes')?.checked ??
                 (currentSettings.show_community_notes !== false),
             theme: form.querySelector('#setting-theme')?.value || 'light',
+            ui_style: normalizeUiStyle(
+                form.querySelector('#setting-ui-style')?.value ?? currentSettings.ui_style,
+            ),
             color_theme: normalizeColorTheme(form.querySelector('#setting-color-theme')?.value),
             custom_colors: getCustomColorsFromInputs(form),
             ng_words: ngWordsInput

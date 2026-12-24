@@ -65,6 +65,8 @@ export function normalizeStructuredNotification(notification) {
                 ? notification.type.trim()
                 : 'admin_notice',
         from,
+        badgeId: (notification.badge_id ?? notification.badgeId) || null,
+        badgeName: (notification.badge_name ?? notification.badgeName) || null,
         actors,
         actorCount,
         target,
@@ -112,6 +114,7 @@ const NOTIFICATION_TYPE_ICONS = {
     group_join_request: 'group',
     group_announcement: 'group',
     poll_ended: 'poll',
+    badge_earned: 'badge',
     admin_notice: 'notice',
     scheduled_post: 'schedule',
     login_approval: 'key',
@@ -214,6 +217,12 @@ export function getNotificationDisplayText(notification) {
             : t('notification.liked_by_two', { a, b });
     }
 
+    if (structured.type === 'badge_earned') {
+        const name = typeof structured.badgeName === 'string' && structured.badgeName.trim()
+            ? structured.badgeName
+            : structured.badgeId === 'reward:first_post' ? t('badges.first_post') : '';
+        if (name) return t('notification.badge_earned', { name });
+    }
     if (structured.message?.trim()) return structured.message.trim();
     if (structured.type === 'login_approval') {
         return t('notification.login_approval_needed');
@@ -348,7 +357,13 @@ export function appendNotificationDisplay(container, notification) {
 
     const message = document.createElement('div');
     message.className = 'notification-message';
-    if (structured.message?.trim()) {
+    if (structured.type === 'badge_earned') {
+        const open = document.createElement('button');
+        open.type = 'button';
+        open.className = 'notification-badge-link';
+        open.textContent = getNotificationDisplayText(structured);
+        message.appendChild(open);
+    } else if (structured.message?.trim()) {
         message.textContent = structured.message.trim();
         setupNotificationTranslation(message, structured.message.trim());
     } else if (getAggregatedLikeInfo(structured)) {
@@ -384,6 +399,12 @@ export function appendNotificationDisplay(container, notification) {
 }
 
 const notificationTypeTargetResolvers = {
+    badge_earned: ({ badgeId }) => {
+        if (typeof badgeId !== 'string' || !/^reward:(?:[a-z0-9_-]+:)*[a-z0-9_-]+$/.test(badgeId) || badgeId.length > 160) {
+            return '#settings/profile/badges';
+        }
+        return '#settings/profile/badges?' + new URLSearchParams({ badge: badgeId });
+    },
     follow: (notification) => {
         const fromId = Number(notification.from?.id);
         return Number.isInteger(fromId) ? `#profile/${fromId}` : null;

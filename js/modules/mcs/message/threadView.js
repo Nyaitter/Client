@@ -1,0 +1,2043 @@
+// Conversation pane: virtualized keyed message timeline, composer, search,
+// server reactions, inline edit, privacy sheet and read-receipt gating.
+
+import { t } from '../../i18n.js';
+import { ICONS } from '../../../icons.js';
+import {
+    computeGroups,
+    messageKey,
+    messageTimestamp,
+    estimateMessageHeight,
+    computeVirtualWindow,
+    searchMessages,
+    normalizePreviewText,
+    threadIdentity,
+    isPendingDm,
+    mergeWindow,
+    prependOlder,
+    upsertMessage,
+    removeMessage,
+    addOptimistic,
+    confirmOptimistic,
+    failOptimistic,
+    setMessagePlaintext,
+    createConversationState,
+    applyRealtimeToState,
+    applyReactionUpdate,
+    MESSAGE_PAGE_SIZE,
+    MAX_MESSAGE_LENGTH,
+} from './model.js';
+import { patchKeyed } from './keyed.js';
+import { createDraftStore } from './drafts.js';
+import { normalizeReactions, toggleReactionLocally, hasReaction } from './reactions.js';
+import {
+    loadPrivacy,
+    shouldAutoLoadImages,
+    shouldShowLinkPreviews,
+    shouldSaveDrafts,
+    shouldMarkRead,
+    shouldEmitTyping,
+    linkPreviewFor,
+    sanitizeLinkUrl,
+    sanitizeOutgoingText,
+} from './privacy.js';
+import { mountPrivacyPanel } from './privacyView.js';
+import {
+    createMessageRow,
+    updateMessageRow,
+    rowSignature,
+    messageRowClass,
+    attachmentPreviewItem,
+    messageReactionsHTML,
+    reactionPickerInner,
+} from './render.js';
+import {
+    loadMarkdownEditor,
+    getMarkdownEditorValue,
+    setMarkdownEditorValue,
+    attachMarkdownContentEditor,
+    setupMarkdownEditorPreviewButton,
+    autoResizeMarkdownEditor,
+} from '../../markdownEditorShim.js';
+import {
+    escapeHTML,
+    escapeAttr,
+    formatClock,
+    formatDayLabel,
+    userIconUrl,
+    getInitial,
+    truncate,
+    attachmentKind,
+    formatBytes,
+    createId,
+    randomUUID,
+    fallbackMarkdown,
+    safeStorage,
+    withAbort,
+    isAbortError,
+} from './util.js';
+
+export function mountThread(host, {
+    dm = null,
+    dmId = null,
+    currentUser = null,
+    getUser = () => null,
+    api = null,
+    handlers = {},
+    headerEl = null,
+    storage = null,
+    renderMarkdown = null,
+    now = () => Date.now(),
+} = {}) {
+    const threadDmId = String(dmId ?? dm?.id ?? '');
+    const meId = Number(currentUser?.id);
+    const store = storage ?? safeStorage();
+    const draftStore = createDraftStore(store);
+    let prefs = loadPrivacy(store);
+    let dmMeta = dm ? { ...dm } : { id: threadDmId };
+
+    let state = createConversationState();
+    let flags = [];
+    let loadingInitial = false;
+    let loadingOlder = false;
+    let olderCooldownUntil = 0;
+    let destroyed = false;
+    const lifetime = new AbortController();
+    const sending = new Set();
+
+    const heights = new Map();
+    const decrypting = new Set();
+    const decryptFailed = new Set();
+    const decryptQueue = [];
+    let decryptRunning = 0;
+    const attMeta = new Map();
+    const attMetaLoading = new Set();
+    const attUrls = new Map();
+    const attLoading = new Set();
+    const attFailed = new Set();
+    const pendingRetry = new Map();
+
+    let latestOwnKey = null;
+    let editingKey = '';
+    let replyTo = null;
+    let highlightKey = '';
+    let highlightTimer = null;
+    let newPillVisible = false;
+    let stickBottom = true;
+    let lastScrollTop = 0;
+    let readMarkerVisible = false;
+    let lastReadKey = null;
+    let readTimer = null;
+    let typingName = '';
+    let typingTimer = null;
+    let sheetOpen = false;
+    let privacyPanel = null;
+    let menuKey = null;
+    let menuButton = null;
+    let menuScrollTop = null;
+    let lightboxUrl = '';
+    let rafPending = false;
+    let rafOptions = { scrollBottom: false };
+    let pendingFiles = [];
+    let dragDepth = 0;
+    let lastTypingEventAt = 0;
+    let searchState = { open: false, query: '', matches: [], current: -1 };
+    const objectUrls = new Set();
+
+    // ---- shell ------------------------------------------------------------
+    host.innerHTML = `
+        <section class="mcs-msg-thread" data-dm-id="${escapeAttr(threadDmId)}" aria-label="${escapeAttr(t('nav.dm'))}">
+            <div class="mcs-msg-searchbar" data-role="searchbar" hidden>
+                <span class="mcs-thread-search-icon" aria-hidden="true">${ICONS.search}</span>
+                <input type="search" class="mcs-msg-input nui-input" data-role="search-input" placeholder="${escapeAttr(t('mcsmsg.search_in_conversation'))}" aria-label="${escapeAttr(t('mcsmsg.search_in_conversation'))}" autocomplete="off">
+                <span class="mcs-msg-search-count" data-role="search-count" aria-live="polite"></span>
+                <button type="button" class="mcs-icon-button" data-msg-action="search-prev" aria-label="${escapeAttr(t('mcsmsg.search_prev'))}" title="${escapeAttr(t('mcsmsg.search_prev'))}">${ICONS.arrowUp}</button>
+                <button type="button" class="mcs-icon-button" data-msg-action="search-next" aria-label="${escapeAttr(t('mcsmsg.search_next'))}" title="${escapeAttr(t('mcsmsg.search_next'))}">${ICONS.arrowUp}</button>
+                <button type="button" class="mcs-icon-button" data-msg-action="search-close" aria-label="${escapeAttr(t('common.close'))}" title="${escapeAttr(t('common.close'))}">${ICONS.close}</button>
+            </div>
+            <div class="mcs-msg-scroller" data-role="scroller" role="log" aria-label="${escapeAttr(t('nav.dm'))}" tabindex="-1">
+                <div class="mcs-msg-topstatus" data-role="topstatus"></div>
+                <div class="mcs-msg-spacer" data-role="top-spacer" aria-hidden="true"></div>
+                <div class="mcs-msg-list" data-role="list"></div>
+                <div class="mcs-msg-spacer" data-role="bottom-spacer" aria-hidden="true"></div>
+                <div class="mcs-msg-read-marker" data-role="read-marker" aria-hidden="true"></div>
+            </div>
+            <button type="button" class="mcs-msg-newpill" data-msg-action="new-pill" data-role="newpill" hidden>${ICONS.arrowUp}<span>${escapeHTML(t('mcsmsg.new_messages'))}</span></button>
+            <div class="mcs-msg-request" data-role="request-banner" hidden>
+                <span class="mcs-msg-request-text" data-role="request-text"></span>
+                <div class="mcs-msg-request-actions">
+                    <button type="button" class="mcs-btn mcs-btn-secondary mcs-btn-sm nui-button-secondary" data-msg-action="decline-request">${escapeHTML(t('dm.decline_delete'))}</button>
+                    <button type="button" class="mcs-btn mcs-btn-primary mcs-btn-sm nui-button" data-msg-action="accept-request">${escapeHTML(t('dm.accept'))}</button>
+                </div>
+            </div>
+            <form class="mcs-msg-composer" data-role="composer" novalidate>
+                <div class="mcs-msg-reply-strip" data-role="reply-strip" hidden></div>
+                <div class="mcs-msg-attach-strip" data-role="attach-strip" hidden></div>
+                <div class="mcs-msg-composer-row">
+                    <button type="button" class="mcs-icon-button mcs-msg-attach-btn" data-msg-action="attach" aria-label="${escapeAttr(t('composer.attach'))}" title="${escapeAttr(t('composer.attach'))}">${ICONS.attachment}</button>
+                    <div class="markdown-textarea-editor mcs-msg-editor is-plain-textarea" data-role="editor">
+                        <textarea class="markdown-content-editor mcs-msg-input mcs-msg-textarea" data-role="input" rows="1" data-markdown-content-editor data-server-input-limit="dm_content_length" maxlength="${MAX_MESSAGE_LENGTH}" spellcheck="true" placeholder="${escapeAttr(t('dm.input_placeholder'))}" aria-label="${escapeAttr(t('dm.input_placeholder'))}"></textarea>
+                        <div class="markdown-editor-paint" aria-hidden="true">
+                            <div class="markdown-editor-placeholder"></div>
+                            <div class="markdown-editor-preview hidden"></div>
+                            <div class="markdown-editor-selection"></div>
+                            <div class="markdown-editor-composition"></div>
+                            <div class="markdown-editor-caret"></div>
+                        </div>
+                    </div>
+                    <button type="submit" class="mcs-icon-button mcs-icon-button-bordered mcs-msg-send" data-role="send" aria-label="${escapeAttr(t('dmscreen.send_title'))}" title="${escapeAttr(t('dmscreen.send_title'))}">${ICONS.send}</button>
+                </div>
+                <input type="file" class="mcs-sr-only" data-role="file-input" multiple aria-hidden="true" tabindex="-1">
+            </form>
+            <div class="mcs-msg-menu" data-role="menu" role="menu" hidden></div>
+            <div class="mcs-msg-sheet" data-role="sheet" role="dialog" aria-modal="true" aria-label="${escapeAttr(t('mcsmsg.privacy.title'))}" hidden>
+                <div class="mcs-msg-sheet-card">
+                    <header class="mcs-msg-sheet-header">
+                        <h3 class="mcs-msg-sheet-title">${escapeHTML(t('mcsmsg.privacy.title'))}</h3>
+                        <button type="button" class="mcs-icon-button" data-msg-action="privacy-close" aria-label="${escapeAttr(t('common.close'))}">${ICONS.close}</button>
+                    </header>
+                    <div class="mcs-msg-sheet-body" data-role="privacy-body"></div>
+                </div>
+            </div>
+            <div class="mcs-msg-lightbox" data-role="lightbox" role="dialog" aria-modal="true" hidden>
+                <button type="button" class="mcs-icon-button mcs-msg-lightbox-close" data-msg-action="lightbox-close" aria-label="${escapeAttr(t('common.close'))}">${ICONS.close}</button>
+                <img src="" alt="">
+            </div>
+        </section>`;
+
+    const root = host.querySelector('.mcs-msg-thread');
+    const scroller = root.querySelector('[data-role="scroller"]');
+    const listEl = root.querySelector('[data-role="list"]');
+    const topSpacer = root.querySelector('[data-role="top-spacer"]');
+    const bottomSpacer = root.querySelector('[data-role="bottom-spacer"]');
+    const topStatus = root.querySelector('[data-role="topstatus"]');
+    const readMarker = root.querySelector('[data-role="read-marker"]');
+    const newPill = root.querySelector('[data-role="newpill"]');
+    const requestBanner = root.querySelector('[data-role="request-banner"]');
+    const requestText = root.querySelector('[data-role="request-text"]');
+    const composer = root.querySelector('[data-role="composer"]');
+    const editorWrap = root.querySelector('[data-role="editor"]');
+    let input = root.querySelector('[data-role="input"]');
+    const sendBtn = root.querySelector('[data-role="send"]');
+    const fileInput = root.querySelector('[data-role="file-input"]');
+    const replyStrip = root.querySelector('[data-role="reply-strip"]');
+    const attachStrip = root.querySelector('[data-role="attach-strip"]');
+    const searchBar = root.querySelector('[data-role="searchbar"]');
+    const searchInput = root.querySelector('[data-role="search-input"]');
+    const searchCount = root.querySelector('[data-role="search-count"]');
+    const menuEl = root.querySelector('[data-role="menu"]');
+    const sheetEl = root.querySelector('[data-role="sheet"]');
+    const privacyBody = root.querySelector('[data-role="privacy-body"]');
+    const lightboxEl = root.querySelector('[data-role="lightbox"]');
+    const lightboxImg = lightboxEl.querySelector('img');
+
+    const ctx = {
+        maxLength: MAX_MESSAGE_LENGTH,
+        meId,
+        markdown: (text, vm) => {
+            if (typeof renderMarkdown === 'function') {
+                try {
+                    const html = renderMarkdown(text, vm);
+                    if (typeof html === 'string') return html;
+                } catch (_) {}
+            }
+            return fallbackMarkdown(text);
+        },
+    };
+
+    // ---- header -----------------------------------------------------------
+    let headerSubtitleEl = null;
+    let headerListenerAttached = false;
+
+    const identity = () => threadIdentity(dmMeta || {}, { currentUserId: currentUser?.id, getUser });
+
+    const headerCopy = () => {
+        const ident = identity();
+        let title = ident.title;
+        let subtitle = '';
+        if (ident.kind === 'group') {
+            subtitle = t('dm.members', { count: ident.memberCount });
+        } else if (ident.kind === 'self') {
+            if (!title) title = t('dm.only_self');
+            subtitle = t('dm.private_memo');
+        }
+        if (!title) title = t('dm.fallback_title');
+        return { title, subtitle };
+    };
+
+    function renderHeader() {
+        if (!headerEl) return;
+        const { title, subtitle } = headerCopy();
+        headerEl.innerHTML = `<div class="header-with-back-button mcs-msg-topbar">
+            <a href="#dm" class="header-back-btn mcs-msg-back" data-msg-action="back" aria-label="${escapeAttr(t('common.back'))}">${ICONS.back}</a>
+            <div class="mcs-msg-topbar-titles">
+                <h2 id="page-title" class="mcs-msg-topbar-title">${escapeHTML(title)}</h2>
+                <span class="mcs-msg-topbar-sub" data-role="header-sub">${escapeHTML(subtitle)}</span>
+            </div>
+            <div class="mcs-msg-topbar-actions">
+                <button type="button" class="mcs-icon-button" data-msg-action="toggle-search" aria-label="${escapeAttr(t('mcsmsg.search_in_conversation'))}" title="${escapeAttr(t('mcsmsg.search_in_conversation'))}">${ICONS.search}</button>
+                <button type="button" class="mcs-icon-button" data-msg-action="privacy" aria-label="${escapeAttr(t('mcsmsg.privacy.title'))}" title="${escapeAttr(t('mcsmsg.privacy.title'))}">${ICONS.shield}</button>
+                <button type="button" class="mcs-icon-button" data-action="join-dm-call" data-dm-id="${escapeAttr(threadDmId)}" aria-label="${escapeAttr(t('dm.start_call'))}" title="${escapeAttr(t('dm.start_call'))}">${ICONS.phone}</button>
+                <button type="button" class="mcs-icon-button" data-action="open-dm-manage" data-dm-id="${escapeAttr(threadDmId)}" aria-label="${escapeAttr(t('dm.manage'))}" title="${escapeAttr(t('dm.manage'))}">${ICONS.more}</button>
+            </div>
+        </div>`;
+        headerSubtitleEl = headerEl.querySelector('[data-role="header-sub"]');
+        if (!headerListenerAttached) {
+            headerEl.addEventListener('click', onHeaderClick);
+            headerListenerAttached = true;
+        }
+        updateHeaderSubtitle();
+    }
+
+    function updateHeaderSubtitle() {
+        if (!headerSubtitleEl) return;
+        headerSubtitleEl.textContent = typingName
+            ? t('mcsmsg.typing', { name: typingName })
+            : headerCopy().subtitle;
+        headerSubtitleEl.classList.toggle('is-typing', Boolean(typingName));
+    }
+
+    // ---- plaintext / VM ---------------------------------------------------
+    const plaintextOf = (message) => {
+        if (!message) return '';
+        if (message._plaintext != null) return message._plaintext;
+        if (message.type === 'system') return message.content || message.message || '';
+        if (!message.e2e) return message.content || message.message || '';
+        return '';
+    };
+
+    const authorOf = (userId) => {
+        const user = getUser(userId) || {};
+        return {
+            id: user.id ?? userId,
+            name: user.name || t('dm.unknown_name'),
+            handle: user.handle_id ? `@${user.handle_id}` : (user.id != null ? `#${user.id}` : ''),
+            avatarUrl: userIconUrl(user),
+            initial: getInitial(user.name || '?'),
+        };
+    };
+
+    const attKeyOf = (msgKey, att) => `${msgKey}:${att?.id ?? att?._localId ?? ''}`;
+
+    const attachmentVMs = (message, key) => {
+        const list = Array.isArray(message.attachments) ? message.attachments : [];
+        return list.map((attachment, index) => {
+            const localUrl = attachment._localUrl || '';
+            const id = String(attachment.id ?? attachment._localId ?? `local-${index}`);
+            const attKey = attKeyOf(key, { id });
+            const meta = attMeta.get(attKey) || null;
+            const kind = localUrl ? attachmentKind({ type: attachment.type }) : (meta?.kind || attachmentKind(attachment));
+            const rawName = meta?.name || attachment.name || '';
+            const name = rawName || t('post.attachment_fallback');
+            let url = '';
+            let state = 'idle';
+            if (localUrl) {
+                url = localUrl;
+                state = 'ready';
+            } else if (attachment.e2e) {
+                if (!meta) {
+                    state = 'meta';
+                } else if (kind === 'image') {
+                    if (attUrls.has(attKey)) {
+                        url = attUrls.get(attKey);
+                        state = 'ready';
+                    } else if (attLoading.has(attKey)) {
+                        state = 'loading';
+                    } else if (attFailed.has(attKey)) {
+                        state = 'idle';
+                    } else {
+                        state = shouldAutoLoadImages(prefs) ? 'loading' : 'idle';
+                    }
+                } else if (attUrls.has(attKey)) {
+                    url = attUrls.get(attKey);
+                    state = 'ready';
+                } else if (attLoading.has(attKey)) {
+                    state = 'loading';
+                }
+            } else {
+                const baseUrl = typeof api?.getAttachmentUrl === 'function'
+                    ? api.getAttachmentUrl(attachment)
+                    : '';
+                if (kind === 'image') {
+                    if (attUrls.has(attKey)) {
+                        url = attUrls.get(attKey);
+                        state = 'ready';
+                    } else if (shouldAutoLoadImages(prefs) && baseUrl) {
+                        url = (typeof api?.getAttachmentPreviewUrl === 'function'
+                            ? api.getAttachmentPreviewUrl(baseUrl)
+                            : baseUrl) || baseUrl;
+                        state = 'ready';
+                    } else {
+                        state = 'idle';
+                    }
+                } else if (baseUrl && (kind === 'video' || kind === 'audio')) {
+                    url = baseUrl;
+                    state = 'ready';
+                }
+            }
+            return {
+                id,
+                name,
+                kind,
+                state,
+                url,
+                sizeText: attachment.size ? formatBytes(attachment.size) : '',
+                encrypted: Boolean(attachment.e2e) && !localUrl,
+            };
+        });
+    };
+
+    const sortedItems = () => state.items;
+
+    function buildReplyVM(message, byKey) {
+        if (!message?.reply_to) return null;
+        const target = byKey.get(String(message.reply_to));
+        if (!target) {
+            return { targetId: String(message.reply_to), name: '', snippet: t('dm.reply_reference') };
+        }
+        const author = authorOf(target.userid);
+        const text = normalizePreviewText(plaintextOf(target), getUser);
+        return {
+            targetId: String(message.reply_to),
+            name: target.type === 'system' ? '' : author.name,
+            snippet: truncate(text || t('dm.message_fallback'), 80),
+        };
+    }
+
+    function buildMessageVM(message, flag, byKey) {
+        const key = messageKey(message);
+        const own = Number(message.userid) === meId && message.type !== 'system';
+        const system = message.type === 'system';
+        const deleted = Boolean(message.deleted || message.deleted_at);
+        const author = authorOf(message.userid);
+        const plain = deleted ? '' : plaintextOf(message);
+        const resolved = message.e2e && message._plaintext == null && !deleted && !system;
+        const decryptFailedRow = resolved && decryptFailed.has(key);
+        const text = deleted ? '' : (resolved ? null : plain);
+        const attachments = deleted ? [] : attachmentVMs(message, key);
+        const reactions = normalizeReactions(message.reactions);
+        const ts = message._optimistic ? message.created_at : message.created_at;
+        const vm = {
+            key,
+            id: key,
+            own,
+            system,
+            deleted,
+            edited: Boolean(message.edited_at || message.edited) && !message._optimistic,
+            pending: Boolean(message._optimistic && message._status === 'pending'),
+            failed: Boolean(message._optimistic && message._status === 'failed'),
+            status: message._status || 'sent',
+            timeText: formatClock(ts),
+            dayLabel: flag?.isDayStart ? formatDayLabel(ts, now()) : '',
+            authorId: message.userid,
+            authorName: author.name,
+            authorHandle: author.handle,
+            authorInitial: author.initial,
+            avatarUrl: author.avatarUrl,
+            showAvatar: Boolean(flag?.showAvatar && !own),
+            isGroupStart: Boolean(flag?.isGroupStart),
+            isGroupEnd: Boolean(flag?.isGroupEnd),
+            isDayStart: Boolean(flag?.isDayStart),
+            isEditing: editingKey === key,
+            isHighlight: highlightKey === key,
+            isSearchHit: searchState.matches.includes(key),
+            text,
+            decryptFailed: decryptFailedRow,
+            reply: deleted || system ? null : buildReplyVM(message, byKey),
+            attachments,
+            reactions,
+            readCount: Number(message.read_count || 0),
+            showRead: own && key === latestOwnKey && Number(message.read_count || 0) > 0,
+            linkPreview: !system && !deleted && text && shouldShowLinkPreviews(prefs) && !attachments.length
+                ? linkPreviewFor(text, prefs)
+                : null,
+        };
+        vm.sig = rowSignature(vm);
+        return vm;
+    }
+
+    const heightOf = (index) => {
+        const message = state.items[index];
+        if (!message) return 76;
+        const key = messageKey(message);
+        const measured = heights.get(key);
+        if (measured) return measured;
+        return estimateMessageHeight(message, flags[index]);
+    };
+
+    // ---- rendering --------------------------------------------------------
+    function patchRowLinks(node) {
+        node.querySelectorAll('.mcs-msg-text a[href], .mcs-msg-linkpreview[href]').forEach((anchor) => {
+            const raw = anchor.getAttribute('href') || '';
+            const cleaned = sanitizeLinkUrl(raw, prefs);
+            if (!cleaned) {
+                anchor.removeAttribute('href');
+                anchor.removeAttribute('target');
+                anchor.removeAttribute('rel');
+                anchor.setAttribute('aria-disabled', 'true');
+                anchor.classList.add('is-blocked-link');
+                return;
+            }
+            if (cleaned !== raw) anchor.setAttribute('href', cleaned);
+            if (cleaned.startsWith('#')) {
+                anchor.removeAttribute('target');
+                anchor.removeAttribute('rel');
+                return;
+            }
+            anchor.setAttribute('target', '_blank');
+            anchor.setAttribute('rel', 'noopener noreferrer nofollow');
+        });
+    }
+
+    function updateTopStatus() {
+        if (loadingOlder) {
+            topStatus.textContent = t('common.loading');
+            topStatus.hidden = false;
+        } else if (!state.hasMore && state.loaded && state.items.length > 0) {
+            topStatus.textContent = t('mcsmsg.beginning_of_history');
+            topStatus.hidden = false;
+        } else if (loadingInitial) {
+            topStatus.textContent = t('common.loading');
+            topStatus.hidden = false;
+        } else {
+            topStatus.textContent = '';
+            topStatus.hidden = true;
+        }
+    }
+
+    function measureVisible() {
+        let changed = false;
+        for (const node of listEl.children) {
+            const key = node.dataset.key;
+            const height = node.getBoundingClientRect().height;
+            if (height > 0 && Math.abs((heights.get(key) || 0) - height) > 0.5) {
+                heights.set(key, height);
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
+    function buildCtx() {
+        return ctx;
+    }
+
+    function renderWindow({ scrollBottom = false } = {}) {
+        if (destroyed) return;
+        const items = sortedItems();
+        flags = computeGroups(items);
+        const lastOwn = [...items].reverse().find((message) => (
+            Number(message.userid) === meId && message.type !== 'system' && !(message.deleted || message.deleted_at)
+        ));
+        latestOwnKey = lastOwn ? messageKey(lastOwn) : null;
+        const byKey = new Map();
+        items.forEach((message, index) => byKey.set(messageKey(message), message));
+        if (items.length === 0) {
+            listEl.innerHTML = '';
+            topSpacer.style.height = '0px';
+            bottomSpacer.style.height = '0px';
+            updateTopStatus();
+            return;
+        }
+        const viewportHeight = scroller.clientHeight || 600;
+        if (scrollBottom) stickBottom = true;
+        const pinnedBottom = scrollBottom || stickBottom || !state.loaded
+            || (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight) <= 8;
+        let anchorIndex = -1;
+        let anchorOffset = 0;
+        let pass = 0;
+        const rowCtx = buildCtx();
+        while (pass < 3) {
+            const win = computeVirtualWindow({
+                count: items.length,
+                heightOf,
+                viewportHeight,
+                scrollTop: scroller.scrollTop,
+                overscan: 8,
+            });
+            topSpacer.style.height = `${win.topPad}px`;
+            bottomSpacer.style.height = `${win.bottomPad}px`;
+            const vms = [];
+            for (let index = win.start; index < win.end; index += 1) {
+                vms.push(buildMessageVM(items[index], flags[index], byKey));
+            }
+            patchKeyed(listEl, vms, {
+                keyOf: (vm) => vm.key,
+                create: (vm) => {
+                    const node = createMessageRow(vm, rowCtx);
+                    patchRowLinks(node);
+                    return node;
+                },
+                update: (node, vm) => {
+                    updateMessageRow(node, vm, rowCtx);
+                    patchRowLinks(node);
+                },
+                same: (node, vm) => node.dataset.sig === vm.sig,
+            });
+            if (!pinnedBottom && anchorIndex < 0) {
+                // 計測で高さが変わっても、いま画面の一番上に見えているメッセージの
+                // 位置（と行内のオフセット）を保つためのアンカー。
+                anchorIndex = win.start;
+                let acc = win.topPad;
+                while (anchorIndex < items.length - 1
+                    && acc + heightOf(anchorIndex) <= scroller.scrollTop) {
+                    acc += heightOf(anchorIndex);
+                    anchorIndex += 1;
+                }
+                anchorOffset = Math.max(0, scroller.scrollTop - acc);
+            }
+            const changed = measureVisible();
+            pass += 1;
+            if (!changed) break;
+            if (!pinnedBottom && anchorIndex >= 0) {
+                let acc = 0;
+                for (let i = 0; i < anchorIndex; i += 1) acc += heightOf(i);
+                const target = acc + anchorOffset;
+                if (Math.abs(target - scroller.scrollTop) > 0.5) scroller.scrollTop = target;
+            }
+        }
+        if (pinnedBottom) scrollToBottomNow();
+        const scrollMax = scroller.scrollHeight - scroller.clientHeight;
+        newPill.hidden = !(newPillVisible && scrollMax - scroller.scrollTop > 140);
+        updateTopStatus();
+        hydrateRendered();
+        if (editingKey) {
+            const editInput = listEl.querySelector('[data-role="edit-input"]');
+            if (editInput && document.activeElement !== editInput) {
+                editInput.focus();
+                editInput.setSelectionRange(editInput.value.length, editInput.value.length);
+            }
+        }
+    }
+
+    function scheduleRender(options = {}) {
+        rafOptions = { scrollBottom: rafOptions.scrollBottom || Boolean(options.scrollBottom) };
+        if (rafPending) return;
+        rafPending = true;
+        const run = () => {
+            rafPending = false;
+            const opts = rafOptions;
+            rafOptions = { scrollBottom: false };
+            renderWindow(opts);
+        };
+        if (typeof requestAnimationFrame === 'function') requestAnimationFrame(run);
+        else setTimeout(run, 16);
+    }
+
+    const isNearBottom = () => (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight) < 100;
+
+    function scrollToBottomNow() {
+        scroller.scrollTop = scroller.scrollHeight;
+        stickBottom = true;
+        newPillVisible = false;
+        newPill.hidden = true;
+    }
+
+    // ---- decryption / attachments ----------------------------------------
+    function enqueueDecrypt(message) {
+        const key = messageKey(message);
+        if (!message?.e2e || message._plaintext != null) return;
+        if (decrypting.has(key) || decryptFailed.has(key)) return;
+        if (typeof api?.decryptMessage !== 'function') return;
+        decrypting.add(key);
+        decryptQueue.push(message);
+        pumpDecrypt();
+    }
+
+    function pumpDecrypt() {
+        while (decryptRunning < 3 && decryptQueue.length > 0) {
+            const message = decryptQueue.shift();
+            const key = messageKey(message);
+            decryptRunning += 1;
+            Promise.resolve()
+                .then(() => withAbort(api.decryptMessage(threadDmId, message), lifetime.signal))
+                .then((text) => {
+                    if (destroyed) return;
+                    if (typeof text === 'string') {
+                        decryptFailed.delete(key);
+                        state = setMessagePlaintext(state, key, text);
+                    } else {
+                        decryptFailed.add(key);
+                    }
+                })
+                .catch((error) => {
+                    if (!destroyed && !isAbortError(error)) decryptFailed.add(key);
+                })
+                .finally(() => {
+                    decrypting.delete(key);
+                    decryptRunning -= 1;
+                    if (!destroyed) scheduleRender();
+                    if (!destroyed) pumpDecrypt();
+                });
+        }
+    }
+
+    function retryDecrypt(key) {
+        if (!key) return;
+        const message = state.items.find((item) => messageKey(item) === String(key));
+        if (!message || !message.e2e) return;
+        decryptFailed.delete(key);
+        scheduleRender();
+    }
+
+    function hydrateRendered() {
+        for (const node of listEl.children) {
+            const key = node.dataset.key;
+            const message = state.items.find((item) => messageKey(item) === key);
+            if (!message) continue;
+            if (message.e2e && message._plaintext == null && !decrypting.has(key) && !decryptFailed.has(key)) {
+                enqueueDecrypt(message);
+            }
+            const attachments = Array.isArray(message.attachments) ? message.attachments : [];
+            for (const attachment of attachments) {
+                if (!attachment || attachment._localUrl) continue;
+                if (!attachment.e2e) continue;
+                const id = String(attachment.id ?? '');
+                const attKey = attKeyOf(key, { id });
+                if (!attMeta.has(attKey) && !attMetaLoading.has(attKey) && typeof api?.decryptAttachmentMeta === 'function') {
+                    attMetaLoading.add(attKey);
+                    Promise.resolve()
+                        .then(() => withAbort(api.decryptAttachmentMeta(threadDmId, attachment), lifetime.signal))
+                        .then((meta) => {
+                            if (destroyed) return;
+                            if (meta && typeof meta === 'object') attMeta.set(attKey, meta);
+                            else attMeta.set(attKey, {});
+                        })
+                        .catch(() => {
+                            if (!destroyed) attMeta.set(attKey, {});
+                        })
+                        .finally(() => {
+                            attMetaLoading.delete(attKey);
+                            if (!destroyed) scheduleRender();
+                        });
+                }
+                const meta = attMeta.get(attKey);
+                if (meta && (meta.kind === 'image') && shouldAutoLoadImages(prefs) && !attUrls.has(attKey)
+                    && !attLoading.has(attKey) && !attFailed.has(attKey)) {
+                    void loadEncryptedAttachment(attKey, attachment, { silent: true });
+                }
+            }
+        }
+    }
+
+    function messageAndAttachmentByKey(rowKey, attId) {
+        const message = state.items.find((item) => messageKey(item) === String(rowKey));
+        if (!message) return {};
+        const list = Array.isArray(message.attachments) ? message.attachments : [];
+        const attachment = list.find((item, index) => String(item.id ?? `local-${index}`) === String(attId));
+        return { message, attachment };
+    }
+
+    function loadEncryptedAttachment(attKey, attachment, { silent = false } = {}) {
+        if (attLoading.has(attKey)) return Promise.resolve(null);
+        attLoading.add(attKey);
+        attFailed.delete(attKey);
+        if (!silent) scheduleRender();
+        return Promise.resolve()
+            .then(() => withAbort(api.decryptAttachment(threadDmId, attachment), lifetime.signal))
+            .then((result) => {
+                if (destroyed) return null;
+                const url = typeof result === 'string' ? result : result?.url;
+                if (!url) throw new Error('attachment unavailable');
+                attUrls.set(attKey, url);
+                if (result?.objectUrl !== false && url.startsWith('blob:')) objectUrls.add(url);
+                return url;
+            })
+            .catch((error) => {
+                if (destroyed || isAbortError(error)) return null;
+                if (!silent) attFailed.add(attKey);
+                if (!silent) handlers.onToast?.(t('post.attachment_download_failed'));
+                return null;
+            })
+            .finally(() => {
+                attLoading.delete(attKey);
+                if (!destroyed) scheduleRender();
+            });
+    }
+
+    // ---- header interactions ---------------------------------------------
+    function onHeaderClick(event) {
+        const back = event.target.closest?.('[data-msg-action="back"]');
+        if (back && typeof handlers.onBack === 'function') {
+            event.preventDefault();
+            handlers.onBack();
+            return;
+        }
+        const actionTarget = event.target.closest?.('[data-msg-action]');
+        if (!actionTarget) return;
+        const action = actionTarget.dataset.msgAction;
+        if (action === 'toggle-search') {
+            openSearch();
+        } else if (action === 'privacy') {
+            openPrivacySheet();
+        } else if (action === 'search-close') {
+            closeSearch();
+        } else if (action === 'search-next') {
+            stepSearch(1);
+        } else if (action === 'search-prev') {
+            stepSearch(-1);
+        }
+    }
+
+    // ---- search -----------------------------------------------------------
+    function updateSearchCount() {
+        if (!searchCount) return;
+        if (!searchState.matches.length) {
+            searchCount.textContent = searchState.query ? '0/0' : '';
+        } else {
+            searchCount.textContent = `${searchState.current + 1}/${searchState.matches.length}`;
+        }
+    }
+
+    function runSearch() {
+        const query = searchInput?.value || '';
+        searchState.query = query;
+        searchState.matches = searchMessages(state.items, plaintextOf, query);
+        searchState.current = searchState.matches.length ? 0 : -1;
+        updateSearchCount();
+        if (searchState.current >= 0) {
+            highlightKey = searchState.matches[0];
+            scrollToKey(highlightKey);
+        }
+        scheduleRender();
+    }
+
+    function stepSearch(direction) {
+        if (!searchState.matches.length) return;
+        const total = searchState.matches.length;
+        searchState.current = (searchState.current + direction + total) % total;
+        highlightKey = searchState.matches[searchState.current];
+        updateSearchCount();
+        scrollToKey(highlightKey);
+        scheduleRender();
+    }
+
+    function openSearch() {
+        searchState.open = true;
+        searchBar.hidden = false;
+        searchInput?.focus();
+        searchInput?.select();
+    }
+
+    function closeSearch({ restoreFocus = false } = {}) {
+        searchState = { open: false, query: '', matches: [], current: -1 };
+        searchBar.hidden = true;
+        if (searchInput) searchInput.value = '';
+        searchCount.textContent = '';
+        highlightKey = '';
+        scheduleRender();
+        if (restoreFocus) headerEl?.querySelector('[data-msg-action="toggle-search"]')?.focus({ preventScroll: true });
+    }
+
+    let searchTimer = null;
+    const onSearchInput = () => {
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(runSearch, 140);
+    };
+    const onSearchKeydown = (event) => {
+        if (event.key === 'Enter') {
+            event.preventDefault();
+            if (searchState.matches.length === 0) runSearch();
+            else stepSearch(event.shiftKey ? -1 : 1);
+        } else if (event.key === 'Escape') {
+            event.preventDefault();
+            closeSearch({ restoreFocus: true });
+        }
+    };
+    searchInput?.addEventListener('input', onSearchInput);
+    searchInput?.addEventListener('keydown', onSearchKeydown);
+
+    function scrollToKey(key) {
+        const items = sortedItems();
+        const index = items.findIndex((item) => messageKey(item) === String(key));
+        if (index < 0) return false;
+        stickBottom = false;
+        let top = 0;
+        for (let i = 0; i < index; i += 1) top += heightOf(i);
+        scroller.scrollTop = Math.max(0, top - Math.min(160, scroller.clientHeight * 0.3));
+        renderWindow();
+        const node = [...listEl.children].find((child) => child.dataset.key === String(key));
+        if (node) {
+            const offset = node.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+            if (offset < 0 || offset > scroller.clientHeight - 60) {
+                scroller.scrollTop += offset - scroller.clientHeight * 0.35;
+                renderWindow();
+            }
+        }
+        return true;
+    }
+
+    async function jumpToMessage(targetId) {
+        const key = String(targetId);
+        const find = () => state.items.some((item) => messageKey(item) === key);
+        let attempts = 0;
+        while (!find() && state.hasMore && attempts < 12) {
+            attempts += 1;
+            const added = await loadOlder({ keepAnchor: false });
+            if (!added) break;
+        }
+        if (!find()) {
+            handlers.onToast?.(t('dm.message_not_found'));
+            return;
+        }
+        highlightKey = key;
+        scrollToKey(key);
+        renderWindow();
+        clearTimeout(highlightTimer);
+        highlightTimer = setTimeout(() => {
+            if (highlightKey === key) {
+                highlightKey = '';
+                scheduleRender();
+            }
+        }, 2200);
+    }
+
+    // ---- editing ----------------------------------------------------------
+    function startEdit(key) {
+        const message = state.items.find((item) => messageKey(item) === key);
+        if (!message || message._optimistic || Number(message.userid) !== meId || message.type === 'system' || message.deleted || message.deleted_at) return;
+        if (message.e2e && message._plaintext == null) {
+            handlers.onToast?.(t('dm.key_code.encrypted_unavailable'));
+            return;
+        }
+        editingKey = key;
+        closeMenu();
+        scheduleRender();
+    }
+
+    function cancelEdit() {
+        editingKey = '';
+        scheduleRender();
+    }
+
+    async function saveEdit(key) {
+        const row = [...listEl.children].find((child) => child.dataset.key === key);
+        const editInput = row?.querySelector('[data-role="edit-input"]');
+        const text = String(editInput?.value || '').trim();
+        if (!text) {
+            handlers.onToast?.(t('dm.message_required'));
+            return;
+        }
+        if (text.length > MAX_MESSAGE_LENGTH) {
+            handlers.onToast?.(t('dmscreen.content_too_long'));
+            return;
+        }
+        const message = state.items.find((item) => messageKey(item) === key);
+        if (!message) return;
+        try {
+            const result = await api.editMessage(threadDmId, message, text);
+            const updated = result?.message || result;
+            if (updated && typeof updated === 'object') {
+                const merged = { ...message, ...updated };
+                merged._plaintext = text;
+                state = setMessagePlaintext(upsertMessage(state, merged).state, key, text);
+            }
+            editingKey = '';
+            scheduleRender();
+        } catch (error) {
+            handlers.onToast?.(error?.code === 'dm-key-blocked'
+                ? t('dm.key_code.send_blocked')
+                : (error?.message || t('dm.message_update_failed')));
+        }
+    }
+
+    // ---- reactions --------------------------------------------------------
+    const reactionPending = new Set();
+
+    function updateReactionStrip(key, reactions) {
+        const row = [...listEl.children].find((child) => child.dataset.key === key);
+        if (!row) return;
+        const html = messageReactionsHTML(reactions, meId);
+        const existing = row.querySelector('.mcs-msg-reactions');
+        if (existing) {
+            if (html) existing.outerHTML = html;
+            else existing.remove();
+        } else if (html) {
+            const wrap = row.querySelector('.mcs-msg-bubble-wrap');
+            if (!wrap) return;
+            const foot = wrap.querySelector('.mcs-msg-foot');
+            if (foot) foot.insertAdjacentHTML('beforebegin', html);
+            else wrap.insertAdjacentHTML('beforeend', html);
+        }
+        const message = state.items.find((item) => messageKey(item) === key);
+        if (message) {
+            const byKey = new Map(state.items.map((item) => [messageKey(item), item]));
+            const vm = buildMessageVM(message, flags[state.items.indexOf(message)], byKey);
+            row.dataset.sig = vm.sig;
+        }
+    }
+
+    async function toggleReaction(key, emoji) {
+        if (!key || !emoji) return;
+        const targetKey = String(key);
+        const message = state.items.find((item) => messageKey(item) === targetKey);
+        if (!message || message.type === 'system' || message._optimistic || message.deleted || message.deleted_at) {
+            closeMenu();
+            return;
+        }
+        closeMenu();
+        const pendingKey = `${targetKey}\u0001${emoji}`;
+        if (reactionPending.has(pendingKey)) return;
+        const before = normalizeReactions(message.reactions);
+        const removing = hasReaction(before, emoji, meId);
+        const optimistic = toggleReactionLocally(before, emoji, meId);
+        reactionPending.add(pendingKey);
+        state = applyReactionUpdate(state, targetKey, optimistic).state;
+        updateReactionStrip(targetKey, optimistic);
+        try {
+            const response = removing
+                ? await api.removeReaction(threadDmId, targetKey, emoji)
+                : await api.addReaction(threadDmId, targetKey, emoji);
+            if (destroyed) return;
+            const confirmed = normalizeReactions(response?.reactions ?? optimistic);
+            state = applyReactionUpdate(state, targetKey, confirmed).state;
+            updateReactionStrip(targetKey, confirmed);
+        } catch (error) {
+            if (destroyed) return;
+            state = applyReactionUpdate(state, targetKey, before).state;
+            updateReactionStrip(targetKey, before);
+            handlers.onToast?.(Number(error?.status) === 404
+                ? t('mcsmsg.reaction_unavailable')
+                : t('mcsmsg.reaction_failed'));
+        } finally {
+            reactionPending.delete(pendingKey);
+        }
+    }
+
+    // ---- menu -------------------------------------------------------------
+    function openMenu(button, key) {
+        const message = state.items.find((item) => messageKey(item) === key);
+        if (!message) return;
+        if (menuKey === key && !menuEl.hidden) {
+            closeMenu();
+            return;
+        }
+        menuKey = key;
+        menuButton = button;
+        const own = Number(message.userid) === meId && message.type !== 'system';
+        const deleted = Boolean(message.deleted || message.deleted_at);
+        const isUser = !message.type || message.type === 'user';
+        const items = [];
+        if (!deleted && isUser && !message._optimistic) {
+            const active = normalizeReactions(message.reactions)
+                .filter((entry) => entry.users.includes(meId))
+                .map((entry) => entry.emoji);
+            items.push(`<div class="mcs-msg-menu-emoji" role="group" aria-label="${escapeAttr(t('mcsmsg.reaction_picker'))}">${reactionPickerInner(active)}</div>`);
+        }
+        if (!deleted && isUser) {
+            items.push(`<button type="button" class="mcs-msg-menu-item" role="menuitem" data-msg-action="reply">${ICONS.reply}<span>${escapeHTML(t('dm.reply_button'))}</span></button>`);
+        }
+        if (message.type !== 'system') {
+            items.push(`<button type="button" class="mcs-msg-menu-item" role="menuitem" data-msg-action="copy">${ICONS.copy}<span>${escapeHTML(t('common.copy'))}</span></button>`);
+        }
+        if (own && !message._optimistic && !deleted && isUser && (!message.e2e || message._plaintext != null)) {
+            items.push(`<button type="button" class="mcs-msg-menu-item" role="menuitem" data-msg-action="edit">${ICONS.edit}<span>${escapeHTML(t('post.edit'))}</span></button>`);
+        }
+        if (own && !deleted) {
+            items.push(`<button type="button" class="mcs-msg-menu-item is-danger" role="menuitem" data-msg-action="delete">${ICONS.trash}<span>${escapeHTML(t('post.delete'))}</span></button>`);
+        }
+        if (!own && isUser) {
+            items.push(`<button type="button" class="mcs-msg-menu-item report-dm-message-btn" role="menuitem" data-dm-id="${escapeAttr(threadDmId)}" data-message-id="${escapeAttr(key)}">${ICONS.report}<span>${escapeHTML(t('dm.report_button'))}</span></button>`);
+        }
+        menuEl.dataset.messageKey = key;
+        menuEl.innerHTML = items.join('');
+        menuEl.hidden = false;
+        menuScrollTop = scroller.scrollTop;
+        const rect = button.getBoundingClientRect();
+        const menuRect = menuEl.getBoundingClientRect();
+        const leftRaw = rect.right - menuRect.width;
+        const left = Math.min(Math.max(8, leftRaw), Math.max(8, window.innerWidth - menuRect.width - 8));
+        let top = rect.bottom + 4;
+        if (top + menuRect.height > window.innerHeight - 8) top = Math.max(8, rect.top - menuRect.height - 4);
+        menuEl.style.left = `${left}px`;
+        menuEl.style.top = `${top}px`;
+        menuEl.classList.add('is-open');
+        menuEl.querySelector('.mcs-msg-menu-item')?.focus({ preventScroll: true });
+    }
+
+    function closeMenu({ restoreFocus = false } = {}) {
+        if (menuEl.hidden) return;
+        const hadFocus = menuEl.contains(document.activeElement);
+        const button = menuButton;
+        menuEl.hidden = true;
+        menuEl.classList.remove('is-open');
+        menuEl.innerHTML = '';
+        menuKey = null;
+        menuButton = null;
+        menuScrollTop = null;
+        if ((restoreFocus || hadFocus) && button?.isConnected) button.focus({ preventScroll: true });
+    }
+
+    // ---- privacy sheet ----------------------------------------------------
+    function openPrivacySheet() {
+        sheetOpen = true;
+        sheetEl.hidden = false;
+        if (!privacyPanel) {
+            privacyPanel = mountPrivacyPanel(privacyBody, {
+                storage: store,
+                confirm: handlers.onConfirm || (async (message) => globalThis.confirm?.(message)),
+                toast: handlers.onToast,
+                onChange: (next) => {
+                    prefs = next;
+                    handlers.onPrivacyChange?.(prefs);
+                    scheduleRender();
+                },
+            });
+        } else {
+            privacyPanel.refresh();
+        }
+        sheetEl.querySelector('[data-msg-action="privacy-close"]')?.focus({ preventScroll: true });
+    }
+
+    function closePrivacySheet({ restoreFocus = false } = {}) {
+        sheetOpen = false;
+        sheetEl.hidden = true;
+        if (restoreFocus) headerEl?.querySelector('[data-msg-action="privacy"]')?.focus({ preventScroll: true });
+    }
+
+    // ---- lightbox ---------------------------------------------------------
+    function openLightbox(url) {
+        if (!url) return;
+        lightboxUrl = url;
+        lightboxImg.src = url;
+        lightboxEl.hidden = false;
+    }
+
+    function closeLightbox() {
+        lightboxUrl = '';
+        lightboxEl.hidden = true;
+        lightboxImg.removeAttribute('src');
+    }
+
+    // ---- composer ---------------------------------------------------------
+    const inputValue = () => {
+        if (!input) return '';
+        try {
+            return String(getMarkdownEditorValue(input) ?? '');
+        } catch (_) {
+            return input instanceof HTMLTextAreaElement ? input.value : '';
+        }
+    };
+
+    function autosize() {
+        if (!input) return;
+        if (!(input instanceof HTMLTextAreaElement)) {
+            try { autoResizeMarkdownEditor(input); } catch (_) {}
+            return;
+        }
+        input.style.height = 'auto';
+        const next = Math.min(Math.max(input.scrollHeight, 24), 168);
+        input.style.height = `${next}px`;
+    }
+
+    function updateSendState() {
+        const hasText = Boolean(inputValue().trim());
+        const hasFiles = pendingFiles.length > 0;
+        sendBtn.disabled = !(hasText || hasFiles);
+        sendBtn.classList.toggle('is-ready', hasText || hasFiles);
+    }
+
+    const saveDraft = () => {
+        if (!shouldSaveDrafts(prefs)) return;
+        draftStore.set(threadDmId, inputValue());
+    };
+    let draftTimer = null;
+    const scheduleDraftSave = () => {
+        clearTimeout(draftTimer);
+        draftTimer = setTimeout(saveDraft, 250);
+    };
+
+    let typingActive = false;
+    let typingStreamId = randomUUID();
+    let typingSeq = 0;
+    let typingIdleTimer = null;
+
+    function emitTyping(active) {
+        if (!shouldEmitTyping(prefs)) return;
+        if (typeof api?.sendTyping !== 'function') return;
+        typingSeq += 1;
+        Promise.resolve(api.sendTyping(threadDmId, active, typingStreamId, typingSeq)).catch(() => {});
+    }
+
+    function stopTyping() {
+        clearTimeout(typingIdleTimer);
+        if (typingActive) {
+            typingActive = false;
+            emitTyping(false);
+        }
+    }
+
+    function notifyTyping() {
+        if (!shouldEmitTyping(prefs)) return;
+        const hasText = Boolean(inputValue().trim());
+        if (!hasText) {
+            stopTyping();
+            return;
+        }
+        const nowMs = Date.now();
+        if (!typingActive) {
+            typingActive = true;
+            emitTyping(true);
+            lastTypingEventAt = nowMs;
+        } else if (nowMs - lastTypingEventAt > 2500) {
+            emitTyping(true);
+            lastTypingEventAt = nowMs;
+        }
+        clearTimeout(typingIdleTimer);
+        typingIdleTimer = setTimeout(stopTyping, 4000);
+    }
+
+    function renderReplyStrip() {
+        if (!replyStrip) return;
+        if (!replyTo) {
+            replyStrip.hidden = true;
+            replyStrip.innerHTML = '';
+            return;
+        }
+        const target = state.items.find((item) => messageKey(item) === String(replyTo));
+        const author = target ? authorOf(target.userid).name : t('dm.unknown_name');
+        const snippet = target ? truncate(normalizePreviewText(plaintextOf(target), getUser) || t('dm.message_fallback'), 80) : t('dm.reply_reference');
+        replyStrip.hidden = false;
+        replyStrip.innerHTML = `<span class="mcs-msg-reply-icon" aria-hidden="true">${ICONS.reply}</span>
+            <span class="mcs-msg-reply-main">
+                <span class="mcs-msg-reply-heading">${escapeHTML(t('dm.replying'))}</span>
+                <span class="mcs-msg-reply-target">${escapeHTML(`${author}: ${snippet}`)}</span>
+            </span>
+            <button type="button" class="mcs-icon-button mcs-msg-reply-cancel" data-role="reply-cancel" aria-label="${escapeAttr(t('dm.reply_cancel'))}">${ICONS.close}</button>`;
+    }
+
+    function setReply(key) {
+        replyTo = key || null;
+        renderReplyStrip();
+        input?.focus();
+    }
+
+    function addFiles(fileList) {
+        const files = Array.from(fileList || []).filter(Boolean);
+        if (!files.length) return;
+        for (const file of files) {
+            let url = '';
+            if (/^(image|video|audio)\//.test(file.type || '')) {
+                url = URL.createObjectURL(file);
+                objectUrls.add(url);
+            }
+            pendingFiles.push({ file, url });
+        }
+        renderAttachStrip();
+        updateSendState();
+    }
+
+    function renderAttachStrip() {
+        if (!attachStrip) return;
+        if (pendingFiles.length === 0) {
+            attachStrip.hidden = true;
+            attachStrip.innerHTML = '';
+            return;
+        }
+        attachStrip.hidden = false;
+        attachStrip.innerHTML = pendingFiles
+            .map((entry, index) => attachmentPreviewItem(entry.file, entry.url, index))
+            .join('');
+    }
+
+    function clearPendingFiles() {
+        for (const entry of pendingFiles) {
+            if (entry.url) {
+                URL.revokeObjectURL(entry.url);
+                objectUrls.delete(entry.url);
+            }
+        }
+        pendingFiles = [];
+        renderAttachStrip();
+        updateSendState();
+    }
+
+    function resetComposerAfterSend() {
+        if (input) setMarkdownEditorValue(input, '');
+        autosize();
+        clearTimeout(draftTimer);
+        if (shouldSaveDrafts(prefs)) draftStore.remove(threadDmId);
+        stopTyping();
+        replyTo = null;
+        renderReplyStrip();
+    }
+
+    async function deliverMessage(tempId, payload, localAttachments) {
+        if (sending.has(tempId)) return false;
+        sending.add(tempId);
+        try {
+            const result = await api.sendMessage(threadDmId, payload);
+            const serverMessage = result?.message;
+            if (!serverMessage || typeof serverMessage !== 'object' || messageKey(serverMessage) === '') {
+                throw new Error('invalid response');
+            }
+            const plaintext = payload.content || '';
+            const confirmed = { ...serverMessage };
+            if (plaintext) confirmed._plaintext = plaintext;
+            state = confirmOptimistic(state, tempId, confirmed).state;
+            pendingRetry.delete(tempId);
+            for (const entry of localAttachments) {
+                if (entry.url) {
+                    URL.revokeObjectURL(entry.url);
+                    objectUrls.delete(entry.url);
+                }
+            }
+            if (!destroyed) scheduleRender({ scrollBottom: isNearBottom() });
+            return true;
+        } catch (error) {
+            state = failOptimistic(state, tempId).state;
+            pendingRetry.set(tempId, { ...payload, localAttachments });
+            if (!destroyed) scheduleRender();
+            handlers.onToast?.(error?.code === 'dm-key-blocked'
+                ? t('dm.key_code.send_blocked')
+                : (error?.message || t('dm.send_failed', { message: '' })));
+            return false;
+        } finally {
+            sending.delete(tempId);
+        }
+    }
+
+    async function sendCurrent() {
+        if (isPendingDm(dmMeta, currentUser?.id)) return;
+        const content = inputValue().trim();
+        const entries = [...pendingFiles];
+        const files = entries.map((entry) => entry.file);
+        if (!content && files.length === 0) return;
+        if (content.length > MAX_MESSAGE_LENGTH) {
+            handlers.onToast?.(t('dmscreen.content_too_long'));
+            return;
+        }
+        const requestId = randomUUID();
+        const tempId = createId('temp');
+        const createdAt = new Date().toISOString();
+        const tempAttachments = entries.map((entry, index) => ({
+            _localId: `local-${index}`,
+            id: `local-${index}`,
+            type: entry.file.type || 'application/octet-stream',
+            name: entry.file.name,
+            size: entry.file.size,
+            _localUrl: entry.url || '',
+        }));
+        const optimistic = {
+            id: tempId,
+            _tempId: tempId,
+            _requestId: requestId,
+            type: 'user',
+            userid: meId,
+            content,
+            message: content,
+            _plaintext: content,
+            attachments: tempAttachments,
+            created_at: createdAt,
+            ...(replyTo ? { reply_to: replyTo } : {}),
+        };
+        const replyTarget = replyTo;
+        state = addOptimistic(state, optimistic).state;
+        resetComposerAfterSend();
+        pendingFiles = [];
+        renderAttachStrip();
+        updateSendState();
+        newPillVisible = false;
+        renderWindow({ scrollBottom: true });
+        const localEntries = entries;
+        await deliverMessage(tempId, { content, files, replyTo: replyTarget, memberIds: dmMeta.member || [] }, localEntries);
+    }
+
+    async function retryFailed(tempId) {
+        if (sending.has(tempId)) return;
+        const payload = pendingRetry.get(tempId);
+        if (!payload) return;
+        const message = state.items.find((item) => messageKey(item) === String(tempId));
+        if (!message || message._status !== 'failed') return;
+        state = {
+            ...state,
+            items: state.items.map((item) => (
+                messageKey(item) === String(tempId) ? { ...item, _status: 'pending' } : item
+            )),
+        };
+        scheduleRender();
+        await deliverMessage(tempId, payload, payload.localAttachments || []);
+    }
+
+    async function deleteMessage(key) {
+        const message = state.items.find((item) => messageKey(item) === String(key));
+        if (!message) return;
+        const confirmed = typeof handlers.onConfirm === 'function'
+            ? await handlers.onConfirm(t('dm.message_delete_confirm'))
+            : globalThis.confirm?.(t('dm.message_delete_confirm'));
+        if (!confirmed) return;
+        try {
+            await api.deleteMessage(threadDmId, key);
+            state = removeMessage(state, key).state;
+            closeMenu();
+            scheduleRender();
+        } catch (error) {
+            handlers.onToast?.(error?.message || t('dm.message_delete_failed'));
+        }
+    }
+
+    function copyMessage(key) {
+        const message = state.items.find((item) => messageKey(item) === String(key));
+        if (!message) return;
+        const raw = plaintextOf(message) || '';
+        const text = sanitizeOutgoingText(raw, prefs);
+        const copy = async () => {
+            try {
+                if (navigator.clipboard?.writeText) {
+                    await navigator.clipboard.writeText(text);
+                } else {
+                    const field = document.createElement('textarea');
+                    field.value = text;
+                    field.style.position = 'fixed';
+                    field.style.opacity = '0';
+                    document.body.appendChild(field);
+                    field.select();
+                    document.execCommand?.('copy');
+                    field.remove();
+                }
+                handlers.onToast?.(t('common.copied'));
+            } catch (_) {
+                handlers.onToast?.(t('common.copy_failed'));
+            }
+        };
+        void copy();
+        closeMenu();
+    }
+
+    // ---- read receipts ----------------------------------------------------
+    function scheduleMarkRead() {
+        if (!state.loaded) return;
+        const items = state.items;
+        const latest = [...items].reverse().find((item) => item.type !== 'system' && !item._optimistic);
+        if (!latest) return;
+        const latestKey = messageKey(latest);
+        if (Number(latest.userid) === meId) {
+            lastReadKey = latestKey;
+            return;
+        }
+        if (!readMarkerVisible) return;
+        if (!shouldMarkRead(prefs, { pageVisible: document.visibilityState !== 'hidden' })) return;
+        if (lastReadKey === latestKey) return;
+        clearTimeout(readTimer);
+        readTimer = setTimeout(() => {
+            if (destroyed || !state.loaded) return;
+            if (!readMarkerVisible) return;
+            if (!shouldMarkRead(prefs, { pageVisible: document.visibilityState !== 'hidden' })) return;
+            lastReadKey = latestKey;
+            Promise.resolve()
+                .then(() => withAbort(api.markRead?.(threadDmId), lifetime.signal))
+                .then(() => {
+                    if (!destroyed) handlers.onRead?.(threadDmId);
+                })
+                .catch(() => {});
+        }, 450);
+    }
+
+    // ---- older history ----------------------------------------------------
+    async function loadOlder({ keepAnchor = true } = {}) {
+        if (loadingOlder || !state.hasMore) return false;
+        const first = state.items[0];
+        if (!first) return false;
+        loadingOlder = true;
+        updateTopStatus();
+        const anchor = { scrollTop: scroller.scrollTop, scrollHeight: scroller.scrollHeight };
+        try {
+            const payload = await withAbort(api.getConversation(threadDmId, {
+                limit: MESSAGE_PAGE_SIZE,
+                before: messageKey(first),
+                markRead: false,
+            }), lifetime.signal);
+            if (destroyed) return false;
+            const olderDm = Array.isArray(payload?.dm) ? payload.dm[0] : null;
+            const posts = Array.isArray(olderDm?.post) ? olderDm.post : [];
+            const result = prependOlder(state, posts);
+            state = { ...result.state, hasMore: Boolean(olderDm?.has_more_messages) };
+            loadingOlder = false;
+            olderCooldownUntil = Date.now() + 250;
+            if (keepAnchor && result.added > 0) {
+                // 追加した過去メッセージの高さぶん下へずらして、読み込み前の先頭を保つ。
+                const firstOldKey = messageKey(first);
+                let addedHeight = 0;
+                for (const item of state.items) {
+                    if (messageKey(item) === firstOldKey) break;
+                    addedHeight += heights.get(messageKey(item)) || estimateMessageHeight(item, { isGroupStart: true });
+                }
+                scroller.scrollTop = anchor.scrollTop + addedHeight;
+            }
+            renderWindow();
+            updateTopStatus();
+            return result.added > 0;
+        } catch (error) {
+            loadingOlder = false;
+            updateTopStatus();
+            if (!destroyed && !isAbortError(error)) {
+                handlers.onToast?.(t('dmscreen.load_failed_retry'));
+            }
+            return false;
+        }
+    }
+
+    // ---- realtime ---------------------------------------------------------
+    function applyRealtime(event) {
+        if (!event || typeof event !== 'object' || destroyed) return;
+        try {
+            const eventDmId = event.dm_id != null ? String(event.dm_id) : '';
+            if (eventDmId !== threadDmId) return;
+            if (event.type === 'dm_message' || event.type === 'dm_message_edited') {
+                const message = event.message;
+                const key = message && typeof message === 'object' ? messageKey(message) : '';
+                if (!key) return;
+                const result = applyRealtimeToState(state, event, { meId });
+                if (result.action === 'ignored' || result.action === 'duplicate') return;
+                if (event.type === 'dm_message_edited') decryptFailed.delete(key);
+                state = result.state;
+                if (event.type === 'dm_message' && result.action === 'added') {
+                    const near = isNearBottom();
+                    if (near) {
+                        scheduleRender({ scrollBottom: true });
+                    } else {
+                        newPillVisible = true;
+                        scheduleRender();
+                    }
+                    if (Number(message.userid) !== meId) scheduleMarkRead();
+                } else {
+                    scheduleRender();
+                }
+                return;
+            }
+            if (event.type === 'dm_message_reaction') {
+                const messageId = event.message_id != null ? String(event.message_id) : '';
+                if (!messageId) return;
+                const result = applyReactionUpdate(state, messageId, event.reactions);
+                if (result.action === 'updated') {
+                    state = result.state;
+                    updateReactionStrip(messageId, result.reactions);
+                }
+                return;
+            }
+            if (event.type === 'dm_read') {
+                const result = applyRealtimeToState(state, event, { meId });
+                if (result.action === 'read') {
+                    state = result.state;
+                    scheduleRender();
+                }
+                return;
+            }
+            if (event.type === 'dm_typing') {
+                const uid = Number(event.user_id);
+                if (!Number.isFinite(uid) || uid === meId) return;
+                if (event.active) {
+                    const user = getUser(uid);
+                    typingName = user?.name || t('dm.unknown_name');
+                    updateHeaderSubtitle();
+                    clearTimeout(typingTimer);
+                    const expires = Number(event.expires_at) || (Date.now() + 4000);
+                    typingTimer = setTimeout(() => {
+                        typingName = '';
+                        updateHeaderSubtitle();
+                    }, Math.max(500, Math.min(6000, expires - Date.now())));
+                } else {
+                    typingName = '';
+                    clearTimeout(typingTimer);
+                    updateHeaderSubtitle();
+                }
+            }
+        } catch (error) {
+            console.warn('[mcs-message] realtime event ignored', error);
+        }
+    }
+
+    // ---- delegated clicks inside thread ----------------------------------
+    async function onThreadClick(event) {
+        if (!menuEl.hidden && !event.target.closest?.('[data-role="menu"]') && !event.target.closest?.('[data-msg-action="menu"]')) {
+            closeMenu();
+        }
+        const actionTarget = event.target.closest?.('[data-msg-action]');
+        if (!actionTarget) {
+            if (menuEl.contains(event.target)) closeMenu();
+            if (event.target === sheetEl) closePrivacySheet();
+            if (event.target === lightboxEl) closeLightbox();
+            return;
+        }
+        const action = actionTarget.dataset.msgAction;
+        const row = actionTarget.closest?.('.mcs-msg-row');
+        const rowKey = row?.dataset.key || menuEl.dataset.messageKey || '';
+        if (action === 'menu') {
+            event.stopPropagation();
+            openMenu(actionTarget, rowKey);
+            return;
+        }
+        if (action === 'jump') {
+            void jumpToMessage(actionTarget.dataset.targetId);
+            return;
+        }
+        if (action === 'reaction-toggle') {
+            toggleReaction(rowKey || menuEl.dataset.messageKey, actionTarget.dataset.emoji);
+            return;
+        }
+        if (action === 'reply') {
+            setReply(rowKey);
+            closeMenu();
+            return;
+        }
+        if (action === 'copy') {
+            copyMessage(rowKey);
+            return;
+        }
+        if (action === 'edit') {
+            startEdit(rowKey);
+            return;
+        }
+        if (action === 'edit-cancel') {
+            cancelEdit();
+            return;
+        }
+        if (action === 'edit-save') {
+            void saveEdit(rowKey);
+            return;
+        }
+        if (action === 'delete') {
+            void deleteMessage(rowKey);
+            return;
+        }
+        if (action === 'retry') {
+            void retryFailed(rowKey);
+            return;
+        }
+        if (action === 'retry-decrypt') {
+            retryDecrypt(rowKey);
+            return;
+        }
+        if (action === 'load-image' || action === 'load-media') {
+            const { attachment } = messageAndAttachmentByKey(rowKey, actionTarget.dataset.attId);
+            if (!attachment) return;
+            const attKey = attKeyOf(rowKey, attachment);
+            if (attachment.e2e) {
+                void loadEncryptedAttachment(attKey, attachment, { silent: false });
+            } else {
+                const base = api.getAttachmentUrl?.(attachment) || '';
+                if (base) {
+                    attUrls.set(attKey, base);
+                    scheduleRender();
+                }
+            }
+            return;
+        }
+        if (action === 'lightbox') {
+            const { attachment } = messageAndAttachmentByKey(rowKey, actionTarget.dataset.attId);
+            if (!attachment) return;
+            const attKey = attKeyOf(rowKey, { id: actionTarget.dataset.attId });
+            const vmList = attachmentVMs(messageAndAttachmentByKey(rowKey, actionTarget.dataset.attId).message || {}, rowKey);
+            const vm = vmList.find((item) => item.id === actionTarget.dataset.attId);
+            openLightbox(attUrls.get(attKey) || vm?.url || api.getAttachmentUrl?.(attachment) || '');
+            return;
+        }
+        if (action === 'download-attachment') {
+            const { attachment } = messageAndAttachmentByKey(rowKey, actionTarget.dataset.attId);
+            if (!attachment) return;
+            try {
+                await api.downloadAttachment?.(threadDmId, attachment);
+            } catch (_) {
+                handlers.onToast?.(t('post.attachment_download_failed'));
+            }
+            return;
+        }
+        if (action === 'attach') {
+            fileInput.click();
+            return;
+        }
+        if (action === 'remove-attachment') {
+            const chip = actionTarget.closest('[data-index]');
+            const index = Number(chip?.dataset.index);
+            if (Number.isInteger(index) && index >= 0 && index < pendingFiles.length) {
+                const [removed] = pendingFiles.splice(index, 1);
+                if (removed?.url) {
+                    URL.revokeObjectURL(removed.url);
+                    objectUrls.delete(removed.url);
+                }
+                renderAttachStrip();
+                updateSendState();
+            }
+            return;
+        }
+        if (action === 'privacy-close') {
+            closePrivacySheet();
+            return;
+        }
+        if (action === 'lightbox-close') {
+            closeLightbox();
+            return;
+        }
+        if (action === 'new-pill') {
+            newPillVisible = false;
+            scrollToBottomNow();
+            if (highlightKey) {
+                highlightKey = '';
+                scheduleRender();
+            }
+            return;
+        }
+        if (action === 'search-close') {
+            closeSearch();
+            return;
+        }
+        if (action === 'search-next') {
+            stepSearch(1);
+            return;
+        }
+        if (action === 'search-prev') {
+            stepSearch(-1);
+            return;
+        }
+        if (action === 'accept-request') {
+            await handlers.onAccept?.(threadDmId);
+            return;
+        }
+        if (action === 'decline-request') {
+            await handlers.onDecline?.(threadDmId);
+            return;
+        }
+        if (action === 'retry-load') {
+            void loadInitial();
+            return;
+        }
+    }
+
+    // ---- scroll -----------------------------------------------------------
+    let scrollRaf = false;
+    function onScroll() {
+        if (scrollRaf) return;
+        scrollRaf = true;
+        const run = () => {
+            scrollRaf = false;
+            if (destroyed) return;
+            if (!menuEl.hidden && menuScrollTop != null && Math.abs(scroller.scrollTop - menuScrollTop) > 2) {
+                closeMenu();
+            }
+            const top = scroller.scrollTop;
+            if (top < lastScrollTop - 1) stickBottom = false;
+            else if (isNearBottom()) stickBottom = true;
+            lastScrollTop = top;
+            if (scroller.scrollTop <= 140 && state.hasMore && !loadingOlder && !loadingInitial && Date.now() > olderCooldownUntil) {
+                void loadOlder();
+            }
+            if (stickBottom) {
+                newPillVisible = false;
+                newPill.hidden = true;
+            }
+            renderWindow();
+        };
+        if (typeof requestAnimationFrame === 'function') requestAnimationFrame(run);
+        else setTimeout(run, 16);
+    }
+    scroller.addEventListener('scroll', onScroll, { passive: true });
+
+    // ---- composer events --------------------------------------------------
+    const onInput = () => {
+        autosize();
+        updateSendState();
+        scheduleDraftSave();
+        notifyTyping();
+    };
+    const onInputKeydown = (event) => {
+        if (event.isComposing) return;
+        if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+            event.preventDefault();
+            void sendCurrent();
+        } else if (event.key === 'Escape' && replyTo) {
+            event.preventDefault();
+            setReply(null);
+        }
+    };
+    const onInputPaste = (event) => {
+        const files = Array.from(event.clipboardData?.items || [])
+            .filter((item) => item.kind === 'file')
+            .map((item, index) => {
+                const file = item.getAsFile();
+                if (!file) return null;
+                if (file.name) return file;
+                const ext = (item.type.split('/')[1] || 'bin').replace(/[^a-z0-9]/gi, '');
+                return new File([file], `pasted-${Date.now()}-${index}.${ext}`, { type: item.type || 'application/octet-stream' });
+            })
+            .filter(Boolean);
+        if (files.length) addFiles(files);
+    };
+    const onComposerSubmit = (event) => {
+        event.preventDefault();
+        void sendCurrent();
+    };
+    const onFileChange = () => {
+        addFiles(fileInput.files);
+        fileInput.value = '';
+    };
+    const onReplyStripClick = (event) => {
+        if (event.target.closest?.('[data-role="reply-cancel"]')) setReply(null);
+    };
+    const onRootKeydown = (event) => {
+        if (event.isComposing) return;
+        const editInput = event.target.closest?.('[data-role="edit-input"]');
+        if (editInput) {
+            const rowKey = editInput.closest('.mcs-msg-row')?.dataset.key || '';
+            if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+                event.preventDefault();
+                void saveEdit(rowKey);
+                return;
+            }
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                cancelEdit();
+                return;
+            }
+        }
+        if (!menuEl.hidden && menuEl.contains(event.target)) {
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                closeMenu({ restoreFocus: true });
+                return;
+            }
+            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                const focusables = [...menuEl.querySelectorAll('.mcs-msg-menu-item')];
+                if (focusables.length) {
+                    event.preventDefault();
+                    const current = focusables.indexOf(document.activeElement);
+                    const delta = event.key === 'ArrowDown' ? 1 : -1;
+                    const next = (current + delta + focusables.length) % focusables.length;
+                    focusables[next].focus({ preventScroll: true });
+                    return;
+                }
+            }
+        }
+        if (event.key === 'Escape') {
+            if (sheetOpen) closePrivacySheet({ restoreFocus: true });
+            else if (lightboxUrl) closeLightbox();
+            else if (!menuEl.hidden) closeMenu({ restoreFocus: true });
+            else if (searchState.open) closeSearch({ restoreFocus: true });
+        }
+    };
+    const bindInputEvents = (target) => {
+        if (!target) return;
+        target.addEventListener('input', onInput);
+        target.addEventListener('keydown', onInputKeydown);
+        target.addEventListener('paste', onInputPaste);
+    };
+    bindInputEvents(input);
+
+    // Nyaitter エディタ（Markdown ライブ描画・IME）を初回フォーカス時に遅延マウントする。
+    // モジュール到着前は素の textarea (is-plain-textarea) としてそのまま入力できる。
+    let editorSetupPromise = null;
+    let editorWantsFocus = false;
+    const ensureMarkdownEditor = () => {
+        if (editorSetupPromise) return editorSetupPromise;
+        const wantsFocus = editorWantsFocus;
+        editorSetupPromise = loadMarkdownEditor().then(() => {
+            if (destroyed || !input?.isConnected) return;
+            const hadFocus = wantsFocus && (document.activeElement === input || document.activeElement === document.body);
+            const attached = attachMarkdownContentEditor(input) || input;
+            if (attached !== input) {
+                input = attached;
+                bindInputEvents(input);
+            }
+            editorWrap?.classList.remove('is-plain-textarea');
+            try { setupMarkdownEditorPreviewButton(composer, input); } catch (_) {}
+            updateSendState();
+            if (hadFocus) {
+                input.focus({ preventScroll: true });
+                // 変換が元の pointerdown 処理の途中で起きると、続く既定動作で
+                // フォーカスが body に戻ることがあるため、直後に一度だけ取り戻す。
+                const restoreFocus = () => {
+                    if (destroyed || !input?.isConnected) return;
+                    if (document.activeElement === document.body) input.focus({ preventScroll: true });
+                };
+                window.setTimeout(restoreFocus, 0);
+                window.setTimeout(restoreFocus, 120);
+            }
+        }).catch(() => {
+            editorWrap?.classList.add('is-plain-textarea');
+            editorSetupPromise = null;
+        });
+        return editorSetupPromise;
+    };
+    input?.addEventListener('focus', () => {
+        editorWantsFocus = true;
+        void ensureMarkdownEditor();
+    });
+    input?.addEventListener('pointerdown', () => {
+        editorWantsFocus = true;
+        void ensureMarkdownEditor();
+    });
+    composer?.addEventListener('submit', onComposerSubmit);
+    fileInput?.addEventListener('change', onFileChange);
+    replyStrip?.addEventListener('click', onReplyStripClick);
+    root.addEventListener('click', onThreadClick);
+    root.addEventListener('keydown', onRootKeydown);
+
+    // drag & drop
+    const onDragEnter = (event) => {
+        if (!event.dataTransfer?.types?.includes('Files')) return;
+        event.preventDefault();
+        dragDepth += 1;
+        root.classList.add('is-dragover');
+    };
+    const onDragOver = (event) => {
+        if (!event.dataTransfer?.types?.includes('Files')) return;
+        event.preventDefault();
+    };
+    const onDragLeave = () => {
+        dragDepth = Math.max(0, dragDepth - 1);
+        if (dragDepth === 0) root.classList.remove('is-dragover');
+    };
+    const onDrop = (event) => {
+        if (!event.dataTransfer?.files?.length) return;
+        event.preventDefault();
+        dragDepth = 0;
+        root.classList.remove('is-dragover');
+        addFiles(event.dataTransfer.files);
+    };
+    root.addEventListener('dragenter', onDragEnter);
+    root.addEventListener('dragover', onDragOver);
+    root.addEventListener('dragleave', onDragLeave);
+    root.addEventListener('drop', onDrop);
+
+    // ---- observers --------------------------------------------------------
+    let readObserver = null;
+    if (typeof IntersectionObserver === 'function') {
+        readObserver = new IntersectionObserver((entries) => {
+            readMarkerVisible = entries.some((entry) => entry.isIntersecting);
+            if (readMarkerVisible) scheduleMarkRead();
+        }, { root: scroller, threshold: 0 });
+        readObserver.observe(readMarker);
+    } else {
+        readMarkerVisible = true;
+    }
+    let resizeObserver = null;
+    if (typeof ResizeObserver === 'function') {
+        resizeObserver = new ResizeObserver(() => {
+            if (!destroyed) scheduleRender();
+        });
+        resizeObserver.observe(scroller);
+    }
+    const onVisibility = () => {
+        if (document.visibilityState === 'visible') scheduleMarkRead();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+
+    // ---- boot -------------------------------------------------------------
+    const draft = shouldSaveDrafts(prefs) ? draftStore.get(threadDmId) : '';
+    if (draft && input) {
+        setMarkdownEditorValue(input, draft);
+        autosize();
+    }
+    updateSendState();
+    renderHeader();
+    renderReplyStrip();
+    renderRequestBanner();
+
+    function renderRequestBanner() {
+        const pending = isPendingDm(dmMeta, currentUser?.id);
+        requestBanner.hidden = !pending;
+        composer.hidden = pending;
+        if (pending) {
+            const { title } = headerCopy();
+            requestText.textContent = `${title}${t('dm.request_text_suffix')}`;
+        }
+    }
+
+    async function loadInitial() {
+        if (loadingInitial || destroyed) return;
+        loadingInitial = true;
+        updateTopStatus();
+        try {
+            const payload = await withAbort(
+                api.getConversation(threadDmId, { limit: MESSAGE_PAGE_SIZE, markRead: false }),
+                lifetime.signal,
+            );
+            if (destroyed) return;
+            const loadedDm = Array.isArray(payload?.dm) ? payload.dm[0] : null;
+            if (!loadedDm) throw new Error('DM not found');
+            dmMeta = { ...dmMeta, ...loadedDm };
+            heights.clear();
+            state = mergeWindow(createConversationState(), loadedDm.post || [], {
+                hasMore: Boolean(loadedDm.has_more_messages),
+            });
+            loadingInitial = false;
+            renderHeader();
+            renderRequestBanner();
+            renderWindow();
+            requestAnimationFrame(() => {
+                if (!destroyed) {
+                    scrollToBottomNow();
+                    renderWindow();
+                }
+            });
+            try {
+                const callInfo = await withAbort(api.getCallState?.(threadDmId), lifetime.signal);
+                if (callInfo?.active && !destroyed) root.classList.add('has-active-call');
+            } catch (_) {}
+            scheduleMarkRead();
+        } catch (error) {
+            loadingInitial = false;
+            if (destroyed || isAbortError(error)) return;
+            console.error('[mcs-message] conversation load failed', error);
+            topStatus.hidden = false;
+            topStatus.innerHTML = `<span class="mcs-msg-error">${escapeHTML(t('dmscreen.messages_load_failed'))}</span>
+                <button type="button" class="mcs-btn mcs-btn-secondary mcs-btn-sm nui-button-secondary" data-msg-action="retry-load">${escapeHTML(t('common.retry'))}</button>`;
+        }
+    }
+
+    void loadInitial();
+
+    return {
+        applyRealtime,
+        destroy() {
+            if (destroyed) return;
+            destroyed = true;
+            lifetime.abort();
+            decryptQueue.length = 0;
+            clearTimeout(draftTimer);
+            clearTimeout(readTimer);
+            clearTimeout(highlightTimer);
+            clearTimeout(searchTimer);
+            clearTimeout(typingTimer);
+            clearTimeout(typingIdleTimer);
+            stopTyping();
+            readObserver?.disconnect();
+            resizeObserver?.disconnect();
+            document.removeEventListener('visibilitychange', onVisibility);
+            headerEl?.removeEventListener('click', onHeaderClick);
+            scroller.removeEventListener('scroll', onScroll);
+            input?.removeEventListener('input', onInput);
+            input?.removeEventListener('keydown', onInputKeydown);
+            input?.removeEventListener('paste', onInputPaste);
+            composer?.removeEventListener('submit', onComposerSubmit);
+            fileInput?.removeEventListener('change', onFileChange);
+            replyStrip?.removeEventListener('click', onReplyStripClick);
+            root.removeEventListener('click', onThreadClick);
+            root.removeEventListener('keydown', onRootKeydown);
+            root.removeEventListener('dragenter', onDragEnter);
+            root.removeEventListener('dragover', onDragOver);
+            root.removeEventListener('dragleave', onDragLeave);
+            root.removeEventListener('drop', onDrop);
+            searchInput?.removeEventListener('input', onSearchInput);
+            searchInput?.removeEventListener('keydown', onSearchKeydown);
+            privacyPanel?.destroy();
+            privacyPanel = null;
+            for (const url of objectUrls) {
+                try { URL.revokeObjectURL(url); } catch (_) {}
+            }
+            objectUrls.clear();
+            pendingFiles = [];
+            pendingRetry.clear();
+            sending.clear();
+            host.innerHTML = '';
+            if (headerEl) headerEl.innerHTML = '';
+        },
+        refreshPrefs() {
+            prefs = loadPrivacy(store);
+            scheduleRender();
+        },
+        getState() {
+            return state;
+        },
+        dmId: threadDmId,
+    };
+}

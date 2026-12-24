@@ -1,9 +1,5 @@
-// 円形の広がりで表示を切り替える。翻訳とカラーテーマの切替で使う。
-// origin は円の中心で、root のときは画面上の位置、element のときは
-// 切り替える要素の中での位置を渡す。対応していないブラウザや、
-// 動きを減らす設定のときは、すぐ切り替える。
-
-export function circularViewTransition(origin, update, { scope = 'root', durationMs = 500 } = {}) {
+// テーマ変更を押した位置から円形に広げる。
+export function circularViewTransition(origin, update, { durationMs = 500 } = {}) {
     const root = document.documentElement;
     const supported =
         typeof document !== 'undefined' &&
@@ -14,24 +10,23 @@ export function circularViewTransition(origin, update, { scope = 'root', duratio
         update();
         return null;
     }
-    const scopeClass = scope === 'element' ? 'modern-vt-element' : 'modern-vt-root';
     root.style.setProperty('--vt-x', `${origin.x}px`);
     root.style.setProperty('--vt-y', `${origin.y}px`);
     root.style.setProperty('--vt-duration', `${durationMs}ms`);
-    root.classList.add(scopeClass);
+    root.classList.add('modern-vt-root');
     let transition = null;
     try {
         transition = document.startViewTransition(() => {
             update();
         });
     } catch (_) {
-        root.classList.remove(scopeClass);
+        root.classList.remove('modern-vt-root');
         update();
         return null;
     }
     transition.finished.then(
-        () => root.classList.remove(scopeClass),
-        () => root.classList.remove(scopeClass),
+        () => root.classList.remove('modern-vt-root'),
+        () => root.classList.remove('modern-vt-root'),
     );
     return transition;
 }

@@ -1,6 +1,7 @@
 import { t } from './i18n.js';
+import { getActiveScreenContext } from '../screenManager.js';
 import { escapeHTML, showAppAlert, showToast } from '../utils/helpers.js';
-import { getSelectedFiles, setSelectedFiles } from '../state.js';
+import { getComposerFiles, setComposerFiles } from './composerFiles.js';
 import { findAttachReferences, createAttachElementRegex, resolveStandaloneTagName } from './nyarkdown.js';
 
 let D = {};
@@ -9,10 +10,11 @@ export function registerComposerDraftsDeps(nextDeps) {
     D = nextDeps;
 }
 
-let composerDraftRestoring = false;
+const restoringComposers = new WeakSet();
+const latestDraftSelections = new WeakMap();
 
 export function scheduleComposerDraftSave(container) {
-    if (composerDraftRestoring || !D.isComposerDraftTarget(container)) return;
+    if (restoringComposers.has(container) || !D.isComposerDraftTarget(container)) return;
     clearTimeout(container._composerDraftTimer);
     container._composerDraftTimer = setTimeout(() => {
         void saveComposerDraft(container);
@@ -23,7 +25,7 @@ export function composerDraftSnapshot(container) {
     const editor = container.querySelector('#post-content');
     return {
         content: editor ? D.getMarkdownEditorValue(editor) : '',
-        files: [...getSelectedFiles()],
+        files: [...getComposerFiles(container)],
         polls: (container._attachedPolls || []).map((poll) => ({ ...poll })),
     };
 }
@@ -64,8 +66,13 @@ async function serializeComposerDraftFiles(state, accountId, { retryFailed = fal
 
 export async function saveComposerDraft(container, accountId = D.getPostingAccountId(container), snapshot = null) {
     if (!D.isComposerDraftTarget(container) || !accountId) return;
+    const form = container.querySelector('.post-form');
+    if (!snapshot && (!form || form.inert)) return;
+    const draftVersion = container._composerDraftSnapshotVersion;
     const state = snapshot || composerDraftSnapshot(container);
     const { files } = await serializeComposerDraftFiles(state, accountId);
+    if (!snapshot && (!canApplyTo(container, form, accountId)
+        || container._composerDraftSnapshotVersion !== draftVersion)) return;
     if (!state.content && files.length === 0 && state.polls.length === 0) {
         localStorage.removeItem(D.composerDraftKey(accountId));
         return;
@@ -111,15 +118,15 @@ export async function restoreComposerDraft(container, { clearWhenMissing = false
     }
     if (!draft) {
         if (clearWhenMissing) {
-            composerDraftRestoring = true;
+            restoringComposers.add(container);
             try {
                 const editor = container.querySelector('#post-content');
-                setSelectedFiles([]);
+                setComposerFiles(container, []);
                 container._attachedPolls = [];
                 if (editor) D.setMarkdownEditorValue(editor, '');
                 D.renderSelectedFilePreviews(container);
             } finally {
-                composerDraftRestoring = false;
+                restoringComposers.delete(container);
             }
         }
         return;
@@ -128,43 +135,59 @@ export async function restoreComposerDraft(container, { clearWhenMissing = false
 }
 
 // 保存済みの下書きデータ（本文・添付・投票）をコンポーザーへ戻す。
-async function applyComposerDraft(container, draft, accountId = D.getPostingAccountId(container)) {
-    composerDraftRestoring = true;
-    try {
-        const restoredFiles = [];
-        for (const entry of draft.files || []) {
-            if (!entry?.key || !entry?.id) continue;
-            try {
-                const url = globalThis.NyaitterClientConfig?.userFileDownloadUrl?.(entry.key);
-                if (!url) continue;
-                const response = await fetch(url, { credentials: 'include', cache: 'no-store' });
-                if (!response.ok) continue;
-                const blob = await response.blob();
-                const file = new File([blob], entry.name || 'file', { type: entry.type || blob.type });
-                file._attachId = entry.id;
-                file._attachKey = entry.key;
-                file._attachUserId = accountId;
-                if (Number.isInteger(entry.width) && entry.width > 0) file._attachWidth = entry.width;
-                if (Number.isInteger(entry.height) && entry.height > 0) file._attachHeight = entry.height;
-                file._nyaitterMask = Boolean(entry.mask);
-                if (file.type.startsWith('image/')) {
-                    file._previewDataUrl = await blobToDataUrl(blob);
-                }
-                restoredFiles.push(file);
-            } catch (_) {
-                continue;
+function canApplyTo(container, form, accountId) {
+    return form?.isConnected && !form.closest('[inert]') && D.getPostingAccountId(container) === accountId;
+}
+
+async function applyComposerDraft(container, draft, accountId = D.getPostingAccountId(container), selection = null) {
+    const form = container.querySelector('.post-form');
+
+    const restoredFiles = [];
+    for (const entry of draft.files || []) {
+        if (!entry?.key || !entry?.id) continue;
+        try {
+            const url = globalThis.NyaitterClientConfig?.userFileDownloadUrl?.(entry.key);
+            if (!url) continue;
+            const response = await fetch(url, { credentials: 'include', cache: 'no-store' });
+            if (!response.ok) continue;
+            const blob = await response.blob();
+            const file = new File([blob], entry.name || 'file', { type: entry.type || blob.type });
+            file._attachId = entry.id;
+            file._attachKey = entry.key;
+            file._attachUserId = accountId;
+            if (Number.isInteger(entry.width) && entry.width > 0) file._attachWidth = entry.width;
+            if (Number.isInteger(entry.height) && entry.height > 0) file._attachHeight = entry.height;
+            file._nyaitterMask = Boolean(entry.mask);
+            if (file.type.startsWith('image/')) {
+                file._previewDataUrl = await blobToDataUrl(blob);
             }
+            restoredFiles.push(file);
+        } catch (_) {
+            continue;
         }
-        const restoredPolls = Array.isArray(draft.polls)
-            ? draft.polls.filter((poll) => poll && poll.id)
-            : [];
-        const validIds = new Set([
-            ...restoredFiles.map((file) => file._attachId),
-            ...restoredPolls.map((poll) => poll.id),
-        ]);
+    }
+    const restoredPolls = Array.isArray(draft.polls)
+        ? draft.polls.filter((poll) => poll && poll.id)
+        : [];
+    const validIds = new Set([
+        ...restoredFiles.map((file) => file._attachId),
+        ...restoredPolls.map((poll) => poll.id),
+    ]);
+    if (!canApplyTo(container, form, accountId)) return false;
+    if (selection) {
+        if (latestDraftSelections.get(container) !== selection || selection.signal?.aborted
+            || D.hasComposerDraftInput(container)) return false;
+        // 明示的に選んだ下書きは、すべての添付が揃うまで入力欄にも保存先にも反映しない。
+        if (restoredFiles.length !== (draft.files?.length ?? 0)) {
+            showAppAlert(t('post.attachment_download_failed'));
+            return false;
+        }
+    }
+    restoringComposers.add(container);
+    try {
         // 参照できなかったアタッチメントの要素は本文に残さない。
         const content = stripUnresolvedAttachElements(String(draft.content || ''), validIds);
-        setSelectedFiles(restoredFiles);
+        setComposerFiles(container, restoredFiles);
         container._attachedPolls = restoredPolls;
         const editor = container.querySelector('#post-content');
         if (editor) D.setMarkdownEditorValue(editor, content);
@@ -175,8 +198,9 @@ async function applyComposerDraft(container, draft, accountId = D.getPostingAcco
             fileInput.files = list.files;
         }
         D.renderSelectedFilePreviews(container);
+        return true;
     } finally {
-        composerDraftRestoring = false;
+        restoringComposers.delete(container);
     }
 }
 
@@ -191,10 +215,10 @@ function writePostDrafts(accountId, drafts) {
 
 function clearComposerAfterPostDraftSave(container) {
     const editor = container.querySelector('#post-content');
-    composerDraftRestoring = true;
+    restoringComposers.add(container);
     try {
-        for (const file of getSelectedFiles()) D.revokeFilePreviewUrl(file);
-        setSelectedFiles([]);
+        for (const file of getComposerFiles(container)) D.revokeFilePreviewUrl(file);
+        setComposerFiles(container, []);
         container._attachedPolls = [];
         if (editor) D.setMarkdownEditorValue(editor, '');
         const fileInput = container.querySelector('#file-input');
@@ -203,7 +227,7 @@ function clearComposerAfterPostDraftSave(container) {
         }
         D.renderSelectedFilePreviews(container);
     } finally {
-        composerDraftRestoring = false;
+        restoringComposers.delete(container);
     }
     D.clearComposerDraft(container);
     D.updatePostLimitIndicator(container);
@@ -212,6 +236,7 @@ function clearComposerAfterPostDraftSave(container) {
 export async function savePostDraftFromComposer(container) {
     const accountId = D.getPostingAccountId(container);
     if (!accountId) return;
+    const form = container.querySelector('.post-form');
     const state = composerDraftSnapshot(container);
     if (!state.content && state.files.length === 0 && state.polls.length === 0) return;
     const { files, skipped } = await serializeComposerDraftFiles(state, accountId, { retryFailed: true });
@@ -231,7 +256,16 @@ export async function savePostDraftFromComposer(container) {
         showAppAlert(t('composer.draft_save_failed'));
         return;
     }
-    clearComposerAfterPostDraftSave(container);
+    if (canApplyTo(container, form, accountId)) {
+        const current = composerDraftSnapshot(container);
+        // 添付の準備を待っている間に書き足した内容は消さない。
+        if (current.content === state.content
+            && current.files.length === state.files.length
+            && current.files.every((file, index) => file === state.files[index])
+            && JSON.stringify(current.polls) === JSON.stringify(state.polls)) {
+            clearComposerAfterPostDraftSave(container);
+        }
+    }
     showToast(t('composer.draft_saved'));
 }
 
@@ -250,21 +284,24 @@ function postDraftSummary(draft) {
     return draft.files?.[0]?.name || '';
 }
 
-function closePostDraftsMenu(container) {
-    const menu = container?.querySelector('.post-drafts-menu');
-    if (!menu) return;
+let activeDraftMenu = null;
+
+export function closePostDraftsMenu(container, { restoreFocus = false } = {}) {
+    if (activeDraftMenu?.container !== container) return false;
+    const { menu, button, parent, controller } = activeDraftMenu;
+    activeDraftMenu = null;
+    controller.abort();
+    button.setAttribute('aria-expanded', 'false');
     menu.classList.add('hidden');
-    container?.querySelector('#post-submit-button')?.setAttribute('aria-expanded', 'false');
-    if (container?._postDraftsOutsideHandler) {
-        document.removeEventListener('pointerdown', container._postDraftsOutsideHandler, true);
-        container._postDraftsOutsideHandler = null;
-    }
+    parent.append(menu);
+    if (restoreFocus && button.isConnected) button.focus({ preventScroll: true });
+    return true;
 }
 
 function renderPostDraftsMenu(container, drafts) {
     const menu = container?.querySelector('.post-drafts-menu');
     if (!menu) return;
-    if (drafts.length === 0) {
+    if (!drafts.length) {
         menu.innerHTML = `<p class="post-drafts-menu-empty">${t('composer.drafts_empty')}</p>`;
         return;
     }
@@ -277,39 +314,44 @@ function renderPostDraftsMenu(container, drafts) {
     }).join('');
     menu.querySelectorAll('[data-draft-id]').forEach((item) => {
         item.addEventListener('click', () => {
-            void restorePostDraft(container, item.dataset.draftId);
+            void restorePostDraft(container, item.dataset.draftId).catch((error) => console.error(error));
         });
     });
 }
 
-function positionPostDraftsMenu(menu, x, y) {
-    const zoom = D.getPageZoom() || 1;
-    const rect = menu.getBoundingClientRect();
-    const menuWidth = rect.width || 0;
-    const menuHeight = rect.height || 0;
-    // 固定ヘッダーの裏に回らないよう、上に開くとヘッダーへ食い込む場合は下に開く。
-    let headerBottom = 8;
-    for (const headerEl of document.querySelectorAll('#page-header, .timeline-tabs-sticky-container')) {
-        const headerRect = headerEl.getBoundingClientRect();
-        if (headerRect.height > 0) headerBottom = Math.max(headerBottom, headerRect.bottom);
-    }
-    let left = x - 12;
-    let top = y - menuHeight - 10;
-    if (top < headerBottom) top = y + 18;
-    left = Math.max(8, Math.min(left, window.innerWidth - menuWidth - 8));
-    top = Math.max(8, Math.min(top, window.innerHeight - menuHeight - 8));
-    menu.style.left = `${left / zoom}px`;
-    menu.style.top = `${top / zoom}px`;
+function positionPostDraftsMenu(menu, button) {
+    const viewport = window.visualViewport;
+    const margin = 8;
+    const gap = 6;
+    const left = (viewport?.offsetLeft ?? 0) + margin;
+    const top = (viewport?.offsetTop ?? 0) + margin;
+    const right = left + (viewport?.width || window.innerWidth) - margin * 2;
+    const bottom = top + (viewport?.height || window.innerHeight) - margin * 2;
+    const anchor = button.getBoundingClientRect();
+    if (anchor.bottom <= top - margin || anchor.top >= bottom + margin
+        || anchor.right <= left - margin || anchor.left >= right + margin) return false;
+    const above = Math.max(0, anchor.top - gap - top);
+    const below = Math.max(0, bottom - anchor.bottom - gap);
+    menu.style.setProperty('--draft-menu-width', `${Math.max(0, right - left)}px`);
+    menu.style.setProperty('--draft-menu-height', `${Math.max(0, bottom - top)}px`);
+    const placeAbove = above >= Math.min(menu.offsetHeight, 96) || above >= below;
+    const space = placeAbove ? above : below;
+    if (space >= 44) menu.style.setProperty('--draft-menu-height', `${space}px`);
+    const y = placeAbove ? anchor.top - gap - menu.offsetHeight : anchor.bottom + gap;
+    menu.style.top = `${Math.max(top, Math.min(y, bottom - menu.offsetHeight))}px`;
+    menu.style.left = `${Math.max(left, Math.min(anchor.right - menu.offsetWidth, right - menu.offsetWidth))}px`;
+    return true;
 }
 
-export function openPostDraftsMenu(container, x, y) {
-    const menu = container?.querySelector('.post-drafts-menu');
-    const button = container?.querySelector('#post-submit-button');
-    if (!menu) return;
-    if (!menu.classList.contains('hidden')) {
-        closePostDraftsMenu(container);
-        return;
+export function openPostDraftsMenu(container, { keyboard = false } = {}) {
+    if (activeDraftMenu) {
+        const sameComposer = activeDraftMenu.container === container;
+        closePostDraftsMenu(activeDraftMenu.container);
+        if (sameComposer) return;
     }
+    const menu = container.querySelector('.post-drafts-menu');
+    const button = container.querySelector('#post-submit-button');
+    if (!menu || !button) return;
     D.closePostGroupMenu(container);
     D.closePostReplyControlMenu(container);
     D.closePostMaskMenu(container);
@@ -318,26 +360,93 @@ export function openPostDraftsMenu(container, x, y) {
     D.closePostAttachPill(container);
     const accountId = D.getPostingAccountId(container);
     renderPostDraftsMenu(container, accountId ? D.readPostDrafts(accountId) : []);
+
+    // 投稿欄の transform やクリップから外し、モーダル内ではフォーカスの範囲を保つ。
+    const parent = menu.parentElement;
+    const layer = container.closest('.modal-overlay') || document.body;
+    const controller = new AbortController();
+    const { signal } = controller;
+    activeDraftMenu = { container, menu, button, parent, controller };
+    layer.append(menu);
     menu.classList.remove('hidden');
-    button?.setAttribute('aria-expanded', 'true');
-    positionPostDraftsMenu(menu, x, y);
-    const handler = (event) => {
-        if (menu.contains(event.target) || button?.contains(event.target)) return;
-        closePostDraftsMenu(container);
+    button.setAttribute('aria-expanded', 'true');
+
+    let frame = null;
+    let anchorWasOutside = false;
+    const update = () => {
+        frame = null;
+        if (!button.isConnected || button.closest('[inert]') || !button.getClientRects().length) {
+            closePostDraftsMenu(container);
+            return;
+        }
+        if (positionPostDraftsMenu(menu, button)) {
+            anchorWasOutside = false;
+        } else if (anchorWasOutside) {
+            closePostDraftsMenu(container);
+        } else {
+            // キーボードのビューポートとドックの位置は同じフレームに変わるとは限らない。
+            anchorWasOutside = true;
+            schedule();
+        }
     };
-    container._postDraftsOutsideHandler = handler;
-    document.addEventListener('pointerdown', handler, true);
+    const schedule = () => {
+        if (frame === null) frame = requestAnimationFrame(update);
+    };
+    const dismiss = () => closePostDraftsMenu(container);
+    document.addEventListener('pointerdown', (event) => {
+        // モーダルの背景は click で一覧だけを閉じる。
+        if (layer !== document.body && event.target === layer) return;
+        if (!menu.contains(event.target) && !button.contains(event.target)) dismiss();
+    }, { capture: true, signal });
+    document.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape' || event.isComposing) return;
+        event.preventDefault();
+        event.stopPropagation();
+        closePostDraftsMenu(container, { restoreFocus: true });
+    }, { capture: true, signal });
+    window.addEventListener('hashchange', dismiss, { signal });
+    window.addEventListener('resize', schedule, { signal });
+    const formSurface = button.closest('.modal-content, #left-nav, #main-screen');
+    formSurface?.addEventListener('transitionend', schedule, { signal });
+    formSurface?.addEventListener('animationend', schedule, { signal });
+    document.addEventListener('scroll', (event) => {
+        if (event.target !== menu) schedule();
+    }, { capture: true, passive: true, signal });
+    window.visualViewport?.addEventListener('resize', schedule, { signal });
+    window.visualViewport?.addEventListener('scroll', schedule, { signal });
+    const observer = new ResizeObserver(schedule);
+    observer.observe(button);
+    observer.observe(container.querySelector('.post-form'));
+    const dock = menu.dataset.draftScope === 'dock' ? button.closest('#left-nav') : null;
+    const dockOffsetObserver = dock ? new MutationObserver(schedule) : null;
+    dockOffsetObserver?.observe(dock, { attributes: true, attributeFilter: ['style'] });
+    signal.addEventListener('abort', () => {
+        if (frame !== null) cancelAnimationFrame(frame);
+        observer.disconnect();
+        dockOffsetObserver?.disconnect();
+    }, { once: true });
+    update();
+    if (keyboard && activeDraftMenu?.container === container) menu.querySelector('button')?.focus({ preventScroll: true });
 }
 
 async function restorePostDraft(container, draftId) {
     const accountId = D.getPostingAccountId(container);
-    if (!accountId) return;
+    if (activeDraftMenu?.container !== container) return;
+    const { menu } = activeDraftMenu;
+    const quick = Boolean(menu.dataset.draftScope);
+    if (!accountId || D.hasComposerDraftInput(container)) return;
     const drafts = D.readPostDrafts(accountId);
     const draft = drafts.find((entry) => entry.id === draftId);
-    closePostDraftsMenu(container);
+    closePostDraftsMenu(container, { restoreFocus: menu.contains(document.activeElement) });
     if (!draft) return;
-    writePostDrafts(accountId, drafts.filter((entry) => entry.id !== draftId));
-    await applyComposerDraft(container, draft, accountId);
+    const selection = { signal: getActiveScreenContext()?.signal };
+    latestDraftSelections.set(container, selection);
+    if (!await applyComposerDraft(container, draft, accountId, selection)) return;
     D.updatePostLimitIndicator(container);
-    void saveComposerDraft(container);
+    // モーダルやドックは作業中の内容を自動保存しない。閉じただけで保存した下書きが
+    // 消えないよう、明示的に保存した元の項目は残しておく。
+    if (!quick) {
+        writePostDrafts(accountId, D.readPostDrafts(accountId).filter((entry) => entry.id !== draftId));
+        void saveComposerDraft(container);
+    }
 }

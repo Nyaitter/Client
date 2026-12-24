@@ -1,11 +1,8 @@
 import { t, getLanguage } from '../modules/i18n.js';
 import { DOM } from '../dom.js';
+import { showConnectionErrorOverlay } from '../appShell.js';
 import { getCurrentUser, setServerClientLimits } from '../state.js';
 export { copyTextToClipboard } from './clipboard.js';
-
-// ルート直下絶対パス (/emoji/neko.svg) ではなく、このモジュール (js/utils/) からの
-// 相対で解決する。プロキシ配下のパス接頭辞を保つ。
-const NEKO_EMOJI_URL = new URL('../../emoji/neko.svg', import.meta.url).href;
 
 export function scheduleNextFrame(callback) {
     if (typeof window.requestAnimationFrame === 'function') {
@@ -65,7 +62,7 @@ export async function loadServerClientLimits() {
         if (error || !data?.client_limits) {
             globalThis.__nyaitterStatusPromise = null;
             DOM.loadingOverlay?.classList.add('hidden');
-            DOM.connectionErrorOverlay?.classList.remove('hidden');
+            showConnectionErrorOverlay();
             return false;
         }
         globalThis.NyaitterServerStatus = data;
@@ -83,7 +80,7 @@ export async function loadServerClientLimits() {
         globalThis.__nyaitterStatusPromise = null;
         console.error('[startup] status request failed:', err);
         DOM.loadingOverlay?.classList.add('hidden');
-        DOM.connectionErrorOverlay?.classList.remove('hidden');
+        showConnectionErrorOverlay();
         return false;
     }
 }
@@ -424,37 +421,6 @@ export function appendUrlCard(container, content, contextOptions = {}) {
     );
 }
 
-export function getUserIconUrl(user) {
-    if (user?.icon_available === false) {
-        return NEKO_EMOJI_URL;
-    }
-
-    const iconData =
-        typeof user?.icon_data === 'string' ? user.icon_data.trim() : '';
-    if (iconData) {
-        const imageDataUrl = getSafeImageDataUrl(iconData);
-        if (imageDataUrl) return imageDataUrl;
-        if (/^https?:\/\//i.test(iconData)) {
-            return getSafeHttpUrl(iconData) || NEKO_EMOJI_URL;
-        }
-        const configuredUrl = /^data:/i.test(iconData)
-            ? null
-            : globalThis.NyaitterClientConfig?.userFileUrl?.(iconData);
-        const safeConfiguredUrl = getSafeConfiguredFileUrl(configuredUrl);
-        if (safeConfiguredUrl) return safeConfiguredUrl;
-    }
-
-    const userId = Number(user?.id);
-    if (Number.isSafeInteger(userId) && userId > 0) {
-        const fallbackUrl = globalThis.NyaitterClientConfig?.apiUrl?.(
-            `/server/api/users/${encodeURIComponent(String(userId))}/icon`,
-        );
-        // apiUrlが解決できない場合は同一オリジンのAPIへ直書きせず、同梱のプレースホルダーを使う。
-        return fallbackUrl || NEKO_EMOJI_URL;
-    }
-
-    return NEKO_EMOJI_URL;
-}
 
 let loadingScreenHoldCount = 0;
 
@@ -489,49 +455,4 @@ export function getGroupIconUrl(value) {
         if (safeConfiguredUrl) return safeConfiguredUrl;
     }
     return '';
-}
-
-export function groupBadgesFor(user, all) {
-    if (all) {
-        return Array.isArray(user.group_badges)
-            ? user.group_badges
-            : (Array.isArray(user.groupBadges) ? user.groupBadges : []);
-    }
-    if (Array.isArray(user.post_group_badges)) return user.post_group_badges;
-    if (Array.isArray(user.postGroupBadges)) return user.postGroupBadges;
-    const badges = Array.isArray(user.group_badges) ? user.group_badges
-        : (Array.isArray(user.groupBadges) ? user.groupBadges : []);
-    return badges.length <= 5 ? badges : badges.slice(0, 5);
-}
-
-export function renderGroupBadgesElement(user, { maxCount = 5, all = false } = {}) {
-    if (!user) return null;
-    const badges = groupBadgesFor(user, all);
-    let span = null;
-    let count = 0;
-    for (const b of badges) {
-        if (count >= maxCount) break;
-        if (!b) continue;
-        const iconUrl = getGroupIconUrl(b);
-        if (!iconUrl) continue;
-        if (!span) {
-            span = document.createElement('span');
-            span.className = 'user-group-badges';
-        }
-        const link = document.createElement('a');
-        link.href = `#group/${encodeURIComponent(b.id)}`;
-        link.className = 'user-group-badge-link';
-        link.title = b.name || t('helpers.joined_group');
-        link.addEventListener('click', (e) => {
-            e.stopPropagation();
-        });
-        const img = document.createElement('img');
-        img.src = iconUrl;
-        img.className = 'user-group-badge';
-        img.alt = b.name || t('nav.groups');
-        link.appendChild(img);
-        span.appendChild(link);
-        count++;
-    }
-    return span;
 }
