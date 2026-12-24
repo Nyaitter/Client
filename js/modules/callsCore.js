@@ -54,6 +54,23 @@ function saveQualityMode(mode) {
 const qualitySnapshot = current => current?.autoController?.getSnapshot?.() || null;
 const qualityParams = current => qualitySnapshot(current)?.params || null;
 const effectiveQuality = current => current?.autoController?.getQ?.() ?? 0.5;
+const senderParamWarned = new WeakSet();
+
+function applyRangeFill(input) {
+    if (!input) return;
+    const min = Number(input.min) || 0;
+    const max = Number(input.max);
+    const value = Number(input.value);
+    if (!Number.isFinite(max) || max <= min || !Number.isFinite(value)) return;
+    const pct = Math.max(0, Math.min(100, ((value - min) / (max - min)) * 100));
+    input.style.setProperty('--mcs-range-pct', `${pct.toFixed(1)}%`);
+}
+
+function warnSenderParams(sender, error) {
+    if (!sender || typeof sender !== 'object' || senderParamWarned.has(sender)) return;
+    senderParamWarned.add(sender);
+    console.warn('[calls] could not apply sender parameters:', error?.message || error);
+}
 
 function updateQualityUi(record, snapshot = null) {
     const panel = record?.panel;
@@ -76,6 +93,7 @@ function updateQualityUi(record, snapshot = null) {
     if (slider) {
         slider.value = String(modeToSlider(mode));
         slider.setAttribute('aria-valuetext', modeLabel(mode));
+        applyRangeFill(slider);
     }
     for (const tick of panel.querySelectorAll('[data-quality-tick]')) {
         tick.classList.toggle('is-active', tick.dataset.qualityTick === mode);
@@ -123,8 +141,10 @@ function tuneSender(sender, current, videoBitrateCap = Infinity) {
                 : videoBitrateCap < 500000 ? 'maintain-framerate' : profile.degradationPreference;
         }
         const result = sender.setParameters(params);
-        if (result && typeof result.catch === 'function') result.catch(() => {});
-    } catch (_) {}
+        if (result && typeof result.catch === 'function') result.catch(error => warnSenderParams(sender, error));
+    } catch (error) {
+        warnSenderParams(sender, error);
+    }
 }
 function tunePeerSenders(peer, current) {
     for (const sender of peer?.pc?.getSenders?.() || []) {
@@ -132,12 +152,23 @@ function tunePeerSenders(peer, current) {
     }
 }
 
+const statNonNegative = (value) => {
+    const n = Number(value);
+    return Number.isFinite(n) && n > 0 ? n : 0;
+};
+const statLoss = (value) => {
+    const n = Number(value);
+    return Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 0;
+};
+
 async function adaptPeerSenders(peer, current, record) {
-    if (peer.closed || peer.statsInFlight || peer.pc.connectionState !== 'connected' || !peer.pc.getStats) return;
+    if (!peer || peer.closed || peer.statsInFlight || peer.current !== current) return;
+    if (!peer.pc || peer.pc.connectionState !== 'connected' || typeof peer.pc.getStats !== 'function') return;
     peer.statsInFlight = true;
     try {
         const stats = await peer.pc.getStats();
         if (peer.closed || peer.current !== current) return;
+        if (!stats || typeof stats.values !== 'function') return;
         peer.statsErrorLogged = false;
         let availableBitrate = Infinity;
         let packetLoss = 0;
@@ -145,19 +176,22 @@ async function adaptPeerSenders(peer, current, record) {
         let jitter = 0;
         let remoteSpeaking = false;
         for (const report of stats.values()) {
+            if (!report) continue;
             if (report.type === 'candidate-pair'
                 && (report.selected || (report.nominated && report.state === 'succeeded'))
-                && Number.isFinite(report.availableOutgoingBitrate)) {
+                && typeof report.availableOutgoingBitrate === 'number'
+                && Number.isFinite(report.availableOutgoingBitrate) && report.availableOutgoingBitrate >= 0) {
                 availableBitrate = Math.min(availableBitrate, report.availableOutgoingBitrate);
             }
             if (report.type === 'remote-inbound-rtp') {
-                packetLoss = Math.max(packetLoss, Number(report.fractionLost) || 0);
-                roundTripTime = Math.max(roundTripTime, Number(report.roundTripTime) || 0);
-                jitter = Math.max(jitter, Number(report.jitter) || 0);
+                packetLoss = Math.max(packetLoss, statLoss(report.fractionLost));
+                roundTripTime = Math.max(roundTripTime, statNonNegative(report.roundTripTime));
+                jitter = Math.max(jitter, statNonNegative(report.jitter));
             }
             if (report.type === 'inbound-rtp' && report.kind === 'audio') {
-                jitter = Math.max(jitter, Number(report.jitter) || 0);
-                if (Number(report.audioLevel) > 0.04) remoteSpeaking = true;
+                jitter = Math.max(jitter, statNonNegative(report.jitter));
+                const level = Number(report.audioLevel);
+                if (Number.isFinite(level) && level > 0.04) remoteSpeaking = true;
             }
         }
         const remoteCard = findPersonCard(record, peer.id);
@@ -176,11 +210,11 @@ async function adaptPeerSenders(peer, current, record) {
             if (record) updateQualityUi(record, snapshot);
         }
 
-        const videoSenderCount = (peer.pc.getSenders() || [])
-            .filter(sender => sender.track?.kind === 'video').length;
+        const videoSenderCount = (peer.pc.getSenders?.() || [])
+            .filter(sender => sender?.track?.kind === 'video').length;
         const connectedVideoPeers = [...current.peers.values()].filter(candidate =>
-            candidate.pc.connectionState === 'connected'
-            && candidate.pc.getSenders().some(sender => sender.track?.kind === 'video'),
+            candidate?.pc?.connectionState === 'connected'
+            && (candidate.pc.getSenders?.() || []).some(sender => sender?.track?.kind === 'video'),
         ).length;
         let nextCap = Infinity;
         if (videoSenderCount && Number.isFinite(availableBitrate)) {
@@ -336,8 +370,8 @@ function renderPersonSheet(record) {
     const row = (attrs, label, active, danger = false) => `<button type="button" class="mcs-sheet-row${active ? ' is-active' : ''}${danger ? ' is-danger' : ''}" ${attrs}><span>${escapeHTML(label)}</span>${active !== null ? `<span class="mcs-sheet-state">${active ? t('callview.device_on') : t('callview.device_off')}</span>` : ''}</button>`;
     const rows = [];
     if (!isSelf) {
-        const volume = Math.round((Number.isFinite(prefs.volume) ? prefs.volume : 1) * 100);
-        rows.push(`<label class="mcs-sheet-volume"><span>${t('callview.volume')}</span><input type="range" min="0" max="200" step="5" value="${volume}" data-person-volume aria-label="${t('callview.person_volume_label', { name: escapeHTML(name) })}"></label>`);
+        const volume = Math.max(0, Math.min(200, Math.round((Number.isFinite(prefs.volume) ? prefs.volume : 1) * 100)));
+        rows.push(`<label class="mcs-sheet-volume"><span>${t('callview.volume')}</span><input type="range" min="0" max="200" step="5" value="${volume}" style="--mcs-range-pct:${(volume / 2).toFixed(1)}%" data-person-volume aria-label="${t('callview.person_volume_label', { name: escapeHTML(name) })}"></label>`);
     }
     rows.push(row('data-person-action="mute"', prefs.muted ? t('call.pref_unmute') : t('call.pref_mute'), Boolean(prefs.muted)));
     rows.push(row('data-person-action="camera"', prefs.cameraHidden ? t('call.pref_show_video') : t('call.pref_hide_video'), Boolean(prefs.cameraHidden)));
@@ -459,9 +493,10 @@ function createPanel(record) {
             void switchInputDevice(record, event.target.dataset.callInputSelect, event.target.value).catch(error => status(record, error.message));
         }
         if (event.target.matches('[data-person-volume]')) {
+            applyRangeFill(event.target);
             const id = event.target.closest('[data-panel-id], [data-user-id]')?.dataset.panelId || event.target.closest('[data-user-id]')?.dataset.userId;
             if (id && record.session) {
-                const volume = Number(event.target.value) / 100;
+                const volume = Math.max(0, Math.min(2, Number(event.target.value) / 100 || 0));
                 record.session.preferences[id] ||= {}; record.session.preferences[id].volume = volume;
                 panel.querySelectorAll(`.mcs-person[data-panel-id="${CSS.escape(id)}"] video`).forEach(video => { if (!video.matches('[data-local-preview]')) video.volume = volume; });
             }
@@ -791,20 +826,23 @@ function syncDeviceInputs(record, current = record.session) {
 }
 
 async function refreshDeviceOptions(record) {
-    const panel = record.panel;
-    if (!panel || !navigator.mediaDevices?.enumerateDevices) return;
-    let devices;
-    try { devices = await navigator.mediaDevices.enumerateDevices(); }
-    catch (_) { return; }
-    if (record.panel !== panel) return;
-    const current = record.session;
-    for (const kind of ['audio', 'video']) {
-        const list = devices.filter(item => item.kind === (kind === 'audio' ? 'audioinput' : 'videoinput'));
-        for (const select of panel.querySelectorAll(`[data-call-input-select="${kind}"]`)) {
-            const chosen = current?.inputDevices?.[kind] || select.value || '';
-            select.innerHTML = `<option value="">${t('call.device_default')}</option>${list.map((item, index) => `<option value="${escapeHTML(item.deviceId)}">${escapeHTML(item.label || `${kind === 'audio' ? t('call.device_microphone') : t('call.device_camera')} ${index + 1}`)}</option>`).join('')}`;
-            select.value = list.some(item => item.deviceId === chosen) ? chosen : '';
+    const panel = record?.panel;
+    if (!panel || typeof navigator === 'undefined' || !navigator.mediaDevices?.enumerateDevices) return;
+    try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        if (record.panel !== panel || !Array.isArray(devices)) return;
+        const current = record.session;
+        if (!current) return;
+        for (const kind of ['audio', 'video']) {
+            const list = devices.filter(item => item && item.kind === (kind === 'audio' ? 'audioinput' : 'videoinput'));
+            for (const select of panel.querySelectorAll(`[data-call-input-select="${kind}"]`)) {
+                const chosen = current.inputDevices?.[kind] || select.value || '';
+                select.innerHTML = `<option value="">${t('call.device_default')}</option>${list.map((item, index) => `<option value="${escapeHTML(item.deviceId || '')}">${escapeHTML(item.label || `${kind === 'audio' ? t('call.device_microphone') : t('call.device_camera')} ${index + 1}`)}</option>`).join('')}`;
+                select.value = list.some(item => item.deviceId === chosen) ? chosen : '';
+            }
         }
+    } catch (error) {
+        console.warn('[calls] device list unavailable:', error?.message || error);
     }
 }
 
@@ -827,11 +865,30 @@ async function switchInputDevice(record, kind, deviceId) {
         if (!next) { stream.getTracks().forEach(track => track.stop()); return; }
         next.contentHint = kind === 'audio' ? 'speech' : 'motion';
         next.enabled = previous.enabled;
-        for (const peer of current.peers.values()) {
-            const sender = peer.pc.getSenders().find(item => item.track === previous);
-            if (sender) await sender.replaceTrack(next);
+        const replaced = [];
+        const rollback = async () => {
+            for (const sender of replaced) {
+                try { await sender.replaceTrack(previous); } catch (_) {}
+            }
+        };
+        try {
+            for (const peer of current.peers.values()) {
+                if (peer.closed) continue;
+                const sender = peer.pc.getSenders().find(item => item.track === previous);
+                if (!sender) continue;
+                await sender.replaceTrack(next);
+                replaced.push(sender);
+                if (record.session !== current || current.captureVersion !== version) break;
+            }
+        } catch (error) {
+            await rollback();
+            throw error;
         }
-        if (record.session !== current || current.captureVersion !== version) { stream.getTracks().forEach(track => track.stop()); return; }
+        if (record.session !== current || current.captureVersion !== version) {
+            await rollback();
+            stream.getTracks().forEach(track => track.stop());
+            return;
+        }
         next.enabled = previous.enabled;
         current.local.removeTrack(previous);
         previous.stop();
@@ -843,7 +900,7 @@ async function switchInputDevice(record, kind, deviceId) {
         status(record, '');
     } catch (error) {
         for (const track of replacement?.getTracks() || []) if (!localTracks(current).includes(track)) track.stop();
-        status(record, t('call.device_change_failed', { message: error.message }));
+        if (record.session === current) status(record, t('call.device_change_failed', { message: error.message }));
     }
     if (record.session === current) {
         syncDeviceInputs(record, current);
@@ -1005,20 +1062,28 @@ async function requestJoin(record) {
 async function rejoinRecord(record) {
     const session = record.session;
     if (!session) return;
-    if (session.watching && !session.joined) {
-        send(record, 'call:watch');
-        return;
+    if (session.rejoinPromise) return session.rejoinPromise;
+    session.rejoinPromise = (async () => {
+        if (session.watching && !session.joined) {
+            send(record, 'call:watch');
+            return;
+        }
+        if (!session.joined && !session.everJoined) return;
+        for (const id of [...session.peers.keys()]) closePeer(record, id);
+        session.joined = false;
+        await requestJoin(record);
+        if (record.session !== session || !session.joined) return;
+        if (session.screen) {
+            try { send(record, 'call:screen', { active: true, stream_id: session.screen.id, track_id: session.screen.getVideoTracks()[0]?.id }); } catch (_) {}
+        }
+        sendState(record);
+        status(record, '');
+    })();
+    try {
+        await session.rejoinPromise;
+    } finally {
+        session.rejoinPromise = null;
     }
-    if (!session.joined) return;
-    for (const id of [...session.peers.keys()]) closePeer(record, id);
-    session.joined = false;
-    await requestJoin(record);
-    if (record.session !== session || !session.joined) return;
-    if (session.screen) {
-        try { send(record, 'call:screen', { active: true, stream_id: session.screen.id, track_id: session.screen.getVideoTracks()[0]?.id }); } catch (_) {}
-    }
-    sendState(record);
-    status(record, '');
 }
 
 function startLocalTranscription(record, current) {
@@ -1083,7 +1148,12 @@ function syncScreenShares(current, roster) {
 }
 
 function addTrack(peer, track, stream) {
-    if (!peer.pc.getSenders().some(sender => sender.track === track)) peer.pc.addTrack(track, stream);
+    if (!peer?.pc || !track) return;
+    try {
+        if (!peer.pc.getSenders().some(sender => sender.track === track)) peer.pc.addTrack(track, stream);
+    } catch (error) {
+        if (!peer.trackErrorLogged) { peer.trackErrorLogged = true; console.warn('[calls] addTrack failed:', error?.message || error); }
+    }
 }
 
 function findPersonCard(record, userId, screen = false) {
@@ -1182,20 +1252,28 @@ function createPeer(record, userId) {
     const current = record.session;
     if (!current) return null;
     if (current.peers.has(userId)) return current.peers.get(userId);
-    const pc = new globalThis.RTCPeerConnection({
-        iceServers: current.ice,
-        iceTransportPolicy: current.iceTransportPolicy,
-        // max-bundle で音声・映像・画面共有を単一トランスポートへ集約し、
-        // ICE candidate 数・SDP サイズ・接続確立時間を削減する。
-        bundlePolicy: current.bundlePolicy || 'max-bundle',
-        rtcpMuxPolicy: current.rtcpMuxPolicy || 'require',
-    });
+    let pc;
+    try {
+        pc = new globalThis.RTCPeerConnection({
+            iceServers: current.ice,
+            iceTransportPolicy: current.iceTransportPolicy,
+            // max-bundle で音声・映像・画面共有を単一トランスポートへ集約し、
+            // ICE candidate 数・SDP サイズ・接続確立時間を削減する。
+            bundlePolicy: current.bundlePolicy || 'max-bundle',
+            rtcpMuxPolicy: current.rtcpMuxPolicy || 'require',
+        });
+    } catch (error) {
+        console.warn('[calls] could not create peer connection:', error?.message || error);
+        return null;
+    }
     const peer = { pc, id: userId, makingOffer: false, ignoreOffer: false, settingAnswer: false,
         polite: String(current.localUserId).localeCompare(String(userId)) > 0, candidates: [], current };
     current.peers.set(userId, peer);
     peer.statsTimer = setInterval(() => { void adaptPeerSenders(peer, current, record); }, 1000);
     pc.onicecandidate = ({ candidate }) => {
-        if (candidate && record.session === current && current.joined) send(record, 'call:signal', { to: userId, data: { candidate: candidate.toJSON() } });
+        if (!candidate || record.session !== current || !current.joined) return;
+        try { send(record, 'call:signal', { to: userId, data: { candidate: candidate.toJSON() } }); }
+        catch (error) { if (!peer.candidateErrorLogged) { peer.candidateErrorLogged = true; console.warn('[calls] candidate send failed:', error?.message || error); } }
     };
     pc.onicecandidateerror = event => {
         // STUN/TURN への到達失敗。4xx は一時的なものも多く、致命的ではないため
@@ -1237,7 +1315,12 @@ function createPeer(record, userId) {
             remote.tile.append(video);
             current.streams.set(streamKey, remote);
             placeVideoInCard(record, remote, current);
-            void video.play().catch(() => { if (record.session === current) { record.panel.querySelector('[data-call-action="play"]').hidden = false; status(record, t('call.play_audio_hint')); } });
+            void video.play().catch(() => {
+                if (record.session !== current) return;
+                const playButton = record.panel?.querySelector('[data-call-action="play"]');
+                if (playButton) playButton.hidden = false;
+                status(record, t('call.play_audio_hint'));
+            });
         }
         const video = remote.tile.querySelector('video');
     const pref = current.preferences[String(remote.userId)] || {};
@@ -1340,7 +1423,7 @@ function createPeer(record, userId) {
         if (state === 'connected') {
             peer.iceRestarts = 0;
             clearIceRestart();
-            void adaptPeerSenders(peer, current);
+            void adaptPeerSenders(peer, current, record);
         } else if (state === 'failed') {
             status(record, t('call.media_connect_failed'));
             scheduleIceRestart('failed');
@@ -1363,10 +1446,14 @@ function createPeer(record, userId) {
             scheduleIceRestart('disconnected');
         }
     };
-    const audioTransceiver = pc.addTransceiver('audio', { direction: 'recvonly' });
-    preferAudioCodecs(audioTransceiver);
-    const videoTransceiver = pc.addTransceiver('video', { direction: 'recvonly' });
-    preferVideoCodecs(videoTransceiver);
+    try {
+        const audioTransceiver = pc.addTransceiver('audio', { direction: 'recvonly' });
+        preferAudioCodecs(audioTransceiver);
+        const videoTransceiver = pc.addTransceiver('video', { direction: 'recvonly' });
+        preferVideoCodecs(videoTransceiver);
+    } catch (error) {
+        console.warn('[calls] transceiver setup failed:', error?.message || error);
+    }
     if (current.role !== 'audience') {
         for (const track of localTracks(current)) addTrack(peer, track, current.local);
         for (const track of current.screen?.getTracks() || []) addTrack(peer, track, current.screen);
@@ -1385,14 +1472,20 @@ function closePeer(record, userId) {
     const current = record.session;
     const peer = current?.peers.get(userId);
     if (!peer) return;
-    peer.pc.onnegotiationneeded = null;
-    peer.pc.ontrack = null;
-    peer.pc.onicecandidate = null;
+    peer.closed = true;
+    peer.current = null;
+    try {
+        peer.pc.onnegotiationneeded = null;
+        peer.pc.ontrack = null;
+        peer.pc.onicecandidate = null;
+        peer.pc.onicecandidateerror = null;
+        peer.pc.onconnectionstatechange = null;
+        peer.pc.oniceconnectionstatechange = null;
+    } catch (_) {}
     clearTimeout(peer.restartTimer);
     peer.restartTimer = null;
     clearInterval(peer.statsTimer);
-    peer.closed = true;
-    peer.pc.close();
+    try { peer.pc.close(); } catch (_) {}
     current.peers.delete(userId);
     for (const [key, remote] of current.streams) if (remote.userId === userId) {
         for (const track of remote.stream.getTracks()) {
@@ -1409,10 +1502,11 @@ function closePeer(record, userId) {
 
 function applyRoster(record, roster) {
     const panel = record.panel;
-    if (!record.session?.joined) return;
+    if (!record.session?.joined || !panel) return;
     const current = record.session;
     const previous = current.roster;
-    current.roster = roster;
+    current.roster = Array.isArray(roster) ? roster : [];
+    roster = current.roster;
     const mine = roster.find(entry => String(entry.user_id) === String(current.localUserId));
     if (!mine) { leaveCall(record); return; }
     const changedRole = current.role !== mine.role;
@@ -1482,24 +1576,48 @@ function applyRoster(record, roster) {
     syncCallBar(record);
 }
 
+async function addRemoteCandidate(peer, candidate) {
+    try {
+        await peer.pc.addIceCandidate(candidate);
+    } catch (error) {
+        if (!peer.candidateErrorLogged) {
+            peer.candidateErrorLogged = true;
+            console.warn('[calls] rejected remote ICE candidate:', error?.message || error);
+        }
+    }
+}
+
 async function signal(record, event) {
     const current = record.session;
     if (!current?.joined || !current.roster.some(r => r.user_id === event.from)) return;
     if (current.kind === 'stage' && current.role !== 'host' && event.from !== current.owner) return;
+    const data = event.data && typeof event.data === 'object' ? event.data : null;
+    if (!data) return;
+    const { description, candidate } = data;
+    if (!description && !candidate) return;
+    if (description && (typeof description !== 'object' || typeof description.type !== 'string' || typeof description.sdp !== 'string')) {
+        console.warn('[calls] ignored malformed session description');
+        return;
+    }
     const peer = createPeer(record, event.from);
     if (!peer) return;
     const { pc } = peer;
-    const { description, candidate } = event.data;
+    if (peer.closed || peer.current !== current) return;
     if (description) {
         const ready = !peer.makingOffer && (pc.signalingState === 'stable' || peer.settingAnswer);
         const collision = description.type === 'offer' && !ready;
         peer.ignoreOffer = !peer.polite && collision;
         if (peer.ignoreOffer) return;
         peer.settingAnswer = description.type === 'answer';
-        await pc.setRemoteDescription(description);
+        try {
+            await pc.setRemoteDescription(description);
+            for (const queued of peer.candidates.splice(0)) await addRemoteCandidate(peer, queued);
+        } catch (error) {
+            peer.settingAnswer = false;
+            throw error;
+        }
         peer.settingAnswer = false;
-        for (const queued of peer.candidates.splice(0)) await pc.addIceCandidate(queued);
-        if (description.type === 'offer') {
+        if (description.type === 'offer' && peer.current === current && !peer.closed) {
             const answer = await pc.createAnswer();
             const tunedAnswer = { type: answer.type, sdp: tuneOpusSdp(answer.sdp, effectiveQuality(current), current.audioMode || 'voice') };
             await pc.setLocalDescription(tunedAnswer);
@@ -1507,7 +1625,7 @@ async function signal(record, event) {
             if (record.session === current) send(record, 'call:signal', { to: event.from, data: { description: pc.localDescription.toJSON() } });
         }
     } else if (candidate && !peer.ignoreOffer) {
-        if (pc.remoteDescription) await pc.addIceCandidate(candidate);
+        if (pc.remoteDescription) await addRemoteCandidate(peer, candidate);
         else peer.candidates.push(candidate);
     }
 }
@@ -1592,7 +1710,7 @@ function handleScreenShare(record, event) {
 }
 
 export function handleCallEvent(event) {
-    if (!event.type.startsWith('call:')) return false;
+    if (typeof event?.type !== 'string' || !event.type.startsWith('call:')) return false;
     if (event.type === 'call:ring') {
         handleIncomingRing(event);
         return true;
@@ -1621,7 +1739,7 @@ export function handleCallEvent(event) {
         }
     } else if (event.type === 'call:joined') {
         if (!record.pending || event.request_id !== record.pending.id) return true;
-        session.joined = true; session.role = event.role; session.owner = event.owner_id;
+        session.joined = true; session.everJoined = true; session.role = event.role; session.owner = event.owner_id;
         record.pending.resolve(); record.pending = null;
         panel.dataset.joined = 'true';
         const prejoin = panel.querySelector('[data-call-prejoin]');
@@ -1890,7 +2008,7 @@ export function callConnectionInterrupted() {
         const session = record.session;
         if (!session) continue;
         if (record.pending) { record.pending.reject(new Error(t('call.disconnected'))); record.pending = null; }
-        if (session.joined || session.watching) {
+        if (session.joined || session.watching || session.everJoined || session.rejoinPromise) {
             session.reconnecting = true;
             status(record, t('call.reconnecting'));
         }
@@ -1908,6 +2026,19 @@ export function callConnectionRestored() {
 
 window.addEventListener('pagehide', () => leaveCall());
 window.addEventListener('online', () => { if (calls.size) void waitForRealtimeOpen().catch(() => {}); });
+
+// 端末の抜挿を検知したら、開いている通話の選択肢を短い間隔でまとめて更新する。
+let deviceChangeTimer = null;
+navigator.mediaDevices?.addEventListener?.('devicechange', () => {
+    if (!calls.size) return;
+    clearTimeout(deviceChangeTimer);
+    deviceChangeTimer = setTimeout(() => {
+        for (const record of [...calls.values()]) {
+            if (!record.session || !record.panel?.isConnected) continue;
+            void refreshDeviceOptions(record).catch(() => {});
+        }
+    }, 250);
+});
 // バックグラウンドから戻ったら、切れた接続の回復を待たずに促す。
 document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible' || !calls.size) return;

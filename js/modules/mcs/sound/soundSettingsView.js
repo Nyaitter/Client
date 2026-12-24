@@ -45,6 +45,16 @@ const formatDuration = (seconds) => {
     return `${Math.floor(value / 60)}分${Math.round(value % 60)}秒`;
 };
 
+const setRangeFill = (input) => {
+    if (!input) return;
+    const min = Number(input.min) || 0;
+    const max = Number(input.max);
+    const value = Number(input.value);
+    if (!Number.isFinite(max) || max <= min || !Number.isFinite(value)) return;
+    const pct = Math.max(0, Math.min(100, ((value - min) / (max - min)) * 100));
+    input.style.setProperty('--mcs-range-pct', `${pct.toFixed(1)}%`);
+};
+
 const itemMarkup = ({ id, name, meta, selected: isSelected, deletable = false }) => `<li class="mcs-sound-item${isSelected ? ' is-selected' : ''}" data-sound-id="${escapeHTML(id)}">
     <button type="button" class="mcs-sound-item-btn" data-sound-select="${escapeHTML(id)}" role="radio" aria-checked="${isSelected ? 'true' : 'false'}">
         <span class="mcs-sound-item-icon" data-sound-icon aria-hidden="true">▶</span>
@@ -66,6 +76,9 @@ export function mountSoundSettings(root) {
     let packState = 'idle';
     let customItems = [];
     let settings = getSoundSettings();
+    let nowRequest = 0;
+    const listenerController = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const signal = listenerController?.signal;
 
     root.innerHTML = `<div class="mcs-sound">
         <section class="mcs-sound-block nui-card">
@@ -125,10 +138,13 @@ export function mountSoundSettings(root) {
             if (btn) btn.setAttribute('aria-checked', String(id === selected));
         });
         if (nowEl) {
-            void describeRingtone(selected).then((info) => {
-                if (disposed || !nowEl) return;
-                nowEl.textContent = `使用中: ${info.name}`;
-            });
+            const request = ++nowRequest;
+            void describeRingtone(selected)
+                .then((info) => {
+                    if (disposed || !nowEl || request !== nowRequest) return;
+                    nowEl.textContent = `使用中: ${info.name}`;
+                })
+                .catch(() => {});
         }
     };
 
@@ -199,6 +215,7 @@ export function mountSoundSettings(root) {
     };
 
     const handleSelect = (id) => {
+        if (disposed) return;
         const state = getPreviewState();
         if (getSelectedRingtone() === id && state.id === id && (state.playing || state.loading)) {
             stopPreview();
@@ -214,33 +231,43 @@ export function mountSoundSettings(root) {
             return;
         }
         setStatus('');
-        void previewRingtone(id).then((ok) => {
-            if (!ok && !disposed && getSelectedRingtone() === id) setStatus('この端末では再生できません', 'error');
-        });
+        void previewRingtone(id)
+            .then((ok) => {
+                if (!ok && !disposed && getSelectedRingtone() === id) setStatus('この端末では再生できません', 'error');
+            })
+            .catch(() => {});
     };
 
     root.addEventListener('click', (event) => {
+        if (disposed) return;
         if (event.target.closest('[data-sound-retry]')) { loadPack(); return; }
         const select = event.target.closest('[data-sound-select]');
         if (select) { handleSelect(select.dataset.soundSelect); return; }
         const del = event.target.closest('[data-sound-delete]');
         if (del) {
             const id = del.dataset.soundDelete;
-            void removeCustomRingtone(id).then(() => refreshCustom().then(() => {
-                renderList();
-                if (uploadStatusEl) uploadStatusEl.textContent = '削除しました';
-            }));
+            void removeCustomRingtone(id)
+                .then(() => refreshCustom())
+                .then(() => {
+                    if (disposed) return;
+                    renderList();
+                    if (uploadStatusEl) uploadStatusEl.textContent = '削除しました';
+                })
+                .catch(() => {});
         }
-    });
+    }, signal ? { signal } : undefined);
 
     root.addEventListener('input', (event) => {
+        if (disposed) return;
         if (event.target === volumeInput) {
             settings = setSoundVolume(volumeInput.value);
             if (volumeValue) volumeValue.textContent = `${settings.volume}%`;
+            setRangeFill(volumeInput);
         }
-    });
+    }, signal ? { signal } : undefined);
 
     root.addEventListener('change', (event) => {
+        if (disposed) return;
         if (event.target === mutedInput) {
             settings = setSoundMuted(mutedInput.checked);
             if (volumeInput) volumeInput.disabled = settings.muted;
@@ -252,17 +279,21 @@ export function mountSoundSettings(root) {
             event.target.value = '';
             if (!file) return;
             if (uploadStatusEl) uploadStatusEl.textContent = '確認中…';
-            void addCustomRingtone(file).then((result) => {
-                if (disposed) return;
-                if (!result.ok) {
-                    if (uploadStatusEl) uploadStatusEl.textContent = UPLOAD_ERRORS[result.error] || '追加できませんでした';
-                    return;
-                }
-                if (uploadStatusEl) uploadStatusEl.textContent = '追加しました';
-                void refreshCustom();
-            });
+            void addCustomRingtone(file)
+                .then((result) => {
+                    if (disposed) return;
+                    if (!result?.ok) {
+                        if (uploadStatusEl) uploadStatusEl.textContent = UPLOAD_ERRORS[result?.error] || '追加できませんでした';
+                        return;
+                    }
+                    if (uploadStatusEl) uploadStatusEl.textContent = '追加しました';
+                    void refreshCustom();
+                })
+                .catch(() => {
+                    if (!disposed && uploadStatusEl) uploadStatusEl.textContent = '追加できませんでした';
+                });
         }
-    });
+    }, signal ? { signal } : undefined);
 
     const unsubscribe = subscribePreviewState(applyPreviewState);
     renderList();
@@ -271,6 +302,7 @@ export function mountSoundSettings(root) {
         volumeInput.value = String(settings.volume);
         volumeInput.disabled = settings.muted;
         root.querySelector('.mcs-sound-volume-row')?.classList.toggle('is-disabled', settings.muted);
+        setRangeFill(volumeInput);
     }
     if (volumeValue) volumeValue.textContent = `${settings.volume}%`;
     if (mutedInput) mutedInput.checked = settings.muted;
@@ -278,8 +310,9 @@ export function mountSoundSettings(root) {
 
     return () => {
         disposed = true;
+        listenerController?.abort();
         unsubscribe();
         const state = getPreviewState();
-        if (state.playing && !state.incoming) stopPreview();
+        if ((state.playing || state.loading) && !state.incoming) stopPreview();
     };
 }

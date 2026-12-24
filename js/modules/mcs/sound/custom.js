@@ -61,75 +61,119 @@ export function validateDecodedDuration(seconds) {
 function openDb() {
     if (typeof indexedDB === 'undefined') return Promise.reject(new Error('indexedDB unavailable'));
     return new Promise((resolve, reject) => {
-        const request = indexedDB.open(CUSTOM_DB_NAME, CUSTOM_DB_VERSION);
+        let request;
+        try {
+            request = indexedDB.open(CUSTOM_DB_NAME, CUSTOM_DB_VERSION);
+        } catch (error) {
+            reject(error);
+            return;
+        }
+        if (!request) { reject(new Error('indexedDB open failed')); return; }
         request.onupgradeneeded = () => {
             const db = request.result;
             if (!db.objectStoreNames.contains(CUSTOM_STORE)) db.createObjectStore(CUSTOM_STORE, { keyPath: 'id' });
         };
-        request.onsuccess = () => resolve(request.result);
+        request.onsuccess = () => {
+            const db = request.result;
+            try { db.onversionchange = () => db.close(); } catch (_) {}
+            resolve(db);
+        };
         request.onerror = () => reject(request.error || new Error('indexedDB open failed'));
+        request.onblocked = () => reject(new Error('indexedDB blocked'));
     });
 }
 
 function runTransaction(mode, run) {
     return openDb().then((db) => new Promise((resolve, reject) => {
-        const tx = db.transaction(CUSTOM_STORE, mode);
-        const store = tx.objectStore(CUSTOM_STORE);
-        let result;
-        try { result = run(store); } catch (error) { reject(error); return; }
-        tx.oncomplete = () => { db.close(); resolve(result); };
-        tx.onerror = () => { db.close(); reject(tx.error || new Error('indexedDB transaction failed')); };
-        tx.onabort = () => { db.close(); reject(tx.error || new Error('indexedDB transaction aborted')); };
+        let settled = false;
+        const finish = (fn, value) => {
+            if (settled) return;
+            settled = true;
+            try { db.close(); } catch (_) {}
+            fn(value);
+        };
+        let tx;
+        try {
+            tx = db.transaction(CUSTOM_STORE, mode);
+            const store = tx.objectStore(CUSTOM_STORE);
+            const result = run(store);
+            tx.oncomplete = () => finish(resolve, result);
+            tx.onerror = () => finish(reject, tx.error || new Error('indexedDB transaction failed'));
+            tx.onabort = () => finish(reject, tx.error || new Error('indexedDB transaction aborted'));
+        } catch (error) {
+            finish(reject, error);
+        }
     }));
 }
 
-export async function listCustomRingtones() {
-    try {
-        const db = await openDb();
-        const items = await new Promise((resolve, reject) => {
-            const tx = db.transaction(CUSTOM_STORE, 'readonly');
+async function readAll(db) {
+    return new Promise((resolve, reject) => {
+        let tx;
+        try {
+            tx = db.transaction(CUSTOM_STORE, 'readonly');
             const request = tx.objectStore(CUSTOM_STORE).getAll();
-            request.onsuccess = () => resolve(request.result || []);
-            request.onerror = () => reject(request.error);
-        });
-        db.close();
+            request.onsuccess = () => resolve(Array.isArray(request.result) ? request.result : []);
+            request.onerror = () => reject(request.error || new Error('indexedDB read failed'));
+        } catch (error) {
+            reject(error);
+        }
+    });
+}
+
+export async function listCustomRingtones() {
+    let db;
+    try {
+        db = await openDb();
+        const items = await readAll(db);
         return items
+            .filter((item) => item && typeof item.id === 'string')
             .map((item) => ({ id: item.id, name: item.name, durationSec: item.durationSec, size: item.size, createdAt: item.createdAt, ringtoneId: `${CUSTOM_ID_PREFIX}${item.id}` }))
-            .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+            .sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0));
     } catch (_) {
         return [];
+    } finally {
+        try { db?.close(); } catch (_) {}
     }
 }
 
 export async function getCustomRingtone(id) {
+    let db;
     try {
-        const db = await openDb();
+        db = await openDb();
         const key = String(id || '').replace(CUSTOM_ID_PREFIX, '');
         const item = await new Promise((resolve, reject) => {
-            const tx = db.transaction(CUSTOM_STORE, 'readonly');
-            const request = tx.objectStore(CUSTOM_STORE).get(key);
-            request.onsuccess = () => resolve(request.result || null);
-            request.onerror = () => reject(request.error);
+            let tx;
+            try {
+                tx = db.transaction(CUSTOM_STORE, 'readonly');
+                const request = tx.objectStore(CUSTOM_STORE).get(key);
+                request.onsuccess = () => resolve(request.result || null);
+                request.onerror = () => reject(request.error || new Error('indexedDB read failed'));
+            } catch (error) {
+                reject(error);
+            }
         });
-        db.close();
         return item || null;
     } catch (_) {
         return null;
+    } finally {
+        try { db?.close(); } catch (_) {}
     }
 }
 
-export async function saveCustomRingtone({ name, blob, durationSec }) {
+export async function saveCustomRingtone({ name, blob, durationSec } = {}) {
+    if (!blob || typeof blob.size !== 'number') return { ok: false, error: 'storage' };
     const existing = await listCustomRingtones();
     if (existing.length >= CUSTOM_LIMITS.maxCount) return { ok: false, error: 'count' };
     const total = existing.reduce((sum, item) => sum + (Number(item.size) || 0), 0);
-    if (total + (blob?.size || 0) > CUSTOM_LIMITS.maxTotalBytes) return { ok: false, error: 'quota' };
+    if (total + blob.size > CUSTOM_LIMITS.maxTotalBytes) return { ok: false, error: 'quota' };
     const uuid = globalThis.crypto?.randomUUID?.() || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    const duration = Number(durationSec);
     const record = {
         id: uuid,
         name: normalizeFileName(name),
         blob,
-        durationSec: Number(durationSec) || 0,
-        size: blob?.size || 0,
+        durationSec: Number.isFinite(duration) && duration > 0 ? duration : 0,
+        size: blob.size,
         createdAt: Date.now(),
     };
     try {

@@ -22,7 +22,7 @@ export function normalizeManifest(json) {
     return {
         version: Number(json?.version) || 1,
         tracks: tracks
-            .filter((track) => track && typeof track.id === 'string' && typeof track.file === 'string')
+            .filter((track) => track && typeof track.id === 'string' && typeof track.file === 'string' && track.id && track.file)
             .map((track) => ({
                 id: track.id,
                 name: String(track.name || track.id),
@@ -35,8 +35,9 @@ export function normalizeManifest(json) {
 
 async function openCache(cacheStorage) {
     try {
-        if (!cacheStorage?.open) return null;
-        return await cacheStorage.open(SOUNDS_CACHE_NAME);
+        if (typeof cacheStorage?.open !== 'function') return null;
+        const cache = await cacheStorage.open(SOUNDS_CACHE_NAME);
+        return cache && typeof cache.match === 'function' ? cache : null;
     } catch (_) {
         return null;
     }
@@ -45,10 +46,11 @@ async function openCache(cacheStorage) {
 export async function loadSoundsManifest({ fetchImpl = globalThis.fetch, cacheStorage = globalThis.caches, url = SOUNDS_MANIFEST_URL } = {}) {
     const cache = await openCache(cacheStorage);
     try {
+        if (typeof fetchImpl !== 'function') throw new Error('fetch unavailable');
         const response = await fetchImpl(url, { mode: 'cors', credentials: 'omit' });
-        if (!response.ok) throw new Error(`sounds manifest ${response.status}`);
+        if (!response?.ok) throw new Error(`sounds manifest ${response?.status ?? 'error'}`);
         const json = await response.json();
-        if (cache) {
+        if (cache && typeof cache.put === 'function' && typeof Response === 'function') {
             try {
                 await cache.put(url, new Response(JSON.stringify(json), { headers: { 'Content-Type': 'application/json' } }));
             } catch (_) {}
@@ -58,7 +60,7 @@ export async function loadSoundsManifest({ fetchImpl = globalThis.fetch, cacheSt
         if (cache) {
             try {
                 const hit = await cache.match(url);
-                if (hit) return normalizeManifest(await hit.json());
+                if (hit && typeof hit.json === 'function') return normalizeManifest(await hit.json());
             } catch (_) {}
         }
         throw error;
@@ -66,19 +68,22 @@ export async function loadSoundsManifest({ fetchImpl = globalThis.fetch, cacheSt
 }
 
 export async function fetchTrackBlob(track, { fetchImpl = globalThis.fetch, cacheStorage = globalThis.caches, signal } = {}) {
-    if (!track?.url) throw new Error('track url missing');
+    if (!track?.url || typeof track.url !== 'string') throw new Error('track url missing');
     const cache = await openCache(cacheStorage);
     if (cache) {
         try {
             const hit = await cache.match(track.url);
-            if (hit) return await hit.blob();
+            if (hit && typeof hit.blob === 'function') return await hit.blob();
         } catch (_) {}
     }
+    if (typeof fetchImpl !== 'function') throw new Error('fetch unavailable');
     const response = await fetchImpl(track.url, { mode: 'cors', credentials: 'omit', signal });
-    if (!response.ok) throw new Error(`sound ${response.status}`);
+    if (!response?.ok) throw new Error(`sound ${response?.status ?? 'error'}`);
     if (cache) {
         try {
-            await cache.put(track.url, response.clone());
+            if (typeof response.clone === 'function' && typeof cache.put === 'function') {
+                await cache.put(track.url, response.clone());
+            }
         } catch (_) {}
     }
     return await response.blob();

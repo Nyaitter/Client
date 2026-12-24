@@ -47,7 +47,8 @@ body[data-active-screen='call-screen'] #right-sidebar {
 .call-panel select { font: inherit; }
 .call-panel button:focus-visible,
 .call-panel input:focus-visible,
-.call-panel select:focus-visible {
+.call-panel select:focus-visible,
+.call-panel label:has(> input:focus-visible) {
     outline: 2px solid var(--mcs-accent);
     outline-offset: 2px;
 }
@@ -687,7 +688,7 @@ body[data-active-screen='call-screen'] #right-sidebar {
     cursor: pointer;
 }
 .mcs-sheet-row:hover { background: var(--mcs-track); }
-.mcs-sheet-row.is-active { color: var(--mcs-accent); font-weight: 600; }
+.mcs-sheet-row.is-active { color: var(--mcs-accent-text); font-weight: 600; }
 .mcs-sheet-row.is-danger { color: var(--mcs-danger); }
 .mcs-sheet-state { font-size: var(--mcs-fs-sm); color: var(--mcs-text-muted); }
 .mcs-sheet-volume { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 10px 14px; font-size: var(--mcs-fs-md); }
@@ -705,7 +706,8 @@ body[data-active-screen='call-screen'] #right-sidebar {
     background: color-mix(in srgb, var(--mcs-text) 45%, transparent);
 }
 
-.call-panel .mcs-settings-card {
+.call-panel .mcs-settings-card,
+.call-panel .mcs-settings-card.nui-modal {
     display: flex;
     flex-direction: column;
     width: min(460px, 100%);
@@ -729,16 +731,16 @@ body[data-active-screen='call-screen'] #right-sidebar {
 
 .mcs-settings-header h3 { margin: 0; font-size: var(--mcs-fs-lg); font-weight: 600; }
 
-.mcs-settings-body { display: grid; align-content: start; gap: 24px; padding: 16px 20px 22px; overflow-y: auto; overscroll-behavior: contain; min-height: 0; }
-.mcs-settings-section { display: grid; gap: 10px; }
+.mcs-settings-body { display: grid; align-content: start; gap: 18px; padding: 14px 20px 18px; overflow-y: auto; overscroll-behavior: contain; min-height: 0; }
+.mcs-settings-section { display: grid; gap: 8px; }
 .mcs-settings-section h4 { margin: 0; font-size: var(--mcs-fs-sm); font-weight: 600; color: var(--mcs-text-muted); }
 .mcs-settings-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .mcs-settings-row h4 { margin: 0; font-size: var(--mcs-fs-md); font-weight: 600; color: var(--mcs-text); }
 
-.mcs-quality { display: grid; gap: 8px; }
+.mcs-quality { display: grid; gap: 4px; }
 
 .mcs-quality-value {
-    color: var(--mcs-accent);
+    color: var(--mcs-accent-text);
     font-size: var(--mcs-fs-md);
     font-weight: 700;
     font-variant-numeric: tabular-nums;
@@ -750,29 +752,34 @@ body[data-active-screen='call-screen'] #right-sidebar {
 }
 
 .mcs-quality-ticks {
-    display: flex;
-    justify-content: space-between;
-    padding: 0 2px;
-    font-size: var(--mcs-fs-sm);
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin-top: -12px;
+    font-size: var(--mcs-fs-xs);
     font-weight: 600;
+    line-height: 1.2;
     color: var(--mcs-text-muted);
 }
 
-.mcs-quality-ticks span.is-active { color: var(--mcs-accent); }
-.mcs-quality-desc { margin: 0; font-size: var(--mcs-fs-xs); color: var(--mcs-text-muted); min-height: 1.3em; }
+.mcs-quality-ticks span { text-align: center; }
+.mcs-quality-ticks span:first-child { text-align: left; padding-left: 2px; }
+.mcs-quality-ticks span:last-child { text-align: right; padding-right: 2px; }
+.mcs-quality-ticks span.is-active { color: var(--mcs-accent-text); }
+.mcs-quality-desc { margin: 0; font-size: var(--mcs-fs-xs); line-height: 1.4; color: var(--mcs-text-muted); min-height: 1.4em; }
 
-.mcs-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 4px; }
+.mcs-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 2px; }
 .mcs-metric {
     display: grid;
-    gap: 2px;
-    padding: 8px 6px;
+    align-content: center;
+    gap: 3px;
+    padding: 8px 6px 9px;
     border: 1px solid var(--mcs-border);
     border-radius: var(--mcs-radius-sm);
     background: var(--mcs-bg);
     text-align: center;
 }
-.mcs-metric span { font-size: var(--mcs-fs-xs); color: var(--mcs-text-muted); }
-.mcs-metric strong { font-size: var(--mcs-fs-sm); font-weight: 600; font-variant-numeric: tabular-nums; }
+.mcs-metric span { font-size: var(--mcs-fs-xs); line-height: 1.2; color: var(--mcs-text-muted); }
+.mcs-metric strong { font-size: var(--mcs-fs-md); line-height: 1.2; font-weight: 600; font-variant-numeric: tabular-nums; }
 
 .mcs-fields { display: grid; gap: 8px; }
 

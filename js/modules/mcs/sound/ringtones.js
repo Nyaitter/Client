@@ -250,29 +250,42 @@ function stopPlaybackInternal() {
     emitPreview();
 }
 
-async function startRingtone(id, { loop = false, maxMs = PREVIEW_MAX_MS, incoming = false } = {}) {
+async function startRingtone(id, options = {}) {
+    const loop = Boolean(options?.loop);
+    const incoming = Boolean(options?.incoming);
+    const requestedMax = Number(options?.maxMs);
+    const maxMs = Number.isFinite(requestedMax) && requestedMax > 0 ? Math.min(requestedMax, 300000) : PREVIEW_MAX_MS;
+    let token = playback.token;
     stopPlaybackInternal();
     if (!id || id === 'mute') return false;
     const settings = getSoundSettings();
     if (settings.muted) return false;
     const ctx = getAudioContext();
     if (!ctx) return false;
-    const token = playback.token;
+    token = playback.token;
     playback.id = id;
     playback.loading = true;
     playback.incoming = incoming;
     emitPreview();
+    let gain = null;
     try {
-        if (ctx.state === 'suspended') await ctx.resume();
-    } catch (_) {}
-    if (token !== playback.token) return false;
-    const gain = ctx.createGain();
-    gain.gain.value = Math.max(0, Math.min(1, settings.volume / MAX_VOLUME));
-    gain.connect(ctx.destination);
-    playback.gain = gain;
-    const finish = () => { if (token === playback.token) stopPlaybackInternal(); };
-    try {
-        if (builtinIds.has(id) && id !== 'mute') {
+        if (ctx.state !== 'running') {
+            try { await ctx.resume(); } catch (_) {}
+            if (token !== playback.token) return false;
+            if (ctx.state !== 'running') {
+                playback.id = null;
+                playback.loading = false;
+                playback.incoming = false;
+                emitPreview();
+                return false;
+            }
+        }
+        gain = ctx.createGain();
+        gain.gain.value = Math.max(0, Math.min(1, settings.volume / MAX_VOLUME));
+        gain.connect(ctx.destination);
+        playback.gain = gain;
+        const finish = () => { if (token === playback.token) stopPlaybackInternal(); };
+        if (builtinIds.has(id)) {
             playback.loading = false;
             playback.playing = true;
             emitPreview();
@@ -305,6 +318,7 @@ async function startRingtone(id, { loop = false, maxMs = PREVIEW_MAX_MS, incomin
         return true;
     } catch (_) {
         if (token === playback.token) stopPlaybackInternal();
+        else if (gain) { try { gain.disconnect(); } catch (_) {} }
         return false;
     }
 }
@@ -323,7 +337,11 @@ export function stopPreview() {
 function readLock() {
     try {
         const raw = JSON.parse(localStorage.getItem(LEADER_KEY) || 'null');
-        return raw && raw.exp > Date.now() ? raw : null;
+        if (!raw || typeof raw !== 'object' || typeof raw.tab !== 'string') return null;
+        if (Number(raw.exp) > Date.now()) return raw;
+        // 期限切れのロックは回収して再取得できるようにする。
+        try { localStorage.removeItem(LEADER_KEY); } catch (_) {}
+        return null;
     } catch (_) {
         return null;
     }
@@ -335,7 +353,7 @@ function writeLock() {
 
 function acquireLock() {
     const current = readLock();
-    if (current && current.tab && current.tab !== TAB_ID) return false;
+    if (current && current.tab !== TAB_ID) return false;
     writeLock();
     return true;
 }
@@ -353,14 +371,19 @@ export function startIncomingRingtone(options = {}) {
     if (id === 'mute') return false;
     if (!acquireLock()) return false;
     stopIncomingTimers();
-    const maxMs = options.maxMs ?? INCOMING_MAX_MS;
+    const requestedMax = Number(options?.maxMs);
+    const maxMs = Number.isFinite(requestedMax) && requestedMax > 0 ? Math.min(requestedMax, 120000) : INCOMING_MAX_MS;
     incomingLockTimer = setInterval(() => {
         const current = readLock();
         if (current && current.tab !== TAB_ID) { stopIncomingRingtone(); return; }
         writeLock();
     }, LOOP_MS);
     incomingMaxTimer = setTimeout(() => stopIncomingRingtone(), maxMs);
-    void startRingtone(id, { loop: true, maxMs, incoming: true });
+    void startRingtone(id, { loop: true, maxMs, incoming: true }).then((ok) => {
+        if (ok || playback.incoming) return;
+        stopIncomingTimers();
+        releaseLock();
+    });
     return true;
 }
 
@@ -383,16 +406,22 @@ export async function addCustomRingtone(file) {
     const check = validateCustomFile({ name: file?.name, type: file?.type, size: file?.size });
     if (!check.ok) return check;
     const ctx = getAudioContext();
-    if (!ctx) return { ok: false, error: 'decode' };
+    if (!ctx || typeof ctx.decodeAudioData !== 'function' || typeof file?.arrayBuffer !== 'function') return { ok: false, error: 'decode' };
     let buffer;
     try {
         buffer = await ctx.decodeAudioData(await file.arrayBuffer());
     } catch (_) {
         return { ok: false, error: 'decode' };
     }
+    if (!buffer) return { ok: false, error: 'decode' };
     const duration = validateDecodedDuration(buffer.duration);
     if (!duration.ok) return duration;
-    const saved = await saveCustomRingtone({ name: normalizeFileName(file.name), blob: file, durationSec: buffer.duration });
+    let saved;
+    try {
+        saved = await saveCustomRingtone({ name: normalizeFileName(file.name), blob: file, durationSec: buffer.duration });
+    } catch (_) {
+        return { ok: false, error: 'storage' };
+    }
     if (!saved.ok) return saved;
     return {
         ok: true,

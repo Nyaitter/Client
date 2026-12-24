@@ -225,8 +225,9 @@ function syncKeyedList(container, items, parking) {
         let entry = map.get(item.key);
         if (!entry || entry.sig !== item.sig) {
             const template = document.createElement('template');
-            template.innerHTML = item.html.trim();
+            template.innerHTML = String(item.html || '').trim();
             const node = template.content.firstElementChild;
+            if (!node) continue;
             if (entry?.node) {
                 parkMediaIn(entry.node, parking);
                 entry.node.replaceWith(node);
@@ -247,6 +248,12 @@ function syncKeyedList(container, items, parking) {
 }
 
 export function renderParticipants(panel, roster, kind, userId, screenShares = new Map(), isHost = false, preferences = {}) {
+    if (!panel) return;
+    const people = Array.isArray(roster) ? roster : [];
+    const prefs = preferences && typeof preferences === 'object' ? preferences : {};
+    roster = people;
+    preferences = prefs;
+    if (!(screenShares instanceof Map)) screenShares = new Map();
     observePanelAspect(panel);
     const speakers = kind === 'stage' ? roster.filter((person) => person.role !== 'audience') : [...roster];
     if (kind === 'stage') {

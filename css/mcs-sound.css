@@ -38,6 +38,7 @@
     min-height: 56px;
     border-bottom: 1px solid var(--mcs-border);
     background: transparent;
+    transition: background var(--mcs-motion);
 }
 
 .mcs-sound-item:last-child { border-bottom: 0; }
@@ -103,6 +104,7 @@
 }
 
 .mcs-sound-item-delete:hover { color: var(--mcs-danger); background: color-mix(in srgb, var(--mcs-danger) 8%, transparent); }
+.mcs-sound-item-delete:focus-visible { outline: 2px solid var(--mcs-accent); outline-offset: -2px; }
 .mcs-sound-item.is-selected .mcs-sound-item-delete { border-left-color: color-mix(in srgb, var(--mcs-on-accent) 45%, transparent); color: var(--mcs-on-accent); }
 
 .mcs-sound-item-loading,
@@ -127,7 +129,8 @@
 
 .mcs-sound-volume-row { display: flex; align-items: center; gap: 12px; }
 .mcs-sound-volume-row input[type='range'] { flex: 1; min-width: 0; }
-.mcs-sound-volume-row.is-disabled { opacity: 0.45; }
+.mcs-sound-volume-row.is-disabled input[type='range'] { opacity: 0.55; }
+.mcs-sound-volume-row.is-disabled .mcs-sound-volume-value { color: var(--mcs-disabled-text); }
 .mcs-sound-volume-value { min-width: 3.2em; text-align: right; font-size: var(--mcs-fs-sm); font-weight: 700; font-variant-numeric: tabular-nums; color: var(--nui-text, var(--mcs-text)); }
 
 /* 消音トグルは NyaitterUI の .nui-toggle（.nui-toggle-input / .nui-toggle-track / .nui-toggle-thumb）を使う。 */
@@ -147,7 +150,29 @@
     color: var(--nui-text, var(--mcs-text));
 }
 
-.mcs-sound .mcs-sound-switch-row .nui-toggle-track { justify-self: end; }
+.mcs-sound .mcs-sound-switch-row .nui-toggle-track {
+    justify-self: end;
+    background: color-mix(in srgb, var(--nui-muted) 68%, var(--nui-bg));
+    transition: background-color var(--mcs-motion);
+}
+
+.mcs-sound .mcs-sound-switch-row:hover .nui-toggle-track {
+    background: color-mix(in srgb, var(--nui-muted) 78%, var(--nui-bg));
+}
+
+.mcs-sound .mcs-sound-switch-row .nui-toggle-thumb {
+    background: var(--nui-bg);
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--nui-text) 32%, transparent);
+}
+
+.mcs-sound .mcs-sound-switch-row .nui-toggle-input:checked + .nui-toggle-track {
+    background: var(--mcs-accent);
+}
+
+.mcs-sound .mcs-sound-switch-row:has(.nui-toggle-input:disabled) {
+    cursor: default;
+    opacity: 0.55;
+}
 
 .mcs-sound .mcs-sound-upload {
     position: relative;
@@ -160,6 +185,11 @@
     font-size: var(--mcs-fs-sm);
     font-weight: 600;
     cursor: pointer;
+}
+
+.mcs-sound .mcs-sound-upload:has(.mcs-sound-upload-input:focus-visible) {
+    outline: 2px solid var(--mcs-accent);
+    outline-offset: 2px;
 }
 
 .mcs-sound-upload-input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }

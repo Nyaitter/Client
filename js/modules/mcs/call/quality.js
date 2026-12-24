@@ -26,9 +26,21 @@ const SUPER_FAILURE_LOSS = 0.2;
 const SUPER_FAILURE_RTT = 1.2;
 const SUPER_FAILURE_S = 0.15;
 
+const finiteNumber = (value, fallback = 0) => {
+    const n = typeof value === 'number' ? value : Number(value);
+    return Number.isFinite(n) ? n : fallback;
+};
+
+const nonNegative = (value) => Math.max(0, finiteNumber(value, 0));
+
+const positive = (value, fallback) => {
+    const n = finiteNumber(value, fallback);
+    return n > 0 ? n : fallback;
+};
+
 export function clamp01(value) {
-    const n = Number(value);
-    if (!Number.isFinite(n)) return 0;
+    const n = finiteNumber(value, 0);
+    if (Number.isNaN(n)) return 0;
     return Math.min(1, Math.max(0, n));
 }
 
@@ -49,7 +61,9 @@ export function modeToSlider(mode) {
 }
 
 export function sliderToMode(value) {
-    const index = Math.max(0, Math.min(QUALITY_SLIDER_STEPS, Math.round(Number(value) || 0)));
+    const n = finiteNumber(value, NaN);
+    if (Number.isNaN(n)) return DEFAULT_QUALITY_MODE;
+    const index = Math.max(0, Math.min(QUALITY_SLIDER_STEPS, Math.round(n)));
     return QUALITY_MODES[index];
 }
 
@@ -73,7 +87,8 @@ function interpolateNumeric(q, key) {
 /**
  * Continuous parameter set for q ∈ [0, 1]. 0 = Fast, 0.5 = Auto center, 1 = Super.
  */
-export function buildQualityParams(q, { audioMode = 'voice' } = {}) {
+export function buildQualityParams(q, options = {}) {
+    const audioMode = options && options.audioMode === 'music' ? 'music' : 'voice';
     const quality = clamp01(q);
     const numeric = {};
     for (const key of NUMERIC_KEYS) numeric[key] = interpolateNumeric(quality, key);
@@ -104,15 +119,18 @@ export function buildQualityParams(q, { audioMode = 'voice' } = {}) {
 /**
  * Network health s ∈ [0, 1] from loss, RTT, jitter and available outgoing bitrate.
  */
-export function computeHealthScore(sample = {}, { requiredBitrate = 96000 } = {}) {
-    const loss = clamp01(sample.loss);
-    const rtt = Number.isFinite(sample.rtt) ? Math.max(0, sample.rtt) : 0;
-    const jitter = Number.isFinite(sample.jitter) ? Math.max(0, sample.jitter) : 0;
-    const available = Number.isFinite(sample.availableOutgoingBitrate) ? sample.availableOutgoingBitrate : Infinity;
+export function computeHealthScore(sample = {}, options = {}) {
+    const data = sample && typeof sample === 'object' ? sample : {};
+    const requiredBitrate = positive(options?.requiredBitrate, 96000);
+    const loss = clamp01(nonNegative(data.loss));
+    const rtt = nonNegative(data.rtt);
+    const jitter = nonNegative(data.jitter);
+    const rawAvailable = typeof data.availableOutgoingBitrate === 'number' ? data.availableOutgoingBitrate : NaN;
+    const available = Number.isNaN(rawAvailable) ? Infinity : Number.isFinite(rawAvailable) ? Math.max(0, rawAvailable) : Infinity;
     const pLoss = clamp01(loss / 0.10);
     const pRtt = clamp01((rtt - 0.08) / 0.42);
     const pJitter = clamp01((jitter - 0.01) / 0.09);
-    const pBw = Number.isFinite(available) && requiredBitrate > 0
+    const pBw = Number.isFinite(available)
         ? clamp01(1 - available / requiredBitrate)
         : 0;
     return clamp01(1 - (0.35 * pLoss + 0.25 * pRtt + 0.20 * pJitter + 0.20 * pBw));
@@ -123,17 +141,22 @@ export function autoQualityForHealth(s) {
 }
 
 export function isSuperFallback(sample = {}, s = 1) {
-    const loss = Number.isFinite(sample.loss) ? sample.loss : 0;
-    const rtt = Number.isFinite(sample.rtt) ? sample.rtt : 0;
-    return loss >= SUPER_FAILURE_LOSS || rtt >= SUPER_FAILURE_RTT || s <= SUPER_FAILURE_S;
+    const data = sample && typeof sample === 'object' ? sample : {};
+    const loss = nonNegative(data.loss);
+    const rtt = nonNegative(data.rtt);
+    return loss >= SUPER_FAILURE_LOSS || rtt >= SUPER_FAILURE_RTT || clamp01(s) <= SUPER_FAILURE_S;
 }
 
 export function computeAdaptiveJitterMs(rttSec = 0, loss = 0, jitterSec = 0, baseMs = 60, q = 0.5) {
-    const jitterTerm = Math.max(0, jitterSec * 1000 * 3);
-    const lossTerm = loss >= 0.08 ? 50 : loss >= 0.04 ? 25 : loss >= 0.015 ? 10 : 0;
-    const rttTerm = rttSec >= 0.35 ? 25 : rttSec >= 0.2 ? 10 : 0;
-    const floor = q >= 0.85 ? 40 : 20;
-    return Math.max(floor, Math.min(260, Math.round(baseMs + jitterTerm + lossTerm + rttTerm)));
+    const rtt = nonNegative(rttSec);
+    const lossRate = clamp01(nonNegative(loss));
+    const jitter = nonNegative(jitterSec);
+    const base = nonNegative(baseMs);
+    const jitterTerm = Math.max(0, jitter * 1000 * 3);
+    const lossTerm = lossRate >= 0.08 ? 50 : lossRate >= 0.04 ? 25 : lossRate >= 0.015 ? 10 : 0;
+    const rttTerm = rtt >= 0.35 ? 25 : rtt >= 0.2 ? 10 : 0;
+    const floor = clamp01(q) >= 0.85 ? 40 : 20;
+    return Math.max(floor, Math.min(260, Math.round(base + jitterTerm + lossTerm + rttTerm)));
 }
 
 /**
@@ -176,7 +199,7 @@ export function createAdaptiveQualityController({ onChange } = {}) {
         const key = `${snapshot.mode}:${snapshot.q.toFixed(3)}:${audioMode}`;
         if (key === lastKey) return snapshot;
         lastKey = key;
-        onChange?.(snapshot);
+        try { onChange?.(snapshot); } catch (error) { console.warn('[quality] change handler failed:', error); }
         return snapshot;
     };
 
@@ -191,8 +214,9 @@ export function createAdaptiveQualityController({ onChange } = {}) {
     };
 
     const setMode = (next, options = {}) => {
+        const opts = options && typeof options === 'object' ? options : {};
         mode = normalizeQualityMode(next);
-        if (options.audioMode) audioMode = options.audioMode === 'music' ? 'music' : 'voice';
+        if (opts.audioMode) audioMode = opts.audioMode === 'music' ? 'music' : 'voice';
         q = baseQFor(mode);
         const snapshot = snapshotOf();
         lastKey = `${snapshot.mode}:${snapshot.q.toFixed(3)}:${audioMode}`;
@@ -200,12 +224,16 @@ export function createAdaptiveQualityController({ onChange } = {}) {
     };
 
     const update = (sample = {}, options = {}) => {
-        if (options.mode) mode = normalizeQualityMode(options.mode);
-        if (options.audioMode) audioMode = options.audioMode === 'music' ? 'music' : 'voice';
-        const rtt = Number.isFinite(sample.rtt) ? Math.max(0, sample.rtt) : 0;
-        const loss = clamp01(sample.loss);
-        const jitter = Number.isFinite(sample.jitter) ? Math.max(0, sample.jitter) : 0;
-        const available = Number.isFinite(sample.availableOutgoingBitrate) ? sample.availableOutgoingBitrate : Infinity;
+        const data = sample && typeof sample === 'object' ? sample : {};
+        const opts = options && typeof options === 'object' ? options : {};
+        if (opts.mode) mode = normalizeQualityMode(opts.mode);
+        if (opts.audioMode) audioMode = opts.audioMode === 'music' ? 'music' : 'voice';
+        const rtt = nonNegative(data.rtt);
+        const loss = clamp01(nonNegative(data.loss));
+        const jitter = nonNegative(data.jitter);
+        const available = typeof data.availableOutgoingBitrate === 'number' && !Number.isNaN(data.availableOutgoingBitrate)
+            ? Math.max(0, data.availableOutgoingBitrate)
+            : Infinity;
         const firstSample = !initialized;
 
         const rawS = computeHealthScore({ loss, rtt, jitter, availableOutgoingBitrate: available }, {
