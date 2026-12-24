@@ -108,6 +108,7 @@ export function mountThread(host, {
     const attFailed = new Set();
     const pendingRetry = new Map();
 
+    let latestOwnKey = null;
     let editingKey = '';
     let replyTo = null;
     let highlightKey = '';
@@ -234,10 +235,7 @@ export function mountThread(host, {
         const ident = identity();
         let title = ident.title;
         let subtitle = '';
-        if (ident.kind === 'single' && ident.otherUsers.length === 1) {
-            const other = ident.otherUsers[0];
-            subtitle = other.handle_id ? `@${other.handle_id}` : `#${other.id}`;
-        } else if (ident.kind === 'group') {
+        if (ident.kind === 'group') {
             subtitle = t('dm.members', { count: ident.memberCount });
         } else if (ident.kind === 'self') {
             if (!title) title = t('dm.only_self');
@@ -429,6 +427,7 @@ export function mountThread(host, {
             attachments,
             reactions,
             readCount: Number(message.read_count || 0),
+            showRead: own && key === latestOwnKey && Number(message.read_count || 0) > 0,
             linkPreview: !system && !deleted && text && shouldShowLinkPreviews(prefs) && !attachments.length
                 ? linkPreviewFor(text, prefs)
                 : null,
@@ -507,6 +506,10 @@ export function mountThread(host, {
         if (destroyed) return;
         const items = sortedItems();
         flags = computeGroups(items);
+        const lastOwn = [...items].reverse().find((message) => (
+            Number(message.userid) === meId && message.type !== 'system' && !(message.deleted || message.deleted_at)
+        ));
+        latestOwnKey = lastOwn ? messageKey(lastOwn) : null;
         const byKey = new Map();
         items.forEach((message, index) => byKey.set(messageKey(message), message));
         if (items.length === 0) {

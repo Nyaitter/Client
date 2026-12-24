@@ -41,14 +41,14 @@ export function threadItemInner(vm) {
     const typing = vm.typingText
         ? `<span class="mcs-thread-typing" data-role="typing">${escapeHTML(vm.typingText)}</span>`
         : '';
-    return `<span class="mcs-thread-avatar${vm.isGroup ? ' is-group' : ''}">${avatar}${badge}</span>
+    return `<span class="mcs-thread-avatar${vm.isGroup ? ' is-group' : ''}">${avatar}</span>
         <span class="mcs-thread-main">
             <span class="mcs-thread-top">
                 <span class="mcs-thread-title">${title}</span>
                 ${time}
             </span>
             ${subtitle}
-            <span class="mcs-thread-preview-row">${typing || preview}</span>
+            <span class="mcs-thread-preview-row">${typing || preview}${badge}</span>
         </span>
         <button type="button" class="mcs-icon-button mcs-thread-manage" data-action="open-dm-manage" data-dm-id="${escapeAttr(vm.id)}" aria-label="${escapeAttr(t('dm.manage'))}" title="${escapeAttr(t('dm.manage'))}">${ICONS.more}</button>`;
 }
@@ -167,6 +167,7 @@ export function rowSignature(vm) {
         vm.status || '',
         vm.reactions.join(','),
         vm.readCount,
+        vm.showRead ? 1 : 0,
         vm.reply ? `${vm.reply.targetId}:${vm.reply.name}:${vm.reply.snippet}` : '',
         vm.linkPreview ? `${vm.linkPreview.host}:${vm.linkPreview.href}` : '',
         vm.attachments.map((a) => `${a.id}:${a.state}:${a.url || ''}`).join('|'),
@@ -258,7 +259,7 @@ export function messageRowInner(vm, ctx) {
             ? `<button type="button" class="mcs-msg-retry" data-msg-action="retry">${escapeHTML(t('mcsmsg.retry'))}</button>`
             : vm.pending
                 ? `<span class="mcs-msg-status is-pending">${escapeHTML(t('mcsmsg.sending'))}</span>`
-                : (vm.readCount > 0 ? `<span class="mcs-msg-status is-read">${escapeHTML(t('dm.read_status'))}</span>` : ''))
+                : (vm.showRead ? `<span class="mcs-msg-status is-read">${escapeHTML(t('dm.read_status'))}</span>` : ''))
         : '';
     const footnote = `${status}${edited}` ? `<div class="mcs-msg-foot">${status}${edited}</div>` : '';
     const bubble = `<div class="mcs-msg-bubble">

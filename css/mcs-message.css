@@ -1,6 +1,6 @@
-/* MCS Message — zero-base DM / group DM UI.
-   Flat, 1px hairlines, spacing + grouping instead of heavy cards.
-   Every color comes from --mcs-* tokens (which alias theme variables). */
+/* MCS Message — DM / group DM.
+   Flat conversation stream: spacing and 1px hairlines instead of boxes.
+   Colors and type come from the app theme tokens (--mcs-* / --nui-font). */
 
 .mcs-msg-app,
 .mcs-msg-thread,
@@ -9,15 +9,19 @@
 .mcs-msg-sheet,
 .mcs-msg-lightbox,
 .mcs-msg-privacy-panel,
-.mcs-msg-topbar {
+.mcs-msg-topbar,
+.mcs-msg-listheader {
     --mcs-msg-own-bg: color-mix(in srgb, var(--mcs-accent) 15%, var(--mcs-surface));
     --mcs-msg-soft-bg: color-mix(in srgb, var(--mcs-text) 4%, var(--mcs-surface));
     --mcs-msg-hover: color-mix(in srgb, var(--mcs-text) 6%, transparent);
     --mcs-msg-line: var(--mcs-border);
     /* アクセント色は白地でコントラストが足りないため、リンクとフォーカス枠だけ
        本文色を混ぜて 4.5:1 以上を確保する。ダークモードではアクセントそのまま。 */
-    --mcs-msg-link: color-mix(in srgb, var(--mcs-accent) 62%, var(--mcs-text));
+    --mcs-msg-link: color-mix(in srgb, var(--mcs-accent) 52%, var(--mcs-text));
     --mcs-msg-focus: color-mix(in srgb, var(--mcs-accent) 72%, var(--mcs-text));
+    --mcs-msg-scrim: color-mix(in srgb, var(--d-bg-color) 78%, transparent);
+    font-family: var(--nui-font, 'Noto Sans JP', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif);
+    font-variant-numeric: normal;
 }
 
 body.dark .mcs-msg-app,
@@ -27,7 +31,8 @@ body.dark .mcs-msg-menu,
 body.dark .mcs-msg-sheet,
 body.dark .mcs-msg-lightbox,
 body.dark .mcs-msg-privacy-panel,
-body.dark .mcs-msg-topbar {
+body.dark .mcs-msg-topbar,
+body.dark .mcs-msg-listheader {
     --mcs-msg-link: var(--mcs-accent);
     --mcs-msg-focus: var(--mcs-accent);
 }
@@ -38,13 +43,23 @@ body.dark .mcs-msg-topbar {
     display: none !important;
 }
 
+.mcs-msg-app button,
+.mcs-msg-thread button,
+.mcs-msg-menu button,
+.mcs-msg-modal button,
+.mcs-msg-listheader button,
+.mcs-msg-sheet button {
+    font-family: inherit;
+}
+
 .mcs-msg-app :focus-visible,
 .mcs-msg-thread :focus-visible,
 .mcs-msg-menu :focus-visible,
 .mcs-msg-modal :focus-visible,
 .mcs-msg-lightbox :focus-visible,
 .mcs-msg-privacy-panel :focus-visible,
-.mcs-msg-topbar :focus-visible {
+.mcs-msg-topbar :focus-visible,
+.mcs-msg-listheader :focus-visible {
     outline: 2px solid var(--mcs-msg-focus);
     outline-offset: 2px;
 }
@@ -65,7 +80,8 @@ body.dark .mcs-msg-topbar {
 .mcs-msg-app .mcs-btn.nui-button:focus-visible,
 .mcs-msg-app .mcs-btn.nui-button-secondary:focus-visible,
 .mcs-msg-app .mcs-btn.nui-button-danger:focus-visible,
-.mcs-msg-privacy-panel .mcs-btn.nui-button-danger:focus-visible {
+.mcs-msg-privacy-panel .mcs-btn.nui-button-danger:focus-visible,
+.mcs-msg-listheader .mcs-msg-newbtn:focus-visible {
     outline: 2px solid var(--mcs-msg-focus);
     outline-offset: 2px;
 }
@@ -73,7 +89,7 @@ body.dark .mcs-msg-topbar {
 .mcs-msg-input.nui-input:focus-visible {
     outline: 2px solid var(--mcs-msg-focus);
     outline-offset: -2px;
-    border-color: var(--mcs-msg-focus);
+    border-color: transparent;
 }
 
 .mcs-msg-app button,
@@ -86,7 +102,7 @@ body.dark .mcs-msg-topbar {
 
 .mcs-msg-app {
     display: grid;
-    grid-template-columns: minmax(0, 340px) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 320px) minmax(0, 1fr);
     flex: 1 1 0;
     min-height: 0;
     height: 100%;
@@ -127,8 +143,18 @@ body.dark .mcs-msg-topbar {
 
 .mcs-msg-listheader .mcs-msg-newbtn {
     flex-shrink: 0;
-    padding: 0 14px;
-    font-size: var(--mcs-fs-sm);
+    display: inline-grid;
+    place-items: center;
+    width: var(--mcs-touch);
+    height: var(--mcs-touch);
+    min-height: var(--mcs-touch);
+    padding: 0;
+    border-radius: var(--mcs-radius-pill);
+}
+
+.mcs-msg-listheader .mcs-msg-newbtn svg {
+    width: 18px;
+    height: 18px;
 }
 
 .mcs-msg-topbar {
@@ -163,7 +189,7 @@ body.dark .mcs-msg-topbar {
     margin: 0;
     font-size: 1.05rem;
     font-weight: 700;
-    line-height: 1.25;
+    line-height: 1.3;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -175,6 +201,10 @@ body.dark .mcs-msg-topbar {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+}
+
+.mcs-msg-topbar-sub:empty {
+    display: none;
 }
 
 .mcs-msg-topbar-sub.is-typing {
@@ -199,8 +229,8 @@ body.dark .mcs-msg-topbar {
 
 .mcs-thread-tools {
     display: grid;
-    gap: 8px;
-    padding: 10px 12px 8px;
+    gap: 6px;
+    padding: 8px 12px;
     flex-shrink: 0;
 }
 
@@ -212,7 +242,7 @@ body.dark .mcs-msg-topbar {
 
 .mcs-thread-search-icon {
     position: absolute;
-    left: 10px;
+    left: 12px;
     display: inline-flex;
     color: var(--mcs-text-muted);
     pointer-events: none;
@@ -230,11 +260,12 @@ body.dark .mcs-msg-topbar {
     min-width: 0;
     min-height: var(--mcs-touch);
     padding: 0 12px;
-    border: 1px solid var(--mcs-border);
+    border: 1px solid transparent;
     border-radius: var(--mcs-radius-md);
-    background: var(--mcs-bg);
+    background: color-mix(in srgb, var(--mcs-text) 5%, var(--mcs-surface));
     color: var(--mcs-text);
     font: inherit;
+    font-variant-numeric: normal;
     font-size: 0.95rem;
     line-height: 1.4;
 }
@@ -244,9 +275,9 @@ body.dark .mcs-msg-topbar {
 .mcs-msg-input.nui-input {
     min-height: var(--mcs-touch);
     padding: 0 12px;
-    border: 1px solid var(--mcs-border);
+    border: 1px solid transparent;
     border-radius: var(--mcs-radius-md);
-    background: var(--mcs-bg);
+    background: color-mix(in srgb, var(--mcs-text) 5%, var(--mcs-surface));
     color: var(--mcs-text);
     font-size: 0.95rem;
     line-height: 1.4;
@@ -282,16 +313,37 @@ body.dark .mcs-msg-topbar {
 .mcs-msg-input:focus-visible {
     outline: 2px solid var(--mcs-msg-focus);
     outline-offset: -2px;
-    border-color: var(--mcs-msg-focus);
+    border-color: transparent;
+}
+
+/* タブは枠で囲わず、選択中の項目だけをアクセントのピルにする。 */
+.mcs-thread-tabs.mcs-segmented {
+    display: inline-flex;
+    align-self: flex-start;
+    gap: 4px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
 }
 
 .mcs-thread-tabs .mcs-seg-btn {
+    flex: 0 0 auto;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 6px;
     min-height: var(--mcs-touch);
+    padding: 0 14px;
+    border-radius: var(--mcs-radius-pill);
+    font-size: var(--mcs-fs-md);
+    font-weight: 600;
     transition: background var(--mcs-motion), color var(--mcs-motion);
+}
+
+.mcs-thread-tabs .mcs-seg-btn.is-active {
+    background: var(--mcs-accent);
+    color: var(--mcs-on-accent);
 }
 
 .mcs-thread-tabs .mcs-seg-btn:hover:not(.is-active) {
@@ -301,6 +353,22 @@ body.dark .mcs-msg-topbar {
 
 .mcs-thread-tabs .mcs-seg-btn:active:not(.is-active) {
     background: color-mix(in srgb, var(--mcs-text) 10%, transparent);
+}
+
+.mcs-thread-tabs .mcs-count {
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    font-size: 0.68rem;
+    font-weight: 600;
+    font-variant-numeric: normal;
+    background: color-mix(in srgb, var(--mcs-text) 10%, transparent);
+    color: inherit;
+}
+
+.mcs-thread-tabs .mcs-seg-btn.is-active .mcs-count {
+    background: color-mix(in srgb, var(--mcs-on-accent) 26%, transparent);
+    color: var(--mcs-on-accent);
 }
 
 .mcs-thread-list {
@@ -314,11 +382,15 @@ body.dark .mcs-msg-topbar {
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 8px 8px 8px 12px;
-    min-height: 72px;
+    padding: 8px 4px 8px 12px;
+    min-height: 64px;
     cursor: pointer;
-    border-bottom: 1px solid color-mix(in srgb, var(--mcs-border) 60%, transparent);
+    border-bottom: 1px solid color-mix(in srgb, var(--mcs-border) 70%, transparent);
     transition: background var(--mcs-motion);
+}
+
+.mcs-thread-item:last-child {
+    border-bottom-color: transparent;
 }
 
 .mcs-thread-item:hover {
@@ -345,7 +417,7 @@ body.dark .mcs-msg-topbar {
     height: 44px;
     flex-shrink: 0;
     border-radius: 50%;
-    overflow: visible;
+    overflow: hidden;
     background: color-mix(in srgb, var(--mcs-accent) 14%, var(--mcs-surface));
     color: var(--mcs-text);
     font-weight: 600;
@@ -367,21 +439,18 @@ body.dark .mcs-msg-topbar {
 }
 
 .mcs-thread-badge {
-    position: absolute;
-    top: -4px;
-    right: -4px;
+    flex-shrink: 0;
     display: inline-grid;
     place-items: center;
     min-width: 20px;
     height: 20px;
-    padding: 0 5px;
+    padding: 0 6px;
     border-radius: var(--mcs-radius-pill);
     background: var(--mcs-accent);
     color: var(--mcs-on-accent);
-    font-size: 0.68rem;
+    font-size: 0.7rem;
     font-weight: 700;
-    font-variant-numeric: tabular-nums;
-    border: 2px solid var(--mcs-surface);
+    line-height: 1;
 }
 
 .mcs-thread-main {
@@ -402,7 +471,8 @@ body.dark .mcs-msg-topbar {
 
 .mcs-thread-title {
     font-size: 0.95rem;
-    font-weight: 500;
+    font-weight: 600;
+    line-height: 1.35;
     color: var(--mcs-text);
     white-space: nowrap;
     overflow: hidden;
@@ -416,9 +486,8 @@ body.dark .mcs-msg-topbar {
 
 .mcs-thread-time {
     flex-shrink: 0;
-    font-size: var(--mcs-fs-xs);
+    font-size: 0.72rem;
     color: var(--mcs-text-muted);
-    font-variant-numeric: tabular-nums;
 }
 
 .mcs-thread-item.is-unread .mcs-thread-time {
@@ -427,7 +496,8 @@ body.dark .mcs-msg-topbar {
 }
 
 .mcs-thread-sub {
-    font-size: var(--mcs-fs-xs);
+    font-size: 0.75rem;
+    line-height: 1.4;
     color: var(--mcs-text-muted);
     white-space: nowrap;
     overflow: hidden;
@@ -435,14 +505,18 @@ body.dark .mcs-msg-topbar {
 }
 
 .mcs-thread-preview-row {
-    display: block;
+    display: flex;
+    align-items: center;
+    gap: 8px;
     min-width: 0;
 }
 
 .mcs-thread-preview,
 .mcs-thread-typing {
-    display: block;
-    font-size: var(--mcs-fs-sm);
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 0.84rem;
+    line-height: 1.4;
     color: var(--mcs-text-muted);
     white-space: nowrap;
     overflow: hidden;
@@ -516,7 +590,7 @@ body.dark .mcs-msg-topbar {
     overflow-y: auto;
     overflow-x: hidden;
     overscroll-behavior: contain;
-    padding: 6px 16px 10px;
+    padding: 8px 16px 12px;
     scrollbar-gutter: stable;
 }
 
@@ -525,10 +599,15 @@ body.dark .mcs-msg-topbar {
     align-items: center;
     justify-content: center;
     gap: 8px;
-    padding: 8px 0;
+    padding: 6px 0;
     font-size: var(--mcs-fs-xs);
     color: var(--mcs-text-muted);
     text-align: center;
+}
+
+.mcs-msg-error {
+    color: var(--mcs-text-muted);
+    font-size: var(--mcs-fs-sm);
 }
 
 .mcs-msg-spacer {
@@ -544,6 +623,9 @@ body.dark .mcs-msg-topbar {
 .mcs-msg-list {
     display: flex;
     flex-direction: column;
+    width: 100%;
+    max-width: 920px;
+    margin: 0 auto;
 }
 
 .mcs-msg-row {
@@ -557,7 +639,7 @@ body.dark .mcs-msg-topbar {
 }
 
 .mcs-msg-row.is-day-start {
-    margin-top: 20px;
+    margin-top: 18px;
 }
 
 .mcs-msg-row-inner {
@@ -582,7 +664,7 @@ body.dark .mcs-msg-topbar {
     background: color-mix(in srgb, var(--mcs-accent) 14%, var(--mcs-surface));
     color: var(--mcs-text);
     font-weight: 600;
-    font-size: 0.82rem;
+    font-size: 0.8rem;
     text-decoration: none;
 }
 
@@ -601,6 +683,14 @@ body.dark .mcs-msg-topbar {
     flex-direction: column;
     flex: 1 1 auto;
     min-width: 0;
+}
+
+.mcs-msg-row.is-received .mcs-msg-body {
+    max-width: 720px;
+}
+
+.mcs-msg-row.is-received .mcs-msg-more {
+    margin-left: auto;
 }
 
 .mcs-msg-row.is-own .mcs-msg-body {
@@ -624,9 +714,9 @@ body.dark .mcs-msg-topbar {
 .mcs-msg-authorline {
     display: flex;
     align-items: baseline;
-    gap: 8px;
+    gap: 6px;
     min-width: 0;
-    margin-bottom: 2px;
+    margin-bottom: 1px;
 }
 
 .mcs-msg-author {
@@ -642,9 +732,8 @@ body.dark .mcs-msg-topbar {
 
 .mcs-msg-time {
     flex-shrink: 0;
-    font-size: var(--mcs-fs-xs);
+    font-size: 0.72rem;
     color: var(--mcs-text-muted);
-    font-variant-numeric: tabular-nums;
 }
 
 .mcs-msg-bubble {
@@ -657,11 +746,11 @@ body.dark .mcs-msg-topbar {
     background: var(--mcs-msg-own-bg);
     padding: 7px 12px;
     border-radius: var(--mcs-radius-md);
-    border-bottom-right-radius: 4px;
 }
 
-.mcs-msg-row.is-own.is-group-end .mcs-msg-bubble {
-    border-bottom-right-radius: var(--mcs-radius-md);
+/* 同じ相手からの連続投稿では、続く吹き出しの角を詰める。 */
+.mcs-msg-row.is-own:not(.is-group-end) .mcs-msg-bubble {
+    border-bottom-right-radius: 4px;
 }
 
 .mcs-msg-text {
@@ -685,10 +774,19 @@ body.dark .mcs-msg-topbar {
 
 .mcs-msg-text a {
     color: var(--mcs-msg-link);
-    text-decoration: underline;
-    text-underline-offset: 2px;
+    text-decoration: none;
     overflow-wrap: anywhere;
     word-break: break-word;
+}
+
+.mcs-msg-text a:hover,
+.mcs-msg-text a:focus-visible {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+body.dark .mcs-msg-row.is-own .mcs-msg-text a {
+    color: color-mix(in srgb, var(--mcs-accent) 84%, var(--mcs-text));
 }
 
 .mcs-msg-text a.is-blocked-link {
@@ -702,7 +800,7 @@ body.dark .mcs-msg-topbar {
     overflow-x: auto;
     margin: 6px 0;
     padding: 8px 10px;
-    border: 1px solid var(--mcs-border);
+    border: 0;
     border-radius: var(--mcs-radius-sm);
     background: var(--mcs-bg);
     font-size: 0.82rem;
@@ -736,10 +834,10 @@ body.dark .mcs-msg-topbar {
     display: inline-flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 8px 10px;
+    gap: 4px 8px;
     max-width: 100%;
-    padding: 6px 10px;
-    border: 1px dashed color-mix(in srgb, var(--mcs-border) 80%, var(--mcs-text-muted));
+    padding: 8px 10px;
+    border: 0;
     border-radius: var(--mcs-radius-sm);
     background: var(--mcs-msg-soft-bg);
     color: var(--mcs-text-muted);
@@ -752,17 +850,28 @@ body.dark .mcs-msg-topbar {
 }
 
 .mcs-msg-decryptfail .mcs-msg-retry {
-    border-color: var(--mcs-border);
-    color: var(--mcs-text);
+    color: var(--mcs-msg-link);
 }
 
 .mcs-msg-more {
-    flex: 0 0 44px;
-    width: 44px;
-    height: 44px;
-    margin-top: -6px;
+    position: relative;
+    flex: 0 0 36px;
+    width: 36px;
+    height: var(--mcs-touch);
+    margin-top: -12px;
     color: var(--mcs-text-muted);
-    opacity: 0.6;
+    opacity: 0.5;
+}
+
+.mcs-msg-more::after {
+    content: '';
+    position: absolute;
+    inset: 0 -4px;
+}
+
+.mcs-msg-more svg {
+    width: 16px;
+    height: 16px;
 }
 
 .mcs-msg-more:hover,
@@ -772,6 +881,7 @@ body.dark .mcs-msg-topbar {
 
 .mcs-msg-row.is-own .mcs-msg-more {
     order: -1;
+    margin-top: -4px;
 }
 
 /* day separator */
@@ -782,7 +892,6 @@ body.dark .mcs-msg-topbar {
     padding: 4px 0 8px;
     font-size: var(--mcs-fs-xs);
     color: var(--mcs-text-muted);
-    font-variant-numeric: tabular-nums;
     white-space: nowrap;
 }
 
@@ -791,7 +900,7 @@ body.dark .mcs-msg-topbar {
     content: '';
     flex: 1 1 0;
     height: 1px;
-    background: var(--mcs-border);
+    background: color-mix(in srgb, var(--mcs-border) 80%, transparent);
 }
 
 /* system message */
@@ -817,15 +926,15 @@ body.dark .mcs-msg-topbar {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 1px;
+    gap: 0;
     width: 100%;
     min-width: 0;
-    margin-bottom: 6px;
-    padding: 4px 10px;
+    margin: 0 0 6px;
+    padding: 5px 4px 5px 8px;
     border: 0;
-    border-left: 3px solid var(--mcs-msg-link);
+    border-left: 2px solid var(--mcs-msg-link);
     border-radius: 0 var(--mcs-radius-sm) var(--mcs-radius-sm) 0;
-    background: color-mix(in srgb, var(--mcs-text) 5%, transparent);
+    background: transparent;
     color: var(--mcs-text-muted);
     font: inherit;
     text-align: left;
@@ -834,17 +943,17 @@ body.dark .mcs-msg-topbar {
 }
 
 .mcs-msg-reply:hover {
-    background: color-mix(in srgb, var(--mcs-text) 9%, transparent);
+    background: color-mix(in srgb, var(--mcs-text) 5%, transparent);
 }
 
 .mcs-msg-reply:active {
-    background: color-mix(in srgb, var(--mcs-text) 12%, transparent);
+    background: color-mix(in srgb, var(--mcs-text) 9%, transparent);
 }
 
 .mcs-msg-reply-name {
     font-size: 0.76rem;
     font-weight: 600;
-    line-height: 1.3;
+    line-height: 1.35;
     color: var(--mcs-text);
     max-width: 100%;
     white-space: nowrap;
@@ -865,25 +974,26 @@ body.dark .mcs-msg-topbar {
 .mcs-msg-linkpreview {
     display: flex;
     flex-direction: column;
-    gap: 1px;
+    gap: 0;
     margin-top: 6px;
-    padding: 6px 10px;
-    border: 1px solid var(--mcs-border);
+    padding: 8px 10px;
+    border: 0;
     border-radius: var(--mcs-radius-sm);
-    background: var(--mcs-surface);
+    background: var(--mcs-msg-soft-bg);
     text-decoration: none;
     max-width: 100%;
     min-width: 0;
+    transition: background var(--mcs-motion);
 }
 
 .mcs-msg-linkpreview-host {
-    font-size: 0.76rem;
+    font-size: 0.78rem;
     font-weight: 600;
     color: var(--mcs-msg-link);
 }
 
 .mcs-msg-linkpreview:hover {
-    border-color: color-mix(in srgb, var(--mcs-text-muted) 45%, var(--mcs-border));
+    background: color-mix(in srgb, var(--mcs-text) 8%, var(--mcs-surface));
 }
 
 .mcs-msg-linkpreview-path {
@@ -914,17 +1024,12 @@ body.dark .mcs-msg-topbar {
     width: min(240px, 100%);
     max-width: 100%;
     padding: 0;
-    border: 1px solid color-mix(in srgb, var(--mcs-border) 85%, transparent);
-    border-radius: var(--mcs-radius-sm);
+    border: 0;
+    border-radius: var(--mcs-radius-md);
     background: transparent;
     cursor: zoom-in;
     overflow: hidden;
     line-height: 0;
-    transition: border-color var(--mcs-motion);
-}
-
-.mcs-msg-att-image:hover {
-    border-color: color-mix(in srgb, var(--mcs-text-muted) 45%, var(--mcs-border));
 }
 
 .mcs-msg-att-image img {
@@ -935,11 +1040,15 @@ body.dark .mcs-msg-topbar {
     object-fit: cover;
 }
 
+.mcs-msg-att-image:hover img {
+    opacity: 0.92;
+}
+
 .mcs-msg-att-video {
     display: block;
     max-width: min(320px, 100%);
     max-height: 260px;
-    border-radius: var(--mcs-radius-sm);
+    border-radius: var(--mcs-radius-md);
     background: var(--mcs-bg);
 }
 
@@ -966,27 +1075,26 @@ body.dark .mcs-msg-topbar {
     gap: 8px;
     min-height: var(--mcs-touch);
     max-width: 100%;
-    padding: 0 12px;
-    border: 1px solid var(--mcs-border);
+    padding: 0 10px;
+    border: 0;
     border-radius: var(--mcs-radius-sm);
-    background: var(--mcs-surface);
+    background: var(--mcs-msg-soft-bg);
     color: var(--mcs-text);
     font: inherit;
     font-size: var(--mcs-fs-sm);
     cursor: pointer;
     text-align: left;
-    transition: background var(--mcs-motion), border-color var(--mcs-motion);
+    transition: background var(--mcs-motion);
 }
 
 .mcs-msg-att-load:hover,
 .mcs-msg-att-file:hover {
-    background: var(--mcs-msg-hover);
-    border-color: color-mix(in srgb, var(--mcs-text-muted) 45%, var(--mcs-border));
+    background: color-mix(in srgb, var(--mcs-text) 8%, var(--mcs-surface));
 }
 
 .mcs-msg-att-load:active,
 .mcs-msg-att-file:active {
-    background: color-mix(in srgb, var(--mcs-text) 10%, var(--mcs-surface));
+    background: color-mix(in srgb, var(--mcs-text) 11%, var(--mcs-surface));
 }
 
 .mcs-msg-att-load svg,
@@ -1009,7 +1117,6 @@ body.dark .mcs-msg-topbar {
     flex-shrink: 0;
     color: var(--mcs-text-muted);
     font-size: var(--mcs-fs-xs);
-    font-variant-numeric: tabular-nums;
 }
 
 /* reactions (local only) */
@@ -1027,9 +1134,9 @@ body.dark .mcs-msg-topbar {
     min-width: 34px;
     height: 30px;
     padding: 0 8px;
-    border: 1px solid var(--mcs-border);
+    border: 1px solid transparent;
     border-radius: var(--mcs-radius-pill);
-    background: var(--mcs-surface);
+    background: var(--mcs-msg-soft-bg);
     color: var(--mcs-text);
     font-size: 0.9rem;
     line-height: 1;
@@ -1052,14 +1159,11 @@ body.dark .mcs-msg-topbar {
     align-items: center;
     gap: 6px;
     margin-top: 2px;
-    font-size: var(--mcs-fs-xs);
+    font-size: 0.7rem;
     color: var(--mcs-text-muted);
 }
 
-.mcs-msg-status.is-read {
-    color: var(--mcs-text-muted);
-}
-
+.mcs-msg-status.is-read,
 .mcs-msg-status.is-pending {
     color: var(--mcs-text-muted);
 }
@@ -1078,9 +1182,10 @@ body.dark .mcs-msg-topbar {
 }
 
 .mcs-msg-retry {
-    min-height: 28px;
-    padding: 0 8px;
-    border: 1px solid var(--mcs-danger);
+    position: relative;
+    min-height: 32px;
+    padding: 0 4px;
+    border: 0;
     border-radius: var(--mcs-radius-sm);
     background: transparent;
     color: var(--mcs-danger);
@@ -1088,13 +1193,16 @@ body.dark .mcs-msg-topbar {
     font-size: var(--mcs-fs-xs);
     font-weight: 600;
     cursor: pointer;
-    position: relative;
 }
 
 .mcs-msg-retry::after {
     content: '';
     position: absolute;
-    inset: -8px -6px;
+    inset: -6px -8px;
+}
+
+.mcs-msg-retry:hover {
+    text-decoration: underline;
 }
 
 .mcs-msg-row.is-highlight .mcs-msg-bubble {
@@ -1125,7 +1233,7 @@ body.dark .mcs-msg-topbar {
     width: 100%;
     min-height: 64px;
     padding: 8px 10px;
-    border: 1px solid var(--mcs-accent);
+    border: 1px solid var(--mcs-border);
     border-radius: var(--mcs-radius-sm);
     background: var(--mcs-bg);
     color: var(--mcs-text);
@@ -1133,6 +1241,12 @@ body.dark .mcs-msg-topbar {
     font-size: 0.95rem;
     line-height: 1.45;
     resize: vertical;
+}
+
+.mcs-msg-editinput:focus-visible {
+    outline: 2px solid var(--mcs-msg-focus);
+    outline-offset: -2px;
+    border-color: transparent;
 }
 
 .mcs-msg-editactions {
@@ -1209,9 +1323,9 @@ body.dark .mcs-msg-topbar {
     display: flex;
     flex-direction: column;
     gap: 8px;
-    padding: 12px 16px;
+    padding: 10px 12px;
     border-top: 1px solid var(--mcs-border);
-    background: color-mix(in srgb, var(--mcs-accent) 7%, var(--mcs-surface));
+    background: color-mix(in srgb, var(--mcs-accent) 6%, var(--mcs-surface));
 }
 
 .mcs-msg-request-text {
@@ -1239,7 +1353,7 @@ body.dark .mcs-msg-topbar {
 .mcs-msg-composer-row {
     display: flex;
     align-items: flex-end;
-    gap: 6px;
+    gap: 4px;
     min-width: 0;
 }
 
@@ -1248,8 +1362,8 @@ body.dark .mcs-msg-topbar {
     min-width: 0;
     min-height: var(--mcs-touch);
     max-height: 168px;
-    padding: 10px 12px;
-    border-radius: var(--mcs-radius-md);
+    padding: 10px 14px;
+    border-radius: 22px;
     resize: none;
     overflow-y: auto;
     box-sizing: border-box;
@@ -1264,8 +1378,8 @@ body.dark .mcs-msg-topbar {
 .mcs-msg-send {
     flex-shrink: 0;
     color: var(--mcs-disabled-text);
-    border-color: var(--mcs-border);
-    background: var(--mcs-disabled-bg);
+    border-color: transparent;
+    background: transparent;
     transition: background var(--mcs-motion), border-color var(--mcs-motion),
         color var(--mcs-motion), transform 120ms ease-out;
 }
@@ -1302,9 +1416,9 @@ body.dark .mcs-msg-topbar {
     align-items: center;
     gap: 8px;
     padding: 4px 4px 4px 10px;
-    border-left: 3px solid var(--mcs-accent);
-    border-radius: var(--mcs-radius-sm);
-    background: color-mix(in srgb, var(--mcs-text) 5%, transparent);
+    border-left: 2px solid var(--mcs-accent);
+    border-radius: 0 var(--mcs-radius-sm) var(--mcs-radius-sm) 0;
+    background: var(--mcs-msg-soft-bg);
     min-width: 0;
 }
 
@@ -1331,7 +1445,7 @@ body.dark .mcs-msg-topbar {
 .mcs-msg-reply-heading {
     font-size: var(--mcs-fs-xs);
     font-weight: 600;
-    color: var(--mcs-accent);
+    color: var(--mcs-msg-link);
 }
 
 .mcs-msg-reply-target {
@@ -1360,7 +1474,7 @@ body.dark .mcs-msg-topbar {
     flex: 0 0 auto;
     max-width: 240px;
     padding: 4px;
-    border: 1px solid var(--mcs-border);
+    border: 0;
     border-radius: var(--mcs-radius-sm);
     background: var(--mcs-bg);
 }
@@ -1368,8 +1482,8 @@ body.dark .mcs-msg-topbar {
 .mcs-msg-attach-thumb {
     display: inline-grid;
     place-items: center;
-    width: 44px;
-    height: 44px;
+    width: 40px;
+    height: 40px;
     flex-shrink: 0;
     border-radius: 6px;
     overflow: hidden;
@@ -1409,7 +1523,6 @@ body.dark .mcs-msg-topbar {
 .mcs-msg-attach-size {
     font-size: 0.68rem;
     color: var(--mcs-text-muted);
-    font-variant-numeric: tabular-nums;
 }
 
 .mcs-msg-attach-remove {
@@ -1432,7 +1545,7 @@ body.dark .mcs-msg-topbar {
     display: flex;
     align-items: center;
     gap: 2px;
-    padding: 6px 10px;
+    padding: 6px 8px;
     border-bottom: 1px solid var(--mcs-border);
     background: var(--mcs-surface);
     flex-shrink: 0;
@@ -1441,7 +1554,7 @@ body.dark .mcs-msg-topbar {
 
 .mcs-msg-searchbar .mcs-thread-search-icon {
     position: static;
-    margin-right: 4px;
+    margin: 0 4px 0 4px;
     flex-shrink: 0;
 }
 
@@ -1456,7 +1569,6 @@ body.dark .mcs-msg-topbar {
     text-align: center;
     font-size: var(--mcs-fs-xs);
     color: var(--mcs-text-muted);
-    font-variant-numeric: tabular-nums;
 }
 
 .mcs-msg-searchbar [data-msg-action='search-prev'] svg {
@@ -1476,12 +1588,13 @@ body.dark .mcs-msg-topbar {
 .mcs-msg-menu {
     position: fixed;
     z-index: 1200;
-    width: 300px;
+    width: 280px;
     max-width: calc(100vw - 16px);
-    padding: 6px;
+    padding: 4px;
     border: 1px solid var(--mcs-border);
     border-radius: var(--mcs-radius-md);
     background: var(--mcs-surface);
+    box-shadow: var(--nui-shadow-md);
     color: var(--mcs-text);
     display: flex;
     flex-direction: column;
@@ -1526,7 +1639,7 @@ body.dark .mcs-msg-topbar {
 
 .mcs-msg-emoji-hint {
     grid-column: 1 / -1;
-    padding: 2px 4px 0;
+    padding: 2px 6px 0;
     font-size: 0.68rem;
     color: var(--mcs-text-muted);
     line-height: 1.4;
@@ -1589,10 +1702,10 @@ body.dark .mcs-msg-topbar {
 }
 
 .mcs-msg-sheet-card {
-    padding: 12px 16px 24px;
+    padding: 4px 16px 24px;
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 4px;
 }
 
 .mcs-msg-sheet-header {
@@ -1600,6 +1713,8 @@ body.dark .mcs-msg-topbar {
     align-items: center;
     justify-content: space-between;
     gap: 8px;
+    min-height: 52px;
+    border-bottom: 1px solid var(--mcs-border);
 }
 
 .mcs-msg-sheet-title {
@@ -1611,7 +1726,7 @@ body.dark .mcs-msg-topbar {
 .mcs-msg-privacy-panel {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 0;
 }
 
 /* NyaitterUI の .nui-toggle（入力は .nui-toggle-input、レールとつまみは
@@ -1623,7 +1738,7 @@ body.dark .mcs-msg-topbar {
     align-items: center;
     gap: 12px;
     min-height: var(--mcs-touch);
-    padding: 10px 2px;
+    padding: 12px 0;
     cursor: pointer;
 }
 
@@ -1668,20 +1783,23 @@ body.dark .mcs-msg-topbar {
     overflow-wrap: break-word;
 }
 
-.mcs-msg-erase {
-    align-self: flex-start;
-    margin-top: 8px;
-}
-
+/* 端末データの消去は、枠付きのボタンにせず本文と同じ面に置く控えめな操作にする。 */
 .mcs-msg-privacy-panel .mcs-msg-erase.nui-button-danger {
+    align-self: flex-start;
+    justify-content: flex-start;
+    gap: 8px;
     min-height: var(--mcs-touch);
-    border-color: color-mix(in srgb, var(--mcs-danger) 55%, var(--mcs-border));
+    margin: 12px 0 0 -8px;
+    padding: 0 10px 0 8px;
+    border: 0;
+    border-radius: var(--mcs-radius-sm);
     background: transparent;
     color: var(--mcs-danger);
+    font-size: var(--mcs-fs-md);
+    font-weight: 600;
 }
 
 .mcs-msg-privacy-panel .mcs-msg-erase.nui-button-danger:hover:not(:disabled) {
-    border-color: var(--mcs-danger);
     background: color-mix(in srgb, var(--mcs-danger) 10%, transparent);
 }
 
@@ -1701,7 +1819,7 @@ body.dark .mcs-msg-topbar {
     display: grid;
     place-items: center;
     padding: 16px;
-    background: color-mix(in srgb, var(--mcs-text) 78%, transparent);
+    background: var(--mcs-msg-scrim);
 }
 
 .mcs-msg-lightbox img {
@@ -1715,7 +1833,7 @@ body.dark .mcs-msg-topbar {
     position: absolute;
     top: 8px;
     right: 8px;
-    color: var(--mcs-surface);
+    color: var(--d-text-color);
 }
 
 /* ---- placeholder -------------------------------------------------------- */
@@ -1733,10 +1851,10 @@ body.dark .mcs-msg-topbar {
 }
 
 .mcs-msg-placeholder-icon svg {
-    width: 40px;
-    height: 40px;
+    width: 36px;
+    height: 36px;
     fill: currentColor;
-    opacity: 0.45;
+    opacity: 0.35;
 }
 
 .mcs-msg-placeholder-text {
@@ -1753,7 +1871,7 @@ body.dark .mcs-msg-topbar {
     display: grid;
     place-items: center;
     padding: 12px;
-    background: color-mix(in srgb, var(--mcs-text) 38%, transparent);
+    background: color-mix(in srgb, var(--d-bg-color) 55%, transparent);
 }
 
 .mcs-msg-modal-card {
@@ -1762,7 +1880,7 @@ body.dark .mcs-msg-topbar {
     gap: 10px;
     width: min(420px, 100%);
     max-height: min(80vh, 560px);
-    padding: 16px;
+    padding: 12px 12px 16px;
     border: 1px solid var(--mcs-border);
     border-radius: var(--mcs-radius-md);
     background: var(--mcs-surface);
@@ -1778,14 +1896,8 @@ body.dark .mcs-msg-topbar {
 
 .mcs-msg-modal-title {
     margin: 0;
-    font-size: 1.05rem;
+    font-size: 1rem;
     font-weight: 700;
-}
-
-.mcs-msg-modal-help {
-    margin: 0;
-    font-size: var(--mcs-fs-sm);
-    color: var(--mcs-text-muted);
 }
 
 .mcs-msg-modal-search {
@@ -1805,7 +1917,7 @@ body.dark .mcs-msg-topbar {
     align-items: center;
     gap: 10px;
     width: 100%;
-    min-height: 56px;
+    min-height: 52px;
     padding: 6px 8px;
     border: 0;
     border-radius: var(--mcs-radius-sm);
@@ -1862,6 +1974,10 @@ body.dark .mcs-msg-topbar {
         grid-template-columns: minmax(0, 1fr);
     }
 
+    .mcs-msg-listpane {
+        border-right: 0;
+    }
+
     .mcs-msg-app[data-view='list'] .mcs-msg-threadpane {
         display: none;
     }
@@ -1871,7 +1987,7 @@ body.dark .mcs-msg-topbar {
     }
 
     .mcs-msg-scroller {
-        padding: 4px 10px 8px;
+        padding: 6px 12px 10px;
     }
 
     .mcs-msg-row.is-own .mcs-msg-body {
@@ -1896,11 +2012,6 @@ body.dark .mcs-msg-topbar {
         font-size: 1rem;
     }
 
-    .mcs-msg-more {
-        flex-basis: 36px;
-        width: 36px;
-    }
-
     .mcs-msg-avatar {
         width: 32px;
         height: 32px;
@@ -1916,12 +2027,13 @@ body.dark .mcs-msg-topbar {
 @media (prefers-reduced-motion: reduce) {
     .mcs-thread-item,
     .mcs-msg-reply,
-    .mcs-msg-att-image,
-    .mcs-msg-att-load,
+    .mcs-msg-att-image img,
     .mcs-msg-att-file,
+    .mcs-msg-att-load,
     .mcs-msg-send,
     .mcs-msg-thread .mcs-icon-button,
-    .mcs-thread-tabs .mcs-seg-btn {
+    .mcs-thread-tabs .mcs-seg-btn,
+    .mcs-msg-linkpreview {
         transition: none;
     }
 

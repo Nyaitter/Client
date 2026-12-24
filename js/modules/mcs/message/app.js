@@ -6,13 +6,13 @@ import { t } from '../../i18n.js';
 import { ICONS } from '../../../icons.js';
 import { mountThreadList } from './listView.js';
 import { mountThread } from './threadView.js';
-import { escapeHTML, safeStorage } from './util.js';
+import { escapeHTML, escapeAttr, safeStorage } from './util.js';
 
 export function renderListHeader(headerEl) {
     if (!headerEl) return;
     headerEl.innerHTML = `<div class="header-with-action-button mcs-msg-listheader">
         <h2 id="page-title">${escapeHTML(t('nav.dm'))}</h2>
-        <button type="button" class="mcs-btn mcs-btn-primary nui-button mcs-msg-newbtn" data-msg-action="new-dm">${escapeHTML(t('dm.new_short'))}</button>
+        <button type="button" class="mcs-msg-newbtn nui-button" data-msg-action="new-dm" aria-label="${escapeAttr(t('dm.new_short'))}" title="${escapeAttr(t('dm.new_short'))}">${ICONS.edit}</button>
     </div>`;
 }
 
