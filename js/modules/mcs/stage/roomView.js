@@ -497,7 +497,6 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
                 <div class="mcs-segmented" role="radiogroup" aria-label="${t('stageroom.settings_quality')}" data-stage-preset-group>
                     ${['fast', 'auto', 'super'].map((mode) => `<button type="button" class="mcs-seg-btn${s.preset === mode ? ' is-active' : ''}" data-stage-action="set-preset" data-preset="${mode}" aria-pressed="${s.preset === mode}">${presetLabel(mode)}</button>`).join('')}
                 </div>
-                <p class="mcs-stage-hint" data-stage-preset-desc>${t(`callview.quality_desc_${s.preset}`)}</p>
             </section>` : ''}
             <section class="mcs-stage-sheet-section">
                 <h3>${t('stageroom.settings_viewer')}</h3>
@@ -519,7 +518,6 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
                 </div>
             </section>
             ${showDevices ? `<section class="mcs-stage-sheet-section" data-stage-devices>
-                <h3>${t('stageroom.settings_devices')}</h3>
                 <label class="mcs-field"><span>${t('call.device_microphone')}</span><span class="mcs-select-wrap"><select class="mcs-select nui-input" data-stage-device="audio" aria-label="${t('call.device_microphone')}"><option value="">${escapeHTML(t('call.device_default'))}</option></select><span class="mcs-select-arrow" aria-hidden="true">${ICONS.chevron_down}</span></span></label>
                 <label class="mcs-field"><span>${t('call.device_camera')}</span><span class="mcs-select-wrap"><select class="mcs-select nui-input" data-stage-device="video" aria-label="${t('call.device_camera')}"><option value="">${escapeHTML(t('call.device_default'))}</option></select><span class="mcs-select-arrow" aria-hidden="true">${ICONS.chevron_down}</span></span></label>
             </section>` : ''}`;
@@ -532,10 +530,8 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
         if (!canModerate(state)) { body.innerHTML = ''; manageRenderedHtml = ''; return; }
         const queue = state.handQueue || [];
         const speakers = (state.speakers || []).filter((entry) => String(entry.user_id) !== String(state.hostId));
-        const handSupported = Boolean(state.capabilities?.handQueue);
         const html = `
             <section class="mcs-stage-sheet-section">
-                <h3>${t('stageroom.manage_status')}</h3>
                 <div class="mcs-stage-manage-row">
                     <span>${state.status === 'live' ? t('stage.status_live') : state.status === 'ended' ? t('stageroom.ended') : t('stage.tab_scheduled')}</span>
                     ${state.status === 'scheduled' ? `<button type="button" class="mcs-btn mcs-btn-primary" data-stage-action="start-stage">${t('stageroom.manage_start')}</button>` : ''}
@@ -544,7 +540,6 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
             </section>
             <section class="mcs-stage-sheet-section">
                 <h3>${t('stageroom.manage_hands')} <span class="mcs-count">${queue.length}</span></h3>
-                ${handSupported ? '' : `<p class="mcs-stage-hint">${t('stageroom.manage_hands_unsupported')}</p>`}
                 ${queue.length ? `<ul class="mcs-stage-queue">${queue.map((entry) => `<li class="mcs-stage-queue-row" data-queue-user="${escapeHTML(entry.userId)}">
                     <span class="mcs-stage-queue-name">${escapeHTML(entry.name || `#${entry.userId}`)}</span>
                     <span class="mcs-stage-queue-actions">
@@ -563,8 +558,6 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
                 <div class="mcs-stage-invite" data-stage-manage-invite></div>
             </section>
             ${state.status !== 'ended' ? `<section class="mcs-stage-sheet-section mcs-stage-danger-section">
-                <h3>${t('stageroom.manage_end_heading')}</h3>
-                <p class="mcs-stage-hint">${t('stageroom.manage_end_note')}</p>
                 <button type="button" class="mcs-btn mcs-btn-secondary mcs-stage-danger-button" data-stage-action="end-stage">${t('stageroom.manage_end')}</button>
             </section>` : ''}`;
         // Keep the form (invite picker) intact when nothing in the sheet changed.
@@ -599,7 +592,8 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
         if (!entry.guest && entry.user_id != null) {
             rows.push(`<a class="mcs-stage-sheet-row" href="#profile/${escapeHTML(String(entry.user_id))}"><span>${t('stageroom.manage_profile')}</span></a>`);
         }
-        body.innerHTML = `<div class="mcs-stage-person-head">${avatarMarkup(entry, 'mcs-avatar-large')}<div><strong>${escapeHTML(displayName(entry))}</strong><span class="mcs-stage-hint">${escapeHTML(t(roleLabelKey(entry.role === 'host' ? 'host' : entry.role === 'speaker' ? 'speaker' : 'listener')))}${entry.guest ? ` · ${t('stage.role_guest')}` : ` · ${escapeHTML(getUserDisplayId({ id: entry.user_id, nyaitter_id: entry.nyaitter_id, handle_id: entry.handle_id }))}`}</span></div></div>${rows.join('')}`;
+        const meta = `${escapeHTML(t(roleLabelKey(entry.role === 'host' ? 'host' : entry.role === 'speaker' ? 'speaker' : 'listener')))}${entry.guest ? ` · ${t('stage.role_guest')}` : ` · ${escapeHTML(getUserDisplayId({ id: entry.user_id, nyaitter_id: entry.nyaitter_id, handle_id: entry.handle_id }))}`}`;
+        body.innerHTML = `<p class="mcs-stage-person-meta">${meta}</p><div class="mcs-stage-sheet-rows">${rows.join('')}</div>`;
     }
 
     function renderMoreSheet(state) {
@@ -611,8 +605,7 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
         if (perms.react) add('toggle-reactions', t('stageroom.action_react'));
         if (perms.moderate) add('open-manage', t('stageroom.action_manage'));
         if (perms.endStage) add('end-stage', t('stageroom.action_end'));
-        add('open-settings', t('stageroom.action_settings'));
-        body.innerHTML = buttons.join('');
+        body.innerHTML = `<div class="mcs-stage-sheet-rows">${buttons.join('')}</div>`;
     }
 
     function openSheet(name) {

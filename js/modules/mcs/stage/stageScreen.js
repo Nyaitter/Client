@@ -60,7 +60,7 @@ export function stageCardMarkup(stage) {
                         <span class="mcs-stage-card-state" data-status="${escapeHTML(stage.status || 'live')}">${escapeHTML(stage.status === 'live' ? t('stage.status_live') : scheduledText(stage.scheduled_at) || t('stage.tab_scheduled'))}</span>
                         ${stage.joined ? `<span class="mcs-stage-card-tag">${t('group.joined_badge')}</span>` : ''}
                         <span class="mcs-stage-card-tag">${escapeHTML(visibilityLabel(stage))}</span>
-                        ${stage.status === 'live' ? `<span class="mcs-stage-card-tag mcs-stage-num">${escapeHTML(t('callview.count_people', { count: stage.participant_count || 0 }))}</span>` : ''}
+                        ${stage.status === 'live' ? `<span class="mcs-stage-card-tag">${escapeHTML(t('callview.count_people', { count: stage.participant_count || 0 }))}</span>` : ''}
                     </div>
                     <h3 class="mcs-stage-card-title">${escapeHTML(stage.name || '')}</h3>
                     ${stage.description ? `<p class="mcs-stage-card-desc">${escapeHTML(stage.description)}</p>` : ''}
@@ -71,20 +71,17 @@ export function stageCardMarkup(stage) {
             </article>`;
 }
 
-export function stageDetailMarkup({ stage, data = {}, isHost = false, membership = null, participants = [], roleLabel, joinLabel }) {
-    const resolvedRole = roleLabel || (isHost ? t('dm.host_badge') : data.role === 'speaker' ? t('callview.role_speaker') : data.guest ? t('stage.role_guest') : t('callview.role_audience'));
+export function stageDetailMarkup({ stage, data = {}, isHost = false, membership = null, participants = [], joinLabel }) {
     const resolvedJoin = joinLabel || (stage.status === 'scheduled' && data.role === 'audience' ? t('stage.join_wait') : stage.status === 'live' ? t('group.join_button') : t('stage.join_open'));
     return `<main class="mcs-stage-detail">
         <section class="mcs-stage-detail-main">
             <div class="mcs-stage-detail-meta">
                 <span class="mcs-stage-card-state" data-status="${escapeHTML(stage.status || 'live')}">${escapeHTML(stageStatusLabel(stage))}</span>
                 <span class="mcs-stage-card-tag">${escapeHTML(visibilityLabel(stage))}</span>
-                ${stage.allow_guest_join ? `<span class="mcs-stage-card-tag">${t('stage.guest_ok_badge')}</span>` : ''}
-                <span class="mcs-stage-card-tag">${escapeHTML(resolvedRole)}</span>
             </div>
             <h1 class="mcs-stage-detail-title">${escapeHTML(stage.name || '')}</h1>
             ${stage.description ? `<p class="mcs-stage-detail-desc">${escapeHTML(stage.description)}</p>` : ''}
-            ${stage.status === 'scheduled' && stage.scheduled_at ? `<p class="mcs-stage-detail-schedule">${escapeHTML(t('stage.tab_scheduled'))}: <strong class="mcs-stage-num">${escapeHTML(scheduledText(stage.scheduled_at))}</strong></p>` : ''}
+            ${stage.status === 'scheduled' && stage.scheduled_at ? `<p class="mcs-stage-detail-schedule">${escapeHTML(t('stage.tab_scheduled'))}: <strong>${escapeHTML(scheduledText(stage.scheduled_at))}</strong></p>` : ''}
             <a class="mcs-stage-host-link" href="#profile/${escapeHTML(String(stage.owner_id ?? ''))}">
                 ${avatarMarkup(data.host || { id: stage.owner_id })}
                 <span class="mcs-stage-host-copy"><strong>${escapeHTML(data.host?.name || t('dm.host_badge'))}</strong><span>${t('dm.host_badge')}</span></span>
@@ -123,11 +120,10 @@ export function createStageDialog(context, onCreated) {
                 <div class="mcs-stage-form-row">
                     <label class="mcs-field"><span>${t('group.visibility_label')}</span><span class="mcs-select-wrap"><select class="mcs-select nui-input" name="visibility"><option value="public">${t('group.visibility.open')}</option><option value="private">${t('stage.visibility_invited')}</option><option value="group">${t('nav.groups')}</option></select><span class="mcs-select-arrow" aria-hidden="true">${ICONS.chevron_down}</span></span></label>
                     <label class="mcs-field" data-stage-group-field hidden><span>${t('stage.group_field_label')}</span><span class="mcs-select-wrap"><select class="mcs-select nui-input" name="group_id"></select><span class="mcs-select-arrow" aria-hidden="true">${ICONS.chevron_down}</span></span></label>
+                    <label class="mcs-field"><span>${t('stage.scheduled_label')}</span><input class="mcs-input nui-input" name="scheduled_at" type="datetime-local"><span class="mcs-stage-hint">${t('stage.scheduled_help')}</span></label>
                 </div>
                 <p class="mcs-stage-hint" data-stage-group-help hidden>${t('stage.group_field_help')}</p>
-                <label class="mcs-field"><span>${t('stage.scheduled_label')}</span><input class="mcs-input nui-input" name="scheduled_at" type="datetime-local"><span class="mcs-stage-hint">${t('stage.scheduled_help')}</span></label>
                 <label class="mcs-stage-toggle nui-toggle"><span class="nui-toggle-label">${t('stage.guest_toggle_label')}</span><input type="checkbox" class="nui-toggle-input" role="switch" name="allow_guest_join"><span class="nui-toggle-track" aria-hidden="true"><span class="nui-toggle-thumb"></span></span></label>
-                <p class="mcs-stage-hint">${t('stage.guest_toggle_help')}</p>
             </div>
             <footer class="mcs-stage-dialog-foot">
                 <p class="mcs-stage-form-error" data-stage-create-error role="alert"></p>
@@ -263,26 +259,24 @@ export async function openStageManageDialog(stageId, { onUpdated } = {}) {
         const knownSpeakerIds = (stage.speaker_ids || []).map(Number).filter(Number.isInteger);
         body.innerHTML = `
             <section class="mcs-stage-sheet-section">
-                <h3>${t('stageroom.manage_status')}</h3>
                 <div class="mcs-stage-manage-row">
                     <span>${escapeHTML(stageStatusLabel(stage))}</span>
                     ${stage.status === 'scheduled' ? `<button type="button" class="mcs-btn mcs-btn-primary" data-manage-status="live">${t('stageroom.manage_start')}</button>` : ''}
                     ${stage.status !== 'ended' ? `<button type="button" class="mcs-btn mcs-btn-secondary mcs-stage-danger-button" data-manage-status="ended">${t('stageroom.manage_end')}</button>` : ''}
                 </div>
                 <label class="mcs-stage-toggle nui-toggle"><span class="nui-toggle-label">${t('stage.guest_toggle_label')}</span><input type="checkbox" class="nui-toggle-input" role="switch" data-manage-guest ${stage.allow_guest_join ? 'checked' : ''}><span class="nui-toggle-track" aria-hidden="true"><span class="nui-toggle-thumb"></span></span></label>
-                <p class="mcs-stage-hint">${t('stage.guest_toggle_help')}</p>
             </section>
             <section class="mcs-stage-sheet-section">
                 <h3>${t('group.visibility_label')}</h3>
-                <div class="mcs-stage-form-row">
-                    <label class="mcs-field"><span class="mcs-sr-only">${t('group.visibility_label')}</span><span class="mcs-select-wrap"><select class="mcs-select nui-input" data-manage-visibility aria-label="${t('group.visibility_label')}">
+                <div class="mcs-stage-visibility-row">
+                    <label class="mcs-field mcs-stage-visibility-field"><span class="mcs-sr-only">${t('group.visibility_label')}</span><span class="mcs-select-wrap"><select class="mcs-select nui-input" data-manage-visibility aria-label="${t('group.visibility_label')}">
                         <option value="public" ${stage.visibility === 'public' ? 'selected' : ''}>${t('group.visibility.open')}</option>
                         <option value="private" ${stage.visibility === 'private' ? 'selected' : ''}>${t('stage.visibility_invited')}</option>
                         <option value="group" ${stage.visibility === 'group' ? 'selected' : ''}>${t('nav.groups')}</option>
                     </select><span class="mcs-select-arrow" aria-hidden="true">${ICONS.chevron_down}</span></span></label>
-                    <label class="mcs-field" data-manage-group-field ${stage.visibility === 'group' ? '' : 'hidden'}><span>${t('stage.group_field_label')}</span><span class="mcs-select-wrap"><select class="mcs-select nui-input" data-manage-group></select><span class="mcs-select-arrow" aria-hidden="true">${ICONS.chevron_down}</span></span></label>
+                    <label class="mcs-field mcs-stage-visibility-field" data-manage-group-field ${stage.visibility === 'group' ? '' : 'hidden'}><span>${t('stage.group_field_label')}</span><span class="mcs-select-wrap"><select class="mcs-select nui-input" data-manage-group></select><span class="mcs-select-arrow" aria-hidden="true">${ICONS.chevron_down}</span></span></label>
+                    <button type="button" class="mcs-btn mcs-btn-secondary mcs-stage-btn-sm" data-manage-visibility-save>${t('common.save')}</button>
                 </div>
-                <div class="mcs-stage-dialog-actions"><button type="button" class="mcs-btn mcs-btn-secondary mcs-stage-btn-sm" data-manage-visibility-save>${t('common.save')}</button></div>
             </section>
             <section class="mcs-stage-sheet-section">
                 <h3>${t('stageroom.speakers')} <span class="mcs-count">${speakers.length}</span></h3>
@@ -367,6 +361,7 @@ export async function openStageManageDialog(stageId, { onUpdated } = {}) {
             selected: body.querySelector('[data-invite-selected]'),
             signal: inviteController.signal,
             excludeIds: knownSpeakerIds,
+            emptyText: '',
             onChange: (size) => { if (submit) submit.disabled = size === 0; },
         });
         invitePicker = { abort: () => inviteController.abort() };
@@ -428,7 +423,6 @@ async function showStageList(container, context) {
             <form class="mcs-stages-search" data-stage-search role="search">
                 <span class="mcs-stages-search-icon" aria-hidden="true">${ICONS.explore}</span>
                 <input class="nui-input" type="search" name="query" aria-label="${t('stage.search_label')}" placeholder="${t('stage.search_label')}" autocomplete="off">
-                <button class="mcs-btn mcs-btn-secondary mcs-stage-btn-sm" type="submit">${t('settings.account.search_button')}</button>
             </form>
             <div class="mcs-segmented mcs-stages-filter" role="tablist" aria-label="${t('stage.tabs_label')}">
                 <button type="button" class="mcs-seg-btn is-active" data-stage-filter="all" aria-pressed="true">${t('timeline.tab.all')}</button>
@@ -545,10 +539,9 @@ async function showStageDetail(id, container, context) {
         if (context?.signal?.aborted) return;
     }
     const participants = Array.isArray(data.participants) ? data.participants : [];
-    const roleLabel = isHost ? t('dm.host_badge') : data.role === 'speaker' ? t('callview.role_speaker') : data.guest ? t('stage.role_guest') : t('callview.role_audience');
     const joinLabel = stage.status === 'scheduled' && data.role === 'audience' ? t('stage.join_wait') : stage.status === 'live' ? t('group.join_button') : t('stage.join_open');
 
-    container.innerHTML = stageDetailMarkup({ stage, data, isHost, membership, participants, roleLabel, joinLabel });
+    container.innerHTML = stageDetailMarkup({ stage, data, isHost, membership, participants, joinLabel });
 
     const report = (error) => { if (!context?.signal?.aborted) container.querySelector('[data-stage-error]').textContent = error.message || String(error); };
     const joinButton = container.querySelector('[data-stage-join]');

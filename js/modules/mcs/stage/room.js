@@ -564,8 +564,6 @@ export async function mountStageRoom(stageId, container, context) {
                     btn.classList.toggle('is-active', active);
                     btn.setAttribute('aria-pressed', String(active));
                 });
-                const desc = view.root.querySelector('[data-stage-preset-desc]');
-                if (desc) desc.textContent = t(`callview.quality_desc_${settings.preset}`);
                 break;
             }
             case 'set-volume': updateSettings({ volume: Number(data.value) }); break;
