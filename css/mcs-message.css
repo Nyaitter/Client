@@ -2131,6 +2131,22 @@ body.dark .mcs-msg-row.is-own .mcs-msg-text a {
 }
 
 @media (max-width: 544px) {
+    /* 一覧はドックの下まで伸ばし、最後の行はドックの上へ収める。 */
+    body[data-active-screen='dm-screen']:has(.mcs-msg-app[data-view='list']) .app-container,
+    body[data-active-screen='dm-screen']:has(.mcs-msg-app[data-view='list']) #content-area {
+        padding-bottom: 0;
+    }
+
+    body[data-active-screen='dm-screen']:has(.mcs-msg-app[data-view='list']) .mcs-thread-list {
+        padding-bottom: calc(40px + env(safe-area-inset-bottom, 0px) + 16px);
+    }
+
+    html[data-ui-style="modern"] body[data-active-screen='dm-screen']:has(.mcs-msg-app[data-view='list']) .mcs-thread-list {
+        padding-bottom: calc(60.8px + env(safe-area-inset-bottom, 0px) + 16px);
+    }
+}
+
+@media (max-width: 544px) {
     body:has(.mcs-msg-app[data-view='thread']) #page-header > #account-button {
         display: none;
     }

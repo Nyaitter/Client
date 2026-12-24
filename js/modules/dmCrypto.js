@@ -142,6 +142,11 @@ function purgeLegacyCode(userId) {
     } catch (_) {}
 }
 
+// 6桁のコードをメモリに持っているか。導出鍵だけで開いた端末では false。
+export function hasStoredDmKeyCode(userId) {
+    return Boolean(storedCode(userId));
+}
+
 function storeCode(userId, code, version = 0) {
     if (code) {
         memoryCodes.set(Number(userId), { code, version: Number(version || 0) });
@@ -423,6 +428,24 @@ async function dmKeyState(userId) {
             } catch (_) {
                 storeCode(userId, null);
             }
+        }
+        // 入力済みのセッションでは、端末に残した導出鍵で秘密鍵を開き直す。
+        if (material.wrapped_private_key) {
+            try {
+                const derivedWrapKey = await globalThis.NyaitterDmKeyCodeStore
+                    ?.readDerivedKey(userId, version);
+                if (derivedWrapKey) {
+                    const privateKey = await unwrapIdentityKey(
+                        material.wrapped_private_key,
+                        null,
+                        material.salt,
+                        material.kdf_params,
+                        derivedWrapKey,
+                    );
+                    rememberIdentity(userId, privateKey, material.public_key, version);
+                    return 'ready';
+                }
+            } catch (_) {}
         }
         return 'unlock';
     }

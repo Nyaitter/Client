@@ -58,7 +58,7 @@ import { applyDataSaverRealtimePreference, unsubscribeFromChanges } from '../mod
 import { refreshMarkdownContentEditors } from '../modules/editor.js';
 import { renderNyarkDown } from '../modules/nyarkdown.js';
 import { isSafeWebUrl } from '../modules/safeUrl.js';
-import { getDmKeyState } from '../modules/dmCrypto.js';
+import { getDmKeyState, hasStoredDmKeyCode } from '../modules/dmCrypto.js';
 import { renderDmKeyCode } from '../modules/dmKeyCode.js';
 import { router } from '../router.js';
 import {
@@ -1644,7 +1644,10 @@ export async function showSettingsScreen(
         });
     };
     document.getElementById('setting-dm-key-code-change-btn')?.addEventListener('click', async () => {
-        const state = await getDmKeyState(getCurrentUser().id);
+        const userId = getCurrentUser().id;
+        const state = await getDmKeyState(userId);
+        // 導出鍵だけで開いた端末は、先にコードを入力してもらう。
+        const nextState = state === 'ready' && !hasStoredDmKeyCode(userId) ? 'unlock' : state;
         const flows = {
             ready: { mode: 'change', done: 'settings.dm_key_code.changed' },
             setup: { mode: 'setup', done: 'settings.dm_key_code.changed', nextMode: 'change' },
@@ -1652,7 +1655,7 @@ export async function showSettingsScreen(
             unavailable: { mode: 'unlock', done: 'settings.dm_key_code.changed', nextMode: 'change' },
             locked: { mode: 'locked', done: 'settings.dm_key_code.reset_done' },
         };
-        const flow = flows[state];
+        const flow = flows[nextState];
         if (flow) openDmKeyCodeModal(flow.mode, t(flow.done), flow.nextMode ?? null);
     });
     document.getElementById('setting-dm-key-code-reset-btn')?.addEventListener('click', async () => {

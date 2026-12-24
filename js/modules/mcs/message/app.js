@@ -9,11 +9,11 @@ import { mountThread } from './threadView.js';
 import { escapeHTML, escapeAttr, safeStorage } from './util.js';
 import { showMobileDmDock } from '../../dmDock.js';
 
-export function renderListHeader(headerEl) {
+export function renderListHeader(headerEl, { showNew = true } = {}) {
     if (!headerEl) return;
     headerEl.innerHTML = `<div class="header-with-action-button mcs-msg-listheader">
         <h2 id="page-title">${escapeHTML(t('nav.dm'))}</h2>
-        <button type="button" class="mcs-msg-newbtn nui-button" data-msg-action="new-dm" aria-label="${escapeAttr(t('dm.new_short'))}" title="${escapeAttr(t('dm.new_short'))}">${ICONS.edit}</button>
+        ${showNew ? `<button type="button" class="mcs-msg-newbtn nui-button" data-msg-action="new-dm" aria-label="${escapeAttr(t('dm.new_short'))}" title="${escapeAttr(t('dm.new_short'))}">${ICONS.edit}</button>` : ''}
     </div>`;
 }
 

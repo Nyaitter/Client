@@ -98,7 +98,7 @@ export async function showMessageScreen(dmId = null, showScreenFn = null) {
     // 連続で別スレッドへ切り替えたとき、古い呼び出しの結果では描画しない。
     if (epoch !== screenEpoch) return;
     if (keyState === 'setup' || keyState === 'unlock' || keyState === 'locked') {
-        renderPlainListHeader(header);
+        renderPlainListHeader(header, { showNew: false });
         renderDmKeyCode(content, {
             mode: keyState,
             onDone: () => {
