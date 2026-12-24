@@ -22,7 +22,7 @@ function avatarMarkup(entry, extra = '') {
     const id = entry?.user_id ?? entry?.id;
     const name = entry?.name || '';
     const image = id != null && !String(id).startsWith('guest:') && !entry?.guest
-        ? `<img ${rankAvatarAttributes({ ...entry, id })} src="${escapeHTML(getUserIconUrl({ ...entry, id }))}" alt="" loading="lazy">`
+        ? `<img data-user-avatar ${rankAvatarAttributes({ ...entry, id })} src="${escapeHTML(getUserIconUrl({ ...entry, id }))}" alt="" loading="lazy">`
         : initial(name);
     return `<span class="mcs-avatar ${extra}" aria-hidden="true">${image}</span>`;
 }
@@ -422,7 +422,7 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
         const canDelete = canModerate(state) || isSelf;
         return `<div class="mcs-stage-chat-item${isSelf ? ' is-self' : ''}" data-chat-id="${escapeHTML(message.id)}" data-user-id="${escapeHTML(String(message.userId ?? ''))}">
             <span class="mcs-stage-chat-avatar">${message.userId != null && !message.guest && !String(message.userId).startsWith('guest:')
-                ? `<img ${rankAvatarAttributes({ id: message.userId, display_ranks: message.displayRanks })} src="${escapeHTML(getUserIconUrl({ id: message.userId }))}" alt="" loading="lazy">`
+                ? `<img data-user-avatar ${rankAvatarAttributes({ id: message.userId, display_ranks: message.displayRanks })} src="${escapeHTML(getUserIconUrl({ id: message.userId }))}" alt="" loading="lazy">`
                 : initial(message.name)}</span>
             <div class="mcs-stage-chat-copy">
                 <div class="mcs-stage-chat-meta"><strong>${escapeHTML(author)}</strong><span class="mcs-stage-chat-time">${escapeHTML(clockOf(message.at))}</span></div>

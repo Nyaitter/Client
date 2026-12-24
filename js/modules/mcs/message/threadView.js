@@ -46,9 +46,16 @@ import {
     updateMessageRow,
     rowSignature,
     messageRowClass,
-    reactionPickerInner,
     attachmentPreviewItem,
 } from './render.js';
+import {
+    loadMarkdownEditor,
+    getMarkdownEditorValue,
+    setMarkdownEditorValue,
+    attachMarkdownContentEditor,
+    setupMarkdownEditorPreviewButton,
+    autoResizeMarkdownEditor,
+} from '../../markdownEditorShim.js';
 import {
     escapeHTML,
     escapeAttr,
@@ -166,7 +173,16 @@ export function mountThread(host, {
                 <div class="mcs-msg-attach-strip" data-role="attach-strip" hidden></div>
                 <div class="mcs-msg-composer-row">
                     <button type="button" class="mcs-icon-button mcs-msg-attach-btn" data-msg-action="attach" aria-label="${escapeAttr(t('composer.attach'))}" title="${escapeAttr(t('composer.attach'))}">${ICONS.attachment}</button>
-                    <textarea class="mcs-msg-input mcs-msg-textarea" data-role="input" rows="1" maxlength="${MAX_MESSAGE_LENGTH}" spellcheck="true" placeholder="${escapeAttr(t('dm.input_placeholder'))}" aria-label="${escapeAttr(t('dm.input_placeholder'))}"></textarea>
+                    <div class="markdown-textarea-editor mcs-msg-editor is-plain-textarea" data-role="editor">
+                        <textarea class="markdown-content-editor mcs-msg-input mcs-msg-textarea" data-role="input" rows="1" data-markdown-content-editor data-server-input-limit="dm_content_length" maxlength="${MAX_MESSAGE_LENGTH}" spellcheck="true" placeholder="${escapeAttr(t('dm.input_placeholder'))}" aria-label="${escapeAttr(t('dm.input_placeholder'))}"></textarea>
+                        <div class="markdown-editor-paint" aria-hidden="true">
+                            <div class="markdown-editor-placeholder"></div>
+                            <div class="markdown-editor-preview hidden"></div>
+                            <div class="markdown-editor-selection"></div>
+                            <div class="markdown-editor-composition"></div>
+                            <div class="markdown-editor-caret"></div>
+                        </div>
+                    </div>
                     <button type="submit" class="mcs-icon-button mcs-icon-button-bordered mcs-msg-send" data-role="send" aria-label="${escapeAttr(t('dmscreen.send_title'))}" title="${escapeAttr(t('dmscreen.send_title'))}">${ICONS.send}</button>
                 </div>
                 <input type="file" class="mcs-sr-only" data-role="file-input" multiple aria-hidden="true" tabindex="-1">
@@ -198,7 +214,8 @@ export function mountThread(host, {
     const requestBanner = root.querySelector('[data-role="request-banner"]');
     const requestText = root.querySelector('[data-role="request-text"]');
     const composer = root.querySelector('[data-role="composer"]');
-    const input = root.querySelector('[data-role="input"]');
+    const editorWrap = root.querySelector('[data-role="editor"]');
+    let input = root.querySelector('[data-role="input"]');
     const sendBtn = root.querySelector('[data-role="send"]');
     const fileInput = root.querySelector('[data-role="file-input"]');
     const replyStrip = root.querySelector('[data-role="reply-strip"]');
@@ -953,11 +970,7 @@ export function mountThread(host, {
         const own = Number(message.userid) === meId && message.type !== 'system';
         const deleted = Boolean(message.deleted || message.deleted_at);
         const isUser = !message.type || message.type === 'user';
-        const reactions = reactionStore.get(threadDmId, key);
         const items = [];
-        if (isUser) {
-            items.push(`<div class="mcs-msg-menu-emoji">${reactionPickerInner(reactions)}</div>`);
-        }
         if (!deleted && isUser) {
             items.push(`<button type="button" class="mcs-msg-menu-item" role="menuitem" data-msg-action="reply">${ICONS.reply}<span>${escapeHTML(t('dm.reply_button'))}</span></button>`);
         }
@@ -979,14 +992,14 @@ export function mountThread(host, {
         menuScrollTop = scroller.scrollTop;
         const rect = button.getBoundingClientRect();
         const menuRect = menuEl.getBoundingClientRect();
-        const leftRaw = own ? rect.right - menuRect.width : rect.left;
+        const leftRaw = rect.right - menuRect.width;
         const left = Math.min(Math.max(8, leftRaw), Math.max(8, window.innerWidth - menuRect.width - 8));
         let top = rect.bottom + 4;
         if (top + menuRect.height > window.innerHeight - 8) top = Math.max(8, rect.top - menuRect.height - 4);
         menuEl.style.left = `${left}px`;
         menuEl.style.top = `${top}px`;
         menuEl.classList.add('is-open');
-        menuEl.querySelector('.mcs-msg-menu-item, .mcs-msg-emoji-btn')?.focus({ preventScroll: true });
+        menuEl.querySelector('.mcs-msg-menu-item')?.focus({ preventScroll: true });
     }
 
     function closeMenu({ restoreFocus = false } = {}) {
@@ -1044,15 +1057,28 @@ export function mountThread(host, {
     }
 
     // ---- composer ---------------------------------------------------------
+    const inputValue = () => {
+        if (!input) return '';
+        try {
+            return String(getMarkdownEditorValue(input) ?? '');
+        } catch (_) {
+            return input instanceof HTMLTextAreaElement ? input.value : '';
+        }
+    };
+
     function autosize() {
         if (!input) return;
+        if (!(input instanceof HTMLTextAreaElement)) {
+            try { autoResizeMarkdownEditor(input); } catch (_) {}
+            return;
+        }
         input.style.height = 'auto';
         const next = Math.min(Math.max(input.scrollHeight, 24), 168);
         input.style.height = `${next}px`;
     }
 
     function updateSendState() {
-        const hasText = Boolean(input?.value.trim());
+        const hasText = Boolean(inputValue().trim());
         const hasFiles = pendingFiles.length > 0;
         sendBtn.disabled = !(hasText || hasFiles);
         sendBtn.classList.toggle('is-ready', hasText || hasFiles);
@@ -1060,7 +1086,7 @@ export function mountThread(host, {
 
     const saveDraft = () => {
         if (!shouldSaveDrafts(prefs)) return;
-        draftStore.set(threadDmId, input?.value || '');
+        draftStore.set(threadDmId, inputValue());
     };
     let draftTimer = null;
     const scheduleDraftSave = () => {
@@ -1090,7 +1116,7 @@ export function mountThread(host, {
 
     function notifyTyping() {
         if (!shouldEmitTyping(prefs)) return;
-        const hasText = Boolean(input.value.trim());
+        const hasText = Boolean(inputValue().trim());
         if (!hasText) {
             stopTyping();
             return;
@@ -1174,7 +1200,7 @@ export function mountThread(host, {
     }
 
     function resetComposerAfterSend() {
-        if (input) input.value = '';
+        if (input) setMarkdownEditorValue(input, '');
         autosize();
         clearTimeout(draftTimer);
         if (shouldSaveDrafts(prefs)) draftStore.remove(threadDmId);
@@ -1220,7 +1246,7 @@ export function mountThread(host, {
 
     async function sendCurrent() {
         if (isPendingDm(dmMeta, currentUser?.id)) return;
-        const content = String(input?.value || '').trim();
+        const content = inputValue().trim();
         const entries = [...pendingFiles];
         const files = entries.map((entry) => entry.file);
         if (!content && files.length === 0) return;
@@ -1708,7 +1734,7 @@ export function mountThread(host, {
                 return;
             }
             if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-                const focusables = [...menuEl.querySelectorAll('.mcs-msg-emoji-btn, .mcs-msg-menu-item')];
+                const focusables = [...menuEl.querySelectorAll('.mcs-msg-menu-item')];
                 if (focusables.length) {
                     event.preventDefault();
                     const current = focusables.indexOf(document.activeElement);
@@ -1726,9 +1752,57 @@ export function mountThread(host, {
             else if (searchState.open) closeSearch({ restoreFocus: true });
         }
     };
-    input?.addEventListener('input', onInput);
-    input?.addEventListener('keydown', onInputKeydown);
-    input?.addEventListener('paste', onInputPaste);
+    const bindInputEvents = (target) => {
+        if (!target) return;
+        target.addEventListener('input', onInput);
+        target.addEventListener('keydown', onInputKeydown);
+        target.addEventListener('paste', onInputPaste);
+    };
+    bindInputEvents(input);
+
+    // Nyaitter エディタ（Markdown ライブ描画・IME）を初回フォーカス時に遅延マウントする。
+    // モジュール到着前は素の textarea (is-plain-textarea) としてそのまま入力できる。
+    let editorSetupPromise = null;
+    let editorWantsFocus = false;
+    const ensureMarkdownEditor = () => {
+        if (editorSetupPromise) return editorSetupPromise;
+        const wantsFocus = editorWantsFocus;
+        editorSetupPromise = loadMarkdownEditor().then(() => {
+            if (destroyed || !input?.isConnected) return;
+            const hadFocus = wantsFocus && (document.activeElement === input || document.activeElement === document.body);
+            const attached = attachMarkdownContentEditor(input) || input;
+            if (attached !== input) {
+                input = attached;
+                bindInputEvents(input);
+            }
+            editorWrap?.classList.remove('is-plain-textarea');
+            try { setupMarkdownEditorPreviewButton(composer, input); } catch (_) {}
+            updateSendState();
+            if (hadFocus) {
+                input.focus({ preventScroll: true });
+                // 変換が元の pointerdown 処理の途中で起きると、続く既定動作で
+                // フォーカスが body に戻ることがあるため、直後に一度だけ取り戻す。
+                const restoreFocus = () => {
+                    if (destroyed || !input?.isConnected) return;
+                    if (document.activeElement === document.body) input.focus({ preventScroll: true });
+                };
+                window.setTimeout(restoreFocus, 0);
+                window.setTimeout(restoreFocus, 120);
+            }
+        }).catch(() => {
+            editorWrap?.classList.add('is-plain-textarea');
+            editorSetupPromise = null;
+        });
+        return editorSetupPromise;
+    };
+    input?.addEventListener('focus', () => {
+        editorWantsFocus = true;
+        void ensureMarkdownEditor();
+    });
+    input?.addEventListener('pointerdown', () => {
+        editorWantsFocus = true;
+        void ensureMarkdownEditor();
+    });
     composer?.addEventListener('submit', onComposerSubmit);
     fileInput?.addEventListener('change', onFileChange);
     replyStrip?.addEventListener('click', onReplyStripClick);
@@ -1788,7 +1862,7 @@ export function mountThread(host, {
     // ---- boot -------------------------------------------------------------
     const draft = shouldSaveDrafts(prefs) ? draftStore.get(threadDmId) : '';
     if (draft && input) {
-        input.value = draft;
+        setMarkdownEditorValue(input, draft);
         autosize();
     }
     updateSendState();

@@ -32,7 +32,7 @@ export function threadItemInner(vm) {
     const preview = `<span class="mcs-thread-preview" data-role="preview">${escapeHTML(vm.preview || t('dm.new_message_received'))}</span>`;
     const avatarSrc = vm.avatarUrl ? sanitizeMediaUrl(vm.avatarUrl) : '';
     const avatar = avatarSrc
-        ? `<img src="${escapeAttr(avatarSrc)}" alt="" loading="lazy" decoding="async">`
+        ? `<img data-user-avatar src="${escapeAttr(avatarSrc)}" alt="" loading="lazy" decoding="async">`
         : `<span class="mcs-thread-initial" aria-hidden="true">${escapeHTML(vm.avatarInitial || getInitial(vm.title))}</span>`;
     const badge = vm.unread > 0
         ? `<span class="mcs-thread-badge" aria-hidden="true">${vm.unread > 99 ? '99+' : vm.unread}</span>`
@@ -224,7 +224,7 @@ export function messageRowInner(vm, ctx) {
     const avatarSrc = vm.avatarUrl ? sanitizeMediaUrl(vm.avatarUrl) : '';
     const avatar = vm.own ? '' : (vm.showAvatar
         ? `<a class="mcs-msg-avatar" href="${profileHref}" tabindex="-1" aria-hidden="true">${avatarSrc
-            ? `<img src="${escapeAttr(avatarSrc)}" alt="" loading="lazy" decoding="async">`
+            ? `<img data-user-avatar src="${escapeAttr(avatarSrc)}" alt="" loading="lazy" decoding="async">`
             : `<span>${escapeHTML(vm.authorInitial)}</span>`}</a>`
         : '<span class="mcs-msg-avatar is-empty" aria-hidden="true"></span>');
 
@@ -267,7 +267,6 @@ export function messageRowInner(vm, ctx) {
         ${textHTML ? `<div class="mcs-msg-text">${textHTML}</div>` : ''}
         ${linkPreviewHTML(vm.linkPreview)}
         ${attachmentsHTML(vm, ctx)}
-        ${reactionsHTML(vm.reactions)}
     </div>`;
     const moreButton = `<button type="button" class="mcs-icon-button mcs-msg-more" data-msg-action="menu" aria-haspopup="menu" aria-label="${escapeAttr(t('dm.message_menu'))}" title="${escapeAttr(t('dm.message_menu'))}">${ICONS.more}</button>`;
     const ownContent = `${moreButton}

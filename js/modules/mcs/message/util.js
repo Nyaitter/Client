@@ -78,18 +78,23 @@ export function userIconUrl(user) {
     if (user.icon_available === false) return NEKO_PATH;
     const iconData = typeof user.icon_data === 'string' ? user.icon_data.trim() : '';
     if (iconData) {
-        const direct = sanitizeMediaUrl(iconData);
-        if (direct) return direct;
-        const configured = globalThis.NyaitterClientConfig?.userFileUrl?.(iconData);
-        if (configured && sanitizeMediaUrl(configured)) return configured;
-        if (iconData.startsWith('/') && !iconData.startsWith('//')) return iconData;
+        // 保存キー (attachments/<id>/<file>) は userFileUrl で公開URLへ解決する。
+        // 素の相対パスをページ基準で解決すると存在しないサイトURLになりリンク切れになる。
+        if (/^(?:data:image\/|https?:\/\/|\/(?!\/))/i.test(iconData)) {
+            const direct = sanitizeMediaUrl(iconData);
+            if (direct) return direct;
+        } else {
+            const configured = globalThis.NyaitterClientConfig?.userFileUrl?.(iconData);
+            const safeConfigured = configured ? sanitizeMediaUrl(configured) : '';
+            if (safeConfigured) return safeConfigured;
+        }
     }
     const id = Number(user.id ?? user.user_id);
     if (Number.isSafeInteger(id) && id > 0) {
         const configured = globalThis.NyaitterClientConfig?.apiUrl?.(
             `/server/api/users/${encodeURIComponent(String(id))}/icon`,
         );
-        return configured || NEKO_PATH;
+        return (configured && sanitizeMediaUrl(configured)) || NEKO_PATH;
     }
     return NEKO_PATH;
 }

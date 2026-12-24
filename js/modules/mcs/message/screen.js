@@ -351,7 +351,7 @@ export function openCreateDmModal() {
             return;
         }
         results.innerHTML = users.map((user) => `<button type="button" class="mcs-msg-modal-user" role="listitem" data-user-id="${escapeHTML(String(user.id))}">
-            <img ${rankAvatarAttributes(user)} src="${escapeHTML(getUserIconUrl(user))}" alt="" class="mcs-msg-modal-avatar" loading="lazy">
+            <img data-user-avatar ${rankAvatarAttributes(user)} src="${escapeHTML(getUserIconUrl(user))}" alt="" class="mcs-msg-modal-avatar" loading="lazy">
             <span class="mcs-msg-modal-usercopy">
                 <span class="mcs-msg-modal-username">${escapeHTML(user.name || formatNyaitterId(user))}</span>
                 <span class="mcs-msg-modal-userid">${escapeHTML(getUserDisplayId(user))}</span>

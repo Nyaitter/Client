@@ -40,7 +40,7 @@ function avatarMarkup(person, extra = '') {
     const id = person?.id ?? person?.user_id ?? person?.owner_id;
     const name = person?.name || '';
     const image = id != null && !String(id).startsWith('guest:') && !person?.guest
-        ? `<img ${rankAvatarAttributes({ ...person, id })} src="${escapeHTML(getUserIconUrl({ ...person, id }))}" alt="" loading="lazy">`
+        ? `<img data-user-avatar ${rankAvatarAttributes({ ...person, id })} src="${escapeHTML(getUserIconUrl({ ...person, id }))}" alt="" loading="lazy">`
         : escapeHTML(Array.from(name || '?')[0]);
     return `<span class="mcs-avatar ${extra}" aria-hidden="true">${image}</span>`;
 }

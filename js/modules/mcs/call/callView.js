@@ -20,7 +20,7 @@ const avatar = (person, extra = '') => {
     const name = typeof person === 'string' ? person : person?.name;
     const id = person?.id ?? person?.user_id;
     const image = id && !String(id).startsWith('guest:')
-        ? `<img ${rankAvatarAttributes({ ...person, id })} src="${escapeHTML(getUserIconUrl({ ...person, id }))}" alt="" loading="lazy">`
+        ? `<img data-user-avatar ${rankAvatarAttributes({ ...person, id })} src="${escapeHTML(getUserIconUrl({ ...person, id }))}" alt="" loading="lazy">`
         : initial(name);
     return `<span class="mcs-avatar ${extra}" aria-hidden="true">${image}</span>`;
 };

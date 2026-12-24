@@ -92,6 +92,24 @@ body.dark .mcs-msg-listheader {
     border-color: transparent;
 }
 
+/* modern テーマの汎用フォーカス枠は outline-offset が外側に付き、MCS の枠と
+   二重になる。MCS 内の入力欄は 1 本のテーマ色リングに揃える。 */
+html[data-ui-style="modern"] .mcs-msg-app .mcs-msg-input:focus-visible,
+html[data-ui-style="modern"] .mcs-msg-thread .mcs-msg-input:focus-visible {
+    outline: 2px solid var(--mcs-msg-focus);
+    outline-offset: -2px;
+    border-color: transparent;
+    box-shadow: none;
+}
+
+html[data-ui-style="modern"] .mcs-msg-thread .mcs-msg-composer .mcs-msg-editor .markdown-content-editor:focus,
+html[data-ui-style="modern"] .mcs-msg-thread .mcs-msg-composer .mcs-msg-editor .markdown-content-editor:focus-visible,
+.mcs-msg-thread .mcs-msg-composer .mcs-msg-editor .markdown-content-editor:focus,
+.mcs-msg-thread .mcs-msg-composer .mcs-msg-editor .markdown-content-editor:focus-visible {
+    outline: none;
+    box-shadow: none;
+}
+
 .mcs-msg-app button,
 .mcs-thread-pane button {
     touch-action: manipulation;
@@ -651,6 +669,7 @@ body.dark .mcs-msg-listheader {
 
 .mcs-msg-row.is-own .mcs-msg-row-inner {
     justify-content: flex-end;
+    align-items: center;
 }
 
 .mcs-msg-avatar {
@@ -772,6 +791,34 @@ body.dark .mcs-msg-listheader {
     margin: 0 0 6px;
 }
 
+/* メッセージ内の見出しは Nyarkdown の h1 をそのまま出しつつ、吹き出し内で
+   行高と上下余白が詰まりすぎないよう整える。 */
+.mcs-msg-text h1,
+.mcs-msg-text h2,
+.mcs-msg-text h3,
+.mcs-msg-text h4,
+.mcs-msg-text h5,
+.mcs-msg-text h6 {
+    margin: 0 0 4px;
+    line-height: 1.35;
+    letter-spacing: -0.01em;
+    font-weight: 700;
+}
+
+.mcs-msg-text h1 { font-size: 1.45em; }
+.mcs-msg-text h2 { font-size: 1.25em; }
+.mcs-msg-text h3 { font-size: 1.12em; }
+
+.mcs-msg-text ul,
+.mcs-msg-text ol {
+    margin: 4px 0 6px;
+    padding-left: 1.3em;
+}
+
+.mcs-msg-text li {
+    margin: 2px 0;
+}
+
 .mcs-msg-text a {
     color: var(--mcs-msg-link);
     text-decoration: none;
@@ -858,7 +905,8 @@ body.dark .mcs-msg-row.is-own .mcs-msg-text a {
     flex: 0 0 36px;
     width: 36px;
     height: var(--mcs-touch);
-    margin-top: -12px;
+    margin-top: 0;
+    align-self: center;
     color: var(--mcs-text-muted);
     opacity: 0.5;
 }
@@ -881,7 +929,8 @@ body.dark .mcs-msg-row.is-own .mcs-msg-text a {
 
 .mcs-msg-row.is-own .mcs-msg-more {
     order: -1;
-    margin-top: -4px;
+    margin-top: 0;
+    align-self: center;
 }
 
 /* day separator */
@@ -919,6 +968,22 @@ body.dark .mcs-msg-row.is-own .mcs-msg-text a {
 .mcs-msg-system p {
     display: inline;
     margin: 0;
+}
+
+.mcs-msg-system a {
+    color: var(--mcs-msg-link);
+    text-decoration: none;
+    overflow-wrap: anywhere;
+}
+
+.mcs-msg-system a:visited {
+    color: var(--mcs-msg-link);
+}
+
+.mcs-msg-system a:hover,
+.mcs-msg-system a:focus-visible {
+    text-decoration: underline;
+    text-underline-offset: 2px;
 }
 
 /* reply quote */
@@ -1357,6 +1422,18 @@ body.dark .mcs-msg-row.is-own .mcs-msg-text a {
     min-width: 0;
 }
 
+.mcs-msg-editor {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: var(--mcs-touch);
+    max-height: 168px;
+    overflow-y: auto;
+    border: 1px solid transparent;
+    border-radius: 22px;
+    background: color-mix(in srgb, var(--mcs-text) 5%, var(--mcs-surface));
+    transition: border-color var(--mcs-motion), box-shadow var(--mcs-motion);
+}
+
 .mcs-msg-textarea {
     flex: 1 1 auto;
     min-width: 0;
@@ -1368,6 +1445,40 @@ body.dark .mcs-msg-row.is-own .mcs-msg-text a {
     overflow-y: auto;
     box-sizing: border-box;
     display: block;
+}
+
+/* Nyaitter エディタ（converted contenteditable / 到着前の textarea）を
+   吹き出し型のピルに合わせる。 */
+.mcs-msg-thread .mcs-msg-composer .mcs-msg-editor .markdown-content-editor {
+    flex: 1 1 auto;
+    width: 100%;
+    min-width: 0;
+    min-height: var(--mcs-touch);
+    max-height: 166px;
+    padding: 10px 14px;
+    margin: 0;
+    border: 0;
+    border-radius: 22px;
+    background: transparent;
+    color: var(--mcs-text);
+    font: inherit;
+    font-size: 0.95rem;
+    line-height: 1.4;
+    resize: none;
+    overflow-y: auto;
+    box-sizing: border-box;
+    display: block;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    outline: none;
+}
+
+.mcs-msg-editor:focus-within {
+    outline: 2px solid var(--mcs-msg-focus);
+    outline-offset: 1px;
+    border-color: transparent;
+    box-shadow: none;
 }
 
 .mcs-msg-attach-btn {
@@ -1387,7 +1498,8 @@ body.dark .mcs-msg-row.is-own .mcs-msg-text a {
 .mcs-msg-send.is-ready {
     background: var(--mcs-accent);
     border-color: var(--mcs-accent);
-    color: var(--mcs-on-accent);
+    /* 白アイコンは淡いアクセント地で埋もれるため、アクセントを含んだ濃い文字色にする。 */
+    color: color-mix(in srgb, var(--mcs-accent) 14%, #0b1014);
 }
 
 .mcs-msg-send.is-ready:hover:not(:disabled) {
@@ -1588,7 +1700,7 @@ body.dark .mcs-msg-row.is-own .mcs-msg-text a {
 .mcs-msg-menu {
     position: fixed;
     z-index: 1200;
-    width: 280px;
+    width: 196px;
     max-width: calc(100vw - 16px);
     padding: 4px;
     border: 1px solid var(--mcs-border);
@@ -1996,6 +2108,11 @@ body.dark .mcs-msg-row.is-own .mcs-msg-text a {
 
     .mcs-msg-composer {
         padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
+    }
+
+    /* モバイルの下部ドックに一覧最下部が潜らないよう、余白を確保する。 */
+    .mcs-thread-list {
+        padding-bottom: calc(28px + env(safe-area-inset-bottom, 0px));
     }
 }
 
