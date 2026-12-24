@@ -1,17 +1,9 @@
 import { t } from '../../modules/i18n.js';
 import { getCurrentUser } from '../../state.js';
-import { getGroupIconUrl, getUserDisplayId, getUserIconUrl } from '../../utils/helpers.js';
-import { getGroupBadgesHtml } from '../../utils/deferredHelpers.js';
-
-export function selectedPostBadges(user) {
-    const badges = Array.isArray(user?.group_badges)
-        ? user.group_badges.filter((b) => b && b.id != null)
-        : [];
-    const saved = user?.settings?.display_group_badges;
-    if (!Array.isArray(saved)) return badges.slice(0, 5);
-    const byId = new Map(badges.map((b) => [String(b.id), b]));
-    return saved.map((id) => byId.get(String(id))).filter(Boolean);
-}
+import { trackModalOpen, trackModalClose, trackModalForget } from '../../modules/modalHistory.js';
+import { setUserAvatarSource } from '../../utils/userAvatar.js';
+import { getGroupIconUrl, getUserDisplayId } from '../../utils/helpers.js';
+import { badgeSummary, badgeTitle, displayableBadges, legacyGroupRoles, renderBadge, renderUserBadges } from '../../utils/userBadges.js';
 
 function getDragAfterElement(container, y, selector) {
     const draggableElements = [...container.querySelectorAll(`${selector}:not(.dragging)`)];
@@ -113,28 +105,200 @@ export function bindSettingsHandleEditor(root, requestSave) {
     render();
 }
 
-export function bindSettingsProfileEditor(root, requestSave) {
+const detailModalPrefix = 'profile-badge:';
+
+function profileBadgeInventory(user) {
+    return Array.isArray(user?.available_badges) ? displayableBadges(user.available_badges)
+        : legacyGroupRoles(user?.group_badges).filter(b => getGroupIconUrl(b));
+}
+
+function createBadgeDetailDialog(badge) {
+    const dialog = document.createElement('dialog');
+    dialog.className = 'profile-badge-dialog nui-card';
+    dialog.setAttribute('aria-labelledby', 'profile-badge-dialog-title');
+    const hero = document.createElement('header');
+    hero.className = 'profile-badge-dialog-hero';
+    const icon = renderBadge(badge, { link: false });
+    icon.removeAttribute('title');
+    icon.setAttribute('aria-hidden', 'true');
+    const kind = document.createElement('span');
+    kind.className = 'nui-list-meta';
+    kind.textContent = t('badges.' + badge.type);
+    const title = document.createElement('h3');
+    title.id = 'profile-badge-dialog-title';
+    title.textContent = badgeTitle(badge);
+    hero.append(icon, kind, title);
+    if (typeof badge.flavor === 'string' && badge.flavor.trim()) {
+        const flavor = document.createElement('p');
+        flavor.className = 'profile-badge-dialog-flavor';
+        flavor.textContent = badge.flavor;
+        hero.append(flavor);
+    }
+    const summary = document.createElement('section');
+    summary.className = 'profile-badge-dialog-summary';
+    const heading = document.createElement('h4');
+    heading.textContent = t('badges.summary');
+    const summaryText = document.createElement('p');
+    summaryText.textContent = badgeSummary(badge);
+    summary.append(heading, summaryText);
+    const close = document.createElement('button');
+    close.className = 'nui-button-secondary';
+    close.type = 'button';
+    close.autofocus = true;
+    close.textContent = t('common.close');
+    dialog.append(hero, summary, close);
+    return { dialog, close };
+}
+
+function keepBadgeMoveFocus(picker, draw) {
+    const button = document.activeElement;
+    const action = button?.dataset.action;
+    const row = button?.closest('[data-badge-id]');
+    const remember = row && picker.contains(row) && (action === 'move-up' || action === 'move-down');
+    draw();
+    if (!remember) return;
+    const next = [...picker.querySelectorAll('[data-badge-id]')].find(item => item.dataset.badgeId === row.dataset.badgeId);
+    const same = next?.querySelector(`[data-action="${action}"]:enabled`);
+    const other = next?.querySelector('[data-action^="move-"]:enabled');
+    (same || other || next?.querySelector('[data-badge-detail]'))?.focus({ preventScroll: true });
+}
+
+export function bindSettingsProfileEditor(root, requestSave, syncBadges, context) {
     const heroRow = root.querySelector('#settings-profile-badges');
     const picker = root.querySelector('#settings-post-badges');
     if (!heroRow || !picker) return;
-    const user = getCurrentUser();
-    const badges = Array.isArray(user?.group_badges)
-        ? user.group_badges.filter((b) => b && b.id != null)
-        : [];
+    const form = picker.closest('form');
+    let revision = 0;
+    let savedUser = getCurrentUser();
+    const ownerId = savedUser.id;
+    const active = () => picker.isConnected && !context?.signal.aborted && getCurrentUser()?.id === ownerId
+        && !picker.closest('[data-settings-panel]')?.hidden;
+    let detail = null;
 
-    heroRow.innerHTML = getGroupBadgesHtml(user, { maxCount: Infinity, all: true });
-
-    const displayable = badges.filter((b) => getGroupIconUrl(b));
-    if (!displayable.length) return;
-
-    const byId = new Map(displayable.map((b) => [String(b.id), b]));
-    let customized = Array.isArray(user?.settings?.display_group_badges);
-    let zones = {
-        shown: selectedPostBadges(user).filter((b) => byId.has(String(b.id))),
-        hidden: displayable.filter(
-            (b) => !selectedPostBadges(user).some((s) => String(s.id) === String(b.id)),
-        ),
+    const findBadge = id => profileBadgeInventory(savedUser).find(b => String(b.id) === id);
+    const findTrigger = id => [...picker.querySelectorAll('[data-badge-detail]')].find(button => button.dataset.badgeDetail === id);
+    const openDetails = (id, trigger, { reuse = false } = {}) => {
+        if (!active() || detail) return;
+        const badge = findBadge(id);
+        if (!badge) return;
+        const modalId = detailModalPrefix + id;
+        const { dialog, close } = createBadgeDetailDialog(badge);
+        const finish = reason => {
+            if (!detail) return;
+            detail = null;
+            if (reason === 'button') trackModalClose(modalId);
+            else trackModalForget(modalId);
+            dialog.close();
+            dialog.remove();
+            if (reason !== 'navigate' && active()) {
+                const focusBack = trigger?.isConnected ? trigger : findTrigger(id) || picker;
+                focusBack.focus({ preventScroll: true });
+            }
+        };
+        detail = { id, finish };
+        close.addEventListener('click', () => finish('button'));
+        dialog.addEventListener('cancel', event => {
+            event.preventDefault();
+            finish('button');
+        });
+        document.body.append(dialog);
+        dialog.showModal();
+        trackModalOpen(modalId, () => finish('history'), { reuse });
     };
+
+    const restoreDetail = () => {
+        const id = history.state?.nyaitterModal;
+        if (active() && /^#settings\/profile(?:[/?]|$)/.test(location.hash) && typeof id === 'string' && id.startsWith(detailModalPrefix)) {
+            openDetails(id.slice(detailModalPrefix.length), null, { reuse: true });
+        }
+    };
+    window.addEventListener('popstate', restoreDetail, { signal: context?.signal });
+    context?.addCleanup(() => detail?.finish('navigate'));
+
+    const draw = user => keepBadgeMoveFocus(picker, () => {
+        revision++;
+        savedUser = user;
+        picker.replaceChildren();
+        renderBadgeEditor(user, heroRow, picker, () => {
+            revision++;
+            requestSave();
+        }, openDetails);
+        if (detail && !findBadge(detail.id)) detail.finish('button');
+    });
+
+    draw(savedUser);
+    form.addEventListener('settings-badges-save', ({ detail }) => {
+        const { submitted, user, failed } = detail;
+        const list = picker.querySelector('[data-badge-shown-list]');
+        if (!list?.dataset.selection) return;
+        if (!failed) savedUser = user;
+        const key = list.dataset.badgeShownList;
+        // 保存待ちの間に次の変更が行われていたら上書きしない。
+        if (list.dataset.selection === JSON.stringify(submitted[key])) draw(savedUser);
+    });
+
+    // 初ポストやグループ参加の直後も、ログインし直さずに選択できるようにする。
+    return async (requestedId = null) => {
+        if (!active() || picker.querySelector('[data-selection]')) return;
+        const request = ++revision;
+        const hash = location.hash;
+        let refreshed = false;
+        try {
+            const { user } = await globalThis.NyaitterClientInstance.auth.getMe({ signal: context?.signal });
+            if (request !== revision || !active() || location.hash !== hash) return;
+            if (user?.id === ownerId && Array.isArray(user.available_badges)) {
+                syncBadges(user);
+                draw(user);
+                refreshed = true;
+            }
+        } catch (error) {
+            if (!active() || request !== revision || location.hash !== hash) return;
+            console.warn('バッジを更新できませんでした', error);
+        }
+        if (requestedId) {
+            if (refreshed && findBadge(requestedId)) {
+                openDetails(requestedId);
+            } else {
+                const note = document.createElement('p');
+                note.className = 'settings-help-text nui-help-text';
+                note.setAttribute('role', 'status');
+                note.textContent = t(refreshed ? 'badges.details_unavailable' : 'badges.details_load_failed');
+                picker.prepend(note);
+            }
+        } else {
+            restoreDetail();
+        }
+    };
+}
+
+function renderBadgeEditor(user, heroRow, picker, requestSave, openDetails) {
+    const unified = Array.isArray(user.available_badges);
+    const key = unified ? 'display_badges' : 'display_group_badges';
+    const available = profileBadgeInventory(user);
+    const byId = new Map(available.map(b => [String(b.id), b]));
+    const defaults = unified ? user.default_badges : available.slice(0, 5).map(b => b.id);
+    const selected = user.settings?.[key];
+    const split = ids => {
+        const shown = ids.map(id => byId.get(String(id))).filter(Boolean);
+        const picked = new Set(shown);
+        return { shown, hidden: available.filter(b => !picked.has(b)) };
+    };
+    let customized = Array.isArray(selected) || (unified && Array.isArray(user.settings?.display_group_badges));
+    let zones = split(unified ? user.badges.map(b => b.id) : selected ?? defaults);
+    const renderHero = () => {
+        const row = renderUserBadges(unified ? { badges: zones.shown } : user, { profile: true, tips: false });
+        heroRow.replaceChildren(...(row ? [row] : []));
+    };
+    if (!available.length) {
+        renderHero();
+        if (unified) {
+            const empty = document.createElement('p');
+            empty.className = 'settings-help-text nui-help-text';
+            empty.textContent = t('badges.empty');
+            picker.append(empty);
+        }
+        return;
+    }
 
     const createItemElement = (badge, zone) => {
         const item = document.createElement('div');
@@ -149,14 +313,24 @@ export function bindSettingsProfileEditor(root, requestSave) {
         handle.className = 'side-menu-handle';
         handle.title = t('settings.menu.drag');
         handle.textContent = '⠿';
-        const img = document.createElement('img');
-        img.className = 'user-group-badge';
-        img.src = getGroupIconUrl(badge);
-        img.alt = '';
-        const name = document.createElement('span');
-        name.className = 'side-menu-name nui-list-title';
-        name.textContent = badge.name || '';
-        main.append(handle, img, name);
+        const label = document.createElement('span');
+        label.className = 'side-menu-name nui-list-title';
+        label.textContent = badgeTitle(badge);
+        const type = document.createElement('small');
+        type.textContent = t('badges.' + badge.type);
+        label.append(type);
+        const info = document.createElement('button');
+        info.type = 'button';
+        info.className = 'profile-badge-detail-button';
+        info.dataset.badgeDetail = String(badge.id);
+        info.setAttribute('aria-haspopup', 'dialog');
+        info.setAttribute('aria-label', t('badges.details_for', { name: badgeTitle(badge) }));
+        const icon = renderBadge(badge, { link: false });
+        icon.removeAttribute('title');
+        icon.setAttribute('aria-hidden', 'true');
+        info.append(icon, label);
+        info.addEventListener('click', () => openDetails(info.dataset.badgeDetail, info));
+        main.append(handle, info);
 
         const actions = document.createElement('div');
         actions.className = 'side-menu-actions nui-actions';
@@ -165,26 +339,32 @@ export function bindSettingsProfileEditor(root, requestSave) {
         up.className = 'side-menu-action-btn nui-button-secondary';
         up.dataset.action = 'move-up';
         up.title = t('settings.menu.up');
+        up.setAttribute('aria-label', up.title + ': ' + badgeTitle(badge));
         up.textContent = '↑';
         const down = document.createElement('button');
         down.type = 'button';
         down.className = 'side-menu-action-btn nui-button-secondary';
         down.dataset.action = 'move-down';
         down.title = t('settings.menu.down');
+        down.setAttribute('aria-label', down.title + ': ' + badgeTitle(badge));
         down.textContent = '↓';
         const zoneBtn = document.createElement('button');
         zoneBtn.type = 'button';
         zoneBtn.className = 'side-menu-action-btn nui-button-secondary';
         if (zone === 'shown') {
             zoneBtn.dataset.action = 'to-hidden';
-            zoneBtn.title = t('settings.profile.post_badge_hide_title');
             zoneBtn.textContent = t('settings.profile.post_badge_hide');
         } else {
             zoneBtn.dataset.action = 'to-shown';
-            zoneBtn.title = t('settings.profile.post_badge_show_title');
             zoneBtn.textContent = t('settings.profile.post_badge_show');
         }
-        actions.append(up, down, zoneBtn);
+        zoneBtn.setAttribute('aria-label', zoneBtn.textContent + ': ' + badgeTitle(badge));
+        const items = zones[zone];
+        const index = items.indexOf(badge);
+        up.disabled = index === 0;
+        down.disabled = index === items.length - 1;
+        if (!up.disabled || !down.disabled) actions.append(up, down);
+        actions.append(zoneBtn);
 
         item.append(main, actions);
         return item;
@@ -202,7 +382,7 @@ export function bindSettingsProfileEditor(root, requestSave) {
         list.dataset.nui = 'list';
         list.dataset.zone = zone;
         list.dataset.emptyText = t(emptyKey);
-        if (zone === 'shown') list.dataset.badgeShownList = '';
+        if (zone === 'shown') list.dataset.badgeShownList = key;
         zoneEl.append(title, list);
         return { zoneEl, list };
     };
@@ -231,7 +411,7 @@ export function bindSettingsProfileEditor(root, requestSave) {
     previewIconLink.className = 'user-icon-link';
     const previewIcon = document.createElement('img');
     previewIcon.className = 'user-icon nui-avatar';
-    previewIcon.src = getUserIconUrl(user);
+    setUserAvatarSource(previewIcon, user);
     previewIcon.alt = '';
     previewIconLink.appendChild(previewIcon);
     const previewMain = document.createElement('div');
@@ -244,7 +424,6 @@ export function bindSettingsProfileEditor(root, requestSave) {
     previewName.className = 'post-author-name';
     previewName.textContent = user?.name || '';
     previewAuthor.appendChild(previewName);
-    const previewBadges = document.createElement('span');
     const previewBlock = document.createElement('div');
     previewBlock.className = 'post-author-block';
     const previewExtra = document.createElement('span');
@@ -252,7 +431,7 @@ export function bindSettingsProfileEditor(root, requestSave) {
     const previewId = document.createElement('span');
     previewId.className = 'post-author-id nui-list-meta';
     previewId.textContent = user ? getUserDisplayId(user) : '';
-    previewExtra.append(previewBadges, previewId);
+    previewExtra.append(previewId);
     previewBlock.append(previewAuthor, previewExtra);
     previewHeader.appendChild(previewBlock);
     const previewBody = document.createElement('div');
@@ -267,25 +446,24 @@ export function bindSettingsProfileEditor(root, requestSave) {
     picker.append(preview, customizer, resetRow);
 
     const renderPreview = () => {
-        previewBadges.innerHTML = getGroupBadgesHtml(
-            { post_group_badges: zones.shown },
-            { maxCount: Infinity },
-        );
+        renderHero();
+        const badges = renderUserBadges(unified ? { badges: zones.shown } : { ...user, post_group_badges: zones.shown }, { tips: false });
+        previewExtra.replaceChildren(...(badges ? [badges] : []), previewId);
     };
 
-    const render = () => {
+    const render = () => keepBadgeMoveFocus(picker, () => {
         for (const [zone, list] of [['shown', shownZone.list], ['hidden', hiddenZone.list]]) {
             list.innerHTML = '';
             zones[zone].forEach((badge) => list.appendChild(createItemElement(badge, zone)));
         }
-        shownZone.list.dataset.badgeMode = customized ? 'custom' : 'default';
         resetRow.hidden = !customized;
         renderPreview();
-    };
+    });
 
     resetBtn.addEventListener('click', () => {
         customized = false;
-        zones = { shown: displayable.slice(0, 5), hidden: displayable.slice(5) };
+        zones = split(defaults);
+        shownZone.list.dataset.selection = 'null';
         render();
         requestSave?.();
     });
@@ -300,6 +478,7 @@ export function bindSettingsProfileEditor(root, requestSave) {
     const commit = (next) => {
         customized = true;
         zones = next;
+        shownZone.list.dataset.selection = JSON.stringify(zones.shown.map(b => b.id));
         render();
         requestSave?.();
     };

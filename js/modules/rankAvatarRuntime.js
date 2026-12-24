@@ -35,6 +35,7 @@ let intersections;
 let resize;
 let frame = 0;
 let viewerId = null;
+let presenceClient;
 let preference;
 
 // アイコンの重ね表示は、表示するアイコンが出てきた時点で読み込む。
@@ -65,10 +66,20 @@ function ranksFromImage(image) {
     }));
 }
 
-function removeRecord(image, record) {
+function unsubscribePresence(record) {
     record.unsubscribe?.();
     record.unsubscribe = null;
     record.presenceFor = null;
+}
+
+function applyPresence(record, presence) {
+    if (record.presence === presence) return;
+    record.presence = presence;
+    record.handle?.setPresence(presence);
+}
+
+function removeRecord(image, record) {
+    unsubscribePresence(record);
     record.handle?.destroy();
     intersections?.unobserve(image);
     records.delete(image);
@@ -99,9 +110,8 @@ function syncImage(image, record) {
     // ボタンとして使うアイコンには付けない。
     const eligible = id !== null && !image.closest('.profile-morph-anchor') && !image.closest('button');
     if (!eligible) {
-        record.unsubscribe?.();
-        record.unsubscribe = null;
-        record.presenceFor = null;
+        unsubscribePresence(record);
+        record.presence = null;
         record.handle?.destroy();
         record.handle = null;
         record.signature = null;
@@ -114,17 +124,16 @@ function syncImage(image, record) {
         return;
     }
     if (record.presenceFor !== id) {
-        record.unsubscribe?.();
+        unsubscribePresence(record);
         record.presenceFor = id;
-        record.unsubscribe = subscribePresence(id, presence => record.handle?.setPresence(presence));
+        record.unsubscribe = subscribePresence(id, presence => applyPresence(record, presence));
     }
     const ranks = ranksEnabled ? ranksFromImage(image) : {};
-    // プロフィール画面のヒーローアイコンは常時拡張にする。モーフ中は要素が
-    // ヘッダーの外へ移動するため、置き場所ではなくヒーロー用の印で判定する。
+    // プロフィール画面のヒーローアイコンは常時拡張にする。
     const alwaysExpanded = image.classList.contains('profile-hero-avatar');
     const signature = JSON.stringify([id, ranks, ranksEnabled, alwaysExpanded]);
     if (!record.handle || record.signature !== signature) {
-        const container = image.closest('.dm-message-container, .call-person, .call-message');
+        const container = image.closest('.dm-message-container, .call-person, .call-message, .mcs-person, .mcs-message');
         const candidate = image.closest('a[href], button');
         const focusTarget = candidate && !candidate.closest('[aria-hidden="true"]')
             ? candidate : container?.querySelector('.dm-user-name[href]') || container;
@@ -144,6 +153,7 @@ function syncImage(image, record) {
         }
         if (record.handle) record.handle.update(options);
         else record.handle = rankAvatarModule.attachRankAvatar(image, options);
+        record.presence = options.presence;
         record.signature = signature;
     } else record.handle.refresh();
 }
@@ -189,7 +199,7 @@ function discover(root) {
                 writeRankAttributes(image, publicRanks(cached));
             }
         }
-        const record = { handle: null, signature: null, visible: !intersections, userId: id, unsubscribe: null, presenceFor: null };
+        const record = { handle: null, signature: null, visible: !intersections, userId: id, unsubscribe: null, presenceFor: null, presence: null };
         records.set(image, record);
         if (!users.has(record.userId)) users.set(record.userId, new Set());
         users.get(record.userId).add(image);
@@ -219,6 +229,7 @@ function start() {
                     dirtyImages.add(entry.target);
                 } else {
                     visibleImages.delete(entry.target);
+                    unsubscribePresence(record);
                     // 配置から消えたものは畳むため同期する。画面外へ出ただけのものは省く。
                     const rect = entry.boundingClientRect;
                     if (record.handle && rect.width === 0 && rect.height === 0) dirtyImages.add(entry.target);
@@ -289,10 +300,19 @@ function start() {
 export function syncRankAvatarSession({ resetPreference = false } = {}) {
     start();
     const nextId = rankUserId(getCurrentUser()?.id);
-    const viewerChanged = nextId !== viewerId || resetPreference;
+    const nextClient = globalThis.NyaitterClientInstance;
+    const accountChanged = nextId !== viewerId || nextClient !== presenceClient;
+    const viewerChanged = accountChanged || resetPreference;
     if (viewerChanged) {
         viewerId = nextId;
+        presenceClient = nextClient;
         preference = undefined;
+        if (accountChanged) {
+            // 画面外では購読していないので、前のアカウントの状態をここで消す。
+            for (const record of records.values()) {
+                if (!record.visible) applyPresence(record, null);
+            }
+        }
     }
     if (!started) return;
     layoutDirty = true;

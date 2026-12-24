@@ -882,12 +882,6 @@ export function setMarkdownEditorAttachDropHandler(editor, handler) {
 let attachDropIndicator = null;
 
 // 画面の表示倍率。座標の換算に使う。
-export function getPageZoom() {
-    const root = document.documentElement;
-    const width = root?.offsetWidth || 0;
-    return width > 0 ? root.getBoundingClientRect().width / width : 1;
-}
-
 function hideAttachDropIndicator() {
     if (attachDropIndicator) attachDropIndicator.style.display = 'none';
 }
@@ -942,10 +936,9 @@ function showAttachDropIndicator(range) {
         attachDropIndicator.className = 'markdown-attach-drop-indicator';
         document.body.appendChild(attachDropIndicator);
     }
-    const zoom = getPageZoom();
-    attachDropIndicator.style.left = `${(rect.left - 1) / zoom}px`;
-    attachDropIndicator.style.top = `${rect.top / zoom}px`;
-    attachDropIndicator.style.height = `${Math.max(rect.height, 16) / zoom}px`;
+    attachDropIndicator.style.left = `${rect.left - 1}px`;
+    attachDropIndicator.style.top = `${rect.top}px`;
+    attachDropIndicator.style.height = `${Math.max(rect.height, 16)}px`;
     attachDropIndicator.style.display = 'block';
 }
 
@@ -997,16 +990,15 @@ function setupTextareaAttachDrop(editor) {
     const ensureMirror = () => {
         if (mirrorState.mirror) return mirrorState.mirror;
         const rect = editor.getBoundingClientRect();
-        const zoom = getPageZoom();
         const style = window.getComputedStyle(editor);
         const mirror = document.createElement('div');
         mirrorState.mirror = mirror;
         mirror.className = 'markdown-attach-drop-mirror';
         Object.assign(mirror.style, {
-            left: `${rect.left / zoom}px`,
-            top: `${rect.top / zoom}px`,
-            width: `${rect.width / zoom}px`,
-            height: `${rect.height / zoom}px`,
+            left: `${rect.left}px`,
+            top: `${rect.top}px`,
+            width: `${rect.width}px`,
+            height: `${rect.height}px`,
             fontFamily: style.fontFamily,
             fontSize: style.fontSize,
             fontWeight: style.fontWeight,
@@ -2294,7 +2286,7 @@ export function autoResizeMarkdownEditor(editor) {
         editor.style.height = 'auto';
         if (host) {
             host.style.height = 'auto';
-            host.style.minHeight = window.getComputedStyle(editor).minHeight || '60px';
+            host.style.minHeight = window.getComputedStyle(editor).minHeight || '48px';
         }
         return;
     }
@@ -2436,7 +2428,6 @@ let editPreviewResizeHooked = false;
 function syncEditPreviewBackdropGeometry(editor, backdrop) {
     const parent = backdrop.parentElement;
     if (!parent) return;
-    const zoom = getPageZoom();
     const style = window.getComputedStyle(editor);
     backdrop.style.fontFamily = style.fontFamily;
     backdrop.style.fontSize = style.fontSize;
@@ -2446,10 +2437,10 @@ function syncEditPreviewBackdropGeometry(editor, backdrop) {
     backdrop.style.padding = style.padding;
     const editorRect = editor.getBoundingClientRect();
     const parentRect = parent.getBoundingClientRect();
-    backdrop.style.left = `${(editorRect.left - parentRect.left) / zoom}px`;
-    backdrop.style.top = `${(editorRect.top - parentRect.top) / zoom}px`;
-    const editorWidth = editorRect.width / zoom;
-    const editorHeight = editorRect.height / zoom;
+    backdrop.style.left = `${editorRect.left - parentRect.left}px`;
+    backdrop.style.top = `${editorRect.top - parentRect.top}px`;
+    const editorWidth = editorRect.width;
+    const editorHeight = editorRect.height;
     // 表示領域は、ソースとプレビューの大きい方に合わせる。
     backdrop.style.width = `${editorWidth}px`;
     backdrop.style.height = 'auto';
@@ -2460,8 +2451,8 @@ function syncEditPreviewBackdropGeometry(editor, backdrop) {
         backdrop.querySelectorAll('*').forEach((el) => {
             const rect = el.getBoundingClientRect();
             if (rect.width || rect.height) {
-                width = Math.max(width, (rect.right - baseRect.left) / zoom);
-                height = Math.max(height, (rect.bottom - baseRect.top) / zoom);
+                width = Math.max(width, rect.right - baseRect.left);
+                height = Math.max(height, rect.bottom - baseRect.top);
             }
         });
         return { width, height };
@@ -4194,20 +4185,16 @@ function positionMarkdownSyntaxPanel() {
     if (!markdownSyntaxPanel || !markdownSyntaxPanelAnchor) return;
     const targetRect = getMarkdownSyntaxPanelTargetRect();
     if (!targetRect) return;
-    const zoom = getPageZoom();
     const panelWidth = Math.min(320, window.innerWidth - 16);
     markdownSyntaxPanel.style.width = `${panelWidth}px`;
-    // パネルの寸法はレイアウト上の値で返るため、画面上の実寸へ直してから
-    // ポインタの座標（画面上の値）と突き合わせる。
-    const panelDisplayWidth = panelWidth * zoom;
-    const panelDisplayHeight = markdownSyntaxPanel.offsetHeight * zoom;
-    const left = Math.max(8, Math.min(targetRect.left, window.innerWidth - panelDisplayWidth - 8));
+    const panelHeight = markdownSyntaxPanel.offsetHeight;
+    const left = Math.max(8, Math.min(targetRect.left, window.innerWidth - panelWidth - 8));
     let top = targetRect.bottom + 8;
-    if (top + panelDisplayHeight > window.innerHeight - 8) {
-        top = Math.max(8, targetRect.top - panelDisplayHeight - 8);
+    if (top + panelHeight > window.innerHeight - 8) {
+        top = Math.max(8, targetRect.top - panelHeight - 8);
     }
-    markdownSyntaxPanel.style.left = `${left / zoom}px`;
-    markdownSyntaxPanel.style.top = `${top / zoom}px`;
+    markdownSyntaxPanel.style.left = `${left}px`;
+    markdownSyntaxPanel.style.top = `${top}px`;
 }
 
 function hideMarkdownSyntaxPanel() {
@@ -4568,31 +4555,29 @@ function ensureTableDragFeedback(g) {
 function updateTableEdgeDrag(g, event) {
     const { line, shade, chip } = ensureTableDragFeedback(g);
     const rect = g.tableRect;
-    // rect とポインタの座標は表示px、style へ書く座標はレイアウトpxなので zoom で割る。
-    const zoom = getPageZoom();
     if (g.engaged === 'rows') {
         const delta = Math.max(-g.bodyRowCount, Math.round((event.clientY - g.startY) / g.unit));
         g.delta = delta;
         const edge = rect.bottom + delta * g.unit;
-        line.style.cssText = `display:block;left:${rect.left / zoom}px;top:${(edge - 1) / zoom}px;width:${rect.width / zoom}px;height:${2 / zoom}px;`;
+        line.style.cssText = `display:block;left:${rect.left}px;top:${edge - 1}px;width:${rect.width}px;height:2px;`;
         const from = Math.min(rect.bottom, edge);
         const to = Math.max(rect.bottom, edge);
         shade.style.cssText = to - from > 1
-            ? `display:block;left:${rect.left / zoom}px;top:${from / zoom}px;width:${rect.width / zoom}px;height:${(to - from) / zoom}px;`
+            ? `display:block;left:${rect.left}px;top:${from}px;width:${rect.width}px;height:${to - from}px;`
             : 'display:none;';
-        chip.style.cssText = `display:block;left:${Math.min(event.clientX + 14, window.innerWidth - 64) / zoom}px;top:${(edge + 8) / zoom}px;`;
+        chip.style.cssText = `display:block;left:${Math.min(event.clientX + 14, window.innerWidth - 64)}px;top:${edge + 8}px;`;
         chip.textContent = `${delta > 0 ? '+' : ''}${delta} 行`;
     } else {
         const delta = Math.max(1 - g.colCount, Math.round((event.clientX - g.startX) / g.unit));
         g.delta = delta;
         const edge = rect.right + delta * g.unit;
-        line.style.cssText = `display:block;left:${(edge - 1) / zoom}px;top:${rect.top / zoom}px;width:${2 / zoom}px;height:${rect.height / zoom}px;`;
+        line.style.cssText = `display:block;left:${edge - 1}px;top:${rect.top}px;width:2px;height:${rect.height}px;`;
         const from = Math.min(rect.right, edge);
         const to = Math.max(rect.right, edge);
         shade.style.cssText = to - from > 1
-            ? `display:block;left:${from / zoom}px;top:${rect.top / zoom}px;width:${(to - from) / zoom}px;height:${rect.height / zoom}px;`
+            ? `display:block;left:${from}px;top:${rect.top}px;width:${to - from}px;height:${rect.height}px;`
             : 'display:none;';
-        chip.style.cssText = `display:block;left:${(edge + 8) / zoom}px;top:${Math.min(event.clientY + 14, window.innerHeight - 40) / zoom}px;`;
+        chip.style.cssText = `display:block;left:${edge + 8}px;top:${Math.min(event.clientY + 14, window.innerHeight - 40)}px;`;
         chip.textContent = `${delta > 0 ? '+' : ''}${delta} 列`;
     }
 }
@@ -4686,8 +4671,7 @@ function updateTableColumnDrag(g, event) {
         : boundary >= rects.length
             ? rects[rects.length - 1].right
             : rects[boundary].left;
-    const zoom = getPageZoom();
-    g.insertLine.style.cssText = `display:block;left:${(lineX - 1) / zoom}px;top:${g.tableRect.top / zoom}px;width:${3 / zoom}px;height:${g.tableRect.height / zoom}px;`;
+    g.insertLine.style.cssText = `display:block;left:${lineX - 1}px;top:${g.tableRect.top}px;width:3px;height:${g.tableRect.height}px;`;
 }
 
 function commitTableColumnDrag(g) {

@@ -58,12 +58,12 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
 .dm-form-content .markdown-textarea-editor,
 .markdown-textarea-editor.dm-content-editor {
     flex-grow: 1;
-    min-height: 38px;
+    min-height: 30.4px;
 }
 
 .dm-form-content .markdown-content-editor {
     flex-grow: 1;
-    min-height: 38px;
+    min-height: 30.4px;
     background-color: var(--bg-color);
     color: var(--text-color);
     padding: 0.5rem;
@@ -73,9 +73,9 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
 
 #edit-dm-textarea.markdown-content-editor {
     flex-grow: 1;
-    min-height: 38px;
-    border: 1px solid var(--border-color);
-    border-radius: 8px;
+    min-height: 30.4px;
+    border: 0.8px solid var(--border-color);
+    border-radius: 6.4px;
     background-color: var(--bg-color);
     color: var(--text-color);
     padding: 0.5rem;
@@ -98,9 +98,9 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
 }
 
 .dm-file-preview .file-preview-remove {
-    width: 18px;
-    height: 18px;
-    line-height: 18px;
+    width: 14.4px;
+    height: 14.4px;
+    line-height: 14.4px;
     font-size: 0.7rem;
 }
 
@@ -157,7 +157,7 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
 .dm-system-message blockquote {
     margin: 0.65rem 0;
     padding-left: 0.75rem;
-    border-left: 3px solid var(--border-color);
+    border-left: 2.4px solid var(--border-color);
     color: var(--secondary-text-color);
 }
 
@@ -177,7 +177,7 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
     overflow-x: auto;
     margin: 0.65rem 0;
     padding: 0.6rem 0.75rem;
-    border-radius: 8px;
+    border-radius: 6.4px;
     background: var(--bg-color);
     white-space: pre;
 }
@@ -193,12 +193,12 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
 .dm-message :not(pre) > code,
 .dm-system-message :not(pre) > code {
     padding: 0.08em 0.3em;
-    border-radius: 4px;
+    border-radius: 3.2px;
     background: var(--bg-color);
 }
 
 .dm-message[data-clamp-content] .dm-message-content {
-    max-height: 320px;
+    max-height: 256px;
     overflow: hidden;
 }
 
@@ -268,12 +268,12 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
 .dm-manage-btn:not(.report-btn) {
     box-sizing: border-box;
     display: inline-grid;
-    width: 32px;
-    height: 32px;
-    min-width: 32px;
+    width: 25.6px;
+    height: 25.6px;
+    min-width: 25.6px;
     padding: 0;
     place-items: center;
-    border: 1px solid transparent;
+    border: 0.8px solid transparent;
     border-radius: 50%;
     background: none;
     color: var(--secondary-text-color);
@@ -301,19 +301,19 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
 .dm-message-menu-btn:focus-visible,
 .dm-manage-btn:not(.report-btn):focus-visible,
 .post-menu button:focus-visible {
-    outline: 2px solid var(--primary-color);
-    outline-offset: 2px;
+    outline: 1.6px solid var(--primary-color);
+    outline-offset: 1.6px;
 }
 
 #profile-header .dm-button {
     box-sizing: border-box;
-    width: 38px;
-    height: 38px;
-    min-width: 38px;
-    flex: 0 0 38px;
+    width: 30.4px;
+    height: 30.4px;
+    min-width: 30.4px;
+    flex: 0 0 30.4px;
     padding: 0;
     border-radius: 50%;
-    border: 1px solid var(--text-color);
+    border: 0.8px solid var(--text-color);
     /* 枠線の色を黒に変更 */
     background: none;
     cursor: pointer;
@@ -328,8 +328,8 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
 }
 
 #profile-header .dm-button svg {
-    width: 20px;
-    height: 20px;
+    width: 16px;
+    height: 16px;
     stroke: var(--text-color);
     fill: none;
 }
@@ -352,15 +352,29 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
 
 .dm-list-item {
     content-visibility: auto;
-    contain-intrinsic-size: auto 63px;
-    padding: 0.85rem 1rem;
-    border-bottom: 1px solid var(--border-color);
-    cursor: pointer;
+    contain-intrinsic-size: auto 50.4px;
+    padding: 0 1rem 0 0;
+    border-bottom: 0.8px solid var(--border-color);
     display: flex;
     align-items: center;
-    gap: 0.75rem;
     background-color: var(--main-bg-color);
     transition: background-color 0.15s ease;
+}
+
+.dm-list-item-link {
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.85rem 0.75rem 0.85rem 1rem;
+    color: inherit;
+    text-decoration: none;
+}
+
+.dm-list-item-link:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: -2px;
 }
 
 .dm-list-item:hover,
@@ -374,27 +388,27 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
 
 .dm-list-item-avatar-wrap {
     flex-shrink: 0;
-    width: 42px;
-    height: 42px;
+    width: 33.6px;
+    height: 33.6px;
     position: relative;
 }
 
 .dm-avatar-unread-badge {
     position: absolute;
-    top: -4px;
-    right: -4px;
-    min-width: 18px;
-    height: 18px;
-    padding: 0 4px;
+    top: -3.2px;
+    right: -3.2px;
+    min-width: 14.4px;
+    height: 14.4px;
+    padding: 0 3.2px;
     border-radius: 9999px;
     background: var(--primary-color);
     color: #ffffff;
     font-size: 0.7rem;
     font-weight: 700;
-    line-height: 18px;
+    line-height: 14.4px;
     text-align: center;
-    border: 2px solid var(--main-bg-color);
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+    border: 1.6px solid var(--main-bg-color);
+    box-shadow: 0 0.8px 3.2px rgba(0, 0, 0, 0.25);
     z-index: 2;
     pointer-events: none;
     box-sizing: border-box;
@@ -404,8 +418,8 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
 }
 
 .dm-list-item-avatar {
-    width: 42px;
-    height: 42px;
+    width: 33.6px;
+    height: 33.6px;
     border-radius: 50%;
     object-fit: cover;
     display: block;
@@ -447,9 +461,9 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-width: 18px;
-    height: 18px;
-    padding: 0 6px;
+    min-width: 14.4px;
+    height: 14.4px;
+    padding: 0 4.8px;
     border-radius: 9999px;
     background: var(--primary-color);
     color: #ffffff;
@@ -506,13 +520,13 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
 .dm-manage-btn:not(.report-btn) {
     box-sizing: border-box;
     display: inline-grid;
-    width: 34px;
-    height: 34px;
-    min-width: 34px;
+    width: 27.2px;
+    height: 27.2px;
+    min-width: 27.2px;
     padding: 0;
     place-items: center;
-    flex: 0 0 34px;
-    border: 1px solid var(--border-color);
+    flex: 0 0 27.2px;
+    border: 0.8px solid var(--border-color);
     border-radius: 50%;
     background: var(--main-bg-color);
     color: var(--secondary-text-color);
@@ -526,6 +540,32 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
     border-color: var(--text-color);
     background-color: var(--bg-color);
     color: var(--text-color);
+}
+
+@media (max-width: 544px) {
+    /* 行の余白はリンクに集約し、NyaitterUI のリストと二重にしない。 */
+    .dm-list-item.nui-list-item {
+        padding: 0 0.25rem 0 0;
+    }
+
+    .dm-list-item-link {
+        padding: 0.625rem 0.5rem 0.625rem 1rem;
+    }
+
+    .dm-list-item-avatar-wrap {
+        display: grid;
+        place-items: center;
+        width: 42px;
+        height: 42px;
+    }
+
+    .dm-list-item > .dm-manage-btn {
+        min-width: 44px;
+        height: 44px;
+        flex-basis: 44px;
+        border-color: transparent;
+        background: transparent;
+    }
 }
 
 .dm-header-container {
@@ -591,13 +631,13 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
 
 .dm-modal-content {
     box-sizing: border-box;
-    max-width: 520px;
-    width: min(520px, calc(100vw - 2rem));
+    max-width: 416px;
+    width: min(416px, calc(100vw - 2rem));
     padding: 1.5rem;
-    border: 1px solid var(--border-color);
-    border-radius: 16px;
+    border: 0.8px solid var(--border-color);
+    border-radius: 12.8px;
     background: var(--main-bg-color);
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
     position: relative;
 }
 
@@ -648,8 +688,8 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
     box-sizing: border-box;
     padding: 0.65rem 0.9rem;
     font-size: 0.95rem;
-    border: 1px solid var(--border-color);
-    border-radius: 8px;
+    border: 0.8px solid var(--border-color);
+    border-radius: 6.4px;
     background: var(--bg-color);
     color: var(--text-color);
     font-family: inherit;
@@ -662,13 +702,13 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
 #dm-user-search:focus {
     outline: none;
     border-color: var(--primary-color);
-    box-shadow: 0 0 0 3px var(--light-primary-color);
+    box-shadow: 0 0 0 2.4px var(--light-primary-color);
 }
 
 .dm-search-results {
     display: flex;
     flex-direction: column;
-    max-height: 260px;
+    max-height: 208px;
     overflow-y: auto;
     gap: 0.25rem;
 }
@@ -678,7 +718,7 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
     align-items: center;
     gap: 0.65rem;
     padding: 0.5rem 0.65rem;
-    border-radius: 8px;
+    border-radius: 6.4px;
     cursor: pointer;
     transition: background-color 0.15s ease;
 }
@@ -688,8 +728,8 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
 }
 
 .dm-search-user-icon {
-    width: 38px;
-    height: 38px;
+    width: 30.4px;
+    height: 30.4px;
     border-radius: 50%;
     object-fit: cover;
     flex-shrink: 0;
@@ -737,7 +777,7 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
 }
 
 .dm-manage-member-list {
-    max-height: 380px;
+    max-height: 304px;
     overflow-y: auto;
 }
 
@@ -773,7 +813,7 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
 }
 
 .dm-manage-add-results {
-    max-height: 240px;
+    max-height: 192px;
     overflow-y: auto;
 }
 
@@ -793,7 +833,7 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
 
 .dm-edit-textarea {
     width: 100%;
-    min-height: 90px;
+    min-height: 72px;
     padding: 0.65rem 0.75rem;
     box-sizing: border-box;
 }
@@ -860,10 +900,21 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
     box-sizing: border-box;
 }
 
+.dm-load-error {
+    display: grid;
+    justify-items: center;
+    gap: 1rem;
+    margin: 2rem 1rem;
+    text-align: center;
+}
+
 .dm-load-more-btn {
+    min-height: 44px;
+    min-width: 44px;
+    overflow-wrap: anywhere;
     padding: 0.4rem 1rem;
     border-radius: 9999px;
-    border: 1px solid var(--border-color);
+    border: 0.8px solid var(--border-color);
     background: none;
     color: var(--secondary-text-color);
     font-size: 0.88rem;
@@ -898,13 +949,13 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
 .dm-message-menu-btn {
     position: absolute;
     top: 0;
-    right: 6px;
+    right: 4.8px;
     z-index: 2;
     box-sizing: border-box;
     display: inline-grid;
-    width: 30px;
-    height: 30px;
-    min-width: 30px;
+    width: 24px;
+    height: 24px;
+    min-width: 24px;
     padding: 0;
     place-items: center;
     border: none;
@@ -929,20 +980,20 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
 .profile-menu-button.dm-button svg,
 .dm-message-menu-btn svg {
     display: block;
-    width: 18px;
-    height: 18px;
+    width: 14.4px;
+    height: 14.4px;
     pointer-events: none;
 }
 
 .post-menu-btn::before {
     display: block;
-    width: 18px;
-    height: 18px;
+    width: 14.4px;
+    height: 14.4px;
 }
 
 .dm-message-menu-btn:focus-visible {
-    outline: 2px solid var(--primary-color);
-    outline-offset: 2px;
+    outline: 1.6px solid var(--primary-color);
+    outline-offset: 1.6px;
 }
 
 .dm-message-container .post-menu {
@@ -968,8 +1019,8 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
 }
 
 .dm-message-icon {
-    width: 32px;
-    height: 32px;
+    width: 25.6px;
+    height: 25.6px;
     border-radius: 50%;
     flex-shrink: 0;
     align-self: flex-end; /* アイコンは常に下端に配置 */
@@ -1031,24 +1082,24 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
 
 .dm-message-container.received .dm-message-menu-btn {
     position: static;
-    width: 22px;
-    height: 22px;
-    min-width: 22px;
+    width: 17.6px;
+    height: 17.6px;
+    min-width: 17.6px;
     margin-left: 0.1rem;
-    flex: 0 0 22px;
+    flex: 0 0 17.6px;
 }
 
 .dm-message-container.received .dm-message-menu-btn svg {
-    width: 16px;
-    height: 16px;
+    width: 12.8px;
+    height: 12.8px;
 }
 
 .dm-message-container.received .reply-dm-msg-btn {
     display: inline-grid;
-    width: 22px;
-    height: 22px;
-    min-width: 22px;
-    flex: 0 0 22px;
+    width: 17.6px;
+    height: 17.6px;
+    min-width: 17.6px;
+    flex: 0 0 17.6px;
     place-items: center;
     margin-left: 0.1rem;
     padding: 0;
@@ -1060,13 +1111,13 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
 }
 
 .dm-message-container.received .reply-dm-msg-btn svg {
-    width: 16px;
-    height: 16px;
+    width: 12.8px;
+    height: 12.8px;
 }
 
 .dm-message {
     padding: 0.5rem 0.7rem;
-    border-radius: 18px;
+    border-radius: 14.4px;
     white-space: pre-wrap;
     font-weight: 400;
     line-height: 1.4;
@@ -1078,7 +1129,7 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
 .dm-message-container.sent .dm-message {
     background-color: var(--primary-color);
     color: white;
-    border-bottom-right-radius: 4px;
+    border-bottom-right-radius: 3.2px;
 }
 
 .dm-message-container.sent .attachment-download-link {
@@ -1094,7 +1145,7 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
 .dm-message-container.received .dm-message {
     background-color: var(--bg-color);
     color: var(--text-color);
-    border-bottom-left-radius: 4px;
+    border-bottom-left-radius: 3.2px;
 }
 
 .attachment-media-load {
@@ -1118,8 +1169,8 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
     margin: 0 0 0.35rem;
     padding: 0.3rem 0.5rem;
     border: 0;
-    border-left: 3px solid var(--primary-color);
-    border-radius: 6px;
+    border-left: 2.4px solid var(--primary-color);
+    border-radius: 4.8px;
     background: rgba(127, 127, 127, 0.14);
     background: color-mix(in srgb, currentColor 10%, transparent);
     color: inherit;
@@ -1143,8 +1194,8 @@ button.dm-reply-reference:hover {
 }
 
 button.dm-reply-reference:focus-visible {
-    outline: 2px solid var(--primary-color);
-    outline-offset: 1px;
+    outline: 1.6px solid var(--primary-color);
+    outline-offset: 0.8px;
 }
 
 .dm-reply-reference-icon {
@@ -1154,8 +1205,8 @@ button.dm-reply-reference:focus-visible {
 }
 
 .dm-reply-reference-icon svg {
-    width: 12px;
-    height: 12px;
+    width: 9.6px;
+    height: 9.6px;
 }
 
 .dm-reply-reference-name {
@@ -1180,7 +1231,7 @@ button.dm-reply-reference:focus-visible {
 @keyframes dm-message-highlight-flash {
     0%,
     55% {
-        box-shadow: 0 0 0 3px var(--primary-color);
+        box-shadow: 0 0 0 2.4px var(--primary-color);
     }
     100% {
         box-shadow: 0 0 0 0 transparent;
@@ -1197,7 +1248,7 @@ button.dm-reply-reference:focus-visible {
 }
 
 .dm-message-container.received.dm-message-grouped .dm-message-wrapper {
-    margin-left: calc(32px + 0.8rem);
+    margin-left: calc(25.6px + 0.8rem);
 }
 
 .dm-message-container.dm-message-grouped .dm-message-meta {
@@ -1234,8 +1285,8 @@ button.dm-reply-reference:focus-visible {
     gap: 0.5rem;
     margin-bottom: 0.5rem;
     padding: 0.45rem 0.6rem;
-    border-left: 3px solid var(--primary-color);
-    border-radius: 8px;
+    border-left: 2.4px solid var(--primary-color);
+    border-radius: 6.4px;
     background-color: var(--main-bg-color);
     cursor: pointer;
 }
@@ -1251,8 +1302,8 @@ button.dm-reply-reference:focus-visible {
 }
 
 .dm-reply-mode-icon svg {
-    width: 16px;
-    height: 16px;
+    width: 12.8px;
+    height: 12.8px;
 }
 
 .dm-reply-mode-main {
@@ -1280,8 +1331,8 @@ button.dm-reply-reference:focus-visible {
 
 .dm-message-form .dm-reply-cancel {
     flex: 0 0 auto;
-    width: 28px;
-    height: 28px;
+    width: 22.4px;
+    height: 22.4px;
     background: none;
     color: var(--secondary-text-color);
     font-size: 1rem;
@@ -1300,7 +1351,7 @@ button.dm-reply-reference:focus-visible {
 .dm-message-form {
     flex-shrink: 0;
     position: sticky;
-    border-top: 1px solid var(--border-color);
+    border-top: 0.8px solid var(--border-color);
     padding: 0.5rem 1rem;
     display: flex;
     align-items: flex-end;
@@ -1314,8 +1365,8 @@ button.dm-reply-reference:focus-visible {
     min-width: 0;
     display: flex;
     flex-direction: column;
-    border: 1px solid var(--border-color);
-    border-radius: 12px;
+    border: 0.8px solid var(--border-color);
+    border-radius: 9.6px;
     background-color: var(--bg-color);
     padding: 0.25rem 0.5rem 0.375rem;
 }
@@ -1344,7 +1395,7 @@ button.dm-reply-reference:focus-visible {
 
 .dm-file-preview {
     margin-top: 0.5rem;
-    max-height: 110px;
+    max-height: 88px;
     overflow-y: auto;
     padding: 0.5rem;
 }
@@ -1358,8 +1409,8 @@ button.dm-reply-reference:focus-visible {
     color: white;
     border: none;
     border-radius: 50%;
-    width: 40px;
-    height: 40px;
+    width: 32px;
+    height: 32px;
     flex-shrink: 0;
     cursor: pointer;
     display: flex;
@@ -1389,7 +1440,7 @@ button.dm-reply-reference:focus-visible {
 .dm-message-form .markdown-preview-button,
 .dm-message-form .nyaitter-ime-button,
 .dm-message-form .markdown-decoration-button {
-    border: 1px solid transparent;
+    border: 0.8px solid transparent;
 }
 
 .dm-message-form .markdown-preview-button.active,
@@ -1403,8 +1454,8 @@ button.dm-reply-reference:focus-visible {
 }
 
 .dm-message-form button svg {
-    width: 20px;
-    height: 20px;
+    width: 16px;
+    height: 16px;
     fill: none; /* デフォルトで塗りつぶしなし */
     stroke: currentColor;
     transition: background-color 0.2s;
@@ -1449,13 +1500,13 @@ button.dm-reply-reference:focus-visible {
 }
 
 .dm-user-link {
-    color: inherit !important; /* 強制的に色を継承 */
-    text-decoration: none !important;
+    color: inherit; /* 強制的に色を継承 */
+    text-decoration: none;
     line-height: 1; /* aタグ自体の余分な高さをなくす */
 }
 
 .dm-user-link:hover {
-    text-decoration: underline !important;
+    text-decoration: underline;
 }
 
 .dm-message-container.received .dm-message a {
@@ -1480,7 +1531,7 @@ button.dm-reply-reference:focus-visible {
     border-radius: 9999px;
     font-weight: 700;
     cursor: pointer;
-    border: 1px solid var(--border-color);
+    border: 0.8px solid var(--border-color);
     background: none;
 }
 
@@ -1521,7 +1572,7 @@ button.dm-reply-reference:focus-visible {
 #dm-manage-modal-content .sethost-member-btn {
     color: var(--primary-color);
     background-color: var(--main-bg-color);
-    border: 1px solid var(--light-primary-color);
+    border: 0.8px solid var(--light-primary-color);
     transition:
         background-color 0.2s,
         border-color 0.2s;
@@ -1540,12 +1591,12 @@ button.dm-reply-reference:focus-visible {
 
 .post-content > *:first-child,
 .dm-message > *:first-child {
-    margin-top: 0 !important;
+    margin-top: 0;
 }
 
 .post-content > *,
 .dm-message > * {
-    margin-bottom: 0 !important;
+    margin-bottom: 0;
 }
 
 .post-content p,
@@ -1609,16 +1660,16 @@ button.dm-reply-reference:focus-visible {
 .post-content blockquote,
 .dm-message blockquote {
     margin-top: 0.8em;
-    border-left: 4px solid rgba(29, 155, 240, 0.5);
+    border-left: 3.2px solid rgba(29, 155, 240, 0.5);
     padding: 0.5em 1em;
     background-color: var(--bg-color);
     color: var(--secondary-text-color);
-    border-radius: 0 8px 8px 0;
+    border-radius: 0 6.4px 6.4px 0;
 }
 
 .post-content blockquote > *:first-child,
 .dm-message blockquote > *:first-child {
-    margin-top: 0 !important;
+    margin-top: 0;
 }
 
 .post-content pre,
@@ -1628,7 +1679,7 @@ button.dm-reply-reference:focus-visible {
     background-color: #2d2d2d;
     color: #f8f8f2;
     padding: 1em;
-    border-radius: 8px;
+    border-radius: 6.4px;
     overflow-x: auto;
     white-space: pre-wrap; /* コードブロック内でも折り返すように */
     word-break: break-all;
@@ -1651,8 +1702,8 @@ button.dm-reply-reference:focus-visible {
 .dm-message details {
     margin-top: 0.8em;
     padding: 0.5em 1em;
-    border: 1px solid var(--border-color);
-    border-radius: 8px;
+    border: 0.8px solid var(--border-color);
+    border-radius: 6.4px;
     white-space: pre-wrap;
 }
 
@@ -1677,19 +1728,19 @@ button.dm-reply-reference:focus-visible {
 }
 
 #dm-member-list {
-    max-height: 200px; /* 例えば、最大高さを200pxに設定 */
+    max-height: 160px; /* 例えば、最大高さを200pxに設定 */
     overflow-y: auto; /* 内容が最大高さを超えた場合のみ、縦方向のスクロールバーを表示 */
     padding-right: 0.5rem; /* スクロールバーとコンテンツの間の余白を確保 */
     box-sizing: border-box; /* paddingを含めて高さを計算 */
-    border-top: 1px solid var(--border-color); /* 上下の境界線を明確にする */
-    border-bottom: 1px solid var(--border-color); /* 上下の境界線を明確にする */
+    border-top: 0.8px solid var(--border-color); /* 上下の境界線を明確にする */
+    border-bottom: 0.8px solid var(--border-color); /* 上下の境界線を明確にする */
     margin-top: 0.5rem;
 }
 
 /* DM Tabs & Approval Request Banner */
 .dm-tabs-container {
     display: flex;
-    border-bottom: 1px solid var(--border-color);
+    border-bottom: 0.8px solid var(--border-color);
     background-color: var(--main-bg-color);
     position: sticky;
     top: 0;
@@ -1729,8 +1780,8 @@ button.dm-reply-reference:focus-visible {
     bottom: 0;
     left: 50%;
     transform: translateX(-50%);
-    width: 48px;
-    height: 4px;
+    width: 38.4px;
+    height: 3.2px;
     background-color: var(--primary-color);
     border-radius: 9999px;
 }
@@ -1749,6 +1800,17 @@ button.dm-reply-reference:focus-visible {
     border-radius: 9999px;
 }
 
+#dm-call-button[aria-busy='true'] {
+    cursor: progress;
+}
+
+#dm-call-button > .spinner {
+    box-sizing: border-box;
+    width: 1em;
+    height: 1em;
+    border-width: 2px;
+}
+
 .dm-call-active-bar {
     flex-shrink: 0;
     display: flex;
@@ -1760,7 +1822,7 @@ button.dm-reply-reference:focus-visible {
     font-weight: 700;
     color: var(--primary-color);
     background-color: var(--light-primary-color);
-    border-bottom: 1px solid var(--border-color);
+    border-bottom: 0.8px solid var(--border-color);
 }
 
 .dm-call-active-join {
@@ -1777,8 +1839,8 @@ button.dm-reply-reference:focus-visible {
     gap: 0.9rem;
     padding: 1.25rem 1.5rem;
     background-color: var(--bg-color);
-    border-top: 1px solid var(--border-color);
-    box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.04);
+    border-top: 0.8px solid var(--border-color);
+    box-shadow: 0 -1.6px 8px rgba(0, 0, 0, 0.04);
 }
 
 .dm-request-approval-info {
@@ -1794,7 +1856,7 @@ button.dm-reply-reference:focus-visible {
     font-weight: 700;
     color: var(--primary-color);
     background-color: var(--light-primary-color);
-    border-radius: 6px;
+    border-radius: 4.8px;
     letter-spacing: 0.02em;
 }
 
@@ -1838,7 +1900,7 @@ button.dm-reply-reference:focus-visible {
 .dm-request-decline-btn {
     background-color: transparent;
     color: var(--secondary-text-color);
-    border: 1px solid var(--border-color);
+    border: 0.8px solid var(--border-color);
 }
 
 .dm-request-decline-btn:hover {
@@ -1849,7 +1911,7 @@ button.dm-reply-reference:focus-visible {
 
 .dm-message-container.dm-message-send-error .dm-message {
     opacity: 0.6;
-    border: 1px dashed #ef4444;
+    border: 0.8px dashed #ef4444;
 }
 
 /* ==========================================================================
@@ -1925,13 +1987,13 @@ button.dm-reply-reference:focus-visible {
 .notification-mark-all-read-btn {
     position: relative;
     display: inline-flex;
-    width: 32px;
-    height: 32px;
+    width: 25.6px;
+    height: 25.6px;
     align-items: center;
     justify-content: center;
-    padding: 6px;
+    padding: 4.8px;
     border: 0;
-    border-radius: 10px;
+    border-radius: 8px;
     color: var(--secondary-text-color);
     background: transparent;
     cursor: pointer;
@@ -1939,24 +2001,24 @@ button.dm-reply-reference:focus-visible {
 .notification-filter-btn:hover,
 .notification-mark-all-read-btn:hover { color: var(--primary-color); background: var(--main-bg-color); }
 .notification-filter-btn svg,
-.notification-mark-all-read-btn svg { width: 20px; height: 20px; stroke: currentColor; }
+.notification-mark-all-read-btn svg { width: 16px; height: 16px; stroke: currentColor; }
 .notification-filter-btn.is-active { color: var(--primary-color); }
 .notification-filter-btn.is-active::after {
     content: '';
     position: absolute;
-    top: 3px;
-    right: 3px;
-    width: 8px;
-    height: 8px;
+    top: 2.4px;
+    right: 2.4px;
+    width: 6.4px;
+    height: 6.4px;
     border-radius: 50%;
     background: var(--primary-color);
 }
 
 .notification-filter-overlay {
     box-sizing: border-box;
-    width: var(--app-vw, 100vw);
-    height: var(--app-dvh, 100dvh);
-    padding: 16px;
+    width: 100vw;
+    height: 100dvh;
+    padding: 12.8px;
     overflow: auto;
     overscroll-behavior: contain;
 }
@@ -1965,7 +2027,7 @@ button.dm-reply-reference:focus-visible {
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
-    max-height: calc(var(--app-dvh, 100dvh) - 32px);
+    max-height: calc(100dvh - 25.6px);
     margin: 0 auto;
     padding: 0;
     overflow: hidden;
@@ -1975,18 +2037,18 @@ button.dm-reply-reference:focus-visible {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 16px 24px;
-    border-bottom: 1px solid var(--border-color);
+    padding: 12.8px 19.2px;
+    border-bottom: 0.8px solid var(--border-color);
 }
 
 .notification-filter-close {
     display: inline-flex;
-    width: 32px;
-    height: 32px;
+    width: 25.6px;
+    height: 25.6px;
     align-items: center;
     justify-content: center;
     border: 0;
-    border-radius: 10px;
+    border-radius: 8px;
     background: transparent;
     color: var(--secondary-text-color);
     font-size: 1.25rem;
@@ -1995,33 +2057,33 @@ button.dm-reply-reference:focus-visible {
 .notification-filter-close:hover { color: var(--primary-color); background: var(--main-bg-color); }
 
 .notification-filter-body {
-    padding: 16px 24px;
+    padding: 12.8px 19.2px;
     overflow-y: auto;
 }
 
 .notification-filter-fieldset {
-    margin: 0 0 20px;
+    margin: 0 0 16px;
     padding: 0;
     border: 0;
 }
 .notification-filter-fieldset:last-child { margin-bottom: 0; }
 .notification-filter-fieldset legend {
-    margin-bottom: 8px;
+    margin-bottom: 6.4px;
     font-weight: 700;
 }
 
 .notification-filter-types {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 4px 12px;
+    gap: 3.2px 9.6px;
 }
 
 .notification-filter-type {
     display: flex;
     flex-direction: row;
     align-items: center;
-    gap: 8px;
-    padding: 6px 4px;
+    gap: 6.4px;
+    padding: 4.8px 3.2px;
     min-width: 0;
     cursor: pointer;
 }
@@ -2034,8 +2096,8 @@ button.dm-reply-reference:focus-visible {
     width: 1.15rem;
     height: 1.15rem;
     margin: 0;
-    border: 2px solid var(--secondary-text-color);
-    border-radius: 4px;
+    border: 1.6px solid var(--secondary-text-color);
+    border-radius: 3.2px;
     background-color: transparent;
     cursor: pointer;
     transition: border-color 0.2s, background-color 0.2s;
@@ -2044,11 +2106,11 @@ button.dm-reply-reference:focus-visible {
     content: "";
     width: 0.5rem;
     height: 0.3rem;
-    border-left: 2px solid #ffffff;
-    border-bottom: 2px solid #ffffff;
+    border-left: 1.6px solid #ffffff;
+    border-bottom: 1.6px solid #ffffff;
     transform: rotate(-45deg) scale(0);
     transition: transform 0.15s ease-in-out;
-    margin-top: -2px;
+    margin-top: -1.6px;
 }
 .notification-filter-type input[type='checkbox']:checked {
     border-color: var(--primary-color);
@@ -2065,27 +2127,27 @@ button.dm-reply-reference:focus-visible {
     display: flex;
     flex: none;
     align-items: center;
-    gap: 8px;
-    padding: 16px 24px;
-    border-top: 1px solid var(--border-color);
+    gap: 6.4px;
+    padding: 12.8px 19.2px;
+    border-top: 0.8px solid var(--border-color);
     background: var(--main-bg-color);
 }
-.notification-filter-actions button { min-height: 44px; padding: 10px 14px; border-radius: 999px; cursor: pointer; white-space: nowrap; }
+.notification-filter-actions button { min-height: 35.2px; padding: 8px 11.2px; border-radius: 999px; cursor: pointer; white-space: nowrap; }
 .notification-filter-actions [data-nf-clear] { flex: 0 0 auto; margin-right: auto; }
 .notification-filter-actions [data-nf-cancel],
 .notification-filter-actions [data-nf-apply] { flex: 1 1 0; min-width: 0; }
 
 @media (max-width: 544px) {
-    .notification-filter-heading { padding: 12px 16px; }
-    .notification-filter-body { padding: 12px 16px; }
-    .notification-filter-actions { padding: 12px 16px; }
+    .notification-filter-heading { padding: 9.6px 12.8px; }
+    .notification-filter-body { padding: 9.6px 12.8px; }
+    .notification-filter-actions { padding: 9.6px 12.8px; }
 }
 
 .notification-item {
     position: relative;
     overflow: hidden;
     content-visibility: auto;
-    contain-intrinsic-size: auto 94px;
+    contain-intrinsic-size: auto 75.2px;
 }
 
 .notification-item.nui-list-item {
@@ -2103,6 +2165,7 @@ button.dm-reply-reference:focus-visible {
     padding: 0.85rem 1rem;
     background-color: var(--nui-bg, var(--main-bg-color));
     touch-action: pan-y;
+    touch-action: pan-y pinch-zoom;
 }
 
 .notification-item:hover .notification-item-main {
@@ -2128,8 +2191,8 @@ button.dm-reply-reference:focus-visible {
 }
 
 .notification-swipe-bg svg {
-    width: 22px;
-    height: 22px;
+    width: 17.6px;
+    height: 17.6px;
 }
 
 .notification-swipe-bg-read {
@@ -2157,13 +2220,13 @@ button.dm-reply-reference:focus-visible {
 .notification-avatar-wrap {
     position: relative;
     flex-shrink: 0;
-    width: 40px;
-    height: 40px;
+    width: 32px;
+    height: 32px;
 }
 
 .notification-avatar {
-    width: 40px;
-    height: 40px;
+    width: 32px;
+    height: 32px;
     border-radius: 50%;
     object-fit: cover;
     display: block;
@@ -2178,20 +2241,20 @@ button.dm-reply-reference:focus-visible {
 }
 
 .notification-avatar-icon svg {
-    width: 20px;
-    height: 20px;
+    width: 16px;
+    height: 16px;
     fill: currentColor;
 }
 
 .notification-type-badge {
     position: absolute;
-    right: -3px;
-    bottom: -3px;
-    width: 18px;
-    height: 18px;
+    right: -2.4px;
+    bottom: -2.4px;
+    width: 14.4px;
+    height: 14.4px;
     border-radius: 50%;
     background-color: var(--main-bg-color);
-    border: 1px solid var(--border-color);
+    border: 0.8px solid var(--border-color);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -2199,8 +2262,8 @@ button.dm-reply-reference:focus-visible {
 }
 
 .notification-type-badge svg {
-    width: 11px;
-    height: 11px;
+    width: 8.8px;
+    height: 8.8px;
     fill: currentColor;
 }
 
@@ -2215,13 +2278,13 @@ button.dm-reply-reference:focus-visible {
 }
 
 .notification-new {
-    border-left: 4px solid var(--primary-color);
+    border-left: 3.2px solid var(--primary-color);
 }
 
 .notification-new .notification-item-main {
     background-color: var(--light-primary-color);
     /* 左アクセントの幅の分だけ詰める */
-    padding-left: calc(1rem - 4px);
+    padding-left: calc(1rem - 3.2px);
 }
 
 .notification-delete-btn {
@@ -2277,8 +2340,8 @@ button.dm-reply-reference:focus-visible {
 .settings-push-notifications,
 .settings-placeholder {
     padding: 1rem;
-    border: 1px solid var(--border-color);
-    border-radius: 10px;
+    border: 0.8px solid var(--border-color);
+    border-radius: 8px;
     background: var(--main-bg-color);
 }
 
@@ -2348,12 +2411,12 @@ button.dm-reply-reference:focus-visible {
 }
 
 [data-nyaitter-ui='nui'] .notification-item.nui-list-item.notification-new {
-    border-left: 4px solid var(--primary-color);
+    border-left: 3.2px solid var(--primary-color);
 }
 
 /* 連結リストでも未読の左アクセントを残す。 */
 .nui-list--flush > .notification-item.nui-list-item.notification-new {
-    border-left: 4px solid var(--primary-color);
+    border-left: 3.2px solid var(--primary-color);
 }
 
 .nui-list--flush > .error-message {
@@ -2402,7 +2465,7 @@ button.dm-reply-reference:focus-visible {
 .dm-key-code-cell {
     width: 1.1rem;
     height: 1.1rem;
-    border: 2px solid var(--secondary-text-color);
+    border: 1.6px solid var(--secondary-text-color);
     border-radius: 50%;
     box-sizing: border-box;
 }
@@ -2429,8 +2492,8 @@ button.dm-reply-reference:focus-visible {
 
 .dm-key-code-input {
     position: absolute;
-    width: 1px;
-    height: 1px;
+    width: 0.8px;
+    height: 0.8px;
     opacity: 0;
     pointer-events: none;
 }
@@ -2446,4 +2509,34 @@ button.dm-reply-reference:focus-visible {
     display: flex;
     gap: 0.75rem;
     margin-top: 2rem;
+}
+
+.dm-typing-preview {
+    /* In the reversed timeline the smallest order is visually newest. */
+    order: -1;
+    flex: none;
+    display: flex;
+    flex-direction: column-reverse;
+}
+
+.dm-typing-preview[hidden] { display: none; }
+.dm-typing-preview .dm-message { opacity: .7; }
+
+.dm-typing-dots { display: inline-flex; gap: .19rem; margin-inline-start: .28em; vertical-align: middle; }
+.dm-typing-dots i {
+    width: .28rem;
+    height: .28rem;
+    border-radius: 50%;
+    background: currentColor;
+    animation: dm-typing-bob 1.15s ease-in-out infinite;
+}
+.dm-typing-dots i:nth-child(2) { animation-delay: .13s; }
+.dm-typing-dots i:nth-child(3) { animation-delay: .26s; }
+
+@keyframes dm-typing-bob {
+    0%, 65%, 100% { transform: translateY(0); opacity: .65; }
+    32% { transform: translateY(-.22rem); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .dm-typing-dots i { animation: none; }
 }

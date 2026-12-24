@@ -22,7 +22,7 @@ export function whenVisible(element, callback) {
                     for (const callback of waiter.callbacks) callback();
                 }
             }
-        }, { rootMargin: '200px' });
+        }, { rootMargin: '160px' });
     }
     const existingWaiter = visibilityWaiters.get(element);
     if (existingWaiter) {
