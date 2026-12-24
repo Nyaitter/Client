@@ -5,6 +5,8 @@
 // - links drop known tracking parameters before opening or copying
 // - drafts can be kept in memory / localStorage or erased
 
+import { safeStorage } from './util.js';
+
 export const PRIVACY_STORAGE_KEY = 'nyaitter_mcs_message_privacy_v1';
 export const LOCAL_DATA_KEYS = Object.freeze([
     'nyaitter_mcs_message_drafts_v1',
@@ -30,9 +32,9 @@ export function normalizePrivacy(raw) {
     return result;
 }
 
-export function loadPrivacy(storage = globalThis.localStorage) {
+export function loadPrivacy(storage = safeStorage()) {
     try {
-        const text = storage?.getItem?.(PRIVACY_STORAGE_KEY);
+        const text = (storage ?? safeStorage())?.getItem?.(PRIVACY_STORAGE_KEY);
         if (!text) return { ...DEFAULT_PRIVACY };
         return normalizePrivacy(JSON.parse(text));
     } catch (_) {
@@ -40,15 +42,15 @@ export function loadPrivacy(storage = globalThis.localStorage) {
     }
 }
 
-export function savePrivacy(prefs, storage = globalThis.localStorage) {
+export function savePrivacy(prefs, storage = safeStorage()) {
     const normalized = normalizePrivacy(prefs);
     try {
-        storage?.setItem?.(PRIVACY_STORAGE_KEY, JSON.stringify(normalized));
+        (storage ?? safeStorage())?.setItem?.(PRIVACY_STORAGE_KEY, JSON.stringify(normalized));
     } catch (_) {}
     return normalized;
 }
 
-export function updatePrivacy(patch, storage = globalThis.localStorage) {
+export function updatePrivacy(patch, storage = safeStorage()) {
     return savePrivacy({ ...loadPrivacy(storage), ...(patch || {}) }, storage);
 }
 
@@ -147,6 +149,23 @@ export function sanitizeOutgoingUrl(rawUrl, prefs) {
     return shouldStripTracking(prefs) ? stripTrackingParams(source) : source;
 }
 
+// 描画済みリンクの href を最終チェックする。http(s) とページ内ハッシュ以外は空にする。
+export function sanitizeLinkUrl(rawUrl, prefs) {
+    const source = String(rawUrl ?? '').trim();
+    if (!source || /[\u0000-\u001f\u007f]/.test(source)) return '';
+    if (source.startsWith('#')) return source;
+    if (!/^https?:\/\//i.test(source)) return '';
+    const cleaned = sanitizeOutgoingUrl(source, prefs);
+    try {
+        const url = new URL(cleaned);
+        if (url.protocol !== 'http:' && url.protocol !== 'https:') return '';
+        if (url.username || url.password) return '';
+        return url.href;
+    } catch (_) {
+        return '';
+    }
+}
+
 // 本文から最初の URL を取り出す（末尾の句読点・括弧は落とす）。
 export function findFirstUrl(text) {
     const match = String(text ?? '').match(/https?:\/\/[^\s<>"'\u3000]+/i);
@@ -187,12 +206,13 @@ export function sanitizeOutgoingText(text, prefs) {
 }
 
 // 端末に残した下書き・ローカルリアクション等をまとめて消す。
-export function eraseLocalMessageData(storage = globalThis.localStorage) {
+export function eraseLocalMessageData(storage = safeStorage()) {
     const removed = [];
+    const store = storage ?? safeStorage();
     for (const key of LOCAL_DATA_KEYS) {
         try {
-            if (storage?.getItem?.(key) != null) removed.push(key);
-            storage?.removeItem?.(key);
+            if (store?.getItem?.(key) != null) removed.push(key);
+            store?.removeItem?.(key);
         } catch (_) {}
     }
     return removed;

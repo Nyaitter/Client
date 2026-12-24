@@ -38,6 +38,7 @@ import { subscribeDmEvents } from './bridge.js';
 
 let activeApp = null;
 let activeUnsubscribe = null;
+let screenEpoch = 0;
 const listSnapshot = { dms: [], hasMore: false, offset: 0, loaded: false };
 const THREAD_PAGE = 50;
 
@@ -83,13 +84,21 @@ export async function showMessageScreen(dmId = null, showScreenFn = null) {
         window.location.hash = '#';
         return;
     }
+    const epoch = ++screenEpoch;
     showScreenCompat('dm-screen', showScreenFn);
     const content = DOM.dmContent;
     const header = DOM.pageHeaderMain;
     destroyActiveApp();
     resetActiveState();
 
-    const keyState = await getDmKeyState(getCurrentUser().id);
+    let keyState = 'ok';
+    try {
+        keyState = await getDmKeyState(getCurrentUser().id);
+    } catch (error) {
+        console.warn('[mcs-message] key state check failed', error);
+    }
+    // 連続で別スレッドへ切り替えたとき、古い呼び出しの結果では描画しない。
+    if (epoch !== screenEpoch) return;
     if (keyState === 'setup' || keyState === 'unlock' || keyState === 'locked') {
         renderPlainListHeader(header);
         renderDmKeyCode(content, {
@@ -183,56 +192,66 @@ export async function showMessageScreen(dmId = null, showScreenFn = null) {
     showLoading(false);
 
     // 一覧はスナップショットがあれば即描画済み。無ければ（または古いので）裏で更新する。
-    void refreshThreadList({ threaded });
+    void refreshThreadList({ threaded, epoch });
 }
 
 function handleRealtimeEvent(event, activeDmId) {
-    if (!event || !activeApp) return;
-    const dmKey = event.dm_id != null ? String(event.dm_id) : '';
-    const list = activeApp.list;
-    const thread = activeApp.thread;
+    if (!event || typeof event !== 'object' || !activeApp) return;
+    try {
+        const dmKey = event.dm_id != null ? String(event.dm_id) : '';
+        const list = activeApp.list;
+        const thread = activeApp.thread;
 
-    if (event.type === 'dm_message') {
-        const message = event.message;
-        if (message && dmKey) {
-            if (event.sender) cacheUsers([event.sender]);
-            list?.touchThread(dmKey, message);
+        if (event.type === 'dm_message') {
+            const message = event.message;
+            if (message && typeof message === 'object' && dmKey) {
+                if (event.sender) cacheUsers([event.sender]);
+                list?.touchThread(dmKey, message);
+            }
+            thread?.applyRealtime(event);
+            return;
         }
-        thread?.applyRealtime(event);
-        return;
-    }
-    if (event.type === 'dm_message_edited') {
-        list?.touchThread(dmKey, event.message);
-        thread?.applyRealtime(event);
-        return;
-    }
-    if (event.type === 'dm_unread_count') {
-        if (dmKey) {
-            const isActive = activeDmId != null && String(activeDmId) === dmKey;
-            const count = isActive ? 0 : Number(event.unread_count || 0);
-            list?.setUnread(dmKey, count);
+        if (event.type === 'dm_message_edited') {
+            const message = event.message;
+            if (message && typeof message === 'object' && dmKey) {
+                list?.touchThread(dmKey, message, { ifLatest: true });
+            }
+            thread?.applyRealtime(event);
+            return;
         }
-        return;
-    }
-    if (event.type === 'dm_read') {
-        thread?.applyRealtime(event);
-        return;
-    }
-    if (event.type === 'dm_typing') {
-        if (dmKey && Number(event.user_id) !== Number(getCurrentUser()?.id)) {
-            const user = getUser(event.user_id);
-            const name = user?.name || t('dm.unknown_name');
-            list?.setTyping(dmKey, event.active ? t('mcsmsg.typing_short', { name }) : '');
+        if (event.type === 'dm_unread_count') {
+            if (dmKey) {
+                const isActive = activeDmId != null && String(activeDmId) === dmKey;
+                const raw = Number(event.unread_count);
+                const count = isActive ? 0 : (Number.isFinite(raw) ? Math.max(0, raw) : 0);
+                list?.setUnread(dmKey, count);
+            }
+            return;
         }
-        thread?.applyRealtime(event);
-        return;
+        if (event.type === 'dm_read') {
+            thread?.applyRealtime(event);
+            return;
+        }
+        if (event.type === 'dm_typing') {
+            const userId = Number(event.user_id);
+            if (dmKey && Number.isFinite(userId) && userId !== Number(getCurrentUser()?.id)) {
+                const user = getUser(userId);
+                const name = user?.name || t('dm.unknown_name');
+                list?.setTyping(dmKey, event.active ? t('mcsmsg.typing_short', { name }) : '');
+            }
+            thread?.applyRealtime(event);
+            return;
+        }
+    } catch (error) {
+        console.warn('[mcs-message] realtime event ignored', error);
     }
 }
 
-async function refreshThreadList({ threaded = false } = {}) {
+async function refreshThreadList({ threaded = false, epoch = screenEpoch } = {}) {
     const api = createMessageApi();
     try {
         const payload = await api.listThreads({ limit: THREAD_PAGE, offset: 0 });
+        if (epoch !== screenEpoch) return;
         const dms = Array.isArray(payload?.dm) ? payload.dm : [];
         listSnapshot.dms = dms;
         listSnapshot.offset = dms.length;
@@ -246,6 +265,7 @@ async function refreshThreadList({ threaded = false } = {}) {
         activeApp.thread?.refreshPrefs?.();
         void updateNavAndSidebars();
     } catch (error) {
+        if (epoch !== screenEpoch) return;
         if (!listSnapshot.loaded) handlersErrorToast(error);
     }
 }
@@ -277,6 +297,7 @@ export function renderListShell(content) {
 let createDmOverlay = null;
 
 function closeCreateDmModal() {
+    try { createDmOverlay?._clearTimer?.(); } catch (_) {}
     createDmOverlay?.remove();
     createDmOverlay = null;
     document.removeEventListener('keydown', onCreateDmKeydown, true);
@@ -314,6 +335,10 @@ export function openCreateDmModal() {
     const results = overlay.querySelector('[data-role="create-results"]');
     let timer = null;
     let searchSeq = 0;
+    overlay._clearTimer = () => {
+        clearTimeout(timer);
+        timer = null;
+    };
 
     const renderResults = (users) => {
         if (!users || users.length === 0) {
@@ -342,7 +367,7 @@ export function openCreateDmModal() {
                 query: numericId !== null ? `#${numericId}` : query,
                 limit: 8,
             });
-            if (seq !== searchSeq) return;
+            if (seq !== searchSeq || createDmOverlay !== overlay) return;
             renderResults(users || []);
         } catch (_) {
             if (seq !== searchSeq) return;

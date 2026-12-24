@@ -186,11 +186,18 @@ export function searchMessages(messages, getPlaintext, query) {
     for (let index = 0; index < list.length; index += 1) {
         const message = list[index];
         if (!message || message.type === 'system' || message.deleted || message.deleted_at) continue;
-        const text = typeof getPlaintext === 'function'
-            ? getPlaintext(message)
-            : (message.content || message.message || '');
+        let text;
+        try {
+            text = typeof getPlaintext === 'function'
+                ? getPlaintext(message)
+                : (message.content || message.message || '');
+        } catch (_) {
+            continue;
+        }
         if (!text) continue;
-        if (normalizeSearchText(text).includes(needle)) matches.push(messageKey(message));
+        try {
+            if (normalizeSearchText(text).includes(needle)) matches.push(messageKey(message));
+        } catch (_) {}
     }
     return matches;
 }
@@ -234,6 +241,27 @@ export function prependOlder(state, olderPosts) {
     return { state: { ...base, items: sortMessages([...added, ...base.items]) }, added: added.length };
 }
 
+function valuesEqual(a, b) {
+    if (Object.is(a, b)) return true;
+    if (a == null || b == null) return false;
+    if (typeof a !== typeof b) return false;
+    if (typeof a !== 'object') return false;
+    try {
+        return JSON.stringify(a) === JSON.stringify(b);
+    } catch (_) {
+        return false;
+    }
+}
+
+function messagesEqual(a, b) {
+    if (!a || !b) return false;
+    const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+    for (const key of keys) {
+        if (!valuesEqual(a[key], b[key])) return false;
+    }
+    return true;
+}
+
 export function upsertMessage(state, message) {
     const base = state || createConversationState();
     const key = messageKey(message);
@@ -244,11 +272,22 @@ export function upsertMessage(state, message) {
     }
     if (index >= 0) {
         const previous = base.items[index];
-        const merged = { ...previous, ...message, _optimistic: false, _status: 'sent' };
+        const merged = { ...previous, ...message };
+        if (previous._optimistic || previous._status || message._optimistic) {
+            merged._optimistic = false;
+            merged._status = 'sent';
+        } else {
+            delete merged._optimistic;
+            delete merged._status;
+        }
         if (previous && previous._plaintext != null && message.edited_at === previous.edited_at) {
             merged._plaintext = previous._plaintext;
         } else {
             delete merged._plaintext;
+        }
+        // 同じ内容の再配信（重複イベント）では状態を変えない。
+        if (messagesEqual(previous, merged)) {
+            return { state: base, changed: false, added: false };
         }
         const items = base.items.slice();
         items[index] = merged;
@@ -259,6 +298,56 @@ export function upsertMessage(state, message) {
         changed: true,
         added: true,
     };
+}
+
+// リアルタイムイベントを会話状態へ反映する純粋関数。
+// 重複・壊れた・未知のイベントは状態を変えず "ignored" / "duplicate" を返す。
+export function applyRealtimeToState(state, event, { meId = null } = {}) {
+    const base = state || createConversationState();
+    if (!event || typeof event !== 'object') return { state: base, action: 'ignored' };
+    if (event.type === 'dm_message') {
+        const message = event.message;
+        const key = message && typeof message === 'object' ? messageKey(message) : '';
+        if (!key) return { state: base, action: 'ignored' };
+        const result = upsertMessage(base, message);
+        if (!result.changed) return { state: base, action: 'duplicate', key };
+        return {
+            state: result.state,
+            action: result.added ? 'added' : 'updated',
+            key,
+            message,
+        };
+    }
+    if (event.type === 'dm_message_edited') {
+        const message = event.message;
+        const key = message && typeof message === 'object' ? messageKey(message) : '';
+        if (!key) return { state: base, action: 'ignored' };
+        if (!base.items.some((item) => messageKey(item) === key)) {
+            return { state: base, action: 'ignored', key };
+        }
+        const result = upsertMessage(base, message);
+        if (!result.changed) return { state: base, action: 'duplicate', key };
+        return { state: result.state, action: 'updated', key, message };
+    }
+    if (event.type === 'dm_read') {
+        if (event.reader_id == null || !Number.isFinite(Number(event.reader_id))) {
+            return { state: base, action: 'ignored' };
+        }
+        if (meId != null && Number(event.reader_id) === Number(meId)) {
+            return { state: base, action: 'ignored' };
+        }
+        let changed = false;
+        const items = base.items.map((item) => {
+            if (Number(item.userid) === Number(meId) && Number(item.read_count || 0) < 1) {
+                changed = true;
+                return { ...item, read_count: 1 };
+            }
+            return item;
+        });
+        if (!changed) return { state: base, action: 'duplicate' };
+        return { state: { ...base, items }, action: 'read' };
+    }
+    return { state: base, action: 'ignored' };
 }
 
 export function applyEdit(state, message) {

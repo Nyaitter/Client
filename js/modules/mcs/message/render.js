@@ -5,7 +5,16 @@ import { t } from '../../i18n.js';
 import { ICONS } from '../../../icons.js';
 import '../../../iconsExtra.js';
 import { REACTION_EMOJIS } from './localReactions.js';
-import { escapeHTML, escapeAttr, getInitial, truncate, attachmentKind, formatBytes } from './util.js';
+import {
+    escapeHTML,
+    escapeAttr,
+    getInitial,
+    truncate,
+    attachmentKind,
+    formatBytes,
+    isSafeLinkHref,
+    sanitizeMediaUrl,
+} from './util.js';
 
 export function threadItemClass(vm) {
     return [
@@ -21,8 +30,9 @@ export function threadItemInner(vm) {
     const title = escapeHTML(vm.title || t('dm.fallback_title'));
     const subtitle = vm.subtitle ? `<span class="mcs-thread-sub">${escapeHTML(vm.subtitle)}</span>` : '';
     const preview = `<span class="mcs-thread-preview" data-role="preview">${escapeHTML(vm.preview || t('dm.new_message_received'))}</span>`;
-    const avatar = vm.avatarUrl
-        ? `<img src="${escapeAttr(vm.avatarUrl)}" alt="" loading="lazy" decoding="async">`
+    const avatarSrc = vm.avatarUrl ? sanitizeMediaUrl(vm.avatarUrl) : '';
+    const avatar = avatarSrc
+        ? `<img src="${escapeAttr(avatarSrc)}" alt="" loading="lazy" decoding="async">`
         : `<span class="mcs-thread-initial" aria-hidden="true">${escapeHTML(vm.avatarInitial || getInitial(vm.title))}</span>`;
     const badge = vm.unread > 0
         ? `<span class="mcs-thread-badge" aria-hidden="true">${vm.unread > 99 ? '99+' : vm.unread}</span>`
@@ -85,14 +95,18 @@ function replyQuoteHTML(reply) {
 }
 
 function reactionsHTML(reactions) {
-    if (!Array.isArray(reactions) || reactions.length === 0) return '';
-    return `<div class="mcs-msg-reactions">${reactions.map((emoji) => (
+    if (!Array.isArray(reactions)) return '';
+    const safe = reactions
+        .filter((emoji) => typeof emoji === 'string' && emoji.length > 0 && emoji.length <= 8)
+        .slice(0, 20);
+    if (safe.length === 0) return '';
+    return `<div class="mcs-msg-reactions">${safe.map((emoji) => (
         `<button type="button" class="mcs-msg-reaction is-mine" data-msg-action="reaction-toggle" data-emoji="${escapeAttr(emoji)}" aria-label="${escapeAttr(t('mcsmsg.reaction_remove', { emoji }))}" title="${escapeAttr(t('mcsmsg.reaction_local_only'))}">${escapeHTML(emoji)}</button>`
     )).join('')}</div>`;
 }
 
 function linkPreviewHTML(preview) {
-    if (!preview?.href) return '';
+    if (!preview?.href || !/^https?:\/\//i.test(String(preview.href)) || !isSafeLinkHref(preview.href)) return '';
     const host = escapeHTML(preview.host || '');
     const path = escapeHTML(truncate(preview.path || '', 60));
     return `<a class="mcs-msg-linkpreview" href="${escapeAttr(preview.href)}" target="_blank" rel="noopener noreferrer nofollow">
@@ -105,13 +119,15 @@ function attachmentsHTML(vm, ctx) {
     if (!Array.isArray(vm.attachments) || vm.attachments.length === 0) return '';
     const items = vm.attachments.map((attachment) => {
         const id = escapeAttr(attachment.id);
-        const name = escapeHTML(attachment.name || t('post.attachment_fallback'));
+        const rawName = String(attachment.name || t('post.attachment_fallback'));
+        const name = escapeHTML(rawName);
         const kind = attachment.kind;
+        const url = sanitizeMediaUrl(attachment.url || '');
         let media = '';
         if (kind === 'image') {
-            if (attachment.url) {
-                media = `<button type="button" class="mcs-msg-att-image" data-msg-action="lightbox" data-att-id="${id}" aria-label="${escapeAttr(name)}">
-                    <img src="${escapeAttr(attachment.url)}" alt="${escapeAttr(attachment.name || '')}" loading="lazy" decoding="async">
+            if (url) {
+                media = `<button type="button" class="mcs-msg-att-image" data-msg-action="lightbox" data-att-id="${id}" aria-label="${escapeAttr(rawName)}">
+                    <img src="${escapeAttr(url)}" alt="${escapeAttr(attachment.name || '')}" loading="lazy" decoding="async">
                 </button>`;
             } else if (attachment.state === 'loading') {
                 media = `<div class="mcs-msg-att-placeholder">${escapeHTML(t('common.loading'))}</div>`;
@@ -119,10 +135,10 @@ function attachmentsHTML(vm, ctx) {
                 media = `<button type="button" class="mcs-msg-att-load" data-msg-action="load-image" data-att-id="${id}">${ICONS.preview || ICONS.attachment}<span>${escapeHTML(t('mcsmsg.show_image'))}</span></button>`;
             }
         } else if (kind === 'video' || kind === 'audio') {
-            if (attachment.url) {
+            if (url) {
                 media = kind === 'video'
-                    ? `<video class="mcs-msg-att-video" src="${escapeAttr(attachment.url)}" controls playsinline preload="metadata"></video>`
-                    : `<audio class="mcs-msg-att-audio" src="${escapeAttr(attachment.url)}" controls preload="metadata"></audio>`;
+                    ? `<video class="mcs-msg-att-video" src="${escapeAttr(url)}" controls playsinline preload="metadata"></video>`
+                    : `<audio class="mcs-msg-att-audio" src="${escapeAttr(url)}" controls preload="metadata"></audio>`;
             } else {
                 media = `<button type="button" class="mcs-msg-att-load" data-msg-action="load-media" data-att-id="${id}" data-kind="${kind}">${ICONS.preview || ICONS.attachment}<span>${escapeHTML(t('dm.attachment_load'))}</span></button>`;
             }
@@ -177,12 +193,20 @@ export function messageRowClass(vm) {
     ].filter(Boolean).join(' ');
 }
 
-function messageRowInner(vm, ctx) {
+export function messageRowInner(vm, ctx) {
     const daySeparator = vm.isDayStart && !vm.system && vm.dayLabel
         ? `<div class="mcs-msg-day" role="separator"><span>${escapeHTML(vm.dayLabel)}</span></div>`
         : '';
     if (vm.system) {
-        const html = vm.text ? ctx.markdown(vm.text) : '';
+        let html = '';
+        if (vm.text) {
+            try {
+                html = ctx.markdown(vm.text);
+            } catch (_) {
+                html = escapeHTML(vm.text);
+            }
+            if (typeof html !== 'string') html = escapeHTML(vm.text);
+        }
         return `${daySeparator}<div class="mcs-msg-system">${html}</div>`;
     }
     if (vm.isEditing) {
@@ -195,15 +219,17 @@ function messageRowInner(vm, ctx) {
         </div>`;
     }
 
+    const profileHref = `#profile/${escapeAttr(encodeURIComponent(String(vm.authorId ?? '')))}`;
+    const avatarSrc = vm.avatarUrl ? sanitizeMediaUrl(vm.avatarUrl) : '';
     const avatar = vm.own ? '' : (vm.showAvatar
-        ? `<a class="mcs-msg-avatar" href="#profile/${escapeAttr(String(vm.authorId ?? ''))}" tabindex="-1" aria-hidden="true">${vm.avatarUrl
-            ? `<img src="${escapeAttr(vm.avatarUrl)}" alt="" loading="lazy" decoding="async">`
+        ? `<a class="mcs-msg-avatar" href="${profileHref}" tabindex="-1" aria-hidden="true">${avatarSrc
+            ? `<img src="${escapeAttr(avatarSrc)}" alt="" loading="lazy" decoding="async">`
             : `<span>${escapeHTML(vm.authorInitial)}</span>`}</a>`
         : '<span class="mcs-msg-avatar is-empty" aria-hidden="true"></span>');
 
     const authorLine = vm.isGroupStart
         ? `<div class="mcs-msg-authorline">
-            <a class="mcs-msg-author" href="#profile/${escapeAttr(String(vm.authorId ?? ''))}">${escapeHTML(vm.authorName)}</a>
+            <a class="mcs-msg-author" href="${profileHref}">${escapeHTML(vm.authorName)}</a>
             <time class="mcs-msg-time">${escapeHTML(vm.timeText)}</time>
           </div>`
         : '';
@@ -212,9 +238,17 @@ function messageRowInner(vm, ctx) {
     if (vm.deleted) {
         textHTML = `<span class="mcs-msg-deleted">${escapeHTML(t('mcsmsg.deleted_message'))}</span>`;
     } else if (vm.text == null) {
-        textHTML = `<span class="mcs-msg-decrypting">${escapeHTML(vm.decryptFailed ? t('dm.key_code.encrypted_unavailable') : t('common.loading'))}</span>`;
+        textHTML = vm.decryptFailed
+            ? `<span class="mcs-msg-decryptfail"><span class="mcs-msg-decryptfail-text">${escapeHTML(t('dm.key_code.encrypted_unavailable'))}</span><button type="button" class="mcs-msg-retry" data-msg-action="retry-decrypt">${escapeHTML(t('common.retry'))}</button></span>`
+            : `<span class="mcs-msg-decrypting">${escapeHTML(t('common.loading'))}</span>`;
     } else if (vm.text) {
-        textHTML = ctx.markdown(vm.text, vm);
+        let html;
+        try {
+            html = ctx.markdown(vm.text, vm);
+        } catch (_) {
+            html = escapeHTML(vm.text);
+        }
+        textHTML = typeof html === 'string' ? html : escapeHTML(vm.text);
     }
     const edited = vm.edited && !vm.deleted
         ? `<span class="mcs-msg-edited">${escapeHTML(t('mcsmsg.edited'))}</span>`
@@ -277,10 +311,11 @@ export function attachmentPreviewItem(file, url, index) {
     const kind = attachmentKind({ type: file.type });
     const name = escapeHTML(truncate(file.name || t('post.attachment_fallback'), 40));
     const size = escapeHTML(formatBytes(file.size));
-    const thumb = kind === 'image' && url
-        ? `<img src="${escapeAttr(url)}" alt="" loading="lazy">`
-        : (kind === 'video'
-            ? `<video src="${escapeAttr(url)}" muted playsinline preload="metadata"></video>`
+    const thumbUrl = sanitizeMediaUrl(url || '');
+    const thumb = kind === 'image' && thumbUrl
+        ? `<img src="${escapeAttr(thumbUrl)}" alt="" loading="lazy">`
+        : (kind === 'video' && thumbUrl
+            ? `<video src="${escapeAttr(thumbUrl)}" muted playsinline preload="metadata"></video>`
             : `<span class="mcs-msg-attach-icon">${kind === 'audio' ? ICONS.preview : ICONS.attachment}</span>`);
     return `<div class="mcs-msg-attach" data-index="${index}">
         <span class="mcs-msg-attach-thumb">${thumb}</span>
@@ -293,7 +328,7 @@ export function attachmentPreviewItem(file, url, index) {
 }
 
 export function reactionPickerInner(activeEmojis) {
-    const active = new Set(activeEmojis || []);
+    const active = new Set(Array.isArray(activeEmojis) ? activeEmojis.filter((item) => typeof item === 'string') : []);
     return `${REACTION_EMOJIS.map((emoji) => (
         `<button type="button" class="mcs-msg-emoji-btn${active.has(emoji) ? ' is-mine' : ''}" data-msg-action="reaction-toggle" data-emoji="${escapeAttr(emoji)}" aria-label="${escapeAttr(emoji)}" aria-pressed="${active.has(emoji) ? 'true' : 'false'}">${escapeHTML(emoji)}</button>`
     )).join('')}

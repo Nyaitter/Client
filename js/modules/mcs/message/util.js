@@ -1,5 +1,13 @@
 // Browser helpers for MCS Message (escaping, time, avatars, fallback markdown).
 
+export function safeStorage() {
+    try {
+        return globalThis.localStorage ?? null;
+    } catch (_) {
+        return null;
+    }
+}
+
 export function escapeHTML(value) {
     return String(value ?? '')
         .replace(/&/g, '&amp;')
@@ -70,10 +78,11 @@ export function userIconUrl(user) {
     if (user.icon_available === false) return NEKO_PATH;
     const iconData = typeof user.icon_data === 'string' ? user.icon_data.trim() : '';
     if (iconData) {
-        if (/^data:image\//i.test(iconData) || /^https?:\/\//i.test(iconData)) return iconData;
+        const direct = sanitizeMediaUrl(iconData);
+        if (direct) return direct;
         const configured = globalThis.NyaitterClientConfig?.userFileUrl?.(iconData);
-        if (configured) return configured;
-        if (iconData.startsWith('/')) return iconData;
+        if (configured && sanitizeMediaUrl(configured)) return configured;
+        if (iconData.startsWith('/') && !iconData.startsWith('//')) return iconData;
     }
     const id = Number(user.id ?? user.user_id);
     if (Number.isSafeInteger(id) && id > 0) {
@@ -95,13 +104,88 @@ export function userDisplayId(user) {
 export function safeHttpUrl(value) {
     const text = String(value ?? '').trim();
     if (!text) return '';
+    if (/[\u0000-\u001f\u007f]/.test(text)) return '';
     try {
         const url = new URL(text, globalThis.location?.href || 'https://nyaitter.jp/');
         if (url.protocol !== 'http:' && url.protocol !== 'https:') return '';
+        if (url.username || url.password) return '';
         return url.href;
     } catch (_) {
         return '';
     }
+}
+
+// リンクとして許可するのは http(s) と同一ページ内のハッシュだけ。
+// javascript: / data: / vbscript: 等は空文字を返して呼び出し側で無効化する。
+export function isSafeLinkHref(value) {
+    const text = String(value ?? '').trim();
+    if (!text || /[\u0000-\u001f\u007f]/.test(text)) return false;
+    if (text.startsWith('#')) return true;
+    try {
+        const url = new URL(text, globalThis.location?.href || 'https://nyaitter.jp/');
+        return (url.protocol === 'http:' || url.protocol === 'https:') && !url.username && !url.password;
+    } catch (_) {
+        return false;
+    }
+}
+
+// 画像・音声・動画の src に置ける URL（http(s) / blob / data:image / ルート相対）。
+export function sanitizeMediaUrl(value) {
+    const text = String(value ?? '').trim();
+    if (!text || /[\u0000-\u001f\u007f"'<>]/.test(text)) return '';
+    if (/^data:image\/(png|jpe?g|gif|webp|avif|svg\+xml)(;|,)/i.test(text)) return text;
+    if (/^blob:/i.test(text)) {
+        try {
+            const url = new URL(text);
+            return url.protocol === 'blob:' ? text : '';
+        } catch (_) {
+            return '';
+        }
+    }
+    if (text.startsWith('//')) return '';
+    if (text.startsWith('/')) {
+        return text.includes('..') ? '' : text;
+    }
+    return safeHttpUrl(text);
+}
+
+export function createAbortError() {
+    const error = new Error('aborted');
+    error.name = 'AbortError';
+    return error;
+}
+
+export function isAbortError(error) {
+    return Boolean(error && error.name === 'AbortError');
+}
+
+// 古いスレッドの応答を捨てるための中断ラッパー。
+// signal が中断されたら即座に AbortError で終わり、元の Promise の結果は使わない。
+export function withAbort(promise, signal) {
+    if (!signal) return Promise.resolve(promise);
+    if (signal.aborted) {
+        Promise.resolve(promise).catch(() => {});
+        return Promise.reject(createAbortError());
+    }
+    return new Promise((resolve, reject) => {
+        const onAbort = () => {
+            cleanup();
+            reject(createAbortError());
+        };
+        const cleanup = () => signal.removeEventListener('abort', onAbort);
+        signal.addEventListener('abort', onAbort, { once: true });
+        Promise.resolve(promise).then(
+            (value) => {
+                cleanup();
+                if (signal.aborted) reject(createAbortError());
+                else resolve(value);
+            },
+            (error) => {
+                cleanup();
+                reject(error);
+            },
+        );
+    });
 }
 
 export function createId(prefix = 'id') {
@@ -127,8 +211,10 @@ export function fallbackMarkdown(text) {
     const linked = escaped.replace(
         /(https?:\/\/[^\s<]+)/g,
         (url) => {
-            const href = escapeAttr(url.replace(/&amp;/g, '&'));
-            return `<a href="${href}" target="_blank" rel="noopener noreferrer nofollow">${url}</a>`;
+            const decoded = url.replace(/&amp;/g, '&');
+            const safe = safeHttpUrl(decoded);
+            if (!safe) return url;
+            return `<a href="${escapeAttr(decoded)}" target="_blank" rel="noopener noreferrer nofollow">${url}</a>`;
         },
     );
     return linked.replace(/\r?\n/g, '<br>');

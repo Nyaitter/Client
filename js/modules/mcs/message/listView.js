@@ -55,6 +55,9 @@ export function mountThreadList(host, {
     let query = '';
     let tab = 'inbox';
     let activeId = activeDmId != null ? String(activeDmId) : '';
+    let destroyed = false;
+    let listVersion = 0;
+    let visibleIds = [];
     const previewTexts = new Map();
     const previewPending = new Set();
 
@@ -149,9 +152,11 @@ export function mountThreadList(host, {
             const key = messageKey(latest);
             if (!key || previewTexts.has(key) || previewPending.has(key)) continue;
             previewPending.add(key);
-            Promise.resolve(decryptPreview(String(dm.id), latest))
+            Promise.resolve()
+                .then(() => decryptPreview(String(dm.id), latest))
                 .then((text) => {
                     previewTexts.delete(key);
+                    if (destroyed) return;
                     if (typeof text === 'string' && text) {
                         previewTexts.set(key, text);
                         render();
@@ -169,6 +174,7 @@ export function mountThreadList(host, {
     const currentVMs = () => rawThreads.map(buildVM);
 
     const render = () => {
+        if (destroyed) return;
         const all = currentVMs();
         const pendingCount = all.filter((vm) => vm.pending).length;
         if (requestCountEl) {
@@ -181,6 +187,7 @@ export function mountThreadList(host, {
             button.setAttribute('aria-selected', String(isActive));
         }
         const visible = filterThreads(all, { query, tab, pendingPredicate: (vm) => vm.pending });
+        visibleIds = visible.map((vm) => String(vm.id));
         patchKeyed(listEl, visible, {
             keyOf: (vm) => vm.key,
             create: (vm) => createThreadItem(vm),
@@ -199,10 +206,12 @@ export function mountThreadList(host, {
     };
 
     const loadMore = async () => {
-        if (!api?.listThreads || loading || !hasMore) return;
+        if (!api?.listThreads || loading || !hasMore || destroyed) return;
+        const version = listVersion;
         loading = true;
         try {
             const payload = await api.listThreads({ limit: pageSize, offset });
+            if (destroyed || version !== listVersion) return;
             const page = Array.isArray(payload?.dm) ? payload.dm : [];
             const known = new Set(rawThreads.map((dm) => String(dm.id)));
             for (const dm of page) {
@@ -216,11 +225,12 @@ export function mountThreadList(host, {
             queuePreviewDecrypt(page);
             render();
         } catch (error) {
+            if (destroyed || version !== listVersion) return;
             hasMore = true;
             onError?.(error);
         } finally {
             loading = false;
-            render();
+            if (!destroyed) render();
         }
     };
 
@@ -237,24 +247,30 @@ export function mountThreadList(host, {
         render();
     };
     let searchTimer = null;
-    searchInput?.addEventListener('input', () => {
+    const handleSearchInput = () => {
         clearTimeout(searchTimer);
         searchTimer = setTimeout(handleSearch, 70);
-    });
-    searchInput?.addEventListener('keydown', (event) => {
+    };
+    const handleSearchKeydown = (event) => {
         if (event.key === 'Escape') {
+            event.preventDefault();
             searchInput.value = '';
             handleSearch();
             searchInput.blur();
         }
-    });
+    };
+    const handleTabClick = (event) => {
+        const button = event.currentTarget;
+        tab = button.dataset.threadTab === 'requests' ? 'requests' : 'inbox';
+        render();
+    };
+    const handleEmptyNewClick = () => onNew?.();
+    searchInput?.addEventListener('input', handleSearchInput);
+    searchInput?.addEventListener('keydown', handleSearchKeydown);
     for (const button of tabs) {
-        button.addEventListener('click', () => {
-            tab = button.dataset.threadTab === 'requests' ? 'requests' : 'inbox';
-            render();
-        });
+        button.addEventListener('click', handleTabClick);
     }
-    emptyNewBtn?.addEventListener('click', () => onNew?.());
+    emptyNewBtn?.addEventListener('click', handleEmptyNewClick);
     const handleListClick = (event) => {
         const manage = event.target.closest?.('[data-action="open-dm-manage"]');
         if (manage) return; // グローバル側の DM 管理モーダルに任せる
@@ -264,9 +280,18 @@ export function mountThreadList(host, {
         if (dmId != null) onOpen?.(dmId);
     };
     const handleListKey = (event) => {
-        if (event.key !== 'Enter' && event.key !== ' ') return;
         const item = event.target.closest?.('.mcs-thread-item');
         if (!item || event.target.closest?.('button, a, input')) return;
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            if (event.altKey) return;
+            event.preventDefault();
+            const items = [...listEl.querySelectorAll('.mcs-thread-item')];
+            const index = items.indexOf(item);
+            const next = items[index + (event.key === 'ArrowDown' ? 1 : -1)];
+            next?.focus();
+            return;
+        }
+        if (event.key !== 'Enter' && event.key !== ' ') return;
         event.preventDefault();
         if (item.dataset.dmId != null) onOpen?.(item.dataset.dmId);
     };
@@ -283,11 +308,22 @@ export function mountThreadList(host, {
             await loadMore();
         },
         setThreads(threads, { more = false } = {}) {
+            listVersion += 1;
             rawThreads = Array.isArray(threads) ? [...threads] : [];
             offset = rawThreads.length;
             hasMore = Boolean(more);
             render();
             queuePreviewDecrypt(rawThreads);
+        },
+        getVisibleIds() {
+            return [...visibleIds];
+        },
+        focusItem(dmId) {
+            const key = String(dmId);
+            const node = [...listEl.children].find((child) => child.dataset.key === key);
+            if (!node) return false;
+            node.focus({ preventScroll: false });
+            return true;
         },
         setActive(dmId) {
             activeId = dmId != null ? String(dmId) : '';
@@ -317,16 +353,18 @@ export function mountThreadList(host, {
             render();
             return true;
         },
-        touchThread(dmId, latestMessage) {
+        touchThread(dmId, latestMessage, { ifLatest = false } = {}) {
             const key = String(dmId);
             const index = rawThreads.findIndex((dm) => String(dm.id) === key);
             if (index < 0) return false;
+            if (!latestMessage || typeof latestMessage !== 'object') return false;
+            if (ifLatest) {
+                const currentId = rawThreads[index].latest_message?.id;
+                if (currentId == null || String(currentId) !== messageKey(latestMessage)) return false;
+            }
             const updated = { ...rawThreads[index], latest_message: latestMessage };
             rawThreads.splice(index, 1);
             rawThreads.unshift(updated);
-            if (latestMessage && !latestMessage.e2e) {
-                // 平文はそのままプレビューへ反映される
-            }
             render();
             queuePreviewDecrypt([updated]);
             return true;
@@ -358,8 +396,15 @@ export function mountThreadList(host, {
             return rawThreads.some((dm) => String(dm.id) === String(dmId));
         },
         destroy() {
+            if (destroyed) return;
+            destroyed = true;
             observer?.disconnect();
+            observer = null;
             clearTimeout(searchTimer);
+            searchInput?.removeEventListener('input', handleSearchInput);
+            searchInput?.removeEventListener('keydown', handleSearchKeydown);
+            emptyNewBtn?.removeEventListener('click', handleEmptyNewClick);
+            for (const button of tabs) button.removeEventListener('click', handleTabClick);
             listEl.removeEventListener('click', handleListClick);
             listEl.removeEventListener('keydown', handleListKey);
             host.innerHTML = '';

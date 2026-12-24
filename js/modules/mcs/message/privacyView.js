@@ -41,7 +41,7 @@ export function privacyPanelHTML(prefs) {
 }
 
 export function mountPrivacyPanel(host, {
-    storage = globalThis.localStorage,
+    storage = null,
     onChange = null,
     confirm = null,
     toast = null,
@@ -62,12 +62,17 @@ export function mountPrivacyPanel(host, {
         const erase = event.target.closest?.('[data-privacy-action="erase"]');
         if (!erase) return;
         const message = t('mcsmsg.privacy.erase_local_confirm');
-        const ok = typeof confirm === 'function' ? await confirm(message) : globalThis.confirm?.(message);
-        if (!ok) return;
-        eraseLocalMessageData(storage);
+        let ok = false;
         try {
-            createDraftStore(storage).clear();
-            createReactionStore(storage).clear();
+            ok = typeof confirm === 'function' ? await confirm(message) : globalThis.confirm?.(message);
+        } catch (_) {
+            ok = false;
+        }
+        if (!ok) return;
+        try {
+            eraseLocalMessageData(storage);
+            createDraftStore(storage ?? undefined).clear();
+            createReactionStore(storage ?? undefined).clear();
         } catch (_) {}
         prefs = loadPrivacy(storage);
         render();

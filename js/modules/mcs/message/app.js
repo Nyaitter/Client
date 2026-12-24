@@ -6,7 +6,7 @@ import { t } from '../../i18n.js';
 import { ICONS } from '../../../icons.js';
 import { mountThreadList } from './listView.js';
 import { mountThread } from './threadView.js';
-import { escapeHTML } from './util.js';
+import { escapeHTML, safeStorage } from './util.js';
 
 export function renderListHeader(headerEl) {
     if (!headerEl) return;
@@ -27,7 +27,7 @@ export function mountMessageApp(host, {
     api = null,
     handlers = {},
     headerEl = null,
-    storage = globalThis.localStorage,
+    storage = null,
     renderMarkdown = null,
     now = () => Date.now(),
     onListReady = null,
@@ -39,6 +39,7 @@ export function mountMessageApp(host, {
     let thread = null;
     let list = null;
     let destroyed = false;
+    const store = storage ?? safeStorage();
 
     host.innerHTML = `<div class="mcs-msg-app" data-view="${currentView}">
         <aside class="mcs-msg-listpane" aria-label="${escapeHTML(t('nav.dm'))}"></aside>
@@ -60,6 +61,9 @@ export function mountMessageApp(host, {
         showPlaceholder(false);
         mountConversation();
         list?.setActive(currentDmId);
+        // デスクトップの2ペーン表示では、選択中スレッドへフォーカスを合わせておく
+        // （Alt+Arrow の連続移動が選択位置を基準に動く）。
+        if (listPane.offsetParent !== null) list?.focusItem(currentDmId);
     };
 
     const showPlaceholder = (show) => {
@@ -105,7 +109,7 @@ export function mountMessageApp(host, {
                 },
             },
             headerEl,
-            storage,
+            storage: store,
             renderMarkdown,
             now,
         });
@@ -142,6 +146,24 @@ export function mountMessageApp(host, {
     };
     headerEl?.addEventListener('click', onHeaderClick);
 
+    const onAppKeydown = (event) => {
+        if (!event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
+        if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+        if (event.target.closest?.('input, textarea, [contenteditable="true"]')) return;
+        const ids = list?.getVisibleIds?.() || [];
+        if (ids.length === 0) return;
+        event.preventDefault();
+        const focusedId = event.target.closest?.('.mcs-thread-item')?.dataset.dmId ?? null;
+        const currentId = focusedId ?? (currentDmId != null ? String(currentDmId) : null);
+        const index = currentId != null ? ids.indexOf(String(currentId)) : -1;
+        let nextIndex;
+        if (index < 0) nextIndex = event.key === 'ArrowDown' ? 0 : ids.length - 1;
+        else nextIndex = (index + (event.key === 'ArrowDown' ? 1 : -1) + ids.length) % ids.length;
+        if (nextIndex === index) return;
+        openThread(ids[nextIndex]);
+    };
+    host.addEventListener('keydown', onAppKeydown);
+
     return {
         get list() { return list; },
         get thread() { return thread; },
@@ -158,8 +180,10 @@ export function mountMessageApp(host, {
             list?.setActive(null);
         },
         destroy() {
+            if (destroyed) return;
             destroyed = true;
             headerEl?.removeEventListener('click', onHeaderClick);
+            host.removeEventListener('keydown', onAppKeydown);
             thread?.destroy();
             list?.destroy();
             host.innerHTML = '';

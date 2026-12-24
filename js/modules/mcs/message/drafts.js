@@ -1,5 +1,7 @@
 // Per-conversation drafts stored on this device only.
 
+import { safeStorage } from './util.js';
+
 export const DRAFTS_STORAGE_KEY = 'nyaitter_mcs_message_drafts_v1';
 
 function createMemoryStorage() {
@@ -11,7 +13,7 @@ function createMemoryStorage() {
     };
 }
 
-export function createDraftStore(storage = globalThis.localStorage, key = DRAFTS_STORAGE_KEY) {
+export function createDraftStore(storage = safeStorage(), key = DRAFTS_STORAGE_KEY) {
     const backend = storage || createMemoryStorage();
     const readAll = () => {
         try {

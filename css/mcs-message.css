@@ -4,11 +4,32 @@
 
 .mcs-msg-app,
 .mcs-msg-thread,
-.mcs-msg-modal {
+.mcs-msg-modal,
+.mcs-msg-menu,
+.mcs-msg-sheet,
+.mcs-msg-lightbox,
+.mcs-msg-privacy-panel,
+.mcs-msg-topbar {
     --mcs-msg-own-bg: color-mix(in srgb, var(--mcs-accent) 15%, var(--mcs-surface));
     --mcs-msg-soft-bg: color-mix(in srgb, var(--mcs-text) 4%, var(--mcs-surface));
     --mcs-msg-hover: color-mix(in srgb, var(--mcs-text) 6%, transparent);
     --mcs-msg-line: var(--mcs-border);
+    /* アクセント色は白地でコントラストが足りないため、リンクとフォーカス枠だけ
+       本文色を混ぜて 4.5:1 以上を確保する。ダークモードではアクセントそのまま。 */
+    --mcs-msg-link: color-mix(in srgb, var(--mcs-accent) 62%, var(--mcs-text));
+    --mcs-msg-focus: color-mix(in srgb, var(--mcs-accent) 72%, var(--mcs-text));
+}
+
+body.dark .mcs-msg-app,
+body.dark .mcs-msg-thread,
+body.dark .mcs-msg-modal,
+body.dark .mcs-msg-menu,
+body.dark .mcs-msg-sheet,
+body.dark .mcs-msg-lightbox,
+body.dark .mcs-msg-privacy-panel,
+body.dark .mcs-msg-topbar {
+    --mcs-msg-link: var(--mcs-accent);
+    --mcs-msg-focus: var(--mcs-accent);
 }
 
 .mcs-msg-app [hidden],
@@ -18,10 +39,47 @@
 }
 
 .mcs-msg-app :focus-visible,
+.mcs-msg-thread :focus-visible,
+.mcs-msg-menu :focus-visible,
 .mcs-msg-modal :focus-visible,
-#page-header .mcs-msg-topbar :focus-visible {
-    outline: 2px solid var(--mcs-accent);
+.mcs-msg-lightbox :focus-visible,
+.mcs-msg-privacy-panel :focus-visible,
+.mcs-msg-topbar :focus-visible {
+    outline: 2px solid var(--mcs-msg-focus);
     outline-offset: 2px;
+}
+
+/* キーボード操作時のトグルは、隠れた入力ではなく行全体にフォーカス枠を出す。 */
+.mcs-msg-privacy-panel .mcs-msg-toggle:has(.nui-toggle-input:focus-visible) {
+    outline: 2px solid var(--mcs-msg-focus);
+    outline-offset: 2px;
+    border-radius: var(--mcs-radius-sm);
+}
+
+/* NyaitterUI の付属 CSS は後から読み込まれ、同詳細度のフォーカス枠を
+   アクセント色で上書きするため、結合セレクタでコントラストのある色を保つ。 */
+.mcs-msg-privacy-panel .nui-toggle-input:focus-visible + .nui-toggle-track {
+    outline: none;
+}
+
+.mcs-msg-app .mcs-btn.nui-button:focus-visible,
+.mcs-msg-app .mcs-btn.nui-button-secondary:focus-visible,
+.mcs-msg-app .mcs-btn.nui-button-danger:focus-visible,
+.mcs-msg-privacy-panel .mcs-btn.nui-button-danger:focus-visible {
+    outline: 2px solid var(--mcs-msg-focus);
+    outline-offset: 2px;
+}
+
+.mcs-msg-input.nui-input:focus-visible {
+    outline: 2px solid var(--mcs-msg-focus);
+    outline-offset: -2px;
+    border-color: var(--mcs-msg-focus);
+}
+
+.mcs-msg-app button,
+.mcs-thread-pane button {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
 }
 
 /* ---- two-pane layout ---------------------------------------------------- */
@@ -120,7 +178,7 @@
 }
 
 .mcs-msg-topbar-sub.is-typing {
-    color: var(--mcs-accent);
+    color: var(--mcs-msg-link);
 }
 
 .mcs-msg-topbar-actions {
@@ -222,9 +280,9 @@
 }
 
 .mcs-msg-input:focus-visible {
-    outline: 2px solid var(--mcs-accent);
-    outline-offset: -1px;
-    border-color: var(--mcs-accent);
+    outline: 2px solid var(--mcs-msg-focus);
+    outline-offset: -2px;
+    border-color: var(--mcs-msg-focus);
 }
 
 .mcs-thread-tabs .mcs-seg-btn {
@@ -233,6 +291,16 @@
     justify-content: center;
     gap: 6px;
     min-height: var(--mcs-touch);
+    transition: background var(--mcs-motion), color var(--mcs-motion);
+}
+
+.mcs-thread-tabs .mcs-seg-btn:hover:not(.is-active) {
+    color: var(--mcs-text);
+    background: var(--mcs-msg-hover);
+}
+
+.mcs-thread-tabs .mcs-seg-btn:active:not(.is-active) {
+    background: color-mix(in srgb, var(--mcs-text) 10%, transparent);
 }
 
 .mcs-thread-list {
@@ -255,6 +323,10 @@
 
 .mcs-thread-item:hover {
     background: var(--mcs-msg-hover);
+}
+
+.mcs-thread-item:active {
+    background: color-mix(in srgb, var(--mcs-text) 10%, var(--mcs-surface));
 }
 
 .mcs-thread-item.is-active {
@@ -350,7 +422,7 @@
 }
 
 .mcs-thread-item.is-unread .mcs-thread-time {
-    color: var(--mcs-accent);
+    color: var(--mcs-msg-link);
     font-weight: 600;
 }
 
@@ -383,7 +455,7 @@
 }
 
 .mcs-thread-typing {
-    color: var(--mcs-accent);
+    color: var(--mcs-msg-link);
 }
 
 .mcs-thread-manage {
@@ -481,11 +553,11 @@
 }
 
 .mcs-msg-row.is-group-start {
-    margin-top: 12px;
+    margin-top: 14px;
 }
 
 .mcs-msg-row.is-day-start {
-    margin-top: 16px;
+    margin-top: 20px;
 }
 
 .mcs-msg-row-inner {
@@ -612,9 +684,17 @@
 }
 
 .mcs-msg-text a {
-    color: var(--mcs-accent);
+    color: var(--mcs-msg-link);
     text-decoration: underline;
     text-underline-offset: 2px;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+
+.mcs-msg-text a.is-blocked-link {
+    color: var(--mcs-text-muted);
+    text-decoration: line-through;
+    cursor: not-allowed;
 }
 
 .mcs-msg-text pre {
@@ -650,6 +730,30 @@
 .mcs-msg-decrypting {
     color: var(--mcs-text-muted);
     font-size: var(--mcs-fs-sm);
+}
+
+.mcs-msg-decryptfail {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px 10px;
+    max-width: 100%;
+    padding: 6px 10px;
+    border: 1px dashed color-mix(in srgb, var(--mcs-border) 80%, var(--mcs-text-muted));
+    border-radius: var(--mcs-radius-sm);
+    background: var(--mcs-msg-soft-bg);
+    color: var(--mcs-text-muted);
+    font-size: var(--mcs-fs-sm);
+}
+
+.mcs-msg-decryptfail-text {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.mcs-msg-decryptfail .mcs-msg-retry {
+    border-color: var(--mcs-border);
+    color: var(--mcs-text);
 }
 
 .mcs-msg-more {
@@ -716,26 +820,41 @@
     gap: 1px;
     width: 100%;
     min-width: 0;
-    margin-bottom: 5px;
-    padding: 3px 8px;
+    margin-bottom: 6px;
+    padding: 4px 10px;
     border: 0;
-    border-left: 2px solid var(--mcs-accent);
+    border-left: 3px solid var(--mcs-msg-link);
     border-radius: 0 var(--mcs-radius-sm) var(--mcs-radius-sm) 0;
     background: color-mix(in srgb, var(--mcs-text) 5%, transparent);
     color: var(--mcs-text-muted);
     font: inherit;
     text-align: left;
     cursor: pointer;
+    transition: background var(--mcs-motion);
+}
+
+.mcs-msg-reply:hover {
+    background: color-mix(in srgb, var(--mcs-text) 9%, transparent);
+}
+
+.mcs-msg-reply:active {
+    background: color-mix(in srgb, var(--mcs-text) 12%, transparent);
 }
 
 .mcs-msg-reply-name {
     font-size: 0.76rem;
     font-weight: 600;
+    line-height: 1.3;
     color: var(--mcs-text);
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .mcs-msg-reply-text {
     font-size: 0.78rem;
+    line-height: 1.4;
     max-width: 100%;
     white-space: nowrap;
     overflow: hidden;
@@ -760,7 +879,11 @@
 .mcs-msg-linkpreview-host {
     font-size: 0.76rem;
     font-weight: 600;
-    color: var(--mcs-accent);
+    color: var(--mcs-msg-link);
+}
+
+.mcs-msg-linkpreview:hover {
+    border-color: color-mix(in srgb, var(--mcs-text-muted) 45%, var(--mcs-border));
 }
 
 .mcs-msg-linkpreview-path {
@@ -788,15 +911,20 @@
 
 .mcs-msg-att-image {
     display: block;
-    width: 240px;
-    max-width: 240px;
+    width: min(240px, 100%);
+    max-width: 100%;
     padding: 0;
-    border: 0;
+    border: 1px solid color-mix(in srgb, var(--mcs-border) 85%, transparent);
     border-radius: var(--mcs-radius-sm);
     background: transparent;
     cursor: zoom-in;
     overflow: hidden;
     line-height: 0;
+    transition: border-color var(--mcs-motion);
+}
+
+.mcs-msg-att-image:hover {
+    border-color: color-mix(in srgb, var(--mcs-text-muted) 45%, var(--mcs-border));
 }
 
 .mcs-msg-att-image img {
@@ -847,6 +975,18 @@
     font-size: var(--mcs-fs-sm);
     cursor: pointer;
     text-align: left;
+    transition: background var(--mcs-motion), border-color var(--mcs-motion);
+}
+
+.mcs-msg-att-load:hover,
+.mcs-msg-att-file:hover {
+    background: var(--mcs-msg-hover);
+    border-color: color-mix(in srgb, var(--mcs-text-muted) 45%, var(--mcs-border));
+}
+
+.mcs-msg-att-load:active,
+.mcs-msg-att-file:active {
+    background: color-mix(in srgb, var(--mcs-text) 10%, var(--mcs-surface));
 }
 
 .mcs-msg-att-load svg,
@@ -958,7 +1098,7 @@
 }
 
 .mcs-msg-row.is-highlight .mcs-msg-bubble {
-    outline: 2px solid var(--mcs-accent);
+    outline: 2px solid var(--mcs-msg-focus);
     outline-offset: 3px;
     border-radius: var(--mcs-radius-sm);
 }
@@ -1048,7 +1188,7 @@
     border: 1px solid var(--mcs-accent);
     border-radius: var(--mcs-radius-pill);
     background: var(--mcs-surface);
-    color: var(--mcs-accent);
+    color: var(--mcs-msg-link);
     font: inherit;
     font-size: var(--mcs-fs-sm);
     font-weight: 600;
@@ -1112,6 +1252,8 @@
     border-radius: var(--mcs-radius-md);
     resize: none;
     overflow-y: auto;
+    box-sizing: border-box;
+    display: block;
 }
 
 .mcs-msg-attach-btn {
@@ -1124,6 +1266,8 @@
     color: var(--mcs-disabled-text);
     border-color: var(--mcs-border);
     background: var(--mcs-disabled-bg);
+    transition: background var(--mcs-motion), border-color var(--mcs-motion),
+        color var(--mcs-motion), transform 120ms ease-out;
 }
 
 .mcs-msg-send.is-ready {
@@ -1137,8 +1281,20 @@
     border-color: var(--mcs-accent-hover);
 }
 
+.mcs-msg-send.is-ready:active:not(:disabled) {
+    transform: scale(0.94);
+}
+
 .mcs-msg-send:disabled {
     cursor: default;
+}
+
+.mcs-msg-thread .mcs-icon-button:active:not(:disabled) {
+    transform: scale(0.94);
+}
+
+.mcs-msg-thread .mcs-icon-button {
+    transition: background var(--mcs-motion), color var(--mcs-motion), transform 120ms ease-out;
 }
 
 .mcs-msg-reply-strip {
@@ -1359,6 +1515,10 @@
     background: var(--mcs-msg-hover);
 }
 
+.mcs-msg-emoji-btn:active {
+    transform: scale(0.92);
+}
+
 .mcs-msg-emoji-btn.is-mine {
     border-color: var(--mcs-accent);
     background: color-mix(in srgb, var(--mcs-accent) 12%, var(--mcs-surface));
@@ -1391,6 +1551,10 @@
 
 .mcs-msg-menu-item:hover {
     background: var(--mcs-msg-hover);
+}
+
+.mcs-msg-menu-item:active {
+    background: color-mix(in srgb, var(--mcs-text) 10%, transparent);
 }
 
 .mcs-msg-menu-item svg {
@@ -1489,14 +1653,19 @@
 .mcs-msg-toggle-label {
     font-size: var(--mcs-fs-md);
     font-weight: 600;
+    line-height: 1.35;
     color: var(--mcs-text);
 }
 
+/* 日本語の説明文は文節単位で折り返し、最後の行に 1〜2 文字だけ残らないようにする。 */
 .mcs-msg-toggle-desc {
     font-size: var(--mcs-fs-xs);
     font-weight: 400;
     color: var(--mcs-text-muted);
     line-height: 1.5;
+    word-break: auto-phrase;
+    text-wrap: pretty;
+    overflow-wrap: break-word;
 }
 
 .mcs-msg-erase {
@@ -1745,7 +1914,20 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .mcs-thread-item {
+    .mcs-thread-item,
+    .mcs-msg-reply,
+    .mcs-msg-att-image,
+    .mcs-msg-att-load,
+    .mcs-msg-att-file,
+    .mcs-msg-send,
+    .mcs-msg-thread .mcs-icon-button,
+    .mcs-thread-tabs .mcs-seg-btn {
         transition: none;
+    }
+
+    .mcs-msg-send.is-ready:active:not(:disabled),
+    .mcs-msg-thread .mcs-icon-button:active:not(:disabled),
+    .mcs-msg-emoji-btn:active {
+        transform: none;
     }
 }

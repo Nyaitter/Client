@@ -22,6 +22,7 @@ import {
     failOptimistic,
     setMessagePlaintext,
     createConversationState,
+    applyRealtimeToState,
     MESSAGE_PAGE_SIZE,
     MAX_MESSAGE_LENGTH,
 } from './model.js';
@@ -36,7 +37,7 @@ import {
     shouldMarkRead,
     shouldEmitTyping,
     linkPreviewFor,
-    sanitizeOutgoingUrl,
+    sanitizeLinkUrl,
     sanitizeOutgoingText,
 } from './privacy.js';
 import { mountPrivacyPanel } from './privacyView.js';
@@ -61,7 +62,9 @@ import {
     createId,
     randomUUID,
     fallbackMarkdown,
-    safeHttpUrl,
+    safeStorage,
+    withAbort,
+    isAbortError,
 } from './util.js';
 
 export function mountThread(host, {
@@ -72,15 +75,16 @@ export function mountThread(host, {
     api = null,
     handlers = {},
     headerEl = null,
-    storage = globalThis.localStorage,
+    storage = null,
     renderMarkdown = null,
     now = () => Date.now(),
 } = {}) {
     const threadDmId = String(dmId ?? dm?.id ?? '');
     const meId = Number(currentUser?.id);
-    const draftStore = createDraftStore(storage);
-    const reactionStore = createReactionStore(storage);
-    let prefs = loadPrivacy(storage);
+    const store = storage ?? safeStorage();
+    const draftStore = createDraftStore(store);
+    const reactionStore = createReactionStore(store);
+    let prefs = loadPrivacy(store);
     let dmMeta = dm ? { ...dm } : { id: threadDmId };
 
     let state = createConversationState();
@@ -89,6 +93,8 @@ export function mountThread(host, {
     let loadingOlder = false;
     let olderCooldownUntil = 0;
     let destroyed = false;
+    const lifetime = new AbortController();
+    const sending = new Set();
 
     const heights = new Map();
     const decrypting = new Set();
@@ -107,6 +113,8 @@ export function mountThread(host, {
     let highlightKey = '';
     let highlightTimer = null;
     let newPillVisible = false;
+    let stickBottom = true;
+    let lastScrollTop = 0;
     let readMarkerVisible = false;
     let lastReadKey = null;
     let readTimer = null;
@@ -205,9 +213,15 @@ export function mountThread(host, {
 
     const ctx = {
         maxLength: MAX_MESSAGE_LENGTH,
-        markdown: (text, vm) => (typeof renderMarkdown === 'function'
-            ? renderMarkdown(text, vm)
-            : fallbackMarkdown(text)),
+        markdown: (text, vm) => {
+            if (typeof renderMarkdown === 'function') {
+                try {
+                    const html = renderMarkdown(text, vm);
+                    if (typeof html === 'string') return html;
+                } catch (_) {}
+            }
+            return fallbackMarkdown(text);
+        },
     };
 
     // ---- header -----------------------------------------------------------
@@ -435,9 +449,22 @@ export function mountThread(host, {
     // ---- rendering --------------------------------------------------------
     function patchRowLinks(node) {
         node.querySelectorAll('.mcs-msg-text a[href], .mcs-msg-linkpreview[href]').forEach((anchor) => {
-            const raw = anchor.getAttribute('href');
-            const cleaned = sanitizeOutgoingUrl(raw, prefs);
-            if (cleaned && cleaned !== raw) anchor.setAttribute('href', cleaned);
+            const raw = anchor.getAttribute('href') || '';
+            const cleaned = sanitizeLinkUrl(raw, prefs);
+            if (!cleaned) {
+                anchor.removeAttribute('href');
+                anchor.removeAttribute('target');
+                anchor.removeAttribute('rel');
+                anchor.setAttribute('aria-disabled', 'true');
+                anchor.classList.add('is-blocked-link');
+                return;
+            }
+            if (cleaned !== raw) anchor.setAttribute('href', cleaned);
+            if (cleaned.startsWith('#')) {
+                anchor.removeAttribute('target');
+                anchor.removeAttribute('rel');
+                return;
+            }
             anchor.setAttribute('target', '_blank');
             anchor.setAttribute('rel', 'noopener noreferrer nofollow');
         });
@@ -490,7 +517,8 @@ export function mountThread(host, {
             return;
         }
         const viewportHeight = scroller.clientHeight || 600;
-        const pinnedBottom = scrollBottom || !state.loaded
+        if (scrollBottom) stickBottom = true;
+        const pinnedBottom = scrollBottom || stickBottom || !state.loaded
             || (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight) <= 8;
         let anchorIndex = -1;
         let anchorOffset = 0;
@@ -577,6 +605,7 @@ export function mountThread(host, {
 
     function scrollToBottomNow() {
         scroller.scrollTop = scroller.scrollHeight;
+        stickBottom = true;
         newPillVisible = false;
         newPill.hidden = true;
     }
@@ -598,7 +627,7 @@ export function mountThread(host, {
             const key = messageKey(message);
             decryptRunning += 1;
             Promise.resolve()
-                .then(() => api.decryptMessage(threadDmId, message))
+                .then(() => withAbort(api.decryptMessage(threadDmId, message), lifetime.signal))
                 .then((text) => {
                     if (destroyed) return;
                     if (typeof text === 'string') {
@@ -608,16 +637,24 @@ export function mountThread(host, {
                         decryptFailed.add(key);
                     }
                 })
-                .catch(() => {
-                    decryptFailed.add(key);
+                .catch((error) => {
+                    if (!destroyed && !isAbortError(error)) decryptFailed.add(key);
                 })
                 .finally(() => {
                     decrypting.delete(key);
                     decryptRunning -= 1;
                     if (!destroyed) scheduleRender();
-                    pumpDecrypt();
+                    if (!destroyed) pumpDecrypt();
                 });
         }
+    }
+
+    function retryDecrypt(key) {
+        if (!key) return;
+        const message = state.items.find((item) => messageKey(item) === String(key));
+        if (!message || !message.e2e) return;
+        decryptFailed.delete(key);
+        scheduleRender();
     }
 
     function hydrateRendered() {
@@ -637,13 +674,15 @@ export function mountThread(host, {
                 if (!attMeta.has(attKey) && !attMetaLoading.has(attKey) && typeof api?.decryptAttachmentMeta === 'function') {
                     attMetaLoading.add(attKey);
                     Promise.resolve()
-                        .then(() => api.decryptAttachmentMeta(threadDmId, attachment))
+                        .then(() => withAbort(api.decryptAttachmentMeta(threadDmId, attachment), lifetime.signal))
                         .then((meta) => {
                             if (destroyed) return;
                             if (meta && typeof meta === 'object') attMeta.set(attKey, meta);
                             else attMeta.set(attKey, {});
                         })
-                        .catch(() => attMeta.set(attKey, {}))
+                        .catch(() => {
+                            if (!destroyed) attMeta.set(attKey, {});
+                        })
                         .finally(() => {
                             attMetaLoading.delete(attKey);
                             if (!destroyed) scheduleRender();
@@ -672,7 +711,7 @@ export function mountThread(host, {
         attFailed.delete(attKey);
         if (!silent) scheduleRender();
         return Promise.resolve()
-            .then(() => api.decryptAttachment(threadDmId, attachment))
+            .then(() => withAbort(api.decryptAttachment(threadDmId, attachment), lifetime.signal))
             .then((result) => {
                 if (destroyed) return null;
                 const url = typeof result === 'string' ? result : result?.url;
@@ -681,9 +720,10 @@ export function mountThread(host, {
                 if (result?.objectUrl !== false && url.startsWith('blob:')) objectUrls.add(url);
                 return url;
             })
-            .catch(() => {
-                if (!destroyed && !silent) attFailed.add(attKey);
-                if (!destroyed && !silent) handlers.onToast?.(t('post.attachment_download_failed'));
+            .catch((error) => {
+                if (destroyed || isAbortError(error)) return null;
+                if (!silent) attFailed.add(attKey);
+                if (!silent) handlers.onToast?.(t('post.attachment_download_failed'));
                 return null;
             })
             .finally(() => {
@@ -756,34 +796,39 @@ export function mountThread(host, {
         searchInput?.select();
     }
 
-    function closeSearch() {
+    function closeSearch({ restoreFocus = false } = {}) {
         searchState = { open: false, query: '', matches: [], current: -1 };
         searchBar.hidden = true;
         if (searchInput) searchInput.value = '';
         searchCount.textContent = '';
         highlightKey = '';
         scheduleRender();
+        if (restoreFocus) headerEl?.querySelector('[data-msg-action="toggle-search"]')?.focus({ preventScroll: true });
     }
 
     let searchTimer = null;
-    searchInput?.addEventListener('input', () => {
+    const onSearchInput = () => {
         clearTimeout(searchTimer);
         searchTimer = setTimeout(runSearch, 140);
-    });
-    searchInput?.addEventListener('keydown', (event) => {
+    };
+    const onSearchKeydown = (event) => {
         if (event.key === 'Enter') {
             event.preventDefault();
             if (searchState.matches.length === 0) runSearch();
             else stepSearch(event.shiftKey ? -1 : 1);
         } else if (event.key === 'Escape') {
-            closeSearch();
+            event.preventDefault();
+            closeSearch({ restoreFocus: true });
         }
-    });
+    };
+    searchInput?.addEventListener('input', onSearchInput);
+    searchInput?.addEventListener('keydown', onSearchKeydown);
 
     function scrollToKey(key) {
         const items = sortedItems();
         const index = items.findIndex((item) => messageKey(item) === String(key));
         if (index < 0) return false;
+        stickBottom = false;
         let top = 0;
         for (let i = 0; i < index; i += 1) top += heightOf(i);
         scroller.scrollTop = Math.max(0, top - Math.min(160, scroller.clientHeight * 0.3));
@@ -827,7 +872,7 @@ export function mountThread(host, {
     // ---- editing ----------------------------------------------------------
     function startEdit(key) {
         const message = state.items.find((item) => messageKey(item) === key);
-        if (!message || Number(message.userid) !== meId || message.type === 'system' || message.deleted || message.deleted_at) return;
+        if (!message || message._optimistic || Number(message.userid) !== meId || message.type === 'system' || message.deleted || message.deleted_at) return;
         if (message.e2e && message._plaintext == null) {
             handlers.onToast?.(t('dm.key_code.encrypted_unavailable'));
             return;
@@ -862,7 +907,7 @@ export function mountThread(host, {
             if (updated && typeof updated === 'object') {
                 const merged = { ...message, ...updated };
                 merged._plaintext = text;
-                state = upsertMessage(state, merged).state;
+                state = setMessagePlaintext(upsertMessage(state, merged).state, key, text);
             }
             editingKey = '';
             scheduleRender();
@@ -916,7 +961,7 @@ export function mountThread(host, {
         if (message.type !== 'system') {
             items.push(`<button type="button" class="mcs-msg-menu-item" role="menuitem" data-msg-action="copy">${ICONS.copy}<span>${escapeHTML(t('common.copy'))}</span></button>`);
         }
-        if (own && !deleted && isUser && (!message.e2e || message._plaintext != null)) {
+        if (own && !message._optimistic && !deleted && isUser && (!message.e2e || message._plaintext != null)) {
             items.push(`<button type="button" class="mcs-msg-menu-item" role="menuitem" data-msg-action="edit">${ICONS.edit}<span>${escapeHTML(t('post.edit'))}</span></button>`);
         }
         if (own && !deleted) {
@@ -938,16 +983,20 @@ export function mountThread(host, {
         menuEl.style.left = `${left}px`;
         menuEl.style.top = `${top}px`;
         menuEl.classList.add('is-open');
+        menuEl.querySelector('.mcs-msg-menu-item, .mcs-msg-emoji-btn')?.focus({ preventScroll: true });
     }
 
-    function closeMenu() {
+    function closeMenu({ restoreFocus = false } = {}) {
         if (menuEl.hidden) return;
+        const hadFocus = menuEl.contains(document.activeElement);
+        const button = menuButton;
         menuEl.hidden = true;
         menuEl.classList.remove('is-open');
         menuEl.innerHTML = '';
         menuKey = null;
         menuButton = null;
         menuScrollTop = null;
+        if ((restoreFocus || hadFocus) && button?.isConnected) button.focus({ preventScroll: true });
     }
 
     // ---- privacy sheet ----------------------------------------------------
@@ -956,7 +1005,7 @@ export function mountThread(host, {
         sheetEl.hidden = false;
         if (!privacyPanel) {
             privacyPanel = mountPrivacyPanel(privacyBody, {
-                storage,
+                storage: store,
                 confirm: handlers.onConfirm || (async (message) => globalThis.confirm?.(message)),
                 toast: handlers.onToast,
                 onChange: (next) => {
@@ -968,12 +1017,13 @@ export function mountThread(host, {
         } else {
             privacyPanel.refresh();
         }
-        sheetEl.querySelector('[data-msg-action="privacy-close"]')?.focus();
+        sheetEl.querySelector('[data-msg-action="privacy-close"]')?.focus({ preventScroll: true });
     }
 
-    function closePrivacySheet() {
+    function closePrivacySheet({ restoreFocus = false } = {}) {
         sheetOpen = false;
         sheetEl.hidden = true;
+        if (restoreFocus) headerEl?.querySelector('[data-msg-action="privacy"]')?.focus({ preventScroll: true });
     }
 
     // ---- lightbox ---------------------------------------------------------
@@ -1131,10 +1181,14 @@ export function mountThread(host, {
     }
 
     async function deliverMessage(tempId, payload, localAttachments) {
+        if (sending.has(tempId)) return false;
+        sending.add(tempId);
         try {
             const result = await api.sendMessage(threadDmId, payload);
             const serverMessage = result?.message;
-            if (!serverMessage || typeof serverMessage !== 'object') throw new Error('invalid response');
+            if (!serverMessage || typeof serverMessage !== 'object' || messageKey(serverMessage) === '') {
+                throw new Error('invalid response');
+            }
             const plaintext = payload.content || '';
             const confirmed = { ...serverMessage };
             if (plaintext) confirmed._plaintext = plaintext;
@@ -1146,16 +1200,18 @@ export function mountThread(host, {
                     objectUrls.delete(entry.url);
                 }
             }
-            scheduleRender({ scrollBottom: isNearBottom() });
+            if (!destroyed) scheduleRender({ scrollBottom: isNearBottom() });
             return true;
         } catch (error) {
             state = failOptimistic(state, tempId).state;
             pendingRetry.set(tempId, { ...payload, localAttachments });
-            scheduleRender();
+            if (!destroyed) scheduleRender();
             handlers.onToast?.(error?.code === 'dm-key-blocked'
                 ? t('dm.key_code.send_blocked')
                 : (error?.message || t('dm.send_failed', { message: '' })));
             return false;
+        } finally {
+            sending.delete(tempId);
         }
     }
 
@@ -1206,13 +1262,18 @@ export function mountThread(host, {
     }
 
     async function retryFailed(tempId) {
+        if (sending.has(tempId)) return;
         const payload = pendingRetry.get(tempId);
         if (!payload) return;
-        const message = state.items.find((item) => messageKey(item) === tempId);
-        if (message) {
-            state = upsertMessage(state, { ...message, _status: 'pending' }).state;
-            scheduleRender();
-        }
+        const message = state.items.find((item) => messageKey(item) === String(tempId));
+        if (!message || message._status !== 'failed') return;
+        state = {
+            ...state,
+            items: state.items.map((item) => (
+                messageKey(item) === String(tempId) ? { ...item, _status: 'pending' } : item
+            )),
+        };
+        scheduleRender();
         await deliverMessage(tempId, payload, payload.localAttachments || []);
     }
 
@@ -1282,9 +1343,12 @@ export function mountThread(host, {
             if (!readMarkerVisible) return;
             if (!shouldMarkRead(prefs, { pageVisible: document.visibilityState !== 'hidden' })) return;
             lastReadKey = latestKey;
-            Promise.resolve(api.markRead?.(threadDmId)).then(() => {
-                handlers.onRead?.(threadDmId);
-            }).catch(() => {});
+            Promise.resolve()
+                .then(() => withAbort(api.markRead?.(threadDmId), lifetime.signal))
+                .then(() => {
+                    if (!destroyed) handlers.onRead?.(threadDmId);
+                })
+                .catch(() => {});
         }, 450);
     }
 
@@ -1297,11 +1361,11 @@ export function mountThread(host, {
         updateTopStatus();
         const anchor = { scrollTop: scroller.scrollTop, scrollHeight: scroller.scrollHeight };
         try {
-            const payload = await api.getConversation(threadDmId, {
+            const payload = await withAbort(api.getConversation(threadDmId, {
                 limit: MESSAGE_PAGE_SIZE,
                 before: messageKey(first),
                 markRead: false,
-            });
+            }), lifetime.signal);
             if (destroyed) return false;
             const olderDm = Array.isArray(payload?.dm) ? payload.dm[0] : null;
             const posts = Array.isArray(olderDm?.post) ? olderDm.post : [];
@@ -1325,79 +1389,70 @@ export function mountThread(host, {
         } catch (error) {
             loadingOlder = false;
             updateTopStatus();
-            handlers.onToast?.(t('dmscreen.load_failed_retry'));
+            if (!destroyed && !isAbortError(error)) {
+                handlers.onToast?.(t('dmscreen.load_failed_retry'));
+            }
             return false;
         }
     }
 
     // ---- realtime ---------------------------------------------------------
     function applyRealtime(event) {
-        if (!event || destroyed) return;
-        const eventDmId = event.dm_id != null ? String(event.dm_id) : '';
-        if (eventDmId !== threadDmId) return;
-        if (event.type === 'dm_message') {
-            const message = event.message;
-            if (!message || typeof message !== 'object') return;
-            const result = upsertMessage(state, message);
-            if (!result.changed) return;
-            state = result.state;
-            if (result.added) {
-                const near = isNearBottom();
-                if (near) {
-                    scheduleRender({ scrollBottom: true });
+        if (!event || typeof event !== 'object' || destroyed) return;
+        try {
+            const eventDmId = event.dm_id != null ? String(event.dm_id) : '';
+            if (eventDmId !== threadDmId) return;
+            if (event.type === 'dm_message' || event.type === 'dm_message_edited') {
+                const message = event.message;
+                const key = message && typeof message === 'object' ? messageKey(message) : '';
+                if (!key) return;
+                const result = applyRealtimeToState(state, event, { meId });
+                if (result.action === 'ignored' || result.action === 'duplicate') return;
+                if (event.type === 'dm_message_edited') decryptFailed.delete(key);
+                state = result.state;
+                if (event.type === 'dm_message' && result.action === 'added') {
+                    const near = isNearBottom();
+                    if (near) {
+                        scheduleRender({ scrollBottom: true });
+                    } else {
+                        newPillVisible = true;
+                        scheduleRender();
+                    }
+                    if (Number(message.userid) !== meId) scheduleMarkRead();
                 } else {
-                    newPillVisible = true;
                     scheduleRender();
                 }
-                if (Number(message.userid) !== meId) scheduleMarkRead();
-            } else {
-                scheduleRender();
+                return;
             }
-            return;
-        }
-        if (event.type === 'dm_message_edited') {
-            const message = event.message;
-            if (!message || typeof message !== 'object') return;
-            const key = messageKey(message);
-            decryptFailed.delete(key);
-            if (!state.items.some((item) => messageKey(item) === key)) return;
-            state = upsertMessage(state, message).state;
-            scheduleRender();
-            return;
-        }
-        if (event.type === 'dm_read') {
-            if (Number(event.reader_id) === meId) return;
-            let changed = false;
-            const items = state.items.map((item) => {
-                if (Number(item.userid) === meId && Number(item.read_count || 0) < 1) {
-                    changed = true;
-                    return { ...item, read_count: 1 };
+            if (event.type === 'dm_read') {
+                const result = applyRealtimeToState(state, event, { meId });
+                if (result.action === 'read') {
+                    state = result.state;
+                    scheduleRender();
                 }
-                return item;
-            });
-            if (changed) {
-                state = { ...state, items };
-                scheduleRender();
+                return;
             }
-            return;
-        }
-        if (event.type === 'dm_typing') {
-            if (Number(event.user_id) === meId) return;
-            if (event.active) {
-                const user = getUser(event.user_id);
-                typingName = user?.name || t('dm.unknown_name');
-                updateHeaderSubtitle();
-                clearTimeout(typingTimer);
-                const expires = Number(event.expires_at) || (Date.now() + 4000);
-                typingTimer = setTimeout(() => {
-                    typingName = '';
+            if (event.type === 'dm_typing') {
+                const uid = Number(event.user_id);
+                if (!Number.isFinite(uid) || uid === meId) return;
+                if (event.active) {
+                    const user = getUser(uid);
+                    typingName = user?.name || t('dm.unknown_name');
                     updateHeaderSubtitle();
-                }, Math.max(500, Math.min(6000, expires - Date.now())));
-            } else {
-                typingName = '';
-                clearTimeout(typingTimer);
-                updateHeaderSubtitle();
+                    clearTimeout(typingTimer);
+                    const expires = Number(event.expires_at) || (Date.now() + 4000);
+                    typingTimer = setTimeout(() => {
+                        typingName = '';
+                        updateHeaderSubtitle();
+                    }, Math.max(500, Math.min(6000, expires - Date.now())));
+                } else {
+                    typingName = '';
+                    clearTimeout(typingTimer);
+                    updateHeaderSubtitle();
+                }
             }
+        } catch (error) {
+            console.warn('[mcs-message] realtime event ignored', error);
         }
     }
 
@@ -1456,6 +1511,10 @@ export function mountThread(host, {
         }
         if (action === 'retry') {
             void retryFailed(rowKey);
+            return;
+        }
+        if (action === 'retry-decrypt') {
+            retryDecrypt(rowKey);
             return;
         }
         if (action === 'load-image' || action === 'load-media') {
@@ -1564,10 +1623,14 @@ export function mountThread(host, {
             if (!menuEl.hidden && menuScrollTop != null && Math.abs(scroller.scrollTop - menuScrollTop) > 2) {
                 closeMenu();
             }
+            const top = scroller.scrollTop;
+            if (top < lastScrollTop - 1) stickBottom = false;
+            else if (isNearBottom()) stickBottom = true;
+            lastScrollTop = top;
             if (scroller.scrollTop <= 140 && state.hasMore && !loadingOlder && !loadingInitial && Date.now() > olderCooldownUntil) {
                 void loadOlder();
             }
-            if (isNearBottom()) {
+            if (stickBottom) {
                 newPillVisible = false;
                 newPill.hidden = true;
             }
@@ -1579,21 +1642,23 @@ export function mountThread(host, {
     scroller.addEventListener('scroll', onScroll, { passive: true });
 
     // ---- composer events --------------------------------------------------
-    input?.addEventListener('input', () => {
+    const onInput = () => {
         autosize();
         updateSendState();
         scheduleDraftSave();
         notifyTyping();
-    });
-    input?.addEventListener('keydown', (event) => {
+    };
+    const onInputKeydown = (event) => {
+        if (event.isComposing) return;
         if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
             event.preventDefault();
             void sendCurrent();
         } else if (event.key === 'Escape' && replyTo) {
+            event.preventDefault();
             setReply(null);
         }
-    });
-    input?.addEventListener('paste', (event) => {
+    };
+    const onInputPaste = (event) => {
         const files = Array.from(event.clipboardData?.items || [])
             .filter((item) => item.kind === 'file')
             .map((item, index) => {
@@ -1605,27 +1670,67 @@ export function mountThread(host, {
             })
             .filter(Boolean);
         if (files.length) addFiles(files);
-    });
-    composer?.addEventListener('submit', (event) => {
+    };
+    const onComposerSubmit = (event) => {
         event.preventDefault();
         void sendCurrent();
-    });
-    fileInput?.addEventListener('change', () => {
+    };
+    const onFileChange = () => {
         addFiles(fileInput.files);
         fileInput.value = '';
-    });
-    replyStrip?.addEventListener('click', (event) => {
+    };
+    const onReplyStripClick = (event) => {
         if (event.target.closest?.('[data-role="reply-cancel"]')) setReply(null);
-    });
-    root.addEventListener('click', onThreadClick);
-    root.addEventListener('keydown', (event) => {
-        if (event.key === 'Escape') {
-            if (sheetOpen) closePrivacySheet();
-            else if (lightboxUrl) closeLightbox();
-            else if (!menuEl.hidden) closeMenu();
-            else if (searchState.open) closeSearch();
+    };
+    const onRootKeydown = (event) => {
+        if (event.isComposing) return;
+        const editInput = event.target.closest?.('[data-role="edit-input"]');
+        if (editInput) {
+            const rowKey = editInput.closest('.mcs-msg-row')?.dataset.key || '';
+            if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+                event.preventDefault();
+                void saveEdit(rowKey);
+                return;
+            }
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                cancelEdit();
+                return;
+            }
         }
-    });
+        if (!menuEl.hidden && menuEl.contains(event.target)) {
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                closeMenu({ restoreFocus: true });
+                return;
+            }
+            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                const focusables = [...menuEl.querySelectorAll('.mcs-msg-emoji-btn, .mcs-msg-menu-item')];
+                if (focusables.length) {
+                    event.preventDefault();
+                    const current = focusables.indexOf(document.activeElement);
+                    const delta = event.key === 'ArrowDown' ? 1 : -1;
+                    const next = (current + delta + focusables.length) % focusables.length;
+                    focusables[next].focus({ preventScroll: true });
+                    return;
+                }
+            }
+        }
+        if (event.key === 'Escape') {
+            if (sheetOpen) closePrivacySheet({ restoreFocus: true });
+            else if (lightboxUrl) closeLightbox();
+            else if (!menuEl.hidden) closeMenu({ restoreFocus: true });
+            else if (searchState.open) closeSearch({ restoreFocus: true });
+        }
+    };
+    input?.addEventListener('input', onInput);
+    input?.addEventListener('keydown', onInputKeydown);
+    input?.addEventListener('paste', onInputPaste);
+    composer?.addEventListener('submit', onComposerSubmit);
+    fileInput?.addEventListener('change', onFileChange);
+    replyStrip?.addEventListener('click', onReplyStripClick);
+    root.addEventListener('click', onThreadClick);
+    root.addEventListener('keydown', onRootKeydown);
 
     // drag & drop
     const onDragEnter = (event) => {
@@ -1703,11 +1808,15 @@ export function mountThread(host, {
         loadingInitial = true;
         updateTopStatus();
         try {
-            const payload = await api.getConversation(threadDmId, { limit: MESSAGE_PAGE_SIZE, markRead: false });
+            const payload = await withAbort(
+                api.getConversation(threadDmId, { limit: MESSAGE_PAGE_SIZE, markRead: false }),
+                lifetime.signal,
+            );
             if (destroyed) return;
             const loadedDm = Array.isArray(payload?.dm) ? payload.dm[0] : null;
             if (!loadedDm) throw new Error('DM not found');
             dmMeta = { ...dmMeta, ...loadedDm };
+            heights.clear();
             state = mergeWindow(createConversationState(), loadedDm.post || [], {
                 hasMore: Boolean(loadedDm.has_more_messages),
             });
@@ -1722,12 +1831,13 @@ export function mountThread(host, {
                 }
             });
             try {
-                const callInfo = await api.getCallState?.(threadDmId);
+                const callInfo = await withAbort(api.getCallState?.(threadDmId), lifetime.signal);
                 if (callInfo?.active && !destroyed) root.classList.add('has-active-call');
             } catch (_) {}
             scheduleMarkRead();
         } catch (error) {
             loadingInitial = false;
+            if (destroyed || isAbortError(error)) return;
             console.error('[mcs-message] conversation load failed', error);
             topStatus.hidden = false;
             topStatus.innerHTML = `<span class="mcs-msg-error">${escapeHTML(t('dmscreen.messages_load_failed'))}</span>
@@ -1740,7 +1850,10 @@ export function mountThread(host, {
     return {
         applyRealtime,
         destroy() {
+            if (destroyed) return;
             destroyed = true;
+            lifetime.abort();
+            decryptQueue.length = 0;
             clearTimeout(draftTimer);
             clearTimeout(readTimer);
             clearTimeout(highlightTimer);
@@ -1753,16 +1866,34 @@ export function mountThread(host, {
             document.removeEventListener('visibilitychange', onVisibility);
             headerEl?.removeEventListener('click', onHeaderClick);
             scroller.removeEventListener('scroll', onScroll);
+            input?.removeEventListener('input', onInput);
+            input?.removeEventListener('keydown', onInputKeydown);
+            input?.removeEventListener('paste', onInputPaste);
+            composer?.removeEventListener('submit', onComposerSubmit);
+            fileInput?.removeEventListener('change', onFileChange);
+            replyStrip?.removeEventListener('click', onReplyStripClick);
+            root.removeEventListener('click', onThreadClick);
+            root.removeEventListener('keydown', onRootKeydown);
+            root.removeEventListener('dragenter', onDragEnter);
+            root.removeEventListener('dragover', onDragOver);
+            root.removeEventListener('dragleave', onDragLeave);
+            root.removeEventListener('drop', onDrop);
+            searchInput?.removeEventListener('input', onSearchInput);
+            searchInput?.removeEventListener('keydown', onSearchKeydown);
             privacyPanel?.destroy();
+            privacyPanel = null;
             for (const url of objectUrls) {
                 try { URL.revokeObjectURL(url); } catch (_) {}
             }
             objectUrls.clear();
+            pendingFiles = [];
+            pendingRetry.clear();
+            sending.clear();
             host.innerHTML = '';
             if (headerEl) headerEl.innerHTML = '';
         },
         refreshPrefs() {
-            prefs = loadPrivacy(storage);
+            prefs = loadPrivacy(store);
             scheduleRender();
         },
         getState() {
