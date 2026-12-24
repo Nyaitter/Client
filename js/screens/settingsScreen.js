@@ -72,6 +72,8 @@ import { rebuildSettings, bindSettingsDiscovery, bindSettingsNetworkUsage, syncS
 import { bindSettingsStatus } from './settings/status.js';
 import { bindSettingsDisplayRanks } from './settings/displayRanks.js';
 import { bindSettingsHandleEditor, bindSettingsProfileEditor } from './settings/profileEditor.js';
+import { mountSoundSettings } from '../modules/mcs/sound/soundSettingsView.js';
+import { mountPrivacyPanel } from '../modules/mcs/message/privacyView.js';
 import { DEFAULT_HOME_TABS, getSavedHomeTabs, getSavedHomeGroupTabs, sortHomeGroupsByOrder } from './settings/homeTabs.js';
 import { ALL_HOME_TABS } from './settings/homeTabDefinitions.js';
 import { ALL_SIDEBAR_ITEMS, SIDEBAR_ITEM_KEYS, DEFAULT_SIDEBAR, getSavedSideMenu, writeSideMenuMirror, isSidebarItemAvailable } from '../modules/sidebar.js';
@@ -484,6 +486,7 @@ export async function showSettingsScreen(
                 <a href="#settings/privacy" class="settings-group-button nui-nav-item" data-nui="nav-item" data-settings-group="privacy">${t('settings.nav.privacy')}</a>
                 <a href="#settings/ui" class="settings-group-button nui-nav-item" data-nui="nav-item" data-settings-group="ui">${t('settings.ui.font_title')}</a>
                 <a href="#settings/notifications" class="settings-group-button nui-nav-item" data-nui="nav-item" data-settings-group="notifications">${t('nav.notifications')}</a>
+                <a href="#settings/sound" class="settings-group-button nui-nav-item" data-nui="nav-item" data-settings-group="sound">${t('settings.group.sound.title')}</a>
                 <a href="#settings/storage" class="settings-group-button nui-nav-item" data-nui="nav-item" data-settings-group="storage">${t('settings.group.storage.title')}</a>
                 <a href="#settings/apps" class="settings-group-button nui-nav-item" data-nui="nav-item" data-settings-group="apps">${t('settings.group.apps.title')}</a>
                 <a href="#settings/api" class="settings-group-button nui-nav-item" data-nui="nav-item" data-settings-group="api">API / Bot</a>
@@ -618,6 +621,9 @@ export async function showSettingsScreen(
                     <fieldset class="nui-card settings-dm-key-code"><legend>${t('settings.dm_key_code.title')}</legend>
                         <button type="button" id="setting-dm-key-code-change-btn" class="settings-bot-secondary-button nui-button-secondary">${t('settings.dm_key_code.change')}</button>
                         <button type="button" id="setting-dm-key-code-reset-btn" class="settings-bot-secondary-button nui-button-secondary">${t('settings.dm_key_code.reset')}</button>
+                    </fieldset>
+                    <fieldset class="nui-card settings-message-privacy"><legend>${t('mcsmsg.privacy.title')}</legend>
+                        <div id="settings-message-privacy-root"></div>
                     </fieldset>
                     ${Boolean(getCurrentUser()?.is_imposter || getCurrentUser()?.auth_provider === 'imposter' || getCurrentUser()?.settings?.imposter?.parent_id) ? '' : `
                     <fieldset class="nui-card settings-login-security"><legend>${t('settings.security.login_safety')}</legend>
@@ -777,6 +783,9 @@ export async function showSettingsScreen(
                         <input type="number" id="setting-toast-duration" class="nui-input" step="any">
                         <span>${t('helpers.unit_seconds')}</span>
                     </div>
+                </section>
+                <section class="nui-section settings-group-panel" data-settings-panel="sound" hidden>
+                    <div id="settings-sound-root"></div>
                 </section>
                 <section class="nui-section settings-group-panel" data-settings-panel="imposter" hidden>
                     <section class="nui-section settings-imposter" aria-labelledby="settings-imposter-title">
@@ -2878,6 +2887,10 @@ export async function showSettingsScreen(
         }
     }
 
+    let soundPickerCleanup = null;
+    let messagePrivacyCleanup = null;
+    settingsScreenContext?.addCleanup(() => { soundPickerCleanup?.(); soundPickerCleanup = null; });
+    settingsScreenContext?.addCleanup(() => { messagePrivacyCleanup?.destroy?.(); messagePrivacyCleanup = null; });
     const selectSettingsGroup = (group) => {
         const resolved = group === 'connection' ? 'usage' : group;
         const isCategory = Boolean(SETTINGS_CATEGORY_DETAILS[resolved]);
@@ -2925,6 +2938,26 @@ export async function showSettingsScreen(
             void loadBlockedUsers();
         }
         if (activeGroup === 'notifications') void loadPushSettingsState();
+        const soundHost = document.getElementById('settings-sound-root');
+        if (activeGroup === 'sound') {
+            if (soundHost && !soundPickerCleanup) soundPickerCleanup = mountSoundSettings(soundHost);
+        } else if (soundPickerCleanup) {
+            soundPickerCleanup(); soundPickerCleanup = null;
+            soundHost?.replaceChildren();
+        }
+        const messagePrivacyHost = document.getElementById('settings-message-privacy-root');
+        if (activeGroup === 'privacy') {
+            if (messagePrivacyHost && !messagePrivacyCleanup) {
+                messagePrivacyCleanup = mountPrivacyPanel(messagePrivacyHost, {
+                    confirm: (message) => showAppConfirm(message),
+                    toast: (message) => showToast(message),
+                });
+            }
+        } else if (messagePrivacyCleanup) {
+            messagePrivacyCleanup.destroy?.();
+            messagePrivacyCleanup = null;
+            messagePrivacyHost?.replaceChildren();
+        }
         if (activeGroup === 'storage') void loadUserStorage();
         if (activeGroup === 'apps') void loadAuthorizedApps();
         if (activeGroup === 'api') void loadUserBotTokens();
