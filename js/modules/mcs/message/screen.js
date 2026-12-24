@@ -302,7 +302,7 @@ export function openCreateDmModal() {
         <p class="mcs-msg-modal-help">${escapeHTML(t('dmscreen.new_message_help'))}</p>
         <div class="mcs-thread-search mcs-msg-modal-search">
             <span class="mcs-thread-search-icon" aria-hidden="true">${ICONS.search}</span>
-            <input type="search" class="mcs-msg-input" data-role="create-search" placeholder="${escapeHTML(t('dmscreen.search_placeholder'))}" aria-label="${escapeHTML(t('dmscreen.search_placeholder'))}" autocomplete="off">
+            <input type="search" class="mcs-msg-input nui-input" data-role="create-search" placeholder="${escapeHTML(t('dmscreen.search_placeholder'))}" aria-label="${escapeHTML(t('dmscreen.search_placeholder'))}" autocomplete="off">
         </div>
         <div class="mcs-msg-modal-results" data-role="create-results" role="list"></div>
     </div>`;

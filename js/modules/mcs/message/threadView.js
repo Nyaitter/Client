@@ -131,7 +131,7 @@ export function mountThread(host, {
         <section class="mcs-msg-thread" data-dm-id="${escapeAttr(threadDmId)}" aria-label="${escapeAttr(t('nav.dm'))}">
             <div class="mcs-msg-searchbar" data-role="searchbar" hidden>
                 <span class="mcs-thread-search-icon" aria-hidden="true">${ICONS.search}</span>
-                <input type="search" class="mcs-msg-input" data-role="search-input" placeholder="${escapeAttr(t('mcsmsg.search_in_conversation'))}" aria-label="${escapeAttr(t('mcsmsg.search_in_conversation'))}" autocomplete="off">
+                <input type="search" class="mcs-msg-input nui-input" data-role="search-input" placeholder="${escapeAttr(t('mcsmsg.search_in_conversation'))}" aria-label="${escapeAttr(t('mcsmsg.search_in_conversation'))}" autocomplete="off">
                 <span class="mcs-msg-search-count" data-role="search-count" aria-live="polite"></span>
                 <button type="button" class="mcs-icon-button" data-msg-action="search-prev" aria-label="${escapeAttr(t('mcsmsg.search_prev'))}" title="${escapeAttr(t('mcsmsg.search_prev'))}">${ICONS.arrowUp}</button>
                 <button type="button" class="mcs-icon-button" data-msg-action="search-next" aria-label="${escapeAttr(t('mcsmsg.search_next'))}" title="${escapeAttr(t('mcsmsg.search_next'))}">${ICONS.arrowUp}</button>
@@ -148,8 +148,8 @@ export function mountThread(host, {
             <div class="mcs-msg-request" data-role="request-banner" hidden>
                 <span class="mcs-msg-request-text" data-role="request-text"></span>
                 <div class="mcs-msg-request-actions">
-                    <button type="button" class="mcs-btn mcs-btn-secondary mcs-btn-sm" data-msg-action="decline-request">${escapeHTML(t('dm.decline_delete'))}</button>
-                    <button type="button" class="mcs-btn mcs-btn-primary mcs-btn-sm" data-msg-action="accept-request">${escapeHTML(t('dm.accept'))}</button>
+                    <button type="button" class="mcs-btn mcs-btn-secondary mcs-btn-sm nui-button-secondary" data-msg-action="decline-request">${escapeHTML(t('dm.decline_delete'))}</button>
+                    <button type="button" class="mcs-btn mcs-btn-primary mcs-btn-sm nui-button" data-msg-action="accept-request">${escapeHTML(t('dm.accept'))}</button>
                 </div>
             </div>
             <form class="mcs-msg-composer" data-role="composer" novalidate>
@@ -1731,7 +1731,7 @@ export function mountThread(host, {
             console.error('[mcs-message] conversation load failed', error);
             topStatus.hidden = false;
             topStatus.innerHTML = `<span class="mcs-msg-error">${escapeHTML(t('dmscreen.messages_load_failed'))}</span>
-                <button type="button" class="mcs-btn mcs-btn-secondary mcs-btn-sm" data-msg-action="retry-load">${escapeHTML(t('common.retry'))}</button>`;
+                <button type="button" class="mcs-btn mcs-btn-secondary mcs-btn-sm nui-button-secondary" data-msg-action="retry-load">${escapeHTML(t('common.retry'))}</button>`;
         }
     }
 

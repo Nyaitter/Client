@@ -67,7 +67,7 @@
     min-width: 0;
 }
 
-.mcs-msg-newbtn {
+.mcs-msg-listheader .mcs-msg-newbtn {
     flex-shrink: 0;
     padding: 0 14px;
     font-size: var(--mcs-fs-sm);
@@ -179,6 +179,38 @@
     font: inherit;
     font-size: 0.95rem;
     line-height: 1.4;
+}
+
+/* NyaitterUI の .nui-input を併用する。nyaitter-ui.css はアプリ CSS の後から
+   読み込まれ、同詳細度の規則を上書きするため、寸法・テーマ色は結合セレクタで保つ。 */
+.mcs-msg-input.nui-input {
+    min-height: var(--mcs-touch);
+    padding: 0 12px;
+    border: 1px solid var(--mcs-border);
+    border-radius: var(--mcs-radius-md);
+    background: var(--mcs-bg);
+    color: var(--mcs-text);
+    font-size: 0.95rem;
+    line-height: 1.4;
+}
+
+/* 検索欄はブラウザ既定のクリアボタン（×）・飾りを出さない。 */
+.mcs-msg-input[type='search'] {
+    -webkit-appearance: none;
+    appearance: none;
+}
+
+.mcs-msg-input[type='search']::-webkit-search-decoration,
+.mcs-msg-input[type='search']::-webkit-search-cancel-button,
+.mcs-msg-input[type='search']::-webkit-search-results-button,
+.mcs-msg-input[type='search']::-webkit-search-results-decoration {
+    -webkit-appearance: none;
+    appearance: none;
+    display: none;
+}
+
+.mcs-msg-input[type='search']::-ms-clear {
+    display: none;
 }
 
 .mcs-thread-search .mcs-msg-input {
@@ -969,6 +1001,26 @@
     gap: 8px;
 }
 
+/* NyaitterUI のボタン（.nui-button / -secondary / -danger）を併用する。
+   nyaitter-ui.css はアプリ CSS の後から読み込まれるため、タップ領域と
+   ダークテーマに追従する配色は結合セレクタで保つ。 */
+.mcs-btn.nui-button,
+.mcs-btn.nui-button-secondary,
+.mcs-btn.nui-button-danger {
+    min-height: var(--mcs-touch);
+}
+
+.mcs-btn.nui-button-secondary {
+    border-color: var(--mcs-border);
+    background: transparent;
+    color: var(--mcs-text);
+}
+
+.mcs-btn.nui-button-secondary:hover:not(:disabled) {
+    border-color: var(--mcs-text-muted);
+    background: transparent;
+}
+
 .mcs-msg-app .mcs-btn-sm {
     min-height: 36px;
     padding: 0 12px;
@@ -1398,25 +1450,33 @@
     gap: 4px;
 }
 
-.mcs-msg-toggle {
-    display: flex;
-    align-items: flex-start;
+/* NyaitterUI の .nui-toggle（入力は .nui-toggle-input、レールとつまみは
+   .nui-toggle-track / .nui-toggle-thumb）を使う。nyaitter-ui.css の .nui-toggle は
+   inline-flex のため、文言とレールを左右に並べるグリッドを結合セレクタで指定する。 */
+.mcs-msg-privacy-panel .mcs-msg-toggle.nui-toggle {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
     gap: 12px;
     min-height: var(--mcs-touch);
     padding: 10px 2px;
     cursor: pointer;
 }
 
-.mcs-msg-toggle + .mcs-msg-toggle {
+.mcs-msg-privacy-panel .mcs-msg-toggle + .mcs-msg-toggle {
     border-top: 1px solid color-mix(in srgb, var(--mcs-border) 70%, transparent);
 }
 
-.mcs-msg-toggle input[type='checkbox'] {
-    flex-shrink: 0;
-    width: 20px;
-    height: 20px;
-    margin: 2px 0 0;
-    accent-color: var(--mcs-accent);
+/* .nui-form 内（設定画面）でも確実に視覚非表示のままにする。 */
+.mcs-msg-privacy-panel .mcs-msg-toggle .nui-toggle-input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    min-height: 0;
+    margin: -1px;
+    padding: 0;
+    border: 0;
+    clip: rect(0 0 0 0);
 }
 
 .mcs-msg-toggle-text {
@@ -1434,6 +1494,7 @@
 
 .mcs-msg-toggle-desc {
     font-size: var(--mcs-fs-xs);
+    font-weight: 400;
     color: var(--mcs-text-muted);
     line-height: 1.5;
 }
@@ -1441,8 +1502,18 @@
 .mcs-msg-erase {
     align-self: flex-start;
     margin-top: 8px;
+}
+
+.mcs-msg-privacy-panel .mcs-msg-erase.nui-button-danger {
+    min-height: var(--mcs-touch);
     border-color: color-mix(in srgb, var(--mcs-danger) 55%, var(--mcs-border));
+    background: transparent;
     color: var(--mcs-danger);
+}
+
+.mcs-msg-privacy-panel .mcs-msg-erase.nui-button-danger:hover:not(:disabled) {
+    border-color: var(--mcs-danger);
+    background: color-mix(in srgb, var(--mcs-danger) 10%, transparent);
 }
 
 .mcs-msg-erase svg {

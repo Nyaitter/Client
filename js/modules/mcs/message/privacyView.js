@@ -26,16 +26,17 @@ export const PRIVACY_ITEMS = Object.freeze([
 export function privacyPanelHTML(prefs) {
     const current = { ...DEFAULT_PRIVACY, ...(prefs || {}) };
     const items = PRIVACY_ITEMS.map((item) => `
-        <label class="mcs-msg-toggle">
-            <input type="checkbox" data-privacy-key="${escapeHTML(item.key)}" ${current[item.key] ? 'checked' : ''}>
+        <label class="mcs-msg-toggle nui-toggle">
             <span class="mcs-msg-toggle-text">
                 <span class="mcs-msg-toggle-label">${escapeHTML(t(item.labelKey))}</span>
                 <span class="mcs-msg-toggle-desc">${escapeHTML(t(item.descKey))}</span>
             </span>
+            <input type="checkbox" class="nui-toggle-input" role="switch" data-privacy-key="${escapeHTML(item.key)}" ${current[item.key] ? 'checked' : ''}>
+            <span class="nui-toggle-track" aria-hidden="true"><span class="nui-toggle-thumb"></span></span>
         </label>`).join('');
     return `<div class="mcs-msg-privacy-panel">
         ${items}
-        <button type="button" class="mcs-btn mcs-btn-secondary mcs-msg-erase" data-privacy-action="erase">${ICONS.trash}<span>${escapeHTML(t('mcsmsg.privacy.erase_local'))}</span></button>
+        <button type="button" class="mcs-btn mcs-msg-erase nui-button-danger" data-privacy-action="erase">${ICONS.trash}<span>${escapeHTML(t('mcsmsg.privacy.erase_local'))}</span></button>
     </div>`;
 }
 

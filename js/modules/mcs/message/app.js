@@ -12,7 +12,7 @@ export function renderListHeader(headerEl) {
     if (!headerEl) return;
     headerEl.innerHTML = `<div class="header-with-action-button mcs-msg-listheader">
         <h2 id="page-title">${escapeHTML(t('nav.dm'))}</h2>
-        <button type="button" class="mcs-btn mcs-btn-primary mcs-msg-newbtn" data-msg-action="new-dm">${escapeHTML(t('dm.new_short'))}</button>
+        <button type="button" class="mcs-btn mcs-btn-primary nui-button mcs-msg-newbtn" data-msg-action="new-dm">${escapeHTML(t('dm.new_short'))}</button>
     </div>`;
 }
 

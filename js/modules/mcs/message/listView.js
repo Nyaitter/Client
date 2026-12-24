@@ -63,7 +63,7 @@ export function mountThreadList(host, {
             <div class="mcs-thread-tools">
                 <div class="mcs-thread-search">
                     <span class="mcs-thread-search-icon" aria-hidden="true">${ICONS.search}</span>
-                    <input type="search" class="mcs-msg-input mcs-thread-search-input" data-role="thread-search" placeholder="${escapeHTML(t('mcsmsg.search_threads'))}" aria-label="${escapeHTML(t('mcsmsg.search_threads'))}" autocomplete="off">
+                    <input type="search" class="mcs-msg-input nui-input mcs-thread-search-input" data-role="thread-search" placeholder="${escapeHTML(t('mcsmsg.search_threads'))}" aria-label="${escapeHTML(t('mcsmsg.search_threads'))}" autocomplete="off">
                 </div>
                 <div class="mcs-segmented mcs-thread-tabs" role="tablist" aria-label="${escapeHTML(t('nav.dm'))}">
                     <button type="button" class="mcs-seg-btn is-active" role="tab" aria-selected="true" data-thread-tab="inbox">${escapeHTML(t('nav.dm'))}</button>
@@ -73,7 +73,7 @@ export function mountThreadList(host, {
             <div class="mcs-thread-list" data-role="thread-list" role="list"></div>
             <div class="mcs-thread-empty" data-role="thread-empty" hidden>
                 <p class="mcs-thread-empty-text" data-role="thread-empty-text"></p>
-                <button type="button" class="mcs-btn mcs-btn-primary" data-role="thread-empty-new">${escapeHTML(t('dm.new_short'))}</button>
+                <button type="button" class="mcs-btn mcs-btn-primary nui-button" data-role="thread-empty-new">${escapeHTML(t('dm.new_short'))}</button>
             </div>
             <div class="mcs-thread-sentinel" data-role="thread-sentinel" aria-hidden="true"></div>
         </div>`;

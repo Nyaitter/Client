@@ -189,8 +189,8 @@ function messageRowInner(vm, ctx) {
         return `${daySeparator}<div class="mcs-msg-editbox">
             <textarea class="mcs-msg-editinput" data-role="edit-input" rows="2" maxlength="${ctx.maxLength}">${escapeHTML(vm.text || '')}</textarea>
             <div class="mcs-msg-editactions">
-                <button type="button" class="mcs-btn mcs-btn-secondary mcs-btn-sm" data-msg-action="edit-cancel">${escapeHTML(t('common.cancel'))}</button>
-                <button type="button" class="mcs-btn mcs-btn-primary mcs-btn-sm" data-msg-action="edit-save">${escapeHTML(t('common.save'))}</button>
+                <button type="button" class="mcs-btn mcs-btn-secondary mcs-btn-sm nui-button-secondary" data-msg-action="edit-cancel">${escapeHTML(t('common.cancel'))}</button>
+                <button type="button" class="mcs-btn mcs-btn-primary mcs-btn-sm nui-button" data-msg-action="edit-save">${escapeHTML(t('common.save'))}</button>
             </div>
         </div>`;
     }
