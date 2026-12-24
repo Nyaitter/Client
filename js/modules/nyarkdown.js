@@ -462,13 +462,16 @@ function inlineContentOk(content) {
 }
 
 function inlineLinkHtml(url, labelHtml) {
-    let href;
+    let parsed;
     try {
-        href = new URL(url).href;
+        parsed = new URL(url);
     } catch {
         return null;
     }
-    return `<a href="${escapePlainText(href)}" target="_blank" rel="noopener noreferrer">${labelHtml}</a>`;
+    if ((parsed.protocol !== 'http:' && parsed.protocol !== 'https:') || parsed.username || parsed.password) {
+        return null;
+    }
+    return `<a href="${escapePlainText(parsed.href)}" target="_blank" rel="noopener noreferrer">${labelHtml}</a>`;
 }
 
 function inlineTokenHtml(kind, match, userCache) {
