@@ -24,6 +24,7 @@
         'css/mcs-base.css',
         'css/mcs-call.css',
         'css/mcs-sound.css',
+        'css/mcs-stage.css',
         'css/settings.css',
         'css/misc.css',
         'css/adaptive.css',
