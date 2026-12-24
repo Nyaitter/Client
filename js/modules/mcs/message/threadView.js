@@ -947,6 +947,7 @@ export function mountThread(host, {
     function updateReactionStrip(key, reactions) {
         const row = [...listEl.children].find((child) => child.dataset.key === key);
         if (!row) return;
+        const nearBottom = stickBottom || isNearBottom();
         const html = messageReactionsHTML(reactions, meId);
         const existing = row.querySelector('.mcs-msg-reactions');
         if (existing) {
@@ -965,6 +966,9 @@ export function mountThread(host, {
             const vm = buildMessageVM(message, flags[state.items.indexOf(message)], byKey);
             row.dataset.sig = vm.sig;
         }
+        // 行の高さが変わった分を仮想リストへ反映する。最下部を見ているときは
+        // チップが入力欄の下に隠れないよう、そのまま底まで追従する。
+        scheduleRender({ scrollBottom: nearBottom });
     }
 
     async function toggleReaction(key, emoji) {
