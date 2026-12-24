@@ -411,6 +411,11 @@ function handleNotificationNewEvent(event, user, notifications) {
             const targetId = normalized.target?.kind === 'dm' || normalized.target?.kind === 'stage' ? normalized.target.id : null;
             const callKind = normalized.target?.kind === 'stage' ? 'stage' : 'dm';
             const callHash = targetId != null ? `#call/${callKind}/${encodeURIComponent(String(targetId))}` : null;
+            if (callHash) {
+                void import('./mcs/sound/ringtones.js')
+                    .then((module) => module.startIncomingRingtone())
+                    .catch(() => {});
+            }
             if (callHash && window.location.hash !== callHash) {
                 showToast(null, {
                     title: notifications.getNotificationDisplayText(normalized),

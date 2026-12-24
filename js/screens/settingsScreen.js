@@ -72,6 +72,7 @@ import { rebuildSettings, bindSettingsDiscovery, bindSettingsNetworkUsage, syncS
 import { bindSettingsStatus } from './settings/status.js';
 import { bindSettingsDisplayRanks } from './settings/displayRanks.js';
 import { bindSettingsHandleEditor, bindSettingsProfileEditor } from './settings/profileEditor.js';
+import { mountSoundSettings } from '../modules/mcs/sound/soundSettingsView.js';
 import { DEFAULT_HOME_TABS, getSavedHomeTabs, getSavedHomeGroupTabs, sortHomeGroupsByOrder } from './settings/homeTabs.js';
 import { ALL_HOME_TABS } from './settings/homeTabDefinitions.js';
 import { ALL_SIDEBAR_ITEMS, SIDEBAR_ITEM_KEYS, DEFAULT_SIDEBAR, getSavedSideMenu, writeSideMenuMirror, isSidebarItemAvailable } from '../modules/sidebar.js';
@@ -484,6 +485,7 @@ export async function showSettingsScreen(
                 <a href="#settings/privacy" class="settings-group-button nui-nav-item" data-nui="nav-item" data-settings-group="privacy">${t('settings.nav.privacy')}</a>
                 <a href="#settings/ui" class="settings-group-button nui-nav-item" data-nui="nav-item" data-settings-group="ui">${t('settings.ui.font_title')}</a>
                 <a href="#settings/notifications" class="settings-group-button nui-nav-item" data-nui="nav-item" data-settings-group="notifications">${t('nav.notifications')}</a>
+                <a href="#settings/sound" class="settings-group-button nui-nav-item" data-nui="nav-item" data-settings-group="sound">${t('settings.group.sound.title')}</a>
                 <a href="#settings/storage" class="settings-group-button nui-nav-item" data-nui="nav-item" data-settings-group="storage">${t('settings.group.storage.title')}</a>
                 <a href="#settings/apps" class="settings-group-button nui-nav-item" data-nui="nav-item" data-settings-group="apps">${t('settings.group.apps.title')}</a>
                 <a href="#settings/api" class="settings-group-button nui-nav-item" data-nui="nav-item" data-settings-group="api">API / Bot</a>
@@ -777,6 +779,9 @@ export async function showSettingsScreen(
                         <input type="number" id="setting-toast-duration" class="nui-input" step="any">
                         <span>${t('helpers.unit_seconds')}</span>
                     </div>
+                </section>
+                <section class="nui-section settings-group-panel" data-settings-panel="sound" hidden>
+                    <div id="settings-sound-root"></div>
                 </section>
                 <section class="nui-section settings-group-panel" data-settings-panel="imposter" hidden>
                     <section class="nui-section settings-imposter" aria-labelledby="settings-imposter-title">
@@ -2878,6 +2883,8 @@ export async function showSettingsScreen(
         }
     }
 
+    let soundPickerCleanup = null;
+    settingsScreenContext?.addCleanup(() => { soundPickerCleanup?.(); soundPickerCleanup = null; });
     const selectSettingsGroup = (group) => {
         const resolved = group === 'connection' ? 'usage' : group;
         const isCategory = Boolean(SETTINGS_CATEGORY_DETAILS[resolved]);
@@ -2925,6 +2932,13 @@ export async function showSettingsScreen(
             void loadBlockedUsers();
         }
         if (activeGroup === 'notifications') void loadPushSettingsState();
+        const soundHost = document.getElementById('settings-sound-root');
+        if (activeGroup === 'sound') {
+            if (soundHost && !soundPickerCleanup) soundPickerCleanup = mountSoundSettings(soundHost);
+        } else if (soundPickerCleanup) {
+            soundPickerCleanup(); soundPickerCleanup = null;
+            soundHost?.replaceChildren();
+        }
         if (activeGroup === 'storage') void loadUserStorage();
         if (activeGroup === 'apps') void loadAuthorizedApps();
         if (activeGroup === 'api') void loadUserBotTokens();

@@ -1973,5 +1973,10 @@
   "settings.dm_key_code.change": "キーコードを変更",
   "settings.dm_key_code.reset": "キーコードをリセット",
   "settings.dm_key_code.changed": "キーコードを変更しました",
-  "settings.dm_key_code.reset_done": "キーコードをリセットしました"
+  "settings.dm_key_code.reset_done": "キーコードをリセットしました",
+  "callview.quality_desc_fast": "低遅延・軽量で固定",
+  "callview.quality_desc_auto": "回線に合わせて自動で無段階調整",
+  "callview.quality_desc_super": "高音質・高画質で固定",
+  "settings.group.sound.title": "サウンド",
+  "settings.group.sound.description": "着信音と音量"
 }

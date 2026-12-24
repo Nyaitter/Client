@@ -1,6 +1,6 @@
 import { t } from './i18n.js';
 import { ICONS } from '../icons.js';
-import { callMarkup, renderParticipants, releaseCallView } from './callView.js';
+import { callMarkup, renderParticipants, releaseCallView } from './mcs/call/callView.js';
 import { AppWindow } from './appWindow.js';
 
 import { getCurrentUser, getRealtimeChannel } from '../state.js';
@@ -9,20 +9,22 @@ import { registerRankAvatar } from './rankAvatarIntegration.js';
 import { connectGuestRealtime, stopGuestRealtime, waitForRealtimeOpen } from './realtime.js';
 import { endStage, openStageManageModal } from './stageManage.js';
 import {
-    AUDIO_PROFILES,
-    getAudioProfile,
+    normalizeQualityMode,
+    modeToSlider,
+    sliderToMode,
+    modeLabel,
+    createAdaptiveQualityController,
+} from './mcs/call/quality.js';
+import {
     getAudioCaptureConstraints,
     getVideoCaptureConstraints,
     tuneOpusSdp,
     applyJitterBufferTarget,
-    createAdaptiveQualityController,
-    createMicLevelMonitor,
-} from './callAudioEngine.js';
-import {
-    setSelectedRingtone,
-    previewRingtone,
-    stopIncomingRingtone,
-} from './callRingtone.js';
+    preferAudioCodecs,
+    preferVideoCodecs,
+} from './mcs/call/rtc.js';
+import { createMicLevelMonitor } from './mcs/call/micMeter.js';
+import { stopIncomingRingtone, startIncomingRingtone } from './mcs/sound/ringtones.js';
 import '../iconsExtra.js';
 
 // 複数の通話/ステージへ同時参加できるよう、状態はルームキー単位の record で持つ。
@@ -40,46 +42,57 @@ const keyFor = (kind, id) => `${kind}:${id}`;
 // --- WebRTC 送受信の品質・帯域・遅延チューニング -------------------------------
 // カメラは動き優先、画面共有は解像度（文字）優先で符号化する。contentHint を
 // 取得時にトラックへ付け、送信パラメータ側で maxBitrate 等を決める目印にする。
+const QUALITY_STORAGE_KEY = 'nyaitter_call_quality';
 const isScreenTrack = track => track?.kind === 'video' && (track.contentHint === 'detail' || track.contentHint === 'text');
-const effectiveTier = current => current?.qualityMode === 'auto'
-    ? (current?.autoController?.getTier?.() || 'high')
-    : (AUDIO_PROFILES[current?.qualityMode] ? current.qualityMode : 'high');
-const qualityProfile = current => getAudioProfile(effectiveTier(current));
-const qualityLabel = level => level === 'auto' ? '自動' : (AUDIO_PROFILES[level]?.badge || '標準');
+
+function loadQualityMode() {
+    try { return normalizeQualityMode(localStorage.getItem(QUALITY_STORAGE_KEY)); } catch (_) { return 'auto'; }
+}
+function saveQualityMode(mode) {
+    try { localStorage.setItem(QUALITY_STORAGE_KEY, normalizeQualityMode(mode)); } catch (_) {}
+}
+const qualitySnapshot = current => current?.autoController?.getSnapshot?.() || null;
+const qualityParams = current => qualitySnapshot(current)?.params || null;
+const effectiveQuality = current => current?.autoController?.getQ?.() ?? 0.5;
 
 function updateQualityUi(record, snapshot = null) {
     const panel = record?.panel;
     const current = record?.session;
     if (!panel || !current) return;
-    const tier = snapshot?.tier || effectiveTier(current);
-    const profile = getAudioProfile(tier);
-    const isAuto = current.qualityMode === 'auto';
-    const kbps = snapshot?.audioBitrateKbps ?? Math.round(profile.audioBitrate / 1000);
+    const state = snapshot || qualitySnapshot(current);
+    const mode = normalizeQualityMode(state?.mode || current.qualityMode);
+    const kbps = state?.audioBitrateKbps ?? 96;
     const pill = panel.querySelector('[data-call-quality-pill]');
     if (pill) {
         pill.hidden = !current.joined;
-        pill.dataset.tier = tier;
+        pill.dataset.mode = mode;
+        pill.dataset.fallback = String(Boolean(state?.superFallback));
         const text = pill.querySelector('[data-call-quality-pill-text]');
-        if (text) text.textContent = `${isAuto ? '自動・' : ''}${profile.badge} ${kbps}k`;
+        if (text) text.textContent = `${modeLabel(mode)} · ${kbps} kbps`;
     }
     const out = panel.querySelector('[data-call-quality-value]');
-    if (out) out.textContent = isAuto ? `自動 (${profile.badge})` : profile.badge;
-    for (const btn of panel.querySelectorAll('[data-quality-preset]')) {
-        const active = btn.dataset.qualityPreset === current.qualityMode;
-        btn.classList.toggle('is-active', active);
-        btn.setAttribute('aria-pressed', String(active));
+    if (out) out.textContent = mode === 'auto' ? `Auto · ${kbps} kbps` : modeLabel(mode);
+    const slider = panel.querySelector('[data-call-quality]');
+    if (slider) {
+        slider.value = String(modeToSlider(mode));
+        slider.setAttribute('aria-valuetext', modeLabel(mode));
     }
+    for (const tick of panel.querySelectorAll('[data-quality-tick]')) {
+        tick.classList.toggle('is-active', tick.dataset.qualityTick === mode);
+    }
+    const desc = panel.querySelector('[data-call-quality-desc]');
+    if (desc) desc.textContent = t(`callview.quality_desc_${mode}`);
     for (const btn of panel.querySelectorAll('[data-audio-mode]')) {
         const active = btn.dataset.audioMode === (current.audioMode || 'voice');
         btn.classList.toggle('is-active', active);
         btn.setAttribute('aria-pressed', String(active));
     }
-    if (snapshot) {
+    if (state) {
         const setText = (sel, val) => { const el = panel.querySelector(sel); if (el) el.textContent = val; };
-        setText('[data-metric-bitrate]', `${snapshot.audioBitrateKbps} kbps`);
-        setText('[data-metric-jitter]', `${snapshot.jitterBufferMs} ms`);
-        setText('[data-metric-rtt]', `${snapshot.rttMs} ms`);
-        setText('[data-metric-loss]', `${snapshot.lossPct}%`);
+        setText('[data-metric-bitrate]', `${state.audioBitrateKbps} kbps`);
+        setText('[data-metric-jitter]', `${state.jitterBufferMs} ms`);
+        setText('[data-metric-rtt]', `${state.rttMs} ms`);
+        setText('[data-metric-loss]', `${state.lossPct}%`);
     }
 }
 
@@ -90,7 +103,8 @@ function tuneSender(sender, current, videoBitrateCap = Infinity) {
         const params = sender.getParameters();
         if (!Array.isArray(params.encodings) || !params.encodings.length) params.encodings = [{}];
         const encoding = params.encodings[0];
-        const profile = qualityProfile(current);
+        const profile = qualityParams(current);
+        if (!profile) return;
         if (track.kind === 'audio') {
             encoding.maxBitrate = profile.audioBitrate;
             encoding.networkPriority = 'high';
@@ -100,13 +114,13 @@ function tuneSender(sender, current, videoBitrateCap = Infinity) {
             const profileBitrate = screen ? profile.screenBitrate : profile.videoBitrate;
             encoding.maxBitrate = Math.max(120000, Math.min(profileBitrate, videoBitrateCap));
             encoding.maxFramerate = screen
-                ? Math.min(profile.framerate, 15)
+                ? profile.screenFramerate
                 : videoBitrateCap < 500000 ? Math.min(profile.framerate, 15) : profile.framerate;
             encoding.networkPriority = 'high';
             encoding.priority = 'high';
             params.degradationPreference = screen
-                ? 'maintain-resolution'
-                : videoBitrateCap < 500000 ? 'maintain-framerate' : 'balanced';
+                ? profile.screenDegradationPreference
+                : videoBitrateCap < 500000 ? 'maintain-framerate' : profile.degradationPreference;
         }
         const result = sender.setParameters(params);
         if (result && typeof result.catch === 'function') result.catch(() => {});
@@ -151,7 +165,7 @@ async function adaptPeerSenders(peer, current, record) {
 
         const snapshot = current.autoController?.update(
             { rtt: roundTripTime, loss: packetLoss, jitter, availableOutgoingBitrate: availableBitrate },
-            { audioMode: current.audioMode || 'voice', manualLevel: current.qualityMode || 'auto' },
+            { audioMode: current.audioMode || 'voice', mode: current.qualityMode || 'auto' },
         );
         if (snapshot) {
             for (const receiver of peer.pc.getReceivers?.() || []) {
@@ -197,7 +211,7 @@ async function adaptPeerSenders(peer, current, record) {
     }
 }
 
-const videoCaptureConstraints = (deviceId = '') => getVideoCaptureConstraints(deviceId);
+const videoCaptureConstraints = (deviceId = '', quality = 0.5) => getVideoCaptureConstraints(deviceId, quality);
 const audioCaptureConstraints = (deviceId = '', mode = 'voice') => getAudioCaptureConstraints(deviceId, mode);
 
 function send(record, type, data = {}) {
@@ -264,20 +278,20 @@ function applyPersonPreferences(record) {
     const panel = record.panel;
     if (!session || !panel) return;
     for (const [id, pref] of Object.entries(session.preferences || {})) {
-        for (const video of panel.querySelectorAll(`.call-person[data-panel-id="${CSS.escape(id)}"] video`)) {
+        for (const video of panel.querySelectorAll(`.mcs-person[data-panel-id="${CSS.escape(id)}"] video`)) {
             if (!video.matches('[data-local-preview]')) {
                 video.muted = Boolean(pref.muted);
                 video.volume = Number.isFinite(pref.volume) ? pref.volume : 1;
             }
         }
-        for (const card of panel.querySelectorAll(`.call-person[data-panel-id="${CSS.escape(id)}"]`)) {
+        for (const card of panel.querySelectorAll(`.mcs-person[data-panel-id="${CSS.escape(id)}"]`)) {
             card.dataset.personCameraHidden = String(Boolean(pref.cameraHidden));
         }
-        const slider = panel.querySelector(`.call-person[data-panel-id="${CSS.escape(id)}"] [data-person-volume]`);
+        const slider = panel.querySelector(`.mcs-person[data-panel-id="${CSS.escape(id)}"] [data-person-volume]`);
         if (slider) slider.value = String(Math.round((pref.volume ?? 1) * 100));
     }
-    for (const card of panel.querySelectorAll('.call-person[data-user-id]')) card.dataset.personChatHidden = String(Boolean(session.preferences[String(card.dataset.userId)]?.chatHidden));
-    for (const message of panel.querySelectorAll('.call-message[data-user-id]')) message.hidden = Boolean(session.preferences[String(message.dataset.userId)]?.chatHidden);
+    for (const card of panel.querySelectorAll('.mcs-person[data-user-id]')) card.dataset.personChatHidden = String(Boolean(session.preferences[String(card.dataset.userId)]?.chatHidden));
+    for (const message of panel.querySelectorAll('.mcs-message[data-user-id]')) message.hidden = Boolean(session.preferences[String(message.dataset.userId)]?.chatHidden);
 }
 
 async function hostModerate(record, userId, action) {
@@ -319,11 +333,11 @@ function renderPersonSheet(record) {
     const name = person ? (person.guest ? person.name : `@${person.name || t('call.participant_fallback')}`) : '';
     sheet.querySelector('[data-sheet-name]').textContent = isScreen ? t('callview.share_screen_label') : name;
     const prefs = { ...(session.preferences[String(panelId)] || {}), chatHidden: Boolean(session.preferences[String(userId)]?.chatHidden) };
-    const row = (attrs, label, active, danger = false) => `<button type="button" class="call-sheet-row${active ? ' is-active' : ''}${danger ? ' is-danger' : ''}" ${attrs}><span>${escapeHTML(label)}</span>${active !== null ? `<span class="call-sheet-state">${active ? t('callview.device_on') : t('callview.device_off')}</span>` : ''}</button>`;
+    const row = (attrs, label, active, danger = false) => `<button type="button" class="mcs-sheet-row${active ? ' is-active' : ''}${danger ? ' is-danger' : ''}" ${attrs}><span>${escapeHTML(label)}</span>${active !== null ? `<span class="mcs-sheet-state">${active ? t('callview.device_on') : t('callview.device_off')}</span>` : ''}</button>`;
     const rows = [];
     if (!isSelf) {
         const volume = Math.round((Number.isFinite(prefs.volume) ? prefs.volume : 1) * 100);
-        rows.push(`<label class="call-sheet-volume"><span>${t('callview.volume')}</span><input type="range" min="0" max="200" step="5" value="${volume}" data-person-volume aria-label="${t('callview.person_volume_label', { name: escapeHTML(name) })}"></label>`);
+        rows.push(`<label class="mcs-sheet-volume"><span>${t('callview.volume')}</span><input type="range" min="0" max="200" step="5" value="${volume}" data-person-volume aria-label="${t('callview.person_volume_label', { name: escapeHTML(name) })}"></label>`);
     }
     rows.push(row('data-person-action="mute"', prefs.muted ? t('call.pref_unmute') : t('call.pref_mute'), Boolean(prefs.muted)));
     rows.push(row('data-person-action="camera"', prefs.cameraHidden ? t('call.pref_show_video') : t('call.pref_hide_video'), Boolean(prefs.cameraHidden)));
@@ -351,7 +365,7 @@ function renderPersonSheet(record) {
 
 function actionLabel(record, action, label, active = false) {
     const panel = record.panel;
-    const button = panel?.querySelector(`.call-panel-footer [data-call-action="${action}"]`) || panel?.querySelector(`[data-call-action="${action}"]`);
+    const button = panel?.querySelector(`.mcs-call-footer [data-call-action="${action}"]`) || panel?.querySelector(`[data-call-action="${action}"]`);
     if (!button) return;
     button.title = label;
     button.setAttribute('aria-label', label);
@@ -365,7 +379,7 @@ function createPanel(record) {
     if (record.panel) return record.panel;
     const panel = document.createElement('dialog');
     record.panel = panel;
-    panel.className = 'call-panel';
+    panel.className = 'call-panel mcs-call';
     panel.setAttribute('aria-labelledby', `call-title-${record.uid}`);
     document.body.append(panel);
     panel.addEventListener('click', event => {
@@ -390,7 +404,7 @@ function createPanel(record) {
                 prefs.muted = !prefs.muted;
                 const self = panelId === String(session.localUserId) && !panelId.startsWith('screen:');
                 if (self && session.forceMuted && !prefs.muted) { prefs.muted = true; return; }
-                panel.querySelectorAll(`.call-person[data-panel-id="${CSS.escape(panelId)}"] video`).forEach(video => { if (!video.matches('[data-local-preview]')) video.muted = prefs.muted; });
+                panel.querySelectorAll(`.mcs-person[data-panel-id="${CSS.escape(panelId)}"] video`).forEach(video => { if (!video.matches('[data-local-preview]')) video.muted = prefs.muted; });
                 if (self) {
                     for (const track of localTracks(session, 'audio')) track.enabled = !prefs.muted;
                     if (prefs.muted) stopLocalTranscription(session); else startLocalTranscription(record, session);
@@ -403,14 +417,14 @@ function createPanel(record) {
                 const self = panelId === String(session.localUserId) && !panelId.startsWith('screen:');
                 if (self && session.forceCameraOff) { prefs.cameraHidden = true; rerenderRoster(record); return; }
                 prefs.cameraHidden = !prefs.cameraHidden;
-                panel.querySelectorAll(`.call-person[data-panel-id="${CSS.escape(panelId)}"]`).forEach(node => node.dataset.personCameraHidden = String(prefs.cameraHidden));
+                panel.querySelectorAll(`.mcs-person[data-panel-id="${CSS.escape(panelId)}"]`).forEach(node => node.dataset.personCameraHidden = String(prefs.cameraHidden));
                 panel.querySelectorAll(`[data-panel-id="${CSS.escape(panelId)}"] [data-person-action="camera"]`).forEach(button => button.classList.toggle('is-active', prefs.cameraHidden));
                 rerenderRoster(record);
             } else if (action === 'chat') {
                 const chatPrefs = session.preferences[id] ||= {};
                 chatPrefs.chatHidden = !chatPrefs.chatHidden;
-                panel.querySelectorAll(`.call-message[data-user-id="${CSS.escape(id)}"]`).forEach(node => { node.hidden = chatPrefs.chatHidden; });
-                panel.querySelectorAll(`.call-person[data-user-id="${CSS.escape(id)}"]`).forEach(node => node.dataset.personChatHidden = String(chatPrefs.chatHidden));
+                panel.querySelectorAll(`.mcs-message[data-user-id="${CSS.escape(id)}"]`).forEach(node => { node.hidden = chatPrefs.chatHidden; });
+                panel.querySelectorAll(`.mcs-person[data-user-id="${CSS.escape(id)}"]`).forEach(node => node.dataset.personChatHidden = String(chatPrefs.chatHidden));
                 panel.querySelectorAll(`[data-user-id="${CSS.escape(id)}"] [data-person-action="chat"]`).forEach(button => button.classList.toggle('is-active', chatPrefs.chatHidden));
                 rerenderRoster(record);
             } else if (action === 'pin') { prefs.pinned = !prefs.pinned; prefs.hidden = false; rerenderRoster(record); }
@@ -419,34 +433,15 @@ function createPanel(record) {
             renderPersonSheet(record);
             return;
         }
-        const personCard = event.target.closest('.call-person, .call-listeners li');
+        const personCard = event.target.closest('.mcs-person, .mcs-listeners li');
         if (personCard && !event.target.closest('button, input, a')) {
             if (record.session) openPersonSheet(record, personCard.dataset.panelId || personCard.dataset.userId, personCard.dataset.userId);
             return;
         }
         const action = event.target.closest('[data-call-action]')?.dataset.callAction;
-        if (event.target.closest('[data-quality-preset]')) {
-            const preset = event.target.closest('[data-quality-preset]').dataset.qualityPreset;
-            applyQuality(record, preset);
-            return;
-        }
         if (event.target.closest('[data-audio-mode]')) {
             const mode = event.target.closest('[data-audio-mode]').dataset.audioMode;
             void applyAudioMode(record, mode).catch(error => status(record, error.message));
-            return;
-        }
-        const ringBtn = event.target.closest('[data-ringtone-select]');
-        if (ringBtn) {
-            const id = setSelectedRingtone(ringBtn.dataset.ringtoneSelect);
-            for (const item of panel.querySelectorAll('[data-call-ringtone-list] .call-ringtone-item')) {
-                const btn = item.querySelector('[data-ringtone-select]');
-                const selected = btn?.dataset.ringtoneSelect === id;
-                item.classList.toggle('is-selected', selected);
-                if (btn) btn.setAttribute('aria-checked', String(selected));
-                const ind = item.querySelector('.call-ringtone-indicator');
-                if (ind) ind.textContent = selected ? '適用中' : '試聴';
-            }
-            previewRingtone(id);
             return;
         }
         if (!action) return;
@@ -468,14 +463,13 @@ function createPanel(record) {
             if (id && record.session) {
                 const volume = Number(event.target.value) / 100;
                 record.session.preferences[id] ||= {}; record.session.preferences[id].volume = volume;
-                panel.querySelectorAll(`.call-person[data-panel-id="${CSS.escape(id)}"] video`).forEach(video => { if (!video.matches('[data-local-preview]')) video.volume = volume; });
+                panel.querySelectorAll(`.mcs-person[data-panel-id="${CSS.escape(id)}"] video`).forEach(video => { if (!video.matches('[data-local-preview]')) video.volume = volume; });
             }
         }
     });
     panel.addEventListener('input', event => {
         if (!event.target.matches('[data-call-quality]')) return;
-        const level = ['low', 'middle', 'high'][Number(event.target.value)] || 'middle';
-        applyQuality(record, level);
+        applyQuality(record, sliderToMode(Number(event.target.value)));
     });
     panel.addEventListener('keydown', event => {
         if (event.key !== 'Escape') return;
@@ -642,6 +636,7 @@ export function foregroundCall(kind, id) {
 }
 
 export async function openCall(kind, id, options = {}) {
+    stopIncomingRingtone();
     const key = keyFor(kind, id);
     const existing = calls.get(key);
     if (existing) {
@@ -672,17 +667,21 @@ export async function openCall(kind, id, options = {}) {
     const canCapture = canPublish && captureSupported();
     const session = { kind, id: String(id), key, role, owner: info.stage?.owner_id, guest: Boolean(guestId), guestId, localUserId: guestId || getCurrentUser()?.id, preferences: Object.create(null),
         ice: info.ice_servers || [], iceTransportPolicy: info.ice_transport_policy || 'all', bundlePolicy: info.bundle_policy || 'max-bundle', rtcpMuxPolicy: info.rtcp_mux_policy || 'require', peers: new Map(), roster: [], streams: new Map(),
-        qualityMode: 'auto', audioMode: 'voice', autoController: null, stopMicMeter: null,
+        qualityMode: loadQualityMode(), audioMode: 'voice', autoController: null, stopMicMeter: null,
         waitingForOther: false, inputDevices: { audio: '', video: '' },
         local: typeof globalThis.MediaStream === 'function' ? new globalThis.MediaStream() : null, screen: null, joined: false, recognition: null, transcriptionEnabled: false, transcriptByUser: new Map(), screenShares: new Map(), captureVersion: 0 };
     const record = { key, uid: ++panelSequence, session, panel: null, window: null, pending: null, bar: null, backgrounded: false };
     session.autoController = createAdaptiveQualityController({
         onChange: (snapshot) => {
             if (record.session !== session) return;
-            for (const peer of session.peers.values()) tunePeerSenders(peer, session);
+            for (const peer of session.peers.values()) {
+                tunePeerSenders(peer, session);
+                applyReceiverJitter(peer, snapshot);
+            }
             updateQualityUi(record, snapshot);
         },
     });
+    session.autoController.setMode(session.qualityMode, { audioMode: session.audioMode });
     const stacked = calls.size > 0;
     calls.set(key, record);
     const node = createPanel(record);
@@ -737,7 +736,7 @@ export async function openCall(kind, id, options = {}) {
         localPreview.addEventListener('playing', updateLocalPreview);
         localPreview.addEventListener('resize', updateLocalPreview);
     }
-    record.window = new AppWindow({ element: node, header: node.querySelector('.call-panel-header'), title: info.stage?.name || info.title || t('call.title_fallback'), onClose: () => leaveCall(record), onMinimize: () => backgroundCall(kind, id), maximized: !stacked });
+    record.window = new AppWindow({ element: node, header: node.querySelector('.mcs-call-header'), title: info.stage?.name || info.title || t('call.title_fallback'), onClose: () => leaveCall(record), onMinimize: () => backgroundCall(kind, id), maximized: !stacked });
     if (stacked) {
         const offset = ((calls.size - 1) % 5) * 28;
         record.window.bounds.x = Math.min(innerWidth - record.window.bounds.width, 24 + offset);
@@ -820,7 +819,7 @@ async function switchInputDevice(record, kind, deviceId) {
     try {
         const constraints = kind === 'audio'
             ? { audio: audioCaptureConstraints(deviceId, current.audioMode || 'voice') }
-            : { video: videoCaptureConstraints(deviceId) };
+            : { video: videoCaptureConstraints(deviceId, effectiveQuality(current)) };
         const stream = await navigator.mediaDevices.getUserMedia(constraints);
         replacement = stream;
         if (record.session !== current || current.captureVersion !== version) { stream.getTracks().forEach(track => track.stop()); return; }
@@ -852,18 +851,28 @@ async function switchInputDevice(record, kind, deviceId) {
     }
 }
 
-function applyQuality(record, level) {
+function applyReceiverJitter(peer, snapshot) {
+    if (!peer?.pc || !snapshot) return;
+    for (const receiver of peer.pc.getReceivers?.() || []) {
+        if (receiver.track?.kind === 'audio') applyJitterBufferTarget(receiver, snapshot.jitterBufferMs);
+    }
+}
+
+function applyQuality(record, mode) {
     const current = record.session;
     if (!current) return;
-    if (level !== 'auto' && !AUDIO_PROFILES[level]) return;
-    current.qualityMode = level;
+    const next = normalizeQualityMode(mode);
+    current.qualityMode = next;
+    saveQualityMode(next);
+    const snapshot = current.autoController?.setMode(next, { audioMode: current.audioMode || 'voice' }) || null;
     for (const peer of current.peers.values()) {
         tunePeerSenders(peer, current);
-        if (peer.pc.connectionState === 'connected') {
+        applyReceiverJitter(peer, snapshot);
+        if (next === 'auto' && peer.pc.connectionState === 'connected') {
             void adaptPeerSenders(peer, current, record);
         }
     }
-    updateQualityUi(record);
+    updateQualityUi(record, snapshot);
 }
 
 async function applyAudioMode(record, mode) {
@@ -871,7 +880,8 @@ async function applyAudioMode(record, mode) {
     if (!current || (mode !== 'voice' && mode !== 'music')) return;
     if (current.audioMode === mode) return;
     current.audioMode = mode;
-    updateQualityUi(record);
+    const snapshot = current.autoController?.setMode(current.qualityMode, { audioMode: mode }) || null;
+    updateQualityUi(record, snapshot);
     const previous = localTracks(current, 'audio').find(track => track.readyState === 'live');
     if (previous && captureSupported()) {
         await switchInputDevice(record, 'audio', current.inputDevices?.audio || '');
@@ -889,8 +899,23 @@ function setSettingsOpen(record, open) {
     if (open) {
         updateQualityUi(record);
         void refreshDeviceOptions(record);
+        void ensureRingtonePicker(record);
     } else {
         panel.querySelector('[data-call-action="settings"]')?.focus();
+    }
+}
+
+async function ensureRingtonePicker(record) {
+    const host = record.panel?.querySelector('[data-call-ringtone-picker]');
+    if (!host || record.soundPickerCleanup) return;
+    record.soundPickerCleanup = () => {};
+    try {
+        const { mountSoundSettings } = await import('./mcs/sound/soundSettingsView.js');
+        if (!host.isConnected) return;
+        record.soundPickerCleanup = mountSoundSettings(host, { compact: true });
+    } catch (error) {
+        record.soundPickerCleanup = null;
+        console.warn('[calls] sound picker unavailable', error);
     }
 }
 
@@ -928,7 +953,7 @@ async function updateDevices(record, requested) {
         if (wantAudio || wantVideo) {
             const stream = await navigator.mediaDevices.getUserMedia({
                 audio: wantAudio ? audioCaptureConstraints(current.inputDevices?.audio || '', current.audioMode || 'voice') : false,
-                video: wantVideo ? videoCaptureConstraints(current.inputDevices?.video || '') : false,
+                video: wantVideo ? videoCaptureConstraints(current.inputDevices?.video || '', effectiveQuality(current)) : false,
             });
             for (const track of stream.getTracks()) track.contentHint = track.kind === 'audio' ? (current.audioMode === 'music' ? 'music' : 'speech') : 'motion';
             if (record.session !== current || current.captureVersion !== version) { stream.getTracks().forEach(t => t.stop()); return; }
@@ -1058,7 +1083,7 @@ function renderTranscripts(record, current = record.session) {
     panel.querySelectorAll('[data-transcript-user]').forEach(card => {
         const box = card.querySelector('[data-transcript-box]');
         if (!box) return;
-        box.hidden = !current.transcriptionEnabled || card.classList.contains('call-person-screen');
+        box.hidden = !current.transcriptionEnabled || card.classList.contains('mcs-person-screen');
         box.textContent = current.transcriptByUser.get(card.dataset.transcriptUser) || '';
         box.scrollTop = box.scrollHeight;
     });
@@ -1079,7 +1104,7 @@ function addTrack(peer, track, stream) {
 
 function findPersonCard(record, userId, screen = false) {
     const expectedId = screen ? `screen:${userId}` : String(userId);
-    return [...(record.panel?.querySelectorAll('.call-person[data-transcript-user]') || [])]
+    return [...(record.panel?.querySelectorAll('.mcs-person[data-transcript-user]') || [])]
         .find(card => card.dataset.transcriptUser === expectedId);
 }
 
@@ -1092,7 +1117,7 @@ function placeVideoInCard(record, remote, current) {
     const cameraAllowed = !cameraHidden && (isScreen || current.roster.find(person => String(person.user_id) === String(remote.userId))?.camera === true);
     if (!cameraAllowed || remote.tile.dataset.video !== 'true') {
         const card = findPersonCard(record, remote.userId, isScreen);
-        if (card && !card.querySelector('.call-person-avatar') && remote.fallback) {
+        if (card && !card.querySelector('.mcs-person-avatar') && remote.fallback) {
             card.prepend(remote.fallback);
             remote.fallback = null;
         }
@@ -1104,12 +1129,12 @@ function placeVideoInCard(record, remote, current) {
     }
     const card = findPersonCard(record, remote.userId, isScreen);
     if (!card) return;
-    const fallback = card.querySelector('.call-person-avatar');
+    const fallback = card.querySelector('.mcs-person-avatar');
     if (fallback && fallback !== remote.tile) {
         remote.fallback = fallback.cloneNode(true);
         fallback.replaceWith(remote.tile);
     } else if (remote.tile.parentElement !== card) {
-        const prior = card.querySelector('.call-person-avatar');
+        const prior = card.querySelector('.mcs-person-avatar');
         if (prior) {
             remote.fallback = prior.cloneNode(true);
             prior.replaceWith(remote.tile);
@@ -1117,9 +1142,9 @@ function placeVideoInCard(record, remote, current) {
             card.append(remote.tile);
         }
     }
-    remote.tile.classList.toggle('call-person-screen-share', isScreen);
-    remote.tile.querySelector('.call-person-camera-label')?.remove();
-    remote.tile.closest('.call-person')?.classList.toggle('has-camera', remote.tile.dataset.video === 'true');
+    remote.tile.classList.toggle('mcs-person-screen', isScreen);
+    remote.tile.querySelector('.mcs-person-camera-label')?.remove();
+    remote.tile.closest('.mcs-person')?.classList.toggle('has-camera', remote.tile.dataset.video === 'true');
 }
 
 function placeLocalTiles(record, current = record.session) {
@@ -1135,29 +1160,29 @@ function placeLocalTiles(record, current = record.session) {
     localTile?.classList.toggle('has-video', hasVideo);
     if (localTile && localCard && current.role !== 'audience') {
         if (hasVideo) {
-            const avatar = localCard.querySelector('.call-person-avatar');
+            const avatar = localCard.querySelector('.mcs-person-avatar');
             if (avatar) { current.localFallback = avatar.cloneNode(true); avatar.replaceWith(localTile); }
             else if (localTile.parentElement !== localCard) localCard.append(localTile);
             localCard.classList.add('has-camera');
         } else {
             // Camera off/not ready: restore the avatar and keep the preview element in
             // the document (parked) so it keeps decoding and can be re-shown instantly.
-            if (localTile.parentElement?.classList?.contains('call-person')) {
+            if (localTile.parentElement?.classList?.contains('mcs-person')) {
                 const parent = localTile.parentElement;
-                const fallback = current.localFallback || parent.querySelector('.call-person-avatar');
+                const fallback = current.localFallback || parent.querySelector('.mcs-person-avatar');
                 if (fallback) localTile.replaceWith(fallback.cloneNode(true));
                 parent.classList.remove('has-camera');
                 parkMedia(record, localTile);
             }
             localCard.classList.remove('has-camera');
         }
-    } else if (localTile && current.role === 'audience' && localTile.parentElement?.classList?.contains('call-person')) {
+    } else if (localTile && current.role === 'audience' && localTile.parentElement?.classList?.contains('mcs-person')) {
         parkMedia(record, localTile);
     }
     if (current.screenPreview) {
         const screenCard = findPersonCard(record, current.localUserId, true);
         if (screenCard) {
-            const screenAvatar = screenCard.querySelector('.call-person-avatar');
+            const screenAvatar = screenCard.querySelector('.mcs-person-avatar');
             if (screenAvatar) { current.screenFallback = screenAvatar.cloneNode(true); screenAvatar.replaceWith(current.screenPreview); }
             else if (current.screenPreview.parentElement !== screenCard) screenCard.append(current.screenPreview);
             screenCard.classList.add('has-camera');
@@ -1184,7 +1209,7 @@ function createPeer(record, userId) {
     const peer = { pc, id: userId, makingOffer: false, ignoreOffer: false, settingAnswer: false,
         polite: String(current.localUserId).localeCompare(String(userId)) > 0, candidates: [], current };
     current.peers.set(userId, peer);
-    peer.statsTimer = setInterval(() => { void adaptPeerSenders(peer, current, record); }, 2500);
+    peer.statsTimer = setInterval(() => { void adaptPeerSenders(peer, current, record); }, 1000);
     pc.onicecandidate = ({ candidate }) => {
         if (candidate && record.session === current && current.joined) send(record, 'call:signal', { to: userId, data: { candidate: candidate.toJSON() } });
     };
@@ -1202,8 +1227,7 @@ function createPeer(record, userId) {
         try {
             peer.makingOffer = true;
             const offer = await pc.createOffer();
-            const tier = effectiveTier(current);
-            const tunedOffer = { type: offer.type, sdp: tuneOpusSdp(offer.sdp, tier, current.audioMode || 'voice') };
+            const tunedOffer = { type: offer.type, sdp: tuneOpusSdp(offer.sdp, effectiveQuality(current), current.audioMode || 'voice') };
             await pc.setLocalDescription(tunedOffer);
             tunePeerSenders(peer, current);
             if (record.session === current && current.joined) send(record, 'call:signal', { to: userId, data: { description: pc.localDescription.toJSON() } });
@@ -1214,14 +1238,14 @@ function createPeer(record, userId) {
         if (record.session !== current) return;
         if (current.kind === 'stage' && current.role === 'host' && current.roster.find(r => r.user_id === userId)?.role !== 'speaker') return;
         if (event.track.kind === 'audio' && event.receiver) {
-            applyJitterBufferTarget(event.receiver, qualityProfile(current).baseJitterMs);
+            applyJitterBufferTarget(event.receiver, qualitySnapshot(current)?.jitterBufferMs ?? 60);
         }
         const stream = event.streams[0] || new globalThis.MediaStream([event.track]);
         const streamKey = `${userId}:${stream.id}`;
         let remote = current.streams.get(streamKey);
         if (!remote) {
             remote = { stream, streamId: stream.id, userId, tile: document.createElement('div'), receivedFrame: false };
-            remote.tile.className = 'call-person-camera';
+            remote.tile.className = 'mcs-person-camera';
             remote.tile.dataset.userId = String(userId);
             remote.tile.dataset.streamId = stream.id;
             const video = document.createElement('video');
@@ -1255,7 +1279,7 @@ function createPeer(record, userId) {
             } else {
                 const card = findPersonCard(record, userId, isScreen);
                 if (card && remote.tile.parentElement === card) {
-                    if (remote.fallback && !card.querySelector('.call-person-avatar')) card.prepend(remote.fallback.cloneNode(true));
+                    if (remote.fallback && !card.querySelector('.mcs-person-avatar')) card.prepend(remote.fallback.cloneNode(true));
                     card.classList.remove('has-camera');
                 }
                 // Never detach the video element: keep it decoded but hidden so it can
@@ -1295,8 +1319,8 @@ function createPeer(record, userId) {
                 if (sender) target.pc.removeTrack(sender);
             }
             if (!stream.getTracks().some(track => track.readyState === 'live')) {
-                const personCard = remote.tile.closest('.call-person');
-                if (personCard && remote.fallback && !personCard.querySelector('.call-person-avatar')) personCard.prepend(remote.fallback.cloneNode(true));
+                const personCard = remote.tile.closest('.mcs-person');
+                if (personCard && remote.fallback && !personCard.querySelector('.mcs-person-avatar')) personCard.prepend(remote.fallback.cloneNode(true));
                 personCard?.classList.remove('has-camera');
                 remote.tile.remove();
                 current.streams.delete(streamKey);
@@ -1355,8 +1379,10 @@ function createPeer(record, userId) {
             scheduleIceRestart('disconnected');
         }
     };
-    pc.addTransceiver('audio', { direction: 'recvonly' });
-    pc.addTransceiver('video', { direction: 'recvonly' });
+    const audioTransceiver = pc.addTransceiver('audio', { direction: 'recvonly' });
+    preferAudioCodecs(audioTransceiver);
+    const videoTransceiver = pc.addTransceiver('video', { direction: 'recvonly' });
+    preferVideoCodecs(videoTransceiver);
     if (current.role !== 'audience') {
         for (const track of localTracks(current)) addTrack(peer, track, current.local);
         for (const track of current.screen?.getTracks() || []) addTrack(peer, track, current.screen);
@@ -1491,8 +1517,7 @@ async function signal(record, event) {
         for (const queued of peer.candidates.splice(0)) await pc.addIceCandidate(queued);
         if (description.type === 'offer') {
             const answer = await pc.createAnswer();
-            const tier = effectiveTier(current);
-            const tunedAnswer = { type: answer.type, sdp: tuneOpusSdp(answer.sdp, tier, current.audioMode || 'voice') };
+            const tunedAnswer = { type: answer.type, sdp: tuneOpusSdp(answer.sdp, effectiveQuality(current), current.audioMode || 'voice') };
             await pc.setLocalDescription(tunedAnswer);
             tunePeerSenders(peer, current);
             if (record.session === current) send(record, 'call:signal', { to: event.from, data: { description: pc.localDescription.toJSON() } });
@@ -1506,13 +1531,13 @@ async function signal(record, event) {
 function appendMessage(record, event) {
     const log = record.panel?.querySelector('[data-call-messages]');
     if (!log) return;
-    log.querySelector('.call-chat-empty')?.remove();
+    log.querySelector('.mcs-chat-empty')?.remove();
     const line = document.createElement('div');
-    line.className = 'call-message';
+    line.className = 'mcs-message';
     line.dataset.userId = String(event.user_id);
     const name = String(event.name || t('call.participant_fallback'));
     const avatar = document.createElement('span');
-    avatar.className = 'call-message-avatar nui-avatar';
+    avatar.className = 'mcs-message-avatar';
     avatar.setAttribute('aria-hidden', 'true');
     const userId = event.user_id;
     if (userId && !String(userId).startsWith('guest:')) {
@@ -1529,16 +1554,16 @@ function appendMessage(record, event) {
         avatar.textContent = Array.from(name)[0] || '?';
     }
     const content = document.createElement('div');
-    content.className = 'call-message-content';
+    content.className = 'mcs-message-content';
     const author = document.createElement('div');
-    author.className = 'call-message-author';
+    author.className = 'mcs-message-author';
     const handle = event.guest ? '' : String(event.name || t('call.participant_fallback'));
     const displayName = document.createElement('strong');
     displayName.textContent = handle ? `@${handle}` : name;
     author.append(displayName);
     if (!event.guest && !String(event.user_id || '').startsWith('guest:')) {
         const nyaitterId = document.createElement('span');
-        nyaitterId.className = 'call-message-id';
+        nyaitterId.className = 'mcs-message-id';
         nyaitterId.textContent = getUserDisplayId({ id: event.user_id, nyaitter_id: event.nyaitter_id, handle_id: event.handle_id });
         author.append(nyaitterId);
     }
@@ -1584,6 +1609,10 @@ function handleScreenShare(record, event) {
 
 export function handleCallEvent(event) {
     if (!event.type.startsWith('call:')) return false;
+    if (event.type === 'call:ring') {
+        handleIncomingRing(event);
+        return true;
+    }
     if (event.type === 'call:error') {
         let target = null;
         for (const candidate of calls.values()) {
@@ -1671,6 +1700,13 @@ export function handleCallEvent(event) {
     else if (event.type === 'call:transcript') appendTranscript(record, event);
     else if (event.type === 'call:ended') { const message = event.message; leaveCall(record); void showAppAlert(message); }
     return true;
+}
+
+export function handleIncomingRing(event = {}) {
+    const kind = event.kind === 'stage' ? 'stage' : 'dm';
+    const callKey = event.room || (event.id != null ? keyFor(kind, event.id) : null);
+    if (callKey && calls.has(callKey)) return false;
+    return startIncomingRingtone({ maxMs: Number(event.ring_ms) || undefined });
 }
 
 function stopSharing(record, notify = true) {
@@ -1773,7 +1809,7 @@ async function perform(record, action) {
         catch (error) { current.screen = null; stream.getTracks().forEach(track => track.stop()); throw error; }
         current.screenShares.set(String(current.localUserId), { streamId: stream.id, label: screenLabel });
         const preview = document.createElement('div');
-        preview.className = 'call-person-camera call-person-screen-share has-video';
+        preview.className = 'mcs-person-camera mcs-person-screen has-video';
         preview.dataset.localScreen = '';
         const video = document.createElement('video');
         video.autoplay = true; video.muted = true; video.playsInline = true; video.srcObject = stream;
@@ -1816,6 +1852,7 @@ function closeRecord(record) {
     closePersonSheet(record);
     record.stageEndController?.abort(); record.stageEndController = null;
     record.stageManage?.close(); record.stageManage = null;
+    record.soundPickerCleanup?.(); record.soundPickerCleanup = null;
     const wasJoining = Boolean(record.pending);
     if (record.pending) { record.pending.reject(new Error(t('call.join_cancelled'))); record.pending = null; }
     try { if (session && (session.joined || wasJoining || session.watching)) send(record, 'call:leave'); } catch (_) { /* 切断時も機器を解放する。 */ }
