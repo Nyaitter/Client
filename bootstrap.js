@@ -22,6 +22,7 @@
         'css/social.css',
         'css/callFeature.css',
         'css/mcs-base.css',
+        'css/mcs-message.css',
         'css/mcs-call.css',
         'css/mcs-sound.css',
         'css/settings.css',

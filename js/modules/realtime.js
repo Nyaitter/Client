@@ -35,6 +35,15 @@ function notifyCallConnectionRestored() {
 }
 // posts.js と timelineScreen.js は realtime.js を経由する循環参照になるため、
 // 呼び出し時点の遅延 import で解決する（通話スタックと同じ方式）。
+let mcsMessageBridgePromise = null;
+function dispatchMcsDmEvent(event) {
+    if (!mcsMessageBridgePromise) {
+        mcsMessageBridgePromise = import('./mcs/message/bridge.js').catch(() => null);
+    }
+    void mcsMessageBridgePromise
+        .then((module) => module?.emitDmEvent?.(event))
+        .catch(() => {});
+}
 let postsModulePromise = null;
 function loadPostsModule() {
     if (!postsModulePromise) {
@@ -550,7 +559,13 @@ export function handleRealtimeEvent(event) {
         return;
     }
 
+    if (event.type === 'dm_typing') {
+        dispatchMcsDmEvent(event);
+        return;
+    }
+
     if (event.type === 'dm_message') {
+        dispatchMcsDmEvent(event);
         if (Number(event.message?.userid) === Number(user.id)) return;
         invalidateDmCaches(event.dm_id);
         void updateDmListPreview(event.dm_id, event.message, user.id);
@@ -563,12 +578,14 @@ export function handleRealtimeEvent(event) {
     }
 
     if (event.type === 'dm_message_edited') {
+        dispatchMcsDmEvent(event);
         invalidateDmCaches(event.dm_id);
         void updateRealtimeDmMessage(event.dm_id, event.message);
         return;
     }
 
     if (event.type === 'dm_unread_count') {
+        dispatchMcsDmEvent(event);
         invalidateDmCaches(
             event.dm_id !== undefined && event.dm_id !== null ? event.dm_id : null,
         );
@@ -619,6 +636,7 @@ export function handleRealtimeEvent(event) {
     }
 
     if (event.type === 'dm_read') {
+        dispatchMcsDmEvent(event);
         const eventDmId = String(event.dm_id);
         const activeDmId = getActiveDmId();
         if (activeDmId && String(activeDmId) === eventDmId) {
