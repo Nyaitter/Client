@@ -59,53 +59,47 @@ const itemMarkup = ({ id, name, meta, selected: isSelected, deletable = false })
 
 /**
  * Renders and wires the sound picker inside root. Returns a cleanup function.
- * compact: ringtone list only, used inside the call settings dialog.
  */
-export function mountSoundSettings(root, { compact = false } = {}) {
+export function mountSoundSettings(root) {
     if (!root) return () => {};
     let disposed = false;
     let packState = 'idle';
     let customItems = [];
     let settings = getSoundSettings();
 
-    root.innerHTML = compact
-        ? `<div class="mcs-sound mcs-sound-compact">
+    root.innerHTML = `<div class="mcs-sound">
+        <section class="mcs-sound-block">
+            <div class="mcs-sound-block-head">
+                <h4 class="mcs-sound-block-title">着信音</h4>
+                <p class="mcs-sound-now" data-sound-now></p>
+            </div>
             <ul class="mcs-sound-list" data-sound-list role="radiogroup" aria-label="着信音"></ul>
             <p class="mcs-sound-status" data-sound-status role="status" aria-live="polite"></p>
-        </div>`
-        : `<div class="mcs-sound">
-            <section class="mcs-sound-block">
-                <div class="mcs-sound-block-head">
-                    <h4 class="mcs-sound-block-title">着信音</h4>
-                    <p class="mcs-sound-now" data-sound-now></p>
-                </div>
-                <ul class="mcs-sound-list" data-sound-list role="radiogroup" aria-label="着信音"></ul>
-                <p class="mcs-sound-status" data-sound-status role="status" aria-live="polite"></p>
-            </section>
-            <section class="mcs-sound-block">
-                <h4 class="mcs-sound-block-title">音量</h4>
-                <div class="mcs-sound-volume-row">
-                    <input type="range" min="0" max="100" step="1" data-sound-volume aria-label="着信音の音量">
-                    <output class="mcs-sound-volume-value" data-sound-volume-value></output>
-                </div>
-                <label class="mcs-sound-switch-row">
-                    <span class="mcs-sound-switch-copy">消音</span>
-                    <input type="checkbox" data-sound-muted>
-                    <span class="mcs-sound-switch-track" aria-hidden="true"></span>
-                </label>
-            </section>
-            <section class="mcs-sound-block">
-                <h4 class="mcs-sound-block-title">カスタム着信音</h4>
-                <p class="mcs-sound-block-note">この端末に保存されます</p>
-                <ul class="mcs-sound-list mcs-sound-custom-list" data-sound-custom-list></ul>
-                <label class="mcs-sound-upload">
-                    <input type="file" class="mcs-sound-upload-input" accept="audio/mpeg,audio/ogg,audio/wav,audio/mp4,audio/webm,audio/aac,.mp3,.ogg,.opus,.wav,.m4a,.aac,.webm" data-sound-upload>
-                    <span class="mcs-sound-upload-label">ファイルを選ぶ</span>
-                </label>
-                <p class="mcs-sound-status" data-sound-upload-status role="status" aria-live="polite"></p>
-            </section>
-            <p class="mcs-sound-credit">Nyaitter Sounds — CC BY-SA 4.0（sounds.nyaitter.jp）</p>
-        </div>`;
+        </section>
+        <section class="mcs-sound-block">
+            <h4 class="mcs-sound-block-title">音量</h4>
+            <div class="mcs-sound-volume-row">
+                <input type="range" min="0" max="100" step="1" data-sound-volume aria-label="着信音の音量">
+                <output class="mcs-sound-volume-value" data-sound-volume-value></output>
+            </div>
+            <label class="mcs-sound-switch-row">
+                <span class="mcs-sound-switch-copy">消音</span>
+                <input type="checkbox" data-sound-muted>
+                <span class="mcs-sound-switch-track" aria-hidden="true"></span>
+            </label>
+        </section>
+        <section class="mcs-sound-block">
+            <h4 class="mcs-sound-block-title">カスタム着信音</h4>
+            <p class="mcs-sound-block-note">この端末に保存されます</p>
+            <ul class="mcs-sound-list mcs-sound-custom-list" data-sound-custom-list></ul>
+            <label class="mcs-sound-upload">
+                <input type="file" class="mcs-sound-upload-input" accept="audio/mpeg,audio/ogg,audio/wav,audio/mp4,audio/webm,audio/aac,.mp3,.ogg,.opus,.wav,.m4a,.aac,.webm" data-sound-upload>
+                <span class="mcs-sound-upload-label">ファイルを選ぶ</span>
+            </label>
+            <p class="mcs-sound-status" data-sound-upload-status role="status" aria-live="polite"></p>
+        </section>
+        <p class="mcs-sound-credit">Nyaitter Sounds — CC BY-SA 4.0（sounds.nyaitter.jp）</p>
+    </div>`;
 
     const listEl = root.querySelector('[data-sound-list]');
     const statusEl = root.querySelector('[data-sound-status]');

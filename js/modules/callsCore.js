@@ -899,26 +899,10 @@ function setSettingsOpen(record, open) {
     if (open) {
         updateQualityUi(record);
         void refreshDeviceOptions(record);
-        void ensureRingtonePicker(record);
     } else {
         panel.querySelector('[data-call-action="settings"]')?.focus();
     }
 }
-
-async function ensureRingtonePicker(record) {
-    const host = record.panel?.querySelector('[data-call-ringtone-picker]');
-    if (!host || record.soundPickerCleanup) return;
-    record.soundPickerCleanup = () => {};
-    try {
-        const { mountSoundSettings } = await import('./mcs/sound/soundSettingsView.js');
-        if (!host.isConnected) return;
-        record.soundPickerCleanup = mountSoundSettings(host, { compact: true });
-    } catch (error) {
-        record.soundPickerCleanup = null;
-        console.warn('[calls] sound picker unavailable', error);
-    }
-}
-
 
 async function updateDevices(record, requested) {
     const panel = record.panel;
@@ -1852,7 +1836,6 @@ function closeRecord(record) {
     closePersonSheet(record);
     record.stageEndController?.abort(); record.stageEndController = null;
     record.stageManage?.close(); record.stageManage = null;
-    record.soundPickerCleanup?.(); record.soundPickerCleanup = null;
     const wasJoining = Boolean(record.pending);
     if (record.pending) { record.pending.reject(new Error(t('call.join_cancelled'))); record.pending = null; }
     try { if (session && (session.joined || wasJoining || session.watching)) send(record, 'call:leave'); } catch (_) { /* 切断時も機器を解放する。 */ }

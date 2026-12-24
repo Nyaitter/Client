@@ -74,10 +74,6 @@ const settingsModal = (audience, suffix = '') => `<div class="mcs-settings-overl
                 <h4>${t('callview.devices_heading')}</h4>
                 <div class="mcs-fields">${inputSelect('audio', t('call.device_microphone'))}${inputSelect('video', t('call.device_camera'))}</div>
             </section>
-            <section class="mcs-settings-section">
-                <h4>着信音</h4>
-                <div class="mcs-ringtone-picker" data-call-ringtone-picker></div>
-            </section>
         </div>
     </div>
 </div>`;

@@ -773,7 +773,6 @@ body[data-active-screen='call-screen'] #right-sidebar {
 .mcs-metric strong { font-size: var(--mcs-fs-sm); font-weight: 600; font-variant-numeric: tabular-nums; }
 
 .mcs-fields { display: grid; gap: 8px; }
-.mcs-ringtone-picker { min-width: 0; }
 
 /* Floating mini call bar */
 

@@ -1,7 +1,6 @@
 /* Sound settings view (MCS): flat ringtone list, volume, custom uploads. */
 
 .mcs-sound { display: grid; gap: 16px; }
-.mcs-sound-compact { gap: 8px; }
 
 .mcs-sound-block {
     display: grid;
@@ -11,8 +10,6 @@
     border-radius: var(--mcs-radius-md);
     background: var(--mcs-surface);
 }
-
-.mcs-sound-compact .mcs-sound-block { padding: 0; border: 0; border-radius: 0; background: transparent; }
 
 .mcs-sound-block-head {
     display: flex;
@@ -197,10 +194,6 @@
 .mcs-sound-upload:hover { background: var(--mcs-accent-hover); }
 .mcs-sound-upload-input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
 .mcs-sound-credit { margin: 0; font-size: var(--mcs-fs-xs); color: var(--mcs-text-muted); }
-
-.mcs-sound-compact .mcs-sound-item,
-.mcs-sound-compact .mcs-sound-item-btn { min-height: 48px; }
-.mcs-sound-compact .mcs-sound-item-btn { padding: 6px 12px; }
 
 @media (prefers-reduced-motion: reduce) {
     .mcs-sound-item-btn,
