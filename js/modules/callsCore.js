@@ -87,8 +87,6 @@ function updateQualityUi(record, snapshot = null) {
         const text = pill.querySelector('[data-call-quality-pill-text]');
         if (text) text.textContent = `${modeLabel(mode)} · ${kbps} kbps`;
     }
-    const out = panel.querySelector('[data-call-quality-value]');
-    if (out) out.textContent = mode === 'auto' ? `Auto · ${kbps} kbps` : modeLabel(mode);
     const slider = panel.querySelector('[data-call-quality]');
     if (slider) {
         slider.value = String(modeToSlider(mode));
@@ -99,18 +97,15 @@ function updateQualityUi(record, snapshot = null) {
         tick.classList.toggle('is-active', tick.dataset.qualityTick === mode);
     }
     const desc = panel.querySelector('[data-call-quality-desc]');
-    if (desc) desc.textContent = t(`callview.quality_desc_${mode}`);
+    if (desc) {
+        desc.textContent = state && mode === 'auto'
+            ? t('callview.quality_status_auto', { kbps: state.audioBitrateKbps, rtt: state.rttMs })
+            : t(`callview.quality_desc_${mode}`);
+    }
     for (const btn of panel.querySelectorAll('[data-audio-mode]')) {
         const active = btn.dataset.audioMode === (current.audioMode || 'voice');
         btn.classList.toggle('is-active', active);
         btn.setAttribute('aria-pressed', String(active));
-    }
-    if (state) {
-        const setText = (sel, val) => { const el = panel.querySelector(sel); if (el) el.textContent = val; };
-        setText('[data-metric-bitrate]', `${state.audioBitrateKbps} kbps`);
-        setText('[data-metric-jitter]', `${state.jitterBufferMs} ms`);
-        setText('[data-metric-rtt]', `${state.rttMs} ms`);
-        setText('[data-metric-loss]', `${state.lossPct}%`);
     }
 }
 

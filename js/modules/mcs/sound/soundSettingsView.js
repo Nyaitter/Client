@@ -11,7 +11,6 @@ import {
     subscribePreviewState,
     loadSoundsPack,
     getSoundsPackTracks,
-    describeRingtone,
     getSoundSettings,
     setSoundVolume,
     setSoundMuted,
@@ -39,12 +38,6 @@ const UPLOAD_ERRORS = {
     storage: '保存できませんでした',
 };
 
-const formatDuration = (seconds) => {
-    const value = Number(seconds) || 0;
-    if (value < 60) return `${Math.max(1, Math.round(value))}秒`;
-    return `${Math.floor(value / 60)}分${Math.round(value % 60)}秒`;
-};
-
 const setRangeFill = (input) => {
     if (!input) return;
     const min = Number(input.min) || 0;
@@ -55,13 +48,10 @@ const setRangeFill = (input) => {
     input.style.setProperty('--mcs-range-pct', `${pct.toFixed(1)}%`);
 };
 
-const itemMarkup = ({ id, name, meta, selected: isSelected, deletable = false }) => `<li class="mcs-sound-item${isSelected ? ' is-selected' : ''}" data-sound-id="${escapeHTML(id)}">
+const itemMarkup = ({ id, name, selected: isSelected, deletable = false, icon = '▶' }) => `<li class="mcs-sound-item${isSelected ? ' is-selected' : ''}" data-sound-id="${escapeHTML(id)}">
     <button type="button" class="mcs-sound-item-btn" data-sound-select="${escapeHTML(id)}" role="radio" aria-checked="${isSelected ? 'true' : 'false'}">
-        <span class="mcs-sound-item-icon" data-sound-icon aria-hidden="true">▶</span>
-        <span class="mcs-sound-item-copy">
-            <span class="mcs-sound-item-name">${escapeHTML(name)}</span>
-            <span class="mcs-sound-item-meta">${escapeHTML(meta)}</span>
-        </span>
+        <span class="mcs-sound-item-icon" data-sound-icon aria-hidden="true">${escapeHTML(icon)}</span>
+        <span class="mcs-sound-item-name">${escapeHTML(name)}</span>
         <span class="mcs-sound-item-state" data-sound-state>${isSelected ? '使用中' : ''}</span>
     </button>
     ${deletable ? `<button type="button" class="mcs-sound-item-delete" data-sound-delete="${escapeHTML(id)}" aria-label="${escapeHTML(name)} を削除">削除</button>` : ''}
@@ -76,21 +66,17 @@ export function mountSoundSettings(root) {
     let packState = 'idle';
     let customItems = [];
     let settings = getSoundSettings();
-    let nowRequest = 0;
     const listenerController = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const signal = listenerController?.signal;
 
     root.innerHTML = `<div class="mcs-sound">
-        <section class="mcs-sound-block nui-card">
-            <div class="mcs-sound-block-head">
-                <h4 class="mcs-sound-block-title">着信音</h4>
-                <p class="mcs-sound-now" data-sound-now></p>
-            </div>
+        <section class="mcs-sound-section">
+            <h4 class="mcs-sound-section-title">着信音</h4>
             <ul class="mcs-sound-list" data-sound-list role="radiogroup" aria-label="着信音"></ul>
             <p class="mcs-sound-status" data-sound-status role="status" aria-live="polite"></p>
         </section>
-        <section class="mcs-sound-block nui-card">
-            <h4 class="mcs-sound-block-title">音量</h4>
+        <section class="mcs-sound-section">
+            <h4 class="mcs-sound-section-title">音量</h4>
             <div class="mcs-sound-volume-row">
                 <input type="range" class="mcs-sound-volume-slider" min="0" max="100" step="1" data-sound-volume aria-label="着信音の音量">
                 <output class="mcs-sound-volume-value" data-sound-volume-value></output>
@@ -101,11 +87,11 @@ export function mountSoundSettings(root) {
                 <span class="nui-toggle-track" aria-hidden="true"><span class="nui-toggle-thumb"></span></span>
             </label>
         </section>
-        <section class="mcs-sound-block nui-card">
-            <h4 class="mcs-sound-block-title">カスタム着信音</h4>
-            <p class="mcs-sound-block-note">この端末に保存されます</p>
+        <section class="mcs-sound-section">
+            <h4 class="mcs-sound-section-title">カスタム着信音</h4>
+            <p class="mcs-sound-section-note">この端末に保存されます</p>
             <ul class="mcs-sound-list mcs-sound-custom-list" data-sound-custom-list></ul>
-            <label class="mcs-sound-upload nui-button">
+            <label class="mcs-sound-upload nui-button-secondary">
                 <input type="file" class="mcs-sound-upload-input" accept="audio/mpeg,audio/ogg,audio/wav,audio/mp4,audio/webm,audio/aac,.mp3,.ogg,.opus,.wav,.m4a,.aac,.webm" data-sound-upload>
                 <span class="mcs-sound-upload-label">ファイルを選ぶ</span>
             </label>
@@ -118,7 +104,6 @@ export function mountSoundSettings(root) {
     const statusEl = root.querySelector('[data-sound-status]');
     const uploadStatusEl = root.querySelector('[data-sound-upload-status]');
     const customListEl = root.querySelector('[data-sound-custom-list]');
-    const nowEl = root.querySelector('[data-sound-now]');
     const volumeInput = root.querySelector('[data-sound-volume]');
     const volumeValue = root.querySelector('[data-sound-volume-value]');
     const mutedInput = root.querySelector('[data-sound-muted]');
@@ -131,21 +116,12 @@ export function mountSoundSettings(root) {
             const active = state.id === id && (state.playing || state.loading);
             item.classList.toggle('is-playing', active);
             const icon = item.querySelector('[data-sound-icon]');
-            if (icon) icon.textContent = active ? (state.loading ? '…' : '■') : '▶';
+            if (icon) icon.textContent = active ? (state.loading ? '…' : '■') : (id === SILENT_RINGTONE.id ? '—' : '▶');
             const stateText = item.querySelector('[data-sound-state]');
             if (stateText) stateText.textContent = id === selected ? '使用中' : '';
             const btn = item.querySelector('[data-sound-select]');
             if (btn) btn.setAttribute('aria-checked', String(id === selected));
         });
-        if (nowEl) {
-            const request = ++nowRequest;
-            void describeRingtone(selected)
-                .then((info) => {
-                    if (disposed || !nowEl || request !== nowRequest) return;
-                    nowEl.textContent = `使用中: ${info.name}`;
-                })
-                .catch(() => {});
-        }
     };
 
     const renderList = () => {
@@ -153,18 +129,18 @@ export function mountSoundSettings(root) {
         const selected = getSelectedRingtone();
         const rows = [];
         for (const tone of BUILTIN_RINGTONES) {
-            rows.push(itemMarkup({ id: tone.id, name: tone.name, meta: `内蔵 · ${tone.desc}`, selected: selected === tone.id }));
+            rows.push(itemMarkup({ id: tone.id, name: tone.name, selected: selected === tone.id }));
         }
         if (packState === 'loading') {
-            rows.push('<li class="mcs-sound-item mcs-sound-item-loading"><span class="mcs-sound-item-icon" aria-hidden="true">…</span><span class="mcs-sound-item-copy"><span class="mcs-sound-item-name">Nyaitter Sounds</span><span class="mcs-sound-item-meta">読み込み中</span></span></li>');
+            rows.push('<li class="mcs-sound-item mcs-sound-item-loading">Nyaitter Sounds を読み込み中…</li>');
         } else if (packState === 'error') {
-            rows.push('<li class="mcs-sound-item mcs-sound-item-error"><button type="button" class="mcs-sound-item-btn" data-sound-retry><span class="mcs-sound-item-copy"><span class="mcs-sound-item-name">Nyaitter Sounds</span><span class="mcs-sound-item-meta">読み込めませんでした · タップして再試行</span></span></button></li>');
+            rows.push('<li class="mcs-sound-item mcs-sound-item-error"><button type="button" class="mcs-sound-item-btn" data-sound-retry><span class="mcs-sound-item-name">Nyaitter Sounds を読み込めませんでした</span><span class="mcs-sound-item-state">再試行</span></button></li>');
         } else if (packState === 'ready') {
             for (const track of getSoundsPackTracks()) {
-                rows.push(itemMarkup({ id: track.ringtoneId, name: track.name, meta: 'Nyaitter Sounds', selected: selected === track.ringtoneId }));
+                rows.push(itemMarkup({ id: track.ringtoneId, name: track.name, selected: selected === track.ringtoneId }));
             }
         }
-        rows.push(itemMarkup({ id: SILENT_RINGTONE.id, name: SILENT_RINGTONE.name, meta: SILENT_RINGTONE.desc, selected: selected === SILENT_RINGTONE.id }));
+        rows.push(itemMarkup({ id: SILENT_RINGTONE.id, name: SILENT_RINGTONE.name, selected: selected === SILENT_RINGTONE.id, icon: '—' }));
         listEl.innerHTML = rows.join('');
         applyPreviewState(getPreviewState());
     };
@@ -179,7 +155,6 @@ export function mountSoundSettings(root) {
         customListEl.innerHTML = customItems.map((item) => itemMarkup({
             id: item.ringtoneId,
             name: item.name,
-            meta: `カスタム · ${formatDuration(item.durationSec)}`,
             selected: selected === item.ringtoneId,
             deletable: true,
         })).join('');

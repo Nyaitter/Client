@@ -1976,6 +1976,7 @@
   "settings.dm_key_code.reset_done": "Your key code has been reset",
   "callview.quality_desc_fast": "Fixed to low latency and light load",
   "callview.quality_desc_auto": "Adjusts continuously for your connection",
+  "callview.quality_status_auto": "Auto · {kbps} kbps · {rtt} ms latency",
   "callview.quality_desc_super": "Fixed to highest audio and video quality",
   "settings.group.sound.title": "Sound",
   "settings.group.sound.description": "Ringtone and volume"

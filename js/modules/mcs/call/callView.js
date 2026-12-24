@@ -34,10 +34,7 @@ const inputSelect = (kind, label) =>
     `<label class="mcs-field"><span>${label}</span><span class="mcs-select-wrap"><select class="mcs-select nui-input" data-call-input-select="${kind}" aria-label="${t('callview.select_label', { label })}"></select></span></label>`;
 
 const qualitySlider = () => `<div class="mcs-quality">
-    <div class="mcs-settings-row">
-        <h4>音質</h4>
-        <output class="mcs-quality-value" data-call-quality-value>Auto</output>
-    </div>
+    <h4>音質</h4>
     <input type="range" class="mcs-quality-slider" min="0" max="2" step="1" value="1" data-call-quality aria-label="音質">
     <div class="mcs-quality-ticks" aria-hidden="true">
         <span data-quality-tick="fast">Fast</span>
@@ -45,12 +42,6 @@ const qualitySlider = () => `<div class="mcs-quality">
         <span data-quality-tick="super">Super</span>
     </div>
     <p class="mcs-quality-desc" data-call-quality-desc></p>
-    <div class="mcs-metrics" data-call-metrics>
-        <div class="mcs-metric"><span>音声帯域</span><strong data-metric-bitrate>--</strong></div>
-        <div class="mcs-metric"><span>バッファ</span><strong data-metric-jitter>--</strong></div>
-        <div class="mcs-metric"><span>遅延</span><strong data-metric-rtt>--</strong></div>
-        <div class="mcs-metric"><span>ロス</span><strong data-metric-loss>--</strong></div>
-    </div>
 </div>`;
 
 const settingsModal = (audience, suffix = '') => `<div class="mcs-settings-overlay" data-call-settings hidden role="dialog" aria-modal="true" aria-labelledby="mcs-settings-title${suffix}">

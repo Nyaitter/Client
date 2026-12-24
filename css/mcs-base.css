@@ -39,6 +39,21 @@ body {
     --mcs-touch: 44px;
 }
 
+/* Call and sound settings use the same sans-serif stack as the app body
+   (core.css / --nui-font) so Japanese, Latin and digits never fall back to a
+   different typeface. No tabular-nums: it can trigger per-feature font
+   fallback on fonts without OpenType tnum. */
+.call-panel,
+.mcs-sound {
+    font-family: var(--nui-font, 'Noto Sans JP', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif);
+}
+
+.mcs-sound button,
+.mcs-sound input,
+.mcs-sound select {
+    font: inherit;
+}
+
 .mcs-sr-only {
     position: absolute;
     width: 1px;
@@ -163,18 +178,18 @@ body {
     font-size: 2rem;
 }
 
+/* Flat choice pair: no outer box around the options. */
 .mcs-segmented {
-    display: flex;
-    gap: 4px;
-    padding: 4px;
-    border: 1px solid var(--mcs-border);
-    border-radius: var(--mcs-radius-md);
-    background: var(--mcs-bg);
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    padding: 0;
+    border: 0;
+    background: transparent;
 }
 
 .mcs-seg-btn {
-    flex: 1;
-    min-height: 40px;
+    min-height: var(--mcs-touch);
     padding: 0 10px;
     border: 0;
     border-radius: var(--mcs-radius-sm);
@@ -188,9 +203,17 @@ body {
     transition: background var(--mcs-motion), color var(--mcs-motion);
 }
 
+.mcs-seg-btn:hover:not(.is-active):not(:disabled) {
+    color: var(--mcs-text);
+}
+
 .mcs-seg-btn.is-active {
     background: var(--mcs-accent);
     color: var(--mcs-on-accent);
+}
+
+.mcs-seg-btn.is-active:hover:not(:disabled) {
+    background: var(--mcs-accent-hover);
 }
 
 .mcs-seg-btn:disabled {
@@ -266,7 +289,6 @@ select.mcs-select:focus-visible {
     color: var(--mcs-text-muted);
     font-size: var(--mcs-fs-xs);
     font-weight: 600;
-    font-variant-numeric: tabular-nums;
 }
 
 /* Range inputs (quality + volume): filled track, tactile thumb. */

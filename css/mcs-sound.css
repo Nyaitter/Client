@@ -1,24 +1,34 @@
-/* Sound settings view (MCS): flat ringtone list, volume, custom uploads. */
+/* Sound settings view (MCS): flat sections, hairline rows, no nested cards. */
 
-.mcs-sound { display: grid; gap: 16px; }
-
-.mcs-sound .mcs-sound-block {
+.mcs-sound {
     display: grid;
-    gap: 10px;
-    padding: 16px;
+    gap: 24px;
+    font-family: var(--nui-font, 'Noto Sans JP', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif);
 }
 
-.mcs-sound-block-head {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 10px;
-    flex-wrap: wrap;
+.mcs-sound-section {
+    display: grid;
+    gap: 8px;
+    min-width: 0;
 }
 
-.mcs-sound-block-title { margin: 0; font-size: var(--mcs-fs-md); font-weight: 600; color: var(--mcs-text); }
-.mcs-sound-now { margin: 0; font-size: var(--mcs-fs-xs); color: var(--mcs-text-muted); overflow-wrap: anywhere; }
-.mcs-sound-block-note { margin: 0; font-size: var(--mcs-fs-xs); color: var(--mcs-text-muted); }
+.mcs-sound-section + .mcs-sound-section {
+    padding-top: 20px;
+    border-top: 1px solid var(--mcs-border);
+}
+
+.mcs-sound-section-title {
+    margin: 0;
+    font-size: var(--mcs-fs-lg);
+    font-weight: 600;
+    color: var(--mcs-text);
+}
+
+.mcs-sound-section-note {
+    margin: -4px 0 0;
+    font-size: var(--mcs-fs-xs);
+    color: var(--mcs-text-muted);
+}
 
 .mcs-sound-list {
     display: grid;
@@ -26,16 +36,13 @@
     margin: 0;
     padding: 0;
     list-style: none;
-    border: 1px solid var(--mcs-border);
-    border-radius: var(--mcs-radius-sm);
-    overflow: hidden;
-    background: var(--mcs-surface);
+    border-top: 1px solid var(--mcs-border);
 }
 
 .mcs-sound-item {
     display: flex;
     align-items: stretch;
-    min-height: 56px;
+    min-height: 52px;
     border-bottom: 1px solid var(--mcs-border);
     background: transparent;
     transition: background var(--mcs-motion);
@@ -49,9 +56,10 @@
     gap: 12px;
     flex: 1;
     min-width: 0;
-    min-height: 56px;
-    padding: 8px 14px;
+    min-height: 52px;
+    padding: 8px 8px;
     border: 0;
+    border-radius: 0;
     background: transparent;
     color: var(--mcs-text);
     text-align: left;
@@ -63,75 +71,102 @@
 .mcs-sound-item-btn:hover { background: var(--mcs-track); }
 .mcs-sound-item-btn:focus-visible { outline: 2px solid var(--mcs-accent); outline-offset: -2px; }
 
+/* Play / stop indicator: a plain glyph, not a bordered round button. */
 .mcs-sound-item-icon {
     display: grid;
     place-items: center;
-    width: 32px;
-    height: 32px;
+    width: 20px;
+    height: 20px;
     flex-shrink: 0;
-    border: 1px solid var(--mcs-border);
-    border-radius: 50%;
-    background: var(--mcs-surface);
-    color: var(--mcs-text);
+    color: var(--mcs-text-muted);
     font-size: var(--mcs-fs-xs);
+    line-height: 1;
 }
 
-.mcs-sound-item-copy { display: grid; gap: 1px; flex: 1; min-width: 0; }
-.mcs-sound-item-name { font-size: var(--mcs-fs-md); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mcs-sound-item-meta { font-size: var(--mcs-fs-xs); color: var(--mcs-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mcs-sound-item-state { flex-shrink: 0; font-size: var(--mcs-fs-xs); font-weight: 700; color: var(--mcs-accent); }
+.mcs-sound-item-name {
+    flex: 1;
+    min-width: 0;
+    font-size: var(--mcs-fs-md);
+    font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mcs-sound-item-state {
+    flex-shrink: 0;
+    font-size: var(--mcs-fs-xs);
+    font-weight: 600;
+    color: var(--mcs-accent-text);
+}
+
+.mcs-sound-item-state:empty { display: none; }
 
 .mcs-sound-item.is-selected { background: var(--mcs-accent); }
+.mcs-sound-item.is-selected:hover { background: var(--mcs-accent-hover); }
 .mcs-sound-item.is-selected .mcs-sound-item-btn { color: var(--mcs-on-accent); }
-.mcs-sound-item.is-selected .mcs-sound-item-btn:hover { background: var(--mcs-accent-hover); }
-.mcs-sound-item.is-selected .mcs-sound-item-meta,
+.mcs-sound-item.is-selected .mcs-sound-item-btn:hover { background: transparent; }
+.mcs-sound-item.is-selected .mcs-sound-item-btn:focus-visible { outline-color: var(--mcs-on-accent); }
+.mcs-sound-item.is-selected .mcs-sound-item-icon,
 .mcs-sound-item.is-selected .mcs-sound-item-state { color: var(--mcs-on-accent); }
-.mcs-sound-item.is-selected .mcs-sound-item-icon { border-color: color-mix(in srgb, var(--mcs-on-accent) 70%, transparent); background: transparent; color: var(--mcs-on-accent); }
-.mcs-sound-item.is-playing .mcs-sound-item-icon { background: var(--mcs-accent); border-color: var(--mcs-accent); color: var(--mcs-on-accent); }
-.mcs-sound-item.is-selected.is-playing .mcs-sound-item-icon { background: var(--mcs-on-accent); border-color: var(--mcs-on-accent); color: var(--mcs-accent); }
 
 .mcs-sound-item-delete {
     flex-shrink: 0;
-    min-width: 60px;
-    padding: 0 12px;
+    min-width: var(--mcs-touch);
+    min-height: var(--mcs-touch);
+    padding: 0 8px;
     border: 0;
-    border-left: 1px solid var(--mcs-border);
     background: transparent;
     color: var(--mcs-text-muted);
+    font: inherit;
     font-size: var(--mcs-fs-xs);
     font-weight: 600;
     cursor: pointer;
+    transition: background var(--mcs-motion), color var(--mcs-motion);
 }
 
 .mcs-sound-item-delete:hover { color: var(--mcs-danger); background: color-mix(in srgb, var(--mcs-danger) 8%, transparent); }
 .mcs-sound-item-delete:focus-visible { outline: 2px solid var(--mcs-accent); outline-offset: -2px; }
-.mcs-sound-item.is-selected .mcs-sound-item-delete { border-left-color: color-mix(in srgb, var(--mcs-on-accent) 45%, transparent); color: var(--mcs-on-accent); }
+.mcs-sound-item.is-selected .mcs-sound-item-delete { color: var(--mcs-on-accent); }
+.mcs-sound-item.is-selected .mcs-sound-item-delete:hover { background: color-mix(in srgb, var(--mcs-on-accent) 14%, transparent); color: var(--mcs-on-accent); }
+.mcs-sound-item.is-selected .mcs-sound-item-delete:focus-visible { outline-color: var(--mcs-on-accent); }
 
 .mcs-sound-item-loading,
 .mcs-sound-item-error {
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 12px 14px;
+    padding: 12px 8px;
     color: var(--mcs-text-muted);
     font-size: var(--mcs-fs-sm);
 }
+
+.mcs-sound-item-error .mcs-sound-item-btn { color: var(--mcs-text-muted); }
 
 .mcs-sound-empty {
     display: block;
-    padding: 14px;
+    padding: 12px 8px;
     font-size: var(--mcs-fs-sm);
     color: var(--mcs-text-muted);
 }
 
-.mcs-sound-status { margin: 0; min-height: 1.1em; font-size: var(--mcs-fs-xs); color: var(--mcs-text-muted); }
+.mcs-sound-list:has(.mcs-sound-empty) { border-top: 0; }
+
+.mcs-sound-status { margin: 0; font-size: var(--mcs-fs-xs); color: var(--mcs-text-muted); }
+.mcs-sound-status:empty { display: none; }
 .mcs-sound-status[data-kind='error'] { color: var(--mcs-danger); }
 
-.mcs-sound-volume-row { display: flex; align-items: center; gap: 12px; }
+.mcs-sound-volume-row { display: flex; align-items: center; gap: 12px; min-height: var(--mcs-touch); }
 .mcs-sound-volume-row input[type='range'] { flex: 1; min-width: 0; }
 .mcs-sound-volume-row.is-disabled input[type='range'] { opacity: 0.55; }
 .mcs-sound-volume-row.is-disabled .mcs-sound-volume-value { color: var(--mcs-disabled-text); }
-.mcs-sound-volume-value { min-width: 3.2em; text-align: right; font-size: var(--mcs-fs-sm); font-weight: 700; font-variant-numeric: tabular-nums; color: var(--nui-text, var(--mcs-text)); }
+.mcs-sound-volume-value {
+    min-width: 2.8em;
+    text-align: right;
+    font-size: var(--mcs-fs-sm);
+    font-weight: 600;
+    color: var(--nui-text, var(--mcs-text));
+}
 
 /* 消音トグルは NyaitterUI の .nui-toggle（.nui-toggle-input / .nui-toggle-track / .nui-toggle-thumb）を使う。 */
 .mcs-sound-switch-row.nui-toggle {
@@ -141,23 +176,26 @@
     gap: 12px;
     width: 100%;
     min-height: var(--mcs-touch);
+    margin-top: 2px;
+    padding-top: 10px;
+    border-top: 1px solid var(--mcs-border);
     cursor: pointer;
 }
 
 .mcs-sound .mcs-sound-switch-copy {
     font-size: var(--mcs-fs-md);
-    font-weight: 600;
+    font-weight: 500;
     color: var(--nui-text, var(--mcs-text));
 }
 
 .mcs-sound .mcs-sound-switch-row .nui-toggle-track {
     justify-self: end;
-    background: color-mix(in srgb, var(--nui-muted) 68%, var(--nui-bg));
+    background: color-mix(in srgb, var(--nui-muted) 74%, var(--nui-bg));
     transition: background-color var(--mcs-motion);
 }
 
 .mcs-sound .mcs-sound-switch-row:hover .nui-toggle-track {
-    background: color-mix(in srgb, var(--nui-muted) 78%, var(--nui-bg));
+    background: color-mix(in srgb, var(--nui-muted) 84%, var(--nui-bg));
 }
 
 .mcs-sound .mcs-sound-switch-row .nui-toggle-thumb {
@@ -183,7 +221,7 @@
     min-height: var(--mcs-touch);
     padding: 0 16px;
     font-size: var(--mcs-fs-sm);
-    font-weight: 600;
+    font-weight: 500;
     cursor: pointer;
 }
 
@@ -193,9 +231,11 @@
 }
 
 .mcs-sound-upload-input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
-.mcs-sound-credit { margin: 0; font-size: var(--mcs-fs-xs); color: var(--mcs-text-muted); }
+.mcs-sound-credit { margin: -8px 0 0; font-size: var(--mcs-fs-xs); color: var(--mcs-text-muted); }
 
 @media (prefers-reduced-motion: reduce) {
+    .mcs-sound-item,
     .mcs-sound-item-btn,
+    .mcs-sound-item-delete,
     .mcs-sound-upload { transition: none; }
 }
