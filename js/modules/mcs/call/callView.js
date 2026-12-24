@@ -31,7 +31,7 @@ const device = (kind, label, icon, enabled) =>
     `<label class="mcs-device-toggle" title="${label}"><input type="checkbox" aria-label="${label}" data-call-device="${kind}" ${enabled ? '' : 'disabled'}>${icon}<span class="mcs-device-label">${label}</span></label>`;
 
 const inputSelect = (kind, label) =>
-    `<label class="mcs-field"><span>${label}</span><select class="mcs-select" data-call-input-select="${kind}" aria-label="${t('callview.select_label', { label })}"></select></label>`;
+    `<label class="mcs-field"><span>${label}</span><span class="mcs-select-wrap"><select class="mcs-select nui-input" data-call-input-select="${kind}" aria-label="${t('callview.select_label', { label })}"></select></span></label>`;
 
 const qualitySlider = () => `<div class="mcs-quality">
     <div class="mcs-settings-row">
@@ -54,7 +54,7 @@ const qualitySlider = () => `<div class="mcs-quality">
 </div>`;
 
 const settingsModal = (audience, suffix = '') => `<div class="mcs-settings-overlay" data-call-settings hidden role="dialog" aria-modal="true" aria-labelledby="mcs-settings-title${suffix}">
-    <div class="mcs-settings-card">
+    <div class="mcs-settings-card nui-modal">
         <header class="mcs-settings-header">
             <h3 id="mcs-settings-title${suffix}">${t('callview.settings_title')}</h3>
             <button type="button" class="mcs-icon-button" data-call-action="close-settings" aria-label="${t('common.close')}">${ICONS.close}</button>

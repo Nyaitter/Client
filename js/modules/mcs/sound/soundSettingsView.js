@@ -68,7 +68,7 @@ export function mountSoundSettings(root) {
     let settings = getSoundSettings();
 
     root.innerHTML = `<div class="mcs-sound">
-        <section class="mcs-sound-block">
+        <section class="mcs-sound-block nui-card">
             <div class="mcs-sound-block-head">
                 <h4 class="mcs-sound-block-title">着信音</h4>
                 <p class="mcs-sound-now" data-sound-now></p>
@@ -76,23 +76,23 @@ export function mountSoundSettings(root) {
             <ul class="mcs-sound-list" data-sound-list role="radiogroup" aria-label="着信音"></ul>
             <p class="mcs-sound-status" data-sound-status role="status" aria-live="polite"></p>
         </section>
-        <section class="mcs-sound-block">
+        <section class="mcs-sound-block nui-card">
             <h4 class="mcs-sound-block-title">音量</h4>
             <div class="mcs-sound-volume-row">
-                <input type="range" min="0" max="100" step="1" data-sound-volume aria-label="着信音の音量">
+                <input type="range" class="mcs-sound-volume-slider" min="0" max="100" step="1" data-sound-volume aria-label="着信音の音量">
                 <output class="mcs-sound-volume-value" data-sound-volume-value></output>
             </div>
-            <label class="mcs-sound-switch-row">
-                <span class="mcs-sound-switch-copy">消音</span>
-                <input type="checkbox" data-sound-muted>
-                <span class="mcs-sound-switch-track" aria-hidden="true"></span>
+            <label class="mcs-sound-switch-row nui-toggle">
+                <span class="mcs-sound-switch-copy nui-toggle-label">消音</span>
+                <input type="checkbox" class="nui-toggle-input" role="switch" data-sound-muted>
+                <span class="nui-toggle-track" aria-hidden="true"><span class="nui-toggle-thumb"></span></span>
             </label>
         </section>
-        <section class="mcs-sound-block">
+        <section class="mcs-sound-block nui-card">
             <h4 class="mcs-sound-block-title">カスタム着信音</h4>
             <p class="mcs-sound-block-note">この端末に保存されます</p>
             <ul class="mcs-sound-list mcs-sound-custom-list" data-sound-custom-list></ul>
-            <label class="mcs-sound-upload">
+            <label class="mcs-sound-upload nui-button">
                 <input type="file" class="mcs-sound-upload-input" accept="audio/mpeg,audio/ogg,audio/wav,audio/mp4,audio/webm,audio/aac,.mp3,.ogg,.opus,.wav,.m4a,.aac,.webm" data-sound-upload>
                 <span class="mcs-sound-upload-label">ファイルを選ぶ</span>
             </label>
