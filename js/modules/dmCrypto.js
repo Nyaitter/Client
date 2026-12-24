@@ -690,6 +690,16 @@ async function conversationKeyByVersion(dmId, version) {
     });
 }
 
+// Drafts reuse an existing conversation key; typing never creates or rotates one.
+export async function prepareDmTypingEncryption(dmId) {
+    if (!supportsDmE2E()) return null;
+    const state = await dmApi().getConversationKeys(dmId);
+    const version = Number(state?.current_version);
+    if (!Number.isInteger(version) || version < 1 || !state?.mine) return null;
+    const key = await conversationKeyByVersion(dmId, version);
+    return key ? { version, key } : null;
+}
+
 export async function dmE2EDecryptMessage(dmId, message, currentUserId) {
     if (!supportsDmE2E() || !message || typeof message !== 'object') return null;
     const e2e = message.e2e;

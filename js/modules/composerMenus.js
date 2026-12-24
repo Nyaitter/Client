@@ -3,9 +3,9 @@ import { ICONS } from '../icons.js';
 import { getCurrentUser } from '../state.js';
 import { getAccountList, refreshAccountList } from './auth.js';
 import { getEmoji } from './format.js';
+import { userAvatarAttributes } from '../utils/userAvatar.js';
 import {
     escapeHTML,
-    getUserIconUrl,
     getUserDisplayId,
     formatScheduledTimestamp,
     showAppAlert,
@@ -64,7 +64,7 @@ export async function openPostAccountMenu(container) {
             item.classList.toggle('active', accountId === selectedId);
             item.setAttribute('aria-pressed', String(accountId === selectedId));
             item.innerHTML = `
-                <img src="${escapeHTML(getUserIconUrl(account))}" alt="" class="post-account-menu-icon">
+                <img ${userAvatarAttributes(account)} alt="" class="post-account-menu-icon">
                 <span class="post-account-menu-user">
                     <strong>${getEmoji(escapeHTML(account.name || t('composer.account_unknown')))}</strong>
                     <small>${escapeHTML(getUserDisplayId(account))}</small>
@@ -439,18 +439,12 @@ export function openAttachSettings(anchor, { masked, onToggleMask, onEdit, onRem
     });
     popover.append(removeButton);
     document.body.appendChild(popover);
-    const zoom = D.getPageZoom();
     const rect = anchor.getBoundingClientRect();
-    const layoutRect = {
-        left: rect.left / zoom,
-        top: rect.top / zoom,
-        bottom: rect.bottom / zoom,
-    };
-    popover.style.left = `${Math.max(8, Math.min(layoutRect.left, window.innerWidth - popover.offsetWidth - 8))}px`;
-    const below = layoutRect.bottom + 8;
+    popover.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - popover.offsetWidth - 8))}px`;
+    const below = rect.bottom + 8;
     popover.style.top = below + popover.offsetHeight <= window.innerHeight
         ? `${below}px`
-        : `${Math.max(8, layoutRect.top - popover.offsetHeight - 8)}px`;
+        : `${Math.max(8, rect.top - popover.offsetHeight - 8)}px`;
     attachSettingsPopover = popover;
     attachSettingsDismiss = (event) => {
         if (event.type === 'keydown' && event.key !== 'Escape') return;

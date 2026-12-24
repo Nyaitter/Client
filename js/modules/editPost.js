@@ -7,17 +7,18 @@ import {
     attachTrayClickSuppressed,
 } from './attachDragState.js';
 import { getCurrentUser } from '../state.js';
-import { getDisplayedPostElements } from './cache.js';
-import { updateCachedPost } from './cacheIndex.js';
+import { withRequestTimeout } from '../utils/requestTimeout.js';
+import { postEditEchoes } from './postEditEcho.js';
 import { emoji_picker_create } from './format.js';
 import { ICONS } from '../icons.js';
 import { trackModalOpen, trackModalClose } from './modalHistory.js';
+import { userAvatarAttributes } from '../utils/userAvatar.js';
 import {
     escapeHTML,
     getSafeHttpUrl,
-    getUserIconUrl,
     showAppAlert,
     showLoading,
+    showToast,
 } from '../utils/helpers.js';
 
 let D = {};
@@ -129,7 +130,7 @@ export async function openEditPostModal(postId, onSaved = null) {
 
         DOM.editPostModalContent.innerHTML = `
             <div class="post-form" style="padding: 1rem;">
-                <img src="${getUserIconUrl(getCurrentUser())}" class="user-icon nui-avatar" alt="your icon">
+                <img ${userAvatarAttributes(getCurrentUser())} class="user-icon nui-avatar" alt="your icon">
                 <button class="modal-close-btn">×</button>
                 <div class="form-content">
                     <div class="markdown-textarea-editor post-form-textarea"><textarea id="edit-post-textarea" class="markdown-content-editor" rows="5" spellcheck="true" data-markdown-content-editor data-server-input-limit="post_content_length">${escapeHTML(String(post.content || ''))}</textarea><div class="markdown-editor-paint" aria-hidden="true"><div class="markdown-editor-placeholder"></div><div class="markdown-editor-preview hidden"></div><div class="markdown-editor-selection"></div><div class="markdown-editor-composition"></div><div class="markdown-editor-caret"></div></div></div>
@@ -439,6 +440,10 @@ export async function openEditPostModal(postId, onSaved = null) {
 }
 
 export async function handleUpdatePost(postId, originalAttachments, filesToAdd, filesToDeleteIds, onSaved = null, attachmentOrder = []) {
+    const viewer = getCurrentUser();
+    const client = globalThis.NyaitterClientInstance;
+    if (!viewer || !client) return;
+    const isCurrent = () => getCurrentUser() === viewer && globalThis.NyaitterClientInstance === client;
     const newContent = D.getMarkdownEditorValue(
         DOM.editPostModal.querySelector('#edit-post-textarea'),
     ).trim();
@@ -449,25 +454,21 @@ export async function handleUpdatePost(postId, originalAttachments, filesToAdd, 
     if (!newContent) return showAppAlert(t('post.edit_content_required'));
 
     const button = DOM.editPostModal.querySelector('#update-post-button');
+    if (button?.disabled) return;
     if (button) {
         button.disabled = true;
         button.textContent = t('common.saving');
     }
     showLoading(true);
 
+    let confirmed = false;
+    let echo;
+    let echoHandled = false;
     try {
-        if (filesToDeleteIds.length > 0) {
-            const keysToDelete = originalAttachments
-                .filter((att) => filesToDeleteIds.includes(String(att.id)) && att.key)
-                .map((att) => att.key);
-            if (keysToDelete.length > 0) {
-                await D.deleteFilesViaEdgeFunction(keysToDelete);
-            }
-        }
-
         let newUploadedAttachments = [];
         if (filesToAdd.length > 0) {
             for (const file of filesToAdd) {
+                if (!isCurrent()) return;
                 const key = file._attachKey ? file._attachKey : await D.uploadFileViaEdgeFunction(file);
                 file._attachKey = key;
                 const fileType = file.type.startsWith('image/')
@@ -510,45 +511,44 @@ export async function handleUpdatePost(postId, originalAttachments, filesToAdd, 
         }
 
         const maskReasonValue = maskActive ? D.getMaskReason(DOM.editPostModalContent).trim() || null : null;
-        await globalThis.NyaitterClientInstance.posts.update(postId, {
-            content: newContent,
-            attachments: finalAttachments,
-            mask: maskActive,
-            maskReason: maskReasonValue,
-            lock: lockActive,
-            replyControl: replyControlValue,
-        });
-
-        // 編集結果を全キャッシュと表示中の要素へ即時に反映する
-        updateCachedPost(postId, (p) => {
-            p.content = newContent;
-            p.attachments = finalAttachments.map((att) => {
-                if (att?.type === 'poll') {
-                    const prev = (Array.isArray(p.attachments) ? p.attachments : [])
-                        .find((a) => a?.type === 'poll' && String(a.poll_id) === String(att.poll_id));
-                    return prev?.poll ? { ...att, poll: prev.poll } : att;
-                }
-                return att;
-            });
-            p.mask = maskActive;
-            p.mask_reason = maskReasonValue;
-            p.lock = lockActive;
-            if (!(p.reply_id || p.replyTo || p.reply_to)) {
-                p.reply_control = replyControlValue;
-                p.replyControl = replyControlValue;
-            }
-        });
-        const displayed = getDisplayedPostElements(postId)
-            ?? document.querySelectorAll(`.post[data-post-id="${Number(postId)}"]`);
-        for (const element of displayed) {
-            const renderedPost = element._nyaitterPost;
-            if (!renderedPost || Number(renderedPost.id) !== Number(postId)) continue;
-            const replacement = await D.renderPost(renderedPost, renderedPost.author || renderedPost.user || null, {});
-            if (replacement) {
-                element.replaceWith(replacement);
-                D.finalizePostSizes(replacement);
-            }
+        if (!isCurrent()) return;
+        echo = postEditEchoes.begin(postId, viewer, client);
+        const result = await withRequestTimeout(12000, signal => client.request(
+            'PUT', `/posts/${encodeURIComponent(postId)}`, {
+                signal,
+                body: {
+                    content: newContent,
+                    attachments: finalAttachments,
+                    mask: maskActive,
+                    mask_reason: maskReasonValue,
+                    lock: lockActive,
+                    reply_control: replyControlValue,
+                    wait_for_save: true,
+                    edit_request_id: echo?.id,
+                },
+            },
+        ));
+        if (!isCurrent()) return;
+        if (result?.queued === true) {
+            showToast(t('post.edit_save_unconfirmed'));
+            return;
         }
+        const saved = result?.post;
+        if (result?.success !== true || result.queued !== false || !saved || Number(saved.id) !== Number(postId)
+            || typeof saved.content !== 'string' || !Array.isArray(saved.attachments)) {
+            showToast(t('post.edit_save_unconfirmed'));
+            return;
+        }
+        confirmed = true;
+        try {
+            if (!echo || echo.canApply()) {
+                await D.applySavedPostEdit(saved, () => isCurrent() && (!echo || echo.canApply()));
+            }
+            echoHandled = true;
+        } catch (error) {
+            console.error('Saved post could not be redrawn', error);
+        }
+        if (!isCurrent() || DOM.editPostModal.querySelector('#update-post-button') !== button) return;
 
         closeEditPostModal();
         if (typeof onSaved === 'function') {
@@ -556,8 +556,16 @@ export async function handleUpdatePost(postId, originalAttachments, filesToAdd, 
         }
     } catch (e) {
         console.error(e);
-        showAppAlert(t('post.update_failed'));
+        if (confirmed || !isCurrent()) return;
+        if (e.name === 'TimeoutError' || e.name === 'AbortError' || e instanceof TypeError) {
+            showToast(t('post.edit_save_unconfirmed'));
+        } else {
+            showAppAlert(t('post.update_failed'));
+        }
     } finally {
+        if (echo?.finish(echoHandled) && isCurrent()) {
+            void D.refreshDisplayedPost(postId).catch(error => console.error(error));
+        }
         if (button) {
             button.disabled = false;
             button.textContent = t('common.save');

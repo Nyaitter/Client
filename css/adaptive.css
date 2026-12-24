@@ -36,7 +36,7 @@
 
 @media (max-width: 800px) {
 #left-nav {
-        width: 88px;
+        width: 70.4px;
     }
     #left-nav .nav-item {
         justify-content: center;
@@ -55,8 +55,8 @@
 
     /* ポストボタンのアイコン表示切り替え */
     .nav-item-post {
-        width: 52px; /* アイコンに合わせたサイズ */
-        height: 52px;
+        width: 41.6px; /* アイコンに合わせたサイズ */
+        height: 41.6px;
         padding: 0;
     }
     .nav-item-post .nav-item-icon {
@@ -79,9 +79,14 @@
 }
 
 @media (max-width: 544px) {
-.app-container {
+    :root {
+        /* 全画面の zoom が掛かった後もセーフエリアの実寸を保つ。 */
+        --mobile-dock-inset: calc(env(safe-area-inset-bottom, 0px) / var(--app-scale, 1));
+    }
+
+    .app-container {
         flex-direction: column;
-        padding-bottom: 50px;
+        padding-bottom: calc(40px + var(--mobile-dock-inset));
     }
     #left-nav {
         position: fixed;
@@ -94,9 +99,9 @@
         flex-direction: row;
         justify-content: space-around;
         background-color: var(--bg-color);
-        border-top: 1px solid var(--border-color);
+        border-top: 0.8px solid var(--border-color);
         z-index: 100;
-        padding: 0;
+        padding: 0 0 var(--mobile-dock-inset);
     }
     #left-nav .nav-item {
         flex: 1;
@@ -135,7 +140,7 @@
     #page-header > #account-button {
         flex: 0 0 auto;
         width: auto;
-        padding: 2px;
+        padding: 1.6px;
     }
     #page-header > #account-button .account-info {
         display: none;
@@ -148,12 +153,16 @@
     #page-header > #dm-conversation-back-button .nav-item-text {
         display: none;
     }
-    /* 戻るボタンはモバイルでは基本非表示。ポスト詳細とプロフィール、設定のみ表示する。 */
+    /* モバイルは詳細画面や設定でのみ戻るボタンを表示する。 */
     .header-back-btn {
         display: none;
     }
     body[data-active-screen='post-detail-screen'] .header-back-btn,
     body[data-active-screen='profile-screen'] .header-back-btn,
+    body[data-active-screen='groups-screen'] .header-back-btn,
+    body[data-active-screen='docs-portal-screen'] .header-back-btn,
+    body[data-active-screen='docs-api-screen'] .header-back-btn,
+    body[data-active-screen='doc-detail-screen'] .header-back-btn,
     body[data-active-screen='settings-screen'] .header-back-btn {
         display: flex;
     }
@@ -178,17 +187,74 @@
     #profile-tabs .tab-button.mobile-hidden {
         display: block;
     }
-    .dm-message-form {
-        bottom: 0;
+    /* DM の会話では本文だけがスクロールする。見えている会話のシェルが
+       ある間だけ通常の固定ナビ補正をやめ、入力欄の下を確保する。 */
+    body[data-active-screen='dm-screen']:has(:is(#dm-conversation-container, .mcs-msg-app[data-view='thread'])) .app-container,
+    body[data-active-screen='dm-screen']:has(:is(#dm-conversation-container, .mcs-msg-app[data-view='thread'])) #content-area {
+        padding-bottom: 0;
+    }
+    :is(#dm-conversation-container, .mcs-msg-app[data-view='thread']) {
+        padding-bottom: max(var(--mobile-dock-inset), var(--dm-keyboard-inset, 0px));
+    }
+    html:not(.modern-dock-composer-open) body[data-active-screen='dm-screen']:has(:is(#dm-conversation-container, .mcs-msg-app[data-view='thread']):not([data-show-dock])) #left-nav {
+        display: none;
+    }
+
+    /* 常時表示ならドックを通常のレイアウトに含め、実際の高さを確保する。 */
+    :is(#dm-conversation-container, .mcs-msg-app[data-view='thread'])[data-show-dock] {
+        padding-bottom: var(--dm-keyboard-inset, 0px);
+    }
+    html:not(.modern-dock-composer-open) body[data-active-screen='dm-screen']:has(:is(#dm-conversation-container, .mcs-msg-app[data-view='thread'])[data-show-dock]) #left-nav {
+        position: relative;
+        order: 1;
+        inset: auto;
+    }
+    html[data-ui-style="modern"]:not(.modern-dock-composer-open) body[data-active-screen='dm-screen']:has(:is(#dm-conversation-container, .mcs-msg-app[data-view='thread'])[data-show-dock]) #left-nav {
+        margin: 0 8px calc(6.4px + var(--mobile-dock-inset));
+    }
+    body[data-active-screen='dm-screen']:has(:is(#dm-conversation-container, .mcs-msg-app[data-view='thread'])[data-show-dock]) #left-nav .nav-item-post {
+        position: static;
     }
     #main-content {
         border: none;
         width: 100%;
     }
     #login-banner {
+        /* 固定ナビや本文を覆わず、案内はスクロールして読める位置に置く。 */
+        position: static;
         flex-direction: column;
         text-align: center;
-        gap: 1rem;
+        gap: 0.5rem;
+        padding: 0.75rem 1rem;
+        overflow-wrap: anywhere;
+    }
+
+    .login-banner-content h2,
+    .login-banner-content h4 {
+        margin: 0;
+        transform: none;
+    }
+
+    .login-banner-content h2 {
+        font-size: 1.125rem;
+    }
+
+    .login-banner-content h4 {
+        font-size: 0.875rem;
+    }
+
+    #login-banner .login-banner-actions {
+        display: flex;
+        justify-content: center;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+    }
+
+    #login-banner .login-banner-actions button {
+        margin: 0;
+        min-height: 2.5rem;
+        max-width: 100%;
+        white-space: normal;
     }
     #nav-logo {
         display: none;
@@ -234,7 +300,7 @@
         width: min(100%, 34rem);
         max-height: calc(100dvh - max(1rem, env(safe-area-inset-top)) - max(1rem, env(safe-area-inset-bottom)));
         padding: 1.25rem 1rem 1rem;
-        border-radius: 18px;
+        border-radius: 14.4px;
     }
 
     .login-modal-links {
@@ -348,16 +414,17 @@ body.mobile-sidebar-open {
         position: fixed;
         z-index: 1200;
         inset: 0;
-        background: rgba(0, 0, 0, 0.42);
-        animation: mobile-sidebar-overlay-enter 220ms ease-out;
     }
 
-    .mobile-sidebar-overlay.is-closing {
+    .mobile-sidebar-scrim {
+        position: absolute;
+        inset: 0;
         pointer-events: none;
-        animation: mobile-sidebar-overlay-exit 200ms ease-in forwards;
+        background: rgba(0, 0, 0, 0.42);
     }
 
     .mobile-sidebar-panel {
+        position: relative;
         display: flex;
         box-sizing: border-box;
         width: min(84vw, 22rem);
@@ -366,12 +433,36 @@ body.mobile-sidebar-open {
         flex-direction: column;
         background: var(--main-bg-color);
         box-shadow: 0.35rem 0 1.4rem rgba(0, 0, 0, 0.28);
-        animation: mobile-sidebar-enter 220ms cubic-bezier(0.16, 1, 0.3, 1);
-        /* transform 系の指定は fixed メニューの基準座標をサイドバー内に変えてしまう。 */
     }
 
-    .mobile-sidebar-overlay.is-closing .mobile-sidebar-panel {
-        animation: mobile-sidebar-leave 200ms cubic-bezier(0.4, 0, 1, 1) forwards;
+    .mobile-sidebar-overlay:is(.is-entering, .is-closing) .mobile-sidebar-scrim {
+        opacity: 0;
+    }
+
+    .mobile-sidebar-overlay:is(.is-entering, .is-closing) .mobile-sidebar-panel {
+        transform: translateX(-100%);
+    }
+
+    .mobile-sidebar-overlay.is-closing {
+        pointer-events: none;
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+        .mobile-sidebar-overlay:not(.is-entering) .mobile-sidebar-scrim {
+            transition: opacity 220ms ease-out;
+        }
+
+        .mobile-sidebar-overlay:not(.is-entering) .mobile-sidebar-panel {
+            transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        .mobile-sidebar-overlay.is-closing .mobile-sidebar-scrim {
+            transition: opacity 200ms ease-in;
+        }
+
+        .mobile-sidebar-overlay.is-closing .mobile-sidebar-panel {
+            transition: transform 200ms cubic-bezier(0.4, 0, 1, 1);
+        }
     }
 
     @media (prefers-reduced-motion: reduce) {
@@ -439,7 +530,7 @@ body.mobile-sidebar-open {
 
     .mobile-sidebar-bottom {
         padding: 0.8rem 1rem calc(0.8rem + env(safe-area-inset-bottom));
-        border-top: 1px solid var(--border-color);
+        border-top: 0.8px solid var(--border-color);
     }
 
     .mobile-sidebar-bottom .account-button {
@@ -450,7 +541,7 @@ body.mobile-sidebar-open {
         align-items: center;
         justify-content: flex-start;
         padding: 0.65rem;
-        border-radius: 10px;
+        border-radius: 8px;
     }
 
     .mobile-sidebar-bottom .account-button .account-info {
@@ -458,6 +549,7 @@ body.mobile-sidebar-open {
     }
 
     .mobile-sidebar-menu .nav-item {
+        flex: none;
         box-sizing: border-box;
         width: 100%;
         min-height: 3.5rem;
@@ -471,6 +563,7 @@ body.mobile-sidebar-open {
     }
 
     .mobile-sidebar-menu .mobile-nav-overflow-menu {
+        flex: none;
         display: block;
     }
 
@@ -567,7 +660,7 @@ body.mobile-sidebar-open {
         overflow-x: auto;
         border: 0;
         border-radius: 0;
-        border-bottom: 1px solid var(--border-color);
+        border-bottom: 0.8px solid var(--border-color);
     }
 
     .group-ui-manage-layout .settings-group-button {
@@ -648,7 +741,7 @@ body.mobile-sidebar-open {
         width: 100%;
         justify-content: flex-end;
         padding-top: 0.5rem;
-        border-top: 1px dashed var(--border-color);
+        border-top: 0.8px dashed var(--border-color);
     }
 
     .group-role-card-actions {
@@ -675,7 +768,7 @@ body.mobile-sidebar-open {
 
     .group-ui-manage-layout .settings-group-list {
         position: sticky;
-        top: var(--page-header-height, 62px);
+        top: var(--page-header-height, 49.6px);
         z-index: 30;
         max-height: none;
         margin-top: 0;
@@ -684,27 +777,17 @@ body.mobile-sidebar-open {
 }
 /* ==========================================================================
    Nyaitter - 全体表示スケール
-   画面全体を --app-scale (既定 80%) に縮小する。
-   CSS の zoom は viewport 単位にも係数がかかるため、画面いっぱいに広げる
-   要素は 1/--app-scale で補正して viewport を埋める。
-
-   注意: CSS zoom では viewport 幅を基準にしたメディアクエリの実効値が
-   変わる (実効幅 = 物理幅 / --app-scale)。px ベースの UI 切り替えは
-   このスケールに合わせて補正すること (各 CSS / matchMedia で実施済み)。
+   ルートの文字サイズを 12.8px (16px の 80%) にして、rem 指定の文字と
+   余白をまとめて 80% で組む。px 指定の寸法は、その 80% の見た目に
+   合わせた値で書く。
    ========================================================================== */
 
-:root {
-    --app-scale: 0.8;
-    --app-dvh: calc(100dvh / var(--app-scale));
-    --app-vw: calc(100vw / var(--app-scale));
-}
-
 html {
-    zoom: var(--app-scale);
+    font-size: 12.8px;
 }
 
 .app-container {
-    min-height: var(--app-dvh);
+    min-height: 100dvh;
 }
 
 /* 左ナビ / 右サイドバーはデスクトップでは画面高に追従させる。
@@ -713,7 +796,7 @@ html {
 @media (min-width: 545px) {
     #left-nav,
     #right-sidebar {
-        height: var(--app-dvh);
+        height: 100dvh;
     }
 }
 
@@ -721,32 +804,26 @@ html {
 @media (min-width: 545px) {
     body[data-active-screen='settings-screen'] #main-content,
     body[data-active-screen='settings-screen'] .app-container {
-        height: var(--app-dvh);
+        height: 100dvh;
     }
 }
 
 /* DM 画面も画面高固定。 */
 body[data-active-screen='dm-screen'],
 body:has(> #app-root > .app-container > #main-content > #content-area > #dm-screen:not(.hidden, .screen-leaving, .screen-leaving-v, .screen-leaving-zoom)) {
-    height: var(--app-dvh);
+    height: 100dvh;
 }
 
 body[data-active-screen='dm-screen'] .app-container,
 body:has(> #app-root > .app-container > #main-content > #content-area > #dm-screen:not(.hidden, .screen-leaving, .screen-leaving-v, .screen-leaving-zoom)) .app-container {
-    height: var(--app-dvh);
-    min-height: var(--app-dvh);
-    max-height: var(--app-dvh);
-}
-
-/* 画像プレビュー等の全画面オーバーレイ。 */
-#image-preview-modal {
-    width: var(--app-vw);
-    height: var(--app-dvh);
+    height: 100dvh;
+    min-height: 100dvh;
+    max-height: 100dvh;
 }
 
 /* モバイルのサイドバーパネル。 */
 @media (max-width: 544px) {
     .mobile-sidebar-panel {
-        min-height: var(--app-dvh);
+        min-height: 100dvh;
     }
 }

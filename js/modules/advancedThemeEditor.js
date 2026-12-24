@@ -65,14 +65,9 @@ function visualScale(element) {
 // 要素自身ではなく親側の倍率で測る（親の倍率と全体の縮小だけが効く）。
 function translateScale(element) {
     const parent = element?.parentElement;
-    if (!parent || !parent.offsetWidth) return appScale();
+    if (!parent || !parent.offsetWidth) return 1;
     const ratio = parent.getBoundingClientRect().width / parent.offsetWidth;
-    return ratio > 0 ? ratio : appScale();
-}
-
-function appScale() {
-    const value = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--app-scale'));
-    return Number.isFinite(value) && value > 0 ? value : visualScale(document.body);
+    return ratio > 0 ? ratio : 1;
 }
 
 function stableClasses(element) {
@@ -471,7 +466,7 @@ function elementVisualMetrics(element) {
     const deg = elementRotationDeg(element);
     const rad = (deg * Math.PI) / 180;
     const denom = width * Math.abs(Math.cos(rad)) + height * Math.abs(Math.sin(rad));
-    const scale = denom > 0 && rect.width > 0 ? rect.width / denom : appScale();
+    const scale = denom > 0 && rect.width > 0 ? rect.width / denom : 1;
     return { rect, width, height, deg, rad, scale };
 }
 
@@ -517,7 +512,6 @@ function positionHandle() {
     const element = state.selectedEl;
     handle.hidden = false;
     const metrics = elementVisualMetrics(element);
-    const zoom = appScale();
     const half = (handle.offsetWidth || 40) / 2;
     let anchor;
     if (metrics.width && metrics.height) {
@@ -533,8 +527,8 @@ function positionHandle() {
     }
     const clampedX = Math.min(Math.max(anchor.x, 20), window.innerWidth - 20);
     const clampedY = Math.min(Math.max(anchor.y, 20), window.innerHeight - 20);
-    handle.style.left = `${clampedX / zoom - half}px`;
-    handle.style.top = `${clampedY / zoom - half}px`;
+    handle.style.left = `${clampedX - half}px`;
+    handle.style.top = `${clampedY - half}px`;
     handle.style.rotate = metrics.deg ? `${metrics.deg}deg` : '';
 }
 

@@ -1,5 +1,6 @@
 import { t, getLanguage } from './i18n.js';
 import { autoTranslateEnabled, whenVisible } from './translate.js';
+import { groupAvatarImage } from '../utils/groupAvatar.js';
 import { registerRankAvatar } from './rankAvatarIntegration.js';
 import { ICONS, createIconElement } from '../icons.js';
 import {
@@ -21,9 +22,9 @@ const openReportModal = async (...args) => (await import('../screens/adminScreen
 const openModerationModal = async (...args) => (await import('../screens/adminScreen.js')).openModerationModal(...args);
 export const markNotificationsReadForPost = async (...args) =>
     (await import('./notifications.js')).markNotificationsReadForPost(...args);
+import { setUserAvatarSource, userAvatarAttributes } from '../utils/userAvatar.js';
 import {
     escapeHTML,
-    getUserIconUrl,
     getSafeHttpUrl,
     getUserDisplayId,
     formatPostTimestamp,
@@ -31,10 +32,11 @@ import {
     formatScheduledTimestamp,
     appendUrlCard,
     showLoginGuidance,
-    renderGroupBadgesElement,
     getGroupIconUrl,
     updateFollowButtonState,
 } from '../utils/helpers.js';
+
+import { renderUserBadges } from '../utils/userBadges.js';
 
 export const METRICS_FALLBACK = '?';
 
@@ -94,7 +96,7 @@ function animateActionCountChange(span) {
     // 中央寄せの translateY(-50%) を保ったまま動かす。
     const animation = span.animate(
         [
-            { opacity: 0.25, transform: 'translateY(calc(-50% + 4px))' },
+            { opacity: 0.25, transform: 'translateY(calc(-50% + 3.2px))' },
             { opacity: 1, transform: 'translateY(-50%)' },
         ],
         { duration: 250, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' },
@@ -490,7 +492,7 @@ function clonePostSkeleton() {
             '<a class="post-author"><span class="post-author-name"></span></a>' +
             '<span class="post-author-extra"><span class="post-author-id nui-list-meta"></span></span>' +
             '</div>' +
-            '<span class="post-time nui-list-meta"></span>' +
+            '<a class="post-time nui-list-meta"></a>' +
             `<button type="button" class="post-menu-btn" title="${escapeHTML(menuLabel)}" aria-label="${escapeHTML(menuLabel)}"></button>` +
             '</div>' +
             '<div class="post-body"><div class="post-content"></div></div>' +
@@ -552,7 +554,10 @@ export async function renderPost(post, author, options = {}) {
             const deletedPostWrapper = document.createElement('div');
             deletedPostWrapper.className = 'post nui-card';
             deletedPostWrapper.dataset.nui = 'card';
-            if (!readOnly) deletedPostWrapper.dataset.postId = post.id;
+            if (!readOnly) {
+                deletedPostWrapper.dataset.postId = post.id;
+                deletedPostWrapper._postRenderContext = { post, author: displayAuthor, options };
+            }
 
             const deletedPostMain = document.createElement('div');
             deletedPostMain.className = 'post-main';
@@ -581,6 +586,7 @@ export async function renderPost(post, author, options = {}) {
         if (!readOnly) {
             postEl.dataset.postId = post.id;
             postEl.dataset.actionTargetId = originalPost.id;
+            postEl._postRenderContext = { post, author: displayAuthor, options };
         }
 
         const repostedPostMain = postEl.querySelector('.post-main');
@@ -633,6 +639,7 @@ export async function renderPost(post, author, options = {}) {
     if (!readOnly) {
         postEl.setAttribute('data-post-id', post.id);
         postEl.setAttribute('data-action-target-id', post.id);
+        postEl._postRenderContext = { post, author: displayAuthor, options };
     }
     postEl._nyaitterPost = post;
     postEl._displayAuthor = displayAuthor;
@@ -640,7 +647,7 @@ export async function renderPost(post, author, options = {}) {
     const userIconLink = postEl.children[0];
     userIconLink.setAttribute('href', `#profile/${displayAuthor.id}`);
     const userIcon = userIconLink.children[0];
-    userIcon.setAttribute('src', getUserIconUrl(displayAuthor));
+    setUserAvatarSource(userIcon, displayAuthor);
     registerRankAvatar(userIcon, displayAuthor);
     userIcon.setAttribute('alt', `${displayAuthor.name}'s icon`);
 
@@ -690,26 +697,10 @@ export async function renderPost(post, author, options = {}) {
         authorName.textContent = authorNameHtml;
     }
 
-    if (displayAuthor.admin) {
-        const adminBadge = document.createElement('img');
-        adminBadge.src = 'icons/admin.png';
-        adminBadge.className = 'admin-badge';
-        adminBadge.title = 'NyaitterTeam';
-        authorLink.appendChild(adminBadge);
-    } else if (displayAuthor.verify) {
-        const verifyBadge = document.createElement('img');
-        verifyBadge.src = 'icons/verify.png';
-        verifyBadge.className = 'verify-badge';
-        verifyBadge.title = t('settings.verification.verified');
-        authorLink.appendChild(verifyBadge);
-    }
-
     const authorExtra = authorBlock.children[1];
     const authorId = authorExtra.children[0];
-    const groupBadgesEl = renderGroupBadgesElement(displayAuthor, { maxCount: Infinity });
-    if (groupBadgesEl) {
-        authorExtra.insertBefore(groupBadgesEl, authorId);
-    }
+    const badges = renderUserBadges(displayAuthor);
+    if (badges) authorExtra.prepend(badges);
     authorId.textContent = getUserDisplayId(displayAuthor);
 
     const postTime = postHeader.children[1];
@@ -723,6 +714,12 @@ export async function renderPost(post, author, options = {}) {
         postTime.textContent = postScheduledAt
             ? formatScheduledTimestamp(postScheduledAt, forceDetailedDate ? 'absolute_24' : undefined)
             : formatPostTimestamp(post, forceDetailedDate ? 'absolute_24' : undefined);
+        const postId = Number(post.id);
+        if (!readOnly && Number.isInteger(postId) && postId > 0) {
+            // 通常カードからは日時を投稿へのリンクにする。簡易リポストは原文のIDを使う。
+            postTime.href = `#post/${postId}`;
+            postTime.setAttribute('aria-label', t('post.open_detail', { time: postTime.textContent }));
+        }
     }
 
     if (!hideGroupIndicator && (post.groupId || post.group_id)) {
@@ -1062,14 +1059,14 @@ export async function renderPost(post, author, options = {}) {
                         targetEl.appendChild(inner);
                     }
 
-                    const isNested = Boolean(postEl.closest('.nested-repost-container'));
-                    const heightLimit = isNested ? 180 : 240;
+                    // CSS が実際に切り取る高さを使い、テーマや入れ子で上限がずれないようにする。
+                    const heightLimit = Number.parseFloat(getComputedStyle(targetEl).maxHeight);
                     // 画像の読み込みなどで測り直すときは、前回の縮小を戻してから測る。
                     inner.style.width = '';
                     inner.style.transform = '';
                     targetEl.style.height = '';
                     const naturalHeight = inner.scrollHeight || 0;
-                    if (naturalHeight <= heightLimit) return;
+                    if (!Number.isFinite(heightLimit) || heightLimit <= 0 || naturalHeight <= heightLimit) return;
 
                     let scale = heightLimit / naturalHeight;
                     let laidOutHeight = naturalHeight;
@@ -1184,7 +1181,7 @@ function watchPostSize(postEl) {
                     if (entry.isIntersecting) retryPostSize(entry.target, true);
                 }
             },
-            { rootMargin: '600px 0px' },
+            { rootMargin: '480px 0px' },
         );
     }
     postSizeObserver.observe(postEl);
@@ -1318,11 +1315,7 @@ export function finalizePostSizes(root, force = false, fromRetry = false) {
 }
 
 export function renderPostGroupMenuIcon(group) {
-    const iconUrl = getGroupIconUrl(group);
-    if (iconUrl) {
-        return `<img src="${escapeHTML(iconUrl)}" alt="" class="post-group-menu-icon">`;
-    }
-    return `<span class="post-group-menu-icon post-group-menu-icon-fallback" aria-hidden="true">${ICONS.group}</span>`;
+    return groupAvatarImage(getGroupIconUrl(group), 'post-group-menu-icon', { fallbackClass: 'post-group-menu-icon-fallback' });
 }
 
 let pollViewModule = null;
@@ -1354,12 +1347,15 @@ export function renderPostPoll(...args) {
     );
 }
 
-export function createPostFormHTML(isModal = false) {
+export function createPostFormHTML(isModal = false, { draftScope = null } = {}) {
     const currentUser = getCurrentUser();
+    const draftMenu = !isModal || draftScope
+        ? `<div ${draftScope ? `id="${draftScope}-post-drafts" data-draft-scope="${draftScope}"` : ''} class="post-drafts-menu hidden" role="group" aria-label="${t('composer.drafts')}"></div>`
+        : '';
     return `
         <div class="post-form">
             <button type="button" class="post-account-selector" title="${t('composer.account', { name: escapeHTML(currentUser?.name || t('composer.account_unknown')) })}" aria-label="${t('composer.account', { name: escapeHTML(currentUser?.name || t('composer.account_unknown')) })}" aria-haspopup="menu" aria-expanded="false">
-                <img src="${getUserIconUrl(currentUser)}" class="user-icon nui-avatar" alt="${t('composer.account_icon_alt', { name: escapeHTML(currentUser?.name || t('composer.account_fallback')) })}">
+                <img ${userAvatarAttributes(currentUser)} class="user-icon nui-avatar" alt="${t('composer.account_icon_alt', { name: escapeHTML(currentUser?.name || t('composer.account_fallback')) })}">
             </button>
             <div class="post-account-menu hidden" role="menu"></div>
             ${isModal ? '<button type="button" class="modal-close-btn" aria-label="' + t('common.close') + '">×</button>' : ''}
@@ -1405,7 +1401,7 @@ export function createPostFormHTML(isModal = false) {
                     <div class="post-reply-control-menu hidden" role="menu"></div>
                     <div class="post-mask-menu hidden" role="menu"></div>
                     <div class="post-schedule-menu hidden" role="dialog" aria-label="${t('composer.schedule.dialog')}"></div>
-                    <div class="post-drafts-menu hidden" role="menu" aria-label="${t('composer.drafts')}"></div>
+                    ${draftMenu}
                 </div>
             </div>
         </div>`;
@@ -1474,6 +1470,7 @@ function loadPostModal() {
                     applyPostGroupSelection: composer.applyPostGroupSelection,
                     attachPostFormListeners: composer.attachPostFormListeners,
                     autoResizeMarkdownEditor: editor.autoResizeMarkdownEditor,
+                    closeComposerDrafts: composer.closeComposerDrafts,
                     createPostFormHTML,
                     handleSimpleRepost: composer.handleSimpleRepost,
                     preloadComposerSubmit: composer.preloadComposerSubmit,
@@ -1493,19 +1490,36 @@ function loadPostModal() {
     return postModalPromise;
 }
 
-export function openPostModal(replyTo = null, quotingPost = null) {
+export function openPostModal(replyTo = null, quotingPost = null, options = {}) {
+    const open = (module) => {
+        if (!options.isCurrent || options.isCurrent()) module.openPostModal(replyTo, quotingPost, options);
+    };
     if (postModalModule) {
-        postModalModule.openPostModal(replyTo, quotingPost);
+        open(postModalModule);
         return;
     }
     void loadPostModal().then(
-        (module) => module.openPostModal(replyTo, quotingPost),
+        open,
         (error) => console.error(error),
     );
 }
 
 export function closePostModal() {
     postModalModule?.closePostModal();
+}
+
+// 下部メニューを広げて使う投稿エディタ。通常の投稿モーダルと同じ依存を
+// 先に読み込んでから開く。
+export function openDockComposer(options = {}) {
+    return loadPostModal().then((module) => module.openDockComposer(options));
+}
+
+export function closeDockComposer() {
+    if (postModalModule) {
+        postModalModule.closeDockComposer();
+        return Promise.resolve();
+    }
+    return Promise.resolve();
 }
 
 export function openRepostModal(post, triggerButton) {
@@ -1534,9 +1548,9 @@ function loadEditPost() {
                     closeAttachSettings: composer.closeAttachSettings,
                     createAttachProvider: attach.createAttachProvider,
                     createAttachmentId: composer.createAttachmentId,
-                    deleteFilesViaEdgeFunction,
                     ensureAttachPreviewDataUrl: attach.ensureAttachPreviewDataUrl,
-                    finalizePostSizes,
+                    applySavedPostEdit,
+                    refreshDisplayedPost,
                     getAttachFilePreviewUrl: attach.getAttachFilePreviewUrl,
                     getMarkdownEditorValue: editor.getMarkdownEditorValue,
                     getMaskReason: composer.getMaskReason,
@@ -1550,7 +1564,6 @@ function loadEditPost() {
                     openAttachSettings: composer.openAttachSettings,
                     pollAttachmentCardHtml: attach.pollAttachmentCardHtml,
                     removeAttachElements: attach.removeAttachElements,
-                    renderPost,
                     revokeFilePreviewUrl: attach.revokeFilePreviewUrl,
                     setMarkdownEditorAttachDropHandler: editor.setMarkdownEditorAttachDropHandler,
                     setMarkdownEditorAttachmentProvider: editor.setMarkdownEditorAttachmentProvider,
@@ -1625,6 +1638,11 @@ export function applyRealtimePostMetrics(...args) {
         (module) => module.applyRealtimePostMetrics(...args),
         (error) => console.error(error),
     );
+}
+
+async function applySavedPostEdit(...args) {
+    const module = await loadPostActions();
+    return module.applySavedPostEdit(...args);
 }
 
 export async function refreshDisplayedPost(...args) {

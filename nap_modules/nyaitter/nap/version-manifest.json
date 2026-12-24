@@ -6,5 +6,5 @@
     "client/package.json": "2398a67264beba1673913490ad4015161337352eb7dd4534157762ff7d9448da"
   },
   "libraries": {},
-  "sizes": {}
+  "externals": {}
 }
