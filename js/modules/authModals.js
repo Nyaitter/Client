@@ -7,11 +7,11 @@ import {
 import { invalidateTimelinePageCache, invalidateDmCaches } from './cache.js';
 import { router } from '../router.js';
 import { unsubscribeFromChanges } from './realtimeClient.js';
+import { userAvatarAttributes } from '../utils/userAvatar.js';
 import {
     showAppAlert,
     showAppConfirm,
     escapeHTML,
-    getUserIconUrl,
     getUserDisplayId,
     showLoading,
 } from '../utils/helpers.js';
@@ -29,100 +29,6 @@ import {
 import { removeAccountFromList } from './accountActions.js';
 
 let accountSwitchInFlight = null;
-
-// Freeze appeal UI
-export function updateFreezeAppealStatus(appeal) {
-    const appealStatus = document.getElementById('freeze-appeal-status');
-    const openAppealBtn = document.getElementById('open-freeze-appeal-btn');
-    if (!appealStatus || !openAppealBtn) return;
-
-    if (!appeal) {
-        appealStatus.classList.add('hidden');
-        appealStatus.textContent = '';
-        openAppealBtn.textContent = t('auth.appeal_open');
-        openAppealBtn.classList.remove('hidden');
-        return;
-    }
-
-    appealStatus.classList.remove('hidden');
-    if (appeal.status === 'pending') {
-        appealStatus.textContent = t('auth.appeal_status_reviewing');
-        openAppealBtn.classList.add('hidden');
-        return;
-    }
-    if (appeal.status === 'approved') {
-        appealStatus.textContent = t('auth.appeal_status_approved');
-        openAppealBtn.classList.add('hidden');
-        return;
-    }
-    if (appeal.status === 'rejected') {
-        const note = appeal.resolution_note ? `` : '';
-        appealStatus.textContent = t('auth.appeal_status_rejected', { note });
-        openAppealBtn.textContent = t('auth.appeal_reopen');
-        openAppealBtn.classList.remove('hidden');
-    }
-}
-
-export async function refreshFreezeAppealStatus() {
-    try {
-        const data = await globalThis.NyaitterClientInstance.appeals.getStatus();
-        updateFreezeAppealStatus(data?.appeal || null);
-    } catch (_) {}
-}
-
-export function closeFreezeAppealModal() {
-    const modal = document.getElementById('freeze-appeal-modal');
-    modal?.classList.add('hidden');
-}
-
-let freezeAppealInitialized = false;
-export async function setupFreezeAppealUi() {
-    if (freezeAppealInitialized) return;
-    freezeAppealInitialized = true;
-    await ensureModalsShell().catch(() => {});
-
-    const modal = document.getElementById('freeze-appeal-modal');
-    const openBtn = document.getElementById('open-freeze-appeal-btn');
-    const form = document.getElementById('freeze-appeal-form');
-    const textarea = document.getElementById('freeze-appeal-description');
-    const errorEl = document.getElementById('freeze-appeal-error');
-
-    openBtn?.addEventListener('click', () => {
-        if (errorEl) {
-            errorEl.classList.add('hidden');
-            errorEl.textContent = '';
-        }
-        if (textarea) textarea.value = '';
-        modal?.classList.remove('hidden');
-        textarea?.focus();
-    });
-
-    document.querySelectorAll('[data-action="close-freeze-appeal"]').forEach((btn) => {
-        btn.addEventListener('click', closeFreezeAppealModal);
-    });
-
-    form?.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const description = (textarea?.value || '').trim();
-        if (!description) return;
-
-        if (errorEl) errorEl.classList.add('hidden');
-        try {
-            const data = await globalThis.NyaitterClientInstance.appeals.create({ description });
-            if (!data) {
-                throw new Error(t('auth.appeal_send_failed'));
-            }
-            closeFreezeAppealModal();
-            updateFreezeAppealStatus(data.appeal);
-            await showAppAlert(t('auth.appeal_sent'));
-        } catch (err) {
-            if (errorEl) {
-                errorEl.textContent = err.message || t('auth.send_failed');
-                errorEl.classList.remove('hidden');
-            }
-        }
-    });
-}
 
 export async function openAccountSwitcherModal() {
     await ensureModalsShell().catch(() => {});
@@ -185,7 +91,7 @@ export async function openAccountSwitcherModal() {
                               return `
                     <li class="account-switcher-item${isThisAccCurrent ? ' active' : ''}" data-id="${escapeHTML(String(acc.id))}" data-automatic-imposter="${acc.automatic_imposter ? 'true' : 'false'}" data-imposter="${isAccImposter ? 'true' : 'false'}">
                         <span class="switcher-user-info">
-                            <img class="switcher-user-icon" src="${escapeHTML(getUserIconUrl(acc))}" alt="${escapeHTML(acc.name || '')}">
+                            <img class="switcher-user-icon" ${userAvatarAttributes(acc)} alt="${escapeHTML(acc.name || '')}">
                             <span>${getEmoji(escapeHTML(acc.name || t('composer.account_unknown')))}</span>
                             <span style="color:var(--secondary-text-color); font-size:0.95em;">${escapeHTML(getUserDisplayId(acc))}</span>
                             ${isAccImposter ? `<span class="settings-session-current">${t('post.imposter_badge')}</span>` : ''}

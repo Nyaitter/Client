@@ -827,7 +827,7 @@ export async function showAdminLogsScreen(showScreenFn = null) {
             (entries) => {
                 if (entries[0].isIntersecting) void loadMoreLogs();
             },
-            { rootMargin: '300px' },
+            { rootMargin: '240px' },
         ),
     );
     getPostLoadObserver().observe(trigger);

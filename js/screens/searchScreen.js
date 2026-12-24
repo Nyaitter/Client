@@ -1,4 +1,5 @@
 
+import { postSearchParams, searchHash } from '../utils/postSearchOptions.js';
 import { t } from '../modules/i18n.js';
 
 import { DOM } from '../dom.js';
@@ -9,27 +10,49 @@ import {
     setIsLoadingMore,
     getPostLoadObserver,
 } from '../state.js';
-import {
-} from '../modules/cache.js';
 import { getAuxiliaryPostPageCache, getUserPageCache } from '../modules/auxiliaryCaches.js';
+import {
+    clearReactionSearchPageCache,
+    getReactionSearchPageCache,
+    retireReactionSearchPageCache,
+    waitForReactionSearchMutation,
+} from '../modules/reactionSearchCache.js';
+import {
+    navigateFromModal,
+    restoreModalOnNavigation,
+    trackModalClose,
+    trackModalForget,
+    trackModalOpen,
+} from '../modules/modalHistory.js';
 import { openPostModal } from '../modules/posts.js';
-import { setMarkdownEditorValue } from '../modules/markdownEditorShim.js';
 import { goToLoginPage } from '../modules/auth.js';
 import { loadPostsWithPagination } from '../modules/pagination.js';
 import { loadUsersWithPagination } from '../modules/userPagination.js';
 import { getEmoji } from '../modules/format.js';
 import { bindTabBar, setActiveTab } from '../modules/tabs.js';
-import { escapeHTML, showLoading, getSafeConfiguredFileUrl } from '../utils/helpers.js';
+import { getGroupImageUrl, groupAvatarImage } from '../utils/groupAvatar.js';
+import { escapeHTML, showLoading } from '../utils/helpers.js';
 import { getActiveScreenContext, showScreenCompat } from '../screenManager.js';
 import { trackSearchComposition, guardSearchFormComposition } from '../utils/searchIme.js';
 import { ICONS } from '../icons.js';
+import '../iconsExtra.js';
+import {
+    beginScrollRouteTransition,
+    getScrollRouteKey,
+    replaceSearchHistoryTab,
+    restoreScrollPosition,
+} from '../modules/scroll.js';
 
 
 let activeSearchRequestVersion = 0;
 let activeSearchQuery = '';
+let activeSearchEntry = '';
+let activePostSearch = {};
 
-export async function showSearchResults(query, tab = 'posts', showScreenFn = null) {
+export async function showSearchResults(query, tab = 'posts', showScreenFn = null, options = {}, { restoreHistory = false } = {}) {
+    activePostSearch = postSearchParams(options);
     activeSearchQuery = query;
+    activeSearchEntry = getScrollRouteKey(window.location.hash, 'posts');
     renderSearchHeader(query, tab, getEmoji(escapeHTML(query)));
 
     const searchInput = document.getElementById('search-input');
@@ -37,8 +60,8 @@ export async function showSearchResults(query, tab = 'posts', showScreenFn = nul
     const performSearch = () => {
         if (!searchInput?.isConnected || document.activeElement !== searchInput || isComposing({})) return;
         const newQuery = searchInput?.value.trim();
-        if (newQuery) {
-            window.location.hash = `#search/${encodeURIComponent(newQuery)}`;
+        if (newQuery || Object.keys(activePostSearch).length) {
+            window.location.hash = searchHash(newQuery, activePostSearch);
         }
     };
     if (searchInput) {
@@ -55,24 +78,52 @@ export async function showSearchResults(query, tab = 'posts', showScreenFn = nul
     bindTabBar(DOM.pageHeader, {
         containerSelector: '#search-tabs-container',
         getKey: (button) => button.dataset.searchTab || '',
-        onChange: (tabKey) => {
-            void loadSearchTabContent(activeSearchQuery, tabKey);
-        },
+        onChange: switchSearchTab,
     });
 
     showScreenCompat('search-results-screen', showScreenFn);
 
 
-    bindAdvancedSearch(DOM.pageHeader, getActiveScreenContext());
+    const context = getActiveScreenContext();
+    const viewerId = getCurrentUser()?.id;
+    if ((activePostSearch.liked || activePostSearch.bookmarked) && viewerId != null) {
+        const entry = activeSearchEntry;
+        if (!restoreHistory) clearReactionSearchPageCache(viewerId, entry);
+        context?.addCleanup(() => retireReactionSearchPageCache(viewerId, entry));
+    }
+    bindAdvancedSearch(DOM.pageHeader, context, activePostSearch);
     await loadSearchTabContent(query, tab);
+}
+
+async function switchSearchTab(tab) {
+    const context = getActiveScreenContext();
+    const hash = window.location.hash;
+    if (
+        context?.screenId !== 'search-results-screen' ||
+        getScrollRouteKey(hash, 'posts') !== activeSearchEntry
+    ) return;
+    const previousTab = getCurrentSearchTab();
+    beginScrollRouteTransition();
+    if (tab !== previousTab) replaceSearchHistoryTab(tab);
+    activeSearchEntry = getScrollRouteKey(hash, 'posts');
+
+    const routeKey = getScrollRouteKey(hash, tab);
+    const loading = loadSearchTabContent(activeSearchQuery, tab);
+    const version = activeSearchRequestVersion;
+    await loading;
+    if (!context.signal.aborted && version === activeSearchRequestVersion && window.location.hash === hash) {
+        restoreScrollPosition(routeKey);
+    }
 }
 
 export async function loadSearchTabContent(query, tab) {
     const searchRequestVersion = ++activeSearchRequestVersion;
+    const viewerId = getCurrentUser()?.id;
     const signal = getActiveScreenContext()?.signal;
     const isCurrent = () =>
         !signal?.aborted &&
         searchRequestVersion === activeSearchRequestVersion &&
+        getCurrentUser()?.id === viewerId &&
         getCurrentSearchTab() === tab;
     setCurrentSearchTab(tab);
     setActiveTab(document.getElementById('search-tabs-container'), tab, {
@@ -85,13 +136,22 @@ export async function loadSearchTabContent(query, tab) {
     const contentDiv = DOM.searchResultsContent;
     contentDiv.innerHTML = '';
 
+    const lookupQuery = tab === 'posts' ? query : removePostOnlyFilters(query);
+    const hasPostSearch = Object.keys(activePostSearch).length > 0;
+    if (!lookupQuery && (query || hasPostSearch) && tab !== 'posts') {
+        if (tab === 'groups') renderGroupResults(contentDiv, []);
+        else contentDiv.innerHTML = `<p class="settings-help-text nui-empty-text">${escapeHTML(t('pagination.empty_user_search'))}</p>`;
+        if (isCurrent()) showLoading(false);
+        return;
+    }
+
     if (tab === 'groups') {
         contentDiv.innerHTML = `<div class="spinner" role="status" aria-label="${t('common.loading')}"></div>`;
         let data = null;
         let error = null;
         try {
             data = await globalThis.NyaitterClientInstance.groups.list(
-                { query: String(query || ''), limit: 100 },
+                { query: String(lookupQuery || ''), limit: 100 },
                 { signal },
             );
         } catch (e) {
@@ -107,7 +167,7 @@ export async function loadSearchTabContent(query, tab) {
             renderGroupResults(contentDiv, groups);
         }
     } else if (tab === 'users') {
-        const normalizedQuery = String(query || '')
+        const normalizedQuery = String(lookupQuery || '')
             .normalize('NFKC')
             .trim()
             .replace(/\s+/g, ' ');
@@ -138,29 +198,45 @@ export async function loadSearchTabContent(query, tab) {
             isCurrent,
         });
     } else {
-        if (getCurrentUser() && !/(?:^|\s)-?(?:from|at|since|until|has|is):/i.test(query)) {
+        const reactionOnly = activePostSearch.liked || activePostSearch.bookmarked;
+        if (reactionOnly && viewerId == null) {
+            contentDiv.innerHTML = `<p class="nui-empty-text">${escapeHTML(t('common.login_required'))}</p>`;
+            if (isCurrent()) showLoading(false);
+            return;
+        }
+        const pendingReaction = reactionOnly && waitForReactionSearchMutation(viewerId, signal);
+        if (pendingReaction) {
+            contentDiv.innerHTML = `<div class="spinner" role="status" aria-label="${t('common.loading')}"></div>`;
+            await pendingReaction;
+            if (!isCurrent()) return;
+            contentDiv.replaceChildren();
+        }
+        if (query && !hasPostSearch && getCurrentUser() && !/(?:^|\s)-?(?:from|at|since|until|has|is):/i.test(query)) {
             const tagPostButton = document.createElement('button');
             tagPostButton.className = 'tag-post-button nui-button-secondary';
             tagPostButton.setAttribute('data-nui', 'button-secondary');
             tagPostButton.innerHTML = t('search.post_with_tag');
-            tagPostButton.addEventListener('click', async () => {
-                if (!getCurrentUser()) return goToLoginPage();
-                openPostModal();
-                const modalContainer = DOM.postModal.querySelector('.post-form-container-modal');
-                if (!modalContainer) return;
-                const editor = modalContainer.querySelector('#post-content');
-                if (editor) setMarkdownEditorValue(editor, `#${String(query).replace(/^[#＃]+/, '')}`, { focus: true });
+            tagPostButton.addEventListener('click', () => {
+                const user = getCurrentUser();
+                if (!user) return goToLoginPage();
+                const hash = window.location.hash;
+                openPostModal(null, null, {
+                    initialContent: `#${String(query).replace(/^[#＃]+/, '')}`,
+                    isCurrent: () => isCurrent() && tagPostButton.isConnected
+                        && window.location.hash === hash && getCurrentUser()?.id === user.id,
+                });
             });
             contentDiv.appendChild(tagPostButton);
         }
 
         const postResultsContainer = document.createElement('div');
         contentDiv.appendChild(postResultsContainer);
-        const userScope = getCurrentUser()?.id ?? 'guest';
+        const userScope = viewerId ?? 'guest';
         await loadPostsWithPagination(postResultsContainer, 'search', {
             query,
-            pageCache: getAuxiliaryPostPageCache(
-                `${userScope}:search:posts:${query}`,
+            postSearch: hasPostSearch ? activePostSearch : null,
+            pageCache: reactionOnly ? getReactionSearchPageCache(viewerId, activeSearchEntry) : getAuxiliaryPostPageCache(
+                hasPostSearch ? `${userScope}:search:filtered:${searchHash(query, activePostSearch)}` : `${userScope}:search:posts:${query}`,
             ),
             signal,
             isCurrent,
@@ -222,19 +298,49 @@ export function buildAdvancedSearch(values) {
     return parts.filter(Boolean).join(' ');
 }
 
-export function bindAdvancedSearch(header, context) {
+const postOnlyFilters = ['media', 'links'];
+
+function splitSearchBranches(query) {
+    const branches = [[]];
+    const tokens = String(query).match(/(?:-?\w+:)?"(?:\\.|[^"\\])*"|\S+/g) || [];
+    for (const token of tokens) {
+        if (token === 'OR') branches.push([]);
+        else branches.at(-1).push(token);
+    }
+    return branches.filter(branch => branch.length);
+}
+
+function matchPostFilter(token, kind) {
+    const filter = /^(-?)has:(?:"(media|links?)"|(media|links?))$/i.exec(token);
+    if (!filter) return null;
+    const type = (filter[2] || filter[3]).toLowerCase();
+    return (type === 'link' ? 'links' : type) === kind ? (filter[1] ? 'exclude' : 'include') : null;
+}
+
+function removePostOnlyFilters(query) {
+    let removed = false;
+    const branches = splitSearchBranches(query).map(branch => branch.filter(token => {
+        if (!postOnlyFilters.some(kind => matchPostFilter(token, kind))) return true;
+        removed = true;
+        return false;
+    }).join(' '));
+    return removed ? branches.filter(Boolean).join(' OR ') : query;
+}
+
+export function bindAdvancedSearch(header, context, options = {}) {
     const button = header?.querySelector('.advanced-search-button');
     if (!button) return;
+    const modalId = 'advanced-search';
     let closeModal = null;
     const open = () => {
-        if (closeModal) return;
+        if (closeModal || !button.isConnected) return;
         const initial = readAdvancedSearch(header.querySelector('#search-input')?.value || '');
         const modal = document.createElement('div');
         modal.className = 'modal-overlay nui-modal-backdrop advanced-search-overlay';
         modal.setAttribute('role', 'dialog');
         modal.setAttribute('aria-modal', 'true');
         modal.setAttribute('aria-labelledby', 'advanced-search-title');
-        modal.innerHTML = `<section class="modal-content nui-modal advanced-search-modal" data-nui="modal" style="width: min(620px, calc(100% - 2rem));">
+        modal.innerHTML = `<section class="modal-content nui-modal advanced-search-modal" data-nui="modal" style="width: min(496px, calc(100% - 2rem));">
             <header class="advanced-search-heading"><h2 id="advanced-search-title" class="nui-modal-title">${t('advsearch.title')}</h2><button type="button" class="advanced-search-close" aria-label="${t('common.close')}">×</button></header>
             <form class="advanced-search-form nui-form">
                 <div class="advanced-search-fields">
@@ -248,8 +354,11 @@ export function bindAdvancedSearch(header, context) {
                     <fieldset class="advanced-search-filters"><legend>${t('advsearch.content_legend')}</legend>
                         <label>${t('advsearch.media_label')}<select name="media" class="nui-input"><option value="">${t('advsearch.date_any')}</option><option value="include">${t('advsearch.media_include')}</option><option value="exclude">${t('advsearch.media_exclude')}</option></select></label>
                         <label>${t('advsearch.links_label')}<select name="links" class="nui-input"><option value="">${t('advsearch.date_any')}</option><option value="include">${t('advsearch.links_include')}</option><option value="exclude">${t('advsearch.links_exclude')}</option></select></label>
+                        ${getCurrentUser() ? `<label class="advanced-search-checkbox"><input name="liked" type="checkbox"><span>${t('advsearch.liked')}</span></label>
+                        <label class="advanced-search-checkbox"><input name="bookmarked" type="checkbox"><span>${t('advsearch.bookmarked')}</span></label>` : ''}
                         <label class="advanced-search-kind">${t('advsearch.kind_label')}<select name="kind" class="nui-input"><option value="">${t('timeline.tab.all')}</option><option value="reply">${t('advsearch.kind_reply')}</option><option value="quote">${t('advsearch.kind_quote')}</option><option value="repost">${t('advsearch.kind_repost')}</option><option value="-reply">${t('advsearch.kind_exclude_reply')}</option><option value="-quote">${t('advsearch.kind_exclude_quote')}</option><option value="-repost">${t('advsearch.kind_exclude_repost')}</option></select></label>
                     </fieldset>
+                    <label>${t('advsearch.order')}<select name="order" class="nui-input"><option value="latest">${t('profile.sort_latest')}</option><option value="oldest">${t('profile.sort_oldest')}</option><option value="recommended">${t('timeline.tab.recommended')}</option></select></label>
                     <p class="advanced-search-error" role="alert" hidden></p>
                 </div>
                 <footer class="advanced-search-actions"><button type="button" class="nui-button-secondary" data-search-cancel>${t('common.cancel')}</button><button type="submit" class="nui-button settings-primary-button">${t('settings.account.search_button')}</button></footer>
@@ -258,11 +367,14 @@ export function bindAdvancedSearch(header, context) {
         const previousOverflow = document.body.style.overflow;
         const form = modal.querySelector('form');
         const isComposing = guardSearchFormComposition(form);
-        for (const [name, value] of Object.entries(initial)) {
+        for (const [name, value] of Object.entries({ ...initial, ...options })) {
             const input = form.elements.namedItem(name);
-            if (input.type === 'checkbox') input.checked = value;
+            if (!input) continue;
+            if (input.type === 'checkbox') input.checked = Boolean(value);
             else input.value = value;
         }
+        let explicitOrder = Boolean(options.order);
+        form.elements.order.addEventListener('change', () => { explicitOrder = true; });
         const readValues = () => Object.fromEntries([...form.elements].filter(input => input.name).map(input => [input.name, input.type === 'checkbox' ? input.checked : input.value]));
         const updateDates = () => {
             form.elements.at.required = form.elements.dateMode.value === 'day';
@@ -275,6 +387,7 @@ export function bindAdvancedSearch(header, context) {
         form.elements.dateMode.addEventListener('change', updateDates);
         const close = () => {
             if (!closeModal) return;
+            trackModalClose(modalId);
             document.removeEventListener('keydown', onKeyDown, true);
             document.body.style.overflow = previousOverflow;
             modal.remove();
@@ -291,6 +404,7 @@ export function bindAdvancedSearch(header, context) {
             else if (!event.shiftKey && (document.activeElement === last || !modal.contains(document.activeElement))) { event.preventDefault(); first?.focus(); }
         };
         closeModal = close;
+        trackModalOpen(modalId, close, { reuse: true });
         document.addEventListener('keydown', onKeyDown, true);
         modal.querySelector('.advanced-search-close').addEventListener('click', close);
         modal.querySelector('[data-search-cancel]').addEventListener('click', close);
@@ -300,20 +414,31 @@ export function bindAdvancedSearch(header, context) {
             const values = readValues();
             const query = buildAdvancedSearch(values);
             const error = modal.querySelector('.advanced-search-error');
-            const message = !query ? t('advsearch.no_criteria') : values.dateMode === 'range' && values.since && values.until && values.since >= values.until ? t('advsearch.invalid_range') : '';
+            const filters = postSearchParams({
+                liked: values.liked,
+                bookmarked: values.bookmarked,
+                order: explicitOrder || values.liked || values.bookmarked ? values.order : null,
+            });
+            const missing = !query && !Object.keys(filters).length;
+            const message = missing ? t('advsearch.no_criteria') : values.dateMode === 'range' && values.since && values.until && values.since >= values.until ? t('advsearch.invalid_range') : '';
             error.hidden = !message; error.textContent = message;
-            if (message) { form.elements[!query ? 'keywords' : 'until'].focus(); return; }
-            close();
+            if (message) { form.elements[missing ? 'keywords' : 'until'].focus(); return; }
             const searchInput = header.querySelector('#search-input');
             if (searchInput) searchInput.value = query;
-            window.location.hash = `#search/${encodeURIComponent(query)}`;
+            navigateFromModal(modalId, searchHash(query, filters));
+            close();
         });
         document.body.append(modal);
         document.body.style.overflow = 'hidden';
         form.elements.keywords.focus({ preventScroll: true });
     };
     button.addEventListener('click', open);
-    context?.addCleanup(() => { closeModal?.(); button.removeEventListener('click', open); });
+    restoreModalOnNavigation(modalId, open, context?.signal);
+    context?.addCleanup(() => {
+        trackModalForget(modalId);
+        closeModal?.();
+        button.removeEventListener('click', open);
+    });
 }
 
 const GROUP_VISIBILITY_LABELS = {
@@ -321,24 +446,13 @@ const GROUP_VISIBILITY_LABELS = {
     open_invite: 'OpenInvite',
 };
 
-function getGroupImageUrl(value) {
-    const image = typeof value === 'string' ? value.trim() : '';
-    if (!image) return '';
-    if (/^data:image\/(?:jpeg|png|gif|webp);base64,[a-z0-9+/]+=*$/i.test(image)) return image;
-    if (/^https?:\/\/[^\s"'<>]+$/i.test(image)) return getSafeConfiguredFileUrl(image);
-    const configuredUrl = globalThis.NyaitterClientConfig?.userFileUrl?.(image);
-    const safeConfiguredUrl = getSafeConfiguredFileUrl(configuredUrl);
-    if (safeConfiguredUrl) return safeConfiguredUrl;
-    return /^attachments\/[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(image) && !image.includes('..') ? image : '';
-}
-
 export function renderSearchHeader(query, tab, title) {
     DOM.pageHeaderMain.innerHTML = `
         <div class="header-search-bar">
             <input type="search" id="search-input" class="nui-input" placeholder="${t('settings.account.search_button')}" aria-label="${t('settings.account.search_button')}">
             ${renderAdvancedSearchButton()}
         </div>
-        <h2 id="page-title">${t('searchview.results_title', { query: title })}</h2>
+        <h2 id="page-title">${title ? t('searchview.results_title', { query: title }) : t('settings.search.results')}</h2>
         <div class="search-tabs nui-tabs" id="search-tabs-container" data-nui="tabs">
             <button type="button" class="tab-button nui-tab ${tab === 'posts' ? 'active is-active' : ''}" data-search-tab="posts">${t('composer.submit')}</button>
             <button type="button" class="tab-button nui-tab ${tab === 'users' ? 'active is-active' : ''}" data-search-tab="users">${t('post.user_fallback')}</button>
@@ -354,9 +468,7 @@ export function renderGroupSearchResult(group) {
     const visibility = escapeHTML(GROUP_VISIBILITY_LABELS[group?.visibility] || group?.visibility || 'Open');
     const memberCount = Math.max(0, Number(group?.member_count || 0));
     const imageUrl = getGroupImageUrl(group?.icon_data);
-    const avatar = imageUrl
-        ? `<img class="group-ui-avatar nui-avatar" src="${escapeHTML(imageUrl)}" alt="">`
-        : `<div class="group-ui-avatar group-ui-avatar-fallback nui-avatar" data-nui="avatar" aria-hidden="true">${ICONS.group}</div>`;
+    const avatar = groupAvatarImage(imageUrl, 'group-ui-avatar nui-avatar', { fallbackClass: 'group-ui-avatar-fallback' });
     return `<article class="settings-session-item group-ui-list-item nui-list-item" data-nui="list-item">
         <a class="group-ui-list-link nui-list-link" href="#group/${id}">
             ${avatar}
@@ -389,5 +501,5 @@ export function renderSearchError(container, message = '', onRetry) {
 }
 
 export function renderAdvancedSearchButton() {
-    return `<button type="button" class="advanced-search-button" aria-label="${t('advsearch.title')}" title="${t('advsearch.title')}">${ICONS.explore}</button>`;
+    return `<button type="button" class="advanced-search-button" aria-label="${t('advsearch.title')}" title="${t('advsearch.title')}">${ICONS.filter}</button>`;
 }
