@@ -127,13 +127,6 @@ export function setMarkdownEditorAttachDropHandler(editor, handler) {
     void loadMarkdownEditor().then((module) => module.setMarkdownEditorAttachDropHandler(editor, handler));
 }
 
-export function getPageZoom() {
-    if (markdownEditorModule) return markdownEditorModule.getPageZoom();
-    const root = document.documentElement;
-    const width = root?.offsetWidth || 0;
-    return width > 0 ? root.getBoundingClientRect().width / width : 1;
-}
-
 export function previewMarkdownAttachDrop(editor, clientX, clientY) {
     if (markdownEditorModule) return markdownEditorModule.previewMarkdownAttachDrop(editor, clientX, clientY);
     void loadMarkdownEditor();

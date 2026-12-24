@@ -157,6 +157,10 @@ function matchesEndpointPath(url, endpointPath) {
 const APP_SHELL_PATHS = [
   './',
   'index.html',
+  'js/debugSession.js',
+  'js/modules/debugExport.js',
+  'js/utils/debugScreenshot.js',
+  'js/utils/zip.js',
   'config.js',
   'i18n.js',
   'bootstrap.js',

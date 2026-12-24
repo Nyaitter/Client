@@ -10,92 +10,9 @@ let observer = null;
 let originRect = null;
 let originAt = 0;
 
-// 背景のぼかしを広げる層。開いているモーダルの数を数え、
-// 最後のモーダルが閉じたときにだけ片付ける。
-let blurLayer = null;
-let blurOpenCount = 0;
-let blurRemoveTimer = null;
-
 const overlayState = new WeakMap();
 const overlayOrigin = new WeakMap();
 const flipState = new WeakMap();
-
-function blurCoverRadius(cx, cy) {
-    return (
-        Math.hypot(
-            Math.max(cx, window.innerWidth - cx),
-            Math.max(cy, window.innerHeight - cy),
-        ) + 1
-    );
-}
-
-function ensureBlurLayer() {
-    if (blurLayer) return blurLayer;
-    blurLayer = document.createElement('div');
-    blurLayer.className = 'modern-blur-spread';
-    blurLayer.setAttribute('aria-hidden', 'true');
-    document.body.appendChild(blurLayer);
-    return blurLayer;
-}
-
-function spreadBlurOpen(origin) {
-    if (!origin) return;
-    const alreadyCovering = blurOpenCount > 0 && blurLayer;
-    blurOpenCount++;
-    if (alreadyCovering) return;
-    if (blurRemoveTimer !== null) {
-        window.clearTimeout(blurRemoveTimer);
-        blurRemoveTimer = null;
-    }
-    const layer = ensureBlurLayer();
-    const cx = origin.left + origin.width / 2;
-    const cy = origin.top + origin.height / 2;
-    const cover =
-        `circle(${blurCoverRadius(cx, cy).toFixed(1)}px at ` +
-        `${cx.toFixed(1)}px ${cy.toFixed(1)}px)`;
-    if (!layer.style.clipPath) {
-        layer.style.clipPath = `circle(0px at ${cx.toFixed(1)}px ${cy.toFixed(1)}px)`;
-        void layer.offsetWidth;
-    }
-    layer.style.clipPath = cover;
-}
-
-function spreadBlurClose(origin) {
-    if (blurOpenCount > 0) blurOpenCount--;
-    const layer = blurLayer;
-    if (!layer || blurOpenCount > 0) return;
-    if (origin) {
-        const cx = origin.left + origin.width / 2;
-        const cy = origin.top + origin.height / 2;
-        layer.style.clipPath = `circle(0px at ${cx.toFixed(1)}px ${cy.toFixed(1)}px)`;
-    }
-    if (blurRemoveTimer !== null) window.clearTimeout(blurRemoveTimer);
-    blurRemoveTimer = window.setTimeout(() => {
-        blurRemoveTimer = null;
-        if (blurOpenCount <= 0 && blurLayer) {
-            blurLayer.remove();
-            blurLayer = null;
-        }
-    }, ENTER_MS + 80);
-}
-
-function removeBlurLayer() {
-    if (blurRemoveTimer !== null) {
-        window.clearTimeout(blurRemoveTimer);
-        blurRemoveTimer = null;
-    }
-    blurLayer?.remove();
-    blurLayer = null;
-    blurOpenCount = 0;
-}
-
-function getAppScale() {
-    if (typeof document === 'undefined') return 1;
-    const scale = Number.parseFloat(
-        getComputedStyle(document.documentElement).getPropertyValue('--app-scale'),
-    );
-    return Number.isFinite(scale) && scale > 0 ? scale : 1;
-}
 
 function prefersReducedMotion() {
     return (
@@ -157,13 +74,19 @@ function takeOrigin() {
 }
 
 function modalContentOf(overlay) {
-    return overlay.querySelector('.modal-content') || overlay;
+    // The restricted sign-in screen is a page, not a popover expanding from a button.
+    if (overlay.matches('#login-modal[data-guest-landing]') ||
+        (document.documentElement.dataset.guestAccess === 'blocked' &&
+            (overlay.id === 'login-modal' ||
+             (overlay.id === 'app-dialog-modal' && document.documentElement.dataset.loginPrompt === 'username')))) return null;
+    // 本体と幕が分かれているモーダルだけを動かす。エラー画面や画像ビューアで
+    // 幕を本体の代わりに使うと、本体の上にぼかしが描かれてしまう。
+    return overlay.querySelector(':scope > :is(.modal-content, .nui-modal)');
 }
 
 function flipRects(origin, target) {
-    const scale = getAppScale();
-    const dx = (origin.left + origin.width / 2 - (target.left + target.width / 2)) / scale;
-    const dy = (origin.top + origin.height / 2 - (target.top + target.height / 2)) / scale;
+    const dx = origin.left + origin.width / 2 - (target.left + target.width / 2);
+    const dy = origin.top + origin.height / 2 - (target.top + target.height / 2);
     const sx = Math.min(1, Math.max(0.05, origin.width / target.width));
     const sy = Math.min(1, Math.max(0.05, origin.height / target.height));
     return { dx, dy, sx, sy };
@@ -184,12 +107,15 @@ function runFlip(content, from, to, onDone) {
     const state = flipState.get(content) || {};
     if (state.flipTimer) window.clearTimeout(state.flipTimer);
     if (state.flipEnd) content.removeEventListener('transitionend', state.flipEnd);
-    const prev = {
+    // 途中で閉じるときも、最後は動きを付ける前の見た目へ戻す。
+    // 途中の値を控えてしまうと、その場で止まった見た目が後へ残る。
+    const prev = state.base || {
         transform: content.style.transform,
         transition: content.style.transition,
         opacity: content.style.opacity,
         borderRadius: content.style.borderRadius,
     };
+    state.base = prev;
     content.style.transition = 'none';
     content.style.transform =
         `translate(${from.dx.toFixed(2)}px, ${from.dy.toFixed(2)}px) ` +
@@ -207,7 +133,9 @@ function runFlip(content, from, to, onDone) {
     content.style.opacity = String(to.opacity);
     content.style.borderRadius = `${to.radius}px`;
     let done = false;
-    const finish = () => {
+    const finish = (event) => {
+        // 中身のボタンなどの遷移が先に終わっても、モーダルの動きは止めない。
+        if (event && event.target !== content) return;
         if (done) return;
         done = true;
         content.removeEventListener('transitionend', finish);
@@ -224,10 +152,9 @@ function runFlip(content, from, to, onDone) {
     content.addEventListener('transitionend', finish);
 }
 
-function animateOpen(overlay) {
+function animateOpen(overlay, content) {
     const state = overlayState.get(overlay) || {};
     if (state.opened || state.closing) return;
-    const content = modalContentOf(overlay);
     const target = content.getBoundingClientRect();
     if (!(target.width > 0 && target.height > 0)) return;
     const origin = takeOrigin() || centerOrigin(target);
@@ -235,7 +162,6 @@ function animateOpen(overlay) {
     state.opened = true;
     overlayState.set(overlay, state);
     overlay.classList.add('modal-animate-enter');
-    spreadBlurOpen(origin);
     const flip = flipRects(origin, target);
     runFlip(
         content,
@@ -245,11 +171,9 @@ function animateOpen(overlay) {
     );
 }
 
-function animateClose(overlay, finish) {
-    const content = modalContentOf(overlay);
+function animateClose(overlay, content, finish) {
     const target = content.getBoundingClientRect();
     const origin = overlayOrigin.get(overlay) || takeOrigin() || centerOrigin(target);
-    spreadBlurClose(origin);
     if (!(target.width > 0 && target.height > 0)) {
         finish();
         return;
@@ -268,9 +192,29 @@ function animateClose(overlay, finish) {
     );
 }
 
+// A shared dialog can show its next step before the previous close animation ends.
+// The old animation must not hide that newly opened step.
+export function cancelModalClose(overlay) {
+    const state = overlayState.get(overlay);
+    if (!state?.closing) return;
+    const content = modalContentOf(overlay);
+    if (!content) return;
+    const flip = flipState.get(content);
+    if (flip) {
+        window.clearTimeout(flip.flipTimer);
+        content.removeEventListener('transitionend', flip.flipEnd);
+        Object.assign(content.style, flip.base);
+        flipState.delete(content);
+    }
+    state.closing = false;
+    state.opened = true;
+    overlay.classList.remove('modal-animate-leave', 'modal-animate-enter');
+}
+
 function handleOverlayShown(overlay) {
     if (!enabled || prefersReducedMotion()) return;
-    animateOpen(overlay);
+    const content = modalContentOf(overlay);
+    if (content) animateOpen(overlay, content);
 }
 
 // 閉じ終わりの通知はオブザーバーにも届く。閉じている印を残したまま
@@ -283,12 +227,14 @@ function clearClosingGuard(overlay) {
 
 function handleOverlayHidden(overlay) {
     if (!enabled || prefersReducedMotion()) return;
+    const content = modalContentOf(overlay);
+    if (!content) return;
     const state = overlayState.get(overlay) || {};
     if (state.closing) return;
     state.closing = true;
     overlayState.set(overlay, state);
     overlay.classList.remove('hidden');
-    animateClose(overlay, () => {
+    animateClose(overlay, content, () => {
         overlayOrigin.delete(overlay);
         overlay.classList.add('hidden');
         clearClosingGuard(overlay);
@@ -296,14 +242,15 @@ function handleOverlayHidden(overlay) {
 }
 
 function handleOverlayRemoved(overlay) {
-    if (!enabled || prefersReducedMotion()) return;
-    if (overlay.classList.contains('hidden')) return;
+    if (!enabled || prefersReducedMotion() || overlay.classList.contains('hidden')) return;
+    const content = modalContentOf(overlay);
+    if (!content) return;
     const state = overlayState.get(overlay) || {};
     if (state.closing) return;
     state.closing = true;
     overlayState.set(overlay, state);
     document.body.appendChild(overlay);
-    animateClose(overlay, () => {
+    animateClose(overlay, content, () => {
         overlayOrigin.delete(overlay);
         overlay.remove();
         clearClosingGuard(overlay);
@@ -346,7 +293,6 @@ export function setModalAnimateEnabled(on) {
         observer = null;
         document.removeEventListener('pointerdown', onPointerDown, true);
         document.removeEventListener('keydown', onKeyDown, true);
-        removeBlurLayer();
         return;
     }
     if (prefersReducedMotion()) return;

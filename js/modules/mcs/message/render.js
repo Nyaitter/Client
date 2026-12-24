@@ -1,0 +1,336 @@
+// DOM builders for MCS Message thread list items and timeline rows.
+// Layout is driven by plain markup + delegated events on the container.
+
+import { t } from '../../i18n.js';
+import { ICONS } from '../../../icons.js';
+import '../../../iconsExtra.js';
+import { REACTION_EMOJIS } from './localReactions.js';
+import {
+    escapeHTML,
+    escapeAttr,
+    getInitial,
+    truncate,
+    attachmentKind,
+    formatBytes,
+    isSafeLinkHref,
+    sanitizeMediaUrl,
+} from './util.js';
+
+export function threadItemClass(vm) {
+    return [
+        'mcs-thread-item',
+        vm.unread > 0 ? 'is-unread' : '',
+        vm.active ? 'is-active' : '',
+        vm.pending ? 'is-pending' : '',
+        vm.typingText ? 'is-typing' : '',
+    ].filter(Boolean).join(' ');
+}
+
+export function threadItemInner(vm) {
+    const title = escapeHTML(vm.title || t('dm.fallback_title'));
+    const subtitle = vm.subtitle ? `<span class="mcs-thread-sub">${escapeHTML(vm.subtitle)}</span>` : '';
+    const preview = `<span class="mcs-thread-preview" data-role="preview">${escapeHTML(vm.preview || t('dm.new_message_received'))}</span>`;
+    const avatarSrc = vm.avatarUrl ? sanitizeMediaUrl(vm.avatarUrl) : '';
+    const avatar = avatarSrc
+        ? `<img data-user-avatar src="${escapeAttr(avatarSrc)}" alt="" loading="lazy" decoding="async">`
+        : `<span class="mcs-thread-initial" aria-hidden="true">${escapeHTML(vm.avatarInitial || getInitial(vm.title))}</span>`;
+    const badge = vm.unread > 0
+        ? `<span class="mcs-thread-badge" aria-hidden="true">${vm.unread > 99 ? '99+' : vm.unread}</span>`
+        : '';
+    const time = vm.timeText ? `<time class="mcs-thread-time">${escapeHTML(vm.timeText)}</time>` : '';
+    const typing = vm.typingText
+        ? `<span class="mcs-thread-typing" data-role="typing">${escapeHTML(vm.typingText)}</span>`
+        : '';
+    return `<span class="mcs-thread-avatar${vm.isGroup ? ' is-group' : ''}">${avatar}</span>
+        <span class="mcs-thread-main">
+            <span class="mcs-thread-top">
+                <span class="mcs-thread-title">${title}</span>
+                ${time}
+            </span>
+            ${subtitle}
+            <span class="mcs-thread-preview-row">${typing || preview}${badge}</span>
+        </span>
+        <button type="button" class="mcs-icon-button mcs-thread-manage" data-action="open-dm-manage" data-dm-id="${escapeAttr(vm.id)}" aria-label="${escapeAttr(t('dm.manage'))}" title="${escapeAttr(t('dm.manage'))}">${ICONS.more}</button>`;
+}
+
+export function createThreadItem(vm, { onActivate = null } = {}) {
+    const node = document.createElement('article');
+    node.className = threadItemClass(vm);
+    node.dataset.key = vm.key;
+    node.dataset.dmId = String(vm.id);
+    node.dataset.sig = vm.sig || '';
+    node.setAttribute('data-action', 'open-dm');
+    node.setAttribute('role', 'button');
+    node.tabIndex = 0;
+    node.setAttribute('aria-label', `${vm.title || t('dm.fallback_title')}${vm.unread > 0 ? ` · ${t('mcsmsg.unread_count', { count: vm.unread })}` : ''}`);
+    node.innerHTML = threadItemInner(vm);
+    if (onActivate) {
+        node.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                onActivate(vm);
+            }
+        });
+    }
+    return node;
+}
+
+export function updateThreadItem(node, vm) {
+    node.className = threadItemClass(vm);
+    node.dataset.sig = vm.sig || '';
+    node.setAttribute('aria-label', `${vm.title || t('dm.fallback_title')}${vm.unread > 0 ? ` · ${t('mcsmsg.unread_count', { count: vm.unread })}` : ''}`);
+    node.innerHTML = threadItemInner(vm);
+}
+
+// ---- message rows ---------------------------------------------------------
+
+function replyQuoteHTML(reply) {
+    if (!reply) return '';
+    const name = escapeHTML(reply.name || t('dm.unknown_name'));
+    const snippet = escapeHTML(reply.snippet || t('dm.message_fallback'));
+    return `<button type="button" class="mcs-msg-reply" data-msg-action="jump" data-target-id="${escapeAttr(reply.targetId)}" title="${escapeAttr(t('dm.jump_to_original'))}">
+        <span class="mcs-msg-reply-name">${name}</span>
+        <span class="mcs-msg-reply-text">${snippet}</span>
+    </button>`;
+}
+
+function reactionsHTML(reactions) {
+    if (!Array.isArray(reactions)) return '';
+    const safe = reactions
+        .filter((emoji) => typeof emoji === 'string' && emoji.length > 0 && emoji.length <= 8)
+        .slice(0, 20);
+    if (safe.length === 0) return '';
+    return `<div class="mcs-msg-reactions">${safe.map((emoji) => (
+        `<button type="button" class="mcs-msg-reaction is-mine" data-msg-action="reaction-toggle" data-emoji="${escapeAttr(emoji)}" aria-label="${escapeAttr(t('mcsmsg.reaction_remove', { emoji }))}" title="${escapeAttr(t('mcsmsg.reaction_local_only'))}">${escapeHTML(emoji)}</button>`
+    )).join('')}</div>`;
+}
+
+function linkPreviewHTML(preview) {
+    if (!preview?.href || !/^https?:\/\//i.test(String(preview.href)) || !isSafeLinkHref(preview.href)) return '';
+    const host = escapeHTML(preview.host || '');
+    const path = escapeHTML(truncate(preview.path || '', 60));
+    return `<a class="mcs-msg-linkpreview" href="${escapeAttr(preview.href)}" target="_blank" rel="noopener noreferrer nofollow">
+        <span class="mcs-msg-linkpreview-host">${host}</span>
+        <span class="mcs-msg-linkpreview-path">${path || escapeHTML(preview.href)}</span>
+    </a>`;
+}
+
+function attachmentsHTML(vm, ctx) {
+    if (!Array.isArray(vm.attachments) || vm.attachments.length === 0) return '';
+    const items = vm.attachments.map((attachment) => {
+        const id = escapeAttr(attachment.id);
+        const rawName = String(attachment.name || t('post.attachment_fallback'));
+        const name = escapeHTML(rawName);
+        const kind = attachment.kind;
+        const url = sanitizeMediaUrl(attachment.url || '');
+        let media = '';
+        if (kind === 'image') {
+            if (url) {
+                media = `<button type="button" class="mcs-msg-att-image" data-msg-action="lightbox" data-att-id="${id}" aria-label="${escapeAttr(rawName)}">
+                    <img src="${escapeAttr(url)}" alt="${escapeAttr(attachment.name || '')}" loading="lazy" decoding="async">
+                </button>`;
+            } else if (attachment.state === 'loading') {
+                media = `<div class="mcs-msg-att-placeholder">${escapeHTML(t('common.loading'))}</div>`;
+            } else {
+                media = `<button type="button" class="mcs-msg-att-load" data-msg-action="load-image" data-att-id="${id}">${ICONS.preview || ICONS.attachment}<span>${escapeHTML(t('mcsmsg.show_image'))}</span></button>`;
+            }
+        } else if (kind === 'video' || kind === 'audio') {
+            if (url) {
+                media = kind === 'video'
+                    ? `<video class="mcs-msg-att-video" src="${escapeAttr(url)}" controls playsinline preload="metadata"></video>`
+                    : `<audio class="mcs-msg-att-audio" src="${escapeAttr(url)}" controls preload="metadata"></audio>`;
+            } else {
+                media = `<button type="button" class="mcs-msg-att-load" data-msg-action="load-media" data-att-id="${id}" data-kind="${kind}">${ICONS.preview || ICONS.attachment}<span>${escapeHTML(t('dm.attachment_load'))}</span></button>`;
+            }
+        }
+        const download = `<button type="button" class="mcs-msg-att-file" data-msg-action="download-attachment" data-att-id="${id}" data-name="${escapeAttr(attachment.name || '')}">
+            ${ICONS.download}<span class="mcs-msg-att-name">${name}</span>${attachment.sizeText ? `<span class="mcs-msg-att-size">${escapeHTML(attachment.sizeText)}</span>` : ''}
+        </button>`;
+        return `<div class="mcs-msg-att" data-att-id="${id}" data-kind="${kind}">${media}${download}</div>`;
+    }).join('');
+    return `<div class="mcs-msg-attachments">${items}</div>`;
+}
+
+export function rowSignature(vm) {
+    return [
+        vm.key,
+        vm.isGroupStart ? 1 : 0,
+        vm.isGroupEnd ? 1 : 0,
+        vm.isDayStart ? 1 : 0,
+        vm.isHighlight ? 1 : 0,
+        vm.isSearchHit ? 1 : 0,
+        vm.isEditing ? 1 : 0,
+        vm.text == null ? '' : vm.text,
+        vm.decryptFailed ? 'x' : '',
+        vm.deleted ? 'd' : '',
+        vm.edited ? 'e' : '',
+        vm.status || '',
+        vm.reactions.join(','),
+        vm.readCount,
+        vm.showRead ? 1 : 0,
+        vm.reply ? `${vm.reply.targetId}:${vm.reply.name}:${vm.reply.snippet}` : '',
+        vm.linkPreview ? `${vm.linkPreview.host}:${vm.linkPreview.href}` : '',
+        vm.attachments.map((a) => `${a.id}:${a.state}:${a.url || ''}`).join('|'),
+        vm.timeText,
+        vm.dayLabel,
+        vm.authorName,
+        vm.avatarUrl,
+    ].join('\u0001');
+}
+
+export function messageRowClass(vm) {
+    return [
+        'mcs-msg-row',
+        vm.system ? 'is-system' : (vm.own ? 'is-own' : 'is-received'),
+        vm.isGroupStart ? 'is-group-start' : 'is-grouped',
+        vm.isGroupEnd ? 'is-group-end' : '',
+        vm.isDayStart ? 'is-day-start' : '',
+        vm.isHighlight ? 'is-highlight' : '',
+        vm.isSearchHit ? 'is-search-hit' : '',
+        vm.isEditing ? 'is-editing' : '',
+        vm.deleted ? 'is-deleted' : '',
+        vm.pending ? 'is-pending' : '',
+        vm.failed ? 'is-failed' : '',
+    ].filter(Boolean).join(' ');
+}
+
+export function messageRowInner(vm, ctx) {
+    const daySeparator = vm.isDayStart && !vm.system && vm.dayLabel
+        ? `<div class="mcs-msg-day" role="separator"><span>${escapeHTML(vm.dayLabel)}</span></div>`
+        : '';
+    if (vm.system) {
+        let html = '';
+        if (vm.text) {
+            try {
+                html = ctx.markdown(vm.text);
+            } catch (_) {
+                html = escapeHTML(vm.text);
+            }
+            if (typeof html !== 'string') html = escapeHTML(vm.text);
+        }
+        return `${daySeparator}<div class="mcs-msg-system">${html}</div>`;
+    }
+    if (vm.isEditing) {
+        return `${daySeparator}<div class="mcs-msg-editbox">
+            <textarea class="mcs-msg-editinput" data-role="edit-input" rows="2" maxlength="${ctx.maxLength}">${escapeHTML(vm.text || '')}</textarea>
+            <div class="mcs-msg-editactions">
+                <button type="button" class="mcs-btn mcs-btn-secondary mcs-btn-sm nui-button-secondary" data-msg-action="edit-cancel">${escapeHTML(t('common.cancel'))}</button>
+                <button type="button" class="mcs-btn mcs-btn-primary mcs-btn-sm nui-button" data-msg-action="edit-save">${escapeHTML(t('common.save'))}</button>
+            </div>
+        </div>`;
+    }
+
+    const profileHref = `#profile/${escapeAttr(encodeURIComponent(String(vm.authorId ?? '')))}`;
+    const avatarSrc = vm.avatarUrl ? sanitizeMediaUrl(vm.avatarUrl) : '';
+    const avatar = vm.own ? '' : (vm.showAvatar
+        ? `<a class="mcs-msg-avatar" href="${profileHref}" tabindex="-1" aria-hidden="true">${avatarSrc
+            ? `<img data-user-avatar src="${escapeAttr(avatarSrc)}" alt="" loading="lazy" decoding="async">`
+            : `<span>${escapeHTML(vm.authorInitial)}</span>`}</a>`
+        : '<span class="mcs-msg-avatar is-empty" aria-hidden="true"></span>');
+
+    const authorLine = vm.isGroupStart
+        ? `<div class="mcs-msg-authorline">
+            <a class="mcs-msg-author" href="${profileHref}">${escapeHTML(vm.authorName)}</a>
+            <time class="mcs-msg-time">${escapeHTML(vm.timeText)}</time>
+          </div>`
+        : '';
+
+    let textHTML = '';
+    if (vm.deleted) {
+        textHTML = `<span class="mcs-msg-deleted">${escapeHTML(t('mcsmsg.deleted_message'))}</span>`;
+    } else if (vm.text == null) {
+        textHTML = vm.decryptFailed
+            ? `<span class="mcs-msg-decryptfail"><span class="mcs-msg-decryptfail-text">${escapeHTML(t('dm.key_code.encrypted_unavailable'))}</span><button type="button" class="mcs-msg-retry" data-msg-action="retry-decrypt">${escapeHTML(t('common.retry'))}</button></span>`
+            : `<span class="mcs-msg-decrypting">${escapeHTML(t('common.loading'))}</span>`;
+    } else if (vm.text) {
+        let html;
+        try {
+            html = ctx.markdown(vm.text, vm);
+        } catch (_) {
+            html = escapeHTML(vm.text);
+        }
+        textHTML = typeof html === 'string' ? html : escapeHTML(vm.text);
+    }
+    const edited = vm.edited && !vm.deleted
+        ? `<span class="mcs-msg-edited">${escapeHTML(t('mcsmsg.edited'))}</span>`
+        : '';
+    const status = vm.own && !vm.deleted
+        ? (vm.failed
+            ? `<button type="button" class="mcs-msg-retry" data-msg-action="retry">${escapeHTML(t('mcsmsg.retry'))}</button>`
+            : vm.pending
+                ? `<span class="mcs-msg-status is-pending">${escapeHTML(t('mcsmsg.sending'))}</span>`
+                : (vm.showRead ? `<span class="mcs-msg-status is-read">${escapeHTML(t('dm.read_status'))}</span>` : ''))
+        : '';
+    const footnote = `${status}${edited}` ? `<div class="mcs-msg-foot">${status}${edited}</div>` : '';
+    const bubble = `<div class="mcs-msg-bubble">
+        ${replyQuoteHTML(vm.reply)}
+        ${textHTML ? `<div class="mcs-msg-text">${textHTML}</div>` : ''}
+        ${linkPreviewHTML(vm.linkPreview)}
+        ${attachmentsHTML(vm, ctx)}
+    </div>`;
+    const moreButton = `<button type="button" class="mcs-icon-button mcs-msg-more" data-msg-action="menu" aria-haspopup="menu" aria-label="${escapeAttr(t('dm.message_menu'))}" title="${escapeAttr(t('dm.message_menu'))}">${ICONS.more}</button>`;
+    const ownContent = `${moreButton}
+        <div class="mcs-msg-body">
+            <div class="mcs-msg-bubble-wrap">
+                ${bubble}
+                ${footnote}
+            </div>
+        </div>`;
+    const receivedContent = `${avatar}
+        <div class="mcs-msg-body">
+            ${authorLine}
+            <div class="mcs-msg-bubble-wrap">
+                ${bubble}
+                ${footnote}
+            </div>
+        </div>
+        ${moreButton}`;
+    return `${daySeparator}<div class="mcs-msg-row-inner">${vm.own ? ownContent : receivedContent}</div>`;
+}
+
+export function createMessageRow(vm, ctx) {
+    const node = document.createElement('article');
+    node.className = messageRowClass(vm);
+    node.dataset.key = vm.key;
+    node.dataset.msgId = String(vm.id);
+    node.dataset.sig = vm.sig;
+    node.innerHTML = messageRowInner(vm, ctx);
+    return node;
+}
+
+export function updateMessageRow(node, vm, ctx) {
+    node.className = messageRowClass(vm);
+    node.dataset.msgId = String(vm.id);
+    node.dataset.sig = vm.sig;
+    node.innerHTML = messageRowInner(vm, ctx);
+}
+
+// ---- composer / privacy shared markup --------------------------------------
+
+export function attachmentPreviewItem(file, url, index) {
+    const kind = attachmentKind({ type: file.type });
+    const name = escapeHTML(truncate(file.name || t('post.attachment_fallback'), 40));
+    const size = escapeHTML(formatBytes(file.size));
+    const thumbUrl = sanitizeMediaUrl(url || '');
+    const thumb = kind === 'image' && thumbUrl
+        ? `<img src="${escapeAttr(thumbUrl)}" alt="" loading="lazy">`
+        : (kind === 'video' && thumbUrl
+            ? `<video src="${escapeAttr(thumbUrl)}" muted playsinline preload="metadata"></video>`
+            : `<span class="mcs-msg-attach-icon">${kind === 'audio' ? ICONS.preview : ICONS.attachment}</span>`);
+    return `<div class="mcs-msg-attach" data-index="${index}">
+        <span class="mcs-msg-attach-thumb">${thumb}</span>
+        <span class="mcs-msg-attach-meta">
+            <span class="mcs-msg-attach-name">${name}</span>
+            <span class="mcs-msg-attach-size">${size}</span>
+        </span>
+        <button type="button" class="mcs-icon-button mcs-msg-attach-remove" data-msg-action="remove-attachment" aria-label="${escapeAttr(t('common.close'))}">${ICONS.close}</button>
+    </div>`;
+}
+
+export function reactionPickerInner(activeEmojis) {
+    const active = new Set(Array.isArray(activeEmojis) ? activeEmojis.filter((item) => typeof item === 'string') : []);
+    return `${REACTION_EMOJIS.map((emoji) => (
+        `<button type="button" class="mcs-msg-emoji-btn${active.has(emoji) ? ' is-mine' : ''}" data-msg-action="reaction-toggle" data-emoji="${escapeAttr(emoji)}" aria-label="${escapeAttr(emoji)}" aria-pressed="${active.has(emoji) ? 'true' : 'false'}">${escapeHTML(emoji)}</button>`
+    )).join('')}
+    <span class="mcs-msg-emoji-hint">${escapeHTML(t('mcsmsg.reaction_local_only'))}</span>`;
+}

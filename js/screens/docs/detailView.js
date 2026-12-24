@@ -1,15 +1,5 @@
 import { t } from '../../modules/i18n.js';
-import { DOM } from '../../dom.js';
-import { ICONS } from '../../icons.js';
 import { escapeHTML } from '../../utils/helpers.js';
-
-export function renderHeader() {
-    DOM.pageHeaderMain.innerHTML = `
-        <div class="header-with-action-button">
-            <button type="button" class="back-button" onclick="history.back()" aria-label="${t('admin.back_label')}">${ICONS.back}</button>
-            <h2 id="doc-detail-header-title">${t('docsportal.title')}</h2>
-        </div>`;
-}
 
 export function renderLoading(content) {
     if (content) content.innerHTML = `<div class="spinner" aria-label="${t('common.loading')}"></div>`;

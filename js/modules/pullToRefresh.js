@@ -1,4 +1,5 @@
 import { t } from './i18n.js';
+import { parseSearchHash } from '../utils/postSearchOptions.js';
 import {
     auxiliaryPostPageCaches,
     userPageCaches,
@@ -89,11 +90,10 @@ export function getActivePullToRefreshContext() {
             return { type: 'stars' };
         }
     }
-    const searchMatch = currentHash.match(/^#search\/(.+)$/);
-    if (searchMatch) {
+    if (currentHash.startsWith('#search/')) {
         const searchScreen = document.getElementById('search-results-screen');
         if (searchScreen && !searchScreen.classList.contains('hidden')) {
-            return { type: 'search', query: decodeURIComponent(searchMatch[1]) };
+            return { type: 'search', ...parseSearchHash(currentHash) };
         }
     }
     if (currentHash === '#admin/reports' || currentHash.startsWith('#admin/reports/')) {
