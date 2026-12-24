@@ -235,8 +235,7 @@ async function showList(container, context) {
     const dialog = getCurrentUser() ? createStageDialog(context) : null;
     DOM.pageHeader.querySelector('[data-stage-open-create]')?.addEventListener('click', () => dialog?.showModal());
     let offset = 0;
-    let hasMore = true;
-    const requests = stageRequests(context, search);
+    let searchGeneration = 0;
     let searchTimer = null;
     let filter = 'all';
     const stages = new Map();
@@ -262,32 +261,29 @@ async function showList(container, context) {
         list.innerHTML = stageLoading();
     }
     async function search(append = false) {
-        if (context.signal.aborted || isSearchComposing()) return;
         clearTimeout(searchTimer);
-        const signal = requests.next();
-        if (!append) clearResults();
-        const query = searchInput.value;
+        const version = ++searchGeneration;
+        const isCurrent = () => !context.signal.aborted && version === searchGeneration;
+        if (!append) { offset = 0; stages.clear(); more.hidden = true; }
+        const query = container.querySelector('[name="query"]').value;
         more.disabled = true;
         more.textContent = t('post.loading_ellipsis');
         feedback.textContent = '';
         try {
-            const data = await globalThis.NyaitterClientInstance.calls.listStages({ query, offset }, { signal });
-            if (signal.aborted) return;
+            const data = await globalThis.NyaitterClientInstance.calls.listStages({ query, offset }, { signal: context.signal });
+            if (!isCurrent()) return;
             for (const stage of data.stages) stages.set(stage.id, stage);
             offset += data.stages.length;
             hasMore = data.has_more && data.stages.length > 0;
             renderList();
-            more.hidden = !hasMore;
-            more.textContent = t('stage.more_button');
+            more.hidden = !data.has_more;
+            offset += 100;
         } catch (error) {
-            if (signal.aborted) return;
+            if (!isCurrent()) return;
             if (!append) list.replaceChildren();
-            feedback.textContent = error.message;
-            more.hidden = false;
-            more.textContent = t('common.retry');
-            retryOnReconnect(error, () => search(append), signal);
+            container.querySelector('[data-stage-error]').textContent = error.message;
         } finally {
-            if (!signal.aborted) more.disabled = false;
+            if (isCurrent()) more.disabled = false;
         }
     }
     for (const button of container.querySelectorAll('[data-stage-filter]')) button.onclick = () => {
@@ -313,8 +309,8 @@ async function showList(container, context) {
     const scheduleSearch = event => {
         // 入力待ちの間に前の検索結果を反映したり、別の条件で続きを読んだりしない。
         clearTimeout(searchTimer);
-        requests.cancel();
-        clearResults();
+        searchGeneration++;
+        more.disabled = true;
         if (isSearchComposing(event)) return;
         searchTimer = setTimeout(() => { void search(); }, 300);
     };

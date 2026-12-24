@@ -189,30 +189,30 @@
     }
     /* DM の会話では本文だけがスクロールする。見えている会話のシェルが
        ある間だけ通常の固定ナビ補正をやめ、入力欄の下を確保する。 */
-    body[data-active-screen='dm-screen']:has(#dm-conversation-container) .app-container,
-    body[data-active-screen='dm-screen']:has(#dm-conversation-container) #content-area {
+    body[data-active-screen='dm-screen']:has(:is(#dm-conversation-container, .mcs-msg-app[data-view='thread'])) .app-container,
+    body[data-active-screen='dm-screen']:has(:is(#dm-conversation-container, .mcs-msg-app[data-view='thread'])) #content-area {
         padding-bottom: 0;
     }
-    #dm-conversation-container {
+    :is(#dm-conversation-container, .mcs-msg-app[data-view='thread']) {
         padding-bottom: max(var(--mobile-dock-inset), var(--dm-keyboard-inset, 0px));
     }
-    html:not(.modern-dock-composer-open) body[data-active-screen='dm-screen']:has(#dm-conversation-container:not([data-show-dock])) #left-nav {
+    html:not(.modern-dock-composer-open) body[data-active-screen='dm-screen']:has(:is(#dm-conversation-container, .mcs-msg-app[data-view='thread']):not([data-show-dock])) #left-nav {
         display: none;
     }
 
     /* 常時表示ならドックを通常のレイアウトに含め、実際の高さを確保する。 */
-    #dm-conversation-container[data-show-dock] {
+    :is(#dm-conversation-container, .mcs-msg-app[data-view='thread'])[data-show-dock] {
         padding-bottom: var(--dm-keyboard-inset, 0px);
     }
-    html:not(.modern-dock-composer-open) body[data-active-screen='dm-screen']:has(#dm-conversation-container[data-show-dock]) #left-nav {
+    html:not(.modern-dock-composer-open) body[data-active-screen='dm-screen']:has(:is(#dm-conversation-container, .mcs-msg-app[data-view='thread'])[data-show-dock]) #left-nav {
         position: relative;
         order: 1;
         inset: auto;
     }
-    html[data-ui-style="modern"]:not(.modern-dock-composer-open) body[data-active-screen='dm-screen']:has(#dm-conversation-container[data-show-dock]) #left-nav {
+    html[data-ui-style="modern"]:not(.modern-dock-composer-open) body[data-active-screen='dm-screen']:has(:is(#dm-conversation-container, .mcs-msg-app[data-view='thread'])[data-show-dock]) #left-nav {
         margin: 0 8px calc(6.4px + var(--mobile-dock-inset));
     }
-    body[data-active-screen='dm-screen']:has(#dm-conversation-container[data-show-dock]) #left-nav .nav-item-post {
+    body[data-active-screen='dm-screen']:has(:is(#dm-conversation-container, .mcs-msg-app[data-view='thread'])[data-show-dock]) #left-nav .nav-item-post {
         position: static;
     }
     #main-content {
@@ -462,6 +462,13 @@ body.mobile-sidebar-open {
 
         .mobile-sidebar-overlay.is-closing .mobile-sidebar-panel {
             transition: transform 200ms cubic-bezier(0.4, 0, 1, 1);
+        }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .mobile-sidebar-overlay,
+        .mobile-sidebar-panel {
+            animation: none;
         }
     }
 

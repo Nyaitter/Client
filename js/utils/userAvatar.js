@@ -8,7 +8,7 @@ import {
 const DEFAULT_AVATAR_URL = new URL('../../emoji/neko.svg', import.meta.url).href;
 const AVATAR_ATTR = 'data-user-avatar';
 
-function getUserIconUrl(user) {
+export function getUserIconUrl(user) {
     if (user?.icon_available === false) {
         return DEFAULT_AVATAR_URL;
     }

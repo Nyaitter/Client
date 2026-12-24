@@ -133,7 +133,7 @@ function syncImage(image, record) {
     const alwaysExpanded = image.classList.contains('profile-hero-avatar');
     const signature = JSON.stringify([id, ranks, ranksEnabled, alwaysExpanded]);
     if (!record.handle || record.signature !== signature) {
-        const container = image.closest('.dm-message-container, .call-person, .call-message');
+        const container = image.closest('.dm-message-container, .call-person, .call-message, .mcs-person, .mcs-message');
         const candidate = image.closest('a[href], button');
         const focusTarget = candidate && !candidate.closest('[aria-hidden="true"]')
             ? candidate : container?.querySelector('.dm-user-name[href]') || container;

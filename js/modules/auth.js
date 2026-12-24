@@ -1,7 +1,7 @@
 import { t } from './i18n.js';
 import { DOM } from '../dom.js';
-import { getCurrentUser, setCurrentUser } from '../state.js';
-import { cacheUser, clearAccountLocalState, invalidateTimelinePageCache, invalidateDmCaches } from './cache.js';
+import { getCurrentUser, setCurrentUser, setRecommendedUsersCache, getDmUnreadCounts } from '../state.js';
+import { cacheUser, clearAccountLocalState, clearAccountPageCaches, clearAccountViewerCaches, invalidateTimelinePageCache, invalidateDmCaches } from './cache.js';
 import { applyInterfaceTheme } from './theme.js';
 import { router } from '../router.js';
 import { subscribeToChanges, unsubscribeFromChanges } from './realtimeClient.js';
@@ -189,6 +189,16 @@ export async function checkSession({
             if (generation !== sessionCheckGeneration) return getCurrentUser();
             freezeScreen?.hideFreezeScreen();
             setCurrentUser(null);
+            setRecommendedUsersCache(null);
+            getDmUnreadCounts().clear();
+            try {
+                const { clearPresenceCache } = await import('./presence.js');
+                clearPresenceCache();
+            } catch (_) {}
+            try {
+                const { setPushCurrentUser } = await import('./dmCrypto.js');
+                await setPushCurrentUser(null);
+            } catch (_) {}
             unsubscribeFromChanges();
             // No persisted allow decision: a server can turn guest access off at any time.
             const response = await globalThis.NyaitterClientInstance.auth.getProvidersResponse();
@@ -222,15 +232,34 @@ export async function checkSession({
 
         const previousUser = getCurrentUser();
         if (previousUser?.id != null && Number(previousUser.id) !== Number(userData.id)) {
+            // アカウント切替時は前の利用者のソケットを閉じ、切替後に張り直す。
+            unsubscribeFromChanges();
             // アカウント切替時は前の利用者の翻訳キャッシュを消す。
             try {
                 const { clearTranslationCache } = await import('./translateText.js');
                 clearTranslationCache();
             } catch (_) {}
+            // 前の利用者のページキャッシュは消し、下書きは残す。
+            clearAccountPageCaches(previousUser.id);
+            await clearAccountViewerCaches();
+            setRecommendedUsersCache(null);
+            getDmUnreadCounts().clear();
+            try {
+                const { clearPresenceCache } = await import('./presence.js');
+                clearPresenceCache();
+            } catch (_) {}
+            try {
+                const { clearDmKeyMemory } = await import('./dmCrypto.js');
+                clearDmKeyMemory(previousUser.id);
+            } catch (_) {}
         }
 
         setCurrentUser(userData);
         root.dataset.guestAccess = userData.freeze ? 'frozen' : 'ready';
+        try {
+            const { setPushCurrentUser } = await import('./dmCrypto.js');
+            await setPushCurrentUser(userData.id);
+        } catch (_) {}
         cacheUser(userData);
         if (userData.freeze) {
             freezeScreen ??= await import('./freezeScreen.js');

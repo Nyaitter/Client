@@ -8,7 +8,7 @@ import {
     indexCachedUserHandle,
     cacheIndexState,
 } from './cache.js';
-import { getAllUsersCache } from '../state.js';
+import { getAllUsersCache, getCurrentUser } from '../state.js';
 import { updateRankAvatarUser } from './rankAvatarIntegration.js';
 
 // ポストと投稿者の所在索引。ペイロード単位の並びは検証できるため、
@@ -16,10 +16,19 @@ import { updateRankAvatarUser } from './rankAvatarIntegration.js';
 let postIndex = new Map();
 let userPostIndex = new Map();
 let indexedPayloadSequence = [];
+let indexedViewerId = null;
+
+// ページキャッシュと画面キャッシュの鍵は閲覧者 ID から始まる。
+// 索引は現閲覧者の分だけを見る。
+function currentViewerPrefix() {
+    return `${getCurrentUser()?.id ?? 'guest'}:`;
+}
 
 function currentPayloadSequence() {
+    const prefix = currentViewerPrefix();
     const sequence = [];
-    for (const pageCache of timelinePageCaches.values()) {
+    for (const [key, pageCache] of timelinePageCaches.entries()) {
+        if (!key.startsWith(prefix)) continue;
         if (pageCache?.timelines) {
             for (const tabCache of pageCache.timelines.values()) {
                 if (tabCache?.pages) {
@@ -28,23 +37,29 @@ function currentPayloadSequence() {
             }
         }
     }
-    for (const pageCache of profilePostPageCaches.values()) {
+    for (const [key, pageCache] of profilePostPageCaches.entries()) {
+        if (!key.startsWith(prefix)) continue;
         if (pageCache?.pages) {
             for (const payload of pageCache.pages.values()) sequence.push(payload);
         }
     }
-    for (const pageCache of auxiliaryPostPageCaches.values()) {
+    for (const [key, pageCache] of auxiliaryPostPageCaches.entries()) {
+        if (!key.startsWith(prefix)) continue;
         if (pageCache?.pages) {
             for (const payload of pageCache.pages.values()) sequence.push(payload);
         }
     }
-    for (const data of screenDataCaches.values()) sequence.push(data);
+    for (const [key, data] of screenDataCaches.entries()) {
+        if (!key.startsWith(prefix)) continue;
+        sequence.push(data);
+    }
     return sequence;
 }
 
 function buildCacheIndex() {
     postIndex = new Map();
     userPostIndex = new Map();
+    const prefix = currentViewerPrefix();
     const visited = new WeakSet();
 
     const visitPost = (post, depth, payload, type) => {
@@ -108,7 +123,8 @@ function buildCacheIndex() {
         }
     };
 
-    for (const pageCache of timelinePageCaches.values()) {
+    for (const [key, pageCache] of timelinePageCaches.entries()) {
+        if (!key.startsWith(prefix)) continue;
         if (pageCache?.timelines) {
             for (const tabCache of pageCache.timelines.values()) {
                 if (tabCache?.pages) {
@@ -120,7 +136,8 @@ function buildCacheIndex() {
             }
         }
     }
-    for (const pageCache of profilePostPageCaches.values()) {
+    for (const [key, pageCache] of profilePostPageCaches.entries()) {
+        if (!key.startsWith(prefix)) continue;
         if (pageCache?.pages) {
             for (const payload of pageCache.pages.values()) {
                 scanPayload(payload, 'profile');
@@ -128,12 +145,14 @@ function buildCacheIndex() {
             }
         }
     }
-    for (const pageCache of auxiliaryPostPageCaches.values()) {
+    for (const [key, pageCache] of auxiliaryPostPageCaches.entries()) {
+        if (!key.startsWith(prefix)) continue;
         if (pageCache?.pages) {
             for (const payload of pageCache.pages.values()) scanPayload(payload, 'auxiliary');
         }
     }
     for (const [key, data] of screenDataCaches.entries()) {
+        if (!key.startsWith(prefix)) continue;
         if (!data || typeof data !== 'object') continue;
         if (key.includes(':post_detail:') || key.includes(':post_activity:')) {
             visitPost(data, 0, data, 'screen');
@@ -142,21 +161,29 @@ function buildCacheIndex() {
     }
 
     indexedPayloadSequence = currentPayloadSequence();
+    indexedViewerId = getCurrentUser()?.id ?? 'guest';
     cacheIndexState.dirty = false;
 }
 
 function ensureCacheIndex() {
+    const viewerId = getCurrentUser()?.id ?? 'guest';
+    if (indexedViewerId !== viewerId) {
+        buildCacheIndex();
+        return;
+    }
     if (!cacheIndexState.dirty && payloadSequenceMatchesIndex()) return;
     buildCacheIndex();
 }
 
 // 索引を作ったときのペイロードの並びと今の並びが同じか、配列を作らずに比べる。
 function payloadSequenceMatchesIndex() {
+    const prefix = currentViewerPrefix();
     let index = 0;
     const matches = (payload) =>
         index < indexedPayloadSequence.length &&
         indexedPayloadSequence[index++] === payload;
-    for (const pageCache of timelinePageCaches.values()) {
+    for (const [key, pageCache] of timelinePageCaches.entries()) {
+        if (!key.startsWith(prefix)) continue;
         if (pageCache?.timelines) {
             for (const tabCache of pageCache.timelines.values()) {
                 if (tabCache?.pages) {
@@ -167,21 +194,24 @@ function payloadSequenceMatchesIndex() {
             }
         }
     }
-    for (const pageCache of profilePostPageCaches.values()) {
+    for (const [key, pageCache] of profilePostPageCaches.entries()) {
+        if (!key.startsWith(prefix)) continue;
         if (pageCache?.pages) {
             for (const payload of pageCache.pages.values()) {
                 if (!matches(payload)) return false;
             }
         }
     }
-    for (const pageCache of auxiliaryPostPageCaches.values()) {
+    for (const [key, pageCache] of auxiliaryPostPageCaches.entries()) {
+        if (!key.startsWith(prefix)) continue;
         if (pageCache?.pages) {
             for (const payload of pageCache.pages.values()) {
                 if (!matches(payload)) return false;
             }
         }
     }
-    for (const data of screenDataCaches.values()) {
+    for (const [key, data] of screenDataCaches.entries()) {
+        if (!key.startsWith(prefix)) continue;
         if (!matches(data)) return false;
     }
     return index === indexedPayloadSequence.length;
@@ -284,6 +314,7 @@ export function deleteCachedPost(postId) {
     }
 
     for (const [key, data] of screenDataCaches.entries()) {
+        if (!key.startsWith(currentViewerPrefix())) continue;
         if (key.includes(`:post_detail:${targetId}`) || key.includes(`:post_activity:${targetId}`)) {
             screenDataCaches.delete(key);
             changed = true;

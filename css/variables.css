@@ -119,6 +119,19 @@ body.light,
     --spin: var(--l-spin);
     --light-primary-color: var(--l-light-primary-color);
     --danger-color: var(--l-danger-color);
+
+    /* :root の --nui-* は :root の値で解決されて固定になるため、
+       テーマ要素側でも同じ対応付けを定義してテーマに追随させる。 */
+    --nui-accent: var(--primary-color);
+    --nui-accent-hover: var(--primary-hover-color);
+    --nui-border: var(--border-color);
+    --nui-border-strong: color-mix(in srgb, var(--secondary-text-color) 55%, var(--border-color));
+    --nui-bg: var(--main-bg-color);
+    --nui-surface: var(--bg-color);
+    --nui-text: var(--text-color);
+    --nui-muted: var(--secondary-text-color);
+    --nui-danger: var(--like-color);
+    --nui-danger-bg: var(--danger-color);
 }
 
 /* ダークモード変数指定 */
@@ -137,6 +150,17 @@ body.dark,
     --spin: var(--d-spin);
     --light-primary-color: var(--d-light-primary-color);
     --danger-color: var(--d-danger-color);
+
+    --nui-accent: var(--primary-color);
+    --nui-accent-hover: var(--primary-hover-color);
+    --nui-border: var(--border-color);
+    --nui-border-strong: color-mix(in srgb, var(--secondary-text-color) 55%, var(--border-color));
+    --nui-bg: var(--main-bg-color);
+    --nui-surface: var(--bg-color);
+    --nui-text: var(--text-color);
+    --nui-muted: var(--secondary-text-color);
+    --nui-danger: var(--like-color);
+    --nui-danger-bg: var(--danger-color);
 }
 
 body.light .nav-item[href^='#settings'].active svg circle {

@@ -57,8 +57,9 @@ function parseGroupTimelineTab(tab) {
 }
 
 function getGroupTimelineMode(groupId) {
+    const userId = getCurrentUser()?.id ?? 'guest';
     try {
-        const value = localStorage.getItem(`nyaitter_group_timeline_mode_${groupId}`);
+        const value = localStorage.getItem(`nyaitter_group_timeline_mode_${userId}_${groupId}`);
         return ['all', 'recommended', 'announcements'].includes(value) ? value : 'all';
     } catch (_) {
         return 'all';
@@ -67,8 +68,10 @@ function getGroupTimelineMode(groupId) {
 
 function setGroupTimelineMode(groupId, mode) {
     if (!['all', 'recommended', 'announcements'].includes(mode)) return;
+    const userId = getCurrentUser()?.id ?? 'guest';
     try {
-        localStorage.setItem(`nyaitter_group_timeline_mode_${groupId}`, mode);
+        localStorage.setItem(`nyaitter_group_timeline_mode_${userId}_${groupId}`, mode);
+        localStorage.removeItem(`nyaitter_group_timeline_mode_${groupId}`);
     } catch (_) {}
 }
 

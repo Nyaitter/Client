@@ -38,8 +38,10 @@ function isNotificationFilterActive() {
     return notificationFilter.typeIds.size > 0 || notificationFilter.users.length > 0;
 }
 
-function buildNotificationListParams(limit, offset) {
-    const params = { limit, offset };
+function buildNotificationListParams(limit, offset, cursor = null) {
+    // offset は cursor 付きでも一緒に送る。サーバーは cursor があるとき
+    // offset を無視するため、古い SDK が cursor を落としても offset で辿れる。
+    const params = cursor ? { limit, offset, cursor } : { limit, offset };
     const types = NOTIFICATION_FILTER_TYPE_GROUPS
         .filter((group) => notificationFilter.typeIds.has(group.id))
         .flatMap((group) => group.types);
@@ -143,6 +145,8 @@ export async function showNotificationsScreen(showScreenFn = null) {
         let waitingForRetry = false;
         let resumePending = false;
         let firstPageLoaded = false;
+        let notificationCursor = null;
+        let cursorSupported = true;
         const renderedIds = new Set();
         const trigger = document.createElement('div');
         trigger.className = 'load-more-trigger';
@@ -150,8 +154,24 @@ export async function showNotificationsScreen(showScreenFn = null) {
         contentDiv.replaceChildren(trigger);
 
         const fetchPage = async (pageOffset) => {
-            const payload = await globalThis.NyaitterClientInstance.notifications
-                .list(buildNotificationListParams(pageSize, pageOffset), { signal });
+            const params = cursorSupported && notificationCursor
+                ? buildNotificationListParams(pageSize, pageOffset, notificationCursor)
+                : buildNotificationListParams(pageSize, pageOffset);
+            let payload;
+            try {
+                payload = await globalThis.NyaitterClientInstance.notifications
+                    .list(params, { signal });
+            } catch (error) {
+                // カーソルに対応していない構成では 400 が返るため、この画面では offset へ戻す。
+                if (params.cursor && Number(error?.status) === 400) {
+                    cursorSupported = false;
+                    notificationCursor = null;
+                    payload = await globalThis.NyaitterClientInstance.notifications
+                        .list(buildNotificationListParams(pageSize, pageOffset), { signal });
+                } else {
+                    throw error;
+                }
+            }
             if (!Array.isArray(payload?.notifications)) throw new Error(t('notifview.load_failed'));
             return payload;
         };
@@ -208,7 +228,12 @@ export async function showNotificationsScreen(showScreenFn = null) {
                     void markListOpened();
                 }
 
-                hasMore = payload.notifications.length >= pageSize;
+                notificationCursor = typeof payload?.next_cursor === 'string' && payload.next_cursor
+                    ? payload.next_cursor
+                    : null;
+                hasMore = typeof payload?.has_more === 'boolean'
+                    ? payload.has_more
+                    : payload.notifications.length >= pageSize;
                 if (!hasMore) {
                     renderEmptyState(trigger, renderedIds.size > 0);
                     observer?.disconnect();
@@ -518,7 +543,7 @@ function createNotificationAvatar(notification) {
     const icon = getNotificationTypeIcon(notification.type);
     if (from && Number.isInteger(Number(from.id))) {
         wrap.innerHTML = `
-            <img ${userAvatarAttributes(from)} class="notification-avatar nui-avatar" alt="">
+            <img ${userAvatarAttributes(from)} class="notification-avatar" alt="">
             <span class="notification-type-badge" data-type="${type}">${icon}</span>
         `;
     } else {

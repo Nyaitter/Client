@@ -548,10 +548,9 @@ const COMPOSER_DRAFT_KEY_PREFIXES = [
     'nyaitter-composer-drafts:',
 ];
 
-// ログアウト・アカウント削除・セッション失効で、対象アカウントの残置を消す。
-export async function clearAccountLocalState(userId) {
-    const id = Number(userId);
-    if (!Number.isInteger(id) || id < 0) return;
+// 対象アカウントのページキャッシュと画面キャッシュだけを消す。
+// 下書き・DM キーコード・翻訳キャッシュは触らない。
+function deleteAccountPageCaches(id) {
     const prefix = `${id}:`;
     const deletePrefixed = (cacheMap) => {
         for (const key of [...cacheMap.keys()]) {
@@ -581,6 +580,48 @@ export async function clearAccountLocalState(userId) {
             if (kept.length === 0) sessionStorage.removeItem(persistStorageKey(type));
             else sessionStorage.setItem(persistStorageKey(type), JSON.stringify(kept));
         }
+    } catch (_) {}
+}
+
+// アカウント切替で、前の利用者のページキャッシュだけを消す。下書きは残す。
+export function clearAccountPageCaches(userId) {
+    const id = Number(userId);
+    if (!Number.isInteger(id) || id < 0) return;
+    deleteAccountPageCaches(id);
+    cacheIndexState.dirty = true;
+    flagPersistAllTypes();
+    persistPageCaches();
+}
+
+// アカウント切替・ログアウトで、閲覧者依存の画面キャッシュを消す。
+// 対象は画面側のモジュールのため動的 import で読む。未読込なら消すものがない。
+export async function clearAccountViewerCaches() {
+    clearRealtimeTimelineUpdate();
+    try {
+        const { clearDecryptedDmPreviews } = await import('../screens/dmScreen.js');
+        clearDecryptedDmPreviews();
+    } catch (_) {}
+    try {
+        const { clearHubViewCache } = await import('../screens/hubScreen.js');
+        clearHubViewCache();
+    } catch (_) {}
+    try {
+        const { clearCachedHubEmojiSets } = await import('./hubEmoji.js');
+        clearCachedHubEmojiSets();
+    } catch (_) {}
+    try {
+        const { clearHubThemesCache } = await import('./hub.js');
+        clearHubThemesCache();
+    } catch (_) {}
+}
+
+// ログアウト・アカウント削除・セッション失効で、対象アカウントの残置を消す。
+export async function clearAccountLocalState(userId) {
+    const id = Number(userId);
+    if (!Number.isInteger(id) || id < 0) return;
+    deleteAccountPageCaches(id);
+    await clearAccountViewerCaches();
+    try {
         for (const keyPrefix of COMPOSER_DRAFT_KEY_PREFIXES) {
             localStorage.removeItem(`${keyPrefix}${id}`);
         }

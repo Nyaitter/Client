@@ -281,31 +281,44 @@ function setProfileMode(map, key, value) {
     }
 }
 
+function profileModeViewerId() {
+    return getCurrentUser()?.id ?? 'guest';
+}
+
 function getProfileTimelineMode(userId, tab) {
-    return profileTimelineModes.get(`${Number(userId)}:${String(tab)}`) || 'posts_only';
+    return profileTimelineModes.get(`${profileModeViewerId()}:${Number(userId)}:${String(tab)}`) || 'posts_only';
 }
 
 function setProfileTimelineMode(userId, tab, mode) {
     if (!['posts_only', 'replies_only'].includes(mode)) return;
-    setProfileMode(profileTimelineModes, `${Number(userId)}:${String(tab)}`, mode);
+    setProfileMode(profileTimelineModes, `${profileModeViewerId()}:${Number(userId)}:${String(tab)}`, mode);
+}
+
+function getProfilePostOrder(userId) {
+    return profilePostOrders.get(`${profileModeViewerId()}:${Number(userId)}`) || 'latest';
+}
+
+function setProfilePostOrder(userId, order) {
+    if (!['latest', 'oldest', 'recommended'].includes(order)) return;
+    setProfileMode(profilePostOrders, `${profileModeViewerId()}:${Number(userId)}`, order);
 }
 
 function getProfileGroupOrder(userId, groupId) {
-    return profileGroupOrders.get(`${Number(userId)}:${String(groupId)}`) || 'latest';
+    return profileGroupOrders.get(`${profileModeViewerId()}:${Number(userId)}:${String(groupId)}`) || 'latest';
 }
 
 function setProfileGroupOrder(userId, groupId, order) {
     if (!['latest', 'oldest', 'recommended'].includes(order)) return;
-    setProfileMode(profileGroupOrders, `${Number(userId)}:${String(groupId)}`, order);
+    setProfileMode(profileGroupOrders, `${profileModeViewerId()}:${Number(userId)}:${String(groupId)}`, order);
 }
 
 function getProfileMediaMode(userId) {
-    return profileMediaModes.get(Number(userId)) || 'all';
+    return profileMediaModes.get(`${profileModeViewerId()}:${Number(userId)}`) || 'all';
 }
 
 function setProfileMediaMode(userId, mode) {
     if (!['all', 'image', 'video'].includes(mode)) return;
-    setProfileMode(profileMediaModes, Number(userId), mode);
+    setProfileMode(profileMediaModes, `${profileModeViewerId()}:${Number(userId)}`, mode);
 }
 
 function closeProfileTimelineModeMenu() {
@@ -319,7 +332,7 @@ function openProfileTimelineModeMenu(button, user, tab) {
     const isGroupTab = String(tab).startsWith('group:');
     const groupId = isGroupTab ? String(tab).slice('group:'.length) : null;
     const mode = tab === 'posts'
-        ? (profilePostOrders.get(Number(user.id)) || 'latest')
+        ? getProfilePostOrder(user.id)
         : isGroupTab
           ? getProfileGroupOrder(user.id, groupId)
           : getProfileTimelineMode(user.id, tab);
@@ -335,7 +348,7 @@ function openProfileTimelineModeMenu(button, user, tab) {
     document.body.appendChild(menu);
     positionElementRelativeToAnchor(menu, button, { placement: 'bottom-start', gap: 6 });
     menu.querySelectorAll('[data-profile-timeline-mode]').forEach((item) => item.addEventListener('click', () => {
-        if (tab === 'posts') setProfileMode(profilePostOrders, Number(user.id), item.dataset.profileTimelineMode);
+        if (tab === 'posts') setProfilePostOrder(user.id, item.dataset.profileTimelineMode);
         else if (isGroupTab) setProfileGroupOrder(user.id, groupId, item.dataset.profileTimelineMode);
         else setProfileTimelineMode(user.id, tab, item.dataset.profileTimelineMode);
         closeProfileTimelineModeMenu();
@@ -886,7 +899,7 @@ export async function loadProfileTabContent(user, subpage, options = {}) {
             case 'posts':
             case 'replies': {
                 const subType = subpage === 'replies' ? 'replies_only' : 'posts_only';
-                const order = subpage === 'replies' ? 'latest' : (profilePostOrders.get(Number(user.id)) || 'latest');
+                const order = subpage === 'replies' ? 'latest' : getProfilePostOrder(user.id);
                 const pinnedPostId = subType === 'posts_only'
                     ? normalizePostId(user.pinned_post_id)
                     : '';

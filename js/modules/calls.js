@@ -1,14 +1,62 @@
 import { t } from './i18n.js';
 import { getCurrentUser } from '../state.js';
 import { findRouteDefinition } from '../routeTable.js';
-import { openCall as openCallCore, backgroundCall } from './callsCore.js';
+import {
+    openCall as openCallCore,
+    handleCallEvent as handleCallEventCore,
+    leaveCall as leaveCallCore,
+    backgroundCall,
+    foregroundCall,
+    callConnectionClosed as callConnectionClosedCore,
+    callConnectionInterrupted as callConnectionInterruptedCore,
+    callConnectionRestored as callConnectionRestoredCore,
+} from './callsCore.js';
 
-export { handleCallEvent, leaveCall, callConnectionClosed, callConnectionInterrupted, callConnectionRestored } from './callsCore.js';
+// Stage rooms are a separate zero-based module (js/modules/mcs/stage/) mounted
+// for `stage` calls, while DM calls continue through callsCore.
 
 let nextCall = null;
 let mounted = null;
+let stageModulePromise = null;
 
-const callHash = (kind, id) => `#call/${kind}/${encodeURIComponent(id)}`;
+function loadStageModule() {
+    if (!stageModulePromise) stageModulePromise = import('./mcs/stage/room.js');
+    return stageModulePromise;
+}
+
+export function handleCallEvent(event) {
+    if (event?.type === 'call:ring') return handleCallEventCore(event);
+    if (event?.type?.startsWith('call:')) {
+        const isStageRoom = String(event.room || '').startsWith('stage:');
+        // call:error carries no room: forward to the stage room when it is open.
+        if ((isStageRoom || event.type === 'call:error') && stageModulePromise) {
+            void stageModulePromise.then((module) => module.handleStageEvent(event)).catch(() => {});
+            if (isStageRoom) return true;
+        }
+    }
+    return handleCallEventCore(event);
+}
+
+export function leaveCall(record) {
+    return leaveCallCore(record);
+}
+
+export function callConnectionClosed() {
+    callConnectionClosedCore();
+    if (stageModulePromise) void stageModulePromise.then((module) => module.stageConnectionClosed()).catch(() => {});
+}
+
+export function callConnectionInterrupted() {
+    callConnectionInterruptedCore();
+    if (stageModulePromise) void stageModulePromise.then((module) => module.stageConnectionInterrupted()).catch(() => {});
+}
+
+export function callConnectionRestored() {
+    callConnectionRestoredCore();
+    if (stageModulePromise) void stageModulePromise.then((module) => module.stageConnectionRestored()).catch(() => {});
+}
+
+const callHash = (kind, id) => `#call/${kind === 'stage' ? 'stage' : 'dm'}/${encodeURIComponent(String(id))}`;
 
 // 通話中に別の画面を開いていた場合、退出でその画面を奪わない。
 export function currentCallRoute(kind, id) {
@@ -35,7 +83,7 @@ async function showCall(screen, options) {
     }
     screen.opening = { ...options };
     try {
-        await openCallCore(screen, screen.opening);
+        await openCallCore(screen.route.kind, screen.route.id, screen.opening);
     } finally {
         screen.opening = null;
     }
@@ -45,6 +93,10 @@ export async function openCall(kind, id, options = {}) {
     if (kind !== 'stage' && kind !== 'dm') throw new Error(t('calls.invalid_kind'));
     if (id === undefined || id === null || id === '') throw new Error(t('calls.invalid_id'));
     const hash = callHash(kind, String(id));
+    if (kind === 'stage') {
+        if (location.hash !== hash) location.hash = hash;
+        return;
+    }
     if (mounted?.route.hash === hash && mounted.isCurrent()) return showCall(mounted, options);
     nextCall = { hash, options, userId: getCurrentUser()?.id };
     if (location.hash !== hash) location.hash = hash;
@@ -66,5 +118,16 @@ export async function mountCallScreen(route, container, context) {
         mounted = null;
         backgroundCall(kind, id);
     });
+    if (kind === 'stage') {
+        try {
+            const module = await loadStageModule();
+            await module.mountStageRoom(id, container, context);
+        } catch (error) {
+            if (mounted === screen) mounted = null;
+            throw error;
+        }
+        return;
+    }
     await showCall(screen, options);
+    if (mounted === screen && screen.isCurrent()) foregroundCall(kind, id);
 }

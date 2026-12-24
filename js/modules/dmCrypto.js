@@ -120,44 +120,86 @@ function dedupeRequest(requests, key, create) {
     return request;
 }
 
+// userId -> { code, version }。6桁のコードはメモリにだけ置く。
+// 以前の版で localStorage へ置いた分は、次に使うときに一度だけ読んで移す。
+const memoryCodes = new Map();
+
 function storedCode(userId) {
+    const remembered = memoryCodes.get(Number(userId));
+    if (remembered && /^[0-9]{6}$/.test(remembered.code || '')) return remembered;
     try {
         const record = JSON.parse(localStorage.getItem(`${CODE_STORAGE_PREFIX}${userId}`) || 'null');
         if (!/^[0-9]{6}$/.test(record?.code || '')) return null;
-        return { code: record.code, version: Number(record.version || 0) };
+        return { code: record.code, version: Number(record.version || 0), legacy: true };
     } catch (_) {
         return null;
     }
 }
 
-function storeCode(userId, code, version = 0) {
+function purgeLegacyCode(userId) {
     try {
-        if (code) {
-            localStorage.setItem(
-                `${CODE_STORAGE_PREFIX}${userId}`,
-                JSON.stringify({ code, version: Number(version || 0) }),
-            );
-        } else {
-            localStorage.removeItem(`${CODE_STORAGE_PREFIX}${userId}`);
-        }
+        localStorage.removeItem(`${CODE_STORAGE_PREFIX}${userId}`);
     } catch (_) {}
-    // 通知の復号は Service Worker が行うため、同じコードをそちらから読める場所にも置く。
+}
+
+function storeCode(userId, code, version = 0) {
+    if (code) {
+        memoryCodes.set(Number(userId), { code, version: Number(version || 0) });
+    } else {
+        memoryCodes.delete(Number(userId));
+    }
+    // メモリへ移したあとは、以前の版の保存物は残さない。
+    purgeLegacyCode(userId);
+}
+
+// 導出鍵を Service Worker へ渡す。同じ IndexedDB を直接書くのが確実な経路で、
+// postMessage は Service Worker への通知を兼ねる。
+async function handDerivedKeyToSw(userId, version, wrapKey) {
     const store = globalThis.NyaitterDmKeyCodeStore;
-    const sync = code
-        ? store?.saveCode(userId, code, version)
-        : store?.removeCode(userId);
-    sync?.catch(() => {});
+    try {
+        await store?.saveDerivedKey(userId, version, wrapKey);
+    } catch (_) {}
+    try {
+        const registration = await navigator.serviceWorker?.ready;
+        registration?.active?.postMessage({
+            type: 'nyaitter:dm-derived-key',
+            userId: Number(userId),
+            version: Number(version || 0),
+            key: wrapKey,
+        });
+    } catch (_) {}
+}
+
+// プッシュ通知の宛先照合用に、現アカウントを Service Worker と共有する。
+export async function setPushCurrentUser(userId) {
+    try {
+        await globalThis.NyaitterDmKeyCodeStore?.setCurrentUserId(userId);
+    } catch (_) {}
 }
 
 // ログアウトしたアカウントのコードと復号用キャッシュを消す。
 export async function clearDmKeyCode(userId) {
     identityKeys.delete(Number(userId));
     conversationKeys.clear();
+    memoryCodes.delete(Number(userId));
     if (String(userId) === nyeViewerId) clearNyeCaches();
-    try {
-        localStorage.removeItem(`${CODE_STORAGE_PREFIX}${userId}`);
-    } catch (_) {}
-    await globalThis.NyaitterDmKeyCodeStore?.removeCode(userId).catch(() => {});
+    purgeLegacyCode(userId);
+    await globalThis.NyaitterDmKeyCodeStore?.clearCaches(userId).catch(() => {});
+}
+
+// アカウント切替で、前の利用者のメモリ内の秘密だけを消す。
+// Service Worker の導出鍵は残し、戻ったときの通知復号を保つ。
+export function clearDmKeyMemory(userId) {
+    const id = Number(userId);
+    identityKeys.delete(id);
+    memoryCodes.delete(id);
+    purgeLegacyCode(userId);
+    for (const key of [...conversationKeys.keys()]) {
+        try {
+            if (Number(JSON.parse(key)[0]) === id) conversationKeys.delete(key);
+        } catch (_) {}
+    }
+    if (String(userId) === nyeViewerId) clearNyeCaches();
 }
 
 async function deriveCodeKeys(code, saltBytes, kdfParams) {
@@ -232,6 +274,7 @@ async function buildKeyMaterial(keyPair, code, answer) {
         salt: dmE2EBytesToBase64url(saltBytes),
         challenge: await encryptChallengeAnswer(proofKey, answer),
         kdf_params: KDF_PARAMS,
+        wrapKey,
     };
 }
 
@@ -303,15 +346,22 @@ async function proveWithCode(userId, code) {
         const sameDerivation = material.salt === challenge.salt
             && material.kdf_params?.algorithm === challenge.kdf_params?.algorithm
             && material.kdf_params?.iterations === challenge.kdf_params?.iterations;
+        const version = Number(proved?.version ?? material.version ?? 0);
+        const wrapKeyForSw = sameDerivation ? wrapKey : (await deriveCodeKeys(
+            code,
+            dmE2EBase64urlToBytes(material.salt),
+            material.kdf_params,
+        )).wrapKey;
         const privateKey = await unwrapIdentityKey(
             material.wrapped_private_key,
             code,
             material.salt,
             material.kdf_params,
-            sameDerivation ? wrapKey : null,
+            wrapKeyForSw,
         );
-        rememberIdentity(userId, privateKey, material.public_key, proved?.version ?? material.version);
-        storeCode(userId, code, proved?.version ?? material.version);
+        rememberIdentity(userId, privateKey, material.public_key, version);
+        storeCode(userId, code, version);
+        await handDerivedKeyToSw(userId, version, wrapKeyForSw);
         return;
     }
     throw new Error('key proof did not settle');
@@ -350,11 +400,6 @@ async function dmKeyState(userId) {
     if (stored && stored.version !== version) {
         // 別の端末で変更された保存コードは使わず、失敗にも数えない
         storeCode(userId, null);
-    } else if (stored) {
-        // 通知側の保存先へも揃える。
-        globalThis.NyaitterDmKeyCodeStore
-            ?.saveCode(userId, stored.code, version)
-            .catch(() => {});
     }
     if (material.proved) {
         if (identityKeys.has(Number(userId))) return 'ready';
@@ -367,6 +412,13 @@ async function dmKeyState(userId) {
                     material.kdf_params,
                 );
                 rememberIdentity(userId, privateKey, material.public_key, version);
+                storeCode(userId, stored.code, version);
+                const { wrapKey } = await deriveCodeKeys(
+                    stored.code,
+                    dmE2EBase64urlToBytes(material.salt),
+                    material.kdf_params,
+                );
+                await handDerivedKeyToSw(userId, version, wrapKey);
                 return 'ready';
             } catch (_) {
                 storeCode(userId, null);
@@ -395,9 +447,11 @@ export async function setupDmKeyCode(userId, code) {
     const keyPair = await generateIdentityKeyPair();
     const { answer } = await dmApi().issueKeyAnswer();
     const material = await buildKeyMaterial(keyPair, code, answer);
-    const result = await dmApi().setupKey(material);
+    const { wrapKey, ...keyMaterial } = material;
+    const result = await dmApi().setupKey(keyMaterial);
     rememberIdentity(userId, keyPair.privateKey, material.public_key, result?.version);
     storeCode(userId, code, result?.version);
+    await handDerivedKeyToSw(userId, result?.version, wrapKey);
 }
 
 export async function unlockDmKeyCode(userId, code) {
@@ -423,15 +477,18 @@ export async function changeDmKeyCode(userId, newCode) {
     });
     identity.version = Number(result?.version || 0);
     storeCode(userId, newCode, result?.version);
+    await handDerivedKeyToSw(userId, result?.version, material.wrapKey);
 }
 
 export async function resetDmKeyCode(userId, code) {
     const keyPair = await generateIdentityKeyPair();
     const { answer } = await dmApi().issueKeyAnswer();
     const material = await buildKeyMaterial(keyPair, code, answer);
-    const result = await dmApi().resetKey(material);
+    const { wrapKey, ...keyMaterial } = material;
+    const result = await dmApi().resetKey(keyMaterial);
     rememberIdentity(userId, keyPair.privateKey, material.public_key, result?.version);
     storeCode(userId, code, result?.version);
+    await handDerivedKeyToSw(userId, result?.version, wrapKey);
     conversationKeys.clear();
     conversationKeyRequests.clear();
 }

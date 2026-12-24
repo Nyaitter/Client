@@ -36,6 +36,15 @@ function notifyCallConnectionRestored() {
 }
 // posts.js と timelineScreen.js は realtime.js を経由する循環参照になるため、
 // 呼び出し時点の遅延 import で解決する（通話スタックと同じ方式）。
+let mcsMessageBridgePromise = null;
+function dispatchMcsDmEvent(event) {
+    if (!mcsMessageBridgePromise) {
+        mcsMessageBridgePromise = import('./mcs/message/bridge.js').catch(() => null);
+    }
+    void mcsMessageBridgePromise
+        .then((module) => module?.emitDmEvent?.(event))
+        .catch(() => {});
+}
 let postsModulePromise = null;
 function loadPostsModule() {
     if (!postsModulePromise) {
@@ -309,6 +318,13 @@ export function stopRealtimeConnection() {
     const socket = getRealtimeChannel();
     setRealtimeChannel(null);
     setRealtimeAuthKey(null);
+    if (socket) {
+        // 閉じる途中に届いた分を適用しないよう、受け口を先に外す。
+        socket.onmessage = null;
+        socket.onopen = null;
+        socket.onerror = null;
+        socket.onclose = null;
+    }
     if (
         socket &&
         (socket.readyState === WebSocket.OPEN ||
@@ -374,6 +390,8 @@ function enqueueNotificationEvent(run, runOnLoadFailure = false) {
 }
 
 function handleNotificationNewEvent(event, user, notifications) {
+    // 切替前に積まれた通知は、切替先の利用者には出さない。
+    if (Number(user?.id) !== Number(getCurrentUser()?.id)) return;
     const normalized = notifications.normalizeStructuredNotification(event.notification);
     let changed = false;
     let wasKnown = false;
@@ -402,6 +420,11 @@ function handleNotificationNewEvent(event, user, notifications) {
             const targetId = normalized.target?.kind === 'dm' || normalized.target?.kind === 'stage' ? normalized.target.id : null;
             const callKind = normalized.target?.kind === 'stage' ? 'stage' : 'dm';
             const callHash = targetId != null ? `#call/${callKind}/${encodeURIComponent(String(targetId))}` : null;
+            if (callHash) {
+                void import('./mcs/sound/ringtones.js')
+                    .then((module) => module.startIncomingRingtone())
+                    .catch(() => {});
+            }
             if (callHash && window.location.hash !== callHash) {
                 showToast(null, {
                     title: notifications.getNotificationDisplayText(normalized),
@@ -446,6 +469,8 @@ function handleNotificationNewEvent(event, user, notifications) {
 }
 
 function handleNotificationUnreadCountEvent(event, user) {
+    // 切替前に積まれた未読数は、切替先の利用者には入れない。
+    if (Number(user?.id) !== Number(getCurrentUser()?.id)) return;
     const nextUnreadCount = Number(event.unread_count || 0);
     const changed = Number(user.notification_unread_count || 0) !== nextUnreadCount;
     user.notification_unread_count = nextUnreadCount;
@@ -536,11 +561,13 @@ export function handleRealtimeEvent(event) {
     }
 
     if (event.type === 'dm_typing') {
+        dispatchMcsDmEvent(event);
         if (Number(event.user_id) !== Number(user.id)) dispatchDmTyping(event);
         return;
     }
 
     if (event.type === 'dm_message') {
+        dispatchMcsDmEvent(event);
         clearDmTypingSender(event.dm_id, event.message?.userid);
         if (Number(event.message?.userid) === Number(user.id)) return;
         invalidateDmCaches(event.dm_id);
@@ -554,12 +581,14 @@ export function handleRealtimeEvent(event) {
     }
 
     if (event.type === 'dm_message_edited') {
+        dispatchMcsDmEvent(event);
         invalidateDmCaches(event.dm_id);
         void updateRealtimeDmMessage(event.dm_id, event.message);
         return;
     }
 
     if (event.type === 'dm_unread_count') {
+        dispatchMcsDmEvent(event);
         invalidateDmCaches(
             event.dm_id !== undefined && event.dm_id !== null ? event.dm_id : null,
         );
@@ -570,6 +599,7 @@ export function handleRealtimeEvent(event) {
     }
 
     if (event.type === 'dm_read') {
+        dispatchMcsDmEvent(event);
         const eventDmId = String(event.dm_id);
         const activeDmId = getActiveDmId();
         if (activeDmId && String(activeDmId) === eventDmId) {

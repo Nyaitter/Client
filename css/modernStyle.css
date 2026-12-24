@@ -36,6 +36,12 @@ html[data-ui-style="modern"]:where([data-modern-glass-refraction]) {
     --nui-glass: transparent;
 }
 
+@supports (background-color: color-mix(in srgb, white, transparent)) {
+    html[data-ui-style="modern"] {
+        --nui-glass-popup: color-mix(in srgb, var(--nui-surface) 92%, transparent);
+    }
+}
+
 html[data-ui-style="modern"][data-theme="dark"] {
     color-scheme: dark;
 

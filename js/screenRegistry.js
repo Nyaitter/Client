@@ -11,7 +11,7 @@ import {
 // a one-time module fetch when a screen is first opened.
 const lazyScreen = (importer, exportName) => async (...args) => (await importer())[exportName](...args);
 
-const showStagesScreen = lazyScreen(() => import('./screens/stagesScreen.js'), 'showStagesScreen');
+const showStagesScreen = lazyScreen(() => import('./modules/mcs/stage/stageScreen.js'), 'showStagesScreen');
 const showCallScreen = lazyScreen(() => import('./screens/callScreen.js'), 'showCallScreen');
 const showExploreScreen = lazyScreen(() => import('./screens/exploreScreen.js'), 'showExploreScreen');
 const showSearchResults = lazyScreen(() => import('./screens/searchScreen.js'), 'showSearchResults');
