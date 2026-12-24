@@ -139,6 +139,14 @@ export function createMessageApi({ onUsersCached = null } = {}) {
             return sdk().dm.deleteMessage(String(dmId), String(messageId));
         },
 
+        async addReaction(dmId, messageId, emoji) {
+            return requestReaction('POST', dmId, messageId, emoji);
+        },
+
+        async removeReaction(dmId, messageId, emoji) {
+            return requestReaction('DELETE', dmId, messageId, emoji);
+        },
+
         async markRead(dmId) {
             return sdk().dm.markAsRead(String(dmId));
         },
@@ -217,4 +225,34 @@ export function createMessageApi({ onUsersCached = null } = {}) {
 
 function messageKeyOf(message) {
     return message?.id != null && message.id !== '' ? String(message.id) : String(message?._tempId ?? '');
+}
+
+async function requestReaction(method, dmId, messageId, emoji) {
+    const path = `/dm/${encodeURIComponent(String(dmId))}/messages/${encodeURIComponent(String(messageId))}/reactions`;
+    const body = { reaction: emoji };
+    const instance = sdk();
+    if (typeof instance?.request === 'function') {
+        return instance.request(method, path, { body });
+    }
+    const url = globalThis.NyaitterClientConfig?.apiUrl?.(path);
+    if (!url) {
+        const error = new Error('Reaction service is unavailable');
+        error.status = 0;
+        throw error;
+    }
+    const response = await fetch(url, {
+        method,
+        credentials: 'include',
+        cache: 'no-store',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify(body),
+    });
+    const data = await response.json().catch(() => null);
+    if (!response.ok) {
+        const error = new Error(data?.error || `HTTP ${response.status}`);
+        error.status = response.status;
+        error.code = data?.code;
+        throw error;
+    }
+    return data;
 }

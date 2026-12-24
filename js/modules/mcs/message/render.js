@@ -4,7 +4,7 @@
 import { t } from '../../i18n.js';
 import { ICONS } from '../../../icons.js';
 import '../../../iconsExtra.js';
-import { REACTION_EMOJIS } from './localReactions.js';
+import { REACTION_EMOJIS, normalizeReactions, reactionSignature } from './reactions.js';
 import {
     escapeHTML,
     escapeAttr,
@@ -94,15 +94,17 @@ function replyQuoteHTML(reply) {
     </button>`;
 }
 
-function reactionsHTML(reactions) {
-    if (!Array.isArray(reactions)) return '';
-    const safe = reactions
-        .filter((emoji) => typeof emoji === 'string' && emoji.length > 0 && emoji.length <= 8)
-        .slice(0, 20);
-    if (safe.length === 0) return '';
-    return `<div class="mcs-msg-reactions">${safe.map((emoji) => (
-        `<button type="button" class="mcs-msg-reaction is-mine" data-msg-action="reaction-toggle" data-emoji="${escapeAttr(emoji)}" aria-label="${escapeAttr(t('mcsmsg.reaction_remove', { emoji }))}" title="${escapeAttr(t('mcsmsg.reaction_local_only'))}">${escapeHTML(emoji)}</button>`
-    )).join('')}</div>`;
+export function messageReactionsHTML(reactions, meId) {
+    const list = normalizeReactions(reactions);
+    if (list.length === 0) return '';
+    const viewerId = Number(meId);
+    return `<div class="mcs-msg-reactions">${list.map(({ emoji, users }) => {
+        const mine = users.includes(viewerId);
+        const label = mine
+            ? t('mcsmsg.reaction_remove', { emoji })
+            : t('mcsmsg.reaction_add', { emoji });
+        return `<button type="button" class="mcs-msg-reaction${mine ? ' is-mine' : ''}" data-msg-action="reaction-toggle" data-emoji="${escapeAttr(emoji)}" aria-label="${escapeAttr(label)}" aria-pressed="${mine ? 'true' : 'false'}"><span class="mcs-msg-reaction-emoji">${escapeHTML(emoji)}</span><span class="mcs-msg-reaction-count">${users.length}</span></button>`;
+    }).join('')}</div>`;
 }
 
 function linkPreviewHTML(preview) {
@@ -165,7 +167,7 @@ export function rowSignature(vm) {
         vm.deleted ? 'd' : '',
         vm.edited ? 'e' : '',
         vm.status || '',
-        vm.reactions.join(','),
+        reactionSignature(vm.reactions),
         vm.readCount,
         vm.showRead ? 1 : 0,
         vm.reply ? `${vm.reply.targetId}:${vm.reply.name}:${vm.reply.snippet}` : '',
@@ -268,11 +270,13 @@ export function messageRowInner(vm, ctx) {
         ${linkPreviewHTML(vm.linkPreview)}
         ${attachmentsHTML(vm, ctx)}
     </div>`;
+    const reactionStrip = messageReactionsHTML(vm.reactions, ctx?.meId);
     const moreButton = `<button type="button" class="mcs-icon-button mcs-msg-more" data-msg-action="menu" aria-haspopup="menu" aria-label="${escapeAttr(t('dm.message_menu'))}" title="${escapeAttr(t('dm.message_menu'))}">${ICONS.more}</button>`;
     const ownContent = `${moreButton}
         <div class="mcs-msg-body">
             <div class="mcs-msg-bubble-wrap">
                 ${bubble}
+                ${reactionStrip}
                 ${footnote}
             </div>
         </div>`;
@@ -281,6 +285,7 @@ export function messageRowInner(vm, ctx) {
             ${authorLine}
             <div class="mcs-msg-bubble-wrap">
                 ${bubble}
+                ${reactionStrip}
                 ${footnote}
             </div>
         </div>
@@ -329,8 +334,7 @@ export function attachmentPreviewItem(file, url, index) {
 
 export function reactionPickerInner(activeEmojis) {
     const active = new Set(Array.isArray(activeEmojis) ? activeEmojis.filter((item) => typeof item === 'string') : []);
-    return `${REACTION_EMOJIS.map((emoji) => (
+    return REACTION_EMOJIS.map((emoji) => (
         `<button type="button" class="mcs-msg-emoji-btn${active.has(emoji) ? ' is-mine' : ''}" data-msg-action="reaction-toggle" data-emoji="${escapeAttr(emoji)}" aria-label="${escapeAttr(emoji)}" aria-pressed="${active.has(emoji) ? 'true' : 'false'}">${escapeHTML(emoji)}</button>`
-    )).join('')}
-    <span class="mcs-msg-emoji-hint">${escapeHTML(t('mcsmsg.reaction_local_only'))}</span>`;
+    )).join('');
 }

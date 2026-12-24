@@ -1184,7 +1184,7 @@ body.dark .mcs-msg-row.is-own .mcs-msg-text a {
     font-size: var(--mcs-fs-xs);
 }
 
-/* reactions (local only) */
+/* reactions */
 .mcs-msg-reactions {
     display: flex;
     flex-wrap: wrap;
@@ -1192,13 +1192,19 @@ body.dark .mcs-msg-row.is-own .mcs-msg-text a {
     margin-top: 6px;
 }
 
+.mcs-msg-row.is-own .mcs-msg-reactions {
+    justify-content: flex-end;
+}
+
 .mcs-msg-reaction {
     position: relative;
-    display: inline-grid;
-    place-items: center;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
     min-width: 34px;
     height: 30px;
-    padding: 0 8px;
+    padding: 0 9px;
     border: 1px solid transparent;
     border-radius: var(--mcs-radius-pill);
     background: var(--mcs-msg-soft-bg);
@@ -1206,6 +1212,20 @@ body.dark .mcs-msg-row.is-own .mcs-msg-text a {
     font-size: 0.9rem;
     line-height: 1;
     cursor: pointer;
+}
+
+.mcs-msg-reaction-emoji {
+    line-height: 1;
+}
+
+.mcs-msg-reaction-count {
+    font-size: var(--mcs-fs-xs);
+    font-variant-numeric: tabular-nums;
+    color: var(--mcs-text-muted);
+}
+
+.mcs-msg-reaction.is-mine .mcs-msg-reaction-count {
+    color: var(--mcs-accent);
 }
 
 .mcs-msg-reaction::after {
@@ -1700,7 +1720,8 @@ body.dark .mcs-msg-row.is-own .mcs-msg-text a {
 .mcs-msg-menu {
     position: fixed;
     z-index: 1200;
-    width: 196px;
+    width: max-content;
+    min-width: 196px;
     max-width: calc(100vw - 16px);
     padding: 4px;
     border: 1px solid var(--mcs-border);
@@ -1717,6 +1738,7 @@ body.dark .mcs-msg-row.is-own .mcs-msg-text a {
     display: grid;
     grid-template-columns: repeat(6, 1fr);
     gap: 2px;
+    min-width: 188px;
     padding: 2px 2px 6px;
     border-bottom: 1px solid var(--mcs-border);
     margin-bottom: 4px;
@@ -1747,14 +1769,6 @@ body.dark .mcs-msg-row.is-own .mcs-msg-text a {
 .mcs-msg-emoji-btn.is-mine {
     border-color: var(--mcs-accent);
     background: color-mix(in srgb, var(--mcs-accent) 12%, var(--mcs-surface));
-}
-
-.mcs-msg-emoji-hint {
-    grid-column: 1 / -1;
-    padding: 2px 6px 0;
-    font-size: 0.68rem;
-    color: var(--mcs-text-muted);
-    line-height: 1.4;
 }
 
 .mcs-msg-menu-item {

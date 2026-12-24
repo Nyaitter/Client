@@ -11,7 +11,6 @@ import {
     DEFAULT_PRIVACY,
 } from './privacy.js';
 import { createDraftStore } from './drafts.js';
-import { createReactionStore } from './localReactions.js';
 import { escapeHTML } from './util.js';
 
 export const PRIVACY_ITEMS = Object.freeze([
@@ -72,7 +71,6 @@ export function mountPrivacyPanel(host, {
         try {
             eraseLocalMessageData(storage);
             createDraftStore(storage ?? undefined).clear();
-            createReactionStore(storage ?? undefined).clear();
         } catch (_) {}
         prefs = loadPrivacy(storage);
         render();

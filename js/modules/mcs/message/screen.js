@@ -223,6 +223,10 @@ function handleRealtimeEvent(event, activeDmId) {
             thread?.applyRealtime(event);
             return;
         }
+        if (event.type === 'dm_message_reaction') {
+            thread?.applyRealtime(event);
+            return;
+        }
         if (event.type === 'dm_unread_count') {
             if (dmKey) {
                 const isActive = activeDmId != null && String(activeDmId) === dmKey;

@@ -1,5 +1,5 @@
 // Conversation pane: virtualized keyed message timeline, composer, search,
-// local reactions, inline edit, privacy sheet and read-receipt gating.
+// server reactions, inline edit, privacy sheet and read-receipt gating.
 
 import { t } from '../../i18n.js';
 import { ICONS } from '../../../icons.js';
@@ -23,12 +23,13 @@ import {
     setMessagePlaintext,
     createConversationState,
     applyRealtimeToState,
+    applyReactionUpdate,
     MESSAGE_PAGE_SIZE,
     MAX_MESSAGE_LENGTH,
 } from './model.js';
 import { patchKeyed } from './keyed.js';
 import { createDraftStore } from './drafts.js';
-import { createReactionStore } from './localReactions.js';
+import { normalizeReactions, toggleReactionLocally, hasReaction } from './reactions.js';
 import {
     loadPrivacy,
     shouldAutoLoadImages,
@@ -47,6 +48,8 @@ import {
     rowSignature,
     messageRowClass,
     attachmentPreviewItem,
+    messageReactionsHTML,
+    reactionPickerInner,
 } from './render.js';
 import {
     loadMarkdownEditor,
@@ -90,7 +93,6 @@ export function mountThread(host, {
     const meId = Number(currentUser?.id);
     const store = storage ?? safeStorage();
     const draftStore = createDraftStore(store);
-    const reactionStore = createReactionStore(store);
     let prefs = loadPrivacy(store);
     let dmMeta = dm ? { ...dm } : { id: threadDmId };
 
@@ -231,6 +233,7 @@ export function mountThread(host, {
 
     const ctx = {
         maxLength: MAX_MESSAGE_LENGTH,
+        meId,
         markdown: (text, vm) => {
             if (typeof renderMarkdown === 'function') {
                 try {
@@ -412,7 +415,7 @@ export function mountThread(host, {
         const decryptFailedRow = resolved && decryptFailed.has(key);
         const text = deleted ? '' : (resolved ? null : plain);
         const attachments = deleted ? [] : attachmentVMs(message, key);
-        const reactions = reactionStore.get(threadDmId, key);
+        const reactions = normalizeReactions(message.reactions);
         const ts = message._optimistic ? message.created_at : message.created_at;
         const vm = {
             key,
@@ -939,21 +942,65 @@ export function mountThread(host, {
     }
 
     // ---- reactions --------------------------------------------------------
-    function toggleReaction(key, emoji) {
-        const next = reactionStore.toggle(threadDmId, key, emoji);
-        closeMenu();
+    const reactionPending = new Set();
+
+    function updateReactionStrip(key, reactions) {
         const row = [...listEl.children].find((child) => child.dataset.key === key);
-        if (row) {
-            const message = state.items.find((item) => messageKey(item) === key);
-            if (message) {
-                const byKey = new Map(state.items.map((item) => [messageKey(item), item]));
-                const flag = flags[state.items.indexOf(message)];
-                const vm = buildMessageVM(message, flag, byKey);
-                vm.reactions = next;
-                vm.sig = rowSignature(vm);
-                updateMessageRow(row, vm, ctx);
-                patchRowLinks(row);
-            }
+        if (!row) return;
+        const html = messageReactionsHTML(reactions, meId);
+        const existing = row.querySelector('.mcs-msg-reactions');
+        if (existing) {
+            if (html) existing.outerHTML = html;
+            else existing.remove();
+        } else if (html) {
+            const wrap = row.querySelector('.mcs-msg-bubble-wrap');
+            if (!wrap) return;
+            const foot = wrap.querySelector('.mcs-msg-foot');
+            if (foot) foot.insertAdjacentHTML('beforebegin', html);
+            else wrap.insertAdjacentHTML('beforeend', html);
+        }
+        const message = state.items.find((item) => messageKey(item) === key);
+        if (message) {
+            const byKey = new Map(state.items.map((item) => [messageKey(item), item]));
+            const vm = buildMessageVM(message, flags[state.items.indexOf(message)], byKey);
+            row.dataset.sig = vm.sig;
+        }
+    }
+
+    async function toggleReaction(key, emoji) {
+        if (!key || !emoji) return;
+        const targetKey = String(key);
+        const message = state.items.find((item) => messageKey(item) === targetKey);
+        if (!message || message.type === 'system' || message._optimistic || message.deleted || message.deleted_at) {
+            closeMenu();
+            return;
+        }
+        closeMenu();
+        const pendingKey = `${targetKey}\u0001${emoji}`;
+        if (reactionPending.has(pendingKey)) return;
+        const before = normalizeReactions(message.reactions);
+        const removing = hasReaction(before, emoji, meId);
+        const optimistic = toggleReactionLocally(before, emoji, meId);
+        reactionPending.add(pendingKey);
+        state = applyReactionUpdate(state, targetKey, optimistic).state;
+        updateReactionStrip(targetKey, optimistic);
+        try {
+            const response = removing
+                ? await api.removeReaction(threadDmId, targetKey, emoji)
+                : await api.addReaction(threadDmId, targetKey, emoji);
+            if (destroyed) return;
+            const confirmed = normalizeReactions(response?.reactions ?? optimistic);
+            state = applyReactionUpdate(state, targetKey, confirmed).state;
+            updateReactionStrip(targetKey, confirmed);
+        } catch (error) {
+            if (destroyed) return;
+            state = applyReactionUpdate(state, targetKey, before).state;
+            updateReactionStrip(targetKey, before);
+            handlers.onToast?.(Number(error?.status) === 404
+                ? t('mcsmsg.reaction_unavailable')
+                : t('mcsmsg.reaction_failed'));
+        } finally {
+            reactionPending.delete(pendingKey);
         }
     }
 
@@ -971,6 +1018,12 @@ export function mountThread(host, {
         const deleted = Boolean(message.deleted || message.deleted_at);
         const isUser = !message.type || message.type === 'user';
         const items = [];
+        if (!deleted && isUser && !message._optimistic) {
+            const active = normalizeReactions(message.reactions)
+                .filter((entry) => entry.users.includes(meId))
+                .map((entry) => entry.emoji);
+            items.push(`<div class="mcs-msg-menu-emoji" role="group" aria-label="${escapeAttr(t('mcsmsg.reaction_picker'))}">${reactionPickerInner(active)}</div>`);
+        }
         if (!deleted && isUser) {
             items.push(`<button type="button" class="mcs-msg-menu-item" role="menuitem" data-msg-action="reply">${ICONS.reply}<span>${escapeHTML(t('dm.reply_button'))}</span></button>`);
         }
@@ -1316,7 +1369,6 @@ export function mountThread(host, {
         try {
             await api.deleteMessage(threadDmId, key);
             state = removeMessage(state, key).state;
-            reactionStore.removeMessage(threadDmId, key);
             closeMenu();
             scheduleRender();
         } catch (error) {
@@ -1450,6 +1502,16 @@ export function mountThread(host, {
                     if (Number(message.userid) !== meId) scheduleMarkRead();
                 } else {
                     scheduleRender();
+                }
+                return;
+            }
+            if (event.type === 'dm_message_reaction') {
+                const messageId = event.message_id != null ? String(event.message_id) : '';
+                if (!messageId) return;
+                const result = applyReactionUpdate(state, messageId, event.reactions);
+                if (result.action === 'updated') {
+                    state = result.state;
+                    updateReactionStrip(messageId, result.reactions);
                 }
                 return;
             }

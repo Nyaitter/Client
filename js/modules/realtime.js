@@ -587,6 +587,11 @@ export function handleRealtimeEvent(event) {
         return;
     }
 
+    if (event.type === 'dm_message_reaction') {
+        dispatchMcsDmEvent(event);
+        return;
+    }
+
     if (event.type === 'dm_unread_count') {
         dispatchMcsDmEvent(event);
         invalidateDmCaches(

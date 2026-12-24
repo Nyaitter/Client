@@ -2,6 +2,8 @@
 // No DOM, no storage, no network: every function here is deterministic so it
 // can be unit tested under Node.
 
+import { normalizeReactions } from './reactions.js';
+
 export const GROUP_INTERVAL_MS = 5 * 60 * 1000;
 export const THREAD_PAGE_SIZE = 50;
 export const MESSAGE_PAGE_SIZE = 30;
@@ -329,6 +331,11 @@ export function applyRealtimeToState(state, event, { meId = null } = {}) {
         if (!result.changed) return { state: base, action: 'duplicate', key };
         return { state: result.state, action: 'updated', key, message };
     }
+    if (event.type === 'dm_message_reaction') {
+        const messageId = event.message_id != null ? String(event.message_id) : '';
+        if (!messageId) return { state: base, action: 'ignored' };
+        return applyReactionUpdate(base, messageId, event.reactions);
+    }
     if (event.type === 'dm_read') {
         if (event.reader_id == null || !Number.isFinite(Number(event.reader_id))) {
             return { state: base, action: 'ignored' };
@@ -352,6 +359,22 @@ export function applyRealtimeToState(state, event, { meId = null } = {}) {
 
 export function applyEdit(state, message) {
     return upsertMessage(state, message);
+}
+
+// リアクションだけを差し替え、本文や平文キャッシュには触れない。
+export function applyReactionUpdate(state, messageId, reactions) {
+    const base = state || createConversationState();
+    const key = String(messageId);
+    const index = base.items.findIndex((item) => messageKey(item) === key);
+    if (!key || index < 0) return { state: base, action: 'ignored', key };
+    const normalized = normalizeReactions(reactions);
+    const previous = base.items[index];
+    if (valuesEqual(normalizeReactions(previous.reactions), normalized)) {
+        return { state: base, action: 'duplicate', key, reactions: normalized };
+    }
+    const items = base.items.slice();
+    items[index] = { ...previous, reactions: normalized };
+    return { state: { ...base, items }, action: 'updated', key, reactions: normalized };
 }
 
 export function removeMessage(state, messageId) {
