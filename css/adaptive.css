@@ -189,14 +189,14 @@
     }
     /* DM の会話では本文だけがスクロールする。見えている会話のシェルが
        ある間だけ通常の固定ナビ補正をやめ、入力欄の下を確保する。 */
-    body[data-active-screen='dm-screen']:has(:is(#dm-conversation-container, .mcs-msg-app[data-view='thread'])) .app-container,
-    body[data-active-screen='dm-screen']:has(:is(#dm-conversation-container, .mcs-msg-app[data-view='thread'])) #content-area {
+    body[data-active-screen='dm-screen'][data-mcs-view='thread'] .app-container,
+    body[data-active-screen='dm-screen'][data-mcs-view='thread'] #content-area {
         padding-bottom: 0;
     }
     :is(#dm-conversation-container, .mcs-msg-app[data-view='thread']) {
         padding-bottom: max(var(--mobile-dock-inset), var(--dm-keyboard-inset, 0px));
     }
-    html:not(.modern-dock-composer-open) body[data-active-screen='dm-screen']:has(:is(#dm-conversation-container, .mcs-msg-app[data-view='thread']):not([data-show-dock])) #left-nav {
+    html:not(.modern-dock-composer-open) body[data-active-screen='dm-screen'][data-mcs-view='thread']:not([data-mcs-dock='show']) #left-nav {
         display: none;
     }
 
@@ -204,15 +204,15 @@
     :is(#dm-conversation-container, .mcs-msg-app[data-view='thread'])[data-show-dock] {
         padding-bottom: var(--dm-keyboard-inset, 0px);
     }
-    html:not(.modern-dock-composer-open) body[data-active-screen='dm-screen']:has(:is(#dm-conversation-container, .mcs-msg-app[data-view='thread'])[data-show-dock]) #left-nav {
+    html:not(.modern-dock-composer-open) body[data-active-screen='dm-screen'][data-mcs-view='thread'][data-mcs-dock='show'] #left-nav {
         position: relative;
         order: 1;
         inset: auto;
     }
-    html[data-ui-style="modern"]:not(.modern-dock-composer-open) body[data-active-screen='dm-screen']:has(:is(#dm-conversation-container, .mcs-msg-app[data-view='thread'])[data-show-dock]) #left-nav {
+    html[data-ui-style="modern"]:not(.modern-dock-composer-open) body[data-active-screen='dm-screen'][data-mcs-view='thread'][data-mcs-dock='show'] #left-nav {
         margin: 0 8px calc(6.4px + var(--mobile-dock-inset));
     }
-    body[data-active-screen='dm-screen']:has(:is(#dm-conversation-container, .mcs-msg-app[data-view='thread'])[data-show-dock]) #left-nav .nav-item-post {
+    body[data-active-screen='dm-screen'][data-mcs-view='thread'][data-mcs-dock='show'] #left-nav .nav-item-post {
         position: static;
     }
     #main-content {
@@ -809,13 +809,11 @@ html {
 }
 
 /* DM 画面も画面高固定。 */
-body[data-active-screen='dm-screen'],
-body:has(> #app-root > .app-container > #main-content > #content-area > #dm-screen:not(.hidden, .screen-leaving, .screen-leaving-v, .screen-leaving-zoom)) {
+body[data-active-screen='dm-screen'] {
     height: 100dvh;
 }
 
-body[data-active-screen='dm-screen'] .app-container,
-body:has(> #app-root > .app-container > #main-content > #content-area > #dm-screen:not(.hidden, .screen-leaving, .screen-leaving-v, .screen-leaving-zoom)) .app-container {
+body[data-active-screen='dm-screen'] .app-container {
     height: 100dvh;
     min-height: 100dvh;
     max-height: 100dvh;

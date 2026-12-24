@@ -295,11 +295,19 @@ export function renderListHeader() {
 export function renderConversationShell(content) {
     if (!content) return;
     content.innerHTML = '<div id="dm-conversation-container"></div>';
-    content.firstElementChild.toggleAttribute('data-show-dock', showMobileDmDock());
+    const showDock = showMobileDmDock();
+    content.firstElementChild.toggleAttribute('data-show-dock', showDock);
+    document.body.dataset.mcsView = 'thread';
+    document.body.dataset.mcsShell = 'thread';
+    if (showDock) document.body.dataset.mcsDock = 'show';
+    else delete document.body.dataset.mcsDock;
 }
 
 export function renderListShell(content) {
     if (content) content.innerHTML = '';
+    document.body.dataset.mcsView = 'list';
+    delete document.body.dataset.mcsShell;
+    delete document.body.dataset.mcsDock;
 }
 
 // ---- new message dialog ----------------------------------------------------

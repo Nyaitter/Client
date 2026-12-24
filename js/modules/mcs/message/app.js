@@ -51,8 +51,14 @@ export function mountMessageApp(host, {
     const threadPane = appEl.querySelector('.mcs-msg-threadpane');
 
     // 会話のときだけ「端末のメッセージ下部ドック」設定に従ってドックを残す。
+    // 画面の状態は body の軽量な属性にも写し、CSS が :has() で DOM 全体を
+    // 探し直さなくても済むようにする。
     const syncDockAttribute = () => {
-        appEl.toggleAttribute('data-show-dock', currentView === 'thread' && showMobileDmDock());
+        const showDock = currentView === 'thread' && showMobileDmDock();
+        appEl.toggleAttribute('data-show-dock', showDock);
+        document.body.dataset.mcsView = currentView;
+        if (showDock) document.body.dataset.mcsDock = 'show';
+        else delete document.body.dataset.mcsDock;
     };
     syncDockAttribute();
 
@@ -196,6 +202,8 @@ export function mountMessageApp(host, {
             host.removeEventListener('keydown', onAppKeydown);
             thread?.destroy();
             list?.destroy();
+            delete document.body.dataset.mcsView;
+            delete document.body.dataset.mcsDock;
             host.innerHTML = '';
         },
     };

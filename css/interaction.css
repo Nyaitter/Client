@@ -2,22 +2,19 @@
    Nyaitter - dm.css
    ========================================================================== */
 
-body[data-active-screen='dm-screen'],
-body:has(> #app-root > .app-container > #main-content > #content-area > #dm-screen:not(.hidden, .screen-leaving, .screen-leaving-v, .screen-leaving-zoom)) {
+body[data-active-screen='dm-screen'] {
     height: 100dvh;
     overflow: hidden;
 }
 
-body[data-active-screen='dm-screen'] .app-container,
-body:has(> #app-root > .app-container > #main-content > #content-area > #dm-screen:not(.hidden, .screen-leaving, .screen-leaving-v, .screen-leaving-zoom)) .app-container {
+body[data-active-screen='dm-screen'] .app-container {
     height: 100dvh;
     min-height: 100dvh;
     max-height: 100dvh;
     overflow: hidden;
 }
 
-body[data-active-screen='dm-screen'] #main-content,
-body:has(> #app-root > .app-container > #main-content > #content-area > #dm-screen:not(.hidden, .screen-leaving, .screen-leaving-v, .screen-leaving-zoom)) #main-content {
+body[data-active-screen='dm-screen'] #main-content {
     display: flex;
     flex-direction: column;
     height: 100%;
@@ -25,13 +22,11 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
     overflow: hidden;
 }
 
-body[data-active-screen='dm-screen'] #page-header,
-body:has(> #app-root > .app-container > #main-content > #content-area > #dm-screen:not(.hidden, .screen-leaving, .screen-leaving-v, .screen-leaving-zoom)) #page-header {
+body[data-active-screen='dm-screen'] #page-header {
     flex-shrink: 0;
 }
 
-body[data-active-screen='dm-screen'] #content-area,
-body:has(> #app-root > .app-container > #main-content > #content-area > #dm-screen:not(.hidden, .screen-leaving, .screen-leaving-v, .screen-leaving-zoom)) #content-area {
+body[data-active-screen='dm-screen'] #content-area {
     display: flex;
     flex-direction: column;
     flex: 1 1 0;

@@ -125,6 +125,16 @@ export function mountThread(host, {
     let newPillVisible = false;
     let stickBottom = true;
     let lastScrollTop = 0;
+    // 最下部にいるとみなす許容差。これより上へ動かしたら追従をやめる。
+    const STICK_BOTTOM_PX = 2;
+    // 新規メッセージへ追従してよい下端からの距離。
+    const FOLLOW_NEW_MESSAGE_PX = 64;
+    const bottomGap = () => {
+        const gap = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
+        return Number.isFinite(gap) ? Math.max(0, gap) : 0;
+    };
+    // 最下部に留まっている間だけ、新着メッセージへ追従する。
+    const isFollowingBottom = () => stickBottom && bottomGap() <= FOLLOW_NEW_MESSAGE_PX;
     let readMarkerVisible = false;
     let lastReadKey = null;
     let readTimer = null;
@@ -138,6 +148,9 @@ export function mountThread(host, {
     let lightboxUrl = '';
     let rafPending = false;
     let rafOptions = { scrollBottom: false };
+    // いま描画している仮想ウィンドウの範囲。スクロールで範囲が変わらない
+    // フレームは描き直しを省く。
+    let lastWindowSignature = '';
     let pendingFiles = [];
     let dragDepth = 0;
     let lastTypingEventAt = 0;
@@ -536,17 +549,18 @@ export function mountThread(host, {
             listEl.innerHTML = '';
             topSpacer.style.height = '0px';
             bottomSpacer.style.height = '0px';
+            lastWindowSignature = '';
             updateTopStatus();
             return;
         }
         const viewportHeight = scroller.clientHeight || 600;
         if (scrollBottom) stickBottom = true;
-        const pinnedBottom = scrollBottom || stickBottom || !state.loaded
-            || (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight) <= 8;
+        const pinnedBottom = scrollBottom || stickBottom || !state.loaded;
         let anchorIndex = -1;
         let anchorOffset = 0;
         let pass = 0;
         const rowCtx = buildCtx();
+        let lastWin = null;
         while (pass < 3) {
             const win = computeVirtualWindow({
                 count: items.length,
@@ -555,8 +569,11 @@ export function mountThread(host, {
                 scrollTop: scroller.scrollTop,
                 overscan: 8,
             });
-            topSpacer.style.height = `${win.topPad}px`;
-            bottomSpacer.style.height = `${win.bottomPad}px`;
+            lastWin = win;
+            const topHeight = `${win.topPad}px`;
+            const bottomHeight = `${win.bottomPad}px`;
+            if (topSpacer.style.height !== topHeight) topSpacer.style.height = topHeight;
+            if (bottomSpacer.style.height !== bottomHeight) bottomSpacer.style.height = bottomHeight;
             const vms = [];
             for (let index = win.start; index < win.end; index += 1) {
                 vms.push(buildMessageVM(items[index], flags[index], byKey));
@@ -599,6 +616,9 @@ export function mountThread(host, {
         if (pinnedBottom) scrollToBottomNow();
         const scrollMax = scroller.scrollHeight - scroller.clientHeight;
         newPill.hidden = !(newPillVisible && scrollMax - scroller.scrollTop > 140);
+        lastWindowSignature = lastWin
+            ? `${lastWin.start}:${lastWin.end}:${lastWin.topPad}:${lastWin.bottomPad}:${stickBottom ? 1 : 0}:${items.length}`
+            : '';
         updateTopStatus();
         hydrateRendered();
         if (editingKey) {
@@ -623,8 +643,6 @@ export function mountThread(host, {
         if (typeof requestAnimationFrame === 'function') requestAnimationFrame(run);
         else setTimeout(run, 16);
     }
-
-    const isNearBottom = () => (scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight) < 100;
 
     function scrollToBottomNow() {
         scroller.scrollTop = scroller.scrollHeight;
@@ -947,7 +965,7 @@ export function mountThread(host, {
     function updateReactionStrip(key, reactions) {
         const row = [...listEl.children].find((child) => child.dataset.key === key);
         if (!row) return;
-        const nearBottom = stickBottom || isNearBottom();
+        const nearBottom = isFollowingBottom();
         const html = messageReactionsHTML(reactions, meId);
         const existing = row.querySelector('.mcs-msg-reactions');
         if (existing) {
@@ -956,8 +974,9 @@ export function mountThread(host, {
         } else if (html) {
             const wrap = row.querySelector('.mcs-msg-bubble-wrap');
             if (!wrap) return;
-            const foot = wrap.querySelector('.mcs-msg-foot');
+            const foot = row.querySelector('.mcs-msg-foot');
             if (foot) foot.insertAdjacentHTML('beforebegin', html);
+            else if (row.classList.contains('is-own')) wrap.closest('.mcs-msg-own-line')?.insertAdjacentHTML('afterend', html);
             else wrap.insertAdjacentHTML('beforeend', html);
         }
         const message = state.items.find((item) => messageKey(item) === key);
@@ -1286,7 +1305,7 @@ export function mountThread(host, {
                     objectUrls.delete(entry.url);
                 }
             }
-            if (!destroyed) scheduleRender({ scrollBottom: isNearBottom() });
+            if (!destroyed) scheduleRender({ scrollBottom: isFollowingBottom() });
             return true;
         } catch (error) {
             state = failOptimistic(state, tempId).state;
@@ -1496,8 +1515,11 @@ export function mountThread(host, {
                 if (event.type === 'dm_message_edited') decryptFailed.delete(key);
                 state = result.state;
                 if (event.type === 'dm_message' && result.action === 'added') {
-                    const near = isNearBottom();
-                    if (near) {
+                    // 下端付近にいるだけでは追従しない。最下部に張り付いたままの
+                    // ときだけ自動で最下部へ送り、上へ動かして読んでいる最中は
+                    // 新しいメッセージの印だけ出す。
+                    const follow = isFollowingBottom();
+                    if (follow) {
                         scheduleRender({ scrollBottom: true });
                     } else {
                         newPillVisible = true;
@@ -1708,8 +1730,23 @@ export function mountThread(host, {
     }
 
     // ---- scroll -----------------------------------------------------------
+    // 方向の判定は「本当に上へ動いたか」「下端に着いたか」だけで行う。
+    // 下端から少しでも上へ動かしたら追従をやめ、計測や再描画による
+    // 小さな下方向のずれでは再開しない。
+    const syncStickFromScroll = () => {
+        const top = scroller.scrollTop;
+        const gap = bottomGap();
+        if (top < lastScrollTop - 0.5) {
+            if (gap > STICK_BOTTOM_PX) stickBottom = false;
+        } else if (top > lastScrollTop + 0.5 && gap <= STICK_BOTTOM_PX) {
+            stickBottom = true;
+        }
+        lastScrollTop = top;
+    };
     let scrollRaf = false;
     function onScroll() {
+        // 新着と同じフレームでも誤爆しないよう、方向はフレーム待ちせずに反映する。
+        syncStickFromScroll();
         if (scrollRaf) return;
         scrollRaf = true;
         const run = () => {
@@ -1718,10 +1755,7 @@ export function mountThread(host, {
             if (!menuEl.hidden && menuScrollTop != null && Math.abs(scroller.scrollTop - menuScrollTop) > 2) {
                 closeMenu();
             }
-            const top = scroller.scrollTop;
-            if (top < lastScrollTop - 1) stickBottom = false;
-            else if (isNearBottom()) stickBottom = true;
-            lastScrollTop = top;
+            syncStickFromScroll();
             if (scroller.scrollTop <= 140 && state.hasMore && !loadingOlder && !loadingInitial && Date.now() > olderCooldownUntil) {
                 void loadOlder();
             }
@@ -1729,6 +1763,16 @@ export function mountThread(host, {
                 newPillVisible = false;
                 newPill.hidden = true;
             }
+            // 描画範囲が変わっていないスクロールフレームは描き直さない。
+            const nextWin = computeVirtualWindow({
+                count: state.items.length,
+                heightOf,
+                viewportHeight: scroller.clientHeight || 600,
+                scrollTop: scroller.scrollTop,
+                overscan: 8,
+            });
+            const nextSignature = `${nextWin.start}:${nextWin.end}:${nextWin.topPad}:${nextWin.bottomPad}:${stickBottom ? 1 : 0}:${state.items.length}`;
+            if (nextSignature === lastWindowSignature) return;
             renderWindow();
         };
         if (typeof requestAnimationFrame === 'function') requestAnimationFrame(run);

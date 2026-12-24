@@ -188,40 +188,45 @@ function prefersReducedMotion() {
 
 // ドック分の余白は、ドックに隠れる内容があるときだけ取る。内容が
 // 短い画面では余白を取らず、画面の下に空きを作らない。余白を付けた
-// まま測ると、余白分だけ常にスクロールできてしまうため、測るときは
-// 一度外す。
+// まま測ると余白の分だけ常にスクロールできてしまうため、付いている
+// 余白を足し戻して「余白が無いとき」の下端で判定する。クラスを外して
+// 測り直すと画面全体のスタイル再計算とレイアウトが何度も走るため、
+// クラスは結果が変わるときだけ切り替える。
+const DOCK_SPACE_MIN_INTERVAL_MS = 120;
 let dockSpaceFrame = null;
+let dockSpaceTimer = null;
 let dockSpaceObserver = null;
+let dockSpaceLastRun = 0;
 
-function syncDockSpace() {
-    const root = document.documentElement;
+function computeDockSpaceNeeds() {
     const area = document.getElementById('content-area');
     const dock = document.getElementById('left-nav');
     if (
         !isModernStyle() ||
         !window.matchMedia('(max-width: 544px)').matches ||
         !area ||
-        !dock ||
-        dock.getBoundingClientRect().height === 0
+        !dock
     ) {
-        root.classList.remove('modern-dock-space');
-        return;
+        return false;
     }
-    const dockTop = dock.getBoundingClientRect().top;
-    root.classList.remove('modern-dock-space');
+    const dockRect = dock.getBoundingClientRect();
+    if (dockRect.height === 0) return false;
+    const dockTop = dockRect.top;
+    const hasSpace = document.documentElement.classList.contains('modern-dock-space');
+    const appliedPad = hasSpace ? (Number.parseFloat(getComputedStyle(area).paddingBottom) || 0) : 0;
     const hiddenByDock = (element) => {
-        if (element.scrollHeight <= element.clientHeight + 1) return false;
-        if (element.getBoundingClientRect().bottom <= dockTop + 1) return false;
+        if (element.scrollHeight - appliedPad <= element.clientHeight + 1) return false;
         const overflowY = getComputedStyle(element).overflowY;
-        return overflowY === 'auto' || overflowY === 'scroll';
+        if (overflowY !== 'auto' && overflowY !== 'scroll') return false;
+        return element.getBoundingClientRect().bottom + appliedPad > dockTop + 1;
     };
     let needs = hiddenByDock(area);
     if (!needs) {
         // 文書ごとスクロールする画面では、文書がスクロールできて
         // 内容の下端がドックの下に入るときに余白が要る。
         needs =
-            document.documentElement.scrollHeight > window.innerHeight + 1 &&
-            area.getBoundingClientRect().bottom > dockTop + 1;
+            document.documentElement.scrollHeight - appliedPad > window.innerHeight + 1 &&
+            area.getBoundingClientRect().bottom + appliedPad > dockTop + 1;
     }
     if (!needs) {
         const screen = area.querySelector('.screen:not(.hidden)');
@@ -233,7 +238,8 @@ function syncDockSpace() {
             let node = walker.nextNode();
             while (node && checked < 800) {
                 checked++;
-                if (node !== screen && hiddenByDock(node)) {
+                // はみ出している要素だけを詳しく調べる（読み取り回数を減らす）。
+                if (node !== screen && node.clientHeight > 0 && node.scrollHeight > node.clientHeight + 1 && hiddenByDock(node)) {
                     needs = true;
                     break;
                 }
@@ -241,20 +247,37 @@ function syncDockSpace() {
             }
         }
     }
+    return needs;
+}
+
+function syncDockSpace() {
+    dockSpaceLastRun = performance.now();
+    const root = document.documentElement;
+    const needs = computeDockSpaceNeeds();
+    if (root.classList.contains('modern-dock-space') === needs) return;
     root.classList.toggle('modern-dock-space', needs);
 }
 
 function scheduleDockSpaceSync() {
-    if (dockSpaceFrame !== null) return;
-    dockSpaceFrame = requestAnimationFrame(() => {
-        dockSpaceFrame = null;
-        syncDockSpace();
-    });
     const area = document.getElementById('content-area');
-    if (area && !dockSpaceObserver) {
+    if (area && !dockSpaceObserver && typeof MutationObserver === 'function') {
         dockSpaceObserver = new MutationObserver(scheduleDockSpaceSync);
         dockSpaceObserver.observe(area, { childList: true, subtree: true });
     }
+    if (dockSpaceFrame !== null || dockSpaceTimer !== null) return;
+    const run = () => {
+        dockSpaceTimer = null;
+        const elapsed = performance.now() - dockSpaceLastRun;
+        if (elapsed < DOCK_SPACE_MIN_INTERVAL_MS) {
+            dockSpaceTimer = window.setTimeout(run, DOCK_SPACE_MIN_INTERVAL_MS - elapsed);
+            return;
+        }
+        syncDockSpace();
+    };
+    dockSpaceFrame = requestAnimationFrame(() => {
+        dockSpaceFrame = null;
+        run();
+    });
 }
 
 if (typeof window !== 'undefined') {

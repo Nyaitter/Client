@@ -668,8 +668,95 @@ html[data-ui-style="modern"] .mcs-msg-thread .mcs-msg-composer .mcs-msg-editor .
 }
 
 .mcs-msg-row.is-own .mcs-msg-row-inner {
+    flex-direction: column;
+    align-items: flex-end;
     justify-content: flex-end;
-    align-items: center;
+    gap: 0;
+    min-height: var(--mcs-touch);
+}
+
+/* 自分のメッセージの `…` は吹き出し本体と同じ高さの行に重ね、
+   既読やリアクションを含む列の中心に引っ張られないようにする。
+   行の高さも押し上げない。 */
+.mcs-msg-row.is-own .mcs-msg-own-line {
+    position: relative;
+    display: flex;
+    justify-content: flex-end;
+    max-width: min(78%, 560px);
+    min-width: 0;
+}
+
+.mcs-msg-row.is-own .mcs-msg-own-line .mcs-msg-bubble-wrap {
+    min-width: 0;
+    max-width: 100%;
+}
+
+.mcs-msg-row.is-own .mcs-msg-more {
+    position: absolute;
+    right: 100%;
+    top: 50%;
+    transform: translateY(-50%);
+    order: 0;
+    margin: 0 8px 0 0;
+    align-self: auto;
+}
+
+/* 相手のメッセージも、`…` を吹き出し本体と同じ行の右端に重ねて縦中央を揃える。
+   名前・リアクション・既読はグリッドの別の行に積む。 */
+.mcs-msg-row.is-received .mcs-msg-row-inner {
+    position: relative;
+    display: grid;
+    grid-template-columns: 36px minmax(0, 720px) minmax(0, 1fr) 36px;
+    column-gap: 8px;
+    row-gap: 0;
+    align-items: start;
+    min-height: var(--mcs-touch);
+}
+
+/* アバターは行の高さに影響させず、左上に重ねる（前の行高を保つ）。 */
+.mcs-msg-row.is-received .mcs-msg-avatar {
+    position: absolute;
+    left: 0;
+    top: 0;
+}
+
+.mcs-msg-row.is-received .mcs-msg-body,
+.mcs-msg-row.is-received .mcs-msg-bubble-wrap {
+    display: contents;
+}
+
+.mcs-msg-row.is-received .mcs-msg-authorline {
+    grid-column: 2;
+    grid-row: 1;
+}
+
+.mcs-msg-row.is-received .mcs-msg-bubble {
+    grid-column: 2;
+    grid-row: 2;
+    justify-self: start;
+    align-self: center;
+    max-width: 100%;
+}
+
+.mcs-msg-row.is-received .mcs-msg-reactions {
+    grid-column: 2;
+    grid-row: 3;
+    justify-self: start;
+}
+
+.mcs-msg-row.is-received .mcs-msg-foot {
+    grid-column: 2;
+    grid-row: 4;
+    justify-self: start;
+}
+
+.mcs-msg-row.is-received .mcs-msg-more {
+    position: absolute;
+    grid-column: 4;
+    grid-row: 2;
+    align-self: center;
+    justify-self: center;
+    margin: 0;
 }
 
 .mcs-msg-avatar {
@@ -708,16 +795,12 @@ html[data-ui-style="modern"] .mcs-msg-thread .mcs-msg-composer .mcs-msg-editor .
     max-width: 720px;
 }
 
-.mcs-msg-row.is-received .mcs-msg-more {
-    margin-left: auto;
-}
 
 .mcs-msg-row.is-own .mcs-msg-body {
     flex: 0 1 auto;
     max-width: min(78%, 560px);
     align-items: flex-end;
 }
-
 .mcs-msg-bubble-wrap {
     display: flex;
     flex-direction: column;
@@ -2120,6 +2203,10 @@ body.dark .mcs-msg-row.is-own .mcs-msg-text a {
         max-width: 86%;
     }
 
+    .mcs-msg-row.is-own .mcs-msg-own-line {
+        max-width: 86%;
+    }
+
     .mcs-msg-composer {
         padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
     }
@@ -2132,22 +2219,22 @@ body.dark .mcs-msg-row.is-own .mcs-msg-text a {
 
 @media (max-width: 544px) {
     /* 一覧はドックの下まで伸ばし、最後の行はドックの上へ収める。 */
-    body[data-active-screen='dm-screen']:has(.mcs-msg-app[data-view='list']) .app-container,
-    body[data-active-screen='dm-screen']:has(.mcs-msg-app[data-view='list']) #content-area {
+    body[data-active-screen='dm-screen'][data-mcs-view='list'] .app-container,
+    body[data-active-screen='dm-screen'][data-mcs-view='list'] #content-area {
         padding-bottom: 0;
     }
 
-    body[data-active-screen='dm-screen']:has(.mcs-msg-app[data-view='list']) .mcs-thread-list {
+    body[data-active-screen='dm-screen'][data-mcs-view='list'] .mcs-thread-list {
         padding-bottom: calc(40px + env(safe-area-inset-bottom, 0px) + 16px);
     }
 
-    html[data-ui-style="modern"] body[data-active-screen='dm-screen']:has(.mcs-msg-app[data-view='list']) .mcs-thread-list {
+    html[data-ui-style="modern"] body[data-active-screen='dm-screen'][data-mcs-view='list'] .mcs-thread-list {
         padding-bottom: calc(60.8px + env(safe-area-inset-bottom, 0px) + 16px);
     }
 }
 
 @media (max-width: 544px) {
-    body:has(.mcs-msg-app[data-view='thread']) #page-header > #account-button {
+    body[data-active-screen='dm-screen'][data-mcs-view='thread'] #page-header > #account-button {
         display: none;
     }
 

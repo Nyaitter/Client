@@ -272,14 +272,16 @@ export function messageRowInner(vm, ctx) {
     </div>`;
     const reactionStrip = messageReactionsHTML(vm.reactions, ctx?.meId);
     const moreButton = `<button type="button" class="mcs-icon-button mcs-msg-more" data-msg-action="menu" aria-haspopup="menu" aria-label="${escapeAttr(t('dm.message_menu'))}" title="${escapeAttr(t('dm.message_menu'))}">${ICONS.more}</button>`;
-    const ownContent = `${moreButton}
-        <div class="mcs-msg-body">
+    // 自分のメッセージ: `…` は吹き出し本体と同じ行（own-line）に置き、
+    // 既読やリアクションを含む列の中心に引っ張られないようにする。
+    const ownContent = `<div class="mcs-msg-own-line">
+            ${moreButton}
             <div class="mcs-msg-bubble-wrap">
                 ${bubble}
-                ${reactionStrip}
-                ${footnote}
             </div>
-        </div>`;
+        </div>
+        ${reactionStrip}
+        ${footnote}`;
     const receivedContent = `${avatar}
         <div class="mcs-msg-body">
             ${authorLine}
