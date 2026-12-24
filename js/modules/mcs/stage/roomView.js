@@ -139,28 +139,28 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
         <div class="mcs-stage-floats" data-stage-floats aria-hidden="true"></div>
         <div class="mcs-stage-sheet" data-stage-sheet="settings" hidden>
             <div class="mcs-stage-sheet-backdrop" data-stage-action="close-sheet"></div>
-            <div class="mcs-stage-sheet-card" role="dialog" aria-modal="true" aria-label="${t('stageroom.settings_title')}">
+            <div class="mcs-stage-sheet-card" role="dialog" aria-modal="true" aria-label="${t('stageroom.settings_title')}" tabindex="-1">
                 <header class="mcs-stage-sheet-head"><h2>${t('stageroom.settings_title')}</h2><button type="button" class="mcs-icon-button" data-stage-action="close-sheet" aria-label="${t('common.close')}">${ICONS.close}</button></header>
                 <div class="mcs-stage-sheet-body" data-stage-sheet-body="settings"></div>
             </div>
         </div>
         <div class="mcs-stage-sheet" data-stage-sheet="manage" hidden>
             <div class="mcs-stage-sheet-backdrop" data-stage-action="close-sheet"></div>
-            <div class="mcs-stage-sheet-card" role="dialog" aria-modal="true" aria-label="${t('stageroom.manage_title')}">
+            <div class="mcs-stage-sheet-card" role="dialog" aria-modal="true" aria-label="${t('stageroom.manage_title')}" tabindex="-1">
                 <header class="mcs-stage-sheet-head"><h2>${t('stageroom.manage_title')}</h2><button type="button" class="mcs-icon-button" data-stage-action="close-sheet" aria-label="${t('common.close')}">${ICONS.close}</button></header>
                 <div class="mcs-stage-sheet-body" data-stage-sheet-body="manage"></div>
             </div>
         </div>
         <div class="mcs-stage-sheet" data-stage-sheet="person" hidden>
             <div class="mcs-stage-sheet-backdrop" data-stage-action="close-sheet"></div>
-            <div class="mcs-stage-sheet-card" role="dialog" aria-modal="true" aria-label="${t('stageroom.person_title')}">
+            <div class="mcs-stage-sheet-card" role="dialog" aria-modal="true" aria-label="${t('stageroom.person_title')}" tabindex="-1">
                 <header class="mcs-stage-sheet-head"><h2 data-stage-sheet-name></h2><button type="button" class="mcs-icon-button" data-stage-action="close-sheet" aria-label="${t('common.close')}">${ICONS.close}</button></header>
                 <div class="mcs-stage-sheet-body" data-stage-sheet-body="person"></div>
             </div>
         </div>
         <div class="mcs-stage-sheet" data-stage-sheet="more" hidden>
             <div class="mcs-stage-sheet-backdrop" data-stage-action="close-sheet"></div>
-            <div class="mcs-stage-sheet-card" role="dialog" aria-modal="true" aria-label="${t('stageroom.action_more')}">
+            <div class="mcs-stage-sheet-card" role="dialog" aria-modal="true" aria-label="${t('stageroom.action_more')}" tabindex="-1">
                 <header class="mcs-stage-sheet-head"><h2>${t('stageroom.action_more')}</h2><button type="button" class="mcs-icon-button" data-stage-action="close-sheet" aria-label="${t('common.close')}">${ICONS.close}</button></header>
                 <div class="mcs-stage-sheet-body" data-stage-sheet-body="more"></div>
             </div>
@@ -459,11 +459,17 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
             node.remove?.();
             chatNodes.delete(key);
         }
-        while (els.chatLog.children.length > 300) els.chatLog.firstElementChild.remove();
+        while (els.chatLog.children.length > 300) {
+            const first = els.chatLog.firstElementChild;
+            const staleId = first?.dataset?.chatId;
+            first?.remove();
+            if (staleId && chatNodes.has(staleId)) chatNodes.delete(staleId);
+        }
         if (scrollAtBottom) els.chatLog.scrollTop = els.chatLog.scrollHeight;
     }
 
     // --- floating reactions ------------------------------------------------------
+    const reactionTimers = new Set();
     function spawnReaction(emoji, { self = false } = {}) {
         const value = String(emoji || '').trim();
         if (!value) return;
@@ -474,7 +480,8 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
         node.style.left = `${10 + Math.round(Math.random() * 80)}%`;
         els.floats.append(node);
         node.addEventListener('animationend', () => node.remove(), { once: true });
-        setTimeout(() => node.remove(), 2400);
+        const timer = setTimeout(() => { reactionTimers.delete(timer); node.remove(); }, 2400);
+        reactionTimers.add(timer);
     }
 
     // --- sheets -------------------------------------------------------------------
@@ -519,19 +526,19 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
         if (lastStats) updateStats(lastStats);
     }
 
+    let manageRenderedHtml = '';
     function renderManageSheet(state) {
         const body = $('[data-stage-sheet-body="manage"]');
-        if (!canModerate(state)) { body.innerHTML = ''; return; }
+        if (!canModerate(state)) { body.innerHTML = ''; manageRenderedHtml = ''; return; }
         const queue = state.handQueue || [];
         const speakers = (state.speakers || []).filter((entry) => String(entry.user_id) !== String(state.hostId));
         const handSupported = Boolean(state.capabilities?.handQueue);
-        body.innerHTML = `
+        const html = `
             <section class="mcs-stage-sheet-section">
                 <h3>${t('stageroom.manage_status')}</h3>
                 <div class="mcs-stage-manage-row">
                     <span>${state.status === 'live' ? t('stage.status_live') : state.status === 'ended' ? t('stageroom.ended') : t('stage.tab_scheduled')}</span>
                     ${state.status === 'scheduled' ? `<button type="button" class="mcs-btn mcs-btn-primary" data-stage-action="start-stage">${t('stageroom.manage_start')}</button>` : ''}
-                    ${state.status !== 'ended' ? `<button type="button" class="mcs-btn mcs-btn-secondary mcs-stage-danger-button" data-stage-action="end-stage">${t('stageroom.manage_end')}</button>` : ''}
                 </div>
                 <label class="mcs-stage-toggle nui-toggle"><span class="nui-toggle-label">${t('stage.guest_toggle_label')}</span><input type="checkbox" class="nui-toggle-input" role="switch" data-stage-action="toggle-guest-join" ${state.allowGuestJoin ? 'checked' : ''}><span class="nui-toggle-track" aria-hidden="true"><span class="nui-toggle-thumb"></span></span></label>
             </section>
@@ -555,11 +562,15 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
                 </li>`).join('')}</ul>` : ''}
                 <div class="mcs-stage-invite" data-stage-manage-invite></div>
             </section>
-            <section class="mcs-stage-sheet-section">
+            ${state.status !== 'ended' ? `<section class="mcs-stage-sheet-section mcs-stage-danger-section">
                 <h3>${t('stageroom.manage_end_heading')}</h3>
                 <p class="mcs-stage-hint">${t('stageroom.manage_end_note')}</p>
                 <button type="button" class="mcs-btn mcs-btn-secondary mcs-stage-danger-button" data-stage-action="end-stage">${t('stageroom.manage_end')}</button>
-            </section>`;
+            </section>` : ''}`;
+        // Keep the form (invite picker) intact when nothing in the sheet changed.
+        if (html === manageRenderedHtml) return;
+        manageRenderedHtml = html;
+        body.innerHTML = html;
     }
 
     function renderPersonSheet(state) {
@@ -612,8 +623,10 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
         if (name === 'manage' && currentState) renderManageSheet(currentState);
         if (name === 'person' && currentState) renderPersonSheet(currentState);
         if (name === 'more' && currentState) renderMoreSheet(currentState);
-        const focusable = root.querySelector(`[data-stage-sheet="${name}"] button, [data-stage-sheet="${name}"] input`);
-        focusable?.focus?.({ preventScroll: true });
+        // Focus the sheet card itself (not the close button) so the initial render
+        // never paints an accent focus ring on ×; Tab still reaches every control.
+        const card = root.querySelector(`[data-stage-sheet="${name}"] .mcs-stage-sheet-card`);
+        card?.focus?.({ preventScroll: true });
     }
 
     // --- stats ----------------------------------------------------------------------
@@ -846,8 +859,12 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
             root.removeEventListener('change', onRootChange);
             root.removeEventListener('submit', onRootSubmit);
             document.removeEventListener('visibilitychange', onVisibilityChange);
+            for (const timer of reactionTimers) clearTimeout(timer);
+            reactionTimers.clear();
             for (const tile of tiles.values()) { try { tile.video.pause(); tile.video.srcObject = null; } catch (_) {} }
             tiles.clear();
+            pendingStreams.clear();
+            chatNodes.clear();
             root.remove();
         },
     };

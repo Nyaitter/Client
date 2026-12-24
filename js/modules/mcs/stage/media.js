@@ -54,7 +54,7 @@ export function createStageMedia({
     };
 
     const emitError = (error) => {
-        if (!error) return;
+        if (!error || destroyed) return;
         onError(error.message || String(error));
     };
 
@@ -87,6 +87,7 @@ export function createStageMedia({
 
     function tuneAllSenders() {
         for (const peer of peers.values()) {
+            if (peer.closed || !peer.pc) continue;
             for (const sender of peer.pc.getSenders?.() || []) tuneSender(sender);
         }
     }
@@ -131,9 +132,9 @@ export function createStageMedia({
 
     function handleTrack(peerId, event) {
         const state = getState?.();
-        if (!state) return;
+        if (!state || destroyed || !event?.track) return;
         const userId = String(peerId);
-        const stream = event.streams[0] || new globalThis.MediaStream([event.track]);
+        const stream = (Array.isArray(event.streams) && event.streams[0]) || new globalThis.MediaStream([event.track]);
         const streamId = stream.id;
         const screen = classifyScreen(userId, streamId);
         if (state.role === 'host') {
@@ -145,7 +146,7 @@ export function createStageMedia({
         const key = `${userId}:${streamId}`;
         let remote = remotes.get(key);
         if (!remote) {
-            remote = { userId, streamId, stream, screen };
+            remote = { userId, streamId, stream, screen, cleanups: [] };
             remotes.set(key, remote);
             ensureAudioSink(stream, userId, streamId);
             onRemoteStream({ userId, stream, streamId, screen });
@@ -153,25 +154,30 @@ export function createStageMedia({
         if (state.role === 'host') {
             // Relay to every other peer (host-originated tracks go through the publisher path).
             for (const target of peers.values()) {
-                if (target.id === userId || target.closed) continue;
+                if (target.id === userId || target.closed || !target.pc) continue;
                 if (!target.pc.getSenders().some((sender) => sender.track === event.track)) {
                     try { target.pc.addTrack(event.track, stream); } catch (_) {}
                 }
             }
         }
-        event.track.addEventListener('ended', () => {
+        const track = event.track;
+        const onEnded = () => {
             for (const target of peers.values()) {
-                const sender = target.pc.getSenders().find((item) => item.track === event.track);
+                if (target.closed || !target.pc) continue;
+                const sender = target.pc.getSenders().find((item) => item.track === track);
                 if (sender) { try { target.pc.removeTrack(sender); } catch (_) {} }
             }
             removeRemote(key);
-        }, { once: true });
+        };
+        track.addEventListener('ended', onEnded, { once: true });
+        remote.cleanups.push(() => { try { track.removeEventListener('ended', onEnded); } catch (_) {} });
     }
 
     function removeRemote(key) {
         const remote = remotes.get(key);
         if (!remote) return;
         remotes.delete(key);
+        for (const cleanup of remote.cleanups || []) { try { cleanup(); } catch (_) {} }
         removeAudioSink(key);
         onRemoteStreamEnd({ userId: remote.userId, streamId: remote.streamId, screen: remote.screen });
     }
@@ -181,13 +187,16 @@ export function createStageMedia({
         if (!peer) return;
         peer.closed = true;
         clearTimeout(peer.restartTimer);
+        peer.restartTimer = null;
+        peer.candidates.length = 0;
         try {
-            peer.pc.onnegotiationneeded = null;
-            peer.pc.ontrack = null;
-            peer.pc.onicecandidate = null;
-            peer.pc.onconnectionstatechange = null;
-            peer.pc.oniceconnectionstatechange = null;
-            peer.pc.close();
+            const { pc } = peer;
+            pc.onnegotiationneeded = null;
+            pc.ontrack = null;
+            pc.onicecandidate = null;
+            pc.onconnectionstatechange = null;
+            pc.oniceconnectionstatechange = null;
+            pc.close();
         } catch (_) {}
         peers.delete(peerId);
         for (const [key, remote] of [...remotes.entries()]) if (remote.userId === String(peerId)) removeRemote(key);
@@ -199,17 +208,20 @@ export function createStageMedia({
     }
 
     function createPeer(peerId) {
-        if (!rtcSupported()) return null;
+        if (!rtcSupported() || destroyed) return null;
         const id = String(peerId);
         if (peers.has(id)) return peers.get(id);
         const state = getState?.();
         if (!state) return null;
-        const pc = new globalThis.RTCPeerConnection({
-            iceServers: ice.servers || [],
-            iceTransportPolicy: ice.transportPolicy || 'all',
-            bundlePolicy: ice.bundlePolicy || 'max-bundle',
-            rtcpMuxPolicy: ice.rtcpMuxPolicy || 'require',
-        });
+        let pc;
+        try {
+            pc = new globalThis.RTCPeerConnection({
+                iceServers: ice.servers || [],
+                iceTransportPolicy: ice.transportPolicy || 'all',
+                bundlePolicy: ice.bundlePolicy || 'max-bundle',
+                rtcpMuxPolicy: ice.rtcpMuxPolicy || 'require',
+            });
+        } catch (error) { emitError(error); return null; }
         const peer = {
             id, pc, makingOffer: false, ignoreOffer: false, settingAnswer: false,
             polite: String(state.selfId).localeCompare(id) > 0, candidates: [], iceRestarts: 0, closed: false, restartTimer: null,
@@ -220,17 +232,19 @@ export function createStageMedia({
         };
 
         pc.onicecandidate = ({ candidate }) => {
-            if (candidate && !peer.closed) sendSignal({ candidate: candidate.toJSON() });
+            if (candidate && !peer.closed && !destroyed) sendSignal({ candidate: candidate.toJSON() });
         };
         pc.onnegotiationneeded = async () => {
             if (peer.closed || destroyed) return;
             try {
                 peer.makingOffer = true;
                 const offer = await pc.createOffer();
+                if (peer.closed || destroyed) return;
                 const tuned = { type: offer.type, sdp: tuneOpusSdp(offer.sdp, settings().preset, settings().audioMode) };
                 await pc.setLocalDescription(tuned);
+                if (peer.closed || destroyed) return;
                 tuneAllSenders();
-                if (!peer.closed) sendSignal({ description: pc.localDescription.toJSON() });
+                sendSignal({ description: pc.localDescription.toJSON() });
             } catch (error) { emitError(error); }
             finally { peer.makingOffer = false; }
         };
@@ -238,10 +252,10 @@ export function createStageMedia({
 
         const clearRestart = () => { if (peer.restartTimer) { clearTimeout(peer.restartTimer); peer.restartTimer = null; } };
         const scheduleRestart = (reason) => {
-            if (peer.closed || typeof pc.restartIce !== 'function' || peer.iceRestarts >= MAX_ICE_RESTARTS || peer.restartTimer) return;
+            if (peer.closed || destroyed || typeof pc.restartIce !== 'function' || peer.iceRestarts >= MAX_ICE_RESTARTS || peer.restartTimer) return;
             peer.restartTimer = setTimeout(() => {
                 peer.restartTimer = null;
-                if (peer.closed || !['failed', 'disconnected'].includes(pc.iceConnectionState)) return;
+                if (peer.closed || destroyed || !['failed', 'disconnected'].includes(pc.iceConnectionState)) return;
                 peer.iceRestarts += 1;
                 try { pc.restartIce(); } catch (_) {}
                 if (peer.iceRestarts < MAX_ICE_RESTARTS) scheduleRestart(reason);
@@ -289,17 +303,18 @@ export function createStageMedia({
     }
 
     async function handleSignal(event) {
-        const state = getState?.();
-        if (!state?.joined || destroyed) return;
-        const from = String(event?.from ?? '');
-        if (!from || from === String(state.selfId)) return;
-        // Listeners and speakers only accept signaling from the host.
-        if (state.role !== 'host' && from !== String(state.hostId)) return;
-        const peer = createPeer(from);
-        if (!peer) return;
-        const { pc } = peer;
-        const { description, candidate } = event.data || {};
         try {
+            const state = getState?.();
+            if (!state?.joined || destroyed) return;
+            const from = String(event?.from ?? '');
+            if (!from || from === String(state.selfId)) return;
+            // Listeners and speakers only accept signaling from the host.
+            if (state.role !== 'host' && from !== String(state.hostId)) return;
+            const peer = createPeer(from);
+            if (!peer) return;
+            const { pc } = peer;
+            const payload = event?.data && typeof event.data === 'object' ? event.data : {};
+            const { description, candidate } = payload;
             if (description) {
                 const ready = !peer.makingOffer && (pc.signalingState === 'stable' || peer.settingAnswer);
                 const collision = description.type === 'offer' && !ready;
@@ -308,11 +323,14 @@ export function createStageMedia({
                 peer.settingAnswer = description.type === 'answer';
                 await pc.setRemoteDescription(description);
                 peer.settingAnswer = false;
+                if (peer.closed || destroyed) return;
                 for (const queued of peer.candidates.splice(0)) { try { await pc.addIceCandidate(queued); } catch (_) {} }
                 if (description.type === 'offer') {
                     const answer = await pc.createAnswer();
+                    if (peer.closed || destroyed) return;
                     const tuned = { type: answer.type, sdp: tuneOpusSdp(answer.sdp, settings().preset, settings().audioMode) };
                     await pc.setLocalDescription(tuned);
+                    if (peer.closed || destroyed) return;
                     tuneAllSenders();
                     transport.sendSignal(from, { description: pc.localDescription.toJSON() });
                 }
@@ -326,17 +344,18 @@ export function createStageMedia({
     /** Aligns peer connections with the roster (called after roster/role changes). */
     function syncPeers() {
         const state = getState?.();
-        if (!state) return;
+        if (!state || destroyed) return;
         if (!state.joined || state.connection === 'ended') { closeAllPeers(); return; }
         const selfId = String(state.selfId);
+        const roster = Array.isArray(state.roster) ? state.roster : [];
         let targets;
         if (state.role === 'host') {
-            targets = state.roster
-                .filter((entry) => String(entry.user_id) !== selfId)
+            targets = roster
+                .filter((entry) => entry && String(entry.user_id) !== selfId)
                 .map((entry) => String(entry.user_id));
         } else {
             const hostId = String(state.hostId ?? '');
-            targets = hostId && hostId !== selfId && state.roster.some((entry) => String(entry.user_id) === hostId) ? [hostId] : [];
+            targets = hostId && hostId !== selfId && roster.some((entry) => String(entry?.user_id) === hostId) ? [hostId] : [];
         }
         for (const peerId of [...peers.keys()]) {
             if (!targets.includes(peerId)) closePeer(peerId);
@@ -372,6 +391,8 @@ export function createStageMedia({
 
     async function startCapture({ audio = true, video = false, audioDeviceId = '', videoDeviceId = '' } = {}) {
         if (!captureSupported()) throw new Error('この端末ではマイク・カメラを使用できません');
+        if (destroyed) return localStream;
+        if (!localStream) localStream = new globalThis.MediaStream();
         const s = settings();
         const profile = presetParams();
         const q = profile.q;
@@ -384,6 +405,7 @@ export function createStageMedia({
         if (wantAudio) constraints.audio = getAudioCaptureConstraints(audioDeviceId, s.audioMode);
         if (wantVideo) constraints.video = getVideoCaptureConstraints(videoDeviceId, q);
         const stream = await navigator.mediaDevices.getUserMedia(constraints);
+        if (destroyed) { stream.getTracks().forEach((track) => track.stop()); return localStream; }
         for (const track of stream.getTracks()) {
             if (track.kind === 'audio') track.contentHint = s.audioMode === 'music' ? 'music' : 'speech';
             else track.contentHint = 'motion';
@@ -413,12 +435,17 @@ export function createStageMedia({
 
     async function startShare() {
         if (shareStream) return shareStream;
+        if (destroyed) throw new Error('stage media was destroyed');
         if (!navigator?.mediaDevices?.getDisplayMedia) throw new Error('この端末では画面共有を使用できません');
         const profile = presetParams();
         const stream = await navigator.mediaDevices.getDisplayMedia({
             video: { width: { max: 1920 }, height: { max: 1080 }, frameRate: { ideal: Math.min(30, profile.screenFramerate), max: 30 } },
             audio: false,
         });
+        if (destroyed || shareStream) {
+            stream.getTracks().forEach((item) => item.stop());
+            return shareStream || stream;
+        }
         for (const track of stream.getVideoTracks()) track.contentHint = 'detail';
         shareStream = stream;
         const track = stream.getVideoTracks()[0];
@@ -430,7 +457,7 @@ export function createStageMedia({
             throw error;
         }
         for (const peer of peers.values()) {
-            if (peer.closed) continue;
+            if (peer.closed || !peer.pc) continue;
             for (const item of tracksOf(stream)) {
                 if (!peer.pc.getSenders().some((sender) => sender.track === item)) {
                     try { peer.pc.addTrack(item, stream); } catch (_) {}
@@ -601,23 +628,33 @@ export function createStageMedia({
     function startStats() {
         if (statsTimer) return;
         statsTimer = setInterval(() => {
-            if (!peers.size) { onStats(summarizeStats()); return; }
-            for (const peer of pickStatsPeers()) void collectPeerStats(peer);
-            onStats(summarizeStats());
+            if (destroyed) return;
+            try {
+                if (!peers.size) { onStats(summarizeStats()); return; }
+                for (const peer of pickStatsPeers()) {
+                    void collectPeerStats(peer).catch(() => {});
+                }
+                onStats(summarizeStats());
+            } catch (_) {
+                // A single bad stats tick must never break the interval.
+            }
         }, 1000);
     }
 
     function destroy() {
+        if (destroyed) return;
         destroyed = true;
         clearInterval(statsTimer);
         statsTimer = null;
-        for (const timer of speakingTimers.values()) clearTimeout(timer);
+        for (const timer of speakingTimers.values()) clearTimeout(timer?.timer || timer);
         speakingTimers.clear();
         closeAllPeers();
+        for (const key of [...remotes.keys()]) removeRemote(key);
         for (const key of [...audioSinks.keys()]) removeAudioSink(key);
         stopShare({ notify: false });
-        for (const track of tracksOf(localStream)) track.stop();
+        for (const track of tracksOf(localStream)) { try { track.stop(); } catch (_) {} }
         localStream = typeof globalThis.MediaStream === 'function' ? new MediaStream() : null;
+        statsByPeer.clear();
     }
 
     return {

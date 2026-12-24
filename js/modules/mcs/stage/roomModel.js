@@ -42,6 +42,7 @@ export function createRoomState(info = {}, { selfId = null, capabilities = {} } 
         speakers: partition.speakers,
         listeners: partition.listeners,
         rosterRevision: 0,
+        serverRevision: null,
         rosterDiff: { added: [], removed: [], updated: [], unchanged: roster.length, total: roster.length },
         screens: Object.create(null),
         localPinnedId: null,
@@ -122,9 +123,13 @@ function applySelfEntry(state, entry, effects) {
  */
 export function reduceRoom(prev, event = {}) {
     const effects = [];
+    if (!prev || typeof prev !== 'object') return { state: prev, effects };
     let state = prev;
+    if (!event || typeof event !== 'object' || Array.isArray(event)) return { state, effects };
+    const type = typeof event.type === 'string' ? event.type : '';
+    const safeText = (value, fallback = '') => (value === null || value === undefined ? fallback : String(value));
 
-    switch (event.type) {
+    switch (type) {
         case 'watching': {
             state = { ...state, watching: true, connection: 'watching' };
             break;
@@ -133,28 +138,44 @@ export function reduceRoom(prev, event = {}) {
             const roster = normalizeRoster(event.roster);
             const diff = diffRoster(state.roster, roster);
             const serverRole = normalizeServerRole(event.role || state.serverRole);
+            const ownerId = event.ownerId !== undefined && event.ownerId !== null ? event.ownerId : state.hostId;
             state = {
                 ...withRoster(state, roster, diff),
                 joined: true, watching: false, connection: 'connected', error: null,
-                serverRole, hostId: event.ownerId ?? state.hostId,
+                serverRole, hostId: ownerId,
             };
             // Always take the role from the join response (not from the optimistic value).
             state = {
                 ...state,
-                handRaised: serverRole === 'speaker' || serverRole === 'host' ? false : state.handRaised,
-                role: clientRole({ serverRole, handRaised: serverRole === 'audience' || serverRole === 'listener' ? state.handRaised : false }),
+                handRaised: serverRole === 'speaker' || serverRole === 'host' ? false : Boolean(state.handRaised),
+                role: clientRole({ serverRole, handRaised: serverRole === 'audience' || serverRole === 'listener' ? Boolean(state.handRaised) : false }),
             };
             const selfEntry = findRosterEntry(roster, state.selfId);
             if (selfEntry) state = applySelfEntry(state, selfEntry, effects);
             break;
         }
         case 'roster': {
-            const incoming = normalizeRoster(
-                event.changed ? applyRosterPatch(state.roster, event) : event.roster,
-            );
+            // Out-of-order / duplicate additive patches are dropped using the server revision.
+            const rawRevision = event.revision;
+            const incomingRevision = rawRevision !== null && rawRevision !== undefined && rawRevision !== '' && Number.isFinite(Number(rawRevision))
+                ? Number(rawRevision)
+                : null;
+            if (incomingRevision !== null && state.serverRevision !== null && incomingRevision <= state.serverRevision) break;
+            const hasPatch = Boolean(event.changed && typeof event.changed === 'object');
+            const incomingRoster = hasPatch
+                ? applyRosterPatch(state.roster, event)
+                : (Array.isArray(event.roster) ? event.roster : state.roster);
+            const incoming = normalizeRoster(incomingRoster);
             const diff = diffRoster(state.roster, incoming);
-            const revision = state.rosterRevision + 1;
-            state = { ...withRoster(state, incoming, diff), rosterRevision: revision };
+            const changedCount = diff.added.length + diff.removed.length + diff.updated.length;
+            const revision = state.rosterRevision + (changedCount ? 1 : 0);
+            state = {
+                ...withRoster(state, incoming, diff),
+                rosterRevision: revision,
+                serverRevision: incomingRevision !== null
+                    ? Math.max(incomingRevision, state.serverRevision ?? incomingRevision)
+                    : state.serverRevision,
+            };
             const selfEntry = findRosterEntry(incoming, state.selfId);
             if (!selfEntry && state.joined && state.selfId !== null) {
                 effects.push({ type: 'left', reason: 'removed-from-roster' });
@@ -165,16 +186,16 @@ export function reduceRoom(prev, event = {}) {
             break;
         }
         case 'moderated': {
-            const action = String(event.action || '');
+            const action = typeof event.action === 'string' ? event.action : '';
             const value = event.value === undefined ? true : Boolean(event.value);
             if (action === 'mute') state = { ...state, forceMuted: value };
             else if (action === 'camera') state = { ...state, forceCameraOff: value };
             else if (action === 'chat') state = { ...state, chatDisabled: value };
-            effects.push({ type: 'enforce-moderation', action, value });
+            if (action) effects.push({ type: 'enforce-moderation', action, value });
             break;
         }
         case 'stage': {
-            const status = String(event.status || state.status);
+            const status = typeof event.status === 'string' && event.status ? event.status : state.status;
             state = { ...state, status };
             if (status === 'ended') {
                 state = { ...state, ended: true, joined: false, connection: 'ended' };
@@ -185,10 +206,13 @@ export function reduceRoom(prev, event = {}) {
             break;
         }
         case 'screen': {
-            const key = String(event.userId);
-            const screens = { ...state.screens };
-            if (event.active && event.streamId) {
-                screens[key] = { streamId: String(event.streamId), trackId: event.trackId ?? null, label: String(event.label || '') };
+            const rawUserId = event.userId ?? event.user_id;
+            if (rawUserId === null || rawUserId === undefined || rawUserId === '') break;
+            const key = String(rawUserId);
+            const screens = { ...(state.screens || {}) };
+            const rawStream = event.streamId ?? event.stream_id;
+            if (event.active && rawStream !== null && rawStream !== undefined && rawStream !== '') {
+                screens[key] = { streamId: String(rawStream), trackId: event.trackId ?? event.track_id ?? null, label: safeText(event.label) };
             } else {
                 delete screens[key];
             }
@@ -196,36 +220,49 @@ export function reduceRoom(prev, event = {}) {
             break;
         }
         case 'chat': {
+            const baseChat = Array.isArray(state.chat) ? state.chat : [];
             const message = {
-                id: String(event.id ?? `${event.userId ?? ''}:${event.at ?? ''}:${state.chat.length}`),
+                id: safeText(event.id, `${safeText(event.userId, '')}:${safeText(event.at, '')}:${baseChat.length}`),
                 userId: event.userId ?? null,
-                name: String(event.name ?? ''),
-                handle: String(event.handle ?? event.name ?? ''),
+                name: safeText(event.name),
+                handle: safeText(event.handle ?? event.name),
                 nyaitterId: event.nyaitterId ?? null,
                 handleId: event.handleId ?? null,
                 guest: Boolean(event.guest),
-                text: String(event.text ?? ''),
+                text: safeText(event.text),
                 at: event.at ?? null,
                 displayRanks: event.displayRanks,
             };
-            const chat = [...state.chat, message];
-            if (chat.length > CHAT_LIMIT) chat.splice(0, chat.length - CHAT_LIMIT);
-            state = { ...state, chat };
+            const existing = baseChat.findIndex((item) => String(item?.id) === String(message.id));
+            if (existing !== -1) {
+                const chat = baseChat.slice();
+                chat[existing] = message;
+                state = { ...state, chat };
+            } else {
+                const chat = [...baseChat, message];
+                if (chat.length > CHAT_LIMIT) chat.splice(0, chat.length - CHAT_LIMIT);
+                state = { ...state, chat };
+            }
             break;
         }
         case 'chat-delete':
-            state = { ...state, chat: state.chat.filter((item) => String(item.id) !== String(event.id)) };
+            if (event.id === null || event.id === undefined) break;
+            state = { ...state, chat: (Array.isArray(state.chat) ? state.chat : []).filter((item) => String(item?.id) !== String(event.id)) };
             break;
         case 'chat-clear':
             state = { ...state, chat: [] };
             break;
-        case 'reaction':
-            state = { ...state, lastReaction: { userId: event.userId ?? null, emoji: String(event.emoji || ''), at: Date.now() } };
+        case 'reaction': {
+            const emoji = safeText(event.emoji);
+            if (!emoji) break;
+            state = { ...state, lastReaction: { userId: event.userId ?? null, emoji, at: Date.now() } };
             break;
+        }
         case 'hand': {
-            const userId = String(event.userId ?? '');
+            const rawUserId = event.userId ?? event.user_id;
+            const userId = safeText(rawUserId);
             if (!userId) break;
-            state = applyHandEvent(state, { userId, name: event.name, raised: event.raised !== false, at: event.at });
+            state = applyHandEvent(state, { userId, name: event.name, raised: event.raised !== false, at: Number(event.at) });
             if (userId === state.selfId) {
                 const handRaised = event.raised !== false;
                 const role = clientRole({ serverRole: state.serverRole, handRaised });
@@ -234,35 +271,39 @@ export function reduceRoom(prev, event = {}) {
             break;
         }
         case 'hand-queue': {
-            const queue = createHandQueue(event.queue || []);
+            const queue = createHandQueue(Array.isArray(event.queue) ? event.queue : (Array.isArray(state.handQueue) ? state.handQueue : []));
             state = { ...state, handQueue: queue.list() };
             break;
         }
         case 'hand-reject': {
-            const userId = String(event.userId ?? '');
-            state = { ...state, handQueue: state.handQueue.filter((entry) => entry.userId !== userId) };
+            const userId = safeText(event.userId ?? event.user_id);
+            if (!userId) break;
+            state = { ...state, handQueue: (Array.isArray(state.handQueue) ? state.handQueue : []).filter((entry) => entry.userId !== userId) };
             if (userId === state.selfId && state.handRaised) {
                 state = { ...state, handRaised: false, role: clientRole({ serverRole: state.serverRole, handRaised: false }) };
             }
             break;
         }
         case 'kicked': {
-            state = { ...state, joined: false, connection: 'ended', error: event.message || '' };
-            effects.push({ type: 'kicked', message: event.message || '' });
+            const message = safeText(event.message);
+            state = { ...state, joined: false, connection: 'ended', error: message };
+            effects.push({ type: 'kicked', message });
             break;
         }
         case 'ended': {
-            state = { ...state, joined: false, ended: true, connection: 'ended', error: event.message || '' };
-            effects.push({ type: 'ended', message: event.message || '' });
+            const message = safeText(event.message);
+            state = { ...state, joined: false, ended: true, connection: 'ended', error: message };
+            effects.push({ type: 'ended', message });
             break;
         }
         case 'error': {
-            state = { ...state, error: String(event.message || '') };
-            effects.push({ type: 'toast', message: String(event.message || '') });
+            const message = safeText(event.message);
+            state = { ...state, error: message };
+            effects.push({ type: 'toast', message });
             break;
         }
         case 'connection': {
-            state = { ...state, connection: event.value || state.connection };
+            if (typeof event.value === 'string' && event.value) state = { ...state, connection: event.value };
             break;
         }
         default:
@@ -272,7 +313,7 @@ export function reduceRoom(prev, event = {}) {
 }
 
 function applyHandEvent(state, { userId, name, raised, at }) {
-    const queue = createHandQueue(state.handQueue);
+    const queue = createHandQueue(Array.isArray(state.handQueue) ? state.handQueue : []);
     if (raised) queue.raise({ userId, name: name || findRosterEntry(state.roster, userId)?.name || '' }, Number.isFinite(at) ? at : Date.now());
     else queue.lower(userId);
     return { ...state, handQueue: queue.list() };
@@ -280,6 +321,7 @@ function applyHandEvent(state, { userId, name, raised, at }) {
 
 /** Listener raises a hand (listener → requested). */
 export function raiseHand(state) {
+    if (state?.selfId === null || state?.selfId === undefined) return { state, effects: [] };
     if (!permissionsFor(state.role).raiseHand || !['listener', 'speaker'].includes(state.role)) return { state, effects: [] };
     const role = state.role === 'listener' ? 'requested' : state.role;
     const queue = createHandQueue(state.handQueue);
@@ -292,6 +334,7 @@ export function raiseHand(state) {
 
 /** Requested/listener lowers their hand (requested → listener). */
 export function cancelHand(state) {
+    if (state?.selfId === null || state?.selfId === undefined) return { state, effects: [] };
     if (!state.handRaised && state.role !== 'requested') return { state, effects: [] };
     const queue = createHandQueue(state.handQueue);
     queue.lower(state.selfId);

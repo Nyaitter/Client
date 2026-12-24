@@ -495,6 +495,15 @@ textarea.mcs-input {
     max-height: inherit;
     background: var(--mcs-surface);
     color: var(--mcs-text);
+    outline: none;
+}
+
+/* Programmatic focus (dialog/sheet open) lands on the card itself: no ring. */
+.mcs-stage-dialog-card:focus,
+.mcs-stage-dialog-card:focus-visible,
+.mcs-stage-sheet-card:focus,
+.mcs-stage-sheet-card:focus-visible {
+    outline: none;
 }
 
 .mcs-stage-dialog-head {
@@ -517,6 +526,7 @@ textarea.mcs-input {
     gap: 12px;
     padding: 16px;
     overflow-y: auto;
+    overscroll-behavior: contain;
     min-height: 0;
 }
 
@@ -596,6 +606,7 @@ textarea.mcs-input {
     flex: 1;
     min-width: 0;
     font-size: var(--mcs-fs-md);
+    font-weight: 600;
 }
 
 /* ---------- Stage room ---------- */
@@ -639,6 +650,22 @@ textarea.mcs-input {
 .mcs-stage-room :is(button, a, input, select):focus-visible {
     outline: 2px solid var(--mcs-accent);
     outline-offset: 2px;
+}
+
+.mcs-stage-room .mcs-btn {
+    transition: background var(--mcs-motion), border-color var(--mcs-motion), color var(--mcs-motion), transform 90ms ease-out;
+}
+
+.mcs-stage-room .mcs-btn:active:not(:disabled) {
+    transform: translateY(1px);
+}
+
+.mcs-stage-room .mcs-seg-btn {
+    min-height: var(--mcs-touch);
+}
+
+.mcs-stage-room .mcs-seg-btn:active:not(:disabled):not(.is-active) {
+    background: var(--mcs-track);
 }
 
 .mcs-stage-top {
@@ -737,7 +764,7 @@ textarea.mcs-input {
 }
 
 .mcs-stage-preset {
-    min-height: 36px;
+    min-height: var(--mcs-touch);
     padding: 0 12px;
     border: 1px solid var(--mcs-border);
     border-radius: var(--mcs-radius-pill);
@@ -913,6 +940,7 @@ textarea.mcs-input {
     grid-template-columns: minmax(0, 1fr);
     gap: 8px;
     overflow-y: auto;
+    overscroll-behavior: contain;
     min-height: 0;
 }
 
@@ -1065,6 +1093,16 @@ textarea.mcs-input {
     color: var(--mcs-text-muted);
     flex-shrink: 0;
     text-align: left;
+    transition: background var(--mcs-motion), color var(--mcs-motion);
+}
+
+.mcs-stage-listeners-head:hover {
+    background: var(--mcs-track);
+    color: var(--mcs-text);
+}
+
+.mcs-stage-listeners-head:active {
+    background: color-mix(in srgb, var(--mcs-text) 9%, transparent);
 }
 
 .mcs-stage-listeners-chevron {
@@ -1225,6 +1263,7 @@ textarea.mcs-input {
     flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;
+    overscroll-behavior: contain;
     padding: 8px;
     display: flex;
     flex-direction: column;
@@ -1293,8 +1332,8 @@ textarea.mcs-input {
 .mcs-stage-chat-delete {
     display: grid;
     place-items: center;
-    width: 32px;
-    height: 32px;
+    width: 36px;
+    height: 36px;
     flex-shrink: 0;
     padding: 0;
     border: 0;
@@ -1302,6 +1341,7 @@ textarea.mcs-input {
     background: transparent;
     color: var(--mcs-text-muted);
     opacity: 0.75;
+    transition: background var(--mcs-motion), color var(--mcs-motion);
 }
 
 .mcs-stage-chat-delete:hover {
@@ -1419,6 +1459,14 @@ textarea.mcs-input {
 
 .mcs-dock-btn:hover:not(:disabled) {
     background: var(--mcs-track);
+}
+
+.mcs-dock-btn:active:not(:disabled) {
+    background: color-mix(in srgb, var(--mcs-text) 10%, transparent);
+}
+
+.mcs-dock-btn.is-active:active:not(:disabled) {
+    background: var(--mcs-accent-hover);
 }
 
 .mcs-dock-btn.is-active {
@@ -1546,6 +1594,7 @@ textarea.mcs-input {
     background: var(--mcs-surface);
     color: var(--mcs-text);
     overflow: hidden;
+    outline: none;
 }
 
 .mcs-stage-sheet-head {
@@ -1570,6 +1619,7 @@ textarea.mcs-input {
 .mcs-stage-sheet-body {
     padding: 4px 16px calc(16px + env(safe-area-inset-bottom));
     overflow-y: auto;
+    overscroll-behavior: contain;
     min-height: 0;
     display: grid;
     gap: 16px;
@@ -1577,8 +1627,22 @@ textarea.mcs-input {
 
 .mcs-stage-sheet-section {
     display: grid;
-    gap: 10px;
+    gap: 8px;
     padding-top: 12px;
+}
+
+.mcs-stage-danger-section h3 {
+    color: var(--mcs-danger);
+}
+
+.mcs-stage-danger-section .mcs-stage-danger-button {
+    width: 100%;
+    background: color-mix(in srgb, var(--mcs-danger) 6%, transparent);
+}
+
+.mcs-stage-danger-section .mcs-stage-danger-button:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--mcs-danger) 12%, transparent);
+    border-color: var(--mcs-danger);
 }
 
 .mcs-stage-sheet-section + .mcs-stage-sheet-section {
@@ -1704,6 +1768,14 @@ textarea.mcs-input {
 
 .mcs-stage-sheet-row:hover {
     background: var(--mcs-track);
+}
+
+.mcs-stage-sheet-row:active {
+    background: color-mix(in srgb, var(--mcs-text) 9%, transparent);
+}
+
+.mcs-stage-sheet-row[data-danger='true']:hover {
+    background: color-mix(in srgb, var(--mcs-danger) 10%, transparent);
 }
 
 .mcs-stage-sheet-row[data-danger='true'] {

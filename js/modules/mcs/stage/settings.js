@@ -24,9 +24,12 @@ export function normalizeStageSettings(raw = {}) {
     };
 }
 
-export function loadStageSettings(storage = globalThis.localStorage) {
+// localStorage can throw on mere access (privacy mode / sandboxed iframes), so the
+// default is resolved inside the try block instead of as a default parameter.
+export function loadStageSettings(storage) {
     try {
-        const raw = storage?.getItem?.(STAGE_SETTINGS_KEY);
+        const store = storage === undefined ? globalThis.localStorage : storage;
+        const raw = store?.getItem?.(STAGE_SETTINGS_KEY);
         if (!raw) return { ...DEFAULT_STAGE_SETTINGS };
         return normalizeStageSettings(JSON.parse(raw));
     } catch (_) {
@@ -35,8 +38,12 @@ export function loadStageSettings(storage = globalThis.localStorage) {
 }
 
 export function saveStageSettings(storage, patch = {}) {
-    const next = normalizeStageSettings({ ...loadStageSettings(storage), ...patch });
-    try { storage?.setItem?.(STAGE_SETTINGS_KEY, JSON.stringify(next)); } catch (_) {}
+    const safePatch = patch && typeof patch === 'object' ? patch : {};
+    const next = normalizeStageSettings({ ...loadStageSettings(storage), ...safePatch });
+    try {
+        const store = storage === undefined ? globalThis.localStorage : storage;
+        store?.setItem?.(STAGE_SETTINGS_KEY, JSON.stringify(next));
+    } catch (_) {}
     return next;
 }
 

@@ -18,11 +18,12 @@ import { loadStageSettings, saveStageSettings, bufferToJitterMs } from './settin
 import { permissionsFor } from './roles.js';
 
 let activeRoom = null;
+let mountGeneration = 0;
 
 /** Entry point used by calls.js to forward WS `call:*` events for `stage:*` rooms. */
 export function handleStageEvent(rawEvent) {
     if (!activeRoom) return false;
-    return activeRoom.transport.handleEvent(rawEvent);
+    try { return activeRoom.transport.handleEvent(rawEvent); } catch (_) { return false; }
 }
 
 export function stageConnectionInterrupted() { activeRoom?.onInterrupted?.(); }
@@ -30,13 +31,15 @@ export function stageConnectionRestored() { activeRoom?.onRestored?.(); }
 export function stageConnectionClosed() { activeRoom?.onClosed?.(); }
 
 export async function mountStageRoom(stageId, container, context) {
+    const generation = ++mountGeneration;
+    const isCurrent = () => generation === mountGeneration && !context?.signal?.aborted;
     const id = String(stageId);
     const client = globalThis.NyaitterClientInstance;
     if (!client?.calls?.getStage) throw new Error(t('stage.page_title'));
     if (activeRoom) activeRoom.leave(false, { stay: true });
 
     const info = await client.calls.getStage(id, { signal: context?.signal });
-    if (context?.signal?.aborted) return { leave: () => {} };
+    if (!isCurrent()) return { leave: () => {} };
 
     let guestId = null;
     if (!getCurrentUser()) {
@@ -44,12 +47,13 @@ export async function mountStageRoom(stageId, container, context) {
             throw new Error(t('call.login_required'));
         }
         const guest = await client.calls.createGuestSession(id, { signal: context?.signal });
+        if (!isCurrent()) return { leave: () => {} };
         guestId = guest.guest_id;
         await connectGuestRealtime();
     } else {
         await waitForRealtimeOpen();
     }
-    if (context?.signal?.aborted) return { leave: () => {} };
+    if (!isCurrent()) return { leave: () => {} };
 
     let state = createRoomState(guestId ? { ...info, guest: true } : info, {
         selfId: guestId || getCurrentUser()?.id,
@@ -63,7 +67,14 @@ export async function mountStageRoom(stageId, container, context) {
     let leaving = false;
     let currentDevices = { audio: '', video: '' };
 
-    const view = createRoomView({ container, stageId: id, settings, onAction: (action, data) => { void handleAction(action, data); } });
+    const view = createRoomView({
+        container, stageId: id, settings,
+        onAction: (action, data) => {
+            void handleAction(action, data).catch((error) => {
+                if (!cleaned) view.setStatus(error?.message || String(error), 'error');
+            });
+        },
+    });
 
     const wsSend = (type, payload = {}) => {
         const socket = getRealtimeChannel();
@@ -151,15 +162,16 @@ export async function mountStageRoom(stageId, container, context) {
     }
 
     function requestJoin() {
-        if (pendingJoin || state.joined || state.ended) return;
+        if (pendingJoin || state.joined || state.ended || cleaned) return;
         const requestId = `${Date.now()}-${++joinSeq}`;
         const timer = setTimeout(() => {
-            if (pendingJoin?.id !== requestId) return;
+            if (cleaned || pendingJoin?.id !== requestId) return;
             pendingJoin = null;
             try { transport.leave(); } catch (_) {}
             view.setStatus(t('call.join_failed_retry'), 'error');
             view.setRetryVisible(true);
             state = { ...state, connection: 'idle' };
+            view.update(state);
         }, 10000);
         pendingJoin = { id: requestId, timer };
         view.setRetryVisible(false);
@@ -250,7 +262,7 @@ export async function mountStageRoom(stageId, container, context) {
                 case 'kicked': {
                     stopLocalPublishing();
                     media.syncPeers();
-                    void showAppAlert(effect.message || t('call.stage_ended'));
+                    void Promise.resolve(showAppAlert(effect.message || t('call.stage_ended'))).catch(() => {});
                     break;
                 }
                 case 'left': {
@@ -281,16 +293,20 @@ export async function mountStageRoom(stageId, container, context) {
     }
 
     function afterStateChange() {
+        if (cleaned) return;
         if (state.joined) {
             media.syncPeers();
             view.attachVideo(`u:${state.selfId}`, media.getLocalStream());
             if (media.getShareStream()) view.attachVideo(`s:${state.selfId}`, media.getShareStream());
         }
-        if (view.getOpenSheet() === 'manage') mountManageInvite();
+        if (view.getOpenSheet() === 'manage') {
+            const hostEl = view.root.querySelector('[data-stage-manage-invite]');
+            if (hostEl && !hostEl.firstElementChild) mountManageInvite();
+        }
     }
 
     function handleTransportEvent(event) {
-        if (cleaned) return;
+        if (cleaned || !event || typeof event !== 'object') return;
         switch (event.type) {
             case 'joined': {
                 if (pendingJoin && event.requestId && pendingJoin.id !== event.requestId) return;
@@ -308,7 +324,7 @@ export async function mountStageRoom(stageId, container, context) {
                 break;
             }
             case 'signal': {
-                void media.handleSignal(event);
+                void media.handleSignal(event).catch(() => {});
                 break;
             }
             case 'screen': {
@@ -367,12 +383,13 @@ export async function mountStageRoom(stageId, container, context) {
         try {
             const had = media.localTracks('audio').length > 0;
             if (!had) await media.startCapture({ audio: true, audioDeviceId: currentDevices.audio });
+            if (cleaned) return;
             const nextOn = had ? !media.hasEnabled('audio') : true;
             media.setTrackEnabled('audio', nextOn);
             view.setLocalMedia({ audioOn: nextOn && !state.forceMuted });
             sendState();
         } catch (error) {
-            view.setStatus(error.message || t('call.device_unusable', { message: '' }), 'error');
+            if (!cleaned) view.setStatus(error.message || t('call.device_unusable', { message: '' }), 'error');
         }
     }
 
@@ -382,13 +399,14 @@ export async function mountStageRoom(stageId, container, context) {
         try {
             const had = media.localTracks('video').length > 0;
             if (!had) await media.startCapture({ audio: false, video: true, videoDeviceId: currentDevices.video });
+            if (cleaned) return;
             const nextOn = had ? !media.hasEnabled('video') : true;
             media.setTrackEnabled('video', nextOn);
             view.setLocalMedia({ videoOn: nextOn && !state.forceCameraOff });
             view.attachVideo(`u:${state.selfId}`, media.getLocalStream());
             sendState();
         } catch (error) {
-            view.setStatus(error.message || t('call.device_unusable', { message: '' }), 'error');
+            if (!cleaned) view.setStatus(error.message || t('call.device_unusable', { message: '' }), 'error');
         }
     }
 
@@ -403,11 +421,12 @@ export async function mountStageRoom(stageId, container, context) {
         }
         try {
             const stream = await media.startShare();
+            if (cleaned) return;
             view.setLocalMedia({ sharing: true });
             view.attachVideo(`s:${state.selfId}`, stream);
             sendState();
         } catch (error) {
-            if (error?.name !== 'NotAllowedError') view.setStatus(error.message || t('call.share_unsupported'), 'error');
+            if (!cleaned && error?.name !== 'NotAllowedError') view.setStatus(error.message || t('call.share_unsupported'), 'error');
         }
     }
 
@@ -440,23 +459,27 @@ export async function mountStageRoom(stageId, container, context) {
         const hadTracks = media.localTracks(kind).length > 0;
         const wasOn = media.hasEnabled(kind);
         media.stopCapture(kind);
+        if (cleaned) return;
         try {
             if (hadTracks) {
                 if (kind === 'audio') await media.startCapture({ audio: true, audioDeviceId: deviceId });
                 else await media.startCapture({ audio: false, video: true, videoDeviceId: deviceId });
+                if (cleaned) return;
                 if (!wasOn) media.setTrackEnabled(kind, false);
                 view.setLocalMedia(kind === 'audio' ? { audioOn: media.hasEnabled(kind) } : { videoOn: media.hasEnabled(kind) });
                 if (kind === 'video') view.attachVideo(`u:${state.selfId}`, media.getLocalStream());
                 sendState();
             }
         } catch (error) {
-            view.setStatus(error.message || t('call.device_change_failed', { message: '' }), 'error');
+            if (!cleaned) view.setStatus(error.message || t('call.device_change_failed', { message: '' }), 'error');
         }
     }
 
     async function updateStage(patch) {
+        if (cleaned) return null;
         try {
             const data = await globalThis.NyaitterClientInstance.calls.updateStage(id, patch);
+            if (cleaned) return data;
             if (data?.stage) {
                 state = {
                     ...state,
@@ -557,8 +580,9 @@ export async function mountStageRoom(stageId, container, context) {
             case 'end-stage': {
                 if (!canModerate(state)) break;
                 if (!await showAppConfirm(t('stagemanage.end_confirm'))) break;
+                if (cleaned) break;
                 const data2 = await updateStage({ status: 'ended' });
-                if (data2) { state = { ...state, ended: true, joined: false, connection: 'ended', status: 'ended' }; view.update(state); }
+                if (data2 && !cleaned) { state = { ...state, ended: true, joined: false, connection: 'ended', status: 'ended' }; view.update(state); }
                 break;
             }
             case 'approve-hand': {
@@ -592,6 +616,7 @@ export async function mountStageRoom(stageId, container, context) {
             case 'kick-user': {
                 if (!data.userId) break;
                 if (!await showAppConfirm(t('stageroom.manage_kick_confirm'))) break;
+                if (cleaned) break;
                 try { transport.sendModerate(data.userId, 'kick'); } catch (error) { view.setStatus(error.message, 'error'); }
                 break;
             }
@@ -630,6 +655,7 @@ export async function mountStageRoom(stageId, container, context) {
 
     // --- lifecycle ---------------------------------------------------------------
     function onInterrupted() {
+        if (cleaned) return;
         if (!state.joined && !state.watching) return;
         state = { ...state, connection: 'reconnecting' };
         view.update(state);
@@ -637,6 +663,7 @@ export async function mountStageRoom(stageId, container, context) {
     }
 
     function onRestored() {
+        if (cleaned) return;
         if (state.ended || state.connection === 'ended') return;
         if (state.watching && !state.joined) { startWatching(); return; }
         if (!state.joined && state.connection !== 'reconnecting') return;
@@ -657,9 +684,34 @@ export async function mountStageRoom(stageId, container, context) {
         media.syncPeers();
     }
 
+    function onOnline() {
+        if (cleaned) return;
+        // Resync after the socket comes back: rebuild peers and re-join/re-watch as needed.
+        if (state.joined || state.watching || state.connection === 'reconnecting') onRestored();
+    }
+
+    function onOffline() {
+        onInterrupted();
+    }
+
+    function onVisibilityChange() {
+        if (cleaned || document.hidden) return;
+        try {
+            if (state.joined) media.syncPeers();
+            void media.resumePlayback().catch(() => {});
+        } catch (_) {}
+    }
+
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
     function cleanup() {
         if (cleaned) return;
         cleaned = true;
+        window.removeEventListener('online', onOnline);
+        window.removeEventListener('offline', onOffline);
+        document.removeEventListener('visibilitychange', onVisibilityChange);
         clearTimeout(pendingJoin?.timer);
         pendingJoin = null;
         inviteController?.abort();
@@ -669,8 +721,8 @@ export async function mountStageRoom(stageId, container, context) {
         try { transport.destroy(); } catch (_) {}
         try { view.destroy(); } catch (_) {}
         if (guestId) {
-            void globalThis.NyaitterClientInstance.calls.deleteGuestSession().catch(() => {});
-            stopGuestRealtime();
+            try { void globalThis.NyaitterClientInstance.calls.deleteGuestSession().catch(() => {}); } catch (_) {}
+            try { stopGuestRealtime(); } catch (_) {}
         }
         if (activeRoom?.transport === transport) activeRoom = null;
     }
@@ -683,7 +735,11 @@ export async function mountStageRoom(stageId, container, context) {
         if (navigate && !stay) window.location.hash = `#stage/${encodeURIComponent(id)}`;
     }
 
-    context?.signal?.addEventListener('abort', () => { if (!leaving) { try { transport.leave(); } catch (_) {} cleanup(); } }, { once: true });
+    const onAbort = () => { if (!leaving) { try { transport.leave(); } catch (_) {} cleanup(); } };
+    if (context?.signal) {
+        if (context.signal.aborted) onAbort();
+        else context.signal.addEventListener('abort', onAbort, { once: true });
+    }
 
     // --- start -------------------------------------------------------------------
     view.update(state);

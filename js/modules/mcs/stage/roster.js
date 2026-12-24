@@ -4,13 +4,17 @@
 import { serverRoleOf } from './roles.js';
 
 export function normalizeRosterEntry(raw) {
-    if (!raw || typeof raw !== 'object') return null;
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
     const userId = raw.user_id ?? raw.userId ?? raw.id;
     if (userId === undefined || userId === null || userId === '') return null;
+    // Reject structured ids (objects/arrays/functions) that would otherwise collapse to
+    // the same "[object Object]" key and merge unrelated participants.
+    if (typeof userId === 'object' || typeof userId === 'function' || typeof userId === 'symbol') return null;
+    const safeString = (value, fallback = '') => (typeof value === 'symbol' ? fallback : String(value ?? fallback));
     return {
-        user_id: userId,
-        name: String(raw.name ?? ''),
-        handle: String(raw.handle ?? raw.name ?? ''),
+        user_id: typeof userId === 'string' ? userId.trim() : userId,
+        name: safeString(raw.name),
+        handle: safeString(raw.handle ?? raw.name),
         nyaitter_id: raw.nyaitter_id ?? null,
         handle_id: raw.handle_id ?? null,
         guest: Boolean(raw.guest),
@@ -33,10 +37,11 @@ export function normalizeRoster(roster) {
     const seen = new Set();
     const out = [];
     for (const raw of list) {
-        const entry = normalizeRosterEntry(raw);
+        let entry = null;
+        try { entry = normalizeRosterEntry(raw); } catch (_) { entry = null; }
         if (!entry) continue;
         const key = String(entry.user_id);
-        if (seen.has(key)) continue;
+        if (!key || seen.has(key)) continue;
         seen.add(key);
         out.push(entry);
     }
@@ -45,7 +50,9 @@ export function normalizeRoster(roster) {
 
 export function rosterMap(roster) {
     const map = new Map();
-    for (const entry of roster || []) map.set(String(entry.user_id), entry);
+    for (const entry of Array.isArray(roster) ? roster : []) {
+        if (entry && typeof entry === 'object') map.set(String(entry.user_id), entry);
+    }
     return map;
 }
 
@@ -88,15 +95,19 @@ export function diffRoster(prevRoster = [], nextRoster = []) {
  * current roster. Old servers send the full roster only; callers fall back to diffRoster.
  */
 export function applyRosterPatch(roster = [], patch = {}) {
-    const changed = patch?.changed;
-    if (!changed || typeof changed !== 'object') return normalizeRoster(roster);
-    const map = rosterMap(normalizeRoster(roster));
+    const changed = patch && typeof patch === 'object' ? patch.changed : null;
+    const base = normalizeRoster(roster);
+    if (!changed || typeof changed !== 'object') return base;
+    const map = rosterMap(base);
     const upserts = Array.isArray(changed.upsert) ? changed.upsert : [];
     for (const raw of upserts) {
         const entry = normalizeRosterEntry(raw);
         if (entry) map.set(String(entry.user_id), entry);
     }
-    for (const id of Array.isArray(changed.remove) ? changed.remove : []) map.delete(String(id));
+    for (const id of Array.isArray(changed.remove) ? changed.remove : []) {
+        if (id === null || id === undefined || typeof id === 'object') continue;
+        map.delete(String(id));
+    }
     return [...map.values()];
 }
 
@@ -105,21 +116,23 @@ export function partitionRoster(roster = []) {
     let host = null;
     const speakers = [];
     const listeners = [];
-    for (const entry of roster) {
+    for (const entry of Array.isArray(roster) ? roster : []) {
+        if (!entry || typeof entry !== 'object') continue;
         if (entry.role === 'host') { if (!host) host = entry; speakers.push(entry); }
         else if (entry.role === 'speaker') speakers.push(entry);
         else listeners.push(entry);
     }
     // Host first, then speakers in roster order.
     speakers.sort((a, b) => (a.role === 'host' ? -1 : 0) - (b.role === 'host' ? -1 : 0));
-    return { host, speakers, listeners, total: roster.length };
+    return { host, speakers, listeners, total: Array.isArray(roster) ? roster.length : 0 };
 }
 
 export function findRosterEntry(roster, userId) {
+    if (userId === null || userId === undefined) return null;
     const key = String(userId);
-    return (roster || []).find((entry) => String(entry.user_id) === key) || null;
+    return (Array.isArray(roster) ? roster : []).find((entry) => String(entry?.user_id) === key) || null;
 }
 
 export function rosterSignature(roster = []) {
-    return roster.map((entry) => `${entry.user_id}:${signatureOf(entry)}`).join('\n');
+    return (Array.isArray(roster) ? roster : []).map((entry) => `${entry?.user_id}:${entry ? signatureOf(entry) : ''}`).join('\n');
 }

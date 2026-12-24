@@ -114,7 +114,7 @@ export function createStageDialog(context, onCreated) {
     const dialog = document.createElement('dialog');
     dialog.className = 'mcs-stage-dialog';
     dialog.setAttribute('aria-labelledby', 'mcs-stage-create-title');
-    dialog.innerHTML = `<div class="mcs-stage-dialog-card">
+    dialog.innerHTML = `<div class="mcs-stage-dialog-card" tabindex="-1" autofocus>
         <header class="mcs-stage-dialog-head"><h2 id="mcs-stage-create-title">${t('stage.create_title')}</h2><button type="button" class="mcs-icon-button" data-stage-close aria-label="${t('common.close')}">${ICONS.close}</button></header>
         <form class="mcs-stage-form" data-stage-create novalidate>
             <div class="mcs-stage-dialog-body">
@@ -139,6 +139,13 @@ export function createStageDialog(context, onCreated) {
         </form>
     </div>`;
     document.body.append(dialog);
+    const nativeShowModal = dialog.showModal.bind(dialog);
+    dialog.showModal = () => {
+        nativeShowModal();
+        // Initial focus goes to the dialog card, not the × button, so the dialog
+        // does not open with an accent focus ring on the close control.
+        dialog.querySelector('.mcs-stage-dialog-card')?.focus?.({ preventScroll: true });
+    };
     context?.addCleanup(() => dialog.remove());
     for (const button of dialog.querySelectorAll('[data-stage-close]')) button.onclick = () => dialog.close();
     dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close(); });
@@ -208,9 +215,9 @@ export function createStageDialog(context, onCreated) {
                 else await openCall('stage', data.stage.id).catch(() => { window.location.hash = `#stage/${encodeURIComponent(data.stage.id)}`; });
             }
         } catch (error) {
-            if (!context?.signal?.aborted) feedback.textContent = error.message;
+            if (!context?.signal?.aborted) feedback.textContent = error.message || String(error);
         } finally {
-            button.disabled = false;
+            if (button.isConnected) button.disabled = false;
         }
     };
     return dialog;
@@ -222,7 +229,7 @@ export async function openStageManageDialog(stageId, { onUpdated } = {}) {
     const dialog = document.createElement('dialog');
     dialog.className = 'mcs-stage-dialog mcs-stage-manage-dialog';
     dialog.setAttribute('aria-labelledby', 'mcs-stage-manage-title');
-    dialog.innerHTML = `<div class="mcs-stage-dialog-card">
+    dialog.innerHTML = `<div class="mcs-stage-dialog-card" tabindex="-1" autofocus>
         <header class="mcs-stage-dialog-head"><h2 id="mcs-stage-manage-title">${t('stageroom.manage_title')}</h2><button type="button" class="mcs-icon-button" data-manage-close aria-label="${t('common.close')}">${ICONS.close}</button></header>
         <div class="mcs-stage-dialog-body" data-manage-body><div class="spinner"></div></div>
     </div>`;
@@ -268,7 +275,7 @@ export async function openStageManageDialog(stageId, { onUpdated } = {}) {
             <section class="mcs-stage-sheet-section">
                 <h3>${t('group.visibility_label')}</h3>
                 <div class="mcs-stage-form-row">
-                    <label class="mcs-field"><span>${t('group.visibility_label')}</span><span class="mcs-select-wrap"><select class="mcs-select nui-input" data-manage-visibility>
+                    <label class="mcs-field"><span class="mcs-sr-only">${t('group.visibility_label')}</span><span class="mcs-select-wrap"><select class="mcs-select nui-input" data-manage-visibility aria-label="${t('group.visibility_label')}">
                         <option value="public" ${stage.visibility === 'public' ? 'selected' : ''}>${t('group.visibility.open')}</option>
                         <option value="private" ${stage.visibility === 'private' ? 'selected' : ''}>${t('stage.visibility_invited')}</option>
                         <option value="group" ${stage.visibility === 'group' ? 'selected' : ''}>${t('nav.groups')}</option>
@@ -288,7 +295,7 @@ export async function openStageManageDialog(stageId, { onUpdated } = {}) {
                 </div>
             </section>
             <p class="mcs-stage-form-error" data-manage-error role="alert"></p>`;
-        const report = (error) => { if (!controller.signal.aborted) body.querySelector('[data-manage-error]').textContent = error.message || String(error); };
+        const report = (error) => { if (!controller.signal.aborted) { const el = body.querySelector('[data-manage-error]'); if (el) el.textContent = error?.message || String(error); } };
         const update = async (payload) => {
             try {
                 const result = await globalThis.NyaitterClientInstance.calls.updateStage(stageId, payload, { signal: controller.signal });
@@ -389,6 +396,7 @@ export async function openStageManageDialog(stageId, { onUpdated } = {}) {
     dialog.querySelector('[data-manage-close]').onclick = closeWithAbort;
     dialog.addEventListener('cancel', (event) => { event.preventDefault(); closeWithAbort(); });
     dialog.showModal();
+    dialog.querySelector('.mcs-stage-dialog-card')?.focus?.({ preventScroll: true });
     await render();
     return { close: closeWithAbort };
 }

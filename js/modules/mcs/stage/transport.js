@@ -28,11 +28,13 @@ export const STAGE_CAPABILITY_DEFAULTS = Object.freeze({
 
 export function normalizeCapabilities(source = {}) {
     const merged = { ...STAGE_CAPABILITY_DEFAULTS };
-    if (source && typeof source === 'object') {
-        for (const key of Object.keys(STAGE_CAPABILITY_DEFAULTS)) {
-            if (typeof source[key] === 'boolean') merged[key] = source[key];
+    try {
+        if (source && typeof source === 'object') {
+            for (const key of Object.keys(STAGE_CAPABILITY_DEFAULTS)) {
+                if (typeof source[key] === 'boolean') merged[key] = source[key];
+            }
         }
-    }
+    } catch (_) {}
     // No audience cap is ever derived from server fields.
     merged.unlimitedAudience = true;
     merged.maxAudience = null;
@@ -41,7 +43,10 @@ export function normalizeCapabilities(source = {}) {
 
 /** Maps a raw WS `call:*`/`stage:*` event into the internal stage event shape. */
 export function normalizeStageEvent(raw = {}) {
-    const type = String(raw.type || '');
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    const type = typeof raw.type === 'string' ? raw.type.trim() : '';
+    if (!type) return null;
+    const text = (value, fallback = '') => (value === null || value === undefined ? fallback : String(value));
     const base = { raw, room: raw.room ?? null };
     switch (type) {
         case 'call:watching': return { ...base, type: 'watching' };
@@ -53,30 +58,33 @@ export function normalizeStageEvent(raw = {}) {
         case 'call:roster':
             return {
                 ...base, type: 'roster', roster: Array.isArray(raw.roster) ? raw.roster : [],
-                revision: raw.revision ?? null, changed: raw.changed ?? null,
+                revision: raw.revision !== null && raw.revision !== undefined && raw.revision !== '' && Number.isFinite(Number(raw.revision))
+                    ? Number(raw.revision)
+                    : null,
+                changed: raw.changed && typeof raw.changed === 'object' ? raw.changed : null,
             };
         case 'call:signal': return { ...base, type: 'signal', from: raw.from, data: raw.data };
-        case 'call:moderated': return { ...base, type: 'moderated', action: raw.action, value: raw.value };
-        case 'call:kicked': return { ...base, type: 'kicked', message: raw.message };
+        case 'call:moderated': return { ...base, type: 'moderated', action: text(raw.action), value: raw.value };
+        case 'call:kicked': return { ...base, type: 'kicked', message: text(raw.message) };
         case 'call:screen':
             return {
-                ...base, type: 'screen', userId: raw.user_id, active: Boolean(raw.active),
+                ...base, type: 'screen', userId: raw.user_id ?? raw.userId, active: Boolean(raw.active),
                 streamId: raw.stream_id ?? null, trackId: raw.track_id ?? null, label: raw.label ?? null,
             };
         case 'call:chat':
             return {
                 ...base, type: 'chat', id: raw.id, userId: raw.user_id, name: raw.name,
                 handle: raw.handle, nyaitterId: raw.nyaitter_id ?? null, handleId: raw.handle_id ?? null,
-                guest: Boolean(raw.guest), text: String(raw.text ?? ''), at: raw.at,
+                guest: Boolean(raw.guest), text: text(raw.text), at: raw.at,
                 displayRanks: raw.display_ranks,
             };
         case 'call:chat-delete': return { ...base, type: 'chat-delete', id: raw.id };
         case 'call:chat-clear': return { ...base, type: 'chat-clear' };
-        case 'call:transcript': return { ...base, type: 'transcript', userId: raw.user_id, text: raw.text };
-        case 'call:stage': return { ...base, type: 'stage', status: raw.status };
-        case 'call:ended': return { ...base, type: 'ended', message: raw.message };
-        case 'call:error': return { ...base, type: 'error', requestId: raw.request_id, message: raw.message };
-        case 'call:reaction': return { ...base, type: 'reaction', userId: raw.user_id, emoji: String(raw.emoji ?? raw.text ?? '') };
+        case 'call:transcript': return { ...base, type: 'transcript', userId: raw.user_id, text: text(raw.text) };
+        case 'call:stage': return { ...base, type: 'stage', status: typeof raw.status === 'string' ? raw.status : '' };
+        case 'call:ended': return { ...base, type: 'ended', message: text(raw.message) };
+        case 'call:error': return { ...base, type: 'error', requestId: raw.request_id, message: text(raw.message) };
+        case 'call:reaction': return { ...base, type: 'reaction', userId: raw.user_id, emoji: text(raw.emoji ?? raw.text) };
         case 'stage:hand':
         case 'call:hand':
             return {
@@ -151,7 +159,8 @@ export function createMeshStageTransport({ stageId, send, capabilities = {} } = 
             return true;
         },
         handleEvent(raw) {
-            const event = normalizeStageEvent(raw);
+            let event = null;
+            try { event = normalizeStageEvent(raw); } catch (_) { event = null; }
             if (!event) return false;
             emit(event);
             return true;

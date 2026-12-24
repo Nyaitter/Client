@@ -7,10 +7,22 @@ export function createHandQueue(initial = []) {
     /** @type {{userId: string, name: string, raisedAt: number, seq: number}[]} */
     let entries = [];
 
+    const toTime = (value, fallback = 0) => {
+        if (typeof value === 'number' && Number.isFinite(value)) return value;
+        if (typeof value === 'string' && value.trim() !== '') {
+            const parsed = Number(value);
+            if (Number.isFinite(parsed)) return parsed;
+        }
+        return fallback;
+    };
+
     const normalize = (entry) => {
-        const userId = String(entry?.userId ?? entry?.user_id ?? entry?.id ?? '');
+        if (entry === null || entry === undefined) return null;
+        const rawId = typeof entry === 'object' ? (entry.userId ?? entry.user_id ?? entry.id) : entry;
+        if (rawId === null || rawId === undefined || typeof rawId === 'object') return null;
+        const userId = String(rawId);
         if (!userId) return null;
-        const raisedAt = Number.isFinite(entry?.raisedAt) ? entry.raisedAt : Number(entry?.at) || 0;
+        const raisedAt = toTime(entry?.raisedAt, toTime(entry?.at, 0));
         return {
             userId,
             name: String(entry?.name ?? ''),
@@ -31,33 +43,41 @@ export function createHandQueue(initial = []) {
         sort();
     }
 
-    const indexOf = (userId) => entries.findIndex((entry) => entry.userId === String(userId));
+    const indexOf = (userId) => {
+        if (userId === null || userId === undefined) return -1;
+        return entries.findIndex((entry) => entry.userId === String(userId));
+    };
 
     const snapshot = () => entries.map((entry) => ({ ...entry }));
+
+    const lower = (userId) => {
+        const index = indexOf(userId);
+        if (index === -1) return false;
+        entries.splice(index, 1);
+        return true;
+    };
 
     return {
         /** Adds a hand. Raising again keeps the original place in line. */
         raise(user, at = Date.now()) {
-            const userId = String(typeof user === 'object' ? (user?.userId ?? user?.user_id ?? user?.id ?? '') : user);
+            if (user === null || user === undefined) return snapshot();
+            const rawId = typeof user === 'object' ? (user?.userId ?? user?.user_id ?? user?.id ?? '') : user;
+            if (typeof rawId === 'object') return snapshot();
+            const userId = String(rawId ?? '');
             if (!userId) return snapshot();
             const existing = indexOf(userId);
             if (existing !== -1) {
                 if (typeof user === 'object' && user?.name) entries[existing].name = String(user.name);
                 return snapshot();
             }
-            const raisedAt = Number.isFinite(at) ? at : Date.now();
+            const raisedAt = toTime(at, Date.now());
             entries.push({ userId, name: String((typeof user === 'object' ? user?.name : '') || ''), raisedAt, seq: ++sequence });
             sort();
             return snapshot();
         },
-        lower(userId) {
-            const index = indexOf(userId);
-            if (index === -1) return false;
-            entries.splice(index, 1);
-            return true;
-        },
+        lower,
         reject(userId) {
-            return this.lower(userId);
+            return lower(userId);
         },
         /** Removes and returns the approved entry (null if not queued). */
         approve(userId) {
@@ -67,7 +87,7 @@ export function createHandQueue(initial = []) {
             return { ...entry };
         },
         remove(userId) {
-            return this.lower(userId);
+            return lower(userId);
         },
         has(userId) {
             return indexOf(userId) !== -1;
