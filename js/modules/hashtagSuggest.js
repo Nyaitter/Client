@@ -144,7 +144,7 @@ export function setupHashtagSuggest(container) {
         state.open = true;
     }
 
-    async function fetchItems(query, version) {
+    async function fetchItems(query) {
         const client = globalThis.NyaitterClientInstance;
         if (!client?.posts) return [];
         if (!query) {
@@ -186,28 +186,31 @@ export function setupHashtagSuggest(container) {
             close();
             return;
         }
+        // Key and selection events can describe the same token. Keep its request,
+        // options and keyboard selection until the actual token or caret changes.
+        if (found.start === state.start && found.query === state.query) return;
+        close();
         state.accepted = null;
         state.query = found.query;
         state.start = found.start;
-        const version = ++state.version;
+        const version = state.version;
         const run = async () => {
             try {
-                let items = await fetchItems(found.query, version);
+                let items = await fetchItems(found.query);
                 if (version !== state.version) return;
+                if (!editor.isConnected || getEditor() !== editor) {
+                    close();
+                    return;
+                }
                 if (items.length === 0 && found.query) {
                     items = [{ tag: found.query, trending: false }];
                 }
-                if (version !== state.version) return;
                 render(items);
             } catch (error) {
                 if (version === state.version) close();
                 console.error('タグ候補の取得に失敗しました:', error);
             }
         };
-        if (state.timer) {
-            clearTimeout(state.timer);
-            state.timer = null;
-        }
         if (immediate || !found.query) {
             void run();
             return;
@@ -225,7 +228,7 @@ export function setupHashtagSuggest(container) {
         const value = getMarkdownEditorValue(editor);
         const snapshot = getMarkdownEditorSelectionSnapshot(editor);
         const found = findHashtagQuery(value, snapshot.start);
-        if (!found || found.start !== state.start) {
+        if (!found || found.start !== state.start || found.query !== state.query) {
             close();
             return;
         }
@@ -236,6 +239,9 @@ export function setupHashtagSuggest(container) {
         state.accepted = { start: found.start, tag: item.tag };
     }
 
+    container.addEventListener('compositionstart', (event) => {
+        if (isEditorEventTarget(event.target)) close();
+    });
     container.addEventListener('input', (event) => {
         if (event.isComposing || !isEditorEventTarget(event.target)) return;
         scheduleUpdate();
@@ -253,7 +259,11 @@ export function setupHashtagSuggest(container) {
         if (state.open && isEditorEventTarget(event.target)) scheduleUpdate(true);
     });
     container.addEventListener('keydown', (event) => {
-        if (!state.open || event.isComposing || !isEditorEventTarget(event.target)) return;
+        if (event.isComposing || !isEditorEventTarget(event.target)) return;
+        if (!state.open) {
+            if (event.key === 'Escape' && state.query !== null) close();
+            return;
+        }
         if (event.key === 'Escape') {
             event.preventDefault();
             event.stopPropagation();
@@ -266,7 +276,8 @@ export function setupHashtagSuggest(container) {
             event.stopPropagation();
             const next = event.key === 'ArrowDown'
                 ? (state.selected + 1) % state.items.length
-                : (state.selected - 1 + state.items.length) % state.items.length;
+                : (state.selected < 0 ? state.items.length - 1
+                    : (state.selected - 1 + state.items.length) % state.items.length);
             setSelected(next);
             return;
         }
@@ -277,21 +288,21 @@ export function setupHashtagSuggest(container) {
         }
     }, true);
     container.addEventListener('focusout', (event) => {
-        if (!state.open) return;
+        if (state.query === null) return;
         const next = event.relatedTarget;
         if (next instanceof Element
             && (state.popup?.contains(next) || isEditorEventTarget(next))) return;
         close();
     });
     document.addEventListener('pointerdown', (event) => {
-        if (!state.open) return;
+        if (state.query === null) return;
         const target = event.target;
         if (target instanceof Element
             && (state.popup?.contains(target) || isEditorEventTarget(target))) return;
         close();
     }, true);
     document.addEventListener('selectionchange', () => {
-        if (!state.open) return;
+        if (state.query === null) return;
         if (document.activeElement === getEditor()) scheduleUpdate(true);
     });
 

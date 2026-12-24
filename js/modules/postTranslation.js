@@ -1,7 +1,6 @@
 import { t, getLanguage } from './i18n.js';
 import { languageDisplayName, sameLanguage, translateText } from './translateText.js';
 import { renderNyarkDown } from './nyarkdown.js';
-import { centerOf, circularViewTransition } from './viewTransition.js';
 
 let D = {};
 
@@ -54,33 +53,20 @@ export function setupPostTranslationNow(post, postBody, userCache) {
             const root = postBody.closest('[data-post-id]');
             if (root && typeof root.__finalizeSize === 'function') root.__finalizeSize();
         };
+        let reveal = null;
         toggle.addEventListener('click', (event) => {
             event.stopPropagation();
+            reveal?.cancel();
             showingTranslation = !showingTranslation;
-            const rawId = post.id ?? postBody.closest('[data-post-id]')?.dataset.postId;
-            const postId = rawId === undefined || rawId === null
-                ? ''
-                : String(rawId).replace(/[^a-zA-Z0-9_-]/g, '');
-            if (!postId) {
-                apply();
-                return;
+            apply();
+            // 背景が透明な本文は旧スナップショットを残さず、新しい内容だけを表示する。
+            if (document.documentElement.dataset.uiStyle === 'modern'
+                && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                reveal = contentEl.animate?.([{ opacity: 0.72 }, { opacity: 1 }], {
+                    duration: 160,
+                    easing: 'ease-out',
+                });
             }
-            contentEl.style.viewTransitionName = `post-translation-${postId}`;
-            const contentRect = contentEl.getBoundingClientRect();
-            const toggleCenter = centerOf(toggle);
-            const transition = circularViewTransition(
-                {
-                    x: toggleCenter.x - contentRect.left,
-                    y: toggleCenter.y - contentRect.top,
-                },
-                apply,
-                { scope: 'element', durationMs: 350 },
-            );
-            const clearName = () => {
-                contentEl.style.viewTransitionName = '';
-            };
-            if (transition) transition.finished.then(clearName, clearName);
-            else clearName();
         });
         bar.append(label, toggle);
         postBody.insertBefore(bar, postBody.firstChild);

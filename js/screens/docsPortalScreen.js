@@ -1,5 +1,5 @@
 import { t } from '../modules/i18n.js';
-import { DOM } from '../dom.js';
+import { renderDocsHeader } from './docs/header.js';
 import { ICONS } from '../icons.js';
 import { escapeHTML, getSafeConfiguredFileUrl, showLoading } from '../utils/helpers.js';
 import { showScreenCompat } from '../screenManager.js';
@@ -62,15 +62,7 @@ function renderPortalList(documents) {
 }
 
 export async function showDocsPortalScreen(showScreenFn) {
-    DOM.pageHeaderMain.innerHTML = `
-        <div style="display: flex; align-items: center; gap: 0.8rem;">
-            <button type="button" class="back-button" onclick="history.back()" title="${t('admin.back_label')}" style="border:none; background:none; cursor:pointer; color:var(--text-color); display:flex; align-items:center; justify-content:center; padding:0.4rem; border-radius:50%;">
-                ${ICONS.back}
-            </button>
-            <h2 style="margin: 0; font-size: 1.25rem;">${t('docsportal.title')}</h2>
-        </div>
-    `;
-
+    renderDocsHeader('portal');
     showScreenCompat('docs-portal-screen', showScreenFn);
 
     const contentDiv = document.getElementById('docs-portal-content');

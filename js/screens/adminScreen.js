@@ -827,7 +827,7 @@ export async function showAdminLogsScreen(showScreenFn = null) {
             (entries) => {
                 if (entries[0].isIntersecting) void loadMoreLogs();
             },
-            { rootMargin: '300px' },
+            { rootMargin: '240px' },
         ),
     );
     getPostLoadObserver().observe(trigger);
@@ -949,7 +949,7 @@ export async function openReportModal({ targetKind, targetId, targetLabel }) {
         errorElement?.classList.add('hidden');
         const { error } = await globalThis.NyaitterClientInstance.reports.create({
             targetKind,
-            targetId: ['dm', 'hub_emoji_set', 'hub_theme'].includes(targetKind) ? String(targetId) : Number(targetId),
+            targetId: ['dm', 'dm_message', 'hub_emoji_set', 'hub_theme'].includes(targetKind) ? String(targetId) : Number(targetId),
             description: description.value,
         }).then(
             () => ({ error: null }),

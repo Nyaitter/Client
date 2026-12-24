@@ -1,9 +1,10 @@
-import { t } from '../modules/i18n.js';
+import { t, getLanguage } from '../modules/i18n.js';
 import { DOM } from '../dom.js';
 import { ICONS } from '../icons.js';
+import { engagementRatePercent, formatEngagementRate } from '../utils/engagementRate.js';
 
 import { escapeHTML, showLoading } from '../utils/helpers.js';
-import { showScreenCompat } from '../screenManager.js';
+import { getActiveScreenContext, showScreenCompat } from '../screenManager.js';
 import { setupTabbedListView } from '../modules/tabbedView.js';
 import {
     getPostActivityCacheKey,
@@ -16,6 +17,7 @@ let activeActivitySummary = null;
 let activeActivityTabs = null;
 let activeActivityCacheKey = null;
 let activityRealtimeModulePromise = null;
+let activityLoadGeneration = 0;
 
 function loadActivityRealtimeModule() {
     if (!activityRealtimeModulePromise) {
@@ -69,6 +71,13 @@ export function applyRealtimePostMetricsToActivity(event) {
         const count = Number(value);
         if (Number.isFinite(count)) breakdownValues[index].textContent = String(Math.max(0, Math.trunc(count)));
     });
+    if (breakdown.slice(0, 3).some(value => value !== undefined)) {
+        const rateValue = summaryDiv.querySelector('[data-engagement-rate]');
+        if (rateValue) {
+            const [reach, reaction, detail] = Array.from(breakdownValues, node => Number(node.textContent));
+            rateValue.textContent = formatEngagementRate(engagementRatePercent(reach, reaction, detail), getLanguage());
+        }
+    }
     const setTabCount = (key, count) => {
         if (count === undefined || count === null) return;
         const button = tabsDiv.querySelector(`[data-tab="${key}"]`);
@@ -128,20 +137,25 @@ export async function showPostActivityScreen(postId, initialTab = 'quotes', opti
 
     const contentDiv = DOM.postActivityContent;
     const baseCacheKey = getPostActivityCacheKey(normalizedPostId);
+    const generation = ++activityLoadGeneration;
+    const hash = window.location.hash;
+    const signal = getActiveScreenContext()?.signal;
+    const isCurrent = () => generation === activityLoadGeneration && !signal?.aborted
+        && window.location.hash === hash && getPostActivityCacheKey(normalizedPostId) === baseCacheKey;
 
     // 画面進入時は要素を一度消してローディングを表示
-    if (!forceRefresh) {
+    if (!forceRefresh || activeActivityPostId !== normalizedPostId || activeActivityCacheKey !== baseCacheKey) {
         contentDiv.innerHTML = '<div class="spinner" style="margin: 3rem auto;"></div>';
     }
 
-    const fetchTabItems = async (fetcher, cacheKey, shouldForce = false) => {
+    const fetchTabItems = async (fetcher, cacheKey, shouldForce = false, canCache = null) => {
         let cached = shouldForce ? null : getScreenDataCache(cacheKey);
         if (cached) return cached;
         const data = await fetcher();
         if (!data) {
             throw new Error(t('activity.fetch_failed'));
         }
-        setScreenDataCache(cacheKey, data);
+        if (!canCache || canCache()) setScreenDataCache(cacheKey, data);
         return data;
     };
 
@@ -168,7 +182,9 @@ export async function showPostActivityScreen(postId, initialTab = 'quotes', opti
             () => globalThis.NyaitterClientInstance.posts.getActivity(normalizedPostId),
             `${baseCacheKey}_summary`,
             forceRefresh,
+            isCurrent,
         );
+        if (!isCurrent()) return;
         const isAuthor = Boolean(summaryData.is_author);
 
         let summaryDiv = contentDiv.querySelector('.post-activity-impressions');
@@ -199,6 +215,10 @@ export async function showPostActivityScreen(postId, initialTab = 'quotes', opti
                         <span class="post-activity-impressions-value">${value}</span>
                         <span class="post-activity-impressions-label">${escapeHTML(label)}</span>
                     </div>`).join('')}
+                <div class="post-activity-impressions-item">
+                    <span class="post-activity-impressions-value" data-engagement-rate>${escapeHTML(formatEngagementRate(engagementRatePercent(impressions.view, impressions.reaction, impressions.detail), getLanguage()))}</span>
+                    <span class="post-activity-impressions-label">${escapeHTML(t('activity.average_engagement_rate'))}</span>
+                </div>
             </div>`;
         setActiveActivityPost(normalizedPostId);
         activeActivitySummary = summaryDiv;
@@ -255,10 +275,11 @@ export async function showPostActivityScreen(postId, initialTab = 'quotes', opti
             },
         });
     } catch (err) {
+        if (!isCurrent()) return;
         setActiveActivityPost(null);
         console.error('[postActivityScreen] error:', err);
         contentDiv.innerHTML = `<div class="tab-empty-state nui-empty-text" style="padding: 3rem 1rem; text-align: center; color: var(--secondary-text-color);"><p>${escapeHTML(err?.message || t('activity.load_failed'))}</p></div>`;
     } finally {
-        showLoading(false);
+        if (isCurrent()) showLoading(false);
     }
 }
