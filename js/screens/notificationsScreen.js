@@ -552,7 +552,7 @@ function createNotificationAvatar(notification) {
     const icon = getNotificationTypeIcon(notification.type);
     if (from && Number.isInteger(Number(from.id))) {
         wrap.innerHTML = `
-            <img src="${escapeHTML(getUserIconUrl(from))}" class="notification-avatar nui-avatar" alt="">
+            <img src="${escapeHTML(getUserIconUrl(from))}" class="notification-avatar" alt="">
             <span class="notification-type-badge" data-type="${type}">${icon}</span>
         `;
     } else {
