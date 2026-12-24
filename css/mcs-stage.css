@@ -69,18 +69,24 @@
 
 .mcs-stages-search input {
     flex: 1;
+    width: auto;
     min-width: 0;
     min-height: 44px;
+    padding: 0;
     border: 0;
     background: transparent;
-    color: var(--mcs-text);
+    color: var(--nui-text);
     font: inherit;
     font-size: var(--mcs-fs-md);
     outline: none;
 }
 
 .mcs-stages-search input::placeholder {
-    color: var(--mcs-text-muted);
+    color: var(--nui-muted);
+}
+
+.mcs-stages-search input:focus-visible {
+    outline: none;
 }
 
 .mcs-stages-filter {
@@ -358,6 +364,38 @@
     box-sizing: border-box;
 }
 
+/* NyaitterUI (--nui-*) の .nui-input を併用する入力欄。 */
+.mcs-input.nui-input {
+    min-height: var(--mcs-touch);
+    padding: 10px 12px;
+    border-color: var(--nui-border);
+    border-radius: var(--nui-radius-sm);
+    background: var(--nui-bg);
+    color: var(--nui-text);
+    font-size: var(--mcs-fs-md);
+}
+
+.mcs-input.nui-input:hover:not(:focus-visible):not(:disabled) {
+    border-color: var(--nui-border-strong);
+}
+
+.mcs-input.nui-input:focus-visible {
+    outline: var(--nui-focus-ring) solid var(--nui-accent);
+    outline-offset: 2px;
+}
+
+.mcs-input.nui-input::placeholder {
+    color: var(--nui-muted);
+}
+
+/* Native date/time picker + select popup follow the dark theme. */
+html[data-theme='dark'] .mcs-input[type='datetime-local'],
+body.dark .mcs-input[type='datetime-local'],
+html[data-theme='dark'] .mcs-select-wrap .mcs-select,
+body.dark .mcs-select-wrap .mcs-select {
+    color-scheme: dark;
+}
+
 textarea.mcs-input {
     padding: 10px 12px;
     line-height: 1.5;
@@ -372,6 +410,68 @@ textarea.mcs-input {
 
 .mcs-input::placeholder {
     color: var(--mcs-text-muted);
+}
+
+/* ブラウザ既定の検索クリアボタン・装飾を見せない。 */
+.mcs-stages-search input::-webkit-search-cancel-button,
+.mcs-stages-search input::-webkit-search-decoration,
+.mcs-input[type='search']::-webkit-search-cancel-button,
+.mcs-input[type='search']::-webkit-search-decoration {
+    -webkit-appearance: none;
+    appearance: none;
+}
+
+/* select は NyaitterUI の .nui-input を当て、テーマ追従の矢印を重ねる。 */
+.mcs-select-wrap {
+    position: relative;
+    display: block;
+    width: 100%;
+    min-width: 0;
+}
+
+.mcs-select-wrap .mcs-select.nui-input {
+    width: 100%;
+    min-height: var(--mcs-touch);
+    padding: 0 38px 0 12px;
+    border: 1px solid var(--nui-border);
+    border-radius: var(--nui-radius-sm);
+    background: var(--nui-bg);
+    color: var(--nui-text);
+    font: inherit;
+    font-size: var(--mcs-fs-md);
+    line-height: 1.2;
+    -webkit-appearance: none;
+    appearance: none;
+    cursor: pointer;
+}
+
+.mcs-select-wrap .mcs-select.nui-input:hover:not(:focus-visible):not(:disabled) {
+    border-color: var(--nui-border-strong);
+}
+
+.mcs-select-wrap .mcs-select.nui-input:focus-visible {
+    outline: var(--nui-focus-ring) solid var(--nui-accent);
+    outline-offset: 2px;
+}
+
+.mcs-select-arrow {
+    position: absolute;
+    top: 50%;
+    right: 12px;
+    display: grid;
+    place-items: center;
+    width: 16px;
+    height: 16px;
+    color: var(--nui-muted);
+    transform: translateY(-50%);
+    pointer-events: none;
+}
+
+.mcs-select-arrow svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
 }
 
 .mcs-stage-dialog {
@@ -439,20 +539,22 @@ textarea.mcs-input {
     gap: 12px;
 }
 
-.mcs-stage-toggle {
-    display: flex;
+/* NyaitterUI .nui-toggle: label on the left, switch track on the right. */
+.mcs-stage-toggle.nui-toggle {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
-    gap: 10px;
+    gap: 4px 16px;
     min-height: var(--mcs-touch);
+    padding: 4px 0;
     font-size: var(--mcs-fs-md);
     color: var(--mcs-text);
     cursor: pointer;
 }
 
-.mcs-stage-toggle input {
-    width: 20px;
-    height: 20px;
-    accent-color: var(--mcs-accent);
+.mcs-stage-toggle .nui-toggle-label {
+    font-size: var(--mcs-fs-md);
+    font-weight: 600;
 }
 
 .mcs-stage-dialog-foot {
@@ -866,6 +968,18 @@ textarea.mcs-input {
     place-items: center;
 }
 
+.mcs-stage-tile-avatar .mcs-avatar {
+    width: 56px;
+    height: 56px;
+    font-size: 1.4rem;
+}
+
+.mcs-stage-big .mcs-stage-tile-avatar .mcs-avatar {
+    width: 88px;
+    height: 88px;
+    font-size: 2rem;
+}
+
 .mcs-stage-tile[data-has-video='true'] .mcs-stage-tile-avatar {
     opacity: 0;
 }
@@ -1215,15 +1329,25 @@ textarea.mcs-input {
     flex: 1;
     min-width: 0;
     min-height: var(--mcs-touch);
-    padding: 0 12px;
-    border: 1px solid var(--mcs-border);
-    border-radius: var(--mcs-radius-pill);
-    background: var(--mcs-bg);
+    padding: 0 14px;
+    border: 1px solid var(--nui-border);
+    border-radius: var(--nui-radius-pill);
+    background: var(--nui-surface);
+    color: var(--nui-text);
     font-size: var(--mcs-fs-md);
 }
 
+.mcs-stage-chat-form input:hover:not(:focus-visible):not(:disabled) {
+    border-color: var(--nui-border-strong);
+}
+
+.mcs-stage-chat-form input:focus-visible {
+    outline: var(--nui-focus-ring) solid var(--nui-accent);
+    outline-offset: 2px;
+}
+
 .mcs-stage-chat-form input::placeholder {
-    color: var(--mcs-text-muted);
+    color: var(--nui-muted);
 }
 
 .mcs-stage-chat-form input:disabled {
@@ -1731,8 +1855,28 @@ textarea.mcs-input {
         height: 76px;
     }
 
+    .mcs-stage-tile-avatar .mcs-avatar {
+        width: 40px;
+        height: 40px;
+        font-size: 1rem;
+    }
+
+    .mcs-stage-big .mcs-stage-tile-avatar .mcs-avatar {
+        width: 64px;
+        height: 64px;
+        font-size: 1.5rem;
+    }
+
     .mcs-stage-big .mcs-stage-tile {
         height: 100%;
+    }
+
+    .mcs-stage-speakers .mcs-stage-tile-tag {
+        top: 4px;
+        left: 4px;
+        padding: 0 5px;
+        font-size: 0.55rem;
+        line-height: 1.5;
     }
 
     .mcs-stage-tile-bar {

@@ -113,7 +113,7 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
                 <p class="mcs-stage-chat-note" data-stage-chat-note hidden></p>
                 <form class="mcs-stage-chat-form" data-stage-chat-form>
                     <label class="mcs-sr-only" for="mcs-stage-chat-input">${t('stageroom.comment_placeholder')}</label>
-                    <input id="mcs-stage-chat-input" name="message" maxlength="2000" autocomplete="off" placeholder="${t('stageroom.comment_placeholder')}">
+                    <input id="mcs-stage-chat-input" class="nui-input" name="message" maxlength="2000" autocomplete="off" placeholder="${t('stageroom.comment_placeholder')}">
                     <button class="mcs-send" type="submit" aria-label="${t('common.send')}">${ICONS.send}</button>
                 </form>
             </aside>
@@ -283,7 +283,7 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
         el.dataset.speaking = String(Boolean(data.speaking));
         el.dataset.main = String(Boolean(data.isMain));
         el.setAttribute('aria-label', `${data.name}${data.screen ? ` ${t('callview.share_screen_label')}` : ''}`);
-        el.querySelector('[data-tile-avatar]').innerHTML = avatarMarkup(data.entry, 'mcs-avatar-large');
+        el.querySelector('[data-tile-avatar]').innerHTML = avatarMarkup(data.entry);
         el.querySelector('[data-tile-name]').textContent = data.screen
             ? (data.label || t('callview.share_screen_label'))
             : data.name;
@@ -513,8 +513,8 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
             </section>
             ${showDevices ? `<section class="mcs-stage-sheet-section" data-stage-devices>
                 <h3>${t('stageroom.settings_devices')}</h3>
-                <label class="mcs-field"><span>${t('call.device_microphone')}</span><select class="mcs-select" data-stage-device="audio" aria-label="${t('call.device_microphone')}"><option value="">${escapeHTML(t('call.device_default'))}</option></select></label>
-                <label class="mcs-field"><span>${t('call.device_camera')}</span><select class="mcs-select" data-stage-device="video" aria-label="${t('call.device_camera')}"><option value="">${escapeHTML(t('call.device_default'))}</option></select></label>
+                <label class="mcs-field"><span>${t('call.device_microphone')}</span><span class="mcs-select-wrap"><select class="mcs-select nui-input" data-stage-device="audio" aria-label="${t('call.device_microphone')}"><option value="">${escapeHTML(t('call.device_default'))}</option></select><span class="mcs-select-arrow" aria-hidden="true">${ICONS.chevron_down}</span></span></label>
+                <label class="mcs-field"><span>${t('call.device_camera')}</span><span class="mcs-select-wrap"><select class="mcs-select nui-input" data-stage-device="video" aria-label="${t('call.device_camera')}"><option value="">${escapeHTML(t('call.device_default'))}</option></select><span class="mcs-select-arrow" aria-hidden="true">${ICONS.chevron_down}</span></span></label>
             </section>` : ''}`;
         if (lastStats) updateStats(lastStats);
     }
@@ -533,7 +533,7 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
                     ${state.status === 'scheduled' ? `<button type="button" class="mcs-btn mcs-btn-primary" data-stage-action="start-stage">${t('stageroom.manage_start')}</button>` : ''}
                     ${state.status !== 'ended' ? `<button type="button" class="mcs-btn mcs-btn-secondary mcs-stage-danger-button" data-stage-action="end-stage">${t('stageroom.manage_end')}</button>` : ''}
                 </div>
-                <label class="mcs-stage-toggle"><input type="checkbox" data-stage-action="toggle-guest-join" ${state.allowGuestJoin ? 'checked' : ''}><span>${t('stage.guest_toggle_label')}</span></label>
+                <label class="mcs-stage-toggle nui-toggle"><span class="nui-toggle-label">${t('stage.guest_toggle_label')}</span><input type="checkbox" class="nui-toggle-input" role="switch" data-stage-action="toggle-guest-join" ${state.allowGuestJoin ? 'checked' : ''}><span class="nui-toggle-track" aria-hidden="true"><span class="nui-toggle-thumb"></span></span></label>
             </section>
             <section class="mcs-stage-sheet-section">
                 <h3>${t('stageroom.manage_hands')} <span class="mcs-count">${queue.length}</span></h3>
@@ -732,6 +732,9 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
     const onRootClick = (event) => {
         const target = event.target.closest('[data-stage-action]');
         if (target) {
+            // Range / checkbox / select controls report through input or change so
+            // their value is always present and the action fires only once.
+            if (target.matches('input, select, textarea')) return;
             const action = target.dataset.stageAction;
             if (action === 'close-sheet') { openSheet(null); return; }
             if (target.dataset.closeSheet === 'true') openSheet(null);
@@ -754,7 +757,11 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
             onAction('set-volume', { value: Number(target.value) });
         } else if (target.matches('[data-stage-action="set-buffer"]')) {
             onAction('set-buffer', { value: Number(target.value) });
-        } else if (target.matches('[data-stage-action="toggle-guest-join"]')) {
+        }
+    };
+    const onRootChange = (event) => {
+        const target = event.target;
+        if (target.matches('[data-stage-action="toggle-guest-join"]')) {
             onAction('toggle-guest-join', { checked: target.checked });
         } else if (target.matches('[data-stage-device]')) {
             onAction('set-device', { kind: target.dataset.stageDevice, deviceId: target.value });
@@ -783,7 +790,7 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
     root.addEventListener('keydown', onRootKeydown);
     root.addEventListener('keyup', onKeyTile);
     root.addEventListener('input', onRootInput);
-    root.addEventListener('change', onRootInput);
+    root.addEventListener('change', onRootChange);
     root.addEventListener('submit', onRootSubmit);
     document.addEventListener('visibilitychange', onVisibilityChange);
 
@@ -836,7 +843,7 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
             root.removeEventListener('keydown', onRootKeydown);
             root.removeEventListener('keyup', onKeyTile);
             root.removeEventListener('input', onRootInput);
-            root.removeEventListener('change', onRootInput);
+            root.removeEventListener('change', onRootChange);
             root.removeEventListener('submit', onRootSubmit);
             document.removeEventListener('visibilitychange', onVisibilityChange);
             for (const tile of tiles.values()) { try { tile.video.pause(); tile.video.srcObject = null; } catch (_) {} }

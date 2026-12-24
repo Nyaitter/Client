@@ -479,7 +479,7 @@ export async function mountStageRoom(stageId, container, context) {
         inviteController?.abort();
         inviteController = new AbortController();
         hostEl.innerHTML = `<div class="mcs-stage-invite-form">
-            <label class="mcs-field"><span>${t('stageroom.manage_invite_label')}</span><input class="mcs-input" type="search" autocomplete="off" placeholder="${t('group.invite_id_placeholder')}" data-invite-input></label>
+            <label class="mcs-field"><span>${t('stageroom.manage_invite_label')}</span><input class="mcs-input nui-input" type="search" autocomplete="off" placeholder="${t('group.invite_id_placeholder')}" data-invite-input></label>
             <div class="user-invite-suggestions" data-invite-suggestions role="listbox" aria-label="${t('group.invite_suggestions_label')}"></div>
             <div class="user-invite-selected" data-invite-selected aria-live="polite"></div>
             <div class="mcs-stage-invite-actions"><button type="button" class="mcs-btn mcs-btn-secondary mcs-stage-btn-sm" data-invite-submit disabled>${t('stageroom.manage_invite_add')}</button></div>
