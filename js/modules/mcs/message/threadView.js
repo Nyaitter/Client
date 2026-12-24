@@ -35,7 +35,6 @@ import {
     shouldSaveDrafts,
     shouldMarkRead,
     shouldEmitTyping,
-    shouldStripTracking,
     linkPreviewFor,
     sanitizeOutgoingUrl,
     sanitizeOutgoingText,
@@ -119,7 +118,6 @@ export function mountThread(host, {
     let menuButton = null;
     let menuScrollTop = null;
     let lightboxUrl = '';
-    let renderedSigByKey = new Map();
     let rafPending = false;
     let rafOptions = { scrollBottom: false };
     let pendingFiles = [];
@@ -488,7 +486,6 @@ export function mountThread(host, {
             listEl.innerHTML = '';
             topSpacer.style.height = '0px';
             bottomSpacer.style.height = '0px';
-            renderedSigByKey = new Map();
             updateTopStatus();
             return;
         }

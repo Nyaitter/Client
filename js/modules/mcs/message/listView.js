@@ -273,15 +273,6 @@ export function mountThreadList(host, {
     listEl.addEventListener('click', handleListClick);
     listEl.addEventListener('keydown', handleListKey);
 
-    const vmByKey = new Map();
-    const getVM = (key) => {
-        const dm = rawThreads.find((entry) => String(entry.id) === String(key));
-        if (!dm) return null;
-        const vm = buildVM(dm);
-        vmByKey.set(vm.key, vm);
-        return vm;
-    };
-
     render();
     queuePreviewDecrypt(rawThreads);
 
@@ -373,6 +364,5 @@ export function mountThreadList(host, {
             listEl.removeEventListener('keydown', handleListKey);
             host.innerHTML = '';
         },
-        _getVM: getVM,
     };
 }
