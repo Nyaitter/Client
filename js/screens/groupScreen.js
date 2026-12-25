@@ -6,12 +6,12 @@ import { loadPostsWithPagination } from '../modules/pagination.js';
 import { uploadFileViaEdgeFunction, deleteFilesViaEdgeFunction } from '../modules/uploads.js';
 import { initTabGroup } from '../modules/tabSwipe.js';
 
-let groupPostsTabGroupController = null;
-let groupManageTabGroupController = null;
 import { createUserInvitePicker } from '../modules/userInvite.js';
-import { escapeHTML, getUserDisplayId, getSafeConfiguredFileUrl, getUserIconUrl, showAppAlert, showAppConfirm, showLoading } from '../utils/helpers.js';
+import { getGroupImageUrl, groupAvatarImage } from '../utils/groupAvatar.js';
+import { userAvatarAttributes } from '../utils/userAvatar.js';
+import { escapeHTML, getUserDisplayId, showAppAlert, showAppConfirm, showLoading } from '../utils/helpers.js';
 import { rankAvatarAttributes } from '../modules/rankAvatarIntegration.js';
-import { showScreenCompat, onScreenCleanup } from '../screenManager.js';
+import { getActiveScreenContext, showScreenCompat } from '../screenManager.js';
 import { copyEntityUrl } from '../modules/share.js';
 import { getJoinedGroups, invalidateJoinedGroups } from '../modules/joinedGroups.js';
 import '../iconsExtra.js';
@@ -88,23 +88,8 @@ function isGroupOwner(group) {
     return Number(group?.owner_id) === Number(getCurrentUser()?.id);
 }
 
-function getGroupImageUrl(value) {
-    const image = typeof value === 'string' ? value.trim() : '';
-    if (!image) return '';
-    if (/^data:image\/(?:jpeg|png|gif|webp);base64,[a-z0-9+/]+=*$/i.test(image)) return image;
-    if (/^https?:\/\/[^\s"'<>]+$/i.test(image)) return getSafeConfiguredFileUrl(image);
-    const configuredUrl = globalThis.NyaitterClientConfig?.userFileUrl?.(image);
-    const safeConfiguredUrl = getSafeConfiguredFileUrl(configuredUrl);
-    if (safeConfiguredUrl) return safeConfiguredUrl;
-    return /^attachments\/[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(image) && !image.includes('..') ? image : '';
-}
-
 function groupAvatar(group, className = 'nui-avatar') {
-    const imageUrl = getGroupImageUrl(group?.icon_data);
-    if (imageUrl) {
-        return `<img class="${className}" src="${escapeHTML(imageUrl)}" alt="">`;
-    }
-    return `<div class="${className}" aria-hidden="true">${ICONS.group}</div>`;
+    return groupAvatarImage(getGroupImageUrl(group?.icon_data), className);
 }
 
 function groupHeader(group) {
@@ -118,33 +103,64 @@ function groupMeta(group) {
     return t('group.meta_line', { visibility, count: Number(group?.member_count || 0) });
 }
 
+function joinedBadge() {
+    return `<span class="nui-badge nui-badge-accent">${t('group.joined_badge')}</span>`;
+}
+
 function renderGroupCard(group, { joined = false } = {}) {
     const groupId = escapeHTML(String(group.id));
     const name = escapeHTML(group.name || t('post.group_untitled'));
     const description = escapeHTML(group.description || t('group.no_description'));
-    return `<article class="nui-list-item" data-nui="list-item">
+    return `<article class="nui-list-item" data-nui="list-item" data-group-id="${groupId}">
         <a class="nui-list-link" href="#group/${groupId}">
             ${groupAvatar(group)}
             <div class="nui-list-copy">
-                <span class="nui-list-title"><span class="nui-list-title-text">${name}</span>${joined ? `<span class="nui-badge nui-badge-accent">${t('group.joined_badge')}</span>` : ''}</span>
+                <span class="nui-list-title"><span class="nui-list-title-text">${name}</span>${joined ? joinedBadge() : ''}</span>
                 <p class="nui-list-meta">${groupMeta(group)}<br>${description}</p>
             </div>
         </a>
     </article>`;
 }
 
-function showScreen(showScreenFn) {
+// 一覧・詳細・設定は同じ画面を使う。再読み込みでも前の表示を破棄する。
+let disposeGroupView = null;
+
+function beginGroupView(showScreenFn) {
+    const viewerId = getCurrentUser()?.id;
+    if (viewerId == null) {
+        window.location.hash = '#';
+        return null;
+    }
     showScreenCompat('groups-screen', showScreenFn);
+    const content = groupsContent();
+    const context = getActiveScreenContext();
+    if (!content || context?.screenId !== 'groups-screen') return null;
+    disposeGroupView?.();
+    const controller = new AbortController();
+    const dispose = () => {
+        controller.abort();
+        unregister();
+        disposeGroupView = null;
+    };
+    const unregister = context.addCleanup(dispose);
+    disposeGroupView = dispose;
+    const { signal } = controller;
+    const isCurrent = () => !signal.aborted && getCurrentUser()?.id === viewerId;
+    document.addEventListener('current-user-change', () => {
+        if (!isCurrent()) dispose();
+    }, { signal });
+    return { content, signal, isCurrent };
 }
 
-function renderGroupSection(title, content, description = '', options = {}) {
-    const feature = options.feature ? ` data-nui-feature="${escapeHTML(options.feature)}"` : '';
-    const className = options.className ? ` ${escapeHTML(options.className)}` : '';
-    return `<section class="nui-section${className}" data-nui="section"${feature}>
-        <div class="nui-section-heading">
-            <div><h4 class="nui-section-title">${escapeHTML(title)}</h4>${description ? `<p class="nui-help-text">${escapeHTML(description)}</p>` : ''}</div>
+function renderGroupSection(key, title, feature = '') {
+    return `<section class="nui-section group-${key}-section" data-nui="section"${feature ? ` data-nui-feature="${feature}"` : ''}>
+        <div class="nui-section-heading"><h4 class="nui-section-title" id="group-${key}-title">${escapeHTML(title)}</h4></div>
+        <div class="nui-list group-${key}-list" id="group-${key}-list" role="region" aria-labelledby="group-${key}-title">
+            <div class="group-list-feedback">
+                <span class="nui-help-text" role="status"></span>
+                <button type="button" class="nui-button-secondary group-ui-secondary-button" data-nui="button-secondary" hidden></button>
+            </div>
         </div>
-        ${content}
     </section>`;
 }
 
@@ -184,14 +200,31 @@ async function resizeImageToDataUrl(file, maxWidth, maxHeight) {
     return canvas.toDataURL(outputType);
 }
 
-function isStoredImageId(value) {
-    return typeof value === 'string' && value.trim() !== '' && !/^data:image\//i.test(value) && !/^https?:\/\//i.test(value);
+async function saveGroupFields(groupId, fields, imageDrafts) {
+    const uploads = [];
+    let submitted = false;
+    try {
+        for (const [field, draft] of Object.entries(imageDrafts)) {
+            if (!draft) continue;
+            // グループの編集権限と元ファイルの所有権は別。新しい画像を保存して参照を更新する。
+            const key = draft.source ? await uploadFileViaEdgeFunction(imageDataUrlToFile(draft.source)) : null;
+            if (key) uploads.push(key);
+            fields[field] = key;
+        }
+        const groups = globalThis.NyaitterClientInstance.groups;
+        submitted = true;
+        return await (groupId ? groups.update(groupId, fields) : groups.create(fields));
+    } catch (error) {
+        // 保存リクエスト送信後の通信切断は成否不明。参照されている可能性のあるファイルは残す。
+        if (!submitted || [400, 401, 403, 404].includes(error?.status)) {
+            await deleteFilesViaEdgeFunction(uploads);
+        }
+        throw error;
+    }
 }
 
 function setModalIconPreview(container, source = '') {
-    container.innerHTML = source
-        ? `<img src="${escapeHTML(source)}" alt="${t('group.icon_preview_alt')}">`
-        : `<span aria-hidden="true">${ICONS.group}</span>`;
+    container.innerHTML = groupAvatarImage(source, '', { alt: t('group.icon_preview_alt') });
 }
 
 function setModalHeaderPreview(container, source = '') {
@@ -201,38 +234,34 @@ function setModalHeaderPreview(container, source = '') {
     container.classList.toggle('is-empty', !source);
 }
 
-function openGroupModal(group = null) {
+function openGroupModal() {
     document.getElementById('group-edit-modal')?.remove();
 
-    const editing = Boolean(group?.id);
     let newIconDataUrl = null;
     let newHeaderDataUrl = null;
-    let resetIcon = false;
-    let resetHeader = false;
     const modal = document.createElement('div');
     modal.id = 'group-edit-modal';
     modal.className = 'modal-overlay nui-modal-backdrop group-modal-overlay';
     modal.setAttribute('role', 'dialog');
     modal.setAttribute('aria-modal', 'true');
     modal.setAttribute('aria-labelledby', 'group-modal-title');
-    modal.innerHTML = `<div class="modal-content group-modal-content nui-modal" style="width: min(680px, calc(100% - 2rem)); padding: 0;">
+    modal.innerHTML = `<div class="modal-content group-modal-content nui-modal" style="width: min(544px, calc(100% - 2rem)); padding: 0;">
         <button type="button" class="modal-close-btn" aria-label="${t('common.close')}">×</button>
         <form id="group-modal-form" class="nui-form group-modal-form">
-            <header class="group-modal-heading"><h3 id="group-modal-title" class="nui-modal-title">${editing ? t('group.edit_title') : t('group.create_title')}</h3><p class="nui-help-text">${editing ? t('group.modal_help_edit') : t('group.modal_help_create')}</p></header>
+            <header class="group-modal-heading"><h3 id="group-modal-title" class="nui-modal-title">${t('group.create_title')}</h3><p class="nui-help-text">${t('group.modal_help_create')}</p></header>
             <div class="group-edit-hero">
                 <button type="button" class="group-edit-banner" id="group-header-picker" title="${t('group.header_select_title')}"></button>
                 <input type="file" id="group-header-input" accept="image/*" class="hidden">
                 <div class="group-edit-main">
                     <button type="button" class="group-edit-avatar" id="group-icon-picker" title="${t('group.icon_select_title')}"></button>
                     <input type="file" id="group-icon-input" accept="image/*" class="hidden">
-                    <input name="name" class="group-edit-name" maxlength="100" required value="${escapeHTML(group?.name || '')}" placeholder="${t('group.name_label')}" aria-label="${t('group.name_label')}">
+                    <input name="name" class="group-edit-name" maxlength="100" required placeholder="${t('group.name_label')}" aria-label="${t('group.name_label')}">
                 </div>
             </div>
-            ${editing ? `<div class="group-edit-actions"><button type="button" class="nui-button-secondary group-ui-secondary-button" data-nui="button-secondary" id="reset-group-icon">${t('group.icon_delete')}</button><button type="button" class="nui-button-secondary group-ui-secondary-button" data-nui="button-secondary" id="reset-group-header">${t('group.header_delete')}</button></div>` : ''}
-            <label>${t('report.description_label')}<textarea name="description" class="nui-input" maxlength="2000" rows="4" placeholder="${t('group.description_placeholder')}">${escapeHTML(group?.description || '')}</textarea></label>
+            <label>${t('report.description_label')}<textarea name="description" class="nui-input" maxlength="2000" rows="4" placeholder="${t('group.description_placeholder')}"></textarea></label>
             <label>${t('group.visibility_label')}</label>
-            ${renderVisibilityCards(group?.visibility || 'open')}
-            <div class="settings-save-row"><button type="button" class="nui-button-secondary group-ui-secondary-button group-modal-cancel-button" data-nui="button-secondary" data-close-group-modal>${t('common.cancel')}</button><button type="submit" class="nui-button settings-primary-button" data-nui="button">${editing ? t('group.role_save') : t('common.create')}</button></div>
+            ${renderVisibilityCards()}
+            <div class="settings-save-row"><button type="button" class="nui-button-secondary group-ui-secondary-button group-modal-cancel-button" data-nui="button-secondary" data-close-group-modal>${t('common.cancel')}</button><button type="submit" class="nui-button settings-primary-button" data-nui="button">${t('common.create')}</button></div>
         </form>
     </div>`;
     document.body.append(modal);
@@ -242,8 +271,8 @@ function openGroupModal(group = null) {
     const headerInput = modal.querySelector('#group-header-input');
     const iconPreview = modal.querySelector('#group-icon-picker');
     const headerPreview = modal.querySelector('#group-header-picker');
-    setModalIconPreview(iconPreview, getGroupImageUrl(group?.icon_data));
-    setModalHeaderPreview(headerPreview, getGroupImageUrl(group?.header_image));
+    setModalIconPreview(iconPreview);
+    setModalHeaderPreview(headerPreview);
 
     const closeModal = () => {
         document.removeEventListener('keydown', handleKeydown);
@@ -266,7 +295,6 @@ function openGroupModal(group = null) {
             const file = event.target.files?.[0];
             if (!file) return;
             newIconDataUrl = await resizeImageToDataUrl(file, 300, 300);
-            resetIcon = false;
             setModalIconPreview(iconPreview, newIconDataUrl);
         } catch (error) {
             showAppAlert(error.message || t('group.icon_select_failed'));
@@ -277,7 +305,6 @@ function openGroupModal(group = null) {
             const file = event.target.files?.[0];
             if (!file) return;
             newHeaderDataUrl = await resizeImageToDataUrl(file, 1500, 600);
-            resetHeader = false;
             setModalHeaderPreview(headerPreview, newHeaderDataUrl);
         } catch (error) {
             showAppAlert(error.message || t('group.header_select_failed'));
@@ -290,19 +317,6 @@ function openGroupModal(group = null) {
             });
         });
     });
-    modal.querySelector('#reset-group-icon')?.addEventListener('click', () => {
-        resetIcon = true;
-        newIconDataUrl = null;
-        if (iconInput) iconInput.value = '';
-        setModalIconPreview(iconPreview);
-    });
-    modal.querySelector('#reset-group-header')?.addEventListener('click', () => {
-        resetHeader = true;
-        newHeaderDataUrl = null;
-        if (headerInput) headerInput.value = '';
-        setModalHeaderPreview(headerPreview);
-    });
-
     form?.addEventListener('submit', async (event) => {
         event.preventDefault();
         if (!form.reportValidity()) return;
@@ -312,54 +326,19 @@ function openGroupModal(group = null) {
             description: values.get('description'),
             visibility: values.get('visibility'),
         };
-        const uploadedFileIds = [];
-        const previousFileIds = new Set();
         try {
             showLoading(true);
-            if (resetIcon) {
-                body.icon_data = null;
-            } else if (newIconDataUrl) {
-                const fileId = await uploadFileViaEdgeFunction(imageDataUrlToFile(newIconDataUrl), {
-                    replaceId: editing && isStoredImageId(group?.icon_data) ? group.icon_data : null,
-                });
-                if (!editing || !isStoredImageId(group?.icon_data)) uploadedFileIds.push(fileId);
-                body.icon_data = fileId;
-            }
-            if (resetHeader) {
-                body.header_image = null;
-            } else if (newHeaderDataUrl) {
-                const fileId = await uploadFileViaEdgeFunction(imageDataUrlToFile(newHeaderDataUrl), {
-                    replaceId: editing && isStoredImageId(group?.header_image) ? group.header_image : null,
-                });
-                if (!editing || !isStoredImageId(group?.header_image)) uploadedFileIds.push(fileId);
-                body.header_image = fileId;
-            }
-            if (resetIcon && isStoredImageId(group?.icon_data)) previousFileIds.add(group.icon_data);
-            if (resetHeader && isStoredImageId(group?.header_image)) previousFileIds.add(group.header_image);
-
-            const groupFields = { name: body.name, description: body.description, visibility: body.visibility, iconData: body.icon_data, headerImage: body.header_image };
-            const data = editing
-                ? await globalThis.NyaitterClientInstance.groups.update(group.id, groupFields)
-                : await globalThis.NyaitterClientInstance.groups.create(groupFields);
-            if (!editing) invalidateJoinedGroups();
+            const data = await saveGroupFields(null, body, {
+                iconData: newIconDataUrl ? { source: newIconDataUrl } : null,
+                headerImage: newHeaderDataUrl ? { source: newHeaderDataUrl } : null,
+            });
+            invalidateJoinedGroups();
             const savedGroup = data.group;
             closeModal();
-            if (previousFileIds.size > 0) {
-                void deleteFilesViaEdgeFunction([...previousFileIds]).catch((error) => {
-                    console.warn('グループの古い画像を削除できませんでした。', error);
-                });
-            }
             if (!savedGroup?.id) throw new Error(t('group.updated_fetch_failed'));
-            if (editing) {
-                await showGroupDetailScreen(savedGroup.id, 'manage');
-            } else {
-                window.location.hash = `#group/${savedGroup.id}`;
-            }
+            window.location.hash = `#group/${savedGroup.id}`;
         } catch (error) {
-            if (uploadedFileIds.length > 0) {
-                await deleteFilesViaEdgeFunction(uploadedFileIds).catch(() => {});
-            }
-            showAppAlert(error.message || (editing ? t('group.update_failed') : t('group.create_failed')));
+            showAppAlert(error.message || t('group.create_failed'));
         } finally {
             showLoading(false);
         }
@@ -369,42 +348,77 @@ function openGroupModal(group = null) {
 }
 
 const PUBLIC_GROUP_PAGE_SIZE = 30;
-
-function setupPublicGroupScroll(content, joinedIds, initialCount) {
-    if (initialCount < PUBLIC_GROUP_PAGE_SIZE) return;
-    const list = content.querySelector('#group-public-list');
-    if (!list) return;
-    let offset = initialCount;
-    let loading = false;
-    let done = false;
-    const nearBottom = () => list.scrollHeight - list.scrollTop - list.clientHeight < 120;
-    const loadMore = async () => {
-        if (loading || done || !list.isConnected) return;
-        loading = true;
-        try {
-            const data = await globalThis.NyaitterClientInstance.groups.list({ limit: PUBLIC_GROUP_PAGE_SIZE, offset });
-            const more = Array.isArray(data.groups) ? data.groups : [];
-            offset += more.length;
-            if (more.length) {
-                list.insertAdjacentHTML('beforeend', more.map((group) => renderGroupCard(group, { joined: joinedIds.has(String(group.id)) })).join(''));
-            }
-            done = more.length < PUBLIC_GROUP_PAGE_SIZE;
-        } catch {
-            // 失敗したページは、次に末尾へ寄ったときに取り直す
-        } finally {
-            loading = false;
-        }
-        // リストに余白が残っている間は続けて読み込む
-        if (!done && nearBottom()) void loadMore();
-    };
-    list.addEventListener('scroll', () => {
-        if (nearBottom()) void loadMore();
-    }, { passive: true });
-    if (nearBottom()) void loadMore();
-}
-
 const GROUP_INVITES_PAGE_SIZE = 30;
 const JOIN_REQUESTS_PAGE_SIZE = 50;
+
+// 次のページへ進むのは描画に成功したときだけ。失敗後は明示的な再試行を待つ。
+function loadGroupList(view, key, { fetchPage, renderItem, pageSize = Infinity, emptyText, onPage }) {
+    const list = view.content.querySelector(`#group-${key}-list`);
+    const feedback = list.querySelector('.group-list-feedback');
+    const status = feedback.querySelector('[role="status"]');
+    const button = feedback.querySelector('button');
+    let offset = 0;
+    let state = 'idle';
+    let observer = null;
+
+    const load = async () => {
+        if (!view.isCurrent() || state === 'loading' || state === 'done') return;
+        state = 'loading';
+        observer?.unobserve(feedback);
+        button.setAttribute('aria-disabled', 'true');
+        status.textContent = t('common.loading');
+        list.setAttribute('aria-busy', 'true');
+        try {
+            const items = await fetchPage(offset);
+            if (!view.isCurrent()) return;
+            if (!Array.isArray(items)) throw new Error(t('group.load_failed'));
+            const previous = feedback.previousElementSibling;
+            feedback.insertAdjacentHTML('beforebegin', items.map((item) => renderItem(item)).join(''));
+            onPage?.(items, list);
+            offset += items.length;
+            if (document.activeElement === button && items.length) {
+                const first = previous ? previous.nextElementSibling : list.firstElementChild;
+                first.querySelector('a,button')?.focus();
+            }
+            if (items.length < pageSize) {
+                state = 'done';
+                if (offset) feedback.remove();
+                else if (!emptyText) list.closest('section').remove();
+                else {
+                    status.textContent = emptyText;
+                    button.remove();
+                }
+                return;
+            }
+            state = 'more';
+            status.textContent = '';
+            button.textContent = t('stage.more_button');
+            button.removeAttribute('data-group-retry');
+            if (key === 'invites') button.dataset.groupInvitesMore = '';
+            button.hidden = false;
+            observer?.observe(feedback);
+        } catch (error) {
+            if (!view.isCurrent()) return;
+            state = 'failed';
+            console.warn('グループ一覧を読み込めませんでした。', error);
+            status.textContent = t('group.load_failed');
+            button.textContent = t('common.retry');
+            button.dataset.groupRetry = '';
+            button.hidden = false;
+        } finally {
+            list.removeAttribute('aria-busy');
+            button.removeAttribute('aria-disabled');
+        }
+    };
+    button.addEventListener('click', load);
+    if (key === 'public' && 'IntersectionObserver' in window) {
+        observer = new IntersectionObserver((entries) => {
+            if (state === 'more' && entries.some((entry) => entry.isIntersecting)) void load();
+        }, { rootMargin: '120px 0px' });
+        view.signal.addEventListener('abort', () => observer.disconnect(), { once: true });
+    }
+    return load();
+}
 
 function renderGroupInviteItem(invite) {
     return `<article class="nui-list-item nui-row" data-nui="list-item"><div class="nui-list-copy"><span class="nui-list-title"><span class="nui-list-title-text">${escapeHTML(invite.group?.name || t('nav.groups'))}</span></span><p class="nui-list-meta">${t('group.invite_received_text')}</p></div><div class="nui-actions"><button type="button" class="nui-button settings-primary-button" data-nui="button" data-group-invite="${escapeHTML(String(invite.id))}" data-decision="accept">${t('group.join_short')}</button><button type="button" class="nui-button-secondary group-ui-secondary-button" data-nui="button-secondary" data-group-invite="${escapeHTML(String(invite.id))}" data-decision="decline">${t('group.decline')}</button></div></article>`;
@@ -429,102 +443,77 @@ function bindGroupInviteButtons(scope = document) {
     });
 }
 
-function setupGroupInvitesLoadMore(content, initialCount) {
-    if (initialCount < GROUP_INVITES_PAGE_SIZE) return;
-    const list = content.querySelector('.group-invites-list');
-    const moreBtn = content.querySelector('[data-group-invites-more]');
-    if (!list || !moreBtn) return;
-    let offset = initialCount;
-    let loading = false;
-    moreBtn.addEventListener('click', async () => {
-        if (loading) return;
-        loading = true;
-        moreBtn.disabled = true;
-        try {
-            const data = await globalThis.NyaitterClientInstance.groups.getInvitesMine({ limit: GROUP_INVITES_PAGE_SIZE, offset });
-            const more = Array.isArray(data?.invites) ? data.invites : [];
-            offset += more.length;
-            if (more.length) {
-                list.insertAdjacentHTML('beforeend', more.map((invite) => renderGroupInviteItem(invite)).join(''));
-                bindGroupInviteButtons(list);
-            }
-            if (more.length < GROUP_INVITES_PAGE_SIZE) moreBtn.closest('.group-invites-footer')?.remove();
-        } catch (error) {
-            showAppAlert(error.message || t('group.load_failed'));
-        } finally {
-            loading = false;
-            moreBtn.disabled = false;
-        }
-    });
-}
-
 export async function showGroupsScreen(showScreenFn = null) {
-    if (!getCurrentUser()) {
-        window.location.hash = '#';
-        return;
-    }
-    stopGroupMembersScroll();
+    const view = beginGroupView(showScreenFn);
+    if (!view) return;
+    const { content, signal } = view;
     document.getElementById('page-header-main').innerHTML = `<h2 id="page-title">${t('nav.groups')}</h2>`;
-    showScreen(showScreenFn);
-    const content = groupsContent();
-    if (!content) return;
-    content.innerHTML = '<div class="group-screen-loading"><div class="spinner"></div></div>';
-    try {
-        const [mineData, publicData, inviteData] = await Promise.all([
-            getJoinedGroups(),
-            globalThis.NyaitterClientInstance.groups.list({ limit: PUBLIC_GROUP_PAGE_SIZE, offset: 0 }),
-            globalThis.NyaitterClientInstance.groups.getInvitesMine({ limit: GROUP_INVITES_PAGE_SIZE, offset: 0 }),
-        ]);
-        const joinedGroups = Array.isArray(mineData.groups) ? mineData.groups : [];
-        const publicGroups = Array.isArray(publicData.groups) ? publicData.groups : [];
-        const invites = Array.isArray(inviteData.invites) ? inviteData.invites : [];
-        const joinedIds = new Set(joinedGroups.map((group) => String(group.id)));
-        content.innerHTML = `<main class="nui-page group-ui-page group-ui-index-page" data-nui="page">
-            <header class="nui-page-heading settings-detail-heading group-ui-page-heading" data-nui="page-heading">
-                <div><h3>${t('nav.groups')}</h3><p class="nui-help-text settings-group-description">${t('group.list_description')}</p></div>
-                <button type="button" class="nui-button settings-primary-button" data-nui="button" id="open-create-group" data-nui-feature="groupCreate">${t('group.create_title')}</button>
-            </header>
-            ${invites.length ? renderGroupSection(t('group.invites_section'), `<div class="nui-list group-invites-list">${invites.map((invite) => renderGroupInviteItem(invite)).join('')}</div>${invites.length >= GROUP_INVITES_PAGE_SIZE ? `<div class="group-invites-footer"><button type="button" class="nui-button-secondary group-ui-secondary-button" data-nui="button-secondary" data-group-invites-more>${t('stage.more_button')}</button></div>` : ''}`, '', { feature: 'groupInvites', className: 'group-invites-section' }) : ''}
-            ${renderGroupSection(t('group.joined_section'), joinedGroups.length ? `<div class="nui-list">${joinedGroups.map((group) => renderGroupCard(group, { joined: true })).join('')}</div>` : `<p class="nui-empty-text">${t('group.no_joined_groups')}</p>`, '', { className: 'group-joined-section' })}
-            ${renderGroupSection(t('group.public_section'), publicGroups.length ? `<div class="nui-list group-public-list" id="group-public-list">${publicGroups.map((group) => renderGroupCard(group, { joined: joinedIds.has(String(group.id)) })).join('')}</div>` : `<p class="nui-empty-text">${t('group.no_public_groups')}</p>`, '', { feature: 'groupDiscovery', className: 'group-public-section' })}
-        </main>`;
-        bindGroupsIndexEvents();
-        setupGroupInvitesLoadMore(content, invites.length);
-        setupPublicGroupScroll(content, joinedIds, publicGroups.length);
-    } catch (error) {
-        content.innerHTML = `<p class="nui-empty-text">${t('group.load_failed')}${escapeHTML(error.message || '')}</p>`;
-    } finally {
-        showLoading(false);
-    }
-}
-
-function bindGroupsIndexEvents() {
-    document.getElementById('open-create-group')?.addEventListener('click', () => openGroupModal());
-    bindGroupInviteButtons(document);
+    content.innerHTML = `<main class="nui-page group-ui-page group-ui-index-page" data-nui="page">
+        <header class="nui-page-heading settings-detail-heading group-ui-page-heading" data-nui="page-heading">
+            <div><h3>${t('nav.groups')}</h3><p class="nui-help-text settings-group-description">${t('group.list_description')}</p></div>
+            <button type="button" class="nui-button settings-primary-button" data-nui="button" id="open-create-group" data-nui-feature="groupCreate">${t('group.create_title')}</button>
+        </header>
+        ${renderGroupSection('invites', t('group.invites_section'), 'groupInvites')}
+        ${renderGroupSection('joined', t('group.joined_section'))}
+        ${renderGroupSection('public', t('group.public_section'), 'groupDiscovery')}
+    </main>`;
+    content.querySelector('#open-create-group').addEventListener('click', () => openGroupModal());
+    const groups = globalThis.NyaitterClientInstance.groups;
+    const joinedIds = new Set();
+    await Promise.all([
+        loadGroupList(view, 'joined', {
+            fetchPage: async () => (await getJoinedGroups()).groups,
+            renderItem: (group) => renderGroupCard(group, { joined: true }),
+            emptyText: t('group.no_joined_groups'),
+            onPage: (items) => {
+                items.forEach((group) => joinedIds.add(String(group.id)));
+                // 公開一覧が先に表示された場合も、スクロールやフォーカスを保つ。
+                for (const card of content.querySelectorAll('#group-public-list [data-group-id]')) {
+                    if (joinedIds.has(card.dataset.groupId)) {
+                        card.querySelector('.nui-list-title').insertAdjacentHTML('beforeend', joinedBadge());
+                    }
+                }
+            },
+        }),
+        loadGroupList(view, 'public', {
+            pageSize: PUBLIC_GROUP_PAGE_SIZE,
+            fetchPage: async (offset) => (await groups.list({ limit: PUBLIC_GROUP_PAGE_SIZE, offset }, { signal })).groups,
+            renderItem: (group) => renderGroupCard(group, { joined: joinedIds.has(String(group.id)) }),
+            emptyText: t('group.no_public_groups'),
+        }),
+        loadGroupList(view, 'invites', {
+            pageSize: GROUP_INVITES_PAGE_SIZE,
+            fetchPage: async (offset) => (await groups.getInvitesMine({ limit: GROUP_INVITES_PAGE_SIZE, offset })).invites,
+            renderItem: renderGroupInviteItem,
+            onPage: (_, list) => bindGroupInviteButtons(list),
+        }),
+    ]);
 }
 
 export async function showGroupDetailScreen(groupId, section = 'overview', showScreenFn = null, initialManageTab = null) {
-    if (!getCurrentUser()) {
-        window.location.hash = '#';
-        return;
-    }
-    stopGroupMembersScroll();
-    showScreen(showScreenFn);
-    const content = groupsContent();
-    if (!content) return;
-    content.innerHTML = '<div class="group-screen-loading"><div class="spinner"></div></div>';
+    const view = beginGroupView(showScreenFn);
+    if (!view) return;
+    const { content, isCurrent } = view;
+    document.getElementById('page-header-main').innerHTML = `<div class="header-with-back-button"><button class="header-back-btn" type="button" id="group-back-btn" aria-label="${escapeHTML(t('common.back'))}">${ICONS.back}</button><h2 id="page-title">${t('nav.groups')}</h2></div>`;
+    document.getElementById('group-back-btn').addEventListener('click', () => { window.location.hash = '#groups'; });
+    content.innerHTML = `<div class="group-screen-loading" role="status" aria-label="${escapeHTML(t('common.loading'))}"><div class="spinner"></div></div>`;
     try {
         const data = await globalThis.NyaitterClientInstance.groups.get(groupId);
+        if (!isCurrent()) return;
         const group = data.group;
         if (!group) throw new Error(t('group.not_found'));
-        document.getElementById('page-header-main').innerHTML = `<div class="header-with-back-button"><button class="header-back-btn" type="button" id="group-back-btn">${ICONS.back}</button><h2 id="page-title">${escapeHTML(group.name || t('nav.groups'))}</h2></div>`;
-        document.getElementById('group-back-btn')?.addEventListener('click', () => { window.location.hash = '#groups'; });
-        if (section === 'manage') await renderGroupManage(content, group, initialManageTab || 'profile');
-        else renderGroupOverview(content, group, data.join_request || null);
+        document.getElementById('page-title').textContent = group.name || t('nav.groups');
+        if (section === 'manage') await renderGroupManage(view, group, initialManageTab || 'profile');
+        else renderGroupOverview(view, group, data.join_request || null);
     } catch (error) {
-        content.innerHTML = `<p class="nui-empty-text">${t('group.detail_load_failed')}${escapeHTML(error.message || '')}</p>`;
-    } finally {
-        showLoading(false);
+        if (!isCurrent()) return;
+        content.innerHTML = `<div class="group-list-feedback">
+            <p class="nui-empty-text" role="status">${t('group.detail_load_failed')}${escapeHTML(error.message || '')}</p>
+            <button type="button" class="nui-button-secondary group-ui-secondary-button" data-nui="button-secondary" data-group-retry>${t('common.retry')}</button>
+        </div>`;
+        content.querySelector('[data-group-retry]').addEventListener('click', () => {
+            if (isCurrent()) void showGroupDetailScreen(groupId, section, null, initialManageTab);
+        });
     }
 }
 
@@ -540,7 +529,8 @@ function groupPanelHeading(title) {
     return `<div class="nui-section-heading"><h4 class="nui-section-title">${escapeHTML(title)}</h4></div>`;
 }
 
-function renderGroupOverview(content, group, pendingJoinRequest = null) {
+function renderGroupOverview(view, group, pendingJoinRequest = null) {
+    const { content } = view;
     const membership = group.membership;
     const isActive = membership?.status === 'active';
     const myRole = isActive ? getRole(group) : null;
@@ -578,14 +568,14 @@ function renderGroupOverview(content, group, pendingJoinRequest = null) {
             void loadPostsWithPagination(postContainer, 'group_posts', { groupId: group.id, mode, groupModerator: isGroupAdmin(group) });
         };
         if (tabsEl) {
-            groupPostsTabGroupController?.destroy();
-            groupPostsTabGroupController = initTabGroup({
+            const postsTabs = initTabGroup({
                 container: tabsEl,
                 tabSelector: '[data-group-post-mode]',
                 contentContainer: postContainer,
                 getTabKey: (btn) => btn.dataset.groupPostMode || 'all',
                 onTabChange: (mode) => loadGroupPosts(mode),
             });
+            view.signal.addEventListener('abort', postsTabs.destroy, { once: true });
         }
         loadGroupPosts('all');
     }
@@ -672,7 +662,7 @@ function renderGroupProfileForm(group) {
             <button type="button" class="group-edit-banner ${headerUrl ? '' : 'is-empty'}" id="group-profile-header-picker" title="${t('group.image_picker_title')}">${headerUrl ? `<img src="${escapeHTML(headerUrl)}" alt="${t('group.header_preview_alt')}">` : `<span>${t('group.header_select')}</span>`}</button>
             <input type="file" id="group-profile-header-input" accept="image/*" class="hidden">
             <div class="group-edit-main">
-                <button type="button" class="group-edit-avatar" id="group-profile-icon-picker" title="${t('group.image_picker_title')}">${iconUrl ? `<img src="${escapeHTML(iconUrl)}" alt="${t('group.icon_preview_alt')}">` : `<span aria-hidden="true">${ICONS.group}</span>`}</button>
+                <button type="button" class="group-edit-avatar" id="group-profile-icon-picker" title="${t('group.image_picker_title')}">${groupAvatarImage(iconUrl, '', { alt: t('group.icon_preview_alt') })}</button>
                 <input type="file" id="group-profile-icon-input" accept="image/*" class="hidden">
                 <input id="group-profile-name" name="name" class="group-edit-name" maxlength="100" required value="${escapeHTML(group?.name || '')}" aria-label="${t('group.name_label')}">
             </div>
@@ -822,17 +812,6 @@ function renderRolesPanel(group) {
 }
 
 const MEMBER_PAGE_SIZE = 50;
-let groupMembersObserver = null;
-let groupMembersScrollHandler = null;
-
-function stopGroupMembersScroll() {
-    groupMembersObserver?.disconnect();
-    groupMembersObserver = null;
-    if (groupMembersScrollHandler) {
-        window.removeEventListener('scroll', groupMembersScrollHandler, { capture: true });
-        groupMembersScrollHandler = null;
-    }
-}
 
 function renderGroupMemberRow(entry, group) {
     const roles = Array.isArray(group.roles) ? group.roles : [];
@@ -843,10 +822,9 @@ function renderGroupMemberRow(entry, group) {
     const owner = Number(member.user_id) === Number(group.owner_id);
     const memberName = escapeHTML(user.name || t('dm.user_number', { id: member.user_id }));
     const handle = escapeHTML(getUserDisplayId(user) || `#${member.user_id}`);
-    const avatarUrl = getUserIconUrl(user);
     return `<article class="nui-list-item nui-row group-member-item" data-nui="list-item" data-member-id="${Number(member.user_id)}" data-member-search-text="${escapeHTML((user.name || '').toLowerCase())} ${String(member.user_id)}">
         <div class="group-member-info">
-            <img ${rankAvatarAttributes(user)} src="${escapeHTML(avatarUrl)}" class="nui-avatar group-member-avatar" alt="">
+            <img ${rankAvatarAttributes(user)} ${userAvatarAttributes(user)} class="nui-avatar group-member-avatar" alt="">
             <div class="group-member-details">
                 <div class="group-member-name-row">
                     <span class="group-member-name">${memberName}</span>
@@ -876,10 +854,9 @@ function renderJoinRequestItem(item) {
     const reqUser = item.user || {};
     const reqUserId = Number(item.userId ?? item.user_id);
     const reqName = escapeHTML(reqUser.name || t('dm.user_number', { id: reqUserId }));
-    const reqAvatar = getUserIconUrl(reqUser);
     return `<article class="nui-list-item nui-row group-request-card" data-nui="list-item">
         <div class="group-member-info">
-            <img ${rankAvatarAttributes(reqUser)} src="${escapeHTML(reqAvatar)}" class="nui-avatar group-member-avatar" alt="">
+            <img ${rankAvatarAttributes(reqUser)} ${userAvatarAttributes(reqUser)} class="nui-avatar group-member-avatar" alt="">
             <div class="group-member-details">
                 <span class="group-member-name">${reqName}</span>
                 <span class="group-member-handle">${escapeHTML(getUserDisplayId(reqUser) || `#${reqUserId}`)}</span>
@@ -892,7 +869,8 @@ function renderJoinRequestItem(item) {
     </article>`;
 }
 
-async function renderGroupManage(content, group, initialTab = 'profile') {
+async function renderGroupManage(view, group, initialTab = 'profile') {
+    const { content } = view;
     if (!isGroupAdmin(group) && !hasGroupPermission(group, 'profile') && !hasGroupPermission(group, 'invite') && !hasGroupPermission(group, 'ban')) {
         content.innerHTML = `<p class="nui-empty-text">${t('group.no_manage_permission')}</p>`;
         return;
@@ -907,6 +885,7 @@ async function renderGroupManage(content, group, initialTab = 'profile') {
         canMembers ? globalThis.NyaitterClientInstance.groups.getMembers(group.id, { status: 'active', limit: MEMBER_PAGE_SIZE, offset: 0 }) : Promise.resolve({ members: [] }),
         canInvite ? globalThis.NyaitterClientInstance.groups.getJoinRequests(group.id, { status: 'pending', limit: JOIN_REQUESTS_PAGE_SIZE, offset: 0 }) : Promise.resolve({ join_requests: [] }),
     ]);
+    if (!view.isCurrent()) return;
     const members = Array.isArray(memberData.members) ? memberData.members : [];
     const roles = Array.isArray(group.roles) ? group.roles : [];
     const joinRequests = Array.isArray(requestData.join_requests) ? requestData.join_requests : [];
@@ -977,7 +956,7 @@ async function renderGroupManage(content, group, initialTab = 'profile') {
             </div>
         </div>
     </main>`;
-    bindGroupManageEvents(group);
+    bindGroupManageEvents(group, view);
 }
 
 function refreshGroupManage(group, defaultTab = null) {
@@ -985,7 +964,7 @@ function refreshGroupManage(group, defaultTab = null) {
     return showGroupDetailScreen(group.id, 'manage', null, activeTab);
 }
 
-function bindGroupProfileForm(group) {
+function bindGroupProfileForm(group, view) {
     const form = document.getElementById('group-profile-form');
     if (!form) return;
 
@@ -1007,25 +986,13 @@ function bindGroupProfileForm(group) {
             }, 2500);
         }
     };
-    let newIconDataUrl = null;
-    let newHeaderDataUrl = null;
-    let resetIcon = false;
-    let resetHeader = false;
+    const imageDrafts = { iconData: null, headerImage: null };
+    const isCurrent = () => view.isCurrent() && form.isConnected;
     let saveInFlight = false;
     let saveQueued = false;
     let savedName = String(group?.name || '');
     let savedDescription = String(group?.description || '');
     let savedVisibility = String(group?.visibility || 'open');
-
-    const hasPendingChanges = () => (
-        String(nameInput?.value || '') !== savedName
-        || String(descriptionInput?.value || '') !== savedDescription
-        || String(form.querySelector('input[name="visibility"]:checked')?.value || savedVisibility) !== savedVisibility
-        || resetIcon
-        || resetHeader
-        || Boolean(newIconDataUrl)
-        || Boolean(newHeaderDataUrl)
-    );
 
     const updateSavedGroup = (updatedGroup = {}) => {
         Object.assign(group, updatedGroup);
@@ -1039,69 +1006,30 @@ function bindGroupProfileForm(group) {
     };
 
     const saveProfile = async () => {
+        if (!isCurrent()) return;
         if (saveInFlight) {
             saveQueued = true;
             return;
         }
-        if (!hasPendingChanges() || !form.reportValidity()) return;
+        const values = new FormData(form);
+        const fields = {};
+        if (values.get('name') !== savedName) fields.name = values.get('name');
+        if (values.get('description') !== savedDescription) fields.description = values.get('description');
+        if (values.get('visibility') !== savedVisibility) fields.visibility = values.get('visibility');
+        const drafts = { ...imageDrafts };
+        if ((!Object.keys(fields).length && !drafts.iconData && !drafts.headerImage) || !form.reportValidity()) return;
         saveInFlight = true;
         setSaveStatus(t('group.saving_ellipsis'));
-        const values = new FormData(form);
-        const body = {
-            name: values.get('name'),
-            description: values.get('description'),
-            visibility: values.get('visibility'),
-        };
-        const uploadedFileIds = [];
-        const previousFileIds = new Set();
-        const shouldReplaceIcon = resetIcon || Boolean(newIconDataUrl);
-        const shouldReplaceHeader = resetHeader || Boolean(newHeaderDataUrl);
         try {
-            if (resetIcon) {
-                body.icon_data = null;
-            } else if (newIconDataUrl) {
-                const existingIconId = isStoredImageId(group?.icon_data) ? group.icon_data : null;
-                const fileId = await uploadFileViaEdgeFunction(imageDataUrlToFile(newIconDataUrl), {
-                    replaceId: existingIconId,
-                });
-                if (!existingIconId) uploadedFileIds.push(fileId);
-                body.icon_data = fileId;
-            }
-            if (resetHeader) {
-                body.header_image = null;
-            } else if (newHeaderDataUrl) {
-                const existingHeaderId = isStoredImageId(group?.header_image) ? group.header_image : null;
-                const fileId = await uploadFileViaEdgeFunction(imageDataUrlToFile(newHeaderDataUrl), {
-                    replaceId: existingHeaderId,
-                });
-                if (!existingHeaderId) uploadedFileIds.push(fileId);
-                body.header_image = fileId;
-            }
-            if (resetIcon && isStoredImageId(group?.icon_data)) previousFileIds.add(group.icon_data);
-            if (resetHeader && isStoredImageId(group?.header_image)) previousFileIds.add(group.header_image);
-
-            const data = await globalThis.NyaitterClientInstance.groups.update(group.id, { name: body.name, description: body.description, visibility: body.visibility, iconData: body.icon_data, headerImage: body.header_image });
-            if (shouldReplaceIcon) {
-                group.icon_data = body.icon_data;
-                newIconDataUrl = null;
-                resetIcon = false;
-            }
-            if (shouldReplaceHeader) {
-                group.header_image = body.header_image;
-                newHeaderDataUrl = null;
-                resetHeader = false;
+            const data = await saveGroupFields(group.id, fields, drafts);
+            if (!isCurrent()) return;
+            for (const field of Object.keys(drafts)) {
+                if (imageDrafts[field] === drafts[field]) imageDrafts[field] = null;
             }
             updateSavedGroup(data.group || {});
             setSaveStatus(t('group.saved_status'), true);
-            if (previousFileIds.size > 0) {
-                void deleteFilesViaEdgeFunction([...previousFileIds]).catch((error) => {
-                    console.warn('グループの古い画像を削除できませんでした。', error);
-                });
-            }
         } catch (error) {
-            if (uploadedFileIds.length > 0) {
-                await deleteFilesViaEdgeFunction(uploadedFileIds).catch(() => {});
-            }
+            if (!isCurrent()) return;
             setSaveStatus(t('group.save_failed_status'));
             showAppAlert(error.message || t('group.update_failed'));
         } finally {
@@ -1113,46 +1041,34 @@ function bindGroupProfileForm(group) {
         }
     };
 
-    iconPreview?.addEventListener('click', () => iconInput?.click());
-    headerPreview?.addEventListener('click', () => headerInput?.click());
-    iconInput?.addEventListener('change', async (event) => {
-        try {
-            const file = event.target.files?.[0];
-            if (!file) return;
-            newIconDataUrl = await resizeImageToDataUrl(file, 300, 300);
-            resetIcon = false;
-            setModalIconPreview(iconPreview, newIconDataUrl);
+    const bindImageField = (field, input, preview, reset, render, [width, height], errorMessage) => {
+        let revision = 0;
+        const apply = (source) => {
+            imageDrafts[field] = { source };
+            render(preview, source);
             void saveProfile();
-        } catch (error) {
-            showAppAlert(error.message || t('group.icon_select_failed'));
-        }
-    });
-    headerInput?.addEventListener('change', async (event) => {
-        try {
-            const file = event.target.files?.[0];
+        };
+        preview.addEventListener('click', () => input.click());
+        input.addEventListener('change', async () => {
+            const file = input.files?.[0];
             if (!file) return;
-            newHeaderDataUrl = await resizeImageToDataUrl(file, 1500, 600);
-            resetHeader = false;
-            setModalHeaderPreview(headerPreview, newHeaderDataUrl);
-            void saveProfile();
-        } catch (error) {
-            showAppAlert(error.message || t('group.header_select_failed'));
-        }
-    });
-    document.getElementById('reset-group-profile-icon')?.addEventListener('click', () => {
-        resetIcon = true;
-        newIconDataUrl = null;
-        if (iconInput) iconInput.value = '';
-        setModalIconPreview(iconPreview);
-        void saveProfile();
-    });
-    document.getElementById('reset-group-profile-header')?.addEventListener('click', () => {
-        resetHeader = true;
-        newHeaderDataUrl = null;
-        if (headerInput) headerInput.value = '';
-        setModalHeaderPreview(headerPreview);
-        void saveProfile();
-    });
+            const current = ++revision;
+            try {
+                const source = await resizeImageToDataUrl(file, width, height);
+                if (isCurrent() && current === revision) apply(source);
+            } catch (error) {
+                if (isCurrent() && current === revision) showAppAlert(error.message || errorMessage);
+            }
+        });
+        reset.addEventListener('click', () => {
+            revision++;
+            input.value = '';
+            apply(null);
+        });
+    };
+
+    bindImageField('iconData', iconInput, iconPreview, document.getElementById('reset-group-profile-icon'), setModalIconPreview, [300, 300], t('group.icon_select_failed'));
+    bindImageField('headerImage', headerInput, headerPreview, document.getElementById('reset-group-profile-header'), setModalHeaderPreview, [1500, 600], t('group.header_select_failed'));
     nameInput?.addEventListener('blur', () => { void saveProfile(); });
     descriptionInput?.addEventListener('blur', () => { void saveProfile(); });
     form.querySelectorAll('input[name="visibility"]').forEach((radio) => {
@@ -1176,7 +1092,7 @@ function syncManageHeadingHeight() {
     page.style.setProperty('--manage-heading-h', `${heading.offsetHeight}px`);
 }
 
-function bindGroupManageEvents(group) {
+function bindGroupManageEvents(group, view) {
     const headingTitle = document.querySelector('.group-ui-page-heading h3');
     const headingDescription = document.querySelector('.group-ui-page-heading .settings-group-description');
     const tabsContainer = document.querySelector('.settings-group-list');
@@ -1184,8 +1100,7 @@ function bindGroupManageEvents(group) {
     syncManageHeadingHeight();
 
     if (tabsContainer) {
-        groupManageTabGroupController?.destroy();
-        groupManageTabGroupController = initTabGroup({
+        const manageTabs = initTabGroup({
             container: tabsContainer,
             tabSelector: '[data-group-manage-tab]',
             contentContainer: manageDetail,
@@ -1199,8 +1114,9 @@ function bindGroupManageEvents(group) {
                 syncManageHeadingHeight();
             },
         });
+        view.signal.addEventListener('abort', manageTabs.destroy, { once: true });
     }
-    bindGroupProfileForm(group);
+    bindGroupProfileForm(group, view);
 
     // メンバーのインクリメンタル検索
     const memberSearchInput = document.getElementById('group-member-search');
@@ -1231,31 +1147,42 @@ function bindGroupManageEvents(group) {
     const groupInviteForm = document.getElementById('group-invite-form');
     if (groupInviteForm) {
         const inviteSubmit = groupInviteForm.querySelector('[data-invite-submit]');
+        let inviting = false;
+        const isInviteCurrent = () => view.isCurrent() && groupInviteForm.isConnected;
+        const syncInviteSubmit = (size) => { inviteSubmit.disabled = inviting || size === 0; };
         const invitePicker = createUserInvitePicker({
             input: groupInviteForm.querySelector('[data-invite-input]'),
             suggestions: groupInviteForm.querySelector('[data-invite-suggestions]'),
             selected: groupInviteForm.querySelector('[data-invite-selected]'),
-            onChange: (size) => { inviteSubmit.disabled = size === 0; },
+            signal: view.signal,
+            onChange: syncInviteSubmit,
         });
         groupInviteForm.addEventListener('submit', async (event) => {
             event.preventDefault();
-            if (!invitePicker.size) return;
-            inviteSubmit.disabled = true;
+            if (inviting || !invitePicker.size || !isInviteCurrent()) return;
+            const ids = invitePicker.ids;
+            inviting = true;
+            syncInviteSubmit(invitePicker.size);
+            groupInviteForm.setAttribute('aria-busy', 'true');
             try {
-                showLoading(true);
-                const results = await Promise.allSettled(invitePicker.ids.map((userId) => globalThis.NyaitterClientInstance.groups.invite(group.id, userId)));
+                const results = await Promise.allSettled(ids.map(async (id) =>
+                    globalThis.NyaitterClientInstance.groups.invite(group.id, id)));
+                if (!isInviteCurrent()) return;
+
+                const sent = ids.filter((_, index) => results[index].status === 'fulfilled');
+                if (sent.length) invitePicker.remove(sent);
                 const failed = results.filter((result) => result.status === 'rejected');
-                if (failed.length > 0) {
-                    showAppAlert(failed.map((result) => result.reason?.message || t('group.invite_send_failed')).join('\n'));
+                if (failed.length) {
+                    await showAppAlert(failed.map((result) => result.reason?.message || t('group.invite_send_failed')).join('\n'));
                 } else {
                     await showAppAlert(t('group.invite_sent'));
                 }
-                if (failed.length < invitePicker.size) invitePicker.clear();
-            } catch (error) {
-                showAppAlert(error.message || t('group.invite_send_failed'));
             } finally {
-                showLoading(false);
-                inviteSubmit.disabled = invitePicker.size === 0;
+                inviting = false;
+                if (isInviteCurrent()) {
+                    groupInviteForm.removeAttribute('aria-busy');
+                    syncInviteSubmit(invitePicker.size);
+                }
             }
         });
     }
@@ -1335,15 +1262,24 @@ function bindGroupManageEvents(group) {
     // メンバー一覧の続きをスクロールで読み込む
     const membersSentinel = document.getElementById('group-members-sentinel');
     if (membersListEl && membersSentinel) {
-        stopGroupMembersScroll();
         let offset = membersListEl.querySelectorAll('.group-member-item').length;
         let loading = false;
         let done = offset < MEMBER_PAGE_SIZE;
+        let observer;
+        const onScroll = () => {
+            if (!membersSentinel.getClientRects().length) return;
+            if (membersSentinel.getBoundingClientRect().top < window.innerHeight + 400) void loadMoreMembers();
+        };
+        const stop = () => {
+            observer?.disconnect();
+            window.removeEventListener('scroll', onScroll, { capture: true });
+        };
         const loadMoreMembers = async () => {
-            if (loading || done || !membersListEl.isConnected) return;
+            if (loading || done || !view.isCurrent()) return;
             loading = true;
             try {
                 const data = await globalThis.NyaitterClientInstance.groups.getMembers(group.id, { status: 'active', limit: MEMBER_PAGE_SIZE, offset });
+                if (!view.isCurrent()) return;
                 const more = Array.isArray(data.members) ? data.members : [];
                 offset += more.length;
                 if (more.length) {
@@ -1352,7 +1288,7 @@ function bindGroupManageEvents(group) {
                 }
                 done = more.length < MEMBER_PAGE_SIZE;
                 if (done) {
-                    stopGroupMembersScroll();
+                    stop();
                     membersSentinel.remove();
                 }
             } catch {
@@ -1362,17 +1298,13 @@ function bindGroupManageEvents(group) {
             }
         };
         if (!done) {
-            groupMembersObserver = new IntersectionObserver((entries) => {
+            observer = new IntersectionObserver((entries) => {
                 if (entries.some((entry) => entry.isIntersecting)) void loadMoreMembers();
-            }, { rootMargin: '400px 0px' });
-            groupMembersObserver.observe(membersSentinel);
-            groupMembersScrollHandler = () => {
-                if (!membersSentinel.getClientRects().length) return;
-                if (membersSentinel.getBoundingClientRect().top < window.innerHeight + 400) void loadMoreMembers();
-            };
-            window.addEventListener('scroll', groupMembersScrollHandler, { passive: true, capture: true });
-            onScreenCleanup(stopGroupMembersScroll);
-            groupMembersScrollHandler();
+            }, { rootMargin: '320px 0px' });
+            observer.observe(membersSentinel);
+            window.addEventListener('scroll', onScroll, { passive: true, capture: true });
+            view.signal.addEventListener('abort', stop, { once: true });
+            onScroll();
         }
     }
 

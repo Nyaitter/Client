@@ -36,11 +36,11 @@
 
 .timeline-tabs-sticky-container {
     position: sticky;
-    top: var(--page-header-height, 62px);
+    top: var(--page-header-height, 49.6px);
     background-color: var(--pg-bg-color);
-    backdrop-filter: blur(12px);
+    backdrop-filter: blur(9.6px);
     z-index: 100;
-    border-bottom: 1px solid var(--border-color);
+    border-bottom: 0.8px solid var(--border-color);
     overflow-x: auto;
     overflow-y: hidden;
     -webkit-overflow-scrolling: touch;
@@ -67,12 +67,12 @@
         --main-bg-color
     ); /* スクロール時に背景が透けないように */
     z-index: 8;
-    border-bottom: 1px solid var(--border-color);
+    border-bottom: 0.8px solid var(--border-color);
 }
 
 .new-posts-indicator {
     position: sticky;
-    top: calc(var(--page-header-height, 62px) + 50px); /* ヘッダー + タブの高さ */
+    top: calc(var(--page-header-height, 49.6px) + 40px); /* ヘッダー + タブの高さ */
     z-index: 100; /* ポストフォームより手前に表示 */
     text-align: center;
     padding-bottom: 0.5rem; /* ボタンの下に少し余白 */
@@ -83,7 +83,7 @@
 @keyframes post-realtime-enter {
     from {
         opacity: 0;
-        transform: translateY(-12px);
+        transform: translateY(-9.6px);
     }
     to {
         opacity: 1;
@@ -103,14 +103,14 @@
 }
 
 .post-form .user-icon {
-    width: 48px;
-    height: 48px;
+    width: 38.4px;
+    height: 38.4px;
 }
 
 .post-account-selector {
-    flex: 0 0 48px;
-    width: 48px;
-    height: 48px;
+    flex: 0 0 38.4px;
+    width: 38.4px;
+    height: 38.4px;
     padding: 0;
     border: 0;
     border-radius: 50%;
@@ -119,8 +119,8 @@
 }
 
 .post-account-selector:focus-visible {
-    outline: 2px solid var(--primary-color);
-    outline-offset: 3px;
+    outline: 1.6px solid var(--primary-color);
+    outline-offset: 2.4px;
 }
 
 .post-account-selector .user-icon {
@@ -139,10 +139,10 @@
     max-height: min(22rem, calc(100vh - 7rem));
     overflow: auto;
     padding: 0.35rem;
-    border: 1px solid var(--border-color);
-    border-radius: 12px;
+    border: 0.8px solid var(--border-color);
+    border-radius: 9.6px;
     background: var(--bg-color);
-    box-shadow: 0 10px 28px color-mix(in srgb, #000 22%, transparent);
+    box-shadow: 0 8px 22.4px color-mix(in srgb, #000 22%, transparent);
 }
 
 .post-account-menu-item {
@@ -153,7 +153,7 @@
     min-width: 0;
     padding: 0.55rem;
     border: 0;
-    border-radius: 8px;
+    border-radius: 6.4px;
     background: transparent;
     color: var(--text-color);
     text-align: left;
@@ -167,14 +167,14 @@
 }
 
 .post-account-menu-item:focus-visible {
-    outline: 2px solid var(--primary-color);
-    outline-offset: -2px;
+    outline: 1.6px solid var(--primary-color);
+    outline-offset: -1.6px;
 }
 
 .post-account-menu-icon {
-    flex: 0 0 36px;
-    width: 36px;
-    height: 36px;
+    flex: 0 0 28.8px;
+    width: 28.8px;
+    height: 28.8px;
     border-radius: 50%;
     object-fit: cover;
 }
@@ -204,7 +204,7 @@
 
 .post-form textarea {
     width: 100%;
-    min-height: 60px;
+    min-height: 48px;
     background-color: var(--main-bg-color);
     color: var(--text-color);
     border: none;
@@ -216,8 +216,8 @@
 }
 
 .hashtag-suggest {
-    border-top: 1px solid var(--border-color);
-    max-height: 260px;
+    border-top: 0.8px solid var(--border-color);
+    max-height: 208px;
     overflow-y: auto;
     overscroll-behavior: contain;
 }
@@ -225,7 +225,7 @@
 .hashtag-suggest-item {
     display: block;
     width: 100%;
-    padding: 12px 4px;
+    padding: 9.6px 3.2px;
     border: 0;
     background: transparent;
     color: var(--text-color);
@@ -250,13 +250,13 @@
 
 .hashtag-suggest-label {
     display: block;
-    margin-top: 2px;
+    margin-top: 1.6px;
     color: var(--secondary-text-color);
     font-size: .85rem;
 }
 
 .post-form-container-detail {
-    border-bottom: 1px solid var(--border-color);
+    border-bottom: 0.8px solid var(--border-color);
 }
 
 .post-form-actions {
@@ -299,7 +299,7 @@
 .post-header .group-post-indicator {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: 4px;
     margin-left: 0;
     min-width: 0;
     max-width: 40%;
@@ -309,10 +309,10 @@
 .post-header .group-post-indicator > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .post-header .group-post-indicator .post-group-menu-icon {
     box-sizing: border-box;
-    width: 16px;
-    height: 16px;
-    min-width: 16px;
-    flex: 0 0 16px;
+    width: 12.8px;
+    height: 12.8px;
+    min-width: 12.8px;
+    flex: 0 0 12.8px;
     border-radius: 50%;
     object-fit: cover;
     overflow: hidden;
@@ -328,7 +328,7 @@
     display: inline-flex;
     align-items: center;
     flex-shrink: 0;
-    border: 1px solid transparent;
+    border: 0.8px solid transparent;
     border-radius: 999px;
 }
 
@@ -344,17 +344,17 @@
 
 .post-attach-pill-reveal {
     position: absolute;
-    top: -1px;
-    left: -1px;
+    top: -0.8px;
+    left: -0.8px;
     z-index: 1;
     display: inline-flex;
     align-items: center;
     justify-content: flex-end;
     box-sizing: border-box;
-    height: calc(100% + 2px);
+    height: calc(100% + 1.6px);
     width: 0;
     overflow: hidden;
-    border: 1px solid transparent;
+    border: 0.8px solid transparent;
     border-radius: 999px;
     background: transparent;
     pointer-events: none;
@@ -378,7 +378,7 @@
 
 .post-form-actions #post-submit-button,
 .post-form-actions #update-post-button {
-    flex-shrink: 0 !important;
+    flex-shrink: 0;
     white-space: nowrap;
 }
 
@@ -394,7 +394,7 @@
     width: 100%;
     justify-content: flex-end;
     padding-bottom: 0.5rem;
-    border-bottom: 1px solid var(--border-color, rgba(128, 128, 128, 0.2));
+    border-bottom: 0.8px solid var(--border-color, rgba(128, 128, 128, 0.2));
     margin-left: 0;
 }
 
@@ -426,7 +426,7 @@
         width: 100%;
         justify-content: flex-end;
         padding-bottom: 0.5rem;
-        border-bottom: 1px solid var(--border-color, rgba(128, 128, 128, 0.2));
+        border-bottom: 0.8px solid var(--border-color, rgba(128, 128, 128, 0.2));
         margin-left: 0;
     }
 
@@ -448,8 +448,8 @@
 .post-form-actions svg,
 .post-form-tools-row svg,
 .post-form-actions button svg {
-    width: 20px;
-    height: 20px;
+    width: 16px;
+    height: 16px;
 }
 
 
@@ -483,8 +483,8 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-width: 60px;
-    min-height: 60px;
+    min-width: 48px;
+    min-height: 48px;
 }
 
 .attach-drag-tray .file-preview-item {
@@ -492,38 +492,38 @@
 }
 
 .file-preview-container.attach-drop-target {
-    min-height: 60px;
-    outline: 2px dashed var(--primary-color);
-    outline-offset: -2px;
-    border-radius: 8px;
+    min-height: 48px;
+    outline: 1.6px dashed var(--primary-color);
+    outline-offset: -1.6px;
+    border-radius: 6.4px;
 }
 
 .file-preview-item img,
 .file-preview-item video {
-    max-width: 100px;
-    max-height: 100px;
-    border-radius: 8px;
+    max-width: 80px;
+    max-height: 80px;
+    border-radius: 6.4px;
 }
 
 .file-preview-remove {
     position: absolute;
-    top: -5px;
-    right: -5px;
+    top: -4px;
+    right: -4px;
     background: rgba(0, 0, 0, 0.7);
     color: white;
     border-radius: 50%;
-    width: 20px;
-    height: 20px;
+    width: 16px;
+    height: 16px;
     border: none;
     cursor: pointer;
     font-size: 0.8rem; /* 変更なし */
-    line-height: 20px; /* 変更なし */
+    line-height: 16px; /* 変更なし */
     text-align: center;
 }
 
 .file-preview-item.is-masked img,
 .file-preview-item.is-masked video {
-    filter: blur(18px);
+    filter: blur(14.4px);
 }
 
 .file-preview-item.is-drag-source,
@@ -544,21 +544,21 @@
     z-index: 1200;
     display: flex;
     flex-direction: column;
-    min-width: 180px;
-    padding: 4px;
-    border: 1px solid var(--border-color, #888888);
-    border-radius: 10px;
+    min-width: 144px;
+    padding: 3.2px;
+    border: 0.8px solid var(--border-color, #888888);
+    border-radius: 8px;
     background: var(--main-bg-color, #ffffff);
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
+    box-shadow: 0 3.2px 12.8px rgba(0, 0, 0, 0.18);
 }
 
 .attach-settings-item {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 9px 10px;
+    gap: 6.4px;
+    padding: 7.2px 8px;
     border: none;
-    border-radius: 6px;
+    border-radius: 4.8px;
     background: transparent;
     color: inherit;
     font-size: 0.95rem;
@@ -580,8 +580,8 @@
 }
 
 .attach-settings-icon svg {
-    width: 18px;
-    height: 18px;
+    width: 14.4px;
+    height: 14.4px;
 }
 
 .post-content .attachment-item {
@@ -594,7 +594,7 @@
 
 .attachment-item-masked > img,
 .attachment-item-masked > video {
-    filter: blur(18px);
+    filter: blur(14.4px);
 }
 
 .attachment-mask-reveal {
@@ -620,7 +620,7 @@
 
 .post {
     padding: 1rem;
-    border-bottom: 1px solid var(--border-color);
+    border-bottom: 0.8px solid var(--border-color);
     display: flex;
     gap: 0.5rem;
     overflow: clip;
@@ -631,7 +631,7 @@
 .thread-nested-reply > .post,
 .thread-collapsed-replies > .post {
     content-visibility: auto;
-    contain-intrinsic-size: auto 180px;
+    contain-intrinsic-size: auto 144px;
 }
 
 /* メニューを開いているポストは、メニューが隣の要素の下に隠れないよう描画を省かない。 */
@@ -654,7 +654,7 @@
 
 /* 祖先がある詳細は、注目ポストを画面上部へ寄せられるよう下に余白を持つ。 */
 #post-detail-content.has-ancestors {
-    padding-bottom: var(--app-dvh);
+    padding-bottom: 100dvh;
 }
 
 /* 親ツリーの差し込み位置合わせは画面側で行う。 */
@@ -675,8 +675,8 @@
 #post-detail-content .post.thread-line-down::after {
     content: '';
     position: absolute;
-    left: calc(1rem + 23px);
-    width: 2px;
+    left: calc(1rem + 18.4px);
+    width: 1.6px;
     background: var(--nui-border-strong, var(--border-color));
     pointer-events: none;
 }
@@ -684,11 +684,11 @@
 /* 線はアバターの中心まで通し、アバターの背後に回す。縁で止めると丸みで切れて見える。 */
 #post-detail-content .post.thread-line-up::before {
     top: 0;
-    height: calc(1rem + 24px);
+    height: calc(1rem + 19.2px);
 }
 
 #post-detail-content .post.thread-line-down::after {
-    top: calc(1rem + 24px);
+    top: calc(1rem + 19.2px);
     bottom: 0;
 }
 
@@ -706,7 +706,7 @@
 /* 注目ポストはヘッダー行の下から本文を全幅にする */
 #post-detail-content .post-detail-main {
     display: grid;
-    grid-template-columns: 48px minmax(0, 1fr);
+    grid-template-columns: 38.4px minmax(0, 1fr);
     column-gap: 0.5rem;
     row-gap: 0;
 }
@@ -724,7 +724,7 @@
     grid-column: 2;
     grid-row: 1;
     align-self: center;
-    min-height: 48px;
+    min-height: 38.4px;
 }
 
 /* 注目ポストは1行目にユーザー名とバッジ、2行目に ID を出す */
@@ -791,10 +791,10 @@
     display: block;
     width: 100%;
     box-sizing: border-box;
-    padding: 0.65rem 1rem 0.65rem calc(1rem + 48px + 0.5rem);
+    padding: 0.65rem 1rem 0.65rem calc(1rem + 38.4px + 0.5rem);
     background: none;
     border: none;
-    border-bottom: 1px solid var(--border-color);
+    border-bottom: 0.8px solid var(--border-color);
     color: var(--primary-color);
     font-size: 0.92rem;
     font-weight: 600;
@@ -810,21 +810,21 @@
 .thread-show-more-btn.thread-line-through::before {
     content: '';
     position: absolute;
-    left: calc(1rem + 23px);
+    left: calc(1rem + 18.4px);
     top: 0;
     bottom: 0;
-    width: 2px;
+    width: 1.6px;
     background: var(--nui-border-strong, var(--border-color));
     pointer-events: none;
 }
 
 .thread-collapsed-replies.hidden {
-    display: none !important;
+    display: none;
 }
 
 .post .user-icon {
-    width: 48px;
-    height: 48px;
+    width: 38.4px;
+    height: 38.4px;
     flex-shrink: 0;
 }
 
@@ -846,7 +846,7 @@
 }
 
 .post-header.has-post-menu {
-    padding-right: 32px;
+    padding-right: 25.6px;
 }
 
 .post-author {
@@ -888,7 +888,7 @@
     overflow: hidden;
 }
 
-.post-author-extra .user-group-badges {
+.post-author-extra .user-badges {
     margin-left: 0;
 }
 
@@ -913,6 +913,14 @@
     color: var(--secondary-text-color);
 }
 
+.post-time[href]:not(:hover, :focus-visible) {
+    text-decoration: none;
+}
+
+.post-time[href]:is(:hover, :focus-visible) {
+    text-decoration: underline;
+}
+
 .post-lock-indicator {
     display: inline-flex;
     flex: 0 0 auto;
@@ -932,7 +940,7 @@
     align-items: center;
     gap: 0.3rem;
     padding: 0.18rem 0.42rem 0.18rem 0.28rem;
-    border: 1px solid color-mix(in srgb, var(--primary-color) 42%, var(--border-color));
+    border: 0.8px solid color-mix(in srgb, var(--primary-color) 42%, var(--border-color));
     border-radius: 999px;
     background: color-mix(in srgb, var(--primary-color) 8%, transparent);
     color: var(--primary-color);
@@ -1004,8 +1012,8 @@
     overflow: hidden;
     margin: 0 0 1rem;
     padding: 0.75rem 0.85rem;
-    border: 1px solid var(--border-color);
-    border-radius: 10px;
+    border: 0.8px solid var(--border-color);
+    border-radius: 8px;
     color: inherit;
     background: var(--bg-color);
     text-decoration: none;
@@ -1052,8 +1060,8 @@
     max-width: 100%;
     margin: 0 0 1rem;
     overflow: hidden;
-    border: 1px solid var(--border-color);
-    border-radius: 10px;
+    border: 0.8px solid var(--border-color);
+    border-radius: 8px;
     background: var(--bg-color);
 }
 
@@ -1069,12 +1077,12 @@
 }
 
 .post-embed-soundcloud iframe {
-    height: 166px;
+    height: 132.8px;
 }
 
 .post[data-clamp-content] .post-body,
 .post[data-clamp-content]:not(:has(> .post-main > .post-body)) .post-content {
-    max-height: 240px;
+    max-height: 192px;
     overflow: clip;
     contain: layout paint;
 }
@@ -1084,14 +1092,14 @@
 .post[data-clamp-content] .post-content.post-content-expanded,
 .post.post-expanded .post-body,
 .post.post-expanded .post-content {
-    max-height: none !important;
+    max-height: none;
 }
 
 .nested-repost-container .post[data-clamp-content] .post-body,
 .nested-repost-container .post-body,
 .nested-repost-container .post[data-clamp-content]:not(:has(> .post-main > .post-body)) .post-content,
 .nested-repost-container .post-content:not(.post-body *) {
-    max-height: 180px;
+    max-height: 144px;
     overflow: hidden;
 }
 
@@ -1101,12 +1109,12 @@
 .nested-repost-container .post-content.post-content-expanded,
 .nested-repost-container .post.post-expanded .post-body,
 .nested-repost-container .post.post-expanded .post-content {
-    max-height: none !important;
+    max-height: none;
 }
 
 .post[data-shrink-content] .post-body,
 .post[data-shrink-content]:not(:has(> .post-main > .post-body)) .post-content {
-    max-height: 240px;
+    max-height: 192px;
     overflow: clip;
     contain: layout paint;
 }
@@ -1117,7 +1125,7 @@
 
 .nested-repost-container .post[data-shrink-content] .post-body,
 .nested-repost-container .post[data-shrink-content]:not(:has(> .post-main > .post-body)) .post-content {
-    max-height: 180px;
+    max-height: 144px;
     overflow: hidden;
 }
 
@@ -1146,13 +1154,13 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    max-width: 425px;
+    max-width: 340px;
 }
 
 .post-menu {
     position: absolute;
     right: 0;
-    top: 25px;
+    top: 20px;
     z-index: 101;
     min-width: 12rem;
     max-width: min(18rem, calc(100vw - 1.5rem));
@@ -1160,10 +1168,10 @@
     box-sizing: border-box;
     overflow: hidden;
     padding: 0.35rem;
-    border: 1px solid var(--border-color);
-    border-radius: 12px;
+    border: 0.8px solid var(--border-color);
+    border-radius: 9.6px;
     background: var(--bg-color);
-    box-shadow: 0 10px 28px color-mix(in srgb, #000 22%, transparent);
+    box-shadow: 0 8px 22.4px color-mix(in srgb, #000 22%, transparent);
     display: none;
 }
 
@@ -1210,8 +1218,8 @@
 }
 
 .attachment-item {
-    border: 1px solid var(--border-color);
-    border-radius: 8px;
+    border: 0.8px solid var(--border-color);
+    border-radius: 6.4px;
     overflow: hidden;
 }
 
@@ -1226,7 +1234,7 @@
 
 /* 寸法が分かる画像は、枠側で最終表示の大きさを予約し、画像は枠に追従させる */
 .attachment-item-sized {
-    width: min(calc(var(--attachment-width) * 1px), 100%, calc(15em * var(--attachment-width) / var(--attachment-height)));
+    width: min(calc(var(--attachment-width) * 0.8px), 100%, calc(15em * var(--attachment-width) / var(--attachment-height)));
     aspect-ratio: var(--attachment-width) / var(--attachment-height);
 }
 
@@ -1256,7 +1264,7 @@
 }
 
 .load-more-trigger {
-    min-height: 100px;
+    min-height: 80px;
     text-align: center;
     padding: 2rem;
     color: var(--secondary-text-color);
@@ -1269,12 +1277,12 @@
 
 .link {
     text-decoration: none;
-    color: #808090;
-    padding: 1px 8px 1px 8px;
+    color: var(--secondary-text-color);
+    padding: 0.8px 6.4px 0.8px 6.4px;
 }
 
 .link:not(:last-child) {
-    border-right: #808090 1.5px solid;
+    border-right: 1.2px solid color-mix(in srgb, var(--secondary-text-color) 45%, transparent);
 }
 
 .link:hover {
@@ -1283,7 +1291,7 @@
 
 .sidebar-widget {
     background-color: var(--bg-color);
-    border-radius: 16px;
+    border-radius: 12.8px;
     margin-bottom: 1rem;
     overflow: hidden;
 }
@@ -1329,19 +1337,23 @@
     text-overflow: ellipsis; /* はみ出た部分を省略表示 */
 }
 
-.app-dialog-overlay {
+/* 後から読み込む NyaitterUI の通常のモーダル層より上に置く。 */
+.modal-overlay.app-dialog-overlay {
     z-index: 3000;
+}
+
+.app-dialog-overlay {
     padding: 1rem;
     box-sizing: border-box;
 }
 
 .app-dialog-content {
     box-sizing: border-box;
-    width: min(420px, 100%);
-    max-width: 420px;
+    width: min(336px, 100%);
+    max-width: 336px;
     padding: 1.7rem 1.25rem 1.25rem;
-    border: 1px solid var(--border-color);
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.2);
+    border: 0.8px solid var(--border-color);
+    box-shadow: 0 9.6px 25.6px rgba(0, 0, 0, 0.2);
 }
 
 .app-dialog-message {
@@ -1370,16 +1382,16 @@
     width: 100%;
     min-height: 3rem;
     padding: 0.7rem 0.85rem;
-    border: 1px solid var(--border-color);
-    border-radius: 10px;
+    border: 0.8px solid var(--border-color);
+    border-radius: 8px;
     background: var(--main-bg-color);
     color: var(--text-color);
     font: inherit;
 }
 
 #app-dialog-input:focus-visible {
-    outline: 2px solid var(--primary-color);
-    outline-offset: 2px;
+    outline: 1.6px solid var(--primary-color);
+    outline-offset: 1.6px;
 }
 
 .app-dialog-actions {
@@ -1391,16 +1403,25 @@
 
 #image-preview-modal {
     box-sizing: border-box;
-    width: 100vw;
-    height: 100dvh;
+    inset: 0;
+    width: auto;
+    height: auto;
     padding: 0;
     align-items: center;
     justify-content: center;
-    background: rgba(0, 0, 0, 0.72);
-    -webkit-backdrop-filter: blur(8px);
-    backdrop-filter: blur(8px);
+    background: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
     cursor: zoom-out;
     z-index: 2100;
+}
+
+.image-preview-scrim {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: rgba(0, 0, 0, 0.78);
+    pointer-events: none;
 }
 
 .scidlink {
@@ -1410,13 +1431,13 @@
 }
 
 .scidlink:hover {
-    border-bottom: 1px black solid;
+    border-bottom: 0.8px black solid;
 }
 
 .media-grid-container {
     display: grid;
     grid-template-columns: repeat(3, 1fr); /* 3カラム表示 */
-    gap: 2px; /* グリッド間の隙間 */
+    gap: 1.6px; /* グリッド間の隙間 */
 }
 
 .media-grid-item {
@@ -1443,21 +1464,21 @@
 }
 
 #setting-icon-preview {
-    width: 80px;
-    height: 80px;
+    width: 64px;
+    height: 64px;
     border-radius: 50%;
     object-fit: cover;
-    border: 2px solid var(--border-color);
+    border: 1.6px solid var(--border-color);
     margin-top: 0.5rem;
     cursor: pointer;
 }
 
 .setting-header-preview {
-    width: min(100%, 360px);
-    height: 120px;
+    width: min(100%, 288px);
+    height: 96px;
     overflow: hidden;
-    border: 2px solid var(--border-color);
-    border-radius: 12px;
+    border: 1.6px solid var(--border-color);
+    border-radius: 9.6px;
     cursor: pointer;
     background: var(--light-primary-color);
 }
@@ -1521,7 +1542,7 @@
     display: flex;
     align-items: center;
     justify-content: flex-end; /* 右寄せ */
-    flex-basis: 48px; /* 通常のアイコン幅に合わせる */
+    flex-basis: 38.4px; /* 通常のアイコン幅に合わせる */
     padding-right: 0.5rem; /* post-mainとのgapを考慮 */
 }
 
@@ -1533,8 +1554,8 @@
 }
 
 .nested-repost-container {
-    border: 1px solid var(--border-color);
-    border-radius: 16px;
+    border: 0.8px solid var(--border-color);
+    border-radius: 12.8px;
     margin-top: 1rem;
     padding: 0.8rem;
 }
@@ -1549,19 +1570,19 @@
 }
 
 .quoting-post-preview {
-    max-height: 220px;
+    max-height: 176px;
     overflow-y: auto;
     margin-top: 0.5rem;
 }
 
 .quoting-post-preview .post-content {
-    max-height: 140px;
+    max-height: 112px;
     overflow: hidden;
 }
 
 .deleted-post-container {
-    border: 1px solid var(--border-color);
-    border-radius: 16px;
+    border: 0.8px solid var(--border-color);
+    border-radius: 12.8px;
     padding: 2rem;
     text-align: center;
     color: var(--secondary-text-color);
@@ -1582,7 +1603,7 @@
     justify-content: space-between;
     gap: 1rem;
     padding: 0.7rem 0.2rem;
-    border-bottom: 1px solid var(--border-color);
+    border-bottom: 0.8px solid var(--border-color);
     transition: background 0.2s;
 }
 
@@ -1602,8 +1623,8 @@
 }
 
 .account-switcher-item .switcher-user-icon {
-    width: 32px;
-    height: 32px;
+    width: 25.6px;
+    height: 25.6px;
     border-radius: 50%;
     object-fit: cover;
     flex-shrink: 0;
@@ -1656,11 +1677,11 @@
     gap: 0.45rem;
     width: fit-content;
     padding: 0.6rem 1.2rem;
-    border-radius: 10px;
+    border-radius: 8px;
     font-weight: 700;
     cursor: pointer;
     background-color: var(--main-bg-color);
-    border: 1px solid var(--primary-color);
+    border: 0.8px solid var(--primary-color);
     color: var(--primary-color);
     transition:
         background-color 0.2s,
@@ -1676,8 +1697,8 @@
 }
 
 .post-mask-alert-icon svg {
-    width: 18px;
-    height: 18px;
+    width: 14.4px;
+    height: 14.4px;
 }
 
 .post-mask-alert-text {
@@ -1696,13 +1717,13 @@
 .post-schedule-menu {
     position: fixed;
     z-index: 10020;
-    width: min(360px, calc(100vw - 24px));
+    width: min(288px, calc(100vw - 19.2px));
     padding: 0;
-    border: 1px solid var(--border-color);
-    border-radius: 14px;
+    border: 0.8px solid var(--border-color);
+    border-radius: 11.2px;
     background: var(--main-bg-color);
     color: var(--text-color);
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
+    box-shadow: 0 9.6px 25.6px rgba(0, 0, 0, 0.18);
     box-sizing: border-box;
     overflow: hidden;
 }
@@ -1711,7 +1732,7 @@
     display: grid;
     gap: 0.65rem;
     padding: 1rem 1rem 0.85rem;
-    border-bottom: 1px solid var(--border-color);
+    border-bottom: 0.8px solid var(--border-color);
 }
 
 .post-schedule-heading {
@@ -1758,7 +1779,7 @@
 
 .post-schedule-current {
     padding: 0.5rem 0.65rem;
-    border-radius: 8px;
+    border-radius: 6.4px;
     background: color-mix(in srgb, var(--primary-color) 8%, transparent);
     color: var(--sub-text-color, var(--text-color));
     font-size: 0.78rem;
@@ -1780,15 +1801,15 @@
 .post-schedule-tabs {
     margin: 0.85rem 1rem 0;
     padding: 0.2rem;
-    border-radius: 9px;
+    border-radius: 7.2px;
     background: var(--bg-color);
 }
 
 .post-schedule-tabs button {
     flex: 1;
     min-height: 2.25rem;
-    border: 1px solid transparent;
-    border-radius: 8px;
+    border: 0.8px solid transparent;
+    border-radius: 6.4px;
     background: transparent;
     color: var(--text-color);
     cursor: pointer;
@@ -1800,7 +1821,7 @@
 .post-schedule-tabs button.active {
     color: var(--primary-color);
     background: var(--main-bg-color);
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+    box-shadow: 0 0.8px 3.2px rgba(0, 0, 0, 0.12);
 }
 
 .post-schedule-panel {
@@ -1824,8 +1845,8 @@
     min-width: 0;
     min-height: 2.6rem;
     padding: 0.5rem 0.65rem;
-    border: 1px solid var(--border-color);
-    border-radius: 9px;
+    border: 0.8px solid var(--border-color);
+    border-radius: 7.2px;
     background: var(--main-bg-color);
     color: var(--text-color);
     font: inherit;
@@ -1835,8 +1856,8 @@
 .post-schedule-relative-control {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(6.5rem, auto);
-    border: 1px solid var(--border-color);
-    border-radius: 10px;
+    border: 0.8px solid var(--border-color);
+    border-radius: 8px;
     background: var(--main-bg-color);
     overflow: hidden;
 }
@@ -1849,34 +1870,34 @@
 }
 
 .post-schedule-relative-control select {
-    border-left: 1px solid var(--border-color);
+    border-left: 0.8px solid var(--border-color);
 }
 
 .post-schedule-panel input:focus,
 .post-schedule-panel select:focus {
-    outline: 2px solid color-mix(in srgb, var(--primary-color) 26%, transparent);
-    outline-offset: -2px;
+    outline: 1.6px solid color-mix(in srgb, var(--primary-color) 26%, transparent);
+    outline-offset: -1.6px;
     border-color: var(--primary-color);
 }
 
 .post-schedule-relative-control:focus-within {
     border-color: var(--primary-color);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary-color) 18%, transparent);
+    box-shadow: 0 0 0 1.6px color-mix(in srgb, var(--primary-color) 18%, transparent);
 }
 
 .post-schedule-actions {
     justify-content: space-between;
     margin-top: 1rem;
     padding: 0.8rem 1rem;
-    border-top: 1px solid var(--border-color);
+    border-top: 0.8px solid var(--border-color);
     background: color-mix(in srgb, var(--bg-color) 45%, transparent);
 }
 
 .post-schedule-actions button {
     min-height: 2.35rem;
     padding: 0.45rem 0.9rem;
-    border: 1px solid var(--border-color);
-    border-radius: 9px;
+    border: 0.8px solid var(--border-color);
+    border-radius: 7.2px;
     background: var(--main-bg-color);
     color: var(--text-color);
     cursor: pointer;
@@ -1902,7 +1923,7 @@
 
 @media (max-width: 384px) {
     .post-schedule-menu {
-        width: min(360px, calc(100vw - 16px));
+        width: min(288px, calc(100vw - 12.8px));
     }
 }
 
@@ -1920,7 +1941,7 @@
     margin: 0;
     padding: 1rem;
     border: 0;
-    border-bottom: 1px solid var(--border-color);
+    border-bottom: 0.8px solid var(--border-color);
     border-radius: 0;
     background: transparent;
 }
@@ -1975,7 +1996,7 @@
 /* ただし指で操作する画面では、画面上24px（表示倍率0.8で30px）を下回らない。 */
 @media (max-width: 544px) {
     [data-nyaitter-ui='nui'] .post-actions .nui-button-secondary {
-        min-height: 30px;
+        min-height: 24px;
     }
 }
 
@@ -1983,9 +2004,9 @@
 [data-nyaitter-ui='nui'] .thread-show-more-btn.nui-button-secondary {
     justify-content: flex-start;
     min-height: 0;
-    padding: 0.65rem 1rem 0.65rem calc(1rem + 48px + 0.5rem);
+    padding: 0.65rem 1rem 0.65rem calc(1rem + 38.4px + 0.5rem);
     border: 0;
-    border-bottom: 1px solid var(--border-color);
+    border-bottom: 0.8px solid var(--border-color);
     border-radius: 0;
     background: none;
     color: var(--primary-color);
@@ -2007,7 +2028,7 @@
 .advertising-post {
     display: block;
     min-height: 5rem;
-    border-bottom: 1px solid var(--border-color);
+    border-bottom: 0.8px solid var(--border-color);
 }
 
 .advertising-post-label {
@@ -2029,7 +2050,7 @@
    ホーム画面のヘッダー制御
    - モバイルUI以外ではホームのヘッダーを非表示にする。
    - モバイルUIでは「ホーム」の代わりに中央へ Nyaitter ロゴを表示する。
-   ブレークポイントは --app-scale (80%) 補正済みのモバイル境界に合わせる。
+   ブレークポイントは下のタブと同じモバイル境界に合わせる。
    ========================================================================== */
 
 /* ホームヘッダーのロゴは既定では非表示 */
