@@ -21,6 +21,11 @@
         'css/dmModern.css',
         'css/social.css',
         'css/callFeature.css',
+        'css/mcs-base.css',
+        'css/mcs-message.css',
+        'css/mcs-call.css',
+        'css/mcs-sound.css',
+        'css/mcs-stage.css',
         'css/settings.css',
         'css/misc.css',
         'css/adaptive.css',
@@ -155,16 +160,22 @@
     function loadAppStylesheets() {
         try {
             document.documentElement.dataset.uiStyle =
-                window.localStorage.getItem('nyaitter-ui-style') === 'modern' ? 'modern' : 'nyax';
+                window.localStorage.getItem('nyaitter-ui-style') === 'nyax' ? 'nyax' : 'modern';
         } catch (_) {
-            document.documentElement.dataset.uiStyle = 'nyax';
+            document.documentElement.dataset.uiStyle = 'modern';
         }
-        for (const path of APP_STYLESHEETS) {
+        const loads = APP_STYLESHEETS.map((path) => new Promise((resolve) => {
             const link = document.createElement('link');
             link.rel = 'stylesheet';
             link.href = new URL(path, pageBaseUrl).href;
+            const done = () => resolve();
+            link.addEventListener('load', done, { once: true });
+            link.addEventListener('error', done, { once: true });
+            // 読み込みが止まっても起動を止めない。
+            window.setTimeout(done, 5000);
             document.head.appendChild(link);
-        }
+        }));
+        return Promise.all(loads);
     }
 
     function setBootStatus(text) {
@@ -452,16 +463,12 @@
     }
 
     async function startApp() {
-        loadAppStylesheets();
+        const appStylesReady = loadAppStylesheets();
         // SDK と依存しない読み込みは並行して始める。
         const uiReady = loadNyaitterUi();
         const nyarkdownCssReady = loadNyarkdownCss();
         // 本文の解釈は画面の描画で必要になるため、取得だけ先に始める。
         void import(memberUrl('nyaitter/nyarkdown', 'dist/index.js')).catch(() => {});
-        if (needsLoginScript()) {
-            const loginReady = loadScript('./login.js');
-            loginReady.catch(() => {});
-        }
         return loadNyaitterJs()
             .then(() => {
                 const endpoint = new URL(config.apiEndpoint, window.location.href);
@@ -469,8 +476,10 @@
                     baseUrl: `${endpoint.origin}${endpoint.pathname.replace(/\/+$/, '')}`,
                 });
                 globalThis.NyaitterClientInstance = client;
+                // Callback verification must not race the SDK installation.
+                if (needsLoginScript()) return loadScript('./login.js');
             })
-            .then(() => Promise.all([uiReady, nyarkdownCssReady]))
+            .then(() => Promise.all([uiReady, nyarkdownCssReady, appStylesReady]))
             .then(() => import('./js/main.js'));
     }
 

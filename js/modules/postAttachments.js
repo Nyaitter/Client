@@ -45,7 +45,7 @@ export function buildPostAttachmentItem(attachment, context) {
         img.onclick = (e) => {
             e.stopPropagation();
             if (itemDiv.classList.contains('attachment-item-masked')) return;
-            openImageModal(fileUrl, { images: allImageUrls, index: targetIndex, opener: img });
+            openImageModal(fileUrl, { images: allImageUrls, index: targetIndex, origin: img, opener: img });
         };
         img.addEventListener('keydown', (event) => {
             if (event.key !== 'Enter' && event.key !== ' ') return;

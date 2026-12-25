@@ -1,8 +1,9 @@
 import { t } from '../modules/i18n.js';
+import { playModernActionMotion, stopModernActionMotion } from '../modules/modernActionMotion.js';
 import { DOM } from '../dom.js';
 import { ICONS, decorateMenuButtons } from '../icons.js';
 
-import { rankAvatarAttributes, refreshRankAvatars } from '../modules/rankAvatarIntegration.js';
+import { rankAvatarAttributes } from '../modules/rankAvatarIntegration.js';
 import {
     getCurrentUser,
     setCurrentUser,
@@ -48,12 +49,15 @@ const openModerationModal = async (...args) => (await loadAdminScreen()).openMod
 import { getEmoji } from '../modules/format.js';
 import { renderNyarkDown } from '../modules/nyarkdown.js';
 import {
+    loadOwnReactionPosts,
     loadPostsWithPagination,
+    privateSectionNoticeHtml,
     bindPaginationOptionsToRoute,
     isActivePaginationLoader,
     incrementRouterGeneration,
 } from '../modules/pagination.js';
 import { loadUsersWithPagination } from '../modules/userPagination.js';
+import { closeScopedListSearch, loadScopedList } from '../modules/scopedListSearch.js';
 import { animateTabContentSwitch } from '../modules/tabSwipe.js';
 import {
     getScrollRouteKey,
@@ -66,9 +70,9 @@ import { getMediaPerPage } from '../modules/theme.js';
 import { updateAccountData } from '../modules/accountActions.js';
 import { createViewportObserver } from '../utils/viewport.js';
 import { positionElementRelativeToAnchor } from '../utils/anchorPosition.js';
+import { userAvatarAttributes } from '../utils/userAvatar.js';
 import {
     escapeHTML,
-    getUserIconUrl,
     getNyaitterId,
     getUserDisplayId,
     getSafeHttpUrl,
@@ -79,7 +83,8 @@ import {
     matchesMedia,
     updateFollowButtonState,
 } from '../utils/helpers.js';
-import { configureAttachmentImage, getGroupBadgesHtml, getUserHeaderImageUrl } from '../utils/deferredHelpers.js';
+import { renderUserBadges } from '../utils/userBadges.js';
+import { configureAttachmentImage, getUserHeaderImageUrl } from '../utils/deferredHelpers.js';
 import '../iconsExtra.js';
 
 import {
@@ -99,28 +104,24 @@ function clampProgress(value) {
 
 function restoreProfileIdentity() {
     if (!profileMorph) return;
-    for (const [element, anchor] of profileMorph.parts) {
-        element.classList.remove('profile-morph-avatar', 'profile-morph-identity');
-        element.querySelector('.profile-morph-count')?.remove();
-        element.querySelectorAll('h2, .user-id').forEach(child => child.removeAttribute('style'));
-        element.removeAttribute('style');
-        anchor.replaceWith(element);
-    }
+    const { identity, anchor, count } = profileMorph;
+    identity.classList.remove('profile-morph-identity');
+    count.remove();
+    identity.querySelectorAll('h2, .user-id').forEach(child => child.removeAttribute('style'));
+    identity.removeAttribute('style');
+    anchor.replaceWith(identity);
     profileMorph = null;
     document.body.classList.remove('profile-morph-active');
-    refreshRankAvatars();
 }
 
 // スクロール中にレイアウトを読まないよう、アンカーとヘッダーの形状はここで測って保持する。
 function measureProfileMorph() {
     const header = document.getElementById("page-header");
     if (!header || !profileMorph) return;
-    const [avatarAnchorPart, identityAnchorPart] = profileMorph.parts;
     const headerRect = header.getBoundingClientRect();
     const scale = headerRect.width / header.offsetWidth || 1;
     const backRect = header.querySelector(".header-back-btn").getBoundingClientRect();
-    const avatarRect = avatarAnchorPart[1].getBoundingClientRect();
-    const identityRect = identityAnchorPart[1].getBoundingClientRect();
+    const identityRect = profileMorph.anchor.getBoundingClientRect();
     const scroll = window.scrollY || 0;
     const targetX = backRect.right - headerRect.left + 12 * scale;
     // ヘッダーは固定表示で文書と一緒に動かないため、文書上の位置はレイアウト位置から取る。
@@ -134,10 +135,6 @@ function measureProfileMorph() {
         targetX,
         targetIdentityY: (headerRect.height - identityRect.height * 0.75) / 2,
         availableWidth: headerRect.width - targetX - 16 * scale,
-        avatarLeft: avatarRect.left,
-        avatarDocTop: avatarRect.top + scroll,
-        avatarWidth: avatarRect.width,
-        avatarHeight: avatarRect.height,
         identityLeft: identityRect.left,
         identityDocTop: identityRect.top + scroll,
         identityWidth: identityRect.width,
@@ -156,68 +153,44 @@ function updateProfileScrollProgress() {
         root.style.setProperty('--profile-header-reveal', '1');
         return;
     }
+    // アイコンは本文に残し、名前と ID だけをヘッダーへ移す。
+    if ((window.scrollY || 0) <= 2) {
+        restoreProfileIdentity();
+        root.style.setProperty('--profile-collapse', '0');
+        root.style.setProperty('--profile-header-reveal', '0');
+        return;
+    }
     if (!profileMorph) {
-        const avatar = card.querySelector('.user-icon-large');
         const identity = card.querySelector('.profile-identity');
-        if (!avatar || !identity) return;
-        const avatarElement = avatar.closest(".rank-avatar-wrap") || avatar;
-        const parts = [avatarElement, identity].map((element, index) => {
-            // 元の配置を残すことで、変形中も本文とスクロール位置を動かさない。
-            const anchor = element.cloneNode(true);
-            anchor.setAttribute('aria-hidden', 'true');
-            anchor.classList.add('profile-morph-anchor');
-            anchor.querySelectorAll('a').forEach(link => link.tabIndex = -1);
-            element.replaceWith(anchor);
-            element.classList.add(index === 0 ? 'profile-morph-avatar' : 'profile-morph-identity');
-            (index === 0 ? document.body : header).appendChild(element);
-            return [element, anchor];
-        });
+        if (!identity) return;
+        // 元の配置を残すことで、変形中も本文とスクロール位置を動かさない。
+        const anchor = identity.cloneNode(true);
+        anchor.setAttribute('aria-hidden', 'true');
+        anchor.classList.add('profile-morph-anchor');
+        anchor.querySelectorAll('a').forEach(link => link.tabIndex = -1);
+        identity.replaceWith(anchor);
+        identity.classList.add('profile-morph-identity');
+        header.appendChild(identity);
         const count = document.createElement('div');
         count.className = 'profile-morph-count';
         identity.appendChild(count);
-        profileMorph = { parts, count, metrics: null, stale: false, avatarTarget: null };
+        profileMorph = { identity, anchor, count, metrics: null, stale: false };
         document.body.classList.add('profile-morph-active');
     }
 
     if (!profileMorph.metrics || profileMorph.stale) measureProfileMorph();
-    // ランク用ラッパーがある間はラッパーを変形させ、リングも一緒に動かす。
-    const rawAvatar = profileMorph.parts[0][0];
-    let avatarEl = rawAvatar;
-    if (rawAvatar.tagName === "IMG") {
-        const wrap = rawAvatar.closest(".rank-avatar-wrap");
-        if (wrap) {
-            wrap.classList.add("profile-morph-avatar");
-            avatarEl = wrap;
-        }
-    }
-    if (profileMorph.avatarTarget !== avatarEl) {
-        if (avatarEl !== rawAvatar) {
-            rawAvatar.style.width = "";
-            rawAvatar.style.height = "";
-            rawAvatar.style.transform = "";
-        }
-        profileMorph.avatarTarget = avatarEl;
-    }
-
-    const metrics = profileMorph.metrics;
+    const { identity, count, metrics } = profileMorph;
     const scale = metrics.scale;
     const scroll = window.scrollY || 0;
     const headerLeft = metrics.headerLeft;
     const headerTop = Math.max(metrics.headerDocTop - scroll, 0);
-    const [avatarPart, identityPart] = profileMorph.parts;
-    const avatarRect = { left: metrics.avatarLeft, top: metrics.avatarDocTop - scroll, width: metrics.avatarWidth, height: metrics.avatarHeight };
-    const identityRect = { left: metrics.identityLeft, top: metrics.identityDocTop - scroll, width: metrics.identityWidth, height: metrics.identityHeight };
     const progress = clampProgress(scroll / metrics.distance);
-    const avatarScale = 1 - progress * 0.5;
     const identityScale = 1 - progress * 0.25;
-    const targetIdentityX = metrics.targetX;
-    const targetIdentityY = metrics.targetIdentityY;
-    const identityWidthValue = identityRect.width * (1 - progress) + Math.max(0, metrics.availableWidth / identityScale) * progress;
+    const identityWidthValue = metrics.identityWidth * (1 - progress) + Math.max(0, metrics.availableWidth / identityScale) * progress;
 
     // 名前と ID の大きさは、書き込みの前に読む。前のフレームの配置で
     // 読むため 1 フレームの遅れはあるが、書き込みの直後の読み取りで
     // 配置計算が走るのを避ける。
-    const identity = identityPart[0];
     const name = identity.querySelector("h2");
     const id = identity.querySelector(".user-id");
     const nameRect = name.getBoundingClientRect();
@@ -227,35 +200,23 @@ function updateProfileScrollProgress() {
     const idHeight = idRect.height / (scale * identityScale);
     const identityWidth = identityWidthValue / scale;
 
-    for (const [part, rect, targetLeft, targetTop, shrink, width] of [
-        [avatarPart, avatarRect, 0, 0, avatarScale, avatarRect.width],
-        [identityPart, identityRect, targetIdentityX, targetIdentityY, identityScale, identityWidthValue],
-    ]) {
-        const element = part === avatarPart ? avatarEl : part[0];
-        const isAvatar = part === avatarPart;
-        const left = isAvatar
-            ? rect.left - headerLeft + rect.width * (1 - shrink) / 2
-            : (rect.left - headerLeft) * (1 - progress) + targetLeft * progress;
-        const top = isAvatar
-            ? rect.top - headerTop + rect.height * (1 - shrink) / 2
-            : (rect.top + scroll - headerTop) * (1 - progress) + targetTop * progress;
-        element.style.width = (width / scale) + "px";
-        element.style.height = (rect.height / scale) + "px";
-        element.style.transform = "translate(" + (left / scale) + "px, " + (top / scale) + "px) scale(" + shrink + ")";
-    }
+    const left = (metrics.identityLeft - headerLeft) * (1 - progress) + metrics.targetX * progress;
+    const top = (metrics.identityDocTop - headerTop) * (1 - progress) + metrics.targetIdentityY * progress;
+    identity.style.width = identityWidth + "px";
+    identity.style.height = (metrics.identityHeight / scale) + "px";
+    identity.style.transform = "translate(" + (left / scale) + "px, " + (top / scale) + "px) scale(" + identityScale + ")";
     name.style.maxWidth = `${identityWidth * (1 - progress * 0.45)}px`;
     const idLeft = (nameWidth + 8) * progress;
     id.style.left = `${idLeft}px`;
     id.style.top = `${nameHeight * (1 - progress) + (nameHeight - idHeight) / 2 * progress}px`;
     id.style.width = `${Math.max(0, identityWidth - idLeft)}px`;
     const countText = document.getElementById('page-title-sub')?.textContent || '';
-    if (profileMorph.count.textContent !== countText) profileMorph.count.textContent = countText;
-    profileMorph.count.style.top = `${nameHeight + 4}px`;
-    refreshRankAvatars();
-    profileMorph.count.style.opacity = progress.toFixed(3);
-    profileMorph.count.setAttribute('aria-hidden', progress === 0 ? 'true' : 'false');
+    if (count.textContent !== countText) count.textContent = countText;
+    count.style.top = `${nameHeight + 4}px`;
+    count.style.opacity = progress.toFixed(3);
+    count.setAttribute('aria-hidden', progress === 0 ? 'true' : 'false');
     root.style.setProperty('--profile-collapse', progress.toFixed(3));
-    const reveal = clampProgress((-identityRect.top + identityRect.height * 0.25) / (96 * scale));
+    const reveal = clampProgress((scroll - metrics.identityDocTop + metrics.identityHeight * 0.25) / (96 * scale));
     root.style.setProperty('--profile-header-reveal', (reveal * reveal * (3 - 2 * reveal)).toFixed(3));
 }
 
@@ -564,10 +525,11 @@ export async function refreshActiveProfileTab({ userId, subpage } = {}) {
 }
 
 export async function showProfileScreen(userId, subpage = 'posts', showScreenFn = null) {
+    const context = showScreenCompat('profile-screen', showScreenFn);
+    if (!context) return;
     incrementRouterGeneration();
+    const { isCurrent } = bindPaginationOptionsToRoute({ signal: context.signal });
     renderHeader();
-
-    showScreenCompat('profile-screen', showScreenFn);
     setupProfileScrollTracking();
 
     const profileHeader = document.getElementById('profile-header');
@@ -582,6 +544,7 @@ export async function showProfileScreen(userId, subpage = 'posts', showScreenFn 
 
     try {
         const userResult = await getPublicProfile(userId);
+        if (!isCurrent()) return;
         const { data: user, error } = userResult;
         if (error || !user) {
             profileHeader.innerHTML = `<h2>${t('profile.user_not_found')}</h2>`;
@@ -593,6 +556,7 @@ export async function showProfileScreen(userId, subpage = 'posts', showScreenFn 
         user.mediaCount = Number(user.media_count || 0);
         const followerCount = Number(user.follower_count || 0);
         await ensureMentionedUsersCached([user.me]);
+        if (!isCurrent()) return;
 
         const updateRelationLabel = () => {
             const relationLabel = profileHeader.querySelector('.user-relation-label');
@@ -622,7 +586,7 @@ export async function showProfileScreen(userId, subpage = 'posts', showScreenFn 
             profileHeader.setAttribute('data-nui', 'card');
             profileHeader.innerHTML = `
                 <div class="profile-hero-main">
-                    <img ${rankAvatarAttributes(user)} src="${getUserIconUrl(user)}" class="user-icon-large nui-avatar profile-hero-avatar" alt="${escapeHTML(user.name)}'s icon">
+                    <img ${rankAvatarAttributes(user)} ${userAvatarAttributes(user)} class="user-icon-large nui-avatar profile-hero-avatar" alt="${escapeHTML(user.name)}'s icon">
                     <div class="profile-info profile-hero-copy">
                         <div class="profile-identity"><h2>${getEmoji(escapeHTML(user.name))}</h2>
                         <div class="user-id" title="Nyaitter ID">${escapeHTML(getUserDisplayId(user))} <span class="user-relation-label" hidden></span></div></div>
@@ -693,16 +657,14 @@ export async function showProfileScreen(userId, subpage = 'posts', showScreenFn 
         profileHeader.innerHTML = `
             ${profileBannerHtml}
             <div class="profile-hero-main">
-                <img ${rankAvatarAttributes(user)} src="${getUserIconUrl(user)}" class="user-icon-large nui-avatar profile-hero-avatar" alt="${escapeHTML(user.name)}'s icon">
+                <img ${rankAvatarAttributes(user)} ${userAvatarAttributes(user)} class="user-icon-large nui-avatar profile-hero-avatar" alt="${escapeHTML(user.name)}'s icon">
                 <div class="profile-info profile-hero-copy">
                     <div class="profile-identity"><h2>
                         ${getEmoji(escapeHTML(user.name))}
-                        ${user.admin ? `<img src="icons/admin.png" class="admin-badge" title="NyaitterTeam">` : user.verify ? `<img src="icons/verify.png" class="verify-badge" title="${t('settings.verification.verified')}">` : ''}
                         ${user.is_imposter ? `<span class="imposter-badge" title="${t('profile.imposter_title')}">${t('post.imposter_badge')}</span>` : ''}
                     </h2>
                     <div class="user-id" title="Nyaitter ID">${escapeHTML(getUserDisplayId(user))} <span class="user-relation-label" hidden></span></div>
                     </div>
-                    ${getGroupBadgesHtml(user, { maxCount: Infinity, all: true })}
                     <div class="user-me">${userMeHtml}</div>
                     <div class="profile-joined" aria-label="${t('profile.joined_label')}">
                         <svg class="calendar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" focusable="false">
@@ -734,6 +696,9 @@ export async function showProfileScreen(userId, subpage = 'posts', showScreenFn 
                 </div>
                 <div id="profile-actions" class="profile-actions profile-hero-actions"></div>
             </div>`;
+
+        const badges = renderUserBadges(user, { profile: true });
+        if (badges) profileHeader.querySelector('.user-me').before(badges);
 
         if (getCurrentUser() && !isCurrentUserProfile(user)) {
             const actionsContainer = profileHeader.querySelector('#profile-actions');
@@ -807,6 +772,7 @@ export async function showProfileScreen(userId, subpage = 'posts', showScreenFn 
 
         profileGroupsState = {
             userId: Number(user.id),
+            isCurrent,
             total: Number(user.groups_total ?? (Array.isArray(user.groups) ? user.groups.length : 0)),
             hasMore: Boolean(user.groups_has_more),
             loading: false,
@@ -816,6 +782,7 @@ export async function showProfileScreen(userId, subpage = 'posts', showScreenFn 
             : '';
         if (requestedGroupId) {
             await ensureProfileGroupLoaded(user, requestedGroupId);
+            if (!isCurrent()) return;
         }
         const sharedGroups = Array.isArray(user.groups) ? user.groups : [];
         if (
@@ -836,19 +803,17 @@ export async function showProfileScreen(userId, subpage = 'posts', showScreenFn 
         activeProfilePullRefreshUser = user;
         currentProfileTab = subpage;
         await loadProfileTabContent(user, subpage);
+        if (!isCurrent() || currentProfileTab !== subpage) return;
         const currentHash = window.location.hash || `#profile/${user.id}`;
         restoreScrollPosition(getScrollRouteKey(currentHash));
         updateProfileScrollProgress();
     } catch (err) {
+        if (!isCurrent()) return;
         profileHeader.innerHTML = `<h2>${t('profile.load_failed')}</h2>`;
         console.error(err);
     } finally {
-        showLoading(false);
+        if (isCurrent()) showLoading(false);
     }
-}
-
-function followListPrivateNoticeHtml(messageKey) {
-    return `<div class="profile-private-notice nui-empty-text"><span class="profile-private-notice-icon" aria-hidden="true">${ICONS.lock}</span><p>${t(messageKey)}</p></div>`;
 }
 
 export async function loadProfileTabContent(user, subpage, options = {}) {
@@ -860,10 +825,14 @@ export async function loadProfileTabContent(user, subpage, options = {}) {
 
     setIsLoadingMore(false);
     if (getPostLoadObserver()) getPostLoadObserver().disconnect();
+    closeScopedListSearch(contentDiv);
     contentDiv.innerHTML = '';
 
     const isFollowListActive =
         subpage === 'following' || subpage === 'followers' || subpage === 'friends';
+    const followSearchTrigger = DOM.pageHeaderMain.querySelector('.profile-follow-search-button');
+    const canSearchFollowList = isFollowListActive && user.visibility?.[subpage] === 'public';
+    if (followSearchTrigger) followSearchTrigger.hidden = !canSearchFollowList;
 
     profileHeader.classList.toggle('hidden', isFollowListActive);
     profileTabs.classList.toggle('hidden', isFollowListActive);
@@ -945,68 +914,39 @@ export async function loadProfileTabContent(user, subpage, options = {}) {
                 break;
             }
             case 'likes':
-                if (user.visibility?.likes !== 'public') {
-                    contentDiv.innerHTML =
-                        `<p class="nui-empty-text" style="padding: 2rem; text-align:center;">${t('profile.likes_private')}</p>`;
+            case 'stars': {
+                if (user.visibility?.[subpage] !== 'public') {
+                    contentDiv.innerHTML = privateSectionNoticeHtml(`profile.${subpage}_private`);
                     break;
                 }
-                await loadPostsWithPagination(contentDiv, 'likes', {
+                const viewerId = getCurrentUser()?.id;
+                const own = viewerId != null && isCurrentUserProfile(user);
+                await loadScopedList(contentDiv, own ? loadOwnReactionPosts : loadPostsWithPagination, subpage, {
                     userId: user.id,
-                    pageCache: getProfilePostPageCache(user.id, 'likes'),
+                    pageCache: getProfilePostPageCache(user.id, subpage),
+                    isCurrent: () => getCurrentUser()?.id === viewerId,
                     signal,
+                }, {
+                    prepareQuery: own ? undefined : value => value.normalize('NFKC').trim(),
                 });
                 break;
-            case 'stars':
-                if (user.visibility?.stars !== 'public') {
-                    contentDiv.innerHTML =
-                        `<p class="nui-empty-text" style="padding: 2rem; text-align:center;">${t('profile.stars_private')}</p>`;
-                    break;
-                }
-                await loadPostsWithPagination(contentDiv, 'stars', {
-                    userId: user.id,
-                    pageCache: getProfilePostPageCache(user.id, 'stars'),
-                    signal,
-                });
-                break;
+            }
             case 'following':
-                if (user.visibility?.following !== 'public') {
-                    contentDiv.innerHTML = followListPrivateNoticeHtml('profile.following_private');
-                    break;
-                }
-                await loadUsersWithPagination(contentDiv, 'follows', {
-                    userId: user.id,
-                    pageCache: getUserPageCache(
-                        `${getCurrentUser()?.id ?? 'guest'}:profile-users:${user.id}:following`,
-                    ),
-                    signal,
-                });
-                break;
             case 'followers':
-                if (user.visibility?.followers !== 'public') {
-                    contentDiv.innerHTML = followListPrivateNoticeHtml('profile.followers_private');
+            case 'friends': {
+                if (user.visibility?.[subpage] !== 'public') {
+                    contentDiv.innerHTML = privateSectionNoticeHtml(`profile.${subpage}_private`);
                     break;
                 }
-                await loadUsersWithPagination(contentDiv, 'followers', {
+                const viewerId = getCurrentUser()?.id;
+                await loadScopedList(contentDiv, loadUsersWithPagination, subpage === 'following' ? 'follows' : subpage, {
                     userId: user.id,
-                    pageCache: getUserPageCache(
-                        `${getCurrentUser()?.id ?? 'guest'}:profile-users:${user.id}:followers`,
-                    ),
+                    pageCache: getUserPageCache(`${viewerId ?? 'guest'}:profile-users:${user.id}:${subpage}`),
+                    isCurrent: () => getCurrentUser()?.id === viewerId,
                     signal,
-                });
+                }, { trigger: followSearchTrigger });
                 break;
-            case 'friends':
-                if (user.visibility?.friends !== 'public') {
-                    contentDiv.innerHTML = followListPrivateNoticeHtml('profile.friends_private');
-                    break;
-                }
-                await loadUsersWithPagination(contentDiv, 'friends', {
-                    userId: user.id,
-                    pageCache: getUserPageCache(
-                        `${getCurrentUser()?.id ?? 'guest'}:profile-users:${user.id}:friends`,
-                    ),
-                    signal,
-                });
-                break;
+            }
             case 'media': {
                 const mediaSubType = getProfileMediaMode(user.id);
                 await loadMediaGrid(contentDiv, { userId: user.id, type: mediaSubType === 'all' ? null : mediaSubType });
@@ -1503,21 +1443,27 @@ async function setUserNotificationMode(targetUser, mode, trigger) {
             },
         );
         updateAccountData(getCurrentUser());
+        const wasActive = trigger?.classList.contains('is-active');
+        if (trigger) stopModernActionMotion(trigger);
         updateNotifyButtonState(trigger, mode);
+        if (!wasActive && mode !== 'none') playModernActionMotion(trigger, 'bell');
     } else {
         showAppAlert(t('profile.notify_save_failed'));
     }
 }
 
 export function renderHeader() {
+    const search = escapeHTML(t('nav.search_placeholder'));
     DOM.pageHeaderMain.innerHTML = `
         <div class="header-with-back-button">
+            <button type="button" class="profile-follow-search-button scoped-list-header-search-button scoped-list-search-toggle" aria-label="${search}" title="${search}" hidden>${ICONS.explore}</button>
             <button class="header-back-btn" data-action="history-back" aria-label="${t('admin.back_label')}">${ICONS.back}</button>
             <h2 id="page-title">
                 <div id="page-title-main">${t('nav.profile')}</div>
                 <small id="page-title-sub"></small>
             </h2>
         </div>`;
+    DOM.pageHeaderMain.querySelector('.profile-follow-search-button').firstElementChild?.setAttribute('aria-hidden', 'true');
 }
 
 function bindProfileTabButtons(container, user) {
@@ -1583,11 +1529,12 @@ function appendProfileGroupTabs(container, user, groups) {
 
 async function fetchNextProfileGroupsPage(user) {
     const state = profileGroupsState;
-    if (!state || state.userId !== Number(user.id) || !state.hasMore || state.loading) return false;
+    if (!state || !state.isCurrent() || state.userId !== Number(user.id) || !state.hasMore || state.loading) return false;
     state.loading = true;
     try {
         const offset = Array.isArray(user.groups) ? user.groups.length : 0;
         const data = await globalThis.NyaitterClientInstance.users.getGroups(user.id, { limit: PROFILE_GROUPS_PAGE_SIZE, offset });
+        if (!state.isCurrent()) return false;
         const page = Array.isArray(data?.groups) ? data.groups : [];
         const known = new Set((user.groups || []).map((group) => String(group.id)));
         const fresh = page.filter((group) => !known.has(String(group.id)));

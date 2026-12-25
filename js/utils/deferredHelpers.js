@@ -1,12 +1,8 @@
 import { t } from '../modules/i18n.js';
-import { ICONS } from '../icons.js';
 import {
-    escapeHTML,
-    getGroupIconUrl,
     getSafeConfiguredFileUrl,
     getSafeHttpUrl,
     getSafeImageDataUrl,
-    groupBadgesFor,
     showLoading,
     adjustLoadingScreenHold,
 } from './helpers.js';
@@ -67,19 +63,6 @@ export function getUserHeaderImageUrl(user) {
         if (safeConfiguredUrl) return safeConfiguredUrl;
     }
     return '';
-}
-
-export function getGroupBadgesHtml(user, { maxCount = 5, all = false } = {}) {
-    if (!user) return '';
-    const badges = groupBadgesFor(user, all);
-    const validBadges = badges
-        .map((b) => [b, b ? getGroupIconUrl(b) : ''])
-        .filter(([b, iconUrl]) => b && (maxCount === Infinity || iconUrl))
-        .slice(0, maxCount);
-    if (validBadges.length === 0) return '';
-    return `<span class="user-group-badges">${validBadges
-        .map(([b, iconUrl]) => `<a href="#group/${encodeURIComponent(b.id)}" class="user-group-badge-link" title="${escapeHTML(b.name || t('helpers.joined_group'))}" onclick="event.stopPropagation();">${iconUrl ? `<img src="${escapeHTML(iconUrl)}" class="user-group-badge" alt="${escapeHTML(b.name || t('nav.groups'))}">` : `<span class="user-group-badge user-group-badge-default" aria-label="${escapeHTML(b.name || t('nav.groups'))}">${ICONS.group}</span>`}</a>`)
-        .join('')}</span>`;
 }
 
 export function holdLoadingScreen() {

@@ -1,5 +1,4 @@
 export const state = {
-    selectedFiles: [],
     currentUser: null,
     realtimeChannel: null,
     realtimeReconnectTimer: null,
@@ -34,9 +33,6 @@ export const state = {
 };
 
 // Explicit accessors for maximum V8 JIT performance and readability
-export const getSelectedFiles = () => state.selectedFiles;
-export const setSelectedFiles = (val) => { state.selectedFiles = val; return val; };
-
 export const getCurrentUser = () => state.currentUser;
 export const setCurrentUser = (val) => {
     state.currentUser = val;
