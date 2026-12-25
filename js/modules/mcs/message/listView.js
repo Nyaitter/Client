@@ -175,6 +175,8 @@ export function mountThreadList(host, {
 
     const render = () => {
         if (destroyed) return;
+        // 再描画（新しい並び・未読数・復号プレビュー）でスクロール位置を失わない。
+        const scrollTopBefore = listEl.scrollTop;
         const all = currentVMs();
         const pendingCount = all.filter((vm) => vm.pending).length;
         if (requestCountEl) {
@@ -203,6 +205,9 @@ export function mountThreadList(host, {
             emptyNewBtn.hidden = tab === 'requests' || Boolean(query.trim());
         }
         listEl.hidden = visible.length === 0;
+        if (!listEl.hidden && listEl.scrollTop !== scrollTopBefore) {
+            listEl.scrollTop = scrollTopBefore;
+        }
     };
 
     const loadMore = async () => {
@@ -271,6 +276,29 @@ export function mountThreadList(host, {
         button.addEventListener('click', handleTabClick);
     }
     emptyNewBtn?.addEventListener('click', handleEmptyNewClick);
+    // 指スクロール中は押した行の :active 背景を固着させない。
+    // タッチスクロールが始まるとブラウザが pointercancel を出すため、
+    // scroll でも印を付けて、スクロールが止まって少し経ったら外す。
+    let dragStart = null;
+    let dragClearTimer = null;
+    const markListDragging = () => {
+        listEl.classList.add('is-dragging');
+        clearTimeout(dragClearTimer);
+        dragClearTimer = setTimeout(() => listEl.classList.remove('is-dragging'), 160);
+    };
+    const handleListPointerDown = (event) => {
+        if (event.pointerType === 'mouse') return;
+        dragStart = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    };
+    const handleListPointerMove = (event) => {
+        if (!dragStart || event.pointerId !== dragStart.id) return;
+        if (Math.hypot(event.clientX - dragStart.x, event.clientY - dragStart.y) > 5) {
+            markListDragging();
+        }
+    };
+    const endListDrag = () => {
+        dragStart = null;
+    };
     const handleListClick = (event) => {
         const manage = event.target.closest?.('[data-action="open-dm-manage"]');
         if (manage) return; // グローバル側の DM 管理モーダルに任せる
@@ -297,6 +325,11 @@ export function mountThreadList(host, {
     };
     listEl.addEventListener('click', handleListClick);
     listEl.addEventListener('keydown', handleListKey);
+    listEl.addEventListener('pointerdown', handleListPointerDown, { passive: true });
+    listEl.addEventListener('pointermove', handleListPointerMove, { passive: true });
+    listEl.addEventListener('pointerup', endListDrag, { passive: true });
+    listEl.addEventListener('pointercancel', endListDrag, { passive: true });
+    listEl.addEventListener('scroll', markListDragging, { passive: true });
 
     render();
     queuePreviewDecrypt(rawThreads);
@@ -407,6 +440,12 @@ export function mountThreadList(host, {
             for (const button of tabs) button.removeEventListener('click', handleTabClick);
             listEl.removeEventListener('click', handleListClick);
             listEl.removeEventListener('keydown', handleListKey);
+            listEl.removeEventListener('pointerdown', handleListPointerDown);
+            listEl.removeEventListener('pointermove', handleListPointerMove);
+            listEl.removeEventListener('pointerup', endListDrag);
+            listEl.removeEventListener('pointercancel', endListDrag);
+            listEl.removeEventListener('scroll', markListDragging);
+            clearTimeout(dragClearTimer);
             host.innerHTML = '';
         },
     };

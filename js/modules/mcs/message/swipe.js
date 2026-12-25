@@ -30,15 +30,21 @@ export function swipeActionFor({ dx, own = false, canReply = false, canEdit = fa
     return own && canEdit ? 'edit' : null;
 }
 
+// その向きのドラッグを画面に追従させるか。
+// 左は返信できるメッセージ、右は自分の編集できるメッセージだけ。
+// 相手のメッセージや編集不可のメッセージへの右スワイプは、抵抗も含めて一切動かさない。
+export function swipeTracksDrag({ dx = 0, own = false, canReply = false, canEdit = false } = {}) {
+    return swipeActionFor({ dx, own, canReply, canEdit }) !== null;
+}
+
 // 指の位置から、行のずらし量・しきい値到達・発火する操作を求める。
 export function swipeFeedback({ dx = 0, own = false, canReply = false, canEdit = false } = {}) {
     const side = dx < 0 ? 'left' : 'right';
     const distance = Math.abs(Number(dx) || 0);
     const action = swipeActionFor({ dx, own, canReply, canEdit });
     if (!action) {
-        // 発火しない向き（受け取ったメッセージの右スワイプなど）は少しだけ抵抗させる。
-        const offset = Math.min(SWIPE_MAX_PX * 0.25, distance * 0.25) * (dx < 0 ? -1 : 1);
-        return { side, action: null, offset, progress: 0, armed: false };
+        // 追従しない向きはラバーバンドも含めて完全に無視する（動かさない）。
+        return { side, action: null, offset: 0, progress: 0, armed: false, ignored: true };
     }
     const offset = Math.min(SWIPE_MAX_PX, distance) * (dx < 0 ? -1 : 1);
     return {
@@ -47,6 +53,7 @@ export function swipeFeedback({ dx = 0, own = false, canReply = false, canEdit =
         offset,
         progress: Math.min(1, distance / SWIPE_THRESHOLD_PX),
         armed: distance >= SWIPE_THRESHOLD_PX,
+        ignored: false,
     };
 }
 

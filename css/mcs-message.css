@@ -423,6 +423,11 @@ html[data-ui-style="modern"] .mcs-msg-thread .mcs-msg-composer .mcs-msg-editor .
     background: color-mix(in srgb, var(--mcs-accent) 10%, var(--mcs-surface));
 }
 
+/* 指でスクロールし始めたら、押した行の :active グレーを固着させない。 */
+.mcs-thread-list.is-dragging .mcs-thread-item:active:not(.is-active) {
+    background: transparent;
+}
+
 .mcs-thread-item:focus-visible {
     outline-offset: -2px;
 }
@@ -716,6 +721,12 @@ html[data-ui-style="modern"] .mcs-msg-thread .mcs-msg-composer .mcs-msg-editor .
 
 .mcs-msg-row.is-group-start {
     margin-top: 14px;
+}
+
+/* 同じ人の連続メッセージ（アバター・名前・時刻を省いた続き行）は、
+   別の人に切り替わるとき(14px)より狭いまま、吹き出し同士に少しだけ隙間を空ける。 */
+.mcs-msg-row.is-grouped {
+    margin-top: 6px;
 }
 
 .mcs-msg-row.is-day-start {
@@ -1706,7 +1717,7 @@ body.dark .mcs-msg-row.is-own .mcs-msg-text a {
     min-width: 0;
     min-height: var(--mcs-touch);
     max-height: 168px;
-    padding: 10px 14px;
+    padding: calc((var(--mcs-touch) - 1.4em) / 2) 14px;
     border-radius: 22px;
     resize: none;
     overflow-y: auto;
@@ -1722,7 +1733,9 @@ body.dark .mcs-msg-row.is-own .mcs-msg-text a {
     min-width: 0;
     min-height: var(--mcs-touch);
     max-height: 166px;
-    padding: 10px 14px;
+    /* 1行のとき文字とプレースホルダーがピル(44px)の上下中央に来る高さ。
+       複数行では行数ぶんだけ自然に伸びる。 */
+    padding: calc((var(--mcs-touch) - 1.4em) / 2) 14px;
     margin: 0;
     border: 0;
     border-radius: 22px;
@@ -1753,33 +1766,44 @@ body.dark .mcs-msg-row.is-own .mcs-msg-text a {
     color: var(--mcs-text-muted);
 }
 
+/* NyaitterUI の .nui-button 規則に合わせる:
+   アクセント塗りの面に白いアイコン。無効時も同じ面のまま opacity だけ下げる
+   （nyaitter-ui.css の .nui-button / .nui-button:disabled と同じ扱い）。 */
+.mcs-msg-thread .mcs-msg-send,
 .mcs-msg-send {
     flex-shrink: 0;
-    color: var(--mcs-disabled-text);
+    color: #fff;
     border-color: transparent;
-    background: transparent;
+    background: var(--nui-accent, var(--mcs-accent));
+    opacity: 1;
     transition: background var(--mcs-motion), border-color var(--mcs-motion),
-        color var(--mcs-motion), transform 120ms ease-out;
+        color var(--mcs-motion), opacity var(--mcs-motion), transform 120ms ease-out;
 }
 
-.mcs-msg-send.is-ready {
-    background: var(--mcs-accent);
-    border-color: var(--mcs-accent);
-    /* 白アイコンは淡いアクセント地で埋もれるため、アクセントを含んだ濃い文字色にする。 */
-    color: color-mix(in srgb, var(--mcs-accent) 14%, #0b1014);
-}
-
+.mcs-msg-thread .mcs-msg-send:hover:not(:disabled),
 .mcs-msg-send.is-ready:hover:not(:disabled) {
-    background: var(--mcs-accent-hover);
-    border-color: var(--mcs-accent-hover);
+    color: #fff;
+    background: var(--nui-accent-hover, var(--mcs-accent-hover));
+    border-color: transparent;
 }
 
+.mcs-msg-thread .mcs-msg-send:active:not(:disabled),
 .mcs-msg-send.is-ready:active:not(:disabled) {
-    transform: scale(0.94);
+    background: color-mix(in srgb, var(--nui-accent, var(--mcs-accent)) 88%, black);
+    transform: translateY(1px);
 }
 
+.mcs-msg-thread .mcs-msg-send:disabled,
 .mcs-msg-send:disabled {
+    color: #fff;
+    background: var(--nui-accent, var(--mcs-accent));
     cursor: default;
+    opacity: 0.55;
+}
+
+.mcs-msg-thread .mcs-msg-send:disabled:active,
+.mcs-msg-send:disabled:active {
+    transform: none;
 }
 
 .mcs-msg-thread .mcs-icon-button:active:not(:disabled) {
@@ -2382,18 +2406,23 @@ body.dark .mcs-msg-row.is-own .mcs-msg-text a {
 }
 
 @media (max-width: 544px) {
-    /* 一覧はドックの下まで伸ばし、最後の行はドックの上へ収める。 */
+    /* 一覧は画面最下部（ドックの裏）まで伸ばし、その下余白はドックの高さぶんだけ。
+       #content-area 側のドック余白 (html.modern-dock-space) が後から付いても
+       一覧が縮まないよう、ここでは結合子を重ねて確実に 0 にする。 */
     body[data-active-screen='dm-screen'][data-mcs-view='list'] .app-container,
-    body[data-active-screen='dm-screen'][data-mcs-view='list'] #content-area {
+    body[data-active-screen='dm-screen'][data-mcs-view='list'] #content-area,
+    html[data-ui-style="modern"] body[data-active-screen='dm-screen'][data-mcs-view='list'] .app-container,
+    html[data-ui-style="modern"] body[data-active-screen='dm-screen'][data-mcs-view='list'] #content-area,
+    html[data-ui-style="modern"].modern-dock-space body[data-active-screen='dm-screen'][data-mcs-view='list'] #content-area {
         padding-bottom: 0;
     }
 
     body[data-active-screen='dm-screen'][data-mcs-view='list'] .mcs-thread-list {
-        padding-bottom: calc(40px + env(safe-area-inset-bottom, 0px) + 16px);
+        padding-bottom: calc(40px + env(safe-area-inset-bottom, 0px));
     }
 
     html[data-ui-style="modern"] body[data-active-screen='dm-screen'][data-mcs-view='list'] .mcs-thread-list {
-        padding-bottom: calc(60.8px + env(safe-area-inset-bottom, 0px) + 16px);
+        padding-bottom: calc(60.8px + env(safe-area-inset-bottom, 0px));
     }
 }
 

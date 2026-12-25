@@ -42,11 +42,33 @@ test('しきい値 60px を超えたときだけ発火し、未満は元に戻�
     assert.equal(large.armed, true);
     assert.equal(large.offset, -swipe.SWIPE_MAX_PX);
     assert.equal(large.action, 'reply');
-    // 相手の右スワイプは発火せず、少しだけ抵抗して動く。
+    // 相手の右スワイプは発火せず、ラバーバンドも含めて完全に動かさない。
     const blocked = swipe.swipeFeedback({ dx: 120, own: false, canReply: true, canEdit: false });
     assert.equal(blocked.action, null);
     assert.equal(blocked.armed, false);
-    assert.ok(blocked.offset > 0 && blocked.offset < 30);
+    assert.equal(blocked.offset, 0);
+    assert.equal(blocked.ignored, true);
+    // 自分の編集不可（編集中・楽観・復号失敗など）の右スワイプも同じく完全に無視。
+    const blockedOwn = swipe.swipeFeedback({ dx: 120, own: true, canReply: true, canEdit: false });
+    assert.equal(blockedOwn.action, null);
+    assert.equal(blockedOwn.offset, 0);
+    assert.equal(blockedOwn.ignored, true);
+    // 左スワイプ（返信）は従来どおり追従・発火する。
+    const left = swipe.swipeFeedback({ dx: -120, own: false, canReply: true, canEdit: false });
+    assert.equal(left.action, 'reply');
+    assert.equal(left.armed, true);
+    assert.equal(left.ignored, false);
+});
+
+test('右方向は自分の編集可能メッセージだけ追従し、相手・編集不可はドラッグ自体を無視する', () => {
+    assert.equal(swipe.swipeTracksDrag({ dx: 20, own: true, canReply: true, canEdit: true }), true);
+    assert.equal(swipe.swipeTracksDrag({ dx: 20, own: true, canReply: true, canEdit: false }), false);
+    assert.equal(swipe.swipeTracksDrag({ dx: 20, own: false, canReply: true, canEdit: false }), false);
+    assert.equal(swipe.swipeTracksDrag({ dx: -20, own: false, canReply: true, canEdit: false }), true);
+    assert.equal(swipe.swipeTracksDrag({ dx: -20, own: true, canReply: true, canEdit: true }), true);
+    // 相手の右スワイプはしきい値をどれだけ超えても返信・編集のどちらも発火しない。
+    assert.equal(swipe.settleSwipe({ dx: 200, own: false, canReply: true, canEdit: false }), null);
+    assert.equal(swipe.settleSwipe({ dx: 200, own: true, canReply: true, canEdit: false }), null);
 });
 
 test('system・削除済み・編集中・復号失敗メッセージでは発火しない', () => {

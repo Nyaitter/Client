@@ -209,6 +209,9 @@ function computeDockSpaceNeeds() {
     ) {
         return false;
     }
+    // メッセージ画面（一覧・会話）は画面側でドックぶんの余白を管理する。
+    // ここで #content-area に余白を足すと一覧が 60px 縮んでドック上に空白ができる。
+    if (document.body?.dataset?.activeScreen === 'dm-screen') return false;
     const dockRect = dock.getBoundingClientRect();
     if (dockRect.height === 0) return false;
     const dockTop = dockRect.top;

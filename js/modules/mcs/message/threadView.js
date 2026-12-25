@@ -28,7 +28,7 @@ import {
     MAX_MESSAGE_LENGTH,
 } from './model.js';
 import { patchKeyed } from './keyed.js';
-import { swipeIntent, swipeEligibility, swipeFeedback, settleSwipe } from './swipe.js';
+import { swipeIntent, swipeEligibility, swipeTracksDrag, swipeFeedback, settleSwipe } from './swipe.js';
 import {
     subscribeIncomingCall,
     answer as answerIncomingCall,
@@ -1884,6 +1884,18 @@ export function mountThread(host, {
                 endSwipe(null, true);
                 return;
             }
+            // 相手のメッセージ・編集不可のメッセージへの右スワイプは、
+            // 追従もラバーバンドも出さず完全に無視する（左の返信と自分の編集だけ）。
+            if (!swipeTracksDrag({
+                dx: gesture.dx,
+                own: gesture.own,
+                canReply: gesture.canReply,
+                canEdit: gesture.canEdit,
+            })) {
+                gesture.mode = 'ignored';
+                endSwipe(event, true);
+                return;
+            }
             gesture.mode = 'horizontal';
             gesture.layer = ensureSwipeLayer(gesture.row);
             gesture.layer.classList.add('is-visible');
@@ -1921,6 +1933,11 @@ export function mountThread(host, {
             layer.classList.remove('is-armed', 'is-visible');
             layer.dataset.side = '';
             layer.dataset.action = '';
+        }
+        if (gesture.mode === 'ignored') {
+            // 無視した向きの横ドラッグでも、離した拍子にメニュー等が開かないようにする。
+            suppressClickUntil = Date.now() + 450;
+            return;
         }
         if (gesture.mode !== 'horizontal') return;
         suppressClickUntil = Date.now() + 450;
