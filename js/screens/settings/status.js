@@ -1,6 +1,6 @@
 import { t } from '../../modules/i18n.js';
 
-const TRUST_COLORS = {
+export const TRUST_COLORS = {
     Trusted: '#6416ff',
     Reliable: '#80b3ff',
     Credible: '#c2ffb3',
@@ -124,7 +124,11 @@ export function bindSettingsStatus(root, context) {
             list.append(entry);
         }
         renderDetails(detail, ranks.find(item => item.rank === status.rank) || status);
-        blocks.push(rankList, detail);
+        const factorsLink = document.createElement('a');
+        factorsLink.className = 'settings-status-factors-link nui-button-secondary';
+        factorsLink.href = '#settings/status/factors';
+        factorsLink.textContent = t('settings.trustfactors.entry');
+        blocks.push(rankList, detail, factorsLink);
         panel.replaceChildren(...blocks);
     };
 

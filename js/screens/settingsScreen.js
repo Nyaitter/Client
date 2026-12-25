@@ -73,6 +73,7 @@ import { readSettingsForm, getCustomColorsFromInputs } from './settings/formMode
 import { t, getLanguage, getAvailableLanguages, languageName, setLanguage } from '../modules/i18n.js';
 import { rebuildSettings, bindSettingsDiscovery, bindSettingsNetworkUsage, syncSettingsMenu } from './settings/redesign.js';
 import { bindSettingsStatus } from './settings/status.js';
+import { bindSettingsTrustFactors } from './settings/trustFactors.js';
 import { bindSettingsSignupInvites } from './settings/signupInvites.js';
 import { bindGithubApplication, requestContributorStatus } from './settings/contributorBadge.js';
 import { bindSettingsDisplayRanks } from './settings/displayRanks.js';
@@ -2976,6 +2977,7 @@ export async function showSettingsScreen(
         const resolved = group === 'connection' ? 'usage' : group;
         const isCategory = Boolean(SETTINGS_CATEGORY_DETAILS[resolved]);
         const activeGroup = (SETTINGS_GROUP_DETAILS[resolved] || isCategory) ? resolved : 'overview';
+        const menuGroup = activeGroup === 'status-factors' ? 'status' : activeGroup;
         const details = SETTINGS_GROUP_DETAILS[activeGroup] || SETTINGS_CATEGORY_DETAILS[activeGroup];
         const title = document.getElementById('settings-group-title');
         if (title) {
@@ -2990,10 +2992,10 @@ export async function showSettingsScreen(
         }
         const backButton = document.getElementById('settings-back-btn');
         if (backButton) backButton.hidden = activeGroup === 'overview';
-        syncSettingsMenu(document, activeGroup);
+        syncSettingsMenu(document, menuGroup);
 
         document.querySelectorAll('.settings-group-button').forEach((button) => {
-            const active = button.dataset.settingsGroup === activeGroup;
+            const active = button.dataset.settingsGroup === menuGroup;
             button.classList.toggle('active', active);
             if (active) button.setAttribute('aria-current', 'page');
             else button.removeAttribute('aria-current');
@@ -3056,6 +3058,7 @@ export async function showSettingsScreen(
             void loadSettingsStatus();
             void loadSettingsDisplayRanks();
         }
+        if (activeGroup === 'status-factors') void loadSettingsTrustFactors();
     };
 
     const dangerZone = document.querySelector('.settings-danger-zone');
@@ -3083,6 +3086,7 @@ export async function showSettingsScreen(
     const signupInvites = bindSettingsSignupInvites(settingsRoot, settingsScreenContext);
     disposeSettingsSignupInvites = signupInvites.dispose;
     const loadSettingsStatus = bindSettingsStatus(settingsRoot, settingsScreenContext);
+    const loadSettingsTrustFactors = bindSettingsTrustFactors(settingsRoot, settingsScreenContext);
     const loadSettingsDisplayRanks = bindSettingsDisplayRanks(settingsRoot, settingsScreenContext, () => requestSettingsSave(document.getElementById('settings-form')));
     const loadProfileBadges = bindSettingsProfileEditor(settingsRoot,
         () => requestSettingsSave(document.getElementById('settings-form')),

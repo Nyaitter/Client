@@ -221,6 +221,77 @@ body[data-active-screen="settings-screen"] #content-area { flex: 1; min-height: 
 .settings-status-details h5 { margin: 0 0 6.4px; font-size: .9rem; }
 .settings-status-details ul { margin: 0; padding-left: 16px; font-size: .85rem; line-height: 1.7; overflow-wrap: anywhere; }
 #settings-status-message { margin: 0; }
+
+/* TrustRank の内訳 */
+.settings-status-category .settings-status-factors-link { display: inline-flex; margin-top: 16px; min-height: 44px; }
+
+.settings-trustfactors-root { display: grid; gap: 16px; min-width: 0; }
+.settings-trustfactors-root [hidden] { display: none !important; }
+.settings-trustfactors-root .settings-help-text { margin: 0; }
+.settings-trustfactors-status,
+.settings-trustfactors-list-status { margin: 0; }
+.settings-trustfactors-content { display: grid; gap: 16px; min-width: 0; }
+.settings-trustfactors-summary { display: grid; gap: 8px; min-width: 0; }
+.settings-trustfactors-score { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; min-width: 0; }
+.settings-trustfactors-rank { font-size: 1.35rem; font-weight: 700; line-height: 1.3; letter-spacing: -.02em; overflow-wrap: anywhere; }
+.settings-trustfactors-points { color: var(--secondary-text-color); font-size: .85rem; white-space: nowrap; }
+.settings-trustfactors-bar { height: 6px; border-radius: 999px; background: var(--nui-border); overflow: hidden; }
+.settings-trustfactors-bar-fill { display: block; width: 0; height: 100%; border-radius: inherit; background: var(--nui-accent); }
+.settings-trustfactors-next { margin: 0; }
+.settings-trustfactors-risk {
+    display: flex; align-items: baseline; gap: 8px; margin: 0; padding: 8px 2px; min-width: 0;
+    border-top: 1px solid var(--nui-border); border-bottom: 1px solid var(--nui-border);
+    font-size: .8rem; line-height: 1.5;
+}
+.settings-trustfactors-risk-title { color: var(--secondary-text-color); }
+.settings-trustfactors-risk-level { color: var(--nui-danger); font-weight: 700; overflow-wrap: anywhere; }
+.settings-trustfactors-risk-score { margin-left: auto; color: var(--secondary-text-color); white-space: nowrap; }
+.settings-trustfactors-categories,
+.settings-trustfactors-factors { display: grid; gap: 8px; min-width: 0; }
+.settings-trustfactors-catlist,
+.settings-trustfactors-list {
+    margin: 0; padding: 0; list-style: none; min-width: 0;
+    border-top: 1px solid var(--nui-border); border-bottom: 1px solid var(--nui-border);
+}
+.settings-trustfactors-catlist > li + li,
+.settings-trustfactors-list > li + li { border-top: 1px solid var(--nui-border); }
+.settings-trustfactors-cat {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 10px;
+    width: 100%; min-height: 44px; margin: 0; padding: 10px 8px;
+    border: 0; border-radius: 0; background: transparent; color: var(--text-color);
+    font: inherit; font-size: .82rem; line-height: 1.45; text-align: left; cursor: pointer;
+}
+.settings-trustfactors-cat:hover { background: var(--nui-surface); }
+.settings-trustfactors-cat[aria-pressed='true'] {
+    background: color-mix(in srgb, var(--primary-color) 10%, transparent);
+    box-shadow: inset 2px 0 0 var(--primary-color);
+}
+.settings-trustfactors-cat:focus-visible { outline: 1.6px solid var(--primary-color); outline-offset: -1.6px; }
+.settings-trustfactors-cat-label { min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
+.settings-trustfactors-cat-count { color: var(--secondary-text-color); font-size: .75rem; white-space: nowrap; }
+.settings-trustfactors-cat-points { font-size: .82rem; font-weight: 700; white-space: nowrap; }
+.settings-trustfactors-cat-points.is-negative,
+.settings-trustfactors-factor-points.is-negative { color: var(--nui-danger); }
+.settings-trustfactors-axis.nui-tabs { border-bottom: 1px solid var(--nui-border); }
+.settings-trustfactors-axis .nui-tab { min-height: 44px; }
+.settings-trustfactors-active { display: flex; align-items: center; gap: 8px; margin: 0; }
+.settings-trustfactors-active-label { min-width: 0; overflow-wrap: anywhere; }
+.settings-trustfactors-factor { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: start; padding: 12px 4px; min-width: 0; }
+.settings-trustfactors-factor-main { display: grid; gap: 2px; min-width: 0; }
+.settings-trustfactors-factor-title { margin: 0; font-size: .82rem; font-weight: 700; line-height: 1.5; color: var(--text-color); overflow-wrap: anywhere; }
+.settings-trustfactors-factor-desc { margin: 0; font-size: .78rem; line-height: 1.6; color: var(--secondary-text-color); overflow-wrap: anywhere; }
+.settings-trustfactors-factor-meta { margin: 2px 0 0; font-size: .72rem; line-height: 1.4; color: var(--secondary-text-color); white-space: nowrap; }
+.settings-trustfactors-factor-side { display: grid; justify-items: end; gap: 4px; white-space: nowrap; }
+.settings-trustfactors-factor-points { font-size: .82rem; font-weight: 700; color: var(--text-color); }
+.settings-trustfactors-factor-link { color: var(--primary-color); font-size: .75rem; font-weight: 700; text-decoration: none; }
+.settings-trustfactors-factor-link:hover,
+.settings-trustfactors-factor-link:focus-visible { text-decoration: underline; }
+.settings-trustfactors-list-error,
+.settings-trustfactors-error { display: grid; justify-items: start; gap: 8px; }
+.settings-trustfactors-root .settings-trustfactors-retry,
+.settings-trustfactors-root .settings-trustfactors-more { min-height: 44px; }
+.settings-trustfactors-more { justify-self: start; }
+.settings-trustfactors-empty { margin: 0; }
 @media (max-width: 608px) {
     .settings-redesigned .settings-layout { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); padding: 12.8px; gap: 9.6px; }
     .settings-redesigned .settings-group-list { position: static; display: grid; grid-template-columns: 1fr; gap: 6.4px; }

@@ -15,6 +15,7 @@ export const SETTINGS_GROUP_DETAILS = Object.freeze({
     overview: groupDetails('overview'),
     account: groupDetails('account'),
     status: groupDetails('status'),
+    'status-factors': groupDetails('status-factors'),
     editor: groupDetails('editor'),
     filters: groupDetails('filters'),
     presence: groupDetails('presence'),
@@ -69,8 +70,11 @@ export function getSettingsCategoryOfGroup(group) {
 }
 
 export function getSettingsGroupFromHash(hash = window.location.hash) {
-    const match = /^#settings\/([a-z0-9_-]+)/i.exec(hash || '');
-    return match ? match[1].toLowerCase() : 'overview';
+    const match = /^#settings\/([a-z0-9_-]+)(?:\/([a-z0-9_-]+))?/i.exec(hash || '');
+    if (!match) return 'overview';
+    const group = match[1].toLowerCase();
+    if (group === 'status' && (match[2] || '').toLowerCase() === 'factors') return 'status-factors';
+    return group;
 }
 
 export function normalizeDmInvitation(value) {
