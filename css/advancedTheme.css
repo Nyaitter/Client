@@ -5,7 +5,7 @@
 
 /* 他の設定欄のカードと同じ余白にする。settings.css 側の section 向け padding: 0 より優先させる */
 .settings-group-panel > section.settings-advanced-themes {
-    padding: 20px;
+    padding: 16px;
 }
 
 .settings-advanced-themes-actions {
@@ -21,24 +21,24 @@
 }
 
 [data-advtheme-selected] {
-    outline: 2px solid var(--primary-color) !important;
-    outline-offset: 1px;
+    outline: 1.6px solid var(--primary-color);
+    outline-offset: 0.8px;
 }
 
 .advtheme-panel {
     position: fixed;
-    right: 12px;
-    bottom: 84px;
+    right: 9.6px;
+    bottom: 67.2px;
     z-index: 1400;
-    width: min(320px, calc(var(--app-vw, 100vw) - 24px));
-    max-height: min(72dvh, 640px);
+    width: min(256px, calc(100vw - 19.2px));
+    max-height: min(72dvh, 512px);
     display: flex;
     flex-direction: column;
-    border: 1px solid var(--border-color);
-    border-radius: 16px;
+    border: 0.8px solid var(--border-color);
+    border-radius: 12.8px;
     background: var(--main-bg-color);
     color: var(--text-color);
-    box-shadow: 0 18px 60px rgb(0 0 0 / 35%);
+    box-shadow: 0 14.4px 48px rgb(0 0 0 / 35%);
     overflow: hidden;
 }
 
@@ -51,7 +51,7 @@
     align-items: center;
     gap: 0.25rem;
     padding: 0.5rem 0.75rem;
-    border-bottom: 1px solid var(--border-color);
+    border-bottom: 0.8px solid var(--border-color);
     cursor: grab;
     touch-action: none;
     user-select: none;
@@ -71,19 +71,19 @@
 .advtheme-icon-button {
     display: grid;
     place-items: center;
-    width: 36px;
-    height: 36px;
+    width: 28.8px;
+    height: 28.8px;
     padding: 0;
     border: none;
-    border-radius: 8px;
+    border-radius: 6.4px;
     background: transparent;
     color: var(--text-color);
     cursor: pointer;
 }
 
 .advtheme-icon-button svg {
-    width: 20px;
-    height: 20px;
+    width: 16px;
+    height: 16px;
 }
 
 .advtheme-panel-body {
@@ -103,7 +103,7 @@
 
 .advtheme-panel-footer {
     padding: 0.75rem;
-    border-top: 1px solid var(--border-color);
+    border-top: 0.8px solid var(--border-color);
     display: flex;
     flex-direction: column;
     gap: 0.6rem;
@@ -131,7 +131,7 @@
 /* 編集モード中はパネル外のタッチ操作を止める */
 body.advtheme-editing,
 body.advtheme-editing *:not(.advtheme-panel):not(.advtheme-panel *):not(.advtheme-rotate-handle) {
-    touch-action: none !important;
+    touch-action: none;
 }
 
 .advtheme-action-row {
@@ -141,20 +141,20 @@ body.advtheme-editing *:not(.advtheme-panel):not(.advtheme-panel *):not(.advthem
 
 .advtheme-action-row .advtheme-edit-mode-button {
     flex: 1;
-    min-height: 40px;
+    min-height: 32px;
 }
 
 .advtheme-undo-button {
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
-    min-height: 40px;
+    min-height: 32px;
     white-space: nowrap;
 }
 
 .advtheme-undo-button svg {
-    width: 18px;
-    height: 18px;
+    width: 14.4px;
+    height: 14.4px;
 }
 
 .advtheme-undo-button:disabled {
@@ -201,10 +201,10 @@ body.advtheme-editing *:not(.advtheme-panel):not(.advtheme-panel *):not(.advthem
 
 .advtheme-mode-row button {
     flex: 1;
-    min-height: 40px;
+    min-height: 32px;
     padding: 0.4rem 0.25rem;
-    border: 1px solid var(--border-color);
-    border-radius: 8px;
+    border: 0.8px solid var(--border-color);
+    border-radius: 6.4px;
     background: transparent;
     color: var(--text-color);
     cursor: pointer;
@@ -227,7 +227,7 @@ body.advtheme-editing *:not(.advtheme-panel):not(.advtheme-panel *):not(.advthem
     display: flex;
     align-items: center;
     gap: 0.4rem;
-    min-height: 40px;
+    min-height: 32px;
 }
 
 .advtheme-prop-label {
@@ -237,11 +237,11 @@ body.advtheme-editing *:not(.advtheme-panel):not(.advtheme-panel *):not(.advthem
 }
 
 .advtheme-color-picker {
-    width: 40px;
-    height: 40px;
+    width: 32px;
+    height: 32px;
     padding: 0;
-    border: 1px solid var(--border-color);
-    border-radius: 8px;
+    border: 0.8px solid var(--border-color);
+    border-radius: 6.4px;
     background: transparent;
     cursor: pointer;
 }
@@ -256,11 +256,11 @@ body.advtheme-editing *:not(.advtheme-panel):not(.advtheme-panel *):not(.advthem
 }
 
 .advtheme-clear-button {
-    width: 32px;
-    height: 40px;
+    width: 25.6px;
+    height: 32px;
     padding: 0;
     border: none;
-    border-radius: 8px;
+    border-radius: 6.4px;
     background: transparent;
     color: var(--text-color);
     cursor: pointer;
@@ -291,8 +291,8 @@ body.advtheme-editing *:not(.advtheme-panel):not(.advtheme-panel *):not(.advthem
 .advtheme-rotate-handle {
     position: fixed;
     z-index: 1401;
-    width: 40px;
-    height: 40px;
+    width: 32px;
+    height: 32px;
     border-radius: 50%;
     background: var(--primary-color);
     color: #fff;
@@ -300,7 +300,7 @@ body.advtheme-editing *:not(.advtheme-panel):not(.advtheme-panel *):not(.advthem
     place-items: center;
     cursor: grab;
     touch-action: none;
-    box-shadow: 0 4px 14px rgb(0 0 0 / 30%);
+    box-shadow: 0 3.2px 11.2px rgb(0 0 0 / 30%);
 }
 
 .advtheme-rotate-handle[hidden] {
@@ -308,8 +308,8 @@ body.advtheme-editing *:not(.advtheme-panel):not(.advtheme-panel *):not(.advthem
 }
 
 .advtheme-rotate-handle svg {
-    width: 20px;
-    height: 20px;
+    width: 16px;
+    height: 16px;
     pointer-events: none;
 }
 

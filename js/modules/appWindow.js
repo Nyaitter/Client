@@ -1,5 +1,6 @@
 import { t } from './i18n.js';
 import { ICONS } from '../icons.js';
+import { replaceHash } from './hashNav.js';
 import '../iconsExtra.js';
 
 // Tab-compatible replacement for the original floating AppWindow. The original
@@ -49,12 +50,13 @@ export class AppWindow {
 
     // In the original window UI, closing/minimizing the window left the app below.
     // In the tab UI, return to the DM/stage screen instead of an empty tab.
+    // 通話の履歴を通話先の画面に置き換え、Back で通話へ戻らないようにする。
     leaveScreen() {
         const match = String(window.location.hash || '').match(/^#call\/(dm|stage)\/(.+)$/);
         if (match) {
-            window.location.hash = match[1] === 'stage'
+            replaceHash(match[1] === 'stage'
                 ? `#stage/${match[2]}`
-                : `#dm/${match[2]}`;
+                : `#dm/${match[2]}`);
         }
     }
 
