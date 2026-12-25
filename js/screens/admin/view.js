@@ -1,7 +1,8 @@
 import { t } from '../../modules/i18n.js';
 import { DOM } from '../../dom.js';
 import { ICONS } from '../../icons.js';
-import { escapeHTML, getUserDisplayId, getUserIconUrl } from '../../utils/helpers.js';
+import { userAvatarAttributes } from '../../utils/userAvatar.js';
+import { escapeHTML, getUserDisplayId } from '../../utils/helpers.js';
 import { rankAvatarAttributes } from '../../modules/rankAvatarIntegration.js';
 import '../../iconsExtra.js';
 
@@ -78,7 +79,7 @@ function renderSubjectRow(user, subtitle = '') {
     return `
         <span class="admin-request-subject">
             <span class="admin-request-avatar nui-avatar">
-                <img src="${escapeHTML(getUserIconUrl(user))}" alt="" loading="lazy" decoding="async" ${rankAvatarAttributes(user)}>
+                <img ${userAvatarAttributes(user)} alt="" loading="lazy" decoding="async" ${rankAvatarAttributes(user)}>
             </span>
             <span class="admin-request-subject__text">
                 <strong>${escapeHTML(subjectName(user))}</strong>

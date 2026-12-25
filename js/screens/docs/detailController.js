@@ -1,12 +1,12 @@
-import { DOM } from '../../dom.js';
+import { renderDocsHeader } from './header.js';
 import { renderNyarkDown } from '../../modules/nyarkdown.js';
 import { getAllUsersCache } from '../../state.js';
 import { getActiveScreenContext } from '../../screenManager.js';
 import { showLoading } from '../../utils/helpers.js';
-import { renderDocument, renderError, renderHeader, renderLoading } from './detailView.js';
+import { renderDocument, renderError, renderLoading } from './detailView.js';
 
 export async function mountDocDetailScreen(docId, showScreenFn) {
-    renderHeader();
+    renderDocsHeader('detail');
     if (typeof showScreenFn === 'function') showScreenFn('doc-detail-screen');
     const content = document.getElementById('doc-detail-content');
     if (!content) return;
