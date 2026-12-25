@@ -2,6 +2,7 @@ import { t } from './i18n.js';
 import { ICONS } from '../icons.js';
 import { callMarkup, renderParticipants, releaseCallView } from './mcs/call/callView.js';
 import { AppWindow } from './appWindow.js';
+import { replaceHash } from './hashNav.js';
 
 import { getCurrentUser, getRealtimeChannel } from '../state.js';
 import { escapeHTML, getUserDisplayId, showAppAlert } from '../utils/helpers.js';
@@ -25,7 +26,8 @@ import {
     preferVideoCodecs,
 } from './mcs/call/rtc.js';
 import { createMicLevelMonitor } from './mcs/call/micMeter.js';
-import { stopIncomingRingtone, startIncomingRingtone } from './mcs/sound/ringtones.js';
+import { createCallingState, applyJoinedToCalling, applyDeclineToCalling, CALLING_TIMEOUT_MS } from './mcs/call/calling.js';
+import { stopIncomingRingtone, startIncomingRingtone, startOutgoingCallSound, stopOutgoingCallSound } from './mcs/sound/ringtones.js';
 import '../iconsExtra.js';
 
 // 複数の通話/ステージへ同時参加できるよう、状態はルームキー単位の record で持つ。
@@ -273,8 +275,85 @@ function updateWaitingForOther(record) {
     );
     const element = record.panel?.querySelector('[data-call-status]');
     if (!element) return;
-    if (session.waitingForOther) element.textContent = t('call.waiting_for_other');
-    else if (element.textContent === t('call.waiting_for_other')) element.textContent = '';
+    const calling = Boolean(session.calling?.active);
+    if (session.waitingForOther) element.textContent = calling ? t('call.calling') : t('call.waiting_for_other');
+    else if (element.textContent === t('call.waiting_for_other') || element.textContent === t('call.calling')) element.textContent = '';
+}
+
+// 発信中の相手をグレーの参加者として見せるための仮の名簿。
+function callingPlaceholders(record) {
+    const session = record.session;
+    const calling = session?.calling;
+    if (!calling?.active || !calling.targets?.length) return [];
+    const byId = new Map((session.dmMembers || []).map((member) => [String(member.id), member]));
+    const present = new Set((session.roster || []).map((person) => String(person.user_id)));
+    return calling.targets
+        .filter((id) => !present.has(String(id)))
+        .map((id) => {
+            const member = byId.get(String(id));
+            return {
+                user_id: id,
+                name: member?.name || t('call.participant_fallback'),
+                role: 'member',
+                guest: false,
+                muted: true,
+                camera: false,
+                calling: true,
+                display_ranks: member?.display_ranks,
+            };
+        });
+}
+
+function rosterForDisplay(record) {
+    const session = record.session;
+    return [...(session?.roster || []), ...callingPlaceholders(record)];
+}
+
+function beginCalling(record) {
+    const session = record.session;
+    if (!session || session.kind !== 'dm' || session.calling) return;
+    const state = createCallingState({
+        members: session.dmMembers,
+        selfId: session.localUserId,
+        joinedIds: session.roster.map((person) => person.user_id),
+        declinedIds: [...(session.declinedIds || [])],
+    });
+    if (!state) return;
+    session.calling = state;
+    startOutgoingCallSound({ maxMs: CALLING_TIMEOUT_MS });
+    clearTimeout(session.callingTimer);
+    session.callingTimer = setTimeout(() => endCalling(record, 'timeout'), Math.max(0, state.until - Date.now()));
+    try { send(record, 'call:ring'); } catch (_) {}
+    rerenderRoster(record);
+    updateWaitingForOther(record);
+}
+
+function endCalling(record, reason = '') {
+    const session = record.session;
+    if (!session?.calling) return;
+    session.calling = null;
+    if (session.callingTimer) { clearTimeout(session.callingTimer); session.callingTimer = null; }
+    stopOutgoingCallSound();
+    if (reason !== 'leave' && record.session === session && record.panel) {
+        rerenderRoster(record);
+        updateWaitingForOther(record);
+    }
+}
+
+function handleCallDeclined(record, fromUserId) {
+    const session = record.session;
+    if (!session?.calling) return;
+    const next = applyDeclineToCalling(session.calling, fromUserId);
+    if (next === session.calling) return;
+    session.calling = next;
+    (session.declinedIds ||= new Set()).add(String(fromUserId));
+    if (!next) {
+        if (session.callingTimer) { clearTimeout(session.callingTimer); session.callingTimer = null; }
+        stopOutgoingCallSound();
+        if (record.panel) status(record, '');
+    }
+    if (record.session === session && record.panel) rerenderRoster(record);
+    updateWaitingForOther(record);
 }
 
 // Keep a live media node inside the document (but hidden) instead of detaching it.
@@ -289,7 +368,7 @@ function rerenderRoster(record) {
     const session = record.session;
     const panel = record.panel;
     if (!session || !panel) return;
-    renderParticipants(panel, session.roster, session.kind, session.localUserId, session.screenShares, session.role === 'host', session.preferences);
+    renderParticipants(panel, rosterForDisplay(record), session.kind, session.localUserId, session.screenShares, session.role === 'host', session.preferences);
     placeLocalTiles(record);
     applyPersonPreferences(record);
     // Per-person camera-hide is a presentation-only preference (CSS via
@@ -575,7 +654,7 @@ function syncCallBar(record) {
             if (Date.now() < barDragClickSuppressUntil) return;
             const action = event.target.closest('[data-call-bar-action]')?.dataset.callBarAction;
             if (!action || record.session !== session) return;
-            if (action === 'return') window.location.hash = callRouteFor(record);
+            if (action === 'return') replaceHash(callRouteFor(record));
             else if (action === 'leave') leaveCall(record);
             else if (action === 'mute') void updateDevices(record, { audio: !hasActiveMicrophone(session) }).catch(error => status(record, error.message));
         });
@@ -668,6 +747,7 @@ export function foregroundCall(kind, id) {
 
 export async function openCall(kind, id, options = {}) {
     stopIncomingRingtone();
+    if (kind === 'dm') void import('./mcs/call/incomingCall.js').then((module) => module.handleCallOpened('dm', id)).catch(() => {});
     const key = keyFor(kind, id);
     const existing = calls.get(key);
     if (existing) {
@@ -700,6 +780,7 @@ export async function openCall(kind, id, options = {}) {
         ice: info.ice_servers || [], iceTransportPolicy: info.ice_transport_policy || 'all', bundlePolicy: info.bundle_policy || 'max-bundle', rtcpMuxPolicy: info.rtcp_mux_policy || 'require', peers: new Map(), roster: [], streams: new Map(),
         qualityMode: loadQualityMode(), audioMode: 'voice', autoController: null, stopMicMeter: null,
         waitingForOther: false, inputDevices: { audio: '', video: '' },
+        dmMembers: Array.isArray(info.members) ? info.members : [], calling: null, callingTimer: null, declinedIds: new Set(),
         local: typeof globalThis.MediaStream === 'function' ? new globalThis.MediaStream() : null, screen: null, joined: false, recognition: null, transcriptionEnabled: false, transcriptByUser: new Map(), screenShares: new Map(), captureVersion: 0 };
     const record = { key, uid: ++panelSequence, session, panel: null, window: null, pending: null, bar: null, backgrounded: false };
     session.autoController = createAdaptiveQualityController({
@@ -1503,6 +1584,18 @@ function applyRoster(record, roster) {
     const previous = current.roster;
     current.roster = Array.isArray(roster) ? roster : [];
     roster = current.roster;
+    if (current.calling) {
+        // 誰か1人でも参加したら、発信中のグレー表示とコール音を止める。
+        const next = applyJoinedToCalling(current.calling, roster.map((person) => person.user_id));
+        if (next !== current.calling) {
+            current.calling = next;
+            if (!next) {
+                clearTimeout(current.callingTimer);
+                current.callingTimer = null;
+                stopOutgoingCallSound();
+            }
+        }
+    }
     const mine = roster.find(entry => String(entry.user_id) === String(current.localUserId));
     if (!mine) { leaveCall(record); return; }
     const changedRole = current.role !== mine.role;
@@ -1545,7 +1638,7 @@ function applyRoster(record, roster) {
     }
     for (const target of targets) createPeer(record, target.user_id);
     syncScreenShares(current, roster);
-    renderParticipants(panel, roster, current.kind, current.localUserId, current.screenShares, current.role === 'host', current.preferences);
+    renderParticipants(panel, rosterForDisplay(record), current.kind, current.localUserId, current.screenShares, current.role === 'host', current.preferences);
     placeLocalTiles(record);
     applyPersonPreferences(record);
     for (const remote of current.streams.values()) {
@@ -1695,7 +1788,7 @@ function handleScreenShare(record, event) {
     const userId = String(event.user_id);
     if (event.active && event.stream_id) current.screenShares.set(userId, { streamId: String(event.stream_id), label: String(event.label || t('call.screen_fallback')) });
     else current.screenShares.delete(userId);
-    renderParticipants(panel, current.roster, current.kind, current.localUserId, current.screenShares, current.role === 'host', current.preferences);
+    renderParticipants(panel, rosterForDisplay(record), current.kind, current.localUserId, current.screenShares, current.role === 'host', current.preferences);
     placeLocalTiles(record, current);
     applyPersonPreferences(record);
     for (const remote of current.streams.values()) {
@@ -1708,6 +1801,22 @@ function handleScreenShare(record, event) {
 export function handleCallEvent(event) {
     if (typeof event?.type !== 'string' || !event.type.startsWith('call:')) return false;
     if (event.type === 'call:ring') {
+        const kind = event.kind === 'stage' ? 'stage' : 'dm';
+        const callKey = event.room || (event.id != null ? keyFor(kind, event.id) : null);
+        if (callKey && calls.has(callKey)) return true;
+        if (kind === 'dm' && event.id != null) {
+            void import('./mcs/call/incomingCall.js')
+                .then((module) => module.receiveIncomingCall({
+                    kind: 'dm',
+                    id: event.id,
+                    fromId: event.from ?? null,
+                    fromName: event.from_name || '',
+                    title: event.title || '',
+                    ringMs: Number(event.ring_ms) || null,
+                }))
+                .catch(() => {});
+            return true;
+        }
         handleIncomingRing(event);
         return true;
     }
@@ -1751,7 +1860,13 @@ export function handleCallEvent(event) {
         stopIncomingRingtone();
         updateQualityUi(record);
         applyRoster(record, event.roster); status(record, '');
+        if (session.kind === 'dm' && !session.guest) {
+            const others = session.roster.some((person) => String(person.user_id) !== String(session.localUserId));
+            if (others) endCalling(record, 'joined');
+            else beginCalling(record);
+        }
     } else if (event.type === 'call:roster') applyRoster(record, event.roster);
+    else if (event.type === 'call:declined') handleCallDeclined(record, event.from);
     else if (event.type === 'call:moderated') {
         if (event.action === 'mute') {
             const forced = event.value === undefined ? true : Boolean(event.value);
@@ -1816,7 +1931,7 @@ function stopSharing(record, notify = true) {
     try { if (notify) send(record, 'call:screen', { active: false, stream_id: stream.id }); } catch (_) {}
     current.screenShares.delete(String(current.localUserId));
     current.screenPreview?.remove(); current.screenPreview = null;
-    renderParticipants(panel, current.roster, current.kind, current.localUserId, current.screenShares, current.role === 'host', current.preferences);
+    renderParticipants(panel, rosterForDisplay(record), current.kind, current.localUserId, current.screenShares, current.role === 'host', current.preferences);
     placeLocalTiles(record, current);
     applyPersonPreferences(record);
     for (const remote of current.streams.values()) { placeVideoInCard(record, remote, current); remote.refreshVideo?.(); }
@@ -1918,7 +2033,7 @@ async function perform(record, action) {
         preview.dataset.panelId = `screen:${current.localUserId}`;
         preview.dataset.streamId = stream.id;
         current.screenPreview = preview;
-        renderParticipants(panel, current.roster, current.kind, current.localUserId, current.screenShares, current.role === 'host', current.preferences);
+        renderParticipants(panel, rosterForDisplay(record), current.kind, current.localUserId, current.screenShares, current.role === 'host', current.preferences);
         placeLocalTiles(record, current);
         applyPersonPreferences(record);
         for (const peer of current.peers.values()) for (const track of stream.getTracks()) addTrack(peer, track, stream);
@@ -1957,6 +2072,10 @@ function closeRecord(record) {
         clearTimeout(session.localPreviewTimer);
         session.stopMicMeter?.(); session.stopMicMeter = null;
         stopIncomingRingtone();
+        stopOutgoingCallSound();
+        clearTimeout(session.callingTimer);
+        session.callingTimer = null;
+        session.calling = null;
         ++session.captureVersion;
         stopLocalTranscription(session);
         stopSharing(record, false);
@@ -1978,11 +2097,12 @@ function closeRecord(record) {
         if (calls.size === 0) stopGuestRealtime();
     }
     // タブUIでは通話は画面全体を占有しているため、退出後に同じ通話ルートへ
-    // 留まると #call-content が空のまま空白画面になる。対応する詳細画面へ戻す。
+    // 留まると #call-content が空のまま空白画面になる。対応する詳細画面へ
+    // 置き換えて戻し、Back で通話画面へ戻るループを作らない。
     if (leavingCallHash && window.location.hash === leavingCallHash) {
-        window.location.hash = leavingKind === 'stage'
+        replaceHash(leavingKind === 'stage'
             ? `#stage/${encodeURIComponent(String(leavingId))}`
-            : `#dm/${encodeURIComponent(String(leavingId))}`;
+            : `#dm/${encodeURIComponent(String(leavingId))}`);
     }
 }
 

@@ -420,25 +420,39 @@ function handleNotificationNewEvent(event, user, notifications) {
             const targetId = normalized.target?.kind === 'dm' || normalized.target?.kind === 'stage' ? normalized.target.id : null;
             const callKind = normalized.target?.kind === 'stage' ? 'stage' : 'dm';
             const callHash = targetId != null ? `#call/${callKind}/${encodeURIComponent(String(targetId))}` : null;
-            if (callHash) {
+            const displayText = notifications.getNotificationDisplayText(normalized);
+            const from = normalized.from && typeof normalized.from === 'object' ? normalized.from : {};
+            if (callHash && callKind === 'dm') {
+                // DM 通話の着信は専用のトースト／スレッド内バナーで応答・拒否できる。
+                void import('./mcs/call/incomingCall.js')
+                    .then((module) => module.receiveIncomingCall({
+                        kind: 'dm',
+                        id: targetId,
+                        fromId: from.id ?? null,
+                        fromName: from.name || '',
+                        title: displayText,
+                        notificationId,
+                    }))
+                    .catch(() => {});
+            } else if (callHash) {
                 void import('./mcs/sound/ringtones.js')
                     .then((module) => module.startIncomingRingtone())
                     .catch(() => {});
-            }
-            if (callHash && window.location.hash !== callHash) {
+                if (window.location.hash !== callHash) {
+                    showToast(null, {
+                        title: displayText,
+                        duration: 45000,
+                        onInteract: () => { void notifications.markNotificationItemAsReadSilently(notificationId); },
+                        onClick: () => {
+                            void loadCallsModule()
+                                .then((module) => module.openCall(callKind, targetId, { requireActive: true, autoJoin: true }))
+                                .catch((error) => showAppAlert(error.message));
+                        },
+                    });
+                }
+            } else {
                 showToast(null, {
-                    title: notifications.getNotificationDisplayText(normalized),
-                    duration: 45000,
-                    onInteract: () => { void notifications.markNotificationItemAsReadSilently(notificationId); },
-                    onClick: () => {
-                        void loadCallsModule()
-                            .then((module) => module.openCall(callKind, targetId, { requireActive: true, autoJoin: true }))
-                            .catch((error) => showAppAlert(error.message));
-                    },
-                });
-            } else if (!callHash) {
-                showToast(null, {
-                    title: notifications.getNotificationDisplayText(normalized),
+                    title: displayText,
                     body: preview || undefined,
                     onInteract: () => { void notifications.markNotificationItemAsReadSilently(notificationId); },
                     onClick: () => {

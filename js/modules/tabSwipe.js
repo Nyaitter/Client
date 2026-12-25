@@ -726,7 +726,8 @@ export function setupTabSwipeNavigation() {
         // サイドメニューを開くきっかけにしない。タイムライン本体の
         // スワイプ切替は残す。
         // 通知行で始まった横スワイプは行側が既読・削除に使う。
-        if (target.closest('#left-nav, .mobile-sidebar-menu, .notification-item')) {
+        // メッセージ行の横スワイプは行側が返信・編集に使う。
+        if (target.closest('#left-nav, .mobile-sidebar-menu, .notification-item, .mcs-msg-row')) {
             return true;
         }
         // Ignore text inputs/areas while typing, active modal dialogs and toasts

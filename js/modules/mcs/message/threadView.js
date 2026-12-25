@@ -28,6 +28,12 @@ import {
     MAX_MESSAGE_LENGTH,
 } from './model.js';
 import { patchKeyed } from './keyed.js';
+import { swipeIntent, swipeEligibility, swipeFeedback, settleSwipe } from './swipe.js';
+import {
+    subscribeIncomingCall,
+    answer as answerIncomingCall,
+    decline as declineIncomingCall,
+} from '../call/incomingCall.js';
 import { createDraftStore } from './drafts.js';
 import { normalizeReactions, toggleReactionLocally, hasReaction } from './reactions.js';
 import {
@@ -160,6 +166,14 @@ export function mountThread(host, {
     // ---- shell ------------------------------------------------------------
     host.innerHTML = `
         <section class="mcs-msg-thread" data-dm-id="${escapeAttr(threadDmId)}" aria-label="${escapeAttr(t('nav.dm'))}">
+            <div class="mcs-msg-callbanner" data-role="call-banner" role="region" aria-label="${escapeAttr(t('call.incoming_call'))}" hidden>
+                <span class="mcs-msg-callbanner-icon" aria-hidden="true">${ICONS.phone}</span>
+                <span class="mcs-msg-callbanner-text" data-role="call-banner-text"></span>
+                <div class="mcs-msg-callbanner-actions">
+                    <button type="button" class="mcs-msg-callbanner-btn is-answer" data-msg-action="call-answer">${ICONS.phone}<span>${escapeHTML(t('call.answer'))}</span></button>
+                    <button type="button" class="mcs-msg-callbanner-btn is-decline" data-msg-action="call-decline">${ICONS.phoneEnd}<span>${escapeHTML(t('call.decline'))}</span></button>
+                </div>
+            </div>
             <div class="mcs-msg-searchbar" data-role="searchbar" hidden>
                 <span class="mcs-thread-search-icon" aria-hidden="true">${ICONS.search}</span>
                 <input type="search" class="mcs-msg-input nui-input" data-role="search-input" placeholder="${escapeAttr(t('mcsmsg.search_in_conversation'))}" aria-label="${escapeAttr(t('mcsmsg.search_in_conversation'))}" autocomplete="off">
@@ -243,6 +257,19 @@ export function mountThread(host, {
     const privacyBody = root.querySelector('[data-role="privacy-body"]');
     const lightboxEl = root.querySelector('[data-role="lightbox"]');
     const lightboxImg = lightboxEl.querySelector('img');
+    const callBannerEl = root.querySelector('[data-role="call-banner"]');
+    const callBannerTextEl = root.querySelector('[data-role="call-banner-text"]');
+    const renderCallBanner = (incoming) => {
+        if (destroyed || !callBannerEl) return;
+        const show = Boolean(incoming && incoming.kind === 'dm' && String(incoming.id) === threadDmId);
+        callBannerEl.hidden = !show;
+        if (show && callBannerTextEl) {
+            callBannerTextEl.textContent = incoming.title || (incoming.fromName
+                ? t('call.incoming_from', { name: incoming.fromName })
+                : t('call.incoming_call'));
+        }
+    };
+    const unsubscribeIncomingCall = subscribeIncomingCall(renderCallBanner);
 
     const ctx = {
         maxLength: MAX_MESSAGE_LENGTH,
@@ -1575,6 +1602,12 @@ export function mountThread(host, {
 
     // ---- delegated clicks inside thread ----------------------------------
     async function onThreadClick(event) {
+        // スワイプ直後の click ではメニューやリンクを開かない。
+        if (Date.now() < suppressClickUntil) {
+            event.preventDefault();
+            event.stopPropagation();
+            return;
+        }
         if (!menuEl.hidden && !event.target.closest?.('[data-role="menu"]') && !event.target.closest?.('[data-msg-action="menu"]')) {
             closeMenu();
         }
@@ -1604,6 +1637,14 @@ export function mountThread(host, {
         if (action === 'reply') {
             setReply(rowKey);
             closeMenu();
+            return;
+        }
+        if (action === 'call-answer') {
+            answerIncomingCall();
+            return;
+        }
+        if (action === 'call-decline') {
+            declineIncomingCall();
             return;
         }
         if (action === 'copy') {
@@ -1779,6 +1820,119 @@ export function mountThread(host, {
         else setTimeout(run, 16);
     }
     scroller.addEventListener('scroll', onScroll, { passive: true });
+
+    // ---- swipe actions (left: reply / right on own: edit) ------------------
+    let suppressClickUntil = 0;
+    const swipeState = { active: null };
+
+    const ensureSwipeLayer = (row) => {
+        let layer = row.querySelector(':scope > .mcs-msg-swipe-layer');
+        if (!layer) {
+            layer = document.createElement('div');
+            layer.className = 'mcs-msg-swipe-layer';
+            layer.setAttribute('aria-hidden', 'true');
+            layer.innerHTML = `<span class="mcs-msg-swipe-icon" data-swipe-icon="edit">${ICONS.edit}</span><span class="mcs-msg-swipe-icon" data-swipe-icon="reply">${ICONS.reply}</span>`;
+            row.prepend(layer);
+        }
+        return layer;
+    };
+
+    const eligibilityOfRow = (key) => {
+        const message = state.items.find((item) => messageKey(item) === String(key));
+        return { message, ...swipeEligibility(message, { meId, plaintextReady: message?._plaintext != null }) };
+    };
+
+    function onSwipeStart(event) {
+        if (event.pointerType === 'mouse' || event.isPrimary === false) return;
+        if (swipeState.active) return;
+        if (event.target.closest?.('button:not(.mcs-msg-reply), input, textarea, select, audio, video, [contenteditable="true"]')) return;
+        const row = event.target.closest?.('.mcs-msg-row');
+        if (!row || !row.dataset.key) return;
+        if (row.classList.contains('is-system') || row.classList.contains('is-editing') || row.classList.contains('is-deleted')) return;
+        if (editingKey) return;
+        const { message, canReply, canEdit } = eligibilityOfRow(row.dataset.key);
+        if (!message || (!canReply && !canEdit)) return;
+        swipeState.active = {
+            pointerId: event.pointerId,
+            key: row.dataset.key,
+            row,
+            inner: row.querySelector('.mcs-msg-row-inner'),
+            layer: null,
+            startX: event.clientX,
+            startY: event.clientY,
+            dx: 0,
+            dy: 0,
+            mode: null,
+            own: Number(message.userid) === meId,
+            canReply,
+            canEdit,
+        };
+        window.addEventListener('pointermove', onSwipeMove, { capture: true, passive: false });
+        window.addEventListener('pointerup', onSwipeUp, true);
+        window.addEventListener('pointercancel', onSwipeCancel, true);
+    }
+
+    function onSwipeMove(event) {
+        const gesture = swipeState.active;
+        if (!gesture || event.pointerId !== gesture.pointerId) return;
+        if (gesture.mode === null) {
+            gesture.dx = event.clientX - gesture.startX;
+            gesture.dy = event.clientY - gesture.startY;
+            const intent = swipeIntent(gesture.dx, gesture.dy);
+            if (!intent) return;
+            if (intent === 'vertical') {
+                endSwipe(null, true);
+                return;
+            }
+            gesture.mode = 'horizontal';
+            gesture.layer = ensureSwipeLayer(gesture.row);
+            gesture.layer.classList.add('is-visible');
+            gesture.row.classList.add('is-swiping');
+            gesture.inner?.classList.remove('is-settling');
+        }
+        if (event.cancelable) event.preventDefault();
+        gesture.dx = event.clientX - gesture.startX;
+        gesture.dy = event.clientY - gesture.startY;
+        const feedback = swipeFeedback({ dx: gesture.dx, own: gesture.own, canReply: gesture.canReply, canEdit: gesture.canEdit });
+        if (gesture.inner) gesture.inner.style.transform = `translate3d(${feedback.offset.toFixed(1)}px, 0, 0)`;
+        if (gesture.layer) {
+            gesture.layer.dataset.side = feedback.side;
+            gesture.layer.dataset.action = feedback.action || '';
+            gesture.layer.classList.toggle('is-armed', feedback.armed);
+            gesture.layer.style.setProperty('--mcs-swipe-progress', feedback.progress.toFixed(2));
+        }
+    }
+
+    function endSwipe(event, cancelled = false) {
+        const gesture = swipeState.active;
+        if (!gesture || (event && event.pointerId !== gesture.pointerId)) return;
+        swipeState.active = null;
+        window.removeEventListener('pointermove', onSwipeMove, true);
+        window.removeEventListener('pointerup', onSwipeUp, true);
+        window.removeEventListener('pointercancel', onSwipeCancel, true);
+        const { row, inner, layer } = gesture;
+        if (inner) {
+            inner.classList.add('is-settling');
+            inner.style.transform = '';
+            setTimeout(() => { if (inner.isConnected) inner.classList.remove('is-settling'); }, 320);
+        }
+        row?.classList.remove('is-swiping');
+        if (layer) {
+            layer.classList.remove('is-armed', 'is-visible');
+            layer.dataset.side = '';
+            layer.dataset.action = '';
+        }
+        if (gesture.mode !== 'horizontal') return;
+        suppressClickUntil = Date.now() + 450;
+        if (cancelled) return;
+        const action = settleSwipe({ dx: gesture.dx, own: gesture.own, canReply: gesture.canReply, canEdit: gesture.canEdit });
+        if (action === 'reply') setReply(gesture.key);
+        else if (action === 'edit') startEdit(gesture.key);
+    }
+
+    function onSwipeUp(event) { endSwipe(event, false); }
+    function onSwipeCancel(event) { endSwipe(event, true); }
+    listEl.addEventListener('pointerdown', onSwipeStart);
 
     // ---- composer events --------------------------------------------------
     const onInput = () => {
@@ -2053,6 +2207,8 @@ export function mountThread(host, {
             document.removeEventListener('visibilitychange', onVisibility);
             headerEl?.removeEventListener('click', onHeaderClick);
             scroller.removeEventListener('scroll', onScroll);
+            listEl.removeEventListener('pointerdown', onSwipeStart);
+            if (swipeState.active) endSwipe(null, true);
             input?.removeEventListener('input', onInput);
             input?.removeEventListener('keydown', onInputKeydown);
             input?.removeEventListener('paste', onInputPaste);
@@ -2069,6 +2225,7 @@ export function mountThread(host, {
             searchInput?.removeEventListener('keydown', onSearchKeydown);
             privacyPanel?.destroy();
             privacyPanel = null;
+            unsubscribeIncomingCall?.();
             for (const url of objectUrls) {
                 try { URL.revokeObjectURL(url); } catch (_) {}
             }

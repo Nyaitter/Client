@@ -399,6 +399,49 @@ body[data-active-screen='call-screen'] #right-sidebar {
 .mcs-person:hover { border-color: color-mix(in srgb, var(--mcs-accent) 45%, var(--mcs-border)); }
 .mcs-person[data-speaking='true'] { border-color: var(--mcs-accent); }
 
+/* 発信中（まだ参加していない相手）はグレーで表示し、マイクの位置に揺れる電話アイコンを出す。 */
+.mcs-person[data-calling='true'] {
+    background: color-mix(in srgb, var(--mcs-text-muted) 16%, var(--mcs-surface));
+    border-color: var(--mcs-border);
+    cursor: default;
+}
+
+.mcs-person[data-calling='true']:hover { border-color: var(--mcs-border); }
+
+.mcs-person[data-calling='true'] .mcs-person-avatar {
+    filter: grayscale(1);
+    opacity: 0.55;
+}
+
+.mcs-person[data-calling='true'] .mcs-person-name,
+.mcs-person[data-calling='true'] .mcs-person-id,
+.mcs-person[data-calling='true'] .mcs-person-caption { color: var(--mcs-text-muted); }
+
+.mcs-person-mic.mcs-person-calling-phone {
+    color: var(--mcs-text-muted);
+    transform-origin: 50% 60%;
+    animation: mcs-calling-phone-sway 1.05s ease-in-out infinite;
+}
+
+.mcs-person[data-calling='true'] .mcs-person-mic svg {
+    width: 15px;
+    height: 15px;
+    fill: none;
+    stroke: currentColor;
+}
+
+@keyframes mcs-calling-phone-sway {
+    0%, 100% { transform: rotate(-16deg); }
+    50% { transform: rotate(16deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .mcs-person-mic.mcs-person-calling-phone {
+        animation: none;
+        transform: rotate(-12deg);
+    }
+}
+
 .mcs-role-pill {
     position: absolute;
     top: 8px;

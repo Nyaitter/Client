@@ -67,10 +67,21 @@ export async function loadSoundsManifest({ fetchImpl = globalThis.fetch, cacheSt
     }
 }
 
-export async function fetchTrackBlob(track, { fetchImpl = globalThis.fetch, cacheStorage = globalThis.caches, signal } = {}) {
+export async function purgeCachedTrack(track, { cacheStorage = globalThis.caches } = {}) {
+    if (!track?.url) return false;
+    const cache = await openCache(cacheStorage);
+    if (!cache || typeof cache.delete !== 'function') return false;
+    try {
+        return await cache.delete(track.url);
+    } catch (_) {
+        return false;
+    }
+}
+
+export async function fetchTrackBlob(track, { fetchImpl = globalThis.fetch, cacheStorage = globalThis.caches, signal, force = false } = {}) {
     if (!track?.url || typeof track.url !== 'string') throw new Error('track url missing');
     const cache = await openCache(cacheStorage);
-    if (cache) {
+    if (cache && !force) {
         try {
             const hit = await cache.match(track.url);
             if (hit && typeof hit.blob === 'function') return await hit.blob();

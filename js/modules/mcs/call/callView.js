@@ -281,7 +281,9 @@ export function renderParticipants(panel, roster, kind, userId, screenShares = n
         const roleTag = kind === 'stage' && !person.isScreen && person.role === 'host'
             ? `<span class="mcs-role-pill">${escapeHTML(t('dm.host_badge'))}</span>`
             : '';
-        return `<li class="mcs-person${person.isScreen ? ' mcs-person-screen' : ''}" data-user-id="${escapeHTML(String(ownerId))}" data-panel-id="${escapeHTML(panelId)}" data-muted="${Boolean(person.muted)}" data-hidden-by-me="${Boolean(pref.hidden)}" data-pinned="${Boolean(pref.pinned)}" data-person-camera-hidden="${Boolean(pref.cameraHidden)}" data-person-chat-hidden="${Boolean(chatHidden)}" data-transcript-user="${escapeHTML(panelId)}"><span class="mcs-person-avatar">${personAvatar}</span>${remoteVideo}${roleTag}<div class="mcs-person-caption"><div class="mcs-transcript-box" data-transcript-box hidden></div><span class="mcs-person-name" title="${escapeHTML(title)}">${escapeHTML(displayHandle)}${showId ? `<span class="mcs-person-id">${escapeHTML(displayId)}</span>` : ''}</span><span class="mcs-person-mic" aria-label="${person.isScreen ? t('callview.share_screen_label') : person.muted ? t('callview.mic_muted') : t('callview.mic_on')}" title="${person.isScreen ? t('callview.share_screen_label') : person.muted ? t('callview.mic_muted') : t('callview.mic_on')}">${person.isScreen ? ICONS.screenShare : ICONS.microphone}</span></div></li>`;
+        const calling = Boolean(person.calling);
+        const micLabel = calling ? t('call.calling') : person.isScreen ? t('callview.share_screen_label') : person.muted ? t('callview.mic_muted') : t('callview.mic_on');
+        return `<li class="mcs-person${person.isScreen ? ' mcs-person-screen' : ''}${calling ? ' mcs-person-calling' : ''}" data-user-id="${escapeHTML(String(ownerId))}" data-panel-id="${escapeHTML(panelId)}" data-muted="${calling ? 'false' : Boolean(person.muted)}" data-calling="${calling}" data-hidden-by-me="${Boolean(pref.hidden)}" data-pinned="${Boolean(pref.pinned)}" data-person-camera-hidden="${Boolean(pref.cameraHidden)}" data-person-chat-hidden="${Boolean(chatHidden)}" data-transcript-user="${escapeHTML(panelId)}"><span class="mcs-person-avatar">${personAvatar}</span>${remoteVideo}${roleTag}<div class="mcs-person-caption"><div class="mcs-transcript-box" data-transcript-box hidden></div><span class="mcs-person-name" title="${escapeHTML(title)}">${escapeHTML(displayHandle)}${showId ? `<span class="mcs-person-id">${escapeHTML(displayId)}</span>` : ''}</span><span class="mcs-person-mic${calling ? ' mcs-person-calling-phone' : ''}" aria-label="${escapeHTML(micLabel)}" title="${escapeHTML(micLabel)}">${calling ? ICONS.phone : person.isScreen ? ICONS.screenShare : ICONS.microphone}</span></div></li>`;
     };
 
     const cardItem = (person) => {
@@ -289,7 +291,7 @@ export function renderParticipants(panel, roster, kind, userId, screenShares = n
         const ownerId = person.owner_user_id ?? person.user_id;
         const pref = preferences[panelId] || {};
         const chatHidden = preferences[String(ownerId)]?.chatHidden || false;
-        const sig = [ownerId, person.name, person.guest ? 'g' : 'u', person.role, Boolean(person.muted), Boolean(person.camera), person.isScreen ? 's' : '', person.screen_label || '', pref.hidden, pref.pinned, pref.cameraHidden, chatHidden, person.force_pinned, person.nyaitter_id || '', person.handle_id || '', kind].join('|');
+        const sig = [ownerId, person.name, person.guest ? 'g' : 'u', person.role, Boolean(person.muted), Boolean(person.camera), person.isScreen ? 's' : '', person.screen_label || '', pref.hidden, pref.pinned, pref.cameraHidden, chatHidden, person.force_pinned, person.nyaitter_id || '', person.handle_id || '', kind, person.calling ? 'calling' : ''].join('|');
         return { key: panelId, sig, html: cardHtml(person) };
     };
 

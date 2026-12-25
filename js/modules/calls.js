@@ -1,6 +1,7 @@
 import { t } from './i18n.js';
 import { getCurrentUser } from '../state.js';
 import { findRouteDefinition } from '../routeTable.js';
+import { openHash, replaceHash } from './hashNav.js';
 import {
     openCall as openCallCore,
     handleCallEvent as handleCallEventCore,
@@ -94,12 +95,16 @@ export async function openCall(kind, id, options = {}) {
     if (id === undefined || id === null || id === '') throw new Error(t('calls.invalid_id'));
     const hash = callHash(kind, String(id));
     if (kind === 'stage') {
-        if (location.hash !== hash) location.hash = hash;
+        const room = `#stage/${encodeURIComponent(String(id))}`;
+        openHash(hash, { replaceCurrent: location.hash === room });
         return;
     }
     if (mounted?.route.hash === hash && mounted.isCurrent()) return showCall(mounted, options);
     nextCall = { hash, options, userId: getCurrentUser()?.id };
-    if (location.hash !== hash) location.hash = hash;
+    // 会話画面から始めた通話は、その履歴の位置を通話に置き換える。退出時に
+    // 会話へ置き換え戻すので、通話の履歴が残って Back で戻るループにならない。
+    const room = `#dm/${encodeURIComponent(String(id))}`;
+    openHash(hash, { replaceCurrent: location.hash === room });
 }
 
 export async function mountCallScreen(route, container, context) {

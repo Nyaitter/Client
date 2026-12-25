@@ -30,6 +30,59 @@
     color: var(--mcs-text-muted);
 }
 
+.mcs-sound-kindtabs {
+    display: flex;
+    gap: 4px;
+    min-width: 0;
+    border-bottom: 1px solid var(--mcs-border);
+}
+
+.mcs-sound .mcs-sound-kindtab {
+    display: inline-flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    min-width: 0;
+    min-height: var(--mcs-touch);
+    padding: 8px 10px;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    border-radius: 0;
+    background: transparent;
+    color: var(--mcs-text-muted);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: color var(--mcs-motion), border-color var(--mcs-motion);
+}
+
+.mcs-sound .mcs-sound-kindtab:hover { color: var(--mcs-text); }
+.mcs-sound .mcs-sound-kindtab:focus-visible { outline: 2px solid var(--mcs-accent); outline-offset: -2px; }
+
+.mcs-sound .mcs-sound-kindtab.is-active {
+    color: var(--mcs-accent-text);
+    border-bottom-color: var(--mcs-accent);
+}
+
+.mcs-sound-kindlabel {
+    font-size: var(--mcs-fs-sm);
+    font-weight: 600;
+    line-height: 1.3;
+}
+
+.mcs-sound-kindname {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--mcs-fs-xs);
+    font-weight: 500;
+    color: var(--mcs-text-muted);
+}
+
+.mcs-sound .mcs-sound-kindtab.is-active .mcs-sound-kindname { color: var(--mcs-accent-text); }
+
 .mcs-sound-list {
     display: grid;
     gap: 0;
@@ -98,6 +151,22 @@
     font-size: var(--mcs-fs-xs);
     font-weight: 600;
     color: var(--mcs-accent-text);
+}
+
+.mcs-sound-item-badge {
+    flex-shrink: 0;
+    padding: 1px 7px;
+    border-radius: var(--mcs-radius-pill, 999px);
+    background: color-mix(in srgb, var(--mcs-text-muted) 14%, transparent);
+    color: var(--mcs-text-muted);
+    font-size: var(--mcs-fs-xs);
+    font-weight: 600;
+    line-height: 1.5;
+}
+
+.mcs-sound-item.is-selected .mcs-sound-item-badge {
+    background: color-mix(in srgb, var(--mcs-on-accent) 22%, transparent);
+    color: var(--mcs-on-accent);
 }
 
 .mcs-sound-item-state:empty { display: none; }
