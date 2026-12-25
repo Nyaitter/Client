@@ -67,7 +67,7 @@ import {
     scrollActiveScreenToTop,
 } from './modules/scroll.js';
 import { setZoomOrigin } from './screenManager.js';
-import { goToLoginPage } from './modules/auth.js';
+import { goToLoginPage, enterGuestStageRouteIfAllowed, leaveGuestStageRoute } from './modules/auth.js';
 import {
     getSafeHttpUrl,
     copyTextToClipboard,
@@ -235,6 +235,8 @@ export function setupGlobalEventListeners() {
     // サーバー設定取得前に描画するとCDNのbase URLが未確定のまま画像URLを組んでしまう。
     window.addEventListener('hashchange', () => {
         if (!globalThis.NyaitterServerStatus) return;
+        enterGuestStageRouteIfAllowed();
+        if (leaveGuestStageRoute()) return;
         router();
     });
 

@@ -8,7 +8,7 @@ import { escapeHTML, getUserDisplayId } from '../../../utils/helpers.js';
 import { getUserIconUrl } from '../../../utils/userAvatar.js';
 import { rankAvatarAttributes } from '../../rankAvatarIntegration.js';
 import { createVirtualList } from './virtual.js';
-import { pickMainTile, canModerate, viewerCount } from './roomModel.js';
+import { pickMainTile, canModerate, viewerCount, isRestrictedGuest } from './roomModel.js';
 import { permissionsFor, roleLabelKey } from './roles.js';
 import { bufferToJitterMs, presetLabel } from './settings.js';
 import '../../../iconsExtra.js';
@@ -491,7 +491,7 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
         const s = currentSettings;
         const role = currentState?.role || 'listener';
         const showPreset = Boolean(permissionsFor(role).setPreset);
-        const showDevices = Boolean(permissionsFor(role).publish) && !currentState?.guest;
+        const showDevices = Boolean(permissionsFor(role).publish) && !(Boolean(currentState?.guest) && role !== 'host');
         body.innerHTML = `
             ${showPreset ? `<section class="mcs-stage-sheet-section">
                 <h3>${t('stageroom.settings_quality')}</h3>
@@ -537,7 +537,9 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
                     <span>${state.status === 'live' ? t('stage.status_live') : state.status === 'ended' ? t('stageroom.ended') : t('stage.tab_scheduled')}</span>
                     ${state.status === 'scheduled' ? `<button type="button" class="mcs-btn mcs-btn-primary" data-stage-action="start-stage">${t('stageroom.manage_start')}</button>` : ''}
                 </div>
-                <label class="mcs-stage-toggle nui-toggle"><span class="nui-toggle-label">${t('stage.guest_toggle_label')}</span><input type="checkbox" class="nui-toggle-input" role="switch" data-stage-action="toggle-guest-join" ${state.allowGuestJoin ? 'checked' : ''}><span class="nui-toggle-track" aria-hidden="true"><span class="nui-toggle-thumb"></span></span></label>
+                ${state.guestHost
+                    ? `<p class="mcs-stage-hint" data-stage-guest-locked>${t('stage.guest_locked_note')}</p>`
+                    : `<label class="mcs-stage-toggle nui-toggle"><span class="nui-toggle-label">${t('stage.guest_toggle_label')}</span><input type="checkbox" class="nui-toggle-input" role="switch" data-stage-action="toggle-guest-join" ${state.allowGuestJoin ? 'checked' : ''}><span class="nui-toggle-track" aria-hidden="true"><span class="nui-toggle-thumb"></span></span></label>`}
             </section>
             <section class="mcs-stage-sheet-section">
                 <h3>${t('stageroom.manage_hands')} <span class="mcs-count">${queue.length}</span></h3>
@@ -602,7 +604,7 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
         const perms = permissionsFor(state.role);
         const buttons = [];
         const add = (action, label) => buttons.push(`<button type="button" class="mcs-stage-sheet-row" data-stage-action="${action}" data-close-sheet="true"><span>${escapeHTML(label)}</span></button>`);
-        if (perms.screenShare && !state.guest) add('toggle-share', localMedia.sharing ? t('stageroom.action_share_stop') : t('stageroom.action_share'));
+        if (perms.screenShare && !isRestrictedGuest(state)) add('toggle-share', localMedia.sharing ? t('stageroom.action_share_stop') : t('stageroom.action_share'));
         if (perms.react) add('toggle-reactions', t('stageroom.action_react'));
         if (perms.moderate) add('open-manage', t('stageroom.action_manage'));
         if (perms.endStage) add('end-stage', t('stageroom.action_end'));
@@ -668,23 +670,24 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
             if (action === 'toggle-camera') btn.classList.toggle('is-active', localMedia.videoOn && !state.forceCameraOff);
             if (action === 'toggle-camera') btn.classList.toggle('is-off', !localMedia.videoOn || state.forceCameraOff);
         };
-        setVisible('toggle-mic', perms.publish && !state.guest, state.forceMuted);
-        setVisible('toggle-camera', perms.publish && !state.guest, state.forceCameraOff);
+        const restrictedGuest = isRestrictedGuest(state);
+        setVisible('toggle-mic', perms.publish && !restrictedGuest, state.forceMuted);
+        setVisible('toggle-camera', perms.publish && !restrictedGuest, state.forceCameraOff);
         setVisible('toggle-hand', perms.raiseHand);
-        setVisible('toggle-share', perms.screenShare && !state.guest);
+        setVisible('toggle-share', perms.screenShare && !restrictedGuest);
         setVisible('toggle-chat', true);
         setVisible('toggle-reactions', perms.react);
         setVisible('open-manage', perms.moderate);
         setVisible('open-settings', true);
         setVisible('leave', true);
         if (els.handLabel) els.handLabel.textContent = state.handRaised ? t('stageroom.action_lower') : t('stageroom.action_raise');
-        const chatDisabled = state.chatDisabled || state.guest;
+        const chatDisabled = state.chatDisabled || restrictedGuest;
         const input = els.chatForm.querySelector('input');
         const submit = els.chatForm.querySelector('button');
         if (input) input.disabled = chatDisabled || !state.joined;
         if (submit) submit.disabled = chatDisabled || !state.joined;
         els.chatNote.hidden = !chatDisabled;
-        els.chatNote.textContent = state.guest ? t('call.guest_chat_note') : state.chatDisabled ? t('call.host_chat_disabled') : '';
+        els.chatNote.textContent = restrictedGuest ? t('call.guest_chat_note') : state.chatDisabled ? t('call.host_chat_disabled') : '';
         // The "more" button only exists on narrow layouts; hide when nothing is behind it.
         const more = root.querySelector('[data-dock="more"], [data-stage-action="open-more"]');
         if (more) more.hidden = !(perms.screenShare || perms.react || perms.moderate || perms.endStage) || state.ended;

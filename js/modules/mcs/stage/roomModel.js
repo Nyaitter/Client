@@ -19,6 +19,10 @@ export function createRoomState(info = {}, { selfId = null, capabilities = {} } 
     const roster = normalizeRoster(info?.participants || []);
     const partition = partitionRoster(roster);
     const caps = normalizeCapabilities({ ...(stage.capabilities || {}), ...(capabilities || {}) });
+    const hostEntry = partition.host || null;
+    const ownerId = stage.owner_id !== null && stage.owner_id !== undefined && Number.isFinite(Number(stage.owner_id))
+        ? Number(stage.owner_id) : (info?.host?.id ?? null);
+    const guest = Boolean(info?.guest);
     const state = {
         stageId: String(stage.id ?? info?.id ?? ''),
         title: String(stage.name ?? ''),
@@ -27,8 +31,9 @@ export function createRoomState(info = {}, { selfId = null, capabilities = {} } 
         visibility: String(stage.visibility || 'public'),
         allowGuestJoin: Boolean(stage.allow_guest_join),
         selfId: selfId === null || selfId === undefined ? null : String(selfId),
-        hostId: Number.isFinite(Number(stage.owner_id)) ? Number(stage.owner_id) : (info?.host?.id ?? null),
-        guest: Boolean(info?.guest),
+        hostId: hostEntry ? hostEntry.user_id : ownerId,
+        guest,
+        guestHost: guest && serverRole === 'host',
         serverRole,
         handRaised: false,
         role: clientRole({ serverRole, handRaised: false }),
@@ -90,6 +95,7 @@ function withRoster(state, roster, diff) {
         roster,
         rosterMap: rosterMap(roster),
         host: partition.host,
+        hostId: partition.host ? partition.host.user_id : state.hostId,
         speakers: partition.speakers,
         listeners: partition.listeners,
         rosterDiff: diff,
@@ -109,6 +115,7 @@ function applySelfEntry(state, entry, effects) {
     return {
         ...state,
         serverRole: nextServerRole,
+        guestHost: Boolean(state.guest) && nextServerRole === 'host',
         handRaised,
         role: nextRole,
         forceMuted: Boolean(entry.force_muted),
@@ -407,6 +414,12 @@ export function selfEntry(state) {
 
 export function canModerate(state) {
     return roleCanModerate(state.role);
+}
+
+// ゲストの参加者は従来どおり発言・画面共有・コメントができない。
+// ゲストのホストはホストとしての機能をすべて使える。
+export function isRestrictedGuest(state) {
+    return Boolean(state?.guest) && state.role !== 'host';
 }
 
 export function viewerCount(state) {

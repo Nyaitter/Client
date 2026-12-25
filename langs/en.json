@@ -1385,6 +1385,8 @@
   "call.join_cancelled": "Joining was cancelled.",
   "stage.visibility_group_only": "Group only",
   "stage.visibility_invited": "Invited only",
+  "stage.guest_locked_note": "Guest participation can't be restricted.",
+  "stage.guest_entry_button": "Open Stage as a guest",
   "stage.status_live": "Live",
   "stage.invite_button_default": "Invite",
   "stage.invite_note_default": "Pick a suggestion, then send the invite.",

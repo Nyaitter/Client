@@ -908,18 +908,30 @@ function setupLoginModalNow(getCurrentUser, createProviderIcon) {
     }
   }
 
+  function ensureGuestStageEntry() {
+    if (document.documentElement.dataset.stageGuestAllowed !== 'true') return;
+    if (!loginProviderButtons || document.getElementById('guest-stage-entry')) return;
+    const link = document.createElement('a');
+    link.id = 'guest-stage-entry';
+    link.className = 'login-provider-btn';
+    link.href = '#stages';
+    link.textContent = lt('stage.guest_entry_button');
+    loginProviderButtons.appendChild(link);
+  }
+
   function showProviderSelect() {
     hideAllPanels();
     hideTurnstile();
     authProviderSelect?.classList.remove('hidden');
     loginBackBtn?.classList.add('hidden');
+    const guestHome = loginModal.hasAttribute('data-guest-landing')
+      && document.documentElement.dataset.guestAccess === 'blocked';
     if (loginTitle) {
-      const guestHome = loginModal.hasAttribute('data-guest-landing')
-        && document.documentElement.dataset.guestAccess === 'blocked';
       loginTitle.textContent = guestHome ? 'Welcome to Nyaitter!' : lt('login.title.select');
     }
     hideMessages();
     presentGuestHome();
+    if (guestHome) ensureGuestStageEntry();
   }
 
   function showTurnstileOnlyScreen() {
@@ -1237,6 +1249,10 @@ function setupLoginModalNow(getCurrentUser, createProviderIcon) {
   }
 
   openLoginModalImpl = openLoginModal;
+  window.closeNyaitterLoginModal = () => {
+    if (loginModal?.classList.contains('hidden')) return;
+    try { closeLoginModal(); } catch (_) {}
+  };
   signupInviteInput?.addEventListener('input', () => {
     signupInviteInput.removeAttribute('aria-invalid');
   });

@@ -1385,6 +1385,8 @@
   "call.join_cancelled": "参加を取り消しました。",
   "stage.visibility_group_only": "グループ限定",
   "stage.visibility_invited": "招待した人のみ",
+  "stage.guest_locked_note": "ゲストの参加は制限できません。",
+  "stage.guest_entry_button": "ステージをゲストで開く",
   "stage.status_live": "開催中",
   "stage.invite_button_default": "招待する",
   "stage.invite_note_default": "候補を選んでから招待します。",

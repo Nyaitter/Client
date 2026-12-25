@@ -83,10 +83,15 @@ export function stageDetailMarkup({ stage, data = {}, isHost = false, membership
             <h1 class="mcs-stage-detail-title">${escapeHTML(stage.name || '')}</h1>
             ${stage.description ? `<p class="mcs-stage-detail-desc">${escapeHTML(stage.description)}</p>` : ''}
             ${stage.status === 'scheduled' && stage.scheduled_at ? `<p class="mcs-stage-detail-schedule">${escapeHTML(t('stage.tab_scheduled'))}: <strong>${escapeHTML(scheduledText(stage.scheduled_at))}</strong></p>` : ''}
-            <a class="mcs-stage-host-link" href="#profile/${escapeHTML(String(stage.owner_id ?? ''))}">
+            ${stage.guest_host
+                ? `<div class="mcs-stage-host-link">
+                ${avatarMarkup({ ...(data.host || {}), id: null, guest: true })}
+                <span class="mcs-stage-host-copy"><strong>${escapeHTML(data.host?.name || t('stage.role_guest'))}</strong><span>${t('dm.host_badge')}</span></span>
+            </div>`
+                : `<a class="mcs-stage-host-link" href="#profile/${escapeHTML(String(stage.owner_id ?? ''))}">
                 ${avatarMarkup(data.host || { id: stage.owner_id })}
                 <span class="mcs-stage-host-copy"><strong>${escapeHTML(data.host?.name || t('dm.host_badge'))}</strong><span>${t('dm.host_badge')}</span></span>
-            </a>
+            </a>`}
             <div class="mcs-stage-detail-actions">
                 ${stage.status !== 'ended' ? `<button type="button" class="mcs-btn mcs-btn-primary" data-stage-join>${escapeHTML(resolvedJoin)}</button>` : ''}
                 <button type="button" class="mcs-btn mcs-btn-secondary" data-stage-share>${ICONS.share}<span>${t('group.share_text')}</span></button>
@@ -109,6 +114,7 @@ export function stageDetailMarkup({ stage, data = {}, isHost = false, membership
 }
 
 export function createStageDialog(context, onCreated) {
+    const guest = !getCurrentUser();
     const dialog = document.createElement('dialog');
     dialog.className = 'mcs-stage-dialog';
     dialog.setAttribute('aria-labelledby', 'mcs-stage-create-title');
@@ -119,12 +125,14 @@ export function createStageDialog(context, onCreated) {
                 <label class="mcs-field"><span>${t('stage.name_label')}</span><input class="mcs-input nui-input" name="name" maxlength="50" placeholder="${t('stage.name_placeholder')}" required></label>
                 <label class="mcs-field"><span>${t('report.description_label')}</span><textarea class="mcs-input nui-input" name="description" maxlength="2000" rows="3" placeholder="${t('stage.description_placeholder')}"></textarea></label>
                 <div class="mcs-stage-form-row">
-                    <label class="mcs-field"><span>${t('group.visibility_label')}</span><span class="mcs-select-wrap"><select class="mcs-select nui-input" name="visibility"><option value="public">${t('group.visibility.open')}</option><option value="private">${t('stage.visibility_invited')}</option><option value="group">${t('nav.groups')}</option></select><span class="mcs-select-arrow" aria-hidden="true">${ICONS.chevron_down}</span></span></label>
-                    <label class="mcs-field" data-stage-group-field hidden><span>${t('stage.group_field_label')}</span><span class="mcs-select-wrap"><select class="mcs-select nui-input" name="group_id"></select><span class="mcs-select-arrow" aria-hidden="true">${ICONS.chevron_down}</span></span></label>
+                    <label class="mcs-field"><span>${t('group.visibility_label')}</span><span class="mcs-select-wrap"><select class="mcs-select nui-input" name="visibility"${guest ? ' disabled' : ''}>${guest ? `<option value="public" selected>${t('group.visibility.open')}</option>` : `<option value="public">${t('group.visibility.open')}</option><option value="private">${t('stage.visibility_invited')}</option><option value="group">${t('nav.groups')}</option>`}</select><span class="mcs-select-arrow" aria-hidden="true">${ICONS.chevron_down}</span></span></label>
+                    ${guest ? '' : `<label class="mcs-field" data-stage-group-field hidden><span>${t('stage.group_field_label')}</span><span class="mcs-select-wrap"><select class="mcs-select nui-input" name="group_id"></select><span class="mcs-select-arrow" aria-hidden="true">${ICONS.chevron_down}</span></span></label>`}
                     <label class="mcs-field"><span>${t('stage.scheduled_label')}</span><input class="mcs-input nui-input" name="scheduled_at" type="datetime-local"><span class="mcs-stage-hint">${t('stage.scheduled_help')}</span></label>
                 </div>
                 <p class="mcs-stage-hint" data-stage-group-help hidden>${t('stage.group_field_help')}</p>
-                <label class="mcs-stage-toggle nui-toggle"><span class="nui-toggle-label">${t('stage.guest_toggle_label')}</span><input type="checkbox" class="nui-toggle-input" role="switch" name="allow_guest_join"><span class="nui-toggle-track" aria-hidden="true"><span class="nui-toggle-thumb"></span></span></label>
+                ${guest
+                    ? `<p class="mcs-stage-hint" data-stage-guest-locked>${t('stage.guest_locked_note')}</p>`
+                    : `<label class="mcs-stage-toggle nui-toggle"><span class="nui-toggle-label">${t('stage.guest_toggle_label')}</span><input type="checkbox" class="nui-toggle-input" role="switch" name="allow_guest_join"><span class="nui-toggle-track" aria-hidden="true"><span class="nui-toggle-thumb"></span></span></label>`}
             </div>
             <footer class="mcs-stage-dialog-foot">
                 <p class="mcs-stage-form-error" data-stage-create-error role="alert"></p>
@@ -152,7 +160,7 @@ export function createStageDialog(context, onCreated) {
     const groupSelect = form.elements.group_id;
     let groupsLoaded = false;
     const loadGroups = async () => {
-        if (groupsLoaded) return;
+        if (groupsLoaded || !groupSelect) return;
         groupsLoaded = true;
         groupSelect.innerHTML = `<option value="">${t('post.loading_ellipsis')}</option>`;
         try {
@@ -169,10 +177,10 @@ export function createStageDialog(context, onCreated) {
         }
     };
     const syncVisibility = () => {
-        const isGroup = form.elements.visibility.value === 'group';
-        groupField.hidden = !isGroup;
-        groupHelp.hidden = !isGroup;
-        if (isGroup) void loadGroups();
+        const isGroup = !guest && form.elements.visibility.value === 'group';
+        if (groupField) groupField.hidden = !isGroup;
+        if (groupHelp) groupHelp.hidden = !isGroup;
+        if (isGroup && groupSelect) void loadGroups();
     };
     form.elements.visibility.onchange = syncVisibility;
     syncVisibility();
@@ -189,20 +197,21 @@ export function createStageDialog(context, onCreated) {
             form.elements.name.focus();
             return;
         }
-        if (form.elements.visibility.value === 'group' && !groupSelect.value) {
+        if (!guest && form.elements.visibility.value === 'group' && !groupSelect?.value) {
             feedback.textContent = t('stage.group_required');
             return;
         }
         button.disabled = true;
         try {
             const date = form.elements.scheduled_at.value;
+            const visibility = guest ? 'public' : form.elements.visibility.value;
             const data = await globalThis.NyaitterClientInstance.calls.createStage({
                 name: form.elements.name.value.trim(),
                 description: form.elements.description.value.trim(),
-                visibility: form.elements.visibility.value,
-                group_id: form.elements.visibility.value === 'group' ? groupSelect.value : null,
+                visibility,
+                group_id: visibility === 'group' ? groupSelect.value : null,
                 scheduled_at: date ? new Date(date).toISOString() : null,
-                allow_guest_join: form.elements.allow_guest_join.checked,
+                allow_guest_join: guest ? true : form.elements.allow_guest_join.checked,
                 invite_ids: [],
             });
             if (!context?.signal?.aborted) {
@@ -256,6 +265,7 @@ export async function openStageManageDialog(stageId, { onUpdated } = {}) {
         }
         if (controller.signal.aborted) return;
         const stage = data.stage;
+        const guestHost = Boolean(data.guest_host);
         const speakers = (Array.isArray(data.participants) ? data.participants : []).filter((p) => p.role === 'speaker' && !p.guest).map((p) => ({ ...p, user_id: Number(p.user_id), id: Number(p.user_id) }));
         const knownSpeakerIds = (stage.speaker_ids || []).map(Number).filter(Number.isInteger);
         body.innerHTML = `
@@ -265,9 +275,11 @@ export async function openStageManageDialog(stageId, { onUpdated } = {}) {
                     ${stage.status === 'scheduled' ? `<button type="button" class="mcs-btn mcs-btn-primary" data-manage-status="live">${t('stageroom.manage_start')}</button>` : ''}
                     ${stage.status !== 'ended' ? `<button type="button" class="mcs-btn mcs-btn-secondary mcs-stage-danger-button" data-manage-status="ended">${t('stageroom.manage_end')}</button>` : ''}
                 </div>
-                <label class="mcs-stage-toggle nui-toggle"><span class="nui-toggle-label">${t('stage.guest_toggle_label')}</span><input type="checkbox" class="nui-toggle-input" role="switch" data-manage-guest ${stage.allow_guest_join ? 'checked' : ''}><span class="nui-toggle-track" aria-hidden="true"><span class="nui-toggle-thumb"></span></span></label>
+                ${guestHost
+                    ? `<p class="mcs-stage-hint" data-stage-guest-locked>${t('stage.guest_locked_note')}</p>`
+                    : `<label class="mcs-stage-toggle nui-toggle"><span class="nui-toggle-label">${t('stage.guest_toggle_label')}</span><input type="checkbox" class="nui-toggle-input" role="switch" data-manage-guest ${stage.allow_guest_join ? 'checked' : ''}><span class="nui-toggle-track" aria-hidden="true"><span class="nui-toggle-thumb"></span></span></label>`}
             </section>
-            <section class="mcs-stage-sheet-section">
+            ${guestHost ? '' : `<section class="mcs-stage-sheet-section">
                 <h3>${t('group.visibility_label')}</h3>
                 <div class="mcs-stage-visibility-row">
                     <label class="mcs-field mcs-stage-visibility-field"><span class="mcs-sr-only">${t('group.visibility_label')}</span><span class="mcs-select-wrap"><select class="mcs-select nui-input" data-manage-visibility aria-label="${t('group.visibility_label')}">
@@ -278,7 +290,7 @@ export async function openStageManageDialog(stageId, { onUpdated } = {}) {
                     <label class="mcs-field mcs-stage-visibility-field" data-manage-group-field ${stage.visibility === 'group' ? '' : 'hidden'}><span>${t('stage.group_field_label')}</span><span class="mcs-select-wrap"><select class="mcs-select nui-input" data-manage-group></select><span class="mcs-select-arrow" aria-hidden="true">${ICONS.chevron_down}</span></span></label>
                     <button type="button" class="mcs-btn mcs-btn-secondary mcs-stage-btn-sm" data-manage-visibility-save>${t('common.save')}</button>
                 </div>
-            </section>
+            </section>`}
             <section class="mcs-stage-sheet-section">
                 <h3>${t('stageroom.speakers')} <span class="mcs-count">${speakers.length}</span></h3>
                 ${speakers.length ? `<ul class="mcs-stage-speaker-list">${speakers.map((person) => `<li class="mcs-stage-speaker-row">${avatarMarkup(person)}<span class="mcs-stage-speaker-name">${escapeHTML(person.name ? `@${person.name}` : t('call.participant_fallback'))}</span><button type="button" class="mcs-btn mcs-btn-secondary mcs-stage-btn-sm" data-manage-remove-speaker="${escapeHTML(String(person.user_id))}">${t('stageroom.manage_demote')}</button></li>`).join('')}</ul>` : ''}
@@ -307,52 +319,54 @@ export async function openStageManageDialog(stageId, { onUpdated } = {}) {
             button.disabled = true;
             await update({ status });
         };
-        body.querySelector('[data-manage-guest]').onchange = async (event) => {
+        body.querySelector('[data-manage-guest]')?.addEventListener('change', async (event) => {
             const checkbox = event.target;
             checkbox.disabled = true;
             try {
                 await globalThis.NyaitterClientInstance.calls.updateStage(stageId, { allow_guest_join: checkbox.checked }, { signal: controller.signal });
                 await onUpdated?.(null);
             } catch (error) { checkbox.checked = !checkbox.checked; report(error); checkbox.disabled = false; }
-        };
+        });
         const visibilitySelect = body.querySelector('[data-manage-visibility]');
-        const groupField = body.querySelector('[data-manage-group-field]');
-        const groupSelect = body.querySelector('[data-manage-group]');
-        let groupsLoaded = false;
-        const loadGroups = async () => {
-            if (groupsLoaded) return;
-            groupsLoaded = true;
-            groupSelect.innerHTML = `<option value="">${t('post.loading_ellipsis')}</option>`;
-            try {
-                const data = await getJoinedGroups();
-                const groups = Array.isArray(data?.groups) ? data.groups : [];
-                groupSelect.innerHTML = groups.length
-                    ? groups.map((group) => `<option value="${escapeHTML(String(group.id))}" ${String(group.id) === String(stage.group_id ?? '') ? 'selected' : ''}>${escapeHTML(group.name || t('nav.groups'))}</option>`).join('')
-                    : `<option value="">${t('stage.no_joined_groups_option')}</option>`;
-            } catch (_) {
-                groupsLoaded = false;
-                groupSelect.innerHTML = `<option value="">${t('stage.groups_load_failed_option')}</option>`;
-            }
-        };
-        const syncVisibility = () => {
-            const isGroup = visibilitySelect.value === 'group';
-            groupField.hidden = !isGroup;
-            if (isGroup) void loadGroups();
-        };
-        visibilitySelect.onchange = syncVisibility;
-        syncVisibility();
-        body.querySelector('[data-manage-visibility-save]').onclick = async (event) => {
-            if (visibilitySelect.value === 'group' && !groupSelect.value) { report(new Error(t('stage.group_required'))); return; }
-            event.currentTarget.disabled = true;
-            try {
-                await globalThis.NyaitterClientInstance.calls.updateStageVisibility(stageId, {
-                    visibility: visibilitySelect.value,
-                    groupId: visibilitySelect.value === 'group' ? groupSelect.value : null,
-                }, { signal: controller.signal });
-                await onUpdated?.(null);
-                await render();
-            } catch (error) { report(error); if (event.currentTarget.isConnected) event.currentTarget.disabled = false; }
-        };
+        if (visibilitySelect) {
+            const groupField = body.querySelector('[data-manage-group-field]');
+            const groupSelect = body.querySelector('[data-manage-group]');
+            let groupsLoaded = false;
+            const loadGroups = async () => {
+                if (groupsLoaded) return;
+                groupsLoaded = true;
+                groupSelect.innerHTML = `<option value="">${t('post.loading_ellipsis')}</option>`;
+                try {
+                    const data = await getJoinedGroups();
+                    const groups = Array.isArray(data?.groups) ? data.groups : [];
+                    groupSelect.innerHTML = groups.length
+                        ? groups.map((group) => `<option value="${escapeHTML(String(group.id))}" ${String(group.id) === String(stage.group_id ?? '') ? 'selected' : ''}>${escapeHTML(group.name || t('nav.groups'))}</option>`).join('')
+                        : `<option value="">${t('stage.no_joined_groups_option')}</option>`;
+                } catch (_) {
+                    groupsLoaded = false;
+                    groupSelect.innerHTML = `<option value="">${t('stage.groups_load_failed_option')}</option>`;
+                }
+            };
+            const syncVisibility = () => {
+                const isGroup = visibilitySelect.value === 'group';
+                groupField.hidden = !isGroup;
+                if (isGroup) void loadGroups();
+            };
+            visibilitySelect.onchange = syncVisibility;
+            syncVisibility();
+            body.querySelector('[data-manage-visibility-save]').onclick = async (event) => {
+                if (visibilitySelect.value === 'group' && !groupSelect.value) { report(new Error(t('stage.group_required'))); return; }
+                event.currentTarget.disabled = true;
+                try {
+                    await globalThis.NyaitterClientInstance.calls.updateStageVisibility(stageId, {
+                        visibility: visibilitySelect.value,
+                        groupId: visibilitySelect.value === 'group' ? groupSelect.value : null,
+                    }, { signal: controller.signal });
+                    await onUpdated?.(null);
+                    await render();
+                } catch (error) { report(error); if (event.currentTarget.isConnected) event.currentTarget.disabled = false; }
+            };
+        }
         invitePicker?.abort?.();
         inviteController = new AbortController();
         const submit = body.querySelector('[data-invite-submit]');
@@ -406,7 +420,7 @@ export async function showStagesScreen(stageId, showScreenFn) {
     if (!container) return;
     DOM.pageHeaderMain.innerHTML = stageId
         ? `<div class="header-with-back-button"><a href="#stages" class="header-back-btn" aria-label="${t('stage.back_to_list_label')}">${ICONS.back}</a><h2 id="page-title">${t('stage.page_title')}</h2></div>`
-        : `<div class="header-with-action-button"><h2 id="page-title">${t('stage.page_title')}</h2>${getCurrentUser() ? `<button type="button" class="header-action-btn" data-nui-feature="stageCreate" data-stage-open-create>${t('common.create')}</button>` : ''}</div>`;
+        : `<div class="header-with-action-button"><h2 id="page-title">${t('stage.page_title')}</h2><button type="button" class="header-action-btn" data-nui-feature="stageCreate" data-stage-open-create>${t('common.create')}</button></div>`;
     container.innerHTML = `<div class="mcs-stages"><div class="spinner" aria-label="${t('common.loading')}"></div></div>`;
     try {
         if (stageId) await showStageDetail(stageId, container, context);
@@ -436,7 +450,7 @@ async function showStageList(container, context) {
         <div class="mcs-stage-list" data-stage-list></div>
         <div class="mcs-stages-footer"><button type="button" class="mcs-btn mcs-btn-secondary" data-stage-more hidden>${t('stage.more_button')}</button></div>
     </main>`;
-    const dialog = getCurrentUser() ? createStageDialog(context) : null;
+    const dialog = createStageDialog(context);
     DOM.pageHeader.querySelector('[data-stage-open-create]')?.addEventListener('click', () => dialog?.showModal(), { signal: context?.signal });
     let offset = 0;
     let filter = 'all';
@@ -530,7 +544,7 @@ async function showStageDetail(id, container, context) {
     const data = await globalThis.NyaitterClientInstance.calls.getStage(id, { signal: context?.signal });
     if (context?.signal?.aborted) return;
     const stage = data.stage;
-    const isHost = Number(stage.owner_id) === Number(getCurrentUser()?.id);
+    const isHost = data.role === 'host' || (Boolean(getCurrentUser()) && stage.owner_id != null && Number(stage.owner_id) === Number(getCurrentUser()?.id));
     let membership = null;
     if (getCurrentUser() && !isHost) {
         try {

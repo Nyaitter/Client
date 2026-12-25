@@ -12,7 +12,7 @@ import { createStageMedia } from './media.js';
 import { createMeshStageTransport, createStageTransport } from './transport.js';
 import {
     createRoomState, reduceRoom, raiseHand, cancelHand, approveHand, rejectHand,
-    demoteUser, promoteUser, setLocalPin, sendReaction, canModerate,
+    demoteUser, promoteUser, setLocalPin, sendReaction, canModerate, isRestrictedGuest,
 } from './roomModel.js';
 import { loadStageSettings, saveStageSettings, bufferToJitterMs } from './settings.js';
 import { permissionsFor } from './roles.js';
@@ -42,14 +42,22 @@ export async function mountStageRoom(stageId, container, context) {
     if (!isCurrent()) return { leave: () => {} };
 
     let guestId = null;
+    let guestHost = false;
     if (!getCurrentUser()) {
-        if (info.stage?.status === 'ended' || info.stage?.visibility !== 'public' || !info.stage?.allow_guest_join) {
-            throw new Error(t('call.login_required'));
+        if (info.guest_host && info.guest_id) {
+            // ゲストのホストは作成時のセッションをそのまま使う。
+            guestHost = true;
+            guestId = info.guest_id;
+            await connectGuestRealtime();
+        } else {
+            if (info.stage?.status === 'ended' || info.stage?.visibility !== 'public' || !info.stage?.allow_guest_join) {
+                throw new Error(t('call.login_required'));
+            }
+            const guest = await client.calls.createGuestSession(id, { signal: context?.signal });
+            if (!isCurrent()) return { leave: () => {} };
+            guestId = guest.guest_id;
+            await connectGuestRealtime();
         }
-        const guest = await client.calls.createGuestSession(id, { signal: context?.signal });
-        if (!isCurrent()) return { leave: () => {} };
-        guestId = guest.guest_id;
-        await connectGuestRealtime();
     } else {
         await waitForRealtimeOpen();
     }
@@ -378,7 +386,7 @@ export async function mountStageRoom(stageId, container, context) {
 
     // --- actions -----------------------------------------------------------------
     async function toggleMic() {
-        if (!permissionsFor(state.role).publish || state.guest) return;
+        if (!permissionsFor(state.role).publish || isRestrictedGuest(state)) return;
         if (state.forceMuted) { view.setStatus(t('call.host_muted'), 'info'); return; }
         try {
             const had = media.localTracks('audio').length > 0;
@@ -394,7 +402,7 @@ export async function mountStageRoom(stageId, container, context) {
     }
 
     async function toggleCamera() {
-        if (!permissionsFor(state.role).publish || state.guest) return;
+        if (!permissionsFor(state.role).publish || isRestrictedGuest(state)) return;
         if (state.forceCameraOff) { view.setStatus(t('call.host_camera_off_msg'), 'info'); return; }
         try {
             const had = media.localTracks('video').length > 0;
@@ -411,7 +419,7 @@ export async function mountStageRoom(stageId, container, context) {
     }
 
     async function toggleShare() {
-        if (!permissionsFor(state.role).screenShare || state.guest) return;
+        if (!permissionsFor(state.role).screenShare || isRestrictedGuest(state)) return;
         if (media.getShareStream()) {
             media.stopShare({ notify: true });
             view.setLocalMedia({ sharing: false });
@@ -455,7 +463,7 @@ export async function mountStageRoom(stageId, container, context) {
 
     async function switchDevice(kind, deviceId) {
         currentDevices = { ...currentDevices, [kind]: deviceId };
-        if (!permissionsFor(state.role).publish || state.guest) return;
+        if (!permissionsFor(state.role).publish || isRestrictedGuest(state)) return;
         const hadTracks = media.localTracks(kind).length > 0;
         const wasOn = media.hasEnabled(kind);
         media.stopCapture(kind);
@@ -570,6 +578,7 @@ export async function mountStageRoom(stageId, container, context) {
             case 'set-buffer': updateSettings({ buffer: Number(data.value) }); break;
             case 'set-device': void switchDevice(data.kind, data.deviceId); break;
             case 'toggle-guest-join': {
+                if (state.guestHost) { view.update(state); break; }
                 const next = await updateStage({ allow_guest_join: Boolean(data.checked) });
                 if (!next) view.update(state);
                 break;
@@ -719,7 +728,9 @@ export async function mountStageRoom(stageId, container, context) {
         try { transport.destroy(); } catch (_) {}
         try { view.destroy(); } catch (_) {}
         if (guestId) {
-            try { void globalThis.NyaitterClientInstance.calls.deleteGuestSession().catch(() => {}); } catch (_) {}
+            if (!guestHost) {
+                try { void globalThis.NyaitterClientInstance.calls.deleteGuestSession().catch(() => {}); } catch (_) {}
+            }
             try { stopGuestRealtime(); } catch (_) {}
         }
         if (activeRoom?.transport === transport) activeRoom = null;
@@ -748,7 +759,7 @@ export async function mountStageRoom(stageId, container, context) {
     }
     if (info.stage?.status === 'scheduled' && state.serverRole === 'listener' && !state.guest) {
         startWatching();
-    } else if (state.guest && info.stage?.status === 'scheduled') {
+    } else if (isRestrictedGuest(state) && info.stage?.status === 'scheduled') {
         startWatching();
     } else {
         requestJoin();
