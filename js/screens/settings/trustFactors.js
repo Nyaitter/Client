@@ -6,7 +6,6 @@ const FACTORS_PATH = '/users/me/reputation/factors';
 const PAGE_LIMIT = 20;
 
 const SKELETON = `
-    <p class="settings-help-text nui-help-text">${t('settings.trustfactors.help')}</p>
     <p class="settings-help-text nui-help-text settings-trustfactors-status" role="status" aria-live="polite" data-role="status" hidden></p>
     <div class="settings-trustfactors-content" data-role="content" hidden>
         <div class="settings-trustfactors-summary">
@@ -160,15 +159,10 @@ export function bindSettingsTrustFactors(root, context) {
     );
 
     const categoryDescription = (item) => {
-        const base = `settings.trustfactors.categories.${item.category}`;
-        const suffixes = item.visibility === 'coarse' ? ['coarse', 'detail'] : ['detail', 'coarse'];
-        for (const suffix of suffixes) {
-            const key = `${base}.${suffix}`;
-            const value = t(key);
-            if (value !== key) return value;
-        }
-        if (typeof item.description === 'string' && item.description) return item.description;
-        return categoryLabel(item.category, typeof item.label === 'string' ? item.label : '');
+        if (item.visibility !== 'coarse') return '';
+        const key = `settings.trustfactors.categories.${item.category}.coarse`;
+        const value = t(key);
+        return value === key ? '' : value;
     };
 
     const setStatus = (text) => {
