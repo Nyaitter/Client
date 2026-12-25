@@ -4,16 +4,26 @@ function lt(key, params) {
 
 let loginModalSetupPromise = null;
 let openLoginModalImpl = null;
+let callbackStartup = Promise.resolve();
 
 // ログイン画面の要素は開く時点で差し込まれるため、そろってから初期化する。
 function setupLoginModal() {
   if (!loginModalSetupPromise) {
     loginModalSetupPromise = (async () => {
+      let getCurrentUser;
+      let createProviderIcon;
       try {
         const shell = await import('./js/appShell.js');
+        ({ getCurrentUser } = await import('./js/state.js'));
         await shell.ensureLoginShell();
       } catch (_) {}
-      setupLoginModalNow();
+      if (document.documentElement.dataset.guestAccess !== 'ready') {
+        try {
+          await import('./js/iconsExtra.js');
+          ({ createIconElement: createProviderIcon } = await import('./js/icons.js'));
+        } catch (_) {}
+      }
+      setupLoginModalNow(getCurrentUser, createProviderIcon);
       if (!openLoginModalImpl) loginModalSetupPromise = null;
       return Boolean(openLoginModalImpl);
     })();
@@ -24,10 +34,18 @@ function setupLoginModal() {
 window.openNyaitterLoginModal = async (options) => {
   await setupLoginModal();
   if (!openLoginModalImpl) return false;
+  if (options?.guestLanding) {
+    document.getElementById('login-modal')?.setAttribute('data-guest-landing', '');
+    // A redirect/device callback may already own the name, invitation or approval step.
+    await callbackStartup;
+    if (document.documentElement.dataset.guestAccess !== 'blocked' ||
+        !document.getElementById('login-modal')?.classList.contains('hidden') ||
+        !document.getElementById('login-approval-wait-modal')?.classList.contains('hidden')) return true;
+  }
   return openLoginModalImpl(options);
 };
 
-function setupLoginModalNow() {
+function setupLoginModalNow(getCurrentUser, createProviderIcon) {
   const { apiUrl } = globalThis.NyaitterClientConfig || {};
   if (!apiUrl) return;
   const AUTH_API = apiUrl('/server/auth');
@@ -37,6 +55,11 @@ function setupLoginModalNow() {
   const loginBackBtn = document.getElementById('login-back-btn');
   const authProviderSelect = document.getElementById('auth-provider-select');
   const loginProviderButtons = document.getElementById('login-provider-buttons');
+  const signupInviteInput = document.getElementById('login-signup-invite-input');
+  const signupRetryPanel = document.getElementById('login-signup-retry-panel');
+  const signupRetryNameFields = document.getElementById('login-signup-retry-name-fields');
+  const signupRetryNameInput = document.getElementById('login-signup-retry-name-input');
+  const signupRetryBtn = document.getElementById('login-signup-retry-btn');
 
   // Scratch panel elements
   const authScratchPanel = document.getElementById('auth-scratch-panel');
@@ -102,6 +125,7 @@ function setupLoginModalNow() {
   const authTelegramStep1 = document.getElementById('auth-telegram-step1');
   const authTelegramStep2 = document.getElementById('auth-telegram-step2');
   const authTelegramWidget = document.getElementById('auth-telegram-widget');
+  const telegramNameFields = document.getElementById('auth-telegram-name-fields');
   const loginTelegramNameInput = document.getElementById('login-telegram-name-input');
   const submitTelegramNameBtn = document.getElementById('submit-telegram-name-btn');
 
@@ -146,12 +170,69 @@ function setupLoginModalNow() {
   let activeApprovalWait = null;
   let loginModalReturnFocus = null;
   let loginModalOpening = false;
+  let guestHomePresented = false;
+  let loginPanelGeneration = 0;
+  let existingOnly = false;
+  let signupRetry = null;
+
+  const EXISTING_LOGIN_REDIRECT_KEY = 'nyaitter_existing_login_redirect';
+  const EXISTING_LOGIN_REDIRECT_TTL_MS = 10 * 60 * 1000;
+  try { sessionStorage.removeItem('nyaitter_signup_invite_redirect'); } catch (_) {}
 
   // 連携のモード用の状態。通常ログイン時は常に 'login'。
   let loginModalMode = 'login';
   let linkProvider = null; // { name, displayName? }
   let modeOnSuccess = null;
   let modeOnCancel = null;
+  let extensionLink = null;
+  const LINK_RETURN_KEY = 'nyaitter_link_request_return';
+
+  function clearLinkReturn() {
+    try { sessionStorage.removeItem(LINK_RETURN_KEY); } catch (_) {}
+  }
+
+  function saveLinkReturn() {
+    const hash = location.hash;
+    if (!/^#link-request\?request_id=[a-f0-9-]{36}$/.test(hash)) return;
+    try {
+      sessionStorage.setItem(LINK_RETURN_KEY, JSON.stringify({ hash, expires: Date.now() + 10 * 60 * 1000 }));
+    } catch (_) {}
+  }
+
+  function takeLinkReturn() {
+    try {
+      const value = JSON.parse(sessionStorage.getItem(LINK_RETURN_KEY));
+      clearLinkReturn();
+      if (value?.expires > Date.now() && /^#link-request\?request_id=[a-f0-9-]{36}$/.test(value.hash)) {
+        return value.hash;
+      }
+    } catch (_) {}
+    return '';
+  }
+
+  // Keep only an ordinary in-app location across an external identity-provider hop.
+  // Never persist a callback query, verification payload or absolute URL.
+  const guestReturnKey = 'nyaitter_guest_route';
+  function saveGuestReturn() {
+    try {
+      sessionStorage.removeItem(guestReturnKey);
+      if (document.documentElement.dataset.guestAccess !== 'blocked') return;
+      const url = new URL(location.href);
+      const direct = url.pathname.match(/\/posts\/(\d+)\/?$/)?.[1] || url.searchParams.get('post');
+      const hash = url.hash.length > 1 ? url.hash : /^\d+$/.test(direct || '') ? '#post/' + direct : '';
+      if (/^#[\w-]+(?:\/[^?&#=]*)*$/.test(hash) && hash.length <= 2048) {
+        sessionStorage.setItem(guestReturnKey, JSON.stringify({hash, expires:Date.now() + 10 * 60_000}));
+      }
+    } catch (_) {}
+  }
+  function takeGuestReturn() {
+    try {
+      const entry = JSON.parse(sessionStorage.getItem(guestReturnKey));
+      sessionStorage.removeItem(guestReturnKey);
+      if (entry?.expires > Date.now() && /^#[\w-]+(?:\/[^?&#=]*)*$/.test(entry.hash)) return entry.hash;
+    } catch (_) {}
+    return '#';
+  }
 
   const isModeAction = () => loginModalMode === 'link';
   const modePath = (name, action) => `/${loginModalMode}/${name}/${action}`;
@@ -198,6 +279,90 @@ function setupLoginModalNow() {
   function isRedirectProvider(provider) {
     const type = provider?.type || findProvider(provider?.name)?.type;
     return type === 'redirect';
+  }
+
+  function clearSignupRetry() {
+    signupRetry = null;
+    signupRetryPanel?.classList.add('hidden');
+    if (signupInviteInput) {
+      signupInviteInput.value = '';
+      signupInviteInput.disabled = true;
+      signupInviteInput.removeAttribute('aria-invalid');
+    }
+    if (signupRetryNameInput) signupRetryNameInput.value = '';
+    if (signupRetryBtn) signupRetryBtn.disabled = false;
+  }
+
+  function saveExistingLoginRedirect(provider, binding) {
+    try {
+      sessionStorage.removeItem(EXISTING_LOGIN_REDIRECT_KEY);
+      if (existingOnly && binding) {
+        sessionStorage.setItem(EXISTING_LOGIN_REDIRECT_KEY, JSON.stringify({
+          provider, binding, expires: Date.now() + EXISTING_LOGIN_REDIRECT_TTL_MS,
+        }));
+      }
+    } catch (_) {}
+  }
+
+  function takeExistingLoginRedirect(provider, binding) {
+    try {
+      const raw = sessionStorage.getItem(EXISTING_LOGIN_REDIRECT_KEY);
+      sessionStorage.removeItem(EXISTING_LOGIN_REDIRECT_KEY);
+      const saved = raw && JSON.parse(raw);
+      return Boolean(binding && saved?.provider === provider && saved.binding === binding && saved.expires > Date.now());
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function inviteErrorMessage(response, data) {
+    if (response.status !== 422) return '';
+    if (data.code === 'signup_invite_required') return lt('login.invite.required');
+    if (data.code === 'signup_invite_invalid') return lt('login.invite.invalid');
+    return '';
+  }
+
+  function signupPendingToken(data) {
+    return typeof data.signup_pending_token === 'string' ? data.signup_pending_token.trim() : '';
+  }
+
+  function leaveSignupVerification() {
+    turnstileRequiredForModal = Boolean(turnstileEnabled && !isTurnstileResolved());
+    if (turnstileRequiredForModal) showTurnstileOnlyScreen();
+    else showProviderSelect();
+  }
+
+  function restartSignupVerification() {
+    leaveSignupVerification();
+    showError(lt('login.invite.restart'));
+  }
+
+  function showSignupInvite(provider, response, data, { redirect = false, name = '' } = {}) {
+    const message = inviteErrorMessage(response, data);
+    if (!message) return false;
+    if (existingOnly || isModeAction()) throw new Error(lt('login.auth_failed'));
+    const pendingToken = signupPendingToken(data);
+    if (!pendingToken || typeof data.signup_name_required !== 'boolean') {
+      restartSignupVerification();
+      return true;
+    }
+
+    hideAllPanels();
+    turnstileRequiredForModal = false;
+    resetTurnstile();
+    hideTurnstile();
+    signupRetry = { provider, pendingToken, needsName: data.signup_name_required, redirect };
+    signupRetryPanel?.classList.remove('hidden');
+    signupRetryNameFields?.classList.toggle('hidden', !signupRetry.needsName);
+    if (signupRetryNameInput && signupRetry.needsName) signupRetryNameInput.value = name;
+    if (signupInviteInput) signupInviteInput.disabled = false;
+    loginBackBtn?.classList.remove('hidden');
+    if (loginTitle) loginTitle.textContent = lt('login.invite.signup');
+    showLoading(false);
+    showError(message);
+    if (data.code === 'signup_invite_invalid') signupInviteInput?.setAttribute('aria-invalid', 'true');
+    signupInviteInput?.focus();
+    return true;
   }
 
   // 認証サーバーから返る遷移先をそのまま location に入れない。
@@ -491,14 +656,44 @@ function setupLoginModalNow() {
     if (loginApprovalWaitStatus) loginApprovalWaitStatus.textContent = lt('login.recovery.status_short');
   }
 
+  async function postLoginVerification(provider, payload) {
+    if (provider === 'email') {
+      const response = await globalThis.NyaitterClientInstance.auth.verifyEmailResponse(payload);
+      return { response, data: await response.json().catch(() => ({})) };
+    }
+    return postAuthJson(`/${encodeURIComponent(provider)}/verify`, payload);
+  }
+
   async function postAuthJson(path, payload) {
+    const handoff = path.startsWith('/link/') ? extensionLink : null;
+    const initPath = handoff ? `/link/${encodeURIComponent(linkProvider.name)}/initiate` : null;
+    const useRequest = path === initPath && !handoff.started;
+    if (handoff && (location.hash !== handoff.hash || ![
+      initPath, `/link/${encodeURIComponent(linkProvider.name)}/verify`
+    ].includes(path))) {
+      throw new Error(lt('nyauth.request_not_found'));
+    }
     const response = await fetch(`${AUTH_API}${path}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
-      body: JSON.stringify(payload),
+      ...(payload.signup_pending_token ? { redirect: 'error', cache: 'no-store' } : {}),
+      body: JSON.stringify(useRequest ? {
+        ...payload,
+        extension_request_id: handoff.id,
+        confirmed_sensitive_scopes: ['login-methods:request'],
+      } : payload),
     });
     const data = await response.json().catch(() => ({}));
+    if (handoff && (extensionLink !== handoff || location.hash !== handoff.hash)) {
+      throw new Error(lt('nyauth.request_not_found'));
+    }
+    if (useRequest && response.ok && !data.error) handoff.started = true;
+    if (useRequest && response.status === 403 && data.code === 'recent_login_required') {
+      closeLoginModal();
+      handoff.onRecentLoginRequired?.();
+      throw new Error(lt('nyauth.recent_login_required'));
+    }
     return { response, data };
   }
 
@@ -686,7 +881,11 @@ function setupLoginModalNow() {
   }
 
   function hideAllPanels() {
+    loginModal.removeAttribute('data-guest-intro');
+    loginPanelGeneration += 1;
     scratchCodeRequestSeq += 1;
+    clearSignupRetry();
+    showLoading(false);
     stopDeviceLoginPolling();
     authProviderSelect?.classList.add('hidden');
     authScratchPanel?.classList.add('hidden');
@@ -699,13 +898,40 @@ function setupLoginModalNow() {
     authDevicePanel?.classList.add('hidden');
   }
 
+  function presentGuestHome() {
+    if (guestHomePresented || document.documentElement.dataset.guestAccess !== 'blocked' ||
+        !loginModal.hasAttribute('data-guest-landing') || loginModal.classList.contains('hidden') ||
+        !authProviderSelect || authProviderSelect.classList.contains('hidden')) return;
+    guestHomePresented = true;
+    if (window.matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+      loginModal.setAttribute('data-guest-intro', '');
+    }
+  }
+
+  function ensureGuestStageEntry() {
+    if (document.documentElement.dataset.stageGuestAllowed !== 'true') return;
+    if (!loginProviderButtons || document.getElementById('guest-stage-entry')) return;
+    const link = document.createElement('a');
+    link.id = 'guest-stage-entry';
+    link.className = 'login-provider-btn';
+    link.href = '#stages';
+    link.textContent = lt('stage.guest_entry_button');
+    loginProviderButtons.appendChild(link);
+  }
+
   function showProviderSelect() {
     hideAllPanels();
     hideTurnstile();
     authProviderSelect?.classList.remove('hidden');
     loginBackBtn?.classList.add('hidden');
-    if (loginTitle) loginTitle.textContent = lt('login.title.select');
+    const guestHome = loginModal.hasAttribute('data-guest-landing')
+      && document.documentElement.dataset.guestAccess === 'blocked';
+    if (loginTitle) {
+      loginTitle.textContent = guestHome ? 'Welcome to Nyaitter!' : lt('login.title.select');
+    }
     hideMessages();
+    presentGuestHome();
+    if (guestHome) ensureGuestStageEntry();
   }
 
   function showTurnstileOnlyScreen() {
@@ -718,6 +944,7 @@ function setupLoginModalNow() {
   }
 
   function resetLoginModal() {
+    existingOnly = false;
     scratchUsername = '';
     scratchCode = '';
     scratchSessionToken = '';
@@ -734,6 +961,7 @@ function setupLoginModalNow() {
     linkProvider = null;
     modeOnSuccess = null;
     modeOnCancel = null;
+    extensionLink = null;
     if (usernameInput) usernameInput.value = '';
     if (loginEmailInput) loginEmailInput.value = '';
     if (loginEmailCodeInput) loginEmailCodeInput.value = '';
@@ -824,6 +1052,7 @@ function setupLoginModalNow() {
       authTelegramPanel?.classList.remove('hidden');
       authTelegramStep1?.classList.remove('hidden');
       authTelegramStep2?.classList.add('hidden');
+      telegramNameFields?.classList.remove('hidden');
       mountTelegramWidget(provider);
     } else if (name === 'device') {
       if (loginTitle) loginTitle.textContent = lt('login.title.device');
@@ -847,6 +1076,7 @@ function setupLoginModalNow() {
   }
 
   async function startOAuthRedirect(provider) {
+    const generation = loginPanelGeneration;
     const name = String(provider?.name || '').toLowerCase();
     if (!isRedirectProvider(provider)) return;
 
@@ -857,9 +1087,13 @@ function setupLoginModalNow() {
       const path = isMode
         ? `/link/${encodeURIComponent(name)}/initiate`
         : `/${encodeURIComponent(name)}/initiate`;
+      const linkPurpose = isMode && name === 'github' && (provider.linkPurpose === 'login' || extensionLink)
+        ? 'login' : undefined;
       const { response, data } = await postAuthJson(path, {
         turnstile_token: turnstileEnabled ? turnstileToken : undefined,
+        purpose: linkPurpose,
       });
+      if (generation !== loginPanelGeneration) return;
       if (!response.ok || data.error || !data.auth_url) {
         if (response.status === 403 || data.code === 'turnstile_required') {
           resetTurnstile();
@@ -872,11 +1106,15 @@ function setupLoginModalNow() {
       if (isMode) {
         writeLinkIntent({
           provider: name,
+          githubReturn: name === 'github' && !extensionLink
+            ? (linkPurpose === 'login' ? '#settings/login' : '#settings/apps') : undefined,
+          linkPurpose,
           displayName: provider?.displayName || resolveProviderDisplayName(name),
         });
       }
       const safeAuthUrl = getSafeAuthUrl(data.auth_url);
       if (!safeAuthUrl) throw new Error(lt('login.auth_start_failed'));
+      if (!isMode) { saveGuestReturn(); saveExistingLoginRedirect(name, data.state); }
       window.location.href = safeAuthUrl;
     } catch (error) {
       showLoading(false);
@@ -900,10 +1138,16 @@ function setupLoginModalNow() {
     selectProvider(linkProvider);
   }
 
-  async function renderProviderButtons() {
+  const providerIcons = new Map([
+    ['scratch', 'code'], ['passkey', 'key'], ['github', 'external_link'],
+    ['atten', 'mention'], ['device', 'client'], ['email', 'dm'],
+    ['nyaitter', 'hub'], ['whatsapp', 'reply'], ['telegram', 'send'],
+  ]);
+
+  async function renderProviderButtons(advertised) {
     loginProviderButtons.replaceChildren();
-    let providers = [];
-    try {
+    let providers = advertised;
+    if (!Array.isArray(providers)) try {
       const response = await globalThis.NyaitterClientInstance.auth.getProvidersResponse();
       const data = await response.json().catch(() => ({}));
       providers = Array.isArray(data?.providers) ? data.providers : [];
@@ -911,12 +1155,11 @@ function setupLoginModalNow() {
       providers = [];
     }
 
-    if (providers.length === 0) {
+    if (!Array.isArray(advertised) && providers.length === 0 && document.documentElement.dataset.guestAccess !== 'blocked') {
       providers = [{ name: 'scratch', displayName: 'Scratch' }];
     }
 
     providerListCache = providers;
-
     providers.forEach((provider) => {
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -925,14 +1168,25 @@ function setupLoginModalNow() {
       const labelSpan = document.createElement('span');
       labelSpan.textContent = lt('login.provider_button', { name: provider.displayName || provider.name });
 
+      if (createProviderIcon && loginModal.hasAttribute('data-guest-landing')) {
+        const icon = document.createElement('span');
+        icon.className = 'login-provider-icon';
+        icon.setAttribute('aria-hidden', 'true');
+        icon.append(createProviderIcon(providerIcons.get(String(provider.name).toLowerCase()) || 'profile_outline'));
+        btn.append(icon);
+      }
       btn.appendChild(labelSpan);
       btn.addEventListener('click', () => selectProvider(provider));
       loginProviderButtons.appendChild(btn);
     });
   }
 
-  async function openLoginModal({ reset = true, mode = 'login', provider = null, onSuccess = null, onCancel = null } = {}) {
+  async function openLoginModal({
+    reset = true, mode = 'login', provider = null, onSuccess = null, onCancel = null,
+    extensionRequestId = null, onRecentLoginRequired = null, existingAccountOnly = false, providers = null,
+  } = {}) {
     if (!loginModal || loginModalOpening) return;
+    if (document.documentElement.dataset.guestAccess === 'ready') loginModal.removeAttribute('data-guest-landing');
     loginModalOpening = true;
     if (loginModal.classList.contains('hidden')) loginModalReturnFocus = document.activeElement;
     try {
@@ -941,14 +1195,20 @@ function setupLoginModalNow() {
 
       // resetLoginModal が連携状態を初期化するため、モード確定は reset の後に行う。
       loginModalMode = mode === 'link' ? mode : 'login';
+      existingOnly = existingAccountOnly;
       linkProvider = loginModalMode === 'link' ? normalizeLinkProvider(provider) : null;
       modeOnSuccess = isModeAction() && typeof onSuccess === 'function' ? onSuccess : null;
       modeOnCancel = isModeAction() && typeof onCancel === 'function' ? onCancel : null;
+      if (isModeAction() && extensionRequestId && linkProvider?.name) {
+        extensionLink = { id: extensionRequestId, hash: location.hash, onRecentLoginRequired, started: false };
+      }
+      clearLinkReturn();
+      if (!isModeAction()) saveLinkReturn();
 
       // Turnstileの要件を検出してスクリプトを先行ロード
       await detectTurnstileRequirement();
 
-      await renderProviderButtons();
+      await renderProviderButtons(providers);
 
       // Turnstileが必要で未解決の場合は先にチャレンジ画面を表示
       turnstileRequiredForModal = Boolean(turnstileEnabled && !isTurnstileResolved());
@@ -962,8 +1222,9 @@ function setupLoginModalNow() {
 
       loginModal.classList.remove('hidden');
       loginModal.setAttribute('aria-hidden', 'false');
+      presentGuestHome();
       requestAnimationFrame(() => {
-        if (loginModal.classList.contains('hidden')) return;
+        if (loginModal.classList.contains('hidden') || signupRetry) return;
         (loginModal.querySelector('.login-provider-btn:not(:disabled)') || loginModal.querySelector('.modal-close-btn'))?.focus();
       });
     } finally {
@@ -973,9 +1234,11 @@ function setupLoginModalNow() {
 
   function closeLoginModal() {
     if (!loginModal) return;
+    if (document.documentElement.dataset.guestAccess === 'blocked' && !getCurrentUser?.()) return;
     // ログインを中断したら、デバイスコードの承認も持ち越さない。
     clearPendingDeviceLoginCode();
     const onCancel = modeOnCancel;
+    clearLinkReturn();
     resetLoginModal();
     try { onCancel?.(); } catch (_) {}
     loginModal.classList.add('hidden');
@@ -986,6 +1249,22 @@ function setupLoginModalNow() {
   }
 
   openLoginModalImpl = openLoginModal;
+  window.closeNyaitterLoginModal = () => {
+    if (loginModal?.classList.contains('hidden')) return;
+    try { closeLoginModal(); } catch (_) {}
+  };
+  signupInviteInput?.addEventListener('input', () => {
+    signupInviteInput.removeAttribute('aria-invalid');
+  });
+  let lastUserId = getCurrentUser?.()?.id ?? null;
+  document.addEventListener('current-user-change', () => {
+    const id = getCurrentUser?.()?.id ?? null;
+    if (signupRetry && id !== lastUserId) closeLoginModal();
+    lastUserId = id;
+  });
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted && signupRetry) closeLoginModal();
+  });
   loginApprovalWaitCancelBtn?.addEventListener('click', cancelApprovalWait);
   accountRecoveryStartBtn?.addEventListener('click', async () => {
     const waitState = activeApprovalWait;
@@ -1008,7 +1287,9 @@ function setupLoginModalNow() {
       closeLoginModal();
       return;
     }
-    showProviderSelect();
+    telegramPendingAuth = null;
+    if (signupRetry) leaveSignupVerification();
+    else showProviderSelect();
   });
 
   if (loginModal) {
@@ -1023,12 +1304,16 @@ function setupLoginModalNow() {
   }
 
   function finishLogin() {
+    clearSignupRetry();
+    loginPanelGeneration += 1;
     try {
       localStorage.removeItem('nyaitter_session_token');
     } catch (_) {}
 
     const url = new URL(window.location.href);
     url.searchParams.delete('login');
+    const resumeLink = takeLinkReturn();
+    if (resumeLink) url.hash = resumeLink;
     const pathname = url.pathname === '/login' ? '/' : url.pathname;
     const destination = `${pathname}${url.search}${url.hash}`;
 
@@ -1192,7 +1477,9 @@ function setupLoginModalNow() {
   });
 
   verifyCommentBtn?.addEventListener('click', async () => {
+    const generation = loginPanelGeneration;
     const attemptVerify = async () => {
+      if (generation !== loginPanelGeneration) return;
       showLoading(true);
       hideMessages();
       try {
@@ -1216,12 +1503,14 @@ function setupLoginModalNow() {
           finishModeAction();
           return;
         }
-        const { response, data: verifyData } = await postAuthJson('/scratch/verify', {
+        const { response, data: verifyData } = await postLoginVerification('scratch', {
             username: scratchUsername,
             code: scratchCode,
             session_token: scratchSessionToken,
             turnstile_token: turnstileEnabled ? turnstileToken : undefined,
         });
+        if (generation !== loginPanelGeneration) return;
+        if (showSignupInvite('scratch', response, verifyData)) return;
         let data = verifyData;
         if (!response.ok || data.error) {
           if (response.status === 403 || data.code === 'turnstile_required') {
@@ -1236,9 +1525,9 @@ function setupLoginModalNow() {
         if (!data.success) throw new Error(lt('login.session_failed'));
         finishLogin();
       } catch (error) {
-        showError(error.message);
+        if (generation === loginPanelGeneration) showError(error.message);
       } finally {
-        showLoading(false);
+        if (generation === loginPanelGeneration) showLoading(false);
       }
     };
     await attemptVerify();
@@ -1298,7 +1587,9 @@ function setupLoginModalNow() {
       return;
     }
 
+    const generation = loginPanelGeneration;
     const attemptVerify = async () => {
+      if (generation !== loginPanelGeneration) return;
       showLoading(true);
       hideMessages();
       try {
@@ -1322,13 +1613,15 @@ function setupLoginModalNow() {
           finishModeAction();
           return;
         }
-        const response = await globalThis.NyaitterClientInstance.auth.verifyEmailResponse({
+        const { response, data: verification } = await postLoginVerification('email', {
             email: currentEmail,
             code,
             session_token: emailSessionToken,
             turnstile_token: turnstileEnabled ? turnstileToken : undefined,
         });
-        let data = await response.json().catch(() => ({}));
+        if (generation !== loginPanelGeneration) return;
+        if (showSignupInvite('email', response, verification)) return;
+        let data = verification;
         if (!response.ok || data.error) {
           if (response.status === 403 || data.code === 'turnstile_required') {
             resetTurnstile();
@@ -1336,6 +1629,7 @@ function setupLoginModalNow() {
             return;
           }
           if (data.code === 'username_required') {
+            if (existingOnly) throw new Error(lt('login.auth_failed'));
             hideMessages();
             if (loginTitle) loginTitle.textContent = lt('login.title.username');
             authEmailStep2?.classList.add('hidden');
@@ -1351,9 +1645,9 @@ function setupLoginModalNow() {
         if (!data.success) throw new Error(lt('login.session_failed'));
         finishLogin();
       } catch (error) {
-        showError(error.message);
+        if (generation === loginPanelGeneration) showError(error.message);
       } finally {
-        showLoading(false);
+        if (generation === loginPanelGeneration) showLoading(false);
       }
     };
     await attemptVerify();
@@ -1368,18 +1662,22 @@ function setupLoginModalNow() {
       return;
     }
 
+    const generation = loginPanelGeneration;
     const attemptSignup = async () => {
+      if (generation !== loginPanelGeneration) return;
       showLoading(true);
       hideMessages();
       try {
-        const response = await globalThis.NyaitterClientInstance.auth.verifyEmailResponse({
+        const { response, data: verification } = await postLoginVerification('email', {
             email: currentEmail,
             code,
             name,
             session_token: emailSessionToken,
             turnstile_token: turnstileEnabled ? turnstileToken : undefined,
         });
-        let data = await response.json().catch(() => ({}));
+        if (generation !== loginPanelGeneration) return;
+        if (showSignupInvite('email', response, verification, { name })) return;
+        let data = verification;
         if (!response.ok || data.error) {
           if (response.status === 403 || data.code === 'turnstile_required') {
             resetTurnstile();
@@ -1392,9 +1690,9 @@ function setupLoginModalNow() {
         if (!data.success) throw new Error(lt('login.session_failed'));
         finishLogin();
       } catch (error) {
-        showError(error.message);
+        if (generation === loginPanelGeneration) showError(error.message);
       } finally {
-        showLoading(false);
+        if (generation === loginPanelGeneration) showLoading(false);
       }
     };
     await attemptSignup();
@@ -1471,7 +1769,9 @@ function setupLoginModalNow() {
       return;
     }
 
+    const generation = loginPanelGeneration;
     const attemptVerify = async () => {
+      if (generation !== loginPanelGeneration) return;
       showLoading(true);
       hideMessages();
       try {
@@ -1495,12 +1795,14 @@ function setupLoginModalNow() {
           finishModeAction();
           return;
         }
-        const { response, data } = await postAuthJson('/whatsapp/verify', {
+        const { response, data } = await postLoginVerification('whatsapp', {
           phone: currentWhatsappPhone,
           code,
           session_token: whatsappSessionToken,
           turnstile_token: turnstileEnabled ? turnstileToken : undefined,
         });
+        if (generation !== loginPanelGeneration) return;
+        if (showSignupInvite('whatsapp', response, data)) return;
         let result = data;
         if (!response.ok || data.error) {
           if (response.status === 403 || data.code === 'turnstile_required') {
@@ -1509,6 +1811,7 @@ function setupLoginModalNow() {
             return;
           }
           if (data.code === 'username_required') {
+            if (existingOnly) throw new Error(lt('login.auth_failed'));
             hideMessages();
             if (loginTitle) loginTitle.textContent = lt('login.title.username');
             authWhatsappStep2?.classList.add('hidden');
@@ -1524,9 +1827,9 @@ function setupLoginModalNow() {
         if (!result.success) throw new Error(lt('login.session_failed'));
         finishLogin();
       } catch (error) {
-        showError(error.message);
+        if (generation === loginPanelGeneration) showError(error.message);
       } finally {
-        showLoading(false);
+        if (generation === loginPanelGeneration) showLoading(false);
       }
     };
     await attemptVerify();
@@ -1541,17 +1844,21 @@ function setupLoginModalNow() {
       return;
     }
 
+    const generation = loginPanelGeneration;
     const attemptSignup = async () => {
+      if (generation !== loginPanelGeneration) return;
       showLoading(true);
       hideMessages();
       try {
-        const { response, data } = await postAuthJson('/whatsapp/verify', {
+        const { response, data } = await postLoginVerification('whatsapp', {
           phone: currentWhatsappPhone,
           code,
           session_token: whatsappSessionToken,
           name,
           turnstile_token: turnstileEnabled ? turnstileToken : undefined,
         });
+        if (generation !== loginPanelGeneration) return;
+        if (showSignupInvite('whatsapp', response, data, { name })) return;
         let result = data;
         if (!response.ok || data.error) {
           if (response.status === 403 || data.code === 'turnstile_required') {
@@ -1565,9 +1872,9 @@ function setupLoginModalNow() {
         if (!result.success) throw new Error(lt('login.session_failed'));
         finishLogin();
       } catch (error) {
-        showError(error.message);
+        if (generation === loginPanelGeneration) showError(error.message);
       } finally {
-        showLoading(false);
+        if (generation === loginPanelGeneration) showLoading(false);
       }
     };
     await attemptSignup();
@@ -1644,7 +1951,9 @@ function setupLoginModalNow() {
       return;
     }
 
+    const generation = loginPanelGeneration;
     const attemptVerify = async () => {
+      if (generation !== loginPanelGeneration) return;
       showLoading(true);
       hideMessages();
       try {
@@ -1668,12 +1977,14 @@ function setupLoginModalNow() {
           finishModeAction();
           return;
         }
-        const { response, data } = await postAuthJson('/atten/verify', {
+        const { response, data } = await postLoginVerification('atten', {
           attenId: currentAttenId,
           code,
           session_token: attenSessionToken,
           turnstile_token: turnstileEnabled ? turnstileToken : undefined,
         });
+        if (generation !== loginPanelGeneration) return;
+        if (showSignupInvite('atten', response, data)) return;
         let result = data;
         if (!response.ok || data.error) {
           if (response.status === 403 || data.code === 'turnstile_required') {
@@ -1682,6 +1993,7 @@ function setupLoginModalNow() {
             return;
           }
           if (data.code === 'username_required') {
+            if (existingOnly) throw new Error(lt('login.auth_failed'));
             hideMessages();
             if (loginTitle) loginTitle.textContent = lt('login.title.username');
             authAttenStep2?.classList.add('hidden');
@@ -1698,9 +2010,9 @@ function setupLoginModalNow() {
         if (!result.success) throw new Error(lt('login.session_failed'));
         finishLogin();
       } catch (error) {
-        showError(error.message);
+        if (generation === loginPanelGeneration) showError(error.message);
       } finally {
-        showLoading(false);
+        if (generation === loginPanelGeneration) showLoading(false);
       }
     };
     await attemptVerify();
@@ -1715,17 +2027,21 @@ function setupLoginModalNow() {
       return;
     }
 
+    const generation = loginPanelGeneration;
     const attemptSignup = async () => {
+      if (generation !== loginPanelGeneration) return;
       showLoading(true);
       hideMessages();
       try {
-        const { response, data } = await postAuthJson('/atten/verify', {
+        const { response, data } = await postLoginVerification('atten', {
           attenId: currentAttenId,
           code,
           session_token: attenSessionToken,
           name,
           turnstile_token: turnstileEnabled ? turnstileToken : undefined,
         });
+        if (generation !== loginPanelGeneration) return;
+        if (showSignupInvite('atten', response, data, { name })) return;
         let result = data;
         if (!response.ok || data.error) {
           if (response.status === 403 || data.code === 'turnstile_required') {
@@ -1739,9 +2055,9 @@ function setupLoginModalNow() {
         if (!result.success) throw new Error(lt('login.session_failed'));
         finishLogin();
       } catch (error) {
-        showError(error.message);
+        if (generation === loginPanelGeneration) showError(error.message);
       } finally {
-        showLoading(false);
+        if (generation === loginPanelGeneration) showLoading(false);
       }
     };
     await attemptSignup();
@@ -1772,7 +2088,10 @@ function setupLoginModalNow() {
       showError(lt('login.telegram.widget_failed'));
       return;
     }
-    window.onTelegramAuth = (user) => { void handleTelegramAuth(user); };
+    const generation = loginPanelGeneration;
+    window.onTelegramAuth = (user) => {
+      if (generation === loginPanelGeneration) void handleTelegramAuth(user);
+    };
     const script = document.createElement('script');
     script.async = true;
     script.src = 'https://telegram.org/js/telegram-widget.js?22';
@@ -1784,20 +2103,20 @@ function setupLoginModalNow() {
     authTelegramWidget.appendChild(script);
   }
 
-  async function completeTelegramVerify(response, data) {
+  async function completeTelegramVerify(response, data, retry) {
     if (!response.ok || data.error) {
       if (response.status === 403 || data.code === 'turnstile_required') {
         resetTurnstile();
-        showTurnstileInline(submitTelegramNameBtn || authTelegramPanel || loginBackBtn, () => {
-          if (telegramPendingAuth) void handleTelegramAuth(telegramPendingAuth);
-        });
+        showTurnstileInline(submitTelegramNameBtn || authTelegramPanel || loginBackBtn, retry);
         return;
       }
       if (data.code === 'username_required') {
+        if (existingOnly) throw new Error(lt('login.auth_failed'));
         hideMessages();
         if (loginTitle) loginTitle.textContent = lt('login.title.username');
         authTelegramStep1?.classList.add('hidden');
         authTelegramStep2?.classList.remove('hidden');
+        telegramNameFields?.classList.remove('hidden');
         hideTurnstile();
         window.setTimeout(() => loginTelegramNameInput?.focus(), 0);
         return;
@@ -1811,14 +2130,18 @@ function setupLoginModalNow() {
     finishLogin();
   }
 
-  async function handleTelegramAuth(user) {
+  async function handleTelegramAuth(user, name) {
     if (!user || typeof user !== 'object') return;
+    const generation = loginPanelGeneration;
     telegramPendingAuth = user;
+    const credential = Object.fromEntries(
+      ['id', 'first_name', 'last_name', 'username', 'photo_url', 'auth_date', 'hash'].map((key) => [key, user[key]]),
+    );
     showLoading(true);
     hideMessages();
     try {
       if (isModeAction()) {
-        const { response, data } = await postAuthJson(modePath('telegram', 'verify'), { ...user });
+        const { response, data } = await postAuthJson(modePath('telegram', 'verify'), credential);
         if (!response.ok || data.error) {
           throw new Error(data.error || modeFailedMessage());
         }
@@ -1826,21 +2149,31 @@ function setupLoginModalNow() {
         finishModeAction();
         return;
       }
-      const { response, data } = await postAuthJson('/telegram/verify', {
-        ...user,
+      const { response, data } = await postLoginVerification('telegram', {
+        ...credential,
+        name,
         turnstile_token: turnstileEnabled ? turnstileToken : undefined,
       });
-      await completeTelegramVerify(response, data);
+      if (generation !== loginPanelGeneration) return;
+      if (inviteErrorMessage(response, data)) {
+        telegramPendingAuth = null;
+        showSignupInvite('telegram', response, data, { name });
+        return;
+      }
+      await completeTelegramVerify(response, data, () => {
+        if (telegramPendingAuth === user) void handleTelegramAuth(user, name);
+      });
     } catch (error) {
-      showError(error.message);
+      if (generation === loginPanelGeneration) showError(error.message);
     } finally {
-      showLoading(false);
+      if (generation === loginPanelGeneration) showLoading(false);
     }
   }
 
-  submitTelegramNameBtn?.addEventListener('click', async () => {
-    const name = loginTelegramNameInput?.value.trim();
-    if (!name) {
+  submitTelegramNameBtn?.addEventListener('click', () => {
+    const needsName = !telegramNameFields?.classList.contains('hidden');
+    const name = needsName ? loginTelegramNameInput?.value.trim() : undefined;
+    if (needsName && !name) {
       showError(lt('login.username_required'));
       loginTelegramNameInput?.focus();
       return;
@@ -1849,20 +2182,7 @@ function setupLoginModalNow() {
       showError(lt('login.auth_failed'));
       return;
     }
-    showLoading(true);
-    hideMessages();
-    try {
-      const { response, data } = await postAuthJson('/telegram/verify', {
-        ...telegramPendingAuth,
-        name,
-        turnstile_token: turnstileEnabled ? turnstileToken : undefined,
-      });
-      await completeTelegramVerify(response, data);
-    } catch (error) {
-      showError(error.message);
-    } finally {
-      showLoading(false);
-    }
+    void handleTelegramAuth(telegramPendingAuth, name);
   });
 
   loginTelegramNameInput?.addEventListener('keydown', (event) => {
@@ -2026,7 +2346,7 @@ function setupLoginModalNow() {
       return;
     }
     storePendingDeviceLoginCode(code, user?.id ?? null);
-    await openLoginModal();
+    await openLoginModal({ existingAccountOnly: true });
   }
 
   // --- Passkey Flow Handlers ---
@@ -2254,7 +2574,9 @@ function setupLoginModalNow() {
       return;
     }
 
+    const generation = loginPanelGeneration;
     const attemptNyaitter = async () => {
+      if (generation !== loginPanelGeneration) return;
       showLoading(true);
       hideMessages();
       try {
@@ -2288,6 +2610,7 @@ function setupLoginModalNow() {
             turnstile_token: turnstileEnabled ? turnstileToken : undefined,
         });
         const initiateData = await initiateRes.json().catch(() => ({}));
+        if (generation !== loginPanelGeneration) return;
         if (!initiateRes.ok || initiateData.error || !initiateData.auth_url) {
           if (initiateRes.status === 403 || initiateData.code === 'turnstile_required') {
             resetTurnstile();
@@ -2300,6 +2623,8 @@ function setupLoginModalNow() {
         // Redirect to authorization URL
         const safeAuthUrl = getSafeAuthUrl(initiateData.auth_url);
         if (!safeAuthUrl) throw new Error(lt('login.nyaitterauth_auth_start_failed'));
+        saveGuestReturn();
+        saveExistingLoginRedirect('nyaitter', initiateData.server_url);
         window.location.href = safeAuthUrl;
       } catch (error) {
         showError(error.message);
@@ -2318,12 +2643,98 @@ function setupLoginModalNow() {
     window.history.replaceState({}, document.title, `${url.pathname}${url.search}${url.hash}`);
   }
 
-  function promptOAuthUsername() {
-    const message = lt('login.username_prompt');
-    if (typeof globalThis.showAppPrompt === 'function') {
-      return Promise.resolve(globalThis.showAppPrompt(message, ''));
+  async function promptOAuthUsername() {
+    document.documentElement.dataset.loginPrompt = 'username';
+    try {
+      const { showAppPrompt } = await import('./js/utils/appFeedback.js');
+      return await showAppPrompt(lt('login.username_prompt'), '');
+    } finally {
+      delete document.documentElement.dataset.loginPrompt;
     }
-    return Promise.resolve(window.prompt(message, ''));
+  }
+
+  signupRetryPanel?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const retry = signupRetry;
+    if (!retry || signupRetryBtn.disabled) return;
+
+    const inviteCode = signupInviteInput?.value.trim();
+    if (!inviteCode) {
+      showError(lt('login.invite.required'));
+      signupInviteInput?.focus();
+      return;
+    }
+    const name = retry.needsName ? signupRetryNameInput?.value.trim() : undefined;
+    if (retry.needsName && !name) {
+      showError(lt('login.username_required'));
+      signupRetryNameInput?.focus();
+      return;
+    }
+
+    const generation = loginPanelGeneration;
+    signupRetryBtn.disabled = true;
+    showLoading(true);
+    hideMessages();
+    try {
+      const { response, data } = await postAuthJson(`/${encodeURIComponent(retry.provider)}/verify`, {
+        signup_pending_token: retry.pendingToken,
+        invite_code: inviteCode,
+        name,
+      });
+      if (signupRetry !== retry) return;
+
+      const message = inviteErrorMessage(response, data);
+      const needsName = response.status === 400 && data.code === 'username_required';
+      if (message || needsName) {
+        const pendingToken = signupPendingToken(data);
+        if (!pendingToken) {
+          restartSignupVerification();
+          return;
+        }
+        retry.pendingToken = pendingToken;
+        retry.needsName = needsName || data.signup_name_required === true;
+        signupRetryNameFields?.classList.toggle('hidden', !retry.needsName);
+        showError(message || lt('login.username_required'));
+        if (message) {
+          signupInviteInput?.setAttribute('aria-invalid', 'true');
+          signupInviteInput?.focus();
+          signupInviteInput?.select();
+        } else {
+          signupRetryNameInput?.focus();
+        }
+        return;
+      }
+      if ([400, 401, 410].includes(response.status) || data.code === 'signup_pending_invalid' || data.code === 'turnstile_required') {
+        restartSignupVerification();
+        return;
+      }
+      if (!response.ok || data.error) throw new Error(data.error || lt('login.auth_failed'));
+
+      if (!data.success && !data.approval_required && !data.recovery_waiting) throw new Error(lt('login.session_failed'));
+      clearSignupRetry();
+      let result = data;
+      if (result.approval_required || result.recovery_waiting) result = await completeApprovedLogin(result);
+      if (!result.success) throw new Error(lt('login.session_failed'));
+      if (retry.redirect) window.location.hash = takeGuestReturn();
+      finishLogin();
+    } catch (error) {
+      if (signupRetry === retry) showError(error.message || lt('login.process_failed'));
+      else if (loginPanelGeneration === generation && !loginModal.classList.contains('hidden')) {
+        leaveSignupVerification();
+        showError(error.message || lt('login.process_failed'));
+      }
+    } finally {
+      if (signupRetry === retry) {
+        signupRetryBtn.disabled = false;
+        showLoading(false);
+      }
+    }
+  });
+
+  async function showCallbackSignupInvite(provider, response, data, existingAccountOnly, name) {
+    if (existingAccountOnly) throw new Error(lt('login.auth_failed'));
+    await openLoginModal();
+    showSignupInvite(provider, response, data, { redirect: true, name });
   }
 
   async function processOAuthCallback(fullUrl, provider) {
@@ -2332,15 +2743,16 @@ function setupLoginModalNow() {
     const oauthError = fullUrl.searchParams.get('error');
     const linkIntent = readLinkIntent();
     const isLink = Boolean(linkIntent && String(linkIntent.provider || '').toLowerCase() === provider);
+    const existingAccountOnly = takeExistingLoginRedirect(provider, isLink ? '' : state);
+    clearOAuthCallbackQuery();
 
     if (!code || oauthError) {
       const message = oauthError
         ? lt('login.auth_cancelled_or_error')
         : lt('login.auth_code_missing');
-      clearOAuthCallbackQuery();
       if (isLink) clearLinkIntent();
       showLoading(false);
-      await openLoginModal();
+      await openLoginModal({ existingAccountOnly });
       showError(message);
       return true;
     }
@@ -2348,13 +2760,13 @@ function setupLoginModalNow() {
     showLoading(true);
     try {
       if (isLink) {
-        const { response, data } = await postAuthJson(`/link/${encodeURIComponent(provider)}/verify`, { code, state });
+        const { response, data } = await postAuthJson(`/link/${encodeURIComponent(provider)}/verify`, { code, state, purpose: provider === 'github' ? linkIntent.linkPurpose : undefined });
         if (!response.ok || data.error) {
           throw new Error(data.error || modeFailedMessage());
         }
         if (!data.success) throw new Error(modeFailedMessage());
-        clearOAuthCallbackQuery();
-        window.location.hash = '#';
+        const githubReturn = ['#settings/login', '#settings/apps'].includes(linkIntent.githubReturn) ? linkIntent.githubReturn : '#';
+        window.location.hash = provider === 'github' ? githubReturn : '#';
         finishModeAction({
           name: provider,
           displayName: linkIntent.displayName || resolveProviderDisplayName(provider),
@@ -2362,17 +2774,28 @@ function setupLoginModalNow() {
         return true;
       }
 
-      const { response, data } = await postAuthJson(`/${encodeURIComponent(provider)}/verify`, { code, state });
+      const generation = loginPanelGeneration;
+      const { response, data } = await postLoginVerification(provider, { code, state });
+      if (generation !== loginPanelGeneration) return true;
       let result = data;
       let ok = response.ok;
+      if (inviteErrorMessage(response, data)) {
+        await showCallbackSignupInvite(provider, response, data, existingAccountOnly);
+        return true;
+      }
+      if (existingAccountOnly && data.code === 'username_required') throw new Error(lt('login.auth_failed'));
       let pendingToken = data?.code === 'username_required' ? data.pending_token : null;
       for (let attempt = 0; pendingToken && attempt < 3; attempt += 1) {
-        const name = await promptOAuthUsername();
-        if (name == null) throw new Error(lt('login.username_setup_cancelled'));
-        const retry = await postAuthJson(`/${encodeURIComponent(provider)}/verify`, {
-          pending_token: pendingToken,
-          name: String(name).trim(),
-        });
+        const input = await promptOAuthUsername();
+        if (generation !== loginPanelGeneration) return true;
+        if (input == null) throw new Error(lt('login.username_setup_cancelled'));
+        const name = String(input).trim();
+        const retry = await postLoginVerification(provider, { pending_token: pendingToken, name });
+        if (generation !== loginPanelGeneration) return true;
+        if (inviteErrorMessage(retry.response, retry.data)) {
+          await showCallbackSignupInvite(provider, retry.response, retry.data, existingAccountOnly, name);
+          return true;
+        }
         result = retry.data;
         ok = retry.response.ok;
         pendingToken = retry.data?.code === 'username_required' ? retry.data.pending_token : null;
@@ -2383,18 +2806,23 @@ function setupLoginModalNow() {
       if (result.approval_required || result.recovery_waiting) result = await completeApprovedLogin(result);
       if (!result.success) throw new Error(lt('login.session_failed'));
 
-      clearOAuthCallbackQuery();
-      window.location.hash = '#';
+      window.location.hash = takeGuestReturn();
       finishLogin();
       return true;
     } catch (error) {
       showLoading(false);
-      clearOAuthCallbackQuery();
       if (isLink) clearLinkIntent();
-      await openLoginModal();
+      await openLoginModal({ existingAccountOnly });
       showError(error.message || lt('login.process_failed'));
       return true;
     }
+  }
+
+  function clearNyaitterCallbackUrl() {
+    const url = new URL(window.location.href);
+    ['token', 'code', 'provider', 'server_url'].forEach((key) => url.searchParams.delete(key));
+    if (url.hash.includes('login-callback') || url.hash.includes('token=') || url.hash.includes('code=')) url.hash = '';
+    window.history.replaceState({}, document.title, `${url.pathname}${url.search}${url.hash}`);
   }
 
   // Handle login callback parameters.
@@ -2427,6 +2855,7 @@ function setupLoginModalNow() {
     }
 
     if (!token) {
+      takeExistingLoginRedirect();
       // コード無しでログインコールバックへ戻った場合は連携が中断されたとみなし、意図を破棄する。
       if (hash.includes('login-callback') && readLinkIntent()) clearLinkIntent();
       if (hash.includes('login-callback') || fullUrl.searchParams.has('error')) clearOAuthCallbackQuery();
@@ -2434,6 +2863,8 @@ function setupLoginModalNow() {
     }
 
     const linkIntent = readLinkIntent();
+    const existingAccountOnly = takeExistingLoginRedirect(provider, linkIntent ? '' : serverUrl);
+    clearNyaitterCallbackUrl();
     if (linkIntent) {
       showLoading(true);
       try {
@@ -2459,7 +2890,7 @@ function setupLoginModalNow() {
         clearOAuthCallbackQuery();
         window.location.hash = '#';
         clearLinkIntent();
-        await openLoginModal();
+        await openLoginModal({ existingAccountOnly });
         showError(error.message || lt('login.link_process_failed'));
         return true;
       }
@@ -2467,12 +2898,16 @@ function setupLoginModalNow() {
 
     showLoading(true);
     try {
-      const verifyRes = await globalThis.NyaitterClientInstance.auth.verifyProviderResponse(provider, {
-          code: token,
-          serverUrl: serverUrl || undefined,
-      });
-      let data = await verifyRes.json().catch(() => ({}));
-      if (!verifyRes.ok || data.error) {
+      const generation = loginPanelGeneration;
+      const payload = { code: token, serverUrl: serverUrl || undefined };
+      const response = await globalThis.NyaitterClientInstance.auth.verifyProviderResponse(provider, payload);
+      let data = await response.json().catch(() => ({}));
+      if (generation !== loginPanelGeneration) return true;
+      if (inviteErrorMessage(response, data)) {
+        await showCallbackSignupInvite(provider, response, data, existingAccountOnly);
+        return true;
+      }
+      if (!response.ok || data.error) {
         throw new Error(data.error || lt('login.auth_failed'));
       }
       if (data.approval_required || data.recovery_waiting) data = await completeApprovedLogin(data);
@@ -2480,34 +2915,32 @@ function setupLoginModalNow() {
 
       // Clear callback url params
       clearOAuthCallbackQuery();
-      window.location.hash = '#';
+      window.location.hash = takeGuestReturn();
       finishLogin();
       return true;
     } catch (error) {
       showLoading(false);
       clearOAuthCallbackQuery();
       window.location.hash = '#';
-      await openLoginModal();
+      await openLoginModal({ existingAccountOnly });
       showError(error.message || lt('login.process_failed'));
       return true;
     }
   }
 
-  void (async () => {
+  callbackStartup = Promise.all([(async () => {
     const handled = await processLoginCallback();
     if (!handled && new URL(window.location.href).searchParams.get('login') === '1') {
-      openLoginModal();
+      await openLoginModal();
     }
-  })();
-
-  void (async () => {
+  })(), (async () => {
     const url = new URL(window.location.href);
     const deviceCode = url.searchParams.get('device_login');
     if (!deviceCode) return;
     url.searchParams.delete('device_login');
     window.history.replaceState({}, document.title, `${url.pathname}${url.search}${url.hash}`);
     await processDeviceLoginCode(deviceCode.trim());
-  })();
+  })()]);
 }
 
 globalThis.initNyaitterLoginModal = setupLoginModal;

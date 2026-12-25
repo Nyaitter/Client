@@ -8,6 +8,8 @@ const openCall = async (...args) => (await import('./modules/calls.js')).openCal
  */
 
 import { t } from './modules/i18n.js';
+import { handleGroupAvatarError } from './utils/groupAvatar.js';
+import { handleUserAvatarError } from './utils/userAvatar.js';
 
 import { DOM, openImageModal, closeImageModal } from './dom.js';
 import { ICONS, decorateMenuButtons } from './icons.js';
@@ -58,9 +60,14 @@ const deleteNotificationItem = async (...args) =>
 const getNotificationTargetHash = async (...args) =>
     (await import('./modules/notifications.js')).getNotificationTargetHash(...args);
 import { ROUTES } from './routeTable.js';
-import { beginScrollRouteTransition, saveScrollPosition, scrollActiveScreenToTop } from './modules/scroll.js';
+import {
+    beginScrollRouteTransition,
+    isSameSearchHashHistoryTraversal,
+    saveScrollPosition,
+    scrollActiveScreenToTop,
+} from './modules/scroll.js';
 import { setZoomOrigin } from './screenManager.js';
-import { goToLoginPage } from './modules/auth.js';
+import { goToLoginPage, enterGuestStageRouteIfAllowed, leaveGuestStageRoute } from './modules/auth.js';
 import {
     getSafeHttpUrl,
     copyTextToClipboard,
@@ -68,10 +75,6 @@ import {
     downloadUserFile,
 } from './utils/helpers.js';
 
-
-// ルート直下絶対パス (/emoji/neko.svg) ではなく、このモジュール (js/) からの
-// 相対で解決する。プロキシ配下のパス接頭辞を保つ。
-const NEKO_EMOJI_URL = new URL('../emoji/neko.svg', import.meta.url).href;
 
 /**
  * Attach all global delegated event listeners.
@@ -94,8 +97,6 @@ function adjustPostMenuPosition(menu, menuButton) {
 
     const edgeMargin = 8;
     const gap = 4;
-    const scaleValue = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--app-scale'));
-    const scale = Number.isFinite(scaleValue) && scaleValue > 0 ? scaleValue : 1;
     const buttonRect = menuButton.getBoundingClientRect();
     const menuRect = menu.getBoundingClientRect();
     const menuWidth = menuRect.width;
@@ -110,8 +111,8 @@ function adjustPostMenuPosition(menu, menuButton) {
     }
     top = Math.max(edgeMargin, Math.min(top, window.innerHeight - menuHeight - edgeMargin));
 
-    menu.style.left = `${left / scale}px`;
-    menu.style.top = `${top / scale}px`;
+    menu.style.left = `${left}px`;
+    menu.style.top = `${top}px`;
     menu.style.right = 'auto';
     menu.style.bottom = 'auto';
 }
@@ -141,7 +142,7 @@ export function setupGlobalEventListeners() {
     const updatePageHeaderHeight = () => {
         const header = DOM.pageHeader || document.getElementById('page-header');
         if (header) {
-            const h = header.offsetHeight || header.getBoundingClientRect().height || 62;
+            const h = header.offsetHeight || header.getBoundingClientRect().height || 49.6;
             document.documentElement.style.setProperty('--page-header-height', `${h}px`);
         }
     };
@@ -188,29 +189,8 @@ export function setupGlobalEventListeners() {
         lastPressDistance = 0;
     }, { passive: true });
 
-    // ---- Global fallback for broken/failed user avatar images ----
-    document.addEventListener(
-        'error',
-        (event) => {
-            const target = event.target;
-            if (target instanceof HTMLImageElement) {
-                const isUserAvatar =
-                    target.classList.contains('user-icon') ||
-                    target.classList.contains('user-icon-large') ||
-                    target.classList.contains('dm-list-item-avatar') ||
-                    target.classList.contains('dm-message-icon') ||
-                    target.classList.contains('dm-search-user-icon') ||
-                    target.classList.contains('switcher-user-icon') ||
-                    target.classList.contains('nyauth-account-avatar') ||
-                    target.classList.contains('post-account-menu-icon') ||
-                    target.id === 'setting-icon-preview';
-                if (isUserAvatar && !target.src.endsWith('/emoji/neko.svg')) {
-                    target.src = NEKO_EMOJI_URL;
-                }
-            }
-        },
-        true,
-    );
+    document.addEventListener('error', handleUserAvatarError, true);
+    document.addEventListener('error', handleGroupAvatarError, true);
 
     // ---- ヘッダーのボタン以外の領域のタップで、現在の画面を一番上までスクロール ----
     DOM.pageHeader?.addEventListener('click', (event) => {
@@ -239,9 +219,11 @@ export function setupGlobalEventListeners() {
         .then(({ setupTabSwipeNavigation }) => setupTabSwipeNavigation())
         .catch(() => {});
 
-    // ---- 「再試行」ボタン ----
-    DOM.retryConnectionBtn?.addEventListener('click', async () => {
-        DOM.connectionErrorOverlay?.classList.add('hidden');
+    // ---- 「再試行」ボタン（接続エラー画面は必要になった時だけ作る） ----
+    document.addEventListener('click', async (event) => {
+        if (!(event.target instanceof Element) || !event.target.closest('#retry-connection-btn')) return;
+        const { hideConnectionErrorOverlay } = await import('./appShell.js');
+        hideConnectionErrorOverlay();
         globalThis.__nyaitterStatusPromise = null;
         const { loadServerClientLimits } = await import('./app.js');
         if (!(await loadServerClientLimits())) return;
@@ -253,7 +235,14 @@ export function setupGlobalEventListeners() {
     // サーバー設定取得前に描画するとCDNのbase URLが未確定のまま画像URLを組んでしまう。
     window.addEventListener('hashchange', () => {
         if (!globalThis.NyaitterServerStatus) return;
+        enterGuestStageRouteIfAllowed();
+        if (leaveGuestStageRoute()) return;
         router();
+    });
+
+    // 同じ検索語の別履歴にまとめて移動した場合だけ、hashchange の代わりに描画する。
+    window.addEventListener('popstate', () => {
+        if (globalThis.NyaitterServerStatus && isSameSearchHashHistoryTraversal()) router();
     });
 
     // ---- Image modal close & spoiler keyboard toggle ----
@@ -363,6 +352,14 @@ function internalLinkDestination(url) {
     return null;
 }
 
+// 詳細・プロフィールなど、ズームで開く行き先のリンクから、押した枠を控える。
+function rememberZoomOriginFor(link) {
+    const href = link.getAttribute('href') || '';
+    if (!/^#(post\/|profile\/|groups\/|admin\/reports\/)/.test(href)) return;
+    const rect = link.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) setZoomOrigin(rect);
+}
+
 function handleGlobalClick(e) {
     const target = e.target;
 
@@ -389,6 +386,9 @@ function handleGlobalClick(e) {
 
     // ── Hash link navigation ──────────────────────────────────────────────
     const hashLink = target.closest('a[href^="#"]');
+    // 詳細やプロフィールを開くリンクは、押した枠をズームの起点にする。
+    // 戻ったときに、その枠へ縮んで戻れるようにするため。
+    if (hashLink) rememberZoomOriginFor(hashLink);
     const isPlainHashNavigation =
         hashLink &&
         !hashLink.hasAttribute('data-action') &&
@@ -403,6 +403,10 @@ function handleGlobalClick(e) {
         const currentHash = window.location.hash || '#';
         if (destinationHash !== currentHash) {
             beginScrollRouteTransition();
+            if (hashLink.classList.contains('post-time')) {
+                const post = hashLink.closest('.post');
+                if (post) setZoomOrigin(post.getBoundingClientRect());
+            }
             window.location.hash = destinationHash;
         }
         return;
@@ -452,6 +456,13 @@ function handleGlobalClick(e) {
 
     if (action === 'history-back') {
         e.preventDefault();
+        // 直リンクでアプリ内の履歴がないときは、戻る先を履歴に積み直さない。
+        const fallback = actionTarget.dataset.backFallback;
+        if (fallback?.startsWith('#') &&
+            (window.history.length === 1 || window.navigation?.canGoBack === false)) {
+            window.location.replace(fallback);
+            return;
+        }
         window.history.back();
         return;
     }
@@ -492,7 +503,7 @@ function handleGlobalClick(e) {
                 imageIndex = 0;
             }
 
-            openImageModal(imageUrl, { images: allImages, index: imageIndex });
+            openImageModal(imageUrl, { images: allImages, index: imageIndex, origin: actionTarget });
         }
         return;
     }
@@ -531,12 +542,6 @@ function handleGlobalClick(e) {
             e.preventDefault();
             window.location.hash = `#admin/reports/${reportId}`;
         }
-        return;
-    }
-
-    if (action === 'open-dm') {
-        const dmId = String(actionTarget.dataset.dmId || '').trim();
-        if (dmId && dmId.length <= 128) window.location.hash = `#dm/${encodeURIComponent(dmId)}`;
         return;
     }
 

@@ -107,8 +107,7 @@
     transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 .dm-form-content:focus-within {
-    border-color: var(--primary-color);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary-color) 15%, transparent);
+    border-color: color-mix(in srgb, var(--text-color, currentColor) 25%, var(--border-color));
 }
 .dm-reply-mode {
     border-radius: 12px;

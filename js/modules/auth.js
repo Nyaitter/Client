@@ -6,11 +6,45 @@ import { applyInterfaceTheme } from './theme.js';
 import { router } from '../router.js';
 import { subscribeToChanges, unsubscribeFromChanges } from './realtimeClient.js';
 import { showLoading } from '../utils/helpers.js';
-import { ensureLoginShell } from '../appShell.js';
+import { ensureLoginShell, showConnectionErrorOverlay } from '../appShell.js';
 
 export const ACCOUNT_LIST_STORAGE_KEY = 'nyaitter_accounts';
 
 let sessionCheckGeneration = 0;
+let freezeScreen;
+// 閲覧制限中も Stage だけはゲストに許可するかどうか（サーバーの案内に従う）。
+let guestStageAllowedPolicy = false;
+
+export function isGuestStageRouteHash(hash = '') {
+    const value = String(hash || '');
+    return value === '#stages' || /^#stage\/[a-f0-9-]+$/i.test(value) || /^#call\/stage\/[^/?#]+$/i.test(value);
+}
+
+// 閲覧制限中のゲストが Stage の画面を開こうとしたときだけ通す。
+export function enterGuestStageRouteIfAllowed() {
+    const root = document.documentElement;
+    if (root.dataset.guestAccess !== 'blocked' || !guestStageAllowedPolicy) return false;
+    if (!isGuestStageRouteHash(window.location.hash || '')) return false;
+    root.dataset.guestAccess = 'ready';
+    root.dataset.stageGuestOnly = 'true';
+    DOM.loginBanner?.classList.toggle('hidden', false);
+    globalThis.closeNyaitterLoginModal?.();
+    applyInterfaceTheme();
+    syncAdvancedThemeSession();
+    showLoading(false);
+    return true;
+}
+
+// Stage 以外の画面へ移ったら、通常の閲覧制限の画面に戻す。
+export function leaveGuestStageRoute() {
+    const root = document.documentElement;
+    if (root.dataset.stageGuestOnly !== 'true') return false;
+    if (isGuestStageRouteHash(window.location.hash || '')) return false;
+    delete root.dataset.stageGuestOnly;
+    root.dataset.guestAccess = 'blocked';
+    void checkSession();
+    return true;
+}
 
 // 進行中のセッション確認の結果を捨てる。アカウント切り替えの開始時に使う。
 export function invalidateSessionCheck() {
@@ -147,8 +181,6 @@ export function addAccountToList(user) {
 // 凍結の異議申し立て・アカウント切り替え・ログイン承認・復旧のモーダルは
 // 使う時点で読み込む。凍結中・承認リンク・切り替え操作のときだけ必要になる。
 const loadAuthModals = () => import('./authModals.js');
-export const refreshFreezeAppealStatus = async (...args) => (await loadAuthModals()).refreshFreezeAppealStatus(...args);
-export const setupFreezeAppealUi = async (...args) => (await loadAuthModals()).setupFreezeAppealUi(...args);
 export const openAccountSwitcherModal = async (...args) => (await loadAuthModals()).openAccountSwitcherModal(...args);
 export const openLoginApprovalModal = async (...args) => (await loadAuthModals()).openLoginApprovalModal(...args);
 export const lookupDeviceLoginRequest = async (...args) => (await loadAuthModals()).lookupDeviceLoginRequest(...args);
@@ -161,6 +193,8 @@ export async function checkSession({
     refreshAccounts = true,
 } = {}) {
     const generation = ++sessionCheckGeneration;
+    const root = document.documentElement;
+    root.dataset.guestAccess = 'pending';
     showLoading(true);
     try {
         let sessionData = { session: null };
@@ -176,9 +210,17 @@ export async function checkSession({
 
         if (sessionError || !session || !session.user) {
             const previousUser = getCurrentUser();
+            if (previousUser?.freeze && sessionError && sessionError.status !== 401) {
+                // 通信エラーをログアウトとして扱わない。
+                root.dataset.guestAccess = 'frozen';
+                showLoading(false);
+                return null;
+            }
             if (previousUser?.id != null) {
                 await clearAccountLocalState(previousUser.id);
             }
+            if (generation !== sessionCheckGeneration) return getCurrentUser();
+            freezeScreen?.hideFreezeScreen();
             setCurrentUser(null);
             setRecommendedUsersCache(null);
             getDmUnreadCounts().clear();
@@ -190,10 +232,43 @@ export async function checkSession({
                 const { setPushCurrentUser } = await import('./dmCrypto.js');
                 await setPushCurrentUser(null);
             } catch (_) {}
-            DOM.loginBanner?.classList.remove('hidden');
+            unsubscribeFromChanges();
+            // No persisted allow decision: a server can turn guest access off at any time.
+            const response = await globalThis.NyaitterClientInstance.auth.getProvidersResponse();
+            if (!response.ok) throw new Error('Guest policy unavailable');
+            const policy = await response.json();
+            if (!Array.isArray(policy?.providers) ||
+                ('guestBrowsingAllowed' in policy && typeof policy.guestBrowsingAllowed !== 'boolean')) {
+                throw new Error('Invalid guest policy');
+            }
+            if (generation !== sessionCheckGeneration) return getCurrentUser();
+            const restricted = policy.guestBrowsingAllowed === false;
+            guestStageAllowedPolicy = policy.stageGuestAllowed === true;
+            root.dataset.stageGuestAllowed = guestStageAllowedPolicy ? 'true' : 'false';
+            if (restricted && guestStageAllowedPolicy && isGuestStageRouteHash(window.location.hash || '')) {
+                root.dataset.guestAccess = 'ready';
+                root.dataset.stageGuestOnly = 'true';
+                DOM.loginBanner?.classList.toggle('hidden', false);
+                applyInterfaceTheme();
+                syncAdvancedThemeSession();
+                if (typeof onSessionReady === 'function') {
+                    await onSessionReady(null);
+                }
+                if (route) await router();
+                return null;
+            }
+            delete root.dataset.stageGuestOnly;
+            root.dataset.guestAccess = restricted ? 'blocked' : 'ready';
+            DOM.loginBanner?.classList.toggle('hidden', restricted);
             applyInterfaceTheme();
             syncAdvancedThemeSession();
-            unsubscribeFromChanges();
+            if (restricted) {
+                showLoading(false);
+                if (!await openLoginModal({ guestLanding: true, providers: policy.providers })) {
+                    throw new Error('Guest login screen unavailable');
+                }
+                return null;
+            }
             if (typeof onSessionReady === 'function') {
                 await onSessionReady(null);
             }
@@ -228,25 +303,21 @@ export async function checkSession({
         }
 
         setCurrentUser(userData);
+        delete root.dataset.stageGuestOnly;
+        root.dataset.guestAccess = userData.freeze ? 'frozen' : 'ready';
         try {
             const { setPushCurrentUser } = await import('./dmCrypto.js');
             await setPushCurrentUser(userData.id);
         } catch (_) {}
         cacheUser(userData);
         if (userData.freeze) {
-            if (DOM.freezeReason) {
-                DOM.freezeReason.textContent = userData.freeze_reason || (typeof userData.freeze === 'string' ? userData.freeze : t('auth.freeze_reason_default'));
-            }
-            DOM.freezeOverlay?.classList.remove('hidden');
-            try {
-                await setupFreezeAppealUi();
-                await refreshFreezeAppealStatus();
-            } catch (_) {}
+            freezeScreen ??= await import('./freezeScreen.js');
+            if (generation !== sessionCheckGeneration) return getCurrentUser();
+            freezeScreen.showFreezeScreen(userData);
             showLoading(false);
             return null;
-        } else {
-            DOM.freezeOverlay?.classList.add('hidden');
         }
+        freezeScreen?.hideFreezeScreen();
 
         DOM.loginBanner?.classList.add('hidden');
         addAccountToList(userData);
@@ -261,16 +332,14 @@ export async function checkSession({
         if (route) await router();
         return userData;
     } catch (error) {
+        if (generation !== sessionCheckGeneration) return getCurrentUser();
         console.error('Session check failed:', error);
+        root.dataset.guestAccess = 'pending';
         setCurrentUser(null);
-        DOM.loginBanner?.classList.remove('hidden');
-        applyInterfaceTheme();
-        syncAdvancedThemeSession();
-        // セッション確認に失敗した場合は未ログイン扱いにする。
-        if (typeof onSessionReady === 'function') {
-            await onSessionReady(null);
-        }
-        if (route) await router();
+        DOM.loginBanner?.classList.add('hidden');
+        unsubscribeFromChanges();
+        showLoading(false);
+        showConnectionErrorOverlay();
         return null;
     }
 }

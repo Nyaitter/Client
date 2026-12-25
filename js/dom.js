@@ -1,5 +1,5 @@
 import { t } from './modules/i18n.js';
-import { mountAppShell } from './appShell.js';
+import { mountAppShell, ensureMainJsErrorOverlay } from './appShell.js';
 
 // DOM がまだ生成されていない場合は自動的にシェルをマウント
 mountAppShell();
@@ -24,10 +24,6 @@ export const DOM = {
     editDmMessageModalContent: document.getElementById(
         'edit-dm-message-modal-content',
     ),
-    connectionErrorOverlay: document.getElementById('connection-error-overlay'),
-    retryConnectionBtn: document.getElementById('retry-connection-btn'),
-    freezeOverlay: document.getElementById('freeze-overlay'),
-    freezeReason: document.getElementById('freeze-reason'),
     imagePreviewModal: document.getElementById('image-preview-modal'),
     imagePreviewModalContent: document.getElementById(
         'image-preview-modal-content',
@@ -75,11 +71,10 @@ export function closeImageModal(...args) {
 }
 
 export function showMainJsError(message) {
-    const overlay = document.getElementById('mainjs-error-overlay');
-    const text = document.getElementById('mainjs-error-text');
+    const overlay = ensureMainJsErrorOverlay();
+    const text = overlay?.querySelector('#mainjs-error-text');
     if (!overlay || !text) return;
     text.textContent = String(message || t('post.unknown_error')).slice(0, 2000);
-    overlay.classList.remove('hidden');
 }
 
 function isThirdPartyError(event) {
@@ -123,9 +118,6 @@ window.addEventListener('unhandledrejection', (event) => {
     console.error('[nyaitter] Unhandled promise rejection:', event.reason);
     showMainJsError(t('dom.unhandled_promise', { reason }));
 });
-document
-    .getElementById('mainjs-error-reload-btn')
-    ?.addEventListener('click', () => window.location.reload());
 
 
 // Escapeキーで閉じる

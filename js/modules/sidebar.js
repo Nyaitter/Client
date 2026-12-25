@@ -8,25 +8,13 @@ import { getEmoji } from './nyarkdown.js';
 import { t } from './i18n.js';
 import { openPostModal } from './posts.js';
 import { openAccountSwitcherModal } from './auth.js';
+import { userAvatarAttributes } from '../utils/userAvatar.js';
 import {
     escapeHTML,
-    getUserIconUrl,
     getUserDisplayId,
     matchesMedia,
     scheduleNextFrame,
 } from '../utils/helpers.js';
-
-// html には zoom: var(--app-scale) が掛かっている。
-// getBoundingClientRect() は zoom 後の視覚座標を返す一方、position: fixed の
-// top/left は layout 座標として扱われ、描画時に再度 zoom される。
-// 視覚座標をそのまま入れないよう、座標を scale で割り戻す。
-export function getAppScale() {
-    if (typeof document === 'undefined') return 1;
-    const scale = Number.parseFloat(
-        getComputedStyle(document.documentElement).getPropertyValue('--app-scale'),
-    );
-    return Number.isFinite(scale) && scale > 0 ? scale : 1;
-}
 
 let lastNavStructureKey = null;
 let lastActiveNavHref = null;
@@ -68,28 +56,26 @@ function placeAccountButton() {
 
 // メニュー内の現在の項目を示すピルの位置を、メニュー基準のレイアウト座標で返す
 function navRectInMenu(menu, el) {
-    const scale = getAppScale();
     const menuRect = menu.getBoundingClientRect();
     const rect = el.getBoundingClientRect();
     return {
-        left: (rect.left - menuRect.left) / scale,
-        top: (rect.top - menuRect.top) / scale,
-        width: rect.width / scale,
-        height: rect.height / scale,
+        left: rect.left - menuRect.left,
+        top: rect.top - menuRect.top,
+        width: rect.width,
+        height: rect.height,
     };
 }
 
 // ピルの見た目の枠。変形中の位置で控え、飛んでいる最中の行き先変更で
 // 置き直して跳ぶのを防ぐ。
 function visualRectInMenu(menu, indicator) {
-    const scale = getAppScale();
     const menuRect = menu.getBoundingClientRect();
     const rect = indicator.getBoundingClientRect();
     return {
-        left: (rect.left - menuRect.left) / scale,
-        top: (rect.top - menuRect.top) / scale,
-        width: rect.width / scale,
-        height: rect.height / scale,
+        left: rect.left - menuRect.left,
+        top: rect.top - menuRect.top,
+        width: rect.width,
+        height: rect.height,
     };
 }
 
@@ -243,10 +229,15 @@ function animateLiquidIndicator(indicator, from, to) {
 
 const HOLD_DRAG_PX = 10;
 const HOLD_GROW = 1.35;
+// 掴むまで押し続ける時間。これより先に指が動いたら掴まず、スライドと
+// してそのまま流す。滑っただけでピルが付いてくるのを防ぐ。
+const HOLD_PRESS_MS = 320;
+// 掴んだことが分かるように、ピルを少し持ち上げる倍率。
+const HOLD_ARM_GROW = 1.1;
 
-// ピルを持って引っ張る。掴むとピルが大きくなって指の位置へ付き、
-// 離すと一番近い項目へスプリングで収まる。動かなければタップとして
-// そのまま通す。
+// ピルを持って引っ張る。長押しで掴むとピルが持ち上がって指の位置へ付き、
+// 離すと一番近い項目へスプリングで収まる。掴む前に動いた指と、
+// 動かなかったタップはそのまま通す。
 export function bindHoldableNav(menu) {
     if (!menu || menu.dataset.holdableBound) return;
     menu.dataset.holdableBound = 'true';
@@ -275,21 +266,47 @@ export function bindHoldableNav(menu) {
         // 新しい指の動きが始まるときは、前のドラッグの抑制は終わりである。
         // ドラッグ直後のクリックは、pointerdown より先に届くため消えない。
         clearSuppress();
+        menu.classList.remove('nav-pill-holding');
         if (!isModernStyle() || prefersReducedMotion() || event.button !== 0) return;
         const item = event.target.closest('a.nav-item');
         if (!item || item.classList.contains('nav-item-post')) return;
         const indicator = menu.querySelector(':scope > .nav-active-indicator');
         const active = menu.querySelector(':scope > a.nav-item.active');
         if (!indicator || !active) return;
+        const from = navRectInMenu(menu, active);
         drag = {
             pointerId: event.pointerId,
             startX: event.clientX,
             startY: event.clientY,
             fingerX: event.clientX,
             fingerY: event.clientY,
-            from: navRectInMenu(menu, active),
+            from,
             moved: false,
+            armed: false,
+            timer: null,
         };
+        // 長押しが成立したら掴む。指が動いたら下の pointermove で外す。
+        const current = drag;
+        drag.timer = window.setTimeout(() => {
+            if (drag !== current || current.moved) return;
+            current.armed = true;
+            // 掴んでいる間は、ドックのスワイプを始めない。
+            menu.classList.add('nav-pill-holding');
+            const indicator = menu.querySelector(':scope > .nav-active-indicator');
+            if (!indicator) return;
+            const menuRect = menu.getBoundingClientRect();
+            const horizontal = menuRect.width >= menuRect.height;
+            const grown = {
+                left: from.left + from.width / 2 - (from.width * HOLD_ARM_GROW) / 2,
+                top: from.top + from.height / 2 - (from.height * HOLD_ARM_GROW) / 2,
+                width: from.width * HOLD_ARM_GROW,
+                height: from.height * HOLD_ARM_GROW,
+            };
+            clearLiquidTimers(indicator);
+            indicator.style.transition =
+                'transform 0.16s ease-out, border-radius 0.16s ease-out';
+            setLiquidTransform(indicator, from, grown, 1, horizontal);
+        }, HOLD_PRESS_MS);
     });
 
     // リンクの素のドラッグが始まるとポインタの移動が届かなくなるため止める。
@@ -298,10 +315,36 @@ export function bindHoldableNav(menu) {
         event.preventDefault();
     });
 
+    // 掴んだ見た目（少し持ち上がったピル）を元へ戻す。
+    const resetArmedVisual = () => {
+        menu.classList.remove('nav-pill-holding');
+        const indicator = menu.querySelector(':scope > .nav-active-indicator');
+        if (!indicator) return;
+        indicator.style.transition = 'transform 0.16s ease-out, border-radius 0.16s ease-out';
+        clearLiquidTransform(indicator);
+        window.setTimeout(() => {
+            if (indicator.isConnected) indicator.style.transition = '';
+        }, 180);
+    };
+
+    const releaseHold = () => {
+        if (!drag) return;
+        if (drag.timer) clearTimeout(drag.timer);
+        drag = null;
+        resetArmedVisual();
+    };
+
     menu.addEventListener('pointermove', (event) => {
         if (!drag || event.pointerId !== drag.pointerId) return;
         drag.fingerX = event.clientX;
         drag.fingerY = event.clientY;
+        if (!drag.armed) {
+            // 掴む前に指が動いた。これはスライドなので、掴まない。
+            if (Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) >= HOLD_DRAG_PX) {
+                releaseHold();
+            }
+            return;
+        }
         if (!drag.moved && Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) < HOLD_DRAG_PX) return;
         const indicator = menu.querySelector(':scope > .nav-active-indicator');
         if (!indicator) {
@@ -318,9 +361,8 @@ export function bindHoldableNav(menu) {
             setNavIndicatorRect(indicator, drag.from);
         }
         const menuRect = menu.getBoundingClientRect();
-        const scale = getAppScale();
-        const fx = (event.clientX - menuRect.left) / scale;
-        const fy = (event.clientY - menuRect.top) / scale;
+        const fx = event.clientX - menuRect.left;
+        const fy = event.clientY - menuRect.top;
         const horizontal = menuRect.width >= menuRect.height;
         const from = drag.from;
         // 掴んだピルは、指を中心に大きくなる。大きくなったピルが
@@ -341,14 +383,18 @@ export function bindHoldableNav(menu) {
         const fingerX = drag.fingerX;
         const fingerY = drag.fingerY;
         drag = null;
-        if (!wasDrag) return;
+        menu.classList.remove('nav-pill-holding');
+        if (!wasDrag) {
+            // 長押ししたまま離した。掴んだ見た目だけ戻す。
+            resetArmedVisual();
+            return;
+        }
         const indicator = menu.querySelector(':scope > .nav-active-indicator');
         const menuRect = menu.getBoundingClientRect();
-        const scale = getAppScale();
         const horizontal = menuRect.width >= menuRect.height;
         const finger = horizontal
-            ? (fingerX - menuRect.left) / scale
-            : (fingerY - menuRect.top) / scale;
+            ? fingerX - menuRect.left
+            : fingerY - menuRect.top;
         let nearest = null;
         let nearestDistance = Infinity;
         for (const item of menu.querySelectorAll(':scope > a.nav-item:not(.nav-item-post)')) {
@@ -385,8 +431,13 @@ export function bindHoldableNav(menu) {
         if (!drag || event.pointerId !== drag.pointerId) return;
         const wasDrag = drag.moved;
         const from = drag.from;
+        if (drag.timer) clearTimeout(drag.timer);
         drag = null;
-        if (!wasDrag) return;
+        menu.classList.remove('nav-pill-holding');
+        if (!wasDrag) {
+            resetArmedVisual();
+            return;
+        }
         const indicator = menu.querySelector(':scope > .nav-active-indicator');
         if (!indicator) return;
         indicator.style.transition =
@@ -412,17 +463,9 @@ export function bindHoldableNav(menu) {
         true,
     );
 
-    // Active の項目を単押しすると、サイドメニューを開く。下部メニュー
-    // のスワイプで開く代わりの操作にする。
-    menu.addEventListener('click', (event) => {
-        const item = event.target.closest('a.nav-item');
-        if (!item || !item.classList.contains('active')) return;
-        if (!isMobileSidebarViewport()) return;
-        event.preventDefault();
-        void import('./sidebarMobile.js').then(
-            ({ openMobileSidebar }) => openMobileSidebar({ opener: item }),
-        );
-    });
+    // 下部メニューの項目を押し直しても、サイドメニューは開かない。
+    // サイドメニューは画面や下部メニューの右スワイプ、下部メニューの
+    // 下スワイプから開く。
 }
 
 // ガラスの内側にあると position:fixed の座標がずれるため、一時的に外へ移す。
@@ -471,15 +514,14 @@ export function positionPanelInViewport(panel, toggle) {
     if (!panel || !toggle || panel.classList.contains('hidden')) return;
     const edgeMargin = 8;
     const gap = 6;
-    const scale = getAppScale();
     const viewport = window.visualViewport;
     const viewScale = viewport?.scale || 1;
     const viewWidth = viewport?.width || window.innerWidth;
     const viewHeight = viewport?.height || window.innerHeight;
     const toggleRect = toggle.getBoundingClientRect();
     const panelWidth = Math.min(240, Math.max(0, viewWidth - edgeMargin * 2));
-    panel.style.width = `${panelWidth / scale}px`;
-    panel.style.maxHeight = `${Math.max(0, viewHeight - edgeMargin * 2) / scale}px`;
+    panel.style.width = `${panelWidth}px`;
+    panel.style.maxHeight = `${Math.max(0, viewHeight - edgeMargin * 2)}px`;
     const rect = panel.getBoundingClientRect();
     let top = toggleRect.bottom + gap;
     if (top + rect.height > viewHeight - edgeMargin) {
@@ -490,8 +532,8 @@ export function positionPanelInViewport(panel, toggle) {
         edgeMargin,
         Math.min(toggleRect.left, viewWidth - rect.width - edgeMargin),
     );
-    panel.style.top = `${top / scale}px`;
-    panel.style.left = `${left / scale}px`;
+    panel.style.top = `${top}px`;
+    panel.style.left = `${left}px`;
     for (let i = 0; i < 2; i++) {
         const placed = panel.getBoundingClientRect();
         const overflowRight = placed.right - viewWidth + edgeMargin;
@@ -506,7 +548,7 @@ export function positionPanelInViewport(panel, toggle) {
         }
         const currentTop = Number.parseFloat(panel.style.top) || 0;
         const currentLeft = Number.parseFloat(panel.style.left) || 0;
-        const shift = scale * viewScale;
+        const shift = viewScale;
         if (overflowRight > 0) {
             panel.style.left = `${currentLeft - overflowRight / shift}px`;
         } else if (overflowLeft > 0) {
@@ -660,8 +702,6 @@ function captureNavIndicatorState(menu) {
 
 window.addEventListener('resize', () => {
     syncNavIndicator(DOM.navMenuTop);
-    const drawerMenu = document.querySelector('.mobile-sidebar-menu');
-    if (drawerMenu) syncNavIndicator(drawerMenu);
 }, { passive: true });
 
 // 右サイドバーとあふれメニューはナビ表示のあとに読み込む。
@@ -792,7 +832,11 @@ export async function updateNavAndSidebars() {
     const matchedEntry = allEntries.find((entry) =>
         isNavItemActive(navItemHref(entry.item), hash),
     );
+    // ドックに項目のない画面（ステージ・Hub・ルール・ドキュメント・管理）は、
+    // 前の画面の項目を点けたままにしない。
+    const standaloneScreen = /^#(?:stages|stage\/|hub|rule|docs|admin)/.test(hash);
     if (matchedEntry) lastActiveNavHref = navItemHref(matchedEntry.item);
+    else if (standaloneScreen) lastActiveNavHref = null;
     const entryHrefs = new Set(
         allEntries.map((entry) => navItemHref(entry.item)),
     );
@@ -842,14 +886,14 @@ export async function updateNavAndSidebars() {
     const mobileMenuMarkup = renderMenuMarkup(drawerEntries);
     const user = getCurrentUser();
     const dmConversationBackButtonMarkup = user
-        ? `<button id="dm-conversation-back-button" class="nav-item dm-conversation-back-button nui-nav-item" data-action="history-back" aria-label="${t('common.back')}">
+        ? `<button id="dm-conversation-back-button" class="nav-item dm-conversation-back-button nui-nav-item" data-action="history-back" data-back-fallback="#dm" aria-label="${t('common.back')}">
             <span class="nav-item-icon-container">${ICONS.back}</span>
             <span class="nav-item-text">${t('common.back')}</span>
         </button>`
         : '';
     const accountButtonMarkup = user
         ? `<button id="account-button" class="nav-item account-button nui-nav-item">
-            <img ${rankAvatarAttributes(user)} src="${getUserIconUrl(user)}" class="user-icon" alt="${escapeHTML(user.name)}'s icon">
+            <img ${rankAvatarAttributes(user)} ${userAvatarAttributes(user)} class="user-icon" alt="${escapeHTML(user.name)}'s icon">
             <div class="account-info">
                 <span class="name">${getEmoji(escapeHTML(user.name))}</span>
                 <span class="id">${escapeHTML(getUserDisplayId(user))}</span>
@@ -1001,6 +1045,16 @@ export const ALL_SIDEBAR_ITEMS = Object.freeze([
         labelKey: 'nav.stars',
         hash: '#stars',
         icon: ICONS.stars,
+        auth: true,
+        admin: false,
+        mobileBarDefault: false,
+    }),
+    Object.freeze({
+        key: 'ranking',
+        name: t('nav.ranking'),
+        labelKey: 'nav.ranking',
+        hash: '#ranking',
+        icon: ICONS.poll,
         auth: true,
         admin: false,
         mobileBarDefault: false,

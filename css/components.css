@@ -10,8 +10,8 @@
 }
 
 .account-button img {
-    width: 40px;
-    height: 40px;
+    width: 32px;
+    height: 32px;
     border-radius: 50%;
 }
 
@@ -21,12 +21,12 @@
     width: 100%;
 }
 
-body:has(> #app-root > .app-container > #main-content > #content-area > #dm-screen:not(.hidden, .screen-leaving, .screen-leaving-v, .screen-leaving-zoom) > #dm-content > #dm-conversation-container) #account-button,
-body:has(> #app-root > .app-container > #main-content > #content-area > #dm-screen:not(.hidden, .screen-leaving, .screen-leaving-v, .screen-leaving-zoom) > #dm-content > #dm-conversation-container) .mobile-sidebar-account-button {
+body[data-active-screen='dm-screen'][data-mcs-shell='thread'] #account-button,
+body[data-active-screen='dm-screen'][data-mcs-shell='thread'] .mobile-sidebar-account-button {
     display: none;
 }
 
-body:has(> #app-root > .app-container > #main-content > #content-area > #dm-screen:not(.hidden, .screen-leaving, .screen-leaving-v, .screen-leaving-zoom) > #dm-content > #dm-conversation-container) #dm-conversation-back-button {
+body[data-active-screen='dm-screen'][data-mcs-shell='thread'] #dm-conversation-back-button {
     display: flex;
 }
 
@@ -63,8 +63,8 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
     bottom: 0;
     left: 50%;
     transform: translateX(-50%);
-    width: 60px;
-    height: 4px;
+    width: 48px;
+    height: 3.2px;
     background-color: var(--primary-color);
     border-radius: 9999px;
 }
@@ -82,7 +82,7 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
     border-radius: 9999px;
     font-weight: bold;
     cursor: pointer;
-    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
+    box-shadow: 0 1.6px 4px rgba(0, 0, 0, 0.2);
     transition: background-color 0.2s;
 }
 
@@ -116,7 +116,7 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
     height: 1.75rem;
     border-radius: 50%;
     object-fit: cover;
-    box-shadow: 0 0 0 2px var(--primary-color);
+    box-shadow: 0 0 0 1.6px var(--primary-color);
 }
 
 .new-posts-indicator-avatar + .new-posts-indicator-avatar {
@@ -149,7 +149,7 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
     padding: 0.5rem 1.25rem;
     border-radius: 9999px;
     font-weight: 700;
-    flex-shrink: 0 !important;
+    flex-shrink: 0;
     min-width: fit-content;
     white-space: nowrap;
 }
@@ -179,9 +179,9 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
 .post-form-actions #update-post-button::after {
     content: "";
     position: absolute;
-    inset: -4px;
+    inset: -3.2px;
     border-radius: 9999px;
-    padding: 2px;
+    padding: 1.6px;
     background: conic-gradient(from 0deg, var(--primary-color) calc(var(--post-limit-progress, 0) * 1turn), var(--border-color) 0turn);
     -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
     -webkit-mask-composite: xor;
@@ -229,8 +229,8 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
 /* 端末の表示倍率 0.8 を考慮し、指で押す要素は画面上24px以上を確保する。 */
 @media (max-width: 544px) {
     .post-actions button {
-        min-width: 30px;
-        min-height: 30px;
+        min-width: 24px;
+        min-height: 24px;
     }
 }
 
@@ -253,6 +253,11 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
     left: auto;
     right: calc(100% + 0.25rem);
     text-align: right;
+}
+
+/* ブックマークの数は表示しない。値が届かなくても見た目が変わらない。 */
+.post-actions .star-button + .post-action-count {
+    display: none;
 }
 
 .post-actions button svg {
@@ -295,29 +300,41 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
     -webkit-mask-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M17%202l4%204-4%204M3%2011v-1a4%204%200%200%201%204-4h14M7%2022l-4-4%204-4M21%2013v1a4%204%200%200%201-4%204H3%27%2F%3E%3C%2Fsvg%3E");
     mask-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M17%202l4%204-4%204M3%2011v-1a4%204%200%200%201%204-4h14M7%2022l-4-4%204-4M21%2013v1a4%204%200%200%201-4%204H3%27%2F%3E%3C%2Fsvg%3E");
 }
+.post-actions .like-button {
+    --post-icon-outline: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M20.84%204.61a5.5%205.5%200%200%200-7.78%200L12%205.67l-1.06-1.06a5.5%205.5%200%200%200-7.78%207.78l1.06%201.06L12%2021.23l7.78-7.78%201.06-1.06a5.5%205.5%200%200%200%200-7.78z%27%2F%3E%3C%2Fsvg%3E");
+}
 .post-actions .like-button::before {
-    -webkit-mask-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M20.84%204.61a5.5%205.5%200%200%200-7.78%200L12%205.67l-1.06-1.06a5.5%205.5%200%200%200-7.78%207.78l1.06%201.06L12%2021.23l7.78-7.78%201.06-1.06a5.5%205.5%200%200%200%200-7.78z%27%2F%3E%3C%2Fsvg%3E");
-    mask-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M20.84%204.61a5.5%205.5%200%200%200-7.78%200L12%205.67l-1.06-1.06a5.5%205.5%200%200%200-7.78%207.78l1.06%201.06L12%2021.23l7.78-7.78%201.06-1.06a5.5%205.5%200%200%200%200-7.78z%27%2F%3E%3C%2Fsvg%3E");
+    -webkit-mask-image: var(--post-icon-outline);
+    mask-image: var(--post-icon-outline);
 }
 .post-actions .impression-button::before {
     -webkit-mask-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M4%2012h2a1%201%200%200%201%201%201v7a1%201%200%200%201-1%201H4a1%201%200%200%201-1-1v-7a1%201%200%200%201%201-1ZM11%204h2a1%201%200%200%201%201%201v15a1%201%200%200%201-1%201h-2a1%201%200%200%201-1-1V5a1%201%200%200%201%201-1ZM18%208h2a1%201%200%200%201%201%201v11a1%201%200%200%201-1%201h-2a1%201%200%200%201-1-1V9a1%201%200%200%201%201-1Z%27%2F%3E%3C%2Fsvg%3E");
     mask-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M4%2012h2a1%201%200%200%201%201%201v7a1%201%200%200%201-1%201H4a1%201%200%200%201-1-1v-7a1%201%200%200%201%201-1ZM11%204h2a1%201%200%200%201%201%201v15a1%201%200%200%201-1%201h-2a1%201%200%200%201-1-1V5a1%201%200%200%201%201-1ZM18%208h2a1%201%200%200%201%201%201v11a1%201%200%200%201-1%201h-2a1%201%200%200%201-1-1V9a1%201%200%200%201%201-1Z%27%2F%3E%3C%2Fsvg%3E");
 }
+.post-actions .star-button {
+    --post-icon-outline: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M19%2021l-7-4-7%204V5a2%202%200%200%201%202-2h10a2%202%200%200%201%202%202z%27%2F%3E%3C%2Fsvg%3E");
+}
 .post-actions .star-button::before {
-    -webkit-mask-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpolygon%20points%3D%2712%202%2015.09%208.26%2022%209.27%2017%2014.14%2018.18%2021.02%2012%2017.77%205.82%2021.02%207%2014.14%202%209.27%208.91%208.26%2012%202%27%2F%3E%3C%2Fsvg%3E");
-    mask-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpolygon%20points%3D%2712%202%2015.09%208.26%2022%209.27%2017%2014.14%2018.18%2021.02%2012%2017.77%205.82%2021.02%207%2014.14%202%209.27%208.91%208.26%2012%202%27%2F%3E%3C%2Fsvg%3E");
+    -webkit-mask-image: var(--post-icon-outline);
+    mask-image: var(--post-icon-outline);
 }
 .post-menu-btn::before {
     -webkit-mask-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M4%2012a1%201%200%201%200%202%200a1%201%200%201%200-2%200M11%2012a1%201%200%201%200%202%200a1%201%200%201%200-2%200M18%2012a1%201%200%201%200%202%200a1%201%200%201%200-2%200%27%2F%3E%3C%2Fsvg%3E");
     mask-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M4%2012a1%201%200%201%200%202%200a1%201%200%201%200-2%200M11%2012a1%201%200%201%200%202%200a1%201%200%201%200-2%200M18%2012a1%201%200%201%200%202%200a1%201%200%201%200-2%200%27%2F%3E%3C%2Fsvg%3E");
 }
+.post-actions .like-button.liked {
+    --post-icon-fill: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27black%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M20.84%204.61a5.5%205.5%200%200%200-7.78%200L12%205.67l-1.06-1.06a5.5%205.5%200%200%200-7.78%207.78l1.06%201.06L12%2021.23l7.78-7.78%201.06-1.06a5.5%205.5%200%200%200%200-7.78z%27%2F%3E%3C%2Fsvg%3E");
+}
 .post-actions .like-button.liked::before {
-    -webkit-mask-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27black%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M20.84%204.61a5.5%205.5%200%200%200-7.78%200L12%205.67l-1.06-1.06a5.5%205.5%200%200%200-7.78%207.78l1.06%201.06L12%2021.23l7.78-7.78%201.06-1.06a5.5%205.5%200%200%200%200-7.78z%27%2F%3E%3C%2Fsvg%3E");
-    mask-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27black%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M20.84%204.61a5.5%205.5%200%200%200-7.78%200L12%205.67l-1.06-1.06a5.5%205.5%200%200%200-7.78%207.78l1.06%201.06L12%2021.23l7.78-7.78%201.06-1.06a5.5%205.5%200%200%200%200-7.78z%27%2F%3E%3C%2Fsvg%3E");
+    -webkit-mask-image: var(--post-icon-fill);
+    mask-image: var(--post-icon-fill);
+}
+.post-actions .star-button.starred {
+    --post-icon-fill: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27black%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M19%2021l-7-4-7%204V5a2%202%200%200%201%202-2h10a2%202%200%200%201%202%202z%27%2F%3E%3C%2Fsvg%3E");
 }
 .post-actions .star-button.starred::before {
-    -webkit-mask-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27black%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpolygon%20points%3D%2712%202%2015.09%208.26%2022%209.27%2017%2014.14%2018.18%2021.02%2012%2017.77%205.82%2021.02%207%2014.14%202%209.27%208.91%208.26%2012%202%27%2F%3E%3C%2Fsvg%3E");
-    mask-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27black%27%20stroke%3D%27black%27%20stroke-width%3D%272%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpolygon%20points%3D%2712%202%2015.09%208.26%2022%209.27%2017%2014.14%2018.18%2021.02%2012%2017.77%205.82%2021.02%207%2014.14%202%209.27%208.91%208.26%2012%202%27%2F%3E%3C%2Fsvg%3E");
+    -webkit-mask-image: var(--post-icon-fill);
+    mask-image: var(--post-icon-fill);
 }
 
 /* ホバー表示はマウス操作のときだけ出す。タッチではタップ後に残る。 */
@@ -342,14 +359,14 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
 
 .reply-button:disabled,
 .reply-button.disabled {
-    opacity: 0.38 !important;
-    cursor: not-allowed !important;
-    pointer-events: auto !important;
+    opacity: 0.38;
+    cursor: not-allowed;
+    pointer-events: auto;
 }
 
 .reply-button:disabled:hover,
 .reply-button.disabled:hover {
-    color: inherit !important;
+    color: inherit;
 }
 
 .like-button.liked {
@@ -371,11 +388,11 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
 
 .star-button.starred + .post-action-count {
     color: var(--star-color);
-    font-weight: bold; /* お気に入り済みの数字を太字に */
+    font-weight: bold; /* ブックマーク済みの数字を太字に */
 }
 
 .star-button.starred svg {
-    fill: currentColor; /* お気に入り済みのアイコンを塗りつぶす */
+    fill: currentColor; /* ブックマーク済みのアイコンを塗りつぶす */
 }
 
 .post-actions button svg {
@@ -395,7 +412,7 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
     top: 0;
     right: 0;
     z-index: 5;
-    border: none !important;
+    border: 0.8px solid transparent;
 }
 
 .post-menu button {
@@ -406,7 +423,7 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
     gap: 0.65rem;
     padding: 0.55rem 0.65rem;
     border: none;
-    border-radius: 8px;
+    border-radius: 6.4px;
     background: transparent;
     color: var(--text-color);
     font-size: 0.92rem;
@@ -446,15 +463,15 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
 }
 
 .post-menu button:focus-visible {
-    outline: 2px solid var(--primary-color);
-    outline-offset: -2px;
+    outline: 1.6px solid var(--primary-color);
+    outline-offset: -1.6px;
 }
 
 .edit-modal-attachments {
     margin-top: 1rem;
     padding: 1rem;
     background-color: var(--bg-color);
-    border-radius: 8px;
+    border-radius: 6.4px;
     font-size: 0.9rem;
     color: var(--secondary-text-color);
 }
@@ -505,13 +522,13 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
 .follow-button-following {
     background-color: var(--main-bg-color);
     color: var(--primary-color);
-    border: 1px solid var(--primary-color);
+    border: 0.8px solid var(--primary-color);
 }
 
 .follow-button-following:hover {
     background-color: #fce8ec;
     color: var(--like-color);
-    border-color: var(--like-color) !important;
+    border-color: var(--like-color);
 }
 
 #banner-signup-button {
@@ -520,7 +537,7 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
     border: none; /* 枠線を非表示に変更 */
     margin-left: 1rem;
     padding: 0.6rem 1.2rem;
-    border-radius: 9999px !important;
+    border-radius: 9999px;
     font-weight: 700;
     cursor: pointer;
     font-size: 0.9rem;
@@ -544,11 +561,21 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
     z-index: 1001;
 }
 
+/* NyaitterUI の部品 CSS（nap 合成で後から読み込まれる）は .nui-modal-backdrop
+   を display:grid; place-items:center にしている。モーダルの面は幅 100% 前提
+   なので、グリッドの自動列の中で最小幅まで潰れてしまう。詳細度で勝たせて
+   flex の中央寄せに戻す。Modern / NyaX のどちらの見た目でも同じ。 */
+html .modal-overlay.nui-modal-backdrop {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+
 .modal-content {
     background: var(--main-bg-color);
-    border-radius: 16px;
+    border-radius: 12.8px;
     width: 100%;
-    max-width: 600px;
+    max-width: 480px;
     position: relative;
 }
 
@@ -558,15 +585,20 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #dm-scre
 }
 
 html:has(> body > .modal-overlay:not(.hidden), > body > #app-root > .modal-overlay:not(.hidden), > body > #app-root > .app-container > #main-content > #content-area > #settings-screen > .settings-layout > .modal-overlay:not(.hidden)),
-body:has(> .modal-overlay:not(.hidden), > #app-root > .modal-overlay:not(.hidden), > #app-root > .app-container > #main-content > #content-area > #settings-screen > .settings-layout > .modal-overlay:not(.hidden)) {
+body:has(> .modal-overlay:not(.hidden), > #app-root > .modal-overlay:not(.hidden), > #app-root > .app-container > #main-content > #content-area > #settings-screen > .settings-layout > .modal-overlay:not(.hidden)):not(:has(> #app-root > #image-preview-modal:not(.hidden))) {
     overflow: hidden;
+}
+
+/* スクロールはルートで止め、画像の背後の sticky ヘッダーはそのままにする。 */
+body:has(> #app-root > #image-preview-modal:not(.hidden)) {
+    overflow: clip;
 }
 
 /* 編集モーダルは画面内に収め、本文エリアだけをスクロールさせる */
 #edit-post-modal .modal-content {
     display: flex;
     flex-direction: column;
-    max-height: calc(var(--app-dvh) - 2rem);
+    max-height: calc(100dvh - 2rem);
 }
 
 #edit-post-modal-content {
@@ -589,7 +621,7 @@ body:has(> .modal-overlay:not(.hidden), > #app-root > .modal-overlay:not(.hidden
 
 #edit-post-modal .markdown-textarea-editor {
     flex: 1 1 auto;
-    min-height: 60px;
+    min-height: 48px;
     overflow-y: auto;
     overscroll-behavior: contain;
 }
@@ -609,7 +641,7 @@ body:has(> .modal-overlay:not(.hidden), > #app-root > .modal-overlay:not(.hidden
 #post-modal .modal-content {
     display: flex;
     flex-direction: column;
-    max-height: calc(var(--app-dvh) - 2rem);
+    max-height: calc(100dvh - 2rem);
 }
 
 #post-modal .post-form-container-modal {
@@ -632,7 +664,7 @@ body:has(> .modal-overlay:not(.hidden), > #app-root > .modal-overlay:not(.hidden
 
 #post-modal .markdown-textarea-editor {
     flex: 1 1 auto;
-    min-height: 60px;
+    min-height: 48px;
     overflow-y: auto;
     overscroll-behavior: contain;
 }
@@ -677,16 +709,31 @@ body:has(> .modal-overlay:not(.hidden), > #app-root > .modal-overlay:not(.hidden
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 100vw;
-    height: 100vh;
-    height: 100dvh;
-    max-width: 100vw;
-    max-height: 100vh;
-    max-height: 100dvh;
+    width: 100%;
+    height: 100%;
     box-sizing: border-box;
     padding: max(0.25rem, env(safe-area-inset-top)) max(0.25rem, env(safe-area-inset-right)) max(0.25rem, env(safe-area-inset-bottom)) max(0.25rem, env(safe-area-inset-left));
     cursor: default;
     pointer-events: none;
+}
+
+.image-preview-origin-hidden {
+    opacity: 0;
+}
+
+.image-preview-frame {
+    width: 100%;
+    height: 100%;
+}
+
+.image-preview-frame.is-moving {
+    position: absolute;
+    overflow: hidden;
+}
+
+.image-preview-frame.is-waiting,
+.image-preview-frame.is-waiting > img {
+    visibility: hidden;
 }
 
 #image-preview-modal-content {
@@ -696,12 +743,17 @@ body:has(> .modal-overlay:not(.hidden), > #app-root > .modal-overlay:not(.hidden
     max-width: 100%;
     max-height: 100%;
     object-fit: contain;
-    border-radius: 4px;
     cursor: default;
     pointer-events: auto;
     -webkit-user-select: none;
     user-select: none;
-    box-shadow: 0 4px 28px rgba(0, 0, 0, 0.5);
+}
+
+.image-preview-frame.is-moving > #image-preview-modal-content {
+    position: absolute;
+    max-width: none;
+    max-height: none;
+    object-fit: fill;
 }
 
 #image-preview-modal .modal-close-btn {
@@ -709,7 +761,7 @@ body:has(> .modal-overlay:not(.hidden), > #app-root > .modal-overlay:not(.hidden
     right: max(1rem, env(safe-area-inset-right));
     z-index: 12;
     background: rgba(0, 0, 0, 0.6);
-    border: 1px solid rgba(255, 255, 255, 0.2);
+    border: 0.8px solid rgba(255, 255, 255, 0.2);
     border-radius: 50%;
     color: #fff;
     width: 2.5rem;
@@ -732,10 +784,10 @@ body:has(> .modal-overlay:not(.hidden), > #app-root > .modal-overlay:not(.hidden
     top: 50%;
     transform: translateY(-50%);
     z-index: 11;
-    width: 44px;
-    height: 44px;
+    width: 35.2px;
+    height: 35.2px;
     border-radius: 50%;
-    border: 1px solid rgba(255, 255, 255, 0.2);
+    border: 0.8px solid rgba(255, 255, 255, 0.2);
     background: rgba(0, 0, 0, 0.55);
     color: #fff;
     display: flex;
@@ -753,8 +805,8 @@ body:has(> .modal-overlay:not(.hidden), > #app-root > .modal-overlay:not(.hidden
 }
 
 .image-modal-nav-btn svg {
-    width: 22px;
-    height: 22px;
+    width: 17.6px;
+    height: 17.6px;
     stroke: currentColor;
     stroke-width: 2.5;
     fill: none;
@@ -775,7 +827,7 @@ body:has(> .modal-overlay:not(.hidden), > #app-root > .modal-overlay:not(.hidden
     left: 50%;
     transform: translateX(-50%);
     background: rgba(0, 0, 0, 0.65);
-    border: 1px solid rgba(255, 255, 255, 0.15);
+    border: 0.8px solid rgba(255, 255, 255, 0.15);
     color: #fff;
     padding: 0.35rem 0.9rem;
     border-radius: 9999px;
@@ -829,8 +881,8 @@ body:has(> .modal-overlay:not(.hidden), > #app-root > .modal-overlay:not(.hidden
     bottom: 0;
     left: 50%;
     transform: translateX(-50%);
-    width: 60px;
-    height: 4px;
+    width: 48px;
+    height: 3.2px;
     background-color: var(--primary-color);
     border-radius: 9999px;
 }
@@ -843,7 +895,7 @@ body:has(> .modal-overlay:not(.hidden), > #app-root > .modal-overlay:not(.hidden
 #reset-icon-btn {
     padding: 0.5rem 1rem;
     border-radius: 9999px;
-    border: 1px solid var(--border-color);
+    border: 0.8px solid var(--border-color);
     background: none;
     color: var(--secondary-text-color);
     font-weight: 700;
@@ -861,7 +913,7 @@ body:has(> .modal-overlay:not(.hidden), > #app-root > .modal-overlay:not(.hidden
 #reset-header-btn {
     padding: 0.5rem 1rem;
     border-radius: 9999px;
-    border: 1px solid var(--border-color);
+    border: 0.8px solid var(--border-color);
     background: none;
     color: var(--secondary-text-color);
     font-weight: 700;
@@ -882,19 +934,19 @@ body:has(> .modal-overlay:not(.hidden), > #app-root > .modal-overlay:not(.hidden
     left: 0;
     width: 100%;
     height: 100%;
-    background: var(--loading-color);
+    background: var(--main-bg-color, #fff);
     display: flex;
     justify-content: center;
     align-items: center;
-    z-index: 1000;
+    z-index: 99999;
 }
 
 .spinner {
     display: block;
     margin: 2rem auto;
-    border: 4px solid var(--spin);
-    width: 44px;
-    height: 44px;
+    border: 3.2px solid var(--spin);
+    width: 35.2px;
+    height: 35.2px;
     border-radius: 50%;
     border-left-color: var(--primary-color);
     animation: spin 1s ease infinite;
@@ -925,8 +977,8 @@ button .spinner,
     justify-content: center;
     background-color: rgba(255, 255, 255, 0.1);
     color: white;
-    border: 1px solid rgba(255, 255, 255, 0.2);
-    border-radius: 4px;
+    border: 0.8px solid rgba(255, 255, 255, 0.2);
+    border-radius: 3.2px;
     cursor: pointer;
     transition: all 0.2s;
     font-size: 0.8em; /* テキスト表示用に調整 */
@@ -965,8 +1017,8 @@ button .spinner,
     color: var(--like-color);
     font-size: 1.2rem;
     border-radius: 50%;
-    width: 28px;
-    height: 28px;
+    width: 22.4px;
+    height: 22.4px;
     cursor: pointer;
     transition: background 0.2s;
 }
@@ -1001,7 +1053,7 @@ button .spinner,
     font-size: 1rem;
     color: var(--primary-color);
     border: none;
-    border-bottom: 1px solid var(--border-color);
+    border-bottom: 0.8px solid var(--border-color);
     background-color: var(--main-bg-color);
     cursor: pointer;
     transition: background-color 0.2s;
@@ -1022,7 +1074,7 @@ button .spinner,
     gap: 0.45rem;
     min-height: 2.5rem;
     padding: 0.45rem 0.8rem;
-    border: 1px solid var(--border-color);
+    border: 0.8px solid var(--border-color);
     border-radius: 9999px;
     background: var(--pg-bg-color);
     color: var(--secondary-text-color);
@@ -1098,7 +1150,7 @@ body.pull-to-refresh-enabled {
 @keyframes tab-swipe-in-right {
     from {
         opacity: 0.6;
-        transform: translateX(20px);
+        transform: translateX(16px);
     }
     to {
         opacity: 1;
@@ -1109,7 +1161,7 @@ body.pull-to-refresh-enabled {
 @keyframes tab-swipe-in-left {
     from {
         opacity: 0.6;
-        transform: translateX(-20px);
+        transform: translateX(-16px);
     }
     to {
         opacity: 1;
@@ -1122,7 +1174,7 @@ body.pull-to-refresh-enabled {
    ========================================================================== */
 
 .rule-container {
-    max-width: 720px;
+    max-width: 576px;
     margin: 0 auto;
     padding: 1.5rem 1.25rem 3rem;
     box-sizing: border-box;
@@ -1140,7 +1192,7 @@ body.pull-to-refresh-enabled {
     font-weight: 800;
     margin: 0.5rem 0 1rem;
     padding-bottom: 0.5rem;
-    border-bottom: 1px solid var(--border-color);
+    border-bottom: 0.8px solid var(--border-color);
     color: var(--text-color);
 }
 
@@ -1165,7 +1217,7 @@ body.pull-to-refresh-enabled {
 
 .rule-markdown-body hr {
     border: 0;
-    height: 1px;
+    height: 0.8px;
     background: var(--border-color);
     margin: 1.5rem 0;
 }
@@ -1184,8 +1236,8 @@ body.pull-to-refresh-enabled {
     margin: 1rem 0;
     padding: 0.75rem 1rem;
     background: color-mix(in srgb, var(--primary-color) 8%, var(--main-bg-color));
-    border-left: 4px solid var(--primary-color);
-    border-radius: 4px;
+    border-left: 3.2px solid var(--primary-color);
+    border-radius: 3.2px;
     color: var(--text-color);
 }
 
@@ -1196,7 +1248,7 @@ body.pull-to-refresh-enabled {
 .rule-markdown-body code {
     background: color-mix(in srgb, var(--secondary-text-color) 15%, transparent);
     padding: 0.15em 0.4em;
-    border-radius: 4px;
+    border-radius: 3.2px;
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     font-size: 0.9em;
 }
@@ -1204,7 +1256,7 @@ body.pull-to-refresh-enabled {
 .rule-markdown-body pre {
     background: color-mix(in srgb, var(--secondary-text-color) 12%, transparent);
     padding: 1rem;
-    border-radius: 8px;
+    border-radius: 6.4px;
     overflow-x: auto;
     margin: 1rem 0;
 }
@@ -1218,24 +1270,24 @@ body.pull-to-refresh-enabled {
 .rule-footer-meta {
     margin-top: 2.5rem;
     padding-top: 1rem;
-    border-top: 1px dashed var(--border-color);
+    border-top: 0.8px dashed var(--border-color);
     color: var(--secondary-text-color);
     text-align: right;
 }
 
 /* ── NyaitterAuth Screen Styles ──────────────────────────────────────── */
 .nyauth-container {
-    max-width: 540px;
+    max-width: 432px;
     margin: 2rem auto;
     padding: 0 1rem;
 }
 
 .nyauth-card {
     background: var(--card-bg-color, var(--main-bg-color));
-    border: 1px solid var(--border-color);
-    border-radius: 12px;
+    border: 0.8px solid var(--border-color);
+    border-radius: 9.6px;
     padding: 1.75rem;
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
+    box-shadow: 0 3.2px 12.8px rgba(0, 0, 0, 0.06);
 }
 
 .nyauth-app-header {
@@ -1243,20 +1295,20 @@ body.pull-to-refresh-enabled {
     align-items: center;
     gap: 1rem;
     padding-bottom: 1.25rem;
-    border-bottom: 1px solid var(--border-color);
+    border-bottom: 0.8px solid var(--border-color);
 }
 
 .nyauth-app-icon {
-    width: 56px;
-    height: 56px;
-    border-radius: 12px;
+    width: 44.8px;
+    height: 44.8px;
+    border-radius: 9.6px;
     object-fit: cover;
 }
 
 .nyauth-app-icon-placeholder {
-    width: 56px;
-    height: 56px;
-    border-radius: 12px;
+    width: 44.8px;
+    height: 44.8px;
+    border-radius: 9.6px;
     background: color-mix(in srgb, var(--primary-color) 15%, transparent);
     display: flex;
     align-items: center;
@@ -1280,8 +1332,8 @@ body.pull-to-refresh-enabled {
     margin-top: 1rem;
     padding: 0.6rem 0.9rem;
     background: color-mix(in srgb, #10b981 12%, transparent);
-    border: 1px solid color-mix(in srgb, #10b981 30%, transparent);
-    border-radius: 8px;
+    border: 0.8px solid color-mix(in srgb, #10b981 30%, transparent);
+    border-radius: 6.4px;
     color: #10b981;
     font-size: 0.9rem;
     font-weight: 600;
@@ -1307,8 +1359,8 @@ body.pull-to-refresh-enabled {
     align-items: flex-start;
     gap: 0.85rem;
     padding: 0.75rem 0.9rem;
-    border: 1px solid var(--border-color);
-    border-radius: 8px;
+    border: 0.8px solid var(--border-color);
+    border-radius: 6.4px;
     background: color-mix(in srgb, var(--secondary-text-color) 5%, transparent);
     cursor: pointer;
     transition: background 0.15s ease, border-color 0.15s ease;
@@ -1353,7 +1405,7 @@ body.pull-to-refresh-enabled {
     font-size: 0.72rem;
     font-weight: 600;
     padding: 0.1rem 0.4rem;
-    border-radius: 4px;
+    border-radius: 3.2px;
     background: color-mix(in srgb, #ef4444 15%, transparent);
     color: #ef4444;
 }
@@ -1362,7 +1414,7 @@ body.pull-to-refresh-enabled {
     font-size: 0.72rem;
     font-weight: 600;
     padding: 0.1rem 0.4rem;
-    border-radius: 4px;
+    border-radius: 3.2px;
     background: color-mix(in srgb, var(--primary-color) 15%, transparent);
     color: var(--primary-color);
 }
@@ -1371,8 +1423,8 @@ body.pull-to-refresh-enabled {
 .nyauth-account-section {
     margin: 1.25rem 0;
     padding: 0.85rem;
-    border: 1px solid var(--border-color);
-    border-radius: 10px;
+    border: 0.8px solid var(--border-color);
+    border-radius: 8px;
     background: color-mix(in srgb, var(--secondary-text-color) 4%, transparent);
 }
 
@@ -1387,7 +1439,7 @@ body.pull-to-refresh-enabled {
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
-    max-height: 220px;
+    max-height: 176px;
     overflow-y: auto;
 }
 
@@ -1396,8 +1448,8 @@ body.pull-to-refresh-enabled {
     align-items: center;
     gap: 0.75rem;
     padding: 0.55rem 0.75rem;
-    border: 1px solid var(--border-color);
-    border-radius: 8px;
+    border: 0.8px solid var(--border-color);
+    border-radius: 6.4px;
     background: var(--main-bg-color);
     cursor: pointer;
     transition: border-color 0.15s ease, background 0.15s ease;
@@ -1413,8 +1465,8 @@ body.pull-to-refresh-enabled {
 }
 
 .nyauth-account-avatar {
-    width: 36px;
-    height: 36px;
+    width: 28.8px;
+    height: 28.8px;
     border-radius: 50%;
     object-fit: cover;
     flex-shrink: 0;
@@ -1452,10 +1504,10 @@ body.pull-to-refresh-enabled {
 /* Poll Create Modal */
 .poll-modal-content {
     background: var(--main-bg-color);
-    border: 1px solid var(--border-color);
-    border-radius: 16px;
+    border: 0.8px solid var(--border-color);
+    border-radius: 12.8px;
     width: 100%;
-    max-width: 520px;
+    max-width: 416px;
     max-height: 90vh;
     overflow-y: auto;
     padding: 1.5rem;
@@ -1486,8 +1538,8 @@ body.pull-to-refresh-enabled {
 .poll-text-input {
     width: 100%;
     padding: 0.6rem 0.8rem;
-    border: 1px solid var(--border-color);
-    border-radius: 8px;
+    border: 0.8px solid var(--border-color);
+    border-radius: 6.4px;
     background: var(--widget-bg-color, rgba(128, 128, 128, 0.08));
     color: var(--text-color);
     font-size: 0.95rem;
@@ -1537,9 +1589,9 @@ body.pull-to-refresh-enabled {
 
 .poll-add-option-btn {
     background: none;
-    border: 1px dashed var(--border-color);
+    border: 0.8px dashed var(--border-color);
     color: var(--primary-color);
-    border-radius: 8px;
+    border-radius: 6.4px;
     padding: 0.5rem;
     width: 100%;
     font-size: 0.9rem;
@@ -1561,10 +1613,10 @@ body.pull-to-refresh-enabled {
 .poll-duration-tab-btn {
     flex: 1;
     padding: 0.45rem;
-    border: 1px solid var(--border-color);
+    border: 0.8px solid var(--border-color);
     background: var(--main-bg-color);
     color: var(--text-color);
-    border-radius: 8px;
+    border-radius: 6.4px;
     cursor: pointer;
     font-size: 0.85rem;
     font-weight: 500;
@@ -1593,12 +1645,12 @@ body.pull-to-refresh-enabled {
     gap: 0.75rem;
     margin-top: 1.25rem;
     padding-top: 1rem;
-    border-top: 1px solid var(--border-color);
+    border-top: 0.8px solid var(--border-color);
 }
 
 .poll-btn-cancel {
     background: none;
-    border: 1px solid var(--border-color);
+    border: 0.8px solid var(--border-color);
     padding: 0.5rem 1rem;
     border-radius: 9999px;
     color: var(--text-color);
@@ -1630,8 +1682,8 @@ body.pull-to-refresh-enabled {
 /* Poll Attachment Preview in Composer */
 .poll-attachment-preview {
     background: color-mix(in srgb, var(--text-color) 4%, var(--main-bg-color));
-    border: 1px solid var(--border-color);
-    border-radius: 12px;
+    border: 0.8px solid var(--border-color);
+    border-radius: 9.6px;
     padding: 0.85rem 1rem;
     margin-bottom: 0.5rem;
     position: relative;
@@ -1664,8 +1716,8 @@ span.poll-attachment-preview {
 
 .poll-attachment-preview-opt {
     background: var(--main-bg-color);
-    border: 1px solid var(--border-color);
-    border-radius: 6px;
+    border: 0.8px solid var(--border-color);
+    border-radius: 4.8px;
     padding: 0.35rem 0.6rem;
     font-size: 0.85rem;
     color: var(--text-color);
@@ -1683,14 +1735,14 @@ span.poll-attachment-preview {
     background: var(--border-color);
     color: var(--text-color);
     padding: 0.15rem 0.45rem;
-    border-radius: 4px;
+    border-radius: 3.2px;
 }
 
 /* Post Poll Display Container */
 .post-poll-container {
     background: color-mix(in srgb, var(--text-color) 3%, var(--main-bg-color));
-    border: 1px solid var(--border-color);
-    border-radius: 12px;
+    border: 0.8px solid var(--border-color);
+    border-radius: 9.6px;
     padding: 1rem;
     margin: 0.6rem 0;
     box-sizing: border-box;
@@ -1714,8 +1766,8 @@ span.poll-attachment-preview {
     align-items: center;
     gap: 0.75rem;
     background: var(--main-bg-color);
-    border: 1.5px solid var(--border-color);
-    border-radius: 10px;
+    border: 1.2px solid var(--border-color);
+    border-radius: 8px;
     padding: 0.65rem 0.9rem;
     cursor: pointer;
     transition: border-color 0.2s, background-color 0.2s, box-shadow 0.2s;
@@ -1741,7 +1793,7 @@ span.poll-attachment-preview {
     -webkit-appearance: none;
     width: 1.15rem;
     height: 1.15rem;
-    border: 2px solid var(--secondary-text-color);
+    border: 1.6px solid var(--secondary-text-color);
     border-radius: 50%;
     margin: 0;
     cursor: pointer;
@@ -1775,8 +1827,8 @@ span.poll-attachment-preview {
     -webkit-appearance: none;
     width: 1.15rem;
     height: 1.15rem;
-    border: 2px solid var(--secondary-text-color);
-    border-radius: 4px;
+    border: 1.6px solid var(--secondary-text-color);
+    border-radius: 3.2px;
     margin: 0;
     cursor: pointer;
     display: grid;
@@ -1790,11 +1842,11 @@ span.poll-attachment-preview {
     content: "";
     width: 0.5rem;
     height: 0.3rem;
-    border-left: 2px solid #ffffff;
-    border-bottom: 2px solid #ffffff;
+    border-left: 1.6px solid #ffffff;
+    border-bottom: 1.6px solid #ffffff;
     transform: rotate(-45deg) scale(0);
     transition: transform 0.15s ease-in-out;
-    margin-top: -2px;
+    margin-top: -1.6px;
 }
 
 .post-poll-option-label input[type="checkbox"]:checked {
@@ -1815,8 +1867,8 @@ span.poll-attachment-preview {
 .post-poll-other-input {
     width: 100%;
     padding: 0.45rem 0.65rem;
-    border: 1px solid var(--border-color);
-    border-radius: 6px;
+    border: 0.8px solid var(--border-color);
+    border-radius: 4.8px;
     background: var(--widget-bg-color, rgba(128, 128, 128, 0.08));
     color: var(--text-color);
     font-size: 0.88rem;
@@ -1850,7 +1902,7 @@ span.poll-attachment-preview {
 
 .post-poll-view-results-btn {
     background: none;
-    border: 1px solid var(--border-color);
+    border: 0.8px solid var(--border-color);
     color: var(--secondary-text-color);
     border-radius: 9999px;
     padding: 0.4rem 0.9rem;
@@ -1874,13 +1926,13 @@ span.poll-attachment-preview {
 
 .post-poll-result-row {
     position: relative;
-    border-radius: 8px;
+    border-radius: 6.4px;
     overflow: hidden;
     background: color-mix(in srgb, var(--text-color) 6%, var(--main-bg-color));
     min-height: 2.2rem;
     display: flex;
     align-items: center;
-    border: 1px solid var(--border-color);
+    border: 0.8px solid var(--border-color);
 }
 
 .post-poll-result-row.voted {
@@ -1945,7 +1997,7 @@ span.poll-attachment-preview {
 
 .post-poll-back-to-vote-btn {
     background: none;
-    border: 1px solid var(--primary-color);
+    border: 0.8px solid var(--primary-color);
     color: var(--primary-color);
     border-radius: 9999px;
     padding: 0.3rem 0.85rem;
@@ -1968,8 +2020,8 @@ span.poll-attachment-preview {
     margin-top: 0.5rem;
     padding: 0.5rem;
     background: var(--main-bg-color);
-    border: 1px dashed var(--border-color);
-    border-radius: 6px;
+    border: 0.8px dashed var(--border-color);
+    border-radius: 4.8px;
     font-size: 0.82rem;
 }
 
@@ -1988,7 +2040,7 @@ span.poll-attachment-preview {
 .post-poll-other-item {
     color: var(--text-color);
     padding: 0.15rem 0;
-    border-bottom: 1px solid var(--border-color);
+    border-bottom: 0.8px solid var(--border-color);
 }
 
 /* ==================== Universal Viewport Clamping for All Menus & Popovers ==================== */
@@ -2004,11 +2056,11 @@ span.poll-attachment-preview {
 .user-menu-popover,
 #emoji-picker,
 .emoji-picker-container {
-    max-width: calc(100vw - 16px) !important;
-    max-height: calc(100vh - 16px) !important;
-    overflow-y: auto !important;
-    overscroll-behavior: contain !important;
-    box-sizing: border-box !important;
+    max-width: calc(100vw - 12.8px);
+    max-height: calc(100vh - 12.8px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    box-sizing: border-box;
 }
 
 /* ==================== Post Detail Tabs ==================== */
@@ -2019,8 +2071,8 @@ span.poll-attachment-preview {
     gap: 0.5rem;
     margin-top: 1rem;
     padding: 0 0.5rem;
-    border-top: 1px solid var(--border-color);
-    border-bottom: 1px solid var(--border-color);
+    border-top: 0.8px solid var(--border-color);
+    border-bottom: 0.8px solid var(--border-color);
 }
 
 .post-detail-reply-collapsed {
@@ -2032,7 +2084,7 @@ span.poll-attachment-preview {
     padding: 0.75rem 1rem;
     background: none;
     border: none;
-    border-top: 1px solid var(--border-color);
+    border-top: 0.8px solid var(--border-color);
     color: var(--secondary-text-color);
     font-size: 1rem;
     text-align: left;
@@ -2107,7 +2159,7 @@ span.poll-attachment-preview {
     font-size: 0.95rem;
     font-weight: 700;
     color: var(--text-color);
-    border-top: 1px solid var(--border-color);
+    border-top: 0.8px solid var(--border-color);
 }
 
 /* ==================== Post Activity Screen ==================== */
@@ -2125,7 +2177,7 @@ span.poll-attachment-preview {
 
 .post-activity-impressions {
     padding: 1rem;
-    border-bottom: 1px solid var(--border-color);
+    border-bottom: 0.8px solid var(--border-color);
     display: flex;
     flex-direction: column;
     gap: 0.75rem;
@@ -2182,7 +2234,7 @@ span.poll-attachment-preview {
     align-items: flex-start;
     gap: 0.75rem;
     padding: 0.75rem 1.2rem;
-    border-bottom: 1px solid var(--border-color);
+    border-bottom: 0.8px solid var(--border-color);
     transition: background-color 0.15s ease;
 }
 
@@ -2236,12 +2288,12 @@ span.poll-attachment-preview {
    ========================================================================== */
 .nyaitter-toast-container {
     position: fixed;
-    top: 16px;
-    right: 16px;
-    width: min(360px, calc(100vw - 32px));
+    top: 12.8px;
+    right: 12.8px;
+    width: min(288px, calc(100vw - 25.6px));
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 8px;
     z-index: 2200;
     pointer-events: none;
 }
@@ -2251,10 +2303,10 @@ span.poll-attachment-preview {
     overflow: hidden;
     background: var(--nui-bg, var(--main-bg-color));
     color: var(--nui-text, var(--text-color));
-    border: 1.5px solid var(--nui-accent, var(--primary-color));
-    border-radius: var(--nui-radius-lg, 16px);
-    box-shadow: var(--nui-shadow-md, 0 8px 24px rgb(0 0 0 / 18%));
-    padding: 13px 8px 11px 14px;
+    border: 1.2px solid var(--nui-accent, var(--primary-color));
+    border-radius: var(--nui-radius-lg, 12.8px);
+    box-shadow: var(--nui-shadow-md, 0 6.4px 19.2px rgb(0 0 0 / 18%));
+    padding: 10.4px 6.4px 8.8px 11.2px;
     opacity: 0;
     transform: translateX(110%);
     transition: transform 0.26s ease, opacity 0.26s ease, translate 0.26s ease;
@@ -2280,7 +2332,7 @@ span.poll-attachment-preview {
     top: 0;
     left: 0;
     right: 0;
-    height: 3px;
+    height: 2.4px;
     background: color-mix(in srgb, var(--nui-accent, var(--primary-color)) 18%, transparent);
 }
 
@@ -2294,14 +2346,14 @@ span.poll-attachment-preview {
 .nyaitter-toast-row {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 4.8px;
 }
 
 .nyaitter-toast-close {
     flex: none;
-    width: 28px;
-    height: 28px;
-    padding: 5px;
+    width: 22.4px;
+    height: 22.4px;
+    padding: 4px;
     border: none;
     background: transparent;
     color: var(--nui-muted, var(--secondary-text-color));
@@ -2312,6 +2364,55 @@ span.poll-attachment-preview {
     display: block;
     width: 100%;
     height: 100%;
+}
+
+/* 着信トーストの 3 ボタン（左からメッセージ／応答／拒否）。 */
+.nyaitter-toast-actions {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    flex: none;
+}
+
+.nyaitter-toast-action {
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    padding: 7px;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--nui-text, var(--text-color));
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+
+.nyaitter-toast-action svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    fill: none;
+    stroke: currentColor;
+}
+
+.nyaitter-toast-action:hover {
+    background: color-mix(in srgb, var(--nui-text, var(--text-color)) 9%, transparent);
+}
+
+.nyaitter-toast-action:focus-visible {
+    outline: 2px solid var(--nui-accent, var(--primary-color));
+    outline-offset: 2px;
+}
+
+.nyaitter-toast-action.is-accent { color: var(--nui-accent, var(--primary-color)); }
+.nyaitter-toast-action.is-accent:hover {
+    background: color-mix(in srgb, var(--nui-accent, var(--primary-color)) 13%, transparent);
+}
+
+.nyaitter-toast-action.is-danger { color: var(--nui-danger, var(--mcs-danger)); }
+.nyaitter-toast-action.is-danger:hover {
+    background: color-mix(in srgb, var(--nui-danger, var(--mcs-danger)) 13%, transparent);
 }
 
 .nyaitter-toast-content {
@@ -2327,7 +2428,7 @@ span.poll-attachment-preview {
 }
 
 .nyaitter-toast-body {
-    margin-top: 2px;
+    margin-top: 1.6px;
     font-size: 0.85rem;
     line-height: 1.45;
     color: var(--nui-muted, var(--secondary-text-color));
@@ -2335,7 +2436,7 @@ span.poll-attachment-preview {
 }
 
 .nyaitter-toast-items {
-    margin: 4px 0 0;
+    margin: 3.2px 0 0;
     padding: 0;
     list-style: none;
     font-size: 0.85rem;
@@ -2346,9 +2447,9 @@ span.poll-attachment-preview {
 
 @media (max-width: 544px) {
     .nyaitter-toast-container.is-deck {
-        top: 10px;
-        left: 10px;
-        right: 10px;
+        top: 8px;
+        left: 8px;
+        right: 8px;
         width: auto;
         display: block;
     }
@@ -2363,17 +2464,17 @@ span.poll-attachment-preview {
     }
 
     .nyaitter-toast-container.is-deck .nyaitter-toast[data-stack="behind-1"] {
-        transform: translateY(10px) scale(0.96);
+        transform: translateY(8px) scale(0.96);
         pointer-events: none;
     }
 
     .nyaitter-toast-container.is-deck .nyaitter-toast[data-stack="behind-2"] {
-        transform: translateY(20px) scale(0.92);
+        transform: translateY(16px) scale(0.92);
         pointer-events: none;
     }
 
     .nyaitter-toast-container.is-deck .nyaitter-toast[data-stack="behind-deep"] {
-        transform: translateY(20px) scale(0.92);
+        transform: translateY(16px) scale(0.92);
         opacity: 0;
         pointer-events: none;
     }
@@ -2430,17 +2531,17 @@ span.poll-attachment-preview {
 
 /* ==================== Emoji Panel ==================== */
 #emoji-picker.emoji-panel {
-    overflow: hidden !important;
+    overflow: hidden;
 }
 
 .emoji-panel {
-    width: min(360px, calc(100vw - 16px));
-    height: min(430px, calc(100vh - 16px));
+    width: min(288px, calc(100vw - 12.8px));
+    height: min(344px, calc(100vh - 12.8px));
     display: flex;
     flex-direction: column;
     background-color: var(--main-bg-color);
     color: var(--text-color);
-    border: 1px solid var(--border-color);
+    border: 0.8px solid var(--border-color);
     overflow: hidden;
 }
 
@@ -2450,7 +2551,7 @@ span.poll-attachment-preview {
     align-items: center;
     gap: 0.25rem;
     padding: 0 0.5rem;
-    border-bottom: 1px solid var(--border-color);
+    border-bottom: 0.8px solid var(--border-color);
 }
 
 .emoji-panel-tabs.nui-tabs {
@@ -2491,8 +2592,8 @@ span.poll-attachment-preview {
 
 .emoji-panel-tab-icon {
     display: inline-flex;
-    width: 18px;
-    height: 18px;
+    width: 14.4px;
+    height: 14.4px;
 }
 
 .emoji-panel-tab-icon svg {
@@ -2502,8 +2603,8 @@ span.poll-attachment-preview {
 
 .emoji-panel-tab-thumb {
     flex-shrink: 0;
-    width: 20px;
-    height: 20px;
+    width: 16px;
+    height: 16px;
     object-fit: contain;
     filter: var(--emoji-filter);
 }
@@ -2520,19 +2621,19 @@ span.poll-attachment-preview {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 32px;
-    height: 32px;
+    width: 25.6px;
+    height: 25.6px;
     padding: 0;
-    border: 1px solid var(--border-color);
-    border-radius: 8px;
+    border: 0.8px solid var(--border-color);
+    border-radius: 6.4px;
     background: none;
     color: var(--text-color);
     cursor: pointer;
 }
 
 .emoji-panel-set-remove svg {
-    width: 16px;
-    height: 16px;
+    width: 12.8px;
+    height: 12.8px;
 }
 
 .emoji-panel-add {
@@ -2540,8 +2641,8 @@ span.poll-attachment-preview {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 34px;
-    height: 34px;
+    width: 27.2px;
+    height: 27.2px;
     border: none;
     border-radius: 50%;
     background-color: var(--primary-color);
@@ -2550,8 +2651,8 @@ span.poll-attachment-preview {
 }
 
 .emoji-panel-add svg {
-    width: 20px;
-    height: 20px;
+    width: 16px;
+    height: 16px;
 }
 
 .emoji-panel-body {
@@ -2570,7 +2671,7 @@ span.poll-attachment-preview {
 
 .emoji-panel-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(40px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(32px, 1fr));
     gap: 0.15rem;
 }
 
@@ -2579,9 +2680,9 @@ span.poll-attachment-preview {
     align-items: center;
     justify-content: center;
     aspect-ratio: 1;
-    padding: 5px;
+    padding: 4px;
     border: none;
-    border-radius: 8px;
+    border-radius: 6.4px;
     background: none;
     cursor: pointer;
 }
@@ -2608,7 +2709,7 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #hub-scr
 body:has(> #app-root > .app-container > #main-content > #content-area > #hub-screen:not(.hidden) > #hub-content > .hub-set-detail),
 body:has(> #app-root > .app-container > #main-content > #content-area > #hub-screen:not(.hidden) > #hub-content > .hub-catalog),
 body:has(> #app-root > .app-container > #main-content > #content-area > #hub-screen:not(.hidden) > #hub-content > .hub-form-view) {
-    height: var(--app-dvh);
+    height: 100dvh;
     overflow: hidden;
 }
 
@@ -2616,9 +2717,9 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #hub-scr
 body:has(> #app-root > .app-container > #main-content > #content-area > #hub-screen:not(.hidden) > #hub-content > .hub-set-detail) .app-container,
 body:has(> #app-root > .app-container > #main-content > #content-area > #hub-screen:not(.hidden) > #hub-content > .hub-catalog) .app-container,
 body:has(> #app-root > .app-container > #main-content > #content-area > #hub-screen:not(.hidden) > #hub-content > .hub-form-view) .app-container {
-    height: var(--app-dvh);
-    min-height: var(--app-dvh);
-    max-height: var(--app-dvh);
+    height: 100dvh;
+    min-height: 100dvh;
+    max-height: 100dvh;
     overflow: hidden;
 }
 
@@ -2735,7 +2836,7 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #hub-scr
 }
 
 .hub-container {
-    max-width: 680px;
+    max-width: 544px;
     margin: 0 auto;
     padding: 1rem 1rem 3rem;
 }
@@ -2746,15 +2847,15 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #hub-scr
     gap: 0.5rem;
     margin-top: 1rem;
     padding: 0.55rem 1rem;
-    border: 1px solid var(--border-color);
+    border: 0.8px solid var(--border-color);
     border-radius: 9999px;
     background-color: var(--main-bg-color);
     color: var(--secondary-text-color);
 }
 
 .hub-search svg {
-    width: 18px;
-    height: 18px;
+    width: 14.4px;
+    height: 14.4px;
     flex-shrink: 0;
 }
 
@@ -2846,8 +2947,8 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #hub-scr
 }
 
 .hub-card {
-    border: 1px solid var(--border-color);
-    border-radius: 12px;
+    border: 0.8px solid var(--border-color);
+    border-radius: 9.6px;
     background-color: var(--main-bg-color);
     padding: 1rem;
     cursor: pointer;
@@ -2865,7 +2966,7 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #hub-scr
     grid-template-columns: 1.6fr 1fr;
     grid-template-rows: 1fr 1fr;
     gap: 0.4rem;
-    height: 104px;
+    height: 83.2px;
     margin-bottom: 0.8rem;
 }
 
@@ -2873,10 +2974,10 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #hub-scr
     display: flex;
     align-items: center;
     justify-content: center;
-    border-radius: 8px;
+    border-radius: 6.4px;
     background-color: var(--bg-color);
     overflow: hidden;
-    padding: 6px;
+    padding: 4.8px;
 }
 
 .hub-card-mosaic-cell:first-child {
@@ -2932,8 +3033,8 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #hub-scr
 }
 
 .hub-card-meta-item svg {
-    width: 15px;
-    height: 15px;
+    width: 12px;
+    height: 12px;
     flex-shrink: 0;
 }
 
@@ -2958,8 +3059,8 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #hub-scr
 
 @media (max-width: 544px) {
     .hub-like-button {
-        min-width: 30px;
-        min-height: 30px;
+        min-width: 24px;
+        min-height: 24px;
     }
 }
 
@@ -3004,19 +3105,19 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #hub-scr
 
 .hub-theme-preview-bar {
     height: 22%;
-    min-height: 10px;
+    min-height: 8px;
 }
 
 .hub-theme-preview-body {
     flex: 1;
     display: flex;
     align-items: flex-start;
-    padding: 8px;
+    padding: 6.4px;
 }
 
 .hub-theme-preview-post {
-    border-radius: 6px;
-    padding: 6px 10px;
+    border-radius: 4.8px;
+    padding: 4.8px 8px;
     font-size: 0.7rem;
     font-weight: 700;
     color: #fff;
@@ -3028,10 +3129,10 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #hub-scr
 }
 
 .hub-theme-swatches span {
-    width: 22px;
-    height: 22px;
-    border-radius: 6px;
-    border: 1px solid var(--border-color);
+    width: 17.6px;
+    height: 17.6px;
+    border-radius: 4.8px;
+    border: 0.8px solid var(--border-color);
 }
 
 .hub-detail-header {
@@ -3045,8 +3146,8 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #hub-scr
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 36px;
-    height: 36px;
+    width: 28.8px;
+    height: 28.8px;
     border: none;
     border-radius: 50%;
     background: none;
@@ -3059,8 +3160,8 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #hub-scr
 }
 
 .hub-back-button svg {
-    width: 20px;
-    height: 20px;
+    width: 16px;
+    height: 16px;
 }
 
 .hub-detail-actions {
@@ -3099,13 +3200,13 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #hub-scr
 }
 
 .hub-detail-mosaic {
-    height: 160px;
+    height: 128px;
     margin-bottom: 1rem;
 }
 
 .hub-emoji-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(73.6px, 1fr));
     gap: 0.6rem;
     margin-top: 1rem;
 }
@@ -3116,8 +3217,8 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #hub-scr
     align-items: center;
     gap: 0.35rem;
     padding: 0.7rem 0.4rem;
-    border: 1px solid var(--border-color);
-    border-radius: 10px;
+    border: 0.8px solid var(--border-color);
+    border-radius: 8px;
     background: none;
     color: var(--text-color);
     cursor: pointer;
@@ -3128,15 +3229,15 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #hub-scr
 }
 
 .hub-emoji-cell img {
-    width: 40px;
-    height: 40px;
+    width: 32px;
+    height: 32px;
     object-fit: contain;
     filter: var(--emoji-filter);
 }
 
 .hub-emoji-cell svg.svg-emoji-inline {
-    width: 40px;
-    height: 40px;
+    width: 32px;
+    height: 32px;
 }
 
 .hub-emoji-cell code {
@@ -3175,8 +3276,8 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #hub-scr
 }
 
 .hub-theme-color-row .hub-theme-swatches span {
-    width: 28px;
-    height: 28px;
+    width: 22.4px;
+    height: 22.4px;
 }
 
 .hub-theme-color-row code {
@@ -3199,7 +3300,7 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #hub-scr
 
 .hub-form .hub-color-inputs {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
     gap: 0.7rem;
 }
 
@@ -3210,11 +3311,11 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #hub-scr
 }
 
 .hub-form input[type="color"] {
-    width: 42px;
-    height: 32px;
+    width: 33.6px;
+    height: 25.6px;
     padding: 0;
-    border: 1px solid var(--border-color);
-    border-radius: 6px;
+    border: 0.8px solid var(--border-color);
+    border-radius: 4.8px;
     background: none;
     cursor: pointer;
 }
@@ -3229,7 +3330,7 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #hub-scr
     display: flex;
     align-items: center;
     gap: 0.6rem;
-    padding: 0 calc(1rem + 1px);
+    padding: 0 calc(1rem + 0.8px);
     color: var(--secondary-text-color);
 }
 
@@ -3243,12 +3344,12 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #hub-scr
 }
 
 .hub-file-header-cell svg {
-    width: 18px;
-    height: 18px;
+    width: 14.4px;
+    height: 14.4px;
 }
 
 .hub-file-header-preview {
-    width: 34px;
+    width: 27.2px;
     flex-shrink: 0;
     justify-content: center;
 }
@@ -3259,7 +3360,7 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #hub-scr
 }
 
 .hub-file-header-button {
-    width: 32px;
+    width: 25.6px;
     flex-shrink: 0;
 }
 
@@ -3270,8 +3371,8 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #hub-scr
 }
 
 .hub-form-file-row img {
-    width: 34px;
-    height: 34px;
+    width: 27.2px;
+    height: 27.2px;
     flex-shrink: 0;
     object-fit: contain;
     filter: var(--emoji-filter);
@@ -3287,11 +3388,11 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #hub-scr
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 32px;
-    height: 32px;
+    width: 25.6px;
+    height: 25.6px;
     padding: 0;
-    border: 1px solid var(--border-color);
-    border-radius: 8px;
+    border: 0.8px solid var(--border-color);
+    border-radius: 6.4px;
     background: none;
     color: var(--text-color);
     font-size: 0.95rem;
@@ -3304,8 +3405,8 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #hub-scr
 }
 
 .hub-row-button svg {
-    width: 16px;
-    height: 16px;
+    width: 12.8px;
+    height: 12.8px;
 }
 
 .hub-form-error {
@@ -3318,4 +3419,215 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #hub-scr
     display: flex;
     justify-content: flex-end;
     gap: 0.6rem;
+}
+
+.nyauth-app-header > div:last-child,
+.nyauth-scope-info {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.nyauth-publisher {
+    margin: 0.3rem 0 0;
+    font-size: 0.9rem;
+    color: var(--secondary-text-color);
+}
+
+.nyauth-sensitive-warning {
+    margin: 1rem 0;
+    padding: 0.8rem 1rem;
+    border: 1px solid #d05249;
+    border-radius: 0.5rem;
+    background: color-mix(in srgb, #d05249 10%, var(--main-bg-color));
+}
+
+.nyauth-sensitive-warning > p {
+    margin: 0;
+    font-weight: 700;
+}
+
+.nyauth-sensitive-warning > p + p {
+    margin-top: 0.4rem;
+    font-weight: normal;
+}
+
+.nyauth-scope-choice.is-sensitive > .nyauth-scope-item {
+    border-color: #d05249;
+}
+
+.nyauth-scope-desc {
+    display: block;
+}
+
+.nyauth-scope-item input[type="checkbox"],
+.nyauth-scope-confirm input[type="checkbox"] {
+    flex: none;
+}
+
+.nyauth-scope-confirm {
+    display: flex;
+    align-items: start;
+    gap: 0.85rem;
+    min-height: 2.75rem;
+    margin: 0.4rem 0 0;
+    padding: 0.55rem 0.9rem;
+    border-inline-start: 2px solid #d05249;
+    font-size: 0.9rem;
+    overflow-wrap: anywhere;
+}
+
+.nyauth-scope-confirm[hidden] {
+    display: none;
+}
+
+.nyauth-scope-confirm > input {
+    margin-top: 0.2rem;
+    width: 1.1rem;
+    height: 1.1rem;
+}
+
+.nyauth-actions {
+    flex-wrap: wrap;
+}
+
+.nyauth-actions > [hidden] {
+    display: none;
+}
+
+.nyauth-link-details {
+    margin: 1rem 0;
+    overflow-wrap: anywhere;
+}
+
+.nyauth-link-details dt {
+    font-size: 0.85rem;
+    color: var(--secondary-text-color);
+}
+
+.nyauth-link-details dd {
+    margin: 0 0 0.75rem;
+    font-weight: 600;
+}
+
+.notification-badge-link,
+.user-badge-tip-trigger {
+    border: 0;
+    background: transparent;
+    margin: 0;
+    padding: 0;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+}
+
+.notification-badge-link {
+    text-align: start;
+    text-decoration: none;
+}
+
+.notification-badge-link:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+}
+
+.user-badge-tip-trigger {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    min-height: 24px;
+    border-radius: 0.25rem;
+}
+
+.profile-badge-tip {
+    position: fixed;
+    z-index: 9999;
+    box-sizing: border-box;
+    width: max-content;
+    max-inline-size: min(18rem, calc(100vw - 1rem));
+    overflow: auto;
+    padding: 0.55rem 0.7rem;
+    border-radius: 0.55rem;
+    border: 1px solid var(--border-color);
+    color: var(--text-color);
+    background: var(--main-bg-color);
+    box-shadow: 0 4px 16px rgb(0 0 0 / 18%);
+    font-size: 0.83rem;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+
+.profile-badge-tip > * {
+    display: block;
+    margin: 0;
+}
+
+.profile-badge-tip > :not(strong) {
+    margin-block-start: 0.25rem;
+    color: var(--secondary-text-color);
+}
+
+.post-submit-status {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+#route-sync-status {
+    position: absolute;
+    inset: auto 0 0;
+    height: 2.4px;
+    pointer-events: none;
+    overflow: hidden;
+    color: var(--nui-accent, var(--primary-color));
+}
+
+#route-sync-status > span {
+    position: absolute;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+#route-sync-status[data-loading]::after {
+    content: '';
+    display: block;
+    height: 100%;
+    background: currentColor;
+    opacity: 0.75;
+}
+
+button:has(> .follow-sync-spinner) {
+    position: relative;
+    cursor: progress;
+}
+
+button > .follow-sync-label {
+    opacity: 0;
+}
+
+button > .follow-sync-spinner {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    translate: -50% -50%;
+    box-sizing: border-box;
+    width: 1em;
+    height: 1em;
+    border: 0.125em solid color-mix(in srgb, currentColor 28%, transparent);
+    border-top-color: currentColor;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    #route-sync-status[data-loading]::after {
+        width: 32%;
+        animation: route-sync-travel 1.2s ease-in-out infinite;
+    }
+}
+
+@keyframes route-sync-travel {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(320%); }
 }

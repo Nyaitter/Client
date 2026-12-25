@@ -1,3 +1,4 @@
+import { postEditEchoes } from './postEditEcho.js';
 // The call stack (callsCore) is only needed while a call is active. Call
 // events are always consumed by the call handler (events for rooms without
 // an open call panel are dropped there), so dispatch can safely go through
@@ -35,6 +36,15 @@ function notifyCallConnectionRestored() {
 }
 // posts.js と timelineScreen.js は realtime.js を経由する循環参照になるため、
 // 呼び出し時点の遅延 import で解決する（通話スタックと同じ方式）。
+let mcsMessageBridgePromise = null;
+function dispatchMcsDmEvent(event) {
+    if (!mcsMessageBridgePromise) {
+        mcsMessageBridgePromise = import('./mcs/message/bridge.js').catch(() => null);
+    }
+    void mcsMessageBridgePromise
+        .then((module) => module?.emitDmEvent?.(event))
+        .catch(() => {});
+}
 let postsModulePromise = null;
 function loadPostsModule() {
     if (!postsModulePromise) {
@@ -73,6 +83,8 @@ const toastedNotificationIds = new Set();
 import { t } from './i18n.js';
 
 import { trackRealtimeUsage } from './networkUsage.js';
+import { applyDmUnreadEvent } from './dmUnread.js';
+import { clearDmTypingSender, dispatchDmTyping } from './dmTyping.js';
 import {
     getCurrentUser,
     getRealtimeChannel,
@@ -89,7 +101,6 @@ import {
     setRealtimeAuthKey,
     getRealtimeSummaryFreshTimer,
     setRealtimeSummaryFreshTimer,
-    getDmUnreadCounts,
     getActiveDmId,
 } from '../state.js';
 import { showToast, showAppAlert } from '../utils/helpers.js';
@@ -134,6 +145,7 @@ const updateDmListPreview = async (dmId, message, currentUserId) => {
     preview.textContent = normalized || t('dm.new_message_received');
 };
 import { updateNavAndSidebars } from './sidebar.js';
+import { createVisiblePostSubscriptions } from './visiblePostSubscriptions.js';
 import {
     getDesiredTimelineStream,
     onRealtimeTimelineStreamChange,
@@ -170,15 +182,22 @@ onRealtimeTimelineStreamChange((previous, next) => {
     if (next) sendRealtimeJson({ type: 'timeline:subscribe', stream: next });
 });
 
-const visiblePostIds = new Set();
+const visiblePostSubscriptions = createVisiblePostSubscriptions();
+const sentPostSubscriptions = new WeakMap();
 const pinnedPostIds = new Set();
 let postVisibilityObserver = null;
 let postDomObserver = null;
 let postSubscriptionTimer = null;
 
 function sendPostSubscriptions() {
-    if (!getCurrentUser()) return;
-    sendRealtimeJson({ type: 'posts:subscribe', post_ids: [...visiblePostIds, ...pinnedPostIds].slice(0, 300) });
+    const socket = getRealtimeChannel();
+    if (!getCurrentUser() || !socket || getRealtimeAuthKey() !== 'cookie') return;
+    const ids = visiblePostSubscriptions.idsWithPins(pinnedPostIds);
+    const previous = sentPostSubscriptions.get(socket);
+    if (previous?.size === ids.size && [...ids].every((id) => previous.has(id))) return;
+    if (sendRealtimeJson({ type: 'posts:subscribe', post_ids: [...ids] })) {
+        sentPostSubscriptions.set(socket, ids);
+    }
 }
 
 // 画面にポスト要素が無くても購読を保つ。画面を閉じたら外すこと。
@@ -205,52 +224,42 @@ function schedulePostSubscriptionUpdate() {
 
 function ensurePostVisibilityTracking() {
     if (postVisibilityObserver || typeof IntersectionObserver === 'undefined' || !document.body) return;
+    const observed = new WeakSet();
     postVisibilityObserver = new IntersectionObserver((entries) => {
         let changed = false;
         for (const entry of entries) {
-            const postId = Number(entry.target?.dataset?.postId);
-            if (!Number.isInteger(postId) || postId <= 0) continue;
-            if (entry.isIntersecting) {
-                if (!visiblePostIds.has(postId)) {
-                    visiblePostIds.add(postId);
-                    changed = true;
-                }
-            } else if (visiblePostIds.delete(postId)) {
-                changed = true;
-            }
+            if (!observed.has(entry.target) || !entry.target.isConnected) continue;
+            if (visiblePostSubscriptions.setVisible(entry.target, entry.isIntersecting)) changed = true;
         }
         if (changed) schedulePostSubscriptionUpdate();
     });
     activateDisplayedPostIndex();
     const observePostElement = (element) => {
-        if (element?.dataset?.postId) {
-            postVisibilityObserver.observe(element);
-            registerDisplayedPostElement(element);
-        }
+        if (!document.body.contains(element) || observed.has(element)) return;
+        observed.add(element);
+        postVisibilityObserver.observe(element);
+        registerDisplayedPostElement(element);
     };
-    document.querySelectorAll('.post[data-post-id]').forEach(observePostElement);
+    const postSelector = '.post[data-post-id]';
+    const forEachPost = (node, visit) => {
+        if (node.nodeType !== 1) return;
+        if (node.matches(postSelector)) visit(node);
+        node.querySelectorAll(postSelector).forEach(visit);
+    };
+    document.querySelectorAll(postSelector).forEach(observePostElement);
     postDomObserver = new MutationObserver((mutations) => {
+        let changed = false;
+        const removePostElement = (element) => {
+            if (document.body.contains(element) || !observed.delete(element)) return;
+            postVisibilityObserver.unobserve(element);
+            unregisterDisplayedPostElement(element);
+            if (visiblePostSubscriptions.setVisible(element, false)) changed = true;
+        };
         for (const mutation of mutations) {
-            mutation.addedNodes.forEach((node) => {
-                if (node.nodeType !== 1) return;
-                if (node.matches?.('.post[data-post-id]')) observePostElement(node);
-                node.querySelectorAll?.('.post[data-post-id]').forEach(observePostElement);
-            });
-            mutation.removedNodes.forEach((node) => {
-                if (node.nodeType !== 1) return;
-                const removed = [];
-                if (node.matches?.('.post[data-post-id]')) removed.push(node);
-                node.querySelectorAll?.('.post[data-post-id]').forEach((element) => removed.push(element));
-                let changed = false;
-                for (const element of removed) {
-                    postVisibilityObserver.unobserve(element);
-                    unregisterDisplayedPostElement(element);
-                    const postId = Number(element.dataset.postId);
-                    if (Number.isInteger(postId) && visiblePostIds.delete(postId)) changed = true;
-                }
-                if (changed) schedulePostSubscriptionUpdate();
-            });
+            mutation.addedNodes.forEach((node) => forEachPost(node, observePostElement));
+            mutation.removedNodes.forEach((node) => forEachPost(node, removePostElement));
         }
+        if (changed) schedulePostSubscriptionUpdate();
     });
     postDomObserver.observe(document.body, { childList: true, subtree: true });
 }
@@ -411,20 +420,39 @@ function handleNotificationNewEvent(event, user, notifications) {
             const targetId = normalized.target?.kind === 'dm' || normalized.target?.kind === 'stage' ? normalized.target.id : null;
             const callKind = normalized.target?.kind === 'stage' ? 'stage' : 'dm';
             const callHash = targetId != null ? `#call/${callKind}/${encodeURIComponent(String(targetId))}` : null;
-            if (callHash && window.location.hash !== callHash) {
+            const displayText = notifications.getNotificationDisplayText(normalized);
+            const from = normalized.from && typeof normalized.from === 'object' ? normalized.from : {};
+            if (callHash && callKind === 'dm') {
+                // DM 通話の着信は専用のトースト／スレッド内バナーで応答・拒否できる。
+                void import('./mcs/call/incomingCall.js')
+                    .then((module) => module.receiveIncomingCall({
+                        kind: 'dm',
+                        id: targetId,
+                        fromId: from.id ?? null,
+                        fromName: from.name || '',
+                        title: displayText,
+                        notificationId,
+                    }))
+                    .catch(() => {});
+            } else if (callHash) {
+                void import('./mcs/sound/ringtones.js')
+                    .then((module) => module.startIncomingRingtone())
+                    .catch(() => {});
+                if (window.location.hash !== callHash) {
+                    showToast(null, {
+                        title: displayText,
+                        duration: 45000,
+                        onInteract: () => { void notifications.markNotificationItemAsReadSilently(notificationId); },
+                        onClick: () => {
+                            void loadCallsModule()
+                                .then((module) => module.openCall(callKind, targetId, { requireActive: true, autoJoin: true }))
+                                .catch((error) => showAppAlert(error.message));
+                        },
+                    });
+                }
+            } else {
                 showToast(null, {
-                    title: notifications.getNotificationDisplayText(normalized),
-                    duration: 45000,
-                    onInteract: () => { void notifications.markNotificationItemAsReadSilently(notificationId); },
-                    onClick: () => {
-                        void loadCallsModule()
-                            .then((module) => module.openCall(callKind, targetId, { requireActive: true, autoJoin: true }))
-                            .catch((error) => showAppAlert(error.message));
-                    },
-                });
-            } else if (!callHash) {
-                showToast(null, {
-                    title: notifications.getNotificationDisplayText(normalized),
+                    title: displayText,
                     body: preview || undefined,
                     onInteract: () => { void notifications.markNotificationItemAsReadSilently(notificationId); },
                     onClick: () => {
@@ -507,8 +535,9 @@ export function handleRealtimeEvent(event) {
     }
 
     if (event.type === 'post_updated') {
+        if (postEditEchoes.receive(event, user, globalThis.NyaitterClientInstance)) return;
         void loadPostsModule()
-            .then((module) => module.refreshDisplayedPost?.(event.post_id))
+            .then((module) => getCurrentUser() === user && module.refreshDisplayedPost?.(event.post_id))
             .catch(() => {});
         return;
     }
@@ -545,7 +574,15 @@ export function handleRealtimeEvent(event) {
         return;
     }
 
+    if (event.type === 'dm_typing') {
+        dispatchMcsDmEvent(event);
+        if (Number(event.user_id) !== Number(user.id)) dispatchDmTyping(event);
+        return;
+    }
+
     if (event.type === 'dm_message') {
+        dispatchMcsDmEvent(event);
+        clearDmTypingSender(event.dm_id, event.message?.userid);
         if (Number(event.message?.userid) === Number(user.id)) return;
         invalidateDmCaches(event.dm_id);
         void updateDmListPreview(event.dm_id, event.message, user.id);
@@ -558,62 +595,30 @@ export function handleRealtimeEvent(event) {
     }
 
     if (event.type === 'dm_message_edited') {
+        dispatchMcsDmEvent(event);
         invalidateDmCaches(event.dm_id);
         void updateRealtimeDmMessage(event.dm_id, event.message);
         return;
     }
 
+    if (event.type === 'dm_message_reaction') {
+        dispatchMcsDmEvent(event);
+        return;
+    }
+
     if (event.type === 'dm_unread_count') {
+        dispatchMcsDmEvent(event);
         invalidateDmCaches(
             event.dm_id !== undefined && event.dm_id !== null ? event.dm_id : null,
         );
-        let changed = false;
-        if (event.dm_id !== undefined && event.dm_id !== null) {
-            const key = String(event.dm_id);
-            const newCount = String(getActiveDmId() || '') === key
-                ? 0
-                : Number(event.unread_count || 0);
-            const prevCount = getDmUnreadCounts().get(key) || 0;
-            changed = prevCount !== newCount;
-            getDmUnreadCounts().set(key, newCount);
-            const prevTotal = Number(user.unreadDmTotal || 0);
-            user.unreadDmTotal = Math.max(0, prevTotal - prevCount + newCount);
-
-            const listItem = document.querySelector(
-                `.dm-list-item[data-dm-id="${CSS.escape(key)}"]`,
-            );
-            if (listItem) {
-                if (newCount > 0) {
-                    listItem.classList.add('is-unread');
-                } else {
-                    listItem.classList.remove('is-unread');
-                }
-                const avatarWrap = listItem.querySelector('.dm-list-item-avatar-wrap');
-                if (avatarWrap) {
-                    let avatarBadge = avatarWrap.querySelector('.dm-avatar-unread-badge');
-                    if (newCount > 0) {
-                        if (!avatarBadge) {
-                            avatarBadge = document.createElement('span');
-                            avatarBadge.className = 'dm-avatar-unread-badge';
-                            avatarWrap.appendChild(avatarBadge);
-                        }
-                        avatarBadge.textContent = String(newCount);
-                    } else if (avatarBadge) {
-                        avatarBadge.remove();
-                    }
-                }
-            }
-        } else {
-            const nextTotal = Number(event.unread_count || 0);
-            changed = Number(user.unreadDmTotal || 0) !== nextTotal;
-            user.unreadDmTotal = nextTotal;
-        }
+        const changed = applyDmUnreadEvent(event);
         markRealtimeSummaryFresh();
         if (changed) void updateNavAndSidebars();
         return;
     }
 
     if (event.type === 'dm_read') {
+        dispatchMcsDmEvent(event);
         const eventDmId = String(event.dm_id);
         const activeDmId = getActiveDmId();
         if (activeDmId && String(activeDmId) === eventDmId) {
