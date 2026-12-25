@@ -25,7 +25,7 @@ export function rebuildSettings(root) {
     root.classList.add('settings-redesigned');
     const form = root.querySelector('#settings-form');
     const panel = key => form.querySelector(`[data-settings-panel="${key}"]`);
-    for (const key of ['overview', 'account', 'status', 'editor', 'filters', 'presence', 'verification', 'dm', 'login', 'sessions', 'usage', 'datasaver', ...SETTINGS_CATEGORIES.map(category => category.key)]) {
+    for (const key of ['overview', 'account', 'status', 'status-factors', 'editor', 'filters', 'presence', 'verification', 'dm', 'login', 'sessions', 'usage', 'datasaver', ...SETTINGS_CATEGORIES.map(category => category.key)]) {
         const section = document.createElement('section');
         section.className = 'settings-group-panel';
         section.dataset.settingsPanel = key;
@@ -186,7 +186,7 @@ export function bindSettingsDiscovery(root, selectGroup) {
         // 項目を開くときは、押した項目を起点にズームで入る。戻るときの
         // ズームと同じ向きにする。
         if (from !== group) playScreenZoom('settings-screen', originRect);
-        const targetHash = `#settings/${group}`;
+        const targetHash = group === 'status-factors' ? '#settings/status/factors' : `#settings/${group}`;
         if (window.location.hash !== targetHash) {
             // トップと大分類からは履歴を積み、戻る操作でたどった階層へ戻れるようにする。
             // 中分類どうしの移動では履歴を増やさない。
@@ -231,7 +231,7 @@ export function bindSettingsDiscovery(root, selectGroup) {
             const matches = candidates.filter(item => `${item.title} ${item.text}`.normalize('NFKC').toLowerCase().includes(query));
             for (const item of (matches.length ? matches : [candidates[0]]).slice(0, 3)) {
                 const link = document.createElement('a');
-                link.href = `#settings/${group}`;
+                link.href = group === 'status-factors' ? '#settings/status/factors' : `#settings/${group}`;
                 link.className = 'nui-link';
                 link.dataset.settingsDestination = group;
                 if (item.target) link.dataset.settingsTarget = item.target;

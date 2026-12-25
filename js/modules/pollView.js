@@ -1,5 +1,6 @@
 import { t } from './i18n.js';
 import { getCurrentUser } from '../state.js';
+import { getActiveScreenContext } from '../screenManager.js';
 import { escapeHTML, showAppAlert } from '../utils/helpers.js';
 
 export function formatPollRemainingTime(expiresAt) {
@@ -159,6 +160,8 @@ export function renderPostPoll(parentContainer, poll, post = null, attachment = 
         const otherRadio = form?.querySelector('.poll-other-radio');
         const otherInput = form?.querySelector('.post-poll-other-input');
         const viewResultsBtn = form?.querySelector('.post-poll-view-results-btn');
+        let submitting = false;
+        const sameFormAndViewer = () => form.isConnected && getCurrentUser()?.id === currentUser?.id;
 
         const updateVoteButtonState = () => {
             const checkedInputs = Array.from(form.querySelectorAll('.poll-option-input:checked'));
@@ -167,10 +170,10 @@ export function renderPostPoll(parentContainer, poll, post = null, attachment = 
 
             if (isOtherChecked) {
                 otherInput.classList.remove('hidden');
-                voteBtn.disabled = checkedInputs.length === 0 || (checkedInputs.length === 1 && !otherVal);
+                voteBtn.disabled = submitting || checkedInputs.length === 0 || (checkedInputs.length === 1 && !otherVal);
             } else {
                 if (otherInput) otherInput.classList.add('hidden');
-                voteBtn.disabled = checkedInputs.length === 0;
+                voteBtn.disabled = submitting || checkedInputs.length === 0;
             }
         };
 
@@ -182,6 +185,7 @@ export function renderPostPoll(parentContainer, poll, post = null, attachment = 
         viewResultsBtn?.addEventListener('click', (e) => {
             e.preventDefault();
             e.stopPropagation();
+            if (submitting) return;
             pollContainer._isViewingResults = true;
             renderPostPoll(parentContainer, poll, post, attachment);
         });
@@ -190,6 +194,10 @@ export function renderPostPoll(parentContainer, poll, post = null, attachment = 
             e.preventDefault();
             e.stopPropagation();
             if (!currentUser) return showAppAlert(t('post.poll_login_required'));
+            if (submitting || voteBtn.disabled || !sameFormAndViewer()) return;
+            const signal = getActiveScreenContext()?.signal;
+            const isCurrent = () => !signal?.aborted && sameFormAndViewer();
+            if (!isCurrent()) return;
 
             const checkedInputs = Array.from(form.querySelectorAll('.poll-option-input:checked'));
             const selectedOptionIds = checkedInputs.map((i) => Number(i.value));
@@ -197,6 +205,9 @@ export function renderPostPoll(parentContainer, poll, post = null, attachment = 
 
             if (selectedOptionIds.length === 0) return;
 
+            submitting = true;
+            if (viewResultsBtn) viewResultsBtn.disabled = true;
+            form.setAttribute('aria-busy', 'true');
             voteBtn.disabled = true;
             voteBtn.textContent = t('post.sending');
 
@@ -206,15 +217,21 @@ export function renderPostPoll(parentContainer, poll, post = null, attachment = 
                     otherText,
                 });
                 const updatedPoll = data?.poll;
-                if (updatedPoll) {
-                    if (attachment) attachment.poll = updatedPoll;
-                    pollContainer._isViewingResults = false;
-                    renderPostPoll(parentContainer, updatedPoll, post, attachment);
-                }
+                if (!isCurrent()) return;
+                if (!updatedPoll) throw new Error(t('post.unknown_error'));
+                if (attachment) attachment.poll = updatedPoll;
+                pollContainer._isViewingResults = false;
+                renderPostPoll(parentContainer, updatedPoll, post, attachment);
             } catch (err) {
-                showAppAlert(t('post.poll_vote_failed', { message: err.message || t('post.unknown_error') }));
-                voteBtn.disabled = false;
-                voteBtn.textContent = t('post.poll_vote');
+                if (isCurrent()) showAppAlert(t('post.poll_vote_failed', { message: err.message || t('post.unknown_error') }));
+            } finally {
+                submitting = false;
+                if (sameFormAndViewer()) {
+                    form.removeAttribute('aria-busy');
+                    if (viewResultsBtn) viewResultsBtn.disabled = false;
+                    voteBtn.textContent = t('post.poll_vote');
+                    updateVoteButtonState();
+                }
             }
         });
     } else {

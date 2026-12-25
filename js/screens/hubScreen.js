@@ -233,7 +233,7 @@ function themePreviewHtml(colors, large = false, safeColors = null) {
             <div class="hub-theme-preview-bar" style="background:${escapeHTML(safe.primary_color)}"></div>
             <div class="hub-theme-preview-body" style="background:${escapeHTML(safe.light_background_color)}">
                 <span class="hub-theme-preview-post" style="background:${escapeHTML(safe.primary_color)}; width:64px; height:26px; border-radius:9999px;"></span>
-                <span style="background:${escapeHTML(safe.light_surface_color)}; width:96px; height:26px; border-radius:6px; margin-left:8px;"></span>
+                <span style="background:${escapeHTML(safe.light_surface_color)}; width:76.8px; height:20.8px; border-radius:4.8px; margin-left:6.4px;"></span>
             </div>
         </div>`;
 }

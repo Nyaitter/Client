@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ja" data-nyaitter-ui="nui">
+<html lang="ja" data-nyaitter-ui="nui" data-guest-access="pending">
 	<head>
 		<meta charset="UTF-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -28,15 +28,16 @@
 		/>
 		<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Color+Emoji&family=Noto+Sans+JP:wght@400;500;700&display=swap" />
 		<style>
+			:root[data-guest-access]:not([data-guest-access="ready"]) #app-root > .app-container { display: none !important; }
 			#loading-overlay {
 				position: fixed;
 				inset: 0;
 				width: 100%;
 				height: 100%;
-				background: var(--loading-color, rgba(255, 255, 255, 0.9));
+				background: var(--main-bg-color, #fff);
 				display: flex;
 				flex-direction: column;
-				gap: 16px;
+				gap: 12.8px;
 				justify-content: center;
 				align-items: center;
 				z-index: 99999;
@@ -47,8 +48,8 @@
 				color: var(--nui-text, #333);
 			}
 			.boot-progress {
-				width: min(280px, 70vw);
-				height: 4px;
+				width: min(224px, 70vw);
+				height: 3.2px;
 				border-radius: 9999px;
 				background: rgba(0, 0, 0, 0.12);
 				overflow: hidden;
@@ -72,10 +73,10 @@
 				display: none !important;
 			}
 			#loading-overlay .spinner {
-				border: 4px solid var(--spin, rgba(0, 0, 0, 0.1));
+				border: 3.2px solid var(--spin, rgba(0, 0, 0, 0.1));
 				border-left-color: var(--nui-accent, var(--primary-color, #ff9900));
-				width: 44px;
-				height: 44px;
+				width: 35.2px;
+				height: 35.2px;
 				border-radius: 50%;
 				animation: spin 1s ease infinite;
 			}
@@ -84,6 +85,7 @@
 				100% { transform: rotate(360deg); }
 			}
 		</style>
+		<script src="./js/debugSession.js"></script>
 		<script defer src="https://cdn.jsdelivr.net/npm/@twemoji/api@15.1.0/dist/twemoji.min.js" integrity="sha384-o28+zJO3/45GHIy+9TFKGaYnbt0KQcFRzyBrb0WSSrz7bPGwGI1d64worBiXPgXw" crossorigin="anonymous"></script>
 		<script src="./config.js"></script>
 		<script src="./i18n.js"></script>

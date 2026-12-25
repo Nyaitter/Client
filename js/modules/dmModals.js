@@ -15,10 +15,10 @@ import {
     getDmCacheKey,
 } from './cache.js';
 import { getScreenDataCache } from './auxiliaryCaches.js';
+import { userAvatarAttributes } from '../utils/userAvatar.js';
 import {
     escapeHTML,
     getUserDisplayId,
-    getUserIconUrl,
     showAppAlert,
     showLoading,
 } from '../utils/helpers.js';
@@ -164,7 +164,7 @@ export async function openDmManageModal(dmId, onComplete = null) {
             item.className = 'dm-manage-member-item nui-list-item nui-row';
             item.setAttribute('data-nui', 'list-item');
             item.innerHTML = `
-                <img ${rankAvatarAttributes(user)} src="${getUserIconUrl(user)}" class="user-icon nui-avatar" alt="">
+                <img ${rankAvatarAttributes(user)} ${userAvatarAttributes(user)} class="user-icon nui-avatar" alt="">
                 <div class="nui-list-copy">
                     <span class="nui-list-title">${getEmoji(escapeHTML(user.name))}</span>
                     <span class="nui-list-meta">${escapeHTML(getUserDisplayId(user))}</span>
@@ -205,7 +205,7 @@ export async function openDmManageModal(dmId, onComplete = null) {
                             .map(
                                 (u) => `
                         <div class="dm-search-user-item nui-list-item" data-nui="list-item" data-user-id="${escapeHTML(String(u.id))}">
-                            <img ${rankAvatarAttributes(u)} src="${getUserIconUrl(u)}" class="user-icon dm-search-user-icon nui-avatar" alt="">
+                            <img ${rankAvatarAttributes(u)} ${userAvatarAttributes(u)} class="user-icon dm-search-user-icon nui-avatar" alt="">
                             <div class="dm-search-user-info nui-list-copy">
                                 <span class="dm-search-user-name nui-list-title">${getEmoji(escapeHTML(u.name))}</span>
                                 <span class="dm-search-user-handle nui-list-meta">${escapeHTML(getUserDisplayId(u))}</span>

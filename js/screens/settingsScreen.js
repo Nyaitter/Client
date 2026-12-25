@@ -1,4 +1,6 @@
+import { normalizeDmRealtimeSend } from '../modules/dmTyping.js';
 import { DOM } from '../dom.js';
+import { showMobileDmDock, setShowMobileDmDock } from '../modules/dmDock.js';
 import { ICONS } from '../icons.js';
 import {
     getCurrentUser,
@@ -23,6 +25,7 @@ import {
     cacheUser,
     clearAccountLocalState,
     invalidateTimelinePageCache,
+    invalidateUserProfilePageCaches,
     invalidateDmCaches,
 } from '../modules/cache.js';
 import { getJoinedGroups } from '../modules/joinedGroups.js';
@@ -55,7 +58,7 @@ import { applyDataSaverRealtimePreference, unsubscribeFromChanges } from '../mod
 import { refreshMarkdownContentEditors } from '../modules/editor.js';
 import { renderNyarkDown } from '../modules/nyarkdown.js';
 import { isSafeWebUrl } from '../modules/safeUrl.js';
-import { getDmKeyState } from '../modules/dmCrypto.js';
+import { getDmKeyState, hasStoredDmKeyCode } from '../modules/dmCrypto.js';
 import { renderDmKeyCode } from '../modules/dmKeyCode.js';
 import { router } from '../router.js';
 import {
@@ -70,8 +73,13 @@ import { readSettingsForm, getCustomColorsFromInputs } from './settings/formMode
 import { t, getLanguage, getAvailableLanguages, languageName, setLanguage } from '../modules/i18n.js';
 import { rebuildSettings, bindSettingsDiscovery, bindSettingsNetworkUsage, syncSettingsMenu } from './settings/redesign.js';
 import { bindSettingsStatus } from './settings/status.js';
+import { bindSettingsTrustFactors } from './settings/trustFactors.js';
+import { bindSettingsSignupInvites } from './settings/signupInvites.js';
+import { bindGithubApplication, requestContributorStatus } from './settings/contributorBadge.js';
 import { bindSettingsDisplayRanks } from './settings/displayRanks.js';
 import { bindSettingsHandleEditor, bindSettingsProfileEditor } from './settings/profileEditor.js';
+import { mountSoundSettings } from '../modules/mcs/sound/soundSettingsView.js';
+import { mountPrivacyPanel } from '../modules/mcs/message/privacyView.js';
 import { DEFAULT_HOME_TABS, getSavedHomeTabs, getSavedHomeGroupTabs, sortHomeGroupsByOrder } from './settings/homeTabs.js';
 import { ALL_HOME_TABS } from './settings/homeTabDefinitions.js';
 import { ALL_SIDEBAR_ITEMS, SIDEBAR_ITEM_KEYS, DEFAULT_SIDEBAR, getSavedSideMenu, writeSideMenuMirror, isSidebarItemAvailable } from '../modules/sidebar.js';
@@ -79,9 +87,9 @@ import { getActiveScreenContext, showScreenCompat } from '../screenManager.js';
 import { initAdvancedThemeSettings } from '../modules/advancedTheme.js';
 import { uploadFileViaEdgeFunction, deleteFilesViaEdgeFunction } from '../modules/uploads.js';
 import '../iconsExtra.js';
+import { setUserAvatarSource, userAvatarAttributes } from '../utils/userAvatar.js';
 import {
     escapeHTML,
-    getUserIconUrl,
     getNyaitterId,
     getSafeHttpUrl,
     copyTextToClipboard,
@@ -101,8 +109,6 @@ import { loadClientSettings } from '../modules/clientVersion.js';
 if (typeof globalThis.showAppAlert !== 'function') {
     globalThis.showAppAlert = showAppAlert;
 }
-
-let linkSuccessListenerBound = false;
 
 const { apiUrl, turnstileSiteKey } = globalThis.NyaitterClientConfig || {};
 
@@ -154,11 +160,11 @@ async function requestTurnstileTokenModal() {
         modal.setAttribute('role', 'dialog');
         modal.setAttribute('aria-modal', 'true');
         modal.innerHTML = `
-            <div class="modal-content nui-modal" style="max-width: 360px; width: min(360px, calc(100% - 2rem)); padding: 1.5rem; text-align: center;">
+            <div class="modal-content nui-modal" style="max-width: 288px; width: min(288px, calc(100% - 2rem)); padding: 1.5rem; text-align: center;">
                 <button type="button" class="modal-close-btn" aria-label="${t('common.close')}">×</button>
                 <h3 style="margin-top: 0; margin-bottom: 0.5rem; font-size: 1.1rem;">${t('settings.security.check_title')}</h3>
                 <p class="settings-help-text nui-help-text" style="margin-bottom: 1.25rem;">${t('settings.security.complete_auth')}</p>
-                <div id="settings-turnstile-container" style="display: flex; justify-content: center; min-height: 65px;"></div>
+                <div id="settings-turnstile-container" style="display: flex; justify-content: center; min-height: 52px;"></div>
             </div>
         `;
         document.body.appendChild(modal);
@@ -387,13 +393,13 @@ export async function saveSettings(form, context = getActiveScreenContext()) {
                 ...(data.settings || {}),
             },
         };
-        setCurrentUser(updatedUser);
-        reconcileRankDisplaySettings(form, updatedUser.settings, submittedSettings);
-        cacheUser(updatedUser);
-        getPublicProfileCache().delete(getPublicProfileCacheKey(Number(updatedUser.id)));
+        applySettingsUser(updatedUser);
+        reconcileDisplaySettings(form, updatedUser.settings, submittedSettings);
         updateAccountData(updatedUser);
         applyInterfaceTheme(updatedUser.settings?.theme || 'light');
         applyColorTheme(updatedUser.settings || {});
+        // 表示スタイルはアカウントの設定。保存した値で描き直す。
+        applyUiStyle(updatedUser.settings?.ui_style);
         applyDataSaverRealtimePreference();
         applyDataSaverButtonState();
         refreshMarkdownContentEditors();
@@ -409,7 +415,7 @@ export async function saveSettings(form, context = getActiveScreenContext()) {
             ? error.data.errors.map((entry) => String(entry))
             : [error?.message || t('toast.save_failed_title')];
         showToast(null, { title: t('toast.save_failed_title'), items: errorItems });
-        if (submittedSettings) reconcileRankDisplaySettings(form, getCurrentUser()?.settings || {}, submittedSettings, true);
+        if (submittedSettings) reconcileDisplaySettings(form, getCurrentUser()?.settings || {}, submittedSettings, true);
     } finally {
         setSettingsSaveInFlight(false);
         if (getSettingsSaveQueued() && !context?.signal?.aborted) {
@@ -421,7 +427,18 @@ export async function saveSettings(form, context = getActiveScreenContext()) {
     }
 }
 
-function reconcileRankDisplaySettings(form, settings, submitted, failed = false) {
+function applySettingsUser(user) {
+    const badgeIds = u => u.badges?.map(badge => badge.id);
+    if (JSON.stringify(badgeIds(user)) !== JSON.stringify(badgeIds(getCurrentUser()))) {
+        invalidateTimelinePageCache();
+        invalidateUserProfilePageCaches(user.id);
+    }
+    setCurrentUser(user);
+    cacheUser(user);
+    getPublicProfileCache().delete(getPublicProfileCacheKey(Number(user.id)));
+}
+
+function reconcileDisplaySettings(form, settings, submitted, failed = false) {
     const checkbox = form.querySelector('#setting-show-ranks');
     if (checkbox && checkbox.checked === submitted.show_ranks) {
         checkbox.checked = settings.show_ranks !== false;
@@ -429,16 +446,22 @@ function reconcileRankDisplaySettings(form, settings, submitted, failed = false)
             detail: { enabled: checkbox.checked },
         }));
     }
+    form.dispatchEvent(new CustomEvent('settings-badges-save', {
+        detail: { user: getCurrentUser(), submitted, failed },
+    }));
     form.dispatchEvent(new CustomEvent('settings-rank-display-save', {
         detail: { settings, submitted, failed },
     }));
 }
+
+let disposeSettingsSignupInvites;
 
 export async function showSettingsScreen(
     initialGroup = getSettingsGroupFromHash(),
     showScreenFn = null,
     context = {},
 ) {
+    disposeSettingsSignupInvites?.();
     // 呼び出し元によっては { group } 形式で渡される。
     if (initialGroup && typeof initialGroup === 'object') {
         initialGroup = initialGroup.group || getSettingsGroupFromHash();
@@ -484,6 +507,7 @@ export async function showSettingsScreen(
                 <a href="#settings/privacy" class="settings-group-button nui-nav-item" data-nui="nav-item" data-settings-group="privacy">${t('settings.nav.privacy')}</a>
                 <a href="#settings/ui" class="settings-group-button nui-nav-item" data-nui="nav-item" data-settings-group="ui">${t('settings.ui.font_title')}</a>
                 <a href="#settings/notifications" class="settings-group-button nui-nav-item" data-nui="nav-item" data-settings-group="notifications">${t('nav.notifications')}</a>
+                <a href="#settings/sound" class="settings-group-button nui-nav-item" data-nui="nav-item" data-settings-group="sound">${t('settings.group.sound.title')}</a>
                 <a href="#settings/storage" class="settings-group-button nui-nav-item" data-nui="nav-item" data-settings-group="storage">${t('settings.group.storage.title')}</a>
                 <a href="#settings/apps" class="settings-group-button nui-nav-item" data-nui="nav-item" data-settings-group="apps">${t('settings.group.apps.title')}</a>
                 <a href="#settings/api" class="settings-group-button nui-nav-item" data-nui="nav-item" data-settings-group="api">API / Bot</a>
@@ -549,13 +573,12 @@ export async function showSettingsScreen(
                         </div>
                         <div class="profile-edit-main">
                             <div class="profile-edit-toprow">
-                                <img id="setting-icon-preview" class="nui-avatar" src="${getUserIconUrl(getCurrentUser())}" alt="${t('settings.profile.icon_preview')}" title="${t('settings.profile.click_to_select')}">
+                                <img id="setting-icon-preview" class="nui-avatar" ${userAvatarAttributes(getCurrentUser())} alt="${t('settings.profile.icon_preview')}" title="${t('settings.profile.click_to_select')}">
                             </div>
                             <div class="profile-info profile-hero-copy">
                                 <div class="profile-identity">
                                     <div class="profile-edit-name-row">
                                         <input type="text" id="setting-username" class="profile-edit-name" required data-server-input-limit="user_name_length" value="${escapeHTML(getCurrentUser().name)}" aria-label="${t('login.email.username')}">
-                                        ${getCurrentUser().admin ? `<img src="icons/admin.png" class="admin-badge" title="NyaitterTeam">` : getCurrentUser().verify ? `<img src="icons/verify.png" class="verify-badge" title="${t('settings.verification.verified')}">` : ''}
                                         ${getCurrentUser().is_imposter ? `<span class="imposter-badge" title="${t('profile.imposter_title')}">${t('post.imposter_badge')}</span>` : ''}
                                     </div>
                                     <div class="user-id profile-edit-id" title="Nyaitter ID"><span class="profile-edit-id__display"></span><input type="hidden" id="setting-handle-id" value="${escapeHTML(getCurrentUser().handle_id || '')}"></div>
@@ -614,10 +637,21 @@ export async function showSettingsScreen(
                             <option value="deny" ${(getCurrentUser().settings?.dm_invitation === 'deny' || getCurrentUser().settings?.dm_invitation === 'reject') ? 'selected' : ''}>${t('settings.privacy.dm_always_reject')}</option>
                         </select>
                         <p class="settings-help-text nui-help-text">${t('settings.privacy.dm_invitation_hint')}</p>
+                        <label for="setting-dm-realtime-send">${t('settings.dm.realtime_send')}</label>
+                        <select id="setting-dm-realtime-send" class="settings-select nui-input" aria-describedby="setting-dm-realtime-hint">
+                            <option value="content">${t('settings.dm.realtime_send_content')}</option>
+                            <option value="typing">${t('settings.dm.realtime_send_typing')}</option>
+                            <option value="none">${t('settings.dm.realtime_send_none')}</option>
+                        </select>
+                        <p id="setting-dm-realtime-hint" class="settings-help-text nui-help-text">${t('settings.dm.realtime_send_hint')}</p>
+                        <label><input type="checkbox" id="setting-show-mobile-dm-dock" ${showMobileDmDock() ? 'checked' : ''}> ${t('settings.dm.show_mobile_dock')}</label>
                     </fieldset>
                     <fieldset class="nui-card settings-dm-key-code"><legend>${t('settings.dm_key_code.title')}</legend>
                         <button type="button" id="setting-dm-key-code-change-btn" class="settings-bot-secondary-button nui-button-secondary">${t('settings.dm_key_code.change')}</button>
                         <button type="button" id="setting-dm-key-code-reset-btn" class="settings-bot-secondary-button nui-button-secondary">${t('settings.dm_key_code.reset')}</button>
+                    </fieldset>
+                    <fieldset class="nui-card settings-message-privacy"><legend>${t('mcsmsg.privacy.title')}</legend>
+                        <div id="settings-message-privacy-root"></div>
                     </fieldset>
                     ${Boolean(getCurrentUser()?.is_imposter || getCurrentUser()?.auth_provider === 'imposter' || getCurrentUser()?.settings?.imposter?.parent_id) ? '' : `
                     <fieldset class="nui-card settings-login-security"><legend>${t('settings.security.login_safety')}</legend>
@@ -778,6 +812,9 @@ export async function showSettingsScreen(
                         <span>${t('helpers.unit_seconds')}</span>
                     </div>
                 </section>
+                <section class="nui-section settings-group-panel" data-settings-panel="sound" hidden>
+                    <div id="settings-sound-root"></div>
+                </section>
                 <section class="nui-section settings-group-panel" data-settings-panel="imposter" hidden>
                     <section class="nui-section settings-imposter" aria-labelledby="settings-imposter-title">
                         <h4 class="nui-section-title" id="settings-imposter-title">${t('settings.group.imposter.title')}</h4>
@@ -837,8 +874,9 @@ export async function showSettingsScreen(
                     </div>
                 </section>
                 <section class="nui-section settings-group-panel" data-settings-panel="apps" hidden>
+                    <div id="settings-integrated-apps-list" class="settings-sessions-list nui-list nui-list--flush" aria-live="polite"></div>
                     <section class="nui-section settings-authorized-apps" aria-labelledby="settings-authorized-apps-title">
-                        <h4 class="nui-section-title" id="settings-authorized-apps-title">${t('settings.apps.linked_apps')}</h4>
+                        <h4 class="nui-section-title" id="settings-authorized-apps-title">${t('settings.apps.community')}</h4>
                         <p class="settings-help-text nui-help-text">${t('settings.apps.description')}</p>
                         <div id="settings-authorized-apps-list" class="settings-sessions-list nui-list nui-list--flush" aria-live="polite"></div>
                     </section>
@@ -885,11 +923,11 @@ export async function showSettingsScreen(
                 </section>
             </div>
             <div id="edit-app-scopes-modal" class="modal-overlay nui-modal-backdrop hidden" role="dialog" aria-modal="true">
-                <section class="modal-content nui-modal" data-nui="modal" style="max-width: 520px; width: min(480px, calc(100% - 2rem));">
+                <section class="modal-content nui-modal" data-nui="modal" style="max-width: 416px; width: min(384px, calc(100% - 2rem));">
                     <button type="button" class="modal-close-btn">×</button>
                     <h3 id="edit-app-scopes-title" class="nui-modal-title">${t('settings.apps.change_permissions')}</h3>
                     <p class="settings-help-text nui-help-text">${t('settings.apps.select_permissions')}</p>
-                    <div id="edit-app-scopes-container" style="margin: 1.25rem 0; max-height: 340px; overflow-y: auto;"></div>
+                    <div id="edit-app-scopes-container" style="margin: 1.25rem 0; max-height: 272px; overflow-y: auto;"></div>
                     <div id="edit-app-scopes-new-token-box" class="settings-bot-new-key-box" hidden>
                         <div class="settings-bot-new-key-header">
                             <strong>${t('settings.api.created')}</strong>
@@ -912,6 +950,7 @@ export async function showSettingsScreen(
         </div>
     `;
 
+    document.getElementById('setting-dm-realtime-send').value = normalizeDmRealtimeSend(getCurrentUser().settings?.dm_realtime_send);
     const dmInvitationSelect = document.getElementById('setting-dm-invitation');
     if (dmInvitationSelect) {
         dmInvitationSelect.value = normalizeDmInvitation(getCurrentUser().settings?.dm_invitation);
@@ -933,7 +972,9 @@ export async function showSettingsScreen(
         getCurrentUser().settings?.content_editor === 'textarea' ? 'textarea' : 'nyaitter';
     document.getElementById('setting-theme').value =
         getCurrentUser().settings?.theme || 'light';
-    document.getElementById('setting-ui-style').value = getUiStyle();
+    document.getElementById('setting-ui-style').value = getUiStyle(
+        getCurrentUser().settings?.ui_style,
+    );
     const languageSelect = document.getElementById('setting-language');
     if (languageSelect) {
         languageSelect.replaceChildren(
@@ -1269,7 +1310,7 @@ export async function showSettingsScreen(
             title.className = 'settings-session-title nui-list-title';
             const icon = document.createElement('img');
             icon.className = 'nui-avatar';
-            icon.src = getUserIconUrl(user);
+            setUserAvatarSource(icon, user);
             icon.alt = '';
             icon.width = 32;
             icon.height = 32;
@@ -1352,7 +1393,7 @@ export async function showSettingsScreen(
             title.className = 'settings-session-title nui-list-title';
             const icon = document.createElement('img');
             icon.className = 'nui-avatar';
-            icon.src = getUserIconUrl(user);
+            setUserAvatarSource(icon, user);
             icon.alt = '';
             icon.width = 32;
             icon.height = 32;
@@ -1396,21 +1437,29 @@ export async function showSettingsScreen(
     };
 
     const authProvidersList = document.getElementById('settings-auth-providers-list');
+    let providerRequest;
+    settingsScreenContext?.addCleanup(() => providerRequest?.abort());
     const loadAuthProvidersSettings = async () => {
-        if (!authProvidersList) return;
+        const user = getCurrentUser();
+        if (!user || !authProvidersList?.isConnected || authProvidersList.closest('[data-settings-panel]')?.hidden) return;
+        providerRequest?.abort();
+        providerRequest = new AbortController();
+        const { signal } = providerRequest;
+        const userId = user.id;
         authProvidersList.replaceChildren();
 
         const [serverResult, linkedResult] = await Promise.all([
-            globalThis.NyaitterClientInstance.auth.getProviders().then(
+            globalThis.NyaitterClientInstance.auth.getProviders({ signal }).then(
                 (data) => ({ data, error: null }),
                 (error) => ({ data: null, error }),
             ),
-            globalThis.NyaitterClientInstance.auth.getLinkedProviders().then(
+            globalThis.NyaitterClientInstance.auth.getLinkedProviders({ signal }).then(
                 (data) => ({ data, error: null }),
                 (error) => ({ data: null, error }),
             ),
         ]);
 
+        if (signal.aborted || !authProvidersList.isConnected || getCurrentUser()?.id !== userId) return;
         if (serverResult.error && linkedResult.error) {
             const errorP = document.createElement('p');
             errorP.className = 'settings-help-text nui-help-text';
@@ -1429,6 +1478,9 @@ export async function showSettingsScreen(
         const serverProviders = (Array.isArray(serverResult.data?.providers) ? serverResult.data.providers : [])
             .filter((provider) => String(provider.name).toLowerCase() !== 'device');
         const linkedProviders = Array.isArray(linkedResult.data?.linked_providers) ? linkedResult.data.linked_providers : [];
+        const isGitHubProvider = provider => String(provider.name).toLowerCase() === 'github';
+        const canCreateAccount = link => link?.canCreateAccount;
+        const creatorCount = linkedProviders.filter(canCreateAccount).length;
 
         if (serverProviders.length === 0) {
             const empty = document.createElement('p');
@@ -1439,12 +1491,12 @@ export async function showSettingsScreen(
         }
 
         serverProviders.forEach((provider) => {
-            const isLinked = linkedProviders.some(
-                (p) => String(p.provider).toLowerCase() === String(provider.name).toLowerCase()
-            );
+            const isGitHub = isGitHubProvider(provider);
             const linkedInfo = linkedProviders.find(
                 (p) => String(p.provider).toLowerCase() === String(provider.name).toLowerCase()
+                    && (!isGitHub || p.canSignIn === true)
             );
+            const isLinked = Boolean(linkedInfo);
 
             const item = document.createElement('article');
             item.className = 'settings-session-item settings-auth-provider-item nui-list-item';
@@ -1474,7 +1526,7 @@ export async function showSettingsScreen(
                 desc.textContent = t('settings.providers.signin_google');
             } else if (provider.name === 'microsoft') {
                 desc.textContent = t('settings.providers.signin_microsoft');
-            } else if (provider.name === 'github') {
+            } else if (isGitHub) {
                 desc.textContent = t('settings.providers.signin_github');
             } else if (provider.name === 'telegram') {
                 desc.textContent = t('settings.providers.signin_telegram');
@@ -1486,7 +1538,8 @@ export async function showSettingsScreen(
                 desc.textContent = t('settings.providers.signin_with', { name: provider.displayName || provider.name });
             }
 
-            details.append(title, desc);
+            details.append(title);
+            if (desc.textContent) details.append(desc);
 
             const actions = document.createElement('div');
             actions.className = 'settings-session-actions nui-actions';
@@ -1496,8 +1549,7 @@ export async function showSettingsScreen(
                 unlinkBtn.type = 'button';
                 unlinkBtn.className = 'settings-session-revoke-button nui-button-danger';
                 unlinkBtn.textContent = t('settings.providers.unlink');
-                const creatorCount = linkedProviders.filter((p) => p.canCreateAccount).length;
-                if (linkedInfo?.canCreateAccount && creatorCount <= 1) {
+                if (!linkedInfo || (canCreateAccount(linkedInfo) && creatorCount <= 1)) {
                     unlinkBtn.disabled = true;
                 }
                 unlinkBtn.addEventListener('click', async () => {
@@ -1507,7 +1559,11 @@ export async function showSettingsScreen(
                     if (!(await showAppConfirm(t('settings.providers.unlink_confirm', { name: provider.displayName || provider.name })))) return;
 
                     showLoading(true);
-                    const { error: unlinkError } = await globalThis.NyaitterClientInstance.auth.unlinkProvider(provider.name, linkedInfo?.providerUserId).then(
+                    const client = globalThis.NyaitterClientInstance;
+                    const request = isGitHub
+                        ? client.request('DELETE', '/auth/link/github', { body: { purpose: 'login', provider_user_id: linkedInfo?.providerUserId }, signal })
+                        : client.auth.unlinkProvider(provider.name, linkedInfo?.providerUserId);
+                    const { error: unlinkError } = await request.then(
                         () => ({ error: null }),
                         (error) => ({ error }),
                     );
@@ -1516,6 +1572,9 @@ export async function showSettingsScreen(
                     if (unlinkError) {
                         return showAppAlert(t('settings.providers.unlink_failed', { message: unlinkError.message }));
                     }
+                    if (signal.aborted || getCurrentUser()?.id !== userId) return;
+                    providerRequest.abort();
+                    if (isGitHub) void loadProfileBadges?.();
                     await showAppAlert(t('settings.providers.unlinked', { name: provider.displayName || provider.name }));
                     await loadAuthProvidersSettings();
                 });
@@ -1528,8 +1587,7 @@ export async function showSettingsScreen(
                 linkBtn.addEventListener('click', async () => {
                     const opened = await openLoginModal({
                         mode: 'link',
-                        provider: provider.name,
-                        onSuccess: loadAuthProvidersSettings,
+                        provider: isGitHub ? { ...provider, linkPurpose: 'login' } : provider.name,
                     });
                     if (!opened) showAppAlert(t('settings.providers.modal_unavailable'));
                 });
@@ -1541,13 +1599,8 @@ export async function showSettingsScreen(
         });
     };
 
-    // リダイレクトを跨ぐ NyaitterAuth 連携の完了後、一覧を再読込する。
-    if (!linkSuccessListenerBound) {
-        linkSuccessListenerBound = true;
-        window.addEventListener('nyaitter:link-success', () => {
-            void loadAuthProvidersSettings();
-        });
-    }
+    // モーダルとリダイレクトのどちらでも、現在の画面だけを一度更新する。
+    window.addEventListener('nyaitter:link-success', loadAuthProvidersSettings, { signal: settingsScreenContext?.signal });
 
     const deviceLoginCodeInput = document.getElementById('setting-device-login-code');
     const deviceLoginCheckBtn = document.getElementById('setting-device-login-check-btn');
@@ -1592,7 +1645,10 @@ export async function showSettingsScreen(
         });
     };
     document.getElementById('setting-dm-key-code-change-btn')?.addEventListener('click', async () => {
-        const state = await getDmKeyState(getCurrentUser().id);
+        const userId = getCurrentUser().id;
+        const state = await getDmKeyState(userId);
+        // 導出鍵だけで開いた端末は、先にコードを入力してもらう。
+        const nextState = state === 'ready' && !hasStoredDmKeyCode(userId) ? 'unlock' : state;
         const flows = {
             ready: { mode: 'change', done: 'settings.dm_key_code.changed' },
             setup: { mode: 'setup', done: 'settings.dm_key_code.changed', nextMode: 'change' },
@@ -1600,7 +1656,7 @@ export async function showSettingsScreen(
             unavailable: { mode: 'unlock', done: 'settings.dm_key_code.changed', nextMode: 'change' },
             locked: { mode: 'locked', done: 'settings.dm_key_code.reset_done' },
         };
-        const flow = flows[state];
+        const flow = flows[nextState];
         if (flow) openDmKeyCodeModal(flow.mode, t(flow.done), flow.nextMode ?? null);
     });
     document.getElementById('setting-dm-key-code-reset-btn')?.addEventListener('click', async () => {
@@ -1855,6 +1911,41 @@ export async function showSettingsScreen(
         modal.classList.remove('hidden');
     };
 
+    const githubAppsList = document.getElementById('settings-integrated-apps-list');
+    let githubAppsRequest;
+    settingsScreenContext?.addCleanup(() => githubAppsRequest?.abort());
+    const loadGithubApplication = async () => {
+        const user = getCurrentUser();
+        if (!user || user.is_imposter || user.auth_provider === 'imposter' || !githubAppsList || githubAppsList.closest('[data-settings-panel]')?.hidden) return;
+        githubAppsRequest?.abort();
+        githubAppsRequest = new AbortController();
+        const { signal } = githubAppsRequest;
+        const active = () => !signal.aborted && githubAppsList.isConnected && getCurrentUser()?.id === user.id;
+        try {
+            const status = await requestContributorStatus(signal);
+            if (!active()) return;
+            githubAppsList.replaceChildren();
+            if (!status.enabled) return;
+            bindGithubApplication(githubAppsList, status, {
+                signal,
+                openLoginModal,
+                showAppConfirm,
+                showAppAlert,
+                reload: loadGithubApplication,
+                reloadBadges: () => { void loadProfileBadges?.(); },
+            });
+        } catch (error) {
+            if (!active() || [401, 403, 404].includes(error?.status)) return;
+            const retry = document.createElement('button');
+            retry.type = 'button';
+            retry.className = 'nui-button-secondary';
+            retry.textContent = t('common.retry');
+            retry.addEventListener('click', loadGithubApplication, { once: true });
+            githubAppsList.replaceChildren(retry);
+        }
+    };
+    window.addEventListener('nyaitter:link-success', loadGithubApplication, { signal: settingsScreenContext?.signal });
+
     const loadAuthorizedApps = async () => {
         if (!authorizedAppsList) return;
         const { data, error } = await globalThis.NyaitterClientInstance.nyaitterAuth.getAuthorizedApps().then(
@@ -1888,10 +1979,10 @@ export async function showSettingsScreen(
                 const img = document.createElement('img');
                 img.src = getSafeHttpUrl(app.app_icon_url);
                 img.alt = app.app_name;
-                img.style.cssText = 'width: 44px; height: 44px; border-radius: 10px; object-fit: cover;';
+                img.style.cssText = 'width: 35.2px; height: 35.2px; border-radius: 8px; object-fit: cover;';
                 iconDiv.appendChild(img);
             } else {
-                iconDiv.innerHTML = `<div style="width: 44px; height: 44px; border-radius: 10px; background: color-mix(in srgb, var(--primary-color) 15%, transparent); display: flex; align-items: center; justify-content: center; font-size: 1.4rem;">📱</div>`;
+                iconDiv.innerHTML = `<div style="width: 35.2px; height: 35.2px; border-radius: 8px; background: color-mix(in srgb, var(--primary-color) 15%, transparent); display: flex; align-items: center; justify-content: center; font-size: 1.4rem;">📱</div>`;
             }
 
             const details = document.createElement('div');
@@ -2878,10 +2969,15 @@ export async function showSettingsScreen(
         }
     }
 
-    const selectSettingsGroup = (group) => {
+    let soundPickerCleanup = null;
+    let messagePrivacyCleanup = null;
+    settingsScreenContext?.addCleanup(() => { soundPickerCleanup?.(); soundPickerCleanup = null; });
+    settingsScreenContext?.addCleanup(() => { messagePrivacyCleanup?.destroy?.(); messagePrivacyCleanup = null; });
+    const selectSettingsGroup = (group, requestedBadge = null) => {
         const resolved = group === 'connection' ? 'usage' : group;
         const isCategory = Boolean(SETTINGS_CATEGORY_DETAILS[resolved]);
         const activeGroup = (SETTINGS_GROUP_DETAILS[resolved] || isCategory) ? resolved : 'overview';
+        const menuGroup = activeGroup === 'status-factors' ? 'status' : activeGroup;
         const details = SETTINGS_GROUP_DETAILS[activeGroup] || SETTINGS_CATEGORY_DETAILS[activeGroup];
         const title = document.getElementById('settings-group-title');
         if (title) {
@@ -2896,10 +2992,10 @@ export async function showSettingsScreen(
         }
         const backButton = document.getElementById('settings-back-btn');
         if (backButton) backButton.hidden = activeGroup === 'overview';
-        syncSettingsMenu(document, activeGroup);
+        syncSettingsMenu(document, menuGroup);
 
         document.querySelectorAll('.settings-group-button').forEach((button) => {
-            const active = button.dataset.settingsGroup === activeGroup;
+            const active = button.dataset.settingsGroup === menuGroup;
             button.classList.toggle('active', active);
             if (active) button.setAttribute('aria-current', 'page');
             else button.removeAttribute('aria-current');
@@ -2907,6 +3003,8 @@ export async function showSettingsScreen(
         document.querySelectorAll('.settings-group-panel').forEach((panel) => {
             panel.hidden = panel.dataset.settingsPanel !== activeGroup;
         });
+        signupInvites.select(activeGroup);
+        if (activeGroup === 'profile') void loadProfileBadges?.(requestedBadge);
         if (activeGroup === 'home') {
             setupHomeTabsCustomizer();
         }
@@ -2917,16 +3015,38 @@ export async function showSettingsScreen(
             void loadLoginSecuritySessions();
             void loadBlockedLoginIps();
         }
-        if (activeGroup === 'login') {
-            void loadAuthProvidersSettings();
-        }
+        if (activeGroup === 'login') void loadAuthProvidersSettings();
+        else providerRequest?.abort();
         if (activeGroup === 'filters') {
             void loadMutedUsers();
             void loadBlockedUsers();
         }
         if (activeGroup === 'notifications') void loadPushSettingsState();
+        const soundHost = document.getElementById('settings-sound-root');
+        if (activeGroup === 'sound') {
+            if (soundHost && !soundPickerCleanup) soundPickerCleanup = mountSoundSettings(soundHost);
+        } else if (soundPickerCleanup) {
+            soundPickerCleanup(); soundPickerCleanup = null;
+            soundHost?.replaceChildren();
+        }
+        const messagePrivacyHost = document.getElementById('settings-message-privacy-root');
+        if (activeGroup === 'privacy') {
+            if (messagePrivacyHost && !messagePrivacyCleanup) {
+                messagePrivacyCleanup = mountPrivacyPanel(messagePrivacyHost, {
+                    confirm: (message) => showAppConfirm(message),
+                    toast: (message) => showToast(message),
+                });
+            }
+        } else if (messagePrivacyCleanup) {
+            messagePrivacyCleanup.destroy?.();
+            messagePrivacyCleanup = null;
+            messagePrivacyHost?.replaceChildren();
+        }
         if (activeGroup === 'storage') void loadUserStorage();
-        if (activeGroup === 'apps') void loadAuthorizedApps();
+        if (activeGroup === 'apps') {
+            void loadGithubApplication();
+            void loadAuthorizedApps();
+        }
         if (activeGroup === 'api') void loadUserBotTokens();
         if (activeGroup === 'imposter') void loadImposters();
         if (activeGroup === 'resources') {
@@ -2938,6 +3058,7 @@ export async function showSettingsScreen(
             void loadSettingsStatus();
             void loadSettingsDisplayRanks();
         }
+        if (activeGroup === 'status-factors') void loadSettingsTrustFactors();
     };
 
     const dangerZone = document.querySelector('.settings-danger-zone');
@@ -2962,15 +3083,38 @@ export async function showSettingsScreen(
 
     const settingsRoot = document.getElementById('settings-screen');
     rebuildSettings(settingsRoot);
+    const signupInvites = bindSettingsSignupInvites(settingsRoot, settingsScreenContext);
+    disposeSettingsSignupInvites = signupInvites.dispose;
     const loadSettingsStatus = bindSettingsStatus(settingsRoot, settingsScreenContext);
+    const loadSettingsTrustFactors = bindSettingsTrustFactors(settingsRoot, settingsScreenContext);
     const loadSettingsDisplayRanks = bindSettingsDisplayRanks(settingsRoot, settingsScreenContext, () => requestSettingsSave(document.getElementById('settings-form')));
-    bindSettingsProfileEditor(settingsRoot, () => requestSettingsSave(document.getElementById('settings-form')));
+    const loadProfileBadges = bindSettingsProfileEditor(settingsRoot,
+        () => requestSettingsSave(document.getElementById('settings-form')),
+        ({ badges, available_badges, default_badges }) => {
+            applySettingsUser({ ...getCurrentUser(), badges, available_badges, default_badges });
+        },
+        settingsScreenContext,
+    );
     bindSettingsHandleEditor(settingsRoot, () => requestSettingsSave(document.getElementById('settings-form')));
     const stopUsageUpdates = bindSettingsNetworkUsage(settingsRoot);
     settingsScreenContext?.addCleanup(stopUsageUpdates);
     bindSettingsDiscovery(settingsRoot, selectSettingsGroup);
     initAdvancedThemeSettings(settingsRoot);
-    selectSettingsGroup(initialGroup);
+    const badgeRoute = /^#settings\/profile\/badges(?:\?([^#]*))?$/.exec(location.hash);
+    const requestedBadge = badgeRoute && new URLSearchParams(badgeRoute[1]).get('badge');
+    if (badgeRoute?.[1]) history.replaceState(history.state, '', '#settings/profile/badges');
+    selectSettingsGroup(initialGroup, requestedBadge);
+    if (badgeRoute) {
+        const picker = settingsRoot.querySelector('#settings-post-badges');
+        picker.tabIndex = -1;
+        requestAnimationFrame(() => {
+            if (!picker.isConnected || location.hash !== '#settings/profile/badges') return;
+            const heading = settingsRoot.querySelector('.settings-detail-heading');
+            picker.style.scrollMarginBlockStart = (heading?.offsetHeight || 0) + 'px';
+            picker.scrollIntoView({ block: 'start' });
+            picker.focus({ preventScroll: true });
+        });
+    }
     // 項目の切替では画面は動かさず、右の表示だけが入る。
     if (
         wasSettingsActive &&
@@ -3030,7 +3174,7 @@ export async function showSettingsScreen(
         setResetIconToDefault(true);
         setNewIconDataUrl(null);
         if (iconInput) iconInput.value = '';
-        if (iconPreview) iconPreview.src = getUserIconUrl({ id: getCurrentUser()?.id });
+        if (iconPreview) setUserAvatarSource(iconPreview, { icon_available: false });
         requestSettingsSave(document.getElementById('settings-form'));
     });
 
@@ -3091,16 +3235,20 @@ export async function showSettingsScreen(
     settingsForm?.querySelectorAll('select, input[type="checkbox"]').forEach((control) => {
         control.addEventListener('change', async () => {
             if (control.dataset.imposterControl === 'true') return;
+            if (control.id === 'setting-show-mobile-dm-dock') {
+                if (!setShowMobileDmDock(control.checked)) {
+                    control.checked = showMobileDmDock();
+                    showAppAlert(t('usage.save_failed_retry'));
+                }
+                return;
+            }
             if (control.id === 'setting-language') {
                 if (await setLanguage(control.value)) window.location.reload();
                 else control.value = getLanguage();
                 return;
             }
             if (control.id === 'setting-theme') applyInterfaceTheme(control.value);
-            if (control.id === 'setting-ui-style') {
-                applyUiStyle(control.value);
-                return;
-            }
+            if (control.id === 'setting-ui-style') applyUiStyle(control.value);
             if (control.id === 'setting-data-saver') applyDataSaverButtonState(control.checked);
             if (control.id === 'setting-show-ranks') {
                 document.dispatchEvent(new CustomEvent('rank-display-preference-change', {
