@@ -1343,8 +1343,8 @@ function createPeer(record, userId) {
         console.warn('[calls] could not create peer connection:', error?.message || error);
         return null;
     }
-    const peer = { pc, id: userId, makingOffer: false, ignoreOffer: false, settingAnswer: false,
-        polite: String(current.localUserId).localeCompare(String(userId)) > 0, candidates: [], current };
+    const peer = { pc, id: userId, makingOffer: false, ignoreOffer: false, settingAnswer: false, negotiationRequested: false,
+        queue: Promise.resolve(), polite: String(current.localUserId).localeCompare(String(userId)) > 0, candidates: [], current };
     current.peers.set(userId, peer);
     peer.statsTimer = setInterval(() => { void adaptPeerSenders(peer, current, record); }, 1000);
     pc.onicecandidate = ({ candidate }) => {
@@ -1361,17 +1361,11 @@ function createPeer(record, userId) {
             console.warn('[calls] ICE candidate error', event?.errorCode, event?.errorText || event?.url || '');
         }
     };
-    pc.onnegotiationneeded = async () => {
-        if (record.session !== current || !current.joined) return;
-        try {
-            peer.makingOffer = true;
-            const offer = await pc.createOffer();
-            const tunedOffer = { type: offer.type, sdp: tuneOpusSdp(offer.sdp, effectiveQuality(current), current.audioMode || 'voice') };
-            await pc.setLocalDescription(tunedOffer);
-            tunePeerSenders(peer, current);
-            if (record.session === current && current.joined) send(record, 'call:signal', { to: userId, data: { description: pc.localDescription.toJSON() } });
-        } catch (error) { if (record.session === current) status(record, t('call.connect_failed', { message: error.message })); }
-        finally { peer.makingOffer = false; }
+    pc.onnegotiationneeded = () => {
+        peer.negotiationRequested = true;
+        runPeerTask(peer, () => negotiate(record, peer, current), error => {
+            if (record.session === current && !peer.closed) status(record, t('call.connect_failed', { message: error.message }));
+        });
     };
     pc.ontrack = event => {
         if (record.session !== current) return;
@@ -1523,14 +1517,10 @@ function createPeer(record, userId) {
             scheduleIceRestart('disconnected');
         }
     };
-    try {
-        const audioTransceiver = pc.addTransceiver('audio', { direction: 'recvonly' });
-        preferAudioCodecs(audioTransceiver);
-        const videoTransceiver = pc.addTransceiver('video', { direction: 'recvonly' });
-        preferVideoCodecs(videoTransceiver);
-    } catch (error) {
-        console.warn('[calls] transceiver setup failed:', error?.message || error);
-    }
+    // 最初の offer を作る側だけが音声・映像の受け口を先に用意する。
+    // 待つ側が先に作ると、受け取った offer の m-line が別のトランスシーバーに
+    // 割り当てられ、m-line が重複する。
+    if (!peer.polite) prepareReceiveTransceivers(peer);
     if (current.role !== 'audience') {
         for (const track of localTracks(current)) addTrack(peer, track, current.local);
         for (const track of current.screen?.getTracks() || []) addTrack(peer, track, current.screen);
@@ -1540,9 +1530,33 @@ function createPeer(record, userId) {
             for (const track of remote.stream.getTracks()) addTrack(peer, track, remote.stream);
         }
     }
+    // 待つ側は相手の offer を少し待ち、来なければ自分から offer する
+    // （相手だけが接続を作り直した場合に備える）。
+    if (peer.polite && !peer.firstOfferTimer) {
+        peer.firstOfferTimer = setTimeout(() => {
+            peer.firstOfferTimer = null;
+            if (peer.closed || peer.current !== current || record.session !== current || !current.joined || pc.remoteDescription) return;
+            prepareReceiveTransceivers(peer);
+            peer.negotiationRequested = true;
+            runPeerTask(peer, () => negotiate(record, peer, current, true), error => {
+                if (record.session === current && !peer.closed) status(record, t('call.connect_failed', { message: error.message }));
+            });
+        }, FIRST_OFFER_WAIT_MS);
+    }
     // 交渉前のベストエフォート適用（交渉後に onnegotiationneeded / signal で再適用される）。
     tunePeerSenders(peer, current);
     return peer;
+}
+
+function prepareReceiveTransceivers(peer) {
+    if (!peer?.pc) return;
+    try {
+        const kinds = new Set(peer.pc.getTransceivers().map(t => t.receiver?.track?.kind || t.sender?.track?.kind));
+        if (!kinds.has('audio')) preferAudioCodecs(peer.pc.addTransceiver('audio', { direction: 'recvonly' }));
+        if (!kinds.has('video')) preferVideoCodecs(peer.pc.addTransceiver('video', { direction: 'recvonly' }));
+    } catch (error) {
+        console.warn('[calls] transceiver setup failed:', error?.message || error);
+    }
 }
 
 function closePeer(record, userId) {
@@ -1561,6 +1575,8 @@ function closePeer(record, userId) {
     } catch (_) {}
     clearTimeout(peer.restartTimer);
     peer.restartTimer = null;
+    clearTimeout(peer.firstOfferTimer);
+    peer.firstOfferTimer = null;
     clearInterval(peer.statsTimer);
     try { peer.pc.close(); } catch (_) {}
     current.peers.delete(userId);
@@ -1676,6 +1692,86 @@ async function addRemoteCandidate(peer, candidate) {
     }
 }
 
+// 待つ側が最初の offer を待つ時間。過ぎたら自分からも offer する
+// （相手だけが接続を作り直した場合に備える）。
+const FIRST_OFFER_WAIT_MS = 700;
+
+// 同じピアへのシグナル処理を到着順に直列化する。offer/answer と候補の処理が
+// 並行すると setRemoteDescription が割り込み、状態が壊れる。
+function runPeerTask(peer, task, onError) {
+    const run = peer.queue.then(task, task);
+    peer.queue = run.then(() => {}, () => {});
+    if (onError) run.catch(onError);
+    return run;
+}
+
+async function negotiate(record, peer, current, waited = false) {
+    if (peer.closed || peer.current !== current || record.session !== current || !current.joined) return;
+    if (!peer.negotiationRequested) return;
+    // polite 側は最初の offer を待つ。両側が同時に offer すると rollback で
+    // トランスシーバーが作り直され、m-line が倍に増えてしまう。
+    if (peer.polite && !peer.pc.remoteDescription && !waited) return;
+    if (peer.pc.signalingState !== 'stable' || peer.settingAnswer) return;
+    peer.negotiationRequested = false;
+    peer.makingOffer = true;
+    try {
+        const offer = await peer.pc.createOffer();
+        if (peer.closed || peer.current !== current) return;
+        const tunedOffer = { type: offer.type, sdp: tuneOpusSdp(offer.sdp, effectiveQuality(current), current.audioMode || 'voice') };
+        await peer.pc.setLocalDescription(tunedOffer);
+        tunePeerSenders(peer, current);
+        if (record.session === current && current.joined && !peer.closed) send(record, 'call:signal', { to: peer.id, data: { description: peer.pc.localDescription.toJSON() } });
+    } finally { peer.makingOffer = false; }
+}
+
+async function applyDescription(record, peer, description) {
+    const current = record.session;
+    const { pc } = peer;
+    if (peer.closed || peer.current !== current || !current?.joined) return;
+    const ready = !peer.makingOffer && (pc.signalingState === 'stable' || peer.settingAnswer);
+    const collision = description.type === 'offer' && !ready;
+    peer.ignoreOffer = !peer.polite && collision;
+    if (peer.ignoreOffer) return;
+    peer.settingAnswer = description.type === 'answer';
+    try {
+        await pc.setRemoteDescription(description);
+        if (description.type === 'offer') peer.negotiationRequested = false;
+        for (const queued of peer.candidates.splice(0)) await addRemoteCandidate(peer, queued);
+    } finally {
+        peer.settingAnswer = false;
+    }
+    if (description.type !== 'offer' || peer.closed || peer.current !== current) return;
+    const answer = await pc.createAnswer();
+    if (peer.closed || peer.current !== current) return;
+    const tunedAnswer = { type: answer.type, sdp: tuneOpusSdp(answer.sdp, effectiveQuality(current), current.audioMode || 'voice') };
+    await pc.setLocalDescription(tunedAnswer);
+    tunePeerSenders(peer, current);
+    if (record.session === current && !peer.closed) send(record, 'call:signal', { to: peer.id, data: { description: pc.localDescription.toJSON() } });
+}
+
+function rebuildPeer(record, userId) {
+    closePeer(record, userId);
+    return createPeer(record, userId);
+}
+
+// 接続相手が作り直され、こちらの方が m-line の多い古い接続を持っていると
+// setRemoteDescription が m-line 順序の不一致で失敗する。その場合は自分側も
+// 接続を作り直して offer を適用し直す。
+async function applySignalDescription(record, peer, description) {
+    const current = record.session;
+    try {
+        await applyDescription(record, peer, description);
+    } catch (error) {
+        if (record.session !== current) throw error;
+        console.warn('[calls] remote description did not fit, rebuilding connection:', error?.message || error);
+        const carried = peer.candidates.splice(0);
+        const rebuilt = rebuildPeer(record, peer.id);
+        if (!rebuilt) throw error;
+        rebuilt.candidates.push(...carried);
+        if (description.type === 'offer') await runPeerTask(rebuilt, () => applyDescription(record, rebuilt, description));
+    }
+}
+
 async function signal(record, event) {
     const current = record.session;
     if (!current?.joined || !current.roster.some(r => r.user_id === event.from)) return;
@@ -1688,35 +1784,25 @@ async function signal(record, event) {
         console.warn('[calls] ignored malformed session description');
         return;
     }
-    const peer = createPeer(record, event.from);
-    if (!peer) return;
-    const { pc } = peer;
-    if (peer.closed || peer.current !== current) return;
+    const peer = current.peers.get(event.from) || createPeer(record, event.from);
+    if (!peer || peer.closed || peer.current !== current) return;
     if (description) {
-        const ready = !peer.makingOffer && (pc.signalingState === 'stable' || peer.settingAnswer);
-        const collision = description.type === 'offer' && !ready;
-        peer.ignoreOffer = !peer.polite && collision;
-        if (peer.ignoreOffer) return;
-        peer.settingAnswer = description.type === 'answer';
-        try {
-            await pc.setRemoteDescription(description);
-            for (const queued of peer.candidates.splice(0)) await addRemoteCandidate(peer, queued);
-        } catch (error) {
-            peer.settingAnswer = false;
-            throw error;
-        }
-        peer.settingAnswer = false;
-        if (description.type === 'offer' && peer.current === current && !peer.closed) {
-            const answer = await pc.createAnswer();
-            const tunedAnswer = { type: answer.type, sdp: tuneOpusSdp(answer.sdp, effectiveQuality(current), current.audioMode || 'voice') };
-            await pc.setLocalDescription(tunedAnswer);
-            tunePeerSenders(peer, current);
-            if (record.session === current) send(record, 'call:signal', { to: event.from, data: { description: pc.localDescription.toJSON() } });
-        }
+        await applySignalDescription(record, peer, description);
     } else if (candidate && !peer.ignoreOffer) {
-        if (pc.remoteDescription) await addRemoteCandidate(peer, candidate);
+        if (peer.pc.remoteDescription) await addRemoteCandidate(peer, candidate);
         else peer.candidates.push(candidate);
     }
+}
+
+function queueSignal(record, event) {
+    const current = record.session;
+    if (!current?.joined || !current.roster.some(r => r.user_id === event.from)) return;
+    if (current.kind === 'stage' && current.role !== 'host' && event.from !== current.owner) return;
+    const peer = createPeer(record, event.from);
+    if (!peer) return;
+    runPeerTask(peer, () => signal(record, event), error => {
+        if (record.session === current) status(record, t('call.signal_error', { message: error.message }));
+    });
 }
 
 function appendMessage(record, event) {
@@ -1908,7 +1994,7 @@ export function handleCallEvent(event) {
     }
     else if (event.type === 'call:kicked') { const message = event.message; leaveCall(record); void showAppAlert(message); }
     else if (event.type === 'call:screen') handleScreenShare(record, event);
-    else if (event.type === 'call:signal') void signal(record, event).catch(error => status(record, t('call.signal_error', { message: error.message })));
+    else if (event.type === 'call:signal') queueSignal(record, event);
     else if (event.type === 'call:chat') appendMessage(record, event);
     else if (event.type === 'call:transcript') appendTranscript(record, event);
     else if (event.type === 'call:ended') { const message = event.message; leaveCall(record); void showAppAlert(message); }

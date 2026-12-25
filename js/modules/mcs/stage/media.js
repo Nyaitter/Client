@@ -188,6 +188,8 @@ export function createStageMedia({
         peer.closed = true;
         clearTimeout(peer.restartTimer);
         peer.restartTimer = null;
+        clearTimeout(peer.firstOfferTimer);
+        peer.firstOfferTimer = null;
         peer.candidates.length = 0;
         try {
             const { pc } = peer;
@@ -223,7 +225,8 @@ export function createStageMedia({
             });
         } catch (error) { emitError(error); return null; }
         const peer = {
-            id, pc, makingOffer: false, ignoreOffer: false, settingAnswer: false,
+            id, pc, makingOffer: false, ignoreOffer: false, settingAnswer: false, negotiationRequested: false,
+            queue: Promise.resolve(),
             polite: String(state.selfId).localeCompare(id) > 0, candidates: [], iceRestarts: 0, closed: false, restartTimer: null,
         };
         peers.set(id, peer);
@@ -234,19 +237,9 @@ export function createStageMedia({
         pc.onicecandidate = ({ candidate }) => {
             if (candidate && !peer.closed && !destroyed) sendSignal({ candidate: candidate.toJSON() });
         };
-        pc.onnegotiationneeded = async () => {
-            if (peer.closed || destroyed) return;
-            try {
-                peer.makingOffer = true;
-                const offer = await pc.createOffer();
-                if (peer.closed || destroyed) return;
-                const tuned = { type: offer.type, sdp: tuneOpusSdp(offer.sdp, settings().preset, settings().audioMode) };
-                await pc.setLocalDescription(tuned);
-                if (peer.closed || destroyed) return;
-                tuneAllSenders();
-                sendSignal({ description: pc.localDescription.toJSON() });
-            } catch (error) { emitError(error); }
-            finally { peer.makingOffer = false; }
+        pc.onnegotiationneeded = () => {
+            peer.negotiationRequested = true;
+            runPeerTask(peer, () => negotiate(peer), error => emitError(error));
         };
         pc.ontrack = (event) => handleTrack(id, event);
 
@@ -274,10 +267,10 @@ export function createStageMedia({
             else if (pc.iceConnectionState === 'disconnected') scheduleRestart('disconnected');
         };
 
-        const audioTransceiver = pc.addTransceiver('audio', { direction: 'recvonly' });
-        preferAudioCodecs(audioTransceiver);
-        const videoTransceiver = pc.addTransceiver('video', { direction: 'recvonly' });
-        preferVideoCodecs(videoTransceiver);
+        // 最初の offer を作る側だけが音声・映像の受け口を先に用意する。
+        // 待つ側が先に作ると、受け取った offer の m-line が別のトランスシーバーに
+        // 割り当てられ、m-line が重複する。
+        if (!peer.polite) prepareReceiveTransceivers(peer);
 
         const publisher = state.role !== 'listener' && state.role !== 'requested';
         if (publisher) {
@@ -298,8 +291,112 @@ export function createStageMedia({
                 }
             }
         }
+        // 待つ側は相手の offer を少し待ち、来なければ自分から offer する
+        // （相手だけが接続を作り直した場合に備える）。
+        if (peer.polite && !peer.firstOfferTimer) {
+            peer.firstOfferTimer = setTimeout(() => {
+                peer.firstOfferTimer = null;
+                if (peer.closed || destroyed || pc.remoteDescription || !getState?.()?.joined) return;
+                prepareReceiveTransceivers(peer);
+                peer.negotiationRequested = true;
+                runPeerTask(peer, () => negotiate(peer, true), error => emitError(error));
+            }, FIRST_OFFER_WAIT_MS);
+        }
         tuneAllSenders();
         return peer;
+    }
+
+    function prepareReceiveTransceivers(peer) {
+        if (!peer?.pc) return;
+        try {
+            const kinds = new Set(peer.pc.getTransceivers().map((t) => t.receiver?.track?.kind || t.sender?.track?.kind));
+            if (!kinds.has('audio')) preferAudioCodecs(peer.pc.addTransceiver('audio', { direction: 'recvonly' }));
+            if (!kinds.has('video')) preferVideoCodecs(peer.pc.addTransceiver('video', { direction: 'recvonly' }));
+        } catch (_) {}
+    }
+
+    // 待つ側が最初の offer を待つ時間。過ぎたら自分からも offer する。
+    const FIRST_OFFER_WAIT_MS = 700;
+
+    // 同じピアへのシグナル処理を到着順に直列化する。
+    function runPeerTask(peer, task, onError) {
+        const run = peer.queue.then(task, task);
+        peer.queue = run.then(() => {}, () => {});
+        if (onError) run.catch(onError);
+        return run;
+    }
+
+    async function negotiate(peer, waited = false) {
+        const state = getState?.();
+        if (peer.closed || destroyed || !state?.joined) return;
+        if (!peer.negotiationRequested) return;
+        // polite 側は最初の offer を待つ。両側が同時に offer すると rollback で
+        // トランスシーバーが作り直され、m-line が倍に増えてしまう。
+        if (peer.polite && !peer.pc.remoteDescription && !waited) return;
+        if (peer.pc.signalingState !== 'stable' || peer.settingAnswer) return;
+        peer.negotiationRequested = false;
+        peer.makingOffer = true;
+        try {
+            const offer = await peer.pc.createOffer();
+            if (peer.closed || destroyed) return;
+            const tuned = { type: offer.type, sdp: tuneOpusSdp(offer.sdp, settings().preset, settings().audioMode) };
+            await peer.pc.setLocalDescription(tuned);
+            if (peer.closed || destroyed) return;
+            tuneAllSenders();
+            transport.sendSignal(peer.id, { description: peer.pc.localDescription.toJSON() });
+        } finally { peer.makingOffer = false; }
+    }
+
+    async function applyDescription(peer, description) {
+        const { pc } = peer;
+        if (peer.closed || destroyed) return;
+        const ready = !peer.makingOffer && (pc.signalingState === 'stable' || peer.settingAnswer);
+        const collision = description.type === 'offer' && !ready;
+        peer.ignoreOffer = !peer.polite && collision;
+        if (peer.ignoreOffer) return;
+        peer.settingAnswer = description.type === 'answer';
+        try {
+            await pc.setRemoteDescription(description);
+            if (description.type === 'offer') peer.negotiationRequested = false;
+            for (const queued of peer.candidates.splice(0)) { try { await pc.addIceCandidate(queued); } catch (_) {} }
+        } finally {
+            peer.settingAnswer = false;
+        }
+        if (description.type !== 'offer' || peer.closed || destroyed) return;
+        const answer = await pc.createAnswer();
+        if (peer.closed || destroyed) return;
+        const tuned = { type: answer.type, sdp: tuneOpusSdp(answer.sdp, settings().preset, settings().audioMode) };
+        await pc.setLocalDescription(tuned);
+        if (peer.closed || destroyed) return;
+        tuneAllSenders();
+        transport.sendSignal(peer.id, { description: pc.localDescription.toJSON() });
+    }
+
+    // 接続相手が作り直され、こちらの方が m-line の多い古い接続を持っていると
+    // setRemoteDescription が m-line 順序の不一致で失敗する。その場合は自分側も
+    // 接続を作り直して offer を適用し直す。
+    async function processSignal(peer, event) {
+        const payload = event?.data && typeof event.data === 'object' ? event.data : {};
+        const { description, candidate } = payload;
+        const state = getState?.();
+        if (!state?.joined || destroyed) return;
+        if (description) {
+            try {
+                await applyDescription(peer, description);
+            } catch (error) {
+                if (destroyed) return;
+                console.warn('[stage] remote description did not fit, rebuilding connection:', error?.message || error);
+                const carried = peer.candidates.splice(0);
+                closePeer(peer.id);
+                const rebuilt = createPeer(peer.id);
+                if (!rebuilt) throw error;
+                rebuilt.candidates.push(...carried);
+                if (description.type === 'offer') await runPeerTask(rebuilt, () => applyDescription(rebuilt, description));
+            }
+        } else if (candidate && !peer.ignoreOffer) {
+            if (peer.pc.remoteDescription) { try { await peer.pc.addIceCandidate(candidate); } catch (_) {} }
+            else peer.candidates.push(candidate);
+        }
     }
 
     async function handleSignal(event) {
@@ -312,32 +409,7 @@ export function createStageMedia({
             if (state.role !== 'host' && from !== String(state.hostId)) return;
             const peer = createPeer(from);
             if (!peer) return;
-            const { pc } = peer;
-            const payload = event?.data && typeof event.data === 'object' ? event.data : {};
-            const { description, candidate } = payload;
-            if (description) {
-                const ready = !peer.makingOffer && (pc.signalingState === 'stable' || peer.settingAnswer);
-                const collision = description.type === 'offer' && !ready;
-                peer.ignoreOffer = !peer.polite && collision;
-                if (peer.ignoreOffer) return;
-                peer.settingAnswer = description.type === 'answer';
-                await pc.setRemoteDescription(description);
-                peer.settingAnswer = false;
-                if (peer.closed || destroyed) return;
-                for (const queued of peer.candidates.splice(0)) { try { await pc.addIceCandidate(queued); } catch (_) {} }
-                if (description.type === 'offer') {
-                    const answer = await pc.createAnswer();
-                    if (peer.closed || destroyed) return;
-                    const tuned = { type: answer.type, sdp: tuneOpusSdp(answer.sdp, settings().preset, settings().audioMode) };
-                    await pc.setLocalDescription(tuned);
-                    if (peer.closed || destroyed) return;
-                    tuneAllSenders();
-                    transport.sendSignal(from, { description: pc.localDescription.toJSON() });
-                }
-            } else if (candidate && !peer.ignoreOffer) {
-                if (pc.remoteDescription) await pc.addIceCandidate(candidate);
-                else peer.candidates.push(candidate);
-            }
+            await runPeerTask(peer, () => processSignal(peer, event), error => emitError(error));
         } catch (error) { emitError(error); }
     }
 
