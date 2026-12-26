@@ -37,7 +37,7 @@ async function runBootstrap({ stored, recorded, latestMirror }) {
     const dir = mkdtempSync(join(tmpdir(), 'nyaitter-bootstrap-'));
     writeFileSync(join(dir, 'package.json'), '{"type":"module"}');
     writeFileSync(join(dir, 'bootstrap.js'), readFileSync(join(ROOT, 'bootstrap.js')));
-    const moduleDir = join(dir, 'vendor/nap/client');
+    const moduleDir = join(dir, 'nap_modules/nyaitter/nap/client');
     mkdirSync(moduleDir, { recursive: true });
     writeFileSync(join(moduleDir, 'nap-page.js'), `
         export async function ensurePersistentStorage() { return true; }
@@ -101,10 +101,10 @@ async function runBootstrap({ stored, recorded, latestMirror }) {
             register: async () => ({ active: true, update: async () => {} }),
         },
     };
-    const previousNavigatorDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
     const previous = {
         window: globalThis.window,
         document: globalThis.document,
+        navigator: globalThis.navigator,
         caches: globalThis.caches,
         __bootstrapTestPage: globalThis.__bootstrapTestPage,
         NyaitterClientConfig: globalThis.NyaitterClientConfig,
@@ -112,7 +112,7 @@ async function runBootstrap({ stored, recorded, latestMirror }) {
     };
     globalThis.window = window;
     globalThis.document = document;
-    Object.defineProperty(globalThis, 'navigator', { value: navigator, configurable: true, writable: true });
+    globalThis.navigator = navigator;
     globalThis.caches = caches;
     globalThis.__bootstrapTestPage = state;
     globalThis.NyaitterClientConfig = {
@@ -129,8 +129,6 @@ async function runBootstrap({ stored, recorded, latestMirror }) {
             if (value === undefined) delete globalThis[key];
             else globalThis[key] = value;
         }
-        if (previousNavigatorDescriptor) Object.defineProperty(globalThis, 'navigator', previousNavigatorDescriptor);
-        else delete globalThis.navigator;
         rmSync(dir, { recursive: true, force: true });
     }
     const recordCache = caches.stores.get('nyaitter-version-record');

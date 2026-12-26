@@ -106,7 +106,7 @@ function ensureNyaitterImePackage() {
             .catch(() => null);
         const versionId = manifest?.externals?.[NYAITTER_IME_REF];
         if (!versionId) return;
-        const mod = await import(new URL('vendor/nap/client/nap-page.js', root).href);
+        const mod = await import(new URL('nap_modules/nyaitter/nap/client/nap-page.js', root).href);
         const page = mod.createNapPage({ source: NYAITTER_IME_REF });
         const stored = await page.storedVersions().catch(() => []);
         if (!stored.includes(versionId)) {

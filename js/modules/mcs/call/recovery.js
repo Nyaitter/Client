@@ -34,8 +34,7 @@ export function createRecovery() {
                 const packets = !track ? 0 : matching ? matching.packetsReceived
                     : audio.some(stat => stat.trackIdentifier) ? 0 : total;
                 const old = samples.get(id);
-                const trackKey = track?.id ?? track;
-                if (!old || packets !== old.packets || trackKey !== old.trackKey) samples.set(id, { packets, trackKey, since: now });
+                if (!old || packets !== old.packets || track !== old.track) samples.set(id, { packets, track, since: now });
                 if (!packets || !old || packets === old.packets) progressing = false;
                 if (now - samples.get(id).since >= 6500) missing = true;
             }
