@@ -54,7 +54,7 @@ let nyarkdownPromise = null;
 
 export function ensureNyarkDownReady() {
     if (!nyarkdownPromise) {
-        nyarkdownPromise = import('../../nap_modules/nyaitter/nyarkdown/dist/index.js').then(
+        nyarkdownPromise = import('../../vendor/nyarkdown/dist/index.js').then(
             (lib) => {
                 nyarkdownLib = lib;
                 renderer = lib.createNyarkDownRenderer({

@@ -53,3 +53,13 @@ export function applyDeclineToCalling(state, userId) {
 export function isCallingExpired(state, now = Date.now()) {
     return !state?.active || now >= state.until;
 }
+
+// 呼び出し終了時に自分以外が誰も参加していなければ、ローカルのマイク・カメラ等を解放する。
+export function shouldReleaseUnansweredMedia({ kind, roster = [], selfId = null } = {}) {
+    if (kind !== 'dm') return false;
+    const self = String(selfId ?? '');
+    return !(roster || []).some((person) => {
+        const id = String(person?.user_id ?? person?.id ?? '');
+        return Boolean(id) && id !== self;
+    });
+}
