@@ -1,11 +1,11 @@
 import { t } from './i18n.js';
 import { ICONS } from '../icons.js';
-import { getCurrentUser, getSelectedFiles, getServerClientLimits } from '../state.js';
+import { getCurrentUser, getServerClientLimits } from '../state.js';
 import { emoji_picker_create } from './format.js';
 import { countEffectiveCharacters } from './nyarkdown.js';
+import { setUserAvatarSource } from '../utils/userAvatar.js';
 import {
     escapeHTML,
-    getUserIconUrl,
     formatScheduledTimestamp,
     getGroupIconUrl,
 } from '../utils/helpers.js';
@@ -27,7 +27,6 @@ import {
     cancelMarkdownAttachDrop,
     commitMarkdownAttachDrop,
     getMarkdownEditorValue,
-    getPageZoom,
     insertMarkdownEditorBlockText,
     insertMarkdownEditorText,
     loadMarkdownEditor,
@@ -38,6 +37,7 @@ import {
     setMarkdownEditorValue,
     setupMarkdownEditorPreviewButton,
 } from './markdownEditorShim.js';
+import { getComposerFiles } from './composerFiles.js';
 import { REPLY_CONTROL_OPTIONS } from './replyControlOptions.js';
 import { setupHashtagSuggest } from './hashtagSuggest.js';
 import { getJoinedGroups } from './joinedGroups.js';
@@ -70,7 +70,7 @@ function setPostingAccount(container, account) {
     const selector = container.querySelector('.post-account-selector');
     const icon = selector?.querySelector('.user-icon');
     if (icon) {
-        icon.src = getUserIconUrl(account);
+        setUserAvatarSource(icon, account);
         icon.alt = t('composer.account_icon_alt', { name: account.name || t('composer.account_fallback') });
     }
     if (selector) {
@@ -130,7 +130,6 @@ function loadComposerMenus() {
                     setPostingGroup,
                     getPostingAccountGroups,
                     applyPostGroupSelection,
-                    getPageZoom,
                     renderPostGroupMenuIcon,
                 });
                 composerMenusModule = module;
@@ -689,7 +688,6 @@ export function loadComposerAttach() {
                     deleteFilesViaEdgeFunction,
                     generateComposerAttachmentId,
                     getMarkdownEditorValue,
-                    getPageZoom,
                     insertMarkdownEditorBlockText,
                     isFileKeyInPostDrafts,
                     loadMarkdownEditor,
@@ -1086,7 +1084,6 @@ function loadComposerDrafts() {
                     ensureFileAttachKey,
                     createAttachmentId,
                     revokeFilePreviewUrl,
-                    getPageZoom,
                     closePostGroupMenu,
                     closePostReplyControlMenu,
                     closePostMaskMenu,
@@ -1098,6 +1095,7 @@ function loadComposerDrafts() {
                     readPostDrafts,
                     postDraftsKey,
                     clearComposerDraft,
+                    hasComposerDraftInput,
                 });
                 composerDraftsModule = module;
                 return module;
@@ -1153,11 +1151,17 @@ async function restoreComposerDraft(container, { clearWhenMissing = false } = {}
     if (module) await module.restoreComposerDraft(container, { clearWhenMissing });
 }
 
-function clearComposerDraft(container) {
+function readComposerDraftStorage(container, accountId) {
+    if (!isComposerDraftTarget(container)) return null;
+    return localStorage.getItem(composerDraftKey(accountId));
+}
+
+function clearComposerDraft(container, expected) {
     if (!isComposerDraftTarget(container)) return;
     const accountId = getPostingAccountId(container);
     if (!accountId) return;
     clearTimeout(container._composerDraftTimer);
+    if (expected !== undefined && readComposerDraftStorage(container, accountId) !== expected) return;
     localStorage.removeItem(composerDraftKey(accountId));
 }
 
@@ -1168,11 +1172,6 @@ const POST_DRAFTS_KEY_PREFIX = 'nyaitter-composer-drafts:';
 
 function postDraftsKey(accountId) {
     return `${POST_DRAFTS_KEY_PREFIX}${accountId}`;
-}
-
-function isPostDraftListTarget(container) {
-    if (!container || container.closest('.modal-overlay')) return false;
-    return Boolean(container.querySelector('#post-content') && container.querySelector('#post-submit-button'));
 }
 
 function readPostDrafts(accountId) {
@@ -1191,59 +1190,100 @@ function isFileKeyInPostDrafts(key, accountId) {
     return readPostDrafts(accountId).some((draft) => (draft.files || []).some((file) => file.key === key));
 }
 
+function hasComposerDraftInput(container) {
+    const editor = container?.querySelector('#post-content');
+    return Boolean(editor && getMarkdownEditorValue(editor))
+        || getComposerFiles(container).length > 0
+        || (container?._attachedPolls || []).length > 0;
+}
+
+export function closeComposerDrafts(container) {
+    return composerDraftsModule?.closePostDraftsMenu(container) ?? false;
+}
+
 function setupPostDraftButton(container) {
     const button = container?.querySelector('#post-submit-button');
-    if (!button || !isPostDraftListTarget(container)) return;
-    const runAction = (x, y) => {
-        container._postDraftActionAt = Date.now();
-        const editor = container.querySelector('#post-content');
-        const hasInput = Boolean(editor && getMarkdownEditorValue(editor))
-            || getSelectedFiles().length > 0
-            || (container._attachedPolls || []).length > 0;
-        void loadComposerDrafts().then((module) => {
-            if (hasInput) void module.savePostDraftFromComposer(container);
-            else module.openPostDraftsMenu(container, x, y);
-        }).catch(() => {});
+    const menu = container?.querySelector('.post-drafts-menu');
+    if (!button || !menu) return;
+    button.setAttribute('aria-expanded', 'false');
+    if (menu.id) button.setAttribute('aria-controls', menu.id);
+    button.setAttribute('aria-keyshortcuts', 'Shift+F10');
+    button.setAttribute('aria-description', `${t('composer.drafts')} / ${t('composer.draft_save')} (Shift+F10)`);
+
+    let pending = false;
+    const runAction = async (keyboard = false) => {
+        if (pending || button.disabled) return;
+        const accountId = getPostingAccountId(container);
+        pending = true;
+        try {
+            const module = await loadComposerDrafts();
+            if (!button.isConnected || button.closest('[inert]') || button.disabled
+                || accountId !== getPostingAccountId(container)) return;
+            if (hasComposerDraftInput(container)) {
+                module.closePostDraftsMenu(container);
+                await module.savePostDraftFromComposer(container);
+            } else {
+                module.openPostDraftsMenu(container, { keyboard });
+            }
+        } catch (error) {
+            console.error(error);
+        } finally {
+            pending = false;
+        }
     };
+
+    button.addEventListener('keydown', (event) => {
+        if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
+        event.preventDefault();
+        if (event.repeat) return;
+        void runAction(true);
+    });
+
+    // 長押しと端末の contextmenu を同じ押下につき一度だけ扱う。
+    let cancelPress = null;
+    let held = false;
     button.addEventListener('contextmenu', (event) => {
         event.preventDefault();
-        // 長押しと右クリックが重なった場合は、先に動いた方だけを扱う。
-        if (Date.now() - (container._postDraftActionAt || 0) < 500) return;
-        runAction(event.clientX, event.clientY);
+        if (held) return;
+        if (cancelPress) {
+            cancelPress();
+            held = true;
+        }
+        void runAction();
     });
     button.addEventListener('pointerdown', (event) => {
-        if (event.button !== undefined && event.button !== 0) return;
-        const startX = event.clientX;
-        const startY = event.clientY;
+        cancelPress?.();
+        held = false;
+        if (event.button !== 0 || event.isPrimary === false) return;
+        const { pointerId, clientX, clientY } = event;
         const cleanup = () => {
             clearTimeout(timer);
             document.removeEventListener('pointermove', onMove, true);
             document.removeEventListener('pointerup', onUp, true);
             document.removeEventListener('pointercancel', onUp, true);
+            cancelPress = null;
         };
         const onMove = (moveEvent) => {
-            if (Math.hypot(moveEvent.clientX - startX, moveEvent.clientY - startY) > 10) cleanup();
+            if (moveEvent.pointerId === pointerId && Math.hypot(moveEvent.clientX - clientX, moveEvent.clientY - clientY) > 10) cleanup();
         };
-        const onUp = () => cleanup();
+        const onUp = (upEvent) => {
+            if (upEvent.pointerId === pointerId) cleanup();
+        };
         const timer = setTimeout(() => {
             cleanup();
-            if (Date.now() - (container._postDraftActionAt || 0) < 500) return;
-            container._postDraftSuppressClickUntil = Date.now() + 600;
-            runAction(startX, startY);
+            held = true;
+            void runAction();
         }, 380);
+        cancelPress = cleanup;
         document.addEventListener('pointermove', onMove, true);
         document.addEventListener('pointerup', onUp, true);
         document.addEventListener('pointercancel', onUp, true);
     });
-    // 長押しの直後に届くクリックは投稿として扱わない。
-    if (container._postDraftClickHooked) return;
-    container._postDraftClickHooked = true;
-    container.addEventListener('click', (event) => {
-        const submitButton = container.querySelector('#post-submit-button');
-        if (Date.now() < (container._postDraftSuppressClickUntil || 0) && submitButton?.contains(event.target)) {
-            event.preventDefault();
-            event.stopPropagation();
-        }
+    // 長押しの指を離したときだけ投稿を止める。次のタップやキー操作は通す。
+    button.addEventListener('click', (event) => {
+        if (!held || event.detail === 0) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
     }, true);
 }
 
@@ -1259,7 +1299,7 @@ export function createAttachmentId(usedIds = new Set()) {
 
 function composerUsedAttachmentIds(container) {
     const used = new Set();
-    for (const file of getSelectedFiles()) {
+    for (const file of getComposerFiles(container)) {
         if (file._attachId) used.add(file._attachId);
     }
     for (const poll of container?._attachedPolls || []) {
@@ -1309,6 +1349,8 @@ function loadComposerSubmit() {
             ([module]) => {
                 module.registerComposerSubmitDeps({
                     clearComposerDraft,
+                    closeAttachSettings,
+                    closeComposerDrafts,
                     closePostMaskMenu,
                     closePostModal,
                     deleteFilesViaEdgeFunction,
@@ -1321,8 +1363,10 @@ function loadComposerSubmit() {
                     getPostingReplyControl,
                     isFileKeyInPostDrafts,
                     markNotificationsReadForPost,
+                    readComposerDraftStorage,
                     renderPost,
                     revokeFilePreviewUrl,
+                    scheduleComposerDraftSave,
                     setActionCountAnimated,
                     setMarkdownEditorValue,
                     setPostMaskActive,

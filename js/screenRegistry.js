@@ -1,4 +1,5 @@
 import { showMainScreen } from './screens/timelineScreen.js';
+import { getSearchHistoryTab, isHistoryTraversalNavigation } from './modules/scroll.js';
 import {
     openLoginApprovalModal,
     openAccountRecoveryModal,
@@ -10,12 +11,13 @@ import {
 // a one-time module fetch when a screen is first opened.
 const lazyScreen = (importer, exportName) => async (...args) => (await importer())[exportName](...args);
 
-const showStagesScreen = lazyScreen(() => import('./screens/stagesScreen.js'), 'showStagesScreen');
+const showStagesScreen = lazyScreen(() => import('./modules/mcs/stage/stageScreen.js'), 'showStagesScreen');
 const showCallScreen = lazyScreen(() => import('./screens/callScreen.js'), 'showCallScreen');
 const showExploreScreen = lazyScreen(() => import('./screens/exploreScreen.js'), 'showExploreScreen');
 const showSearchResults = lazyScreen(() => import('./screens/searchScreen.js'), 'showSearchResults');
 const showNotificationsScreen = lazyScreen(() => import('./screens/notificationsScreen.js'), 'showNotificationsScreen');
 const showLikesScreen = lazyScreen(() => import('./screens/likesStarsScreen.js'), 'showLikesScreen');
+const showRankingScreen = lazyScreen(() => import('./screens/rankingScreen.js'), 'showRankingScreen');
 const showHubScreen = lazyScreen(() => import('./screens/hubScreen.js'), 'showHubScreen');
 const showStarsScreen = lazyScreen(() => import('./screens/likesStarsScreen.js'), 'showStarsScreen');
 const showPostDetail = lazyScreen(() => import('./screens/postDetailScreen.js'), 'showPostDetail');
@@ -29,6 +31,7 @@ const showAdminReportDetailScreen = lazyScreen(() => import('./screens/adminScre
 const showAdminLogsScreen = lazyScreen(() => import('./screens/adminScreen.js'), 'showAdminLogsScreen');
 const showRuleScreen = lazyScreen(() => import('./screens/ruleScreen.js'), 'showRuleScreen');
 const showNyaitterAuthScreen = lazyScreen(() => import('./screens/nyaitterAuthScreen.js'), 'showNyaitterAuthScreen');
+const showLinkRequestScreen = lazyScreen(() => import('./screens/nyaitterAuthScreen.js'), 'showLinkRequestScreen');
 const showDocsPortalScreen = lazyScreen(() => import('./screens/docsPortalScreen.js'), 'showDocsPortalScreen');
 const showDocsApiScreen = lazyScreen(() => import('./screens/docsApiScreen.js'), 'showDocsApiScreen');
 const showClientVersionsScreen = lazyScreen(() => import('./screens/clientVersionsScreen.js'), 'showClientVersionsScreen');
@@ -54,7 +57,9 @@ const screenHandlers = {
         }
         return showProfileScreen(params.userId, params.subpage, showScreenFn);
     },
-    search: (params, showScreenFn) => showSearchResults(params.query, 'posts', showScreenFn),
+    search: (params, showScreenFn) => showSearchResults(params.query, getSearchHistoryTab(), showScreenFn, params, {
+        restoreHistory: isHistoryTraversalNavigation(),
+    }),
     'admin-report-detail': (params, showScreenFn) => showAdminReportDetailScreen(params.reportId, showScreenFn),
     'admin-reports': (_, showScreenFn) => showAdminReportsScreen(showScreenFn),
     'admin-logs': (_, showScreenFn) => showAdminLogsScreen(showScreenFn),
@@ -88,6 +93,7 @@ const screenHandlers = {
     },
     explore: (_, showScreenFn) => showExploreScreen(showScreenFn),
     notifications: (_, showScreenFn) => showNotificationsScreen(showScreenFn),
+    ranking: (_, showScreenFn) => showRankingScreen(showScreenFn),
     likes: (_, showScreenFn) => showLikesScreen(showScreenFn),
     hub: (params, showScreenFn) => showHubScreen(params, showScreenFn),
     stars: (_, showScreenFn) => showStarsScreen(showScreenFn),
@@ -95,6 +101,7 @@ const screenHandlers = {
     'docs-api': (_, showScreenFn) => showDocsApiScreen(showScreenFn),
     'doc-detail': (params, showScreenFn) => showDocDetailScreen(params.docId, showScreenFn),
     'docs-portal': (_, showScreenFn) => showDocsPortalScreen(showScreenFn),
+    'link-request': (params, showScreenFn) => showLinkRequestScreen(params.requestId, showScreenFn),
     'nyaitter-auth': (_, showScreenFn) => showNyaitterAuthScreen(showScreenFn),
 };
 

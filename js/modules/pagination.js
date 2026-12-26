@@ -22,6 +22,8 @@ import { getSavedScrollTargetY, scrollWindowTo } from './scroll.js';
 import { createViewportObserver } from '../utils/viewport.js';
 import { getPostsPerPage } from './theme.js';
 import { ICONS } from '../icons.js';
+import { postSearchParams } from '../utils/postSearchOptions.js';
+import { fetchProfileSearchPage } from './scopedListSearch.js';
 
 export function isPrivateSectionError(error) {
     return error?.status === 403 && error?.data?.visibility === 'private';
@@ -119,7 +121,11 @@ export async function fetchOptimizedPostPage(
         };
     } else if (type === 'likes' || type === 'stars') {
         const from = page * pageSize;
-        if (options.userId) {
+        if (options.userId != null) {
+            if (options.scopedQuery) {
+                const { rows: posts, hasMore, nextCursor } = await fetchProfileSearchPage(type, options, pageSize, beforeCursor);
+                return { posts, hasMore, nextCursor, showPinPost: false, context: null };
+            }
             const data = type === 'likes'
                 ? await globalThis.NyaitterClientInstance.users.getLikes(options.userId, { limit: pageSize, offset: from }, { signal: options.signal })
                 : await globalThis.NyaitterClientInstance.users.getStars(options.userId, { limit: pageSize, offset: from }, { signal: options.signal });
@@ -155,11 +161,19 @@ export async function fetchOptimizedPostPage(
         return null;
     }
 
-    const data = await globalThis.NyaitterClientInstance.posts.getPage(pageQuery, { signal: options.signal });
+    const client = globalThis.NyaitterClientInstance;
+    const advanced = type === 'search' && options.postSearch;
+    const data = advanced
+        ? await client.request('GET', '/posts/page', {
+            query: { mode: 'search', q: pageQuery.query, limit: pageSize, ...advanced,
+                ...(pageQuery.cursor ? { cursor: pageQuery.cursor } : { offset: pageQuery.offset }) },
+            signal: options.signal,
+        })
+        : await client.posts.getPage(pageQuery, { signal: options.signal });
     const posts = data.posts || [];
     const hasMore = !!(data.has_more ?? data.has_next);
     const nextCursor = usesOffsetOrder ? null : (data.next_cursor ?? (
-        hasMore && posts.length > 0 ? String(posts[posts.length - 1].id) : null
+        !advanced && hasMore && posts.length > 0 ? String(posts[posts.length - 1].id) : null
     ));
     return {
         posts,
@@ -207,7 +221,7 @@ export function createPaginationControls(container, pagination, loadPage) {
         if (!canLoad()) return;
         const rect = trigger.getBoundingClientRect();
         const height = window.innerHeight || document.documentElement.clientHeight || 0;
-        if (rect.top <= height + 300 && rect.bottom >= -300) void loadMore();
+        if (rect.top <= height + 240 && rect.bottom >= -240) void loadMore();
     };
     const loadMore = async ({ cachedOnly = false } = {}) => {
         if (!canLoad()) return false;
@@ -250,7 +264,7 @@ export function createPaginationControls(container, pagination, loadPage) {
 
     const observer = createViewportObserver((entries) => {
         if (entries[0].isIntersecting) void loadMore();
-    }, { rootMargin: '300px' });
+    }, { rootMargin: '240px' });
     paginationObserver?.disconnect();
     paginationObserver = observer;
     observer.observe(trigger);
@@ -303,6 +317,24 @@ function insertRenderedPosts(trigger, posts, state) {
     finalizePostSizes(posts.filter(Boolean));
 }
 
+export function loadOwnReactionPosts(container, type, options = {}) {
+    const { scopedQuery, ...listOptions } = options;
+    if (!scopedQuery) return loadPostsWithPagination(container, type, listOptions);
+
+    // 検索結果と未絞り込み一覧はキャッシュを共有しない。
+    return loadPostsWithPagination(container, 'search', {
+        query: scopedQuery,
+        postSearch: postSearchParams({
+            liked: type === 'likes',
+            bookmarked: type === 'stars',
+            order: 'latest',
+        }),
+        signal: listOptions.signal,
+        isCurrent: listOptions.isCurrent,
+        noPagePrefetch: true,
+    });
+}
+
 export async function loadPostsWithPagination(container, type, options = {}) {
     options = bindPaginationOptionsToRoute(options);
     if (!container.isConnected || !options.isCurrent()) return;
@@ -313,7 +345,7 @@ export async function loadPostsWithPagination(container, type, options = {}) {
     if (getCurrentPagination() !== pagination || !container.isConnected || !options.isCurrent()) return;
     const { trigger, isActive, loadMore, showLoadError, disconnect } =
         createPaginationControls(container, pagination, loadPage);
-    const postPageCache = options.pageCache || { pages: new Map() };
+    const postPageCache = (!options.scopedQuery && options.pageCache) || { pages: new Map() };
     const preloadPromises = new Map();
     // 広告の読み込みはポスト取得と並行し、差し込む時点で待つ。
     const advertisingStatePromise = loadAdvertisingState();
@@ -324,7 +356,7 @@ export async function loadPostsWithPagination(container, type, options = {}) {
     let nextCursor = null;
 
     const triggerPreloadNext = (nextPage, cursor) => {
-        if (!pagination.hasMore) return;
+        if (!pagination.hasMore || options.scopedQuery || options.noPagePrefetch) return;
         if (postPageCache.pages.has(nextPage) || preloadPromises.has(nextPage)) return;
 
         const promise = fetchOptimizedPostPage(type, options, nextPage, cursor)
@@ -448,7 +480,7 @@ export async function loadPostsWithPagination(container, type, options = {}) {
                 const key = options.subType === 'replies_only' ? 'replies' : type;
                 trigger.textContent = container.querySelector('.post')
                     ? t('pagination.all_posts_loaded')
-                    : t(emptyMessages[key]);
+                    : t(options.scopedQuery ? 'pagination.empty_search' : emptyMessages[key]);
             }
             return true;
         } catch (error) {
@@ -459,8 +491,7 @@ export async function loadPostsWithPagination(container, type, options = {}) {
             };
             if (isPrivateSectionError(error) && postPrivateMessageKeys[type]) {
                 pagination.hasMore = false;
-                trigger.innerHTML =
-                    `<p class="nui-empty-text" style="padding: 2rem; text-align:center;">${t(postPrivateMessageKeys[type])}</p>`;
+                container.innerHTML = privateSectionNoticeHtml(postPrivateMessageKeys[type]);
             } else {
                 console.error('ポストの読み込みに失敗:', error);
                 if (fetching) {
@@ -479,7 +510,7 @@ export async function loadPostsWithPagination(container, type, options = {}) {
     // スクロール位置が保存されており、かつキャッシュが存在する場合、
     // 目標のスクロール位置を十分にカバーできる高さになるまでキャッシュから連続ロードする
     const targetScrollY = getSavedScrollTargetY();
-    if (loadedFirstPage && isActive() && targetScrollY > 0) {
+    if (loadedFirstPage && !options.scopedQuery && isActive() && targetScrollY > 0) {
         const MAX_AUTO_RESTORE_PAGES = 30;
         let iteration = 0;
         while (
