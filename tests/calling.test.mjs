@@ -42,3 +42,10 @@ test('既に拒否した相手は最初から呼び出し対象に入らない',
     assert.deepEqual(state.targets, ['3']);
     assert.equal(calling.createCallingState({ members, selfId: 1, joinedIds: [1], declinedIds: [2, 3], now: 0 }), null);
 });
+
+test('DM通話で未応答のまま終了したとき、他に誰も参加していなければメディアを解放する', () => {
+    assert.equal(calling.shouldReleaseUnansweredMedia({ kind: 'dm', selfId: 1, roster: [{ user_id: 1 }] }), true);
+    assert.equal(calling.shouldReleaseUnansweredMedia({ kind: 'dm', selfId: 1, roster: [] }), true);
+    assert.equal(calling.shouldReleaseUnansweredMedia({ kind: 'dm', selfId: 1, roster: [{ user_id: 1 }, { user_id: 2 }] }), false);
+    assert.equal(calling.shouldReleaseUnansweredMedia({ kind: 'stage', selfId: 1, roster: [{ user_id: 1 }] }), false);
+});

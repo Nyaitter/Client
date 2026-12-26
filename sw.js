@@ -72,6 +72,10 @@ function loadNyaitterJsPin() {
 }
 
 async function importNyaitterJs() {
+  try {
+    importScripts('./vendor/nyaitter.js/dist/nyaitter.js');
+    if (globalThis.Nyaitter?.NyaitterClient) return;
+  } catch (_) {}
   const pin = await loadNyaitterJsPin();
   if (pin) importScripts(`${NAP_CDN_BASE}/nyaitter/nyaitter.js/${pin}/dist/nyaitter.js`);
 }
