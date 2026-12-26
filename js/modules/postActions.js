@@ -1,3 +1,4 @@
+import { loadStylesheets } from './stylesheets.js';
 import { t } from './i18n.js';
 import { getCurrentUser, getPublicProfileCache, getPublicProfileCacheKey } from '../state.js';
 import {
@@ -642,6 +643,7 @@ export async function renderCommunityNoteCard(post, postBody, { immediate = fals
         const note =
             notes.find((n) => String(n?.status) === 'public') || notes[0];
         if (!note) return;
+        await loadStylesheets('communityNote');
 
         let container = null;
         try {
@@ -1069,10 +1071,11 @@ export async function renderCommunityNoteCard(post, postBody, { immediate = fals
     }
 }
 
-export function openCommunityNoteModal(postId, post, postBody) {
+export async function openCommunityNoteModal(postId, post, postBody) {
     const numericPostId = Number(postId);
     if (!Number.isFinite(numericPostId)) return;
 
+    await loadStylesheets('communityNote').catch(console.error);
     let existingModal = document.getElementById('community-note-create-modal');
     if (existingModal) existingModal.remove();
 

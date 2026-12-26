@@ -1,7 +1,6 @@
 import {
     customEmojiFormats,
     customEmojiIds,
-    customEmojiPromise,
     customEmojiSet,
     getEmoji,
 } from './nyarkdown.js';
@@ -9,7 +8,6 @@ import {
 export {
     customEmojiFormats,
     customEmojiIds,
-    customEmojiPromise,
     customEmojiSet,
     getEmoji,
 };

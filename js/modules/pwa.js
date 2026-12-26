@@ -79,6 +79,17 @@ export function registerPwaServiceWorker() {
     return getPwaRegistrationPromise();
 }
 
+export async function cachePwaStartupAssets(registration) {
+    if (!registration) return;
+    const { active } = await navigator.serviceWorker.ready;
+    const scope = registration.scope;
+    const assets = performance.getEntriesByType('resource')
+        .filter(({ name, initiatorType }) => name.startsWith(scope)
+            && (initiatorType !== 'fetch' || name.startsWith(new URL('langs/', scope).href)))
+        .map(({ name }) => name);
+    active?.postMessage({ type: 'nyaitter:cache-startup', assets: [...new Set(assets)] });
+}
+
 // 端末の購読はブラウザで共有されるため、利用者ごとに endpoint を記録し、
 // 設定画面では今の利用者のものだけを購読中として扱う。
 const PUSH_ENDPOINTS_KEY = 'nyaitter_push_subscription_endpoints';

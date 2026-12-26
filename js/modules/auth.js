@@ -1,3 +1,4 @@
+import { loadStylesheets } from './stylesheets.js';
 import { t } from './i18n.js';
 import { DOM } from '../dom.js';
 import { getCurrentUser, setCurrentUser, setRecommendedUsersCache, getDmUnreadCounts } from '../state.js';
@@ -90,7 +91,8 @@ function loadLoginScript() {
 }
 
 export async function openLoginModal(options = {}) {
-    if (!await loadLoginScript()) return false;
+    const [ready] = await Promise.all([loadLoginScript(), loadStylesheets('auth')]);
+    if (!ready) return false;
     return (await window.openNyaitterLoginModal(options)) !== false;
 }
 
@@ -180,7 +182,10 @@ export function addAccountToList(user) {
 
 // 凍結の異議申し立て・アカウント切り替え・ログイン承認・復旧のモーダルは
 // 使う時点で読み込む。凍結中・承認リンク・切り替え操作のときだけ必要になる。
-const loadAuthModals = () => import('./authModals.js');
+const loadAuthModals = async () => {
+    const [module] = await Promise.all([import('./authModals.js'), loadStylesheets('auth')]);
+    return module;
+};
 export const openAccountSwitcherModal = async (...args) => (await loadAuthModals()).openAccountSwitcherModal(...args);
 export const openLoginApprovalModal = async (...args) => (await loadAuthModals()).openLoginApprovalModal(...args);
 export const lookupDeviceLoginRequest = async (...args) => (await loadAuthModals()).lookupDeviceLoginRequest(...args);
@@ -311,7 +316,8 @@ export async function checkSession({
         } catch (_) {}
         cacheUser(userData);
         if (userData.freeze) {
-            freezeScreen ??= await import('./freezeScreen.js');
+            const [module] = await Promise.all([import('./freezeScreen.js'), loadStylesheets('auth')]);
+            freezeScreen = module;
             if (generation !== sessionCheckGeneration) return getCurrentUser();
             freezeScreen.showFreezeScreen(userData);
             showLoading(false);

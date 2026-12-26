@@ -1,3 +1,4 @@
+import { loadStylesheets } from './modules/stylesheets.js';
 import { showMainScreen } from './screens/timelineScreen.js';
 import { getSearchHistoryTab, isHistoryTraversalNavigation } from './modules/scroll.js';
 import {
@@ -111,4 +112,41 @@ export function getScreenHandler(screenName) {
 
 export function renderRoute(route, showScreenFn) {
     return getScreenHandler(route?.name || 'main')(route?.params || {}, showScreenFn);
+}
+
+const routeStyles = {
+    main: ['timeline'],
+    'post-detail': ['timeline', 'postDetail'],
+    'post-activity': ['postDetail', 'social'],
+    dm: ['dm', 'timeline', 'social'],
+    stage: ['stage'],
+    stages: ['stage'],
+    'call-dm': ['call'],
+    'call-stage': ['call', 'stage'],
+    settings: ['settings', 'social'],
+    'debug-versions': ['settings'],
+    profile: ['timeline', 'social'],
+    notifications: ['notifications', 'timeline'],
+    'login-approval': ['notifications', 'timeline'],
+    'account-recovery': ['notifications', 'timeline'],
+    search: ['social', 'timeline'],
+    explore: ['social', 'timeline'],
+    likes: ['timeline'],
+    stars: ['timeline'],
+    groups: ['social'],
+    'group-detail': ['social', 'timeline'],
+    hub: ['hub'],
+    rule: ['rule'],
+    'docs-api': ['docs'],
+    'doc-detail': ['docs'],
+    'docs-portal': ['docs'],
+    'admin-reports': ['admin'],
+    'admin-report-detail': ['admin', 'timeline'],
+    'admin-logs': ['admin'],
+    'link-request': ['nyaitterAuth'],
+    'nyaitter-auth': ['nyaitterAuth'],
+};
+
+export function loadRouteStyles(name) {
+    return loadStylesheets(...(routeStyles[name] || []));
 }

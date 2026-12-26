@@ -5,7 +5,7 @@ import {
     getSafeImageDataUrl,
 } from './helpers.js';
 
-const DEFAULT_AVATAR_URL = new URL('../../emoji/neko.svg', import.meta.url).href;
+const DEFAULT_AVATAR_URL = new URL('../../icons/default-avatar.svg', import.meta.url).href;
 const AVATAR_ATTR = 'data-user-avatar';
 
 export function getUserIconUrl(user) {

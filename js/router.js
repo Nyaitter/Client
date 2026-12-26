@@ -1,3 +1,5 @@
+import { loadRouteStyles } from './screenRegistry.js';
+import { loadStylesheets } from './modules/stylesheets.js';
 import { t } from './modules/i18n.js';
 import { DOM } from './dom.js';
 import {
@@ -207,6 +209,10 @@ export async function router() {
     await handlePendingPushNotificationOpen();
     if (document.documentElement.dataset.guestAccess !== 'ready') return;
     const generation = ++routerGeneration;
+    if (document.body.dataset.activeScreen) {
+        await loadStylesheets('navigationMotion').catch(console.error);
+        if (generation !== routerGeneration) return;
+    }
     const finishSync = trackRouteSync(location.hash || '#');
     finishRouteSync = finishSync;
     try {
@@ -290,7 +296,10 @@ async function navigateRoute(generation) {
             if (generation !== routerGeneration) return;
             return showScreen(screenId, { restart: true, transition: transitionForHash(hash) });
         };
-        await renderRoute(route || { name: 'main' }, routeShowScreen);
+        const target = route || { name: 'main' };
+        await loadRouteStyles(target.name);
+        if (generation !== routerGeneration) return;
+        await renderRoute(target, routeShowScreen);
     } catch (error) {
         if (generation !== routerGeneration) return;
         console.error('Routing error:', error);

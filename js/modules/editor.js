@@ -1,6 +1,7 @@
+import { loadStylesheets } from './stylesheets.js';
 import { t } from './i18n.js';
 import { getCurrentUser } from '../state.js';
-import { customEmojiPromise, renderNyarkDown } from './nyarkdown.js';
+import { renderNyarkDown } from './nyarkdown.js';
 import { getCachedUser, getCachedUserByHandleId } from './cache.js';
 import { scheduleNextFrame, showToast } from '../utils/helpers.js';
 import { applyServerInputLimits } from '../utils/inputLimits.js';
@@ -3264,7 +3265,6 @@ export function attachMarkdownContentEditor(editor) {
         }
         renderDirectContentEditor(editor, { start: getMarkdownEditorValue(editor).length, end: getMarkdownEditorValue(editor).length });
         autoResizeMarkdownEditor(editor);
-        void customEmojiPromise.then(() => renderDirectContentEditor(editor));
         return editor;
     }
     if (!(editor instanceof HTMLTextAreaElement)) return editor;
@@ -3330,7 +3330,6 @@ export function attachMarkdownContentEditor(editor) {
         }
     }
 
-    void customEmojiPromise.then(() => updateMarkdownEditorPreview(editor));
     updateMarkdownEditorPreview(editor);
     scheduleNextFrame(() => {
         autoResizeMarkdownEditor(editor);
@@ -4208,7 +4207,9 @@ function hideMarkdownSyntaxPanel() {
     markdownSyntaxPanelKeyboardScroll = false;
 }
 
-function toggleMarkdownSyntaxPanel(editor, anchor, event = null) {
+async function toggleMarkdownSyntaxPanel(editor, anchor, event = null) {
+    await loadStylesheets('markdownSyntax').catch(console.error);
+    if (!editor.isConnected) return;
     const panel = ensureMarkdownSyntaxPanel();
     if (!panel.hidden && markdownSyntaxPanelEditor === editor) {
         hideMarkdownSyntaxPanel();

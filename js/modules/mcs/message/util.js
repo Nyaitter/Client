@@ -71,7 +71,7 @@ export function getInitial(name) {
     return chars.length ? chars[0].toUpperCase() : '?';
 }
 
-const NEKO_PATH = new URL('../../../../emoji/neko.svg', import.meta.url).href;
+const NEKO_PATH = new URL('../../../../icons/default-avatar.svg', import.meta.url).href;
 
 export function userIconUrl(user) {
     if (!user || typeof user !== 'object') return NEKO_PATH;

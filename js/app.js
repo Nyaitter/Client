@@ -37,9 +37,8 @@ export function initApp() {
     setupGlobalEventListeners();
 
     // ── Service Worker registration (non-blocking) ───────────────────────────
-    void import('./modules/pwa.js')
-        .then((module) => module.registerPwaServiceWorker())
-        .catch(() => {});
+    const pwa = import('./modules/pwa.js');
+    const registration = pwa.then((module) => module.registerPwaServiceWorker());
 
     // ── Primary startup sequence ─────────────────────────────────────────────
     void (async () => {
@@ -62,6 +61,10 @@ export function initApp() {
             console.error('[startup] app initialization failed:', err);
             DOM.loadingOverlay?.classList.add('hidden');
             showConnectionErrorOverlay();
+        } finally {
+            void Promise.all([pwa, registration])
+                .then(([module, worker]) => module.cachePwaStartupAssets(worker))
+                .catch((error) => console.warn('Offline startup setup failed:', error));
         }
     })();
 }

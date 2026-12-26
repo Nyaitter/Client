@@ -1,3 +1,4 @@
+import { loadStylesheets } from './stylesheets.js';
 import { ICONS } from '../icons.js';
 import { escapeHTML, showAppConfirm, svgEmojiAttr } from '../utils/helpers.js';
 import { positionElementRelativeToAnchor } from '../utils/anchorPosition.js';
@@ -5,7 +6,7 @@ import { t } from './i18n.js';
 import {
     customEmojiFormats,
     customEmojiIds,
-    customEmojiPromise,
+    loadCustomEmojiList,
     customEmojiSet,
 } from './nyarkdown.js';
 import {
@@ -133,8 +134,9 @@ export async function emoji_picker_create({
         .filter(Boolean);
     const wantedSetIds = [...new Set([...getPickerSetIds(), ...recentSetIds])];
     const [emojiList] = await Promise.all([
-        customEmojiPromise,
+        loadCustomEmojiList(),
         wantedSetIds.length > 0 ? lookupHubEmojiSets(wantedSetIds).catch(() => []) : Promise.resolve([]),
+        loadStylesheets('emojiPicker'),
     ]);
     const nameById = new Map(
         (Array.isArray(emojiList) ? emojiList : []).map((emoji) => [

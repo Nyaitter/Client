@@ -1,3 +1,4 @@
+import { loadStylesheets } from '../modules/stylesheets.js';
 import { normalizeDmRealtimeSend } from '../modules/dmTyping.js';
 import { DOM } from '../dom.js';
 import { showMobileDmDock, setShowMobileDmDock } from '../modules/dmDock.js';
@@ -2970,8 +2971,13 @@ export async function showSettingsScreen(
     }
 
     let soundPickerCleanup = null;
+    let soundSelection = 0;
     let messagePrivacyCleanup = null;
-    settingsScreenContext?.addCleanup(() => { soundPickerCleanup?.(); soundPickerCleanup = null; });
+    settingsScreenContext?.addCleanup(() => {
+        soundSelection++;
+        soundPickerCleanup?.();
+        soundPickerCleanup = null;
+    });
     settingsScreenContext?.addCleanup(() => { messagePrivacyCleanup?.destroy?.(); messagePrivacyCleanup = null; });
     const selectSettingsGroup = (group, requestedBadge = null) => {
         const resolved = group === 'connection' ? 'usage' : group;
@@ -3023,10 +3029,16 @@ export async function showSettingsScreen(
         }
         if (activeGroup === 'notifications') void loadPushSettingsState();
         const soundHost = document.getElementById('settings-sound-root');
-        if (activeGroup === 'sound') {
-            if (soundHost && !soundPickerCleanup) soundPickerCleanup = mountSoundSettings(soundHost);
-        } else if (soundPickerCleanup) {
-            soundPickerCleanup(); soundPickerCleanup = null;
+        const selection = ++soundSelection;
+        if (activeGroup === 'sound' && soundHost && !soundPickerCleanup) {
+            void loadStylesheets('sound').then(() => {
+                if (selection === soundSelection && soundHost.isConnected) {
+                    soundPickerCleanup = mountSoundSettings(soundHost);
+                }
+            }).catch(console.error);
+        } else if (activeGroup !== 'sound' && soundPickerCleanup) {
+            soundPickerCleanup();
+            soundPickerCleanup = null;
             soundHost?.replaceChildren();
         }
         const messagePrivacyHost = document.getElementById('settings-message-privacy-root');

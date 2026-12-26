@@ -106,7 +106,8 @@ function getSdkClient() {
   return sdkClientPromise;
 }
 
-const CACHE_NAME = 'nyaitter-client';
+const CACHE_NAME = 'nyaitter-client-static-v1';
+const HASHED_ASSET = /\.[a-f0-9]{16}\./i;
 const REVALIDATE_INTERVAL = 30_000;
 let cachePromise;
 const pendingFetches = new Map();
@@ -122,11 +123,11 @@ function openAssetCache() {
   return cachePromise;
 }
 
-function fetchAsset(request, cacheKey, event) {
+function fetchAsset(request, cacheKey, event, cache = 'default') {
   const key = request.url;
   let pending = pendingFetches.get(key);
   if (!pending) {
-    pending = fetch(request).then((response) => {
+    pending = fetch(request, { cache }).then((response) => {
       if (isCacheableStaticResponse(response)) {
         const copy = response.clone();
         // Cache storage errors must not discard a successful network response.
@@ -160,20 +161,14 @@ function matchesEndpointPath(url, endpointPath) {
 // 配信ベース配下 (任意のリバースプロキシ接頭辞) でもパス接頭辞を保つよう、APP_SHELL は
 // ルート直下絶対パスではなく SW スクリプト (self.location) 基準の相対で解決する。
 const APP_SHELL_PATHS = [
-  './',
   'index.html',
   'js/debugSession.js',
-  'js/modules/debugExport.js',
-  'js/utils/debugScreenshot.js',
-  'js/utils/zip.js',
   'config.js',
   'i18n.js',
   'bootstrap.js',
   'manifest.json',
   'manifest.webmanifest',
   'favicon.png',
-  'pwa-icon-192.png',
-  'pwa-icon-512.png',
 ];
 
 const APP_SHELL = APP_SHELL_PATHS.map((path) => new URL(path, self.location.href).href);
@@ -197,7 +192,7 @@ function getSafeNotificationUrl(value) {
 }
 
 function getPushFallbackIconUrl() {
-  return new URL('emoji/neko.svg', self.registration.scope || self.location.href).href;
+  return new URL('icons/default-avatar.svg', self.registration.scope || self.location.href).href;
 }
 
 function getPushBadgeUrl() {
@@ -273,6 +268,22 @@ async function cacheAppShell() {
   }));
 }
 
+async function cacheStartupAssets(assets) {
+  const scope = self.registration.scope;
+  const cache = await openAssetCache();
+  if (!cache) return;
+  await configReady;
+  await Promise.allSettled(assets.map(async (asset) => {
+    const url = new URL(asset);
+    if (!url.href.startsWith(scope) || url.search || !STATIC_ASSET_PATTERN.test(url.pathname)
+      || /\/(?:emoji\/|nap_modules\/|nap\.json$|sw\.js$)/.test(url.pathname)
+      || matchesEndpointPath(url, apiEndpointPath) || matchesEndpointPath(url, userFileEndpointPath)
+      || await cache.match(url.href)) return;
+    const response = await fetch(url.href, { cache: 'force-cache' });
+    if (isCacheableStaticResponse(response)) await cache.put(url.href, response);
+  }));
+}
+
 self.addEventListener('message', (event) => {
   const data = event.data || {};
   const port = event.ports && event.ports[0];
@@ -283,6 +294,9 @@ self.addEventListener('message', (event) => {
         await self.NyaitterDmKeyCodeStore?.saveDerivedKey(data.userId, data.version, data.key);
       } catch (_) {}
     })());
+  }
+  if (data.type === 'nyaitter:cache-startup' && Array.isArray(data.assets)) {
+    event.waitUntil(cacheStartupAssets(data.assets).then(() => port?.postMessage({ ok: true })));
   }
   if (data.type === 'nyaitter:client-update') {
     event.waitUntil((async () => {
@@ -299,34 +313,7 @@ self.addEventListener('message', (event) => {
 });
 
 self.addEventListener('install', (event) => {
-  event.waitUntil((async () => {
-    // シェルは新しい内容で上書きし、シェルに無いエントリだけを消す。
-    // 先に消してから取り直すと、取得に失敗したときにシェルが空になる。
-    // 再キャッシュは allSettled で個別失敗を吸収済み。想定外の throw もここで吸収する。
-    try {
-      const cache = await openAssetCache();
-      if (cache) {
-        await Promise.allSettled(APP_SHELL.map(async (path) => {
-          const response = await fetch(path);
-          if (isCacheableStaticResponse(response)) await cache.put(path, response);
-        }));
-        const shellUrls = new Set(APP_SHELL);
-        const entries = await cache.keys();
-        await Promise.allSettled(entries
-          .filter((request) => !shellUrls.has(request.url))
-          .map((request) => cache.delete(request)));
-      }
-    } catch (_) {
-      // 再キャッシュ失敗でも activation は妨げない。
-    }
-
-    // 再キャッシュの成否に関わらず、必ず skipWaiting を試みる。
-    try {
-      await self.skipWaiting();
-    } catch (_) {
-      // skipWaiting 自体の失敗で install を reject させない。
-    }
-  })());
+  event.waitUntil(cacheAppShell().then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (event) => {
@@ -345,7 +332,7 @@ const MEMBER_PATH_PATTERN = /^nap_modules\/([a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-
 
 // 実際に配信した版の記録。版キャッシュの列挙順に頼らず、今の版を特定するために使う。
 const VERSION_RECORD_CACHE = 'nyaitter-version-record';
-const VERSION_RECORD_KEY = 'https://version.record/current';
+const VERSION_RECORD_KEY = 'https://version.record/selected';
 
 async function readRecordedVersionId() {
   try {
@@ -661,11 +648,12 @@ self.addEventListener('fetch', (event) => {
   if (request.mode === 'navigate' || isStaticAsset || isMemberAsset) {
     const cacheKey = request.mode === 'navigate' ? INDEX_CACHE_KEY : request;
     const isNavigate = request.mode === 'navigate';
-    let pinnedId = '';
+    let versionId = '';
     event.respondWith(
       (async () => {
-        pinnedId = isNavigate ? '' : await pinnedVersionFor(event.clientId);
-        return matchNapVersionResponse(url, isNavigate, pinnedId);
+        if (relativePath === 'sw.js') return null;
+        versionId = isNavigate ? await readRecordedVersionId() : await pinnedVersionFor(event.clientId);
+        return versionId ? matchNapVersionResponse(url, isNavigate, versionId) : null;
       })().then(async (napResult) => {
         if (napResult) {
           if (isNavigate && event.resultingClientId && napResult.versionId) {
@@ -677,7 +665,7 @@ self.addEventListener('fetch', (event) => {
         // 版の外のキャッシュや配信元で補うと、別版のコードが混ざる。
         const isCodeAsset = request.mode === 'navigate' || isMemberAsset
           || /\.(?:html|css|js|mjs|json|webmanifest)$/i.test(url.pathname);
-        if (isCodeAsset && (pinnedId || await readRecordedVersionId())) {
+        if (isCodeAsset && versionId) {
           return networkUnavailable();
         }
         // nap.json は版ごとの構成固定なので、版に依らないキャッシュでは扱わない。
@@ -685,16 +673,26 @@ self.addEventListener('fetch', (event) => {
           return fetch(request).catch(() =>
             networkUnavailable());
         }
-        return openAssetCache().then((cache) => cache?.match(cacheKey)).catch(() => null).then((cachedResponse) => {
-          if (cachedResponse) {
-            if (Date.now() - (revalidatedAt.get(request.url) || 0) >= REVALIDATE_INTERVAL) {
-              event.waitUntil(fetchAsset(request, cacheKey, event).catch(() => {}));
-            }
-            return cachedResponse;
+        if (relativePath === 'sw.js') return fetch(request, { cache: 'no-cache' });
+        const cache = await openAssetCache();
+        const cached = await cache?.match(cacheKey).catch(() => null);
+        if (isNavigate || /\.(?:html|webmanifest)$/i.test(relativePath) || relativePath === 'manifest.json') {
+          try {
+            // ナビゲーションへの応答は元の Request のまま取得する。
+            const response = await fetchAsset(request, cacheKey, event, 'no-cache');
+            return response.status >= 500 && cached ? cached : response;
+          } catch (_) {
+            return cached || networkUnavailable();
           }
-          return fetchAsset(request, cacheKey, event).catch(() =>
-            networkUnavailable());
-        });
+        }
+        if (cached) {
+          if (!HASHED_ASSET.test(relativePath)
+            && Date.now() - (revalidatedAt.get(request.url) || 0) >= REVALIDATE_INTERVAL) {
+            event.waitUntil(fetchAsset(request, cacheKey, event).catch(() => {}));
+          }
+          return cached;
+        }
+        return fetchAsset(request, cacheKey, event).catch(() => networkUnavailable());
       }),
     );
     return;

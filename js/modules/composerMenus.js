@@ -1,3 +1,4 @@
+import { loadStylesheets } from './stylesheets.js';
 import { t } from './i18n.js';
 import { ICONS } from '../icons.js';
 import { getCurrentUser } from '../state.js';
@@ -183,7 +184,8 @@ export function renderPostScheduleMenu(container) {
     });
 }
 
-export function togglePostScheduleMenu(container) {
+export async function togglePostScheduleMenu(container) {
+    await loadStylesheets('postSchedule').catch(console.error);
     const menu = container?.querySelector('.post-schedule-menu');
     const button = container?.querySelector('.post-schedule-button');
     if (!menu || !button) return;
@@ -306,7 +308,7 @@ export function togglePostReplyControlMenu(container) {
 }
 
 function renderNyaitterPostMenuIcon() {
-    return '<img src="logo.png" alt="" class="post-group-menu-icon post-group-menu-nyaitter-logo">';
+    return '<img src="logo.webp" alt="" class="post-group-menu-icon post-group-menu-nyaitter-logo">';
 }
 
 export function renderPostGroupMenu(container, groups) {
