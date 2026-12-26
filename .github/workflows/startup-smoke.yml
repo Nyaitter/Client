@@ -11,8 +11,6 @@ jobs:
   startup-smoke:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    env:
-      NYAITTER_BROWSER_DEPS: ${{ runner.temp }}/nyaitter-browser-deps
     defaults:
       run:
         working-directory: Client
@@ -31,7 +29,11 @@ jobs:
         with:
           node-version: '24'
       - name: Install test dependencies
-        run: npm install --prefix "$NYAITTER_BROWSER_DEPS" --no-audit --no-fund playwright@1.58.2
+        run: |
+          DEPS_DIR="$RUNNER_TEMP/nyaitter-browser-deps"
+          echo "NYAITTER_BROWSER_DEPS=$DEPS_DIR" >> "$GITHUB_ENV"
+          mkdir -p "$DEPS_DIR"
+          npm install --prefix "$DEPS_DIR" --no-audit --no-fund playwright@1.58.2
       - name: Run startup tests
         run: |
           node --test tests/static-boot-check.test.mjs
