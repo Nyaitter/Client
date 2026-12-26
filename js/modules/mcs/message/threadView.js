@@ -1585,24 +1585,28 @@ export function mountThread(host, {
     }
 
     // ---- read receipts ----------------------------------------------------
+    function latestReadKey() {
+        return messageKey(state.items.findLast((item) => !item._optimistic && messageKey(item)));
+    }
+
     function scheduleMarkRead() {
         const canMark = () => isCurrent() && !destroyed && state.loaded && readMarkerVisible
             && !isPendingDm(dmMeta, meId) && unreadCount > 0 && bottomGap() <= STICK_BOTTOM_PX
             && shouldMarkRead(prefs, { pageVisible: document.visibilityState !== 'hidden' });
         if (markingRead || readTimer || !canMark()) return;
+        const latest = latestReadKey();
+        if (!latest || latest === lastReadKey) return;
         readTimer = setTimeout(async () => {
             readTimer = null;
             if (!canMark()) return;
-            const latest = state.items.findLast((item) => !item._optimistic && item.type !== 'system');
-            const key = messageKey(latest);
+            const key = latestReadKey();
             if (!key || key === lastReadKey) return;
             markingRead = true;
             try {
                 const result = await withAbort(api.markRead(threadDmId, key), lifetime.signal);
                 if (destroyed || !isCurrent()) return;
                 lastReadKey = key;
-                const current = state.items.findLast((item) => !item._optimistic && item.type !== 'system');
-                if (result?.unread_count != null || messageKey(current) === key) {
+                if (result?.unread_count != null || latestReadKey() === key) {
                     unreadCount = Math.max(0, Number(result?.unread_count) || 0);
                     handlers.onRead?.(threadDmId, unreadCount);
                 }

@@ -18,6 +18,7 @@ const { mountThread } = await import('/js/modules/mcs/message/threadView.js');
 const requests = globalThis.requests = {};
 const calls = globalThis.calls = [];
 const reads = globalThis.reads = [];
+const readUpdates = globalThis.readUpdates = [];
 const me = { id: 1, name: 'Me' };
 const peer = { id: 2, name: 'Friend' };
 let thread;
@@ -41,7 +42,10 @@ globalThis.testOpen = (id) => {
             markRead: async (room, target) => { reads.push([room, target]); return { unread_count: 0 }; },
         },
         isCurrent: () => account === 1,
-        handlers: { onCall: (room, options) => calls.push({ room, ...options }) },
+        handlers: {
+            onCall: (room, options) => calls.push({ room, ...options }),
+            onRead: (room, count) => readUpdates.push([room, count]),
+        },
     });
 };
 globalThis.testOwnerChange = () => { account = 2; };
@@ -51,6 +55,16 @@ globalThis.testLoad = (id, accepted = true) => requests['dm:' + id].resolve({
         post: Array.from({ length: 30 }, (_, i) => message(id + '-' + i, 'Message ' + i, Date.now() - (30 - i) * 60000)),
     }],
 });
+globalThis.testLoadCallMessages = (id, includeUserMessage) => {
+    const callStart = { ...message('call-start', '通話を開始しました。メッセージ右上の通話ボタンから参加できます。', Date.now() - 1000), type: 'system' };
+    const missedCall = { ...message('missed-call', '不在着信がありました。'), type: 'system' };
+    const post = includeUserMessage
+        ? [message('earlier-message', 'Earlier message', Date.now() - 2000), callStart, missedCall]
+        : [callStart, missedCall];
+    requests['dm:' + id].resolve({
+        dm: [{ id, member: [1, 2], is_accepted: true, unread_count: post.length, post }],
+    });
+};
 globalThis.testRealtime = (id) => {
     thread.applyRealtime({ type: 'dm_message', dm_id: id, message: message('socket-message','Arrived during loading') });
     thread.applyRealtime({ type: 'dm_message_edited', dm_id: id, message: message(id + '-29','Edited during loading',Date.now()-60000) });
@@ -143,6 +157,19 @@ for (const engine of ['Chromium', 'WPE WebKit']) {
             });
             await page.waitForFunction(() => new Promise(resolve => requestAnimationFrame(() => resolve(true))));
             assert.equal(await bar.isVisible(), false);
+
+            for (const [id, includeUserMessage] of [['call-tail', true], ['call-only', false]]) {
+                await open(id);
+                await page.evaluate(([id, includeUserMessage]) => window.testLoadCallMessages(id, includeUserMessage),
+                    [id, includeUserMessage]);
+                await page.waitForFunction(id => window.readUpdates.some(([room]) => room === id), id);
+                const result = await page.evaluate(id => ({
+                    reads: window.reads.filter(([room]) => room === id),
+                    updates: window.readUpdates.filter(([room]) => room === id),
+                }), id);
+                assert.deepEqual(result.reads, [[id, 'missed-call']]);
+                assert.deepEqual(result.updates, [[id, 0]]);
+            }
             assert.deepEqual(errors, []);
         });
 }
