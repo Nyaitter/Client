@@ -397,21 +397,15 @@
                 // それを有効化し、最新版の確認と格納は裏で進めて次回に回す。
                 const knownLatest = readKnownLatestFormal();
                 if (knownLatest && stored.length > 1 && stored.includes(knownLatest)) {
+                    if (await readRecordedVersionId() !== knownLatest) {
+                        await page.activate(knownLatest);
+                        await recordServedVersion(knownLatest);
+                        rememberCurrentVersion(knownLatest);
+                        // 読み込み済みのシェルや言語パックが旧版のまま残らないよう、
+                        // 版を揃えてから読み直す。
+                        return 'reloading';
+                    }
                     await page.activate(knownLatest);
-                    await recordServedVersion(knownLatest);
-                    // このページの配信版も切り替え先へ移す。他のページは起動した版のまま。
-                    // 移し終わる前に読み込みが始まると旧版と混ざるため、応答を待つ。
-                    await raceWithTimeout(new Promise((resolve) => {
-                        const controller = navigator.serviceWorker?.controller;
-                        if (!controller) return resolve(null);
-                        const channel = new MessageChannel();
-                        channel.port1.onmessage = () => resolve(null);
-                        controller.postMessage(
-                            { type: 'nyaitter:pin-version', versionId: knownLatest },
-                            [channel.port2],
-                        );
-                    }), SW_UPDATE_TIMEOUT_MS);
-                    rememberCurrentVersion(knownLatest);
                 }
                 void (async () => {
                     const latestFormal = await page.latest().catch(() => null);
