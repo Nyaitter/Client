@@ -79,6 +79,7 @@ const post = { id: 42, community_notes: [{
         { url: 'https://example.org/observatory/guide' },
         { url: 'javascript:invalid' },
         { url: 'https://user:pass@example.org/private' },
+        { url: 'https://user@example.org/private-user-only' },
     ],
 }] };
 document.querySelector('.post-menu-btn').addEventListener('click', () => openCommunityNoteModal(post.id, post, body));
@@ -135,11 +136,10 @@ test('TrustRank and community notes support narrow layouts and keyboard controls
     ]);
 
     const card = page.locator('.community-note-card');
-    // Pickle の現行UI: https の出典だけを出し、同じURLは1回にまとめる（認証情報付きURLも https なら表示される）。
+    // https の出典だけを出し、同じURLは1回にまとめ、認証情報付きURL（user:pass@ / user@）は除外する。
     const links = card.getByRole('link');
     assert.deepEqual(await links.evaluateAll((els) => els.map((el) => el.getAttribute('href'))), [
         'https://example.org/observatory/guide',
-        'https://user:pass@example.org/private',
     ]);
     assert.equal(await links.first().textContent(), '観察会の公式案内');
     const expand = card.getByRole('button', { name: '続きを読む' });

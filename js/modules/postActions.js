@@ -1026,6 +1026,7 @@ export async function renderCommunityNoteCard(post, postBody, { immediate = fals
                 continue;
             }
             if (parsed.protocol !== 'https:') continue;
+            if (parsed.username || parsed.password) continue;
             sourceLinks.push({ url: parsed.href, title: String(source?.title || '').trim() });
         }
         let sourcesWrap = null;
