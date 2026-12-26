@@ -135,7 +135,6 @@
         }
 
         await fetchPack(currentLanguage);
-        if (defaultLanguage !== currentLanguage) await fetchPack(defaultLanguage);
         applyStaticTranslations();
     })();
 

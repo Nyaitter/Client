@@ -1,3 +1,4 @@
+import { loadStylesheets } from './stylesheets.js';
 import { getCurrentUser } from '../state.js';
 import { t } from './i18n.js';
 import { showAppAlert, showAppConfirm, showToast } from '../utils/helpers.js';
@@ -200,16 +201,6 @@ function setThemeBodyCache(id, theme) {
 }
 
 // 高度なテーマの画面でのみ使うスタイルは、必要になった時点で読み込む。
-export function ensureAdvancedThemeStyles() {
-    if (typeof document === 'undefined') return;
-    if (document.querySelector('link[data-advanced-theme-styles]')) return;
-    const link = document.createElement('link');
-    link.rel = 'stylesheet';
-    link.href = new URL('../../css/advancedTheme.css', import.meta.url).href;
-    link.setAttribute('data-advanced-theme-styles', '');
-    document.head.appendChild(link);
-}
-
 async function listStorageFiles() {
     const files = [];
     let offset = 0;
@@ -483,9 +474,8 @@ function downloadNyth(entry, theme) {
 }
 
 function openEditor(options) {
-    ensureAdvancedThemeStyles();
-    import('./advancedThemeEditor.js')
-        .then(({ openAdvancedThemeEditor }) => openAdvancedThemeEditor(options))
+    Promise.all([import('./advancedThemeEditor.js'), loadStylesheets('advancedTheme')])
+        .then(([{ openAdvancedThemeEditor }]) => openAdvancedThemeEditor(options))
         .catch(() => {
             showAppAlert(t('advtheme.open_failed'));
         });
@@ -495,7 +485,6 @@ let settingsChangedListenerBound = false;
 let activeSettingsRender = null;
 
 export function initAdvancedThemeSettings(root) {
-    ensureAdvancedThemeStyles();
     const container = root.querySelector('#settings-advanced-themes');
     if (!container || container.dataset.bound === 'true') return;
     container.dataset.bound = 'true';

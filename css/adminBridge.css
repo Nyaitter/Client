@@ -1,0 +1,119 @@
+/* ── NyaitterUI ブリッジ ─────────────────────────────────────────────────
+   admin / moderation / NyaitterAuth 画面は nui-* を併用する。nui 側の汎用値を
+   画面固有の見た目へ戻すための上書き。 */
+
+[data-nyaitter-ui='nui'] .admin-requests-container.nui-page,
+[data-nyaitter-ui='nui'] .moderation-review-layout.nui-page {
+    gap: 1rem;
+    max-width: 46rem;
+    margin: 0 auto;
+    padding: 1rem;
+}
+
+[data-nyaitter-ui='nui'] .admin-requests-overview.nui-card {
+    padding: 1rem 1.15rem;
+    border: 0.8px solid var(--border-color);
+    border-radius: var(--nui-radius-lg, 12.8px);
+    background: color-mix(in srgb, var(--primary-color) 6%, var(--main-bg-color));
+}
+
+[data-nyaitter-ui='nui'] .admin-requests-filters.nui-tabs {
+    gap: 0.5rem;
+    border-bottom: 0;
+}
+
+[data-nyaitter-ui='nui'] .admin-requests-filter.nui-tab {
+    padding: 0.45rem 0.85rem;
+    border: 0.8px solid var(--border-color);
+    border-radius: 8px;
+    background: var(--main-bg-color);
+    color: var(--text-color);
+    font-size: 0.85rem;
+}
+
+[data-nyaitter-ui='nui'] .admin-requests-filter.nui-tab:hover {
+    color: var(--text-color);
+    background: var(--bg-color);
+}
+
+[data-nyaitter-ui='nui'] .admin-requests-filter.nui-tab.is-active {
+    border-color: var(--primary-color);
+    background: color-mix(in srgb, var(--primary-color) 16%, transparent);
+    color: var(--primary-color);
+}
+
+[data-nyaitter-ui='nui'] .admin-requests-list.nui-list {
+    gap: 0.75rem;
+}
+
+[data-nyaitter-ui='nui'] .admin-request-card.nui-card {
+    gap: 0.65rem;
+    padding: 1rem 1.1rem 0.9rem 1.25rem;
+    border: 0.8px solid var(--border-color);
+    border-radius: var(--nui-radius-lg, 12.8px);
+    background: var(--main-bg-color);
+}
+
+[data-nyaitter-ui='nui'] .admin-request-badge.nui-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.2rem 0.6rem;
+    font-size: 0.78rem;
+}
+
+[data-nyaitter-ui='nui'] .admin-request-badge--report.nui-badge { background: color-mix(in srgb, var(--primary-color) 16%, transparent); color: var(--primary-color); }
+[data-nyaitter-ui='nui'] .admin-request-badge--appeal.nui-badge { background: color-mix(in srgb, #4f6bed 16%, transparent); color: #4f6bed; }
+[data-nyaitter-ui='nui'] .admin-request-badge--verify.nui-badge { background: color-mix(in srgb, #12a150 16%, transparent); color: #12a150; }
+
+[data-nyaitter-ui='nui'] .admin-request-flag.nui-badge {
+    padding: 0.1rem 0.5rem;
+    font-size: 0.7rem;
+}
+
+[data-nyaitter-ui='nui'] .admin-request-flag--mask.nui-badge { background: color-mix(in srgb, #b7791f 16%, transparent); color: #b7791f; }
+[data-nyaitter-ui='nui'] .admin-request-flag--lock.nui-badge { background: color-mix(in srgb, #4f6bed 16%, transparent); color: #4f6bed; }
+[data-nyaitter-ui='nui'] .admin-request-flag--freeze.nui-badge { background: color-mix(in srgb, #d92d20 14%, transparent); color: #d92d20; }
+[data-nyaitter-ui='nui'] .admin-request-flag--shadow.nui-badge { background: color-mix(in srgb, #6b7280 18%, transparent); color: var(--nui-muted, var(--secondary-text-color)); }
+[data-nyaitter-ui='nui'] .admin-request-flag--verify.nui-badge { background: color-mix(in srgb, #12a150 16%, transparent); color: #12a150; }
+
+[data-nyaitter-ui='nui'] .admin-request-avatar.nui-avatar {
+    width: 2.25rem;
+    height: 2.25rem;
+    background: var(--bg-color);
+}
+
+[data-nyaitter-ui='nui'] .moderation-action-card.nui-list-item {
+    padding: 0.75rem;
+    border: 0.8px solid var(--border-color);
+    border-radius: var(--nui-radius);
+    background: var(--main-bg-color);
+}
+
+[data-nyaitter-ui='nui'] .moderation-detail-head.nui-page-heading {
+    align-items: center;
+    gap: 0.5rem;
+}
+
+[data-nyaitter-ui='nui'] .moderation-state-badge.nui-badge {
+    padding: 0.2rem 0.6rem;
+    font-size: 0.78rem;
+}
+
+[data-nyaitter-ui='nui'] .moderation-state-badge--mask.nui-badge { background: color-mix(in srgb, #b7791f 16%, transparent); color: #b7791f; }
+[data-nyaitter-ui='nui'] .moderation-state-badge--lock.nui-badge { background: color-mix(in srgb, #4f6bed 16%, transparent); color: #4f6bed; }
+[data-nyaitter-ui='nui'] .moderation-state-badge--deleted.nui-badge { background: color-mix(in srgb, #d92d20 14%, transparent); color: #d92d20; }
+
+[data-nyaitter-ui='nui'] .nyauth-badge-required.nui-badge {
+    padding: 0.1rem 0.4rem;
+    border-radius: 3.2px;
+    background: color-mix(in srgb, #ef4444 15%, transparent);
+    color: #ef4444;
+}
+
+[data-nyaitter-ui='nui'] .nyauth-badge-continuous.nui-badge {
+    padding: 0.1rem 0.4rem;
+    border-radius: 3.2px;
+    background: color-mix(in srgb, var(--primary-color) 15%, transparent);
+    color: var(--primary-color);
+}

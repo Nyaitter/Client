@@ -690,8 +690,8 @@ export async function showProfileScreen(userId, subpage = 'posts', showScreenFn 
                         })()}</span>
                     </div>
                     <div class="user-stats">
-                        <a href="#profile/${user.id}/following"><strong>${user.following_count || 0}</strong> ${t('timeline.tab.following')}</a>
-                        <a href="#profile/${user.id}/followers" id="follower-count"><strong>${followerCount}</strong> ${t('profile.followers_label')}</a>
+                        <a href="#profile/${encodeURIComponent(user.id)}/following"><strong>${escapeHTML(user.following_count || 0)}</strong> ${t('timeline.tab.following')}</a>
+                        <a href="#profile/${encodeURIComponent(user.id)}/followers" id="follower-count"><strong>${escapeHTML(followerCount)}</strong> ${t('profile.followers_label')}</a>
                     </div>
                 </div>
                 <div id="profile-actions" class="profile-actions profile-hero-actions"></div>

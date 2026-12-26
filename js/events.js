@@ -149,7 +149,7 @@ export function setupGlobalEventListeners() {
     if (typeof ResizeObserver !== 'undefined') {
         const headerEl = DOM.pageHeader || document.getElementById('page-header');
         if (headerEl) {
-            new ResizeObserver(updatePageHeaderHeight).observe(headerEl);
+            new ResizeObserver(() => requestAnimationFrame(updatePageHeaderHeight)).observe(headerEl);
         }
     }
     window.addEventListener('resize', updatePageHeaderHeight, { passive: true });

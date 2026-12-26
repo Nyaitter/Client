@@ -89,7 +89,7 @@ function getNapPage() {
 }
 
 const VERSION_RECORD_CACHE = 'nyaitter-version-record';
-const VERSION_RECORD_KEY = 'https://version.record/current';
+const VERSION_RECORD_KEY = 'https://version.record/selected';
 
 // Service Worker が配信版を決める記録。有効化した版と記録がずれると、
 // 切り替えたはずの版と違う版が配信され続けるため、有効化と同時に書く。

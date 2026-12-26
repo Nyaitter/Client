@@ -1,3 +1,5 @@
+import { loadStylesheets } from './stylesheets.js';
+import { clientBase } from '../utils/clientBase.js';
 import { getAllUsersCache, getCurrentUser } from '../state.js';
 import { ICONS } from '../icons.js';
 import { getCachedUser, getCachedUserByHandleId } from './cache.js';
@@ -8,54 +10,45 @@ import { normalizeCodeLanguage } from './codeLanguage.js';
 
 // ルート直下絶対パス (/emoji/...) ではなく、このモジュール (js/modules/) からの
 // 相対で解決する。プロキシ配下のパス接頭辞を保つ。
-const EMOJI_BASE_URL = new URL('../../emoji/', import.meta.url);
+const EMOJI_BASE_URL = new URL('emoji/', clientBase);
 
-export let customEmojiIds = [];
-export let customEmojiSet = new Set();
-export let customEmojiFormats = new Map();
+import customEmojiCatalog from '../customEmojiCatalog.js';
 
-export const customEmojiPromise = (async () => {
-    try {
-        const res = await fetch(new URL('list.json', EMOJI_BASE_URL), { credentials: 'same-origin' });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const list = await res.json();
-        const emojiList = Array.isArray(list) ? list : [];
-        customEmojiIds = [
-            ...new Set(
-                emojiList
-                    .map((emoji) => String(emoji?.id || ''))
-                    .filter((id) => /^[A-Za-z0-9_-]{1,80}$/.test(id)),
-            ),
-        ].sort((a, b) => b.length - a.length || a.localeCompare(b));
-        customEmojiSet = new Set(customEmojiIds);
-        customEmojiFormats = new Map();
-        for (const emoji of emojiList) {
-            const id = String(emoji?.id || '');
-            const ext = String(emoji?.ext || '').toLowerCase();
-            if (customEmojiSet.has(id) && /^[a-z0-9]{1,10}$/.test(ext)) {
-                customEmojiFormats.set(id, ext);
-            }
-        }
-        return emojiList;
-    } catch (error) {
-        console.warn('[emoji] Custom emoji list could not be loaded:', error);
-        customEmojiIds = [];
-        customEmojiSet = new Set();
-        customEmojiFormats = new Map();
-        return [];
+export const customEmojiIds = Object.keys(customEmojiCatalog);
+export const customEmojiSet = new Set(customEmojiIds);
+export const customEmojiFormats = new Map(Object.entries(customEmojiCatalog));
+
+let customEmojiRequest;
+export function loadCustomEmojiList() {
+    if (!customEmojiRequest) {
+        customEmojiRequest = fetch(new URL('list.json', EMOJI_BASE_URL), { credentials: 'same-origin' })
+            .then(response => {
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                return response.json();
+            })
+            .catch(error => {
+                customEmojiRequest = null;
+                console.warn('[emoji] Custom emoji list could not be loaded:', error);
+                return [];
+            });
     }
-})();
+    return customEmojiRequest;
+}
 
-// 本文の解釈は起動直後から並行して読み込む。画面の描画は読み込み完了後に
-// 始まるため、描画側の同期の呼び出しは完了済みの状態で使われる。
+// 本文を表示する画面で描画前に読み込む。
 let nyarkdownLib = null;
 let renderer = null;
 let nyarkdownPromise = null;
 
 export function ensureNyarkDownReady() {
     if (!nyarkdownPromise) {
-        nyarkdownPromise = import('../../vendor/nyarkdown/dist/index.js').then(
-            (lib) => {
+        nyarkdownPromise = Promise.all([
+            import('../../vendor/nyarkdown/dist/index.js'),
+            import('../../vendor/twemoji/twemoji.min.js'),
+            loadStylesheets('markdownRenderer'),
+        ]).then(
+            ([lib, emoji]) => {
+                globalThis.twemoji = emoji.default;
                 nyarkdownLib = lib;
                 renderer = lib.createNyarkDownRenderer({
                     resolveUserById: (id, userCache) => getCachedUser(id, userCache),
@@ -85,8 +78,6 @@ export function ensureNyarkDownReady() {
     }
     return nyarkdownPromise;
 }
-
-void ensureNyarkDownReady().catch(() => {});
 
 export function resolveBracketTagName(name) {
     return nyarkdownLib ? nyarkdownLib.resolveBracketTagName(name) : null;
@@ -174,7 +165,7 @@ function hubEmojiMarkup(token, { editorSyntax = false } = {}) {
     if (!image) return null;
     const img = `<img src="${escapeHTML(image.url)}" alt="_${escapeHTML(token)}_" data-emoji-id="${escapeHTML(token)}"${svgEmojiAttr(image.format)} style="height: 1.2em; vertical-align: -0.2em; margin: 0 0.05em;" class="nyaitter-emoji">`;
     if (!editorSyntax) return img;
-    return `<span class="markdown-editor-emoji" data-emoji-id="${token}" contenteditable="false">${img}</span>`;
+    return `<span class="markdown-editor-emoji" data-emoji-id="${escapeHTML(token)}" contenteditable="false">${img}</span>`;
 }
 
 function replaceHubEmojiInTextNode(node, { editorSyntax = false } = {}) {

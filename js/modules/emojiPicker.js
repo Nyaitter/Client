@@ -1,3 +1,5 @@
+import { clientBase } from '../utils/clientBase.js';
+import { loadStylesheets } from './stylesheets.js';
 import { ICONS } from '../icons.js';
 import { escapeHTML, showAppConfirm, svgEmojiAttr } from '../utils/helpers.js';
 import { positionElementRelativeToAnchor } from '../utils/anchorPosition.js';
@@ -5,7 +7,7 @@ import { t } from './i18n.js';
 import {
     customEmojiFormats,
     customEmojiIds,
-    customEmojiPromise,
+    loadCustomEmojiList,
     customEmojiSet,
 } from './nyarkdown.js';
 import {
@@ -72,7 +74,7 @@ const nEmojiIdSet = new Set(nEmojiIds);
 
 // ルート直下絶対パスではなく、このモジュール (js/modules/) からの相対で解決する。
 // 配信ベース配下 (任意のリバースプロキシ接頭辞) でも壊れない。
-const EMOJI_BASE_URL = new URL('../../emoji/', import.meta.url);
+const EMOJI_BASE_URL = new URL('emoji/', clientBase);
 
 function nyaitterEmojiUrl(id) {
     return `${EMOJI_BASE_URL.href}${encodeURIComponent(id)}.${customEmojiFormats.get(id) || 'svg'}`;
@@ -133,8 +135,9 @@ export async function emoji_picker_create({
         .filter(Boolean);
     const wantedSetIds = [...new Set([...getPickerSetIds(), ...recentSetIds])];
     const [emojiList] = await Promise.all([
-        customEmojiPromise,
+        loadCustomEmojiList(),
         wantedSetIds.length > 0 ? lookupHubEmojiSets(wantedSetIds).catch(() => []) : Promise.resolve([]),
+        loadStylesheets('emojiPicker'),
     ]);
     const nameById = new Map(
         (Array.isArray(emojiList) ? emojiList : []).map((emoji) => [

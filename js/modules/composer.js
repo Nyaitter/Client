@@ -1,3 +1,4 @@
+import { loadStylesheets } from './stylesheets.js';
 import { t } from './i18n.js';
 import { ICONS } from '../icons.js';
 import { getCurrentUser, getServerClientLimits } from '../state.js';
@@ -633,8 +634,8 @@ let pollModalPromise = null;
 function loadPollModal() {
     if (!pollModalPromise) {
         void loadComposerAttach().catch(() => {});
-        pollModalPromise = import('./pollModal.js').then(
-            (module) => {
+        pollModalPromise = Promise.all([import('./pollModal.js'), loadStylesheets('poll')]).then(
+            ([module]) => {
                 module.registerPollModalDeps({
                     generateComposerAttachmentId,
                     renderPollAttachmentPreviews,

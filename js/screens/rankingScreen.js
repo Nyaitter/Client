@@ -1,3 +1,4 @@
+import { loadStylesheets } from '../modules/stylesheets.js';
 import { DOM } from '../dom.js';
 import { t, getLanguage } from '../modules/i18n.js';
 import { initTabGroup, scrollTabIntoCenter } from '../modules/tabSwipe.js';
@@ -38,20 +39,10 @@ function entryLink(entry, posts, rank = '', score = '') {
         <span class="nui-list-meta" dir="auto">${escapeHTML(excerpt)}</span></span>${score}</a>`;
 }
 
-function ensureRankingStyles() {
-    const existing = document.getElementById('ranking-styles');
-    if (existing) return existing;
-    const link = document.createElement('link');
-    link.id = 'ranking-styles';
-    link.rel = 'stylesheet';
-    link.href = new URL('../../css/ranking.css', import.meta.url).href;
-    document.head.append(link);
-    return link;
-}
-
 export async function showRankingScreen(showScreenFn) {
     if (location.hash !== '#ranking') return;
-    const styles = ensureRankingStyles();
+    await loadStylesheets('ranking');
+    if (location.hash !== '#ranking') return;
     DOM.pageHeaderMain.innerHTML = `<h2 id="page-title" class="nui-heading">${text('nav.ranking')}</h2>`;
     showScreenCompat('ranking-screen', showScreenFn);
     const screen = document.getElementById('ranking-screen');
@@ -144,8 +135,7 @@ export async function showRankingScreen(showScreenFn) {
             const bar = metricBar.getBoundingClientRect();
             if (tab.left < bar.left - 1 || tab.right > bar.right + 1) scrollTabIntoCenter(selected);
         };
-        if (styles.sheet) revealRestoredMetric();
-        else styles.addEventListener('load', revealRestoredMetric, { once: true, signal: context?.signal });
+        revealRestoredMetric();
     }
     context?.addCleanup(() => {
         pending?.abort();

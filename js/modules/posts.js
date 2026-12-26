@@ -1,3 +1,4 @@
+import { loadStylesheets } from './stylesheets.js';
 import { t, getLanguage } from './i18n.js';
 import { autoTranslateEnabled, whenVisible } from './translate.js';
 import { groupAvatarImage } from '../utils/groupAvatar.js';
@@ -1322,8 +1323,8 @@ let pollViewModule = null;
 let pollViewPromise = null;
 function loadPollView() {
     if (!pollViewPromise) {
-        pollViewPromise = import('./pollView.js').then(
-            (module) => {
+        pollViewPromise = Promise.all([import('./pollView.js'), loadStylesheets('poll')]).then(
+            ([module]) => {
                 pollViewModule = module;
                 return module;
             },

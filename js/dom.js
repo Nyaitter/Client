@@ -1,3 +1,4 @@
+import { loadStylesheets } from './modules/stylesheets.js';
 import { t } from './modules/i18n.js';
 import { mountAppShell, ensureMainJsErrorOverlay } from './appShell.js';
 
@@ -58,9 +59,9 @@ export const DOM = {
 };
 
 export function openImageModal(...args) {
-    void import('./modules/imageModal.js').then((module) => {
-        module.openImageModal(...args);
-    });
+    void Promise.all([import('./modules/imageModal.js'), loadStylesheets('imageModal')])
+        .then(([module]) => module.openImageModal(...args))
+        .catch(console.error);
 }
 
 export function closeImageModal(...args) {

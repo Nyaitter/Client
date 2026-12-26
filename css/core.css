@@ -264,8 +264,8 @@ textarea.markdown-content-editor::placeholder {
 .nyaitter-logo-image {
     aspect-ratio: 44 / 51;
     background-color: var(--primary-color);
-    -webkit-mask-image: url(../logo.png);
-    mask-image: url(../logo.png);
+    -webkit-mask-image: url(../logo.webp);
+    mask-image: url(../logo.webp);
     -webkit-mask-position: center;
     mask-position: center;
     -webkit-mask-size: contain;
@@ -754,4 +754,20 @@ textarea.markdown-content-editor::placeholder {
 #debug-export a {
     background: var(--text-color);
     color: var(--main-bg-color);
+}
+
+:root[data-guest-access]:not([data-guest-access="ready"]) #app-root > .app-container { display: none !important; }
+.boot-status {
+	min-height: 1.2em;
+	font-size: 0.9rem;
+	color: var(--nui-text, #333);
+}
+.boot-retry {
+	padding: 0.6rem 1.2rem;
+	border-radius: 9999px;
+	border: none;
+	background: var(--nui-accent, var(--primary-color, #ff9900));
+	color: white;
+	font-weight: 700;
+	cursor: pointer;
 }

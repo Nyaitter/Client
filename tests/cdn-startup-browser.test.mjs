@@ -226,8 +226,8 @@ test('ローカルNAP CDN経由のブラウザ起動でエラー画面になら�
             'アプリ起動後に画面コンテンツが描画されていません',
         );
         assert.ok(
-            interceptedCdn.some((p) => p.includes('/archive.zip')),
-            'ローカルCDNから archive.zip が取得されていません',
+            !interceptedCdn.some((p) => p.includes('/archive.zip')),
+            'Wave 1 では archive.zip を取得しない: ' + interceptedCdn.filter((p) => p.includes('/archive.zip')).join(', '),
         );
     } finally {
         if (browser) await browser.close().catch(() => {});
