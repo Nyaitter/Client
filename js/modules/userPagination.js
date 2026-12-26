@@ -1,4 +1,5 @@
 import { t } from './i18n.js';
+import { fetchProfileSearchPage } from './scopedListSearch.js';
 import {
     getCurrentUser,
     setCurrentPagination,
@@ -14,13 +15,13 @@ import { getSavedScrollTargetY } from './scroll.js';
 import { isDataSaverEnabled } from './theme.js';
 import { getEmoji } from './format.js';
 import { rankAvatarAttributes } from './rankAvatarIntegration.js';
+import { userAvatarAttributes } from '../utils/userAvatar.js';
 import {
     escapeHTML,
     getUserDisplayId,
-    getUserIconUrl,
     updateFollowButtonState,
 } from '../utils/helpers.js';
-import { getGroupBadgesHtml } from '../utils/deferredHelpers.js';
+import { renderUserBadges } from '../utils/userBadges.js';
 import {
     bindPaginationOptionsToRoute,
     createPaginationControls,
@@ -31,7 +32,13 @@ import {
 async function fetchUserPageData(type, options, pageNumber, pageSize, cursor) {
     const from = pageNumber * pageSize;
     const api = globalThis.NyaitterClientInstance.users;
-    if (type === 'follows' && !options.userId) {
+    if (options.scopedQuery) {
+        if (options.userId == null) throw new Error('Missing profile search target');
+        const section = type === 'follows' ? 'following' : type;
+        const { rows: users, hasMore, nextCursor } = await fetchProfileSearchPage(section, options, pageSize, cursor);
+        return { users, hasMore, nextCursor };
+    }
+    if (type === 'follows' && options.userId == null) {
         const ids = (options.ids || []).slice(from, from + pageSize);
         if (!ids.length) return { users: [], hasMore: false };
         const data = await api.getBatch(ids, { signal: options.signal });
@@ -73,27 +80,20 @@ export function renderUserCard(u) {
     const userCard = document.createElement('div');
     userCard.className = 'profile-card widget-item';
 
-    const userId = u.id || u.user_id;
+    const userId = u.id ?? u.user_id;
     const userLink = document.createElement('a');
     userLink.href = `#profile/${userId}`;
     userLink.className = 'profile-link';
     userLink.style.cssText =
         'display:flex; align-items:center; gap:0.8rem; text-decoration:none; color:inherit;';
 
-    const badgeHTML = (u.admin
-        ? ` <img src="icons/admin.png" class="admin-badge" title="NyaitterTeam">`
-        : u.verify
-          ? ` <img src="icons/verify.png" class="verify-badge" title="${t('settings.verification.verified')}">`
-          : '') + getGroupBadgesHtml(u, { maxCount: Infinity });
-
     const bioText = u.me || u.bio || '';
 
     userLink.innerHTML = `
-        <img ${rankAvatarAttributes(u)} src="${getUserIconUrl(u)}" style="width:48px; height:48px; border-radius:50%; object-fit:cover;" alt="${escapeHTML(u.name || '')}'s icon">
+        <img ${rankAvatarAttributes(u)} ${userAvatarAttributes(u)} style="width:38.4px; height:38.4px; border-radius:50%; object-fit:cover;" alt="">
         <div>
             <span style="display:flex; align-items:center; gap:0.25rem; min-width:0;">
                 <span class="name" style="font-weight:700; flex:0 1 auto; min-width:0;">${getEmoji(escapeHTML(u.name || t('pagination.unknown')))}</span>
-                <span style="display:inline-flex; align-items:center; flex:0 0 auto;">${badgeHTML}</span>
             </span>
             <span class="user-id-row">
                 <span class="id" style="color:var(--secondary-text-color); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHTML(getUserDisplayId(u))}</span>
@@ -102,6 +102,8 @@ export function renderUserCard(u) {
             ${bioText ? `<p class="me" style="margin:0.2rem 0 0; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;">${getEmoji(escapeHTML(bioText))}</p>` : ''}
         </div>`;
 
+    const badges = renderUserBadges(u, { tips: false });
+    if (badges) userLink.querySelector('.name').after(badges);
     userCard.appendChild(userLink);
 
     const currentUser = getCurrentUser();
@@ -142,7 +144,7 @@ export function renderUserCard(u) {
 export async function loadUsersWithPagination(container, type, options = {}) {
     options = bindPaginationOptionsToRoute(options);
     if (!container.isConnected || !options.isCurrent()) return;
-    const userPageCache = options.pageCache || { pages: new Map() };
+    const userPageCache = options.scopedQuery ? null : options.pageCache || { pages: new Map() };
     const preloadPromises = new Map();
     const requestedPageSize = Number(options.pageSize) || 20;
     const pageSize = isDataSaverEnabled()
@@ -154,7 +156,7 @@ export async function loadUsersWithPagination(container, type, options = {}) {
     let nextCursor = null;
 
     const triggerPreloadNext = (nextPage) => {
-        if (userPageCache.pages.has(nextPage) || preloadPromises.has(nextPage)) return;
+        if (options.scopedQuery || userPageCache.pages.has(nextPage) || preloadPromises.has(nextPage)) return;
         const promise = fetchUserPageData(type, options, nextPage, pageSize, nextCursor)
             .then((result) => {
                 if (isActive()) savePostPageCache(userPageCache, nextPage, result);
@@ -169,7 +171,7 @@ export async function loadUsersWithPagination(container, type, options = {}) {
 
     async function loadPage(cachedOnly) {
         const pageNumber = pagination.page;
-        let result = userPageCache.pages.get(pageNumber);
+        let result = userPageCache?.pages.get(pageNumber);
         if (!result && preloadPromises.has(pageNumber)) {
             result = await preloadPromises.get(pageNumber);
             if (!isActive()) return false;
@@ -195,7 +197,7 @@ export async function loadUsersWithPagination(container, type, options = {}) {
                 return false;
             }
             if (!isActive()) return false;
-            savePostPageCache(userPageCache, pageNumber, result);
+            if (userPageCache) savePostPageCache(userPageCache, pageNumber, result);
         }
 
         const users = Array.isArray(result.users) ? result.users : [];
@@ -223,7 +225,7 @@ export async function loadUsersWithPagination(container, type, options = {}) {
             };
             trigger.textContent = container.querySelector('.profile-card')
                 ? t('pagination.all_users_loaded')
-                : t(emptyMessages[type]);
+                : t(options.scopedQuery ? 'pagination.empty_user_search' : emptyMessages[type]);
         }
         return true;
     }
@@ -231,7 +233,7 @@ export async function loadUsersWithPagination(container, type, options = {}) {
     const loadedFirstPage = await loadMore();
 
     const targetScrollY = getSavedScrollTargetY();
-    if (loadedFirstPage && isActive() && targetScrollY > 0) {
+    if (loadedFirstPage && !options.scopedQuery && isActive() && targetScrollY > 0) {
         const MAX_AUTO_RESTORE_PAGES = 30;
         let iteration = 0;
         while (

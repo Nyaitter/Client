@@ -1,5 +1,6 @@
 import { t } from '../modules/i18n.js';
 import { trackModalOpen, trackModalClose } from '../modules/modalHistory.js';
+import { cancelModalClose } from '../modules/modalAnimate.js';
 import { ICONS } from '../icons.js';
 import { matchesMedia, normalizeToastDurationSeconds } from './helpers.js';
 import { getCurrentUser } from '../state.js';
@@ -113,7 +114,8 @@ function showNextAppDialog() {
     appDialog.input?.addEventListener('keydown', onInputKeyDown);
     document.addEventListener('keydown', onKeyDown);
 
-    trackModalOpen('app-dialog', () => onCancel());
+    cancelModalClose(appDialog.modal);
+    trackModalOpen('app-dialog', () => onCancel(), { reuse: true });
     appDialog.modal.classList.remove('hidden');
     if (isPrompt && appDialog.input) {
         appDialog.input.focus();
@@ -268,7 +270,7 @@ function bindToastSwipe(entry) {
     let startY = 0;
     el.addEventListener('pointerdown', (event) => {
         if (!isToastDeckMode() || !el.classList.contains('is-front')) return;
-        if (event.target.closest('.nyaitter-toast-close')) return;
+        if (event.target.closest('.nyaitter-toast-close, .nyaitter-toast-actions')) return;
         entry.dragging = true;
         entry.dragMoved = false;
         entry.markInteracted?.();
@@ -301,12 +303,13 @@ function bindToastSwipe(entry) {
  * 画面右上（モバイルでは上部）に表示するトースト通知。
  * タイトルと本文のほか、項目のリストも渡せる。
  */
-export function showToast(message, { title, body, items, duration, onClick, onInteract } = {}) {
+export function showToast(message, { title, body, items, duration, onClick, onInteract, actions = null, variant = '' } = {}) {
     if (typeof document === 'undefined') return;
     const effectiveDuration = duration ?? getToastDurationMs();
     const container = ensureToastContainer();
     const el = document.createElement('div');
     el.className = 'nyaitter-toast';
+    if (variant) el.classList.add(`is-${variant}`);
     el.setAttribute('role', 'status');
 
     const bar = document.createElement('div');
@@ -318,6 +321,7 @@ export function showToast(message, { title, body, items, duration, onClick, onIn
 
     const row = document.createElement('div');
     row.className = 'nyaitter-toast-row';
+    const actionList = Array.isArray(actions) ? actions.filter((action) => action && typeof action.onClick === 'function') : [];
     const closeButton = document.createElement('button');
     closeButton.type = 'button';
     closeButton.className = 'nyaitter-toast-close';
@@ -374,12 +378,41 @@ export function showToast(message, { title, body, items, duration, onClick, onIn
             entry.onClick = typeof handler === 'function' ? handler : null;
             el.classList.toggle('is-clickable', entry.onClick !== null);
         },
+        dismiss() {
+            dismissToast(entry);
+        },
     };
     activeToasts.add(entry);
-    closeButton.addEventListener('click', (event) => {
-        event.stopPropagation();
-        dismissToast(entry);
-    });
+    if (actionList.length > 0) {
+        // 通常の × の位置に、左から渡された順のボタンを並べる。
+        closeButton.remove();
+        const actionsEl = document.createElement('div');
+        actionsEl.className = 'nyaitter-toast-actions';
+        for (const action of actionList) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = `nyaitter-toast-action${action.tone ? ` is-${action.tone}` : ''}`;
+            if (action.id) button.dataset.toastAction = action.id;
+            if (action.label) {
+                button.setAttribute('aria-label', action.label);
+                button.title = action.label;
+            }
+            button.innerHTML = action.icon || '';
+            button.addEventListener('click', (event) => {
+                event.stopPropagation();
+                entry.markInteracted();
+                dismissToast(entry);
+                try { action.onClick(); } catch (_) {}
+            });
+            actionsEl.appendChild(button);
+        }
+        row.appendChild(actionsEl);
+    } else {
+        closeButton.addEventListener('click', (event) => {
+            event.stopPropagation();
+            dismissToast(entry);
+        });
+    }
     el.addEventListener('pointerenter', () => { entry.hovered = true; entry.markInteracted(); });
     el.addEventListener('pointerleave', () => { entry.hovered = false; });
     if (entry.onClick) el.classList.add('is-clickable');

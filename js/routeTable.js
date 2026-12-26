@@ -5,6 +5,8 @@
  * transition. Screen modules remain responsible for rendering and data work.
  */
 
+import { parseSearchHash } from './utils/postSearchOptions.js';
+
 const route = (name, match, options = {}) => ({
     name,
     match,
@@ -44,7 +46,7 @@ export const ROUTES = [
         },
     }),
     route('search', (hash) => hash.startsWith('#search/'), {
-        parse: (hash) => ({ query: decodeURIComponent(hash.substring(8)) }),
+        parse: parseSearchHash,
     }),
     route('admin-report-detail', (hash) => hash.startsWith('#admin/reports/'), {
         requiresAuth: true,
@@ -87,6 +89,7 @@ export const ROUTES = [
         },
     }),
     route('notifications', '#notifications', { requiresAuth: true }),
+    route('ranking', '#ranking', { requiresAuth: true }),
     route('likes', '#likes', { requiresAuth: true }),
     route('stars', '#stars', { requiresAuth: true }),
     route('rule', (hash) => hash === '#rule' || hash === '#rules'),
@@ -95,6 +98,10 @@ export const ROUTES = [
         parse: (hash) => ({ docId: hash.substring('#docs/'.length).split('/')[0] }),
     }),
     route('docs-portal', (hash) => hash === '#docs' || hash === '#docs/'),
+    route('link-request', (hash) => hash === '#link-request' || hash.startsWith('#link-request?'), {
+        requiresAuth: true,
+        parse: (hash) => ({ requestId: new URLSearchParams(hash.split('?')[1]).get('request_id') }),
+    }),
     route('nyaitter-auth', (hash) => (
         hash.startsWith('#nyaitter-auth') ||
         hash.startsWith('#auth/authorize') ||
