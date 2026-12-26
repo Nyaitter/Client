@@ -1,6 +1,7 @@
 const STATIC_ASSET_PATTERN = /\.(?:html|css|js|mjs|json|webmanifest|png|jpe?g|gif|svg|ico|webp|avif|woff2?|ttf|otf)$/i;
 importScripts('./config.js');
 importScripts('./dm-key-code-store.js');
+try { importScripts('./vendor/nyaitter.js/dist/nyaitter.js'); } catch (_) {}
 
 const { apiUrl } = self.NyaitterClientConfig;
 // configReady解決前は未設定。fetchハンドラはnullを許容する。
