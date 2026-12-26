@@ -33,7 +33,7 @@ import { createCapture } from './mcs/call/capture.js';
 import { deviceError } from './mcs/call/deviceError.js';
 import { createAudioPlayback, watchRemoteTrack } from './mcs/call/playback.js';
 import { createMicLevelMonitor } from './mcs/call/micMeter.js';
-import { createCallingState, applyJoinedToCalling, applyDeclineToCalling, CALLING_TIMEOUT_MS } from './mcs/call/calling.js';
+import { createCallingState, applyJoinedToCalling, applyDeclineToCalling, CALLING_TIMEOUT_MS, shouldReleaseUnansweredMedia } from './mcs/call/calling.js';
 import { stopIncomingRingtone, startIncomingRingtone, startOutgoingCallSound, stopOutgoingCallSound } from './mcs/sound/ringtones.js';
 import '../iconsExtra.js';
 
@@ -316,12 +316,22 @@ function beginCalling(record) {
     updateWaitingForOther(record);
 }
 
+function releaseUnansweredMedia(record) {
+    const session = record.session;
+    if (!session || !shouldReleaseUnansweredMedia({ kind: session.kind, roster: session.roster, selfId: session.localUserId })) return;
+    session.capture?.stop('audio');
+    session.capture?.stop('video');
+    stopSharing(record);
+    stopLocalTranscription(session);
+}
+
 function endCalling(record, reason = '') {
     const session = record.session;
     if (!session?.calling) return;
     session.calling = null;
     if (session.callingTimer) { clearTimeout(session.callingTimer); session.callingTimer = null; }
     stopOutgoingCallSound();
+    if (reason === 'timeout') releaseUnansweredMedia(record);
     if (reason !== 'leave' && record.session === session && record.panel) {
         rerenderRoster(record);
         updateWaitingForOther(record);
@@ -339,6 +349,7 @@ function handleCallDeclined(record, fromUserId) {
     if (!next) {
         if (session.callingTimer) { clearTimeout(session.callingTimer); session.callingTimer = null; }
         stopOutgoingCallSound();
+        releaseUnansweredMedia(record);
         if (record.panel) status(record, '');
     }
     if (record.session === session && record.panel) rerenderRoster(record);
