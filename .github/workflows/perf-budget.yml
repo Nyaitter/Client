@@ -22,7 +22,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: Nyaitter/NAP
-          ref: 1f57b02ec370e4ebb9fed11a4a416f0fd256dfe7
+          ref: 52b464ceaeb81bb4c5c6af13882d6e6347952c17
           path: Nyaitter_NAP
           persist-credentials: false
       - uses: actions/setup-node@v4
