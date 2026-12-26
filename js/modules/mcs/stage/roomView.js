@@ -11,6 +11,7 @@ import { createVirtualList } from './virtual.js';
 import { pickMainTile, canModerate, viewerCount, isRestrictedGuest } from './roomModel.js';
 import { permissionsFor, roleLabelKey } from './roles.js';
 import { bufferToJitterMs, presetLabel } from './settings.js';
+import { changeVolume, preferenceButton, trapFocus, volumeControl } from '../call/controls.js';
 import '../../../iconsExtra.js';
 
 export const REACTIONS = ['👏', '❤️', '😂', '😮', '🔥', '🎉'];
@@ -70,9 +71,10 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
             <div class="mcs-stage-top-actions">
                 <button type="button" class="mcs-stage-preset" data-stage-preset hidden data-stage-action="open-settings"></button>
                 <button type="button" class="mcs-icon-button mcs-icon-button-bordered" data-stage-action="open-settings" aria-label="${t('stageroom.action_settings')}" title="${t('stageroom.action_settings')}">${ICONS.settings}</button>
-                <button type="button" class="mcs-icon-button mcs-icon-button-bordered" data-stage-action="open-chat" aria-label="${t('stageroom.action_chat')}" title="${t('stageroom.action_chat')}" data-stage-chat-button>${ICONS.dm}</button>
+                <button type="button" class="mcs-icon-button mcs-icon-button-bordered" data-stage-action="open-chat" aria-label="${t('stageroom.action_chat')}" title="${t('stageroom.action_chat')}" data-stage-chat-button aria-controls="mcs-stage-chat" aria-expanded="false">${ICONS.dm}<span class="mcs-stage-unread" data-stage-chat-unread aria-hidden="true" hidden></span></button>
             </div>
         </header>
+        <button type="button" class="mcs-stage-hands" data-stage-hands data-stage-action="open-manage" aria-live="polite" hidden></button>
         <p class="mcs-stage-status" data-stage-status role="status" aria-live="polite"></p>
         <div class="mcs-stage-retry" data-stage-retry hidden><button type="button" class="mcs-btn mcs-btn-secondary" data-stage-action="retry-join">${t('common.retry')}</button></div>
         <div class="mcs-stage-playback" data-stage-playback hidden><button type="button" class="mcs-btn mcs-btn-primary" data-stage-action="resume-audio">${t('callview.tool_play_audio')}</button></div>
@@ -105,12 +107,15 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
                     <div class="mcs-stage-listeners-body" data-stage-listeners-body></div>
                 </section>
             </main>
-            <aside class="mcs-stage-chat" data-stage-chat aria-label="${t('stageroom.comments')}">
+            <aside class="mcs-stage-chat" id="mcs-stage-chat" data-stage-chat aria-label="${t('stageroom.comments')}">
                 <header class="mcs-stage-chat-head">
                     <h2>${t('stageroom.comments')}</h2>
                     <button type="button" class="mcs-icon-button" data-stage-action="toggle-chat" aria-label="${t('common.close')}">${ICONS.close}</button>
                 </header>
-                <div class="mcs-stage-chat-log" data-stage-chat-log role="log" aria-live="polite"></div>
+                <div class="mcs-stage-chat-content">
+                    <div class="mcs-stage-chat-log" data-stage-chat-log role="log" aria-label="${t('stageroom.comments')}" tabindex="0"></div>
+                    <button type="button" class="mcs-stage-chat-latest" data-stage-chat-latest data-stage-action="latest-chat" hidden></button>
+                </div>
                 <p class="mcs-stage-chat-note" data-stage-chat-note hidden></p>
                 <form class="mcs-stage-chat-form" data-stage-chat-form>
                     <label class="mcs-sr-only" for="mcs-stage-chat-input">${t('stageroom.comment_placeholder')}</label>
@@ -125,7 +130,7 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
                 <button type="button" class="mcs-dock-btn" data-stage-action="toggle-camera" hidden>${ICONS.camera}<span>${t('stageroom.action_camera')}</span></button>
                 <button type="button" class="mcs-dock-btn" data-stage-action="toggle-hand" hidden>${ICONS.megaphone}<span data-stage-hand-label>${t('stageroom.action_raise')}</span></button>
                 <button type="button" class="mcs-dock-btn mcs-dock-secondary" data-stage-action="toggle-share" hidden>${ICONS.screenShare}<span>${t('stageroom.action_share')}</span></button>
-                <button type="button" class="mcs-dock-btn" data-stage-action="toggle-chat">${ICONS.dm}<span>${t('stageroom.action_chat')}</span></button>
+                <button type="button" class="mcs-dock-btn" data-stage-action="toggle-chat" data-stage-chat-button aria-controls="mcs-stage-chat" aria-expanded="false">${ICONS.dm}<span>${t('stageroom.action_chat')}</span><span class="mcs-stage-unread" data-stage-chat-unread aria-hidden="true" hidden></span></button>
                 <button type="button" class="mcs-dock-btn mcs-dock-secondary" data-stage-action="toggle-reactions">${ICONS.emoji}<span>${t('stageroom.action_react')}</span></button>
                 <button type="button" class="mcs-dock-btn mcs-dock-secondary" data-stage-action="open-manage" hidden>${ICONS.shield}<span>${t('stageroom.action_manage')}</span></button>
                 <button type="button" class="mcs-dock-btn" data-stage-action="open-settings">${ICONS.settings}<span>${t('stageroom.action_settings')}</span></button>
@@ -189,6 +194,7 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
         listenerCount: $('[data-stage-listener-count]'),
         listenersBody: $('[data-stage-listeners-body]'),
         chatLog: $('[data-stage-chat-log]'),
+        chatLatest: $('[data-stage-chat-latest]'),
         chatNote: $('[data-stage-chat-note]'),
         chatForm: $('[data-stage-chat-form]'),
         dock: $('[data-stage-dock]'),
@@ -203,6 +209,7 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
     let currentSettings = settings;
     let openSheetName = null;
     let personTarget = null;
+    const personPreferences = new Map();
 
     // --- tiles ---------------------------------------------------------------
     const tiles = new Map(); // key -> { el, video, sig, visible, stream }
@@ -250,11 +257,12 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
         el.innerHTML = `<div class="mcs-stage-tile-media">
                 <video class="mcs-stage-video" muted playsinline autoplay></video>
                 <span class="mcs-stage-tile-avatar" data-tile-avatar></span>
-                <span class="mcs-stage-tile-tag" data-tile-tag></span>
+                <div class="mcs-stage-tile-badges"><span class="mcs-stage-tile-tag" data-tile-tag></span>
+                    <span class="mcs-stage-tile-pin" data-tile-pin hidden>${ICONS.pin}</span></div>
             </div>
             <div class="mcs-stage-tile-bar">
                 <span class="mcs-stage-tile-name" data-tile-name></span>
-                <span class="mcs-stage-tile-state" data-tile-state></span>
+                <span class="mcs-stage-tile-state"><span data-tile-mic></span><span class="mcs-stage-tile-more" aria-hidden="true">${ICONS.more}</span></span>
             </div>`;
         const video = el.querySelector('video');
         video.addEventListener('loadeddata', () => { el.dataset.hasVideo = String(video.videoWidth > 0); });
@@ -291,10 +299,15 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
         const tag = el.querySelector('[data-tile-tag]');
         tag.textContent = data.screen ? t('callview.share_screen_label') : (data.role === 'host' ? t('dm.host_badge') : '');
         tag.hidden = !data.screen && data.role !== 'host';
-        const stateEl = el.querySelector('[data-tile-state]');
-        if (data.screen) stateEl.textContent = '';
-        else if (data.muted) stateEl.innerHTML = `<span class="mcs-stage-tile-muted">${ICONS.mute}</span>`;
-        else stateEl.innerHTML = '';
+        const pin = el.querySelector('[data-tile-pin]');
+        pin.hidden = !data.pinned;
+        if (data.pinned) pin.title = t('stageroom.manage_unpin');
+        const mic = el.querySelector('[data-tile-mic]');
+        mic.className = data.muted ? 'mcs-stage-tile-muted' : 'mcs-stage-tile-mic';
+        mic.innerHTML = data.screen ? '' : data.muted ? ICONS.mute : ICONS.microphone;
+        mic.hidden = data.screen;
+        mic.title = t(data.muted ? 'call.mic_off' : 'stageroom.action_mic');
+        mic.setAttribute('aria-hidden', 'true');
         tile.sig = data.sig;
     }
 
@@ -358,6 +371,7 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
         while (els.speakers.children.length > stripOrder.length) els.speakers.lastElementChild.remove();
         for (const key of desired.keys()) applyTilePlayback(tiles.get(key));
         els.big.dataset.empty = String(!(mainKey && tiles.has(mainKey)));
+        els.big.closest('.mcs-stage-hero').dataset.hasStrip = String(Boolean(stripOrder.length));
         els.speakerCount.textContent = String(speakers.length);
     }
 
@@ -382,6 +396,7 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
         if (!videoTracks.length) return;
         const tile = tiles.get(key);
         if (!tile) { pendingStreams.set(key, stream); return; }
+        if (tile.stream === stream && tile.video.srcObject?.getVideoTracks()[0] === videoTracks[0]) return;
         tile.stream = stream;
         tile.video.srcObject = new globalThis.MediaStream(videoTracks);
         tile.video.muted = true;
@@ -389,12 +404,12 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
     }
 
     function detachVideo(key) {
+        pendingStreams.delete(key);
         const tile = tiles.get(key);
         if (!tile) return;
         tile.stream = null;
         try { tile.video.pause(); tile.video.srcObject = null; } catch (_) {}
         tile.el.dataset.hasVideo = 'false';
-        pendingStreams.delete(key);
     }
 
     // --- listeners virtual list ------------------------------------------------
@@ -415,6 +430,43 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
 
     // --- chat keyed log --------------------------------------------------------
     const chatNodes = new Map();
+    const unreadChat = new Set();
+    const chatButtons = [...root.querySelectorAll('[data-stage-chat-button]')];
+    let followChat = true;
+    let chatInitialized = false;
+    let chatOpener = null;
+
+    function refreshChatIndicator() {
+        const count = unreadChat.size;
+        const open = root.dataset.chatOpen === 'true';
+        for (const button of chatButtons) {
+            const badge = button.querySelector('[data-stage-chat-unread]');
+            badge.hidden = !count;
+            badge.textContent = count > 99 ? '99+' : String(count);
+            button.setAttribute('aria-expanded', String(open));
+            const unreadText = count ? `, ${t('mcsmsg.unread_count', { count })}` : '';
+            button.setAttribute('aria-label', `${t('stageroom.action_chat')}${unreadText}`);
+        }
+        els.chatLatest.hidden = followChat && !count;
+        els.chatLatest.textContent = count
+            ? t('stageroom.unread_comments', { count })
+            : t('stageroom.latest_comment');
+    }
+
+    function jumpToLatestChat() {
+        els.chatLog.scrollTop = els.chatLog.scrollHeight;
+        followChat = true;
+        unreadChat.clear();
+        refreshChatIndicator();
+    }
+
+    function onChatScroll() {
+        if (root.dataset.chatOpen !== 'true' || document.hidden) return;
+        const { scrollHeight, scrollTop, clientHeight } = els.chatLog;
+        followChat = scrollHeight - scrollTop - clientHeight < 36;
+        if (followChat) unreadChat.clear();
+        refreshChatIndicator();
+    }
 
     function chatRow(message, state) {
         const isSelf = String(message.userId) === String(state.selfId);
@@ -444,7 +496,7 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
             els.chatLog.replaceChildren();
             chatNodes.delete('__empty');
         }
-        const scrollAtBottom = els.chatLog.scrollHeight - els.chatLog.scrollTop - els.chatLog.clientHeight < 60;
+        const canFollow = root.dataset.chatOpen === 'true' && !document.hidden && followChat;
         for (const message of list) {
             const key = String(message.id);
             seen.add(key);
@@ -454,19 +506,19 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
             const node = tpl.content.firstElementChild;
             chatNodes.set(key, node);
             els.chatLog.append(node);
+            if (chatInitialized && !canFollow && String(message.userId) !== String(state.selfId)) {
+                unreadChat.add(key);
+            }
         }
         for (const [key, node] of [...chatNodes.entries()]) {
             if (key === '__empty' || seen.has(key)) continue;
             node.remove?.();
             chatNodes.delete(key);
+            unreadChat.delete(key);
         }
-        while (els.chatLog.children.length > 300) {
-            const first = els.chatLog.firstElementChild;
-            const staleId = first?.dataset?.chatId;
-            first?.remove();
-            if (staleId && chatNodes.has(staleId)) chatNodes.delete(staleId);
-        }
-        if (scrollAtBottom) els.chatLog.scrollTop = els.chatLog.scrollHeight;
+        chatInitialized = true;
+        if (canFollow) jumpToLatestChat();
+        else refreshChatIndicator();
     }
 
     // --- floating reactions ------------------------------------------------------
@@ -525,10 +577,29 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
         if (lastStats) updateStats(lastStats);
     }
 
-    let manageRenderedHtml = '';
+    const renderedSheets = new WeakMap();
+    function updateSheet(body, html) {
+        if (renderedSheets.get(body) === html) return false;
+        const focused = body.contains(document.activeElement) ? document.activeElement : null;
+        const picker = body.querySelector('[data-stage-manage-invite]');
+        body.innerHTML = html;
+        renderedSheets.set(body, html);
+        if (picker) body.querySelector('[data-stage-manage-invite]')?.replaceWith(picker);
+        if (focused) {
+            const next = focused.isConnected ? focused : [...body.querySelectorAll('[data-stage-action], [data-person-volume], a[href]')].find(element => {
+                if (focused.matches('[data-person-volume]')) return element.matches('[data-person-volume]');
+                if (focused.matches('a[href]')) return element.matches('a[href]') && element.href === focused.href;
+                return element.matches('[data-stage-action]') && element.dataset.stageAction === focused.dataset.stageAction
+                    && element.dataset.userId === focused.dataset.userId;
+            });
+            (next || body.closest('.mcs-stage-sheet-card'))?.focus({ preventScroll: true });
+        }
+        return true;
+    }
+
     function renderManageSheet(state) {
         const body = $('[data-stage-sheet-body="manage"]');
-        if (!canModerate(state)) { body.innerHTML = ''; manageRenderedHtml = ''; return; }
+        if (!canModerate(state)) { updateSheet(body, ''); return; }
         const queue = state.handQueue || [];
         const speakers = (state.speakers || []).filter((entry) => String(entry.user_id) !== String(state.hostId));
         const html = `
@@ -563,40 +634,60 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
             ${state.status !== 'ended' ? `<section class="mcs-stage-sheet-section mcs-stage-danger-section">
                 <button type="button" class="mcs-btn mcs-btn-secondary mcs-stage-danger-button" data-stage-action="end-stage">${t('stageroom.manage_end')}</button>
             </section>` : ''}`;
-        // Keep the form (invite picker) intact when nothing in the sheet changed.
-        if (html === manageRenderedHtml) return;
-        manageRenderedHtml = html;
-        body.innerHTML = html;
+        updateSheet(body, html);
     }
 
     function renderPersonSheet(state) {
         const body = $('[data-stage-sheet-body="person"]');
         const nameEl = $('[data-stage-sheet-name]');
         const target = personTarget;
-        if (!target) { body.innerHTML = ''; return; }
+        if (!target) { updateSheet(body, ''); return; }
         const entry = state.rosterMap?.get(String(target.userId)) || null;
-        if (!entry) { nameEl.textContent = ''; body.innerHTML = `<p class="mcs-stage-empty">${escapeHTML(t('stageroom.person_left'))}</p>`; return; }
-        nameEl.textContent = displayName(entry);
+        if (!entry) { nameEl.textContent = ''; updateSheet(body, `<p class="mcs-stage-empty">${escapeHTML(t('stageroom.person_left'))}</p>`); return; }
         const rows = [];
-        const row = (action, label, extra = '') => `<button type="button" class="mcs-stage-sheet-row" data-stage-action="${action}" data-user-id="${escapeHTML(entry.user_id)}" ${extra}><span>${escapeHTML(label)}</span></button>`;
-        const isSelf = String(entry.user_id) === String(state.selfId);
+        const userId = String(entry.user_id);
+        const isSelf = userId === String(state.selfId);
         const isHost = canModerate(state);
-        if (entry.role !== 'host') {
-            rows.push(row('pin-user', state.localPinnedId === String(entry.user_id) ? t('stageroom.manage_unpin') : t('stageroom.manage_pin')));
+        const isOnStage = entry.role === 'host' || entry.role === 'speaker';
+        const pinned = state.localPinnedId === userId;
+        const prefs = personPreferences.get(userId) || { volume: 1, muted: false };
+        const row = (action, icon, label, extra = '') => `<button type="button" class="mcs-stage-sheet-row" data-stage-action="${action}" data-user-id="${escapeHTML(userId)}" ${extra}>${icon}<span>${escapeHTML(label)}</span></button>`;
+        if (isOnStage) {
+            rows.push(row('pin-user', ICONS.pin, t(pinned ? 'stageroom.manage_unpin' : 'stageroom.manage_pin'), `aria-pressed="${pinned}"`));
+            if (!isSelf && state.joined) rows.push(row('repair', ICONS.repost, t('call.repair')));
         }
         if (isHost && !isSelf && entry.role !== 'host') {
-            rows.push(row('moderate-mute', entry.force_muted ? t('stageroom.manage_force_mute_off') : t('stageroom.manage_force_mute')));
-            rows.push(row('moderate-camera', entry.force_camera_off ? t('stageroom.manage_force_camera_off_undo') : t('stageroom.manage_force_camera_off')));
-            rows.push(row('moderate-chat', entry.chat_disabled ? t('stageroom.manage_chat_allow') : t('stageroom.manage_chat_disable')));
-            if (entry.role === 'speaker') rows.push(row('demote-user', t('stageroom.manage_demote')));
-            else if (entry.role === 'listener' && !entry.guest) rows.push(row('promote-user', t('stageroom.manage_promote')));
-            rows.push(row('kick-user', t('stageroom.manage_kick'), 'data-danger="true"'));
+            rows.push(row('moderate-mute', ICONS.mute, t(entry.force_muted ? 'stageroom.manage_force_mute_off' : 'stageroom.manage_force_mute')));
+            rows.push(row('moderate-camera', ICONS.camera, t(entry.force_camera_off ? 'stageroom.manage_force_camera_off_undo' : 'stageroom.manage_force_camera_off')));
+            rows.push(row('moderate-chat', ICONS.dm, t(entry.chat_disabled ? 'stageroom.manage_chat_allow' : 'stageroom.manage_chat_disable')));
+            if (entry.role === 'speaker') rows.push(row('demote-user', ICONS.group, t('stageroom.manage_demote')));
+            else if (entry.role === 'listener' && !entry.guest) rows.push(row('promote-user', ICONS.group, t('stageroom.manage_promote')));
+            rows.push(row('kick-user', ICONS.exit, t('stageroom.manage_kick'), 'data-danger="true"'));
         }
-        if (!entry.guest && entry.user_id != null) {
-            rows.push(`<a class="mcs-stage-sheet-row" href="#profile/${escapeHTML(String(entry.user_id))}"><span>${t('stageroom.manage_profile')}</span></a>`);
+        const roleLabel = t(roleLabelKey(isOnStage ? entry.role : 'listener'));
+        const displayId = !entry.guest ? getUserDisplayId({ id: entry.user_id, nyaitter_id: entry.nyaitter_id, handle_id: entry.handle_id }) : '';
+        const profileCopy = `${avatarMarkup(entry)}<span class="mcs-stage-person-copy"><strong>${escapeHTML(displayName(entry))}</strong><span>${escapeHTML(displayId ? `${roleLabel} · ${displayId}` : roleLabel)}</span></span>`;
+        const profile = entry.guest
+            ? `<div class="mcs-stage-person-identity">${profileCopy}</div>`
+            : `<a class="mcs-stage-person-identity" href="#profile/${encodeURIComponent(userId)}" aria-label="${escapeHTML(`${displayName(entry)} · ${t('stageroom.manage_profile')}`)}">${profileCopy}${ICONS.external_link}</a>`;
+        const audioControls = isOnStage && !isSelf ? `<div class="mcs-stage-person-audio">${volumeControl(displayName(entry), 1)}
+            ${preferenceButton('stage-mute', ICONS.mute, t('call.muted_by_me'), false, `data-stage-action="toggle-person-mute" data-user-id="${escapeHTML(userId)}"`)}</div>` : '';
+        nameEl.textContent = t('stageroom.person_title');
+        const changed = updateSheet(body, `${profile}${audioControls}<div class="mcs-stage-sheet-rows">${rows.join('')}</div>`);
+        if (changed && audioControls) {
+            const slider = body.querySelector('[data-person-volume]');
+            slider.value = String(Math.round(prefs.volume * 100));
+            changeVolume(slider);
+            body.querySelector('[data-stage-action="toggle-person-mute"]').setAttribute('aria-pressed', String(prefs.muted));
         }
-        const meta = `${escapeHTML(t(roleLabelKey(entry.role === 'host' ? 'host' : entry.role === 'speaker' ? 'speaker' : 'listener')))}${entry.guest ? ` · ${t('stage.role_guest')}` : ` · ${escapeHTML(getUserDisplayId({ id: entry.user_id, nyaitter_id: entry.nyaitter_id, handle_id: entry.handle_id }))}`}`;
-        body.innerHTML = `<p class="mcs-stage-person-meta">${meta}</p><div class="mcs-stage-sheet-rows">${rows.join('')}</div>`;
+    }
+
+    function updatePersonPreferences(userId, changes) {
+        if (!userId) return;
+        const next = { volume: 1, muted: false, ...personPreferences.get(userId), ...changes };
+        personPreferences.set(userId, next);
+        onAction('person-volume', { userId, prefs: next });
+        return next;
     }
 
     function renderMoreSheet(state) {
@@ -605,16 +696,22 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
         const buttons = [];
         const add = (action, label) => buttons.push(`<button type="button" class="mcs-stage-sheet-row" data-stage-action="${action}" data-close-sheet="true"><span>${escapeHTML(label)}</span></button>`);
         if (perms.screenShare && !isRestrictedGuest(state)) add('toggle-share', localMedia.sharing ? t('stageroom.action_share_stop') : t('stageroom.action_share'));
-        if (perms.react) add('toggle-reactions', t('stageroom.action_react'));
+        if (perms.react && !isRestrictedGuest(state) && !state.chatDisabled) add('toggle-reactions', t('stageroom.action_react'));
         if (perms.moderate) add('open-manage', t('stageroom.action_manage'));
         if (perms.endStage) add('end-stage', t('stageroom.action_end'));
-        body.innerHTML = `<div class="mcs-stage-sheet-rows">${buttons.join('')}</div>`;
+        updateSheet(body, `<div class="mcs-stage-sheet-rows">${buttons.join('')}</div>`);
     }
 
+    let sheetOpener = null;
     function openSheet(name) {
+        if (!openSheetName && name) sheetOpener = document.activeElement;
         openSheetName = name;
         for (const sheet of root.querySelectorAll('[data-stage-sheet]')) sheet.hidden = sheet.dataset.stageSheet !== name;
-        if (!name) return;
+        if (!name) {
+            if (sheetOpener?.isConnected) sheetOpener.focus({ preventScroll: true });
+            sheetOpener = null;
+            return;
+        }
         if (name === 'settings') renderSettingsSheet();
         if (name === 'manage' && currentState) renderManageSheet(currentState);
         if (name === 'person' && currentState) renderPersonSheet(currentState);
@@ -669,14 +766,21 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
             if (action === 'toggle-mic') btn.classList.toggle('is-off', !localMedia.audioOn || state.forceMuted);
             if (action === 'toggle-camera') btn.classList.toggle('is-active', localMedia.videoOn && !state.forceCameraOff);
             if (action === 'toggle-camera') btn.classList.toggle('is-off', !localMedia.videoOn || state.forceCameraOff);
+            if (action === 'toggle-mic' || action === 'toggle-camera') {
+                btn.setAttribute('aria-busy', String(Boolean(action === 'toggle-mic' ? localMedia.audioPending : localMedia.videoPending)));
+            }
+            if (action.startsWith('toggle-')) btn.setAttribute('aria-pressed', String(btn.classList.contains('is-active')));
         };
         const restrictedGuest = isRestrictedGuest(state);
         setVisible('toggle-mic', perms.publish && !restrictedGuest, state.forceMuted);
         setVisible('toggle-camera', perms.publish && !restrictedGuest, state.forceCameraOff);
-        setVisible('toggle-hand', perms.raiseHand);
-        setVisible('toggle-share', perms.screenShare && !restrictedGuest);
+        setVisible('toggle-hand', perms.raiseHand && !restrictedGuest && state.capabilities.handQueue);
+        const hands = $('[data-stage-hands]');
+        hands.hidden = !perms.moderate || !state.handQueue.length;
+        if (!hands.hidden) hands.textContent = t('stageroom.hands_waiting', { count: state.handQueue.length });
+        setVisible('toggle-share', perms.screenShare && !restrictedGuest, state.forceCameraOff);
         setVisible('toggle-chat', true);
-        setVisible('toggle-reactions', perms.react);
+        setVisible('toggle-reactions', perms.react && !restrictedGuest && !state.chatDisabled);
         setVisible('open-manage', perms.moderate);
         setVisible('open-settings', true);
         setVisible('leave', true);
@@ -690,7 +794,7 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
         els.chatNote.textContent = restrictedGuest ? t('call.guest_chat_note') : state.chatDisabled ? t('call.host_chat_disabled') : '';
         // The "more" button only exists on narrow layouts; hide when nothing is behind it.
         const more = root.querySelector('[data-dock="more"], [data-stage-action="open-more"]');
-        if (more) more.hidden = !(perms.screenShare || perms.react || perms.moderate || perms.endStage) || state.ended;
+        if (more) more.hidden = !(perms.screenShare || (perms.react && !restrictedGuest && !state.chatDisabled) || perms.moderate || perms.endStage) || state.ended;
     }
 
     function update(state) {
@@ -709,6 +813,10 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
         els.ended.hidden = phase !== 'ended';
         els.layout.hidden = phase !== 'live';
         els.dock.hidden = phase !== 'live';
+        if (phase !== 'live') {
+            $('[data-stage-hands]').hidden = true;
+            openSheet(null);
+        }
         if (phase === 'ended') {
             els.endedTitle.textContent = state.ended ? t('call.stage_ended') : state.error || t('call.stage_ended');
             els.endedMessage.textContent = state.error && state.ended ? state.error : '';
@@ -747,6 +855,19 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
             if (target.matches('input, select, textarea')) return;
             const action = target.dataset.stageAction;
             if (action === 'close-sheet') { openSheet(null); return; }
+            if (action === 'latest-chat') {
+                els.chatLog.focus({ preventScroll: true });
+                jumpToLatestChat();
+                return;
+            }
+            if (action === 'toggle-person-mute') {
+                const prefs = updatePersonPreferences(target.dataset.userId, {
+                    muted: target.getAttribute('aria-pressed') !== 'true',
+                });
+                target.setAttribute('aria-pressed', String(prefs.muted));
+                return;
+            }
+            if (target.matches('[data-stage-chat-button]') && root.dataset.chatOpen !== 'true') chatOpener = target;
             if (target.dataset.closeSheet === 'true') openSheet(null);
             onAction(action, { ...target.dataset, element: target });
             return;
@@ -757,13 +878,21 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
         if (listener) { onAction('listener-menu', { userId: listener.dataset.listenerId }); }
     };
     const onRootKeydown = (event) => {
+        if (openSheetName) trapFocus(event, root.querySelector('[data-stage-sheet]:not([hidden]) .mcs-stage-sheet-card'));
         if (event.key !== 'Escape') return;
         if (openSheetName) { event.stopPropagation(); openSheet(null); return; }
+        if (root.dataset.chatOpen === 'true' && event.target.closest('[data-stage-chat]')) {
+            event.stopPropagation();
+            setChatOpen(false);
+            return;
+        }
         if (!els.reactionPicker.hidden) { els.reactionPicker.hidden = true; }
     };
     const onRootInput = (event) => {
         const target = event.target;
-        if (target.matches('[data-stage-action="set-volume"]')) {
+        if (target.matches('[data-person-volume]')) {
+            updatePersonPreferences(personTarget?.userId, { volume: changeVolume(target) });
+        } else if (target.matches('[data-stage-action="set-volume"]')) {
             onAction('set-volume', { value: Number(target.value) });
         } else if (target.matches('[data-stage-action="set-buffer"]')) {
             onAction('set-buffer', { value: Number(target.value) });
@@ -788,17 +917,34 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
     };
     const onKeyTile = (event) => {
         if (event.key !== 'Enter' && event.key !== ' ') return;
-        const tileEl = event.target.closest?.('.mcs-stage-tile');
-        if (!tileEl) return;
+        const participant = event.target.closest?.('.mcs-stage-tile, .mcs-stage-listener');
+        if (!participant) return;
         event.preventDefault();
-        onAction('tile-menu', { tileKey: tileEl.dataset.tileKey });
+        if (participant.dataset.tileKey) onAction('tile-menu', { tileKey: participant.dataset.tileKey });
+        else onAction('listener-menu', { userId: participant.dataset.listenerId });
     };
     const onVisibilityChange = () => {
         for (const tile of tiles.values()) applyTilePlayback(tile);
+        if (!document.hidden && root.dataset.chatOpen === 'true' && followChat) jumpToLatestChat();
     };
+    function setChatOpen(open) {
+        if ((root.dataset.chatOpen === 'true') === open) return;
+        root.dataset.chatOpen = String(open);
+        if (open) {
+            if (followChat) jumpToLatestChat();
+            els.chatLog.focus({ preventScroll: true });
+        } else if (chatOpener?.isConnected) {
+            chatOpener.focus({ preventScroll: true });
+            chatOpener = null;
+        }
+        refreshChatIndicator();
+        if (currentState) updateDock(currentState);
+    }
     root.addEventListener('click', onRootClick);
     root.addEventListener('keydown', onRootKeydown);
-    root.addEventListener('keyup', onKeyTile);
+    root.addEventListener('keydown', onKeyTile);
+    els.chatLog.addEventListener('scroll', onChatScroll, { passive: true });
+    refreshChatIndicator();
     root.addEventListener('input', onRootInput);
     root.addEventListener('change', onRootChange);
     root.addEventListener('submit', onRootSubmit);
@@ -822,7 +968,11 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
         },
         setSettings: (next) => {
             currentSettings = next;
-            if (openSheetName === 'settings') renderSettingsSheet();
+            for (const button of root.querySelectorAll('[data-stage-preset-group] button')) {
+                const selected = button.dataset.preset === next.preset;
+                button.classList.toggle('is-active', selected);
+                button.setAttribute('aria-pressed', String(selected));
+            }
             updatePresetPill();
         },
         setStatus: (text, tone = '') => {
@@ -831,7 +981,7 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
         },
         setPlaybackHint: (visible) => { els.playback.hidden = !visible; },
         setRetryVisible: (visible) => { els.retry.hidden = !visible; },
-        setChatOpen: (open) => { root.dataset.chatOpen = String(open); if (currentState) updateDock(currentState); },
+        setChatOpen,
         toggleListeners: () => {
             root.dataset.listenersOpen = root.dataset.listenersOpen === 'true' ? 'false' : 'true';
             const expanded = root.dataset.listenersOpen === 'true';
@@ -851,7 +1001,8 @@ export function createRoomView({ container, stageId, settings, onAction = () => 
             listenersList?.destroy();
             root.removeEventListener('click', onRootClick);
             root.removeEventListener('keydown', onRootKeydown);
-            root.removeEventListener('keyup', onKeyTile);
+            root.removeEventListener('keydown', onKeyTile);
+            els.chatLog.removeEventListener('scroll', onChatScroll);
             root.removeEventListener('input', onRootInput);
             root.removeEventListener('change', onRootChange);
             root.removeEventListener('submit', onRootSubmit);

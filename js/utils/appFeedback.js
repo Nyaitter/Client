@@ -204,7 +204,10 @@ function ensureToastContainer() {
 
 function layoutToasts() {
     if (!toastContainer) return;
-    const toasts = [...toastContainer.children].filter((el) => !el.classList.contains('is-leaving'));
+    const call = toastContainer.querySelector('.is-call:not(.is-leaving)');
+    toastContainer.classList.toggle('has-call', Boolean(call));
+    for (const entry of activeToasts) entry.el.hidden = Boolean(call && entry.el !== call);
+    const toasts = [...toastContainer.children].filter(el => !el.hidden && !el.classList.contains('is-leaving'));
     const deck = isToastDeckMode();
     toastContainer.classList.toggle('is-deck', deck);
     if (deck) {
@@ -230,6 +233,12 @@ function dismissToast(entry) {
     entry.leaving = true;
     activeToasts.delete(entry);
     entry.el.classList.add('is-leaving');
+    entry.el.inert = true;
+    if (entry.el.classList.contains('is-call')) {
+        entry.el.remove();
+        layoutToasts();
+        return;
+    }
     setTimeout(() => {
         entry.el.remove();
         layoutToasts();
@@ -241,9 +250,9 @@ function tickToasts(now) {
     const dt = Math.min(100, now - toastLastTick);
     toastLastTick = now;
     const deck = isToastDeckMode();
-    const front = toastContainer?.firstElementChild;
+    const front = toastContainer?.querySelector('.is-front');
     for (const entry of [...activeToasts]) {
-        if (entry.leaving || entry.dragging) continue;
+        if (entry.leaving || entry.dragging || entry.el.hidden) continue;
         if (deck && entry.el !== front) continue;
         entry.remaining -= entry.hovered ? dt / 2 : dt;
         if (entry.barFill) {
@@ -398,6 +407,11 @@ export function showToast(message, { title, body, items, duration, onClick, onIn
                 button.title = action.label;
             }
             button.innerHTML = action.icon || '';
+            if (variant === 'call' && action.label) {
+                const label = document.createElement('span');
+                label.textContent = action.label;
+                button.append(label);
+            }
             button.addEventListener('click', (event) => {
                 event.stopPropagation();
                 entry.markInteracted();
@@ -422,11 +436,11 @@ export function showToast(message, { title, body, items, duration, onClick, onIn
         dismissToast(entry);
         handler();
     });
-    bindToastSwipe(entry);
+    if (variant !== 'call') bindToastSwipe(entry);
     layoutToasts();
     requestAnimationFrame(() => {
         el.classList.add('is-visible');
-        vibrateForToast(el);
+        if (!el.hidden && !entry.leaving) vibrateForToast(el);
         layoutToasts();
     });
     startToastLoop();

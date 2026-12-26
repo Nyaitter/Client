@@ -46,8 +46,29 @@ export function getVideoCaptureConstraints(deviceId = '', quality = 0.5) {
         ...(safeId ? { deviceId: { exact: safeId } } : {}),
         width: { ideal: width, max: Math.max(1920, width) },
         height: { ideal: height, max: Math.max(1080, height) },
-        frameRate: { ideal: Math.min(30, params.framerate), max: params.framerate },
+        frameRate: { ideal: params.framerate, max: params.framerate },
     };
+}
+
+export function getScreenCaptureConstraints(profile) {
+    const height = Math.max(720, profile.videoHeight);
+    return {
+        width: { max: Math.round(height * 16 / 9) },
+        height: { max: height },
+        frameRate: { ideal: profile.screenFramerate, max: profile.screenFramerate },
+    };
+}
+
+export function updateVideoCapture(camera, screen, profile) {
+    const apply = (stream, constraints) => {
+        const track = stream?.getVideoTracks()[0];
+        if (track?.readyState !== 'live' || !track.applyConstraints) return;
+        void track.applyConstraints(constraints).catch(error => {
+            if (track.readyState === 'live') console.warn('[media] capture quality unavailable', error);
+        });
+    };
+    apply(camera, getVideoCaptureConstraints('', profile.q));
+    apply(screen, getScreenCaptureConstraints(profile));
 }
 
 function audioSectionOf(lines) {
@@ -107,8 +128,14 @@ export function enableRedInSdp(sdp) {
  */
 export function tuneOpusSdp(sdp, quality = 'auto', audioMode = 'voice') {
     if (!sdp || typeof sdp !== 'string') return sdp;
+    const params = resolveParams(quality, audioMode);
+    // Relayed speakers can reuse the same payload number in different sections.
+    return sdp.split(/(?=^m=)/m).map(section => section.startsWith('m=audio ')
+        ? tuneAudioSection(section, params, audioMode) : section).join('');
+}
+
+function tuneAudioSection(sdp, params, audioMode) {
     try {
-        const params = resolveParams(quality, audioMode);
         const useStereo = Boolean(params.stereo) || audioMode === 'music';
         const lines = splitLines(sdp);
         const section = audioSectionOf(lines);

@@ -165,7 +165,8 @@ async function handDerivedKeyToSw(userId, version, wrapKey) {
         await store?.saveDerivedKey(userId, version, wrapKey);
     } catch (_) {}
     try {
-        const registration = await navigator.serviceWorker?.ready;
+        // 未登録の端末では ready が解決されず、会話を開けなくなる。
+        const registration = await navigator.serviceWorker?.getRegistration?.();
         registration?.active?.postMessage({
             type: 'nyaitter:dm-derived-key',
             userId: Number(userId),

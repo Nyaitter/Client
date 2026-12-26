@@ -4,18 +4,20 @@
 // speaker connects to the host only; the host relays tracks between peers.
 
 import {
-    getAudioCaptureConstraints, getVideoCaptureConstraints, tuneOpusSdp,
+    getAudioCaptureConstraints, getVideoCaptureConstraints, getScreenCaptureConstraints, updateVideoCapture, tuneOpusSdp,
     applyJitterBufferTarget, preferAudioCodecs, preferVideoCodecs,
 } from '../call/rtc.js';
+import { createRecovery, pendingSenders } from '../call/recovery.js';
+import { tuneEncoding } from '../call/encoding.js';
+import { createCapture } from '../call/capture.js';
+import { createAudioPlayback, watchRemoteTrack } from '../call/playback.js';
 import { stagePresetParams, presetLabel, volumeToGain } from './settings.js';
 
 const SPEAKING_ON = 0.04;
 const SPEAKING_OFF = 0.02;
 const SPEAKING_HOLD_MS = 1200;
-const MAX_ICE_RESTARTS = 4;
 
 const rtcSupported = () => typeof globalThis.RTCPeerConnection === 'function';
-const captureSupported = () => typeof navigator?.mediaDevices?.getUserMedia === 'function';
 
 function tracksOf(stream, kind) {
     return (stream?.getTracks?.() || []).filter((track) => !kind || track.kind === kind);
@@ -27,26 +29,28 @@ export function createStageMedia({
     getSettings,
     ice = {},
     audioSink = null,
-    onLocalStream = () => {},
+    onShareEnd = () => {},
     onLocalChange = () => {},
     onRemoteStream = () => {},
     onRemoteStreamEnd = () => {},
     onStats = () => {},
     onSpeaking = () => {},
     onPlaybackBlocked = () => {},
+    onRecovery = () => {},
     onError = () => {},
 } = {}) {
-    let localStream = typeof globalThis.MediaStream === 'function' ? new MediaStream() : null;
+    const localStream = typeof globalThis.MediaStream === 'function' ? new MediaStream() : null;
     let shareStream = null;
+    let shareRequest = null;
     let destroyed = false;
     let statsTimer = null;
     let speakingTimers = new Map();
     const peers = new Map();      // peerId -> peer record
-    const remotes = new Map();    // `${userId}:${streamId}` -> { userId, streamId, stream, screen }
-    const audioSinks = new Map(); // `${userId}:${streamId}` -> { el, userId, streamId }
+    const remotes = new Map(); // receiver track -> source and relay
+    const playback = createAudioPlayback(audioSink || document.body, onPlaybackBlocked);
     const statsByPeer = new Map();
     let bufferMs = 140;
-    let volume = 1;
+    const preferences = new Map();
 
     const settings = () => {
         const s = getSettings?.() || {};
@@ -60,134 +64,112 @@ export function createStageMedia({
 
     const presetParams = () => stagePresetParams(settings().preset, { audioMode: settings().audioMode });
 
-    function tuneSender(sender) {
-        const track = sender?.track;
-        if (!track || typeof sender.getParameters !== 'function' || typeof sender.setParameters !== 'function') return;
-        try {
-            const params = sender.getParameters();
-            if (!Array.isArray(params.encodings) || !params.encodings.length) params.encodings = [{}];
-            const encoding = params.encodings[0];
-            const profile = presetParams();
-            if (track.kind === 'audio') {
-                encoding.maxBitrate = profile.audioBitrate;
-                encoding.networkPriority = 'high';
-                encoding.priority = 'high';
-            } else {
-                const screen = track.contentHint === 'detail' || track.contentHint === 'text';
-                encoding.maxBitrate = screen ? profile.screenBitrate : profile.videoBitrate;
-                encoding.maxFramerate = screen ? profile.screenFramerate : profile.framerate;
-                encoding.networkPriority = 'high';
-                encoding.priority = 'high';
-                params.degradationPreference = screen ? profile.screenDegradationPreference : profile.degradationPreference;
-            }
-            const result = sender.setParameters(params);
-            if (result && typeof result.catch === 'function') result.catch(() => {});
-        } catch (_) {}
+    function canPublish(kind) {
+        const state = getState();
+        return !destroyed && state.joined && !state.ended && (state.role === 'host' || state.role === 'speaker')
+            && !(kind === 'audio' ? state.forceMuted : state.forceCameraOff);
+    }
+
+    const capture = createCapture({
+        stream: localStream, peers, allowed: canPublish,
+        constraints: (kind, id) => kind === 'audio'
+            ? getAudioCaptureConstraints(id, settings().audioMode)
+            : getVideoCaptureConstraints(id, presetParams().q),
+        hint: kind => kind === 'video' ? 'motion' : settings().audioMode === 'music' ? 'music' : 'speech',
+        changed: (kind, event) => onLocalChange({ kind, event, audio: capture.active('audio'), video: capture.active('video') }),
+    });
+
+    function tunePeer(peer) {
+        if (peer.closed) return;
+        const senders = peer.pc.getSenders();
+        const videoCount = senders.filter(item => item.track?.kind === 'video').length;
+        const audioCount = senders.filter(item => item.track?.kind === 'audio').length;
+        const profile = presetParams();
+        const available = statsByPeer.get(peer.id)?.available;
+        const videoCap = available && videoCount ? (available * .84 - profile.audioBitrate * audioCount) / videoCount : Infinity;
+        for (const sender of senders) {
+            const screen = remotes.get(sender.track)?.screen || shareStream?.getTracks().includes(sender.track);
+            tuneEncoding(sender, profile, { screen, videoCap });
+        }
     }
 
     function tuneAllSenders() {
-        for (const peer of peers.values()) {
-            if (peer.closed || !peer.pc) continue;
-            for (const sender of peer.pc.getSenders?.() || []) tuneSender(sender);
-        }
+        for (const peer of peers.values()) tunePeer(peer);
     }
 
     function applyReceiverBuffer(receiver) {
         applyJitterBufferTarget(receiver, bufferMs);
     }
 
-    function ensureAudioSink(stream, userId, streamId) {
-        const key = `${userId}:${streamId}`;
-        if (audioSinks.has(key)) return audioSinks.get(key);
-        const audioTracks = tracksOf(stream, 'audio');
-        if (!audioTracks.length) return null;
-        const el = document.createElement('audio');
-        el.autoplay = true;
-        el.playsInline = true;
-        el.dataset.stageRemoteAudio = key;
-        el.srcObject = new globalThis.MediaStream(audioTracks);
-        el.volume = volume;
-        (audioSink || document.body).append(el);
-        const record = { el, userId, streamId };
-        audioSinks.set(key, record);
-        try {
-            const played = el.play();
-            if (played && typeof played.catch === 'function') played.catch(() => onPlaybackBlocked());
-        } catch (_) { onPlaybackBlocked(); }
-        return record;
-    }
-
-    function removeAudioSink(key) {
-        const record = audioSinks.get(key);
-        if (!record) return;
-        try { record.el.pause(); record.el.srcObject = null; } catch (_) {}
-        record.el.remove();
-        audioSinks.delete(key);
-    }
-
     function classifyScreen(userId, streamId) {
-        const state = getState?.();
-        return Boolean(state?.screens?.[String(userId)]?.streamId && String(state.screens[String(userId)].streamId) === String(streamId));
+        return String(getState()?.screens?.[userId]?.streamId || '') === streamId;
     }
 
-    function handleTrack(peerId, event) {
-        const state = getState?.();
-        if (!state || destroyed || !event?.track) return;
-        const userId = String(peerId);
-        const stream = (Array.isArray(event.streams) && event.streams[0]) || new globalThis.MediaStream([event.track]);
+    // Keep each publisher's identity across the host relay. Track IDs can change
+    // during forwarding, so associate sources with negotiated media sections.
+    function signalDescription(peer) {
+        const data = { description: peer.pc.localDescription.toJSON() };
+        if (getState().role === 'host') {
+            data.sources = {};
+            for (const { mid, sender } of peer.pc.getTransceivers()) {
+                const source = remotes.get(sender.track);
+                if (mid != null && source) data.sources[mid] = { userId: source.userId, screen: source.screen };
+            }
+        }
+        transport.sendSignal(peer.id, data);
+    }
+
+    function relayTo(target, remote) {
+        if (target.closed || target.id === remote.peerId || remote.track.readyState !== 'live') return;
+        try {
+            if (!target.pc.getSenders().some(sender => sender.track === remote.track)) {
+                target.pc.addTrack(remote.track, remote.stream);
+            }
+        } catch (error) { emitError(error); }
+    }
+
+    function handleTrack(peer, event) {
+        const state = getState();
+        if (!state?.joined || destroyed || peer.closed || !event.track) return;
+        const { track } = event;
+        const stream = event.streams?.[0] || new MediaStream([track]);
         const streamId = stream.id;
-        const screen = classifyScreen(userId, streamId);
-        if (state.role === 'host') {
-            // The host only relays speakers' media, never listener uploads.
-            const entry = state.rosterMap?.get(userId);
-            if (!entry || entry.role === 'listener') return;
+        const hosting = state.role === 'host';
+        const publisher = state.rosterMap.get(peer.id);
+        if (hosting && publisher?.role !== 'speaker') return;
+        const source = !hosting && peer.sources?.[event.transceiver?.mid];
+        const userId = source?.userId != null ? String(source.userId) : peer.id;
+        if (userId === String(state.selfId)) return;
+        const screen = track.kind === 'video' && (source?.screen === true || classifyScreen(userId, streamId));
+        const previous = remotes.get(track);
+        if (previous?.stream === stream && previous.userId === userId && previous.screen === screen) return;
+        previous?.stop();
+        const remote = { peerId: peer.id, userId, streamId, stream, screen, track };
+        remotes.set(track, remote);
+        if (hosting) track.enabled = track.kind === 'audio' ? !publisher.force_muted : !publisher.force_camera_off;
+        if (track.kind === 'audio') {
+            applyReceiverBuffer(event.receiver);
+            playback.attach(track, userId, preferences.get(userId));
+        } else {
+            onRemoteStream(remote);
         }
-        if (event.track.kind === 'audio' && event.receiver) applyReceiverBuffer(event.receiver);
-        const key = `${userId}:${streamId}`;
-        let remote = remotes.get(key);
-        if (!remote) {
-            remote = { userId, streamId, stream, screen, cleanups: [] };
-            remotes.set(key, remote);
-            ensureAudioSink(stream, userId, streamId);
-            onRemoteStream({ userId, stream, streamId, screen });
-        }
-        if (state.role === 'host') {
-            // Relay to every other peer (host-originated tracks go through the publisher path).
+        if (hosting) for (const target of peers.values()) relayTo(target, remote);
+        remote.stop = watchRemoteTrack(track, stream, () => {
+            remotes.delete(track);
+            if (track.kind === 'audio') playback.remove(track);
+            else onRemoteStreamEnd(remote);
             for (const target of peers.values()) {
-                if (target.id === userId || target.closed || !target.pc) continue;
-                if (!target.pc.getSenders().some((sender) => sender.track === event.track)) {
-                    try { target.pc.addTrack(event.track, stream); } catch (_) {}
-                }
+                if (target.closed) continue;
+                const sender = target.pc.getSenders().find(item => item.track === track);
+                if (sender) target.pc.removeTrack(sender);
             }
-        }
-        const track = event.track;
-        const onEnded = () => {
-            for (const target of peers.values()) {
-                if (target.closed || !target.pc) continue;
-                const sender = target.pc.getSenders().find((item) => item.track === track);
-                if (sender) { try { target.pc.removeTrack(sender); } catch (_) {} }
-            }
-            removeRemote(key);
-        };
-        track.addEventListener('ended', onEnded, { once: true });
-        remote.cleanups.push(() => { try { track.removeEventListener('ended', onEnded); } catch (_) {} });
-    }
-
-    function removeRemote(key) {
-        const remote = remotes.get(key);
-        if (!remote) return;
-        remotes.delete(key);
-        for (const cleanup of remote.cleanups || []) { try { cleanup(); } catch (_) {} }
-        removeAudioSink(key);
-        onRemoteStreamEnd({ userId: remote.userId, streamId: remote.streamId, screen: remote.screen });
+        });
     }
 
     function closePeer(peerId) {
         const peer = peers.get(peerId);
         if (!peer) return;
         peer.closed = true;
-        clearTimeout(peer.restartTimer);
-        peer.restartTimer = null;
         clearTimeout(peer.firstOfferTimer);
         peer.firstOfferTimer = null;
         peer.candidates.length = 0;
@@ -201,7 +183,7 @@ export function createStageMedia({
             pc.close();
         } catch (_) {}
         peers.delete(peerId);
-        for (const [key, remote] of [...remotes.entries()]) if (remote.userId === String(peerId)) removeRemote(key);
+        for (const remote of remotes.values()) if (remote.peerId === String(peerId)) remote.stop();
         statsByPeer.delete(String(peerId));
     }
 
@@ -227,7 +209,7 @@ export function createStageMedia({
         const peer = {
             id, pc, makingOffer: false, ignoreOffer: false, settingAnswer: false, negotiationRequested: false,
             queue: Promise.resolve(),
-            polite: String(state.selfId).localeCompare(id) > 0, candidates: [], iceRestarts: 0, closed: false, restartTimer: null,
+            polite: String(state.selfId) > id, candidates: [], closed: false, recovery: createRecovery(),
         };
         peers.set(id, peer);
         const sendSignal = (data) => {
@@ -241,30 +223,10 @@ export function createStageMedia({
             peer.negotiationRequested = true;
             runPeerTask(peer, () => negotiate(peer), error => emitError(error));
         };
-        pc.ontrack = (event) => handleTrack(id, event);
+        pc.ontrack = (event) => handleTrack(peer, event);
 
-        const clearRestart = () => { if (peer.restartTimer) { clearTimeout(peer.restartTimer); peer.restartTimer = null; } };
-        const scheduleRestart = (reason) => {
-            if (peer.closed || destroyed || typeof pc.restartIce !== 'function' || peer.iceRestarts >= MAX_ICE_RESTARTS || peer.restartTimer) return;
-            peer.restartTimer = setTimeout(() => {
-                peer.restartTimer = null;
-                if (peer.closed || destroyed || !['failed', 'disconnected'].includes(pc.iceConnectionState)) return;
-                peer.iceRestarts += 1;
-                try { pc.restartIce(); } catch (_) {}
-                if (peer.iceRestarts < MAX_ICE_RESTARTS) scheduleRestart(reason);
-            }, reason === 'failed' ? 1200 : 3000);
-        };
         pc.onconnectionstatechange = () => {
-            if (peer.closed) return;
-            if (pc.connectionState === 'connected') { peer.iceRestarts = 0; clearRestart(); tuneAllSenders(); }
-            else if (pc.connectionState === 'failed') scheduleRestart('failed');
-            else if (pc.connectionState === 'disconnected') scheduleRestart('disconnected');
-        };
-        pc.oniceconnectionstatechange = () => {
-            if (peer.closed) return;
-            if (['connected', 'completed'].includes(pc.iceConnectionState)) { peer.iceRestarts = 0; clearRestart(); }
-            else if (pc.iceConnectionState === 'failed') scheduleRestart('failed');
-            else if (pc.iceConnectionState === 'disconnected') scheduleRestart('disconnected');
+            if (!peer.closed && pc.connectionState === 'connected') tunePeer(peer);
         };
 
         // 最初の offer を作る側だけが音声・映像の受け口を先に用意する。
@@ -272,24 +234,17 @@ export function createStageMedia({
         // 割り当てられ、m-line が重複する。
         if (!peer.polite) prepareReceiveTransceivers(peer);
 
-        const publisher = state.role !== 'listener' && state.role !== 'requested';
+        const publisher = state.role === 'host' || state.role === 'speaker';
         if (publisher) {
             for (const track of tracksOf(localStream)) {
-                try { pc.addTrack(track, localStream); } catch (_) {}
+                if (canPublish(track.kind)) pc.addTrack(track, localStream);
             }
             for (const track of tracksOf(shareStream)) {
-                try { pc.addTrack(track, shareStream); } catch (_) {}
+                if (canPublish('video')) pc.addTrack(track, shareStream);
             }
         }
         if (state.role === 'host') {
-            for (const remote of remotes.values()) {
-                if (remote.userId === id) continue;
-                for (const track of tracksOf(remote.stream)) {
-                    if (!pc.getSenders().some((sender) => sender.track === track)) {
-                        try { pc.addTrack(track, remote.stream); } catch (_) {}
-                    }
-                }
-            }
+            for (const remote of remotes.values()) relayTo(peer, remote);
         }
         // 待つ側は相手の offer を少し待ち、来なければ自分から offer する
         // （相手だけが接続を作り直した場合に備える）。
@@ -302,7 +257,7 @@ export function createStageMedia({
                 runPeerTask(peer, () => negotiate(peer, true), error => emitError(error));
             }, FIRST_OFFER_WAIT_MS);
         }
-        tuneAllSenders();
+        tunePeer(peer);
         return peer;
     }
 
@@ -342,34 +297,46 @@ export function createStageMedia({
             const tuned = { type: offer.type, sdp: tuneOpusSdp(offer.sdp, settings().preset, settings().audioMode) };
             await peer.pc.setLocalDescription(tuned);
             if (peer.closed || destroyed) return;
-            tuneAllSenders();
-            transport.sendSignal(peer.id, { description: peer.pc.localDescription.toJSON() });
+            tunePeer(peer);
+            signalDescription(peer);
         } finally { peer.makingOffer = false; }
     }
 
-    async function applyDescription(peer, description) {
+    async function applyDescription(peer, description, sources) {
         const { pc } = peer;
         if (peer.closed || destroyed) return;
         const ready = !peer.makingOffer && (pc.signalingState === 'stable' || peer.settingAnswer);
         const collision = description.type === 'offer' && !ready;
         peer.ignoreOffer = !peer.polite && collision;
         if (peer.ignoreOffer) return;
+        if (description.type === 'answer' && pc.signalingState !== 'have-local-offer') return;
+        const pending = collision || peer.negotiationRequested;
         peer.settingAnswer = description.type === 'answer';
         try {
+            peer.sources = sources;
             await pc.setRemoteDescription(description);
             if (description.type === 'offer') peer.negotiationRequested = false;
             for (const queued of peer.candidates.splice(0)) { try { await pc.addIceCandidate(queued); } catch (_) {} }
         } finally {
             peer.settingAnswer = false;
         }
-        if (description.type !== 'offer' || peer.closed || destroyed) return;
+        if (peer.closed || destroyed) return;
+        if (description.type === 'answer') {
+            tunePeer(peer);
+            if (peer.negotiationRequested) await negotiate(peer);
+            return;
+        }
         const answer = await pc.createAnswer();
         if (peer.closed || destroyed) return;
         const tuned = { type: answer.type, sdp: tuneOpusSdp(answer.sdp, settings().preset, settings().audioMode) };
         await pc.setLocalDescription(tuned);
         if (peer.closed || destroyed) return;
-        tuneAllSenders();
-        transport.sendSignal(peer.id, { description: pc.localDescription.toJSON() });
+        tunePeer(peer);
+        signalDescription(peer);
+        if (pending && pendingSenders(pc)) {
+            peer.negotiationRequested = true;
+            await negotiate(peer);
+        }
     }
 
     // 接続相手が作り直され、こちらの方が m-line の多い古い接続を持っていると
@@ -379,19 +346,24 @@ export function createStageMedia({
         const payload = event?.data && typeof event.data === 'object' ? event.data : {};
         const { description, candidate } = payload;
         const state = getState?.();
-        if (!state?.joined || destroyed) return;
+        if (!state?.joined || destroyed || peer.closed) return;
+        if (payload.reset === true) {
+            closePeer(peer.id);
+            createPeer(peer.id);
+            return;
+        }
         if (description) {
             try {
-                await applyDescription(peer, description);
+                await applyDescription(peer, description, payload.sources);
             } catch (error) {
-                if (destroyed) return;
+                if (destroyed || peer.closed) return;
                 console.warn('[stage] remote description did not fit, rebuilding connection:', error?.message || error);
                 const carried = peer.candidates.splice(0);
                 closePeer(peer.id);
                 const rebuilt = createPeer(peer.id);
                 if (!rebuilt) throw error;
                 rebuilt.candidates.push(...carried);
-                if (description.type === 'offer') await runPeerTask(rebuilt, () => applyDescription(rebuilt, description));
+                if (description.type === 'offer') await runPeerTask(rebuilt, () => applyDescription(rebuilt, description, payload.sources));
             }
         } else if (candidate && !peer.ignoreOffer) {
             if (peer.pc.remoteDescription) { try { await peer.pc.addIceCandidate(candidate); } catch (_) {} }
@@ -407,6 +379,7 @@ export function createStageMedia({
             if (!from || from === String(state.selfId)) return;
             // Listeners and speakers only accept signaling from the host.
             if (state.role !== 'host' && from !== String(state.hostId)) return;
+            if (!state.rosterMap.has(from)) return;
             const peer = createPeer(from);
             if (!peer) return;
             await runPeerTask(peer, () => processSignal(peer, event), error => emitError(error));
@@ -432,23 +405,14 @@ export function createStageMedia({
         for (const peerId of [...peers.keys()]) {
             if (!targets.includes(peerId)) closePeer(peerId);
         }
-        for (const target of targets) createPeer(target);
-    }
-
-    function rebuildPeers() {
-        closeAllPeers();
-        syncPeers();
-    }
-
-    function addLocalTracksToPeers() {
-        for (const peer of peers.values()) {
-            if (peer.closed) continue;
-            for (const track of tracksOf(localStream)) {
-                if (!peer.pc.getSenders().some((sender) => sender.track === track)) {
-                    try { peer.pc.addTrack(track, localStream); } catch (_) {}
-                }
+        for (const remote of remotes.values()) {
+            const publisher = state.rosterMap.get(remote.userId);
+            if (state.role === 'host') {
+                if (publisher?.role !== 'speaker') { remote.stop(); continue; }
+                remote.track.enabled = remote.track.kind === 'audio' ? !publisher.force_muted : !publisher.force_camera_off;
             }
         }
+        for (const target of targets) createPeer(target);
     }
 
     function removeLocalTracksFromPeers(filter) {
@@ -461,63 +425,26 @@ export function createStageMedia({
         }
     }
 
-    async function startCapture({ audio = true, video = false, audioDeviceId = '', videoDeviceId = '' } = {}) {
-        if (!captureSupported()) throw new Error('この端末ではマイク・カメラを使用できません');
-        if (destroyed) return localStream;
-        if (!localStream) localStream = new globalThis.MediaStream();
-        const s = settings();
-        const profile = presetParams();
-        const q = profile.q;
-        const existingAudio = tracksOf(localStream, 'audio').length > 0;
-        const existingVideo = tracksOf(localStream, 'video').length > 0;
-        const wantAudio = audio && !existingAudio;
-        const wantVideo = video && !existingVideo;
-        if (!wantAudio && !wantVideo) return localStream;
-        const constraints = {};
-        if (wantAudio) constraints.audio = getAudioCaptureConstraints(audioDeviceId, s.audioMode);
-        if (wantVideo) constraints.video = getVideoCaptureConstraints(videoDeviceId, q);
-        const stream = await navigator.mediaDevices.getUserMedia(constraints);
-        if (destroyed) { stream.getTracks().forEach((track) => track.stop()); return localStream; }
-        for (const track of stream.getTracks()) {
-            if (track.kind === 'audio') track.contentHint = s.audioMode === 'music' ? 'music' : 'speech';
-            else track.contentHint = 'motion';
-            localStream.addTrack(track);
-        }
-        addLocalTracksToPeers();
-        onLocalStream(localStream);
-        onLocalChange({ audio: tracksOf(localStream, 'audio').length > 0, video: tracksOf(localStream, 'video').length > 0 });
-        return localStream;
-    }
-
-    function stopCapture(kind) {
-        const tracks = tracksOf(localStream, kind);
-        if (!tracks.length) return;
-        removeLocalTracksFromPeers((track) => track.kind === kind);
-        for (const track of tracks) { track.stop(); localStream.removeTrack(track); }
-        onLocalChange({ audio: tracksOf(localStream, 'audio').length > 0, video: tracksOf(localStream, 'video').length > 0 });
-    }
-
-    function setTrackEnabled(kind, enabled) {
-        for (const track of tracksOf(localStream, kind)) track.enabled = Boolean(enabled);
-    }
-
-    function hasEnabled(kind) {
-        return tracksOf(localStream, kind).some((track) => track.readyState === 'live' && track.enabled);
-    }
-
     async function startShare() {
         if (shareStream) return shareStream;
-        if (destroyed) throw new Error('stage media was destroyed');
+        if (shareRequest || !canPublish('video')) return null;
         if (!navigator?.mediaDevices?.getDisplayMedia) throw new Error('この端末では画面共有を使用できません');
         const profile = presetParams();
+        const request = {};
+        shareRequest = request;
         const stream = await navigator.mediaDevices.getDisplayMedia({
-            video: { width: { max: 1920 }, height: { max: 1080 }, frameRate: { ideal: Math.min(30, profile.screenFramerate), max: 30 } },
+            video: getScreenCaptureConstraints(profile),
             audio: false,
+        }).catch(error => {
+            if (shareRequest === request) shareRequest = null;
+            throw error;
         });
-        if (destroyed || shareStream) {
+        if (shareRequest !== request || !canPublish('video')) {
+            if (shareRequest === request) shareRequest = null;
             stream.getTracks().forEach((item) => item.stop());
-            return shareStream || stream;
+            return null;
         }
+        shareRequest = null;
         for (const track of stream.getVideoTracks()) track.contentHint = 'detail';
         shareStream = stream;
         const track = stream.getVideoTracks()[0];
@@ -541,6 +468,7 @@ export function createStageMedia({
     }
 
     function stopShare({ notify = true } = {}) {
+        shareRequest = null;
         if (!shareStream) return;
         const stream = shareStream;
         shareStream = null;
@@ -549,11 +477,35 @@ export function createStageMedia({
         }
         removeLocalTracksFromPeers((track) => stream.getTracks().includes(track));
         for (const track of stream.getTracks()) { track.onended = null; track.stop(); }
+        if (!destroyed) onShareEnd();
     }
 
     function setVolume(nextVolume) {
-        volume = volumeToGain(nextVolume);
-        for (const record of audioSinks.values()) record.el.volume = volume;
+        playback.setMaster({ volume: volumeToGain(nextVolume) });
+    }
+
+    function setPersonVolume(userId, prefs) {
+        preferences.set(String(userId), prefs);
+        playback.configure(userId, prefs);
+    }
+
+    function repair(peer, manual = false) {
+        if (peer.closed || !getState()?.joined || destroyed) return;
+        transport.sendSignal(peer.id, { reset: true });
+        closePeer(peer.id);
+        const next = createPeer(peer.id);
+        if (next && !manual) next.recovery = peer.recovery;
+    }
+
+    function reconnect(userId) {
+        const target = getState().role === 'host' ? userId : getState().hostId;
+        if (target != null) {
+            const peer = peers.get(String(target));
+            if (peer) repair(peer, true);
+        } else {
+            for (const peer of [...peers.values()]) if (peer.recovery.recovering) repair(peer, true);
+        }
+        void playback.resume();
     }
 
     function setBufferMs(ms) {
@@ -564,13 +516,12 @@ export function createStageMedia({
         }
     }
 
-    async function resumePlayback() {
-        for (const record of audioSinks.values()) {
-            try { await record.el.play(); } catch (_) {}
-        }
+    function resumePlayback() {
+        return playback.resume();
     }
 
     function applyPreset() {
+        updateVideoCapture(localStream, shareStream, presetParams());
         tuneAllSenders();
     }
 
@@ -606,12 +557,30 @@ export function createStageMedia({
         try {
             const report = await peer.pc.getStats();
             if (peer.closed) return;
+            const state = getState();
+            if (state.joined && state.connection === 'connected') {
+                const expected = state.roster.filter(person => (person.role === 'speaker' || person.role === 'host')
+                    && !person.muted && !person.force_muted && String(person.user_id) !== String(state.selfId)
+                    && (state.role !== 'host' || String(person.user_id) === peer.id)).map(person => String(person.user_id));
+                const received = [...remotes.values()].filter(item => item.peerId === peer.id && item.track.kind === 'audio');
+                const action = peer.recovery.check({ pc: peer.pc, report, expected, received });
+                if (action) {
+                    if (action === 'ice') peer.pc.restartIce();
+                    if (action === 'reset') repair(peer);
+                    if (action !== 'recovered' || ![...peers.values()].some(other => other.recovery.recovering)) onRecovery(action);
+                    if (peer.closed) return;
+                }
+            }
             const stats = { rtt: 0, loss: 0, jitter: 0, audioLevel: 0, audioBitrate: 0, outBitrate: 0, available: null };
             let inboundAudio = null;
             let remoteInbound = null;
             let pair = null;
             report.forEach((entry) => {
-                if (entry.type === 'inbound-rtp' && entry.kind === 'audio') inboundAudio = entry;
+                if (entry.type === 'inbound-rtp' && entry.kind === 'audio') {
+                    const source = [...remotes.values()].find(remote => remote.peerId === peer.id && remote.track.id === entry.trackIdentifier);
+                    noteSpeaking(source?.userId ?? peer.id, Number(entry.audioLevel) || 0);
+                    if (!inboundAudio || entry.bytesReceived > inboundAudio.bytesReceived) inboundAudio = entry;
+                }
                 if (entry.type === 'remote-inbound-rtp' && entry.kind === 'audio') remoteInbound = entry;
                 if (entry.type === 'candidate-pair' && (entry.nominated || entry.state === 'succeeded')) pair = entry;
             });
@@ -637,10 +606,12 @@ export function createStageMedia({
                 if (pair.availableOutgoingBitrate) stats.available = Number(pair.availableOutgoingBitrate) || null;
             }
             statsByPeer.set(peer.id, stats);
-            noteSpeaking(peer.id, stats.audioLevel);
-            const aggregate = summarizeStats();
-            onStats(aggregate);
-        } catch (_) {
+            tunePeer(peer);
+
+
+        } catch (error) {
+            if (!peer.closed && !peer.statsError) console.warn('[stage] media stats unavailable', error);
+            peer.statsError = true;
         } finally {
             peer.statsBusy = false;
         }
@@ -655,12 +626,14 @@ export function createStageMedia({
             audioBitrate = Math.max(audioBitrate, stats.audioBitrate);
             if (stats.available) available = Math.min(available, stats.available);
         }
-        let connection = 'idle';
+        const state = getState();
+        let connection = state.joined && state.role === 'host' ? 'connected' : 'connecting';
         if (peers.size > 0) {
             const states = [...peers.values()].map((peer) => peer.pc.connectionState);
             connection = states.some((state) => state === 'connected') ? 'connected'
                 : states.some((state) => state === 'connecting' || state === 'new') ? 'connecting' : 'reconnecting';
         }
+        if (state.connection === 'reconnecting' || [...peers.values()].some(peer => peer.recovery.recovering)) connection = 'reconnecting';
         return {
             peers: peers.size,
             rttMs: Math.round(rtt * 1000),
@@ -721,19 +694,17 @@ export function createStageMedia({
         for (const timer of speakingTimers.values()) clearTimeout(timer?.timer || timer);
         speakingTimers.clear();
         closeAllPeers();
-        for (const key of [...remotes.keys()]) removeRemote(key);
-        for (const key of [...audioSinks.keys()]) removeAudioSink(key);
+        playback.destroy();
         stopShare({ notify: false });
-        for (const track of tracksOf(localStream)) { try { track.stop(); } catch (_) {} }
-        localStream = typeof globalThis.MediaStream === 'function' ? new MediaStream() : null;
+        capture.destroy();
         statsByPeer.clear();
     }
 
     return {
-        startCapture, stopCapture, setTrackEnabled, hasEnabled,
+        capture, hasEnabled: capture.active,
         startShare, stopShare,
-        syncPeers, rebuildPeers, handleSignal,
-        setVolume, setBufferMs, resumePlayback, applyPreset, startStats,
+        syncPeers, handleSignal,
+        setVolume, setPersonVolume, setOutput: playback.setOutput, reconnect, setBufferMs, resumePlayback, applyPreset, startStats,
         localTracks: (kind) => tracksOf(localStream, kind),
         getLocalStream: () => localStream,
         getShareStream: () => shareStream,

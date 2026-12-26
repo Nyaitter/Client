@@ -10,6 +10,7 @@ import {
     threadListSignature,
     mergeThreadUpdate,
     messageKey,
+    messageTimestamp,
 } from './model.js';
 import { patchKeyed } from './keyed.js';
 import { createThreadItem, updateThreadItem } from './render.js';
@@ -60,6 +61,7 @@ export function mountThreadList(host, {
     let visibleIds = [];
     const previewTexts = new Map();
     const previewPending = new Set();
+    const typingByRoom = new Map();
 
     host.innerHTML = `
         <div class="mcs-thread-pane">
@@ -92,10 +94,12 @@ export function mountThreadList(host, {
 
     const getIcon = (user) => userIconUrl(user);
 
+    const previewKey = (dmId, message) => `${dmId}:${messageKey(message)}:${message.edited_at || ''}`;
+
     const latestPreviewSource = (dm) => {
         const latest = dm?.latest_message;
         if (!latest) return { text: '', encrypted: false, key: null };
-        const key = messageKey(latest);
+        const key = previewKey(dm.id, latest);
         if (latest.e2e) {
             const cached = previewTexts.get(key);
             return { text: cached || '', encrypted: true, key, latest, dmId: String(dm.id) };
@@ -133,7 +137,7 @@ export function mountThreadList(host, {
             timeText: formatThreadTime(dm?.latest_message?.created_at || dm?.updated_at || ''),
             unread: Math.max(0, Number(dm.unread_count || 0)),
             pending,
-            typingText: '',
+            typingText: [...(typingByRoom.get(String(dm.id))?.values() || [])].at(-1)?.text || '',
             avatarUrl: threadAvatarFor(dm, identity, currentUser, getIcon),
             avatarInitial: getInitial(title),
             isGroup: identity.kind === 'group',
@@ -149,7 +153,7 @@ export function mountThreadList(host, {
         for (const dm of dms) {
             const latest = dm?.latest_message;
             if (!latest?.e2e) continue;
-            const key = messageKey(latest);
+            const key = previewKey(dm.id, latest);
             if (!key || previewTexts.has(key) || previewPending.has(key)) continue;
             previewPending.add(key);
             Promise.resolve()
@@ -391,36 +395,51 @@ export function mountThreadList(host, {
             const index = rawThreads.findIndex((dm) => String(dm.id) === key);
             if (index < 0) return false;
             if (!latestMessage || typeof latestMessage !== 'object') return false;
+            if (!ifLatest && messageTimestamp(rawThreads[index].latest_message) > messageTimestamp(latestMessage)) return false;
             if (ifLatest) {
                 const currentId = rawThreads[index].latest_message?.id;
                 if (currentId == null || String(currentId) !== messageKey(latestMessage)) return false;
             }
             const updated = { ...rawThreads[index], latest_message: latestMessage };
-            rawThreads.splice(index, 1);
-            rawThreads.unshift(updated);
+            if (ifLatest) rawThreads[index] = updated;
+            else {
+                rawThreads.splice(index, 1);
+                rawThreads.unshift(updated);
+            }
             render();
             queuePreviewDecrypt([updated]);
             return true;
         },
-        setTyping(dmId, text) {
+        setTyping(dmId, userId, active, text, expiresAt) {
             const key = String(dmId);
-            const node = [...listEl.children].find((child) => child.dataset.key === key);
-            if (!node) return;
-            let typingEl = node.querySelector('[data-role="typing"]');
-            const previewEl = node.querySelector('[data-role="preview"]');
-            if (text) {
-                if (!typingEl) {
-                    typingEl = document.createElement('span');
-                    typingEl.className = 'mcs-thread-typing';
-                    typingEl.dataset.role = 'typing';
-                    previewEl?.before(typingEl);
-                }
-                typingEl.textContent = text;
-                if (previewEl) previewEl.hidden = true;
-            } else {
-                typingEl?.remove();
-                if (previewEl) previewEl.hidden = false;
+            const typing = typingByRoom.get(key) || new Map();
+            clearTimeout(typing.get(userId)?.timer);
+            typing.delete(userId);
+            if (active && Number(expiresAt || Infinity) > Date.now()) {
+                const duration = Number(expiresAt) ? Number(expiresAt) - Date.now() : 4000;
+                const timer = setTimeout(() => {
+                    typing.delete(userId);
+                    if (!typing.size) typingByRoom.delete(key);
+                    render();
+                }, Math.min(duration, 8000));
+                typing.set(userId, { text, timer });
             }
+            if (typing.size) typingByRoom.set(key, typing);
+            else typingByRoom.delete(key);
+            render();
+        },
+        setUnreadCounts(counts) {
+            let changed = false;
+            rawThreads = rawThreads.map((dm) => {
+                const unread = Math.max(0, Number(counts.get(String(dm.id))) || 0);
+                if (Number(dm.unread_count || 0) === unread) return dm;
+                changed = true;
+                return { ...dm, unread_count: unread };
+            });
+            if (changed) render();
+        },
+        getThreads() {
+            return [...rawThreads];
         },
         getThread(dmId) {
             return rawThreads.find((dm) => String(dm.id) === String(dmId)) || null;
@@ -434,6 +453,10 @@ export function mountThreadList(host, {
             observer?.disconnect();
             observer = null;
             clearTimeout(searchTimer);
+            for (const typing of typingByRoom.values()) {
+                for (const entry of typing.values()) clearTimeout(entry.timer);
+            }
+            typingByRoom.clear();
             searchInput?.removeEventListener('input', handleSearchInput);
             searchInput?.removeEventListener('keydown', handleSearchKeydown);
             emptyNewBtn?.removeEventListener('click', handleEmptyNewClick);

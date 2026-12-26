@@ -27,7 +27,7 @@ export const PERMISSIONS = {
     },
     speaker: {
         watchOnly: false, publish: true, camera: true, screenShare: true, chat: true, react: true,
-        raiseHand: true, moderate: false, promote: false, demote: false, kick: false, pin: false,
+        raiseHand: false, moderate: false, promote: false, demote: false, kick: false, pin: false,
         invite: false, endStage: false, manage: false, setPreset: true, shareAudio: true,
     },
     requested: {
