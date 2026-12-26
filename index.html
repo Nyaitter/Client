@@ -4,7 +4,7 @@
 		<meta charset="UTF-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
 		<meta name="referrer" content="strict-origin-when-cross-origin" />
-		<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; script-src 'self' https://cdn.jsdelivr.net https://cdn.nyaitter.jp https://challenges.cloudflare.com https://pagead2.googlesyndication.com https://telegram.org; frame-src 'self' https://challenges.cloudflare.com https://pagead2.googlesyndication.com https://googleads.g.doubleclick.net https://tpc.googlesyndication.com https://www.youtube-nocookie.com https://embed.nicovideo.jp https://w.soundcloud.com https://oauth.telegram.org; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.nyaitter.jp https://fonts.googleapis.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https: wss:; worker-src 'self'; manifest-src 'self'" />
+		<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; script-src 'self' https://cdn.jsdelivr.net https://cdn.nyaitter.jp https://challenges.cloudflare.com https://pagead2.googlesyndication.com https://telegram.org; frame-src 'self' https://challenges.cloudflare.com https://pagead2.googlesyndication.com https://googleads.g.doubleclick.net https://tpc.googlesyndication.com https://www.youtube-nocookie.com https://embed.nicovideo.jp https://w.soundcloud.com https://oauth.telegram.org; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.nyaitter.jp; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https: wss:; worker-src 'self'; manifest-src 'self'" />
 		<title>Nyaitter</title>
 		<meta name="description" content="NyaitterはScratcherのためのSNSです。Scratchアカウントがあれば簡単に参加できます。" />
 		<meta property="og:title" content="Nyaitter" />
@@ -14,21 +14,13 @@
 		<meta name="mobile-web-app-capable" content="yes" />
 		<meta name="apple-mobile-web-app-capable" content="yes" />
 		<meta name="apple-mobile-web-app-status-bar-style" content="default" />
-		<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
-		<link rel="preconnect" href="https://fonts.googleapis.com" />
-		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+		<link rel="preload" href="./manifest.json" as="fetch" crossorigin="anonymous" />
 		<link rel="manifest" href="./manifest.webmanifest" />
 		<link rel="icon" href="favicon.png" type="image/png" />
 		<link rel="apple-touch-icon" sizes="180x180" href="pwa-icon-192.png" />
 		<link rel="stylesheet" id="shell-styles" href="./css/shell.bb96e22dd753193b.min.css" />
-		<script defer src="./js/debugSession.js"></script>
-		<script defer src="https://cdn.jsdelivr.net/npm/@twemoji/api@15.1.0/dist/twemoji.min.js" integrity="sha384-o28+zJO3/45GHIy+9TFKGaYnbt0KQcFRzyBrb0WSSrz7bPGwGI1d64worBiXPgXw" crossorigin="anonymous"></script>
-		<script defer src="./config.js"></script>
-		<script defer src="./i18n.js"></script>
-		<script defer src="./dm-key-code-store.js"></script>
-		<script defer src="./vendor/nyaitter.js/dist/nyaitter.js"></script>
-		<script defer src="./vendor/nyaitterui/dist/nyaitter-ui.js"></script>
-		<script type="module" src="./bootstrap.js"></script>
+		<script defer id="boot-globals" src="./boot-globals.6dc44d43ea33c77d.js"></script>
+		<script type="module" id="boot-module" src="./dist/4a001f1255f6411f/startup.js"></script>
 	</head>
 	<body>
 		<!-- 初期ロード表示 -->

@@ -160,18 +160,7 @@ function matchesEndpointPath(url, endpointPath) {
 
 // 配信ベース配下 (任意のリバースプロキシ接頭辞) でもパス接頭辞を保つよう、APP_SHELL は
 // ルート直下絶対パスではなく SW スクリプト (self.location) 基準の相対で解決する。
-const APP_SHELL_PATHS = [
-  'index.html',
-  'js/debugSession.js',
-  'config.js',
-  'i18n.js',
-  'bootstrap.js',
-  'manifest.json',
-  'manifest.webmanifest',
-  'favicon.png',
-];
-
-const APP_SHELL = APP_SHELL_PATHS.map((path) => new URL(path, self.location.href).href);
+const APP_SHELL = [new URL('index.html', self.location.href).href];
 // ナビゲーション要求のキャッシュキーも APP_SHELL の index.html と一致させる。
 const INDEX_CACHE_KEY = new URL('index.html', self.location.href).href;
 

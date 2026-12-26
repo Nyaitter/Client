@@ -2,7 +2,7 @@
 (() => {
     'use strict';
     if (window.NyaitterDebugSession) return;
-    const base = new URL('../', document.currentScript.src).href;
+    const base = new URL('.', document.baseURI).href;
     // ページ URL、追加されたスクリプトや sourceURL の任意文字列をログに含めない。
     const scripts = new Set(['bootstrap.js', 'config.js', 'i18n.js', 'login.js', 'emoji.js']);
     function registerScripts(directory, names) {

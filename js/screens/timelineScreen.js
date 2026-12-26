@@ -268,7 +268,7 @@ export async function switchTimelineTab(
             .find((button) => button.dataset.tab === tab)
             ?.textContent?.trim()
         : '';
-    syncPostFormDestinationWithTimeline(DOM.postFormContainer, groupId, groupName);
+    if (getCurrentUser()) syncPostFormDestinationWithTimeline(DOM.postFormContainer, groupId, groupName);
     setRealtimeTimelineStream(timelineSubscribeStreamForTab(tab));
     clearRealtimeTimelineUpdate(tab);
 
@@ -285,7 +285,7 @@ export async function switchTimelineTab(
     // 同じタブへ戻る場合、キャッシュがあれば古い投稿を残したまま読み直す。
     // 先に空にすると描画完了までタイムラインが空に見える。
     const keepCachedPosts = !forceRefresh && previousTab === tab && pageCache.pages.has(0);
-    if (previousTab && previousTab !== tab && DOM.timeline?.childElementCount) {
+    if (previousTab && previousTab !== tab && DOM.timeline?.childElementCount && !DOM.timeline.querySelector('.timeline-skeleton')) {
         rememberTimelineSnapshot(previousTab, DOM.timeline.innerHTML);
     }
     if (keepPreviousView) {
@@ -295,6 +295,13 @@ export async function switchTimelineTab(
         // このタブを前に開いていれば、そのときの一覧を先に置いておく。
         // 描き直しが終わるまでの間、空の面やスピナーではなく中身が見える。
         DOM.timeline.innerHTML = forceRefresh ? '' : (timelineSnapshots.get(timelineSnapshotKey(tab)) || '');
+    }
+    if (!getCurrentUser() && !DOM.timeline.childElementCount) {
+        const skeleton = document.createElement('div');
+        skeleton.className = 'timeline-skeleton';
+        skeleton.setAttribute('role', 'status');
+        skeleton.setAttribute('aria-label', t('common.loading'));
+        DOM.timeline.append(skeleton);
     }
     let loader;
     if (groupId) {

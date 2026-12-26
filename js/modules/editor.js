@@ -1,3 +1,10 @@
+import { buildTableSource, splitTableRowCells, isTableDelimiterLine, findMarkdownTableBlock, canRenderTableBlockAtCaret } from './editorTableSource.js';
+import {
+    ensureNyaitterImeReady,
+    nyaitterIme,
+    readNyaitterImePreference,
+    saveNyaitterImePreference,
+} from './editorIme.js';
 import { loadStylesheets } from './stylesheets.js';
 import { t } from './i18n.js';
 import { getCurrentUser } from '../state.js';
@@ -43,99 +50,6 @@ function couldBePastedCode(text) {
         }
     }
     return true;
-}
-
-let nyaitterImeReadyPromise = null;
-let nyaitterIme = null;
-const NYAITTER_IME_STORAGE_KEY = 'nyaitter-ime-enabled';
-const NYAITTER_IME_SCRIPT_URL = new URL(
-    'nap_modules/nyaitter/nyaitterime/dist/nyaitter-ime.min.js',
-    new URL('../../', import.meta.url).href,
-).href;
-const NYAITTER_IME_DICTIONARY_URL = new URL(
-    'nap_modules/nyaitter/nyaitterime/data/nyaitter-ime-core.bin.gz',
-    new URL('../../', import.meta.url).href,
-).href;
-
-function readNyaitterImePreference() {
-    try { return localStorage.getItem(NYAITTER_IME_STORAGE_KEY) === 'true'; }
-    catch (_) { return false; }
-}
-
-function saveNyaitterImePreference(enabled) {
-    try { localStorage.setItem(NYAITTER_IME_STORAGE_KEY, String(enabled)); }
-    catch (_) { /* Editing also works when storage is unavailable. */ }
-}
-
-function getNyaitterImeScriptUrls() {
-    return [NYAITTER_IME_SCRIPT_URL];
-}
-
-function loadNyaitterImeScript(urls) {
-    return new Promise((resolve, reject) => {
-        const attempt = (index) => {
-            if (index >= urls.length) {
-                reject(new Error(t('editor.ime_load_failed')));
-                return;
-            }
-            const script = document.createElement('script');
-            script.src = urls[index];
-            script.onload = () => {
-                const ime = globalThis.NyaitterIME;
-                if (!ime?.ready) {
-                    attempt(index + 1);
-                    return;
-                }
-                ime.ready.then(() => resolve(ime), reject);
-            };
-            script.onerror = () => attempt(index + 1);
-            document.head.append(script);
-        };
-        attempt(0);
-    });
-}
-
-const NYAITTER_IME_REF = 'nyaitter/nyaitterime';
-let nyaitterImePackagePromise = null;
-
-function ensureNyaitterImePackage() {
-    if (nyaitterImePackagePromise) return nyaitterImePackagePromise;
-    nyaitterImePackagePromise = (async () => {
-        const root = new URL('../../', import.meta.url).href;
-        const manifest = await fetch(new URL('version-manifest.json', root).href)
-            .then((res) => (res.ok ? res.json() : null))
-            .catch(() => null);
-        const versionId = manifest?.externals?.[NYAITTER_IME_REF];
-        if (!versionId) return;
-        const mod = await import(new URL('vendor/nap/client/nap-page.js', root).href);
-        const page = mod.createNapPage({ source: NYAITTER_IME_REF });
-        const stored = await page.storedVersions().catch(() => []);
-        if (!stored.includes(versionId)) {
-            const result = await page.fetchVersion(versionId);
-            await page.store(result);
-        }
-        await page.activate(versionId);
-    })().catch((error) => {
-        nyaitterImePackagePromise = null;
-        throw error;
-    });
-    return nyaitterImePackagePromise;
-}
-
-function ensureNyaitterImeReady() {
-    if (nyaitterIme) return Promise.resolve(nyaitterIme);
-    if (nyaitterImeReadyPromise) return nyaitterImeReadyPromise;
-    nyaitterImeReadyPromise = (async () => {
-        await ensureNyaitterImePackage();
-        globalThis.NYAITTER_IME_DICTIONARY_URL = NYAITTER_IME_DICTIONARY_URL;
-        const ime = await loadNyaitterImeScript(getNyaitterImeScriptUrls());
-        nyaitterIme = ime;
-        return ime;
-    })().catch((error) => {
-        nyaitterImeReadyPromise = null;
-        throw error;
-    });
-    return nyaitterImeReadyPromise;
 }
 
 export function normalizeMarkdownEditorValue(value) {
@@ -248,23 +162,6 @@ function getTableBlockState(block) {
         ...bodyRows.map((row) => row.map(getTableCellSource)),
     ];
     return { aligns, rows };
-}
-
-function buildTableSource(state) {
-    const delimiterCell = (align) => (align === 'left'
-        ? ':---'
-        : align === 'right'
-            ? '---:'
-            : align === 'center'
-                ? ':---:'
-                : '---');
-    const formatRow = (cells) => `| ${cells.join(' | ')} |`;
-    const delimiter = `| ${state.aligns.map(delimiterCell).join(' | ')} |`;
-    return [
-        formatRow(state.rows[0]),
-        delimiter,
-        ...state.rows.slice(1).map(formatRow),
-    ].join('\n');
 }
 
 function serializeRenderedTable(block) {
@@ -3545,81 +3442,6 @@ export function insertMarkdownEditorTemplate(editor, template) {
         caretEnd = caretStart;
     }
     applyMarkdownEditorReplacement(editor, insertStart, end, text, caretStart, caretEnd);
-}
-
-function splitTableRowCells(line) {
-    let text = line.trim();
-    if (text.startsWith('|')) text = text.slice(1);
-    if (text.endsWith('|')) text = text.slice(0, -1);
-    return text.split('|').map((cell) => cell.trim());
-}
-
-function isTableDelimiterLine(line) {
-    const cells = splitTableRowCells(line);
-    return cells.length > 0 && cells.every((cell) => /^:?-+:?$/.test(cell));
-}
-
-// 値の中でキャレット位置を含む表ブロックの範囲を返す。
-function findMarkdownTableBlock(value, start, end) {
-    const lines = value.split('\n');
-    const starts = [];
-    let offset = 0;
-    for (const line of lines) {
-        starts.push(offset);
-        offset += line.length + 1;
-    }
-    for (let i = 0; i + 1 < lines.length; i += 1) {
-        if (!lines[i].includes('|') || !isTableDelimiterLine(lines[i + 1])) continue;
-        let last = i + 1;
-        while (
-            last + 1 < lines.length
-            && lines[last + 1].includes('|')
-            && lines[last + 1].trim() !== ''
-        ) {
-            last += 1;
-        }
-        if (start <= starts[last] + lines[last].length && end >= starts[i]) {
-            return { start: starts[i], end: starts[last] + lines[last].length };
-        }
-        i = last;
-    }
-    return null;
-}
-
-// ブロックの文字列が、状態から生成したソースと完全一致するか。
-// 一致する間は再描画してもキャレット位置がずれない。
-function isCanonicalTableBlock(value, block) {
-    const text = value.slice(block.start, block.end);
-    const lines = text.split('\n');
-    if (lines.length < 2) return false;
-    const delimiterCells = splitTableRowCells(lines[1]);
-    // 区切り行のセル数が見出しと違う入力途中の形は、描画すると長さが変わるため対象外。
-    if (delimiterCells.length !== splitTableRowCells(lines[0]).length) return false;
-    const aligns = delimiterCells.map((cell) => {
-        const left = cell.startsWith(':');
-        const right = cell.endsWith(':');
-        if (left && right) return 'center';
-        if (right) return 'right';
-        if (left) return 'left';
-        return '';
-    });
-    const rows = lines
-        .filter((_, index) => index !== 1)
-        .map((line) => splitTableRowCells(line));
-    return buildTableSource({ aligns, rows }) === text;
-}
-
-// 入力中のキャレット位置で表ブロックを描画してよいか。
-// 生成ソースと一致する形で、キャレットが見出し行の中にあるか、
-// 本文行がまだないブロックの末尾にある場合だけを許可する。
-// 区切り行や本文行の途中では、行の続きがセルの中へ吸い込まれるため描画しない。
-function canRenderTableBlockAtCaret(value, block, caret) {
-    if (caret.start !== caret.end) return false;
-    if (!isCanonicalTableBlock(value, block)) return false;
-    const lines = value.slice(block.start, block.end).split('\n');
-    const headerEnd = block.start + lines[0].length;
-    if (caret.start <= headerEnd) return true;
-    return lines.length === 2 && caret.start === block.end;
 }
 
 function convertMarkdownEditorSelectionToTable(editor, template) {

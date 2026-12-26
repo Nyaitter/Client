@@ -1,5 +1,6 @@
+import { renderLoginProviders, showLoginProviders } from './loginProviders.js';
 import { loadStylesheets } from './stylesheets.js';
-import { t } from './i18n.js';
+import { i18nReady, t } from './i18n.js';
 import { DOM } from '../dom.js';
 import { getCurrentUser, setCurrentUser, setRecommendedUsersCache, getDmUnreadCounts } from '../state.js';
 import { cacheUser, clearAccountLocalState, clearAccountPageCaches, clearAccountViewerCaches, invalidateTimelinePageCache, invalidateDmCaches } from './cache.js';
@@ -29,7 +30,12 @@ export function enterGuestStageRouteIfAllowed() {
     root.dataset.guestAccess = 'ready';
     root.dataset.stageGuestOnly = 'true';
     DOM.loginBanner?.classList.toggle('hidden', false);
-    globalThis.closeNyaitterLoginModal?.();
+    if (globalThis.closeNyaitterLoginModal) globalThis.closeNyaitterLoginModal();
+    else {
+        const modal = document.getElementById('login-modal');
+        modal?.classList.add('hidden');
+        modal?.setAttribute('aria-hidden', 'true');
+    }
     applyInterfaceTheme();
     syncAdvancedThemeSession();
     showLoading(false);
@@ -71,21 +77,13 @@ function loadLoginScript() {
     void ensureLoginShell().catch(() => {});
     if (typeof window.openNyaitterLoginModal === 'function') return Promise.resolve(true);
     if (!loginScriptPromise) {
-        loginScriptPromise = new Promise((resolve) => {
-            const script = document.createElement('script');
-            script.src = new URL('../../login.js', import.meta.url).href;
-            script.onload = () => {
-                const ready = typeof window.openNyaitterLoginModal === 'function';
-                if (!ready) loginScriptPromise = null;
-                resolve(ready);
-            };
-            script.onerror = () => {
+        loginScriptPromise = import('../../login.js').then(
+            () => typeof window.openNyaitterLoginModal === 'function',
+            () => {
                 loginScriptPromise = null;
-                script.remove();
-                resolve(false);
-            };
-            document.head.appendChild(script);
-        });
+                return false;
+            },
+        );
     }
     return loginScriptPromise;
 }
@@ -94,6 +92,31 @@ export async function openLoginModal(options = {}) {
     const [ready] = await Promise.all([loadLoginScript(), loadStylesheets('auth')]);
     if (!ready) return false;
     return (await window.openNyaitterLoginModal(options)) !== false;
+}
+
+async function showGuestLogin(providers) {
+    if (typeof window.openNyaitterLoginModal === 'function') {
+        return openLoginModal({ guestLanding: true, providers });
+    }
+    await Promise.all([ensureLoginShell(), loadStylesheets('auth')]);
+    if (document.documentElement.dataset.guestAccess !== 'blocked') return true;
+    const modal = document.getElementById('login-modal');
+    modal.setAttribute('data-guest-landing', '');
+    renderLoginProviders(modal, providers, async selectedProvider => {
+        const buttons = [...modal.querySelectorAll('button.login-provider-btn')];
+        buttons.forEach(button => { button.disabled = true; });
+        try {
+            if (!await openLoginModal({ guestLanding: true, providers, selectedProvider })) {
+                showConnectionErrorOverlay();
+            }
+        } finally {
+            buttons.forEach(button => { button.disabled = false; });
+        }
+    });
+    modal.classList.remove('hidden');
+    modal.setAttribute('aria-hidden', 'false');
+    showLoginProviders(modal);
+    return true;
 }
 
 export function goToLoginPage() {
@@ -229,13 +252,12 @@ export async function checkSession({
             setCurrentUser(null);
             setRecommendedUsersCache(null);
             getDmUnreadCounts().clear();
-            try {
+            if (previousUser) try {
                 const { clearPresenceCache } = await import('./presence.js');
                 clearPresenceCache();
             } catch (_) {}
             try {
-                const { setPushCurrentUser } = await import('./dmCrypto.js');
-                await setPushCurrentUser(null);
+                await globalThis.NyaitterDmKeyCodeStore?.setCurrentUserId(null);
             } catch (_) {}
             unsubscribeFromChanges();
             // No persisted allow decision: a server can turn guest access off at any time.
@@ -248,6 +270,8 @@ export async function checkSession({
             }
             if (generation !== sessionCheckGeneration) return getCurrentUser();
             const restricted = policy.guestBrowsingAllowed === false;
+            if (restricted) await Promise.all([i18nReady, loadStylesheets('auth')]);
+            if (generation !== sessionCheckGeneration) return getCurrentUser();
             guestStageAllowedPolicy = policy.stageGuestAllowed === true;
             root.dataset.stageGuestAllowed = guestStageAllowedPolicy ? 'true' : 'false';
             if (restricted && guestStageAllowedPolicy && isGuestStageRouteHash(window.location.hash || '')) {
@@ -269,7 +293,7 @@ export async function checkSession({
             syncAdvancedThemeSession();
             if (restricted) {
                 showLoading(false);
-                if (!await openLoginModal({ guestLanding: true, providers: policy.providers })) {
+                if (!await showGuestLogin(policy.providers)) {
                     throw new Error('Guest login screen unavailable');
                 }
                 return null;
@@ -308,6 +332,9 @@ export async function checkSession({
         }
 
         setCurrentUser(userData);
+        void import('./dockGestures.js')
+            .then(({ setupDockGestures }) => setupDockGestures())
+            .catch(console.error);
         delete root.dataset.stageGuestOnly;
         root.dataset.guestAccess = userData.freeze ? 'frozen' : 'ready';
         try {

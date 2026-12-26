@@ -1,3 +1,4 @@
+import { clientBase } from './clientBase.js';
 import {
     escapeHTML,
     getSafeConfiguredFileUrl,
@@ -5,7 +6,7 @@ import {
     getSafeImageDataUrl,
 } from './helpers.js';
 
-const DEFAULT_AVATAR_URL = new URL('../../icons/default-avatar.svg', import.meta.url).href;
+const DEFAULT_AVATAR_URL = new URL('icons/default-avatar.svg', clientBase).href;
 const AVATAR_ATTR = 'data-user-avatar';
 
 export function getUserIconUrl(user) {

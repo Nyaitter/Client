@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "sources": ["../../js/modules/mcs/call/barHost.js"],
+  "sourcesContent": ["let container;\nlet slot;\n\nexport function callBarContainer() {\n    if (!container) {\n        container = document.createElement('div');\n        container.id = 'call-floating-bars';\n        container.className = 'call-floating-bars';\n    }\n    const host = slot || document.body;\n    if (container.parentNode !== host) host.append(container);\n    return container;\n}\n\n// \u30B9\u30EC\u30C3\u30C9\u306E\u5207\u308A\u66FF\u3048\u4E2D\u306F\u3001\u76F4\u8FD1\u306B\u958B\u3044\u305F\u30B9\u30EC\u30C3\u30C9\u304C\u30D0\u30FC\u3092\u5F15\u304D\u7D99\u3050\u3002\nexport function setCallBarSlot(element) {\n    slot = element;\n    if (container) callBarContainer();\n    return () => {\n        if (slot !== element) return;\n        slot = null;\n        if (container) callBarContainer();\n    };\n}\n"],
+  "mappings": "AAAA,IAAIA,EACAC,EAEG,SAASC,GAAmB,CAC1BF,IACDA,EAAY,SAAS,cAAc,KAAK,EACxCA,EAAU,GAAK,qBACfA,EAAU,UAAY,sBAE1B,IAAMG,EAAOF,GAAQ,SAAS,KAC9B,OAAID,EAAU,aAAeG,GAAMA,EAAK,OAAOH,CAAS,EACjDA,CACX,CAGO,SAASI,EAAeC,EAAS,CACpC,OAAAJ,EAAOI,EACHL,GAAWE,EAAiB,EACzB,IAAM,CACLD,IAASI,IACbJ,EAAO,KACHD,GAAWE,EAAiB,EACpC,CACJ",
+  "names": ["container", "slot", "callBarContainer", "host", "setCallBarSlot", "element"]
+}

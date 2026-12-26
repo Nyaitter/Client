@@ -213,7 +213,7 @@ function defined(name, current) {
 export function checkBootFiles(dir) {
     const scripts = bootFiles.flatMap(file => {
         const source = readFileSync(join(dir, file), 'utf8');
-        return (file === 'index.html' ? inlineScripts(source) : [{ source, module: false }])
+        return (file === 'index.html' ? inlineScripts(source) : [{ source, module: file === 'bootstrap.js' }])
             .map(script => ({ ...script, file }));
     });
     const page = scope(null, true);

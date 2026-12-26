@@ -1,0 +1,67 @@
+import{b as H}from"./chunk.S3BOEDAG.js";import"./chunk.BOFVNRSM.js";import{e as D}from"./chunk.MCZ7WMAQ.js";import{B as k,I as L,p as U,u as j,w as P,z as W}from"./chunk.Y2ECO4G7.js";import"./chunk.6VXSI5NG.js";import{e as $}from"./chunk.SNCPHOBX.js";import"./chunk.75ZA2437.js";import"./chunk.AC7OCH3G.js";import"./chunk.R57OHVDE.js";import"./chunk.5WU6X2WW.js";import"./chunk.VXC2BHJH.js";import"./chunk.EDGIEBLG.js";import"./chunk.HKDC6VYH.js";import{n as B}from"./chunk.ZYMXM3KY.js";import{$ as F,X as R,k as q}from"./chunk.2W6OG4IE.js";import"./chunk.EC6LACI4.js";import"./chunk.33FAJ2W7.js";import"./chunk.DQYB4OHL.js";import"./chunk.DFZUERM2.js";import{b as N,c as M}from"./chunk.DKOMRFFE.js";import"./chunk.6V4SUTOZ.js";import{A as y,f as d,h as I,n as z,t as l}from"./chunk.H4UMV4MC.js";import"./chunk.IPHS23N7.js";import"./chunk.YD6VWIJH.js";import{f as w}from"./chunk.HODJ4QF3.js";import{b as t}from"./chunk.GUJJLBMJ.js";import{P as x,a as C,b as T}from"./chunk.OIJKNJBT.js";var S=null;async function J(){await w().catch(()=>{});let o=document.getElementById("account-switcher-modal"),e=document.getElementById("account-switcher-modal-content");if(!o||!e)return;let r=()=>{o.classList.add("hidden"),M("account-switcher")},a=()=>{r(),P()};o.classList.remove("hidden"),N("account-switcher",r),o.querySelector(".modal-close-btn").onclick=r,o.onclick=n=>{n.target===o&&r()},e.innerHTML=`
+        <button type="button" class="account-switcher-add-btn nui-button">${t("auth.account_add")}</button>
+        <ul class="account-switcher-list">
+            <li class="account-switcher-empty"><div class="spinner" aria-label="${t("auth.accounts_loading_label")}"></div></li>
+        </ul>
+    `,e.querySelector(".account-switcher-add-btn").onclick=a;let i=W();if(i.length===0&&(i=await k(),o.classList.contains("hidden")))return;let c=C(),u=c?Number(c.id):null,v=!!(c?.is_imposter||c?.auth_provider==="imposter"||c?.account_provider==="imposter"||c?.settings?.imposter?.parent_id);e.innerHTML=`
+        <button type="button" class="account-switcher-add-btn nui-button">${t("auth.account_add")}</button>
+        <ul class="account-switcher-list">
+            ${i.length>0?i.map(n=>{let s=Number(n.id)===u,_=!!(n.is_imposter||n.auth_provider==="imposter"||n.account_provider==="imposter"||n.settings?.imposter?.parent_id||s&&v);return`
+                    <li class="account-switcher-item${s?" active":""}" data-id="${l(String(n.id))}" data-automatic-imposter="${n.automatic_imposter?"true":"false"}" data-imposter="${_?"true":"false"}">
+                        <span class="switcher-user-info">
+                            <img class="switcher-user-icon" ${q(n)} alt="${l(n.name||"")}">
+                            <span>${B(l(n.name||t("composer.account_unknown")))}</span>
+                            <span style="color:var(--secondary-text-color); font-size:0.95em;">${l(z(n))}</span>
+                            ${_?`<span class="settings-session-current">${t("post.imposter_badge")}</span>`:""}
+                        </span>
+                        ${n.automatic_imposter||_?"":`<button type="button" class="switcher-delete-btn" title="${t("auth.account_remove_title")}">\xD7</button>`}
+                    </li>`}).join(""):`<li class="account-switcher-empty">${t("auth.accounts_none")}</li>`}
+        </ul>
+    `,e.querySelector(".account-switcher-add-btn").onclick=a,e.querySelectorAll(".account-switcher-item").forEach(n=>{let s=Number(n.dataset.id),_=n.dataset.automaticImposter==="true",p=n.dataset.imposter==="true";n.onclick=async h=>{if(!p&&h.target.closest(".switcher-delete-btn")){if(!await I(t("auth.account_remove_confirm")))return;let{data:g,error:A}=await globalThis.NyaitterClientInstance.auth.unlinkAccount(s).then(b=>({data:b,error:null}),b=>({data:null,error:b}));if(A){await d(t("auth.account_remove_failed",{message:A.message}));return}if(H(s),g?.active_removed){T(null),$();let b=await k();if(b.length>0){let O=b[0],{error:E}=await globalThis.NyaitterClientInstance.auth.switchAccount({userId:Number(O.id)}).then(()=>({error:null}),G=>({error:G}));E&&await d(t("auth.account_switch_failed",{message:E.message}))}await L()}await J();return}if(s===u){r();return}if(S)return;S=!0,r();let f=D(),m=null;try{j(),m=await(_?globalThis.NyaitterClientInstance.auth.switchImposter(s):globalThis.NyaitterClientInstance.auth.switchAccount({userId:s})).then(()=>null,g=>g),m||($(),await L({route:!1,refreshAccounts:!1})?(x(null),F(),R(),await U()):m=new Error(t("auth.account_switch_verify_failed")))}catch(g){m=g instanceof Error?g:new Error(t("auth.account_switch_network_error"))}finally{S=null,f()}m&&await d(t("auth.account_switch_failed",{message:m.message}))}})}async function st(o){await w().catch(()=>{});let e=document.getElementById("login-approval-modal"),r=document.getElementById("login-approval-modal-body");if(!e||!r)return;let a=o;if(typeof o=="string"){let u=o.trim();if(!u)return;let{data:v,error:n}=await globalThis.NyaitterClientInstance.auth.getLoginApproval(u).then(s=>({data:s,error:null}),s=>({data:null,error:s}));if(n||!v?.approval){await d(n?.message||t("auth.approval_fetch_failed"));return}a=v.approval}if(!a?.id){await d(t("auth.approval_invalid"));return}let i=()=>{e.classList.add("hidden"),window.location.hash.startsWith("#login-approval/")&&window.history.replaceState(window.history.state,"","#notifications")};e.querySelector(".modal-close-btn").onclick=i,e.onclick=u=>{u.target===e&&i()},r.innerHTML=`
+        <h3 id="login-approval-modal-title" class="nui-modal-title">${t("auth.approval_title")}</h3>
+        <p class="settings-help-text nui-help-text">${t("auth.approval_desc")}</p>
+        <div class="login-approval-details">
+            <p><strong>${t("auth.ip_address_label")}</strong> ${l(a.ip_masked||a.ip||t("dm.unknown_name"))}</p>
+            <p><strong>${t("auth.device_info_label")}</strong> ${l(a.user_agent||t("dm.unknown_name"))}</p>
+            <p><strong>${t("auth.request_date_label")}</strong> ${new Date(a.created_at).toLocaleString()}</p>
+        </div>
+        <div class="login-approval-actions">
+            <button type="button" class="login-secondary-button login-approval-deny-btn nui-button-secondary">${t("auth.deny_button")}</button>
+            <button type="button" class="settings-primary-button login-approval-approve-btn nui-button">${t("auth.approve_login_button")}</button>
+        </div>
+    `;let c=async u=>{y(!0);try{await globalThis.NyaitterClientInstance.auth.decideLoginApproval(a.id,u),i()}catch(v){console.error("\u30ED\u30B0\u30A4\u30F3\u8A31\u53EF\u306E\u9001\u4FE1\u306B\u5931\u6557:",v),await d(t("auth.process_failed"))}finally{y(!1)}};r.querySelector(".login-approval-deny-btn")?.addEventListener("click",()=>c("deny")),r.querySelector(".login-approval-approve-btn")?.addEventListener("click",()=>c("approve")),e.classList.remove("hidden")}async function lt(o){let r=(await globalThis.NyaitterClientInstance.auth.lookupDeviceLoginRequest(o).catch(a=>{throw new Error(a?.message||t("settings.device_login.not_found"))})).request;if(!r?.id)throw new Error(t("settings.device_login.not_found"));return r}async function ut(o){await w().catch(()=>{});let e=document.getElementById("login-approval-modal"),r=document.getElementById("login-approval-modal-body");if(!e||!r||!o)return;let a=()=>{e.classList.add("hidden")};e.querySelector(".modal-close-btn").onclick=a,e.onclick=c=>{c.target===e&&a()},r.innerHTML=`
+        <h3 id="login-approval-modal-title" class="nui-modal-title">${t("auth.approval_title")}</h3>
+        <p class="settings-help-text nui-help-text">${t("auth.approval_desc")}</p>
+        <div class="login-approval-details">
+            <p><strong>${t("auth.ip_address_label")}</strong> ${l(o.ip_masked||t("dm.unknown_name"))}</p>
+            <p><strong>${t("auth.device_info_label")}</strong> ${l(o.user_agent||t("dm.unknown_name"))}</p>
+            <p><strong>${t("auth.request_date_label")}</strong> ${new Date(o.created_at).toLocaleString()}</p>
+        </div>
+        <div class="login-approval-actions">
+            <button type="button" class="login-secondary-button login-approval-deny-btn nui-button-secondary">${t("auth.deny_button")}</button>
+            <button type="button" class="settings-primary-button login-approval-approve-btn nui-button">${t("auth.approve_login_button")}</button>
+        </div>
+    `;let i=async c=>{y(!0);try{await globalThis.NyaitterClientInstance.auth.decideDeviceLoginRequest(o.id,c),a()}catch(u){await d(u?.message||t("auth.process_failed"))}finally{y(!1)}};r.querySelector(".login-approval-deny-btn")?.addEventListener("click",()=>i("deny")),r.querySelector(".login-approval-approve-btn")?.addEventListener("click",()=>i("approve")),e.classList.remove("hidden")}function K(o){switch(o){case"waiting":return t("auth.status_waiting");case"approved":return t("auth.status_approved");case"blocked":return t("auth.status_blocked");case"consumed":return t("auth.status_consumed");default:return t("dm.unknown_name")}}async function dt(o){await w().catch(()=>{});let e=document.getElementById("account-recovery-modal"),r=document.getElementById("account-recovery-modal-body");if(!e||!r)return;let a=o;if(typeof o=="string"){let p=o.trim();if(!p)return;let{data:h,error:f}=await globalThis.NyaitterClientInstance.auth.getAccountRecovery(p).then(m=>({data:m,error:null}),m=>({data:null,error:m}));if(f||!h?.recovery){await d(f?.message||t("auth.recovery_fetch_failed"));return}a=h.recovery}if(!a?.id){await d(t("auth.recovery_invalid"));return}let i=()=>{e.classList.add("hidden"),window.location.hash.startsWith("#account-recovery/")&&window.history.replaceState(window.history.state,"","#notifications")};e.querySelector(".modal-close-btn").onclick=i,e.onclick=p=>{p.target===e&&i()};let c=a.auth_provider_display_name||a.auth_provider||t("auth.unknown_provider"),u=String(a.status||""),v=u==="waiting",n=a.is_your_current_ip===!0,s=p=>{let h=new Date(p);return Number.isNaN(h.getTime())?t("dm.unknown_name"):h.toLocaleString()};r.innerHTML=`
+        <h3 id="account-recovery-modal-title" class="nui-modal-title">${t("auth.recovery_title")}</h3>
+        <p class="settings-help-text nui-help-text">${t("auth.recovery_desc")}</p>
+        <dl class="account-recovery-facts">
+            <div><dt>${t("auth.recovery_source_label")}</dt><dd>${l(a.ip_masked||t("dm.unknown_name"))}</dd></div>
+            <div><dt>${t("auth.recovery_device_label")}</dt><dd>${l(a.user_agent||t("dm.unknown_name"))}</dd></div>
+            <div><dt>${t("auth.recovery_method_label")}</dt><dd>${l(c)}</dd></div>
+            <div><dt>${t("auth.recovery_date_label")}</dt><dd>${l(s(a.started_at))}</dd></div>
+            ${v?`<div><dt>${t("auth.recovery_wait_end_label")}</dt><dd>${l(s(a.wait_until))}</dd></div>`:""}
+        </dl>
+        ${n?`<p class="account-recovery-warning" role="alert">${t("auth.recovery_current_ip_warning")}</p>`:""}
+        ${v?`
+            <p class="settings-help-text nui-help-text">${t("auth.recovery_choose_hint")}</p>
+            <div class="login-approval-actions">
+                <button type="button" class="login-secondary-button account-recovery-block-btn nui-button-secondary">${t("profile.block")}</button>
+                <button type="button" class="settings-primary-button account-recovery-approve-btn nui-button">${t("group.approve")}</button>
+            </div>
+            <details class="account-recovery-more">
+                <summary>${t("auth.recovery_block_summary")}</summary>
+                <p>${t("auth.recovery_block_explain")}</p>
+            </details>
+        `:`<p class="settings-help-text nui-help-text">${t("auth.recovery_already_processed",{status:l(K(u))})}</p>`}
+    `;let _=async p=>{if(!(p==="block"&&!await I(n?t("auth.recovery_block_confirm_current"):t("auth.recovery_block_confirm")))){y(!0);try{let h=await globalThis.NyaitterClientInstance.auth.decideAccountRecovery(a.id,p);i(),p==="approve"?await d(t("auth.recovery_approved")):h?.current_ip_blocked?await d(t("auth.recovery_blocked_current")):await d(t("auth.recovery_blocked"))}catch(h){console.error("\u5FA9\u65E7\u4F9D\u983C\u306E\u51E6\u7406\u306B\u5931\u6557:",h),await d(t("auth.process_failed"))}finally{y(!1)}}};r.querySelector(".account-recovery-block-btn")?.addEventListener("click",()=>_("block")),r.querySelector(".account-recovery-approve-btn")?.addEventListener("click",()=>_("approve")),e.classList.remove("hidden")}export{lt as lookupDeviceLoginRequest,dt as openAccountRecoveryModal,J as openAccountSwitcherModal,ut as openDeviceLoginApprovalModal,st as openLoginApprovalModal};
+//# sourceMappingURL=authModals.W4XAOXAV.js.map

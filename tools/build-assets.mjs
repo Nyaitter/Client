@@ -1,17 +1,20 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 process.chdir(fileURLToPath(new URL('../', import.meta.url)));
 const siblingEsbuild = '../Nyaitter_Nyaitter/node_modules/.bin/esbuild';
-const esbuild = process.env.ESBUILD || (existsSync(siblingEsbuild) ? siblingEsbuild : 'esbuild');
+const executable = process.env.ESBUILD || (existsSync(siblingEsbuild) ? siblingEsbuild : 'esbuild');
+const esbuild = executable.includes('/') ? resolve(executable) : executable;
 const bundles = {
     shell: [
         'variables', 'core', 'components', 'shellDetails', 'adaptive', 'rankAvatar', 'modernStyle',
         '../vendor/nyaitterui/dist/nyaitter-ui',
     ],
-    timeline: ['timeline', 'markdownFeature', '../vendor/nyarkdown/dist/nyarkdown'],
+    timeline: ['timeline', 'markdownFeature'],
+    markdownRenderer: ['../vendor/nyarkdown/dist/nyarkdown'],
     navigationMotion: ['navigationMotion'],
     communityNote: ['communityNote'],
     markdownSyntax: ['markdownSyntax'],
@@ -48,10 +51,7 @@ for (const [name, files] of Object.entries(bundles)) {
     sizes[name] = css.length;
     writeFileSync(`css/${filename}`, css);
 }
-const index = readFileSync('index.html', 'utf8');
-writeFileSync('index.html', index.replace(/(id="shell-styles" href="\.\/css\/)[^"]+/, `$1${assets.shell}`));
 writeFileSync('js/stylesheetAssets.js', `export default ${JSON.stringify(assets, null, 4)};\n`);
-
 const emojiFiles = new Map(readdirSync('emoji')
     .filter(file => /\.(?:svg|png|gif|webp)$/.test(file))
     .map(file => [file.slice(0, file.lastIndexOf('.')), file.slice(file.lastIndexOf('.') + 1)]));
@@ -61,6 +61,92 @@ const emojiCatalog = Object.fromEntries(JSON.parse(readFileSync('emoji/list.json
     return [id, format];
 }));
 writeFileSync('js/customEmojiCatalog.js', `export default ${JSON.stringify(emojiCatalog, null, 4)};\n`);
+
+const globals = [
+    'js/debugSession.js', 'config.js', 'i18n.js', 'dm-key-code-store.js',
+    'vendor/nyaitter.js/dist/nyaitter.js', 'vendor/nyaitterui/dist/nyaitter-ui.js',
+];
+const globalSource = globals.map(file => readFileSync(file, 'utf8')).join('\n;\n') +
+    '\nObject.assign(globalThis, { Nyaitter, NyaitterUI });\n';
+const globalHash = createHash('sha256').update(globalSource).digest('hex').slice(0, 16);
+const globalFile = `boot-globals.${globalHash}.js`;
+execFileSync(esbuild, [
+    '--bundle', '--format=iife', '--minify', '--loader=js', '--sourcemap', '--sourcefile=boot-globals.js', `--outfile=${globalFile}`,
+], { input: globalSource });
+
+const stage = 'dist/.build';
+rmSync(stage, { recursive: true, force: true });
+mkdirSync(stage, { recursive: true });
+const metadataFile = `${stage}/meta.json`;
+let entry;
+try {
+    execFileSync(esbuild, [
+        'bootstrap.js', '--bundle', '--minify', '--format=esm', '--splitting', '--sourcemap',
+        '--entry-names=[name].[hash]', '--chunk-names=[name].[hash]',
+        `--outdir=${stage}`, `--metafile=${metadataFile}`, '--log-level=warning',
+    ]);
+    const { outputs } = JSON.parse(readFileSync(metadataFile, 'utf8'));
+    unlinkSync(metadataFile);
+    const byEntry = new Map(Object.keys(outputs).map(file => [outputs[file].entryPoint, file]));
+    const startup = new Set();
+    function includeStatic(file) {
+        if (startup.has(file)) return;
+        startup.add(file);
+        for (const dependency of outputs[file].imports) {
+            if (dependency.kind === 'import-statement') includeStatic(dependency.path);
+        }
+    }
+    for (const source of ['bootstrap.js', 'js/appShellLogin.js', 'js/modules/pwa.js', 'js/modules/tabSwipe.js', 'js/utils/inputLimits.js', 'js/modules/pullToRefresh.js', 'js/modules/sidebarDeferred.js']) {
+        includeStatic(byEntry.get(source));
+    }
+    // Merge startup chunks while keeping their live exports available to lazy imports.
+    const name = file => file.slice(stage.length + 1);
+    const bridges = new Map();
+    const internalEntries = new Set(['js/appShellLogin.js']);
+    const coreSource = [...startup].map((file, index) => {
+        if (internalEntries.has(outputs[file].entryPoint)) return '';
+        const source = readFileSync(file, 'utf8');
+        const exports = source.match(/export\{([^{}]+)\};\s*\/\/# sourceMappingURL=[^\n]+\s*$/)?.[1];
+        if (!exports) return `import './${name(file)}';`;
+        const names = exports.split(',').map(binding => binding.split(' as ').at(-1));
+        const aliases = names.map((binding, i) => `startup_${index}_${i} as ${binding}`);
+        bridges.set(file, `export { ${aliases.join(', ')} } from './startup.js';\n`);
+        return `export { ${names.map((binding, i) => `${binding} as startup_${index}_${i}`).join(', ')} } from './${name(file)}';`;
+    }).join('\n');
+    execFileSync(esbuild, [
+        '--bundle', '--format=esm', '--minify', '--sourcemap', '--sourcefile=startup-entry.js',
+        '--outfile=startup.js', ...Object.keys(outputs)
+            .filter(file => file.endsWith('.js') && !startup.has(file))
+            .map(file => `--external:./${name(file)}`),
+    ], { cwd: stage, input: coreSource });
+    for (const file of startup) {
+        unlinkSync(`${file}.map`);
+        if (bridges.has(file)) writeFileSync(file, bridges.get(file));
+        else unlinkSync(file);
+    }
+    const version = createHash('sha256');
+    for (const file of readdirSync(stage).sort()) version.update(file).update(readFileSync(`${stage}/${file}`));
+    const directory = `dist/${version.digest('hex').slice(0, 16)}`;
+    rmSync(directory, { recursive: true, force: true });
+    renameSync(stage, directory);
+    for (const file of readdirSync('dist')) {
+        if (`dist/${file}` !== directory && (/^[a-f0-9]{16}$/.test(file) || /\.js(?:\.map)?$/.test(file))) {
+            rmSync(`dist/${file}`, { recursive: true });
+        }
+    }
+    entry = `${directory}/startup.js`;
+} finally {
+    rmSync(stage, { recursive: true, force: true });
+}
+for (const file of readdirSync('.')) {
+    if (/^boot-globals\.[a-f0-9]{16}\.js(?:\.map)?$/.test(file) &&
+        file !== globalFile && file !== `${globalFile}.map`) unlinkSync(file);
+}
+const index = readFileSync('index.html', 'utf8');
+writeFileSync('index.html', index
+    .replace(/(id="shell-styles" href="\.\/css\/)[^"]+/, `$1${assets.shell}`)
+    .replace(/(id="boot-globals" src="\.\/)[^"]+/, `$1${globalFile}`)
+    .replace(/(id="boot-module" src="\.\/)[^"]+/, `$1${entry}`));
 
 for (const file of readdirSync('css')) {
     if (/\.[a-f0-9]{16}\.min\.css$/.test(file) && !Object.values(assets).includes(file)) {

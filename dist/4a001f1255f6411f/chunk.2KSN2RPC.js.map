@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "sources": ["../../js/utils/requestTimeout.js"],
+  "sourcesContent": ["// AbortSignal.timeout \u304C\u306A\u3044 WebKit \u3067\u3082\u3001\u901A\u4FE1\u306E\u7D42\u4E86\u6642\u306B\u30BF\u30A4\u30DE\u30FC\u3092\u89E3\u653E\u3059\u308B\u3002\nexport async function withRequestTimeout(ms, request) {\n    if (typeof globalThis.AbortSignal?.timeout === 'function') {\n        return request(AbortSignal.timeout(ms));\n    }\n\n    const controller = new AbortController();\n    const timer = setTimeout(() => {\n        controller.abort(new DOMException('Request timed out', 'TimeoutError'));\n    }, ms);\n    try {\n        return await request(controller.signal);\n    } finally {\n        clearTimeout(timer);\n    }\n}\n"],
+  "mappings": "AACA,eAAsBA,EAAmBC,EAAIC,EAAS,CAClD,GAAI,OAAO,WAAW,aAAa,SAAY,WAC3C,OAAOA,EAAQ,YAAY,QAAQD,CAAE,CAAC,EAG1C,IAAME,EAAa,IAAI,gBACjBC,EAAQ,WAAW,IAAM,CAC3BD,EAAW,MAAM,IAAI,aAAa,oBAAqB,cAAc,CAAC,CAC1E,EAAGF,CAAE,EACL,GAAI,CACA,OAAO,MAAMC,EAAQC,EAAW,MAAM,CAC1C,QAAE,CACE,aAAaC,CAAK,CACtB,CACJ",
+  "names": ["withRequestTimeout", "ms", "request", "controller", "timer"]
+}

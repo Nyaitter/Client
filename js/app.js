@@ -14,6 +14,7 @@ import { DOM } from './dom.js';
 import { setupGlobalEventListeners } from './events.js';
 import { router } from './router.js';
 import { checkSession } from './modules/auth.js';
+import { i18nReady } from './modules/i18n.js';
 import { ensureNyarkDownReady } from './modules/nyarkdown.js';
 import { getCurrentUser } from './state.js';
 import { applyInterfaceTheme } from './modules/theme.js';
@@ -36,10 +37,6 @@ export function initApp() {
     // ── Global event listeners (delegated — attached only once) ─────────────
     setupGlobalEventListeners();
 
-    // ── Service Worker registration (non-blocking) ───────────────────────────
-    const pwa = import('./modules/pwa.js');
-    const registration = pwa.then((module) => module.registerPwaServiceWorker());
-
     // ── Primary startup sequence ─────────────────────────────────────────────
     void (async () => {
         try {
@@ -50,11 +47,15 @@ export function initApp() {
             const [ok] = await Promise.all([
                 loadServerClientLimits(),
                 checkSession({ route: false }),
-                ensureNyarkDownReady(),
             ]);
+            await i18nReady;
             if (!ok) {
                 DOM.loadingOverlay?.classList.add('hidden');
                 return;
+            }
+            if (document.documentElement.dataset.guestAccess !== 'ready') return;
+            if (getCurrentUser()) {
+                await ensureNyarkDownReady();
             }
             if (!getCurrentUser()?.freeze) await router();
         } catch (err) {
@@ -62,8 +63,8 @@ export function initApp() {
             DOM.loadingOverlay?.classList.add('hidden');
             showConnectionErrorOverlay();
         } finally {
-            void Promise.all([pwa, registration])
-                .then(([module, worker]) => module.cachePwaStartupAssets(worker))
+            void import('./modules/pwa.js')
+                .then(async module => module.cachePwaStartupAssets(await module.registerPwaServiceWorker()))
                 .catch((error) => console.warn('Offline startup setup failed:', error));
         }
     })();

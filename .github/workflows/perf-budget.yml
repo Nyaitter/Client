@@ -1,0 +1,40 @@
+name: Performance budget
+
+on:
+  pull_request:
+  push:
+
+permissions:
+  contents: read
+
+jobs:
+  perf-budget:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      NYAITTER_BROWSER_DEPS: ${{ runner.temp }}/nyaitter-browser-deps
+    defaults:
+      run:
+        working-directory: Client
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: Client
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: Nyaitter/NAP
+          ref: 1f57b02ec370e4ebb9fed11a4a416f0fd256dfe7
+          path: Nyaitter_NAP
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install test dependencies
+        run: npm install --prefix "$NYAITTER_BROWSER_DEPS" --no-audit --no-fund playwright@1.58.2
+      - name: Build assets
+        run: |
+          npm install --prefix ../Nyaitter_Nyaitter --no-audit --no-fund esbuild@0.25.0
+          node tools/build-assets.mjs
+      - name: Measure first load
+        run: CHROME_PATH="$(command -v google-chrome)" node --test tests/perf-budget-browser.test.mjs

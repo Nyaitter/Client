@@ -1,3 +1,7 @@
+import { ensureLoginShell } from './js/appShell.js';
+import { getCurrentUser } from './js/state.js';
+import { renderLoginProviders, showLoginProviders } from './js/modules/loginProviders.js';
+
 function lt(key, params) {
   return globalThis.NyaitterI18n?.t(key, params) ?? String(key || '');
 }
@@ -10,20 +14,8 @@ let callbackStartup = Promise.resolve();
 function setupLoginModal() {
   if (!loginModalSetupPromise) {
     loginModalSetupPromise = (async () => {
-      let getCurrentUser;
-      let createProviderIcon;
-      try {
-        const shell = await import('./js/appShell.js');
-        ({ getCurrentUser } = await import('./js/state.js'));
-        await shell.ensureLoginShell();
-      } catch (_) {}
-      if (document.documentElement.dataset.guestAccess !== 'ready') {
-        try {
-          await import('./js/iconsExtra.js');
-          ({ createIconElement: createProviderIcon } = await import('./js/icons.js'));
-        } catch (_) {}
-      }
-      setupLoginModalNow(getCurrentUser, createProviderIcon);
+      await ensureLoginShell();
+      setupLoginModalNow(getCurrentUser);
       if (!openLoginModalImpl) loginModalSetupPromise = null;
       return Boolean(openLoginModalImpl);
     })();
@@ -38,14 +30,14 @@ window.openNyaitterLoginModal = async (options) => {
     document.getElementById('login-modal')?.setAttribute('data-guest-landing', '');
     // A redirect/device callback may already own the name, invitation or approval step.
     await callbackStartup;
-    if (document.documentElement.dataset.guestAccess !== 'blocked' ||
+    if (!options.selectedProvider && (document.documentElement.dataset.guestAccess !== 'blocked' ||
         !document.getElementById('login-modal')?.classList.contains('hidden') ||
-        !document.getElementById('login-approval-wait-modal')?.classList.contains('hidden')) return true;
+        !document.getElementById('login-approval-wait-modal')?.classList.contains('hidden'))) return true;
   }
   return openLoginModalImpl(options);
 };
 
-function setupLoginModalNow(getCurrentUser, createProviderIcon) {
+function setupLoginModalNow(getCurrentUser) {
   const { apiUrl } = globalThis.NyaitterClientConfig || {};
   if (!apiUrl) return;
   const AUTH_API = apiUrl('/server/auth');
@@ -170,7 +162,6 @@ function setupLoginModalNow(getCurrentUser, createProviderIcon) {
   let activeApprovalWait = null;
   let loginModalReturnFocus = null;
   let loginModalOpening = false;
-  let guestHomePresented = false;
   let loginPanelGeneration = 0;
   let existingOnly = false;
   let signupRetry = null;
@@ -327,9 +318,8 @@ function setupLoginModalNow(getCurrentUser, createProviderIcon) {
   }
 
   function leaveSignupVerification() {
-    turnstileRequiredForModal = Boolean(turnstileEnabled && !isTurnstileResolved());
-    if (turnstileRequiredForModal) showTurnstileOnlyScreen();
-    else showProviderSelect();
+    pendingTurnstileProvider = null;
+    showProviderSelect();
   }
 
   function restartSignupVerification() {
@@ -348,7 +338,7 @@ function setupLoginModalNow(getCurrentUser, createProviderIcon) {
     }
 
     hideAllPanels();
-    turnstileRequiredForModal = false;
+    pendingTurnstileProvider = null;
     resetTurnstile();
     hideTurnstile();
     signupRetry = { provider, pendingToken, needsName: data.signup_name_required, redirect };
@@ -413,7 +403,7 @@ function setupLoginModalNow(getCurrentUser, createProviderIcon) {
   let turnstileInitialized = false;
   let turnstileWidgetId = null;
   let turnstileToken = null;
-  let turnstileRequiredForModal = false;
+  let pendingTurnstileProvider = null;
 
   function isTurnstileResolved() {
     if (!turnstileEnabled) return true;
@@ -474,7 +464,10 @@ function setupLoginModalNow(getCurrentUser, createProviderIcon) {
       script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
       script.async = true;
       script.onload = () => resolve();
-      script.onerror = () => reject(new Error(lt('settings.security.turnstile_failed')));
+      script.onerror = () => {
+        script.remove();
+        reject(new Error(lt('settings.security.turnstile_failed')));
+      };
       document.head.appendChild(script);
     });
   }
@@ -501,8 +494,6 @@ function setupLoginModalNow(getCurrentUser, createProviderIcon) {
         const configuredTurnstileSiteKey = String(globalThis.NyaitterClientConfig?.turnstileSiteKey || '').trim();
         if (data?.turnstile?.enabled && configuredTurnstileSiteKey) {
           turnstileEnabled = true;
-          // スクリプトを先行ロード
-          void loadTurnstileScript().catch(() => {});
         }
       } catch (_) {}
     })();
@@ -519,8 +510,8 @@ function setupLoginModalNow(getCurrentUser, createProviderIcon) {
       try {
         await loadTurnstileScript();
       } catch (error) {
-        turnstileEnabled = false;
-        enableAuthActionButtons();
+        turnstileInitialized = false;
+        showError(error.message);
         return;
       }
     }
@@ -541,10 +532,10 @@ function setupLoginModalNow(getCurrentUser, createProviderIcon) {
       callback: (token) => {
         turnstileToken = token;
         enableAuthActionButtons();
-        // Turnstile専用画面で完了したら本来の画面へ遷移
-        if (turnstileRequiredForModal) {
-          turnstileRequiredForModal = false;
-          afterTurnstileResolved();
+        if (pendingTurnstileProvider) {
+          const provider = pendingTurnstileProvider;
+          pendingTurnstileProvider = null;
+          selectProvider(provider);
         }
       },
       'expired-callback': () => {
@@ -898,46 +889,17 @@ function setupLoginModalNow(getCurrentUser, createProviderIcon) {
     authDevicePanel?.classList.add('hidden');
   }
 
-  function presentGuestHome() {
-    if (guestHomePresented || document.documentElement.dataset.guestAccess !== 'blocked' ||
-        !loginModal.hasAttribute('data-guest-landing') || loginModal.classList.contains('hidden') ||
-        !authProviderSelect || authProviderSelect.classList.contains('hidden')) return;
-    guestHomePresented = true;
-    if (window.matchMedia('(prefers-reduced-motion: no-preference)').matches) {
-      loginModal.setAttribute('data-guest-intro', '');
-    }
-  }
-
-  function ensureGuestStageEntry() {
-    if (document.documentElement.dataset.stageGuestAllowed !== 'true') return;
-    if (!loginProviderButtons || document.getElementById('guest-stage-entry')) return;
-    const link = document.createElement('a');
-    link.id = 'guest-stage-entry';
-    link.className = 'login-provider-btn';
-    link.href = '#stages';
-    link.textContent = lt('stage.guest_entry_button');
-    loginProviderButtons.appendChild(link);
-  }
-
   function showProviderSelect() {
     hideAllPanels();
     hideTurnstile();
-    authProviderSelect?.classList.remove('hidden');
-    loginBackBtn?.classList.add('hidden');
-    const guestHome = loginModal.hasAttribute('data-guest-landing')
-      && document.documentElement.dataset.guestAccess === 'blocked';
-    if (loginTitle) {
-      loginTitle.textContent = guestHome ? 'Welcome to Nyaitter!' : lt('login.title.select');
-    }
     hideMessages();
-    presentGuestHome();
-    if (guestHome) ensureGuestStageEntry();
+    showLoginProviders(loginModal);
   }
 
   function showTurnstileOnlyScreen() {
     hideAllPanels();
     hideTurnstile();
-    loginBackBtn?.classList.add('hidden');
+    loginBackBtn?.classList.remove('hidden');
     if (loginTitle) loginTitle.textContent = lt('login.title.challenge');
     hideMessages();
     mountTurnstile(authProviderSelect); // mount inside the provider select area
@@ -956,7 +918,7 @@ function setupLoginModalNow(getCurrentUser, createProviderIcon) {
     currentWhatsappPhone = '';
     telegramPendingAuth = null;
     turnstileToken = null;
-    turnstileRequiredForModal = false;
+    pendingTurnstileProvider = null;
     loginModalMode = 'login';
     linkProvider = null;
     modeOnSuccess = null;
@@ -1005,7 +967,15 @@ function setupLoginModalNow(getCurrentUser, createProviderIcon) {
     showProviderSelect();
   }
 
-  function selectProvider(provider) {
+  async function selectProvider(provider) {
+    const generation = loginPanelGeneration;
+    await detectTurnstileRequirement();
+    if (generation !== loginPanelGeneration || loginModal.classList.contains('hidden')) return;
+    if (turnstileEnabled && !isTurnstileResolved()) {
+      pendingTurnstileProvider = provider;
+      showTurnstileOnlyScreen();
+      return;
+    }
     hideAllPanels();
     hideTurnstile();
     loginBackBtn?.classList.remove('hidden');
@@ -1122,14 +1092,6 @@ function setupLoginModalNow(getCurrentUser, createProviderIcon) {
     }
   }
 
-  function afterTurnstileResolved() {
-    if (loginModalMode === 'link') {
-      enterLinkProvider();
-    } else {
-      showProviderSelect();
-    }
-  }
-
   function enterLinkProvider() {
     if (!linkProvider) {
       showProviderSelect();
@@ -1137,12 +1099,6 @@ function setupLoginModalNow(getCurrentUser, createProviderIcon) {
     }
     selectProvider(linkProvider);
   }
-
-  const providerIcons = new Map([
-    ['scratch', 'code'], ['passkey', 'key'], ['github', 'external_link'],
-    ['atten', 'mention'], ['device', 'client'], ['email', 'dm'],
-    ['nyaitter', 'hub'], ['whatsapp', 'reply'], ['telegram', 'send'],
-  ]);
 
   async function renderProviderButtons(advertised) {
     loginProviderButtons.replaceChildren();
@@ -1160,30 +1116,12 @@ function setupLoginModalNow(getCurrentUser, createProviderIcon) {
     }
 
     providerListCache = providers;
-    providers.forEach((provider) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'login-provider-btn';
-
-      const labelSpan = document.createElement('span');
-      labelSpan.textContent = lt('login.provider_button', { name: provider.displayName || provider.name });
-
-      if (createProviderIcon && loginModal.hasAttribute('data-guest-landing')) {
-        const icon = document.createElement('span');
-        icon.className = 'login-provider-icon';
-        icon.setAttribute('aria-hidden', 'true');
-        icon.append(createProviderIcon(providerIcons.get(String(provider.name).toLowerCase()) || 'profile_outline'));
-        btn.append(icon);
-      }
-      btn.appendChild(labelSpan);
-      btn.addEventListener('click', () => selectProvider(provider));
-      loginProviderButtons.appendChild(btn);
-    });
+    renderLoginProviders(loginModal, providers, selectProvider);
   }
 
   async function openLoginModal({
     reset = true, mode = 'login', provider = null, onSuccess = null, onCancel = null,
-    extensionRequestId = null, onRecentLoginRequired = null, existingAccountOnly = false, providers = null,
+    extensionRequestId = null, onRecentLoginRequired = null, existingAccountOnly = false, providers = null, selectedProvider = null,
   } = {}) {
     if (!loginModal || loginModalOpening) return;
     if (document.documentElement.dataset.guestAccess === 'ready') loginModal.removeAttribute('data-guest-landing');
@@ -1205,24 +1143,12 @@ function setupLoginModalNow(getCurrentUser, createProviderIcon) {
       clearLinkReturn();
       if (!isModeAction()) saveLinkReturn();
 
-      // Turnstileの要件を検出してスクリプトを先行ロード
-      await detectTurnstileRequirement();
-
       await renderProviderButtons(providers);
-
-      // Turnstileが必要で未解決の場合は先にチャレンジ画面を表示
-      turnstileRequiredForModal = Boolean(turnstileEnabled && !isTurnstileResolved());
-      if (turnstileRequiredForModal) {
-        showTurnstileOnlyScreen();
-      } else if (loginModalMode === 'link') {
-        enterLinkProvider();
-      } else {
-        showProviderSelect();
-      }
-
       loginModal.classList.remove('hidden');
       loginModal.setAttribute('aria-hidden', 'false');
-      presentGuestHome();
+      if (loginModalMode === 'link') enterLinkProvider();
+      else if (selectedProvider) await selectProvider(selectedProvider);
+      else showProviderSelect();
       requestAnimationFrame(() => {
         if (loginModal.classList.contains('hidden') || signupRetry) return;
         (loginModal.querySelector('.login-provider-btn:not(:disabled)') || loginModal.querySelector('.modal-close-btn'))?.focus();
@@ -1288,6 +1214,7 @@ function setupLoginModalNow(getCurrentUser, createProviderIcon) {
       return;
     }
     telegramPendingAuth = null;
+    pendingTurnstileProvider = null;
     if (signupRetry) leaveSignupVerification();
     else showProviderSelect();
   });

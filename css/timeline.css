@@ -1643,3 +1643,11 @@
         width: auto;
     }
 }
+
+.timeline-skeleton {
+    height: 15rem;
+    margin: 0.75rem;
+    opacity: 0.12;
+    background: radial-gradient(circle at 1.25rem 1.25rem, currentColor 1.15rem, transparent 1.25rem) 0 0 / 2.5rem 5rem repeat-y,
+        linear-gradient(transparent 0.5rem, currentColor 0.5rem 1.25rem, transparent 1.25rem 2rem, currentColor 2rem 2.5rem, transparent 2.5rem) 3.25rem 0 / 65% 5rem repeat-y;
+}

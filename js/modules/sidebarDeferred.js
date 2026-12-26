@@ -99,7 +99,7 @@ export async function loadRightSidebar() {
     let recHTML = `<div class="widget-title">${t('nav.recommended_users')}</div>`;
     recHTML += recommendedUsers
         .map((user) => `<div class="widget-item recommend-user">
-                <a href="#profile/${user.id}" class="profile-link" style="text-decoration:none; color:inherit; display:flex; align-items:center; gap:0.5rem;">
+                <a href="#profile/${encodeURIComponent(user.id)}" class="profile-link" style="text-decoration:none; color:inherit; display:flex; align-items:center; gap:0.5rem;">
                     <img ${rankAvatarAttributes(user)} ${userAvatarAttributes(user)} class="user-icon" style="width:32px;height:32px;" alt="${escapeHTML(user.name)}'s icon">
                     <div>
                         <span>${getEmoji(escapeHTML(user.name))}</span>

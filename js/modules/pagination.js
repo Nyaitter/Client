@@ -1,3 +1,4 @@
+import { ensureNyarkDownReady } from './nyarkdown.js';
 import { t } from './i18n.js';
 
 import {
@@ -16,7 +17,6 @@ import {
     finalizePostSizes,
     filterBlockedPosts,
     ensureMentionedUsersCached,
-    preloadPostAttachments,
 } from './posts.js';
 import { getSavedScrollTargetY, scrollWindowTo } from './scroll.js';
 import { createViewportObserver } from '../utils/viewport.js';
@@ -340,7 +340,6 @@ export async function loadPostsWithPagination(container, type, options = {}) {
     if (!container.isConnected || !options.isCurrent()) return;
     const pagination = setCurrentPagination({ page: 0, hasMore: true, type, options });
     // 設定の読み込み中に別の一覧へ移った場合も、新しい一覧を上書きしない。
-    preloadPostAttachments();
     await globalThis.NyaitterClientConfig?.ready;
     if (getCurrentPagination() !== pagination || !container.isConnected || !options.isCurrent()) return;
     const { trigger, isActive, loadMore, showLoadError, disconnect } =
@@ -396,6 +395,11 @@ export async function loadPostsWithPagination(container, type, options = {}) {
             const hasMoreItems = optimizedPage?.hasMore ?? false;
             const showPinPost = optimizedPage?.showPinPost || false;
             const pageContext = optimizedPage?.context || null;
+
+            if (posts.length) {
+                await ensureNyarkDownReady();
+                if (!isActive()) return false;
+            }
 
             if (pageNumber === 0) {
                 // 描画の直前に古い投稿と入れ替える。読み込み中は古い投稿を表示したままにする。
@@ -485,6 +489,7 @@ export async function loadPostsWithPagination(container, type, options = {}) {
             return true;
         } catch (error) {
             if (!isActive()) return false;
+            container.querySelector('.timeline-skeleton')?.remove();
             const postPrivateMessageKeys = {
                 likes: 'profile.likes_private',
                 stars: 'profile.stars_private',

@@ -1,3 +1,5 @@
+import { loadStylesheets } from './stylesheets.js';
+import { clientBase } from '../utils/clientBase.js';
 import { getAllUsersCache, getCurrentUser } from '../state.js';
 import { ICONS } from '../icons.js';
 import { getCachedUser, getCachedUserByHandleId } from './cache.js';
@@ -8,7 +10,7 @@ import { normalizeCodeLanguage } from './codeLanguage.js';
 
 // ルート直下絶対パス (/emoji/...) ではなく、このモジュール (js/modules/) からの
 // 相対で解決する。プロキシ配下のパス接頭辞を保つ。
-const EMOJI_BASE_URL = new URL('../../emoji/', import.meta.url);
+const EMOJI_BASE_URL = new URL('emoji/', clientBase);
 
 import customEmojiCatalog from '../customEmojiCatalog.js';
 
@@ -33,16 +35,20 @@ export function loadCustomEmojiList() {
     return customEmojiRequest;
 }
 
-// 本文の解釈は起動直後から並行して読み込む。画面の描画は読み込み完了後に
-// 始まるため、描画側の同期の呼び出しは完了済みの状態で使われる。
+// 本文を表示する画面で描画前に読み込む。
 let nyarkdownLib = null;
 let renderer = null;
 let nyarkdownPromise = null;
 
 export function ensureNyarkDownReady() {
     if (!nyarkdownPromise) {
-        nyarkdownPromise = import('../../vendor/nyarkdown/dist/index.js').then(
-            (lib) => {
+        nyarkdownPromise = Promise.all([
+            import('../../vendor/nyarkdown/dist/index.js'),
+            import('../../vendor/twemoji/twemoji.min.js'),
+            loadStylesheets('markdownRenderer'),
+        ]).then(
+            ([lib, emoji]) => {
+                globalThis.twemoji = emoji.default;
                 nyarkdownLib = lib;
                 renderer = lib.createNyarkDownRenderer({
                     resolveUserById: (id, userCache) => getCachedUser(id, userCache),
@@ -72,8 +78,6 @@ export function ensureNyarkDownReady() {
     }
     return nyarkdownPromise;
 }
-
-void ensureNyarkDownReady().catch(() => {});
 
 export function resolveBracketTagName(name) {
     return nyarkdownLib ? nyarkdownLib.resolveBracketTagName(name) : null;
@@ -161,7 +165,7 @@ function hubEmojiMarkup(token, { editorSyntax = false } = {}) {
     if (!image) return null;
     const img = `<img src="${escapeHTML(image.url)}" alt="_${escapeHTML(token)}_" data-emoji-id="${escapeHTML(token)}"${svgEmojiAttr(image.format)} style="height: 1.2em; vertical-align: -0.2em; margin: 0 0.05em;" class="nyaitter-emoji">`;
     if (!editorSyntax) return img;
-    return `<span class="markdown-editor-emoji" data-emoji-id="${token}" contenteditable="false">${img}</span>`;
+    return `<span class="markdown-editor-emoji" data-emoji-id="${escapeHTML(token)}" contenteditable="false">${img}</span>`;
 }
 
 function replaceHubEmojiInTextNode(node, { editorSyntax = false } = {}) {

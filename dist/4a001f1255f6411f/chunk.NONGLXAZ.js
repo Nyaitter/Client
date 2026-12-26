@@ -1,0 +1,2 @@
+var e=null;function n(){return e}function c(t){e=t}function o(){e=null}document.addEventListener("dragend",()=>{e=null});window.addEventListener("hashchange",()=>{e=null});var a=0;function i(){return Date.now()<a}function u(){a=Date.now()+600}var r=new WeakSet;function l(t){return r.has(t)}function d(t){r.add(t)}export{n as a,c as b,o as c,i as d,u as e,l as f,d as g};
+//# sourceMappingURL=chunk.NONGLXAZ.js.map

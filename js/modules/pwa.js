@@ -1,3 +1,4 @@
+import { clientBase } from '../utils/clientBase.js';
 import { t } from './i18n.js';
 
 import {
@@ -66,8 +67,8 @@ export function registerPwaServiceWorker() {
     if (!getPwaRegistrationPromise()) {
         // プロキシ配下のパス接頭辞を保つため、このモジュール (js/modules/pwa.js) からの
         // 相対で sw.js と、その配信ディレクトリを scope に指定する。
-        const swUrl = new URL('../../sw.js', import.meta.url).href;
-        const swScope = new URL('../../', import.meta.url).href;
+        const swUrl = new URL('sw.js', clientBase).href;
+        const swScope = new URL('.', clientBase).href;
         const registrationPromise = navigator.serviceWorker
             .register(swUrl, { scope: swScope })
             .catch((error) => {

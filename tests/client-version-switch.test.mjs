@@ -16,7 +16,7 @@ for (const query of ['', '?code=fixture']) {
         writeFileSync(join(dir, 'bootstrap.js'), bootstrap);
         writeFileSync(join(dir, 'js/modules/stylesheets.js'), 'export function loadStylesheets() {}');
         writeFileSync(join(dir, 'login.js'), 'globalThis.fixtureLogin = true;');
-        writeFileSync(join(dir, 'js/main.js'), 'globalThis.fixtureStarted();');
+        writeFileSync(join(dir, 'js/main.js'), 'export function startAppWhenReady() { globalThis.fixtureStarted(); }');
 
         const { promise: started, resolve: start, reject: fail } = Promise.withResolvers();
         const touched = [];

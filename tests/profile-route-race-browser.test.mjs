@@ -67,7 +67,7 @@ for (const engine of ['Chromium','WPE WebKit']) test(engine + ' keeps the curren
             const body = await readFile(new URL('..' + url.pathname, import.meta.url));
             return route.fulfill({ contentType: 'text/css', body });
         }
-        if (!/^\/js\/[a-zA-Z0-9_./-]+\.js$/.test(url.pathname)) return route.fulfill({ status: 404, body: '' });
+        if (!/^\/(?:js|vendor)\/[a-zA-Z0-9_./-]+\.js$/.test(url.pathname)) return route.fulfill({ status: 404, body: '' });
         const body = await readFile(new URL('..' + url.pathname, import.meta.url));
         return route.fulfill({ contentType: 'text/javascript', body });
     });

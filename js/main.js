@@ -1,8 +1,6 @@
 import { initApp } from './app.js';
-import { i18nReady } from './modules/i18n.js';
 import { startNetworkUsageMeter } from './modules/networkUsage.js';
 
-startNetworkUsageMeter();
 
 function showInitialLoadingScreen() {
     const loadingOverlay = document.getElementById('loading-overlay');
@@ -17,9 +15,7 @@ function startApp() {
     // 認証状態の取得より前にローディング画面を確実に描画する。
     showInitialLoadingScreen();
 
-    // 言語パックの読み込みを待ってから初期化する（待ち上限を超えたらそのまま起動する）。
-    const i18nTimeout = new Promise((resolve) => window.setTimeout(resolve, 3000));
-    Promise.race([i18nReady, i18nTimeout]).then(() => window.setTimeout(initApp, 0));
+    window.setTimeout(initApp, 0);
 }
 
 let started = false;
@@ -29,10 +25,13 @@ const startWhenReady = () => {
     startApp();
 };
 
-if (document.readyState === 'loading') {
-    window.addEventListener('DOMContentLoaded', startWhenReady, { once: true });
-    window.addEventListener('load', startWhenReady, { once: true });
-    window.setTimeout(startWhenReady, 0);
-} else {
-    startWhenReady();
+export function startAppWhenReady() {
+    startNetworkUsageMeter();
+    if (document.readyState === 'loading') {
+        window.addEventListener('DOMContentLoaded', startWhenReady, { once: true });
+        window.addEventListener('load', startWhenReady, { once: true });
+        window.setTimeout(startWhenReady, 0);
+    } else {
+        startWhenReady();
+    }
 }

@@ -1,3 +1,4 @@
+import { ensureNyarkDownReady } from './modules/nyarkdown.js';
 import { loadRouteStyles } from './screenRegistry.js';
 import { loadStylesheets } from './modules/stylesheets.js';
 import { t } from './modules/i18n.js';
@@ -297,7 +298,10 @@ async function navigateRoute(generation) {
             return showScreen(screenId, { restart: true, transition: transitionForHash(hash) });
         };
         const target = route || { name: 'main' };
-        await loadRouteStyles(target.name);
+        await Promise.all([
+            loadRouteStyles(target.name),
+            target.name !== 'main' && ensureNyarkDownReady(),
+        ]);
         if (generation !== routerGeneration) return;
         await renderRoute(target, routeShowScreen);
     } catch (error) {

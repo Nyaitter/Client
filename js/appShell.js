@@ -23,29 +23,29 @@ export function renderAppShellHTML() {
                 </header>
                 <div id="login-banner" class="hidden">
                     <div class="login-banner-content">
-                        <h2>${t('login.banner.title')}</h2>
-                        <h4>${t('login.banner.subtitle')}</h4>
+                        <h2 data-i18n="login.banner.title">${t('login.banner.title')}</h2>
+                        <h4 data-i18n="login.banner.subtitle">${t('login.banner.subtitle')}</h4>
                     </div>
                     <div class="login-banner-actions">
-                        <button id="banner-login-button" class="nui-button">${t('login.login')}</button>
-                        <button id="banner-signup-button" class="nui-button-secondary">${t('login.signup')}</button>
+                        <button id="banner-login-button" class="nui-button" data-i18n="login.login">${t('login.login')}</button>
+                        <button id="banner-signup-button" class="nui-button-secondary" data-i18n="login.signup">${t('login.signup')}</button>
                     </div>
                 </div>
                 <div id="content-area">
                     <div id="pull-to-refresh-indicator" class="pull-to-refresh-indicator" role="status" aria-live="polite" aria-hidden="true">
                         <svg class="pull-to-refresh-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 4v15M6 13l6 6 6-6" /></svg>
-                        <span class="pull-to-refresh-label">${t('timeline.pull_to_refresh')}</span>
+                        <span class="pull-to-refresh-label" data-i18n="timeline.pull_to_refresh">${t('timeline.pull_to_refresh')}</span>
                     </div>
                     <div id="main-screen" class="screen hidden">
                         <div class="timeline-tabs-sticky-container">
                             <div class="timeline-tabs">
-                                <button class="timeline-tab-button active" data-tab="foryou">${t('timeline.tab.foryou')}</button>
-                                <button class="timeline-tab-button" data-tab="all">${t('timeline.tab.all')}</button>
-                                <button class="timeline-tab-button" data-tab="following">${t('timeline.tab.following')}</button>
+                                <button class="timeline-tab-button active" data-tab="foryou" data-i18n="timeline.tab.foryou">${t('timeline.tab.foryou')}</button>
+                                <button class="timeline-tab-button" data-tab="all" data-i18n="timeline.tab.all">${t('timeline.tab.all')}</button>
+                                <button class="timeline-tab-button" data-tab="following" data-i18n="timeline.tab.following">${t('timeline.tab.following')}</button>
                             </div>
                         </div>
                         <div id="new-posts-indicator" class="new-posts-indicator hidden" aria-live="polite">
-                            <button type="button" data-action="refresh-realtime-timeline">${t('timeline.new_posts')}</button>
+                            <button type="button" data-action="refresh-realtime-timeline" data-i18n="timeline.new_posts">${t('timeline.new_posts')}</button>
                         </div>
                         <div class="post-form-sticky-container">
                             <div class="post-form-container"></div>
@@ -124,16 +124,16 @@ export function renderAppShellHTML() {
 
         <template data-shell-slot="login"></template>
 
-        <div id="post-modal" class="modal-overlay nui-modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="${t('composer.create')}">
+        <div id="post-modal" class="modal-overlay nui-modal-backdrop hidden" role="dialog" aria-modal="true" data-i18n-aria-label="composer.create" aria-label="${t('composer.create')}">
             <div class="modal-content" style="width: min(480px, calc(100% - 2rem));">
                 <div class="post-form-container-modal"></div>
             </div>
         </div>
 
-        <div id="image-preview-modal" class="modal-overlay nui-modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="${t('image.preview')}">
+        <div id="image-preview-modal" class="modal-overlay nui-modal-backdrop hidden" role="dialog" aria-modal="true" data-i18n-aria-label="image.preview" aria-label="${t('image.preview')}">
             <div class="image-preview-scrim" aria-hidden="true"></div>
-            <button type="button" class="modal-close-btn" aria-label="${t('common.close')}">×</button>
-            <button type="button" class="image-modal-nav-btn image-modal-prev-btn hidden" aria-label="${t('image.prev')}">
+            <button type="button" class="modal-close-btn" data-i18n-aria-label="common.close" aria-label="${t('common.close')}">×</button>
+            <button type="button" class="image-modal-nav-btn image-modal-prev-btn hidden" data-i18n-aria-label="image.prev" aria-label="${t('image.prev')}">
                 <svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </button>
             <div class="image-preview-wrapper">
@@ -141,7 +141,7 @@ export function renderAppShellHTML() {
                     <img id="image-preview-modal-content" alt="${t('image.enlarged')}" />
                 </div>
             </div>
-            <button type="button" class="image-modal-nav-btn image-modal-next-btn hidden" aria-label="${t('image.next')}">
+            <button type="button" class="image-modal-nav-btn image-modal-next-btn hidden" data-i18n-aria-label="image.next" aria-label="${t('image.next')}">
                 <svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </button>
             <div class="image-modal-counter hidden" role="status" aria-atomic="true"></div>
@@ -155,14 +155,14 @@ export function renderAppShellHTML() {
 
         <div id="create-dm-modal" class="modal-overlay nui-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="create-dm-modal-title">
             <div class="modal-content dm-modal-content nui-modal" style="width: min(416px, calc(100% - 2rem)); padding: 1.5rem;">
-                <button type="button" class="modal-close-btn" aria-label="${t('common.close')}">×</button>
+                <button type="button" class="modal-close-btn" data-i18n-aria-label="common.close" aria-label="${t('common.close')}">×</button>
                 <div id="create-dm-modal-content"></div>
             </div>
         </div>
 
         <div id="dm-manage-modal" class="modal-overlay nui-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="dm-manage-modal-title">
             <div class="modal-content dm-modal-content nui-modal" style="width: min(416px, calc(100% - 2rem)); padding: 1.5rem;">
-                <button type="button" class="modal-close-btn" aria-label="${t('common.close')}">×</button>
+                <button type="button" class="modal-close-btn" data-i18n-aria-label="common.close" aria-label="${t('common.close')}">×</button>
                 <div id="dm-manage-modal-content"></div>
             </div>
         </div>
@@ -171,7 +171,7 @@ export function renderAppShellHTML() {
 
         <div id="edit-dm-message-modal" class="modal-overlay nui-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="edit-dm-modal-title">
             <div class="modal-content dm-modal-content nui-modal" style="width: min(416px, calc(100% - 2rem)); padding: 1.5rem;">
-                <button type="button" class="modal-close-btn" aria-label="${t('common.close')}">×</button>
+                <button type="button" class="modal-close-btn" data-i18n-aria-label="common.close" aria-label="${t('common.close')}">×</button>
                 <div id="edit-dm-message-modal-content"></div>
             </div>
         </div>
@@ -183,10 +183,10 @@ export function renderAppShellHTML() {
 const CONNECTION_ERROR_OVERLAY_HTML = () => `
     <div id="connection-error-overlay" class="modal-overlay nui-modal-backdrop" style="z-index: 2000">
         <div class="nui-card" style="background: var(--nui-bg); color: var(--nui-text); padding: 2rem; border-radius: var(--nui-radius); text-align: center;">
-            <h2 style="margin-top: 0">${t('error.connection.title')}</h2>
-            <p>${t('error.connection.body')}</p>
+            <h2 style="margin-top: 0" data-i18n="error.connection.title">${t('error.connection.title')}</h2>
+            <p data-i18n="error.connection.body">${t('error.connection.body')}</p>
             <button id="retry-connection-btn" class="nui-button" style="padding: 0.6rem 1.2rem; border-radius: 9999px; border: none; background-color: var(--nui-accent); color: white; font-weight: 700;">
-                <span>${t('common.retry')}</span>
+                <span data-i18n="common.retry">${t('common.retry')}</span>
             </button>
         </div>
     </div>`;
@@ -194,15 +194,15 @@ const CONNECTION_ERROR_OVERLAY_HTML = () => `
 const MAINJS_ERROR_OVERLAY_HTML = () => `
     <div id="mainjs-error-overlay" class="modal-overlay nui-modal-backdrop" style="z-index: 3001">
         <div class="nui-card" style="background: var(--nui-bg); color: var(--nui-text); padding: 2rem; border-radius: var(--nui-radius); text-align: center; max-width: 320px; margin: 2rem auto;">
-            <h2 style="margin-top: 0; color: var(--nui-danger)">${t('common.error')}</h2>
+            <h2 style="margin-top: 0; color: var(--nui-danger)" data-i18n="common.error">${t('common.error')}</h2>
             <div id="mainjs-error-text" style="color: var(--nui-danger); margin: 1em 0; word-break: break-all"></div>
-            <p style="color: var(--nui-muted); font-size: 0.96em">${t('error.app.body')}</p>
+            <p style="color: var(--nui-muted); font-size: 0.96em" data-i18n="error.app.body">${t('error.app.body')}</p>
             <ul style="text-align: left; color: var(--nui-muted); margin: 1.2em 0 1.5em 0; font-size: 0.98em">
-                <li>${t('error.app.hint_cache')}</li>
-                <li>${t('error.app.hint_contact')}</li>
+                <li data-i18n="error.app.hint_cache">${t('error.app.hint_cache')}</li>
+                <li data-i18n="error.app.hint_contact">${t('error.app.hint_contact')}</li>
             </ul>
             <button id="mainjs-error-reload-btn" class="nui-button" style="padding: 0.7em 1.5em; font-size: 1em; border-radius: 9999px; background: var(--nui-accent); color: white; border: none; font-weight: 700;">
-                <span>${t('common.reload')}</span>
+                <span data-i18n="common.reload">${t('common.reload')}</span>
             </button>
         </div>
     </div>`;
@@ -293,12 +293,10 @@ export function mountAppShell() {
     if (typeof globalThis.initNyaitterLoginModal === 'function') {
         globalThis.initNyaitterLoginModal();
     }
-    // 下部メニューのジェスチャ（上スワイプで投稿エディタ）を、ドックが
-    // できたこの時点で付ける。読めなくても起動は止めない。
-    void import('./modules/debugExport.js')
-        .then((module) => module.setupDebugExport())
-        .catch((error) => console.warn('[debug] setup failed', error));
-    void import('./modules/dockGestures.js')
-        .then((module) => module.setupDockGestures())
-        .catch(() => {});
+    window.addEventListener('nyaitter:debug-export', event => {
+        event.preventDefault();
+        void import('./modules/debugExport.js')
+            .then(({ showDebugExport }) => showDebugExport())
+            .catch(() => window.alert(t('debug.failed')));
+    });
 }

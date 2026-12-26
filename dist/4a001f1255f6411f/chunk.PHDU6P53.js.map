@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "sources": ["../../js/modules/safeUrl.js"],
+  "sourcesContent": ["// http/https \u3068\u76F8\u5BFE URL \u3060\u3051\u3092\u901A\u3059\u3002javascript: \u3084 data: \u306A\u3069\u306F\u5F3E\u304F\u3002\nexport function isSafeWebUrl(url) {\n    if (typeof url !== 'string') return false;\n    const value = url.trim();\n    if (!value || /[\\u0000-\\u0020\\u007f]/.test(value)) return false;\n    try {\n        const parsed = new URL(value, window.location.href);\n        return parsed.protocol === 'http:' || parsed.protocol === 'https:';\n    } catch (_) {\n        return false;\n    }\n}\n"],
+  "mappings": "AACO,SAASA,EAAaC,EAAK,CAC9B,GAAI,OAAOA,GAAQ,SAAU,MAAO,GACpC,IAAMC,EAAQD,EAAI,KAAK,EACvB,GAAI,CAACC,GAAS,wBAAwB,KAAKA,CAAK,EAAG,MAAO,GAC1D,GAAI,CACA,IAAMC,EAAS,IAAI,IAAID,EAAO,OAAO,SAAS,IAAI,EAClD,OAAOC,EAAO,WAAa,SAAWA,EAAO,WAAa,QAC9D,MAAY,CACR,MAAO,EACX,CACJ",
+  "names": ["isSafeWebUrl", "url", "value", "parsed"]
+}

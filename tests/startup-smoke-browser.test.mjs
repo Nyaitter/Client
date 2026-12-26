@@ -7,6 +7,8 @@ import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
+const bootAsset = readFileSync(join(root, 'index.html'), 'utf8')
+    .match(/id="boot-module" src="\.\/([^"]+)"/)[1];
 const deps = process.env.NYAITTER_BROWSER_DEPS || '/workspace/nyaitter-tasks/browser-deps';
 const mime = {
     '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json',
@@ -16,12 +18,14 @@ const mime = {
 
 async function startStaticClient(t, broken) {
     const requests = [];
+    let offline = false;
     const payloads = {
         'fixture-api/status': { client_limits: {}, client_config: {} },
         'fixture-api/auth/me': { user: null },
         'fixture-api/auth/providers': { providers: [], guestBrowsingAllowed: false },
     };
     const server = createServer((req, res) => {
+        if (offline) return res.writeHead(503).end();
         const path = new URL(req.url, 'http://localhost').pathname;
         requests.push(path);
         if (!path.startsWith('/client/')) return res.writeHead(404).end();
@@ -32,11 +36,8 @@ async function startStaticClient(t, broken) {
                 const manifest = JSON.parse(content);
                 content = JSON.stringify({ ...manifest, api_url: '/fixture-api', client_nap: 'nyantorusabu/Client' });
             }
-            if (file === 'bootstrap.js' && broken) {
-                const source = content.toString();
-                const anchor = /^async function startApp\(\) \{/m;
-                assert.match(source, anchor);
-                content = source.replace(anchor, "$&\n    void import(memberUrl('fixture/library', 'index.js')).catch(() => {});");
+            if (file === bootAsset && broken) {
+                content = "void import(memberUrl('fixture/library', 'index.js')).catch(() => {});\n" + content;
             }
             res.writeHead(200, { 'Content-Type': mime[extname(file)] || 'application/octet-stream' }).end(content);
         } catch (error) {
@@ -48,10 +49,10 @@ async function startStaticClient(t, broken) {
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
     t.after(() => new Promise(resolve => server.close(resolve)));
-    return { url: `http://127.0.0.1:${server.address().port}/client/`, requests };
+    return { url: `http://127.0.0.1:${server.address().port}/client/`, requests, disconnect: () => { offline = true; } };
 }
 
-async function runStartupSmoke({ url, timeoutMs = 30_000 }) {
+async function runStartupSmoke({ url, disconnect, timeoutMs = 30_000 }) {
     const { chromium } = await import(pathToFileURL(join(deps, 'node_modules/playwright/index.mjs')));
     const deadline = Date.now() + timeoutMs;
     const remaining = () => Math.max(1, deadline - Date.now());
@@ -69,13 +70,8 @@ async function runStartupSmoke({ url, timeoutMs = 30_000 }) {
                 consoleErrors.push(`${message.location().url}: ${message.text()}`);
             }
         });
-        const origin = new URL(url).origin;
         const startupRequests = [];
         page.on('request', request => startupRequests.push(request));
-        await context.route('**/*', route => {
-            if ([origin, 'https://cdn.jsdelivr.net'].includes(new URL(route.request().url()).origin)) return route.continue();
-            return route.fulfill({ status: 200, body: '' });
-        });
         await page.addInitScript(() => {
             window.addEventListener('nyaitter-bootstrap-error', event => {
                 window.startupSmokeError = String(event.detail);
@@ -111,14 +107,13 @@ async function runStartupSmoke({ url, timeoutMs = 30_000 }) {
         assert.equal(paths.filter(path => /\/langs\/.+\.json$/.test(path)).length, 1);
         assert.ok(!paths.some(path => /archive\.zip|\/emoji\//.test(path)));
         assert.ok(paths.filter(path => path.endsWith('.css')).length <= 2);
-        await page.waitForFunction(async () => {
+        await page.waitForFunction(async bootAsset => {
             const cache = await caches.open('nyaitter-client-static-v1');
-            return Boolean(await cache.match(new URL('js/main.js', location.href))
+            return Boolean(navigator.serviceWorker.controller && await cache.match(new URL(bootAsset, location.href))
                 && await cache.match(new URL('index.html', location.href)));
-        }, null, { timeout: remaining() });
-        await context.unrouteAll();
-        await context.setOffline(true);
-        await page.reload({ waitUntil: 'domcontentloaded', timeout: remaining() });
+        }, bootAsset, { timeout: remaining() });
+        disconnect();
+        await page.goto(url, { waitUntil: 'domcontentloaded', timeout: remaining() });
         assert.ok(await page.locator('#app-root').count(), 'the static shell is available offline');
         return state;
     } finally {
@@ -129,8 +124,8 @@ async function runStartupSmoke({ url, timeoutMs = 30_000 }) {
 for (const broken of [true, false]) {
     test(broken ? 'static startup detects the memberUrl regression' : 'static startup uses one navigation and caches the shell',
         { timeout: 60_000 }, async t => {
-        const { url, requests } = await startStaticClient(t, broken);
-        const startup = runStartupSmoke({ url });
+        const { url, requests, disconnect } = await startStaticClient(t, broken);
+        const startup = runStartupSmoke({ url, disconnect });
         if (broken) {
             await assert.rejects(startup, /memberUrl is not defined/);
         } else {

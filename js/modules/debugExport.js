@@ -280,13 +280,11 @@ function openExport(snapshot) {
     void update();
 }
 
-export function setupDebugExport() {
-    window.addEventListener('nyaitter:debug-export', event => {
-        event.preventDefault();
-        try { openExport(window.NyaitterDebugSession?.() ?? { unavailable: true }); }
-        catch {
-            document.getElementById('debug-export')?.remove();
-            window.alert(t('debug.failed'));
-        }
-    });
+export function showDebugExport() {
+    try {
+        openExport(window.NyaitterDebugSession?.() ?? { unavailable: true });
+    } catch {
+        document.getElementById('debug-export')?.remove();
+        window.alert(t('debug.failed'));
+    }
 }

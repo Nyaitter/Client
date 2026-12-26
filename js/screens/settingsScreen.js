@@ -106,7 +106,7 @@ import { formatSecurityTimestamp, getUserHeaderImageUrl } from '../utils/deferre
 import { applyServerInputLimits } from '../utils/inputLimits.js';
 import { loadClientSettings } from '../modules/clientVersion.js';
 
-// login.js（クラシックスクリプト）からもアプリ共通ダイアログを利用できるように橋渡しする。
+// login.jsからもアプリ共通ダイアログを利用できるように橋渡しする。
 if (typeof globalThis.showAppAlert !== 'function') {
     globalThis.showAppAlert = showAppAlert;
 }

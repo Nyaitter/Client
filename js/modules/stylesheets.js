@@ -1,3 +1,4 @@
+import { clientBase } from '../utils/clientBase.js';
 import assets from '../stylesheetAssets.js';
 
 const pending = new Map();
@@ -6,7 +7,7 @@ function loadStylesheet(name) {
     if (!pending.has(name)) {
         const link = document.createElement('link');
         link.rel = 'stylesheet';
-        link.href = new URL(`../../css/${assets[name]}`, import.meta.url).href;
+        link.href = new URL(`css/${assets[name]}`, clientBase).href;
         const loaded = new Promise((resolve, reject) => {
             link.addEventListener('load', () => resolve(link), { once: true });
             link.addEventListener('error', () => {

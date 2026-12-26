@@ -1,3 +1,4 @@
+import { clientBase } from '../../../utils/clientBase.js';
 // Browser helpers for MCS Message (escaping, time, avatars, fallback markdown).
 
 export function safeStorage() {
@@ -71,7 +72,7 @@ export function getInitial(name) {
     return chars.length ? chars[0].toUpperCase() : '?';
 }
 
-const NEKO_PATH = new URL('../../../../icons/default-avatar.svg', import.meta.url).href;
+const NEKO_PATH = new URL('icons/default-avatar.svg', clientBase).href;
 
 export function userIconUrl(user) {
     if (!user || typeof user !== 'object') return NEKO_PATH;
