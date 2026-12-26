@@ -119,9 +119,17 @@ try {
             .filter(file => file.endsWith('.js') && !startup.has(file))
             .map(file => `--external:./${name(file)}`),
     ], { cwd: stage, input: coreSource });
+    const lazyReferenced = new Set();
+    for (const [outFile, info] of Object.entries(outputs)) {
+        if (startup.has(outFile)) continue;
+        for (const dep of info.imports || []) {
+            if (startup.has(dep.path)) lazyReferenced.add(dep.path);
+        }
+    }
     for (const file of startup) {
         unlinkSync(`${file}.map`);
         if (bridges.has(file)) writeFileSync(file, bridges.get(file));
+        else if (lazyReferenced.has(file)) writeFileSync(file, `import './startup.js';\n`);
         else unlinkSync(file);
     }
     const version = createHash('sha256');
@@ -132,6 +140,14 @@ try {
     for (const file of readdirSync('dist')) {
         if (`dist/${file}` !== directory && (/^[a-f0-9]{16}$/.test(file) || /\.js(?:\.map)?$/.test(file))) {
             rmSync(`dist/${file}`, { recursive: true });
+        }
+    }
+    const builtFiles = new Set(readdirSync(directory));
+    for (const f of builtFiles) {
+        if (!f.endsWith('.js')) continue;
+        const txt = readFileSync(`${directory}/${f}`, 'utf8');
+        for (const m of txt.matchAll(/(?:from|import)\s*\(?\s*["']\.\/([^"']+\.js)["']/g)) {
+            if (!builtFiles.has(m[1])) throw new Error(`Missing built chunk ${m[1]} referenced by ${f}`);
         }
     }
     entry = `${directory}/startup.js`;
