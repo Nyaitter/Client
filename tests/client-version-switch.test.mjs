@@ -37,7 +37,7 @@ async function runBootstrap({ stored, recorded, latestMirror }) {
     const dir = mkdtempSync(join(tmpdir(), 'nyaitter-bootstrap-'));
     writeFileSync(join(dir, 'package.json'), '{"type":"module"}');
     writeFileSync(join(dir, 'bootstrap.js'), readFileSync(join(ROOT, 'bootstrap.js')));
-    const moduleDir = join(dir, 'nap_modules/nyaitter/nap/client');
+    const moduleDir = join(dir, 'vendor/nap/client');
     mkdirSync(moduleDir, { recursive: true });
     writeFileSync(join(moduleDir, 'nap-page.js'), `
         export async function ensurePersistentStorage() { return true; }

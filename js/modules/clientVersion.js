@@ -1,6 +1,6 @@
 import { t } from './i18n.js';
 import { showAppConfirm } from '../utils/helpers.js';
-import { createNapPage, ensurePersistentStorage } from '../../nap_modules/nyaitter/nap/client/nap-page.js';
+import { createNapPage, ensurePersistentStorage } from '../../vendor/nap/client/nap-page.js';
 
 const RELOAD_DELAY_MS = 400;
 const PAGE_SIZE = 20;

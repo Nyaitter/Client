@@ -50,11 +50,10 @@
         ]);
     }
 
-    // 構成員は版の中に埋め込まれている。版の外から固定を引いて
-    // 取得すると、版のコードと別の版のライブラリが組み合わさり得るため、
-    // 常にこの版の中の実物を指す。
-    function memberUrl(ref, path) {
-        return new URL(`nap_modules/${ref}/${path}`, pageBaseUrl).href;
+    // ライブラリはリポジトリ内の vendor/ に同梱されている。
+    // 常にこの版の中の実物を指すことで、別版のライブラリとの混在を防ぐ。
+    function vendorUrl(name, path) {
+        return new URL(`vendor/${name}/${path}`, pageBaseUrl).href;
     }
 
     // Service Worker の更新を確認する。新しい sw.js があれば取り込む。
@@ -73,7 +72,7 @@
     }
 
     async function loadNyaitterJs() {
-        await loadScript(memberUrl('nyaitter/nyaitter.js', 'dist/nyaitter.js'));
+        await loadScript(vendorUrl('nyaitter.js', 'dist/nyaitter.js'));
         if (!globalThis.Nyaitter?.NyaitterClient) {
             throw new Error(lt('bootstrap.no_url'));
         }
@@ -133,7 +132,7 @@
 
     // CSS は実際に読み込めた JS と同じ配布元/版から選ぶ。CSS失敗はアプリ起動を妨げない。
     async function loadNyaitterUi() {
-        const scriptUrl = memberUrl('nyaitter/nyaitterui', 'dist/nyaitter-ui.js');
+        const scriptUrl = vendorUrl('nyaitterui', 'dist/nyaitter-ui.js');
         return loadFirst([scriptUrl])
             .then((loadedUrl) => loadStylesheet(getNyaitterUiCssUrls([loadedUrl])[0]))
             .catch((error) => {
@@ -146,7 +145,7 @@
         return new Promise((resolve) => {
             const link = document.createElement('link');
             link.rel = 'stylesheet';
-            link.href = memberUrl('nyaitter/nyarkdown', 'dist/nyarkdown.css');
+            link.href = vendorUrl('nyarkdown', 'dist/nyarkdown.css');
             link.onload = () => resolve();
             link.onerror = () => {
                 link.remove();
@@ -379,7 +378,7 @@
         if (typeof caches === 'undefined') return 'failed';
         let page;
         try {
-            const mod = await importFirst([memberUrl('nyaitter/nap', 'client/nap-page.js')]);
+            const mod = await importFirst([vendorUrl('nap', 'client/nap-page.js')]);
             page = mod.createNapPage({ source });
             await mod.ensurePersistentStorage?.();
         } catch (_) {
