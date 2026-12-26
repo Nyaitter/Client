@@ -461,7 +461,7 @@
         const uiReady = loadNyaitterUi();
         const nyarkdownCssReady = loadNyarkdownCss();
         // 本文の解釈は画面の描画で必要になるため、取得だけ先に始める。
-        void import(memberUrl('nyaitter/nyarkdown', 'dist/index.js')).catch(() => {});
+        void import(vendorUrl('nyarkdown', 'dist/index.js')).catch(() => {});
         return loadNyaitterJs()
             .then(() => {
                 const endpoint = new URL(config.apiEndpoint, window.location.href);
@@ -495,6 +495,7 @@
             return startApp();
         })
         .catch((error) => {
+            console.error('[bootstrap]', error);
             window.dispatchEvent(new CustomEvent('nyaitter-bootstrap-error', { detail: error }));
             showBootFailure();
         });
