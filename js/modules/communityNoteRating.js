@@ -41,6 +41,42 @@ export function splitNoteReasonTags(tags) {
     };
 }
 
+// 選んだ理由の内訳から helpful を決める。
+// positive が多い → true、negative が多い → false。
+// 未選択 (empty) と同数 (tie) は helpful を決めない。
+export function getNoteRatingVerdict(selectedCodes, tags) {
+    const sideByCode = new Map();
+    for (const tag of Array.isArray(tags) ? tags : []) {
+        const code = String(tag?.code ?? '').trim();
+        if (code) sideByCode.set(code, String(tag?.side ?? ''));
+    }
+    const source = selectedCodes instanceof Set || Array.isArray(selectedCodes) ? [...selectedCodes] : [];
+    const codes = [...new Set(
+        source
+            .map((code) => String(code ?? '').trim())
+            .filter(Boolean),
+    )].slice(0, NOTE_RATING_MAX_REASONS);
+    let positiveCount = 0;
+    let negativeCount = 0;
+    for (const code of codes) {
+        const side = sideByCode.get(code);
+        if (side === 'positive') positiveCount += 1;
+        else if (side === 'negative') negativeCount += 1;
+    }
+    if (positiveCount === 0 && negativeCount === 0) {
+        return { status: 'empty', helpful: null, positiveCount, negativeCount };
+    }
+    if (positiveCount === negativeCount) {
+        return { status: 'tie', helpful: null, positiveCount, negativeCount };
+    }
+    return {
+        status: 'ready',
+        helpful: positiveCount > negativeCount,
+        positiveCount,
+        negativeCount,
+    };
+}
+
 export function buildNoteRatingPayload(helpful, reasonCodes) {
     const codes = [...new Set(
         (Array.isArray(reasonCodes) ? reasonCodes : [])
@@ -51,10 +87,4 @@ export function buildNoteRatingPayload(helpful, reasonCodes) {
         helpful: helpful === true,
         ...(codes.length > 0 ? { reasons: codes } : {}),
     };
-}
-
-export function getNoteRatingSubmitLabelKey(selectedCount) {
-    return Number(selectedCount) > 0
-        ? 'post.note_rate_with_reason'
-        : 'post.note_rate_without_reason';
 }

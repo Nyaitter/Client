@@ -820,39 +820,17 @@ body.table-drag-cols * {
     border-top: 1px solid var(--nui-border);
 }
 
-.community-note-judgment {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-    min-width: 0;
-}
-
-.community-note-judgment-btn.nui-button-secondary {
-    min-width: 0;
-    min-height: 44px;
-    padding: 0 12px;
-    font-size: 0.86rem;
-    font-weight: 600;
-    line-height: 1.3;
-    white-space: normal;
-}
-
-.community-note-judgment-btn.nui-button-secondary.is-active {
-    border-color: var(--nui-accent);
-    background: var(--nui-accent);
-    color: var(--d-text-color);
-}
-
-.community-note-judgment-btn.nui-button-secondary.is-active:hover:not(:disabled) {
-    border-color: var(--nui-accent-hover);
-    background: var(--nui-accent-hover);
-}
-
 .community-note-reasons {
     display: flex;
     flex-direction: column;
     gap: 10px;
     min-width: 0;
+}
+
+.community-note-rate-hint {
+    font-size: 0.78rem;
+    line-height: 1.4;
+    color: var(--nui-muted);
 }
 
 .community-note-reason-group {
