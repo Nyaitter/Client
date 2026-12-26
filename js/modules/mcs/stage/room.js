@@ -8,6 +8,7 @@ import { escapeHTML, showAppAlert, showAppConfirm } from '../../../utils/helpers
 import { createUserInvitePicker } from '../../userInvite.js';
 import { cacheUser } from '../../cache.js';
 import { createRoomView, isEmojiOnly } from './roomView.js';
+import { deviceError } from '../call/deviceError.js';
 import { createStageMedia } from './media.js';
 import { createMeshStageTransport, createStageTransport } from './transport.js';
 import {
@@ -67,13 +68,13 @@ export async function mountStageRoom(stageId, container, context) {
         selfId: guestId || getCurrentUser()?.id,
         capabilities: info.stage?.capabilities || {},
     });
-    let settings = loadStageSettings(globalThis.localStorage);
+    let settings = loadStageSettings();
     let pendingJoin = null;
     let joinSeq = 0;
     let cleaned = false;
     let inviteController = null;
     let leaving = false;
-    let currentDevices = { audio: '', video: '' };
+    const currentDevices = { audio: '', video: '' };
 
     const view = createRoomView({
         container, stageId: id, settings,
@@ -106,13 +107,22 @@ export async function mountStageRoom(stageId, container, context) {
             rtcpMuxPolicy: info.rtcp_mux_policy || 'require',
         },
         audioSink: view.audioSink,
-        onLocalStream: (stream) => {
-            view.setLocalMedia({ audioOn: media.hasEnabled('audio'), videoOn: media.hasEnabled('video') });
-            view.attachVideo(`u:${state.selfId}`, stream);
+        onShareEnd: () => {
+            view.setLocalMedia({ sharing: false });
+            view.detachVideo(`s:${state.selfId}`);
         },
-        onLocalChange: ({ audio, video }) => {
-            view.setLocalMedia({ audioOn: audio && !state.forceMuted, videoOn: video && !state.forceCameraOff });
-            view.attachVideo(`u:${state.selfId}`, media.getLocalStream());
+        onLocalChange: ({ kind, event, audio, video }) => {
+            view.setLocalMedia({ audioOn: audio, videoOn: video, audioPending: media.capture.starting('audio'), videoPending: media.capture.starting('video') });
+            if (kind === 'video') {
+                if (video) view.attachVideo(`u:${state.selfId}`, media.getLocalStream());
+                else view.detachVideo(`u:${state.selfId}`);
+            }
+            if (event === 'ended') {
+                currentDevices[kind] = '';
+                view.setStatus(t(kind === 'audio' ? 'call.mic_ended' : 'call.camera_ended'), 'error');
+                void refreshDevices();
+                sendState();
+            }
         },
         onRemoteStream: ({ userId, stream, screen }) => {
             view.attachVideo(`${screen ? 's' : 'u'}:${userId}`, stream);
@@ -120,15 +130,14 @@ export async function mountStageRoom(stageId, container, context) {
         onRemoteStreamEnd: ({ userId, screen }) => {
             view.detachVideo(`${screen ? 's' : 'u'}:${userId}`);
         },
-        onStats: (stats) => {
-            view.updateStats(stats);
-            if (stats.connection === 'connected' && state.connection === 'reconnecting') {
-                state = { ...state, connection: 'connected' };
-                view.update(state);
-            }
-        },
+        onStats: stats => view.updateStats(stats),
         onSpeaking: (userId, speaking) => view.setSpeaking(userId, speaking),
-        onPlaybackBlocked: () => view.setPlaybackHint(true),
+        onPlaybackBlocked: blocked => view.setPlaybackHint(blocked),
+        onRecovery: action => {
+            const failed = action === 'failed';
+            view.setRetryVisible(failed);
+            view.setStatus(action === 'recovered' ? '' : t(failed ? 'call.repair_failed' : 'call.repairing'), failed ? 'error' : 'info');
+        },
         onError: (message) => { if (!cleaned) view.setStatus(message, 'error'); },
     });
     media.setBufferMs(bufferToJitterMs(settings.buffer));
@@ -158,7 +167,7 @@ export async function mountStageRoom(stageId, container, context) {
     }
 
     function updateSettings(patch) {
-        settings = saveStageSettings(globalThis.localStorage, patch);
+        settings = saveStageSettings(undefined, patch);
         view.setSettings(settings);
         if (patch.volume !== undefined) media.setVolume(settings.volume);
         if (patch.buffer !== undefined) media.setBufferMs(bufferToJitterMs(settings.buffer));
@@ -208,8 +217,8 @@ export async function mountStageRoom(stageId, container, context) {
 
     function stopLocalPublishing() {
         media.stopShare({ notify: true });
-        media.stopCapture('audio');
-        media.stopCapture('video');
+        media.capture.stop('audio');
+        media.capture.stop('video');
         view.setLocalMedia({ audioOn: false, videoOn: false, sharing: false });
         view.detachVideo(`u:${state.selfId}`);
         view.detachVideo(`s:${state.selfId}`);
@@ -223,19 +232,23 @@ export async function mountStageRoom(stageId, container, context) {
                     if (effect.raised && !state.capabilities?.handQueue) view.setStatus(t('stageroom.hand_local_note'), 'info');
                     break;
                 }
+                case 'hand-reject': {
+                    try { transport.sendModerate(effect.target, 'reject-hand'); } catch (error) { view.setStatus(error.message, 'error'); }
+                    break;
+                }
                 case 'moderate': {
                     try { transport.sendModerate(effect.target, effect.action); } catch (error) { view.setStatus(error.message, 'error'); }
                     break;
                 }
                 case 'enforce-moderation': {
                     if (effect.action === 'mute') {
-                        media.setTrackEnabled('audio', !effect.value);
+                        if (effect.value) media.capture.stop('audio');
                         view.setLocalMedia({ audioOn: media.hasEnabled('audio') && !effect.value });
                         sendState();
                         view.setStatus(effect.value ? t('call.host_muted') : t('call.host_mute_released'), 'info');
                     } else if (effect.action === 'camera') {
                         if (effect.value) {
-                            media.stopCapture('video');
+                            media.capture.stop('video');
                             media.stopShare({ notify: true });
                             view.setLocalMedia({ videoOn: false, sharing: false });
                             view.detachVideo(`u:${state.selfId}`);
@@ -257,7 +270,6 @@ export async function mountStageRoom(stageId, container, context) {
                     } else if (effect.to === 'speaker') {
                         view.setStatus(t('stageroom.promoted_to_speaker'), 'info');
                     }
-                    media.rebuildPeers();
                     break;
                 }
                 case 'stage-ended':
@@ -283,8 +295,7 @@ export async function mountStageRoom(stageId, container, context) {
                 }
                 case 'reaction': {
                     try {
-                        transport.sendReaction(effect.emoji);
-                        view.spawnReaction(effect.emoji, { self: true });
+                        if (transport.sendReaction(effect.emoji) === 'chat') view.spawnReaction(effect.emoji, { self: true });
                     } catch (error) { view.setStatus(error.message, 'error'); }
                     break;
                 }
@@ -295,9 +306,10 @@ export async function mountStageRoom(stageId, container, context) {
 
     function applyReduction(reduced) {
         state = reduced.state;
+        // Apply role and device restrictions before adding tracks to new peers.
+        runEffects(reduced.effects);
         view.update(state);
         afterStateChange();
-        runEffects(reduced.effects);
     }
 
     function afterStateChange() {
@@ -317,18 +329,20 @@ export async function mountStageRoom(stageId, container, context) {
         if (cleaned || !event || typeof event !== 'object') return;
         switch (event.type) {
             case 'joined': {
-                if (pendingJoin && event.requestId && pendingJoin.id !== event.requestId) return;
+                if (event.requestId && pendingJoin?.id !== event.requestId) return;
                 if (pendingJoin) { clearTimeout(pendingJoin.timer); pendingJoin = null; }
                 view.setRetryVisible(false);
+                view.setStatus('');
                 applyReduction(reduceRoom(state, event));
-                media.rebuildPeers();
+                if (state.handRaised && state.role === 'requested') transport.raiseHand(true);
+                const share = media.getShareStream();
+                if (share) transport.setScreen(true, share.id, share.getVideoTracks()[0]?.id);
+                sendState();
                 break;
             }
             case 'roster': {
                 const reduced = reduceRoom(state, event);
-                const roleChanged = reduced.effects.some((effect) => effect.type === 'role-changed');
                 applyReduction(reduced);
-                if (roleChanged) media.rebuildPeers();
                 break;
             }
             case 'signal': {
@@ -367,6 +381,11 @@ export async function mountStageRoom(stageId, container, context) {
                 applyReduction(reduceRoom(state, event));
                 break;
             }
+            case 'hand-reject': {
+                applyReduction(reduceRoom(state, event));
+                if (String(event.userId) === state.selfId) view.setStatus(t('stageroom.hand_declined'), 'info');
+                break;
+            }
             case 'moderated':
             case 'stage':
             case 'ended':
@@ -374,7 +393,6 @@ export async function mountStageRoom(stageId, container, context) {
             case 'watching':
             case 'hand':
             case 'hand-queue':
-            case 'hand-reject':
             case 'chat-delete':
             case 'chat-clear': {
                 applyReduction(reduceRoom(state, event));
@@ -385,41 +403,26 @@ export async function mountStageRoom(stageId, container, context) {
     }
 
     // --- actions -----------------------------------------------------------------
-    async function toggleMic() {
+    async function toggleDevice(kind) {
         if (!permissionsFor(state.role).publish || isRestrictedGuest(state)) return;
-        if (state.forceMuted) { view.setStatus(t('call.host_muted'), 'info'); return; }
-        try {
-            const had = media.localTracks('audio').length > 0;
-            if (!had) await media.startCapture({ audio: true, audioDeviceId: currentDevices.audio });
-            if (cleaned) return;
-            const nextOn = had ? !media.hasEnabled('audio') : true;
-            media.setTrackEnabled('audio', nextOn);
-            view.setLocalMedia({ audioOn: nextOn && !state.forceMuted });
-            sendState();
-        } catch (error) {
-            if (!cleaned) view.setStatus(error.message || t('call.device_unusable', { message: '' }), 'error');
+        const audio = kind === 'audio';
+        if (audio ? state.forceMuted : state.forceCameraOff) {
+            view.setStatus(t(audio ? 'call.host_muted' : 'call.host_camera_off_msg'), 'info');
+            return;
         }
-    }
-
-    async function toggleCamera() {
-        if (!permissionsFor(state.role).publish || isRestrictedGuest(state)) return;
-        if (state.forceCameraOff) { view.setStatus(t('call.host_camera_off_msg'), 'info'); return; }
         try {
-            const had = media.localTracks('video').length > 0;
-            if (!had) await media.startCapture({ audio: false, video: true, videoDeviceId: currentDevices.video });
+            if (media.hasEnabled(kind) || media.capture.starting(kind)) media.capture.stop(kind, { mute: audio });
+            else if (!await media.capture.start(kind, currentDevices[kind])) return;
             if (cleaned) return;
-            const nextOn = had ? !media.hasEnabled('video') : true;
-            media.setTrackEnabled('video', nextOn);
-            view.setLocalMedia({ videoOn: nextOn && !state.forceCameraOff });
-            view.attachVideo(`u:${state.selfId}`, media.getLocalStream());
+            view.setStatus('');
             sendState();
         } catch (error) {
-            if (!cleaned) view.setStatus(error.message || t('call.device_unusable', { message: '' }), 'error');
+            if (!cleaned) view.setStatus(deviceError(kind, error), 'error');
         }
     }
 
     async function toggleShare() {
-        if (!permissionsFor(state.role).screenShare || isRestrictedGuest(state)) return;
+        if (state.forceCameraOff || !permissionsFor(state.role).screenShare || isRestrictedGuest(state)) return;
         if (media.getShareStream()) {
             media.stopShare({ notify: true });
             view.setLocalMedia({ sharing: false });
@@ -429,7 +432,7 @@ export async function mountStageRoom(stageId, container, context) {
         }
         try {
             const stream = await media.startShare();
-            if (cleaned) return;
+            if (cleaned || !stream) return;
             view.setLocalMedia({ sharing: true });
             view.attachVideo(`s:${state.selfId}`, stream);
             sendState();
@@ -462,24 +465,16 @@ export async function mountStageRoom(stageId, container, context) {
     }
 
     async function switchDevice(kind, deviceId) {
-        currentDevices = { ...currentDevices, [kind]: deviceId };
         if (!permissionsFor(state.role).publish || isRestrictedGuest(state)) return;
-        const hadTracks = media.localTracks(kind).length > 0;
-        const wasOn = media.hasEnabled(kind);
-        media.stopCapture(kind);
-        if (cleaned) return;
         try {
-            if (hadTracks) {
-                if (kind === 'audio') await media.startCapture({ audio: true, audioDeviceId: deviceId });
-                else await media.startCapture({ audio: false, video: true, videoDeviceId: deviceId });
-                if (cleaned) return;
-                if (!wasOn) media.setTrackEnabled(kind, false);
-                view.setLocalMedia(kind === 'audio' ? { audioOn: media.hasEnabled(kind) } : { videoOn: media.hasEnabled(kind) });
-                if (kind === 'video') view.attachVideo(`u:${state.selfId}`, media.getLocalStream());
-                sendState();
-            }
+            if (media.localTracks(kind).length && !await media.capture.start(kind, deviceId, { replace: true })) return;
+            currentDevices[kind] = deviceId;
+            view.setStatus('');
         } catch (error) {
-            if (!cleaned) view.setStatus(error.message || t('call.device_change_failed', { message: '' }), 'error');
+            if (!cleaned) {
+                view.setStatus(deviceError(kind, error), 'error');
+                void refreshDevices();
+            }
         }
     }
 
@@ -545,7 +540,13 @@ export async function mountStageRoom(stageId, container, context) {
         switch (action) {
             case 'leave': void leave(true); break;
             case 'retry-join': {
-                if (state.watching) startWatching(); else requestJoin();
+                await waitForRealtimeOpen();
+                if (cleaned || pendingJoin) return;
+                if (state.joined) {
+                    media.reconnect();
+                    view.setStatus('');
+                    view.setRetryVisible(false);
+                } else if (state.watching) startWatching(); else requestJoin();
                 break;
             }
             case 'toggle-chat': view.setChatOpen(view.root.dataset.chatOpen !== 'true'); break;
@@ -557,10 +558,17 @@ export async function mountStageRoom(stageId, container, context) {
                 if (data.emoji) applyReduction(sendReaction(state, data.emoji));
                 break;
             }
-            case 'toggle-mic': void toggleMic(); break;
-            case 'toggle-camera': void toggleCamera(); break;
+            case 'toggle-mic': void toggleDevice('audio'); break;
+            case 'toggle-camera': void toggleDevice('video'); break;
             case 'toggle-share': void toggleShare(); break;
             case 'toggle-hand': toggleHand(); break;
+            case 'person-volume': media.setPersonVolume(data.userId, data.prefs); break;
+            case 'repair':
+                media.reconnect(data.userId);
+                view.closeSheet();
+                view.setRetryVisible(false);
+                view.setStatus('');
+                break;
             case 'open-settings': view.openSheet('settings'); void refreshDevices(); break;
             case 'open-manage': view.openSheet('manage'); mountManageInvite(); break;
             case 'open-more': view.openSheet('more'); break;
@@ -642,8 +650,7 @@ export async function mountStageRoom(stageId, container, context) {
                 break;
             }
             case 'resume-audio': {
-                void media.resumePlayback();
-                view.setPlaybackHint(false);
+                await media.resumePlayback();
                 break;
             }
             case 'tile-menu': {
@@ -662,39 +669,37 @@ export async function mountStageRoom(stageId, container, context) {
 
     // --- lifecycle ---------------------------------------------------------------
     function onInterrupted() {
-        if (cleaned) return;
-        if (!state.joined && !state.watching) return;
+        if (cleaned || state.ended || (!state.joined && !state.watching && !pendingJoin)) return;
+        clearTimeout(pendingJoin?.timer);
+        pendingJoin = null;
         state = { ...state, connection: 'reconnecting' };
         view.update(state);
         view.setStatus(t('call.reconnecting'), 'info');
     }
 
     function onRestored() {
-        if (cleaned) return;
-        if (state.ended || state.connection === 'ended') return;
-        if (state.watching && !state.joined) { startWatching(); return; }
-        if (!state.joined && state.connection !== 'reconnecting') return;
-        media.rebuildPeers();
+        if (cleaned || state.ended || state.connection !== 'reconnecting' || pendingJoin) return;
+        if (getRealtimeChannel()?.readyState !== WebSocket.OPEN) return;
+        if (state.watching) { startWatching(); return; }
         state = { ...state, joined: false, connection: 'connecting' };
-        view.update(state);
+        media.syncPeers();
         requestJoin();
-        if (media.getShareStream()) {
-            const track = media.getShareStream().getVideoTracks()[0];
-            try { transport.setScreen(true, media.getShareStream().id, track?.id || null); } catch (_) {}
-        }
-        sendState();
     }
 
     function onClosed() {
         if (cleaned) return;
-        view.setStatus(t('call.disconnected'), 'error');
+        state = { ...state, joined: false, watching: false, connection: 'ended', error: t('call.disconnected') };
+        stopLocalPublishing();
         media.syncPeers();
+        view.update(state);
+        view.setStatus(t('call.disconnected'), 'error');
     }
 
     function onOnline() {
-        if (cleaned) return;
-        // Resync after the socket comes back: rebuild peers and re-join/re-watch as needed.
-        if (state.joined || state.watching || state.connection === 'reconnecting') onRestored();
+        if (cleaned || state.connection !== 'reconnecting') return;
+        void waitForRealtimeOpen().then(onRestored, () => {
+            if (!cleaned && state.connection === 'reconnecting') view.setRetryVisible(true);
+        });
     }
 
     function onOffline() {
@@ -709,6 +714,7 @@ export async function mountStageRoom(stageId, container, context) {
         } catch (_) {}
     }
 
+    navigator.mediaDevices?.addEventListener?.('devicechange', refreshDevices);
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
     document.addEventListener('visibilitychange', onVisibilityChange);
@@ -716,6 +722,7 @@ export async function mountStageRoom(stageId, container, context) {
     function cleanup() {
         if (cleaned) return;
         cleaned = true;
+        navigator.mediaDevices?.removeEventListener?.('devicechange', refreshDevices);
         window.removeEventListener('online', onOnline);
         window.removeEventListener('offline', onOffline);
         document.removeEventListener('visibilitychange', onVisibilityChange);

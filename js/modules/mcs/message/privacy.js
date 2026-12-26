@@ -21,6 +21,7 @@ export const DEFAULT_PRIVACY = Object.freeze({
     linkPreviews: false,
     stripTracking: true,
     saveDrafts: true,
+    enterToSend: true,
 });
 
 export function normalizePrivacy(raw) {

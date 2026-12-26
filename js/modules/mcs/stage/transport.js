@@ -18,7 +18,7 @@ export const STAGE_CAPABILITY_DEFAULTS = Object.freeze({
     video: true,
     screenShare: true,
     multiSpeaker: true,
-    handQueue: false,       // needs server stage:hand relay
+    handQueue: false,
     roles: false,           // cohost / moderator roles need server support
     reactions: false,       // native call:reaction; falls back to emoji chat
     qualityNegotiation: false,
@@ -85,15 +85,14 @@ export function normalizeStageEvent(raw = {}) {
         case 'call:ended': return { ...base, type: 'ended', message: text(raw.message) };
         case 'call:error': return { ...base, type: 'error', requestId: raw.request_id, message: text(raw.message) };
         case 'call:reaction': return { ...base, type: 'reaction', userId: raw.user_id, emoji: text(raw.emoji ?? raw.text) };
-        case 'stage:hand':
         case 'call:hand':
             return {
                 ...base, type: 'hand', userId: raw.user_id, name: raw.name,
                 raised: raw.raised !== false, at: raw.at,
             };
-        case 'stage:hand-queue':
+        case 'call:hand-queue':
             return { ...base, type: 'hand-queue', queue: Array.isArray(raw.queue) ? raw.queue : [] };
-        case 'stage:hand-reject':
+        case 'call:hand-reject':
             return { ...base, type: 'hand-reject', userId: raw.user_id };
         default: return null;
     }
@@ -142,7 +141,7 @@ export function createMeshStageTransport({ stageId, send, capabilities = {} } = 
         sendChat(text) { sendRoom('call:chat', { text }); },
         deleteChat(messageId) { sendRoom('call:chat-delete', { message_id: messageId }); },
         clearChat() { sendRoom('call:chat-clear'); },
-        raiseHand(raised) { sendRoom('stage:hand', { raised: Boolean(raised) }); },
+        raiseHand(raised) { sendRoom('call:hand', { raised: Boolean(raised) }); },
         sendReaction(emoji) {
             if (caps.reactions) {
                 sendRoom('call:reaction', { emoji });
@@ -159,6 +158,7 @@ export function createMeshStageTransport({ stageId, send, capabilities = {} } = 
             return true;
         },
         handleEvent(raw) {
+            if (raw?.room && raw.room !== `stage:${id}`) return false;
             let event = null;
             try { event = normalizeStageEvent(raw); } catch (_) { event = null; }
             if (!event) return false;

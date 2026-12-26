@@ -4,6 +4,11 @@ import { ICONS, svgIcon, filledSvgIcon } from './icons.js';
 Object.assign(ICONS, {
     close: svgIcon(`<path d="m6 6 12 12M18 6 6 18"/>`, 1.7, true),
     minimize: svgIcon(`<path d="M5 12h14"/>`, 1.7, true),
+    listen: svgIcon(`<path d="M3 15v-3a9 9 0 0 1 18 0v3"/><rect x="3" y="13" width="5" height="8" rx="2"/><rect x="16" y="13" width="5" height="8" rx="2"/>`),
+    callSignal: svgIcon(`<path d="M4 19v-2M9 19v-6M14 19V9M19 19V5"/>`, 3),
+    callVolume: svgIcon(`<path d="M11 5 6 9H3v6h3l5 4zM15 9a4 4 0 0 1 0 6M18 6a8 8 0 0 1 0 12"/>`),
+    callExpand: svgIcon(`<path d="M8 4H4v4m12-4h4v4M8 20H4v-4m12 4h4v-4"/>`),
+    callGrid: svgIcon(`<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>`),
     phoneEnd: svgIcon(`<path d="M3 16v-4c5-5 13-5 18 0v4h-5v-4M8 12v4H3"/>`, 1.7, true),
     exit: svgIcon(`<path d="M13 4H6v16h7M10 12h11M17 8l4 4-4 4"/>`, 1.7, true),
     captions: svgIcon(`<rect x="2" y="4" width="20" height="16" rx="3"/><path d="M10 9H7v6h3M18 9h-3v6h3"/>`, 1.7, true),

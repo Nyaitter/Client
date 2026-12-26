@@ -140,7 +140,12 @@ export function showToast(message, options = {}) {
     // 読み込み前に渡されたクリック処理を、表示後にそのまま付ける。
     let entry = null;
     let pendingOnClick = null;
+    let dismissed = false;
     const proxy = {
+        dismiss() {
+            dismissed = true;
+            entry?.dismiss();
+        },
         setOnClick(handler) {
             if (entry) entry.setOnClick(handler);
             else pendingOnClick = handler;
@@ -151,6 +156,7 @@ export function showToast(message, options = {}) {
     };
     void loadAppFeedback().then(
         (module) => {
+            if (dismissed) return;
             entry = module.showToast(message, options);
             if (pendingOnClick) entry?.setOnClick(pendingOnClick);
         },

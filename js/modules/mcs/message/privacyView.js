@@ -10,10 +10,10 @@ import {
     eraseLocalMessageData,
     DEFAULT_PRIVACY,
 } from './privacy.js';
-import { createDraftStore } from './drafts.js';
 import { escapeHTML } from './util.js';
 
 export const PRIVACY_ITEMS = Object.freeze([
+    { key: 'enterToSend', labelKey: 'mcsmsg.enter_to_send', descKey: 'mcsmsg.enter_to_send_hint' },
     { key: 'sendReadReceipts', labelKey: 'mcsmsg.privacy.read_receipts', descKey: 'mcsmsg.privacy.read_receipts_desc' },
     { key: 'sendTyping', labelKey: 'mcsmsg.privacy.typing', descKey: 'mcsmsg.privacy.typing_desc' },
     { key: 'autoLoadImages', labelKey: 'mcsmsg.privacy.auto_images', descKey: 'mcsmsg.privacy.auto_images_desc' },
@@ -70,9 +70,9 @@ export function mountPrivacyPanel(host, {
         if (!ok) return;
         try {
             eraseLocalMessageData(storage);
-            createDraftStore(storage ?? undefined).clear();
         } catch (_) {}
         prefs = loadPrivacy(storage);
+        onChange?.(prefs, { erased: true });
         render();
         lastErase = new Date().toISOString();
         toast?.(t('mcsmsg.privacy.erased'));
