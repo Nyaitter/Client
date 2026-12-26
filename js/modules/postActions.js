@@ -27,6 +27,13 @@ import {
 } from '../utils/helpers.js';
 import { REPLY_CONTROL_OPTIONS } from './replyControlOptions.js';
 import { playModernActionMotion, stopModernActionMotion } from './modernActionMotion.js';
+import {
+    NOTE_RATING_MAX_REASONS,
+    buildNoteRatingPayload,
+    getNoteRatingEligibility,
+    getNoteRatingSubmitLabelKey,
+    splitNoteReasonTags,
+} from './communityNoteRating.js';
 
 const markNotificationsReadForPost = async (...args) =>
     (await import('./notifications.js')).markNotificationsReadForPost(...args);
@@ -670,9 +677,7 @@ export async function renderCommunityNoteCard(post, postBody, { immediate = fals
         const title = document.createElement('strong');
         title.className = 'community-note-title';
         const currentUser = getCurrentUser();
-        const noteAuthorId = Number(note.userId);
-        const isOwnNote = Boolean(currentUser) && Number.isFinite(noteAuthorId) &&
-            Number(currentUser.id) === noteAuthorId;
+        const { canRate, isOwnNote, isPostAuthor } = getNoteRatingEligibility({ currentUser, note, post });
         const noteStatus = String(note.status || '');
         title.textContent = isOwnNote
             ? t('post.note_yours')
@@ -754,97 +759,229 @@ export async function renderCommunityNoteCard(post, postBody, { immediate = fals
 
         const evaluateBtn = document.createElement('button');
         evaluateBtn.type = 'button';
-        evaluateBtn.className = 'community-note-evaluate-btn';
+        evaluateBtn.className = 'community-note-evaluate-btn nui-button-secondary';
         evaluateBtn.textContent = t('post.note_rate');
-        let ratingChoicesVisible = false;
-
-        const helpfulBtn = document.createElement('button');
-        helpfulBtn.type = 'button';
-        helpfulBtn.className = 'community-note-rating-btn';
-        helpfulBtn.textContent = t('post.note_helpful');
-
-        const unhelpfulBtn = document.createElement('button');
-        unhelpfulBtn.type = 'button';
-        unhelpfulBtn.className = 'community-note-rating-btn';
-        unhelpfulBtn.textContent = t('post.note_unhelpful');
-
-        const countLabel = document.createElement('span');
-        countLabel.className = 'community-note-rating-count';
+        let ratingPanelVisible = false;
 
         const ratedLabel = document.createElement('span');
         ratedLabel.className = 'community-note-rated-label';
         ratedLabel.textContent = t('post.note_rated');
         ratedLabel.hidden = true;
 
-        const canRate =
-            Boolean(currentUser) &&
-            (!Number.isFinite(noteAuthorId) ||
-                Number(currentUser.id) !== noteAuthorId);
+        const countLabel = document.createElement('span');
+        countLabel.className = 'community-note-rating-count';
 
-        const reasonPanel = document.createElement('div');
-        reasonPanel.className = 'community-note-reason-panel';
-        reasonPanel.hidden = true;
-        let reasonPanelSide = null;
+        const ratePanel = document.createElement('div');
+        ratePanel.className = 'community-note-rate-panel';
+        ratePanel.hidden = true;
+
+        const judgment = document.createElement('div');
+        judgment.className = 'community-note-judgment';
+        judgment.setAttribute('role', 'group');
+        judgment.setAttribute('aria-label', t('post.note_helpful_question'));
+
+        let selectedHelpful = null;
         const selectedReasonCodes = new Set();
+        let reasonChipButtons = [];
+        let reasonsLoaded = false;
+        let reasonsBusy = false;
+
+        const makeJudgmentButton = (value, labelKey) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'community-note-judgment-btn nui-button-secondary';
+            button.textContent = t(labelKey);
+            button.dataset.helpful = value ? 'true' : 'false';
+            button.setAttribute('aria-pressed', 'false');
+            button.addEventListener('click', (e) => {
+                e.stopPropagation();
+                if (reasonsBusy) return;
+                selectedHelpful = value;
+                syncJudgment();
+            });
+            return button;
+        };
+
+        const helpfulBtn = makeJudgmentButton(true, 'post.note_helpful');
+        const unhelpfulBtn = makeJudgmentButton(false, 'post.note_unhelpful');
+        judgment.append(helpfulBtn, unhelpfulBtn);
+
+        const reasonsWrap = document.createElement('div');
+        reasonsWrap.className = 'community-note-reasons';
+
+        const actions = document.createElement('div');
+        actions.className = 'community-note-reason-actions';
+
+        const submitBtn = document.createElement('button');
+        submitBtn.type = 'button';
+        submitBtn.className = 'community-note-submit nui-button';
+
+        const cancelBtn = document.createElement('button');
+        cancelBtn.type = 'button';
+        cancelBtn.className = 'community-note-cancel nui-button-secondary';
+        cancelBtn.textContent = t('common.cancel');
+
+        actions.append(submitBtn, cancelBtn);
+        ratePanel.append(judgment, reasonsWrap, actions);
+
+        const syncSubmit = () => {
+            submitBtn.textContent = t(getNoteRatingSubmitLabelKey(selectedReasonCodes.size));
+            submitBtn.disabled = reasonsBusy || selectedHelpful === null;
+            cancelBtn.disabled = reasonsBusy;
+        };
+
+        const syncJudgment = () => {
+            [
+                [helpfulBtn, selectedHelpful === true],
+                [unhelpfulBtn, selectedHelpful === false],
+            ].forEach(([button, active]) => {
+                button.classList.toggle('is-active', active);
+                button.setAttribute('aria-pressed', active ? 'true' : 'false');
+                button.disabled = reasonsBusy;
+            });
+            syncSubmit();
+        };
+
+        const syncChipStates = () => {
+            reasonChipButtons.forEach((button) => {
+                const selected = selectedReasonCodes.has(button.dataset.reasonCode);
+                button.classList.toggle('is-selected', selected);
+                button.setAttribute('aria-pressed', selected ? 'true' : 'false');
+                button.disabled = reasonsBusy;
+            });
+            syncSubmit();
+        };
+
+        const appendReasonGroup = (side, labelKey, tags) => {
+            if (tags.length === 0) return;
+            const group = document.createElement('div');
+            group.className = `community-note-reason-group is-${side}`;
+            const label = document.createElement('span');
+            label.className = 'community-note-reason-group-label';
+            label.textContent = t(labelKey);
+            const chips = document.createElement('div');
+            chips.className = 'community-note-reason-chips';
+            tags.forEach((tag) => {
+                const code = String(tag?.code ?? '').trim();
+                const chip = document.createElement('button');
+                chip.type = 'button';
+                chip.className = 'community-note-reason-chip';
+                chip.dataset.reasonCode = code;
+                chip.dataset.reasonSide = side;
+                chip.setAttribute('aria-pressed', 'false');
+                if (tag?.description) chip.title = String(tag.description);
+                const check = document.createElement('span');
+                check.className = 'community-note-reason-chip-check';
+                check.setAttribute('aria-hidden', 'true');
+                check.textContent = '✓';
+                const chipText = document.createElement('span');
+                chipText.className = 'community-note-reason-chip-text';
+                chipText.textContent = String(tag?.label || code);
+                chip.append(check, chipText);
+                chip.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    if (reasonsBusy) return;
+                    if (selectedReasonCodes.has(code)) {
+                        selectedReasonCodes.delete(code);
+                    } else if (selectedReasonCodes.size >= NOTE_RATING_MAX_REASONS) {
+                        showToast(t('post.note_reasons_max'));
+                        return;
+                    } else {
+                        selectedReasonCodes.add(code);
+                    }
+                    syncChipStates();
+                });
+                chips.appendChild(chip);
+                reasonChipButtons.push(chip);
+            });
+            group.append(label, chips);
+            reasonsWrap.appendChild(group);
+        };
+
+        const renderReasonChips = (tags) => {
+            reasonsWrap.textContent = '';
+            reasonChipButtons = [];
+            const { positive, negative } = splitNoteReasonTags(tags);
+            if (positive.length === 0 && negative.length === 0) {
+                const empty = document.createElement('span');
+                empty.className = 'community-note-reason-loading';
+                empty.textContent = t('post.note_reasons_failed');
+                reasonsWrap.appendChild(empty);
+                syncSubmit();
+                return;
+            }
+            appendReasonGroup('positive', 'post.note_reasons_positive', positive);
+            appendReasonGroup('negative', 'post.note_reasons_negative', negative);
+            syncChipStates();
+        };
+
+        const loadReasonChips = async () => {
+            const loading = document.createElement('span');
+            loading.className = 'community-note-reason-loading';
+            loading.textContent = t('post.note_reasons_loading');
+            reasonsWrap.replaceChildren(loading);
+            const { data, error } = await fetchCommunityNoteReasonTags();
+            if (error || !data) {
+                if (ratePanel.hidden) return;
+                renderReasonChips([]);
+                return;
+            }
+            reasonsLoaded = true;
+            if (ratePanel.hidden) return;
+            renderReasonChips(data.tags);
+        };
 
         const syncRating = () => {
             const myRating = note.myRating;
             const rated = myRating === true || myRating === false;
-            helpfulBtn.classList.toggle(
-                'is-active',
-                myRating === true,
-            );
-            unhelpfulBtn.classList.toggle(
-                'is-active',
-                myRating === false,
-            );
-            helpfulBtn.hidden = rated || !ratingChoicesVisible;
-            unhelpfulBtn.hidden = rated || !ratingChoicesVisible;
-            evaluateBtn.hidden = rated || ratingChoicesVisible;
-            ratingQuestion.hidden = rated;
+            if (rated) ratingPanelVisible = false;
+            const hideRating = isOwnNote || isPostAuthor;
+            const panelOpen = ratingPanelVisible && canRate && !rated;
+            ratePanel.hidden = !panelOpen;
+            ratingQuestion.hidden = rated || hideRating;
+            evaluateBtn.hidden = rated || panelOpen || hideRating;
             ratedLabel.hidden = !rated;
+            countLabel.textContent =
+                note.helpfulCount != null && note.helpfulCount > 0
+                    ? t('post.note_helpful_with_count', { count: note.helpfulCount })
+                    : '';
             if (rated) {
-                ratingChoicesVisible = false;
-                reasonPanel.hidden = true;
-                reasonPanel.innerHTML = '';
-                reasonPanelSide = null;
+                selectedHelpful = null;
                 selectedReasonCodes.clear();
+                reasonChipButtons.forEach((button) => {
+                    button.classList.remove('is-selected');
+                    button.setAttribute('aria-pressed', 'false');
+                });
+                syncJudgment();
             }
-            if (!canRate) {
+            if (!canRate && !hideRating) {
                 evaluateBtn.disabled = true;
-                helpfulBtn.disabled = true;
-                unhelpfulBtn.disabled = true;
-                const reason = currentUser ? t('post.note_own_cannot_rate') : t('post.note_login_to_rate');
-                evaluateBtn.title = reason;
-                helpfulBtn.title = reason;
-                unhelpfulBtn.title = reason;
+                evaluateBtn.title = t('post.note_login_to_rate');
             }
-            if (note.helpfulCount != null) {
-                countLabel.textContent =
-                    note.helpfulCount > 0
-                        ? t('post.note_helpful_with_count', { count: note.helpfulCount })
-                        : '';
-            }
+            ratingWrap.hidden =
+                ratingQuestion.hidden &&
+                evaluateBtn.hidden &&
+                ratePanel.hidden &&
+                ratedLabel.hidden &&
+                countLabel.textContent === '';
         };
         syncRating();
+        syncJudgment();
 
         evaluateBtn.addEventListener('click', (e) => {
             e.stopPropagation();
             if (!canRate) return;
-            ratingChoicesVisible = true;
+            ratingPanelVisible = true;
             syncRating();
+            if (!reasonsLoaded) void loadReasonChips();
         });
 
-        const handleRate = async (helpful, reasons = []) => {
+        const handleRate = async (helpful, reasonCodes = []) => {
             try {
+                const payload = buildNoteRatingPayload(helpful, reasonCodes);
                 let rateData = null;
                 try {
-                    rateData = await globalThis.NyaitterClientInstance.notes.rate(note.id, {
-                        helpful: Boolean(helpful),
-                        ...(Array.isArray(reasons) && reasons.length > 0
-                            ? { reasons: reasons.slice(0, 3).map(String) }
-                            : {}),
-                    });
+                    rateData = await globalThis.NyaitterClientInstance.notes.rate(note.id, payload);
                 } catch {
                     return false;
                 }
@@ -868,184 +1005,40 @@ export async function renderCommunityNoteCard(post, postBody, { immediate = fals
             }
         };
 
-        const renderReasonPanel = async (helpful) => {
-            if (!canRate) return;
-            const side = helpful ? 'positive' : 'negative';
-            if (reasonPanelSide === side && !reasonPanel.hidden) {
-                reasonPanel.hidden = true;
-                reasonPanel.innerHTML = '';
-                reasonPanelSide = null;
-                selectedReasonCodes.clear();
-                return;
-            }
-            reasonPanelSide = side;
-            selectedReasonCodes.clear();
-            reasonPanel.hidden = false;
-            reasonPanel.innerHTML = '';
-
-            const loading = document.createElement('span');
-            loading.className = 'community-note-reason-loading';
-            loading.textContent = t('post.note_reasons_loading');
-            reasonPanel.appendChild(loading);
-
-            const { data, error } = await fetchCommunityNoteReasonTags();
-            if (reasonPanelSide !== side) return;
-
-            reasonPanel.innerHTML = '';
-            const tags =
-                !error && Array.isArray(data?.tags)
-                    ? data.tags
-                          .filter((tag) => String(tag?.side) === side)
-                          .slice()
-                          .sort(
-                              (a, b) =>
-                                  (Number(a?.sortOrder) || 0) -
-                                  (Number(b?.sortOrder) || 0),
-                          )
-                    : [];
-
-            const chipWrap = document.createElement('div');
-            chipWrap.className = 'community-note-reason-chips';
-
-            const chipButtons = [];
-            // 理由の確定ボタン。syncChips から参照するため chips 生成前に宣言する。
-            const confirmBtn = document.createElement('button');
-            const syncChips = () => {
-                const atLimit = selectedReasonCodes.size >= 3;
-                chipButtons.forEach((btn) => {
-                    const code = btn.dataset.reasonCode;
-                    const selected = selectedReasonCodes.has(code);
-                    btn.classList.toggle('is-selected', selected);
-                    btn.setAttribute(
-                        'aria-pressed',
-                        selected ? 'true' : 'false',
-                    );
-                    btn.disabled = !selected && atLimit;
-                });
-                if (confirmBtn) {
-                    confirmBtn.disabled = selectedReasonCodes.size === 0;
-                }
-            };
-
-            tags.forEach((tag) => {
-                const code = String(tag?.code || '').trim();
-                if (!code) return;
-                const chip = document.createElement('button');
-                chip.type = 'button';
-                chip.className = 'community-note-reason-chip';
-                chip.dataset.reasonCode = code;
-                chip.textContent = String(tag?.label || code);
-                if (tag?.description) chip.title = String(tag.description);
-                chip.setAttribute('aria-pressed', 'false');
-                chip.addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    if (selectedReasonCodes.has(code)) {
-                        selectedReasonCodes.delete(code);
-                    } else if (selectedReasonCodes.size < 3) {
-                        selectedReasonCodes.add(code);
-                    } else {
-                        showToast(t('post.note_reasons_max'));
-                    }
-                    syncChips();
-                });
-                chipButtons.push(chip);
-                chipWrap.appendChild(chip);
-            });
-
-            if (chipButtons.length > 0) {
-                reasonPanel.appendChild(chipWrap);
-            } else {
-                const empty = document.createElement('span');
-                empty.className = 'community-note-reason-loading';
-                empty.textContent =
-                    t('post.note_reasons_failed');
-                reasonPanel.appendChild(empty);
-            }
-
-            const actions = document.createElement('div');
-            actions.className = 'community-note-reason-actions';
-
-            confirmBtn.type = 'button';
-            confirmBtn.className =
-                'community-note-reason-confirm nui-button';
-            confirmBtn.textContent = t('post.note_rate_with_reason');
-            confirmBtn.disabled = true;
-
-            const noReasonBtn = document.createElement('button');
-            noReasonBtn.type = 'button';
-            noReasonBtn.className = 'community-note-reason-skip';
-            noReasonBtn.textContent = t('post.note_rate_without_reason');
-
-            const cancelBtn = document.createElement('button');
-            cancelBtn.type = 'button';
-            cancelBtn.className = 'community-note-reason-cancel';
-            cancelBtn.textContent = t('common.cancel');
-
-            const setBusy = (busy) => {
-                confirmBtn.disabled = busy || selectedReasonCodes.size === 0;
-                noReasonBtn.disabled = busy;
-                cancelBtn.disabled = busy;
-                chipButtons.forEach((btn) => {
-                    btn.disabled =
-                        busy ||
-                        (!selectedReasonCodes.has(btn.dataset.reasonCode) &&
-                            selectedReasonCodes.size >= 3);
-                });
-            };
-
-            confirmBtn.addEventListener('click', async (e) => {
-                e.stopPropagation();
-                if (selectedReasonCodes.size === 0) return;
-                setBusy(true);
-                const ok = await handleRate(helpful, [
-                    ...selectedReasonCodes,
-                ]);
-                if (!ok) {
-                    setBusy(false);
-                    showAppAlert(t('post.note_rate_failed'));
-                }
-            });
-            noReasonBtn.addEventListener('click', async (e) => {
-                e.stopPropagation();
-                setBusy(true);
-                const ok = await handleRate(helpful, []);
-                if (!ok) {
-                    setBusy(false);
-                    showAppAlert(t('post.note_rate_failed'));
-                }
-            });
-            cancelBtn.addEventListener('click', (e) => {
-                e.stopPropagation();
-                reasonPanel.hidden = true;
-                reasonPanel.innerHTML = '';
-                reasonPanelSide = null;
-                selectedReasonCodes.clear();
-            });
-
-            actions.append(confirmBtn, noReasonBtn, cancelBtn);
-            reasonPanel.appendChild(actions);
-            syncChips();
+        const setBusy = (busy) => {
+            reasonsBusy = busy;
+            syncJudgment();
+            syncChipStates();
         };
 
-        helpfulBtn.addEventListener('click', (e) => {
+        submitBtn.addEventListener('click', async (e) => {
             e.stopPropagation();
-            if (helpfulBtn.disabled) return;
-            renderReasonPanel(true);
+            if (reasonsBusy || selectedHelpful === null) return;
+            setBusy(true);
+            const ok = await handleRate(selectedHelpful, [...selectedReasonCodes]);
+            if (!ok) {
+                setBusy(false);
+                showAppAlert(t('post.note_rate_failed'));
+            }
         });
-        unhelpfulBtn.addEventListener('click', (e) => {
+
+        cancelBtn.addEventListener('click', (e) => {
             e.stopPropagation();
-            if (unhelpfulBtn.disabled) return;
-            renderReasonPanel(false);
+            if (reasonsBusy) return;
+            ratingPanelVisible = false;
+            selectedHelpful = null;
+            selectedReasonCodes.clear();
+            syncChipStates();
+            syncJudgment();
+            syncRating();
         });
 
         ratingWrap.append(
             ratingQuestion,
             evaluateBtn,
-            helpfulBtn,
-            unhelpfulBtn,
             ratedLabel,
             countLabel,
-            reasonPanel,
+            ratePanel,
         );
 
         const sources = Array.isArray(note.sources) ? note.sources : [];
