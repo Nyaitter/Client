@@ -1998,3 +1998,2747 @@ export function getMarkdownEditorSourceSegments(root) {
                 const sourceText = node.dataset.mathSource || '';
                 const parent = node.parentNode;
                 const index = parent ? Array.from(parent.childNodes).indexOf(node) : -1;
+                if (parent && index >= 0 && sourceText) {
+                    segments.push({
+                        node,
+                        start: currentPosition,
+                        end: currentPosition + sourceText.length,
+                        length: sourceText.length,
+                        boundaryBefore: { container: parent, offset: index },
+                        boundaryAfter: { container: parent, offset: index + 1 },
+                    });
+                }
+                currentPosition += sourceText.length;
+                return;
+            }
+
+            if (node.tagName === 'TABLE' || node.classList.contains('markdown-table-wrapper')) {
+                const state = getTableBlockState(node);
+                if (state) {
+                    // 表は1つのブロックとして扱い、内部へは入り込まない。
+                    const length = buildTableSource(state).length;
+                    const parent = node.parentNode;
+                    const index = parent ? Array.from(parent.childNodes).indexOf(node) : -1;
+                    segments.push({
+                        node,
+                        table: true,
+                        start: currentPosition,
+                        end: currentPosition + length,
+                        length,
+                        ...(index >= 0 ? {
+                            boundaryBefore: { container: parent, offset: index },
+                            boundaryAfter: { container: parent, offset: index + 1 },
+                        } : {}),
+                    });
+                    currentPosition += length;
+                    return;
+                }
+            }
+        }
+
+        if (!(node instanceof Element || node instanceof DocumentFragment)) return;
+        const children = Array.from(node.childNodes);
+        const joinWithNewline = shouldJoinDirectEditorChildrenWithNewline(node, children);
+        children.forEach((child, index) => {
+            traverse(child);
+            if (joinWithNewline && index < children.length - 1) {
+                appendVirtualNewline(
+                    node,
+                    index + 1,
+                    child,
+                    children[index + 1],
+                );
+            }
+        });
+    };
+
+    traverse(root);
+    return { segments, totalLength: currentPosition };
+}
+
+export function getMarkdownEditorSegmentBoundary(segment, offset) {
+    if (!segment) return null;
+    const clampedOffset = Math.max(
+        0,
+        Math.min(offset, segment.length || 0),
+    );
+
+    if (segment.boundaryBefore && segment.boundaryAfter) {
+        return clampedOffset === 0
+            ? segment.boundaryBefore
+            : segment.boundaryAfter;
+    }
+
+    if (segment.node?.nodeType === Node.TEXT_NODE) {
+        return {
+            container: segment.node,
+            offset: clampedOffset,
+        };
+    }
+
+    if (segment.node instanceof Element) {
+        const parent = segment.node.parentNode;
+        if (!parent) return null;
+        const index = Array.from(parent.childNodes).indexOf(segment.node);
+        if (index === -1) return null;
+        return {
+            container: parent,
+            offset: clampedOffset === 0 ? index : index + 1,
+        };
+    }
+
+    return null;
+}
+
+export function getMarkdownEditorBoundary(root, targetOffset) {
+    if (!root) return null;
+    const { segments, totalLength } = getMarkdownEditorSourceSegments(root);
+    const clamped = Math.max(0, Math.min(targetOffset, totalLength));
+
+    if (segments.length === 0) {
+        return { container: root, offset: 0 };
+    }
+
+    for (const segment of segments) {
+        if (clamped >= segment.start && clamped <= segment.end) {
+            if (segment.table && clamped > segment.start && clamped < segment.end) {
+                const boundary = getTableCellBoundary(segment.node, clamped - segment.start);
+                if (boundary) return boundary;
+            }
+            return getMarkdownEditorSegmentBoundary(
+                segment,
+                clamped - segment.start,
+            );
+        }
+    }
+
+    const last = segments[segments.length - 1];
+    return getMarkdownEditorSegmentBoundary(last, last.length);
+}
+
+export function getMarkdownEditorCaretRect(preview, offset) {
+    if (!preview) return null;
+    const boundary = getMarkdownEditorBoundary(preview, offset);
+    if (!boundary?.container) return null;
+
+    try {
+        const range = document.createRange();
+        range.setStart(boundary.container, boundary.offset);
+        range.collapse(true);
+        const rects = range.getClientRects();
+        if (rects.length > 0) return rects[0];
+        const bounds = range.getBoundingClientRect();
+        if (bounds && (bounds.width > 0 || bounds.height > 0)) return bounds;
+    } catch (_) {}
+
+    return null;
+}
+
+export function getMarkdownEditorSelectionRects(preview, start, end) {
+    if (!preview || start >= end) return [];
+    const startBoundary = getMarkdownEditorBoundary(preview, start);
+    const endBoundary = getMarkdownEditorBoundary(preview, end);
+    if (!startBoundary?.container || !endBoundary?.container) return [];
+
+    try {
+        const range = document.createRange();
+        range.setStart(startBoundary.container, startBoundary.offset);
+        range.setEnd(endBoundary.container, endBoundary.offset);
+        return Array.from(range.getClientRects());
+    } catch (_) {
+        return [];
+    }
+}
+
+export function getMarkdownEditorSelectionSnapshot(editor) {
+    if (isContentEditableEditor(editor)) {
+        return getContentEditableSelection(editor);
+    }
+    return {
+        start: editor?.selectionStart ?? 0,
+        end: editor?.selectionEnd ?? 0,
+        direction: editor?.selectionDirection ?? 'none',
+    };
+}
+
+export function getMarkdownEditorCompositionRange(editor) {
+    const active = editor?._markdownEditorComposition?.active;
+    if (!active) return null;
+    const start = editor._markdownEditorComposition.start;
+    const data = editor._markdownEditorComposition.data || '';
+    return {
+        start,
+        end: start + data.length,
+    };
+}
+
+export function getMarkdownEditorSelectedCompositionClause(editor, composition) {
+    if (!composition) return null;
+    const start = editor.selectionStart;
+    const end = editor.selectionEnd;
+    if (start === end) return null;
+    if (start < composition.start || end > composition.end) return null;
+    return { start, end };
+}
+
+export function appendMarkdownEditorRect(layer, className, rect, paintRect) {
+    const element = document.createElement('span');
+    element.className = className;
+    element.style.left = `${rect.left - paintRect.left}px`;
+    element.style.top = `${rect.top - paintRect.top}px`;
+    element.style.width = `${Math.max(rect.width, 1)}px`;
+    element.style.height = `${rect.height}px`;
+    layer.append(element);
+}
+
+export function syncMarkdownEditorCompositionDecoration(editor, preview, paint) {
+    const layer = paint.querySelector('.markdown-editor-composition');
+    if (!layer) return;
+    layer.replaceChildren();
+    const composition = getMarkdownEditorCompositionRange(editor);
+    if (!composition) return;
+    const paintRect = paint.getBoundingClientRect();
+    getMarkdownEditorSelectionRects(
+        preview,
+        composition.start,
+        composition.end,
+    ).forEach((rect) => {
+        appendMarkdownEditorRect(
+            layer,
+            'markdown-editor-composition-underline',
+            rect,
+            paintRect,
+        );
+    });
+
+    const selectedClause = getMarkdownEditorSelectedCompositionClause(
+        editor,
+        composition,
+    );
+    if (!selectedClause) return;
+    getMarkdownEditorSelectionRects(
+        preview,
+        selectedClause.start,
+        selectedClause.end,
+    ).forEach((rect) => {
+        appendMarkdownEditorRect(
+            layer,
+            'markdown-editor-selection-rect',
+            rect,
+            paintRect,
+        );
+    });
+}
+
+export function syncMarkdownEditorEmojiLabels(editor, preview, selection) {
+    // Completed custom emoji are atomic editor tokens and stay icon-only.
+}
+
+export function syncMarkdownEditorDecoration(editor) {
+    const preview = getMarkdownEditorPreview(editor);
+    const paint = getMarkdownEditorPaint(editor);
+    if (!preview || !paint) return;
+    const selectionLayer = paint.querySelector('.markdown-editor-selection');
+    const caret = paint.querySelector('.markdown-editor-caret');
+    if (!selectionLayer || !caret) return;
+
+    const selection = getMarkdownEditorSelectionSnapshot(editor);
+    const expectedMode =
+        selection.start === selection.end ? 'formatted' : 'raw';
+    if (preview.dataset.markdownEditorMode !== expectedMode) {
+        updateMarkdownEditorPreview(editor, selection);
+        return;
+    }
+    syncMarkdownEditorEmojiLabels(editor, preview, selection);
+    paint.style.transform = `translate(${-editor.scrollLeft}px, ${-editor.scrollTop}px)`;
+    selectionLayer.replaceChildren();
+    syncMarkdownEditorCompositionDecoration(editor, preview, paint);
+    caret.hidden = true;
+
+    if (document.activeElement !== editor) return;
+
+    const { start, end } = selection;
+    const paintRect = paint.getBoundingClientRect();
+    if (start !== end) {
+        getMarkdownEditorSelectionRects(preview, start, end).forEach((rect) => {
+            appendMarkdownEditorRect(
+                selectionLayer,
+                'markdown-editor-selection-rect',
+                rect,
+                paintRect,
+            );
+        });
+        return;
+    }
+
+    const rect = getMarkdownEditorCaretRect(preview, start);
+    if (!rect || rect.height === 0) return;
+    caret.hidden = false;
+    caret.style.left = `${rect.left - paintRect.left}px`;
+    caret.style.top = `${rect.top - paintRect.top}px`;
+    caret.style.height = `${rect.height}px`;
+}
+
+export function autoResizeMarkdownEditor(editor) {
+    if (!(editor instanceof HTMLElement)) return;
+    const host = editor.closest('.markdown-textarea-editor');
+    if (isContentEditableEditor(editor)) {
+        editor.style.height = 'auto';
+        if (host) {
+            host.style.height = 'auto';
+            host.style.minHeight = window.getComputedStyle(editor).minHeight || '48px';
+        }
+        return;
+    }
+    if (!(editor instanceof HTMLTextAreaElement)) return;
+    const preview = getMarkdownEditorPreview(editor);
+    const paint = getMarkdownEditorPaint(editor);
+
+    editor.style.height = 'auto';
+    const computed = window.getComputedStyle(editor);
+    const minHeight = parseFloat(computed.minHeight) || 60;
+
+    let targetHeight = Math.max(editor.scrollHeight, minHeight);
+
+    if (editor._markdownPreviewEnabled && preview) {
+        const previewHeight = preview.scrollHeight || preview.offsetHeight || 0;
+        targetHeight = Math.max(targetHeight, previewHeight, minHeight);
+    }
+
+    editor.style.height = `${targetHeight}px`;
+    if (host) {
+        host.style.height = `${targetHeight}px`;
+        host.style.minHeight = `${minHeight}px`;
+    }
+    if (preview) {
+        preview.style.minHeight = `${targetHeight}px`;
+    }
+    if (paint) {
+        paint.style.height = `${targetHeight}px`;
+    }
+}
+
+export function syncMarkdownEditorPreviewHeight(editor, preview) {
+    autoResizeMarkdownEditor(editor);
+}
+
+export function setMarkdownEditorPreview(preview, html, mode) {
+    if (!preview) return;
+    preview.dataset.markdownEditorMode = mode;
+    preview.innerHTML = html;
+}
+
+export function toggleMarkdownEditorPreview(editor) {
+    if (!(editor instanceof HTMLElement)) return;
+    const host = editor.closest('.markdown-textarea-editor');
+    if (!host) return;
+    const previewEnabled = !editor._markdownPreviewEnabled;
+    if (previewEnabled) commitNyaitterImeComposition(editor);
+    const directEditorSource =
+        previewEnabled && editor.dataset.directContentEditor === 'true'
+            ? getMarkdownEditorValue(editor)
+            : null;
+
+    editor._markdownPreviewEnabled = previewEnabled;
+    const toolbarContainer = host.closest('.post-form, .form-content, .dm-message-form');
+    const emojiButton = toolbarContainer?.querySelector('.emoji-pic-button');
+    const imeButton = toolbarContainer?.querySelector('.nyaitter-ime-button');
+    const decorationButton = toolbarContainer?.querySelector('.markdown-decoration-button');
+    if (previewEnabled) {
+        hideMarkdownSyntaxPanel();
+        delete editor._markdownEditorComposition;
+        editor._nyaitterImeWasEnabled = Boolean(editor._nyaitterImeEnabled);
+        editor._nyaitterImeEnabled = false;
+        if (imeButton) {
+            imeButton.disabled = true;
+            updateNyaitterImeButton(imeButton, false);
+        }
+        if (emojiButton) {
+            editor._markdownPreviewEmojiWasDisabled = emojiButton.disabled;
+            emojiButton.disabled = true;
+        }
+        if (decorationButton) {
+            editor._markdownPreviewDecorationWasDisabled = decorationButton.disabled;
+            decorationButton.disabled = true;
+        }
+    } else {
+        editor._nyaitterImeEnabled = Boolean(editor._nyaitterImeWasEnabled);
+        delete editor._nyaitterImeWasEnabled;
+        if (imeButton) {
+            imeButton.disabled = false;
+            updateNyaitterImeButton(imeButton, editor._nyaitterImeEnabled);
+        }
+        if (emojiButton) {
+            emojiButton.disabled = Boolean(editor._markdownPreviewEmojiWasDisabled);
+            delete editor._markdownPreviewEmojiWasDisabled;
+        }
+        if (decorationButton) {
+            decorationButton.disabled = Boolean(editor._markdownPreviewDecorationWasDisabled);
+            delete editor._markdownPreviewDecorationWasDisabled;
+        }
+    }
+    if (isContentEditableEditor(editor) || editor.dataset.directContentEditor === 'true') {
+        if (previewEnabled) {
+            editor._markdownEditorSource = normalizeMarkdownEditorValue(
+                directEditorSource ?? getMarkdownEditorValue(editor),
+            );
+            editor.contentEditable = 'false';
+            editor.classList.remove('is-logically-empty');
+            editor.innerHTML = editor._markdownEditorSource
+                ? renderNyarkDown(editor._markdownEditorSource, new Map(), {
+                      allowMarkdown: true,
+                      editorSyntax: false,
+                      allowContentDecorations: true,
+                      allowAnimations: true,
+                      renderAttachment: getMarkdownEditorRenderAttachment(editor, false),
+                  })
+                : '';
+        } else {
+            editor.textContent = normalizeMarkdownEditorValue(editor._markdownEditorSource || '');
+            editor.contentEditable = 'true';
+            delete editor._markdownEditorSource;
+            renderDirectContentEditor(editor);
+        }
+    } else {
+        editor.disabled = previewEnabled;
+    }
+    host.classList.toggle('is-markdown-previewing', previewEnabled);
+    const button = toolbarContainer?.querySelector('.markdown-preview-button');
+    if (button) {
+        button.classList.toggle('active', previewEnabled);
+        button.title = previewEnabled ? t('editor.back_to_edit') : t('editor.show_preview');
+        button.setAttribute('aria-label', button.title);
+        button.setAttribute('aria-pressed', String(previewEnabled));
+    }
+    if (!editor.dataset.directContentEditor) {
+        updateMarkdownEditorPreview(editor, undefined, { published: previewEnabled });
+    }
+    if (!previewEnabled) {
+        editor.focus();
+        scheduleNextFrame(() => {
+            syncMarkdownEditorDecoration(editor);
+            autoResizeMarkdownEditor(editor);
+        });
+    }
+}
+
+const activeEditPreviewEditors = new Set();
+let editPreviewResizeHooked = false;
+
+function syncEditPreviewBackdropGeometry(editor, backdrop) {
+    const parent = backdrop.parentElement;
+    if (!parent) return;
+    const style = window.getComputedStyle(editor);
+    backdrop.style.fontFamily = style.fontFamily;
+    backdrop.style.fontSize = style.fontSize;
+    backdrop.style.fontWeight = style.fontWeight;
+    backdrop.style.lineHeight = style.lineHeight;
+    backdrop.style.letterSpacing = style.letterSpacing;
+    backdrop.style.padding = style.padding;
+    const editorRect = editor.getBoundingClientRect();
+    const parentRect = parent.getBoundingClientRect();
+    backdrop.style.left = `${editorRect.left - parentRect.left}px`;
+    backdrop.style.top = `${editorRect.top - parentRect.top}px`;
+    const editorWidth = editorRect.width;
+    const editorHeight = editorRect.height;
+    // 表示領域は、ソースとプレビューの大きい方に合わせる。
+    backdrop.style.width = `${editorWidth}px`;
+    backdrop.style.height = 'auto';
+    const measureBackdrop = () => {
+        let width = backdrop.scrollWidth;
+        let height = backdrop.scrollHeight;
+        const baseRect = backdrop.getBoundingClientRect();
+        backdrop.querySelectorAll('*').forEach((el) => {
+            const rect = el.getBoundingClientRect();
+            if (rect.width || rect.height) {
+                width = Math.max(width, rect.right - baseRect.left);
+                height = Math.max(height, rect.bottom - baseRect.top);
+            }
+        });
+        return { width, height };
+    };
+    let content = measureBackdrop();
+    if (content.width > editorWidth) {
+        backdrop.style.width = `${content.width}px`;
+        content = measureBackdrop();
+    }
+    const width = Math.max(editorWidth, content.width);
+    const height = Math.max(editorHeight, content.height);
+    backdrop.style.width = `${width}px`;
+    backdrop.style.height = `${height}px`;
+    editor.style.minHeight = height > editorHeight ? `${height}px` : '';
+}
+
+function updateMarkdownEditPreviewBackdrop(editor) {
+    const backdrop = editor._markdownEditPreviewBackdrop;
+    if (!backdrop) return;
+    const value = getMarkdownEditorValue(editor);
+    backdrop.innerHTML = value
+        ? renderNyarkDown(value, new Map(), {
+              allowMarkdown: true,
+              editorSyntax: false,
+              allowContentDecorations: true,
+              allowAnimations: true,
+              renderAttachment: getMarkdownEditorRenderAttachment(editor, false),
+          })
+        : '';
+    syncEditPreviewBackdropGeometry(editor, backdrop);
+}
+
+// エディットプレビューは、前面にソースそのままを置いて編集し、背後にプレビューを透かす。
+export function toggleMarkdownEditorEditPreview(editor) {
+    if (!(editor instanceof HTMLElement)) return;
+    const host = editor.closest('.markdown-textarea-editor');
+    if (!host) return;
+    const toolbarContainer = host.closest('.post-form, .form-content, .dm-message-form');
+    const button = toolbarContainer?.querySelector('.markdown-preview-button');
+    if (editor._markdownEditPreviewEnabled) {
+        editor._markdownEditPreviewEnabled = false;
+        activeEditPreviewEditors.delete(editor);
+        host.classList.remove('is-markdown-edit-previewing');
+        editor.classList.remove('markdown-edit-preview-source');
+        editor.style.minHeight = '';
+        editor.parentElement?.classList.remove('markdown-edit-preview-parent');
+        editor._markdownEditPreviewBackdrop?.remove();
+        delete editor._markdownEditPreviewBackdrop;
+        if (button) {
+            button.classList.remove('active');
+            button.title = t('editor.show_preview');
+            button.setAttribute('aria-label', button.title);
+            button.setAttribute('aria-pressed', 'false');
+        }
+        if (isContentEditableEditor(editor) || editor.dataset.directContentEditor === 'true') {
+            renderDirectContentEditor(editor);
+        } else {
+            updateMarkdownEditorPreview(editor);
+        }
+        editor.focus();
+        return;
+    }
+    if (editor._markdownPreviewEnabled) toggleMarkdownEditorPreview(editor);
+    commitNyaitterImeComposition(editor);
+    hideMarkdownSyntaxPanel();
+    const value = getMarkdownEditorValue(editor);
+    editor._markdownEditPreviewEnabled = true;
+    activeEditPreviewEditors.add(editor);
+    if (!editPreviewResizeHooked) {
+        editPreviewResizeHooked = true;
+        window.addEventListener('resize', () => {
+            activeEditPreviewEditors.forEach((entry) => updateMarkdownEditPreviewBackdrop(entry));
+        });
+    }
+    host.classList.add('is-markdown-edit-previewing');
+    if (isContentEditableEditor(editor) || editor.dataset.directContentEditor === 'true') {
+        editor.textContent = value;
+    } else {
+        getMarkdownEditorPreview(editor)?.classList.add('hidden');
+    }
+    const backdrop = document.createElement('div');
+    backdrop.className = 'markdown-edit-preview-backdrop';
+    backdrop.setAttribute('aria-hidden', 'true');
+    editor.parentElement?.classList.add('markdown-edit-preview-parent');
+    editor.before(backdrop);
+    editor._markdownEditPreviewBackdrop = backdrop;
+    editor.classList.add('markdown-edit-preview-source');
+    updateMarkdownEditPreviewBackdrop(editor);
+    if (button) {
+        button.classList.add('active');
+        button.title = t('editor.back_to_edit');
+        button.setAttribute('aria-label', button.title);
+        button.setAttribute('aria-pressed', 'true');
+    }
+    editor.focus();
+}
+
+export function setupMarkdownEditorPreviewButton(container, editor) {
+    if (!container || !(editor instanceof HTMLElement)) return;
+    let previewButton = container.querySelector('.markdown-preview-button');
+    if (!previewButton) {
+        previewButton = document.createElement('button');
+        previewButton.type = 'button';
+        previewButton.className = 'markdown-preview-button float-left';
+        previewButton.innerHTML = ICONS.preview;
+        previewButton.title = t('editor.show_preview');
+        previewButton.setAttribute('aria-label', t('editor.show_preview'));
+        previewButton.setAttribute('aria-pressed', 'false');
+        const emojiButton = container.querySelector('.emoji-pic-button');
+        if (emojiButton) {
+            emojiButton.insertAdjacentElement('afterend', previewButton);
+        } else {
+            const actions = container.querySelector('.post-form-actions, .dm-form-actions');
+            if (actions) actions.prepend(previewButton);
+        }
+        let previewLongPressTimer = null;
+        let previewLongPressFired = false;
+        let previewPressConsumed = false;
+        previewButton.addEventListener('click', () => {
+            if (previewLongPressFired) {
+                previewLongPressFired = false;
+                return;
+            }
+            const picker = container.querySelector('#emoji-picker');
+            if (picker) picker.classList.add('hidden');
+            if (editor._markdownEditPreviewEnabled) {
+                toggleMarkdownEditorEditPreview(editor);
+                return;
+            }
+            toggleMarkdownEditorPreview(editor);
+        });
+        previewButton.addEventListener('contextmenu', (event) => {
+            event.preventDefault();
+            if (previewPressConsumed) return;
+            toggleMarkdownEditorEditPreview(editor);
+        });
+        previewButton.addEventListener('pointerdown', (event) => {
+            if (event.button !== 0) return;
+            // 前のプレスのフラグは新しいプレスの開始で落とす（click が来なかったプレスで残らないように）。
+            previewLongPressFired = false;
+            previewPressConsumed = false;
+            if (previewLongPressTimer !== null) clearTimeout(previewLongPressTimer);
+            previewLongPressTimer = setTimeout(() => {
+                previewLongPressTimer = null;
+                previewLongPressFired = true;
+                previewPressConsumed = true;
+                toggleMarkdownEditorEditPreview(editor);
+            }, 380);
+        });
+        const cancelPreviewLongPress = () => {
+            if (previewLongPressTimer !== null) {
+                clearTimeout(previewLongPressTimer);
+                previewLongPressTimer = null;
+            }
+        };
+        const releasePreviewPress = () => {
+            cancelPreviewLongPress();
+            previewPressConsumed = false;
+        };
+        previewButton.addEventListener('pointerup', releasePreviewPress);
+        previewButton.addEventListener('pointerleave', () => {
+            cancelPreviewLongPress();
+            previewPressConsumed = false;
+        });
+        previewButton.addEventListener('pointercancel', releasePreviewPress);
+        editor.addEventListener('input', () => {
+            if (editor._markdownEditPreviewEnabled) updateMarkdownEditPreviewBackdrop(editor);
+        });
+    }
+
+    let decorationButton = container.querySelector('.markdown-decoration-button');
+    if (!decorationButton) {
+        decorationButton = document.createElement('button');
+        decorationButton.type = 'button';
+        decorationButton.className = 'markdown-decoration-button float-left';
+        decorationButton.innerHTML = ICONS.edit;
+        decorationButton.title = t('editor.decorations');
+        decorationButton.setAttribute('aria-label', t('editor.decorations'));
+        decorationButton.addEventListener('pointerdown', (event) => event.preventDefault());
+        decorationButton.addEventListener('click', (event) => {
+            toggleMarkdownSyntaxPanel(editor, decorationButton, event);
+        });
+        const existingImeButton = container.querySelector('.nyaitter-ime-button');
+        if (existingImeButton) {
+            existingImeButton.insertAdjacentElement('afterend', decorationButton);
+        } else {
+            previewButton.insertAdjacentElement('afterend', decorationButton);
+        }
+    }
+
+    const host = editor.closest('.markdown-textarea-editor');
+    const imeEnabledForEditor = host?.classList.contains('is-nyaitter-editor');
+    let imeButton = container.querySelector('.nyaitter-ime-button');
+    if (!imeEnabledForEditor) {
+        imeButton?.remove();
+        editor._nyaitterImeEnabled = false;
+        commitNyaitterImeComposition(editor);
+        return;
+    }
+    if (imeButton) {
+        if (decorationButton.previousElementSibling !== imeButton) {
+            imeButton.insertAdjacentElement('afterend', decorationButton);
+        }
+        return;
+    }
+
+    imeButton = document.createElement('button');
+    imeButton.type = 'button';
+    imeButton.className = 'nyaitter-ime-button float-left';
+    imeButton.innerHTML = ICONS.ime;
+    editor._nyaitterImeEnabled = readNyaitterImePreference();
+    updateNyaitterImeButton(imeButton, editor._nyaitterImeEnabled);
+    const loadImeAssets = async () => {
+        imeButton.setAttribute('aria-busy', 'true');
+        imeButton.innerHTML = '<span class="nyaitter-ime-spinner" aria-hidden="true"></span>';
+        try {
+            const ime = await ensureNyaitterImeReady();
+            if (editor._nyaitterImeComposition?.active) {
+                applyNyaitterImeComposition(editor, editor._nyaitterImeComposition, ime);
+            }
+        } catch (_) {
+            editor._nyaitterImeEnabled = false;
+            updateNyaitterImeButton(imeButton, false);
+            imeButton.title = t('editor.ime_load_failed');
+            imeButton.setAttribute('aria-label', imeButton.title);
+        } finally {
+            imeButton.removeAttribute('aria-busy');
+            imeButton.innerHTML = ICONS.ime;
+        }
+    };
+    imeButton.addEventListener('pointerdown', (event) => event.preventDefault());
+    imeButton.addEventListener('click', async () => {
+        const enabled = !editor._nyaitterImeEnabled;
+        editor._nyaitterImeEnabled = enabled;
+        saveNyaitterImePreference(enabled);
+        updateNyaitterImeButton(imeButton, enabled);
+        if (!enabled) {
+            commitNyaitterImeComposition(editor);
+            editor.focus();
+            return;
+        }
+        await loadImeAssets();
+        editor.focus();
+    });
+    previewButton.insertAdjacentElement('afterend', imeButton);
+    imeButton.insertAdjacentElement('afterend', decorationButton);
+    // The IME engine (~830KB plus its dictionary) is intentionally not
+    // preloaded when an editor is built: it loads on demand when the user
+    // toggles the IME button or starts a conversion (the composition path
+    // replays the in-progress composition once the engine is ready).
+}
+
+export function updateMarkdownEditorPreview(
+    editor,
+    selectionSnapshot = null,
+    { published = false } = {},
+) {
+    const preview = getMarkdownEditorPreview(editor);
+    if (!preview) return;
+    if (editor._markdownEditPreviewEnabled) {
+        preview.classList.add('hidden');
+        return;
+    }
+    const selection = selectionSnapshot || getMarkdownEditorSelectionSnapshot(editor);
+    const rawValue = getMarkdownEditorValue(editor);
+    const rawTextMode = !published && selection.start !== selection.end;
+    const mode = published ? 'published' : rawTextMode ? 'raw' : 'formatted';
+
+    if (rawTextMode) {
+        preview.textContent = rawValue;
+    } else {
+        preview.innerHTML = rawValue
+            ? renderNyarkDown(rawValue, new Map(), {
+                  allowMarkdown: true,
+                  editorSyntax: !published,
+                  allowContentDecorations: true,
+                  allowAnimations: published,
+                  renderAttachment: getMarkdownEditorRenderAttachment(editor, !published),
+              })
+            : '';
+    }
+    preview.classList.remove('hidden');
+    preview.dataset.markdownEditorMode = mode;
+
+    const placeholder = getMarkdownEditorPaint(editor)?.querySelector(
+        '.markdown-editor-placeholder',
+    );
+    if (placeholder) {
+        placeholder.textContent = editor.dataset.markdownPlaceholder || '';
+        placeholder.hidden = published || Boolean(rawValue);
+    }
+
+    autoResizeMarkdownEditor(editor);
+
+    if (published) {
+        scheduleNextFrame(() => autoResizeMarkdownEditor(editor));
+    } else {
+        scheduleNextFrame(() => {
+            syncMarkdownEditorDecoration(editor);
+            autoResizeMarkdownEditor(editor);
+        });
+    }
+}
+
+export function getContentEditorPreference() {
+    return getCurrentUser()?.settings?.content_editor !== 'textarea';
+}
+
+export function applyContentEditorPreference(editor) {
+    if (!(editor instanceof HTMLElement)) return false;
+    const container = editor.closest('.markdown-textarea-editor');
+    const enabled = getContentEditorPreference();
+    if (!container) return enabled;
+    if (editor.dataset.markdownPlaceholder === undefined) {
+        editor.dataset.markdownPlaceholder = editor.dataset.placeholder || editor.placeholder || '';
+    }
+    container.classList.toggle('is-plain-textarea', !enabled);
+    container.classList.toggle('is-nyaitter-editor', enabled);
+    if (editor instanceof HTMLTextAreaElement) {
+        editor.placeholder = enabled ? '' : editor.dataset.markdownPlaceholder || '';
+    } else {
+        editor.dataset.placeholder = editor.dataset.markdownPlaceholder || '';
+    }
+    return enabled;
+}
+
+export function refreshMarkdownContentEditors(root = document) {
+    const selector = '[data-markdown-content-editor]';
+    const editors = [];
+    if (root instanceof HTMLElement && root.matches(selector)) {
+        editors.push(root);
+    }
+    if (root?.querySelectorAll) {
+        editors.push(...root.querySelectorAll(selector));
+    }
+    editors.forEach((editor) => {
+        applyContentEditorPreference(editor);
+        if (editor.dataset.markdownContentEditor === 'true') {
+            updateMarkdownEditorPreview(editor);
+        }
+    });
+}
+
+// Single global selectionchange listener to avoid leaking listeners
+let globalSelectionChangeBound = false;
+function ensureGlobalSelectionChangeListener() {
+    if (globalSelectionChangeBound) return;
+    globalSelectionChangeBound = true;
+    document.addEventListener('selectionchange', () => {
+        const active = document.activeElement;
+        if (active instanceof HTMLTextAreaElement && active.dataset.markdownContentEditor === 'true') {
+            syncMarkdownEditorDecoration(active);
+        }
+    });
+    document.addEventListener('scroll', hideMarkdownSyntaxPanelOnScroll, true);
+    document.addEventListener('selectionchange', () => {
+        snapStrandedTableCaretInActiveEditor();
+        handleMarkdownTableControlsSelectionChange();
+    });
+    document.addEventListener('selectionchange', () => {
+        const active = document.activeElement;
+        if (active instanceof HTMLElement && active.dataset.directContentEditor === 'true') {
+            normalizeAttachBlockCaret(active);
+            normalizeImeReceiveNodeForCaret(active);
+        }
+    });
+    document.addEventListener('scroll', () => hideMarkdownTableControls(), true);
+    window.addEventListener('resize', () => hideMarkdownTableControls());
+    window.addEventListener('resize', hideMarkdownSyntaxPanelOnResize);
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') {
+            hideMarkdownSyntaxPanel();
+            hideMarkdownTableControls();
+            cancelTableGesture();
+        }
+    });
+    document.addEventListener('focusin', (event) => {
+        if (
+            markdownTableControls
+            && !markdownTableControls.hidden
+            && markdownTableControlsContext
+            && event.target !== markdownTableControlsContext.editor
+            && !markdownTableControls.contains(event.target)
+        ) {
+            hideMarkdownTableControls();
+        }
+    });
+    document.addEventListener('mousedown', (event) => {
+        markdownSyntaxPanelKeyboardScroll = false;
+        if (
+            markdownSyntaxPanel
+            && !markdownSyntaxPanel.hidden
+            && !markdownSyntaxPanel.contains(event.target)
+            && !event.target.closest?.('.markdown-decoration-button')
+        ) {
+            hideMarkdownSyntaxPanel();
+        }
+        if (
+            markdownTableControls
+            && !markdownTableControls.hidden
+            && !markdownTableControls.contains(event.target)
+        ) {
+            hideMarkdownTableControls();
+        }
+    });
+}
+
+export function attachMarkdownContentEditor(editor) {
+    if (!(editor instanceof HTMLElement)) return editor;
+    applyServerInputLimits(editor);
+    const useNyaitterEditor = applyContentEditorPreference(editor);
+    if (editor instanceof HTMLTextAreaElement && useNyaitterEditor) {
+        editor = convertTextareaToDirectEditor(editor);
+    }
+    if (isContentEditableEditor(editor)) {
+        editor.dataset.directContentEditor = 'true';
+        editor.dataset.markdownContentEditor = 'true';
+        editor.spellcheck = true;
+        ensureGlobalSelectionChangeListener();
+        if (!Object.prototype.hasOwnProperty.call(editor, 'disabled')) {
+            let disabled = false;
+            Object.defineProperty(editor, 'disabled', {
+                configurable: true,
+                get: () => disabled,
+                set: (value) => {
+                    disabled = Boolean(value);
+                    editor.contentEditable = disabled ? 'false' : 'true';
+                    editor.setAttribute('aria-disabled', String(disabled));
+                },
+            });
+        }
+        if (editor.dataset.directEditorBound !== 'true') {
+            editor.dataset.directEditorBound = 'true';
+            editor.addEventListener('beforeinput', (event) => {
+                editor._directEditorInputRevision = (editor._directEditorInputRevision || 0) + 1;
+                if (!/Composition/.test(event.inputType || '')) {
+                    delete editor._directEditorPendingCompositionSelection;
+                }
+                const selection = getContentEditableSelection(editor);
+                editor._directEditorBeforeInput = {
+                    inputType: event.inputType || '',
+                    selection,
+                    deleteCaret: event.inputType?.startsWith('delete')
+                        ? getDirectEditorDeleteCaret(editor, event.inputType, selection)
+                        : null,
+                };
+                handleNyaitterImeBeforeInput(editor, event);
+                if (
+                    !event.defaultPrevented
+                    && !event.isComposing
+                    && (event.inputType === 'deleteContentBackward' || event.inputType === 'deleteContentForward')
+                ) {
+                    const sentinelRange = getImeReceiveSentinelDeleteRange(editor, event.inputType);
+                    if (sentinelRange) {
+                        event.preventDefault();
+                        cleanupImeCompositionReceiveNode(editor);
+                        replaceMarkdownEditorRange(editor, '', sentinelRange.start, sentinelRange.end);
+                    }
+                }
+                if (!event.defaultPrevented) {
+                    const mentionSegment = getAdjacentMentionSegment(editor, event.inputType, selection);
+                    if (mentionSegment) {
+                        event.preventDefault();
+                        replaceMarkdownEditorRange(editor, '', mentionSegment.start, mentionSegment.end);
+                    }
+                }
+                if (
+                    !event.defaultPrevented
+                    && !event.isComposing
+                    && event.inputType === 'insertText'
+                    && typeof event.data === 'string'
+                ) {
+                    const stranded = getStrandedTableCaret(editor);
+                    if (stranded && stranded.container === stranded.wrapper) {
+                        // 表の包みの前後にあるキャレットは、ソース経由の挿入に寄せる。
+                        event.preventDefault();
+                        insertMarkdownEditorText(editor, event.data);
+                    } else if (stranded) {
+                        // 表の内側の構造の上にあるキャレットは、最も近いセルへ寄せて入れる。
+                        event.preventDefault();
+                        if (snapStrandedTableCaret(editor)) {
+                            const clean = event.data.replace(/[|\r\n]/g, '');
+                            if (clean) insertTextIntoTableCell(editor, clean);
+                        }
+                    }
+                }
+                if (
+                    !event.defaultPrevented
+                    && event.inputType === 'insertText'
+                    && typeof event.data === 'string'
+                    && /[|\n\r]/.test(event.data)
+                    && getEditorTableContext(editor)
+                ) {
+                    // セルの中では区切り文字と改行を受け付けない。
+                    event.preventDefault();
+                    const clean = event.data.replace(/[|\r\n]/g, '');
+                    if (clean) insertTextIntoTableCell(editor, clean);
+                }
+                const domSelection = window.getSelection?.();
+                if (
+                    !event.defaultPrevented
+                    && !event.isComposing
+                    && event.inputType === 'insertText'
+                    && typeof event.data === 'string'
+                    && domSelection
+                    && domSelection.anchorNode === editor
+                ) {
+                    // ブロックの直前・直後にあるキャレットでは、ブラウザがブロックの
+                    // 中へ文字を入れてしまうことがあるため、ソース経由の挿入に寄せる。
+                    event.preventDefault();
+                    insertMarkdownEditorText(editor, event.data);
+                }
+            });
+            editor.addEventListener('keydown', (event) => {
+                if (event.defaultPrevented) return;
+                if (
+                    editor._nyaitterImeComposition?.active &&
+                    ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)
+                ) {
+                    commitNyaitterImeComposition(editor);
+                    return;
+                }
+                const tableCtx = event.isComposing ? null : getEditorTableContext(editor);
+                if (tableCtx && !editor._nyaitterImeComposition?.active) {
+                    if (event.key === 'Tab') {
+                        event.preventDefault();
+                        moveTableCellCaret(editor, tableCtx, event.shiftKey ? -1 : 1);
+                        return;
+                    }
+                    if (event.key === 'Enter' && !event.ctrlKey && !event.metaKey) {
+                        event.preventDefault();
+                        moveTableCellCaretVertical(editor, tableCtx, 1);
+                        return;
+                    }
+                    if (
+                        ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)
+                        && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey
+                    ) {
+                        if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+                            event.preventDefault();
+                            moveTableCellCaretVertical(editor, tableCtx, event.key === 'ArrowDown' ? 1 : -1);
+                            return;
+                        }
+                        // 左右はセルの文字列の端にいるときだけセルを移る。
+                        const selection = window.getSelection?.();
+                        if (selection?.isCollapsed) {
+                            const offset = getTableCellCaretOffset(tableCtx.cell);
+                            const cellLength = getMarkdownEditorSourceSegments(tableCtx.cell).totalLength;
+                            if (event.key === 'ArrowLeft' && offset === 0) {
+                                event.preventDefault();
+                                moveTableCellCaretHorizontal(editor, tableCtx, -1);
+                                return;
+                            }
+                            if (event.key === 'ArrowRight' && offset >= cellLength) {
+                                event.preventDefault();
+                                moveTableCellCaretHorizontal(editor, tableCtx, 1);
+                                return;
+                            }
+                        }
+                    }
+                }
+                if (event.key === 'Enter' && !event.ctrlKey && !event.metaKey) {
+                    event.preventDefault();
+                    if (editor._nyaitterImeComposition?.active) {
+                        commitNyaitterImeComposition(editor);
+                        return;
+                    }
+                    insertMarkdownEditorText(editor, '\n');
+                }
+            });
+            editor.addEventListener('paste', (event) => {
+                if (event.defaultPrevented) return;
+                commitNyaitterImeComposition(editor);
+                const clipboardData = event.clipboardData;
+                const items = Array.from(clipboardData?.items || []);
+                const hasFiles = items.some((item) => item.kind === 'file')
+                    || (clipboardData?.files?.length || 0) > 0;
+                if (hasFiles) {
+                    event.preventDefault();
+                    const text = clipboardData?.getData('text/plain');
+                    if (typeof text === 'string' && text) {
+                        insertMarkdownEditorText(editor, text);
+                    }
+                    return;
+                }
+                const tableCtx = getEditorTableContext(editor);
+                if (tableCtx) {
+                    const text = clipboardData?.getData('text/plain');
+                    if (typeof text === 'string' && text) {
+                        event.preventDefault();
+                        const clean = text.replace(/\r\n?|\n/g, ' ').replaceAll('|', '');
+                        if (clean) insertTextIntoTableCell(editor, clean);
+                    }
+                    return;
+                }
+                const text = clipboardData?.getData('text/plain');
+                if (typeof text === 'string' && text) {
+                    event.preventDefault();
+                    if (!couldBePastedCode(text)) {
+                        insertMarkdownEditorText(editor, text);
+                    } else if (codeLanguageDetectModule) {
+                        if (codeLanguageDetectModule.isLikelyCode(text)) {
+                            insertPastedCodeBlock(editor, text);
+                        } else {
+                            insertMarkdownEditorText(editor, text);
+                        }
+                    } else {
+                        void loadCodeLanguageDetect().then(
+                            (module) => {
+                                if (module.isLikelyCode(text)) insertPastedCodeBlock(editor, text);
+                                else insertMarkdownEditorText(editor, text);
+                            },
+                            () => insertMarkdownEditorText(editor, text),
+                        );
+                    }
+                }
+            });
+            editor.addEventListener('keydown', (event) => {
+                if (!event.defaultPrevented) handleAttachBlockArrowKey(editor, event);
+            });
+            editor.addEventListener('compositionstart', () => {
+                delete editor._directEditorPendingCompositionSelection;
+                editor._directEditorInputRevision = (editor._directEditorInputRevision || 0) + 1;
+                commitNyaitterImeComposition(editor);
+                const selection = getContentEditableSelection(editor);
+                editor._directEditorSystemComposition = {
+                    start: selection.start,
+                    end: selection.end,
+                    sourceLength: getMarkdownEditorValue(editor).length,
+                    inTable: Boolean(getEditorTableContext(editor)),
+                };
+                editor._markdownEditorCompositionActive = true;
+                editor.classList.add('is-system-ime-composing');
+                editor.classList.remove('is-logically-empty');
+                if (!editor._directEditorSystemComposition.inTable
+                    && selection.start === selection.end) {
+                    prepareImeCompositionReceiveNode(editor);
+                }
+            });
+            editor.addEventListener('compositionend', () => {
+                editor._markdownEditorCompositionActive = false;
+                editor.classList.remove('is-system-ime-composing');
+                cleanupImeCompositionReceiveNode(editor);
+
+                const composition = editor._directEditorSystemComposition;
+                if (composition?.inTable) {
+                    // 表の中の変換は、確定した内容をそのまま使い再描画しない。
+                    delete editor._directEditorSystemComposition;
+                    delete editor._directEditorBeforeInput;
+                    autoResizeMarkdownEditor(editor);
+                    return;
+                }
+                const currentLength = getMarkdownEditorValue(editor).length;
+                const replacedLength = composition
+                    ? Math.max(0, composition.end - composition.start)
+                    : 0;
+                const insertedLength = composition
+                    ? Math.max(
+                          0,
+                          currentLength - (composition.sourceLength - replacedLength),
+                      )
+                    : 0;
+                const caret = composition
+                    ? Math.min(currentLength, composition.start + insertedLength)
+                    : currentLength;
+                const selection = {
+                    start: caret,
+                    end: caret,
+                    direction: 'none',
+                };
+
+                delete editor._directEditorSystemComposition;
+                delete editor._directEditorBeforeInput;
+                editor._directEditorPendingCompositionSelection = selection;
+                renderDirectContentEditor(editor, selection);
+                const revision = editor._directEditorInputRevision;
+                scheduleNextFrame(() => {
+                    if (
+                        document.activeElement === editor &&
+                        !editor._markdownEditorCompositionActive &&
+                        editor._directEditorInputRevision === revision
+                    ) {
+                        setContentEditableSelection(
+                            editor,
+                            selection.start,
+                            selection.end,
+                        );
+                    }
+                    if (editor._directEditorPendingCompositionSelection === selection) {
+                        delete editor._directEditorPendingCompositionSelection;
+                    }
+                });
+                autoResizeMarkdownEditor(editor);
+            });
+            editor.addEventListener('input', () => {
+                const tableCtx = getEditorTableContext(editor);
+                if (!editor._markdownEditorCompositionActive) {
+                    const pending = editor._directEditorBeforeInput;
+                    let selection =
+                        editor._directEditorPendingCompositionSelection || null;
+                    if (!selection && pending?.inputType?.startsWith('delete')) {
+                        const previous = pending.selection;
+                        const caret =
+                            Number.isInteger(pending.deleteCaret)
+                                ? pending.deleteCaret
+                                : previous.start;
+                        selection = { start: caret, end: caret, direction: 'none' };
+                    }
+                    delete editor._directEditorPendingCompositionSelection;
+                    delete editor._directEditorBeforeInput;
+                    // 表の中の入力はブラウザの編集をそのまま生かし、再描画しない。
+                    // 描画前の表ソースを入力している間も、形が切り替わらないよう同じ扱いにする。
+                    // ただし見出し行の中か、本文のないブロックの末尾であれば、行の続きが
+                    // セルへ吸い込まれることがないので描画してよい。
+                    let inTable = Boolean(tableCtx);
+                    if (!inTable && pending) {
+                        const caret = selection || getContentEditableSelection(editor);
+                        const value = getMarkdownEditorValue(editor);
+                        const block = findMarkdownTableBlock(value, caret.start, caret.end);
+                        inTable = Boolean(block)
+                            && !canRenderTableBlockAtCaret(value, block, caret);
+                    }
+                    if (!inTable) {
+                        renderDirectContentEditor(editor, selection);
+                    }
+                }
+                autoResizeMarkdownEditor(editor);
+            });
+            editor.addEventListener('click', (event) => {
+                if (!editor.isContentEditable) return;
+                if (event.target instanceof Element && event.target.closest('a')) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                }
+            });
+            editor.addEventListener('auxclick', (event) => {
+                if (!editor.isContentEditable) return;
+                if (event.target instanceof Element && event.target.closest('a')) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                }
+            });
+            editor.addEventListener('focus', () => autoResizeMarkdownEditor(editor));
+            editor.addEventListener('blur', () => commitNyaitterImeComposition(editor));
+            editor.addEventListener('pointerdown', (event) => handleTablePointerDown(editor, event));
+            editor.addEventListener('contextmenu', (event) => handleTableContextMenu(editor, event));
+            editor.addEventListener('touchstart', (event) => {
+                // 表の端の範囲では、ドラッグを画面のスクロールに奪われないようにする。
+                if (event.touches.length !== 1) return;
+                const touch = event.touches[0];
+                if (findTableEdgeZone(editor, touch.clientX, touch.clientY)) {
+                    event.preventDefault();
+                }
+            }, { passive: false });
+            editor.addEventListener('pointerdown', (event) => {
+                if (!editor.isContentEditable) return;
+                if (event.button !== undefined && event.button !== 0) return;
+                const block = event.target instanceof Element
+                    ? event.target.closest('.markdown-attach-block')
+                    : null;
+                if (!block || !editor.contains(block)) return;
+                // 1回のタップで設定を直接開く。
+                editor.dispatchEvent(new CustomEvent('nyaitter-attach-action', {
+                    bubbles: true,
+                    detail: { id: block.dataset.attachId || '', block },
+                }));
+                startAttachBlockDragWatch(editor, block, event);
+            });
+            editor.addEventListener('contextmenu', (event) => {
+                if (!editor.isContentEditable) return;
+                const block = event.target instanceof Element
+                    ? event.target.closest('.markdown-attach-block')
+                    : null;
+                // 長押しを移動開始に使うため、ブラウザ側のメニューは出さない。
+                if (block && editor.contains(block)) event.preventDefault();
+            });
+            editor.addEventListener('dragover', (event) => {
+                if (!markdownEditorAttachDropHandlers.has(editor)) return;
+                if (!event.dataTransfer?.types?.includes(MARKDOWN_ATTACH_DND_TYPE)) return;
+                event.preventDefault();
+                event.dataTransfer.dropEffect = 'copy';
+                const range = document.caretRangeFromPoint?.(event.clientX, event.clientY);
+                if (range && editor.contains(range.startContainer)) {
+                    const selection = window.getSelection?.();
+                    selection?.removeAllRanges();
+                    selection?.addRange(range);
+                    showAttachDropIndicator(range);
+                }
+            });
+            editor.addEventListener('dragleave', (event) => {
+                if (!editor.contains(event.relatedTarget)) hideAttachDropIndicator();
+            });
+            editor.addEventListener('drop', (event) => {
+                const handler = markdownEditorAttachDropHandlers.get(editor);
+                hideAttachDropIndicator();
+                if (!handler) return;
+                if (!event.dataTransfer?.types?.includes(MARKDOWN_ATTACH_DND_TYPE)) return;
+                event.preventDefault();
+                // フォーカスで選択位置が失われないよう、落下位置を取り直してから挿入する。
+                editor.focus();
+                const range = document.caretRangeFromPoint?.(event.clientX, event.clientY);
+                if (range && editor.contains(range.startContainer)) {
+                    const selection = window.getSelection?.();
+                    selection?.removeAllRanges();
+                    selection?.addRange(range);
+                }
+                handler(event);
+            });
+        }
+        renderDirectContentEditor(editor, { start: getMarkdownEditorValue(editor).length, end: getMarkdownEditorValue(editor).length });
+        autoResizeMarkdownEditor(editor);
+        void customEmojiPromise.then(() => renderDirectContentEditor(editor));
+        return editor;
+    }
+    if (!(editor instanceof HTMLTextAreaElement)) return editor;
+    if (!useNyaitterEditor) {
+        setupTextareaAttachDrop(editor);
+        editor.addEventListener('input', () => autoResizeMarkdownEditor(editor));
+        editor.addEventListener('focus', () => autoResizeMarkdownEditor(editor));
+        editor.addEventListener('paste', (event) => handleMarkdownEditorPaste(editor, event));
+        ensureGlobalSelectionChangeListener();
+        autoResizeMarkdownEditor(editor);
+        scheduleNextFrame(() => autoResizeMarkdownEditor(editor));
+        return editor;
+    }
+    if (editor.dataset.markdownContentEditor === 'true') {
+        updateMarkdownEditorPreview(editor);
+        scheduleNextFrame(() => autoResizeMarkdownEditor(editor));
+        return editor;
+    }
+    editor.dataset.markdownContentEditor = 'true';
+    setupTextareaAttachDrop(editor);
+    editor.spellcheck = true;
+    ensureGlobalSelectionChangeListener();
+
+    const sync = () => {
+        syncMarkdownEditorDecoration(editor);
+        autoResizeMarkdownEditor(editor);
+    };
+    const updateComposition = (event) => {
+        const previous = editor._markdownEditorComposition;
+        editor._markdownEditorComposition = {
+            active: true,
+            start: previous?.start ?? editor.selectionStart,
+            data: String(event.data || ''),
+        };
+        updateMarkdownEditorPreview(editor);
+    };
+
+    editor.addEventListener('compositionstart', updateComposition);
+    editor.addEventListener('compositionupdate', updateComposition);
+    editor.addEventListener('compositionend', () => {
+        delete editor._markdownEditorComposition;
+        updateMarkdownEditorPreview(editor);
+    });
+    editor.addEventListener('input', () => updateMarkdownEditorPreview(editor));
+    editor.addEventListener('paste', (event) => handleMarkdownEditorPaste(editor, event));
+    editor.addEventListener('select', sync);
+    editor.addEventListener('keyup', sync);
+    editor.addEventListener('focus', sync);
+    editor.addEventListener('blur', sync);
+    editor.addEventListener('scroll', sync);
+    getMarkdownEditorPreview(editor)?.addEventListener('load', sync, true);
+
+    if (typeof ResizeObserver !== 'undefined') {
+        const host = editor.closest('.markdown-textarea-editor');
+        if (host && !host._markdownResizeObserver) {
+            const observer = new ResizeObserver(() => {
+                if (editor.offsetParent !== null) {
+                    autoResizeMarkdownEditor(editor);
+                }
+            });
+            observer.observe(host);
+            host._markdownResizeObserver = observer;
+        }
+    }
+
+    void customEmojiPromise.then(() => updateMarkdownEditorPreview(editor));
+    updateMarkdownEditorPreview(editor);
+    scheduleNextFrame(() => {
+        autoResizeMarkdownEditor(editor);
+        syncMarkdownEditorDecoration(editor);
+    });
+    return editor;
+}
+
+export function setMarkdownEditorValue(editor, value, { focus = false } = {}) {
+    if (!(editor instanceof HTMLElement)) return;
+    const normalized = normalizeMarkdownEditorValue(value);
+    if (editor instanceof HTMLTextAreaElement) {
+        editor.value = normalized;
+    } else {
+        // 変換中に内容を差し替えると変換終了の通知が来ないことがあり、変換中の
+        // 状態が残って空にしてもプレースホルダーが戻らなくなるため、先に畳む。
+        if (editor._markdownEditorCompositionActive || editor.classList.contains('is-system-ime-composing')) {
+            editor._markdownEditorCompositionActive = false;
+            delete editor._directEditorSystemComposition;
+            delete editor._directEditorBeforeInput;
+            delete editor._directEditorPendingCompositionSelection;
+            editor.classList.remove('is-system-ime-composing');
+            cleanupImeCompositionReceiveNode(editor);
+        }
+        editor.textContent = normalized;
+    }
+    if (focus) editor.focus();
+    editor.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+export function insertMarkdownEditorText(editor, value) {
+    if (!(editor instanceof HTMLElement) || !value) return;
+    editor.focus();
+    const text = String(value);
+    if (isContentEditableEditor(editor)) {
+        const { start, end } = getContentEditableSelection(editor);
+        replaceMarkdownEditorRange(editor, text, start, end, 'end');
+        return;
+    }
+    if (!(editor instanceof HTMLTextAreaElement)) return;
+    const start = editor.selectionStart;
+    const end = editor.selectionEnd;
+    editor.setRangeText(text, start, end, 'end');
+    editor.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+function handleMarkdownEditorPaste(editor, event) {
+    if (event.defaultPrevented) return;
+    const clipboardData = event.clipboardData;
+    const hasFiles = Array.from(clipboardData?.items || []).some((item) => item.kind === 'file')
+        || (clipboardData?.files?.length || 0) > 0;
+    if (hasFiles) return;
+    const text = clipboardData?.getData('text/plain');
+    if (typeof text === 'string' && text && couldBePastedCode(text)) {
+        if (codeLanguageDetectModule && !codeLanguageDetectModule.isLikelyCode(text)) return;
+        event.preventDefault();
+        if (codeLanguageDetectModule) {
+            insertPastedCodeBlock(editor, text);
+        } else {
+            void loadCodeLanguageDetect().then(
+                (module) => {
+                    if (module.isLikelyCode(text)) insertPastedCodeBlock(editor, text);
+                    else insertMarkdownEditorText(editor, text);
+                },
+                () => insertMarkdownEditorText(editor, text),
+            );
+        }
+    }
+}
+
+export function insertPastedCodeBlock(editor, text) {
+    if (!(editor instanceof HTMLElement) || !text) return;
+    editor.focus();
+    const pasted = String(text).replace(/\r\n?/g, '\n');
+    if (/^```/.test(pasted.trimStart())) {
+        insertMarkdownEditorText(editor, pasted);
+        return;
+    }
+    if (!codeLanguageDetectModule) {
+        void loadCodeLanguageDetect().then(
+            () => insertPastedCodeBlock(editor, text),
+            () => insertMarkdownEditorText(editor, pasted),
+        );
+        return;
+    }
+    const language = codeLanguageDetectModule.detectCodeLanguage(pasted);
+    const code = pasted.replace(/^\n+/, '').replace(/\n+$/, '');
+    const fence = language.id === 'text' ? '' : language.id;
+    const block = `\`\`\`${fence}\n${code}\n\`\`\``;
+    const value = getMarkdownEditorValue(editor);
+    const snapshot = getMarkdownEditorSelectionSnapshot(editor);
+    const before = value.slice(0, snapshot.start);
+    const after = value.slice(snapshot.end);
+    const prefix = before && !before.endsWith('\n') ? '\n' : '';
+    const suffix = after && !after.startsWith('\n') ? '\n' : '';
+    const insertion = `${prefix}${block}${suffix}`;
+    if (isContentEditableEditor(editor)) {
+        replaceMarkdownEditorRange(editor, insertion, snapshot.start, snapshot.end, 'end');
+        return;
+    }
+    if (!(editor instanceof HTMLTextAreaElement)) return;
+    editor.setRangeText(insertion, snapshot.start, snapshot.end, 'end');
+    editor.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+function applyMarkdownEditorReplacement(editor, start, end, replacement, caretStart, caretEnd) {
+    if (isContentEditableEditor(editor)) {
+        replaceMarkdownEditorRange(editor, replacement, start, end, 'select');
+        setContentEditableSelection(editor, caretStart, caretEnd);
+        return;
+    }
+    if (!(editor instanceof HTMLTextAreaElement)) return;
+    editor.setRangeText(replacement, start, end, 'select');
+    editor.setSelectionRange(caretStart, caretEnd);
+    editor.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+export function wrapMarkdownEditorSelection(editor, before, after, { between = '', caretAfterBefore = false } = {}) {
+    if (!(editor instanceof HTMLElement)) return;
+    editor.focus();
+    const value = getMarkdownEditorValue(editor);
+    const { start, end } = getMarkdownEditorSelectionSnapshot(editor);
+    const selection = value.slice(start, end);
+    if (
+        start !== end
+        && !between
+        && selection.startsWith(before)
+        && selection.endsWith(after)
+        && selection.length >= before.length + after.length
+    ) {
+        const replacement = selection.slice(before.length, selection.length - after.length);
+        applyMarkdownEditorReplacement(editor, start, end, replacement, start, start + replacement.length);
+        return;
+    }
+    if (
+        start !== end
+        && !between
+        && start >= before.length
+        && value.slice(start - before.length, start) === before
+        && value.slice(end, end + after.length) === after
+        && !extendsMarkerRun(value, start - before.length, before, -1)
+        && !extendsMarkerRun(value, end + after.length, after, 1)
+    ) {
+        const innerStart = start - before.length;
+        applyMarkdownEditorReplacement(editor, innerStart, end + after.length, selection, innerStart, innerStart + selection.length);
+        return;
+    }
+    const replacement = `${before}${between}${selection}${after}`;
+    let caretStart;
+    let caretEnd;
+    if (caretAfterBefore) {
+        caretStart = start + before.length;
+        caretEnd = caretStart;
+    } else {
+        caretStart = start + before.length + between.length;
+        caretEnd = caretStart + selection.length;
+    }
+    applyMarkdownEditorReplacement(editor, start, end, replacement, caretStart, caretEnd);
+}
+
+function extendsMarkerRun(value, index, marker, direction) {
+    const ch = direction < 0 ? marker[marker.length - 1] : marker[0];
+    if (![...marker].every((c) => c === ch)) return false;
+    const neighbor = direction < 0 ? value[index - 1] : value[index];
+    return neighbor === ch;
+}
+
+export function prefixMarkdownEditorLines(editor, prefix) {
+    if (!(editor instanceof HTMLElement)) return;
+    editor.focus();
+    const value = getMarkdownEditorValue(editor);
+    const { start, end } = getMarkdownEditorSelectionSnapshot(editor);
+    const lineStart = value.lastIndexOf('\n', start - 1) + 1;
+    const foundEnd = value.indexOf('\n', end);
+    const lineEnd = foundEnd === -1 ? value.length : foundEnd;
+    const lines = value.slice(lineStart, lineEnd).split('\n');
+    const allPrefixed = lines.length > 0 && lines.every((line) => line.startsWith(prefix));
+    const nextLines = allPrefixed
+        ? lines.map((line) => line.slice(prefix.length))
+        : lines.map((line) => `${prefix}${line}`);
+    const replacement = nextLines.join('\n');
+    applyMarkdownEditorReplacement(editor, lineStart, lineEnd, replacement, lineStart, lineStart + replacement.length);
+}
+
+export function insertMarkdownEditorTemplate(editor, template) {
+    if (!(editor instanceof HTMLElement)) return;
+    editor.focus();
+    const value = getMarkdownEditorValue(editor);
+    const { start, end } = getMarkdownEditorSelectionSnapshot(editor);
+    const selection = value.slice(start, end);
+    const caretIndex = template.indexOf('{caret}');
+    const selIndex = template.indexOf('{sel}');
+    const text = template.replace('{caret}', '').replace('{sel}', selection);
+    // 選択テキストを含まないテンプレートは、選択を消さず末尾へ挿入する。
+    const insertStart = selIndex === -1 && end > start ? end : start;
+    const selOffset = selIndex === -1 ? -1
+        : selIndex - (caretIndex !== -1 && caretIndex < selIndex ? '{caret}'.length : 0);
+    const caretOffset = caretIndex === -1 ? -1
+        : caretIndex - (selIndex !== -1 && selIndex < caretIndex ? '{sel}'.length - selection.length : 0);
+    let caretStart;
+    let caretEnd;
+    if (selOffset !== -1 && selection.length > 0 && (caretOffset === -1 || caretIndex + '{caret}'.length === selIndex)) {
+        caretStart = insertStart + selOffset;
+        caretEnd = caretStart + selection.length;
+    } else if (caretOffset !== -1) {
+        caretStart = insertStart + caretOffset;
+        caretEnd = caretStart;
+    } else if (selOffset !== -1) {
+        caretStart = insertStart + selOffset;
+        caretEnd = caretStart + selection.length;
+    } else {
+        caretStart = insertStart + text.length;
+        caretEnd = caretStart;
+    }
+    applyMarkdownEditorReplacement(editor, insertStart, end, text, caretStart, caretEnd);
+}
+
+function splitTableRowCells(line) {
+    let text = line.trim();
+    if (text.startsWith('|')) text = text.slice(1);
+    if (text.endsWith('|')) text = text.slice(0, -1);
+    return text.split('|').map((cell) => cell.trim());
+}
+
+function isTableDelimiterLine(line) {
+    const cells = splitTableRowCells(line);
+    return cells.length > 0 && cells.every((cell) => /^:?-+:?$/.test(cell));
+}
+
+// 値の中でキャレット位置を含む表ブロックの範囲を返す。
+function findMarkdownTableBlock(value, start, end) {
+    const lines = value.split('\n');
+    const starts = [];
+    let offset = 0;
+    for (const line of lines) {
+        starts.push(offset);
+        offset += line.length + 1;
+    }
+    for (let i = 0; i + 1 < lines.length; i += 1) {
+        if (!lines[i].includes('|') || !isTableDelimiterLine(lines[i + 1])) continue;
+        let last = i + 1;
+        while (
+            last + 1 < lines.length
+            && lines[last + 1].includes('|')
+            && lines[last + 1].trim() !== ''
+        ) {
+            last += 1;
+        }
+        if (start <= starts[last] + lines[last].length && end >= starts[i]) {
+            return { start: starts[i], end: starts[last] + lines[last].length };
+        }
+        i = last;
+    }
+    return null;
+}
+
+// ブロックの文字列が、状態から生成したソースと完全一致するか。
+// 一致する間は再描画してもキャレット位置がずれない。
+function isCanonicalTableBlock(value, block) {
+    const text = value.slice(block.start, block.end);
+    const lines = text.split('\n');
+    if (lines.length < 2) return false;
+    const delimiterCells = splitTableRowCells(lines[1]);
+    // 区切り行のセル数が見出しと違う入力途中の形は、描画すると長さが変わるため対象外。
+    if (delimiterCells.length !== splitTableRowCells(lines[0]).length) return false;
+    const aligns = delimiterCells.map((cell) => {
+        const left = cell.startsWith(':');
+        const right = cell.endsWith(':');
+        if (left && right) return 'center';
+        if (right) return 'right';
+        if (left) return 'left';
+        return '';
+    });
+    const rows = lines
+        .filter((_, index) => index !== 1)
+        .map((line) => splitTableRowCells(line));
+    return buildTableSource({ aligns, rows }) === text;
+}
+
+// 入力中のキャレット位置で表ブロックを描画してよいか。
+// 生成ソースと一致する形で、キャレットが見出し行の中にあるか、
+// 本文行がまだないブロックの末尾にある場合だけを許可する。
+// 区切り行や本文行の途中では、行の続きがセルの中へ吸い込まれるため描画しない。
+function canRenderTableBlockAtCaret(value, block, caret) {
+    if (caret.start !== caret.end) return false;
+    if (!isCanonicalTableBlock(value, block)) return false;
+    const lines = value.slice(block.start, block.end).split('\n');
+    const headerEnd = block.start + lines[0].length;
+    if (caret.start <= headerEnd) return true;
+    return lines.length === 2 && caret.start === block.end;
+}
+
+function convertMarkdownEditorSelectionToTable(editor, template) {
+    if (isContentEditableEditor(editor)) {
+        const tableCtx = getEditorTableContext(editor);
+        if (tableCtx) {
+            // 表の中から表を選んだら、通常の行に戻す。
+            const state = getTableBlockState(tableCtx.wrapper);
+            const { segments } = getMarkdownEditorSourceSegments(editor);
+            const segment = segments.find(
+                (entry) => entry.table && entry.node === tableCtx.wrapper,
+            );
+            if (state && segment) {
+                const plain = state.rows.map((cells) => cells.join(' ')).join('\n');
+                applyMarkdownEditorReplacement(
+                    editor,
+                    segment.start,
+                    segment.end,
+                    plain,
+                    segment.start,
+                    segment.start + plain.length,
+                );
+            }
+            return;
+        }
+    }
+    editor.focus();
+    const value = getMarkdownEditorValue(editor);
+    const { start, end } = getMarkdownEditorSelectionSnapshot(editor);
+    const selectionText = value.slice(start, end).replace(/\r\n?/g, '\n').replace(/\s+$/, '');
+    if (start === end || selectionText === '') {
+        insertMarkdownEditorTemplate(editor, template);
+        return;
+    }
+    const convertEnd = start + selectionText.length;
+    const lines = selectionText.split('\n');
+    if (lines.length >= 2 && lines[0].trim().startsWith('|') && isTableDelimiterLine(lines[1])) {
+        const plain = lines
+            .filter((_, index) => index !== 1)
+            .map((line) => splitTableRowCells(line).join(' '))
+            .join('\n');
+        applyMarkdownEditorReplacement(editor, start, convertEnd, plain, start, start + plain.length);
+        return;
+    }
+    const rows = lines.map((line) => line.trim().split(/\s+/).filter((cell) => cell !== ''));
+    const columnCount = Math.max(...rows.map((row) => row.length), 1);
+    const formatRow = (cells) => `| ${Array.from({ length: columnCount }, (_, i) => cells[i] || '').join(' | ')} |`;
+    const delimiter = `| ${Array.from({ length: columnCount }, () => '---').join(' | ')} |`;
+    const table = [formatRow(rows[0] || []), delimiter, ...rows.slice(1).map(formatRow)].join('\n');
+    applyMarkdownEditorReplacement(editor, start, convertEnd, table, start, start + table.length);
+}
+
+const MARKDOWN_SYNTAX_TABS = [
+    { id: 'text', icon: 'edit' },
+    { id: 'effects', icon: 'stars' },
+    { id: 'placement', icon: 'poll' },
+    { id: 'block', icon: 'post' },
+    { id: 'animation', icon: 'activity' },
+    { id: 'auto', icon: 'sparkles' },
+];
+
+const AUTO_DECORATION_DIRECTIONS = [
+    { id: 'readability', prompt: '本文を読みやすく装飾してください。改行と強調を使って、内容の区切りが目で追いやすいようにしてください。' },
+    { id: 'attention', prompt: '本文が目を引くように装飾してください。目立つ色や大きさ、動きのある装飾を使って、最初に目が向くようにしてください。' },
+    { id: 'emphasis', prompt: '本文の大事な部分を強調してください。重要な言葉や数字にだけ装飾を使い、それ以外は控えめにしてください。' },
+    { id: 'soft', prompt: '本文を柔らかい雰囲気に装飾してください。穏やかな色と控えめな装飾で、優しい印象にしてください。' },
+    { id: 'visibility', prompt: '本文の視認性を高めてください。文字を大きめにし、はっきりした色と太さで、離れたところからでも読めるようにしてください。' },
+];
+
+const MARKDOWN_SYNTAX_ITEMS = [
+    { id: 'bold', tab: 'text', example: '**太字**', kind: 'wrap', before: '**', after: '**' },
+    { id: 'italic', tab: 'text', example: '*斜体*', kind: 'wrap', before: '*', after: '*' },
+    { id: 'strikethrough', tab: 'text', example: '~~取り消し線~~', kind: 'wrap', before: '~~', after: '~~' },
+    { id: 'highlight', tab: 'text', example: '==ハイライト==', kind: 'wrap', before: '==', after: '==' },
+    { id: 'underline', tab: 'text', example: '++下線++', kind: 'wrap', before: '++', after: '++' },
+    { id: 'code', tab: 'text', example: '`コード`', kind: 'wrap', before: '`', after: '`' },
+    { id: 'spoiler', tab: 'text', example: '||ネタバレ||', kind: 'wrap', before: '||', after: '||' },
+    { id: 'superscript', tab: 'text', example: '^上付き^', kind: 'wrap', before: '^', after: '^' },
+    { id: 'subscript', tab: 'text', example: '~下付き~', kind: 'wrap', before: '~', after: '~' },
+    { id: 'color', tab: 'text', example: '[color=red]赤い文字[/color]', kind: 'wrap', before: '[color=red]', after: '[/color]' },
+    { id: 'size', tab: 'text', example: '[size=1.5]大きい文字[/size]', kind: 'wrap', before: '[size=1.5]', after: '[/size]' },
+    { id: 'weight', tab: 'text', example: '[weight=1.5]太い文字[/weight]', kind: 'wrap', before: '[weight=1.5]', after: '[/weight]' },
+    { id: 'width', tab: 'text', example: '[width=1.5]広い文字[/width]', kind: 'wrap', before: '[width=1.5]', after: '[/width]' },
+    { id: 'spacing', tab: 'text', example: '[spacing=0.2]字間の広い文字[/spacing]', kind: 'wrap', before: '[spacing=0.2]', after: '[/spacing]' },
+    { id: 'leading', tab: 'text', example: '[leading=1.8]行間の広い文字[/leading]', kind: 'wrap', before: '[leading=1.8]', after: '[/leading]' },
+    { id: 'font', tab: 'text', example: '[font=serif]明朝の文字[/font]', kind: 'wrap', before: '[font=serif]', after: '[/font]' },
+    { id: 'ruby', tab: 'text', example: '[ruby=読み]漢字[/ruby]', kind: 'wrap', before: '[ruby=', between: ']', after: '[/ruby]', caretAfterBefore: true, previewBefore: '[ruby=よみ]' },
+    { id: 'dot', tab: 'text', example: '[dot]傍点[/dot]', kind: 'wrap', before: '[dot]', after: '[/dot]' },
+    { id: 'tip', tab: 'text', example: '[tip=説明]単語[/tip]', kind: 'wrap', before: '[tip=', between: ']', after: '[/tip]', caretAfterBefore: true, previewBefore: '[tip=説明]' },
+    { id: 'link', tab: 'text', example: '[表示する文字](https://example.com)', kind: 'template', template: '[{sel}]({caret})' },
+    { id: 'emoji', tab: 'text', example: '_neko_', kind: 'wrap', before: '_', after: '_' },
+    { id: 'mention', tab: 'text', example: '@ユーザー', kind: 'template', template: '@{sel}' },
+    { id: 'hashtag', tab: 'text', example: '#ハッシュタグ', kind: 'template', template: '#{sel}' },
+    { id: 'outline', tab: 'effects', example: '[outline=2 red]輪郭[/outline]', kind: 'wrap', before: '[outline=2 red]', after: '[/outline]' },
+    { id: 'glow', tab: 'effects', example: '[glow=orange]発光[/glow]', kind: 'wrap', before: '[glow=orange]', after: '[/glow]' },
+    { id: 'shadow', tab: 'effects', example: '[shadow=gray]影[/shadow]', kind: 'wrap', before: '[shadow=gray]', after: '[/shadow]' },
+    { id: 'blur', tab: 'effects', example: '[blur=2]ぼかし[/blur]', kind: 'wrap', before: '[blur=2]', after: '[/blur]' },
+    { id: 'opacity', tab: 'effects', example: '[opacity=0.5]半透明[/opacity]', kind: 'wrap', before: '[opacity=0.5]', after: '[/opacity]' },
+    { id: 'bg', tab: 'effects', example: '[bg=yellow]背景色[/bg]', kind: 'wrap', before: '[bg=yellow]', after: '[/bg]' },
+    { id: 'grad', tab: 'effects', example: '[grad=red blue]虹色[/grad]', kind: 'wrap', before: '[grad=red blue]', after: '[/grad]' },
+    { id: 'wave', tab: 'effects', example: '[wave]波線[/wave]', kind: 'wrap', before: '[wave]', after: '[/wave]' },
+    { id: 'double', tab: 'effects', example: '[double]二重線[/double]', kind: 'wrap', before: '[double]', after: '[/double]' },
+    { id: 'flip', tab: 'effects', example: '[flip=x]左右反転[/flip]', kind: 'wrap', before: '[flip=x]', after: '[/flip]' },
+    { id: 'scale', tab: 'effects', example: '[scale=1.5]拡大[/scale]', kind: 'wrap', before: '[scale=1.5]', after: '[/scale]' },
+    { id: 'skew', tab: 'effects', example: '[skew=20]傾斜[/skew]', kind: 'wrap', before: '[skew=20]', after: '[/skew]' },
+    { id: 'moveX', tab: 'placement', example: '[x=1]右にずれた文字[/x]', kind: 'wrap', before: '[x=1]', after: '[/x]' },
+    { id: 'moveY', tab: 'placement', example: '[y=1]上にずれた文字[/y]', kind: 'wrap', before: '[y=1]', after: '[/y]' },
+    { id: 'rotate', tab: 'placement', example: '[rotate=10]傾いた文字[/rotate]', kind: 'wrap', before: '[rotate=10]', after: '[/rotate]' },
+    { id: 'align', tab: 'placement', example: '[align=center]中央揃え[/align]', kind: 'wrap', before: '[align=center]', after: '[/align]' },
+    { id: 'vertical', tab: 'placement', example: '[vertical]縦書き[/vertical]', kind: 'wrap', before: '[vertical]', after: '[/vertical]' },
+    { id: 'frame', tab: 'placement', example: '[frame=red]枠[/frame]', kind: 'wrap', before: '[frame=red]', after: '[/frame]' },
+    { id: 'indent', tab: 'placement', example: '[indent=1]字下げ[/indent]', kind: 'wrap', before: '[indent=1]', after: '[/indent]' },
+    { id: 'zIndex', tab: 'placement', example: '[z=1]手前[/z]', kind: 'wrap', before: '[z=1]', after: '[/z]' },
+    { id: 'kbd', tab: 'placement', example: '[[キー]]', kind: 'wrap', before: '[[', after: ']]' },
+    { id: 'heading', tab: 'block', example: '# 見出し', kind: 'template', template: '# {sel}' },
+    { id: 'list', tab: 'block', example: '- 箇条書き', kind: 'line', prefix: '- ' },
+    { id: 'orderedList', tab: 'block', example: '1. 番号付きリスト', kind: 'line', prefix: '1. ' },
+    { id: 'quote', tab: 'block', example: '> 引用', kind: 'line', prefix: '> ' },
+    { id: 'table', tab: 'block', example: '| A | B |', kind: 'template', template: '| {caret} |  |\n| --- | --- |\n|  |  |' },
+    { id: 'codeblock', tab: 'block', example: '```\nコード\n```', kind: 'template', template: '```\n{caret}{sel}\n```' },
+    { id: 'rule', tab: 'block', example: '---', kind: 'template', template: '\n---\n' },
+    { id: 'footnote', tab: 'block', example: '本文[^1]\n[^1]: 脚注', kind: 'footnote' },
+    { id: 'alert', tab: 'block', example: '> [!NOTE]\n> アラート', kind: 'template', template: '\n> [!NOTE]\n> {sel}\n' },
+    { id: 'math', tab: 'block', example: '[math]x^2 + y^2[/math]', kind: 'wrap', before: '[math]', after: '[/math]' },
+    { id: 'draw', tab: 'block', example: '[draw]\nrect 10 10 100 60\n[/draw]', kind: 'wrap', before: '[draw]\n', after: '\n[/draw]' },
+    { id: 'objectDef', tab: 'animation', example: '[object=obj1]対象[/object]', kind: 'wrap', before: '[object=obj1]', after: '[/object]' },
+    { id: 'objectRef', tab: 'animation', example: '[object=obj1 /]', kind: 'template', template: '[object=obj1 /]{caret}' },
+    { id: 'animate', tab: 'animation', example: '[animate=obj1][x=1][/animate]', kind: 'template', template: '[animate=obj1 duration=500]{caret}[/animate]' },
+    { id: 'hide', tab: 'animation', example: '[hide]非表示[/hide]', kind: 'wrap', before: '[hide]', after: '[/hide]' },
+    { id: 'reveal', tab: 'animation', example: '[reveal=0.5]途中まで[/reveal]', kind: 'wrap', before: '[reveal=0.5]', after: '[/reveal]' },
+    { id: 'blink', tab: 'animation', example: '[blink=1]点滅[/blink]', kind: 'wrap', before: '[blink=1]', after: '[/blink]' },
+    { id: 'origin', tab: 'animation', example: '[origin=center]基点[/origin]', kind: 'wrap', before: '[origin=center]', after: '[/origin]' },
+];
+
+export function applyMarkdownSyntax(editor, syntaxId) {
+    const item = MARKDOWN_SYNTAX_ITEMS.find((entry) => entry.id === syntaxId);
+    if (!item || !(editor instanceof HTMLElement)) return;
+    if (item.kind === 'wrap') {
+        wrapMarkdownEditorSelection(editor, item.before, item.after, {
+            between: item.between || '',
+            caretAfterBefore: Boolean(item.caretAfterBefore),
+        });
+        return;
+    }
+    if (item.kind === 'line') {
+        prefixMarkdownEditorLines(editor, item.prefix);
+        return;
+    }
+    if (item.id === 'table') {
+        convertMarkdownEditorSelectionToTable(editor, item.template);
+        return;
+    }
+    if (item.kind === 'footnote') {
+        insertMarkdownEditorFootnote(editor);
+        return;
+    }
+    insertMarkdownEditorTemplate(editor, item.template);
+}
+
+// 脚注は参照をキャレット位置へ入れ、定義行を末尾へ足して定義側へキャレットを移す。
+function insertMarkdownEditorFootnote(editor) {
+    if (!(editor instanceof HTMLElement)) return;
+    editor.focus();
+    const value = getMarkdownEditorValue(editor);
+    const { start, end } = getMarkdownEditorSelectionSnapshot(editor);
+    const used = new Set([...value.matchAll(/\[\^([A-Za-z0-9_-]{1,32})\]/g)].map((entry) => entry[1]));
+    let label = 1;
+    while (used.has(String(label))) label += 1;
+    const reference = `[^${label}]`;
+    const definitionPrefix = `${value.length === 0 || value.endsWith('\n') ? '' : '\n'}\n[^${label}]: `;
+    const nextValue = value.slice(0, end) + reference + value.slice(end) + definitionPrefix;
+    const caret = nextValue.length;
+    applyMarkdownEditorReplacement(editor, 0, value.length, nextValue, caret, caret);
+}
+
+let markdownSyntaxPanel = null;
+let markdownSyntaxPanelEditor = null;
+let markdownSyntaxPanelSelection = null;
+let markdownSyntaxPanelAnchor = null;
+let markdownSyntaxPanelPoint = null;
+let markdownSyntaxPanelViewportWidth = null;
+let markdownSyntaxPanelKeyboardScroll = false;
+let markdownSyntaxPanelTab = 'text';
+
+function getMarkdownSyntaxItemLabel(item) {
+    return t(`editor.syntax_desc_${item.id}`);
+}
+
+function setMarkdownSyntaxPanelTab(panel, tabId) {
+    markdownSyntaxPanelTab = tabId;
+    panel.querySelectorAll('.markdown-syntax-tab').forEach((tab) => {
+        const active = tab.dataset.tab === tabId;
+        tab.classList.toggle('active', active);
+        tab.setAttribute('aria-selected', String(active));
+    });
+    panel.querySelectorAll('.markdown-syntax-list').forEach((list) => {
+        list.hidden = list.dataset.tab !== tabId;
+    });
+}
+
+// プレビューは表示だけを差し替える。ソースと下書きには触れない。
+let markdownSyntaxPreview = null;
+let markdownSyntaxPreviewLongPressTimer = null;
+let markdownSyntaxPreviewSuppressClick = false;
+
+function computeMarkdownSyntaxPreview(source, start, end, item) {
+    if (item.kind === 'wrap') {
+        const selection = source.slice(start, end);
+        const before = item.previewBefore || item.before;
+        const between = item.previewBefore ? '' : (item.between || '');
+        if (
+            start !== end
+            && !between
+            && !item.previewBefore
+            && selection.startsWith(item.before)
+            && selection.endsWith(item.after)
+            && selection.length >= item.before.length + item.after.length
+        ) {
+            const inner = selection.slice(item.before.length, selection.length - item.after.length);
+            return { source: source.slice(0, start) + inner + source.slice(end), selStart: start, selEnd: start + inner.length };
+        }
+        if (
+            start !== end
+            && !between
+            && !item.previewBefore
+            && start >= item.before.length
+            && source.slice(start - item.before.length, start) === item.before
+            && source.slice(end, end + item.after.length) === item.after
+            && !extendsMarkerRun(source, start - item.before.length, item.before, -1)
+            && !extendsMarkerRun(source, end + item.after.length, item.after, 1)
+        ) {
+            const innerStart = start - item.before.length;
+            return {
+                source: source.slice(0, innerStart) + selection + source.slice(end + item.after.length),
+                selStart: innerStart,
+                selEnd: innerStart + selection.length,
+            };
+        }
+        const nextSource = source.slice(0, start) + before + between + selection + item.after + source.slice(end);
+        const selStart = start + before.length + between.length;
+        return { source: nextSource, selStart, selEnd: selStart + selection.length };
+    }
+    if (item.kind === 'line') {
+        const lineStart = source.lastIndexOf('\n', start - 1) + 1;
+        const foundEnd = source.indexOf('\n', end);
+        const lineEnd = foundEnd === -1 ? source.length : foundEnd;
+        const lines = source.slice(lineStart, lineEnd).split('\n');
+        const allPrefixed = lines.length > 0 && lines.every((line) => line.startsWith(item.prefix));
+        const replacement = allPrefixed
+            ? lines.map((line) => line.slice(item.prefix.length)).join('\n')
+            : lines.map((line) => `${item.prefix}${line}`).join('\n');
+        return {
+            source: source.slice(0, lineStart) + replacement + source.slice(lineEnd),
+            selStart: lineStart,
+            selEnd: lineStart + replacement.length,
+        };
+    }
+    return null;
+}
+
+function renderMarkdownSyntaxPreview(editor, source, selStart, selEnd) {
+    editor.innerHTML = source
+        ? renderNyarkDown(source, new Map(), {
+              allowMarkdown: true,
+              editorSyntax: true,
+              allowContentDecorations: true,
+              codeBlockChrome: false,
+              renderAttachment: getMarkdownEditorRenderAttachment(editor, true),
+          })
+        : '';
+    if (!source) editor.replaceChildren();
+    editor.classList.toggle('is-logically-empty', !source);
+    editor.querySelectorAll('ruby rt, ruby rp, .markdown-tip-bubble, .nyarkdown-tip-bubble').forEach((rubyAnnotation) => {
+        rubyAnnotation.contentEditable = 'false';
+        rubyAnnotation.setAttribute('aria-hidden', 'true');
+    });
+    setContentEditableSelection(editor, selStart, selEnd);
+}
+
+function endMarkdownSyntaxPreview() {
+    if (markdownSyntaxPreviewLongPressTimer !== null) {
+        clearTimeout(markdownSyntaxPreviewLongPressTimer);
+        markdownSyntaxPreviewLongPressTimer = null;
+    }
+    const preview = markdownSyntaxPreview;
+    if (!preview) return;
+    markdownSyntaxPreview = null;
+    preview.editor.removeEventListener('beforeinput', endMarkdownSyntaxPreview, true);
+    preview.editor.removeEventListener('keydown', endMarkdownSyntaxPreview, true);
+    const { editor, source, selection } = preview;
+    if (!editor.isConnected) return;
+    editor.textContent = source;
+    renderDirectContentEditor(editor, selection);
+}
+
+function startMarkdownSyntaxPreview(item) {
+    const editor = markdownSyntaxPanelEditor;
+    const selection = markdownSyntaxPanelSelection;
+    if (!editor || !selection) return false;
+    if (!isContentEditableEditor(editor)) return false;
+    if (editor._markdownPreviewEnabled) return false;
+    if (editor._nyaitterImeComposition?.active) return false;
+    if (item.kind !== 'wrap' && item.kind !== 'line') return false;
+    if (markdownSyntaxPreview?.itemId === item.id) return true;
+    endMarkdownSyntaxPreview();
+    const source = getMarkdownEditorValue(editor);
+    const computed = computeMarkdownSyntaxPreview(source, selection.start, selection.end, item);
+    if (!computed || computed.source === source) return false;
+    markdownSyntaxPreview = { editor, source, selection, itemId: item.id };
+    editor.addEventListener('beforeinput', endMarkdownSyntaxPreview, true);
+    editor.addEventListener('keydown', endMarkdownSyntaxPreview, true);
+    renderMarkdownSyntaxPreview(editor, computed.source, computed.selStart, computed.selEnd);
+    return true;
+}
+
+function buildAutoDecorationsList() {
+    return MARKDOWN_SYNTAX_ITEMS.map((item) => ({ name: item.id, format: item.example }));
+}
+
+// 返ってきた本文から、解決できない括弧コードを取り除く。コードの中は触らない。
+function stripUnknownBracketCodes(text) {
+    const stripSegment = (segment) => segment
+        .split(/(`[^`\n]{1,500}`)/g)
+        .map((part, index) => {
+            if (index % 2 === 1) return part;
+            return part.replace(/\[(?:\/([a-z]{1,9})|([a-z]{1,9})(?:=[^\]\r\n]{1,64})?(?:\s*\/)?)\](?!\()/gi, (match, closeName, openName) => {
+                const name = closeName || openName;
+                if (!name) return match;
+                return resolveBracketTagName(name) || resolveStandaloneTagName(name) ? match : '';
+            });
+        })
+        .join('');
+    return String(text || '')
+        .split(/(```[\s\S]*?(?:```|$))/g)
+        .map((part, index) => (index % 2 === 1 ? part : stripSegment(part)))
+        .join('');
+}
+
+const autoDecorateUndoBound = new WeakSet();
+
+function registerAutoDecorateUndo(editor, before, after) {
+    editor._autoDecorateUndo = { before, after };
+    if (autoDecorateUndoBound.has(editor)) return;
+    autoDecorateUndoBound.add(editor);
+    editor.addEventListener('keydown', (event) => {
+        const snapshot = editor._autoDecorateUndo;
+        if (!snapshot || !(event.ctrlKey || event.metaKey)) return;
+        const key = String(event.key || '').toLowerCase();
+        const current = getMarkdownEditorValue(editor);
+        if (key === 'z' && !event.shiftKey && current === snapshot.after) {
+            event.preventDefault();
+            applyMarkdownEditorReplacement(editor, 0, current.length, snapshot.before, snapshot.before.length, snapshot.before.length);
+        } else if (((key === 'z' && event.shiftKey) || key === 'y') && current === snapshot.before) {
+            event.preventDefault();
+            applyMarkdownEditorReplacement(editor, 0, current.length, snapshot.after, snapshot.after.length, snapshot.after.length);
+        }
+    });
+    editor.addEventListener('input', () => {
+        const snapshot = editor._autoDecorateUndo;
+        if (!snapshot) return;
+        const current = getMarkdownEditorValue(editor);
+        if (current !== snapshot.before && current !== snapshot.after) delete editor._autoDecorateUndo;
+    });
+}
+
+let autoDecorating = false;
+
+async function applyAutoDecoration(editor, directionId) {
+    if (autoDecorating) return;
+    const direction = AUTO_DECORATION_DIRECTIONS.find((entry) => entry.id === directionId);
+    if (!direction) return;
+    if (editor._markdownPreviewEnabled) toggleMarkdownEditorPreview(editor);
+    if (editor._markdownEditPreviewEnabled) toggleMarkdownEditorEditPreview(editor);
+    const source = getMarkdownEditorValue(editor);
+    if (!source.trim()) {
+        hideMarkdownSyntaxPanel();
+        return;
+    }
+    const panel = markdownSyntaxPanel;
+    const status = panel?.querySelector('.markdown-auto-status');
+    autoDecorating = true;
+    panel?.classList.add('is-auto-applying');
+    if (status) status.hidden = false;
+    try {
+        const client = globalThis.NyaitterClientInstance;
+        if (!client?.decorations) throw new Error('unavailable');
+        const result = await client.decorations.decorate({
+            text: source,
+            direction: direction.prompt,
+            decorations: buildAutoDecorationsList(),
+        });
+        const decorated = stripUnknownBracketCodes(String(result?.text || ''));
+        if (!decorated.trim()) throw new Error('empty');
+        if (decorated === source) throw new Error('unchanged');
+        hideMarkdownSyntaxPanel();
+        applyMarkdownEditorReplacement(editor, 0, source.length, decorated, decorated.length, decorated.length);
+        registerAutoDecorateUndo(editor, source, decorated);
+        editor.focus();
+    } catch (_) {
+        showToast(t('editor.auto_failed'));
+    } finally {
+        autoDecorating = false;
+        panel?.classList.remove('is-auto-applying');
+        if (status) status.hidden = true;
+    }
+}
+
+function ensureMarkdownSyntaxPanel() {
+    if (markdownSyntaxPanel) return markdownSyntaxPanel;
+    const panel = document.createElement('div');
+    panel.className = 'markdown-syntax-panel';
+    panel.hidden = true;
+    const tabs = document.createElement('div');
+    tabs.className = 'markdown-syntax-tabs';
+    tabs.setAttribute('role', 'tablist');
+    for (const tab of MARKDOWN_SYNTAX_TABS) {
+        const tabButton = document.createElement('button');
+        tabButton.type = 'button';
+        tabButton.className = 'markdown-syntax-tab';
+        tabButton.dataset.tab = tab.id;
+        tabButton.setAttribute('role', 'tab');
+        tabButton.setAttribute('aria-label', t(`editor.syntax_tab_${tab.id}`));
+        tabButton.innerHTML = ICONS[tab.icon] || '';
+        tabs.appendChild(tabButton);
+    }
+    panel.appendChild(tabs);
+    for (const tab of MARKDOWN_SYNTAX_TABS) {
+        const list = document.createElement('div');
+        list.className = 'markdown-syntax-list';
+        list.dataset.tab = tab.id;
+        for (const item of MARKDOWN_SYNTAX_ITEMS.filter((entry) => entry.tab === tab.id)) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'markdown-syntax-item';
+            button.dataset.syntax = item.id;
+            const example = document.createElement('code');
+            example.className = 'markdown-syntax-example';
+            example.textContent = item.example;
+            const description = document.createElement('span');
+            description.className = 'markdown-syntax-description';
+            description.textContent = getMarkdownSyntaxItemLabel(item);
+            button.appendChild(example);
+            button.appendChild(description);
+            list.appendChild(button);
+        }
+        panel.appendChild(list);
+    }
+    const autoList = panel.querySelector('.markdown-syntax-list[data-tab="auto"]');
+    if (autoList) {
+        for (const direction of AUTO_DECORATION_DIRECTIONS) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'markdown-auto-item';
+            button.dataset.autoDirection = direction.id;
+            const name = document.createElement('span');
+            name.className = 'markdown-auto-name';
+            name.textContent = t(`editor.auto_${direction.id}`);
+            const description = document.createElement('span');
+            description.className = 'markdown-auto-description';
+            description.textContent = t(`editor.auto_desc_${direction.id}`);
+            button.appendChild(name);
+            button.appendChild(description);
+            autoList.appendChild(button);
+        }
+        const status = document.createElement('div');
+        status.className = 'markdown-auto-status';
+        status.hidden = true;
+        status.textContent = t('editor.auto_applying');
+        autoList.appendChild(status);
+    }
+    setMarkdownSyntaxPanelTab(panel, markdownSyntaxPanelTab);
+    panel.addEventListener('mousedown', (event) => event.preventDefault());
+    panel.addEventListener('click', (event) => {
+        const tabButton = event.target.closest('.markdown-syntax-tab');
+        if (tabButton) {
+            endMarkdownSyntaxPreview();
+            setMarkdownSyntaxPanelTab(panel, tabButton.dataset.tab);
+            return;
+        }
+        const autoButton = event.target.closest('[data-auto-direction]');
+        if (autoButton) {
+            if (markdownSyntaxPanelEditor) void applyAutoDecoration(markdownSyntaxPanelEditor, autoButton.dataset.autoDirection);
+            return;
+        }
+        const button = event.target.closest('button');
+        if (!button || !markdownSyntaxPanelEditor) return;
+        if (markdownSyntaxPreviewSuppressClick) {
+            markdownSyntaxPreviewSuppressClick = false;
+            return;
+        }
+        const editor = markdownSyntaxPanelEditor;
+        const selection = markdownSyntaxPanelSelection;
+        const syntaxId = button.dataset.syntax;
+        endMarkdownSyntaxPreview();
+        hideMarkdownSyntaxPanel();
+        restoreMarkdownEditorSelection(editor, selection);
+        applyMarkdownSyntax(editor, syntaxId);
+    });
+    panel.addEventListener('pointerover', (event) => {
+        if (event.pointerType !== 'mouse' && event.pointerType !== 'pen') return;
+        const button = event.target.closest('.markdown-syntax-item');
+        if (!button) return;
+        const item = MARKDOWN_SYNTAX_ITEMS.find((entry) => entry.id === button.dataset.syntax);
+        if (item) startMarkdownSyntaxPreview(item);
+    });
+    panel.addEventListener('pointerout', (event) => {
+        if (event.pointerType !== 'mouse' && event.pointerType !== 'pen') return;
+        if (!event.target.closest('.markdown-syntax-item')) return;
+        if (event.relatedTarget && event.target.closest('.markdown-syntax-item') === event.relatedTarget.closest('.markdown-syntax-item')) return;
+        endMarkdownSyntaxPreview();
+    });
+    panel.addEventListener('pointerdown', (event) => {
+        if (event.pointerType !== 'touch') return;
+        // タッチでパネルへフォーカスを移すと、エディタの選択が消えキーボードも閉じてしまう。
+        event.preventDefault();
+        const button = event.target.closest('.markdown-syntax-item');
+        if (!button) return;
+        const item = MARKDOWN_SYNTAX_ITEMS.find((entry) => entry.id === button.dataset.syntax);
+        if (!item) return;
+        if (markdownSyntaxPreviewLongPressTimer !== null) clearTimeout(markdownSyntaxPreviewLongPressTimer);
+        markdownSyntaxPreviewLongPressTimer = setTimeout(() => {
+            markdownSyntaxPreviewLongPressTimer = null;
+            if (startMarkdownSyntaxPreview(item)) markdownSyntaxPreviewSuppressClick = true;
+        }, 380);
+    });
+    const endTouchPreview = (event) => {
+        if (event.pointerType !== 'touch') return;
+        if (markdownSyntaxPreviewLongPressTimer !== null) {
+            clearTimeout(markdownSyntaxPreviewLongPressTimer);
+            markdownSyntaxPreviewLongPressTimer = null;
+        }
+        if (markdownSyntaxPreview) endMarkdownSyntaxPreview();
+    };
+    panel.addEventListener('pointerup', endTouchPreview);
+    panel.addEventListener('pointercancel', endTouchPreview);
+    panel.addEventListener('contextmenu', (event) => event.preventDefault());
+    document.body.appendChild(panel);
+    markdownSyntaxPanel = panel;
+    return panel;
+}
+
+function restoreMarkdownEditorSelection(editor, selection) {
+    if (!(editor instanceof HTMLElement) || !selection) return;
+    editor.focus();
+    if (isContentEditableEditor(editor)) {
+        setContentEditableSelection(editor, selection.start, selection.end);
+    } else if (editor instanceof HTMLTextAreaElement) {
+        editor.setSelectionRange(selection.start, selection.end);
+    }
+}
+
+// パネルを出す基準の矩形。ボタンを押したポインタの位置、取れなければボタン。
+function getMarkdownSyntaxPanelTargetRect() {
+    const point = markdownSyntaxPanelPoint;
+    if (point) {
+        return { left: point.x, top: point.y, right: point.x, bottom: point.y, width: 0, height: 0 };
+    }
+    return markdownSyntaxPanelAnchor?.getBoundingClientRect() || null;
+}
+
+function positionMarkdownSyntaxPanel() {
+    if (!markdownSyntaxPanel || !markdownSyntaxPanelAnchor) return;
+    const targetRect = getMarkdownSyntaxPanelTargetRect();
+    if (!targetRect) return;
+    const panelWidth = Math.min(320, window.innerWidth - 16);
+    markdownSyntaxPanel.style.width = `${panelWidth}px`;
+    const panelHeight = markdownSyntaxPanel.offsetHeight;
+    const left = Math.max(8, Math.min(targetRect.left, window.innerWidth - panelWidth - 8));
+    let top = targetRect.bottom + 8;
+    if (top + panelHeight > window.innerHeight - 8) {
+        top = Math.max(8, targetRect.top - panelHeight - 8);
+    }
+    markdownSyntaxPanel.style.left = `${left}px`;
+    markdownSyntaxPanel.style.top = `${top}px`;
+}
+
+function hideMarkdownSyntaxPanel() {
+    endMarkdownSyntaxPreview();
+    if (markdownSyntaxPanel) markdownSyntaxPanel.hidden = true;
+    markdownSyntaxPanelEditor = null;
+    markdownSyntaxPanelSelection = null;
+    markdownSyntaxPanelAnchor = null;
+    markdownSyntaxPanelPoint = null;
+    markdownSyntaxPanelViewportWidth = null;
+    markdownSyntaxPanelKeyboardScroll = false;
+}
+
+function toggleMarkdownSyntaxPanel(editor, anchor, event = null) {
+    const panel = ensureMarkdownSyntaxPanel();
+    if (!panel.hidden && markdownSyntaxPanelEditor === editor) {
+        hideMarkdownSyntaxPanel();
+        return;
+    }
+    markdownSyntaxPanelEditor = editor;
+    markdownSyntaxPanelSelection = getMarkdownEditorSelectionSnapshot(editor);
+    markdownSyntaxPanelAnchor = anchor;
+    // キーボードで開いた場合は座標が (0, 0) になるため、そのときはボタン基準に倒す。
+    markdownSyntaxPanelPoint = event && (event.clientX !== 0 || event.clientY !== 0)
+        ? { x: event.clientX, y: event.clientY }
+        : null;
+    markdownSyntaxPanelViewportWidth = window.innerWidth;
+    markdownSyntaxPanelKeyboardScroll = false;
+    panel.hidden = false;
+    positionMarkdownSyntaxPanel();
+}
+
+function hideMarkdownSyntaxPanelOnResize() {
+    if (!markdownSyntaxPanel || markdownSyntaxPanel.hidden) return;
+    // ソフトウェアキーボードの表示・非表示では幅が変わらず高さだけが変わる。
+    // そのリサイズでは閉じず、アンカーへ追従させる。
+    const keyboardResize = markdownSyntaxPanelEditor
+        && document.activeElement === markdownSyntaxPanelEditor
+        && window.innerWidth === markdownSyntaxPanelViewportWidth;
+    if (keyboardResize) {
+        markdownSyntaxPanelKeyboardScroll = true;
+        positionMarkdownSyntaxPanel();
+        return;
+    }
+    hideMarkdownSyntaxPanel();
+}
+
+function hideMarkdownSyntaxPanelOnScroll(event) {
+    if (markdownSyntaxPanel && !markdownSyntaxPanel.hidden) {
+        if (markdownSyntaxPanel.contains(event.target)) return;
+        if (markdownSyntaxPanelKeyboardScroll) {
+            markdownSyntaxPanelKeyboardScroll = false;
+            positionMarkdownSyntaxPanel();
+            return;
+        }
+        hideMarkdownSyntaxPanel();
+    }
+}
+
+let markdownTableControls = null;
+let markdownTableControlsContext = null;
+let markdownTableControlsPoint = null;
+
+function ensureMarkdownTableControls() {
+    if (markdownTableControls) return markdownTableControls;
+    const bar = document.createElement('div');
+    bar.className = 'markdown-table-controls';
+    bar.hidden = true;
+    const actions = [
+        ['addRow', 'editor.table_add_row'],
+        ['addColumn', 'editor.table_add_column'],
+        ['removeRow', 'editor.table_remove_row'],
+        ['removeColumn', 'editor.table_remove_column'],
+    ];
+    for (const [action, key] of actions) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'markdown-table-controls-button';
+        button.dataset.tableAction = action;
+        button.textContent = t(key);
+        bar.appendChild(button);
+    }
+    bar.addEventListener('mousedown', (event) => event.preventDefault());
+    bar.addEventListener('click', (event) => {
+        const button = event.target.closest('button[data-table-action]');
+        if (!button || button.disabled || !markdownTableControlsContext) return;
+        applyMarkdownTableAction(markdownTableControlsContext, button.dataset.tableAction);
+    });
+    document.body.appendChild(bar);
+    markdownTableControls = bar;
+    return bar;
+}
+
+// 操作バーは右クリックか長押しのときだけ、押した場所の近くへ出す。
+function showMarkdownTableControls(editor, ctx, x, y) {
+    const bar = ensureMarkdownTableControls();
+    markdownTableControlsContext = { editor, ...ctx };
+    markdownTableControlsPoint = { x, y };
+    const { headerCells } = getRenderedTableParts(ctx.table);
+    bar.querySelector('[data-table-action="removeRow"]').disabled = ctx.row === 0;
+    bar.querySelector('[data-table-action="removeColumn"]').disabled = headerCells.length <= 1;
+    bar.hidden = false;
+    positionMarkdownTableControls();
+}
+
+function hideMarkdownTableControls() {
+    if (markdownTableControls) markdownTableControls.hidden = true;
+    markdownTableControlsContext = null;
+    markdownTableControlsPoint = null;
+}
+
+function handleMarkdownTableControlsSelectionChange() {
+    if (!markdownTableControls || markdownTableControls.hidden || !markdownTableControlsContext) return;
+    const ctx = getEditorTableContext(markdownTableControlsContext.editor);
+    if (!ctx || ctx.wrapper !== markdownTableControlsContext.wrapper) {
+        hideMarkdownTableControls();
+    }
+}
+
+function positionMarkdownTableControls() {
+    if (!markdownTableControls || markdownTableControls.hidden) return;
+    const context = markdownTableControlsContext;
+    if (!context?.wrapper?.isConnected) {
+        hideMarkdownTableControls();
+        return;
+    }
+    const barWidth = markdownTableControls.offsetWidth || 0;
+    const barHeight = markdownTableControls.offsetHeight || 36;
+    let left;
+    let top;
+    if (markdownTableControlsPoint) {
+        left = markdownTableControlsPoint.x - 12;
+        top = markdownTableControlsPoint.y - barHeight - 10;
+        if (top < 8) top = markdownTableControlsPoint.y + 18;
+    } else {
+        const rect = context.wrapper.getBoundingClientRect();
+        top = rect.top - barHeight - 6;
+        if (top < 8) top = rect.bottom + 6;
+        left = rect.left;
+    }
+    left = Math.max(8, Math.min(left, window.innerWidth - barWidth - 8));
+    top = Math.max(8, Math.min(top, window.innerHeight - barHeight - 8));
+    markdownTableControls.style.left = `${left}px`;
+    markdownTableControls.style.top = `${top}px`;
+}
+
+function applyMarkdownTableAction(context, action) {
+    const { editor, table, row, col } = context;
+    const { headerCells, bodyRows } = getRenderedTableParts(table);
+    let caretCell = null;
+    if (action === 'addRow') {
+        const tr = appendTableRowAfter(table, row);
+        if (tr) caretCell = tr.cells[0];
+    } else if (action === 'addColumn') {
+        headerCells[col].after(document.createElement('th'));
+        bodyRows.forEach((cells) => {
+            const td = document.createElement('td');
+            if (cells[col]) cells[col].after(td);
+            else if (cells.length > 0) cells[cells.length - 1].after(td);
+        });
+    } else if (action === 'removeRow') {
+        if (row === 0) return;
+        const tr = table.tBodies[0]?.rows[row - 1];
+        if (!tr) return;
+        tr.remove();
+        const rowsNow = getTableCellsInOrder(table);
+        const targetRow = rowsNow[Math.min(row, rowsNow.length - 1)];
+        caretCell = targetRow?.[Math.min(col, targetRow.length - 1)] || null;
+    } else if (action === 'removeColumn') {
+        if (headerCells.length <= 1) return;
+        headerCells[col].remove();
+        bodyRows.forEach((cells) => cells[col]?.remove());
+        const targetRow = getTableCellsInOrder(table)[row];
+        caretCell = targetRow?.[Math.min(col, targetRow.length - 1)] || null;
+    } else {
+        return;
+    }
+    if (caretCell) setTableCellCaret(caretCell, 0);
+    editor.dispatchEvent(new Event('input', { bubbles: true }));
+    autoResizeMarkdownEditor(editor);
+    hideMarkdownTableControls();
+}
+
+let tableGesture = null;
+
+function findTableEdgeZone(editor, x, y) {
+    for (const wrapper of editor.querySelectorAll('.markdown-table-wrapper')) {
+        const rect = wrapper.getBoundingClientRect();
+        if (x < rect.left - 2 || x > rect.right + 6 || y < rect.top - 2 || y > rect.bottom + 6) continue;
+        const nearBottom = y >= rect.bottom - 7;
+        const nearRight = x >= rect.right - 7;
+        if (nearBottom && nearRight) return { wrapper, axis: 'corner' };
+        if (nearBottom) return { wrapper, axis: 'rows' };
+        if (nearRight) return { wrapper, axis: 'cols' };
+        return null;
+    }
+    return null;
+}
+
+function findTableCellAtPoint(table, x, y) {
+    const cells = getTableCellsInOrder(table).flat();
+    return cells.find((cell) => {
+        const rect = cell.getBoundingClientRect();
+        return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
+    }) || cells[0] || null;
+}
+
+function handleTableContextMenu(editor, event) {
+    if (!editor.isContentEditable || editor._markdownPreviewEnabled) return;
+    const element = event.target instanceof Element ? event.target : event.target?.parentElement;
+    const wrapper = element?.closest('.markdown-table-wrapper');
+    if (!wrapper || !editor.contains(wrapper)) return;
+    const table = wrapper.tagName === 'TABLE' ? wrapper : wrapper.querySelector('table');
+    if (!table) return;
+    event.preventDefault();
+    const cell = element.closest('td, th') || findTableCellAtPoint(table, event.clientX, event.clientY);
+    if (!cell) return;
+    const ctx = locateTableCellContext(wrapper, table, cell);
+    if (!ctx) return;
+    cancelTableGesture();
+    editor.focus();
+    setTableCellCaret(cell, 0);
+    showMarkdownTableControls(editor, ctx, event.clientX, event.clientY);
+}
+
+function handleTablePointerDown(editor, event) {
+    if (tableGesture) return;
+    if (event.button !== undefined && event.button !== 0) return;
+    if (!editor.isContentEditable || editor._markdownPreviewEnabled) return;
+    const element = event.target instanceof Element ? event.target : event.target?.parentElement;
+    const wrapper = element?.closest('.markdown-table-wrapper');
+    if (!wrapper || !editor.contains(wrapper)) return;
+    const table = wrapper.tagName === 'TABLE' ? wrapper : wrapper.querySelector('table');
+    if (!table) return;
+    const cell = element.closest('td, th');
+    const zone = findTableEdgeZone(editor, event.clientX, event.clientY);
+    tableGesture = {
+        editor,
+        wrapper,
+        table,
+        cell: cell || null,
+        ctx: cell ? locateTableCellContext(wrapper, table, cell) : null,
+        startX: event.clientX,
+        startY: event.clientY,
+        zoneAxis: zone && zone.wrapper === wrapper ? zone.axis : null,
+        engaged: null,
+        longPressed: false,
+        pointerId: event.pointerId,
+        timer: null,
+        delta: 0,
+    };
+    tableGesture.timer = window.setTimeout(() => {
+        if (!tableGesture || tableGesture.engaged) return;
+        tableGesture.longPressed = true;
+        const g = tableGesture;
+        const ctx = g.ctx || (() => {
+            const first = getTableCellsInOrder(g.table)[0]?.[0];
+            return first ? locateTableCellContext(g.wrapper, g.table, first) : null;
+        })();
+        if (!ctx) return;
+        setTableCellCaret(ctx.cell, 0);
+        showMarkdownTableControls(g.editor, ctx, g.startX, g.startY);
+    }, 500);
+    window.addEventListener('pointermove', handleTablePointerMove, true);
+    window.addEventListener('pointerup', handleTablePointerUp, true);
+    window.addEventListener('pointercancel', handleTablePointerUp, true);
+}
+
+function handleTablePointerMove(event) {
+    const g = tableGesture;
+    if (!g) return;
+    if (event.pointerId !== undefined && g.pointerId !== undefined && event.pointerId !== g.pointerId) return;
+    const dx = event.clientX - g.startX;
+    const dy = event.clientY - g.startY;
+    if (!g.engaged) {
+        if (g.longPressed) return;
+        const adx = Math.abs(dx);
+        const ady = Math.abs(dy);
+        if (Math.max(adx, ady) <= 6) return;
+        window.clearTimeout(g.timer);
+        if (g.zoneAxis === 'rows' || (g.zoneAxis === 'corner' && ady >= adx)) {
+            engageTableEdgeDrag(g, 'rows');
+        } else if (g.zoneAxis === 'cols' || (g.zoneAxis === 'corner' && adx > ady)) {
+            engageTableEdgeDrag(g, 'cols');
+        } else if (g.cell?.tagName === 'TH' && adx > ady) {
+            engageTableColumnDrag(g);
+        } else {
+            // セルの中での通常のドラッグはブラウザの範囲選択に任せる。
+            endTableGesture();
+            return;
+        }
+        if (g.cell) setTableCellCaret(g.cell, 0);
+    }
+    event.preventDefault();
+    if (g.engaged === 'rows' || g.engaged === 'cols') updateTableEdgeDrag(g, event);
+    else if (g.engaged === 'column') updateTableColumnDrag(g, event);
+}
+
+function handleTablePointerUp(event) {
+    const g = tableGesture;
+    if (!g) return;
+    if (event.pointerId !== undefined && g.pointerId !== undefined && event.pointerId !== g.pointerId) return;
+    const commit = event.type !== 'pointercancel' && g.engaged;
+    const engaged = g.engaged;
+    if (commit && (engaged === 'rows' || engaged === 'cols')) commitTableEdgeDrag(g);
+    else if (commit && engaged === 'column') commitTableColumnDrag(g);
+    endTableGesture();
+}
+
+function cancelTableGesture() {
+    endTableGesture();
+}
+
+function endTableGesture() {
+    if (!tableGesture) return;
+    const g = tableGesture;
+    tableGesture = null;
+    window.clearTimeout(g.timer);
+    window.removeEventListener('pointermove', handleTablePointerMove, true);
+    window.removeEventListener('pointerup', handleTablePointerUp, true);
+    window.removeEventListener('pointercancel', handleTablePointerUp, true);
+    if (g.feedback) {
+        g.feedback.line.remove();
+        g.feedback.shade.remove();
+        g.feedback.chip.remove();
+    }
+    if (g.insertLine) g.insertLine.remove();
+    if (g.columnCells) g.columnCells.forEach((cell) => cell.classList.remove('is-drag-source'));
+    document.body.classList.remove('is-table-dragging', 'table-drag-rows', 'table-drag-cols');
+}
+
+function engageTableEdgeDrag(g, axis) {
+    g.engaged = axis;
+    const { headerCells, bodyRows } = getRenderedTableParts(g.table);
+    g.tableRect = g.table.getBoundingClientRect();
+    g.colCount = headerCells.length;
+    g.bodyRowCount = bodyRows.length;
+    g.unit = axis === 'rows'
+        ? g.tableRect.height / Math.max(1, 1 + bodyRows.length)
+        : g.tableRect.width / Math.max(1, headerCells.length);
+    g.delta = 0;
+    document.body.classList.add('is-table-dragging', axis === 'rows' ? 'table-drag-rows' : 'table-drag-cols');
+}
+
+function ensureTableDragFeedback(g) {
+    if (g.feedback) return g.feedback;
+    const line = document.createElement('div');
+    line.className = 'markdown-table-drag-line';
+    const shade = document.createElement('div');
+    shade.className = 'markdown-table-drag-shade';
+    const chip = document.createElement('div');
+    chip.className = 'markdown-table-drag-chip';
+    document.body.append(line, shade, chip);
+    g.feedback = { line, shade, chip };
+    return g.feedback;
+}
+
+function updateTableEdgeDrag(g, event) {
+    const { line, shade, chip } = ensureTableDragFeedback(g);
+    const rect = g.tableRect;
+    if (g.engaged === 'rows') {
+        const delta = Math.max(-g.bodyRowCount, Math.round((event.clientY - g.startY) / g.unit));
+        g.delta = delta;
+        const edge = rect.bottom + delta * g.unit;
+        line.style.cssText = `display:block;left:${rect.left}px;top:${edge - 1}px;width:${rect.width}px;height:2px;`;
+        const from = Math.min(rect.bottom, edge);
+        const to = Math.max(rect.bottom, edge);
+        shade.style.cssText = to - from > 1
+            ? `display:block;left:${rect.left}px;top:${from}px;width:${rect.width}px;height:${to - from}px;`
+            : 'display:none;';
+        chip.style.cssText = `display:block;left:${Math.min(event.clientX + 14, window.innerWidth - 64)}px;top:${edge + 8}px;`;
+        chip.textContent = `${delta > 0 ? '+' : ''}${delta} 行`;
+    } else {
+        const delta = Math.max(1 - g.colCount, Math.round((event.clientX - g.startX) / g.unit));
+        g.delta = delta;
+        const edge = rect.right + delta * g.unit;
+        line.style.cssText = `display:block;left:${edge - 1}px;top:${rect.top}px;width:2px;height:${rect.height}px;`;
+        const from = Math.min(rect.right, edge);
+        const to = Math.max(rect.right, edge);
+        shade.style.cssText = to - from > 1
+            ? `display:block;left:${from}px;top:${rect.top}px;width:${to - from}px;height:${rect.height}px;`
+            : 'display:none;';
+        chip.style.cssText = `display:block;left:${edge + 8}px;top:${Math.min(event.clientY + 14, window.innerHeight - 40)}px;`;
+        chip.textContent = `${delta > 0 ? '+' : ''}${delta} 列`;
+    }
+}
+
+function appendTableColumn(table) {
+    const { headerCells, bodyRows } = getRenderedTableParts(table);
+    const headRow = headerCells[0]?.parentElement;
+    if (headRow) headRow.appendChild(document.createElement('th'));
+    bodyRows.forEach((cells) => {
+        const tr = cells[0]?.parentElement;
+        if (tr) tr.appendChild(document.createElement('td'));
+    });
+}
+
+function removeLastTableColumn(table) {
+    const { headerCells, bodyRows } = getRenderedTableParts(table);
+    if (headerCells.length <= 1) return;
+    headerCells[headerCells.length - 1].remove();
+    bodyRows.forEach((cells) => cells[cells.length - 1]?.remove());
+}
+
+function commitTableEdgeDrag(g) {
+    const delta = g.delta || 0;
+    if (!delta) return;
+    if (g.engaged === 'rows') {
+        if (delta > 0) {
+            let firstNew = null;
+            for (let i = 0; i < delta; i += 1) {
+                const tr = appendTableRowAfter(g.table, getTableCellsInOrder(g.table).length - 1);
+                if (!firstNew) firstNew = tr;
+            }
+            if (firstNew?.cells[0]) setTableCellCaret(firstNew.cells[0], 0);
+        } else {
+            const tbody = g.table.tBodies[0];
+            for (let i = 0; i < -delta && tbody && tbody.rows.length > 0; i += 1) {
+                tbody.rows[tbody.rows.length - 1].remove();
+            }
+            const rowsNow = getTableCellsInOrder(g.table);
+            const lastRow = rowsNow[rowsNow.length - 1];
+            const lastCell = lastRow?.[lastRow.length - 1];
+            if (lastCell) setTableCellCaret(lastCell, getMarkdownEditorSourceSegments(lastCell).totalLength);
+        }
+    } else if (g.engaged === 'cols') {
+        if (delta > 0) {
+            for (let i = 0; i < delta; i += 1) appendTableColumn(g.table);
+            const { headerCells } = getRenderedTableParts(g.table);
+            const target = headerCells[g.colCount];
+            if (target) setTableCellCaret(target, 0);
+        } else {
+            for (let i = 0; i < -delta; i += 1) removeLastTableColumn(g.table);
+            const rowsNow = getTableCellsInOrder(g.table);
+            const lastRow = rowsNow[rowsNow.length - 1];
+            const lastCell = lastRow?.[lastRow.length - 1];
+            if (lastCell) setTableCellCaret(lastCell, getMarkdownEditorSourceSegments(lastCell).totalLength);
+        }
+    }
+    g.editor.dispatchEvent(new Event('input', { bubbles: true }));
+    autoResizeMarkdownEditor(g.editor);
+}
+
+function engageTableColumnDrag(g) {
+    g.engaged = 'column';
+    g.sourceCol = g.ctx?.col ?? 0;
+    g.targetIndex = g.sourceCol;
+    const rows = getTableCellsInOrder(g.table);
+    g.columnCells = rows.map((cells) => cells[g.sourceCol]).filter(Boolean);
+    g.columnCells.forEach((cell) => cell.classList.add('is-drag-source'));
+    g.columnRects = rows[0].map((cell) => cell.getBoundingClientRect());
+    g.tableRect = g.table.getBoundingClientRect();
+    const line = document.createElement('div');
+    line.className = 'markdown-table-insert-line';
+    line.style.display = 'none';
+    document.body.appendChild(line);
+    g.insertLine = line;
+    document.body.classList.add('is-table-dragging', 'table-drag-cols');
+}
+
+function updateTableColumnDrag(g, event) {
+    const rects = g.columnRects;
+    if (!rects?.length) return;
+    let boundary = rects.length;
+    for (let i = 0; i < rects.length; i += 1) {
+        if (event.clientX < rects[i].left + rects[i].width / 2) {
+            boundary = i;
+            break;
+        }
+    }
+    g.targetIndex = boundary > g.sourceCol ? boundary - 1 : boundary;
+    const lineX = boundary === 0
+        ? rects[0].left
+        : boundary >= rects.length
+            ? rects[rects.length - 1].right
+            : rects[boundary].left;
+    g.insertLine.style.cssText = `display:block;left:${lineX - 1}px;top:${g.tableRect.top}px;width:3px;height:${g.tableRect.height}px;`;
+}
+
+function commitTableColumnDrag(g) {
+    if (g.targetIndex === g.sourceCol) return;
+    const rows = getTableCellsInOrder(g.table);
+    rows.forEach((cells) => {
+        const cell = cells[g.sourceCol];
+        if (!cell) return;
+        const ref = g.targetIndex > g.sourceCol
+            ? (cells[g.targetIndex + 1] || null)
+            : cells[g.targetIndex];
+        if (ref !== cell) cell.parentElement?.insertBefore(cell, ref);
+    });
+    const headerNow = getTableCellsInOrder(g.table)[0];
+    const target = headerNow?.[g.targetIndex];
+    if (target) setTableCellCaret(target, 0);
+    g.editor.dispatchEvent(new Event('input', { bubbles: true }));
+    autoResizeMarkdownEditor(g.editor);
+}
+
+export function toggleMarkdownSpoiler(editor) {
+    if (!(editor instanceof HTMLElement)) return;
+    editor.focus();
+    const value = getMarkdownEditorValue(editor);
+    const snapshot = getMarkdownEditorSelectionSnapshot(editor);
+    const start = snapshot.start;
+    const end = snapshot.end;
+    const hasSelection = start !== end;
+    const selection = value.slice(start, end);
+
+    if (isContentEditableEditor(editor)) {
+        if (hasSelection) {
+            if (selection.startsWith('||') && selection.endsWith('||') && selection.length >= 4) {
+                replaceMarkdownEditorRange(editor, selection.slice(2, -2), start, end, 'select');
+            } else {
+                replaceMarkdownEditorRange(editor, `||${selection}||`, start, end, 'select');
+            }
+        } else {
+            const before = value.slice(0, start);
+            const after = value.slice(start);
+            if (before.endsWith('||') && after.startsWith('||')) {
+                replaceMarkdownEditorRange(editor, '', start - 2, start + 2, 'end');
+            } else {
+                replaceMarkdownEditorRange(editor, '||||', start, start, 'end');
+                setContentEditableSelection(editor, start + 2);
+            }
+        }
+        return;
+    }
+    if (!(editor instanceof HTMLTextAreaElement)) return;
+
+    if (hasSelection) {
+        if (selection.startsWith('||') && selection.endsWith('||') && selection.length >= 4) {
+            const inner = selection.slice(2, -2);
+            editor.setRangeText(inner, start, end, 'select');
+        } else {
+            editor.setRangeText(`||${selection}||`, start, end, 'select');
+        }
+    } else {
+        const before = value.slice(0, start);
+        const after = value.slice(start);
+        if (before.endsWith('||') && after.startsWith('||')) {
+            editor.setRangeText('', start - 2, start + 2, 'end');
+        } else {
+            editor.setRangeText('||||', start, start, 'end');
+            editor.setSelectionRange(start + 2, start + 2);
+        }
+    }
+    editor.dispatchEvent(new Event('input', { bubbles: true }));
+}
