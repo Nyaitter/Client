@@ -157,6 +157,10 @@ function matchesEndpointPath(url, endpointPath) {
 const APP_SHELL_PATHS = [
   './',
   'index.html',
+  'js/debugSession.js',
+  'js/modules/debugExport.js',
+  'js/utils/debugScreenshot.js',
+  'js/utils/zip.js',
   'config.js',
   'i18n.js',
   'bootstrap.js',
@@ -267,11 +271,6 @@ async function cacheAppShell() {
 self.addEventListener('message', (event) => {
   const data = event.data || {};
   const port = event.ports && event.ports[0];
-  if (data.type === 'nyaitter:pin-version' && event.source?.id && data.versionId) {
-    event.waitUntil(pinClientVersion(event.source.id, String(data.versionId))
-      .then(() => port?.postMessage({ ok: true })));
-    return;
-  }
   if (data.type === 'nyaitter:dm-derived-key' && data.key
     && Number.isInteger(Number(data.userId)) && Number.isInteger(Number(data.version))) {
     event.waitUntil((async () => {
@@ -490,13 +489,13 @@ async function fetchVersionFile(source, versionId, cacheName, relative) {
 
 const verifiedVersionFiles = new Set();
 
-// 格納済みの JS ファイルは、配信前にマニフェストのハッシュと照合する。
+// 格納済みのコードと翻訳データは、配信前にマニフェストのハッシュと照合する。
 // 合わないものは配信せず、呼び出し側の取り直しに委ねる。
 // 照合済みのファイルは、この SW の間は再照合しない。
 async function matchStoredVersionFile(cache, cacheName, source, versionId, relative) {
   const response = (await cache.match(relative)) || null;
   if (!response) return null;
-  if (!relative.endsWith('.js')) return response;
+  if (!/\.(?:js|json)$/i.test(relative) || relative === 'version-manifest.json') return response;
   const memoKey = `${cacheName}/${relative}`;
   if (verifiedVersionFiles.has(memoKey)) return response;
   let expected = null;

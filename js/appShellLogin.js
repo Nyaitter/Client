@@ -5,7 +5,7 @@ export function renderLoginShellHTML() {
     return `
         <!-- ログインモーダル -->
         <div id="login-modal" class="modal-overlay nui-modal-backdrop hidden" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="login-title" tabindex="-1">
-            <div class="modal-content login-modal-content nui-modal" style="width: min(520px, calc(100% - 2rem)); max-height: min(760px, calc(100dvh - 2rem)); padding: clamp(1.25rem, 4vw, 2rem); border-radius: 20px;">
+            <div class="modal-content login-modal-content nui-modal" style="width: min(416px, calc(100% - 2rem)); max-height: min(608px, calc(100dvh - 2rem)); padding: clamp(1.25rem, 4vw, 2rem); border-radius: 16px;">
                 <button type="button" class="modal-close-btn" aria-label="${t('common.close')}">×</button>
                 <div class="login-modal-heading">
                     <button type="button" id="login-back-btn" class="login-modal-back-btn hidden" aria-label="${t('login.back_to_methods')}">←</button>
@@ -55,9 +55,11 @@ export function renderLoginShellHTML() {
                         </div>
                     </div>
                     <div id="auth-email-step3" class="hidden">
-                        <p class="settings-help-text nui-help-text">${t('login.email.name_instruction')}</p>
-                        <label class="login-modal-field" for="login-email-name-input">${t('login.email.username')}</label>
-                        <input type="text" id="login-email-name-input" class="nui-input" placeholder="${t('login.email.username')}" maxlength="50" autocomplete="nickname" />
+                        <div id="auth-email-name-fields">
+                            <p class="settings-help-text nui-help-text">${t('login.email.name_instruction')}</p>
+                            <label class="login-modal-field" for="login-email-name-input">${t('login.email.username')}</label>
+                            <input type="text" id="login-email-name-input" class="nui-input" placeholder="${t('login.email.username')}" maxlength="50" autocomplete="nickname" />
+                        </div>
                         <button type="button" id="submit-email-signup-btn" class="settings-primary-button login-auth-action nui-button">${t('login.email.finish')}</button>
                     </div>
                 </div>
@@ -94,9 +96,11 @@ export function renderLoginShellHTML() {
                         </div>
                     </div>
                     <div id="auth-whatsapp-step3" class="hidden">
-                        <p class="settings-help-text nui-help-text">${t('login.email.name_instruction')}</p>
-                        <label class="login-modal-field" for="login-whatsapp-name-input">${t('login.email.username')}</label>
-                        <input type="text" id="login-whatsapp-name-input" class="nui-input" placeholder="${t('login.email.username')}" maxlength="50" autocomplete="nickname" />
+                        <div id="auth-whatsapp-name-fields">
+                            <p class="settings-help-text nui-help-text">${t('login.email.name_instruction')}</p>
+                            <label class="login-modal-field" for="login-whatsapp-name-input">${t('login.email.username')}</label>
+                            <input type="text" id="login-whatsapp-name-input" class="nui-input" placeholder="${t('login.email.username')}" maxlength="50" autocomplete="nickname" />
+                        </div>
                         <button type="button" id="submit-whatsapp-signup-btn" class="settings-primary-button login-auth-action nui-button">${t('login.email.finish')}</button>
                     </div>
                 </div>
@@ -122,9 +126,11 @@ export function renderLoginShellHTML() {
                         </div>
                     </div>
                     <div id="auth-atten-step3" class="hidden">
-                        <p class="settings-help-text nui-help-text">${t('login.email.name_instruction')}</p>
-                        <label class="login-modal-field" for="login-atten-name-input">${t('login.email.username')}</label>
-                        <input type="text" id="login-atten-name-input" class="nui-input" placeholder="${t('login.email.username')}" maxlength="50" autocomplete="nickname" />
+                        <div id="auth-atten-name-fields">
+                            <p class="settings-help-text nui-help-text">${t('login.email.name_instruction')}</p>
+                            <label class="login-modal-field" for="login-atten-name-input">${t('login.email.username')}</label>
+                            <input type="text" id="login-atten-name-input" class="nui-input" placeholder="${t('login.email.username')}" maxlength="50" autocomplete="nickname" />
+                        </div>
                         <button type="button" id="submit-atten-signup-btn" class="settings-primary-button login-auth-action nui-button">${t('login.email.finish')}</button>
                     </div>
                 </div>
@@ -136,9 +142,11 @@ export function renderLoginShellHTML() {
                         <div id="auth-telegram-widget" class="login-telegram-widget"></div>
                     </div>
                     <div id="auth-telegram-step2" class="hidden">
-                        <p class="settings-help-text nui-help-text">${t('login.email.name_instruction')}</p>
-                        <label class="login-modal-field" for="login-telegram-name-input">${t('login.email.username')}</label>
-                        <input type="text" id="login-telegram-name-input" class="nui-input" placeholder="${t('login.email.username')}" maxlength="50" autocomplete="nickname" />
+                        <div id="auth-telegram-name-fields">
+                            <p class="settings-help-text nui-help-text">${t('login.email.name_instruction')}</p>
+                            <label class="login-modal-field" for="login-telegram-name-input">${t('login.email.username')}</label>
+                            <input type="text" id="login-telegram-name-input" class="nui-input" placeholder="${t('login.email.username')}" maxlength="50" autocomplete="nickname" />
+                        </div>
                         <button type="button" id="submit-telegram-name-btn" class="settings-primary-button login-auth-action nui-button">${t('login.email.finish')}</button>
                     </div>
                 </div>
@@ -153,6 +161,18 @@ export function renderLoginShellHTML() {
                     <p id="auth-device-status" class="settings-help-text nui-help-text login-device-status" role="status"></p>
                 </div>
 
+                <form id="login-signup-retry-panel" class="hidden" autocomplete="off">
+                    <div id="login-signup-invite" style="margin-bottom: 1rem;">
+                        <label class="login-modal-field" for="login-signup-invite-input">${t('login.invite.label')}</label>
+                        <input type="text" id="login-signup-invite-input" class="nui-input" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="256" disabled />
+                    </div>
+                    <div id="login-signup-retry-name-fields" class="hidden">
+                        <label class="login-modal-field" for="login-signup-retry-name-input">${t('login.email.username')}</label>
+                        <input type="text" id="login-signup-retry-name-input" class="nui-input" maxlength="50" autocomplete="nickname" />
+                    </div>
+                    <button type="submit" id="login-signup-retry-btn" class="settings-primary-button login-auth-action nui-button">${t('login.email.finish')}</button>
+                </form>
+
                 <div id="login-turnstile-container" class="login-turnstile-container hidden">
                     <p class="login-turnstile-hint settings-help-text nui-help-text">${t('login.turnstile.hint')}</p>
                     <div id="login-turnstile-widget"></div>
@@ -165,7 +185,7 @@ export function renderLoginShellHTML() {
         </div>
 
         <div id="login-approval-wait-modal" class="modal-overlay nui-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="login-approval-wait-title">
-            <section class="modal-content login-approval-modal-content login-approval-wait-content nui-modal" style="width: min(480px, calc(100% - 2rem)); padding: 1.7rem 1.25rem 1.25rem;">
+            <section class="modal-content login-approval-modal-content login-approval-wait-content nui-modal" style="width: min(384px, calc(100% - 2rem)); padding: 1.7rem 1.25rem 1.25rem;">
                 <div class="login-modal-heading">
                     <h3 id="login-approval-wait-title">${t('login.approval.title')}</h3>
                 </div>

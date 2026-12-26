@@ -1,30 +1,47 @@
 import { t } from './i18n.js';
 import { ICONS } from '../icons.js';
-import { callMarkup, renderParticipants, releaseCallView } from './callView.js';
+import { changeVolume, durationText, preferenceButton, trapFocus, volumeControl } from './mcs/call/controls.js';
+import { avatar, callMarkup, renderParticipants, releaseCallView } from './mcs/call/callView.js';
+import { callBarContainer } from './mcs/call/barHost.js';
 import { AppWindow } from './appWindow.js';
+import { replaceHash } from './hashNav.js';
 
 import { getCurrentUser, getRealtimeChannel } from '../state.js';
-import { escapeHTML, getUserDisplayId, getUserIconUrl, showAppAlert } from '../utils/helpers.js';
+import { escapeHTML, getUserDisplayId, showAppAlert } from '../utils/helpers.js';
+import { getUserIconUrl } from '../utils/userAvatar.js';
 import { registerRankAvatar } from './rankAvatarIntegration.js';
 import { connectGuestRealtime, stopGuestRealtime, waitForRealtimeOpen } from './realtime.js';
 import { endStage, openStageManageModal } from './stageManage.js';
 import {
-    AUDIO_PROFILES,
-    getAudioProfile,
+    normalizeQualityMode,
+    modeToSlider,
+    sliderToMode,
+    modeLabel,
+    createAdaptiveQualityController,
+} from './mcs/call/quality.js';
+import {
     getAudioCaptureConstraints,
-    getVideoCaptureConstraints,
+    getVideoCaptureConstraints, getScreenCaptureConstraints, updateVideoCapture,
     tuneOpusSdp,
     applyJitterBufferTarget,
-    createAdaptiveQualityController,
-    createMicLevelMonitor,
-} from './callAudioEngine.js';
+    preferAudioCodecs,
+    preferVideoCodecs,
+} from './mcs/call/rtc.js';
+import { createRecovery, pendingSenders } from './mcs/call/recovery.js';
+import { tuneEncoding } from './mcs/call/encoding.js';
+import { createCapture } from './mcs/call/capture.js';
+import { deviceError } from './mcs/call/deviceError.js';
+import { createAudioPlayback, watchRemoteTrack } from './mcs/call/playback.js';
+import { createMicLevelMonitor } from './mcs/call/micMeter.js';
+import { createCallingState, applyJoinedToCalling, applyDeclineToCalling, CALLING_TIMEOUT_MS } from './mcs/call/calling.js';
+import { stopIncomingRingtone, startIncomingRingtone, startOutgoingCallSound, stopOutgoingCallSound } from './mcs/sound/ringtones.js';
 import '../iconsExtra.js';
 
 // 複数の通話/ステージへ同時参加できるよう、状態はルームキー単位の record で持つ。
 // record = { key, session, panel, window, pending }
 // session は通話1件分のメディア/ロスター状態、panel は対応する dialog。
 const calls = new Map();
-const openingKeys = new Set();
+const openingKeys = new Map();
 let requestSequence = 0;
 let panelSequence = 0;
 const captureSupported = () => typeof navigator.mediaDevices?.getUserMedia === 'function' && typeof globalThis.MediaStream === 'function';
@@ -35,110 +52,133 @@ const keyFor = (kind, id) => `${kind}:${id}`;
 // --- WebRTC 送受信の品質・帯域・遅延チューニング -------------------------------
 // カメラは動き優先、画面共有は解像度（文字）優先で符号化する。contentHint を
 // 取得時にトラックへ付け、送信パラメータ側で maxBitrate 等を決める目印にする。
+const QUALITY_STORAGE_KEY = 'nyaitter_call_quality';
 const isScreenTrack = track => track?.kind === 'video' && (track.contentHint === 'detail' || track.contentHint === 'text');
-const effectiveTier = current => current?.qualityMode === 'auto'
-    ? (current?.autoController?.getTier?.() || 'high')
-    : (AUDIO_PROFILES[current?.qualityMode] ? current.qualityMode : 'high');
-const qualityProfile = current => getAudioProfile(effectiveTier(current));
-const qualityLabel = level => level === 'auto' ? '自動' : (AUDIO_PROFILES[level]?.badge || '標準');
+
+function loadQualityMode() {
+    try { return normalizeQualityMode(localStorage.getItem(QUALITY_STORAGE_KEY)); } catch (_) { return 'auto'; }
+}
+function saveQualityMode(mode) {
+    try { localStorage.setItem(QUALITY_STORAGE_KEY, normalizeQualityMode(mode)); } catch (_) {}
+}
+const qualitySnapshot = current => current?.autoController?.getSnapshot?.() || null;
+const qualityParams = current => qualitySnapshot(current)?.params || null;
+const effectiveQuality = current => current?.autoController?.getQ?.() ?? 0.5;
+
+function applyRangeFill(input) {
+    if (!input) return;
+    const min = Number(input.min) || 0;
+    const max = Number(input.max);
+    const value = Number(input.value);
+    if (!Number.isFinite(max) || max <= min || !Number.isFinite(value)) return;
+    const pct = Math.max(0, Math.min(100, ((value - min) / (max - min)) * 100));
+    input.style.setProperty('--mcs-range-pct', `${pct.toFixed(1)}%`);
+}
 
 function updateQualityUi(record, snapshot = null) {
     const panel = record?.panel;
     const current = record?.session;
     if (!panel || !current) return;
-    const tier = snapshot?.tier || effectiveTier(current);
-    const profile = getAudioProfile(tier);
-    const isAuto = current.qualityMode === 'auto';
-    const kbps = snapshot?.audioBitrateKbps ?? Math.round(profile.audioBitrate / 1000);
+    const state = snapshot || qualitySnapshot(current);
+    const mode = normalizeQualityMode(state?.mode || current.qualityMode);
     const pill = panel.querySelector('[data-call-quality-pill]');
     if (pill) {
         pill.hidden = !current.joined;
-        pill.dataset.tier = tier;
+        pill.dataset.mode = mode;
+        pill.dataset.fallback = String(Boolean(state?.superFallback));
         const text = pill.querySelector('[data-call-quality-pill-text]');
-        if (text) text.textContent = `${isAuto ? '自動・' : ''}${profile.badge} ${kbps}k`;
+        if (text) text.textContent = modeLabel(mode);
     }
-    const out = panel.querySelector('[data-call-quality-value]');
-    if (out) out.textContent = isAuto ? `自動 (${profile.badge})` : profile.badge;
-    for (const btn of panel.querySelectorAll('[data-quality-preset]')) {
-        const active = btn.dataset.qualityPreset === current.qualityMode;
-        btn.classList.toggle('is-active', active);
-        btn.setAttribute('aria-pressed', String(active));
+    const slider = panel.querySelector('[data-call-quality]');
+    if (slider) {
+        slider.value = String(modeToSlider(mode));
+        slider.setAttribute('aria-valuetext', modeLabel(mode));
+        applyRangeFill(slider);
+    }
+    for (const tick of panel.querySelectorAll('[data-quality-tick]')) {
+        tick.classList.toggle('is-active', tick.dataset.qualityTick === mode);
+    }
+    const desc = panel.querySelector('[data-call-quality-desc]');
+    if (desc) {
+        desc.textContent = state && mode === 'auto'
+            ? t('callview.quality_status_auto', { kbps: state.audioBitrateKbps, rtt: state.rttMs })
+            : t(`callview.quality_desc_${mode}`);
     }
     for (const btn of panel.querySelectorAll('[data-audio-mode]')) {
         const active = btn.dataset.audioMode === (current.audioMode || 'voice');
         btn.classList.toggle('is-active', active);
         btn.setAttribute('aria-pressed', String(active));
     }
-    if (snapshot) {
-        const setText = (sel, val) => { const el = panel.querySelector(sel); if (el) el.textContent = val; };
-        setText('[data-metric-bitrate]', `${snapshot.audioBitrateKbps} kbps`);
-        setText('[data-metric-jitter]', `${snapshot.jitterBufferMs} ms`);
-        setText('[data-metric-rtt]', `${snapshot.rttMs} ms`);
-        setText('[data-metric-loss]', `${snapshot.lossPct}%`);
-    }
 }
 
-function tuneSender(sender, current, videoBitrateCap = Infinity) {
-    const track = sender?.track;
-    if (!track || typeof sender.getParameters !== 'function' || typeof sender.setParameters !== 'function') return;
-    try {
-        const params = sender.getParameters();
-        if (!Array.isArray(params.encodings) || !params.encodings.length) params.encodings = [{}];
-        const encoding = params.encodings[0];
-        const profile = qualityProfile(current);
-        if (track.kind === 'audio') {
-            encoding.maxBitrate = profile.audioBitrate;
-            encoding.networkPriority = 'high';
-            encoding.priority = 'high';
-        } else {
-            const screen = isScreenTrack(track);
-            const profileBitrate = screen ? profile.screenBitrate : profile.videoBitrate;
-            encoding.maxBitrate = Math.max(120000, Math.min(profileBitrate, videoBitrateCap));
-            encoding.maxFramerate = screen
-                ? Math.min(profile.framerate, 15)
-                : videoBitrateCap < 500000 ? Math.min(profile.framerate, 15) : profile.framerate;
-            encoding.networkPriority = 'high';
-            encoding.priority = 'high';
-            params.degradationPreference = screen
-                ? 'maintain-resolution'
-                : videoBitrateCap < 500000 ? 'maintain-framerate' : 'balanced';
-        }
-        const result = sender.setParameters(params);
-        if (result && typeof result.catch === 'function') result.catch(() => {});
-    } catch (_) {}
-}
 function tunePeerSenders(peer, current) {
     for (const sender of peer?.pc?.getSenders?.() || []) {
-        tuneSender(sender, current, peer.videoBitrateCap ?? Infinity);
+        tuneEncoding(sender, qualityParams(current), { screen: isScreenTrack(sender.track), videoCap: peer.videoBitrateCap });
     }
 }
 
+const statNonNegative = (value) => {
+    const n = Number(value);
+    return Number.isFinite(n) && n > 0 ? n : 0;
+};
+const statLoss = (value) => {
+    const n = Number(value);
+    return Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 0;
+};
+
 async function adaptPeerSenders(peer, current, record) {
-    if (peer.closed || peer.statsInFlight || peer.pc.connectionState !== 'connected' || !peer.pc.getStats) return;
+    if (!peer || peer.closed || peer.statsInFlight || peer.current !== current) return;
+    if (!peer.pc || typeof peer.pc.getStats !== 'function') return;
     peer.statsInFlight = true;
     try {
         const stats = await peer.pc.getStats();
         if (peer.closed || peer.current !== current) return;
+        if (!stats || typeof stats.values !== 'function') return;
         peer.statsErrorLogged = false;
+        if (current.joined && !current.reconnecting && getRealtimeChannel()?.readyState === WebSocket.OPEN) {
+            const source = current.roster.find(person => String(person.user_id) === String(peer.id));
+            const action = peer.recovery.check({
+                pc: peer.pc, report: stats,
+                expected: source && !source.muted && !source.force_muted ? [String(peer.id)] : [],
+                received: [...peer.received.keys()].filter(track => track.kind === 'audio').map(track => ({ track, userId: String(peer.id) })),
+            });
+            if (action) {
+                if (action === 'ice') peer.pc.restartIce();
+                if (action === 'reset') repairConnection(record, peer);
+                if (action === 'failed') {
+                    status(record, t('call.repair_failed'));
+                    setJoinRetryVisible(record, true);
+                } else if (action === 'recovered') {
+                    if (![...current.peers.values()].some(other => other.recovery.recovering)) {
+                        status(record, '');
+                        setJoinRetryVisible(record, false);
+                    }
+                } else status(record, t('call.repairing'));
+            }
+        }
+        if (peer.closed || peer.pc.connectionState !== 'connected') return;
         let availableBitrate = Infinity;
         let packetLoss = 0;
         let roundTripTime = 0;
         let jitter = 0;
         let remoteSpeaking = false;
         for (const report of stats.values()) {
+            if (!report) continue;
             if (report.type === 'candidate-pair'
                 && (report.selected || (report.nominated && report.state === 'succeeded'))
-                && Number.isFinite(report.availableOutgoingBitrate)) {
+                && typeof report.availableOutgoingBitrate === 'number'
+                && Number.isFinite(report.availableOutgoingBitrate) && report.availableOutgoingBitrate >= 0) {
                 availableBitrate = Math.min(availableBitrate, report.availableOutgoingBitrate);
             }
             if (report.type === 'remote-inbound-rtp') {
-                packetLoss = Math.max(packetLoss, Number(report.fractionLost) || 0);
-                roundTripTime = Math.max(roundTripTime, Number(report.roundTripTime) || 0);
-                jitter = Math.max(jitter, Number(report.jitter) || 0);
+                packetLoss = Math.max(packetLoss, statLoss(report.fractionLost));
+                roundTripTime = Math.max(roundTripTime, statNonNegative(report.roundTripTime));
+                jitter = Math.max(jitter, statNonNegative(report.jitter));
             }
             if (report.type === 'inbound-rtp' && report.kind === 'audio') {
-                jitter = Math.max(jitter, Number(report.jitter) || 0);
-                if (Number(report.audioLevel) > 0.04) remoteSpeaking = true;
+                jitter = Math.max(jitter, statNonNegative(report.jitter));
+                const level = Number(report.audioLevel);
+                if (Number.isFinite(level) && level > 0.04) remoteSpeaking = true;
             }
         }
         const remoteCard = findPersonCard(record, peer.id);
@@ -146,7 +186,7 @@ async function adaptPeerSenders(peer, current, record) {
 
         const snapshot = current.autoController?.update(
             { rtt: roundTripTime, loss: packetLoss, jitter, availableOutgoingBitrate: availableBitrate },
-            { audioMode: current.audioMode || 'voice', manualLevel: current.qualityMode || 'auto' },
+            { audioMode: current.audioMode || 'voice', mode: current.qualityMode || 'auto' },
         );
         if (snapshot) {
             for (const receiver of peer.pc.getReceivers?.() || []) {
@@ -157,11 +197,11 @@ async function adaptPeerSenders(peer, current, record) {
             if (record) updateQualityUi(record, snapshot);
         }
 
-        const videoSenderCount = (peer.pc.getSenders() || [])
-            .filter(sender => sender.track?.kind === 'video').length;
+        const videoSenderCount = (peer.pc.getSenders?.() || [])
+            .filter(sender => sender?.track?.kind === 'video').length;
         const connectedVideoPeers = [...current.peers.values()].filter(candidate =>
-            candidate.pc.connectionState === 'connected'
-            && candidate.pc.getSenders().some(sender => sender.track?.kind === 'video'),
+            candidate?.pc?.connectionState === 'connected'
+            && (candidate.pc.getSenders?.() || []).some(sender => sender?.track?.kind === 'video'),
         ).length;
         let nextCap = Infinity;
         if (videoSenderCount && Number.isFinite(availableBitrate)) {
@@ -192,7 +232,7 @@ async function adaptPeerSenders(peer, current, record) {
     }
 }
 
-const videoCaptureConstraints = (deviceId = '') => getVideoCaptureConstraints(deviceId);
+const videoCaptureConstraints = (deviceId = '', quality = 0.5) => getVideoCaptureConstraints(deviceId, quality);
 const audioCaptureConstraints = (deviceId = '', mode = 'voice') => getAudioCaptureConstraints(deviceId, mode);
 
 function send(record, type, data = {}) {
@@ -224,8 +264,86 @@ function updateWaitingForOther(record) {
     );
     const element = record.panel?.querySelector('[data-call-status]');
     if (!element) return;
-    if (session.waitingForOther) element.textContent = t('call.waiting_for_other');
-    else if (element.textContent === t('call.waiting_for_other')) element.textContent = '';
+    const calling = Boolean(session.calling?.active);
+    if (session.waitingForOther) element.textContent = calling ? t('call.calling') : t('call.waiting_for_other');
+    else if (['call.waiting_for_other', 'call.calling', 'call.not_answered'].some(key => element.textContent === t(key))) element.textContent = '';
+}
+
+// 発信中の相手をグレーの参加者として見せるための仮の名簿。
+function callingPlaceholders(record) {
+    const session = record.session;
+    const calling = session?.calling;
+    if (!calling?.active || !calling.targets?.length) return [];
+    const byId = new Map((session.dmMembers || []).map((member) => [String(member.id), member]));
+    const present = new Set((session.roster || []).map((person) => String(person.user_id)));
+    return calling.targets
+        .filter((id) => !present.has(String(id)))
+        .map((id) => {
+            const member = byId.get(String(id));
+            return {
+                user_id: id,
+                name: member?.name || t('call.participant_fallback'),
+                role: 'member',
+                guest: false,
+                muted: true,
+                camera: false,
+                calling: true,
+                display_ranks: member?.display_ranks,
+            };
+        });
+}
+
+function rosterForDisplay(record) {
+    const session = record.session;
+    return [...(session?.roster || []), ...callingPlaceholders(record)];
+}
+
+function beginCalling(record) {
+    const session = record.session;
+    if (!session || session.kind !== 'dm' || session.calling) return;
+    const state = createCallingState({
+        members: session.dmMembers,
+        selfId: session.localUserId,
+        joinedIds: session.roster.map((person) => person.user_id),
+        declinedIds: [...(session.declinedIds || [])],
+    });
+    if (!state) return;
+    session.calling = state;
+    startOutgoingCallSound({ maxMs: CALLING_TIMEOUT_MS });
+    clearTimeout(session.callingTimer);
+    session.callingTimer = setTimeout(() => endCalling(record, 'timeout'), Math.max(0, state.until - Date.now()));
+    rerenderRoster(record);
+    updateWaitingForOther(record);
+}
+
+function endCalling(record, reason = '') {
+    const session = record.session;
+    if (!session?.calling) return;
+    session.calling = null;
+    if (session.callingTimer) { clearTimeout(session.callingTimer); session.callingTimer = null; }
+    stopOutgoingCallSound();
+    if (reason !== 'leave' && record.session === session && record.panel) {
+        rerenderRoster(record);
+        updateWaitingForOther(record);
+        if (reason === 'timeout') status(record, t('call.not_answered'));
+    }
+}
+
+function handleCallDeclined(record, fromUserId) {
+    const session = record.session;
+    if (!session?.calling) return;
+    const next = applyDeclineToCalling(session.calling, fromUserId);
+    if (next === session.calling) return;
+    session.calling = next;
+    (session.declinedIds ||= new Set()).add(String(fromUserId));
+    if (!next) {
+        if (session.callingTimer) { clearTimeout(session.callingTimer); session.callingTimer = null; }
+        stopOutgoingCallSound();
+        if (record.panel) status(record, '');
+    }
+    if (record.session === session && record.panel) rerenderRoster(record);
+    updateWaitingForOther(record);
+    if (!next) status(record, t('call.not_answered'));
 }
 
 // Keep a live media node inside the document (but hidden) instead of detaching it.
@@ -240,7 +358,7 @@ function rerenderRoster(record) {
     const session = record.session;
     const panel = record.panel;
     if (!session || !panel) return;
-    renderParticipants(panel, session.roster, session.kind, session.localUserId, session.screenShares, session.role === 'host', session.preferences);
+    renderParticipants(panel, rosterForDisplay(record), session.kind, session.localUserId, session.screenShares, session.role === 'host', session.preferences);
     placeLocalTiles(record);
     applyPersonPreferences(record);
     // Per-person camera-hide is a presentation-only preference (CSS via
@@ -254,25 +372,35 @@ function rerenderRoster(record) {
     renderPersonSheet(record);
 }
 
+function updatePersonMute(record, id, pref) {
+    if (id === String(record.session.localUserId)) return;
+    const person = findPersonCard(record, id);
+    if (!person || person.dataset.calling === 'true') return;
+    const muted = Boolean(pref.muted || pref.volume === 0);
+    if (person.dataset.mutedLocal === String(muted)) return;
+    person.dataset.mutedLocal = String(muted);
+    const mic = person.querySelector('.mcs-person-mic');
+    const label = t(muted ? 'call.muted_for_me' : person.dataset.muted === 'true' ? 'callview.mic_muted' : 'callview.mic_on');
+    mic.innerHTML = muted ? ICONS.mute : ICONS.microphone;
+    mic.setAttribute('aria-label', label);
+    mic.title = label;
+}
+
 function applyPersonPreferences(record) {
     const session = record.session;
     const panel = record.panel;
     if (!session || !panel) return;
     for (const [id, pref] of Object.entries(session.preferences || {})) {
-        for (const video of panel.querySelectorAll(`.call-person[data-panel-id="${CSS.escape(id)}"] video`)) {
-            if (!video.matches('[data-local-preview]')) {
-                video.muted = Boolean(pref.muted);
-                video.volume = Number.isFinite(pref.volume) ? pref.volume : 1;
-            }
-        }
-        for (const card of panel.querySelectorAll(`.call-person[data-panel-id="${CSS.escape(id)}"]`)) {
+        session.playback.configure(id, pref);
+        updatePersonMute(record, id, pref);
+        for (const card of panel.querySelectorAll(`.mcs-person[data-panel-id="${CSS.escape(id)}"]`)) {
             card.dataset.personCameraHidden = String(Boolean(pref.cameraHidden));
         }
-        const slider = panel.querySelector(`.call-person[data-panel-id="${CSS.escape(id)}"] [data-person-volume]`);
+        const slider = panel.querySelector(`.mcs-person[data-panel-id="${CSS.escape(id)}"] [data-person-volume]`);
         if (slider) slider.value = String(Math.round((pref.volume ?? 1) * 100));
     }
-    for (const card of panel.querySelectorAll('.call-person[data-user-id]')) card.dataset.personChatHidden = String(Boolean(session.preferences[String(card.dataset.userId)]?.chatHidden));
-    for (const message of panel.querySelectorAll('.call-message[data-user-id]')) message.hidden = Boolean(session.preferences[String(message.dataset.userId)]?.chatHidden);
+    for (const card of panel.querySelectorAll('.mcs-person[data-user-id]')) card.dataset.personChatHidden = String(Boolean(session.preferences[String(card.dataset.userId)]?.chatHidden));
+    for (const message of panel.querySelectorAll('.mcs-message[data-user-id]')) message.hidden = Boolean(session.preferences[String(message.dataset.userId)]?.chatHidden);
 }
 
 async function hostModerate(record, userId, action) {
@@ -293,11 +421,14 @@ function openPersonSheet(record, panelId, userId) {
     sheet.dataset.userId = String(userId);
     sheet.hidden = false;
     renderPersonSheet(record);
+    sheet.querySelector('.mcs-sheet-card').focus({ preventScroll: true });
 }
 
 function closePersonSheet(record) {
     const sheet = record.panel?.querySelector('[data-call-person-sheet]');
-    if (sheet) sheet.hidden = true;
+    if (!sheet || sheet.hidden) return;
+    sheet.hidden = true;
+    findPersonCard(record, sheet.dataset.userId, sheet.dataset.panelId?.startsWith('screen:'))?.focus({ preventScroll: true });
 }
 
 function renderPersonSheet(record) {
@@ -311,20 +442,32 @@ function renderPersonSheet(record) {
     const isScreen = String(panelId).startsWith('screen:');
     const isSelf = String(userId) === String(session.localUserId) && !isScreen;
     if (!person && !isSelf) { closePersonSheet(record); return; }
-    const name = person ? (person.guest ? person.name : `@${person.name || t('call.participant_fallback')}`) : '';
-    sheet.querySelector('[data-sheet-name]').textContent = isScreen ? t('callview.share_screen_label') : name;
-    const prefs = { ...(session.preferences[String(panelId)] || {}), chatHidden: Boolean(session.preferences[String(userId)]?.chatHidden) };
-    const row = (attrs, label, active, danger = false) => `<button type="button" class="call-sheet-row${active ? ' is-active' : ''}${danger ? ' is-danger' : ''}" ${attrs}><span>${escapeHTML(label)}</span>${active !== null ? `<span class="call-sheet-state">${active ? t('callview.device_on') : t('callview.device_off')}</span>` : ''}</button>`;
-    const rows = [];
-    if (!isSelf) {
-        const volume = Math.round((Number.isFinite(prefs.volume) ? prefs.volume : 1) * 100);
-        rows.push(`<label class="call-sheet-volume"><span>${t('callview.volume')}</span><input type="range" min="0" max="200" step="5" value="${volume}" data-person-volume aria-label="${t('callview.person_volume_label', { name: escapeHTML(name) })}"></label>`);
+    if (isScreen && !session.screenShares.has(String(userId))) { closePersonSheet(record); return; }
+    const name = person?.name || t('call.participant_fallback');
+    sheet.querySelector('[data-sheet-name]').textContent = isScreen ? t('call.screen_label', { handle: name }) : name;
+    const face = sheet.querySelector('[data-sheet-avatar]');
+    if (face.dataset.id !== userId) {
+        face.dataset.id = userId;
+        face.innerHTML = avatar(person || getCurrentUser());
     }
-    rows.push(row('data-person-action="mute"', prefs.muted ? t('call.pref_unmute') : t('call.pref_mute'), Boolean(prefs.muted)));
-    rows.push(row('data-person-action="camera"', prefs.cameraHidden ? t('call.pref_show_video') : t('call.pref_hide_video'), Boolean(prefs.cameraHidden)));
-    rows.push(row('data-person-action="chat"', prefs.chatHidden ? t('call.pref_show_chat') : t('call.pref_hide_chat'), Boolean(prefs.chatHidden)));
-    rows.push(row('data-person-action="pin"', prefs.pinned ? t('call.pref_unpin') : t('call.pref_pin'), Boolean(prefs.pinned)));
-    rows.push(row('data-person-action="hide"', prefs.hidden ? t('call.pref_show') : t('call.pref_shelve'), Boolean(prefs.hidden)));
+    sheet.querySelector('[data-sheet-handle]').textContent = person?.guest ? t('stage.role_guest') :
+        getUserDisplayId({ id: userId, nyaitter_id: person?.nyaitter_id, handle_id: person?.handle_id });
+    const prefs = session.preferences[panelId] || {};
+    const rows = [];
+    if (!isSelf && !isScreen) {
+        rows.push(volumeControl(name, prefs.volume));
+        rows.push(preferenceButton('mute', ICONS.mute, t('call.personal_mute'), prefs.muted));
+    } else if (isSelf) {
+        rows.push(preferenceButton('mic', ICONS.microphone, t('call.device_microphone'), hasActiveMicrophone(session), session.forceMuted ? 'disabled' : ''));
+        rows.push(preferenceButton('video', ICONS.camera, t('call.device_camera'), session.capture.active('video'), session.forceCameraOff ? 'disabled' : ''));
+    }
+    if (!isSelf && (isScreen || person?.camera || prefs.cameraHidden)) {
+        rows.push(preferenceButton('camera', ICONS.eyeOff, t('call.personal_hide_video'), prefs.cameraHidden));
+    }
+    if (!isSelf && !isScreen) rows.push(preferenceButton('chat', ICONS.reply, t('call.personal_hide_chat'), session.preferences[userId]?.chatHidden));
+    rows.push(preferenceButton('pin', ICONS.pin, t('call.personal_focus'), prefs.pinned));
+    rows.push(preferenceButton('hide', ICONS.minimize, t('call.personal_compact'), prefs.hidden));
+    const row = (attrs, label, active, danger = false) => `<button type="button" class="mcs-sheet-row${danger ? ' is-danger' : ''}" ${attrs}><span>${escapeHTML(label)}</span>${active !== null ? `<span class="mcs-sheet-state">${active ? t('callview.device_on') : t('callview.device_off')}</span>` : ''}</button>`;
     if (session.role === 'host' && person) {
         if (isSelf) {
             rows.push(row('data-host-action="pin"', person.force_pinned ? t('call.host_unpin') : t('call.host_pin'), Boolean(person.force_pinned)));
@@ -341,29 +484,78 @@ function renderPersonSheet(record) {
     const body = sheet.querySelector('[data-sheet-body]');
     body.dataset.panelId = String(panelId);
     body.dataset.userId = String(userId);
-    body.innerHTML = rows.join('');
+    const html = rows.join('');
+    if (record.sheetHtml === html) return;
+    record.sheetHtml = html;
+    const focused = body.contains(document.activeElement) ? document.activeElement : null;
+    body.innerHTML = html;
+    if (focused) {
+        const target = focused.matches('[data-person-volume]') ? body.querySelector('[data-person-volume]') :
+            [...body.querySelectorAll('[data-person-action]')].find(button => button.dataset.personAction === focused.dataset.personAction);
+        (target || sheet.querySelector('.mcs-sheet-card')).focus({ preventScroll: true });
+    }
 }
 
 function actionLabel(record, action, label, active = false) {
     const panel = record.panel;
-    const button = panel?.querySelector(`.call-panel-footer [data-call-action="${action}"]`) || panel?.querySelector(`[data-call-action="${action}"]`);
+    const button = panel?.querySelector(`.mcs-call-footer [data-call-action="${action}"]`) || panel?.querySelector(`[data-call-action="${action}"]`);
     if (!button) return;
     button.title = label;
     button.setAttribute('aria-label', label);
     button.classList.toggle('is-active', active);
-    if (action === 'share' || action === 'transcribe' || action === 'chat') button.setAttribute('aria-pressed', String(active));
+    if (button.hasAttribute('aria-pressed')) button.setAttribute('aria-pressed', String(active));
     const text = button.querySelector('[data-call-label]') || button.querySelector('span');
     if (text) text.textContent = label;
+}
+
+function setMore(panel, open) {
+    const menu = panel.querySelector('[data-call-more]');
+    const opener = panel.querySelector('[data-call-action="more"]');
+    if (!menu || !opener || menu.hidden === !open) return;
+    menu.hidden = !open;
+    opener.setAttribute('aria-expanded', String(open));
+    if (open) menu.querySelector('button:not([hidden])')?.focus({ preventScroll: true });
+    else if (menu.contains(document.activeElement)) opener.focus({ preventScroll: true });
+}
+
+function updateHeader(record) {
+    const current = record.session;
+    if (!current?.joined) return;
+    const connected = [...current.peers.values()].some(peer => peer.pc.connectionState === 'connected');
+    const state = current.reconnecting || [...current.peers.values()].some(peer => peer.recovery.recovering) ? 'reconnecting' : connected ? 'connected' : current.peers.size ? 'connecting_media' : 'title_fallback';
+    if (connected && !current.connectedAt) current.connectedAt = Date.now();
+    if (current.connectedAt && !current.peers.size && !current.reconnecting) current.connectedAt = null;
+    record.panel.dataset.connection = state;
+    const label = record.panel.querySelector('[data-call-connection]');
+    const text = current.quiet ? t('call.quiet_state') : t('call.' + state);
+    if (label.textContent !== text) label.textContent = text;
+    const timer = record.panel.querySelector('[data-call-timer]');
+    timer.textContent = current.connectedAt ? durationText(Math.floor((Date.now() - current.connectedAt) / 1000)) : '';
+}
+
+function setChatUnread(record, count) {
+    record.session.unread = count;
+    const button = record.panel.querySelector('.mcs-dock [data-call-action="chat"]');
+    if (count) button.dataset.unread = count > 99 ? '99+' : String(count);
+    else delete button.dataset.unread;
+    record.panel.querySelector('.mcs-chat-latest').hidden = !count;
+}
+
+function latestChat(record) {
+    const log = record.panel.querySelector('[data-call-messages]');
+    log.scrollTop = log.scrollHeight;
+    setChatUnread(record, 0);
 }
 
 function createPanel(record) {
     if (record.panel) return record.panel;
     const panel = document.createElement('dialog');
     record.panel = panel;
-    panel.className = 'call-panel';
+    panel.className = 'call-panel mcs-call';
     panel.setAttribute('aria-labelledby', `call-title-${record.uid}`);
     document.body.append(panel);
     panel.addEventListener('click', event => {
+        if (!event.target.closest('[data-call-action="more"]')) setMore(panel, false);
         const settingsDialog = panel.querySelector('[data-call-settings]');
         if (settingsDialog && !settingsDialog.hidden && event.target === settingsDialog) { setSettingsOpen(record, false); return; }
         if (event.target.closest('[data-sheet-close]')) { closePersonSheet(record); return; }
@@ -381,73 +573,56 @@ function createPanel(record) {
             }
             const prefs = session.preferences[panelId] ||= {};
             const action = personControl.dataset.personAction;
+            if (action === 'mic' || action === 'video') {
+                const kind = action === 'mic' ? 'audio' : 'video';
+                void updateDevices(record, { [kind]: !session.capture.active(kind) }).then(() => renderPersonSheet(record));
+                return;
+            }
             if (action === 'mute') {
                 prefs.muted = !prefs.muted;
-                const self = panelId === String(session.localUserId) && !panelId.startsWith('screen:');
-                if (self && session.forceMuted && !prefs.muted) { prefs.muted = true; return; }
-                panel.querySelectorAll(`.call-person[data-panel-id="${CSS.escape(panelId)}"] video`).forEach(video => { if (!video.matches('[data-local-preview]')) video.muted = prefs.muted; });
-                if (self) {
-                    for (const track of localTracks(session, 'audio')) track.enabled = !prefs.muted;
-                    if (prefs.muted) stopLocalTranscription(session); else startLocalTranscription(record, session);
-                    sendState(record);
-                    syncDeviceInputs(record, session);
-                }
-                panel.querySelectorAll(`[data-panel-id="${CSS.escape(panelId)}"] [data-person-action="mute"]`).forEach(button => button.classList.toggle('is-active', prefs.muted));
+                session.playback.configure(id, prefs);
                 rerenderRoster(record);
             } else if (action === 'camera') {
                 const self = panelId === String(session.localUserId) && !panelId.startsWith('screen:');
                 if (self && session.forceCameraOff) { prefs.cameraHidden = true; rerenderRoster(record); return; }
                 prefs.cameraHidden = !prefs.cameraHidden;
-                panel.querySelectorAll(`.call-person[data-panel-id="${CSS.escape(panelId)}"]`).forEach(node => node.dataset.personCameraHidden = String(prefs.cameraHidden));
+                panel.querySelectorAll(`.mcs-person[data-panel-id="${CSS.escape(panelId)}"]`).forEach(node => node.dataset.personCameraHidden = String(prefs.cameraHidden));
                 panel.querySelectorAll(`[data-panel-id="${CSS.escape(panelId)}"] [data-person-action="camera"]`).forEach(button => button.classList.toggle('is-active', prefs.cameraHidden));
                 rerenderRoster(record);
             } else if (action === 'chat') {
                 const chatPrefs = session.preferences[id] ||= {};
                 chatPrefs.chatHidden = !chatPrefs.chatHidden;
-                panel.querySelectorAll(`.call-message[data-user-id="${CSS.escape(id)}"]`).forEach(node => { node.hidden = chatPrefs.chatHidden; });
-                panel.querySelectorAll(`.call-person[data-user-id="${CSS.escape(id)}"]`).forEach(node => node.dataset.personChatHidden = String(chatPrefs.chatHidden));
+                panel.querySelectorAll(`.mcs-message[data-user-id="${CSS.escape(id)}"]`).forEach(node => { node.hidden = chatPrefs.chatHidden; });
+                panel.querySelectorAll(`.mcs-person[data-user-id="${CSS.escape(id)}"]`).forEach(node => node.dataset.personChatHidden = String(chatPrefs.chatHidden));
                 panel.querySelectorAll(`[data-user-id="${CSS.escape(id)}"] [data-person-action="chat"]`).forEach(button => button.classList.toggle('is-active', chatPrefs.chatHidden));
                 rerenderRoster(record);
-            } else if (action === 'pin') { prefs.pinned = !prefs.pinned; prefs.hidden = false; rerenderRoster(record); }
+            } else if (action === 'pin') {
+                prefs.pinned = !prefs.pinned;
+                prefs.hidden = false;
+                if (prefs.pinned) for (const other of Object.values(session.preferences)) {
+                    if (other !== prefs) other.pinned = false;
+                }
+                rerenderRoster(record);
+            }
             else if (action === 'hide') { prefs.hidden = !prefs.hidden; if (prefs.hidden) prefs.pinned = false; rerenderRoster(record); }
             else rerenderRoster(record);
             renderPersonSheet(record);
             return;
         }
-        const personCard = event.target.closest('.call-person, .call-listeners li');
-        if (personCard && !event.target.closest('button, input, a')) {
+        const personCard = event.target.closest('.mcs-person, .mcs-listeners li');
+        if (personCard && personCard.dataset.calling !== 'true' && !event.target.closest('button, input, a')) {
             if (record.session) openPersonSheet(record, personCard.dataset.panelId || personCard.dataset.userId, personCard.dataset.userId);
             return;
         }
         const action = event.target.closest('[data-call-action]')?.dataset.callAction;
-        if (event.target.closest('[data-quality-preset]')) {
-            const preset = event.target.closest('[data-quality-preset]').dataset.qualityPreset;
-            applyQuality(record, preset);
-            return;
-        }
         if (event.target.closest('[data-audio-mode]')) {
             const mode = event.target.closest('[data-audio-mode]').dataset.audioMode;
             void applyAudioMode(record, mode).catch(error => status(record, error.message));
             return;
         }
-        const ringBtn = event.target.closest('[data-ringtone-select]');
-        if (ringBtn) {
-            const id = setSelectedRingtone(ringBtn.dataset.ringtoneSelect);
-            for (const item of panel.querySelectorAll('[data-call-ringtone-list] .call-ringtone-item')) {
-                const btn = item.querySelector('[data-ringtone-select]');
-                const selected = btn?.dataset.ringtoneSelect === id;
-                item.classList.toggle('is-selected', selected);
-                if (btn) btn.setAttribute('aria-checked', String(selected));
-                const ind = item.querySelector('.call-ringtone-indicator');
-                if (ind) ind.textContent = selected ? '適用中' : '試聴';
-            }
-            previewRingtone(id);
-            return;
-        }
         if (!action) return;
         void perform(record, action).catch(error => {
-            if (action === 'share') console.error(error);
-            else status(record, error.message);
+            if (action !== 'share' || error.name !== 'NotAllowedError') status(record, error.message);
         });
     });
     panel.addEventListener('change', event => {
@@ -455,26 +630,46 @@ function createPanel(record) {
             const kind = event.target.dataset.callDevice;
             void updateDevices(record, { [kind]: event.target.checked }).catch(error => status(record, error.message));
         }
-        if (event.target.matches('[data-call-input-select]')) {
-            void switchInputDevice(record, event.target.dataset.callInputSelect, event.target.value).catch(error => status(record, error.message));
+        if (event.target.matches('[data-call-appearance]')) {
+            panel.dataset.appearance = event.target.value;
+            try { localStorage.setItem('nyaitter_call_appearance', event.target.value); } catch {}
         }
-        if (event.target.matches('[data-person-volume]')) {
-            const id = event.target.closest('[data-panel-id], [data-user-id]')?.dataset.panelId || event.target.closest('[data-user-id]')?.dataset.userId;
-            if (id && record.session) {
-                const volume = Number(event.target.value) / 100;
-                record.session.preferences[id] ||= {}; record.session.preferences[id].volume = volume;
-                panel.querySelectorAll(`.call-person[data-panel-id="${CSS.escape(id)}"] video`).forEach(video => { if (!video.matches('[data-local-preview]')) video.volume = volume; });
-            }
+        if (event.target.matches('[data-call-input-select="output"]')) {
+            const session = record.session;
+            const id = event.target.value;
+            void session.playback.setOutput(id).then(() => { session.inputDevices.output = id; }, () => {
+                event.target.value = session.inputDevices.output;
+                status(record, t('call.change_output_error'));
+            });
+        } else if (event.target.matches('[data-call-input-select]')) {
+            void switchInputDevice(record, event.target.dataset.callInputSelect, event.target.value).catch(error => status(record, error.message));
         }
     });
     panel.addEventListener('input', event => {
+        if (event.target.matches('[data-person-volume]')) {
+            const id = event.target.closest('[data-user-id]')?.dataset.userId;
+            if (id && record.session) {
+                const prefs = record.session.preferences[id] ||= {};
+                prefs.volume = changeVolume(event.target);
+                record.session.playback.configure(id, prefs);
+                updatePersonMute(record, id, prefs);
+            }
+            return;
+        }
         if (!event.target.matches('[data-call-quality]')) return;
-        const level = ['low', 'middle', 'high'][Number(event.target.value)] || 'middle';
-        applyQuality(record, level);
+        applyQuality(record, sliderToMode(Number(event.target.value)));
     });
     panel.addEventListener('keydown', event => {
-        if (event.key !== 'Escape') return;
         const sheet = panel.querySelector('[data-call-person-sheet]');
+        trapFocus(event, sheet);
+        trapFocus(event, panel.querySelector('[data-call-settings]'));
+        if ((event.key === 'Enter' || event.key === ' ') && event.target.matches('.mcs-person[role="button"]')) {
+            event.preventDefault();
+            event.target.click();
+            return;
+        }
+        if (event.key !== 'Escape') return;
+        if (!panel.querySelector('[data-call-more]').hidden) { event.stopPropagation(); setMore(panel, false); return; }
         if (sheet && !sheet.hidden) { event.stopPropagation(); closePersonSheet(record); return; }
         if (panel.querySelector('[data-call-settings]')?.hidden) return;
         event.stopPropagation();
@@ -492,7 +687,15 @@ function createPanel(record) {
 
 function showPanel(record) {
     createPanel(record);
+    const host = document.getElementById('call-content');
+    if (host && !host.contains(record.panel)) host.replaceChildren(record.panel);
     record.window?.show();
+}
+
+function exitCallFullscreen(panel) {
+    if (document.fullscreenElement?.contains(panel)) {
+        void document.exitFullscreen().catch(error => console.warn('[call] exit fullscreen failed', error));
+    }
 }
 
 function minimize(record) {
@@ -501,17 +704,6 @@ function minimize(record) {
 
 // --- フローティング通話バー ---------------------------------------------------
 // 通話画面を離れても参加中の通話は続け、バーから状態の確認とミュート・退出ができる。
-const callBarContainer = () => {
-    let container = document.getElementById('call-floating-bars');
-    if (!container) {
-        container = document.createElement('div');
-        container.id = 'call-floating-bars';
-        container.className = 'call-floating-bars';
-        document.body.append(container);
-    }
-    return container;
-};
-
 const callRouteFor = record => `#call/${record.session?.kind === 'stage' ? 'stage' : 'dm'}/${encodeURIComponent(String(record.session?.id ?? ''))}`;
 
 function callBarStatusText(record) {
@@ -524,7 +716,7 @@ function callBarStatusText(record) {
 
 function syncCallBar(record) {
     const session = record?.session;
-    if (!session?.joined || !record.backgrounded) {
+    if ((!session?.joined && !session?.everJoined) || !record.backgrounded) {
         record?.bar?.remove();
         if (record) record.bar = null;
         return;
@@ -532,6 +724,7 @@ function syncCallBar(record) {
     if (!record.bar) {
         const bar = document.createElement('div');
         bar.className = 'call-floating-bar';
+        if (session.kind === 'dm') bar.dataset.dmId = session.id;
         bar.innerHTML = `
             <button type="button" class="call-floating-bar-main" data-call-bar-action="return" aria-label="${t('call.bar_return')}">
                 <span class="call-floating-bar-icon" aria-hidden="true">${ICONS.phone}</span>
@@ -545,7 +738,7 @@ function syncCallBar(record) {
             if (Date.now() < barDragClickSuppressUntil) return;
             const action = event.target.closest('[data-call-bar-action]')?.dataset.callBarAction;
             if (!action || record.session !== session) return;
-            if (action === 'return') window.location.hash = callRouteFor(record);
+            if (action === 'return') replaceHash(callRouteFor(record));
             else if (action === 'leave') leaveCall(record);
             else if (action === 'mute') void updateDevices(record, { audio: !hasActiveMicrophone(session) }).catch(error => status(record, error.message));
         });
@@ -567,7 +760,7 @@ function syncCallBar(record) {
             const shiftY = Math.min(window.innerHeight - rect.bottom, Math.max(-rect.top, dy));
             barOffsetX = barDrag.baseX + shiftX / barDrag.scale;
             barOffsetY = barDrag.baseY + shiftY / barDrag.scale;
-            bar.style.translate = `${barOffsetX}px ${barOffsetY}px`;
+            bar.style.setProperty('--call-bar-offset', `${barOffsetX}px ${barOffsetY}px`);
             event.preventDefault();
         };
         const endBarDrag = event => {
@@ -580,6 +773,7 @@ function syncCallBar(record) {
             document.removeEventListener('pointercancel', endBarDrag, true);
         };
         bar.addEventListener('pointerdown', event => {
+            if (bar.closest('[data-role="call-bar-slot"]')) return;
             if (!event.isPrimary || (event.pointerType === 'mouse' && event.button !== 0)) return;
             const rect = bar.getBoundingClientRect();
             barDrag = {
@@ -621,8 +815,14 @@ function syncCallBar(record) {
 export function backgroundCall(kind, id) {
     const record = calls.get(keyFor(kind, id));
     if (!record) return;
-    if (record.session?.joined) {
+    if (record.session?.joined || record.session?.everJoined) {
         record.backgrounded = true;
+        exitCallFullscreen(record.panel);
+        if (record.panel) {
+            setMore(record.panel, false);
+            closePersonSheet(record);
+            if (record.panel.querySelector('[data-call-settings]')) record.panel.querySelector('[data-call-settings]').hidden = true;
+        }
         syncCallBar(record);
     } else {
         leaveCall(record);
@@ -633,51 +833,63 @@ export function foregroundCall(kind, id) {
     const record = calls.get(keyFor(kind, id));
     if (!record) return;
     record.backgrounded = false;
+    if (record.panel?.dataset.chatOpen === 'true' && record.session?.unread) latestChat(record);
+    void record.session?.playback.resume();
     syncCallBar(record);
 }
 
 export async function openCall(kind, id, options = {}) {
+    stopIncomingRingtone();
+    if (kind === 'dm') void import('./mcs/call/incomingCall.js').then((module) => module.handleCallOpened('dm', id)).catch(() => {});
     const key = keyFor(kind, id);
     const existing = calls.get(key);
     if (existing) {
         showPanel(existing);
+        if (!existing.session?.everJoined && options.requireActive) { existing.session.requireActive = true; existing.session.notificationId = options.notificationId; }
         if (options.autoJoin && kind === 'dm' && !existing.session?.joined && !existing.session?.guest) {
-            void perform(existing, 'join').catch(error => status(existing, error.message));
+            void perform(existing, options.withMic ? 'join-mic' : 'join').catch(error => status(existing, error.message));
         }
         return;
     }
-    if (openingKeys.has(key)) return;
-    openingKeys.add(key);
+    if (openingKeys.get(key)?.isCurrent?.()) return;
+    openingKeys.set(key, options);
     let info;
     let guestId = null;
     try {
         info = kind === 'stage'
             ? await globalThis.NyaitterClientInstance.calls.getStage(id)
             : await globalThis.NyaitterClientInstance.calls.getDmCall(id);
+        if (options.isCurrent && !options.isCurrent()) return;
         if (options.requireActive && info.active === false) throw new Error(t('call.ended'));
         if (!getCurrentUser()) {
             if (kind !== 'stage' || !info.guest) throw new Error(t('call.login_required'));
             const guest = await globalThis.NyaitterClientInstance.calls.createGuestSession(id);
             guestId = guest.guest_id;
         }
-    } finally { openingKeys.delete(key); }
+    } finally { if (openingKeys.get(key) === options) openingKeys.delete(key); }
+    if (options.isCurrent && !options.isCurrent()) return;
     if (calls.has(key)) { showPanel(calls.get(key)); return; }
     const role = info.role || 'member';
     const canPublish = role !== 'audience';
     const canCapture = canPublish && captureSupported();
     const session = { kind, id: String(id), key, role, owner: info.stage?.owner_id, guest: Boolean(guestId), guestId, localUserId: guestId || getCurrentUser()?.id, preferences: Object.create(null),
         ice: info.ice_servers || [], iceTransportPolicy: info.ice_transport_policy || 'all', bundlePolicy: info.bundle_policy || 'max-bundle', rtcpMuxPolicy: info.rtcp_mux_policy || 'require', peers: new Map(), roster: [], streams: new Map(),
-        qualityMode: 'auto', audioMode: 'voice', autoController: null, stopMicMeter: null,
-        waitingForOther: false, inputDevices: { audio: '', video: '' },
-        local: typeof globalThis.MediaStream === 'function' ? new globalThis.MediaStream() : null, screen: null, joined: false, recognition: null, transcriptionEnabled: false, transcriptByUser: new Map(), screenShares: new Map(), captureVersion: 0 };
+        qualityMode: loadQualityMode(), audioMode: 'voice', autoController: null, stopMicMeter: null,
+        waitingForOther: false, inputDevices: { audio: '', video: '', output: '' },
+        dmMembers: Array.isArray(info.members) ? info.members : [], calling: null, callingTimer: null, declinedIds: new Set(),
+        local: typeof globalThis.MediaStream === 'function' ? new globalThis.MediaStream() : null, screen: null, joined: false, recognition: null, transcriptionEnabled: false, transcriptByUser: new Map(), screenShares: new Map(), requireActive: Boolean(options.requireActive), notificationId: options.notificationId };
     const record = { key, uid: ++panelSequence, session, panel: null, window: null, pending: null, bar: null, backgrounded: false };
     session.autoController = createAdaptiveQualityController({
         onChange: (snapshot) => {
             if (record.session !== session) return;
-            for (const peer of session.peers.values()) tunePeerSenders(peer, session);
+            for (const peer of session.peers.values()) {
+                tunePeerSenders(peer, session);
+                applyReceiverJitter(peer, snapshot);
+            }
             updateQualityUi(record, snapshot);
         },
     });
+    session.autoController.setMode(session.qualityMode, { audioMode: session.audioMode });
     const stacked = calls.size > 0;
     calls.set(key, record);
     const node = createPanel(record);
@@ -685,6 +897,25 @@ export async function openCall(kind, id, options = {}) {
     node.dataset.kind = kind;
     node.dataset.chatOpen = 'true';
     node.innerHTML = callMarkup(kind, info, getCurrentUser(), canCapture, record.uid);
+    const appearance = node.querySelector('[data-call-appearance]');
+    try { appearance.value = localStorage.getItem('nyaitter_call_appearance') || 'night'; } catch {}
+    node.dataset.appearance = appearance.value || 'night';
+    node.querySelector('[data-call-action="fullscreen"]').hidden = !node.requestFullscreen || !document.fullscreenEnabled;
+    node.querySelector('[data-call-messages]').addEventListener('scroll', event => {
+        const log = event.currentTarget;
+        if (session.unread && node.dataset.chatOpen === 'true' && !record.backgrounded && log.scrollHeight - log.scrollTop - log.clientHeight < 32) setChatUnread(record, 0);
+    }, { passive: true });
+    session.playback = createAudioPlayback(document.body, blocked => {
+        const playButton = node.querySelector('[data-call-action="play"]');
+        if (playButton) playButton.hidden = !blocked;
+    }, () => status(record, t('call.change_output_error')));
+    session.capture = createCapture({
+        stream: session.local, peers: session.peers,
+        allowed: kind => record.session === session && session.role !== 'audience' && !(kind === 'audio' ? session.forceMuted : session.forceCameraOff),
+        constraints: (kind, id) => kind === 'audio' ? audioCaptureConstraints(id, session.audioMode) : videoCaptureConstraints(id, effectiveQuality(session)),
+        hint: kind => kind === 'video' ? 'motion' : session.audioMode === 'music' ? 'music' : 'speech',
+        changed: (kind, event) => captureChanged(record, session, kind, event),
+    });
     session.localTile = node.querySelector('[data-local-tile]');
     actionLabel(record, 'transcribe', t('call.action_transcribe_show'));
     void refreshDeviceOptions(record);
@@ -695,7 +926,7 @@ export async function openCall(kind, id, options = {}) {
     }
     const localPreview = node.querySelector('[data-local-preview]');
     if (localPreview) {
-        localPreview.srcObject = session.local;
+        localPreview.srcObject = null;
         const currentSession = session;
         const updateLocalPreview = () => {
             if (record.session !== currentSession) return;
@@ -732,7 +963,7 @@ export async function openCall(kind, id, options = {}) {
         localPreview.addEventListener('playing', updateLocalPreview);
         localPreview.addEventListener('resize', updateLocalPreview);
     }
-    record.window = new AppWindow({ element: node, header: node.querySelector('.call-panel-header'), title: info.stage?.name || info.title || t('call.title_fallback'), onClose: () => leaveCall(record), onMinimize: () => backgroundCall(kind, id), maximized: !stacked });
+    record.window = new AppWindow({ element: node, header: node.querySelector('.mcs-call-header'), title: info.stage?.name || info.title || t('call.title_fallback'), onClose: () => leaveCall(record), onMinimize: () => backgroundCall(kind, id), maximized: !stacked });
     if (stacked) {
         const offset = ((calls.size - 1) % 5) * 28;
         record.window.bounds.x = Math.min(innerWidth - record.window.bounds.width, 24 + offset);
@@ -741,6 +972,7 @@ export async function openCall(kind, id, options = {}) {
     }
     record.window.controls.querySelector('[data-window-action="close"]').title = t('common.close');
     showPanel(record);
+    syncDeviceInputs(record);
     if (guestId) {
         const chatInput = node.querySelector('[data-call-chat] input');
         const chatButton = node.querySelector('[data-call-chat] button');
@@ -767,7 +999,7 @@ export async function openCall(kind, id, options = {}) {
         void perform(record, 'join').catch(error => status(record, error.message));
     }
     if (options.autoJoin && kind === 'dm' && !guestId && !session.joined) {
-        void perform(record, 'join').catch(error => status(record, error.message));
+        void perform(record, options.withMic ? 'join-mic' : 'join').catch(error => status(record, error.message));
     }
 }
 
@@ -777,88 +1009,89 @@ function syncDeviceInputs(record, current = record.session) {
     for (const kind of ['audio', 'video']) {
         const active = localTracks(current, kind).some(track => track.readyState === 'live' && track.enabled);
         for (const input of panel.querySelectorAll(`[data-call-device="${kind}"]`)) {
-            input.checked = active;
+            input.checked = active || current.capture.starting(kind);
+            input.setAttribute('aria-busy', String(current.capture.starting(kind)));
             input.disabled = current.role === 'audience' || !captureSupported()
                 || (kind === 'audio' && current.forceMuted)
                 || (kind === 'video' && current.forceCameraOff);
         }
     }
+    const micJoin = panel.querySelector('[data-call-action="join-mic"]');
+    const join = panel.querySelector('[data-call-action="join"]');
+    const micOff = current.kind === 'dm' && !hasActiveMicrophone(current) && !current.capture.starting('audio');
+    if (micJoin) micJoin.hidden = !micOff || !captureSupported() || current.forceMuted;
+    if (join && current.kind === 'dm') {
+        join.textContent = t(micOff ? 'call.join_muted' : 'group.join_button');
+        join.classList.toggle('mcs-btn-primary', !micJoin || micJoin.hidden);
+        join.classList.toggle('mcs-btn-secondary', Boolean(micJoin && !micJoin.hidden));
+    }
+    panel.dataset.micOn = String(hasActiveMicrophone(current));
+    renderPersonSheet(record);
     syncCallBar(record);
 }
 
 async function refreshDeviceOptions(record) {
-    const panel = record.panel;
-    if (!panel || !navigator.mediaDevices?.enumerateDevices) return;
-    let devices;
-    try { devices = await navigator.mediaDevices.enumerateDevices(); }
-    catch (_) { return; }
-    if (record.panel !== panel) return;
-    const current = record.session;
-    for (const kind of ['audio', 'video']) {
-        const list = devices.filter(item => item.kind === (kind === 'audio' ? 'audioinput' : 'videoinput'));
-        for (const select of panel.querySelectorAll(`[data-call-input-select="${kind}"]`)) {
-            const chosen = current?.inputDevices?.[kind] || select.value || '';
-            select.innerHTML = `<option value="">${t('call.device_default')}</option>${list.map((item, index) => `<option value="${escapeHTML(item.deviceId)}">${escapeHTML(item.label || `${kind === 'audio' ? t('call.device_microphone') : t('call.device_camera')} ${index + 1}`)}</option>`).join('')}`;
-            select.value = list.some(item => item.deviceId === chosen) ? chosen : '';
+    const panel = record?.panel;
+    if (!panel || typeof navigator === 'undefined' || !navigator.mediaDevices?.enumerateDevices) return;
+    try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        if (record.panel !== panel || !Array.isArray(devices)) return;
+        const current = record.session;
+        if (!current) return;
+        const canSelectOutput = typeof HTMLMediaElement.prototype.setSinkId === 'function' && devices.some(item => item.kind === 'audiooutput');
+        panel.querySelector('[data-call-output-section]').hidden = !canSelectOutput;
+        for (const kind of ['audio', 'video', 'output']) {
+            const list = devices.filter(item => item && item.kind === (kind === 'output' ? 'audiooutput' : kind + 'input'));
+            for (const select of panel.querySelectorAll(`[data-call-input-select="${kind}"]`)) {
+                const chosen = current.inputDevices[kind];
+                select.innerHTML = `<option value="">${t('call.device_default')}</option>${list.map((item, index) => `<option value="${escapeHTML(item.deviceId || '')}">${escapeHTML(item.label || `${kind === 'output' ? t('call.speaker') : kind === 'audio' ? t('call.device_microphone') : t('call.device_camera')} ${index + 1}`)}</option>`).join('')}`;
+                select.value = list.some(item => item.deviceId === chosen) ? chosen : '';
+            }
         }
+    } catch (error) {
+        console.warn('[calls] device list unavailable:', error?.message || error);
     }
 }
 
 async function switchInputDevice(record, kind, deviceId) {
     const current = record.session;
     if (!current || current.role === 'audience') return;
-    current.inputDevices[kind] = deviceId || '';
-    const previous = localTracks(current, kind).find(track => track.readyState === 'live');
-    if (!previous || !captureSupported()) return;
-    const version = ++current.captureVersion;
-    let replacement = null;
     try {
-        const constraints = kind === 'audio'
-            ? { audio: audioCaptureConstraints(deviceId, current.audioMode || 'voice') }
-            : { video: videoCaptureConstraints(deviceId) };
-        const stream = await navigator.mediaDevices.getUserMedia(constraints);
-        replacement = stream;
-        if (record.session !== current || current.captureVersion !== version) { stream.getTracks().forEach(track => track.stop()); return; }
-        const next = stream.getTracks().find(track => track.kind === kind);
-        if (!next) { stream.getTracks().forEach(track => track.stop()); return; }
-        next.contentHint = kind === 'audio' ? 'speech' : 'motion';
-        next.enabled = previous.enabled;
-        for (const peer of current.peers.values()) {
-            const sender = peer.pc.getSenders().find(item => item.track === previous);
-            if (sender) await sender.replaceTrack(next);
-        }
-        if (record.session !== current || current.captureVersion !== version) { stream.getTracks().forEach(track => track.stop()); return; }
-        next.enabled = previous.enabled;
-        current.local.removeTrack(previous);
-        previous.stop();
-        current.local.addTrack(next);
-        for (const peer of current.peers.values()) addTrack(peer, next, current.local);
-        if (kind === 'audio') { stopLocalTranscription(current); startLocalTranscription(record, current); }
-        current.refreshLocalPreview?.();
-        if (current.joined) sendState(record);
+        if (localTracks(current, kind).length && !await current.capture.start(kind, deviceId, { replace: true })) return;
+        current.inputDevices[kind] = deviceId || '';
         status(record, '');
     } catch (error) {
-        for (const track of replacement?.getTracks() || []) if (!localTracks(current).includes(track)) track.stop();
-        status(record, t('call.device_change_failed', { message: error.message }));
-    }
-    if (record.session === current) {
-        syncDeviceInputs(record, current);
-        void refreshDeviceOptions(record);
+        if (record.session === current) {
+            status(record, deviceError(kind, error));
+            void refreshDeviceOptions(record);
+        }
     }
 }
 
-function applyQuality(record, level) {
+function applyReceiverJitter(peer, snapshot) {
+    if (!peer?.pc || !snapshot) return;
+    for (const receiver of peer.pc.getReceivers?.() || []) {
+        if (receiver.track?.kind === 'audio') applyJitterBufferTarget(receiver, snapshot.jitterBufferMs);
+    }
+}
+
+function applyQuality(record, mode) {
     const current = record.session;
     if (!current) return;
-    if (level !== 'auto' && !AUDIO_PROFILES[level]) return;
-    current.qualityMode = level;
+    const next = normalizeQualityMode(mode);
+    if (current.qualityMode === next) return;
+    current.qualityMode = next;
+    saveQualityMode(next);
+    const snapshot = current.autoController.setMode(next, { audioMode: current.audioMode || 'voice' });
+    updateVideoCapture(current.local, current.screen, snapshot.params);
     for (const peer of current.peers.values()) {
         tunePeerSenders(peer, current);
-        if (peer.pc.connectionState === 'connected') {
+        applyReceiverJitter(peer, snapshot);
+        if (next === 'auto' && peer.pc.connectionState === 'connected') {
             void adaptPeerSenders(peer, current, record);
         }
     }
-    updateQualityUi(record);
+    updateQualityUi(record, snapshot);
 }
 
 async function applyAudioMode(record, mode) {
@@ -866,7 +1099,8 @@ async function applyAudioMode(record, mode) {
     if (!current || (mode !== 'voice' && mode !== 'music')) return;
     if (current.audioMode === mode) return;
     current.audioMode = mode;
-    updateQualityUi(record);
+    const snapshot = current.autoController?.setMode(current.qualityMode, { audioMode: mode }) || null;
+    updateQualityUi(record, snapshot);
     const previous = localTracks(current, 'audio').find(track => track.readyState === 'live');
     if (previous && captureSupported()) {
         await switchInputDevice(record, 'audio', current.inputDevices?.audio || '');
@@ -882,90 +1116,69 @@ function setSettingsOpen(record, open) {
     if (!modal) return;
     modal.hidden = !open;
     if (open) {
+        record.settingsOpener = document.activeElement;
+        modal.querySelector('[data-call-action="close-settings"]')?.focus({ preventScroll: true });
         updateQualityUi(record);
         void refreshDeviceOptions(record);
     } else {
-        panel.querySelector('[data-call-action="settings"]')?.focus();
+        if (record.settingsOpener?.isConnected) record.settingsOpener.focus({ preventScroll: true });
     }
 }
 
-
-async function updateDevices(record, requested) {
-    const panel = record.panel;
-    const current = record.session;
-    if (!current || current.role === 'audience') return;
-    if (!captureSupported() || !current.local) {
-        for (const input of panel.querySelectorAll('[data-call-device]')) { input.checked = false; input.disabled = true; }
-        return;
-    }
-    const version = ++current.captureVersion;
-    const wanted = kind => requested?.[kind] ?? Boolean(panel.querySelector(`[data-call-device="${kind}"]`)?.checked);
-    for (const kind of ['audio', 'video']) {
-        const track = localTracks(current).find(t => t.kind === kind);
-        if (!wanted(kind) && track) {
-            // マイクのオフは機器の停止ではなくミュートにする（トラックと送信は残し、無効化だけする）。
-            if (kind === 'audio') {
-                for (const audioTrack of localTracks(current, 'audio')) audioTrack.enabled = false;
-                stopLocalTranscription(current);
-                (current.preferences[String(current.localUserId)] ||= {}).muted = true;
-                continue;
-            }
-            for (const peer of current.peers.values()) {
-                const sender = peer.pc.getSenders().find(s => s.track === track);
-                if (sender) peer.pc.removeTrack(sender);
-            }
-            track.stop(); current.local.removeTrack(track);
-        }
-    }
-    try {
-        const wantAudio = wanted('audio') && !localTracks(current, 'audio').length;
-        const wantVideo = wanted('video') && !localTracks(current, 'video').length;
-        if (wantAudio || wantVideo) {
-            const stream = await navigator.mediaDevices.getUserMedia({
-                audio: wantAudio ? audioCaptureConstraints(current.inputDevices?.audio || '', current.audioMode || 'voice') : false,
-                video: wantVideo ? videoCaptureConstraints(current.inputDevices?.video || '') : false,
-            });
-            for (const track of stream.getTracks()) track.contentHint = track.kind === 'audio' ? (current.audioMode === 'music' ? 'music' : 'speech') : 'motion';
-            if (record.session !== current || current.captureVersion !== version) { stream.getTracks().forEach(t => t.stop()); return; }
-            for (const track of stream.getTracks()) {
-                if (!wanted(track.kind)) { track.stop(); continue; }
-                current.local.addTrack(track);
-                for (const peer of current.peers.values()) peer.pc.addTrack(track, current.local);
-            }
-            if (wantAudio && localTracks(current, 'audio').length) {
-                current.stopMicMeter?.();
-                const audioStream = new globalThis.MediaStream(localTracks(current, 'audio'));
-                current.stopMicMeter = createMicLevelMonitor(audioStream, (level) => {
+function captureChanged(record, current, kind, event) {
+    if (record.session !== current) return;
+    syncDeviceInputs(record, current);
+    if (event === 'pending') return;
+    if (kind === 'audio') {
+        (current.preferences[String(current.localUserId)] ||= {}).muted = !hasActiveMicrophone(current);
+        if (event === 'started' || !localTracks(current, 'audio').length) {
+            current.stopMicMeter?.();
+            current.stopMicMeter = null;
+            stopLocalTranscription(current);
+            if (event === 'started') {
+                const stream = new MediaStream(localTracks(current, 'audio'));
+                current.stopMicMeter = createMicLevelMonitor(stream, level => {
                     const meter = record.panel?.querySelector('[data-call-mic-meter]');
                     if (meter) meter.style.transform = `scaleX(${Math.max(0.02, level).toFixed(3)})`;
-                    const localCard = findPersonCard(record, current.localUserId);
-                    if (localCard) localCard.dataset.speaking = String(level > 0.14 && hasActiveMicrophone(current));
+                    const card = findPersonCard(record, current.localUserId);
+                    if (card) card.dataset.speaking = String(level > 0.14 && hasActiveMicrophone(current));
                 });
             }
         }
-        if (wanted('audio') && !current.forceMuted) {
-            for (const audioTrack of localTracks(current, 'audio')) audioTrack.enabled = true;
-        }
-        status(record, '');
-    } catch (error) {
-        console.error('[calls] device capture failed', error);
-        status(record, t('call.device_unusable', { message: error.message }));
+        if (hasActiveMicrophone(current)) startLocalTranscription(record, current);
+        else stopLocalTranscription(current);
     }
-    if (record.session !== current) return;
-    syncDeviceInputs(record, current);
-    void refreshDeviceOptions(record);
-    if (wanted('audio') && hasActiveMicrophone(current)) (current.preferences[String(current.localUserId)] ||= {}).muted = false;
-    const localVideo = current.localTile?.querySelector('video');
-    current.localFrameReady = Boolean(localVideo?.videoWidth && localVideo?.videoHeight);
+    if (event === 'ended') {
+        current.inputDevices[kind] = '';
+        status(record, t(kind === 'audio' ? 'call.mic_ended' : 'call.camera_ended'));
+        sendState(record);
+    }
+    if (event === 'started' || event === 'ended') void refreshDeviceOptions(record);
     placeLocalTiles(record, current);
     current.refreshLocalPreview?.();
-    if (current.joined) sendState(record);
-    if (wanted('audio')) startLocalTranscription(record, current);
+}
+
+async function updateDevices(record, requested) {
+    const current = record.session;
+    if (!current || current.role === 'audience' || !captureSupported()) return false;
+    for (const [kind, enabled] of Object.entries(requested)) {
+        try {
+            if (!enabled) current.capture.stop(kind, { mute: kind === 'audio' });
+            else if (!await current.capture.start(kind, current.inputDevices[kind])) return false;
+        } catch (error) {
+            if (record.session === current) status(record, deviceError(kind, error));
+            return false;
+        }
+    }
+    if (record.session !== current) return false;
+    if (!current.reconnecting) status(record, '');
+    sendState(record);
+    return true;
 }
 
 function sendState(record) {
     const session = record.session;
-    if (session?.joined) send(record, 'call:state', { muted: !hasActiveMicrophone(session), camera: !!localTracks(session, 'video').length, transcription_enabled: session.transcriptionEnabled });
+    if (session?.joined && getRealtimeChannel()?.readyState === WebSocket.OPEN) send(record, 'call:state', { muted: !hasActiveMicrophone(session), camera: !!localTracks(session, 'video').length, transcription_enabled: session.transcriptionEnabled });
 }
 
 function hasActiveMicrophone(current) {
@@ -981,7 +1194,7 @@ async function requestJoin(record) {
         const id = `${Date.now()}-${++requestSequence}`;
         const timeout = setTimeout(() => { if (record.pending?.id === id) { record.pending = null; try { send(record, 'call:leave'); } catch (_) {} reject(new Error(t('call.join_failed_retry'))); } }, 10000);
         record.pending = { id, resolve: () => { clearTimeout(timeout); resolve(); }, reject: error => { clearTimeout(timeout); reject(error); } };
-        try { send(record, 'call:join', { request_id: id, muted: !hasActiveMicrophone(current), camera: localTracks(current, 'video').some(track => track.readyState === 'live' && track.enabled) }); }
+        try { send(record, 'call:join', { request_id: id, require_active: current.requireActive && !current.everJoined, notification_id: current.everJoined ? undefined : current.notificationId, muted: !hasActiveMicrophone(current), camera: localTracks(current, 'video').some(track => track.readyState === 'live' && track.enabled) }); }
         catch (error) { record.pending.reject(error); record.pending = null; }
     });
 }
@@ -991,20 +1204,28 @@ async function requestJoin(record) {
 async function rejoinRecord(record) {
     const session = record.session;
     if (!session) return;
-    if (session.watching && !session.joined) {
-        send(record, 'call:watch');
-        return;
+    if (session.rejoinPromise) return session.rejoinPromise;
+    session.rejoinPromise = (async () => {
+        if (session.watching && !session.joined) {
+            send(record, 'call:watch');
+            return;
+        }
+        if (!session.joined && !session.everJoined && !session.wasJoining) return;
+        for (const id of [...session.peers.keys()]) closePeer(record, id);
+        session.joined = false;
+        await requestJoin(record);
+        if (record.session !== session || !session.joined) return;
+        if (session.screen) {
+            try { send(record, 'call:screen', { active: true, stream_id: session.screen.id, track_id: session.screen.getVideoTracks()[0]?.id }); } catch (_) {}
+        }
+        sendState(record);
+        status(record, '');
+    })();
+    try {
+        await session.rejoinPromise;
+    } finally {
+        session.rejoinPromise = null;
     }
-    if (!session.joined) return;
-    for (const id of [...session.peers.keys()]) closePeer(record, id);
-    session.joined = false;
-    await requestJoin(record);
-    if (record.session !== session || !session.joined) return;
-    if (session.screen) {
-        try { send(record, 'call:screen', { active: true, stream_id: session.screen.id, track_id: session.screen.getVideoTracks()[0]?.id }); } catch (_) {}
-    }
-    sendState(record);
-    status(record, '');
 }
 
 function startLocalTranscription(record, current) {
@@ -1053,7 +1274,7 @@ function renderTranscripts(record, current = record.session) {
     panel.querySelectorAll('[data-transcript-user]').forEach(card => {
         const box = card.querySelector('[data-transcript-box]');
         if (!box) return;
-        box.hidden = !current.transcriptionEnabled || card.classList.contains('call-person-screen');
+        box.hidden = !current.transcriptionEnabled || card.classList.contains('mcs-person-screen');
         box.textContent = current.transcriptByUser.get(card.dataset.transcriptUser) || '';
         box.scrollTop = box.scrollHeight;
     });
@@ -1069,12 +1290,17 @@ function syncScreenShares(current, roster) {
 }
 
 function addTrack(peer, track, stream) {
-    if (!peer.pc.getSenders().some(sender => sender.track === track)) peer.pc.addTrack(track, stream);
+    if (!peer?.pc || !track) return;
+    try {
+        if (!peer.pc.getSenders().some(sender => sender.track === track)) peer.pc.addTrack(track, stream);
+    } catch (error) {
+        if (!peer.trackErrorLogged) { peer.trackErrorLogged = true; console.warn('[calls] addTrack failed:', error?.message || error); }
+    }
 }
 
 function findPersonCard(record, userId, screen = false) {
     const expectedId = screen ? `screen:${userId}` : String(userId);
-    return [...(record.panel?.querySelectorAll('.call-person[data-transcript-user]') || [])]
+    return [...(record.panel?.querySelectorAll('.mcs-person[data-transcript-user]') || [])]
         .find(card => card.dataset.transcriptUser === expectedId);
 }
 
@@ -1083,11 +1309,11 @@ function placeVideoInCard(record, remote, current) {
     const isScreen = remote.screenStream || share?.streamId === remote.streamId;
     if (share?.streamId === remote.streamId) remote.screenStream = true;
     remote.tile.dataset.panelId = isScreen ? `screen:${remote.userId}` : String(remote.userId);
-    const cameraHidden = Boolean(current.preferences[String(remote.userId)]?.cameraHidden);
+    const cameraHidden = Boolean(current.preferences[remote.tile.dataset.panelId]?.cameraHidden);
     const cameraAllowed = !cameraHidden && (isScreen || current.roster.find(person => String(person.user_id) === String(remote.userId))?.camera === true);
     if (!cameraAllowed || remote.tile.dataset.video !== 'true') {
         const card = findPersonCard(record, remote.userId, isScreen);
-        if (card && !card.querySelector('.call-person-avatar') && remote.fallback) {
+        if (card && !card.querySelector('.mcs-person-avatar') && remote.fallback) {
             card.prepend(remote.fallback);
             remote.fallback = null;
         }
@@ -1099,12 +1325,12 @@ function placeVideoInCard(record, remote, current) {
     }
     const card = findPersonCard(record, remote.userId, isScreen);
     if (!card) return;
-    const fallback = card.querySelector('.call-person-avatar');
+    const fallback = card.querySelector('.mcs-person-avatar');
     if (fallback && fallback !== remote.tile) {
         remote.fallback = fallback.cloneNode(true);
         fallback.replaceWith(remote.tile);
     } else if (remote.tile.parentElement !== card) {
-        const prior = card.querySelector('.call-person-avatar');
+        const prior = card.querySelector('.mcs-person-avatar');
         if (prior) {
             remote.fallback = prior.cloneNode(true);
             prior.replaceWith(remote.tile);
@@ -1112,9 +1338,9 @@ function placeVideoInCard(record, remote, current) {
             card.append(remote.tile);
         }
     }
-    remote.tile.classList.toggle('call-person-screen-share', isScreen);
-    remote.tile.querySelector('.call-person-camera-label')?.remove();
-    remote.tile.closest('.call-person')?.classList.toggle('has-camera', remote.tile.dataset.video === 'true');
+    remote.tile.classList.toggle('mcs-person-screen', isScreen);
+    remote.tile.querySelector('.mcs-person-camera-label')?.remove();
+    remote.tile.closest('.mcs-person')?.classList.toggle('has-camera', remote.tile.dataset.video === 'true');
 }
 
 function placeLocalTiles(record, current = record.session) {
@@ -1130,29 +1356,29 @@ function placeLocalTiles(record, current = record.session) {
     localTile?.classList.toggle('has-video', hasVideo);
     if (localTile && localCard && current.role !== 'audience') {
         if (hasVideo) {
-            const avatar = localCard.querySelector('.call-person-avatar');
+            const avatar = localCard.querySelector('.mcs-person-avatar');
             if (avatar) { current.localFallback = avatar.cloneNode(true); avatar.replaceWith(localTile); }
             else if (localTile.parentElement !== localCard) localCard.append(localTile);
             localCard.classList.add('has-camera');
         } else {
             // Camera off/not ready: restore the avatar and keep the preview element in
             // the document (parked) so it keeps decoding and can be re-shown instantly.
-            if (localTile.parentElement?.classList?.contains('call-person')) {
+            if (localTile.parentElement?.classList?.contains('mcs-person')) {
                 const parent = localTile.parentElement;
-                const fallback = current.localFallback || parent.querySelector('.call-person-avatar');
+                const fallback = current.localFallback || parent.querySelector('.mcs-person-avatar');
                 if (fallback) localTile.replaceWith(fallback.cloneNode(true));
                 parent.classList.remove('has-camera');
                 parkMedia(record, localTile);
             }
             localCard.classList.remove('has-camera');
         }
-    } else if (localTile && current.role === 'audience' && localTile.parentElement?.classList?.contains('call-person')) {
+    } else if (localTile && current.role === 'audience' && localTile.parentElement?.classList?.contains('mcs-person')) {
         parkMedia(record, localTile);
     }
     if (current.screenPreview) {
         const screenCard = findPersonCard(record, current.localUserId, true);
         if (screenCard) {
-            const screenAvatar = screenCard.querySelector('.call-person-avatar');
+            const screenAvatar = screenCard.querySelector('.mcs-person-avatar');
             if (screenAvatar) { current.screenFallback = screenAvatar.cloneNode(true); screenAvatar.replaceWith(current.screenPreview); }
             else if (current.screenPreview.parentElement !== screenCard) screenCard.append(current.screenPreview);
             screenCard.classList.add('has-camera');
@@ -1168,20 +1394,30 @@ function createPeer(record, userId) {
     const current = record.session;
     if (!current) return null;
     if (current.peers.has(userId)) return current.peers.get(userId);
-    const pc = new globalThis.RTCPeerConnection({
-        iceServers: current.ice,
-        iceTransportPolicy: current.iceTransportPolicy,
-        // max-bundle で音声・映像・画面共有を単一トランスポートへ集約し、
-        // ICE candidate 数・SDP サイズ・接続確立時間を削減する。
-        bundlePolicy: current.bundlePolicy || 'max-bundle',
-        rtcpMuxPolicy: current.rtcpMuxPolicy || 'require',
-    });
-    const peer = { pc, id: userId, makingOffer: false, ignoreOffer: false, settingAnswer: false,
-        polite: String(current.localUserId).localeCompare(String(userId)) > 0, candidates: [], current };
+    let pc;
+    try {
+        pc = new globalThis.RTCPeerConnection({
+            iceServers: current.ice,
+            iceTransportPolicy: current.iceTransportPolicy,
+            // max-bundle で音声・映像・画面共有を単一トランスポートへ集約し、
+            // ICE candidate 数・SDP サイズ・接続確立時間を削減する。
+            bundlePolicy: current.bundlePolicy || 'max-bundle',
+            rtcpMuxPolicy: current.rtcpMuxPolicy || 'require',
+        });
+    } catch (error) {
+        console.warn('[calls] could not create peer connection:', error?.message || error);
+        return null;
+    }
+    const peer = { pc, id: userId, makingOffer: false, ignoreOffer: false, settingAnswer: false, negotiationRequested: false,
+        queue: Promise.resolve(), polite: String(current.localUserId) > String(userId), candidates: [], current };
+    peer.received = new Map();
+    peer.recovery = createRecovery();
     current.peers.set(userId, peer);
-    peer.statsTimer = setInterval(() => { void adaptPeerSenders(peer, current, record); }, 2500);
+    peer.statsTimer = setInterval(() => { void adaptPeerSenders(peer, current, record); }, 1000);
     pc.onicecandidate = ({ candidate }) => {
-        if (candidate && record.session === current && current.joined) send(record, 'call:signal', { to: userId, data: { candidate: candidate.toJSON() } });
+        if (!candidate || record.session !== current || !current.joined) return;
+        try { send(record, 'call:signal', { to: userId, data: { candidate: candidate.toJSON() } }); }
+        catch (error) { if (!peer.candidateErrorLogged) { peer.candidateErrorLogged = true; console.warn('[calls] candidate send failed:', error?.message || error); } }
     };
     pc.onicecandidateerror = event => {
         // STUN/TURN への到達失敗。4xx は一時的なものも多く、致命的ではないため
@@ -1192,44 +1428,41 @@ function createPeer(record, userId) {
             console.warn('[calls] ICE candidate error', event?.errorCode, event?.errorText || event?.url || '');
         }
     };
-    pc.onnegotiationneeded = async () => {
-        if (record.session !== current || !current.joined) return;
-        try {
-            peer.makingOffer = true;
-            const offer = await pc.createOffer();
-            const tier = effectiveTier(current);
-            const tunedOffer = { type: offer.type, sdp: tuneOpusSdp(offer.sdp, tier, current.audioMode || 'voice') };
-            await pc.setLocalDescription(tunedOffer);
-            tunePeerSenders(peer, current);
-            if (record.session === current && current.joined) send(record, 'call:signal', { to: userId, data: { description: pc.localDescription.toJSON() } });
-        } catch (error) { if (record.session === current) status(record, t('call.connect_failed', { message: error.message })); }
-        finally { peer.makingOffer = false; }
+    pc.onnegotiationneeded = () => {
+        peer.negotiationRequested = true;
+        runPeerTask(peer, () => negotiate(record, peer, current), error => {
+            if (record.session === current && !peer.closed) status(record, t('call.connect_failed', { message: error.message }));
+        });
     };
     pc.ontrack = event => {
-        if (record.session !== current) return;
-        if (current.kind === 'stage' && current.role === 'host' && current.roster.find(r => r.user_id === userId)?.role !== 'speaker') return;
-        if (event.track.kind === 'audio' && event.receiver) {
-            applyJitterBufferTarget(event.receiver, qualityProfile(current).baseJitterMs);
+        const { track } = event;
+        if (peer.closed || record.session !== current || peer.received.has(track)) return;
+        const stream = event.streams[0] || new MediaStream([track]);
+        if (track.kind === 'audio') {
+            applyJitterBufferTarget(event.receiver, qualitySnapshot(current)?.jitterBufferMs ?? 60);
+            current.playback.attach(track, userId, current.preferences[String(userId)] || {});
+            peer.received.set(track, watchRemoteTrack(track, stream, () => {
+                peer.received.delete(track);
+                current.playback.remove(track);
+            }));
+            return;
         }
-        const stream = event.streams[0] || new globalThis.MediaStream([event.track]);
         const streamKey = `${userId}:${stream.id}`;
-        let remote = current.streams.get(streamKey);
-        if (!remote) {
-            remote = { stream, streamId: stream.id, userId, tile: document.createElement('div'), receivedFrame: false };
-            remote.tile.className = 'call-person-camera';
-            remote.tile.dataset.userId = String(userId);
-            remote.tile.dataset.streamId = stream.id;
-            const video = document.createElement('video');
-            video.autoplay = true; video.playsInline = true; video.srcObject = stream;
-            remote.tile.append(video);
-            current.streams.set(streamKey, remote);
-            placeVideoInCard(record, remote, current);
-            void video.play().catch(() => { if (record.session === current) { record.panel.querySelector('[data-call-action="play"]').hidden = false; status(record, t('call.play_audio_hint')); } });
-        }
-        const video = remote.tile.querySelector('video');
-    const pref = current.preferences[String(remote.userId)] || {};
-    video.muted = Boolean(pref.muted);
-    video.volume = Number.isFinite(pref.volume) ? pref.volume : 1;
+        const previous = current.streams.get(streamKey);
+        if (previous) peer.received.get(previous.track)?.();
+        const remote = { track, stream, streamId: stream.id, userId, tile: document.createElement('div'), receivedFrame: false };
+        remote.tile.className = 'mcs-person-camera';
+        remote.tile.dataset.userId = String(userId);
+        remote.tile.dataset.streamId = stream.id;
+        const video = document.createElement('video');
+        video.muted = true;
+        video.autoplay = true;
+        video.playsInline = true;
+        video.srcObject = new MediaStream([track]);
+        remote.tile.append(video);
+        current.streams.set(streamKey, remote);
+        placeVideoInCard(record, remote, current);
+        void video.play().catch(() => {});
         const updateVideo = () => {
             if (record.session !== current || current.streams.get(streamKey) !== remote) return;
             const isScreen = current.screenShares.get(String(userId))?.streamId === remote.streamId;
@@ -1250,7 +1483,7 @@ function createPeer(record, userId) {
             } else {
                 const card = findPersonCard(record, userId, isScreen);
                 if (card && remote.tile.parentElement === card) {
-                    if (remote.fallback && !card.querySelector('.call-person-avatar')) card.prepend(remote.fallback.cloneNode(true));
+                    if (remote.fallback && !card.querySelector('.mcs-person-avatar')) card.prepend(remote.fallback.cloneNode(true));
                     card.classList.remove('has-camera');
                 }
                 // Never detach the video element: keep it decoded but hidden so it can
@@ -1278,80 +1511,30 @@ function createPeer(record, userId) {
         video.addEventListener('resize', () => { remote.receivedFrame = video.videoWidth > 0 && video.videoHeight > 0; updateVideo(); });
         observeFrame();
         updateVideo();
-        event.track.addEventListener('mute', () => { remote.receivedFrame = false; updateVideo(); });
-        event.track.addEventListener('unmute', () => { observeFrame(); updateVideo(); });
-        event.track.addEventListener('ended', updateVideo);
-        if (current.kind === 'stage' && current.role === 'host') {
-            for (const target of current.peers.values()) if (target.id !== userId) addTrack(target, event.track, stream);
-        }
-        event.track.onended = () => {
-            for (const target of current.peers.values()) {
-                const sender = target.pc.getSenders().find(s => s.track === event.track);
-                if (sender) target.pc.removeTrack(sender);
-            }
-            if (!stream.getTracks().some(track => track.readyState === 'live')) {
-                const personCard = remote.tile.closest('.call-person');
-                if (personCard && remote.fallback && !personCard.querySelector('.call-person-avatar')) personCard.prepend(remote.fallback.cloneNode(true));
-                personCard?.classList.remove('has-camera');
-                remote.tile.remove();
-                current.streams.delete(streamKey);
-            }
-        };
-    };
-    // ICE 再起動: failed は速やかに、disconnected は自己回復を少し待ってから。
-    // 有界リトライにして、復旧不能な経路で無限に再起動しないようにする。
-    const clearIceRestart = () => {
-        if (!peer.restartTimer) return;
-        clearTimeout(peer.restartTimer);
-        peer.restartTimer = null;
-    };
-    const scheduleIceRestart = reason => {
-        if (peer.closed || typeof pc.restartIce !== 'function') return;
-        if ((peer.iceRestarts || 0) >= 4) return;
-        if (peer.restartTimer) return;
-        peer.restartTimer = setTimeout(() => {
-            peer.restartTimer = null;
-            if (record.session !== current || !current.joined || peer.pc !== pc || peer.closed) return;
-            const state = pc.iceConnectionState;
-            if (state !== 'failed' && state !== 'disconnected') return; // 既に回復済み。
-            peer.iceRestarts = (peer.iceRestarts || 0) + 1;
-            try { pc.restartIce(); } catch (_) { /* 未対応ブラウザは放置。 */ }
-            // 再起動後も failed のままなら次を予約する(最大4回で打ち切り)。
-            // 途中で回復(checking/connected)すれば次回チェックで停止する。
-            if ((peer.iceRestarts || 0) < 4) scheduleIceRestart(reason);
-        }, reason === 'failed' ? 1200 : 3000);
+        const listeners = new AbortController();
+        track.addEventListener('mute', () => { remote.receivedFrame = false; updateVideo(); }, { signal: listeners.signal });
+        track.addEventListener('unmute', () => { observeFrame(); updateVideo(); }, { signal: listeners.signal });
+        peer.received.set(track, watchRemoteTrack(track, stream, () => {
+            peer.received.delete(track);
+            listeners.abort();
+            current.streams.delete(streamKey);
+            const card = remote.tile.closest('.mcs-person');
+            if (card && remote.fallback && !card.querySelector('.mcs-person-avatar')) card.prepend(remote.fallback);
+            card?.classList.remove('has-camera');
+            video.pause();
+            video.srcObject = null;
+            remote.tile.remove();
+        }));
     };
     pc.onconnectionstatechange = () => {
         if (peer.closed) return;
-        const state = pc.connectionState;
-        if (state === 'connected') {
-            peer.iceRestarts = 0;
-            clearIceRestart();
-            void adaptPeerSenders(peer, current);
-        } else if (state === 'failed') {
-            status(record, t('call.media_connect_failed'));
-            scheduleIceRestart('failed');
-        } else if (state === 'disconnected') {
-            scheduleIceRestart('disconnected');
-        } else if (state === 'closed') {
-            clearIceRestart();
-        }
+        updateHeader(record);
+        void adaptPeerSenders(peer, current, record);
     };
-    // 一部ブラウザは connectionState の反映が遅れるため、ICE 状態でも補完する。
-    pc.oniceconnectionstatechange = () => {
-        if (peer.closed) return;
-        const state = pc.iceConnectionState;
-        if (state === 'connected' || state === 'completed') {
-            peer.iceRestarts = 0;
-            clearIceRestart();
-        } else if (state === 'failed') {
-            scheduleIceRestart('failed');
-        } else if (state === 'disconnected') {
-            scheduleIceRestart('disconnected');
-        }
-    };
-    pc.addTransceiver('audio', { direction: 'recvonly' });
-    pc.addTransceiver('video', { direction: 'recvonly' });
+    // 最初の offer を作る側だけが音声・映像の受け口を先に用意する。
+    // 待つ側が先に作ると、受け取った offer の m-line が別のトランスシーバーに
+    // 割り当てられ、m-line が重複する。
+    if (!peer.polite) prepareReceiveTransceivers(peer);
     if (current.role !== 'audience') {
         for (const track of localTracks(current)) addTrack(peer, track, current.local);
         for (const track of current.screen?.getTracks() || []) addTrack(peer, track, current.screen);
@@ -1361,43 +1544,76 @@ function createPeer(record, userId) {
             for (const track of remote.stream.getTracks()) addTrack(peer, track, remote.stream);
         }
     }
+    // 待つ側は相手の offer を少し待ち、来なければ自分から offer する
+    // （相手だけが接続を作り直した場合に備える）。
+    if (peer.polite && !peer.firstOfferTimer) {
+        peer.firstOfferTimer = setTimeout(() => {
+            peer.firstOfferTimer = null;
+            if (peer.closed || peer.current !== current || record.session !== current || !current.joined || pc.remoteDescription) return;
+            prepareReceiveTransceivers(peer);
+            peer.negotiationRequested = true;
+            runPeerTask(peer, () => negotiate(record, peer, current, true), error => {
+                if (record.session === current && !peer.closed) status(record, t('call.connect_failed', { message: error.message }));
+            });
+        }, FIRST_OFFER_WAIT_MS);
+    }
     // 交渉前のベストエフォート適用（交渉後に onnegotiationneeded / signal で再適用される）。
     tunePeerSenders(peer, current);
     return peer;
+}
+
+function prepareReceiveTransceivers(peer) {
+    if (!peer?.pc) return;
+    try {
+        const kinds = new Set(peer.pc.getTransceivers().map(t => t.receiver?.track?.kind || t.sender?.track?.kind));
+        if (!kinds.has('audio')) preferAudioCodecs(peer.pc.addTransceiver('audio', { direction: 'recvonly' }));
+        if (!kinds.has('video')) preferVideoCodecs(peer.pc.addTransceiver('video', { direction: 'recvonly' }));
+    } catch (error) {
+        console.warn('[calls] transceiver setup failed:', error?.message || error);
+    }
 }
 
 function closePeer(record, userId) {
     const current = record.session;
     const peer = current?.peers.get(userId);
     if (!peer) return;
-    peer.pc.onnegotiationneeded = null;
-    peer.pc.ontrack = null;
-    peer.pc.onicecandidate = null;
-    clearTimeout(peer.restartTimer);
-    peer.restartTimer = null;
-    clearInterval(peer.statsTimer);
     peer.closed = true;
-    peer.pc.close();
+    peer.current = null;
+    try {
+        peer.pc.onnegotiationneeded = null;
+        peer.pc.ontrack = null;
+        peer.pc.onicecandidate = null;
+        peer.pc.onicecandidateerror = null;
+        peer.pc.onconnectionstatechange = null;
+        peer.pc.oniceconnectionstatechange = null;
+    } catch (_) {}
+    clearTimeout(peer.firstOfferTimer);
+    peer.firstOfferTimer = null;
+    clearInterval(peer.statsTimer);
+    for (const stop of [...peer.received.values()]) stop();
+    try { peer.pc.close(); } catch (_) {}
     current.peers.delete(userId);
-    for (const [key, remote] of current.streams) if (remote.userId === userId) {
-        for (const track of remote.stream.getTracks()) {
-            for (const other of current.peers.values()) {
-                const sender = other.pc.getSenders().find(s => s.track === track);
-                if (sender) other.pc.removeTrack(sender);
-            }
-        }
-        const video = remote.tile.querySelector('video');
-        if (video) { video.pause(); video.srcObject = null; }
-        remote.tile.remove(); current.streams.delete(key);
-    }
 }
 
 function applyRoster(record, roster) {
     const panel = record.panel;
-    if (!record.session?.joined) return;
+    if (!record.session?.joined || !panel) return;
     const current = record.session;
     const previous = current.roster;
-    current.roster = roster;
+    current.roster = Array.isArray(roster) ? roster : [];
+    roster = current.roster;
+    if (current.calling) {
+        // 誰か1人でも参加したら、発信中のグレー表示とコール音を止める。
+        const next = applyJoinedToCalling(current.calling, roster.map((person) => person.user_id));
+        if (next !== current.calling) {
+            current.calling = next;
+            if (!next) {
+                clearTimeout(current.callingTimer);
+                current.callingTimer = null;
+                stopOutgoingCallSound();
+            }
+        }
+    }
     const mine = roster.find(entry => String(entry.user_id) === String(current.localUserId));
     if (!mine) { leaveCall(record); return; }
     const changedRole = current.role !== mine.role;
@@ -1405,8 +1621,8 @@ function applyRoster(record, roster) {
     current.forceMuted = Boolean(mine.force_muted);
     current.forceCameraOff = Boolean(mine.force_camera_off);
     if (changedRole) {
-        ++current.captureVersion;
-        localTracks(current).forEach(track => { track.stop(); current.local.removeTrack(track); });
+        current.capture.stop('audio');
+        current.capture.stop('video');
         stopSharing(record); stopLocalTranscription(current);
         for (const input of panel.querySelectorAll('[data-call-device]')) { input.checked = false; input.disabled = mine.role === 'audience' || !captureSupported(); }
         for (const id of [...current.peers.keys()]) closePeer(record, id);
@@ -1414,22 +1630,10 @@ function applyRoster(record, roster) {
         current.refreshLocalPreview?.();
         status(record, mine.role === 'audience' ? t('call.role_audience') : t('call.role_speaker'));
     }
-    // Enforce host force-actions even when they arrive through the roster alone
-    // (e.g. reconnect): the local capture tracks must actually stop/disable.
-    if (current.forceMuted) {
-        for (const track of localTracks(current, 'audio')) track.enabled = false;
-        stopLocalTranscription(current);
-    }
+    if (current.forceMuted) current.capture.stop('audio', { mute: true });
     if (current.forceCameraOff) {
-        for (const track of localTracks(current, 'video')) {
-            for (const peer of current.peers.values()) {
-                const sender = peer.pc.getSenders().find(item => item.track === track);
-                if (sender) peer.pc.removeTrack(sender);
-            }
-            track.stop(); current.local.removeTrack(track);
-        }
-        if (current.localFrameReady) current.localFrameReady = false;
-        current.refreshLocalPreview?.();
+        current.capture.stop('video');
+        stopSharing(record);
     }
     const targets = roster.filter(r => String(r.user_id) !== String(current.localUserId) &&
         (current.kind !== 'stage' || current.role === 'host' || r.role === 'host'));
@@ -1440,7 +1644,7 @@ function applyRoster(record, roster) {
     }
     for (const target of targets) createPeer(record, target.user_id);
     syncScreenShares(current, roster);
-    renderParticipants(panel, roster, current.kind, current.localUserId, current.screenShares, current.role === 'host', current.preferences);
+    renderParticipants(panel, rosterForDisplay(record), current.kind, current.localUserId, current.screenShares, current.role === 'host', current.preferences);
     placeLocalTiles(record);
     applyPersonPreferences(record);
     for (const remote of current.streams.values()) {
@@ -1467,47 +1671,163 @@ function applyRoster(record, roster) {
     syncCallBar(record);
 }
 
+async function addRemoteCandidate(peer, candidate) {
+    try {
+        await peer.pc.addIceCandidate(candidate);
+    } catch (error) {
+        if (!peer.candidateErrorLogged) {
+            peer.candidateErrorLogged = true;
+            console.warn('[calls] rejected remote ICE candidate:', error?.message || error);
+        }
+    }
+}
+
+// 待つ側が最初の offer を待つ時間。過ぎたら自分からも offer する
+// （相手だけが接続を作り直した場合に備える）。
+const FIRST_OFFER_WAIT_MS = 700;
+
+// 同じピアへのシグナル処理を到着順に直列化する。offer/answer と候補の処理が
+// 並行すると setRemoteDescription が割り込み、状態が壊れる。
+function runPeerTask(peer, task, onError) {
+    const run = peer.queue.then(task, task);
+    peer.queue = run.then(() => {}, () => {});
+    if (onError) run.catch(onError);
+    return run;
+}
+
+async function negotiate(record, peer, current, waited = false) {
+    if (peer.closed || peer.current !== current || record.session !== current || !current.joined) return;
+    if (!peer.negotiationRequested) return;
+    // polite 側は最初の offer を待つ。両側が同時に offer すると rollback で
+    // トランスシーバーが作り直され、m-line が倍に増えてしまう。
+    if (peer.polite && !peer.pc.remoteDescription && !waited) return;
+    if (peer.pc.signalingState !== 'stable' || peer.settingAnswer) return;
+    peer.negotiationRequested = false;
+    peer.makingOffer = true;
+    try {
+        const offer = await peer.pc.createOffer();
+        if (peer.closed || peer.current !== current) return;
+        const tunedOffer = { type: offer.type, sdp: tuneOpusSdp(offer.sdp, current.qualityMode, current.audioMode || 'voice') };
+        await peer.pc.setLocalDescription(tunedOffer);
+        tunePeerSenders(peer, current);
+        if (record.session === current && current.joined && !peer.closed) send(record, 'call:signal', { to: peer.id, data: { description: peer.pc.localDescription.toJSON() } });
+    } finally { peer.makingOffer = false; }
+}
+
+async function applyDescription(record, peer, description) {
+    const current = record.session;
+    const { pc } = peer;
+    if (peer.closed || peer.current !== current || !current?.joined) return;
+    const ready = !peer.makingOffer && (pc.signalingState === 'stable' || peer.settingAnswer);
+    const collision = description.type === 'offer' && !ready;
+    peer.ignoreOffer = !peer.polite && collision;
+    if (peer.ignoreOffer) return;
+    if (description.type === 'answer' && pc.signalingState !== 'have-local-offer') return;
+    const pending = collision || peer.negotiationRequested;
+    peer.settingAnswer = description.type === 'answer';
+    try {
+        await pc.setRemoteDescription(description);
+        if (description.type === 'offer') peer.negotiationRequested = false;
+        for (const queued of peer.candidates.splice(0)) await addRemoteCandidate(peer, queued);
+    } finally {
+        peer.settingAnswer = false;
+    }
+    if (peer.closed || peer.current !== current) return;
+    if (description.type === 'answer') {
+        tunePeerSenders(peer, current);
+        if (peer.negotiationRequested) await negotiate(record, peer, current);
+        return;
+    }
+    const answer = await pc.createAnswer();
+    if (peer.closed || peer.current !== current) return;
+    const tunedAnswer = { type: answer.type, sdp: tuneOpusSdp(answer.sdp, current.qualityMode, current.audioMode || 'voice') };
+    await pc.setLocalDescription(tunedAnswer);
+    tunePeerSenders(peer, current);
+    if (record.session === current && !peer.closed) send(record, 'call:signal', { to: peer.id, data: { description: pc.localDescription.toJSON() } });
+    if (pending && pendingSenders(pc)) {
+        peer.negotiationRequested = true;
+        await negotiate(record, peer, current);
+    }
+}
+
+function repairConnection(record, peer, manual = false) {
+    if (peer.closed || !record.session?.joined) return;
+    send(record, 'call:signal', { to: peer.id, data: { reset: true } });
+    const next = rebuildPeer(record, peer.id);
+    if (next && !manual) next.recovery = peer.recovery;
+}
+
+function rebuildPeer(record, userId) {
+    closePeer(record, userId);
+    return createPeer(record, userId);
+}
+
+// 接続相手が作り直され、こちらの方が m-line の多い古い接続を持っていると
+// setRemoteDescription が m-line 順序の不一致で失敗する。その場合は自分側も
+// 接続を作り直して offer を適用し直す。
+async function applySignalDescription(record, peer, description) {
+    const current = record.session;
+    try {
+        await applyDescription(record, peer, description);
+    } catch (error) {
+        if (record.session !== current || peer.closed) return;
+        console.warn('[calls] remote description did not fit, rebuilding connection:', error?.message || error);
+        const carried = peer.candidates.splice(0);
+        const rebuilt = rebuildPeer(record, peer.id);
+        if (!rebuilt) throw error;
+        rebuilt.candidates.push(...carried);
+        if (description.type === 'offer') await runPeerTask(rebuilt, () => applyDescription(record, rebuilt, description));
+    }
+}
+
 async function signal(record, event) {
+    const current = record.session;
+    if (!current?.joined || !current.roster.some(r => r.user_id === event.from)) return;
+    if (current.kind === 'stage' && current.role !== 'host' && event.from !== current.owner) return;
+    const data = event.data && typeof event.data === 'object' ? event.data : null;
+    if (!data) return;
+    if (data.reset === true) {
+        rebuildPeer(record, event.from);
+        return;
+    }
+    const { description, candidate } = data;
+    if (!description && !candidate) return;
+    if (description && (typeof description !== 'object' || typeof description.type !== 'string' || typeof description.sdp !== 'string')) {
+        console.warn('[calls] ignored malformed session description');
+        return;
+    }
+    const peer = current.peers.get(event.from) || createPeer(record, event.from);
+    if (!peer || peer.closed || peer.current !== current) return;
+    if (description) {
+        await applySignalDescription(record, peer, description);
+    } else if (candidate && !peer.ignoreOffer) {
+        if (peer.pc.remoteDescription) await addRemoteCandidate(peer, candidate);
+        else peer.candidates.push(candidate);
+    }
+}
+
+function queueSignal(record, event) {
     const current = record.session;
     if (!current?.joined || !current.roster.some(r => r.user_id === event.from)) return;
     if (current.kind === 'stage' && current.role !== 'host' && event.from !== current.owner) return;
     const peer = createPeer(record, event.from);
     if (!peer) return;
-    const { pc } = peer;
-    const { description, candidate } = event.data;
-    if (description) {
-        const ready = !peer.makingOffer && (pc.signalingState === 'stable' || peer.settingAnswer);
-        const collision = description.type === 'offer' && !ready;
-        peer.ignoreOffer = !peer.polite && collision;
-        if (peer.ignoreOffer) return;
-        peer.settingAnswer = description.type === 'answer';
-        await pc.setRemoteDescription(description);
-        peer.settingAnswer = false;
-        for (const queued of peer.candidates.splice(0)) await pc.addIceCandidate(queued);
-        if (description.type === 'offer') {
-            const answer = await pc.createAnswer();
-            const tier = effectiveTier(current);
-            const tunedAnswer = { type: answer.type, sdp: tuneOpusSdp(answer.sdp, tier, current.audioMode || 'voice') };
-            await pc.setLocalDescription(tunedAnswer);
-            tunePeerSenders(peer, current);
-            if (record.session === current) send(record, 'call:signal', { to: event.from, data: { description: pc.localDescription.toJSON() } });
-        }
-    } else if (candidate && !peer.ignoreOffer) {
-        if (pc.remoteDescription) await pc.addIceCandidate(candidate);
-        else peer.candidates.push(candidate);
-    }
+    runPeerTask(peer, () => !peer.closed && signal(record, event), error => {
+        if (record.session === current) status(record, t('call.signal_error', { message: error.message }));
+    });
 }
 
 function appendMessage(record, event) {
     const log = record.panel?.querySelector('[data-call-messages]');
     if (!log) return;
-    log.querySelector('.call-chat-empty')?.remove();
+    log.querySelector('.mcs-chat-empty')?.remove();
+    const following = log.scrollHeight - log.scrollTop - log.clientHeight < 42;
     const line = document.createElement('div');
-    line.className = 'call-message';
+    line.className = 'mcs-message';
     line.dataset.userId = String(event.user_id);
     const name = String(event.name || t('call.participant_fallback'));
     const avatar = document.createElement('span');
-    avatar.className = 'call-message-avatar nui-avatar';
+    avatar.className = 'mcs-message-avatar';
     avatar.setAttribute('aria-hidden', 'true');
     const userId = event.user_id;
     if (userId && !String(userId).startsWith('guest:')) {
@@ -1524,16 +1844,16 @@ function appendMessage(record, event) {
         avatar.textContent = Array.from(name)[0] || '?';
     }
     const content = document.createElement('div');
-    content.className = 'call-message-content';
+    content.className = 'mcs-message-content';
     const author = document.createElement('div');
-    author.className = 'call-message-author';
+    author.className = 'mcs-message-author';
     const handle = event.guest ? '' : String(event.name || t('call.participant_fallback'));
     const displayName = document.createElement('strong');
     displayName.textContent = handle ? `@${handle}` : name;
     author.append(displayName);
     if (!event.guest && !String(event.user_id || '').startsWith('guest:')) {
         const nyaitterId = document.createElement('span');
-        nyaitterId.className = 'call-message-id';
+        nyaitterId.className = 'mcs-message-id';
         nyaitterId.textContent = getUserDisplayId({ id: event.user_id, nyaitter_id: event.nyaitter_id, handle_id: event.handle_id });
         author.append(nyaitterId);
     }
@@ -1545,7 +1865,10 @@ function appendMessage(record, event) {
     log.append(line);
     if (record.session?.preferences[String(event.user_id)]?.chatHidden) line.hidden = true;
     while (log.childElementCount > 300) log.firstElementChild.remove();
-    log.scrollTop = log.scrollHeight;
+    if (line.hidden) return;
+    const mine = String(event.user_id) === String(record.session.localUserId);
+    if (mine || (!record.backgrounded && record.panel.dataset.chatOpen === 'true' && following)) latestChat(record);
+    else setChatUnread(record, (record.session.unread || 0) + 1);
 }
 
 function appendTranscript(record, event) {
@@ -1567,7 +1890,7 @@ function handleScreenShare(record, event) {
     const userId = String(event.user_id);
     if (event.active && event.stream_id) current.screenShares.set(userId, { streamId: String(event.stream_id), label: String(event.label || t('call.screen_fallback')) });
     else current.screenShares.delete(userId);
-    renderParticipants(panel, current.roster, current.kind, current.localUserId, current.screenShares, current.role === 'host', current.preferences);
+    renderParticipants(panel, rosterForDisplay(record), current.kind, current.localUserId, current.screenShares, current.role === 'host', current.preferences);
     placeLocalTiles(record, current);
     applyPersonPreferences(record);
     for (const remote of current.streams.values()) {
@@ -1578,13 +1901,34 @@ function handleScreenShare(record, event) {
 }
 
 export function handleCallEvent(event) {
-    if (!event.type.startsWith('call:')) return false;
+    if (typeof event?.type !== 'string' || !event.type.startsWith('call:')) return false;
+    if (event.type === 'call:ring') {
+        const kind = event.kind === 'stage' ? 'stage' : 'dm';
+        const callKey = event.room || (event.id != null ? keyFor(kind, event.id) : null);
+        if (callKey && calls.has(callKey)) return true;
+        if (kind === 'dm' && event.id != null) {
+            void import('./mcs/call/incomingCall.js')
+                .then((module) => module.receiveIncomingCall({
+                    kind: 'dm',
+                    id: event.id,
+                    fromId: event.from ?? null,
+                    fromName: event.from_name || '',
+                    title: event.title || '',
+                    ringMs: Number(event.ring_ms) || null,
+                }))
+                .catch(() => {});
+            return true;
+        }
+        handleIncomingRing(event);
+        return true;
+    }
     if (event.type === 'call:error') {
         let target = null;
         for (const candidate of calls.values()) {
             if (candidate.pending && candidate.pending.id === event.request_id) { target = candidate; candidate.pending.reject(new Error(event.message)); candidate.pending = null; }
         }
-        if (!target && calls.size === 1) target = [...calls.values()][0];
+        if (!target && event.room) target = calls.get(event.room);
+        if (!target && !event.room && calls.size === 1) target = [...calls.values()][0];
         if (target) status(target, event.message);
         return true;
     }
@@ -1603,14 +1947,19 @@ export function handleCallEvent(event) {
         }
     } else if (event.type === 'call:joined') {
         if (!record.pending || event.request_id !== record.pending.id) return true;
-        session.joined = true; session.role = event.role; session.owner = event.owner_id;
+        session.wasJoining = false; session.joined = true; session.everJoined = true; session.role = event.role; session.owner = event.owner_id;
         record.pending.resolve(); record.pending = null;
         panel.dataset.joined = 'true';
+        panel.querySelector('[data-call-action="repair"]').hidden = false;
         const prejoin = panel.querySelector('[data-call-prejoin]');
         if (prejoin) prejoin.hidden = true;
         const deviceControls = panel.querySelector('[data-call-device-controls]');
         if (deviceControls) panel.querySelector('[data-call-device-target]').append(deviceControls);
-        panel.dataset.chatOpen = String(panel.clientWidth >= 760);
+        if (!session.headerTimer) {
+            panel.dataset.chatOpen = 'false';
+            session.headerTimer = setInterval(() => updateHeader(record), 1000);
+        }
+        updateHeader(record);
         actionLabel(record, 'chat', session.kind === 'stage' ? t('call.action_comment') : t('call.action_chat'), panel.dataset.chatOpen === 'true');
         record.window.controls.querySelector('[data-window-action="close"]').title = t('call.close_leave');
         for (const section of panel.querySelectorAll('[data-call-in-session]')) section.hidden = false;
@@ -1619,37 +1968,27 @@ export function handleCallEvent(event) {
         stopIncomingRingtone();
         updateQualityUi(record);
         applyRoster(record, event.roster); status(record, '');
+        if (session.kind === 'dm' && !session.guest) {
+            const others = session.roster.some((person) => String(person.user_id) !== String(session.localUserId));
+            if (others) endCalling(record, 'joined');
+            else if (event.ringing !== false) beginCalling(record);
+        }
     } else if (event.type === 'call:roster') applyRoster(record, event.roster);
+    else if (event.type === 'call:declined') handleCallDeclined(record, event.from);
     else if (event.type === 'call:moderated') {
         if (event.action === 'mute') {
             const forced = event.value === undefined ? true : Boolean(event.value);
             session.forceMuted = forced;
-            if (forced) {
-                ++session.captureVersion;
-                for (const track of localTracks(session, 'audio')) track.enabled = false;
-                const input = panel.querySelector('[data-call-device="audio"]'); if (input) { input.checked = false; input.disabled = true; }
-                stopLocalTranscription(session);
-            } else {
-                const input = panel.querySelector('[data-call-device="audio"]'); if (input) { input.disabled = session.role === 'audience' || !captureSupported(); }
-                syncDeviceInputs(record, session);
-            }
+            if (forced) session.capture.stop('audio', { mute: true });
+            syncDeviceInputs(record, session);
             sendState(record);
         } else if (event.action === 'camera') {
-            const forced = event.value === undefined ? true : Boolean(event.value);
-            session.forceCameraOff = forced;
-            if (forced) {
-                ++session.captureVersion;
-                for (const track of localTracks(session, 'video')) { for (const peer of session.peers.values()) { const sender = peer.pc.getSenders().find(item => item.track === track); if (sender) peer.pc.removeTrack(sender); } track.stop(); session.local.removeTrack(track); }
-                const input = panel.querySelector('[data-call-device="video"]'); if (input) { input.checked = false; input.disabled = true; }
-                session.localFrameReady = false;
-                session.refreshLocalPreview?.();
-                placeLocalTiles(record, session);
-            } else {
-                const input = panel.querySelector('[data-call-device="video"]'); if (input) { input.disabled = session.role === 'audience' || !captureSupported(); }
-                syncDeviceInputs(record, session);
-                session.refreshLocalPreview?.();
-                placeLocalTiles(record, session);
+            session.forceCameraOff = event.value === undefined ? true : Boolean(event.value);
+            if (session.forceCameraOff) {
+                session.capture.stop('video');
+                stopSharing(record);
             }
+            syncDeviceInputs(record, session);
             sendState(record);
         } else if (event.action === 'chat') {
             const disabled = event.value === undefined ? true : Boolean(event.value);
@@ -1661,11 +2000,18 @@ export function handleCallEvent(event) {
     }
     else if (event.type === 'call:kicked') { const message = event.message; leaveCall(record); void showAppAlert(message); }
     else if (event.type === 'call:screen') handleScreenShare(record, event);
-    else if (event.type === 'call:signal') void signal(record, event).catch(error => status(record, t('call.signal_error', { message: error.message })));
+    else if (event.type === 'call:signal') queueSignal(record, event);
     else if (event.type === 'call:chat') appendMessage(record, event);
     else if (event.type === 'call:transcript') appendTranscript(record, event);
     else if (event.type === 'call:ended') { const message = event.message; leaveCall(record); void showAppAlert(message); }
     return true;
+}
+
+export function handleIncomingRing(event = {}) {
+    const kind = event.kind === 'stage' ? 'stage' : 'dm';
+    const callKey = event.room || (event.id != null ? keyFor(kind, event.id) : null);
+    if (callKey && calls.has(callKey)) return false;
+    return startIncomingRingtone({ maxMs: Number(event.ring_ms) || undefined });
 }
 
 function stopSharing(record, notify = true) {
@@ -1677,7 +2023,7 @@ function stopSharing(record, notify = true) {
     try { if (notify) send(record, 'call:screen', { active: false, stream_id: stream.id }); } catch (_) {}
     current.screenShares.delete(String(current.localUserId));
     current.screenPreview?.remove(); current.screenPreview = null;
-    renderParticipants(panel, current.roster, current.kind, current.localUserId, current.screenShares, current.role === 'host', current.preferences);
+    renderParticipants(panel, rosterForDisplay(record), current.kind, current.localUserId, current.screenShares, current.role === 'host', current.preferences);
     placeLocalTiles(record, current);
     applyPersonPreferences(record);
     for (const remote of current.streams.values()) { placeVideoInCard(record, remote, current); remote.refreshVideo?.(); }
@@ -1695,6 +2041,27 @@ function stopSharing(record, notify = true) {
 async function perform(record, action) {
     const session = record.session;
     const panel = record.panel;
+    if (action === 'repair' || (action === 'join-retry' && session?.everJoined)) {
+        setSettingsOpen(record, false);
+        setJoinRetryVisible(record, false);
+        try {
+            if (!session.joined || session.reconnecting) {
+                await waitForRealtimeOpen();
+                await rejoinRecord(record);
+            } else {
+                for (const peer of [...session.peers.values()]) {
+                    if (action === 'repair' || peer.recovery.recovering) repairConnection(record, peer, true);
+                }
+                await session.playback.resume();
+                status(record, '');
+            }
+        } catch (error) {
+            if (record.session !== session) return;
+            status(record, error.message);
+            setJoinRetryVisible(record, true);
+        }
+        return;
+    }
     if (action === 'join-retry') action = 'join';
     if (action === 'leave' || action === 'cancel') { leaveCall(record); return; }
     if (action === 'settings') { setSettingsOpen(record, true); return; }
@@ -1732,35 +2099,74 @@ async function perform(record, action) {
         }
         return;
     }
+    if (action === 'more') {
+        actionLabel(record, 'fullscreen', t(document.fullscreenElement ? 'call.exit_fullscreen' : 'call.fullscreen'));
+        setMore(panel, panel.querySelector('[data-call-more]').hidden);
+        return;
+    }
+    if (action === 'layout') {
+        const grid = panel.dataset.grid !== 'true';
+        panel.dataset.grid = String(grid);
+        for (const pref of Object.values(session.preferences)) { pref.pinned = false; pref.hidden = false; }
+        actionLabel(record, 'layout', t(grid ? 'call.spotlight' : 'call.grid'), grid);
+        rerenderRoster(record);
+        return;
+    }
+    if (action === 'listen') {
+        session.quiet = !session.quiet;
+        session.playback.setMaster({ muted: session.quiet });
+        panel.dataset.quiet = String(session.quiet);
+        actionLabel(record, 'listen', t(session.quiet ? 'call.listen_again' : 'call.quiet'), session.quiet);
+        updateHeader(record);
+        return;
+    }
+    if (action === 'fullscreen') {
+        if (document.fullscreenElement) await document.exitFullscreen();
+        else await panel.parentElement.requestFullscreen();
+        return;
+    }
+    if (action === 'chat-latest') { latestChat(record); return; }
     if (action === 'chat') {
         panel.dataset.chatOpen = String(panel.dataset.chatOpen !== 'true');
+        if (panel.dataset.chatOpen === 'true') {
+            latestChat(record);
+            if (matchMedia('(pointer: fine)').matches) panel.querySelector('[data-call-chat] input')?.focus();
+        }
         actionLabel(record, 'chat', session?.kind === 'stage' ? t('call.action_comment') : t('call.action_chat'), panel.dataset.chatOpen === 'true');
         return;
     }
     if (action === 'minimize') { minimize(record); return; }
     const current = session;
     if (!current) return;
-    if (action === 'join') {
+    if (action === 'join' || action === 'join-mic') {
         if (record.pending || current.joined) return;
+        if (action === 'join-mic') {
+            if (!await updateDevices(record, { audio: true })) return;
+            if (record.session !== current || !hasActiveMicrophone(current) || current.joined || record.pending) return;
+        }
         const button = panel.querySelector('[data-call-action="join"]');
         if (button) button.disabled = true;
         setJoinRetryVisible(record, false);
         try { await requestJoin(record); }
-        catch (error) { status(record, error.message); setJoinRetryVisible(record, true); }
+        catch (error) {
+            if (record.session !== current || current.joined) return;
+            if (current.requireActive && !current.everJoined && !current.reconnecting) {
+                current.capture.stop('audio');
+                current.capture.stop('video');
+            }
+            status(record, error.message);
+            setJoinRetryVisible(record, true);
+        }
         finally { if (button?.isConnected) button.disabled = false; }
     } else if (action === 'share' && current.joined && current.role !== 'audience') {
         if (current.screen) { stopSharing(record); return; }
         if (!navigator.mediaDevices?.getDisplayMedia) throw new Error(t('call.share_unsupported'));
         const stream = await navigator.mediaDevices.getDisplayMedia({
-            video: {
-                width: { max: 1920 },
-                height: { max: 1080 },
-                frameRate: { ideal: 15, max: 30 },
-            },
+            video: getScreenCaptureConstraints(qualityParams(current)),
             audio: false,
         });
         for (const track of stream.getVideoTracks()) track.contentHint = 'detail';
-        if (record.session !== current || current.role === 'audience') { stream.getTracks().forEach(t => t.stop()); return; }
+        if (record.session !== current || !current.joined || current.forceCameraOff || current.screen || current.role === 'audience') { stream.getTracks().forEach(t => t.stop()); return; }
         current.screen = stream;
         const user = getCurrentUser();
         const screenLabel = t('call.screen_label', { handle: String(user?.handle || user?.nyaitter_id || user?.name || t('post.user_fallback')).replace(/^@/, '') });
@@ -1768,7 +2174,7 @@ async function perform(record, action) {
         catch (error) { current.screen = null; stream.getTracks().forEach(track => track.stop()); throw error; }
         current.screenShares.set(String(current.localUserId), { streamId: stream.id, label: screenLabel });
         const preview = document.createElement('div');
-        preview.className = 'call-person-camera call-person-screen-share has-video';
+        preview.className = 'mcs-person-camera mcs-person-screen has-video';
         preview.dataset.localScreen = '';
         const video = document.createElement('video');
         video.autoplay = true; video.muted = true; video.playsInline = true; video.srcObject = stream;
@@ -1779,7 +2185,7 @@ async function perform(record, action) {
         preview.dataset.panelId = `screen:${current.localUserId}`;
         preview.dataset.streamId = stream.id;
         current.screenPreview = preview;
-        renderParticipants(panel, current.roster, current.kind, current.localUserId, current.screenShares, current.role === 'host', current.preferences);
+        renderParticipants(panel, rosterForDisplay(record), current.kind, current.localUserId, current.screenShares, current.role === 'host', current.preferences);
         placeLocalTiles(record, current);
         applyPersonPreferences(record);
         for (const peer of current.peers.values()) for (const track of stream.getTracks()) addTrack(peer, track, stream);
@@ -1796,13 +2202,14 @@ async function perform(record, action) {
         renderTranscripts(record, current);
         actionLabel(record, 'transcribe', current.transcriptionEnabled ? t('call.action_transcribe_hide') : t('call.action_transcribe_show'), current.transcriptionEnabled);
     } else if (action === 'play') {
-        await Promise.all([...panel.querySelectorAll('video')].map(video => video.play()));
+        await current.playback.resume();
     }
 }
 
 function closeRecord(record) {
     const session = record.session;
     if (!session) return;
+    exitCallFullscreen(record.panel);
     const leavingKind = session?.kind;
     const leavingId = session?.id;
     const leavingCallHash = leavingId
@@ -1816,13 +2223,18 @@ function closeRecord(record) {
     try { if (session && (session.joined || wasJoining || session.watching)) send(record, 'call:leave'); } catch (_) { /* 切断時も機器を解放する。 */ }
     if (session) {
         clearTimeout(session.localPreviewTimer);
+        clearInterval(session.headerTimer);
         session.stopMicMeter?.(); session.stopMicMeter = null;
         stopIncomingRingtone();
-        ++session.captureVersion;
+        stopOutgoingCallSound();
+        clearTimeout(session.callingTimer);
+        session.callingTimer = null;
+        session.calling = null;
+        session.capture.destroy();
         stopLocalTranscription(session);
         stopSharing(record, false);
-        localTracks(session).forEach(track => track.stop());
         for (const id of [...session.peers.keys()]) closePeer(record, id);
+        session.playback?.destroy();
         for (const video of record.panel?.querySelectorAll('video') || []) { video.pause(); video.srcObject = null; }
     }
     calls.delete(record.key);
@@ -1839,11 +2251,12 @@ function closeRecord(record) {
         if (calls.size === 0) stopGuestRealtime();
     }
     // タブUIでは通話は画面全体を占有しているため、退出後に同じ通話ルートへ
-    // 留まると #call-content が空のまま空白画面になる。対応する詳細画面へ戻す。
+    // 留まると #call-content が空のまま空白画面になる。対応する詳細画面へ
+    // 置き換えて戻し、Back で通話画面へ戻るループを作らない。
     if (leavingCallHash && window.location.hash === leavingCallHash) {
-        window.location.hash = leavingKind === 'stage'
+        replaceHash(leavingKind === 'stage'
             ? `#stage/${encodeURIComponent(String(leavingId))}`
-            : `#dm/${encodeURIComponent(String(leavingId))}`;
+            : `#dm/${encodeURIComponent(String(leavingId))}`);
     }
 }
 
@@ -1864,8 +2277,12 @@ export function callConnectionInterrupted() {
     for (const record of calls.values()) {
         const session = record.session;
         if (!session) continue;
-        if (record.pending) { record.pending.reject(new Error(t('call.disconnected'))); record.pending = null; }
-        if (session.joined || session.watching) {
+        if (record.pending) {
+            session.wasJoining = true;
+            record.pending.reject(new Error(t('call.disconnected')));
+            record.pending = null;
+        }
+        if (session.joined || session.watching || session.everJoined || session.rejoinPromise || session.wasJoining) {
             session.reconnecting = true;
             status(record, t('call.reconnecting'));
         }
@@ -1877,12 +2294,29 @@ export function callConnectionRestored() {
         const session = record.session;
         if (!session?.reconnecting) continue;
         session.reconnecting = false;
-        void rejoinRecord(record).catch(() => { if (record.session === session) status(record, t('call.disconnected')); });
+        void rejoinRecord(record).catch(() => {
+            if (record.session !== session || session.reconnecting) return;
+            status(record, t('call.disconnected'));
+            setJoinRetryVisible(record, true);
+        });
     }
 }
 
 window.addEventListener('pagehide', () => leaveCall());
 window.addEventListener('online', () => { if (calls.size) void waitForRealtimeOpen().catch(() => {}); });
+
+// 端末の抜挿を検知したら、開いている通話の選択肢を短い間隔でまとめて更新する。
+let deviceChangeTimer = null;
+navigator.mediaDevices?.addEventListener?.('devicechange', () => {
+    if (!calls.size) return;
+    clearTimeout(deviceChangeTimer);
+    deviceChangeTimer = setTimeout(() => {
+        for (const record of [...calls.values()]) {
+            if (!record.session || !record.panel?.isConnected) continue;
+            void refreshDeviceOptions(record).catch(() => {});
+        }
+    }, 250);
+});
 // バックグラウンドから戻ったら、切れた接続の回復を待たずに促す。
 document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible' || !calls.size) return;

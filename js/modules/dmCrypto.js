@@ -142,6 +142,11 @@ function purgeLegacyCode(userId) {
     } catch (_) {}
 }
 
+// 6桁のコードをメモリに持っているか。導出鍵だけで開いた端末では false。
+export function hasStoredDmKeyCode(userId) {
+    return Boolean(storedCode(userId));
+}
+
 function storeCode(userId, code, version = 0) {
     if (code) {
         memoryCodes.set(Number(userId), { code, version: Number(version || 0) });
@@ -160,7 +165,8 @@ async function handDerivedKeyToSw(userId, version, wrapKey) {
         await store?.saveDerivedKey(userId, version, wrapKey);
     } catch (_) {}
     try {
-        const registration = await navigator.serviceWorker?.ready;
+        // 未登録の端末では ready が解決されず、会話を開けなくなる。
+        const registration = await navigator.serviceWorker?.getRegistration?.();
         registration?.active?.postMessage({
             type: 'nyaitter:dm-derived-key',
             userId: Number(userId),
@@ -423,6 +429,24 @@ async function dmKeyState(userId) {
             } catch (_) {
                 storeCode(userId, null);
             }
+        }
+        // 入力済みのセッションでは、端末に残した導出鍵で秘密鍵を開き直す。
+        if (material.wrapped_private_key) {
+            try {
+                const derivedWrapKey = await globalThis.NyaitterDmKeyCodeStore
+                    ?.readDerivedKey(userId, version);
+                if (derivedWrapKey) {
+                    const privateKey = await unwrapIdentityKey(
+                        material.wrapped_private_key,
+                        null,
+                        material.salt,
+                        material.kdf_params,
+                        derivedWrapKey,
+                    );
+                    rememberIdentity(userId, privateKey, material.public_key, version);
+                    return 'ready';
+                }
+            } catch (_) {}
         }
         return 'unlock';
     }
@@ -688,6 +712,16 @@ async function conversationKeyByVersion(dmId, version) {
         rememberConversationKey(cacheKey, key);
         return key;
     });
+}
+
+// Drafts reuse an existing conversation key; typing never creates or rotates one.
+export async function prepareDmTypingEncryption(dmId) {
+    if (!supportsDmE2E()) return null;
+    const state = await dmApi().getConversationKeys(dmId);
+    const version = Number(state?.current_version);
+    if (!Number.isInteger(version) || version < 1 || !state?.mine) return null;
+    const key = await conversationKeyByVersion(dmId, version);
+    return key ? { version, key } : null;
 }
 
 export async function dmE2EDecryptMessage(dmId, message, currentUserId) {

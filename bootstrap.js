@@ -21,6 +21,11 @@
         'css/dmModern.css',
         'css/social.css',
         'css/callFeature.css',
+        'css/mcs-base.css',
+        'css/mcs-message.css',
+        'css/mcs-call.css',
+        'css/mcs-sound.css',
+        'css/mcs-stage.css',
         'css/settings.css',
         'css/misc.css',
         'css/adaptive.css',
@@ -155,16 +160,22 @@
     function loadAppStylesheets() {
         try {
             document.documentElement.dataset.uiStyle =
-                window.localStorage.getItem('nyaitter-ui-style') === 'modern' ? 'modern' : 'nyax';
+                window.localStorage.getItem('nyaitter-ui-style') === 'nyax' ? 'nyax' : 'modern';
         } catch (_) {
-            document.documentElement.dataset.uiStyle = 'nyax';
+            document.documentElement.dataset.uiStyle = 'modern';
         }
-        for (const path of APP_STYLESHEETS) {
+        const loads = APP_STYLESHEETS.map((path) => new Promise((resolve) => {
             const link = document.createElement('link');
             link.rel = 'stylesheet';
             link.href = new URL(path, pageBaseUrl).href;
+            const done = () => resolve();
+            link.addEventListener('load', done, { once: true });
+            link.addEventListener('error', done, { once: true });
+            // 読み込みが止まっても起動を止めない。
+            window.setTimeout(done, 5000);
             document.head.appendChild(link);
-        }
+        }));
+        return Promise.all(loads);
     }
 
     function setBootStatus(text) {
@@ -386,21 +397,15 @@
                 // それを有効化し、最新版の確認と格納は裏で進めて次回に回す。
                 const knownLatest = readKnownLatestFormal();
                 if (knownLatest && stored.length > 1 && stored.includes(knownLatest)) {
+                    if (await readRecordedVersionId() !== knownLatest) {
+                        await page.activate(knownLatest);
+                        await recordServedVersion(knownLatest);
+                        rememberCurrentVersion(knownLatest);
+                        // 読み込み済みのシェルや言語パックが旧版のまま残らないよう、
+                        // 版を揃えてから読み直す。
+                        return 'reloading';
+                    }
                     await page.activate(knownLatest);
-                    await recordServedVersion(knownLatest);
-                    // このページの配信版も切り替え先へ移す。他のページは起動した版のまま。
-                    // 移し終わる前に読み込みが始まると旧版と混ざるため、応答を待つ。
-                    await raceWithTimeout(new Promise((resolve) => {
-                        const controller = navigator.serviceWorker?.controller;
-                        if (!controller) return resolve(null);
-                        const channel = new MessageChannel();
-                        channel.port1.onmessage = () => resolve(null);
-                        controller.postMessage(
-                            { type: 'nyaitter:pin-version', versionId: knownLatest },
-                            [channel.port2],
-                        );
-                    }), SW_UPDATE_TIMEOUT_MS);
-                    rememberCurrentVersion(knownLatest);
                 }
                 void (async () => {
                     const latestFormal = await page.latest().catch(() => null);
@@ -452,16 +457,12 @@
     }
 
     async function startApp() {
-        loadAppStylesheets();
+        const appStylesReady = loadAppStylesheets();
         // SDK と依存しない読み込みは並行して始める。
         const uiReady = loadNyaitterUi();
         const nyarkdownCssReady = loadNyarkdownCss();
         // 本文の解釈は画面の描画で必要になるため、取得だけ先に始める。
         void import(memberUrl('nyaitter/nyarkdown', 'dist/index.js')).catch(() => {});
-        if (needsLoginScript()) {
-            const loginReady = loadScript('./login.js');
-            loginReady.catch(() => {});
-        }
         return loadNyaitterJs()
             .then(() => {
                 const endpoint = new URL(config.apiEndpoint, window.location.href);
@@ -469,8 +470,10 @@
                     baseUrl: `${endpoint.origin}${endpoint.pathname.replace(/\/+$/, '')}`,
                 });
                 globalThis.NyaitterClientInstance = client;
+                // Callback verification must not race the SDK installation.
+                if (needsLoginScript()) return loadScript('./login.js');
             })
-            .then(() => Promise.all([uiReady, nyarkdownCssReady]))
+            .then(() => Promise.all([uiReady, nyarkdownCssReady, appStylesReady]))
             .then(() => import('./js/main.js'));
     }
 

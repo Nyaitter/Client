@@ -50,20 +50,43 @@ const showPostDetail = lazyScreen(() => import('./screens/postDetailScreen.js'),
 const showPostActivityScreen = lazyScreen(() => import('./screens/postActivityScreen.js'), 'showPostActivityScreen');
 const showDmScreen = lazyScreen(() => import('./screens/dmScreen.js'), 'showDmScreen');
 const refreshActiveProfileTab = lazyScreen(() => import('./screens/profileScreen.js'), 'refreshActiveProfileTab');
-const showGroupsScreen = lazyScreen(() => import('./screens/groupScreen.js'), 'showGroupsScreen');
-const showGroupDetailScreen = lazyScreen(() => import('./screens/groupScreen.js'), 'showGroupDetailScreen');
 const showAdminReportsScreen = lazyScreen(() => import('./screens/adminScreen.js'), 'showAdminReportsScreen');
 const showAdminReportDetailScreen = lazyScreen(() => import('./screens/adminScreen.js'), 'showAdminReportDetailScreen');
 const showAdminLogsScreen = lazyScreen(() => import('./screens/adminScreen.js'), 'showAdminLogsScreen');
 import { showLoading, showLoginGuidance as showLoginGuidanceToast } from './utils/helpers.js';
 import { resolveRoute, findRouteDefinition } from './routeTable.js';
-import { activateScreen } from './screenManager.js';
+import { activateScreen, getActiveScreenContext } from './screenManager.js';
 import { renderRoute } from './screenRegistry.js';
 import { incrementRouterGeneration } from './modules/pagination.js';
 
 let routerGeneration = 0;
 let scrollRestoreVersion = 0;
 let loginGuidanceHash = null;
+let lastRoutedHash = null;
+let finishRouteSync = null;
+
+function trackRouteSync(hash) {
+    const navigation = hash !== lastRoutedHash || Boolean(finishRouteSync);
+    lastRoutedHash = hash;
+    finishRouteSync?.();
+    if (!navigation || !getActiveScreenContext()) return null;
+
+    const status = document.getElementById('route-sync-status');
+    const label = status?.firstElementChild;
+    if (!label) return null;
+    const timer = setTimeout(() => {
+        if (document.documentElement.dataset.guestAccess !== 'ready'
+            || DOM.loadingOverlay?.getAttribute('aria-hidden') === 'false'
+            || (location.hash || '#') !== hash) return;
+        label.textContent = t('common.loading');
+        status.dataset.loading = '';
+    }, 180);
+    return () => {
+        clearTimeout(timer);
+        label.textContent = '';
+        delete status.dataset.loading;
+    };
+}
 
 async function showLoginGuidance(hash) {
     if (loginGuidanceHash === hash) return;
@@ -109,11 +132,10 @@ async function refreshPullToRefreshContext(context) {
         return;
     }
     if (context?.type === 'group') {
-        const groupMatch = (window.location.hash || '').match(/^#group\/([^/]+)(?:\/([^/]+))?$/);
-        if (groupMatch) {
-            await showGroupDetailScreen(groupMatch[1], groupMatch[2] || '', showScreen);
-        } else {
-            await showGroupsScreen(showScreen);
+        if (getActiveScreenContext()?.screenId !== 'groups-screen') return;
+        const route = resolveRoute(window.location.hash, getCurrentUser());
+        if (route?.name === 'groups' || route?.name === 'group-detail') {
+            await renderRoute(route, showScreen);
         }
         return;
     }
@@ -126,7 +148,7 @@ async function refreshPullToRefreshContext(context) {
         return;
     }
     if (context?.type === 'search') {
-        await showSearchResults(context.query, getCurrentSearchTab() || 'posts', showScreen);
+        await showSearchResults(context.query, getCurrentSearchTab() || 'posts', showScreen, context);
         return;
     }
     if (context?.type === 'admin-reports') {
@@ -171,22 +193,38 @@ function transitionForHash(hash) {
 }
 
 export function showScreen(screenId, { restart = false, transition = 'peer' } = {}) {
-    activateScreen(screenId, { restart, transition });
+    const context = activateScreen(screenId, { restart, transition });
     setupTimelinePullToRefresh(refreshPullToRefreshContext);
     updatePullToRefreshAvailability();
     // 画面シェルを表示できた時点で、一覧データの取得完了を待たずに解除する。
     showLoading(false);
+    return context;
 }
 
 export async function router() {
+    // Do not fetch or render even a deep link until the session/guest policy has settled.
+    if (document.documentElement.dataset.guestAccess !== 'ready') return;
     await handlePendingPushNotificationOpen();
+    if (document.documentElement.dataset.guestAccess !== 'ready') return;
     const generation = ++routerGeneration;
+    const finishSync = trackRouteSync(location.hash || '#');
+    finishRouteSync = finishSync;
+    try {
+        await navigateRoute(generation);
+    } finally {
+        if (generation === routerGeneration) {
+            finishSync?.();
+            finishRouteSync = null;
+        }
+    }
+}
+
+async function navigateRoute(generation) {
     incrementRouterGeneration();
     beginScrollRouteTransition();
     // 進行中の古い復元処理を無効化する。
     scrollRestoreVersion += 1;
     let routeKey = getScrollRouteKey();
-    showLoading(true);
     setIsLoadingMore(false);
 
     applyInterfaceTheme(getCurrentUser()?.settings?.theme || 'light');
@@ -199,7 +237,7 @@ export async function router() {
     await updateNavAndSidebars();
     // hashchangeと明示的なrouter()呼び出しが重なった場合、古いルーターは
     // 新しい遷移のDOMやスクロール状態に触れない。
-    if (generation !== routerGeneration) return;
+    if (generation !== routerGeneration || document.documentElement.dataset.guestAccess !== 'ready') return;
 
     // Check pathname or query for direct post links (/posts/123 or ?post=123)
     let hash = window.location.hash || '#';
@@ -250,7 +288,7 @@ export async function router() {
         }
         const routeShowScreen = (screenId) => {
             if (generation !== routerGeneration) return;
-            showScreen(screenId, { restart: true, transition: transitionForHash(hash) });
+            return showScreen(screenId, { restart: true, transition: transitionForHash(hash) });
         };
         await renderRoute(route || { name: 'main' }, routeShowScreen);
     } catch (error) {
@@ -266,5 +304,14 @@ export async function router() {
         // メニューで行き来しても、行き先のスクロール位置は残す。戻ったときに
         // 前の位置へ戻る。タブの切替では、タブ側が自分の位置を消す。
         restoreScrollPosition(getScrollRouteKey(hash));
+        // 戻る・進むでは、画面の切替の後片付け（絶対配置や変形の解除）で
+        // 高さが変わった瞬間にブラウザがスクロール位置を丸めることがある。
+        // 動きが終わったころに一度だけ合わせ直す。
+        if (isTraversalNavigation) {
+            window.setTimeout(() => {
+                if (generation !== routerGeneration) return;
+                restoreScrollPosition(getScrollRouteKey());
+            }, 420);
+        }
     }
 }

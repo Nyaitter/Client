@@ -5,10 +5,13 @@ import {
     normalizePostId,
     invalidateTimelinePageCache,
     getDisplayedPostElements,
+    getDisplayedPostActionElements,
     getDisplayedPostElementsByAuthor,
     invalidateUserProfilePageCaches,
 } from './cache.js';
 import { invalidateProfileTabPageCache } from './profilePageCache.js';
+import { confirmReactionId, restoreReactionId } from './postReactionIds.js';
+import { beginReactionSearchMutation } from './reactionSearchCache.js';
 import { updateCachedPost, deleteCachedPost } from './cacheIndex.js';
 import { router } from '../router.js';
 import { whenVisible } from './translate.js';
@@ -23,6 +26,14 @@ import {
     updateFollowButtonState,
 } from '../utils/helpers.js';
 import { REPLY_CONTROL_OPTIONS } from './replyControlOptions.js';
+import { playModernActionMotion, stopModernActionMotion } from './modernActionMotion.js';
+import {
+    NOTE_RATING_MAX_REASONS,
+    buildNoteRatingPayload,
+    getNoteRatingEligibility,
+    getNoteRatingVerdict,
+    splitNoteReasonTags,
+} from './communityNoteRating.js';
 
 const markNotificationsReadForPost = async (...args) =>
     (await import('./notifications.js')).markNotificationsReadForPost(...args);
@@ -107,6 +118,22 @@ const pendingMetricPatches = new WeakMap();
 const metricElementNear = new WeakMap();
 let metricObserver = null;
 
+function actionCards(postId) {
+    return getDisplayedPostActionElements(postId)
+        ?? document.querySelectorAll(`.post[data-action-target-id="${postId}"]`);
+}
+
+function ownedActionButton(element, className) {
+    for (const button of element.querySelectorAll(`.${className}`)) {
+        if (button.closest('.post') === element) return button;
+    }
+    return null;
+}
+
+function actionCountSpan(button) {
+    return button?.closest('.post-action')?.querySelector('.post-action-count') ?? null;
+}
+
 const metricSpanCache = new WeakMap();
 function applyMetricPatchToElement(element, patch) {
     let spans = metricSpanCache.get(element);
@@ -117,7 +144,7 @@ function applyMetricPatchToElement(element, patch) {
     for (const [key, className] of Object.entries(REALTIME_METRIC_BUTTON_CLASSES)) {
         if (!(key in patch)) continue;
         if (!(key in spans)) {
-            spans[key] = element.querySelector(`.${className}`)?.closest('.post-action')?.querySelector('.post-action-count') || null;
+            spans[key] = actionCountSpan(ownedActionButton(element, className));
         }
         const span = spans[key];
         if (!span) continue;
@@ -137,7 +164,7 @@ function ensureMetricObserver() {
                 if (entry.target.isConnected) applyMetricPatchToElement(entry.target, pending);
             }
         }
-    }, { rootMargin: '600px 0px' });
+    }, { rootMargin: '480px 0px' });
     return metricObserver;
 }
 
@@ -154,9 +181,7 @@ export function applyRealtimePostMetrics(event) {
     if (Object.keys(patch).length === 0) return;
 
     updateCachedPost(postId, patch);
-    const displayed = getDisplayedPostElements(postId)
-        ?? document.querySelectorAll(`.post[data-post-id="${postId}"]`);
-    for (const element of displayed) {
+    for (const element of actionCards(postId)) {
         if (element._nyaitterPost && Number(element._nyaitterPost.id) === postId) {
             Object.assign(element._nyaitterPost, patch);
         }
@@ -173,35 +198,95 @@ export function applyRealtimePostMetrics(event) {
     }
 }
 
+const pendingPostRefreshes = new Map();
+const postLayoutClasses = ['post-detail-main', 'thread-line-up', 'thread-line-down'];
+
+function cardsForPostRefresh(postId) {
+    const own = getDisplayedPostElements(postId)
+        ?? document.querySelectorAll(`.post[data-post-id="${postId}"]`);
+    return new Set([...own, ...actionCards(postId)]);
+}
+
+const displayedPostWrites = new WeakMap();
+
+async function applyPostChange(id, mergePost, isCurrent) {
+    if (!isCurrent()) return;
+    updateCachedPost(id, post => Object.assign(post, mergePost(post)));
+    const write = {};
+    const cards = cardsForPostRefresh(id);
+    for (const element of cards) displayedPostWrites.set(element, write);
+    for (const element of cards) {
+        if (!isCurrent()) return;
+        const context = element._postRenderContext;
+        if (!context || !element.isConnected || displayedPostWrites.get(element) !== write) continue;
+        const ownId = Number(element.dataset.postId);
+        const post = ownId === id
+            ? mergePost(context.post)
+            : { ...context.post, reposted_post: mergePost(context.post.reposted_post) };
+        const replacement = await D.renderPost(post, post.author || post.user || context.author, {
+            ...context.options,
+            mentionsCached: false,
+        });
+        if (!isCurrent()) return;
+        if (!replacement || !element.isConnected || displayedPostWrites.get(element) !== write) continue;
+        for (const name of postLayoutClasses) {
+            replacement.classList.toggle(name, element.classList.contains(name));
+        }
+        element.replaceWith(replacement);
+        D.finalizePostSizes(replacement);
+    }
+}
+
+export function applySavedPostEdit(post, isCurrent) {
+    const id = Number(post.id);
+    if (!Number.isInteger(id) || id <= 0) return;
+    return applyPostChange(id, existing => ({
+        ...existing,
+        ...post,
+        attachments: post.attachments.map(attachment => {
+            if (attachment?.type !== 'poll') return attachment;
+            const previous = Array.isArray(existing.attachments) && existing.attachments.find(item =>
+                item?.type === 'poll' && String(item.poll_id) === String(attachment.poll_id));
+            return previous?.poll ? { ...attachment, poll: previous.poll } : attachment;
+        }),
+    }), isCurrent);
+}
+
 export async function refreshDisplayedPost(postId) {
-    const normalizedPostId = Number(postId);
-    if (!Number.isInteger(normalizedPostId) || normalizedPostId <= 0) return;
-    const displayed = getDisplayedPostElements(normalizedPostId)
-        ?? document.querySelectorAll(`.post[data-post-id="${normalizedPostId}"]`);
-    if (displayed.length === 0) return;
-    let freshPost = null;
-    try {
-        const data = await globalThis.NyaitterClientInstance.posts.get(String(normalizedPostId));
-        freshPost = data?.post || data;
-    } catch (_) {
+    const id = Number(postId);
+    if (!Number.isInteger(id) || id <= 0 || cardsForPostRefresh(id).size === 0) return;
+
+    const viewer = getCurrentUser();
+    const client = globalThis.NyaitterClientInstance;
+    const existing = pendingPostRefreshes.get(id);
+    if (existing && existing.viewer === viewer && existing.client === client) {
+        existing.dirty = true;
         return;
     }
-    if (!freshPost || Number(freshPost.id) !== normalizedPostId) return;
 
-    updateCachedPost(normalizedPostId, freshPost);
-    // 取得の間に表示要素が入れ替わっていることがあるため、反映の直前に引き直す。
-    const current = getDisplayedPostElements(normalizedPostId)
-        ?? document.querySelectorAll(`.post[data-post-id="${normalizedPostId}"]`);
-    for (const element of current) {
-        if (!element.isConnected) continue;
-        const renderedPost = element._nyaitterPost && Number(element._nyaitterPost.id) === normalizedPostId
-            ? Object.assign(element._nyaitterPost, freshPost)
-            : freshPost;
-        const replacement = await D.renderPost(renderedPost, renderedPost.author || renderedPost.user || null, {});
-        if (replacement) {
-            element.replaceWith(replacement);
-            D.finalizePostSizes(replacement);
-        }
+    const pending = { viewer, client, dirty: false };
+    pendingPostRefreshes.set(id, pending);
+    const isCurrent = () => pendingPostRefreshes.get(id) === pending
+        && getCurrentUser() === viewer
+        && globalThis.NyaitterClientInstance === client;
+
+    try {
+        do {
+            pending.dirty = false;
+            let freshPost;
+            try {
+                const data = await client.posts.get(String(id));
+                freshPost = data?.post || data;
+            } catch (_) {
+                // 取得失敗時は表示中の内容を保つ。
+            }
+            if (!isCurrent()) return;
+            if (pending.dirty || Number(freshPost?.id) !== id) continue;
+
+            await applyPostChange(id, post => ({ ...post, ...freshPost }), () => isCurrent() && !pending.dirty);
+        } while (pending.dirty && isCurrent() && cardsForPostRefresh(id).size > 0);
+    } finally {
+        if (pendingPostRefreshes.get(id) === pending) pendingPostRefreshes.delete(id);
     }
 }
 
@@ -360,7 +445,7 @@ export function openReplyControlModal(post, onUpdated = null) {
     modal.setAttribute('role', 'dialog');
     modal.setAttribute('aria-modal', 'true');
     modal.innerHTML = `
-        <div class="modal-content nui-modal" style="max-width: 440px; padding: 1.25rem;">
+        <div class="modal-content nui-modal" style="max-width: 352px; padding: 1.25rem;">
             <button type="button" class="modal-close-btn" aria-label="${t('common.close')}">×</button>
             <div style="margin-bottom: 1rem;">
                 <h3 style="margin: 0 0 0.4rem 0; font-size: 1.15rem;">${t('post.reply_control_title')}</h3>
@@ -592,9 +677,7 @@ export async function renderCommunityNoteCard(post, postBody, { immediate = fals
         const title = document.createElement('strong');
         title.className = 'community-note-title';
         const currentUser = getCurrentUser();
-        const noteAuthorId = Number(note.userId);
-        const isOwnNote = Boolean(currentUser) && Number.isFinite(noteAuthorId) &&
-            Number(currentUser.id) === noteAuthorId;
+        const { canRate, isOwnNote, isPostAuthor } = getNoteRatingEligibility({ currentUser, note, post });
         const noteStatus = String(note.status || '');
         title.textContent = isOwnNote
             ? t('post.note_yours')
@@ -676,97 +759,203 @@ export async function renderCommunityNoteCard(post, postBody, { immediate = fals
 
         const evaluateBtn = document.createElement('button');
         evaluateBtn.type = 'button';
-        evaluateBtn.className = 'community-note-evaluate-btn';
+        evaluateBtn.className = 'community-note-evaluate-btn nui-button-secondary';
         evaluateBtn.textContent = t('post.note_rate');
-        let ratingChoicesVisible = false;
-
-        const helpfulBtn = document.createElement('button');
-        helpfulBtn.type = 'button';
-        helpfulBtn.className = 'community-note-rating-btn';
-        helpfulBtn.textContent = t('post.note_helpful');
-
-        const unhelpfulBtn = document.createElement('button');
-        unhelpfulBtn.type = 'button';
-        unhelpfulBtn.className = 'community-note-rating-btn';
-        unhelpfulBtn.textContent = t('post.note_unhelpful');
-
-        const countLabel = document.createElement('span');
-        countLabel.className = 'community-note-rating-count';
+        let ratingPanelVisible = false;
 
         const ratedLabel = document.createElement('span');
         ratedLabel.className = 'community-note-rated-label';
         ratedLabel.textContent = t('post.note_rated');
         ratedLabel.hidden = true;
 
-        const canRate =
-            Boolean(currentUser) &&
-            (!Number.isFinite(noteAuthorId) ||
-                Number(currentUser.id) !== noteAuthorId);
+        const countLabel = document.createElement('span');
+        countLabel.className = 'community-note-rating-count';
 
-        const reasonPanel = document.createElement('div');
-        reasonPanel.className = 'community-note-reason-panel';
-        reasonPanel.hidden = true;
-        let reasonPanelSide = null;
+        const ratePanel = document.createElement('div');
+        ratePanel.className = 'community-note-rate-panel';
+        ratePanel.hidden = true;
+
         const selectedReasonCodes = new Set();
+        let reasonTags = [];
+        let reasonChipButtons = [];
+        let reasonsLoaded = false;
+        let reasonsBusy = false;
+
+        const reasonsWrap = document.createElement('div');
+        reasonsWrap.className = 'community-note-reasons';
+
+        const ratingHint = document.createElement('span');
+        ratingHint.className = 'community-note-rate-hint';
+        ratingHint.setAttribute('aria-live', 'polite');
+        ratingHint.textContent = t('post.note_rating_tie_hint');
+        ratingHint.hidden = true;
+
+        const actions = document.createElement('div');
+        actions.className = 'community-note-reason-actions';
+
+        const submitBtn = document.createElement('button');
+        submitBtn.type = 'button';
+        submitBtn.className = 'community-note-submit nui-button';
+        submitBtn.textContent = t('post.note_rate_with_reason');
+
+        const cancelBtn = document.createElement('button');
+        cancelBtn.type = 'button';
+        cancelBtn.className = 'community-note-cancel nui-button-secondary';
+        cancelBtn.textContent = t('common.cancel');
+
+        actions.append(submitBtn, cancelBtn);
+        ratePanel.append(reasonsWrap, ratingHint, actions);
+
+        const syncSubmit = () => {
+            const verdict = getNoteRatingVerdict(selectedReasonCodes, reasonTags);
+            submitBtn.disabled = reasonsBusy || verdict.helpful === null;
+            ratingHint.hidden = reasonsBusy || verdict.status !== 'tie';
+            cancelBtn.disabled = reasonsBusy;
+        };
+
+        const syncChipStates = () => {
+            reasonChipButtons.forEach((button) => {
+                const selected = selectedReasonCodes.has(button.dataset.reasonCode);
+                button.classList.toggle('is-selected', selected);
+                button.setAttribute('aria-pressed', selected ? 'true' : 'false');
+                button.disabled = reasonsBusy;
+            });
+            syncSubmit();
+        };
+
+        const appendReasonGroup = (side, labelKey, tags) => {
+            if (tags.length === 0) return;
+            const group = document.createElement('div');
+            group.className = `community-note-reason-group is-${side}`;
+            const labelText = t(labelKey);
+            group.setAttribute('role', 'group');
+            group.setAttribute('aria-label', labelText);
+            const label = document.createElement('span');
+            label.className = 'community-note-reason-group-label';
+            label.textContent = labelText;
+            const chips = document.createElement('div');
+            chips.className = 'community-note-reason-chips';
+            tags.forEach((tag) => {
+                const code = String(tag?.code ?? '').trim();
+                const chip = document.createElement('button');
+                chip.type = 'button';
+                chip.className = 'community-note-reason-chip';
+                chip.dataset.reasonCode = code;
+                chip.dataset.reasonSide = side;
+                chip.setAttribute('aria-pressed', 'false');
+                if (tag?.description) chip.title = String(tag.description);
+                const check = document.createElement('span');
+                check.className = 'community-note-reason-chip-check';
+                check.setAttribute('aria-hidden', 'true');
+                check.textContent = '✓';
+                const chipText = document.createElement('span');
+                chipText.className = 'community-note-reason-chip-text';
+                chipText.textContent = String(tag?.label || code);
+                chip.append(check, chipText);
+                chip.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    if (reasonsBusy) return;
+                    if (selectedReasonCodes.has(code)) {
+                        selectedReasonCodes.delete(code);
+                    } else if (selectedReasonCodes.size >= NOTE_RATING_MAX_REASONS) {
+                        showToast(t('post.note_reasons_max'));
+                        return;
+                    } else {
+                        selectedReasonCodes.add(code);
+                    }
+                    syncChipStates();
+                });
+                chips.appendChild(chip);
+                reasonChipButtons.push(chip);
+            });
+            group.append(label, chips);
+            reasonsWrap.appendChild(group);
+        };
+
+        const renderReasonChips = (tags) => {
+            reasonsWrap.textContent = '';
+            reasonChipButtons = [];
+            reasonTags = Array.isArray(tags) ? tags : [];
+            const { positive, negative } = splitNoteReasonTags(tags);
+            if (positive.length === 0 && negative.length === 0) {
+                const empty = document.createElement('span');
+                empty.className = 'community-note-reason-loading';
+                empty.textContent = t('post.note_reasons_failed');
+                reasonsWrap.appendChild(empty);
+                syncSubmit();
+                return;
+            }
+            appendReasonGroup('positive', 'post.note_reasons_positive', positive);
+            appendReasonGroup('negative', 'post.note_reasons_negative', negative);
+            syncChipStates();
+        };
+
+        const loadReasonChips = async () => {
+            const loading = document.createElement('span');
+            loading.className = 'community-note-reason-loading';
+            loading.textContent = t('post.note_reasons_loading');
+            reasonsWrap.replaceChildren(loading);
+            const { data, error } = await fetchCommunityNoteReasonTags();
+            if (error || !data) {
+                if (ratePanel.hidden) return;
+                renderReasonChips([]);
+                return;
+            }
+            reasonsLoaded = true;
+            if (ratePanel.hidden) return;
+            renderReasonChips(data.tags);
+        };
 
         const syncRating = () => {
             const myRating = note.myRating;
             const rated = myRating === true || myRating === false;
-            helpfulBtn.classList.toggle(
-                'is-active',
-                myRating === true,
-            );
-            unhelpfulBtn.classList.toggle(
-                'is-active',
-                myRating === false,
-            );
-            helpfulBtn.hidden = rated || !ratingChoicesVisible;
-            unhelpfulBtn.hidden = rated || !ratingChoicesVisible;
-            evaluateBtn.hidden = rated || ratingChoicesVisible;
-            ratingQuestion.hidden = rated;
+            if (rated) ratingPanelVisible = false;
+            const hideRating = isOwnNote || isPostAuthor;
+            const panelOpen = ratingPanelVisible && canRate && !rated;
+            ratePanel.hidden = !panelOpen;
+            ratingQuestion.hidden = rated || hideRating;
+            evaluateBtn.hidden = rated || panelOpen || hideRating;
             ratedLabel.hidden = !rated;
+            countLabel.textContent =
+                note.helpfulCount != null && note.helpfulCount > 0
+                    ? t('post.note_helpful_with_count', { count: note.helpfulCount })
+                    : '';
             if (rated) {
-                ratingChoicesVisible = false;
-                reasonPanel.hidden = true;
-                reasonPanel.innerHTML = '';
-                reasonPanelSide = null;
                 selectedReasonCodes.clear();
+                reasonChipButtons.forEach((button) => {
+                    button.classList.remove('is-selected');
+                    button.setAttribute('aria-pressed', 'false');
+                });
+                syncChipStates();
             }
-            if (!canRate) {
+            if (!canRate && !hideRating) {
                 evaluateBtn.disabled = true;
-                helpfulBtn.disabled = true;
-                unhelpfulBtn.disabled = true;
-                const reason = currentUser ? t('post.note_own_cannot_rate') : t('post.note_login_to_rate');
-                evaluateBtn.title = reason;
-                helpfulBtn.title = reason;
-                unhelpfulBtn.title = reason;
+                evaluateBtn.title = t('post.note_login_to_rate');
             }
-            if (note.helpfulCount != null) {
-                countLabel.textContent =
-                    note.helpfulCount > 0
-                        ? t('post.note_helpful_with_count', { count: note.helpfulCount })
-                        : '';
-            }
+            ratingWrap.hidden =
+                ratingQuestion.hidden &&
+                evaluateBtn.hidden &&
+                ratePanel.hidden &&
+                ratedLabel.hidden &&
+                countLabel.textContent === '';
         };
         syncRating();
+        syncChipStates();
 
         evaluateBtn.addEventListener('click', (e) => {
             e.stopPropagation();
             if (!canRate) return;
-            ratingChoicesVisible = true;
+            ratingPanelVisible = true;
             syncRating();
+            if (!reasonsLoaded) void loadReasonChips();
         });
 
-        const handleRate = async (helpful, reasons = []) => {
+        const handleRate = async (helpful, reasonCodes = []) => {
             try {
+                const payload = buildNoteRatingPayload(helpful, reasonCodes);
                 let rateData = null;
                 try {
-                    rateData = await globalThis.NyaitterClientInstance.notes.rate(note.id, {
-                        helpful: Boolean(helpful),
-                        ...(Array.isArray(reasons) && reasons.length > 0
-                            ? { reasons: reasons.slice(0, 3).map(String) }
-                            : {}),
-                    });
+                    rateData = await globalThis.NyaitterClientInstance.notes.rate(note.id, payload);
                 } catch {
                     return false;
                 }
@@ -790,184 +979,39 @@ export async function renderCommunityNoteCard(post, postBody, { immediate = fals
             }
         };
 
-        const renderReasonPanel = async (helpful) => {
-            if (!canRate) return;
-            const side = helpful ? 'positive' : 'negative';
-            if (reasonPanelSide === side && !reasonPanel.hidden) {
-                reasonPanel.hidden = true;
-                reasonPanel.innerHTML = '';
-                reasonPanelSide = null;
-                selectedReasonCodes.clear();
-                return;
-            }
-            reasonPanelSide = side;
-            selectedReasonCodes.clear();
-            reasonPanel.hidden = false;
-            reasonPanel.innerHTML = '';
-
-            const loading = document.createElement('span');
-            loading.className = 'community-note-reason-loading';
-            loading.textContent = t('post.note_reasons_loading');
-            reasonPanel.appendChild(loading);
-
-            const { data, error } = await fetchCommunityNoteReasonTags();
-            if (reasonPanelSide !== side) return;
-
-            reasonPanel.innerHTML = '';
-            const tags =
-                !error && Array.isArray(data?.tags)
-                    ? data.tags
-                          .filter((tag) => String(tag?.side) === side)
-                          .slice()
-                          .sort(
-                              (a, b) =>
-                                  (Number(a?.sortOrder) || 0) -
-                                  (Number(b?.sortOrder) || 0),
-                          )
-                    : [];
-
-            const chipWrap = document.createElement('div');
-            chipWrap.className = 'community-note-reason-chips';
-
-            const chipButtons = [];
-            // 理由の確定ボタン。syncChips から参照するため chips 生成前に宣言する。
-            const confirmBtn = document.createElement('button');
-            const syncChips = () => {
-                const atLimit = selectedReasonCodes.size >= 3;
-                chipButtons.forEach((btn) => {
-                    const code = btn.dataset.reasonCode;
-                    const selected = selectedReasonCodes.has(code);
-                    btn.classList.toggle('is-selected', selected);
-                    btn.setAttribute(
-                        'aria-pressed',
-                        selected ? 'true' : 'false',
-                    );
-                    btn.disabled = !selected && atLimit;
-                });
-                if (confirmBtn) {
-                    confirmBtn.disabled = selectedReasonCodes.size === 0;
-                }
-            };
-
-            tags.forEach((tag) => {
-                const code = String(tag?.code || '').trim();
-                if (!code) return;
-                const chip = document.createElement('button');
-                chip.type = 'button';
-                chip.className = 'community-note-reason-chip';
-                chip.dataset.reasonCode = code;
-                chip.textContent = String(tag?.label || code);
-                if (tag?.description) chip.title = String(tag.description);
-                chip.setAttribute('aria-pressed', 'false');
-                chip.addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    if (selectedReasonCodes.has(code)) {
-                        selectedReasonCodes.delete(code);
-                    } else if (selectedReasonCodes.size < 3) {
-                        selectedReasonCodes.add(code);
-                    } else {
-                        showToast(t('post.note_reasons_max'));
-                    }
-                    syncChips();
-                });
-                chipButtons.push(chip);
-                chipWrap.appendChild(chip);
-            });
-
-            if (chipButtons.length > 0) {
-                reasonPanel.appendChild(chipWrap);
-            } else {
-                const empty = document.createElement('span');
-                empty.className = 'community-note-reason-loading';
-                empty.textContent =
-                    t('post.note_reasons_failed');
-                reasonPanel.appendChild(empty);
-            }
-
-            const actions = document.createElement('div');
-            actions.className = 'community-note-reason-actions';
-
-            confirmBtn.type = 'button';
-            confirmBtn.className =
-                'community-note-reason-confirm nui-button';
-            confirmBtn.textContent = t('post.note_rate_with_reason');
-            confirmBtn.disabled = true;
-
-            const noReasonBtn = document.createElement('button');
-            noReasonBtn.type = 'button';
-            noReasonBtn.className = 'community-note-reason-skip';
-            noReasonBtn.textContent = t('post.note_rate_without_reason');
-
-            const cancelBtn = document.createElement('button');
-            cancelBtn.type = 'button';
-            cancelBtn.className = 'community-note-reason-cancel';
-            cancelBtn.textContent = t('common.cancel');
-
-            const setBusy = (busy) => {
-                confirmBtn.disabled = busy || selectedReasonCodes.size === 0;
-                noReasonBtn.disabled = busy;
-                cancelBtn.disabled = busy;
-                chipButtons.forEach((btn) => {
-                    btn.disabled =
-                        busy ||
-                        (!selectedReasonCodes.has(btn.dataset.reasonCode) &&
-                            selectedReasonCodes.size >= 3);
-                });
-            };
-
-            confirmBtn.addEventListener('click', async (e) => {
-                e.stopPropagation();
-                if (selectedReasonCodes.size === 0) return;
-                setBusy(true);
-                const ok = await handleRate(helpful, [
-                    ...selectedReasonCodes,
-                ]);
-                if (!ok) {
-                    setBusy(false);
-                    showAppAlert(t('post.note_rate_failed'));
-                }
-            });
-            noReasonBtn.addEventListener('click', async (e) => {
-                e.stopPropagation();
-                setBusy(true);
-                const ok = await handleRate(helpful, []);
-                if (!ok) {
-                    setBusy(false);
-                    showAppAlert(t('post.note_rate_failed'));
-                }
-            });
-            cancelBtn.addEventListener('click', (e) => {
-                e.stopPropagation();
-                reasonPanel.hidden = true;
-                reasonPanel.innerHTML = '';
-                reasonPanelSide = null;
-                selectedReasonCodes.clear();
-            });
-
-            actions.append(confirmBtn, noReasonBtn, cancelBtn);
-            reasonPanel.appendChild(actions);
-            syncChips();
+        const setBusy = (busy) => {
+            reasonsBusy = busy;
+            syncChipStates();
         };
 
-        helpfulBtn.addEventListener('click', (e) => {
+        submitBtn.addEventListener('click', async (e) => {
             e.stopPropagation();
-            if (helpfulBtn.disabled) return;
-            renderReasonPanel(true);
+            if (reasonsBusy) return;
+            const verdict = getNoteRatingVerdict(selectedReasonCodes, reasonTags);
+            if (verdict.helpful === null) return;
+            setBusy(true);
+            const ok = await handleRate(verdict.helpful, [...selectedReasonCodes]);
+            if (!ok) {
+                setBusy(false);
+                showAppAlert(t('post.note_rate_failed'));
+            }
         });
-        unhelpfulBtn.addEventListener('click', (e) => {
+
+        cancelBtn.addEventListener('click', (e) => {
             e.stopPropagation();
-            if (unhelpfulBtn.disabled) return;
-            renderReasonPanel(false);
+            if (reasonsBusy) return;
+            ratingPanelVisible = false;
+            selectedReasonCodes.clear();
+            syncChipStates();
+            syncRating();
         });
 
         ratingWrap.append(
             ratingQuestion,
             evaluateBtn,
-            helpfulBtn,
-            unhelpfulBtn,
             ratedLabel,
             countLabel,
-            reasonPanel,
+            ratePanel,
         );
 
         const sources = Array.isArray(note.sources) ? note.sources : [];
@@ -1038,7 +1082,7 @@ export function openCommunityNoteModal(postId, post, postBody) {
     modal.setAttribute('aria-modal', 'true');
 
     modal.innerHTML = `
-        <div class="community-note-modal-content nui-modal" style="width: min(560px, calc(100% - 2rem)); padding: 1.5rem;">
+        <div class="community-note-modal-content nui-modal" style="width: min(448px, calc(100% - 2rem)); padding: 1.5rem;">
             <button type="button" class="modal-close-btn" id="community-note-modal-close" aria-label="${t('common.close')}">×</button>
             <div class="community-note-modal-title nui-modal-title">${t('post.note_create_title')}</div>
 
@@ -1177,52 +1221,69 @@ export function openCommunityNoteModal(postId, post, postBody) {
     });
 }
 
-function applyOptimisticPostToggle(button, postId, { activeClass, accountField }) {
-    const countSpan = button.closest('.post-action')?.querySelector('.post-action-count') ?? null;
-    const originalCount = D.getActionCount(countSpan);
+const pendingReactionToggles = new Set();
+
+function applyOptimisticPostToggle(button, postId, { activeClass, accountField, buttonClass }) {
+    const currentUser = getCurrentUser();
+    const targetId = Number(postId);
+    const key = `${currentUser.id}:${accountField}:${targetId}`;
+    if (button.disabled || !Number.isInteger(targetId) || targetId <= 0 || pendingReactionToggles.has(key)) return null;
+    pendingReactionToggles.add(key);
+    stopModernActionMotion(button);
+
+    const originalCount = D.getActionCount(actionCountSpan(button));
     const wasActive = button.classList.contains(activeClass);
     const isActive = !wasActive;
-    const currentUser = getCurrentUser();
-    const originalIds = Array.isArray(currentUser?.[accountField])
-        ? [...currentUser[accountField]]
-        : [];
-    const nextIds = new Set(originalIds.map(Number));
-    if (isActive) nextIds.add(Number(postId));
-    else nextIds.delete(Number(postId));
-
-    button.classList.toggle(activeClass, isActive);
-    if (countSpan && Number.isFinite(originalCount)) {
-        D.setActionCountAnimated(countSpan, originalCount + (isActive ? 1 : -1));
+    const originalIds = Array.isArray(currentUser[accountField]) ? currentUser[accountField] : [];
+    const controlled = new Set();
+    function paint(active, count, lock = false) {
+        const buttons = new Set([button]);
+        for (const card of actionCards(targetId)) {
+            const peer = ownedActionButton(card, buttonClass);
+            if (peer) buttons.add(peer);
+        }
+        for (const target of buttons) {
+            target.classList.toggle(activeClass, active);
+            if (Number.isFinite(count)) D.setActionCountAnimated(actionCountSpan(target), Math.max(0, count));
+            if (lock && !target.disabled) {
+                target.disabled = true;
+                controlled.add(target);
+            }
+        }
     }
-    if (currentUser) currentUser[accountField] = [...nextIds];
+    const optimisticCount = originalCount + (isActive ? 1 : -1);
+    paint(isActive, optimisticCount, true);
+    currentUser[accountField] = confirmReactionId(originalIds, originalIds, targetId, isActive);
 
     return {
         isActive,
         restore() {
-            button.classList.toggle(activeClass, wasActive);
-            if (countSpan && Number.isFinite(originalCount)) {
-                D.setActionCountAnimated(countSpan, originalCount);
-            }
-            if (currentUser) currentUser[accountField] = originalIds;
+            paint(wasActive, originalCount);
+            const ids = Array.isArray(currentUser[accountField]) ? currentUser[accountField] : [];
+            currentUser[accountField] = restoreReactionId(ids, originalIds, targetId);
         },
-        applyServerState(serverIsActive, serverIds, serverCount) {
-            button.classList.toggle(activeClass, Boolean(serverIsActive));
-            if (countSpan && Number.isFinite(Number(serverCount))) {
-                D.setActionCountAnimated(countSpan, serverCount);
-            }
-            if (currentUser && Array.isArray(serverIds)) currentUser[accountField] = serverIds;
+        applyServerState(serverIsActive, serverCount) {
+            const active = Boolean(serverIsActive);
+            paint(active, serverCount == null ? NaN : Number(serverCount));
+            const ids = Array.isArray(currentUser[accountField]) ? currentUser[accountField] : [];
+            currentUser[accountField] = confirmReactionId(ids, originalIds, targetId, active);
+        },
+        finish() {
+            pendingReactionToggles.delete(key);
+            for (const target of controlled) target.disabled = false;
         },
     };
 }
 
 export async function handleLike(button, postId) {
-    if (!getCurrentUser()) return void showLoginGuidance();
-    if (button.disabled) return;
+    const viewerId = getCurrentUser()?.id;
+    if (viewerId == null) return void showLoginGuidance();
     const optimistic = applyOptimisticPostToggle(button, postId, {
         activeClass: 'liked',
         accountField: 'like',
+        buttonClass: 'like-button',
     });
-    button.disabled = true;
+    if (!optimistic) return;
 
     // 楽観的にキャッシュのいいね状態とカウントを更新
     updateCachedPost(postId, (p) => {
@@ -1234,10 +1295,13 @@ export async function handleLike(button, postId) {
         p.likes = newCount;
     });
 
+    const finishReactionMutation = beginReactionSearchMutation(viewerId);
     try {
         const data = await globalThis.NyaitterClientInstance.posts.like(postId);
 
-        optimistic.applyServerState(data.liked, data.updated_likes, data.count);
+        if (getCurrentUser()?.id !== viewerId) return;
+        optimistic.applyServerState(data.liked, data.count);
+        if (optimistic.isActive && data.liked) playModernActionMotion(button, 'like');
         // サーバー確定値でキャッシュを更新
         updateCachedPost(postId, (p) => {
             p.liked_by_me = Boolean(data.liked);
@@ -1246,9 +1310,10 @@ export async function handleLike(button, postId) {
             p.likes = Number(data.count) || 0;
         });
         // いいね一覧は所属自体が変わるため、ページキャッシュは丸ごと捨てる
-        invalidateProfileTabPageCache(getCurrentUser()?.id, 'likes');
+        invalidateProfileTabPageCache(viewerId, 'likes');
         void markNotificationsReadForPost(postId);
     } catch (e) {
+        if (getCurrentUser()?.id !== viewerId) return;
         optimistic.restore();
         // 失敗時は元に戻す
         updateCachedPost(postId, (p) => {
@@ -1262,18 +1327,20 @@ export async function handleLike(button, postId) {
         console.error('いいね更新エラー:', e);
         showAppAlert(t('post.like_failed'));
     } finally {
-        button.disabled = false;
+        finishReactionMutation();
+        optimistic.finish();
     }
 }
 
 export async function handleStar(button, postId) {
-    if (!getCurrentUser()) return void showLoginGuidance();
-    if (button.disabled) return;
+    const viewerId = getCurrentUser()?.id;
+    if (viewerId == null) return void showLoginGuidance();
     const optimistic = applyOptimisticPostToggle(button, postId, {
         activeClass: 'starred',
         accountField: 'star',
+        buttonClass: 'star-button',
     });
-    button.disabled = true;
+    if (!optimistic) return;
 
     // 楽観的にキャッシュのお気に入り状態とカウントを更新
     updateCachedPost(postId, (p) => {
@@ -1285,10 +1352,13 @@ export async function handleStar(button, postId) {
         p.stars = newCount;
     });
 
+    const finishReactionMutation = beginReactionSearchMutation(viewerId);
     try {
         const data = await globalThis.NyaitterClientInstance.posts.star(postId);
 
-        optimistic.applyServerState(data.starred, data.updated_stars, data.count);
+        if (getCurrentUser()?.id !== viewerId) return;
+        optimistic.applyServerState(data.starred, data.count);
+        if (optimistic.isActive && data.starred) playModernActionMotion(button, 'bookmark');
         // サーバー確定値でキャッシュを更新
         updateCachedPost(postId, (p) => {
             p.starred_by_me = Boolean(data.starred);
@@ -1297,9 +1367,10 @@ export async function handleStar(button, postId) {
             p.stars = Number(data.count) || 0;
         });
         // スター一覧は所属自体が変わるため、ページキャッシュは丸ごと捨てる
-        invalidateProfileTabPageCache(getCurrentUser()?.id, 'stars');
+        invalidateProfileTabPageCache(viewerId, 'stars');
         void markNotificationsReadForPost(postId);
     } catch (e) {
+        if (getCurrentUser()?.id !== viewerId) return;
         optimistic.restore();
         // 失敗時は元に戻す
         updateCachedPost(postId, (p) => {
@@ -1313,55 +1384,65 @@ export async function handleStar(button, postId) {
         console.error('お気に入り更新エラー:', e);
         showAppAlert(t('post.star_failed'));
     } finally {
-        button.disabled = false;
+        finishReactionMutation();
+        optimistic.finish();
     }
 }
 
 export async function handleFollowToggle(targetUserId, button, isLock = false) {
-    if (!getCurrentUser()) return void showLoginGuidance();
-    if (button.disabled) return;
-
     const currentUser = getCurrentUser();
-    const originalFollows = Array.isArray(currentUser.follow) ? [...currentUser.follow] : [];
+    if (!currentUser) return void showLoginGuidance();
+    if (button.disabled || button.getAttribute('aria-disabled') === 'true') return;
+
+    const userId = Number(targetUserId);
     const wasFollowing = button.classList.contains('follow-button-following');
-    const optimisticFollowing = !wasFollowing;
-    const followerCountSpan = document.querySelector('#follower-count strong');
-    const originalFollowerCount = Number.parseInt(followerCountSpan?.textContent, 10);
-
-    button.disabled = true;
-    updateFollowButtonState(button, optimisticFollowing, isLock);
-
-    const nextFollows = new Set(originalFollows.map(Number));
-    if (optimisticFollowing) nextFollows.add(Number(targetUserId));
-    else nextFollows.delete(Number(targetUserId));
-    currentUser.follow = [...nextFollows];
-
-    if (followerCountSpan && Number.isFinite(originalFollowerCount)) {
-        followerCountSpan.textContent = String(Math.max(0, originalFollowerCount + (optimisticFollowing ? 1 : -1)));
-    }
+    const followerCount = button.closest('#profile-header')?.querySelector('#follower-count strong');
+    const originalCount = Number.parseInt(followerCount?.textContent, 10);
+    const originalAriaLabel = button.getAttribute('aria-label');
+    const label = document.createElement('span');
+    label.className = 'follow-sync-label';
+    label.append(...button.childNodes);
+    const spinner = document.createElement('span');
+    spinner.className = 'spinner follow-sync-spinner';
+    spinner.setAttribute('aria-hidden', 'true');
+    button.append(label, spinner);
+    button.setAttribute('aria-label', `${originalAriaLabel || label.textContent} (${t('common.loading')})`);
+    button.setAttribute('aria-disabled', 'true');
+    button.setAttribute('aria-busy', 'true');
 
     try {
         const data = await globalThis.NyaitterClientInstance.users.follow(targetUserId);
+        if (getCurrentUser() !== currentUser) return;
 
         const serverFollowing = Boolean(data?.following);
         updateFollowButtonState(button, serverFollowing, isLock);
         if (Array.isArray(data?.updated_follows)) {
             currentUser.follow = data.updated_follows;
+        } else {
+            const follows = new Set((currentUser.follow || []).map(Number));
+            if (serverFollowing) follows.add(userId);
+            else follows.delete(userId);
+            currentUser.follow = [...follows];
         }
-        if (followerCountSpan && Number.isFinite(Number(data?.follower_count))) {
-            followerCountSpan.textContent = String(data.follower_count);
+        if (followerCount) {
+            if (Number.isFinite(data?.follower_count)) {
+                followerCount.textContent = String(data.follower_count);
+            } else if (Number.isFinite(originalCount) && serverFollowing !== wasFollowing) {
+                followerCount.textContent = String(Math.max(0, originalCount + (serverFollowing ? 1 : -1)));
+            }
         }
         invalidateTimelinePageCache();
         invalidateUserProfilePageCaches(targetUserId);
     } catch (e) {
-        updateFollowButtonState(button, wasFollowing, isLock);
-        currentUser.follow = originalFollows;
-        if (followerCountSpan && Number.isFinite(originalFollowerCount)) {
-            followerCountSpan.textContent = String(originalFollowerCount);
-        }
+        if (getCurrentUser() !== currentUser) return;
         console.error('フォロー切り替えエラー:', e);
         showAppAlert(t('post.follow_update_failed'));
     } finally {
-        button.disabled = false;
+        if (label.parentNode === button) label.replaceWith(...label.childNodes);
+        spinner.remove();
+        if (originalAriaLabel == null) button.removeAttribute('aria-label');
+        else button.setAttribute('aria-label', originalAriaLabel);
+        button.removeAttribute('aria-disabled');
+        button.removeAttribute('aria-busy');
     }
 }

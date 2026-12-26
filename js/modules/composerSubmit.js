@@ -1,12 +1,11 @@
 import { DOM } from '../dom.js';
 import { withRequestTimeout } from '../utils/requestTimeout.js';
 import { t } from './i18n.js';
+import { getComposerFiles, setComposerFiles } from './composerFiles.js';
 import {
     getCurrentUser,
     getCurrentTimelineTab,
     getAllUsersCache,
-    getSelectedFiles,
-    setSelectedFiles,
     getReplyingTo,
     getQuotingPost,
 } from '../state.js';
@@ -25,6 +24,7 @@ export function registerComposerSubmitDeps(nextDeps) {
 }
 
 const POST_CREATE_TIMEOUT_MS = 30000;
+const sendingForms = new WeakSet();
 
 function isMainAllTimelineShown() {
     return (
@@ -112,13 +112,19 @@ function reportPostUiError(error) {
 }
 
 export async function handlePostSubmit(container, onPostSuccess = null) {
-    if (!getCurrentUser()) return showAppAlert(t('common.login_required'));
+    const form = container.querySelector('.post-form');
+    if (!form?.isConnected || form.closest('[inert]') || sendingForms.has(form)) return;
+    const viewerId = getCurrentUser()?.id;
+    if (!viewerId) return showAppAlert(t('common.login_required'));
     const postingAccountId = D.getPostingAccountId(container);
     if (!postingAccountId) return showAppAlert(t('post.posting_account_unknown'));
-    const contentEl = container.querySelector('#post-content');
-    const content = D.getMarkdownEditorValue(contentEl).trim();
-    const hasAttachments = getSelectedFiles().length > 0 || (container._attachedPolls || []).length > 0;
-    if (!content && !hasAttachments && !getQuotingPost()) {
+    const content = D.getMarkdownEditorValue(form.querySelector('#post-content')).trim();
+    const files = [...getComposerFiles(container)];
+    const polls = (container._attachedPolls || []).map((poll) => ({ ...poll }));
+    const isHomeComposer = container === DOM.postFormContainer;
+    const replyTargetId = isHomeComposer ? null : getReplyingTo()?.id || null;
+    const quoteTargetId = isHomeComposer ? null : getQuotingPost()?.id || null;
+    if (!content && !files.length && !polls.length && !quoteTargetId) {
         return showAppAlert(t('post.content_required'));
     }
 
@@ -129,20 +135,57 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
     const scheduledGroupId = postingGroup?.id || null;
     const groupAnnouncementActive = Boolean(postingGroup && announcementActive);
 
-    const button = container.querySelector('#post-submit-button');
+    const createParams = {
+        content,
+        replyToId: replyTargetId,
+        quoteId: quoteTargetId,
+        mask: maskActive,
+        maskReason: maskActive ? D.getMaskReason(container).trim() : '',
+        lock: lockActive,
+        announcement: Boolean(!postingGroup && announcementActive),
+        groupId: scheduledGroupId,
+        scheduledAt: container._scheduledAt || null,
+        groupAnnouncement: groupAnnouncementActive,
+        replyControl: D.getPostingReplyControl(container),
+        postAsUserId: postingAccountId,
+    };
+    const sameComposer = () => form.isConnected && container.contains(form)
+        && !container.closest('[inert]') && getCurrentUser()?.id === viewerId;
+    const submitHref = location.href;
+    const button = form.querySelector('#post-submit-button');
+    const wasDisabled = button?.disabled || false;
+    const announcement = document.createElement('span');
+    announcement.className = 'post-submit-status';
+    announcement.setAttribute('role', 'status');
+    form.after(announcement);
+    // 元の送信欄だけ操作を止め、スクロールや画面移動は妨げない。
+    sendingForms.add(form);
+    form.setAttribute('aria-busy', 'true');
+    form.inert = true;
     if (button) {
         button.disabled = true;
         button.textContent = t('post.sending');
     }
-    showLoading(true);
+    announcement.textContent = t('post.sending');
+    const draftVersion = (container._composerDraftSnapshotVersion || 0) + 1;
+    container._composerDraftSnapshotVersion = draftVersion;
+    clearTimeout(container._composerDraftTimer);
+    let storedDraft;
+    try {
+        storedDraft = D.readComposerDraftStorage(container, postingAccountId);
+    } catch (_) {
+        // ストレージが使えない場合も送信は続ける。
+    }
 
-    let attachmentsData = [];
-    let uploadedFileKeys = [];
+    const attachmentsData = [];
+    const uploadedFileKeys = [];
     let createAttempted = false;
     let accepted = false;
 
     try {
-        for (const file of getSelectedFiles()) {
+        D.closeAttachSettings();
+        D.closeComposerDrafts(container);
+        for (const file of files) {
             const key = await D.ensureFileAttachKey(file, postingAccountId);
             uploadedFileKeys.push(key);
             const fileType = file.type.startsWith('image/')
@@ -165,37 +208,17 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
             });
         }
 
-        for (const poll of container._attachedPolls || []) {
-            attachmentsData.push({
-                type: 'poll',
-                ...poll,
-            });
-        }
+        for (const poll of polls) attachmentsData.push({ type: 'poll', ...poll });
+        createParams.attachments = attachmentsData;
 
-        const quoteTargetId = getQuotingPost()?.id || null;
-        const createParams = {
-            content,
-            replyToId: getReplyingTo()?.id || null,
-            quoteId: quoteTargetId,
-            attachments: attachmentsData,
-            mask: maskActive,
-            maskReason: maskActive ? D.getMaskReason(container).trim() : '',
-            lock: lockActive,
-            announcement: Boolean(!postingGroup && announcementActive),
-            groupId: postingGroup?.id || null,
-            scheduledAt: container._scheduledAt || null,
-            groupAnnouncement: groupAnnouncementActive,
-            replyControl: D.getPostingReplyControl(container),
-            postAsUserId: postingAccountId,
-        };
         // 同じ内容の再送では同じ nonce を使い、受理状態が不明なまま再送しても二重投稿にしない。
         const submitSignature = JSON.stringify(createParams);
-        if (container._submitNonce && container._submitSignature === submitSignature) {
-            createParams.clientNonce = container._submitNonce;
+        if (form._submitNonce && form._submitSignature === submitSignature) {
+            createParams.clientNonce = form._submitNonce;
         } else {
             createParams.clientNonce = createPostNonce();
-            container._submitNonce = createParams.clientNonce;
-            container._submitSignature = submitSignature;
+            form._submitNonce = createParams.clientNonce;
+            form._submitSignature = submitSignature;
         }
         createAttempted = true;
         const newPost = await withRequestTimeout(POST_CREATE_TIMEOUT_MS, (signal) =>
@@ -204,7 +227,6 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
         accepted = true;
 
         const wasScheduled = Boolean(createParams.scheduledAt);
-        const replyTargetId = createParams.replyToId;
         const toastEntry = showToast(t(wasScheduled ? 'post.scheduled_posted' : 'post.posted'));
         if (!wasScheduled) {
             if (replyTargetId) void D.markNotificationsReadForPost(replyTargetId).catch(reportPostUiError);
@@ -222,39 +244,45 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
         if (scheduledGroupId) {
             invalidateProfileTabPageCache(postingAccountId, `group:${scheduledGroupId}`);
         }
-        for (const file of getSelectedFiles()) D.revokeFilePreviewUrl(file);
-        try {
-            D.clearComposerDraft(container);
-        } catch (error) {
-            console.warn('投稿済みの下書きを消せませんでした:', error);
-        }
-        setSelectedFiles([]);
-        container._attachedPolls = [];
-        container._scheduledAt = null;
-        D.setMarkdownEditorValue(contentEl, '');
-        container._submitNonce = null;
-        container._submitSignature = null;
-        D.updatePostScheduleButton(container);
-        D.setPostingGroup(container, null);
-        D.setPostingReplyControl(container, 'everyone');
-        D.setPostMaskActive(container, false);
-        container._maskReason = '';
-        D.closePostMaskMenu(container);
-        const previewContainer = container.querySelector('.file-preview-container');
-        if (previewContainer) previewContainer.innerHTML = '';
+        for (const file of files) D.revokeFilePreviewUrl(file);
+        const current = sameComposer();
+        if (current) {
+            try {
+                if (storedDraft !== undefined) D.clearComposerDraft(container, storedDraft);
+            } catch (error) {
+                console.warn('投稿済みの下書きを消せませんでした:', error);
+            }
+            setComposerFiles(container, []);
+            container._attachedPolls = [];
+            container._scheduledAt = null;
+            D.setMarkdownEditorValue(form.querySelector('#post-content'), '');
+            form._submitNonce = null;
+            form._submitSignature = null;
+            D.updatePostScheduleButton(container);
+            if (D.getPostingGroup(container) === postingGroup) D.setPostingGroup(container, null);
+            D.setPostingReplyControl(container, 'everyone');
+            D.setPostMaskActive(container, false);
+            container._maskReason = '';
+            D.closePostMaskMenu(container);
+            const previewContainer = form.querySelector('.file-preview-container');
+            if (previewContainer) previewContainer.replaceChildren();
+            const fileInput = form.querySelector('#file-input');
+            if (fileInput) fileInput.value = '';
 
-        if (container.closest('.modal-overlay')) {
-            D.closePostModal();
+            if (container.closest('.modal-overlay')) D.closePostModal();
         }
 
-        if (!replyTargetId && !wasScheduled && !scheduledGroupId && isMainAllTimelineShown()) {
+        if (getCurrentUser()?.id === viewerId && !replyTargetId && !wasScheduled
+            && !scheduledGroupId && isMainAllTimelineShown()) {
             void insertOwnPostAtTimelineTop(content, postingAccountId, toastEntry).catch(reportPostUiError);
         }
 
-        if (typeof onPostSuccess === 'function') {
-            await onPostSuccess({ replyTargetId, newPost });
-        } else if (replyTargetId) {
-            window.location.hash = `#post/${replyTargetId}`;
+        if (current && location.href === submitHref) {
+            if (typeof onPostSuccess === 'function') {
+                await onPostSuccess({ replyTargetId, newPost });
+            } else if (replyTargetId) {
+                window.location.hash = `#post/${replyTargetId}`;
+            }
         }
     } catch (e) {
         if (accepted) {
@@ -272,7 +300,7 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
                     asUserId: postingAccountId,
                 });
             }
-            for (const file of getSelectedFiles()) {
+            for (const file of files) {
                 if (file._attachKey && keysToDelete.includes(file._attachKey)) {
                     file._attachKey = null;
                     file._attachUserId = null;
@@ -287,12 +315,20 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
             showAppAlert(t('post.post_failed', { message: e?.message || t('post.unknown_error') }));
         }
     } finally {
+        sendingForms.delete(form);
+        form.removeAttribute('aria-busy');
+        form.inert = false;
+        announcement.remove();
         if (button) {
-            button.disabled = false;
+            button.disabled = wasDisabled;
             button.textContent = t('composer.submit');
         }
-        showLoading(false);
-        D.updatePostLimitIndicator(container);
+        if (sameComposer()) {
+            D.updatePostLimitIndicator(container);
+            if (!accepted && container._composerDraftSnapshotVersion === draftVersion) {
+                D.scheduleComposerDraftSave(container);
+            }
+        }
     }
 }
 
