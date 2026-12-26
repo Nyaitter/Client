@@ -4,7 +4,7 @@ import { DOM } from '../../../dom.js';
 import { t } from '../../i18n.js';
 import { ICONS } from '../../../icons.js';
 import '../../../iconsExtra.js';
-import { showScreenCompat } from '../../../screenManager.js';
+import { onScreenCleanup, showScreenCompat } from '../../../screenManager.js';
 import {
     getCurrentUser,
     getAllUsersCache,
@@ -24,6 +24,7 @@ import {
     handleDeclineDmRequest,
 } from '../../dm.js';
 import { updateNavAndSidebars } from '../../sidebar.js';
+import { dmUnreadRevision, watchDmRoomCounts } from '../../dmUnread.js';
 import { escapeHTML, formatNyaitterId, getUserDisplayId, showAppConfirm, showToast, showLoading } from '../../../utils/helpers.js';
 import { getUserIconUrl } from '../../../utils/userAvatar.js';
 import { rankAvatarAttributes } from '../../rankAvatarIntegration.js';
@@ -34,8 +35,13 @@ import { subscribeDmEvents } from './bridge.js';
 let activeApp = null;
 let activeUnsubscribe = null;
 let activeKeyboard = null;
+let activeUnread = null;
+let activeScreenCleanup = null;
+let listRefresh = null;
+let listRefreshTimer = null;
+let snapshotOwner = null;
 let screenEpoch = 0;
-const listSnapshot = { dms: [], hasMore: false, offset: 0, loaded: false };
+const listSnapshot = { dms: [], hasMore: false, loaded: false };
 const THREAD_PAGE = 50;
 
 function getUser(id) {
@@ -49,9 +55,7 @@ function applyUnreadFromPayload(payload) {
     for (const dm of payload?.dm || []) {
         counts.set(String(dm.id), Math.max(0, Number(dm.unread_count || 0)));
     }
-    if (payload?.unread_total != null) {
-        user.unreadDmTotal = Number(payload.unread_total || 0);
-    }
+
 }
 
 function resetActiveState() {
@@ -60,10 +64,17 @@ function resetActiveState() {
 }
 
 function destroyActiveApp() {
+    activeScreenCleanup?.();
+    activeScreenCleanup = null;
+    closeCreateDmModal();
+    clearTimeout(listRefreshTimer);
+    listRefresh = null;
     activeUnsubscribe?.();
     activeUnsubscribe = null;
     activeKeyboard?.abort();
     activeKeyboard = null;
+    activeUnread?.abort();
+    activeUnread = null;
     if (activeApp) {
         activeApp.destroy();
         activeApp = null;
@@ -73,7 +84,6 @@ function destroyActiveApp() {
 export function clearMessageCaches() {
     listSnapshot.dms = [];
     listSnapshot.hasMore = false;
-    listSnapshot.offset = 0;
     listSnapshot.loaded = false;
 }
 
@@ -82,21 +92,40 @@ export async function showMessageScreen(dmId = null, showScreenFn = null) {
         window.location.hash = '#';
         return;
     }
+    const ownerId = getCurrentUser().id;
+    if (snapshotOwner !== ownerId) {
+        snapshotOwner = ownerId;
+        clearMessageCaches();
+    }
     const epoch = ++screenEpoch;
     showScreenCompat('dm-screen', showScreenFn);
     const content = DOM.dmContent;
     const header = DOM.pageHeaderMain;
     destroyActiveApp();
     resetActiveState();
+    const hash = window.location.hash;
+    const isCurrent = () => epoch === screenEpoch && getCurrentUser()?.id === ownerId && window.location.hash === hash;
+    const bootEvents = [];
+    activeScreenCleanup = onScreenCleanup(() => {
+        if (epoch !== screenEpoch) return;
+        screenEpoch += 1;
+        destroyActiveApp();
+        resetActiveState();
+    });
+    activeUnsubscribe = subscribeDmEvents((event) => {
+        if (!isCurrent()) return;
+        if (activeApp) handleRealtimeEvent(event);
+        else bootEvents.push(event);
+    });
 
     let keyState = 'ok';
     try {
-        keyState = await getDmKeyState(getCurrentUser().id);
+        keyState = await getDmKeyState(ownerId);
     } catch (error) {
         console.warn('[mcs-message] key state check failed', error);
     }
     // 連続で別スレッドへ切り替えたとき、古い呼び出しの結果では描画しない。
-    if (epoch !== screenEpoch) return;
+    if (!isCurrent()) return;
     if (keyState === 'setup' || keyState === 'unlock' || keyState === 'locked') {
         renderPlainListHeader(header, { showNew: false });
         renderDmKeyCode(content, {
@@ -141,15 +170,18 @@ export async function showMessageScreen(dmId = null, showScreenFn = null) {
                 window.location.hash = '#dm';
             });
         },
-        onRead: (targetDmId) => {
+        onMessage: (targetDmId, message, { ifLatest } = {}) => handleListEvent({
+            type: ifLatest ? 'dm_message_edited' : 'dm_message', dm_id: targetDmId, message,
+        }),
+        onRead: (targetDmId, nextCount) => {
             const counts = getDmUnreadCounts();
             const previous = Number(counts.get(String(targetDmId)) || 0);
-            counts.set(String(targetDmId), 0);
+            counts.set(String(targetDmId), nextCount);
             const user = getCurrentUser();
-            if (user && previous > 0) {
-                user.unreadDmTotal = Math.max(0, Number(user.unreadDmTotal || 0) - previous);
+            if (user && previous !== nextCount) {
+                user.unreadDmTotal = Math.max(0, Number(user.unreadDmTotal || 0) - previous + nextCount);
             }
-            activeApp?.list?.setUnread(targetDmId, 0);
+            handleListEvent({ type: 'dm_unread_count', dm_id: targetDmId, room_unread_count: nextCount });
             void updateNavAndSidebars();
         },
         onMeta: (dmMeta) => {
@@ -172,6 +204,7 @@ export async function showMessageScreen(dmId = null, showScreenFn = null) {
         getUser,
         api,
         handlers,
+        isCurrent,
         headerEl: header,
         renderMarkdown: (text) => renderNyarkDown(text, getAllUsersCache(), { allowMarkdown: true }),
         onListReady: (list) => {
@@ -182,7 +215,13 @@ export async function showMessageScreen(dmId = null, showScreenFn = null) {
         },
     });
 
-    activeUnsubscribe = subscribeDmEvents((event) => handleRealtimeEvent(event, dmId));
+    activeUnread = new AbortController();
+    watchDmRoomCounts({ signal: activeUnread.signal, isCurrent }, (counts) => {
+        activeApp?.list?.setUnreadCounts(counts);
+        const thread = activeApp?.thread;
+        if (thread) thread.setUnread(counts.get(thread.dmId) || 0);
+    });
+    for (const event of bootEvents) handleRealtimeEvent(event);
 
     if (threaded) {
         setActiveDmId(String(dmId));
@@ -196,92 +235,82 @@ export async function showMessageScreen(dmId = null, showScreenFn = null) {
     showLoading(false);
 
     // 一覧はスナップショットがあれば即描画済み。無ければ（または古いので）裏で更新する。
-    void refreshThreadList({ threaded, epoch });
+    void refreshThreadList({ isCurrent });
 }
 
-function handleRealtimeEvent(event, activeDmId) {
+function handleRealtimeEvent(event) {
     if (!event || typeof event !== 'object' || !activeApp) return;
-    try {
-        const dmKey = event.dm_id != null ? String(event.dm_id) : '';
-        const list = activeApp.list;
-        const thread = activeApp.thread;
+    if (event.type === 'dm_reconnected') {
+        const epoch = screenEpoch;
+        void refreshThreadList({ isCurrent: () => epoch === screenEpoch && snapshotOwner === getCurrentUser()?.id });
+        void activeApp.thread?.reconnect();
+        return;
+    }
+    if (event.sender) cacheUsers([event.sender]);
+    handleListEvent(event);
+    activeApp.thread?.applyRealtime(event);
+}
 
-        if (event.type === 'dm_message') {
-            const message = event.message;
-            if (message && typeof message === 'object' && dmKey) {
-                if (event.sender) cacheUsers([event.sender]);
-                list?.touchThread(dmKey, message);
-            }
-            thread?.applyRealtime(event);
-            return;
+function applyListEvent(event) {
+    const list = activeApp?.list;
+    if (!list || event.dm_id == null) return;
+    const dmId = String(event.dm_id);
+    if (event.type === 'dm_message' || event.type === 'dm_message_edited') {
+        list.touchThread(dmId, event.message, { ifLatest: event.type === 'dm_message_edited' });
+        if (event.message?.userid != null) list.setTyping(dmId, Number(event.message.userid), false);
+    } else if (event.type === 'dm_unread_count') {
+        if (event.room_unread_count != null) list.setUnread(dmId, event.room_unread_count);
+    } else if (event.type === 'dm_typing') {
+        const userId = Number(event.user_id);
+        if (Number.isFinite(userId) && userId !== Number(getCurrentUser()?.id)) {
+            const name = getUser(userId)?.name || t('dm.unknown_name');
+            list.setTyping(dmId, userId, event.active, t('mcsmsg.typing_short', { name }), event.expires_at);
         }
-        if (event.type === 'dm_message_edited') {
-            const message = event.message;
-            if (message && typeof message === 'object' && dmKey) {
-                list?.touchThread(dmKey, message, { ifLatest: true });
-            }
-            thread?.applyRealtime(event);
-            return;
-        }
-        if (event.type === 'dm_message_reaction') {
-            thread?.applyRealtime(event);
-            return;
-        }
-        if (event.type === 'dm_unread_count') {
-            if (dmKey) {
-                const isActive = activeDmId != null && String(activeDmId) === dmKey;
-                const raw = Number(event.unread_count);
-                const count = isActive ? 0 : (Number.isFinite(raw) ? Math.max(0, raw) : 0);
-                list?.setUnread(dmKey, count);
-            }
-            return;
-        }
-        if (event.type === 'dm_read') {
-            thread?.applyRealtime(event);
-            return;
-        }
-        if (event.type === 'dm_typing') {
-            const userId = Number(event.user_id);
-            if (dmKey && Number.isFinite(userId) && userId !== Number(getCurrentUser()?.id)) {
-                const user = getUser(userId);
-                const name = user?.name || t('dm.unknown_name');
-                list?.setTyping(dmKey, event.active ? t('mcsmsg.typing_short', { name }) : '');
-            }
-            thread?.applyRealtime(event);
-            return;
-        }
-    } catch (error) {
-        console.warn('[mcs-message] realtime event ignored', error);
     }
 }
 
-async function refreshThreadList({ threaded = false, epoch = screenEpoch } = {}) {
-    const api = createMessageApi();
+function handleListEvent(event) {
+    const dmId = event.dm_id;
+    if (dmId == null || !activeApp?.list) return;
+    if (['dm_message', 'dm_message_edited', 'dm_unread_count'].includes(event.type)) {
+        listRefresh?.events.push(event);
+    }
+    const thread = activeApp.list.getThread(dmId);
+    applyListEvent(event);
+    if ((!thread && event.type === 'dm_message') || (event.type === 'dm_message_deleted'
+            && String(thread?.latest_message?.id) === String(event.message_id))) {
+        const epoch = screenEpoch;
+        clearTimeout(listRefreshTimer);
+        listRefreshTimer = setTimeout(() => {
+            void refreshThreadList({ isCurrent: () => screenEpoch === epoch && snapshotOwner === getCurrentUser()?.id });
+        }, 300);
+    }
+}
+
+async function refreshThreadList({ isCurrent }) {
+    if (listRefresh || !activeApp || !isCurrent()) return;
+    const request = { events: [], unreadRevision: dmUnreadRevision() };
+    listRefresh = request;
     try {
-        const payload = await api.listThreads({ limit: THREAD_PAGE, offset: 0 });
-        if (epoch !== screenEpoch) return;
+        const payload = await createMessageApi().listThreads({ limit: THREAD_PAGE, offset: 0 });
+        if (!isCurrent() || !activeApp) return;
         const dms = Array.isArray(payload?.dm) ? payload.dm : [];
-        listSnapshot.dms = dms;
-        listSnapshot.offset = dms.length;
         listSnapshot.hasMore = dms.length >= THREAD_PAGE;
         listSnapshot.loaded = true;
-        applyUnreadFromPayload(payload);
-        if (!activeApp) return;
+        if (request.unreadRevision === dmUnreadRevision()) applyUnreadFromPayload(payload);
         activeApp.list?.setThreads(dms, { more: listSnapshot.hasMore });
-        if (threaded) activeApp.list?.setActive(activeDmIdValue());
-        // 会話側のメンバー名が後から届いた場合は再描画で反映する。
-        activeApp.thread?.refreshPrefs?.();
+        for (const event of request.events) {
+            if (event.room_unread_count != null) applyUnreadFromPayload({ dm: [{ id: event.dm_id, unread_count: event.room_unread_count }] });
+            applyListEvent(event);
+        }
+        listSnapshot.dms = activeApp.list?.getThreads() || dms;
+        activeApp.thread?.refreshPrefs();
         void updateNavAndSidebars();
     } catch (error) {
-        if (epoch !== screenEpoch) return;
-        if (!listSnapshot.loaded) handlersErrorToast(error);
+        if (isCurrent() && !listSnapshot.loaded) handlersErrorToast(error);
+    } finally {
+        if (listRefresh === request) listRefresh = null;
     }
-}
-
-function activeDmIdValue() {
-    const hash = window.location.hash || '';
-    if (hash.startsWith('#dm/')) return decodeURIComponent(hash.slice(4));
-    return null;
 }
 
 function handlersErrorToast(error) {

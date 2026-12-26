@@ -30,6 +30,7 @@ export function mountMessageApp(host, {
     headerEl = null,
     storage = null,
     renderMarkdown = null,
+    isCurrent = () => true,
     now = () => Date.now(),
     onListReady = null,
     onThreadReady = null,
@@ -126,6 +127,7 @@ export function mountMessageApp(host, {
             headerEl,
             storage: store,
             renderMarkdown,
+            isCurrent,
             now,
         });
         onThreadReady?.(thread);

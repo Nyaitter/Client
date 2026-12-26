@@ -13,8 +13,10 @@ function createMemoryStorage() {
     };
 }
 
-export function createDraftStore(storage = safeStorage(), key = DRAFTS_STORAGE_KEY) {
+export function createDraftStore(storage = safeStorage(), ownerId = '') {
     const backend = storage || createMemoryStorage();
+    const key = DRAFTS_STORAGE_KEY;
+    const roomKey = (dmId) => `${ownerId}:${dmId}`;
     const readAll = () => {
         try {
             const text = backend.getItem(key);
@@ -37,20 +39,22 @@ export function createDraftStore(storage = safeStorage(), key = DRAFTS_STORAGE_K
     return {
         get(dmId) {
             const all = readAll();
-            const value = all[String(dmId)];
-            return typeof value === 'string' ? value : '';
+            const value = all[roomKey(dmId)];
+            return {
+                text: typeof value?.text === 'string' ? value.text : '',
+                replyTo: typeof value?.replyTo === 'string' ? value.replyTo : null,
+            };
         },
-        set(dmId, text) {
-            const value = String(text ?? '');
+        set(dmId, { text, replyTo }) {
             const all = readAll();
-            if (!value) delete all[String(dmId)];
-            else all[String(dmId)] = value;
+            if (!text && !replyTo) delete all[roomKey(dmId)];
+            else all[roomKey(dmId)] = { text, replyTo };
             return writeAll(all);
         },
         remove(dmId) {
             const all = readAll();
-            if (!(String(dmId) in all)) return true;
-            delete all[String(dmId)];
+            if (!(roomKey(dmId) in all)) return true;
+            delete all[roomKey(dmId)];
             return writeAll(all);
         },
         clear() {

@@ -19,7 +19,6 @@ import {
     removeMessage,
     addOptimistic,
     confirmOptimistic,
-    failOptimistic,
     setMessagePlaintext,
     createConversationState,
     applyRealtimeToState,
@@ -34,7 +33,9 @@ import {
     answer as answerIncomingCall,
     decline as declineIncomingCall,
 } from '../call/incomingCall.js';
+import { setCallBarSlot } from '../call/barHost.js';
 import { createDraftStore } from './drafts.js';
+import { getMessageOutbox } from './outbox.js';
 import { normalizeReactions, toggleReactionLocally, hasReaction } from './reactions.js';
 import {
     loadPrivacy,
@@ -71,11 +72,11 @@ import {
     formatClock,
     formatDayLabel,
     userIconUrl,
+    userDisplayId,
     getInitial,
     truncate,
     attachmentKind,
     formatBytes,
-    createId,
     randomUUID,
     fallbackMarkdown,
     safeStorage,
@@ -93,12 +94,14 @@ export function mountThread(host, {
     headerEl = null,
     storage = null,
     renderMarkdown = null,
+    isCurrent = () => true,
     now = () => Date.now(),
 } = {}) {
     const threadDmId = String(dmId ?? dm?.id ?? '');
     const meId = Number(currentUser?.id);
     const store = storage ?? safeStorage();
-    const draftStore = createDraftStore(store);
+    const draftStore = createDraftStore(store, currentUser?.id);
+    const outbox = getMessageOutbox(meId, threadDmId);
     let prefs = loadPrivacy(store);
     let dmMeta = dm ? { ...dm } : { id: threadDmId };
 
@@ -106,10 +109,14 @@ export function mountThread(host, {
     let flags = [];
     let loadingInitial = false;
     let loadingOlder = false;
+    let refreshingHistory = false;
+    const refreshEvents = [];
     let olderCooldownUntil = 0;
     let destroyed = false;
     const lifetime = new AbortController();
-    const sending = new Set();
+    const initialEvents = [];
+    const initialOutboxChanges = [];
+    const localMedia = new Map();
 
     const heights = new Map();
     const decrypting = new Set();
@@ -121,10 +128,11 @@ export function mountThread(host, {
     const attUrls = new Map();
     const attLoading = new Set();
     const attFailed = new Set();
-    const pendingRetry = new Map();
 
     let latestOwnKey = null;
     let editingKey = '';
+    let editText = '';
+    let savingEdit = false;
     let replyTo = null;
     let highlightKey = '';
     let highlightTimer = null;
@@ -144,8 +152,14 @@ export function mountThread(host, {
     let readMarkerVisible = false;
     let lastReadKey = null;
     let readTimer = null;
+    let markingRead = false;
+    let unreadCount = Number(dmMeta.unread_count) || 0;
     let typingName = '';
     let typingTimer = null;
+    let callController = null;
+    let callRefresh = null;
+    let callState = null;
+    let callDenied = false;
     let sheetOpen = false;
     let privacyPanel = null;
     let menuKey = null;
@@ -170,9 +184,18 @@ export function mountThread(host, {
                 <span class="mcs-msg-callbanner-icon" aria-hidden="true">${ICONS.phone}</span>
                 <span class="mcs-msg-callbanner-text" data-role="call-banner-text"></span>
                 <div class="mcs-msg-callbanner-actions">
-                    <button type="button" class="mcs-msg-callbanner-btn is-answer" data-msg-action="call-answer">${ICONS.phone}<span>${escapeHTML(t('call.answer'))}</span></button>
+                    <button type="button" class="mcs-msg-callbanner-btn is-answer" data-msg-action="call-answer">${ICONS.phone}<span>${escapeHTML(t('call.mic_answer'))}</span></button>
+                    <button type="button" class="mcs-msg-callbanner-btn is-listen" data-msg-action="call-listen">${ICONS.listen}<span>${escapeHTML(t('call.listen'))}</span></button>
                     <button type="button" class="mcs-msg-callbanner-btn is-decline" data-msg-action="call-decline">${ICONS.phoneEnd}<span>${escapeHTML(t('call.decline'))}</span></button>
                 </div>
+            </div>
+            <div class="mcs-msg-callstatus" data-role="call-status" hidden>
+                <span class="mcs-msg-callstatus-copy">
+                    <span class="mcs-msg-callstatus-indicator" aria-hidden="true"></span>
+                    <span data-role="call-status-text"></span>
+                </span>
+                <button type="button" class="mcs-icon-button" data-msg-action="call-join-mic" aria-label="${escapeAttr(t('mcsmsg.call_join_mic'))}" title="${escapeAttr(t('mcsmsg.call_join_mic'))}">${ICONS.phone}</button>
+                <button type="button" class="mcs-icon-button" data-msg-action="call-join-listen" aria-label="${escapeAttr(t('call.listen'))}" title="${escapeAttr(t('call.listen'))}">${ICONS.listen}</button>
             </div>
             <div class="mcs-msg-searchbar" data-role="searchbar" hidden>
                 <span class="mcs-thread-search-icon" aria-hidden="true">${ICONS.search}</span>
@@ -197,7 +220,8 @@ export function mountThread(host, {
                     <button type="button" class="mcs-btn mcs-btn-primary mcs-btn-sm nui-button" data-msg-action="accept-request">${escapeHTML(t('dm.accept'))}</button>
                 </div>
             </div>
-            <form class="mcs-msg-composer" data-role="composer" novalidate>
+            <div class="mcs-msg-call-bar-slot" data-role="call-bar-slot"></div>
+            <form class="mcs-msg-composer" data-role="composer" novalidate hidden>
                 <div class="mcs-msg-reply-strip" data-role="reply-strip" hidden></div>
                 <div class="mcs-msg-attach-strip" data-role="attach-strip" hidden></div>
                 <div class="mcs-msg-composer-row">
@@ -242,6 +266,10 @@ export function mountThread(host, {
     const newPill = root.querySelector('[data-role="newpill"]');
     const requestBanner = root.querySelector('[data-role="request-banner"]');
     const requestText = root.querySelector('[data-role="request-text"]');
+    const callBarSlot = root.querySelector('[data-role="call-bar-slot"]');
+    const unmountCallBar = setCallBarSlot(callBarSlot);
+    const callBarObserver = new MutationObserver(() => updateCallPresentation());
+    callBarObserver.observe(callBarSlot, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-dm-id'] });
     const composer = root.querySelector('[data-role="composer"]');
     const editorWrap = root.querySelector('[data-role="editor"]');
     let input = root.querySelector('[data-role="input"]');
@@ -259,17 +287,19 @@ export function mountThread(host, {
     const lightboxImg = lightboxEl.querySelector('img');
     const callBannerEl = root.querySelector('[data-role="call-banner"]');
     const callBannerTextEl = root.querySelector('[data-role="call-banner-text"]');
+    const callStatusEl = root.querySelector('[data-role="call-status"]');
+    const callStatusTextEl = root.querySelector('[data-role="call-status-text"]');
+    let incomingCall = null;
     const renderCallBanner = (incoming) => {
-        if (destroyed || !callBannerEl) return;
-        const show = Boolean(incoming && incoming.kind === 'dm' && String(incoming.id) === threadDmId);
-        callBannerEl.hidden = !show;
-        if (show && callBannerTextEl) {
+        if (destroyed || !isCurrent()) return;
+        incomingCall = incoming?.kind === 'dm' && String(incoming.id) === threadDmId ? incoming : null;
+        if (incomingCall) {
             callBannerTextEl.textContent = incoming.title || (incoming.fromName
                 ? t('call.incoming_from', { name: incoming.fromName })
                 : t('call.incoming_call'));
         }
+        updateCallPresentation();
     };
-    const unsubscribeIncomingCall = subscribeIncomingCall(renderCallBanner);
 
     const ctx = {
         maxLength: MAX_MESSAGE_LENGTH,
@@ -287,6 +317,7 @@ export function mountThread(host, {
 
     // ---- header -----------------------------------------------------------
     let headerSubtitleEl = null;
+    let headerCallButton = null;
     let headerListenerAttached = false;
 
     const identity = () => threadIdentity(dmMeta || {}, { currentUserId: currentUser?.id, getUser });
@@ -300,6 +331,8 @@ export function mountThread(host, {
         } else if (ident.kind === 'self') {
             if (!title) title = t('dm.only_self');
             subtitle = t('dm.private_memo');
+        } else if (ident.kind === 'single') {
+            subtitle = userDisplayId(ident.otherUsers[0]);
         }
         if (!title) title = t('dm.fallback_title');
         return { title, subtitle };
@@ -308,25 +341,37 @@ export function mountThread(host, {
     function renderHeader() {
         if (!headerEl) return;
         const { title, subtitle } = headerCopy();
+        const ident = identity();
+        const peer = ident.kind === 'single' ? ident.otherUsers[0] : null;
+        const avatar = peer || (ident.kind === 'self' ? currentUser : null);
+        const avatarContent = avatar
+            ? `<img src="${escapeAttr(userIconUrl(avatar))}" alt="">`
+            : escapeHTML(getInitial(title));
+        const avatarHTML = peer
+            ? `<a href="#profile/${escapeAttr(peer.id)}" class="mcs-msg-topbar-avatar" aria-label="${escapeAttr(title)}">${avatarContent}</a>`
+            : `<span class="mcs-msg-topbar-avatar" aria-hidden="true">${avatarContent}</span>`;
         headerEl.innerHTML = `<div class="header-with-back-button mcs-msg-topbar">
             <a href="#dm" class="header-back-btn mcs-msg-back" data-msg-action="back" aria-label="${escapeAttr(t('common.back'))}">${ICONS.back}</a>
+            ${state.loaded ? avatarHTML : ''}
             <div class="mcs-msg-topbar-titles">
                 <h2 id="page-title" class="mcs-msg-topbar-title">${escapeHTML(title)}</h2>
                 <span class="mcs-msg-topbar-sub" data-role="header-sub">${escapeHTML(subtitle)}</span>
             </div>
             <div class="mcs-msg-topbar-actions">
                 <button type="button" class="mcs-icon-button" data-msg-action="toggle-search" aria-label="${escapeAttr(t('mcsmsg.search_in_conversation'))}" title="${escapeAttr(t('mcsmsg.search_in_conversation'))}">${ICONS.search}</button>
-                <button type="button" class="mcs-icon-button" data-msg-action="privacy" aria-label="${escapeAttr(t('mcsmsg.privacy.title'))}" title="${escapeAttr(t('mcsmsg.privacy.title'))}">${ICONS.shield}</button>
-                <button type="button" class="mcs-icon-button" data-action="join-dm-call" data-dm-id="${escapeAttr(threadDmId)}" aria-label="${escapeAttr(t('dm.start_call'))}" title="${escapeAttr(t('dm.start_call'))}">${ICONS.phone}</button>
+                <button type="button" class="mcs-icon-button mcs-msg-header-call" data-msg-action="call-mic" hidden>${ICONS.phone}<span data-role="call-label"></span></button>
+                <button type="button" class="mcs-icon-button" data-msg-action="privacy" aria-label="${escapeAttr(t('mcsmsg.privacy.title'))}" title="${escapeAttr(t('mcsmsg.privacy.title'))}">${ICONS.settings || ICONS.shield}</button>
                 <button type="button" class="mcs-icon-button" data-action="open-dm-manage" data-dm-id="${escapeAttr(threadDmId)}" aria-label="${escapeAttr(t('dm.manage'))}" title="${escapeAttr(t('dm.manage'))}">${ICONS.more}</button>
             </div>
         </div>`;
         headerSubtitleEl = headerEl.querySelector('[data-role="header-sub"]');
+        headerCallButton = headerEl.querySelector('[data-msg-action="call-mic"]');
         if (!headerListenerAttached) {
             headerEl.addEventListener('click', onHeaderClick);
             headerListenerAttached = true;
         }
         updateHeaderSubtitle();
+        updateCallPresentation();
     }
 
     function updateHeaderSubtitle() {
@@ -335,6 +380,79 @@ export function mountThread(host, {
             ? t('mcsmsg.typing', { name: typingName })
             : headerCopy().subtitle;
         headerSubtitleEl.classList.toggle('is-typing', Boolean(typingName));
+    }
+
+    function callAllowed() {
+        return state.loaded && dmMeta.member?.some((id) => Number(id) !== meId)
+            && !isPendingDm(dmMeta, meId) && !callDenied
+            && ![...callBarSlot.querySelectorAll('.call-floating-bar[data-dm-id]')]
+                .some((bar) => bar.dataset.dmId === threadDmId);
+    }
+
+    function updateCallPresentation() {
+        const allowed = callAllowed();
+        const active = Boolean(allowed && callState?.active);
+        const incoming = Boolean(allowed && incomingCall);
+        callStatusEl.hidden = !active || incoming;
+        callBannerEl.hidden = !incoming;
+        if (active) {
+            const count = callState.participants?.length;
+            callStatusTextEl.textContent = count
+                ? t('mcsmsg.call_participants', { count })
+                : t('dm.call_active');
+        }
+        if (!headerCallButton) return;
+        const label = t(incoming ? 'call.mic_answer' : active ? 'mcsmsg.call_join_mic' : 'mcsmsg.call_start_mic');
+        headerCallButton.hidden = !allowed;
+        headerCallButton.classList.toggle('is-active', active || incoming);
+        headerCallButton.setAttribute('aria-label', label);
+        headerCallButton.title = label;
+        headerCallButton.querySelector('[data-role="call-label"]').textContent = label;
+    }
+
+    async function refreshCallState() {
+        if (!callAllowed() || destroyed || !isCurrent() || callController || !api?.getCallState) return;
+        const controller = new AbortController();
+        callController = controller;
+        const timeout = setTimeout(() => controller.abort(), 5000);
+        try {
+            const info = await withAbort(api.getCallState(threadDmId, { signal: controller.signal }), controller.signal);
+            if (destroyed || !isCurrent()) return;
+            callState = info;
+        } catch (error) {
+            if (destroyed || !isCurrent()) return;
+            callDenied = [401, 403, 404].includes(error?.status);
+            callState = null;
+        } finally {
+            clearTimeout(timeout);
+            callController = null;
+            if (!destroyed && isCurrent()) {
+                updateCallPresentation();
+                clearTimeout(callRefresh);
+                if (callAllowed() && document.visibilityState !== 'hidden') {
+                    callRefresh = setTimeout(refreshCallState, 12_000);
+                }
+            }
+        }
+    }
+
+    async function openConversationCall({ withMic = true, requireActive = Boolean(callState?.active) } = {}) {
+        if (!callAllowed() || !isCurrent()) return;
+        if (incomingCall) {
+            answerIncomingCall({ withMic });
+            return;
+        }
+        try {
+            const options = { autoJoin: true, withMic, requireActive };
+            if (handlers.onCall) {
+                await handlers.onCall(threadDmId, options);
+            } else {
+                const { openCall } = await import('../../calls.js');
+                if (!destroyed && isCurrent()) await openCall('dm', threadDmId, options);
+            }
+        } catch (error) {
+            if (!destroyed && isCurrent()) handlers.onToast?.(error?.message || t('common.error'));
+        }
     }
 
     // ---- plaintext / VM ---------------------------------------------------
@@ -362,7 +480,9 @@ export function mountThread(host, {
     const attachmentVMs = (message, key) => {
         const list = Array.isArray(message.attachments) ? message.attachments : [];
         return list.map((attachment, index) => {
-            const localUrl = attachment._localUrl || '';
+            const file = attachment._localFile;
+            if (file && !localMedia.has(file)) localMedia.set(file, URL.createObjectURL(file));
+            const localUrl = localMedia.get(file) || attachment._localUrl || '';
             const id = String(attachment.id ?? attachment._localId ?? `local-${index}`);
             const attKey = attKeyOf(key, { id });
             const meta = attMeta.get(attKey) || null;
@@ -481,7 +601,7 @@ export function mountThread(host, {
             isEditing: editingKey === key,
             isHighlight: highlightKey === key,
             isSearchHit: searchState.matches.includes(key),
-            text,
+            text: editingKey === key ? editText : text,
             decryptFailed: decryptFailedRow,
             reply: deleted || system ? null : buildReplyVM(message, byKey),
             attachments,
@@ -735,7 +855,7 @@ export function mountThread(host, {
             }
             const attachments = Array.isArray(message.attachments) ? message.attachments : [];
             for (const attachment of attachments) {
-                if (!attachment || attachment._localUrl) continue;
+                if (!attachment || attachment._localFile || attachment._localUrl) continue;
                 if (!attachment.e2e) continue;
                 const id = String(attachment.id ?? '');
                 const attKey = attKeyOf(key, { id });
@@ -813,6 +933,8 @@ export function mountThread(host, {
         const action = actionTarget.dataset.msgAction;
         if (action === 'toggle-search') {
             openSearch();
+        } else if (action === 'call-mic') {
+            void openConversationCall();
         } else if (action === 'privacy') {
             openPrivacySheet();
         } else if (action === 'search-close') {
@@ -946,16 +1068,19 @@ export function mountThread(host, {
             return;
         }
         editingKey = key;
+        editText = plaintextOf(message);
         closeMenu();
         scheduleRender();
     }
 
     function cancelEdit() {
         editingKey = '';
+        editText = '';
         scheduleRender();
     }
 
     async function saveEdit(key) {
+        if (savingEdit || editingKey !== key || !isCurrent()) return;
         const row = [...listEl.children].find((child) => child.dataset.key === key);
         const editInput = row?.querySelector('[data-role="edit-input"]');
         const text = String(editInput?.value || '').trim();
@@ -969,20 +1094,25 @@ export function mountThread(host, {
         }
         const message = state.items.find((item) => messageKey(item) === key);
         if (!message) return;
+        savingEdit = true;
         try {
-            const result = await api.editMessage(threadDmId, message, text);
+            const result = await api.editMessage(threadDmId, message, text, dmMeta.member || []);
+            if (destroyed || !isCurrent()) return;
             const updated = result?.message || result;
             if (updated && typeof updated === 'object') {
-                const merged = { ...message, ...updated };
-                merged._plaintext = text;
-                state = setMessagePlaintext(upsertMessage(state, merged).state, key, text);
+                const current = state.items.find((item) => messageKey(item) === key);
+                if (current && (!current.edited_at || String(current.edited_at) <= String(updated.edited_at || ''))) {
+                    state = setMessagePlaintext(upsertMessage(state, updated).state, key, result?.plaintext ?? text);
+                    handlers.onMessage?.(threadDmId, updated, { ifLatest: true });
+                }
             }
-            editingKey = '';
-            scheduleRender();
+            if (editingKey === key) cancelEdit();
         } catch (error) {
             handlers.onToast?.(error?.code === 'dm-key-blocked'
                 ? t('dm.key_code.send_blocked')
                 : (error?.message || t('dm.message_update_failed')));
+        } finally {
+            savingEdit = false;
         }
     }
 
@@ -1039,13 +1169,20 @@ export function mountThread(host, {
                 ? await api.removeReaction(threadDmId, targetKey, emoji)
                 : await api.addReaction(threadDmId, targetKey, emoji);
             if (destroyed) return;
-            const confirmed = normalizeReactions(response?.reactions ?? optimistic);
-            state = applyReactionUpdate(state, targetKey, confirmed).state;
-            updateReactionStrip(targetKey, confirmed);
+            const result = applyReactionUpdate(state, targetKey, response?.reactions ?? optimistic, response?.reaction_version);
+            if (result.action === 'updated') {
+                state = result.state;
+                updateReactionStrip(targetKey, result.reactions);
+            }
         } catch (error) {
             if (destroyed) return;
-            state = applyReactionUpdate(state, targetKey, before).state;
-            updateReactionStrip(targetKey, before);
+            const current = state.items.find((item) => messageKey(item) === targetKey);
+            if (current && current.reaction_version === message.reaction_version
+                && hasReaction(current.reactions, emoji, meId) !== removing) {
+                const rollback = toggleReactionLocally(current.reactions, emoji, meId);
+                state = applyReactionUpdate(state, targetKey, rollback).state;
+                updateReactionStrip(targetKey, rollback);
+            }
             handlers.onToast?.(Number(error?.status) === 404
                 ? t('mcsmsg.reaction_unavailable')
                 : t('mcsmsg.reaction_failed'));
@@ -1074,7 +1211,7 @@ export function mountThread(host, {
                 .map((entry) => entry.emoji);
             items.push(`<div class="mcs-msg-menu-emoji" role="group" aria-label="${escapeAttr(t('mcsmsg.reaction_picker'))}">${reactionPickerInner(active)}</div>`);
         }
-        if (!deleted && isUser) {
+        if (!deleted && isUser && !message._optimistic) {
             items.push(`<button type="button" class="mcs-msg-menu-item" role="menuitem" data-msg-action="reply">${ICONS.reply}<span>${escapeHTML(t('dm.reply_button'))}</span></button>`);
         }
         if (message.type !== 'system') {
@@ -1083,7 +1220,7 @@ export function mountThread(host, {
         if (own && !message._optimistic && !deleted && isUser && (!message.e2e || message._plaintext != null)) {
             items.push(`<button type="button" class="mcs-msg-menu-item" role="menuitem" data-msg-action="edit">${ICONS.edit}<span>${escapeHTML(t('post.edit'))}</span></button>`);
         }
-        if (own && !deleted) {
+        if (own && !deleted && (!message._optimistic || message._status === 'failed')) {
             items.push(`<button type="button" class="mcs-msg-menu-item is-danger" role="menuitem" data-msg-action="delete">${ICONS.trash}<span>${escapeHTML(t('post.delete'))}</span></button>`);
         }
         if (!own && isUser) {
@@ -1127,9 +1264,16 @@ export function mountThread(host, {
                 storage: store,
                 confirm: handlers.onConfirm || (async (message) => globalThis.confirm?.(message)),
                 toast: handlers.onToast,
-                onChange: (next) => {
+                onChange: (next, { erased } = {}) => {
+                    if (!next.sendTyping) stopTyping();
+                    if (erased || !next.saveDrafts) {
+                        clearTimeout(draftTimer);
+                        draftDirty = false;
+                        draftStore.remove(threadDmId);
+                    }
                     prefs = next;
                     handlers.onPrivacyChange?.(prefs);
+                    scheduleMarkRead();
                     scheduleRender();
                 },
             });
@@ -1187,12 +1331,14 @@ export function mountThread(host, {
         sendBtn.classList.toggle('is-ready', hasText || hasFiles);
     }
 
+    let draftDirty = false;
     const saveDraft = () => {
-        if (!shouldSaveDrafts(prefs)) return;
-        draftStore.set(threadDmId, inputValue());
+        if (!draftDirty || !state.loaded || !shouldSaveDrafts(prefs)) return;
+        if (draftStore.set(threadDmId, { text: inputValue(), replyTo })) draftDirty = false;
     };
     let draftTimer = null;
     const scheduleDraftSave = () => {
+        draftDirty = true;
         clearTimeout(draftTimer);
         draftTimer = setTimeout(saveDraft, 250);
     };
@@ -1203,7 +1349,7 @@ export function mountThread(host, {
     let typingIdleTimer = null;
 
     function emitTyping(active) {
-        if (!shouldEmitTyping(prefs)) return;
+        if (active && !shouldEmitTyping(prefs)) return;
         if (typeof api?.sendTyping !== 'function') return;
         typingSeq += 1;
         Promise.resolve(api.sendTyping(threadDmId, active, typingStreamId, typingSeq)).catch(() => {});
@@ -1259,6 +1405,7 @@ export function mountThread(host, {
     function setReply(key) {
         replyTo = key || null;
         renderReplyStrip();
+        scheduleDraftSave();
         input?.focus();
     }
 
@@ -1306,107 +1453,85 @@ export function mountThread(host, {
         if (input) setMarkdownEditorValue(input, '');
         autosize();
         clearTimeout(draftTimer);
+        draftDirty = false;
         if (shouldSaveDrafts(prefs)) draftStore.remove(threadDmId);
         stopTyping();
         replyTo = null;
         renderReplyStrip();
     }
 
-    async function deliverMessage(tempId, payload, localAttachments) {
-        if (sending.has(tempId)) return false;
-        sending.add(tempId);
-        try {
-            const result = await api.sendMessage(threadDmId, payload);
-            const serverMessage = result?.message;
-            if (!serverMessage || typeof serverMessage !== 'object' || messageKey(serverMessage) === '') {
-                throw new Error('invalid response');
-            }
-            const plaintext = payload.content || '';
-            const confirmed = { ...serverMessage };
-            if (plaintext) confirmed._plaintext = plaintext;
-            state = confirmOptimistic(state, tempId, confirmed).state;
-            pendingRetry.delete(tempId);
-            for (const entry of localAttachments) {
-                if (entry.url) {
-                    URL.revokeObjectURL(entry.url);
-                    objectUrls.delete(entry.url);
-                }
-            }
-            if (!destroyed) scheduleRender({ scrollBottom: isFollowingBottom() });
-            return true;
-        } catch (error) {
-            state = failOptimistic(state, tempId).state;
-            pendingRetry.set(tempId, { ...payload, localAttachments });
-            if (!destroyed) scheduleRender();
-            handlers.onToast?.(error?.code === 'dm-key-blocked'
-                ? t('dm.key_code.send_blocked')
-                : (error?.message || t('dm.send_failed', { message: '' })));
-            return false;
-        } finally {
-            sending.delete(tempId);
+    function handleOutbox({ entry, message, error, discarded }) {
+        if (destroyed || !isCurrent()) return;
+        if (!state.loaded) {
+            initialOutboxChanges.push({ entry, message, error, discarded });
+            return;
         }
+        const id = entry.optimistic.id;
+        if (message || discarded) {
+            state = message
+                ? confirmOptimistic(state, id, { ...message, _plaintext: entry.envelope?.plaintext ?? entry.optimistic.content }).state
+                : removeMessage(state, id).state;
+            for (const { _localFile: file } of entry.optimistic.attachments) {
+                if (!localMedia.has(file)) continue;
+                URL.revokeObjectURL(localMedia.get(file));
+                localMedia.delete(file);
+            }
+            if (message) handlers.onMessage?.(threadDmId, message);
+        } else {
+            state = addOptimistic(state, { ...entry.optimistic, _status: entry.status }).state;
+        }
+        if (error) {
+            handlers.onToast?.(error.code === 'dm-key-blocked'
+                ? t('dm.key_code.send_blocked')
+                : t('mcsmsg.send_failed'));
+        }
+        scheduleRender({ scrollBottom: isFollowingBottom() });
     }
 
-    async function sendCurrent() {
-        if (isPendingDm(dmMeta, currentUser?.id)) return;
+    function sendCurrent() {
+        if (!state.loaded || !isCurrent() || isPendingDm(dmMeta, meId)) return;
         const content = inputValue().trim();
-        const entries = [...pendingFiles];
-        const files = entries.map((entry) => entry.file);
+        const files = pendingFiles.map(({ file }) => file);
         if (!content && files.length === 0) return;
         if (content.length > MAX_MESSAGE_LENGTH) {
             handlers.onToast?.(t('dmscreen.content_too_long'));
             return;
         }
         const requestId = randomUUID();
-        const tempId = createId('temp');
-        const createdAt = new Date().toISOString();
-        const tempAttachments = entries.map((entry, index) => ({
-            _localId: `local-${index}`,
-            id: `local-${index}`,
-            type: entry.file.type || 'application/octet-stream',
-            name: entry.file.name,
-            size: entry.file.size,
-            _localUrl: entry.url || '',
-        }));
+        const replyTarget = replyTo;
         const optimistic = {
-            id: tempId,
-            _tempId: tempId,
+            id: `pending:${requestId}`,
             _requestId: requestId,
             type: 'user',
             userid: meId,
             content,
-            message: content,
             _plaintext: content,
-            attachments: tempAttachments,
-            created_at: createdAt,
-            ...(replyTo ? { reply_to: replyTo } : {}),
+            attachments: files.map((file, index) => ({
+                id: `local-${index}`,
+                type: file.type || 'application/octet-stream',
+                name: file.name,
+                size: file.size,
+                _localFile: file,
+            })),
+            created_at: new Date().toISOString(),
+            ...(replyTarget ? { reply_to: replyTarget } : {}),
         };
-        const replyTarget = replyTo;
-        state = addOptimistic(state, optimistic).state;
+        const payload = { ownerId: meId, content, files, replyTo: replyTarget, memberIds: dmMeta.member || [] };
         resetComposerAfterSend();
-        pendingFiles = [];
-        renderAttachStrip();
-        updateSendState();
+        clearPendingFiles();
         newPillVisible = false;
+        void outbox.enqueue({
+            requestId,
+            optimistic,
+            prepare: () => api.prepareMessage(threadDmId, payload),
+            send: ({ message }) => api.sendMessage(threadDmId, { ownerId: meId, requestId, message }),
+        });
         renderWindow({ scrollBottom: true });
-        const localEntries = entries;
-        await deliverMessage(tempId, { content, files, replyTo: replyTarget, memberIds: dmMeta.member || [] }, localEntries);
     }
 
-    async function retryFailed(tempId) {
-        if (sending.has(tempId)) return;
-        const payload = pendingRetry.get(tempId);
-        if (!payload) return;
-        const message = state.items.find((item) => messageKey(item) === String(tempId));
-        if (!message || message._status !== 'failed') return;
-        state = {
-            ...state,
-            items: state.items.map((item) => (
-                messageKey(item) === String(tempId) ? { ...item, _status: 'pending' } : item
-            )),
-        };
-        scheduleRender();
-        await deliverMessage(tempId, payload, payload.localAttachments || []);
+    function retryFailed(key) {
+        const message = state.items.find((item) => messageKey(item) === key);
+        return outbox.retry(message?._requestId);
     }
 
     async function deleteMessage(key) {
@@ -1415,7 +1540,12 @@ export function mountThread(host, {
         const confirmed = typeof handlers.onConfirm === 'function'
             ? await handlers.onConfirm(t('dm.message_delete_confirm'))
             : globalThis.confirm?.(t('dm.message_delete_confirm'));
-        if (!confirmed) return;
+        if (!confirmed || destroyed || !isCurrent()) return;
+        if (message._optimistic) {
+            outbox.discard(message._requestId);
+            closeMenu();
+            return;
+        }
         try {
             await api.deleteMessage(threadDmId, key);
             state = removeMessage(state, key).state;
@@ -1456,30 +1586,38 @@ export function mountThread(host, {
 
     // ---- read receipts ----------------------------------------------------
     function scheduleMarkRead() {
-        if (!state.loaded) return;
-        const items = state.items;
-        const latest = [...items].reverse().find((item) => item.type !== 'system' && !item._optimistic);
-        if (!latest) return;
-        const latestKey = messageKey(latest);
-        if (Number(latest.userid) === meId) {
-            lastReadKey = latestKey;
-            return;
-        }
-        if (!readMarkerVisible) return;
-        if (!shouldMarkRead(prefs, { pageVisible: document.visibilityState !== 'hidden' })) return;
-        if (lastReadKey === latestKey) return;
-        clearTimeout(readTimer);
-        readTimer = setTimeout(() => {
-            if (destroyed || !state.loaded) return;
-            if (!readMarkerVisible) return;
-            if (!shouldMarkRead(prefs, { pageVisible: document.visibilityState !== 'hidden' })) return;
-            lastReadKey = latestKey;
-            Promise.resolve()
-                .then(() => withAbort(api.markRead?.(threadDmId), lifetime.signal))
-                .then(() => {
-                    if (!destroyed) handlers.onRead?.(threadDmId);
-                })
-                .catch(() => {});
+        const canMark = () => isCurrent() && !destroyed && state.loaded && readMarkerVisible
+            && !isPendingDm(dmMeta, meId) && unreadCount > 0 && bottomGap() <= STICK_BOTTOM_PX
+            && shouldMarkRead(prefs, { pageVisible: document.visibilityState !== 'hidden' });
+        if (markingRead || readTimer || !canMark()) return;
+        readTimer = setTimeout(async () => {
+            readTimer = null;
+            if (!canMark()) return;
+            const latest = state.items.findLast((item) => !item._optimistic && item.type !== 'system');
+            const key = messageKey(latest);
+            if (!key || key === lastReadKey) return;
+            markingRead = true;
+            try {
+                const result = await withAbort(api.markRead(threadDmId, key), lifetime.signal);
+                if (destroyed || !isCurrent()) return;
+                lastReadKey = key;
+                const current = state.items.findLast((item) => !item._optimistic && item.type !== 'system');
+                if (result?.unread_count != null || messageKey(current) === key) {
+                    unreadCount = Math.max(0, Number(result?.unread_count) || 0);
+                    handlers.onRead?.(threadDmId, unreadCount);
+                }
+            } catch (error) {
+                if (!isAbortError(error) && !(error?.status >= 400 && error.status < 500 && error.status !== 429)
+                    && !destroyed && isCurrent()) {
+                    readTimer = setTimeout(() => {
+                        readTimer = null;
+                        scheduleMarkRead();
+                    }, 2500);
+                }
+            } finally {
+                markingRead = false;
+                if (lastReadKey === key) scheduleMarkRead();
+            }
         }, 450);
     }
 
@@ -1529,14 +1667,32 @@ export function mountThread(host, {
 
     // ---- realtime ---------------------------------------------------------
     function applyRealtime(event) {
-        if (!event || typeof event !== 'object' || destroyed) return;
+        if (!event || typeof event !== 'object' || destroyed || !isCurrent()) return;
         try {
             const eventDmId = event.dm_id != null ? String(event.dm_id) : '';
             if (eventDmId !== threadDmId) return;
+            if (refreshingHistory) refreshEvents.push(event);
+            if (!state.loaded) {
+                initialEvents.push(event);
+                return;
+            }
+            if (event.type === 'dm_unread_count') {
+                if (event.room_unread_count != null) unreadCount = Math.max(0, Number(event.room_unread_count) || 0);
+                scheduleMarkRead();
+                return;
+            }
+            if (event.type === 'dm_message_deleted') {
+                state = removeMessage(state, event.message_id).state;
+                if (editingKey === String(event.message_id)) editingKey = '';
+                if (replyTo === String(event.message_id)) setReply(null);
+                scheduleRender();
+                return;
+            }
             if (event.type === 'dm_message' || event.type === 'dm_message_edited') {
                 const message = event.message;
                 const key = message && typeof message === 'object' ? messageKey(message) : '';
                 if (!key) return;
+                if (event.type === 'dm_message' && outbox.confirm(message)) return;
                 const result = applyRealtimeToState(state, event, { meId });
                 if (result.action === 'ignored' || result.action === 'duplicate') return;
                 if (event.type === 'dm_message_edited') decryptFailed.delete(key);
@@ -1552,7 +1708,10 @@ export function mountThread(host, {
                         newPillVisible = true;
                         scheduleRender();
                     }
-                    if (Number(message.userid) !== meId) scheduleMarkRead();
+                    if (Number(message.userid) !== meId) {
+                        unreadCount = Math.max(1, unreadCount);
+                        scheduleMarkRead();
+                    }
                 } else {
                     scheduleRender();
                 }
@@ -1561,7 +1720,7 @@ export function mountThread(host, {
             if (event.type === 'dm_message_reaction') {
                 const messageId = event.message_id != null ? String(event.message_id) : '';
                 if (!messageId) return;
-                const result = applyReactionUpdate(state, messageId, event.reactions);
+                const result = applyReactionUpdate(state, messageId, event.reactions, event.reaction_version);
                 if (result.action === 'updated') {
                     state = result.state;
                     updateReactionStrip(messageId, result.reactions);
@@ -1639,8 +1798,12 @@ export function mountThread(host, {
             closeMenu();
             return;
         }
-        if (action === 'call-answer') {
-            answerIncomingCall();
+        if (action === 'call-join-mic' || action === 'call-join-listen') {
+            void openConversationCall({ withMic: action === 'call-join-mic', requireActive: true });
+            return;
+        }
+        if (action === 'call-answer' || action === 'call-listen') {
+            answerIncomingCall({ withMic: action === 'call-answer' });
             return;
         }
         if (action === 'call-decline') {
@@ -1959,8 +2122,10 @@ export function mountThread(host, {
         notifyTyping();
     };
     const onInputKeydown = (event) => {
-        if (event.isComposing) return;
-        if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+        if (event.isComposing || event.keyCode === 229) return;
+        const enterToSend = prefs.enterToSend && !event.shiftKey && !event.altKey
+            && !globalThis.matchMedia?.('(pointer: coarse)').matches;
+        if (event.key === 'Enter' && (event.ctrlKey || event.metaKey || enterToSend)) {
             event.preventDefault();
             void sendCurrent();
         } else if (event.key === 'Escape' && replyTo) {
@@ -1992,6 +2157,10 @@ export function mountThread(host, {
     const onReplyStripClick = (event) => {
         if (event.target.closest?.('[data-role="reply-cancel"]')) setReply(null);
     };
+    const onEditInput = (event) => {
+        if (event.target.matches('[data-role="edit-input"]')) editText = event.target.value;
+    };
+    root.addEventListener('input', onEditInput);
     const onRootKeydown = (event) => {
         if (event.isComposing) return;
         const editInput = event.target.closest?.('[data-role="edit-input"]');
@@ -2136,25 +2305,28 @@ export function mountThread(host, {
         resizeObserver.observe(scroller);
     }
     const onVisibility = () => {
-        if (document.visibilityState === 'visible') scheduleMarkRead();
+        if (document.visibilityState === 'visible') {
+            scheduleMarkRead();
+            void refreshCallState();
+        } else {
+            clearTimeout(callRefresh);
+            stopTyping();
+            saveDraft();
+        }
     };
     document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', saveDraft);
 
     // ---- boot -------------------------------------------------------------
-    const draft = shouldSaveDrafts(prefs) ? draftStore.get(threadDmId) : '';
-    if (draft && input) {
-        setMarkdownEditorValue(input, draft);
-        autosize();
-    }
     updateSendState();
     renderHeader();
     renderReplyStrip();
     renderRequestBanner();
 
     function renderRequestBanner() {
-        const pending = isPendingDm(dmMeta, currentUser?.id);
+        const pending = state.loaded && isPendingDm(dmMeta, meId);
         requestBanner.hidden = !pending;
-        composer.hidden = pending;
+        composer.hidden = pending || !state.loaded;
         if (pending) {
             const { title } = headerCopy();
             requestText.textContent = `${title}${t('dm.request_text_suffix')}`;
@@ -2170,17 +2342,31 @@ export function mountThread(host, {
                 api.getConversation(threadDmId, { limit: MESSAGE_PAGE_SIZE, markRead: false }),
                 lifetime.signal,
             );
-            if (destroyed) return;
+            if (destroyed || !isCurrent()) return;
             const loadedDm = Array.isArray(payload?.dm) ? payload.dm[0] : null;
             if (!loadedDm) throw new Error('DM not found');
             dmMeta = { ...dmMeta, ...loadedDm };
+            unreadCount = Math.max(0, Number(loadedDm.unread_count) || 0);
             heights.clear();
             state = mergeWindow(createConversationState(), loadedDm.post || [], {
                 hasMore: Boolean(loadedDm.has_more_messages),
             });
             loadingInitial = false;
+            handlers.onMeta?.(dmMeta);
+            for (const entry of outbox.getEntries()) handleOutbox({ entry });
+            for (const change of initialOutboxChanges.splice(0)) handleOutbox(change);
+            for (const item of state.items) outbox.confirm(item);
+            for (const event of initialEvents.splice(0)) applyRealtime(event);
+            if (shouldSaveDrafts(prefs)) {
+                const draft = draftStore.get(threadDmId);
+                setMarkdownEditorValue(input, draft.text);
+                replyTo = draft.replyTo;
+            }
             renderHeader();
             renderRequestBanner();
+            renderReplyStrip();
+            updateSendState();
+            autosize();
             renderWindow();
             requestAnimationFrame(() => {
                 if (!destroyed) {
@@ -2188,10 +2374,7 @@ export function mountThread(host, {
                     renderWindow();
                 }
             });
-            try {
-                const callInfo = await withAbort(api.getCallState?.(threadDmId), lifetime.signal);
-                if (callInfo?.active && !destroyed) root.classList.add('has-active-call');
-            } catch (_) {}
+            void refreshCallState();
             scheduleMarkRead();
         } catch (error) {
             loadingInitial = false;
@@ -2203,14 +2386,48 @@ export function mountThread(host, {
         }
     }
 
+    const unsubscribeIncomingCall = subscribeIncomingCall(renderCallBanner);
+    const unsubscribeOutbox = outbox.subscribe(handleOutbox);
     void loadInitial();
 
     return {
         applyRealtime,
+        setUnread(count) {
+            unreadCount = Math.max(0, Number(count) || 0);
+            scheduleMarkRead();
+        },
+        async reconnect() {
+            if (!state.loaded || refreshingHistory || destroyed || !isCurrent()) return;
+            refreshingHistory = true;
+            try {
+                const data = await withAbort(api.getConversation(threadDmId, { limit: MESSAGE_PAGE_SIZE }), lifetime.signal);
+                const room = data?.dm?.[0];
+                if (!room || destroyed || !isCurrent()) return;
+                const follow = isFollowingBottom();
+                state = mergeWindow(state, room.post || [], { hasMore: room.has_more_messages });
+                dmMeta = { ...dmMeta, ...room };
+                unreadCount = Math.max(0, Number(room.unread_count) || 0);
+                refreshingHistory = false;
+                for (const event of refreshEvents.splice(0)) applyRealtime(event);
+                renderRequestBanner();
+                scheduleRender({ scrollBottom: follow });
+                void refreshCallState();
+            } catch (error) {
+                if (!destroyed && isCurrent() && !isAbortError(error)) handlers.onToast?.(t('dmscreen.load_failed_retry'));
+            } finally {
+                refreshingHistory = false;
+                refreshEvents.length = 0;
+            }
+        },
         destroy() {
             if (destroyed) return;
+            saveDraft();
             destroyed = true;
             lifetime.abort();
+            callController?.abort();
+            clearTimeout(callRefresh);
+            callBarObserver.disconnect();
+            unmountCallBar();
             decryptQueue.length = 0;
             clearTimeout(draftTimer);
             clearTimeout(readTimer);
@@ -2222,6 +2439,7 @@ export function mountThread(host, {
             readObserver?.disconnect();
             resizeObserver?.disconnect();
             document.removeEventListener('visibilitychange', onVisibility);
+            window.removeEventListener('pagehide', saveDraft);
             headerEl?.removeEventListener('click', onHeaderClick);
             scroller.removeEventListener('scroll', onScroll);
             listEl.removeEventListener('pointerdown', onSwipeStart);
@@ -2234,6 +2452,7 @@ export function mountThread(host, {
             replyStrip?.removeEventListener('click', onReplyStripClick);
             root.removeEventListener('click', onThreadClick);
             root.removeEventListener('keydown', onRootKeydown);
+            root.removeEventListener('input', onEditInput);
             root.removeEventListener('dragenter', onDragEnter);
             root.removeEventListener('dragover', onDragOver);
             root.removeEventListener('dragleave', onDragLeave);
@@ -2248,8 +2467,9 @@ export function mountThread(host, {
             }
             objectUrls.clear();
             pendingFiles = [];
-            pendingRetry.clear();
-            sending.clear();
+            unsubscribeOutbox();
+            for (const url of localMedia.values()) URL.revokeObjectURL(url);
+            localMedia.clear();
             host.innerHTML = '';
             if (headerEl) headerEl.innerHTML = '';
         },

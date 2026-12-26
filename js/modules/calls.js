@@ -29,10 +29,9 @@ export function handleCallEvent(event) {
     if (event?.type === 'call:ring') return handleCallEventCore(event);
     if (event?.type?.startsWith('call:')) {
         const isStageRoom = String(event.room || '').startsWith('stage:');
-        // call:error carries no room: forward to the stage room when it is open.
-        if ((isStageRoom || event.type === 'call:error') && stageModulePromise) {
+        if (isStageRoom && stageModulePromise) {
             void stageModulePromise.then((module) => module.handleStageEvent(event)).catch(() => {});
-            if (isStageRoom) return true;
+            return true;
         }
     }
     return handleCallEventCore(event);
@@ -82,7 +81,7 @@ async function showCall(screen, options) {
         Object.assign(screen.opening, options);
         return;
     }
-    screen.opening = { ...options };
+    screen.opening = { ...options, isCurrent: screen.isCurrent };
     try {
         await openCallCore(screen.route.kind, screen.route.id, screen.opening);
     } finally {
@@ -126,7 +125,7 @@ export async function mountCallScreen(route, container, context) {
     if (kind === 'stage') {
         try {
             const module = await loadStageModule();
-            await module.mountStageRoom(id, container, context);
+            if (screen.isCurrent()) await module.mountStageRoom(id, container, context);
         } catch (error) {
             if (mounted === screen) mounted = null;
             throw error;

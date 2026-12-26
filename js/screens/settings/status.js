@@ -1,4 +1,5 @@
 import { t } from '../../modules/i18n.js';
+import { createIconElement } from '../../icons.js';
 
 export const TRUST_COLORS = {
     Trusted: '#6416ff',
@@ -19,11 +20,14 @@ export function bindSettingsStatus(root, context) {
     statusRoot.className = 'settings-status-root';
     statusRoot.innerHTML = `
         <p class="settings-help-text nui-help-text" role="status" aria-live="polite" id="settings-status-message"></p>
-        <section class="settings-status-category" id="settings-status-panel-trust"></section>`;
+        <button type="button" class="nui-button-secondary settings-status-retry" hidden></button>
+        <div class="settings-status-category" id="settings-status-panel-trust"></div>`;
     group.prepend(statusRoot);
 
     const panel = statusRoot.querySelector('.settings-status-category');
     const message = statusRoot.querySelector('#settings-status-message');
+    const retry = statusRoot.querySelector('.settings-status-retry');
+    retry.textContent = t('settings.trustfactors.retry');
     const controller = new AbortController();
     context?.addCleanup(() => controller.abort());
     let loaded = false;
@@ -32,13 +36,10 @@ export function bindSettingsStatus(root, context) {
     const rankColor = (item) => TRUST_COLORS[String(item?.rank ?? item)] || TRUST_COLORS.Unknown;
 
     const renderDetails = (detail, status) => {
-        const selectedLabel = document.createElement('p');
-        selectedLabel.className = 'settings-help-text nui-help-text';
-        selectedLabel.textContent = t('status.selected_rank');
         const rank = document.createElement('h4');
         rank.className = 'settings-status-rank';
-        rank.style.color = rankColor(status);
         rank.textContent = status.label;
+        detail.style.setProperty('--trust-rank-color', rankColor(status));
         const description = document.createElement('p');
         description.className = 'settings-help-text nui-help-text';
         description.textContent = status.description;
@@ -54,33 +55,50 @@ export function bindSettingsStatus(root, context) {
             list.append(item);
         }
         section.append(heading, list);
-        detail.replaceChildren(selectedLabel, rank, description, section);
+        detail.replaceChildren(rank, description, section);
     };
 
     const render = (status) => {
-        const blocks = [];
+        const hero = document.createElement('div');
+        hero.className = 'settings-status-hero';
+        hero.style.setProperty('--trust-rank-color', rankColor(status));
+        const icon = createIconElement('badge');
+        icon.setAttribute('aria-hidden', 'true');
+        const emblem = document.createElement('span');
+        emblem.className = 'settings-status-emblem';
+        emblem.append(icon);
+        const headingGroup = document.createElement('div');
+        headingGroup.className = 'settings-status-heading';
+        const currentLabel = document.createElement('span');
+        currentLabel.textContent = t('settings.trustfactors.current_rank');
         const current = document.createElement('p');
         current.className = 'settings-status-current';
-        current.textContent = t('status.current_rank', { label: status.label });
-        blocks.push(current);
+        current.textContent = status.label;
+        headingGroup.append(currentLabel, current);
         if (typeof status.estimatedAge === 'number') {
             const age = document.createElement('p');
             age.className = 'settings-status-estimated-age';
             age.textContent = t('status.estimated_age', { age: status.estimatedAge });
-            blocks.push(age);
+            headingGroup.append(age);
         }
+        const factorsLink = document.createElement('a');
+        factorsLink.className = 'settings-status-factors-link nui-button-secondary';
+        factorsLink.href = '#settings/status/factors';
+        factorsLink.textContent = t('settings.trustfactors.entry');
+        hero.append(emblem, headingGroup, factorsLink);
+
         const rankList = document.createElement('div');
         rankList.className = 'settings-status-list';
         const heading = document.createElement('h4');
+        heading.className = 'nui-section-title';
         heading.textContent = t('status.rank_list');
         const list = document.createElement('ul');
         list.className = 'settings-status-ranks';
-        rankList.append(heading, list);
+        const comparison = document.createElement('div');
+        comparison.className = 'settings-status-comparison';
         const detail = document.createElement('div');
         detail.id = 'settings-status-detail-trust';
         detail.className = 'settings-status-card';
-        detail.setAttribute('role', 'region');
-        detail.setAttribute('aria-label', t('status.selected_detail_label'));
         detail.setAttribute('aria-live', 'polite');
         const ranks = Array.isArray(status.ranks) && status.ranks.length ? status.ranks : [status];
         const buttons = [];
@@ -92,20 +110,10 @@ export function bindSettingsStatus(root, context) {
             button.className = 'settings-status-rank-button';
             button.setAttribute('aria-controls', detail.id);
             button.setAttribute('aria-pressed', String(isCurrent));
-            const indicator = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-            indicator.setAttribute('class', 'settings-status-indicator');
-            indicator.setAttribute('viewBox', '0 0 16 16');
+            const indicator = document.createElement('span');
+            indicator.className = 'settings-status-indicator';
             indicator.setAttribute('aria-hidden', 'true');
-            indicator.setAttribute('focusable', 'false');
-            indicator.style.color = rankColor(item);
-            const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-            circle.setAttribute('cx', '8');
-            circle.setAttribute('cy', '8');
-            circle.setAttribute('r', '5.5');
-            circle.setAttribute('fill', isCurrent ? 'currentColor' : 'none');
-            circle.setAttribute('stroke', 'currentColor');
-            circle.setAttribute('stroke-width', '2.5');
-            indicator.append(circle);
+            indicator.style.setProperty('--trust-rank-color', rankColor(item));
             const label = document.createElement('span');
             label.textContent = item.label;
             button.append(indicator, label);
@@ -124,12 +132,9 @@ export function bindSettingsStatus(root, context) {
             list.append(entry);
         }
         renderDetails(detail, ranks.find(item => item.rank === status.rank) || status);
-        const factorsLink = document.createElement('a');
-        factorsLink.className = 'settings-status-factors-link nui-button-secondary';
-        factorsLink.href = '#settings/status/factors';
-        factorsLink.textContent = t('settings.trustfactors.entry');
-        blocks.push(rankList, detail, factorsLink);
-        panel.replaceChildren(...blocks);
+        comparison.append(list, detail);
+        rankList.append(heading, comparison);
+        panel.replaceChildren(hero, rankList);
     };
 
     const validRank = (status) => status &&
@@ -140,6 +145,7 @@ export function bindSettingsStatus(root, context) {
     const load = async () => {
         if (loaded || pending || controller.signal.aborted) return;
         pending = true;
+        retry.hidden = true;
         group.setAttribute('aria-busy', 'true');
         message.hidden = false;
         message.textContent = t('status.loading');
@@ -161,10 +167,12 @@ export function bindSettingsStatus(root, context) {
             if (controller.signal.aborted || !group.isConnected) return;
             console.error('[settings/status] ステータスの表示に失敗しました', error);
             message.textContent = t('status.load_failed');
+            retry.hidden = false;
         } finally {
             pending = false;
             group.setAttribute('aria-busy', 'false');
         }
     };
+    retry.addEventListener('click', load);
     return load;
 }

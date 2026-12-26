@@ -1,13 +1,12 @@
 // Real app adapter for MCS Message: SDK calls, E2EE, attachments and typing.
 // The UI modules only depend on the object returned here, never on the SDK.
 
-import { getCurrentUser, getActiveDmMemberIds } from '../../../state.js';
+import { getCurrentUser } from '../../../state.js';
 import { cacheUser } from '../../cache.js';
 import {
     fetchDmRoomPage,
     uploadDmAttachments,
     ensureDmConversationKey,
-    createDmRequestId,
 } from '../../dm.js';
 import {
     dmE2EDecryptMessage,
@@ -69,60 +68,62 @@ export function createMessageApi({ onUsersCached = null } = {}) {
             }
         },
 
-        async sendMessage(dmId, { content = '', files = [], replyTo = null, memberIds = [] } = {}) {
-            const user = getCurrentUser();
-            if (!user) throw new Error('login required');
-            const members = Array.isArray(memberIds) && memberIds.length
-                ? memberIds
-                : (getActiveDmMemberIds() || []);
-            const prepared = content ? await prepareDmText(content) : '';
-            let ensured = null;
-            let uploaded = { attachmentsData: [], uploadedFileIds: [] };
-            try {
-                if (members.length) ensured = await ensureDmConversationKey(dmId, members);
-                if (files.length) uploaded = await uploadDmAttachments(dmId, files, members, ensured);
-                const messageObject = {
-                    id: `msg_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-                    type: 'user',
-                    userid: user.id,
-                    content: prepared,
-                    message: prepared,
-                    attachments: uploaded.attachmentsData,
-                    created_at: new Date().toISOString(),
-                    ...(replyTo ? { reply_to: replyTo } : {}),
-                };
-                let wire = messageObject;
-                if (ensured) {
-                    const e2e = await dmE2EEncryptContent(dmId, prepared, members, ensured);
-                    if (!e2e) {
-                        const error = new Error('conversation key is not available');
-                        error.code = 'dm-key-blocked';
-                        throw error;
-                    }
-                    wire = { ...messageObject, content: '', message: '', e2e };
+        async prepareMessage(dmId, { ownerId, content, files, replyTo, memberIds }) {
+            const verifyAccount = () => {
+                if (Number(getCurrentUser()?.id) !== Number(ownerId)) {
+                    throw new Error('Account changed');
                 }
-                const data = await sdk().dm.sendMessage(String(dmId), {
-                    message: wire,
-                    requestId: createDmRequestId(),
-                });
-                return { message: data?.message || null, requestId: data?.message?.request_id };
+            };
+            verifyAccount();
+            const [plaintext, ensured] = await Promise.all([
+                prepareDmText(content),
+                ensureDmConversationKey(dmId, memberIds),
+            ]);
+            verifyAccount();
+            let e2e;
+            if (ensured) {
+                e2e = await dmE2EEncryptContent(dmId, plaintext, memberIds, ensured);
+                if (!e2e) {
+                    const error = new Error('conversation key is not available');
+                    error.code = 'dm-key-blocked';
+                    throw error;
+                }
+            }
+            verifyAccount();
+            let uploaded;
+            try {
+                if (files.length) uploaded = await uploadDmAttachments(dmId, files, memberIds, ensured);
+                verifyAccount();
             } catch (error) {
-                if (uploaded.uploadedFileIds?.length) {
-                    deleteFilesViaEdgeFunction(uploaded.uploadedFileIds).catch(() => {});
+                const uploadedFileIds = uploaded?.uploadedFileIds || error?.uploadedFileIds;
+                if (uploadedFileIds?.length && Number(getCurrentUser()?.id) === Number(ownerId)) {
+                    void deleteFilesViaEdgeFunction(uploadedFileIds).catch(() => {});
                 }
                 throw error;
             }
+            return {
+                plaintext,
+                message: {
+                    content: e2e ? '' : plaintext,
+                    ...(e2e ? { e2e } : {}),
+                    ...(uploaded?.attachmentsData?.length ? { attachments: uploaded.attachmentsData } : {}),
+                    ...(replyTo ? { reply_to: replyTo } : {}),
+                },
+            };
         },
 
-        async editMessage(dmId, message, newText) {
+        async sendMessage(dmId, { ownerId, requestId, message }) {
+            if (Number(getCurrentUser()?.id) !== Number(ownerId)) throw new Error('Account changed');
+            return sdk().request('POST', `/dm/${encodeURIComponent(String(dmId))}/messages`, {
+                body: { message, request_id: requestId },
+                signal: AbortSignal.timeout(30_000),
+            });
+        },
+
+        async editMessage(dmId, message, newText, members = []) {
             const prepared = await prepareDmText(newText);
             let payload = { content: prepared };
             if (message?.e2e) {
-                let members = getActiveDmMemberIds() || [];
-                if (!members.length) {
-                    const dmPayload = await fetchDmRoomPage(dmId, { limit: 1 }).catch(() => null);
-                    members = (dmPayload?.dm?.[0]?.member || []).map(Number);
-                }
                 const ensured = await ensureDmConversationKey(dmId, members);
                 const e2e = await dmE2EEncryptContent(dmId, prepared, members, ensured);
                 if (!e2e) {
@@ -132,7 +133,8 @@ export function createMessageApi({ onUsersCached = null } = {}) {
                 }
                 payload = { e2e };
             }
-            return sdk().dm.editMessage(String(dmId), String(messageKeyOf(message)), payload);
+            const result = await sdk().dm.editMessage(String(dmId), String(messageKeyOf(message)), payload);
+            return { ...result, plaintext: prepared };
         },
 
         async deleteMessage(dmId, messageId) {
@@ -147,8 +149,8 @@ export function createMessageApi({ onUsersCached = null } = {}) {
             return requestReaction('DELETE', dmId, messageId, emoji);
         },
 
-        async markRead(dmId) {
-            return sdk().dm.markAsRead(String(dmId));
+        async markRead(dmId, messageId) {
+            return sdk().dm.markAsRead(String(dmId), { messageId });
         },
 
         async sendTyping(dmId, active, streamId, seq) {
@@ -210,13 +212,8 @@ export function createMessageApi({ onUsersCached = null } = {}) {
             return true;
         },
 
-        async getCallState(dmId) {
-            try {
-                const info = await sdk().calls.getDmCall(String(dmId));
-                return { active: Boolean(info?.active) };
-            } catch (_) {
-                return { active: false };
-            }
+        async getCallState(dmId, { signal } = {}) {
+            return sdk().request('GET', `/calls/dm/${encodeURIComponent(String(dmId))}`, { signal });
         },
 
         attachmentTypeOf,

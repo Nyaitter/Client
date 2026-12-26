@@ -60,7 +60,7 @@ export function createRoomState(info = {}, { selfId = null, capabilities = {} } 
         error: null,
         lastReaction: null,
     };
-    syncScreensFromRoster(state, roster);
+    state.screens = syncScreensFromRoster(roster);
     return state;
 }
 
@@ -68,8 +68,8 @@ function state_isEnded(stage) {
     return String(stage?.status || '') === 'ended';
 }
 
-function syncScreensFromRoster(state, roster) {
-    const next = { ...state.screens };
+function syncScreensFromRoster(roster) {
+    const next = Object.create(null);
     for (const entry of roster) {
         const key = String(entry.user_id);
         if (entry.screen_stream_id) {
@@ -78,39 +78,38 @@ function syncScreensFromRoster(state, roster) {
                 trackId: entry.screen_track_id ?? null,
                 label: entry.screen_label || '',
             };
-        } else if (next[key] && !next[key].streamId) {
-            delete next[key];
         }
-    }
-    for (const [key, screen] of Object.entries(next)) {
-        if (!screen?.streamId) delete next[key];
     }
     return next;
 }
 
 function withRoster(state, roster, diff) {
     const partition = partitionRoster(roster);
+    const byId = rosterMap(roster);
     return {
         ...state,
         roster,
-        rosterMap: rosterMap(roster),
+        rosterMap: byId,
+        handQueue: state.handQueue.filter(entry => byId.get(entry.userId)?.role === 'listener'),
         host: partition.host,
         hostId: partition.host ? partition.host.user_id : state.hostId,
         speakers: partition.speakers,
         listeners: partition.listeners,
         rosterDiff: diff,
-        screens: syncScreensFromRoster(state, roster),
+        screens: syncScreensFromRoster(roster),
     };
 }
 
 function applySelfEntry(state, entry, effects) {
     if (!entry) return state;
-    const prevServerRole = state.serverRole;
     const prevRole = state.role;
     const nextServerRole = serverRoleOf(entry);
     let handRaised = state.handRaised;
     if (nextServerRole === 'speaker' || nextServerRole === 'host') handRaised = false;
     const nextRole = clientRole({ serverRole: nextServerRole, handRaised });
+    for (const [action, from, to] of [['mute', state.forceMuted, entry.force_muted], ['camera', state.forceCameraOff, entry.force_camera_off]]) {
+        if (Boolean(from) !== Boolean(to)) effects.push({ type: 'enforce-moderation', action, value: Boolean(to) });
+    }
     if (prevRole !== nextRole) effects.push({ type: 'role-changed', from: prevRole, to: nextRole, serverRole: nextServerRole });
     return {
         ...state,
@@ -158,7 +157,7 @@ export function reduceRoom(prev, event = {}) {
                 role: clientRole({ serverRole, handRaised: serverRole === 'audience' || serverRole === 'listener' ? Boolean(state.handRaised) : false }),
             };
             const selfEntry = findRosterEntry(roster, state.selfId);
-            if (selfEntry) state = applySelfEntry(state, selfEntry, effects);
+            if (selfEntry) state = applySelfEntry({ ...state, role: prev.role }, selfEntry, effects);
             break;
         }
         case 'roster': {
@@ -293,7 +292,7 @@ export function reduceRoom(prev, event = {}) {
         }
         case 'kicked': {
             const message = safeText(event.message);
-            state = { ...state, joined: false, connection: 'ended', error: message };
+            state = { ...state, joined: false, ended: true, connection: 'ended', error: message };
             effects.push({ type: 'kicked', message });
             break;
         }
@@ -329,8 +328,8 @@ function applyHandEvent(state, { userId, name, raised, at }) {
 /** Listener raises a hand (listener → requested). */
 export function raiseHand(state) {
     if (state?.selfId === null || state?.selfId === undefined) return { state, effects: [] };
-    if (!permissionsFor(state.role).raiseHand || !['listener', 'speaker'].includes(state.role)) return { state, effects: [] };
-    const role = state.role === 'listener' ? 'requested' : state.role;
+    if (!permissionsFor(state.role).raiseHand || state.role !== 'listener' || isRestrictedGuest(state)) return { state, effects: [] };
+    const role = 'requested';
     const queue = createHandQueue(state.handQueue);
     queue.raise({ userId: state.selfId, name: findRosterEntry(state.roster, state.selfId)?.name || '' }, Date.now());
     return {
@@ -362,9 +361,7 @@ export function approveHand(state, userId) {
     const queue = createHandQueue(state.handQueue);
     const entry = queue.approve(userId);
     if (!entry) return { state, effects: [] };
-    const roster = state.roster.map((item) => (String(item.user_id) === entry.userId && item.role === 'listener' ? { ...item, role: 'speaker' } : item));
-    const next = withRoster({ ...state, handQueue: queue.list() }, roster, diffRoster(state.roster, roster));
-    return { state: next, effects: [{ type: 'moderate', target: entry.userId, action: 'promote' }] };
+    return { state, effects: [{ type: 'moderate', target: entry.userId, action: 'promote' }] };
 }
 
 /** Host rejects a queued hand (no promotion). */
@@ -380,11 +377,7 @@ export function demoteUser(state, userId) {
     if (!roleCanModerate(state.role)) return { state, effects: [] };
     const target = findRosterEntry(state.roster, userId);
     if (!target || target.role !== 'speaker') return { state, effects: [] };
-    const roster = state.roster.map((item) => (String(item.user_id) === String(userId) ? { ...item, role: 'listener', muted: true, camera: false } : item));
-    const screens = { ...state.screens };
-    delete screens[String(userId)];
-    const next = { ...withRoster(state, roster, diffRoster(state.roster, roster)), screens };
-    return { state: next, effects: [{ type: 'moderate', target: String(userId), action: 'demote' }] };
+    return { state, effects: [{ type: 'moderate', target: String(userId), action: 'demote' }] };
 }
 
 /** Host promotes a listener directly (e.g. invite acceptance). */
@@ -392,8 +385,7 @@ export function promoteUser(state, userId) {
     if (!roleCanModerate(state.role)) return { state, effects: [] };
     const target = findRosterEntry(state.roster, userId);
     if (!target || target.role !== 'listener') return { state, effects: [] };
-    const roster = state.roster.map((item) => (String(item.user_id) === String(userId) ? { ...item, role: 'speaker' } : item));
-    return { state: withRoster(state, roster, diffRoster(state.roster, roster)), effects: [{ type: 'moderate', target: String(userId), action: 'promote' }] };
+    return { state, effects: [{ type: 'moderate', target: String(userId), action: 'promote' }] };
 }
 
 export function setLocalPin(state, userId) {

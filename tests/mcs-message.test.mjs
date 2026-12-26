@@ -1,0 +1,117 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createMessageOutbox } from '../js/modules/mcs/message/outbox.js';
+import { createDraftStore } from '../js/modules/mcs/message/drafts.js';
+import { applyRealtimeToState, applyReactionUpdate } from '../js/modules/mcs/message/model.js';
+
+const deferred = () => {
+    let resolve;
+    let reject;
+    const promise = new Promise((yes, no) => { resolve = yes; reject = no; });
+    return { promise, resolve, reject };
+};
+
+test('a retry reuses the prepared envelope and a realtime echo settles it once', async () => {
+    const outbox = createMessageOutbox();
+    const room = outbox(1, 'dm');
+    const first = deferred();
+    const retry = deferred();
+    const calls = [];
+    let preparations = 0;
+    const states = [];
+    let unsubscribe = room.subscribe(({ entry, message }) => states.push(message?.id || entry.status));
+    const initial = room.enqueue({
+        requestId: 'request',
+        prepare() {
+            preparations++;
+            return { message: { content: '', e2e: { iv: 'once' }, attachments: [{ id: 'upload-once' }] } };
+        },
+        send(envelope) {
+            calls.push(envelope);
+            return calls.length === 1 ? first.promise : retry.promise;
+        },
+    });
+    first.reject(new Error('Response lost'));
+    await initial;
+    unsubscribe();
+    assert.equal(outbox(2, 'dm').getEntries().length, 0);
+    assert.equal(outbox(1, 'dm').getEntries()[0].status, 'failed');
+    unsubscribe = room.subscribe(({ entry, message }) => states.push(message?.id || entry.status));
+    const attempt = room.retry('request');
+    await new Promise(setImmediate);
+    assert.equal(preparations, 1);
+    assert.equal(calls.length, 2);
+    assert.strictEqual(calls[0], calls[1]);
+    assert.equal(room.confirm({ id: 'foreign', userid: 2, request_id: 'request' }), false);
+    assert.equal(room.confirm({ id: 'sent', userid: 1, request_id: 'request' }), true);
+    retry.reject(new Error('Response lost again'));
+    await attempt;
+    assert.deepEqual(states, ['pending', 'failed', 'pending', 'sent']);
+    assert.deepEqual(room.getEntries(), []);
+    unsubscribe();
+});
+
+test('concurrent preparations commit in the order the messages were submitted', async () => {
+    const room = createMessageOutbox()(1, 'dm');
+    const preparation = deferred();
+    const sent = [];
+    const first = room.enqueue({
+        requestId: 'first',
+        prepare: () => preparation.promise,
+        async send() {
+            sent.push('first');
+            return { message: { id: 'one', userid: 1 } };
+        },
+    });
+    const second = room.enqueue({
+        requestId: 'second',
+        prepare: async () => ({ message: { content: 'fast' } }),
+        async send() {
+            sent.push('second');
+            return { message: { id: 'two', userid: 1 } };
+        },
+    });
+    await new Promise(setImmediate);
+    assert.deepEqual(sent, []);
+    preparation.resolve({ message: { attachments: [{ id: 'slow' }] } });
+    await Promise.all([first, second]);
+    assert.deepEqual(sent, ['first', 'second']);
+});
+
+test('a saved reply draft belongs to one room and account', () => {
+    const data = new Map();
+    const storage = {
+        getItem: (key) => data.get(key),
+        setItem: (key, value) => data.set(key, value),
+        removeItem: (key) => data.delete(key),
+    };
+    const initial = { text: 'keep this', replyTo: 'original' };
+    const a = createDraftStore(storage, 1);
+    const b = createDraftStore(storage, 2);
+    a.set('dm', initial);
+    b.set('dm', { text: 'other account', replyTo: null });
+    assert.deepEqual(a.get('dm'), initial);
+    assert.deepEqual(a.get('other'), { text: '', replyTo: null });
+    a.remove('dm');
+    assert.deepEqual(a.get('dm'), { text: '', replyTo: null });
+    assert.deepEqual(b.get('dm'), { text: 'other account', replyTo: null });
+});
+
+test('a read cursor covers confirmed outgoing messages up to its position', () => {
+    const state = { items: [
+        { id: 'old', userid: 1 },
+        { id: 'pending', userid: 1, _optimistic: true },
+        { id: 'cursor', userid: 2 },
+        { id: 'new', userid: 1 },
+    ] };
+    const result = applyRealtimeToState(state, { type: 'dm_read', reader_id: 2, message_id: 'cursor' }, { meId: 1 });
+    assert.deepEqual(result.state.items.map(message => message.read_count), [1, undefined, undefined, undefined]);
+});
+
+test('a newer reaction version defeats a delayed HTTP response', () => {
+    const state = { items: [{ id: 'message', reactions: [], reaction_version: 4 }] };
+    const newer = applyReactionUpdate(state, 'message', [{ emoji: '👍', users: [2] }], 6);
+    const stale = applyReactionUpdate(newer.state, 'message', [], 5);
+    assert.equal(stale.action, 'ignored');
+    assert.strictEqual(stale.state, newer.state);
+});

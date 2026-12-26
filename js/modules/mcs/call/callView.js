@@ -16,11 +16,11 @@ export const roleName = (role) => ({
 
 const initial = (name) => escapeHTML(Array.from(name || '?')[0]);
 
-const avatar = (person, extra = '') => {
+export const avatar = (person, extra = '') => {
     const name = typeof person === 'string' ? person : person?.name;
     const id = person?.id ?? person?.user_id;
     const image = id && !String(id).startsWith('guest:')
-        ? `<img data-user-avatar ${rankAvatarAttributes({ ...person, id })} src="${escapeHTML(getUserIconUrl({ ...person, id }))}" alt="" loading="lazy">`
+        ? `<img data-user-avatar ${rankAvatarAttributes({ ...person, id })} src="${escapeHTML(getUserIconUrl({ ...person, id }))}" alt="" decoding="async">`
         : initial(name);
     return `<span class="mcs-avatar ${extra}" aria-hidden="true">${image}</span>`;
 };
@@ -35,8 +35,8 @@ const inputSelect = (kind, label) =>
     `<label class="mcs-field"><span>${label}</span><span class="mcs-select-wrap"><select class="mcs-select nui-input" data-call-input-select="${kind}" aria-label="${t('callview.select_label', { label })}"></select></span></label>`;
 
 const qualitySlider = () => `<div class="mcs-quality">
-    <h4>音質</h4>
-    <input type="range" class="mcs-quality-slider" min="0" max="2" step="1" value="1" data-call-quality aria-label="音質">
+    <h4>${t('callview.quality_label')}</h4>
+    <input type="range" class="mcs-quality-slider" min="0" max="2" step="1" value="1" data-call-quality aria-label="${t('callview.quality_label')}">
     <div class="mcs-quality-ticks" aria-hidden="true">
         <span data-quality-tick="fast">Fast</span>
         <span data-quality-tick="auto">Auto</span>
@@ -54,50 +54,36 @@ const settingsModal = (audience, suffix = '') => `<div class="mcs-settings-overl
         <div class="mcs-settings-body">
             <section class="mcs-settings-section">
                 ${qualitySlider()}
+                <button data-call-action="repair" type="button" class="mcs-btn mcs-btn-secondary" hidden>${t('call.repair')}</button>
             </section>
             <section class="mcs-settings-section" data-call-audio-mode-section ${audience ? 'hidden' : ''}>
-                <h4>音声モード</h4>
-                <div class="mcs-segmented" role="radiogroup" aria-label="音声モード" data-call-audio-mode-group>
-                    <button type="button" class="mcs-seg-btn is-active" data-audio-mode="voice" aria-pressed="true">通話クリア</button>
-                    <button type="button" class="mcs-seg-btn" data-audio-mode="music" aria-pressed="false">音楽・原音</button>
+                <h4>${t('call.audio_mode')}</h4>
+                <div class="mcs-segmented" role="radiogroup" aria-label="${t('call.audio_mode')}" data-call-audio-mode-group>
+                    <button type="button" class="mcs-seg-btn is-active" data-audio-mode="voice" aria-pressed="true">${t('call.clear_voice')}</button>
+                    <button type="button" class="mcs-seg-btn" data-audio-mode="music" aria-pressed="false">${t('call.original_sound')}</button>
                 </div>
+            </section>
+            <section class="mcs-settings-section" data-call-output-section hidden>
+                <div class="mcs-fields">${inputSelect('output', t('call.speaker'))}</div>
             </section>
             <section class="mcs-settings-section" data-call-settings-devices ${audience ? 'hidden' : ''}>
                 <h4>${t('callview.devices_heading')}</h4>
                 <div class="mcs-fields">${inputSelect('audio', t('call.device_microphone'))}${inputSelect('video', t('call.device_camera'))}</div>
             </section>
+            <section class="mcs-settings-section">
+                <label class="mcs-field"><span>${t('call.appearance')}</span><select class="mcs-select nui-input" data-call-appearance>
+                    <option value="night">${t('call.night')}</option>
+                    <option value="day">${t('call.day')}</option>
+                    <option value="system">${t('call.match_app')}</option>
+                </select></label>
+            </section>
         </div>
     </div>
 </div>`;
 
-const aspectObservers = new WeakMap();
 const rosterCaches = new WeakMap();
 
-const aspectOf = (width, height) => {
-    if (!width || !height) return null;
-    const ratio = width / height;
-    if (ratio >= 1.3) return 'wide';
-    if (ratio <= 1) return 'portrait';
-    return 'square';
-};
-
-function observePanelAspect(panel) {
-    const apply = () => {
-        const aspect = aspectOf(panel.clientWidth, panel.clientHeight);
-        if (aspect) panel.dataset.aspect = aspect;
-    };
-    apply();
-    if (aspectObservers.has(panel) || typeof ResizeObserver === 'undefined') return;
-    try {
-        const observer = new ResizeObserver(apply);
-        observer.observe(panel);
-        aspectObservers.set(panel, observer);
-    } catch (_) {}
-}
-
 export function releaseCallView(panel) {
-    aspectObservers.get(panel)?.disconnect();
-    aspectObservers.delete(panel);
     rosterCaches.delete(panel);
 }
 
@@ -115,19 +101,21 @@ export function callMarkup(kind, info, user, canCapture, uid = '') {
                 <div class="mcs-header-copy">
                     <h2 id="call-title${suffix}">${escapeHTML(title)}</h2>
                     <p class="mcs-header-meta">
-                        <span>${isStage ? t('stage.page_title') : t('call.title_fallback')}</span>
+                        <span data-call-connection>${isStage ? t('stage.page_title') : t('call.title_fallback')}</span>
                         <span data-call-header-count></span>
+                        <time data-call-timer></time>
                     </p>
                 </div>
             </div>
-            <button type="button" class="mcs-quality-pill" data-call-quality-pill data-call-action="settings" data-mode="auto" title="音質・通信設定を開く" hidden>
-                <span class="mcs-quality-dot" aria-hidden="true"></span>
+            <button type="button" class="mcs-quality-pill" data-call-quality-pill data-call-action="settings" data-mode="auto" title="${t('callview.settings_title')}" aria-label="${t('callview.settings_title')}" hidden>
+                <span class="mcs-quality-dot" aria-hidden="true">${ICONS.callSignal}</span>
                 <span data-call-quality-pill-text>Auto</span>
             </button>
         </header>
         <div class="mcs-call-body">
             <p class="mcs-call-status" data-call-status role="status" aria-live="polite"></p>
             <div class="mcs-call-retry" data-call-join-retry hidden><button type="button" class="mcs-btn mcs-btn-secondary" data-call-action="join-retry">${t('common.retry')}</button></div>
+            <button type="button" class="mcs-btn mcs-btn-primary mcs-play-audio" data-call-action="play" hidden>${t('callview.tool_play_audio')}</button>
             <div class="mcs-call-parking" data-call-media-parking aria-hidden="true" style="position:absolute;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none"></div>
             ${waiting ? `<section class="mcs-waiting" data-call-waiting>
                 <div class="mcs-waiting-icon" aria-hidden="true">${ICONS.activity}</div>
@@ -146,6 +134,7 @@ export function callMarkup(kind, info, user, canCapture, uid = '') {
                     <button type="button" class="mcs-icon-button mcs-icon-button-bordered" data-call-action="settings" title="${t('nav.settings')}" aria-label="${t('callview.settings_title')}">${ICONS.settings}</button>
                 </div>
                 <div class="mcs-prejoin-actions">
+                    ${!isStage && canCapture ? `<button type="button" class="mcs-btn mcs-btn-primary mcs-join-btn" data-call-action="join-mic">${ICONS.microphone}${t(info.active ? 'call.mic_join' : 'call.mic_call')}</button>` : ''}
                     <button type="button" class="mcs-btn mcs-btn-primary mcs-join-btn" data-call-action="join">${t('group.join_button')}</button>
                     <button type="button" class="mcs-btn mcs-btn-secondary" data-call-action="cancel">${t('common.cancel')}</button>
                 </div>
@@ -164,6 +153,7 @@ export function callMarkup(kind, info, user, canCapture, uid = '') {
                         <button type="button" class="mcs-icon-button" data-call-action="chat" aria-label="${isStage ? t('callview.close_comments') : t('callview.close_chat')}">${ICONS.close}</button>
                     </header>
                     <div class="mcs-chat-log" data-call-messages role="log" aria-live="polite" data-empty-text="${t('callview.chat_empty')}"></div>
+                    <button type="button" class="mcs-chat-latest" data-call-action="chat-latest" hidden>${t('call.latest')}</button>
                     <form class="mcs-chat-form" data-call-chat>
                         <label class="mcs-sr-only" for="call-message-input${suffix}">${isStage ? t('call.action_comment') : t('callview.message_label')}</label>
                         <input id="call-message-input${suffix}" name="message" maxlength="2000" placeholder="${isStage ? t('callview.comment_placeholder') : t('callview.message_placeholder')}" required disabled>
@@ -177,22 +167,27 @@ export function callMarkup(kind, info, user, canCapture, uid = '') {
                 <div class="mcs-footer-devices" data-call-device-target></div>
                 <div class="mcs-tools" data-call-publisher-tools hidden>${tool('share', ICONS.screenShare, t('callview.share_screen_label'), 'aria-pressed="false" hidden')}</div>
                 <div class="mcs-footer-actions">
-                    ${tool('transcribe', ICONS.captions, t('call.action_transcribe_show'), 'aria-pressed="false"')}
-                    ${tool('play', ICONS.phone, t('callview.tool_play_audio'), 'hidden')}
-                    ${tool('chat', ICONS.dm, isStage ? t('call.action_comment') : t('call.action_chat'), 'aria-pressed="true"')}
-                    ${isStage && info.role === 'host' ? tool('manage-stage', ICONS.sliders, t('callview.manage_stage')) : ''}
-                    ${tool('settings', ICONS.settings, t('nav.settings'))}
+                    ${tool('chat', ICONS.reply, isStage ? t('call.action_comment') : t('call.action_chat'), 'aria-pressed="false"')}
+                    ${tool('more', ICONS.more, t('call.more'), 'aria-expanded="false"')}
+                    <div class="mcs-call-more" data-call-more hidden>
+                        ${tool('listen', ICONS.listen, t('call.quiet'), 'aria-pressed="false"')}
+                        ${tool('layout', ICONS.callGrid, t('call.grid'), 'aria-pressed="false"')}
+                        ${tool('fullscreen', ICONS.callExpand, t('call.fullscreen'))}
+                        ${tool('transcribe', ICONS.captions, t('call.action_transcribe_show'), 'aria-pressed="false"')}
+                        ${isStage && info.role === 'host' ? tool('manage-stage', ICONS.sliders, t('callview.manage_stage')) : ''}
+                        ${tool('settings', ICONS.settings, t('callview.settings_title'))}
+                    </div>
                 </div>
                 <div class="mcs-footer-utility">
-                    <button type="button" class="mcs-leave" data-call-action="leave" title="${t('callview.leave')}">${ICONS.exit}<span>${t('callview.leave')}</span></button>
+                    <button type="button" class="mcs-leave" data-call-action="leave" title="${t('callview.leave')}" aria-label="${t('callview.leave')}">${ICONS.phoneEnd}<span>${t('callview.leave')}</span></button>
                     ${isStage && info.role === 'host' && !info.guest ? `<button type="button" class="mcs-leave mcs-end-stage" data-call-action="end-stage" title="${t('callview.end_stage')}" aria-label="${t('callview.end_stage')}">${ICONS.phoneEnd}<span>${t('callview.end_stage')}</span></button>` : ''}
                 </div>
             </div>
         </footer>
         <div class="mcs-sheet" data-call-person-sheet hidden role="dialog" aria-modal="true" aria-labelledby="mcs-sheet-title${suffix}">
             <div class="mcs-sheet-backdrop" data-sheet-close></div>
-            <div class="mcs-sheet-card">
-                <header class="mcs-sheet-header"><h3 id="mcs-sheet-title${suffix}" data-sheet-name></h3><button type="button" class="mcs-icon-button" data-sheet-close aria-label="${t('common.close')}">${ICONS.close}</button></header>
+            <div class="mcs-sheet-card" tabindex="-1">
+                <header class="mcs-sheet-header"><div data-sheet-avatar></div><div class="mcs-sheet-identity"><h3 id="mcs-sheet-title${suffix}" data-sheet-name></h3><span data-sheet-handle></span></div><button type="button" class="mcs-icon-button" data-sheet-close aria-label="${t('common.close')}">${ICONS.close}</button></header>
                 <div class="mcs-sheet-body" data-sheet-body></div>
             </div>
         </div>
@@ -222,7 +217,9 @@ function syncKeyedList(container, items, parking) {
             if (!node) continue;
             if (entry?.node) {
                 parkMediaIn(entry.node, parking);
+                const focused = document.activeElement === entry.node;
                 entry.node.replaceWith(node);
+                if (focused) node.focus({ preventScroll: true });
             }
             entry = { sig: item.sig, node };
             map.set(item.key, entry);
@@ -246,7 +243,6 @@ export function renderParticipants(panel, roster, kind, userId, screenShares = n
     roster = people;
     preferences = prefs;
     if (!(screenShares instanceof Map)) screenShares = new Map();
-    observePanelAspect(panel);
     const speakers = kind === 'stage' ? roster.filter((person) => person.role !== 'audience') : [...roster];
     if (kind === 'stage') {
         speakers.push(...roster.filter((person) => person.role === 'audience' && (preferences[String(person.user_id)]?.pinned || preferences[String(person.user_id)]?.hidden || person.force_pinned)));
@@ -258,10 +254,16 @@ export function renderParticipants(panel, roster, kind, userId, screenShares = n
     const listeners = kind === 'stage' ? roster.filter((person) => person.role === 'audience' && !preferences[String(person.user_id)]?.pinned && !preferences[String(person.user_id)]?.hidden && !person.force_pinned) : [];
     const bottomRail = panel.querySelector('.mcs-rail');
     const headerCount = panel.querySelector('[data-call-header-count]');
-    if (headerCount) headerCount.textContent = t('callview.count_people', { count: roster.length });
+    if (headerCount) headerCount.textContent = roster.length > 2 ? t('callview.count_people', { count: roster.filter(person => !person.calling).length }) : '';
 
     const pinned = speakers.filter((person) => (preferences[String(person.user_id)]?.pinned || person.force_pinned) && !preferences[String(person.user_id)]?.hidden);
-    const mainSpeakers = pinned.length ? pinned : speakers.filter((person) => !preferences[String(person.user_id)]?.hidden);
+    const visible = speakers.filter(person => !preferences[String(person.user_id)]?.hidden);
+    const screens = visible.filter(person => person.isScreen);
+    const auto = panel.dataset.grid !== 'true' && kind === 'dm' && !pinned.length;
+    const duo = auto && !screens.length && visible.length === 2 && visible.some(person => String(person.user_id) === String(userId));
+    const mainSpeakers = pinned.length ? pinned : auto && screens.length ? screens
+        : duo ? visible.filter(person => String(person.user_id) !== String(userId)) : visible;
+    panel.dataset.layout = duo ? 'duo' : mainSpeakers.length > 1 ? 'grid' : 'focus';
     const secondary = speakers.filter((person) => !mainSpeakers.includes(person));
     if (bottomRail) bottomRail.dataset.empty = String(secondary.length === 0 && listeners.length === 0);
     const stageArea = panel.querySelector('.mcs-stage-area');
@@ -274,7 +276,7 @@ export function renderParticipants(panel, roster, kind, userId, screenShares = n
         const displayId = getUserDisplayId({ id: ownerId, nyaitter_id: person.nyaitter_id, handle_id: person.handle_id });
         const showId = !person.guest;
         const title = `${displayHandle}${showId ? displayId : ''}`;
-        const remoteVideo = person.role !== 'audience' ? `<div class="mcs-person-video" data-person-video="${escapeHTML(panelId)}"></div>` : '';
+        const self = String(ownerId) === String(userId) && !person.isScreen;
         const pref = preferences[panelId] || {};
         const chatHidden = preferences[String(ownerId)]?.chatHidden || false;
         const personAvatar = avatar({ ...person, user_id: ownerId });
@@ -283,7 +285,23 @@ export function renderParticipants(panel, roster, kind, userId, screenShares = n
             : '';
         const calling = Boolean(person.calling);
         const micLabel = calling ? t('call.calling') : person.isScreen ? t('callview.share_screen_label') : person.muted ? t('callview.mic_muted') : t('callview.mic_on');
-        return `<li class="mcs-person${person.isScreen ? ' mcs-person-screen' : ''}${calling ? ' mcs-person-calling' : ''}" data-user-id="${escapeHTML(String(ownerId))}" data-panel-id="${escapeHTML(panelId)}" data-muted="${calling ? 'false' : Boolean(person.muted)}" data-calling="${calling}" data-hidden-by-me="${Boolean(pref.hidden)}" data-pinned="${Boolean(pref.pinned)}" data-person-camera-hidden="${Boolean(pref.cameraHidden)}" data-person-chat-hidden="${Boolean(chatHidden)}" data-transcript-user="${escapeHTML(panelId)}"><span class="mcs-person-avatar">${personAvatar}</span>${remoteVideo}${roleTag}<div class="mcs-person-caption"><div class="mcs-transcript-box" data-transcript-box hidden></div><span class="mcs-person-name" title="${escapeHTML(title)}">${escapeHTML(displayHandle)}${showId ? `<span class="mcs-person-id">${escapeHTML(displayId)}</span>` : ''}</span><span class="mcs-person-mic${calling ? ' mcs-person-calling-phone' : ''}" aria-label="${escapeHTML(micLabel)}" title="${escapeHTML(micLabel)}">${calling ? ICONS.phone : person.isScreen ? ICONS.screenShare : ICONS.microphone}</span></div></li>`;
+        const name = self ? t('call.you') : person.name || t('call.participant_fallback');
+        const label = person.isScreen ? person.screen_label || displayHandle : name;
+        const role = calling ? '' : `role="button" tabindex="0" aria-haspopup="dialog" aria-label="${escapeHTML(t('call.person_options', { name: label }))}"`;
+        return `<li class="mcs-person${person.isScreen ? ' mcs-person-screen' : ''}" ${role}
+            data-user-id="${escapeHTML(String(ownerId))}" data-panel-id="${escapeHTML(panelId)}"
+            data-self="${self}" data-muted="${!calling && Boolean(person.muted)}" data-calling="${calling}"
+            data-hidden-by-me="${Boolean(pref.hidden)}" data-pinned="${Boolean(pref.pinned)}"
+            data-person-camera-hidden="${Boolean(pref.cameraHidden)}" data-person-chat-hidden="${Boolean(chatHidden)}"
+            data-transcript-user="${escapeHTML(panelId)}">
+            <span class="mcs-person-avatar">${personAvatar}</span>${roleTag}
+            <div class="mcs-person-caption">
+                <div class="mcs-transcript-box" data-transcript-box hidden></div>
+                <span class="mcs-person-name" title="${escapeHTML(title)}">${escapeHTML(label)}</span>
+                <span class="mcs-person-mic" aria-label="${escapeHTML(micLabel)}" title="${escapeHTML(micLabel)}">${calling ? ICONS.phone : person.isScreen ? ICONS.screenShare : ICONS.microphone}</span>
+                ${calling ? '' : `<span class="mcs-person-more" aria-hidden="true">${ICONS.more}</span>`}
+            </div>
+        </li>`;
     };
 
     const cardItem = (person) => {
@@ -291,13 +309,15 @@ export function renderParticipants(panel, roster, kind, userId, screenShares = n
         const ownerId = person.owner_user_id ?? person.user_id;
         const pref = preferences[panelId] || {};
         const chatHidden = preferences[String(ownerId)]?.chatHidden || false;
-        const sig = [ownerId, person.name, person.guest ? 'g' : 'u', person.role, Boolean(person.muted), Boolean(person.camera), person.isScreen ? 's' : '', person.screen_label || '', pref.hidden, pref.pinned, pref.cameraHidden, chatHidden, person.force_pinned, person.nyaitter_id || '', person.handle_id || '', kind, person.calling ? 'calling' : ''].join('|');
+        const sig = [ownerId, person.name, person.guest ? 'g' : 'u', person.role, Boolean(person.muted), Boolean(person.camera), person.isScreen ? 's' : '', person.screen_label || '', pref.hidden, pref.pinned, pref.cameraHidden, Boolean(pref.muted), chatHidden, person.force_pinned, person.nyaitter_id || '', person.handle_id || '', kind, person.calling ? 'calling' : ''].join('|');
         return { key: panelId, sig, html: cardHtml(person) };
     };
 
     const main = panel.querySelector('[data-call-roster]');
     const sec = panel.querySelector('[data-call-secondary]');
     const parking = panel.querySelector('[data-call-media-parking]');
+    main.style.setProperty('--columns', Math.min(4, Math.ceil(Math.sqrt(mainSpeakers.length || 1))));
+    main.dataset.size = mainSpeakers.length <= 2 ? 'small' : mainSpeakers.length <= 6 ? 'medium' : 'large';
     syncKeyedList(main, mainSpeakers.map(cardItem), parking);
     syncKeyedList(sec, secondary.map(cardItem), parking);
     if (bottomRail) bottomRail.classList.toggle('has-secondary', secondary.length > 0);

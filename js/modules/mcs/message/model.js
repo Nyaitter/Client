@@ -139,12 +139,12 @@ export function threadIdentity(dm, { currentUserId = null, getUser = () => null 
     let title = dm?.title || '';
     // kind: single = 1:1 / group = 複数人 / self = 自分のみ / unknown = メンバー不明
     let kind = 'unknown';
-    if (otherUsers.length === 1) {
+    if (otherIds.length === 1) {
         kind = 'single';
-        if (!title) title = otherUsers[0].name || `#${otherUsers[0].id}`;
-    } else if (otherUsers.length > 1) {
+        if (!title) title = otherUsers[0]?.name || `#${otherIds[0]}`;
+    } else if (otherIds.length > 1) {
         kind = 'group';
-        if (!title) title = otherUsers.map((user) => user.name || `#${user.id}`).join(', ');
+        if (!title) title = otherIds.map((id) => getUser(id)?.name || `#${id}`).join(', ');
     } else if (memberIds.length === 1 && Number(memberIds[0]) === Number(currentUserId)) {
         kind = 'self';
     }
@@ -343,9 +343,13 @@ export function applyRealtimeToState(state, event, { meId = null } = {}) {
         if (meId != null && Number(event.reader_id) === Number(meId)) {
             return { state: base, action: 'ignored' };
         }
+        const cursor = event.message_id == null
+            ? base.items.length - 1
+            : base.items.findIndex((item) => messageKey(item) === String(event.message_id));
         let changed = false;
-        const items = base.items.map((item) => {
-            if (Number(item.userid) === Number(meId) && Number(item.read_count || 0) < 1) {
+        const items = base.items.map((item, index) => {
+            if (index <= cursor && !item._optimistic && item.type !== 'system'
+                && Number(item.userid) === Number(meId) && Number(item.read_count || 0) < 1) {
                 changed = true;
                 return { ...item, read_count: 1 };
             }
@@ -362,18 +366,27 @@ export function applyEdit(state, message) {
 }
 
 // リアクションだけを差し替え、本文や平文キャッシュには触れない。
-export function applyReactionUpdate(state, messageId, reactions) {
+export function applyReactionUpdate(state, messageId, reactions, version) {
     const base = state || createConversationState();
     const key = String(messageId);
     const index = base.items.findIndex((item) => messageKey(item) === key);
     if (!key || index < 0) return { state: base, action: 'ignored', key };
     const normalized = normalizeReactions(reactions);
     const previous = base.items[index];
-    if (valuesEqual(normalizeReactions(previous.reactions), normalized)) {
+    const nextVersion = Number(version);
+    const previousVersion = Number(previous.reaction_version || 0);
+    if (Number.isFinite(nextVersion) && nextVersion < previousVersion) {
+        return { state: base, action: 'ignored', key };
+    }
+    if (valuesEqual(normalizeReactions(previous.reactions), normalized) && !(nextVersion > previousVersion)) {
         return { state: base, action: 'duplicate', key, reactions: normalized };
     }
     const items = base.items.slice();
-    items[index] = { ...previous, reactions: normalized };
+    items[index] = {
+        ...previous,
+        reactions: normalized,
+        ...(Number.isFinite(nextVersion) ? { reaction_version: nextVersion } : {}),
+    };
     return { state: { ...base, items }, action: 'updated', key, reactions: normalized };
 }
 
@@ -402,7 +415,11 @@ export function confirmOptimistic(state, tempId, serverMessage) {
     const existing = withoutTemp.findIndex((item) => messageKey(item) === serverKey);
     const nextItem = { ...serverMessage };
     if (existing >= 0) {
-        withoutTemp[existing] = nextItem;
+        const saved = withoutTemp[existing];
+        withoutTemp[existing] = { ...nextItem, ...saved };
+        if (saved.edited_at && saved.edited_at !== nextItem.edited_at && saved._plaintext == null) {
+            delete withoutTemp[existing]._plaintext;
+        }
     } else {
         withoutTemp.push(nextItem);
     }
@@ -487,7 +504,8 @@ export function threadListSignature(thread) {
         thread?.timeText,
         thread?.unread,
         thread?.pending ? 1 : 0,
-        thread?.typing ? 1 : 0,
+        thread?.typingText,
+        thread?.active ? 1 : 0,
         thread?.avatarUrl,
     ].join('\u0001');
 }
@@ -497,7 +515,7 @@ export function mergeThreadUpdate(threads, dmId, patch) {
     const list = Array.isArray(threads) ? threads : [];
     let found = false;
     const next = list.map((thread) => {
-        if (String(thread.key) !== key) return thread;
+        if (String(thread.id) !== key) return thread;
         found = true;
         return { ...thread, ...patch };
     });
