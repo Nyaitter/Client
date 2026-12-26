@@ -9,7 +9,9 @@ const origin = 'http://nyaitter-fixture.invalid';
 const fixture = `<!doctype html><html lang="ja"><meta charset="utf-8">
 <link rel="stylesheet" href="/css/variables.css">
 <link rel="stylesheet" href="/css/settings.css">
+<link rel="stylesheet" href="/css/core.css">
 <link rel="stylesheet" href="/css/markdownFeature.css">
+<link rel="stylesheet" href="/css/adaptive.css">
 <body>
 <div data-settings-panel="status"></div>
 <div data-settings-panel="status-factors"></div>
@@ -133,41 +135,70 @@ test('TrustRank and community notes support narrow layouts and keyboard controls
     ]);
 
     const card = page.locator('.community-note-card');
-    assert.equal(await card.getByRole('link').count(), 1);
-    assert.equal(await card.getByRole('link').getAttribute('href'), 'https://example.org/observatory/guide');
+    // Pickle の現行UI: https の出典だけを出し、同じURLは1回にまとめる（認証情報付きURLも https なら表示される）。
+    const links = card.getByRole('link');
+    assert.deepEqual(await links.evaluateAll((els) => els.map((el) => el.getAttribute('href'))), [
+        'https://example.org/observatory/guide',
+        'https://user:pass@example.org/private',
+    ]);
+    assert.equal(await links.first().textContent(), '観察会の公式案内');
     const expand = card.getByRole('button', { name: '続きを読む' });
     await expand.press('Enter');
-    assert.equal(await card.getByRole('button', { name: '一部だけ表示' }).getAttribute('aria-expanded'), 'true');
+    assert.equal(await card.getByRole('button', { name: '閉じる' }).count(), 1);
     assert.match(await card.locator('.community-note-text').textContent(), /続きの末尾$/);
+    await card.getByRole('button', { name: '閉じる' }).press('Enter');
+    assert.equal(await card.getByRole('button', { name: '続きを読む' }).count(), 1);
+    assert.doesNotMatch(await card.locator('.community-note-text').textContent(), /続きの末尾$/);
+    await card.getByRole('button', { name: '続きを読む' }).press('Enter');
+
+    // 評価パネル: 2択ボタンはなく、選んだ理由の多数派から helpful を自動算出する。
+    const panel = card.locator('.community-note-rate-panel');
     await card.getByRole('button', { name: 'ノートを評価' }).press('Enter');
-    assert.equal(await page.evaluate(() => document.activeElement.textContent), '参考になった');
-    await page.keyboard.press('Enter');
+    await panel.waitFor({ state: 'visible' });
+    assert.equal(await card.getByRole('button', { name: 'ノートを評価' }).isVisible(), false);
+    const submitRating = card.getByRole('button', { name: 'この内容で評価' });
+    assert.equal(await submitRating.isDisabled(), true);
     const reason = card.getByRole('button', { name: '出典が明確' });
     await reason.press('Space');
     assert.equal(await reason.getAttribute('aria-pressed'), 'true');
-    await card.getByRole('button', { name: 'この理由で評価' }).press('Enter');
-    await card.getByText('評価済み', { exact: true }).waitFor();
+    assert.equal(await submitRating.isDisabled(), false);
+    await reason.press('Space');
+    assert.equal(await reason.getAttribute('aria-pressed'), 'false');
+    assert.equal(await submitRating.isDisabled(), true);
+    await card.getByRole('button', { name: 'キャンセル' }).press('Enter');
+    await panel.waitFor({ state: 'hidden' });
+    assert.equal(await card.getByRole('button', { name: 'ノートを評価' }).isVisible(), true);
+
+    await card.getByRole('button', { name: 'ノートを評価' }).press('Enter');
+    await reason.press('Space');
+    await submitRating.press('Enter');
+    await card.locator('.community-note-rated-label').waitFor({ state: 'visible' });
+    assert.equal(await card.locator('.community-note-rated-label').textContent(), '評価済み ✓');
+    assert.equal(await panel.isVisible(), false);
     assert.deepEqual(await page.evaluate(() => globalThis.fixtureCalls.at(-1)), { id: 1, helpful: true, reasons: ['sources'] });
 
+    // 作成モーダル: 出典URL欄はなく「内容・ソース」にまとめて入力する。Escape では閉じない。
     const menu = page.getByRole('button', { name: '投稿メニュー' });
+    const modal = page.locator('#community-note-create-modal');
     await menu.press('Enter');
-    const dialog = page.getByRole('dialog', { name: 'コミュニティノートを作成' });
-    assert.equal(await page.evaluate(() => document.activeElement.id), 'community-note-content');
+    await modal.waitFor({ state: 'visible' });
+    assert.equal(await modal.getAttribute('role'), 'dialog');
+    assert.equal(await modal.locator('.community-note-modal-title').textContent(), 'コミュニティノートを作成');
+    assert.equal(await modal.locator('#community-note-source').count(), 0);
     await page.keyboard.press('Escape');
-    await dialog.waitFor({ state: 'hidden' });
-    assert.equal(await menu.evaluate((button) => document.activeElement === button), true);
+    assert.equal(await modal.count(), 1);
+    await modal.locator('#community-note-cancel').press('Enter');
+    await modal.waitFor({ state: 'detached' });
 
     await menu.press('Enter');
-    await dialog.getByLabel('補足情報').fill('公式案内を確認しました。');
-    const source = dialog.getByLabel('出典のURL（任意）');
-    await source.fill('http://example.org');
-    await dialog.getByRole('button', { name: '送信' }).click();
-    assert.equal(await source.getAttribute('aria-invalid'), 'true');
-    await source.fill('https://example.org/');
-    await dialog.getByRole('button', { name: '送信' }).click();
-    await dialog.waitFor({ state: 'hidden' });
+    await modal.waitFor({ state: 'visible' });
+    await modal.getByLabel('内容・ソース').fill('公式案内を確認しました。');
+    assert.equal(await modal.locator('#community-note-content-count').textContent(), '12 / 1000');
+    await modal.getByRole('checkbox', { name: '背景情報の補足' }).check();
+    await modal.getByRole('button', { name: '送信' }).click();
+    await modal.waitFor({ state: 'detached' });
     assert.deepEqual(await page.evaluate(() => globalThis.fixtureCalls.at(-1)), {
-        id: 42, content: '公式案内を確認しました。', sources: [{ url: 'https://example.org/' }], reasons: [],
+        id: 42, content: '公式案内を確認しました。', reasons: ['context'],
     });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     assert.deepEqual(issues, []);
