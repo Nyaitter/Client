@@ -578,7 +578,7 @@ export async function renderPost(post, author, options = {}) {
 
         const postEl = await renderPost(originalPost, originalPost.author, {
             ...options,
-            mentionsCached: false,
+            mentionsCached: options.readOnly && options.mentionsCached,
             isNested: false,
         });
         if (!postEl) return null;
@@ -949,7 +949,7 @@ export async function renderPost(post, author, options = {}) {
             const nestedPostEl = await renderPost(
                 post.reposted_post,
                 post.reposted_post.author,
-                { ...options, mentionsCached: false, isNested: true, clampHeight: true, quoteDepth: quoteDepth + 1, detailTimestamp: false },
+                { ...options, mentionsCached: options.readOnly && options.mentionsCached, isNested: true, clampHeight: true, quoteDepth: quoteDepth + 1, detailTimestamp: false },
             );
             if (nestedPostEl) {
                 nestedContainer.appendChild(nestedPostEl);

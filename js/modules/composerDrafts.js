@@ -1,3 +1,4 @@
+import { isTimelineReadOnly } from './offlineTimeline.js';
 import { t } from './i18n.js';
 import { getActiveScreenContext } from '../screenManager.js';
 import { escapeHTML, showAppAlert, showToast } from '../utils/helpers.js';
@@ -16,6 +17,10 @@ const latestDraftSelections = new WeakMap();
 export function scheduleComposerDraftSave(container) {
     if (restoringComposers.has(container) || !D.isComposerDraftTarget(container)) return;
     clearTimeout(container._composerDraftTimer);
+    if (isTimelineReadOnly(container)) {
+        void saveComposerDraft(container);
+        return;
+    }
     container._composerDraftTimer = setTimeout(() => {
         void saveComposerDraft(container);
     }, 300);
@@ -31,7 +36,7 @@ export function composerDraftSnapshot(container) {
 }
 
 // 添付はアップロード済みのキーで表し、下書きからそのまま戻せるようにする。
-async function serializeComposerDraftFiles(state, accountId, { retryFailed = false } = {}) {
+async function serializeComposerDraftFiles(state, accountId, { retryFailed = false, upload = true } = {}) {
     const files = [];
     let skipped = 0;
     for (const file of state.files) {
@@ -42,7 +47,7 @@ async function serializeComposerDraftFiles(state, accountId, { retryFailed = fal
             continue;
         }
         try {
-            await D.ensureFileAttachKey(file, accountId);
+            if (upload) await D.ensureFileAttachKey(file, accountId);
         } catch (_) {
             skipped += 1;
             continue;
@@ -70,14 +75,21 @@ export async function saveComposerDraft(container, accountId = D.getPostingAccou
     if (!snapshot && (!form || form.inert)) return;
     const draftVersion = container._composerDraftSnapshotVersion;
     const state = snapshot || composerDraftSnapshot(container);
-    const { files } = await serializeComposerDraftFiles(state, accountId);
+    const offline = isTimelineReadOnly(container);
+    // 通信を待つ間に後から入力した内容を上書きしない。
+    const revision = (container._composerDraftSaveRevision || 0) + 1;
+    container._composerDraftSaveRevision = revision;
+    const files = state.files.length
+        ? (await serializeComposerDraftFiles(state, accountId, { upload: !offline })).files
+        : [];
     if (!snapshot && (!canApplyTo(container, form, accountId)
-        || container._composerDraftSnapshotVersion !== draftVersion)) return;
-    if (!state.content && files.length === 0 && state.polls.length === 0) {
-        localStorage.removeItem(D.composerDraftKey(accountId));
-        return;
-    }
+        || container._composerDraftSnapshotVersion !== draftVersion
+        || container._composerDraftSaveRevision !== revision)) return;
     try {
+        if (!state.content && files.length === 0 && state.polls.length === 0) {
+            localStorage.removeItem(D.composerDraftKey(accountId));
+            return;
+        }
         localStorage.setItem(D.composerDraftKey(accountId), JSON.stringify({
             content: state.content,
             files,

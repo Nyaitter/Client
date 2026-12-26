@@ -1,3 +1,4 @@
+import { clearOfflineTimelineViewer } from './offlineTimeline.js';
 import { updateRankAvatarUser, syncRankAvatarSession } from './rankAvatarIntegration.js';
 import {
     getAllUsersCache,
@@ -619,6 +620,7 @@ export async function clearAccountViewerCaches() {
 export async function clearAccountLocalState(userId) {
     const id = Number(userId);
     if (!Number.isInteger(id) || id < 0) return;
+    clearOfflineTimelineViewer(id);
     deleteAccountPageCaches(id);
     await clearAccountViewerCaches();
     try {

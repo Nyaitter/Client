@@ -389,7 +389,10 @@ export async function loadPostsWithPagination(container, type, options = {}) {
                 optimizedPage = await fetchOptimizedPostPage(type, options, pageNumber, nextCursor);
                 fetching = false;
                 if (!isActive()) return false;
-                if (optimizedPage) savePostPageCache(postPageCache, pageNumber, optimizedPage);
+                if (optimizedPage) {
+                    savePostPageCache(postPageCache, pageNumber, optimizedPage);
+                    if (pageNumber === 0) options.onTimelineHead?.(optimizedPage);
+                }
             }
 
             let posts = optimizedPage?.posts || [];
@@ -484,6 +487,8 @@ export async function loadPostsWithPagination(container, type, options = {}) {
             }
             return true;
         } catch (error) {
+            if (!isActive()) return false;
+            if (fetching && await options.onTimelineFetchError?.(error)) return false;
             if (!isActive()) return false;
             const postPrivateMessageKeys = {
                 likes: 'profile.likes_private',

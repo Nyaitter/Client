@@ -1,0 +1,84 @@
+const STORAGE_KEY = 'nyaitter_offline_timeline';
+const MAX_TABS = 6;
+const MAX_POSTS = 50;
+const MAX_TAB_LENGTH = 250_000;
+
+function read() {
+    try {
+        return JSON.parse(localStorage.getItem(STORAGE_KEY)) || {};
+    } catch {
+        return {};
+    }
+}
+
+function write(value) {
+    try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(value));
+    } catch {
+        // 空き容量がない場合は前回の保存分を使う。
+    }
+}
+
+export function isOffline(error) {
+    if (error?.name === 'AbortError') return false;
+    return globalThis.navigator?.onLine === false || error instanceof TypeError
+        || Number(error?.status) === 503;
+}
+
+export function rememberTimelineViewer(user) {
+    const previous = read();
+    if (user?.id == null || user.freeze) {
+        try {
+            localStorage.removeItem(STORAGE_KEY);
+        } catch {
+            // ストレージが無効な場合は保存分も利用できない。
+        }
+        return;
+    }
+    const viewer = { id: user.id, name: user.name, handle: user.handle, avatar: user.avatar };
+    write({ viewer, tabs: previous.viewer?.id === viewer.id ? previous.tabs : [] });
+}
+
+export function getOfflineTimelineViewer() {
+    const { viewer, tabs } = read();
+    return tabs?.length ? viewer : null;
+}
+
+export function clearOfflineTimelineViewer(userId) {
+    if (String(read().viewer?.id) === String(userId)) rememberTimelineViewer(null);
+}
+
+export function saveOfflineTimeline(viewerId, key, posts, users, groupName) {
+    const { viewer, tabs = [] } = read();
+    if (viewer?.id !== viewerId || viewerId == null) return;
+    const entry = { key, posts: posts.slice(0, MAX_POSTS), users, groupName };
+    while (entry.posts.length && JSON.stringify(entry).length > MAX_TAB_LENGTH) {
+        entry.posts.pop();
+    }
+    if (JSON.stringify(entry).length > MAX_TAB_LENGTH || (posts.length && !entry.posts.length)) return;
+    write({ viewer, tabs: [entry, ...tabs.filter((tab) => tab.key !== key)].slice(0, MAX_TABS) });
+}
+
+export function getOfflineTimeline(viewerId, key) {
+    const { viewer, tabs = [] } = read();
+    return viewerId != null && viewer?.id === viewerId
+        ? tabs.find((tab) => tab.key === key)
+        : undefined;
+}
+
+export function getOfflineTimelineGroups(viewerId) {
+    const { viewer, tabs = [] } = read();
+    if (viewerId == null || viewer?.id !== viewerId) return [];
+    const groups = new Map();
+    for (const { key, groupName } of tabs) {
+        const [tab] = JSON.parse(key);
+        if (tab.startsWith('group:') && groupName) groups.set(tab.slice(6), groupName);
+    }
+    return [...groups].map(([id, name]) => ({ id, name }));
+}
+
+export function isTimelineReadOnly(container) {
+    return globalThis.navigator?.onLine === false
+        || globalThis.document?.documentElement?.dataset.offlineSession === 'true'
+        || Boolean(container.closest('[data-timeline-offline]'));
+}

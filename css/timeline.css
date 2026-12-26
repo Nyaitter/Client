@@ -2095,3 +2095,9 @@
         width: auto;
     }
 }
+
+#timeline-offline-status {
+    margin: 0;
+    padding: 6px 12px;
+    text-align: center;
+}

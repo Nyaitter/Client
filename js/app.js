@@ -18,7 +18,7 @@ import { ensureNyarkDownReady } from './modules/nyarkdown.js';
 import { getCurrentUser } from './state.js';
 import { applyInterfaceTheme } from './modules/theme.js';
 import { loadServerClientLimits } from './utils/helpers.js';
-import { showConnectionErrorOverlay } from './appShell.js';
+import { hideConnectionErrorOverlay, showConnectionErrorOverlay } from './appShell.js';
 
 export { loadServerClientLimits };
 
@@ -41,6 +41,16 @@ export function initApp() {
         .then((module) => module.registerPwaServiceWorker())
         .catch(() => {});
 
+    window.addEventListener('online', () => {
+        if (document.documentElement.dataset.offlineSession !== 'true') return;
+        void Promise.all([loadServerClientLimits(), checkSession({ route: false })]).then(([ok]) => {
+            if (ok || document.documentElement.dataset.offlineSession === 'true') {
+                hideConnectionErrorOverlay();
+                if (!getCurrentUser()?.freeze) return router();
+            }
+        }).catch(console.error);
+    });
+
     // ── Primary startup sequence ─────────────────────────────────────────────
     void (async () => {
         try {
@@ -49,11 +59,17 @@ export function initApp() {
             // セッション確定後に処理する。ここで先に処理すると getCurrentUser() が
             // まだ null のため、コール通知が通話参加前画面ではなくDMへ飛んでしまう。
             const [ok] = await Promise.all([
-                loadServerClientLimits(),
+                navigator.onLine !== false && loadServerClientLimits(),
                 checkSession({ route: false }),
                 ensureNyarkDownReady(),
             ]);
+            if (document.documentElement.dataset.offlineSession === 'true') {
+                hideConnectionErrorOverlay();
+                await router();
+                return;
+            }
             if (!ok) {
+                showConnectionErrorOverlay();
                 DOM.loadingOverlay?.classList.add('hidden');
                 return;
             }

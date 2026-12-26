@@ -204,7 +204,9 @@ export function showScreen(screenId, { restart = false, transition = 'peer' } = 
 export async function router() {
     // Do not fetch or render even a deep link until the session/guest policy has settled.
     if (document.documentElement.dataset.guestAccess !== 'ready') return;
-    await handlePendingPushNotificationOpen();
+    if (document.documentElement.dataset.offlineSession !== 'true') {
+        await handlePendingPushNotificationOpen();
+    }
     if (document.documentElement.dataset.guestAccess !== 'ready') return;
     const generation = ++routerGeneration;
     const finishSync = trackRouteSync(location.hash || '#');
@@ -238,6 +240,13 @@ async function navigateRoute(generation) {
     // hashchangeと明示的なrouter()呼び出しが重なった場合、古いルーターは
     // 新しい遷移のDOMやスクロール状態に触れない。
     if (generation !== routerGeneration || document.documentElement.dataset.guestAccess !== 'ready') return;
+
+    if (document.documentElement.dataset.offlineSession === 'true') {
+        await renderRoute({ name: 'main' }, (screenId) => {
+            if (generation === routerGeneration) return showScreen(screenId, { restart: true });
+        });
+        return;
+    }
 
     // Check pathname or query for direct post links (/posts/123 or ?post=123)
     let hash = window.location.hash || '#';

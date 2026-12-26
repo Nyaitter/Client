@@ -47,6 +47,7 @@ export function renderAppShellHTML() {
                         <div id="new-posts-indicator" class="new-posts-indicator hidden" aria-live="polite">
                             <button type="button" data-action="refresh-realtime-timeline">${t('timeline.new_posts')}</button>
                         </div>
+                        <p id="timeline-offline-status" class="nui-help-text" role="status" hidden></p>
                         <div class="post-form-sticky-container">
                             <div class="post-form-container"></div>
                         </div>
