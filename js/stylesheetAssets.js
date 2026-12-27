@@ -1,5 +1,5 @@
 export default {
-    "shell": "shell.ebe394bb47973c6d.min.css",
+    "shell": "shell.2eb1d96eccda632c.min.css",
     "timeline": "timeline.dcd45e137ff28ecd.min.css",
     "markdownRenderer": "markdownRenderer.a49cc3425cd5be57.min.css",
     "navigationMotion": "navigationMotion.7f27cc8f7125a5a8.min.css",
@@ -23,6 +23,6 @@ export default {
     "postDetail": "postDetail.896ff859c891813b.min.css",
     "emojiPicker": "emojiPicker.0c312de963a0ca0f.min.css",
     "poll": "poll.f951295ab8e19f22.min.css",
-    "hub": "hub.5c04a578facd2ffe.min.css",
+    "hub": "hub.6d8e4b494a5b6e04.min.css",
     "ranking": "ranking.f3ce1e8c35b0b095.min.css"
 };
