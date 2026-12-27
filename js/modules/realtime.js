@@ -94,6 +94,7 @@ import {
     setRealtimeSummaryFreshTimer,
 } from '../state.js';
 import { showToast, showAppAlert } from '../utils/helpers.js';
+import { tryOpenQuickSpaceDetail } from './quickspaceBridge.js';
 import { isDataSaverEnabled } from './theme.js';
 import {
     invalidateDmCaches,
@@ -404,6 +405,7 @@ function handleNotificationNewEvent(event, user, notifications) {
                         duration: 45000,
                         onInteract: () => { void notifications.markNotificationItemAsReadSilently(notificationId); },
                         onClick: () => {
+                            if (callHash && tryOpenQuickSpaceDetail(callHash)) return;
                             void loadCallsModule()
                                 .then((module) => module.openCall(callKind, targetId, { requireActive: true, autoJoin: true }))
                                 .catch((error) => showAppAlert(error.message));
@@ -418,7 +420,8 @@ function handleNotificationNewEvent(event, user, notifications) {
                 body: preview || undefined,
                 onInteract: () => { void notifications.markNotificationItemAsReadSilently(notificationId); },
                 onClick: () => {
-                    window.location.hash = notifications.getNotificationTargetHash(normalized);
+                    const hash = notifications.getNotificationTargetHash(normalized);
+                    if (!tryOpenQuickSpaceDetail(hash)) window.location.hash = hash;
                 },
             });
         }

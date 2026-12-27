@@ -2386,5 +2386,10 @@
   "analytics.empty": "📈∅",
   "analytics.empty_posts": "🏆📝∅",
   "common.action_failed": "⚠️",
-  "composer.options": "⚙️"
+  "composer.options": "⚙️",
+  "settings.quickspace": "QuickSpaceを使用",
+  "settings.quickspace.detail": "詳細情報をQuickSpaceに表示する",
+  "settings.quickspace.mmb": "MMBでQuickSpaceに移動",
+  "quickspace.title": "QuickSpace",
+  "quickspace.open_main": "メインで開く"
 }

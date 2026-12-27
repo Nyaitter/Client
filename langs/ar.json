@@ -2386,5 +2386,10 @@
   "analytics.empty_posts": "لا توجد منشورات بارزة بعد",
   "common.action_failed": "تعذر تنفيذ الإجراء",
   "lists.search_placeholder": "البحث عن مستخدمين",
-  "composer.options": "خيارات المنشور"
+  "composer.options": "خيارات المنشور",
+  "settings.quickspace": "استخدام QuickSpace",
+  "settings.quickspace.detail": "عرض التفاصيل في QuickSpace",
+  "settings.quickspace.mmb": "الفتح في QuickSpace بالنقر الأوسط",
+  "quickspace.title": "QuickSpace",
+  "quickspace.open_main": "فتح في العرض الرئيسي"
 }

@@ -2386,5 +2386,10 @@
   "analytics.empty_posts": "No top posts yet",
   "common.action_failed": "Action failed",
   "lists.search_placeholder": "Search users",
-  "composer.options": "Post options"
+  "composer.options": "Post options",
+  "settings.quickspace": "Use QuickSpace",
+  "settings.quickspace.detail": "Show details in QuickSpace",
+  "settings.quickspace.mmb": "Open in QuickSpace with middle click",
+  "quickspace.title": "QuickSpace",
+  "quickspace.open_main": "Open in main"
 }

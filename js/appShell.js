@@ -113,6 +113,31 @@ export function renderAppShellHTML() {
                     </div>
                 </div>
             </main>
+            <aside id="quickspace" data-source="empty" data-i18n-aria-label="quickspace.title" aria-label="${t('quickspace.title')}">
+                <div class="quickspace-empty">
+                    <div class="quickspace-mascot" aria-hidden="true"></div>
+                    <div class="quickspace-toggles">
+                        <label class="quickspace-toggle">
+                            <span data-i18n="settings.quickspace.detail">${t('settings.quickspace.detail')}</span>
+                            <input type="checkbox" id="quickspace-detail-toggle" role="switch">
+                            <span class="quickspace-toggle-track" aria-hidden="true"></span>
+                        </label>
+                        <label class="quickspace-toggle">
+                            <span data-i18n="settings.quickspace.mmb">${t('settings.quickspace.mmb')}</span>
+                            <input type="checkbox" id="quickspace-mmb-toggle" role="switch">
+                            <span class="quickspace-toggle-track" aria-hidden="true"></span>
+                        </label>
+                    </div>
+                </div>
+                <div class="quickspace-loaded" hidden>
+                    <div class="quickspace-bar">
+                        <h2 class="quickspace-title" data-i18n="quickspace.title">${t('quickspace.title')}</h2>
+                        <button type="button" class="quickspace-open-main" data-i18n="quickspace.open_main">${t('quickspace.open_main')}</button>
+                        <button type="button" class="quickspace-close" data-i18n-aria-label="common.close" aria-label="${t('common.close')}">×</button>
+                    </div>
+                    <div class="quickspace-frame-host"></div>
+                </div>
+            </aside>
             <!-- 右側サイドバー -->
             <aside id="right-sidebar">
                 <div id="right-sidebar-search-widget-container"></div>

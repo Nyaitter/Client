@@ -5,6 +5,7 @@ import { t } from '../../i18n.js';
 import { ICONS } from '../../../icons.js';
 import '../../../iconsExtra.js';
 import { showToast } from '../../../utils/helpers.js';
+import { tryOpenQuickSpaceDetail } from '../../quickspaceBridge.js';
 import { getCurrentUser, getRealtimeChannel } from '../../../state.js';
 import { startIncomingRingtone, stopIncomingRingtone } from '../sound/ringtones.js';
 
@@ -193,6 +194,7 @@ export function openMessage() {
     if (!state) return;
     if (!state.read) { markRead(state.notificationId); state.read = true; }
     const hash = dmHash(state.id);
+    if (tryOpenQuickSpaceDetail(hash)) return;
     if (window.location.hash !== hash) window.location.hash = hash;
     // 応答も拒否もせず、鳴動と状態はそのまま続ける。
 }

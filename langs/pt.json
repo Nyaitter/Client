@@ -2386,5 +2386,10 @@
   "analytics.empty_posts": "Ainda não há posts em destaque",
   "common.action_failed": "Não foi possível concluir a ação",
   "lists.search_placeholder": "Pesquisar usuários",
-  "composer.options": "Opções da publicação"
+  "composer.options": "Opções da publicação",
+  "settings.quickspace": "Usar o QuickSpace",
+  "settings.quickspace.detail": "Mostrar detalhes no QuickSpace",
+  "settings.quickspace.mmb": "Abrir no QuickSpace com o botão do meio",
+  "quickspace.title": "QuickSpace",
+  "quickspace.open_main": "Abrir no principal"
 }

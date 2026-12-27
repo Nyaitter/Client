@@ -2386,5 +2386,10 @@
   "analytics.empty_posts": "反応の多い投稿はまだありません",
   "common.action_failed": "操作に失敗しました",
   "lists.search_placeholder": "ユーザーを検索",
-  "composer.options": "投稿オプション"
+  "composer.options": "投稿オプション",
+  "settings.quickspace": "QuickSpaceを使用",
+  "settings.quickspace.detail": "詳細情報をQuickSpaceに表示する",
+  "settings.quickspace.mmb": "MMBでQuickSpaceに移動",
+  "quickspace.title": "QuickSpace",
+  "quickspace.open_main": "メインで開く"
 }

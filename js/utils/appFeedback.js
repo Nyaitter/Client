@@ -6,6 +6,7 @@ import { matchesMedia, normalizeToastDurationSeconds } from './helpers.js';
 import { getCurrentUser } from '../state.js';
 import { applyServerInputLimits } from './inputLimits.js';
 import { ensureModalsShell } from '../appShell.js';
+import { beginQuickSpaceToastNavigation, endQuickSpaceToastNavigation } from '../modules/quickspaceBridge.js';
 import '../iconsExtra.js';
 
 export function getToastDurationMs() {
@@ -228,6 +229,16 @@ function layoutToasts() {
     }
 }
 
+function runToastNavigation(handler) {
+    beginQuickSpaceToastNavigation();
+    try {
+        handler();
+    } finally {
+        // hashchange は代入直後ではなく後続タスクで届く。
+        window.setTimeout(() => endQuickSpaceToastNavigation(), 250);
+    }
+}
+
 function dismissToast(entry) {
     if (entry.leaving) return;
     entry.leaving = true;
@@ -434,7 +445,7 @@ export function showToast(message, { title, body, items, duration, onClick, onIn
         if (entry.dragMoved || typeof entry.onClick !== 'function') return;
         const handler = entry.onClick;
         dismissToast(entry);
-        handler();
+        runToastNavigation(handler);
     });
     if (variant !== 'call') bindToastSwipe(entry);
     layoutToasts();

@@ -2386,5 +2386,10 @@
   "analytics.empty_posts": "還沒有互動較多的貼文",
   "common.action_failed": "操作失敗",
   "lists.search_placeholder": "搜尋使用者",
-  "composer.options": "發文選項"
+  "composer.options": "發文選項",
+  "settings.quickspace": "使用 QuickSpace",
+  "settings.quickspace.detail": "在 QuickSpace 中顯示詳細資訊",
+  "settings.quickspace.mmb": "用中鍵在 QuickSpace 中開啟",
+  "quickspace.title": "QuickSpace",
+  "quickspace.open_main": "在主欄開啟"
 }

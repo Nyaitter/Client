@@ -2386,5 +2386,10 @@
   "analytics.empty_posts": "Пока нет популярных постов",
   "common.action_failed": "Не удалось выполнить действие",
   "lists.search_placeholder": "Найти пользователей",
-  "composer.options": "Параметры публикации"
+  "composer.options": "Параметры публикации",
+  "settings.quickspace": "Использовать QuickSpace",
+  "settings.quickspace.detail": "Показывать подробности в QuickSpace",
+  "settings.quickspace.mmb": "Открывать в QuickSpace средней кнопкой",
+  "quickspace.title": "QuickSpace",
+  "quickspace.open_main": "Открыть в основной области"
 }

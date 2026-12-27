@@ -87,6 +87,11 @@ import { ALL_HOME_TABS } from './settings/homeTabDefinitions.js';
 import { ALL_SIDEBAR_ITEMS, SIDEBAR_ITEM_KEYS, DEFAULT_SIDEBAR, getSavedSideMenu, writeSideMenuMirror, isSidebarItemAvailable } from '../modules/sidebar.js';
 import { getActiveScreenContext, showScreenCompat } from '../screenManager.js';
 import { initAdvancedThemeSettings } from '../modules/advancedTheme.js';
+import {
+    handleQuickSpaceSettingChange,
+    initQuickSpace,
+    syncQuickSpaceSettingsForm,
+} from '../modules/quickspace.js';
 import { uploadFileViaEdgeFunction, deleteFilesViaEdgeFunction } from '../modules/uploads.js';
 import '../iconsExtra.js';
 import { setUserAvatarSource, userAvatarAttributes } from '../utils/userAvatar.js';
@@ -740,6 +745,13 @@ export async function showSettingsScreen(
                         <label><input type="checkbox" id="setting-show-ranks" ${getCurrentUser().settings?.show_ranks !== false ? 'checked' : ''}> ${t('settings.show_ranks')}</label>
                         <p class="settings-help-text nui-help-text">${t('settings.show_ranks.help')}</p>
                     </fieldset>
+                    <div class="settings-quickspace">
+                        <label><input type="checkbox" id="setting-quickspace"> <span data-i18n="settings.quickspace">${t('settings.quickspace')}</span></label>
+                        <div class="settings-quickspace-options">
+                            <label><input type="checkbox" id="setting-quickspace-detail"> <span data-i18n="settings.quickspace.detail">${t('settings.quickspace.detail')}</span></label>
+                            <label><input type="checkbox" id="setting-quickspace-mmb"> <span data-i18n="settings.quickspace.mmb">${t('settings.quickspace.mmb')}</span></label>
+                        </div>
+                    </div>
                     <label for="setting-theme">${t('settings.theme')}</label>
                     <select id="setting-theme" class="settings-select nui-input">
                         <option value="auto">${t('settings.theme.auto')}</option>
@@ -973,6 +985,8 @@ export async function showSettingsScreen(
         getCurrentUser().settings?.emoji || 'twemoji';
     document.getElementById('setting-content-editor').value =
         getCurrentUser().settings?.content_editor === 'textarea' ? 'textarea' : 'nyaitter';
+    initQuickSpace();
+    syncQuickSpaceSettingsForm(document);
     document.getElementById('setting-theme').value =
         getCurrentUser().settings?.theme || 'light';
     document.getElementById('setting-ui-style').value = getUiStyle(
@@ -3267,6 +3281,7 @@ export async function showSettingsScreen(
                 }
                 return;
             }
+            if (handleQuickSpaceSettingChange(control)) return;
             if (control.id === 'setting-language') {
                 if (await setLanguage(control.value)) window.location.reload();
                 else control.value = getLanguage();

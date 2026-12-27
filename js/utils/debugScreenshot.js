@@ -10,7 +10,7 @@ const tags = new Set(('html head body title link meta script style noscript div 
     'path g circle rect line polyline polygon ul ol li table thead tbody tr td th h1 h2 h3 h4 h5 h6 br hr em small ' +
     'strong time pre code blockquote details summary dialog progress figure figcaption picture source template').split(' '));
 const ids = new Set(('app-root main-content page-header page-header-main content-area left-nav nav-logo nav-menu-top ' +
-    'nav-menu-bottom right-sidebar account-button mobile-sidebar-overlay loading-overlay timeline dm-conversation-container ' +
+    'nav-menu-bottom right-sidebar quickspace account-button mobile-sidebar-overlay loading-overlay timeline dm-conversation-container ' +
     'dm-list-items-wrapper dm-message-input post-modal image-preview-modal mainjs-error-overlay').split(' '));
 const classes = new Set(('screen hidden active is-visible screen-enter screen-leave post post-content post-actions ' +
     'nav-item nav-active-indicator nav-item-post mobile-sidebar-panel mobile-sidebar-menu home-header-logo ' +
