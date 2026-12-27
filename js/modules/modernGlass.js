@@ -128,8 +128,15 @@ function readScale(element) {
     return Math.min(100, Math.max(0, value));
 }
 
+function isMobileDock(element) {
+    return element.id === 'left-nav' && globalThis.matchMedia?.('(max-width: 544px)').matches;
+}
+
 function attach(element) {
     if (element.dataset.modernGlass) return;
+    // モバイルの下部ドックは本文が真下を通る。縁の屈折と弱いぼかしだと
+    // 文字がアイコンの間まで残るので、ここでは強いフロストだけを使う。
+    if (isMobileDock(element)) return;
     // ガラスの内側のガラスは付けない。外側の屈折だけで見る。
     // 付け直しの順番で内側が先に付いていたら、ここで外す。
     if (element.parentElement?.closest('[data-modern-glass]')) return;
@@ -254,6 +261,10 @@ function onResize(entries) {
         if (!element.isConnected) {
             pending?.delete(element);
             resizeObserver?.unobserve(element);
+            continue;
+        }
+        if (isMobileDock(element)) {
+            if (element.dataset.modernGlass) detach(element);
             continue;
         }
         if (!element.dataset.modernGlass) {

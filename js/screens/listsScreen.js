@@ -93,7 +93,7 @@ export async function showListsScreen({ id, ownerId } = {}, showScreenFn) {
 
 async function renderListIndex(root, status, api, ownerId, isCurrent, showScreenFn) {
     if (!ownerId) {
-        const toolbar = el('div', 'lg-toolbar');
+        const head = el('div', 'lg-lists-head');
         const create = actionButton(t('lists.create'), 'lg-action-btn is-primary');
         create.addEventListener('click', async () => {
             const name = (await showAppPrompt(t('lists.name'), ''))?.trim();
@@ -105,8 +105,6 @@ async function renderListIndex(root, status, api, ownerId, isCurrent, showScreen
                 status.textContent = error?.message || t('common.action_failed');
             }
         });
-        toolbar.append(create);
-        root.append(toolbar);
 
         const search = el('form', 'lg-search-field');
         search.setAttribute('role', 'search');
@@ -147,7 +145,8 @@ async function renderListIndex(root, status, api, ownerId, isCurrent, showScreen
                 status.textContent = error?.message || t('common.action_failed');
             }
         });
-        root.append(search, results);
+        head.append(create, search);
+        root.append(head, results);
     }
 
     const columns = el('div', ownerId ? 'lg-list-stack' : 'lg-lists-columns');
