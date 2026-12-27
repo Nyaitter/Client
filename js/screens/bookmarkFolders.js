@@ -153,7 +153,7 @@ export function mountBookmarkFolders(content, all, search, isCurrent) {
         move.textContent = '';
         move.setAttribute('aria-label', t('bookmarks.move'));
         move.title = t('bookmarks.move');
-        move.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
+        move.innerHTML = ICONS.folder;
         const actionsRow = node.querySelector('.post-actions');
         tools.append(destination);
         if (actionsRow) actionsRow.append(move);

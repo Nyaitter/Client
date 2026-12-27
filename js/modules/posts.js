@@ -766,11 +766,7 @@ export async function renderPost(post, author, options = {}) {
             : t('post.scheduled_private'));
         indicator.innerHTML = `
             <span class="post-scheduled-indicator-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                    <rect x="3" y="5" width="18" height="16" rx="2"></rect>
-                    <path d="M7 2v6m10-6v6M3 10h18"></path>
-                    <path d="M12 13v4l3 1"></path>
-                </svg>
+                ${ICONS.schedule}
             </span>
             <span class="post-scheduled-indicator-label">${t('composer.schedule')}</span>`;
         postHeader.insertBefore(indicator, menuBtn);

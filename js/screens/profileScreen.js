@@ -667,12 +667,7 @@ export async function showProfileScreen(userId, subpage = 'posts', showScreenFn 
                     </div>
                     <div class="user-me">${userMeHtml}</div>
                     <div class="profile-joined" aria-label="${t('profile.joined_label')}">
-                        <svg class="calendar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" focusable="false">
-                            <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-                            <line x1="16" y1="2" x2="16" y2="6"></line>
-                            <line x1="8" y1="2" x2="8" y2="6"></line>
-                            <line x1="3" y1="10" x2="21" y2="10"></line>
-                        </svg>
+                        <span class="calendar-icon" aria-hidden="true">${ICONS.schedule}</span>
                         <span class="profile-joined-text">${(() => {
                             const value = user.created_at;
                             const d = value ? new Date(value) : null;

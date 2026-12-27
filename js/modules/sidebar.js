@@ -768,6 +768,20 @@ function navEntryStructureKey(entry) {
     ];
 }
 
+function navItemIconMarkup(item, isActive) {
+    return isActive && item.iconFill ? item.iconFill : item.icon;
+}
+
+function replaceNavItemIcon(itemEl, item, isActive) {
+    const container = itemEl.querySelector('.nav-item-icon-container');
+    const current = container?.querySelector('svg');
+    if (!container || !current) return;
+    const holder = document.createElement('template');
+    holder.innerHTML = navItemIconMarkup(item, isActive);
+    const next = holder.content.firstElementChild;
+    if (next) current.replaceWith(next);
+}
+
 function updateNavItemBadge(itemEl, badge) {
     const container = itemEl.querySelector('.nav-item-icon-container');
     if (!container) return;
@@ -800,6 +814,7 @@ export async function updateNavAndSidebars() {
             hash: item.hash,
             ...(item.dynamicHash ? { dynamicHash: true } : {}),
             icon: item.icon,
+            ...(item.iconFill ? { iconFill: item.iconFill } : {}),
             ...(item.key === 'notifications'
                 ? { badge: currentUser.notification_unread_count }
                 : item.key === 'dm'
@@ -867,7 +882,7 @@ export async function updateNavAndSidebars() {
                     entry.overflow ? ' data-menu-overflow="1"' : ''
                 }${mobileOrderStyle}${entry.mobileHidden ? ' data-mobile-hidden="1"' : ''}>
                     <div class="nav-item-icon-container">
-                        ${item.icon}
+                        ${navItemIconMarkup(item, isActive)}
                         ${item.badge && item.badge > 0 ? `<span class="notification-badge">${item.badge > 99 ? '99+' : item.badge}</span>` : ''}
                     </div>
                     <span class="nav-item-text">${item.name}</span>
@@ -933,6 +948,7 @@ export async function updateNavAndSidebars() {
             itemEl.classList.toggle('active', isActive);
             if (isActive) itemEl.setAttribute('aria-current', 'page');
             else itemEl.removeAttribute('aria-current');
+            replaceNavItemIcon(itemEl, entry.item, isActive);
             updateNavItemBadge(itemEl, entry.item.badge);
         }
         DOM.navMenuTop.dataset.mobileMenuMarkup = mobileMenuMarkup;
@@ -1010,6 +1026,7 @@ export const ALL_SIDEBAR_ITEMS = Object.freeze([
         labelKey: 'nav.home',
         hash: '#',
         icon: ICONS.home,
+        iconFill: ICONS.home_fill,
         auth: false,
         admin: false,
         mobileBarDefault: true,
@@ -1020,6 +1037,7 @@ export const ALL_SIDEBAR_ITEMS = Object.freeze([
         labelKey: 'nav.explore',
         hash: '#explore',
         icon: ICONS.explore,
+        iconFill: ICONS.explore_fill,
         auth: false,
         admin: false,
         mobileBarDefault: true,
@@ -1030,6 +1048,7 @@ export const ALL_SIDEBAR_ITEMS = Object.freeze([
         labelKey: 'nav.notifications',
         hash: '#notifications',
         icon: ICONS.notifications,
+        iconFill: ICONS.notifications_fill,
         auth: true,
         admin: false,
         mobileBarDefault: true,
@@ -1040,6 +1059,7 @@ export const ALL_SIDEBAR_ITEMS = Object.freeze([
         labelKey: 'nav.likes',
         hash: '#likes',
         icon: ICONS.likes,
+        iconFill: ICONS.likes_fill,
         auth: true,
         admin: false,
         mobileBarDefault: false,
@@ -1050,6 +1070,7 @@ export const ALL_SIDEBAR_ITEMS = Object.freeze([
         labelKey: 'nav.stars',
         hash: '#bookmarks',
         icon: ICONS.stars,
+        iconFill: ICONS.stars_fill,
         auth: true,
         admin: false,
         mobileBarDefault: false,
@@ -1060,6 +1081,7 @@ export const ALL_SIDEBAR_ITEMS = Object.freeze([
         labelKey: 'nav.lists',
         hash: '#lists',
         icon: ICONS.lists,
+        iconFill: ICONS.lists_fill,
         auth: true,
         admin: false,
         mobileBarDefault: false,
@@ -1070,6 +1092,7 @@ export const ALL_SIDEBAR_ITEMS = Object.freeze([
         labelKey: 'nav.analytics',
         hash: '#analytics',
         icon: ICONS.analytics,
+        iconFill: ICONS.analytics_fill,
         auth: true,
         admin: false,
         mobileBarDefault: false,
@@ -1080,6 +1103,7 @@ export const ALL_SIDEBAR_ITEMS = Object.freeze([
         labelKey: 'nav.ranking',
         hash: '#ranking',
         icon: ICONS.poll,
+        iconFill: ICONS.poll_fill,
         auth: true,
         admin: false,
         mobileBarDefault: false,
@@ -1090,6 +1114,7 @@ export const ALL_SIDEBAR_ITEMS = Object.freeze([
         labelKey: 'nav.dm',
         hash: '#dm',
         icon: ICONS.dm,
+        iconFill: ICONS.dm_fill,
         auth: true,
         admin: false,
         mobileBarDefault: true,
@@ -1102,6 +1127,7 @@ export const ALL_SIDEBAR_ITEMS = Object.freeze([
         hash: '#profile/',
         dynamicHash: true,
         icon: ICONS.profile,
+        iconFill: ICONS.profile_fill,
         auth: true,
         admin: false,
         mobileBarDefault: true,
@@ -1112,6 +1138,7 @@ export const ALL_SIDEBAR_ITEMS = Object.freeze([
         labelKey: 'nav.settings',
         hash: '#settings',
         icon: ICONS.settings,
+        iconFill: ICONS.settings_fill,
         auth: true,
         admin: false,
         mobileBarDefault: true,
@@ -1122,6 +1149,7 @@ export const ALL_SIDEBAR_ITEMS = Object.freeze([
         labelKey: 'nav.spaces',
         hash: '#stages',
         icon: ICONS.megaphone,
+        iconFill: ICONS.megaphone_fill,
         auth: true,
         admin: false,
         mobileBarDefault: false,
@@ -1132,6 +1160,7 @@ export const ALL_SIDEBAR_ITEMS = Object.freeze([
         labelKey: 'nav.groups',
         hash: '#groups',
         icon: ICONS.group,
+        iconFill: ICONS.group_fill,
         auth: true,
         admin: false,
         mobileBarDefault: false,
@@ -1142,6 +1171,7 @@ export const ALL_SIDEBAR_ITEMS = Object.freeze([
         labelKey: 'nav.admin_reports',
         hash: '#admin/reports',
         icon: ICONS.inbox,
+        iconFill: ICONS.inbox_fill,
         auth: true,
         admin: false,
         mobileBarDefault: false,

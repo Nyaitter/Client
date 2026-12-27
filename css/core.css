@@ -361,10 +361,17 @@ textarea.markdown-content-editor::placeholder {
     height: 100%;
     fill: none;
     stroke: currentColor;
-    stroke-width: 2;
+    stroke-width: 1.9;
+    stroke-linecap: round;
+    stroke-linejoin: round;
     transition:
         stroke-width 0.2s,
         fill 0.2s;
+}
+
+svg[data-filled="true"] {
+    fill: currentColor;
+    stroke: none;
 }
 
 .nav-item:hover {
@@ -377,31 +384,12 @@ textarea.markdown-content-editor::placeholder {
 
 .nav-item.active svg {
     fill: none;
-    stroke-width: 2.5;
+    stroke-width: 1.9;
 }
 
-.nav-item[href='#'].active svg path {
+.nav-item.active svg[data-filled="true"],
+.nav-item svg[data-filled="true"] {
     fill: currentColor;
-    stroke: none;
-}
-
-.nav-item[href='#'].active svg rect {
-    fill: white;
-    stroke: none;
-}
-
-.nav-item[href='#explore'].active svg,
-.nav-item[href^='#dm'].active svg,
-.nav-item[href='#hub'].active svg {
-    stroke-width: 2.5;
-}
-
-.nav-item.active:not(.nav-item-request):not([href='#']):not([href='#explore']):not([href^='#dm']):not([href='#hub']) svg {
-    fill: currentColor;
-    stroke: none;
-}
-
-.nav-item[href^='#settings'].active svg circle {
     stroke: none;
 }
 
@@ -409,13 +397,13 @@ textarea.markdown-content-editor::placeholder {
 .nav-item-request.active svg {
     fill: none;
     stroke: currentColor;
+    stroke-width: 1.9;
 }
 
-.nav-item-request svg circle,
-.nav-item-request svg line {
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 0.45;
+.nav-item-request svg[data-filled="true"],
+.nav-item-request.active svg[data-filled="true"] {
+    fill: currentColor;
+    stroke: none;
 }
 
 .nav-item-post {

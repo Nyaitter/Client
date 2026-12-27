@@ -2983,16 +2983,21 @@ export async function showSettingsScreen(
         const resolved = group === 'connection' ? 'usage' : group;
         const isCategory = Boolean(SETTINGS_CATEGORY_DETAILS[resolved]);
         const activeGroup = (SETTINGS_GROUP_DETAILS[resolved] || isCategory) ? resolved : 'overview';
-        const menuGroup = activeGroup === 'status-factors' ? 'status' : activeGroup;
-        const details = SETTINGS_GROUP_DETAILS[activeGroup] || SETTINGS_CATEGORY_DETAILS[activeGroup];
+        const desktopMasterDetail = activeGroup === 'overview'
+            && window.matchMedia('(min-width: 609px)').matches;
+        const viewGroup = desktopMasterDetail ? 'profile' : activeGroup;
+        const menuGroup = viewGroup === 'status-factors' ? 'status' : viewGroup;
+        const details = SETTINGS_GROUP_DETAILS[viewGroup] || SETTINGS_CATEGORY_DETAILS[viewGroup];
+        const settingsRootEl = document.getElementById('settings-screen');
+        if (settingsRootEl) settingsRootEl.dataset.settingsGroup = activeGroup;
         const title = document.getElementById('settings-group-title');
         if (title) {
             title.textContent = details.title;
-            if (activeGroup === 'status' || activeGroup === 'client') {
+            if (viewGroup === 'status' || viewGroup === 'client') {
                 const icon = document.createElement('span');
                 icon.className = 'settings-category-icon settings-heading-icon nui-icon';
                 icon.setAttribute('aria-hidden', 'true');
-                icon.innerHTML = ICONS[activeGroup];
+                icon.innerHTML = ICONS[viewGroup];
                 title.prepend(icon);
             }
         }
@@ -3007,42 +3012,42 @@ export async function showSettingsScreen(
             else button.removeAttribute('aria-current');
         });
         document.querySelectorAll('.settings-group-panel').forEach((panel) => {
-            panel.hidden = panel.dataset.settingsPanel !== activeGroup;
+            panel.hidden = panel.dataset.settingsPanel !== viewGroup;
         });
-        signupInvites.select(activeGroup);
-        if (activeGroup === 'profile') void loadProfileBadges?.(requestedBadge);
-        if (activeGroup === 'home') {
+        signupInvites.select(viewGroup);
+        if (viewGroup === 'profile') void loadProfileBadges?.(requestedBadge);
+        if (viewGroup === 'home') {
             setupHomeTabsCustomizer();
         }
-        if (activeGroup === 'menu') {
+        if (viewGroup === 'menu') {
             setupSideMenuCustomizer();
         }
-        if (activeGroup === 'sessions') {
+        if (viewGroup === 'sessions') {
             void loadLoginSecuritySessions();
             void loadBlockedLoginIps();
         }
-        if (activeGroup === 'login') void loadAuthProvidersSettings();
+        if (viewGroup === 'login') void loadAuthProvidersSettings();
         else providerRequest?.abort();
-        if (activeGroup === 'filters') {
+        if (viewGroup === 'filters') {
             void loadMutedUsers();
             void loadBlockedUsers();
         }
-        if (activeGroup === 'notifications') void loadPushSettingsState();
+        if (viewGroup === 'notifications') void loadPushSettingsState();
         const soundHost = document.getElementById('settings-sound-root');
         const selection = ++soundSelection;
-        if (activeGroup === 'sound' && soundHost && !soundPickerCleanup) {
+        if (viewGroup === 'sound' && soundHost && !soundPickerCleanup) {
             void loadStylesheets('sound').then(() => {
                 if (selection === soundSelection && soundHost.isConnected) {
                     soundPickerCleanup = mountSoundSettings(soundHost);
                 }
             }).catch(console.error);
-        } else if (activeGroup !== 'sound' && soundPickerCleanup) {
+        } else if (viewGroup !== 'sound' && soundPickerCleanup) {
             soundPickerCleanup();
             soundPickerCleanup = null;
             soundHost?.replaceChildren();
         }
         const messagePrivacyHost = document.getElementById('settings-message-privacy-root');
-        if (activeGroup === 'privacy') {
+        if (viewGroup === 'privacy') {
             if (messagePrivacyHost && !messagePrivacyCleanup) {
                 messagePrivacyCleanup = mountPrivacyPanel(messagePrivacyHost, {
                     confirm: (message) => showAppConfirm(message),
@@ -3054,23 +3059,23 @@ export async function showSettingsScreen(
             messagePrivacyCleanup = null;
             messagePrivacyHost?.replaceChildren();
         }
-        if (activeGroup === 'storage') void loadUserStorage();
-        if (activeGroup === 'apps') {
+        if (viewGroup === 'storage') void loadUserStorage();
+        if (viewGroup === 'apps') {
             void loadGithubApplication();
             void loadAuthorizedApps();
         }
-        if (activeGroup === 'api') void loadUserBotTokens();
-        if (activeGroup === 'imposter') void loadImposters();
-        if (activeGroup === 'resources') {
+        if (viewGroup === 'api') void loadUserBotTokens();
+        if (viewGroup === 'imposter') void loadImposters();
+        if (viewGroup === 'resources') {
             renderCredits();
             renderResourceLinks();
         }
-        if (activeGroup === 'client') void loadClientSettings();
-        if (activeGroup === 'status') {
+        if (viewGroup === 'client') void loadClientSettings();
+        if (viewGroup === 'status') {
             void loadSettingsStatus();
             void loadSettingsDisplayRanks();
         }
-        if (activeGroup === 'status-factors') void loadSettingsTrustFactors();
+        if (viewGroup === 'status-factors') void loadSettingsTrustFactors();
     };
 
     const dangerZone = document.querySelector('.settings-danger-zone');
@@ -3116,6 +3121,14 @@ export async function showSettingsScreen(
     const requestedBadge = badgeRoute && new URLSearchParams(badgeRoute[1]).get('badge');
     if (badgeRoute?.[1]) history.replaceState(history.state, '', '#settings/profile/badges');
     selectSettingsGroup(initialGroup, requestedBadge);
+    const settingsViewport = window.matchMedia('(min-width: 609px)');
+    const syncSettingsViewport = () => {
+        if (getSettingsGroupFromHash() === 'overview') selectSettingsGroup('overview', requestedBadge);
+    };
+    settingsViewport.addEventListener('change', syncSettingsViewport);
+    settingsScreenContext?.addCleanup(() => {
+        settingsViewport.removeEventListener('change', syncSettingsViewport);
+    });
     if (badgeRoute) {
         const picker = settingsRoot.querySelector('#settings-post-badges');
         picker.tabIndex = -1;

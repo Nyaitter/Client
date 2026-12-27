@@ -33,7 +33,7 @@ export function renderAppShellHTML() {
                 </div>
                 <div id="content-area">
                     <div id="pull-to-refresh-indicator" class="pull-to-refresh-indicator" role="status" aria-live="polite" aria-hidden="true">
-                        <svg class="pull-to-refresh-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 4v15M6 13l6 6 6-6" /></svg>
+                        <svg class="pull-to-refresh-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 4.4v14.4M6.2 12.8 12 18.6l5.8-5.8" /></svg>
                         <span class="pull-to-refresh-label" data-i18n="timeline.pull_to_refresh">${t('timeline.pull_to_refresh')}</span>
                     </div>
                     <div id="main-screen" class="screen hidden">
@@ -133,7 +133,7 @@ export function renderAppShellHTML() {
             <div class="image-preview-scrim" aria-hidden="true"></div>
             <button type="button" class="modal-close-btn" data-i18n-aria-label="common.close" aria-label="${t('common.close')}">×</button>
             <button type="button" class="image-modal-nav-btn image-modal-prev-btn hidden" data-i18n-aria-label="image.prev" aria-label="${t('image.prev')}">
-                <svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14.8 18.2 8.6 12l6.2-6.2"/></svg>
             </button>
             <div class="image-preview-wrapper">
                 <div class="image-preview-frame">
@@ -141,7 +141,7 @@ export function renderAppShellHTML() {
                 </div>
             </div>
             <button type="button" class="image-modal-nav-btn image-modal-next-btn hidden" data-i18n-aria-label="image.next" aria-label="${t('image.next')}">
-                <svg viewBox="0 0 24 24"><path d="M9 18l6-6-6-6" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9.2 18.2 15.4 12 9.2 5.8"/></svg>
             </button>
             <div class="image-modal-counter hidden" role="status" aria-atomic="true"></div>
         </div>

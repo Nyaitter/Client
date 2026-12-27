@@ -709,7 +709,6 @@ html[data-ui-style="modern"][data-nyaitter-ui="nui"] #page-header,
 html[data-ui-style="modern"] .timeline-tabs-sticky-container,
 html[data-ui-style="modern"] #profile-tabs,
 html[data-ui-style="modern"] #profile-sub-tabs-container,
-html[data-ui-style="modern"] .settings-group-list,
 html[data-ui-style="modern"] .group-ui-page-heading {
     background: var(--nui-glass);
     -webkit-backdrop-filter: var(--nui-glass-bar-filter);
@@ -1332,6 +1331,14 @@ html[data-ui-style="modern"] #settings-form h3:focus-visible {
     outline: 2px solid color-mix(in srgb, var(--nui-text) 55%, transparent);
     outline-offset: 3px;
     border-radius: var(--nui-radius-sm);
+}
+
+html[data-ui-style="modern"] .settings-redesigned .settings-group-list,
+html[data-ui-style="modern"] .settings-search {
+    background: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: none;
 }
 
 html[data-ui-style="modern"] .settings-search input:focus-visible,

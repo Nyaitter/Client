@@ -100,11 +100,7 @@ export function renderPostScheduleMenu(container) {
         <div class="post-schedule-header">
             <div class="post-schedule-heading">
                 <span class="post-schedule-heading-icon" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                        <rect x="3" y="5" width="18" height="16" rx="2"></rect>
-                        <path d="M7 2v6m10-6v6M3 10h18"></path>
-                        <path d="M12 13v4l3 1"></path>
-                    </svg>
+                    ${ICONS.schedule}
                 </span>
                 <span>
                     <strong>${t('composer.schedule')}</strong>

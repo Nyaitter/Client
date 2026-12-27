@@ -2,12 +2,6 @@
    Nyaitter - responsive.css
    ========================================================================== */
 
-@media (prefers-color-scheme: dark) {
-.nav-item[href^='#settings'].active svg circle {
-        fill: black;
-    }
-}
-
 @media (max-width: 384px) {
 .app-dialog-overlay {
         padding: 0.5rem;

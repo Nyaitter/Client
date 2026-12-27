@@ -163,14 +163,6 @@ body.dark,
     --nui-danger-bg: var(--danger-color);
 }
 
-body.light .nav-item[href^='#settings'].active svg circle {
-    fill: white;
-}
-
-body.dark .nav-item[href^='#settings'].active svg circle {
-    fill: black;
-}
-
 body.dark .recommend-user button {
     border: none;
 }
