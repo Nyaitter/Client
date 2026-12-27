@@ -994,6 +994,7 @@ body[data-active-screen='call-screen'] .call-floating-bars { display: none; }
 .call-floating-bar {
     pointer-events: auto;
     touch-action: none;
+    overscroll-behavior: contain;
     display: flex;
     align-items: center;
     gap: 6px;

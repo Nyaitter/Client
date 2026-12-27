@@ -1594,9 +1594,10 @@ html[data-ui-style="modern"] .collection-screen > .collection-actions .nui-butto
 
 @media (min-width: 881px) {
     html[data-ui-style="modern"] .app-container {
-        width: min(100%, 1260px);
-        margin-inline: auto;
-        justify-content: center;
+        width: 100%;
+        max-width: none;
+        margin-inline: 0;
+        justify-content: stretch;
     }
 
     html[data-ui-style="modern"] #left-nav {
@@ -1604,9 +1605,10 @@ html[data-ui-style="modern"] .collection-screen > .collection-actions .nui-butto
     }
 
     html[data-ui-style="modern"] #main-content {
-        flex: 0 1 660px;
-        width: 660px;
-        max-width: 660px;
+        flex: 1 1 auto;
+        width: auto;
+        max-width: none;
+        min-width: 0;
     }
 
     html[data-ui-style="modern"] #right-sidebar {
