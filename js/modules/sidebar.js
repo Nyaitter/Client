@@ -537,11 +537,23 @@ export function positionPanelInViewport(panel, toggle) {
     );
     panel.style.top = `${top}px`;
     panel.style.left = `${left}px`;
+    // パネルの枠と内側余白のぶん、項目のアイコンが切替ボタンより右へずれる。
+    // 切替ボタンのアイコン位置へ寄せて、サイドバーの縦軸に揃える。
+    const toggleIcon = toggle.querySelector('.nav-item-icon-container') || toggle.querySelector('svg');
+    const panelIcon = panel.querySelector('.nav-item-icon-container') || panel.querySelector('svg');
+    if (toggleIcon && panelIcon) {
+        const shiftX = toggleIcon.getBoundingClientRect().left - panelIcon.getBoundingClientRect().left;
+        if (shiftX) {
+            const currentLeft = Number.parseFloat(panel.style.left) || 0;
+            panel.style.left = `${currentLeft + shiftX}px`;
+        }
+    }
     for (let i = 0; i < 2; i++) {
         const placed = panel.getBoundingClientRect();
         const overflowRight = placed.right - viewWidth + edgeMargin;
         const overflowBottom = placed.bottom - viewHeight + edgeMargin;
-        const overflowLeft = edgeMargin - placed.left;
+        // 軸合わせで左余白が 8px を下回っても、画面外へは出さない。
+        const overflowLeft = 0 - placed.left;
         const overflowTop = edgeMargin - placed.top;
         if (
             overflowRight <= 0 && overflowBottom <= 0 &&
