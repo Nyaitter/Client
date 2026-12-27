@@ -4,6 +4,7 @@ import assets from '../stylesheetAssets.js';
 const pending = new Map();
 
 function loadStylesheet(name) {
+    if (!assets[name]) return Promise.resolve(null);
     if (!pending.has(name)) {
         const link = document.createElement('link');
         link.rel = 'stylesheet';
