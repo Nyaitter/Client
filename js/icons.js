@@ -1,6 +1,13 @@
+import logoSvg from './logoAsset.js';
+
 export const svgIcon = (body, strokeWidth = 2, ariaHidden = false) =>
     `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${strokeWidth}" stroke-linecap="round" stroke-linejoin="round"${ariaHidden ? ' aria-hidden="true"' : ''}>${body}</svg>`;
 export const filledSvgIcon = (body) => `<svg viewBox="0 0 24 24">${body}</svg>`;
+
+export function renderNyaitterLogo(placement) {
+    const logo = logoSvg.replaceAll('ny-sh-', `ny-${placement}-sh-`).replaceAll('ny-clip', `ny-${placement}-clip`);
+    return `<span class="nyaitter-logo-image" role="img" aria-label="Nyaitter">${logo}</span>`;
+}
 
 export const ICONS = {
     home: filledSvgIcon(`<path d="M21 9V20C21 20.5304 20.7891 21.039 20.4141 21.4141C20.039 21.7891 19.5304 22 19 22H15V12H9V22H5C4.46957 22 3.96101 21.7891 3.58594 21.4141C3.21086 21.039 3 20.5304 3 20V9L12 2L21 9Z"></path>`),
@@ -25,7 +32,6 @@ export const ICONS = {
     pin: svgIcon(`<path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V17z"></path><line x1="12" y1="17" x2="12" y2="22"></line>`),
     emoji: svgIcon(`<circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/>`, 2, true),
     hub: svgIcon(`<path d="M4.2 1.4 H19.8 A2 2 0 0 1 21.8 3.4 V7.6 A2 2 0 0 1 19.8 9.6 H4.9 L2.2 12.3 V3.4 A2 2 0 0 1 4.2 1.4 Z"/><path d="M4.2 14.4 H19.1 L21.8 11.7 V20.6 A2 2 0 0 1 19.8 22.6 H4.2 A2 2 0 0 1 2.2 20.6 V16.4 A2 2 0 0 1 4.2 14.4 Z"/><g transform="translate(9.1 3.05) scale(0.33847)"><g transform="translate(-231.43107 -172.76144)" fill="none" stroke="currentColor" stroke-width="3.55" stroke-linejoin="round"><path d="M239.94712,186.81929c-0.0507,0.41926 -0.49531,0.41927 -0.49531,0.41927c-3.96787,0 -8.01249,-0.68535 -8.02074,-5.61285c0.17538,-2.64023 1.74956,-4.43331 2.70713,-6.82761c0.16542,-0.41362 0.45628,-1.91295 0.94891,-2.02221c1.10065,-0.2441 2.66273,2.67451 2.86873,3.4552c0.31374,0.81649 3.15293,0.99792 3.94628,0.24025c0.52177,-0.4983 0.89896,-3.42207 1.84402,-3.42151c1.12146,0.00067 2.30001,2.5981 2.70772,3.35984c0.28978,1.21395 1.21609,1.24536 1.72418,2.54303c1.5838,4.04503 -1.95067,5.61523 -5.12606,6.89251c-1.04106,0.43359 -1.98213,0.90597 -3.10486,0.97409z"/></g></g><g fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5.6" y="16.6" width="6" height="1.8" rx="0.8"/><rect x="5.6" y="18.9" width="6" height="1.8" rx="0.8"/><rect x="12.4" y="16.6" width="6" height="4.1" rx="0.8"/></g>`, 2.4, true),
-    nyaitter_logo: `<span class="nyaitter-logo-image" role="img" aria-label="Nyaitter"></span>`,
     mask: svgIcon(`<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>`, 2, true),
     lock: svgIcon(`<path d="M6 10h12a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2ZM8 10V7a4 4 0 0 1 8 0v3"/>`),
     eyeOff: svgIcon(`<path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12ZM9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0M4 4l16 16"/>`, 2, true),

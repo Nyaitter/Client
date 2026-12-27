@@ -2331,5 +2331,7 @@
   "settings.trustfactors.categories.operator_adjustment.detail": "",
   "settings.trustfactors.categories.legacy_operator_adjustment.label": "Legacy staff adjustment",
   "settings.trustfactors.categories.legacy_operator_adjustment.detail": "",
-  "settings.trustfactors.categories.legacy_operator_adjustment.coarse": "Not counted in current score"
+  "settings.trustfactors.categories.legacy_operator_adjustment.coarse": "Not counted in current score",
+  "timeline.offline": "Offline. Showing saved posts.",
+  "timeline.offline_empty": "No saved posts."
 }

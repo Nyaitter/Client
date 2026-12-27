@@ -1,5 +1,5 @@
 import { DOM } from '../dom.js';
-import { ICONS } from '../icons.js';
+import { ICONS, renderNyaitterLogo } from '../icons.js';
 
 import { rankAvatarAttributes } from './rankAvatarIntegration.js';
 import { getCurrentUser } from '../state.js';
@@ -932,7 +932,7 @@ export async function updateNavAndSidebars() {
         }
         DOM.navMenuTop.dataset.mobileMenuMarkup = mobileMenuMarkup;
     } else {
-        DOM.navLogo.innerHTML = `<a href="#" class="nav-logo-img">${ICONS.nyaitter_logo}</a>`;
+        DOM.navLogo.innerHTML = `<a href="#" class="nav-logo-img">${renderNyaitterLogo('sidebar')}</a>`;
         DOM.navMenuTop.innerHTML = renderMenuMarkup(pcEntries);
         DOM.navMenuTop.dataset.mobileMenuMarkup = mobileMenuMarkup;
 

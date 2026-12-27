@@ -29,6 +29,7 @@ import {
     invalidateUserProfilePageCaches,
     invalidateDmCaches,
 } from '../modules/cache.js';
+import { rememberTimelineViewer } from '../modules/offlineTimeline.js';
 import { getJoinedGroups } from '../modules/joinedGroups.js';
 import {
     applyInterfaceTheme,
@@ -206,17 +207,17 @@ export function saveHomeTabs(tabs) {
     const validKeys = ALL_HOME_TABS.map((t) => t.key);
     const sanitized = (Array.isArray(tabs) ? tabs : [])
         .filter((k) => validKeys.includes(k));
-    const finalTabs = sanitized.length > 0 ? sanitized : [...DEFAULT_HOME_TABS];
 
     const user = getCurrentUser();
     const userId = user?.id ?? 'guest';
     try {
-        localStorage.setItem(`nyaitter_home_tabs_${userId}`, JSON.stringify(finalTabs));
+        localStorage.setItem(`nyaitter_home_tabs_${userId}`, JSON.stringify(sanitized));
     } catch (_) {}
 
     if (user) {
         if (!user.settings) user.settings = {};
-        user.settings.home_tabs = finalTabs;
+        user.settings.home_tabs = sanitized;
+        rememberTimelineViewer(user);
         requestSettingsSave();
     }
 }
@@ -236,6 +237,7 @@ export function saveHomeGroupTabs(prefs) {
     if (user) {
         if (!user.settings) user.settings = {};
         user.settings.home_group_tabs = sanitized;
+        rememberTimelineViewer(user);
         requestSettingsSave();
     }
 }
@@ -2481,7 +2483,6 @@ export async function showSettingsScreen(
 
     function createHomeTabItemElement(item) {
         const def = ALL_HOME_TABS.find((tab) => tab.key === item.key);
-        const visibleCount = homeTabItems.filter((entry) => !entry.hidden).length;
         const element = document.createElement('div');
         element.className = 'home-tab-item nui-list-item';
         if (item.hidden) element.classList.add('is-hidden');
@@ -2500,7 +2501,7 @@ export async function showSettingsScreen(
             <div class="home-tab-actions nui-actions">
                 <button type="button" class="home-tab-action-btn nui-button-secondary" data-action="move-up" title="${t('settings.menu.up')}">↑</button>
                 <button type="button" class="home-tab-action-btn nui-button-secondary" data-action="move-down" title="${t('settings.menu.down')}">↓</button>
-                <button type="button" class="home-tab-action-btn nui-button-secondary" data-action="toggle-visibility" ${!item.hidden && visibleCount <= 1 ? 'disabled style="opacity:0.3;cursor:not-allowed;"' : ''}>${item.hidden ? t('settings.home_tabs.show_button') : t('settings.home_tabs.hide_button')}</button>
+                <button type="button" class="home-tab-action-btn nui-button-secondary" data-action="toggle-visibility">${item.hidden ? t('settings.home_tabs.show_button') : t('settings.home_tabs.hide_button')}</button>
             </div>
         `;
 
@@ -2606,7 +2607,6 @@ export async function showSettingsScreen(
             } else if (action === 'move-down' && index < homeTabItems.length - 1) {
                 [homeTabItems[index + 1], homeTabItems[index]] = [homeTabItems[index], homeTabItems[index + 1]];
             } else if (action === 'toggle-visibility') {
-                if (!homeTabItems[index].hidden && homeTabItems.filter((item) => !item.hidden).length <= 1) return;
                 homeTabItems[index].hidden = !homeTabItems[index].hidden;
             } else {
                 return;

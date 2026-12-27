@@ -308,7 +308,7 @@ export function togglePostReplyControlMenu(container) {
 }
 
 function renderNyaitterPostMenuIcon() {
-    return '<img src="logo.webp" alt="" class="post-group-menu-icon post-group-menu-nyaitter-logo">';
+    return '<picture class="post-group-menu-icon post-group-menu-nyaitter-logo"><source srcset="logo.webp" type="image/webp"><img src="logo.png" srcset="nyaitter-logo-final-192.png 1x, logo.png 2x" alt="" width="22" height="22"></picture>';
 }
 
 export function renderPostGroupMenu(container, groups) {

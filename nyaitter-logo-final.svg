@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none">
+  <defs>
+    <style>
+      .ny-s1 { fill: #c26800; fill: color-mix(in srgb, var(--primary-color, #ff9900) 76%, #000); }
+      .ny-s2 { fill: #d47400; fill: color-mix(in srgb, var(--primary-color, #ff9900) 83%, #000); }
+      .ny-s3 { fill: #df7e00; fill: color-mix(in srgb, var(--primary-color, #ff9900) 88%, #000); }
+      .ny-s4 { fill: #ef8d00; fill: color-mix(in srgb, var(--primary-color, #ff9900) 94%, #000); }
+      .ny-s5 { fill: #ffa31a; fill: color-mix(in srgb, var(--primary-color, #ff9900) 90%, #fff); }
+    </style>
+    <filter id="ny-sh-back" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="-2" dy="4" stdDeviation="4" flood-color="#000000" flood-opacity="0.26"/>
+    </filter>
+    <filter id="ny-sh-front" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="2" dy="5" stdDeviation="5" flood-color="#000000" flood-opacity="0.32"/>
+    </filter>
+    <clipPath id="ny-clip">
+      <rect x="28" y="28" width="200" height="200" rx="16"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#ny-clip)">
+    <rect x="34" y="28" width="38" height="200" rx="8" class="ny-s1"/>
+    <rect x="184" y="28" width="38" height="200" rx="8" class="ny-s2"/>
+    <rect x="109" y="128" width="38" height="100" rx="8" class="ny-s3"/>
+    <polygon points="180,28 222,28 147,144 109,144" class="ny-s4" filter="url(#ny-sh-back)"/>
+    <polygon points="34,28 76,28 222,228 180,228" class="ny-s5" filter="url(#ny-sh-front)"/>
+  </g>
+</svg>

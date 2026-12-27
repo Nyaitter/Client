@@ -1,3 +1,5 @@
+import { reloadAfterChunkFailure } from './staleChunkReload.js';
+
 // リアルタイム接続本体はログイン後に読み込む。購読したいストリームと
 // 接続の開始・停止の入口だけをここに置き、初期表示では本体を読まない。
 let desiredTimelineStream = null;
@@ -42,6 +44,7 @@ function loadRealtime() {
             },
             (error) => {
                 realtimePromise = null;
+                reloadAfterChunkFailure(error);
                 throw error;
             },
         );

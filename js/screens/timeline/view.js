@@ -1,14 +1,14 @@
 import { DOM } from '../../dom.js';
 import { t } from '../../modules/i18n.js';
 import { escapeHTML } from '../../utils/helpers.js';
-import { ICONS } from '../../icons.js';
+import { renderNyaitterLogo } from '../../icons.js';
 import { getSavedHomeGroupTabs, applyHomeGroupTabPrefs } from '../settings/homeTabs.js';
 
 export function renderHeader() {
     DOM.pageHeaderMain.innerHTML = `
         <div class="header-with-back-button">
             <h2 id="page-title" class="nui-heading">${t('nav.home')}</h2>
-            <a href="#" class="home-header-logo" aria-label="${t('nav.home')}">${ICONS.nyaitter_logo}</a>
+            <a href="#" class="home-header-logo" aria-label="${t('nav.home')}">${renderNyaitterLogo('header')}</a>
         </div>`;
 }
 
@@ -35,7 +35,6 @@ export function renderTabs(container, savedTabs, { joinedGroups = [], homeTabLim
             });
         }
     }
-    container.innerHTML = tabs.length > 0
-        ? tabs.join('')
-        : `<button class="timeline-tab-button" data-tab="foryou">${t('timeline.tab.foryou')}</button>`;
+    container.innerHTML = tabs.join('');
+    container.parentElement.hidden = tabs.length === 0;
 }

@@ -1,4 +1,5 @@
 import { loadStylesheets } from './stylesheets.js';
+import { isTimelineReadOnly } from './offlineTimeline.js';
 import { t } from './i18n.js';
 import { ICONS } from '../icons.js';
 import { getCurrentUser, getServerClientLimits } from '../state.js';
@@ -1116,6 +1117,10 @@ function scheduleComposerDraftSave(container) {
         return;
     }
     if (!isComposerDraftTarget(container)) return;
+    if (isTimelineReadOnly(container)) {
+        void saveComposerDraft(container);
+        return;
+    }
     clearTimeout(container._composerDraftTimer);
     container._composerDraftTimer = setTimeout(() => {
         void loadComposerDrafts()

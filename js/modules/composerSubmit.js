@@ -1,3 +1,4 @@
+import { isTimelineReadOnly } from './offlineTimeline.js';
 import { DOM } from '../dom.js';
 import { withRequestTimeout } from '../utils/requestTimeout.js';
 import { t } from './i18n.js';
@@ -114,6 +115,7 @@ function reportPostUiError(error) {
 export async function handlePostSubmit(container, onPostSuccess = null) {
     const form = container.querySelector('.post-form');
     if (!form?.isConnected || form.closest('[inert]') || sendingForms.has(form)) return;
+    if (isTimelineReadOnly(container)) return;
     const viewerId = getCurrentUser()?.id;
     if (!viewerId) return showAppAlert(t('common.login_required'));
     const postingAccountId = D.getPostingAccountId(container);
