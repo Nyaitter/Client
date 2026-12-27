@@ -8,11 +8,12 @@ process.chdir(fileURLToPath(new URL('../', import.meta.url)));
 const siblingEsbuild = '../Nyaitter_Nyaitter/node_modules/.bin/esbuild';
 const executable = process.env.ESBUILD || (existsSync(siblingEsbuild) ? siblingEsbuild : 'esbuild');
 const esbuild = executable.includes('/') ? resolve(executable) : executable;
+const shellLayers = {
+    base: ['../vendor/nyaitterui/dist/nyaitter-ui', 'variables', 'core', 'components', 'shellDetails'],
+    overrides: ['adaptive', 'rankAvatar', 'modernStyle'],
+};
 const bundles = {
-    shell: [
-        'variables', 'core', 'components', 'shellDetails', 'adaptive', 'rankAvatar', 'modernStyle',
-        '../vendor/nyaitterui/dist/nyaitter-ui',
-    ],
+    shell: [...shellLayers.base, ...shellLayers.overrides],
     timeline: ['timeline', 'markdownFeature'],
     markdownRenderer: ['../vendor/nyarkdown/dist/nyarkdown'],
     navigationMotion: ['navigationMotion'],
@@ -43,7 +44,15 @@ const bundles = {
 const assets = {};
 const sizes = {};
 for (const [name, files] of Object.entries(bundles)) {
-    const source = files.map(file => readFileSync(`css/${file}.css`, 'utf8')).join('\n');
+    let source;
+    if (name === 'shell') {
+        const baseCss = shellLayers.base.map(file => readFileSync(`css/${file}.css`, 'utf8')).join('\n');
+        const overridesCss = shellLayers.overrides.map(file => readFileSync(`css/${file}.css`, 'utf8')).join('\n');
+        source = `@layer base, feature, overrides;\n@layer base {\n${baseCss}\n}\n@layer overrides {\n${overridesCss}\n}`;
+    } else {
+        const rawCss = files.map(file => readFileSync(`css/${file}.css`, 'utf8')).join('\n');
+        source = `@layer feature {\n${rawCss}\n}`;
+    }
     const css = execFileSync(esbuild, ['--minify', '--loader=css', '--log-level=warning'], { input: source });
     const hash = createHash('sha256').update(css).digest('hex').slice(0, 16);
     const filename = `${name}.${hash}.min.css`;
