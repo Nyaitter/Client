@@ -514,7 +514,7 @@ export function startIncomingRingtone(options = {}) {
     incomingMaxTimer = setTimeout(() => stopIncomingRingtone(), maxMs);
     void resolveRingtoneSelection('incoming')
         .then((id) => {
-            if (id === SILENT_RINGTONE.id || request !== outgoingRequest) return false;
+            if (id === SILENT_RINGTONE.id) return false;
             return startRingtone(id, { loop: true, maxMs, role: 'incoming', kind: 'incoming' });
         })
         .then((ok) => {
@@ -543,7 +543,7 @@ export function startOutgoingCallSound(options = {}) {
     const request = ++outgoingRequest;
     void resolveRingtoneSelection('outgoing')
         .then((id) => {
-            if (id === SILENT_RINGTONE.id) return false;
+            if (id === SILENT_RINGTONE.id || request !== outgoingRequest) return false;
             return startRingtone(id, { loop: true, maxMs, role: 'outgoing', kind: 'outgoing' });
         })
         .catch(() => {});
