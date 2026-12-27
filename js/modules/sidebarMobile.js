@@ -141,7 +141,7 @@ function setupMobileSidebarOverflow(overlay, signal, navigate) {
         }
         syncNavIndicator(menu);
         if (focusWasInMenu) {
-            const target = [focused, toggle, overlay.querySelector('.mobile-sidebar-close')].find(canFocus);
+            const target = [focused, toggle, overlay.querySelector('.mobile-sidebar-menu a.nav-item')].find(canFocus);
             target?.focus({ preventScroll: true });
         }
     }
@@ -201,7 +201,6 @@ export function openMobileSidebar({ opener = document.activeElement } = {}) {
             <div class="mobile-sidebar-content">
                 <div class="mobile-sidebar-logo">
                     ${DOM.navLogo.innerHTML}
-                    <button type="button" class="mobile-sidebar-close nui-button-secondary" aria-label="${t('common.close')}">${ICONS.close}</button>
                 </div>
                 <nav class="mobile-sidebar-menu">${DOM.navMenuTop.dataset.mobileMenuMarkup || DOM.navMenuTop.innerHTML}</nav>
                 <div class="mobile-sidebar-bottom">${mobileAccountMarkup}</div>
@@ -243,7 +242,7 @@ export function openMobileSidebar({ opener = document.activeElement } = {}) {
     overlay.addEventListener('click', (event) => {
         const target = event.target;
         if (!(target instanceof Element)) return;
-        if (target === overlay || target.closest('.mobile-sidebar-close')) {
+        if (target === overlay || target.classList.contains('mobile-sidebar-scrim')) {
             closeMobileSidebar();
             return;
         }
@@ -278,7 +277,7 @@ export function openMobileSidebar({ opener = document.activeElement } = {}) {
     const sidebarPost = sidebarMenu?.querySelector('.nav-item-post');
     if (sidebarMenu && sidebarPost) sidebarMenu.after(sidebarPost);
     bindHoldableNav(sidebarMenu);
-    overlay.querySelector('.mobile-sidebar-close').focus({ preventScroll: true });
+    [...overlay.querySelectorAll(FOCUSABLE)].find(canFocus)?.focus({ preventScroll: true });
     // 確定した初期位置からCSSで動かす。アニメーション中にDOMの配置は変えない。
     overlay.classList.remove('is-entering');
 

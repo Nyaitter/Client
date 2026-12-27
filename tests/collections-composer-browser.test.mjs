@@ -157,7 +157,8 @@ test('More contains Lists and Analytics with distinct icons, and Lists supports 
     const analyticsIcon = await panel.locator('a[href="#analytics"] svg').evaluate(svg => svg.innerHTML);
     assert.notEqual(listIcon, analyticsIcon);
     assert.equal(await page.locator('a.nav-item[href="#hub"], a.nav-item[href*="bookmark-folders"]').count(), 0);
-    await page.locator('.mobile-sidebar-close').click();
+    await page.keyboard.press('Escape');
+    await page.locator('#mobile-sidebar-overlay').waitFor({ state: 'detached' });
 
     await screen.getByRole('button', { name: 'Create list' }).click();
     await answerDialog(page, 'Weekend');

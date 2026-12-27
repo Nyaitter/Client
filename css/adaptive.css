@@ -483,24 +483,8 @@ body.mobile-sidebar-open {
     .mobile-sidebar-logo {
         display: flex;
         align-items: center;
-        justify-content: space-between;
-        gap: 0.5rem;
-        min-height: 4.2rem;
+        justify-content: flex-start;
         padding: max(0.8rem, env(safe-area-inset-top)) 1rem 0.65rem;
-    }
-
-    .mobile-sidebar-close {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        flex: 0 0 auto;
-        min-width: calc(44px / var(--app-scale, 1));
-        min-height: calc(44px / var(--app-scale, 1));
-    }
-
-    .mobile-sidebar-close svg {
-        width: 1.5rem;
-        height: 1.5rem;
     }
 
     .mobile-sidebar-logo .nav-logo-img {

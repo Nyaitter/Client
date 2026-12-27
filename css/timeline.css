@@ -865,6 +865,10 @@
     padding-right: 25.6px;
 }
 
+.post-header > .post-menu-btn {
+    flex-shrink: 0;
+}
+
 .post-author {
     display: flex;
     min-width: 0;
