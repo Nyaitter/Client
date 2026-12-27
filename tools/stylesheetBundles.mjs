@@ -10,3 +10,5 @@ export default {
     advancedTheme: ['advancedTheme'],
     ranking: ['ranking'],
 };
+
+export const compatibilityStylesheets = ['call.css'];

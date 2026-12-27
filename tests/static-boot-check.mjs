@@ -6,7 +6,7 @@ import { runInNewContext } from 'node:vm';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import bundles from '../tools/stylesheetBundles.mjs';
-import assets, { sourceHashes } from '../js/stylesheetAssets.js';
+import assets, { compatibilityStylesheets, sourceHashes } from '../js/stylesheetAssets.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const bootFiles = ['bootstrap.js', 'sw.js', 'config.js', 'i18n.js', 'index.html'];
@@ -277,9 +277,19 @@ export function checkBuiltAssets() {
 
     assert.deepEqual(Object.keys(assets).sort(), Object.keys(bundles).sort());
     const sourceFiles = new Set(Object.values(bundles).flat().map(file => `${file}.css`));
+    for (const file of compatibilityStylesheets) {
+        const source = readFileSync(join(cssDir, file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').trim();
+        const imports = [...source.matchAll(/@import\s+['"]\.\/([^/'"]+\.css)['"];\s*/g)];
+        assert.ok(imports.length && imports.map(match => match[0]).join('') === source,
+            `Expected only local stylesheet imports in css/${file}`);
+        for (const [, target] of imports) {
+            assert.ok(sourceFiles.has(target) && statSync(join(cssDir, target), { throwIfNoEntry: false })?.isFile(),
+                `Missing bundled stylesheet css/${target} imported by css/${file}`);
+        }
+    }
     for (const file of readdirSync(cssDir)) {
         if (file.endsWith('.css') && !/\.[a-f0-9]{16}\.min\.css$/.test(file)) {
-            assert.ok(sourceFiles.has(file), `Unbundled stylesheet: css/${file}`);
+            assert.ok(sourceFiles.has(file) || compatibilityStylesheets.includes(file), `Unbundled stylesheet: css/${file}`);
         }
     }
     for (const [name, files] of Object.entries(bundles)) {

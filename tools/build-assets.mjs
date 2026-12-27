@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import bundles from './stylesheetBundles.mjs';
+import bundles, { compatibilityStylesheets } from './stylesheetBundles.mjs';
 
 process.chdir(fileURLToPath(new URL('../', import.meta.url)));
 const siblingEsbuild = '../Nyaitter_Nyaitter/node_modules/.bin/esbuild';
@@ -22,7 +22,7 @@ for (const [name, files] of Object.entries(bundles)) {
     sizes[name] = css.length;
     writeFileSync(`css/${filename}`, css);
 }
-writeFileSync('js/stylesheetAssets.js', `export default ${JSON.stringify(assets, null, 4)};\nexport const sourceHashes = ${JSON.stringify(sourceHashes, null, 4)};\n`);
+writeFileSync('js/stylesheetAssets.js', `export default ${JSON.stringify(assets, null, 4)};\nexport const compatibilityStylesheets = ${JSON.stringify(compatibilityStylesheets)};\nexport const sourceHashes = ${JSON.stringify(sourceHashes, null, 4)};\n`);
 const logo = readFileSync('nyaitter-logo-final.svg', 'utf8').trim().replace(/>\s+</g, '><');
 writeFileSync('js/logoAsset.js', `export default ${JSON.stringify(logo)};\n`);
 const emojiFiles = new Map(readdirSync('emoji')
