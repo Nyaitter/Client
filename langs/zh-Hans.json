@@ -2378,6 +2378,7 @@
   "bookmarks.move": "移到文件夹",
   "bookmarks.folder_empty": "这个文件夹还没有帖子",
   "bookmarks.folder_name": "文件夹名称",
+  "bookmarks.manage": "管理文件夹",
   "analytics.period": "时间范围",
   "analytics.days": "过去 {days} 天",
   "analytics.posts": "帖子",

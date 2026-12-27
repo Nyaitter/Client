@@ -2378,6 +2378,7 @@
   "bookmarks.move": "Mover para pasta",
   "bookmarks.folder_empty": "Esta pasta ainda não tem posts",
   "bookmarks.folder_name": "Nome da pasta",
+  "bookmarks.manage": "Gerenciar pasta",
   "analytics.period": "Período",
   "analytics.days": "Últimos {days} dias",
   "analytics.posts": "Posts",

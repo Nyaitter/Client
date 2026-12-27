@@ -2378,6 +2378,7 @@
   "bookmarks.move": "Sposta nella cartella",
   "bookmarks.folder_empty": "Questa cartella non ha ancora post",
   "bookmarks.folder_name": "Nome della cartella",
+  "bookmarks.manage": "Gestisci cartella",
   "analytics.period": "Periodo",
   "analytics.days": "Ultimi {days} giorni",
   "analytics.posts": "Post",

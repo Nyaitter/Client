@@ -2378,6 +2378,7 @@
   "bookmarks.move": "フォルダへ移動",
   "bookmarks.folder_empty": "このフォルダにはまだポストがありません",
   "bookmarks.folder_name": "フォルダ名",
+  "bookmarks.manage": "フォルダを管理",
   "analytics.period": "期間",
   "analytics.days": "過去{days}日",
   "analytics.posts": "投稿",

@@ -2378,6 +2378,7 @@
   "bookmarks.move": "نقل إلى مجلد",
   "bookmarks.folder_empty": "لا توجد منشورات في هذا المجلد بعد",
   "bookmarks.folder_name": "اسم المجلد",
+  "bookmarks.manage": "إدارة المجلد",
   "analytics.period": "الفترة",
   "analytics.days": "آخر {days} يومًا",
   "analytics.posts": "المنشورات",

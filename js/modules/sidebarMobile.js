@@ -110,7 +110,13 @@ function setupMobileSidebarOverflow(overlay, signal, navigate) {
         panel.style.width = '';
         panel.style.maxHeight = '';
         panel.scrollTop = 0;
-        panel.scrollIntoView({ block: 'nearest' });
+        // その他を開いてもホームがロゴの下へ隠れないよう、メニュー先頭を保つ。
+        if (menu.scrollTop !== 0 && menu.querySelector(':scope > a.nav-item')) {
+            const home = menu.querySelector(':scope > a.nav-item');
+            const menuRect = menu.getBoundingClientRect();
+            const homeRect = home.getBoundingClientRect();
+            if (homeRect.top < menuRect.top - 1) menu.scrollTop = 0;
+        }
     };
     const toggleOverflow = () => {
         if (closeOverflow({ restoreFocus: true })) return;

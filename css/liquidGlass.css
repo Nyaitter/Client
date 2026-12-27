@@ -67,7 +67,8 @@ html[data-ui-style="modern"] .post-form-sticky-container {
     border-bottom: 0;
 }
 
-html[data-ui-style="modern"] .post-form {
+html[data-ui-style="modern"] .post-form,
+html[data-ui-style="modern"] .post-form-sticky-container .post-form {
     margin: 10px 12px 8px;
     border-radius: 22px;
     background: var(--lg-card-bg);
@@ -97,6 +98,12 @@ html[data-ui-style="modern"] .lg-post-list {
     flex-direction: column;
     gap: 10px;
     padding: 4px 12px 18px;
+}
+
+html[data-ui-style="modern"] .lg-folder-panel > .lg-post-list {
+    padding-left: 0;
+    padding-right: 0;
+    width: 100%;
 }
 
 html[data-ui-style="modern"] .post-list > .post,
@@ -187,21 +194,30 @@ html[data-ui-style="modern"] .lg-lists-head .lg-search-field {
 }
 
 html[data-ui-style="modern"] .lg-folder-panel {
-    padding: 8px 12px 0;
+    padding: 8px 0 0;
     gap: 8px;
+}
+
+html[data-ui-style="modern"] #stars-content > .lg-folder-panel + .post,
+html[data-ui-style="modern"] #stars-content > .lg-post-list {
+    width: 100%;
 }
 
 html[data-ui-style="modern"] .lg-folder-strip {
     display: flex;
     align-items: center;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     gap: 8px;
-    padding: 0;
-    background: transparent;
-    border: 0;
-    box-shadow: none;
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
+    padding: 6px;
+    border-radius: 18px;
+    background: var(--lg-card-bg);
+    border: 0.8px solid var(--lg-card-border);
+    -webkit-backdrop-filter: blur(16px) saturate(160%);
+    backdrop-filter: blur(16px) saturate(160%);
+    box-shadow:
+        inset 0 0.8px 0 var(--nui-rim-top),
+        inset 0 -0.8px 0 var(--nui-rim-bottom),
+        var(--nui-shadow);
 }
 
 html[data-ui-style="modern"] .lg-post-list[hidden],
@@ -211,8 +227,8 @@ html[data-ui-style="modern"] .lg-folder-panel [hidden] {
 
 html[data-ui-style="modern"] .lg-folder-strip .lg-pill {
     min-height: 32px;
-    padding: 0 10px;
-    font-size: 0.86rem;
+    padding: 0 9px;
+    font-size: 0.84rem;
 }
 
 html[data-ui-style="modern"] .lg-folder-pills {
@@ -220,9 +236,33 @@ html[data-ui-style="modern"] .lg-folder-pills {
     align-items: center;
     gap: 8px;
     min-width: 0;
-    flex: 1;
-    flex-wrap: wrap;
-    overflow: visible;
+    flex: 1 1 auto;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+}
+
+html[data-ui-style="modern"] .lg-folder-pills.is-scrollable {
+    mask-image: linear-gradient(to right, #000 0, #000 calc(100% - 16px), transparent 100%);
+}
+
+html[data-ui-style="modern"] .lg-folder-pills .lg-pill {
+    flex: 0 0 auto;
+}
+
+html[data-ui-style="modern"] .lg-folder-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    flex: 0 0 auto;
+}
+
+html[data-ui-style="modern"] .lg-folder-actions .lg-icon-btn {
+    width: 32px;
+    min-height: 32px;
 }
 
 html[data-ui-style="modern"] .lg-folder-pills::-webkit-scrollbar,
@@ -231,8 +271,49 @@ html[data-ui-style="modern"] .lg-pill-row::-webkit-scrollbar {
     display: none;
 }
 
-html[data-ui-style="modern"] .lg-folder-create {
+html[data-ui-style="modern"] .lg-folder-create,
+html[data-ui-style="modern"] .lg-folder-manage-btn {
     flex: 0 0 auto;
+}
+
+html[data-ui-style="modern"] .lg-folder-manage-menu {
+    position: fixed;
+    z-index: 90;
+    width: max-content;
+    min-width: 10.5rem;
+    max-width: min(16rem, calc(100vw - 24px));
+    padding: 6px;
+    border-radius: 16px;
+    background: color-mix(in srgb, var(--nui-bg) 88%, transparent);
+    -webkit-backdrop-filter: var(--nui-popover-filter);
+    backdrop-filter: var(--nui-popover-filter);
+    border: 0.8px solid var(--lg-card-border);
+    box-shadow:
+        inset 0 0.8px 0 var(--nui-rim-top),
+        var(--nui-shadow-md);
+}
+
+html[data-ui-style="modern"] .lg-folder-manage-menu button {
+    display: block;
+    width: 100%;
+    border: 0;
+    background: transparent;
+    color: var(--nui-text);
+    text-align: left;
+    padding: 9px 10px;
+    border-radius: 12px;
+    font: inherit;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+html[data-ui-style="modern"] .lg-folder-manage-menu button:hover,
+html[data-ui-style="modern"] .lg-folder-manage-menu button:focus-visible {
+    background: var(--lg-soft);
+}
+
+html[data-ui-style="modern"] .lg-folder-manage-menu button.is-danger {
+    color: var(--nui-danger);
 }
 
 html[data-ui-style="modern"] .lg-pill-row {
@@ -558,7 +639,7 @@ html[data-ui-style="modern"] .post-form-actions.post-form-stacked .post-form-sub
 html[data-ui-style="modern"] .post-form-actions.post-form-stacked .post-form-tools-row,
 html[data-ui-style="modern"] .post-form-actions.post-form-stacked .post-tools-right-group {
     order: 0;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
     width: auto;
 }
 
@@ -674,25 +755,44 @@ html[data-ui-style="modern"] .lg-folder-post {
     gap: 0;
 }
 
+html[data-ui-style="modern"] .lg-folder-post,
+html[data-ui-style="modern"] .lg-folder-post > .post {
+    width: 100%;
+}
+
 html[data-ui-style="modern"] .lg-folder-post > .post {
     border: 0.8px solid var(--lg-card-border);
     border-radius: 18px;
     background: var(--lg-card-bg);
     -webkit-backdrop-filter: blur(16px) saturate(155%);
     backdrop-filter: blur(16px) saturate(155%);
+    box-shadow:
+        inset 0 0.8px 0 var(--nui-rim-top),
+        inset 0 -0.8px 0 var(--nui-rim-bottom),
+        var(--nui-shadow);
+    overflow: clip;
 }
 
 html[data-ui-style="modern"] .bookmark-post-tools {
     display: flex;
-    justify-content: flex-end;
-    padding: 0 10px 10px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    padding: 0 12px 12px;
 }
 
-html[data-ui-style="modern"] .lg-folder-manage {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    padding: 0 2px;
+html[data-ui-style="modern"] .bookmark-move-btn {
+    align-self: flex-end;
+    min-height: 30px;
+    padding: 0 10px;
+    font-size: 0.8rem;
+}
+
+html[data-ui-style="modern"] .bookmark-post-tools .bookmark-move-menu {
+    position: static;
+    right: auto;
+    width: 100%;
+    max-width: none;
 }
 
 html[data-ui-style="modern"] .nav-active-indicator {
@@ -723,12 +823,57 @@ html[data-ui-style="modern"] .mobile-nav-overflow-menu {
 
 html[data-ui-style="modern"] .mobile-nav-overflow-menu .nav-overflow-panel {
     position: static;
+    inset: auto;
     width: 100%;
-    max-height: min(36vh, 240px);
-    margin-top: 6px;
-    overflow-y: auto;
+    max-width: 100%;
+    max-height: none;
+    margin: 4px 0 0;
+    padding: 4px;
+    overflow: visible;
     left: auto;
     top: auto;
+    box-sizing: border-box;
+    border-radius: 16px;
+    background: color-mix(in srgb, var(--nui-bg) 42%, transparent);
+    border: 0.8px solid var(--lg-card-border);
+    box-shadow: inset 0 0.8px 0 var(--nui-rim-top);
+}
+
+html[data-ui-style="modern"] .attachment-item,
+html[data-ui-style="modern"] .attachment-item img,
+html[data-ui-style="modern"] .attachment-item video {
+    border-radius: 14px;
+}
+
+html[data-ui-style="modern"] .recommend-user {
+    align-items: center;
+    gap: 8px;
+}
+
+html[data-ui-style="modern"] .recommend-user > a {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+html[data-ui-style="modern"] .recommend-user > a > div {
+    min-width: 0;
+}
+
+html[data-ui-style="modern"] .recommend-user small {
+    display: block;
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font-size: 0.75rem;
+    line-height: 1.25;
+}
+
+html[data-ui-style="modern"] .recommend-user > button {
+    flex: 0 0 auto;
+    min-height: 28px;
+    padding: 0 8px;
+    font-size: 0.72rem;
 }
 
 @media (min-width: 720px) {
@@ -763,6 +908,29 @@ html[data-ui-style="modern"] .mobile-nav-overflow-menu .nav-overflow-panel {
 }
 
 @media (max-width: 544px) {
+    html[data-ui-style="modern"] .mobile-sidebar-logo {
+        min-height: 3.5rem;
+        padding-top: max(0.55rem, env(safe-area-inset-top));
+        padding-bottom: 0.35rem;
+    }
+
+    html[data-ui-style="modern"] .mobile-sidebar-menu {
+        gap: 0.12rem;
+        padding: 0.3rem 0.75rem 0.45rem;
+    }
+
+    html[data-ui-style="modern"] .mobile-sidebar-menu .nav-item,
+    html[data-ui-style="modern"] .mobile-sidebar-menu .nav-overflow-panel .nav-item {
+        min-height: 2.45rem;
+        padding: 0.35rem 0.7rem;
+        font-size: 1rem;
+    }
+
+    html[data-ui-style="modern"] .mobile-sidebar-bottom {
+        padding-top: 0.45rem;
+        padding-bottom: calc(0.45rem + env(safe-area-inset-bottom));
+    }
+
     html[data-ui-style="modern"] #left-nav {
         background: var(--lg-dock-bg);
         background-clip: border-box !important;
@@ -783,15 +951,18 @@ html[data-ui-style="modern"] .mobile-nav-overflow-menu .nav-overflow-panel {
     html[data-ui-style="modern"] #left-nav::after {
         content: "";
         position: absolute;
-        left: -12px;
-        right: -12px;
-        top: calc(100% - 1px);
-        height: calc(14px + env(safe-area-inset-bottom, 0px));
+        left: -8px;
+        right: -8px;
+        top: calc(100% - 10px);
+        bottom: auto;
+        height: calc(24px + env(safe-area-inset-bottom, 0px));
         pointer-events: none;
+        z-index: 0;
         background: linear-gradient(
             to bottom,
-            color-mix(in srgb, var(--nui-bg) 92%, transparent),
-            color-mix(in srgb, var(--nui-bg) 78%, transparent)
+            transparent 0%,
+            color-mix(in srgb, var(--nui-bg) 88%, transparent) 28%,
+            var(--nui-bg) 72%
         );
         -webkit-backdrop-filter: blur(18px) saturate(160%);
         backdrop-filter: blur(18px) saturate(160%);
@@ -834,17 +1005,40 @@ html[data-ui-style="modern"] .mobile-nav-overflow-menu .nav-overflow-panel {
         margin-top: 8px;
     }
 
-    html[data-ui-style="modern"] .post-form {
+    html[data-ui-style="modern"] .post-form,
+    html[data-ui-style="modern"] .post-form-sticky-container .post-form {
         margin: 8px 10px 6px;
         padding: 10px 10px 8px;
+        border-radius: 20px;
+    }
+
+    html[data-ui-style="modern"] .post-form-actions,
+    html[data-ui-style="modern"] .post-form-actions.post-form-stacked {
+        flex-wrap: wrap;
+        align-items: flex-end;
+        row-gap: 6px;
+    }
+
+    html[data-ui-style="modern"] .post-form-tools-row,
+    html[data-ui-style="modern"] .post-form-actions.post-form-stacked .post-form-tools-row,
+    html[data-ui-style="modern"] .post-form-actions.post-form-stacked .post-tools-right-group {
+        flex: 1 1 100%;
+        width: 100%;
+        flex-wrap: wrap;
+        row-gap: 4px;
+    }
+
+    html[data-ui-style="modern"] .post-form-submit-row,
+    html[data-ui-style="modern"] .post-form-actions.post-form-stacked .post-form-submit-row {
+        margin-left: auto;
     }
 
     html[data-ui-style="modern"] .post-form-tools-row button,
     html[data-ui-style="modern"] .post-attach-pill .attachment-button,
     html[data-ui-style="modern"] .post-article-button,
     html[data-ui-style="modern"] .post-lock-button {
-        width: 30px;
-        height: 30px;
+        width: 28px;
+        height: 28px;
         padding: 0;
     }
 

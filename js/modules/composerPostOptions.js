@@ -75,7 +75,11 @@ function placeVisibilityMenu(container) {
     const button = container?.querySelector('.post-lock-button');
     if (!menu || !button || menu.classList.contains('hidden')) return;
     menu.style.width = 'max-content';
-    positionElementRelativeToAnchor(menu, button, { placement: 'bottom-end', gap: 8, useFixed: true });
+    positionElementRelativeToAnchor(menu, button, { placement: 'bottom-start', gap: 8, useFixed: true, margin: 12 });
+    requestAnimationFrame(() => {
+        if (!menu.isConnected || menu.classList.contains('hidden')) return;
+        positionElementRelativeToAnchor(menu, button, { placement: 'bottom-start', gap: 8, useFixed: true, margin: 12, settled: true });
+    });
 }
 
 export function toggleComposerVisibilityMenu(container) {
@@ -88,6 +92,7 @@ export function toggleComposerVisibilityMenu(container) {
     button.setAttribute('aria-expanded', String(open));
     if (open) {
         if (menu.parentElement !== document.body) document.body.append(menu);
+        menu.dataset.owner = container.dataset.postOptionsBound || 'true';
         placeVisibilityMenu(container);
     }
 }

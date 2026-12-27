@@ -2378,6 +2378,7 @@
   "bookmarks.move": "Move to folder",
   "bookmarks.folder_empty": "This folder has no posts yet",
   "bookmarks.folder_name": "Folder name",
+  "bookmarks.manage": "Manage folder",
   "analytics.period": "Period",
   "analytics.days": "Last {days} days",
   "analytics.posts": "Posts",

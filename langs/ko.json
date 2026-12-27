@@ -2378,6 +2378,7 @@
   "bookmarks.move": "폴더로 이동",
   "bookmarks.folder_empty": "이 폴더에는 아직 포스트가 없습니다",
   "bookmarks.folder_name": "폴더 이름",
+  "bookmarks.manage": "폴더 관리",
   "analytics.period": "기간",
   "analytics.days": "최근 {days}일",
   "analytics.posts": "게시물",

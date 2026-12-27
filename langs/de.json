@@ -2378,6 +2378,7 @@
   "bookmarks.move": "In Ordner verschieben",
   "bookmarks.folder_empty": "Dieser Ordner hat noch keine Posts",
   "bookmarks.folder_name": "Ordnername",
+  "bookmarks.manage": "Ordner verwalten",
   "analytics.period": "Zeitraum",
   "analytics.days": "Letzte {days} Tage",
   "analytics.posts": "Posts",

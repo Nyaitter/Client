@@ -2378,6 +2378,7 @@
   "bookmarks.move": "Mover a carpeta",
   "bookmarks.folder_empty": "Esta carpeta aún no tiene posts",
   "bookmarks.folder_name": "Nombre de la carpeta",
+  "bookmarks.manage": "Administrar carpeta",
   "analytics.period": "Periodo",
   "analytics.days": "Últimos {days} días",
   "analytics.posts": "Posts",

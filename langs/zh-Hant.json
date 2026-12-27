@@ -2378,6 +2378,7 @@
   "bookmarks.move": "移到資料夾",
   "bookmarks.folder_empty": "這個資料夾還沒有貼文",
   "bookmarks.folder_name": "資料夾名稱",
+  "bookmarks.manage": "管理資料夾",
   "analytics.period": "期間",
   "analytics.days": "過去 {days} 天",
   "analytics.posts": "貼文",

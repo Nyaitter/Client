@@ -2378,6 +2378,7 @@
   "bookmarks.move": "Переместить в папку",
   "bookmarks.folder_empty": "В этой папке пока нет постов",
   "bookmarks.folder_name": "Название папки",
+  "bookmarks.manage": "Управление папкой",
   "analytics.period": "Период",
   "analytics.days": "Последние {days} дн.",
   "analytics.posts": "Посты",
