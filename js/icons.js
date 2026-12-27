@@ -43,7 +43,7 @@ export const ICONS = {
     back: svgIcon(`<path d="M19 12H5.4"/><path d="M11.2 18.2 5 12l6.2-6.2"/>`, STROKE, true),
     arrowUp: svgIcon(`<g transform="translate(0 -0.2)"><path d="M12 19.2V5.2"/><path d="M6.2 11 12 5.2 17.8 11"/></g>`, STROKE, true),
     copy: svgIcon(`<g transform="translate(0.15 0.15)"><rect x="8.6" y="8.6" width="11.6" height="11.6" rx="2"/><path d="M6.4 15.4H5.5A2 2 0 0 1 3.5 13.4V5.5A2 2 0 0 1 5.5 3.5h7.9A2 2 0 0 1 15.4 5.5v.9"/></g>`, STROKE, true),
-    repost: svgIcon(`<path d="M16.6 3.9 20.2 7.5 16.6 11.1"/><path d="M4.1 11.1V9.3A3.2 3.2 0 0 1 7.3 6.1h12.9"/><path d="M7.4 20.1 3.8 16.5 7.4 12.9"/><path d="M19.9 12.9v1.8a3.2 3.2 0 0 1-3.2 3.2H3.8"/>`, STROKE, true),
+    repost: svgIcon(`<path d="M4 12v-1.5A3.5 3.5 0 0 1 7.5 7H20m-4-4 4 4-4 4M20 12v1.5a3.5 3.5 0 0 1-3.5 3.5H4m4 4-4-4 4-4"/>`, STROKE, true),
     pin: svgIcon(`<g transform="translate(0 -0.1)"><path d="M8.2 3.6h7.6a1.7 1.7 0 0 1 0 3.4h-.7v4.35c0 .7.36 1.35.96 1.72l1.55.96A1.7 1.7 0 0 1 18.5 15.5v.7H5.5v-.7a1.7 1.7 0 0 1 .93-1.47l1.55-.96A2 2 0 0 0 8.9 11.35V7h-.7a1.7 1.7 0 0 1 0-3.4z"/><path d="M12 16.2v4.4"/></g>`, STROKE, true),
     emoji: svgIcon(`<circle cx="12" cy="12" r="8.3"/><path d="M8.5 14.15c.85 1.2 2.05 1.85 3.5 1.85s2.65-.65 3.5-1.85"/><circle cx="9.15" cy="10" r=".85" fill="currentColor" stroke="none"/><circle cx="14.85" cy="10" r=".85" fill="currentColor" stroke="none"/>`, STROKE, true),
     hub: svgIcon(`<g transform="translate(-0.9 0)"><path d="M5 5.2h14A1.8 1.8 0 0 1 20.8 7v4.4A1.8 1.8 0 0 1 19 13.2H8.4L5.2 16V7A1.8 1.8 0 0 1 7 5.2z"/><path d="M8.6 16.6h10.2A1.8 1.8 0 0 0 20.6 14.8v-.4"/><path d="M8.4 18.8h7.2"/></g>`, STROKE, true),

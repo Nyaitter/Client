@@ -399,6 +399,7 @@
   "settings.client.no_source": "No client source is configured.",
   "settings.client.checking": "Checking for updates…",
   "settings.client.offline": "Couldn't reach the server. You may be offline.",
+  "settings.client.empty": "No versions to display.",
   "settings.client.unsupported": "Client updates aren't supported in this environment.",
   "settings.imposter.description": "You can create multiple fake IDs from a single Nyaitter ID.",
   "settings.api.key": "API key",

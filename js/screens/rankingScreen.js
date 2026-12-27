@@ -117,6 +117,7 @@ export async function showRankingScreen(showScreenFn) {
                     scope = key;
                     metric = Object.keys(metrics[key])[0];
                     metricBar.innerHTML = renderTabs(metrics[scope], metric, 'metric');
+                    metricBar.scrollLeft = 0;
                 } else metric = key;
                 bar.querySelectorAll('[role=tab]').forEach(button => {
                     button.classList.toggle('is-active', button === selected);

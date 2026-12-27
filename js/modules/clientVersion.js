@@ -4,6 +4,7 @@ import { createNapPage, ensurePersistentStorage } from '../../vendor/nap/client/
 
 const RELOAD_DELAY_MS = 400;
 const PAGE_SIZE = 20;
+const VERSION_LIST_TIMEOUT_MS = 12000;
 let bound = false;
 let boundToggle = null;
 let boundCheckButton = null;
@@ -334,24 +335,35 @@ function syncVersionTabButtons() {
 
 function refreshVersionList() {
     const list = document.getElementById('settings-client-versions');
-    if (!list || !listView) return;
+    if (!list || listView?.list !== list) return;
     listView.ordered = versionTabEntries(listView.entries);
     listView.rendered = 0;
     list.textContent = '';
+    list.scrollTop = 0;
+    if (!listView.ordered.length) {
+        showListMessage(list, 'settings.client.empty');
+        return;
+    }
     appendVersionRows();
     const currentIndex = listView.ordered.findIndex((entry) => entry === listView.currentEntry);
     while (currentIndex >= listView.rendered) appendVersionRows();
     fillVersionList();
 }
 
-function showListLoading(list) {
-    list.textContent = '';
+function showListMessage(list, key, loading = false) {
     const item = document.createElement('li');
-    item.className = 'settings-client-version-loading';
-    const spinner = document.createElement('span');
-    spinner.className = 'spinner';
-    item.appendChild(spinner);
-    list.appendChild(item);
+    item.className = 'settings-client-version-message nui-empty-text';
+    const message = document.createElement('span');
+    message.setAttribute('role', 'status');
+    message.textContent = t(key);
+    if (loading) {
+        const spinner = document.createElement('span');
+        spinner.className = 'spinner';
+        spinner.setAttribute('aria-hidden', 'true');
+        item.appendChild(spinner);
+    }
+    item.appendChild(message);
+    list.replaceChildren(item);
 }
 
 function appendVersionRows() {
@@ -384,7 +396,7 @@ function appendVersionRows() {
 // 最下部近くまで表示されたら、次の分を自動で読み込む。
 function fillVersionList() {
     const list = document.getElementById('settings-client-versions');
-    if (!list || !listView || !list.clientHeight) return;
+    if (!list || listView?.list !== list || !list.clientHeight) return;
     let guard = 0;
     while (
         listView.rendered < listView.ordered.length &&
@@ -405,39 +417,39 @@ function pickCurrentEntry(entries, currentId) {
     return same.find((entry) => code && entry.code === code) || same.find((entry) => !entry.tag) || same[0];
 }
 
-async function runLoad({ announce = false } = {}) {
-    const list = document.getElementById('settings-client-versions');
-    if (!list) return;
+async function runLoad(list, { announce = false } = {}) {
+    listView = null;
+    if (announce) setStatus('');
     const page = getNapPage();
     if (!page) {
-        setStatus(t('settings.client.no_source'));
+        showListMessage(list, 'settings.client.no_source');
         return;
     }
-    if (announce) setStatus(t('settings.client.checking'));
-    showListLoading(list);
+    const signal = AbortSignal.timeout(VERSION_LIST_TIMEOUT_MS);
+    showListMessage(list, 'settings.client.checking', true);
     let entries = [];
     try {
-        entries = await page.versions();
+        entries = await page.versions({ fresh: announce, signal });
     } catch (_) {
-        list.textContent = '';
-        setStatus(t('settings.client.offline'));
+        showListMessage(list, 'settings.client.offline');
         return;
     }
     const supported = await isClientUpdateSupported();
     const bootPath = document.getElementById('boot-module')?.getAttribute('src')?.replace(/^\.\//, '');
     const [runningId, cachedCandidates] = await Promise.all([
-        page.runningVersion(bootPath),
+        page.runningVersion(bootPath, signal),
         getCurrentVersionCandidates(),
     ]);
     const candidates = runningId ? [runningId, ...cachedCandidates] : cachedCandidates;
     const pickCurrent = () => candidates.find((id) => entries.some((entry) => entry.id === id)) || '';
     let currentId = pickCurrent();
-    if (!currentId && candidates.length) {
+    if (!announce && entries.length && !currentId && candidates.length && !signal.aborted) {
         try {
-            entries = await page.versions({ fresh: true });
+            entries = await page.versions({ fresh: true, signal });
         } catch (_) {}
         currentId = pickCurrent() || candidates[0];
     }
+    currentId ||= candidates[0];
     if (currentId) writeCurrentVersionMirror(currentId);
     const formal = entries.filter((entry) => !entry.tag && !entry.deprecated);
     const latestEntry = formal.length ? formal[formal.length - 1] : null;
@@ -448,6 +460,7 @@ async function runLoad({ announce = false } = {}) {
     }));
     if (!list.isConnected) return;
     listView = {
+        list,
         entries: [...entries].reverse(),
         ordered: [],
         latestEntry,
@@ -470,11 +483,14 @@ async function runLoad({ announce = false } = {}) {
 }
 
 function loadClientVersionList(options) {
-    if (loadInFlight) return loadInFlight;
-    loadInFlight = runLoad(options).finally(() => {
-        loadInFlight = null;
+    const list = document.getElementById('settings-client-versions');
+    if (!list) return;
+    if (loadInFlight?.list === list) return loadInFlight.promise;
+    const promise = runLoad(list, options).finally(() => {
+        if (loadInFlight?.promise === promise) loadInFlight = null;
     });
-    return loadInFlight;
+    loadInFlight = { list, promise };
+    return promise;
 }
 
 export function bindClientSettings() {

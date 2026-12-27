@@ -391,6 +391,7 @@
   "settings.client.no_source": "尚未配置客户端来源。",
   "settings.client.checking": "正在检查更新…",
   "settings.client.offline": "无法连接到服务器。你可能处于离线状态。",
+  "settings.client.empty": "没有可显示的版本。",
   "settings.client.unsupported": "此环境不支持客户端更新。",
   "settings.imposter.description": "一个 Nyaitter ID 可创建多个虚假 ID。",
   "settings.api.key": "API 密钥",

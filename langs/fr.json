@@ -391,6 +391,7 @@
   "settings.client.no_source": "Aucune source du client n'est configurée.",
   "settings.client.checking": "Recherche de mises à jour…",
   "settings.client.offline": "Impossible de joindre le serveur. Vous êtes peut-être hors ligne.",
+  "settings.client.empty": "Aucune version disponible.",
   "settings.client.unsupported": "Les mises à jour du client ne sont pas prises en charge dans cet environnement.",
   "settings.imposter.description": "Vous pouvez créer plusieurs faux identifiants à partir d'un seul Nyaitter ID.",
   "settings.api.key": "Clé API",

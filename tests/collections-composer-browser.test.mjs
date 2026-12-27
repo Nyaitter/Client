@@ -68,6 +68,8 @@ async function openClient(t, hash, width = 390, engine = 'chromium') {
             latest_message: { id: '1', content: 'A message', created_at: posts[0].created_at },
         }], members: [viewer, author] };
         if (api === '/posts/page') json = { posts, context: { users: [author] }, has_more: false };
+        if (api === '/posts/1/like' && method === 'POST') json = { liked: true, count: 1 };
+        if (api === '/posts/1/star' && method === 'POST') json = { starred: false, count: 0 };
         if (api === '/bookmark-folders') {
             if (method === 'POST') folders.push({ id: 'added', name: data.name });
             json = { folders };
@@ -113,6 +115,42 @@ async function openClient(t, hash, width = 390, engine = 'chromium') {
 async function answerDialog(page, text) {
     if (text) await page.locator('#app-dialog-input').fill(text);
     await page.locator('#app-dialog-submit-btn').click();
+}
+
+for (const width of [390, 1440]) {
+    test(`Timeline post actions respond to real pointer input at ${width}px`, { skip: !deps }, async t => {
+        const { page, requests, errors } = await openClient(t, '#', width);
+        const post = page.locator('#main-screen .post[data-post-id="1"]').first();
+        const press = selector => width === 390 ? post.locator(selector).tap() : post.locator(selector).click();
+        await press('.reply-button');
+        await page.locator('#post-modal:not(.hidden)').waitFor();
+        await page.keyboard.press('Escape');
+        await page.locator('#post-modal').waitFor({ state: 'hidden' });
+
+        await press('.repost-button');
+        await page.locator('#repost-menu-1[role="menu"] .quote-btn').waitFor();
+        await page.locator('#repost-menu-1 .quote-btn').click();
+        await page.locator('#post-modal #quoting-preview-container .post-content').waitFor();
+        await page.keyboard.press('Escape');
+        await page.locator('#post-modal').waitFor({ state: 'hidden' });
+
+        for (const [button, endpoint, expectedClass] of [
+            ['.like-button', '/posts/1/like', '.like-button.liked'],
+            ['.star-button', '/posts/1/star', '.star-button:not(.starred)'],
+        ]) {
+            await press(button);
+            await post.locator(expectedClass + ':enabled').waitFor();
+            assert.ok(requests.some(({ api, method }) => api === endpoint && method === 'POST'));
+        }
+
+        await press('.post-menu-btn');
+        await post.locator('.post-menu.is-visible').waitFor();
+        await press('.post-menu-btn');
+        await post.locator('.post-menu.is-visible').waitFor({ state: 'hidden' });
+        await press('.impression-button');
+        await page.waitForURL('**/#post/1/activity');
+        assert.deepEqual(errors, []);
+    });
 }
 
 test('Folders are used inside Bookmarks and posts can move from All into a folder', { skip: !deps }, async t => {
@@ -402,7 +440,7 @@ for (const width of [390, 1440]) {
         assert.deepEqual(errors, []);
     });
 
-    test(`Both ranking metric bars use their full width at ${width}px`, { skip: !deps }, async t => {
+    test(`Ranking metrics stay in one row and use the available width at ${width}px`, { skip: !deps }, async t => {
         const { page, errors } = await openClient(t, '#ranking', width);
         const bar = page.locator('#ranking-metrics');
         for (const scope of ['users', 'posts']) {
@@ -417,6 +455,8 @@ for (const width of [390, 1440]) {
                     leftGap: Math.min(...rects.map(rect => rect.left)) - bar.left,
                     rightGap: bar.right - Math.max(...rects.map(rect => rect.right)),
                     overflow: row.scrollWidth - row.clientWidth,
+                    scrollable: getComputedStyle(row).overflowX === 'auto',
+                    rows: new Set(rects.map(rect => rect.top)).size,
                     clippedTabs: tabs.filter(tab => tab.scrollWidth > tab.clientWidth + 1).length,
                     wrappedTabs: tabs.filter(tab => {
                         const range = document.createRange();
@@ -431,14 +471,18 @@ for (const width of [390, 1440]) {
                 };
             });
             assert.ok(Math.abs(geometry.leftGap) <= 1);
-            assert.ok(Math.abs(geometry.rightGap) <= 1);
-            assert.equal(geometry.overflow, 0);
+            assert.equal(geometry.rows, 1);
+            assert.ok(Math.abs(geometry.rightGap + geometry.overflow) <= 1);
+            if (width > 544) assert.equal(geometry.overflow, 0);
+            if (geometry.overflow) assert.equal(geometry.scrollable, true);
             assert.equal(geometry.clippedTabs, 0);
             assert.equal(geometry.wrappedTabs, 0);
             assert.equal(geometry.nowrap, true);
             if (width <= 544) assert.ok(geometry.minFont >= 12);
             await tabs.last().click();
             assert.equal(await tabs.last().getAttribute('aria-selected'), 'true');
+            const [row, last] = await Promise.all([bar.boundingBox(), tabs.last().boundingBox()]);
+            assert.ok(last.x >= row.x - 1 && last.x + last.width <= row.x + row.width + 1);
         }
         assert.deepEqual(errors, []);
     });

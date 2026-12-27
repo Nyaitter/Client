@@ -72,10 +72,8 @@
         width: max-content;
     }
 
-    [data-nyaitter-ui='nui'] #main-screen .timeline-tabs .timeline-tab-button {
-        flex: 1 0 auto;
-        min-width: 0;
-        padding-inline: 0.55rem;
+    #main-screen .group-timeline-tab {
+        flex-basis: auto;
     }
 }
 
@@ -485,6 +483,10 @@
     content: '';
     position: absolute;
     inset: -8px -4px;
+}
+
+.post-composer-actions .post-composer-options > button::after {
+    inset-block: -4px;
 }
 
 .post-form-actions.post-composer-actions .post-form-submit-row {
