@@ -325,10 +325,8 @@ textarea.markdown-content-editor::placeholder {
 .nav-item {
     display: flex;
     align-items: center;
-    gap: 1.2rem;
     padding: 0.75rem;
     font-size: 1.25rem;
-    font-weight: 400;
     text-decoration: none;
     color: var(--text-color);
     border-radius: 9999px;
@@ -337,6 +335,11 @@ textarea.markdown-content-editor::placeholder {
     border: none;
     text-align: left;
     transition: background-color 0.2s;
+}
+
+.nav-item:not(:where(.mobile-sidebar-menu .nui-nav-item)) {
+    gap: 1.2rem;
+    font-weight: 400;
 }
 
 .nav-logo-img {
