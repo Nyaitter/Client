@@ -154,6 +154,13 @@ body[data-active-screen='dm-screen'][data-mcs-shell='thread'] #dm-conversation-b
     white-space: nowrap;
 }
 
+.post-form-actions #post-submit-button {
+    height: 36px;
+    min-height: 36px;
+    padding: 0 16px;
+    line-height: 1;
+}
+
 .post-form-actions button:disabled {
     cursor: not-allowed;
 }
@@ -3675,6 +3682,22 @@ button > .follow-sync-spinner {
 #stars-content .bookmark-all,
 #stars-content .post-list {
     min-width: 0;
+}
+
+/* Bookmarks posts share the Home timeline edge: containers stay flush,
+   and only .post supplies the same horizontal inset. */
+#stars-screen,
+#stars-content,
+#stars-content .bookmark-all,
+#stars-content .scoped-list-results,
+#stars-content .post-list,
+#stars-content > .post-list {
+    padding-inline: 0;
+    margin-inline: 0;
+}
+
+#stars-content .post {
+    margin-inline: 0;
 }
 
 .collection-section-title,

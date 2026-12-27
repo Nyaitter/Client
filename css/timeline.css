@@ -442,8 +442,18 @@
     min-height: 48px;
 }
 
-.post-composer-actions #post-submit-button {
+.post-form-actions.post-composer-actions .post-form-submit-row {
     min-height: 48px;
+    align-items: center;
+}
+
+.post-composer-actions #post-submit-button,
+.post-form-actions #post-submit-button {
+    box-sizing: border-box;
+    height: 36px;
+    min-height: 36px;
+    padding: 0 16px;
+    line-height: 1;
 }
 
 .post-options-button:hover,

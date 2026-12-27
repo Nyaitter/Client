@@ -774,6 +774,32 @@ html[data-ui-style="modern"] .mobile-sidebar-menu .nav-item-post {
     transition: background-color 0.15s ease;
 }
 
+@media (min-width: 801px) {
+    html[data-ui-style="modern"] #nav-menu-top > .nav-item-post {
+        height: 42px;
+        min-height: 42px;
+        padding: 0 1rem;
+        box-sizing: border-box;
+    }
+}
+
+html[data-ui-style="modern"] .mobile-sidebar-content > .nav-item-post,
+html[data-ui-style="modern"] .mobile-sidebar-menu .nav-item-post {
+    height: 42px;
+    min-height: 42px;
+    padding: 0 1rem;
+    box-sizing: border-box;
+}
+
+html[data-ui-style="modern"] .post-composer-actions #post-submit-button,
+html[data-ui-style="modern"] .post-form-actions #post-submit-button {
+    height: 36px;
+    min-height: 36px;
+    padding: 0 16px;
+    line-height: 1;
+    background: var(--nui-accent);
+}
+
 html[data-ui-style="modern"] #nav-menu-top > .nav-item-post:hover:not(:disabled),
 html[data-ui-style="modern"] .mobile-sidebar-content > .nav-item-post:hover:not(:disabled),
 html[data-ui-style="modern"] .mobile-sidebar-menu .nav-item-post:hover:not(:disabled) {

@@ -57,6 +57,7 @@
     .nav-item-post {
         width: 41.6px; /* アイコンに合わせたサイズ */
         height: 41.6px;
+        min-height: 41.6px;
         padding: 0;
     }
     .nav-item-post .nav-item-icon {
@@ -596,11 +597,11 @@ body.mobile-sidebar-open {
         display: flex;
         align-self: stretch;
         width: auto;
-        height: auto;
         justify-content: center;
-        min-height: 48px;
+        min-height: 42px;
+        height: 42px;
         margin: 0.75rem 1rem 1.15rem;
-        padding: 0.85rem 1rem;
+        padding: 0 1rem;
         text-align: center;
     }
 
