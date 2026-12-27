@@ -360,7 +360,7 @@ export function mountThread(host, {
             </div>
             <div class="mcs-msg-topbar-actions">
                 <button type="button" class="mcs-icon-button" data-msg-action="toggle-search" aria-label="${escapeAttr(t('mcsmsg.search_in_conversation'))}" title="${escapeAttr(t('mcsmsg.search_in_conversation'))}">${ICONS.search}</button>
-                <button type="button" class="mcs-icon-button mcs-msg-header-call" data-msg-action="call-mic" hidden>${ICONS.phone}<span data-role="call-label"></span></button>
+                <button type="button" class="mcs-icon-button mcs-msg-header-call" data-msg-action="call-mic" hidden>${ICONS.phone}</button>
                 <button type="button" class="mcs-icon-button" data-msg-action="privacy" aria-label="${escapeAttr(t('mcsmsg.privacy.title'))}" title="${escapeAttr(t('mcsmsg.privacy.title'))}">${ICONS.settings || ICONS.shield}</button>
                 <button type="button" class="mcs-icon-button" data-action="open-dm-manage" data-dm-id="${escapeAttr(threadDmId)}" aria-label="${escapeAttr(t('dm.manage'))}" title="${escapeAttr(t('dm.manage'))}">${ICONS.more}</button>
             </div>
@@ -408,7 +408,6 @@ export function mountThread(host, {
         headerCallButton.classList.toggle('is-active', active || incoming);
         headerCallButton.setAttribute('aria-label', label);
         headerCallButton.title = label;
-        headerCallButton.querySelector('[data-role="call-label"]').textContent = label;
     }
 
     async function refreshCallState() {

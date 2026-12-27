@@ -1,4 +1,3 @@
-import { loadStylesheets } from './stylesheets.js';
 import { clientBase } from '../utils/clientBase.js';
 import { getAllUsersCache, getCurrentUser } from '../state.js';
 import { ICONS } from '../icons.js';
@@ -45,7 +44,6 @@ export function ensureNyarkDownReady() {
         nyarkdownPromise = Promise.all([
             import('../../vendor/nyarkdown/dist/index.js'),
             import('../../vendor/twemoji/twemoji.min.js'),
-            loadStylesheets('markdownRenderer'),
         ]).then(
             ([lib, emoji]) => {
                 globalThis.twemoji = emoji.default;

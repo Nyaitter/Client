@@ -3,27 +3,18 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import bundles, { compatibilityStylesheets } from './stylesheetBundles.mjs';
 
 process.chdir(fileURLToPath(new URL('../', import.meta.url)));
 const siblingEsbuild = '../Nyaitter_Nyaitter/node_modules/.bin/esbuild';
 const executable = process.env.ESBUILD || (existsSync(siblingEsbuild) ? siblingEsbuild : 'esbuild');
 const esbuild = executable.includes('/') ? resolve(executable) : executable;
-const bundles = {
-    shell: [
-        '../vendor/nyaitterui/dist/nyaitter-ui',
-        'variables', 'core', 'components', 'timeline', 'markdownFeature',
-        'interaction', 'dmModern', 'social', 'callFeature',
-        'mcs-base', 'mcs-message', 'mcs-call', 'mcs-sound', 'mcs-stage',
-        'settings', 'misc', 'adaptive', 'rankAvatar', 'modernStyle',
-    ],
-    markdownRenderer: ['../vendor/nyarkdown/dist/nyarkdown'],
-    advancedTheme: ['advancedTheme'],
-};
-
 const assets = {};
 const sizes = {};
+const sourceHashes = {};
 for (const [name, files] of Object.entries(bundles)) {
     const source = files.map(file => readFileSync(`css/${file}.css`, 'utf8')).join('\n');
+    sourceHashes[name] = createHash('sha256').update(source).digest('hex');
     const css = execFileSync(esbuild, ['--minify', '--loader=css', '--log-level=warning'], { input: source });
     const hash = createHash('sha256').update(css).digest('hex').slice(0, 16);
     const filename = `${name}.${hash}.min.css`;
@@ -31,7 +22,7 @@ for (const [name, files] of Object.entries(bundles)) {
     sizes[name] = css.length;
     writeFileSync(`css/${filename}`, css);
 }
-writeFileSync('js/stylesheetAssets.js', `export default ${JSON.stringify(assets, null, 4)};\n`);
+writeFileSync('js/stylesheetAssets.js', `export default ${JSON.stringify(assets, null, 4)};\nexport const compatibilityStylesheets = ${JSON.stringify(compatibilityStylesheets)};\nexport const sourceHashes = ${JSON.stringify(sourceHashes, null, 4)};\n`);
 const logo = readFileSync('nyaitter-logo-final.svg', 'utf8').trim().replace(/>\s+</g, '><');
 writeFileSync('js/logoAsset.js', `export default ${JSON.stringify(logo)};\n`);
 const emojiFiles = new Map(readdirSync('emoji')
