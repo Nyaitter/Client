@@ -55,13 +55,15 @@
 }
 
 #ranking-metrics.nui-tabs {
-    width: 100%;
+    box-sizing: border-box;
+    width: auto;
+    margin-inline: 1rem;
     overflow-x: hidden;
 }
 
 #ranking-metrics .nui-tab {
-    flex: 1 0 auto;
-    min-width: max-content;
+    flex: 1 1 0;
+    min-width: 0;
     padding-inline: clamp(.2rem, 1vw, .55rem);
     white-space: nowrap;
     word-break: keep-all;
@@ -71,9 +73,23 @@
 }
 
 @media (max-width: 544px) {
+    #ranking-metrics.nui-tabs {
+        display: flex;
+        flex-wrap: wrap;
+        overflow: visible;
+        row-gap: 0.2rem;
+    }
+
     #ranking-metrics .nui-tab {
-        font-size: .72rem;
-        padding-inline: 0.12rem;
+        flex: 1 1 42%;
+        min-width: 0;
+        padding: 0.55rem 0.25rem 0.65rem;
+        font-size: 12px;
+    }
+
+    html[lang='ja'] #ranking-metrics .nui-tab {
+        flex-basis: 28%;
+        padding-inline: 0.2rem;
     }
 }
 

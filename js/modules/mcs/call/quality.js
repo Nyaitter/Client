@@ -1,5 +1,7 @@
 // Call quality model: Fast / Auto / Super selector with continuous quality for Auto.
 
+import { t } from '../../i18n.js';
+
 export const QUALITY_MODES = ['fast', 'auto', 'super'];
 export const DEFAULT_QUALITY_MODE = 'auto';
 export const QUALITY_SLIDER_STEPS = QUALITY_MODES.length - 1;
@@ -69,7 +71,7 @@ export function sliderToMode(value) {
 
 export function modeLabel(mode) {
     const normalized = normalizeQualityMode(mode);
-    return normalized === 'fast' ? 'Fast' : normalized === 'super' ? 'Super' : 'Auto';
+    return t(`callview.quality_${normalized}`);
 }
 
 function interpolateNumeric(q, key) {

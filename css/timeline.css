@@ -318,10 +318,10 @@
     align-items: center;
     gap: 4px;
     margin-left: 0;
-    min-width: 0;
-    max-width: 40%;
+    min-width: max-content;
+    max-width: min(12rem, 46%);
     text-decoration: none;
-    flex-shrink: 1;
+    flex: 0 0 auto;
 }
 .post-header .group-post-indicator > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .post-header .group-post-indicator .post-group-menu-icon {
@@ -939,7 +939,7 @@
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    flex: 0 1 auto;
+    flex: 1 1 auto;
     min-width: 0;
     overflow: hidden;
 }
@@ -1000,8 +1000,8 @@
 
 .post-scheduled-indicator {
     display: inline-flex;
-    flex: 0 1 auto;
-    min-width: 0;
+    flex: 0 0 auto;
+    min-width: max-content;
     align-items: center;
     gap: 0.3rem;
     padding: 0.18rem 0.42rem 0.18rem 0.28rem;
@@ -2096,6 +2096,30 @@
 @media (max-width: 544px) {
     [data-nyaitter-ui='nui'] .post-actions .nui-button-secondary {
         min-height: 24px;
+    }
+
+    .post-header {
+        gap: 0.18rem;
+    }
+
+    .post-header:has(.post-scheduled-indicator) {
+        flex-wrap: wrap;
+        row-gap: 0.12rem;
+    }
+
+    .post-header:has(.post-scheduled-indicator) .post-author-block {
+        flex: 1 1 100%;
+        min-width: 0;
+    }
+
+    .post-author-block,
+    .post-author-extra {
+        gap: 0.28rem;
+    }
+
+    .post-header .group-post-indicator {
+        max-width: none;
+        padding-inline: 0.28rem;
     }
 }
 

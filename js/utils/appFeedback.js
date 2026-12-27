@@ -48,17 +48,25 @@ function showNextAppDialog() {
     }
 
     isAppDialogActive = true;
+    const promptLabel = String(message || t('helpers.dialog_input'));
     appDialog.title.textContent = isAlert
         ? t('nav.notifications')
         : isConfirm
           ? t('helpers.dialog_confirm')
-          : t('helpers.dialog_input');
-    appDialog.message.textContent = String(message || '');
+          : promptLabel;
+    appDialog.message.textContent = isPrompt ? '' : String(message || '');
+    appDialog.message.classList.toggle('hidden', isPrompt);
 
     if (isPrompt) {
         appDialog.inputGroup?.classList.remove('hidden');
+        const label = appDialog.inputGroup?.querySelector('label');
+        if (label) {
+            label.textContent = promptLabel;
+            label.classList.add('hidden');
+        }
         if (appDialog.input) {
             appDialog.input.value = defaultValue;
+            appDialog.input.setAttribute('aria-label', promptLabel);
             applyServerInputLimits(appDialog.input);
         }
     } else {
@@ -66,7 +74,7 @@ function showNextAppDialog() {
     }
 
     appDialog.cancelButton?.classList.toggle('hidden', isAlert);
-    appDialog.submitButton.textContent = isAlert ? t('common.close') : 'OK';
+    appDialog.submitButton.textContent = isAlert ? t('common.close') : t('common.ok');
 
     let cleanup = null;
     const closeDialog = (value) => {

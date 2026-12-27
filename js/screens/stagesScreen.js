@@ -3,7 +3,7 @@ import { DOM } from '../dom.js';
 import { ICONS } from '../icons.js';
 import { getCurrentUser } from '../state.js';
 import { userAvatarAttributes } from '../utils/userAvatar.js';
-import { escapeHTML, showAppConfirm, showLoginGuidance } from '../utils/helpers.js';
+import { escapeHTML, enhanceDateTimeLocal, showAppConfirm, showLoginGuidance } from '../utils/helpers.js';
 import { rankAvatarAttributes } from '../modules/rankAvatarIntegration.js';
 import { showScreenCompat, getActiveScreenContext } from '../screenManager.js';
 import { openCall } from '../modules/calls.js';
@@ -174,6 +174,7 @@ function createStageDialog(context) {
     };
     form.elements.visibility.onchange = syncVisibility;
     syncVisibility();
+    enhanceDateTimeLocal(form.elements.scheduled_at);
     form.elements.scheduled_at.oninput = () => { form.querySelector('[data-stage-submit]').textContent = form.elements.scheduled_at.value ? t('stage.submit_schedule') : t('stage.submit_start'); };
     form.onsubmit = async event => {
         event.preventDefault();

@@ -10,6 +10,7 @@ import {
     escapeHTML,
     getUserDisplayId,
     formatScheduledTimestamp,
+    enhanceDateTimeLocal,
     showAppAlert,
 } from '../utils/helpers.js';
 import { positionElementRelativeToAnchor, trackAnchoredElement } from '../utils/anchorPosition.js';
@@ -156,6 +157,7 @@ export function renderPostScheduleMenu(container) {
     menu.querySelectorAll('[data-schedule-mode]').forEach((button) => {
         button.addEventListener('click', () => setMode(button.dataset.scheduleMode));
     });
+    enhanceDateTimeLocal(menu.querySelector('[data-schedule-absolute]'));
     menu.querySelector('.post-schedule-close').addEventListener('click', () => {
         D.closePostScheduleMenu(container);
         container.querySelector('.post-schedule-button')?.focus({ preventScroll: true });

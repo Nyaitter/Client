@@ -12,6 +12,17 @@ function link(label, href) {
     return node;
 }
 
+function backLink(label, href) {
+    const node = element('a');
+    node.href = href;
+    node.className = 'collection-back-link';
+    const icon = element('span', null, 'collection-back-icon');
+    icon.setAttribute('aria-hidden', 'true');
+    icon.innerHTML = ICONS.back;
+    node.append(icon, element('span', label));
+    return node;
+}
+
 export async function showListsScreen({ id, ownerId }, showScreenFn, { membersOpen = false } = {}) {
     const view = openCollectionScreen('lists', t('nav.lists'), showScreenFn);
     if (!view) return;
@@ -19,7 +30,7 @@ export async function showListsScreen({ id, ownerId }, showScreenFn, { membersOp
     const { lists, users } = globalThis.NyaitterClientInstance;
     const reload = (membersOpen = false) => isCurrent() && showListsScreen({ id, ownerId }, null, { membersOpen });
 
-    if (id || ownerId) actions.append(link(t('nav.lists'), '#lists'));
+    if (id || ownerId) actions.append(backLink(t('nav.lists'), '#lists'));
 
     async function editName(oldName, save) {
         const name = (await showAppPrompt(t('lists.name'), oldName))?.trim();
@@ -136,8 +147,10 @@ export async function showListsScreen({ id, ownerId }, showScreenFn, { membersOp
                     }
                     return member_ids.map(memberId => {
                         const user = getCachedUser(memberId);
-                        const row = element('div', null, 'nui-list-item collection-actions');
-                        row.append(link(user?.name || t('nav.profile'), '#profile/' + memberId));
+                        const row = element('div', null, 'nui-list-item collection-actions collection-member-row');
+                        const memberLink = link(user?.name || t('nav.profile'), '#profile/' + memberId);
+                        memberLink.className = 'collection-member-name';
+                        row.append(memberLink);
                         if (owned) button(row, t('lists.remove_member'), async () => {
                             await lists.removeMember(id, memberId);
                             await reload(true);

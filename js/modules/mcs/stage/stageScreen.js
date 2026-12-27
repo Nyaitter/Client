@@ -5,7 +5,7 @@ import { t } from '../../i18n.js';
 import { DOM } from '../../../dom.js';
 import { ICONS } from '../../../icons.js';
 import { getCurrentUser } from '../../../state.js';
-import { escapeHTML, getUserDisplayId, showAppConfirm } from '../../../utils/helpers.js';
+import { escapeHTML, enhanceDateTimeLocal, getUserDisplayId, showAppConfirm } from '../../../utils/helpers.js';
 import { getUserIconUrl } from '../../../utils/userAvatar.js';
 import { rankAvatarAttributes } from '../../rankAvatarIntegration.js';
 import { showScreenCompat, getActiveScreenContext } from '../../../screenManager.js';
@@ -184,6 +184,7 @@ export function createStageDialog(context, onCreated) {
     };
     form.elements.visibility.onchange = syncVisibility;
     syncVisibility();
+    enhanceDateTimeLocal(form.elements.scheduled_at);
     form.elements.scheduled_at.oninput = () => {
         form.querySelector('[data-stage-submit]').textContent = form.elements.scheduled_at.value ? t('stage.submit_schedule') : t('stage.submit_start');
     };

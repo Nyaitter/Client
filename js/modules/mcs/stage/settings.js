@@ -1,5 +1,6 @@
 // Viewer/speaker local stage settings (volume, latency-stability buffer, quality preset).
 
+import { t } from '../../i18n.js';
 import { normalizeQualityMode, buildQualityParams } from '../call/quality.js';
 
 export const STAGE_SETTINGS_KEY = 'nyaitter_stage_settings';
@@ -69,5 +70,5 @@ export function stagePresetParams(preset = 'auto', { audioMode = 'voice' } = {})
 
 export function presetLabel(preset = 'auto') {
     const mode = normalizeQualityMode(preset);
-    return mode === 'fast' ? 'Fast' : mode === 'super' ? 'Super' : 'Auto';
+    return t(`callview.quality_${mode}`);
 }

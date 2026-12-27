@@ -126,8 +126,8 @@ function openHubMyMenu(button, content) {
     const menu = document.createElement('div');
     menu.className = 'group-timeline-mode-menu hub-my-mode-menu';
     const options = [
-        { value: 'my', label: 'My', icon: 'profile_outline' },
-        ...(hubTab === 'emoji' ? [{ value: 'pocketed', label: 'Pocketed', icon: 'pocket' }] : []),
+        { value: 'my', label: t('hub.sort.my'), icon: 'profile_outline' },
+        ...(hubTab === 'emoji' ? [{ value: 'pocketed', label: t('hub.sort.pocketed'), icon: 'pocket' }] : []),
         { value: 'liked', label: t('hub.sort.liked'), icon: 'likes_outline' },
     ];
     menu.innerHTML = options.map((option) => `<button type="button" class="${option.value === hubMyMode ? 'active' : ''}" data-hub-my-mode="${option.value}"><span class="menu-item-icon" aria-hidden="true">${ICONS[option.icon]}</span><span class="menu-item-label">${option.label}</span></button>`).join('');
@@ -328,7 +328,7 @@ if (typeof window !== 'undefined') {
         if (!document.getElementById('hub-content')) return;
         const button = document.getElementById('hub-add-picker');
         if (button && hubDetail?.type === 'emoji') {
-            button.textContent = isPickerSetAdded(hubDetail.id) ? t('hub.picker_remove') : '+ Pickerに追加';
+            button.textContent = isPickerSetAdded(hubDetail.id) ? t('hub.picker_remove') : t('hub.picker_add');
         }
         if (!hubDetail && !hubPublish && !hubThemePublish && hubSort === 'my' && hubMyMode === 'pocketed') {
             void fetchHubView();
@@ -353,18 +353,18 @@ function shellHtml() {
     <div class="hub-container hub-catalog">
         <div class="hub-title-row">
             <h1 class="hub-title">NyaitterHub</h1>
-            <p class="hub-tagline">Create, Share, Discover</p>
+            <p class="hub-tagline">${t('hub.tagline')}</p>
         </div>
         <div class="hub-tabs nui-tabs" role="tablist" data-nui="tabs">
-            <button type="button" class="tab-button nui-tab ${hubTab === 'emoji' ? 'active is-active' : ''}" data-hub-tab="emoji" role="tab" aria-selected="${hubTab === 'emoji'}">Emoji</button>
-            <button type="button" class="tab-button nui-tab ${hubTab === 'theme' ? 'active is-active' : ''}" data-hub-tab="theme" role="tab" aria-selected="${hubTab === 'theme'}">Theme</button>
+            <button type="button" class="tab-button nui-tab ${hubTab === 'emoji' ? 'active is-active' : ''}" data-hub-tab="emoji" role="tab" aria-selected="${hubTab === 'emoji'}">${t('hub.tab.emoji')}</button>
+            <button type="button" class="tab-button nui-tab ${hubTab === 'theme' ? 'active is-active' : ''}" data-hub-tab="theme" role="tab" aria-selected="${hubTab === 'theme'}">${t('hub.tab.theme')}</button>
         </div>
         <button type="button" class="nui-button hub-publish-button" id="hub-publish-button">+ コンテンツを公開</button>
         <div class="hub-sort-tabs nui-tabs" id="hub-sort-tabs" role="tablist" data-nui="tabs">
             <button type="button" class="tab-button nui-tab ${hubSort === 'recommended' ? 'active is-active' : ''}" data-hub-sort="recommended" role="tab" aria-selected="${hubSort === 'recommended'}">${t('hub.sort.recommended')}</button>
             <button type="button" class="tab-button nui-tab ${hubSort === 'popular' ? 'active is-active' : ''}" data-hub-sort="popular" role="tab" aria-selected="${hubSort === 'popular'}">${t('hub.sort.popular')}</button>
             <button type="button" class="tab-button nui-tab ${hubSort === 'latest' ? 'active is-active' : ''}" data-hub-sort="latest" role="tab" aria-selected="${hubSort === 'latest'}">${t('hub.sort.latest')}</button>
-            <button type="button" class="tab-button nui-tab ${hubSort === 'my' ? 'active is-active' : ''}" data-hub-sort="my" role="tab" aria-selected="${hubSort === 'my'}">My</button>
+            <button type="button" class="tab-button nui-tab ${hubSort === 'my' ? 'active is-active' : ''}" data-hub-sort="my" role="tab" aria-selected="${hubSort === 'my'}">${t('hub.sort.my')}</button>
         </div>
         <div class="hub-list-scroll">
             <div class="hub-search">
@@ -479,7 +479,7 @@ function detailHtml() {
                 <button type="button" class="hub-back-button" id="hub-back-button" aria-label="${t('common.back')}">${ICONS.back}</button>
             </div>
             <div class="hub-detail-actions">
-                <button type="button" class="nui-button" id="hub-add-picker">${isPickerSetAdded(set.id) ? t('hub.picker_remove') : '+ Pickerに追加'}</button>
+                <button type="button" class="nui-button" id="hub-add-picker">${isPickerSetAdded(set.id) ? t('hub.picker_remove') : t('hub.picker_add')}</button>
                 <button type="button" class="nui-button-secondary" id="hub-download-package">パッケージをダウンロード</button>
                 <div class="hub-detail-actions-row">
                     <button type="button" class="nui-button-secondary" id="hub-share">${t('hub.share')}</button>
@@ -636,7 +636,7 @@ function attachHubListeners(content) {
         const button = event.currentTarget;
         if (isPickerSetAdded(set.id)) {
             removePickerSet(set.id);
-            button.textContent = '+ Pickerに追加';
+            button.textContent = t('hub.picker_add');
         } else {
             addPickerSet(set.id);
             button.textContent = t('hub.picker_remove');

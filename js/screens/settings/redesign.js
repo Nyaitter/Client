@@ -236,7 +236,7 @@ export function bindSettingsDiscovery(root, selectGroup) {
                 link.className = 'nui-link';
                 link.dataset.settingsDestination = group;
                 if (item.target) link.dataset.settingsTarget = item.target;
-                link.textContent = `${item.title} · ${details.title}`;
+                link.textContent = item.title === details.title ? item.title : `${item.title} · ${details.title}`;
                 results.append(link);
                 count += 1;
             }

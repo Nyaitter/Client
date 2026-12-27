@@ -37,6 +37,54 @@ textarea {
         sans-serif;
 }
 
+input[type='checkbox'],
+input[type='radio'],
+input[type='range'] {
+    accent-color: var(--primary-color);
+}
+
+.datetime-local-field {
+    position: relative;
+    display: block;
+    min-width: 0;
+}
+
+.datetime-local-field > input[type='datetime-local'] {
+    width: 100%;
+    color: transparent;
+}
+
+.datetime-local-field > input[type='datetime-local']::-webkit-datetime-edit,
+.datetime-local-field > input[type='datetime-local']::-webkit-datetime-edit-fields-wrapper {
+    color: transparent;
+}
+
+.datetime-local-field:focus-within > input[type='datetime-local'],
+.datetime-local-field:focus-within > input[type='datetime-local']::-webkit-datetime-edit,
+.datetime-local-field:focus-within > input[type='datetime-local']::-webkit-datetime-edit-fields-wrapper {
+    color: inherit;
+}
+
+.datetime-local-display {
+    position: absolute;
+    inset: 0 2.1rem 0 0.65rem;
+    display: flex;
+    align-items: center;
+    overflow: hidden;
+    color: var(--text-color);
+    font: inherit;
+    white-space: nowrap;
+    pointer-events: none;
+}
+
+.datetime-local-field:focus-within .datetime-local-display {
+    display: none;
+}
+
+.datetime-local-field.is-empty .datetime-local-display {
+    color: var(--secondary-text-color);
+}
+
 /* ブラウザ既定の文字サイズ (13.3333px) を、この画面の寸法に合わせる。 */
 button,
 input,

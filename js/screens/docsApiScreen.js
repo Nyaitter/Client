@@ -75,7 +75,7 @@ function renderEndpointsList(endpoints) {
                 <div class="docs-api-item-body">
                     ${ep.description ? `<p style="margin:0 0 0.75rem; color:var(--text-color);">${escapeHTML(ep.description)}</p>` : ''}
                     <div class="docs-api-section-title nui-section-title">${t('docsapi.category')}</div>
-                    <p style="margin:0 0 0.5rem; font-weight:600;">${escapeHTML(tagLabel)} (<code>${escapeHTML(ep.tag)}</code>)</p>
+                    <p style="margin:0 0 0.5rem; font-weight:600;">${escapeHTML(tagLabel)}${tagLabel !== ep.tag ? ` (<code>${escapeHTML(ep.tag)}</code>)` : ''}</p>
 
                     ${sdkSnippet ? `
                         <div class="docs-api-section-title nui-section-title">${t('docsapi.sdk_example')}</div>

@@ -12,8 +12,8 @@ import { bindRankingHistory, formatRankingScore } from './rankingHistory.js';
 
 const scopes = { users: 'notifview.filter_users', posts: 'ranking.posts' };
 const metrics = {
-    users: { followers: 'profile.followers_label', posts: 'ranking.posts', likes: 'nav.likes', impressions: 'activity.impressions', aneus: 'activity.average_engagement', aneus_rate: 'activity.average_engagement_rate' },
-    posts: { likes: 'nav.likes', replies: 'notifview.type_reply', impressions: 'activity.impressions', aneus: 'activity.average_engagement', aneus_rate: 'activity.average_engagement_rate' },
+    users: { followers: 'ranking.metric.followers', posts: 'ranking.metric.posts', likes: 'ranking.metric.likes', impressions: 'ranking.metric.impressions', aneus: 'ranking.metric.engagement', aneus_rate: 'ranking.metric.engagement_rate' },
+    posts: { likes: 'ranking.metric.likes', replies: 'ranking.metric.replies', impressions: 'ranking.metric.impressions', aneus: 'ranking.metric.engagement', aneus_rate: 'ranking.metric.engagement_rate' },
 };
 const text = key => escapeHTML(t(key));
 const dash = '—';

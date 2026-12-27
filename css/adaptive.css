@@ -158,7 +158,11 @@
     body[data-active-screen='docs-portal-screen'] .header-back-btn,
     body[data-active-screen='docs-api-screen'] .header-back-btn,
     body[data-active-screen='doc-detail-screen'] .header-back-btn,
-    body[data-active-screen='settings-screen'] .header-back-btn {
+    body[data-active-screen='settings-screen'] .header-back-btn,
+    body[data-active-screen='post-activity-screen'] .header-back-btn,
+    body[data-active-screen='rule-screen'] .header-back-btn,
+    body[data-active-screen='admin-reports-screen'] .header-back-btn,
+    body[data-active-screen='admin-logs-screen'] .header-back-btn {
         display: flex;
     }
     /* 版選択画面は設定へ戻る導線が要るため、ヘッダーの戻るボタンを表示する。 */
@@ -167,7 +171,11 @@
     }
     /* 上記2画面では左上に戻るボタンを出すため、アカウントボタンは隠す。 */
     body[data-active-screen='post-detail-screen'] #account-button,
-    body[data-active-screen='profile-screen'] #account-button {
+    body[data-active-screen='profile-screen'] #account-button,
+    body[data-active-screen='post-activity-screen'] #account-button,
+    body[data-active-screen='rule-screen'] #account-button,
+    body[data-active-screen='admin-reports-screen'] #account-button,
+    body[data-active-screen='admin-logs-screen'] #account-button {
         display: none;
     }
     /* 右上にアカウントアイコンがあった前提で左へずらしていた分を元に戻す。 */
@@ -688,12 +696,16 @@ body.mobile-sidebar-open {
 }
 
 @media (max-width: 336px) {
-.group-modal-form {
+.group-modal-body {
         padding: 1.25rem 1rem;
     }
 
+    .group-modal-form .settings-save-row {
+        padding: 0.75rem 1rem 1rem;
+    }
+
     .group-modal-content {
-        max-height: calc(100vh - 1rem);
+        max-height: min(100dvh - 1rem, 100%);
     }
 
     .group-modal-overlay {

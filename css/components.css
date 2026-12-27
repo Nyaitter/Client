@@ -2800,6 +2800,18 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #hub-scr
     padding-bottom: 3rem;
 }
 
+@media (max-width: 544px) {
+    html[data-ui-style="modern"].modern-dock-space body:has(#hub-screen:not(.hidden)) #content-area,
+    html[data-ui-style="modern"] body:has(#hub-screen:not(.hidden)) #login-banner:not(.hidden) + #content-area {
+        padding-bottom: 0;
+    }
+
+    .hub-catalog > .hub-list-scroll,
+    .hub-form-view > .hub-form {
+        padding-bottom: calc(5.75rem + env(safe-area-inset-bottom, 0px));
+    }
+}
+
 .hub-form-view {
     display: flex;
     flex-direction: column;
@@ -3313,14 +3325,21 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #hub-scr
 
 .hub-form .hub-color-inputs {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
-    gap: 0.7rem;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+    gap: 0.75rem 1rem;
 }
 
 .hub-form .hub-color-inputs label {
     flex-direction: row;
     align-items: center;
+    gap: 0.55rem;
+    min-width: 0;
     font-weight: 500;
+}
+
+.hub-form .hub-color-inputs label span {
+    min-width: 0;
+    line-height: 1.35;
 }
 
 .hub-form input[type="color"] {
@@ -3454,6 +3473,14 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #hub-scr
     background: color-mix(in srgb, #d05249 10%, var(--main-bg-color));
 }
 
+.nyauth-sensitive-warning,
+.nyauth-sensitive-warning > p,
+.nyauth-scope-confirm {
+    word-break: auto-phrase;
+    overflow-wrap: break-word;
+    line-break: strict;
+}
+
 .nyauth-sensitive-warning > p {
     margin: 0;
     font-weight: 700;
@@ -3486,7 +3513,6 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #hub-scr
     padding: 0.55rem 0.9rem;
     border-inline-start: 2px solid #d05249;
     font-size: 0.9rem;
-    overflow-wrap: anywhere;
 }
 
 .nyauth-scope-confirm[hidden] {
@@ -3669,6 +3695,82 @@ button > .follow-sync-spinner {
 .collection-screen > .collection-actions,
 .bookmark-folder-toolbar {
     padding: 0.75rem 1rem 0.5rem;
+}
+
+.collection-back-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    box-sizing: border-box;
+    min-height: 48px;
+    padding: 0 1rem;
+    border: 0.8px solid var(--border-color);
+    border-radius: 999px;
+    background: var(--main-bg-color);
+    color: var(--text-color);
+    font-weight: 700;
+    line-height: 1;
+    text-decoration: none;
+}
+
+.collection-back-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 1.15rem;
+    height: 1.15rem;
+}
+
+.collection-back-icon svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+.collection-back-link:hover,
+.collection-back-link:focus-visible {
+    color: var(--primary-color);
+    border-color: var(--primary-color);
+}
+
+.collection-body > :is(p, details, .collection-actions) {
+    margin-inline: 1rem;
+}
+
+.collection-body > details {
+    margin-block: 0.35rem 0.75rem;
+}
+
+.collection-body > details[open] > summary {
+    margin-bottom: 0.65rem;
+}
+
+.collection-body > details > .collection-actions,
+.collection-member-row {
+    margin-inline: 0;
+    padding-inline: 0;
+}
+
+.collection-member-row {
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
+.collection-member-name {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--text-color);
+    font-weight: 700;
+    text-decoration: none;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.collection-member-name:hover,
+.collection-member-name:focus-visible {
+    color: var(--primary-color);
 }
 
 .bookmark-folder-toolbar {

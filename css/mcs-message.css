@@ -334,10 +334,10 @@ html[data-ui-style="modern"] .mcs-msg-thread .mcs-msg-composer .mcs-msg-editor .
     border-color: transparent;
 }
 
-/* タブは枠で囲わず、選択中の項目だけをアクセントのピルにする。 */
 .mcs-thread-tabs.mcs-segmented {
-    display: inline-flex;
-    align-self: flex-start;
+    display: flex;
+    align-self: stretch;
+    width: 100%;
     gap: 4px;
     padding: 0;
     border: 0;
@@ -346,20 +346,25 @@ html[data-ui-style="modern"] .mcs-msg-thread .mcs-msg-composer .mcs-msg-editor .
 }
 
 .mcs-thread-tabs .mcs-seg-btn {
-    flex: 0 0 auto;
+    flex: 1 1 0;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 6px;
+    min-width: 0;
     min-height: var(--mcs-touch);
     padding: 0 14px;
+    border: 1px solid var(--mcs-border);
     border-radius: var(--mcs-radius-pill);
+    background: var(--mcs-surface);
+    color: var(--mcs-text);
     font-size: var(--mcs-fs-md);
     font-weight: 600;
-    transition: background var(--mcs-motion), color var(--mcs-motion);
+    transition: background var(--mcs-motion), color var(--mcs-motion), border-color var(--mcs-motion);
 }
 
 .mcs-thread-tabs .mcs-seg-btn.is-active {
+    border-color: var(--mcs-accent);
     background: var(--mcs-accent);
     color: var(--mcs-on-accent);
 }

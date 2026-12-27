@@ -310,6 +310,40 @@ export function formatScheduledTimestamp(value, format = getPostTimestampFormat(
     return formatDurationUntil(value);
 }
 
+export function formatDateTimeLocalValue(value) {
+    if (!value) return t('datetime.local_placeholder');
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return t('datetime.local_placeholder');
+    const language = getLanguage();
+    const locale = !language || language === 'emoji' ? undefined : language;
+    return new Intl.DateTimeFormat(locale, {
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+    }).format(date);
+}
+
+export function enhanceDateTimeLocal(input) {
+    if (!(input instanceof HTMLInputElement) || input.dataset.localeDatetime === 'true') return;
+    input.dataset.localeDatetime = 'true';
+    const field = document.createElement('span');
+    field.className = 'datetime-local-field';
+    const display = document.createElement('span');
+    display.className = 'datetime-local-display';
+    display.setAttribute('aria-hidden', 'true');
+    input.before(field);
+    field.append(input, display);
+    const sync = () => {
+        display.textContent = formatDateTimeLocalValue(input.value);
+        field.classList.toggle('is-empty', !input.value);
+    };
+    input.addEventListener('input', sync);
+    input.addEventListener('change', sync);
+    sync();
+}
+
 const HTML_ESCAPES = {
     '&': '&amp;',
     '<': '&lt;',

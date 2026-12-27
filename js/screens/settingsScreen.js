@@ -758,7 +758,7 @@ export async function showSettingsScreen(
                         <option value="light">${t('settings.theme.light')}</option>
                         <option value="dark">${t('settings.theme.dark')}</option>
                     </select>
-                    <label for="setting-ui-style">UI Style</label>
+                    <label for="setting-ui-style">${t('settings.ui_style')}</label>
                     <select id="setting-ui-style" class="settings-select nui-input">
                         <option value="nyax">NyaX Style</option>
                         <option value="modern">Modern Style</option>
@@ -914,9 +914,9 @@ export async function showSettingsScreen(
                             <label><input type="checkbox" id="settings-client-always-latest"> ${t('settings.client.always_latest')}</label>
                         </div>
                         <div class="settings-client-tabs nui-tabs" role="tablist" data-nui="tabs">
-                            <button type="button" class="tab-button nui-tab active is-active" data-client-version-tab="stable" role="tab" aria-selected="true">Stable</button>
-                            <button type="button" class="tab-button nui-tab" data-client-version-tab="unstable" role="tab" aria-selected="false">Unstable</button>
-                            <button type="button" class="tab-button nui-tab" data-client-version-tab="all" role="tab" aria-selected="false">All</button>
+                            <button type="button" class="tab-button nui-tab active is-active" data-client-version-tab="stable" role="tab" aria-selected="true">${t('settings.client.tab.stable')}</button>
+                            <button type="button" class="tab-button nui-tab" data-client-version-tab="unstable" role="tab" aria-selected="false">${t('settings.client.tab.unstable')}</button>
+                            <button type="button" class="tab-button nui-tab" data-client-version-tab="all" role="tab" aria-selected="false">${t('settings.client.tab.all')}</button>
                         </div>
                         <ul id="settings-client-versions" class="settings-client-version-list nui-list nui-list--flush"></ul>
                         <p id="settings-client-status" class="settings-help-text nui-help-text" role="status" aria-live="polite"></p>
@@ -2928,8 +2928,6 @@ export async function showSettingsScreen(
         item.dataset.itemKey = itemDef.key;
         item.dataset.zone = zone;
 
-        const rawHash = String(itemDef.hash || '');
-        const hashHint = rawHash ? (rawHash.startsWith('#') ? rawHash : `#${rawHash}`) : '';
         const zoneAction = zone === 'more'
             ? `<button type="button" class="side-menu-action-btn side-menu-to-bar-btn nui-button-secondary" data-action="to-bar" title="${t('settings.menu.to_bar_title')}">${t('settings.menu.to_bar')}</button>`
             : `<button type="button" class="side-menu-action-btn side-menu-to-more-btn nui-button-secondary" data-action="to-more" title="${t('settings.menu.to_more_title')}">${t('settings.menu.to_more')}</button>`;
@@ -2939,7 +2937,6 @@ export async function showSettingsScreen(
             <div class="side-menu-item-main">
                 <span class="side-menu-handle" title="${t('settings.menu.drag')}">⠿</span>
                 <span class="side-menu-name nui-list-title">${escapeHTML(itemDef.labelKey ? t(itemDef.labelKey) : itemDef.name)}</span>
-                ${hashHint ? `<span class="side-menu-hash nui-list-meta">${escapeHTML(hashHint)}</span>` : ''}
             </div>
             <div class="side-menu-actions nui-actions">
                 <button type="button" class="side-menu-action-btn nui-button-secondary" data-action="move-up" title="${t('settings.menu.up')}">↑</button>
@@ -3275,7 +3272,34 @@ export async function showSettingsScreen(
         requestAnimationFrame(() => {
             if (!picker.isConnected || location.hash !== '#settings/profile/badges') return;
             updateHeadingHeight();
+            const form = document.getElementById('settings-form');
+            const heading = form?.querySelector('.settings-detail-heading');
+            const margin = (heading?.offsetHeight || 0) + 12;
+            picker.style.scrollMarginTop = `${margin}px`;
+            if (form) {
+                const pickerOffset = picker.getBoundingClientRect().top - form.getBoundingClientRect().top + form.scrollTop;
+                const targetScroll = Math.max(0, pickerOffset - margin);
+                const maxScroll = form.scrollHeight - form.clientHeight;
+                if (maxScroll < targetScroll) {
+                    const spacer = document.createElement('div');
+                    spacer.setAttribute('aria-hidden', 'true');
+                    spacer.style.flex = '0 0 auto';
+                    spacer.style.height = `${targetScroll - maxScroll}px`;
+                    form.append(spacer);
+                }
+            }
             picker.scrollIntoView({ block: 'start' });
+            if (form && heading) {
+                const headingTop = heading.getBoundingClientRect().top;
+                const clipped = [...form.querySelectorAll('p, button, input, textarea, label')].find((element) => {
+                    if (heading.contains(element)) return false;
+                    const box = element.getBoundingClientRect();
+                    return box.height > 0 && box.bottom > headingTop && box.top < headingTop;
+                });
+                if (clipped) {
+                    form.scrollTop += Math.ceil(clipped.getBoundingClientRect().bottom - headingTop + 8);
+                }
+            }
             picker.focus({ preventScroll: true });
         });
     }

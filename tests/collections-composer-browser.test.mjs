@@ -412,11 +412,12 @@ for (const width of [390, 1440]) {
             const geometry = await bar.evaluate(row => {
                 const bar = row.getBoundingClientRect();
                 const tabs = [...row.children];
+                const rects = tabs.map(tab => tab.getBoundingClientRect());
                 return {
-                    leftGap: tabs[0].getBoundingClientRect().left - bar.left,
-                    rightGap: bar.right - tabs.at(-1).getBoundingClientRect().right,
+                    leftGap: Math.min(...rects.map(rect => rect.left)) - bar.left,
+                    rightGap: bar.right - Math.max(...rects.map(rect => rect.right)),
                     overflow: row.scrollWidth - row.clientWidth,
-                    clippedTabs: tabs.filter(tab => tab.scrollWidth > tab.clientWidth).length,
+                    clippedTabs: tabs.filter(tab => tab.scrollWidth > tab.clientWidth + 1).length,
                     wrappedTabs: tabs.filter(tab => {
                         const range = document.createRange();
                         range.selectNodeContents(tab);
@@ -426,6 +427,7 @@ for (const width of [390, 1440]) {
                         return lines.size > 1;
                     }).length,
                     nowrap: tabs.every(tab => getComputedStyle(tab).whiteSpace === 'nowrap'),
+                    minFont: Math.min(...tabs.map(tab => parseFloat(getComputedStyle(tab).fontSize))),
                 };
             });
             assert.ok(Math.abs(geometry.leftGap) <= 1);
@@ -434,6 +436,7 @@ for (const width of [390, 1440]) {
             assert.equal(geometry.clippedTabs, 0);
             assert.equal(geometry.wrappedTabs, 0);
             assert.equal(geometry.nowrap, true);
+            if (width <= 544) assert.ok(geometry.minFont >= 12);
             await tabs.last().click();
             assert.equal(await tabs.last().getAttribute('aria-selected'), 'true');
         }

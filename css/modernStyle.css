@@ -1551,6 +1551,12 @@ html[data-ui-style="modern"] .collection-screen > .collection-actions .nui-butto
     color: var(--nui-text);
 }
 
+html[data-ui-style="modern"] .collection-back-link {
+    border-color: var(--nui-border-strong);
+    background: var(--nui-bg);
+    color: var(--nui-text);
+}
+
 @media (min-width: 881px) {
     html[data-ui-style="modern"] .app-container {
         width: 100%;

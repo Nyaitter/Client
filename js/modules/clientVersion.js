@@ -165,7 +165,7 @@ function buildVersionRow({ versionId, versionCode, title, sub, label, latest, de
     titleElement.className = 'settings-client-version-code';
     titleElement.textContent = title;
     main.appendChild(titleElement);
-    if (sub) {
+    if (sub && sub !== title) {
         const subElement = document.createElement('span');
         subElement.className = 'settings-client-version-id';
         subElement.textContent = sub;
@@ -199,7 +199,7 @@ function buildVersionRow({ versionId, versionCode, title, sub, label, latest, de
         chip.textContent = t('settings.client.latest_version');
         side.appendChild(chip);
     }
-    if (date) {
+    if (date && date.replace(/\D/g, '') !== String(title || '').replace(/\D/g, '')) {
         const dateElement = document.createElement('span');
         dateElement.className = 'settings-client-version-date';
         dateElement.textContent = date;
