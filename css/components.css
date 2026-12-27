@@ -1384,9 +1384,10 @@ body.pull-to-refresh-enabled {
 
 .nyauth-scope-item input[type="checkbox"] {
     margin-top: 0.25rem;
-    width: 1.1rem;
-    height: 1.1rem;
-    cursor: pointer;
+}
+.nyauth-scope-item input[type="checkbox"]:disabled {
+    opacity: .7;
+    cursor: default;
 }
 
 .nyauth-scope-item.is-continuous {
@@ -3501,7 +3502,7 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #hub-scr
 
 .nyauth-scope-item input[type="checkbox"],
 .nyauth-scope-confirm input[type="checkbox"] {
-    flex: none;
+    margin: 0.15rem 0 0;
 }
 
 .nyauth-scope-confirm {

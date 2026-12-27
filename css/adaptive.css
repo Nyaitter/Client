@@ -162,7 +162,8 @@
     body[data-active-screen='post-activity-screen'] .header-back-btn,
     body[data-active-screen='rule-screen'] .header-back-btn,
     body[data-active-screen='admin-reports-screen'] .header-back-btn,
-    body[data-active-screen='admin-logs-screen'] .header-back-btn {
+    body[data-active-screen='admin-logs-screen'] .header-back-btn,
+    body[data-active-screen='lists-screen'] .header-back-btn {
         display: flex;
     }
     /* 版選択画面は設定へ戻る導線が要るため、ヘッダーの戻るボタンを表示する。 */

@@ -43,6 +43,75 @@ input[type='range'] {
     accent-color: var(--primary-color);
 }
 
+:is(
+    .moderation-action-card,
+    .community-note-modal-reason,
+    .nyauth-scope-item,
+    .nyauth-scope-confirm,
+    #debug-export > label
+) input[type='checkbox'] {
+    appearance: none;
+    -webkit-appearance: none;
+    box-sizing: border-box;
+    flex: none;
+    display: grid;
+    place-content: center;
+    width: 1.15rem;
+    height: 1.15rem;
+    min-width: 1.15rem;
+    min-height: 1.15rem;
+    padding: 0;
+    border: 1.6px solid var(--secondary-text-color);
+    border-radius: 3.2px;
+    background-color: transparent;
+    cursor: pointer;
+    align-self: center;
+}
+:is(
+    .moderation-action-card,
+    .community-note-modal-reason,
+    .nyauth-scope-item,
+    .nyauth-scope-confirm,
+    #debug-export > label
+) input[type='checkbox']::before {
+    content: "";
+    width: 0.5rem;
+    height: 0.3rem;
+    border-left: 1.6px solid #ffffff;
+    border-bottom: 1.6px solid #ffffff;
+    transform: rotate(-45deg) scale(0);
+    margin-top: -1.6px;
+}
+:is(
+    .moderation-action-card,
+    .community-note-modal-reason,
+    .nyauth-scope-item,
+    .nyauth-scope-confirm,
+    #debug-export > label
+) input[type='checkbox']:checked {
+    border-color: var(--primary-color);
+    background-color: var(--primary-color);
+}
+:is(
+    .moderation-action-card,
+    .community-note-modal-reason,
+    .nyauth-scope-item,
+    .nyauth-scope-confirm,
+    #debug-export > label
+) input[type='checkbox']:checked::before {
+    transform: rotate(-45deg) scale(1);
+}
+:is(
+    .moderation-action-card,
+    .community-note-modal-reason,
+    .nyauth-scope-item,
+    .nyauth-scope-confirm,
+    #debug-export > label
+) input[type='checkbox']:focus-visible {
+    outline: 1.6px solid var(--primary-color);
+    outline-offset: 2px;
+}
+
 .datetime-local-field {
     position: relative;
     display: block;
@@ -730,10 +799,11 @@ svg[data-filled="true"] {
 }
 
 #debug-export > label input {
-    flex: none;
     margin: 0;
-    inline-size: 1.15rem;
-    block-size: 1.15rem;
+}
+#debug-export > label input:disabled {
+    opacity: .45;
+    cursor: not-allowed;
 }
 
 #debug-export .debug-export-warning {
@@ -751,8 +821,24 @@ svg[data-filled="true"] {
 }
 
 #debug-export summary {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     cursor: pointer;
+    font-weight: 700;
+    list-style: none;
 }
+#debug-export summary::-webkit-details-marker { display: none; }
+#debug-export summary::before {
+    content: '';
+    width: 0.45rem;
+    height: 0.45rem;
+    flex: none;
+    border-right: 1.8px solid currentColor;
+    border-bottom: 1.8px solid currentColor;
+    transform: rotate(-45deg);
+}
+#debug-export details[open] summary::before { transform: rotate(45deg); }
 
 #debug-export details img {
     display: block;
@@ -777,14 +863,17 @@ svg[data-filled="true"] {
     justify-content: center;
     min-height: 44px;
     padding: 0.5rem 1rem;
-    background: var(--main-bg-color);
-    border: 1px solid var(--border-color);
     border-radius: 2rem;
-    color: var(--text-color);
     font: inherit;
     font-weight: 600;
     cursor: pointer;
     text-decoration: none;
+}
+
+#debug-export button {
+    background: var(--main-bg-color);
+    border: 0.8px solid var(--nui-border-strong);
+    color: var(--text-color);
 }
 
 #debug-export [hidden] {
@@ -792,6 +881,7 @@ svg[data-filled="true"] {
 }
 
 #debug-export a {
-    background: var(--text-color);
-    color: var(--main-bg-color);
+    background: var(--primary-color);
+    border: 1px solid var(--primary-color);
+    color: #fff;
 }

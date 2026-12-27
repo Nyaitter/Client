@@ -138,7 +138,7 @@ const routeStyles = {
     explore: ['social', 'timeline'],
     likes: ['timeline'],
     stars: ['timeline'],
-    lists: ['timeline'],
+    lists: ['lists', 'timeline'],
     groups: ['social'],
     'group-detail': ['social', 'timeline'],
     hub: ['hub'],

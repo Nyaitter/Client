@@ -73,9 +73,44 @@
 .settings-redesigned .settings-detail-heading h3 { font-size: 1.45rem; letter-spacing: -.035em; margin: 0 0 6.4px; }
 .settings-redesigned .settings-group-panel { padding: 0; gap: 12.8px; }
 .settings-redesigned .settings-group-panel:not([hidden]) { display: grid; grid-auto-rows: min-content; }
-.settings-danger-details { margin-top: 16px; border-top: 0.8px solid var(--border-color); padding-top: 12.8px; }
-.settings-danger-details summary { cursor: pointer; color: var(--secondary-text-color); font-size: .85rem; }
-.settings-danger-details[open] summary { margin-bottom: 14.4px; }
+.settings-danger-details {
+    margin-top: 16px;
+    border: 0.8px solid var(--border-color);
+    border-radius: 11.2px;
+    background: var(--main-bg-color);
+    overflow: hidden;
+}
+.settings-danger-details summary {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 10px 16px;
+    cursor: pointer;
+    color: var(--secondary-text-color);
+    font-size: .85rem;
+    font-weight: 700;
+    list-style: none;
+}
+.settings-danger-details summary::-webkit-details-marker { display: none; }
+.settings-danger-details summary::before {
+    content: '';
+    width: 0.45rem;
+    height: 0.45rem;
+    flex: none;
+    border-right: 1.8px solid currentColor;
+    border-bottom: 1.8px solid currentColor;
+    transform: rotate(-45deg);
+    transition: transform 0.15s ease;
+}
+.settings-danger-details[open] summary {
+    margin-bottom: 0;
+    border-bottom: 0.8px solid var(--border-color);
+    color: var(--text-color);
+}
+.settings-danger-details[open] summary::before { transform: rotate(45deg); }
+.settings-danger-details[open] > :not(summary) { padding: 0 16px; }
+.settings-danger-details[open] > :last-child { padding-bottom: 16px; }
 .settings-signup-invites > button { margin-top: 8px; }
 .settings-signup-invites [data-invite-result]:not([hidden]) { display: grid; gap: 8px; margin-top: 8px; }
 .settings-signup-invites [data-invite-result] button { justify-self: start; }
@@ -1384,6 +1419,9 @@ body[data-active-screen="settings-screen"] #content-area { flex: 1; min-height: 
 .home-tabs-customizer {
     padding: 0;
 }
+.settings-redesigned .settings-group-panel > section {
+    padding: 16px;
+}
 
 .settings-group-panel h4 {
     margin: 0;
@@ -2122,7 +2160,7 @@ body[data-active-screen="settings-screen"] #content-area { flex: 1; min-height: 
 .settings-redesigned .settings-group-panel[data-settings-panel="client"]:not([hidden]) {
     display: flex;
     flex-direction: column;
-    overflow: hidden;
+    overflow: visible;
     flex: 1 1 auto;
     min-height: 0;
 }
@@ -2130,8 +2168,78 @@ body[data-active-screen="settings-screen"] #content-area { flex: 1; min-height: 
 .settings-redesigned .settings-group-panel[data-settings-panel="client"] .settings-client {
     display: flex;
     flex-direction: column;
-    flex: 1 1 auto;
+    flex: 0 1 auto;
     min-height: 0;
+}
+
+.settings-redesigned .settings-group-panel[data-settings-panel="client"] .settings-client-versions-panel {
+    flex: 0 1 auto;
+    min-height: 0;
+}
+
+.settings-client-footer,
+.settings-client > .nui-section-title {
+    flex: none;
+}
+
+.settings-client {
+    display: flex;
+    flex-direction: column;
+    gap: 12.8px;
+    min-width: 0;
+}
+
+.settings-client > .nui-section-title {
+    margin: 0;
+    font-size: .95rem;
+    font-weight: 700;
+    letter-spacing: -.01em;
+}
+
+.settings-client-option {
+    min-width: 0;
+}
+
+.settings-redesigned #settings-form .settings-client-option .settings-switch-row,
+.settings-client-option .settings-switch-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 36.8px;
+    align-items: center;
+    column-gap: 12.8px;
+    position: relative;
+    min-height: 44px;
+    padding: 0;
+    cursor: pointer;
+    border: 0;
+}
+
+.settings-client-option .settings-switch-copy {
+    display: grid;
+    gap: 2px;
+}
+
+.settings-client-option-title {
+    font-size: .9rem;
+    font-weight: 700;
+    line-height: 1.45;
+    color: var(--text-color);
+}
+
+.settings-client-option .settings-switch-copy .settings-help-text {
+    margin: 0;
+    color: var(--secondary-text-color);
+    font-size: .8rem;
+    font-weight: 500;
+    line-height: 1.55;
+}
+
+.settings-client-versions-panel {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    flex: 0 1 auto;
+    overflow: hidden;
 }
 
 .settings-client-tabs .tab-button {
@@ -2141,7 +2249,12 @@ body[data-active-screen="settings-screen"] #content-area { flex: 1; min-height: 
 
 [data-nyaitter-ui='nui'] .settings-client-tabs.nui-tabs {
     flex-wrap: nowrap;
-    gap: 0;
+    gap: 4px;
+    margin: 0 0 10px;
+    padding: 4px;
+    background: var(--bg-color);
+    border: 0;
+    border-radius: 10px;
 }
 
 [data-nyaitter-ui='nui'] .settings-client-tabs .tab-button.nui-tab.active::after {
@@ -2151,33 +2264,69 @@ body[data-active-screen="settings-screen"] #content-area { flex: 1; min-height: 
 [data-nyaitter-ui='nui'] .settings-client-tabs .tab-button.nui-tab {
     flex: 1 1 0;
     min-width: 0;
-    padding: 0.75rem 1rem;
+    padding: 0.55rem 0.45rem;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--secondary-text-color);
+}
+
+[data-nyaitter-ui='nui'] .settings-client-tabs .tab-button.nui-tab.active,
+[data-nyaitter-ui='nui'] .settings-client-tabs .tab-button.nui-tab.is-active {
+    background: var(--main-bg-color);
+    color: color-mix(in srgb, var(--primary-color) 42%, var(--text-color));
+    box-shadow: inset 0 0 0 0.8px var(--border-color);
 }
 
 body.client-versions-screen #settings-screen {
     box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: 12.8px;
     min-height: 0;
     overflow-y: auto;
     padding: 16px 20px 24px;
 }
 
-body.client-versions-screen .settings-client {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    min-width: 0;
+body.client-versions-screen .settings-client,
+body.client-versions-screen .settings-client-option {
+    padding: 16px;
+    border: 0.8px solid var(--border-color);
+    border-radius: 11.2px;
+    background: var(--main-bg-color);
 }
 
-body.client-versions-screen .settings-client-option input[type="checkbox"] {
-    accent-color: var(--primary-color);
-}
-
-.settings-client-version-list.nui-list--flush {
+.settings-client-version-list.nui-list--flush,
+[data-nyaitter-ui='nui'] .settings-client-version-list.nui-list.nui-list--flush {
+    display: grid;
+    align-content: start;
+    gap: 0;
     flex: 1 1 auto;
     min-height: 0;
+    margin: 0;
+    padding: 0;
+    overflow-x: hidden;
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-width: thin;
+    list-style: none;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    max-height: min(52vh, 28rem);
+}
+
+[data-nyaitter-ui='nui'] .settings-client-version-list.nui-list--flush > .settings-client-version-row.nui-list-item {
+    padding: 0;
+    border: 0;
+    border-bottom: 0.8px solid var(--border-color);
+    border-radius: 0;
+    background: transparent;
+    overflow: hidden;
+}
+
+[data-nyaitter-ui='nui'] .settings-client-version-list.nui-list--flush > .settings-client-version-row.nui-list-item:last-child {
+    border-bottom: 0;
 }
 
 .settings-client-version-select {
@@ -2186,13 +2335,23 @@ body.client-versions-screen .settings-client-option input[type="checkbox"] {
     justify-content: space-between;
     gap: 0.75rem;
     width: 100%;
-    padding: 0.6rem 0.25rem;
+    min-height: 56px;
+    padding: 12px 12px 12px 14px;
     background: none;
     border: none;
     color: var(--text-color);
     font: inherit;
     text-align: left;
     cursor: pointer;
+}
+
+.settings-client-version-select:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--primary-color) 6%, transparent);
+}
+
+.settings-client-version-select:focus-visible {
+    outline: 1.6px solid var(--primary-color);
+    outline-offset: -1.6px;
 }
 
 .settings-client-version-select:disabled {
@@ -2202,12 +2361,15 @@ body.client-versions-screen .settings-client-option input[type="checkbox"] {
 .settings-client-version-main {
     display: flex;
     align-items: baseline;
-    gap: 0.6rem;
+    flex-wrap: wrap;
+    gap: 0.35rem 0.6rem;
     min-width: 0;
 }
 
 .settings-client-version-code {
     font-weight: 700;
+    font-size: .95rem;
+    letter-spacing: -.01em;
 }
 
 .settings-client-version-id,
@@ -2219,17 +2381,30 @@ body.client-versions-screen .settings-client-option input[type="checkbox"] {
 .settings-client-version-side {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 0.4rem;
     flex-shrink: 0;
 }
 
-.settings-client-version-label {
-    padding: 0.1rem 0.5rem;
+.settings-client-version-label,
+.settings-client-version-current {
+    display: inline-flex;
+    align-items: center;
+    min-height: 22px;
+    padding: 0.12rem 0.55rem;
     border-radius: 9999px;
-    background: var(--secondary-bg-color);
+    background: var(--widget-bg-color);
     color: var(--secondary-text-color);
-    font-size: 0.75rem;
+    font-size: 0.72rem;
     font-weight: 700;
+    line-height: 1.3;
+    white-space: nowrap;
+}
+
+.settings-client-version-label--latest {
+    background: color-mix(in srgb, var(--primary-color) 20%, var(--main-bg-color));
+    color: color-mix(in srgb, var(--primary-color) 36%, var(--text-color));
 }
 
 .settings-client-version-label--deprecated {
@@ -2237,31 +2412,50 @@ body.client-versions-screen .settings-client-option input[type="checkbox"] {
     color: var(--warning-color, #f76808);
 }
 
-.settings-client-version-list .settings-client-version-row--current {
-    background: var(--light-primary-color);
+.settings-client-version-current {
+    background: color-mix(in srgb, var(--primary-color) 20%, var(--main-bg-color));
+    color: color-mix(in srgb, var(--primary-color) 36%, var(--text-color));
 }
 
-.settings-client-version-current {
+.settings-client-version-action {
+    display: inline-flex;
+    width: 16px;
+    height: 16px;
+    flex: none;
     color: var(--primary-color);
-    font-size: 0.8rem;
-    font-weight: 700;
+}
+
+.settings-client-version-action::before {
+    content: '';
+    width: 7px;
+    height: 7px;
+    margin: auto;
+    border-right: 1.8px solid currentColor;
+    border-bottom: 1.8px solid currentColor;
+    transform: rotate(-45deg);
+}
+
+[data-nyaitter-ui='nui'] .settings-client-version-list.nui-list--flush > .settings-client-version-row--current.nui-list-item {
+    background: color-mix(in srgb, var(--primary-color) 8%, var(--main-bg-color));
+    box-shadow: inset 3px 0 0 var(--primary-color);
 }
 
 .settings-client-version-list .settings-client-version-row--downloading {
-    background: linear-gradient(to right, var(--light-primary-color) var(--version-progress, 0%), transparent var(--version-progress, 0%));
+    background: linear-gradient(to right, color-mix(in srgb, var(--primary-color) 18%, var(--main-bg-color)) var(--version-progress, 0%), var(--main-bg-color) var(--version-progress, 0%));
 }
 
 .settings-client-version-body {
     display: flex;
     flex-direction: column;
-    gap: 0.2rem;
+    gap: 0.25rem;
     flex: 1;
     min-width: 0;
 }
 
 .settings-client-version-description {
     color: var(--secondary-text-color);
-    font-size: 0.85rem;
+    font-size: 0.82rem;
+    line-height: 1.5;
     white-space: pre-line;
     overflow-wrap: anywhere;
 }
@@ -2271,6 +2465,63 @@ body.client-versions-screen .settings-client-option input[type="checkbox"] {
     justify-content: center;
     padding: 1.25rem;
     list-style: none;
+}
+
+.settings-client-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 12px;
+    min-width: 0;
+}
+
+.settings-client-status {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0;
+}
+
+.settings-client-status:empty {
+    display: none;
+}
+
+.settings-client-status:not(:empty) {
+    padding: 10px 12px;
+    border: 0.8px solid var(--border-color);
+    border-radius: 9.6px;
+    background: var(--bg-color);
+    color: var(--secondary-text-color);
+    font-size: .8rem;
+    line-height: 1.55;
+}
+
+.settings-client-actions {
+    display: flex;
+    justify-content: flex-end;
+    margin-inline-start: auto;
+}
+
+.settings-client-actions .settings-secondary-button {
+    box-sizing: border-box;
+    max-width: 100%;
+    min-height: 36px;
+}
+
+@media (max-width: 544px) {
+    .settings-client-footer {
+        flex-direction: column;
+        align-items: stretch;
+    }
+    .settings-client-status {
+        flex: none;
+    }
+    .settings-client-actions {
+        margin-inline-start: 0;
+    }
+    .settings-client-actions .settings-secondary-button {
+        width: 100%;
+    }
 }
 
 

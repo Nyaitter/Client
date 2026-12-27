@@ -164,7 +164,7 @@ export function rebuildSettings(root) {
     }
     for (const label of form.querySelectorAll('label')) {
         const input = label.querySelector('input[type="checkbox"]');
-        if (!input) continue;
+        if (!input || label.classList.contains('settings-switch-row') || label.querySelector('.settings-toggle-track')) continue;
         label.classList.add('settings-switch-row', 'nui-toggle');
         const text = document.createElement('span');
         text.className = 'settings-switch-copy nui-toggle-label';
