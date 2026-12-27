@@ -437,9 +437,26 @@
     border-radius: 50%;
 }
 
+.post-composer-actions :is(.post-form-tools-row, .post-composer-options) {
+    gap: 8px;
+}
+
 .post-composer-actions :is(.post-form-tools-row, .post-composer-options) > button {
-    min-width: 48px;
-    min-height: 48px;
+    position: relative;
+    box-sizing: border-box;
+    display: inline-grid;
+    place-items: center start;
+    width: 32px;
+    min-width: 32px;
+    height: 32px;
+    min-height: 32px;
+    padding: 0;
+}
+
+.post-composer-actions :is(.post-form-tools-row, .post-composer-options) > button::after {
+    content: '';
+    position: absolute;
+    inset: -8px -4px;
 }
 
 .post-form-actions.post-composer-actions .post-form-submit-row {

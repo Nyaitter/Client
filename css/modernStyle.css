@@ -767,7 +767,7 @@ html[data-ui-style="modern"] .mobile-sidebar-menu .nav-item-post {
     background: var(--nui-accent);
     color: #fff;
     border: none;
-    border-radius: var(--nui-radius);
+    border-radius: var(--nui-radius-pill);
     box-shadow: none;
     text-shadow: none;
     transform: none;
@@ -828,7 +828,7 @@ html[data-ui-style="modern"] .nui-link {
    付けず、ホバーと押下で色だけが素直に変わる。 */
 html[data-ui-style="modern"] .nui-button {
     border: none;
-    border-radius: var(--nui-radius);
+    border-radius: var(--nui-radius-pill);
     background: var(--nui-accent);
     color: #fff;
     box-shadow: none;
@@ -854,7 +854,7 @@ html[data-ui-style="modern"] .nui-button-secondary:disabled {
 /* 副ボタンは、面の色に細い線を引いた普通のボタン。 */
 html[data-ui-style="modern"] .nui-button-secondary {
     border: 0.8px solid var(--nui-border);
-    border-radius: var(--nui-radius);
+    border-radius: var(--nui-radius-pill);
     background: var(--nui-surface);
     color: var(--nui-text);
     box-shadow: none;
@@ -1726,4 +1726,60 @@ html[data-ui-style="modern"] #main-screen .post-form .markdown-textarea-editor,
 html[data-ui-style="modern"] #main-screen .post-form .markdown-content-editor,
 html[data-ui-style="modern"] #main-screen .post-form textarea {
     min-height: 36px;
+}
+
+/* Desktop and tablet: one continuous three-column SNS. Glass stays on
+   the mobile dock, sticky bars, drawers, and menus. */
+@media (min-width: 545px) {
+    html[data-ui-style="modern"] #left-nav,
+    html[data-ui-style="modern"][data-modern-glass-refraction] #left-nav {
+        background: var(--nui-bg);
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+        border: none;
+        border-radius: 0;
+        box-shadow: none;
+    }
+
+    html[data-ui-style="modern"] #left-nav::before {
+        display: none;
+    }
+
+    html[data-ui-style="modern"]:not(.modern-dock-composer-open, .modern-dock-composer-animating, .modern-dock-composer-closing)
+    #left-nav:not([data-modern-glass]) {
+        background-clip: border-box;
+        box-shadow: none;
+    }
+
+    html[data-ui-style="modern"] #main-content,
+    html[data-ui-style="modern"] #right-sidebar {
+        background: var(--nui-bg);
+    }
+
+    html[data-ui-style="modern"] #nav-menu-top > .nav-active-indicator {
+        background: color-mix(in srgb, var(--primary-color) 12%, transparent);
+        border-color: transparent;
+        box-shadow: none;
+    }
+}
+
+html[data-ui-style="modern"] .mobile-sidebar-menu > .nav-active-indicator {
+    background: color-mix(in srgb, var(--primary-color) 12%, transparent);
+    border-color: transparent;
+    box-shadow: none;
+}
+
+html[data-ui-style="modern"] .sidebar-search-widget,
+html[data-ui-style="modern"] .sidebar-widget {
+    background: color-mix(in srgb, var(--nui-text) 4%, var(--nui-bg));
+    box-shadow: none;
+}
+
+html[data-ui-style="modern"] .post-composer-actions .post-form-tools-row {
+    align-items: center;
+}
+
+html[data-ui-style="modern"] .post-composer-actions :is(.post-form-tools-row, .post-composer-options) svg {
+    width: 20px;
+    height: 20px;
 }
