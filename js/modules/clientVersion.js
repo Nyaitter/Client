@@ -360,8 +360,8 @@ function appendVersionRows() {
         list.appendChild(buildVersionRow({
             versionId: entry.id,
             versionCode: entry.code || '',
-            title: entry.code || entry.id.slice(0, 12),
-            sub: entry.code ? entry.id.slice(0, 12) : '',
+            title: entry.code || entry.source?.slice(0, 7) || entry.id.slice(0, 12),
+            sub: entry.code || entry.source ? entry.id.slice(0, 12) : '',
             label: entry.tag || '',
             latest: entry === latestEntry,
             deprecated: !!entry.deprecated,
@@ -418,7 +418,12 @@ async function runLoad({ announce = false } = {}) {
         return;
     }
     const supported = await isClientUpdateSupported();
-    const candidates = await getCurrentVersionCandidates();
+    const bootPath = document.getElementById('boot-module')?.getAttribute('src')?.replace(/^\.\//, '');
+    const [runningId, cachedCandidates] = await Promise.all([
+        page.runningVersion(bootPath),
+        getCurrentVersionCandidates(),
+    ]);
+    const candidates = runningId ? [runningId, ...cachedCandidates] : cachedCandidates;
     const pickCurrent = () => candidates.find((id) => entries.some((entry) => entry.id === id)) || '';
     let currentId = pickCurrent();
     if (!currentId && candidates.length) {
@@ -430,11 +435,17 @@ async function runLoad({ announce = false } = {}) {
     if (currentId) writeCurrentVersionMirror(currentId);
     const formal = entries.filter((entry) => !entry.tag && !entry.deprecated);
     const latestEntry = formal.length ? formal[formal.length - 1] : null;
+    const currentEntry = pickCurrentEntry(entries, currentId);
+    await Promise.all([...new Set([latestEntry, currentEntry].filter(Boolean))].map(async (entry) => {
+        const summary = await page.gitSummary(entry);
+        if (summary) entry.description = summary;
+    }));
+    if (!list.isConnected) return;
     listView = {
         entries: [...entries].reverse(),
         ordered: [],
         latestEntry,
-        currentEntry: pickCurrentEntry(entries, currentId),
+        currentEntry,
         supported,
         rendered: 0,
     };

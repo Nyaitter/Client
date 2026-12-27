@@ -28,7 +28,7 @@ export function buildPostAttachmentItem(attachment, context) {
     if (attachment.type === 'image') {
         const img = document.createElement('img');
         configureAttachmentImage(img, fileUrl);
-        img.alt = attachmentName;
+        img.alt = attachment.alt ?? attachmentName;
         img.className = 'attachment-image';
         if (!attachment.mask) img.tabIndex = 0;
         img.setAttribute('role', 'button');

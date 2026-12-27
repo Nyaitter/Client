@@ -160,7 +160,7 @@ function compareTextBytes(a, b) {
 }
 
 // 版IDの再計算。ファイル行と構成員行をバイト順に並べたものの SHA-256。
-async function computeVersionId(files, libraries, externals = {}) {
+export async function computeVersionId(files, libraries, externals = {}) {
     const lines = Object.entries(files).map(([rel, hash]) => `F ${rel} ${hash}`);
     for (const [ref, lib] of Object.entries(libraries)) {
         lines.push(`P ${ref} ${lib.version}`);

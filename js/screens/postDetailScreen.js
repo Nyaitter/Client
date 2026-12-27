@@ -200,6 +200,7 @@ export async function showPostDetail(postId, options = {}, maybeShowScreenFn = n
             userCache: getAllUsersCache(),
             isDirectReply: hasParent,
             detailTimestamp: true,
+            fullArticle: true,
         });
         if (!isCurrent()) return;
         if (mainPostEl) {

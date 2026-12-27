@@ -2498,6 +2498,8 @@ body.dark .mcs-msg-row.is-own .mcs-msg-text a {
 
 .mcs-msg-topbar .mcs-msg-header-call {
     display: inline-flex;
+    align-items: center;
+    justify-content: center;
     gap: 7px;
     width: auto;
     min-width: 42px;
@@ -2542,7 +2544,12 @@ body.dark .mcs-msg-row.is-own .mcs-msg-text a {
 .mcs-msg-callstatus .mcs-icon-button { color: var(--mcs-text); }
 
 @media (max-width: 544px) {
-    .mcs-msg-topbar .mcs-msg-header-call { padding-inline: 0; }
+    .mcs-msg-topbar .mcs-msg-header-call {
+        width: 42px;
+        height: 42px;
+        min-width: 42px;
+        padding: 0;
+    }
     .mcs-msg-topbar .mcs-msg-header-call span { display: none; }
 }
 

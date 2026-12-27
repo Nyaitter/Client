@@ -905,6 +905,7 @@ export async function openCall(kind, id, options = {}) {
     calls.set(key, record);
     const node = createPanel(record);
     node.dataset.joined = 'false';
+    node.dataset.directJoin = String(kind === 'dm' && options.autoJoin && !guestId);
     node.dataset.kind = kind;
     node.dataset.chatOpen = 'true';
     node.innerHTML = callMarkup(kind, info, getCurrentUser(), canCapture, record.uid);
@@ -2152,7 +2153,12 @@ async function perform(record, action) {
     if (action === 'join' || action === 'join-mic') {
         if (record.pending || current.joined) return;
         if (action === 'join-mic') {
-            if (!await updateDevices(record, { audio: true })) return;
+            if (!await updateDevices(record, { audio: true })) {
+                if (record.session === current && panel.dataset.directJoin === 'true') {
+                    setJoinRetryVisible(record, true);
+                }
+                return;
+            }
             if (record.session !== current || !hasActiveMicrophone(current) || current.joined || record.pending) return;
         }
         const button = panel.querySelector('[data-call-action="join"]');

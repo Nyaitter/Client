@@ -1,3 +1,4 @@
+import { renderComposerPostOptions } from './composerPostOptions.js';
 import { loadStylesheets } from './stylesheets.js';
 import { t, getLanguage } from './i18n.js';
 import { autoTranslateEnabled, whenVisible } from './translate.js';
@@ -883,6 +884,11 @@ export async function renderPost(post, author, options = {}) {
             { allowMarkdown: true, allowContentDecorations: true, allowAnimations: true, renderAttachment: renderInlineAttachment },
         );
         postContent.innerHTML = contentHtml;
+        if (post.isArticle && post.articleTitle) {
+            const title = document.createElement('h3');
+            title.textContent = post.articleTitle;
+            postContent.prepend(title);
+        }
         if (referencedAttachIds && referencedAttachIds.size > 0) {
             postContent.querySelectorAll('.markdown-attach-slot').forEach((slot) => {
                 const attachment = attachmentsById.get(slot.dataset.attachId || '');
@@ -898,6 +904,12 @@ export async function renderPost(post, author, options = {}) {
                 renderPost,
                 options,
             });
+        }
+        if (post.isArticle && !options.fullArticle && !post.mask) {
+            const articleLink = document.createElement('a');
+            articleLink.href = '#post/' + post.id;
+            articleLink.textContent = t('wave2.read_article');
+            postContent.append(articleLink);
         }
     } else {
         postContent.remove();
@@ -1396,6 +1408,7 @@ export function createPostFormHTML(isModal = false, { draftScope = null } = {}) 
                     <div class="post-form-submit-row">
                         <button id="post-submit-button" class="nui-button" data-nui="button">${t('composer.submit')}</button>
                     </div>
+                    ${renderComposerPostOptions()}
                     <input type="file" id="file-input" class="hidden" multiple>
                     <div id="emoji-picker" class="hidden"></div>
                     <div class="post-group-menu hidden" role="menu"></div>

@@ -17,7 +17,7 @@
 // 取得と照合は nap-client が担う。このライブラリは、版の発見・更新確認と、
 // ブラウザの Cache Storage への格納を担当する。
 
-import { createClient, createCacheStorageCache } from './nap-client.js';
+import { computeVersionId, createClient, createCacheStorageCache } from './nap-client.js';
 
 // ブラウザのストレージ永続化を求める。許可されると、版のキャッシュが
 // ブラウザの都合で消されにくくなる。現在の状態を返す。
@@ -86,6 +86,35 @@ export function createNapPage(options = {}) {
     }
     const client = givenClient || createClient({ rawBase, fetch: fetchImpl, cache: cache || createCacheStorageCache() });
     let currentVersionId = options.currentVersionId || null;
+
+    async function runningVersion(bootPath) {
+        if (!bootPath) return '';
+        try {
+            const response = await (fetchImpl || globalThis.fetch)('./version-manifest.json', { cache: 'no-store' });
+            if (!response.ok) return '';
+            const manifest = await response.json();
+            if (!manifest.files?.[bootPath]) return '';
+            return await computeVersionId(manifest.files, manifest.libraries || {}, manifest.externals);
+        } catch {
+            return '';
+        }
+    }
+
+    async function gitSummary(entry) {
+        if (entry.code || entry.description || !/^[a-f0-9]{40}$/i.test(entry.source || '')) return '';
+        if (!/^[\w.-]+\/[\w.-]+$/.test(source)) return '';
+        try {
+            const response = await (fetchImpl || globalThis.fetch)(
+                `https://api.github.com/repos/${source}/commits/${entry.source}`,
+                { signal: AbortSignal.timeout(4000) },
+            );
+            if (!response.ok) return '';
+            const { commit } = await response.json();
+            return String(commit?.message || '').split(/\r?\n/, 1)[0].trim();
+        } catch {
+            return '';
+        }
+    }
 
     // 版の一覧。索引の順。各要素は { id, code, tag, commit, source, at, deprecated, description }。
     async function versions({ fresh = false } = {}) {
@@ -208,6 +237,8 @@ export function createNapPage(options = {}) {
 
     return {
         versions,
+        runningVersion,
+        gitSummary,
         latest,
         checkUpdate,
         fetchVersion,
