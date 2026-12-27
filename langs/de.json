@@ -2394,5 +2394,8 @@
   "analytics.top_posts": "Posts mit den meisten Reaktionen",
   "analytics.empty": "Noch keine auswertbaren Daten",
   "analytics.empty_posts": "Noch keine Top-Posts",
-  "common.action_failed": "Aktion fehlgeschlagen"
+  "common.action_failed": "Aktion fehlgeschlagen",
+  "lists.search_placeholder": "Nutzer suchen",
+  "lists.member_count": "{count} Mitglieder",
+  "analytics.details": "Details"
 }

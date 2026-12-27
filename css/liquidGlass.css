@@ -1,31 +1,65 @@
 /* Liquid Glass overhaul: theme tokens only, scoped to Modern style. */
 
 html[data-ui-style="modern"] {
-    --lg-card-bg: color-mix(in srgb, var(--nui-bg) 78%, transparent);
-    --lg-card-border: var(--nui-glass-border);
-    --lg-pill-bg: color-mix(in srgb, var(--nui-surface) 72%, transparent);
+    --lg-card-bg: color-mix(in srgb, var(--nui-bg) 58%, transparent);
+    --lg-card-border: color-mix(in srgb, var(--nui-text) 12%, transparent);
+    --lg-pill-bg: color-mix(in srgb, var(--nui-bg) 52%, transparent);
     --lg-soft: color-mix(in srgb, var(--nui-accent) 16%, transparent);
+    --lg-header-bg: color-mix(in srgb, var(--nui-bg) 64%, transparent);
+    --lg-dock-bg: color-mix(in srgb, var(--nui-bg) 96%, transparent);
+    --lg-blur: blur(22px) saturate(170%);
+    --lg-ambient:
+        radial-gradient(120% 70% at 8% -8%, color-mix(in srgb, var(--nui-accent) 22%, transparent), transparent 58%),
+        radial-gradient(90% 60% at 108% 6%, color-mix(in srgb, var(--primary-color) 16%, transparent), transparent 52%),
+        radial-gradient(80% 50% at 50% 110%, color-mix(in srgb, var(--nui-accent) 12%, transparent), transparent 60%),
+        linear-gradient(
+            180deg,
+            color-mix(in srgb, var(--nui-surface) 78%, var(--nui-bg)),
+            var(--nui-bg) 42%,
+            color-mix(in srgb, var(--nui-surface) 55%, var(--nui-bg))
+        );
 }
 
 html[data-ui-style="modern"][data-theme="dark"] {
-    --lg-card-bg: color-mix(in srgb, var(--nui-bg) 70%, transparent);
+    --lg-card-bg: color-mix(in srgb, var(--nui-bg) 52%, transparent);
+    --lg-header-bg: color-mix(in srgb, var(--nui-bg) 58%, transparent);
+    --lg-dock-bg: color-mix(in srgb, var(--nui-bg) 93%, transparent);
+    --lg-ambient:
+        radial-gradient(120% 70% at 8% -8%, color-mix(in srgb, var(--nui-accent) 20%, transparent), transparent 58%),
+        radial-gradient(90% 60% at 108% 6%, color-mix(in srgb, var(--primary-color) 14%, transparent), transparent 52%),
+        radial-gradient(80% 50% at 50% 110%, color-mix(in srgb, var(--nui-accent) 10%, transparent), transparent 60%),
+        linear-gradient(
+            180deg,
+            color-mix(in srgb, var(--nui-surface) 70%, var(--nui-bg)),
+            var(--nui-bg) 46%,
+            color-mix(in srgb, var(--nui-surface) 48%, var(--nui-bg))
+        );
 }
 
-html[data-ui-style="modern"] body:not([data-active-screen="profile-screen"]) #page-header {
-    background: color-mix(in srgb, var(--nui-glass) 88%, transparent);
-    -webkit-backdrop-filter: blur(18px) saturate(165%);
-    backdrop-filter: blur(18px) saturate(165%);
-    border-bottom: 0.8px solid var(--nui-glass-border);
+html[data-ui-style="modern"],
+html[data-ui-style="modern"] body {
+    background-color: var(--nui-bg);
+    background-image: var(--lg-ambient);
+    background-attachment: fixed;
+    background-repeat: no-repeat;
+}
+
+html[data-ui-style="modern"] .app-container,
+html[data-ui-style="modern"] #main-content,
+html[data-ui-style="modern"] #content-area,
+html[data-ui-style="modern"] .screen {
+    background: transparent;
+}
+
+html[data-ui-style="modern"] body:not([data-active-screen="profile-screen"]) #page-header,
+html[data-ui-style="modern"] .timeline-tabs-sticky-container {
+    background: var(--lg-header-bg);
+    -webkit-backdrop-filter: var(--lg-blur);
+    backdrop-filter: var(--lg-blur);
+    border-bottom: 0.8px solid var(--lg-card-border);
     box-shadow:
         inset 0 0.8px 0 var(--nui-rim-top),
-        0 8px 24px color-mix(in srgb, var(--nui-text) 6%, transparent);
-}
-
-html[data-ui-style="modern"] .timeline-tabs-sticky-container {
-    background: color-mix(in srgb, var(--nui-glass) 82%, transparent);
-    -webkit-backdrop-filter: blur(16px) saturate(160%);
-    backdrop-filter: blur(16px) saturate(160%);
-    border-bottom-color: var(--nui-glass-border);
+        0 10px 28px color-mix(in srgb, var(--nui-text) 6%, transparent);
 }
 
 html[data-ui-style="modern"] .post-form-sticky-container {
@@ -35,10 +69,22 @@ html[data-ui-style="modern"] .post-form-sticky-container {
 
 html[data-ui-style="modern"] .post-form {
     margin: 10px 12px 8px;
-    border-radius: 20px;
-    background: var(--nui-glass);
-    -webkit-backdrop-filter: blur(16px) saturate(165%);
-    backdrop-filter: blur(16px) saturate(165%);
+    border-radius: 22px;
+    background: var(--lg-card-bg);
+    border: 0.8px solid var(--lg-card-border);
+    -webkit-backdrop-filter: var(--lg-blur);
+    backdrop-filter: var(--lg-blur);
+    box-shadow:
+        inset 0 0.8px 0 var(--nui-rim-top),
+        inset 0 -0.8px 0 var(--nui-rim-bottom),
+        var(--nui-shadow-md);
+}
+
+html[data-ui-style="modern"] #left-nav {
+    background: var(--lg-dock-bg);
+    -webkit-backdrop-filter: var(--lg-blur);
+    backdrop-filter: var(--lg-blur);
+    border: 0.8px solid var(--lg-card-border);
 }
 
 html[data-ui-style="modern"] #timeline,
@@ -53,12 +99,14 @@ html[data-ui-style="modern"] .lg-post-list {
 
 html[data-ui-style="modern"] .post-list > .post,
 html[data-ui-style="modern"] #timeline > .post,
+html[data-ui-style="modern"] #stars-content > .post,
+html[data-ui-style="modern"] #likes-content > .post,
 html[data-ui-style="modern"] .lg-post-list > .post {
     border: 0.8px solid var(--lg-card-border);
     border-radius: 18px;
     background: var(--lg-card-bg);
-    -webkit-backdrop-filter: blur(14px) saturate(150%);
-    backdrop-filter: blur(14px) saturate(150%);
+    -webkit-backdrop-filter: blur(16px) saturate(155%);
+    backdrop-filter: blur(16px) saturate(155%);
     box-shadow:
         inset 0 0.8px 0 var(--nui-rim-top),
         inset 0 -0.8px 0 var(--nui-rim-bottom),
@@ -86,7 +134,7 @@ html[data-ui-style="modern"] .post-article-link {
     padding: 0.28rem 0.75rem;
     border-radius: var(--nui-radius-pill);
     background: var(--lg-soft);
-    color: var(--nui-accent-text);
+    color: var(--nui-text);
     font-weight: 700;
     text-decoration: none;
 }
@@ -102,8 +150,9 @@ html[data-ui-style="modern"] .lg-glass-card,
 html[data-ui-style="modern"] .lg-stat-card,
 html[data-ui-style="modern"] .lg-empty,
 html[data-ui-style="modern"] .lg-list-card,
-html[data-ui-style="modern"] .lg-folder-strip,
-html[data-ui-style="modern"] .lg-toolbar {
+html[data-ui-style="modern"] .lg-toolbar,
+html[data-ui-style="modern"] .lg-search-field,
+html[data-ui-style="modern"] .lg-metric-group {
     background: var(--lg-card-bg);
     -webkit-backdrop-filter: blur(16px) saturate(160%);
     backdrop-filter: blur(16px) saturate(160%);
@@ -115,8 +164,7 @@ html[data-ui-style="modern"] .lg-toolbar {
         var(--nui-shadow);
 }
 
-html[data-ui-style="modern"] .lg-toolbar,
-html[data-ui-style="modern"] .lg-folder-strip {
+html[data-ui-style="modern"] .lg-toolbar {
     display: flex;
     align-items: center;
     gap: 8px;
@@ -126,8 +174,21 @@ html[data-ui-style="modern"] .lg-folder-strip {
 }
 
 html[data-ui-style="modern"] .lg-folder-panel {
-    padding: 10px 12px 0;
+    padding: 8px 12px 0;
     gap: 8px;
+}
+
+html[data-ui-style="modern"] .lg-folder-strip {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
 }
 
 html[data-ui-style="modern"] .lg-post-list[hidden],
@@ -147,22 +208,18 @@ html[data-ui-style="modern"] .lg-folder-pills {
     gap: 8px;
     min-width: 0;
     flex: 1;
-    overflow-x: auto;
-    scrollbar-width: none;
+    flex-wrap: wrap;
+    overflow: visible;
 }
 
-html[data-ui-style="modern"] .lg-folder-pills::-webkit-scrollbar {
+html[data-ui-style="modern"] .lg-folder-pills::-webkit-scrollbar,
+html[data-ui-style="modern"] .lg-toolbar::-webkit-scrollbar,
+html[data-ui-style="modern"] .lg-pill-row::-webkit-scrollbar {
     display: none;
 }
 
 html[data-ui-style="modern"] .lg-folder-create {
     flex: 0 0 auto;
-}
-
-html[data-ui-style="modern"] .lg-toolbar::-webkit-scrollbar,
-html[data-ui-style="modern"] .lg-folder-strip::-webkit-scrollbar,
-html[data-ui-style="modern"] .lg-pill-row::-webkit-scrollbar {
-    display: none;
 }
 
 html[data-ui-style="modern"] .lg-pill-row {
@@ -190,13 +247,15 @@ html[data-ui-style="modern"] .lg-action-btn {
     gap: 6px;
     cursor: pointer;
     white-space: nowrap;
+    -webkit-backdrop-filter: blur(12px) saturate(150%);
+    backdrop-filter: blur(12px) saturate(150%);
 }
 
 html[data-ui-style="modern"] .lg-pill.is-active,
 html[data-ui-style="modern"] .lg-action-btn.is-primary {
-    background: var(--lg-soft);
-    border-color: color-mix(in srgb, var(--nui-accent) 45%, var(--lg-card-border));
-    color: var(--nui-accent-text);
+    background: var(--nui-accent);
+    border-color: color-mix(in srgb, var(--nui-accent) 70%, var(--lg-card-border));
+    color: var(--nui-bg);
 }
 
 html[data-ui-style="modern"] .lg-icon-btn {
@@ -220,6 +279,13 @@ html[data-ui-style="modern"] .lg-section-title {
     letter-spacing: 0.02em;
 }
 
+html[data-ui-style="modern"] .lg-list-stack,
+html[data-ui-style="modern"] .lg-user-results {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
 html[data-ui-style="modern"] .lg-list-card {
     display: flex;
     align-items: center;
@@ -236,7 +302,7 @@ html[data-ui-style="modern"] .lg-list-card-icon {
     display: grid;
     place-items: center;
     background: var(--lg-soft);
-    color: var(--nui-accent-text);
+    color: var(--nui-accent);
     flex: 0 0 auto;
 }
 
@@ -257,10 +323,45 @@ html[data-ui-style="modern"] .lg-list-card-title {
     white-space: nowrap;
 }
 
-html[data-ui-style="modern"] .lg-list-card-meta {
+html[data-ui-style="modern"] .lg-list-card-meta,
+html[data-ui-style="modern"] .lg-list-card-desc {
     color: var(--nui-muted);
     font-size: 0.82rem;
     margin-top: 2px;
+}
+
+html[data-ui-style="modern"] .lg-list-card-desc {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+html[data-ui-style="modern"] .lg-search-field {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 12px;
+    min-height: 44px;
+}
+
+html[data-ui-style="modern"] .lg-search-field svg {
+    width: 18px;
+    height: 18px;
+    color: var(--nui-muted);
+    flex: 0 0 auto;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+}
+
+html[data-ui-style="modern"] .lg-search-field input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    background: transparent;
+    color: var(--nui-text);
+    font: inherit;
+    outline: none;
 }
 
 html[data-ui-style="modern"] .lg-empty {
@@ -277,7 +378,7 @@ html[data-ui-style="modern"] .lg-empty-icon {
     display: grid;
     place-items: center;
     background: var(--lg-soft);
-    color: var(--nui-accent-text);
+    color: var(--nui-accent);
 }
 
 html[data-ui-style="modern"] .lg-empty-icon svg {
@@ -300,6 +401,10 @@ html[data-ui-style="modern"] .lg-stat-card {
     padding: 14px 14px 12px;
 }
 
+html[data-ui-style="modern"] .lg-stat-card.is-primary .lg-stat-value {
+    font-size: 1.5rem;
+}
+
 html[data-ui-style="modern"] .lg-stat-label {
     color: var(--nui-muted);
     font-size: 0.78rem;
@@ -313,6 +418,28 @@ html[data-ui-style="modern"] .lg-stat-value {
     letter-spacing: -0.03em;
 }
 
+html[data-ui-style="modern"] .lg-metric-group {
+    padding: 12px 14px;
+}
+
+html[data-ui-style="modern"] .lg-metric-rows {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 16px;
+    margin-top: 8px;
+}
+
+html[data-ui-style="modern"] .lg-metric-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    align-items: baseline;
+}
+
+html[data-ui-style="modern"] .lg-metric-row span:last-child {
+    font-weight: 700;
+}
+
 html[data-ui-style="modern"] .lg-trend-card {
     padding: 14px;
 }
@@ -320,7 +447,7 @@ html[data-ui-style="modern"] .lg-trend-card {
 html[data-ui-style="modern"] .lg-trend-bars {
     display: flex;
     align-items: flex-end;
-    gap: 5px;
+    gap: 4px;
     height: 112px;
     margin-top: 12px;
 }
@@ -331,7 +458,7 @@ html[data-ui-style="modern"] .lg-trend-bar {
     border-radius: 8px 8px 4px 4px;
     background: linear-gradient(
         180deg,
-        color-mix(in srgb, var(--nui-accent) 88%, white),
+        color-mix(in srgb, var(--nui-accent) 88%, var(--nui-bg)),
         color-mix(in srgb, var(--nui-accent) 55%, transparent)
     );
     min-height: 6px;
@@ -379,19 +506,59 @@ html[data-ui-style="modern"] .lg-status {
 
 html[data-ui-style="modern"] .post-form-actions {
     position: relative;
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 6px;
+}
+
+html[data-ui-style="modern"] .post-form-tools-row {
+    flex: 1 1 auto;
+    min-width: 0;
+    justify-content: flex-start;
+    gap: 2px;
+}
+
+html[data-ui-style="modern"] .post-form-submit-row {
+    margin-left: auto;
+    flex: 0 0 auto;
+}
+
+html[data-ui-style="modern"] .post-form-actions.post-form-stacked {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+}
+
+html[data-ui-style="modern"] .post-form-actions.post-form-stacked .post-form-submit-row {
+    order: 0;
+    width: auto;
+    padding-bottom: 0;
+    border-bottom: 0;
+    margin-left: auto;
+}
+
+html[data-ui-style="modern"] .post-form-actions.post-form-stacked .post-form-tools-row,
+html[data-ui-style="modern"] .post-form-actions.post-form-stacked .post-tools-right-group {
+    order: 0;
+    flex-wrap: nowrap;
+    width: auto;
 }
 
 html[data-ui-style="modern"] .post-visibility-menu,
 html[data-ui-style="modern"] .bookmark-move-menu {
     position: fixed;
     z-index: 80;
-    min-width: 188px;
+    width: max-content;
+    min-width: 9.5rem;
+    max-width: min(16rem, calc(100vw - 24px));
     padding: 6px;
     border-radius: 16px;
-    background: var(--nui-popover-bg);
+    background: color-mix(in srgb, var(--nui-bg) 88%, transparent);
     -webkit-backdrop-filter: var(--nui-popover-filter);
     backdrop-filter: var(--nui-popover-filter);
-    border: 0.8px solid var(--nui-glass-border);
+    border: 0.8px solid var(--lg-card-border);
     box-shadow:
         inset 0 0.8px 0 var(--nui-rim-top),
         var(--nui-shadow-md);
@@ -413,29 +580,48 @@ html[data-ui-style="modern"] .lg-top-post .lg-list-card-title {
     -webkit-box-orient: vertical;
 }
 
-html[data-ui-style="modern"] .post-form-actions.post-form-stacked .post-form-tools-row,
-html[data-ui-style="modern"] .post-form-actions.post-form-stacked .post-tools-right-group {
-    flex-wrap: nowrap;
-}
-
 html[data-ui-style="modern"] .post-visibility-menu button,
 html[data-ui-style="modern"] .bookmark-move-menu button {
-    width: 100%;
+    display: block;
+    width: auto;
+    min-width: 100%;
     border: 0;
     background: transparent;
-    color: inherit;
+    color: var(--nui-text);
     text-align: left;
     padding: 9px 10px;
     border-radius: 12px;
     font: inherit;
     cursor: pointer;
+    white-space: nowrap;
 }
 
 html[data-ui-style="modern"] .post-visibility-menu button.is-active,
 html[data-ui-style="modern"] .post-visibility-menu button:hover,
 html[data-ui-style="modern"] .bookmark-move-menu button:hover {
-    background: var(--lg-soft);
-    color: var(--nui-accent-text);
+    background: var(--nui-accent);
+    color: var(--nui-bg);
+}
+
+html[data-ui-style="modern"] .post-article-button,
+html[data-ui-style="modern"] .post-lock-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--nui-text);
+}
+
+html[data-ui-style="modern"] .post-article-button.active,
+html[data-ui-style="modern"] .post-lock-button.active {
+    background: color-mix(in srgb, var(--nui-accent) 18%, transparent);
+    color: var(--nui-accent);
+    box-shadow: inset 0 0 0 0.8px color-mix(in srgb, var(--nui-accent) 42%, transparent);
 }
 
 html[data-ui-style="modern"] .post-article-title-field {
@@ -447,7 +633,7 @@ html[data-ui-style="modern"] .attach-settings-alt textarea {
     width: 100%;
     border: 0.8px solid var(--nui-glass-border);
     border-radius: 12px;
-    background: color-mix(in srgb, var(--nui-surface) 80%, transparent);
+    background: color-mix(in srgb, var(--nui-bg) 70%, transparent);
     color: var(--nui-text);
     padding: 8px 10px;
     font: inherit;
@@ -466,6 +652,20 @@ html[data-ui-style="modern"] .lg-glass-card {
     position: relative;
 }
 
+html[data-ui-style="modern"] .lg-folder-post {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+}
+
+html[data-ui-style="modern"] .lg-folder-post > .post {
+    border: 0.8px solid var(--lg-card-border);
+    border-radius: 18px;
+    background: var(--lg-card-bg);
+    -webkit-backdrop-filter: blur(16px) saturate(155%);
+    backdrop-filter: blur(16px) saturate(155%);
+}
+
 html[data-ui-style="modern"] .bookmark-post-tools {
     display: flex;
     justify-content: flex-end;
@@ -474,30 +674,101 @@ html[data-ui-style="modern"] .bookmark-post-tools {
 
 html[data-ui-style="modern"] .lg-folder-manage {
     display: flex;
+    flex-wrap: wrap;
     gap: 6px;
     padding: 0 2px;
+}
+
+html[data-ui-style="modern"] .nav-active-indicator {
+    border-radius: var(--nui-radius-pill);
+    background: color-mix(in srgb, var(--nui-accent) 14%, transparent);
+    border-color: color-mix(in srgb, var(--nui-accent) 28%, transparent);
+}
+
+html[data-ui-style="modern"] #left-nav .nav-item.active,
+html[data-ui-style="modern"] #left-nav .nav-item-icon-container {
+    background: transparent;
+    box-shadow: none;
+}
+
+html[data-ui-style="modern"] .mobile-sidebar-panel {
+    background: color-mix(in srgb, var(--nui-bg) 78%, transparent);
+    -webkit-backdrop-filter: var(--lg-blur);
+    backdrop-filter: var(--lg-blur);
+}
+
+html[data-ui-style="modern"] .mobile-sidebar-content {
+    overflow: hidden;
+}
+
+html[data-ui-style="modern"] .mobile-nav-overflow-menu {
+    width: 100%;
+}
+
+html[data-ui-style="modern"] .mobile-nav-overflow-menu .nav-overflow-panel {
+    position: static;
+    width: 100%;
+    max-height: min(36vh, 240px);
+    margin-top: 6px;
+    overflow-y: auto;
+    left: auto;
+    top: auto;
 }
 
 @media (min-width: 720px) {
     html[data-ui-style="modern"] .lg-stat-grid {
         grid-template-columns: repeat(4, minmax(0, 1fr));
     }
+
+    html[data-ui-style="modern"] .lg-metric-rows {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+@media (min-width: 881px) {
+    html[data-ui-style="modern"] body[data-active-screen="lists-screen"] #right-sidebar,
+    html[data-ui-style="modern"] body[data-active-screen="analytics-screen"] #right-sidebar {
+        display: none;
+    }
+
+    html[data-ui-style="modern"] .lg-lists-columns {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 16px;
+        align-items: start;
+    }
+
+    html[data-ui-style="modern"] .lg-analytics-layout {
+        display: grid;
+        grid-template-columns: minmax(0, 1.4fr) minmax(240px, 0.8fr);
+        gap: 16px;
+        align-items: start;
+    }
 }
 
 @media (max-width: 544px) {
     html[data-ui-style="modern"] #left-nav {
+        background: var(--lg-dock-bg);
+        -webkit-backdrop-filter: blur(28px) saturate(180%);
+        backdrop-filter: blur(28px) saturate(180%);
         box-shadow:
             inset 0 0.8px 0 var(--nui-rim-top),
             inset 0 -0.8px 0 var(--nui-rim-bottom),
             0 10px 28px color-mix(in srgb, var(--nui-text) 14%, transparent);
     }
 
+    html[data-ui-style="modern"].modern-dock-space #content-area,
+    html[data-ui-style="modern"] #login-banner:not(.hidden) + #content-area {
+        padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+    }
+
     html[data-ui-style="modern"] #lists-screen > .lg-screen,
     html[data-ui-style="modern"] #analytics-screen > .lg-screen,
     html[data-ui-style="modern"] #stars-content,
     html[data-ui-style="modern"] #analytics-screen,
-    html[data-ui-style="modern"] #lists-screen {
-        padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+    html[data-ui-style="modern"] #lists-screen,
+    html[data-ui-style="modern"] #timeline {
+        padding-bottom: calc(120px + env(safe-area-inset-bottom, 0px));
     }
 
     html[data-ui-style="modern"] #analytics-screen .lg-screen {
@@ -519,13 +790,27 @@ html[data-ui-style="modern"] .lg-folder-manage {
     }
 
     html[data-ui-style="modern"] .lg-trend-bars {
-        height: 78px;
+        height: 86px;
         margin-top: 8px;
     }
 
+    html[data-ui-style="modern"] .post-form {
+        margin: 8px 10px 6px;
+        padding: 10px 10px 8px;
+    }
+
     html[data-ui-style="modern"] .post-form-tools-row button,
-    html[data-ui-style="modern"] .post-attach-pill .attachment-button {
-        width: 32px;
-        height: 32px;
+    html[data-ui-style="modern"] .post-attach-pill .attachment-button,
+    html[data-ui-style="modern"] .post-article-button,
+    html[data-ui-style="modern"] .post-lock-button {
+        width: 30px;
+        height: 30px;
+        padding: 0;
+    }
+
+    html[data-ui-style="modern"] .post-form-actions #post-submit-button {
+        min-height: 32px;
+        padding: 0 12px;
+        font-size: 0.86rem;
     }
 }

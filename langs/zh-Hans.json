@@ -2394,5 +2394,8 @@
   "analytics.top_posts": "互动最多的帖子",
   "analytics.empty": "还没有可统计的数据",
   "analytics.empty_posts": "还没有互动较多的帖子",
-  "common.action_failed": "操作失败"
+  "common.action_failed": "操作失败",
+  "lists.search_placeholder": "搜索用户",
+  "lists.member_count": "{count} 位成员",
+  "analytics.details": "详细数据"
 }

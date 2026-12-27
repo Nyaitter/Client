@@ -2394,5 +2394,8 @@
   "analytics.top_posts": "Posts les plus engageants",
   "analytics.empty": "Pas encore de données à afficher",
   "analytics.empty_posts": "Pas encore de posts en tête",
-  "common.action_failed": "L’action a échoué"
+  "common.action_failed": "L’action a échoué",
+  "lists.search_placeholder": "Rechercher des utilisateurs",
+  "lists.member_count": "{count} membres",
+  "analytics.details": "Détails"
 }

@@ -2394,5 +2394,8 @@
   "analytics.top_posts": "Posts com mais engajamento",
   "analytics.empty": "Ainda não há dados para mostrar",
   "analytics.empty_posts": "Ainda não há posts em destaque",
-  "common.action_failed": "Não foi possível concluir a ação"
+  "common.action_failed": "Não foi possível concluir a ação",
+  "lists.search_placeholder": "Pesquisar usuários",
+  "lists.member_count": "{count} membros",
+  "analytics.details": "Detalhes"
 }

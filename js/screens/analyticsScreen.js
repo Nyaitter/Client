@@ -5,9 +5,9 @@ import { getCurrentUser } from '../state.js';
 import { getActiveScreenContext, showScreenCompat } from '../screenManager.js';
 import { showLoading } from '../utils/helpers.js';
 
-const METRICS = [
-    'posts', 'impressions', 'likes', 'reposts', 'replies',
-    'bookmarks', 'engagements', 'engagement_rate', 'followers', 'follower_change',
+const PRIMARY_METRICS = ['impressions', 'engagements', 'followers', 'posts'];
+const SECONDARY_METRICS = [
+    'likes', 'reposts', 'replies', 'bookmarks', 'engagement_rate', 'follower_change',
 ];
 
 function el(tag, className, text) {
@@ -24,6 +24,13 @@ function formatMetric(key, value) {
         return new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 2 }).format(Number(value));
     }
     return Number(value).toLocaleString(locale);
+}
+
+function formatDayLabel(value) {
+    const raw = String(value || '');
+    const match = raw.match(/(\d{4})-(\d{2})-(\d{2})/);
+    if (match) return `${Number(match[2])}/${Number(match[3])}`;
+    return raw;
 }
 
 export async function showAnalyticsScreen(_, showScreenFn) {
@@ -69,16 +76,20 @@ export async function showAnalyticsScreen(_, showScreenFn) {
             const data = await globalThis.NyaitterClientInstance.analytics.overview({ days });
             if (!isCurrent()) return;
             const totals = data?.totals || data || {};
-            const grid = el('div', 'lg-stat-grid');
+            const layout = el('div', 'lg-analytics-layout');
+            const main = el('div', 'lg-list-stack');
+            const side = el('div', 'lg-list-stack');
+
+            const primary = el('div', 'lg-stat-grid');
             let hasMetric = false;
-            for (const key of METRICS) {
+            for (const key of PRIMARY_METRICS) {
                 if (!Object.hasOwn(totals, key)) continue;
                 hasMetric = true;
-                const card = el('div', 'lg-stat-card');
+                const card = el('div', 'lg-stat-card is-primary');
                 card.append(el('div', 'lg-stat-label', t('analytics.' + key)), el('div', 'lg-stat-value', formatMetric(key, totals[key])));
-                grid.append(card);
+                primary.append(card);
             }
-            if (hasMetric) body.append(grid);
+            if (primary.childElementCount) main.append(primary);
 
             const daily = Array.isArray(data?.daily) ? data.daily : [];
             const trend = el('div', 'lg-glass-card lg-trend-card');
@@ -98,19 +109,34 @@ export async function showAnalyticsScreen(_, showScreenFn) {
                     bars.append(bar);
                 });
                 const labels = el('div', 'lg-trend-labels');
-                labels.append(el('span', null, daily[0]?.date || ''), el('span', null, daily.at(-1)?.date || ''));
+                labels.append(el('span', null, formatDayLabel(daily[0]?.date)), el('span', null, formatDayLabel(daily.at(-1)?.date)));
                 trend.append(bars, labels);
             }
-            body.append(trend);
+            main.append(trend);
+
+            const secondary = el('div', 'lg-metric-group');
+            secondary.append(el('div', 'lg-section-title', t('analytics.details')));
+            const rows = el('div', 'lg-metric-rows');
+            for (const key of SECONDARY_METRICS) {
+                if (!Object.hasOwn(totals, key)) continue;
+                hasMetric = true;
+                const row = el('div', 'lg-metric-row');
+                row.append(el('span', 'lg-stat-label', t('analytics.' + key)), el('span', null, formatMetric(key, totals[key])));
+                rows.append(row);
+            }
+            if (rows.childElementCount) {
+                secondary.append(rows);
+                side.append(secondary);
+            }
 
             const top = Array.isArray(data?.top_posts) ? data.top_posts : [];
-            body.append(el('h3', 'lg-section-title', t('analytics.top_posts')));
+            side.append(el('h3', 'lg-section-title', t('analytics.top_posts')));
             if (!top.length) {
                 const empty = el('div', 'lg-empty');
                 const mark = el('div', 'lg-empty-icon');
                 mark.innerHTML = ICONS.analytics;
                 empty.append(mark, el('p', null, t('analytics.empty_posts')));
-                body.append(empty);
+                side.append(empty);
             } else {
                 const ids = top.map((post) => post.post_id).filter(Boolean);
                 let hydrated = [];
@@ -137,9 +163,12 @@ export async function showAnalyticsScreen(_, showScreenFn) {
                         metrics.append(el('span', null, `${t('analytics.' + key)} ${formatMetric(key, post[key])}`));
                     }
                     card.append(metrics);
-                    body.append(card);
+                    side.append(card);
                 }
             }
+
+            layout.append(main, side);
+            body.append(layout);
             if (!hasMetric && !daily.length && !top.length) {
                 const empty = el('div', 'lg-empty');
                 const mark = el('div', 'lg-empty-icon');

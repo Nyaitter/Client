@@ -2394,5 +2394,8 @@
   "analytics.top_posts": "المنشورات الأكثر تفاعلًا",
   "analytics.empty": "لا توجد بيانات للعرض بعد",
   "analytics.empty_posts": "لا توجد منشورات بارزة بعد",
-  "common.action_failed": "تعذر تنفيذ الإجراء"
+  "common.action_failed": "تعذر تنفيذ الإجراء",
+  "lists.search_placeholder": "البحث عن مستخدمين",
+  "lists.member_count": "{count} أعضاء",
+  "analytics.details": "التفاصيل"
 }

@@ -306,12 +306,12 @@ export function updatePostToolsOverflow(container) {
     const visibleToolButtons = Array.from(toolsRow.querySelectorAll('button:not(.hidden)'));
     let toolsRequiredWidth = 0;
     visibleToolButtons.forEach((btn) => {
-        const w = Math.max(btn.getBoundingClientRect?.().width || btn.offsetWidth || 0, 36);
-        toolsRequiredWidth += w + 6;
+        const w = Math.max(btn.getBoundingClientRect?.().width || btn.offsetWidth || 0, 30);
+        toolsRequiredWidth += w + 2;
     });
 
     const submitBtn = submitRow.querySelector('#post-submit-button, #update-post-button');
-    const submitRequiredWidth = Math.max(submitBtn?.getBoundingClientRect?.().width || submitBtn?.offsetWidth || 0, 72) + 8;
+    const submitRequiredWidth = Math.max(submitBtn?.getBoundingClientRect?.().width || submitBtn?.offsetWidth || 0, 64) + 6;
     const totalRequired = toolsRequiredWidth + submitRequiredWidth;
 
     const availableWidth = actions.clientWidth || container.clientWidth || 0;

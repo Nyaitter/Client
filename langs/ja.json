@@ -2394,5 +2394,8 @@
   "analytics.top_posts": "反応が多い投稿",
   "analytics.empty": "まだ集計できるデータがありません",
   "analytics.empty_posts": "反応の多い投稿はまだありません",
-  "common.action_failed": "操作に失敗しました"
+  "common.action_failed": "操作に失敗しました",
+  "lists.search_placeholder": "ユーザーを検索",
+  "lists.member_count": "{count}人",
+  "analytics.details": "詳細"
 }

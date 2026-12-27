@@ -57,33 +57,45 @@ export function syncComposerPostOptionButtons(container) {
         articleButton.classList.toggle('active', isArticle);
         articleButton.setAttribute('aria-pressed', String(isArticle));
     }
-    container.querySelectorAll('.post-visibility-menu [data-visibility]').forEach((button) => {
+    visibilityMenu(container)?.querySelectorAll('[data-visibility]').forEach((button) => {
         const active = button.dataset.visibility === visibility;
         button.classList.toggle('is-active', active);
         button.setAttribute('aria-checked', String(active));
     });
 }
 
+function visibilityMenu(container) {
+    return container?.querySelector('.post-visibility-menu')
+        || document.querySelector('.post-visibility-menu[data-owner="' + (container?.dataset.postOptionsBound || '') + '"]')
+        || document.querySelector('.post-visibility-menu:not(.hidden)');
+}
+
 function placeVisibilityMenu(container) {
-    const menu = container?.querySelector('.post-visibility-menu');
+    const menu = visibilityMenu(container);
     const button = container?.querySelector('.post-lock-button');
     if (!menu || !button || menu.classList.contains('hidden')) return;
+    menu.style.width = 'max-content';
     positionElementRelativeToAnchor(menu, button, { placement: 'bottom-end', gap: 8, useFixed: true });
 }
 
 export function toggleComposerVisibilityMenu(container) {
-    const menu = container?.querySelector('.post-visibility-menu');
+    const menu = visibilityMenu(container);
     const button = container?.querySelector('.post-lock-button');
     if (!menu || !button) return;
     const open = menu.classList.contains('hidden');
-    container.querySelectorAll('.post-visibility-menu').forEach((entry) => entry.classList.add('hidden'));
+    document.querySelectorAll('.post-visibility-menu').forEach((entry) => entry.classList.add('hidden'));
     menu.classList.toggle('hidden', !open);
     button.setAttribute('aria-expanded', String(open));
-    if (open) placeVisibilityMenu(container);
+    if (open) {
+        if (menu.parentElement !== document.body) document.body.append(menu);
+        placeVisibilityMenu(container);
+    }
 }
 
 export function closeComposerVisibilityMenu(container) {
-    container?.querySelector('.post-visibility-menu')?.classList.add('hidden');
+    const menu = visibilityMenu(container);
+    menu?.classList.add('hidden');
+    if (menu && container && menu.parentElement === document.body) container.append(menu);
     container?.querySelector('.post-lock-button')?.setAttribute('aria-expanded', 'false');
 }
 
@@ -99,7 +111,7 @@ export function bindComposerPostOptions(container, { onChange } = {}) {
         event.stopPropagation();
         toggleComposerVisibilityMenu(container);
     });
-    container.querySelector('.post-visibility-menu')?.addEventListener('click', (event) => {
+    const onVisibilityPick = (event) => {
         const button = event.target.closest('[data-visibility]');
         if (!button) return;
         setComposerPostOptions(container, {
@@ -108,7 +120,9 @@ export function bindComposerPostOptions(container, { onChange } = {}) {
         });
         closeComposerVisibilityMenu(container);
         onChange?.();
-    });
+    };
+    const menu = container.querySelector('.post-visibility-menu');
+    menu?.addEventListener('click', onVisibilityPick);
     container.querySelector('.post-article-button')?.addEventListener('click', () => {
         const current = readComposerPostOptions(container);
         setComposerPostOptions(container, { ...current, isArticle: !current.isArticle });
@@ -119,7 +133,8 @@ export function bindComposerPostOptions(container, { onChange } = {}) {
         if (event.key === 'Escape') closeComposerVisibilityMenu(container);
     });
     document.addEventListener('pointerdown', (event) => {
-        const menu = container.querySelector('.post-visibility-menu');
+        const menu = container.querySelector('.post-visibility-menu')
+            || document.querySelector('.post-visibility-menu:not(.hidden)');
         if (!menu || menu.classList.contains('hidden')) return;
         if (menu.contains(event.target) || event.target.closest?.('.post-lock-button')) return;
         closeComposerVisibilityMenu(container);

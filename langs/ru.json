@@ -2394,5 +2394,8 @@
   "analytics.top_posts": "Посты с наибольшим откликом",
   "analytics.empty": "Пока нет данных для показа",
   "analytics.empty_posts": "Пока нет популярных постов",
-  "common.action_failed": "Не удалось выполнить действие"
+  "common.action_failed": "Не удалось выполнить действие",
+  "lists.search_placeholder": "Найти пользователей",
+  "lists.member_count": "{count} участников",
+  "analytics.details": "Подробности"
 }

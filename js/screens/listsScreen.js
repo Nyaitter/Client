@@ -38,6 +38,18 @@ function pageItems(payload, key) {
     return [];
 }
 
+function listMemberCount(list) {
+    const value = list?.member_count ?? list?.members_count ?? list?.memberCount;
+    return Number.isFinite(Number(value)) ? Number(value) : null;
+}
+
+function listMeta(list) {
+    const parts = [t(list.is_private ? 'lists.private' : 'lists.public')];
+    const count = listMemberCount(list);
+    if (count != null) parts.push(t('lists.member_count', { count }));
+    return parts.join(' · ');
+}
+
 export async function showListsScreen({ id, ownerId } = {}, showScreenFn) {
     const screen = document.getElementById('lists-screen');
     const title = el('h2', 'nui-heading', t('nav.lists'));
@@ -48,7 +60,7 @@ export async function showListsScreen({ id, ownerId } = {}, showScreenFn) {
             <h2 id="page-title" class="nui-heading">${t('nav.lists')}</h2>
         </div>`;
         DOM.pageHeaderMain.querySelector('.header-back-btn')?.addEventListener('click', () => {
-            location.hash = ownerId ? '#lists' : '#lists';
+            location.hash = '#lists';
         });
     } else {
         DOM.pageHeaderMain.replaceChildren(title);
@@ -80,8 +92,8 @@ export async function showListsScreen({ id, ownerId } = {}, showScreenFn) {
 }
 
 async function renderListIndex(root, status, api, ownerId, isCurrent, showScreenFn) {
-    const toolbar = el('div', 'lg-toolbar');
     if (!ownerId) {
+        const toolbar = el('div', 'lg-toolbar');
         const create = actionButton(t('lists.create'), 'lg-action-btn is-primary');
         create.addEventListener('click', async () => {
             const name = (await showAppPrompt(t('lists.name'), ''))?.trim();
@@ -93,15 +105,30 @@ async function renderListIndex(root, status, api, ownerId, isCurrent, showScreen
                 status.textContent = error?.message || t('common.action_failed');
             }
         });
-        const find = actionButton(t('lists.find'));
-        find.addEventListener('click', async () => {
-            const query = (await showAppPrompt(t('nav.search_placeholder'), ''))?.trim();
+        toolbar.append(create);
+        root.append(toolbar);
+
+        const search = el('form', 'lg-search-field');
+        search.setAttribute('role', 'search');
+        const mark = el('span', 'lg-search-icon');
+        mark.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>';
+        mark.setAttribute('aria-hidden', 'true');
+        const input = el('input');
+        input.type = 'search';
+        input.placeholder = t('lists.search_placeholder');
+        input.setAttribute('aria-label', t('lists.search_placeholder'));
+        search.append(mark, input);
+        const results = el('div', 'lg-user-results');
+        search.addEventListener('submit', (event) => event.preventDefault());
+        input.addEventListener('keydown', async (event) => {
+            if (event.key !== 'Enter') return;
+            event.preventDefault();
+            const query = input.value.trim();
+            results.replaceChildren();
             if (!query) return;
             try {
                 const { users } = await api.users.search({ query, limit: 15 });
                 if (!isCurrent()) return;
-                root.querySelector('.lg-user-results')?.remove();
-                const results = el('div', 'lg-user-results');
                 if (!users?.length) results.append(emptyState(t('lists.search_empty')));
                 for (const user of users || []) {
                     const card = el('a', 'lg-list-card');
@@ -109,34 +136,33 @@ async function renderListIndex(root, status, api, ownerId, isCurrent, showScreen
                     const icon = el('div', 'lg-list-card-icon');
                     icon.innerHTML = ICONS.profile;
                     const copy = el('div', 'lg-list-card-copy');
-                    copy.append(el('div', 'lg-list-card-title', user.name || user.handle_id || ('#' + user.id)));
-                    results.append(card);
+                    copy.append(
+                        el('div', 'lg-list-card-title', user.name || user.handle_id || ('#' + user.id)),
+                        el('div', 'lg-list-card-meta', user.handle_id ? '@' + user.handle_id : ''),
+                    );
                     card.append(icon, copy);
+                    results.append(card);
                 }
-                root.append(results);
             } catch (error) {
                 status.textContent = error?.message || t('common.action_failed');
             }
         });
-        toolbar.append(create, find);
-        root.append(toolbar);
+        root.append(search, results);
     }
 
-    const mine = el('div', 'lg-glass-card');
-    mine.style.padding = '8px';
-    mine.style.display = 'flex';
-    mine.style.flexDirection = 'column';
-    mine.style.gap = '8px';
-    root.append(el('h3', 'lg-section-title', ownerId ? t('nav.lists') : t('lists.mine')), mine);
+    const columns = el('div', ownerId ? 'lg-list-stack' : 'lg-lists-columns');
+    const mineWrap = el('div', 'lg-list-stack');
+    const mine = el('div', 'lg-list-stack');
+    mineWrap.append(el('h3', 'lg-section-title', ownerId ? t('nav.lists') : t('lists.mine')), mine);
+    columns.append(mineWrap);
+    root.append(columns);
     await appendLists(mine, (page) => api.lists.list({ ...page, ownerId }), t('lists.empty'), isCurrent);
 
     if (!ownerId && isCurrent()) {
-        const subs = el('div', 'lg-glass-card');
-        subs.style.padding = '8px';
-        subs.style.display = 'flex';
-        subs.style.flexDirection = 'column';
-        subs.style.gap = '8px';
-        root.append(el('h3', 'lg-section-title', t('lists.subscriptions')), subs);
+        const subsWrap = el('div', 'lg-list-stack');
+        const subs = el('div', 'lg-list-stack');
+        subsWrap.append(el('h3', 'lg-section-title', t('lists.subscriptions')), subs);
+        columns.append(subsWrap);
         await appendLists(subs, (page) => api.lists.subscriptions(page), t('lists.empty_subscriptions'), isCurrent);
     }
 }
@@ -172,8 +198,9 @@ function listCard(list) {
     const copy = el('div', 'lg-list-card-copy');
     copy.append(
         el('div', 'lg-list-card-title', list.name || t('nav.lists')),
-        el('div', 'lg-list-card-meta', t(list.is_private ? 'lists.private' : 'lists.public')),
+        el('div', 'lg-list-card-meta', listMeta(list)),
     );
+    if (list.description) copy.append(el('div', 'lg-list-card-desc', list.description));
     card.append(icon, copy);
     return card;
 }
@@ -185,8 +212,9 @@ async function renderListDetail(root, status, api, id, isCurrent, showScreenFn) 
     heading.style.padding = '16px';
     heading.append(
         el('div', 'lg-list-card-title', list.name || t('nav.lists')),
-        el('div', 'lg-list-card-meta', t(list.is_private ? 'lists.private' : 'lists.public')),
+        el('div', 'lg-list-card-meta', listMeta(list)),
     );
+    if (list.description) heading.append(el('div', 'lg-list-card-desc', list.description));
     root.append(heading);
 
     const toolbar = el('div', 'lg-toolbar');

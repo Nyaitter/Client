@@ -53,11 +53,11 @@ export async function mountBookmarkFolders(content, { isCurrent, reloadAll }) {
         addPill('all', t('bookmarks.all'));
         addPill('unfiled', t('bookmarks.unfiled'));
         for (const folder of folders) addPill(String(folder.id), folder.name);
-        const create = el('button', 'lg-icon-btn lg-folder-create');
+        const create = el('button', 'lg-action-btn lg-folder-create');
         create.type = 'button';
         create.title = t('bookmarks.create_folder');
         create.setAttribute('aria-label', t('bookmarks.create_folder'));
-        create.innerHTML = ICONS.folder;
+        create.innerHTML = `${ICONS.folder}<span>${t('bookmarks.create_folder')}</span>`;
         create.addEventListener('click', async () => {
             const name = (await showAppPrompt(t('bookmarks.folder_name'), ''))?.trim();
             if (!name) return;
@@ -126,7 +126,7 @@ export async function mountBookmarkFolders(content, { isCurrent, reloadAll }) {
                 folderBody.append(empty);
             }
             for (const post of posts) {
-                const item = el('div', 'lg-glass-card');
+                const item = el('div', 'lg-folder-post');
                 const rendered = await renderPost(post, post.author, { userCache: getAllUsersCache(), clampHeight: true });
                 if (rendered) item.append(rendered);
                 const tools = el('div', 'bookmark-post-tools');

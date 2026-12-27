@@ -2394,5 +2394,8 @@
   "analytics.top_posts": "互動最多的貼文",
   "analytics.empty": "還沒有可統計的資料",
   "analytics.empty_posts": "還沒有互動較多的貼文",
-  "common.action_failed": "操作失敗"
+  "common.action_failed": "操作失敗",
+  "lists.search_placeholder": "搜尋使用者",
+  "lists.member_count": "{count} 位成員",
+  "analytics.details": "詳細資料"
 }

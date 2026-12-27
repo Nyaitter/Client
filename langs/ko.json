@@ -2394,5 +2394,8 @@
   "analytics.top_posts": "반응이 많은 게시물",
   "analytics.empty": "아직 집계할 데이터가 없습니다",
   "analytics.empty_posts": "반응이 많은 게시물이 아직 없습니다",
-  "common.action_failed": "작업에 실패했습니다"
+  "common.action_failed": "작업에 실패했습니다",
+  "lists.search_placeholder": "사용자 검색",
+  "lists.member_count": "{count}명",
+  "analytics.details": "상세"
 }

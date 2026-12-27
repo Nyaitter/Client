@@ -5,9 +5,7 @@ import { openPostModal } from './posts.js';
 import { openAccountSwitcherModal } from './auth.js';
 import {
     bindHoldableNav,
-    detachPanelToViewport,
     isMobileSidebarViewport,
-    positionPanelInViewport,
     restoreDetachedPanel,
     syncNavIndicator,
 } from './sidebar.js';
@@ -106,8 +104,13 @@ function setupMobileSidebarOverflow(overlay, signal, navigate) {
     };
     const positionOverflowPanel = () => {
         if (!toggle || panel.classList.contains('hidden')) return;
-        detachPanelToViewport(panel, overlay);
-        positionPanelInViewport(panel, toggle);
+        restoreDetachedPanel(panel);
+        panel.style.top = '';
+        panel.style.left = '';
+        panel.style.width = '';
+        panel.style.maxHeight = '';
+        panel.scrollTop = 0;
+        panel.scrollIntoView({ block: 'nearest' });
     };
     const toggleOverflow = () => {
         if (closeOverflow({ restoreFocus: true })) return;

@@ -1170,8 +1170,8 @@ const MOBILE_MORE_KEYS = Object.freeze(
 
 export const DEFAULT_SIDEBAR = Object.freeze({
     pc: Object.freeze({
-        bar: Object.freeze([...SIDEBAR_ITEM_KEYS]),
-        more: Object.freeze([]),
+        bar: Object.freeze(SIDEBAR_ITEM_KEYS.filter((key) => key !== 'lists' && key !== 'analytics')),
+        more: Object.freeze(['lists', 'analytics']),
     }),
     mobile: Object.freeze({
         bar: Object.freeze([...MOBILE_BAR_KEYS]),
