@@ -132,10 +132,12 @@ test('Folders are used inside Bookmarks and posts can move from All into a folde
     await folders.getByRole('tab', { name: 'Later' }).click();
     await screen.locator('.post:visible').getByText('Saved post 1', { exact: true }).waitFor();
     assert.equal(await screen.getByText('Saved post 2', { exact: true }).isVisible(), false);
-    await screen.getByRole('button', { name: 'Rename folder' }).click();
+    await screen.getByRole('button', { name: 'More' }).click();
+    await screen.getByRole('menuitem', { name: 'Rename folder' }).click();
     await answerDialog(page, 'Archive');
     await folders.getByRole('tab', { name: 'Archive' }).waitFor();
-    await screen.getByRole('button', { name: 'Delete folder' }).click();
+    await screen.getByRole('button', { name: 'More' }).click();
+    await screen.getByRole('menuitem', { name: 'Delete folder' }).click();
     await answerDialog(page);
     await screen.getByText('Saved post 2', { exact: true }).waitFor();
     assert.equal(await folders.getByRole('tab', { name: 'All' }).getAttribute('aria-selected'), 'true');
@@ -229,7 +231,7 @@ for (const [width, engine] of [[360, 'chromium'], [390, 'webkit']]) {
         assert.ok(await composer.locator('#post-submit-button').isVisible());
 
         await page.locator('#page-header > #account-button').evaluate(button => button.click());
-        await page.locator('.mobile-sidebar-menu .nav-item-post').click();
+        await page.locator('.mobile-sidebar-panel .nav-item-post').click();
         const modal = page.locator('#post-modal');
         await modal.locator('#post-content').fill('A draft');
         await modal.locator('.post-options-button').click();

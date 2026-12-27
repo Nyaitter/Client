@@ -2,6 +2,8 @@ import { t } from '../modules/i18n.js';
 import { renderPost, finalizePostSizes } from '../modules/posts.js';
 import { getAllUsersCache } from '../state.js';
 import { showAppConfirm, showAppPrompt } from '../utils/helpers.js';
+import { ICONS } from '../icons.js';
+import '../iconsExtra.js';
 import { appendCollectionPage, bindCollectionAction, collectionButton, element } from './collectionView.js';
 
 export function mountBookmarkFolders(content, all, search, isCurrent) {
@@ -24,13 +26,42 @@ export function mountBookmarkFolders(content, all, search, isCurrent) {
     const select = element('select', null, 'nui-input bookmark-folder-select');
     select.setAttribute('aria-label', t('bookmarks.folders'));
     select.hidden = true;
-    const create = collectionButton(t('bookmarks.create_folder'));
+    const create = collectionButton('');
+    create.classList.add('bookmark-folder-create');
+    create.setAttribute('aria-label', t('bookmarks.create_folder'));
+    create.title = t('bookmarks.create_folder');
+    create.innerHTML = ICONS.plus;
+    const manage = collectionButton('');
+    manage.classList.add('bookmark-folder-manage');
+    manage.setAttribute('aria-label', t('nav.more'));
+    manage.setAttribute('aria-haspopup', 'menu');
+    manage.setAttribute('aria-expanded', 'false');
+    manage.innerHTML = ICONS.more;
+    const menu = element('div', null, 'bookmark-folder-menu');
+    menu.setAttribute('role', 'menu');
+    menu.hidden = true;
     const rename = collectionButton(t('bookmarks.rename_folder'));
     const remove = collectionButton(t('bookmarks.delete_folder'));
+    rename.setAttribute('role', 'menuitem');
+    remove.setAttribute('role', 'menuitem');
+    menu.append(rename, remove);
     const retry = collectionButton(t('common.retry'));
-    const controls = [select, create, rename, remove];
-    actions.append(select, create, rename, remove, retry);
+    const controls = [select, create, manage, rename, remove];
+    actions.append(select, create, manage, menu, retry);
     retry.hidden = true;
+    manage.hidden = true;
+
+    const closeMenu = () => {
+        menu.hidden = true;
+        manage.setAttribute('aria-expanded', 'false');
+    };
+    manage.addEventListener('click', () => {
+        const open = menu.hidden;
+        menu.hidden = !open;
+        manage.setAttribute('aria-expanded', String(open));
+        if (open) rename.focus();
+    });
+    menu.addEventListener('click', () => closeMenu());
     let retryAction;
 
     function choices() {
@@ -61,8 +92,14 @@ export function mountBookmarkFolders(content, all, search, isCurrent) {
                 select.value = folder.id;
                 void showFolder(folder.id);
             });
+            if (selected) {
+                queueMicrotask(() => tab.scrollIntoView({ inline: 'nearest', block: 'nearest' }));
+            }
             return tab;
         }));
+        queueMicrotask(() => {
+            tabs.classList.toggle('is-overflowing', tabs.scrollWidth > tabs.clientWidth + 1);
+        });
     }
 
     function decoratePost(node, post, folderId = '') {
@@ -113,7 +150,14 @@ export function mountBookmarkFolders(content, all, search, isCurrent) {
                 move.disabled = false;
             }
         });
-        tools.append(move, destination);
+        move.textContent = '';
+        move.setAttribute('aria-label', t('bookmarks.move'));
+        move.title = t('bookmarks.move');
+        move.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
+        const actionsRow = node.querySelector('.post-actions');
+        tools.append(destination);
+        if (actionsRow) actionsRow.append(move);
+        else (node.querySelector('.post-main') || node).append(move);
         (node.querySelector('.post-main') || node).append(tools);
     }
 
@@ -123,8 +167,10 @@ export function mountBookmarkFolders(content, all, search, isCurrent) {
         retry.hidden = true;
         const showingAll = id === '';
         all.hidden = !showingAll;
-        search.classList.toggle('hidden', !showingAll);
-        rename.hidden = remove.hidden = !folders.some(folder => String(folder.id) === id);
+        search?.classList.remove('hidden');
+        const folderSelected = folders.some(folder => String(folder.id) === id);
+        manage.hidden = !folderSelected;
+        closeMenu();
         results.hidden = showingAll;
         results.replaceChildren();
         status.textContent = '';
@@ -221,7 +267,7 @@ export function mountBookmarkFolders(content, all, search, isCurrent) {
     }));
 
     select.append(option('', t('bookmarks.all')));
-    rename.hidden = remove.hidden = true;
+    manage.hidden = true;
     renderTabs();
     void mutate(async () => '');
     return decoratePost;

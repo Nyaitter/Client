@@ -518,9 +518,9 @@ body.mobile-sidebar-open {
         min-height: 0;
         flex: 1;
         flex-direction: column;
-        gap: 0.45rem;
+        gap: 0.2rem;
         overflow-y: auto;
-        padding: 0.6rem 1rem 1rem;
+        padding: 0.45rem 1rem 0.4rem;
     }
 
     .mobile-sidebar-menu .nav-item[href='#likes'],
@@ -571,22 +571,28 @@ body.mobile-sidebar-open {
         z-index: 1201;
     }
 
+    .mobile-sidebar-content > .nav-item-post,
     .mobile-sidebar-menu .nav-item-post {
         position: static;
         right: auto;
         bottom: auto;
-        width: 100%;
+        display: flex;
+        align-self: stretch;
+        width: auto;
         height: auto;
         justify-content: center;
-        margin-top: 0.5rem;
-        padding: 1rem;
+        min-height: 48px;
+        margin: 0.35rem 1rem 0.15rem;
+        padding: 0.85rem 1rem;
         text-align: center;
     }
 
+    .mobile-sidebar-content > .nav-item-post .nav-item-text,
     .mobile-sidebar-menu .nav-item-post .nav-item-text {
         display: inline;
     }
 
+    .mobile-sidebar-content > .nav-item-post .nav-item-icon,
     .mobile-sidebar-menu .nav-item-post .nav-item-icon {
         display: none;
     }

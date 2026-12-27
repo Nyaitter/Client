@@ -96,7 +96,7 @@
 }
 
 .post-form {
-    padding: 1rem;
+    padding: 0.7rem 1rem 0.45rem;
     display: flex;
     gap: 0.5rem;
     position: relative;
@@ -269,7 +269,7 @@
     width: 100%;
     min-width: 0;
     gap: 0.5rem;
-    padding-top: 0.5rem;
+    padding-top: 0.15rem;
     box-sizing: border-box;
 }
 
@@ -1161,7 +1161,8 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    max-width: 340px;
+    width: 100%;
+    max-width: none;
 }
 
 .post-menu {
@@ -1241,8 +1242,13 @@
 
 /* 寸法が分かる画像は、枠側で最終表示の大きさを予約し、画像は枠に追従させる */
 .attachment-item-sized {
-    width: min(calc(var(--attachment-width) * 0.8px), 100%, calc(15em * var(--attachment-width) / var(--attachment-height)));
+    width: min(100%, calc(28rem * var(--attachment-width) / var(--attachment-height)));
     aspect-ratio: var(--attachment-width) / var(--attachment-height);
+}
+
+.post .attachment-item-sized > img,
+.post .attachment-item-sized > video {
+    max-height: none;
 }
 
 .attachment-item-sized > img {

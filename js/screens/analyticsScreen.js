@@ -44,22 +44,28 @@ function summaryStrip(totals) {
 
 function trendChart(daily) {
     const chart = element('div', null, 'analytics-chart');
+    const frame = element('div', null, 'analytics-chart-frame');
+    const scale = element('div', null, 'analytics-chart-scale');
     const plot = element('div', null, 'analytics-chart-plot');
     const max = Math.max(1, ...daily.map((day) => Number(day.impressions) || 0));
+    const number = new Intl.NumberFormat(getLanguage());
+    const ticks = [max, Math.round(max / 2), 0];
+    for (const tick of ticks) scale.append(element('span', number.format(tick)));
     for (const day of daily) {
         const bar = element('span', null, 'analytics-chart-bar');
         const value = Number(day.impressions) || 0;
-        bar.style.setProperty('--bar', String(Math.max(0.06, value / max)));
+        bar.style.setProperty('--bar', String(Math.max(0.04, value / max)));
         bar.title = `${day.date} ${value}`;
         plot.append(bar);
     }
+    frame.append(scale, plot);
     const axis = element('div', null, 'analytics-chart-axis');
     const short = new Intl.DateTimeFormat(getLanguage(), { month: 'numeric', day: 'numeric', timeZone: 'UTC' });
     if (daily.length) {
         axis.append(element('span', short.format(new Date(daily[0].date))));
         axis.append(element('span', short.format(new Date(daily.at(-1).date))));
     }
-    chart.append(plot, axis);
+    chart.append(frame, axis);
     return chart;
 }
 

@@ -9,9 +9,9 @@ html[data-ui-style="modern"] {
 
     --nui-glass: var(--pg-bg-color);
     --nui-glass-border: var(--nui-border);
-    --nui-glass-floating-filter: blur(1.12px) saturate(175%);
-    --nui-glass-overlay-filter: blur(6.4px) saturate(150%);
-    --nui-glass-bar-filter: blur(2.4px) saturate(160%);
+    --nui-glass-floating-filter: blur(22px) saturate(180%);
+    --nui-glass-overlay-filter: blur(18px) saturate(160%);
+    --nui-glass-bar-filter: blur(24px) saturate(170%);
     --nui-glass-specular: rgb(255 255 255 / 0.55);
     --nui-glass-foot: rgb(0 0 0 / 0.10);
     --nui-rim-top: rgb(255 255 255 / 0.35);
@@ -25,7 +25,7 @@ html[data-ui-style="modern"] {
 
 @supports (color: color-mix(in srgb, white, transparent)) {
     html[data-ui-style="modern"] {
-        --nui-glass: color-mix(in srgb, var(--nui-surface) 85%, transparent);
+        --nui-glass: color-mix(in srgb, var(--nui-surface) 94%, transparent);
         --nui-popover-bg: color-mix(in srgb, var(--nui-surface) 94%, transparent);
         --nui-glass-border: color-mix(in srgb, var(--nui-text) 14%, transparent);
     }
@@ -34,11 +34,11 @@ html[data-ui-style="modern"] {
 /* 屈折が使える環境でも、ドックと見出しの文字が背面に溶けないよう
    薄い面の色を残す。完全な透明だと、流れる投稿がラベルの下で読めてしまう。 */
 html[data-ui-style="modern"]:where([data-modern-glass-refraction]) {
-    --nui-glass: color-mix(in srgb, var(--nui-surface) 90%, transparent);
+    --nui-glass: color-mix(in srgb, var(--nui-surface) 94%, transparent);
 }
 
 html[data-ui-style="modern"][data-theme="dark"]:where([data-modern-glass-refraction]) {
-    --nui-glass: color-mix(in srgb, var(--nui-surface) 92%, transparent);
+    --nui-glass: color-mix(in srgb, var(--nui-surface) 95%, transparent);
 }
 
 @supports (background-color: color-mix(in srgb, white, transparent)) {
@@ -108,7 +108,7 @@ html[data-ui-style="modern"] #left-nav::before {
     inset: 0;
     z-index: 0;
     border-radius: inherit;
-    background: var(--nui-surface);
+    background: color-mix(in srgb, var(--nui-surface) 42%, transparent);
     pointer-events: none;
 }
 
@@ -118,7 +118,7 @@ html[data-ui-style="modern"] #left-nav > * {
 }
 
 html[data-ui-style="modern"][data-modern-glass-refraction] #left-nav {
-    background: var(--nui-surface);
+    background: var(--nui-glass);
 }
 
 html[data-ui-style="modern"] #left-nav {
@@ -715,6 +715,7 @@ html[data-ui-style="modern"] .group-ui-page-heading {
     -webkit-backdrop-filter: var(--nui-glass-bar-filter);
     backdrop-filter: var(--nui-glass-bar-filter);
     border-bottom: 0.8px solid var(--nui-glass-border);
+    box-shadow: inset 0 0.8px 0 var(--nui-rim-top);
 }
 
 /* The profile header is not a header yet at the top of the profile:
@@ -761,6 +762,7 @@ html[data-ui-style="modern"] .group-post-tab-button:focus-visible {
 /* サイドメニューのポストボタンは、アクセント色をそのまま塗る普通の
    ボタン。照りも影も付けず、形は他のボタンと同じ角丸に揃える。 */
 html[data-ui-style="modern"] #nav-menu-top > .nav-item-post,
+html[data-ui-style="modern"] .mobile-sidebar-content > .nav-item-post,
 html[data-ui-style="modern"] .mobile-sidebar-menu .nav-item-post {
     background: var(--nui-accent);
     color: #fff;
@@ -773,13 +775,15 @@ html[data-ui-style="modern"] .mobile-sidebar-menu .nav-item-post {
 }
 
 html[data-ui-style="modern"] #nav-menu-top > .nav-item-post:hover:not(:disabled),
+html[data-ui-style="modern"] .mobile-sidebar-content > .nav-item-post:hover:not(:disabled),
 html[data-ui-style="modern"] .mobile-sidebar-menu .nav-item-post:hover:not(:disabled) {
     background: var(--nui-accent-hover);
 }
 
 html[data-ui-style="modern"] #nav-menu-top > .nav-item-post:active:not(:disabled),
+html[data-ui-style="modern"] .mobile-sidebar-content > .nav-item-post:active:not(:disabled),
 html[data-ui-style="modern"] .mobile-sidebar-menu .nav-item-post:active:not(:disabled) {
-    background: color-mix(in srgb, var(--nui-accent) 88%, black);
+    background: var(--nui-accent);
 }
 
 html[data-ui-style="modern"] .group-ui-page-heading > .settings-primary-button {
@@ -1497,9 +1501,12 @@ html[data-ui-style="modern"] .collection-row-title:focus-visible {
 }
 
 html[data-ui-style="modern"] .mobile-sidebar-panel {
-    background: color-mix(in srgb, var(--nui-surface) 96%, transparent);
-    -webkit-backdrop-filter: blur(18px) saturate(140%);
-    backdrop-filter: blur(18px) saturate(140%);
+    background: color-mix(in srgb, var(--nui-surface) 94%, transparent);
+    -webkit-backdrop-filter: blur(24px) saturate(160%);
+    backdrop-filter: blur(24px) saturate(160%);
+    box-shadow:
+        inset -0.8px 0 0 var(--nui-rim-top),
+        0.35rem 0 1.4rem rgba(0, 0, 0, 0.18);
 }
 
 html[data-ui-style="modern"] .nav-overflow-panel {
@@ -1508,30 +1515,137 @@ html[data-ui-style="modern"] .nav-overflow-panel {
 
 html[data-ui-style="modern"] .nui-button:active:not(:disabled),
 html[data-ui-style="modern"] #nav-menu-top > .nav-item-post:active:not(:disabled),
+html[data-ui-style="modern"] .mobile-sidebar-content > .nav-item-post:active:not(:disabled),
 html[data-ui-style="modern"] .mobile-sidebar-menu .nav-item-post:active:not(:disabled) {
     background: var(--nui-accent);
     outline: 1.6px solid color-mix(in srgb, var(--nui-text) 28%, transparent);
     outline-offset: 1px;
 }
 
-html[data-ui-style="modern"] .bookmark-folder-actions > .nui-button-secondary,
+html[data-ui-style="modern"] .bookmark-folder-create,
+html[data-ui-style="modern"] .bookmark-folder-manage,
 html[data-ui-style="modern"] .bookmark-move-button.nui-button-secondary {
-    min-height: 48px;
-    padding: 0.4rem 0.15rem;
     border: 0;
-    border-radius: 0;
     background: transparent;
     color: var(--nui-text);
     box-shadow: none;
 }
 
-html[data-ui-style="modern"] .bookmark-folder-actions > .nui-button-secondary:hover:not(:disabled),
-html[data-ui-style="modern"] .bookmark-move-button.nui-button-secondary:hover:not(:disabled) {
+html[data-ui-style="modern"] .bookmark-folder-menu > .nui-button-secondary {
+    border: 0;
+    border-radius: 8px;
     background: transparent;
-    color: var(--primary-color);
+    box-shadow: none;
 }
 
-html[data-ui-style="modern"] .bookmark-move-button.nui-button-secondary {
-    color: var(--nui-muted, var(--secondary-text-color));
-    font-weight: 700;
+html[data-ui-style="modern"] .collection-screen > .collection-actions .nui-button,
+html[data-ui-style="modern"] .collection-screen > .collection-actions .nui-button-secondary {
+    min-height: 48px;
+    border-radius: 999px;
+    padding-inline: 1rem;
+}
+
+html[data-ui-style="modern"] .collection-screen > .collection-actions .nui-button-secondary {
+    border: 0.8px solid var(--nui-border);
+    background: var(--nui-surface);
+    color: var(--nui-text);
+}
+
+@media (min-width: 881px) {
+    html[data-ui-style="modern"] .app-container {
+        width: min(100%, 1260px);
+        margin-inline: auto;
+        justify-content: center;
+    }
+
+    html[data-ui-style="modern"] #left-nav {
+        width: 236px;
+    }
+
+    html[data-ui-style="modern"] #main-content {
+        flex: 0 1 660px;
+        width: 660px;
+        max-width: 660px;
+    }
+
+    html[data-ui-style="modern"] #right-sidebar {
+        width: 332px;
+    }
+}
+
+html[data-ui-style="modern"] #page-header > #account-button:focus-visible {
+    outline: none;
+}
+
+html[data-ui-style="modern"] #page-header > #account-button:focus-visible .user-icon,
+html[data-ui-style="modern"] #page-header > #account-button:focus-visible img {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 2px;
+    border-radius: 50%;
+}
+
+html[data-ui-style="modern"] .post-actions button {
+    position: relative;
+    padding: 12px 2px;
+    margin: -12px 0;
+}
+
+html[data-ui-style="modern"] .post-menu-btn {
+    padding: 12px;
+    margin: -12px;
+}
+
+html[data-ui-style="modern"] .mcs-msg-topbar .mcs-msg-back,
+html[data-ui-style="modern"] .mcs-msg-topbar .mcs-icon-button {
+    position: relative;
+    min-height: 48px;
+}
+
+html[data-ui-style="modern"] .mcs-msg-topbar .mcs-msg-back::after,
+html[data-ui-style="modern"] .mcs-msg-topbar .mcs-icon-button::after {
+    content: '';
+    position: absolute;
+    inset: -4px;
+}
+
+html[data-ui-style="modern"] .mcs-msg-composer {
+    background: var(--nui-glass);
+    -webkit-backdrop-filter: var(--nui-glass-bar-filter);
+    backdrop-filter: var(--nui-glass-bar-filter);
+    border-top: 0.8px solid var(--nui-glass-border);
+    box-shadow: inset 0 0.8px 0 var(--nui-rim-top);
+}
+
+html[data-ui-style="modern"] .mobile-sidebar-menu .nav-overflow-panel {
+    position: static;
+    z-index: auto;
+    width: auto;
+    max-height: none;
+    margin: 0.1rem 0 0.15rem;
+    padding: 0 0 0 0.85rem;
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+}
+
+html[data-ui-style="modern"] .mobile-sidebar-menu .nav-overflow-panel .nav-item {
+    min-height: 3.15rem;
+    padding-left: 1.15rem;
+}
+
+html[data-ui-style="modern"] .mobile-sidebar-menu {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+html[data-ui-style="modern"] .mobile-sidebar-content > .nav-item-post {
+    flex: none;
+}
+
+html[data-ui-style="modern"] #main-screen .post-form .markdown-textarea-editor,
+html[data-ui-style="modern"] #main-screen .post-form .markdown-content-editor,
+html[data-ui-style="modern"] #main-screen .post-form textarea {
+    min-height: 36px;
 }

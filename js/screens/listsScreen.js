@@ -3,6 +3,7 @@ import { renderPost, finalizePostSizes } from '../modules/posts.js';
 import { cacheUser, getCachedUser } from '../modules/cache.js';
 import { getAllUsersCache } from '../state.js';
 import { showAppConfirm, showAppPrompt } from '../utils/helpers.js';
+import { ICONS } from '../icons.js';
 import { appendCollectionPage, element, openCollectionScreen } from './collectionView.js';
 
 function link(label, href) {
@@ -42,11 +43,15 @@ export async function showListsScreen({ id, ownerId }, showScreenFn, { membersOp
 
     function renderLists({ lists }) {
         return lists.map(list => {
-            const row = element('div', null, 'collection-row');
             const url = '#lists/' + encodeURIComponent(list.id);
+            const row = link('', url);
+            row.className = 'collection-row collection-row-link';
+            row.setAttribute('aria-label', list.name);
+            const icon = element('span', null, 'collection-row-icon');
+            icon.innerHTML = ICONS.lists;
+            icon.setAttribute('aria-hidden', 'true');
             const copy = element('div', null, 'collection-row-copy');
-            const title = link(list.name, url);
-            title.className = 'collection-row-title';
+            const title = element('span', list.name, 'collection-row-title');
             const meta = element('p', null, 'collection-row-meta');
             const privacy = t(list.is_private ? 'lists.private' : 'lists.public');
             meta.textContent = list.member_count == null
@@ -54,7 +59,9 @@ export async function showListsScreen({ id, ownerId }, showScreenFn, { membersOp
                 : `${privacy} · ${t('lists.members')} ${list.member_count}`;
             copy.append(title, meta);
             if (list.description) copy.append(element('p', list.description, 'collection-row-desc'));
-            row.append(copy);
+            const chevron = element('span', null, 'collection-row-chevron');
+            chevron.setAttribute('aria-hidden', 'true');
+            row.append(icon, copy, chevron);
             return row;
         });
     }
@@ -68,8 +75,9 @@ export async function showListsScreen({ id, ownerId }, showScreenFn, { membersOp
                 const create = button(actions, t('lists.create'), () => editName('', name => lists.create({ name, isPrivate: true })));
                 create.classList.remove('nui-button-secondary');
                 create.classList.add('nui-button');
-                button(actions, t('lists.find'), () => searchUsers(found, user =>
+                const find = button(actions, t('lists.find'), () => searchUsers(found, user =>
                     link(user.name || user.handle_id, '#lists/user/' + user.id)));
+                find.classList.add('collection-secondary-action');
             }
             await page(body, t('lists.empty'), params => lists.list({ ...params, ownerId }), renderLists);
             if (!ownerId && isCurrent()) {

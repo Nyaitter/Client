@@ -5,10 +5,7 @@ import { openPostModal } from './posts.js';
 import { openAccountSwitcherModal } from './auth.js';
 import {
     bindHoldableNav,
-    detachPanelToViewport,
     isMobileSidebarViewport,
-    positionPanelInViewport,
-    restoreDetachedPanel,
     syncNavIndicator,
 } from './sidebar.js';
 import '../iconsExtra.js';
@@ -68,7 +65,7 @@ export function closeMobileSidebar({ fromHistory = false, restoreFocus = true } 
     }
 }
 
-function setupMobileSidebarOverflow(overlay, signal, navigate) {
+function setupMobileSidebarOverflow(overlay, signal) {
     const menu = overlay.querySelector('.mobile-sidebar-menu');
     const postButton = menu?.querySelector('.nav-item-post');
     const menuLinks = menu
@@ -100,48 +97,34 @@ function setupMobileSidebarOverflow(overlay, signal, navigate) {
         if (restoreFocus && wasOpen && canFocus(toggle)) toggle.focus({ preventScroll: true });
         overflow.classList.remove('is-open');
         panel.classList.add('hidden');
-        restoreDetachedPanel(panel);
         toggle?.setAttribute('aria-expanded', 'false');
         return wasOpen;
-    };
-    const positionOverflowPanel = () => {
-        if (!toggle || panel.classList.contains('hidden')) return;
-        detachPanelToViewport(panel, overlay);
-        positionPanelInViewport(panel, toggle);
     };
     const toggleOverflow = () => {
         if (closeOverflow({ restoreFocus: true })) return;
         overflow.classList.add('is-open');
         panel.classList.remove('hidden');
         toggle.setAttribute('aria-expanded', 'true');
-        positionOverflowPanel();
-        const motion = overlay.querySelector('.mobile-sidebar-panel').getAnimations();
-        if (motion.length) void Promise.allSettled(motion.map(animation => animation.finished)).then(() => {
-            if (!signal.aborted) positionOverflowPanel();
-        });
         panel.querySelector(FOCUSABLE)?.focus();
     };
     function applyOverflow() {
         if (!menu.isConnected || signal.aborted) return;
         const focused = document.activeElement;
-        const focusWasInMenu = menu.contains(focused) || panel.contains(focused);
-        closeOverflow();
+        const focusWasInMenu = menu.contains(focused);
+        const wasOpen = overflow.classList.contains('is-open');
+        // ドロワーはスクロールで全項目へ届く。あふれた項目を浮かせた箱へ移さない。
         flexLinks.forEach(item => menu.insertBefore(item, postButton || null));
         panel.replaceChildren(...pinnedLinks);
         overflow.remove();
-        if (pinnedLinks.length || menu.scrollHeight > menu.clientHeight) {
+        if (pinnedLinks.length) {
             menu.insertBefore(overflow, postButton || null);
-            const excess = menu.scrollHeight - menu.clientHeight;
-            if (excess > 0) {
-                // 実寸（翻訳・拡大・行間を含む）を一括で読み、末尾から収まらない分を移す。
-                const edge = overflow.offsetTop;
-                let split = flexLinks.length;
-                do {
-                    split -= 1;
-                } while (split > 0 && edge - flexLinks[split].offsetTop < excess);
-                panel.prepend(...flexLinks.slice(split));
+            if (wasOpen) {
+                overflow.classList.add('is-open');
+                panel.classList.remove('hidden');
+                toggle?.setAttribute('aria-expanded', 'true');
+            } else {
+                closeOverflow();
             }
-            if (!panel.childElementCount) overflow.remove();
         }
         syncNavIndicator(menu);
         if (focusWasInMenu) {
@@ -150,34 +133,13 @@ function setupMobileSidebarOverflow(overlay, signal, navigate) {
         }
     }
 
-    // 初回は遷移前に並べ終える。以降はこのメニューのリサイズ時だけ更新する。
     applyOverflow();
-    let resizeFrame = 0;
-    window.addEventListener('resize', () => {
-        if (resizeFrame) return;
-        resizeFrame = requestAnimationFrame(() => {
-            resizeFrame = 0;
-            applyOverflow();
-        });
-    }, { passive: true, signal });
     signal.addEventListener('abort', () => {
-        cancelAnimationFrame(resizeFrame);
         closeOverflow();
     }, { once: true });
     toggle?.addEventListener('click', (event) => {
         event.stopPropagation();
         toggleOverflow();
-    }, { signal });
-    // パネルはオーバーレイ直下へ移すため、項目のタップはここで受ける。
-    panel.addEventListener('click', (event) => {
-        const navigationItem = event.target.closest('a.nav-item');
-        if (!navigationItem) return;
-        event.preventDefault();
-        event.stopPropagation();
-        navigate?.(navigationItem.getAttribute('href') || '#');
-    }, { signal });
-    document.addEventListener('click', (event) => {
-        if (!overflow.contains(event.target) && !panel.contains(event.target)) closeOverflow();
     }, { signal });
     return { close: closeOverflow, panel, toggle };
 }
@@ -278,8 +240,10 @@ export function openMobileSidebar({ opener = document.activeElement } = {}) {
         consumeSidebarHistoryEntry({ restoreFocus: !change });
         if (change) window.location.hash = destinationHash;
     }
-    const overflow = setupMobileSidebarOverflow(overlay, signal, navigateTo);
+    const overflow = setupMobileSidebarOverflow(overlay, signal);
     const sidebarMenu = overlay.querySelector('.mobile-sidebar-menu');
+    const sidebarPost = sidebarMenu?.querySelector('.nav-item-post');
+    if (sidebarMenu && sidebarPost) sidebarMenu.after(sidebarPost);
     bindHoldableNav(sidebarMenu);
     overlay.querySelector('.mobile-sidebar-close').focus({ preventScroll: true });
     // 確定した初期位置からCSSで動かす。アニメーション中にDOMの配置は変えない。
