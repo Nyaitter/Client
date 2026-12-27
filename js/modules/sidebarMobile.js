@@ -5,7 +5,10 @@ import { openPostModal } from './posts.js';
 import { openAccountSwitcherModal } from './auth.js';
 import {
     bindHoldableNav,
+    detachPanelToViewport,
     isMobileSidebarViewport,
+    positionPanelInViewport,
+    restoreDetachedPanel,
     syncNavIndicator,
 } from './sidebar.js';
 import '../iconsExtra.js';
@@ -65,7 +68,7 @@ export function closeMobileSidebar({ fromHistory = false, restoreFocus = true } 
     }
 }
 
-function setupMobileSidebarOverflow(overlay, signal) {
+function setupMobileSidebarOverflow(overlay, signal, navigate) {
     const menu = overlay.querySelector('.mobile-sidebar-menu');
     const postButton = menu?.querySelector('.nav-item-post');
     const menuLinks = menu
@@ -97,22 +100,33 @@ function setupMobileSidebarOverflow(overlay, signal) {
         if (restoreFocus && wasOpen && canFocus(toggle)) toggle.focus({ preventScroll: true });
         overflow.classList.remove('is-open');
         panel.classList.add('hidden');
+        restoreDetachedPanel(panel);
         toggle?.setAttribute('aria-expanded', 'false');
         return wasOpen;
+    };
+    const positionOverflowPanel = () => {
+        if (!toggle || panel.classList.contains('hidden')) return;
+        detachPanelToViewport(panel, overlay);
+        positionPanelInViewport(panel, toggle);
     };
     const toggleOverflow = () => {
         if (closeOverflow({ restoreFocus: true })) return;
         overflow.classList.add('is-open');
         panel.classList.remove('hidden');
         toggle.setAttribute('aria-expanded', 'true');
+        positionOverflowPanel();
+        const motion = overlay.querySelector('.mobile-sidebar-panel')?.getAnimations() || [];
+        if (motion.length) void Promise.allSettled(motion.map(animation => animation.finished)).then(() => {
+            if (!signal.aborted) positionOverflowPanel();
+        });
         panel.querySelector(FOCUSABLE)?.focus();
     };
     function applyOverflow() {
         if (!menu.isConnected || signal.aborted) return;
         const focused = document.activeElement;
-        const focusWasInMenu = menu.contains(focused);
+        const focusWasInMenu = menu.contains(focused) || panel.contains(focused);
         const wasOpen = overflow.classList.contains('is-open');
-        // ドロワーはスクロールで全項目へ届く。あふれた項目を浮かせた箱へ移さない。
+        closeOverflow();
         flexLinks.forEach(item => menu.insertBefore(item, postButton || null));
         panel.replaceChildren(...pinnedLinks);
         overflow.remove();
@@ -122,8 +136,7 @@ function setupMobileSidebarOverflow(overlay, signal) {
                 overflow.classList.add('is-open');
                 panel.classList.remove('hidden');
                 toggle?.setAttribute('aria-expanded', 'true');
-            } else {
-                closeOverflow();
+                positionOverflowPanel();
             }
         }
         syncNavIndicator(menu);
@@ -134,12 +147,32 @@ function setupMobileSidebarOverflow(overlay, signal) {
     }
 
     applyOverflow();
+    let resizeFrame = 0;
+    window.addEventListener('resize', () => {
+        if (resizeFrame) return;
+        resizeFrame = requestAnimationFrame(() => {
+            resizeFrame = 0;
+            if (overflow.classList.contains('is-open')) positionOverflowPanel();
+        });
+    }, { passive: true, signal });
     signal.addEventListener('abort', () => {
+        cancelAnimationFrame(resizeFrame);
         closeOverflow();
     }, { once: true });
     toggle?.addEventListener('click', (event) => {
         event.stopPropagation();
         toggleOverflow();
+    }, { signal });
+    // パネルはオーバーレイ直下へ移すため、項目のタップはここで受ける。
+    panel.addEventListener('click', (event) => {
+        const navigationItem = event.target.closest('a.nav-item');
+        if (!navigationItem) return;
+        event.preventDefault();
+        event.stopPropagation();
+        navigate?.(navigationItem.getAttribute('href') || '#');
+    }, { signal });
+    document.addEventListener('click', (event) => {
+        if (!overflow.contains(event.target) && !panel.contains(event.target)) closeOverflow();
     }, { signal });
     return { close: closeOverflow, panel, toggle };
 }
@@ -240,7 +273,7 @@ export function openMobileSidebar({ opener = document.activeElement } = {}) {
         consumeSidebarHistoryEntry({ restoreFocus: !change });
         if (change) window.location.hash = destinationHash;
     }
-    const overflow = setupMobileSidebarOverflow(overlay, signal);
+    const overflow = setupMobileSidebarOverflow(overlay, signal, navigateTo);
     const sidebarMenu = overlay.querySelector('.mobile-sidebar-menu');
     const sidebarPost = sidebarMenu?.querySelector('.nav-item-post');
     if (sidebarMenu && sidebarPost) sidebarMenu.after(sidebarPost);

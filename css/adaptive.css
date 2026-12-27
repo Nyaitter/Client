@@ -567,8 +567,25 @@ body.mobile-sidebar-open {
         display: block;
     }
 
-    .mobile-sidebar-menu .nav-overflow-panel {
+    .mobile-sidebar-menu .nav-overflow-panel,
+    #mobile-nav-overflow-panel {
         z-index: 1201;
+    }
+
+    #mobile-nav-overflow-panel .nav-item {
+        flex: none;
+        box-sizing: border-box;
+        width: 100%;
+        min-height: 3.5rem;
+        justify-content: flex-start;
+        padding: 0.8rem 1rem;
+        font-size: 1.1rem;
+        gap: 0.55rem;
+        font-weight: 700;
+    }
+
+    #mobile-nav-overflow-panel .nav-item .nav-item-text {
+        display: inline;
     }
 
     .mobile-sidebar-content > .nav-item-post,
