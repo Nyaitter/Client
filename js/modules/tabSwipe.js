@@ -243,7 +243,6 @@ export function getTabKeyFromButton(button) {
     if (!button || !(button instanceof Element)) return '';
     return button.dataset.tab
         || button.dataset.subTab
-        || button.dataset.dmTab
         || button.dataset.groupTab
         || button.dataset.roleTab
         || button.dataset.manageTab
@@ -273,7 +272,7 @@ export function scrollTabIntoCenter(tabButton) {
 
     if (!container || container === document.body || container === document.documentElement) {
         container = tabButton.closest(
-            '.timeline-tabs-sticky-container, .timeline-tabs, #profile-tabs, #profile-sub-tabs-container, .profile-sub-tabs, .dm-tabs-container, .group-ui-post-tabs, .group-ui-manage-tabs, .settings-group-list'
+            '.timeline-tabs-sticky-container, .timeline-tabs, #profile-tabs, #profile-sub-tabs-container, .profile-sub-tabs, .group-ui-post-tabs, .group-ui-manage-tabs, .settings-group-list'
         ) || tabButton.parentElement;
     }
 
@@ -316,7 +315,7 @@ export function scrollTabIntoCenter(tabButton) {
 export function initTabGroup(options = {}) {
     const {
         container,
-        tabSelector = '.tab-button, .timeline-tab-button, .dm-tab-button, .settings-group-button, [data-tab], [data-sub-tab], [data-dm-tab]',
+        tabSelector = '.tab-button, .timeline-tab-button, .settings-group-button, [data-tab], [data-sub-tab]',
         contentContainer = null,
         activeClass = 'active',
         getTabKey = getTabKeyFromButton,
@@ -533,13 +532,6 @@ function getActiveSwipeTarget(screen) {
         if (tabs.length && activeIndex !== -1 && el) return { el, count: tabs.length, activeIndex, keys: tabs.map(getTabKeyFromButton) };
         return null;
     }
-    if (screen === 'dm') {
-        const tabs = getVisibleTabButtons('.dm-tabs-container .dm-tab-button');
-        const activeIndex = tabs.findIndex((btn) => btn.classList.contains('active'));
-        const el = document.getElementById('dm-list-container');
-        if (tabs.length && activeIndex !== -1 && el) return { el, count: tabs.length, activeIndex, keys: tabs.map(getTabKeyFromButton) };
-        return null;
-    }
     if (screen === 'group') {
         const tabs = getVisibleTabButtons('.group-ui-post-tabs .tab-button, .group-ui-manage-tabs .settings-group-button');
         const activeIndex = tabs.findIndex((btn) => btn.classList.contains('active'));
@@ -735,7 +727,7 @@ export function setupTabSwipeNavigation() {
             return true;
         }
         // Ignore tap/swipe starting on tab buttons or tab bar containers
-        if (target.closest('.tab-button, .timeline-tab-button, .dm-tab-button, .settings-group-button, [data-tab], [data-sub-tab], [data-dm-tab], [data-group-tab], [data-role-tab], [data-manage-tab], [data-tab-key], [role="tab"], .timeline-tabs, .timeline-tabs-sticky-container, #profile-tabs, #profile-sub-tabs-container, .profile-sub-tabs, .dm-tabs-container, .group-ui-post-tabs, .group-ui-manage-tabs, .settings-group-list, .tabs-container, [role="tablist"]')) {
+        if (target.closest('.tab-button, .timeline-tab-button, .settings-group-button, [data-tab], [data-sub-tab], [data-group-tab], [data-role-tab], [data-manage-tab], [data-tab-key], [role="tab"], .timeline-tabs, .timeline-tabs-sticky-container, #profile-tabs, #profile-sub-tabs-container, .profile-sub-tabs, .group-ui-post-tabs, .group-ui-manage-tabs, .settings-group-list, .tabs-container, [role="tablist"]')) {
             return true;
         }
         // Check active dynamic tab group containers
@@ -901,26 +893,6 @@ export function setupTabSwipeNavigation() {
         }
     }
 
-    function handleDmSwipe(direction) {
-        const dmTabs = Array.from(document.querySelectorAll('.dm-tabs-container .dm-tab-button'))
-            .filter((btn) => !btn.classList.contains('hidden') && btn.offsetParent !== null);
-        if (dmTabs.length > 0) {
-            const activeIndex = dmTabs.findIndex((btn) => btn.classList.contains('active'));
-            if (activeIndex !== -1) {
-                if (direction === -1 && activeIndex === 0) {
-                    openMobileSidebar();
-                    return;
-                }
-                const targetIndex = activeIndex + direction;
-                if (targetIndex >= 0 && targetIndex < dmTabs.length) {
-                    dmTabs[targetIndex].click();
-                    return;
-                }
-            }
-        }
-        if (direction === -1) openMobileSidebar();
-    }
-
     function handleGroupSwipe(direction) {
         const groupTabs = Array.from(document.querySelectorAll('.group-ui-post-tabs .tab-button, .group-ui-manage-tabs .settings-group-button'))
             .filter((btn) => !btn.classList.contains('hidden') && btn.offsetParent !== null);
@@ -939,6 +911,14 @@ export function setupTabSwipeNavigation() {
             }
         }
         if (direction === -1) openMobileSidebar();
+    }
+
+    function switchTab(screen, direction) {
+        if (handleDynamicTabGroupSwipe(direction)) return;
+        if (screen === 'home') handleHomeSwipe(direction);
+        else if (screen === 'profile') handleProfileSwipe(direction);
+        else if (screen === 'group') handleGroupSwipe(direction);
+        else if (direction === -1) openMobileSidebar();
     }
 
     document.addEventListener('touchstart', (e) => {
@@ -1044,17 +1024,7 @@ export function setupTabSwipeNavigation() {
         const follow = activeFollow;
         if (follow && follow.canStep && Math.abs(follow.dx) > 1) {
             pendingTabSwitchOffsets.set(follow.el, follow.dx);
-            if (!handleDynamicTabGroupSwipe(direction)) {
-                if (screen === 'home') {
-                    handleHomeSwipe(direction);
-                } else if (screen === 'profile') {
-                    handleProfileSwipe(direction);
-                } else if (screen === 'dm') {
-                    handleDmSwipe(direction);
-                } else if (screen === 'group') {
-                    handleGroupSwipe(direction);
-                }
-            }
+            switchTab(screen, direction);
             if (pendingTabSwitchOffsets.has(follow.el)) {
                 // 切替が起きなかった。指の位置から元へ戻す。
                 pendingTabSwitchOffsets.delete(follow.el);
@@ -1064,22 +1034,7 @@ export function setupTabSwipeNavigation() {
         }
         cancelActiveFollow();
 
-        // First attempt dynamically registered tab controller swipe
-        if (handleDynamicTabGroupSwipe(direction)) return;
-
-        if (screen === 'home') {
-            handleHomeSwipe(direction);
-        } else if (screen === 'profile') {
-            handleProfileSwipe(direction);
-        } else if (screen === 'dm') {
-            handleDmSwipe(direction);
-        } else if (screen === 'group') {
-            handleGroupSwipe(direction);
-        } else if (screen === 'other') {
-            if (direction === -1) {
-                openMobileSidebar();
-            }
-        }
+        switchTab(screen, direction);
     }, { passive: true });
 
     document.addEventListener('touchcancel', () => {

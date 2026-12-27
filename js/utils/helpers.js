@@ -1,3 +1,4 @@
+import { lazyModule } from './lazyModule.js';
 import { t, getLanguage } from '../modules/i18n.js';
 import { DOM } from '../dom.js';
 import { showConnectionErrorOverlay } from '../appShell.js';
@@ -19,27 +20,11 @@ export function matchesMedia(query) {
 }
 
 // 入力欄の制限は、サーバー状態の取得と並行して読み込む。
-let inputLimitsModule = null;
-let inputLimitsPromise = null;
 
-function loadInputLimits() {
-    if (!inputLimitsPromise) {
-        inputLimitsPromise = import('./inputLimits.js').then(
-            (module) => {
-                inputLimitsModule = module;
-                return module;
-            },
-            (error) => {
-                inputLimitsPromise = null;
-                throw error;
-            },
-        );
-    }
-    return inputLimitsPromise;
-}
+const loadInputLimits = lazyModule(() => import('./inputLimits.js'));
 
 export function applyServerInputLimits(root = document) {
-    if (inputLimitsModule) return inputLimitsModule.applyServerInputLimits(root);
+    if (loadInputLimits.current) return loadInputLimits.current.applyServerInputLimits(root);
     void loadInputLimits().then(
         (module) => module.applyServerInputLimits(root),
         (error) => console.error(error),
@@ -86,27 +71,10 @@ export async function loadServerClientLimits() {
 }
 
 // ダイアログ・トースト・ダウンロードは操作のときにだけ読み込む。
-let appFeedbackModule = null;
-let appFeedbackPromise = null;
-
-function loadAppFeedback() {
-    if (!appFeedbackPromise) {
-        appFeedbackPromise = import('./appFeedback.js').then(
-            (module) => {
-                appFeedbackModule = module;
-                return module;
-            },
-            (error) => {
-                appFeedbackPromise = null;
-                throw error;
-            },
-        );
-    }
-    return appFeedbackPromise;
-}
+const loadAppFeedback = lazyModule(() => import('./appFeedback.js'));
 
 export async function openAppDialog(type, message, defaultValue = '') {
-    const module = appFeedbackModule || (await loadAppFeedback());
+    const module = loadAppFeedback.current || (await loadAppFeedback());
     return module.openAppDialog(type, message, defaultValue);
 }
 
@@ -123,7 +91,7 @@ export function showAppConfirm(message) {
 }
 
 export async function downloadUserFile(key, fileName) {
-    const module = appFeedbackModule || (await loadAppFeedback());
+    const module = loadAppFeedback.current || (await loadAppFeedback());
     return module.downloadUserFile(key, fileName);
 }
 
@@ -135,7 +103,7 @@ export function updateFollowButtonState(button, isFollowing, isLock = false) {
 }
 
 export function showToast(message, options = {}) {
-    if (appFeedbackModule) return appFeedbackModule.showToast(message, options);
+    if (loadAppFeedback.current) return loadAppFeedback.current.showToast(message, options);
     if (typeof document === 'undefined') return undefined;
     // 読み込み前に渡されたクリック処理を、表示後にそのまま付ける。
     let entry = null;
@@ -164,7 +132,6 @@ export function showToast(message, options = {}) {
     );
     return proxy;
 }
-
 
 export async function showLoginGuidance() {
     showToast(t('common.login_required'));
@@ -417,32 +384,15 @@ export function getSafeConfiguredFileUrl(value) {
     return '';
 }
 
-let urlCardModule = null;
-let urlCardPromise = null;
-
-function loadUrlCard() {
-    if (!urlCardPromise) {
-        urlCardPromise = import('../modules/urlCard.js').then(
-            (module) => {
-                urlCardModule = module;
-                return module;
-            },
-            (error) => {
-                urlCardPromise = null;
-                throw error;
-            },
-        );
-    }
-    return urlCardPromise;
-}
+const loadUrlCard = lazyModule(() => import('../modules/urlCard.js'));
 
 // URLカードと埋め込みプレイヤーは、URLを含む本文が出てきた時点で読み込む。
 // 読み込み中も追加位置がずれないよう、置き場所を先に確保する。
 export function appendUrlCard(container, content, contextOptions = {}) {
     if (!container || contextOptions.hasExistingQuote) return;
     if (!String(content || '').includes('https://')) return;
-    if (urlCardModule) {
-        urlCardModule.appendUrlCard(container, content, contextOptions);
+    if (loadUrlCard.current) {
+        loadUrlCard.current.appendUrlCard(container, content, contextOptions);
         return;
     }
     const anchor = document.createElement('div');
@@ -460,7 +410,6 @@ export function appendUrlCard(container, content, contextOptions = {}) {
         },
     );
 }
-
 
 let loadingScreenHoldCount = 0;
 

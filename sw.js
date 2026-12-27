@@ -687,12 +687,7 @@ self.addEventListener('fetch', (event) => {
         return fetchAsset(request, cacheKey, event).catch(() => networkUnavailable());
       }),
     );
-    return;
   }
-
-  // APIや任意のGETリクエストをキャッシュしない。静的アセット以外は通常のネットワーク要求として処理する。
-  // apiEndpoint が / の場合でも、動的レスポンスをService Workerのキャッシュへ混入させない。
-  return;
 });
 
 // 暗号化メッセージの通知本文は、端末に置いたキーコードでここで復号する。

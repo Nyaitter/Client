@@ -1,7 +1,3 @@
-/* ==========================================================================
-   Nyaitter - profile.css
-   ========================================================================== */
-
 .timeline-tabs-sticky-container::-webkit-scrollbar,
 #profile-tabs::-webkit-scrollbar,
 .search-tabs::-webkit-scrollbar,
@@ -373,11 +369,6 @@
     gap: 0.5rem;
 }
 
-/* ==========================================================================
-   プロフィールカードの調整
-   profile-hero* に必要な上書きだけを [data-nyaitter-ui="nui"] でスコープする。
-   ========================================================================== */
-
 [data-nyaitter-ui='nui'] #profile-header.profile-hero {
     padding: 0;
 }
@@ -551,6 +542,8 @@
         margin: 0;
         transform-origin: left top;
         pointer-events: auto;
+        font-weight: normal;
+        min-width: 0;
     }
     body.profile-morph-active #page-header .profile-morph-identity,
     body.profile-morph-active #page-header .profile-morph-identity h2,
@@ -570,19 +563,14 @@
         color: var(--secondary-text-color);
         font-size: 1rem;
     }
-    #page-header .profile-morph-identity {
-        font-weight: normal;
-        min-width: 0;
+    #page-header .profile-morph-identity h2 {
+        white-space: nowrap;
+        width: max-content;
     }
     #page-header .profile-morph-identity h2,
     #page-header .profile-morph-identity .user-id {
         overflow: hidden;
         text-overflow: ellipsis;
-        white-space: nowrap;
-    }
-
-    #page-header .profile-morph-identity h2 {
-        width: max-content;
     }
     #page-header .profile-morph-identity .user-id,
     #page-header .profile-morph-count {
@@ -648,9 +636,6 @@
     }
 
 }
-/* ==========================================================================
-   Nyaitter - search.css
-   ========================================================================== */
 
 #sidebar-search-input {
     width: 100%;
@@ -665,12 +650,31 @@
     align-items: center;
 }
 
+html[data-ui-style="modern"] .sidebar-search-widget {
+    box-sizing: border-box;
+    min-height: 44px;
+    margin: 0 0 16px;
+    padding: 0 14px;
+    border: 0.8px solid var(--nui-border-strong);
+    border-radius: 999px;
+    background: var(--nui-surface);
+    box-shadow: none;
+}
+
+html[data-ui-style="modern"] .sidebar-search-widget:focus-within {
+    border-color: var(--primary-color);
+}
+
 .sidebar-search-widget input {
     border: none;
     background: transparent;
     outline: none;
     font-size: 1rem;
     color: var(--text-color);
+}
+
+html[data-ui-style="modern"] .sidebar-search-widget input {
+    min-width: 0;
 }
 
 .sidebar-search-widget svg {
@@ -813,10 +817,6 @@
     border-color: transparent;
 }
 
-/* ==========================================================================
-   NyaitterUI 統一: 検索
-   ========================================================================== */
-
 /* ヘッダーの検索ボックスは nui-input の見た目を保ちつつ透明なバーにする。 */
 [data-nyaitter-ui='nui'] .header-search-bar .nui-input {
     min-height: 0;
@@ -852,7 +852,6 @@
     border-bottom: 0.8px solid var(--nui-border, var(--border-color));
     background-color: var(--nui-bg, var(--main-bg-color));
 }
-
 
 .header-search-bar input:focus,
 .header-search-bar input:focus-visible,
@@ -938,7 +937,13 @@
 .advanced-search-fields fieldset { min-width: 0; padding: 12.8px; border: 0.8px solid var(--border-color); border-radius: 11.2px; }
 .advanced-search-fields legend { padding: 0 4.8px; font-size: 0.95rem; font-weight: 700; }
 .advanced-search-fields legend small { margin-left: 4.8px; color: var(--secondary-text-color); font-size: 0.75rem; font-weight: 400; }
-.advanced-search-form .advanced-search-fields .advanced-search-checkbox { display: flex; flex-direction: row; align-items: center; margin-top: 9.6px; font-weight: 400; }
+.advanced-search-form .advanced-search-fields .advanced-search-checkbox {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    margin-top: 9.6px;
+    font-weight: 400;
+}
 .advanced-search-fields .advanced-search-checkbox input[type='checkbox'] {
     flex: 0 0 14.4px;
     width: 14.4px;
@@ -958,10 +963,18 @@
 .advanced-search-fields [hidden] { display: none !important; }
 .advanced-search-kind { grid-column: 1 / -1; }
 .advanced-search-error { margin: 0; color: var(--like-color); font-size: 0.9rem; }
-.advanced-search-actions { display: flex; flex: none; justify-content: flex-end; gap: 9.6px; padding: 12.8px 19.2px; border-top: 0.8px solid var(--border-color); background: var(--main-bg-color); }
+.advanced-search-actions {
+    display: flex;
+    flex: none;
+    justify-content: flex-end;
+    gap: 9.6px;
+    padding: 12.8px 19.2px;
+    border-top: 0.8px solid var(--border-color);
+    background: var(--main-bg-color);
+}
 .advanced-search-actions button { min-height: 35.2px; padding: 8px 16px; border-radius: 999px; cursor: pointer; }
 @media (max-width: 384px) {
-    .advanced-search-heading { padding: 12.8px; }
+    .advanced-search-heading,
     .advanced-search-fields { padding: 12.8px; }
     .advanced-search-actions { padding: 9.6px 12.8px; }
     .advanced-search-date-range { grid-template-columns: 1fr; }
@@ -977,9 +990,6 @@
 #sidebar-search-input:focus-visible {
     border-color: var(--border-color) !important;
 }
-/* ==========================================================================
-   Nyaitter - groups.css
-   ========================================================================== */
 
 .dm-group-avatar-composite {
     position: relative;
@@ -1022,6 +1032,14 @@
     gap: 9.6px;
 }
 
+.dm-list-item-avatar {
+    width: 33.6px;
+    height: 33.6px;
+    border-radius: 50%;
+    object-fit: cover;
+    display: block;
+}
+
 .dm-manage-icon-preview {
     width: 33.6px;
     height: 33.6px;
@@ -1038,123 +1056,19 @@
     flex-wrap: wrap;
 }
 
-.settings-group-list {
-    display: flex;
-    flex-direction: column;
-    align-self: start;
-    gap: 0.35rem;
-    padding: 0.45rem;
-    border: 0.8px solid var(--border-color);
-    border-radius: 9.6px;
-    background: var(--main-bg-color);
-    position: sticky;
-    top: var(--settings-nav-top, 1rem);
-}
-
-.settings-group-button {
-    box-sizing: border-box;
-    display: block;
-    width: 100%;
-    padding: 0.75rem 0.8rem;
-    border: 0;
-    border-radius: 7.2px;
-    background: transparent;
-    color: var(--text-color);
-    font: inherit;
-    font-weight: 700;
-    text-align: left;
-    text-decoration: none;
-    cursor: pointer;
-    transition:
-        background-color 0.2s,
-        color 0.2s;
-}
-
-.settings-group-button:hover,
-.settings-group-button:focus-visible {
-    background: var(--bg-color);
-    outline: none;
-}
-
-.settings-group-button.active {
-    background: var(--light-primary-color);
-    color: var(--primary-color);
-}
-
-.settings-group-description,
-.settings-help-text {
-    margin: 0.35rem 0 0;
-    color: var(--secondary-text-color);
-    line-height: 1.5;
-}
-
-.settings-group-panel {
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-}
-
-.settings-group-panel[hidden] {
-    display: none;
-}
-
-.settings-group-panel fieldset label {
-    display: block;
-    padding: 0.35rem 0;
-}
-
-.groups-index-screen,
-.group-detail-screen,
-.group-manage-screen {
-    display: grid;
-    gap: 1rem;
-    padding: 1rem;
-}
-
-.groups-index-heading,
-.group-manage-heading,
-.group-profile-header,
-.group-manage-row,
-.group-invite-card,
-.group-inline-actions {
+.group-profile-header {
     display: flex;
     align-items: center;
     gap: 0.75rem;
 }
 
-.groups-index-heading,
-.group-manage-heading,
-.group-manage-row,
-.group-invite-card {
-    justify-content: space-between;
-}
-
-.groups-index-heading h3,
-.group-manage-heading h3,
-.group-profile-header h3,
-.group-section h4,
-.group-manage-section h4 {
+.group-profile-header h3 {
     margin: 0;
 }
 
-.groups-index-heading p,
-.group-card p,
-.group-description,
-.group-status-note,
-.group-manage-row small {
+.group-description {
     margin: 0;
     color: var(--secondary-text-color);
-}
-
-.group-section,
-.group-manage-section,
-.group-posts-placeholder {
-    display: grid;
-    gap: 0.75rem;
-    padding: 1rem;
-    border: 0.8px solid var(--border-color);
-    border-radius: 11.2px;
-    background: var(--main-bg-color);
 }
 
 .group-list {
@@ -1162,118 +1076,54 @@
     gap: 0.65rem;
 }
 
-.group-card,
-.group-invite-card {
-    box-sizing: border-box;
-    width: 100%;
-    color: inherit;
-    text-decoration: none;
-    border: 0.8px solid var(--border-color);
-    border-radius: 9.6px;
-    padding: 0.8rem;
-    background: var(--main-bg-color);
-}
-
-.group-card {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.75rem;
-}
-
-.group-card:hover {
-    background: var(--bg-color);
-}
-
-.group-card-body {
-    min-width: 0;
-    display: grid;
-    gap: 0.25rem;
-    flex: 1;
-}
-
-.group-card-body p {
-    overflow: hidden;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-}
-
-.group-card-icon,
 .group-profile-icon {
-    width: 36.8px;
-    height: 36.8px;
     flex: 0 0 auto;
     border-radius: 9.6px;
     object-fit: cover;
-}
-
-.group-profile-icon {
     width: 57.6px;
     height: 57.6px;
-}
-
-.group-card-icon-fallback {
-    display: grid;
-    place-items: center;
-    color: var(--secondary-text-color);
-    background: var(--bg-color);
-}
-
-.group-card-meta,
-.group-manage-row small {
-    display: block;
-    font-size: 0.8rem;
-}
-
-.group-card-joined {
-    flex: 0 0 auto;
-    color: var(--primary-color);
-    font-size: 0.8rem;
 }
 
 .group-post-indicator {
     display: inline-flex;
     align-items: center;
-    padding: 0.1rem 0.42rem;
-    border-radius: 999px;
-    background: var(--light-primary-color);
-    color: var(--primary-color);
-    font-size: 0.72rem;
-    font-weight: 700;
     white-space: nowrap;
-}
-
-.group-post-mode-tabs {
-    display: flex;
-    gap: 0.4rem;
-    overflow-x: auto;
-}
-
-.group-post-mode-tabs button,
-.group-timeline-mode-menu button {
+    padding: 0.08rem 0.42rem;
     border: 0.8px solid var(--border-color);
-    border-radius: 999px;
+    border-radius: 9999px;
     background: var(--main-bg-color);
     color: var(--secondary-text-color);
-    padding: 0.42rem 0.8rem;
+    font-size: 0.72rem;
+    font-weight: 700;
+}
+
+.group-timeline-mode-menu button {
+    background: var(--main-bg-color);
+    color: var(--secondary-text-color);
     font: inherit;
     font-size: 0.85rem;
     cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    border: 0;
+    border-radius: 6.4px;
+    padding: 0.55rem 0.7rem;
+    text-align: left;
 }
 
-.group-post-mode-tabs button.active,
 .group-timeline-mode-menu button.active {
     border-color: var(--primary-color);
+    font-weight: 700;
     background: var(--light-primary-color);
     color: var(--primary-color);
-    font-weight: 700;
 }
 
 .group-timeline-tab > span,
 .profile-group-tab {
     overflow: hidden;
-    max-width: 10rem;
     text-overflow: ellipsis;
+    max-width: 9rem;
 }
 
 .group-timeline-tab > span {
@@ -1286,11 +1136,22 @@
     z-index: 1000;
     display: grid;
     min-width: 8.5rem;
-    gap: 0.2rem;
-    padding: 0.35rem;
     border: 0.8px solid var(--border-color);
-    border-radius: 9.6px;
     background: var(--bg-color);
+    gap: 0.15rem;
+    padding: 0.35rem;
+    border-radius: 8px;
+    box-shadow: 0 0.45rem 1.25rem rgba(0, 0, 0, 0.16);
+}
+
+.post-reply-control-menu {
+    gap: 0;
+    padding: 0.35rem;
+}
+
+.post-reply-control-menu,
+.post-mask-menu {
+    border-radius: 9.6px;
     box-shadow: 0 8px 22.4px color-mix(in srgb, #000 22%, transparent);
 }
 
@@ -1301,16 +1162,12 @@
     z-index: 40;
     display: flex;
     flex-direction: column;
-    gap: 0;
     min-width: min(18rem, calc(100vw - 2rem));
     max-width: calc(100vw - 2rem);
     max-height: min(22rem, calc(100vh - 7rem));
     overflow: auto;
-    padding: 0.35rem;
     border: 0.8px solid var(--border-color);
-    border-radius: 9.6px;
     background: var(--bg-color);
-    box-shadow: 0 8px 22.4px color-mix(in srgb, #000 22%, transparent);
 }
 
 .post-mask-menu {
@@ -1344,58 +1201,6 @@
     opacity: 0.5;
 }
 
-.group-create-form,
-.group-manage-section form {
-    display: grid;
-    gap: 0.75rem;
-    padding: 1rem;
-    border: 0.8px solid var(--border-color);
-    border-radius: 9.6px;
-}
-
-.group-create-form label,
-.group-manage-section label {
-    display: grid;
-    gap: 0.35rem;
-    font-weight: 600;
-}
-
-.group-create-form input,
-.group-create-form textarea,
-.group-create-form select,
-.group-manage-section input,
-.group-manage-section textarea,
-.group-manage-section select {
-    box-sizing: border-box;
-    width: 100%;
-    min-height: 2.4rem;
-    padding: 0.55rem 0.65rem;
-    color: var(--text-color);
-    border: 0.8px solid var(--border-color);
-    border-radius: 6.4px;
-    background: var(--main-bg-color);
-    font: inherit;
-}
-
-.group-create-form textarea,
-.group-manage-section textarea {
-    min-height: 5rem;
-    resize: vertical;
-}
-
-.group-manage-row {
-    padding: 0.65rem 0;
-    border-bottom: 0.8px solid var(--border-color);
-}
-
-.group-manage-row:last-child {
-    border-bottom: 0;
-}
-
-.group-danger-zone {
-    border-color: var(--like-color);
-}
-
 .group-screen-loading {
     display: grid;
     min-height: 12rem;
@@ -1415,6 +1220,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 1rem;
+    max-width: 100%;
 }
 
 .group-ui-page-heading > div {
@@ -1424,18 +1230,6 @@
 .group-ui-page-heading h3 {
     margin: 0;
     font-size: 1.2rem;
-}
-
-.group-ui-section {
-    display: flex;
-    min-width: 0;
-    flex-direction: column;
-    gap: 0.8rem;
-}
-
-.group-ui-section-heading h4 {
-    margin: 0;
-    font-size: 1rem;
 }
 
 .group-ui-list-item {
@@ -1452,11 +1246,8 @@
     padding: 0.85rem 0.15rem;
     color: inherit;
     text-decoration: none;
-}
-
-.group-ui-list-link:hover .settings-session-title,
-.group-ui-list-link:focus-visible .settings-session-title {
-    color: var(--primary-color);
+    border-radius: 6.4px;
+    transition: background-color 0.2s;
 }
 
 .group-ui-list-link:focus-visible {
@@ -1465,8 +1256,7 @@
     border-radius: 6.4px;
 }
 
-.group-ui-avatar,
-.group-ui-profile-avatar {
+.group-ui-avatar {
     display: grid;
     width: 33.6px;
     height: 33.6px;
@@ -1479,8 +1269,7 @@
     object-fit: cover;
 }
 
-.group-ui-avatar svg,
-.group-ui-profile-avatar svg {
+.group-ui-avatar svg {
     width: 55%;
     height: 55%;
     fill: none;
@@ -1490,160 +1279,9 @@
     stroke-linejoin: round;
 }
 
-.group-ui-profile-avatar {
-    width: 60.8px;
-    height: 60.8px;
-}
-
-.group-ui-form,
-.group-ui-inline-form {
-    display: flex;
-    flex-direction: column;
-    gap: 0.9rem;
-}
-
-.group-ui-form label,
-.group-ui-inline-form label {
-    display: flex;
-    min-width: 0;
-    flex-direction: column;
-    gap: 0.38rem;
-    font-weight: 700;
-}
-
-.group-ui-form input,
-.group-ui-form textarea,
-.group-ui-form select,
-.group-ui-inline-form input {
-    box-sizing: border-box;
-    width: 100%;
-    min-height: 2.5rem;
-    padding: 0.65rem 0.75rem;
-    border: 0.8px solid var(--border-color);
-    border-radius: 6.4px;
-    background: var(--main-bg-color);
-    color: var(--text-color);
-    font: inherit;
-}
-
-.group-ui-form textarea {
-    min-height: 6rem;
-    resize: vertical;
-}
-
-.group-ui-inline-form {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: end;
-}
-
-.group-ui-inline-form > button {
-    min-height: 2.5rem;
-}
-
-.group-ui-profile {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 1rem;
-    padding-bottom: 1rem;
-    border-bottom: 0.8px solid var(--border-color);
-}
-
-.group-ui-profile-copy {
-    min-width: 0;
-}
-
-.group-ui-profile-copy h3,
-.group-ui-profile-copy p {
-    margin: 0;
-}
-
-.group-ui-profile-copy h3 {
-    font-size: 1.2rem;
-}
-
-.group-ui-profile-copy > p:last-child {
-    margin-top: 0.45rem;
-    line-height: 1.55;
-    white-space: pre-wrap;
-}
-
-.group-ui-profile-actions,
-.group-ui-tabs {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.5rem;
-}
-
-.group-ui-tabs {
-    padding-bottom: 0.35rem;
-    border-bottom: 0.8px solid var(--border-color);
-}
-
-.group-ui-tabs button {
-    padding: 0.45rem 0.8rem;
-    border: 0;
-    border-radius: 9999px;
-    background: transparent;
-    color: var(--secondary-text-color);
-    font: inherit;
-    font-weight: 700;
-    cursor: pointer;
-}
-
-.group-ui-tabs button:hover,
-.group-ui-tabs button:focus-visible {
-    background: var(--bg-color);
-    outline: none;
-}
-
-.group-ui-tabs button.active {
-    background: var(--light-primary-color);
-    color: var(--primary-color);
-}
-
-.group-ui-member-row .settings-session-actions {
-    max-width: min(100%, 15rem);
-}
-
 .group-ui-role-select {
     min-width: 8rem;
     padding: 0.45rem 0.65rem;
-}
-
-.group-ui-form fieldset {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.45rem 0.9rem;
-    margin: 0;
-    padding: 0;
-    border: 0;
-}
-
-.group-ui-form fieldset legend {
-    width: 100%;
-    margin-bottom: 0.25rem;
-    font-weight: 700;
-}
-
-.group-ui-form fieldset label {
-    flex-direction: row;
-    align-items: center;
-    gap: 0.35rem;
-    font-size: 0.9rem;
-    font-weight: 400;
-}
-
-.group-post-indicator {
-    padding: 0.08rem 0.42rem;
-    border: 0.8px solid var(--border-color);
-    border-radius: 9999px;
-    background: var(--main-bg-color);
-    color: var(--secondary-text-color);
-    font-size: 0.72rem;
-    font-weight: 700;
 }
 
 .post-group-menu {
@@ -1652,14 +1290,6 @@
     border-radius: 8px;
     box-shadow: 0 0.45rem 1.25rem rgba(0, 0, 0, 0.16);
     overscroll-behavior: contain;
-}
-
-.post-group-menu-title {
-    margin: 0;
-    padding: 0.35rem 0.45rem 0.25rem;
-    color: var(--secondary-text-color);
-    font-size: 0.78rem;
-    font-weight: 700;
 }
 
 .post-drafts-menu {
@@ -1730,42 +1360,14 @@
     font-size: 0.85rem;
 }
 
-
 .profile-group-tab {
     font-weight: 700;
-}
-
-.group-timeline-tab > span,
-.profile-group-tab {
-    max-width: 9rem;
-}
-
-.group-timeline-mode-menu {
-    gap: 0.15rem;
-    padding: 0.35rem;
-    border-radius: 8px;
-    box-shadow: 0 0.45rem 1.25rem rgba(0, 0, 0, 0.16);
-}
-
-.group-timeline-mode-menu button {
-    display: flex;
-    align-items: center;
-    gap: 0.65rem;
-    border: 0;
-    border-radius: 6.4px;
-    padding: 0.55rem 0.7rem;
-    text-align: left;
 }
 
 .group-timeline-mode-menu button:hover,
 .group-timeline-mode-menu button:focus-visible {
     background: var(--bg-color);
     outline: none;
-}
-
-.group-timeline-mode-menu button.active {
-    background: var(--light-primary-color);
-    color: var(--primary-color);
 }
 
 .group-timeline-mode-menu button.group-tab-hide-button {
@@ -1936,39 +1538,6 @@
     margin: 0.35rem 0 0;
 }
 
-.group-ui-profile {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 0;
-    padding: 0;
-    text-align: left;
-    overflow: hidden;
-    border: 0.8px solid var(--border-color);
-    border-radius: 9.6px;
-}
-
-.group-ui-profile-header {
-    height: clamp(7rem, 18vw, 13rem);
-    background: var(--bg-color);
-}
-
-.group-ui-profile-header img {
-    display: block;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-}
-
-.group-ui-profile-main {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    justify-content: flex-start;
-    align-items: center;
-    gap: 1rem;
-    padding: 1rem;
-}
-
 .group-ui-posts {
     min-width: 0;
 }
@@ -2008,6 +1577,13 @@
 
 .group-ui-manage-page > .group-ui-page-heading {
     align-items: center;
+    position: sticky;
+    top: var(--page-header-height, 49.6px);
+    z-index: 9;
+    margin: -1rem -1rem 0;
+    padding: 0.75rem 1rem;
+    border-bottom: 0.8px solid var(--border-color);
+    background: var(--main-bg-color);
 }
 
 .group-ui-manage-context {
@@ -2016,10 +1592,6 @@
     max-width: 100%;
     align-items: center;
     gap: 0.85rem;
-}
-
-.group-ui-page-heading {
-    max-width: 100%;
 }
 
 .group-ui-manage-avatar {
@@ -2064,13 +1636,6 @@
     border: 0.8px solid var(--nui-border, var(--border-color));
     border-radius: var(--nui-radius, 9.6px);
     background: var(--nui-surface, var(--main-bg-color));
-}
-
-
-
-.group-ui-list-link {
-    border-radius: 6.4px;
-    transition: background-color 0.2s;
 }
 
 .group-ui-list-link:hover,
@@ -2129,9 +1694,6 @@
     cursor: pointer;
     position: relative;
     transition: background-color 0.2s;
-}
-
-.group-post-tab-button {
     -webkit-user-select: none;
     user-select: none;
     -webkit-touch-callout: none;
@@ -2172,10 +1734,6 @@
 .group-profile-form > label {
     margin-top: 0.35rem;
 }
-
-
-
-
 
 .post-group-button:disabled,
 .post-reply-control-button:disabled {
@@ -2240,6 +1798,12 @@
     outline-offset: -1.6px;
 }
 
+.post-group-menu-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
 .post-group-menu-icon,
 .post-reply-control-menu-icon {
     box-sizing: border-box;
@@ -2248,9 +1812,6 @@
     height: 28.8px;
     border-radius: 50%;
     object-fit: cover;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
     padding: 0;
     margin: 0;
 }
@@ -2279,7 +1840,6 @@
     stroke: currentColor;
     margin: auto;
 }
-
 
 .post-group-menu-copy,
 .post-reply-control-menu-copy {
@@ -2334,9 +1894,7 @@
 }
 
 .post-group-menu-loading,
-.post-group-menu-empty,
-.post-reply-control-menu-loading,
-.post-reply-control-menu-empty {
+.post-group-menu-empty {
     display: grid;
     min-height: 4rem;
     margin: 0;
@@ -2346,6 +1904,7 @@
 }
 
 /* 招待や参加中の件数で公開一覧の表示域がなくならないように、ページ自体は通常のスクロールにする。 */
+
 .group-ui-index-page .group-invites-list,
 .group-ui-index-page .group-joined-list {
     max-height: clamp(10rem, 32dvh, 24rem);
@@ -2379,16 +1938,6 @@
     opacity: 0.6;
 }
 
-.group-ui-manage-page > .group-ui-page-heading {
-    position: sticky;
-    top: var(--page-header-height, 49.6px);
-    z-index: 9;
-    margin: -1rem -1rem 0;
-    padding: 0.75rem 1rem;
-    border-bottom: 0.8px solid var(--border-color);
-    background: var(--main-bg-color);
-}
-
 .group-ui-manage-layout .group-ui-manage-nav {
     top: calc(var(--page-header-height, 49.6px) + var(--manage-heading-h, 4.5rem));
     z-index: 30;
@@ -2400,10 +1949,6 @@
     min-width: 5.5rem;
     border-radius: 9999px;
 }
-
-/* ==========================================================================
-   Group Management - Roles Tab (Modern Reorganized Styles)
-   ========================================================================== */
 
 .group-roles-container {
     display: flex;
@@ -2602,11 +2147,6 @@
         transform: translateY(0);
     }
 }
-
-
-/* ==========================================================================
-   Group Management - Modern Dashboard Enhancements
-   ========================================================================== */
 
 /* Visibility Cards Selector */
 .group-visibility-grid {
@@ -2881,16 +2421,13 @@
 
 #page-header .scoped-list-header-search-button svg {
     display: block;
+    width: 1.2rem;
+    height: 1.2rem;
 }
 
 #page-header .scoped-list-header-search-button:hover,
 #page-header .scoped-list-header-search-button[aria-expanded="true"] {
     background: var(--bg-color);
-}
-
-#page-header .scoped-list-header-search-button svg {
-    width: 1.2rem;
-    height: 1.2rem;
 }
 
 .scoped-list-search-form {
@@ -2904,4 +2441,148 @@
 
 .scoped-list-search-form button {
     flex-shrink: 0;
+}
+
+@media (max-width: 512px) {
+    .group-ui-page {
+        gap: 1rem;
+        padding: 0.75rem;
+    }
+
+    .group-ui-page-heading {
+        align-items: flex-start;
+        flex-direction: column;
+        display: flex;
+    }
+
+    .group-ui-page-heading > .settings-primary-button {
+        width: 100%;
+        flex: 1 1 auto;
+        text-align: center;
+    }
+}
+
+@media (max-width: 608px) {
+    .group-role-form {
+        grid-template-columns: 1fr;
+    }
+
+    .group-ui-manage-layout {
+        display: block;
+    }
+
+    .group-ui-manage-layout .settings-group-list {
+        display: flex;
+        flex-direction: row;
+        width: auto;
+        margin: 0 -0.75rem 1rem;
+        padding: 0.45rem 0.75rem;
+        overflow-x: auto;
+        border: 0;
+        border-radius: 0;
+        border-bottom: 0.8px solid var(--border-color);
+        position: sticky;
+        top: var(--page-header-height, 49.6px);
+        z-index: 30;
+        max-height: none;
+        margin-top: 0;
+        background: var(--main-bg-color);
+    }
+
+    .group-ui-manage-layout .settings-group-button {
+        width: auto;
+        min-width: max-content;
+        text-align: center;
+    }
+
+    .group-ui-post-tabs {
+        margin: 0 -0.75rem;
+    }
+
+}
+
+@media (max-width: 336px) {
+    .group-modal-body {
+        padding: 1.25rem 1rem;
+    }
+
+    .group-modal-form .settings-save-row {
+        padding: 0.75rem 1rem 1rem;
+    }
+
+    .group-modal-content {
+        max-height: min(100dvh - 1rem, 100%);
+    }
+
+    .group-modal-overlay {
+        padding: 0.5rem;
+    }
+}
+
+@media (max-width: 512px) {
+    .group-members-toolbar {
+        align-items: stretch;
+    }
+
+    .group-members-search-input {
+        width: 100%;
+        min-width: 0;
+    }
+
+    .group-member-item,
+    .group-request-card {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .group-member-actions,
+    .group-request-actions {
+        width: 100%;
+        justify-content: flex-end;
+    }
+
+    .group-member-actions .group-ui-role-select {
+        flex: 1;
+        min-width: 0;
+    }
+
+    .group-roles-toolbar {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .group-role-summary {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.75rem;
+    }
+
+    .group-role-summary-actions {
+        width: 100%;
+        justify-content: flex-end;
+        padding-top: 0.5rem;
+        border-top: 0.8px dashed var(--border-color);
+    }
+
+    .group-role-card-actions {
+        flex-direction: column-reverse;
+        align-items: stretch;
+    }
+
+    .group-role-card-actions button {
+        width: 100%;
+    }
+
+    .group-role-save-status {
+        text-align: center;
+        margin-right: 0;
+    }
+}
+
+@media (max-width: 608px) {
+    .group-ui-manage-page > .group-ui-page-heading {
+        position: static;
+        margin: -1rem -1rem 0;
+        padding: 0.7rem 1rem;
+    }
 }

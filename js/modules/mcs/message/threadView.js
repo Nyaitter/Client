@@ -1,3 +1,4 @@
+import { randomUUID } from '../../../utils/requestId.js';
 // Conversation pane: virtualized keyed message timeline, composer, search,
 // server reactions, inline edit, privacy sheet and read-receipt gating.
 
@@ -7,7 +8,6 @@ import { ICONS } from '../../../icons.js';
 import {
     computeGroups,
     messageKey,
-    messageTimestamp,
     estimateMessageHeight,
     computeVirtualWindow,
     searchMessages,
@@ -54,7 +54,6 @@ import {
     createMessageRow,
     updateMessageRow,
     rowSignature,
-    messageRowClass,
     attachmentPreviewItem,
     messageReactionsHTML,
     reactionPickerInner,
@@ -78,7 +77,6 @@ import {
     truncate,
     attachmentKind,
     formatBytes,
-    randomUUID,
     fallbackMarkdown,
     safeStorage,
     withAbort,
@@ -1939,7 +1937,6 @@ export function mountThread(host, {
         }
         if (action === 'retry-load') {
             void loadInitial();
-            return;
         }
     }
 

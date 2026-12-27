@@ -33,7 +33,6 @@ export function mountMessageApp(host, {
     isCurrent = () => true,
     now = () => Date.now(),
     onListReady = null,
-    onThreadReady = null,
 } = {}) {
     let currentView = view === 'thread' && (dmId != null || dm) ? 'thread' : 'list';
     let currentDmId = dmId != null ? String(dmId) : (dm?.id != null ? String(dm.id) : null);
@@ -130,7 +129,6 @@ export function mountMessageApp(host, {
             isCurrent,
             now,
         });
-        onThreadReady?.(thread);
     };
 
     renderListHeader(headerEl);

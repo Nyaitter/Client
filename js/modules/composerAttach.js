@@ -14,11 +14,27 @@ import { getEmoji } from './format.js';
 import { findAttachReferences, resolveStandaloneTagName, createAttachElementRegex } from './nyarkdown.js';
 import { escapeHTML, showAppAlert } from '../utils/helpers.js';
 
-let D = {};
-
-export function registerComposerAttachDeps(nextDeps) {
-    D = nextDeps;
-}
+import {
+    MARKDOWN_ATTACH_DND_TYPE,
+    cancelMarkdownAttachDrop,
+    commitMarkdownAttachDrop,
+    getMarkdownEditorValue,
+    insertMarkdownEditorBlockText,
+    loadMarkdownEditor,
+    previewMarkdownAttachDrop,
+    setMarkdownEditorAttachDropHandler,
+    setMarkdownEditorAttachmentProvider,
+    setMarkdownEditorValue,
+} from './markdownEditorShim.js';
+import {
+    closeAttachSettings,
+    generateComposerAttachmentId,
+    isFileKeyInPostDrafts,
+    openAttachSettings,
+    openCreatePollModal,
+    scheduleComposerDraftSave,
+} from './composer.js';
+import { deleteFilesViaEdgeFunction, uploadFileViaEdgeFunction } from './posts.js';
 
 // 投票アタッチメントの表示は、トレイでも本文への挿入でも同じ形にする。
 export function pollAttachmentCardHtml(poll) {
@@ -57,8 +73,8 @@ export function renderPollAttachmentPreviews(container) {
 
         pollPreview.addEventListener('click', () => {
             if (attachTrayClickSuppressed()) return;
-            D.openAttachSettings(pollPreview, {
-                onEdit: () => D.openCreatePollModal(container, poll.id),
+            openAttachSettings(pollPreview, {
+                onEdit: () => openCreatePollModal(container, poll.id),
                 onRemove: () => {
                     container._attachedPolls = (container._attachedPolls || []).filter((entry) => entry.id !== poll.id);
                     const editor = container.querySelector('#post-content');
@@ -74,11 +90,11 @@ export function renderPollAttachmentPreviews(container) {
     setupComposerTrayDrag(container, previewContainer);
     const editor = container.querySelector('#post-content');
     if (editor) syncAttachTray(container, editor);
-    D.scheduleComposerDraftSave(container);
+    scheduleComposerDraftSave(container);
 }
 
 export function setupComposerAttach(container, editor) {
-    D.setMarkdownEditorAttachmentProvider(editor, createAttachProvider((id) => {
+    setMarkdownEditorAttachmentProvider(editor, createAttachProvider((id) => {
         const file = getComposerFiles(container).find((entry) => entry._attachId === id);
         if (file) {
             return {
@@ -94,7 +110,7 @@ export function setupComposerAttach(container, editor) {
         }
         return null;
     }, editor));
-    setupComposerUrlAttachments(editor, D.openAttachSettings);
+    setupComposerUrlAttachments(editor, openAttachSettings);
     const dropInsert = () => {
         const dragItem = getAttachDragItem();
         if (!dragItem) return;
@@ -107,10 +123,10 @@ export function setupComposerAttach(container, editor) {
             onInserted: () => renderSelectedFilePreviews(container),
         });
     };
-    D.setMarkdownEditorAttachDropHandler(editor, dropInsert);
+    setMarkdownEditorAttachDropHandler(editor, dropInsert);
     editor.addEventListener('input', () => syncAttachTray(container, editor));
     editor.addEventListener('nyaitter-attach-dragstart', () => {
-        D.closeAttachSettings();
+        closeAttachSettings();
         markAttachTrayDropTarget(container);
     });
     editor.addEventListener('nyaitter-attach-dragout', (event) => {
@@ -130,7 +146,7 @@ export function setupComposerAttach(container, editor) {
         if (!block) return;
         const file = getComposerFiles(container).find((entry) => entry._attachId === id);
         if (file) {
-            D.openAttachSettings(block, {
+            openAttachSettings(block, {
                 masked: Boolean(file._nyaitterMask),
                 onToggleMask: () => {
                     file._nyaitterMask = !file._nyaitterMask;
@@ -147,7 +163,7 @@ export function setupComposerAttach(container, editor) {
         }
         const poll = (container._attachedPolls || []).find((entry) => entry.id === id);
         if (!poll) return;
-        D.openAttachSettings(block, {
+        openAttachSettings(block, {
             onRemove: () => {
                 removeAttachElements(editor, id);
                 container._attachedPolls = container._attachedPolls.filter((entry) => entry.id !== id);
@@ -270,9 +286,9 @@ export function setupAttachTrayDrag(containerEl, { getEditor, resolveDragItem, c
         positionGhost(e.clientX, e.clientY);
         const editor = getEditor();
         if (editor && pointInRect(editor.getBoundingClientRect(), e.clientX, e.clientY)) {
-            watch.overEditor = D.previewMarkdownAttachDrop(editor, e.clientX, e.clientY);
+            watch.overEditor = previewMarkdownAttachDrop(editor, e.clientX, e.clientY);
         } else {
-            if (watch.overEditor) D.cancelMarkdownAttachDrop(editor);
+            if (watch.overEditor) cancelMarkdownAttachDrop(editor);
             watch.overEditor = false;
         }
     }
@@ -289,11 +305,11 @@ export function setupAttachTrayDrag(containerEl, { getEditor, resolveDragItem, c
         suppressAttachTrayClick();
         if (editor && pointInRect(editor.getBoundingClientRect(), x, y)) {
             setAttachDragItem(data);
-            D.commitMarkdownAttachDrop(editor, x, y);
+            commitMarkdownAttachDrop(editor, x, y);
             clearAttachDragItem();
             return;
         }
-        if (editor) D.cancelMarkdownAttachDrop(editor);
+        if (editor) cancelMarkdownAttachDrop(editor);
         const over = findItem(document.elementFromPoint(x, y));
         if (!over || over === itemEl) return;
         const dragId = itemEl.dataset.attachId || '';
@@ -412,14 +428,14 @@ export async function ensureFileAttachKey(file, asUserId) {
     // 進行中のアップロードは共有し、同じファイルを多重に上げない。
     if (file._attachPromise && file._attachPromiseUserId === normalizedId) return file._attachPromise;
     if (file._attachKey) {
-        if (!D.isFileKeyInPostDrafts(file._attachKey, file._attachUserId)) {
-            void D.deleteFilesViaEdgeFunction([file._attachKey], { asUserId: file._attachUserId });
+        if (!isFileKeyInPostDrafts(file._attachKey, file._attachUserId)) {
+            void deleteFilesViaEdgeFunction([file._attachKey], { asUserId: file._attachUserId });
         }
         file._attachKey = null;
         file._attachUserId = null;
     }
     const promise = (async () => {
-        const key = await D.uploadFileViaEdgeFunction(file, { asUserId: normalizedId });
+        const key = await uploadFileViaEdgeFunction(file, { asUserId: normalizedId });
         file._attachKey = key;
         file._attachUserId = normalizedId;
         file._attachKeyFailedAt = 0;
@@ -458,7 +474,7 @@ export function markAttachTrayDropTarget(container) {
 // 本文が参照しているアタッチメントは、トレイに出さない。
 export function syncAttachTray(container, editor) {
     if (!container || !editor) return;
-    const referenced = new Set(findAttachReferences(D.getMarkdownEditorValue(editor)));
+    const referenced = new Set(findAttachReferences(getMarkdownEditorValue(editor)));
     container.querySelectorAll('.file-preview-item, .poll-attachment-preview').forEach((item) => {
         const id = item.dataset.attachId;
         item.classList.toggle('hidden', Boolean(id && referenced.has(id)));
@@ -467,7 +483,7 @@ export function syncAttachTray(container, editor) {
 
 export async function insertAttachItem(container, editor, dragItem, { onInserted = null } = {}) {
     try {
-        await D.loadMarkdownEditor();
+        await loadMarkdownEditor();
         let id;
         if (dragItem.kind === 'existing') {
             id = String(dragItem.attachment.id);
@@ -475,11 +491,11 @@ export async function insertAttachItem(container, editor, dragItem, { onInserted
             id = dragItem.poll.id;
         } else {
             if (!dragItem.file._attachId) {
-                dragItem.file._attachId = D.generateComposerAttachmentId(container);
+                dragItem.file._attachId = generateComposerAttachmentId(container);
             }
             id = dragItem.file._attachId;
         }
-        D.insertMarkdownEditorBlockText(editor, attachElementSource(id));
+        insertMarkdownEditorBlockText(editor, attachElementSource(id));
         if (typeof onInserted === 'function') onInserted(id);
         syncAttachTray(container, editor);
     } catch (error) {
@@ -489,7 +505,7 @@ export async function insertAttachItem(container, editor, dragItem, { onInserted
 }
 
 export function removeAttachElements(editor, id) {
-    const value = D.getMarkdownEditorValue(editor);
+    const value = getMarkdownEditorValue(editor);
     const pattern = createAttachElementRegex();
     let next = '';
     let lastIndex = 0;
@@ -502,7 +518,7 @@ export function removeAttachElements(editor, id) {
     }
     if (!changed) return;
     next += value.slice(lastIndex);
-    D.setMarkdownEditorValue(editor, next);
+    setMarkdownEditorValue(editor, next);
 }
 
 export async function handleFileSelection(event, container) {
@@ -533,7 +549,7 @@ export async function handleFileSelection(event, container) {
 
     // アタッチメントIDは追加した時点で採番する。アップロードは送信時に行う。
     for (const file of getComposerFiles(container)) {
-        if (!file._attachId) file._attachId = D.generateComposerAttachmentId(container);
+        if (!file._attachId) file._attachId = generateComposerAttachmentId(container);
     }
 
     const fileInput = container.querySelector('#file-input');
@@ -552,8 +568,8 @@ function removeComposerFile(container, file) {
     getComposerFiles(container).splice(index, 1);
     revokeFilePreviewUrl(file);
     if (file._attachKey) {
-        if (!D.isFileKeyInPostDrafts(file._attachKey, file._attachUserId)) {
-            void D.deleteFilesViaEdgeFunction([file._attachKey], { asUserId: file._attachUserId });
+        if (!isFileKeyInPostDrafts(file._attachKey, file._attachUserId)) {
+            void deleteFilesViaEdgeFunction([file._attachKey], { asUserId: file._attachUserId });
         }
         file._attachKey = null;
         file._attachUserId = null;
@@ -575,7 +591,7 @@ function wireComposerTrayHandlers(container, previewContainer) {
             const poll = (container._attachedPolls || []).find((entry) => entry.id === pollItem.dataset.attachId);
             if (!poll) return;
             setAttachDragItem({ kind: 'poll', poll, source: container });
-            e.dataTransfer?.setData(D.MARKDOWN_ATTACH_DND_TYPE, 'attach');
+            e.dataTransfer?.setData(MARKDOWN_ATTACH_DND_TYPE, 'attach');
             e.dataTransfer?.setData('text/plain', '');
             if (e.dataTransfer) e.dataTransfer.effectAllowed = 'copy';
             return;
@@ -585,7 +601,7 @@ function wireComposerTrayHandlers(container, previewContainer) {
         const file = getComposerFiles(container).find((entry) => entry._attachId === item.dataset.attachId);
         if (!file) return;
         setAttachDragItem({ kind: 'new', file, source: container });
-        e.dataTransfer?.setData(D.MARKDOWN_ATTACH_DND_TYPE, 'attach');
+        e.dataTransfer?.setData(MARKDOWN_ATTACH_DND_TYPE, 'attach');
         e.dataTransfer?.setData('text/plain', '');
         if (e.dataTransfer) e.dataTransfer.effectAllowed = 'copy';
     };
@@ -597,7 +613,7 @@ function wireComposerTrayHandlers(container, previewContainer) {
         const file = getComposerFiles(container).find((entry) => entry._attachId === item.dataset.attachId);
         if (!file) return;
         const maskable = file.type.startsWith('image/') || file.type.startsWith('video/');
-        D.openAttachSettings(item, {
+        openAttachSettings(item, {
             masked: Boolean(file._nyaitterMask),
             onToggleMask: maskable ? () => {
                 file._nyaitterMask = !file._nyaitterMask;
@@ -692,5 +708,5 @@ export function renderSelectedFilePreviews(container) {
 
     renderPollAttachmentPreviews(container);
     syncTray();
-    D.scheduleComposerDraftSave(container);
+    scheduleComposerDraftSave(container);
 }

@@ -16,10 +16,6 @@ export const state = {
     resetHeaderToDefault: false,
     settingsSaveInFlight: false,
     settingsSaveQueued: false,
-    activeDmId: null,
-    lastRenderedMessageId: null,
-    pendingRealtimeDmMessages: new Map(),
-    activeDmMemberIds: [],
     recommendedUsersCache: null,
     publicProfileCache: new Map(),
     allUsersCache: new Map(),
@@ -87,17 +83,6 @@ export const setSettingsSaveInFlight = (val) => { state.settingsSaveInFlight = v
 
 export const getSettingsSaveQueued = () => state.settingsSaveQueued;
 export const setSettingsSaveQueued = (val) => { state.settingsSaveQueued = val; return val; };
-
-export const getActiveDmId = () => state.activeDmId;
-export const setActiveDmId = (val) => { state.activeDmId = val; return val; };
-
-export const getLastRenderedMessageId = () => state.lastRenderedMessageId;
-export const setLastRenderedMessageId = (val) => { state.lastRenderedMessageId = val; return val; };
-
-export const getPendingRealtimeDmMessages = () => state.pendingRealtimeDmMessages;
-
-export const getActiveDmMemberIds = () => state.activeDmMemberIds;
-export const setActiveDmMemberIds = (val) => { state.activeDmMemberIds = val; return val; };
 
 export const getRecommendedUsersCache = () => state.recommendedUsersCache;
 export const setRecommendedUsersCache = (val) => { state.recommendedUsersCache = val; return val; };

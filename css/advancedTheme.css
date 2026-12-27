@@ -3,11 +3,6 @@
     margin-top: 1.5rem;
 }
 
-/* 他の設定欄のカードと同じ余白にする。settings.css 側の section 向け padding: 0 より優先させる */
-.settings-group-panel > section.settings-advanced-themes {
-    padding: 16px;
-}
-
 .settings-advanced-themes-actions {
     display: flex;
     flex-wrap: wrap;
@@ -162,12 +157,7 @@ body.advtheme-editing *:not(.advtheme-panel):not(.advtheme-panel *):not(.advthem
     opacity: 0.45;
 }
 
-.advtheme-edit-mode-button.is-active {
-    background: var(--primary-color);
-    color: var(--text-color);
-    border-color: var(--primary-color);
-}
-
+.advtheme-edit-mode-button.is-active,
 .advtheme-panel .advtheme-edit-mode-button.is-active:hover {
     background: var(--primary-color);
     color: var(--text-color);
@@ -273,8 +263,6 @@ body.advtheme-editing *:not(.advtheme-panel):not(.advtheme-panel *):not(.advthem
     min-width: 0;
     accent-color: var(--primary-color);
 }
-
-/* NyaitterUI の .nui-input（width: 100%）より優先させるためパネルで絞る */
 .advtheme-panel .advtheme-number {
     width: 4.6rem;
     flex: 0 0 auto;
@@ -314,8 +302,6 @@ body.advtheme-editing *:not(.advtheme-panel):not(.advtheme-panel *):not(.advthem
     height: 16px;
     pointer-events: none;
 }
-
-/* NyaitterHub のテーマ投稿・詳細での高度なテーマ */
 .hub-advanced-theme {
     margin-top: 1rem;
     display: flex;

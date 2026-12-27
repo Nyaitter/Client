@@ -1,3 +1,4 @@
+import { lazyModule } from '../utils/lazyModule.js';
 import { buildTableSource, splitTableRowCells, isTableDelimiterLine, findMarkdownTableBlock, canRenderTableBlockAtCaret } from './editorTableSource.js';
 import {
     ensureNyaitterImeReady,
@@ -5,35 +6,22 @@ import {
     readNyaitterImePreference,
     saveNyaitterImePreference,
 } from './editorIme.js';
-import { loadStylesheets } from './stylesheets.js';
 import { t } from './i18n.js';
 import { getCurrentUser } from '../state.js';
-import { renderNyarkDown } from './nyarkdown.js';
+import {
+    renderNyarkDown,
+    createAttachElementRegex,
+    resolveBracketTagName,
+    resolveStandaloneTagName,
+} from './nyarkdown.js';
 import { getCachedUser, getCachedUserByHandleId } from './cache.js';
 import { scheduleNextFrame, showToast } from '../utils/helpers.js';
 import { applyServerInputLimits } from '../utils/inputLimits.js';
 import { ICONS } from '../icons.js';
-import { createAttachElementRegex, resolveBracketTagName, resolveStandaloneTagName } from './nyarkdown.js';
 import '../iconsExtra.js';
 
 // コードの言語推定は、コードらしい貼り付けが出てきた時点で読み込む。
-let codeLanguageDetectModule = null;
-let codeLanguageDetectPromise = null;
-function loadCodeLanguageDetect() {
-    if (!codeLanguageDetectPromise) {
-        codeLanguageDetectPromise = import('./codeLanguageDetect.js').then(
-            (module) => {
-                codeLanguageDetectModule = module;
-                return module;
-            },
-            (error) => {
-                codeLanguageDetectPromise = null;
-                throw error;
-            },
-        );
-    }
-    return codeLanguageDetectPromise;
-}
+const loadCodeLanguageDetect = lazyModule(() => import('./codeLanguageDetect.js'));
 
 // 言語推定が要る貼り付けだけを先に絞る。1行の通常文は推定なしで通常の貼り付けになる。
 function couldBePastedCode(text) {
@@ -473,6 +461,13 @@ function moveTableCellCaretHorizontal(editor, ctx, direction) {
     exitTableCaret(editor, ctx.wrapper, direction > 0 ? 'end' : 'start');
 }
 
+function editorBlockSource(node) {
+    if (node.classList.contains('markdown-attach-block')) return node.dataset.attachSource || '';
+    if (node.classList.contains('nd-draw-block')) return node.dataset.drawSource || '';
+    if (node.classList.contains('nd-math-block')) return node.dataset.mathSource || '';
+    return null;
+}
+
 function serializeDirectEditorNode(node) {
     if (!node) return '';
     if (node.nodeType === Node.TEXT_NODE) {
@@ -494,15 +489,8 @@ function serializeDirectEditorNode(node) {
         if (node.matches('ruby.markdown-ruby, ruby.nyarkdown-ruby, ruby.nyaitter-ime-ruby')) {
             return serializeRubyBase(node);
         }
-        if (node.classList.contains('markdown-attach-block')) {
-            return node.dataset.attachSource || '';
-        }
-        if (node.classList.contains('nd-draw-block')) {
-            return node.dataset.drawSource || '';
-        }
-        if (node.classList.contains('nd-math-block')) {
-            return node.dataset.mathSource || '';
-        }
+        const source = editorBlockSource(node);
+        if (source !== null) return source;
         if (node.classList.contains('markdown-tip-bubble') || node.classList.contains('nyarkdown-tip-bubble')) {
             return '';
         }
@@ -1674,9 +1662,8 @@ export function getMarkdownEditorSourceLength(node) {
         const mentionSource = getRenderedMentionSource(node);
         if (mentionSource !== null) return mentionSource.length;
         if (node.classList.contains('markdown-syntax')) return node.textContent.length;
-        if (node.classList.contains('markdown-attach-block')) return (node.dataset.attachSource || '').length;
-        if (node.classList.contains('nd-draw-block')) return (node.dataset.drawSource || '').length;
-        if (node.classList.contains('nd-math-block')) return (node.dataset.mathSource || '').length;
+        const source = editorBlockSource(node);
+        if (source !== null) return source.length;
         if (node.classList.contains('markdown-tip-bubble') || node.classList.contains('nyarkdown-tip-bubble')) return 0;
         if (node.classList.contains('markdown-editor-emoji')) {
             const id = node.dataset.emojiId || node.querySelector('img.nyaitter-emoji')?.dataset.emojiId || '';
@@ -1856,44 +1843,8 @@ export function getMarkdownEditorSourceSegments(root) {
                 return;
             }
 
-            if (node.classList.contains('markdown-attach-block')) {
-                const sourceText = node.dataset.attachSource || '';
-                const parent = node.parentNode;
-                const index = parent ? Array.from(parent.childNodes).indexOf(node) : -1;
-                if (parent && index >= 0 && sourceText) {
-                    segments.push({
-                        node,
-                        start: currentPosition,
-                        end: currentPosition + sourceText.length,
-                        length: sourceText.length,
-                        boundaryBefore: { container: parent, offset: index },
-                        boundaryAfter: { container: parent, offset: index + 1 },
-                    });
-                }
-                currentPosition += sourceText.length;
-                return;
-            }
-
-            if (node.classList.contains('nd-draw-block')) {
-                const sourceText = node.dataset.drawSource || '';
-                const parent = node.parentNode;
-                const index = parent ? Array.from(parent.childNodes).indexOf(node) : -1;
-                if (parent && index >= 0 && sourceText) {
-                    segments.push({
-                        node,
-                        start: currentPosition,
-                        end: currentPosition + sourceText.length,
-                        length: sourceText.length,
-                        boundaryBefore: { container: parent, offset: index },
-                        boundaryAfter: { container: parent, offset: index + 1 },
-                    });
-                }
-                currentPosition += sourceText.length;
-                return;
-            }
-
-            if (node.classList.contains('nd-math-block')) {
-                const sourceText = node.dataset.mathSource || '';
+            const sourceText = editorBlockSource(node);
+            if (sourceText !== null) {
                 const parent = node.parentNode;
                 const index = parent ? Array.from(parent.childNodes).indexOf(node) : -1;
                 if (parent && index >= 0 && sourceText) {
@@ -2214,16 +2165,6 @@ export function autoResizeMarkdownEditor(editor) {
     if (paint) {
         paint.style.height = `${targetHeight}px`;
     }
-}
-
-export function syncMarkdownEditorPreviewHeight(editor, preview) {
-    autoResizeMarkdownEditor(editor);
-}
-
-export function setMarkdownEditorPreview(preview, html, mode) {
-    if (!preview) return;
-    preview.dataset.markdownEditorMode = mode;
-    preview.innerHTML = html;
 }
 
 export function toggleMarkdownEditorPreview(editor) {
@@ -2954,8 +2895,8 @@ export function attachMarkdownContentEditor(editor) {
                     event.preventDefault();
                     if (!couldBePastedCode(text)) {
                         insertMarkdownEditorText(editor, text);
-                    } else if (codeLanguageDetectModule) {
-                        if (codeLanguageDetectModule.isLikelyCode(text)) {
+                    } else if (loadCodeLanguageDetect.current) {
+                        if (loadCodeLanguageDetect.current.isLikelyCode(text)) {
                             insertPastedCodeBlock(editor, text);
                         } else {
                             insertMarkdownEditorText(editor, text);
@@ -3295,9 +3236,9 @@ function handleMarkdownEditorPaste(editor, event) {
     if (hasFiles) return;
     const text = clipboardData?.getData('text/plain');
     if (typeof text === 'string' && text && couldBePastedCode(text)) {
-        if (codeLanguageDetectModule && !codeLanguageDetectModule.isLikelyCode(text)) return;
+        if (loadCodeLanguageDetect.current && !loadCodeLanguageDetect.current.isLikelyCode(text)) return;
         event.preventDefault();
-        if (codeLanguageDetectModule) {
+        if (loadCodeLanguageDetect.current) {
             insertPastedCodeBlock(editor, text);
         } else {
             void loadCodeLanguageDetect().then(
@@ -3319,14 +3260,14 @@ export function insertPastedCodeBlock(editor, text) {
         insertMarkdownEditorText(editor, pasted);
         return;
     }
-    if (!codeLanguageDetectModule) {
+    if (!loadCodeLanguageDetect.current) {
         void loadCodeLanguageDetect().then(
             () => insertPastedCodeBlock(editor, text),
             () => insertMarkdownEditorText(editor, pasted),
         );
         return;
     }
-    const language = codeLanguageDetectModule.detectCodeLanguage(pasted);
+    const language = loadCodeLanguageDetect.current.detectCodeLanguage(pasted);
     const code = pasted.replace(/^\n+/, '').replace(/\n+$/, '');
     const fence = language.id === 'text' ? '' : language.id;
     const block = `\`\`\`${fence}\n${code}\n\`\`\``;
@@ -3620,7 +3561,7 @@ function insertMarkdownEditorFootnote(editor) {
     if (!(editor instanceof HTMLElement)) return;
     editor.focus();
     const value = getMarkdownEditorValue(editor);
-    const { start, end } = getMarkdownEditorSelectionSnapshot(editor);
+    const { end } = getMarkdownEditorSelectionSnapshot(editor);
     const used = new Set([...value.matchAll(/\[\^([A-Za-z0-9_-]{1,32})\]/g)].map((entry) => entry[1]));
     let label = 1;
     while (used.has(String(label))) label += 1;
@@ -4044,7 +3985,6 @@ function hideMarkdownSyntaxPanel() {
 }
 
 async function toggleMarkdownSyntaxPanel(editor, anchor, event = null) {
-    await loadStylesheets('markdownSyntax').catch(console.error);
     if (!editor.isConnected) return;
     const panel = ensureMarkdownSyntaxPanel();
     if (!panel.hidden && markdownSyntaxPanelEditor === editor) {
@@ -4527,55 +4467,4 @@ function commitTableColumnDrag(g) {
     if (target) setTableCellCaret(target, 0);
     g.editor.dispatchEvent(new Event('input', { bubbles: true }));
     autoResizeMarkdownEditor(g.editor);
-}
-
-export function toggleMarkdownSpoiler(editor) {
-    if (!(editor instanceof HTMLElement)) return;
-    editor.focus();
-    const value = getMarkdownEditorValue(editor);
-    const snapshot = getMarkdownEditorSelectionSnapshot(editor);
-    const start = snapshot.start;
-    const end = snapshot.end;
-    const hasSelection = start !== end;
-    const selection = value.slice(start, end);
-
-    if (isContentEditableEditor(editor)) {
-        if (hasSelection) {
-            if (selection.startsWith('||') && selection.endsWith('||') && selection.length >= 4) {
-                replaceMarkdownEditorRange(editor, selection.slice(2, -2), start, end, 'select');
-            } else {
-                replaceMarkdownEditorRange(editor, `||${selection}||`, start, end, 'select');
-            }
-        } else {
-            const before = value.slice(0, start);
-            const after = value.slice(start);
-            if (before.endsWith('||') && after.startsWith('||')) {
-                replaceMarkdownEditorRange(editor, '', start - 2, start + 2, 'end');
-            } else {
-                replaceMarkdownEditorRange(editor, '||||', start, start, 'end');
-                setContentEditableSelection(editor, start + 2);
-            }
-        }
-        return;
-    }
-    if (!(editor instanceof HTMLTextAreaElement)) return;
-
-    if (hasSelection) {
-        if (selection.startsWith('||') && selection.endsWith('||') && selection.length >= 4) {
-            const inner = selection.slice(2, -2);
-            editor.setRangeText(inner, start, end, 'select');
-        } else {
-            editor.setRangeText(`||${selection}||`, start, end, 'select');
-        }
-    } else {
-        const before = value.slice(0, start);
-        const after = value.slice(start);
-        if (before.endsWith('||') && after.startsWith('||')) {
-            editor.setRangeText('', start - 2, start + 2, 'end');
-        } else {
-            editor.setRangeText('||||', start, start, 'end');
-            editor.setSelectionRange(start + 2, start + 2);
-        }
-    }
-    editor.dispatchEvent(new Event('input', { bubbles: true }));
 }

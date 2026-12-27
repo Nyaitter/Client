@@ -1,19 +1,12 @@
-/* Modern Style: glass on the floating faces only. Every rule stays
-   scoped to html[data-ui-style="modern"], so NyaX Style stays as it is.
-   Colors come from the theme variables; no hue is written here. */
-
 html[data-ui-style="modern"] {
     color-scheme: light;
-
     --nui-accent-text: var(--primary-color);
-
     --nui-glass: var(--pg-bg-color);
     --nui-glass-border: var(--nui-border);
     --nui-glass-floating-filter: blur(1.12px) saturate(175%);
     --nui-glass-overlay-filter: blur(6.4px) saturate(150%);
     --nui-glass-bar-filter: blur(2.4px) saturate(160%);
     --nui-glass-specular: rgb(255 255 255 / 0.55);
-    --nui-glass-foot: rgb(0 0 0 / 0.10);
     --nui-rim-top: rgb(255 255 255 / 0.35);
     --nui-rim-bottom: rgb(0 0 0 / 0.06);
     --nui-scrim: rgb(15 20 25 / 0.32);
@@ -21,6 +14,7 @@ html[data-ui-style="modern"] {
        項目の文字と混ざる。面はほぼ不透明にし、ぼかしで背景を沈める。 */
     --nui-popover-bg: var(--nui-surface);
     --nui-popover-filter: blur(14px) saturate(150%);
+    background-color: var(--nui-bg);
 }
 
 @supports (color: color-mix(in srgb, white, transparent)) {
@@ -36,15 +30,8 @@ html[data-ui-style="modern"]:where([data-modern-glass-refraction]) {
     --nui-glass: transparent;
 }
 
-@supports (background-color: color-mix(in srgb, white, transparent)) {
-    html[data-ui-style="modern"] {
-        --nui-glass-popup: color-mix(in srgb, var(--nui-surface) 92%, transparent);
-    }
-}
-
 html[data-ui-style="modern"][data-theme="dark"] {
     color-scheme: dark;
-
     --nui-rim-top: rgb(255 255 255 / 0.14);
     --nui-rim-bottom: rgb(0 0 0 / 0.35);
     --nui-scrim: rgb(0 0 0 / 0.6);
@@ -59,11 +46,6 @@ html[data-ui-style="modern"] #loading-overlay {
     backdrop-filter: none;
 }
 
-/* Canvas: the theme background, flat. */
-html[data-ui-style="modern"] {
-    background-color: var(--nui-bg);
-}
-
 html[data-ui-style="modern"] body {
     background-color: transparent;
 }
@@ -71,8 +53,7 @@ html[data-ui-style="modern"] body {
 /* Floating glass faces. The refraction itself comes from modernGlass.js,
    which replaces the backdrop-filter below when the browser supports it.
    Modals take the opaque theme surface. */
-html[data-ui-style="modern"] #left-nav,
-html[data-ui-style="modern"] .post-form {
+html[data-ui-style="modern"] #left-nav {
     background: var(--nui-glass);
     -webkit-backdrop-filter: var(--nui-glass-floating-filter);
     backdrop-filter: var(--nui-glass-floating-filter);
@@ -81,6 +62,9 @@ html[data-ui-style="modern"] .post-form {
         inset 0 0.8px 0 var(--nui-rim-top),
         inset 0 -0.8px 0 var(--nui-rim-bottom),
         var(--nui-shadow-md);
+    border-radius: var(--nui-radius-lg);
+    --modern-glass-scale: 100;
+    will-change: transform;
 }
 
 html[data-ui-style="modern"] .nui-modal,
@@ -93,16 +77,7 @@ html[data-ui-style="modern"] .modal-content {
         inset 0 0.8px 0 var(--nui-rim-top),
         inset 0 -0.8px 0 var(--nui-rim-bottom),
         var(--nui-shadow-md);
-}
-
-html[data-ui-style="modern"] #left-nav {
-    border-radius: var(--nui-radius-lg);
-    /* 屈折の強さは 0〜100。100 で、縁の帯の縁まで像が折り返さない
-       （二重に写らない）上限いっぱいまで背景を引き寄せる。
-       帯の幅は角丸の半径の6割（上限16px）で、内側の平坦部は変位0のまま。 */
-    --modern-glass-scale: 100;
-    /* 画面の押し出し中もドックの層を保ち、描画が落ちないようにする。 */
-    will-change: transform;
+    border-radius: 16px;
 }
 
 /* SVG で背面を曲げられないときは、アイコンの下にだけ面の色を残す。
@@ -470,10 +445,7 @@ html[data-ui-style="modern"] #settings-form.settings-detail-enter {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    html[data-ui-style="modern"] .nav-active-indicator {
-        transition: none;
-    }
-
+    html[data-ui-style="modern"] .nav-active-indicator,
     html[data-ui-style="modern"] .nav-item {
         transition: none;
     }
@@ -484,6 +456,9 @@ html[data-ui-style="modern"] #settings-form.settings-detail-enter {
 }
 
 html[data-ui-style="modern"] .post-form {
+    background: var(--nui-glass);
+    -webkit-backdrop-filter: var(--nui-glass-floating-filter);
+    backdrop-filter: var(--nui-glass-floating-filter);
     border: none;
     border-radius: var(--nui-radius-lg);
     margin: 8px;
@@ -502,6 +477,8 @@ html[data-ui-style="modern"] .post-form textarea {
 html[data-ui-style="modern"] .post-form-sticky-container {
     background: transparent;
     border-bottom: 0.8px solid var(--nui-glass-border);
+    position: relative;
+    z-index: 30;
 }
 
 /* ホームのインラインコンポーザーは浮かせない。タイムラインと地続きにする。
@@ -514,11 +491,6 @@ html[data-ui-style="modern"] .post-form-sticky-container .post-form {
     border-radius: 0;
     box-shadow: none;
     margin: 0;
-}
-
-html[data-ui-style="modern"] .nui-modal,
-html[data-ui-style="modern"] .modal-content {
-    border-radius: 16px;
 }
 
 /* 投稿モーダルはコンポーザーそのものにする。モーダルの縁と
@@ -580,8 +552,7 @@ html[data-ui-style="modern"] .modal-overlay:has(> :where(.modal-content, .nui-mo
 }
 
 /* カラーテーマの切り替えは押した位置から広げる。 */
-html[data-ui-style="modern"].modern-vt-root::view-transition-old(root),
-html[data-ui-style="modern"].modern-vt-root::view-transition-new(root) {
+html[data-ui-style="modern"].modern-vt-root::view-transition-old(root) {
     animation: none;
 }
 
@@ -615,12 +586,8 @@ html[data-ui-style="modern"] .attach-settings-popover,
 html[data-ui-style="modern"] .group-timeline-mode-menu,
 html[data-ui-style="modern"] .profile-timeline-mode-menu,
 html[data-ui-style="modern"] .profile-notify-menu,
-html[data-ui-style="modern"] .dm-message-menu-popover,
-html[data-ui-style="modern"] .user-menu-popover,
 html[data-ui-style="modern"] .nav-overflow-panel,
-html[data-ui-style="modern"] .sidebar-overflow-panel,
 html[data-ui-style="modern"] #emoji-picker,
-html[data-ui-style="modern"] .emoji-picker-container,
 html[data-ui-style="modern"] .nyaitter-toast {
     background: var(--nui-popover-bg);
     -webkit-backdrop-filter: var(--nui-popover-filter);
@@ -663,10 +630,6 @@ html[data-ui-style="modern"] .post-schedule-menu {
 
 /* コンポーザーの中の浮くメニューは、タイムラインの下に潜らない。
    コンポーザーごとタイムラインより手前に置く。 */
-html[data-ui-style="modern"] .post-form-sticky-container {
-    position: relative;
-    z-index: 30;
-}
 
 /* Header and tab bar are one bar of glass: same fill, same blur, same
    edge. 見出しの面は nui 既定の白い帯（不透明度 92%・ぼかし 20px）を
@@ -709,10 +672,7 @@ html[data-ui-style="modern"] .timeline-tab-button.active {
 /* No opaque fill on glass. Hover and focus on the glass bars take a
    thin tint, and the wide buttons on glass show their accent as text. */
 html[data-ui-style="modern"] .timeline-tab-button:hover,
-html[data-ui-style="modern"] .tab-button:hover {
-    background-color: color-mix(in srgb, var(--nui-text) 6%, transparent);
-}
-
+html[data-ui-style="modern"] .tab-button:hover,
 html[data-ui-style="modern"] .settings-group-button:hover,
 html[data-ui-style="modern"] .settings-group-button:focus-visible {
     background-color: color-mix(in srgb, var(--nui-text) 6%, transparent);
@@ -753,18 +713,11 @@ html[data-ui-style="modern"] .mobile-sidebar-menu .nav-item-post {
 
 html[data-ui-style="modern"] .mobile-sidebar-content > .nav-item-post,
 html[data-ui-style="modern"] .mobile-sidebar-menu .nav-item-post {
-    height: 42px;
-    min-height: 42px;
-    padding: 0 1rem;
     box-sizing: border-box;
 }
 
 html[data-ui-style="modern"] .post-composer-actions #post-submit-button,
 html[data-ui-style="modern"] .post-form-actions #post-submit-button {
-    height: 36px;
-    min-height: 36px;
-    padding: 0 16px;
-    line-height: 1;
     background: var(--nui-accent);
 }
 
@@ -772,12 +725,6 @@ html[data-ui-style="modern"] #nav-menu-top > .nav-item-post:hover:not(:disabled)
 html[data-ui-style="modern"] .mobile-sidebar-content > .nav-item-post:hover:not(:disabled),
 html[data-ui-style="modern"] .mobile-sidebar-menu .nav-item-post:hover:not(:disabled) {
     background: var(--nui-accent-hover);
-}
-
-html[data-ui-style="modern"] #nav-menu-top > .nav-item-post:active:not(:disabled),
-html[data-ui-style="modern"] .mobile-sidebar-content > .nav-item-post:active:not(:disabled),
-html[data-ui-style="modern"] .mobile-sidebar-menu .nav-item-post:active:not(:disabled) {
-    background: var(--nui-accent);
 }
 
 html[data-ui-style="modern"] .group-ui-page-heading > .settings-primary-button {
@@ -809,8 +756,13 @@ html[data-ui-style="modern"] .nui-button:hover:not(:disabled) {
     background: var(--nui-accent-hover);
 }
 
-html[data-ui-style="modern"] .nui-button:active:not(:disabled) {
-    background: color-mix(in srgb, var(--nui-accent) 88%, black);
+html[data-ui-style="modern"] .nui-button:active:not(:disabled),
+html[data-ui-style="modern"] #nav-menu-top > .nav-item-post:active:not(:disabled),
+html[data-ui-style="modern"] .mobile-sidebar-content > .nav-item-post:active:not(:disabled),
+html[data-ui-style="modern"] .mobile-sidebar-menu .nav-item-post:active:not(:disabled) {
+    background: var(--nui-accent);
+    outline: 1.6px solid color-mix(in srgb, var(--nui-text) 28%, transparent);
+    outline-offset: 1px;
 }
 
 html[data-ui-style="modern"] .nui-button:disabled,
@@ -838,10 +790,6 @@ html[data-ui-style="modern"] .nui-button-secondary:hover:not(:disabled) {
 html[data-ui-style="modern"] .nui-button-secondary:active:not(:disabled) {
     background: color-mix(in srgb, var(--nui-text) 10%, var(--nui-surface));
 }
-
-/* Post actions are mainly a status display, with the button as a
-   secondary element. No pill, border, shadow or glass button look:
-   only the icon and the number sit on the post. Tapping still works. */
 html[data-ui-style="modern"] .post-actions button,
 html[data-ui-style="modern"] .post-actions .nui-button-secondary,
 html[data-ui-style="modern"] .post-actions button:active,
@@ -853,10 +801,6 @@ html[data-ui-style="modern"] .post-actions .nui-button-secondary:active {
     transform: none;
     transition: none;
 }
-
-/* いいね済み・ブックマーク済みの色は、副ボタンの文字色より優先する。
-   数字はボタンの外にあるので元の色のまま残り、アイコンだけが
-   黒くなっていた。 */
 html[data-ui-style="modern"] .post-actions .like-button.liked,
 html[data-ui-style="modern"] .post-actions .like-button.liked:active {
     color: var(--like-color);
@@ -957,12 +901,10 @@ html[data-ui-style="modern"] .nui-toggle-input:focus-visible + .nui-toggle-track
 
     html[data-ui-style="modern"] #left-nav {
         border-radius: var(--nui-radius-pill);
-        top: auto;
         bottom: calc(6.4px + env(safe-area-inset-bottom, 0px) + var(--dock-keyboard-inset, 0px));
         left: 8px;
         right: 8px;
         width: auto;
-        height: auto;
         margin: 0;
         padding: 4.8px;
         /* ドックの上では、ページのスクロールも引っ張り更新も起こさない。
@@ -1055,8 +997,7 @@ html[data-ui-style="modern"] .post-account-selector:active {
     html[data-ui-style="modern"] .post-mask-menu,
     html[data-ui-style="modern"] .post-schedule-menu,
     html[data-ui-style="modern"] .attach-settings-popover,
-    html[data-ui-style="modern"] #emoji-picker,
-    html[data-ui-style="modern"] .emoji-picker-container {
+    html[data-ui-style="modern"] #emoji-picker {
         opacity: 0;
         transform: translateY(-3.2px) scale(0.96);
         transform-origin: top left;
@@ -1072,8 +1013,7 @@ html[data-ui-style="modern"] .post-account-selector:active {
     html[data-ui-style="modern"] .post-mask-menu:not(.hidden),
     html[data-ui-style="modern"] .post-schedule-menu:not(.hidden),
     html[data-ui-style="modern"] .attach-settings-popover:not(.hidden),
-    html[data-ui-style="modern"] #emoji-picker:not(.hidden),
-    html[data-ui-style="modern"] .emoji-picker-container:not(.hidden) {
+    html[data-ui-style="modern"] #emoji-picker:not(.hidden) {
         opacity: 1;
         transform: none;
     }
@@ -1085,8 +1025,7 @@ html[data-ui-style="modern"] .post-account-selector:active {
         html[data-ui-style="modern"] .post-mask-menu:not(.hidden),
         html[data-ui-style="modern"] .post-schedule-menu:not(.hidden),
         html[data-ui-style="modern"] .attach-settings-popover:not(.hidden),
-        html[data-ui-style="modern"] #emoji-picker:not(.hidden),
-        html[data-ui-style="modern"] .emoji-picker-container:not(.hidden) {
+        html[data-ui-style="modern"] #emoji-picker:not(.hidden) {
             opacity: 0;
             transform: translateY(-3.2px) scale(0.96);
         }
@@ -1288,85 +1227,6 @@ html[data-ui-style="modern"] .post-account-selector:active {
     }
 }
 
-/* 設定の中のフォーカスリングは、他の画面と同じ無彩色に揃える。 */
-html[data-ui-style="modern"] .nui-section-title:focus-visible,
-html[data-ui-style="modern"] #settings-form h2:focus-visible,
-html[data-ui-style="modern"] #settings-form h3:focus-visible {
-    outline: 2px solid color-mix(in srgb, var(--nui-text) 55%, transparent);
-    outline-offset: 3px;
-    border-radius: var(--nui-radius-sm);
-}
-
-html[data-ui-style="modern"] .settings-search input:focus-visible,
-html[data-ui-style="modern"] .settings-switch-row input:focus-visible + .settings-toggle-track,
-html[data-ui-style="modern"] #settings-form button:focus-visible,
-html[data-ui-style="modern"] #settings-form a:focus-visible,
-html[data-ui-style="modern"] #settings-form input:focus-visible,
-html[data-ui-style="modern"] #settings-form textarea:focus-visible,
-html[data-ui-style="modern"] #settings-form select:focus-visible,
-html[data-ui-style="modern"] .settings-group-button:focus-visible {
-    outline: 2px solid color-mix(in srgb, var(--nui-text) 60%, transparent);
-    outline-offset: 2px;
-    box-shadow: none;
-}
-
-/* -------------------------------------------------------------------------
-   通話パネルとステージ
-   通話の面はどれも不透明のまま（コンテンツ層にガラスは使わない）。
-   角丸と文字の太さだけを Modern の寸法に揃える。
-   ------------------------------------------------------------------------- */
-
-html[data-ui-style="modern"] .call-panel-header {
-    gap: 12.8px;
-    padding: 12.8px 17.6px;
-    min-height: 60.8px;
-    border-bottom: 0.8px solid var(--nui-glass-border);
-}
-
-html[data-ui-style="modern"] .call-window-icon {
-    border-radius: var(--nui-radius);
-    background: var(--light-primary-color);
-}
-
-html[data-ui-style="modern"] .call-panel-header h2 {
-    font-size: 1rem;
-    letter-spacing: -0.01em;
-}
-
-html[data-ui-style="modern"] .call-panel-body {
-    background: var(--nui-bg);
-}
-
-html[data-ui-style="modern"] .call-status {
-    background: var(--nui-surface);
-    border-bottom: 0.8px solid var(--nui-glass-border);
-    color: var(--nui-muted);
-}
-
-html[data-ui-style="modern"] .call-media-tile,
-html[data-ui-style="modern"] .call-sheet-card,
-html[data-ui-style="modern"] .call-settings-card {
-    border-radius: var(--nui-radius-lg);
-}
-
-html[data-ui-style="modern"] .call-prejoin-devices button,
-html[data-ui-style="modern"] .call-device-toggle,
-html[data-ui-style="modern"] .call-device-select select,
-html[data-ui-style="modern"] .call-prejoin-actions .nui-button,
-html[data-ui-style="modern"] .call-prejoin-actions .nui-button-secondary {
-    border-radius: var(--nui-radius);
-}
-
-html[data-ui-style="modern"] .call-prejoin-actions {
-    gap: 9.6px;
-}
-
-/* -------------------------------------------------------------------------
-   動きを減らす設定
-   画面遷移・タブの切り替え・ドックの開閉・モーダルの広がりは、どれも
-   位置や大きさを動かす。まとめて止める。
-   ------------------------------------------------------------------------- */
-
 @media (prefers-reduced-motion: reduce) {
     html[data-ui-style="modern"] .screen.screen-enter-peer,
     html[data-ui-style="modern"] .screen.screen-enter-peer-push,
@@ -1385,10 +1245,7 @@ html[data-ui-style="modern"] .call-prejoin-actions {
     }
 
     html[data-ui-style="modern"] #left-nav,
-    html[data-ui-style="modern"] .modern-tab-scroll-strip {
-        transition: none;
-    }
-
+    html[data-ui-style="modern"] .modern-tab-scroll-strip,
     html[data-ui-style="modern"] .post-form-tools-row button,
     html[data-ui-style="modern"] .post-account-selector {
         transition: none;
@@ -1468,319 +1325,4 @@ html[data-ui-style="modern"] .call-prejoin-actions {
         64%  { background-size: 73% 100%; background-position: 0% center; }
         100% { background-size: 100% 100%; background-position: center; }
     }
-}
-
-/* Collection screens stay on the content surface. Glass is reserved
-   for the sticky folder bar and existing chrome. */
-html[data-ui-style="modern"] .bookmark-folder-toolbar {
-    background: var(--nui-glass);
-    -webkit-backdrop-filter: var(--nui-glass-bar-filter);
-    backdrop-filter: var(--nui-glass-bar-filter);
-}
-
-html[data-ui-style="modern"] .collection-screen > .collection-actions {
-    background: transparent;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-}
-
-html[data-ui-style="modern"] .collection-row-title,
-html[data-ui-style="modern"] .analytics-top-row .collection-row-title {
-    color: var(--nui-text);
-}
-
-html[data-ui-style="modern"] .collection-row-title:hover,
-html[data-ui-style="modern"] .collection-row-title:focus-visible {
-    color: var(--primary-color);
-}
-
-html[data-ui-style="modern"] .nui-button:active:not(:disabled),
-html[data-ui-style="modern"] #nav-menu-top > .nav-item-post:active:not(:disabled),
-html[data-ui-style="modern"] .mobile-sidebar-content > .nav-item-post:active:not(:disabled),
-html[data-ui-style="modern"] .mobile-sidebar-menu .nav-item-post:active:not(:disabled) {
-    background: var(--nui-accent);
-    outline: 1.6px solid color-mix(in srgb, var(--nui-text) 28%, transparent);
-    outline-offset: 1px;
-}
-
-html[data-ui-style="modern"] .bookmark-folder-create,
-html[data-ui-style="modern"] .bookmark-folder-manage,
-html[data-ui-style="modern"] .bookmark-move-button.nui-button-secondary {
-    border: 0;
-    background: transparent;
-    color: var(--nui-text);
-    box-shadow: none;
-}
-
-html[data-ui-style="modern"] .bookmark-folder-menu > .nui-button-secondary {
-    border: 0;
-    border-radius: 8px;
-    background: transparent;
-    box-shadow: none;
-}
-
-html[data-ui-style="modern"] .collection-screen > .collection-actions .nui-button,
-html[data-ui-style="modern"] .collection-screen > .collection-actions .nui-button-secondary {
-    flex: 0 0 auto;
-    width: auto;
-    max-width: 100%;
-    min-height: 48px;
-    border-radius: 999px;
-    padding-inline: 1rem;
-}
-
-html[data-ui-style="modern"] .collection-screen > .collection-actions .nui-button-secondary {
-    border: 0.8px solid var(--nui-border-strong);
-    background: var(--nui-bg);
-    color: var(--nui-text);
-}
-
-html[data-ui-style="modern"] .collection-back-link {
-    border-color: var(--nui-border-strong);
-    background: var(--nui-bg);
-    color: var(--nui-text);
-}
-
-@media (min-width: 881px) {
-    html[data-ui-style="modern"] .app-container {
-        width: 100%;
-        max-width: none;
-        margin-inline: 0;
-        justify-content: stretch;
-    }
-
-    html[data-ui-style="modern"] #left-nav {
-        width: 236px;
-    }
-
-    html[data-ui-style="modern"] #main-content {
-        flex: 1 1 auto;
-        width: auto;
-        max-width: none;
-        min-width: 0;
-    }
-
-    html[data-ui-style="modern"] #right-sidebar {
-        width: 332px;
-    }
-}
-
-html[data-ui-style="modern"] #page-header > #account-button:focus-visible {
-    outline: none;
-}
-
-html[data-ui-style="modern"] #page-header > #account-button:focus-visible .user-icon,
-html[data-ui-style="modern"] #page-header > #account-button:focus-visible img {
-    outline: 2px solid var(--primary-color);
-    outline-offset: 2px;
-    border-radius: 50%;
-}
-
-html[data-ui-style="modern"] .post {
-    padding: 12px;
-}
-
-html[data-ui-style="modern"] .post-body {
-    margin-bottom: 8px;
-}
-
-html[data-ui-style="modern"] .post-content {
-    margin-bottom: 0;
-}
-
-html[data-ui-style="modern"] .attachments-container {
-    margin-top: 8px;
-}
-
-html[data-ui-style="modern"] .post-clamp-toggle {
-    margin: 0 0 8px;
-}
-
-html[data-ui-style="modern"] .post-actions {
-    margin-top: 0;
-}
-
-html[data-ui-style="modern"] .post-actions button {
-    position: relative;
-    padding: 0;
-    margin: 0;
-    min-width: 24px;
-    min-height: 24px;
-}
-
-html[data-ui-style="modern"] .post-action > button::after {
-    content: '';
-    position: absolute;
-    left: 0;
-    right: 0;
-    top: 50%;
-    height: 48px;
-    transform: translateY(-50%);
-}
-
-html[data-ui-style="modern"] .post-header.has-post-menu {
-    padding-right: 0;
-}
-
-html[data-ui-style="modern"] .post-menu-btn {
-    position: relative;
-    padding: 0;
-    margin: 0;
-    margin-left: auto;
-    flex-shrink: 0;
-}
-
-html[data-ui-style="modern"] .post-header > .post-detail-follow-button + .post-menu-btn {
-    margin-left: 0;
-}
-
-html[data-ui-style="modern"] .post-menu-btn::after {
-    content: '';
-    position: absolute;
-    inset: -12px;
-}
-
-html[data-ui-style="modern"] .mcs-msg-topbar .mcs-msg-back,
-html[data-ui-style="modern"] .mcs-msg-topbar .mcs-icon-button {
-    position: relative;
-    min-height: 48px;
-}
-
-html[data-ui-style="modern"] .mcs-msg-topbar .mcs-msg-back::after,
-html[data-ui-style="modern"] .mcs-msg-topbar .mcs-icon-button::after {
-    content: '';
-    position: absolute;
-    inset: -4px;
-}
-
-html[data-ui-style="modern"] .mcs-msg-composer {
-    background: var(--nui-glass);
-    -webkit-backdrop-filter: var(--nui-glass-bar-filter);
-    backdrop-filter: var(--nui-glass-bar-filter);
-    border-top: 0.8px solid var(--nui-glass-border);
-    box-shadow: inset 0 0.8px 0 var(--nui-rim-top);
-}
-
-html[data-ui-style="modern"] .mobile-sidebar-menu .nav-item,
-html[data-ui-style="modern"] .mobile-sidebar-menu .nav-item .nav-item-text,
-html[data-ui-style="modern"] #mobile-nav-overflow-panel .nav-item,
-html[data-ui-style="modern"] #mobile-nav-overflow-panel .nav-item .nav-item-text {
-    font-family: 'Noto Sans JP', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-    font-weight: 700;
-    line-height: 19.01px;
-}
-
-html[data-ui-style="modern"] #mobile-nav-overflow-panel {
-    border: 0.8px solid var(--nui-glass-border);
-    border-radius: 16px;
-}
-
-html[data-ui-style="modern"] .mobile-sidebar-content > .nav-item-post {
-    flex: none;
-}
-
-html[data-ui-style="modern"] #main-screen .post-form .markdown-textarea-editor,
-html[data-ui-style="modern"] #main-screen .post-form .markdown-content-editor,
-html[data-ui-style="modern"] #main-screen .post-form textarea {
-    min-height: 36px;
-}
-
-@media (min-width: 545px) {
-    html[data-ui-style="modern"] #main-content,
-    html[data-ui-style="modern"] #right-sidebar {
-        background: var(--nui-bg);
-    }
-
-    html[data-ui-style="modern"] #nav-menu-top > .nav-active-indicator {
-        background: color-mix(in srgb, var(--primary-color) 12%, transparent);
-        border-color: transparent;
-        box-shadow: none;
-    }
-}
-
-html[data-ui-style="modern"] .mobile-sidebar-menu > .nav-active-indicator {
-    background: color-mix(in srgb, var(--primary-color) 12%, transparent);
-    border-color: transparent;
-    box-shadow: none;
-}
-
-/* Right column shares the continuous SNS surface. Search stays a
-   recognizable field; recommended users are an open section. */
-html[data-ui-style="modern"] #right-sidebar {
-    padding: 12px 16px 24px;
-    background: var(--nui-bg);
-}
-
-html[data-ui-style="modern"] .sidebar-search-widget {
-    box-sizing: border-box;
-    min-height: 44px;
-    margin: 0 0 16px;
-    padding: 0 14px;
-    border: 0.8px solid var(--nui-border-strong);
-    border-radius: 999px;
-    background: var(--nui-surface);
-    box-shadow: none;
-}
-
-html[data-ui-style="modern"] .sidebar-search-widget:focus-within {
-    border-color: var(--primary-color);
-}
-
-html[data-ui-style="modern"] .sidebar-search-widget input {
-    width: 100%;
-    min-width: 0;
-    background: transparent;
-}
-
-html[data-ui-style="modern"] .sidebar-widget {
-    margin: 0;
-    overflow: visible;
-    border-radius: 0;
-    background: transparent;
-    box-shadow: none;
-}
-
-html[data-ui-style="modern"] #right-sidebar .widget-title {
-    padding: 8px 4px 10px;
-    font-size: 1.15rem;
-    font-weight: 800;
-    line-height: 1.3;
-}
-
-html[data-ui-style="modern"] #right-sidebar .widget-item {
-    padding: 12px 4px;
-    border-bottom: 0.8px solid var(--nui-border);
-    background: transparent;
-}
-
-html[data-ui-style="modern"] #right-sidebar .widget-item:last-child {
-    border-bottom: 0;
-}
-
-html[data-ui-style="modern"] #right-sidebar .widget-item:hover {
-    background: color-mix(in srgb, var(--nui-text) 4%, transparent);
-}
-
-html[data-ui-style="modern"] .analytics-period {
-    border-color: var(--nui-border-strong);
-    background: color-mix(in srgb, var(--nui-text) 6%, var(--nui-bg));
-}
-
-html[data-ui-style="modern"] .analytics-period-pill {
-    position: relative;
-}
-
-html[data-ui-style="modern"] .analytics-period-pill::after {
-    content: '';
-    position: absolute;
-    inset: -4px 0;
-}
-
-html[data-ui-style="modern"] .post-composer-actions .post-form-tools-row {
-    align-items: center;
-}
-
-html[data-ui-style="modern"] .post-composer-actions :is(.post-form-tools-row, .post-composer-options) svg {
-    width: 20px;
-    height: 20px;
 }

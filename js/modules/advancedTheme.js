@@ -1,4 +1,4 @@
-import { loadStylesheets } from './stylesheets.js';
+import { loadStylesheet } from './stylesheets.js';
 import { getCurrentUser } from '../state.js';
 import { t } from './i18n.js';
 import { showAppAlert, showAppConfirm, showToast } from '../utils/helpers.js';
@@ -312,10 +312,6 @@ export async function loadAdvancedThemeIndex({ force = false } = {}) {
     return indexState;
 }
 
-export function getAdvancedThemeIndexSync() {
-    return indexState || emptyIndex();
-}
-
 export function getActiveAdvancedTheme() {
     return activeThemeState;
 }
@@ -479,7 +475,7 @@ function openEditor(options) {
     if (heading && style.getBoundingClientRect().top < heading.getBoundingClientRect().bottom) {
         style.scrollIntoView({ block: 'nearest' });
     }
-    Promise.all([import('./advancedThemeEditor.js'), loadStylesheets('advancedTheme')])
+    Promise.all([import('./advancedThemeEditor.js'), loadStylesheet('advancedTheme')])
         .then(([{ openAdvancedThemeEditor }]) => openAdvancedThemeEditor(options))
         .catch(() => {
             showAppAlert(t('advtheme.open_failed'));

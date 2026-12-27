@@ -37,7 +37,6 @@ export function attachRankAvatar(image, options = {}) {
     let wrapStyles = null;
     let savedImageStyle;
     let indicatorEl = null;
-    let headEl = null;
     let textEl = null;
     let ringHitEl = null;
     let expanded = false;
@@ -523,7 +522,6 @@ export function attachRankAvatar(image, options = {}) {
         window.clearTimeout(switchTimer);
         hideDueAt = 0;
         indicatorEl = null;
-        headEl = null;
         textEl = null;
         ringHitEl = null;
         expanded = false;
@@ -572,7 +570,6 @@ export function attachRankAvatar(image, options = {}) {
         indicatorEl = indicator;
         const head = document.createElement("span");
         head.className = "presence-indicator-head";
-        headEl = head;
         indicator.append(head);
         textEl = document.createElement("span");
         textEl.id = id + "-bar";

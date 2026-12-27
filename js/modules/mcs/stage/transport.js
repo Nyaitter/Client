@@ -1,17 +1,3 @@
-// Stage transport adapter contract.
-//
-// The room controller talks to a transport adapter only through this surface so
-// the mesh signaling used today can be replaced by an SFU transport later
-// without touching the UI or the room model. The default adapter speaks the
-// existing WS `/realtime` `call:*` protocol (host-relay mesh).
-
-export const STAGE_TRANSPORT_METHODS = [
-    'join', 'watch', 'leave', 'sendSignal', 'sendState', 'sendModerate',
-    'setScreen', 'sendChat', 'deleteChat', 'clearChat', 'raiseHand',
-    'sendReaction', 'requestVideoLayer', 'getCapabilities', 'subscribe',
-    'handleEvent', 'destroy',
-];
-
 // Audience is never capped and audio-only is never forced.
 export const STAGE_CAPABILITY_DEFAULTS = Object.freeze({
     unlimitedAudience: true,
@@ -98,11 +84,6 @@ export function normalizeStageEvent(raw = {}) {
     }
 }
 
-export function validateStageTransport(adapter) {
-    const missing = STAGE_TRANSPORT_METHODS.filter((name) => typeof adapter?.[name] !== 'function');
-    return { valid: missing.length === 0, missing };
-}
-
 /**
  * Mesh adapter over the existing WS protocol.
  * @param {{stageId: string, send: (type: string, payload?: object) => void, capabilities?: object}} options
@@ -167,25 +148,4 @@ export function createMeshStageTransport({ stageId, send, capabilities = {} } = 
         },
         destroy() { listeners.clear(); },
     };
-}
-
-const transportFactories = new Map([['mesh', createMeshStageTransport]]);
-
-export function registerStageTransport(name, factory) {
-    if (typeof name !== 'string' || !name) throw new Error('transport name is required');
-    if (typeof factory !== 'function') throw new Error('transport factory must be a function');
-    transportFactories.set(name, factory);
-}
-
-export function createStageTransport(name = 'mesh', options = {}) {
-    const factory = transportFactories.get(name);
-    if (!factory) throw new Error(`stage transport "${name}" is not registered`);
-    const adapter = factory(options);
-    const validation = validateStageTransport(adapter);
-    if (!validation.valid) throw new Error(`stage transport "${name}" is missing: ${validation.missing.join(', ')}`);
-    return adapter;
-}
-
-export function listStageTransports() {
-    return [...transportFactories.keys()];
 }

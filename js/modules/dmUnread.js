@@ -1,6 +1,4 @@
 import { getCurrentUser, getDmUnreadCounts } from '../state.js';
-import { getDmCacheKey, deleteScreenDataCache } from './cache.js';
-import { updateNavAndSidebars } from './sidebar.js';
 
 const changes = new EventTarget();
 let revision = 0;
@@ -10,18 +8,6 @@ export const dmUnreadRevision = () => revision;
 export function unreadTotal() {
     const user = getCurrentUser();
     return user?.unreadDmTotal ?? user?.dm_unread_count;
-}
-
-export async function refreshUnreadTotal(isCurrent) {
-    const before = revision;
-    try {
-        const result = await globalThis.NyaitterClientInstance.dm.getUnreadCount();
-        if (!isCurrent() || before !== revision || !Number.isSafeInteger(result?.unread_count)) return;
-        getCurrentUser().unreadDmTotal = Math.max(0, result.unread_count);
-        void updateNavAndSidebars();
-    } catch (error) {
-        if (isCurrent()) console.warn('DM未読数の更新に失敗:', error);
-    }
 }
 
 // 一覧と詳細で共通の部屋別未読数は、別のアカウントへ引き継がない。
@@ -34,32 +20,6 @@ document.addEventListener('current-user-change', () => {
     }
     ownerId = id;
 });
-
-export function recordDmOpen(dm, { fromCache, refreshing, unreadBefore, pending, startedAt, isCurrent }) {
-    const key = String(dm.id);
-    const counts = getDmUnreadCounts();
-    const previous = counts.get(key);
-    const before = previous ?? unreadBefore;
-    if (!pending) {
-        // 詳細の読み込み中に既読通知が届いた場合は、更新済みの件数を使う。
-        if (!fromCache || !refreshing) {
-            counts.set(key, 0);
-            if (startedAt === revision && previous != null && unreadTotal() != null) {
-                getCurrentUser().unreadDmTotal = Math.max(0, unreadTotal() - previous);
-            } else if (!fromCache) {
-                void refreshUnreadTotal(isCurrent);
-            }
-        }
-        if (fromCache && before > 0) {
-            void globalThis.NyaitterClientInstance.dm.markAsRead(dm.id).catch((error) => {
-                console.warn('DM既読化バックグラウンド送信失敗:', error);
-            });
-        }
-    }
-    deleteScreenDataCache(getDmCacheKey('list'));
-    void updateNavAndSidebars();
-    return before;
-}
 
 // dm_id は変更のきっかけ。イベントの unread_count は常に全体数。
 export function applyDmUnreadEvent(event) {

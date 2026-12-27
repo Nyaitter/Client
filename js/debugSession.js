@@ -14,9 +14,9 @@
     `);
     registerScripts('js/modules', `
         accountActions advancedTheme advancedThemeEditor advertising appWindow attachDragState auth authModals
-        auxiliaryCaches cache cacheIndex callMembership callView calls callsCore clientVersion codeLanguage
+        auxiliaryCaches cache cacheIndex callView calls callsCore clientVersion codeLanguage
         codeLanguageDetect composer composerAttach composerDrafts composerFiles composerMenus composerSubmit debugExport dm
-        dmCrypto dmDock dmKeyCode dmModals dmPaging dmRooms dmText dmUnread dockGestures dockKeyboard editPost
+        dmCrypto dmDock dmKeyCode dmModals dmText dmUnread dockGestures dockKeyboard editPost
         editor emojiPicker exploreTrendsState format hashtagSuggest hub hubEmoji i18n imageModal
         imageModalTransition joinedGroups markdownEditorShim mentionText modalAnimate modalHistory modernGlass
         networkUsage notifications nyarkdown nyarkdownSpecial pagination pollModal pollView postActions
@@ -30,10 +30,10 @@
         view
     `);
     registerScripts('js/screens', `
-        adminScreen callScreen clientVersionsScreen dmList dmScreen docDetailScreen docsApiScreen
+        adminScreen callScreen clientVersionsScreen docDetailScreen docsApiScreen
         docsPortalScreen exploreScreen groupScreen hubScreen likesStarsScreen notificationsScreen
         nyaitterAuthScreen postActivityScreen postDetailScreen profileScreen ruleScreen searchScreen
-        settingsScreen stagesScreen timelineScreen
+        settingsScreen timelineScreen
     `);
     registerScripts('js/screens/docs', `
         detailController detailView header

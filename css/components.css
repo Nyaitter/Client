@@ -1,7 +1,3 @@
-/* ==========================================================================
-   Nyaitter - components.css
-   ========================================================================== */
-
 .account-button {
     width: 100%;
     font-size: 1rem;
@@ -42,11 +38,9 @@ body[data-active-screen='dm-screen'][data-mcs-shell='thread'] #dm-conversation-b
     color: var(--secondary-text-color);
     font-weight: 500;
     position: relative;
-
     display: flex;
     justify-content: center;
     align-items: center;
-
     transition: background-color 0.2s;
     -webkit-user-select: none;
     user-select: none;
@@ -136,7 +130,6 @@ body[data-active-screen='dm-screen'][data-mcs-shell='thread'] #dm-conversation-b
 .post-account-menu-loading .spinner {
     width: 1.4rem;
     height: 1.4rem;
-    margin: 0;
 }
 
 .post-form-actions button {
@@ -144,42 +137,30 @@ body[data-active-screen='dm-screen'][data-mcs-shell='thread'] #dm-conversation-b
     cursor: pointer;
 }
 
-.post-form-actions #post-submit-button,
 .post-form-actions #update-post-button {
     padding: 0.5rem 1.25rem;
-    border-radius: 9999px;
-    font-weight: 700;
-    flex-shrink: 0;
-    min-width: fit-content;
-    white-space: nowrap;
 }
 
-.post-form-actions #post-submit-button {
-    height: 36px;
-    min-height: 36px;
-    padding: 0 16px;
-    line-height: 1;
+.post-form-actions #post-submit-button,
+.post-form-actions #update-post-button {
+    border-radius: 9999px;
+    font-weight: 700;
+    min-width: fit-content;
+    background-color: var(--primary-color);
+    color: white;
+    transition: background-color 0.2s;
+    position: relative;
+    flex-shrink: 0;
+    white-space: nowrap;
 }
 
 .post-form-actions button:disabled {
     cursor: not-allowed;
 }
 
-.post-form-actions #post-submit-button,
-.post-form-actions #update-post-button {
-    background-color: var(--primary-color);
-    color: white;
-    transition: background-color 0.2s;
-}
-
 .post-form-actions #post-submit-button:hover,
 .post-form-actions #update-post-button:hover {
     background-color: var(--primary-hover-color);
-}
-
-.post-form-actions #post-submit-button,
-.post-form-actions #update-post-button {
-    position: relative;
 }
 
 .post-form-actions #post-submit-button::after,
@@ -209,10 +190,7 @@ body[data-active-screen='dm-screen'][data-mcs-shell='thread'] #dm-conversation-b
 }
 
 .post-actions button {
-    background: none;
-    border: none;
     color: var(--secondary-text-color);
-    padding: 0.25rem;
     font-size: 0.9rem;
     display: flex;
     align-items: center;
@@ -221,9 +199,17 @@ body[data-active-screen='dm-screen'][data-mcs-shell='thread'] #dm-conversation-b
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
 }
-
-/* ボタンはアイコンだけを包み、件数は隣の表示専用要素に置く。 */
-/* アクションは行の両端まで等間隔に並べる。 */
+[data-nyaitter-ui='nui'] .post-actions .nui-button-secondary {
+    min-height: 0;
+    padding: 0.25rem;
+    border: 0;
+    background: none;
+    font-weight: inherit;
+    line-height: inherit;
+}
+[data-nyaitter-ui='nui'] .post-actions .nui-button-secondary:hover:not(:disabled) {
+    background: none;
+}
 .post-action {
     position: relative;
     display: flex;
@@ -237,11 +223,30 @@ body[data-active-screen='dm-screen'][data-mcs-shell='thread'] #dm-conversation-b
 @media (max-width: 544px) {
     .post-actions button {
         min-width: 24px;
+    }
+    [data-nyaitter-ui='nui'] .post-actions .nui-button-secondary {
         min-height: 24px;
     }
 }
 
 /* 件数はアイコンの右に固定し、数値の有無や桁数でアイコンの位置を変えない。 */
+
+html[data-ui-style="modern"] .post-actions button {
+    position: relative;
+    margin: 0;
+    min-width: 24px;
+    min-height: 24px;
+}
+
+html[data-ui-style="modern"] .post-action > button::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 50%;
+    height: 48px;
+    transform: translateY(-50%);
+}
 .post-action-count {
     position: absolute;
     left: calc(100% + 0.5rem);
@@ -261,36 +266,19 @@ body[data-active-screen='dm-screen'][data-mcs-shell='thread'] #dm-conversation-b
     right: calc(100% + 0.25rem);
     text-align: right;
 }
-
-/* ブックマークの数は表示しない。値が届かなくても見た目が変わらない。 */
 .post-actions .star-button + .post-action-count {
     display: none;
 }
 
-.post-actions button svg {
-    flex-shrink: 0;
+/* ポストの操作アイコンは、要素を増やさず形だけを切り抜いて出す。 */
+.post-actions button::before {
     width: 1.25rem;
     height: 1.25rem;
-    vertical-align: middle;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.9;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-    transition:
-        fill 0.2s,
-        stroke 0.2s,
-        color 0.2s;
 }
-
-
-/* ポストの操作アイコンは、要素を増やさず形だけを切り抜いて出す。 */
 .post-actions button::before,
 .post-menu-btn::before {
     content: '';
     flex-shrink: 0;
-    width: 1.25rem;
-    height: 1.25rem;
     vertical-align: middle;
     background: currentColor;
     -webkit-mask-repeat: no-repeat;
@@ -300,51 +288,40 @@ body[data-active-screen='dm-screen'][data-mcs-shell='thread'] #dm-conversation-b
     -webkit-mask-size: contain;
     mask-size: contain;
     transition: background-color 0.2s;
+    -webkit-mask-image: var(--post-icon-outline);
+    mask-image: var(--post-icon-outline);
 }
 .post-actions .reply-button::before {
-    -webkit-mask-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%2024%2024'%20fill%3D'none'%20stroke%3D'black'%20stroke-width%3D'1.9'%20stroke-linecap%3D'round'%20stroke-linejoin%3D'round'%3E%3Cpath%20d%3D%22M5.1%2018.6%203.5%2021.1V7.3A2.4%202.4%200%200%201%205.9%204.9h12.2A2.4%202.4%200%200%201%2020.5%207.3v8.1a2.4%202.4%200%200%201-2.4%202.4H7.2z%22%2F%3E%3C%2Fsvg%3E");
-    mask-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%2024%2024'%20fill%3D'none'%20stroke%3D'black'%20stroke-width%3D'1.9'%20stroke-linecap%3D'round'%20stroke-linejoin%3D'round'%3E%3Cpath%20d%3D%22M5.1%2018.6%203.5%2021.1V7.3A2.4%202.4%200%200%201%205.9%204.9h12.2A2.4%202.4%200%200%201%2020.5%207.3v8.1a2.4%202.4%200%200%201-2.4%202.4H7.2z%22%2F%3E%3C%2Fsvg%3E");
+    --post-icon-outline: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%2024%2024'%20fill%3D'none'%20stroke%3D'black'%20stroke-width%3D'1.9'%20stroke-linecap%3D'round'%20stroke-linejoin%3D'round'%3E%3Cpath%20d%3D%22M5.1%2018.6%203.5%2021.1V7.3A2.4%202.4%200%200%201%205.9%204.9h12.2A2.4%202.4%200%200%201%2020.5%207.3v8.1a2.4%202.4%200%200%201-2.4%202.4H7.2z%22%2F%3E%3C%2Fsvg%3E");
 }
 .post-actions .repost-button::before {
     --post-icon-outline: url("data:image/svg+xml,%3Csvg%20xmlns='http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='black'%20stroke-width='1.9'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Cpath%20d=%22M4%2012v-1.5A3.5%203.5%200%200%201%207.5%207H20m-4-4%204%204-4%204M20%2012v1.5a3.5%203.5%200%200%201-3.5%203.5H4m4%204-4-4%204-4%22%2F%3E%3C%2Fsvg%3E");
-    -webkit-mask-image: var(--post-icon-outline);
-    mask-image: var(--post-icon-outline);
 }
 .post-actions .like-button {
     --post-icon-outline: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%2024%2024'%20fill%3D'none'%20stroke%3D'black'%20stroke-width%3D'1.9'%20stroke-linecap%3D'round'%20stroke-linejoin%3D'round'%3E%3Cpath%20d%3D%22M12%2020.15S4.35%2015.5%204.35%209.85A4.2%204.2%200%200%201%2012%207.15a4.2%204.2%200%200%201%207.65%202.7c0%205.65-7.65%2010.3-7.65%2010.3z%22%2F%3E%3C%2Fsvg%3E");
 }
-.post-actions .like-button::before {
-    -webkit-mask-image: var(--post-icon-outline);
-    mask-image: var(--post-icon-outline);
-}
 .post-actions .impression-button::before {
-    -webkit-mask-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%2024%2024'%20fill%3D'none'%20stroke%3D'black'%20stroke-width%3D'1.9'%20stroke-linecap%3D'round'%20stroke-linejoin%3D'round'%3E%3Crect%20x%3D%224.1%22%20y%3D%2212.4%22%20width%3D%223.8%22%20height%3D%227.2%22%20rx%3D%221.2%22%2F%3E%3Crect%20x%3D%2210.1%22%20y%3D%227.4%22%20width%3D%223.8%22%20height%3D%2212.2%22%20rx%3D%221.2%22%2F%3E%3Crect%20x%3D%2216.1%22%20y%3D%224.4%22%20width%3D%223.8%22%20height%3D%2215.2%22%20rx%3D%221.2%22%2F%3E%3C%2Fsvg%3E");
-    mask-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%2024%2024'%20fill%3D'none'%20stroke%3D'black'%20stroke-width%3D'1.9'%20stroke-linecap%3D'round'%20stroke-linejoin%3D'round'%3E%3Crect%20x%3D%224.1%22%20y%3D%2212.4%22%20width%3D%223.8%22%20height%3D%227.2%22%20rx%3D%221.2%22%2F%3E%3Crect%20x%3D%2210.1%22%20y%3D%227.4%22%20width%3D%223.8%22%20height%3D%2212.2%22%20rx%3D%221.2%22%2F%3E%3Crect%20x%3D%2216.1%22%20y%3D%224.4%22%20width%3D%223.8%22%20height%3D%2215.2%22%20rx%3D%221.2%22%2F%3E%3C%2Fsvg%3E");
+    --post-icon-outline: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%2024%2024'%20fill%3D'none'%20stroke%3D'black'%20stroke-width%3D'1.9'%20stroke-linecap%3D'round'%20stroke-linejoin%3D'round'%3E%3Crect%20x%3D%224.1%22%20y%3D%2212.4%22%20width%3D%223.8%22%20height%3D%227.2%22%20rx%3D%221.2%22%2F%3E%3Crect%20x%3D%2210.1%22%20y%3D%227.4%22%20width%3D%223.8%22%20height%3D%2212.2%22%20rx%3D%221.2%22%2F%3E%3Crect%20x%3D%2216.1%22%20y%3D%224.4%22%20width%3D%223.8%22%20height%3D%2215.2%22%20rx%3D%221.2%22%2F%3E%3C%2Fsvg%3E");
 }
 .post-actions .star-button {
     --post-icon-outline: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%2024%2024'%20fill%3D'none'%20stroke%3D'black'%20stroke-width%3D'1.9'%20stroke-linecap%3D'round'%20stroke-linejoin%3D'round'%3E%3Cpath%20d%3D%22M7.1%204.3h9.8A1.4%201.4%200%200%201%2018.3%205.7v14.55L12%2016.4%205.7%2020.25V5.7A1.4%201.4%200%200%201%207.1%204.3z%22%2F%3E%3C%2Fsvg%3E");
 }
-.post-actions .star-button::before {
-    -webkit-mask-image: var(--post-icon-outline);
-    mask-image: var(--post-icon-outline);
-}
 .post-menu-btn::before {
-    -webkit-mask-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%2024%2024'%20fill%3D'black'%3E%3Ccircle%20cx%3D%226%22%20cy%3D%2212%22%20r%3D%221.35%22%2F%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.35%22%2F%3E%3Ccircle%20cx%3D%2218%22%20cy%3D%2212%22%20r%3D%221.35%22%2F%3E%3C%2Fsvg%3E");
-    mask-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%2024%2024'%20fill%3D'black'%3E%3Ccircle%20cx%3D%226%22%20cy%3D%2212%22%20r%3D%221.35%22%2F%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.35%22%2F%3E%3Ccircle%20cx%3D%2218%22%20cy%3D%2212%22%20r%3D%221.35%22%2F%3E%3C%2Fsvg%3E");
+    --post-icon-outline: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%2024%2024'%20fill%3D'black'%3E%3Ccircle%20cx%3D%226%22%20cy%3D%2212%22%20r%3D%221.35%22%2F%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%221.35%22%2F%3E%3Ccircle%20cx%3D%2218%22%20cy%3D%2212%22%20r%3D%221.35%22%2F%3E%3C%2Fsvg%3E");
+    display: block;
+    width: 14.4px;
+    height: 14.4px;
 }
 .post-actions .like-button.liked {
     --post-icon-fill: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%2024%2024'%20fill%3D'black'%3E%3Cpath%20d%3D%22M12%2020.35S3.9%2015.45%203.9%209.7A4.55%204.55%200%200%201%2012%206.85a4.55%204.55%200%200%201%208.1%202.85c0%205.75-8.1%2010.65-8.1%2010.65z%22%2F%3E%3C%2Fsvg%3E");
 }
-.post-actions .like-button.liked::before {
+.post-actions .like-button.liked::before,
+.post-actions .star-button.starred::before {
     -webkit-mask-image: var(--post-icon-fill);
     mask-image: var(--post-icon-fill);
 }
 .post-actions .star-button.starred {
     --post-icon-fill: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%2024%2024'%20fill%3D'black'%3E%3Cpath%20d%3D%22M7.1%203.9h9.8A1.8%201.8%200%200%201%2018.7%205.7v14.85c0%20.62-.68.99-1.2.64L12%2016.85l-5.5%204.34c-.52.35-1.2-.02-1.2-.64V5.7A1.8%201.8%200%200%201%207.1%203.9z%22%2F%3E%3C%2Fsvg%3E");
-}
-.post-actions .star-button.starred::before {
-    -webkit-mask-image: var(--post-icon-fill);
-    mask-image: var(--post-icon-fill);
 }
 
 /* ホバー表示はマウス操作のときだけ出す。タッチではタップ後に残る。 */
@@ -388,35 +365,8 @@ body[data-active-screen='dm-screen'][data-mcs-shell='thread'] #dm-conversation-b
     font-weight: bold; /* いいね済みの数字を太字に */
 }
 
-.like-button.liked svg {
-    fill: currentColor; /* いいね済みのアイコンを塗りつぶす */
-}
-
 .star-button.starred {
     color: var(--star-color);
-}
-
-.star-button.starred + .post-action-count {
-    color: var(--star-color);
-    font-weight: bold; /* ブックマーク済みの数字を太字に */
-}
-
-.star-button.starred svg {
-    fill: currentColor; /* ブックマーク済みのアイコンを塗りつぶす */
-}
-
-.post-actions button svg {
-    width: 1.25rem; /* サイズを微調整 */
-    height: 1.25rem;
-    vertical-align: middle;
-    fill: none; /* デフォルトは塗りつぶしなし */
-    stroke: currentColor; /* 枠線の色は親のcolorに連動 */
-    stroke-width: 1.9;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-    transition:
-        fill 0.2s,
-        stroke 0.2s; /* 色の遷移を滑らかに */
 }
 
 .post-menu-btn {
@@ -424,7 +374,45 @@ body[data-active-screen='dm-screen'][data-mcs-shell='thread'] #dm-conversation-b
     top: 0;
     right: 0;
     z-index: 5;
+    box-sizing: border-box;
+    display: inline-grid;
+    width: 25.6px;
+    height: 25.6px;
+    min-width: 25.6px;
+    padding: 0;
+    place-items: center;
     border: 0.8px solid transparent;
+    border-radius: 50%;
+    background: none;
+    color: var(--secondary-text-color);
+    cursor: pointer;
+    font-size: 1.15rem;
+    line-height: 1;
+    transition:
+        background-color 0.16s ease,
+        border-color 0.16s ease,
+        color 0.16s ease;
+}
+
+html[data-ui-style="modern"] .post-menu-btn {
+    position: relative;
+    margin: 0 0 0 auto;
+}
+
+html[data-ui-style="modern"] .post-header > .post-detail-follow-button + .post-menu-btn {
+    margin-left: 0;
+}
+
+html[data-ui-style="modern"] .post-menu-btn::after {
+    content: '';
+    position: absolute;
+    inset: -12px;
+}
+
+.post-menu-btn:focus-visible,
+.post-menu button:focus-visible {
+    outline: 1.6px solid var(--primary-color);
+    outline-offset: 1.6px;
 }
 
 .post-menu button {
@@ -472,29 +460,6 @@ body[data-active-screen='dm-screen'][data-mcs-shell='thread'] #dm-conversation-b
 .post-menu button:hover,
 .post-menu button:focus-visible {
     background-color: var(--hover-bg-color, var(--main-bg-color));
-}
-
-.post-menu button:focus-visible {
-    outline: 1.6px solid var(--primary-color);
-    outline-offset: -1.6px;
-}
-
-.edit-modal-attachments {
-    margin-top: 1rem;
-    padding: 1rem;
-    background-color: var(--bg-color);
-    border-radius: 6.4px;
-    font-size: 0.9rem;
-    color: var(--secondary-text-color);
-}
-
-.edit-modal-attachments p {
-    margin: 0 0 0.5rem 0;
-    font-weight: bold;
-}
-
-.edit-modal-attachments .attachments-container {
-    pointer-events: none; /* 添付ファイルは編集不可のため操作を無効化 */
 }
 
 .post-menu .delete-btn {
@@ -571,12 +536,8 @@ body[data-active-screen='dm-screen'][data-mcs-shell='thread'] #dm-conversation-b
     justify-content: center;
     align-items: center;
     z-index: 1001;
+    overscroll-behavior: contain;
 }
-
-/* NyaitterUI の部品 CSS（nap 合成で後から読み込まれる）は .nui-modal-backdrop
-   を display:grid; place-items:center にしている。モーダルの面は幅 100% 前提
-   なので、グリッドの自動列の中で最小幅まで潰れてしまう。詳細度で勝たせて
-   flex の中央寄せに戻す。Modern / NyaX のどちらの見た目でも同じ。 */
 html .modal-overlay.nui-modal-backdrop {
     display: flex;
     justify-content: center;
@@ -592,9 +553,6 @@ html .modal-overlay.nui-modal-backdrop {
 }
 
 /* モーダル上のスクロールは背後の画面へ伝えない */
-.modal-overlay {
-    overscroll-behavior: contain;
-}
 
 html:has(> body > .modal-overlay:not(.hidden), > body > #app-root > .modal-overlay:not(.hidden), > body > #app-root > .app-container > #main-content > #content-area > #settings-screen > .settings-layout > .modal-overlay:not(.hidden)),
 body:has(> .modal-overlay:not(.hidden), > #app-root > .modal-overlay:not(.hidden), > #app-root > .app-container > #main-content > #content-area > #settings-screen > .settings-layout > .modal-overlay:not(.hidden)):not(:has(> #app-root > #image-preview-modal:not(.hidden))) {
@@ -851,7 +809,6 @@ body:has(> #app-root > #image-preview-modal:not(.hidden)) {
     user-select: none;
 }
 
-
 #image-preview-modal button:focus-visible {
     outline: 2px solid #fff;
     outline-offset: 2px;
@@ -969,7 +926,6 @@ button .spinner,
 .nav-item .spinner,
 .post-account-menu-loading .spinner,
 .post-group-menu-loading .spinner,
-.post-reply-control-menu-loading .spinner,
 .login-approval-wait-progress .spinner {
     margin: 0;
 }
@@ -1006,7 +962,7 @@ button .spinner,
 }
 
 @keyframes spin {
-0% {
+    0% {
         transform: rotate(0deg);
     }
 
@@ -1033,6 +989,7 @@ button .spinner,
     height: 22.4px;
     cursor: pointer;
     transition: background 0.2s;
+    flex-shrink: 0;
 }
 
 .account-switcher-item .switcher-delete-btn:hover {
@@ -1138,7 +1095,7 @@ button .spinner,
 }
 
 @keyframes pull-to-refresh-spin {
-to {
+    to {
         transform: rotate(360deg);
     }
 }
@@ -1180,10 +1137,6 @@ body.pull-to-refresh-enabled {
         transform: translateX(0);
     }
 }
-
-/* ==========================================================================
-   Rules Screen
-   ========================================================================== */
 
 .rule-container {
     max-width: 576px;
@@ -1334,12 +1287,6 @@ body.pull-to-refresh-enabled {
     font-weight: 700;
 }
 
-.nyauth-app-id {
-    margin: 0.25rem 0 0;
-    font-size: 0.85rem;
-    color: var(--secondary-text-color);
-}
-
 .nyauth-already-authorized-badge {
     margin-top: 1rem;
     padding: 0.6rem 0.9rem;
@@ -1412,6 +1359,7 @@ body.pull-to-refresh-enabled {
     font-size: 0.82rem;
     color: var(--secondary-text-color);
     line-height: 1.35;
+    display: block;
 }
 
 .nyauth-badge-required {
@@ -1431,8 +1379,6 @@ body.pull-to-refresh-enabled {
     background: color-mix(in srgb, var(--primary-color) 15%, transparent);
     color: var(--primary-color);
 }
-
-/* NyaitterAuth Account Selection */
 .nyauth-account-section {
     margin: 1.25rem 0;
     padding: 0.85rem;
@@ -1511,8 +1457,6 @@ body.pull-to-refresh-enabled {
     cursor: pointer;
     accent-color: var(--primary-color);
 }
-
-/* ==================== Poll Styles ==================== */
 
 /* Poll Create Modal */
 .poll-modal-content {
@@ -2055,28 +1999,24 @@ span.poll-attachment-preview {
     padding: 0.15rem 0;
     border-bottom: 0.8px solid var(--border-color);
 }
-
-/* ==================== Universal Viewport Clamping for All Menus & Popovers ==================== */
-.post-menu,
+.group-timeline-mode-menu,
+.profile-timeline-mode-menu,
+.profile-notify-menu,
+#emoji-picker {
+    max-width: calc(100vw - 12.8px);
+    max-height: calc(100vh - 12.8px);
+}
 .group-timeline-mode-menu,
 .profile-timeline-mode-menu,
 .post-reply-control-menu,
 .post-mask-menu,
 .post-account-menu,
 .profile-notify-menu,
-.dm-message-menu-popover,
-.sidebar-overflow-panel,
-.user-menu-popover,
-#emoji-picker,
-.emoji-picker-container {
-    max-width: calc(100vw - 12.8px);
-    max-height: calc(100vh - 12.8px);
+#emoji-picker {
     overflow-y: auto;
     overscroll-behavior: contain;
     box-sizing: border-box;
 }
-
-/* ==================== Post Detail Tabs ==================== */
 .post-detail-tab-bar {
     display: flex;
     align-items: center;
@@ -2174,14 +2114,7 @@ span.poll-attachment-preview {
     color: var(--text-color);
     border-top: 0.8px solid var(--border-color);
 }
-
-/* ==================== Post Activity Screen ==================== */
-.post-activity-screen-container {
-    width: 100%;
-    display: flex;
-    flex-direction: column;
-}
-
+.post-activity-screen-container,
 .post-activity-screen-body {
     width: 100%;
     display: flex;
@@ -2227,78 +2160,6 @@ span.poll-attachment-preview {
     color: var(--secondary-text-color);
     font-size: 0.85rem;
 }
-
-.post-activity-empty {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 3rem 1rem;
-    color: var(--secondary-text-color);
-    font-size: 0.95rem;
-}
-
-.post-activity-users-list {
-    display: flex;
-    flex-direction: column;
-}
-
-.post-activity-user-item {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.75rem;
-    padding: 0.75rem 1.2rem;
-    border-bottom: 0.8px solid var(--border-color);
-    transition: background-color 0.15s ease;
-}
-
-.post-activity-user-item:last-child {
-    border-bottom: none;
-}
-
-.post-activity-user-item:hover {
-    background-color: var(--hover-bg, rgba(255, 255, 255, 0.03));
-}
-
-.post-activity-user-info {
-    flex: 1;
-    min-width: 0;
-}
-
-.post-activity-user-name-row {
-    display: flex;
-    align-items: center;
-    gap: 0.35rem;
-    flex-wrap: wrap;
-}
-
-.post-activity-user-handle {
-    font-size: 0.85rem;
-    color: var(--secondary-text-color);
-    margin-top: 0.1rem;
-}
-
-.post-activity-user-bio {
-    font-size: 0.88rem;
-    color: var(--main-text-color);
-    margin-top: 0.3rem;
-    word-break: break-word;
-    line-height: 1.4;
-}
-
-.post-activity-quotes-list {
-    display: flex;
-    flex-direction: column;
-}
-
-.post-activity-quotes-list .post {
-    border-radius: 0;
-    border-left: none;
-    border-right: none;
-}
-
-/* ==========================================================================
-   トースト通知（操作結果をモーダルを開かずに伝える）
-   ========================================================================== */
 .nyaitter-toast-container {
     position: fixed;
     top: 12.8px;
@@ -2525,13 +2386,7 @@ span.poll-attachment-preview {
     min-width: 0;
 }
 
-.profile-card .profile-link .name {
-    display: block;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
+.profile-card .profile-link .name,
 .trend-item-name,
 .docs-portal-item-title {
     display: block;
@@ -2539,10 +2394,6 @@ span.poll-attachment-preview {
     text-overflow: ellipsis;
     white-space: nowrap;
 }
-
-
-
-/* ==================== Emoji Panel ==================== */
 #emoji-picker.emoji-panel {
     overflow: hidden;
 }
@@ -2715,8 +2566,6 @@ span.poll-attachment-preview {
     width: 100%;
     height: 100%;
 }
-
-/* ==================== NyaitterHub ==================== */
 /* 画面高に固定し、内容の領域だけをスクロールさせる（DM 画面と同じ作り）。 */
 body:has(> #app-root > .app-container > #main-content > #content-area > #hub-screen:not(.hidden) > #hub-content > .hub-theme-detail),
 body:has(> #app-root > .app-container > #main-content > #content-area > #hub-screen:not(.hidden) > #hub-content > .hub-set-detail),
@@ -2757,14 +2606,7 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #hub-scr
 body:has(> #app-root > .app-container > #main-content > #content-area > #hub-screen:not(.hidden) > #hub-content > .hub-theme-detail) #content-area,
 body:has(> #app-root > .app-container > #main-content > #content-area > #hub-screen:not(.hidden) > #hub-content > .hub-set-detail) #content-area,
 body:has(> #app-root > .app-container > #main-content > #content-area > #hub-screen:not(.hidden) > #hub-content > .hub-catalog) #content-area,
-body:has(> #app-root > .app-container > #main-content > #content-area > #hub-screen:not(.hidden) > #hub-content > .hub-form-view) #content-area {
-    display: flex;
-    flex-direction: column;
-    flex: 1 1 0;
-    min-height: 0;
-    overflow: hidden;
-}
-
+body:has(> #app-root > .app-container > #main-content > #content-area > #hub-screen:not(.hidden) > #hub-content > .hub-form-view) #content-area,
 body:has(> #app-root > .app-container > #main-content > #content-area > #hub-screen:not(.hidden) > #hub-content > .hub-theme-detail) #hub-screen,
 body:has(> #app-root > .app-container > #main-content > #content-area > #hub-screen:not(.hidden) > #hub-content > .hub-theme-detail) #hub-content,
 body:has(> #app-root > .app-container > #main-content > #content-area > #hub-screen:not(.hidden) > #hub-content > .hub-set-detail) #hub-screen,
@@ -3449,12 +3291,6 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #hub-scr
     margin: 0;
 }
 
-.hub-form-actions {
-    display: flex;
-    justify-content: flex-end;
-    gap: 0.6rem;
-}
-
 .nyauth-app-header > div:last-child,
 .nyauth-scope-info {
     min-width: 0;
@@ -3495,10 +3331,6 @@ body:has(> #app-root > .app-container > #main-content > #content-area > #hub-scr
 
 .nyauth-scope-choice.is-sensitive > .nyauth-scope-item {
     border-color: #d05249;
-}
-
-.nyauth-scope-desc {
-    display: block;
 }
 
 .nyauth-scope-item input[type="checkbox"],
@@ -3680,6 +3512,7 @@ button > .follow-sync-spinner {
 #stars-content,
 .collection-screen {
     background: var(--main-bg-color);
+    padding-bottom: 1.5rem;
 }
 
 #stars-content > .nui-empty-text,
@@ -3694,47 +3527,8 @@ button > .follow-sync-spinner {
     padding: 0;
 }
 
-.collection-screen > .collection-actions,
-.bookmark-folder-toolbar {
+.collection-screen > .collection-actions {
     padding: 0.75rem 1rem 0.5rem;
-}
-
-.collection-back-link {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.35rem;
-    box-sizing: border-box;
-    min-height: 48px;
-    padding: 0 1rem;
-    border: 0.8px solid var(--border-color);
-    border-radius: 999px;
-    background: var(--main-bg-color);
-    color: var(--text-color);
-    font-weight: 700;
-    line-height: 1;
-    text-decoration: none;
-}
-
-.collection-back-icon {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex: none;
-    width: 1.15rem;
-    height: 1.15rem;
-}
-
-.collection-back-icon svg {
-    display: block;
-    width: 100%;
-    height: 100%;
-}
-
-.collection-back-link:hover,
-.collection-back-link:focus-visible {
-    color: var(--primary-color);
-    border-color: var(--primary-color);
 }
 
 .collection-body > :is(p, details, .collection-actions) {
@@ -3749,34 +3543,21 @@ button > .follow-sync-spinner {
     margin-bottom: 0.65rem;
 }
 
-.collection-body > details > .collection-actions,
-.collection-member-row {
+.collection-body > details > .collection-actions {
     margin-inline: 0;
     padding-inline: 0;
 }
 
-.collection-member-row {
-    justify-content: space-between;
-    gap: 0.75rem;
-}
-
-.collection-member-name {
-    min-width: 0;
-    overflow: hidden;
-    color: var(--text-color);
-    font-weight: 700;
-    text-decoration: none;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.collection-member-name:hover,
-.collection-member-name:focus-visible {
-    color: var(--primary-color);
-}
-
 .bookmark-folder-toolbar {
     padding: 8px 12px;
+    position: sticky;
+    top: var(--page-header-height, 49.6px);
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    background: var(--main-bg-color);
+    border-bottom: 0.8px solid var(--border-color);
 }
 
 .collection-actions {
@@ -3920,17 +3701,6 @@ button > .follow-sync-spinner {
     font-weight: 700;
 }
 
-.bookmark-folder-toolbar {
-    position: sticky;
-    top: var(--page-header-height, 49.6px);
-    z-index: 20;
-    display: flex;
-    align-items: center;
-    gap: 0.25rem;
-    background: var(--main-bg-color);
-    border-bottom: 0.8px solid var(--border-color);
-}
-
 .bookmark-folder-tabs {
     display: flex;
     flex: 1 1 auto;
@@ -4015,11 +3785,23 @@ button > .follow-sync-spinner {
 }
 
 .bookmark-folder-create svg,
-.bookmark-folder-manage svg,
-.bookmark-move-button svg {
+.bookmark-folder-manage svg {
     width: 20px;
     height: 20px;
     flex: none;
+}
+
+.post-actions .bookmark-move-button svg {
+    flex: none;
+    width: 1.25rem;
+    height: 1.25rem;
+    vertical-align: middle;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.9;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    transition: fill 0.2s, stroke 0.2s;
 }
 
 .bookmark-folder-menu {
@@ -4107,6 +3889,21 @@ button > .follow-sync-spinner {
     font-weight: 700;
     line-height: 1;
     cursor: pointer;
+}
+
+html[data-ui-style="modern"] .analytics-period {
+    border-color: var(--nui-border-strong);
+    background: color-mix(in srgb, var(--nui-text) 6%, var(--nui-bg));
+}
+
+html[data-ui-style="modern"] .analytics-period-pill {
+    position: relative;
+}
+
+html[data-ui-style="modern"] .analytics-period-pill::after {
+    content: '';
+    position: absolute;
+    inset: -4px 0;
 }
 
 .analytics-period-pill.is-active {
@@ -4248,10 +4045,13 @@ button > .follow-sync-spinner {
     padding: 0.45rem 0 0;
 }
 
+.analytics-top-row .collection-metrics dt {
+    font-size: 0.75rem;
+}
+
 .analytics-top-row .collection-metrics dt,
 .analytics-top-row .collection-metrics dd {
     display: inline;
-    font-size: 0.75rem;
 }
 
 .analytics-top-row .collection-metrics dd {
@@ -4273,7 +4073,57 @@ button > .follow-sync-spinner {
     min-height: 24px;
 }
 
-.collection-screen,
-#stars-content {
-    padding-bottom: 1.5rem;
+/* Collection screens stay on the content surface. Glass is reserved
+   for the sticky folder bar and existing chrome. */
+html[data-ui-style="modern"] .bookmark-folder-toolbar {
+    background: var(--nui-glass);
+    -webkit-backdrop-filter: var(--nui-glass-bar-filter);
+    backdrop-filter: var(--nui-glass-bar-filter);
+}
+
+html[data-ui-style="modern"] .collection-screen > .collection-actions {
+    background: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
+
+html[data-ui-style="modern"] .collection-row-title,
+html[data-ui-style="modern"] .analytics-top-row .collection-row-title {
+    color: var(--nui-text);
+}
+
+html[data-ui-style="modern"] .collection-row-title:hover,
+html[data-ui-style="modern"] .collection-row-title:focus-visible {
+    color: var(--primary-color);
+}
+
+html[data-ui-style="modern"] .bookmark-folder-toolbar :is(.bookmark-folder-create, .bookmark-folder-manage),
+html[data-ui-style="modern"] .bookmark-move-button.nui-button-secondary {
+    border: 0;
+    background: transparent;
+    color: var(--nui-text);
+    box-shadow: none;
+}
+
+html[data-ui-style="modern"] .bookmark-folder-menu > .nui-button-secondary {
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    box-shadow: none;
+}
+
+html[data-ui-style="modern"] .collection-screen > .collection-actions .nui-button,
+html[data-ui-style="modern"] .collection-screen > .collection-actions .nui-button-secondary {
+    flex: 0 0 auto;
+    width: auto;
+    max-width: 100%;
+    min-height: 48px;
+    border-radius: 999px;
+    padding-inline: 1rem;
+}
+
+html[data-ui-style="modern"] .collection-screen > .collection-actions .nui-button-secondary {
+    border: 0.8px solid var(--nui-border-strong);
+    background: var(--nui-bg);
+    color: var(--nui-text);
 }

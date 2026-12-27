@@ -1,15 +1,10 @@
-import { loadStylesheets } from './modules/stylesheets.js';
+import { getActiveScreenContext } from './screenManager.js';
+import { getCurrentUser, getCurrentSearchTab } from './state.js';
+import { resolveRoute } from './routeTable.js';
+import { loadStylesheet } from './modules/stylesheets.js';
 import { showMainScreen } from './screens/timelineScreen.js';
 import { getSearchHistoryTab, isHistoryTraversalNavigation } from './modules/scroll.js';
-import {
-    openLoginApprovalModal,
-    openAccountRecoveryModal,
-} from './modules/auth.js';
 
-// Screens other than the main timeline are loaded on first navigation so the
-// initial page load only pays for the first screen. The router already awaits
-// handler results, so lazy handlers keep the exact same behavior apart from
-// a one-time module fetch when a screen is first opened.
 const lazyScreen = (importer, exportName) => async (...args) => (await importer())[exportName](...args);
 
 const showStagesScreen = lazyScreen(() => import('./modules/mcs/stage/stageScreen.js'), 'showStagesScreen');
@@ -23,7 +18,7 @@ const showHubScreen = lazyScreen(() => import('./screens/hubScreen.js'), 'showHu
 const showStarsScreen = lazyScreen(() => import('./screens/likesStarsScreen.js'), 'showStarsScreen');
 const showPostDetail = lazyScreen(() => import('./screens/postDetailScreen.js'), 'showPostDetail');
 const showPostActivityScreen = lazyScreen(() => import('./screens/postActivityScreen.js'), 'showPostActivityScreen');
-const showDmScreen = lazyScreen(() => import('./screens/dmScreen.js'), 'showDmScreen');
+const showDmScreen = lazyScreen(() => import('./modules/mcs/message/screen.js'), 'showMessageScreen');
 const showProfileScreen = lazyScreen(() => import('./screens/profileScreen.js'), 'showProfileScreen');
 const showGroupsScreen = lazyScreen(() => import('./screens/groupScreen.js'), 'showGroupsScreen');
 const showGroupDetailScreen = lazyScreen(() => import('./screens/groupScreen.js'), 'showGroupDetailScreen');
@@ -80,22 +75,8 @@ const screenHandlers = {
     dm: (params, showScreenFn) => showDmScreen(params.dmId, showScreenFn),
     'debug-versions': (_, showScreenFn) => showClientVersionsScreen(showScreenFn),
     settings: async (params, showScreenFn) => {
-        const [{ mountSettingsScreen }, { getSettingsGroupFromHash }] = await Promise.all([
-            import('./screens/settingsScreen.js'),
-            import('./screens/settings/config.js'),
-        ]);
-        return mountSettingsScreen(
-            showScreenFn,
-            { group: getSettingsGroupFromHash(params.hash) },
-        );
-    },
-    'login-approval': async (params, showScreenFn) => {
-        await showNotificationsScreen(showScreenFn);
-        return openLoginApprovalModal(params.approvalId);
-    },
-    'account-recovery': async (params, showScreenFn) => {
-        await showNotificationsScreen(showScreenFn);
-        return openAccountRecoveryModal(params.recoveryId);
+        const { showSettingsScreen } = await import('./screens/settingsScreen.js');
+        return showSettingsScreen(params.hash, showScreenFn);
     },
     explore: (_, showScreenFn) => showExploreScreen(showScreenFn),
     notifications: (_, showScreenFn) => showNotificationsScreen(showScreenFn),
@@ -111,48 +92,55 @@ const screenHandlers = {
     'nyaitter-auth': (_, showScreenFn) => showNyaitterAuthScreen(showScreenFn),
 };
 
-export function getScreenHandler(screenName) {
-    return screenHandlers[screenName] || screenHandlers.main;
-}
-
 export function renderRoute(route, showScreenFn) {
-    return getScreenHandler(route?.name || 'main')(route?.params || {}, showScreenFn);
+    const handler = screenHandlers[route?.name] || screenHandlers.main;
+    return handler(route?.params || {}, showScreenFn);
 }
-
-const routeStyles = {
-    main: ['timeline'],
-    'post-detail': ['timeline', 'postDetail'],
-    'post-activity': ['postDetail', 'social'],
-    dm: ['dm', 'timeline', 'social'],
-    stage: ['stage'],
-    stages: ['stage'],
-    'call-dm': ['call'],
-    'call-stage': ['call', 'stage'],
-    settings: ['settings', 'social', 'advancedTheme'],
-    'debug-versions': ['settings'],
-    profile: ['timeline', 'social'],
-    notifications: ['notifications', 'timeline'],
-    'login-approval': ['notifications', 'timeline'],
-    'account-recovery': ['notifications', 'timeline'],
-    search: ['social', 'timeline'],
-    explore: ['social', 'timeline'],
-    likes: ['timeline'],
-    stars: ['timeline'],
-    lists: ['lists', 'timeline'],
-    groups: ['social'],
-    'group-detail': ['social', 'timeline'],
-    hub: ['hub'],
-    rule: ['rule'],
-    'docs-api': ['docs'],
-    'doc-detail': ['docs'],
-    'docs-portal': ['docs'],
-    'admin-reports': ['admin'],
-    'admin-report-detail': ['admin', 'timeline'],
-    'admin-logs': ['admin'],
-    'link-request': ['nyaitterAuth'],
-    'nyaitter-auth': ['nyaitterAuth'],
-};
 
 export function loadRouteStyles(name) {
-    return loadStylesheets(...(routeStyles[name] || []));
+    switch (name) {
+        case 'stage':
+        case 'stages':
+        case 'call-stage':
+            return loadStylesheet('stage');
+        case 'settings':
+            return loadStylesheet('advancedTheme');
+        case 'lists':
+            return loadStylesheet('lists');
+    }
+}
+
+export async function refreshScreen(context, showScreen) {
+    switch (context.type) {
+        case 'profile': {
+            const { refreshActiveProfileTab } = await import('./screens/profileScreen.js');
+            return refreshActiveProfileTab(context);
+        }
+        case 'post-activity':
+            return showPostActivityScreen(context.postId, context.tab || 'quotes', { forceRefresh: true, resetScroll: true }, showScreen);
+        case 'post-detail':
+            return showPostDetail(context.postId, { forceRefresh: true }, showScreen);
+        case 'dm': {
+            const match = location.hash.match(/^#dm\/(.+)$/);
+            return showDmScreen(match ? decodeURIComponent(match[1]) : null, showScreen);
+        }
+        case 'group': {
+            if (getActiveScreenContext()?.screenId !== 'groups-screen') return;
+            const route = resolveRoute(location.hash, getCurrentUser());
+            if (route?.name === 'groups' || route?.name === 'group-detail') return renderRoute(route, showScreen);
+            return;
+        }
+        case 'search':
+            return showSearchResults(context.query, getCurrentSearchTab() || 'posts', showScreen, context);
+        case 'admin-reports':
+            return context.reportId
+                ? showAdminReportDetailScreen(context.reportId, showScreen)
+                : showAdminReportsScreen(showScreen);
+        case 'admin-logs':
+        case 'likes':
+        case 'stars':
+        case 'notifications':
+        case 'explore':
+            return screenHandlers[context.type]({}, showScreen);
+    }
 }

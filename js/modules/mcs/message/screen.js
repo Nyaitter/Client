@@ -9,13 +9,10 @@ import {
     getCurrentUser,
     getAllUsersCache,
     getDmUnreadCounts,
-    setActiveDmId,
-    setActiveDmMemberIds,
 } from '../../../state.js';
 import { cacheUsers } from '../../cache.js';
 import { renderNyarkDown } from '../../nyarkdown.js';
 import { getDmKeyState } from '../../dmCrypto.js';
-import { showMobileDmDock } from '../../dmDock.js';
 import { observeKeyboardInset } from '../../dockKeyboard.js';
 import { renderDmKeyCode } from '../../dmKeyCode.js';
 import {
@@ -28,7 +25,7 @@ import { dmUnreadRevision, watchDmRoomCounts } from '../../dmUnread.js';
 import { escapeHTML, formatNyaitterId, getUserDisplayId, showAppConfirm, showToast, showLoading } from '../../../utils/helpers.js';
 import { getUserIconUrl } from '../../../utils/userAvatar.js';
 import { rankAvatarAttributes } from '../../rankAvatarIntegration.js';
-import { mountMessageApp, renderListHeader as renderPlainListHeader } from './app.js';
+import { mountMessageApp, renderListHeader } from './app.js';
 import { createMessageApi } from './api.js';
 import { subscribeDmEvents } from './bridge.js';
 
@@ -56,11 +53,6 @@ function applyUnreadFromPayload(payload) {
         counts.set(String(dm.id), Math.max(0, Number(dm.unread_count || 0)));
     }
 
-}
-
-function resetActiveState() {
-    setActiveDmId(null);
-    setActiveDmMemberIds([]);
 }
 
 function destroyActiveApp() {
@@ -102,7 +94,6 @@ export async function showMessageScreen(dmId = null, showScreenFn = null) {
     const content = DOM.dmContent;
     const header = DOM.pageHeaderMain;
     destroyActiveApp();
-    resetActiveState();
     const hash = window.location.hash;
     const isCurrent = () => epoch === screenEpoch && getCurrentUser()?.id === ownerId && window.location.hash === hash;
     const bootEvents = [];
@@ -110,7 +101,6 @@ export async function showMessageScreen(dmId = null, showScreenFn = null) {
         if (epoch !== screenEpoch) return;
         screenEpoch += 1;
         destroyActiveApp();
-        resetActiveState();
     });
     activeUnsubscribe = subscribeDmEvents((event) => {
         if (!isCurrent()) return;
@@ -127,7 +117,7 @@ export async function showMessageScreen(dmId = null, showScreenFn = null) {
     // 連続で別スレッドへ切り替えたとき、古い呼び出しの結果では描画しない。
     if (!isCurrent()) return;
     if (keyState === 'setup' || keyState === 'unlock' || keyState === 'locked') {
-        renderPlainListHeader(header, { showNew: false });
+        renderListHeader(header, { showNew: false });
         renderDmKeyCode(content, {
             mode: keyState,
             onDone: () => {
@@ -188,9 +178,6 @@ export async function showMessageScreen(dmId = null, showScreenFn = null) {
             if (!dmMeta?.id) return;
             const index = listSnapshot.dms.findIndex((dm) => String(dm.id) === String(dmMeta.id));
             if (index >= 0) listSnapshot.dms[index] = { ...listSnapshot.dms[index], ...dmMeta };
-            const members = Array.isArray(dmMeta.member) ? dmMeta.member.map(Number) : [];
-            if (members.length) setActiveDmMemberIds(members);
-            setActiveDmId(String(dmMeta.id));
         },
     };
 
@@ -210,9 +197,6 @@ export async function showMessageScreen(dmId = null, showScreenFn = null) {
         onListReady: (list) => {
             if (threaded) list.setActive(String(dmId));
         },
-        onThreadReady: (thread) => {
-            if (thread?.dmId) setActiveDmId(String(thread.dmId));
-        },
     });
 
     activeUnread = new AbortController();
@@ -224,7 +208,6 @@ export async function showMessageScreen(dmId = null, showScreenFn = null) {
     for (const event of bootEvents) handleRealtimeEvent(event);
 
     if (threaded) {
-        setActiveDmId(String(dmId));
         const appEl = content?.querySelector('.mcs-msg-app');
         if (appEl) {
             activeKeyboard?.abort();
@@ -316,30 +299,6 @@ async function refreshThreadList({ isCurrent }) {
 function handlersErrorToast(error) {
     if (error?.message) showToast(error.message);
 }
-
-export function renderListHeader() {
-    renderPlainListHeader(DOM.pageHeaderMain);
-}
-
-export function renderConversationShell(content) {
-    if (!content) return;
-    content.innerHTML = '<div id="dm-conversation-container"></div>';
-    const showDock = showMobileDmDock();
-    content.firstElementChild.toggleAttribute('data-show-dock', showDock);
-    document.body.dataset.mcsView = 'thread';
-    document.body.dataset.mcsShell = 'thread';
-    if (showDock) document.body.dataset.mcsDock = 'show';
-    else delete document.body.dataset.mcsDock;
-}
-
-export function renderListShell(content) {
-    if (content) content.innerHTML = '';
-    document.body.dataset.mcsView = 'list';
-    delete document.body.dataset.mcsShell;
-    delete document.body.dataset.mcsDock;
-}
-
-// ---- new message dialog ----------------------------------------------------
 
 let createDmOverlay = null;
 

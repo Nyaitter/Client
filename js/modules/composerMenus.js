@@ -1,4 +1,3 @@
-import { loadStylesheets } from './stylesheets.js';
 import { t } from './i18n.js';
 import { ICONS } from '../icons.js';
 import { getCurrentUser } from '../state.js';
@@ -13,15 +12,33 @@ import {
     enhanceDateTimeLocal,
     showAppAlert,
 } from '../utils/helpers.js';
-import { positionElementRelativeToAnchor, trackAnchoredElement } from '../utils/anchorPosition.js';
+import { trackAnchoredElement } from '../utils/anchorPosition.js';
 import { REPLY_CONTROL_OPTIONS } from './replyControlOptions.js';
 import '../iconsExtra.js';
 
-let D = {};
-
-export function registerComposerMenusDeps(nextDeps) {
-    D = nextDeps;
-}
+import {
+    closePostAccountMenu,
+    getPostingAccountId,
+    setPostingAccount,
+    closePostScheduleMenu,
+    positionPostOptionsMenu,
+    updatePostScheduleButton,
+    closePostGroupMenu,
+    closePostReplyControlMenu,
+    closePostMaskMenu,
+    bindPostMaskMenuOutsideHandler,
+    bindPostReplyControlMenuOutsideHandler,
+    bindPostGroupMenuOutsideHandler,
+    getPostingReplyControl,
+    setPostingReplyControl,
+    getMaskReason,
+    setPostMaskActive,
+    getPostingGroup,
+    setPostingGroup,
+    getPostingAccountGroups,
+    applyPostGroupSelection,
+} from './composer.js';
+import { renderPostGroupMenuIcon } from './posts.js';
 
 export async function openPostAccountMenu(container) {
     const menu = container.querySelector('.post-account-menu');
@@ -29,7 +46,7 @@ export async function openPostAccountMenu(container) {
     const form = container.querySelector('.post-form');
     if (!menu || !selector || !form) return;
     if (!menu.classList.contains('hidden')) {
-        D.closePostAccountMenu(container);
+        closePostAccountMenu(container);
         return;
     }
 
@@ -37,7 +54,7 @@ export async function openPostAccountMenu(container) {
     menu.innerHTML = '<div class="post-account-menu-loading"><span class="spinner" aria-label="' + t('composer.loading_accounts') + '"></span></div>';
     selector.setAttribute('aria-expanded', 'true');
     const outsideHandler = (event) => {
-        if (!form.contains(event.target)) D.closePostAccountMenu(container);
+        if (!form.contains(event.target)) closePostAccountMenu(container);
     };
     container._postAccountMenuOutsideHandler = outsideHandler;
     document.addEventListener('pointerdown', outsideHandler, true);
@@ -51,7 +68,7 @@ export async function openPostAccountMenu(container) {
         if (accounts.length === 0 && getCurrentUser()) {
             accounts = [getCurrentUser()];
         }
-        const selectedId = D.getPostingAccountId(container);
+        const selectedId = getPostingAccountId(container);
         if (accounts.length === 0) {
             menu.innerHTML = `<p class="post-account-menu-empty">${t('post.no_accounts_available')}</p>`;
             return;
@@ -76,8 +93,8 @@ export async function openPostAccountMenu(container) {
                 ${accountId === selectedId ? `<span class="post-menu-check" aria-hidden="true">${ICONS.check}</span>` : ''}
             `;
             item.addEventListener('click', () => {
-                D.setPostingAccount(container, account);
-                D.closePostAccountMenu(container);
+                setPostingAccount(container, account);
+                closePostAccountMenu(container);
             });
             menu.appendChild(item);
         });
@@ -159,13 +176,13 @@ export function renderPostScheduleMenu(container) {
     });
     enhanceDateTimeLocal(menu.querySelector('[data-schedule-absolute]'));
     menu.querySelector('.post-schedule-close').addEventListener('click', () => {
-        D.closePostScheduleMenu(container);
+        closePostScheduleMenu(container);
         container.querySelector('.post-schedule-button')?.focus({ preventScroll: true });
     });
     menu.querySelector('.post-schedule-clear')?.addEventListener('click', () => {
         container._scheduledAt = null;
-        D.updatePostScheduleButton(container);
-        D.closePostScheduleMenu(container);
+        updatePostScheduleButton(container);
+        closePostScheduleMenu(container);
     });
     menu.querySelector('.post-schedule-apply')?.addEventListener('click', () => {
         let targetTime = null;
@@ -183,23 +200,22 @@ export function renderPostScheduleMenu(container) {
             return;
         }
         container._scheduledAt = new Date(targetTime).toISOString();
-        D.updatePostScheduleButton(container);
-        D.closePostScheduleMenu(container);
+        updatePostScheduleButton(container);
+        closePostScheduleMenu(container);
     });
 }
 
 export async function togglePostScheduleMenu(container) {
-    await loadStylesheets('postSchedule').catch(console.error);
     const menu = container?.querySelector('.post-schedule-menu');
     const button = container?.querySelector('.post-schedule-button');
     if (!menu || !button?.getClientRects().length || button.closest('[inert]')) return;
-    D.closePostGroupMenu(container);
-    D.closePostReplyControlMenu(container);
-    D.closePostMaskMenu(container);
-    D.closePostAccountMenu(container);
+    closePostGroupMenu(container);
+    closePostReplyControlMenu(container);
+    closePostMaskMenu(container);
+    closePostAccountMenu(container);
     const willOpen = menu.classList.contains('hidden');
     if (!willOpen) {
-        D.closePostScheduleMenu(container);
+        closePostScheduleMenu(container);
         return;
     }
     renderPostScheduleMenu(container);
@@ -212,12 +228,12 @@ export async function togglePostScheduleMenu(container) {
     const controller = new AbortController();
     container._postScheduleMenuController = controller;
     const { signal } = controller;
-    trackAnchoredElement(() => D.positionPostOptionsMenu(menu, button, 12), signal);
+    trackAnchoredElement(() => positionPostOptionsMenu(menu, button, 12), signal);
     document.addEventListener('pointerdown', (event) => {
         if (menu.contains(event.target) || button.contains(event.target)) return;
-        D.closePostScheduleMenu(container);
+        closePostScheduleMenu(container);
     }, { capture: true, signal });
-    getActiveScreenContext()?.signal.addEventListener('abort', () => D.closePostScheduleMenu(container), {
+    getActiveScreenContext()?.signal.addEventListener('abort', () => closePostScheduleMenu(container), {
         once: true,
         signal,
     });
@@ -226,7 +242,7 @@ export async function togglePostScheduleMenu(container) {
 export function renderPostReplyControlMenu(container) {
     const menu = container?.querySelector('.post-reply-control-menu');
     if (!menu) return;
-    const current = D.getPostingReplyControl(container);
+    const current = getPostingReplyControl(container);
     menu.innerHTML = REPLY_CONTROL_OPTIONS.map((opt) => {
         const selected = opt.id === current;
         return `<button type="button" class="post-reply-control-menu-item ${selected ? 'active' : ''}" data-reply-control="${opt.id}" aria-pressed="${String(selected)}">
@@ -240,8 +256,8 @@ export function renderPostReplyControlMenu(container) {
     }).join('');
     menu.querySelectorAll('[data-reply-control]').forEach((item) => item.addEventListener('click', () => {
         const control = item.dataset.replyControl;
-        D.setPostingReplyControl(container, control);
-        D.closePostReplyControlMenu(container);
+        setPostingReplyControl(container, control);
+        closePostReplyControlMenu(container);
     }));
 }
 
@@ -257,12 +273,12 @@ export function renderPostMaskMenu(container) {
                 <span class="nui-toggle-track" aria-hidden="true"><span class="nui-toggle-thumb"></span></span>
             </label>
         </div>
-        <input type="text" class="post-mask-reason-input" maxlength="100" placeholder="${t('composer.mask_reason')}" value="${escapeHTML(D.getMaskReason(container))}" ${active ? '' : 'disabled'}>
+        <input type="text" class="post-mask-reason-input" maxlength="100" placeholder="${t('composer.mask_reason')}" value="${escapeHTML(getMaskReason(container))}" ${active ? '' : 'disabled'}>
     `;
     const toggle = menu.querySelector('.post-mask-toggle');
     const input = menu.querySelector('.post-mask-reason-input');
     toggle?.addEventListener('change', () => {
-        D.setPostMaskActive(container, toggle.checked);
+        setPostMaskActive(container, toggle.checked);
         if (input) {
             input.disabled = !toggle.checked;
             if (toggle.checked) input.focus();
@@ -277,21 +293,21 @@ export function togglePostMaskMenu(container) {
     const menu = container?.querySelector('.post-mask-menu');
     const button = container?.querySelector('.post-mask-button');
     if (!menu || !button) return;
-    D.closePostGroupMenu(container);
-    D.closePostReplyControlMenu(container);
-    D.closePostAccountMenu(container);
+    closePostGroupMenu(container);
+    closePostReplyControlMenu(container);
+    closePostAccountMenu(container);
     const willOpen = menu.classList.contains('hidden');
     if (willOpen) {
         renderPostMaskMenu(container);
         menu.classList.remove('hidden');
         button.setAttribute('aria-expanded', 'true');
-        D.bindPostMaskMenuOutsideHandler(container);
-        D.positionPostOptionsMenu(menu, button);
+        bindPostMaskMenuOutsideHandler(container);
+        positionPostOptionsMenu(menu, button);
         window.requestAnimationFrame(() => {
-            D.positionPostOptionsMenu(menu, button);
+            positionPostOptionsMenu(menu, button);
         });
     } else {
-        D.closePostMaskMenu(container);
+        closePostMaskMenu(container);
     }
 }
 
@@ -299,21 +315,21 @@ export function togglePostReplyControlMenu(container) {
     const menu = container?.querySelector('.post-reply-control-menu');
     const button = container?.querySelector('.post-reply-control-button');
     if (!menu || !button) return;
-    D.closePostGroupMenu(container);
-    D.closePostMaskMenu(container);
-    D.closePostAccountMenu(container);
+    closePostGroupMenu(container);
+    closePostMaskMenu(container);
+    closePostAccountMenu(container);
     const willOpen = menu.classList.contains('hidden');
     if (willOpen) {
         renderPostReplyControlMenu(container);
         menu.classList.remove('hidden');
         button.setAttribute('aria-expanded', 'true');
-        D.bindPostReplyControlMenuOutsideHandler(container);
-        D.positionPostOptionsMenu(menu, button);
+        bindPostReplyControlMenuOutsideHandler(container);
+        positionPostOptionsMenu(menu, button);
         window.requestAnimationFrame(() => {
-            D.positionPostOptionsMenu(menu, button);
+            positionPostOptionsMenu(menu, button);
         });
     } else {
-        D.closePostReplyControlMenu(container);
+        closePostReplyControlMenu(container);
     }
 }
 
@@ -324,19 +340,19 @@ function renderNyaitterPostMenuIcon() {
 export function renderPostGroupMenu(container, groups) {
     const menu = container?.querySelector('.post-group-menu');
     if (!menu) return;
-    const nyaitterItem = `<button type="button" class="post-group-menu-item ${!D.getPostingGroup(container) ? 'active' : ''}" data-group-id="" aria-pressed="${String(!D.getPostingGroup(container))}">${renderNyaitterPostMenuIcon()}<span class="post-group-menu-copy"><strong>Nyaitter</strong><small>${t('post.group_menu_normal')}</small></span>${!D.getPostingGroup(container) ? `<span class="post-menu-check" aria-hidden="true">${ICONS.check}</span>` : ''}</button>`;
+    const nyaitterItem = `<button type="button" class="post-group-menu-item ${!getPostingGroup(container) ? 'active' : ''}" data-group-id="" aria-pressed="${String(!getPostingGroup(container))}">${renderNyaitterPostMenuIcon()}<span class="post-group-menu-copy"><strong>Nyaitter</strong><small>${t('post.group_menu_normal')}</small></span>${!getPostingGroup(container) ? `<span class="post-menu-check" aria-hidden="true">${ICONS.check}</span>` : ''}</button>`;
     const groupItems = groups.map((group) => {
-        const selected = String(group.id) === String(D.getPostingGroup(container)?.id);
-        return `<button type="button" class="post-group-menu-item ${selected ? 'active' : ''}" data-group-id="${escapeHTML(String(group.id))}" aria-pressed="${String(selected)}">${D.renderPostGroupMenuIcon(group)}<span class="post-group-menu-copy"><strong>${escapeHTML(group.name || t('post.group_untitled'))}</strong><small>${t('post.group_menu_group_post')}</small></span>${selected ? `<span class="post-menu-check" aria-hidden="true">${ICONS.check}</span>` : ''}</button>`;
+        const selected = String(group.id) === String(getPostingGroup(container)?.id);
+        return `<button type="button" class="post-group-menu-item ${selected ? 'active' : ''}" data-group-id="${escapeHTML(String(group.id))}" aria-pressed="${String(selected)}">${renderPostGroupMenuIcon(group)}<span class="post-group-menu-copy"><strong>${escapeHTML(group.name || t('post.group_untitled'))}</strong><small>${t('post.group_menu_group_post')}</small></span>${selected ? `<span class="post-menu-check" aria-hidden="true">${ICONS.check}</span>` : ''}</button>`;
     }).join('');
     menu.innerHTML = `${nyaitterItem}${groupItems || `<p class="post-group-menu-empty">${t('post.no_groups_joined')}</p>`}`;
     menu.querySelectorAll('[data-group-id]').forEach((item) => item.addEventListener('click', async () => {
         try {
             container._timelinePostingDestinationVersion = Number(container._timelinePostingDestinationVersion || 0) + 1;
             const groupId = item.dataset.groupId;
-            if (groupId) await D.applyPostGroupSelection(container, groupId);
-            else D.setPostingGroup(container, null);
-            D.closePostGroupMenu(container);
+            if (groupId) await applyPostGroupSelection(container, groupId);
+            else setPostingGroup(container, null);
+            closePostGroupMenu(container);
         } catch (error) {
             showAppAlert(error.message || t('post.group_select_failed'));
         }
@@ -348,33 +364,33 @@ export async function openPostGroupMenu(container) {
     const button = container?.querySelector('.post-group-button');
     if (!menu || !button || container?._postGroupLocked) return;
     if (!menu.classList.contains('hidden')) {
-        D.closePostGroupMenu(container);
+        closePostGroupMenu(container);
         return;
     }
-    D.closePostReplyControlMenu(container);
-    D.closePostMaskMenu(container);
-    D.closePostAccountMenu(container);
+    closePostReplyControlMenu(container);
+    closePostMaskMenu(container);
+    closePostAccountMenu(container);
     const postingAccountVersion = Number(container._postingAccountVersion || 0);
     menu.classList.remove('hidden');
     button.setAttribute('aria-expanded', 'true');
-    D.bindPostGroupMenuOutsideHandler(container);
+    bindPostGroupMenuOutsideHandler(container);
     menu.innerHTML = '<div class="post-group-menu-loading"><div class="spinner"></div></div>';
-    D.positionPostOptionsMenu(menu, button);
+    positionPostOptionsMenu(menu, button);
     try {
-        const groups = await D.getPostingAccountGroups(container);
+        const groups = await getPostingAccountGroups(container);
         if (container._postingAccountVersion !== postingAccountVersion || menu.classList.contains('hidden')) return;
         container._postingAccountGroups = groups;
         renderPostGroupMenu(container, groups);
-        D.positionPostOptionsMenu(menu, button);
+        positionPostOptionsMenu(menu, button);
         window.requestAnimationFrame(() => {
-            D.positionPostOptionsMenu(menu, button);
+            positionPostOptionsMenu(menu, button);
         });
     } catch (_) {
         if (container._postingAccountVersion === postingAccountVersion) {
             menu.innerHTML = `<p class="post-group-menu-empty">${t('post.groups_load_failed')}</p>`;
-            D.positionPostOptionsMenu(menu, button);
+            positionPostOptionsMenu(menu, button);
             window.requestAnimationFrame(() => {
-                D.positionPostOptionsMenu(menu, button);
+                positionPostOptionsMenu(menu, button);
             });
         }
     }

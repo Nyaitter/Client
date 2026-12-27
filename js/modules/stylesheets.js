@@ -3,8 +3,8 @@ import assets from '../stylesheetAssets.js';
 
 const pending = new Map();
 
-function loadStylesheet(name) {
-    if (!assets[name]) return Promise.resolve(null);
+export function loadStylesheet(name) {
+    if (!assets[name]) throw new Error(`Unknown stylesheet: ${name}`);
     if (!pending.has(name)) {
         const link = document.createElement('link');
         link.rel = 'stylesheet';
@@ -21,8 +21,4 @@ function loadStylesheet(name) {
         document.head.append(link);
     }
     return pending.get(name);
-}
-
-export function loadStylesheets(...names) {
-    return Promise.all(names.map(loadStylesheet));
 }

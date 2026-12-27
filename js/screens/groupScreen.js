@@ -889,7 +889,6 @@ async function renderGroupManage(view, group, initialTab = 'profile') {
     ]);
     if (!view.isCurrent()) return;
     const members = Array.isArray(memberData.members) ? memberData.members : [];
-    const roles = Array.isArray(group.roles) ? group.roles : [];
     const joinRequests = Array.isArray(requestData.join_requests) ? requestData.join_requests : [];
     const groupId = escapeHTML(String(group.id));
     const tabs = renderManageTabs(group, { canProfile, canMembers, canInvite, canAdmin, canTransfer });

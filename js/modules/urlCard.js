@@ -42,10 +42,6 @@ export function getUrlCardTargets(content) {
     return scanUrlCardOccurrences(content, false).map(({ url }) => url);
 }
 
-export function getUrlCardTarget(content) {
-    return getUrlCardTargets(content)[0] || null;
-}
-
 export function getUrlCard(url) {
     if (urlCardCache.has(url)) return urlCardCache.get(url);
 

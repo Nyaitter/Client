@@ -3,17 +3,9 @@
 
 :root,
 body {
-    --mcs-space-1: 4px;
-    --mcs-space-2: 8px;
-    --mcs-space-3: 12px;
-    --mcs-space-4: 16px;
-    --mcs-space-5: 24px;
-    --mcs-space-6: 32px;
-
     --mcs-radius-sm: 8px;
     --mcs-radius-md: 12px;
     --mcs-radius-pill: 999px;
-
     --mcs-accent: var(--nui-accent, var(--primary-color));
     --mcs-accent-hover: var(--nui-accent-hover, var(--primary-hover-color));
     --mcs-accent-text: color-mix(in srgb, var(--mcs-accent) 62%, var(--mcs-text));
@@ -24,28 +16,15 @@ body {
     --mcs-text: var(--text-color);
     --mcs-text-muted: var(--secondary-text-color);
     --mcs-danger: var(--like-color);
-
     --mcs-track: color-mix(in srgb, var(--mcs-text) 6%, transparent);
     --mcs-disabled-bg: color-mix(in srgb, var(--mcs-text) 6%, var(--mcs-surface));
     --mcs-disabled-text: color-mix(in srgb, var(--mcs-text-muted) 85%, transparent);
-
     --mcs-fs-xs: 0.72rem;
     --mcs-fs-sm: 0.8rem;
     --mcs-fs-md: 0.9rem;
     --mcs-fs-lg: 1rem;
-    --mcs-fs-xl: 1.15rem;
-
     --mcs-motion: 180ms ease-out;
     --mcs-touch: 44px;
-}
-
-/* Call and sound settings use the same sans-serif stack as the app body
-   (core.css / --nui-font) so Japanese, Latin and digits never fall back to a
-   different typeface. No tabular-nums: it can trigger per-feature font
-   fallback on fonts without OpenType tnum. */
-.call-panel,
-.mcs-sound {
-    font-family: var(--nui-font, 'Noto Sans JP', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif);
 }
 
 .mcs-sound button,
@@ -229,13 +208,6 @@ body {
     color: var(--nui-muted, var(--mcs-text-muted));
 }
 
-/* NyaitterUI select: .nui-input base + appearance:none with a themed chevron. */
-.mcs-select-wrap {
-    position: relative;
-    display: block;
-    min-width: 0;
-}
-
 .mcs-select-wrap::after {
     content: '';
     position: absolute;
@@ -293,13 +265,17 @@ select.mcs-select:focus-visible {
 
 /* Range inputs (quality + volume): filled track, tactile thumb. */
 
+.mcs-sound-volume-row input[type='range'],
+.mcs-sheet-volume input[type='range'] {
+    width: 100%;
+}
+
 .mcs-quality-slider,
 .mcs-sound-volume-row input[type='range'],
 .mcs-sheet-volume input[type='range'] {
     --mcs-range-pct: 50%;
     -webkit-appearance: none;
     appearance: none;
-    width: 100%;
     height: var(--mcs-touch);
     margin: 0;
     background: transparent;
@@ -413,11 +389,7 @@ select.mcs-select:focus-visible {
 
 .mcs-quality-slider:disabled::-webkit-slider-thumb,
 .mcs-sound-volume-row input[type='range']:disabled::-webkit-slider-thumb,
-.mcs-sheet-volume input[type='range']:disabled::-webkit-slider-thumb {
-    background: var(--mcs-disabled-text);
-    box-shadow: none;
-}
-
+.mcs-sheet-volume input[type='range']:disabled::-webkit-slider-thumb,
 .mcs-quality-slider:disabled::-moz-range-thumb,
 .mcs-sound-volume-row input[type='range']:disabled::-moz-range-thumb,
 .mcs-sheet-volume input[type='range']:disabled::-moz-range-thumb {
@@ -432,14 +404,8 @@ select.mcs-select:focus-visible {
 
 @media (prefers-reduced-motion: reduce) {
     .mcs-quality-slider::-webkit-slider-thumb,
-    .mcs-sound-volume-row input[type='range']::-webkit-slider-thumb {
-        transition: none;
-    }
-}
-
-@media (prefers-reduced-motion: reduce) {
+    .mcs-sound-volume-row input[type='range']::-webkit-slider-thumb,
     .mcs-btn,
-    .mcs-icon-button,
     .mcs-seg-btn {
         transition: none;
     }

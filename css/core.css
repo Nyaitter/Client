@@ -1,7 +1,3 @@
-/* ==========================================================================
-   Nyaitter - base.css
-   ========================================================================== */
-
 *,
 *::before,
 *::after {
@@ -9,32 +5,19 @@
 }
 
 body {
-    font-family:
-        'Noto Sans JP',
-        -apple-system,
-        BlinkMacSystemFont,
-        'Segoe UI',
-        Roboto,
-        Helvetica,
-        Arial,
-        sans-serif;
     margin: 0;
     overflow-x: hidden;
     background-color: var(--main-bg-color);
     color: var(--text-color);
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
 }
 
+body,
 input,
 textarea {
-    font-family:
-        'Noto Sans JP',
-        -apple-system,
-        BlinkMacSystemFont,
-        'Segoe UI',
-        Roboto,
-        Helvetica,
-        Arial,
-        sans-serif;
+    font-family: var(--nui-font);
 }
 
 input[type='checkbox'],
@@ -45,10 +28,10 @@ input[type='range'] {
 
 :is(
     .moderation-action-card,
-    .community-note-modal-reason,
-    .nyauth-scope-item,
-    .nyauth-scope-confirm,
-    #debug-export > label
+.community-note-modal-reason,
+.nyauth-scope-item,
+.nyauth-scope-confirm,
+#debug-export > label
 ) input[type='checkbox'] {
     appearance: none;
     -webkit-appearance: none;
@@ -69,10 +52,10 @@ input[type='range'] {
 }
 :is(
     .moderation-action-card,
-    .community-note-modal-reason,
-    .nyauth-scope-item,
-    .nyauth-scope-confirm,
-    #debug-export > label
+.community-note-modal-reason,
+.nyauth-scope-item,
+.nyauth-scope-confirm,
+#debug-export > label
 ) input[type='checkbox']::before {
     content: "";
     width: 0.5rem;
@@ -84,29 +67,29 @@ input[type='range'] {
 }
 :is(
     .moderation-action-card,
-    .community-note-modal-reason,
-    .nyauth-scope-item,
-    .nyauth-scope-confirm,
-    #debug-export > label
+.community-note-modal-reason,
+.nyauth-scope-item,
+.nyauth-scope-confirm,
+#debug-export > label
 ) input[type='checkbox']:checked {
     border-color: var(--primary-color);
     background-color: var(--primary-color);
 }
 :is(
     .moderation-action-card,
-    .community-note-modal-reason,
-    .nyauth-scope-item,
-    .nyauth-scope-confirm,
-    #debug-export > label
+.community-note-modal-reason,
+.nyauth-scope-item,
+.nyauth-scope-confirm,
+#debug-export > label
 ) input[type='checkbox']:checked::before {
     transform: rotate(-45deg) scale(1);
 }
 :is(
     .moderation-action-card,
-    .community-note-modal-reason,
-    .nyauth-scope-item,
-    .nyauth-scope-confirm,
-    #debug-export > label
+.community-note-modal-reason,
+.nyauth-scope-item,
+.nyauth-scope-confirm,
+#debug-export > label
 ) input[type='checkbox']:focus-visible {
     outline: 1.6px solid var(--primary-color);
     outline-offset: 2px;
@@ -163,10 +146,23 @@ textarea {
 }
 
 /* テキスト選択は本文や説明文などの読み物だけに許可する。 */
-body {
-    -webkit-user-select: none;
-    user-select: none;
-    -webkit-touch-callout: none;
+
+.user-me,
+.me,
+.notification-message,
+.notification-target-post,
+.user-id,
+.post-author-id,
+.settings-help-text,
+.settings-group-description,
+.rule-markdown-body,
+.profile-hero-copy,
+.nui-list-meta,
+.nui-help-text,
+.trend-item-name,
+.post-poll-title,
+.group-visibility-card-desc {
+    user-select: text;
 }
 
 .post-content,
@@ -179,9 +175,6 @@ body {
 .settings-help-text,
 .settings-group-description,
 .rule-markdown-body,
-.dm-message-content,
-.call-message-content,
-.stage-description,
 .profile-hero-copy,
 .nui-list-meta,
 .nui-help-text,
@@ -189,7 +182,6 @@ body {
 .post-poll-title,
 .group-visibility-card-desc {
     -webkit-user-select: text;
-    user-select: text;
     -webkit-touch-callout: default;
 }
 
@@ -276,13 +268,21 @@ svg.svg-emoji-inline {
 .post-schedule-button,
 .post-tools-group .post-tool-btn {
     background: none;
-    border: none;
     cursor: pointer;
-    padding: 0.5rem;
-    color: var(--text-color);
     line-height: 1;
     border-radius: 50%;
     transition: background-color 0.2s;
+    padding: var(--tool-padding, 0.5rem);
+    color: var(--text-color);
+    border: var(--tool-border, none);
+}
+
+.markdown-preview-button,
+.nyaitter-ime-button,
+.markdown-decoration-button,
+.post-schedule-button {
+    box-sizing: border-box;
+    --tool-border: 0.8px solid transparent;
 }
 
 .attachment-button:hover,
@@ -305,12 +305,9 @@ svg.svg-emoji-inline {
     display: inline-flex;
     width: 2.25rem;
     height: 2.25rem;
-    padding: 0;
     align-items: center;
     justify-content: center;
-    color: var(--text-color);
-    border: 0.8px solid transparent;
-    box-sizing: border-box;
+    --tool-padding: 0;
 }
 
 .post-schedule-button.active,
@@ -348,9 +345,6 @@ textarea.markdown-content-editor::placeholder {
     border-radius: 50%;
     object-fit: cover; /* アイコンが潰れるのを防ぐ */
 }
-/* ==========================================================================
-   Nyaitter - layout.css
-   ========================================================================== */
 
 .app-container {
     display: flex;
@@ -358,6 +352,7 @@ textarea.markdown-content-editor::placeholder {
     max-width: none;
     margin: 0;
     min-height: 100vh;
+    min-height: 100dvh;
 }
 
 #left-nav {
@@ -369,7 +364,6 @@ textarea.markdown-content-editor::placeholder {
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
-    /*justify-content: space-between;*/
     flex-shrink: 0;
 }
 
@@ -706,25 +700,6 @@ svg[data-filled="true"] {
     display: inline;
 }
 
-#profile-header .header-top {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    margin-bottom: 1rem;
-    position: relative;
-}
-
-#profile-header.has-profile-banner .header-top {
-    margin-top: -4rem;
-}
-
-/* ==========================================================================
-   NyaitterUI シェル補助
-   左ナビは NyaitterUI の nav (nui-nav / nui-nav-item) を使い、色・角丸・
-   余白は --nui-* トークンに委ねる。ここではシェル固有のアイコン寸法と
-   ポストボタンの見た目だけを補う。
-   ========================================================================== */
-
 [data-nyaitter-ui='nui'] #left-nav.nui-nav {
     gap: 0;
 }
@@ -884,4 +859,14 @@ svg[data-filled="true"] {
     background: var(--primary-color);
     border: 1px solid var(--primary-color);
     color: #fff;
+}
+
+html {
+    font-size: 12.8px;
+}
+@media (min-width: 545px) {
+    #left-nav,
+    #right-sidebar {
+        height: 100dvh;
+    }
 }

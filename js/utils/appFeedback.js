@@ -147,22 +147,10 @@ export function openAppDialog(type, message, defaultValue = '') {
     });
 }
 
-export function showAppAlert(message) {
-    return openAppDialog('alert', message);
-}
-
-export function showAppPrompt(message, defaultValue = '') {
-    return openAppDialog('prompt', message, defaultValue);
-}
-
-export function showAppConfirm(message) {
-    return openAppDialog('confirm', message);
-}
-
 export async function downloadUserFile(key, fileName) {
     const downloadUrl = globalThis.NyaitterClientConfig?.userFileDownloadUrl?.(key);
     if (!downloadUrl) {
-        showAppAlert(t('post.attachment_download_failed'));
+        openAppDialog('alert', t('post.attachment_download_failed'));
         return;
     }
     try {
@@ -180,7 +168,7 @@ export async function downloadUserFile(key, fileName) {
         setTimeout(() => window.URL.revokeObjectURL(url), 1000);
     } catch (error) {
         console.error('ダウンロードエラー:', error);
-        showAppAlert(t('post.attachment_download_failed'));
+        openAppDialog('alert', t('post.attachment_download_failed'));
     }
 }
 

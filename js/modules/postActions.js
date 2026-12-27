@@ -1,4 +1,3 @@
-import { loadStylesheets } from './stylesheets.js';
 import { t } from './i18n.js';
 import { getCurrentUser, getPublicProfileCache, getPublicProfileCacheKey } from '../state.js';
 import {
@@ -39,11 +38,13 @@ import {
 const markNotificationsReadForPost = async (...args) =>
     (await import('./notifications.js')).markNotificationsReadForPost(...args);
 
-let D = {};
-
-export function registerPostActionsDeps(nextDeps) {
-    D = nextDeps;
-}
+import {
+    finalizePostSizes,
+    getActionCount,
+    removePostFromTimeline,
+    renderPost,
+    setActionCountAnimated,
+} from './posts.js';
 
 export async function copyPost(postId, button) {
     const customBase =
@@ -149,7 +150,7 @@ function applyMetricPatchToElement(element, patch) {
         }
         const span = spans[key];
         if (!span) continue;
-        D.setActionCountAnimated(span, patch[key]);
+        setActionCountAnimated(span, patch[key]);
     }
 }
 
@@ -224,7 +225,7 @@ async function applyPostChange(id, mergePost, isCurrent) {
         const post = ownId === id
             ? mergePost(context.post)
             : { ...context.post, reposted_post: mergePost(context.post.reposted_post) };
-        const replacement = await D.renderPost(post, post.author || post.user || context.author, {
+        const replacement = await renderPost(post, post.author || post.user || context.author, {
             ...context.options,
             mentionsCached: false,
         });
@@ -234,7 +235,7 @@ async function applyPostChange(id, mergePost, isCurrent) {
             replacement.classList.toggle(name, element.classList.contains(name));
         }
         element.replaceWith(replacement);
-        D.finalizePostSizes(replacement);
+        finalizePostSizes(replacement);
     }
 }
 
@@ -305,7 +306,7 @@ export async function deletePost(postId) {
 
         invalidateTimelinePageCache();
         deleteCachedPost(postId);
-        D.removePostFromTimeline(postId);
+        removePostFromTimeline(postId);
     } catch (e) {
         console.error(e);
         showAppAlert(t('post.delete_failed'));
@@ -505,10 +506,10 @@ export function openReplyControlModal(post, onUpdated = null) {
                     if (!renderedPost || Number(renderedPost.id) !== Number(post.id)) continue;
                     renderedPost.reply_control = nextControl;
                     renderedPost.replyControl = nextControl;
-                    const replacement = await D.renderPost(renderedPost, renderedPost.author || renderedPost.user || null, {});
+                    const replacement = await renderPost(renderedPost, renderedPost.author || renderedPost.user || null, {});
                     if (replacement) {
                         element.replaceWith(replacement);
-                        D.finalizePostSizes(replacement);
+                        finalizePostSizes(replacement);
                     }
                 }
                 closeModal();
@@ -643,7 +644,6 @@ export async function renderCommunityNoteCard(post, postBody, { immediate = fals
         const note =
             notes.find((n) => String(n?.status) === 'public') || notes[0];
         if (!note) return;
-        await loadStylesheets('communityNote');
 
         let container = null;
         try {
@@ -1075,7 +1075,6 @@ export async function openCommunityNoteModal(postId, post, postBody) {
     const numericPostId = Number(postId);
     if (!Number.isFinite(numericPostId)) return;
 
-    await loadStylesheets('communityNote').catch(console.error);
     let existingModal = document.getElementById('community-note-create-modal');
     if (existingModal) existingModal.remove();
 
@@ -1235,7 +1234,7 @@ function applyOptimisticPostToggle(button, postId, { activeClass, accountField, 
     pendingReactionToggles.add(key);
     stopModernActionMotion(button);
 
-    const originalCount = D.getActionCount(actionCountSpan(button));
+    const originalCount = getActionCount(actionCountSpan(button));
     const wasActive = button.classList.contains(activeClass);
     const isActive = !wasActive;
     const originalIds = Array.isArray(currentUser[accountField]) ? currentUser[accountField] : [];
@@ -1248,7 +1247,7 @@ function applyOptimisticPostToggle(button, postId, { activeClass, accountField, 
         }
         for (const target of buttons) {
             target.classList.toggle(activeClass, active);
-            if (Number.isFinite(count)) D.setActionCountAnimated(actionCountSpan(target), Math.max(0, count));
+            if (Number.isFinite(count)) setActionCountAnimated(actionCountSpan(target), Math.max(0, count));
             if (lock && !target.disabled) {
                 target.disabled = true;
                 controlled.add(target);

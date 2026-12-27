@@ -1,3 +1,4 @@
+import { lazyModule } from '../utils/lazyModule.js';
 import { getCurrentUser } from '../state.js';
 import { matchesMedia } from '../utils/helpers.js';
 import { setModernGlassEnabled } from './modernGlass.js';
@@ -188,30 +189,14 @@ export function getDynamicPtrHandlers() {
     return dynamicPtrHandlers;
 }
 
-let pullToRefreshModule = null;
-let pullToRefreshPromise = null;
 let pullToRefreshOnRefresh = null;
 let pullToRefreshListenersBound = false;
 
-function loadPullToRefresh() {
-    if (!pullToRefreshPromise) {
-        pullToRefreshPromise = import('./pullToRefresh.js').then(
-            (module) => {
-                pullToRefreshModule = module;
-                return module;
-            },
-            (error) => {
-                pullToRefreshPromise = null;
-                throw error;
-            },
-        );
-    }
-    return pullToRefreshPromise;
-}
+const loadPullToRefresh = lazyModule(() => import('./pullToRefresh.js'));
 
 export function updatePullToRefreshAvailability() {
-    if (pullToRefreshModule) {
-        pullToRefreshModule.updatePullToRefreshAvailability();
+    if (loadPullToRefresh.current) {
+        loadPullToRefresh.current.updatePullToRefreshAvailability();
         return;
     }
     if (isPullToRefreshTouchCapable()) {
@@ -232,7 +217,7 @@ export function updatePullToRefreshAvailability() {
 }
 
 function handlePullToRefreshKeyboard(event) {
-    if (pullToRefreshModule) return;
+    if (loadPullToRefresh.current) return;
     const isRKey = event.code === 'KeyR'
         || String(event.key || '').toLowerCase() === 'r';
     if (event.repeat || !event.altKey || event.ctrlKey || event.metaKey || !isRKey) return;
@@ -255,8 +240,8 @@ function handlePullToRefreshKeyboard(event) {
 // 押された時点で読み込んで、そのまま実行する。
 export function setupTimelinePullToRefresh(onRefresh) {
     pullToRefreshOnRefresh = onRefresh;
-    if (pullToRefreshModule) {
-        pullToRefreshModule.setupTimelinePullToRefresh(onRefresh);
+    if (loadPullToRefresh.current) {
+        loadPullToRefresh.current.setupTimelinePullToRefresh(onRefresh);
         return;
     }
     if (!pullToRefreshListenersBound) {

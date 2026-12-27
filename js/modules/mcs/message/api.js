@@ -29,13 +29,6 @@ function rememberMembers(members) {
     }
 }
 
-function attachmentTypeOf(file) {
-    if (file.type.startsWith('image/')) return 'image';
-    if (file.type.startsWith('video/')) return 'video';
-    if (file.type.startsWith('audio/')) return 'audio';
-    return 'file';
-}
-
 export function createMessageApi({ onUsersCached = null } = {}) {
     const remember = (members) => {
         rememberMembers(members);
@@ -92,7 +85,7 @@ export function createMessageApi({ onUsersCached = null } = {}) {
             verifyAccount();
             let uploaded;
             try {
-                if (files.length) uploaded = await uploadDmAttachments(dmId, files, memberIds, ensured);
+                if (files.length) uploaded = await uploadDmAttachments(dmId, files, ensured);
                 verifyAccount();
             } catch (error) {
                 const uploadedFileIds = uploaded?.uploadedFileIds || error?.uploadedFileIds;
@@ -216,7 +209,6 @@ export function createMessageApi({ onUsersCached = null } = {}) {
             return sdk().request('GET', `/calls/dm/${encodeURIComponent(String(dmId))}`, { signal });
         },
 
-        attachmentTypeOf,
     };
 }
 

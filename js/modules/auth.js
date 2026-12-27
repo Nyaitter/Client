@@ -1,10 +1,15 @@
 import { reloadAfterChunkFailure } from './staleChunkReload.js';
 import { renderLoginProviders, showLoginProviders } from './loginProviders.js';
-import { loadStylesheets } from './stylesheets.js';
-import { i18nReady, t } from './i18n.js';
+import { i18nReady } from './i18n.js';
 import { DOM } from '../dom.js';
 import { getCurrentUser, setCurrentUser, setRecommendedUsersCache, getDmUnreadCounts } from '../state.js';
-import { cacheUser, clearAccountLocalState, clearAccountPageCaches, clearAccountViewerCaches, invalidateTimelinePageCache, invalidateDmCaches } from './cache.js';
+import {
+    cacheUser,
+    clearAccountLocalState,
+    clearAccountPageCaches,
+    clearAccountViewerCaches,
+    invalidateTimelinePageCache,
+} from './cache.js';
 import { applyInterfaceTheme } from './theme.js';
 import { router } from '../router.js';
 import { subscribeToChanges, unsubscribeFromChanges } from './realtimeClient.js';
@@ -92,7 +97,7 @@ function loadLoginScript() {
 }
 
 export async function openLoginModal(options = {}) {
-    const [ready] = await Promise.all([loadLoginScript(), loadStylesheets('auth')]);
+    const ready = await loadLoginScript();
     if (!ready) return false;
     return (await window.openNyaitterLoginModal(options)) !== false;
 }
@@ -101,7 +106,7 @@ async function showGuestLogin(providers) {
     if (typeof window.openNyaitterLoginModal === 'function') {
         return openLoginModal({ guestLanding: true, providers });
     }
-    await Promise.all([ensureLoginShell(), loadStylesheets('auth')]);
+    await ensureLoginShell();
     if (document.documentElement.dataset.guestAccess !== 'blocked') return true;
     const modal = document.getElementById('login-modal');
     modal.setAttribute('data-guest-landing', '');
@@ -132,7 +137,6 @@ export async function handleLoginSuccess() {
     const modal = document.getElementById('login-modal');
     modal?.classList.add('hidden');
     invalidateTimelinePageCache();
-    invalidateDmCaches();
     await checkSession({ route: true, refreshAccounts: true });
 }
 
@@ -208,10 +212,7 @@ export function addAccountToList(user) {
 
 // 凍結の異議申し立て・アカウント切り替え・ログイン承認・復旧のモーダルは
 // 使う時点で読み込む。凍結中・承認リンク・切り替え操作のときだけ必要になる。
-const loadAuthModals = async () => {
-    const [module] = await Promise.all([import('./authModals.js'), loadStylesheets('auth')]);
-    return module;
-};
+const loadAuthModals = () => import('./authModals.js');
 export const openAccountSwitcherModal = async (...args) => (await loadAuthModals()).openAccountSwitcherModal(...args);
 export const openLoginApprovalModal = async (...args) => (await loadAuthModals()).openLoginApprovalModal(...args);
 export const lookupDeviceLoginRequest = async (...args) => (await loadAuthModals()).lookupDeviceLoginRequest(...args);
@@ -293,7 +294,7 @@ export async function checkSession({
             }
             if (generation !== sessionCheckGeneration) return getCurrentUser();
             const restricted = policy.guestBrowsingAllowed === false;
-            if (restricted) await Promise.all([i18nReady, loadStylesheets('auth')]);
+            if (restricted) await i18nReady;
             if (generation !== sessionCheckGeneration) return getCurrentUser();
             guestStageAllowedPolicy = policy.stageGuestAllowed === true;
             root.dataset.stageGuestAllowed = guestStageAllowedPolicy ? 'true' : 'false';
@@ -367,7 +368,7 @@ export async function checkSession({
         } catch (_) {}
         cacheUser(userData);
         if (userData.freeze) {
-            const [module] = await Promise.all([import('./freezeScreen.js'), loadStylesheets('auth')]);
+            const module = await import('./freezeScreen.js');
             freezeScreen = module;
             if (generation !== sessionCheckGeneration) return getCurrentUser();
             freezeScreen.showFreezeScreen(userData);

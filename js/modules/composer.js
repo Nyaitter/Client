@@ -1,42 +1,19 @@
+import { lazyModule, lazyAction, dispatchLazy } from '../utils/lazyModule.js';
 import { serializePostUrlAttachments, serializeUrlAttachments } from '../utils/urlAttachment.js';
-import { loadStylesheets } from './stylesheets.js';
 import { isTimelineReadOnly } from './offlineTimeline.js';
 import { t } from './i18n.js';
-import { ICONS } from '../icons.js';
 import { getCurrentUser, getServerClientLimits } from '../state.js';
 import { emoji_picker_create } from './format.js';
 import { countEffectiveCharacters } from './nyarkdown.js';
 import { setUserAvatarSource } from '../utils/userAvatar.js';
-import {
-    escapeHTML,
-    formatScheduledTimestamp,
-    getGroupIconUrl,
-} from '../utils/helpers.js';
+import { formatScheduledTimestamp } from '../utils/helpers.js';
 import { normalizeClientInputRange } from '../utils/inputLimits.js';
 import { positionElementRelativeToAnchor, trackAnchoredElement } from '../utils/anchorPosition.js';
 import {
-    closePostModal,
-    deleteFilesViaEdgeFunction,
-    finalizePostSizes,
-    markNotificationsReadForPost,
-    renderPost,
-    renderPostGroupMenuIcon,
-    setActionCountAnimated,
-    uploadFileViaEdgeFunction,
-} from './posts.js';
-import {
-    MARKDOWN_ATTACH_DND_TYPE,
     attachMarkdownContentEditor,
-    cancelMarkdownAttachDrop,
-    commitMarkdownAttachDrop,
     getMarkdownEditorValue,
-    insertMarkdownEditorBlockText,
     insertMarkdownEditorText,
     loadMarkdownEditor,
-    markdownEditorModule,
-    previewMarkdownAttachDrop,
-    setMarkdownEditorAttachDropHandler,
-    setMarkdownEditorAttachmentProvider,
     setMarkdownEditorValue,
     setupMarkdownEditorPreviewButton,
 } from './markdownEditorShim.js';
@@ -46,13 +23,13 @@ import { setupHashtagSuggest } from './hashtagSuggest.js';
 import { getActiveScreenContext } from '../screenManager.js';
 import { getJoinedGroups } from './joinedGroups.js';
 
-function getPostingAccountId(container) {
+export function getPostingAccountId(container) {
     const selectedId = Number(container?.dataset.postAsUserId);
     if (Number.isInteger(selectedId) && selectedId > 0) return selectedId;
     return Number(getCurrentUser()?.id) || null;
 }
 
-function positionPostOptionsMenu(menu, button, margin = 8) {
+export function positionPostOptionsMenu(menu, button, margin = 8) {
     positionElementRelativeToAnchor(menu, button.closest('.post-composer-options') || button, {
         placement: 'bottom-end',
         margin,
@@ -61,7 +38,7 @@ function positionPostOptionsMenu(menu, button, margin = 8) {
     });
 }
 
-function closePostAccountMenu(container) {
+export function closePostAccountMenu(container) {
     const menu = container.querySelector('.post-account-menu');
     if (!menu) return;
     menu.classList.add('hidden');
@@ -73,7 +50,7 @@ function closePostAccountMenu(container) {
     }
 }
 
-function setPostingAccount(container, account) {
+export function setPostingAccount(container, account) {
     const accountId = Number(account?.id);
     if (!Number.isInteger(accountId) || accountId <= 0) return;
     const previousAccountId = Number(container?.dataset.postAsUserId);
@@ -115,116 +92,41 @@ function setPostingAccount(container, account) {
     }
 }
 
-let composerMenusModule = null;
-let composerMenusPromise = null;
 let attachSettingsGeneration = 0;
-function loadComposerMenus() {
-    if (!composerMenusPromise) {
-        composerMenusPromise = import('./composerMenus.js').then(
-            (module) => {
-                module.registerComposerMenusDeps({
-                    closePostAccountMenu,
-                    getPostingAccountId,
-                    setPostingAccount,
-                    closePostScheduleMenu,
-                    positionPostOptionsMenu,
-                    updatePostScheduleButton,
-                    closePostGroupMenu,
-                    closePostReplyControlMenu,
-                    closePostMaskMenu,
-                    bindPostMaskMenuOutsideHandler,
-                    bindPostReplyControlMenuOutsideHandler,
-                    bindPostGroupMenuOutsideHandler,
-                    getPostingReplyControl,
-                    setPostingReplyControl,
-                    getMaskReason,
-                    setPostMaskActive,
-                    getPostingGroup,
-                    setPostingGroup,
-                    getPostingAccountGroups,
-                    applyPostGroupSelection,
-                    renderPostGroupMenuIcon,
-                });
-                composerMenusModule = module;
-                return module;
-            },
-            (error) => {
-                composerMenusPromise = null;
-                throw error;
-            },
-        );
-    }
-    return composerMenusPromise;
-}
+const loadComposerMenus = lazyModule(() => import('./composerMenus.js'));
 
 function openPostAccountMenu(container) {
-    if (composerMenusModule) return composerMenusModule.openPostAccountMenu(container);
-    return loadComposerMenus().then(
-        (module) => module.openPostAccountMenu(container),
-        (error) => console.error(error),
-    );
+    return dispatchLazy(loadComposerMenus, 'openPostAccountMenu', container);
 }
 
 function togglePostScheduleMenu(container) {
-    if (composerMenusModule) {
-        composerMenusModule.togglePostScheduleMenu(container);
-        return;
-    }
-    void loadComposerMenus().then(
-        (module) => module.togglePostScheduleMenu(container),
-        (error) => console.error(error),
-    );
+    void dispatchLazy(loadComposerMenus, 'togglePostScheduleMenu', container);
 }
 
 function togglePostMaskMenu(container) {
-    if (composerMenusModule) {
-        composerMenusModule.togglePostMaskMenu(container);
-        return;
-    }
-    void loadComposerMenus().then(
-        (module) => module.togglePostMaskMenu(container),
-        (error) => console.error(error),
-    );
+    void dispatchLazy(loadComposerMenus, 'togglePostMaskMenu', container);
 }
 
 export function togglePostReplyControlMenu(container) {
-    if (composerMenusModule) {
-        composerMenusModule.togglePostReplyControlMenu(container);
-        return;
-    }
-    void loadComposerMenus().then(
-        (module) => module.togglePostReplyControlMenu(container),
-        (error) => console.error(error),
-    );
+    void dispatchLazy(loadComposerMenus, 'togglePostReplyControlMenu', container);
 }
 
 function renderPostGroupMenu(container, groups) {
-    if (composerMenusModule) {
-        composerMenusModule.renderPostGroupMenu(container, groups);
-        return;
-    }
-    void loadComposerMenus().then(
-        (module) => module.renderPostGroupMenu(container, groups),
-        (error) => console.error(error),
-    );
+    void dispatchLazy(loadComposerMenus, 'renderPostGroupMenu', container, groups);
 }
 
 function openPostGroupMenu(container) {
-    if (composerMenusModule) return composerMenusModule.openPostGroupMenu(container);
-    return loadComposerMenus().then(
-        (module) => module.openPostGroupMenu(container),
-        (error) => console.error(error),
-    );
+    return dispatchLazy(loadComposerMenus, 'openPostGroupMenu', container);
 }
 
 export function closeAttachSettings() {
     attachSettingsGeneration += 1;
-    composerMenusModule?.closeAttachSettings();
+    loadComposerMenus.current?.closeAttachSettings();
 }
 
 export function openAttachSettings(anchor, options) {
-    if (composerMenusModule) {
-        composerMenusModule.openAttachSettings(anchor, options);
+    if (loadComposerMenus.current) {
+        loadComposerMenus.current.openAttachSettings(anchor, options);
         return;
     }
     const generation = attachSettingsGeneration;
@@ -246,7 +148,7 @@ export function closePostScheduleMenu(container) {
     if (container) container._postScheduleMenuController = null;
 }
 
-function updatePostScheduleButton(container) {
+export function updatePostScheduleButton(container) {
     const button = container?.querySelector('.post-schedule-button');
     if (!button) return;
     const active = Boolean(container?._scheduledAt);
@@ -286,7 +188,7 @@ function applyPostLimitIndicator(button, editor, defaultLabel, isEdit = false) {
         : defaultLabel;
 }
 
-function updatePostLimitIndicator(container) {
+export function updatePostLimitIndicator(container) {
     applyPostLimitIndicator(
         container?.querySelector('#post-submit-button'),
         container?.querySelector('#post-content'),
@@ -407,7 +309,7 @@ export function setPostingReplyControl(container, control = 'everyone') {
     }
 }
 
-function closePostReplyControlMenu(container) {
+export function closePostReplyControlMenu(container) {
     const menu = container?.querySelector('.post-reply-control-menu');
     const button = container?.querySelector('.post-reply-control-button');
     menu?.classList.add('hidden');
@@ -418,7 +320,7 @@ function closePostReplyControlMenu(container) {
     }
 }
 
-function bindPostReplyControlMenuOutsideHandler(container) {
+export function bindPostReplyControlMenuOutsideHandler(container) {
     if (!container || container._postReplyControlMenuOutsideHandler) return;
     const handler = (event) => {
         if (!container.isConnected) {
@@ -440,14 +342,14 @@ export function getMaskReason(container) {
     return typeof container?._maskReason === 'string' ? container._maskReason : '';
 }
 
-function setPostMaskActive(container, active) {
+export function setPostMaskActive(container, active) {
     const button = container?.querySelector('.post-mask-button');
     if (!button) return;
     button.classList.toggle('active', active);
     button.setAttribute('aria-pressed', String(active));
 }
 
-function closePostMaskMenu(container) {
+export function closePostMaskMenu(container) {
     const menu = container?.querySelector('.post-mask-menu');
     const button = container?.querySelector('.post-mask-button');
     menu?.classList.add('hidden');
@@ -458,7 +360,7 @@ function closePostMaskMenu(container) {
     }
 }
 
-function bindPostMaskMenuOutsideHandler(container) {
+export function bindPostMaskMenuOutsideHandler(container) {
     if (!container || container._postMaskMenuOutsideHandler) return;
     const handler = (event) => {
         if (!container.isConnected) {
@@ -476,7 +378,7 @@ function bindPostMaskMenuOutsideHandler(container) {
     document.addEventListener('pointerdown', handler, true);
 }
 
-function getPostingGroup(container) {
+export function getPostingGroup(container) {
     return container?._postingGroup || null;
 }
 
@@ -515,7 +417,7 @@ export function setPostingGroup(container, group = null, { locked = false } = {}
     }
 }
 
-function closePostGroupMenu(container) {
+export function closePostGroupMenu(container) {
     const menu = container?.querySelector('.post-group-menu');
     const button = container?.querySelector('.post-group-button');
     menu?.classList.add('hidden');
@@ -526,7 +428,7 @@ function closePostGroupMenu(container) {
     }
 }
 
-function bindPostGroupMenuOutsideHandler(container) {
+export function bindPostGroupMenuOutsideHandler(container) {
     if (!container || container._postGroupMenuOutsideHandler) return;
     const handler = (event) => {
         if (!container.isConnected) {
@@ -544,7 +446,7 @@ function bindPostGroupMenuOutsideHandler(container) {
     document.addEventListener('pointerdown', handler, true);
 }
 
-async function getPostingAccountGroups(container) {
+export async function getPostingAccountGroups(container) {
     const data = await getJoinedGroups();
     return Array.isArray(data?.groups) ? data.groups : [];
 }
@@ -641,38 +543,13 @@ export function syncPostFormDestinationWithTimeline(container, groupId = null, g
     });
 }
 
-let pollModalModule = null;
-let pollModalPromise = null;
-function loadPollModal() {
-    if (!pollModalPromise) {
-        void loadComposerAttach().catch(() => {});
-        pollModalPromise = Promise.all([import('./pollModal.js'), loadStylesheets('poll')]).then(
-            ([module]) => {
-                module.registerPollModalDeps({
-                    generateComposerAttachmentId,
-                    renderPollAttachmentPreviews,
-                });
-                pollModalModule = module;
-                return module;
-            },
-            (error) => {
-                pollModalPromise = null;
-                throw error;
-            },
-        );
-    }
-    return pollModalPromise;
-}
+const loadPollModal = lazyModule(() => {
+    void loadComposerAttach().catch(console.error);
+    return import('./pollModal.js');
+});
 
 export function openCreatePollModal(...args) {
-    if (pollModalModule) {
-        pollModalModule.openCreatePollModal(...args);
-        return;
-    }
-    void loadPollModal().then(
-        (module) => module.openCreatePollModal(...args),
-        (error) => console.error(error),
-    );
+    void dispatchLazy(loadPollModal, 'openCreatePollModal', ...args);
 }
 
 export function handleCtrlEnter(e) {
@@ -687,53 +564,10 @@ export function handleCtrlEnter(e) {
 
 // 添付トレイと本文への挿入は、エディタの読み込みやファイルの選択、
 // 下書きの復元など、添付を扱う操作が起きてから読み込む。
-let composerAttachModule = null;
-let composerAttachPromise = null;
-export function loadComposerAttach() {
-    if (!composerAttachPromise) {
-        composerAttachPromise = import('./composerAttach.js').then(
-            (module) => {
-                module.registerComposerAttachDeps({
-                    MARKDOWN_ATTACH_DND_TYPE,
-                    cancelMarkdownAttachDrop,
-                    closeAttachSettings,
-                    commitMarkdownAttachDrop,
-                    deleteFilesViaEdgeFunction,
-                    generateComposerAttachmentId,
-                    getMarkdownEditorValue,
-                    insertMarkdownEditorBlockText,
-                    isFileKeyInPostDrafts,
-                    loadMarkdownEditor,
-                    openAttachSettings,
-                    openCreatePollModal,
-                    previewMarkdownAttachDrop,
-                    scheduleComposerDraftSave,
-                    setMarkdownEditorAttachDropHandler,
-                    setMarkdownEditorAttachmentProvider,
-                    setMarkdownEditorValue,
-                    uploadFileViaEdgeFunction,
-                });
-                composerAttachModule = module;
-                return module;
-            },
-            (error) => {
-                composerAttachPromise = null;
-                throw error;
-            },
-        );
-    }
-    return composerAttachPromise;
-}
+export const loadComposerAttach = lazyModule(() => import('./composerAttach.js'));
 
 function setupComposerAttach(container, editor) {
-    if (composerAttachModule) {
-        composerAttachModule.setupComposerAttach(container, editor);
-        return;
-    }
-    void loadComposerAttach().then(
-        (module) => module.setupComposerAttach(container, editor),
-        (error) => console.error(error),
-    );
+    void dispatchLazy(loadComposerAttach, 'setupComposerAttach', container, editor);
 }
 
 export async function handleFileSelection(event, container) {
@@ -742,35 +576,21 @@ export async function handleFileSelection(event, container) {
 }
 
 export function renderPollAttachmentPreviews(container) {
-    if (composerAttachModule) {
-        composerAttachModule.renderPollAttachmentPreviews(container);
-        return;
-    }
-    void loadComposerAttach().then(
-        (module) => module.renderPollAttachmentPreviews(container),
-        (error) => console.error(error),
-    );
+    void dispatchLazy(loadComposerAttach, 'renderPollAttachmentPreviews', container);
 }
 
 function renderSelectedFilePreviews(container) {
-    if (composerAttachModule) {
-        composerAttachModule.renderSelectedFilePreviews(container);
-        return;
-    }
-    void loadComposerAttach().then(
-        (module) => module.renderSelectedFilePreviews(container),
-        (error) => console.error(error),
-    );
+    void dispatchLazy(loadComposerAttach, 'renderSelectedFilePreviews', container);
 }
 
-async function ensureFileAttachKey(file, asUserId) {
+export async function ensureFileAttachKey(file, asUserId) {
     const module = await loadComposerAttach();
     return module.ensureFileAttachKey(file, asUserId);
 }
 
-function revokeFilePreviewUrl(file) {
-    if (composerAttachModule) {
-        composerAttachModule.revokeFilePreviewUrl(file);
+export function revokeFilePreviewUrl(file) {
+    if (loadComposerAttach.current) {
+        loadComposerAttach.current.revokeFilePreviewUrl(file);
         return;
     }
     if (file?._previewUrl) {
@@ -972,7 +792,7 @@ export function attachPostFormListeners(container, onPostSuccess = null) {
             }
             return editorSetupPromise;
         };
-        if (!markdownEditorModule) {
+        if (!loadMarkdownEditor.current) {
             // モジュール到着まではプレーンな textarea として見せる。
             // 付けないと文字とプレースホルダが透明なままになる。
             editor.closest('.markdown-textarea-editor')?.classList.add('is-plain-textarea');
@@ -1065,51 +885,38 @@ function isComposerDraftTarget(container) {
 }
 
 // 下書きの保存と復元は、入力や下書き操作が起きてから読み込む。
-let composerDraftsModule = null;
-let composerDraftsPromise = null;
-function loadComposerDrafts() {
-    if (!composerDraftsPromise) {
-        composerDraftsPromise = Promise.all([
-            import('./composerDrafts.js'),
-            loadComposerAttach().catch(() => null),
-        ]).then(
-            ([module]) => {
-                module.registerComposerDraftsDeps({
-                    getPostingAccountId,
-                    getMarkdownEditorValue,
-                    setMarkdownEditorValue,
-                    renderSelectedFilePreviews,
-                    updatePostLimitIndicator,
-                    ensureFileAttachKey,
-                    createAttachmentId,
-                    revokeFilePreviewUrl,
-                    closePostGroupMenu,
-                    closePostReplyControlMenu,
-                    closePostMaskMenu,
-                    closePostAccountMenu,
-                    closePostScheduleMenu,
-                    isComposerDraftTarget,
-                    composerDraftKey,
-                    readPostDrafts,
-                    postDraftsKey,
-                    clearComposerDraft,
-                    hasComposerDraftInput,
-                });
-                composerDraftsModule = module;
-                return module;
-            },
-            (error) => {
-                composerDraftsPromise = null;
-                throw error;
-            },
-        );
-    }
-    return composerDraftsPromise;
-}
+const loadComposerDrafts = lazyModule(async () => {
+    const [module] = await Promise.all([
+        import('./composerDrafts.js'),
+        loadComposerAttach().catch(console.error),
+    ]);
+    module.registerComposerDraftsDeps({
+        getPostingAccountId,
+        getMarkdownEditorValue,
+        setMarkdownEditorValue,
+        renderSelectedFilePreviews,
+        updatePostLimitIndicator,
+        ensureFileAttachKey,
+        createAttachmentId,
+        revokeFilePreviewUrl,
+        closePostGroupMenu,
+        closePostReplyControlMenu,
+        closePostMaskMenu,
+        closePostAccountMenu,
+        closePostScheduleMenu,
+        isComposerDraftTarget,
+        composerDraftKey,
+        readPostDrafts,
+        postDraftsKey,
+        clearComposerDraft,
+        hasComposerDraftInput,
+    });
+    return module;
+});
 
-function scheduleComposerDraftSave(container) {
-    if (composerDraftsModule) {
-        composerDraftsModule.scheduleComposerDraftSave(container);
+export function scheduleComposerDraftSave(container) {
+    if (loadComposerDrafts.current) {
+        loadComposerDrafts.current.scheduleComposerDraftSave(container);
         return;
     }
     if (!isComposerDraftTarget(container)) return;
@@ -1126,12 +933,12 @@ function scheduleComposerDraftSave(container) {
 }
 
 function composerDraftSnapshot(container) {
-    return composerDraftsModule ? composerDraftsModule.composerDraftSnapshot(container) : null;
+    return loadComposerDrafts.current ? loadComposerDrafts.current.composerDraftSnapshot(container) : null;
 }
 
 function saveComposerDraft(container, accountId = getPostingAccountId(container), snapshot = null) {
-    if (composerDraftsModule) {
-        return composerDraftsModule.saveComposerDraft(container, accountId, snapshot);
+    if (loadComposerDrafts.current) {
+        return loadComposerDrafts.current.saveComposerDraft(container, accountId, snapshot);
     }
     return loadComposerDrafts()
         .then((module) => module.saveComposerDraft(container, accountId, snapshot))
@@ -1139,7 +946,7 @@ function saveComposerDraft(container, accountId = getPostingAccountId(container)
 }
 
 async function restoreComposerDraft(container, { clearWhenMissing = false } = {}) {
-    if (!composerDraftsModule && !clearWhenMissing) {
+    if (!loadComposerDrafts.current && !clearWhenMissing) {
         if (!isComposerDraftTarget(container)) return;
         const accountId = getPostingAccountId(container);
         if (!accountId) return;
@@ -1153,12 +960,12 @@ async function restoreComposerDraft(container, { clearWhenMissing = false } = {}
     if (module) await module.restoreComposerDraft(container, { clearWhenMissing });
 }
 
-function readComposerDraftStorage(container, accountId) {
+export function readComposerDraftStorage(container, accountId) {
     if (!isComposerDraftTarget(container)) return null;
     return localStorage.getItem(composerDraftKey(accountId));
 }
 
-function clearComposerDraft(container, expected) {
+export function clearComposerDraft(container, expected) {
     if (!isComposerDraftTarget(container)) return;
     const accountId = getPostingAccountId(container);
     if (!accountId) return;
@@ -1187,7 +994,7 @@ function readPostDrafts(accountId) {
 }
 
 // 下書きが参照している添付は、コンポーザー側の片付けで消さない。
-function isFileKeyInPostDrafts(key, accountId) {
+export function isFileKeyInPostDrafts(key, accountId) {
     if (!key || !accountId) return false;
     return readPostDrafts(accountId).some((draft) => (draft.files || []).some((file) => file.key === key));
 }
@@ -1200,7 +1007,7 @@ function hasComposerDraftInput(container) {
 }
 
 export function closeComposerDrafts(container) {
-    return composerDraftsModule?.closePostDraftsMenu(container) ?? false;
+    return loadComposerDrafts.current?.closePostDraftsMenu(container) ?? false;
 }
 
 function setupPostDraftButton(container) {
@@ -1311,7 +1118,7 @@ function composerUsedAttachmentIds(container) {
     return used;
 }
 
-function generateComposerAttachmentId(container) {
+export function generateComposerAttachmentId(container) {
     return createAttachmentId(composerUsedAttachmentIds(container));
 }
 
@@ -1342,63 +1149,18 @@ export function handlePostAnnouncement(container) {
     button.setAttribute('aria-pressed', String(button.classList.contains('active')));
 }
 
-let composerSubmitPromise = null;
-function loadComposerSubmit() {
-    if (!composerSubmitPromise) {
-        composerSubmitPromise = Promise.all([
-            import('./composerSubmit.js'),
-            loadComposerAttach().catch(() => null),
-        ]).then(
-            ([module]) => {
-                module.registerComposerSubmitDeps({
-                    clearComposerDraft,
-                    closeAttachSettings,
-                    closeComposerDrafts,
-                    closePostMaskMenu,
-                    closePostModal,
-                    deleteFilesViaEdgeFunction,
-                    ensureFileAttachKey,
-                    finalizePostSizes,
-                    getMarkdownEditorValue,
-                    getMaskReason,
-                    getPostingAccountId,
-                    getPostingGroup,
-                    getPostingReplyControl,
-                    isFileKeyInPostDrafts,
-                    markNotificationsReadForPost,
-                    readComposerDraftStorage,
-                    renderPost,
-                    revokeFilePreviewUrl,
-                    scheduleComposerDraftSave,
-                    setActionCountAnimated,
-                    setMarkdownEditorValue,
-                    setPostMaskActive,
-                    setPostingGroup,
-                    setPostingReplyControl,
-                    updatePostLimitIndicator,
-                    updatePostScheduleButton,
-                });
-                return module;
-            },
-            (error) => {
-                composerSubmitPromise = null;
-                throw error;
-            },
-        );
-    }
-    return composerSubmitPromise;
-}
+const loadComposerSubmit = lazyModule(async () => {
+    const [module] = await Promise.all([
+        import('./composerSubmit.js'),
+        loadComposerAttach().catch(console.error),
+    ]);
+    return module;
+});
 
 export function preloadComposerSubmit() {
     void loadComposerSubmit().catch(() => {});
 }
 
-export async function handlePostSubmit(...args) {
-    const module = await loadComposerSubmit();
-    return module.handlePostSubmit(...args);
-}
+export const handlePostSubmit = lazyAction(loadComposerSubmit, 'handlePostSubmit');
 
-export async function handleSimpleRepost(...args) {
-    const module = await loadComposerSubmit();
-    return module.handleSimpleRepost(...args);
-}
+export const handleSimpleRepost = lazyAction(loadComposerSubmit, 'handleSimpleRepost');

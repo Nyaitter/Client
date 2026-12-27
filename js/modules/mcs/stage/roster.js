@@ -56,14 +56,6 @@ export function rosterMap(roster) {
     return map;
 }
 
-function signatureOf(entry) {
-    return [
-        entry.name, entry.handle, entry.nyaitter_id ?? '', entry.handle_id ?? '', entry.guest ? 'g' : 'u',
-        entry.role, entry.muted, entry.camera, entry.chat_disabled, entry.force_muted,
-        entry.force_camera_off, entry.force_pinned, entry.screen_stream_id ?? '', entry.screen_label ?? '',
-    ].join('|');
-}
-
 const DIFF_FIELDS = ['name', 'handle', 'nyaitter_id', 'handle_id', 'guest', 'role', 'muted', 'camera', 'chat_disabled', 'force_muted', 'force_camera_off', 'force_pinned', 'screen_stream_id', 'screen_track_id', 'screen_label', 'display_ranks'];
 
 /** Keyed diff between two rosters. Unchanged entries are not returned. */
@@ -131,8 +123,4 @@ export function findRosterEntry(roster, userId) {
     if (userId === null || userId === undefined) return null;
     const key = String(userId);
     return (Array.isArray(roster) ? roster : []).find((entry) => String(entry?.user_id) === key) || null;
-}
-
-export function rosterSignature(roster = []) {
-    return (Array.isArray(roster) ? roster : []).map((entry) => `${entry?.user_id}:${entry ? signatureOf(entry) : ''}`).join('\n');
 }

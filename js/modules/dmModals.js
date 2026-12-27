@@ -1,90 +1,112 @@
 import { t } from './i18n.js';
 import { DOM } from '../dom.js';
-import { ICONS } from '../icons.js';
 import { rankAvatarAttributes } from './rankAvatarIntegration.js';
 import { getCurrentUser } from '../state.js';
-import {
-    getEmoji,
-    emoji_picker_create,
-} from './format.js';
-import {
-    cacheUser,
-    getCachedUser,
-    cacheUsers,
-    invalidateDmCaches,
-    getDmCacheKey,
-} from './cache.js';
-import { getScreenDataCache } from './auxiliaryCaches.js';
-import { userAvatarAttributes } from '../utils/userAvatar.js';
+import { getEmoji } from './format.js';
+import { cacheUser, getCachedUser, cacheUsers } from './cache.js';
+import { avatarImageAttributes, userAvatarAttributes } from '../utils/userAvatar.js';
 import {
     escapeHTML,
     getUserDisplayId,
     showAppAlert,
+    showAppConfirm,
     showLoading,
 } from '../utils/helpers.js';
-import { trackModalOpen, trackModalClose } from './modalHistory.js';
-import { dmE2EDecryptMessage } from './dmCrypto.js';
+import { trackModalOpen, trackModalClose, trackModalForget } from './modalHistory.js';
+import { ensureConversationKey } from './dmCrypto.js';
+import { fetchDmRoomPage } from './dm.js';
+import { router } from '../router.js';
 
-let D = {};
-
-export function registerDmModalsDeps(nextDeps) {
-    D = nextDeps;
+async function fetchDmRoom(dmId) {
+    const data = await fetchDmRoomPage(dmId, { limit: 1 });
+    return data?.dm?.[0];
 }
 
-// The markdown editor is only needed once a message is edited, so it is
-// imported on first use instead of during initial page load.
-let markdownEditorModule = null;
-let markdownEditorPromise = null;
-function loadMarkdownEditor() {
-    if (!markdownEditorPromise) {
-        markdownEditorPromise = import('./editor.js').then(
-            (module) => {
-                markdownEditorModule = module;
-                return module;
-            },
-            (error) => {
-                markdownEditorPromise = null;
-                throw error;
-            },
-        );
-    }
-    return markdownEditorPromise;
+async function refreshRoom(dmId, onComplete) {
+    await openDmManageModal(dmId, onComplete);
+    await onComplete?.();
 }
 
-function getMarkdownEditorValue(editor) {
-    if (markdownEditorModule) return markdownEditorModule.getMarkdownEditorValue(editor);
-    if (editor instanceof HTMLTextAreaElement) {
-        return String(editor.value ?? '').replace(/\r\n?/g, '\n');
+async function updateRoom(dmId, changes, onComplete, failureKey) {
+    try {
+        await globalThis.NyaitterClientInstance.dm.updateRoom(dmId, changes);
+        await refreshRoom(dmId, onComplete);
+    } catch (error) {
+        showAppAlert(error.message || t(failureKey));
     }
-    if (editor instanceof HTMLElement) {
-        void loadMarkdownEditor();
-        return String(editor.textContent || '').replace(/\r\n?/g, '\n');
-    }
-    return '';
 }
 
-function insertMarkdownEditorText(editor, value) {
-    if (markdownEditorModule) {
-        markdownEditorModule.insertMarkdownEditorText(editor, value);
-        return;
+async function changeMember(dmId, memberId, add, onComplete) {
+    const id = Number(memberId);
+    if (add && (!Number.isSafeInteger(id) || id <= 0)) {
+        return showAppAlert(t('dm.valid_id_required'));
     }
-    void loadMarkdownEditor().then((module) => module.insertMarkdownEditorText(editor, value));
+    try {
+        const dm = await fetchDmRoom(dmId);
+        if (!dm) return;
+        const current = (dm.member || dm.users || []).map(Number);
+        if (add && current.includes(id)) return showAppAlert(t('dm.already_member'));
+        const member = add ? [...new Set([...current, id])] : current.filter(value => value !== id);
+        await globalThis.NyaitterClientInstance.dm.updateRoom(dmId, { member });
+        await ensureConversationKey(dmId, member).catch(error => console.error(error));
+        await refreshRoom(dmId, onComplete);
+    } catch (error) {
+        showAppAlert(error.message || t(add ? 'dm.member_add_failed' : 'dm.member_remove_failed'));
+    }
 }
 
-function attachMarkdownContentEditor(editor) {
-    return markdownEditorModule ? markdownEditorModule.attachMarkdownContentEditor(editor) : editor;
+async function leaveRoom(dmId, disband, onComplete) {
+    if (!await showAppConfirm(t(disband ? 'dm.disband_confirm' : 'dm.leave_group_confirm'))) return;
+    try {
+        const rooms = globalThis.NyaitterClientInstance.dm;
+        if (disband) await rooms.delete(dmId);
+        else await rooms.leave(dmId);
+        DOM.dmManageModal.classList.add('hidden');
+        trackModalForget('dm-manage');
+        window.location.hash = '#dm';
+        await router();
+        await onComplete?.();
+    } catch (error) {
+        showAppAlert(error.message || t(disband ? 'dm.disband_failed' : 'dm.leave_group_failed'));
+    }
 }
 
-function setupMarkdownEditorPreviewButton(container, editor) {
-    if (markdownEditorModule) {
-        markdownEditorModule.setupMarkdownEditorPreviewButton(container, editor);
-        return;
+function getDmRoomAvatarHtml(dm, otherUsers, currentUser) {
+    const roomIcon = typeof dm?.icon_data === 'string' && dm.icon_data.trim() !== '' ? dm.icon_data.trim() : null;
+    if (roomIcon) {
+        return `<img ${avatarImageAttributes(roomIcon)} class="dm-list-item-avatar nui-avatar" alt="">`;
     }
-    void loadMarkdownEditor().then((module) => module.setupMarkdownEditorPreviewButton(container, editor));
+    const users = Array.isArray(otherUsers) ? otherUsers.filter(Boolean) : [];
+    if (users.length === 0) {
+        if (!currentUser) return '';
+        return `<img ${rankAvatarAttributes(currentUser)} ${userAvatarAttributes(currentUser)} class="dm-list-item-avatar nui-avatar" alt="">`;
+    }
+    if (users.length === 1) {
+        return `<img ${rankAvatarAttributes(users[0])} ${userAvatarAttributes(users[0])} class="dm-list-item-avatar nui-avatar" alt="">`;
+    }
+    const usersById = new Map(users.map((u) => [Number(u.id), u]));
+    const orderedIds = Array.isArray(dm?.icon_member_ids) && dm.icon_member_ids.length > 0
+        ? dm.icon_member_ids
+        : users.map((u) => u.id);
+    const picked = orderedIds.map((id) => usersById.get(Number(id))).filter(Boolean).slice(0, 3);
+    // グループの合成アイコンには重ね表示を付けない。
+    if (picked.length <= 1) {
+        const user = picked[0] || users[0];
+        return `<img ${userAvatarAttributes(user)} class="dm-list-item-avatar nui-avatar" alt="">`;
+    }
+    const subs = picked.slice(1);
+    const subHtml = subs.length === 1
+        ? `<img ${userAvatarAttributes(subs[0])} class="dm-composite-sub dm-composite-sub-right" alt="">`
+        : `<img ${userAvatarAttributes(subs[0])} class="dm-composite-sub dm-composite-sub-center" alt="">
+            <img ${userAvatarAttributes(subs[1])} class="dm-composite-sub dm-composite-sub-right" alt="">`;
+    return `<div class="dm-group-avatar-composite">
+            <img ${userAvatarAttributes(picked[0])} class="dm-composite-main" alt="">
+            ${subHtml}
+        </div>`;
 }
 
 function closeDmManageModal() {
-    D.hideDmManageModal();
+    DOM.dmManageModal.classList.add('hidden');
     trackModalClose('dm-manage');
 }
 
@@ -95,7 +117,7 @@ export async function openDmManageModal(dmId, onComplete = null) {
     showLoading(true);
 
     try {
-        const dm = await D.fetchDmRoom(dmId, { limit: 1 });
+        const dm = await fetchDmRoom(dmId);
         if (!dm) throw new Error(t('dm.info_fetch_failed'));
 
         const currentUserId = getCurrentUser()?.id;
@@ -131,7 +153,7 @@ export async function openDmManageModal(dmId, onComplete = null) {
                 <div class="dm-manage-section">
                     <h4 class="nui-section-title">${t('dm.icon_heading')}</h4>
                     <div class="dm-manage-icon-row">
-                        <button type="button" class="dm-manage-icon-preview" id="dm-manage-icon-pick-btn" title="${t('group.icon_select_title')}" aria-label="${t('group.icon_select_title')}">${D.getDmRoomAvatarHtml(dm, previewUsers, getCurrentUser())}</button>
+                        <button type="button" class="dm-manage-icon-preview" id="dm-manage-icon-pick-btn" title="${t('group.icon_select_title')}" aria-label="${t('group.icon_select_title')}">${getDmRoomAvatarHtml(dm, previewUsers, getCurrentUser())}</button>
                         ${dm.icon_data ? `<div class="dm-manage-icon-actions"><button type="button" id="dm-manage-icon-remove-btn" class="nui-button-secondary" data-nui="button-secondary">${t('dm.icon_remove')}</button></div>` : ''}
                         <input type="file" id="dm-manage-icon-input" accept="image/*" hidden>
                     </div>
@@ -221,29 +243,29 @@ export async function openDmManageModal(dmId, onComplete = null) {
             addResults.addEventListener('click', (e) => {
                 const userDiv = e.target.closest('[data-user-id]');
                 if (userDiv) {
-                    void D.handleAddDmMember(dmId, userDiv.dataset.userId, onComplete);
+                    void changeMember(dmId, userDiv.dataset.userId, true, onComplete);
                 }
             });
         }
 
         content.querySelectorAll('.set-host-btn').forEach((btn) => {
             btn.addEventListener('click', () => {
-                void D.handleSetHostDmMember(dmId, btn.dataset.uid, onComplete);
+                void updateRoom(dmId, { hostId: Number(btn.dataset.uid) }, onComplete, 'dm.host_change_failed');
             });
         });
 
         content.querySelectorAll('.remove-member-btn').forEach((btn) => {
             btn.addEventListener('click', () => {
-                void D.handleRemoveDmMember(dmId, btn.dataset.uid, onComplete);
+                void changeMember(dmId, btn.dataset.uid, false, onComplete);
             });
         });
 
         content.querySelector('#dm-manage-leave-btn')?.addEventListener('click', () => {
-            void D.handleLeaveDm(dmId, onComplete);
+            void leaveRoom(dmId, false, onComplete);
         });
 
         content.querySelector('#dm-manage-disband-btn')?.addEventListener('click', () => {
-            void D.handleDisbandDm(dmId, onComplete);
+            void leaveRoom(dmId, true, onComplete);
         });
 
         const titleInput = content.querySelector('#dm-manage-title-input');
@@ -252,7 +274,13 @@ export async function openDmManageModal(dmId, onComplete = null) {
             const saveTitle = async () => {
                 const next = titleInput.value.trim();
                 if (!next || next === savedTitle) return;
-                if (await D.handleUpdateDmTitle(dmId, next, onComplete)) savedTitle = next;
+                try {
+                    await globalThis.NyaitterClientInstance.dm.updateRoom(dmId, { title: next });
+                    await onComplete?.();
+                    savedTitle = next;
+                } catch (error) {
+                    showAppAlert(error.message || t('dm.title_update_failed'));
+                }
             };
             titleInput.addEventListener('blur', () => { void saveTitle(); });
             titleInput.addEventListener('keydown', (event) => {
@@ -264,14 +292,6 @@ export async function openDmManageModal(dmId, onComplete = null) {
         }
 
         const iconInput = content.querySelector('#dm-manage-icon-input');
-        const refreshListItemAvatar = (updatedDm) => {
-            if (!updatedDm) return;
-            const wrap = document.querySelector(`.dm-list-item[data-dm-id="${CSS.escape(String(dmId))}"] .dm-list-item-avatar-wrap`);
-            if (!wrap) return;
-            const badge = wrap.querySelector('.dm-avatar-unread-badge');
-            wrap.innerHTML = D.getDmRoomAvatarHtml({ ...dm, icon_data: updatedDm.icon_data }, previewUsers, getCurrentUser());
-            if (badge) wrap.appendChild(badge);
-        };
         content.querySelector('#dm-manage-icon-pick-btn')?.addEventListener('click', () => iconInput?.click());
         iconInput?.addEventListener('change', () => {
             const file = iconInput.files?.[0];
@@ -295,191 +315,21 @@ export async function openDmManageModal(dmId, onComplete = null) {
                     canvas.width = width;
                     canvas.height = height;
                     canvas.getContext('2d').drawImage(img, 0, 0, width, height);
-                    try {
-                        const result = await globalThis.NyaitterClientInstance.dm.updateRoom(dmId, { iconData: canvas.toDataURL(file.type) });
-                        refreshListItemAvatar(result?.dm);
-                        invalidateDmCaches(dmId);
-                        await openDmManageModal(dmId, onComplete);
-                        if (typeof onComplete === 'function') await onComplete();
-                    } catch (e) {
-                        showAppAlert(e.message || t('dm.icon_update_failed'));
-                    }
+                    await updateRoom(dmId, { iconData: canvas.toDataURL(file.type) }, onComplete, 'dm.icon_update_failed');
                 };
                 img.src = event.target.result;
             };
             reader.readAsDataURL(file);
         });
-        content.querySelector('#dm-manage-icon-remove-btn')?.addEventListener('click', async () => {
-            try {
-                const result = await globalThis.NyaitterClientInstance.dm.updateRoom(dmId, { iconData: '' });
-                refreshListItemAvatar(result?.dm);
-                invalidateDmCaches(dmId);
-                await openDmManageModal(dmId, onComplete);
-                if (typeof onComplete === 'function') await onComplete();
-            } catch (e) {
-                showAppAlert(e.message || t('dm.icon_update_failed'));
-            }
+        content.querySelector('#dm-manage-icon-remove-btn')?.addEventListener('click', () => {
+            void updateRoom(dmId, { iconData: '' }, onComplete, 'dm.icon_update_failed');
         });
 
-        modal.querySelector('.modal-close-btn')?.addEventListener('click', () => {
-            closeDmManageModal();
-        });
-
+        modal.querySelector('.modal-close-btn')?.addEventListener('click', closeDmManageModal);
         modal.classList.remove('hidden');
         trackModalOpen('dm-manage', closeDmManageModal);
     } catch (e) {
         showAppAlert(e.message || t('dm.manage_show_failed'));
-    } finally {
-        showLoading(false);
-    }
-}
-
-export async function openDmEditModal(dmId, messageId, onComplete = null, messageArg = null) {
-    const modal = DOM.editDmMessageModal;
-    const content = DOM.editDmMessageModalContent;
-    if (!modal || !content) return;
-    showLoading(true);
-
-    try {
-        let message = messageArg && String(messageArg.id) === String(messageId) ? messageArg : null;
-        const dmConversationCacheKey = getDmCacheKey('conversation', String(dmId));
-        if (!message) {
-            const cachedPayload = getScreenDataCache(dmConversationCacheKey);
-            const cachedDm = Array.isArray(cachedPayload?.dm) ? cachedPayload.dm[0] : cachedPayload?.dm;
-            const cachedPosts = Array.isArray(cachedDm?.post) ? cachedDm.post : (Array.isArray(cachedDm?.messages) ? cachedDm.messages : []);
-            message = cachedPosts.find((m) => String(m.id) === String(messageId));
-        }
-
-        if (!message) {
-            let before = null;
-            for (let page = 0; page < 10 && !message; page += 1) {
-                const pageData = await D.fetchDmRoomPage(dmId, { limit: 100, before }).catch(() => null);
-                if (!D.isActiveDmConversation(dmId)) return;
-                if (!pageData) throw new Error(t('dm.messages_fetch_failed'));
-                const fetchedDm = Array.isArray(pageData.dm) ? pageData.dm[0] : null;
-                const fetchedPosts = Array.isArray(fetchedDm?.post) ? fetchedDm.post : [];
-                message = fetchedPosts.find((m) => String(m.id) === String(messageId));
-                if (message || !fetchedDm?.has_more_messages || fetchedPosts.length === 0) break;
-                before = fetchedPosts[0].id;
-            }
-        }
-
-        if (!message) throw new Error(t('dm.message_not_found'));
-        if (Number(message.userid) !== Number(getCurrentUser()?.id) || message.type !== 'user' || message.deleted || message.deleted_at) {
-            throw new Error(t('dm.message_not_editable'));
-        }
-        let initialText = message.content || message.message || '';
-        if (message.e2e) {
-            const decrypted = await dmE2EDecryptMessage(dmId, message, getCurrentUser()?.id);
-            if (decrypted === null) throw new Error(t('dm.message_not_editable'));
-            initialText = decrypted;
-        }
-
-        content.innerHTML = `
-            <div class="dm-modal-body nui-modal-body">
-                <div class="modal-heading">
-                    <h3 id="edit-dm-modal-title" class="nui-modal-title">${t('dm.edit_message_title')}</h3>
-                </div>
-                <div class="dm-edit-content">
-                    <div class="markdown-textarea-editor dm-edit-editor">
-                        <textarea id="edit-dm-textarea" class="markdown-content-editor dm-edit-textarea" rows="4" spellcheck="true" data-markdown-content-editor data-server-input-limit="dm_content_length">${escapeHTML(initialText)}</textarea>
-                        <div class="markdown-editor-paint" aria-hidden="true">
-                            <div class="markdown-editor-placeholder"></div>
-                            <div class="markdown-editor-preview hidden"></div>
-                            <div class="markdown-editor-selection"></div>
-                            <div class="markdown-editor-composition"></div>
-                            <div class="markdown-editor-caret"></div>
-                        </div>
-                    </div>
-                    <div class="dm-edit-footer">
-                        <div class="dm-edit-tools">
-                            <button type="button" class="emoji-pic-button dm-edit-tool-btn" title="${t('dm.emoji_select_title')}">${ICONS.emoji}</button>
-                            <div id="emoji-picker" class="hidden"></div>
-                        </div>
-                        <div class="dm-edit-actions">
-                            <button type="button" class="login-secondary-button dm-edit-cancel-btn nui-button-secondary" data-nui="button-secondary">${t('common.cancel')}</button>
-                            <button type="button" id="update-dm-btn" class="settings-primary-button nui-button" data-nui="button">${t('common.save')}</button>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        `;
-
-        const closeEditDmModal = () => {
-            modal.classList.add('hidden');
-            trackModalClose('edit-dm-message');
-        };
-
-        const editDmEmojiBtn = content.querySelector('.emoji-pic-button');
-        if (editDmEmojiBtn) {
-            let editDmPickerInstance = null;
-            let editDmPickerLoading = false;
-            editDmEmojiBtn.addEventListener('click', async (event) => {
-                event.stopPropagation();
-                const existingPicker = content.querySelector('#emoji-picker');
-                if (existingPicker && !existingPicker.classList.contains('hidden')) {
-                    existingPicker.classList.add('hidden');
-                    return;
-                }
-                if (existingPicker && editDmPickerInstance) {
-                    existingPicker.classList.remove('hidden');
-                    return;
-                }
-                if (editDmPickerLoading) return;
-                editDmPickerLoading = true;
-                try {
-                    editDmPickerInstance = await emoji_picker_create({
-                        triggerButton: editDmEmojiBtn,
-                        onEmojiSelect: (value) => {
-                            const targetEditor = content.querySelector('#edit-dm-textarea');
-                            if (targetEditor && value) {
-                                insertMarkdownEditorText(targetEditor, value);
-                            }
-                            content.querySelector('#emoji-picker')?.classList.add('hidden');
-                        },
-                        onClickOutside: () => {
-                            content.querySelector('#emoji-picker')?.classList.add('hidden');
-                        },
-                    });
-                    const pickerPlaceholder = content.querySelector('#emoji-picker');
-                    if (pickerPlaceholder) {
-                        pickerPlaceholder.replaceWith(editDmPickerInstance);
-                        editDmPickerInstance.classList.remove('hidden');
-                    } else {
-                        content.querySelector('.dm-edit-tools')?.appendChild(editDmPickerInstance);
-                    }
-                } catch (error) {
-                    console.error('絵文字ピッカーの初期化に失敗しました:', error);
-                } finally {
-                    editDmPickerLoading = false;
-                }
-            });
-        }
-        await loadMarkdownEditor();
-        let editDmEditor = content.querySelector('#edit-dm-textarea');
-        editDmEditor = attachMarkdownContentEditor(editDmEditor) || editDmEditor;
-        setupMarkdownEditorPreviewButton(content, editDmEditor);
-
-        content.querySelector('#update-dm-btn')?.addEventListener('click', async () => {
-            const updatedText = getMarkdownEditorValue(content.querySelector('#edit-dm-textarea')).trim();
-            const hasAttachments = Array.isArray(message.attachments) && message.attachments.length > 0;
-            if (!updatedText && !(message.e2e && hasAttachments)) return showAppAlert(t('dm.message_required'));
-            closeEditDmModal();
-            await D.handleUpdateDmMessage(dmId, messageId, updatedText, onComplete, message);
-        });
-
-        content.querySelector('.dm-edit-cancel-btn')?.addEventListener('click', () => {
-            closeEditDmModal();
-        });
-
-        modal.querySelector('.modal-close-btn')?.addEventListener('click', () => {
-            closeEditDmModal();
-        });
-
-        modal.classList.remove('hidden');
-        trackModalOpen('edit-dm-message', closeEditDmModal);
-    } catch (e) {
-        showAppAlert(e.message || t('post.edit_load_failed'));
     } finally {
         showLoading(false);
     }

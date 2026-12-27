@@ -1,4 +1,3 @@
-import { loadStylesheets } from '../modules/stylesheets.js';
 import { normalizeDmRealtimeSend } from '../modules/dmTyping.js';
 import { DOM } from '../dom.js';
 import { showMobileDmDock, setShowMobileDmDock } from '../modules/dmDock.js';
@@ -27,7 +26,6 @@ import {
     clearAccountLocalState,
     invalidateTimelinePageCache,
     invalidateUserProfilePageCaches,
-    invalidateDmCaches,
 } from '../modules/cache.js';
 import { rememberTimelineViewer } from '../modules/offlineTimeline.js';
 import { getJoinedGroups } from '../modules/joinedGroups.js';
@@ -55,7 +53,15 @@ import {
     openDeviceLoginApprovalModal,
     openLoginModal,
 } from '../modules/auth.js';
-import { updateNavAndSidebars } from '../modules/sidebar.js';
+import {
+    updateNavAndSidebars,
+    ALL_SIDEBAR_ITEMS,
+    SIDEBAR_ITEM_KEYS,
+    DEFAULT_SIDEBAR,
+    getSavedSideMenu,
+    writeSideMenuMirror,
+    isSidebarItemAvailable,
+} from '../modules/sidebar.js';
 import { applyDataSaverRealtimePreference, unsubscribeFromChanges } from '../modules/realtimeClient.js';
 import { refreshMarkdownContentEditors } from '../modules/editor.js';
 import { renderNyarkDown } from '../modules/nyarkdown.js';
@@ -84,7 +90,6 @@ import { mountSoundSettings } from '../modules/mcs/sound/soundSettingsView.js';
 import { mountPrivacyPanel } from '../modules/mcs/message/privacyView.js';
 import { DEFAULT_HOME_TABS, getSavedHomeTabs, getSavedHomeGroupTabs, sortHomeGroupsByOrder } from './settings/homeTabs.js';
 import { ALL_HOME_TABS } from './settings/homeTabDefinitions.js';
-import { ALL_SIDEBAR_ITEMS, SIDEBAR_ITEM_KEYS, DEFAULT_SIDEBAR, getSavedSideMenu, writeSideMenuMirror, isSidebarItemAvailable } from '../modules/sidebar.js';
 import { getActiveScreenContext, showScreenCompat } from '../screenManager.js';
 import { initAdvancedThemeSettings } from '../modules/advancedTheme.js';
 import {
@@ -97,7 +102,6 @@ import '../iconsExtra.js';
 import { setUserAvatarSource, userAvatarAttributes } from '../utils/userAvatar.js';
 import {
     escapeHTML,
-    getNyaitterId,
     getSafeHttpUrl,
     copyTextToClipboard,
     formatNyaitterId,
@@ -110,102 +114,11 @@ import {
 } from '../utils/helpers.js';
 import { formatSecurityTimestamp, getUserHeaderImageUrl } from '../utils/deferredHelpers.js';
 import { applyServerInputLimits } from '../utils/inputLimits.js';
-import { loadClientSettings } from '../modules/clientVersion.js';
+import { clientVersionPanel, loadClientSettings } from '../modules/clientVersion.js';
 
 // login.jsからもアプリ共通ダイアログを利用できるように橋渡しする。
 if (typeof globalThis.showAppAlert !== 'function') {
     globalThis.showAppAlert = showAppAlert;
-}
-
-const { apiUrl, turnstileSiteKey } = globalThis.NyaitterClientConfig || {};
-
-function loadTurnstileScript() {
-    return new Promise((resolve, reject) => {
-        if (window.turnstile) {
-            resolve();
-            return;
-        }
-        const existing = document.querySelector('script[src*="challenges.cloudflare.com/turnstile"]');
-        if (existing) {
-            existing.addEventListener('load', () => resolve(), { once: true });
-            existing.addEventListener('error', () => reject(new Error(t('settings.security.turnstile_failed'))), { once: true });
-            return;
-        }
-        const script = document.createElement('script');
-        script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
-        script.async = true;
-        script.onload = () => resolve();
-        script.onerror = () => reject(new Error(t('settings.security.turnstile_failed')));
-        document.head.appendChild(script);
-    });
-}
-
-function getTurnstileSiteKey() {
-    return String(
-        turnstileSiteKey ||
-        globalThis.NyaitterClientConfig?.turnstileSiteKey ||
-        globalThis.NyaitterServerStatus?.turnstile?.sitekey ||
-        globalThis.NyaitterServerStatus?.turnstile?.siteKey ||
-        ''
-    ).trim();
-}
-
-async function requestTurnstileTokenModal() {
-    const siteKey = getTurnstileSiteKey();
-    if (!siteKey) return null;
-
-    try {
-        await loadTurnstileScript();
-    } catch (e) {
-        console.error('Turnstile load error:', e);
-        return null;
-    }
-
-    return new Promise((resolve) => {
-        const modal = document.createElement('div');
-        modal.className = 'modal-overlay nui-modal-backdrop';
-        modal.setAttribute('role', 'dialog');
-        modal.setAttribute('aria-modal', 'true');
-        modal.innerHTML = `
-            <div class="modal-content nui-modal" style="max-width: 288px; width: min(288px, calc(100% - 2rem)); padding: 1.5rem; text-align: center;">
-                <button type="button" class="modal-close-btn" aria-label="${t('common.close')}">×</button>
-                <h3 style="margin-top: 0; margin-bottom: 0.5rem; font-size: 1.1rem;">${t('settings.security.check_title')}</h3>
-                <p class="settings-help-text nui-help-text" style="margin-bottom: 1.25rem;">${t('settings.security.complete_auth')}</p>
-                <div id="settings-turnstile-container" style="display: flex; justify-content: center; min-height: 52px;"></div>
-            </div>
-        `;
-        document.body.appendChild(modal);
-
-        let resolved = false;
-        const cleanup = (token = null) => {
-            if (resolved) return;
-            resolved = true;
-            modal.remove();
-            resolve(token);
-        };
-
-        modal.querySelector('.modal-close-btn')?.addEventListener('click', () => cleanup(null));
-        modal.addEventListener('click', (e) => {
-            if (e.target === modal) cleanup(null);
-        });
-
-        const container = modal.querySelector('#settings-turnstile-container');
-        try {
-            window.turnstile.render(container, {
-                sitekey: siteKey,
-                theme: 'auto',
-                callback: (token) => {
-                    // チャレンジ成功時に自動でクローズ
-                    cleanup(token);
-                },
-                'expired-callback': () => {},
-                'error-callback': () => cleanup(null),
-            });
-        } catch (err) {
-            console.error('Turnstile render error:', err);
-            cleanup(null);
-        }
-    });
 }
 
 export function saveHomeTabs(tabs) {
@@ -464,16 +377,9 @@ function reconcileDisplaySettings(form, settings, submitted, failed = false) {
 
 let disposeSettingsSignupInvites;
 
-export async function showSettingsScreen(
-    initialGroup = getSettingsGroupFromHash(),
-    showScreenFn = null,
-    context = {},
-) {
+export async function showSettingsScreen(hash, showScreenFn) {
     disposeSettingsSignupInvites?.();
-    // 呼び出し元によっては { group } 形式で渡される。
-    if (initialGroup && typeof initialGroup === 'object') {
-        initialGroup = initialGroup.group || getSettingsGroupFromHash();
-    }
+    const initialGroup = getSettingsGroupFromHash(hash);
     if (!getCurrentUser()) {
         window.location.hash = '#';
         return;
@@ -907,33 +813,7 @@ export async function showSettingsScreen(
                     </section>
                 </section>
                 <section class="nui-section settings-group-panel" data-settings-panel="client" hidden>
-                    <section class="nui-section settings-client-option">
-                        <label class="settings-switch-row nui-toggle">
-                            <span class="settings-switch-copy nui-toggle-label">
-                                <span class="settings-client-option-title">${t('settings.client.always_latest')}</span>
-                                <span class="settings-help-text nui-help-text">${t('settings.client.description')}</span>
-                            </span>
-                            <input type="checkbox" id="settings-client-always-latest" role="switch">
-                            <span class="settings-toggle-track" aria-hidden="true"></span>
-                        </label>
-                    </section>
-                    <section class="nui-section settings-client" aria-labelledby="settings-client-title">
-                        <h4 class="nui-section-title" id="settings-client-title">${t('settings.client.versions')}</h4>
-                        <div class="settings-client-versions-panel">
-                            <div class="settings-client-tabs nui-tabs" role="tablist" data-nui="tabs">
-                                <button type="button" class="tab-button nui-tab active is-active" data-client-version-tab="stable" role="tab" aria-selected="true">${t('settings.client.tab.stable')}</button>
-                                <button type="button" class="tab-button nui-tab" data-client-version-tab="unstable" role="tab" aria-selected="false">${t('settings.client.tab.unstable')}</button>
-                                <button type="button" class="tab-button nui-tab" data-client-version-tab="all" role="tab" aria-selected="false">${t('settings.client.tab.all')}</button>
-                            </div>
-                            <ul id="settings-client-versions" class="settings-client-version-list nui-list nui-list--flush"></ul>
-                        </div>
-                        <div class="settings-client-footer">
-                            <p id="settings-client-status" class="settings-client-status settings-help-text nui-help-text" role="status" aria-live="polite"></p>
-                            <div class="settings-client-actions">
-                                <button type="button" id="settings-client-check" class="settings-secondary-button nui-button-secondary">${t('settings.client.check_update')}</button>
-                            </div>
-                        </div>
-                    </section>
+                    ${clientVersionPanel()}
                 </section>
             </form>
             <div id="verification-application-modal" class="modal-overlay nui-modal-backdrop hidden" role="dialog" aria-modal="true">
@@ -1297,33 +1177,40 @@ export async function showSettingsScreen(
         });
     };
 
-    const mutedUsersList = document.getElementById('settings-muted-users-list');
-    const loadMutedUsers = async () => {
-        if (!mutedUsersList) return;
-        const { data, error } = await globalThis.NyaitterClientInstance.users.getMutes().then(
-            (data) => ({ data, error: null }),
-            (error) => ({ data: null, error }),
-        );
-        mutedUsersList.replaceChildren();
-        if (error) return;
-        const entries = Array.isArray(data?.mutes) ? data.mutes : [];
-        const mutedUsers = await Promise.all(entries.map(async (entry) => {
+    async function loadPrivacyUsers(field) {
+        const muted = field === 'mute';
+        const state = muted ? 'muted' : 'blocked';
+        const action = muted ? 'unmute' : 'unblock';
+        const list = document.getElementById(`settings-${state}-users-list`);
+        if (!list) return;
+        const users = globalThis.NyaitterClientInstance.users;
+        let entries;
+        try {
+            entries = muted ? (await users.getMutes())?.mutes : (await users.getBlocks())?.blocks;
+        } catch (error) {
+            list.replaceChildren();
+            console.error(error);
+            return;
+        }
+        list.replaceChildren();
+        if (!Array.isArray(entries)) entries = [];
+        const profiles = await Promise.all(entries.map(async (entry) => {
             if (entry && typeof entry === 'object' && entry.name) return entry;
             const userId = Number(entry?.id ?? entry?.user_id ?? entry);
             if (!Number.isInteger(userId) || userId <= 0) return null;
-            const fetched = await globalThis.NyaitterClientInstance.users.get(userId).catch(() => null);
+            const fetched = await users.get(userId).catch(() => null);
             return fetched?.user || { id: userId };
         }));
-        const visibleUsers = mutedUsers.filter(Boolean);
+        const visibleUsers = profiles.filter(Boolean);
         const currentUser = getCurrentUser();
         if (currentUser) {
-            currentUser.mute = visibleUsers.map((user) => Number(user.id ?? user.user_id));
+            currentUser[field] = visibleUsers.map((user) => Number(user.id ?? user.user_id));
         }
         if (visibleUsers.length === 0) {
             const empty = document.createElement('p');
             empty.className = 'settings-help-text nui-help-text';
-            empty.textContent = t('settings.privacy.no_muted_users');
-            mutedUsersList.appendChild(empty);
+            empty.textContent = t(`settings.privacy.no_${state}_users`);
+            list.appendChild(empty);
             return;
         }
         visibleUsers.forEach((user) => {
@@ -1348,120 +1235,36 @@ export async function showSettingsScreen(
 
             const actions = document.createElement('div');
             actions.className = 'settings-session-actions nui-actions';
-            const unmuteButton = document.createElement('button');
-            unmuteButton.type = 'button';
-            unmuteButton.className = 'settings-muted-user-unmute-button';
-            unmuteButton.textContent = t('settings.privacy.unmute');
-            unmuteButton.addEventListener('click', async () => {
-                if (!(await showAppConfirm(t('settings.privacy.unmute_confirm', { name })))) return;
-                unmuteButton.disabled = true;
-                const { data: result, error: unmuteError } = await globalThis.NyaitterClientInstance.users.unmute(userId).then(
-                    (data) => ({ data, error: null }),
-                    (error) => ({ data: null, error }),
-                );
-                if (unmuteError) {
-                    showAppAlert(t('settings.privacy.unmute_failed'));
-                    unmuteButton.disabled = false;
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = `settings-${state}-user-${action}-button`;
+            button.textContent = t(`settings.privacy.${action}`);
+            button.addEventListener('click', async () => {
+                if (!(await showAppConfirm(t(`settings.privacy.${action}_confirm`, { name })))) return;
+                button.disabled = true;
+                let result;
+                try {
+                    result = await users[action](userId);
+                } catch {
+                    showAppAlert(t(`settings.privacy.${action}_failed`));
+                    button.disabled = false;
                     return;
                 }
                 const latestUser = getCurrentUser();
                 if (latestUser) {
-                    latestUser.mute = Array.isArray(result?.mute)
-                        ? result.mute
-                        : (latestUser.mute || []).filter((id) => Number(id) !== userId);
+                    latestUser[field] = Array.isArray(result?.[field])
+                        ? result[field]
+                        : (latestUser[field] || []).filter((id) => Number(id) !== userId);
                 }
                 invalidateTimelinePageCache();
-                await loadMutedUsers();
+                await loadPrivacyUsers(field);
             });
-            actions.appendChild(unmuteButton);
+            actions.appendChild(button);
 
             item.append(details, actions);
-            mutedUsersList.appendChild(item);
+            list.appendChild(item);
         });
-    };
-
-    const blockedUsersList = document.getElementById('settings-blocked-users-list');
-    const loadBlockedUsers = async () => {
-        if (!blockedUsersList) return;
-        const { data, error } = await globalThis.NyaitterClientInstance.users.getBlocks().then(
-            (data) => ({ data, error: null }),
-            (error) => ({ data: null, error }),
-        );
-        blockedUsersList.replaceChildren();
-        if (error) return;
-        const entries = Array.isArray(data?.blocks) ? data.blocks : [];
-        const blockedUsers = await Promise.all(entries.map(async (entry) => {
-            if (entry && typeof entry === 'object' && entry.name) return entry;
-            const userId = Number(entry?.id ?? entry?.user_id ?? entry);
-            if (!Number.isInteger(userId) || userId <= 0) return null;
-            const fetched = await globalThis.NyaitterClientInstance.users.get(userId).catch(() => null);
-            return fetched?.user || { id: userId };
-        }));
-        const visibleUsers = blockedUsers.filter(Boolean);
-        const currentUser = getCurrentUser();
-        if (currentUser) {
-            currentUser.block = visibleUsers.map((user) => Number(user.id ?? user.user_id));
-        }
-        if (visibleUsers.length === 0) {
-            const empty = document.createElement('p');
-            empty.className = 'settings-help-text nui-help-text';
-            empty.textContent = t('settings.privacy.no_blocked_users');
-            blockedUsersList.appendChild(empty);
-            return;
-        }
-        visibleUsers.forEach((user) => {
-            const userId = Number(user.id ?? user.user_id);
-            const name = user.name || t('post.user_fallback');
-            const item = document.createElement('article');
-            item.className = 'settings-session-item nui-list-item';
-            const details = document.createElement('div');
-            details.className = 'settings-session-details nui-list-copy';
-            const title = document.createElement('div');
-            title.className = 'settings-session-title nui-list-title';
-            const icon = document.createElement('img');
-            icon.className = 'nui-avatar';
-            setUserAvatarSource(icon, user);
-            icon.alt = '';
-            icon.width = 32;
-            icon.height = 32;
-            const nameText = document.createElement('span');
-            nameText.textContent = name;
-            title.append(icon, nameText);
-            details.append(title);
-
-            const actions = document.createElement('div');
-            actions.className = 'settings-session-actions nui-actions';
-            const unblockButton = document.createElement('button');
-            unblockButton.type = 'button';
-            unblockButton.className = 'settings-blocked-user-unblock-button';
-            unblockButton.textContent = t('settings.privacy.unblock');
-            unblockButton.addEventListener('click', async () => {
-                if (!(await showAppConfirm(t('settings.privacy.unblock_confirm', { name })))) return;
-                unblockButton.disabled = true;
-                const { data: result, error: unblockError } = await globalThis.NyaitterClientInstance.users.unblock(userId).then(
-                    (data) => ({ data, error: null }),
-                    (error) => ({ data: null, error }),
-                );
-                if (unblockError) {
-                    showAppAlert(t('settings.privacy.unblock_failed'));
-                    unblockButton.disabled = false;
-                    return;
-                }
-                const latestUser = getCurrentUser();
-                if (latestUser) {
-                    latestUser.block = Array.isArray(result?.block)
-                        ? result.block
-                        : (latestUser.block || []).filter((id) => Number(id) !== userId);
-                }
-                invalidateTimelinePageCache();
-                await loadBlockedUsers();
-            });
-            actions.appendChild(unblockButton);
-
-            item.append(details, actions);
-            blockedUsersList.appendChild(item);
-        });
-    };
+    }
 
     const authProvidersList = document.getElementById('settings-auth-providers-list');
     let providerRequest;
@@ -1660,7 +1463,6 @@ export async function showSettingsScreen(
         renderDmKeyCode(overlay.querySelector('.modal-content'), {
             mode,
             onDone: async () => {
-                invalidateDmCaches();
                 close();
                 if (nextMode) {
                     openDmKeyCodeModal(nextMode, doneMessage);
@@ -2646,25 +2448,19 @@ export async function showSettingsScreen(
         list.addEventListener('touchcancel', () => finishTouch());
     }
 
-    function setupHomeTabsCustomizer() {
-        const list = document.getElementById('home-tabs-list');
-        if (!list) return;
-        homeTabItems = buildHomeTabItems();
-        renderHomeTabsCustomizer();
-        setupHomeGroupTabsCustomizer();
-
+    function bindTabReordering(list, { selector, id, key, actionKey, getItems, save }) {
         if (list.dataset.dndInitialized) return;
         list.dataset.dndInitialized = 'true';
 
         let draggedItem = null;
 
         list.addEventListener('dragstart', (e) => {
-            const item = e.target.closest('.home-tab-item');
+            const item = e.target.closest(selector);
             if (!item) return;
             draggedItem = item;
             item.classList.add('dragging');
             e.dataTransfer.effectAllowed = 'move';
-            e.dataTransfer.setData('text/plain', item.dataset.tabKey);
+            e.dataTransfer.setData('text/plain', item.dataset[id]);
         });
 
         list.addEventListener('dragend', () => {
@@ -2680,12 +2476,8 @@ export async function showSettingsScreen(
             e.dataTransfer.dropEffect = 'move';
             list.classList.add('drag-over');
             if (!draggedItem) return;
-            const afterElement = getDragAfterElement(list, e.clientY, '.home-tab-item');
-            if (afterElement == null) {
-                list.appendChild(draggedItem);
-            } else {
-                list.insertBefore(draggedItem, afterElement);
-            }
+            const afterElement = getDragAfterElement(list, e.clientY, selector);
+            list.insertBefore(draggedItem, afterElement ?? null);
         });
 
         list.addEventListener('dragleave', (e) => {
@@ -2695,13 +2487,13 @@ export async function showSettingsScreen(
         });
 
         function commitOrder() {
-            if (!homeTabItems) return;
-            const order = Array.from(list.querySelectorAll('.home-tab-item'))
-                .map((el) => el.dataset.tabKey)
+            const items = getItems();
+            if (!items) return;
+            const order = Array.from(list.querySelectorAll(selector))
+                .map((el) => el.dataset[id])
                 .filter(Boolean);
-            homeTabItems.sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
-            persistHomeTabItems();
-            renderHomeTabsCustomizer();
+            items.sort((a, b) => order.indexOf(a[key]) - order.indexOf(b[key]));
+            save();
         }
 
         list.addEventListener('drop', (e) => {
@@ -2715,27 +2507,44 @@ export async function showSettingsScreen(
             commitOrder();
         });
 
-        setupHomeTabTouchReorder(list, '.home-tab-item', commitOrder);
+        setupHomeTabTouchReorder(list, selector, commitOrder);
 
         list.addEventListener('click', (e) => {
-            const actionBtn = e.target.closest('[data-action]');
-            if (!actionBtn || !homeTabItems) return;
-            const itemEl = actionBtn.closest('.home-tab-item');
+            const actionBtn = e.target.closest('[data-action], [data-group-action]');
+            const items = getItems();
+            if (!actionBtn || !items) return;
+            const itemEl = actionBtn.closest(selector);
             if (!itemEl) return;
-            const index = homeTabItems.findIndex((item) => item.key === itemEl.dataset.tabKey);
+            const index = items.findIndex((item) => item[key] === itemEl.dataset[id]);
             if (index < 0) return;
-            const action = actionBtn.dataset.action;
+            const action = actionBtn.dataset[actionKey];
             if (action === 'move-up' && index > 0) {
-                [homeTabItems[index - 1], homeTabItems[index]] = [homeTabItems[index], homeTabItems[index - 1]];
-            } else if (action === 'move-down' && index < homeTabItems.length - 1) {
-                [homeTabItems[index + 1], homeTabItems[index]] = [homeTabItems[index], homeTabItems[index + 1]];
+                [items[index - 1], items[index]] = [items[index], items[index - 1]];
+            } else if (action === 'move-down' && index < items.length - 1) {
+                [items[index + 1], items[index]] = [items[index], items[index + 1]];
             } else if (action === 'toggle-visibility') {
-                homeTabItems[index].hidden = !homeTabItems[index].hidden;
+                items[index].hidden = !items[index].hidden;
             } else {
                 return;
             }
-            persistHomeTabItems();
-            renderHomeTabsCustomizer();
+            save();
+        });
+    }
+
+    function setupHomeTabsCustomizer() {
+        const list = document.getElementById('home-tabs-list');
+        if (!list) return;
+        homeTabItems = buildHomeTabItems();
+        renderHomeTabsCustomizer();
+        setupHomeGroupTabsCustomizer();
+
+        bindTabReordering(list, {
+            selector: '.home-tab-item', id: 'tabKey', key: 'key', actionKey: 'action',
+            getItems: () => homeTabItems,
+            save() {
+                persistHomeTabItems();
+                renderHomeTabsCustomizer();
+            },
         });
 
         const resetBtn = document.getElementById('reset-home-tabs-btn');
@@ -2821,89 +2630,13 @@ export async function showSettingsScreen(
         if (!list) return;
         void loadHomeGroupTabsCustomizer();
 
-        if (list.dataset.dndInitialized) return;
-        list.dataset.dndInitialized = 'true';
-
-        let draggedItem = null;
-
-        list.addEventListener('dragstart', (e) => {
-            const item = e.target.closest('.home-group-tab-item');
-            if (!item) return;
-            draggedItem = item;
-            item.classList.add('dragging');
-            e.dataTransfer.effectAllowed = 'move';
-            e.dataTransfer.setData('text/plain', item.dataset.groupId);
-        });
-
-        list.addEventListener('dragend', () => {
-            if (draggedItem) {
-                draggedItem.classList.remove('dragging');
-                draggedItem = null;
-            }
-            list.classList.remove('drag-over');
-        });
-
-        list.addEventListener('dragover', (e) => {
-            e.preventDefault();
-            e.dataTransfer.dropEffect = 'move';
-            list.classList.add('drag-over');
-            if (!draggedItem) return;
-            const afterElement = getDragAfterElement(list, e.clientY, '.home-group-tab-item');
-            if (afterElement == null) {
-                list.appendChild(draggedItem);
-            } else {
-                list.insertBefore(draggedItem, afterElement);
-            }
-        });
-
-        list.addEventListener('dragleave', (e) => {
-            if (!list.contains(e.relatedTarget)) {
-                list.classList.remove('drag-over');
-            }
-        });
-
-        function commitOrder() {
-            if (!homeGroupTabItems) return;
-            const order = Array.from(list.querySelectorAll('.home-group-tab-item'))
-                .map((el) => el.dataset.groupId)
-                .filter(Boolean);
-            homeGroupTabItems.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
-            persistHomeGroupTabItems();
-            renderHomeGroupTabsCustomizer();
-        }
-
-        list.addEventListener('drop', (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            list.classList.remove('drag-over');
-            if (draggedItem) {
-                draggedItem.classList.remove('dragging');
-                draggedItem = null;
-            }
-            commitOrder();
-        });
-
-        setupHomeTabTouchReorder(list, '.home-group-tab-item', commitOrder);
-
-        list.addEventListener('click', (e) => {
-            const actionBtn = e.target.closest('[data-group-action]');
-            if (!actionBtn || !homeGroupTabItems) return;
-            const itemEl = actionBtn.closest('.home-group-tab-item');
-            if (!itemEl) return;
-            const index = homeGroupTabItems.findIndex((item) => item.id === itemEl.dataset.groupId);
-            if (index < 0) return;
-            const action = actionBtn.dataset.groupAction;
-            if (action === 'move-up' && index > 0) {
-                [homeGroupTabItems[index - 1], homeGroupTabItems[index]] = [homeGroupTabItems[index], homeGroupTabItems[index - 1]];
-            } else if (action === 'move-down' && index < homeGroupTabItems.length - 1) {
-                [homeGroupTabItems[index + 1], homeGroupTabItems[index]] = [homeGroupTabItems[index], homeGroupTabItems[index + 1]];
-            } else if (action === 'toggle-visibility') {
-                homeGroupTabItems[index].hidden = !homeGroupTabItems[index].hidden;
-            } else {
-                return;
-            }
-            persistHomeGroupTabItems();
-            renderHomeGroupTabsCustomizer();
+        bindTabReordering(list, {
+            selector: '.home-group-tab-item', id: 'groupId', key: 'id', actionKey: 'groupAction',
+            getItems: () => homeGroupTabItems,
+            save() {
+                persistHomeGroupTabItems();
+                renderHomeGroupTabsCustomizer();
+            },
         });
     }
 
@@ -3025,7 +2758,7 @@ export async function showSettingsScreen(
                 if (afterElement == null) {
                     list.appendChild(draggedItem);
                 } else {
-                    list.insertBefore(draggedItem, afterElement);
+                    list.insertBefore(draggedItem, afterElement ?? null);
                 }
             }
         });
@@ -3101,10 +2834,8 @@ export async function showSettingsScreen(
     }
 
     let soundPickerCleanup = null;
-    let soundSelection = 0;
     let messagePrivacyCleanup = null;
     settingsScreenContext?.addCleanup(() => {
-        soundSelection++;
         soundPickerCleanup?.();
         soundPickerCleanup = null;
     });
@@ -3159,18 +2890,13 @@ export async function showSettingsScreen(
         if (viewGroup === 'login') void loadAuthProvidersSettings();
         else providerRequest?.abort();
         if (viewGroup === 'filters') {
-            void loadMutedUsers();
-            void loadBlockedUsers();
+            void loadPrivacyUsers('mute');
+            void loadPrivacyUsers('block');
         }
         if (viewGroup === 'notifications') void loadPushSettingsState();
         const soundHost = document.getElementById('settings-sound-root');
-        const selection = ++soundSelection;
         if (viewGroup === 'sound' && soundHost && !soundPickerCleanup) {
-            void loadStylesheets('sound').then(() => {
-                if (selection === soundSelection && soundHost.isConnected) {
-                    soundPickerCleanup = mountSoundSettings(soundHost);
-                }
-            }).catch(console.error);
+            soundPickerCleanup = mountSoundSettings(soundHost);
         } else if (viewGroup !== 'sound' && soundPickerCleanup) {
             soundPickerCleanup();
             soundPickerCleanup = null;
@@ -3526,18 +3252,4 @@ export async function showSettingsScreen(
 
     applyDataSaverButtonState();
     showLoading(false);
-}
-
-const renderSettingsScreen = showSettingsScreen;
-
-/**
- * Settings screen controller boundary.
- *
- * Owns the settings route and its public hash URLs; feature sections live in
- * separate modules and are wired in from here.
- */
-
-
-export async function mountSettingsScreen(showScreenFn, context = {}) {
-    return renderSettingsScreen({ group: context.group }, showScreenFn, context);
 }

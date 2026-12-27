@@ -1,9 +1,5 @@
-/* ==========================================================================
-   Nyaitter - responsive.css
-   ========================================================================== */
-
 @media (max-width: 384px) {
-.app-dialog-overlay {
+    .app-dialog-overlay {
         padding: 0.5rem;
     }
 
@@ -23,13 +19,13 @@
 }
 
 @media (max-width: 880px) {
-#right-sidebar {
+    #right-sidebar {
         display: none;
     }
 }
 
 @media (max-width: 800px) {
-#left-nav {
+    #left-nav {
         width: 70.4px;
     }
     #left-nav .nav-item {
@@ -106,9 +102,7 @@
         justify-content: space-around;
         width: 100%;
     }
-    .nav-overflow-menu {
-        display: none;
-    }
+    .nav-overflow-menu,
     #left-nav .nav-item[data-mobile-hidden] {
         display: none;
     }
@@ -197,7 +191,7 @@
     body[data-active-screen='dm-screen'][data-mcs-view='thread'] #content-area {
         padding-bottom: 0;
     }
-    :is(#dm-conversation-container, .mcs-msg-app[data-view='thread']) {
+    .mcs-msg-app[data-view='thread'] {
         padding-bottom: max(var(--mobile-dock-inset), var(--dm-keyboard-inset, 0px));
     }
     html:not(.modern-dock-composer-open) body[data-active-screen='dm-screen'][data-mcs-view='thread']:not([data-mcs-dock='show']) #left-nav {
@@ -205,7 +199,7 @@
     }
 
     /* 常時表示ならドックを通常のレイアウトに含め、実際の高さを確保する。 */
-    :is(#dm-conversation-container, .mcs-msg-app[data-view='thread'])[data-show-dock] {
+    .mcs-msg-app[data-view='thread'][data-show-dock] {
         padding-bottom: var(--dm-keyboard-inset, 0px);
     }
     html:not(.modern-dock-composer-open) body[data-active-screen='dm-screen'][data-mcs-view='thread'][data-mcs-dock='show'] #left-nav {
@@ -265,152 +259,8 @@
     }
 }
 
-@media (max-width: 560px) {
-.settings-layout {
-        grid-template-columns: 1fr;
-        padding: 0.75rem;
-    }
-
-    .settings-group-list {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        display: grid;
-    }
-
-    .settings-group-button {
-        font-size: 0.9rem;
-    }
-}
-
-@media (max-width: 560px) {
-.settings-color-grid {
-        grid-template-columns: 1fr;
-    }
-}
-
-@media (max-width: 560px) {
-.settings-session-item {
-        align-items: stretch;
-        flex-direction: column;
-        gap: 0.75rem;
-    }
-
-    .settings-session-actions {
-        justify-content: flex-start;
-    }
-}
-
-@media (max-width: 384px) {
-.login-modal-content {
-        width: min(100%, 34rem);
-        max-height: calc(100dvh - max(1rem, env(safe-area-inset-top)) - max(1rem, env(safe-area-inset-bottom)));
-        padding: 1.25rem 1rem 1rem;
-        border-radius: 14.4px;
-    }
-
-    .login-modal-links {
-        grid-template-columns: 1fr;
-        gap: 0.45rem;
-    }
-}
-
-@media (max-width: 480px) {
-.settings-bot-create-form {
-        flex-direction: column;
-    }
-    .settings-imposter .settings-bot-create-form input[type='search'],
-    .settings-imposter .settings-bot-create-form input[type='number'],
-    .settings-imposter .settings-bot-create-form select {
-        box-sizing: border-box;
-        flex: 0 0 auto;
-        width: 100%;
-        min-height: 2.75rem;
-        height: auto;
-    }
-    .settings-imposter .settings-session-actions select {
-        box-sizing: border-box;
-        flex: 0 0 auto;
-        min-height: 2.75rem;
-        height: auto;
-    }
-    .settings-bot-create-form button {
-        width: 100%;
-    }
-    .settings-bot-new-key-display {
-        flex-direction: column;
-    }
-    .settings-bot-new-key-display button {
-        width: 100%;
-    }
-}
-
-@media (max-width: 480px) {
-.report-modal-content {
-        width: calc(100% - 2rem);
-        padding: 1.25rem;
-    }
-
-    .moderation-action-grid {
-        grid-template-columns: 1fr;
-    }
-
-    .admin-requests-overview {
-        flex-direction: column;
-        align-items: flex-start;
-    }
-
-    .admin-request-card__head {
-        flex-wrap: wrap;
-    }
-
-    .admin-request-card__time {
-        margin-left: 0;
-    }
-}
-
-@media (max-width: 384px) {
-.freeze-panel {
-        padding: 1.45rem;
-    }
-    .freeze-appeal-modal-actions {
-        flex-direction: column-reverse;
-    }
-    .freeze-appeal-modal-actions button {
-        width: 100%;
-    }
-}
-
-@media (max-width: 384px) {
-.verification-application-modal-content {
-        width: calc(100% - 1rem);
-        padding: 1.5rem 1rem 1rem;
-    }
-
-    .verification-application-actions {
-        grid-template-columns: 1fr;
-    }
-}
-
-@media (max-width: 384px) {
-.login-approval-wait-actions .login-secondary-button {
-        width: 100%;
-    }
-}
-
-@media (max-width: 416px) {
-.groups-index-heading,
-    .group-manage-heading,
-    .group-invite-card,
-    .group-manage-row {
-        align-items: stretch;
-        flex-direction: column;
-    }
-    .group-inline-actions {
-        flex-wrap: wrap;
-    }
-}
-
 @media (max-width: 544px) {
-body.mobile-sidebar-open {
+    body.mobile-sidebar-open {
         overflow: hidden;
     }
 
@@ -604,240 +454,69 @@ body.mobile-sidebar-open {
     }
 }
 
-@media (max-width: 512px) {
-.group-ui-page {
-        gap: 1rem;
-        padding: 0.75rem;
+@media (min-width: 881px) {
+    html[data-ui-style="modern"] .app-container {
+        justify-content: stretch;
     }
 
-    .group-ui-page-heading,
-    .group-ui-profile {
-        align-items: flex-start;
-        flex-direction: column;
+    html[data-ui-style="modern"] #left-nav {
+        width: 236px;
     }
 
-    .group-ui-page-heading {
-        display: flex;
-    }
-
-    .group-ui-profile {
-        display: flex;
-    }
-
-    .group-ui-profile-actions,
-    .group-ui-page-heading > .settings-primary-button {
-        width: 100%;
-    }
-
-    .group-ui-profile-actions > *,
-    .group-ui-page-heading > .settings-primary-button {
-        flex: 1 1 auto;
-        text-align: center;
-    }
-
-    .group-ui-inline-form {
-        grid-template-columns: 1fr;
-    }
-
-    .group-ui-inline-form > button {
-        width: 100%;
-    }
-
-    .group-ui-member-row {
-        align-items: stretch;
-        flex-direction: column;
-    }
-
-    .group-ui-member-row .settings-session-actions {
-        max-width: none;
-        justify-content: flex-start;
+    html[data-ui-style="modern"] #right-sidebar {
+        width: 332px;
     }
 }
 
-@media (max-width: 608px) {
-.group-role-form {
-        grid-template-columns: 1fr;
-    }
-
-    .group-ui-manage-layout {
-        display: block;
-    }
-
-    .group-ui-manage-layout .settings-group-list {
-        display: flex;
-        flex-direction: row;
-        width: auto;
-        margin: 0 -0.75rem 1rem;
-        padding: 0.45rem 0.75rem;
-        overflow-x: auto;
-        border: 0;
-        border-radius: 0;
-        border-bottom: 0.8px solid var(--border-color);
-    }
-
-    .group-ui-manage-layout .settings-group-button {
-        width: auto;
-        min-width: max-content;
-        text-align: center;
-    }
-
-    .group-ui-profile-main {
-        grid-template-columns: auto minmax(0, 1fr);
-    }
-
-    .group-ui-profile-actions {
-        grid-column: 1 / -1;
-        width: 100%;
-    }
-
-    .group-ui-post-tabs {
-        margin: 0 -0.75rem;
-    }
-
-
+html[data-ui-style="modern"] #page-header > #account-button:focus-visible {
+    outline: none;
 }
 
-@media (max-width: 336px) {
-.group-modal-body {
-        padding: 1.25rem 1rem;
-    }
-
-    .group-modal-form .settings-save-row {
-        padding: 0.75rem 1rem 1rem;
-    }
-
-    .group-modal-content {
-        max-height: min(100dvh - 1rem, 100%);
-    }
-
-    .group-modal-overlay {
-        padding: 0.5rem;
-    }
+html[data-ui-style="modern"] #page-header > #account-button:focus-visible .user-icon,
+html[data-ui-style="modern"] #page-header > #account-button:focus-visible img {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 2px;
+    border-radius: 50%;
 }
 
-@media (max-width: 512px) {
-    .group-members-toolbar {
-        align-items: stretch;
-    }
-
-    .group-members-search-input {
-        width: 100%;
-        min-width: 0;
-    }
-
-    .group-member-item,
-    .group-request-card {
-        align-items: stretch;
-        flex-direction: column;
-    }
-
-    .group-member-actions,
-    .group-request-actions {
-        width: 100%;
-        justify-content: flex-end;
-    }
-
-    .group-member-actions .group-ui-role-select {
-        flex: 1;
-        min-width: 0;
-    }
-
-    .group-roles-toolbar {
-        flex-direction: column;
-        align-items: stretch;
-    }
-
-    .group-role-summary {
-        flex-direction: column;
-        align-items: stretch;
-        gap: 0.75rem;
-    }
-
-    .group-role-summary-actions {
-        width: 100%;
-        justify-content: flex-end;
-        padding-top: 0.5rem;
-        border-top: 0.8px dashed var(--border-color);
-    }
-
-    .group-role-card-actions {
-        flex-direction: column-reverse;
-        align-items: stretch;
-    }
-
-    .group-role-card-actions button {
-        width: 100%;
-    }
-
-    .group-role-save-status {
-        text-align: center;
-        margin-right: 0;
-    }
+html[data-ui-style="modern"] .mobile-sidebar-menu .nav-item,
+html[data-ui-style="modern"] .mobile-sidebar-menu .nav-item .nav-item-text,
+html[data-ui-style="modern"] #mobile-nav-overflow-panel .nav-item,
+html[data-ui-style="modern"] #mobile-nav-overflow-panel .nav-item .nav-item-text {
+    font-family: 'Noto Sans JP', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    font-weight: 700;
+    line-height: 19.01px;
 }
 
-@media (max-width: 608px) {
-.group-ui-manage-page > .group-ui-page-heading {
-        position: static;
-        margin: -1rem -1rem 0;
-        padding: 0.7rem 1rem;
-    }
-
-    .group-ui-manage-layout .settings-group-list {
-        position: sticky;
-        top: var(--page-header-height, 49.6px);
-        z-index: 30;
-        max-height: none;
-        margin-top: 0;
-        background: var(--main-bg-color);
-    }
-}
-/* ==========================================================================
-   Nyaitter - 全体表示スケール
-   ルートの文字サイズを 12.8px (16px の 80%) にして、rem 指定の文字と
-   余白をまとめて 80% で組む。px 指定の寸法は、その 80% の見た目に
-   合わせた値で書く。
-   ========================================================================== */
-
-html {
-    font-size: 12.8px;
+html[data-ui-style="modern"] #mobile-nav-overflow-panel {
+    border: 0.8px solid var(--nui-glass-border);
+    border-radius: 16px;
 }
 
-.app-container {
-    min-height: 100dvh;
+html[data-ui-style="modern"] .mobile-sidebar-content > .nav-item-post {
+    flex: none;
 }
 
-/* 左ナビ / 右サイドバーはデスクトップでは画面高に追従させる。
-   モバイル (max-width: 544px) では #left-nav は下部固定バー (height: auto)
-   なので、ここで height を上書きするとバーが画面全体を覆ってしまう。 */
 @media (min-width: 545px) {
-    #left-nav,
-    #right-sidebar {
-        height: 100dvh;
+    html[data-ui-style="modern"] #main-content,
+    html[data-ui-style="modern"] #right-sidebar {
+        background: var(--nui-bg);
+    }
+
+    html[data-ui-style="modern"] #nav-menu-top > .nav-active-indicator {
+        background: color-mix(in srgb, var(--primary-color) 12%, transparent);
+        border-color: transparent;
+        box-shadow: none;
     }
 }
 
-/* 設定画面は app-container / main-content を画面高に固定している。 */
-@media (min-width: 545px) {
-    body[data-active-screen='settings-screen'] #main-content,
-    body[data-active-screen='settings-screen'] .app-container {
-        height: 100dvh;
-    }
+html[data-ui-style="modern"] .mobile-sidebar-menu > .nav-active-indicator {
+    background: color-mix(in srgb, var(--primary-color) 12%, transparent);
+    border-color: transparent;
+    box-shadow: none;
 }
 
-/* DM 画面も画面高固定。 */
-body[data-active-screen='dm-screen'] {
-    height: 100dvh;
-}
-
-body[data-active-screen='dm-screen'] .app-container {
-    height: 100dvh;
-    min-height: 100dvh;
-    max-height: 100dvh;
-}
-
-/* モバイルのサイドバーパネル。 */
-@media (max-width: 544px) {
-    .mobile-sidebar-panel {
-        min-height: 100dvh;
-    }
+html[data-ui-style="modern"] #right-sidebar {
+    padding: 12px 16px 24px;
+    background: var(--nui-bg);
 }

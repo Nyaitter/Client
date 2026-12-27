@@ -500,50 +500,6 @@ export function getPostActivityCacheKey(postId) {
     return `${userScope}:post_activity:${postId}`;
 }
 
-export function getDmCacheKey(...parts) {
-    const userScope = getCurrentUser()?.id ?? 'guest';
-    const cleanParts = parts.filter((p) => p !== null && p !== undefined && p !== '');
-    return `${userScope}:dm:${cleanParts.join(':')}`;
-}
-
-export function invalidateDmCaches(dmId = null) {
-    // キーは `${userScope}:dm:...` の形。セグメント単位で正確に判定する。
-    const targetDmId = dmId ? String(dmId).trim() : null;
-    let changed = false;
-    for (const key of screenDataCaches.keys()) {
-        const parts = key.split(':');
-        if (parts[1] !== 'dm') continue;
-        const isList = parts[2] === 'list';
-        const isConversation = parts[2] === 'conversation' && parts[3] === targetDmId;
-        const isLegacyConversation = parts[2] === targetDmId;
-        if (!targetDmId || isList || isConversation || isLegacyConversation) {
-            screenDataCaches.delete(key);
-            changed = true;
-        }
-    }
-    if (changed) {
-        flagPersistType('screen');
-        persistPageCaches();
-    }
-}
-
-// 会話のキャッシュだけを破棄し、一覧のキャッシュは残す。DM 画面へ
-// 入るたびに一覧を破棄すると、毎回読み込み直しになる。
-export function invalidateDmConversationCaches() {
-    let changed = false;
-    for (const key of screenDataCaches.keys()) {
-        const parts = key.split(':');
-        if (parts[1] !== 'dm') continue;
-        if (parts[2] === 'list') continue;
-        screenDataCaches.delete(key);
-        changed = true;
-    }
-    if (changed) {
-        flagPersistType('screen');
-        persistPageCaches();
-    }
-}
-
 const COMPOSER_DRAFT_KEY_PREFIXES = [
     'nyaitter-composer-draft:',
     'nyaitter-composer-drafts:',
@@ -599,8 +555,8 @@ export function clearAccountPageCaches(userId) {
 export async function clearAccountViewerCaches() {
     clearRealtimeTimelineUpdate();
     try {
-        const { clearDecryptedDmPreviews } = await import('../screens/dmScreen.js');
-        clearDecryptedDmPreviews();
+        const { clearMessageCaches } = await import('./mcs/message/screen.js');
+        clearMessageCaches();
     } catch (_) {}
     try {
         const { clearHubViewCache } = await import('../screens/hubScreen.js');
@@ -726,14 +682,6 @@ export function invalidateScreenCachesForRoute(hash) {
             invalidateUserProfilePageCaches(userId);
             deleteMatching(userPageCaches, `:profile-users:${userId}:`);
             getPublicProfileCache().delete(getPublicProfileCacheKey(userId));
-        }
-    } else if (normalizedHash === '#dm') {
-        invalidateDmConversationCaches();
-    } else if (normalizedHash.startsWith('#dm/')) {
-        const dmId = decodeURIComponent(normalizedHash.substring(4));
-        const conversationKey = dmId ? getDmCacheKey('conversation', dmId) : null;
-        if (conversationKey && screenDataCaches.has(conversationKey)) {
-            deleteScreenDataCache(conversationKey);
         }
     } else if (normalizedHash === '#likes') {
         deleteMatching(auxiliaryPostPageCaches, ':likes:');

@@ -8,11 +8,13 @@ import {
 import { updateCachedPost, deleteCachedPost } from './cacheIndex.js';
 import '../iconsExtra.js';
 
-let D = {};
-
-export function registerPostMenuDeps(nextDeps) {
-    D = nextDeps;
-}
+import {
+    openReportModal,
+    openModerationModal,
+    openCommunityNoteModal,
+    removePostFromTimeline,
+    renderPost,
+} from './posts.js';
 
 export function buildRepostMenu(postHeader, post) {
     const menu = document.createElement('div');
@@ -79,7 +81,7 @@ export function buildPostMenu(context) {
         menu.classList.remove('is-visible');
         const target = isSimpleRepost && post.reposted_post ? post.reposted_post : post;
         const targetBody = postEl.querySelector('.post-body');
-        D.openCommunityNoteModal(
+        openCommunityNoteModal(
             Number(target?.id ?? target?.postId ?? target?.post_id ?? post?.id),
             target || post,
             targetBody,
@@ -132,7 +134,7 @@ export function buildPostMenu(context) {
             if (typeof onReportClick === 'function') {
                 onReportClick(post);
             } else {
-                D.openReportModal({
+                openReportModal({
                     targetKind: 'post',
                     targetId: post.id,
                     targetLabel: t('post.this_post'),
@@ -175,13 +177,13 @@ export function buildPostMenu(context) {
         moderateBtn.onclick = (event) => {
             event.stopPropagation();
             menu.classList.remove('is-visible');
-            D.openModerationModal({
+            openModerationModal({
                 post,
                 onDone: async (applied) => {
                     invalidateTimelinePageCache();
                     if (applied?.deletePost) {
                         deleteCachedPost(post.id);
-                        D.removePostFromTimeline(post.id);
+                        removePostFromTimeline(post.id);
                         return;
                     }
                     updateCachedPost(post.id, (cached) => {
@@ -194,7 +196,7 @@ export function buildPostMenu(context) {
                         const displayed = getDisplayedPostElements(post.id)
                             ?? document.querySelectorAll(`.post[data-post-id="${Number(post.id)}"]`);
                         for (const element of displayed) {
-                            const replacement = await D.renderPost(freshPost, author, options);
+                            const replacement = await renderPost(freshPost, author, options);
                             if (replacement) element.replaceWith(replacement);
                         }
                     }
