@@ -158,6 +158,9 @@ test('More contains Lists and Analytics with distinct icons, and Lists supports 
     assert.notEqual(listIcon, analyticsIcon);
     assert.equal(await page.locator('a.nav-item[href="#hub"], a.nav-item[href*="bookmark-folders"]').count(), 0);
     await page.keyboard.press('Escape');
+    await panel.waitFor({ state: 'hidden' });
+    await page.locator('#mobile-sidebar-overlay').waitFor({ state: 'visible' });
+    await page.keyboard.press('Escape');
     await page.locator('#mobile-sidebar-overlay').waitFor({ state: 'detached' });
 
     await screen.getByRole('button', { name: 'Create list' }).click();
@@ -177,6 +180,54 @@ test('More contains Lists and Analytics with distinct icons, and Lists supports 
     await page.evaluate(() => { location.hash = '#messages'; });
     await page.locator('body[data-active-screen="dm-screen"] #dm-screen').waitFor();
     assert.equal(new URL(page.url()).hash, '#dm');
+    assert.deepEqual(errors, []);
+});
+
+test('Mobile sidebar dismisses with backdrop click, Escape, and left swipe', { skip: !deps }, async t => {
+    const { page, errors } = await openClient(t, '#lists');
+    await page.locator('#lists-screen').getByRole('link', { name: 'News' }).waitFor();
+    const overlay = page.locator('#mobile-sidebar-overlay');
+    const openSidebar = async () => {
+        await page.locator('#page-header > #account-button').evaluate(button => button.click());
+        await overlay.waitFor();
+    };
+
+    await openSidebar();
+    const overlayBox = await overlay.boundingBox();
+    const panelBox = await page.locator('.mobile-sidebar-panel').boundingBox();
+    await page.mouse.click(panelBox.x + panelBox.width + 24, overlayBox.y + overlayBox.height / 2);
+    await overlay.waitFor({ state: 'detached' });
+
+    await openSidebar();
+    await page.keyboard.press('Escape');
+    await overlay.waitFor({ state: 'detached' });
+
+    await openSidebar();
+    await page.locator('.mobile-sidebar-menu .nav-overflow-toggle').click();
+    const overflow = page.locator('#mobile-nav-overflow-panel');
+    await overflow.waitFor({ state: 'visible' });
+    await page.keyboard.press('Escape');
+    await overflow.waitFor({ state: 'hidden' });
+    await overlay.waitFor({ state: 'visible' });
+    await page.keyboard.press('Escape');
+    await overlay.waitFor({ state: 'detached' });
+
+    await openSidebar();
+    const cdp = await page.context().newCDPSession(page);
+    const swipe = async (fromX, fromY, toX, toY, steps = 8) => {
+        const send = (type, x, y) => cdp.send('Input.dispatchTouchEvent', {
+            type,
+            touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }],
+        });
+        await send('touchStart', fromX, fromY);
+        for (let i = 1; i <= steps; i += 1) {
+            await send('touchMove', fromX + ((toX - fromX) * i) / steps, fromY + ((toY - fromY) * i) / steps);
+        }
+        await send('touchEnd', toX, toY);
+    };
+    await swipe(180, 420, 90, 420);
+    await overlay.waitFor({ state: 'detached' });
+    assert.equal(new URL(page.url()).hash, '#lists');
     assert.deepEqual(errors, []);
 });
 
