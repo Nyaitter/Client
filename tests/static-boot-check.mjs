@@ -1,8 +1,12 @@
-import { readFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { runInNewContext } from 'node:vm';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import bundles from '../tools/stylesheetBundles.mjs';
+import assets, { sourceHashes } from '../js/stylesheetAssets.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const bootFiles = ['bootstrap.js', 'sw.js', 'config.js', 'i18n.js', 'index.html'];
@@ -30,24 +34,47 @@ function inlineScripts(html) {
 }
 
 // Use the parser shipped with the Node runtime used by the startup checks.
-function parseScripts(scripts) {
+function parseScripts(scripts, importsOnly = false) {
     const result = spawnSync(process.execPath, ['--expose-internals', '-e', `
         const { readFileSync } = require('node:fs');
         const { parse } = require('internal/deps/acorn/acorn/dist/acorn');
         const scripts = JSON.parse(readFileSync(0, 'utf8'));
-        process.stdout.write(JSON.stringify(scripts.map(({ source, module }) => {
+        process.stdout.write(JSON.stringify(scripts.map(({ source, module, importsOnly }) => {
             try {
-                return { ast: parse(source, {
+                const ast = parse(source, {
                     ecmaVersion: 'latest',
                     sourceType: module ? 'module' : 'script',
                     locations: true,
-                }) };
+                });
+                if (!importsOnly) return { ast };
+                const imports = [];
+                function visit(node) {
+                    if (node.source && ['ImportDeclaration', 'ExportNamedDeclaration',
+                        'ExportAllDeclaration', 'ImportExpression'].includes(node.type)) {
+                        const source = node.source;
+                        const url = source.type === 'MemberExpression' && !source.computed &&
+                            source.property.name === 'href' && source.object.type === 'NewExpression' &&
+                            source.object.callee.name === 'URL' && source.object.arguments[0]?.type === 'Literal';
+                        imports.push({
+                            specifier: url ? source.object.arguments[0].value : source.value,
+                            clientUrl: Boolean(url),
+                            line: node.loc.start.line,
+                        });
+                    }
+                    for (const value of Object.values(node)) {
+                        if (Array.isArray(value)) {
+                            for (const child of value) if (child?.type) visit(child);
+                        } else if (value?.type) visit(value);
+                    }
+                }
+                visit(ast);
+                return { imports };
             } catch (error) {
                 if (!(error instanceof SyntaxError)) throw error;
                 return { syntax: { loc: { start: error.loc }, message: error.message } };
             }
         }), (_, value) => typeof value === 'bigint' ? null : value));
-    `], { input: JSON.stringify(scripts), encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
+    `], { input: JSON.stringify(scripts.map(script => ({ ...script, importsOnly }))), encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
     if (result.error) throw result.error;
     if (result.status !== 0) throw new Error(result.stderr);
     return JSON.parse(result.stdout);
@@ -243,10 +270,52 @@ export function checkBootFiles(dir) {
     });
 }
 
+export function checkBuiltAssets() {
+    const cssDir = join(root, 'css');
+    const index = readFileSync(join(root, 'index.html'), 'utf8');
+    const hash = source => createHash('sha256').update(source).digest('hex');
+
+    assert.deepEqual(Object.keys(assets).sort(), Object.keys(bundles).sort());
+    const sourceFiles = new Set(Object.values(bundles).flat().map(file => `${file}.css`));
+    for (const file of readdirSync(cssDir)) {
+        if (file.endsWith('.css') && !/\.[a-f0-9]{16}\.min\.css$/.test(file)) {
+            assert.ok(sourceFiles.has(file), `Unbundled stylesheet: css/${file}`);
+        }
+    }
+    for (const [name, files] of Object.entries(bundles)) {
+        const source = files.map(file => readFileSync(join(cssDir, `${file}.css`), 'utf8')).join('\n');
+        assert.equal(hash(source), sourceHashes[name], `Rebuild stylesheet: ${name}`);
+        const built = readFileSync(join(cssDir, assets[name]));
+        assert.equal(assets[name], `${name}.${hash(built).slice(0, 16)}.min.css`);
+    }
+    assert.equal(index.match(/id="shell-styles" href="\.\/css\/([^"]+)"/)?.[1], assets.shell);
+
+    const entry = index.match(/id="boot-module" src="\.\/([^"]+)"/)?.[1];
+    assert.ok(entry && statSync(join(root, entry)).isFile(), 'Missing built boot module');
+    const dist = join(root, dirname(entry));
+    const scripts = readdirSync(dist).filter(file => file.endsWith('.js'))
+        .map(file => ({ file, source: readFileSync(join(dist, file), 'utf8'), module: true }));
+    const parsed = parseScripts(scripts, true);
+    for (const [i, { file }] of scripts.entries()) {
+        const { imports, syntax } = parsed[i];
+        assert.ok(!syntax, `${file}: ${syntax?.message}`);
+        for (const { specifier, clientUrl, line } of imports) {
+            assert.equal(typeof specifier, 'string', `${file}:${line}: Unverifiable dynamic import`);
+            const base = clientUrl ? join(root, 'index.html') : join(dist, file);
+            if (clientUrl || specifier.startsWith('./') || specifier.startsWith('../')) {
+                const target = fileURLToPath(new URL(specifier, pathToFileURL(base)));
+                assert.ok(statSync(target, { throwIfNoEntry: false })?.isFile(),
+                    `${file}:${line}: Missing import ${specifier}`);
+            }
+        }
+    }
+}
+
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
     const diagnostics = checkBootFiles(process.argv[2] ?? root);
     for (const { file, line, column, message } of diagnostics) {
         console.error(`${file}:${line}:${column}: ${message}`);
     }
     if (diagnostics.length) process.exitCode = 1;
+    if (!process.argv[2]) checkBuiltAssets();
 }

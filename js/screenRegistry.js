@@ -123,7 +123,7 @@ const routeStyles = {
     stages: ['stage'],
     'call-dm': ['call'],
     'call-stage': ['call', 'stage'],
-    settings: ['settings', 'social'],
+    settings: ['settings', 'social', 'advancedTheme'],
     'debug-versions': ['settings'],
     profile: ['timeline', 'social'],
     notifications: ['notifications', 'timeline'],

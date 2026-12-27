@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { checkBootFiles } from './static-boot-check.mjs';
+import { checkBootFiles, checkBuiltAssets } from './static-boot-check.mjs';
 
 test('the checker rejects the boot regression and accepts its clean copy', t => {
     const dir = mkdtempSync(join(tmpdir(), 'nyaitter-static-boot-'));
@@ -66,3 +66,5 @@ test('the checker resolves bindings and reports references in each boot script',
         ['index.html', 'result'],
     ]);
 });
+
+test('built stylesheets cover all CSS sources and built module imports resolve', checkBuiltAssets);
