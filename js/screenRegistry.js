@@ -38,7 +38,14 @@ const showDocsApiScreen = lazyScreen(() => import('./screens/docsApiScreen.js'),
 const showClientVersionsScreen = lazyScreen(() => import('./screens/clientVersionsScreen.js'), 'showClientVersionsScreen');
 const showDocDetailScreen = lazyScreen(() => import('./screens/docDetailScreen.js'), 'showDocDetailScreen');
 
+const showListsScreen = lazyScreen(() => import('./screens/collectionsScreen.js'), 'showListsScreen');
+const showBookmarkFoldersScreen = lazyScreen(() => import('./screens/collectionsScreen.js'), 'showBookmarkFoldersScreen');
+const showAnalyticsScreen = lazyScreen(() => import('./screens/collectionsScreen.js'), 'showAnalyticsScreen');
+
 const screenHandlers = {
+    lists: showListsScreen,
+    'bookmark-folders': showBookmarkFoldersScreen,
+    analytics: showAnalyticsScreen,
     stages: (_, showScreenFn) => showStagesScreen(null, showScreenFn),
     stage: (params, showScreenFn) => showStagesScreen(params.stageId, showScreenFn),
     'call-dm': (params, showScreenFn) => showCallScreen('dm', params.dmId, showScreenFn),

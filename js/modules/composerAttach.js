@@ -1,3 +1,14 @@
+function imageAltSettings(container, file) {
+    if (!file.type.startsWith('image/')) return {};
+    return {
+        alt: file._attachAlt,
+        onAltChange(value) {
+            file._attachAlt = value;
+            D.scheduleComposerDraftSave(container);
+        },
+    };
+}
+
 import { t } from './i18n.js';
 import { getComposerFiles, setComposerFiles } from './composerFiles.js';
 import {
@@ -129,6 +140,7 @@ export function setupComposerAttach(container, editor) {
         const file = getComposerFiles(container).find((entry) => entry._attachId === id);
         if (file) {
             D.openAttachSettings(block, {
+                ...imageAltSettings(container, file),
                 masked: Boolean(file._nyaitterMask),
                 onToggleMask: () => {
                     file._nyaitterMask = !file._nyaitterMask;
@@ -593,6 +605,7 @@ function wireComposerTrayHandlers(container, previewContainer) {
         if (!file) return;
         const maskable = file.type.startsWith('image/') || file.type.startsWith('video/');
         D.openAttachSettings(item, {
+            ...imageAltSettings(container, file),
             masked: Boolean(file._nyaitterMask),
             onToggleMask: maskable ? () => {
                 file._nyaitterMask = !file._nyaitterMask;

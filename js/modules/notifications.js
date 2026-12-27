@@ -69,6 +69,7 @@ export function normalizeStructuredNotification(notification) {
         badgeName: (notification.badge_name ?? notification.badgeName) || null,
         actors,
         actorCount,
+        groupIds: (notification.group?.notification_ids ?? notification.groupIds)?.filter(Number.isInteger),
         target,
         targetPost:
             targetPost && typeof targetPost.content === 'string'
@@ -471,6 +472,18 @@ export function getNotificationTargetHash(notification) {
     return '#notifications';
 }
 
+async function updateNotificationGroup(ids, mutate, { acceptMissing = false } = {}) {
+    let result;
+    for (const id of ids) {
+        try {
+            result = await mutate(id);
+        } catch (error) {
+            if (!acceptMissing || error.status !== 404) throw error;
+        }
+    }
+    return result;
+}
+
 export function markNotificationItemAsRead(notificationId, notificationItem, { silent = false } = {}) {
     const user = getCurrentUser();
     const notification = user?.notice?.find(
@@ -478,8 +491,11 @@ export function markNotificationItemAsRead(notificationId, notificationItem, { s
     );
     if (notification?.clicked) return Promise.resolve(false);
     const wasRead = notification ? notification.read : true;
-    return globalThis.NyaitterClientInstance.notifications
-        .markAsClicked(notificationId)
+    const api = globalThis.NyaitterClientInstance.notifications;
+    const mark = notification?.groupIds?.length > 1
+        ? updateNotificationGroup(notification.groupIds, id => api.markAsClicked(id))
+        : api.markAsClicked(notificationId);
+    return mark
         .then((data) => {
             if (notification) {
                 notification.read = true;
@@ -557,15 +573,20 @@ export function markNotificationsReadForPost(postId) {
 }
 
 export function deleteNotificationItem(notificationId, notificationItem) {
-    const notification = getCurrentUser()?.notice?.find(
+    const viewer = getCurrentUser();
+    const notification = viewer?.notice?.find(
         (n) => Number(n.id) === Number(notificationId),
     );
     const wasUnread = Boolean(notification && !notification.read);
-    return globalThis.NyaitterClientInstance.notifications
-        .delete(notificationId)
+    const api = globalThis.NyaitterClientInstance.notifications;
+    const ids = notification?.groupIds;
+    const remove = ids?.length > 1
+        ? updateNotificationGroup(ids, id => api.delete(id), { acceptMissing: true })
+        : api.delete(notificationId);
+    return remove
         .then(() => {
             const user = getCurrentUser();
-            if (user) {
+            if (user && user === viewer) {
                 user.notice = (user.notice || []).filter(
                     (n) => Number(n.id) !== Number(notificationId),
                 );

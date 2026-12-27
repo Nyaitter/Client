@@ -3631,3 +3631,59 @@ button > .follow-sync-spinner {
     from { transform: translateX(-100%); }
     to { transform: translateX(320%); }
 }
+
+.post-options {
+    margin-block: 0.25rem;
+    color: inherit;
+}
+
+.post-options summary,
+#lists-screen summary,
+#analytics-screen summary {
+    cursor: pointer;
+}
+
+.post-options label:not([hidden]),
+.attach-settings-popover label {
+    display: block;
+    margin-block: 0.4rem;
+}
+
+.post-options input:not([type="checkbox"]),
+.attach-settings-popover textarea {
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
+.attach-settings-popover label {
+    padding-inline: 0.6rem;
+}
+
+.attach-settings-popover textarea {
+    display: block;
+    font: inherit;
+}
+
+.collection-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    padding-block: 0.4rem;
+}
+
+.collection-actions > [hidden] {
+    display: none;
+}
+
+.collection-metrics {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.25rem 1rem;
+    margin: 0.5rem;
+}
+
+.collection-metrics dd {
+    margin: 0;
+    text-align: end;
+}
