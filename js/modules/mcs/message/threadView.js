@@ -2,6 +2,7 @@
 // server reactions, inline edit, privacy sheet and read-receipt gating.
 
 import { t } from '../../i18n.js';
+import { unlockAudio } from '../sound/engine.js';
 import { ICONS } from '../../../icons.js';
 import {
     computeGroups,
@@ -438,12 +439,18 @@ export function mountThread(host, {
 
     async function openConversationCall({ withMic = true, requireActive = Boolean(callState?.active) } = {}) {
         if (!callAllowed() || !isCurrent()) return;
+        void unlockAudio();
         if (incomingCall) {
             answerIncomingCall({ withMic });
             return;
         }
         try {
-            const options = { autoJoin: true, withMic, requireActive };
+            const thread = identity();
+            const members = thread.memberIds.map(id => ({ ...getUser(id), id }));
+            const title = dmMeta.title || members.filter(member =>
+                String(member.id) !== String(meId) && member.name,
+            ).map(member => member.name).join(', ');
+            const options = { autoJoin: true, withMic, requireActive, dmMetadata: { title, members } };
             if (handlers.onCall) {
                 await handlers.onCall(threadDmId, options);
             } else {

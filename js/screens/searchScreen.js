@@ -211,7 +211,7 @@ export async function loadSearchTabContent(query, tab) {
             if (!isCurrent()) return;
             contentDiv.replaceChildren();
         }
-        if (query && !hasPostSearch && getCurrentUser() && !/(?:^|\s)-?(?:from|to|at|since|until|has|is|lang):/i.test(query)) {
+        if (query && !hasPostSearch && getCurrentUser() && !/(?:^|\s)-?(?:from|at|since|until|has|is):/i.test(query)) {
             const tagPostButton = document.createElement('button');
             tagPostButton.className = 'tag-post-button nui-button-secondary';
             tagPostButton.setAttribute('data-nui', 'button-secondary');
@@ -248,17 +248,13 @@ export async function loadSearchTabContent(query, tab) {
 const quote = value => `"${String(value).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 
 export function readAdvancedSearch(query = '') {
-    const values = { keywords: '', phrase: '', from: '', excludeFrom: false, to: '', excludeTo: false,
-        lang: '', excludeLang: false, dateMode: 'any', at: '', since: '', until: '',
-        media: '', links: '', image: '', video: '', kind: '' };
+    const values = { keywords: '', phrase: '', from: '', excludeFrom: false, dateMode: 'any', at: '', since: '', until: '', media: '', links: '', kind: '' };
     const keywords = [];
     const seen = new Set();
     const tokens = String(query).match(/(?:-?\w+:)?"(?:\\.|[^"\\])*"|\S+/g) || [];
-    const fallback = () => ({ ...defaults, keywords: String(query) });
-    const defaults = { ...values };
-    if (tokens.includes('OR')) return fallback();
+    const fallback = () => ({ ...values, keywords: String(query), phrase: '', from: '', excludeFrom: false, dateMode: 'any', at: '', since: '', until: '', media: '', links: '', kind: '' });
     for (const raw of tokens) {
-        const operator = /^(-?)(from|to|lang|at|since|until|has|is):(.+)$/i.exec(raw);
+        const operator = /^(-?)(from|at|since|until|has|is):(.+)$/i.exec(raw);
         if (!operator) {
             if (/^"(?:\\.|[^"\\])*"$/.test(raw)) {
                 if (seen.has('phrase')) return fallback();
@@ -269,20 +265,16 @@ export function readAdvancedSearch(query = '') {
         const [, negative, rawType, rawValue] = operator;
         const type = rawType.toLowerCase();
         const value = /^"/.test(rawValue) ? rawValue.slice(1, -1).replace(/\\(["\\])/g, '$1') : rawValue;
-        const operatorValue = value.toLowerCase();
-        const key = type === 'has' ? (operatorValue === 'link' ? 'links' : operatorValue) : type;
+        const key = type === 'has' ? (value === 'link' ? 'links' : value) : type;
         if (seen.has(key)) return fallback();
         seen.add(key);
-        if (['from', 'to', 'lang'].includes(type)) {
-            values[type] = value;
-            values['exclude' + type[0].toUpperCase() + type.slice(1)] = Boolean(negative);
-        }
+        if (type === 'from') { values.from = value; values.excludeFrom = Boolean(negative); }
         else if (['at', 'since', 'until'].includes(type)) {
             if (negative || !/^\d{4}-\d{2}-\d{2}$/.test(value) || !Number.isFinite(Date.parse(`${value}T00:00:00Z`)) || new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) !== value) return fallback();
             if ((type === 'at' && (seen.has('since') || seen.has('until'))) || (type !== 'at' && seen.has('at'))) return fallback();
             values[type] = value; values.dateMode = type === 'at' ? 'day' : 'range';
-        } else if (type === 'has' && postOnlyFilters.includes(key)) values[key] = negative ? 'exclude' : 'include';
-        else if (type === 'is' && ['reply', 'quote', 'repost'].includes(operatorValue)) values.kind = negative ? `-${operatorValue}` : operatorValue;
+        } else if (type === 'has' && ['media', 'links'].includes(key)) values[key] = negative ? 'exclude' : 'include';
+        else if (type === 'is' && ['reply', 'quote', 'repost'].includes(value)) values.kind = negative ? `-${value}` : value;
         else return fallback();
     }
     values.keywords = keywords.join(' ');
@@ -292,21 +284,21 @@ export function readAdvancedSearch(query = '') {
 export function buildAdvancedSearch(values) {
     const parts = [String(values.keywords || '').trim()];
     if (values.phrase?.trim()) parts.push(quote(values.phrase.trim()));
-    for (const [key, exclude] of [['from', 'excludeFrom'], ['to', 'excludeTo'], ['lang', 'excludeLang']]) {
-        const value = values[key]?.trim();
-        if (value) parts.push(`${values[exclude] ? '-' : ''}${key}:${/[\s"\\]/.test(value) ? quote(value) : value}`);
+    if (values.from?.trim()) {
+        const from = values.from.trim();
+        parts.push(`${values.excludeFrom ? '-' : ''}from:${/[\s"\\]/.test(from) ? quote(from) : from}`);
     }
     if (values.dateMode === 'day' && values.at) parts.push(`at:${values.at}`);
     if (values.dateMode === 'range') {
         if (values.since) parts.push(`since:${values.since}`);
         if (values.until) parts.push(`until:${values.until}`);
     }
-    for (const type of postOnlyFilters) if (values[type]) parts.push(`${values[type] === 'exclude' ? '-' : ''}has:${type}`);
+    for (const type of ['media', 'links']) if (values[type]) parts.push(`${values[type] === 'exclude' ? '-' : ''}has:${type}`);
     if (values.kind) parts.push(values.kind.startsWith('-') ? `-is:${values.kind.slice(1)}` : `is:${values.kind}`);
     return parts.filter(Boolean).join(' ');
 }
 
-const postOnlyFilters = ['media', 'links', 'image', 'video'];
+const postOnlyFilters = ['media', 'links'];
 
 function splitSearchBranches(query) {
     const branches = [[]];
@@ -319,7 +311,7 @@ function splitSearchBranches(query) {
 }
 
 function matchPostFilter(token, kind) {
-    const filter = /^(-?)has:(?:"(media|links?|image|video)"|(media|links?|image|video))$/i.exec(token);
+    const filter = /^(-?)has:(?:"(media|links?)"|(media|links?))$/i.exec(token);
     if (!filter) return null;
     const type = (filter[2] || filter[3]).toLowerCase();
     return (type === 'link' ? 'links' : type) === kind ? (filter[1] ? 'exclude' : 'include') : null;
@@ -355,10 +347,6 @@ export function bindAdvancedSearch(header, context, options = {}) {
                     <label>${t('advsearch.keywords_label')}<input name="keywords" type="text" class="nui-input" placeholder="${t('advsearch.keywords_placeholder')}" autocomplete="off"></label>
                     <label>${t('advsearch.phrase_label')}<input name="phrase" type="text" class="nui-input" placeholder="${t('advsearch.phrase_placeholder')}" autocomplete="off"></label>
                     <fieldset><legend>${t('advsearch.author_legend')}</legend><label>${t('advsearch.author_label')}<input name="from" type="text" class="nui-input" placeholder="${t('advsearch.author_placeholder')}" autocomplete="off"></label><label class="advanced-search-checkbox"><input name="excludeFrom" type="checkbox"><span>${t('advsearch.exclude_author')}</span></label></fieldset>
-                    <label>${t('wave2.search_to')}<input name="to" type="text" class="nui-input" autocomplete="off"></label>
-                    <label class="advanced-search-checkbox"><input name="excludeTo" type="checkbox"><span>${t('wave2.search_exclude_to')}</span></label>
-                    <label>${t('wave2.search_language')}<input name="lang" type="text" class="nui-input" pattern="[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*" placeholder="ja" autocomplete="off"></label>
-                    <label class="advanced-search-checkbox"><input name="excludeLang" type="checkbox"><span>${t('wave2.search_exclude_language')}</span></label>
                     <fieldset><legend>${t('advsearch.date_legend')} <small>UTC</small></legend><label>${t('advsearch.date_range_label')}<select name="dateMode" class="nui-input"><option value="any">${t('advsearch.date_any')}</option><option value="day">${t('advsearch.date_specific_day')}</option><option value="range">${t('advsearch.date_range_option')}</option></select></label>
                         <label data-search-date="day" hidden>${t('advsearch.date_day_label')}<input name="at" type="date" class="nui-input"></label>
                         <div class="advanced-search-date-range" data-search-date="range" hidden><label>${t('advsearch.date_since')}<input name="since" type="date" class="nui-input"></label><label>${t('advsearch.date_until')}<input name="until" type="date" class="nui-input"></label></div>
@@ -366,7 +354,6 @@ export function bindAdvancedSearch(header, context, options = {}) {
                     <fieldset class="advanced-search-filters"><legend>${t('advsearch.content_legend')}</legend>
                         <label>${t('advsearch.media_label')}<select name="media" class="nui-input"><option value="">${t('advsearch.date_any')}</option><option value="include">${t('advsearch.media_include')}</option><option value="exclude">${t('advsearch.media_exclude')}</option></select></label>
                         <label>${t('advsearch.links_label')}<select name="links" class="nui-input"><option value="">${t('advsearch.date_any')}</option><option value="include">${t('advsearch.links_include')}</option><option value="exclude">${t('advsearch.links_exclude')}</option></select></label>
-                        ${['image', 'video'].map(type => `<label>${t('wave2.search_' + type)}<select name="${type}" class="nui-input"><option value="">${t('advsearch.date_any')}</option><option value="include">${t('wave2.include')}</option><option value="exclude">${t('wave2.exclude')}</option></select></label>`).join('')}
                         ${getCurrentUser() ? `<label class="advanced-search-checkbox"><input name="liked" type="checkbox"><span>${t('advsearch.liked')}</span></label>
                         <label class="advanced-search-checkbox"><input name="bookmarked" type="checkbox"><span>${t('advsearch.bookmarked')}</span></label>` : ''}
                         <label class="advanced-search-kind">${t('advsearch.kind_label')}<select name="kind" class="nui-input"><option value="">${t('timeline.tab.all')}</option><option value="reply">${t('advsearch.kind_reply')}</option><option value="quote">${t('advsearch.kind_quote')}</option><option value="repost">${t('advsearch.kind_repost')}</option><option value="-reply">${t('advsearch.kind_exclude_reply')}</option><option value="-quote">${t('advsearch.kind_exclude_quote')}</option><option value="-repost">${t('advsearch.kind_exclude_repost')}</option></select></label>

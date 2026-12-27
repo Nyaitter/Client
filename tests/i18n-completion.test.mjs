@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, readdir } from 'node:fs/promises';
 import { test } from 'node:test';
 
 const languages = ['ja', 'en', 'ar', 'de', 'es', 'fr', 'it', 'ko', 'pt', 'ru', 'zh-Hans', 'zh-Hant'];
@@ -32,3 +32,22 @@ for (const language of languages) {
         }
     });
 }
+
+test('all literal translation keys in Client modules exist in Japanese and English', async () => {
+    const source = new URL('../js/', import.meta.url);
+    const files = await readdir(source, { recursive: true, withFileTypes: true });
+    const packs = await Promise.all(['ja', 'en'].map(readPack));
+    const missing = [];
+    for (const file of files.filter(entry => entry.isFile() && entry.name.endsWith('.js'))) {
+        const code = await readFile(new URL(file.name, 'file://' + file.parentPath + '/'), 'utf8');
+        for (const [, , key] of code.matchAll(/(?<![\w.])t\(\s*(['"`])([^'"`]+)\1\s*[,)]/g)) {
+            if (key.includes('${')) continue;
+            for (const [index, pack] of packs.entries()) {
+                if (typeof pack[key] !== 'string') {
+                    missing.push(`${languages[index]}: ${file.name}: ${key}`);
+                }
+            }
+        }
+    }
+    assert.deepEqual(missing, []);
+});

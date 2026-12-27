@@ -121,12 +121,14 @@ for (const engine of ['Chromium', 'WPE WebKit']) {
             await phone.click();
             assert.deepEqual(await page.evaluate(() => window.calls.at(-1)), {
                 room: 'a', autoJoin: true, withMic: true, requireActive: false,
+                dmMetadata: { title: 'Friend', members: [{ id: 1, name: 'Me' }, { id: 2, name: 'Friend' }] },
             });
             await page.evaluate(() => window.requests['call:a'].resolve({ active: true, participants: [{ id: 2 }] }));
             await bar.waitFor();
             await bar.locator('[data-msg-action="call-join-listen"]').click();
             assert.deepEqual(await page.evaluate(() => window.calls.at(-1)), {
                 room: 'a', autoJoin: true, withMic: false, requireActive: true,
+                dmMetadata: { title: 'Friend', members: [{ id: 1, name: 'Me' }, { id: 2, name: 'Friend' }] },
             });
 
             await open('stale');

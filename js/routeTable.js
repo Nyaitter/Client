@@ -89,18 +89,6 @@ export const ROUTES = [
         },
     }),
     route('notifications', '#notifications', { requiresAuth: true }),
-    route('lists', '#lists', { requiresAuth: true }),
-    route('lists', /^#lists\/user\/(\d+)$/, {
-        requiresAuth: true, parse: match => ({ ownerId: Number(match[1]) }),
-    }),
-    route('lists', /^#lists\/([\w-]+)$/, {
-        requiresAuth: true, parse: match => ({ id: match[1] }),
-    }),
-    route('bookmark-folders', '#bookmark-folders', { requiresAuth: true }),
-    route('bookmark-folders', /^#bookmark-folders\/([\w-]+)$/, {
-        requiresAuth: true, parse: match => ({ id: match[1] }),
-    }),
-    route('analytics', '#analytics', { requiresAuth: true }),
     route('ranking', '#ranking', { requiresAuth: true }),
     route('likes', '#likes', { requiresAuth: true }),
     route('stars', '#stars', { requiresAuth: true }),

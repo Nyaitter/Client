@@ -668,7 +668,7 @@ self.addEventListener('fetch', (event) => {
         if (relativePath === 'sw.js') return fetch(request, { cache: 'no-cache' });
         const cache = await openAssetCache();
         const cached = await cache?.match(cacheKey).catch(() => null);
-        if (isNavigate || /\.(?:html|webmanifest)$/i.test(relativePath) || relativePath === 'manifest.json') {
+        if (isNavigate || /\.(?:html|webmanifest)$/i.test(relativePath) || relativePath === 'manifest.json' || /^langs\/[^/]+\.json$/.test(relativePath)) {
           try {
             // ナビゲーションへの応答は元の Request のまま取得する。
             const response = await fetchAsset(request, cacheKey, event, 'no-cache');
