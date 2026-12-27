@@ -1,3 +1,4 @@
+import { positionElementRelativeToAnchor, trackAnchoredElement } from '../utils/anchorPosition.js';
 import { getUrlAttachments } from '../utils/urlAttachment.js';
 import { isTimelineReadOnly } from './offlineTimeline.js';
 import { t } from './i18n.js';
@@ -359,6 +360,10 @@ export function openPostDraftsMenu(container, { keyboard = false } = {}) {
     menu.classList.remove('hidden');
     button.setAttribute('aria-expanded', 'true');
 
+    trackAnchoredElement(() => positionElementRelativeToAnchor(menu, button, {
+        useFixed: true,
+        gap: 10,
+    }), signal);
     const dismiss = () => closePostDraftsMenu(container);
     document.addEventListener('pointerdown', (event) => {
         if (event.target === container.closest('.modal-overlay')) return;

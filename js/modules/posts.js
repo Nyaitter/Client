@@ -1494,7 +1494,7 @@ function loadPostModal() {
                     attachPostFormListeners: composer.attachPostFormListeners,
                     autoResizeMarkdownEditor: editor.autoResizeMarkdownEditor,
                     closeComposerDrafts: composer.closeComposerDrafts,
-                    closePostScheduleMenu: composer.closePostScheduleMenu,
+                    closePostOptions: composer.closePostOptions,
                     createPostFormHTML,
                     handleSimpleRepost: composer.handleSimpleRepost,
                     preloadComposerSubmit: composer.preloadComposerSubmit,

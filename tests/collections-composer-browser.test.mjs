@@ -22,7 +22,8 @@ async function openClient(t, hash, width = 390, engine = 'chromium') {
     } : { executablePath: process.env.NYAITTER_WEBKIT_PATH });
     t.after(() => browser.close());
     const page = await browser.newPage({
-        viewport: { width, height: 844 }, isMobile: true, hasTouch: true, locale: 'en',
+        viewport: { width, height: width < 600 ? 844 : 900 },
+        isMobile: width < 600, hasTouch: width < 600, locale: 'en',
         serviceWorkers: 'block', reducedMotion: 'reduce',
     });
     page.setDefaultTimeout(8_000);
@@ -262,7 +263,7 @@ for (const [width, engine] of [[360, 'chromium'], [390, 'webkit']]) {
         const composer = page.locator('#main-screen .post-form-container');
         const visible = async () => composer.locator('.post-composer-actions').evaluate(actions => {
             const row = actions.getBoundingClientRect();
-            return [...actions.querySelectorAll('button')].every(button => {
+            return [...actions.querySelectorAll('.post-form-tools-row > button, .post-form-submit-row > button')].every(button => {
                 if (!button.getClientRects().length) return true;
                 const rect = button.getBoundingClientRect();
                 return rect.left >= row.left - 1 && rect.right <= row.right + 1 && rect.right <= innerWidth;
@@ -297,6 +298,145 @@ for (const [width, engine] of [[360, 'chromium'], [390, 'webkit']]) {
         assert.ok(bounds.scroll <= bounds.width + 1, JSON.stringify(bounds));
         assert.equal(new Set(bounds.tools).size, 1, 'essential tools fit on one row');
         assert.ok(await modal.locator('#post-submit-button').isVisible());
+        assert.deepEqual(errors, []);
+    });
+}
+
+
+for (const width of [390, 1440]) {
+    test(`Composer overlays preserve layout and keyboard access at ${width}px`, { skip: !deps }, async t => {
+        const { page, errors } = await openClient(t, '#', width);
+        const home = page.locator('#main-screen');
+        const composer = home.locator('.post-form-container');
+        const options = composer.locator('.post-options-button');
+        const panel = composer.locator('.post-composer-options');
+        const schedule = composer.locator('.post-schedule-menu');
+        const submit = composer.locator('#post-submit-button');
+        const editor = composer.locator('#post-content');
+        const draft = composer.locator('.post-drafts-menu-item');
+        const firstPost = home.locator('.post').first();
+        await firstPost.waitFor();
+        await options.waitFor();
+
+        const layout = async () => ({
+            composer: await composer.boundingBox(),
+            form: await composer.locator('.post-form').boundingBox(),
+            timeline: await firstPost.boundingBox(),
+        });
+        const assertInViewport = async locator => {
+            const box = await locator.boundingBox();
+            assert.ok(box.x >= 0 && box.x + box.width <= width, JSON.stringify(box));
+            assert.ok(box.y >= 0 && box.y + box.height <= page.viewportSize().height, JSON.stringify(box));
+            return box;
+        };
+        const offsets = await options.locator('..').evaluate(row =>
+            [...row.querySelectorAll('button')].map(button => {
+                const hit = button.getBoundingClientRect();
+                const svg = button.querySelector('svg');
+                const icon = svg.getBoundingClientRect();
+                return [icon.x + icon.width / 2 - hit.x - hit.width / 2,
+                    icon.y + icon.height / 2 - hit.y - hit.height / 2];
+            }));
+        assert.ok(offsets.every(offset => offset.every(value => Math.abs(value) <= 0.5)), JSON.stringify(offsets));
+        assert.deepEqual(await options.locator('svg').evaluate(svg => {
+            const art = svg.getBBox();
+            const view = svg.viewBox.baseVal;
+            return [art.x + art.width / 2 - view.x - view.width / 2,
+                art.y + art.height / 2 - view.y - view.height / 2];
+        }).then(offset => offset.map(value => Math.abs(value) < 0.001)), [true, true]);
+
+        const closed = await layout();
+        await options.click();
+        await panel.waitFor();
+        await assertInViewport(panel);
+        assert.deepEqual(await layout(), closed);
+        const scheduleButton = composer.locator('.post-schedule-button');
+        await scheduleButton.click();
+        await schedule.waitFor();
+        await page.waitForFunction(() => {
+            const menu = document.querySelector('#main-screen .post-schedule-menu');
+            const toolbar = document.querySelector('#main-screen .post-composer-options');
+            if (!menu || !toolbar || menu.classList.contains('hidden')) return false;
+            const scheduleBox = menu.getBoundingClientRect();
+            const panelBox = toolbar.getBoundingClientRect();
+            return Boolean(menu.style.top) && (
+                scheduleBox.y >= panelBox.y + panelBox.height + 4
+                || scheduleBox.y + scheduleBox.height <= panelBox.y - 4
+            );
+        });
+        const scheduleBox = await assertInViewport(schedule);
+        const panelBox = await panel.boundingBox();
+        assert.ok(scheduleBox.y >= panelBox.y + panelBox.height + 4
+            || scheduleBox.y + scheduleBox.height <= panelBox.y - 4);
+        assert.deepEqual(await layout(), closed);
+        await schedule.locator('.post-schedule-close').click();
+        await schedule.waitFor({ state: 'hidden' });
+        assert.ok(await scheduleButton.evaluate(button => button === document.activeElement));
+        await page.keyboard.press('Escape');
+        await panel.waitFor({ state: 'hidden' });
+        assert.ok(await options.evaluate(button => button === document.activeElement));
+
+        const editorText = () => editor.evaluate(el => (el.value ?? el.textContent ?? '').trim());
+        await editor.fill('Draft to restore');
+        await submit.press('Shift+F10');
+        await page.waitForFunction(() => {
+            const el = document.querySelector('#main-screen #post-content');
+            return !(el?.value ?? el?.textContent ?? '').trim();
+        });
+        const beforeDraft = await layout();
+        await submit.press('Shift+F10');
+        await draft.waitFor();
+        await assertInViewport(composer.locator('.post-drafts-menu'));
+        assert.deepEqual(await layout(), beforeDraft);
+        assert.ok(await draft.evaluate(button => button === document.activeElement));
+        await page.keyboard.press('Escape');
+        await draft.waitFor({ state: 'hidden' });
+        assert.ok(await submit.evaluate(button => button === document.activeElement));
+        await submit.press('Shift+F10');
+        await draft.click();
+        await page.waitForFunction(() => {
+            const el = document.querySelector('#main-screen #post-content');
+            return (el?.value ?? el?.textContent ?? '').includes('Draft to restore');
+        });
+        assert.equal(await editorText(), 'Draft to restore');
+        assert.deepEqual(errors, []);
+    });
+
+    test(`Both ranking metric bars use their full width at ${width}px`, { skip: !deps }, async t => {
+        const { page, errors } = await openClient(t, '#ranking', width);
+        const bar = page.locator('#ranking-metrics');
+        for (const scope of ['users', 'posts']) {
+            await page.locator('#ranking-scope-' + scope).click();
+            const tabs = bar.getByRole('tab');
+            assert.equal(await tabs.count(), scope === 'users' ? 6 : 5);
+            const geometry = await bar.evaluate(row => {
+                const bar = row.getBoundingClientRect();
+                const tabs = [...row.children];
+                return {
+                    leftGap: tabs[0].getBoundingClientRect().left - bar.left,
+                    rightGap: bar.right - tabs.at(-1).getBoundingClientRect().right,
+                    overflow: row.scrollWidth - row.clientWidth,
+                    clippedTabs: tabs.filter(tab => tab.scrollWidth > tab.clientWidth).length,
+                    wrappedTabs: tabs.filter(tab => {
+                        const range = document.createRange();
+                        range.selectNodeContents(tab);
+                        const lines = new Set([...range.getClientRects()]
+                            .filter(rect => rect.width > 0 && rect.height > 0)
+                            .map(rect => Math.round(rect.top)));
+                        return lines.size > 1;
+                    }).length,
+                    nowrap: tabs.every(tab => getComputedStyle(tab).whiteSpace === 'nowrap'),
+                };
+            });
+            assert.ok(Math.abs(geometry.leftGap) <= 1);
+            assert.ok(Math.abs(geometry.rightGap) <= 1);
+            assert.equal(geometry.overflow, 0);
+            assert.equal(geometry.clippedTabs, 0);
+            assert.equal(geometry.wrappedTabs, 0);
+            assert.equal(geometry.nowrap, true);
+            await tabs.last().click();
+            assert.equal(await tabs.last().getAttribute('aria-selected'), 'true');
+        }
         assert.deepEqual(errors, []);
     });
 }

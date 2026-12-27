@@ -106,7 +106,7 @@ function handleDockComposerClosing() {
     if (host) {
         host.inert = true;
         const container = host.querySelector('.post-form-container-modal');
-        D.closePostScheduleMenu(container);
+        D.closePostOptions(container);
         D.closeComposerDrafts(container);
     }
     for (const field of host?.querySelectorAll('textarea, input, [contenteditable="true"]') || []) {
@@ -201,7 +201,7 @@ export function closeDockComposer() {
     detachDockScrollGuard();
     const host = document.querySelector('#left-nav > .modern-dock-composer');
     const container = host?.querySelector('.post-form-container-modal');
-    D.closePostScheduleMenu(container);
+    D.closePostOptions(container);
     D.closeComposerDrafts(container);
     container?.replaceChildren();
     host?.remove();
@@ -234,7 +234,7 @@ function unlockPostModalScroll() {
 
 function handlePostModalKeydown(event) {
     const modal = DOM.postModal;
-    if (!modal || modal.classList.contains('hidden')) return;
+    if (!modal || modal.classList.contains('hidden') || event.defaultPrevented) return;
     if (event.key === 'Escape') {
         event.preventDefault();
         closePostModal();
@@ -311,7 +311,7 @@ export function openPostModal(replyTo = null, quotingPost = null, { initialConte
     setQuotingPost(quotingPost);
     postModalReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 
-    D.closePostScheduleMenu(modalFormContainer);
+    D.closePostOptions(modalFormContainer);
     D.closeComposerDrafts(modalFormContainer);
     const draftScope = replyTo || quotingPost ? null : 'modal';
     modalFormContainer.inert = false;
@@ -389,7 +389,7 @@ export function closePostModal() {
     const container = postModal.querySelector('.post-form-container-modal');
     if (container) {
         container.inert = true;
-        D.closePostScheduleMenu(container);
+        D.closePostOptions(container);
         D.closeComposerDrafts(container);
     }
     trackModalClose('post');

@@ -12,7 +12,7 @@ import {
     formatScheduledTimestamp,
     showAppAlert,
 } from '../utils/helpers.js';
-import { positionElementRelativeToAnchor } from '../utils/anchorPosition.js';
+import { positionElementRelativeToAnchor, trackAnchoredElement } from '../utils/anchorPosition.js';
 import { REPLY_CONTROL_OPTIONS } from './replyControlOptions.js';
 import '../iconsExtra.js';
 
@@ -190,7 +190,7 @@ export async function togglePostScheduleMenu(container) {
     await loadStylesheets('postSchedule').catch(console.error);
     const menu = container?.querySelector('.post-schedule-menu');
     const button = container?.querySelector('.post-schedule-button');
-    if (!menu || !button) return;
+    if (!menu || !button?.getClientRects().length || button.closest('[inert]')) return;
     D.closePostGroupMenu(container);
     D.closePostReplyControlMenu(container);
     D.closePostMaskMenu(container);
@@ -207,23 +207,14 @@ export async function togglePostScheduleMenu(container) {
         menu.showPopover();
     }
     button.setAttribute('aria-expanded', 'true');
-    const position = () => positionElementRelativeToAnchor(menu, button, {
-        placement: 'top-start',
-        margin: 12,
-        useFixed: true,
-    });
-    position();
-
     const controller = new AbortController();
     container._postScheduleMenuController = controller;
     const { signal } = controller;
+    trackAnchoredElement(() => D.positionPostOptionsMenu(menu, button, 12), signal);
     document.addEventListener('pointerdown', (event) => {
         if (menu.contains(event.target) || button.contains(event.target)) return;
         D.closePostScheduleMenu(container);
     }, { capture: true, signal });
-    window.addEventListener('resize', position, { signal });
-    window.visualViewport?.addEventListener('resize', position, { signal });
-    window.visualViewport?.addEventListener('scroll', position, { signal });
     getActiveScreenContext()?.signal.addEventListener('abort', () => D.closePostScheduleMenu(container), {
         once: true,
         signal,
@@ -293,9 +284,9 @@ export function togglePostMaskMenu(container) {
         menu.classList.remove('hidden');
         button.setAttribute('aria-expanded', 'true');
         D.bindPostMaskMenuOutsideHandler(container);
-        positionElementRelativeToAnchor(menu, button, { placement: 'top-start', gap: 6, useFixed: true });
+        D.positionPostOptionsMenu(menu, button);
         window.requestAnimationFrame(() => {
-            positionElementRelativeToAnchor(menu, button, { placement: 'top-start', gap: 6, useFixed: true });
+            D.positionPostOptionsMenu(menu, button);
         });
     } else {
         D.closePostMaskMenu(container);
@@ -315,9 +306,9 @@ export function togglePostReplyControlMenu(container) {
         menu.classList.remove('hidden');
         button.setAttribute('aria-expanded', 'true');
         D.bindPostReplyControlMenuOutsideHandler(container);
-        positionElementRelativeToAnchor(menu, button, { placement: 'top-start', gap: 6, useFixed: true });
+        D.positionPostOptionsMenu(menu, button);
         window.requestAnimationFrame(() => {
-            positionElementRelativeToAnchor(menu, button, { placement: 'top-start', gap: 6, useFixed: true });
+            D.positionPostOptionsMenu(menu, button);
         });
     } else {
         D.closePostReplyControlMenu(container);
@@ -366,22 +357,22 @@ export async function openPostGroupMenu(container) {
     button.setAttribute('aria-expanded', 'true');
     D.bindPostGroupMenuOutsideHandler(container);
     menu.innerHTML = '<div class="post-group-menu-loading"><div class="spinner"></div></div>';
-    positionElementRelativeToAnchor(menu, button, { placement: 'top-start', gap: 6, useFixed: true });
+    D.positionPostOptionsMenu(menu, button);
     try {
         const groups = await D.getPostingAccountGroups(container);
         if (container._postingAccountVersion !== postingAccountVersion || menu.classList.contains('hidden')) return;
         container._postingAccountGroups = groups;
         renderPostGroupMenu(container, groups);
-        positionElementRelativeToAnchor(menu, button, { placement: 'top-start', gap: 6, useFixed: true });
+        D.positionPostOptionsMenu(menu, button);
         window.requestAnimationFrame(() => {
-            positionElementRelativeToAnchor(menu, button, { placement: 'top-start', gap: 6, useFixed: true });
+            D.positionPostOptionsMenu(menu, button);
         });
     } catch (_) {
         if (container._postingAccountVersion === postingAccountVersion) {
             menu.innerHTML = `<p class="post-group-menu-empty">${t('post.groups_load_failed')}</p>`;
-            positionElementRelativeToAnchor(menu, button, { placement: 'top-start', gap: 6, useFixed: true });
+            D.positionPostOptionsMenu(menu, button);
             window.requestAnimationFrame(() => {
-                positionElementRelativeToAnchor(menu, button, { placement: 'top-start', gap: 6, useFixed: true });
+                D.positionPostOptionsMenu(menu, button);
             });
         }
     }

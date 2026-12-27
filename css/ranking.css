@@ -54,15 +54,26 @@
     white-space: nowrap;
 }
 
+#ranking-metrics.nui-tabs {
+    width: 100%;
+    overflow-x: hidden;
+}
+
+#ranking-metrics .nui-tab {
+    flex: 1 0 auto;
+    min-width: max-content;
+    padding-inline: clamp(.2rem, 1vw, .55rem);
+    white-space: nowrap;
+    word-break: keep-all;
+    overflow-wrap: normal;
+    line-height: 1.25;
+    text-align: center;
+}
+
 @media (max-width: 544px) {
     #ranking-metrics .nui-tab {
-        flex: 0 0 auto;
+        font-size: .72rem;
         padding-inline: 0.12rem;
-        font-size: 0.72rem;
-        line-height: 1.25;
-        white-space: nowrap;
-        word-break: keep-all;
-        text-align: center;
     }
 }
 

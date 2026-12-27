@@ -43,6 +43,7 @@ export function positionElementRelativeToAnchor(
         margin = 8,
         gap = 6,
         useFixed = false,
+        avoidAnchor = false,
         // 置き直しの再帰を1回で止めるための印。呼び出し側は指定しない。
         settled = false,
     } = {},
@@ -75,26 +76,21 @@ export function positionElementRelativeToAnchor(
     const menuRect = element.getBoundingClientRect();
     const elementScale = getElementScale(element);
     const menuWidth = (menuRect.width || element.offsetWidth || 180) / elementScale;
-    const menuHeight = (menuRect.height || element.offsetHeight || 120) / elementScale;
+    let menuHeight = (menuRect.height || element.offsetHeight || 120) / elementScale;
 
-    let top;
     const preferTop = placement.startsWith('top');
     const spaceBelow = viewportBottom - anchorRect.bottom - gap - margin;
     const spaceAbove = anchorRect.top - viewportTop - gap - margin;
 
-    if (preferTop) {
-        if (spaceAbove >= menuHeight || spaceAbove >= spaceBelow) {
-            top = anchorRect.top - menuHeight - gap;
-        } else {
-            top = anchorRect.bottom + gap;
-        }
-    } else {
-        if (spaceBelow >= menuHeight || spaceBelow >= spaceAbove) {
-            top = anchorRect.bottom + gap;
-        } else {
-            top = anchorRect.top - menuHeight - gap;
-        }
+    const placeAbove = preferTop
+        ? spaceAbove >= menuHeight || spaceAbove >= spaceBelow
+        : spaceBelow < menuHeight && spaceAbove > spaceBelow;
+    const availableHeight = placeAbove ? spaceAbove : spaceBelow;
+    if (avoidAnchor && availableHeight > 0 && menuHeight > availableHeight) {
+        element.style.maxHeight = `${availableHeight}px`;
+        menuHeight = availableHeight;
     }
+    const top = placeAbove ? anchorRect.top - menuHeight - gap : anchorRect.bottom + gap;
 
     let left;
     const preferEnd = placement.endsWith('end');
@@ -146,6 +142,7 @@ export function positionElementRelativeToAnchor(
                     margin,
                     gap,
                     useFixed,
+                    avoidAnchor,
                     settled: true,
                 });
             }
@@ -153,3 +150,10 @@ export function positionElementRelativeToAnchor(
     }
 }
 
+export function trackAnchoredElement(position, signal) {
+    position();
+    window.addEventListener('resize', position, { signal });
+    window.visualViewport?.addEventListener('resize', position, { signal });
+    window.visualViewport?.addEventListener('scroll', position, { signal });
+    window.addEventListener('scroll', position, { capture: true, signal });
+}
