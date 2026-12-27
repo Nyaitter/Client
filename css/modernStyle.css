@@ -1584,15 +1584,62 @@ html[data-ui-style="modern"] #page-header > #account-button:focus-visible img {
     border-radius: 50%;
 }
 
+html[data-ui-style="modern"] .post {
+    padding: 12px;
+}
+
+html[data-ui-style="modern"] .post-body {
+    margin-bottom: 8px;
+}
+
+html[data-ui-style="modern"] .post-content {
+    margin-bottom: 0;
+}
+
+html[data-ui-style="modern"] .attachments-container {
+    margin-top: 8px;
+}
+
+html[data-ui-style="modern"] .post-clamp-toggle {
+    margin: 0 0 8px;
+}
+
+html[data-ui-style="modern"] .post-actions {
+    margin-top: 0;
+}
+
 html[data-ui-style="modern"] .post-actions button {
     position: relative;
-    padding: 12px 2px;
-    margin: -12px 0;
+    padding: 0;
+    margin: 0;
+    min-width: 24px;
+    min-height: 24px;
+}
+
+html[data-ui-style="modern"] .post-action {
+    position: relative;
+}
+
+html[data-ui-style="modern"] .post-action::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 50%;
+    height: 48px;
+    transform: translateY(-50%);
 }
 
 html[data-ui-style="modern"] .post-menu-btn {
-    padding: 12px;
-    margin: -12px;
+    position: relative;
+    padding: 0;
+    margin: 0;
+}
+
+html[data-ui-style="modern"] .post-menu-btn::after {
+    content: '';
+    position: absolute;
+    inset: -12px;
 }
 
 html[data-ui-style="modern"] .mcs-msg-topbar .mcs-msg-back,
@@ -1631,13 +1678,20 @@ html[data-ui-style="modern"] .mobile-sidebar-menu .nav-overflow-panel {
 }
 
 html[data-ui-style="modern"] .mobile-sidebar-menu .nav-overflow-panel .nav-item {
-    min-height: 3.15rem;
+    min-height: 3.5rem;
     padding-left: 1.15rem;
 }
 
 html[data-ui-style="modern"] .mobile-sidebar-menu {
     overflow-y: auto;
     overscroll-behavior: contain;
+}
+
+html[data-ui-style="modern"] .mobile-sidebar-menu .nav-item,
+html[data-ui-style="modern"] .mobile-sidebar-menu .nav-item .nav-item-text {
+    font-family: 'Noto Sans JP', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    font-weight: 700;
+    line-height: 19.01px;
 }
 
 html[data-ui-style="modern"] .mobile-sidebar-content > .nav-item-post {

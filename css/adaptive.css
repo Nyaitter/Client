@@ -518,9 +518,9 @@ body.mobile-sidebar-open {
         min-height: 0;
         flex: 1;
         flex-direction: column;
-        gap: 0.2rem;
+        gap: 0.45rem;
         overflow-y: auto;
-        padding: 0.45rem 1rem 0.4rem;
+        padding: 0.6rem 1rem 1rem;
     }
 
     .mobile-sidebar-menu .nav-item[href='#likes'],
@@ -582,7 +582,7 @@ body.mobile-sidebar-open {
         height: auto;
         justify-content: center;
         min-height: 48px;
-        margin: 0.35rem 1rem 0.15rem;
+        margin: 0.75rem 1rem 1.15rem;
         padding: 0.85rem 1rem;
         text-align: center;
     }

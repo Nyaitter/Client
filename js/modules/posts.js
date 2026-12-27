@@ -1107,6 +1107,8 @@ export async function renderPost(post, author, options = {}) {
                 };
             } else {
                 postEl.dataset.clampContent = '1';
+                // 画像は本文の高さ制限の外に置き、全体を切らずに見せる。
+                const clampEl = targetEl.querySelector(':scope > .post-content') || targetEl;
                 // 切り取られていないポストに開閉ボタンを置かない。溢れたときに作る。
                 let toggleBtn = null;
                 const ensureToggleBtn = () => {
@@ -1116,7 +1118,7 @@ export async function renderPost(post, author, options = {}) {
                     toggleBtn.className = 'post-clamp-toggle';
                     toggleBtn.textContent = t('post.show_more');
                     toggleBtn.addEventListener('click', () => {
-                        const expanded = targetEl.classList.toggle('post-content-expanded');
+                        const expanded = clampEl.classList.toggle('post-content-expanded');
                         postEl.classList.toggle('post-expanded', expanded);
                         targetEl.querySelectorAll('.post-content').forEach((c) => {
                             c.classList.toggle('post-content-expanded', expanded);
@@ -1129,16 +1131,16 @@ export async function renderPost(post, author, options = {}) {
                 };
 
                 postEl.__finalizeImagesRoot = targetEl;
-                postEl.__clampTargetEl = targetEl;
+                postEl.__clampTargetEl = clampEl;
                 postEl.__hideClampToggle = () => toggleBtn?.classList.remove('is-visible');
                 postEl.__finalizeSize = () => {
-                    if (targetEl.classList.contains('post-content-expanded')) {
+                    if (clampEl.classList.contains('post-content-expanded')) {
                         ensureToggleBtn().classList.add('is-visible');
                         return;
                     }
-                    const scrollHeight = targetEl.scrollHeight || 0;
-                    const clientHeight = targetEl.clientHeight || 0;
-                    const clampLimit = Number.parseFloat(window.getComputedStyle(targetEl).maxHeight);
+                    const scrollHeight = clampEl.scrollHeight || 0;
+                    const clientHeight = clampEl.clientHeight || 0;
+                    const clampLimit = Number.parseFloat(window.getComputedStyle(clampEl).maxHeight);
 
                     const isOverflowing = (Number.isFinite(clampLimit) && scrollHeight > clampLimit + 1) ||
                                           (clientHeight > 0 && scrollHeight > clientHeight + 1);

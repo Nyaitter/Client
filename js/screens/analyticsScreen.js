@@ -47,9 +47,13 @@ function trendChart(daily) {
     const frame = element('div', null, 'analytics-chart-frame');
     const scale = element('div', null, 'analytics-chart-scale');
     const plot = element('div', null, 'analytics-chart-plot');
-    const max = Math.max(1, ...daily.map((day) => Number(day.impressions) || 0));
+    const peak = Math.max(1, ...daily.map((day) => Number(day.impressions) || 0));
+    const magnitude = 10 ** Math.floor(Math.log10(peak));
+    const normalized = peak / magnitude;
+    const nice = normalized <= 1 ? 1 : normalized <= 2 ? 2 : normalized <= 5 ? 5 : 10;
+    const max = nice * magnitude;
     const number = new Intl.NumberFormat(getLanguage());
-    const ticks = [max, Math.round(max / 2), 0];
+    const ticks = [max, max / 2, 0];
     for (const tick of ticks) scale.append(element('span', number.format(tick)));
     for (const day of daily) {
         const bar = element('span', null, 'analytics-chart-bar');

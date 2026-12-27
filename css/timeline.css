@@ -1086,7 +1086,7 @@
     height: 132.8px;
 }
 
-.post[data-clamp-content] .post-body,
+.post[data-clamp-content] .post-body > .post-content,
 .post[data-clamp-content]:not(:has(> .post-main > .post-body)) .post-content {
     max-height: 192px;
     overflow: clip;
@@ -1244,16 +1244,18 @@
 .attachment-item-sized {
     width: min(100%, calc(28rem * var(--attachment-width) / var(--attachment-height)));
     aspect-ratio: var(--attachment-width) / var(--attachment-height);
+    height: auto;
 }
 
 .post .attachment-item-sized > img,
 .post .attachment-item-sized > video {
     max-height: none;
+    object-fit: contain;
 }
 
 .attachment-item-sized > img {
     width: 100%;
-    height: 100%;
+    height: auto;
 }
 
 .attachment-fileinfo {
