@@ -1116,7 +1116,7 @@
 }
 
 #freeze-overlay {
-    --guest-illustration: url("../icons/auth/freeze.png");
+    --guest-illustration: url("../icons/auth/freeze.webp");
     inset: 0;
     margin: 0;
     max-width: none;
@@ -1126,7 +1126,7 @@
 }
 
 #freeze-overlay::backdrop { background: var(--main-bg-color); }
-#freeze-overlay[data-step="appeal"] { --guest-illustration: url("../icons/auth/appeal.png"); }
+#freeze-overlay[data-step="appeal"] { --guest-illustration: url("../icons/auth/appeal.webp"); }
 
 .freeze-reason {
     margin: 1.25rem 0;
@@ -2091,14 +2091,14 @@ html[data-guest-access="blocked"][data-login-prompt="username"] #app-dialog-moda
     aspect-ratio: 1;
     justify-self: end;
     border-radius: 1rem;
-    background: #fff var(--guest-illustration, url("../icons/auth/guest-home.png")) center/contain no-repeat;
+    background: #fff var(--guest-illustration, url("../icons/auth/guest-home.webp")) center/contain no-repeat;
     background-color: color-mix(in srgb, var(--primary-color) 13%, white);
     pointer-events: none;
 }
 #login-modal:has(:is(#auth-email-panel, #auth-whatsapp-panel, #auth-atten-panel):not(.hidden) [id$="-step3"]:not(.hidden)),
 #login-modal:has(#auth-telegram-panel:not(.hidden) #auth-telegram-step2:not(.hidden)),
-#app-dialog-modal { --guest-illustration: url("../icons/auth/username.png"); }
-#login-modal:has(#login-signup-retry-panel:not(.hidden)) { --guest-illustration: url("../icons/auth/invite.png"); }
+#app-dialog-modal { --guest-illustration: url("../icons/auth/username.webp"); }
+#login-modal:has(#login-signup-retry-panel:not(.hidden)) { --guest-illustration: url("../icons/auth/invite.webp"); }
 
 /* One presentation for the restricted auth flow; only the image source changes by step. */
 html[data-guest-access="blocked"] #login-modal[data-guest-landing]:has(#auth-provider-select:not(.hidden)) #login-title {

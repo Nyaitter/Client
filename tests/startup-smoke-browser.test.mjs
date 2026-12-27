@@ -107,11 +107,16 @@ async function runStartupSmoke({ url, disconnect, timeoutMs = 30_000 }) {
         assert.equal(paths.filter(path => /\/langs\/.+\.json$/.test(path)).length, 1);
         assert.ok(!paths.some(path => /archive\.zip|\/emoji\//.test(path)));
         assert.ok(paths.filter(path => path.endsWith('.css')).length <= 2);
-        await page.waitForFunction(async bootAsset => {
-            const cache = await caches.open('nyaitter-client-static-v1');
-            return Boolean(navigator.serviceWorker.controller && await cache.match(new URL(bootAsset, location.href))
-                && await cache.match(new URL('index.html', location.href)));
-        }, bootAsset, { timeout: remaining() });
+        while (remaining() > 0) {
+            const ready = await page.evaluate(async asset => {
+                const cache = await caches.open('nyaitter-client-static-v1');
+                return Boolean(navigator.serviceWorker.controller && await cache.match(new URL(asset, location.href))
+                    && await cache.match(new URL('index.html', location.href)));
+            }, bootAsset);
+            if (ready) break;
+            await new Promise(resolve => setTimeout(resolve, 50));
+        }
+        assert.ok(remaining() > 0, 'service worker did not cache startup assets in time');
         disconnect();
         await page.goto(url, { waitUntil: 'domcontentloaded', timeout: remaining() });
         assert.ok(await page.locator('#app-root').count(), 'the static shell is available offline');
