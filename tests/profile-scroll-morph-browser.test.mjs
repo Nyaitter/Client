@@ -80,38 +80,42 @@ function json(res, body, status = 200) {
     res.end(JSON.stringify(body));
 }
 
-function handleApi(req, res, url) {
+function handleApi(req, res, url, fixture) {
+    const current = fixture.me;
+    const other = fixture.peer;
+    const known = { [current.id]: current, [other.id]: other };
+    const feed = fixture.posts;
     const path = url.pathname.replace(/^\/server/, '') || '/';
     if (path === '/status') return json(res, { client_limits: { input: { post_content_length: { min: 0, max: 500 } } }, client_config: {} });
-    if (path === '/auth/me') return json(res, { user: me });
+    if (path === '/auth/me') return json(res, { user: current });
     if (path === '/auth/providers') return json(res, { providers: [], guestBrowsingAllowed: true });
-    if (path === '/auth/accounts') return json(res, { accounts: [{ user: me }] });
+    if (path === '/auth/accounts') return json(res, { accounts: [{ user: current }] });
     if (path === '/posts/page' || path === '/posts/recommended' || path === '/posts/trending') {
-        return json(res, { posts, has_more: false, next_cursor: null, context: { users: Object.values(authors) } });
+        return json(res, { posts: feed, has_more: false, next_cursor: null, context: { users: Object.values(known) } });
     }
-    if (path.startsWith('/posts/')) return json(res, posts[0]);
-    if (path === '/users/recommended') return json(res, { users: [peer] });
+    if (path.startsWith('/posts/')) return json(res, feed[0]);
+    if (path === '/users/recommended') return json(res, { users: [other] });
     if (path === '/users') {
         const ids = (url.searchParams.get('ids') || '').split(',').map(Number).filter(Boolean);
-        return json(res, { users: ids.map((id) => authors[id]).filter(Boolean) });
+        return json(res, { users: ids.map((id) => known[id]).filter(Boolean) });
     }
     if (path.startsWith('/users/') && /^\d+$/.test(path.split('/')[2] || '')) {
         const id = Number(path.split('/')[2]);
-        return json(res, { user: id === 6 ? peer : (authors[id] || peer) });
+        return json(res, { user: known[id] || other });
     }
     if (path === '/notifications' || path.startsWith('/notifications')) return json(res, { notifications: [], unread_count: 0 });
     if (path === '/dm') return json(res, { dm: [], members: [] });
     if (path.includes('/groups')) return json(res, { groups: [], invites: [], home_tab_limit: 5 });
     if (path === '/bookmark-folders') return json(res, { folders: [], next_cursor: null });
     if (path === '/lists' || path === '/lists/subscriptions') return json(res, { lists: [], next_cursor: null });
-    if (path === '/settings' || path.startsWith('/users/me')) return json(res, { user: me });
+    if (path === '/settings' || path.startsWith('/users/me')) return json(res, { user: current });
     return json(res, {});
 }
 
-async function startClient(t) {
+async function startClient(t, fixture = { me, peer, posts }) {
     const server = createServer((req, res) => {
         const url = new URL(req.url, 'http://127.0.0.1');
-        if (url.pathname.startsWith('/server/') || url.pathname === '/server') return handleApi(req, res, url);
+        if (url.pathname.startsWith('/server/') || url.pathname === '/server') return handleApi(req, res, url, fixture);
         const file = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
         const full = join(root, file);
         if (!full.startsWith(root) || !existsSync(full)) {
@@ -127,7 +131,9 @@ async function startClient(t) {
     return `http://127.0.0.1:${server.address().port}`;
 }
 
-async function openProfile(t, origin) {
+async function openProfile(t, origin, options = {}) {
+    const viewport = options.viewport || { width: 390, height: 844 };
+    const profileId = options.profileId || 6;
     const { chromium } = await import(pathToFileURL(join(deps, 'node_modules/playwright/index.mjs')));
     const browser = await chromium.launch({
         executablePath: process.env.NYAITTER_CHROMIUM_PATH || process.env.CHROME_PATH || '/usr/bin/google-chrome',
@@ -135,7 +141,7 @@ async function openProfile(t, origin) {
     });
     t.after(() => browser.close());
     const context = await browser.newContext({
-        viewport: { width: 390, height: 844 },
+        viewport,
         locale: 'ja-JP',
         colorScheme: 'light',
         isMobile: true,
@@ -153,7 +159,7 @@ async function openProfile(t, origin) {
         const overlay = document.getElementById('loading-overlay');
         return overlay?.classList.contains('hidden');
     }, null, { timeout: 30000 });
-    await page.goto(origin + '/#profile/6', { waitUntil: 'domcontentloaded' });
+    await page.goto(origin + '/#profile/' + profileId, { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('#profile-header .profile-identity h2', { timeout: 20000 });
     await page.waitForFunction(() => document.querySelectorAll('#profile-content .post').length > 0, null, { timeout: 20000 });
     await page.evaluate(() => document.fonts?.ready);
@@ -219,6 +225,7 @@ async function snapshot(page) {
             count: rect(count),
             header: rect(header),
             identityInHeader: Boolean(identity && header?.contains(identity)),
+            titleInHeader: Boolean(document.getElementById('page-title') && header?.contains(document.getElementById('page-title'))),
             expandedIdentity: Boolean(document.querySelector('#profile-header .profile-identity')),
         };
     });
@@ -237,7 +244,9 @@ test('mobile profile scroll morph stays GPU-composited and restores the expanded
 
     const morphSource = readMorphSource();
     assert.match(morphSource, /translate3d\(/, 'updateProfileScrollProgress should animate with translate3d');
+    assert.match(morphSource, /setClipWidth\(/, 'updateProfileScrollProgress should clip with cached widths');
     assert.doesNotMatch(morphSource, /getBoundingClientRect\(/, 'updateProfileScrollProgress should not measure layout while scrolling');
+    assert.doesNotMatch(morphSource, /offsetWidth|offsetHeight|getComputedStyle\(/, 'updateProfileScrollProgress should not read layout while scrolling');
     assert.doesNotMatch(morphSource, /document\.documentElement/, 'updateProfileScrollProgress should not mutate :root');
     assert.doesNotMatch(morphSource, /\.style\.(left|top|width|height|maxWidth)\s*=/, 'updateProfileScrollProgress should not write layout properties each frame');
 
@@ -253,6 +262,7 @@ test('mobile profile scroll morph stays GPU-composited and restores the expanded
     assert.match(initial.handleText, /@aoi/);
     assert.equal(initial.rootCollapse, '');
     assert.equal(initial.rootReveal, '');
+    assert.equal(initial.titleInHeader, true, '#page-title should stay inside #page-header');
 
     const samples = [];
     for (const y of [48, 96, 160, 240, 320]) {
@@ -276,6 +286,7 @@ test('mobile profile scroll morph stays GPU-composited and restores the expanded
     for (const sample of samples) {
         assert.equal(sample.rootCollapse, '', ':root should not receive --profile-collapse during scroll');
         assert.equal(sample.rootReveal, '', ':root should not receive --profile-header-reveal during scroll');
+        assert.equal(sample.titleInHeader, true, '#page-title should stay inside #page-header while scrolling');
         assert.doesNotMatch(sample.rootStyle, /--profile-collapse|--profile-header-reveal/);
         assert.equal(sample.identityWidth, samples[0].identityWidth, 'identity width should stay fixed while scrolling');
         assert.equal(sample.identityHeight, samples[0].identityHeight, 'identity height should stay fixed while scrolling');
@@ -312,3 +323,116 @@ test('mobile profile scroll morph stays GPU-composited and restores the expanded
 function documentHasNoMorphCount(snapshot) {
     return snapshot.count == null && snapshot.countText === '';
 }
+
+const longMe = {
+    ...me,
+    name: 'とても長い表示名のユーザーです',
+    handle_id: 'very_long_handle_name',
+    scid: 'very_long_handle_name',
+};
+const longPeer = {
+    ...peer,
+    id: 7,
+    name: 'Scratch大好き長い名前ユーザー',
+    handle_id: 'scratch_lover_handle',
+    scid: 'scratch_lover_handle',
+};
+
+async function readLongMorph(page) {
+    return page.evaluate(() => {
+        const header = document.getElementById('page-header');
+        const title = document.getElementById('page-title');
+        const identity = document.querySelector('.profile-morph-identity');
+        const name = identity?.querySelector('h2');
+        const handle = identity?.querySelector('.user-id');
+        const nameEllipsis = identity?.querySelector('.profile-morph-name-ellipsis');
+        const idEllipsis = identity?.querySelector('.profile-morph-id-ellipsis');
+        const box = (el) => {
+            if (!el) return null;
+            const rect = el.getBoundingClientRect();
+            return { x: rect.x, y: rect.y, w: rect.width, h: rect.height, right: rect.right };
+        };
+        const clipRight = (el) => {
+            if (!el) return 0;
+            const style = getComputedStyle(el);
+            const match = /inset\(\s*[\d.]+px\s+([\d.]+)px/.exec(style.clipPath || '');
+            const hidden = match ? Number(match[1]) : 0;
+            const rect = el.getBoundingClientRect();
+            const scale = el.offsetWidth ? rect.width / el.offsetWidth : 1;
+            return rect.right - hidden * scale;
+        };
+        return {
+            titleInHeader: Boolean(title && header?.contains(title)),
+            headerReveal: header?.style.getPropertyValue('--profile-header-reveal') || '',
+            header: box(header),
+            name: box(name),
+            handle: box(handle),
+            nameVisibleRight: clipRight(name),
+            handleVisibleRight: clipRight(handle),
+            identityVisibleRight: clipRight(identity),
+            nameClip: name ? getComputedStyle(name).clipPath : '',
+            handleClip: handle ? getComputedStyle(handle).clipPath : '',
+            nameEllipsisOpacity: nameEllipsis ? Number(getComputedStyle(nameEllipsis).opacity) : 0,
+            idEllipsisOpacity: idEllipsis ? Number(getComputedStyle(idEllipsis).opacity) : 0,
+            nameEllipsis: box(nameEllipsis),
+            idEllipsis: box(idEllipsis),
+            identityWidth: identity?.style.width || '',
+            nameText: name?.textContent?.trim() || '',
+            handleText: handle?.textContent?.trim() || '',
+        };
+    });
+}
+
+test('long profile names and handles stay clipped inside the mobile header', {
+    timeout: 120_000,
+}, async (t) => {
+    assert.ok(existsSync(join(deps, 'node_modules/playwright/index.mjs')), 'Playwright browser deps are required');
+    const longPosts = Array.from({ length: 24 }, (_, index) => ({
+        ...posts[index],
+        userid: longPeer.id,
+        author: longPeer,
+    }));
+    const origin = await startClient(t, { me: longMe, peer: longPeer, posts: longPosts });
+    for (const viewport of [{ width: 390, height: 844 }, { width: 320, height: 640 }]) {
+        for (const profile of [
+            { id: 1, name: longMe.name, handle: '@very_long_handle_name' },
+            { id: 7, name: longPeer.name, handle: '@scratch_lover_handle' },
+        ]) {
+            const page = await openProfile(t, origin, { viewport, profileId: profile.id });
+            const initialName = await page.evaluate(() => {
+                const name = document.querySelector('#profile-header .profile-identity h2');
+                if (!name) return 0;
+                const range = document.createRange();
+                range.selectNodeContents(name);
+                return range.getBoundingClientRect().width;
+            });
+            await scrollTo(page, 8);
+            const start = await readLongMorph(page);
+            assert.equal(start.titleInHeader, true);
+            assert.ok(Math.abs((start.nameVisibleRight - start.name.x) - initialName) < 28, `morph start should not jump the long username at ${viewport.width}px`);
+
+            await scrollTo(page, 320);
+            const collapsed = await readLongMorph(page);
+            assert.equal(collapsed.titleInHeader, true, '#page-title should remain inside #page-header');
+            assert.match(collapsed.nameText, new RegExp(profile.name));
+            assert.match(collapsed.handleText, new RegExp(profile.handle));
+            assert.ok(collapsed.nameVisibleRight <= collapsed.header.right + 1, `long username should stay inside the header at ${viewport.width}px`);
+            assert.ok(collapsed.handleVisibleRight <= collapsed.header.right + 1, `long handle should stay inside the header at ${viewport.width}px`);
+            assert.ok(collapsed.identityVisibleRight <= collapsed.header.right + 1, `morph identity should stay inside the header at ${viewport.width}px`);
+            assert.ok(collapsed.handle.x >= collapsed.nameVisibleRight - 2, `collapsed handle should not overlap the clipped username at ${viewport.width}px`);
+            assert.ok(collapsed.nameVisibleRight < collapsed.name.right - 4 || collapsed.nameEllipsisOpacity > 0.9, `long username should clip or ellipsize at ${viewport.width}px`);
+            if (collapsed.handle.right > collapsed.header.right - 1 || collapsed.idEllipsisOpacity > 0.9 || collapsed.handleVisibleRight < collapsed.handle.right - 4) {
+                assert.ok(collapsed.handleVisibleRight <= collapsed.header.right + 1, `long handle should stay inside the header at ${viewport.width}px`);
+            }
+            if (collapsed.handle.right > collapsed.identityVisibleRight + 1) {
+                assert.ok(collapsed.handleVisibleRight < collapsed.handle.right - 4 || collapsed.idEllipsisOpacity > 0.9, `overflowing handle should clip or ellipsize at ${viewport.width}px`);
+            }
+            if (collapsed.nameEllipsisOpacity > 0.9) {
+                assert.ok(collapsed.nameEllipsis.right <= collapsed.header.right + 1, 'username ellipsis should stay inside the header');
+            }
+            if (collapsed.idEllipsisOpacity > 0.9) {
+                assert.ok(collapsed.idEllipsis.right <= collapsed.header.right + 1, 'handle ellipsis should stay inside the header');
+            }
+        }
+    }
+});

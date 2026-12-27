@@ -107,6 +107,7 @@ function restoreProfileIdentity() {
     const { identity, anchor, count } = profileMorph;
     identity.classList.remove('profile-morph-identity');
     count.remove();
+    identity.querySelectorAll('.profile-morph-name-ellipsis, .profile-morph-id-ellipsis').forEach(node => node.remove());
     identity.querySelectorAll('h2, .user-id').forEach(child => child.removeAttribute('style'));
     identity.removeAttribute('style');
     anchor.replaceWith(identity);
@@ -128,20 +129,76 @@ function clearProfileScrollVars() {
     document.documentElement.style.removeProperty('--profile-header-reveal');
 }
 
+function setClipWidth(element, visibleWidth, boxWidth) {
+    if (!element) return;
+    const clip = Math.max(0, boxWidth - Math.max(0, visibleWidth));
+    element.style.clipPath = clip > 0.05 ? 'inset(0px ' + clip + 'px 0px 0px)' : 'none';
+}
+
+function measureTextAdvances(element) {
+    if (!element) return [];
+    const node = [...element.childNodes].find(child => child.nodeType === Node.TEXT_NODE && child.textContent.trim());
+    if (!node) return [];
+    const raw = node.textContent;
+    const start = raw.search(/\S/);
+    const end = raw.trimEnd().length;
+    if (start < 0 || end <= start) return [];
+    const range = document.createRange();
+    const box = element.getBoundingClientRect();
+    const scale = element.offsetWidth ? box.width / element.offsetWidth : 1;
+    range.setStart(node, start);
+    range.setEnd(node, start);
+    const origin = range.getBoundingClientRect().left;
+    const advances = [];
+    for (let index = start + 1; index <= end; index++) {
+        range.setEnd(node, index);
+        advances.push((range.getBoundingClientRect().right - origin) / scale);
+    }
+    return advances;
+}
+
+function ellipsisPrefix(advances, naturalWidth, maxWidth, ellipsisWidth) {
+    if (naturalWidth <= maxWidth + 0.5) return { clipped: false, width: naturalWidth };
+    const limit = Math.max(0, maxWidth - ellipsisWidth);
+    let width = 0;
+    for (const advance of advances) {
+        if (advance > limit + 0.01) break;
+        width = advance;
+    }
+    return { clipped: true, width: Math.min(width, limit) };
+}
+
+function syncEllipsisStyle(ellipsis, source) {
+    if (!ellipsis || !source) return;
+    const style = getComputedStyle(source);
+    ellipsis.style.font = style.font;
+    ellipsis.style.color = style.color;
+    ellipsis.style.letterSpacing = style.letterSpacing;
+    ellipsis.style.lineHeight = style.lineHeight;
+}
+
 function applyProfileMorphLayout() {
     if (!profileMorph?.metrics) return;
     const { identity, count, metrics } = profileMorph;
     const name = identity.querySelector('h2');
     const id = identity.querySelector('.user-id');
-    const layoutWidth = metrics.identityWidth / metrics.scale;
+    const startLayout = metrics.identityWidth / metrics.scale;
+    const endLayout = Math.max(0, metrics.availableWidth / 0.75) / metrics.scale;
+    const layoutWidth = Math.max(startLayout, endLayout);
     const layoutHeight = metrics.identityHeight / metrics.scale;
+    metrics.startLayout = startLayout;
+    metrics.endLayout = endLayout;
+    metrics.layoutWidth = layoutWidth;
     identity.style.width = layoutWidth + 'px';
     identity.style.height = layoutHeight + 'px';
-    if (name) name.style.maxWidth = layoutWidth + 'px';
+    if (name) {
+        name.style.maxWidth = 'none';
+        name.style.width = 'max-content';
+    }
     if (id) {
         id.style.left = '0px';
         id.style.top = '0px';
-        id.style.width = layoutWidth + 'px';
+        id.style.width = 'max-content';
     }
     count.style.left = '0px';
     count.style.top = '0px';
@@ -175,14 +232,35 @@ function measureProfileMorph() {
         identityHeight: identityRect.height,
         nameWidth: 0,
         nameHeight: 0,
+        idWidth: 0,
         idHeight: 0,
+        nameAdvances: [],
+        idAdvances: [],
+        nameEllipsisWidth: 0,
+        idEllipsisWidth: 0,
+        startLayout: 0,
+        endLayout: 0,
+        layoutWidth: 0,
     };
     applyProfileMorphLayout();
     const name = profileMorph.identity.querySelector('h2');
     const id = profileMorph.identity.querySelector('.user-id');
+    const nameEllipsis = profileMorph.identity.querySelector('.profile-morph-name-ellipsis');
+    const idEllipsis = profileMorph.identity.querySelector('.profile-morph-id-ellipsis');
+    syncEllipsisStyle(nameEllipsis, name);
+    syncEllipsisStyle(idEllipsis, id);
     profileMorph.metrics.nameWidth = name?.offsetWidth || 0;
     profileMorph.metrics.nameHeight = name?.offsetHeight || 0;
+    profileMorph.metrics.idWidth = id?.offsetWidth || 0;
     profileMorph.metrics.idHeight = id?.offsetHeight || 0;
+    profileMorph.metrics.nameEllipsisWidth = nameEllipsis?.offsetWidth || 0;
+    profileMorph.metrics.idEllipsisWidth = idEllipsis?.offsetWidth || 0;
+    profileMorph.metrics.nameAdvances = measureTextAdvances(name);
+    profileMorph.metrics.idAdvances = measureTextAdvances(id);
+    const nameAdvance = profileMorph.metrics.nameAdvances.at(-1) || 0;
+    const idAdvance = profileMorph.metrics.idAdvances.at(-1) || 0;
+    if (nameAdvance > 0) profileMorph.metrics.nameWidth = Math.max(profileMorph.metrics.nameWidth, nameAdvance);
+    if (idAdvance > 0) profileMorph.metrics.idWidth = idAdvance;
     profileMorph.count.style.transform = 'translate3d(0, ' + (profileMorph.metrics.nameHeight + 4) + 'px, 0)';
     profileMorph.stale = false;
 }
@@ -217,12 +295,22 @@ function updateProfileScrollProgress() {
         count.className = 'profile-morph-count';
         count.style.opacity = '0';
         identity.appendChild(count);
-        profileMorph = { identity, anchor, count, metrics: null, stale: false };
+        const nameEllipsis = document.createElement('span');
+        nameEllipsis.className = 'profile-morph-name-ellipsis';
+        nameEllipsis.textContent = '…';
+        nameEllipsis.setAttribute('aria-hidden', 'true');
+        identity.appendChild(nameEllipsis);
+        const idEllipsis = document.createElement('span');
+        idEllipsis.className = 'profile-morph-id-ellipsis';
+        idEllipsis.textContent = '…';
+        idEllipsis.setAttribute('aria-hidden', 'true');
+        identity.appendChild(idEllipsis);
+        profileMorph = { identity, anchor, count, nameEllipsis, idEllipsis, metrics: null, stale: false };
         document.body.classList.add('profile-morph-active');
     }
 
     if (!profileMorph.metrics || profileMorph.stale) measureProfileMorph();
-    const { identity, count, metrics } = profileMorph;
+    const { identity, count, nameEllipsis, idEllipsis, metrics } = profileMorph;
     if (!metrics) return;
     const scale = metrics.scale;
     const scroll = window.scrollY || 0;
@@ -230,14 +318,35 @@ function updateProfileScrollProgress() {
     const headerTop = Math.max(metrics.headerDocTop - scroll, 0);
     const progress = clampProgress(scroll / metrics.distance);
     const identityScale = 1 - progress * 0.25;
+    // 旧実装と同じく、途中経過の幅は今の縮小率で割ったヘッダー残り幅へ寄せる。
+    const identityLayout = metrics.startLayout * (1 - progress) + (Math.max(0, metrics.availableWidth / identityScale) / metrics.scale) * progress;
+    const nameMax = identityLayout * (1 - progress * 0.45);
+    const nameClip = ellipsisPrefix(metrics.nameAdvances, metrics.nameWidth, nameMax, metrics.nameEllipsisWidth);
+    const visibleName = nameClip.clipped ? Math.min(nameMax, nameClip.width + metrics.nameEllipsisWidth) : nameClip.width;
+    const name = identity.querySelector('h2');
     const id = identity.querySelector('.user-id');
 
     const left = (metrics.identityLeft - headerLeft) * (1 - progress) + metrics.targetX * progress;
     const top = (metrics.identityDocTop - headerTop) * (1 - progress) + metrics.targetIdentityY * progress;
     identity.style.transform = 'translate3d(' + (left / scale) + 'px, ' + (top / scale) + 'px, 0) scale(' + identityScale + ')';
-    const idLeft = (metrics.nameWidth + 8) * progress;
+    setClipWidth(identity, identityLayout, metrics.layoutWidth);
+    setClipWidth(name, nameClip.width, metrics.nameWidth);
+    if (nameEllipsis) {
+        nameEllipsis.style.opacity = nameClip.clipped ? '1' : '0';
+        nameEllipsis.style.transform = 'translate3d(' + nameClip.width + 'px, 0, 0)';
+    }
+    const idLeft = (visibleName + 8) * progress;
     const idTop = metrics.nameHeight * (1 - progress) + (metrics.nameHeight - metrics.idHeight) / 2 * progress;
-    if (id) id.style.transform = 'translate3d(' + idLeft + 'px, ' + idTop + 'px, 0)';
+    const idMax = Math.max(0, identityLayout - idLeft);
+    const idClip = ellipsisPrefix(metrics.idAdvances, metrics.idWidth, idMax, metrics.idEllipsisWidth);
+    if (id) {
+        id.style.transform = 'translate3d(' + idLeft + 'px, ' + idTop + 'px, 0)';
+        setClipWidth(id, idClip.width, metrics.idWidth);
+    }
+    if (idEllipsis) {
+        idEllipsis.style.opacity = idClip.clipped ? '1' : '0';
+        idEllipsis.style.transform = 'translate3d(' + (idLeft + idClip.width) + 'px, ' + idTop + 'px, 0)';
+    }
     const countText = document.getElementById('page-title-sub')?.textContent || '';
     if (count.textContent !== countText) count.textContent = countText;
     const countOpacity = progress < 0.02 ? 0 : progress;
