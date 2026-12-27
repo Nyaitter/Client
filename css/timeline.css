@@ -323,50 +323,6 @@
     flex-shrink: 0;
 }
 
-.post-attach-pill {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    flex-shrink: 0;
-    border: 0.8px solid transparent;
-    border-radius: 999px;
-}
-
-.post-attach-pill .attachment-button {
-    position: relative;
-    z-index: 2;
-    background: var(--main-bg-color, #ffffff);
-}
-
-.post-attach-pill .attachment-button:hover {
-    background-color: var(--bg-color);
-}
-
-.post-attach-pill-reveal {
-    position: absolute;
-    top: -0.8px;
-    left: -0.8px;
-    z-index: 1;
-    display: inline-flex;
-    align-items: center;
-    justify-content: flex-end;
-    box-sizing: border-box;
-    height: calc(100% + 1.6px);
-    width: 0;
-    overflow: hidden;
-    border: 0.8px solid transparent;
-    border-radius: 999px;
-    background: transparent;
-    pointer-events: none;
-    transition: width 0.18s ease-out, border-color 0.18s ease-out, background-color 0.18s ease-out;
-}
-
-.post-attach-pill.expanded .post-attach-pill-reveal {
-    border-color: var(--border-color);
-    background: var(--main-bg-color, #ffffff);
-    pointer-events: auto;
-}
-
 .post-form-submit-row {
     display: flex;
     justify-content: flex-end;
@@ -443,6 +399,52 @@
     .modal-content .post-form-actions .post-form-tools-row:not(:has(> .post-tools-right-start)) .post-lock-button {
         margin-left: 0;
     }
+}
+
+.post-form-actions.post-composer-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.post-form-actions.post-composer-actions .post-form-tools-row {
+    order: 0;
+    flex-wrap: wrap;
+    padding-top: 0;
+}
+
+.post-form-actions.post-composer-actions .post-form-submit-row {
+    order: 0;
+    width: auto;
+    padding-bottom: 0;
+    border-bottom: 0;
+    margin-inline-end: 4px;
+}
+
+.post-composer-options {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.post-options-button {
+    display: inline-grid;
+    place-items: center;
+    padding: 0.5rem;
+    background: transparent;
+    color: var(--text-color);
+    border-radius: 50%;
+}
+
+.post-composer-actions :is(.post-form-tools-row, .post-composer-options) > button {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+}
+
+.post-options-button:hover,
+.post-options-button[aria-expanded="true"] {
+    background-color: var(--bg-color);
 }
 
 .post-form-actions svg,

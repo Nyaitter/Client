@@ -84,7 +84,7 @@ export function getActivePullToRefreshContext() {
             return { type: 'likes' };
         }
     }
-    if (currentHash === '#stars') {
+    if (currentHash === '#bookmarks' || currentHash === '#stars') {
         const starsScreen = document.getElementById('stars-screen');
         if (starsScreen && !starsScreen.classList.contains('hidden')) {
             return { type: 'stars' };

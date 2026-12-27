@@ -35,7 +35,6 @@ Object.assign(ICONS, {
     imposter: svgIcon(`<path d="M11.94 20.36c-0.06 0.51 -0.61 0.51 -0.61 0.51c-4.86 0 -9.82 -0.84 -9.83 -6.88c0.21 -3.24 2.14 -5.43 3.32 -8.37c0.2 -0.51 0.56 -2.34 1.16 -2.48c1.35 -0.3 3.26 3.28 3.52 4.23c0.38 1 3.86 1.22 4.84 0.29c0.64 -0.61 1.1 -4.19 2.26 -4.19c1.37 0 2.82 3.18 3.32 4.12c0.36 1.49 1.49 1.53 2.11 3.12c1.94 4.96 -2.39 6.88 -6.28 8.45c-1.28 0.53 -2.43 1.11 -3.8 1.19z" stroke-dasharray="0.1 3.4"/>`, 2, true),
     preview: svgIcon(`<path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>`, 2, true),
     ime: svgIcon(`<rect x="2" y="5" width="20" height="14" rx="3"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 12.5h.01M10 12.5h.01M14 12.5h.01M18 12.5h.01M7 16h10"/>`, 2, true),
-    more: svgIcon(`<path d="M4 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0M11 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0M18 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0"></path>`, 2, true),
     globe: svgIcon(`<circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>`),
     user_check: svgIcon(`<path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="8.5" cy="7" r="4"></circle><polyline points="17 11 19 13 23 9"></polyline>`),
     mention: svgIcon(`<circle cx="12" cy="12" r="4"></circle><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-3.92 7.94"></path>`),

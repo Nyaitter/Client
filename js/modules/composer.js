@@ -120,7 +120,6 @@ function loadComposerMenus() {
                     closePostGroupMenu,
                     closePostReplyControlMenu,
                     closePostMaskMenu,
-                    closePostAttachPill,
                     bindPostMaskMenuOutsideHandler,
                     bindPostReplyControlMenuOutsideHandler,
                     bindPostGroupMenuOutsideHandler,
@@ -497,11 +496,6 @@ export function setPostingGroup(container, group = null, { locked = false } = {}
         announcementButton.classList.remove('active');
         announcementButton.setAttribute('aria-pressed', 'false');
     }
-    const tools = container.querySelector('.post-form-tools-row');
-    const rightGroup = tools?.querySelector('.post-tools-right-group');
-    // 右寄せツール群は常にひとまとまりとして扱い、右寄せのままにする。
-    rightGroup?.classList.add('post-tools-right-start');
-    updatePostToolsOverflow(container);
 }
 
 function closePostGroupMenu(container) {
@@ -768,71 +762,15 @@ function revokeFilePreviewUrl(file) {
     }
 }
 
-function closePostAttachPill(container) {
-    if (container) container._attachPillHoverOpened = false;
-    if (container?._postAttachPillOutsideHandler) {
-        document.removeEventListener('pointerdown', container._postAttachPillOutsideHandler, true);
-        container._postAttachPillOutsideHandler = null;
+function setPostOptionsOpen(container, open) {
+    container.querySelector('.post-composer-options')?.classList.toggle('hidden', !open);
+    container.querySelector('.post-options-button')?.setAttribute('aria-expanded', String(open));
+    if (!open) {
+        closePostGroupMenu(container);
+        closePostReplyControlMenu(container);
+        closePostMaskMenu(container);
+        closePostScheduleMenu(container);
     }
-    const pill = container?.querySelector('.post-attach-pill');
-    if (!pill) return;
-    pill.classList.remove('expanded');
-    const reveal = pill.querySelector('.post-attach-pill-reveal');
-    if (reveal) reveal.style.width = '0px';
-    pill.querySelector('.attachment-button')?.setAttribute('aria-expanded', 'false');
-    const pollButton = pill.querySelector('.post-poll-button');
-    if (pollButton) pollButton.tabIndex = -1;
-}
-
-function expandPostAttachPill(container) {
-    const pill = container?.querySelector('.post-attach-pill');
-    if (!pill || pill.classList.contains('expanded')) return;
-    closePostGroupMenu(container);
-    closePostReplyControlMenu(container);
-    closePostMaskMenu(container);
-    closePostScheduleMenu(container);
-    closePostAccountMenu(container);
-    pill.classList.add('expanded');
-    const reveal = pill.querySelector('.post-attach-pill-reveal');
-    const pollButton = pill.querySelector('.post-poll-button');
-    if (reveal) reveal.style.width = `${pill.offsetWidth + (pollButton?.offsetWidth || 0)}px`;
-    pill.querySelector('.attachment-button')?.setAttribute('aria-expanded', 'true');
-    if (pollButton) pollButton.tabIndex = 0;
-    if (!container._postAttachPillOutsideHandler) {
-        const handler = (event) => {
-            if (pill.contains(event.target)) return;
-            closePostAttachPill(container);
-        };
-        container._postAttachPillOutsideHandler = handler;
-        document.addEventListener('pointerdown', handler, true);
-    }
-}
-
-function setupPostAttachPillHover(container) {
-    const pill = container?.querySelector('.post-attach-pill');
-    if (!pill) return;
-    if (!window.matchMedia?.('(hover: hover) and (pointer: fine)').matches) return;
-    let closeTimer = null;
-    pill.addEventListener('pointerenter', (event) => {
-        if (event.pointerType === 'touch') return;
-        if (closeTimer) {
-            clearTimeout(closeTimer);
-            closeTimer = null;
-        }
-        if (!pill.classList.contains('expanded')) {
-            expandPostAttachPill(container);
-            container._attachPillHoverOpened = true;
-        }
-    });
-    pill.addEventListener('pointerleave', (event) => {
-        if (event.pointerType === 'touch') return;
-        if (!container._attachPillHoverOpened) return;
-        if (closeTimer) clearTimeout(closeTimer);
-        closeTimer = setTimeout(() => {
-            closeTimer = null;
-            closePostAttachPill(container);
-        }, 300);
-    });
 }
 
 export function attachPostFormListeners(container, onPostSuccess = null) {
@@ -841,24 +779,22 @@ export function attachPostFormListeners(container, onPostSuccess = null) {
     container.querySelector('.post-account-selector')?.addEventListener('click', () => {
         void openPostAccountMenu(container);
     });
+    const optionsButton = container.querySelector('.post-options-button');
+    optionsButton.addEventListener('click', () => {
+        setPostOptionsOpen(container, optionsButton.getAttribute('aria-expanded') !== 'true');
+    });
+    container.querySelector('.post-composer-options').addEventListener('keydown', event => {
+        if (event.key !== 'Escape' || event.defaultPrevented) return;
+        event.stopPropagation();
+        setPostOptionsOpen(container, false);
+        optionsButton.focus();
+    });
     container.querySelector('.attachment-button')?.addEventListener('click', () => {
-        const pill = container.querySelector('.post-attach-pill');
-        if (pill && !pill.classList.contains('expanded')) {
-            expandPostAttachPill(container);
-            return;
-        }
-        if (pill && container._attachPillHoverOpened) {
-            container._attachPillHoverOpened = false;
-            return;
-        }
-        closePostAttachPill(container);
         container.querySelector('#file-input')?.click();
     });
     container.querySelector('.post-poll-button')?.addEventListener('click', () => {
-        closePostAttachPill(container);
         openCreatePollModal(container);
     });
-    setupPostAttachPillHover(container);
     container.querySelector('#file-input')?.addEventListener('change', (e) => {
         handleFileSelection(e, container);
     });
@@ -880,7 +816,6 @@ export function attachPostFormListeners(container, onPostSuccess = null) {
     container.querySelector('.post-schedule-button')?.addEventListener('click', () => {
         togglePostScheduleMenu(container);
     });
-    setupPostToolsOverflowObserver(container);
     container.querySelector('#post-submit-button')?.addEventListener('pointerdown', () => {
         preloadComposerSubmit();
     });
@@ -1091,7 +1026,6 @@ function loadComposerDrafts() {
                     closePostMaskMenu,
                     closePostAccountMenu,
                     closePostScheduleMenu,
-                    closePostAttachPill,
                     isComposerDraftTarget,
                     composerDraftKey,
                     readPostDrafts,

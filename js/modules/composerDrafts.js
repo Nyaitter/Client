@@ -369,7 +369,6 @@ export function openPostDraftsMenu(container, { keyboard = false } = {}) {
     D.closePostMaskMenu(container);
     D.closePostAccountMenu(container);
     D.closePostScheduleMenu(container);
-    D.closePostAttachPill(container);
     const accountId = D.getPostingAccountId(container);
     renderPostDraftsMenu(container, accountId ? D.readPostDrafts(accountId) : []);
 

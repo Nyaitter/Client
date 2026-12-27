@@ -193,7 +193,6 @@ export async function togglePostScheduleMenu(container) {
     D.closePostReplyControlMenu(container);
     D.closePostMaskMenu(container);
     D.closePostAccountMenu(container);
-    D.closePostAttachPill(container);
     const willOpen = menu.classList.contains('hidden');
     if (!willOpen) {
         D.closePostScheduleMenu(container);
@@ -268,7 +267,6 @@ export function togglePostMaskMenu(container) {
     D.closePostGroupMenu(container);
     D.closePostReplyControlMenu(container);
     D.closePostAccountMenu(container);
-    D.closePostAttachPill(container);
     const willOpen = menu.classList.contains('hidden');
     if (willOpen) {
         renderPostMaskMenu(container);
@@ -291,7 +289,6 @@ export function togglePostReplyControlMenu(container) {
     D.closePostGroupMenu(container);
     D.closePostMaskMenu(container);
     D.closePostAccountMenu(container);
-    D.closePostAttachPill(container);
     const willOpen = menu.classList.contains('hidden');
     if (willOpen) {
         renderPostReplyControlMenu(container);
@@ -344,7 +341,6 @@ export async function openPostGroupMenu(container) {
     D.closePostReplyControlMenu(container);
     D.closePostMaskMenu(container);
     D.closePostAccountMenu(container);
-    D.closePostAttachPill(container);
     const postingAccountVersion = Number(container._postingAccountVersion || 0);
     menu.classList.remove('hidden');
     button.setAttribute('aria-expanded', 'true');

@@ -38,7 +38,12 @@ const showDocsApiScreen = lazyScreen(() => import('./screens/docsApiScreen.js'),
 const showClientVersionsScreen = lazyScreen(() => import('./screens/clientVersionsScreen.js'), 'showClientVersionsScreen');
 const showDocDetailScreen = lazyScreen(() => import('./screens/docDetailScreen.js'), 'showDocDetailScreen');
 
+const showListsScreen = lazyScreen(() => import('./screens/listsScreen.js'), 'showListsScreen');
+const showAnalyticsScreen = lazyScreen(() => import('./screens/analyticsScreen.js'), 'showAnalyticsScreen');
+
 const screenHandlers = {
+    lists: showListsScreen,
+    analytics: showAnalyticsScreen,
     stages: (_, showScreenFn) => showStagesScreen(null, showScreenFn),
     stage: (params, showScreenFn) => showStagesScreen(params.stageId, showScreenFn),
     'call-dm': (params, showScreenFn) => showCallScreen('dm', params.dmId, showScreenFn),
@@ -133,6 +138,7 @@ const routeStyles = {
     explore: ['social', 'timeline'],
     likes: ['timeline'],
     stars: ['timeline'],
+    lists: ['timeline'],
     groups: ['social'],
     'group-detail': ['social', 'timeline'],
     hub: ['hub'],

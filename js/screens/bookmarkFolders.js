@@ -1,0 +1,200 @@
+import { t } from '../modules/i18n.js';
+import { renderPost, finalizePostSizes } from '../modules/posts.js';
+import { getAllUsersCache } from '../state.js';
+import { showAppConfirm, showAppPrompt } from '../utils/helpers.js';
+import { appendCollectionPage, bindCollectionAction, collectionButton, element } from './collectionView.js';
+
+export function mountBookmarkFolders(content, all, search, isCurrent) {
+    const api = globalThis.NyaitterClientInstance.bookmarkFolders;
+    const toolbar = element('div', null, 'collection-actions');
+    const status = element('p', null, 'nui-empty-text');
+    status.setAttribute('role', 'status');
+    const results = element('div');
+    results.hidden = true;
+    content.prepend(toolbar, status);
+    content.append(results);
+
+    let folders = [];
+    let revision = 0;
+    const select = element('select', null, 'nui-input');
+    select.setAttribute('aria-label', t('bookmarks.folders'));
+    const create = collectionButton(t('bookmarks.create_folder'));
+    const rename = collectionButton(t('bookmarks.rename_folder'));
+    const remove = collectionButton(t('bookmarks.delete_folder'));
+    const retry = collectionButton(t('common.retry'));
+    const controls = [select, create, rename, remove];
+    toolbar.append(...controls, retry);
+    retry.hidden = true;
+    let retryAction;
+
+    function choices() {
+        return [
+            { id: 'unfiled', name: t('bookmarks.unfiled') },
+            ...folders,
+        ];
+    }
+
+    function option(id, name) {
+        const option = element('option', name);
+        option.value = id;
+        return option;
+    }
+
+    function decoratePost(node, post, folderId = '') {
+        const move = collectionButton(t('bookmarks.move'));
+        const tools = element('div', null, 'collection-actions bookmark-post-tools');
+        const destination = element('select', null, 'nui-input');
+        destination.setAttribute('aria-label', t('bookmarks.move'));
+        destination.hidden = true;
+        move.setAttribute('aria-expanded', 'false');
+        move.addEventListener('click', () => {
+            if (!destination.hidden) {
+                destination.hidden = true;
+                move.setAttribute('aria-expanded', 'false');
+                return;
+            }
+            const available = choices().filter(folder => String(folder.id) !== folderId);
+            const prompt = option('', t('bookmarks.move'));
+            prompt.disabled = true;
+            destination.replaceChildren(prompt, ...available.map(folder => option(folder.id, folder.name)));
+            destination.hidden = false;
+            move.setAttribute('aria-expanded', 'true');
+            destination.focus();
+        });
+        destination.addEventListener('change', async () => {
+            if (!destination.value || !isCurrent()) return;
+            destination.disabled = true;
+            move.disabled = true;
+            status.textContent = '';
+            try {
+                await api.movePost(post.id, destination.value);
+                if (!isCurrent() || !node.isConnected) return;
+                if (folderId) node.remove();
+                destination.hidden = true;
+                move.setAttribute('aria-expanded', 'false');
+                if (folderId && !results.querySelector('.post, button:not([hidden])')) {
+                    results.replaceChildren(element('p', t('bookmarks.folder_empty'), 'nui-empty-text'));
+                    select.focus();
+                } else if (!folderId) move.focus();
+            } catch (error) {
+                console.error(error);
+                if (isCurrent()) {
+                    destination.value = '';
+                    status.textContent = t('common.action_failed');
+                }
+            } finally {
+                destination.disabled = false;
+                move.disabled = false;
+            }
+        });
+        tools.append(move, destination);
+        (node.querySelector('.post-main') || node).append(tools);
+    }
+
+    async function showFolder(id) {
+        const request = ++revision;
+        const isSelected = () => isCurrent() && request === revision;
+        retry.hidden = true;
+        const showingAll = id === '';
+        all.hidden = !showingAll;
+        search.classList.toggle('hidden', !showingAll);
+        rename.hidden = remove.hidden = !folders.some(folder => String(folder.id) === id);
+        results.hidden = showingAll;
+        results.replaceChildren();
+        status.textContent = '';
+        if (showingAll) return;
+        status.textContent = t('common.loading');
+        try {
+            await appendCollectionPage({
+                target: results,
+                status,
+                isCurrent: isSelected,
+                fetchPage: params => api.posts(id, params),
+                async renderPage({ posts }) {
+                    const nodes = await Promise.all(posts.map(async post => {
+                        const node = await renderPost(post, post.author, { userCache: getAllUsersCache(), clampHeight: true });
+                        if (node) decoratePost(node, post, id);
+                        return node;
+                    }));
+                    return nodes.filter(Boolean);
+                },
+                empty: t('bookmarks.folder_empty'),
+                onAppend: finalizePostSizes,
+                rowsClass: 'post-list',
+            });
+            if (isSelected()) status.textContent = '';
+        } catch (error) {
+            if (isSelected()) showError(error, () => showFolder(id));
+        }
+    }
+
+    function showError(error, action) {
+        console.error(error);
+        status.textContent = t('common.action_failed');
+        retryAction = action;
+        retry.hidden = false;
+    }
+
+    async function refresh(id) {
+        let cursor;
+        const entries = [];
+        do {
+            const page = await api.list({ cursor });
+            if (!isCurrent()) return;
+            entries.push(...page.folders);
+            if (page.next_cursor && page.next_cursor === cursor) throw new Error('Repeated folder cursor');
+            cursor = page.next_cursor;
+        } while (cursor);
+        folders = entries;
+        select.replaceChildren(option('', t('bookmarks.all')), ...choices().map(folder => option(folder.id, folder.name)));
+        select.value = [...select.options].some(option => option.value === id) ? id : '';
+        await showFolder(select.value);
+    }
+
+    async function mutate(action) {
+        controls.forEach(control => { control.disabled = true; });
+        try {
+            const id = await action();
+            if (id === undefined || !isCurrent()) return;
+            try {
+                await refresh(id);
+            } catch (error) {
+                if (isCurrent()) showError(error, () => refresh(id));
+            }
+        } finally {
+            controls.forEach(control => { control.disabled = false; });
+        }
+    }
+
+    select.addEventListener('change', () => showFolder(select.value));
+    bindCollectionAction(retry, status, isCurrent, async () => {
+        try {
+            await retryAction();
+        } catch (error) {
+            if (isCurrent()) showError(error, retryAction);
+        }
+    });
+    bindCollectionAction(create, status, isCurrent, () => mutate(async () => {
+        const name = (await showAppPrompt(t('bookmarks.folder_name')))?.trim();
+        if (!name || !isCurrent()) return;
+        await api.create(name);
+        return select.value;
+    }));
+    bindCollectionAction(rename, status, isCurrent, () => mutate(async () => {
+        const selected = folders.find(folder => String(folder.id) === select.value);
+        const name = (await showAppPrompt(t('bookmarks.folder_name'), selected.name))?.trim();
+        if (!name || !isCurrent()) return;
+        await api.update(selected.id, name);
+        return String(selected.id);
+    }));
+    bindCollectionAction(remove, status, isCurrent, () => mutate(async () => {
+        if (!(await showAppConfirm(t('bookmarks.delete_confirm'))) || !isCurrent()) return;
+        await api.delete(select.value);
+        return '';
+    }));
+
+    select.append(option('', t('bookmarks.all')));
+    rename.hidden = remove.hidden = true;
+    void mutate(async () => '');
+    return decoratePost;
+}

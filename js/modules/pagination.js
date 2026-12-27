@@ -332,6 +332,7 @@ export function loadOwnReactionPosts(container, type, options = {}) {
         signal: listOptions.signal,
         isCurrent: listOptions.isCurrent,
         noPagePrefetch: true,
+        decoratePost: listOptions.decoratePost,
     });
 }
 
@@ -461,6 +462,11 @@ export async function loadPostsWithPagination(container, type, options = {}) {
                     groupModerator: Boolean(options.groupModerator),
                 })));
                 if (!isActive()) return false;
+                if (options.decoratePost) {
+                    renderedPosts.forEach((node, index) => {
+                        if (node) options.decoratePost(node, regularPosts[index]);
+                    });
+                }
                 const advertisingState = await advertisingStatePromise;
                 if (!isActive()) return false;
                 insertRenderedPosts(trigger, renderedPosts, advertisingState);

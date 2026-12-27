@@ -1376,36 +1376,31 @@ export function createPostFormHTML(isModal = false, { draftScope = null } = {}) 
                 <div class="markdown-textarea-editor post-content-editor"><textarea id="post-content" class="markdown-content-editor" rows="1" spellcheck="true" data-markdown-content-editor data-server-input-limit="post_content_length" placeholder="${t('composer.placeholder')}"></textarea><div class="markdown-editor-paint" aria-hidden="true"><div class="markdown-editor-placeholder"></div><div class="markdown-editor-preview hidden"></div><div class="markdown-editor-selection"></div><div class="markdown-editor-composition"></div><div class="markdown-editor-caret"></div></div></div>
                 <div class="file-preview-container"></div>
                 ${isModal ? '<div id="quoting-preview-container"></div>' : ''}
-                <div class="post-form-actions">
+                <div class="post-form-actions post-composer-actions">
                     <div class="post-form-tools-row">
-                        <div class="post-attach-pill">
-                            <button type="button" class="attachment-button" title="${t('composer.attach')}" aria-label="${t('composer.attach')}" aria-expanded="false">
-                                ${ICONS.attachment}
-                            </button>
-                            <span class="post-attach-pill-reveal">
-                                <button type="button" class="post-poll-button" title="${t('composer.poll')}" aria-label="${t('composer.poll')}" tabindex="-1">
-                                    ${ICONS.poll}
-                                </button>
-                            </span>
-                        </div>
+                        <button type="button" class="attachment-button" title="${t('composer.attach')}" aria-label="${t('composer.attach')}">
+                            ${ICONS.attachment}
+                        </button>
                         <button type="button" class="emoji-pic-button" title="${t('composer.emoji')}" aria-label="${t('composer.emoji')}">
                             ${ICONS.emoji}
                         </button>
-                        <div class="post-tools-right-group post-tools-right-start">
-                            <button type="button" class="post-tool-btn post-announcement-button hidden" title="${t('composer.announcement')}" aria-label="${t('composer.announcement')}" aria-pressed="false">${ICONS.megaphone}</button>
-                            <button type="button" class="post-tool-btn post-lock-button" title="${t('group.visibility.open')}" aria-label="${t('group.visibility.open')}" aria-pressed="false">
-                                ${ICONS.lock}
-                            </button>
-                            <button type="button" class="post-tool-btn post-mask-button" title="${t('composer.mask')}" aria-label="${t('composer.mask')}" aria-haspopup="menu" aria-expanded="false">
-                                ${ICONS.mask}
-                            </button>
-                            <button type="button" class="post-tool-btn post-reply-control-button" title="${t('composer.reply_control.everyone')}" aria-label="${t('composer.reply_control.everyone')}" aria-haspopup="menu" aria-expanded="false">${ICONS.reply_control}</button>
-                            <button type="button" class="post-tool-btn post-schedule-button" title="${t('composer.schedule')}" aria-label="${t('composer.schedule')}" aria-haspopup="dialog" aria-expanded="false">${ICONS.schedule}</button>
-                            <button type="button" class="post-tool-btn post-group-button" title="${t('composer.destination', { name: 'Nyaitter' })}" aria-label="${t('composer.destination', { name: 'Nyaitter' })}" aria-haspopup="menu" aria-expanded="false">${ICONS.group}</button>
-                        </div>
+                        <button type="button" class="post-tool-btn post-options-button" title="${t('composer.options')}" aria-label="${t('composer.options')}" aria-expanded="false">${ICONS.more}</button>
                     </div>
                     <div class="post-form-submit-row">
                         <button id="post-submit-button" class="nui-button" data-nui="button">${t('composer.submit')}</button>
+                    </div>
+                    <div class="post-tools-group post-composer-options hidden" role="group" aria-label="${t('composer.options')}">
+                        <button type="button" class="post-poll-button" title="${t('composer.poll')}" aria-label="${t('composer.poll')}">${ICONS.poll}</button>
+                        <button type="button" class="post-tool-btn post-announcement-button hidden" title="${t('composer.announcement')}" aria-label="${t('composer.announcement')}" aria-pressed="false">${ICONS.megaphone}</button>
+                        <button type="button" class="post-tool-btn post-lock-button" title="${t('group.visibility.open')}" aria-label="${t('group.visibility.open')}" aria-pressed="false">
+                            ${ICONS.lock}
+                        </button>
+                        <button type="button" class="post-tool-btn post-mask-button" title="${t('composer.mask')}" aria-label="${t('composer.mask')}" aria-haspopup="menu" aria-expanded="false">
+                            ${ICONS.mask}
+                        </button>
+                        <button type="button" class="post-tool-btn post-reply-control-button" title="${t('composer.reply_control.everyone')}" aria-label="${t('composer.reply_control.everyone')}" aria-haspopup="menu" aria-expanded="false">${ICONS.reply_control}</button>
+                        <button type="button" class="post-tool-btn post-schedule-button" title="${t('composer.schedule')}" aria-label="${t('composer.schedule')}" aria-haspopup="dialog" aria-expanded="false">${ICONS.schedule}</button>
+                        <button type="button" class="post-tool-btn post-group-button" title="${t('composer.destination', { name: 'Nyaitter' })}" aria-label="${t('composer.destination', { name: 'Nyaitter' })}" aria-haspopup="menu" aria-expanded="false">${ICONS.group}</button>
                     </div>
                     <input type="file" id="file-input" class="hidden" multiple>
                     <div id="emoji-picker" class="hidden"></div>

@@ -524,7 +524,7 @@ body.mobile-sidebar-open {
     }
 
     .mobile-sidebar-menu .nav-item[href='#likes'],
-    .mobile-sidebar-menu .nav-item[href='#stars'] {
+    .mobile-sidebar-menu .nav-item[href='#bookmarks'] {
         display: flex;
     }
 
