@@ -141,9 +141,7 @@
             document.documentElement.lang = currentLanguage;
         }
 
-        await Promise.all(currentLanguage === defaultLanguage
-            ? [fetchPack(currentLanguage)]
-            : [fetchPack(currentLanguage), fetchPack(defaultLanguage)]);
+        await fetchPack(currentLanguage);
         applyStaticTranslations();
     })();
 
