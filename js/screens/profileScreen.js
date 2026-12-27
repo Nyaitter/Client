@@ -114,6 +114,40 @@ function restoreProfileIdentity() {
     document.body.classList.remove('profile-morph-active');
 }
 
+function setProfileScrollVars(collapse, reveal) {
+    const header = document.getElementById('page-header');
+    const card = document.getElementById('profile-header');
+    if (collapse != null) card?.style.setProperty('--profile-collapse', String(collapse));
+    if (reveal != null) header?.style.setProperty('--profile-header-reveal', String(reveal));
+}
+
+function clearProfileScrollVars() {
+    document.getElementById('page-header')?.style.removeProperty('--profile-header-reveal');
+    document.getElementById('profile-header')?.style.removeProperty('--profile-collapse');
+    document.documentElement.style.removeProperty('--profile-collapse');
+    document.documentElement.style.removeProperty('--profile-header-reveal');
+}
+
+function applyProfileMorphLayout() {
+    if (!profileMorph?.metrics) return;
+    const { identity, count, metrics } = profileMorph;
+    const name = identity.querySelector('h2');
+    const id = identity.querySelector('.user-id');
+    const layoutWidth = metrics.identityWidth / metrics.scale;
+    const layoutHeight = metrics.identityHeight / metrics.scale;
+    identity.style.width = layoutWidth + 'px';
+    identity.style.height = layoutHeight + 'px';
+    if (name) name.style.maxWidth = layoutWidth + 'px';
+    if (id) {
+        id.style.left = '0px';
+        id.style.top = '0px';
+        id.style.width = layoutWidth + 'px';
+    }
+    count.style.left = '0px';
+    count.style.top = '0px';
+    count.style.opacity = '0';
+}
+
 // スクロール中にレイアウトを読まないよう、アンカーとヘッダーの形状はここで測って保持する。
 function measureProfileMorph() {
     const header = document.getElementById("page-header");
@@ -139,25 +173,33 @@ function measureProfileMorph() {
         identityDocTop: identityRect.top + scroll,
         identityWidth: identityRect.width,
         identityHeight: identityRect.height,
+        nameWidth: 0,
+        nameHeight: 0,
+        idHeight: 0,
     };
+    applyProfileMorphLayout();
+    const name = profileMorph.identity.querySelector('h2');
+    const id = profileMorph.identity.querySelector('.user-id');
+    profileMorph.metrics.nameWidth = name?.offsetWidth || 0;
+    profileMorph.metrics.nameHeight = name?.offsetHeight || 0;
+    profileMorph.metrics.idHeight = id?.offsetHeight || 0;
+    profileMorph.count.style.transform = 'translate3d(0, ' + (profileMorph.metrics.nameHeight + 4) + 'px, 0)';
     profileMorph.stale = false;
 }
 function updateProfileScrollProgress() {
-    const root = document.documentElement;
     const card = document.getElementById('profile-header');
     const header = document.getElementById('page-header');
     if (!matchesMedia('(max-width: 544px)')
         || document.body.dataset.activeScreen !== 'profile-screen'
         || !card || card.classList.contains('hidden') || !header) {
         restoreProfileIdentity();
-        root.style.setProperty('--profile-header-reveal', '1');
+        setProfileScrollVars(null, '1');
         return;
     }
     // アイコンは本文に残し、名前と ID だけをヘッダーへ移す。
     if ((window.scrollY || 0) <= 2) {
         restoreProfileIdentity();
-        root.style.setProperty('--profile-collapse', '0');
-        root.style.setProperty('--profile-header-reveal', '0');
+        setProfileScrollVars('0', '0');
         return;
     }
     if (!profileMorph) {
@@ -173,6 +215,7 @@ function updateProfileScrollProgress() {
         header.appendChild(identity);
         const count = document.createElement('div');
         count.className = 'profile-morph-count';
+        count.style.opacity = '0';
         identity.appendChild(count);
         profileMorph = { identity, anchor, count, metrics: null, stale: false };
         document.body.classList.add('profile-morph-active');
@@ -180,44 +223,28 @@ function updateProfileScrollProgress() {
 
     if (!profileMorph.metrics || profileMorph.stale) measureProfileMorph();
     const { identity, count, metrics } = profileMorph;
+    if (!metrics) return;
     const scale = metrics.scale;
     const scroll = window.scrollY || 0;
     const headerLeft = metrics.headerLeft;
     const headerTop = Math.max(metrics.headerDocTop - scroll, 0);
     const progress = clampProgress(scroll / metrics.distance);
     const identityScale = 1 - progress * 0.25;
-    const identityWidthValue = metrics.identityWidth * (1 - progress) + Math.max(0, metrics.availableWidth / identityScale) * progress;
-
-    // 名前と ID の大きさは、書き込みの前に読む。前のフレームの配置で
-    // 読むため 1 フレームの遅れはあるが、書き込みの直後の読み取りで
-    // 配置計算が走るのを避ける。
-    const name = identity.querySelector("h2");
-    const id = identity.querySelector(".user-id");
-    const nameRect = name.getBoundingClientRect();
-    const idRect = id.getBoundingClientRect();
-    const nameWidth = nameRect.width / (scale * identityScale);
-    const nameHeight = nameRect.height / (scale * identityScale);
-    const idHeight = idRect.height / (scale * identityScale);
-    const identityWidth = identityWidthValue / scale;
+    const id = identity.querySelector('.user-id');
 
     const left = (metrics.identityLeft - headerLeft) * (1 - progress) + metrics.targetX * progress;
     const top = (metrics.identityDocTop - headerTop) * (1 - progress) + metrics.targetIdentityY * progress;
-    identity.style.width = identityWidth + "px";
-    identity.style.height = (metrics.identityHeight / scale) + "px";
-    identity.style.transform = "translate(" + (left / scale) + "px, " + (top / scale) + "px) scale(" + identityScale + ")";
-    name.style.maxWidth = `${identityWidth * (1 - progress * 0.45)}px`;
-    const idLeft = (nameWidth + 8) * progress;
-    id.style.left = `${idLeft}px`;
-    id.style.top = `${nameHeight * (1 - progress) + (nameHeight - idHeight) / 2 * progress}px`;
-    id.style.width = `${Math.max(0, identityWidth - idLeft)}px`;
+    identity.style.transform = 'translate3d(' + (left / scale) + 'px, ' + (top / scale) + 'px, 0) scale(' + identityScale + ')';
+    const idLeft = (metrics.nameWidth + 8) * progress;
+    const idTop = metrics.nameHeight * (1 - progress) + (metrics.nameHeight - metrics.idHeight) / 2 * progress;
+    if (id) id.style.transform = 'translate3d(' + idLeft + 'px, ' + idTop + 'px, 0)';
     const countText = document.getElementById('page-title-sub')?.textContent || '';
     if (count.textContent !== countText) count.textContent = countText;
-    count.style.top = `${nameHeight + 4}px`;
-    count.style.opacity = progress.toFixed(3);
-    count.setAttribute('aria-hidden', progress === 0 ? 'true' : 'false');
-    root.style.setProperty('--profile-collapse', progress.toFixed(3));
+    const countOpacity = progress < 0.02 ? 0 : progress;
+    count.style.opacity = countOpacity.toFixed(3);
+    count.setAttribute('aria-hidden', countOpacity === 0 ? 'true' : 'false');
     const reveal = clampProgress((scroll - metrics.identityDocTop + metrics.identityHeight * 0.25) / (96 * scale));
-    root.style.setProperty('--profile-header-reveal', (reveal * reveal * (3 - 2 * reveal)).toFixed(3));
+    setProfileScrollVars(progress.toFixed(3), (reveal * reveal * (3 - 2 * reveal)).toFixed(3));
 }
 
 function teardownProfileScrollTracking() {
@@ -225,8 +252,7 @@ function teardownProfileScrollTracking() {
     profileScrollCleanup = null;
     restoreProfileIdentity();
     document.body.classList.remove('profile-has-banner');
-    document.documentElement.style.setProperty('--profile-collapse', '0');
-    document.documentElement.style.setProperty('--profile-header-reveal', '0');
+    clearProfileScrollVars();
 }
 
 function setupProfileScrollTracking() {
