@@ -323,39 +323,12 @@ export function openMobileSidebar({ opener = document.activeElement } = {}) {
     }, { capture: true, signal });
 
     let swipe = null;
-    let suppressClick = false;
-    let suppressClickTimer = 0;
-    const swallowDismissClick = (event) => {
-        if (!suppressClick) return;
-        suppressClick = false;
-        window.clearTimeout(suppressClickTimer);
-        event.preventDefault();
-        event.stopPropagation();
-    };
-    const armDismissClickSuppression = () => {
-        suppressClick = true;
-        window.clearTimeout(suppressClickTimer);
-        // touchend はキャンセルできないことがあり、続く click が下のリンクを開く。
-        document.addEventListener('click', swallowDismissClick, true);
-        suppressClickTimer = window.setTimeout(() => {
-            suppressClick = false;
-            document.removeEventListener('click', swallowDismissClick, true);
-        }, 400);
-    };
     overlay.addEventListener('touchstart', (event) => {
         swipe = null;
         if (event.touches.length !== 1 || overflow?.panel.contains(event.target)) return;
         const touch = event.touches[0];
         swipe = { id: touch.identifier, x: touch.clientX, y: touch.clientY };
     }, { passive: true, signal });
-    overlay.addEventListener('touchmove', (event) => {
-        if (!swipe || event.touches.length !== 1) return;
-        const touch = event.touches[0];
-        if (touch.identifier !== swipe.id) return;
-        const dx = touch.clientX - swipe.x;
-        const dy = touch.clientY - swipe.y;
-        if (dx < -10 && -dx > Math.abs(dy) * 1.3 && event.cancelable) event.preventDefault();
-    }, { passive: false, signal });
     overlay.addEventListener('touchend', (event) => {
         const start = swipe;
         swipe = null;
@@ -366,7 +339,6 @@ export function openMobileSidebar({ opener = document.activeElement } = {}) {
         const dy = touch.clientY - start.y;
         if (dx <= -40 && -dx > Math.abs(dy) * 1.3) {
             if (event.cancelable) event.preventDefault();
-            armDismissClickSuppression();
             closeMobileSidebar();
         }
     }, { passive: false, signal });
