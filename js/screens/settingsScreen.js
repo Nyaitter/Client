@@ -2547,6 +2547,95 @@ export async function showSettingsScreen(
         }, { offset: Number.NEGATIVE_INFINITY }).element;
     }
 
+    function setupHomeTabTouchReorder(list, selector, commitOrder) {
+        let gesture = null;
+        let holdTimer;
+
+        function finishTouch(commit = false) {
+            if (!gesture) return;
+            clearTimeout(holdTimer);
+            const { item, next, active } = gesture;
+            gesture = null;
+            item.draggable = true;
+            if (!active) return;
+            item.classList.remove('dragging', 'is-touch-dragging');
+            item.style.removeProperty('translate');
+            list.classList.remove('drag-over');
+            if (item.parentElement !== list || item.nextElementSibling === next) return;
+            if (commit) {
+                commitOrder();
+            } else {
+                list.insertBefore(item, next?.parentElement === list ? next : null);
+            }
+        }
+
+        list.addEventListener('touchstart', (event) => {
+            finishTouch();
+            const item = event.target.closest(selector);
+            if (!item || event.target.closest('button') || event.touches.length !== 1) return;
+            const { identifier, clientX, clientY } = event.touches[0];
+            gesture = { item, identifier, clientX, clientY, lastY: clientY, active: false };
+            item.draggable = false;
+            holdTimer = setTimeout(() => {
+                if (item.parentElement !== list || !list.isConnected) {
+                    finishTouch();
+                    return;
+                }
+                gesture.active = true;
+                gesture.next = item.nextElementSibling;
+                gesture.top = item.offsetTop;
+                item.classList.add('dragging', 'is-touch-dragging');
+                list.classList.add('drag-over');
+            }, 400);
+        }, { passive: true });
+
+        list.addEventListener('contextmenu', (event) => {
+            if (gesture) event.preventDefault();
+        });
+
+        list.addEventListener('touchmove', (event) => {
+            if (!gesture) return;
+            const { item, identifier, clientX, clientY, active } = gesture;
+            const touch = Array.from(event.changedTouches).find((point) => point.identifier === identifier);
+            if (!touch) return;
+            const y = touch.clientY;
+            if (!active) {
+                if (Math.hypot(touch.clientX - clientX, y - clientY) > 5) finishTouch();
+                return;
+            }
+            if (!event.cancelable || item.parentElement !== list) {
+                finishTouch();
+                return;
+            }
+            event.preventDefault();
+            event.stopPropagation();
+            const movingDown = y > gesture.lastY;
+            if (y !== gesture.lastY) {
+                while (true) {
+                    const neighbor = movingDown ? item.nextElementSibling : item.previousElementSibling;
+                    if (!neighbor) break;
+                    const box = neighbor.getBoundingClientRect();
+                    const midpoint = box.top + box.height / 2;
+                    if (movingDown ? y < midpoint : y > midpoint) break;
+                    list.insertBefore(item, movingDown ? neighbor.nextElementSibling : neighbor);
+                }
+            }
+            gesture.lastY = y;
+            item.style.translate = `0 ${y - clientY + gesture.top - item.offsetTop}px`;
+        }, { passive: false });
+
+        list.addEventListener('touchend', (event) => {
+            if (!gesture || !Array.from(event.changedTouches).some((point) => point.identifier === gesture.identifier)) return;
+            if (gesture.active) {
+                event.preventDefault();
+                event.stopPropagation();
+            }
+            finishTouch(true);
+        }, { passive: false });
+
+        list.addEventListener('touchcancel', () => finishTouch());
+    }
+
     function setupHomeTabsCustomizer() {
         const list = document.getElementById('home-tabs-list');
         if (!list) return;
@@ -2595,10 +2684,7 @@ export async function showSettingsScreen(
             }
         });
 
-        list.addEventListener('drop', (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            list.classList.remove('drag-over');
+        function commitOrder() {
             if (!homeTabItems) return;
             const order = Array.from(list.querySelectorAll('.home-tab-item'))
                 .map((el) => el.dataset.tabKey)
@@ -2606,7 +2692,20 @@ export async function showSettingsScreen(
             homeTabItems.sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
             persistHomeTabItems();
             renderHomeTabsCustomizer();
+        }
+
+        list.addEventListener('drop', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            list.classList.remove('drag-over');
+            if (draggedItem) {
+                draggedItem.classList.remove('dragging');
+                draggedItem = null;
+            }
+            commitOrder();
         });
+
+        setupHomeTabTouchReorder(list, '.home-tab-item', commitOrder);
 
         list.addEventListener('click', (e) => {
             const actionBtn = e.target.closest('[data-action]');
@@ -2753,10 +2852,7 @@ export async function showSettingsScreen(
             }
         });
 
-        list.addEventListener('drop', (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            list.classList.remove('drag-over');
+        function commitOrder() {
             if (!homeGroupTabItems) return;
             const order = Array.from(list.querySelectorAll('.home-group-tab-item'))
                 .map((el) => el.dataset.groupId)
@@ -2764,7 +2860,20 @@ export async function showSettingsScreen(
             homeGroupTabItems.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
             persistHomeGroupTabItems();
             renderHomeGroupTabsCustomizer();
+        }
+
+        list.addEventListener('drop', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            list.classList.remove('drag-over');
+            if (draggedItem) {
+                draggedItem.classList.remove('dragging');
+                draggedItem = null;
+            }
+            commitOrder();
         });
+
+        setupHomeTabTouchReorder(list, '.home-group-tab-item', commitOrder);
 
         list.addEventListener('click', (e) => {
             const actionBtn = e.target.closest('[data-group-action]');

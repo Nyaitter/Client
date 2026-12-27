@@ -1642,6 +1642,12 @@ body[data-active-screen="settings-screen"] #content-area { flex: 1; min-height: 
     transform: scale(0.98);
 }
 
+.home-tab-item.is-touch-dragging,
+.home-group-tab-item.is-touch-dragging {
+    position: relative;
+    z-index: 1;
+}
+
 .home-tab-item.is-hidden,
 .home-group-tab-item.is-hidden {
     opacity: 0.55;
