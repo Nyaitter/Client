@@ -55,7 +55,7 @@
   "dialog.input_label": "입력",
   "dm.accept": "수락",
   "dm.decline_delete": "거절하고 삭제",
-  "dm.empty": "아직 메시지가 없습니다.<br>첫 다이렉트 메시지를 보내보세요.",
+  "dm.empty": "아직 메시지가 없습니다.\n첫 다이렉트 메시지를 보내보세요.",
   "dm.fallback_title": "메시지",
   "dm.input_placeholder": "메시지 입력 (Ctrl+Enter로 전송)",
   "dm.join_call": "통화 참여",

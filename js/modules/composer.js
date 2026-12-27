@@ -225,15 +225,14 @@ export function openAttachSettings(anchor, options) {
     );
 }
 
-function closePostScheduleMenu(container) {
+export function closePostScheduleMenu(container) {
     const menu = container?.querySelector('.post-schedule-menu');
     const button = container?.querySelector('.post-schedule-button');
+    if (menu?.hasAttribute('popover')) menu.hidePopover();
     menu?.classList.add('hidden');
     button?.setAttribute('aria-expanded', 'false');
-    if (container?._postScheduleOutsideHandler) {
-        document.removeEventListener('pointerdown', container._postScheduleOutsideHandler, true);
-        container._postScheduleOutsideHandler = null;
-    }
+    container?._postScheduleMenuController?.abort();
+    if (container) container._postScheduleMenuController = null;
 }
 
 function updatePostScheduleButton(container) {

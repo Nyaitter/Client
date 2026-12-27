@@ -55,7 +55,7 @@
   "dialog.input_label": "輸入",
   "dm.accept": "接受",
   "dm.decline_delete": "拒絕並刪除",
-  "dm.empty": "還沒有訊息。<br>傳送你的第一則私訊吧。",
+  "dm.empty": "還沒有訊息。\n傳送你的第一則私訊吧。",
   "dm.fallback_title": "訊息",
   "dm.input_placeholder": "輸入訊息（Ctrl+Enter 傳送）",
   "dm.join_call": "加入通話",

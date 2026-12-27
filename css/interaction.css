@@ -502,6 +502,7 @@ body[data-active-screen='dm-screen'] #content-area {
 }
 
 .dm-empty-state p {
+    white-space: pre-line;
     margin: 0 0 1.25rem;
     line-height: 1.5;
 }

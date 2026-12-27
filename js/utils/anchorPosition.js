@@ -49,8 +49,14 @@ export function positionElementRelativeToAnchor(
 ) {
     if (!element || !anchor) return;
 
-    const viewportWidth = window.innerWidth || document.documentElement.clientWidth || 360;
-    const viewportHeight = window.innerHeight || document.documentElement.clientHeight || 640;
+    const inTopLayer = element.showPopover && element.matches(':popover-open');
+    const viewport = inTopLayer ? window.visualViewport : null;
+    const viewportWidth = viewport?.width || window.innerWidth || document.documentElement.clientWidth || 360;
+    const viewportHeight = viewport?.height || window.innerHeight || document.documentElement.clientHeight || 640;
+    const viewportLeft = viewport?.offsetLeft ?? 0;
+    const viewportTop = viewport?.offsetTop ?? 0;
+    const viewportRight = viewportLeft + viewportWidth;
+    const viewportBottom = viewportTop + viewportHeight;
     const scrollX = useFixed ? 0 : (window.scrollX || window.pageXOffset || 0);
     const scrollY = useFixed ? 0 : (window.scrollY || window.pageYOffset || 0);
 
@@ -73,8 +79,8 @@ export function positionElementRelativeToAnchor(
 
     let top;
     const preferTop = placement.startsWith('top');
-    const spaceBelow = viewportHeight - anchorRect.bottom - gap - margin;
-    const spaceAbove = anchorRect.top - gap - margin;
+    const spaceBelow = viewportBottom - anchorRect.bottom - gap - margin;
+    const spaceAbove = anchorRect.top - viewportTop - gap - margin;
 
     if (preferTop) {
         if (spaceAbove >= menuHeight || spaceAbove >= spaceBelow) {
@@ -94,22 +100,22 @@ export function positionElementRelativeToAnchor(
     const preferEnd = placement.endsWith('end');
     if (preferEnd) {
         left = anchorRect.right - menuWidth;
-        if (left < margin) {
+        if (left < viewportLeft + margin) {
             left = anchorRect.left;
         }
     } else {
         left = anchorRect.left;
-        if (left + menuWidth > viewportWidth - margin) {
+        if (left + menuWidth > viewportRight - margin) {
             left = anchorRect.right - menuWidth;
         }
     }
 
-    const clampedTop = Math.max(margin, Math.min(top, viewportHeight - menuHeight - margin));
-    const clampedLeft = Math.max(margin, Math.min(left, viewportWidth - menuWidth - margin));
+    const clampedTop = Math.max(viewportTop + margin, Math.min(top, viewportBottom - menuHeight - margin));
+    const clampedLeft = Math.max(viewportLeft + margin, Math.min(left, viewportRight - menuWidth - margin));
 
     // fixed の基準が変形した先祖になっているときは、その枠の分を引いて
     // 先祖の倍率で割る。そうしないと画面の別の場所へ飛ぶ。
-    const containingBlock = useFixed ? getFixedContainingBlock(element) : null;
+    const containingBlock = useFixed && !inTopLayer ? getFixedContainingBlock(element) : null;
     if (containingBlock) {
         const blockRect = containingBlock.getBoundingClientRect();
         const blockWidth = containingBlock.offsetWidth || blockRect.width;

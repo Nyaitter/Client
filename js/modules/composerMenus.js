@@ -2,6 +2,7 @@ import { loadStylesheets } from './stylesheets.js';
 import { t } from './i18n.js';
 import { ICONS } from '../icons.js';
 import { getCurrentUser } from '../state.js';
+import { getActiveScreenContext } from '../screenManager.js';
 import { getAccountList, refreshAccountList } from './auth.js';
 import { getEmoji } from './format.js';
 import { userAvatarAttributes } from '../utils/userAvatar.js';
@@ -107,6 +108,7 @@ export function renderPostScheduleMenu(container) {
                     <small>${t('post.schedule_hint')}</small>
                 </span>
             </div>
+            <button type="button" class="post-schedule-close" aria-label="${t('common.close')}">×</button>
             ${currentSchedule ? `<div class="post-schedule-current">${t('post.schedule_set')} <strong>${escapeHTML(currentSchedule)}</strong></div>` : ''}
         </div>
 
@@ -154,6 +156,10 @@ export function renderPostScheduleMenu(container) {
     menu.querySelectorAll('[data-schedule-mode]').forEach((button) => {
         button.addEventListener('click', () => setMode(button.dataset.scheduleMode));
     });
+    menu.querySelector('.post-schedule-close').addEventListener('click', () => {
+        D.closePostScheduleMenu(container);
+        container.querySelector('.post-schedule-button')?.focus({ preventScroll: true });
+    });
     menu.querySelector('.post-schedule-clear')?.addEventListener('click', () => {
         container._scheduledAt = null;
         D.updatePostScheduleButton(container);
@@ -196,14 +202,32 @@ export async function togglePostScheduleMenu(container) {
     }
     renderPostScheduleMenu(container);
     menu.classList.remove('hidden');
+    if (menu.showPopover) {
+        menu.popover = 'manual';
+        menu.showPopover();
+    }
     button.setAttribute('aria-expanded', 'true');
-    positionElementRelativeToAnchor(menu, button, { placement: 'top-start', gap: 6, useFixed: true });
-    const handler = (event) => {
+    const position = () => positionElementRelativeToAnchor(menu, button, {
+        placement: 'top-start',
+        margin: 12,
+        useFixed: true,
+    });
+    position();
+
+    const controller = new AbortController();
+    container._postScheduleMenuController = controller;
+    const { signal } = controller;
+    document.addEventListener('pointerdown', (event) => {
         if (menu.contains(event.target) || button.contains(event.target)) return;
         D.closePostScheduleMenu(container);
-    };
-    container._postScheduleOutsideHandler = handler;
-    document.addEventListener('pointerdown', handler, true);
+    }, { capture: true, signal });
+    window.addEventListener('resize', position, { signal });
+    window.visualViewport?.addEventListener('resize', position, { signal });
+    window.visualViewport?.addEventListener('scroll', position, { signal });
+    getActiveScreenContext()?.signal.addEventListener('abort', () => D.closePostScheduleMenu(container), {
+        once: true,
+        signal,
+    });
 }
 
 export function renderPostReplyControlMenu(container) {

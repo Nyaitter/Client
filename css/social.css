@@ -484,6 +484,19 @@
 .profile-identity { display: contents; }
 
 @media (max-width: 544px) {
+    #profile-tabs,
+    #profile-sub-tabs-container {
+        max-inline-size: 100%;
+    }
+
+    [data-nyaitter-ui='nui'] #profile-tabs .tab-button.nui-tab,
+    [data-nyaitter-ui='nui'] #profile-sub-tabs-container .tab-button.nui-tab {
+        flex: 1 0 auto;
+        min-width: 0;
+        white-space: nowrap;
+        padding-inline: 0.65rem;
+    }
+
     .profile-identity { display: block; }
     body[data-active-screen='profile-screen'] #profile-header:not(.has-profile-banner) .profile-hero-main {
         padding-top: 3.5rem;
@@ -1650,12 +1663,13 @@
 }
 
 .post-drafts-menu {
-    position: fixed;
-    z-index: 350;
+    grid-column: 1 / -1;
+    justify-self: end;
+    box-sizing: border-box;
     display: flex;
     flex-direction: column;
-    width: min(18rem, var(--draft-menu-width));
-    max-height: min(22rem, var(--draft-menu-height));
+    width: min(18rem, 100%);
+    max-height: min(22rem, 40dvh);
     overflow: auto;
     overscroll-behavior: contain;
     touch-action: pan-y;
@@ -2473,6 +2487,7 @@
 }
 
 .group-role-edit-form .group-perm-row {
+    position: relative;
     display: flex;
     flex-direction: row;
     align-items: center;
@@ -2482,6 +2497,14 @@
     padding: 0.6rem 0;
     border-bottom: 0.8px solid var(--border-color);
     cursor: pointer;
+}
+
+.group-role-edit-form .group-role-perm-checkbox {
+    inset-inline-start: 0;
+    width: 1px;
+    min-height: 0;
+    padding: 0;
+    border: 0;
 }
 
 .group-perm-row:last-child {

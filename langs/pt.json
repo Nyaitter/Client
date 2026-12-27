@@ -55,7 +55,7 @@
   "dialog.input_label": "Entrada",
   "dm.accept": "Aceitar",
   "dm.decline_delete": "Recusar e eliminar",
-  "dm.empty": "Ainda não há mensagens.<br>Envie a sua primeira mensagem direta.",
+  "dm.empty": "Ainda não há mensagens.\nEnvie a sua primeira mensagem direta.",
   "dm.fallback_title": "Mensagem",
   "dm.input_placeholder": "Escreva uma mensagem (Ctrl+Enter para enviar)",
   "dm.join_call": "Entrar na chamada",

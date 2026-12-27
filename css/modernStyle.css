@@ -9,9 +9,9 @@ html[data-ui-style="modern"] {
 
     --nui-glass: var(--pg-bg-color);
     --nui-glass-border: var(--nui-border);
-    --nui-glass-floating-filter: blur(22px) saturate(180%);
-    --nui-glass-overlay-filter: blur(18px) saturate(160%);
-    --nui-glass-bar-filter: blur(24px) saturate(170%);
+    --nui-glass-floating-filter: blur(1.12px) saturate(175%);
+    --nui-glass-overlay-filter: blur(6.4px) saturate(150%);
+    --nui-glass-bar-filter: blur(2.4px) saturate(160%);
     --nui-glass-specular: rgb(255 255 255 / 0.55);
     --nui-glass-foot: rgb(0 0 0 / 0.10);
     --nui-rim-top: rgb(255 255 255 / 0.35);
@@ -25,20 +25,15 @@ html[data-ui-style="modern"] {
 
 @supports (color: color-mix(in srgb, white, transparent)) {
     html[data-ui-style="modern"] {
-        --nui-glass: color-mix(in srgb, var(--nui-surface) 94%, transparent);
+        --nui-glass: color-mix(in srgb, var(--nui-surface) 85%, transparent);
         --nui-popover-bg: color-mix(in srgb, var(--nui-surface) 94%, transparent);
         --nui-glass-border: color-mix(in srgb, var(--nui-text) 14%, transparent);
     }
 }
 
-/* 屈折が使える環境でも、ドックと見出しの文字が背面に溶けないよう
-   薄い面の色を残す。完全な透明だと、流れる投稿がラベルの下で読めてしまう。 */
+/* 屈折が使える環境では、面に色を重ねず背面を見せる。 */
 html[data-ui-style="modern"]:where([data-modern-glass-refraction]) {
-    --nui-glass: color-mix(in srgb, var(--nui-surface) 94%, transparent);
-}
-
-html[data-ui-style="modern"][data-theme="dark"]:where([data-modern-glass-refraction]) {
-    --nui-glass: color-mix(in srgb, var(--nui-surface) 95%, transparent);
+    --nui-glass: transparent;
 }
 
 @supports (background-color: color-mix(in srgb, white, transparent)) {
@@ -98,27 +93,6 @@ html[data-ui-style="modern"] .modal-content {
         inset 0 0.8px 0 var(--nui-rim-top),
         inset 0 -0.8px 0 var(--nui-rim-bottom),
         var(--nui-shadow-md);
-}
-
-/* 屈折フィルターが面の塗りを薄く見せることがあるので、アイコンの下に
-   同じガラス色の層を敷いて、ドックのラベルが背面の投稿と混ざらないようにする。 */
-html[data-ui-style="modern"] #left-nav::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: 0;
-    border-radius: inherit;
-    background: color-mix(in srgb, var(--nui-surface) 42%, transparent);
-    pointer-events: none;
-}
-
-html[data-ui-style="modern"] #left-nav > * {
-    position: relative;
-    z-index: 1;
-}
-
-html[data-ui-style="modern"][data-modern-glass-refraction] #left-nav {
-    background: var(--nui-glass);
 }
 
 html[data-ui-style="modern"] #left-nav {
@@ -646,7 +620,6 @@ html[data-ui-style="modern"] .post-mask-menu,
 html[data-ui-style="modern"] .post-group-menu,
 html[data-ui-style="modern"] .post-account-menu,
 html[data-ui-style="modern"] .post-schedule-menu,
-html[data-ui-style="modern"] .post-drafts-menu,
 html[data-ui-style="modern"] .attach-settings-popover,
 html[data-ui-style="modern"] .group-timeline-mode-menu,
 html[data-ui-style="modern"] .profile-timeline-mode-menu,
@@ -665,6 +638,10 @@ html[data-ui-style="modern"] .nyaitter-toast {
         inset 0 0.8px 0 var(--nui-rim-top),
         inset 0 -0.8px 0 var(--nui-rim-bottom),
         var(--nui-shadow-md);
+}
+
+html[data-ui-style="modern"] .post-schedule-menu {
+    --nui-popover-bg: var(--nui-surface);
 }
 
 /* ポストの「…」メニューは、押したボタンの角から開き、閉じるときは
@@ -709,6 +686,7 @@ html[data-ui-style="modern"][data-nyaitter-ui="nui"] #page-header,
 html[data-ui-style="modern"] .timeline-tabs-sticky-container,
 html[data-ui-style="modern"] #profile-tabs,
 html[data-ui-style="modern"] #profile-sub-tabs-container,
+html[data-ui-style="modern"] .settings-group-list,
 html[data-ui-style="modern"] .group-ui-page-heading {
     background: var(--nui-glass);
     -webkit-backdrop-filter: var(--nui-glass-bar-filter);
@@ -1333,14 +1311,6 @@ html[data-ui-style="modern"] #settings-form h3:focus-visible {
     border-radius: var(--nui-radius-sm);
 }
 
-html[data-ui-style="modern"] .settings-redesigned .settings-group-list,
-html[data-ui-style="modern"] .settings-search {
-    background: transparent;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-    box-shadow: none;
-}
-
 html[data-ui-style="modern"] .settings-search input:focus-visible,
 html[data-ui-style="modern"] .settings-switch-row input:focus-visible + .settings-toggle-track,
 html[data-ui-style="modern"] #settings-form button:focus-visible,
@@ -1538,19 +1508,6 @@ html[data-ui-style="modern"] .collection-row-title:focus-visible {
     color: var(--primary-color);
 }
 
-html[data-ui-style="modern"] .mobile-sidebar-panel {
-    background: color-mix(in srgb, var(--nui-surface) 94%, transparent);
-    -webkit-backdrop-filter: blur(24px) saturate(160%);
-    backdrop-filter: blur(24px) saturate(160%);
-    box-shadow:
-        inset -0.8px 0 0 var(--nui-rim-top),
-        0.35rem 0 1.4rem rgba(0, 0, 0, 0.18);
-}
-
-html[data-ui-style="modern"] .nav-overflow-panel {
-    background: var(--nui-popover-bg);
-}
-
 html[data-ui-style="modern"] .nui-button:active:not(:disabled),
 html[data-ui-style="modern"] #nav-menu-top > .nav-item-post:active:not(:disabled),
 html[data-ui-style="modern"] .mobile-sidebar-content > .nav-item-post:active:not(:disabled),
@@ -1745,29 +1702,7 @@ html[data-ui-style="modern"] #main-screen .post-form textarea {
     min-height: 36px;
 }
 
-/* Desktop and tablet: one continuous three-column SNS. Glass stays on
-   the mobile dock, sticky bars, drawers, and menus. */
 @media (min-width: 545px) {
-    html[data-ui-style="modern"] #left-nav,
-    html[data-ui-style="modern"][data-modern-glass-refraction] #left-nav {
-        background: var(--nui-bg);
-        -webkit-backdrop-filter: none;
-        backdrop-filter: none;
-        border: none;
-        border-radius: 0;
-        box-shadow: none;
-    }
-
-    html[data-ui-style="modern"] #left-nav::before {
-        display: none;
-    }
-
-    html[data-ui-style="modern"]:not(.modern-dock-composer-open, .modern-dock-composer-animating, .modern-dock-composer-closing)
-    #left-nav:not([data-modern-glass]) {
-        background-clip: border-box;
-        box-shadow: none;
-    }
-
     html[data-ui-style="modern"] #main-content,
     html[data-ui-style="modern"] #right-sidebar {
         background: var(--nui-bg);

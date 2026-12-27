@@ -55,7 +55,7 @@
   "dialog.input_label": "输入",
   "dm.accept": "接受",
   "dm.decline_delete": "拒绝并删除",
-  "dm.empty": "还没有消息。<br>发送你的第一条私信吧。",
+  "dm.empty": "还没有消息。\n发送你的第一条私信吧。",
   "dm.fallback_title": "消息",
   "dm.input_placeholder": "输入消息（Ctrl+Enter 发送）",
   "dm.join_call": "加入通话",

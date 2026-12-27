@@ -56,7 +56,7 @@
   "dialog.input_label": "入力内容",
   "dm.accept": "承認する",
   "dm.decline_delete": "拒否・削除",
-  "dm.empty": "まだメッセージはありません。<br>ダイレクトメッセージを送ってみましょう。",
+  "dm.empty": "まだメッセージはありません。\nダイレクトメッセージを送ってみましょう。",
   "dm.fallback_title": "メッセージ",
   "dm.input_placeholder": "メッセージを入力",
   "dm.join_call": "通話に参加",

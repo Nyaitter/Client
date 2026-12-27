@@ -56,7 +56,7 @@
   "dialog.input_label": "Input",
   "dm.accept": "Accept",
   "dm.decline_delete": "Decline & delete",
-  "dm.empty": "No messages yet.<br>Send your first direct message.",
+  "dm.empty": "No messages yet.\nSend your first direct message.",
   "dm.fallback_title": "Message",
   "dm.input_placeholder": "Type a message",
   "dm.join_call": "Join call",

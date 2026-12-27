@@ -55,7 +55,7 @@
   "dialog.input_label": "Saisie",
   "dm.accept": "Accepter",
   "dm.decline_delete": "Refuser et supprimer",
-  "dm.empty": "Aucun message pour le moment.<br>Envoyez votre premier message direct.",
+  "dm.empty": "Aucun message pour le moment.\nEnvoyez votre premier message direct.",
   "dm.fallback_title": "Message",
   "dm.input_placeholder": "Écrivez un message (Ctrl+Entrée pour envoyer)",
   "dm.join_call": "Rejoindre l'appel",

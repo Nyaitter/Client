@@ -55,7 +55,7 @@
   "dialog.input_label": "Eingabe",
   "dm.accept": "Annehmen",
   "dm.decline_delete": "Ablehnen und löschen",
-  "dm.empty": "Noch keine Nachrichten.<br>Sende deine erste Direktnachricht.",
+  "dm.empty": "Noch keine Nachrichten.\nSende deine erste Direktnachricht.",
   "dm.fallback_title": "Nachricht",
   "dm.input_placeholder": "Nachricht schreiben (Strg+Enter zum Senden)",
   "dm.join_call": "Anruf beitreten",

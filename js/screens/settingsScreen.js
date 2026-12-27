@@ -3238,6 +3238,23 @@ export async function showSettingsScreen(
     bindSettingsHandleEditor(settingsRoot, () => requestSettingsSave(document.getElementById('settings-form')));
     const stopUsageUpdates = bindSettingsNetworkUsage(settingsRoot);
     settingsScreenContext?.addCleanup(stopUsageUpdates);
+    const detail = settingsRoot.querySelector('#settings-form');
+    const detailHeading = detail.querySelector('.settings-detail-heading');
+    const updateHeadingHeight = () => {
+        detail.style.setProperty('--settings-heading-height', `${detailHeading.offsetHeight}px`);
+    };
+    const headingObserver = new ResizeObserver(updateHeadingHeight);
+    headingObserver.observe(detailHeading);
+    updateHeadingHeight();
+    settingsScreenContext?.addCleanup(() => headingObserver.disconnect());
+    detail.addEventListener('focusin', (event) => {
+        const target = event.target;
+        if (detailHeading.contains(target)) return;
+        if (target.getBoundingClientRect().top < detailHeading.getBoundingClientRect().bottom) {
+            target.scrollIntoView({ block: 'nearest' });
+        }
+    });
+
     bindSettingsDiscovery(settingsRoot, selectSettingsGroup);
     initAdvancedThemeSettings(settingsRoot);
     const badgeRoute = /^#settings\/profile\/badges(?:\?([^#]*))?$/.exec(location.hash);
@@ -3257,8 +3274,7 @@ export async function showSettingsScreen(
         picker.tabIndex = -1;
         requestAnimationFrame(() => {
             if (!picker.isConnected || location.hash !== '#settings/profile/badges') return;
-            const heading = settingsRoot.querySelector('.settings-detail-heading');
-            picker.style.scrollMarginBlockStart = (heading?.offsetHeight || 0) + 'px';
+            updateHeadingHeight();
             picker.scrollIntoView({ block: 'start' });
             picker.focus({ preventScroll: true });
         });

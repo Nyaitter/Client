@@ -55,7 +55,7 @@
   "dialog.input_label": "الإدخال",
   "dm.accept": "قبول",
   "dm.decline_delete": "رفض وحذف",
-  "dm.empty": "لا رسائل بعد.<br>أرسل أول رسالة مباشرة لك.",
+  "dm.empty": "لا رسائل بعد.\nأرسل أول رسالة مباشرة لك.",
   "dm.fallback_title": "رسالة",
   "dm.input_placeholder": "اكتب رسالة (Ctrl+Enter للإرسال)",
   "dm.join_call": "الانضمام إلى المكالمة",

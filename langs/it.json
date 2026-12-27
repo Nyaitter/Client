@@ -55,7 +55,7 @@
   "dialog.input_label": "Inserimento",
   "dm.accept": "Accetta",
   "dm.decline_delete": "Rifiuta ed elimina",
-  "dm.empty": "Ancora nessun messaggio.<br>Invia il tuo primo messaggio diretto.",
+  "dm.empty": "Ancora nessun messaggio.\nInvia il tuo primo messaggio diretto.",
   "dm.fallback_title": "Messaggio",
   "dm.input_placeholder": "Scrivi un messaggio (Ctrl+Invio per inviare)",
   "dm.join_call": "Partecipa alla chiamata",

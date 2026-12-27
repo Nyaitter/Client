@@ -62,6 +62,23 @@
     gap: 0;
 }
 
+@media (max-width: 544px) {
+    #main-screen .timeline-tabs-sticky-container {
+        max-inline-size: 100%;
+    }
+
+    [data-nyaitter-ui='nui'] #main-screen .timeline-tabs.nui-tabs {
+        min-width: 100%;
+        width: max-content;
+    }
+
+    [data-nyaitter-ui='nui'] #main-screen .timeline-tabs .timeline-tab-button {
+        flex: 1 0 auto;
+        min-width: 0;
+        padding-inline: 0.55rem;
+    }
+}
+
 .post-form-sticky-container {
     background-color: var(
         --main-bg-color
@@ -1764,6 +1781,7 @@
     position: fixed;
     z-index: 10020;
     width: min(288px, calc(100vw - 19.2px));
+    margin: 0;
     padding: 0;
     border: 0.8px solid var(--border-color);
     border-radius: 11.2px;
@@ -1771,14 +1789,38 @@
     color: var(--text-color);
     box-shadow: 0 9.6px 25.6px rgba(0, 0, 0, 0.18);
     box-sizing: border-box;
-    overflow: hidden;
+    overflow: auto;
+    overscroll-behavior: contain;
 }
 
 .post-schedule-header {
+    position: relative;
     display: grid;
     gap: 0.65rem;
     padding: 1rem 1rem 0.85rem;
+    padding-inline-end: 3rem;
     border-bottom: 0.8px solid var(--border-color);
+}
+
+.post-schedule-close {
+    position: absolute;
+    inset-block-start: 0.4rem;
+    inset-inline-end: 0.4rem;
+    display: grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--text-color);
+    font-size: 1.25rem;
+    cursor: pointer;
+}
+
+.post-schedule-close:hover {
+    background: var(--light-primary-color);
 }
 
 .post-schedule-heading {

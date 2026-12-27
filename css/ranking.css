@@ -1,4 +1,11 @@
+#ranking-screen {
+    max-inline-size: 100%;
+    min-inline-size: 0;
+}
+
 .ranking-tabs.nui-tabs {
+    max-inline-size: 100%;
+    overscroll-behavior-inline: contain;
     display: flex;
     flex-wrap: nowrap;
     gap: 0;
@@ -41,6 +48,24 @@
     text-decoration: none;
     border-bottom: 1px solid var(--border-color);
 }
+.ranking-position,
+.ranking-score {
+    flex: none;
+    white-space: nowrap;
+}
+
+@media (max-width: 544px) {
+    #ranking-metrics .nui-tab {
+        flex: 0 0 auto;
+        padding-inline: 0.12rem;
+        font-size: 0.72rem;
+        line-height: 1.25;
+        white-space: nowrap;
+        word-break: keep-all;
+        text-align: center;
+    }
+}
+
 .ranking-own .ranking-entry { padding: .65rem 0 0; border: 0; }
 .ranking-avatar { width: 2.1rem; height: 2.1rem; flex: none; border-radius: 50%; object-fit: cover; }
 .ranking-position { min-width: 2ch; text-align: end; }
