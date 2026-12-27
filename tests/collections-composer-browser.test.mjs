@@ -229,6 +229,12 @@ test('Mobile sidebar dismisses with backdrop click, Escape, and left swipe', { s
     const openSidebar = async () => {
         await page.locator('#page-header > #account-button').evaluate(button => button.click());
         await overlay.waitFor();
+        await page.waitForFunction(() => {
+            const overlayNode = document.getElementById('mobile-sidebar-overlay');
+            const panel = overlayNode?.querySelector('.mobile-sidebar-panel');
+            return Boolean(overlayNode && panel && !overlayNode.classList.contains('is-entering')
+                && panel.getBoundingClientRect().x >= 0);
+        });
     };
 
     await openSidebar();

@@ -650,12 +650,31 @@
     align-items: center;
 }
 
+html[data-ui-style="modern"] .sidebar-search-widget {
+    box-sizing: border-box;
+    min-height: 44px;
+    margin: 0 0 16px;
+    padding: 0 14px;
+    border: 0.8px solid var(--nui-border-strong);
+    border-radius: 999px;
+    background: var(--nui-surface);
+    box-shadow: none;
+}
+
+html[data-ui-style="modern"] .sidebar-search-widget:focus-within {
+    border-color: var(--primary-color);
+}
+
 .sidebar-search-widget input {
     border: none;
     background: transparent;
     outline: none;
     font-size: 1rem;
     color: var(--text-color);
+}
+
+html[data-ui-style="modern"] .sidebar-search-widget input {
+    min-width: 0;
 }
 
 .sidebar-search-widget svg {
@@ -1260,69 +1279,9 @@
     stroke-linejoin: round;
 }
 
-.group-ui-form {
-    display: flex;
-    flex-direction: column;
-    gap: 0.9rem;
-}
-
-.group-ui-form label {
-    display: flex;
-    min-width: 0;
-    flex-direction: column;
-    gap: 0.38rem;
-    font-weight: 700;
-}
-
-.group-ui-form input,
-.group-ui-form select {
-    min-height: 2.5rem;
-}
-
-.group-ui-form input,
-.group-ui-form textarea,
-.group-ui-form select {
-    box-sizing: border-box;
-    width: 100%;
-    padding: 0.65rem 0.75rem;
-    border: 0.8px solid var(--border-color);
-    border-radius: 6.4px;
-    background: var(--main-bg-color);
-    color: var(--text-color);
-    font: inherit;
-}
-
-.group-ui-form textarea {
-    min-height: 6rem;
-    resize: vertical;
-}
-
 .group-ui-role-select {
     min-width: 8rem;
     padding: 0.45rem 0.65rem;
-}
-
-.group-ui-form fieldset {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.45rem 0.9rem;
-    margin: 0;
-    padding: 0;
-    border: 0;
-}
-
-.group-ui-form fieldset legend {
-    width: 100%;
-    margin-bottom: 0.25rem;
-    font-weight: 700;
-}
-
-.group-ui-form fieldset label {
-    flex-direction: row;
-    align-items: center;
-    gap: 0.35rem;
-    font-size: 0.9rem;
-    font-weight: 400;
 }
 
 .post-group-menu {

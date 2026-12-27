@@ -220,14 +220,6 @@ body[data-active-screen='dm-screen'] #content-area,
     display: none;
 }
 
-#dm-conversation-container {
-    display: flex;
-    flex-direction: column;
-    flex: 1 1 0;
-    min-height: 0;
-    height: 0;
-}
-
 .profile-menu-button.dm-button svg {
     display: block;
     width: 14.4px;
@@ -235,18 +227,6 @@ body[data-active-screen='dm-screen'] #content-area,
     pointer-events: none;
 }
 
-.attachment-media-load {
-    display: block;
-    width: 100%;
-    padding: 1.5rem 2rem;
-    border: 0;
-    background: var(--bg-color);
-    color: var(--primary-color);
-    font: inherit;
-    cursor: pointer;
-}
-
-#create-dm-modal input,
 #dm-manage-modal input {
     box-sizing: border-box;
     background-color: var(--main-bg-color);
