@@ -37,10 +37,13 @@ html[data-quickspace-embed='1'] #main-content {
     border: none;
 }
 
+html[data-quickspace-embed='1'] {
+    overflow: hidden;
+}
+
 html[data-quickspace-embed='1'],
 html[data-quickspace-embed='1'] body {
     height: 100%;
-    overflow: hidden;
 }
 
 html[data-quickspace-embed='1'] #main-content,
@@ -199,6 +202,10 @@ html[data-quickspace-embed='1'] body {
     white-space: nowrap;
 }
 
+.quickspace-open-main {
+    padding: 6px 8px;
+}
+
 .quickspace-open-main,
 .quickspace-close {
     flex: 0 0 auto;
@@ -208,7 +215,6 @@ html[data-quickspace-embed='1'] body {
     cursor: pointer;
     font: inherit;
     font-weight: 700;
-    padding: 6px 8px;
     border-radius: 8px;
 }
 

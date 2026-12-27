@@ -81,13 +81,18 @@
 
 #lists-screen .lists-manage .nui-button,
 #lists-screen .lists-manage .nui-button-secondary,
-#lists-screen .lists-add-member,
-#lists-screen .lists-remove-member {
-    flex: 0 0 auto;
+#lists-screen .lists-add-member {
     width: auto;
     min-height: 36px;
     padding: 0 0.85rem;
     border-radius: 999px;
+}
+
+#lists-screen .lists-manage .nui-button,
+#lists-screen .lists-manage .nui-button-secondary,
+#lists-screen .lists-add-member,
+#lists-screen .lists-remove-member {
+    flex: 0 0 auto;
     font-size: 0.8125rem;
     font-weight: 700;
     line-height: 1;
@@ -322,11 +327,14 @@
     margin: 0.75rem auto 0.35rem;
 }
 
+html[data-ui-style="modern"] #lists-screen .lists-manage .nui-button-secondary {
+    color: var(--nui-text);
+}
+
 html[data-ui-style="modern"] #lists-screen .lists-manage .nui-button-secondary,
 html[data-ui-style="modern"] #lists-screen .lists-remove-member {
     border: 0.8px solid var(--nui-border-strong);
     background: var(--nui-bg);
-    color: var(--nui-text);
 }
 
 html[data-ui-style="modern"] #lists-screen .lists-manage .lists-danger-action {

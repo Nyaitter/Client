@@ -1,7 +1,7 @@
 export default {
     shell: [
         'variables', 'core', 'components', 'timeline', 'markdownFeature',
-        'interaction', 'dmModern', 'social', 'callFeature',
+        'interaction', 'social', 'callFeature',
         'mcs-base', 'mcs-message', 'mcs-call', 'mcs-sound',
         'settings', 'misc', 'adaptive', 'rankAvatar', 'modernStyle', 'quickspace',
         '../vendor/nyarkdown/dist/nyarkdown',

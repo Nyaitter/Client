@@ -1,12 +1,8 @@
-/* ==========================================================================
-   Nyaitter - markdown.css
-   ========================================================================== */
-
 .post-mask-button.active svg,
 .post-lock-button.active svg,
-    .markdown-preview-button.active svg,
-    .nyaitter-ime-button.active svg,
-    .post-announcement-button.active svg {
+.markdown-preview-button.active svg,
+.nyaitter-ime-button.active svg,
+.post-announcement-button.active svg {
     stroke: var(--primary-color);
 }
 
@@ -19,13 +15,6 @@
     border-right-color: transparent;
     border-radius: 50%;
     animation: nyaitter-ime-loading 0.7s linear infinite;
-}
-
-.markdown-preview-button,
-.nyaitter-ime-button,
-.markdown-decoration-button {
-    box-sizing: border-box;
-    border: 0.8px solid transparent;
 }
 
 .markdown-preview-button.active,
@@ -138,9 +127,12 @@ ruby.nyaitter-ime-ruby rt {
     -webkit-text-fill-color: currentColor;
 }
 
-.markdown-textarea-editor [contenteditable="true"].markdown-content-editor,
 .markdown-textarea-editor [contenteditable="false"].markdown-content-editor {
     position: relative;
+}
+
+.markdown-textarea-editor [contenteditable="true"].markdown-content-editor,
+.markdown-textarea-editor [contenteditable="false"].markdown-content-editor {
     z-index: 1;
     display: block;
     width: 100%;
@@ -225,10 +217,14 @@ ruby.nyaitter-ime-ruby rt {
 }
 
 .markdown-editor-selection,
+.markdown-editor-composition {
+    inset: 0;
+}
+
+.markdown-editor-selection,
 .markdown-editor-composition,
 .markdown-editor-caret {
     position: absolute;
-    inset: 0;
     pointer-events: none;
 }
 
@@ -290,7 +286,6 @@ ruby.nyaitter-ime-ruby rt {
 .markdown-edit-preview-backdrop h1,
 .markdown-edit-preview-backdrop h2,
 .markdown-edit-preview-backdrop h3,
-.markdown-edit-preview-backdrop blockquote,
 .markdown-edit-preview-backdrop ul,
 .markdown-edit-preview-backdrop ol,
 .markdown-edit-preview-backdrop pre {
@@ -409,10 +404,6 @@ textarea.markdown-content-editor::selection {
     background-color: rgba(0, 0, 0, 0.05);
     border-color: rgba(0, 0, 0, 0.1);
 }
-
-/* ==========================================================================
-   Extended Markdown Styles (Highlight, Kbd, HR, Tables, Task lists)
-   ========================================================================== */
 
 .markdown-mark,
 mark.markdown-mark {
@@ -695,8 +686,6 @@ body.table-drag-cols * {
     color: var(--nui-muted);
 }
 
-/* ==================== Community Note Create Modal ==================== */
-
 .community-note-create-modal {
     z-index: 1002;
 }
@@ -802,10 +791,6 @@ body.table-drag-cols * {
     cursor: pointer;
     font-size: 0.9rem;
     font-weight: 600;
-}
-
-.community-note-create-btn {
-    white-space: nowrap;
 }
 
 .community-note-rated-label {
@@ -988,8 +973,6 @@ html[data-ui-style='modern'] .community-note-card .community-note-submit:disable
     align-items: center;
     gap: 0.4rem;
 }.post-content .markdown-code-block pre,
-.dm-message .markdown-code-block pre,
-.dm-system-message .markdown-code-block pre,
 .markdown-editor-preview .markdown-code-block pre,
 .markdown-edit-preview-backdrop .markdown-code-block pre {
     margin: 0;
@@ -1008,7 +991,6 @@ html[data-ui-style='modern'] .community-note-card .community-note-submit:disable
     background: var(--main-bg-color, #fff);
     box-shadow: 0 3.2px 12.8px rgba(0, 0, 0, 0.18);
 }
-
 
 .markdown-syntax-tabs {
     display: flex;
@@ -1107,13 +1089,17 @@ html[data-ui-style='modern'] .community-note-card .community-note-submit:disable
 }
 
 .markdown-textarea-editor
+    [contenteditable].markdown-content-editor.markdown-edit-preview-source {
+    color: color-mix(in srgb, var(--d-bw) 50%, transparent);
+    -webkit-text-fill-color: color-mix(in srgb, var(--d-bw) 50%, transparent);
+}
+
+.markdown-textarea-editor
     [contenteditable].markdown-content-editor.markdown-edit-preview-source,
 .markdown-textarea-editor textarea.markdown-content-editor.markdown-edit-preview-source {
     position: relative;
     z-index: 1;
     background: transparent;
-    color: color-mix(in srgb, var(--d-bw) 50%, transparent);
-    -webkit-text-fill-color: color-mix(in srgb, var(--d-bw) 50%, transparent);
     caret-color: var(--bw);
     -webkit-text-stroke: 0.035em color-mix(in srgb, var(--l-bw) 50%, transparent);
 }
@@ -1165,7 +1151,6 @@ html[data-ui-style='modern'] .community-note-card .community-note-submit:disable
 .post-url-attachment > :last-child {
     margin-bottom: 0;
 }
-
 
 .post-content.has-url-attachment {
     width: 100%;

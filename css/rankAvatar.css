@@ -48,14 +48,12 @@
     max-height: none;
     padding: 0 11.2px 0 2.4px;
     border: 0.8px solid var(--border-color, #888888);
-    border-radius: 999px;
     color: var(--text-color, #333333);
     background: var(--main-bg-color, #ffffff);
     overflow: hidden;
     pointer-events: auto;
     touch-action: manipulation;
     z-index: 30;
-    transition: width 0.18s ease-out, background-color 0.18s ease-out, border-color 0.18s ease-out;
 }
 
 .presence-indicator.expanded.flipped {

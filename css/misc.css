@@ -1,7 +1,3 @@
-/* ==========================================================================
-   Nyaitter - auth.css
-   ========================================================================== */
-
 #login-button {
     width: 100%;
     justify-content: center;
@@ -227,7 +223,6 @@
     width: 2.25rem;
     height: 2.25rem;
     padding: 0;
-    border: none;
     border: 0.8px solid var(--border-color);
     border-radius: 9.6px;
     background: transparent;
@@ -344,11 +339,7 @@
     display: none;
 }
 
-.login-telegram-widget {
-    display: flex;
-    justify-content: center;
-}
-
+.login-telegram-widget,
 .login-device-qr-wrap {
     display: flex;
     justify-content: center;
@@ -375,11 +366,11 @@
 
 #login-modal :is(
     #auth-email-name-fields,
-    #auth-whatsapp-name-fields,
-    #auth-atten-name-fields,
-    #auth-telegram-name-fields,
-    #login-signup-retry-name-fields,
-    #login-signup-invite
+#auth-whatsapp-name-fields,
+#auth-atten-name-fields,
+#auth-telegram-name-fields,
+#login-signup-retry-name-fields,
+#login-signup-invite
 ) {
     display: flex;
     flex-direction: column;
@@ -395,8 +386,7 @@
 #login-modal input[type="text"],
 #login-modal input[type="email"],
 #login-modal input[type="url"],
-#login-modal input[type="tel"],
-#login-modal .login-modal-input {
+#login-modal input[type="tel"] {
     box-sizing: border-box;
     width: 100%;
     min-height: 3.15rem;
@@ -437,7 +427,6 @@
 #login-modal input[type="email"]:focus-visible,
 #login-modal input[type="url"]:focus-visible,
 #login-modal input[type="tel"]:focus-visible,
-#login-modal .login-modal-input:focus-visible,
 .login-verification-code:focus-visible {
     outline: 1.6px solid var(--primary-color);
     outline-offset: 1.6px;
@@ -614,10 +603,6 @@
     color: #d92d20;
     font-weight: 700;
 }
-
-/* ==========================================================================
-   リクエスト対応画面（報告・凍結異議・認証申請）
-   ========================================================================== */
 
 .admin-requests-container {
     box-sizing: border-box;
@@ -1202,28 +1187,6 @@
     padding: 1.7rem 1.25rem 1.25rem;
 }
 
-.verification-application-note {
-    margin: 0.9rem 0;
-    padding: 0.8rem 0.9rem;
-    border: 0.8px solid var(--border-color);
-    border-radius: 6.4px;
-    background: var(--widget-bg-color);
-}
-
-.verification-application-note strong {
-    display: block;
-    margin-bottom: 0.3rem;
-    color: var(--text-color);
-    font-size: 0.92rem;
-}
-
-.verification-application-note p {
-    margin: 0;
-    color: var(--secondary-text-color);
-    font-size: 0.9rem;
-    line-height: 1.55;
-}
-
 .verification-application-actions {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1379,9 +1342,6 @@
 [data-nyaitter-ui='nui'] .admin-requests-filter.nui-tab {
     flex: 1 1 0;
     justify-content: center;
-}
-
-[data-nyaitter-ui='nui'] .admin-requests-filter.nui-tab {
     padding: 0.45rem 0.85rem;
     border: 0.8px solid var(--border-color);
     border-radius: 8px;
@@ -1421,7 +1381,10 @@
     font-size: 0.78rem;
 }
 
-[data-nyaitter-ui='nui'] .admin-request-badge--report.nui-badge { background: color-mix(in srgb, var(--primary-color) 16%, transparent); color: var(--primary-color); }
+[data-nyaitter-ui='nui'] .admin-request-badge--report.nui-badge {
+    background: color-mix(in srgb, var(--primary-color) 16%, transparent);
+    color: var(--primary-color);
+}
 [data-nyaitter-ui='nui'] .admin-request-badge--appeal.nui-badge { background: color-mix(in srgb, #4f6bed 16%, transparent); color: #4f6bed; }
 [data-nyaitter-ui='nui'] .admin-request-badge--verify.nui-badge { background: color-mix(in srgb, #12a150 16%, transparent); color: #12a150; }
 
@@ -1433,7 +1396,10 @@
 [data-nyaitter-ui='nui'] .admin-request-flag--mask.nui-badge { background: color-mix(in srgb, #b7791f 16%, transparent); color: #b7791f; }
 [data-nyaitter-ui='nui'] .admin-request-flag--lock.nui-badge { background: color-mix(in srgb, #4f6bed 16%, transparent); color: #4f6bed; }
 [data-nyaitter-ui='nui'] .admin-request-flag--freeze.nui-badge { background: color-mix(in srgb, #d92d20 14%, transparent); color: #d92d20; }
-[data-nyaitter-ui='nui'] .admin-request-flag--shadow.nui-badge { background: color-mix(in srgb, #6b7280 18%, transparent); color: var(--nui-muted, var(--secondary-text-color)); }
+[data-nyaitter-ui='nui'] .admin-request-flag--shadow.nui-badge {
+    background: color-mix(in srgb, #6b7280 18%, transparent);
+    color: var(--nui-muted, var(--secondary-text-color));
+}
 [data-nyaitter-ui='nui'] .admin-request-flag--verify.nui-badge { background: color-mix(in srgb, #12a150 16%, transparent); color: #12a150; }
 
 [data-nyaitter-ui='nui'] .admin-request-avatar.nui-avatar {
@@ -1476,9 +1442,6 @@
     background: color-mix(in srgb, var(--primary-color) 15%, transparent);
     color: var(--primary-color);
 }
-/* ==========================================================================
-   Nyaitter - Docs & API Reference Stylesheet (Native Nyaitter Style)
-   ========================================================================== */
 
 /* ── Container ───────────────────────────────────────────────────────────── */
 
@@ -1981,12 +1944,31 @@
     border-color: #f4212e;
 }
 
-[data-nyaitter-ui='nui'] .docs-api-method-GET.nui-badge { background: rgba(0, 150, 255, 0.15); color: #0077dd; border: 0.8px solid rgba(0, 150, 255, 0.3); }
-[data-nyaitter-ui='nui'] .docs-api-method-POST.nui-badge { background: rgba(0, 186, 124, 0.15); color: #00ba7c; border: 0.8px solid rgba(0, 186, 124, 0.3); }
-[data-nyaitter-ui='nui'] .docs-api-method-PUT.nui-badge { background: rgba(255, 122, 0, 0.15); color: #ff7a00; border: 0.8px solid rgba(255, 122, 0, 0.3); }
-[data-nyaitter-ui='nui'] .docs-api-method-PATCH.nui-badge { background: rgba(147, 51, 234, 0.15); color: #9333ea; border: 0.8px solid rgba(147, 51, 234, 0.3); }
-[data-nyaitter-ui='nui'] .docs-api-method-DELETE.nui-badge { background: rgba(244, 33, 46, 0.15); color: #f4212e; border: 0.8px solid rgba(244, 33, 46, 0.3); }
-/* NyaitterUI の画面共通ヘッダー */
+[data-nyaitter-ui='nui'] .docs-api-method-GET.nui-badge {
+    background: rgba(0, 150, 255, 0.15);
+    color: #0077dd;
+    border: 0.8px solid rgba(0, 150, 255, 0.3);
+}
+[data-nyaitter-ui='nui'] .docs-api-method-POST.nui-badge {
+    background: rgba(0, 186, 124, 0.15);
+    color: #00ba7c;
+    border: 0.8px solid rgba(0, 186, 124, 0.3);
+}
+[data-nyaitter-ui='nui'] .docs-api-method-PUT.nui-badge {
+    background: rgba(255, 122, 0, 0.15);
+    color: #ff7a00;
+    border: 0.8px solid rgba(255, 122, 0, 0.3);
+}
+[data-nyaitter-ui='nui'] .docs-api-method-PATCH.nui-badge {
+    background: rgba(147, 51, 234, 0.15);
+    color: #9333ea;
+    border: 0.8px solid rgba(147, 51, 234, 0.3);
+}
+[data-nyaitter-ui='nui'] .docs-api-method-DELETE.nui-badge {
+    background: rgba(244, 33, 46, 0.15);
+    color: #f4212e;
+    border: 0.8px solid rgba(244, 33, 46, 0.3);
+}
 [data-nyaitter-ui='nui'] body:not([data-active-screen='profile-screen']) #page-header {
     box-sizing: border-box;
     min-height: 57.6px;
@@ -2187,7 +2169,9 @@ html[data-guest-access="blocked"][data-login-prompt="username"] #app-dialog-moda
 }
 #login-modal:has(:is(#auth-email-panel, #auth-whatsapp-panel, #auth-atten-panel):not(.hidden) [id$="-step3"]:not(.hidden)),
 #login-modal:has(#auth-telegram-panel:not(.hidden) #auth-telegram-step2:not(.hidden)),
-#app-dialog-modal { --guest-illustration: url("../icons/auth/username.webp"); }
+#app-dialog-modal {
+    --guest-illustration: url("../icons/auth/username.webp");
+}
 #login-modal:has(#login-signup-retry-panel:not(.hidden)) { --guest-illustration: url("../icons/auth/invite.webp"); }
 
 /* One presentation for the restricted auth flow; only the image source changes by step. */
@@ -2269,5 +2253,57 @@ html[data-guest-access="blocked"] [data-guest-landing] .login-provider-btn:focus
     }
     @keyframes guest-home-greet {
         from { opacity: .65; }
+    }
+}
+
+@media (max-width: 384px) {
+    .login-modal-content {
+        width: min(100%, 34rem);
+        max-height: calc(100dvh - max(1rem, env(safe-area-inset-top)) - max(1rem, env(safe-area-inset-bottom)));
+        padding: 1.25rem 1rem 1rem;
+        border-radius: 14.4px;
+    }
+
+    .login-modal-links {
+        grid-template-columns: 1fr;
+        gap: 0.45rem;
+    }
+}
+
+@media (max-width: 480px) {
+    .report-modal-content {
+        width: calc(100% - 2rem);
+        padding: 1.25rem;
+    }
+
+    .moderation-action-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .admin-requests-overview {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+
+    .admin-request-card__head {
+        flex-wrap: wrap;
+    }
+
+    .admin-request-card__time {
+        margin-left: 0;
+    }
+}
+
+@media (max-width: 384px) {
+    .verification-application-modal-content {
+        width: calc(100% - 1rem);
+        padding: 1.5rem 1rem 1rem;
+    }
+
+    .verification-application-actions {
+        grid-template-columns: 1fr;
+    }
+    .login-approval-wait-actions .login-secondary-button {
+        width: 100%;
     }
 }
