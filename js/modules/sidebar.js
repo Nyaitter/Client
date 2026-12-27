@@ -746,6 +746,7 @@ function navItemHref(item) {
 
 function isNavItemActive(href, hash) {
     if (href === '#') return hash === '#' || hash === '';
+    if (href === '#lists') return hash === '#lists' || hash.startsWith('#lists/');
     if (href === '#settings') return hash === '#settings' || hash.startsWith('#settings/');
     return hash.startsWith(href);
 }
@@ -1045,6 +1046,26 @@ export const ALL_SIDEBAR_ITEMS = Object.freeze([
         labelKey: 'nav.stars',
         hash: '#stars',
         icon: ICONS.stars,
+        auth: true,
+        admin: false,
+        mobileBarDefault: false,
+    }),
+    Object.freeze({
+        key: 'lists',
+        name: t('nav.lists'),
+        labelKey: 'nav.lists',
+        hash: '#lists',
+        icon: ICONS.lists,
+        auth: true,
+        admin: false,
+        mobileBarDefault: false,
+    }),
+    Object.freeze({
+        key: 'analytics',
+        name: t('nav.analytics'),
+        labelKey: 'nav.analytics',
+        hash: '#analytics',
+        icon: ICONS.analytics,
         auth: true,
         admin: false,
         mobileBarDefault: false,

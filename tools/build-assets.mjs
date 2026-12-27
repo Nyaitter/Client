@@ -14,7 +14,7 @@ const bundles = {
         'variables', 'core', 'components', 'timeline', 'markdownFeature',
         'interaction', 'dmModern', 'social', 'callFeature',
         'mcs-base', 'mcs-message', 'mcs-call', 'mcs-sound', 'mcs-stage',
-        'settings', 'misc', 'adaptive', 'rankAvatar', 'modernStyle',
+        'settings', 'misc', 'adaptive', 'rankAvatar', 'modernStyle', 'liquidGlass',
     ],
     markdownRenderer: ['../vendor/nyarkdown/dist/nyarkdown'],
     advancedTheme: ['advancedTheme'],

@@ -1,3 +1,4 @@
+import { readComposerPostOptions, setComposerPostOptions } from './composerPostOptions.js';
 import { isTimelineReadOnly } from './offlineTimeline.js';
 import { DOM } from '../dom.js';
 import { withRequestTimeout } from '../utils/requestTimeout.js';
@@ -131,13 +132,17 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
     }
 
     const maskActive = container.querySelector('.post-mask-button')?.classList.contains('active') || false;
-    const lockActive = container.querySelector('.post-lock-button')?.classList.contains('active') || false;
+    const { visibility, isArticle, articleTitle } = readComposerPostOptions(container);
+    const lockActive = visibility === 'private';
+    if (isArticle && !content) return showAppAlert(t('post.content_required'));
     const announcementActive = container.querySelector('.post-announcement-button')?.classList.contains('active') || false;
     const postingGroup = D.getPostingGroup(container);
     const scheduledGroupId = postingGroup?.id || null;
     const groupAnnouncementActive = Boolean(postingGroup && announcementActive);
 
     const createParams = {
+        ...(visibility !== 'public' ? { visibility } : {}),
+        ...(isArticle ? { isArticle, articleTitle: articleTitle.trim() || null } : {}),
         content,
         replyToId: replyTargetId,
         quoteId: quoteTargetId,
@@ -206,6 +211,7 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
                     && Number.isInteger(file._attachHeight) && file._attachHeight > 0
                     ? { width: file._attachWidth, height: file._attachHeight }
                     : {}),
+                ...(fileType === 'image' && file._attachAlt ? { alt: file._attachAlt } : {}),
                 ...(file._nyaitterMask ? { mask: true } : {}),
             });
         }
@@ -257,6 +263,7 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
             setComposerFiles(container, []);
             container._attachedPolls = [];
             container._scheduledAt = null;
+            setComposerPostOptions(container);
             D.setMarkdownEditorValue(form.querySelector('#post-content'), '');
             form._submitNonce = null;
             form._submitSignature = null;

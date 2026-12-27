@@ -1,3 +1,4 @@
+import { readComposerPostOptions, setComposerPostOptions } from './composerPostOptions.js';
 import { isTimelineReadOnly } from './offlineTimeline.js';
 import { t } from './i18n.js';
 import { getActiveScreenContext } from '../screenManager.js';
@@ -28,7 +29,9 @@ export function scheduleComposerDraftSave(container) {
 
 export function composerDraftSnapshot(container) {
     const editor = container.querySelector('#post-content');
+    const postOptions = readComposerPostOptions(container);
     return {
+        postOptions: postOptions.isArticle || postOptions.visibility !== 'public' ? postOptions : undefined,
         content: editor ? D.getMarkdownEditorValue(editor) : '',
         files: [...getComposerFiles(container)],
         polls: (container._attachedPolls || []).map((poll) => ({ ...poll })),
@@ -62,6 +65,7 @@ async function serializeComposerDraftFiles(state, accountId, { retryFailed = fal
             name: file.name,
             type: file.type,
             mask: Boolean(file._nyaitterMask),
+            ...(file._attachAlt ? { alt: file._attachAlt } : {}),
             ...(Number.isInteger(file._attachWidth) && file._attachWidth > 0 ? { width: file._attachWidth } : {}),
             ...(Number.isInteger(file._attachHeight) && file._attachHeight > 0 ? { height: file._attachHeight } : {}),
         });
@@ -86,11 +90,12 @@ export async function saveComposerDraft(container, accountId = D.getPostingAccou
         || container._composerDraftSnapshotVersion !== draftVersion
         || container._composerDraftSaveRevision !== revision)) return;
     try {
-        if (!state.content && files.length === 0 && state.polls.length === 0) {
+        if (!state.content && files.length === 0 && state.polls.length === 0 && !state.postOptions) {
             localStorage.removeItem(D.composerDraftKey(accountId));
             return;
         }
         localStorage.setItem(D.composerDraftKey(accountId), JSON.stringify({
+            postOptions: state.postOptions,
             content: state.content,
             files,
             polls: state.polls,
@@ -135,6 +140,7 @@ export async function restoreComposerDraft(container, { clearWhenMissing = false
                 const editor = container.querySelector('#post-content');
                 setComposerFiles(container, []);
                 container._attachedPolls = [];
+                setComposerPostOptions(container);
                 if (editor) D.setMarkdownEditorValue(editor, '');
                 D.renderSelectedFilePreviews(container);
             } finally {
@@ -170,6 +176,7 @@ async function applyComposerDraft(container, draft, accountId = D.getPostingAcco
             if (Number.isInteger(entry.width) && entry.width > 0) file._attachWidth = entry.width;
             if (Number.isInteger(entry.height) && entry.height > 0) file._attachHeight = entry.height;
             file._nyaitterMask = Boolean(entry.mask);
+            if (entry.alt) file._attachAlt = entry.alt;
             if (file.type.startsWith('image/')) {
                 file._previewDataUrl = await blobToDataUrl(blob);
             }
@@ -201,6 +208,7 @@ async function applyComposerDraft(container, draft, accountId = D.getPostingAcco
         const content = stripUnresolvedAttachElements(String(draft.content || ''), validIds);
         setComposerFiles(container, restoredFiles);
         container._attachedPolls = restoredPolls;
+        setComposerPostOptions(container, draft.postOptions);
         const editor = container.querySelector('#post-content');
         if (editor) D.setMarkdownEditorValue(editor, content);
         const fileInput = container.querySelector('#file-input');
@@ -232,6 +240,7 @@ function clearComposerAfterPostDraftSave(container) {
         for (const file of getComposerFiles(container)) D.revokeFilePreviewUrl(file);
         setComposerFiles(container, []);
         container._attachedPolls = [];
+        setComposerPostOptions(container);
         if (editor) D.setMarkdownEditorValue(editor, '');
         const fileInput = container.querySelector('#file-input');
         if (fileInput && typeof DataTransfer !== 'undefined') {
@@ -260,6 +269,7 @@ export async function savePostDraftFromComposer(container) {
     const draft = {
         id: D.createAttachmentId(new Set(drafts.map((entry) => entry.id))),
         savedAt: Date.now(),
+        postOptions: state.postOptions,
         content: state.content,
         files,
         polls: state.polls,
@@ -271,7 +281,8 @@ export async function savePostDraftFromComposer(container) {
     if (canApplyTo(container, form, accountId)) {
         const current = composerDraftSnapshot(container);
         // 添付の準備を待っている間に書き足した内容は消さない。
-        if (current.content === state.content
+        if (JSON.stringify(current.postOptions) === JSON.stringify(state.postOptions)
+            && current.content === state.content
             && current.files.length === state.files.length
             && current.files.every((file, index) => file === state.files[index])
             && JSON.stringify(current.polls) === JSON.stringify(state.polls)) {

@@ -8,6 +8,7 @@ import { showLoading, escapeHTML } from '../utils/helpers.js';
 
 import { getActiveScreenContext, showScreenCompat } from '../screenManager.js';
 import { closeScopedListSearch, loadScopedList } from '../modules/scopedListSearch.js';
+import { mountBookmarkFolders } from '../modules/bookmarkFolders.js';
 
 export async function showLikesScreen(showScreenFn = null) {
     return showReactionList('likes', DOM.likesContent, 'like', showScreenFn);
@@ -60,6 +61,12 @@ async function showReactionList(type, content, field, showScreenFn) {
             }
         },
     });
+    if (type === 'stars' && !context?.signal.aborted) {
+        await mountBookmarkFolders(content, {
+            isCurrent: () => getCurrentUser()?.id === user.id && !context?.signal.aborted,
+            reloadAll: async () => {},
+        });
+    }
     if (!context?.signal.aborted) showLoading(false);
 }
 

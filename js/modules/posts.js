@@ -885,6 +885,7 @@ export async function renderPost(post, author, options = {}) {
         postContent.innerHTML = contentHtml;
         if (post.isArticle && post.articleTitle) {
             const title = document.createElement('h3');
+            title.className = 'post-article-title';
             title.textContent = post.articleTitle;
             postContent.prepend(title);
         }
@@ -907,7 +908,8 @@ export async function renderPost(post, author, options = {}) {
         if (post.isArticle && !options.fullArticle && !post.mask) {
             const articleLink = document.createElement('a');
             articleLink.href = '#post/' + post.id;
-            articleLink.textContent = t('wave2.read_article');
+            articleLink.className = 'post-article-link';
+            articleLink.textContent = t('post.read_article');
             postContent.append(articleLink);
         }
     } else {
@@ -1374,6 +1376,10 @@ export function createPostFormHTML(isModal = false, { draftScope = null } = {}) 
             <div class="form-content">
                 <div id="reply-info" class="hidden" style="margin-bottom: 0.5rem; color: var(--secondary-text-color);"></div>
                 <div class="markdown-textarea-editor post-content-editor"><textarea id="post-content" class="markdown-content-editor" rows="1" spellcheck="true" data-markdown-content-editor data-server-input-limit="post_content_length" placeholder="${t('composer.placeholder')}"></textarea><div class="markdown-editor-paint" aria-hidden="true"><div class="markdown-editor-placeholder"></div><div class="markdown-editor-preview hidden"></div><div class="markdown-editor-selection"></div><div class="markdown-editor-composition"></div><div class="markdown-editor-caret"></div></div></div>
+                <label class="post-article-title-field" hidden>
+                    <span class="hidden">${t('composer.article_title')}</span>
+                    <input name="articleTitle" maxlength="200" placeholder="${t('composer.article_title_placeholder')}" autocomplete="off">
+                </label>
                 <div class="file-preview-container"></div>
                 ${isModal ? '<div id="quoting-preview-container"></div>' : ''}
                 <div class="post-form-actions">
@@ -1393,9 +1399,10 @@ export function createPostFormHTML(isModal = false, { draftScope = null } = {}) 
                         </button>
                         <div class="post-tools-right-group post-tools-right-start">
                             <button type="button" class="post-tool-btn post-announcement-button hidden" title="${t('composer.announcement')}" aria-label="${t('composer.announcement')}" aria-pressed="false">${ICONS.megaphone}</button>
-                            <button type="button" class="post-tool-btn post-lock-button" title="${t('group.visibility.open')}" aria-label="${t('group.visibility.open')}" aria-pressed="false">
+                            <button type="button" class="post-tool-btn post-lock-button" title="${t('composer.visibility.public')}" aria-label="${t('composer.visibility.public')}" aria-pressed="false" aria-haspopup="menu" aria-expanded="false">
                                 ${ICONS.lock}
                             </button>
+                            <button type="button" class="post-tool-btn post-article-button" title="${t('composer.article')}" aria-label="${t('composer.article')}" aria-pressed="false">${ICONS.article}</button>
                             <button type="button" class="post-tool-btn post-mask-button" title="${t('composer.mask')}" aria-label="${t('composer.mask')}" aria-haspopup="menu" aria-expanded="false">
                                 ${ICONS.mask}
                             </button>
@@ -1412,6 +1419,12 @@ export function createPostFormHTML(isModal = false, { draftScope = null } = {}) 
                     <div class="post-group-menu hidden" role="menu"></div>
                     <div class="post-reply-control-menu hidden" role="menu"></div>
                     <div class="post-mask-menu hidden" role="menu"></div>
+                    <div class="post-visibility-menu hidden" role="menu" aria-label="${t('composer.visibility')}">
+                        <button type="button" role="menuitemradio" data-visibility="public" aria-checked="true">${t('composer.visibility.public')}</button>
+                        <button type="button" role="menuitemradio" data-visibility="followers" aria-checked="false">${t('composer.visibility.followers')}</button>
+                        <button type="button" role="menuitemradio" data-visibility="mutual" aria-checked="false">${t('composer.visibility.mutual')}</button>
+                        <button type="button" role="menuitemradio" data-visibility="private" aria-checked="false">${t('composer.visibility.private')}</button>
+                    </div>
                     <div class="post-schedule-menu hidden" role="dialog" aria-label="${t('composer.schedule.dialog')}"></div>
                     ${draftMenu}
                 </div>

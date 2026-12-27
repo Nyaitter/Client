@@ -1,4 +1,6 @@
+import { bindComposerPostOptions, readComposerPostOptions } from './composerPostOptions.js';
 import { loadStylesheets } from './stylesheets.js';
+import { applyServerInputLimits, normalizeClientInputRange } from '../utils/inputLimits.js';
 import { isTimelineReadOnly } from './offlineTimeline.js';
 import { t } from './i18n.js';
 import { ICONS } from '../icons.js';
@@ -11,7 +13,6 @@ import {
     formatScheduledTimestamp,
     getGroupIconUrl,
 } from '../utils/helpers.js';
-import { normalizeClientInputRange } from '../utils/inputLimits.js';
 import { positionElementRelativeToAnchor } from '../utils/anchorPosition.js';
 import {
     closePostModal,
@@ -254,28 +255,36 @@ function updatePostScheduleButton(container) {
 
 // ポストボタンのアウトラインに制限に対する使用割合を示し、
 // 残りが1割以下になったらボタンの文字列を残り文字数へ変える。
-function applyPostLimitIndicator(button, editor, defaultLabel) {
+function applyPostLimitIndicator(button, editor, defaultLabel, isArticle = false) {
     if (!button) return;
     const range = normalizeClientInputRange(getServerClientLimits()?.input?.post_content_length);
-    if (!range?.max) return;
-    const used = countEffectiveCharacters(editor ? getMarkdownEditorValue(editor) : '');
-    const remaining = range.max - used;
+    const max = isArticle ? 20000 : range?.max;
+    if (!max) return;
+    const content = editor ? getMarkdownEditorValue(editor) : '';
+    const used = isArticle ? [...content.trim()].length : countEffectiveCharacters(content);
+    const remaining = max - used;
     button.style.setProperty(
         '--post-limit-progress',
-        String(Math.min(1, Math.max(0, used / range.max))),
+        String(Math.min(1, Math.max(0, used / max))),
     );
     button.classList.toggle('post-limit-over', remaining < 0);
     if (button.disabled) return;
-    button.textContent = remaining <= range.max / 10
+    button.textContent = remaining <= max / 10
         ? String(remaining)
         : defaultLabel;
 }
 
 function updatePostLimitIndicator(container) {
+    const isArticle = readComposerPostOptions(container).isArticle;
+    if (container && (container.dataset.articleComposer === 'true') !== isArticle) {
+        container.dataset.articleComposer = String(isArticle);
+        applyServerInputLimits(container.querySelector('#post-content'));
+    }
     applyPostLimitIndicator(
         container?.querySelector('#post-submit-button'),
         container?.querySelector('#post-content'),
         container?._scheduledAt ? t('composer.schedule') : t('composer.submit'),
+        isArticle,
     );
 }
 
@@ -865,8 +874,11 @@ export function attachPostFormListeners(container, onPostSuccess = null) {
     container.querySelector('.post-mask-button')?.addEventListener('click', () => {
         handlePostMask(container);
     });
-    container.querySelector('.post-lock-button')?.addEventListener('click', () => {
-        handlePostLock(container);
+    bindComposerPostOptions(container, {
+        onChange: () => {
+            updatePostLimitIndicator(container);
+            scheduleComposerDraftSave(container);
+        },
     });
     container.querySelector('.post-announcement-button')?.addEventListener('click', () => {
         handlePostAnnouncement(container);
@@ -1332,6 +1344,11 @@ export function updatePostLockButton(button) {
 }
 
 export function handlePostLock(container) {
+    if (container?.querySelector('.post-visibility-menu')) {
+        bindComposerPostOptions(container);
+        container.querySelector('.post-lock-button')?.click();
+        return;
+    }
     const button = container.querySelector('.post-lock-button');
     if (!button) return;
     button.classList.toggle('active');
