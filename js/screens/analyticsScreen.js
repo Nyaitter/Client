@@ -14,16 +14,53 @@ const metrics = {
     follower_change: 'analytics.follower_change',
 };
 
+function formatValue(key, value, number, percent) {
+    return key === 'engagement_rate' ? percent.format(value) : number.format(value);
+}
+
 function formatMetrics(data, keys = Object.keys(metrics)) {
     const list = element('dl', null, 'collection-metrics');
     const number = new Intl.NumberFormat(getLanguage());
     const percent = new Intl.NumberFormat(getLanguage(), { style: 'percent', maximumFractionDigits: 2 });
     for (const key of keys) {
         if (data[key] == null) continue;
-        const format = key === 'engagement_rate' ? percent : number;
-        list.append(element('dt', t(metrics[key])), element('dd', format.format(data[key])));
+        list.append(element('dt', t(metrics[key])), element('dd', formatValue(key, data[key], number, percent)));
     }
     return list;
+}
+
+function summaryStrip(totals) {
+    const number = new Intl.NumberFormat(getLanguage());
+    const strip = element('div', null, 'analytics-summary');
+    for (const key of ['impressions', 'engagements', 'followers', 'posts']) {
+        if (totals[key] == null) continue;
+        const item = element('div', null, 'analytics-summary-item');
+        item.append(element('span', t(metrics[key]), 'analytics-summary-label'));
+        item.append(element('strong', number.format(totals[key]), 'analytics-summary-value'));
+        strip.append(item);
+    }
+    return strip;
+}
+
+function trendChart(daily) {
+    const chart = element('div', null, 'analytics-chart');
+    const plot = element('div', null, 'analytics-chart-plot');
+    const max = Math.max(1, ...daily.map((day) => Number(day.impressions) || 0));
+    for (const day of daily) {
+        const bar = element('span', null, 'analytics-chart-bar');
+        const value = Number(day.impressions) || 0;
+        bar.style.setProperty('--bar', String(Math.max(0.06, value / max)));
+        bar.title = `${day.date} ${value}`;
+        plot.append(bar);
+    }
+    const axis = element('div', null, 'analytics-chart-axis');
+    const short = new Intl.DateTimeFormat(getLanguage(), { month: 'numeric', day: 'numeric', timeZone: 'UTC' });
+    if (daily.length) {
+        axis.append(element('span', short.format(new Date(daily[0].date))));
+        axis.append(element('span', short.format(new Date(daily.at(-1).date))));
+    }
+    chart.append(plot, axis);
+    return chart;
 }
 
 export async function showAnalyticsScreen(_, showScreenFn) {
@@ -31,47 +68,78 @@ export async function showAnalyticsScreen(_, showScreenFn) {
     if (!view) return;
     const { actions, status, body, isCurrent } = view;
     const { analytics, posts } = globalThis.NyaitterClientInstance;
-    const period = element('select', null, 'nui-input');
+    const period = element('select', null, 'nui-input analytics-period-select');
     period.setAttribute('aria-label', t('analytics.period'));
-    for (const days of [28, 7]) {
+    const pills = element('div', null, 'analytics-period');
+    pills.setAttribute('role', 'group');
+    pills.setAttribute('aria-label', t('analytics.period'));
+    for (const days of [7, 28]) {
         const option = element('option', t('analytics.days', { days }));
         option.value = days;
         period.append(option);
+        const pill = element('button', t('analytics.days', { days }), 'analytics-period-pill');
+        pill.type = 'button';
+        pill.dataset.days = String(days);
+        pill.addEventListener('click', () => {
+            if (period.value === String(days)) return;
+            period.value = String(days);
+            period.dispatchEvent(new Event('change'));
+        });
+        pills.append(pill);
     }
+    period.value = '28';
     const retry = collectionButton(t('common.retry'));
     retry.hidden = true;
-    actions.append(period, retry);
+    actions.append(pills, period, retry);
+    period.hidden = true;
+
+    function syncPills() {
+        for (const pill of pills.querySelectorAll('.analytics-period-pill')) {
+            const active = pill.dataset.days === period.value;
+            pill.classList.toggle('is-active', active);
+            pill.setAttribute('aria-pressed', String(active));
+        }
+    }
 
     let request = 0;
     async function load() {
         const revision = ++request;
         const isLatest = () => isCurrent() && revision === request;
         retry.hidden = true;
+        syncPills();
         status.textContent = t('common.loading');
         body.replaceChildren();
         try {
             const data = await analytics.overview({ days: Number(period.value) });
             if (!isLatest()) return;
-            const trend = element('div', null, 'nui-list');
+            const trend = element('details', null, 'analytics-daily');
+            trend.append(element('summary', t('ranking.history_values')));
             const dates = new Intl.DateTimeFormat(getLanguage(), { dateStyle: 'medium', timeZone: 'UTC' });
             for (const day of [...data.daily].reverse()) {
-                const entry = element('details', null, 'nui-list-item');
-                entry.append(element('summary', dates.format(new Date(day.date))), formatMetrics(day));
+                const entry = element('div', null, 'analytics-daily-item');
+                entry.append(element('h4', dates.format(new Date(day.date))), formatMetrics(day));
                 trend.append(entry);
             }
             if (!data.daily.length) trend.append(element('p', t('analytics.empty'), 'nui-empty-text'));
 
-            const top = element('div', null, 'nui-list');
+            const top = element('div', null, 'analytics-top');
             const ids = data.top_posts.map(post => post.post_id);
             if (!ids.length) top.append(element('p', t('analytics.empty_posts'), 'nui-empty-text'));
-            body.append(formatMetrics(data.totals), element('h3', t('analytics.daily')), trend,
-                element('h3', t('analytics.top_posts')), top);
+            body.append(
+                summaryStrip(data.totals),
+                element('h3', t('analytics.daily'), 'collection-section-title'),
+                trendChart(data.daily),
+                trend,
+                element('h3', t('analytics.top_posts'), 'collection-section-title'),
+                top,
+                formatMetrics(data.totals, ['likes', 'reposts', 'replies', 'bookmarks', 'engagement_rate', 'follower_change']),
+            );
             status.textContent = '';
             if (!ids.length) return;
 
             for (const post of data.top_posts) {
-                const entry = element('div', null, 'nui-list-item');
-                const link = element('a', t('settings.trustfactors.view_post'));
+                const entry = element('div', null, 'collection-row analytics-top-row');
+                const link = element('a', t('settings.trustfactors.view_post'), 'collection-row-title');
                 link.href = '#post/' + post.post_id;
                 entry.append(link, formatMetrics(post, ['impressions', 'likes', 'reposts', 'replies', 'engagements']));
                 top.append(entry);

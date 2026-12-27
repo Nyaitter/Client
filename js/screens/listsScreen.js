@@ -42,9 +42,19 @@ export async function showListsScreen({ id, ownerId }, showScreenFn, { membersOp
 
     function renderLists({ lists }) {
         return lists.map(list => {
-            const row = element('div', null, 'nui-list-item');
+            const row = element('div', null, 'collection-row');
             const url = '#lists/' + encodeURIComponent(list.id);
-            row.append(link(list.name, url), ' · ', t(list.is_private ? 'lists.private' : 'lists.public'));
+            const copy = element('div', null, 'collection-row-copy');
+            const title = link(list.name, url);
+            title.className = 'collection-row-title';
+            const meta = element('p', null, 'collection-row-meta');
+            const privacy = t(list.is_private ? 'lists.private' : 'lists.public');
+            meta.textContent = list.member_count == null
+                ? privacy
+                : `${privacy} · ${t('lists.members')} ${list.member_count}`;
+            copy.append(title, meta);
+            if (list.description) copy.append(element('p', list.description, 'collection-row-desc'));
+            row.append(copy);
             return row;
         });
     }
@@ -55,7 +65,9 @@ export async function showListsScreen({ id, ownerId }, showScreenFn, { membersOp
             if (!ownerId) {
                 const found = element('div', null, 'collection-actions');
                 body.append(found, element('h3', t('lists.mine')));
-                button(actions, t('lists.create'), () => editName('', name => lists.create({ name, isPrivate: true })));
+                const create = button(actions, t('lists.create'), () => editName('', name => lists.create({ name, isPrivate: true })));
+                create.classList.remove('nui-button-secondary');
+                create.classList.add('nui-button');
                 button(actions, t('lists.find'), () => searchUsers(found, user =>
                     link(user.name || user.handle_id, '#lists/user/' + user.id)));
             }

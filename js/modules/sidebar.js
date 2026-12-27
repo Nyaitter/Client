@@ -524,7 +524,10 @@ export function positionPanelInViewport(panel, toggle) {
     panel.style.maxHeight = `${Math.max(0, viewHeight - edgeMargin * 2)}px`;
     const rect = panel.getBoundingClientRect();
     let top = toggleRect.bottom + gap;
-    if (top + rect.height > viewHeight - edgeMargin) {
+    const postButton = toggle.closest('.mobile-sidebar-menu, #left-nav')?.querySelector('.nav-item-post');
+    const postRect = postButton?.getBoundingClientRect();
+    const coversPost = postRect && top < postRect.bottom && top + rect.height > postRect.top;
+    if (top + rect.height > viewHeight - edgeMargin || coversPost) {
         top = toggleRect.top - rect.height - gap;
     }
     top = Math.max(edgeMargin, Math.min(top, viewHeight - rect.height - edgeMargin));

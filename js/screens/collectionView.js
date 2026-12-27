@@ -38,12 +38,13 @@ export function openCollectionScreen(type, label, showScreenFn) {
     const screen = document.getElementById(type + '-screen');
     const context = showScreenCompat(screen.id, showScreenFn);
     if (!context) return null;
+    screen.classList.add('collection-screen');
     const title = element('h2', label, 'nui-heading');
     title.id = 'page-title';
     const actions = element('div', null, 'collection-actions');
     const status = element('p', null, 'nui-empty-text');
     status.setAttribute('role', 'status');
-    const body = element('div');
+    const body = element('div', null, 'collection-body');
     DOM.pageHeaderMain.replaceChildren(title);
     const userId = getCurrentUser()?.id;
     screen.replaceChildren(actions, status, body);

@@ -117,11 +117,11 @@ async function answerDialog(page, text) {
 test('Folders are used inside Bookmarks and posts can move from All into a folder', { skip: !deps }, async t => {
     const { page, requests, errors } = await openClient(t, '#bookmarks');
     const screen = page.locator('#stars-screen');
-    const folders = screen.getByRole('combobox', { name: 'Folders' });
+    const folders = screen.getByRole('tablist', { name: 'Folders' });
     await screen.getByText('Saved post 1', { exact: true }).waitFor();
     await screen.getByRole('button', { name: 'Create folder' }).click();
     await answerDialog(page, 'Later');
-    await folders.locator('option', { hasText: 'Later' }).waitFor({ state: 'attached' });
+    await folders.getByRole('tab', { name: 'Later' }).waitFor();
 
     const post = screen.locator('.post').filter({ hasText: 'Saved post 1' }).first();
     await post.getByRole('button', { name: 'Move to folder' }).click();
@@ -129,16 +129,16 @@ test('Folders are used inside Bookmarks and posts can move from All into a folde
     await post.getByRole('combobox', { name: 'Move to folder' }).waitFor({ state: 'hidden' });
     assert.ok(requests.some(({ api, data }) => api === '/bookmark-folders/posts/1' && data.folder_id === 'added'));
 
-    await folders.selectOption('added');
+    await folders.getByRole('tab', { name: 'Later' }).click();
     await screen.locator('.post:visible').getByText('Saved post 1', { exact: true }).waitFor();
     assert.equal(await screen.getByText('Saved post 2', { exact: true }).isVisible(), false);
     await screen.getByRole('button', { name: 'Rename folder' }).click();
     await answerDialog(page, 'Archive');
-    await folders.locator('option', { hasText: 'Archive' }).waitFor({ state: 'attached' });
+    await folders.getByRole('tab', { name: 'Archive' }).waitFor();
     await screen.getByRole('button', { name: 'Delete folder' }).click();
     await answerDialog(page);
     await screen.getByText('Saved post 2', { exact: true }).waitFor();
-    assert.equal(await folders.inputValue(), '');
+    assert.equal(await folders.getByRole('tab', { name: 'All' }).getAttribute('aria-selected'), 'true');
     assert.equal(new URL(page.url()).hash, '#bookmarks');
     assert.deepEqual(errors, []);
 });
@@ -180,22 +180,22 @@ test('More contains Lists and Analytics with distinct icons, and Lists supports 
 test('Analytics renders daily metrics and ignores an older period response', { skip: !deps }, async t => {
     const { page, periods, errors } = await openClient(t, '#analytics');
     const screen = page.locator('#analytics-screen');
-    const period = screen.getByRole('combobox', { name: 'Period' });
+    const period = screen.getByRole('group', { name: 'Period' });
     await screen.getByText('280', { exact: true }).waitFor();
     let release;
     periods.set(7, new Promise(resolve => { release = resolve; }));
     t.after(() => release());
     const requested = page.waitForRequest(request => request.url().includes('/analytics/overview?days=7'));
-    await period.selectOption('7');
+    await period.getByRole('button', { name: 'Last 7 days' }).click();
     await requested;
-    await period.selectOption('28');
+    await period.getByRole('button', { name: 'Last 28 days' }).click();
     await screen.getByText('280', { exact: true }).waitFor();
     const response = page.waitForResponse(response => response.url().includes('/analytics/overview?days=7'));
     release();
     await response;
     assert.equal(await screen.getByText('70', { exact: true }).isVisible(), false);
     await screen.locator('summary').click();
-    await screen.getByText('Follower change', { exact: true }).waitFor();
+    await screen.getByText('Follower change', { exact: true }).first().waitFor();
     await screen.getByRole('link', { name: 'Saved post 1' }).waitFor();
     assert.deepEqual(errors, []);
 });

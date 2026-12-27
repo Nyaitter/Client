@@ -6,24 +6,30 @@ import { appendCollectionPage, bindCollectionAction, collectionButton, element }
 
 export function mountBookmarkFolders(content, all, search, isCurrent) {
     const api = globalThis.NyaitterClientInstance.bookmarkFolders;
-    const toolbar = element('div', null, 'collection-actions');
+    const toolbar = element('div', null, 'bookmark-folder-toolbar');
+    const tabs = element('div', null, 'bookmark-folder-tabs');
+    tabs.setAttribute('role', 'tablist');
+    tabs.setAttribute('aria-label', t('bookmarks.folders'));
+    const actions = element('div', null, 'collection-actions bookmark-folder-actions');
     const status = element('p', null, 'nui-empty-text');
     status.setAttribute('role', 'status');
     const results = element('div');
     results.hidden = true;
+    toolbar.append(tabs, actions);
     content.prepend(toolbar, status);
     content.append(results);
 
     let folders = [];
     let revision = 0;
-    const select = element('select', null, 'nui-input');
+    const select = element('select', null, 'nui-input bookmark-folder-select');
     select.setAttribute('aria-label', t('bookmarks.folders'));
+    select.hidden = true;
     const create = collectionButton(t('bookmarks.create_folder'));
     const rename = collectionButton(t('bookmarks.rename_folder'));
     const remove = collectionButton(t('bookmarks.delete_folder'));
     const retry = collectionButton(t('common.retry'));
     const controls = [select, create, rename, remove];
-    toolbar.append(...controls, retry);
+    actions.append(select, create, rename, remove, retry);
     retry.hidden = true;
     let retryAction;
 
@@ -40,8 +46,28 @@ export function mountBookmarkFolders(content, all, search, isCurrent) {
         return option;
     }
 
+    function renderTabs() {
+        const items = [{ id: '', name: t('bookmarks.all') }, ...choices()];
+        tabs.replaceChildren(...items.map((folder) => {
+            const tab = element('button', folder.name, 'bookmark-folder-tab');
+            tab.type = 'button';
+            tab.setAttribute('role', 'tab');
+            tab.dataset.folderId = folder.id;
+            const selected = select.value === folder.id;
+            tab.setAttribute('aria-selected', String(selected));
+            tab.classList.toggle('is-active', selected);
+            tab.addEventListener('click', () => {
+                if (select.value === folder.id) return;
+                select.value = folder.id;
+                void showFolder(folder.id);
+            });
+            return tab;
+        }));
+    }
+
     function decoratePost(node, post, folderId = '') {
         const move = collectionButton(t('bookmarks.move'));
+        move.classList.add('bookmark-move-button');
         const tools = element('div', null, 'collection-actions bookmark-post-tools');
         const destination = element('select', null, 'nui-input');
         destination.setAttribute('aria-label', t('bookmarks.move'));
@@ -74,7 +100,7 @@ export function mountBookmarkFolders(content, all, search, isCurrent) {
                 move.setAttribute('aria-expanded', 'false');
                 if (folderId && !results.querySelector('.post, button:not([hidden])')) {
                     results.replaceChildren(element('p', t('bookmarks.folder_empty'), 'nui-empty-text'));
-                    select.focus();
+                    tabs.querySelector('[aria-selected="true"]')?.focus();
                 } else if (!folderId) move.focus();
             } catch (error) {
                 console.error(error);
@@ -102,6 +128,7 @@ export function mountBookmarkFolders(content, all, search, isCurrent) {
         results.hidden = showingAll;
         results.replaceChildren();
         status.textContent = '';
+        renderTabs();
         if (showingAll) return;
         status.textContent = t('common.loading');
         try {
@@ -195,6 +222,7 @@ export function mountBookmarkFolders(content, all, search, isCurrent) {
 
     select.append(option('', t('bookmarks.all')));
     rename.hidden = remove.hidden = true;
+    renderTabs();
     void mutate(async () => '');
     return decoratePost;
 }

@@ -31,9 +31,14 @@ html[data-ui-style="modern"] {
     }
 }
 
-/* 屈折が使える環境では、面に色を重ねず背面を見せる。 */
+/* 屈折が使える環境でも、ドックと見出しの文字が背面に溶けないよう
+   薄い面の色を残す。完全な透明だと、流れる投稿がラベルの下で読めてしまう。 */
 html[data-ui-style="modern"]:where([data-modern-glass-refraction]) {
-    --nui-glass: transparent;
+    --nui-glass: color-mix(in srgb, var(--nui-surface) 90%, transparent);
+}
+
+html[data-ui-style="modern"][data-theme="dark"]:where([data-modern-glass-refraction]) {
+    --nui-glass: color-mix(in srgb, var(--nui-surface) 92%, transparent);
 }
 
 @supports (background-color: color-mix(in srgb, white, transparent)) {
@@ -93,6 +98,27 @@ html[data-ui-style="modern"] .modal-content {
         inset 0 0.8px 0 var(--nui-rim-top),
         inset 0 -0.8px 0 var(--nui-rim-bottom),
         var(--nui-shadow-md);
+}
+
+/* 屈折フィルターが面の塗りを薄く見せることがあるので、アイコンの下に
+   同じガラス色の層を敷いて、ドックのラベルが背面の投稿と混ざらないようにする。 */
+html[data-ui-style="modern"] #left-nav::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    border-radius: inherit;
+    background: var(--nui-surface);
+    pointer-events: none;
+}
+
+html[data-ui-style="modern"] #left-nav > * {
+    position: relative;
+    z-index: 1;
+}
+
+html[data-ui-style="modern"][data-modern-glass-refraction] #left-nav {
+    background: var(--nui-surface);
 }
 
 html[data-ui-style="modern"] #left-nav {
@@ -919,7 +945,7 @@ html[data-ui-style="modern"] .nui-toggle-input:focus-visible + .nui-toggle-track
     /* ゲスト案内も含め、ドックに隠れる内容の下で余白を一度だけ取る。 */
     html[data-ui-style="modern"].modern-dock-space #content-area,
     html[data-ui-style="modern"] #login-banner:not(.hidden) + #content-area {
-        padding-bottom: calc(60.8px + env(safe-area-inset-bottom, 0px));
+        padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px));
     }
 
     /* ドックの余白は #content-area だけに取る。 */
@@ -929,6 +955,11 @@ html[data-ui-style="modern"] .nui-toggle-input:focus-visible + .nui-toggle-track
 
     html[data-ui-style="modern"] {
         --nui-dock-glass-clip: content-box;
+    }
+
+    html[data-ui-style="modern"] #nav-menu-top > a.nav-item,
+    html[data-ui-style="modern"] #nav-menu-top > .nav-overflow-toggle {
+        min-height: 48px;
     }
 
     html[data-ui-style="modern"] #left-nav {
@@ -1444,4 +1475,63 @@ html[data-ui-style="modern"] .call-prejoin-actions {
         64%  { background-size: 73% 100%; background-position: 0% center; }
         100% { background-size: 100% 100%; background-position: center; }
     }
+}
+
+/* Collection screens stay on the content surface. Glass is reserved
+   for the sticky folder bar, period pills, and existing chrome. */
+html[data-ui-style="modern"] .bookmark-folder-toolbar,
+html[data-ui-style="modern"] .collection-screen > .collection-actions {
+    background: var(--nui-glass);
+    -webkit-backdrop-filter: var(--nui-glass-bar-filter);
+    backdrop-filter: var(--nui-glass-bar-filter);
+}
+
+html[data-ui-style="modern"] .collection-row-title,
+html[data-ui-style="modern"] .analytics-top-row .collection-row-title {
+    color: var(--nui-text);
+}
+
+html[data-ui-style="modern"] .collection-row-title:hover,
+html[data-ui-style="modern"] .collection-row-title:focus-visible {
+    color: var(--primary-color);
+}
+
+html[data-ui-style="modern"] .mobile-sidebar-panel {
+    background: color-mix(in srgb, var(--nui-surface) 96%, transparent);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    backdrop-filter: blur(18px) saturate(140%);
+}
+
+html[data-ui-style="modern"] .nav-overflow-panel {
+    background: var(--nui-popover-bg);
+}
+
+html[data-ui-style="modern"] .nui-button:active:not(:disabled),
+html[data-ui-style="modern"] #nav-menu-top > .nav-item-post:active:not(:disabled),
+html[data-ui-style="modern"] .mobile-sidebar-menu .nav-item-post:active:not(:disabled) {
+    background: var(--nui-accent);
+    outline: 1.6px solid color-mix(in srgb, var(--nui-text) 28%, transparent);
+    outline-offset: 1px;
+}
+
+html[data-ui-style="modern"] .bookmark-folder-actions > .nui-button-secondary,
+html[data-ui-style="modern"] .bookmark-move-button.nui-button-secondary {
+    min-height: 48px;
+    padding: 0.4rem 0.15rem;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: var(--nui-text);
+    box-shadow: none;
+}
+
+html[data-ui-style="modern"] .bookmark-folder-actions > .nui-button-secondary:hover:not(:disabled),
+html[data-ui-style="modern"] .bookmark-move-button.nui-button-secondary:hover:not(:disabled) {
+    background: transparent;
+    color: var(--primary-color);
+}
+
+html[data-ui-style="modern"] .bookmark-move-button.nui-button-secondary {
+    color: var(--nui-muted, var(--secondary-text-color));
+    font-weight: 700;
 }

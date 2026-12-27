@@ -438,8 +438,12 @@
 }
 
 .post-composer-actions :is(.post-form-tools-row, .post-composer-options) > button {
-    min-width: 2.75rem;
-    min-height: 2.75rem;
+    min-width: 48px;
+    min-height: 48px;
+}
+
+.post-composer-actions #post-submit-button {
+    min-height: 48px;
 }
 
 .post-options-button:hover,
