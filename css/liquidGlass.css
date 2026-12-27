@@ -639,7 +639,7 @@ html[data-ui-style="modern"] .post-form-actions.post-form-stacked .post-form-sub
 html[data-ui-style="modern"] .post-form-actions.post-form-stacked .post-form-tools-row,
 html[data-ui-style="modern"] .post-form-actions.post-form-stacked .post-tools-right-group {
     order: 0;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     width: auto;
 }
 
@@ -931,6 +931,14 @@ html[data-ui-style="modern"] .recommend-user > button {
         padding-bottom: calc(0.45rem + env(safe-area-inset-bottom));
     }
 
+    html[data-ui-style="modern"] {
+        --lg-dock-bg: color-mix(in srgb, var(--nui-bg) 97%, transparent);
+    }
+
+    html[data-ui-style="modern"][data-theme="dark"] {
+        --lg-dock-bg: color-mix(in srgb, var(--nui-bg) 96%, transparent);
+    }
+
     html[data-ui-style="modern"] #left-nav {
         background: var(--lg-dock-bg);
         background-clip: border-box !important;
@@ -943,9 +951,24 @@ html[data-ui-style="modern"] .recommend-user > button {
             0 10px 28px color-mix(in srgb, var(--nui-text) 14%, transparent);
     }
 
+    html[data-ui-style="modern"] #left-nav::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        pointer-events: none;
+        z-index: 0;
+        background: color-mix(in srgb, var(--nui-bg) 58%, transparent);
+    }
+
+    html[data-ui-style="modern"] #left-nav > * {
+        position: relative;
+        z-index: 1;
+    }
+
     html[data-ui-style="modern"]:not(.modern-dock-composer-animating, .modern-dock-composer-closing) #left-nav {
-        -webkit-backdrop-filter: blur(28px) saturate(180%) !important;
-        backdrop-filter: blur(28px) saturate(180%) !important;
+        -webkit-backdrop-filter: blur(40px) saturate(180%) !important;
+        backdrop-filter: blur(40px) saturate(180%) !important;
     }
 
     html[data-ui-style="modern"] #left-nav::after {
@@ -1014,31 +1037,57 @@ html[data-ui-style="modern"] .recommend-user > button {
 
     html[data-ui-style="modern"] .post-form-actions,
     html[data-ui-style="modern"] .post-form-actions.post-form-stacked {
-        flex-wrap: wrap;
-        align-items: flex-end;
-        row-gap: 6px;
+        flex-direction: row;
+        flex-wrap: nowrap;
+        align-items: center;
+        gap: 4px;
+        padding-top: 4px;
     }
 
     html[data-ui-style="modern"] .post-form-tools-row,
-    html[data-ui-style="modern"] .post-form-actions.post-form-stacked .post-form-tools-row,
-    html[data-ui-style="modern"] .post-form-actions.post-form-stacked .post-tools-right-group {
-        flex: 1 1 100%;
-        width: 100%;
-        flex-wrap: wrap;
-        row-gap: 4px;
+    html[data-ui-style="modern"] .post-form-actions.post-form-stacked .post-form-tools-row {
+        flex: 1 1 auto;
+        width: auto;
+        min-width: 0;
+        flex-wrap: nowrap;
+        justify-content: flex-start;
+        align-items: center;
+        gap: 0;
+        margin: 0;
+        padding: 0;
+        overflow-x: auto;
+        overflow-y: hidden;
+        scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    html[data-ui-style="modern"] .post-form-tools-row::-webkit-scrollbar {
+        display: none;
+    }
+
+    html[data-ui-style="modern"] .post-tools-right-group,
+    html[data-ui-style="modern"] .post-form-actions.post-form-stacked .post-tools-right-group,
+    html[data-ui-style="modern"] .post-form-tools-row .post-tools-right-start {
+        flex: 0 0 auto;
+        flex-wrap: nowrap;
+        width: auto;
+        margin-left: 0;
+        gap: 0;
     }
 
     html[data-ui-style="modern"] .post-form-submit-row,
     html[data-ui-style="modern"] .post-form-actions.post-form-stacked .post-form-submit-row {
-        margin-left: auto;
+        flex: 0 0 auto;
+        margin-left: 0;
+        order: 0;
     }
 
     html[data-ui-style="modern"] .post-form-tools-row button,
     html[data-ui-style="modern"] .post-attach-pill .attachment-button,
     html[data-ui-style="modern"] .post-article-button,
     html[data-ui-style="modern"] .post-lock-button {
-        width: 28px;
-        height: 28px;
+        width: 30px;
+        height: 30px;
         padding: 0;
     }
 
