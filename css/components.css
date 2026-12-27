@@ -3654,6 +3654,12 @@ button > .follow-sync-spinner {
     padding: 0.75rem 1rem;
 }
 
+/* Empty folder status must not open a gap above the first bookmarked post. */
+#stars-content > .nui-empty-text:empty {
+    display: none;
+    padding: 0;
+}
+
 .collection-screen > .collection-actions,
 .bookmark-folder-toolbar {
     padding: 0.75rem 1rem 0.5rem;
@@ -4138,6 +4144,13 @@ button > .follow-sync-spinner {
 .collection-screen .nui-button-secondary,
 #stars-content .nui-button-secondary {
     min-height: 48px;
+}
+
+/* Post action icons stay the Home timeline size; the collection 48px
+   min-height is for folder/list controls, not the row under each post. */
+#stars-content .post-actions .nui-button-secondary,
+#stars-content .post-actions button {
+    min-height: 24px;
 }
 
 .collection-screen,
