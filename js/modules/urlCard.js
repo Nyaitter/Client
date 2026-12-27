@@ -4,11 +4,11 @@ import { getSafeHttpUrl } from '../utils/helpers.js';
 const urlCardCache = new Map();
 const URL_CARD_CACHE_LIMIT = 200;
 
-export function getUrlCardTargets(content) {
+function scanUrlCardOccurrences(content, maskCode) {
     if (!content || !String(content).includes('https://')) return [];
     const source = String(content || '')
-        .replace(/```[\s\S]*?```/g, '')
-        .replace(/`[^`\r\n]{0,500}`/g, '');
+        .replace(maskCode ? /```[\s\S]*?(?:```|$)/g : /```[\s\S]*?```/g, block => maskCode ? ' '.repeat(block.length) : '')
+        .replace(/`[^`\r\n]{0,500}`/g, block => maskCode ? ' '.repeat(block.length) : '');
     const urlPattern =
         /https:\/\/(?:www\.)?[-a-zA-Z0-9@:%._+~#=]{1,256}\.[a-zA-Z0-9()]{1,63}\b(?:[-a-zA-Z0-9()@:%_+.~#?&//=;]*)/g;
     const targets = [];
@@ -24,13 +24,21 @@ export function getUrlCardTargets(content) {
         try {
             const parsed = new URL(safeUrl);
             if (parsed.protocol === 'https:' && !parsed.username && !parsed.password) {
-                targets.push(parsed.href);
+                targets.push({ url: parsed.href, start: match.index, end: match.index + candidate.length });
             }
         } catch (_) {
             // 次の候補を検査する。
         }
     }
     return targets;
+}
+
+export function getUrlCardOccurrences(content) {
+    return scanUrlCardOccurrences(content, true);
+}
+
+export function getUrlCardTargets(content) {
+    return scanUrlCardOccurrences(content, false).map(({ url }) => url);
 }
 
 export function getUrlCardTarget(content) {
@@ -207,61 +215,71 @@ export function appendUrlCard(container, content, contextOptions = {}) {
     const targets = getUrlCardTargets(content);
     if (targets.length === 0) return;
 
-    // 対応サービスのURLはプレイヤーを埋め込む。データセーバー時はリンクカードにする。
-    const embedsEnabled = !getCurrentUser()?.settings?.data_saver;
-    for (const targetUrl of targets) {
-        const embed = embedsEnabled ? getMediaEmbed(targetUrl) : null;
-        if (embed) {
-            container.appendChild(buildMediaEmbedElement(embed));
-            continue;
-        }
-        const placeholder = document.createElement('div');
-        placeholder.className = 'url-card-placeholder';
-        placeholder.setAttribute('aria-live', 'polite');
-        container.appendChild(placeholder);
+    for (const targetUrl of targets) appendUrlAttachment(container, targetUrl, contextOptions);
+}
 
-        void getUrlCard(targetUrl).then(async (card) => {
-            if (!card || !placeholder.parentElement) {
-                placeholder.remove();
+export function appendUrlAttachment(container, targetUrl, contextOptions = {}) {
+    const embed = !getCurrentUser()?.settings?.data_saver ? getMediaEmbed(targetUrl) : null;
+    if (embed) {
+        container.appendChild(buildMediaEmbedElement(embed));
+        return;
+    }
+    const placeholder = document.createElement('div');
+    placeholder.className = 'url-card-placeholder';
+    placeholder.setAttribute('aria-live', 'polite');
+    container.appendChild(placeholder);
+
+    void getUrlCard(targetUrl).then(async (card) => {
+        if (!card || !placeholder.parentElement) {
+            placeholder.remove();
+            return;
+        }
+
+        if (card.type === 'nyaitter_post' && card.post && typeof contextOptions.renderPost === 'function') {
+            const nestedContainer = document.createElement('div');
+            nestedContainer.className = 'nested-repost-container';
+            const nestedPostEl = await contextOptions.renderPost(
+                card.post,
+                card.post.author || card.post.user,
+                { ...(contextOptions.options || {}), isNested: true, clampHeight: true },
+            );
+            if (nestedPostEl) {
+                nestedContainer.appendChild(nestedPostEl);
+                placeholder.replaceWith(nestedContainer);
                 return;
             }
+        }
 
-            if (card.type === 'nyaitter_post' && card.post && typeof contextOptions.renderPost === 'function') {
-                const nestedContainer = document.createElement('div');
-                nestedContainer.className = 'nested-repost-container';
-                const nestedPostEl = await contextOptions.renderPost(
-                    card.post,
-                    card.post.author || card.post.user,
-                    { ...(contextOptions.options || {}), isNested: true, clampHeight: true },
-                );
-                if (nestedPostEl) {
-                    nestedContainer.appendChild(nestedPostEl);
-                    placeholder.replaceWith(nestedContainer);
-                    return;
-                }
-            }
+        const cardLink = document.createElement('a');
+        cardLink.className = 'url-card';
+        cardLink.href = card.url;
+        cardLink.target = '_blank';
+        cardLink.rel = 'noopener noreferrer';
 
-            const cardLink = document.createElement('a');
-            cardLink.className = 'url-card';
-            cardLink.href = card.url;
-            cardLink.target = '_blank';
-            cardLink.rel = 'noopener noreferrer';
+        const hostname = document.createElement('span');
+        hostname.className = 'url-card-hostname';
+        hostname.textContent = card.siteName || card.hostname;
+        const title = document.createElement('strong');
+        title.className = 'url-card-title';
+        title.textContent = card.title;
+        cardLink.append(hostname, title);
 
-            const hostname = document.createElement('span');
-            hostname.className = 'url-card-hostname';
-            hostname.textContent = card.siteName || card.hostname;
-            const title = document.createElement('strong');
-            title.className = 'url-card-title';
-            title.textContent = card.title;
-            cardLink.append(hostname, title);
+        if (card.description) {
+            const description = document.createElement('span');
+            description.className = 'url-card-description';
+            description.textContent = card.description;
+            cardLink.appendChild(description);
+        }
+        placeholder.replaceWith(cardLink);
+    });
+}
 
-            if (card.description) {
-                const description = document.createElement('span');
-                description.className = 'url-card-description';
-                description.textContent = card.description;
-                cardLink.appendChild(description);
-            }
-            placeholder.replaceWith(cardLink);
-        });
+export async function resolveUrlAttachment(url) {
+    const card = await getUrlCard(url);
+    if (!card) return null;
+    if (card.type === 'nyaitter_post') {
+        const author = card.post.author || card.post.user;
+        return { title: author?.name || new URL(url).hostname, description: card.post.content };
     }
+    return card;
 }

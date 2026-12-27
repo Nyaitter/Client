@@ -1,3 +1,4 @@
+import { serializeUrlAttachments } from '../utils/urlAttachment.js';
 import { isTimelineReadOnly } from './offlineTimeline.js';
 import { DOM } from '../dom.js';
 import { withRequestTimeout } from '../utils/requestTimeout.js';
@@ -138,7 +139,8 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
     const groupAnnouncementActive = Boolean(postingGroup && announcementActive);
 
     const createParams = {
-        content,
+        content: content.includes('https://') || content.includes('[attach=@url')
+            ? serializeUrlAttachments(content) : content,
         replyToId: replyTargetId,
         quoteId: quoteTargetId,
         mask: maskActive,
@@ -276,7 +278,7 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
 
         if (getCurrentUser()?.id === viewerId && !replyTargetId && !wasScheduled
             && !scheduledGroupId && isMainAllTimelineShown()) {
-            void insertOwnPostAtTimelineTop(content, postingAccountId, toastEntry).catch(reportPostUiError);
+            void insertOwnPostAtTimelineTop(createParams.content, postingAccountId, toastEntry).catch(reportPostUiError);
         }
 
         if (current && location.href === submitHref) {

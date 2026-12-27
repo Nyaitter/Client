@@ -1151,3 +1151,26 @@ html[data-ui-style='modern'] .community-note-card .community-note-submit:disable
     font-size: 0.85em;
     color: var(--secondary-text-color);
 }
+
+.markdown-url-attachment {
+    max-width: 100%;
+    touch-action: manipulation;
+}
+
+.markdown-url-attachment .url-card,
+.post-url-attachment > :last-child {
+    margin-bottom: 0;
+}
+
+
+.post-content.has-url-attachment {
+    width: 100%;
+}
+
+.post-url-attachment {
+    display: block;
+}
+
+html[data-ui-style="modern"] .post-url-attachment > .url-card {
+    color: inherit;
+}

@@ -1,3 +1,4 @@
+import { setupComposerUrlAttachments, renderComposerUrlAttachment } from './composerUrlAttachment.js';
 import { t } from './i18n.js';
 import { getComposerFiles, setComposerFiles } from './composerFiles.js';
 import {
@@ -92,7 +93,8 @@ export function setupComposerAttach(container, editor) {
             return { ...poll, type: 'poll' };
         }
         return null;
-    }));
+    }, editor));
+    setupComposerUrlAttachments(editor, D.openAttachSettings);
     const dropInsert = () => {
         const dragItem = getAttachDragItem();
         if (!dragItem) return;
@@ -379,8 +381,11 @@ function attachMediaHtml({ type, name, url }, forEditor) {
 // エディタとプレビュー向けのアタッチメント描画。getItem(id) は
 // ファイルなら { type, name, url, mask }、投票なら { type: 'poll', title, options }、
 // どちらでもなければ null を返す。
-export function createAttachProvider(getItem) {
-    return (id, source, forEditor) => {
+export { setupComposerUrlAttachments };
+
+export function createAttachProvider(getItem, editor) {
+    return (id, source, forEditor, card) => {
+        if (card && editor) return renderComposerUrlAttachment(editor, card, forEditor);
         const item = getItem(id);
         if (!item) return null;
         if (item.type === 'poll') {

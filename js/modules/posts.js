@@ -1,3 +1,4 @@
+import { splitUrlAttachmentMode } from '../utils/urlAttachment.js';
 import { loadStylesheets } from './stylesheets.js';
 import { t, getLanguage } from './i18n.js';
 import { autoTranslateEnabled, whenVisible } from './translate.js';
@@ -862,13 +863,18 @@ export async function renderPost(post, author, options = {}) {
         }
     }
     let inlineAttachUsed = null;
-    const renderInlineAttachment = attachmentsById ? (id) => {
-        if (!attachmentsById.has(id)) return null;
+    const urlSlots = [];
+    const renderInlineAttachment = (id, source, card) => {
+        if (card) {
+            const index = urlSlots.push(card.url) - 1;
+            return `<span class="post-url-attachment" data-url-attachment="${index}"></span>`;
+        }
+        if (!attachmentsById?.has(id)) return null;
         if (!inlineAttachUsed) inlineAttachUsed = new Set();
         if (inlineAttachUsed.has(id)) return '';
         inlineAttachUsed.add(id);
         return `<span class="markdown-attach-slot" data-attach-id="${escapeHTML(id)}"></span>`;
-    } : () => null;
+    };
 
     const postContent = postBody.children[0];
     if (post.content) {
@@ -893,7 +899,19 @@ export async function renderPost(post, author, options = {}) {
             });
         }
         if (contentHtml.includes('nd-animation-data')) connectPostAnimation(postContent);
-        if (!post.mask) {
+        if (urlSlots.length) {
+            postContent.classList.add('has-url-attachment');
+            void import('./urlCard.js').then(({ appendUrlAttachment }) => {
+                for (const slot of postContent.querySelectorAll('.post-url-attachment[data-url-attachment]')) {
+                    const url = urlSlots[Number(slot.dataset.urlAttachment)];
+                    if (url) appendUrlAttachment(slot, url, {
+                        renderPost: quoteDepth < 2 ? renderPost : null,
+                        options: { ...options, quoteDepth: quoteDepth + 1 },
+                    });
+                }
+            });
+        }
+        if (!post.mask && !splitUrlAttachmentMode(post.content).explicit && !urlSlots.length) {
             appendUrlCard(postBody, post.content, {
                 hasExistingQuote: Boolean(post.repost_to && post.reposted_post),
                 renderPost,
@@ -1574,6 +1592,7 @@ function loadEditPost() {
                     setMarkdownEditorAttachmentProvider: editor.setMarkdownEditorAttachmentProvider,
                     setPostingReplyControl: composer.setPostingReplyControl,
                     setupAttachTrayDrag: attach.setupAttachTrayDrag,
+                    setupComposerUrlAttachments: attach.setupComposerUrlAttachments,
                     setupMarkdownEditorPreviewButton: editor.setupMarkdownEditorPreviewButton,
                     setupPostToolsOverflowObserver: composer.setupPostToolsOverflowObserver,
                     syncAttachTray: attach.syncAttachTray,

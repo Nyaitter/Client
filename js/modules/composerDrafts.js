@@ -1,3 +1,4 @@
+import { getUrlAttachments } from '../utils/urlAttachment.js';
 import { isTimelineReadOnly } from './offlineTimeline.js';
 import { t } from './i18n.js';
 import { getActiveScreenContext } from '../screenManager.js';
@@ -109,7 +110,9 @@ function blobToDataUrl(blob) {
 
 function stripUnresolvedAttachElements(content, validIds) {
     let next = content;
+    const urlIds = new Set(getUrlAttachments(content).flatMap(card => findAttachReferences(card.source)));
     for (const id of findAttachReferences(content)) {
+        if (urlIds.has(id)) continue;
         if (validIds.has(id)) continue;
         const pattern = createAttachElementRegex();
         next = next.replace(pattern, (match, name, attachId) =>
@@ -202,7 +205,10 @@ async function applyComposerDraft(container, draft, accountId = D.getPostingAcco
         setComposerFiles(container, restoredFiles);
         container._attachedPolls = restoredPolls;
         const editor = container.querySelector('#post-content');
-        if (editor) D.setMarkdownEditorValue(editor, content);
+        if (editor) {
+            editor.setAttribute?.('data-composer-draft-restored', 'true');
+            D.setMarkdownEditorValue(editor, content);
+        }
         const fileInput = container.querySelector('#file-input');
         if (fileInput && typeof DataTransfer !== 'undefined') {
             const list = new DataTransfer();

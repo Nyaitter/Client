@@ -1179,10 +1179,10 @@ export function insertMarkdownEditorBlockText(editor, value) {
 function getMarkdownEditorRenderAttachment(editor, forEditor) {
     const provider = markdownEditorAttachmentProviders.get(editor);
     if (!provider) return null;
-    return (id, source) => provider(id, source, forEditor);
+    return (id, source, card) => provider(id, source, forEditor, card);
 }
 
-function renderDirectContentEditor(editor, selection = null) {
+function renderDirectContentEditor(editor, selection = null, restoreSelection = true) {
     if (!(editor instanceof HTMLElement) || editor._markdownPreviewEnabled || editor._markdownEditPreviewEnabled) return;
     const value = getMarkdownEditorValue(editor);
     const snapshot = selection || getContentEditableSelection(editor);
@@ -1204,7 +1204,7 @@ function renderDirectContentEditor(editor, selection = null) {
         rubyAnnotation.setAttribute('aria-hidden', 'true');
     });
     if (value) scheduleEditorMentionResolution(editor, value);
-    setContentEditableSelection(editor, snapshot.start, snapshot.end);
+    if (restoreSelection) setContentEditableSelection(editor, snapshot.start, snapshot.end);
     decorateNyaitterImeComposition(editor);
     if (editor._nyaitterImeComposition?.active) {
         setContentEditableSelection(editor, snapshot.start, snapshot.end);
@@ -3049,6 +3049,13 @@ export function attachMarkdownContentEditor(editor) {
                 autoResizeMarkdownEditor(editor);
             });
             editor.addEventListener('input', () => {
+                const externalSelection = editor._directEditorExternalSelection;
+                if (externalSelection) {
+                    delete editor._directEditorExternalSelection;
+                    renderDirectContentEditor(editor, externalSelection, document.activeElement === editor);
+                    autoResizeMarkdownEditor(editor);
+                    return;
+                }
                 const tableCtx = getEditorTableContext(editor);
                 if (!editor._markdownEditorCompositionActive) {
                     const pending = editor._directEditorBeforeInput;
@@ -3120,7 +3127,7 @@ export function attachMarkdownContentEditor(editor) {
                     bubbles: true,
                     detail: { id: block.dataset.attachId || '', block },
                 }));
-                startAttachBlockDragWatch(editor, block, event);
+                if (!block.matches('.markdown-url-attachment')) startAttachBlockDragWatch(editor, block, event);
             });
             editor.addEventListener('contextmenu', (event) => {
                 if (!editor.isContentEditable) return;
@@ -3238,7 +3245,7 @@ export function attachMarkdownContentEditor(editor) {
     return editor;
 }
 
-export function setMarkdownEditorValue(editor, value, { focus = false } = {}) {
+export function setMarkdownEditorValue(editor, value, { focus = false, selection = null } = {}) {
     if (!(editor instanceof HTMLElement)) return;
     const normalized = normalizeMarkdownEditorValue(value);
     if (editor instanceof HTMLTextAreaElement) {
@@ -3257,6 +3264,10 @@ export function setMarkdownEditorValue(editor, value, { focus = false } = {}) {
         editor.textContent = normalized;
     }
     if (focus) editor.focus();
+    if (selection) {
+        if (editor instanceof HTMLTextAreaElement) editor.setSelectionRange(selection.start, selection.end);
+        else editor._directEditorExternalSelection = selection;
+    }
     editor.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
