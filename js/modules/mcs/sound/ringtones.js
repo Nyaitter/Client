@@ -71,9 +71,6 @@ export function setSelectedRingtone(id, kind = 'incoming') {
     return valid;
 }
 
-export const getIncomingRingtone = () => getSelectedRingtone('incoming');
-export const getOutgoingRingtone = () => getSelectedRingtone('outgoing');
-
 // --- Sound settings (volume / mute) -----------------------------------------
 
 const clampVolume = (value) => {
@@ -130,20 +127,6 @@ export function getSoundsPackTracks() {
     return packTracks;
 }
 
-// テスト用: マニフェストを読み込まずにパック曲を登録する。
-export function setSoundsPackForTests(tracks = []) {
-    packTracks = Array.isArray(tracks) ? tracks : [];
-    packRequest = Promise.resolve({ tracks: packTracks });
-    return packTracks;
-}
-
-// テスト用: 再生状態とタイマーを初期化する。
-export function resetRingtonePlaybackForTests() {
-    stopIncomingTimers();
-    releaseLock();
-    stopPlaybackInternal();
-}
-
 function findPackTrack(id) {
     const trackId = id.startsWith(PACK_ID_PREFIX) ? id.slice(PACK_ID_PREFIX.length) : '';
     return packTracks.find((item) => item.id === trackId) || null;
@@ -189,22 +172,6 @@ async function resolveRingtoneSource(id, { signal, force = false } = {}) {
     return null;
 }
 
-export async function describeRingtone(id, kind = 'incoming') {
-    if (id === SILENT_RINGTONE.id) return { id, name: SILENT_RINGTONE.name, source: 'silent' };
-    if (id.startsWith(PACK_ID_PREFIX)) {
-        try {
-            if (!packTracks.length) await loadSoundsPack();
-        } catch (_) {}
-        const track = findPackTrack(id);
-        return { id, name: track?.name || id.slice(PACK_ID_PREFIX.length), source: 'pack' };
-    }
-    if (id.startsWith(CUSTOM_ID_PREFIX)) {
-        const custom = (await listCustomRingtones()).find((item) => item.ringtoneId === id);
-        return { id, name: custom?.name || 'カスタム', source: 'custom' };
-    }
-    return { id, name: defaultRingtoneIdFor(kind) === id ? id : id, source: 'unknown' };
-}
-
 // --- Playback ------------------------------------------------------------------
 
 const playback = {
@@ -246,10 +213,6 @@ export function getPreviewState() {
         incoming: playback.role === 'incoming',
         error: playback.error,
     };
-}
-
-export function getLastPlaybackError() {
-    return playback.error;
 }
 
 function stopPlaybackInternal() {
@@ -311,13 +274,6 @@ function waitForContext(ctx, timeoutMs = RESUME_TIMEOUT_MS) {
     });
 }
 
-function mergeAudioSettings(state) {
-    const settings = getSoundSettings();
-    const level = Math.max(0, Math.min(1, settings.volume / MAX_VOLUME));
-    if (state.gain) state.gain.gain.value = level;
-    if (state.audio) state.audio.volume = level;
-}
-
 function finishIfCurrent(token) {
     if (token === playback.token) stopPlaybackInternal();
 }
@@ -370,7 +326,6 @@ async function startAudioElement(token, url, { loop, maxMs }) {
 async function startRingtone(id, options = {}) {
     const loop = Boolean(options?.loop);
     const role = options?.role === 'incoming' || options?.role === 'outgoing' ? options.role : 'preview';
-    const kind = options?.kind === 'outgoing' ? 'outgoing' : (role === 'outgoing' ? 'outgoing' : 'incoming');
     const requestedMax = Number(options?.maxMs);
     const maxMs = Number.isFinite(requestedMax) && requestedMax > 0 ? Math.min(requestedMax, 300000) : PREVIEW_MAX_MS;
     stopPlaybackInternal();
@@ -452,9 +407,6 @@ export function previewRingtone(id = getSelectedRingtone('incoming'), options = 
     const kind = options?.kind === 'outgoing' ? 'outgoing' : 'incoming';
     return startRingtone(id, { loop: Boolean(options?.loop), maxMs: options?.maxMs ?? PREVIEW_MAX_MS, role: 'preview', kind });
 }
-
-export const previewIncomingRingtone = (id = getSelectedRingtone('incoming'), options = {}) => previewRingtone(id, { ...options, kind: 'incoming' });
-export const previewOutgoingRingtone = (id = getSelectedRingtone('outgoing'), options = {}) => previewRingtone(id, { ...options, kind: 'outgoing' });
 
 export function stopPreview() {
     if (playback.role === 'incoming') stopIncomingRingtone();
@@ -553,10 +505,6 @@ export function startOutgoingCallSound(options = {}) {
 export function stopOutgoingCallSound() {
     outgoingRequest += 1;
     if (playback.role === 'outgoing') stopPlaybackInternal();
-}
-
-export function isPlayingRole(role) {
-    return playback.role === role && (playback.playing || playback.loading);
 }
 
 // --- Custom ringtones ------------------------------------------------------------

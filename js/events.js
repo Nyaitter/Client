@@ -13,7 +13,7 @@ import { handleUserAvatarError } from './utils/userAvatar.js';
 
 import { DOM, openImageModal, closeImageModal } from './dom.js';
 import { ICONS, decorateMenuButtons } from './icons.js';
-import { getCurrentUser, getCurrentTimelineTab, getActiveDmId } from './state.js';
+import { getCurrentUser, getCurrentTimelineTab } from './state.js';
 import { router } from './router.js';
 import { tryOpenQuickSpaceDetail } from './modules/quickspaceBridge.js';
 import { clearRealtimeTimelineUpdate } from './modules/cache.js';
@@ -21,7 +21,7 @@ import { switchTimelineTab, scrollToTimelineTop } from './screens/timelineScreen
 import { animateTabContentSwitch } from './modules/tabSwipe.js';
 // DM/admin screens load on navigation (see screenRegistry.js); the modal
 // entry points used here follow the same on-demand loading.
-const openCreateDmModal = async (...args) => (await import('./screens/dmScreen.js')).openCreateDmModal(...args);
+const openCreateDmModal = async (...args) => (await import('./modules/mcs/message/screen.js')).openCreateDmModal(...args);
 const openReportModal = async (...args) => (await import('./screens/adminScreen.js')).openReportModal(...args);
 const closeReportModal = async (...args) => (await import('./screens/adminScreen.js')).closeReportModal(...args);
 import {
@@ -41,20 +41,7 @@ import {
     openReplyControlModal,
     preloadPostInteractions,
 } from './modules/posts.js';
-// DM の操作は DM 画面でだけ必要なため、使う時点で読み込む。
-// 表示中の DM メニューは positionDmMessageMenu でだけ開くので、
-// 読み込み済みのときだけスクロールで閉じる処理へ渡せば足りる。
-let dmModule = null;
-const loadDmModule = async () => {
-    dmModule = await import('./modules/dm.js');
-    return dmModule;
-};
-const openDmEditModal = async (...args) => (await loadDmModule()).openDmEditModal(...args);
-const openDmManageModal = async (...args) => (await loadDmModule()).openDmManageModal(...args);
-const handleDeleteDmMessage = async (...args) => (await loadDmModule()).handleDeleteDmMessage(...args);
-const positionDmMessageMenu = async (...args) => (await loadDmModule()).positionDmMessageMenu(...args);
-const downloadDmAttachment = async (...args) => (await loadDmModule()).downloadDmAttachment(...args);
-const loadDmEncryptedMedia = async (...args) => (await loadDmModule()).loadDmEncryptedMedia(...args);
+const openDmManageModal = async (id) => (await import('./modules/dmModals.js')).openDmManageModal(id);
 // 通知の表示まわりは通知画面か通知の操作でだけ必要なため、使う時点で読み込む。
 const deleteNotificationItem = async (...args) =>
     (await import('./modules/notifications.js')).deleteNotificationItem(...args);
@@ -76,12 +63,6 @@ import {
     downloadUserFile,
 } from './utils/helpers.js';
 
-
-/**
- * Attach all global delegated event listeners.
- * Call this once from initApp().
- */
-let lastPointerDownTarget = null;
 let lastPointerDownTime = 0;
 let lastPointerDownPos = { x: 0, y: 0 };
 let lastPressDuration = 0;
@@ -89,10 +70,7 @@ let lastPressDistance = 0;
 
 function adjustPostMenuPosition(menu, menuButton) {
     if (!menu) return;
-    menu.style.top = '';
-    menu.style.bottom = '';
-    menu.style.left = '';
-    menu.style.right = '';
+    menu.style.inset = '';
     menu.classList.add('post-menu-popover', 'is-visible');
     if (!menuButton) return;
 
@@ -118,24 +96,21 @@ function adjustPostMenuPosition(menu, menuButton) {
     menu.style.bottom = 'auto';
 }
 
-function togglePostMenu(menuToToggle, menuButton) {
-    if (!menuToToggle) return;
-    decorateMenuButtons(menuToToggle);
-    const isCurrentlyVisible = menuToToggle.classList.contains('is-visible');
-    document.querySelectorAll('.post-menu.is-visible').forEach((m) => {
-        m.classList.remove('is-visible', 'post-menu-popover');
-        m.style.top = '';
-        m.style.bottom = '';
-        m.style.left = '';
-        m.style.right = '';
-    });
-    if (!isCurrentlyVisible) {
-        if (menuButton.classList.contains('dm-message-menu-btn')) {
-            void positionDmMessageMenu(menuToToggle, menuButton);
-        } else {
-            adjustPostMenuPosition(menuToToggle, menuButton);
-        }
+function closePostMenus() {
+    const menus = document.querySelectorAll('.post-menu.is-visible');
+    for (const menu of menus) {
+        menu.classList.remove('is-visible', 'post-menu-popover');
+        menu.style.inset = '';
     }
+    return menus.length > 0;
+}
+
+function togglePostMenu(menu, button) {
+    if (!menu) return;
+    decorateMenuButtons(menu);
+    const visible = menu.classList.contains('is-visible');
+    closePostMenus();
+    if (!visible) adjustPostMenuPosition(menu, button);
 }
 
 export function setupGlobalEventListeners() {
@@ -170,7 +145,6 @@ export function setupGlobalEventListeners() {
             && e.target.closest('.post-menu-btn, .post-actions')) {
             preloadPostInteractions();
         }
-        lastPointerDownTarget = e.target;
         lastPointerDownTime = Date.now();
         lastPointerDownPos = { x: e.clientX, y: e.clientY };
         lastPressDuration = 0;
@@ -203,16 +177,6 @@ export function setupGlobalEventListeners() {
 
     // ---- Click handler ----
     document.addEventListener('click', handleGlobalClick);
-    document.addEventListener('scroll', (event) => {
-        dmModule?.closeDmMessageMenusOnScroll(event.target);
-    }, true);
-    document.addEventListener('dblclick', (event) => {
-        const target = event.target;
-        if (!(target instanceof Element) || target.closest('a, button, input, textarea, select, video, audio, [contenteditable], [data-action]')) return;
-        const bubble = target.closest('.dm-message-container.sent .dm-message-content');
-        bubble?.closest('.dm-message-container')?.querySelector('.edit-dm-msg-btn')?.click();
-    });
-
     // ---- Touch swipe for tabs navigation (Home & Profile) ----
     // スワイプ操作は初期描画に不要なため、読み込みを後回しにする。
     // 読み込みに失敗しても他のリスナー登録は止めない。
@@ -490,7 +454,7 @@ function handleGlobalClick(e) {
             e.preventDefault();
             e.stopPropagation();
 
-            const parentContainer = actionTarget.closest('.attachments-container, .post-attachments, .dm-attachments, .post, .dm-message-container');
+            const parentContainer = actionTarget.closest('.attachments-container, .post-attachments, .post');
             let allImages = [];
             let imageIndex = 0;
             if (parentContainer) {
@@ -514,26 +478,11 @@ function handleGlobalClick(e) {
         if (downloadKey) {
             e.preventDefault();
             e.stopPropagation();
-            if (actionTarget.dataset.e2eKv) {
-                void downloadDmAttachment(
-                    actionTarget.dataset.dmId,
-                    downloadKey,
-                    actionTarget.dataset.e2eKv,
-                );
-            } else {
-                downloadUserFile(
-                    downloadKey,
-                    String(actionTarget.dataset.name || t('post.attachment_fallback')).slice(0, 255),
-                );
-            }
+            downloadUserFile(
+                downloadKey,
+                String(actionTarget.dataset.name || t('post.attachment_fallback')).slice(0, 255),
+            );
         }
-        return;
-    }
-
-    if (action === 'load-dm-media') {
-        e.preventDefault();
-        e.stopPropagation();
-        void loadDmEncryptedMedia(actionTarget);
         return;
     }
 
@@ -543,12 +492,6 @@ function handleGlobalClick(e) {
             e.preventDefault();
             window.location.hash = `#admin/reports/${reportId}`;
         }
-        return;
-    }
-
-    if (action === 'join-dm-call') {
-        e.preventDefault();
-        void openCall('dm', actionTarget.dataset.dmId).catch(error => showAppAlert(error.message));
         return;
     }
 
@@ -601,20 +544,11 @@ function handleGlobalClick(e) {
     }
 
     // ── Post context menu toggle ──────────────────────────────────────────
-    const menuButton = target.closest('.post-menu-btn, .dm-message-menu-btn');
+    const menuButton = target.closest('.post-menu-btn');
     if (menuButton) {
         e.stopPropagation();
-        let menuToToggle;
-        if (menuButton.classList.contains('dm-message-menu-btn')) {
-            menuToToggle = menuButton
-                .closest('.dm-message-container')
-                ?.querySelector('.post-menu');
-        } else {
-            menuToToggle = menuButton
-                .closest('.post-header')
-                ?.querySelector('.post-menu')
-                ?? menuButton._ensurePostMenu?.();
-        }
+        const menuToToggle = menuButton.closest('.post-header')?.querySelector('.post-menu')
+            ?? menuButton._ensurePostMenu?.();
         if (menuToToggle instanceof Promise) {
             // メニューの読み込みが終わってから開く。
             void menuToToggle.then(
@@ -629,53 +563,7 @@ function handleGlobalClick(e) {
         return;
     }
 
-    if (!target.closest('.post-menu')) {
-        const openMenus = [...document.querySelectorAll('.post-menu.is-visible')];
-        if (openMenus.length > 0) {
-            openMenus.forEach((m) => {
-                m.classList.remove('is-visible', 'post-menu-popover');
-                m.style.top = '';
-                m.style.bottom = '';
-                m.style.left = '';
-                m.style.right = '';
-            });
-            return;
-        }
-    }
-
-    // ── DM message edit / delete ──────────────────────────────────────────
-    const dmEditBtn = target.closest('.edit-dm-msg-btn');
-    if (dmEditBtn) {
-        const container = dmEditBtn.closest('.dm-message-container');
-        const activeHash = window.location.hash || '';
-        const dmId = activeHash.startsWith('#dm/') ? decodeURIComponent(activeHash.substring(4)) : getActiveDmId();
-        if (dmId && container?.dataset.messageId) {
-            import('./screens/dmScreen.js').then(async ({ showDmConversation }) => {
-                if (!container.isConnected || window.location.hash !== activeHash) return;
-                const dm = await loadDmModule();
-                const loadedMessage = typeof dm.findLoadedDmMessage === 'function'
-                    ? dm.findLoadedDmMessage(dmId, container.dataset.messageId)
-                    : null;
-                openDmEditModal(dmId, container.dataset.messageId, async () => {
-                    if (window.location.hash === activeHash) await showDmConversation(dmId);
-                }, loadedMessage);
-            });
-        }
-        return;
-    }
-    const dmDeleteBtn = target.closest('.delete-dm-msg-btn');
-    if (dmDeleteBtn) {
-        const container = dmDeleteBtn.closest('.dm-message-container');
-        const activeHash = window.location.hash || '';
-        const dmId = activeHash.startsWith('#dm/') ? decodeURIComponent(activeHash.substring(4)) : getActiveDmId();
-        if (dmId && container?.dataset.messageId) {
-            handleDeleteDmMessage(dmId, container.dataset.messageId, () => {
-                container.remove();
-                void loadDmModule().then((module) => module.applyDmMessageGrouping());
-            });
-        }
-        return;
-    }
+    if (!target.closest('.post-menu') && closePostMenus()) return;
 
     // ── Post element actions ──────────────────────────────────────────────
     const postElement = target.closest('.post');
@@ -948,6 +836,5 @@ function handleGlobalClick(e) {
     // ── Guest banner buttons ──────────────────────────────────────────────
     if (target.closest('#banner-signup-button') || target.closest('#banner-login-button')) {
         goToLoginPage();
-        return;
     }
 }

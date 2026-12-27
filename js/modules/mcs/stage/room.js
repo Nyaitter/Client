@@ -6,11 +6,10 @@ import { getCurrentUser, getRealtimeChannel } from '../../../state.js';
 import { connectGuestRealtime, stopGuestRealtime, waitForRealtimeOpen } from '../../realtime.js';
 import { escapeHTML, showAppAlert, showAppConfirm } from '../../../utils/helpers.js';
 import { createUserInvitePicker } from '../../userInvite.js';
-import { cacheUser } from '../../cache.js';
 import { createRoomView, isEmojiOnly } from './roomView.js';
 import { deviceError } from '../call/deviceError.js';
 import { createStageMedia } from './media.js';
-import { createMeshStageTransport, createStageTransport } from './transport.js';
+import { createMeshStageTransport } from './transport.js';
 import {
     createRoomState, reduceRoom, raiseHand, cancelHand, approveHand, rejectHand,
     demoteUser, promoteUser, setLocalPin, sendReaction, canModerate, isRestrictedGuest,

@@ -3,11 +3,7 @@ import { t, getLanguage } from './i18n.js';
 import { languageDisplayName, sameLanguage, translateText } from './translateText.js';
 import { renderNyarkDown } from './nyarkdown.js';
 
-let D = {};
-
-export function registerPostTranslationDeps(nextDeps) {
-    D = nextDeps;
-}
+import { connectPostAnimation, disconnectPostAnimation } from './posts.js';
 
 export function setupPostTranslationNow(post, postBody, userCache) {
     const maskTextEl = postBody.querySelector('.post-mask-alert-text');
@@ -50,7 +46,7 @@ export function setupPostTranslationNow(post, postBody, userCache) {
             { allowMarkdown: true, allowContentDecorations: true, allowAnimations: true },
         );
         const apply = () => {
-            D.disconnectPostAnimation(contentEl);
+            disconnectPostAnimation(contentEl);
             if (showingTranslation) {
                 contentEl.innerHTML = translatedHtml;
                 contentEl.append(...cards.map(({ card }) => card));
@@ -58,7 +54,7 @@ export function setupPostTranslationNow(post, postBody, userCache) {
                 contentEl.replaceChildren(...originalNodes);
                 for (const { anchor, card } of cards) anchor.after(card);
             }
-            D.connectPostAnimation(contentEl);
+            connectPostAnimation(contentEl);
             label.textContent = showingTranslation
                 ? t('post.translated_from', { language: name })
                 : t('post.original_post', { language: name });

@@ -13,11 +13,19 @@ import { positionElementRelativeToAnchor } from '../utils/anchorPosition.js';
 import { attachDockKeyboardInset, detachDockKeyboardInset } from './dockKeyboard.js';
 import '../iconsExtra.js';
 
-let D = {};
-
-export function registerPostModalDeps(nextDeps) {
-    D = nextDeps;
-}
+import {
+    applyPostGroupSelection,
+    attachPostFormListeners,
+    closeComposerDrafts,
+    closePostOptions,
+    handleSimpleRepost,
+    preloadComposerSubmit,
+    setPostingGroup,
+    updatePostLockButton,
+    updatePostToolsOverflow,
+} from './composer.js';
+import { autoResizeMarkdownEditor } from './markdownEditorShim.js';
+import { createPostFormHTML } from './posts.js';
 
 let postModalReturnFocus = null;
 
@@ -106,8 +114,8 @@ function handleDockComposerClosing() {
     if (host) {
         host.inert = true;
         const container = host.querySelector('.post-form-container-modal');
-        D.closePostOptions(container);
-        D.closeComposerDrafts(container);
+        closePostOptions(container);
+        closeComposerDrafts(container);
     }
     for (const field of host?.querySelectorAll('textarea, input, [contenteditable="true"]') || []) {
         if (typeof field.blur === 'function') field.blur();
@@ -132,7 +140,7 @@ function getDockComposerHost() {
 export function openDockComposer(options = {}) {
     const nav = document.getElementById('left-nav');
     if (!nav || dockComposerOpen) return;
-    if (typeof D.createPostFormHTML !== 'function' || typeof D.attachPostFormListeners !== 'function') {
+    if (typeof createPostFormHTML !== 'function' || typeof attachPostFormListeners !== 'function') {
         throw new Error('post composer dependencies are not ready');
     }
     if (DOM.postModal && !DOM.postModal.classList.contains('hidden')) closePostModal();
@@ -144,9 +152,9 @@ export function openDockComposer(options = {}) {
     setReplyingTo(null);
     setQuotingPost(null);
     try {
-        container.innerHTML = D.createPostFormHTML(true, { draftScope: 'dock' });
+        container.innerHTML = createPostFormHTML(true, { draftScope: 'dock' });
         container.querySelector('#reply-info')?.classList.add('hidden');
-        const ensureMarkdownEditor = D.attachPostFormListeners(container, () => {
+        const ensureMarkdownEditor = attachPostFormListeners(container, () => {
             dockComposerRequestClose?.();
         });
         container.querySelector('.modal-close-btn')?.addEventListener('click', () => {
@@ -158,7 +166,7 @@ export function openDockComposer(options = {}) {
         attachDockKeyboardInset();
         document.addEventListener('keydown', handleDockComposerKeydown);
         document.addEventListener('nyaitter:dock-composer-closing', handleDockComposerClosing);
-        D.updatePostToolsOverflow(container);
+        updatePostToolsOverflow(container);
         const editorReady = ensureMarkdownEditor ? ensureMarkdownEditor() : Promise.resolve();
         const focusToken = ++dockComposerFocusToken;
         void editorReady.catch(() => null).then(() => {
@@ -166,7 +174,7 @@ export function openDockComposer(options = {}) {
             if (!dockComposerOpen || focusToken !== dockComposerFocusToken) return;
             const postEditor = container.querySelector('#post-content');
             if (!postEditor) return;
-            D.autoResizeMarkdownEditor(postEditor);
+            autoResizeMarkdownEditor(postEditor);
             postEditor.focus({ preventScroll: true });
         });
     } catch (error) {
@@ -201,8 +209,8 @@ export function closeDockComposer() {
     detachDockScrollGuard();
     const host = document.querySelector('#left-nav > .modern-dock-composer');
     const container = host?.querySelector('.post-form-container-modal');
-    D.closePostOptions(container);
-    D.closeComposerDrafts(container);
+    closePostOptions(container);
+    closeComposerDrafts(container);
     container?.replaceChildren();
     host?.remove();
     setReplyingTo(null);
@@ -311,29 +319,29 @@ export function openPostModal(replyTo = null, quotingPost = null, { initialConte
     setQuotingPost(quotingPost);
     postModalReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 
-    D.closePostOptions(modalFormContainer);
-    D.closeComposerDrafts(modalFormContainer);
+    closePostOptions(modalFormContainer);
+    closeComposerDrafts(modalFormContainer);
     const draftScope = replyTo || quotingPost ? null : 'modal';
     modalFormContainer.inert = false;
-    modalFormContainer.innerHTML = D.createPostFormHTML(true, { draftScope });
+    modalFormContainer.innerHTML = createPostFormHTML(true, { draftScope });
     const form = modalFormContainer.querySelector('.post-form');
     if (initialContent) {
         const editor = form?.querySelector('#post-content');
         if (editor instanceof HTMLTextAreaElement) editor.value = initialContent;
     }
-    const ensureMarkdownEditor = D.attachPostFormListeners(modalFormContainer);
+    const ensureMarkdownEditor = attachPostFormListeners(modalFormContainer);
 
     if (replyTo) {
         const replyGroupId = replyTo?.groupId || replyTo?.group_id || null;
         if (replyGroupId) {
-            D.setPostingGroup(modalFormContainer, {
+            setPostingGroup(modalFormContainer, {
                 id: replyGroupId,
                 name: replyTo?.group_name || t('nav.groups'),
                 canAnnounce: false,
             }, { locked: true });
-            void D.applyPostGroupSelection(modalFormContainer, replyGroupId).catch(() => {});
+            void applyPostGroupSelection(modalFormContainer, replyGroupId).catch(() => {});
         } else {
-            D.setPostingGroup(modalFormContainer, null, { locked: true });
+            setPostingGroup(modalFormContainer, null, { locked: true });
         }
         modalFormContainer.querySelector('.post-reply-control-button')?.classList.add('hidden');
     }
@@ -341,7 +349,7 @@ export function openPostModal(replyTo = null, quotingPost = null, { initialConte
     if (replyTo?.isPrivate || replyTo?.lock) {
         const lockButton = modalFormContainer.querySelector('.post-lock-button');
         lockButton?.classList.add('active');
-        D.updatePostLockButton(lockButton);
+        updatePostLockButton(lockButton);
     }
 
     const replyInfo = modalFormContainer.querySelector('#reply-info');
@@ -361,15 +369,15 @@ export function openPostModal(replyTo = null, quotingPost = null, { initialConte
     trackModalOpen('post', closePostModal);
     document.addEventListener('keydown', handlePostModalKeydown);
     postModal.onclick = event => {
-        if (event.target === postModal && !D.closeComposerDrafts(modalFormContainer)) closePostModal();
+        if (event.target === postModal && !closeComposerDrafts(modalFormContainer)) closePostModal();
     };
-    D.updatePostToolsOverflow(modalFormContainer);
+    updatePostToolsOverflow(modalFormContainer);
     const editorReady = ensureMarkdownEditor ? ensureMarkdownEditor() : Promise.resolve();
     void editorReady.catch(() => null).then(() => {
         if (postModal.classList.contains('hidden') || !form?.isConnected) return;
         const postEditor = form.querySelector('#post-content');
         if (!postEditor) return;
-        D.autoResizeMarkdownEditor(postEditor);
+        autoResizeMarkdownEditor(postEditor);
         if (document.activeElement === postEditor) return;
         postEditor.focus();
         if (!initialContent) return;
@@ -389,8 +397,8 @@ export function closePostModal() {
     const container = postModal.querySelector('.post-form-container-modal');
     if (container) {
         container.inert = true;
-        D.closePostOptions(container);
-        D.closeComposerDrafts(container);
+        closePostOptions(container);
+        closeComposerDrafts(container);
     }
     trackModalClose('post');
     unlockPostModalScroll();
@@ -404,7 +412,7 @@ export function closePostModal() {
 
 export function openRepostModal(post, triggerButton) {
     if (!getCurrentUser()) return void showLoginGuidance();
-    D.preloadComposerSubmit();
+    preloadComposerSubmit();
     closePostModal();
     const modalId = `repost-menu-${post.id}`;
     if (document.getElementById(modalId)) return;
@@ -420,7 +428,7 @@ export function openRepostModal(post, triggerButton) {
     simpleRepostBtn.textContent = t('post.repost');
     simpleRepostBtn.onclick = (e) => {
         e.stopPropagation();
-        D.handleSimpleRepost(post.id);
+        handleSimpleRepost(post.id);
         menu.remove();
     };
 

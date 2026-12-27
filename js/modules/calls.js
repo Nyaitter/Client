@@ -1,11 +1,10 @@
 import { t } from './i18n.js';
 import { getCurrentUser } from '../state.js';
 import { findRouteDefinition } from '../routeTable.js';
-import { openHash, replaceHash } from './hashNav.js';
+import { openHash } from './hashNav.js';
 import {
     openCall as openCallCore,
     handleCallEvent as handleCallEventCore,
-    leaveCall as leaveCallCore,
     backgroundCall,
     foregroundCall,
     callConnectionClosed as callConnectionClosedCore,
@@ -37,9 +36,7 @@ export function handleCallEvent(event) {
     return handleCallEventCore(event);
 }
 
-export function leaveCall(record) {
-    return leaveCallCore(record);
-}
+export { leaveCall } from './callsCore.js';
 
 export function callConnectionClosed() {
     callConnectionClosedCore();

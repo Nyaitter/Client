@@ -1,6 +1,5 @@
 import { reloadAfterChunkFailure } from './js/modules/staleChunkReload.js';
 import { startAppWhenReady } from './js/main.js';
-import { loadStylesheets } from './js/modules/stylesheets.js';
 const config = globalThis.NyaitterClientConfig;
 const lt = (key) => globalThis.NyaitterI18n.t(key);
 
@@ -19,7 +18,6 @@ async function startApp() {
     });
 
     if (needsLoginScript()) {
-        await loadStylesheets('auth');
         await import('./login.js');
     }
     startAppWhenReady();

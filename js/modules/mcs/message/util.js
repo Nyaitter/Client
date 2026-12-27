@@ -194,23 +194,6 @@ export function withAbort(promise, signal) {
     });
 }
 
-export function createId(prefix = 'id') {
-    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-        return `${prefix}_${crypto.randomUUID()}`;
-    }
-    return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
-}
-
-export function randomUUID() {
-    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-        return crypto.randomUUID();
-    }
-    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (char) => {
-        const value = (Math.random() * 16) | 0;
-        return (char === 'x' ? value : (value & 0x3) | 0x8).toString(16);
-    });
-}
-
 // Markdown 描画が渡されない環境（単体ハーネス等）での簡易フォールバック。
 export function fallbackMarkdown(text) {
     const escaped = escapeHTML(String(text ?? ''));

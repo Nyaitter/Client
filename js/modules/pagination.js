@@ -1,3 +1,4 @@
+import { lazyModule } from '../utils/lazyModule.js';
 import { ensureNyarkDownReady } from './nyarkdown.js';
 import { t } from './i18n.js';
 
@@ -271,23 +272,7 @@ export function createPaginationControls(container, pagination, loadPage) {
     return { trigger, isActive, loadMore, showLoadError, disconnect: () => observer.disconnect() };
 }
 
-let advertisingModule = null;
-let advertisingPromise = null;
-function loadAdvertisingModule() {
-    if (!advertisingPromise) {
-        advertisingPromise = import('./advertising.js').then(
-            (module) => {
-                advertisingModule = module;
-                return module;
-            },
-            (error) => {
-                advertisingPromise = null;
-                throw error;
-            },
-        );
-    }
-    return advertisingPromise;
-}
+const loadAdvertisingModule = lazyModule(() => import('./advertising.js'));
 
 async function loadAdvertisingState() {
     const raw = globalThis.NyaitterClientConfig?.advertising;
@@ -295,7 +280,7 @@ async function loadAdvertisingState() {
         return { config: null, count: 0, create: null };
     }
     try {
-        const module = advertisingModule || await loadAdvertisingModule();
+        const module = loadAdvertisingModule.current || await loadAdvertisingModule();
         return { config: module.getAdvertisingConfig(), count: 0, create: module.createAdvertisingPost };
     } catch (error) {
         console.error(error);

@@ -147,18 +147,13 @@ function setupLoginModalNow(getCurrentUser) {
     return;
   }
 
-  let currentEmail = '';
-  let currentWhatsappPhone = '';
+  const codeSessions = [];
   let telegramPendingAuth = null;
   let devicePollGeneration = 0;
   let scratchUsername = '';
   let scratchCode = '';
   let scratchCodeRequestSeq = 0;
-  let currentAttenId = '';
   let scratchSessionToken = '';
-  let emailSessionToken = '';
-  let whatsappSessionToken = '';
-  let attenSessionToken = '';
   let activeApprovalWait = null;
   let loginModalReturnFocus = null;
   let loginModalOpening = false;
@@ -586,7 +581,6 @@ function setupLoginModalNow(getCurrentUser) {
       anchorElement.parentNode.insertBefore(turnstileContainer, anchorElement.nextSibling);
     }
     turnstileContainer.classList.remove('hidden');
-    const prevCallback = window.turnstile?.render ? null : undefined;
     void setupTurnstile().then(() => {
       const checkToken = setInterval(() => {
         if (turnstileToken) {
@@ -910,12 +904,10 @@ function setupLoginModalNow(getCurrentUser) {
     scratchUsername = '';
     scratchCode = '';
     scratchSessionToken = '';
-    emailSessionToken = '';
-    whatsappSessionToken = '';
-    attenSessionToken = '';
-    currentAttenId = '';
-    currentEmail = '';
-    currentWhatsappPhone = '';
+    for (const session of codeSessions) {
+      session.address = '';
+      session.token = '';
+    }
     telegramPendingAuth = null;
     turnstileToken = null;
     pendingTurnstileProvider = null;
@@ -1460,549 +1452,164 @@ function setupLoginModalNow(getCurrentUser) {
     await attemptVerify();
   });
 
-  // --- Email Flow Handlers ---
-  async function requestEmailCode() {
-    const email = loginEmailInput?.value.trim();
-    if (!email) {
-      showError(lt('login.email.instruction'));
-      return;
-    }
+  function bindCodeLogin({
+    provider, field, required, input, codeInput, nameInput, requestButton,
+    resendButton, verifyButton, signupButton, addressStep, codeStep, nameStep,
+  }) {
+    const session = { address: '', token: '' };
+    codeSessions.push(session);
 
-    showLoading(true);
-    hideMessages();
-    try {
-      currentEmail = email;
-      if (isModeAction()) {
-        const { response, data } = await postAuthJson(modePath('email', 'initiate'), { email });
-        if (!response.ok || data.error) {
-          throw new Error(data.error || lt('login.code_send_failed'));
-        }
-        emailSessionToken = data.session_token || '';
-      } else {
-        const response = await globalThis.NyaitterClientInstance.auth.initiateEmailResponse(currentEmail);
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok || data.error) {
-          throw new Error(data.error || lt('login.code_send_failed'));
-        }
-        emailSessionToken = data.session_token || '';
+    async function initiate(address) {
+      if (provider === 'email') {
+        if (isModeAction()) return postAuthJson(modePath(provider, 'initiate'), { email: address });
+        const response = await globalThis.NyaitterClientInstance.auth.initiateEmailResponse(address);
+        return { response, data: await response.json().catch(() => ({})) };
       }
-
-      authEmailStep1?.classList.add('hidden');
-      authEmailStep2?.classList.remove('hidden');
-      window.setTimeout(() => loginEmailCodeInput?.focus(), 0);
-    } catch (error) {
-      showError(error.message);
-    } finally {
-      showLoading(false);
-    }
-  }
-
-  getEmailCodeBtn?.addEventListener('click', requestEmailCode);
-  resendEmailCodeBtn?.addEventListener('click', requestEmailCode);
-
-  loginEmailInput?.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter') {
-      event.preventDefault();
-      getEmailCodeBtn?.click();
-    }
-  });
-
-  verifyEmailCodeBtn?.addEventListener('click', async () => {
-    const code = loginEmailCodeInput?.value.trim();
-    if (!code) {
-      showError(lt('login.code_required'));
-      return;
-    }
-
-    const generation = loginPanelGeneration;
-    const attemptVerify = async () => {
-      if (generation !== loginPanelGeneration) return;
-      showLoading(true);
-      hideMessages();
-      try {
-        if (isModeAction()) {
-          const { response, data } = await postAuthJson(modePath('email', 'verify'), {
-            email: currentEmail,
-            code,
-            session_token: emailSessionToken,
-            turnstile_token: turnstileEnabled ? turnstileToken : undefined,
-          });
-          if (!response.ok || data.error) {
-            if (response.status === 403 || data.code === 'turnstile_required') {
-              resetTurnstile();
-              showTurnstileInline(verifyEmailCodeBtn, attemptVerify);
-              return;
-            }
-            throw new Error(data.error || modeFailedMessage());
-          }
-          resetTurnstile();
-          if (!data.success) throw new Error(modeFailedMessage());
-          finishModeAction();
-          return;
-        }
-        const { response, data: verification } = await postLoginVerification('email', {
-            email: currentEmail,
-            code,
-            session_token: emailSessionToken,
-            turnstile_token: turnstileEnabled ? turnstileToken : undefined,
-        });
-        if (generation !== loginPanelGeneration) return;
-        if (showSignupInvite('email', response, verification)) return;
-        let data = verification;
-        if (!response.ok || data.error) {
-          if (response.status === 403 || data.code === 'turnstile_required') {
-            resetTurnstile();
-            showTurnstileInline(verifyEmailCodeBtn, attemptVerify);
-            return;
-          }
-          if (data.code === 'username_required') {
-            if (existingOnly) throw new Error(lt('login.auth_failed'));
-            hideMessages();
-            if (loginTitle) loginTitle.textContent = lt('login.title.username');
-            authEmailStep2?.classList.add('hidden');
-            authEmailStep3?.classList.remove('hidden');
-            hideTurnstile();
-            window.setTimeout(() => loginEmailNameInput?.focus(), 0);
-            return;
-          }
-          throw new Error(data.error || lt('login.auth_failed'));
-        }
-        resetTurnstile();
-        if (data.approval_required || data.recovery_waiting) data = await completeApprovedLogin(data);
-        if (!data.success) throw new Error(lt('login.session_failed'));
-        finishLogin();
-      } catch (error) {
-        if (generation === loginPanelGeneration) showError(error.message);
-      } finally {
-        if (generation === loginPanelGeneration) showLoading(false);
-      }
-    };
-    await attemptVerify();
-  });
-
-  async function submitEmailSignup() {
-    const code = loginEmailCodeInput?.value.trim();
-    const name = loginEmailNameInput?.value.trim();
-    if (!name) {
-      showError(lt('login.username_required'));
-      loginEmailNameInput?.focus();
-      return;
-    }
-
-    const generation = loginPanelGeneration;
-    const attemptSignup = async () => {
-      if (generation !== loginPanelGeneration) return;
-      showLoading(true);
-      hideMessages();
-      try {
-        const { response, data: verification } = await postLoginVerification('email', {
-            email: currentEmail,
-            code,
-            name,
-            session_token: emailSessionToken,
-            turnstile_token: turnstileEnabled ? turnstileToken : undefined,
-        });
-        if (generation !== loginPanelGeneration) return;
-        if (showSignupInvite('email', response, verification, { name })) return;
-        let data = verification;
-        if (!response.ok || data.error) {
-          if (response.status === 403 || data.code === 'turnstile_required') {
-            resetTurnstile();
-            showTurnstileInline(submitEmailSignupBtn, attemptSignup);
-            return;
-          }
-          throw new Error(data.error || lt('login.register_failed'));
-        }
-        if (data.approval_required || data.recovery_waiting) data = await completeApprovedLogin(data);
-        if (!data.success) throw new Error(lt('login.session_failed'));
-        finishLogin();
-      } catch (error) {
-        if (generation === loginPanelGeneration) showError(error.message);
-      } finally {
-        if (generation === loginPanelGeneration) showLoading(false);
-      }
-    };
-    await attemptSignup();
-  }
-
-  submitEmailSignupBtn?.addEventListener('click', submitEmailSignup);
-
-  loginEmailCodeInput?.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter') {
-      event.preventDefault();
-      verifyEmailCodeBtn?.click();
-    }
-  });
-
-  loginEmailNameInput?.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter') {
-      event.preventDefault();
-      submitEmailSignup();
-    }
-  });
-
-  // --- WhatsApp Flow Handlers ---
-  async function requestWhatsappCode() {
-    const phone = loginWhatsappPhoneInput?.value.trim();
-    if (!phone) {
-      showError(lt('login.whatsapp.phone_required'));
-      return;
-    }
-
-    showLoading(true);
-    hideMessages();
-    try {
-      currentWhatsappPhone = phone;
-      const path = isModeAction() ? modePath('whatsapp', 'initiate') : '/whatsapp/initiate';
-      const { response, data } = await postAuthJson(path, {
-        phone,
+      const path = isModeAction() ? modePath(provider, 'initiate') : `/${provider}/initiate`;
+      return postAuthJson(path, {
+        [field]: address,
         turnstile_token: turnstileEnabled ? turnstileToken : undefined,
       });
-      if (!response.ok || data.error) {
-        if (response.status === 403 || data.code === 'turnstile_required') {
-          resetTurnstile();
-          showTurnstileInline(getWhatsappCodeBtn, requestWhatsappCode);
-          return;
-        }
-        throw new Error(data.error || lt('login.code_send_failed'));
+    }
+
+    async function requestCode() {
+      const address = input?.value.trim();
+      if (!address) {
+        showError(lt(required));
+        return;
       }
-      whatsappSessionToken = data.session_token || '';
-      resetTurnstile();
-
-      authWhatsappStep1?.classList.add('hidden');
-      authWhatsappStep2?.classList.remove('hidden');
-      window.setTimeout(() => loginWhatsappCodeInput?.focus(), 0);
-    } catch (error) {
-      showError(error.message);
-    } finally {
-      showLoading(false);
-    }
-  }
-
-  getWhatsappCodeBtn?.addEventListener('click', requestWhatsappCode);
-  resendWhatsappCodeBtn?.addEventListener('click', requestWhatsappCode);
-
-  loginWhatsappPhoneInput?.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter') {
-      event.preventDefault();
-      getWhatsappCodeBtn?.click();
-    }
-  });
-
-  verifyWhatsappCodeBtn?.addEventListener('click', async () => {
-    const code = loginWhatsappCodeInput?.value.trim();
-    if (!code) {
-      showError(lt('login.code_required'));
-      return;
-    }
-
-    const generation = loginPanelGeneration;
-    const attemptVerify = async () => {
-      if (generation !== loginPanelGeneration) return;
       showLoading(true);
       hideMessages();
       try {
-        if (isModeAction()) {
-          const { response, data } = await postAuthJson(modePath('whatsapp', 'verify'), {
-            phone: currentWhatsappPhone,
+        session.address = address;
+        const { response, data } = await initiate(address);
+        if (!response.ok || data.error) {
+          if (provider !== 'email' && (response.status === 403 || data.code === 'turnstile_required')) {
+            resetTurnstile();
+            showTurnstileInline(requestButton, requestCode);
+            return;
+          }
+          throw new Error(data.error || lt('login.code_send_failed'));
+        }
+        session.token = data.session_token || '';
+        if (provider !== 'email') resetTurnstile();
+        addressStep?.classList.add('hidden');
+        codeStep?.classList.remove('hidden');
+        window.setTimeout(() => codeInput?.focus(), 0);
+      } catch (error) {
+        showError(error.message);
+      } finally {
+        showLoading(false);
+      }
+    }
+
+    async function verify(signup) {
+      const code = codeInput?.value.trim();
+      const name = signup ? nameInput?.value.trim() : undefined;
+      if (signup && !name) {
+        showError(lt('login.username_required'));
+        nameInput?.focus();
+        return;
+      }
+      if (!signup && !code) {
+        showError(lt('login.code_required'));
+        return;
+      }
+      const generation = loginPanelGeneration;
+      async function attempt() {
+        if (generation !== loginPanelGeneration) return;
+        showLoading(true);
+        hideMessages();
+        try {
+          const payload = {
+            [field]: session.address,
             code,
-            session_token: whatsappSessionToken,
+            session_token: session.token,
             turnstile_token: turnstileEnabled ? turnstileToken : undefined,
-          });
+          };
+          if (signup) payload.name = name;
+          const modeAction = !signup && isModeAction();
+          const { response, data } = modeAction
+            ? await postAuthJson(modePath(provider, 'verify'), payload)
+            : await postLoginVerification(provider, payload);
+          if (generation !== loginPanelGeneration) return;
+          if (!modeAction && showSignupInvite(provider, response, data, { name })) return;
           if (!response.ok || data.error) {
             if (response.status === 403 || data.code === 'turnstile_required') {
               resetTurnstile();
-              showTurnstileInline(verifyWhatsappCodeBtn, attemptVerify);
+              showTurnstileInline(signup ? signupButton : verifyButton, attempt);
               return;
             }
-            throw new Error(data.error || modeFailedMessage());
+            if (modeAction) throw new Error(data.error || modeFailedMessage());
+            if (!signup && data.code === 'username_required') {
+              if (existingOnly) throw new Error(lt('login.auth_failed'));
+              hideMessages();
+              if (loginTitle) loginTitle.textContent = lt('login.title.username');
+              codeStep?.classList.add('hidden');
+              nameStep?.classList.remove('hidden');
+              hideTurnstile();
+              window.setTimeout(() => nameInput?.focus(), 0);
+              return;
+            }
+            throw new Error(data.error || lt(signup ? 'login.register_failed' : 'login.auth_failed'));
           }
-          resetTurnstile();
-          if (!data.success) throw new Error(modeFailedMessage());
-          finishModeAction();
-          return;
-        }
-        const { response, data } = await postLoginVerification('whatsapp', {
-          phone: currentWhatsappPhone,
-          code,
-          session_token: whatsappSessionToken,
-          turnstile_token: turnstileEnabled ? turnstileToken : undefined,
-        });
-        if (generation !== loginPanelGeneration) return;
-        if (showSignupInvite('whatsapp', response, data)) return;
-        let result = data;
-        if (!response.ok || data.error) {
-          if (response.status === 403 || data.code === 'turnstile_required') {
-            resetTurnstile();
-            showTurnstileInline(verifyWhatsappCodeBtn, attemptVerify);
+          if (!signup) resetTurnstile();
+          if (modeAction) {
+            if (!data.success) throw new Error(modeFailedMessage());
+            finishModeAction();
             return;
           }
-          if (data.code === 'username_required') {
-            if (existingOnly) throw new Error(lt('login.auth_failed'));
-            hideMessages();
-            if (loginTitle) loginTitle.textContent = lt('login.title.username');
-            authWhatsappStep2?.classList.add('hidden');
-            authWhatsappStep3?.classList.remove('hidden');
-            hideTurnstile();
-            window.setTimeout(() => loginWhatsappNameInput?.focus(), 0);
-            return;
-          }
-          throw new Error(data.error || lt('login.auth_failed'));
+          const result = data.approval_required || data.recovery_waiting ? await completeApprovedLogin(data) : data;
+          if (!result.success) throw new Error(lt('login.session_failed'));
+          finishLogin();
+        } catch (error) {
+          if (generation === loginPanelGeneration) showError(error.message);
+        } finally {
+          if (generation === loginPanelGeneration) showLoading(false);
         }
-        resetTurnstile();
-        if (result.approval_required || result.recovery_waiting) result = await completeApprovedLogin(result);
-        if (!result.success) throw new Error(lt('login.session_failed'));
-        finishLogin();
-      } catch (error) {
-        if (generation === loginPanelGeneration) showError(error.message);
-      } finally {
-        if (generation === loginPanelGeneration) showLoading(false);
       }
-    };
-    await attemptVerify();
-  });
-
-  async function submitWhatsappSignup() {
-    const code = loginWhatsappCodeInput?.value.trim();
-    const name = loginWhatsappNameInput?.value.trim();
-    if (!name) {
-      showError(lt('login.username_required'));
-      loginWhatsappNameInput?.focus();
-      return;
+      await attempt();
     }
 
-    const generation = loginPanelGeneration;
-    const attemptSignup = async () => {
-      if (generation !== loginPanelGeneration) return;
-      showLoading(true);
-      hideMessages();
-      try {
-        const { response, data } = await postLoginVerification('whatsapp', {
-          phone: currentWhatsappPhone,
-          code,
-          session_token: whatsappSessionToken,
-          name,
-          turnstile_token: turnstileEnabled ? turnstileToken : undefined,
-        });
-        if (generation !== loginPanelGeneration) return;
-        if (showSignupInvite('whatsapp', response, data, { name })) return;
-        let result = data;
-        if (!response.ok || data.error) {
-          if (response.status === 403 || data.code === 'turnstile_required') {
-            resetTurnstile();
-            showTurnstileInline(submitWhatsappSignupBtn, attemptSignup);
-            return;
-          }
-          throw new Error(data.error || lt('login.register_failed'));
-        }
-        if (result.approval_required || result.recovery_waiting) result = await completeApprovedLogin(result);
-        if (!result.success) throw new Error(lt('login.session_failed'));
-        finishLogin();
-      } catch (error) {
-        if (generation === loginPanelGeneration) showError(error.message);
-      } finally {
-        if (generation === loginPanelGeneration) showLoading(false);
-      }
-    };
-    await attemptSignup();
-  }
-
-  submitWhatsappSignupBtn?.addEventListener('click', submitWhatsappSignup);
-
-  loginWhatsappCodeInput?.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter') {
-      event.preventDefault();
-      verifyWhatsappCodeBtn?.click();
-    }
-  });
-
-  loginWhatsappNameInput?.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter') {
-      event.preventDefault();
-      submitWhatsappSignup();
-    }
-  });
-
-  // --- Atten Flow Handlers ---
-  async function requestAttenCode() {
-    const attenId = loginAttenIdInput?.value.trim();
-    if (!attenId) {
-      showError(lt('login.atten.id_required'));
-      return;
-    }
-
-    showLoading(true);
-    hideMessages();
-    try {
-      currentAttenId = attenId;
-      const path = isModeAction() ? modePath('atten', 'initiate') : '/atten/initiate';
-      const { response, data } = await postAuthJson(path, {
-        attenId,
-        turnstile_token: turnstileEnabled ? turnstileToken : undefined,
+    function submitOnEnter(element, submit) {
+      element?.addEventListener('keydown', event => {
+        if (event.key !== 'Enter') return;
+        event.preventDefault();
+        submit();
       });
-      if (!response.ok || data.error) {
-        if (response.status === 403 || data.code === 'turnstile_required') {
-          resetTurnstile();
-          showTurnstileInline(getAttenCodeBtn, requestAttenCode);
-          return;
-        }
-        throw new Error(data.error || lt('login.code_send_failed'));
-      }
-      attenSessionToken = data.session_token || '';
-      resetTurnstile();
-
-      authAttenStep1?.classList.add('hidden');
-      authAttenStep2?.classList.remove('hidden');
-      window.setTimeout(() => loginAttenCodeInput?.focus(), 0);
-    } catch (error) {
-      showError(error.message);
-    } finally {
-      showLoading(false);
     }
+
+    requestButton?.addEventListener('click', requestCode);
+    resendButton?.addEventListener('click', requestCode);
+    verifyButton?.addEventListener('click', () => verify(false));
+    signupButton?.addEventListener('click', () => verify(true));
+    submitOnEnter(input, () => requestButton?.click());
+    submitOnEnter(codeInput, () => verifyButton?.click());
+    submitOnEnter(nameInput, () => verify(true));
   }
 
-  getAttenCodeBtn?.addEventListener('click', requestAttenCode);
-  resendAttenCodeBtn?.addEventListener('click', requestAttenCode);
-
-  loginAttenIdInput?.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter') {
-      event.preventDefault();
-      getAttenCodeBtn?.click();
-    }
+  bindCodeLogin({
+    provider: 'email', field: 'email', required: 'login.email.instruction',
+    input: loginEmailInput, codeInput: loginEmailCodeInput, nameInput: loginEmailNameInput,
+    requestButton: getEmailCodeBtn, resendButton: resendEmailCodeBtn,
+    verifyButton: verifyEmailCodeBtn, signupButton: submitEmailSignupBtn,
+    addressStep: authEmailStep1, codeStep: authEmailStep2, nameStep: authEmailStep3,
   });
 
-  verifyAttenCodeBtn?.addEventListener('click', async () => {
-    const code = loginAttenCodeInput?.value.trim();
-    if (!code) {
-      showError(lt('login.code_required'));
-      return;
-    }
-
-    const generation = loginPanelGeneration;
-    const attemptVerify = async () => {
-      if (generation !== loginPanelGeneration) return;
-      showLoading(true);
-      hideMessages();
-      try {
-        if (isModeAction()) {
-          const { response, data } = await postAuthJson(modePath('atten', 'verify'), {
-            attenId: currentAttenId,
-            code,
-            session_token: attenSessionToken,
-            turnstile_token: turnstileEnabled ? turnstileToken : undefined,
-          });
-          if (!response.ok || data.error) {
-            if (response.status === 403 || data.code === 'turnstile_required') {
-              resetTurnstile();
-              showTurnstileInline(verifyAttenCodeBtn, attemptVerify);
-              return;
-            }
-            throw new Error(data.error || modeFailedMessage());
-          }
-          resetTurnstile();
-          if (!data.success) throw new Error(modeFailedMessage());
-          finishModeAction();
-          return;
-        }
-        const { response, data } = await postLoginVerification('atten', {
-          attenId: currentAttenId,
-          code,
-          session_token: attenSessionToken,
-          turnstile_token: turnstileEnabled ? turnstileToken : undefined,
-        });
-        if (generation !== loginPanelGeneration) return;
-        if (showSignupInvite('atten', response, data)) return;
-        let result = data;
-        if (!response.ok || data.error) {
-          if (response.status === 403 || data.code === 'turnstile_required') {
-            resetTurnstile();
-            showTurnstileInline(verifyAttenCodeBtn, attemptVerify);
-            return;
-          }
-          if (data.code === 'username_required') {
-            if (existingOnly) throw new Error(lt('login.auth_failed'));
-            hideMessages();
-            if (loginTitle) loginTitle.textContent = lt('login.title.username');
-            authAttenStep2?.classList.add('hidden');
-            authAttenStep3?.classList.remove('hidden');
-            hideTurnstile();
-            window.setTimeout(() => loginAttenNameInput?.focus(), 0);
-            return;
-          }
-          throw new Error(data.error || lt('login.auth_failed'));
-        }
-        resetTurnstile();
-        if (result.approval_required || result.recovery_waiting) result = await completeApprovedLogin(result);
-        if (!result.success) throw new Error(lt('login.session_failed'));
-        finishLogin();
-      } catch (error) {
-        if (generation === loginPanelGeneration) showError(error.message);
-      } finally {
-        if (generation === loginPanelGeneration) showLoading(false);
-      }
-    };
-    await attemptVerify();
+  bindCodeLogin({
+    provider: 'whatsapp', field: 'phone', required: 'login.whatsapp.phone_required',
+    input: loginWhatsappPhoneInput, codeInput: loginWhatsappCodeInput, nameInput: loginWhatsappNameInput,
+    requestButton: getWhatsappCodeBtn, resendButton: resendWhatsappCodeBtn,
+    verifyButton: verifyWhatsappCodeBtn, signupButton: submitWhatsappSignupBtn,
+    addressStep: authWhatsappStep1, codeStep: authWhatsappStep2, nameStep: authWhatsappStep3,
   });
 
-  async function submitAttenSignup() {
-    const code = loginAttenCodeInput?.value.trim();
-    const name = loginAttenNameInput?.value.trim();
-    if (!name) {
-      showError(lt('login.username_required'));
-      loginAttenNameInput?.focus();
-      return;
-    }
-
-    const generation = loginPanelGeneration;
-    const attemptSignup = async () => {
-      if (generation !== loginPanelGeneration) return;
-      showLoading(true);
-      hideMessages();
-      try {
-        const { response, data } = await postLoginVerification('atten', {
-          attenId: currentAttenId,
-          code,
-          session_token: attenSessionToken,
-          name,
-          turnstile_token: turnstileEnabled ? turnstileToken : undefined,
-        });
-        if (generation !== loginPanelGeneration) return;
-        if (showSignupInvite('atten', response, data, { name })) return;
-        let result = data;
-        if (!response.ok || data.error) {
-          if (response.status === 403 || data.code === 'turnstile_required') {
-            resetTurnstile();
-            showTurnstileInline(submitAttenSignupBtn, attemptSignup);
-            return;
-          }
-          throw new Error(data.error || lt('login.register_failed'));
-        }
-        if (result.approval_required || result.recovery_waiting) result = await completeApprovedLogin(result);
-        if (!result.success) throw new Error(lt('login.session_failed'));
-        finishLogin();
-      } catch (error) {
-        if (generation === loginPanelGeneration) showError(error.message);
-      } finally {
-        if (generation === loginPanelGeneration) showLoading(false);
-      }
-    };
-    await attemptSignup();
-  }
-
-  submitAttenSignupBtn?.addEventListener('click', submitAttenSignup);
-
-  loginAttenCodeInput?.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter') {
-      event.preventDefault();
-      verifyAttenCodeBtn?.click();
-    }
-  });
-
-  loginAttenNameInput?.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter') {
-      event.preventDefault();
-      submitAttenSignup();
-    }
+  bindCodeLogin({
+    provider: 'atten', field: 'attenId', required: 'login.atten.id_required',
+    input: loginAttenIdInput, codeInput: loginAttenCodeInput, nameInput: loginAttenNameInput,
+    requestButton: getAttenCodeBtn, resendButton: resendAttenCodeBtn,
+    verifyButton: verifyAttenCodeBtn, signupButton: submitAttenSignupBtn,
+    addressStep: authAttenStep1, codeStep: authAttenStep2, nameStep: authAttenStep3,
   });
 
   // --- Telegram Flow Handlers ---

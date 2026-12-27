@@ -53,10 +53,6 @@ export function bufferToJitterMs(buffer = 50) {
     return Math.round(20 + (clamp(buffer, 0, 100) / 100) * 240);
 }
 
-export function jitterMsToBuffer(ms = 140) {
-    return Math.round(clamp(((Number(ms) || 0) - 20) / 240 * 100, 0, 100));
-}
-
 export function volumeToGain(volume = 100) {
     return clamp(volume, 0, 100) / 100;
 }

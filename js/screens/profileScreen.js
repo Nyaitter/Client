@@ -12,14 +12,11 @@ import {
     getPublicProfileCacheKey,
     setIsLoadingMore,
     getPostLoadObserver,
-} from '../state.js';
-import {
     setCurrentPagination,
 } from '../state.js';
 import {
     cacheUser,
     invalidateTimelinePageCache,
-    invalidateDmCaches,
     userIdListIncludes,
     isCurrentUserProfile,
     normalizePostId,
@@ -73,7 +70,6 @@ import { positionElementRelativeToAnchor } from '../utils/anchorPosition.js';
 import { userAvatarAttributes } from '../utils/userAvatar.js';
 import {
     escapeHTML,
-    getNyaitterId,
     getUserDisplayId,
     getSafeHttpUrl,
     showLoading,
@@ -948,7 +944,6 @@ export async function showProfileScreen(userId, subpage = 'posts', showScreenFn 
 
 export async function loadProfileTabContent(user, subpage, options = {}) {
     const signal = getActiveScreenContext()?.signal;
-    const mediaSubType = getProfileMediaMode(user.id);
     const profileHeader = document.getElementById('profile-header');
     const profileTabs = document.getElementById('profile-tabs');
     const contentDiv = document.getElementById('profile-content');
@@ -984,8 +979,6 @@ export async function loadProfileTabContent(user, subpage, options = {}) {
 
     const existingSubTabs = document.getElementById('profile-sub-tabs-container');
     if (existingSubTabs) existingSubTabs.remove();
-
-    const isMediaTab = subpage === 'media';
 
     if (isFollowListActive) {
         const subTabsContainer = document.createElement('div');
@@ -1312,7 +1305,6 @@ export function openProfileMenu(targetUser, triggerElement) {
                 updateAccountData(getCurrentUser());
                 invalidateTimelinePageCache();
                 invalidateUserProfilePageCaches(targetUser.id);
-                invalidateDmCaches();
                 getPublicProfileCache().clear();
                 menu.remove();
                 const { router } = await import('../router.js');
@@ -1353,7 +1345,6 @@ export function openProfileMenu(targetUser, triggerElement) {
                 updateAccountData(getCurrentUser());
                 invalidateTimelinePageCache();
                 invalidateUserProfilePageCaches(targetUser.id);
-                invalidateDmCaches();
                 getPublicProfileCache().clear();
                 menu.remove();
                 const { router } = await import('../router.js');

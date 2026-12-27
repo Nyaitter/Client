@@ -46,10 +46,6 @@ export function isEmojiOnly(text) {
     return /^[\p{Extended_Pictographic}\p{Emoji_Component}\u200d\ufe0f\s]+$/u.test(value) && /\p{Extended_Pictographic}/u.test(value);
 }
 
-function emojiOf(text) {
-    return isEmojiOnly(text) ? String(text).trim() : '';
-}
-
 export function createRoomView({ container, stageId, settings, onAction = () => {} }) {
     const root = document.createElement('section');
     root.className = 'mcs-stage-room';

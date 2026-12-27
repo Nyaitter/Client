@@ -12,7 +12,6 @@ import { registerDynamicPtrHandler, unregisterDynamicPtrHandler } from './theme.
 import {
     deleteScreenDataCache,
 } from './cache.js';
-import { getScreenDataCache, setScreenDataCache } from './auxiliaryCaches.js';
 import {
     getScrollRouteKey,
     saveScrollPosition,

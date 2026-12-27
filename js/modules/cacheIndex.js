@@ -5,11 +5,9 @@ import {
     screenDataCaches,
     persistPageCaches,
     flagPersistType,
-    indexCachedUserHandle,
     cacheIndexState,
 } from './cache.js';
-import { getAllUsersCache, getCurrentUser } from '../state.js';
-import { updateRankAvatarUser } from './rankAvatarIntegration.js';
+import { getCurrentUser } from '../state.js';
 
 // ポストと投稿者の所在索引。ペイロード単位の並びは検証できるため、
 // 索引が古くなっていたら作り直し、通常は対象のペイロードだけを触る。
@@ -342,56 +340,3 @@ export function deleteCachedPost(postId) {
         persistPageCaches();
     }
 }
-
-export function updateCachedUser(userId, updater) {
-    const targetUserId = Number(userId);
-    if (!Number.isInteger(targetUserId) || targetUserId <= 0) return;
-
-    let changed = false;
-
-    const cache = getAllUsersCache();
-    const existing = cache.get(targetUserId);
-    if (existing) {
-        const previousHandleId = existing.handle_id;
-        if (typeof updater === 'function') {
-            updater(existing);
-        } else if (updater && typeof updater === 'object') {
-            Object.assign(existing, updater);
-        }
-        indexCachedUserHandle(existing, previousHandleId);
-        changed = true;
-        updateRankAvatarUser(existing);
-    }
-
-    ensureCacheIndex();
-    const carriers = userPostIndex.get(targetUserId) || [];
-    const touchedTypes = new Set();
-    for (const { post, type } of carriers) {
-        if (!post) continue;
-        const authorId = Number(post.userId ?? post.user_id ?? post.author?.id ?? post.user?.id);
-        if (authorId !== targetUserId) continue;
-        let applied = false;
-        if (post.author) {
-            if (typeof updater === 'function') updater(post.author);
-            else Object.assign(post.author, updater);
-            applied = true;
-        }
-        if (post.user) {
-            if (typeof updater === 'function') updater(post.user);
-            else Object.assign(post.user, updater);
-            applied = true;
-        }
-        if (applied) {
-            changed = true;
-            touchedTypes.add(type);
-        }
-        const nextAuthorId = Number(post.userId ?? post.user_id ?? post.author?.id ?? post.user?.id);
-        if (nextAuthorId !== targetUserId) cacheIndexState.dirty = true;
-    }
-
-    if (changed) {
-        for (const type of touchedTypes) flagPersistType(type);
-        persistPageCaches();
-    }
-}
-

@@ -5,7 +5,6 @@
 import { normalizeReactions } from './reactions.js';
 
 export const GROUP_INTERVAL_MS = 5 * 60 * 1000;
-export const THREAD_PAGE_SIZE = 50;
 export const MESSAGE_PAGE_SIZE = 30;
 export const MAX_MESSAGE_LENGTH = 2000;
 
@@ -361,10 +360,6 @@ export function applyRealtimeToState(state, event, { meId = null } = {}) {
     return { state: base, action: 'ignored' };
 }
 
-export function applyEdit(state, message) {
-    return upsertMessage(state, message);
-}
-
 // リアクションだけを差し替え、本文や平文キャッシュには触れない。
 export function applyReactionUpdate(state, messageId, reactions, version) {
     const base = state || createConversationState();
@@ -424,15 +419,6 @@ export function confirmOptimistic(state, tempId, serverMessage) {
         withoutTemp.push(nextItem);
     }
     return { state: { ...base, items: sortMessages(withoutTemp) }, key: serverKey };
-}
-
-export function failOptimistic(state, tempId) {
-    const base = state || createConversationState();
-    const tempKey = String(tempId);
-    const items = base.items.map((item) => (
-        messageKey(item) === tempKey ? { ...item, _status: 'failed' } : item
-    ));
-    return { state: { ...base, items } };
 }
 
 export function setMessagePlaintext(state, key, text) {

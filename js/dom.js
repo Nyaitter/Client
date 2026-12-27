@@ -1,4 +1,3 @@
-import { loadStylesheets } from './modules/stylesheets.js';
 import { t } from './modules/i18n.js';
 import { mountAppShell, ensureMainJsErrorOverlay } from './appShell.js';
 
@@ -17,14 +16,8 @@ export const DOM = {
     postModal: document.getElementById('post-modal'),
     editPostModal: document.getElementById('edit-post-modal'),
     editPostModalContent: document.getElementById('edit-post-modal-content'),
-    createDmModal: document.getElementById('create-dm-modal'),
-    createDmModalContent: document.getElementById('create-dm-modal-content'),
     dmManageModal: document.getElementById('dm-manage-modal'),
     dmManageModalContent: document.getElementById('dm-manage-modal-content'),
-    editDmMessageModal: document.getElementById('edit-dm-message-modal'),
-    editDmMessageModalContent: document.getElementById(
-        'edit-dm-message-modal-content',
-    ),
     imagePreviewModal: document.getElementById('image-preview-modal'),
     imagePreviewModalContent: document.getElementById(
         'image-preview-modal-content',
@@ -59,8 +52,8 @@ export const DOM = {
 };
 
 export function openImageModal(...args) {
-    void Promise.all([import('./modules/imageModal.js'), loadStylesheets('imageModal')])
-        .then(([module]) => module.openImageModal(...args))
+    void import('./modules/imageModal.js')
+        .then((module) => module.openImageModal(...args))
         .catch(console.error);
 }
 
@@ -119,7 +112,6 @@ window.addEventListener('unhandledrejection', (event) => {
     console.error('[nyaitter] Unhandled promise rejection:', event.reason);
     showMainJsError(t('dom.unhandled_promise', { reason }));
 });
-
 
 // Escapeキーで閉じる
 window.addEventListener('keydown', (event) => {

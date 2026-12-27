@@ -1,70 +1,25 @@
+import { lazyModule } from '../utils/lazyModule.js';
 import { postTextWithoutUrlAttachments } from '../utils/urlAttachment.js';
 import { postEditEchoes } from './postEditEcho.js';
-// The call stack (callsCore) is only needed while a call is active. Call
-// events are always consumed by the call handler (events for rooms without
-// an open call panel are dropped there), so dispatch can safely go through
-// a lazy import: the first call event loads the stack, later events reuse
-// the same promise and therefore stay in arrival order.
-let callsModulePromise = null;
+// Keep call events in arrival order, including disconnects while the module loads.
+let callsModulePromise;
 function loadCallsModule() {
-    if (!callsModulePromise) {
-        callsModulePromise = import('./calls.js');
-    }
-    return callsModulePromise;
+    return callsModulePromise ??= import('./calls.js');
 }
+
 function dispatchCallEvent(event) {
-    void loadCallsModule()
-        .then((module) => module.handleCallEvent(event))
-        .catch(() => {});
+    void loadCallsModule().then(module => module.handleCallEvent(event)).catch(console.error);
 }
-function notifyCallConnectionClosed() {
-    if (!callsModulePromise) return;
-    void callsModulePromise
-        .then((module) => module.callConnectionClosed())
-        .catch(() => {});
+
+function notifyCallConnection(method) {
+    void callsModulePromise?.then(module => module[method]()).catch(console.error);
 }
-function notifyCallConnectionInterrupted() {
-    if (!callsModulePromise) return;
-    void callsModulePromise
-        .then((module) => module.callConnectionInterrupted?.())
-        .catch(() => {});
-}
-function notifyCallConnectionRestored() {
-    if (!callsModulePromise) return;
-    void callsModulePromise
-        .then((module) => module.callConnectionRestored?.())
-        .catch(() => {});
-}
-// posts.js と timelineScreen.js は realtime.js を経由する循環参照になるため、
-// 呼び出し時点の遅延 import で解決する（通話スタックと同じ方式）。
-let postsModulePromise = null;
-function loadPostsModule() {
-    if (!postsModulePromise) {
-        postsModulePromise = import('./posts.js');
-    }
-    return postsModulePromise;
-}
-let timelineScreenModulePromise = null;
-function loadTimelineScreenModule() {
-    if (!timelineScreenModulePromise) {
-        timelineScreenModulePromise = import('../screens/timelineScreen.js');
-    }
-    return timelineScreenModulePromise;
-}
-let postDetailScreenModulePromise = null;
-function loadPostDetailScreenModule() {
-    if (!postDetailScreenModulePromise) {
-        postDetailScreenModulePromise = import('../screens/postDetailScreen.js');
-    }
-    return postDetailScreenModulePromise;
-}
-let postActivityScreenModulePromise = null;
-function loadPostActivityScreenModule() {
-    if (!postActivityScreenModulePromise) {
-        postActivityScreenModulePromise = import('../screens/postActivityScreen.js');
-    }
-    return postActivityScreenModulePromise;
-}
+
+const loadPostsModule = lazyModule(() => import('./posts.js'));
+const loadTimelineScreenModule = lazyModule(() => import('../screens/timelineScreen.js'));
+const loadPostDetailScreenModule = lazyModule(() => import('../screens/postDetailScreen.js'));
+const loadPostActivityScreenModule = lazyModule(() => import('../screens/postActivityScreen.js'));
+
 // 切断を挟んだ再接続かどうか。明示的な停止では復帰扱いにしない。
 let realtimeInterrupted = false;
 let presenceActivityDirty = false;
@@ -98,7 +53,6 @@ import { showToast, showAppAlert } from '../utils/helpers.js';
 import { tryOpenQuickSpaceDetail } from './quickspaceBridge.js';
 import { isDataSaverEnabled } from './theme.js';
 import {
-    invalidateDmCaches,
     queueRealtimeTimelineUpdate,
     markRealtimeForyouNewArrival,
     activateDisplayedPostIndex,
@@ -273,7 +227,7 @@ export function clearRealtimeTimers() {
 export function stopRealtimeConnection() {
     guestRealtime = false;
     realtimeInterrupted = false;
-    notifyCallConnectionClosed();
+    notifyCallConnection('callConnectionClosed');
     void import('./mcs/call/incomingCall.js').then(module => module.dismissIncomingCall());
     setRealtimeShouldReconnect(false);
     clearRealtimeTimers();
@@ -319,29 +273,13 @@ export function scheduleRealtimeReconnect() {
 
 // 通知の表示まわりは通知が届くまで不要なため、最初の通知で読み込む。
 // 読み込み中に届いた通知と未読数の更新は到着順に処理し、順序を入れ替えない。
-let notificationsModule = null;
-let notificationsModulePromise = null;
 let notificationEventChain = null;
-function loadNotificationsModule() {
-    if (!notificationsModulePromise) {
-        notificationsModulePromise = import('./notifications.js').then(
-            (module) => {
-                notificationsModule = module;
-                return module;
-            },
-            (error) => {
-                notificationsModulePromise = null;
-                throw error;
-            },
-        );
-    }
-    return notificationsModulePromise;
-}
+const loadNotificationsModule = lazyModule(() => import('./notifications.js'));
 function enqueueNotificationEvent(run, runOnLoadFailure = false) {
     const base = notificationEventChain || loadNotificationsModule();
     const chain = base
         .then(
-            () => run(notificationsModule),
+            () => run(loadNotificationsModule.current),
             runOnLoadFailure ? () => run(null) : undefined,
         )
         .catch(() => {});
@@ -465,8 +403,8 @@ export function handleRealtimeEvent(event) {
     if (!user) return;
 
     if (event.type === 'notification_new') {
-        if (notificationsModule && !notificationEventChain) {
-            handleNotificationNewEvent(event, user, notificationsModule);
+        if (loadNotificationsModule.current && !notificationEventChain) {
+            handleNotificationNewEvent(event, user, loadNotificationsModule.current);
         } else {
             enqueueNotificationEvent((notifications) =>
                 handleNotificationNewEvent(event, user, notifications),
@@ -539,14 +477,12 @@ export function handleRealtimeEvent(event) {
 
     if (event.type === 'dm_unread_count') {
         const changed = applyDmUnreadEvent(event);
-        invalidateDmCaches(event.dm_id ?? null);
         emitDmEvent(event);
         markRealtimeSummaryFresh();
         if (changed) void updateNavAndSidebars();
-    } else if (['dm_message', 'dm_message_edited', 'dm_message_deleted'].includes(event.type)) {
-        invalidateDmCaches(event.dm_id);
-        emitDmEvent(event);
-    } else if (['dm_typing', 'dm_message_reaction', 'dm_read'].includes(event.type)) {
+    } else if ([
+        'dm_message', 'dm_message_edited', 'dm_message_deleted', 'dm_typing', 'dm_message_reaction', 'dm_read',
+    ].includes(event.type)) {
         emitDmEvent(event);
     }
 
@@ -581,7 +517,7 @@ export function connectRealtimeSocket(guestMode = guestRealtime) {
         setRealtimeReconnectAttempts(0);
         if (realtimeInterrupted) {
             realtimeInterrupted = false;
-            notifyCallConnectionRestored();
+            notifyCallConnection('callConnectionRestored');
             if (!guestMode) emitDmEvent({ type: 'dm_reconnected' });
         }
         if (!guestMode) {
@@ -625,7 +561,7 @@ export function connectRealtimeSocket(guestMode = guestRealtime) {
     socket.onclose = () => {
         if (getRealtimeChannel() !== socket) return;
         realtimeInterrupted = true;
-        notifyCallConnectionInterrupted();
+        notifyCallConnection('callConnectionInterrupted');
         setRealtimeChannel(null);
         setRealtimeAuthKey(null);
         if (getRealtimePingTimer()) clearInterval(getRealtimePingTimer());

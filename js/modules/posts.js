@@ -1,5 +1,5 @@
+import { lazyModule, lazyAction, dispatchLazy } from '../utils/lazyModule.js';
 import { splitUrlAttachmentMode } from '../utils/urlAttachment.js';
-import { loadStylesheets } from './stylesheets.js';
 import { t, getLanguage } from './i18n.js';
 import { autoTranslateEnabled, whenVisible } from './translate.js';
 import { groupAvatarImage } from '../utils/groupAvatar.js';
@@ -16,12 +16,17 @@ import {
     getDisplayedPostElements,
     userIdListIncludes,
 } from './cache.js';
-import { renderNyarkDown, attachNyarkDownAnimation, observeNyarkDownVisibility, getEmoji } from './nyarkdown.js';
-import { findAttachReferences } from './nyarkdown.js';
+import {
+    renderNyarkDown,
+    attachNyarkDownAnimation,
+    observeNyarkDownVisibility,
+    getEmoji,
+    findAttachReferences,
+} from './nyarkdown.js';
 // The report modal lives in the admin screen bundle, which is loaded on
 // navigation; import it on first use so the timeline does not pay for it.
-const openReportModal = async (...args) => (await import('../screens/adminScreen.js')).openReportModal(...args);
-const openModerationModal = async (...args) => (await import('../screens/adminScreen.js')).openModerationModal(...args);
+export const openReportModal = async (...args) => (await import('../screens/adminScreen.js')).openReportModal(...args);
+export const openModerationModal = async (...args) => (await import('../screens/adminScreen.js')).openModerationModal(...args);
 export const markNotificationsReadForPost = async (...args) =>
     (await import('./notifications.js')).markNotificationsReadForPost(...args);
 import { setUserAvatarSource, userAvatarAttributes } from '../utils/userAvatar.js';
@@ -351,37 +356,10 @@ export function renderUnknownPostReference(post) {
 }
 
 // 翻訳の表示は、対象のポストが見えてから読み込む。
-let postTranslationModule = null;
-let postTranslationPromise = null;
-function loadPostTranslation() {
-    if (!postTranslationPromise) {
-        postTranslationPromise = import('./postTranslation.js').then(
-            (module) => {
-                module.registerPostTranslationDeps({
-                    connectPostAnimation,
-                    disconnectPostAnimation,
-                });
-                postTranslationModule = module;
-                return module;
-            },
-            (error) => {
-                postTranslationPromise = null;
-                throw error;
-            },
-        );
-    }
-    return postTranslationPromise;
-}
+const loadPostTranslation = lazyModule(() => import('./postTranslation.js'));
 
 function setupPostTranslationNow(post, postBody, userCache) {
-    if (postTranslationModule) {
-        postTranslationModule.setupPostTranslationNow(post, postBody, userCache);
-        return;
-    }
-    void loadPostTranslation().then(
-        (module) => module.setupPostTranslationNow(post, postBody, userCache),
-        (error) => console.error(error),
-    );
+    void dispatchLazy(loadPostTranslation, 'setupPostTranslationNow', post, postBody, userCache);
 }
 
 function setupPostTranslation(post, postBody, userCache) {
@@ -391,7 +369,7 @@ function setupPostTranslation(post, postBody, userCache) {
     whenVisible(postBody, () => setupPostTranslationNow(post, postBody, userCache));
 }
 
-function disconnectPostAnimation(contentEl) {
+export function disconnectPostAnimation(contentEl) {
     const handle = contentEl.__ndAnim;
     if (!handle) return;
     contentEl.__ndAnim = null;
@@ -399,7 +377,7 @@ function disconnectPostAnimation(contentEl) {
     handle.controller.destroy();
 }
 
-function connectPostAnimation(contentEl) {
+export function connectPostAnimation(contentEl) {
     disconnectPostAnimation(contentEl);
     if (!contentEl.querySelector('.nd-animation-data')) return;
     const controller = attachNyarkDownAnimation(contentEl, {
@@ -411,49 +389,10 @@ function connectPostAnimation(contentEl) {
 }
 
 // ポストメニューは開く操作が起きてから読み込む。
-let postMenuModule = null;
-let postMenuPromise = null;
-function loadPostMenu() {
-    if (!postMenuPromise) {
-        postMenuPromise = import('./postMenu.js').then(
-            (module) => {
-                module.registerPostMenuDeps({
-                    openReportModal,
-                    openModerationModal,
-                    openCommunityNoteModal,
-                    removePostFromTimeline,
-                    renderPost,
-                });
-                postMenuModule = module;
-                return module;
-            },
-            (error) => {
-                postMenuPromise = null;
-                throw error;
-            },
-        );
-    }
-    return postMenuPromise;
-}
+const loadPostMenu = lazyModule(() => import('./postMenu.js'));
 
 // 添付の表示は添付のあるポストを描くときに読み込む。
-let postAttachmentsModule = null;
-let postAttachmentsPromise = null;
-function loadPostAttachments() {
-    if (!postAttachmentsPromise) {
-        postAttachmentsPromise = import('./postAttachments.js').then(
-            (module) => {
-                postAttachmentsModule = module;
-                return module;
-            },
-            (error) => {
-                postAttachmentsPromise = null;
-                throw error;
-            },
-        );
-    }
-    return postAttachmentsPromise;
-}
+const loadPostAttachments = lazyModule(() => import('./postAttachments.js'));
 
 export function preloadPostAttachments() {
     void loadPostAttachments().catch(() => {});
@@ -619,8 +558,8 @@ export async function renderPost(post, author, options = {}) {
                     let menu = null;
                     menuBtn._ensurePostMenu = () => {
                         if (menu) return menu;
-                        if (postMenuModule) {
-                            menu = postMenuModule.buildRepostMenu(postHeader, post);
+                        if (loadPostMenu.current) {
+                            menu = loadPostMenu.current.buildRepostMenu(postHeader, post);
                             return menu;
                         }
                         return loadPostMenu().then((module) => {
@@ -798,8 +737,8 @@ export async function renderPost(post, author, options = {}) {
                 postEl,
                 postHeader,
             };
-            if (postMenuModule) {
-                menu = postMenuModule.buildPostMenu(context);
+            if (loadPostMenu.current) {
+                menu = loadPostMenu.current.buildPostMenu(context);
                 return menu;
             }
             return loadPostMenu().then((module) => {
@@ -853,7 +792,7 @@ export async function renderPost(post, author, options = {}) {
     let buildPostAttachmentItem = null;
     if ((referencedAttachIds && referencedAttachIds.size > 0)
         || remainingAttachments.length > 0) {
-        const attachmentsModule = postAttachmentsModule
+        const attachmentsModule = loadPostAttachments.current
             || (await postAttachmentsLoad);
         if (attachmentsModule) {
             buildPostAttachmentItem = (attachment) => attachmentsModule.buildPostAttachmentItem(
@@ -1346,33 +1285,10 @@ export function renderPostGroupMenuIcon(group) {
     return groupAvatarImage(getGroupIconUrl(group), 'post-group-menu-icon', { fallbackClass: 'post-group-menu-icon-fallback' });
 }
 
-let pollViewModule = null;
-let pollViewPromise = null;
-function loadPollView() {
-    if (!pollViewPromise) {
-        pollViewPromise = Promise.all([import('./pollView.js'), loadStylesheets('poll')]).then(
-            ([module]) => {
-                pollViewModule = module;
-                return module;
-            },
-            (error) => {
-                pollViewPromise = null;
-                throw error;
-            },
-        );
-    }
-    return pollViewPromise;
-}
+const loadPollView = lazyModule(() => import('./pollView.js'));
 
 export function renderPostPoll(...args) {
-    if (pollViewModule) {
-        pollViewModule.renderPostPoll(...args);
-        return;
-    }
-    void loadPollView().then(
-        (module) => module.renderPostPoll(...args),
-        (error) => console.error(error),
-    );
+    void dispatchLazy(loadPollView, 'renderPostPoll', ...args);
 }
 
 export function createPostFormHTML(isModal = false, { draftScope = null } = {}) {
@@ -1431,26 +1347,10 @@ export function createPostFormHTML(isModal = false, { draftScope = null } = {}) 
 }
 
 // 投稿欄の操作は表示の後で読み込む。入口は呼び出し順を保ったまま渡す。
-let composerModule = null;
-let composerPromise = null;
-function loadComposer() {
-    if (!composerPromise) {
-        composerPromise = import('./composer.js').then(
-            (module) => {
-                composerModule = module;
-                return module;
-            },
-            (error) => {
-                composerPromise = null;
-                throw error;
-            },
-        );
-    }
-    return composerPromise;
-}
+const loadComposer = lazyModule(() => import('./composer.js'));
 
 function composerCall(name, args) {
-    if (composerModule) return composerModule[name](...args);
+    if (loadComposer.current) return loadComposer.current[name](...args);
     void loadComposer().then(
         (module) => module[name](...args),
         (error) => console.error(error),
@@ -1459,7 +1359,7 @@ function composerCall(name, args) {
 }
 
 export function attachPostFormListeners(container, onPostSuccess = null) {
-    if (composerModule) return composerModule.attachPostFormListeners(container, onPostSuccess);
+    if (loadComposer.current) return loadComposer.current.attachPostFormListeners(container, onPostSuccess);
     const ready = loadComposer().then(
         (module) => module.attachPostFormListeners(container, onPostSuccess),
     );
@@ -1483,43 +1383,17 @@ export function updatePostToolsOverflow(...args) {
 }
 
 // 投稿モーダルは開く操作が起きてから読み込む。
-let postModalModule = null;
-let postModalPromise = null;
-function loadPostModal() {
-    if (!postModalPromise) {
-        postModalPromise = Promise.all([import('./postModal.js'), loadComposer(), import('./markdownEditorShim.js')]).then(
-            ([module, composer, editor]) => {
-                module.registerPostModalDeps({
-                    applyPostGroupSelection: composer.applyPostGroupSelection,
-                    attachPostFormListeners: composer.attachPostFormListeners,
-                    autoResizeMarkdownEditor: editor.autoResizeMarkdownEditor,
-                    closeComposerDrafts: composer.closeComposerDrafts,
-                    closePostOptions: composer.closePostOptions,
-                    createPostFormHTML,
-                    handleSimpleRepost: composer.handleSimpleRepost,
-                    preloadComposerSubmit: composer.preloadComposerSubmit,
-                    setPostingGroup: composer.setPostingGroup,
-                    updatePostLockButton: composer.updatePostLockButton,
-                    updatePostToolsOverflow: composer.updatePostToolsOverflow,
-                });
-                postModalModule = module;
-                return module;
-            },
-            (error) => {
-                postModalPromise = null;
-                throw error;
-            },
-        );
-    }
-    return postModalPromise;
-}
+const loadPostModal = lazyModule(async () => {
+    const [module] = await Promise.all([import('./postModal.js'), loadComposer()]);
+    return module;
+});
 
 export function openPostModal(replyTo = null, quotingPost = null, options = {}) {
     const open = (module) => {
         if (!options.isCurrent || options.isCurrent()) module.openPostModal(replyTo, quotingPost, options);
     };
-    if (postModalModule) {
-        open(postModalModule);
+    if (loadPostModal.current) {
+        open(loadPostModal.current);
         return;
     }
     void loadPostModal().then(
@@ -1529,7 +1403,7 @@ export function openPostModal(replyTo = null, quotingPost = null, options = {}) 
 }
 
 export function closePostModal() {
-    postModalModule?.closePostModal();
+    loadPostModal.current?.closePostModal();
 }
 
 // 下部メニューを広げて使う投稿エディタ。通常の投稿モーダルと同じ依存を
@@ -1539,182 +1413,57 @@ export function openDockComposer(options = {}) {
 }
 
 export function closeDockComposer() {
-    if (postModalModule) {
-        postModalModule.closeDockComposer();
+    if (loadPostModal.current) {
+        loadPostModal.current.closeDockComposer();
         return Promise.resolve();
     }
     return Promise.resolve();
 }
 
 export function openRepostModal(post, triggerButton) {
-    if (postModalModule) {
-        postModalModule.openRepostModal(post, triggerButton);
-        return;
-    }
-    void loadPostModal().then(
-        (module) => module.openRepostModal(post, triggerButton),
-        (error) => console.error(error),
-    );
+    void dispatchLazy(loadPostModal, 'openRepostModal', post, triggerButton);
 }
 
-let editPostModule = null;
-let editPostPromise = null;
-function loadEditPost() {
-    if (!editPostPromise) {
-        editPostPromise = Promise.all([import('./editPost.js'), loadComposer(), import('./markdownEditorShim.js')]).then(
-            async ([module, composer, editor]) => {
-                const attach = await composer.loadComposerAttach();
-                module.registerEditPostDeps({
-                    MARKDOWN_ATTACH_DND_TYPE: editor.MARKDOWN_ATTACH_DND_TYPE,
-                    attachFileType: attach.attachFileType,
-                    attachMarkdownContentEditor: editor.attachMarkdownContentEditor,
-                    autoResizeMarkdownEditor: editor.autoResizeMarkdownEditor,
-                    closeAttachSettings: composer.closeAttachSettings,
-                    createAttachProvider: attach.createAttachProvider,
-                    createAttachmentId: composer.createAttachmentId,
-                    ensureAttachPreviewDataUrl: attach.ensureAttachPreviewDataUrl,
-                    applySavedPostEdit,
-                    refreshDisplayedPost,
-                    getAttachFilePreviewUrl: attach.getAttachFilePreviewUrl,
-                    getMarkdownEditorValue: editor.getMarkdownEditorValue,
-                    getMaskReason: composer.getMaskReason,
-                    getPostingReplyControl: composer.getPostingReplyControl,
-                    handlePostLock: composer.handlePostLock,
-                    handlePostMask: composer.handlePostMask,
-                    insertAttachItem: attach.insertAttachItem,
-                    insertMarkdownEditorText: editor.insertMarkdownEditorText,
-                    loadMarkdownEditor: editor.loadMarkdownEditor,
-                    markAttachTrayDropTarget: attach.markAttachTrayDropTarget,
-                    openAttachSettings: composer.openAttachSettings,
-                    pollAttachmentCardHtml: attach.pollAttachmentCardHtml,
-                    removeAttachElements: attach.removeAttachElements,
-                    revokeFilePreviewUrl: attach.revokeFilePreviewUrl,
-                    setMarkdownEditorAttachDropHandler: editor.setMarkdownEditorAttachDropHandler,
-                    setMarkdownEditorAttachmentProvider: editor.setMarkdownEditorAttachmentProvider,
-                    setPostingReplyControl: composer.setPostingReplyControl,
-                    setupAttachTrayDrag: attach.setupAttachTrayDrag,
-                    setupComposerUrlAttachments: attach.setupComposerUrlAttachments,
-                    setupMarkdownEditorPreviewButton: editor.setupMarkdownEditorPreviewButton,
-                    setupPostToolsOverflowObserver: composer.setupPostToolsOverflowObserver,
-                    syncAttachTray: attach.syncAttachTray,
-                    togglePostReplyControlMenu: composer.togglePostReplyControlMenu,
-                    updateEditPostLimitIndicator: composer.updateEditPostLimitIndicator,
-                    updatePostToolsOverflow: composer.updatePostToolsOverflow,
-                    uploadFileViaEdgeFunction
-                });
-                editPostModule = module;
-                return module;
-            },
-            (error) => {
-                editPostPromise = null;
-                throw error;
-            },
-        );
-    }
-    return editPostPromise;
-}
+const loadEditPost = lazyModule(async () => {
+    const [module, composer] = await Promise.all([import('./editPost.js'), loadComposer()]);
+    await composer.loadComposerAttach();
+    return module;
+});
 
-export async function openEditPostModal(...args) {
-    const module = await loadEditPost();
-    return module.openEditPostModal(...args);
-}
+export const openEditPostModal = lazyAction(loadEditPost, 'openEditPostModal');
 
-let postActionsModule = null;
-let postActionsPromise = null;
-function loadPostActions() {
-    if (!postActionsPromise) {
-        postActionsPromise = import('./postActions.js').then(
-            (module) => {
-                module.registerPostActionsDeps({
-                    finalizePostSizes,
-                    getActionCount,
-                    removePostFromTimeline,
-                    renderPost,
-                    setActionCountAnimated,
-                });
-                postActionsModule = module;
-                return module;
-            },
-            (error) => {
-                postActionsPromise = null;
-                throw error;
-            },
-        );
-    }
-    return postActionsPromise;
-}
+const loadPostActions = lazyModule(() => import('./postActions.js'));
 
-export async function copyPost(...args) {
-    const module = await loadPostActions();
-    return module.copyPost(...args);
-}
+export const copyPost = lazyAction(loadPostActions, 'copyPost');
 
-export async function pinPost(...args) {
-    const module = await loadPostActions();
-    return module.pinPost(...args);
-}
+export const pinPost = lazyAction(loadPostActions, 'pinPost');
 
 export function applyRealtimePostMetrics(...args) {
-    if (postActionsModule) {
-        postActionsModule.applyRealtimePostMetrics(...args);
-        return;
-    }
-    void loadPostActions().then(
-        (module) => module.applyRealtimePostMetrics(...args),
-        (error) => console.error(error),
-    );
+    void dispatchLazy(loadPostActions, 'applyRealtimePostMetrics', ...args);
 }
 
-async function applySavedPostEdit(...args) {
-    const module = await loadPostActions();
-    return module.applySavedPostEdit(...args);
-}
+export const applySavedPostEdit = lazyAction(loadPostActions, 'applySavedPostEdit');
 
-export async function refreshDisplayedPost(...args) {
-    const module = await loadPostActions();
-    return module.refreshDisplayedPost(...args);
-}
+export const refreshDisplayedPost = lazyAction(loadPostActions, 'refreshDisplayedPost');
 
-export async function deletePost(...args) {
-    const module = await loadPostActions();
-    return module.deletePost(...args);
-}
+export const deletePost = lazyAction(loadPostActions, 'deletePost');
 
-export async function handleDislikePost(...args) {
-    const module = await loadPostActions();
-    return module.handleDislikePost(...args);
-}
+export const handleDislikePost = lazyAction(loadPostActions, 'handleDislikePost');
 
-export async function handleFollowMenuToggle(...args) {
-    const module = await loadPostActions();
-    return module.handleFollowMenuToggle(...args);
-}
+export const handleFollowMenuToggle = lazyAction(loadPostActions, 'handleFollowMenuToggle');
 
-export async function handleBlockMenuToggle(...args) {
-    const module = await loadPostActions();
-    return module.handleBlockMenuToggle(...args);
-}
+export const handleBlockMenuToggle = lazyAction(loadPostActions, 'handleBlockMenuToggle');
 
-export async function handleMuteMenuToggle(...args) {
-    const module = await loadPostActions();
-    return module.handleMuteMenuToggle(...args);
-}
+export const handleMuteMenuToggle = lazyAction(loadPostActions, 'handleMuteMenuToggle');
 
 export function openReplyControlModal(...args) {
-    if (postActionsModule) {
-        postActionsModule.openReplyControlModal(...args);
-        return;
-    }
-    void loadPostActions().then(
-        (module) => module.openReplyControlModal(...args),
-        (error) => console.error(error),
-    );
+    void dispatchLazy(loadPostActions, 'openReplyControlModal', ...args);
 }
 
 export function renderCommunityNoteCard(...args) {
     // ノートを非表示にしている場合はモジュール自体を読み込まない。
     if (getCurrentUser()?.settings?.show_community_notes === false) return undefined;
-    if (postActionsModule) return postActionsModule.renderCommunityNoteCard(...args);
+    if (loadPostActions.current) return loadPostActions.current.renderCommunityNoteCard(...args);
     return loadPostActions().then(
         (module) => module.renderCommunityNoteCard(...args),
         (error) => {
@@ -1725,14 +1474,7 @@ export function renderCommunityNoteCard(...args) {
 }
 
 export function openCommunityNoteModal(...args) {
-    if (postActionsModule) {
-        postActionsModule.openCommunityNoteModal(...args);
-        return;
-    }
-    void loadPostActions().then(
-        (module) => module.openCommunityNoteModal(...args),
-        (error) => console.error(error),
-    );
+    void dispatchLazy(loadPostActions, 'openCommunityNoteModal', ...args);
 }
 
 export function removePostFromTimeline(postId) {
@@ -1749,20 +1491,11 @@ export function handleReplyClick(postId, username, isPrivate = false) {
     openPostModal({ id: postId, name: username, isPrivate });
 }
 
-export async function handleLike(...args) {
-    const module = await loadPostActions();
-    return module.handleLike(...args);
-}
+export const handleLike = lazyAction(loadPostActions, 'handleLike');
 
-export async function handleStar(...args) {
-    const module = await loadPostActions();
-    return module.handleStar(...args);
-}
+export const handleStar = lazyAction(loadPostActions, 'handleStar');
 
-export async function handleFollowToggle(...args) {
-    const module = await loadPostActions();
-    return module.handleFollowToggle(...args);
-}
+export const handleFollowToggle = lazyAction(loadPostActions, 'handleFollowToggle');
 
 export function handleShowMaskedPost(button) {
     button.disabled = true;

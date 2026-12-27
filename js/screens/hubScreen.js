@@ -1,4 +1,4 @@
-import { loadStylesheets } from '../modules/stylesheets.js';
+import { loadStylesheet } from '../modules/stylesheets.js';
 import { DOM } from '../dom.js';
 import { showScreenCompat, getActiveScreenContext } from '../screenManager.js';
 import { animateTabContentSwitch, initTabGroup } from '../modules/tabSwipe.js';
@@ -1292,7 +1292,7 @@ async function downloadHubPackage(set) {
 }
 
 export async function showHubScreen(params = {}, showScreenFn = null) {
-    await loadStylesheets('advancedTheme');
+    await loadStylesheet('advancedTheme');
     DOM.pageHeaderMain.innerHTML = '';
     showScreenCompat('hub-screen', showScreenFn);
     getActiveScreenContext()?.addCleanup(destroyHubSortController);

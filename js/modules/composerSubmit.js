@@ -1,3 +1,4 @@
+import { randomUUID } from '../utils/requestId.js';
 import { serializePostUrlAttachments } from '../utils/urlAttachment.js';
 import { isTimelineReadOnly } from './offlineTimeline.js';
 import { DOM } from '../dom.js';
@@ -19,11 +20,35 @@ import { invalidateProfileTabPageCache } from './profilePageCache.js';
 import { findCachedPost, updateCachedPost } from './cacheIndex.js';
 import { showAppAlert, showLoading, showToast } from '../utils/helpers.js';
 
-let D = {};
-
-export function registerComposerSubmitDeps(nextDeps) {
-    D = nextDeps;
-}
+import {
+    clearComposerDraft,
+    closeAttachSettings,
+    closeComposerDrafts,
+    closePostMaskMenu,
+    ensureFileAttachKey,
+    getMaskReason,
+    getPostingAccountId,
+    getPostingGroup,
+    getPostingReplyControl,
+    isFileKeyInPostDrafts,
+    readComposerDraftStorage,
+    revokeFilePreviewUrl,
+    scheduleComposerDraftSave,
+    setPostMaskActive,
+    setPostingGroup,
+    setPostingReplyControl,
+    updatePostLimitIndicator,
+    updatePostScheduleButton,
+} from './composer.js';
+import {
+    closePostModal,
+    deleteFilesViaEdgeFunction,
+    finalizePostSizes,
+    markNotificationsReadForPost,
+    renderPost,
+    setActionCountAnimated,
+} from './posts.js';
+import { getMarkdownEditorValue, setMarkdownEditorValue } from './markdownEditorShim.js';
 
 const POST_CREATE_TIMEOUT_MS = 30000;
 const sendingForms = new WeakSet();
@@ -73,7 +98,7 @@ async function insertOwnPostAtTimelineTop(content, postingAccountId, toastEntry 
             window.location.hash = `#post/${mine.id}`;
         });
         if (!isMainAllTimelineShown()) return;
-        const postEl = await D.renderPost(mine, mine.author, {
+        const postEl = await renderPost(mine, mine.author, {
             userCache: getAllUsersCache(),
             clampHeight: true,
         });
@@ -90,17 +115,9 @@ async function insertOwnPostAtTimelineTop(content, postingAccountId, toastEntry 
         const anchor = [...timelineEl.children].find((el) => el !== trigger) || trigger;
         if (anchor) timelineEl.insertBefore(postEl, anchor);
         else timelineEl.appendChild(postEl);
-        D.finalizePostSizes(postEl);
+        finalizePostSizes(postEl);
         return;
     }
-}
-
-function createPostNonce() {
-    if (typeof crypto?.randomUUID === 'function') return crypto.randomUUID();
-    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
-        const r = (Math.random() * 16) | 0;
-        return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
-    });
 }
 
 function isCreateOutcomeUnknown(error) {
@@ -119,9 +136,9 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
     if (isTimelineReadOnly(container)) return;
     const viewerId = getCurrentUser()?.id;
     if (!viewerId) return showAppAlert(t('common.login_required'));
-    const postingAccountId = D.getPostingAccountId(container);
+    const postingAccountId = getPostingAccountId(container);
     if (!postingAccountId) return showAppAlert(t('post.posting_account_unknown'));
-    const content = D.getMarkdownEditorValue(form.querySelector('#post-content')).trim();
+    const content = getMarkdownEditorValue(form.querySelector('#post-content')).trim();
     const files = [...getComposerFiles(container)];
     const polls = (container._attachedPolls || []).map((poll) => ({ ...poll }));
     const isHomeComposer = container === DOM.postFormContainer;
@@ -134,7 +151,7 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
     const maskActive = container.querySelector('.post-mask-button')?.classList.contains('active') || false;
     const lockActive = container.querySelector('.post-lock-button')?.classList.contains('active') || false;
     const announcementActive = container.querySelector('.post-announcement-button')?.classList.contains('active') || false;
-    const postingGroup = D.getPostingGroup(container);
+    const postingGroup = getPostingGroup(container);
     const scheduledGroupId = postingGroup?.id || null;
     const groupAnnouncementActive = Boolean(postingGroup && announcementActive);
 
@@ -143,13 +160,13 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
         replyToId: replyTargetId,
         quoteId: quoteTargetId,
         mask: maskActive,
-        maskReason: maskActive ? D.getMaskReason(container).trim() : '',
+        maskReason: maskActive ? getMaskReason(container).trim() : '',
         lock: lockActive,
         announcement: Boolean(!postingGroup && announcementActive),
         groupId: scheduledGroupId,
         scheduledAt: container._scheduledAt || null,
         groupAnnouncement: groupAnnouncementActive,
-        replyControl: D.getPostingReplyControl(container),
+        replyControl: getPostingReplyControl(container),
         postAsUserId: postingAccountId,
     };
     const sameComposer = () => form.isConnected && container.contains(form)
@@ -175,7 +192,7 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
     clearTimeout(container._composerDraftTimer);
     let storedDraft;
     try {
-        storedDraft = D.readComposerDraftStorage(container, postingAccountId);
+        storedDraft = readComposerDraftStorage(container, postingAccountId);
     } catch (_) {
         // ストレージが使えない場合も送信は続ける。
     }
@@ -186,10 +203,10 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
     let accepted = false;
 
     try {
-        D.closeAttachSettings();
-        D.closeComposerDrafts(container);
+        closeAttachSettings();
+        closeComposerDrafts(container);
         for (const file of files) {
-            const key = await D.ensureFileAttachKey(file, postingAccountId);
+            const key = await ensureFileAttachKey(file, postingAccountId);
             uploadedFileKeys.push(key);
             const fileType = file.type.startsWith('image/')
                 ? 'image'
@@ -219,7 +236,7 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
         if (form._submitNonce && form._submitSignature === submitSignature) {
             createParams.clientNonce = form._submitNonce;
         } else {
-            createParams.clientNonce = createPostNonce();
+            createParams.clientNonce = randomUUID();
             form._submitNonce = createParams.clientNonce;
             form._submitSignature = submitSignature;
         }
@@ -232,8 +249,8 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
         const wasScheduled = Boolean(createParams.scheduledAt);
         const toastEntry = showToast(t(wasScheduled ? 'post.scheduled_posted' : 'post.posted'));
         if (!wasScheduled) {
-            if (replyTargetId) void D.markNotificationsReadForPost(replyTargetId).catch(reportPostUiError);
-            if (quoteTargetId) void D.markNotificationsReadForPost(quoteTargetId).catch(reportPostUiError);
+            if (replyTargetId) void markNotificationsReadForPost(replyTargetId).catch(reportPostUiError);
+            if (quoteTargetId) void markNotificationsReadForPost(quoteTargetId).catch(reportPostUiError);
         }
         if (replyTargetId && !wasScheduled) {
             updateCachedPost(replyTargetId, (p) => {
@@ -247,32 +264,32 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
         if (scheduledGroupId) {
             invalidateProfileTabPageCache(postingAccountId, `group:${scheduledGroupId}`);
         }
-        for (const file of files) D.revokeFilePreviewUrl(file);
+        for (const file of files) revokeFilePreviewUrl(file);
         const current = sameComposer();
         if (current) {
             try {
-                if (storedDraft !== undefined) D.clearComposerDraft(container, storedDraft);
+                if (storedDraft !== undefined) clearComposerDraft(container, storedDraft);
             } catch (error) {
                 console.warn('投稿済みの下書きを消せませんでした:', error);
             }
             setComposerFiles(container, []);
             container._attachedPolls = [];
             container._scheduledAt = null;
-            D.setMarkdownEditorValue(form.querySelector('#post-content'), '');
+            setMarkdownEditorValue(form.querySelector('#post-content'), '');
             form._submitNonce = null;
             form._submitSignature = null;
-            D.updatePostScheduleButton(container);
-            if (D.getPostingGroup(container) === postingGroup) D.setPostingGroup(container, null);
-            D.setPostingReplyControl(container, 'everyone');
-            D.setPostMaskActive(container, false);
+            updatePostScheduleButton(container);
+            if (getPostingGroup(container) === postingGroup) setPostingGroup(container, null);
+            setPostingReplyControl(container, 'everyone');
+            setPostMaskActive(container, false);
             container._maskReason = '';
-            D.closePostMaskMenu(container);
+            closePostMaskMenu(container);
             const previewContainer = form.querySelector('.file-preview-container');
             if (previewContainer) previewContainer.replaceChildren();
             const fileInput = form.querySelector('#file-input');
             if (fileInput) fileInput.value = '';
 
-            if (container.closest('.modal-overlay')) D.closePostModal();
+            if (container.closest('.modal-overlay')) closePostModal();
         }
 
         if (getCurrentUser()?.id === viewerId && !replyTargetId && !wasScheduled
@@ -297,9 +314,9 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
         // 受付を確認できないときは、同じ nonce で再送できるように添付を残す。
         const unconfirmed = createAttempted && isCreateOutcomeUnknown(e);
         if (uploadedFileKeys.length > 0 && !unconfirmed) {
-            const keysToDelete = uploadedFileKeys.filter((key) => !D.isFileKeyInPostDrafts(key, postingAccountId));
+            const keysToDelete = uploadedFileKeys.filter((key) => !isFileKeyInPostDrafts(key, postingAccountId));
             if (keysToDelete.length > 0) {
-                await D.deleteFilesViaEdgeFunction(keysToDelete, {
+                await deleteFilesViaEdgeFunction(keysToDelete, {
                     asUserId: postingAccountId,
                 });
             }
@@ -327,9 +344,9 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
             button.textContent = t('composer.submit');
         }
         if (sameComposer()) {
-            D.updatePostLimitIndicator(container);
+            updatePostLimitIndicator(container);
             if (!accepted && container._composerDraftSnapshotVersion === draftVersion) {
-                D.scheduleComposerDraftSave(container);
+                scheduleComposerDraftSave(container);
             }
         }
     }
@@ -371,11 +388,11 @@ export async function handleSimpleRepost(postId, onComplete = null) {
                     element._nyaitterPost.reposts = updatedRepostCount;
                 }
                 const span = element.querySelector('.repost-button')?.closest('.post-action')?.querySelector('.post-action-count');
-                if (span) D.setActionCountAnimated(span, updatedRepostCount);
+                if (span) setActionCountAnimated(span, updatedRepostCount);
             }
         }
         invalidateTimelinePageCache();
-        void D.markNotificationsReadForPost(postId).catch(reportPostUiError);
+        void markNotificationsReadForPost(postId).catch(reportPostUiError);
         if (typeof onComplete === 'function') {
             await onComplete();
         }

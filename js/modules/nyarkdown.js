@@ -1,3 +1,4 @@
+import { lazyModule } from '../utils/lazyModule.js';
 import { getUrlAttachments, splitUrlAttachmentMode } from '../utils/urlAttachment.js';
 import { clientBase } from '../utils/clientBase.js';
 import { getAllUsersCache, getCurrentUser } from '../state.js';
@@ -204,7 +205,7 @@ function replaceHubEmojiInTextNode(node, { editorSyntax = false } = {}) {
     node.replaceWith(fragment);
 }
 
-const HUB_EMOJI_HEAD_PATTERN = /_[A-Za-z0-9_-]{1,40}:/;
+export const HUB_EMOJI_HEAD_PATTERN = /_[A-Za-z0-9_-]{1,40}:/;
 const HUB_EMOJI_ENTITY_PATTERN = /&(?:#\d+|#x[0-9a-fA-F]+|lowbar|UnderBar|colon);/;
 
 function replaceHubEmojiTokens(html, { editorSyntax = false } = {}) {
@@ -384,7 +385,7 @@ function plainBracketsOk(text) {
     return true;
 }
 
-function hasCustomEmojiToken(text) {
+export function hasCustomEmojiToken(text) {
     for (let index = text.indexOf('_'); index !== -1; index = text.indexOf('_', index + 1)) {
         const run = /^[A-Za-z0-9_-]+/.exec(text.slice(index + 1, index + 82));
         if (!run) continue;
@@ -395,7 +396,7 @@ function hasCustomEmojiToken(text) {
     return false;
 }
 
-function renderPlainInline(text, userCache) {
+export function renderPlainInline(text, userCache) {
     if (!text || text.trim() === '' || text.startsWith('\n') || text.endsWith('\n')) return null;
     if ((text[0] === ' ' || text[0] === '\t') && /^[ \t]+\n/.test(text)) return null;
     const lastChar = text[text.length - 1];
@@ -414,7 +415,7 @@ function renderPlainInline(text, userCache) {
     return escapePlainText(text);
 }
 
-function renderPlainText(text, userCache) {
+export function renderPlainText(text, userCache) {
     const inner = renderPlainInline(text, userCache);
     return inner === null ? null : `<p>${inner}</p>`;
 }
@@ -501,7 +502,7 @@ function inlineTokenHtml(kind, match, userCache) {
 
 const INLINE_CANDIDATE_PATTERN = /@|\*|~|==|\+\+|\|\||\^|`|\[|#|https?:\/\//g;
 
-function renderSimpleInlineInner(text, userCache) {
+export function renderSimpleInlineInner(text, userCache) {
     if (text.includes('\uE000') || text.includes('\uE001')) return null;
     if (text.includes('"') || hasCustomEmojiToken(text)) return null;
     if (/(^|\n)[ \t]+($|\n)/.test(text)) return null;
@@ -575,7 +576,7 @@ function renderSimpleInlineInner(text, userCache) {
     return plain.replace(/\uE000(\d+)\uE001/g, (whole, tokenIndex) => tokens[Number(tokenIndex)]);
 }
 
-function renderSimpleInline(text, userCache) {
+export function renderSimpleInline(text, userCache) {
     const inner = renderSimpleInlineInner(text, userCache);
     return inner === null ? null : `<p>${inner}</p>`;
 }
@@ -589,7 +590,7 @@ const BLOCK_OL_PATTERN = /^\d{1,3}[.)][ \t]+(.*)$/;
 const BLOCK_HR_PATTERN = /^([-*_])\1{2,}[ \t]*$/;
 const BLOCK_TABLE_SEPARATOR_CELL = /^:?-{2,}:?$/;
 
-function renderBlockInline(text, userCache, allowDecorations = false, blockStyle = null) {
+export function renderBlockInline(text, userCache, allowDecorations = false, blockStyle = null) {
     if (text === '') return '';
     if (hasCustomEmojiToken(text)) return null;
     const plain = renderPlainInline(text, userCache);
@@ -602,7 +603,7 @@ function renderBlockInline(text, userCache, allowDecorations = false, blockStyle
 }
 
 // align と indent は要素自体の配置になる。最初に現れた値が残る。
-function blockStyleAttr(blockStyle) {
+export function blockStyleAttr(blockStyle) {
     if (!blockStyle || (blockStyle.align == null && blockStyle.indent == null)) return '';
     const declarations = [];
     if (blockStyle.align != null) declarations.push(`text-align:${blockStyle.align}`);
@@ -636,7 +637,7 @@ function isTableStart(lines, index) {
         && index + 1 < lines.length && tableSeparatorAligns(lines[index + 1]) !== null;
 }
 
-function isBlockStart(lines, index) {
+export function isBlockStart(lines, index) {
     const line = lines[index];
     return BLOCK_HEADING_PATTERN.test(line) || BLOCK_HR_PATTERN.test(line)
         || BLOCK_UL_PATTERN.test(line) || BLOCK_OL_PATTERN.test(line)
@@ -651,38 +652,38 @@ const DECO_COLOR_NAMES = new Set([
     'fuchsia', 'green', 'lime', 'olive', 'yellow', 'navy', 'blue', 'teal',
     'aqua', 'orange', 'pink', 'brown', 'magenta', 'cyan',
 ]);
-const DECO_FONT_FAMILIES = {
+export const DECO_FONT_FAMILIES = {
     serif: 'font-family:&quot;Hiragino Mincho ProN&quot;,&quot;Yu Mincho&quot;,&quot;MS PMincho&quot;,serif',
     sans: 'font-family:&quot;Hiragino Kaku Gothic ProN&quot;,&quot;Yu Gothic&quot;,&quot;MS PGothic&quot;,sans-serif',
     mono: 'font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace',
 };
-const DECO_FLAG_NAMES = new Set(['u', 'wave', 'double', 'dot', 'vertical']);
-const DECO_ORIGINS = new Set([
+export const DECO_FLAG_NAMES = new Set(['u', 'wave', 'double', 'dot', 'vertical']);
+export const DECO_ORIGINS = new Set([
     'center', 'left', 'right', 'top', 'bottom',
     'left-top', 'left-bottom', 'right-top', 'right-bottom',
 ]);
-const DECO_FLIPS = new Set(['x', 'y', 'xy', 'none']);
-const DECO_SHAPES = new Set(['none', 'circle', 'round']);
+export const DECO_FLIPS = new Set(['x', 'y', 'xy', 'none']);
+export const DECO_SHAPES = new Set(['none', 'circle', 'round']);
 const DECO_TAG_PATTERN = /\[(\/?)([A-Za-z]+)?(?:=([^\]]*))?\]/y;
 const DECO_TAG_SCAN_PATTERN = /\[\/?([A-Za-z]+)(?:=[^\]]*)?\]/g;
 // 移動量の単位は、区間に全角文字を含むかどうかで変わる。
-const DECO_WIDE_PATTERN = /[\u1100-\u115f\u2329\u232a\u2e80-\u303e\u3041-\u33ff\u3400-\u4dbf\u4e00-\u9fff\ua000-\ua4c6\ua960-\ua97c\uac00-\ud7a3\uf900-\ufaff\ufe10-\ufe19\ufe30-\ufe52\ufe54-\ufe66\ufe68-\ufe6b\uff00-\uff60\uffe0-\uffe6\u{16fe0}-\u{16fe4}\u{17000}-\u{1884f}\u{18b00}-\u{18cd5}\u{1b000}-\u{1b152}\u{1b164}-\u{1b167}\u{1b170}-\u{1b2fb}\u{1f004}\u{1f0cf}\u{1f18e}\u{1f191}-\u{1f19a}\u{1f200}-\u{1f202}\u{1f210}-\u{1f23b}\u{1f240}-\u{1f248}\u{1f250}-\u{1f251}\u{1f260}-\u{1f265}\u{1f300}-\u{1f320}\u{1f32d}-\u{1f335}\u{1f337}-\u{1f37c}\u{1f37e}-\u{1f393}\u{1f3a0}-\u{1f3ca}\u{1f3cf}-\u{1f3d3}\u{1f3e0}-\u{1f3f0}\u{1f3f4}\u{1f3f8}-\u{1f43e}\u{1f440}\u{1f442}-\u{1f4fc}\u{1f4ff}-\u{1f53d}\u{1f54b}-\u{1f54e}\u{1f550}-\u{1f567}\u{1f57a}\u{1f595}-\u{1f596}\u{1f5a4}\u{1f5fb}-\u{1f64f}\u{1f680}-\u{1f6c5}\u{1f6cc}\u{1f6d0}-\u{1f6d2}\u{1f6d5}-\u{1f6d7}\u{1f6dc}-\u{1f6df}\u{1f6eb}-\u{1f6ec}\u{1f6f4}-\u{1f6fc}\u{1f7e0}-\u{1f7eb}\u{1f7f0}\u{1f900}-\u{1faff}\u{20000}-\u{2a6df}\u{2a700}-\u{2b73f}\u{2b740}-\u{2b81f}\u{2b820}-\u{2ceaf}\u{2ceb0}-\u{2ebe0}\u{2ebf0}-\u{2f73f}\u{2f800}-\u{2fa1f}\u{30000}-\u{3134f}\u{31350}-\u{323af}]/u;
+export const DECO_WIDE_PATTERN = /[\u1100-\u115f\u2329\u232a\u2e80-\u303e\u3041-\u33ff\u3400-\u4dbf\u4e00-\u9fff\ua000-\ua4c6\ua960-\ua97c\uac00-\ud7a3\uf900-\ufaff\ufe10-\ufe19\ufe30-\ufe52\ufe54-\ufe66\ufe68-\ufe6b\uff00-\uff60\uffe0-\uffe6\u{16fe0}-\u{16fe4}\u{17000}-\u{1884f}\u{18b00}-\u{18cd5}\u{1b000}-\u{1b152}\u{1b164}-\u{1b167}\u{1b170}-\u{1b2fb}\u{1f004}\u{1f0cf}\u{1f18e}\u{1f191}-\u{1f19a}\u{1f200}-\u{1f202}\u{1f210}-\u{1f23b}\u{1f240}-\u{1f248}\u{1f250}-\u{1f251}\u{1f260}-\u{1f265}\u{1f300}-\u{1f320}\u{1f32d}-\u{1f335}\u{1f337}-\u{1f37c}\u{1f37e}-\u{1f393}\u{1f3a0}-\u{1f3ca}\u{1f3cf}-\u{1f3d3}\u{1f3e0}-\u{1f3f0}\u{1f3f4}\u{1f3f8}-\u{1f43e}\u{1f440}\u{1f442}-\u{1f4fc}\u{1f4ff}-\u{1f53d}\u{1f54b}-\u{1f54e}\u{1f550}-\u{1f567}\u{1f57a}\u{1f595}-\u{1f596}\u{1f5a4}\u{1f5fb}-\u{1f64f}\u{1f680}-\u{1f6c5}\u{1f6cc}\u{1f6d0}-\u{1f6d2}\u{1f6d5}-\u{1f6d7}\u{1f6dc}-\u{1f6df}\u{1f6eb}-\u{1f6ec}\u{1f6f4}-\u{1f6fc}\u{1f7e0}-\u{1f7eb}\u{1f7f0}\u{1f900}-\u{1faff}\u{20000}-\u{2a6df}\u{2a700}-\u{2b73f}\u{2b740}-\u{2b81f}\u{2b820}-\u{2ceaf}\u{2ceb0}-\u{2ebe0}\u{2ebf0}-\u{2f73f}\u{2f800}-\u{2fa1f}\u{30000}-\u{3134f}\u{31350}-\u{323af}]/u;
 
-function decoColor(value) {
+export function decoColor(value) {
     const color = value.trim().toLowerCase();
     return DECO_COLOR_NAMES.has(color) || /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/.test(color)
         ? color
         : null;
 }
 
-function decoNumber(value) {
+export function decoNumber(value) {
     const text = value.trim();
     if (!/^-?(?:\d+(?:\.\d+)?|\.\d+)$/.test(text)) return null;
     const rounded = Math.round(Number(text) * 1000) / 1000;
     return Object.is(rounded, -0) ? 0 : rounded;
 }
 
-function decoClamped(value, min, max) {
+export function decoClamped(value, min, max) {
     return Math.round(Math.min(max, Math.max(min, value)) * 1000) / 1000;
 }
 
@@ -835,7 +836,7 @@ function decoStyle(state, wide = false) {
 }
 
 // 数式・図・脚注・対象の置き換え印。装飾や非表示の対象にはならない。
-const SPECIAL_PLACEHOLDER_PATTERN = /\uE002([MDFO])(\d+)\uE003/g;
+export const SPECIAL_PLACEHOLDER_PATTERN = /\uE002([MDFO])(\d+)\uE003/g;
 
 function renderDecoPlainRun(run, userCache, hide = false, reveal = null) {
     if (run === '') return '';
@@ -959,7 +960,7 @@ const DECO_CLOSABLE_NAMES = [
     'highlight', 'shape', 'blink', 'width',
 ];
 
-function renderDecoratedInline(text, userCache, requireClosed = false, blockStyle = null) {
+export function renderDecoratedInline(text, userCache, requireClosed = false, blockStyle = null) {
     if (!text.includes('[') || /[\r\t\uE000\uE001]/.test(text)
         || text.startsWith('\n') || text.endsWith('\n') || /\n[ \t]*\n/.test(text)
         || hasCustomEmojiToken(text) || HUB_EMOJI_HEAD_PATTERN.test(text)) return null;
@@ -1147,7 +1148,7 @@ function renderDecoratedInline(text, userCache, requireClosed = false, blockStyl
     return parts.join('');
 }
 
-function renderBlockText(text, userCache, allowDecorations = false) {
+export function renderBlockText(text, userCache, allowDecorations = false) {
     if (text.includes('\r') || text.includes('\uE000') || text.includes('\uE001')) return null;
     const lines = text.split('\n');
     const parts = [];
@@ -1351,47 +1352,11 @@ function renderFencedText(text, userCache, allowDecorations = false) {
     return fenced ? parts.join('') : null;
 }
 
-const SPECIAL_MARKER_PATTERN = /\[(?:math|m|draw)\]|\[\^[A-Za-z0-9_-]{1,32}\]|\[(?:object|obj|animate|anim)=/;
+export const SPECIAL_MARKER_PATTERN = /\[(?:math|m|draw)\]|\[\^[A-Za-z0-9_-]{1,32}\]|\[(?:object|obj|animate|anim)=/;
 
 // 数式・図・脚注・対象・アニメーションの組み立ては、必要な本文が
 // 出てきた時点で読み込む。それまでは通常の解釈で表示する。
-let specialRenderer = null;
-let specialLoading = false;
-
-function loadSpecialRenderer() {
-    if (specialLoading) return;
-    specialLoading = true;
-    import('./nyarkdownSpecial.js').then((module) => {
-        specialRenderer = module.createSpecialRenderer({
-            escapeHTML,
-            resolveBracketTagName,
-            decoColor,
-            decoNumber,
-            decoClamped,
-            DECO_FLAG_NAMES,
-            DECO_ORIGINS,
-            DECO_FLIPS,
-            DECO_SHAPES,
-            DECO_FONT_FAMILIES,
-            DECO_WIDE_PATTERN,
-            hasCustomEmojiToken,
-            HUB_EMOJI_HEAD_PATTERN,
-            SPECIAL_PLACEHOLDER_PATTERN,
-            SPECIAL_MARKER_PATTERN,
-            renderPlainText,
-            renderPlainInline,
-            renderDecoratedInline,
-            renderSimpleInline,
-            renderSimpleInlineInner,
-            renderBlockText,
-            renderBlockInline,
-            blockStyleAttr,
-            isBlockStart,
-        });
-    }).catch(() => {
-        specialLoading = false;
-    });
-}
+const loadSpecialRenderer = lazyModule(() => import('./nyarkdownSpecial.js'));
 
 // アタッチメント要素は段落を区切るブロックとして出る。本文の残りが
 // 段落だけなら、要素の前後を分けて組み立てられる。リストや見出しの
@@ -1533,8 +1498,8 @@ export function renderNyarkDown(text, userCache = new Map(), options = {}) {
     if (options.allowMarkdown && !options.editorSyntax && typeof text === 'string') {
         const allowDecorations = Boolean(options.allowContentDecorations);
         if (text.includes('[') && SPECIAL_MARKER_PATTERN.test(text)) {
-            if (!specialRenderer) loadSpecialRenderer();
-            const special = specialRenderer && specialRenderer(
+            if (!loadSpecialRenderer.current) void loadSpecialRenderer().catch(console.error);
+            const special = loadSpecialRenderer.current?.renderSpecialText(
                 text,
                 userCache,
                 allowDecorations,

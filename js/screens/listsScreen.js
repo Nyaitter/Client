@@ -1,5 +1,4 @@
 import { t } from '../modules/i18n.js';
-import { loadStylesheets } from '../modules/stylesheets.js';
 import { renderPost, finalizePostSizes } from '../modules/posts.js';
 import { cacheUser, getCachedUser } from '../modules/cache.js';
 import { getAllUsersCache } from '../state.js';
@@ -60,7 +59,6 @@ function userLinkRow(user) {
 }
 
 export async function showListsScreen({ id, ownerId }, showScreenFn, { membersOpen = false } = {}) {
-    await loadStylesheets('lists');
     const view = openCollectionScreen('lists', t('nav.lists'), showScreenFn);
     if (!view) return;
     const { actions, status, body, button, isCurrent, userId } = view;

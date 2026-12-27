@@ -1,19 +1,11 @@
 import { reloadAfterChunkFailure } from './modules/staleChunkReload.js';
 import { ensureNyarkDownReady } from './modules/nyarkdown.js';
-import { loadRouteStyles } from './screenRegistry.js';
-import { loadStylesheets } from './modules/stylesheets.js';
+import { loadRouteStyles, renderRoute, refreshScreen } from './screenRegistry.js';
 import { t } from './modules/i18n.js';
 import { DOM } from './dom.js';
-import {
-    getCurrentUser,
-    getCurrentTimelineTab,
-    getCurrentSearchTab,
-    getPostLoadObserver,
-    setIsLoadingMore,
-} from './state.js';
+import { getCurrentUser, getCurrentTimelineTab, getPostLoadObserver, setIsLoadingMore } from './state.js';
 import {
     applyInterfaceTheme,
-    applyColorTheme,
     setupTimelinePullToRefresh,
     updatePullToRefreshAvailability,
 } from './modules/theme.js';
@@ -41,30 +33,12 @@ const handlePendingPushNotificationOpen = async () => {
 
 import { switchTimelineTab } from './screens/timelineScreen.js';
 
-// Non-timeline screens are loaded on demand (see screenRegistry.js). These
-// wrappers keep the pull-to-refresh call sites below unchanged; every call
-// site already awaits the result.
-const lazyScreen = (importer, exportName) => async (...args) => (await importer())[exportName](...args);
-const showExploreScreen = lazyScreen(() => import('./screens/exploreScreen.js'), 'showExploreScreen');
-const showSearchResults = lazyScreen(() => import('./screens/searchScreen.js'), 'showSearchResults');
-const showNotificationsScreen = lazyScreen(() => import('./screens/notificationsScreen.js'), 'showNotificationsScreen');
-const showLikesScreen = lazyScreen(() => import('./screens/likesStarsScreen.js'), 'showLikesScreen');
-const showStarsScreen = lazyScreen(() => import('./screens/likesStarsScreen.js'), 'showStarsScreen');
-const showPostDetail = lazyScreen(() => import('./screens/postDetailScreen.js'), 'showPostDetail');
-const showPostActivityScreen = lazyScreen(() => import('./screens/postActivityScreen.js'), 'showPostActivityScreen');
-const showDmScreen = lazyScreen(() => import('./screens/dmScreen.js'), 'showDmScreen');
-const refreshActiveProfileTab = lazyScreen(() => import('./screens/profileScreen.js'), 'refreshActiveProfileTab');
-const showAdminReportsScreen = lazyScreen(() => import('./screens/adminScreen.js'), 'showAdminReportsScreen');
-const showAdminReportDetailScreen = lazyScreen(() => import('./screens/adminScreen.js'), 'showAdminReportDetailScreen');
-const showAdminLogsScreen = lazyScreen(() => import('./screens/adminScreen.js'), 'showAdminLogsScreen');
 import { showLoading, showLoginGuidance as showLoginGuidanceToast } from './utils/helpers.js';
 import { resolveRoute, findRouteDefinition } from './routeTable.js';
 import { activateScreen, getActiveScreenContext } from './screenManager.js';
-import { renderRoute } from './screenRegistry.js';
 import { incrementRouterGeneration } from './modules/pagination.js';
 
 let routerGeneration = 0;
-let scrollRestoreVersion = 0;
 let loginGuidanceHash = null;
 let lastRoutedHash = null;
 let finishRouteSync = null;
@@ -110,63 +84,7 @@ async function refreshPullToRefreshContext(context) {
         });
         return;
     }
-    if (context?.type === 'profile') {
-        await refreshActiveProfileTab(context);
-        return;
-    }
-    if (context?.type === 'notifications') {
-        await showNotificationsScreen(showScreen);
-        return;
-    }
-    if (context?.type === 'post-activity') {
-        await showPostActivityScreen(context.postId, context.tab || 'quotes', { forceRefresh: true, resetScroll: true }, showScreen);
-        return;
-    }
-    if (context?.type === 'post-detail') {
-        await showPostDetail(context.postId, { forceRefresh: true }, showScreen);
-        return;
-    }
-    if (context?.type === 'dm') {
-        const activeDmIdMatch = (window.location.hash || '').match(/^#dm\/(.+)$/);
-        await showDmScreen(activeDmIdMatch ? decodeURIComponent(activeDmIdMatch[1]) : null, showScreen);
-        return;
-    }
-    if (context?.type === 'explore') {
-        await showExploreScreen(showScreen);
-        return;
-    }
-    if (context?.type === 'group') {
-        if (getActiveScreenContext()?.screenId !== 'groups-screen') return;
-        const route = resolveRoute(window.location.hash, getCurrentUser());
-        if (route?.name === 'groups' || route?.name === 'group-detail') {
-            await renderRoute(route, showScreen);
-        }
-        return;
-    }
-    if (context?.type === 'likes') {
-        await showLikesScreen(showScreen);
-        return;
-    }
-    if (context?.type === 'stars') {
-        await showStarsScreen(showScreen);
-        return;
-    }
-    if (context?.type === 'search') {
-        await showSearchResults(context.query, getCurrentSearchTab() || 'posts', showScreen, context);
-        return;
-    }
-    if (context?.type === 'admin-reports') {
-        if (context.reportId) {
-            await showAdminReportDetailScreen(context.reportId, showScreen);
-        } else {
-            await showAdminReportsScreen(showScreen);
-        }
-        return;
-    }
-    if (context?.type === 'admin-logs') {
-        await showAdminLogsScreen(showScreen);
-        return;
-    }
+    if (context) await refreshScreen(context, showScreen);
 }
 
 // 行き先で画面の動きを分ける。戻る・進むは back、詳細への潜り込みは
@@ -213,10 +131,6 @@ export async function router() {
     }
     if (document.documentElement.dataset.guestAccess !== 'ready') return;
     const generation = ++routerGeneration;
-    if (document.body.dataset.activeScreen) {
-        await loadStylesheets('navigationMotion').catch(console.error);
-        if (generation !== routerGeneration) return;
-    }
     const finishSync = trackRouteSync(location.hash || '#');
     finishRouteSync = finishSync;
     try {
@@ -233,13 +147,9 @@ async function navigateRoute(generation) {
     if (location.hash === '#messages') history.replaceState(history.state, '', '#dm');
     incrementRouterGeneration();
     beginScrollRouteTransition();
-    // 進行中の古い復元処理を無効化する。
-    scrollRestoreVersion += 1;
-    let routeKey = getScrollRouteKey();
     setIsLoadingMore(false);
 
     applyInterfaceTheme(getCurrentUser()?.settings?.theme || 'light');
-    applyColorTheme(getCurrentUser()?.settings || {});
 
     // プロフィールのサブタブコンテナを削除する。
     const existingSubTabs = document.getElementById('profile-sub-tabs-container');
@@ -258,7 +168,7 @@ async function navigateRoute(generation) {
     }
 
     // Check pathname or query for direct post links (/posts/123 or ?post=123)
-    let hash = window.location.hash || '#';
+    const hash = window.location.hash || '#';
     // 配信ベース (document.baseURI のディレクトリ) を pathname から差し引いてから
     // 判定する。サブパス / リバースプロキシ配下でも直接リンク・リロードが成立する。
     // 特定のパス形状の判定はせず、標準の相対解決のみを使う。
@@ -277,8 +187,6 @@ async function navigateRoute(generation) {
         window.location.hash = `#post/${searchParams.get('post')}`;
         return;
     }
-
-    routeKey = getScrollRouteKey(hash);
 
     // 戻る・進むで戻ったときだけ移動先のキャッシュとスクロール位置を
     // 保持し、それ以外の画面移動では読み直させる。

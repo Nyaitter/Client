@@ -1,6 +1,6 @@
 import { t } from './i18n.js';
 import { getCurrentUser, setCurrentUser, setRecommendedUsersCache, getDmUnreadCounts } from '../state.js';
-import { clearAccountLocalState, invalidateTimelinePageCache, invalidateDmCaches } from './cache.js';
+import { clearAccountLocalState, invalidateTimelinePageCache } from './cache.js';
 import { applyInterfaceTheme } from './theme.js';
 import { showAppAlert } from '../utils/helpers.js';
 import { checkSession, getAccountList, setAccountList, openAccountSwitcherModal } from './auth.js';
@@ -33,7 +33,6 @@ export async function handleLogout(onLogoutComplete) {
     } catch (_) {}
     applyInterfaceTheme();
     invalidateTimelinePageCache();
-    invalidateDmCaches();
     if (typeof onLogoutComplete === 'function') {
         await onLogoutComplete();
     }

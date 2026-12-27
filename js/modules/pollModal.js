@@ -1,11 +1,7 @@
 import { t } from './i18n.js';
 import { escapeHTML, enhanceDateTimeLocal, showAppAlert } from '../utils/helpers.js';
 
-let D = {};
-
-export function registerPollModalDeps(nextDeps) {
-    D = nextDeps;
-}
+import { generateComposerAttachmentId, renderPollAttachmentPreviews } from './composer.js';
 
 export function openCreatePollModal(container, pollId = null) {
     let existingModal = document.getElementById('create-poll-modal');
@@ -222,12 +218,12 @@ export function openCreatePollModal(container, pollId = null) {
         } else {
             if (!Array.isArray(container._attachedPolls)) container._attachedPolls = [];
             container._attachedPolls.push({
-                id: D.generateComposerAttachmentId(container),
+                id: generateComposerAttachmentId(container),
                 ...pollData,
             });
         }
 
-        D.renderPollAttachmentPreviews(container);
+        renderPollAttachmentPreviews(container);
         closeModal();
     });
 }

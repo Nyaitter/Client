@@ -144,8 +144,6 @@ function invalidatePullToRefreshCaches(context) {
         scopeMarkers.push(':likes:');
     } else if (context?.type === 'stars') {
         scopeMarkers.push(':stars:');
-    } else if (context?.type === 'dm') {
-        scopeMarkers.push(':dm:');
     }
     if (scopeMarkers.length === 0) return;
 

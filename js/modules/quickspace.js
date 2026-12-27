@@ -51,10 +51,6 @@ export function isQuickSpaceMmbEnabled() {
     return readFlag(MMB_KEY, true);
 }
 
-export function getQuickSpaceSource() {
-    return source;
-}
-
 export function isDesktopUi() {
     return window.matchMedia?.(DESKTOP_QUERY)?.matches !== false;
 }
@@ -285,18 +281,6 @@ export function tryOpenQuickSpaceMmb(hash) {
     return openQuickSpace(hash, 'mmb');
 }
 
-export function openInternalTarget(hash, intent = 'detail') {
-    const target = normalizeHash(hash);
-    if (intent === 'mmb') {
-        if (tryOpenQuickSpaceMmb(target)) return true;
-    } else if (tryOpenQuickSpaceDetail(target)) {
-        return true;
-    }
-    if (window.location.hash !== target) window.location.hash = target;
-    else window.dispatchEvent(new HashChangeEvent('hashchange'));
-    return false;
-}
-
 function openInMain() {
     const hash = currentHash || '#';
     if (window.location.hash !== hash) window.location.hash = hash;
@@ -456,8 +440,4 @@ export function initQuickSpace() {
         syncToggleInputs();
         if (!isQuickSpaceVisible() && source !== 'empty') closeQuickSpace();
     });
-}
-
-export function applyQuickSpaceBootFlags() {
-    applyDocumentFlags();
 }

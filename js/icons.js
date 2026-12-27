@@ -70,8 +70,8 @@ const MENU_ICON_KEYS = {
     'moderate-btn': 'shield',
     'edit-btn': 'edit', 'shadow-btn': 'search_off', 'freeze-btn': 'freeze',
     'delete-btn': 'trash', 'pin-btn': 'pin',
-    'reply-control-menu-btn': 'reply_control', 'edit-dm-msg-btn': 'edit',
-    'delete-dm-msg-btn': 'trash', 'report-dm-message-btn': 'report',
+    'reply-control-menu-btn': 'reply_control',
+    'report-dm-message-btn': 'report',
     'verify-btn': 'verify', 'notice-btn': 'notice', 'repost-btn': 'repost', 'quote-btn': 'quote',
 };
 

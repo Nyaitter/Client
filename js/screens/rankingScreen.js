@@ -1,5 +1,5 @@
 import { postTextWithoutUrlAttachments } from '../utils/urlAttachment.js';
-import { loadStylesheets } from '../modules/stylesheets.js';
+import { loadStylesheet } from '../modules/stylesheets.js';
 import { DOM } from '../dom.js';
 import { t, getLanguage } from '../modules/i18n.js';
 import { initTabGroup, scrollTabIntoCenter } from '../modules/tabSwipe.js';
@@ -42,7 +42,7 @@ function entryLink(entry, posts, rank = '', score = '') {
 
 export async function showRankingScreen(showScreenFn) {
     if (location.hash !== '#ranking') return;
-    await loadStylesheets('ranking');
+    await loadStylesheet('ranking');
     if (location.hash !== '#ranking') return;
     DOM.pageHeaderMain.innerHTML = `<h2 id="page-title" class="nui-heading">${text('nav.ranking')}</h2>`;
     showScreenCompat('ranking-screen', showScreenFn);

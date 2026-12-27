@@ -1,17 +1,6 @@
 // Stage role model. Server roles are host / speaker / audience; the client adds
 // the transient "requested" state (hand raised, waiting for the host).
 
-export const CLIENT_ROLES = ['listener', 'requested', 'speaker', 'host'];
-
-// Allowed transitions for a single participant. The host role is only granted
-// by the server (stage owner); it never transitions to anything else.
-export const ROLE_TRANSITIONS = {
-    listener: ['requested', 'speaker', 'host'],
-    requested: ['listener', 'speaker', 'host'],
-    speaker: ['listener', 'requested', 'host'],
-    host: ['host'],
-};
-
 const ROLE_EVENTS = {
     listener: { 'raise-hand': 'requested', promote: 'speaker', 'grant-host': 'host' },
     requested: { 'cancel-hand': 'listener', 'hand-rejected': 'listener', promote: 'speaker', 'grant-host': 'host' },
@@ -64,11 +53,6 @@ export function clientRole({ serverRole = 'listener', handRaised = false } = {})
     return handRaised ? 'requested' : 'listener';
 }
 
-export function canTransition(from, to) {
-    const allowed = ROLE_TRANSITIONS[from] || [];
-    return allowed.includes(to);
-}
-
 /** Applies a role event and returns the next role (or the same role when the event is not allowed). */
 export function nextRole(role, event) {
     const transitions = ROLE_EVENTS[role] || {};
@@ -85,10 +69,6 @@ export function can(role, action) {
 
 export function canModerate(role) {
     return can(role, 'moderate');
-}
-
-export function isPublisher(role) {
-    return can(role, 'publish');
 }
 
 export function roleLabelKey(role) {

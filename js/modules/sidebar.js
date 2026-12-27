@@ -1,3 +1,4 @@
+import { lazyModule } from '../utils/lazyModule.js';
 import { DOM } from '../dom.js';
 import { ICONS, renderNyaitterLogo } from '../icons.js';
 
@@ -720,33 +721,17 @@ window.addEventListener('resize', () => {
 }, { passive: true });
 
 // 右サイドバーとあふれメニューはナビ表示のあとに読み込む。
-let sidebarDeferredModule = null;
-let sidebarDeferredPromise = null;
 
-function loadSidebarDeferred() {
-    if (!sidebarDeferredPromise) {
-        sidebarDeferredPromise = import('./sidebarDeferred.js').then(
-            (module) => {
-                sidebarDeferredModule = module;
-                return module;
-            },
-            (error) => {
-                sidebarDeferredPromise = null;
-                throw error;
-            },
-        );
-    }
-    return sidebarDeferredPromise;
-}
+const loadSidebarDeferred = lazyModule(() => import('./sidebarDeferred.js'));
 
 export async function loadRightSidebar() {
-    const module = sidebarDeferredModule || (await loadSidebarDeferred());
+    const module = loadSidebarDeferred.current || (await loadSidebarDeferred());
     return module.loadRightSidebar();
 }
 
 export function setupSidebarOverflowMenu() {
-    if (sidebarDeferredModule) {
-        sidebarDeferredModule.setupSidebarOverflowMenu();
+    if (loadSidebarDeferred.current) {
+        loadSidebarDeferred.current.setupSidebarOverflowMenu();
         return;
     }
     void loadSidebarDeferred().then(
