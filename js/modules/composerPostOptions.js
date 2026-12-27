@@ -1,5 +1,6 @@
 import { t } from './i18n.js';
 import { ICONS } from '../icons.js';
+import { positionElementRelativeToAnchor } from '../utils/anchorPosition.js';
 
 const VISIBILITY = ['public', 'followers', 'mutual', 'private'];
 
@@ -63,6 +64,13 @@ export function syncComposerPostOptionButtons(container) {
     });
 }
 
+function placeVisibilityMenu(container) {
+    const menu = container?.querySelector('.post-visibility-menu');
+    const button = container?.querySelector('.post-lock-button');
+    if (!menu || !button || menu.classList.contains('hidden')) return;
+    positionElementRelativeToAnchor(menu, button, { placement: 'bottom-end', gap: 8, useFixed: true });
+}
+
 export function toggleComposerVisibilityMenu(container) {
     const menu = container?.querySelector('.post-visibility-menu');
     const button = container?.querySelector('.post-lock-button');
@@ -71,6 +79,7 @@ export function toggleComposerVisibilityMenu(container) {
     container.querySelectorAll('.post-visibility-menu').forEach((entry) => entry.classList.add('hidden'));
     menu.classList.toggle('hidden', !open);
     button.setAttribute('aria-expanded', String(open));
+    if (open) placeVisibilityMenu(container);
 }
 
 export function closeComposerVisibilityMenu(container) {
@@ -109,4 +118,11 @@ export function bindComposerPostOptions(container, { onChange } = {}) {
     container.addEventListener('keydown', (event) => {
         if (event.key === 'Escape') closeComposerVisibilityMenu(container);
     });
+    document.addEventListener('pointerdown', (event) => {
+        const menu = container.querySelector('.post-visibility-menu');
+        if (!menu || menu.classList.contains('hidden')) return;
+        if (menu.contains(event.target) || event.target.closest?.('.post-lock-button')) return;
+        closeComposerVisibilityMenu(container);
+    });
+    window.addEventListener('resize', () => placeVisibilityMenu(container), { passive: true });
 }

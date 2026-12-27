@@ -21,11 +21,12 @@ export async function mountBookmarkFolders(content, { isCurrent, reloadAll }) {
     const api = globalThis.NyaitterClientInstance?.bookmarkFolders;
     if (!api || !content) return { active: false };
 
-    const wrap = el('div', 'lg-screen');
-    wrap.style.paddingBottom = '0';
+    const wrap = el('div', 'lg-screen lg-folder-panel');
     const strip = el('div', 'lg-folder-strip');
     strip.setAttribute('role', 'tablist');
     strip.setAttribute('aria-label', t('bookmarks.folders'));
+    const pills = el('div', 'lg-folder-pills');
+    strip.append(pills);
     const status = el('p', 'lg-status');
     const folderBody = el('div', 'lg-post-list');
     wrap.append(strip, status, folderBody);
@@ -35,7 +36,9 @@ export async function mountBookmarkFolders(content, { isCurrent, reloadAll }) {
     let active = 'all';
 
     const paintStrip = () => {
-        strip.replaceChildren();
+        pills.replaceChildren();
+        wrap.querySelector('.lg-folder-manage')?.remove();
+        strip.querySelector('.lg-folder-create')?.remove();
         const addPill = (id, label) => {
             const pill = el('button', 'lg-pill' + (active === id ? ' is-active' : ''), label);
             pill.type = 'button';
@@ -45,12 +48,12 @@ export async function mountBookmarkFolders(content, { isCurrent, reloadAll }) {
                 active = id;
                 void showActive();
             });
-            strip.append(pill);
+            pills.append(pill);
         };
         addPill('all', t('bookmarks.all'));
         addPill('unfiled', t('bookmarks.unfiled'));
         for (const folder of folders) addPill(String(folder.id), folder.name);
-        const create = el('button', 'lg-icon-btn');
+        const create = el('button', 'lg-icon-btn lg-folder-create');
         create.type = 'button';
         create.title = t('bookmarks.create_folder');
         create.setAttribute('aria-label', t('bookmarks.create_folder'));
@@ -86,7 +89,7 @@ export async function mountBookmarkFolders(content, { isCurrent, reloadAll }) {
                 await refreshFolders();
             });
             manage.append(rename, remove);
-            strip.append(manage);
+            wrap.insertBefore(manage, status);
         }
     };
 

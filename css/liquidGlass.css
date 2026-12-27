@@ -125,6 +125,40 @@ html[data-ui-style="modern"] .lg-folder-strip {
     scrollbar-width: none;
 }
 
+html[data-ui-style="modern"] .lg-folder-panel {
+    padding: 10px 12px 0;
+    gap: 8px;
+}
+
+html[data-ui-style="modern"] .lg-post-list[hidden],
+html[data-ui-style="modern"] .lg-folder-panel [hidden] {
+    display: none !important;
+}
+
+html[data-ui-style="modern"] .lg-folder-strip .lg-pill {
+    min-height: 32px;
+    padding: 0 10px;
+    font-size: 0.86rem;
+}
+
+html[data-ui-style="modern"] .lg-folder-pills {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    flex: 1;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+html[data-ui-style="modern"] .lg-folder-pills::-webkit-scrollbar {
+    display: none;
+}
+
+html[data-ui-style="modern"] .lg-folder-create {
+    flex: 0 0 auto;
+}
+
 html[data-ui-style="modern"] .lg-toolbar::-webkit-scrollbar,
 html[data-ui-style="modern"] .lg-folder-strip::-webkit-scrollbar,
 html[data-ui-style="modern"] .lg-pill-row::-webkit-scrollbar {
@@ -347,15 +381,10 @@ html[data-ui-style="modern"] .post-form-actions {
     position: relative;
 }
 
-html[data-ui-style="modern"] .post-visibility-menu {
-    right: 12px;
-    bottom: calc(100% + 8px);
-}
-
 html[data-ui-style="modern"] .post-visibility-menu,
 html[data-ui-style="modern"] .bookmark-move-menu {
-    position: absolute;
-    z-index: 40;
+    position: fixed;
+    z-index: 80;
     min-width: 188px;
     padding: 6px;
     border-radius: 16px;
@@ -366,6 +395,27 @@ html[data-ui-style="modern"] .bookmark-move-menu {
     box-shadow:
         inset 0 0.8px 0 var(--nui-rim-top),
         var(--nui-shadow-md);
+}
+
+html[data-ui-style="modern"] .bookmark-move-menu {
+    position: absolute;
+    right: 10px;
+}
+
+html[data-ui-style="modern"] .lg-status:empty {
+    display: none;
+}
+
+html[data-ui-style="modern"] .lg-top-post .lg-list-card-title {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+}
+
+html[data-ui-style="modern"] .post-form-actions.post-form-stacked .post-form-tools-row,
+html[data-ui-style="modern"] .post-form-actions.post-form-stacked .post-tools-right-group {
+    flex-wrap: nowrap;
 }
 
 html[data-ui-style="modern"] .post-visibility-menu button,
@@ -412,6 +462,10 @@ html[data-ui-style="modern"] .attach-settings-alt {
     font-size: 0.8rem;
 }
 
+html[data-ui-style="modern"] .lg-glass-card {
+    position: relative;
+}
+
 html[data-ui-style="modern"] .bookmark-post-tools {
     display: flex;
     justify-content: flex-end;
@@ -421,7 +475,7 @@ html[data-ui-style="modern"] .bookmark-post-tools {
 html[data-ui-style="modern"] .lg-folder-manage {
     display: flex;
     gap: 6px;
-    margin-left: auto;
+    padding: 0 2px;
 }
 
 @media (min-width: 720px) {
@@ -436,5 +490,42 @@ html[data-ui-style="modern"] .lg-folder-manage {
             inset 0 0.8px 0 var(--nui-rim-top),
             inset 0 -0.8px 0 var(--nui-rim-bottom),
             0 10px 28px color-mix(in srgb, var(--nui-text) 14%, transparent);
+    }
+
+    html[data-ui-style="modern"] #lists-screen > .lg-screen,
+    html[data-ui-style="modern"] #analytics-screen > .lg-screen,
+    html[data-ui-style="modern"] #stars-content,
+    html[data-ui-style="modern"] #analytics-screen,
+    html[data-ui-style="modern"] #lists-screen {
+        padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+    }
+
+    html[data-ui-style="modern"] #analytics-screen .lg-screen {
+        gap: 10px;
+        padding-top: 10px;
+    }
+
+    html[data-ui-style="modern"] .lg-stat-grid {
+        gap: 8px;
+    }
+
+    html[data-ui-style="modern"] .lg-stat-card {
+        padding: 10px 12px 9px;
+    }
+
+    html[data-ui-style="modern"] .lg-stat-value {
+        margin-top: 4px;
+        font-size: 1.12rem;
+    }
+
+    html[data-ui-style="modern"] .lg-trend-bars {
+        height: 78px;
+        margin-top: 8px;
+    }
+
+    html[data-ui-style="modern"] .post-form-tools-row button,
+    html[data-ui-style="modern"] .post-attach-pill .attachment-button {
+        width: 32px;
+        height: 32px;
     }
 }

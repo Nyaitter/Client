@@ -3,6 +3,7 @@ import { t } from '../modules/i18n.js';
 import { ICONS } from '../icons.js';
 import { finalizePostSizes, renderPost } from '../modules/posts.js';
 import { getAllUsersCache, getCurrentUser } from '../state.js';
+import { cacheUsers, getCachedUser } from '../modules/cache.js';
 import { getActiveScreenContext, showScreenCompat } from '../screenManager.js';
 import { showAppConfirm, showAppPrompt, showLoading } from '../utils/helpers.js';
 
@@ -152,7 +153,7 @@ async function appendLists(target, fetchPage, emptyText, isCurrent) {
     };
     await render();
     if (cursor) {
-        const more = actionButton('＋');
+        const more = actionButton(t('nav.more'));
         more.addEventListener('click', async () => {
             more.disabled = true;
             await render();
@@ -251,10 +252,18 @@ async function renderListDetail(root, status, api, id, isCurrent, showScreenFn) 
     }
     const memberPage = await api.lists.members(id, {});
     const memberIds = pageItems(memberPage, 'member_ids');
+    if (memberIds.length) {
+        const missing = memberIds.filter((memberId) => !getCachedUser(memberId));
+        if (missing.length) {
+            const batch = await api.users.getBatch(missing).catch(() => null);
+            if (Array.isArray(batch?.users)) cacheUsers(batch.users);
+        }
+    }
     if (!memberIds.length) members.append(emptyState(t('lists.members_empty'), ICONS.profile));
     for (const memberId of memberIds) {
         const row = el('div', 'lg-member-row');
-        const link = el('a', null, '#' + memberId);
+        const user = getCachedUser(memberId);
+        const link = el('a', null, user?.name || user?.handle_id || ('#' + memberId));
         link.href = '#profile/' + memberId;
         row.append(link);
         if (owned) {

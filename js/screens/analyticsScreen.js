@@ -112,10 +112,25 @@ export async function showAnalyticsScreen(_, showScreenFn) {
                 empty.append(mark, el('p', null, t('analytics.empty_posts')));
                 body.append(empty);
             } else {
+                const ids = top.map((post) => post.post_id).filter(Boolean);
+                let hydrated = [];
+                if (ids.length) {
+                    const page = await globalThis.NyaitterClientInstance.posts.getPage({
+                        mode: 'ids',
+                        ids: ids.join(','),
+                    }).catch(() => null);
+                    hydrated = Array.isArray(page?.posts) ? page.posts : [];
+                }
+                const byId = new Map(hydrated.map((post) => [Number(post.id), post]));
                 for (const post of top) {
+                    const full = byId.get(Number(post.post_id));
                     const card = el('a', 'lg-glass-card lg-top-post');
                     card.href = '#post/' + post.post_id;
-                    card.append(el('div', 'lg-list-card-title', '#' + post.post_id));
+                    const author = full?.author?.name || full?.author?.handle_id;
+                    card.append(el('div', 'lg-list-card-title', full?.content || author || ('#' + post.post_id)));
+                    if (author && full?.content) {
+                        card.append(el('div', 'lg-list-card-meta', author));
+                    }
                     const metrics = el('div', 'lg-top-post-metrics');
                     for (const key of ['impressions', 'likes', 'reposts', 'replies', 'engagements']) {
                         if (post[key] == null) continue;
