@@ -2386,5 +2386,8 @@
   "analytics.empty_posts": "Ainda não há posts em destaque",
   "common.action_failed": "Não foi possível concluir a ação",
   "lists.search_placeholder": "Pesquisar usuários",
-  "composer.options": "Opções da publicação"
+  "composer.options": "Opções da publicação",
+  "settings.post_width": "Largura das publicações",
+  "settings.post_width.full": "Tamanho completo (sem limite de largura)",
+  "settings.post_width.help": "Quando desligado, as publicações ficam numa coluna centrada de 640 px. Ligue para usar a largura total."
 }

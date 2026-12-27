@@ -2386,5 +2386,8 @@
   "analytics.empty_posts": "Non ci sono ancora post in evidenza",
   "common.action_failed": "Azione non riuscita",
   "lists.search_placeholder": "Cerca utenti",
-  "composer.options": "Opzioni del post"
+  "composer.options": "Opzioni del post",
+  "settings.post_width": "Larghezza dei post",
+  "settings.post_width.full": "Dimensione intera (nessun limite di larghezza)",
+  "settings.post_width.help": "Se disattivato, i post restano in una colonna centrata da 640 px. Attivalo per usare tutta la larghezza."
 }

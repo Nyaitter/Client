@@ -1,6 +1,7 @@
 import { getCurrentUser, getRealtimeReconnectAttempts } from '../state.js';
 import { getLanguage, t } from './i18n.js';
 import { showMobileDmDock } from './dmDock.js';
+import { isFullPostWidth } from './postWidth.js';
 import { createZipBlob } from '../utils/zip.js';
 import { captureViewport, toPng } from '../utils/debugScreenshot.js';
 
@@ -48,6 +49,7 @@ function settingsSnapshot() {
             language: pick(getLanguage(), ['ja', 'en', 'ko', 'zh-Hans', 'zh-Hant', 'es', 'fr', 'de', 'pt', 'it', 'ru', 'ar', 'emoji']),
             theme: pick(theme, enumValues.theme), ui_style: pick(uiStyle, enumValues.ui_style),
             show_mobile_dm_dock: showMobileDmDock(),
+            post_width: isFullPostWidth() ? 'full' : 'standard',
         },
     };
 }

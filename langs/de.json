@@ -2386,5 +2386,8 @@
   "analytics.empty_posts": "Noch keine Top-Posts",
   "common.action_failed": "Aktion fehlgeschlagen",
   "lists.search_placeholder": "Nutzer suchen",
-  "composer.options": "Beitragsoptionen"
+  "composer.options": "Beitragsoptionen",
+  "settings.post_width": "Beitragsbreite",
+  "settings.post_width.full": "Volle Breite (ohne Begrenzung)",
+  "settings.post_width.help": "Ist die Option aus, bleiben Beiträge in einer zentrierten 640-px-Spalte. Einschalten nutzt die volle Breite."
 }

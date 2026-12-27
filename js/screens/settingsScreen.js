@@ -2,6 +2,7 @@ import { loadStylesheets } from '../modules/stylesheets.js';
 import { normalizeDmRealtimeSend } from '../modules/dmTyping.js';
 import { DOM } from '../dom.js';
 import { showMobileDmDock, setShowMobileDmDock } from '../modules/dmDock.js';
+import { isFullPostWidth, setFullPostWidth } from '../modules/postWidth.js';
 import { ICONS } from '../icons.js';
 import {
     getCurrentUser,
@@ -703,6 +704,11 @@ export async function showSettingsScreen(
                         <option value="absolute_12">${t('settings.timestamp.absolute')}</option>
                     </select>
                     <p class="settings-help-text nui-help-text">${t('settings.timestamp.help')}</p>
+                    <fieldset class="nui-card settings-post-width">
+                        <legend>${t('settings.post_width')}</legend>
+                        <label><input type="checkbox" id="setting-post-width-full" ${isFullPostWidth() ? 'checked' : ''}> ${t('settings.post_width.full')}</label>
+                        <p class="settings-help-text nui-help-text">${t('settings.post_width.help')}</p>
+                    </fieldset>
                     <label for="setting-large-post-display">${t('settings.large_post_display')}</label>
                     <select id="setting-large-post-display" class="settings-select nui-input">
                         <option value="clamp">${t('settings.large_post_display_clamp')}</option>
@@ -3263,6 +3269,13 @@ export async function showSettingsScreen(
             if (control.id === 'setting-show-mobile-dm-dock') {
                 if (!setShowMobileDmDock(control.checked)) {
                     control.checked = showMobileDmDock();
+                    showAppAlert(t('usage.save_failed_retry'));
+                }
+                return;
+            }
+            if (control.id === 'setting-post-width-full') {
+                if (!setFullPostWidth(control.checked)) {
+                    control.checked = isFullPostWidth();
                     showAppAlert(t('usage.save_failed_retry'));
                 }
                 return;

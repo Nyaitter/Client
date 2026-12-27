@@ -207,7 +207,8 @@ export function bindSettingsDiscovery(root, selectGroup) {
     };
     root.addEventListener('click', event => {
         const link = event.target.closest('[data-settings-group], [data-settings-destination]');
-        if (!link) return;
+        // 画面全体にも表示中の分類を載せる。その属性はメニューのリンクではない。
+        if (!link || link === root) return;
         event.preventDefault();
         navigate(link.dataset.settingsGroup || link.dataset.settingsDestination, link.dataset.settingsTarget, link.getBoundingClientRect());
     });

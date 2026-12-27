@@ -2386,5 +2386,8 @@
   "analytics.empty": "📈∅",
   "analytics.empty_posts": "🏆📝∅",
   "common.action_failed": "⚠️",
-  "composer.options": "⚙️"
+  "composer.options": "⚙️",
+  "settings.post_width": "📝 📏",
+  "settings.post_width.full": "📝 ↔️",
+  "settings.post_width.help": "⏸️ 📝 640 · ▶️ 📝 ↔️"
 }

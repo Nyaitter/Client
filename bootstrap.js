@@ -32,6 +32,13 @@ try {
     document.documentElement.dataset.uiStyle = 'modern';
 }
 
+try {
+    document.documentElement.dataset.postWidth =
+        localStorage.getItem('nyaitter-post-width') === 'full' ? 'full' : 'standard';
+} catch {
+    document.documentElement.dataset.postWidth = 'standard';
+}
+
 const retry = document.getElementById('boot-retry-btn');
 retry.addEventListener('click', () => location.reload());
 window.addEventListener('unhandledrejection', (event) => {

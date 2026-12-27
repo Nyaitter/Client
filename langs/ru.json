@@ -2386,5 +2386,8 @@
   "analytics.empty_posts": "Пока нет популярных постов",
   "common.action_failed": "Не удалось выполнить действие",
   "lists.search_placeholder": "Найти пользователей",
-  "composer.options": "Параметры публикации"
+  "composer.options": "Параметры публикации",
+  "settings.post_width": "Ширина постов",
+  "settings.post_width.full": "Полный размер (без ограничения ширины)",
+  "settings.post_width.help": "Если выключено, посты остаются в центральной колонке шириной 640 px. Включите, чтобы использовать всю ширину."
 }

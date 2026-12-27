@@ -2386,5 +2386,8 @@
   "analytics.empty_posts": "还没有互动较多的帖子",
   "common.action_failed": "操作失败",
   "lists.search_placeholder": "搜索用户",
-  "composer.options": "发帖选项"
+  "composer.options": "发帖选项",
+  "settings.post_width": "帖文宽度",
+  "settings.post_width.full": "完整尺寸（不限制宽度）",
+  "settings.post_width.help": "关闭时，帖文会以标准 640px 宽度居中显示。开启后会取消宽度限制。"
 }

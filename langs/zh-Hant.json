@@ -2386,5 +2386,8 @@
   "analytics.empty_posts": "還沒有互動較多的貼文",
   "common.action_failed": "操作失敗",
   "lists.search_placeholder": "搜尋使用者",
-  "composer.options": "發文選項"
+  "composer.options": "發文選項",
+  "settings.post_width": "貼文寬度",
+  "settings.post_width.full": "完整尺寸（不限制寬度）",
+  "settings.post_width.help": "關閉時，貼文會以標準 640px 寬度置中顯示。開啟後會取消寬度限制。"
 }
