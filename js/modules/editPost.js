@@ -1,3 +1,4 @@
+import { splitUrlAttachmentMode, serializeUrlAttachments } from '../utils/urlAttachment.js';
 import { DOM } from '../dom.js';
 import { t } from './i18n.js';
 import {
@@ -48,6 +49,7 @@ export async function openEditPostModal(postId, onSaved = null) {
         if (!post) throw new Error(t('post.fetch_failed'));
 
         const isReply = Boolean(post.reply_id || post.replyTo || post.reply_to || post.reply_to_post);
+        const original = splitUrlAttachmentMode(String(post.content || ''));
         let currentAttachments = post.attachments || [];
         DOM.editPostModalContent._maskReason = post.mask_reason || '';
         let filesToDelete = new Set();
@@ -133,7 +135,7 @@ export async function openEditPostModal(postId, onSaved = null) {
                 <img ${userAvatarAttributes(getCurrentUser())} class="user-icon nui-avatar" alt="your icon">
                 <button class="modal-close-btn">×</button>
                 <div class="form-content">
-                    <div class="markdown-textarea-editor post-form-textarea"><textarea id="edit-post-textarea" class="markdown-content-editor" rows="5" spellcheck="true" data-markdown-content-editor data-server-input-limit="post_content_length">${escapeHTML(String(post.content || ''))}</textarea><div class="markdown-editor-paint" aria-hidden="true"><div class="markdown-editor-placeholder"></div><div class="markdown-editor-preview hidden"></div><div class="markdown-editor-selection"></div><div class="markdown-editor-composition"></div><div class="markdown-editor-caret"></div></div></div>
+                    <div class="markdown-textarea-editor post-form-textarea"><textarea id="edit-post-textarea" class="markdown-content-editor" rows="5" spellcheck="true" data-markdown-content-editor data-server-input-limit="post_content_length">${escapeHTML(original.content)}</textarea><div class="markdown-editor-paint" aria-hidden="true"><div class="markdown-editor-placeholder"></div><div class="markdown-editor-preview hidden"></div><div class="markdown-editor-selection"></div><div class="markdown-editor-composition"></div><div class="markdown-editor-caret"></div></div></div>
                     <div class="file-preview-container" style="display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1rem;">${renderAttachments()}</div>
                     <div class="post-form-actions" style="padding-top: 1rem;">
                         <div class="post-form-tools-row">
@@ -208,6 +210,7 @@ export async function openEditPostModal(postId, onSaved = null) {
         editPostEditor = D.attachMarkdownContentEditor(editPostEditor) || editPostEditor;
         D.setupMarkdownEditorPreviewButton(DOM.editPostModalContent, editPostEditor);
         if (editPostEditor) {
+            editPostEditor.dataset.explicitUrlAttachments = String(original.explicit);
             D.setMarkdownEditorAttachmentProvider(editPostEditor, D.createAttachProvider((id) => {
                 const attachment = currentAttachments.find(
                     (a) => String(a.id) === id && !filesToDelete.has(a.id) && !filesToDelete.has(String(a.id)),
@@ -238,7 +241,8 @@ export async function openEditPostModal(postId, onSaved = null) {
                     };
                 }
                 return null;
-            }));
+            }, editPostEditor));
+            D.setupComposerUrlAttachments(editPostEditor, D.openAttachSettings, { legacy: !original.explicit });
             const editDropInsert = () => {
                 const dragItem = getAttachDragItem();
                 if (!dragItem) return;
@@ -334,7 +338,7 @@ export async function openEditPostModal(postId, onSaved = null) {
         D.setupPostToolsOverflowObserver(DOM.editPostModalContent);
 
         DOM.editPostModal.querySelector('#update-post-button').onclick = () =>
-            handleUpdatePost(postId, currentAttachments, filesToAdd, Array.from(filesToDelete), onSaved, attachmentOrder);
+            handleUpdatePost(postId, currentAttachments, filesToAdd, Array.from(filesToDelete), onSaved, attachmentOrder, original);
         DOM.editPostModal.querySelector('.modal-close-btn').onclick = () =>
             closeEditPostModal();
 
@@ -439,7 +443,7 @@ export async function openEditPostModal(postId, onSaved = null) {
     }
 }
 
-export async function handleUpdatePost(postId, originalAttachments, filesToAdd, filesToDeleteIds, onSaved = null, attachmentOrder = []) {
+export async function handleUpdatePost(postId, originalAttachments, filesToAdd, filesToDeleteIds, onSaved = null, attachmentOrder = [], original = null) {
     const viewer = getCurrentUser();
     const client = globalThis.NyaitterClientInstance;
     if (!viewer || !client) return;
@@ -517,7 +521,8 @@ export async function handleUpdatePost(postId, originalAttachments, filesToAdd, 
             'PUT', `/posts/${encodeURIComponent(postId)}`, {
                 signal,
                 body: {
-                    content: newContent,
+                    content: original?.explicit || newContent.includes('[attach=@url')
+                        ? serializeUrlAttachments(newContent) : newContent,
                     attachments: finalAttachments,
                     mask: maskActive,
                     mask_reason: maskReasonValue,

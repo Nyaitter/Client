@@ -1,3 +1,5 @@
+import { positionElementRelativeToAnchor, trackAnchoredElement } from '../utils/anchorPosition.js';
+import { getUrlAttachments } from '../utils/urlAttachment.js';
 import { isTimelineReadOnly } from './offlineTimeline.js';
 import { t } from './i18n.js';
 import { getActiveScreenContext } from '../screenManager.js';
@@ -109,7 +111,9 @@ function blobToDataUrl(blob) {
 
 function stripUnresolvedAttachElements(content, validIds) {
     let next = content;
+    const urlIds = new Set(getUrlAttachments(content).flatMap(card => findAttachReferences(card.source)));
     for (const id of findAttachReferences(content)) {
+        if (urlIds.has(id)) continue;
         if (validIds.has(id)) continue;
         const pattern = createAttachElementRegex();
         next = next.replace(pattern, (match, name, attachId) =>
@@ -202,7 +206,10 @@ async function applyComposerDraft(container, draft, accountId = D.getPostingAcco
         setComposerFiles(container, restoredFiles);
         container._attachedPolls = restoredPolls;
         const editor = container.querySelector('#post-content');
-        if (editor) D.setMarkdownEditorValue(editor, content);
+        if (editor) {
+            editor.setAttribute?.('data-composer-draft-restored', 'true');
+            D.setMarkdownEditorValue(editor, content);
+        }
         const fileInput = container.querySelector('#file-input');
         if (fileInput && typeof DataTransfer !== 'undefined') {
             const list = new DataTransfer();
@@ -300,12 +307,11 @@ let activeDraftMenu = null;
 
 export function closePostDraftsMenu(container, { restoreFocus = false } = {}) {
     if (activeDraftMenu?.container !== container) return false;
-    const { menu, button, parent, controller } = activeDraftMenu;
+    const { menu, button, controller } = activeDraftMenu;
     activeDraftMenu = null;
     controller.abort();
     button.setAttribute('aria-expanded', 'false');
     menu.classList.add('hidden');
-    parent.append(menu);
     if (restoreFocus && button.isConnected) button.focus({ preventScroll: true });
     return true;
 }
@@ -331,30 +337,6 @@ function renderPostDraftsMenu(container, drafts) {
     });
 }
 
-function positionPostDraftsMenu(menu, button) {
-    const viewport = window.visualViewport;
-    const margin = 8;
-    const gap = 6;
-    const left = (viewport?.offsetLeft ?? 0) + margin;
-    const top = (viewport?.offsetTop ?? 0) + margin;
-    const right = left + (viewport?.width || window.innerWidth) - margin * 2;
-    const bottom = top + (viewport?.height || window.innerHeight) - margin * 2;
-    const anchor = button.getBoundingClientRect();
-    if (anchor.bottom <= top - margin || anchor.top >= bottom + margin
-        || anchor.right <= left - margin || anchor.left >= right + margin) return false;
-    const above = Math.max(0, anchor.top - gap - top);
-    const below = Math.max(0, bottom - anchor.bottom - gap);
-    menu.style.setProperty('--draft-menu-width', `${Math.max(0, right - left)}px`);
-    menu.style.setProperty('--draft-menu-height', `${Math.max(0, bottom - top)}px`);
-    const placeAbove = above >= Math.min(menu.offsetHeight, 96) || above >= below;
-    const space = placeAbove ? above : below;
-    if (space >= 44) menu.style.setProperty('--draft-menu-height', `${space}px`);
-    const y = placeAbove ? anchor.top - gap - menu.offsetHeight : anchor.bottom + gap;
-    menu.style.top = `${Math.max(top, Math.min(y, bottom - menu.offsetHeight))}px`;
-    menu.style.left = `${Math.max(left, Math.min(anchor.right - menu.offsetWidth, right - menu.offsetWidth))}px`;
-    return true;
-}
-
 export function openPostDraftsMenu(container, { keyboard = false } = {}) {
     if (activeDraftMenu) {
         const sameComposer = activeDraftMenu.container === container;
@@ -369,45 +351,22 @@ export function openPostDraftsMenu(container, { keyboard = false } = {}) {
     D.closePostMaskMenu(container);
     D.closePostAccountMenu(container);
     D.closePostScheduleMenu(container);
-    D.closePostAttachPill(container);
     const accountId = D.getPostingAccountId(container);
     renderPostDraftsMenu(container, accountId ? D.readPostDrafts(accountId) : []);
 
-    // 投稿欄の transform やクリップから外し、モーダル内ではフォーカスの範囲を保つ。
-    const parent = menu.parentElement;
-    const layer = container.closest('.modal-overlay') || document.body;
     const controller = new AbortController();
     const { signal } = controller;
-    activeDraftMenu = { container, menu, button, parent, controller };
-    layer.append(menu);
+    activeDraftMenu = { container, menu, button, controller };
     menu.classList.remove('hidden');
     button.setAttribute('aria-expanded', 'true');
 
-    let frame = null;
-    let anchorWasOutside = false;
-    const update = () => {
-        frame = null;
-        if (!button.isConnected || button.closest('[inert]') || !button.getClientRects().length) {
-            closePostDraftsMenu(container);
-            return;
-        }
-        if (positionPostDraftsMenu(menu, button)) {
-            anchorWasOutside = false;
-        } else if (anchorWasOutside) {
-            closePostDraftsMenu(container);
-        } else {
-            // キーボードのビューポートとドックの位置は同じフレームに変わるとは限らない。
-            anchorWasOutside = true;
-            schedule();
-        }
-    };
-    const schedule = () => {
-        if (frame === null) frame = requestAnimationFrame(update);
-    };
+    trackAnchoredElement(() => positionElementRelativeToAnchor(menu, button, {
+        useFixed: true,
+        gap: 10,
+    }), signal);
     const dismiss = () => closePostDraftsMenu(container);
     document.addEventListener('pointerdown', (event) => {
-        // モーダルの背景は click で一覧だけを閉じる。
-        if (layer !== document.body && event.target === layer) return;
+        if (event.target === container.closest('.modal-overlay')) return;
         if (!menu.contains(event.target) && !button.contains(event.target)) dismiss();
     }, { capture: true, signal });
     document.addEventListener('keydown', (event) => {
@@ -417,27 +376,7 @@ export function openPostDraftsMenu(container, { keyboard = false } = {}) {
         closePostDraftsMenu(container, { restoreFocus: true });
     }, { capture: true, signal });
     window.addEventListener('hashchange', dismiss, { signal });
-    window.addEventListener('resize', schedule, { signal });
-    const formSurface = button.closest('.modal-content, #left-nav, #main-screen');
-    formSurface?.addEventListener('transitionend', schedule, { signal });
-    formSurface?.addEventListener('animationend', schedule, { signal });
-    document.addEventListener('scroll', (event) => {
-        if (event.target !== menu) schedule();
-    }, { capture: true, passive: true, signal });
-    window.visualViewport?.addEventListener('resize', schedule, { signal });
-    window.visualViewport?.addEventListener('scroll', schedule, { signal });
-    const observer = new ResizeObserver(schedule);
-    observer.observe(button);
-    observer.observe(container.querySelector('.post-form'));
-    const dock = menu.dataset.draftScope === 'dock' ? button.closest('#left-nav') : null;
-    const dockOffsetObserver = dock ? new MutationObserver(schedule) : null;
-    dockOffsetObserver?.observe(dock, { attributes: true, attributeFilter: ['style'] });
-    signal.addEventListener('abort', () => {
-        if (frame !== null) cancelAnimationFrame(frame);
-        observer.disconnect();
-        dockOffsetObserver?.disconnect();
-    }, { once: true });
-    update();
+    getActiveScreenContext()?.signal.addEventListener('abort', dismiss, { once: true, signal });
     if (keyboard && activeDraftMenu?.container === container) menu.querySelector('button')?.focus({ preventScroll: true });
 }
 

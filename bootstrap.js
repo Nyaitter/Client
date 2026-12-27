@@ -32,6 +32,17 @@ try {
     document.documentElement.dataset.uiStyle = 'modern';
 }
 
+try {
+    const embed = window !== window.top
+        || new URLSearchParams(location.search).get('quickspace') === '1';
+    if (embed) document.documentElement.dataset.quickspaceEmbed = '1';
+    else if (localStorage.getItem('nyaitter-quickspace') === '1') {
+        document.documentElement.dataset.quickspace = 'on';
+    }
+} catch {
+    /* 保存領域が使えなくても通常表示のままにする */
+}
+
 const retry = document.getElementById('boot-retry-btn');
 retry.addEventListener('click', () => location.reload());
 window.addEventListener('unhandledrejection', (event) => {

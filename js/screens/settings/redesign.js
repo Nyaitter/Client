@@ -164,7 +164,7 @@ export function rebuildSettings(root) {
     }
     for (const label of form.querySelectorAll('label')) {
         const input = label.querySelector('input[type="checkbox"]');
-        if (!input) continue;
+        if (!input || label.classList.contains('settings-switch-row') || label.querySelector('.settings-toggle-track')) continue;
         label.classList.add('settings-switch-row', 'nui-toggle');
         const text = document.createElement('span');
         text.className = 'settings-switch-copy nui-toggle-label';
@@ -207,7 +207,8 @@ export function bindSettingsDiscovery(root, selectGroup) {
     };
     root.addEventListener('click', event => {
         const link = event.target.closest('[data-settings-group], [data-settings-destination]');
-        if (!link) return;
+        // 画面全体にも表示中の分類を載せる。その属性はメニューのリンクではない。
+        if (!link || link === root) return;
         event.preventDefault();
         navigate(link.dataset.settingsGroup || link.dataset.settingsDestination, link.dataset.settingsTarget, link.getBoundingClientRect());
     });
@@ -235,7 +236,7 @@ export function bindSettingsDiscovery(root, selectGroup) {
                 link.className = 'nui-link';
                 link.dataset.settingsDestination = group;
                 if (item.target) link.dataset.settingsTarget = item.target;
-                link.textContent = `${item.title} · ${details.title}`;
+                link.textContent = item.title === details.title ? item.title : `${item.title} · ${details.title}`;
                 results.append(link);
                 count += 1;
             }

@@ -85,6 +85,24 @@
     z-index: 100;
 }
 
+@media (min-width: 545px) {
+    #login-banner {
+        left: 220px;
+    }
+}
+
+@media (min-width: 545px) and (max-width: 800px) {
+    #login-banner {
+        left: 70.4px;
+    }
+}
+
+@media (min-width: 881px) {
+    html[data-ui-style="modern"] #login-banner {
+        left: 236px;
+    }
+}
+
 .login-banner-content h2 {
     transform: translateY(0.4rem);
     margin: 0;
@@ -284,13 +302,18 @@
 #login-modal #auth-step2,
 #login-modal #auth-email-step1,
 #login-modal #auth-email-step2,
+#login-modal #auth-email-step3,
 #login-modal #auth-passkey-panel,
 #login-modal #auth-whatsapp-step1,
 #login-modal #auth-whatsapp-step2,
 #login-modal #auth-whatsapp-step3,
+#login-modal #auth-atten-step1,
+#login-modal #auth-atten-step2,
+#login-modal #auth-atten-step3,
 #login-modal #auth-telegram-step1,
 #login-modal #auth-telegram-step2,
-#login-modal #auth-device-panel {
+#login-modal #auth-device-panel,
+#login-modal #login-signup-retry-panel {
     display: flex;
     flex-direction: column;
     gap: 1rem;
@@ -300,6 +323,7 @@
 #login-modal #auth-step2.hidden,
 #login-modal #auth-email-step1.hidden,
 #login-modal #auth-email-step2.hidden,
+#login-modal #auth-email-step3.hidden,
 #login-modal #auth-passkey-panel.hidden,
 #login-modal #auth-scratch-panel.hidden,
 #login-modal #auth-email-panel.hidden,
@@ -307,11 +331,16 @@
 #login-modal #auth-whatsapp-step2.hidden,
 #login-modal #auth-whatsapp-step3.hidden,
 #login-modal #auth-whatsapp-panel.hidden,
+#login-modal #auth-atten-step1.hidden,
+#login-modal #auth-atten-step2.hidden,
+#login-modal #auth-atten-step3.hidden,
+#login-modal #auth-atten-panel.hidden,
 #login-modal #auth-telegram-step1.hidden,
 #login-modal #auth-telegram-step2.hidden,
 #login-modal #auth-telegram-panel.hidden,
 #login-modal #auth-device-panel.hidden,
-#login-modal #auth-provider-select.hidden {
+#login-modal #auth-provider-select.hidden,
+#login-modal #login-signup-retry-panel.hidden {
     display: none;
 }
 
@@ -342,6 +371,25 @@
     color: var(--text-color);
     font-weight: 700;
     letter-spacing: 0.01em;
+}
+
+#login-modal :is(
+    #auth-email-name-fields,
+    #auth-whatsapp-name-fields,
+    #auth-atten-name-fields,
+    #auth-telegram-name-fields,
+    #login-signup-retry-name-fields,
+    #login-signup-invite
+) {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+}
+
+#login-modal #auth-step2 > .settings-help-text {
+    word-break: auto-phrase;
+    overflow-wrap: break-word;
+    line-break: strict;
 }
 
 #login-modal input[type="text"],
@@ -417,6 +465,17 @@
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.75rem;
+}
+
+#auth-step2 .login-modal-links .login-secondary-button {
+    padding-inline: 0.55rem;
+    white-space: nowrap;
+}
+
+@media (max-width: 480px) {
+    #auth-step2 .login-modal-links {
+        grid-template-columns: 1fr;
+    }
 }
 
 .login-secondary-button {
@@ -1064,11 +1123,8 @@
 
 .moderation-action-card input[type='checkbox'] {
     flex: 0 0 auto;
-    width: 1.1rem;
-    height: 1.1rem;
-    margin: 0.35rem 0 0;
-    accent-color: var(--primary-color);
-    cursor: pointer;
+    margin: 0.2rem 0 0;
+    align-self: flex-start;
 }
 
 .moderation-action-field {
@@ -1315,8 +1371,14 @@
 }
 
 [data-nyaitter-ui='nui'] .admin-requests-filters.nui-tabs {
+    width: 100%;
     gap: 0.5rem;
     border-bottom: 0;
+}
+
+[data-nyaitter-ui='nui'] .admin-requests-filter.nui-tab {
+    flex: 1 1 0;
+    justify-content: center;
 }
 
 [data-nyaitter-ui='nui'] .admin-requests-filter.nui-tab {
@@ -2033,6 +2095,34 @@
         padding: 11.2px 14.4px;
     }
 
+    body[data-active-screen='search-results-screen'] #page-header {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        column-gap: 0.75rem;
+        row-gap: 0.35rem;
+    }
+
+    body[data-active-screen='search-results-screen'] #page-header-main {
+        display: contents;
+    }
+
+    body[data-active-screen='search-results-screen'] #page-header .header-search-bar {
+        grid-column: 1;
+        grid-row: 1;
+        width: 100%;
+    }
+
+    body[data-active-screen='search-results-screen'] #page-header > #account-button {
+        grid-column: 2;
+        grid-row: 1;
+    }
+
+    body[data-active-screen='search-results-screen'] #page-header .header-search-bar + h2,
+    body[data-active-screen='search-results-screen'] #page-header #search-tabs-container {
+        grid-column: 1 / -1;
+    }
+
     [data-nyaitter-ui='nui'] body[data-active-screen='main-screen'] .home-header-logo {
         justify-content: center;
         min-height: 35.2px;
@@ -2144,7 +2234,7 @@ html[data-guest-access="blocked"] [data-guest-landing] .login-provider-btn:focus
     height: 1.2rem;
     fill: none;
     stroke: currentColor;
-    stroke-width: 1.8;
+    stroke-width: 1.9;
     stroke-linecap: round;
     stroke-linejoin: round;
 }

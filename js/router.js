@@ -230,6 +230,7 @@ export async function router() {
 }
 
 async function navigateRoute(generation) {
+    if (location.hash === '#messages') history.replaceState(history.state, '', '#dm');
     incrementRouterGeneration();
     beginScrollRouteTransition();
     // 進行中の古い復元処理を無効化する。

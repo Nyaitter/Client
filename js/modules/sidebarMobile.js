@@ -115,7 +115,7 @@ function setupMobileSidebarOverflow(overlay, signal, navigate) {
         panel.classList.remove('hidden');
         toggle.setAttribute('aria-expanded', 'true');
         positionOverflowPanel();
-        const motion = overlay.querySelector('.mobile-sidebar-panel').getAnimations();
+        const motion = overlay.querySelector('.mobile-sidebar-panel')?.getAnimations() || [];
         if (motion.length) void Promise.allSettled(motion.map(animation => animation.finished)).then(() => {
             if (!signal.aborted) positionOverflowPanel();
         });
@@ -125,39 +125,34 @@ function setupMobileSidebarOverflow(overlay, signal, navigate) {
         if (!menu.isConnected || signal.aborted) return;
         const focused = document.activeElement;
         const focusWasInMenu = menu.contains(focused) || panel.contains(focused);
+        const wasOpen = overflow.classList.contains('is-open');
         closeOverflow();
         flexLinks.forEach(item => menu.insertBefore(item, postButton || null));
         panel.replaceChildren(...pinnedLinks);
         overflow.remove();
-        if (pinnedLinks.length || menu.scrollHeight > menu.clientHeight) {
+        if (pinnedLinks.length) {
             menu.insertBefore(overflow, postButton || null);
-            const excess = menu.scrollHeight - menu.clientHeight;
-            if (excess > 0) {
-                // 実寸（翻訳・拡大・行間を含む）を一括で読み、末尾から収まらない分を移す。
-                const edge = overflow.offsetTop;
-                let split = flexLinks.length;
-                do {
-                    split -= 1;
-                } while (split > 0 && edge - flexLinks[split].offsetTop < excess);
-                panel.prepend(...flexLinks.slice(split));
+            if (wasOpen) {
+                overflow.classList.add('is-open');
+                panel.classList.remove('hidden');
+                toggle?.setAttribute('aria-expanded', 'true');
+                positionOverflowPanel();
             }
-            if (!panel.childElementCount) overflow.remove();
         }
         syncNavIndicator(menu);
         if (focusWasInMenu) {
-            const target = [focused, toggle, overlay.querySelector('.mobile-sidebar-close')].find(canFocus);
+            const target = [focused, toggle, overlay.querySelector('.mobile-sidebar-menu a.nav-item')].find(canFocus);
             target?.focus({ preventScroll: true });
         }
     }
 
-    // 初回は遷移前に並べ終える。以降はこのメニューのリサイズ時だけ更新する。
     applyOverflow();
     let resizeFrame = 0;
     window.addEventListener('resize', () => {
         if (resizeFrame) return;
         resizeFrame = requestAnimationFrame(() => {
             resizeFrame = 0;
-            applyOverflow();
+            if (overflow.classList.contains('is-open')) positionOverflowPanel();
         });
     }, { passive: true, signal });
     signal.addEventListener('abort', () => {
@@ -206,7 +201,6 @@ export function openMobileSidebar({ opener = document.activeElement } = {}) {
             <div class="mobile-sidebar-content">
                 <div class="mobile-sidebar-logo">
                     ${DOM.navLogo.innerHTML}
-                    <button type="button" class="mobile-sidebar-close nui-button-secondary" aria-label="${t('common.close')}">${ICONS.close}</button>
                 </div>
                 <nav class="mobile-sidebar-menu">${DOM.navMenuTop.dataset.mobileMenuMarkup || DOM.navMenuTop.innerHTML}</nav>
                 <div class="mobile-sidebar-bottom">${mobileAccountMarkup}</div>
@@ -248,7 +242,7 @@ export function openMobileSidebar({ opener = document.activeElement } = {}) {
     overlay.addEventListener('click', (event) => {
         const target = event.target;
         if (!(target instanceof Element)) return;
-        if (target === overlay || target.closest('.mobile-sidebar-close')) {
+        if (target === overlay || target.classList.contains('mobile-sidebar-scrim')) {
             closeMobileSidebar();
             return;
         }
@@ -280,8 +274,10 @@ export function openMobileSidebar({ opener = document.activeElement } = {}) {
     }
     const overflow = setupMobileSidebarOverflow(overlay, signal, navigateTo);
     const sidebarMenu = overlay.querySelector('.mobile-sidebar-menu');
+    const sidebarPost = sidebarMenu?.querySelector('.nav-item-post');
+    if (sidebarMenu && sidebarPost) sidebarMenu.after(sidebarPost);
     bindHoldableNav(sidebarMenu);
-    overlay.querySelector('.mobile-sidebar-close').focus({ preventScroll: true });
+    [...overlay.querySelectorAll(FOCUSABLE)].find(canFocus)?.focus({ preventScroll: true });
     // 確定した初期位置からCSSで動かす。アニメーション中にDOMの配置は変えない。
     overlay.classList.remove('is-entering');
 

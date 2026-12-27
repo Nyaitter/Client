@@ -11,6 +11,7 @@ import { createGzip } from 'node:zlib';
 import { test } from 'node:test';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
+const napServer = process.env.NYAITTER_NAP_CDN_SERVER || join(root, '../Nyaitter_NAP/cdn/server.js');
 const deps = process.env.NYAITTER_BROWSER_DEPS || '/workspace/nyaitter-tasks/browser-deps';
 
 async function startFixture(t, guestBrowsingAllowed) {
@@ -34,7 +35,7 @@ async function startFixture(t, guestBrowsingAllowed) {
     git('add', '.');
     git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', 'commit', '-qm', 'Fixture');
 
-    const cdn = spawn(process.execPath, [join(root, '../Nyaitter_NAP/cdn/server.js')], {
+    const cdn = spawn(process.execPath, [napServer], {
         env: {
             ...process.env, PORT: '0', NAP_CDN_DATA: join(temp, 'data'),
             NAP_CDN_UPSTREAM: pathToFileURL(dirname(dirname(site))).href,

@@ -15,6 +15,7 @@ import { DOM, openImageModal, closeImageModal } from './dom.js';
 import { ICONS, decorateMenuButtons } from './icons.js';
 import { getCurrentUser, getCurrentTimelineTab, getActiveDmId } from './state.js';
 import { router } from './router.js';
+import { tryOpenQuickSpaceDetail } from './modules/quickspaceBridge.js';
 import { clearRealtimeTimelineUpdate } from './modules/cache.js';
 import { switchTimelineTab, scrollToTimelineTop } from './screens/timelineScreen.js';
 import { animateTabContentSwitch } from './modules/tabSwipe.js';
@@ -690,7 +691,8 @@ function handleGlobalClick(e) {
             target.closest('.post-menu')?.classList.remove('is-visible');
             const targetId = Number(actionTargetPostId || timelinePostId);
             if (targetId) {
-                window.location.hash = `#post/${targetId}/activity`;
+                const hash = `#post/${targetId}/activity`;
+                if (!tryOpenQuickSpaceDetail(hash)) window.location.hash = hash;
             }
             return;
         }
@@ -773,7 +775,8 @@ function handleGlobalClick(e) {
             return;
         }
         if (target.closest('.impression-button')) {
-            window.location.hash = `#post/${actionTargetPostId}/activity`;
+            const hash = `#post/${actionTargetPostId}/activity`;
+            if (!tryOpenQuickSpaceDetail(hash)) window.location.hash = hash;
             return;
         }
         if (target.closest('.post-mask-alert')) {
@@ -859,7 +862,8 @@ function handleGlobalClick(e) {
                 saveScrollPosition();
                 // 押した投稿の枠をズームの起点にする。
                 setZoomOrigin(postElement.getBoundingClientRect());
-                window.location.hash = `#post/${targetId}`;
+                const hash = `#post/${targetId}`;
+                if (!tryOpenQuickSpaceDetail(hash)) window.location.hash = hash;
                 return;
             }
         }
@@ -902,7 +906,7 @@ function handleGlobalClick(e) {
                 }
             }
             void getNotificationTargetHash(notification).then((hash) => {
-                window.location.hash = hash;
+                if (!tryOpenQuickSpaceDetail(hash)) window.location.hash = hash;
             });
         }
         return;

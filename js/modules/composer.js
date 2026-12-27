@@ -1,3 +1,4 @@
+import { serializePostUrlAttachments, serializeUrlAttachments } from '../utils/urlAttachment.js';
 import { loadStylesheets } from './stylesheets.js';
 import { isTimelineReadOnly } from './offlineTimeline.js';
 import { t } from './i18n.js';
@@ -12,7 +13,7 @@ import {
     getGroupIconUrl,
 } from '../utils/helpers.js';
 import { normalizeClientInputRange } from '../utils/inputLimits.js';
-import { positionElementRelativeToAnchor } from '../utils/anchorPosition.js';
+import { positionElementRelativeToAnchor, trackAnchoredElement } from '../utils/anchorPosition.js';
 import {
     closePostModal,
     deleteFilesViaEdgeFunction,
@@ -42,12 +43,22 @@ import {
 import { getComposerFiles } from './composerFiles.js';
 import { REPLY_CONTROL_OPTIONS } from './replyControlOptions.js';
 import { setupHashtagSuggest } from './hashtagSuggest.js';
+import { getActiveScreenContext } from '../screenManager.js';
 import { getJoinedGroups } from './joinedGroups.js';
 
 function getPostingAccountId(container) {
     const selectedId = Number(container?.dataset.postAsUserId);
     if (Number.isInteger(selectedId) && selectedId > 0) return selectedId;
     return Number(getCurrentUser()?.id) || null;
+}
+
+function positionPostOptionsMenu(menu, button, margin = 8) {
+    positionElementRelativeToAnchor(menu, button.closest('.post-composer-options') || button, {
+        placement: 'bottom-end',
+        margin,
+        useFixed: true,
+        avoidAnchor: true,
+    });
 }
 
 function closePostAccountMenu(container) {
@@ -116,11 +127,11 @@ function loadComposerMenus() {
                     getPostingAccountId,
                     setPostingAccount,
                     closePostScheduleMenu,
+                    positionPostOptionsMenu,
                     updatePostScheduleButton,
                     closePostGroupMenu,
                     closePostReplyControlMenu,
                     closePostMaskMenu,
-                    closePostAttachPill,
                     bindPostMaskMenuOutsideHandler,
                     bindPostReplyControlMenuOutsideHandler,
                     bindPostGroupMenuOutsideHandler,
@@ -225,15 +236,14 @@ export function openAttachSettings(anchor, options) {
     );
 }
 
-function closePostScheduleMenu(container) {
+export function closePostScheduleMenu(container) {
     const menu = container?.querySelector('.post-schedule-menu');
     const button = container?.querySelector('.post-schedule-button');
+    if (menu?.hasAttribute('popover')) menu.hidePopover();
     menu?.classList.add('hidden');
     button?.setAttribute('aria-expanded', 'false');
-    if (container?._postScheduleOutsideHandler) {
-        document.removeEventListener('pointerdown', container._postScheduleOutsideHandler, true);
-        container._postScheduleOutsideHandler = null;
-    }
+    container?._postScheduleMenuController?.abort();
+    if (container) container._postScheduleMenuController = null;
 }
 
 function updatePostScheduleButton(container) {
@@ -254,11 +264,16 @@ function updatePostScheduleButton(container) {
 
 // ポストボタンのアウトラインに制限に対する使用割合を示し、
 // 残りが1割以下になったらボタンの文字列を残り文字数へ変える。
-function applyPostLimitIndicator(button, editor, defaultLabel) {
+function applyPostLimitIndicator(button, editor, defaultLabel, isEdit = false) {
     if (!button) return;
     const range = normalizeClientInputRange(getServerClientLimits()?.input?.post_content_length);
     if (!range?.max) return;
-    const used = countEffectiveCharacters(editor ? getMarkdownEditorValue(editor) : '');
+    const content = editor ? getMarkdownEditorValue(editor).trim() : '';
+    const serialized = isEdit
+        ? (editor?.dataset.explicitUrlAttachments === 'true' || content.includes('[attach=@url')
+            ? serializeUrlAttachments(content) : content)
+        : serializePostUrlAttachments(content);
+    const used = countEffectiveCharacters(serialized);
     const remaining = range.max - used;
     button.style.setProperty(
         '--post-limit-progress',
@@ -284,6 +299,7 @@ export function updateEditPostLimitIndicator(container) {
         container?.querySelector('#update-post-button'),
         container?.querySelector('#edit-post-textarea'),
         t('common.save'),
+        true,
     );
 }
 
@@ -497,11 +513,6 @@ export function setPostingGroup(container, group = null, { locked = false } = {}
         announcementButton.classList.remove('active');
         announcementButton.setAttribute('aria-pressed', 'false');
     }
-    const tools = container.querySelector('.post-form-tools-row');
-    const rightGroup = tools?.querySelector('.post-tools-right-group');
-    // 右寄せツール群は常にひとまとまりとして扱い、右寄せのままにする。
-    rightGroup?.classList.add('post-tools-right-start');
-    updatePostToolsOverflow(container);
 }
 
 function closePostGroupMenu(container) {
@@ -590,7 +601,7 @@ async function syncPostGroupDestinationsForPostingAccount(container, postingAcco
             const button = container.querySelector('.post-group-button');
             const menu = container.querySelector('.post-group-menu');
             if (menu && button) {
-                positionElementRelativeToAnchor(menu, button, { placement: 'top-start', gap: 6, useFixed: true });
+                positionPostOptionsMenu(menu, button);
             }
         }
     } catch (_) {
@@ -599,7 +610,7 @@ async function syncPostGroupDestinationsForPostingAccount(container, postingAcco
             menu.innerHTML = `<p class="post-group-menu-empty">${t('post.groups_load_failed')}</p>`;
             const button = container.querySelector('.post-group-button');
             if (button) {
-                positionElementRelativeToAnchor(menu, button, { placement: 'top-start', gap: 6, useFixed: true });
+                positionPostOptionsMenu(menu, button);
             }
         }
     }
@@ -768,70 +779,68 @@ function revokeFilePreviewUrl(file) {
     }
 }
 
-function closePostAttachPill(container) {
-    if (container) container._attachPillHoverOpened = false;
-    if (container?._postAttachPillOutsideHandler) {
-        document.removeEventListener('pointerdown', container._postAttachPillOutsideHandler, true);
-        container._postAttachPillOutsideHandler = null;
-    }
-    const pill = container?.querySelector('.post-attach-pill');
-    if (!pill) return;
-    pill.classList.remove('expanded');
-    const reveal = pill.querySelector('.post-attach-pill-reveal');
-    if (reveal) reveal.style.width = '0px';
-    pill.querySelector('.attachment-button')?.setAttribute('aria-expanded', 'false');
-    const pollButton = pill.querySelector('.post-poll-button');
-    if (pollButton) pollButton.tabIndex = -1;
+const closeOptionsByComposer = new WeakMap();
+
+export function closePostOptions(container) {
+    closeOptionsByComposer.get(container)?.();
 }
 
-function expandPostAttachPill(container) {
-    const pill = container?.querySelector('.post-attach-pill');
-    if (!pill || pill.classList.contains('expanded')) return;
-    closePostGroupMenu(container);
-    closePostReplyControlMenu(container);
-    closePostMaskMenu(container);
-    closePostScheduleMenu(container);
-    closePostAccountMenu(container);
-    pill.classList.add('expanded');
-    const reveal = pill.querySelector('.post-attach-pill-reveal');
-    const pollButton = pill.querySelector('.post-poll-button');
-    if (reveal) reveal.style.width = `${pill.offsetWidth + (pollButton?.offsetWidth || 0)}px`;
-    pill.querySelector('.attachment-button')?.setAttribute('aria-expanded', 'true');
-    if (pollButton) pollButton.tabIndex = 0;
-    if (!container._postAttachPillOutsideHandler) {
-        const handler = (event) => {
-            if (pill.contains(event.target)) return;
-            closePostAttachPill(container);
-        };
-        container._postAttachPillOutsideHandler = handler;
-        document.addEventListener('pointerdown', handler, true);
-    }
-}
-
-function setupPostAttachPillHover(container) {
-    const pill = container?.querySelector('.post-attach-pill');
-    if (!pill) return;
-    if (!window.matchMedia?.('(hover: hover) and (pointer: fine)').matches) return;
-    let closeTimer = null;
-    pill.addEventListener('pointerenter', (event) => {
-        if (event.pointerType === 'touch') return;
-        if (closeTimer) {
-            clearTimeout(closeTimer);
-            closeTimer = null;
+function setupPostOptions(container) {
+    const button = container.querySelector('.post-options-button');
+    const panel = container.querySelector('.post-composer-options');
+    const actions = container.querySelector('.post-composer-actions');
+    const form = actions.closest('.post-form');
+    let controller;
+    const close = (restoreFocus = false) => {
+        controller.abort();
+        controller = null;
+        closeOptionsByComposer.delete(container);
+        panel.classList.add('hidden');
+        button.setAttribute('aria-expanded', 'false');
+        closePostGroupMenu(container);
+        closePostReplyControlMenu(container);
+        closePostMaskMenu(container);
+        closePostScheduleMenu(container);
+        if (restoreFocus) button.focus({ preventScroll: true });
+    };
+    button.addEventListener('click', () => {
+        if (controller) {
+            close();
+            return;
         }
-        if (!pill.classList.contains('expanded')) {
-            expandPostAttachPill(container);
-            container._attachPillHoverOpened = true;
-        }
-    });
-    pill.addEventListener('pointerleave', (event) => {
-        if (event.pointerType === 'touch') return;
-        if (!container._attachPillHoverOpened) return;
-        if (closeTimer) clearTimeout(closeTimer);
-        closeTimer = setTimeout(() => {
-            closeTimer = null;
-            closePostAttachPill(container);
-        }, 300);
+        closeComposerDrafts(container);
+        controller = new AbortController();
+        const { signal } = controller;
+        closeOptionsByComposer.set(container, close);
+        panel.classList.remove('hidden');
+        button.setAttribute('aria-expanded', 'true');
+        const position = () => positionElementRelativeToAnchor(panel, actions, {
+            placement: 'bottom-start',
+            useFixed: true,
+        });
+        trackAnchoredElement(position, signal);
+        const observer = new ResizeObserver(position);
+        observer.observe(form);
+        observer.observe(panel);
+        signal.addEventListener('abort', () => observer.disconnect(), { once: true });
+        document.addEventListener('pointerdown', event => {
+            if (!form.contains(event.target) && !event.target.closest?.('.markdown-syntax-panel')) close();
+        }, { capture: true, signal });
+        container.addEventListener('keydown', event => {
+            if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
+            event.preventDefault();
+            const child = actions.querySelector('.post-schedule-menu:not(.hidden), .post-mask-menu:not(.hidden), .post-reply-control-menu:not(.hidden), .post-group-menu:not(.hidden)');
+            if (child) {
+                actions.querySelector('.post-composer-options [aria-expanded="true"]')?.focus({ preventScroll: true });
+                closePostGroupMenu(container);
+                closePostReplyControlMenu(container);
+                closePostMaskMenu(container);
+                closePostScheduleMenu(container);
+            } else {
+                close(true);
+            }
+        }, { signal });
+        getActiveScreenContext()?.signal.addEventListener('abort', () => close(), { once: true, signal });
     });
 }
 
@@ -841,24 +850,13 @@ export function attachPostFormListeners(container, onPostSuccess = null) {
     container.querySelector('.post-account-selector')?.addEventListener('click', () => {
         void openPostAccountMenu(container);
     });
+    setupPostOptions(container);
     container.querySelector('.attachment-button')?.addEventListener('click', () => {
-        const pill = container.querySelector('.post-attach-pill');
-        if (pill && !pill.classList.contains('expanded')) {
-            expandPostAttachPill(container);
-            return;
-        }
-        if (pill && container._attachPillHoverOpened) {
-            container._attachPillHoverOpened = false;
-            return;
-        }
-        closePostAttachPill(container);
         container.querySelector('#file-input')?.click();
     });
     container.querySelector('.post-poll-button')?.addEventListener('click', () => {
-        closePostAttachPill(container);
         openCreatePollModal(container);
     });
-    setupPostAttachPillHover(container);
     container.querySelector('#file-input')?.addEventListener('change', (e) => {
         handleFileSelection(e, container);
     });
@@ -880,7 +878,6 @@ export function attachPostFormListeners(container, onPostSuccess = null) {
     container.querySelector('.post-schedule-button')?.addEventListener('click', () => {
         togglePostScheduleMenu(container);
     });
-    setupPostToolsOverflowObserver(container);
     container.querySelector('#post-submit-button')?.addEventListener('pointerdown', () => {
         preloadComposerSubmit();
     });
@@ -1091,7 +1088,6 @@ function loadComposerDrafts() {
                     closePostMaskMenu,
                     closePostAccountMenu,
                     closePostScheduleMenu,
-                    closePostAttachPill,
                     isComposerDraftTarget,
                     composerDraftKey,
                     readPostDrafts,
@@ -1225,6 +1221,7 @@ function setupPostDraftButton(container) {
             const module = await loadComposerDrafts();
             if (!button.isConnected || button.closest('[inert]') || button.disabled
                 || accountId !== getPostingAccountId(container)) return;
+            closePostOptions(container);
             if (hasComposerDraftInput(container)) {
                 module.closePostDraftsMenu(container);
                 await module.savePostDraftFromComposer(container);

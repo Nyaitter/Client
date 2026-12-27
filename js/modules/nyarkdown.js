@@ -1,3 +1,4 @@
+import { getUrlAttachments, splitUrlAttachmentMode } from '../utils/urlAttachment.js';
 import { clientBase } from '../utils/clientBase.js';
 import { getAllUsersCache, getCurrentUser } from '../state.js';
 import { ICONS } from '../icons.js';
@@ -1494,6 +1495,33 @@ const EDITOR_EMOJI_SHORTCODE_PATTERN = /:[a-zA-Z0-9_+]+:/;
  * @returns {string} サニタイズ済みHTML
  */
 export function renderNyarkDown(text, userCache = new Map(), options = {}) {
+    if (typeof text === 'string' && text.includes('[attach=@url')) {
+        text = splitUrlAttachmentMode(text).content;
+        const cards = new Map();
+        let cursor = text.length;
+        let transformed = '';
+        for (const card of getUrlAttachments(text).reverse()) {
+            let index = cards.size;
+            while (cards.has(`@card${index}`) || text.includes(`[attach=@card${index}]`)) index++;
+            const id = `@card${index}`;
+            cards.set(id, card);
+            transformed = `[attach=${id}]` + text.slice(card.end, cursor) + transformed;
+            cursor = card.start;
+        }
+        if (cards.size) {
+            text = text.slice(0, cursor) + transformed;
+            const { renderAttachment } = options;
+            options = {
+                ...options,
+                renderAttachment: (id, source) => {
+                    const card = cards.get(id);
+                    if (card) return renderAttachment?.(id, card.source, card) ?? (options.editorSyntax ? escapeHTML(card.source) : '');
+                    return renderAttachment?.(id, source);
+                },
+            };
+        }
+    }
+
     if (options.allowMarkdown && options.editorSyntax && typeof text === 'string'
         && !EDITOR_EMOJI_PATTERN.test(text)
         && !text.includes('||') && !text.includes('[/')

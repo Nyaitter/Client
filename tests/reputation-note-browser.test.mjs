@@ -118,10 +118,10 @@ test('TrustRank and community notes support narrow layouts and keyboard controls
     await page.goto(origin);
     await page.waitForFunction(() => globalThis.fixtureReady);
 
-    const rank = page.getByRole('button', { name: 'Reliable', exact: true });
+    const rank = page.getByRole('button', { name: '安定', exact: true });
     await rank.press('Enter');
     assert.equal(await rank.getAttribute('aria-pressed'), 'true');
-    assert.equal(await page.locator('.settings-status-card > h4').textContent(), 'Reliable');
+    assert.equal(await page.locator('.settings-status-card > h4').textContent(), '安定');
     assert.equal(await page.getByRole('progressbar').getAttribute('aria-valuenow'), '14.2');
 
     const category = page.getByRole('button', { name: /^確認された違反/ });

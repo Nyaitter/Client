@@ -1926,7 +1926,6 @@ function setupLoginModalNow(getCurrentUser) {
             authAttenStep2?.classList.add('hidden');
             authAttenStep3?.classList.remove('hidden');
             hideTurnstile();
-            if (data.error) showError(data.error);
             window.setTimeout(() => loginAttenNameInput?.focus(), 0);
             return;
           }

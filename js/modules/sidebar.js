@@ -524,7 +524,10 @@ export function positionPanelInViewport(panel, toggle) {
     panel.style.maxHeight = `${Math.max(0, viewHeight - edgeMargin * 2)}px`;
     const rect = panel.getBoundingClientRect();
     let top = toggleRect.bottom + gap;
-    if (top + rect.height > viewHeight - edgeMargin) {
+    const postButton = toggle.closest('#left-nav, #mobile-sidebar-overlay')?.querySelector('.nav-item-post');
+    const postRect = postButton?.getBoundingClientRect();
+    const coversPost = postRect && top < postRect.bottom && top + rect.height > postRect.top;
+    if (top + rect.height > viewHeight - edgeMargin || coversPost) {
         top = toggleRect.top - rect.height - gap;
     }
     top = Math.max(edgeMargin, Math.min(top, viewHeight - rect.height - edgeMargin));
@@ -534,11 +537,23 @@ export function positionPanelInViewport(panel, toggle) {
     );
     panel.style.top = `${top}px`;
     panel.style.left = `${left}px`;
+    // パネルの枠と内側余白のぶん、項目のアイコンが切替ボタンより右へずれる。
+    // 切替ボタンのアイコン位置へ寄せて、サイドバーの縦軸に揃える。
+    const toggleIcon = toggle.querySelector('.nav-item-icon-container') || toggle.querySelector('svg');
+    const panelIcon = panel.querySelector('.nav-item-icon-container') || panel.querySelector('svg');
+    if (toggleIcon && panelIcon) {
+        const shiftX = toggleIcon.getBoundingClientRect().left - panelIcon.getBoundingClientRect().left;
+        if (shiftX) {
+            const currentLeft = Number.parseFloat(panel.style.left) || 0;
+            panel.style.left = `${currentLeft + shiftX}px`;
+        }
+    }
     for (let i = 0; i < 2; i++) {
         const placed = panel.getBoundingClientRect();
         const overflowRight = placed.right - viewWidth + edgeMargin;
         const overflowBottom = placed.bottom - viewHeight + edgeMargin;
-        const overflowLeft = edgeMargin - placed.left;
+        // 軸合わせで左余白が 8px を下回っても、画面外へは出さない。
+        const overflowLeft = 0 - placed.left;
         const overflowTop = edgeMargin - placed.top;
         if (
             overflowRight <= 0 && overflowBottom <= 0 &&
@@ -746,6 +761,8 @@ function navItemHref(item) {
 
 function isNavItemActive(href, hash) {
     if (href === '#') return hash === '#' || hash === '';
+    if (href === '#bookmarks') return hash === href || hash === '#stars';
+    if (href === '#lists') return hash === href || hash.startsWith('#lists/');
     if (href === '#settings') return hash === '#settings' || hash.startsWith('#settings/');
     return hash.startsWith(href);
 }
@@ -761,6 +778,20 @@ function navEntryStructureKey(entry) {
         entry.mobileOrder ?? '',
         entry.mobileHidden ? 1 : 0,
     ];
+}
+
+function navItemIconMarkup(item, isActive) {
+    return isActive && item.iconFill ? item.iconFill : item.icon;
+}
+
+function replaceNavItemIcon(itemEl, item, isActive) {
+    const container = itemEl.querySelector('.nav-item-icon-container');
+    const current = container?.querySelector('svg');
+    if (!container || !current) return;
+    const holder = document.createElement('template');
+    holder.innerHTML = navItemIconMarkup(item, isActive);
+    const next = holder.content.firstElementChild;
+    if (next) current.replaceWith(next);
 }
 
 function updateNavItemBadge(itemEl, badge) {
@@ -795,6 +826,7 @@ export async function updateNavAndSidebars() {
             hash: item.hash,
             ...(item.dynamicHash ? { dynamicHash: true } : {}),
             icon: item.icon,
+            ...(item.iconFill ? { iconFill: item.iconFill } : {}),
             ...(item.key === 'notifications'
                 ? { badge: currentUser.notification_unread_count }
                 : item.key === 'dm'
@@ -862,7 +894,7 @@ export async function updateNavAndSidebars() {
                     entry.overflow ? ' data-menu-overflow="1"' : ''
                 }${mobileOrderStyle}${entry.mobileHidden ? ' data-mobile-hidden="1"' : ''}>
                     <div class="nav-item-icon-container">
-                        ${item.icon}
+                        ${navItemIconMarkup(item, isActive)}
                         ${item.badge && item.badge > 0 ? `<span class="notification-badge">${item.badge > 99 ? '99+' : item.badge}</span>` : ''}
                     </div>
                     <span class="nav-item-text">${item.name}</span>
@@ -928,6 +960,7 @@ export async function updateNavAndSidebars() {
             itemEl.classList.toggle('active', isActive);
             if (isActive) itemEl.setAttribute('aria-current', 'page');
             else itemEl.removeAttribute('aria-current');
+            replaceNavItemIcon(itemEl, entry.item, isActive);
             updateNavItemBadge(itemEl, entry.item.badge);
         }
         DOM.navMenuTop.dataset.mobileMenuMarkup = mobileMenuMarkup;
@@ -1005,6 +1038,7 @@ export const ALL_SIDEBAR_ITEMS = Object.freeze([
         labelKey: 'nav.home',
         hash: '#',
         icon: ICONS.home,
+        iconFill: ICONS.home_fill,
         auth: false,
         admin: false,
         mobileBarDefault: true,
@@ -1015,6 +1049,7 @@ export const ALL_SIDEBAR_ITEMS = Object.freeze([
         labelKey: 'nav.explore',
         hash: '#explore',
         icon: ICONS.explore,
+        iconFill: ICONS.explore_fill,
         auth: false,
         admin: false,
         mobileBarDefault: true,
@@ -1025,6 +1060,7 @@ export const ALL_SIDEBAR_ITEMS = Object.freeze([
         labelKey: 'nav.notifications',
         hash: '#notifications',
         icon: ICONS.notifications,
+        iconFill: ICONS.notifications_fill,
         auth: true,
         admin: false,
         mobileBarDefault: true,
@@ -1035,6 +1071,7 @@ export const ALL_SIDEBAR_ITEMS = Object.freeze([
         labelKey: 'nav.likes',
         hash: '#likes',
         icon: ICONS.likes,
+        iconFill: ICONS.likes_fill,
         auth: true,
         admin: false,
         mobileBarDefault: false,
@@ -1043,8 +1080,31 @@ export const ALL_SIDEBAR_ITEMS = Object.freeze([
         key: 'stars',
         name: t('nav.stars'),
         labelKey: 'nav.stars',
-        hash: '#stars',
+        hash: '#bookmarks',
         icon: ICONS.stars,
+        iconFill: ICONS.stars_fill,
+        auth: true,
+        admin: false,
+        mobileBarDefault: false,
+    }),
+    Object.freeze({
+        key: 'lists',
+        name: t('nav.lists'),
+        labelKey: 'nav.lists',
+        hash: '#lists',
+        icon: ICONS.lists,
+        iconFill: ICONS.lists_fill,
+        auth: true,
+        admin: false,
+        mobileBarDefault: false,
+    }),
+    Object.freeze({
+        key: 'analytics',
+        name: t('nav.analytics'),
+        labelKey: 'nav.analytics',
+        hash: '#analytics',
+        icon: ICONS.analytics,
+        iconFill: ICONS.analytics_fill,
         auth: true,
         admin: false,
         mobileBarDefault: false,
@@ -1055,6 +1115,7 @@ export const ALL_SIDEBAR_ITEMS = Object.freeze([
         labelKey: 'nav.ranking',
         hash: '#ranking',
         icon: ICONS.poll,
+        iconFill: ICONS.poll_fill,
         auth: true,
         admin: false,
         mobileBarDefault: false,
@@ -1065,6 +1126,7 @@ export const ALL_SIDEBAR_ITEMS = Object.freeze([
         labelKey: 'nav.dm',
         hash: '#dm',
         icon: ICONS.dm,
+        iconFill: ICONS.dm_fill,
         auth: true,
         admin: false,
         mobileBarDefault: true,
@@ -1077,6 +1139,7 @@ export const ALL_SIDEBAR_ITEMS = Object.freeze([
         hash: '#profile/',
         dynamicHash: true,
         icon: ICONS.profile,
+        iconFill: ICONS.profile_fill,
         auth: true,
         admin: false,
         mobileBarDefault: true,
@@ -1087,6 +1150,7 @@ export const ALL_SIDEBAR_ITEMS = Object.freeze([
         labelKey: 'nav.settings',
         hash: '#settings',
         icon: ICONS.settings,
+        iconFill: ICONS.settings_fill,
         auth: true,
         admin: false,
         mobileBarDefault: true,
@@ -1097,6 +1161,7 @@ export const ALL_SIDEBAR_ITEMS = Object.freeze([
         labelKey: 'nav.spaces',
         hash: '#stages',
         icon: ICONS.megaphone,
+        iconFill: ICONS.megaphone_fill,
         auth: true,
         admin: false,
         mobileBarDefault: false,
@@ -1107,16 +1172,7 @@ export const ALL_SIDEBAR_ITEMS = Object.freeze([
         labelKey: 'nav.groups',
         hash: '#groups',
         icon: ICONS.group,
-        auth: true,
-        admin: false,
-        mobileBarDefault: false,
-    }),
-    Object.freeze({
-        key: 'hub',
-        name: t('nav.hub'),
-        labelKey: 'nav.hub',
-        hash: '#hub',
-        icon: ICONS.hub,
+        iconFill: ICONS.group_fill,
         auth: true,
         admin: false,
         mobileBarDefault: false,
@@ -1127,6 +1183,7 @@ export const ALL_SIDEBAR_ITEMS = Object.freeze([
         labelKey: 'nav.admin_reports',
         hash: '#admin/reports',
         icon: ICONS.inbox,
+        iconFill: ICONS.inbox_fill,
         auth: true,
         admin: false,
         mobileBarDefault: false,
@@ -1149,8 +1206,8 @@ const MOBILE_MORE_KEYS = Object.freeze(
 
 export const DEFAULT_SIDEBAR = Object.freeze({
     pc: Object.freeze({
-        bar: Object.freeze([...SIDEBAR_ITEM_KEYS]),
-        more: Object.freeze([]),
+        bar: Object.freeze(SIDEBAR_ITEM_KEYS.filter((key) => key !== 'lists' && key !== 'analytics')),
+        more: Object.freeze(['lists', 'analytics']),
     }),
     mobile: Object.freeze({
         bar: Object.freeze([...MOBILE_BAR_KEYS]),

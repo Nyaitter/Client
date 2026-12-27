@@ -89,9 +89,17 @@ export const ROUTES = [
         },
     }),
     route('notifications', '#notifications', { requiresAuth: true }),
+    route('lists', '#lists', { requiresAuth: true }),
+    route('lists', /^#lists\/user\/(\d+)$/, {
+        requiresAuth: true, parse: match => ({ ownerId: Number(match[1]) }),
+    }),
+    route('lists', /^#lists\/([\w-]+)$/, {
+        requiresAuth: true, parse: match => ({ id: match[1] }),
+    }),
+    route('analytics', '#analytics', { requiresAuth: true }),
     route('ranking', '#ranking', { requiresAuth: true }),
     route('likes', '#likes', { requiresAuth: true }),
-    route('stars', '#stars', { requiresAuth: true }),
+    route('stars', /^(?:#bookmarks|#stars)$/, { requiresAuth: true }),
     route('rule', (hash) => hash === '#rule' || hash === '#rules'),
     route('docs-api', (hash) => hash === '#docs/api' || hash.startsWith('#docs/api/') || hash === '#api/docs'),
     route('doc-detail', (hash) => hash.startsWith('#docs/') && hash !== '#docs/' && hash !== '#docs', {

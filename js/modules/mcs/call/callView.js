@@ -38,9 +38,9 @@ const qualitySlider = () => `<div class="mcs-quality">
     <h4>${t('callview.quality_label')}</h4>
     <input type="range" class="mcs-quality-slider" min="0" max="2" step="1" value="1" data-call-quality aria-label="${t('callview.quality_label')}">
     <div class="mcs-quality-ticks" aria-hidden="true">
-        <span data-quality-tick="fast">Fast</span>
-        <span data-quality-tick="auto">Auto</span>
-        <span data-quality-tick="super">Super</span>
+        <span data-quality-tick="fast">${t('callview.quality_fast')}</span>
+        <span data-quality-tick="auto">${t('callview.quality_auto')}</span>
+        <span data-quality-tick="super">${t('callview.quality_super')}</span>
     </div>
     <p class="mcs-quality-desc" data-call-quality-desc></p>
 </div>`;
@@ -109,7 +109,7 @@ export function callMarkup(kind, info, user, canCapture, uid = '') {
             </div>
             <button type="button" class="mcs-quality-pill" data-call-quality-pill data-call-action="settings" data-mode="auto" title="${t('callview.settings_title')}" aria-label="${t('callview.settings_title')}" hidden>
                 <span class="mcs-quality-dot" aria-hidden="true">${ICONS.callSignal}</span>
-                <span data-call-quality-pill-text>Auto</span>
+                <span data-call-quality-pill-text>${t('callview.quality_auto')}</span>
             </button>
         </header>
         <div class="mcs-call-body">

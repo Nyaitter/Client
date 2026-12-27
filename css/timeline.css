@@ -62,6 +62,23 @@
     gap: 0;
 }
 
+@media (max-width: 544px) {
+    #main-screen .timeline-tabs-sticky-container {
+        max-inline-size: 100%;
+    }
+
+    [data-nyaitter-ui='nui'] #main-screen .timeline-tabs.nui-tabs {
+        min-width: 100%;
+        width: max-content;
+    }
+
+    [data-nyaitter-ui='nui'] #main-screen .timeline-tabs .timeline-tab-button {
+        flex: 1 0 auto;
+        min-width: 0;
+        padding-inline: 0.55rem;
+    }
+}
+
 .post-form-sticky-container {
     background-color: var(
         --main-bg-color
@@ -96,7 +113,7 @@
 }
 
 .post-form {
-    padding: 1rem;
+    padding: 0.7rem 1rem 0.45rem;
     display: flex;
     gap: 0.5rem;
     position: relative;
@@ -269,7 +286,7 @@
     width: 100%;
     min-width: 0;
     gap: 0.5rem;
-    padding-top: 0.5rem;
+    padding-top: 0.15rem;
     box-sizing: border-box;
 }
 
@@ -301,10 +318,10 @@
     align-items: center;
     gap: 4px;
     margin-left: 0;
-    min-width: 0;
-    max-width: 40%;
+    min-width: max-content;
+    max-width: min(12rem, 46%);
     text-decoration: none;
-    flex-shrink: 1;
+    flex: 0 0 auto;
 }
 .post-header .group-post-indicator > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .post-header .group-post-indicator .post-group-menu-icon {
@@ -321,50 +338,6 @@
 
 .post-form-tools-row button {
     flex-shrink: 0;
-}
-
-.post-attach-pill {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    flex-shrink: 0;
-    border: 0.8px solid transparent;
-    border-radius: 999px;
-}
-
-.post-attach-pill .attachment-button {
-    position: relative;
-    z-index: 2;
-    background: var(--main-bg-color, #ffffff);
-}
-
-.post-attach-pill .attachment-button:hover {
-    background-color: var(--bg-color);
-}
-
-.post-attach-pill-reveal {
-    position: absolute;
-    top: -0.8px;
-    left: -0.8px;
-    z-index: 1;
-    display: inline-flex;
-    align-items: center;
-    justify-content: flex-end;
-    box-sizing: border-box;
-    height: calc(100% + 1.6px);
-    width: 0;
-    overflow: hidden;
-    border: 0.8px solid transparent;
-    border-radius: 999px;
-    background: transparent;
-    pointer-events: none;
-    transition: width 0.18s ease-out, border-color 0.18s ease-out, background-color 0.18s ease-out;
-}
-
-.post-attach-pill.expanded .post-attach-pill-reveal {
-    border-color: var(--border-color);
-    background: var(--main-bg-color, #ffffff);
-    pointer-events: auto;
 }
 
 .post-form-submit-row {
@@ -443,6 +416,94 @@
     .modal-content .post-form-actions .post-form-tools-row:not(:has(> .post-tools-right-start)) .post-lock-button {
         margin-left: 0;
     }
+}
+
+.post-form-actions.post-composer-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.post-form-actions.post-composer-actions .post-form-tools-row {
+    order: 0;
+    flex-wrap: wrap;
+    padding-top: 0;
+}
+
+.post-form-actions.post-composer-actions .post-form-submit-row {
+    order: 0;
+    width: auto;
+    padding-bottom: 0;
+    border-bottom: 0;
+    margin-inline-end: 4px;
+}
+
+.post-composer-options {
+    position: fixed;
+    z-index: 39;
+    box-sizing: border-box;
+    width: max-content;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    padding: 6px;
+    border: 0.8px solid var(--border-color);
+    border-radius: 12px;
+    background: var(--bg-color);
+    box-shadow: 0 8px 22.4px rgb(0 0 0 / 18%);
+    overflow: auto;
+    overscroll-behavior: contain;
+}
+
+.post-options-button {
+    display: inline-grid;
+    place-items: center;
+    padding: 0.5rem;
+    background: transparent;
+    color: var(--text-color);
+    border-radius: 50%;
+}
+
+.post-composer-actions :is(.post-form-tools-row, .post-composer-options) {
+    gap: 8px;
+}
+
+.post-composer-actions :is(.post-form-tools-row, .post-composer-options) > button {
+    position: relative;
+    box-sizing: border-box;
+    display: inline-grid;
+    place-items: center;
+    border: 0;
+    line-height: 1;
+    width: 32px;
+    min-width: 32px;
+    height: 32px;
+    min-height: 32px;
+    padding: 0;
+}
+
+.post-composer-actions :is(.post-form-tools-row, .post-composer-options) > button::after {
+    content: '';
+    position: absolute;
+    inset: -8px -4px;
+}
+
+.post-form-actions.post-composer-actions .post-form-submit-row {
+    min-height: 48px;
+    align-items: center;
+}
+
+.post-composer-actions #post-submit-button,
+.post-form-actions #post-submit-button {
+    box-sizing: border-box;
+    height: 36px;
+    min-height: 36px;
+    padding: 0 16px;
+    line-height: 1;
+}
+
+.post-options-button:hover,
+.post-options-button[aria-expanded="true"] {
+    background-color: var(--bg-color);
 }
 
 .post-form-actions svg,
@@ -849,6 +910,10 @@
     padding-right: 25.6px;
 }
 
+.post-header > .post-menu-btn {
+    flex-shrink: 0;
+}
+
 .post-author {
     display: flex;
     min-width: 0;
@@ -874,7 +939,7 @@
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    flex: 0 1 auto;
+    flex: 1 1 auto;
     min-width: 0;
     overflow: hidden;
 }
@@ -935,8 +1000,8 @@
 
 .post-scheduled-indicator {
     display: inline-flex;
-    flex: 0 1 auto;
-    min-width: 0;
+    flex: 0 0 auto;
+    min-width: max-content;
     align-items: center;
     gap: 0.3rem;
     padding: 0.18rem 0.42rem 0.18rem 0.28rem;
@@ -1080,7 +1145,7 @@
     height: 132.8px;
 }
 
-.post[data-clamp-content] .post-body,
+.post[data-clamp-content] .post-body > .post-content,
 .post[data-clamp-content]:not(:has(> .post-main > .post-body)) .post-content {
     max-height: 192px;
     overflow: clip;
@@ -1155,7 +1220,8 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    max-width: 340px;
+    width: 100%;
+    max-width: none;
 }
 
 .post-menu {
@@ -1235,13 +1301,20 @@
 
 /* 寸法が分かる画像は、枠側で最終表示の大きさを予約し、画像は枠に追従させる */
 .attachment-item-sized {
-    width: min(calc(var(--attachment-width) * 0.8px), 100%, calc(15em * var(--attachment-width) / var(--attachment-height)));
+    width: min(100%, calc(28rem * var(--attachment-width) / var(--attachment-height)));
     aspect-ratio: var(--attachment-width) / var(--attachment-height);
+    height: auto;
+}
+
+.post .attachment-item-sized > img,
+.post .attachment-item-sized > video {
+    max-height: none;
+    object-fit: contain;
 }
 
 .attachment-item-sized > img {
     width: 100%;
-    height: 100%;
+    height: auto;
 }
 
 .attachment-fileinfo {
@@ -1719,6 +1792,7 @@
     position: fixed;
     z-index: 10020;
     width: min(288px, calc(100vw - 19.2px));
+    margin: 0;
     padding: 0;
     border: 0.8px solid var(--border-color);
     border-radius: 11.2px;
@@ -1726,14 +1800,38 @@
     color: var(--text-color);
     box-shadow: 0 9.6px 25.6px rgba(0, 0, 0, 0.18);
     box-sizing: border-box;
-    overflow: hidden;
+    overflow: auto;
+    overscroll-behavior: contain;
 }
 
 .post-schedule-header {
+    position: relative;
     display: grid;
     gap: 0.65rem;
     padding: 1rem 1rem 0.85rem;
+    padding-inline-end: 3rem;
     border-bottom: 0.8px solid var(--border-color);
+}
+
+.post-schedule-close {
+    position: absolute;
+    inset-block-start: 0.4rem;
+    inset-inline-end: 0.4rem;
+    display: grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--text-color);
+    font-size: 1.25rem;
+    cursor: pointer;
+}
+
+.post-schedule-close:hover {
+    background: var(--light-primary-color);
 }
 
 .post-schedule-heading {
@@ -1998,6 +2096,30 @@
 @media (max-width: 544px) {
     [data-nyaitter-ui='nui'] .post-actions .nui-button-secondary {
         min-height: 24px;
+    }
+
+    .post-header {
+        gap: 0.18rem;
+    }
+
+    .post-header:has(.post-scheduled-indicator) {
+        flex-wrap: wrap;
+        row-gap: 0.12rem;
+    }
+
+    .post-header:has(.post-scheduled-indicator) .post-author-block {
+        flex: 1 1 100%;
+        min-width: 0;
+    }
+
+    .post-author-block,
+    .post-author-extra {
+        gap: 0.28rem;
+    }
+
+    .post-header .group-post-indicator {
+        max-width: none;
+        padding-inline: 0.28rem;
     }
 }
 

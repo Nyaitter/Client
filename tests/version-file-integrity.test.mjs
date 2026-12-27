@@ -42,7 +42,7 @@ function loadServiceWorker() {
         userFileEndpoint: '',
     };
     vm.runInNewContext(swSource, sandbox, { filename: 'sw.js' });
-    return sandbox;
+    return Object.assign(sandbox, { listeners });
 }
 
 function fakeVersionCache(entries) {
@@ -98,4 +98,18 @@ test('JS の照合と、画像など対象外ファイルの扱いは変わら�
     assert.equal(await ok.text(), newJs);
     const image = await matchStored(sw, goodCache, 'favicon.png', 'nap-page:nyantorusabu/client:version-1');
     assert.equal(await image.text(), 'png');
+});
+
+test('push notification previews omit truncated URL attachment metadata', async () => {
+    const sw = loadServiceWorker();
+    const content = '[attach=@url-v1 /]\nhttps://example.com/\n[attach=@url+ /][attach=@partial';
+    let shown;
+    sw.registration.showNotification = async (title, options) => { shown = options.body; };
+    let pending;
+    sw.listeners.get('push')({
+        data: { json: () => ({ user_id: 17, body: content.slice(0, 60), target_post: { content } }) },
+        waitUntil: promise => { pending = promise; },
+    });
+    await pending;
+    assert.equal(shown, 'https://example.com/');
 });

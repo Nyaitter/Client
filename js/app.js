@@ -34,6 +34,12 @@ export { loadServerClientLimits };
 export function initApp() {
     // ── Initial theme (prevents flash before user prefs are loaded) ─────────
     applyInterfaceTheme('auto');
+    if (document.documentElement.dataset.quickspace === 'on'
+        && document.documentElement.dataset.quickspaceEmbed !== '1') {
+        void import('./modules/quickspace.js').then(({ initQuickSpace }) => {
+            initQuickSpace();
+        });
+    }
 
     // ── Global event listeners (delegated — attached only once) ─────────────
     setupGlobalEventListeners();

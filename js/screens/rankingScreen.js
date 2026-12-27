@@ -1,3 +1,4 @@
+import { postTextWithoutUrlAttachments } from '../utils/urlAttachment.js';
 import { loadStylesheets } from '../modules/stylesheets.js';
 import { DOM } from '../dom.js';
 import { t, getLanguage } from '../modules/i18n.js';
@@ -11,8 +12,8 @@ import { bindRankingHistory, formatRankingScore } from './rankingHistory.js';
 
 const scopes = { users: 'notifview.filter_users', posts: 'ranking.posts' };
 const metrics = {
-    users: { followers: 'profile.followers_label', posts: 'ranking.posts', likes: 'nav.likes', impressions: 'activity.impressions', aneus: 'activity.average_engagement', aneus_rate: 'activity.average_engagement_rate' },
-    posts: { likes: 'nav.likes', replies: 'notifview.type_reply', impressions: 'activity.impressions', aneus: 'activity.average_engagement', aneus_rate: 'activity.average_engagement_rate' },
+    users: { followers: 'ranking.metric.followers', posts: 'ranking.metric.posts', likes: 'ranking.metric.likes', impressions: 'ranking.metric.impressions', aneus: 'ranking.metric.engagement', aneus_rate: 'ranking.metric.engagement_rate' },
+    posts: { likes: 'ranking.metric.likes', replies: 'ranking.metric.replies', impressions: 'ranking.metric.impressions', aneus: 'ranking.metric.engagement', aneus_rate: 'ranking.metric.engagement_rate' },
 };
 const text = key => escapeHTML(t(key));
 const dash = '—';
@@ -30,7 +31,7 @@ function entryLink(entry, posts, rank = '', score = '') {
     if (id == null || !/^\d+$/.test(String(id)) || !user) return '';
     const handle = getUserDisplayId(user);
     const name = user.name || user.scid || handle;
-    const excerpt = posts ? post.content?.trim() || `#${id}` : handle;
+    const excerpt = posts ? postTextWithoutUrlAttachments(post.content).trim() || `#${id}` : handle;
     // The snapshot already contains the avatar reference, including null when unset.
     const avatar = userAvatarAttributes(user.icon_data ? user : { ...user, icon_available: false });
     return `<a class="ranking-entry nui-list-item" href="#${posts ? 'post' : 'profile'}/${id}">

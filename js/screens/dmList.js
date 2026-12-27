@@ -158,7 +158,7 @@ export async function showDmList(content, keyState, { signal, isCurrent }, refre
             const isInbox = activeDmListTab === 'inbox';
             marker.insertAdjacentHTML('beforebegin', `
                 <div class="dm-empty-state nui-empty-text">
-                    <p class="settings-help-text nui-help-text">${t(isInbox ? 'dm.empty' : 'dm.no_requests')}</p>
+                    <p class="settings-help-text nui-help-text">${escapeHTML(t(isInbox ? 'dm.empty' : 'dm.no_requests'))}</p>
                     ${isInbox ? `<button type="button" class="settings-primary-button dm-empty-create-btn nui-button" data-nui="button" data-action="open-create-dm">${t('dm.new')}</button>` : ''}
                 </div>`);
         }

@@ -11,6 +11,14 @@ export const TRUST_COLORS = {
     Unknown: '#808080',
 };
 
+export function trustRankLabel(rank, fallback = '') {
+    const name = String(rank || '');
+    if (!name) return fallback;
+    const key = `status.rank.${name}`;
+    const label = t(key);
+    return label === key ? (fallback || name) : label;
+}
+
 export function bindSettingsStatus(root, context) {
     const group = root.querySelector('[data-settings-panel="status"]');
     if (!group) return () => {};
@@ -38,7 +46,7 @@ export function bindSettingsStatus(root, context) {
     const renderDetails = (detail, status) => {
         const rank = document.createElement('h4');
         rank.className = 'settings-status-rank';
-        rank.textContent = status.label;
+        rank.textContent = trustRankLabel(status.rank, status.label);
         detail.style.setProperty('--trust-rank-color', rankColor(status));
         const description = document.createElement('p');
         description.className = 'settings-help-text nui-help-text';
@@ -73,7 +81,7 @@ export function bindSettingsStatus(root, context) {
         currentLabel.textContent = t('settings.trustfactors.current_rank');
         const current = document.createElement('p');
         current.className = 'settings-status-current';
-        current.textContent = status.label;
+        current.textContent = trustRankLabel(status.rank, status.label);
         headingGroup.append(currentLabel, current);
         if (typeof status.estimatedAge === 'number') {
             const age = document.createElement('p');
@@ -115,7 +123,7 @@ export function bindSettingsStatus(root, context) {
             indicator.setAttribute('aria-hidden', 'true');
             indicator.style.setProperty('--trust-rank-color', rankColor(item));
             const label = document.createElement('span');
-            label.textContent = item.label;
+            label.textContent = trustRankLabel(item.rank, item.label);
             button.append(indicator, label);
             if (isCurrent) {
                 const badge = document.createElement('span');

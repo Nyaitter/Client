@@ -6,6 +6,7 @@ import { matchesMedia, normalizeToastDurationSeconds } from './helpers.js';
 import { getCurrentUser } from '../state.js';
 import { applyServerInputLimits } from './inputLimits.js';
 import { ensureModalsShell } from '../appShell.js';
+import { beginQuickSpaceToastNavigation, endQuickSpaceToastNavigation } from '../modules/quickspaceBridge.js';
 import '../iconsExtra.js';
 
 export function getToastDurationMs() {
@@ -47,17 +48,25 @@ function showNextAppDialog() {
     }
 
     isAppDialogActive = true;
+    const promptLabel = String(message || t('helpers.dialog_input'));
     appDialog.title.textContent = isAlert
         ? t('nav.notifications')
         : isConfirm
           ? t('helpers.dialog_confirm')
-          : t('helpers.dialog_input');
-    appDialog.message.textContent = String(message || '');
+          : promptLabel;
+    appDialog.message.textContent = isPrompt ? '' : String(message || '');
+    appDialog.message.classList.toggle('hidden', isPrompt);
 
     if (isPrompt) {
         appDialog.inputGroup?.classList.remove('hidden');
+        const label = appDialog.inputGroup?.querySelector('label');
+        if (label) {
+            label.textContent = promptLabel;
+            label.classList.add('hidden');
+        }
         if (appDialog.input) {
             appDialog.input.value = defaultValue;
+            appDialog.input.setAttribute('aria-label', promptLabel);
             applyServerInputLimits(appDialog.input);
         }
     } else {
@@ -65,7 +74,7 @@ function showNextAppDialog() {
     }
 
     appDialog.cancelButton?.classList.toggle('hidden', isAlert);
-    appDialog.submitButton.textContent = isAlert ? t('common.close') : 'OK';
+    appDialog.submitButton.textContent = isAlert ? t('common.close') : t('common.ok');
 
     let cleanup = null;
     const closeDialog = (value) => {
@@ -225,6 +234,16 @@ function layoutToasts() {
             el.classList.remove('is-front');
         });
         toastContainer.style.height = '';
+    }
+}
+
+function runToastNavigation(handler) {
+    beginQuickSpaceToastNavigation();
+    try {
+        handler();
+    } finally {
+        // hashchange は代入直後ではなく後続タスクで届く。
+        window.setTimeout(() => endQuickSpaceToastNavigation(), 250);
     }
 }
 
@@ -434,7 +453,7 @@ export function showToast(message, { title, body, items, duration, onClick, onIn
         if (entry.dragMoved || typeof entry.onClick !== 'function') return;
         const handler = entry.onClick;
         dismissToast(entry);
-        handler();
+        runToastNavigation(handler);
     });
     if (variant !== 'call') bindToastSwipe(entry);
     layoutToasts();

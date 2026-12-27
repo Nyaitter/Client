@@ -1,3 +1,4 @@
+import { splitUrlAttachmentMode } from '../utils/urlAttachment.js';
 import { loadStylesheets } from './stylesheets.js';
 import { t, getLanguage } from './i18n.js';
 import { autoTranslateEnabled, whenVisible } from './translate.js';
@@ -766,11 +767,7 @@ export async function renderPost(post, author, options = {}) {
             : t('post.scheduled_private'));
         indicator.innerHTML = `
             <span class="post-scheduled-indicator-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                    <rect x="3" y="5" width="18" height="16" rx="2"></rect>
-                    <path d="M7 2v6m10-6v6M3 10h18"></path>
-                    <path d="M12 13v4l3 1"></path>
-                </svg>
+                ${ICONS.schedule}
             </span>
             <span class="post-scheduled-indicator-label">${t('composer.schedule')}</span>`;
         postHeader.insertBefore(indicator, menuBtn);
@@ -866,13 +863,18 @@ export async function renderPost(post, author, options = {}) {
         }
     }
     let inlineAttachUsed = null;
-    const renderInlineAttachment = attachmentsById ? (id) => {
-        if (!attachmentsById.has(id)) return null;
+    const urlSlots = [];
+    const renderInlineAttachment = (id, source, card) => {
+        if (card) {
+            const index = urlSlots.push(card.url) - 1;
+            return `<span class="post-url-attachment" data-url-attachment="${index}"></span>`;
+        }
+        if (!attachmentsById?.has(id)) return null;
         if (!inlineAttachUsed) inlineAttachUsed = new Set();
         if (inlineAttachUsed.has(id)) return '';
         inlineAttachUsed.add(id);
         return `<span class="markdown-attach-slot" data-attach-id="${escapeHTML(id)}"></span>`;
-    } : () => null;
+    };
 
     const postContent = postBody.children[0];
     if (post.content) {
@@ -897,7 +899,19 @@ export async function renderPost(post, author, options = {}) {
             });
         }
         if (contentHtml.includes('nd-animation-data')) connectPostAnimation(postContent);
-        if (!post.mask) {
+        if (urlSlots.length) {
+            postContent.classList.add('has-url-attachment');
+            void import('./urlCard.js').then(({ appendUrlAttachment }) => {
+                for (const slot of postContent.querySelectorAll('.post-url-attachment[data-url-attachment]')) {
+                    const url = urlSlots[Number(slot.dataset.urlAttachment)];
+                    if (url) appendUrlAttachment(slot, url, {
+                        renderPost: quoteDepth < 2 ? renderPost : null,
+                        options: { ...options, quoteDepth: quoteDepth + 1 },
+                    });
+                }
+            });
+        }
+        if (!post.mask && !splitUrlAttachmentMode(post.content).explicit && !urlSlots.length) {
             appendUrlCard(postBody, post.content, {
                 hasExistingQuote: Boolean(post.repost_to && post.reposted_post),
                 renderPost,
@@ -1107,6 +1121,8 @@ export async function renderPost(post, author, options = {}) {
                 };
             } else {
                 postEl.dataset.clampContent = '1';
+                // 画像は本文の高さ制限の外に置き、全体を切らずに見せる。
+                const clampEl = targetEl.querySelector(':scope > .post-content') || targetEl;
                 // 切り取られていないポストに開閉ボタンを置かない。溢れたときに作る。
                 let toggleBtn = null;
                 const ensureToggleBtn = () => {
@@ -1116,7 +1132,7 @@ export async function renderPost(post, author, options = {}) {
                     toggleBtn.className = 'post-clamp-toggle';
                     toggleBtn.textContent = t('post.show_more');
                     toggleBtn.addEventListener('click', () => {
-                        const expanded = targetEl.classList.toggle('post-content-expanded');
+                        const expanded = clampEl.classList.toggle('post-content-expanded');
                         postEl.classList.toggle('post-expanded', expanded);
                         targetEl.querySelectorAll('.post-content').forEach((c) => {
                             c.classList.toggle('post-content-expanded', expanded);
@@ -1129,16 +1145,16 @@ export async function renderPost(post, author, options = {}) {
                 };
 
                 postEl.__finalizeImagesRoot = targetEl;
-                postEl.__clampTargetEl = targetEl;
+                postEl.__clampTargetEl = clampEl;
                 postEl.__hideClampToggle = () => toggleBtn?.classList.remove('is-visible');
                 postEl.__finalizeSize = () => {
-                    if (targetEl.classList.contains('post-content-expanded')) {
+                    if (clampEl.classList.contains('post-content-expanded')) {
                         ensureToggleBtn().classList.add('is-visible');
                         return;
                     }
-                    const scrollHeight = targetEl.scrollHeight || 0;
-                    const clientHeight = targetEl.clientHeight || 0;
-                    const clampLimit = Number.parseFloat(window.getComputedStyle(targetEl).maxHeight);
+                    const scrollHeight = clampEl.scrollHeight || 0;
+                    const clientHeight = clampEl.clientHeight || 0;
+                    const clampLimit = Number.parseFloat(window.getComputedStyle(clampEl).maxHeight);
 
                     const isOverflowing = (Number.isFinite(clampLimit) && scrollHeight > clampLimit + 1) ||
                                           (clientHeight > 0 && scrollHeight > clientHeight + 1);
@@ -1376,36 +1392,31 @@ export function createPostFormHTML(isModal = false, { draftScope = null } = {}) 
                 <div class="markdown-textarea-editor post-content-editor"><textarea id="post-content" class="markdown-content-editor" rows="1" spellcheck="true" data-markdown-content-editor data-server-input-limit="post_content_length" placeholder="${t('composer.placeholder')}"></textarea><div class="markdown-editor-paint" aria-hidden="true"><div class="markdown-editor-placeholder"></div><div class="markdown-editor-preview hidden"></div><div class="markdown-editor-selection"></div><div class="markdown-editor-composition"></div><div class="markdown-editor-caret"></div></div></div>
                 <div class="file-preview-container"></div>
                 ${isModal ? '<div id="quoting-preview-container"></div>' : ''}
-                <div class="post-form-actions">
+                <div class="post-form-actions post-composer-actions">
                     <div class="post-form-tools-row">
-                        <div class="post-attach-pill">
-                            <button type="button" class="attachment-button" title="${t('composer.attach')}" aria-label="${t('composer.attach')}" aria-expanded="false">
-                                ${ICONS.attachment}
-                            </button>
-                            <span class="post-attach-pill-reveal">
-                                <button type="button" class="post-poll-button" title="${t('composer.poll')}" aria-label="${t('composer.poll')}" tabindex="-1">
-                                    ${ICONS.poll}
-                                </button>
-                            </span>
-                        </div>
+                        <button type="button" class="attachment-button" title="${t('composer.attach')}" aria-label="${t('composer.attach')}">
+                            ${ICONS.attachment}
+                        </button>
                         <button type="button" class="emoji-pic-button" title="${t('composer.emoji')}" aria-label="${t('composer.emoji')}">
                             ${ICONS.emoji}
                         </button>
-                        <div class="post-tools-right-group post-tools-right-start">
-                            <button type="button" class="post-tool-btn post-announcement-button hidden" title="${t('composer.announcement')}" aria-label="${t('composer.announcement')}" aria-pressed="false">${ICONS.megaphone}</button>
-                            <button type="button" class="post-tool-btn post-lock-button" title="${t('group.visibility.open')}" aria-label="${t('group.visibility.open')}" aria-pressed="false">
-                                ${ICONS.lock}
-                            </button>
-                            <button type="button" class="post-tool-btn post-mask-button" title="${t('composer.mask')}" aria-label="${t('composer.mask')}" aria-haspopup="menu" aria-expanded="false">
-                                ${ICONS.mask}
-                            </button>
-                            <button type="button" class="post-tool-btn post-reply-control-button" title="${t('composer.reply_control.everyone')}" aria-label="${t('composer.reply_control.everyone')}" aria-haspopup="menu" aria-expanded="false">${ICONS.reply_control}</button>
-                            <button type="button" class="post-tool-btn post-schedule-button" title="${t('composer.schedule')}" aria-label="${t('composer.schedule')}" aria-haspopup="dialog" aria-expanded="false">${ICONS.schedule}</button>
-                            <button type="button" class="post-tool-btn post-group-button" title="${t('composer.destination', { name: 'Nyaitter' })}" aria-label="${t('composer.destination', { name: 'Nyaitter' })}" aria-haspopup="menu" aria-expanded="false">${ICONS.group}</button>
-                        </div>
+                        <button type="button" class="post-tool-btn post-options-button" title="${t('composer.options')}" aria-label="${t('composer.options')}" aria-expanded="false">${ICONS.more}</button>
                     </div>
                     <div class="post-form-submit-row">
                         <button id="post-submit-button" class="nui-button" data-nui="button">${t('composer.submit')}</button>
+                    </div>
+                    <div class="post-tools-group post-composer-options hidden" role="group" aria-label="${t('composer.options')}">
+                        <button type="button" class="post-poll-button" title="${t('composer.poll')}" aria-label="${t('composer.poll')}">${ICONS.poll}</button>
+                        <button type="button" class="post-tool-btn post-announcement-button hidden" title="${t('composer.announcement')}" aria-label="${t('composer.announcement')}" aria-pressed="false">${ICONS.megaphone}</button>
+                        <button type="button" class="post-tool-btn post-lock-button" title="${t('group.visibility.open')}" aria-label="${t('group.visibility.open')}" aria-pressed="false">
+                            ${ICONS.lock}
+                        </button>
+                        <button type="button" class="post-tool-btn post-mask-button" title="${t('composer.mask')}" aria-label="${t('composer.mask')}" aria-haspopup="menu" aria-expanded="false">
+                            ${ICONS.mask}
+                        </button>
+                        <button type="button" class="post-tool-btn post-reply-control-button" title="${t('composer.reply_control.everyone')}" aria-label="${t('composer.reply_control.everyone')}" aria-haspopup="menu" aria-expanded="false">${ICONS.reply_control}</button>
+                        <button type="button" class="post-tool-btn post-schedule-button" title="${t('composer.schedule')}" aria-label="${t('composer.schedule')}" aria-haspopup="dialog" aria-expanded="false">${ICONS.schedule}</button>
+                        <button type="button" class="post-tool-btn post-group-button" title="${t('composer.destination', { name: 'Nyaitter' })}" aria-label="${t('composer.destination', { name: 'Nyaitter' })}" aria-haspopup="menu" aria-expanded="false">${ICONS.group}</button>
                     </div>
                     <input type="file" id="file-input" class="hidden" multiple>
                     <div id="emoji-picker" class="hidden"></div>
@@ -1483,6 +1494,7 @@ function loadPostModal() {
                     attachPostFormListeners: composer.attachPostFormListeners,
                     autoResizeMarkdownEditor: editor.autoResizeMarkdownEditor,
                     closeComposerDrafts: composer.closeComposerDrafts,
+                    closePostOptions: composer.closePostOptions,
                     createPostFormHTML,
                     handleSimpleRepost: composer.handleSimpleRepost,
                     preloadComposerSubmit: composer.preloadComposerSubmit,
@@ -1581,6 +1593,7 @@ function loadEditPost() {
                     setMarkdownEditorAttachmentProvider: editor.setMarkdownEditorAttachmentProvider,
                     setPostingReplyControl: composer.setPostingReplyControl,
                     setupAttachTrayDrag: attach.setupAttachTrayDrag,
+                    setupComposerUrlAttachments: attach.setupComposerUrlAttachments,
                     setupMarkdownEditorPreviewButton: editor.setupMarkdownEditorPreviewButton,
                     setupPostToolsOverflowObserver: composer.setupPostToolsOverflowObserver,
                     syncAttachTray: attach.syncAttachTray,

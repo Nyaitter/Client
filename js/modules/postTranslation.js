@@ -1,3 +1,4 @@
+import { postTextWithoutUrlAttachments } from '../utils/urlAttachment.js';
 import { t, getLanguage } from './i18n.js';
 import { languageDisplayName, sameLanguage, translateText } from './translateText.js';
 import { renderNyarkDown } from './nyarkdown.js';
@@ -22,11 +23,12 @@ export function setupPostTranslationNow(post, postBody, userCache) {
     }
 
     const contentEl = postBody.querySelector('.post-content');
-    if (!contentEl || !post.content) return;
-    translateText(post.content).then((result) => {
+    const text = postTextWithoutUrlAttachments(post.content);
+    if (!contentEl || !text) return;
+    translateText(text).then((result) => {
         if (!result || !contentEl.isConnected) return;
         if (!result.sourceLanguage || sameLanguage(result.sourceLanguage, getLanguage())) return;
-        if (result.translatedText === post.content) return;
+        if (result.translatedText === text) return;
         const name = languageDisplayName(result.sourceLanguage);
         const bar = document.createElement('div');
         bar.className = 'post-translation-bar';
@@ -36,7 +38,12 @@ export function setupPostTranslationNow(post, postBody, userCache) {
         toggle.type = 'button';
         toggle.className = 'post-translation-toggle';
         let showingTranslation = true;
-        const originalHtml = contentEl.innerHTML;
+        const cards = [...contentEl.querySelectorAll('.post-url-attachment')].map(card => {
+            const anchor = document.createComment('');
+            card.before(anchor);
+            return { anchor, card };
+        });
+        const originalNodes = [...contentEl.childNodes];
         const translatedHtml = renderNyarkDown(
             result.translatedText,
             userCache,
@@ -44,7 +51,13 @@ export function setupPostTranslationNow(post, postBody, userCache) {
         );
         const apply = () => {
             D.disconnectPostAnimation(contentEl);
-            contentEl.innerHTML = showingTranslation ? translatedHtml : originalHtml;
+            if (showingTranslation) {
+                contentEl.innerHTML = translatedHtml;
+                contentEl.append(...cards.map(({ card }) => card));
+            } else {
+                contentEl.replaceChildren(...originalNodes);
+                for (const { anchor, card } of cards) anchor.after(card);
+            }
             D.connectPostAnimation(contentEl);
             label.textContent = showingTranslation
                 ? t('post.translated_from', { language: name })

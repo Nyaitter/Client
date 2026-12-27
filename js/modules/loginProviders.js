@@ -34,7 +34,7 @@ export function showLoginProviders(modal) {
         && document.documentElement.dataset.guestAccess === 'blocked';
     modal.querySelector('#auth-provider-select').classList.remove('hidden');
     modal.querySelector('#login-back-btn')?.classList.add('hidden');
-    modal.querySelector('#login-title').textContent = guestHome ? 'Welcome to Nyaitter!' : t('login.title.select');
+    modal.querySelector('#login-title').textContent = guestHome ? t('login.welcome') : t('login.title.select');
     if (!guestHome) return;
 
     if (!modal.hasAttribute('data-guest-intro') && matchMedia('(prefers-reduced-motion: no-preference)').matches) {

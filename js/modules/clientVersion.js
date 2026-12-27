@@ -151,6 +151,7 @@ function buildVersionRow({ versionId, versionCode, title, sub, label, latest, de
     const item = document.createElement('li');
     item.className = 'settings-client-version-row nui-list-item' + (current ? ' settings-client-version-row--current' : '');
     item.setAttribute('data-nui', 'list-item');
+    if (current) item.setAttribute('aria-current', 'true');
     item.dataset.versionId = versionId || '';
     item.dataset.versionCode = versionCode || '';
     const button = document.createElement('button');
@@ -165,7 +166,7 @@ function buildVersionRow({ versionId, versionCode, title, sub, label, latest, de
     titleElement.className = 'settings-client-version-code';
     titleElement.textContent = title;
     main.appendChild(titleElement);
-    if (sub) {
+    if (sub && sub !== title) {
         const subElement = document.createElement('span');
         subElement.className = 'settings-client-version-id';
         subElement.textContent = sub;
@@ -195,11 +196,11 @@ function buildVersionRow({ versionId, versionCode, title, sub, label, latest, de
     }
     if (latest) {
         const chip = document.createElement('span');
-        chip.className = 'settings-client-version-label';
+        chip.className = 'settings-client-version-label settings-client-version-label--latest';
         chip.textContent = t('settings.client.latest_version');
         side.appendChild(chip);
     }
-    if (date) {
+    if (date && date.replace(/\D/g, '') !== String(title || '').replace(/\D/g, '')) {
         const dateElement = document.createElement('span');
         dateElement.className = 'settings-client-version-date';
         dateElement.textContent = date;
@@ -210,6 +211,11 @@ function buildVersionRow({ versionId, versionCode, title, sub, label, latest, de
         marker.className = 'settings-client-version-current';
         marker.textContent = t('settings.client.in_use');
         side.appendChild(marker);
+    } else if (!disabled) {
+        const action = document.createElement('span');
+        action.className = 'settings-client-version-action';
+        action.setAttribute('aria-hidden', 'true');
+        side.appendChild(action);
     }
     button.appendChild(side);
     if (onSelect) button.addEventListener('click', onSelect);

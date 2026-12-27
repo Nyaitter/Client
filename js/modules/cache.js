@@ -737,7 +737,7 @@ export function invalidateScreenCachesForRoute(hash) {
         }
     } else if (normalizedHash === '#likes') {
         deleteMatching(auxiliaryPostPageCaches, ':likes:');
-    } else if (normalizedHash === '#stars') {
+    } else if (normalizedHash === '#bookmarks' || normalizedHash === '#stars') {
         deleteMatching(auxiliaryPostPageCaches, ':stars:');
     } else if (normalizedHash.startsWith('#search/')) {
         deleteMatching(auxiliaryPostPageCaches, ':search:');

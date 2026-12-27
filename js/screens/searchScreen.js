@@ -441,10 +441,7 @@ export function bindAdvancedSearch(header, context, options = {}) {
     });
 }
 
-const GROUP_VISIBILITY_LABELS = {
-    open: 'Open',
-    open_invite: 'OpenInvite',
-};
+const GROUP_VISIBILITIES = new Set(['open', 'open_invite', 'private', 'invite']);
 
 export function renderSearchHeader(query, tab, title) {
     DOM.pageHeaderMain.innerHTML = `
@@ -465,7 +462,10 @@ export function renderGroupSearchResult(group) {
     const id = encodeURIComponent(String(group?.id || ''));
     const name = escapeHTML(group?.name || t('searchview.untitled_group'));
     const description = escapeHTML(group?.description || t('searchview.no_description'));
-    const visibility = escapeHTML(GROUP_VISIBILITY_LABELS[group?.visibility] || group?.visibility || 'Open');
+    const visibilityKey = group?.visibility || 'open';
+    const visibility = escapeHTML(GROUP_VISIBILITIES.has(visibilityKey)
+        ? t(`group.visibility.${visibilityKey}`)
+        : visibilityKey);
     const memberCount = Math.max(0, Number(group?.member_count || 0));
     const imageUrl = getGroupImageUrl(group?.icon_data);
     const avatar = groupAvatarImage(imageUrl, 'group-ui-avatar nui-avatar', { fallbackClass: 'group-ui-avatar-fallback' });

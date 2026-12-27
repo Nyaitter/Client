@@ -37,6 +37,123 @@ textarea {
         sans-serif;
 }
 
+input[type='checkbox'],
+input[type='radio'],
+input[type='range'] {
+    accent-color: var(--primary-color);
+}
+
+:is(
+    .moderation-action-card,
+    .community-note-modal-reason,
+    .nyauth-scope-item,
+    .nyauth-scope-confirm,
+    #debug-export > label
+) input[type='checkbox'] {
+    appearance: none;
+    -webkit-appearance: none;
+    box-sizing: border-box;
+    flex: none;
+    display: grid;
+    place-content: center;
+    width: 1.15rem;
+    height: 1.15rem;
+    min-width: 1.15rem;
+    min-height: 1.15rem;
+    padding: 0;
+    border: 1.6px solid var(--secondary-text-color);
+    border-radius: 3.2px;
+    background-color: transparent;
+    cursor: pointer;
+    align-self: center;
+}
+:is(
+    .moderation-action-card,
+    .community-note-modal-reason,
+    .nyauth-scope-item,
+    .nyauth-scope-confirm,
+    #debug-export > label
+) input[type='checkbox']::before {
+    content: "";
+    width: 0.5rem;
+    height: 0.3rem;
+    border-left: 1.6px solid #ffffff;
+    border-bottom: 1.6px solid #ffffff;
+    transform: rotate(-45deg) scale(0);
+    margin-top: -1.6px;
+}
+:is(
+    .moderation-action-card,
+    .community-note-modal-reason,
+    .nyauth-scope-item,
+    .nyauth-scope-confirm,
+    #debug-export > label
+) input[type='checkbox']:checked {
+    border-color: var(--primary-color);
+    background-color: var(--primary-color);
+}
+:is(
+    .moderation-action-card,
+    .community-note-modal-reason,
+    .nyauth-scope-item,
+    .nyauth-scope-confirm,
+    #debug-export > label
+) input[type='checkbox']:checked::before {
+    transform: rotate(-45deg) scale(1);
+}
+:is(
+    .moderation-action-card,
+    .community-note-modal-reason,
+    .nyauth-scope-item,
+    .nyauth-scope-confirm,
+    #debug-export > label
+) input[type='checkbox']:focus-visible {
+    outline: 1.6px solid var(--primary-color);
+    outline-offset: 2px;
+}
+
+.datetime-local-field {
+    position: relative;
+    display: block;
+    min-width: 0;
+}
+
+.datetime-local-field > input[type='datetime-local'] {
+    width: 100%;
+    color: transparent;
+}
+
+.datetime-local-field > input[type='datetime-local']::-webkit-datetime-edit,
+.datetime-local-field > input[type='datetime-local']::-webkit-datetime-edit-fields-wrapper {
+    color: transparent;
+}
+
+.datetime-local-field:focus-within > input[type='datetime-local'],
+.datetime-local-field:focus-within > input[type='datetime-local']::-webkit-datetime-edit,
+.datetime-local-field:focus-within > input[type='datetime-local']::-webkit-datetime-edit-fields-wrapper {
+    color: inherit;
+}
+
+.datetime-local-display {
+    position: absolute;
+    inset: 0 2.1rem 0 0.65rem;
+    display: flex;
+    align-items: center;
+    overflow: hidden;
+    color: var(--text-color);
+    font: inherit;
+    white-space: nowrap;
+    pointer-events: none;
+}
+
+.datetime-local-field:focus-within .datetime-local-display {
+    display: none;
+}
+
+.datetime-local-field.is-empty .datetime-local-display {
+    color: var(--secondary-text-color);
+}
+
 /* ブラウザ既定の文字サイズ (13.3333px) を、この画面の寸法に合わせる。 */
 button,
 input,
@@ -237,7 +354,9 @@ textarea.markdown-content-editor::placeholder {
 
 .app-container {
     display: flex;
-    margin: 0 auto;
+    width: 100%;
+    max-width: none;
+    margin: 0;
     min-height: 100vh;
 }
 
@@ -361,10 +480,17 @@ textarea.markdown-content-editor::placeholder {
     height: 100%;
     fill: none;
     stroke: currentColor;
-    stroke-width: 2;
+    stroke-width: 1.9;
+    stroke-linecap: round;
+    stroke-linejoin: round;
     transition:
         stroke-width 0.2s,
         fill 0.2s;
+}
+
+svg[data-filled="true"] {
+    fill: currentColor;
+    stroke: none;
 }
 
 .nav-item:hover {
@@ -377,31 +503,12 @@ textarea.markdown-content-editor::placeholder {
 
 .nav-item.active svg {
     fill: none;
-    stroke-width: 2.5;
+    stroke-width: 1.9;
 }
 
-.nav-item[href='#'].active svg path {
+.nav-item.active svg[data-filled="true"],
+.nav-item svg[data-filled="true"] {
     fill: currentColor;
-    stroke: none;
-}
-
-.nav-item[href='#'].active svg rect {
-    fill: white;
-    stroke: none;
-}
-
-.nav-item[href='#explore'].active svg,
-.nav-item[href^='#dm'].active svg,
-.nav-item[href='#hub'].active svg {
-    stroke-width: 2.5;
-}
-
-.nav-item.active:not(.nav-item-request):not([href='#']):not([href='#explore']):not([href^='#dm']):not([href='#hub']) svg {
-    fill: currentColor;
-    stroke: none;
-}
-
-.nav-item[href^='#settings'].active svg circle {
     stroke: none;
 }
 
@@ -409,13 +516,13 @@ textarea.markdown-content-editor::placeholder {
 .nav-item-request.active svg {
     fill: none;
     stroke: currentColor;
+    stroke-width: 1.9;
 }
 
-.nav-item-request svg circle,
-.nav-item-request svg line {
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 0.45;
+.nav-item-request svg[data-filled="true"],
+.nav-item-request.active svg[data-filled="true"] {
+    fill: currentColor;
+    stroke: none;
 }
 
 .nav-item-post {
@@ -425,7 +532,10 @@ textarea.markdown-content-editor::placeholder {
     justify-content: center;
     font-size: 1.1rem;
     font-weight: 700;
-    padding: 1rem;
+    padding: 0 1rem;
+    height: 42px;
+    min-height: 42px;
+    box-sizing: border-box;
     margin-top: 1rem;
 }
 
@@ -689,10 +799,11 @@ textarea.markdown-content-editor::placeholder {
 }
 
 #debug-export > label input {
-    flex: none;
     margin: 0;
-    inline-size: 1.15rem;
-    block-size: 1.15rem;
+}
+#debug-export > label input:disabled {
+    opacity: .45;
+    cursor: not-allowed;
 }
 
 #debug-export .debug-export-warning {
@@ -710,8 +821,24 @@ textarea.markdown-content-editor::placeholder {
 }
 
 #debug-export summary {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     cursor: pointer;
+    font-weight: 700;
+    list-style: none;
 }
+#debug-export summary::-webkit-details-marker { display: none; }
+#debug-export summary::before {
+    content: '';
+    width: 0.45rem;
+    height: 0.45rem;
+    flex: none;
+    border-right: 1.8px solid currentColor;
+    border-bottom: 1.8px solid currentColor;
+    transform: rotate(-45deg);
+}
+#debug-export details[open] summary::before { transform: rotate(45deg); }
 
 #debug-export details img {
     display: block;
@@ -736,14 +863,17 @@ textarea.markdown-content-editor::placeholder {
     justify-content: center;
     min-height: 44px;
     padding: 0.5rem 1rem;
-    background: var(--main-bg-color);
-    border: 1px solid var(--border-color);
     border-radius: 2rem;
-    color: var(--text-color);
     font: inherit;
     font-weight: 600;
     cursor: pointer;
     text-decoration: none;
+}
+
+#debug-export button {
+    background: var(--main-bg-color);
+    border: 0.8px solid var(--nui-border-strong);
+    color: var(--text-color);
 }
 
 #debug-export [hidden] {
@@ -751,6 +881,7 @@ textarea.markdown-content-editor::placeholder {
 }
 
 #debug-export a {
-    background: var(--text-color);
-    color: var(--main-bg-color);
+    background: var(--primary-color);
+    border: 1px solid var(--primary-color);
+    color: #fff;
 }

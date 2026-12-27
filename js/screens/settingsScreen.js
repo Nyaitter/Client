@@ -87,6 +87,11 @@ import { ALL_HOME_TABS } from './settings/homeTabDefinitions.js';
 import { ALL_SIDEBAR_ITEMS, SIDEBAR_ITEM_KEYS, DEFAULT_SIDEBAR, getSavedSideMenu, writeSideMenuMirror, isSidebarItemAvailable } from '../modules/sidebar.js';
 import { getActiveScreenContext, showScreenCompat } from '../screenManager.js';
 import { initAdvancedThemeSettings } from '../modules/advancedTheme.js';
+import {
+    handleQuickSpaceSettingChange,
+    initQuickSpace,
+    syncQuickSpaceSettingsForm,
+} from '../modules/quickspace.js';
 import { uploadFileViaEdgeFunction, deleteFilesViaEdgeFunction } from '../modules/uploads.js';
 import '../iconsExtra.js';
 import { setUserAvatarSource, userAvatarAttributes } from '../utils/userAvatar.js';
@@ -740,13 +745,20 @@ export async function showSettingsScreen(
                         <label><input type="checkbox" id="setting-show-ranks" ${getCurrentUser().settings?.show_ranks !== false ? 'checked' : ''}> ${t('settings.show_ranks')}</label>
                         <p class="settings-help-text nui-help-text">${t('settings.show_ranks.help')}</p>
                     </fieldset>
+                    <div class="settings-quickspace">
+                        <label><input type="checkbox" id="setting-quickspace"> <span data-i18n="settings.quickspace">${t('settings.quickspace')}</span></label>
+                        <div class="settings-quickspace-options">
+                            <label><input type="checkbox" id="setting-quickspace-detail"> <span data-i18n="settings.quickspace.detail">${t('settings.quickspace.detail')}</span></label>
+                            <label><input type="checkbox" id="setting-quickspace-mmb"> <span data-i18n="settings.quickspace.mmb">${t('settings.quickspace.mmb')}</span></label>
+                        </div>
+                    </div>
                     <label for="setting-theme">${t('settings.theme')}</label>
                     <select id="setting-theme" class="settings-select nui-input">
                         <option value="auto">${t('settings.theme.auto')}</option>
                         <option value="light">${t('settings.theme.light')}</option>
                         <option value="dark">${t('settings.theme.dark')}</option>
                     </select>
-                    <label for="setting-ui-style">UI Style</label>
+                    <label for="setting-ui-style">${t('settings.ui_style')}</label>
                     <select id="setting-ui-style" class="settings-select nui-input">
                         <option value="nyax">NyaX Style</option>
                         <option value="modern">Modern Style</option>
@@ -895,21 +907,31 @@ export async function showSettingsScreen(
                     </section>
                 </section>
                 <section class="nui-section settings-group-panel" data-settings-panel="client" hidden>
+                    <section class="nui-section settings-client-option">
+                        <label class="settings-switch-row nui-toggle">
+                            <span class="settings-switch-copy nui-toggle-label">
+                                <span class="settings-client-option-title">${t('settings.client.always_latest')}</span>
+                                <span class="settings-help-text nui-help-text">${t('settings.client.description')}</span>
+                            </span>
+                            <input type="checkbox" id="settings-client-always-latest" role="switch">
+                            <span class="settings-toggle-track" aria-hidden="true"></span>
+                        </label>
+                    </section>
                     <section class="nui-section settings-client" aria-labelledby="settings-client-title">
-                        <h4 class="nui-section-title" id="settings-client-title">${t('settings.group.client.title')}</h4>
-                        <p class="settings-help-text nui-help-text">${t('settings.client.description')}</p>
-                        <div class="settings-client-option">
-                            <label><input type="checkbox" id="settings-client-always-latest"> ${t('settings.client.always_latest')}</label>
+                        <h4 class="nui-section-title" id="settings-client-title">${t('settings.client.versions')}</h4>
+                        <div class="settings-client-versions-panel">
+                            <div class="settings-client-tabs nui-tabs" role="tablist" data-nui="tabs">
+                                <button type="button" class="tab-button nui-tab active is-active" data-client-version-tab="stable" role="tab" aria-selected="true">${t('settings.client.tab.stable')}</button>
+                                <button type="button" class="tab-button nui-tab" data-client-version-tab="unstable" role="tab" aria-selected="false">${t('settings.client.tab.unstable')}</button>
+                                <button type="button" class="tab-button nui-tab" data-client-version-tab="all" role="tab" aria-selected="false">${t('settings.client.tab.all')}</button>
+                            </div>
+                            <ul id="settings-client-versions" class="settings-client-version-list nui-list nui-list--flush"></ul>
                         </div>
-                        <div class="settings-client-tabs nui-tabs" role="tablist" data-nui="tabs">
-                            <button type="button" class="tab-button nui-tab active is-active" data-client-version-tab="stable" role="tab" aria-selected="true">Stable</button>
-                            <button type="button" class="tab-button nui-tab" data-client-version-tab="unstable" role="tab" aria-selected="false">Unstable</button>
-                            <button type="button" class="tab-button nui-tab" data-client-version-tab="all" role="tab" aria-selected="false">All</button>
-                        </div>
-                        <ul id="settings-client-versions" class="settings-client-version-list nui-list nui-list--flush"></ul>
-                        <p id="settings-client-status" class="settings-help-text nui-help-text" role="status" aria-live="polite"></p>
-                        <div class="settings-client-actions">
-                            <button type="button" id="settings-client-check" class="settings-secondary-button nui-button-secondary">${t('settings.client.check_update')}</button>
+                        <div class="settings-client-footer">
+                            <p id="settings-client-status" class="settings-client-status settings-help-text nui-help-text" role="status" aria-live="polite"></p>
+                            <div class="settings-client-actions">
+                                <button type="button" id="settings-client-check" class="settings-secondary-button nui-button-secondary">${t('settings.client.check_update')}</button>
+                            </div>
                         </div>
                     </section>
                 </section>
@@ -973,6 +995,8 @@ export async function showSettingsScreen(
         getCurrentUser().settings?.emoji || 'twemoji';
     document.getElementById('setting-content-editor').value =
         getCurrentUser().settings?.content_editor === 'textarea' ? 'textarea' : 'nyaitter';
+    initQuickSpace();
+    syncQuickSpaceSettingsForm(document);
     document.getElementById('setting-theme').value =
         getCurrentUser().settings?.theme || 'light';
     document.getElementById('setting-ui-style').value = getUiStyle(
@@ -2533,6 +2557,95 @@ export async function showSettingsScreen(
         }, { offset: Number.NEGATIVE_INFINITY }).element;
     }
 
+    function setupHomeTabTouchReorder(list, selector, commitOrder) {
+        let gesture = null;
+        let holdTimer;
+
+        function finishTouch(commit = false) {
+            if (!gesture) return;
+            clearTimeout(holdTimer);
+            const { item, next, active } = gesture;
+            gesture = null;
+            item.draggable = true;
+            if (!active) return;
+            item.classList.remove('dragging', 'is-touch-dragging');
+            item.style.removeProperty('translate');
+            list.classList.remove('drag-over');
+            if (item.parentElement !== list || item.nextElementSibling === next) return;
+            if (commit) {
+                commitOrder();
+            } else {
+                list.insertBefore(item, next?.parentElement === list ? next : null);
+            }
+        }
+
+        list.addEventListener('touchstart', (event) => {
+            finishTouch();
+            const item = event.target.closest(selector);
+            if (!item || event.target.closest('button') || event.touches.length !== 1) return;
+            const { identifier, clientX, clientY } = event.touches[0];
+            gesture = { item, identifier, clientX, clientY, lastY: clientY, active: false };
+            item.draggable = false;
+            holdTimer = setTimeout(() => {
+                if (item.parentElement !== list || !list.isConnected) {
+                    finishTouch();
+                    return;
+                }
+                gesture.active = true;
+                gesture.next = item.nextElementSibling;
+                gesture.top = item.offsetTop;
+                item.classList.add('dragging', 'is-touch-dragging');
+                list.classList.add('drag-over');
+            }, 400);
+        }, { passive: true });
+
+        list.addEventListener('contextmenu', (event) => {
+            if (gesture) event.preventDefault();
+        });
+
+        list.addEventListener('touchmove', (event) => {
+            if (!gesture) return;
+            const { item, identifier, clientX, clientY, active } = gesture;
+            const touch = Array.from(event.changedTouches).find((point) => point.identifier === identifier);
+            if (!touch) return;
+            const y = touch.clientY;
+            if (!active) {
+                if (Math.hypot(touch.clientX - clientX, y - clientY) > 5) finishTouch();
+                return;
+            }
+            if (!event.cancelable || item.parentElement !== list) {
+                finishTouch();
+                return;
+            }
+            event.preventDefault();
+            event.stopPropagation();
+            const movingDown = y > gesture.lastY;
+            if (y !== gesture.lastY) {
+                while (true) {
+                    const neighbor = movingDown ? item.nextElementSibling : item.previousElementSibling;
+                    if (!neighbor) break;
+                    const box = neighbor.getBoundingClientRect();
+                    const midpoint = box.top + box.height / 2;
+                    if (movingDown ? y < midpoint : y > midpoint) break;
+                    list.insertBefore(item, movingDown ? neighbor.nextElementSibling : neighbor);
+                }
+            }
+            gesture.lastY = y;
+            item.style.translate = `0 ${y - clientY + gesture.top - item.offsetTop}px`;
+        }, { passive: false });
+
+        list.addEventListener('touchend', (event) => {
+            if (!gesture || !Array.from(event.changedTouches).some((point) => point.identifier === gesture.identifier)) return;
+            if (gesture.active) {
+                event.preventDefault();
+                event.stopPropagation();
+            }
+            finishTouch(true);
+        }, { passive: false });
+
+        list.addEventListener('touchcancel', () => finishTouch());
+    }
+
     function setupHomeTabsCustomizer() {
         const list = document.getElementById('home-tabs-list');
         if (!list) return;
@@ -2581,10 +2694,7 @@ export async function showSettingsScreen(
             }
         });
 
-        list.addEventListener('drop', (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            list.classList.remove('drag-over');
+        function commitOrder() {
             if (!homeTabItems) return;
             const order = Array.from(list.querySelectorAll('.home-tab-item'))
                 .map((el) => el.dataset.tabKey)
@@ -2592,7 +2702,20 @@ export async function showSettingsScreen(
             homeTabItems.sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
             persistHomeTabItems();
             renderHomeTabsCustomizer();
+        }
+
+        list.addEventListener('drop', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            list.classList.remove('drag-over');
+            if (draggedItem) {
+                draggedItem.classList.remove('dragging');
+                draggedItem = null;
+            }
+            commitOrder();
         });
+
+        setupHomeTabTouchReorder(list, '.home-tab-item', commitOrder);
 
         list.addEventListener('click', (e) => {
             const actionBtn = e.target.closest('[data-action]');
@@ -2739,10 +2862,7 @@ export async function showSettingsScreen(
             }
         });
 
-        list.addEventListener('drop', (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            list.classList.remove('drag-over');
+        function commitOrder() {
             if (!homeGroupTabItems) return;
             const order = Array.from(list.querySelectorAll('.home-group-tab-item'))
                 .map((el) => el.dataset.groupId)
@@ -2750,7 +2870,20 @@ export async function showSettingsScreen(
             homeGroupTabItems.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
             persistHomeGroupTabItems();
             renderHomeGroupTabsCustomizer();
+        }
+
+        list.addEventListener('drop', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            list.classList.remove('drag-over');
+            if (draggedItem) {
+                draggedItem.classList.remove('dragging');
+                draggedItem = null;
+            }
+            commitOrder();
         });
+
+        setupHomeTabTouchReorder(list, '.home-group-tab-item', commitOrder);
 
         list.addEventListener('click', (e) => {
             const actionBtn = e.target.closest('[data-group-action]');
@@ -2805,8 +2938,6 @@ export async function showSettingsScreen(
         item.dataset.itemKey = itemDef.key;
         item.dataset.zone = zone;
 
-        const rawHash = String(itemDef.hash || '');
-        const hashHint = rawHash ? (rawHash.startsWith('#') ? rawHash : `#${rawHash}`) : '';
         const zoneAction = zone === 'more'
             ? `<button type="button" class="side-menu-action-btn side-menu-to-bar-btn nui-button-secondary" data-action="to-bar" title="${t('settings.menu.to_bar_title')}">${t('settings.menu.to_bar')}</button>`
             : `<button type="button" class="side-menu-action-btn side-menu-to-more-btn nui-button-secondary" data-action="to-more" title="${t('settings.menu.to_more_title')}">${t('settings.menu.to_more')}</button>`;
@@ -2816,7 +2947,6 @@ export async function showSettingsScreen(
             <div class="side-menu-item-main">
                 <span class="side-menu-handle" title="${t('settings.menu.drag')}">⠿</span>
                 <span class="side-menu-name nui-list-title">${escapeHTML(itemDef.labelKey ? t(itemDef.labelKey) : itemDef.name)}</span>
-                ${hashHint ? `<span class="side-menu-hash nui-list-meta">${escapeHTML(hashHint)}</span>` : ''}
             </div>
             <div class="side-menu-actions nui-actions">
                 <button type="button" class="side-menu-action-btn nui-button-secondary" data-action="move-up" title="${t('settings.menu.up')}">↑</button>
@@ -2983,16 +3113,21 @@ export async function showSettingsScreen(
         const resolved = group === 'connection' ? 'usage' : group;
         const isCategory = Boolean(SETTINGS_CATEGORY_DETAILS[resolved]);
         const activeGroup = (SETTINGS_GROUP_DETAILS[resolved] || isCategory) ? resolved : 'overview';
-        const menuGroup = activeGroup === 'status-factors' ? 'status' : activeGroup;
-        const details = SETTINGS_GROUP_DETAILS[activeGroup] || SETTINGS_CATEGORY_DETAILS[activeGroup];
+        const desktopMasterDetail = activeGroup === 'overview'
+            && window.matchMedia('(min-width: 609px)').matches;
+        const viewGroup = desktopMasterDetail ? 'profile' : activeGroup;
+        const menuGroup = viewGroup === 'status-factors' ? 'status' : viewGroup;
+        const details = SETTINGS_GROUP_DETAILS[viewGroup] || SETTINGS_CATEGORY_DETAILS[viewGroup];
+        const settingsRootEl = document.getElementById('settings-screen');
+        if (settingsRootEl) settingsRootEl.dataset.settingsGroup = activeGroup;
         const title = document.getElementById('settings-group-title');
         if (title) {
             title.textContent = details.title;
-            if (activeGroup === 'status' || activeGroup === 'client') {
+            if (viewGroup === 'status' || viewGroup === 'client') {
                 const icon = document.createElement('span');
                 icon.className = 'settings-category-icon settings-heading-icon nui-icon';
                 icon.setAttribute('aria-hidden', 'true');
-                icon.innerHTML = ICONS[activeGroup];
+                icon.innerHTML = ICONS[viewGroup];
                 title.prepend(icon);
             }
         }
@@ -3007,42 +3142,42 @@ export async function showSettingsScreen(
             else button.removeAttribute('aria-current');
         });
         document.querySelectorAll('.settings-group-panel').forEach((panel) => {
-            panel.hidden = panel.dataset.settingsPanel !== activeGroup;
+            panel.hidden = panel.dataset.settingsPanel !== viewGroup;
         });
-        signupInvites.select(activeGroup);
-        if (activeGroup === 'profile') void loadProfileBadges?.(requestedBadge);
-        if (activeGroup === 'home') {
+        signupInvites.select(viewGroup);
+        if (viewGroup === 'profile') void loadProfileBadges?.(requestedBadge);
+        if (viewGroup === 'home') {
             setupHomeTabsCustomizer();
         }
-        if (activeGroup === 'menu') {
+        if (viewGroup === 'menu') {
             setupSideMenuCustomizer();
         }
-        if (activeGroup === 'sessions') {
+        if (viewGroup === 'sessions') {
             void loadLoginSecuritySessions();
             void loadBlockedLoginIps();
         }
-        if (activeGroup === 'login') void loadAuthProvidersSettings();
+        if (viewGroup === 'login') void loadAuthProvidersSettings();
         else providerRequest?.abort();
-        if (activeGroup === 'filters') {
+        if (viewGroup === 'filters') {
             void loadMutedUsers();
             void loadBlockedUsers();
         }
-        if (activeGroup === 'notifications') void loadPushSettingsState();
+        if (viewGroup === 'notifications') void loadPushSettingsState();
         const soundHost = document.getElementById('settings-sound-root');
         const selection = ++soundSelection;
-        if (activeGroup === 'sound' && soundHost && !soundPickerCleanup) {
+        if (viewGroup === 'sound' && soundHost && !soundPickerCleanup) {
             void loadStylesheets('sound').then(() => {
                 if (selection === soundSelection && soundHost.isConnected) {
                     soundPickerCleanup = mountSoundSettings(soundHost);
                 }
             }).catch(console.error);
-        } else if (activeGroup !== 'sound' && soundPickerCleanup) {
+        } else if (viewGroup !== 'sound' && soundPickerCleanup) {
             soundPickerCleanup();
             soundPickerCleanup = null;
             soundHost?.replaceChildren();
         }
         const messagePrivacyHost = document.getElementById('settings-message-privacy-root');
-        if (activeGroup === 'privacy') {
+        if (viewGroup === 'privacy') {
             if (messagePrivacyHost && !messagePrivacyCleanup) {
                 messagePrivacyCleanup = mountPrivacyPanel(messagePrivacyHost, {
                     confirm: (message) => showAppConfirm(message),
@@ -3054,23 +3189,23 @@ export async function showSettingsScreen(
             messagePrivacyCleanup = null;
             messagePrivacyHost?.replaceChildren();
         }
-        if (activeGroup === 'storage') void loadUserStorage();
-        if (activeGroup === 'apps') {
+        if (viewGroup === 'storage') void loadUserStorage();
+        if (viewGroup === 'apps') {
             void loadGithubApplication();
             void loadAuthorizedApps();
         }
-        if (activeGroup === 'api') void loadUserBotTokens();
-        if (activeGroup === 'imposter') void loadImposters();
-        if (activeGroup === 'resources') {
+        if (viewGroup === 'api') void loadUserBotTokens();
+        if (viewGroup === 'imposter') void loadImposters();
+        if (viewGroup === 'resources') {
             renderCredits();
             renderResourceLinks();
         }
-        if (activeGroup === 'client') void loadClientSettings();
-        if (activeGroup === 'status') {
+        if (viewGroup === 'client') void loadClientSettings();
+        if (viewGroup === 'status') {
             void loadSettingsStatus();
             void loadSettingsDisplayRanks();
         }
-        if (activeGroup === 'status-factors') void loadSettingsTrustFactors();
+        if (viewGroup === 'status-factors') void loadSettingsTrustFactors();
     };
 
     const dangerZone = document.querySelector('.settings-danger-zone');
@@ -3110,20 +3245,71 @@ export async function showSettingsScreen(
     bindSettingsHandleEditor(settingsRoot, () => requestSettingsSave(document.getElementById('settings-form')));
     const stopUsageUpdates = bindSettingsNetworkUsage(settingsRoot);
     settingsScreenContext?.addCleanup(stopUsageUpdates);
+    const detail = settingsRoot.querySelector('#settings-form');
+    const detailHeading = detail.querySelector('.settings-detail-heading');
+    const updateHeadingHeight = () => {
+        detail.style.setProperty('--settings-heading-height', `${detailHeading.offsetHeight}px`);
+    };
+    const headingObserver = new ResizeObserver(updateHeadingHeight);
+    headingObserver.observe(detailHeading);
+    updateHeadingHeight();
+    settingsScreenContext?.addCleanup(() => headingObserver.disconnect());
+    detail.addEventListener('focusin', (event) => {
+        const target = event.target;
+        if (detailHeading.contains(target)) return;
+        if (target.getBoundingClientRect().top < detailHeading.getBoundingClientRect().bottom) {
+            target.scrollIntoView({ block: 'nearest' });
+        }
+    });
+
     bindSettingsDiscovery(settingsRoot, selectSettingsGroup);
     initAdvancedThemeSettings(settingsRoot);
     const badgeRoute = /^#settings\/profile\/badges(?:\?([^#]*))?$/.exec(location.hash);
     const requestedBadge = badgeRoute && new URLSearchParams(badgeRoute[1]).get('badge');
     if (badgeRoute?.[1]) history.replaceState(history.state, '', '#settings/profile/badges');
     selectSettingsGroup(initialGroup, requestedBadge);
+    const settingsViewport = window.matchMedia('(min-width: 609px)');
+    const syncSettingsViewport = () => {
+        if (getSettingsGroupFromHash() === 'overview') selectSettingsGroup('overview', requestedBadge);
+    };
+    settingsViewport.addEventListener('change', syncSettingsViewport);
+    settingsScreenContext?.addCleanup(() => {
+        settingsViewport.removeEventListener('change', syncSettingsViewport);
+    });
     if (badgeRoute) {
         const picker = settingsRoot.querySelector('#settings-post-badges');
         picker.tabIndex = -1;
         requestAnimationFrame(() => {
             if (!picker.isConnected || location.hash !== '#settings/profile/badges') return;
-            const heading = settingsRoot.querySelector('.settings-detail-heading');
-            picker.style.scrollMarginBlockStart = (heading?.offsetHeight || 0) + 'px';
+            updateHeadingHeight();
+            const form = document.getElementById('settings-form');
+            const heading = form?.querySelector('.settings-detail-heading');
+            const margin = (heading?.offsetHeight || 0) + 12;
+            picker.style.scrollMarginTop = `${margin}px`;
+            if (form) {
+                const pickerOffset = picker.getBoundingClientRect().top - form.getBoundingClientRect().top + form.scrollTop;
+                const targetScroll = Math.max(0, pickerOffset - margin);
+                const maxScroll = form.scrollHeight - form.clientHeight;
+                if (maxScroll < targetScroll) {
+                    const spacer = document.createElement('div');
+                    spacer.setAttribute('aria-hidden', 'true');
+                    spacer.style.flex = '0 0 auto';
+                    spacer.style.height = `${targetScroll - maxScroll}px`;
+                    form.append(spacer);
+                }
+            }
             picker.scrollIntoView({ block: 'start' });
+            if (form && heading) {
+                const headingTop = heading.getBoundingClientRect().top;
+                const clipped = [...form.querySelectorAll('p, button, input, textarea, label')].find((element) => {
+                    if (heading.contains(element)) return false;
+                    const box = element.getBoundingClientRect();
+                    return box.height > 0 && box.bottom > headingTop && box.top < headingTop;
+                });
+                if (clipped) {
+                    form.scrollTop += Math.ceil(clipped.getBoundingClientRect().bottom - headingTop + 8);
+                }
+            }
             picker.focus({ preventScroll: true });
         });
     }
@@ -3254,6 +3440,7 @@ export async function showSettingsScreen(
                 }
                 return;
             }
+            if (handleQuickSpaceSettingChange(control)) return;
             if (control.id === 'setting-language') {
                 if (await setLanguage(control.value)) window.location.reload();
                 else control.value = getLanguage();

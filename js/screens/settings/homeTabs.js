@@ -1,6 +1,6 @@
 import { getCurrentUser } from '../../state.js';
 
-export const DEFAULT_HOME_TABS = Object.freeze([]);
+export const DEFAULT_HOME_TABS = Object.freeze(['foryou', 'following', 'announce', 'groups']);
 
 export function getSavedHomeTabs() {
     const user = getCurrentUser();

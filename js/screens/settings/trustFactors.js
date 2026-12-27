@@ -1,7 +1,7 @@
 import { formatDetailedPostTimestamp } from '../../utils/helpers.js';
 import { createIconElement } from '../../icons.js';
 import { t } from '../../modules/i18n.js';
-import { TRUST_COLORS } from './status.js';
+import { TRUST_COLORS, trustRankLabel } from './status.js';
 
 const SUMMARY_PATH = '/users/me/reputation/summary';
 const FACTORS_PATH = '/users/me/reputation/factors';
@@ -315,7 +315,7 @@ export function bindSettingsTrustFactors(root, context) {
         const score = Number(trust.score);
         const nextAt = Number(trust.nextAt) > 0 ? Number(trust.nextAt) : null;
         const rankColor = TRUST_COLORS[trust.rank] || TRUST_COLORS.Unknown;
-        rankEl.textContent = trust.rank;
+        rankEl.textContent = trustRankLabel(trust.rank);
         host.style.setProperty('--trust-rank-color', rankColor);
         scoreEl.textContent = nextAt ? `${formatOne(score)} / ${nextAt}` : formatOne(score);
 
@@ -331,11 +331,11 @@ export function bindSettingsTrustFactors(root, context) {
         if (trust.nextRank && nextAt) {
             const remaining = Math.max(0, nextAt - score);
             nextEl.textContent = t('settings.trustfactors.next_rank', {
-                rank: trust.nextRank,
+                rank: trustRankLabel(trust.nextRank),
                 remaining: formatOne(remaining),
             });
         } else if (trust.nextRank) {
-            nextEl.textContent = t('settings.trustfactors.next_rank_no_target', { rank: trust.nextRank });
+            nextEl.textContent = t('settings.trustfactors.next_rank_no_target', { rank: trustRankLabel(trust.nextRank) });
         } else {
             nextEl.textContent = t('settings.trustfactors.top_rank');
         }

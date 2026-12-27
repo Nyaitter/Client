@@ -502,6 +502,7 @@ body[data-active-screen='dm-screen'] #content-area {
 }
 
 .dm-empty-state p {
+    white-space: pre-line;
     margin: 0 0 1.25rem;
     line-height: 1.5;
 }
@@ -1917,6 +1918,10 @@ button.dm-reply-reference:focus-visible {
 [data-nyaitter-ui='nui'] .dm-tabs-container.nui-tabs {
     flex-wrap: nowrap;
     gap: 0;
+}
+
+[data-nyaitter-ui='nui'] .dm-tabs-container .dm-tab-button.nui-tab {
+    flex: 1 1 0;
 }
 
 /* 旧来の下線インジケータは nui-tab のインジケータと重複するため抑制する。 */

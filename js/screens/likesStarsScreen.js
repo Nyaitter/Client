@@ -6,7 +6,8 @@ import { getAuxiliaryPostPageCache } from '../modules/auxiliaryCaches.js';
 import { loadOwnReactionPosts } from '../modules/pagination.js';
 import { showLoading, escapeHTML } from '../utils/helpers.js';
 
-import { getActiveScreenContext, showScreenCompat } from '../screenManager.js';
+import { showScreenCompat } from '../screenManager.js';
+import { mountBookmarkFolders } from './bookmarkFolders.js';
 import { closeScopedListSearch, loadScopedList } from '../modules/scopedListSearch.js';
 
 export async function showLikesScreen(showScreenFn = null) {
@@ -19,6 +20,8 @@ export async function showStarsScreen(showScreenFn = null) {
 
 async function showReactionList(type, content, field, showScreenFn) {
     const user = getCurrentUser();
+    const context = showScreenCompat(`${type}-screen`, showScreenFn);
+    if (!context) return;
     const title = escapeHTML(t(`nav.${type}`));
     const search = escapeHTML(t('nav.search_placeholder'));
     DOM.pageHeaderMain.innerHTML = `<div class="header-with-action-button">
@@ -27,8 +30,6 @@ async function showReactionList(type, content, field, showScreenFn) {
     </div>`;
     const trigger = DOM.pageHeaderMain.querySelector('.scoped-list-header-search-button');
     trigger?.firstElementChild?.setAttribute('aria-hidden', 'true');
-    showScreenCompat(`${type}-screen`, showScreenFn);
-
     clearContent(content);
     if (!user) {
         renderLoggedOut(content);
@@ -36,12 +37,20 @@ async function showReactionList(type, content, field, showScreenFn) {
         return;
     }
 
-    const context = getActiveScreenContext();
     const ids = user[field] || [];
     const saved = window.history.state?.__nyaitterReactionListSearch;
     const matchesSavedScope = saved?.type === type && saved?.userId === user.id;
-    await loadScopedList(content, loadOwnReactionPosts, type, {
-        isCurrent: () => getCurrentUser()?.id === user.id,
+    const list = type === 'stars' ? document.createElement('div') : content;
+    const isCurrent = () => list.isConnected && !context.signal.aborted && getCurrentUser()?.id === user.id;
+    let decoratePost;
+    if (type === 'stars') {
+        list.className = 'bookmark-all';
+        content.append(list);
+        decoratePost = mountBookmarkFolders(content, list, trigger, isCurrent);
+    }
+    await loadScopedList(list, loadOwnReactionPosts, type, {
+        decoratePost,
+        isCurrent,
         signal: context?.signal,
         ids,
         pageCache: getAuxiliaryPostPageCache(`${user.id}:${type}:${ids.join(',')}`),
@@ -71,5 +80,6 @@ export function renderLoggedOut(content) {
 
 export function clearContent(content) {
     closeScopedListSearch(content);
+    if (content === DOM.starsContent) closeScopedListSearch(content.querySelector(':scope > .bookmark-all'));
     content?.replaceChildren();
 }

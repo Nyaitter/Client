@@ -1,3 +1,4 @@
+import { postTextWithoutUrlAttachments } from '../utils/urlAttachment.js';
 import { getLanguage, t } from './i18n.js';
 import { autoTranslateEnabled, whenVisible } from './translate.js';
 import { languageDisplayName, sameLanguage, translateText } from './translateText.js';
@@ -808,7 +809,7 @@ function getDmEditAppliedPosts(load, posts, { mergeErrors = false } = {}) {
             return next === post ? post : next;
         }
         if (mergeErrors && load.overflows.has(key) && isDmEditMessage(post)) {
-            return { ...post, message: post.content ?? post.message ?? '' };
+            return { ...post, message: postTextWithoutUrlAttachments(post.content ?? post.message) };
         }
         return post;
     });

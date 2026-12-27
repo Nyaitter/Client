@@ -837,6 +837,14 @@ self.addEventListener('push', (event) => {
     const title = String(payload.title || 'Nyaitter').slice(0, 80);
     const iconUrl = await resolvePushIconUrl(payload.icon);
     let body = String(payload.body || '');
+    const postSource = payload.target_post?.content;
+    const attachmentMode = '[attach=@url-v1 /]\n';
+    if (typeof postSource === 'string' && postSource.startsWith(attachmentMode)) {
+      // The push payload contains a prefix of the post, which can end within a token.
+      const visible = postSource.slice(attachmentMode.length)
+        .split(/(?:^|\n)\[attach=@url[+-]/, 1)[0].trim();
+      body = visible.length > 60 ? visible.slice(0, 60) + '…' : visible;
+    }
     if (payload.dm_e2e) {
       const decrypted = await Promise.race([
         decryptDmPushBody(payload).catch(() => null),

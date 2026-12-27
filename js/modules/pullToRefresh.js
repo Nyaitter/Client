@@ -84,7 +84,7 @@ export function getActivePullToRefreshContext() {
             return { type: 'likes' };
         }
     }
-    if (currentHash === '#stars') {
+    if (currentHash === '#bookmarks' || currentHash === '#stars') {
         const starsScreen = document.getElementById('stars-screen');
         if (starsScreen && !starsScreen.classList.contains('hidden')) {
             return { type: 'stars' };
@@ -222,9 +222,24 @@ export function setupTimelinePullToRefresh(onRefresh) {
         return false;
     };
 
+    const CALL_OVERLAY_SELECTOR = [
+        '.call-floating-bar',
+        '.call-floating-bars',
+        '#call-floating-bars',
+        '#call-screen',
+        '.call-panel',
+        '.nyaitter-toast.is-call',
+        '.mcs-dock',
+        '[data-call-bar-action]',
+        '[data-window-action]',
+    ].join(', ');
+
+    const startsInCallOverlay = (target) => Boolean(target?.closest?.(CALL_OVERLAY_SELECTOR));
+
     const canStartPull = (target, event) => {
         if (window.scrollY > 0) return false;
         if (!getActivePullToRefreshContext()) return false;
+        if (startsInCallOverlay(target)) return false;
         if (target && target.closest('.modal-overlay:not(.hidden), .nyaitter-toast, textarea, input[type="text"], input[type="search"], .post-form, #advanced-theme-editor, #advtheme-rotate-handle, .markdown-syntax-panel')) {
             return false;
         }
@@ -306,6 +321,12 @@ export function setupTimelinePullToRefresh(onRefresh) {
 
     document.addEventListener('touchmove', (event) => {
         if (!trackingPull || refreshInProgress) return;
+        const target = event.target instanceof Element ? event.target : null;
+        if (startsInCallOverlay(target)) {
+            trackingPull = false;
+            resetIndicator();
+            return;
+        }
         const touch = event.touches[0];
         if (!touch) {
             trackingPull = false;

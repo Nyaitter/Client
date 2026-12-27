@@ -248,19 +248,21 @@ function openGroupModal() {
     modal.innerHTML = `<div class="modal-content group-modal-content nui-modal" style="width: min(544px, calc(100% - 2rem)); padding: 0;">
         <button type="button" class="modal-close-btn" aria-label="${t('common.close')}">×</button>
         <form id="group-modal-form" class="nui-form group-modal-form">
-            <header class="group-modal-heading"><h3 id="group-modal-title" class="nui-modal-title">${t('group.create_title')}</h3><p class="nui-help-text">${t('group.modal_help_create')}</p></header>
-            <div class="group-edit-hero">
-                <button type="button" class="group-edit-banner" id="group-header-picker" title="${t('group.header_select_title')}"></button>
-                <input type="file" id="group-header-input" accept="image/*" class="hidden">
-                <div class="group-edit-main">
-                    <button type="button" class="group-edit-avatar" id="group-icon-picker" title="${t('group.icon_select_title')}"></button>
-                    <input type="file" id="group-icon-input" accept="image/*" class="hidden">
-                    <input name="name" class="group-edit-name" maxlength="100" required placeholder="${t('group.name_label')}" aria-label="${t('group.name_label')}">
+            <div class="group-modal-body">
+                <header class="group-modal-heading"><h3 id="group-modal-title" class="nui-modal-title">${t('group.create_title')}</h3><p class="nui-help-text">${t('group.modal_help_create')}</p></header>
+                <div class="group-edit-hero">
+                    <button type="button" class="group-edit-banner" id="group-header-picker" title="${t('group.header_select_title')}"></button>
+                    <input type="file" id="group-header-input" accept="image/*" class="hidden">
+                    <div class="group-edit-main">
+                        <button type="button" class="group-edit-avatar" id="group-icon-picker" title="${t('group.icon_select_title')}"></button>
+                        <input type="file" id="group-icon-input" accept="image/*" class="hidden">
+                        <input name="name" class="group-edit-name" maxlength="100" required placeholder="${t('group.name_label')}" aria-label="${t('group.name_label')}">
+                    </div>
                 </div>
+                <label>${t('report.description_label')}<textarea name="description" class="nui-input" maxlength="2000" rows="4" placeholder="${t('group.description_placeholder')}"></textarea></label>
+                <label>${t('group.visibility_label')}</label>
+                ${renderVisibilityCards()}
             </div>
-            <label>${t('report.description_label')}<textarea name="description" class="nui-input" maxlength="2000" rows="4" placeholder="${t('group.description_placeholder')}"></textarea></label>
-            <label>${t('group.visibility_label')}</label>
-            ${renderVisibilityCards()}
             <div class="settings-save-row"><button type="button" class="nui-button-secondary group-ui-secondary-button group-modal-cancel-button" data-nui="button-secondary" data-close-group-modal>${t('common.cancel')}</button><button type="submit" class="nui-button settings-primary-button" data-nui="button">${t('common.create')}</button></div>
         </form>
     </div>`;

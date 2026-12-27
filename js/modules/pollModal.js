@@ -1,5 +1,5 @@
 import { t } from './i18n.js';
-import { escapeHTML, showAppAlert } from '../utils/helpers.js';
+import { escapeHTML, enhanceDateTimeLocal, showAppAlert } from '../utils/helpers.js';
 
 let D = {};
 
@@ -159,6 +159,7 @@ export function openCreatePollModal(container, pollId = null) {
     const defaultDate = new Date(Date.now() + 24 * 3600 * 1000);
     const tzOffset = defaultDate.getTimezoneOffset() * 60000;
     dtInput.value = new Date(defaultDate.getTime() - tzOffset).toISOString().slice(0, 16);
+    enhanceDateTimeLocal(dtInput);
 
     const closeModal = () => modal.remove();
     modal.querySelector('#poll-modal-close-btn').addEventListener('click', closeModal);

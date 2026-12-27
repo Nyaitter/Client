@@ -786,6 +786,17 @@ function syncCallBar(record) {
         let barOffsetX = 0;
         let barOffsetY = 0;
         let barDrag = null;
+        const isolateCallBarTouch = event => {
+            event.stopPropagation();
+        };
+        const onBarTouchMove = event => {
+            event.stopPropagation();
+            if (barDrag?.moved && event.cancelable) event.preventDefault();
+        };
+        bar.addEventListener('touchstart', isolateCallBarTouch, { passive: true });
+        bar.addEventListener('touchmove', onBarTouchMove, { passive: false });
+        bar.addEventListener('touchend', isolateCallBarTouch, { passive: true });
+        bar.addEventListener('touchcancel', isolateCallBarTouch, { passive: true });
         const onBarDragMove = event => {
             if (!barDrag || event.pointerId !== barDrag.pointerId) return;
             const dx = event.clientX - barDrag.startX;
@@ -802,6 +813,7 @@ function syncCallBar(record) {
             barOffsetY = barDrag.baseY + shiftY / barDrag.scale;
             bar.style.setProperty('--call-bar-offset', `${barOffsetX}px ${barOffsetY}px`);
             event.preventDefault();
+            event.stopPropagation();
         };
         const endBarDrag = event => {
             if (!barDrag || event.pointerId !== barDrag.pointerId) return;

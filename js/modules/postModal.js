@@ -55,9 +55,7 @@ function handleDockScrollGuard(event) {
     const nav = document.getElementById('left-nav');
     const target = event.target;
     const insideDock = target instanceof Node && nav?.contains(target);
-    const draftsMenu = target?.closest?.('.post-drafts-menu[data-draft-scope="dock"]');
-    const scroller = insideDock ? findDockScroller(target, nav)
-        : draftsMenu ? findDockScroller(target, draftsMenu.parentElement) : null;
+    const scroller = insideDock ? findDockScroller(target, nav) : null;
     const deltaY = event.type === 'wheel'
         ? event.deltaY
         : dockTouchStartY === null ? 0 : dockTouchStartY - (event.touches[0]?.clientY ?? dockTouchStartY);
@@ -107,7 +105,9 @@ function handleDockComposerClosing() {
     const host = document.querySelector('#left-nav > .modern-dock-composer');
     if (host) {
         host.inert = true;
-        D.closeComposerDrafts(host.querySelector('.post-form-container-modal'));
+        const container = host.querySelector('.post-form-container-modal');
+        D.closePostOptions(container);
+        D.closeComposerDrafts(container);
     }
     for (const field of host?.querySelectorAll('textarea, input, [contenteditable="true"]') || []) {
         if (typeof field.blur === 'function') field.blur();
@@ -201,6 +201,7 @@ export function closeDockComposer() {
     detachDockScrollGuard();
     const host = document.querySelector('#left-nav > .modern-dock-composer');
     const container = host?.querySelector('.post-form-container-modal');
+    D.closePostOptions(container);
     D.closeComposerDrafts(container);
     container?.replaceChildren();
     host?.remove();
@@ -233,7 +234,7 @@ function unlockPostModalScroll() {
 
 function handlePostModalKeydown(event) {
     const modal = DOM.postModal;
-    if (!modal || modal.classList.contains('hidden')) return;
+    if (!modal || modal.classList.contains('hidden') || event.defaultPrevented) return;
     if (event.key === 'Escape') {
         event.preventDefault();
         closePostModal();
@@ -310,6 +311,7 @@ export function openPostModal(replyTo = null, quotingPost = null, { initialConte
     setQuotingPost(quotingPost);
     postModalReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 
+    D.closePostOptions(modalFormContainer);
     D.closeComposerDrafts(modalFormContainer);
     const draftScope = replyTo || quotingPost ? null : 'modal';
     modalFormContainer.inert = false;
@@ -387,6 +389,7 @@ export function closePostModal() {
     const container = postModal.querySelector('.post-form-container-modal');
     if (container) {
         container.inert = true;
+        D.closePostOptions(container);
         D.closeComposerDrafts(container);
     }
     trackModalClose('post');

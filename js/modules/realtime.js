@@ -1,3 +1,4 @@
+import { postTextWithoutUrlAttachments } from '../utils/urlAttachment.js';
 import { postEditEchoes } from './postEditEcho.js';
 // The call stack (callsCore) is only needed while a call is active. Call
 // events are always consumed by the call handler (events for rooms without
@@ -94,6 +95,7 @@ import {
     setRealtimeSummaryFreshTimer,
 } from '../state.js';
 import { showToast, showAppAlert } from '../utils/helpers.js';
+import { tryOpenQuickSpaceDetail } from './quickspaceBridge.js';
 import { isDataSaverEnabled } from './theme.js';
 import {
     invalidateDmCaches,
@@ -374,7 +376,7 @@ function handleNotificationNewEvent(event, user, notifications) {
             }
         }
         const preview = typeof normalized.targetPost?.content === 'string'
-            ? normalized.targetPost.content.replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim()
+            ? postTextWithoutUrlAttachments(normalized.targetPost.content).replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim()
             : '';
         if (isCall) {
             const targetId = normalized.target?.kind === 'dm' || normalized.target?.kind === 'stage' ? normalized.target.id : null;
@@ -404,6 +406,7 @@ function handleNotificationNewEvent(event, user, notifications) {
                         duration: 45000,
                         onInteract: () => { void notifications.markNotificationItemAsReadSilently(notificationId); },
                         onClick: () => {
+                            if (callHash && tryOpenQuickSpaceDetail(callHash)) return;
                             void loadCallsModule()
                                 .then((module) => module.openCall(callKind, targetId, { requireActive: true, autoJoin: true }))
                                 .catch((error) => showAppAlert(error.message));
@@ -418,7 +421,8 @@ function handleNotificationNewEvent(event, user, notifications) {
                 body: preview || undefined,
                 onInteract: () => { void notifications.markNotificationItemAsReadSilently(notificationId); },
                 onClick: () => {
-                    window.location.hash = notifications.getNotificationTargetHash(normalized);
+                    const hash = notifications.getNotificationTargetHash(normalized);
+                    if (!tryOpenQuickSpaceDetail(hash)) window.location.hash = hash;
                 },
             });
         }
