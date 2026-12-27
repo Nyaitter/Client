@@ -399,6 +399,7 @@
   "settings.client.no_source": "クライアントの配布元が設定されていません。",
   "settings.client.checking": "更新を確認しています…",
   "settings.client.offline": "サーバーに接続できませんでした。オフラインの可能性があります。",
+  "settings.client.empty": "表示できるバージョンがありません。",
   "settings.client.unsupported": "この環境ではクライアントの更新に対応していません。",
   "settings.imposter.description": "1つのNyaitter IDから複数作れる偽のIDです。",
   "settings.api.key": "APIキー",

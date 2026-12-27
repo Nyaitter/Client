@@ -358,10 +358,12 @@ export function createClient({ cache, fetch: fetchImpl, rawBase: rawBaseOption, 
         let lastError = null;
         for (let attempt = 0; attempt <= RETRY_DELAYS_MS.length; attempt++) {
             if (attempt > 0) await sleep(RETRY_DELAYS_MS[attempt - 1]);
+            options?.signal?.throwIfAborted();
             let res;
             try {
                 res = await doFetch(url, options);
             } catch (error) {
+                options?.signal?.throwIfAborted();
                 lastError = error;
                 continue;
             }
@@ -376,15 +378,17 @@ export function createClient({ cache, fetch: fetchImpl, rawBase: rawBaseOption, 
 
     // ソースから導出した URL で取得し、応答のバイト列を返す。
     // 一時的な失敗（接続エラー、読み取りの中断、サーバー側の応答エラー）は再試行する。
-    async function fetchBytes(repo, ref, filePath) {
+    async function fetchBytes(repo, ref, filePath, signal) {
         const url = `${rawBaseFor(repo, rawBase)}/${ref}/${filePath}`;
         let lastError = null;
         for (let attempt = 0; attempt <= RETRY_DELAYS_MS.length; attempt++) {
             if (attempt > 0) await sleep(RETRY_DELAYS_MS[attempt - 1]);
+            signal?.throwIfAborted();
             let res;
             try {
-                res = await doFetch(url);
+                res = await doFetch(url, signal ? { signal } : undefined);
             } catch (error) {
+                signal?.throwIfAborted();
                 lastError = error;
                 continue;
             }
@@ -403,6 +407,7 @@ export function createClient({ cache, fetch: fetchImpl, rawBase: rawBaseOption, 
             try {
                 return await readResponseBytes(res);
             } catch (error) {
+                signal?.throwIfAborted();
                 lastError = error;
             }
         }
@@ -414,8 +419,8 @@ export function createClient({ cache, fetch: fetchImpl, rawBase: rawBaseOption, 
         throw wrapped;
     }
 
-    async function fetchText(repo, ref, filePath) {
-        return textDecoder.decode(await fetchBytes(repo, ref, filePath));
+    async function fetchText(repo, ref, filePath, signal) {
+        return textDecoder.decode(await fetchBytes(repo, ref, filePath, signal));
     }
 
     // 前後の時間を計る必要はなく、順序も問わない一括処理を並列で回す。
@@ -446,25 +451,29 @@ export function createClient({ cache, fetch: fetchImpl, rawBase: rawBaseOption, 
 
     // 索引の先頭ファイルを読む。置き場所はタグ nap-index を先に試し、
     // 無ければ移行前のブランチ nap/index を使う。
-    async function readIndexHead(repo) {
+    async function readIndexHead(repo, signal) {
         try {
-            const text = await fetchText(repo, 'nap-index', 'index.json');
+            const text = await fetchText(repo, 'nap-index', 'index.json', signal);
             return { ref: 'nap-index', head: JSON.parse(text) };
         } catch {
-            const text = await fetchText(repo, 'nap/index', 'index.json');
+            signal?.throwIfAborted();
+            const text = await fetchText(repo, 'nap/index', 'index.json', signal);
             return { ref: 'nap/index', head: JSON.parse(text) };
         }
     }
 
     // 配信サーバーの版一覧を1ページ分返す。API は新しい順に返す。
-    async function fetchVersionsPage(repo, cursor, fresh) {
+    async function fetchVersionsPage(repo, cursor, fresh, signal) {
         const suffix = cursor
             ? `/versions?limit=100&cursor=${encodeURIComponent(cursor)}`
             : '/versions?limit=100';
-        const res = await requestWithRetry(apiUrlFor(repo, suffix), fresh ? { cache: 'no-store' } : undefined);
+        const res = await requestWithRetry(apiUrlFor(repo, suffix), { signal, cache: fresh ? 'no-store' : 'default' });
         if (!res || !res.ok) throw new Error(`HTTP ${res ? res.status : '?'}`);
         const data = await res.json();
-        const list = Array.isArray(data) ? data : data.versions || [];
+        const list = Array.isArray(data) ? data : data?.versions;
+        if (!Array.isArray(list) || list.some(entry => typeof entry?.id !== 'string' || !entry.id)) {
+            throw new Error('Invalid version list');
+        }
         return {
             entries: list.map((entry) => ({
                 id: entry.id,
@@ -482,13 +491,13 @@ export function createClient({ cache, fetch: fetchImpl, rawBase: rawBaseOption, 
 
     // 索引から版の一覧を返す。latestOnly では先頭ファイルと最後のチャンクだけを読む。
     // 各項目の tag は、正式版では null、TestVersion ではそのラベル。
-    async function listVersions(repo, { latestOnly = false, fresh = false } = {}) {
+    async function listVersions(repo, { latestOnly = false, fresh = false, signal } = {}) {
         if (viaApi) {
             try {
                 const entries = [];
                 let cursor = null;
                 for (;;) {
-                    const page = await fetchVersionsPage(repo, cursor, fresh);
+                    const page = await fetchVersionsPage(repo, cursor, fresh, signal);
                     entries.push(...page.entries);
                     if (latestOnly || !page.nextCursor) break;
                     cursor = page.nextCursor;
@@ -498,10 +507,11 @@ export function createClient({ cache, fetch: fetchImpl, rawBase: rawBaseOption, 
                 return { total: entries.length, entries };
             } catch (_) {}
         }
-        const { ref: indexRef, head } = await readIndexHead(repo);
+        signal?.throwIfAborted();
+        const { ref: indexRef, head } = await readIndexHead(repo, signal);
         const defs = latestOnly ? head.chunks.slice(-1) : head.chunks;
         const lists = await mapWithConcurrency(defs, async (def) =>
-            JSON.parse(textDecoder.decode(await fetchBytes(repo, indexRef, def.file))),
+            JSON.parse(textDecoder.decode(await fetchBytes(repo, indexRef, def.file, signal))),
         );
         const entries = [];
         for (const list of lists) {

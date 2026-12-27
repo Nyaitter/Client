@@ -74,22 +74,15 @@
 
 @media (max-width: 544px) {
     #ranking-metrics.nui-tabs {
-        display: flex;
-        flex-wrap: wrap;
-        overflow: visible;
-        row-gap: 0.2rem;
+        margin-inline: 0;
+        overflow-x: auto;
     }
 
     #ranking-metrics .nui-tab {
-        flex: 1 1 42%;
-        min-width: 0;
-        padding: 0.55rem 0.25rem 0.65rem;
+        flex: 1 0 0;
+        min-width: min-content;
+        padding: 0.55rem 0.65rem 0.65rem;
         font-size: 12px;
-    }
-
-    html[lang='ja'] #ranking-metrics .nui-tab {
-        flex-basis: 28%;
-        padding-inline: 0.2rem;
     }
 }
 

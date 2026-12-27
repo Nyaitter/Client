@@ -368,6 +368,7 @@
   "settings.client.no_source": "📦 🌐 🚫 ⚙️",
   "settings.client.checking": "🔍 🔄 ⏳",
   "settings.client.offline": "🖥️ 📡 ❌ · 📶 🚫 ❓",
+  "settings.client.empty": "🖥️ ∅",
   "settings.client.unsupported": "🔄 💻 🚫 🌐",
   "settings.imposter.description": "🎭 🔢 1️⃣ 🆔 Nyaitter",
   "settings.api.key": "🔑 API",

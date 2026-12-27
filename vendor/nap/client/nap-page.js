@@ -87,10 +87,10 @@ export function createNapPage(options = {}) {
     const client = givenClient || createClient({ rawBase, fetch: fetchImpl, cache: cache || createCacheStorageCache() });
     let currentVersionId = options.currentVersionId || null;
 
-    async function runningVersion(bootPath) {
+    async function runningVersion(bootPath, signal) {
         if (!bootPath) return '';
         try {
-            const response = await (fetchImpl || globalThis.fetch)('./version-manifest.json', { cache: 'no-store' });
+            const response = await (fetchImpl || globalThis.fetch)('./version-manifest.json', { cache: 'no-store', signal });
             if (!response.ok) return '';
             const manifest = await response.json();
             if (!manifest.files?.[bootPath]) return '';
@@ -117,8 +117,8 @@ export function createNapPage(options = {}) {
     }
 
     // 版の一覧。索引の順。各要素は { id, code, tag, commit, source, at, deprecated, description }。
-    async function versions({ fresh = false } = {}) {
-        const { entries } = await client.listVersions(source, { fresh });
+    async function versions({ fresh = false, signal } = {}) {
+        const { entries } = await client.listVersions(source, { fresh, signal });
         return entries;
     }
 

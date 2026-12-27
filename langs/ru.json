@@ -391,6 +391,7 @@
   "settings.client.no_source": "Источник клиента не настроен.",
   "settings.client.checking": "Проверка обновлений…",
   "settings.client.offline": "Не удалось связаться с сервером. Возможно, вы не в сети.",
+  "settings.client.empty": "Нет версий для отображения.",
   "settings.client.unsupported": "Обновления клиента не поддерживаются в этой среде.",
   "settings.imposter.description": "Поддельные ID, которых можно создать несколько из одного Nyaitter ID.",
   "settings.api.key": "Ключ API",

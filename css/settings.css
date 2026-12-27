@@ -599,11 +599,22 @@ body[data-active-screen="settings-screen"] #content-area { flex: 1; min-height: 
     }
     .settings-redesigned .settings-menu-section { display: none; }
     .settings-search { grid-column: 1 / -1; margin: 0; padding: 0 0 4px; }
-    .settings-redesigned #settings-form.settings-detail { padding: 16px 16px 24px; }
+    .settings-redesigned #settings-form.settings-detail { padding: 0 16px 24px; }
+    .settings-redesigned .settings-detail-heading {
+        margin-inline: -16px;
+        padding: 12.8px 16px;
+        border-radius: 0;
+    }
     #settings-screen.settings-redesigned[data-settings-group="overview"] .settings-detail-heading { display: none; }
+    #settings-screen.settings-redesigned[data-settings-group="overview"] #settings-form.settings-detail { padding-top: 16px; }
     .settings-redesigned .settings-group-button { font-size: .73rem; padding: 6.4px 4px; gap: 4.8px; }
     .settings-redesigned .settings-category-icon { width: 12.8px; height: 12.8px; }
     .settings-redesigned .settings-category-icon svg { width: 12.8px; height: 12.8px; }
+}
+@media (max-width: 544px) {
+    .settings-redesigned #settings-form.settings-detail {
+        padding-bottom: calc(60.8px + env(safe-area-inset-bottom, 0px));
+    }
 }
 @media (max-width: 336px) {
     .settings-redesigned .settings-group-button .settings-category-icon { display: none; }
@@ -2298,8 +2309,8 @@ body.client-versions-screen .settings-client-option {
 
 .settings-client-version-list.nui-list--flush,
 [data-nyaitter-ui='nui'] .settings-client-version-list.nui-list.nui-list--flush {
-    display: grid;
-    align-content: start;
+    display: flex;
+    flex-direction: column;
     gap: 0;
     flex: 1 1 auto;
     min-height: 0;
@@ -2317,6 +2328,7 @@ body.client-versions-screen .settings-client-option {
 }
 
 [data-nyaitter-ui='nui'] .settings-client-version-list.nui-list--flush > .settings-client-version-row.nui-list-item {
+    flex: none;
     padding: 0;
     border: 0;
     border-bottom: 0.8px solid var(--border-color);
@@ -2460,10 +2472,13 @@ body.client-versions-screen .settings-client-option {
     overflow-wrap: anywhere;
 }
 
-.settings-client-version-loading {
+.settings-client-version-message {
     display: flex;
+    flex: none;
+    align-items: center;
     justify-content: center;
-    padding: 1.25rem;
+    gap: 0.5rem;
+    padding: 12px 14px;
     list-style: none;
 }
 

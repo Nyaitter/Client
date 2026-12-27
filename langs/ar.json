@@ -391,6 +391,7 @@
   "settings.client.no_source": "لم يتم تكوين مصدر للعميل.",
   "settings.client.checking": "جارٍ التحقق من التحديثات…",
   "settings.client.offline": "تعذر الوصول إلى الخادم. قد تكون غير متصل.",
+  "settings.client.empty": "لا توجد إصدارات لعرضها.",
   "settings.client.unsupported": "تحديثات العميل غير مدعومة في هذه البيئة.",
   "settings.imposter.description": "معرفات مزيفة يمكن إنشاء عدة منها من معرف Nyaitter واحد.",
   "settings.api.key": "مفتاح API",

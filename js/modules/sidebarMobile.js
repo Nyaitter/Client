@@ -70,7 +70,6 @@ export function closeMobileSidebar({ fromHistory = false, restoreFocus = true } 
 
 function setupMobileSidebarOverflow(overlay, signal, navigate) {
     const menu = overlay.querySelector('.mobile-sidebar-menu');
-    const postButton = menu?.querySelector('.nav-item-post');
     const menuLinks = menu
         ? [...menu.querySelectorAll(':scope > a.nav-item')]
         : [];
@@ -127,11 +126,19 @@ function setupMobileSidebarOverflow(overlay, signal, navigate) {
         const focusWasInMenu = menu.contains(focused) || panel.contains(focused);
         const wasOpen = overflow.classList.contains('is-open');
         closeOverflow();
-        flexLinks.forEach(item => menu.insertBefore(item, postButton || null));
+        menu.append(...flexLinks);
         panel.replaceChildren(...pinnedLinks);
         overflow.remove();
-        if (pinnedLinks.length) {
-            menu.insertBefore(overflow, postButton || null);
+        const menuRect = menu.getBoundingClientRect();
+        const style = getComputedStyle(menu);
+        const bottom = menuRect.bottom - parseFloat(style.borderBottomWidth) - parseFloat(style.paddingBottom);
+        if (pinnedLinks.length || flexLinks.at(-1)?.getBoundingClientRect().bottom > bottom) {
+            menu.append(overflow);
+            const toggleRect = toggle.getBoundingClientRect();
+            if (toggleRect.bottom > bottom) {
+                const split = flexLinks.findLastIndex(item => item.getBoundingClientRect().top + toggleRect.height <= bottom);
+                panel.prepend(...flexLinks.slice(Math.max(0, split)));
+            }
             if (wasOpen) {
                 overflow.classList.add('is-open');
                 panel.classList.remove('hidden');
@@ -148,14 +155,24 @@ function setupMobileSidebarOverflow(overlay, signal, navigate) {
 
     applyOverflow();
     let resizeFrame = 0;
-    window.addEventListener('resize', () => {
+    let menuSize = menu.getBoundingClientRect();
+    const scheduleOverflow = () => {
         if (resizeFrame) return;
         resizeFrame = requestAnimationFrame(() => {
             resizeFrame = 0;
-            if (overflow.classList.contains('is-open')) positionOverflowPanel();
+            applyOverflow();
         });
-    }, { passive: true, signal });
+    };
+    const menuObserver = new ResizeObserver(() => {
+        const nextSize = menu.getBoundingClientRect();
+        if (nextSize.width === menuSize.width && nextSize.height === menuSize.height) return;
+        menuSize = nextSize;
+        scheduleOverflow();
+    });
+    menuObserver.observe(menu);
+    window.addEventListener('resize', scheduleOverflow, { passive: true, signal });
     signal.addEventListener('abort', () => {
+        menuObserver.disconnect();
         cancelAnimationFrame(resizeFrame);
         closeOverflow();
     }, { once: true });
@@ -272,10 +289,10 @@ export function openMobileSidebar({ opener = document.activeElement } = {}) {
         consumeSidebarHistoryEntry({ restoreFocus: !change });
         if (change) window.location.hash = destinationHash;
     }
-    const overflow = setupMobileSidebarOverflow(overlay, signal, navigateTo);
     const sidebarMenu = overlay.querySelector('.mobile-sidebar-menu');
     const sidebarPost = sidebarMenu?.querySelector('.nav-item-post');
     if (sidebarMenu && sidebarPost) sidebarMenu.after(sidebarPost);
+    const overflow = setupMobileSidebarOverflow(overlay, signal, navigateTo);
     bindHoldableNav(sidebarMenu);
     [...overlay.querySelectorAll(FOCUSABLE)].find(canFocus)?.focus({ preventScroll: true });
     // 確定した初期位置からCSSで動かす。アニメーション中にDOMの配置は変えない。

@@ -436,6 +436,7 @@ body.mobile-sidebar-open {
         min-height: 100dvh;
         flex-direction: column;
         background: var(--main-bg-color);
+        touch-action: pan-y;
         box-shadow: 0.35rem 0 1.4rem rgba(0, 0, 0, 0.28);
     }
 
@@ -507,7 +508,7 @@ body.mobile-sidebar-open {
         flex: 1;
         flex-direction: column;
         gap: 0.45rem;
-        overflow-y: auto;
+        overflow: clip;
         padding: 0.6rem 1rem 1rem;
     }
 
