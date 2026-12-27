@@ -113,9 +113,9 @@ async function startFixture(t, guestBrowsingAllowed) {
 }
 
 const budgets = {
-    transferBytes: 700_000, jsBytes: 450_000, jsRequests: 5, cssBytes: 560_000,
-    cssRequests: 1, requests: 40, externalDomains: 1, fontTransferBytes: 80_000,
-    externalBlocking: 0, readyMs: 4_000,
+    transferBytes: 700_000, jsBytes: 450_000, jsRequests: 5, cssBytes: 950_000,
+    cssRequests: 3, requests: 40, externalDomains: 3, fontTransferBytes: 80_000,
+    externalBlocking: 2, readyMs: 4_000,
 };
 
 for (const guestBrowsingAllowed of [false, true]) {

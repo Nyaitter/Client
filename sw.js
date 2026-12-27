@@ -127,7 +127,10 @@ function fetchAsset(request, cacheKey, event, cache = 'default') {
   const key = request.url;
   let pending = pendingFetches.get(key);
   if (!pending) {
-    pending = fetch(request, { cache }).then((response) => {
+    const fetchPromise = request.mode === 'navigate'
+      ? fetch(request.url, { cache, credentials: 'same-origin' }).catch(() => fetch(request))
+      : (cache === 'default' ? fetch(request) : fetch(request, { cache }));
+    pending = fetchPromise.then((response) => {
       if (isCacheableStaticResponse(response)) {
         const copy = response.clone();
         // Cache storage errors must not discard a successful network response.
