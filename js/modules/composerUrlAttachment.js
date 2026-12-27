@@ -55,6 +55,7 @@ export function setupComposerUrlAttachments(editor, openAttachSettings, { legacy
     let revision = 0;
     let applying = false;
     let restored = true;
+    let removal = null;
 
     function apply(changes, focus = false) {
         if (!changes.length) return;
@@ -115,6 +116,7 @@ export function setupComposerUrlAttachments(editor, openAttachSettings, { legacy
         const restoringDraft = editor.dataset.composerDraftRestored === 'true';
         delete editor.dataset.composerDraftRestored;
         const next = getMarkdownEditorValue(editor);
+        if (removal && next !== removal.before.source && next !== removal.after.source) removal = null;
         const change = changedRange(source, next);
         const nextCards = getUrlAttachments(next);
         const nextLinks = getUrlCardOccurrences(next);
@@ -123,7 +125,7 @@ export function setupComposerUrlAttachments(editor, openAttachSettings, { legacy
             const old = links.find(candidate => {
                 if (matched.has(candidate)) return false;
                 const start = candidate.start >= change.oldEnd && candidate.start >= change.start
-                    ? candidate.start + change.newEnd - change.oldEnd : movePosition(candidate.start, change);
+                    ? candidate.start + change.newEnd - change.oldEnd : Math.min(candidate.start, change.start);
                 const end = movePosition(candidate.end, change);
                 return start < link.end && end > link.start;
             });
@@ -169,22 +171,32 @@ export function setupComposerUrlAttachments(editor, openAttachSettings, { legacy
         source = next;
         links = nextLinks;
         cards = nextCards;
-        const currentRevision = ++revision;
-        if (detach.length) {
-            apply(detach);
-            return;
-        }
+        revision++;
+        if (detach.length) apply(detach);
+        clearTimeout(timer);
+        const currentRevision = revision;
         timer = setTimeout(() => void resolve(currentRevision), delay);
     }
 
     function removeCard(card, focus = false) {
         if (!card) return;
+        const before = { source, selection: getMarkdownEditorSelectionSnapshot(editor) };
         const after = source[card.end] === '\n';
         apply([{
             start: !after && source[card.start - 1] === '\n' ? card.start - 1 : card.start,
             end: after ? card.end + 1 : card.end,
             text: '',
         }], focus);
+        removal = { before, after: { source, selection: getMarkdownEditorSelectionSnapshot(editor) } };
+    }
+
+    function restoreRemoval(event, redo) {
+        if (!removal || event.defaultPrevented || event.isComposing) return;
+        const from = redo ? removal.before : removal.after;
+        const to = redo ? removal.after : removal.before;
+        if (source !== from.source) return;
+        event.preventDefault();
+        setMarkdownEditorValue(editor, to.source, { focus: true, selection: to.selection });
     }
 
     function cardAtBlock(block) {
@@ -212,9 +224,16 @@ export function setupComposerUrlAttachments(editor, openAttachSettings, { legacy
     editor.addEventListener('input', () => sync(pasted ? 180 : 575));
     editor.addEventListener('compositionend', () => sync());
     editor.addEventListener('keydown', event => {
+        if ((event.ctrlKey || event.metaKey) && !event.altKey) {
+            const key = event.key.toLowerCase();
+            if (key === 'z' || key === 'y') restoreRemoval(event, key === 'y' || event.shiftKey);
+        }
         if (event.key === 'Backspace') removeAtCaret(event);
     }, true);
     editor.addEventListener('beforeinput', event => {
+        if (event.inputType === 'historyUndo' || event.inputType === 'historyRedo') {
+            restoreRemoval(event, event.inputType === 'historyRedo');
+        }
         if (event.inputType === 'deleteContentBackward') removeAtCaret(event);
     }, true);
     function showMenu(block) {

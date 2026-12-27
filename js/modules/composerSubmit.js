@@ -1,4 +1,4 @@
-import { serializeUrlAttachments } from '../utils/urlAttachment.js';
+import { serializePostUrlAttachments } from '../utils/urlAttachment.js';
 import { isTimelineReadOnly } from './offlineTimeline.js';
 import { DOM } from '../dom.js';
 import { withRequestTimeout } from '../utils/requestTimeout.js';
@@ -139,8 +139,7 @@ export async function handlePostSubmit(container, onPostSuccess = null) {
     const groupAnnouncementActive = Boolean(postingGroup && announcementActive);
 
     const createParams = {
-        content: content.includes('https://') || content.includes('[attach=@url')
-            ? serializeUrlAttachments(content) : content,
+        content: serializePostUrlAttachments(content),
         replyToId: replyTargetId,
         quoteId: quoteTargetId,
         mask: maskActive,

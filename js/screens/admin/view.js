@@ -1,3 +1,4 @@
+import { postTextWithoutUrlAttachments } from '../../utils/urlAttachment.js';
 import { t } from '../../modules/i18n.js';
 import { DOM } from '../../dom.js';
 import { ICONS } from '../../icons.js';
@@ -102,7 +103,7 @@ function renderCardPreview(report, snapshot) {
     }
     if (report.target_kind === 'post') {
         const content = snapshot?.post?.content
-            ? `<span class="admin-request-card__excerpt">${escapeHTML(truncate(snapshot.post.content, 170))}</span>`
+            ? `<span class="admin-request-card__excerpt">${escapeHTML(truncate(postTextWithoutUrlAttachments(snapshot.post.content), 170))}</span>`
             : '';
         return `${renderSubjectRow(subject)}${content}`;
     }

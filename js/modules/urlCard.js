@@ -1,3 +1,4 @@
+import { postTextWithoutUrlAttachments } from '../utils/urlAttachment.js';
 import { getCurrentUser } from '../state.js';
 import { getSafeHttpUrl } from '../utils/helpers.js';
 
@@ -276,10 +277,13 @@ export function appendUrlAttachment(container, targetUrl, contextOptions = {}) {
 
 export async function resolveUrlAttachment(url) {
     const card = await getUrlCard(url);
-    if (!card) return null;
+    if (!card) {
+        const media = !getCurrentUser()?.settings?.data_saver && getMediaEmbed(url);
+        return media ? { title: media.title } : null;
+    }
     if (card.type === 'nyaitter_post') {
         const author = card.post.author || card.post.user;
-        return { title: author?.name || new URL(url).hostname, description: card.post.content };
+        return { title: author?.name || new URL(url).hostname, description: postTextWithoutUrlAttachments(card.post.content) };
     }
     return card;
 }

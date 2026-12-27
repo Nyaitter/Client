@@ -1,3 +1,4 @@
+import { postTextWithoutUrlAttachments } from '../utils/urlAttachment.js';
 import { loadStylesheets } from '../modules/stylesheets.js';
 import { DOM } from '../dom.js';
 import { t, getLanguage } from '../modules/i18n.js';
@@ -30,7 +31,7 @@ function entryLink(entry, posts, rank = '', score = '') {
     if (id == null || !/^\d+$/.test(String(id)) || !user) return '';
     const handle = getUserDisplayId(user);
     const name = user.name || user.scid || handle;
-    const excerpt = posts ? post.content?.trim() || `#${id}` : handle;
+    const excerpt = posts ? postTextWithoutUrlAttachments(post.content).trim() || `#${id}` : handle;
     // The snapshot already contains the avatar reference, including null when unset.
     const avatar = userAvatarAttributes(user.icon_data ? user : { ...user, icon_available: false });
     return `<a class="ranking-entry nui-list-item" href="#${posts ? 'post' : 'profile'}/${id}">

@@ -1,3 +1,4 @@
+import { serializePostUrlAttachments, serializeUrlAttachments } from '../utils/urlAttachment.js';
 import { loadStylesheets } from './stylesheets.js';
 import { isTimelineReadOnly } from './offlineTimeline.js';
 import { t } from './i18n.js';
@@ -253,11 +254,16 @@ function updatePostScheduleButton(container) {
 
 // ポストボタンのアウトラインに制限に対する使用割合を示し、
 // 残りが1割以下になったらボタンの文字列を残り文字数へ変える。
-function applyPostLimitIndicator(button, editor, defaultLabel) {
+function applyPostLimitIndicator(button, editor, defaultLabel, isEdit = false) {
     if (!button) return;
     const range = normalizeClientInputRange(getServerClientLimits()?.input?.post_content_length);
     if (!range?.max) return;
-    const used = countEffectiveCharacters(editor ? getMarkdownEditorValue(editor) : '');
+    const content = editor ? getMarkdownEditorValue(editor).trim() : '';
+    const serialized = isEdit
+        ? (editor?.dataset.explicitUrlAttachments === 'true' || content.includes('[attach=@url')
+            ? serializeUrlAttachments(content) : content)
+        : serializePostUrlAttachments(content);
+    const used = countEffectiveCharacters(serialized);
     const remaining = range.max - used;
     button.style.setProperty(
         '--post-limit-progress',
@@ -283,6 +289,7 @@ export function updateEditPostLimitIndicator(container) {
         container?.querySelector('#update-post-button'),
         container?.querySelector('#edit-post-textarea'),
         t('common.save'),
+        true,
     );
 }
 

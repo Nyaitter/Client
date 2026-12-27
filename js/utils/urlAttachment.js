@@ -36,3 +36,20 @@ export function splitUrlAttachmentMode(content) {
 export function serializeUrlAttachments(content) {
     return content && !content.startsWith(URL_ATTACH_MODE) ? URL_ATTACH_MODE + content : content;
 }
+
+export function postTextWithoutUrlAttachments(value) {
+    const { content } = splitUrlAttachmentMode(String(value ?? ''));
+    const starts = new Set(getUrlAttachments(content).map(card => card.start));
+    if (!starts.size) return content;
+    let offset = 0;
+    return content.split('\n').filter(line => {
+        const keep = !starts.has(offset);
+        offset += line.length + 1;
+        return keep;
+    }).join('\n');
+}
+
+export function serializePostUrlAttachments(content, explicit = false) {
+    return explicit || content.includes('https://') || getUrlAttachments(content).length
+        ? serializeUrlAttachments(content) : content;
+}

@@ -3,7 +3,7 @@ import { mkdir, readFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { getUrlAttachments, serializeUrlAttachments, splitUrlAttachmentMode, urlAttachmentSource } from '../js/utils/urlAttachment.js';
+import { postTextWithoutUrlAttachments, getUrlAttachments, serializeUrlAttachments, splitUrlAttachmentMode, urlAttachmentSource } from '../js/utils/urlAttachment.js';
 
 const deps = process.env.NYAITTER_BROWSER_DEPS || '/workspace/nyaitter-tasks/browser-deps/node_modules';
 const origin = 'http://127.0.0.1:18494';
@@ -77,7 +77,7 @@ async function openClient(t, mobile) {
         if (api === '/url-cards') {
             const target = new URL(url.searchParams.get('url'));
             if (pending.has(target.pathname)) await pending.get(target.pathname);
-            if (target.pathname === '/missing') return route.fulfill({ status: 404, json: {} });
+            if (target.pathname === '/missing' || target.hostname === 'youtu.be') return route.fulfill({ status: 404, json: {} });
             json = { card: { type: 'link', title: `Preview ${target.pathname}`, url: target.href, hostname: target.hostname } };
         }
         return route.fulfill({ json });
@@ -98,6 +98,22 @@ test('URL attachments round-trip as bounded NyarkDown attach IDs', () => {
     assert.deepEqual(getUrlAttachments('```\n' + token + '\n```'), []);
 });
 
+async function pasteUrl(editor, url) {
+    await editor.evaluate((element, text) => {
+        const clipboardData = new DataTransfer();
+        clipboardData.setData('text/plain', text);
+        element.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData }));
+    }, url);
+}
+
+test('plain post previews omit URL attachment metadata and preserve visible source', () => {
+    const token = urlAttachmentSource(base + '/saved');
+    const fenced = '```\n' + token + '\n```';
+    assert.equal(postTextWithoutUrlAttachments(serializeUrlAttachments('before\n' + token + '\nafter\n' + token + '\n' + token)), 'before\nafter');
+    assert.equal(postTextWithoutUrlAttachments(serializeUrlAttachments(token)), '');
+    assert.equal(postTextWithoutUrlAttachments(fenced), fenced);
+});
+
 async function selectUrl(editor) {
     await editor.evaluate(element => {
         const node = [...element.querySelectorAll('a')].find(link => link.href.startsWith('https://example.com/'));
@@ -111,7 +127,7 @@ async function selectUrl(editor) {
 
 for (const mobile of [false, true]) {
     test(`URL attachments through the production composer (${mobile ? 'mobile' : 'desktop'})`, async t => {
-        const { page, requests, errors } = await openClient(t, mobile);
+        const { page, requests, errors, pending } = await openClient(t, mobile);
         const editor = page.locator('#main-screen #post-content');
         const card = editor.locator('.markdown-url-attachment');
         await page.getByText('Preview /legacy', { exact: true }).first().waitFor();
@@ -119,14 +135,20 @@ for (const mobile of [false, true]) {
         assert.equal(requests.some(({ query }) => query.url === base + '/original'), false);
         await editor.focus();
         await editor.and(page.locator('[contenteditable="true"]')).waitFor();
+        const typed = Promise.withResolvers();
+        pending.set('/typed', typed.promise);
+        t.after(typed.resolve);
+        const requested = page.waitForRequest(request => new URL(request.url()).searchParams.get('url') === base + '/typed');
         await page.keyboard.insertText(base + '/typed');
         assert.equal(await card.count(), 0);
+        await page.waitForTimeout(275);
+        assert.equal(requests.some(({ query }) => query.url === base + '/typed'), false);
+        await requested;
         await editor.evaluate(element => {
             element.focus();
             getSelection().collapse(element.querySelector('a').firstChild, 12);
         });
-        await page.waitForTimeout(275);
-        assert.equal(requests.some(({ query }) => query.url === base + '/typed'), false);
+        typed.resolve();
         await card.getByText('Preview /typed').waitFor();
         const position = await card.evaluate(block => {
             const range = document.createRange();
@@ -138,7 +160,7 @@ for (const mobile of [false, true]) {
         assert.equal(getUrlAttachments(position.source)[0].url, base + '/typed');
 
         await selectUrl(editor);
-        await page.keyboard.insertText(base + '/edited');
+        await pasteUrl(editor, base + '/edited');
         await card.getByText('Preview /edited').waitFor();
         assert.equal(await card.count(), 1);
         await selectUrl(editor);
@@ -157,13 +179,13 @@ for (const mobile of [false, true]) {
         });
         await page.keyboard.press('Backspace');
         await card.waitFor({ state: 'detached' });
+        await page.keyboard.press('Control+z');
+        await card.waitFor();
+        await page.keyboard.press('Control+Shift+z');
+        await card.waitFor({ state: 'detached' });
 
         await editor.focus();
-        await editor.evaluate((element, url) => {
-            const clipboardData = new DataTransfer();
-            clipboardData.setData('text/plain', url);
-            element.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData }));
-        }, base + '/paste');
+        await pasteUrl(editor, base + '/paste');
         assert.equal(await card.count(), 0);
         await card.getByText('Preview /paste').waitFor();
         const screenshotDir = process.env.NYAITTER_ATTACH_SCREENSHOTS;
@@ -177,6 +199,10 @@ for (const mobile of [false, true]) {
         await remove.waitFor();
         if (screenshotDir) await page.screenshot({ path: join(screenshotDir, name + '-context-menu.png') });
         await remove.click();
+        await card.waitFor({ state: 'detached' });
+        await page.keyboard.press('Control+z');
+        await card.waitFor();
+        await page.keyboard.press('Control+Shift+z');
         await card.waitFor({ state: 'detached' });
         await page.keyboard.press('End');
         await page.keyboard.insertText(' note');
@@ -251,4 +277,33 @@ test('a stale lookup cannot overwrite a newer URL, and an existing post can save
         [base + '/saved', false],
     ]);
     assert.deepEqual(errors, []);
+});
+
+test('detaching a deleted URL preserves pending media analysis when metadata is unavailable', async t => {
+    const { page, pending } = await openClient(t, false);
+    const editor = page.locator('#main-screen #post-content');
+    const cards = editor.locator('.markdown-url-attachment');
+    await editor.focus();
+    await editor.and(page.locator('[contenteditable="true"]')).waitFor();
+    await pasteUrl(editor, base + '/first');
+    await cards.getByText('Preview /first').waitFor();
+
+    const video = 'https://youtu.be/abcdefghijk';
+    const slow = Promise.withResolvers();
+    pending.set('/abcdefghijk', slow.promise);
+    t.after(slow.resolve);
+    await selectUrl(editor);
+    await page.keyboard.press('End');
+    await page.keyboard.press('Enter');
+    await Promise.all([
+        page.waitForRequest(request => new URL(request.url()).searchParams.get('url') === video),
+        pasteUrl(editor, video),
+    ]);
+    await selectUrl(editor);
+    await page.keyboard.press('Backspace');
+    slow.resolve();
+    await cards.getByText('YouTube', { exact: true }).waitFor();
+    const savedCards = await cards.evaluateAll(blocks => blocks.map(block => block.dataset.attachSource));
+    assert.equal(savedCards.length, 2);
+    assert.equal(savedCards.flatMap(getUrlAttachments).find(card => card.url === base + '/first').linked, false);
 });

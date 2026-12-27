@@ -210,6 +210,7 @@ export async function openEditPostModal(postId, onSaved = null) {
         editPostEditor = D.attachMarkdownContentEditor(editPostEditor) || editPostEditor;
         D.setupMarkdownEditorPreviewButton(DOM.editPostModalContent, editPostEditor);
         if (editPostEditor) {
+            editPostEditor.dataset.explicitUrlAttachments = String(original.explicit);
             D.setMarkdownEditorAttachmentProvider(editPostEditor, D.createAttachProvider((id) => {
                 const attachment = currentAttachments.find(
                     (a) => String(a.id) === id && !filesToDelete.has(a.id) && !filesToDelete.has(String(a.id)),

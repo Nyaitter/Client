@@ -1,3 +1,4 @@
+import { postTextWithoutUrlAttachments } from '../utils/urlAttachment.js';
 import { t, getLanguage } from './i18n.js';
 import { ICONS } from '../icons.js';
 import { autoTranslateEnabled, whenVisible } from './translate.js';
@@ -384,7 +385,7 @@ export function appendNotificationDisplay(container, notification) {
     container.appendChild(message);
 
     if (typeof structured.targetPost?.content === 'string') {
-        const postPreview = structured.targetPost.content
+        const postPreview = postTextWithoutUrlAttachments(structured.targetPost.content)
             .replace(/[\r\n]+/g, ' ')
             .replace(/\s+/g, ' ')
             .trim();

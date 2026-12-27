@@ -1,3 +1,4 @@
+import { postTextWithoutUrlAttachments } from '../utils/urlAttachment.js';
 import { getLanguage, t } from '../modules/i18n.js';
 import { collectionButton, element, openCollectionScreen } from './collectionView.js';
 
@@ -156,7 +157,7 @@ export async function showAnalyticsScreen(_, showScreenFn) {
             }
             const page = await posts.getPage({ mode: 'ids', ids, limit: ids.length });
             if (!isLatest()) return;
-            const content = new Map(page.posts.map(post => [String(post.id), post.content?.trim()]));
+            const content = new Map(page.posts.map(post => [String(post.id), postTextWithoutUrlAttachments(post.content).trim()]));
             [...top.children].forEach((entry, index) => {
                 const snippet = content.get(String(ids[index]));
                 if (!snippet) return;

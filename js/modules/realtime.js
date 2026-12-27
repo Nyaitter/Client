@@ -1,3 +1,4 @@
+import { postTextWithoutUrlAttachments } from '../utils/urlAttachment.js';
 import { postEditEchoes } from './postEditEcho.js';
 // The call stack (callsCore) is only needed while a call is active. Call
 // events are always consumed by the call handler (events for rooms without
@@ -375,7 +376,7 @@ function handleNotificationNewEvent(event, user, notifications) {
             }
         }
         const preview = typeof normalized.targetPost?.content === 'string'
-            ? normalized.targetPost.content.replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim()
+            ? postTextWithoutUrlAttachments(normalized.targetPost.content).replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim()
             : '';
         if (isCall) {
             const targetId = normalized.target?.kind === 'dm' || normalized.target?.kind === 'stage' ? normalized.target.id : null;

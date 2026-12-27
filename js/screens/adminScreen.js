@@ -1,3 +1,4 @@
+import { postTextWithoutUrlAttachments } from '../utils/urlAttachment.js';
 import { t } from '../modules/i18n.js';
 import { DOM } from '../dom.js';
 import { ICONS } from '../icons.js';
@@ -658,7 +659,7 @@ export async function showAdminReportDetailScreen(reportId, showScreenFn = null)
             if (host && postElement) {
                 host.replaceChildren(postElement);
             } else if (host) {
-                host.innerHTML = `${renderModerationSubject(snapshot.subjectUser)}<div class="moderation-content-evidence">${moderationEvidenceText(snapshot.post?.content || '')}</div>`;
+                host.innerHTML = `${renderModerationSubject(snapshot.subjectUser)}<div class="moderation-content-evidence">${moderationEvidenceText(postTextWithoutUrlAttachments(snapshot.post?.content))}</div>`;
             }
         }
 
