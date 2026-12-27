@@ -2386,8 +2386,5 @@
   "analytics.empty_posts": "반응이 많은 게시물이 아직 없습니다",
   "common.action_failed": "작업에 실패했습니다",
   "lists.search_placeholder": "사용자 검색",
-  "composer.options": "게시물 옵션",
-  "settings.post_width": "게시물 너비",
-  "settings.post_width.full": "전체 크기(너비 제한 없음)",
-  "settings.post_width.help": "끄면 게시물이 표준 640px 너비로 가운데 표시됩니다. 켜면 너비 제한이 해제됩니다."
+  "composer.options": "게시물 옵션"
 }

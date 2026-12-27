@@ -2386,8 +2386,5 @@
   "analytics.empty_posts": "反応の多い投稿はまだありません",
   "common.action_failed": "操作に失敗しました",
   "lists.search_placeholder": "ユーザーを検索",
-  "composer.options": "投稿オプション",
-  "settings.post_width": "ポストの幅",
-  "settings.post_width.full": "フルサイズ（幅制限なし）",
-  "settings.post_width.help": "オフのときはポストを標準の640px幅で中央に表示します。オンにすると幅制限を外します。"
+  "composer.options": "投稿オプション"
 }

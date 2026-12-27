@@ -2386,8 +2386,5 @@
   "analytics.empty_posts": "Aún no hay posts destacados",
   "common.action_failed": "No se pudo completar la acción",
   "lists.search_placeholder": "Buscar usuarios",
-  "composer.options": "Opciones de publicación",
-  "settings.post_width": "Ancho de las publicaciones",
-  "settings.post_width.full": "Tamaño completo (sin límite de ancho)",
-  "settings.post_width.help": "Si está desactivado, las publicaciones se muestran centradas a 640 px. Actívalo para usar todo el ancho."
+  "composer.options": "Opciones de publicación"
 }

@@ -5,7 +5,6 @@
 :root {
     /* ヘッダーの高さ基準値 */
     --page-header-height: 49.6px;
-    --post-stream-width: 640px;
 
     /* 共通色設定 */
     --primary-color: #ff9900;

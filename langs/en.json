@@ -2386,8 +2386,5 @@
   "analytics.empty_posts": "No top posts yet",
   "common.action_failed": "Action failed",
   "lists.search_placeholder": "Search users",
-  "composer.options": "Post options",
-  "settings.post_width": "Post width",
-  "settings.post_width.full": "Full size (no width limit)",
-  "settings.post_width.help": "When off, posts stay in a centered 640px column. Turn on to use the full width."
+  "composer.options": "Post options"
 }

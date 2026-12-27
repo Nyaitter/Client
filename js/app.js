@@ -19,7 +19,6 @@ import { i18nReady } from './modules/i18n.js';
 import { ensureNyarkDownReady } from './modules/nyarkdown.js';
 import { getCurrentUser } from './state.js';
 import { applyInterfaceTheme } from './modules/theme.js';
-import { applyPostWidth } from './modules/postWidth.js';
 import { loadServerClientLimits } from './utils/helpers.js';
 import { hideConnectionErrorOverlay, showConnectionErrorOverlay } from './appShell.js';
 
@@ -35,7 +34,6 @@ export { loadServerClientLimits };
 export function initApp() {
     // ── Initial theme (prevents flash before user prefs are loaded) ─────────
     applyInterfaceTheme('auto');
-    applyPostWidth();
 
     // ── Global event listeners (delegated — attached only once) ─────────────
     setupGlobalEventListeners();

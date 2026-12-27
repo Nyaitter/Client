@@ -2386,8 +2386,5 @@
   "analytics.empty_posts": "Pas encore de posts en tête",
   "common.action_failed": "L’action a échoué",
   "lists.search_placeholder": "Rechercher des utilisateurs",
-  "composer.options": "Options de publication",
-  "settings.post_width": "Largeur des messages",
-  "settings.post_width.full": "Pleine largeur (sans limite)",
-  "settings.post_width.help": "Désactivé, les messages restent dans une colonne centrée de 640 px. Activez pour utiliser toute la largeur."
+  "composer.options": "Options de publication"
 }
