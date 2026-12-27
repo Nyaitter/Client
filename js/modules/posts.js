@@ -1,4 +1,3 @@
-import { renderComposerPostOptions } from './composerPostOptions.js';
 import { loadStylesheets } from './stylesheets.js';
 import { t, getLanguage } from './i18n.js';
 import { autoTranslateEnabled, whenVisible } from './translate.js';
@@ -1408,7 +1407,6 @@ export function createPostFormHTML(isModal = false, { draftScope = null } = {}) 
                     <div class="post-form-submit-row">
                         <button id="post-submit-button" class="nui-button" data-nui="button">${t('composer.submit')}</button>
                     </div>
-                    ${renderComposerPostOptions()}
                     <input type="file" id="file-input" class="hidden" multiple>
                     <div id="emoji-picker" class="hidden"></div>
                     <div class="post-group-menu hidden" role="menu"></div>

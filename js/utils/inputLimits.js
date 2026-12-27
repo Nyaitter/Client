@@ -111,11 +111,6 @@ export function applyServerInputLimits(root = document) {
             return;
         }
 
-        if (element.closest('[data-article-composer="true"]') && inferServerInputLimitKey(element) === 'post_content_length') {
-            element.removeAttribute('minlength');
-            element.removeAttribute('maxlength');
-            return;
-        }
         const limitKey = inferServerInputLimitKey(element);
         if (!limitKey) return;
 

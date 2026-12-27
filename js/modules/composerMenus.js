@@ -389,21 +389,10 @@ window.addEventListener('hashchange', () => closeAttachSettings());
 // アタッチメントの設定を、押して直接開く。本文中のものもトレイのものも同じ形にする。
 // マスク切替はファイルのアタッチメントだけにあり、onToggleMask がある場合だけ出す。
 // 編集は投票のトレイ表示だけにあり、onEdit がある場合だけ出す。
-export function openAttachSettings(anchor, { masked, onToggleMask, onEdit, onRemove, alt, onAltChange }) {
+export function openAttachSettings(anchor, { masked, onToggleMask, onEdit, onRemove }) {
     closeAttachSettings();
     const popover = document.createElement('div');
     popover.className = 'attach-settings-popover';
-    if (onAltChange) {
-        const label = document.createElement('label');
-        label.textContent = t('wave2.image_alt');
-        const input = document.createElement('textarea');
-        input.maxLength = 1000;
-        input.value = alt || '';
-        input.rows = 2;
-        input.addEventListener('input', () => onAltChange(input.value));
-        label.append(input);
-        popover.append(label);
-    }
     if (typeof onToggleMask === 'function') {
         const maskButton = document.createElement('button');
         maskButton.type = 'button';

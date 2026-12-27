@@ -298,9 +298,36 @@ function rosterForDisplay(record) {
     return [...(session?.roster || []), ...callingPlaceholders(record)];
 }
 
+function hasDmPeer(members, selfId) {
+    return members.some(member => member?.id != null && String(member.id) !== String(selfId));
+}
+
+async function loadDmCallMetadata(record) {
+    const session = record.session;
+    try {
+        const { dm, members } = await globalThis.NyaitterClientInstance.dm.get(session.id, { limit: 1, markRead: false });
+        if (record.session !== session || !dm?.[0]) return;
+        const byId = new Map((members || []).map(member => [String(member.id), member]));
+        session.dmMembers = (dm[0].member || []).map(id => ({ ...byId.get(String(id)), id }));
+        const names = session.dmMembers.filter(member =>
+            String(member.id) !== String(session.localUserId) && member.name,
+        ).map(member => member.name);
+        const title = dm[0].title || names.join(', ');
+        if (title) {
+            record.window.title = title;
+            record.panel.querySelector('.mcs-call-header h2').textContent = title;
+            syncCallBar(record);
+        }
+        beginCalling(record);
+    } catch (error) {
+        if (record.session === session) console.warn('DM の通話情報を取得できませんでした。', error);
+    }
+}
+
 function beginCalling(record) {
     const session = record.session;
-    if (!session || session.kind !== 'dm' || session.calling) return;
+    if (!session?.joined || session.kind !== 'dm' || session.calling || !session.ringPending
+        || session.roster.some(person => String(person.user_id) !== String(session.localUserId))) return;
     const state = createCallingState({
         members: session.dmMembers,
         selfId: session.localUserId,
@@ -308,6 +335,7 @@ function beginCalling(record) {
         declinedIds: [...(session.declinedIds || [])],
     });
     if (!state) return;
+    session.ringPending = false;
     session.calling = state;
     startOutgoingCallSound({ maxMs: CALLING_TIMEOUT_MS });
     clearTimeout(session.callingTimer);
@@ -341,11 +369,12 @@ function endCalling(record, reason = '') {
 
 function handleCallDeclined(record, fromUserId) {
     const session = record.session;
-    if (!session?.calling) return;
+    if (!session) return;
+    session.declinedIds.add(String(fromUserId));
+    if (!session.calling) return;
     const next = applyDeclineToCalling(session.calling, fromUserId);
     if (next === session.calling) return;
     session.calling = next;
-    (session.declinedIds ||= new Set()).add(String(fromUserId));
     if (!next) {
         if (session.callingTimer) { clearTimeout(session.callingTimer); session.callingTimer = null; }
         stopOutgoingCallSound();
@@ -880,6 +909,12 @@ export async function openCall(kind, id, options = {}) {
     } finally { if (openingKeys.get(key) === options) openingKeys.delete(key); }
     if (options.isCurrent && !options.isCurrent()) return;
     if (calls.has(key)) { showPanel(calls.get(key)); return; }
+    const selfId = getCurrentUser()?.id;
+    const apiMembers = Array.isArray(info.members) ? info.members : [];
+    const dmMembers = hasDmPeer(apiMembers, selfId) ? apiMembers : options.dmMetadata?.members || [];
+    if (kind === 'dm' && options.dmMetadata?.title) {
+        info = { ...info, title: options.dmMetadata.title };
+    }
     const role = info.role || 'member';
     const canPublish = role !== 'audience';
     const canCapture = canPublish && captureSupported();
@@ -887,7 +922,7 @@ export async function openCall(kind, id, options = {}) {
         ice: info.ice_servers || [], iceTransportPolicy: info.ice_transport_policy || 'all', bundlePolicy: info.bundle_policy || 'max-bundle', rtcpMuxPolicy: info.rtcp_mux_policy || 'require', peers: new Map(), roster: [], streams: new Map(),
         qualityMode: loadQualityMode(), audioMode: 'voice', autoController: null, stopMicMeter: null,
         waitingForOther: false, inputDevices: { audio: '', video: '', output: '' },
-        dmMembers: Array.isArray(info.members) ? info.members : [], calling: null, callingTimer: null, declinedIds: new Set(),
+        dmMembers, ringPending: false, calling: null, callingTimer: null, declinedIds: new Set(),
         local: typeof globalThis.MediaStream === 'function' ? new globalThis.MediaStream() : null, screen: null, joined: false, recognition: null, transcriptionEnabled: false, transcriptByUser: new Map(), screenShares: new Map(), requireActive: Boolean(options.requireActive), notificationId: options.notificationId };
     const record = { key, uid: ++panelSequence, session, panel: null, window: null, pending: null, bar: null, backgrounded: false };
     session.autoController = createAdaptiveQualityController({
@@ -985,6 +1020,7 @@ export async function openCall(kind, id, options = {}) {
     record.window.controls.querySelector('[data-window-action="close"]').title = t('common.close');
     showPanel(record);
     syncDeviceInputs(record);
+    if (kind === 'dm' && !hasDmPeer(dmMembers, selfId)) void loadDmCallMetadata(record);
     if (guestId) {
         const chatInput = node.querySelector('[data-call-chat] input');
         const chatButton = node.querySelector('[data-call-chat] button');
@@ -1614,6 +1650,7 @@ function applyRoster(record, roster) {
     const previous = current.roster;
     current.roster = Array.isArray(roster) ? roster : [];
     roster = current.roster;
+    if (roster.some(person => String(person.user_id) !== String(current.localUserId))) current.ringPending = false;
     if (current.calling) {
         // 誰か1人でも参加したら、発信中のグレー表示とコール音を止める。
         const next = applyJoinedToCalling(current.calling, roster.map((person) => person.user_id));
@@ -1983,7 +2020,10 @@ export function handleCallEvent(event) {
         if (session.kind === 'dm' && !session.guest) {
             const others = session.roster.some((person) => String(person.user_id) !== String(session.localUserId));
             if (others) endCalling(record, 'joined');
-            else if (event.ringing !== false) beginCalling(record);
+            else if (event.ringing !== false) {
+                session.ringPending = true;
+                beginCalling(record);
+            }
         }
     } else if (event.type === 'call:roster') applyRoster(record, event.roster);
     else if (event.type === 'call:declined') handleCallDeclined(record, event.from);

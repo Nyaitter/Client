@@ -514,7 +514,7 @@ export function startIncomingRingtone(options = {}) {
     incomingMaxTimer = setTimeout(() => stopIncomingRingtone(), maxMs);
     void resolveRingtoneSelection('incoming')
         .then((id) => {
-            if (id === SILENT_RINGTONE.id) return false;
+            if (id === SILENT_RINGTONE.id || request !== outgoingRequest) return false;
             return startRingtone(id, { loop: true, maxMs, role: 'incoming', kind: 'incoming' });
         })
         .then((ok) => {
@@ -533,11 +533,14 @@ export function stopIncomingRingtone() {
 }
 
 // 発信中のコール音。参加・拒否・タイムアウト・切断で必ず呼び出して止める。
+let outgoingRequest = 0;
+
 export function startOutgoingCallSound(options = {}) {
     if (getSoundSettings().muted) return false;
     if (getSelectedRingtone('outgoing') === SILENT_RINGTONE.id) return false;
     const requestedMax = Number(options?.maxMs);
     const maxMs = Number.isFinite(requestedMax) && requestedMax > 0 ? Math.min(requestedMax, 120000) : CALLING_MAX_MS;
+    const request = ++outgoingRequest;
     void resolveRingtoneSelection('outgoing')
         .then((id) => {
             if (id === SILENT_RINGTONE.id) return false;
@@ -548,6 +551,7 @@ export function startOutgoingCallSound(options = {}) {
 }
 
 export function stopOutgoingCallSound() {
+    outgoingRequest += 1;
     if (playback.role === 'outgoing') stopPlaybackInternal();
 }
 

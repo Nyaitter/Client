@@ -38,13 +38,10 @@ function isNotificationFilterActive() {
     return notificationFilter.typeIds.size > 0 || notificationFilter.users.length > 0;
 }
 
-let groupNotifications = false;
-
 function buildNotificationListParams(limit, offset, cursor = null) {
     // offset は cursor 付きでも一緒に送る。サーバーは cursor があるとき
     // offset を無視するため、古い SDK が cursor を落としても offset で辿れる。
     const params = cursor ? { limit, offset, cursor } : { limit, offset };
-    if (groupNotifications) params.grouped = true;
     const types = NOTIFICATION_FILTER_TYPE_GROUPS
         .filter((group) => notificationFilter.typeIds.has(group.id))
         .flatMap((group) => group.types);
@@ -133,11 +130,6 @@ export async function showNotificationsScreen(showScreenFn = null) {
                 if (isCurrent()) showLoading(false);
             }
         }, { signal });
-
-    document.getElementById('notification-group-btn')?.addEventListener('click', () => {
-        groupNotifications = !groupNotifications;
-        void showNotificationsScreen(showScreenFn);
-    }, { signal });
 
     document
         .getElementById('notification-filter-btn')
@@ -230,7 +222,7 @@ export async function showNotificationsScreen(showScreenFn = null) {
                 user.nav_summary_fetched_recently = false;
 
                 contentDiv.insertBefore(fragment, trigger);
-                offset += notifications.reduce((count, notice) => count + (notice.groupIds?.length || 1), 0);
+                offset += payload.notifications.length;
                 if (!firstPageLoaded) {
                     firstPageLoaded = true;
                     void markListOpened();
@@ -298,7 +290,6 @@ export function renderHeader() {
         <div class="header-with-action-button">
             <h2 id="page-title">${t('nav.notifications')}</h2>
             <div class="notifications-header-actions">
-                <button type="button" id="notification-group-btn" class="notification-filter-btn${groupNotifications ? ' is-active' : ''}" aria-pressed="${groupNotifications}" aria-label="${t('wave2.group_notifications')}" title="${t('wave2.group_notifications')}">${ICONS.group}</button>
                 <button type="button" id="notification-filter-btn" class="notification-filter-btn${isNotificationFilterActive() ? ' is-active' : ''}" aria-label="${t('notifview.filter')}" title="${t('notifview.filter')}">${ICONS.filter}</button>
                 <button type="button" id="mark-all-read-btn" class="notification-mark-all-read-btn" aria-label="${t('notifview.mark_all_read')}" title="${t('notifview.mark_all_read')}">${ICONS.check_double}</button>
             </div>
@@ -439,11 +430,6 @@ export function createNotificationElement(notification) {
     const content = document.createElement('div');
     content.className = 'notification-item-content nui-list-copy';
     appendNotificationDisplay(content, notification);
-    if (notification.groupIds?.length > 1) {
-        const count = document.createElement('span');
-        count.textContent = t('wave2.notification_count', { count: notification.groupIds.length });
-        content.append(count);
-    }
 
     const deleteButton = document.createElement('button');
     deleteButton.type = 'button';

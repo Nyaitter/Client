@@ -49,21 +49,11 @@ export async function openEditPostModal(postId, onSaved = null) {
 
         const isReply = Boolean(post.reply_id || post.replyTo || post.reply_to || post.reply_to_post);
         let currentAttachments = post.attachments || [];
-        DOM.editPostModalContent.dataset.articleComposer = String(post.isArticle === true);
         DOM.editPostModalContent._maskReason = post.mask_reason || '';
         let filesToDelete = new Set();
         let filesToAdd = [];
         // トレイの表示順。既存と新規をまたいだ並べ替えを保存順へ反映するための並び。
         let attachmentOrder = currentAttachments.map((attachment) => String(attachment.id));
-
-        const existingImageAlt = attachment => attachment.type === 'image' ? {
-            alt: attachment.alt,
-            onAltChange: value => { attachment.alt = value; },
-        } : {};
-        const newImageAlt = file => file.type.startsWith('image/') ? {
-            alt: file._attachAlt,
-            onAltChange: value => { file._attachAlt = value; },
-        } : {};
 
         const renderAttachments = () => {
             let html = '';
@@ -76,7 +66,7 @@ export async function openEditPostModal(postId, onSaved = null) {
                     if (attachment.type === 'poll') {
                         mediaHTML = `<span class="poll-attachment-preview nui-card markdown-attach-poll-card">${D.pollAttachmentCardHtml(attachment.poll || { title: attachment.name || '' })}</span>`;
                     } else if (attachment.type === 'image' && fileUrl) {
-                        mediaHTML = `<img src="${escapeHTML(fileUrl)}" alt="${escapeHTML(attachment.alt ?? attachment.name ?? '')}">`;
+                        mediaHTML = `<img src="${escapeHTML(fileUrl)}" alt="${escapeHTML(attachment.name || '')}">`;
                     } else if (attachment.type === 'video' && fileUrl) {
                         mediaHTML = `<video src="${escapeHTML(fileUrl)}" preload="metadata"></video>`;
                     } else {
@@ -144,7 +134,6 @@ export async function openEditPostModal(postId, onSaved = null) {
                 <button class="modal-close-btn">×</button>
                 <div class="form-content">
                     <div class="markdown-textarea-editor post-form-textarea"><textarea id="edit-post-textarea" class="markdown-content-editor" rows="5" spellcheck="true" data-markdown-content-editor data-server-input-limit="post_content_length">${escapeHTML(String(post.content || ''))}</textarea><div class="markdown-editor-paint" aria-hidden="true"><div class="markdown-editor-placeholder"></div><div class="markdown-editor-preview hidden"></div><div class="markdown-editor-selection"></div><div class="markdown-editor-composition"></div><div class="markdown-editor-caret"></div></div></div>
-                    ${post.isArticle ? `<label>${t('wave2.article_title')} <input name="articleTitle" class="nui-input" maxlength="200" value="${escapeHTML(post.articleTitle || '')}"></label>` : ''}
                     <div class="file-preview-container" style="display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1rem;">${renderAttachments()}</div>
                     <div class="post-form-actions" style="padding-top: 1rem;">
                         <div class="post-form-tools-row">
@@ -278,7 +267,6 @@ export async function openEditPostModal(postId, onSaved = null) {
                 );
                 if (attachment) {
                     D.openAttachSettings(block, {
-                        ...existingImageAlt(attachment),
                         masked: Boolean(attachment.mask),
                         onToggleMask: attachment.type === 'poll' ? null : () => {
                             attachment.mask = !attachment.mask;
@@ -297,7 +285,6 @@ export async function openEditPostModal(postId, onSaved = null) {
                 const file = filesToAdd.find((entry) => entry._attachId === id);
                 if (!file) return;
                 D.openAttachSettings(block, {
-                    ...newImageAlt(file),
                     masked: Boolean(file._nyaitterMask),
                     onToggleMask: () => {
                         file._nyaitterMask = !file._nyaitterMask;
@@ -380,7 +367,6 @@ export async function openEditPostModal(postId, onSaved = null) {
             );
             if (attachment) {
                 D.openAttachSettings(item, {
-                    ...existingImageAlt(attachment),
                     masked: Boolean(attachment.mask),
                     onToggleMask: attachment.type === 'poll' ? null : () => {
                         attachment.mask = !attachment.mask;
@@ -398,7 +384,6 @@ export async function openEditPostModal(postId, onSaved = null) {
             const file = filesToAdd.find((entry) => entry._attachId === id);
             if (!file) return;
             D.openAttachSettings(item, {
-                ...newImageAlt(file),
                 masked: Boolean(file._nyaitterMask),
                 onToggleMask: () => {
                     file._nyaitterMask = !file._nyaitterMask;
@@ -462,7 +447,6 @@ export async function handleUpdatePost(postId, originalAttachments, filesToAdd, 
     const newContent = D.getMarkdownEditorValue(
         DOM.editPostModal.querySelector('#edit-post-textarea'),
     ).trim();
-    const articleTitle = DOM.editPostModal.querySelector('[name="articleTitle"]');
     const maskActive = DOM.editPostModal.querySelector('.post-mask-button')?.classList.contains('active') || false;
     const lockActive = DOM.editPostModal.querySelector('.post-lock-button')?.classList.contains('active') || false;
     const replyControlValue = D.getPostingReplyControl(DOM.editPostModalContent);
@@ -503,7 +487,6 @@ export async function handleUpdatePost(postId, originalAttachments, filesToAdd, 
                         && Number.isInteger(file._attachHeight) && file._attachHeight > 0
                         ? { width: file._attachWidth, height: file._attachHeight }
                         : {}),
-                    ...(fileType === 'image' && file._attachAlt ? { alt: file._attachAlt } : {}),
                     ...(file._nyaitterMask ? { mask: true } : {}),
                 });
             }
@@ -535,7 +518,6 @@ export async function handleUpdatePost(postId, originalAttachments, filesToAdd, 
                 signal,
                 body: {
                     content: newContent,
-                    ...(articleTitle ? { articleTitle: articleTitle.value.trim() || null } : {}),
                     attachments: finalAttachments,
                     mask: maskActive,
                     mask_reason: maskReasonValue,

@@ -44,7 +44,14 @@
         const url = resolvePackUrl(languagePacks[language]);
         if (!url) return null;
         try {
-            const response = await fetch(url, { credentials: 'same-origin' });
+            const requestUrl = new URL(url, pageBaseUrl || globalThis.location?.href);
+            const build = typeof document !== 'undefined'
+                ? document.getElementById('boot-module')?.getAttribute('src')?.match(/dist\/([^/]+)\//)?.[1]
+                : null;
+            if (build && requestUrl.origin === globalThis.location?.origin) {
+                requestUrl.searchParams.set('build', build);
+            }
+            const response = await fetch(requestUrl, { credentials: 'same-origin', cache: 'no-cache' });
             if (!response.ok) return null;
             const pack = await response.json();
             if (!pack || typeof pack !== 'object') return null;
@@ -134,7 +141,9 @@
             document.documentElement.lang = currentLanguage;
         }
 
-        await fetchPack(currentLanguage);
+        await Promise.all(currentLanguage === defaultLanguage
+            ? [fetchPack(currentLanguage)]
+            : [fetchPack(currentLanguage), fetchPack(defaultLanguage)]);
         applyStaticTranslations();
     })();
 

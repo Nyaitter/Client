@@ -746,7 +746,6 @@ function navItemHref(item) {
 
 function isNavItemActive(href, hash) {
     if (href === '#') return hash === '#' || hash === '';
-    if (href === '#lists' || href === '#bookmark-folders') return hash === href || hash.startsWith(href + '/');
     if (href === '#settings') return hash === '#settings' || hash.startsWith('#settings/');
     return hash.startsWith(href);
 }
@@ -1046,36 +1045,6 @@ export const ALL_SIDEBAR_ITEMS = Object.freeze([
         labelKey: 'nav.stars',
         hash: '#stars',
         icon: ICONS.stars,
-        auth: true,
-        admin: false,
-        mobileBarDefault: false,
-    }),
-    Object.freeze({
-        key: 'lists',
-        name: t('wave2.lists'),
-        labelKey: 'wave2.lists',
-        hash: '#lists',
-        icon: ICONS.group,
-        auth: true,
-        admin: false,
-        mobileBarDefault: false,
-    }),
-    Object.freeze({
-        key: 'bookmark-folders',
-        name: t('wave2.bookmark-folders'),
-        labelKey: 'wave2.bookmark-folders',
-        hash: '#bookmark-folders',
-        icon: ICONS.stars,
-        auth: true,
-        admin: false,
-        mobileBarDefault: false,
-    }),
-    Object.freeze({
-        key: 'analytics',
-        name: t('wave2.analytics'),
-        labelKey: 'wave2.analytics',
-        hash: '#analytics',
-        icon: ICONS.poll,
         auth: true,
         admin: false,
         mobileBarDefault: false,
