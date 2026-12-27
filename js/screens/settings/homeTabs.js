@@ -1,6 +1,6 @@
 import { getCurrentUser } from '../../state.js';
 
-export const DEFAULT_HOME_TABS = Object.freeze(['foryou', 'all', 'following', 'announce', 'groups']);
+export const DEFAULT_HOME_TABS = Object.freeze([]);
 
 export function getSavedHomeTabs() {
     const user = getCurrentUser();
@@ -20,7 +20,7 @@ export function getSavedHomeTabs() {
     if (!tabs) return [...DEFAULT_HOME_TABS];
     const validKeys = ['all', 'foryou', 'following', 'announce', 'groups'];
     const filtered = tabs.filter((key) => validKeys.includes(key));
-    return filtered.length > 0 ? filtered : [...DEFAULT_HOME_TABS];
+    return filtered;
 }
 
 function toGroupIdList(list) {

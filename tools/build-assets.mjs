@@ -32,6 +32,8 @@ for (const [name, files] of Object.entries(bundles)) {
     writeFileSync(`css/${filename}`, css);
 }
 writeFileSync('js/stylesheetAssets.js', `export default ${JSON.stringify(assets, null, 4)};\n`);
+const logo = readFileSync('nyaitter-logo-final.svg', 'utf8').trim().replace(/>\s+</g, '><');
+writeFileSync('js/logoAsset.js', `export default ${JSON.stringify(logo)};\n`);
 const emojiFiles = new Map(readdirSync('emoji')
     .filter(file => /\.(?:svg|png|gif|webp)$/.test(file))
     .map(file => [file.slice(0, file.lastIndexOf('.')), file.slice(file.lastIndexOf('.') + 1)]));

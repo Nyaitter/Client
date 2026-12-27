@@ -1,3 +1,4 @@
+import { reloadAfterChunkFailure } from './js/modules/staleChunkReload.js';
 import { startAppWhenReady } from './js/main.js';
 import { loadStylesheets } from './js/modules/stylesheets.js';
 const config = globalThis.NyaitterClientConfig;
@@ -33,7 +34,11 @@ try {
 
 const retry = document.getElementById('boot-retry-btn');
 retry.addEventListener('click', () => location.reload());
+window.addEventListener('unhandledrejection', (event) => {
+    if (reloadAfterChunkFailure(event.reason)) event.preventDefault();
+});
 startApp().catch((error) => {
+    if (reloadAfterChunkFailure(error)) return;
     window.dispatchEvent(new CustomEvent('nyaitter-bootstrap-error', { detail: error }));
     document.getElementById('boot-status').textContent = lt('error.connection.body');
     retry.hidden = false;

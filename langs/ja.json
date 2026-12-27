@@ -2331,5 +2331,7 @@
   "settings.trustfactors.categories.operator_adjustment.detail": "",
   "settings.trustfactors.categories.legacy_operator_adjustment.label": "以前の運営調整",
   "settings.trustfactors.categories.legacy_operator_adjustment.detail": "",
-  "settings.trustfactors.categories.legacy_operator_adjustment.coarse": "現在のスコアには影響しません"
+  "settings.trustfactors.categories.legacy_operator_adjustment.coarse": "現在のスコアには影響しません",
+  "timeline.offline": "オフラインです。保存済みの投稿を表示しています。",
+  "timeline.offline_empty": "保存済みの投稿はありません。"
 }

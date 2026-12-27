@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 
+const staleChunkReload = readFileSync(new URL('../js/modules/staleChunkReload.js', import.meta.url));
 const bootstrap = readFileSync(new URL('../bootstrap.js', import.meta.url));
 
 for (const query of ['', '?code=fixture']) {
@@ -14,6 +15,7 @@ for (const query of ['', '?code=fixture']) {
         mkdirSync(join(dir, 'js/modules'), { recursive: true });
         writeFileSync(join(dir, 'package.json'), '{"type":"module"}');
         writeFileSync(join(dir, 'bootstrap.js'), bootstrap);
+        writeFileSync(join(dir, 'js/modules/staleChunkReload.js'), staleChunkReload);
         writeFileSync(join(dir, 'js/modules/stylesheets.js'), 'export function loadStylesheets() {}');
         writeFileSync(join(dir, 'login.js'), 'globalThis.fixtureLogin = true;');
         writeFileSync(join(dir, 'js/main.js'), 'export function startAppWhenReady() { globalThis.fixtureStarted(); }');
@@ -29,7 +31,7 @@ for (const query of ['', '?code=fixture']) {
                 href: 'https://client.test/prefix/' + query,
                 reload: () => touched.push('reload'),
             },
-            window: { dispatchEvent: ({ detail }) => fail(detail) },
+            window: { addEventListener() {}, dispatchEvent: ({ detail }) => fail(detail) },
             caches: { open: () => touched.push('version cache') },
             Nyaitter: { NyaitterClient: class {} },
             NyaitterClientConfig: {

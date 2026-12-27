@@ -47,6 +47,12 @@ import { getSavedHomeTabs } from './settings/homeTabs.js';
 import { renderHeader, renderTabs } from './timeline/view.js';
 import { getActiveScreenContext, showScreenCompat } from '../screenManager.js';
 import { getJoinedGroups } from '../modules/joinedGroups.js';
+import {
+    getOfflineTimeline,
+    getOfflineTimelineGroups,
+    isOffline,
+    saveOfflineTimeline,
+} from '../modules/offlineTimeline.js';
 
 export const LAST_TIMELINE_TAB_KEY = 'nyaitter_last_timeline_tab';
 
@@ -206,8 +212,8 @@ const TIMELINE_SNAPSHOT_MAX_LENGTH = 600000;
 function timelineSnapshotKey(tab) {
     const value = String(tab || '');
     if (!value) return '';
-    if (value.startsWith('following:')) return value;
-    return value === 'following' ? `following:${getFollowingTimelineMode()}` : value;
+    const stream = value === 'following' ? `following:${getFollowingTimelineMode()}` : value;
+    return JSON.stringify([getCurrentUser()?.id, stream]);
 }
 
 function rememberTimelineSnapshot(tab, html) {
@@ -234,6 +240,58 @@ export function getTimelineSnapshot(tab) {
 // どの一覧を描き終えているかを覚えておく。詳細から戻ったときに、
 // 同じ一覧が残っていれば戻る位置をすぐに反映するために使う。
 let renderedTimelineKey = null;
+let timelineRequest = 0;
+
+function setTimelineOffline(offline) {
+    DOM.timeline.closest('#main-screen').toggleAttribute('data-timeline-offline', offline);
+    const status = document.getElementById('timeline-offline-status');
+    status.hidden = !offline;
+    status.textContent = offline ? t('timeline.offline') : '';
+    const submit = DOM.postFormContainer.querySelector('#post-submit-button');
+    if (offline) {
+        submit?.setAttribute('aria-disabled', 'true');
+        const retry = document.createElement('button');
+        retry.type = 'button';
+        retry.className = 'nui-button-text';
+        retry.textContent = t('common.retry');
+        retry.addEventListener('click', () => {
+            if (document.documentElement.dataset.offlineSession === 'true') {
+                window.location.reload();
+            } else {
+                void switchTimelineTab(getCurrentTimelineTab(), { forceRefresh: true });
+            }
+        });
+        status.append(' ', retry);
+    } else {
+        submit?.removeAttribute('aria-disabled');
+    }
+}
+
+async function renderOfflineTimeline(viewerId, key, isCurrent) {
+    setTimelineOffline(true);
+    setRealtimeTimelineStream(null);
+    DOM.timeline.replaceChildren();
+    const saved = getOfflineTimeline(viewerId, key);
+    for (const user of saved?.users || []) cacheUser(user);
+    const posts = await Promise.all(filterBlockedPosts(saved?.posts || []).map((post) =>
+        renderPost(post, post.author, {
+            readOnly: true,
+            mentionsCached: true,
+            clampHeight: true,
+            userCache: getAllUsersCache(),
+        })));
+    if (!isCurrent()) return;
+    const elements = posts.filter(Boolean);
+    if (elements.length) {
+        DOM.timeline.replaceChildren(...elements);
+        finalizePostSizes(elements);
+    } else {
+        const empty = document.createElement('p');
+        empty.className = 'nui-empty-text';
+        empty.textContent = t('timeline.offline_empty');
+        DOM.timeline.replaceChildren(empty);
+    }
+}
 
 export async function switchTimelineTab(
     tab,
@@ -241,6 +299,9 @@ export async function switchTimelineTab(
 ) {
     if (tab === 'following' && !getCurrentUser()) return;
     const signal = getActiveScreenContext()?.signal;
+    const viewerId = getCurrentUser()?.id;
+    const request = ++timelineRequest;
+    const isCurrent = () => request === timelineRequest && !signal?.aborted && viewerId === getCurrentUser()?.id;
     const previousTab = getCurrentTimelineTab();
     const previousRouteKey = getScrollRouteKey('#', previousTab);
     const targetRouteKey = getScrollRouteKey('#', tab);
@@ -269,14 +330,26 @@ export async function switchTimelineTab(
             ?.textContent?.trim()
         : '';
     if (getCurrentUser()) syncPostFormDestinationWithTimeline(DOM.postFormContainer, groupId, groupName);
-    setRealtimeTimelineStream(timelineSubscribeStreamForTab(tab));
     clearRealtimeTimelineUpdate(tab);
 
     if (getPostLoadObserver()) getPostLoadObserver().disconnect();
     const followingMode = tab === 'following' ? getFollowingTimelineMode() : undefined;
     const groupMode = groupId ? getGroupTimelineMode(groupId) : undefined;
-    const pageCache = getTimelinePageCache(followingMode ? `following:${followingMode}` : tab, { forceRefresh });
-    const renderKey = JSON.stringify([targetRouteKey, followingMode, groupMode]);
+    const cacheKey = JSON.stringify([tab, followingMode, groupMode]);
+    const canFetch = !isOffline() && document.documentElement.dataset.offlineSession !== 'true';
+    if (!canFetch) {
+        renderedTimelineKey = null;
+        await renderOfflineTimeline(viewerId, cacheKey, isCurrent);
+        if (isCurrent() && !resetScroll) restoreScrollPosition(targetRouteKey);
+        return;
+    }
+
+    setRealtimeTimelineStream(timelineSubscribeStreamForTab(tab));
+    const pageCache = getTimelinePageCache(
+        followingMode ? `following:${followingMode}` : groupId ? `${tab}:${groupMode}` : tab,
+        { forceRefresh },
+    );
+    const renderKey = JSON.stringify([viewerId, targetRouteKey, cacheKey]);
     const savedY = returningToTimeline && !forceRefresh && !resetScroll
         ? getSavedScrollTargetY(targetRouteKey)
         : 0;
@@ -285,7 +358,9 @@ export async function switchTimelineTab(
     // 同じタブへ戻る場合、キャッシュがあれば古い投稿を残したまま読み直す。
     // 先に空にすると描画完了までタイムラインが空に見える。
     const keepCachedPosts = !forceRefresh && previousTab === tab && pageCache.pages.has(0);
-    if (previousTab && previousTab !== tab && DOM.timeline?.childElementCount && !DOM.timeline.querySelector('.timeline-skeleton')) {
+    if (previousTab && previousTab !== tab && DOM.timeline?.childElementCount
+        && !DOM.timeline.querySelector('.timeline-skeleton')
+        && !DOM.timeline.closest('[data-timeline-offline]')) {
         rememberTimelineSnapshot(previousTab, DOM.timeline.innerHTML);
     }
     if (keepPreviousView) {
@@ -303,24 +378,43 @@ export async function switchTimelineTab(
         skeleton.setAttribute('aria-label', t('common.loading'));
         DOM.timeline.append(skeleton);
     }
-    let loader;
-    if (groupId) {
-        loader = await loadPostsWithPagination(DOM.timeline, 'group_posts', {
-            groupId,
-            mode: groupMode,
-            pageCache,
-            signal,
-        });
-    } else {
-        loader = await loadPostsWithPagination(DOM.timeline, 'timeline', {
-            tab,
-            followingMode,
-            pageCache,
-            signal,
-        });
-    }
+    const loader = await loadPostsWithPagination(DOM.timeline, groupId ? 'group_posts' : 'timeline', {
+        tab,
+        followingMode,
+        groupId,
+        mode: groupMode,
+        pageCache,
+        signal,
+        isCurrent,
+        onTimelineHead: (page) => {
+            const saved = !forceRefresh && getOfflineTimeline(viewerId, cacheKey);
+            const pendingIds = new Set(saved?.realtimeIds || []);
+            if (pendingIds.size) {
+                const receivedIds = new Set(page.posts.map(({ id }) => String(id)));
+                const pending = filterBlockedPosts(saved.posts).filter(({ id }) =>
+                    pendingIds.has(String(id)) && !receivedIds.has(String(id)));
+                if (pending.length) {
+                    page = {
+                        ...page,
+                        posts: [...pending, ...page.posts],
+                        context: { ...page.context, users: mergeTimelineUsers(saved.users, page.context?.users) },
+                    };
+                }
+            }
+            saveOfflineTimeline(viewerId, cacheKey, filterBlockedPosts(page.posts), page.context?.users || [], groupName);
+            return page;
+        },
+        onTimelineFetchError: async (error) => {
+            if (!isOffline(error)) return false;
+            renderedTimelineKey = null;
+            await renderOfflineTimeline(viewerId, cacheKey, isCurrent);
+            if (isCurrent() && !resetScroll) restoreScrollPosition(targetRouteKey);
+            return true;
+        },
+    });
 
     if (!loader?.isActive()) return;
+    setTimelineOffline(false);
     renderedTimelineKey = renderKey;
     if (!resetScroll) {
         restoreScrollPosition(targetRouteKey);
@@ -334,6 +428,14 @@ export async function showMainScreen(showScreenFn) {
 
     const screenSignal = getActiveScreenContext()?.signal;
 
+    window.addEventListener('offline', () => {
+        void switchTimelineTab(getCurrentTimelineTab());
+    }, { signal: screenSignal });
+    window.addEventListener('online', () => {
+        if (document.documentElement.dataset.offlineSession !== 'true') {
+            void switchTimelineTab(getCurrentTimelineTab(), { forceRefresh: true });
+        }
+    }, { signal: screenSignal });
     setupTimelinePullToRefresh(async () => {
         await switchTimelineTab(getCurrentTimelineTab(), { forceRefresh: true });
     });
@@ -368,12 +470,17 @@ export async function showMainScreen(showScreenFn) {
         if (getCurrentUser()) {
             // グループタブに戻る場合だけ一覧を待つ。それ以外はタイムラインを先に
             // 描画し、一覧は後から取得してタブを描き直す。
-            if (getLastTimelineTab().startsWith('group:')) {
+            if (isOffline() || document.documentElement.dataset.offlineSession === 'true') {
+                renderTabs(tabsContainer, savedTabs, { joinedGroups: getOfflineTimelineGroups(getCurrentUser().id) });
+            } else if (getLastTimelineTab().startsWith('group:')) {
                 try {
                     const data = await getJoinedGroups();
                     joinedGroups = Array.isArray(data?.groups) ? data.groups : [];
                     homeTabLimit = Math.max(0, Number(data?.home_tab_limit) || 0);
-                } catch (_) {}
+                } catch (error) {
+                    if (isOffline(error)) joinedGroups = getOfflineTimelineGroups(getCurrentUser()?.id);
+                }
+                if (screenSignal?.aborted) return;
                 renderTabs(tabsContainer, savedTabs, { joinedGroups, homeTabLimit });
             } else {
                 renderTabs(tabsContainer, savedTabs, { joinedGroups, homeTabLimit });
@@ -536,7 +643,7 @@ function startRealtimeAnchorSession(anchor, anchorTop, elements) {
 // tab と isCurrent は呼び出し側が取得開始時点のタブを渡す。取得と描画の
 // 間にタブや画面が切り替わっていたら、別ストリームのポストを今の
 // タイムラインへ差し込まない。
-async function insertPostsAtTimelineTop(posts, { tab = null, isCurrent = null } = {}) {
+async function insertPostsAtTimelineTop(posts, { isCurrent = null } = {}) {
     const container = DOM.timeline;
     if (!container || !Array.isArray(posts) || posts.length === 0) return 0;
     if (!container._renderedPostIds) container._renderedPostIds = new Set();
@@ -598,7 +705,6 @@ async function insertPostsAtTimelineTop(posts, { tab = null, isCurrent = null } 
     else container.appendChild(fragment);
     finalizePostSizes(elements);
     freshPosts.forEach((post) => renderedIds.add(Number(post.id)));
-    prependPostsToTimelinePageCache(freshPosts, tab);
     if (anchor) {
         startRealtimeAnchorSession(anchor, anchorTop, elements);
     } else {
@@ -609,8 +715,10 @@ async function insertPostsAtTimelineTop(posts, { tab = null, isCurrent = null } 
 
 async function insertPendingRealtimeTimelinePosts() {
     const tabAtStart = getCurrentTimelineTab();
+    const request = timelineRequest;
+    const viewerId = getCurrentUser()?.id;
     const stream = timelineStreamForTab(tabAtStart);
-    if (!stream) return false;
+    if (!stream || isOffline() || DOM.timeline?.closest('[data-timeline-offline]')) return false;
     const pendingIds = getPendingRealtimeTimelinePostIds(stream);
     if (pendingIds.length === 0) return false;
     if (realtimeInsertInFlight) return true;
@@ -641,7 +749,8 @@ async function insertPendingRealtimeTimelinePosts() {
         }
         // 取得中にタブや画面が切り替わっていたら、このストリームのポストを
         // 切り替え先へ差し込まない。保留キューはこのストリーム側に残す。
-        if (getCurrentTimelineTab() !== tabAtStart || (window.location.hash || '#') !== '#') {
+        if (request !== timelineRequest || viewerId !== getCurrentUser()?.id
+            || getCurrentTimelineTab() !== tabAtStart || (window.location.hash || '#') !== '#') {
             return true;
         }
         for (const user of contextUsers) cacheUser(user);
@@ -653,9 +762,11 @@ async function insertPendingRealtimeTimelinePosts() {
         // 保留キューは新しい順。取得結果をその順に並べ直す。
         const order = new Map(pendingIds.map((id, index) => [Number(id), index]));
         visible.sort((a, b) => (order.get(Number(a.id)) ?? 0) - (order.get(Number(b.id)) ?? 0));
+        syncRealtimeTimelineCache(visible, contextUsers, tabAtStart);
         await insertPostsAtTimelineTop(visible, {
-            tab: tabAtStart,
-            isCurrent: () => getCurrentTimelineTab() === tabAtStart && (window.location.hash || '#') === '#',
+            isCurrent: () => request === timelineRequest && viewerId === getCurrentUser()?.id
+                && getCurrentTimelineTab() === tabAtStart && (window.location.hash || '#') === '#'
+                && !DOM.timeline.closest('[data-timeline-offline]'),
         });
         removePendingRealtimeTimelinePostIds(stream, pendingIds);
         return true;
@@ -685,10 +796,12 @@ export function handleRealtimeForyouSignal() {
 }
 
 async function refreshForyouHead() {
-    if (getCurrentTimelineTab() !== 'foryou') return false;
+    if (getCurrentTimelineTab() !== 'foryou' || isOffline() || DOM.timeline?.closest('[data-timeline-offline]')) return false;
     if (foryouHeadInFlight || realtimeInsertInFlight) return true;
     const container = DOM.timeline;
     if (!container) return false;
+    const request = timelineRequest;
+    const viewerId = getCurrentUser()?.id;
 
     foryouHeadInFlight = true;
     foryouHeadLastRunAt = Date.now();
@@ -705,7 +818,8 @@ async function refreshForyouHead() {
         }
         // 取得中に「おすすめ」から離れていたら、取得した先頭を
         // 切り替え先のタイムラインへ差し込まない。
-        if (getCurrentTimelineTab() !== 'foryou' || (window.location.hash || '#') !== '#') {
+        if (request !== timelineRequest || viewerId !== getCurrentUser()?.id
+            || getCurrentTimelineTab() !== 'foryou' || (window.location.hash || '#') !== '#') {
             return false;
         }
         const head = Array.isArray(data?.posts) ? data.posts : [];
@@ -719,9 +833,11 @@ async function refreshForyouHead() {
             if (container.querySelector(`.post[data-post-id="${Number(post.id)}"]`)) continue;
             newHeadPosts.push(post);
         }
+        syncRealtimeTimelineCache(newHeadPosts, data?.context?.users || [], 'foryou');
         await insertPostsAtTimelineTop(newHeadPosts, {
-            tab: 'foryou',
-            isCurrent: () => getCurrentTimelineTab() === 'foryou' && (window.location.hash || '#') === '#',
+            isCurrent: () => request === timelineRequest && viewerId === getCurrentUser()?.id
+                && getCurrentTimelineTab() === 'foryou' && (window.location.hash || '#') === '#'
+                && !DOM.timeline.closest('[data-timeline-offline]'),
         });
         clearRealtimeTimelineUpdate('foryou');
         return true;
@@ -730,14 +846,45 @@ async function refreshForyouHead() {
     }
 }
 
-function prependPostsToTimelinePageCache(posts, tab = getCurrentTimelineTab()) {
-    const cacheKey = tab === 'following' ? `following:${getFollowingTimelineMode()}` : tab;
+function mergeTimelineUsers(...lists) {
+    const users = new Map();
+    for (const list of lists) {
+        for (const user of list || []) {
+            if (user?.id != null) users.set(String(user.id), user);
+        }
+    }
+    return [...users.values()];
+}
+
+function syncRealtimeTimelineCache(posts, users, tab) {
+    if (!posts.length) return;
+    const followingMode = tab === 'following' ? getFollowingTimelineMode() : undefined;
+    const groupId = parseGroupTimelineTab(tab);
+    const groupMode = groupId ? getGroupTimelineMode(groupId) : undefined;
+    const cacheKey = followingMode ? `following:${followingMode}` : groupId ? `${tab}:${groupMode}` : tab;
     const pageCache = getTimelinePageCache(cacheKey);
-    const page0 = pageCache.pages.get(0);
-    if (!page0 || !Array.isArray(page0.posts)) return;
-    const existingIds = new Set(page0.posts.map((post) => Number(post.id)));
-    const fresh = posts.filter((post) => !existingIds.has(Number(post.id)));
-    if (fresh.length === 0) return;
-    page0.posts = [...fresh, ...page0.posts];
-    savePostPageCache(pageCache, 0, page0);
+    const page = pageCache.pages.get(0);
+    const viewerId = getCurrentUser()?.id;
+    const key = JSON.stringify([tab, followingMode, groupMode]);
+    const offline = getOfflineTimeline(viewerId, key);
+    const contextUsers = mergeTimelineUsers(offline?.users, page?.context?.users, users);
+    const mergePosts = (previous) => {
+        const existingIds = new Set(previous.map((post) => String(post.id)));
+        return [...posts.filter((post) => !existingIds.has(String(post.id))), ...previous];
+    };
+    if (page) {
+        savePostPageCache(pageCache, 0, {
+            ...page,
+            posts: mergePosts(page.posts),
+            context: { ...page.context, users: contextUsers },
+        });
+    }
+    const previous = offline?.posts || page?.posts || [];
+    const previousIds = new Set(previous.map(({ id }) => String(id)));
+    const realtimeIds = [
+        ...(offline?.realtimeIds || []),
+        ...posts.map(({ id }) => String(id)).filter((id) => !previousIds.has(id)),
+    ];
+    saveOfflineTimeline(viewerId, key, filterBlockedPosts(mergePosts(previous)),
+        contextUsers, offline?.groupName, realtimeIds);
 }

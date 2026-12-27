@@ -1,3 +1,4 @@
+import { reloadAfterChunkFailure } from './staleChunkReload.js';
 import { renderLoginProviders, showLoginProviders } from './loginProviders.js';
 import { loadStylesheets } from './stylesheets.js';
 import { i18nReady, t } from './i18n.js';
@@ -8,6 +9,7 @@ import { applyInterfaceTheme } from './theme.js';
 import { router } from '../router.js';
 import { subscribeToChanges, unsubscribeFromChanges } from './realtimeClient.js';
 import { showLoading } from '../utils/helpers.js';
+import { isOffline, getOfflineTimelineViewer, rememberTimelineViewer } from './offlineTimeline.js';
 import { ensureLoginShell, showConnectionErrorOverlay } from '../appShell.js';
 
 export const ACCOUNT_LIST_STORAGE_KEY = 'nyaitter_accounts';
@@ -56,6 +58,7 @@ export function leaveGuestStageRoute() {
 // 進行中のセッション確認の結果を捨てる。アカウント切り替えの開始時に使う。
 export function invalidateSessionCheck() {
     sessionCheckGeneration += 1;
+    rememberTimelineViewer(null);
 }
 let advancedThemeModulePromise = null;
 
@@ -228,6 +231,7 @@ export async function checkSession({
         let sessionData = { session: null };
         let sessionError = null;
         try {
+            if (isOffline()) throw new TypeError('Offline');
             const me = await globalThis.NyaitterClientInstance.auth.getMe();
             sessionData = { session: { user: me?.user ?? null } };
         } catch (e) {
@@ -235,6 +239,24 @@ export async function checkSession({
         }
         if (generation !== sessionCheckGeneration) return getCurrentUser();
         const session = sessionData?.session;
+
+        if (sessionError && isOffline(sessionError)) {
+            const previousUser = getCurrentUser();
+            const savedViewer = getOfflineTimelineViewer();
+            if (!previousUser?.freeze && savedViewer
+                && (!previousUser || previousUser.id === savedViewer.id)) {
+                const viewer = previousUser || savedViewer;
+                setCurrentUser(viewer);
+                delete root.dataset.stageGuestOnly;
+                root.dataset.offlineSession = 'true';
+                root.dataset.guestAccess = 'ready';
+                DOM.loginBanner?.classList.add('hidden');
+                unsubscribeFromChanges();
+                if (route) await router();
+                return viewer;
+            }
+        }
+        delete root.dataset.offlineSession;
 
         if (sessionError || !session || !session.user) {
             const previousUser = getCurrentUser();
@@ -244,6 +266,7 @@ export async function checkSession({
                 showLoading(false);
                 return null;
             }
+            if (!sessionError || !isOffline(sessionError)) rememberTimelineViewer(null);
             if (previousUser?.id != null) {
                 await clearAccountLocalState(previousUser.id);
             }
@@ -335,6 +358,7 @@ export async function checkSession({
         void import('./dockGestures.js')
             .then(({ setupDockGestures }) => setupDockGestures())
             .catch(console.error);
+        rememberTimelineViewer(userData);
         delete root.dataset.stageGuestOnly;
         root.dataset.guestAccess = userData.freeze ? 'frozen' : 'ready';
         try {
@@ -366,6 +390,7 @@ export async function checkSession({
         return userData;
     } catch (error) {
         if (generation !== sessionCheckGeneration) return getCurrentUser();
+        if (reloadAfterChunkFailure(error)) return getCurrentUser();
         console.error('Session check failed:', error);
         root.dataset.guestAccess = 'pending';
         setCurrentUser(null);

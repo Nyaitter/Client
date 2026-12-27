@@ -10,6 +10,7 @@
  * All screen logic is delegated to modules under ./modules/ and ./screens/.
  */
 
+import { reloadAfterChunkFailure } from './modules/staleChunkReload.js';
 import { DOM } from './dom.js';
 import { setupGlobalEventListeners } from './events.js';
 import { router } from './router.js';
@@ -19,7 +20,7 @@ import { ensureNyarkDownReady } from './modules/nyarkdown.js';
 import { getCurrentUser } from './state.js';
 import { applyInterfaceTheme } from './modules/theme.js';
 import { loadServerClientLimits } from './utils/helpers.js';
-import { showConnectionErrorOverlay } from './appShell.js';
+import { hideConnectionErrorOverlay, showConnectionErrorOverlay } from './appShell.js';
 
 export { loadServerClientLimits };
 
@@ -37,6 +38,16 @@ export function initApp() {
     // ── Global event listeners (delegated — attached only once) ─────────────
     setupGlobalEventListeners();
 
+    window.addEventListener('online', () => {
+        if (document.documentElement.dataset.offlineSession !== 'true') return;
+        void Promise.all([loadServerClientLimits(), checkSession({ route: false })]).then(([ok]) => {
+            if (ok || document.documentElement.dataset.offlineSession === 'true') {
+                hideConnectionErrorOverlay();
+                if (!getCurrentUser()?.freeze) return router();
+            }
+        }).catch(console.error);
+    });
+
     // ── Primary startup sequence ─────────────────────────────────────────────
     void (async () => {
         try {
@@ -45,11 +56,17 @@ export function initApp() {
             // セッション確定後に処理する。ここで先に処理すると getCurrentUser() が
             // まだ null のため、コール通知が通話参加前画面ではなくDMへ飛んでしまう。
             const [ok] = await Promise.all([
-                loadServerClientLimits(),
+                navigator.onLine !== false && loadServerClientLimits(),
                 checkSession({ route: false }),
             ]);
             await i18nReady;
+            if (document.documentElement.dataset.offlineSession === 'true') {
+                hideConnectionErrorOverlay();
+                await router();
+                return;
+            }
             if (!ok) {
+                showConnectionErrorOverlay();
                 DOM.loadingOverlay?.classList.add('hidden');
                 return;
             }
@@ -59,6 +76,7 @@ export function initApp() {
             }
             if (!getCurrentUser()?.freeze) await router();
         } catch (err) {
+            if (reloadAfterChunkFailure(err)) return;
             console.error('[startup] app initialization failed:', err);
             DOM.loadingOverlay?.classList.add('hidden');
             showConnectionErrorOverlay();

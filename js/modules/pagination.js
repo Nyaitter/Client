@@ -388,7 +388,10 @@ export async function loadPostsWithPagination(container, type, options = {}) {
                 optimizedPage = await fetchOptimizedPostPage(type, options, pageNumber, nextCursor);
                 fetching = false;
                 if (!isActive()) return false;
-                if (optimizedPage) savePostPageCache(postPageCache, pageNumber, optimizedPage);
+                if (optimizedPage) {
+                    if (pageNumber === 0) optimizedPage = options.onTimelineHead?.(optimizedPage) ?? optimizedPage;
+                    savePostPageCache(postPageCache, pageNumber, optimizedPage);
+                }
             }
 
             let posts = optimizedPage?.posts || [];
@@ -490,6 +493,8 @@ export async function loadPostsWithPagination(container, type, options = {}) {
         } catch (error) {
             if (!isActive()) return false;
             container.querySelector('.timeline-skeleton')?.remove();
+            if (fetching && await options.onTimelineFetchError?.(error)) return false;
+            if (!isActive()) return false;
             const postPrivateMessageKeys = {
                 likes: 'profile.likes_private',
                 stars: 'profile.stars_private',

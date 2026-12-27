@@ -37,16 +37,13 @@ export function renderAppShellHTML() {
                         <span class="pull-to-refresh-label" data-i18n="timeline.pull_to_refresh">${t('timeline.pull_to_refresh')}</span>
                     </div>
                     <div id="main-screen" class="screen hidden">
-                        <div class="timeline-tabs-sticky-container">
-                            <div class="timeline-tabs">
-                                <button class="timeline-tab-button active" data-tab="foryou" data-i18n="timeline.tab.foryou">${t('timeline.tab.foryou')}</button>
-                                <button class="timeline-tab-button" data-tab="all" data-i18n="timeline.tab.all">${t('timeline.tab.all')}</button>
-                                <button class="timeline-tab-button" data-tab="following" data-i18n="timeline.tab.following">${t('timeline.tab.following')}</button>
-                            </div>
+                        <div class="timeline-tabs-sticky-container" hidden>
+                            <div class="timeline-tabs"></div>
                         </div>
                         <div id="new-posts-indicator" class="new-posts-indicator hidden" aria-live="polite">
                             <button type="button" data-action="refresh-realtime-timeline" data-i18n="timeline.new_posts">${t('timeline.new_posts')}</button>
                         </div>
+                        <p id="timeline-offline-status" class="nui-help-text" role="status" hidden></p>
                         <div class="post-form-sticky-container">
                             <div class="post-form-container"></div>
                         </div>
