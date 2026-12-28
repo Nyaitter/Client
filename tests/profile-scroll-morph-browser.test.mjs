@@ -518,7 +518,15 @@ for (const style of ['modern', 'nyax']) {
             const searchItem = page.getByRole('button', { name: '調査する', exact: true });
             const searchInput = page.locator('#search-input');
             const advanced = page.locator('.advanced-search-button');
-            const dialog = page.locator('.advanced-search-modal');
+            const dialog = page.locator('.advanced-search-sheet');
+            const accent = await page.evaluate(() => {
+                const swatch = document.createElement('span');
+                swatch.style.borderTopColor = 'var(--primary-color)';
+                document.body.append(swatch);
+                const color = getComputedStyle(swatch).borderTopColor;
+                swatch.remove();
+                return color;
+            });
             async function openProfileSearch() {
                 await trigger.click();
                 await searchItem.waitFor();
@@ -557,32 +565,36 @@ for (const style of ['modern', 'nyax']) {
             assert.equal(await searchResults.locator('.post').count(), 1);
 
             await openAdvanced();
-            assert.equal(await dialog.locator('[name="from"]').inputValue(), '#6');
-            await dialog.locator('[name="keywords"]').press('Tab');
-            const checkbox = dialog.locator('[name="excludeFrom"]');
+            const authorChip = dialog.locator('[data-edit="author"]');
+            await authorChip.waitFor();
+            assert.match(await authorChip.innerText(), /#6/);
+            await authorChip.click();
+            const authorSheet = page.locator('.advanced-search-editor');
+            await authorSheet.waitFor();
+            assert.equal(await authorSheet.locator('[data-editor-author]').inputValue(), '#6');
+            const checkbox = authorSheet.locator('[data-editor-exclude]');
+            assert.equal(await checkbox.isChecked(), false);
             await checkbox.focus();
             await checkbox.press('Space');
             assert.equal(await checkbox.isChecked(), true);
-            assert.deepEqual(await checkbox.evaluate(el => {
-                const style = getComputedStyle(el);
-                return [style.appearance, style.outlineStyle, getComputedStyle(el, '::before').content];
-            }), ['none', 'solid', '""']);
-            const keywords = dialog.locator('[name="keywords"]');
+            await page.waitForFunction(() => document.querySelector('.advanced-search-editor .nui-toggle-track').matches(':has(+ .nui-toggle-label)'), null, { timeout: 1000 });
+            await page.waitForTimeout(250);
+            assert.equal(await authorSheet.locator('#advanced-search-editor-title').innerText(), '投稿者を除く');
+            assert.equal(await authorSheet.locator('.nui-toggle-track').evaluate(el => getComputedStyle(el).backgroundColor), accent);
+            await page.keyboard.press('Escape');
+            await authorSheet.waitFor({ state: 'detached' });
+            await dialog.locator('[data-edit="keywords"]').click();
+            const keywordSheet = page.locator('.advanced-search-editor');
+            await keywordSheet.waitFor();
+            const keywords = keywordSheet.locator('[data-editor-text]');
             await keywords.focus();
-            const accent = await keywords.evaluate(el => {
-                const swatch = document.createElement('span');
-                swatch.style.borderTopColor = 'var(--primary-color)';
-                el.parentElement.append(swatch);
-                const color = getComputedStyle(swatch).borderTopColor;
-                swatch.remove();
-                return color;
-            });
             await page.waitForFunction(color => {
-                const input = document.querySelector('.advanced-search-modal [name="keywords"]');
+                const input = document.querySelector('.advanced-search-editor [data-editor-text]');
                 const style = getComputedStyle(input);
-                return input.matches(':focus') && style.outlineStyle === 'none'
-                    && style.boxShadow === 'none' && style.borderTopColor === color;
+                return input.matches(':focus') && style.boxShadow === 'none' && style.borderTopColor === color;
             }, accent, { timeout: 3000 });
+            await page.keyboard.press('Escape');
+            await keywordSheet.waitFor({ state: 'detached' });
 
             for (const [route, filter] of [['bookmarks', 'bookmarked'], ['likes', 'liked']]) {
                 await page.goto(origin + `/?view=${route}#${route}`);
@@ -597,7 +609,10 @@ for (const style of ['modern', 'nyax']) {
                 await searchInput.press('Enter');
                 await scopedRequest;
                 await openAdvanced();
-                assert.equal(await dialog.locator(`[name="${filter}"]`).isChecked(), true);
+                const reactionLabel = filter === 'bookmarked' ? 'ブックマーク済み' : 'いいね済み';
+                const reactionChip = dialog.locator('.adv-condition', { hasText: reactionLabel });
+                await reactionChip.waitFor();
+                assert.equal(await reactionChip.locator('[data-remove]').count(), 1);
             }
 
             for (const [tab, filter] of [['likes', 'liked'], ['stars', 'bookmarked']]) {
@@ -613,7 +628,12 @@ for (const style of ['modern', 'nyax']) {
                 await searchInput.press('Enter');
                 await peerRequest;
                 await openAdvanced();
-                assert.equal(await dialog.locator(`[name="${filter}"]`).isChecked(), true);
+                const lockedLabel = filter === 'liked' ? 'いいね済み' : 'ブックマーク済み';
+                const locked = dialog.locator('.adv-condition.is-locked');
+                await locked.waitFor();
+                assert.match(await locked.innerText(), new RegExp(lockedLabel));
+                assert.equal(await dialog.locator('.adv-condition.is-locked [data-remove]').count(), 0);
+                assert.equal(await dialog.locator('.adv-segment').count(), 0);
             }
 
             const removedSearch = '.profile-follow-search-button, .scoped-list-search-toggle, .scoped-list-search-form, #page-header.has-scoped-search, #page-header form[role="search"], #profile-content form[role="search"], #profile-content input, #profile-sub-tabs-container input';

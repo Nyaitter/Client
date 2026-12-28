@@ -335,119 +335,742 @@ function removePostOnlyFilters(query) {
     return removed ? branches.filter(Boolean).join(' OR ') : query;
 }
 
+const ADVANCED_ORDER_OPTIONS = [
+    ['latest', 'profile.sort_latest'],
+    ['oldest', 'profile.sort_oldest'],
+    ['recommended', 'timeline.tab.recommended'],
+];
+
+const ADVANCED_KIND_OPTIONS = [
+    ['reply', 'advsearch.kind_reply'],
+    ['quote', 'advsearch.kind_quote'],
+    ['repost', 'advsearch.kind_repost'],
+    ['-reply', 'advsearch.kind_exclude_reply'],
+    ['-quote', 'advsearch.kind_exclude_quote'],
+    ['-repost', 'advsearch.kind_exclude_repost'],
+];
+
+const ADVANCED_MEDIA_OPTIONS = [
+    ['include', 'advsearch.media_include'],
+    ['exclude', 'advsearch.media_exclude'],
+];
+
+const ADVANCED_LINKS_OPTIONS = [
+    ['include', 'advsearch.links_include'],
+    ['exclude', 'advsearch.links_exclude'],
+];
+
+const UTC_DAY_MS = 86400000;
+
+function emptyAdvancedValues() {
+    return { keywords: '', phrase: '', from: '', excludeFrom: false, dateMode: 'any', at: '', since: '', until: '', media: '', links: '', kind: '' };
+}
+
+function utcDateOffset(days = 0) {
+    const now = new Date();
+    const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+    return new Date(today + days * UTC_DAY_MS).toISOString().slice(0, 10);
+}
+
+function isDateString(value) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value || ''))) return false;
+    const time = Date.parse(`${value}T00:00:00Z`);
+    return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === value;
+}
+
+function isImeKey(event) {
+    return Boolean(event.isComposing || event.keyCode === 229 || event.key === 'Process');
+}
+
+function hasAdvancedDate(values) {
+    return (values.dateMode === 'day' && Boolean(values.at)) || (values.dateMode === 'range' && Boolean(values.since || values.until));
+}
+
+function advancedDatePreset(values) {
+    if (values.dateMode === 'day' && values.at) return 'day';
+    if (values.dateMode === 'range' && (values.since || values.until)) {
+        if (!values.until) {
+            if (values.since === utcDateOffset(0)) return 'today';
+            if (values.since === utcDateOffset(-6)) return '7d';
+            if (values.since === utcDateOffset(-29)) return '30d';
+        }
+        return 'range';
+    }
+    return '';
+}
+
+function advancedDateLabel(values) {
+    const preset = advancedDatePreset(values);
+    if (preset === 'today') return t('advsearch.period_today');
+    if (preset === '7d') return t('advsearch.period_7d');
+    if (preset === '30d') return t('advsearch.period_30d');
+    if (preset === 'day') return values.at;
+    if (values.since && values.until) return `${values.since} – ${values.until}`;
+    if (values.since) return `${t('advsearch.date_since')} ${values.since}`;
+    return `${t('advsearch.date_until')} ${values.until}`;
+}
+
+// アクセント色の明るさに合わせ、主ボタンの文字色をテーマ変数で切り替える。
+function resolveAccentTextColor() {
+    const probe = document.createElement('span');
+    probe.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none;color:var(--nui-accent)';
+    document.body.append(probe);
+    const computed = getComputedStyle(probe).color;
+    probe.remove();
+    const match = computed.match(/rgba?\(([^)]+)\)/);
+    if (!match) return 'var(--l-main-bg-color)';
+    const [r, g, b] = match[1].split(/[\s,/]+/).slice(0, 3).map(Number);
+    const linear = channel => {
+        const value = channel / 255;
+        return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+    };
+    const luminance = 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+    return luminance > 0.4 ? 'var(--l-text-color)' : 'var(--l-main-bg-color)';
+}
+
+function trapDialogFocus(container, event) {
+    const controls = [...container.querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])')]
+        .filter(element => element.getClientRects().length > 0 && !element.closest('[hidden]'));
+    if (!controls.length) {
+        event.preventDefault();
+        container.focus({ preventScroll: true });
+        return;
+    }
+    const first = controls[0];
+    const last = controls[controls.length - 1];
+    const active = document.activeElement;
+    if (event.shiftKey && (active === first || !container.contains(active))) {
+        event.preventDefault();
+        last.focus({ preventScroll: true });
+    } else if (!event.shiftKey && (active === last || !container.contains(active))) {
+        event.preventDefault();
+        first.focus({ preventScroll: true });
+    }
+}
+
 export function bindAdvancedSearch(header, context, options = {}) {
     const button = header?.querySelector('.advanced-search-button');
     if (!button) return;
     const modalId = 'advanced-search';
+    const editorModalId = 'advanced-search-edit';
     let closeModal = null;
+    let editor = null;
+
     const open = () => {
         if (closeModal || !button.isConnected) return;
         const initial = readAdvancedSearch(header.querySelector('#search-input')?.value || '');
+        const state = {
+            values: { ...emptyAdvancedValues(), ...initial },
+            liked: Boolean(options.liked),
+            bookmarked: Boolean(options.bookmarked),
+            order: ADVANCED_ORDER_OPTIONS.some(([value]) => value === options.order) ? options.order : 'latest',
+            explicitOrder: Boolean(options.order),
+            reactionUserId: options.reaction_user_id || null,
+        };
+        const accentText = resolveAccentTextColor();
+
         const modal = document.createElement('div');
         modal.className = 'modal-overlay nui-modal-backdrop advanced-search-overlay';
         modal.setAttribute('role', 'dialog');
         modal.setAttribute('aria-modal', 'true');
         modal.setAttribute('aria-labelledby', 'advanced-search-title');
-        modal.innerHTML = `<section class="modal-content nui-modal advanced-search-modal" data-nui="modal" style="width: min(496px, calc(100% - 2rem));">
-            <header class="advanced-search-heading"><h2 id="advanced-search-title" class="nui-modal-title">${t('advsearch.title')}</h2><button type="button" class="advanced-search-close" aria-label="${t('common.close')}">×</button></header>
-            <form class="advanced-search-form">
-                <div class="advanced-search-fields">
-                    <label>${t('advsearch.keywords_label')}<input name="keywords" type="text" placeholder="${t('advsearch.keywords_placeholder')}" autocomplete="off"></label>
-                    <label>${t('advsearch.phrase_label')}<input name="phrase" type="text" placeholder="${t('advsearch.phrase_placeholder')}" autocomplete="off"></label>
-                    <fieldset><legend>${t('advsearch.author_legend')}</legend><label>${t('advsearch.author_label')}<input name="from" type="text" placeholder="${t('advsearch.author_placeholder')}" autocomplete="off"></label><label class="advanced-search-checkbox"><input name="excludeFrom" type="checkbox"><span>${t('advsearch.exclude_author')}</span></label></fieldset>
-                    <fieldset><legend>${t('advsearch.date_legend')} <small>UTC</small></legend><label>${t('advsearch.date_range_label')}<select name="dateMode"><option value="any">${t('advsearch.date_any')}</option><option value="day">${t('advsearch.date_specific_day')}</option><option value="range">${t('advsearch.date_range_option')}</option></select></label>
-                        <label data-search-date="day" hidden>${t('advsearch.date_day_label')}<input name="at" type="date"></label>
-                        <div class="advanced-search-date-range" data-search-date="range" hidden><label>${t('advsearch.date_since')}<input name="since" type="date"></label><label>${t('advsearch.date_until')}<input name="until" type="date"></label></div>
-                    </fieldset>
-                    <fieldset class="advanced-search-filters"><legend>${t('advsearch.content_legend')}</legend>
-                        <label>${t('advsearch.media_label')}<select name="media"><option value="">${t('advsearch.date_any')}</option><option value="include">${t('advsearch.media_include')}</option><option value="exclude">${t('advsearch.media_exclude')}</option></select></label>
-                        <label>${t('advsearch.links_label')}<select name="links"><option value="">${t('advsearch.date_any')}</option><option value="include">${t('advsearch.links_include')}</option><option value="exclude">${t('advsearch.links_exclude')}</option></select></label>
-                        ${getCurrentUser() || options.reaction_user_id ? `<label class="advanced-search-checkbox"><input name="liked" type="checkbox"><span>${t('advsearch.liked')}</span></label>
-                        <label class="advanced-search-checkbox"><input name="bookmarked" type="checkbox"><span>${t('advsearch.bookmarked')}</span></label>` : ''}
-                        <label class="advanced-search-kind">${t('advsearch.kind_label')}<select name="kind"><option value="">${t('timeline.tab.all')}</option><option value="reply">${t('advsearch.kind_reply')}</option><option value="quote">${t('advsearch.kind_quote')}</option><option value="repost">${t('advsearch.kind_repost')}</option><option value="-reply">${t('advsearch.kind_exclude_reply')}</option><option value="-quote">${t('advsearch.kind_exclude_quote')}</option><option value="-repost">${t('advsearch.kind_exclude_repost')}</option></select></label>
-                    </fieldset>
-                    ${options.reaction_user_id ? '' : `<label>${t('advsearch.order')}<select name="order"><option value="latest">${t('profile.sort_latest')}</option><option value="oldest">${t('profile.sort_oldest')}</option><option value="recommended">${t('timeline.tab.recommended')}</option></select></label>`}
-                    <p class="advanced-search-error" role="alert" hidden></p>
+        modal.style.setProperty('--adv-accent-text', accentText);
+        modal.innerHTML = `<section class="advanced-search-sheet nui-modal" data-nui="modal" tabindex="-1">
+            <header class="adv-sheet-heading advanced-search-heading">
+                <h2 id="advanced-search-title" class="adv-sheet-title nui-modal-title">${escapeHTML(t('advsearch.title'))}</h2>
+                <button type="button" class="adv-icon-button advanced-search-close" aria-label="${escapeHTML(t('common.close'))}">${ICONS.close}</button>
+            </header>
+            <div class="advanced-search-body">
+                <div class="advanced-search-summary">
+                    <div class="advanced-search-order" data-slot="order"></div>
+                    <section class="adv-section" aria-labelledby="adv-active-label">
+                        <h3 class="adv-section-label" id="adv-active-label">${escapeHTML(t('advsearch.active_legend'))}</h3>
+                        <div data-slot="active"></div>
+                    </section>
                 </div>
-                <footer class="advanced-search-actions"><button type="button" class="nui-button-secondary" data-search-cancel>${t('common.cancel')}</button><button type="submit" class="nui-button settings-primary-button">${t('settings.account.search_button')}</button></footer>
-            </form>
+                <section class="adv-section advanced-search-add-section" aria-labelledby="adv-add-label">
+                    <h3 class="adv-section-label" id="adv-add-label">${escapeHTML(t('advsearch.add_legend'))}</h3>
+                    <div class="adv-groups" data-slot="add"></div>
+                </section>
+                <p class="advanced-search-error" role="alert" hidden></p>
+            </div>
+            <footer class="advanced-search-actions">
+                <button type="button" class="nui-button-secondary adv-clear" data-action="clear" hidden>${escapeHTML(t('advsearch.clear'))}</button>
+                <button type="button" class="nui-button" data-action="search">${escapeHTML(t('settings.account.search_button'))}</button>
+            </footer>
         </section>`;
+        const sheet = modal.querySelector('.advanced-search-sheet');
+        const slots = {
+            order: modal.querySelector('[data-slot="order"]'),
+            active: modal.querySelector('[data-slot="active"]'),
+            add: modal.querySelector('[data-slot="add"]'),
+        };
+        const clearButton = modal.querySelector('[data-action="clear"]');
+        const errorEl = modal.querySelector('.advanced-search-error');
         const previousOverflow = document.body.style.overflow;
-        const form = modal.querySelector('form');
-        const isComposing = guardSearchFormComposition(form);
-        for (const [name, value] of Object.entries({ ...initial, ...options })) {
-            const input = form.elements.namedItem(name);
-            if (!input) continue;
-            if (input.type === 'checkbox') input.checked = Boolean(value);
-            else input.value = value;
+
+        const hasActiveValues = () => {
+            const values = state.values;
+            return Boolean(
+                values.keywords.trim() || values.phrase.trim() || values.from.trim()
+                || hasAdvancedDate(values) || values.media || values.links || values.kind
+            );
+        };
+        const canClear = () => hasActiveValues()
+            || (!state.reactionUserId && (state.liked || state.bookmarked || state.explicitOrder));
+
+        const activeConditionChips = () => {
+            const values = state.values;
+            const chips = [];
+            if (values.keywords.trim()) chips.push({ type: 'keywords', label: t('advsearch.keywords_chip'), value: values.keywords.trim() });
+            if (values.phrase.trim()) chips.push({ type: 'phrase', label: t('advsearch.phrase_chip'), value: values.phrase.trim() });
+            if (values.from.trim()) {
+                chips.push({
+                    type: 'author',
+                    label: values.excludeFrom ? t('advsearch.author_exclude_legend') : t('advsearch.author_legend'),
+                    value: values.from.trim(),
+                });
+            }
+            if (hasAdvancedDate(values)) chips.push({ type: 'date', label: t('advsearch.date_range_label'), value: advancedDateLabel(values) });
+            if (values.media) chips.push({ type: 'media', label: '', value: t(values.media === 'exclude' ? 'advsearch.media_exclude' : 'advsearch.media_include') });
+            if (values.links) chips.push({ type: 'links', label: '', value: t(values.links === 'exclude' ? 'advsearch.links_exclude' : 'advsearch.links_include') });
+            if (values.kind) {
+                const kindKey = ADVANCED_KIND_OPTIONS.find(([value]) => value === values.kind)?.[1];
+                chips.push({ type: 'kind', label: '', value: t(kindKey || 'advsearch.kind_label') });
+            }
+            if (state.liked) chips.push({ type: 'liked', label: '', value: t('advsearch.liked') });
+            if (state.bookmarked) chips.push({ type: 'bookmarked', label: '', value: t('advsearch.bookmarked') });
+            return chips;
+        };
+
+        const renderOrder = () => {
+            if (state.reactionUserId) return '';
+            return `<div class="adv-order" role="group" aria-label="${escapeHTML(t('advsearch.order'))}">
+                <span class="adv-order-label" aria-hidden="true">${escapeHTML(t('advsearch.order'))}</span>
+                <div class="adv-segment">${ADVANCED_ORDER_OPTIONS.map(([value, key]) => `<button type="button" class="adv-segment-button${state.order === value ? ' is-active' : ''}" data-action="order" data-value="${value}" aria-pressed="${state.order === value}">${escapeHTML(t(key))}</button>`).join('')}</div>
+            </div>`;
+        };
+
+        const renderActive = () => {
+            const chips = activeConditionChips();
+            if (!chips.length) return `<p class="adv-empty">${escapeHTML(t('advsearch.empty_active'))}</p>`;
+            return `<div class="adv-active-list">${chips.map(chip => {
+                const locked = (chip.type === 'liked' || chip.type === 'bookmarked') && Boolean(state.reactionUserId);
+                const text = chip.label
+                    ? `<span class="adv-condition-label">${escapeHTML(chip.label)}</span><span class="adv-condition-value">${escapeHTML(chip.value)}</span>`
+                    : `<span class="adv-condition-value">${escapeHTML(chip.value)}</span>`;
+                const description = chip.label ? `${chip.label}: ${chip.value}` : chip.value;
+                if (locked) return `<div class="adv-condition is-locked"><span class="adv-condition-main adv-condition-static">${text}</span></div>`;
+                return `<div class="adv-condition">
+                    <button type="button" class="adv-condition-main" data-edit="${chip.type}" aria-label="${escapeHTML(t('advsearch.edit'))}: ${escapeHTML(description)}">${text}</button>
+                    <button type="button" class="adv-condition-remove" data-remove="${chip.type}" aria-label="${escapeHTML(t('advsearch.remove'))}: ${escapeHTML(description)}">${ICONS.close}</button>
+                </div>`;
+            }).join('')}</div>`;
+        };
+
+        const renderAdd = () => {
+            const values = state.values;
+            const locked = Boolean(state.reactionUserId);
+            const chip = (action, value, label, selected, disabled = false) => {
+                const valueAttr = value == null ? '' : ` data-value="${escapeHTML(value)}"`;
+                const isDisabled = selected || disabled;
+                return `<button type="button" class="adv-add-chip${selected ? ' is-selected' : ''}" data-add="${action}"${valueAttr}${isDisabled ? ' disabled' : ''}><span class="adv-add-icon" aria-hidden="true">${selected ? ICONS.check : ICONS.plus}</span><span>${escapeHTML(label)}</span></button>`;
+            };
+            const group = (labelKey, chips) => `<div class="adv-group"><span class="adv-group-label">${escapeHTML(t(labelKey))}</span><div class="adv-chip-row">${chips.join('')}</div></div>`;
+            const hasFrom = Boolean(values.from.trim());
+            const groups = [
+                group('advsearch.group_words', [
+                    chip('keywords', null, t('advsearch.keywords_chip'), Boolean(values.keywords.trim())),
+                    chip('phrase', null, t('advsearch.phrase_chip'), Boolean(values.phrase.trim())),
+                ]),
+                group('advsearch.group_who', [
+                    chip('author', 'include', t('advsearch.author_legend'), hasFrom && !values.excludeFrom),
+                    chip('author', 'exclude', t('advsearch.author_exclude_legend'), hasFrom && values.excludeFrom),
+                ]),
+                group('advsearch.group_when', [
+                    chip('date', null, t('advsearch.date_range_label'), hasAdvancedDate(values)),
+                ]),
+                group('advsearch.group_content', [
+                    chip('media', 'include', t('advsearch.media_include'), values.media === 'include'),
+                    chip('media', 'exclude', t('advsearch.media_exclude'), values.media === 'exclude'),
+                    chip('links', 'include', t('advsearch.links_include'), values.links === 'include'),
+                    chip('links', 'exclude', t('advsearch.links_exclude'), values.links === 'exclude'),
+                ]),
+                group('advsearch.group_kind', ADVANCED_KIND_OPTIONS.map(([value, key]) => chip('kind', value, t(key), values.kind === value))),
+            ];
+            if (getCurrentUser() || state.reactionUserId) {
+                groups.push(group('advsearch.group_status', [
+                    chip('liked', null, t('advsearch.liked'), state.liked, locked),
+                    chip('bookmarked', null, t('advsearch.bookmarked'), state.bookmarked, locked),
+                ]));
+            }
+            return groups.join('');
+        };
+
+        const update = () => {
+            slots.order.innerHTML = renderOrder();
+            slots.order.hidden = Boolean(state.reactionUserId);
+            slots.active.innerHTML = renderActive();
+            slots.add.innerHTML = renderAdd();
+            clearButton.hidden = !canClear();
+            errorEl.hidden = true;
+            errorEl.textContent = '';
+        };
+
+        const removeCondition = type => {
+            const values = state.values;
+            if (type === 'keywords') values.keywords = '';
+            else if (type === 'phrase') values.phrase = '';
+            else if (type === 'author') { values.from = ''; values.excludeFrom = false; }
+            else if (type === 'date') { values.dateMode = 'any'; values.at = ''; values.since = ''; values.until = ''; }
+            else if (type === 'media') values.media = '';
+            else if (type === 'links') values.links = '';
+            else if (type === 'kind') values.kind = '';
+            else if (type === 'liked') { if (!state.reactionUserId) state.liked = false; }
+            else if (type === 'bookmarked') { if (!state.reactionUserId) state.bookmarked = false; }
+            update();
+        };
+
+        const focusCondition = type => {
+            const edit = sheet.querySelector(`[data-edit="${type}"]`);
+            if (edit) { edit.focus({ preventScroll: true }); return; }
+            const add = sheet.querySelector(`[data-add="${type}"]:not([disabled])`);
+            if (add) { add.focus({ preventScroll: true }); return; }
+            sheet.querySelector('[data-add]:not([disabled])')?.focus({ preventScroll: true });
+        };
+
+        function closeEditor({ history = true, focusType = null, returnFocus = null } = {}) {
+            if (!editor) return;
+            const activeEditor = editor;
+            editor = null;
+            document.removeEventListener('keydown', activeEditor.onKeyDown, true);
+            if (history) trackModalClose(editorModalId);
+            else trackModalForget(editorModalId);
+            activeEditor.overlay.remove();
+            if (!sheet.isConnected) return;
+            if (focusType) focusCondition(focusType);
+            else if (returnFocus && returnFocus.isConnected && !returnFocus.disabled) returnFocus.focus({ preventScroll: true });
+            else sheet.focus({ preventScroll: true });
         }
-        if (options.reaction_user_id) {
-            form.elements.liked.disabled = true;
-            form.elements.bookmarked.disabled = true;
+
+        function openEditor(type, opts = {}) {
+            if (editor) return;
+            const values = state.values;
+            const isNew = opts.mode === 'new';
+            const existing = (() => {
+                if (type === 'keywords') return Boolean(values.keywords.trim());
+                if (type === 'phrase') return Boolean(values.phrase.trim());
+                if (type === 'author') return Boolean(values.from.trim());
+                if (type === 'date') return hasAdvancedDate(values);
+                if (type === 'media') return Boolean(values.media);
+                if (type === 'links') return Boolean(values.links);
+                if (type === 'kind') return Boolean(values.kind);
+                if (type === 'liked') return state.liked;
+                if (type === 'bookmarked') return state.bookmarked;
+                return false;
+            })();
+            const showDelete = existing && !((type === 'liked' || type === 'bookmarked') && state.reactionUserId);
+
+            let titleText = '';
+            let draft = {};
+            let contentBuilder = () => '';
+            let bindContent = () => {};
+            let isDoneDisabled = () => false;
+            let applyDraft = () => true;
+            let updateTitle = null;
+
+            if (type === 'keywords' || type === 'phrase') {
+                const labelKey = type === 'keywords' ? 'advsearch.keywords_label' : 'advsearch.phrase_label';
+                const placeholderKey = type === 'keywords' ? 'advsearch.keywords_placeholder' : 'advsearch.phrase_placeholder';
+                titleText = t(type === 'keywords' ? 'advsearch.keywords_chip' : 'advsearch.phrase_chip');
+                draft = { value: isNew ? '' : String(values[type] || '') };
+                contentBuilder = () => `<label class="adv-field">
+                    <span class="adv-field-label">${escapeHTML(t(labelKey))}</span>
+                    <input type="text" class="nui-input" data-editor-text value="${escapeHTML(draft.value)}" placeholder="${escapeHTML(t(placeholderKey))}" autocomplete="off" enterkeyhint="done">
+                </label>`;
+                bindContent = ({ contentEl, sync }) => {
+                    const input = contentEl.querySelector('[data-editor-text]');
+                    input.addEventListener('input', () => { draft.value = input.value; sync(); });
+                    input.addEventListener('keydown', event => {
+                        if (event.key !== 'Enter' || isImeKey(event)) return;
+                        event.preventDefault();
+                        applyAndClose();
+                    });
+                };
+                isDoneDisabled = () => !draft.value.trim();
+                applyDraft = () => {
+                    const value = draft.value.trim();
+                    if (!value) return false;
+                    values[type] = value;
+                    return true;
+                };
+            } else if (type === 'author') {
+                draft = {
+                    value: isNew ? '' : values.from.trim(),
+                    exclude: isNew ? Boolean(opts.excludeFrom) : Boolean(values.excludeFrom),
+                };
+                titleText = draft.exclude ? t('advsearch.author_exclude_legend') : t('advsearch.author_legend');
+                contentBuilder = () => `<label class="adv-field">
+                        <span class="adv-field-label">${escapeHTML(t('advsearch.author_label'))}</span>
+                        <input type="text" class="nui-input" data-editor-author value="${escapeHTML(draft.value)}" placeholder="${escapeHTML(t('advsearch.author_placeholder'))}" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done">
+                    </label>
+                    <label class="nui-toggle">
+                        <input type="checkbox" class="nui-toggle-input" data-editor-exclude${draft.exclude ? ' checked' : ''}>
+                        <span class="nui-toggle-track"><span class="nui-toggle-thumb"></span></span>
+                        <span class="nui-toggle-label">${escapeHTML(t('advsearch.exclude_author'))}</span>
+                    </label>`;
+                bindContent = ({ contentEl, sync }) => {
+                    const input = contentEl.querySelector('[data-editor-author]');
+                    const toggle = contentEl.querySelector('[data-editor-exclude]');
+                    input.addEventListener('input', () => { draft.value = input.value; sync(); });
+                    input.addEventListener('keydown', event => {
+                        if (event.key !== 'Enter' || isImeKey(event)) return;
+                        event.preventDefault();
+                        applyAndClose();
+                    });
+                    toggle.addEventListener('change', () => { draft.exclude = toggle.checked; sync(); });
+                };
+                updateTitle = titleEl => { titleEl.textContent = draft.exclude ? t('advsearch.author_exclude_legend') : t('advsearch.author_legend'); };
+                isDoneDisabled = () => !draft.value.trim();
+                applyDraft = () => {
+                    const value = draft.value.trim();
+                    if (!value) return false;
+                    values.from = value;
+                    values.excludeFrom = draft.exclude;
+                    return true;
+                };
+            } else if (type === 'date') {
+                const preset = advancedDatePreset(values);
+                draft = preset ? {
+                    preset: ['today', '7d', '30d'].includes(preset) ? preset : 'custom',
+                    mode: preset === 'day' ? 'day' : 'range',
+                    at: values.at || '',
+                    since: values.since || '',
+                    until: values.until || '',
+                } : { preset: '7d', mode: 'range', at: '', since: utcDateOffset(-6), until: '' };
+                titleText = t('advsearch.date_range_label');
+                const dateContent = () => {
+                    const presetButton = (key, label) => `<button type="button" class="adv-choice" data-date-preset="${key}" aria-pressed="${draft.preset === key}"><span>${escapeHTML(label)}</span><span class="adv-choice-check" aria-hidden="true">${ICONS.check}</span></button>`;
+                    let html = `<div class="adv-field">
+                        <span class="adv-field-label">${escapeHTML(t('advsearch.date_legend'))}<small class="adv-field-hint">UTC</small></span>
+                        <div class="adv-choice-grid adv-choice-grid--two" role="group" aria-label="${escapeHTML(t('advsearch.date_range_label'))}">
+                            ${presetButton('today', t('advsearch.period_today'))}
+                            ${presetButton('7d', t('advsearch.period_7d'))}
+                            ${presetButton('30d', t('advsearch.period_30d'))}
+                            ${presetButton('custom', t('advsearch.period_custom'))}
+                        </div>
+                    </div>`;
+                    if (draft.preset === 'custom') {
+                        html += `<div class="adv-field">
+                            <div class="adv-choice-grid adv-choice-grid--two" role="group" aria-label="${escapeHTML(t('advsearch.period_custom'))}">
+                                <button type="button" class="adv-choice" data-date-mode="day" aria-pressed="${draft.mode === 'day'}"><span>${escapeHTML(t('advsearch.date_specific_day'))}</span><span class="adv-choice-check" aria-hidden="true">${ICONS.check}</span></button>
+                                <button type="button" class="adv-choice" data-date-mode="range" aria-pressed="${draft.mode === 'range'}"><span>${escapeHTML(t('advsearch.date_range_option'))}</span><span class="adv-choice-check" aria-hidden="true">${ICONS.check}</span></button>
+                            </div>
+                        </div>`;
+                        if (draft.mode === 'day') {
+                            html += `<label class="adv-field"><span class="adv-field-label">${escapeHTML(t('advsearch.date_day_label'))}</span><input type="date" class="nui-input adv-date-input" data-date-field="at" value="${escapeHTML(draft.at)}"></label>`;
+                        } else {
+                            html += `<div class="adv-date-range">
+                                <label class="adv-field"><span class="adv-field-label">${escapeHTML(t('advsearch.date_since'))}</span><input type="date" class="nui-input adv-date-input" data-date-field="since" value="${escapeHTML(draft.since)}"></label>
+                                <label class="adv-field"><span class="adv-field-label">${escapeHTML(t('advsearch.date_until'))}</span><input type="date" class="nui-input adv-date-input" data-date-field="until" value="${escapeHTML(draft.until)}"></label>
+                            </div>`;
+                        }
+                    }
+                    return html;
+                };
+                contentBuilder = dateContent;
+                bindContent = ({ contentEl, paint, setError }) => {
+                    contentEl.addEventListener('click', event => {
+                        const presetButton = event.target.closest('[data-date-preset]');
+                        if (presetButton) {
+                            const key = presetButton.dataset.datePreset;
+                            const previous = draft.preset;
+                            draft.preset = key;
+                            if (key === 'custom' && previous !== 'custom') {
+                                draft.mode = 'day';
+                                draft.at = '';
+                                draft.since = '';
+                                draft.until = '';
+                            }
+                            setError('');
+                            paint();
+                            return;
+                        }
+                        const modeButton = event.target.closest('[data-date-mode]');
+                        if (modeButton) {
+                            draft.mode = modeButton.dataset.dateMode;
+                            setError('');
+                            paint();
+                        }
+                    });
+                    contentEl.addEventListener('input', event => {
+                        const field = event.target.closest('[data-date-field]');
+                        if (!field) return;
+                        draft[field.dataset.dateField] = field.value;
+                        setError('');
+                    });
+                };
+                applyDraft = () => {
+                    if (draft.preset === 'today') {
+                        values.dateMode = 'range'; values.at = ''; values.since = utcDateOffset(0); values.until = '';
+                    } else if (draft.preset === '7d') {
+                        values.dateMode = 'range'; values.at = ''; values.since = utcDateOffset(-6); values.until = '';
+                    } else if (draft.preset === '30d') {
+                        values.dateMode = 'range'; values.at = ''; values.since = utcDateOffset(-29); values.until = '';
+                    } else if (draft.mode === 'day') {
+                        if (!isDateString(draft.at)) { setEditorError(t('advsearch.date_required')); return false; }
+                        values.dateMode = 'day'; values.at = draft.at; values.since = ''; values.until = '';
+                    } else {
+                        if (!draft.since && !draft.until) { setEditorError(t('advsearch.date_required')); return false; }
+                        if (draft.since && draft.until && draft.since >= draft.until) { setEditorError(t('advsearch.invalid_range')); return false; }
+                        values.dateMode = 'range'; values.at = ''; values.since = draft.since; values.until = draft.until;
+                    }
+                    return true;
+                };
+            } else if (type === 'media' || type === 'links' || type === 'kind') {
+                const optionsList = type === 'media' ? ADVANCED_MEDIA_OPTIONS : type === 'links' ? ADVANCED_LINKS_OPTIONS : ADVANCED_KIND_OPTIONS;
+                const titleKey = type === 'media' ? 'advsearch.media_label' : type === 'links' ? 'advsearch.links_label' : 'advsearch.kind_label';
+                titleText = t(titleKey);
+                draft = { selected: isNew ? '' : String(values[type] || '') };
+                contentBuilder = () => `<div class="adv-choice-grid${type === 'kind' ? ' adv-choice-grid--two' : ''}" role="group" aria-label="${escapeHTML(t(titleKey))}">
+                    ${optionsList.map(([value, key]) => `<button type="button" class="adv-choice" data-option="${escapeHTML(value)}" aria-pressed="${draft.selected === value}"><span>${escapeHTML(t(key))}</span><span class="adv-choice-check" aria-hidden="true">${ICONS.check}</span></button>`).join('')}
+                </div>`;
+                bindContent = ({ contentEl, paint }) => {
+                    contentEl.addEventListener('click', event => {
+                        const option = event.target.closest('[data-option]');
+                        if (!option) return;
+                        draft.selected = option.dataset.option;
+                        paint();
+                    });
+                };
+                isDoneDisabled = () => !draft.selected;
+                applyDraft = () => {
+                    if (!draft.selected) return false;
+                    values[type] = draft.selected;
+                    return true;
+                };
+            } else if (type === 'liked' || type === 'bookmarked') {
+                const labelKey = type === 'liked' ? 'advsearch.liked' : 'advsearch.bookmarked';
+                titleText = t(labelKey);
+                draft = { checked: Boolean(state[type]) };
+                contentBuilder = () => `<label class="nui-toggle">
+                    <input type="checkbox" class="nui-toggle-input" data-editor-status${draft.checked ? ' checked' : ''}>
+                    <span class="nui-toggle-track"><span class="nui-toggle-thumb"></span></span>
+                    <span class="nui-toggle-label">${escapeHTML(t(labelKey))}</span>
+                </label>`;
+                bindContent = ({ contentEl }) => {
+                    const toggle = contentEl.querySelector('[data-editor-status]');
+                    toggle.addEventListener('change', () => { draft.checked = toggle.checked; });
+                };
+                applyDraft = () => {
+                    state[type] = draft.checked;
+                    return true;
+                };
+            }
+
+            const overlay = document.createElement('div');
+            overlay.className = 'advanced-search-editor-overlay';
+            overlay.setAttribute('role', 'dialog');
+            overlay.setAttribute('aria-modal', 'true');
+            overlay.setAttribute('aria-labelledby', 'advanced-search-editor-title');
+            overlay.style.setProperty('--adv-accent-text', accentText);
+            overlay.innerHTML = `<section class="advanced-search-editor nui-modal" data-nui="modal" tabindex="-1">
+                <header class="adv-sheet-heading adv-editor-heading">
+                    <h3 id="advanced-search-editor-title" class="adv-sheet-title nui-modal-title">${escapeHTML(titleText)}</h3>
+                    <button type="button" class="adv-icon-button" data-editor-close aria-label="${escapeHTML(t('common.close'))}">${ICONS.close}</button>
+                </header>
+                <div class="adv-editor-body">
+                    <div data-editor-content></div>
+                    <p class="adv-editor-error" role="alert" hidden></p>
+                </div>
+                <footer class="adv-editor-actions">
+                    ${showDelete ? `<button type="button" class="nui-button-danger adv-editor-delete" data-editor-delete>${escapeHTML(t('advsearch.remove'))}</button>` : ''}
+                    <button type="button" class="nui-button adv-editor-done" data-editor-done>${escapeHTML(isNew ? t('advsearch.add_button') : t('advsearch.done'))}</button>
+                </footer>
+            </section>`;
+            const editorSheet = overlay.querySelector('.advanced-search-editor');
+            const titleEl = overlay.querySelector('.adv-sheet-title');
+            const contentEl = overlay.querySelector('[data-editor-content]');
+            const errorEl2 = overlay.querySelector('.adv-editor-error');
+            const doneButton = overlay.querySelector('[data-editor-done]');
+
+            function setEditorError(message) {
+                errorEl2.hidden = !message;
+                errorEl2.textContent = message || '';
+            }
+            const paint = () => { contentEl.innerHTML = contentBuilder(); };
+            const sync = () => {
+                doneButton.disabled = Boolean(isDoneDisabled());
+                if (updateTitle) updateTitle(titleEl);
+            };
+
+            function applyAndClose() {
+                if (doneButton.disabled) return;
+                if (!applyDraft()) return;
+                update();
+                closeEditor({ history: true, focusType: type, returnFocus: opts.trigger || null });
+            }
+
+            paint();
+            bindContent({ contentEl, sync, paint, setError: setEditorError });
+            sync();
+
+            overlay.addEventListener('click', event => {
+                if (event.target === overlay) {
+                    closeEditor({ history: true, returnFocus: opts.trigger || null });
+                    return;
+                }
+                const target = event.target.closest('button');
+                if (!target || !editorSheet.contains(target) || target.disabled) return;
+                if (target.hasAttribute('data-editor-close')) {
+                    closeEditor({ history: true, returnFocus: opts.trigger || null });
+                } else if (target.hasAttribute('data-editor-done')) {
+                    applyAndClose();
+                } else if (target.hasAttribute('data-editor-delete')) {
+                    removeCondition(type);
+                    closeEditor({ history: true, focusType: type });
+                }
+            });
+
+            const onEditorKeyDown = event => {
+                if (!editor) return;
+                if (isImeKey(event)) return;
+                if (event.key === 'Escape') {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    closeEditor({ history: true, returnFocus: opts.trigger || null });
+                    return;
+                }
+                if (event.key !== 'Tab') return;
+                trapDialogFocus(editorSheet, event);
+            };
+
+            document.body.append(overlay);
+            editor = { overlay, sheet: editorSheet, onKeyDown: onEditorKeyDown };
+            trackModalOpen(editorModalId, () => closeEditor({ history: false, focusType: type }), { reuse: true });
+            document.addEventListener('keydown', onEditorKeyDown, true);
+            const firstField = editorSheet.querySelector('[data-editor-content] input:not([disabled]), [data-editor-content] button:not([disabled])');
+            (firstField || editorSheet.querySelector('[data-editor-close]'))?.focus({ preventScroll: true });
         }
-        let explicitOrder = Boolean(options.order);
-        form.elements.order?.addEventListener('change', () => { explicitOrder = true; });
-        const readValues = () => Object.fromEntries([...form.elements].filter(input => input.name).map(input => [input.name, input.type === 'checkbox' ? input.checked : input.value]));
-        const updateDates = () => {
-            form.elements.at.required = form.elements.dateMode.value === 'day';
-            for (const row of modal.querySelectorAll('[data-search-date]')) {
-                row.hidden = row.dataset.searchDate !== form.elements.dateMode.value;
-                for (const input of row.querySelectorAll('input')) input.disabled = row.hidden;
+
+        const handleAdd = (action, value) => {
+            if (action === 'keywords' || action === 'phrase' || action === 'date') {
+                openEditor(action, { mode: 'new' });
+            } else if (action === 'author') {
+                openEditor('author', { mode: 'new', excludeFrom: value === 'exclude' });
+            } else if (action === 'media' || action === 'links') {
+                state.values[action] = value;
+                update();
+                focusCondition(action);
+            } else if (action === 'kind') {
+                state.values.kind = value;
+                update();
+                focusCondition('kind');
+            } else if (action === 'liked' || action === 'bookmarked') {
+                if (state.reactionUserId) return;
+                state[action] = true;
+                update();
+                focusCondition(action);
             }
         };
-        updateDates();
-        form.elements.dateMode.addEventListener('change', updateDates);
-        const close = () => {
+
+        const onSheetClick = event => {
+            const target = event.target.closest('button');
+            if (!target || !sheet.contains(target) || target.disabled) return;
+            if (target.classList.contains('advanced-search-close')) {
+                close();
+                return;
+            }
+            const action = target.dataset.action;
+            if (action === 'order') {
+                state.order = target.dataset.value;
+                state.explicitOrder = true;
+                update();
+                sheet.querySelector(`[data-action="order"][data-value="${state.order}"]`)?.focus({ preventScroll: true });
+            } else if (action === 'clear') {
+                state.values = emptyAdvancedValues();
+                if (!state.reactionUserId) {
+                    state.liked = false;
+                    state.bookmarked = false;
+                    state.order = 'latest';
+                    state.explicitOrder = false;
+                }
+                update();
+                sheet.querySelector('[data-add]:not([disabled])')?.focus({ preventScroll: true });
+            } else if (action === 'search') {
+                submitSearch();
+            } else if (target.dataset.edit) {
+                openEditor(target.dataset.edit, { trigger: target });
+            } else if (target.dataset.remove) {
+                removeCondition(target.dataset.remove);
+                focusCondition(target.dataset.remove);
+            } else if (target.dataset.add) {
+                handleAdd(target.dataset.add, target.dataset.value);
+            }
+        };
+
+        const submitSearch = () => {
+            const values = state.values;
+            const query = buildAdvancedSearch(values);
+            const filters = options.reaction_user_id ? options : postSearchParams({
+                liked: state.liked,
+                bookmarked: state.bookmarked,
+                order: state.explicitOrder || state.liked || state.bookmarked ? state.order : null,
+            });
+            const missing = !query && !Object.keys(filters).length;
+            const invalidRange = values.dateMode === 'range' && values.since && values.until && values.since >= values.until;
+            const message = missing ? t('advsearch.no_criteria') : invalidRange ? t('advsearch.invalid_range') : '';
+            errorEl.hidden = !message;
+            errorEl.textContent = message;
+            if (message) {
+                if (invalidRange) openEditor('date', { trigger: sheet.querySelector('[data-edit="date"]') });
+                else sheet.querySelector('[data-add="keywords"]')?.focus({ preventScroll: true });
+                return;
+            }
+            const searchInput = header.querySelector('#search-input');
+            if (searchInput) searchInput.value = query;
+            navigateFromModal(modalId, searchHash(query, filters));
+            close();
+        };
+
+        function close() {
             if (!closeModal) return;
+            if (editor) closeEditor({ history: false });
             trackModalClose(modalId);
             document.removeEventListener('keydown', onKeyDown, true);
             document.body.style.overflow = previousOverflow;
             modal.remove();
             closeModal = null;
             if (button.isConnected) button.focus({ preventScroll: true });
-        };
+        }
+
         const onKeyDown = event => {
-            if (isComposing(event)) return;
-            if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); }
+            if (isImeKey(event) || editor) return;
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                event.stopPropagation();
+                close();
+                return;
+            }
             if (event.key !== 'Tab') return;
-            const controls = [...modal.querySelectorAll('button,input,select')].filter(input => !input.disabled && !input.closest('[hidden]'));
-            const first = controls[0], last = controls.at(-1);
-            if (event.shiftKey && (document.activeElement === first || !modal.contains(document.activeElement))) { event.preventDefault(); last?.focus(); }
-            else if (!event.shiftKey && (document.activeElement === last || !modal.contains(document.activeElement))) { event.preventDefault(); first?.focus(); }
+            trapDialogFocus(sheet, event);
         };
+
+        update();
+        modal.addEventListener('click', event => { if (event.target === modal) close(); });
+        sheet.addEventListener('click', onSheetClick);
         closeModal = close;
         trackModalOpen(modalId, close, { reuse: true });
         document.addEventListener('keydown', onKeyDown, true);
-        modal.querySelector('.advanced-search-close').addEventListener('click', close);
-        modal.querySelector('[data-search-cancel]').addEventListener('click', close);
-        modal.addEventListener('click', event => { if (event.target === modal) close(); });
-        form.addEventListener('submit', event => {
-            event.preventDefault();
-            const values = readValues();
-            const query = buildAdvancedSearch(values);
-            const error = modal.querySelector('.advanced-search-error');
-            const filters = options.reaction_user_id ? options : postSearchParams({
-                liked: values.liked,
-                bookmarked: values.bookmarked,
-                order: explicitOrder || values.liked || values.bookmarked ? values.order : null,
-            });
-            const missing = !query && !Object.keys(filters).length;
-            const message = missing ? t('advsearch.no_criteria') : values.dateMode === 'range' && values.since && values.until && values.since >= values.until ? t('advsearch.invalid_range') : '';
-            error.hidden = !message; error.textContent = message;
-            if (message) { form.elements[missing ? 'keywords' : 'until'].focus(); return; }
-            const searchInput = header.querySelector('#search-input');
-            if (searchInput) searchInput.value = query;
-            navigateFromModal(modalId, searchHash(query, filters));
-            close();
-        });
         document.body.append(modal);
         document.body.style.overflow = 'hidden';
-        form.elements.keywords.focus({ preventScroll: true });
+        sheet.focus({ preventScroll: true });
     };
     button.addEventListener('click', open);
     restoreModalOnNavigation(modalId, open, context?.signal);
     context?.addCleanup(() => {
         trackModalForget(modalId);
+        trackModalForget(editorModalId);
         closeModal?.();
         button.removeEventListener('click', open);
     });
