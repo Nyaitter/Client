@@ -621,7 +621,8 @@ body[data-active-screen='dm-screen'] #content-area,
 }
 
 .notifications-empty-message,
-.list-empty-message {
+.list-empty-message,
+.bookmark-folder-results .nui-empty-text {
     margin: 0;
     padding: 2rem 1rem;
     color: var(--secondary-text-color);

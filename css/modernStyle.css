@@ -583,6 +583,7 @@ html[data-ui-style="modern"] .post-group-menu,
 html[data-ui-style="modern"] .post-account-menu,
 html[data-ui-style="modern"] .post-schedule-menu,
 html[data-ui-style="modern"] .attach-settings-popover,
+html[data-ui-style="modern"] .bookmark-folder-menu,
 html[data-ui-style="modern"] .group-timeline-mode-menu,
 html[data-ui-style="modern"] .profile-timeline-mode-menu,
 html[data-ui-style="modern"] .profile-notify-menu,
@@ -596,6 +597,10 @@ html[data-ui-style="modern"] .nyaitter-toast {
         inset 0 0.8px 0 var(--nui-rim-top),
         inset 0 -0.8px 0 var(--nui-rim-bottom),
         var(--nui-shadow-md);
+}
+
+html[data-ui-style="modern"] .bookmark-folder-menu {
+    --nui-popover-filter: var(--nui-glass-bar-filter);
 }
 
 html[data-ui-style="modern"] .post-schedule-menu {

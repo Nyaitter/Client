@@ -8,6 +8,8 @@ const deps = process.env.NYAITTER_BROWSER_DEPS;
 const origin = 'http://127.0.0.1:18489';
 const viewer = { id: 17, name: 'Viewer', handle_id: 'viewer', settings: {}, star: [1, 2] };
 const author = { id: 18, name: 'Author', handle_id: 'author' };
+const readingFolderId = '295011c9-9126-4efb-a2ea-92546f31d1bc';
+const createdFolderId = 'ce2c45c5-df17-4fd6-8827-10e7baf628c1';
 const posts = [1, 2].map(id => ({
     id, content: 'Saved post ' + id, author, created_at: '2026-12-27T00:00:00Z', starred_by_me: true,
 }));
@@ -29,8 +31,8 @@ async function openClient(t, hash, width = 390, engine = 'chromium') {
     page.setDefaultTimeout(8_000);
     const errors = [];
     const requests = [];
-    const folders = [{ id: 'reading', name: 'Reading' }];
-    const filed = new Map();
+    const folders = [{ id: readingFolderId, name: 'Reading' }];
+    const filed = new Map([[2, readingFolderId]]);
     const lists = [{ id: 'news', name: 'News', owner_id: viewer.id, is_private: true }];
     const members = new Set();
     const periods = new Map();
@@ -71,16 +73,39 @@ async function openClient(t, hash, width = 390, engine = 'chromium') {
         if (api === '/posts/1/like' && method === 'POST') json = { liked: true, count: 1 };
         if (api === '/posts/1/star' && method === 'POST') json = { starred: false, count: 0 };
         if (api === '/bookmark-folders') {
-            if (method === 'POST') folders.push({ id: 'added', name: data.name });
-            json = { folders };
+            if (method === 'POST') {
+                const folder = { id: createdFolderId, name: data.name };
+                folders.push(folder);
+                return route.fulfill({ status: 201, json: folder });
+            }
+            json = { folders, unfiled: { id: 'unfiled', name: '未分類' }, next_cursor: null };
         }
         if (api.startsWith('/bookmark-folders/') && api.endsWith('/posts')) {
             const id = api.split('/')[2];
-            json = { posts: posts.filter(post => (filed.get(post.id) || 'unfiled') === id) };
+            if (id !== 'unfiled' && !folders.some(folder => folder.id === id)) return route.fulfill({ status: 404 });
+            const items = posts.filter(post => id === 'unfiled' ? !filed.has(post.id) : filed.get(post.id) === id);
+            json = { posts: items, next_cursor: null };
         }
-        if (api.startsWith('/bookmark-folders/posts/')) filed.set(Number(api.split('/').at(-1)), data.folder_id);
-        if (api === '/bookmark-folders/added' && method === 'PATCH') folders[1].name = data.name;
-        if (api === '/bookmark-folders/added' && method === 'DELETE') folders.pop();
+        if (api.startsWith('/bookmark-folders/posts/') && method === 'PUT') {
+            const postId = Number(api.split('/').at(-1));
+            if (data.folder_id === 'unfiled') filed.delete(postId);
+            else {
+                if (!folders.some(folder => folder.id === data.folder_id)) return route.fulfill({ status: 400 });
+                filed.set(postId, data.folder_id);
+            }
+            return route.fulfill({ status: 204 });
+        }
+        if (api === '/bookmark-folders/' + createdFolderId && method === 'PATCH') {
+            folders[1].name = data.name;
+            json = folders[1];
+        }
+        if (api === '/bookmark-folders/' + createdFolderId && method === 'DELETE') {
+            folders.pop();
+            for (const [postId, id] of filed) {
+                if (id === createdFolderId) filed.delete(postId);
+            }
+            return route.fulfill({ status: 204 });
+        }
         if (api === '/lists') {
             if (method === 'POST') lists.push({ id: 'added', name: data.name, owner_id: viewer.id, is_private: data.is_private });
             json = { lists };
@@ -153,36 +178,115 @@ for (const width of [390, 1440]) {
     });
 }
 
-test('Folders are used inside Bookmarks and posts can move from All into a folder', { skip: !deps }, async t => {
-    const { page, requests, errors } = await openClient(t, '#bookmarks');
-    const screen = page.locator('#stars-screen');
-    const folders = screen.getByRole('tablist', { name: 'Folders' });
-    await screen.getByText('Saved post 1', { exact: true }).waitFor();
-    await screen.getByRole('button', { name: 'Create folder' }).click();
-    await answerDialog(page, 'Later');
-    await folders.getByRole('tab', { name: 'Later' }).waitFor();
+for (const width of [390, 1440]) {
+    test(`Bookmark folder picker preserves exact layout and moves posts at ${width}px`, { skip: !deps }, async t => {
+        const { page, requests, errors } = await openClient(t, '#bookmarks', width);
+        const screen = page.locator('#stars-screen');
+        const tabs = screen.getByRole('tablist', { name: 'Folders' });
+        const tab = name => tabs.getByRole('tab', { name });
+        const visiblePosts = screen.locator('.post:visible');
+        const post = visiblePosts.filter({ hasText: 'Saved post 1' });
+        const menu = screen.getByRole('menu', { name: 'Move to folder' });
+        const folder = name => menu.getByRole('menuitemradio', { name });
+        const trigger = post.getByRole('button', { name: 'Move to folder' });
+        const empty = screen.getByText('This folder has no posts yet');
+        await post.waitFor();
 
-    const post = screen.locator('.post').filter({ hasText: 'Saved post 1' }).first();
-    await post.getByRole('button', { name: 'Move to folder' }).click();
-    await post.getByRole('combobox', { name: 'Move to folder' }).selectOption('added');
-    await post.getByRole('combobox', { name: 'Move to folder' }).waitFor({ state: 'hidden' });
-    assert.ok(requests.some(({ api, data }) => api === '/bookmark-folders/posts/1' && data.folder_id === 'added'));
+        await tab('Unfiled').click();
+        await post.waitFor();
+        assert.deepEqual(await visiblePosts.evaluateAll(nodes => nodes.map(node => node.dataset.postId)), ['1']);
+        assert.ok(requests.some(({ api, method }) => api === '/bookmark-folders/unfiled/posts' && method === 'GET'));
+        await tab('Reading').click();
+        await visiblePosts.getByText('Saved post 2', { exact: true }).waitFor();
+        assert.deepEqual(await visiblePosts.evaluateAll(nodes => nodes.map(node => node.dataset.postId)), ['2']);
 
-    await folders.getByRole('tab', { name: 'Later' }).click();
-    await screen.locator('.post:visible').getByText('Saved post 1', { exact: true }).waitFor();
-    assert.equal(await screen.getByText('Saved post 2', { exact: true }).isVisible(), false);
-    await screen.getByRole('button', { name: 'More' }).click();
-    await screen.getByRole('menuitem', { name: 'Rename folder' }).click();
-    await answerDialog(page, 'Archive');
-    await folders.getByRole('tab', { name: 'Archive' }).waitFor();
-    await screen.getByRole('button', { name: 'More' }).click();
-    await screen.getByRole('menuitem', { name: 'Delete folder' }).click();
-    await answerDialog(page);
-    await screen.getByText('Saved post 2', { exact: true }).waitFor();
-    assert.equal(await folders.getByRole('tab', { name: 'All' }).getAttribute('aria-selected'), 'true');
-    assert.equal(new URL(page.url()).hash, '#bookmarks');
-    assert.deepEqual(errors, []);
-});
+        await screen.getByRole('button', { name: 'Create folder' }).click();
+        await answerDialog(page, 'Later');
+        await tab('Later').click();
+        await empty.waitFor();
+        assert.ok(await empty.evaluate(node => {
+            const style = getComputedStyle(node);
+            return style.textAlign === 'center' && parseFloat(style.paddingInlineStart) >= 12
+                && parseFloat(style.paddingInlineEnd) >= 12 && parseFloat(style.paddingBlockStart) >= 16;
+        }));
+
+        await tab('All').click();
+        await visiblePosts.getByText('Saved post 2', { exact: true }).waitFor();
+        const layout = () => screen.evaluate(node => {
+            const elements = [node, ...node.querySelectorAll('.bookmark-folder-toolbar, .post, .post-actions')];
+            return elements.map(item => {
+                const { x, y, width, height } = item.getBoundingClientRect();
+                return { x, y, width, height };
+            });
+        });
+        const closed = await layout();
+        const open = () => width === 390 ? trigger.tap() : trigger.click();
+        await open();
+        await menu.waitFor();
+        assert.equal(await menu.evaluate(node => node.matches(':popover-open') && getComputedStyle(node).position === 'fixed'), true);
+        assert.equal(await screen.locator('select').count(), 0);
+        const [popup, button] = await Promise.all([menu.boundingBox(), trigger.boundingBox()]);
+        assert.ok(popup.x >= 0 && popup.x + popup.width <= width);
+        assert.ok(popup.y >= 0 && popup.y + popup.height <= page.viewportSize().height);
+        assert.ok(popup.y >= button.y + button.height || popup.y + popup.height <= button.y);
+        assert.deepEqual(await layout(), closed, 'opening changes no card, action row or screen bounds');
+        assert.equal(await folder('Unfiled').getAttribute('aria-checked'), 'true');
+        assert.equal(await folder('Unfiled').locator('.bookmark-folder-menu-check svg').count(), 1);
+        const iconOffset = await trigger.evaluate(button => {
+            const hit = button.getBoundingClientRect();
+            const icon = button.querySelector('svg').getBoundingClientRect();
+            return [icon.x + icon.width / 2 - (hit.x + hit.width / 2),
+                icon.y + icon.height / 2 - (hit.y + hit.height / 2)];
+        });
+        assert.deepEqual(iconOffset, [0, 0]);
+        await page.keyboard.press('ArrowDown');
+        assert.ok(await folder('Reading').evaluate(item => item === document.activeElement));
+        await page.keyboard.press('Escape');
+        await menu.waitFor({ state: 'hidden' });
+        assert.ok(await trigger.evaluate(button => button === document.activeElement));
+        assert.deepEqual(await layout(), closed, 'Escape changes no card, action row or screen bounds');
+
+        await open();
+        await menu.waitFor();
+        await page.locator('#page-title').click();
+        await menu.waitFor({ state: 'hidden' });
+        assert.deepEqual(await layout(), closed, 'outside-click changes no card, action row or screen bounds');
+
+        await open();
+        await folder('Later').click();
+        await menu.waitFor({ state: 'hidden' });
+        await tab('Later').click();
+        await post.waitFor();
+        assert.ok(requests.some(({ api, method, data }) =>
+            api === '/bookmark-folders/posts/1' && method === 'PUT' && data.folder_id === createdFolderId));
+        await tab('Unfiled').click();
+        await empty.waitFor();
+        assert.equal(await visiblePosts.count(), 0);
+
+        await tab('Later').click();
+        await trigger.click();
+        assert.equal(await folder('Later').getAttribute('aria-checked'), 'true');
+        await folder('Unfiled').click();
+        await empty.waitFor();
+        assert.ok(requests.some(({ api, method, data }) =>
+            api === '/bookmark-folders/posts/1' && method === 'PUT' && data.folder_id === 'unfiled'));
+        await tab('Unfiled').click();
+        await post.waitFor();
+
+        await tab('Later').click();
+        await screen.getByRole('button', { name: 'More' }).click();
+        await screen.getByRole('menuitem', { name: 'Rename folder' }).click();
+        await answerDialog(page, 'Archive');
+        await tab('Archive').waitFor();
+        await screen.getByRole('button', { name: 'More' }).click();
+        await screen.getByRole('menuitem', { name: 'Delete folder' }).click();
+        await answerDialog(page);
+        await visiblePosts.getByText('Saved post 2', { exact: true }).waitFor();
+        assert.equal(await tab('All').getAttribute('aria-selected'), 'true');
+        assert.equal(new URL(page.url()).hash, '#bookmarks');
+        assert.deepEqual(errors, []);
+    });
+}
 
 test('More contains Lists and Analytics with distinct icons, and Lists supports member search and pagination', { skip: !deps }, async t => {
     const { page, requests, errors } = await openClient(t, '#lists');

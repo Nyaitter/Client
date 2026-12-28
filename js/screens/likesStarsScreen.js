@@ -46,7 +46,7 @@ async function showReactionList(type, content, field, showScreenFn) {
     if (type === 'stars') {
         list.className = 'bookmark-all';
         content.append(list);
-        decoratePost = mountBookmarkFolders(content, list, trigger, isCurrent);
+        decoratePost = mountBookmarkFolders(content, list, trigger, isCurrent, context.signal);
     }
     await loadScopedList(list, loadOwnReactionPosts, type, {
         decoratePost,
