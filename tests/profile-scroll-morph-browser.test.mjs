@@ -112,7 +112,8 @@ function handleApi(req, res, url, fixture) {
         if (section === 'likes' || section === 'stars') {
             return json(res, { ...pagination, posts: pagination.search_applied ? feed.slice(1, 2) : feed });
         }
-        return json(res, { ...pagination, [section]: pagination.search_applied ? [other] : [current, other] });
+        const users = section === 'followers' && fixture.followers ? fixture.followers : [current, other];
+        return json(res, { ...pagination, [section]: pagination.search_applied ? [other] : users });
     }
     if (path.startsWith('/users/') && /^\d+$/.test(path.split('/')[2] || '')) {
         const id = Number(path.split('/')[2]);
@@ -504,7 +505,10 @@ for (const style of ['modern', 'nyax']) {
                 settings: { ...me.settings, ui_style: style },
             };
             const profile = { ...peer, visibility: { ...peer.visibility, friends: 'private' } };
-            const origin = await startClient(t, { me: viewer, peer: profile, posts, banner: true });
+            const followers = Array.from({ length: 20 }, (_, index) => ({
+                ...peer, id: 100 + index, name: `フォロワー ${index + 1}`, handle_id: `follower${index}`,
+            }));
+            const origin = await startClient(t, { me: viewer, peer: profile, posts, followers, banner: true });
             const page = await openProfile(t, origin, { viewport, reducedMotion: 'reduce' });
             page.setDefaultTimeout(8000);
             page.setDefaultNavigationTimeout(8000);
@@ -620,8 +624,21 @@ for (const style of ['modern', 'nyax']) {
             await page.evaluate(() => document.fonts.ready);
             const beforeFollowSearch = await readLayout(page, followLayout);
             const tip = page.locator('#profile-content .scoped-list-search-form');
+            const checkTipPosition = () => page.waitForFunction(() => {
+                const box = selector => document.querySelector(selector).getBoundingClientRect();
+                const tip = box('.scoped-list-search-form');
+                const top = Math.max(box('#page-header').bottom, box('#profile-sub-tabs-container').bottom);
+                const right = box('#page-header .profile-menu-button').right;
+                return Math.abs(tip.top - top - 8) < 0.1 && Math.abs(tip.right - right) < 0.1;
+            });
             await openProfileSearch();
             await tip.waitFor();
+            await checkTipPosition();
+            assert.deepEqual(await readLayout(page, followLayout), beforeFollowSearch);
+            await scrollTo(page, 180);
+            await checkTipPosition();
+            await scrollTo(page, 0);
+            await checkTipPosition();
             assert.deepEqual(await readLayout(page, followLayout), beforeFollowSearch);
             const input = tip.getByRole('searchbox');
             const measureTip = () => input.evaluate(el => {

@@ -1,5 +1,5 @@
 import { ICONS, svgIcon } from '../icons.js';
-import { positionElementRelativeToAnchor, trackAnchoredElement } from '../utils/anchorPosition.js';
+import { trackAnchoredElement } from '../utils/anchorPosition.js';
 import { guardSearchFormComposition } from '../utils/searchIme.js';
 import { t } from './i18n.js';
 
@@ -30,8 +30,8 @@ export function closeScopedListSearch(container) {
     activeSearches.get(container)?.abort();
 }
 
-export function openScopedListSearch(container, trigger) {
-    activeSearches.get(container)?.open(trigger);
+export function openScopedListSearch(container, trigger, tabBar) {
+    activeSearches.get(container)?.open(trigger, tabBar);
 }
 
 export function loadScopedList(container, load, type, options = {}) {
@@ -114,14 +114,31 @@ export function loadScopedList(container, load, type, options = {}) {
     }
     close.addEventListener('click', () => dismiss(true));
 
-    function open(trigger) {
-        if (!form.hidden || !trigger?.isConnected) return;
+    function open(trigger, tabBar) {
+        const header = trigger?.closest('#page-header');
+        if (!form.hidden || !header || !tabBar) return;
         opener = trigger;
         form.hidden = false;
         form.showPopover?.();
         overlay = new AbortController();
         const { signal } = overlay;
-        trackAnchoredElement(() => positionElementRelativeToAnchor(form, trigger, { useFixed: true, margin: 12 }), signal);
+        const position = () => {
+            const viewport = window.visualViewport;
+            const viewportLeft = viewport?.offsetLeft ?? 0;
+            const viewportWidth = viewport?.width ?? window.innerWidth;
+            const margin = 12;
+            form.style.maxWidth = `${Math.max(0, viewportWidth - 2 * margin)}px`;
+            const width = form.getBoundingClientRect().width;
+            const right = Math.min(trigger.getBoundingClientRect().right, viewportLeft + viewportWidth - margin);
+            const top = Math.max(header.getBoundingClientRect().bottom, tabBar.getBoundingClientRect().bottom);
+            form.style.left = `${Math.max(viewportLeft + margin, right - width)}px`;
+            form.style.top = `${top + 8}px`;
+        };
+        trackAnchoredElement(position, signal);
+        const observer = new ResizeObserver(position);
+        observer.observe(header);
+        observer.observe(tabBar);
+        signal.addEventListener('abort', () => observer.disconnect(), { once: true });
         document.addEventListener('pointerdown', (event) => {
             if (!form.contains(event.target)) dismiss(false);
         }, { capture: true, signal });

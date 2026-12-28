@@ -1282,7 +1282,7 @@ export function openProfileMenu(targetUser, triggerElement) {
         searchButton.onclick = () => {
             menu.remove();
             if (postSearch) openPostSearch(postSearch.query, postSearch.options);
-            else openScopedListSearch(content, triggerElement);
+            else openScopedListSearch(content, triggerElement, document.getElementById('profile-sub-tabs-container'));
         };
         menu.appendChild(searchButton);
     }
