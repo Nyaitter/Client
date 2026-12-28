@@ -8,6 +8,12 @@ const deps = process.env.NYAITTER_BROWSER_DEPS;
 const origin = 'http://127.0.0.1:18490';
 const defaultKeys = ['foryou', 'following', 'announce', 'group:24'];
 const group = { id: 24, name: '読書会' };
+const ownedList = { id: 'mine', name: '自分リスト', owner_id: 17 };
+const subscribedList = { id: 'news', name: 'ニュース', owner_id: 18 };
+const listAuthor = { id: 18, name: 'Author', handle_id: 'author' };
+const listPost = {
+    id: 91, content: 'リストの投稿', author: listAuthor, created_at: '2026-12-27T00:00:00Z',
+};
 const mime = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css',
     '.json': 'application/json', '.svg': 'image/svg+xml', '.webp': 'image/webp' };
 
@@ -36,6 +42,11 @@ async function openClient(t, settings = {}, initialHash = '#') {
             if (path === '/fixture-api/auth/providers') json = { providers: [], guestBrowsingAllowed: true };
             if (path === '/fixture-api/posts/page') json = { posts: [], has_more: false };
             if (path === '/fixture-api/groups/mine') json = { groups: [group] };
+            if (path === '/fixture-api/lists') json = { lists: [ownedList] };
+            if (path === '/fixture-api/lists/subscriptions') json = { lists: [subscribedList] };
+            if (path === '/fixture-api/lists/news/timeline' || path === '/fixture-api/lists/mine/timeline') {
+                json = { posts: [listPost], context: { users: [listAuthor] }, has_more: false };
+            }
             if (path === '/fixture-api/users/me' && request.method() === 'PUT') {
                 viewer.settings = request.postDataJSON().settings;
                 json = { user: viewer };
@@ -165,4 +176,55 @@ test('A mobile long press reorders Home tabs without scrolling and an ordinary s
     assert.deepEqual(await order(), expected);
     await page.evaluate(() => { location.hash = '#'; });
     await assertHomeTabs(page, ['following', 'foryou', 'announce', 'group:24']);
+});
+
+test('List tabs appear in Home customization hidden by default', { skip: !deps }, async t => {
+    const { page } = await openClient(t, {}, '#settings/home');
+    const rows = page.locator('#home-list-tabs-list .home-list-tab-item');
+    await rows.first().waitFor({ state: 'visible' });
+    assert.equal(await page.locator('.home-tabs-section-title', { hasText: 'リストタブ' }).count(), 1);
+    assert.deepEqual(await rows.evaluateAll(items => items.map(item => item.dataset.listId)), ['mine', 'news']);
+    assert.equal(await rows.nth(0).locator('.home-tab-description').textContent(), '非表示');
+    assert.equal(await rows.nth(1).locator('.home-tab-description').textContent(), '非表示');
+    await page.evaluate(() => { location.hash = '#'; });
+    await assertHomeTabs(page, defaultKeys);
+});
+
+test('Enabling a List tab shows its timeline on Home and hide or reorder persists', { skip: !deps }, async t => {
+    const { page, viewer } = await openClient(t, { home_tabs: ['foryou', 'following', 'announce', 'groups'] }, '#settings/home');
+    const news = page.locator('#home-list-tabs-list [data-list-id="news"]');
+    const mine = page.locator('#home-list-tabs-list [data-list-id="mine"]');
+    await news.waitFor({ state: 'visible' });
+    await news.getByRole('button', { name: '表示する', exact: true }).tap();
+    await mine.getByRole('button', { name: '表示する', exact: true }).tap();
+    await mine.locator('[data-list-action="move-down"]').tap();
+    await page.waitForFunction(() => {
+        const ids = [...document.querySelectorAll('#home-list-tabs-list .home-list-tab-item')]
+            .map(item => item.dataset.listId);
+        return JSON.stringify(ids) === JSON.stringify(['news', 'mine']);
+    });
+    assert.deepEqual(viewer.settings.home_list_tabs, { order: ['news', 'mine'], visible: ['news', 'mine'] });
+    assert.deepEqual(viewer.settings.home_tabs, ['foryou', 'following', 'announce', 'groups']);
+
+    await page.evaluate(() => { location.hash = '#'; });
+    await assertHomeTabs(page, [...defaultKeys, 'list:news', 'list:mine']);
+    await page.locator('#main-screen .timeline-tab-button[data-tab="list:news"]').tap();
+    await page.locator('#timeline .post').waitFor({ state: 'visible' });
+    assert.match(await page.locator('#timeline').innerText(), /リストの投稿/);
+
+    await page.evaluate(() => { location.hash = '#settings/home'; });
+    const hidden = page.waitForResponse(response =>
+        response.url().endsWith('/users/me') && response.request().method() === 'PUT');
+    await page.locator('#home-list-tabs-list [data-list-id="mine"] [data-list-action="toggle-visibility"]').tap();
+    await hidden;
+    await page.reload();
+    await page.locator('#home-list-tabs-list [data-list-id="news"]').waitFor({ state: 'visible' });
+    assert.deepEqual(
+        await page.locator('#home-list-tabs-list .home-list-tab-item').evaluateAll(items => items.map(item => item.dataset.listId)),
+        ['news', 'mine'],
+    );
+    assert.equal(await page.locator('#home-list-tabs-list [data-list-id="mine"] .home-tab-description').textContent(), '非表示');
+    await page.evaluate(() => { location.hash = '#'; });
+    await assertHomeTabs(page, [...defaultKeys, 'list:news']);
+    await page.locator('#main-screen .timeline-tab-button[data-tab="group:24"]').waitFor({ state: 'visible' });
 });

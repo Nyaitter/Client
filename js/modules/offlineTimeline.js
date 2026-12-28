@@ -36,10 +36,11 @@ export function rememberTimelineViewer(user) {
         return;
     }
     const viewer = { id: user.id, name: user.name, handle: user.handle, avatar: user.avatar };
-    if (user.settings?.home_tabs || user.settings?.home_group_tabs) {
+    if (user.settings?.home_tabs || user.settings?.home_group_tabs || user.settings?.home_list_tabs) {
         viewer.settings = {
             home_tabs: user.settings.home_tabs,
             home_group_tabs: user.settings.home_group_tabs,
+            home_list_tabs: user.settings.home_list_tabs,
         };
     }
     write({ viewer, tabs: previous.viewer?.id === viewer.id ? previous.tabs : [] });
@@ -83,6 +84,17 @@ export function getOfflineTimelineGroups(viewerId) {
         if (tab.startsWith('group:') && groupName) groups.set(tab.slice(6), groupName);
     }
     return [...groups].map(([id, name]) => ({ id, name }));
+}
+
+export function getOfflineTimelineLists(viewerId) {
+    const { viewer, tabs = [] } = read();
+    if (viewerId == null || viewer?.id !== viewerId) return [];
+    const lists = new Map();
+    for (const { key, groupName } of tabs) {
+        const [tab] = JSON.parse(key);
+        if (tab.startsWith('list:') && groupName) lists.set(tab.slice(5), groupName);
+    }
+    return [...lists].map(([id, name]) => ({ id, name }));
 }
 
 export function isTimelineReadOnly(container) {

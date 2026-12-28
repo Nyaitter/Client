@@ -119,6 +119,22 @@ export async function fetchOptimizedPostPage(
             showPinPost: false,
             context: null,
         };
+    } else if (type === 'list_posts') {
+        const listId = String(options.listId || '');
+        if (!listId) throw new Error(t('pagination.list_id_required'));
+        const data = await globalThis.NyaitterClientInstance.lists.timeline(listId, {
+            limit: pageQuery.limit,
+            cursor: pageQuery.cursor,
+        });
+        const posts = data.posts || [];
+        const nextCursor = data.next_cursor ?? null;
+        return {
+            posts,
+            hasMore: Boolean(nextCursor) || !!(data.has_next ?? data.has_more),
+            nextCursor,
+            showPinPost: false,
+            context: data.context || null,
+        };
     } else if (type === 'likes' || type === 'stars') {
         const from = page * pageSize;
         if (options.userId != null) {
@@ -454,6 +470,7 @@ export async function loadPostsWithPagination(container, type, options = {}) {
                     likes: 'pagination.empty_likes',
                     stars: 'pagination.empty_stars',
                     group_posts: 'pagination.empty_group_posts',
+                    list_posts: 'lists.empty_posts',
                 };
                 const key = options.subType === 'replies_only' ? 'replies' : type;
                 trigger.textContent = container.querySelector('.post')

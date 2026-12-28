@@ -1182,13 +1182,15 @@ html[data-ui-style="modern"] .sidebar-search-widget input {
 }
 
 .group-timeline-tab > span,
+.list-timeline-tab > span,
 .profile-group-tab {
     overflow: hidden;
     text-overflow: ellipsis;
     max-width: 9rem;
 }
 
-.group-timeline-tab > span {
+.group-timeline-tab > span,
+.list-timeline-tab > span {
     display: block;
     white-space: nowrap;
 }
