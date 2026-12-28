@@ -627,9 +627,14 @@ for (const style of ['modern', 'nyax']) {
             const checkTipPosition = () => page.waitForFunction(() => {
                 const box = selector => document.querySelector(selector).getBoundingClientRect();
                 const tip = box('.scoped-list-search-form');
-                const top = Math.max(box('#page-header').bottom, box('#profile-sub-tabs-container').bottom);
-                const right = box('#page-header .profile-menu-button').right;
-                return Math.abs(tip.top - top - 8) < 0.1 && Math.abs(tip.right - right) < 0.1;
+                const header = box('#page-header');
+                const back = box('#page-header .header-back-btn');
+                const tabs = box('#profile-sub-tabs-container');
+                return tip.top >= header.top && tip.bottom <= header.bottom &&
+                    tip.left >= back.right && tip.right <= header.right &&
+                    tip.bottom <= tabs.top &&
+                    Math.abs((tip.top + tip.bottom) / 2 - (header.top + header.bottom) / 2) < 1 &&
+                    getComputedStyle(document.querySelector('#page-title')).visibility === 'hidden';
             });
             await openProfileSearch();
             await tip.waitFor();
@@ -651,18 +656,22 @@ for (const style of ['modern', 'nyax']) {
             const focusedTip = await measureTip();
             assert.equal(focusedTip.position, 'fixed');
             assert.equal(focusedTip.height, 40);
-            assert.ok(focusedTip.width <= 320);
+            assert.ok(focusedTip.width > 300);
             assert.deepEqual(focusedTip.input, ['none', '0px', 'none', 'none', 'rgba(0, 0, 0, 0)']);
             await input.press('Tab');
             await input.press('Tab');
             assert.deepEqual(await measureTip(), focusedTip);
             await centerClick(page, tip.getByRole('button', { name: '閉じる' }));
             await tip.waitFor({ state: 'hidden' });
+            assert.equal(await page.locator('#page-header.has-scoped-search').count(), 0);
+            await page.waitForFunction(() => ['#page-title', '#page-header .profile-menu-button']
+                .every(selector => getComputedStyle(document.querySelector(selector)).visibility === 'visible'));
+            assert.equal(await trigger.isVisible(), true);
             assert.deepEqual(await readLayout(page, followLayout), beforeFollowSearch);
 
             await openProfileSearch();
             await tip.waitFor();
-            await centerClick(page, page.locator('#page-header h2'));
+            await centerClick(page, page.locator('#profile-sub-tabs-container [data-sub-tab="followers"]'));
             await tip.waitFor({ state: 'hidden' });
             await openProfileSearch();
             await tip.waitFor();

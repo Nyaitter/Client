@@ -30,8 +30,8 @@ export function closeScopedListSearch(container) {
     activeSearches.get(container)?.abort();
 }
 
-export function openScopedListSearch(container, trigger, tabBar) {
-    activeSearches.get(container)?.open(trigger, tabBar);
+export function openScopedListSearch(container, trigger) {
+    activeSearches.get(container)?.open(trigger);
 }
 
 export function loadScopedList(container, load, type, options = {}) {
@@ -114,31 +114,36 @@ export function loadScopedList(container, load, type, options = {}) {
     }
     close.addEventListener('click', () => dismiss(true));
 
-    function open(trigger, tabBar) {
+    function open(trigger) {
         const header = trigger?.closest('#page-header');
-        if (!form.hidden || !header || !tabBar) return;
+        if (!form.hidden || !header) return;
         opener = trigger;
         form.hidden = false;
         form.showPopover?.();
         overlay = new AbortController();
         const { signal } = overlay;
+        const back = header.querySelector('.header-back-btn');
         const position = () => {
-            const viewport = window.visualViewport;
-            const viewportLeft = viewport?.offsetLeft ?? 0;
-            const viewportWidth = viewport?.width ?? window.innerWidth;
-            const margin = 12;
-            form.style.maxWidth = `${Math.max(0, viewportWidth - 2 * margin)}px`;
-            const width = form.getBoundingClientRect().width;
-            const right = Math.min(trigger.getBoundingClientRect().right, viewportLeft + viewportWidth - margin);
-            const top = Math.max(header.getBoundingClientRect().bottom, tabBar.getBoundingClientRect().bottom);
-            form.style.left = `${Math.max(viewportLeft + margin, right - width)}px`;
-            form.style.top = `${top + 8}px`;
+            const bounds = header.getBoundingClientRect();
+            const style = getComputedStyle(header);
+            const rightInset = parseFloat(style.paddingRight) + parseFloat(style.borderRightWidth);
+            const leftInset = parseFloat(style.paddingLeft) + parseFloat(style.borderLeftWidth);
+            const backBounds = back?.getBoundingClientRect();
+            const left = backBounds?.width ? backBounds.right + 8 : bounds.left + leftInset;
+            const right = Math.min(bounds.right - rightInset, window.innerWidth - 8);
+            const height = form.getBoundingClientRect().height;
+            form.style.left = left + 'px';
+            form.style.width = Math.max(0, right - left) + 'px';
+            form.style.top = (bounds.top + (header.clientHeight - height) / 2) + 'px';
         };
         trackAnchoredElement(position, signal);
         const observer = new ResizeObserver(position);
         observer.observe(header);
-        observer.observe(tabBar);
-        signal.addEventListener('abort', () => observer.disconnect(), { once: true });
+        header.classList.add('has-scoped-search');
+        signal.addEventListener('abort', () => {
+            observer.disconnect();
+            header.classList.remove('has-scoped-search');
+        }, { once: true });
         document.addEventListener('pointerdown', (event) => {
             if (!form.contains(event.target)) dismiss(false);
         }, { capture: true, signal });

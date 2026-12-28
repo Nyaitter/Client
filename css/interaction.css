@@ -32,7 +32,7 @@ body[data-active-screen='dm-screen'] #content-area,
     overflow: hidden;
 }
 
-:is(#profile-header, #page-header) .dm-button {
+#profile-header .dm-button {
     box-sizing: border-box;
     width: 30.4px;
     height: 30.4px;
@@ -49,11 +49,11 @@ body[data-active-screen='dm-screen'] #content-area,
     color: var(--text-color);
 }
 
-:is(#profile-header, #page-header) .dm-button:hover {
+#profile-header .dm-button:hover {
     background-color: var(--bg-color);
 }
 
-:is(#profile-header, #page-header) .dm-button svg {
+#profile-header .dm-button svg {
     width: 16px;
     height: 16px;
     stroke: var(--text-color);
