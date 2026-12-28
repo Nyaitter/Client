@@ -605,7 +605,7 @@ export function closePostOptions(container) {
     closeOptionsByComposer.get(container)?.();
 }
 
-function setupPostOptions(container) {
+export function setupPostOptions(container) {
     const button = container.querySelector('.post-options-button');
     const panel = container.querySelector('.post-composer-options');
     const actions = container.querySelector('.post-composer-actions');
